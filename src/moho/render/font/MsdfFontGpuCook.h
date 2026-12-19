@@ -10,7 +10,7 @@
 namespace moho
 {
   /**
-   * FAF addition, not in the shipped binary (issue #309).
+   * Added in our engine implementation (issue #309).
    *
    * Works out a font's distance fields with a compute shader instead of on the CPU. Reading the outlines,
    * coloring the edges, packing and the last error correction stay on the CPU, so this replaces only the part
@@ -30,9 +30,8 @@ namespace moho
   [[nodiscard]] bool MSDF_IsGpuCookAvailable();
 
   /**
-   * Fills every glyph of a prepared plan from the GPU, on the thread that calls `MSDF_TickGpuCook`. Blocks a
-   * background thread until that's done. The error, with the plan as it was, when the GPU can't do it: no
-   * program, a lost device, a glyph too large for a batch, or no frames arriving.
+   * Fills every glyph of a prepared plan from the GPU, on the thread that calls `MSDF_TickGpuCook`. Blocks a background
+   * thread until that's done.
    */
   [[nodiscard]] std::expected<void, std::string> MSDF_CookOnGpu(MsdfCookPlan& plan);
 

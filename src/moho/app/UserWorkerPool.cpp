@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/app/UserWorkerPool.h"
-#include "gpg/core/profiling/Profiler.h"
+#include "scfa/core/profiling/Profiler.h"
 #include "moho/core/CpuBudget.h"
 #include "moho/core/ThreadPlacement.h"
 
@@ -17,8 +17,8 @@
 
 #include <Windows.h>
 
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/sim/SimWorkerPool.h"
 
@@ -105,7 +105,7 @@ namespace moho
       tInsideUserJob = true;
       char name[32];
       std::snprintf(name, sizeof(name), "UserWorker %u", index);
-      gpg::SetThreadName(0xFFFFFFFFu, name);
+      scfa::SetThreadName(0xFFFFFFFFu, name);
       PlaceCurrentThread(EThreadRole::UserWorker, index);
 
       for (;;) {
@@ -146,7 +146,7 @@ namespace moho
           WorkerMain(index, startGeneration);
         });
       }
-      gpg::Logf("UserWorkerPool: started %u worker threads", workerCount);
+      scfa::Logf("UserWorkerPool: started %u worker threads", workerCount);
     }
 
     void Stop()

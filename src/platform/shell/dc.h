@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #255, #407): the shell's device context and brushes. The viewport
-// painted only a black background before the renderer presented; the renderer owns the whole
-// window surface, so drawing through a DC does nothing. See defs.h.
+// Added in our engine implementation (issues #255, #407): the shell's device context and
+// brushes. The viewport painted only a black background before the renderer presented; the
+// renderer owns the whole window surface, so drawing through a DC does nothing. See defs.h.
 
 #include "platform/shell/window.h"
 

@@ -1,6 +1,3 @@
-// Engine addition (dedicated-server plan WPL.10): the System V x86-64 port of
-// X87Math64.asm, instruction for instruction (legacy/math/X87Math.cpp).
-//
 // The x87 sequences are the MASM file's. What differs is the calling
 // convention: System V passes float and double arguments in xmm0..xmm7 in
 // order and pointers in rdi, rsi, rdx, rcx (Windows x64 passes the n-th

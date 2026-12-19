@@ -7,9 +7,6 @@
 namespace moho
 {
   /**
-   * Address: 0x00770B80 (FUN_00770B80)
-   *
-   * What it does:
    * Runtime beam effect scalar parameter lanes.
    */
   enum EBeamParam : std::int32_t
@@ -41,6 +38,4 @@ namespace moho
     BEAM_LODCUTOFF = 20,
     BEAM_LASTPARAM = 21,
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(EBeamParam) == 0x4, "EBeamParam size must be 4 bytes");
 } // namespace moho

@@ -12,8 +12,8 @@ namespace scfa::editor
   constexpr float kUnitsPerKm = 51.2f;
 
   /**
-   * A cell's slope as the game's pathing reads it (STIMap::OccupancyCapsOfFootprintAt 0x00564DF0): the largest rise
-   * along one of its four edges, in game units.
+   * A cell's slope as the game's pathing reads it: the largest rise along one
+   * of its four edges, in game units.
    */
   float CellSlope(const std::uint16_t* heights, int width, int x, int z, float heightScale);
 

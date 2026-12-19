@@ -9,6 +9,7 @@
 #include <limits>
 
 #include "moho/console/CConCommand.h"
+#include "moho/render/Shadow.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
 
@@ -67,15 +68,82 @@ namespace moho
     constexpr std::size_t kRectLookupMask = 0x1FFu;
     constexpr std::size_t kRectLimit = 65000u;
 
-    /// Engine addition (water bodies): the map the last `Rebuild` tessellated, for its bodies.
+    /// Added in our engine implementation (water bodies): the map the last `Rebuild`
+    /// tessellated, for its bodies.
     const STIMap* sTesselatorMap = nullptr;
 
+    // Added in our engine implementation (shore tessellation vertex budget): active shore-refinement parameters held
+    // uniformly across one Rebuild pass (both terrain TesselateTile and skirt TesselateData) so CollectDataInRect
+    // neighbor queries always match TesselateTile without T-junction cracks. Only scfa-re's extra shore refinement
+    // relaxes, and only when the current pass actually triggered extra shore splits; stock shore settings
+    // (ren_ShoreTessCell <= 0, ren_ShoreTessCoeff >= 1) and dry/inland views run unmodified in one pass.
+    constexpr float kCoarseShoreTessCell = 0.008f;
+
+    struct ActiveShoreTessState
+    {
+      bool active = false;
+      bool abortPass = false;
+      bool usedShoreCell = false;
+      bool usedShoreCoeff = false;
+      float shoreCell = 0.0f;
+      float shoreCoeff = 1.0f;
+
+      [[nodiscard]] bool CanRelaxCurrentPass() const noexcept
+      {
+        return (usedShoreCell && shoreCell > 0.0f) || (usedShoreCoeff && shoreCoeff < 1.0f);
+      }
+
+      void BeginPass() noexcept
+      {
+        abortPass = false;
+        usedShoreCell = false;
+        usedShoreCoeff = false;
+      }
+
+      void StepBack() noexcept
+      {
+        if (usedShoreCell && shoreCell > 0.0f) {
+          shoreCell = (shoreCell < kCoarseShoreTessCell) ? kCoarseShoreTessCell : 0.0f;
+          return;
+        }
+
+        if (usedShoreCoeff && shoreCoeff < 1.0f) {
+          if (ren_ShoreErrorCoeff > 0.0f && ren_ShoreErrorCoeff < 1.0f && shoreCoeff < ren_ShoreErrorCoeff) {
+            shoreCoeff = ren_ShoreErrorCoeff;
+          } else {
+            shoreCoeff = 1.0f;
+          }
+        }
+      }
+    };
+
+    thread_local ActiveShoreTessState sActiveShoreTess{};
+    thread_local std::int32_t sLastRebuildPassCount = 0;
+
+    struct ScopedActiveShoreTess
+    {
+      ActiveShoreTessState saved;
+
+      explicit ScopedActiveShoreTess(
+        const bool enabled
+      ) noexcept
+        : saved(sActiveShoreTess)
+      {
+        sActiveShoreTess = ActiveShoreTessState{};
+        sActiveShoreTess.active = enabled;
+        sActiveShoreTess.shoreCell = ren_ShoreTessCell;
+        sActiveShoreTess.shoreCoeff = ren_ShoreTessCoeff;
+      }
+
+      ~ScopedActiveShoreTess() noexcept
+      {
+        sActiveShoreTess = saved;
+      }
+    };
+
     /**
-     * Engine addition (water bodies): whether a water body's surface crosses the tile
-     * `[x0, x1) x [z0, z1)` with terrain in `[minY, maxY]`, and the highest such level in
-     * `*highest`. The binary tests the sea only; this adds every lake whose cells overlap the tile.
-     * `*nearWater` is set when a body's level lies within `margin` of that range (FAF: its shore is near
-     * enough for the tile's error to move it, see `ren_ShoreTessCoeff`), crossing or not.
+     * Added in our engine implementation (water bodies): whether a water body's surface crosses the tile
+     * `[x0, x1) x [z0, z1)` with terrain in `[minY, maxY]`, and the highest such level in `*highest`.
      */
     [[nodiscard]] bool WaterBodyCrossesTile(
       const std::int32_t x0,
@@ -122,20 +190,17 @@ namespace moho
     }
 
     /**
-     * Address: 0x00472340 (FUN_00472340)
-     *
-     * What it does:
      * Selects one AABB corner from `{Min, Max}` using a three-bit axis mask.
      */
     [[nodiscard]]
-    Wm3::Vector3f SelectAabbCornerByMask(
-      const Wm3::AxisAlignedBox3f& bounds,
+    moho::math::Vector3f SelectAabbCornerByMask(
+      const moho::math::AxisAlignedBox3f& bounds,
       const std::uint32_t axisMask
     )
     {
-      const Wm3::Vector3f* const extrema[2] = {&bounds.Min, &bounds.Max};
+      const moho::math::Vector3f* const extrema[2] = {&bounds.Min, &bounds.Max};
 
-      Wm3::Vector3f out{};
+      moho::math::Vector3f out{};
       out.x = extrema[(axisMask >> 0u) & 1u]->x;
       out.y = extrema[(axisMask >> 1u) & 1u]->y;
       out.z = extrema[(axisMask >> 2u) & 1u]->z;
@@ -170,12 +235,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0080C5D0 (FUN_0080C5D0, func_Tesselate)
-     *
-     * What it does:
-     * Recursively resolves one query rectangle against one split-work node and
-     * returns matching range/min-max lanes for either full-tile coverage or
-     * exact tile match.
+     * Recursively resolves one query rectangle against one split-work node and returns matching range/min-max lanes for
+     * either full-tile coverage or exact tile match.
      */
     [[nodiscard]] bool FindSplitWorkRange(
       const CTesselator& tesselator,
@@ -304,27 +365,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0080DE80 (FUN_0080DE80, sub_80DE80)
-     *
-     * IDA signature:
-     * void __userpurge sub_80DE80(int a1@<eax>, Moho::CTesselator *a2@<esi>, __int16 *arg0);
-     *
-     * What it does:
-     * Emits the eight-triangle fan that fills one tier-1 quadtree cell's four
-     * children directly, instead of recursing `TesselateTile` one level
-     * further.
-     *
-     * A tier-1 cell spans two finest-level quads on each axis, so it is
-     * bounded by a 3x3 grid of grid points - which is why `TesselateTile`
-     * calls in with the doubled origin `(2x, 2z)`. The nine `GetIndexAt`
-     * calls below sample that grid in row-major order, and the eight
-     * triangles are the two-per-quad split of the resulting 2x2 quad block.
-     *
-     * Sampling order and triangle operands both read off 0x0080DE80:
-     *   ebp = x, ebx = z; the three column offsets are `ebp`, `lea edi,
-     *   [ebp+1]` (0x0080DEAB, cached in var_10) and `lea ecx, [ebp+2]`
-     *   (0x0080DECC, cached in var_1C), and the row advances by `ebx+1`
-     *   (0x0080DEE9) then `add ebx, 2` (0x0080DF40).
+     * Emits the eight-triangle fan that fills one tier-1 quadtree cell's four children directly, instead of recursing
+     * `TesselateTile` one level further.
      */
     void EmitTileSubdivisionFan(
       CTesselator& tesselator,
@@ -356,28 +398,11 @@ namespace moho
     // pass never itself pushes the cache to the hard limit mid-tile.
     constexpr std::uint32_t kSkirtRectCountLimit = 0xFDE8u;
 
-    /**
-     * Address: 0x0080D130 (FUN_0080D130, sub_80D130)
-     *
-     * IDA signature:
-     * void __userpurge sub_80D130(
-     *   Moho::CTesselator *this@<ecx>, gpg::fastvector_short *a2@<ebx>,
-     *   gpg::fastvector_short *a1, int a4, int a5, int a6, int a7);
-     *
-     * What it does:
-     * Builds one "skirt" rect per index in `sourceIndices`: same (x, z) as the
-     * sampled rect-cache entry, height clamped to the tessellator's cached
-     * minimum terrain height (`mMinY`, quantized the same way `GetIndexAt`
-     * quantizes a sampled height). Pushed directly onto `mRectCache` without
-     * going through `AddRect` - skirt copies must never populate the spatial
-     * lookup (`mLookup`), or a later `GetData` query at that (x, z) could
-     * return the skirt's dropped-height copy instead of the real surface
-     * vertex. `a4..a7` are received but never read by the shipped body.
-     */
+    /** Builds one "skirt" rect per index in `sourceIndices`: same (x, z) as the sampled rect-cache entry. */
     void AppendSkirtSampleRects(
       CTesselator& tesselator,
-      const gpg::core::FastVectorN<std::uint16_t, 25>& sourceIndices,
-      gpg::core::FastVectorN<std::uint16_t, 25>& outSkirtIndices
+      const scfa::core::FastVectorN<std::uint16_t, 25>& sourceIndices,
+      scfa::core::FastVectorN<std::uint16_t, 25>& outSkirtIndices
     )
     {
       const auto skirtHeight = static_cast<std::uint16_t>(tesselator.mMinY * 128.0f);
@@ -399,22 +424,11 @@ namespace moho
     }
 
     /**
-     * Address: 0x0080D8B0 (FUN_0080D8B0, sub_80D8B0)
-     *
-     * What it does:
-     * Quantizes one world-space clip-polygon corner into a `Rect16`, rounding
-     * every lane up (`ceil`, not the truncating quantization `AddRect`'s
-     * other callers use) - confirmed via the `frndint` + "value greater than
-     * rounded" correction idiom at `0x0080D8B8-0x0080D8D7` (and twice more for
-     * the y/z lanes), which is `ceil` computed through the x87 round-to-
-     * nearest instruction, not `floor`. `zSize` is always written `1`
-     * (`0x0080D935`), matching the same convention `EmitCollisionQuad` uses.
-     * The corner's y lane is consumed as whatever scale `mClipPolygonScratch`
-     * already carries it in (see `ClipDecalTrianglesInRect`) - this function
-     * does no additional height scaling of its own.
+     * Quantizes one world-space clip-polygon corner into a `Rect16`, rounding every lane up (`ceil`, not the truncating
+     * quantization `AddRect`'s other callers use).
      */
     [[nodiscard]] CTesselator::Rect16 QuantizeClipCornerToRect(
-      const Wm3::Vector3f& corner
+      const moho::math::Vector3f& corner
     ) noexcept
     {
       CTesselator::Rect16 rect{};
@@ -426,33 +440,17 @@ namespace moho
     }
 
     /**
-     * Address: 0x0080D610 (FUN_0080D610, sub_80D610)
-     *
-     * What it does:
-     * Standard Sutherland-Hodgman single-edge clip of segment
-     * `pointA -> pointB` against `plane` (inside iff
-     * `dot(point, plane.dir) - plane.dist < 0`): both inside appends
-     * `pointB` verbatim; A inside/B outside appends the plane-intersection
-     * point only; A outside/B inside appends the intersection point then
-     * `pointB`; both outside appends nothing. The intersection is computed
-     * by building an unbounded parametric line (`pos=pointA`,
-     * `dir=normalize(pointB-pointA)`, `closest=-inf`, `farthest=+inf`) and
-     * calling `moho::PlaneIntersection`.
-     *
-     * The binary encodes this via two branches that each re-test a sign
-     * already fixed by the outer branch (dead code, confirmed unreachable on
-     * every path by tracing both predecessor sets); this recovery implements
-     * the equivalent 4-way form directly rather than reproducing the dead
-     * re-tests.
+     * Standard Sutherland-Hodgman single-edge clip of segment `pointA -> pointB` against `plane` (inside iff
+     * `dot(point, plane.dir) - plane.dist < 0`): both inside appends `pointB` verbatim.
      */
     void ClipEdgeAgainstPlane(
-      const Wm3::Vector3f& pointA,
-      const Wm3::Vector3f& pointB,
+      const moho::math::Vector3f& pointA,
+      const moho::math::Vector3f& pointB,
       const moho::VecDist& plane,
-      gpg::core::FastVectorN<Wm3::Vector3f, 6>& output
+      scfa::core::FastVectorN<moho::math::Vector3f, 6>& output
     )
     {
-      const auto signedDistance = [&plane](const Wm3::Vector3f& p) noexcept {
+      const auto signedDistance = [&plane](const moho::math::Vector3f& p) noexcept {
         return (p.x * plane.dir.x) + (p.y * plane.dir.y) + (p.z * plane.dir.z) - plane.dist;
       };
 
@@ -462,11 +460,11 @@ namespace moho
       const auto intersect = [&]() {
         moho::GeomLine3 edge{};
         edge.pos = pointA;
-        Wm3::Vector3f dir{pointB.x - pointA.x, pointB.y - pointA.y, pointB.z - pointA.z};
-        Wm3::Vector3f::Normalize(dir);
+        moho::math::Vector3f dir{pointB.x - pointA.x, pointB.y - pointA.y, pointB.z - pointA.z};
+        moho::math::Vector3f::Normalize(dir);
         edge.dir = dir;
-        edge.closest = gpg::nInf;
-        edge.farthest = gpg::pInf;
+        edge.closest = scfa::nInf;
+        edge.farthest = scfa::pInf;
         return moho::PlaneIntersection(edge, plane, nullptr);
       };
 
@@ -483,14 +481,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0080D530 (FUN_0080D530, sub_80D530)
-     *
-     * What it does:
-     * Clips the closed polygon in `tesselator.mClipPolygonScratch` against
-     * one plane: walks every consecutive edge (including the wraparound edge
-     * from the last point back to the first) through `ClipEdgeAgainstPlane`,
-     * accumulating into a local scratch, then replaces
-     * `mClipPolygonScratch`'s contents with that result.
+     * Clips the closed polygon in `tesselator.mClipPolygonScratch` against one plane: walks every consecutive edge
+     * (including the wraparound edge from the last point back to the first) through `ClipEdgeAgainstPlane`.
      */
     void ClipPolygonAgainstPlane(
       CTesselator& tesselator,
@@ -502,7 +494,7 @@ namespace moho
         return;
       }
 
-      gpg::core::FastVectorN<Wm3::Vector3f, 6> clippedPolygon;
+      scfa::core::FastVectorN<moho::math::Vector3f, 6> clippedPolygon;
       for (std::size_t i = 1; i < pointCount; ++i) {
         ClipEdgeAgainstPlane(
           tesselator.mClipPolygonScratch[i - 1], tesselator.mClipPolygonScratch[i], plane, clippedPolygon
@@ -519,15 +511,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0080D390 (FUN_0080D390, sub_80D390)
-     *
-     * What it does:
-     * Scans `tesselator.mClipPolygonScratch` and, for each of the 4 axis-
-     * aligned edges of the box `[boxXMin, boxXMax+1] x [boxZMin, boxZMax+1]`
-     * that at least one point violates, clips the scratch polygon against
-     * that edge's plane via `ClipPolygonAgainstPlane`. The `+1` on the max
-     * bounds is exactly what the binary computes (`a2+1.0`, `a5+1.0`) -
-     * preserved as-is, not "fixed".
+     * Scans `tesselator.mClipPolygonScratch` and, for each of the 4 axis- aligned edges of the box
+     * `[boxXMin, boxXMax+1] x [boxZMin, boxZMax+1]` that at least one point violates.
      */
     void ClipPolygonAgainstRectEdges(
       CTesselator& tesselator,
@@ -542,7 +527,7 @@ namespace moho
 
       std::uint8_t violationMask = 0u;
       for (std::size_t i = 0; i < tesselator.mClipPolygonScratch.Size(); ++i) {
-        const Wm3::Vector3f& point = tesselator.mClipPolygonScratch[i];
+        const moho::math::Vector3f& point = tesselator.mClipPolygonScratch[i];
         if (point.z > zMaxPlusOne) {
           violationMask |= 0x1u;
         }
@@ -562,36 +547,22 @@ namespace moho
       }
 
       if (violationMask & 0x1u) {
-        ClipPolygonAgainstPlane(tesselator, moho::VecDist{Wm3::Vector3f{0.0f, 0.0f, 1.0f}, zMaxPlusOne});
+        ClipPolygonAgainstPlane(tesselator, moho::VecDist{moho::math::Vector3f{0.0f, 0.0f, 1.0f}, zMaxPlusOne});
       }
       if (violationMask & 0x2u) {
-        ClipPolygonAgainstPlane(tesselator, moho::VecDist{Wm3::Vector3f{0.0f, 0.0f, -1.0f}, -boxZMin});
+        ClipPolygonAgainstPlane(tesselator, moho::VecDist{moho::math::Vector3f{0.0f, 0.0f, -1.0f}, -boxZMin});
       }
       if (violationMask & 0x4u) {
-        ClipPolygonAgainstPlane(tesselator, moho::VecDist{Wm3::Vector3f{1.0f, 0.0f, 0.0f}, xMaxPlusOne});
+        ClipPolygonAgainstPlane(tesselator, moho::VecDist{moho::math::Vector3f{1.0f, 0.0f, 0.0f}, xMaxPlusOne});
       }
       if (violationMask & 0x8u) {
-        ClipPolygonAgainstPlane(tesselator, moho::VecDist{Wm3::Vector3f{-1.0f, 0.0f, 0.0f}, -boxXMin});
+        ClipPolygonAgainstPlane(tesselator, moho::VecDist{moho::math::Vector3f{-1.0f, 0.0f, 0.0f}, -boxXMin});
       }
     }
 
     /**
-     * Address: 0x0080D940 (FUN_0080D940, func_renClipDecals)
-     *
-     * What it does:
-     * Walks a range of `indexCountInOut/3` cached triangles (3 uint16
-     * indices per triangle in `mCollisionRectLut`, corners looked up in
-     * `mRectCache`) starting at `indexRangeStartInOut`. For each triangle
-     * whose XZ bounding box overlaps
-     * `[queryXMin,queryXMax] x [queryZMin,queryZMax]`, rebuilds its 3 corners
-     * as `Vector3f` points in `mClipPolygonScratch` (freeing any heap storage
-     * and rebinding to inline first), clips against the rect via
-     * `ClipPolygonAgainstRectEdges`, then fan-triangulates whatever points
-     * remain: for each consecutive pair of surviving points (from index 1
-     * onward), quantizes both points plus the shared first point
-     * (`QuantizeClipCornerToRect`) into three new `mRectCache` rects and
-     * appends one triangle's worth of indices. Reports
-     * `3 * emittedTriangleCount` through `indexCountInOut`.
+     * Walks a range of `indexCountInOut/3` cached triangles (3 uint16 indices per triangle in `mCollisionRectLut`,
+     * corners looked up in `mRectCache`) starting at `indexRangeStartInOut`.
      */
     void ClipDecalTrianglesInRect(
       std::int32_t& indexRangeStartInOut,
@@ -643,7 +614,7 @@ namespace moho
         tesselator.mClipPolygonScratch.ResetStorageToInline();
         for (const CTesselator::Rect16* corner : {&c0, &c1, &c2}) {
           tesselator.mClipPolygonScratch.PushBack(
-            Wm3::Vector3f{
+            moho::math::Vector3f{
               static_cast<float>(corner->xPos), static_cast<float>(corner->xSize), static_cast<float>(corner->zPos)
             }
           );
@@ -663,12 +634,12 @@ namespace moho
         }
 
         for (std::size_t v = 1; v < clippedCount - 1u; ++v) {
-          // Cap check at 0x0080D9C1: `if ((mRectCache.finish - .start) <
-          // 0xFDE5)`, i.e. stop three short of the 65000-entry cache so the
-          // three pushes below cannot take it past the limit. Without it the
-          // cache grows unbounded, `Size() - 1` wraps past 0xFFFF, and the
-          // unclamped `Lock(0, rectCacheCount)` in the fidelity classes runs
-          // off the end of a 0xFFFF-vertex sheet.
+          // Cap check: `if ((mRectCache.finish - .start) < 0xFDE5)`, i.e. stop
+          // three short of the 65000-entry cache so the three pushes below
+          // cannot take it past the limit. Without it the cache grows
+          // unbounded, `Size() - 1` wraps past 0xFFFF, and the unclamped
+          // `Lock(0, rectCacheCount)` in the fidelity classes runs off the end
+          // of a 0xFFFF-vertex sheet.
           constexpr std::size_t kClipRectCacheHeadroom = 0xFDE5u;
           if (tesselator.GetRectCacheCount() >= static_cast<std::int32_t>(kClipRectCacheHeadroom)) {
             continue;
@@ -688,10 +659,8 @@ namespace moho
           tesselator.mRectCache.PushBack(rectC);
           const auto idxC = static_cast<std::uint16_t>(tesselator.mRectCache.Size() - 1);
 
-          // Newest index first: the binary emits `sub_80D2F0(this, size-1,
-          // size-2, size-3)` at 0x0080DA9C, which is (C, B, A) - the reverse
-          // of the push order. Emitting (A, B, C) reverses the winding of
-          // every clipped decal triangle, so back-face culling drops them.
+          // Emitting (A, B, C) reverses the winding of every clipped decal
+          // triangle, so back-face culling drops them.
           tesselator.AppendCollisionTriangleIndices(idxC, idxB, idxA);
           ++emittedTriangleCount;
         }
@@ -701,23 +670,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0080C360 (FUN_0080C360, sub_80C360)
-     *
-     * What it does:
-     * Recursively descends one `mSplitWorkQueue` node, testing its tile
-     * bounds against the query rect. Recurses into every populated child
-     * slot; a leaf (or a populated node whose children are all empty) either
-     * clip-emits its cached triangle range against the rect (when
-     * `ren_ClipDecals` is set and `level > ren_ClipDecalLevel`) or copies the
-     * cached index range verbatim onto the end of `mCollisionRectLut`,
-     * updating the touched `mRectCache` index range in
-     * `outMinRectIndex`/`outMaxRectIndex`.
-     *
-     * The binary threads a pointer to `mCollisionRectLut` through every call
-     * as a 10th parameter; the sole caller and all four recursive self-calls
-     * always pass the same field, so the recovered form drops that
-     * parameter. The binary's `int` return value is never read by its only
-     * caller - changed to `void`.
+     * Recursively descends one `mSplitWorkQueue` node, testing its tile bounds against the query rect. Recurses into
+     * every populated child slot.
      */
     void CollectSplitWorkRangeInRect(
       CTesselator& tesselator,
@@ -837,10 +791,6 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x0080BAA0 (??0CTesselator@Moho@@QAE@@Z)
-   * Mangled: ??0CTesselator@Moho@@QAE@@Z
-   *
-   * What it does:
    * Binds the source heightfield and initializes all inline fastvector
    * storage lanes used by terrain tessellation.
    */
@@ -851,11 +801,7 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0080D2E0 (FUN_0080D2E0, Moho::CTesselator::GetHeightScale)
-   *
-   * What it does:
-   * Returns the fixed 1/128 terrain height quantization scale. The shipped body
-   * loads the constant 0.0078125 and returns it in st0.
+   * Returns the fixed 1/128 terrain height quantization scale.
    */
   float CTesselator::GetHeightScale() const
   {
@@ -863,12 +809,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080BCC0 (FUN_0080BCC0, Moho::CTesselator::GetVec1)
-   *
-   * What it does:
    * Returns the base of the quantized terrain-vertex rect cache.
-   *
-   *   mov eax, [ecx+90h] ; retn
    */
   CTesselator::Rect16* CTesselator::GetRectCacheData() const
   {
@@ -876,12 +817,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080BCD0 (FUN_0080BCD0, Moho::CTesselator::GetVec2)
-   *
-   * What it does:
    * Returns the base of the triangle-index lane that indexes the rect cache.
-   *
-   *   mov eax, [ecx+7EFE0h] ; retn
    */
   std::uint16_t* CTesselator::GetCollisionIndexData() const
   {
@@ -889,13 +825,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080BCE0 (FUN_0080BCE0, Moho::CTesselator::Size1)
-   *
-   * What it does:
-   * Rect-cache element count. The binary takes the byte span and shifts it
-   * right by three, `Rect16` being eight bytes wide.
-   *
-   *   mov eax, [ecx+94h]; sub eax, [ecx+90h]; sar eax, 3; retn
+   * Rect-cache element count.
    */
   std::int32_t CTesselator::GetRectCacheCount() const
   {
@@ -903,12 +833,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080BCF0 (FUN_0080BCF0, Moho::CTesselator::Size2)
-   *
-   * What it does:
-   * Triangle-index element count; `sar eax, 1` for the 16-bit elements.
-   *
-   *   mov eax, [ecx+7EFE4h]; sub eax, [ecx+7EFE0h]; sar eax, 1; retn
+   * Triangle-index element count.
    */
   std::int32_t CTesselator::GetCollisionIndexCount() const
   {
@@ -916,12 +841,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080BD00 (FUN_0080BD00, Moho::CTesselator::GetSize2)
-   *
-   * What it does:
    * Index at which the terrain skirt's triangle indices begin.
-   *
-   *   mov eax, [ecx+7F028h] ; retn
    */
   std::int32_t CTesselator::GetSkirtIndexStart() const
   {
@@ -929,32 +849,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080BD10 (FUN_0080BD10, Moho::CTesselator::GetSize1)
-   *
-   * What it does:
    * Rect-cache index at which the terrain skirt's vertices begin.
-   *
-   *   mov eax, [ecx+7F02Ch] ; retn
    */
   std::int32_t CTesselator::GetSkirtVertexStart() const
   {
     return mSkirtVertexStart;
   }
 
-  /**
-   * Address: 0x0080B9B0 (FUN_0080B9B0, ITesselator's scalar deleting destructor)
-   */
   ITesselator::~ITesselator() = default;
 
   /**
-   * Address: 0x0080BB70 (FUN_0080BB70, ??1CTesselator@Moho@@QAE@@Z)
-   * Address: 0x0080EB80 (FUN_0080EB80, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   * Mangled: ??1CTesselator@Moho@@QAE@@Z
-   *
-   * What it does:
    * Releases heap-backed storage for all FastVectorN lanes and rebinds each
    * lane to inline storage metadata.
    */
@@ -969,9 +873,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080E020 (FUN_0080E020, Moho::CTesselator::GetIntersectionResult)
-   *
-   * What it does:
    * Builds one tier-cell AABB, optionally clips it against active frustum
    * planes, then compares tier max error against view-scaled threshold.
    */
@@ -992,9 +893,9 @@ namespace moho
       return kReject;
     }
 
-    const Wm3::Vector2f tierBounds = mField->GetTierBounds(x, z, tier);
+    const moho::math::Vector2f tierBounds = mField->GetTierBounds(x, z, tier);
 
-    Wm3::AxisAlignedBox3f bounds{};
+    moho::math::AxisAlignedBox3f bounds{};
     bounds.Min.x = static_cast<float>(cellX);
     bounds.Min.y = tierBounds.x;
     bounds.Min.z = static_cast<float>(cellZ);
@@ -1009,8 +910,8 @@ namespace moho
     // body's, in the same test)
     bool nearWaterSurface =
       (waterElevation >= tierBounds.x - tierMaxError) && (tierBounds.y + tierMaxError >= waterElevation);
-    // Engine addition (water bodies): a lake's shore is refined as the sea's, and a tile under a
-    // lake is kept by the frustum test up to the lake's surface. (`waterElevation` is the highest
+    // Added in our engine implementation (water bodies): a lake's shore is refined as the sea's, and a tile
+    // under a lake is kept by the frustum test up to the lake's surface. (`waterElevation` is the highest
     // level of the tile's bodies after this call: it is for the frustum test below, not for the shore tests.)
     if (
       WaterBodyCrossesTile(
@@ -1028,6 +929,7 @@ namespace moho
       crossesWaterSurface = true;
     }
 
+    bool inView = true;
     if (*activePlaneMask != 0u) {
       float clippedMaxY = tierBounds.y;
       if (waterElevation > clippedMaxY) {
@@ -1035,38 +937,61 @@ namespace moho
       }
       bounds.Max.y = clippedMaxY;
 
-      if (!mGeomSolid.Intersects(bounds, activePlaneMask)) {
+      inView = mGeomSolid.Intersects(bounds, activePlaneMask);
+      bounds.Max.y = tierBounds.y;
+      // Added in our engine implementation (ren_ShadowGround): a hill outside the view stays while it can shade it.
+      if (!inView && !(mShadowGround.active && mShadowGround.MayShadow(bounds))) {
         return kReject;
       }
-
-      bounds.Max.y = tierBounds.y;
     }
 
-    const Wm3::Vector3f testCorner = SelectAabbCornerByMask(bounds, mCornerSelectionMask);
-    float shoreErrorCoeff = crossesWaterSurface ? ren_ShoreErrorCoeff : 1.0f;
+    const float activeShoreTessCoeff = sActiveShoreTess.active ? sActiveShoreTess.shoreCoeff : ren_ShoreTessCoeff;
+    const float activeShoreTessCell = sActiveShoreTess.active ? sActiveShoreTess.shoreCell : ren_ShoreTessCell;
+
+    const moho::math::Vector3f testCorner = SelectAabbCornerByMask(bounds, mCornerSelectionMask);
+    const float baseShoreErrorCoeff = crossesWaterSurface ? ren_ShoreErrorCoeff : 1.0f;
+    float shoreErrorCoeff = baseShoreErrorCoeff;
     if (nearWaterSurface) {
-      shoreErrorCoeff = std::min(shoreErrorCoeff, ren_ShoreTessCoeff);
+      shoreErrorCoeff = std::min(shoreErrorCoeff, activeShoreTessCoeff);
     }
 
     const Vector4f& row1 = mCam->viewport.r[1];
     const float projectedDepth = (row1.z * testCorner.z) + (row1.y * testCorner.y) + (row1.x * testCorner.x) + row1.w;
+    const float depthError = projectedDepth * ren_maxViewError;
+
+    // Added in our engine implementation (ren_ShadowGround): of ground outside the view only the shadow is seen, so its
+    // shores need no finer cells, and behind the camera, where the error allowed by distance goes to nothing, this
+    // height does.
+    if (!inView) {
+      constexpr float kShadowGroundError = 0.25f;
+      return tierMaxError < std::max(depthError, kShadowGroundError) ? kAccept : kSplit;
+    }
 
     // FAF: see ren_ShoreTessCell
     if (
-      crossesWaterSurface && ren_ShoreTessCell > 0.0f &&
-      static_cast<float>(1 << tier) > std::max(1.0f, projectedDepth * ren_ShoreTessCell)
+      crossesWaterSurface && activeShoreTessCell > 0.0f &&
+      static_cast<float>(1 << tier) > std::max(1.0f, projectedDepth * activeShoreTessCell)
     ) {
+      if (sActiveShoreTess.active && tierMaxError < (baseShoreErrorCoeff * depthError)) {
+        sActiveShoreTess.usedShoreCell = true;
+      }
       return kSplit;
     }
 
-    const float maxAllowedError = shoreErrorCoeff * projectedDepth * ren_maxViewError;
-    return (tierMaxError < maxAllowedError) ? kAccept : kSplit;
+    const float maxAllowedError = shoreErrorCoeff * depthError;
+    if (tierMaxError < maxAllowedError) {
+      return kAccept;
+    }
+    if (
+      sActiveShoreTess.active && shoreErrorCoeff < baseShoreErrorCoeff &&
+      tierMaxError < (baseShoreErrorCoeff * depthError)
+    ) {
+      sActiveShoreTess.usedShoreCoeff = true;
+    }
+    return kSplit;
   }
 
   /**
-   * Address: 0x0080BEC0 (FUN_0080BEC0, Moho::CTesselator::Tesselate)
-   *
-   * What it does:
    * Searches split-work quadtree lanes for query coverage and accumulates
    * matching range/min-max outputs.
    */
@@ -1183,9 +1108,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080BA30 (FUN_0080BA30, Moho::CTesselator::GetData)
-   *
-   * What it does:
    * Reads one cached index from the 512x512 lookup ring and validates that the
    * pointed rect still matches `(x,z)`.
    */
@@ -1208,21 +1130,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080D2F0 (FUN_0080D2F0)
-   *
-   * IDA signature:
-   * void __userpurge sub_80D2F0(Moho::CTesselator *this@<eax>, int i0, int i1, int i2);
-   *
-   * What it does:
-   * Appends three 16-bit collision-triangle indices `{i0, i1, i2}` to the
-   * tesselator's `mCollisionRectLut` FastVectorN lane in a single helper.
-   * The binary inlines three copies of the `gpg::FastVectorN<u16, 25>::push_back`
-   * tail: when `end == capacity`, grow via the shared move-words helper;
-   * otherwise store `index` at `end` and advance `end` by two bytes.
-   *
-   * Placed alongside `EmitCollisionQuad` because both callsites push triangle
-   * windings into the same collision index lane; `EmitCollisionQuad` invokes
-   * this helper twice to publish its six-index quad winding.
+   * Appends three 16-bit collision-triangle indices `{i0, i1, i2}` to the tesselator's `mCollisionRectLut` FastVectorN
+   * lane in a single helper.
    */
   void CTesselator::AppendCollisionTriangleIndices(
     const std::uint16_t i0,
@@ -1236,34 +1145,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080DE00 (FUN_0080DE00, sub_80DE00)
-   *
-   * IDA signature:
-   * int __userpurge sub_80DE00@<eax>(
-   *   int ebx0@<ebx>, int *a2@<esi>,
-   *   Moho::CTesselator *a1, char a4
-   * );
-   *
-   * What it does:
-   * Emits one collision-triangle fan from a polyline of vertex indices
-   * `[indexRange.begin(), indexRange.end())` rooted at `baseIndex`. For each
-   * adjacent pair `(prev, curr)` in the polyline (starting at index 1), the
-   * helper publishes a triangle through
-   * `CTesselator::AppendCollisionTriangleIndices` (FUN_0080D2F0):
-   *   * forward winding (`forwardWinding != 0`): triangle
-   *     `{baseIndex, indexRange[i], indexRange[i - 1]}`
-   *   * reverse winding (`forwardWinding == 0`): triangle
-   *     `{baseIndex, indexRange[i - 1], indexRange[i]}`
-   * Skips any work for ranges with fewer than two indices. The binary
-   * conservatively reloads the polyline begin pointer each iteration; the
-   * source vector is never modified by `AppendCollisionTriangleIndices`
-   * (which targets `mCollisionRectLut`), so the modern lift performs the
-   * load once.
+   * Emits one collision-triangle fan from a polyline of vertex indices `[indexRange.begin(), indexRange.end())` rooted
+   * at `baseIndex`.
    */
   std::uint16_t* EmitCollisionTriangleFanFromIndexRange(
     CTesselator* const tesselator,
     const std::uint16_t baseIndex,
-    gpg::core::FastVector<std::uint16_t>* const indexRange,
+    scfa::core::FastVector<std::uint16_t>* const indexRange,
     const bool forwardWinding
   )
   {
@@ -1291,14 +1179,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080C120 (FUN_0080C120, Moho::CTesselator::Func9)
-   *
-   * What it does:
    * Quantizes four corner points into rect-cache entries and emits one
    * two-triangle winding into the collision index lane.
    */
   std::uint16_t* CTesselator::EmitCollisionQuad(
-    const Wm3::Vector3f* const corners,
+    const moho::math::Vector3f* const corners,
     std::int32_t* const outIndexStart,
     std::uint32_t* const outIndexCount,
     std::int32_t* const outRectStart,
@@ -1310,7 +1195,7 @@ namespace moho
 
     *outRectStart = static_cast<std::int32_t>(mRectCache.Size());
     for (std::size_t i = 0; i < cornerIndices.size(); ++i) {
-      const Wm3::Vector3f& corner = corners[i];
+      const moho::math::Vector3f& corner = corners[i];
       Rect16 rect{};
       rect.xPos = static_cast<std::uint16_t>(static_cast<std::int32_t>(corner.x));
       rect.xSize = static_cast<std::uint16_t>(static_cast<std::int32_t>(corner.y * kHeightScale));
@@ -1324,7 +1209,7 @@ namespace moho
     *outLastRectIndex = cornerIndices[3];
 
     // Publish the two-triangle winding `{c2, c1, c0}` + `{c1, c2, c3}` via the
-    // shared triple-append helper recovered from 0x0080D2F0.
+    // shared triple-append helper.
     AppendCollisionTriangleIndices(cornerIndices[2], cornerIndices[1], cornerIndices[0]);
     AppendCollisionTriangleIndices(cornerIndices[1], cornerIndices[2], cornerIndices[3]);
 
@@ -1332,17 +1217,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080C850 (FUN_0080C850, Moho::CTesselator::AddRect)
-   *
-   * What it does:
    * Appends one quantized height rect to the cache vector (bounded to 65000
    * entries) and updates the lookup map index for its `(x,z)` key.
    */
   namespace
   {
     /**
-     * Engine addition (ren_TerrainDecalRefresh): the end of a tesselator's terrain mesh and the lookup entries the
-     * decals overwrote since. Kept beside the class, whose layout is the binary's. Render thread only.
+     * Added in our engine implementation (ren_TerrainDecalRefresh): the end of a tesselator's terrain mesh and the
+     * lookup entries the decals overwrote since. Kept beside the class. Render thread only.
      */
     struct TerrainEndMark
     {
@@ -1381,6 +1263,11 @@ namespace moho
       });
     }
   } // namespace
+
+  std::int32_t CTesselator::LastRebuildPassCount() noexcept
+  {
+    return sLastRebuildPassCount;
+  }
 
   void CTesselator::MarkTerrainEnd(
     const std::uint64_t revision
@@ -1439,12 +1326,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080D230 (FUN_0080D230, Moho::CTesselator::GetIndexAt)
-   *
-   * What it does:
-   * Computes scaled terrain coordinates for one tessellation cell, uses the
-   * cache when enabled, and inserts a new rect from clamped heightfield sample
-   * when the lookup misses.
+   * Computes scaled terrain coordinates for one tessellation cell, uses the cache when enabled, and inserts a new rect
+   * from clamped heightfield sample when the lookup misses.
    */
   std::uint16_t CTesselator::GetIndexAt(
     const std::int32_t size,
@@ -1492,14 +1375,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080E9E0 (FUN_0080E9E0, Moho::CTesselator::CollectDataInRect)
-   *
-   * What it does:
    * Descends one adaptive tessellation lane while split criteria are met and
    * appends leaf index ids into `outIndices`.
    */
   std::uint16_t* CTesselator::CollectDataInRect(
-    gpg::fastvector_n<std::uint16_t, 25>* const outIndices,
+    scfa::fastvector_n<std::uint16_t, 25>* const outIndices,
     const std::int32_t tier,
     std::uint32_t* const activePlaneMask,
     const std::int32_t x,
@@ -1544,20 +1424,8 @@ namespace moho
   }
 
   /**
-   * Shared leaf body for `TesselateTile` (binary label `LABEL_14` inside
-   * `sub_80E200` - see `TesselateTile`'s own address block for the two entry
-   * points that jump here).
-   *
-   * What it does:
-   * Collects the four cardinal-neighbor boundary index chains around
-   * `(x, z)`, seeding south with west's last collected index and east with
-   * north's last collected index so the four edges join without a crack at
-   * the shared corners. When any chain collected more than its trivial two-
-   * point seed, fans north and east directly (matching the binary's own
-   * winding) and fans south and west through `EmitCollisionTriangleFanFromIndexRange`
-   * (opposite winding convention - preserved exactly as shipped). Otherwise
-   * every chain is trivial and the cell closes with one simple two-triangle
-   * quad built from north/south alone.
+   * Shared leaf body for `TesselateTile` (see `TesselateTile`'s own address block for the two entry points that jump
+   * here).
    */
   void CTesselator::TesselateLeafCell(
     const std::int32_t x,
@@ -1567,22 +1435,22 @@ namespace moho
   {
     const std::uint16_t centerIndex = GetIndexAt(tier, x, z);
 
-    gpg::core::FastVectorN<std::uint16_t, 25> north;
+    scfa::core::FastVectorN<std::uint16_t, 25> north;
     north.PushBack(centerIndex);
     std::uint32_t northMask = mActivePlaneMask;
     CollectDataInRect(&north, tier, &northMask, x, z - 1, 0, 1, x, z, 1, 0);
 
-    gpg::core::FastVectorN<std::uint16_t, 25> west;
+    scfa::core::FastVectorN<std::uint16_t, 25> west;
     west.PushBack(centerIndex);
     std::uint32_t westMask = mActivePlaneMask;
     CollectDataInRect(&west, tier, &westMask, x - 1, z, 1, 0, x, z, 0, 1);
 
-    gpg::core::FastVectorN<std::uint16_t, 25> south;
+    scfa::core::FastVectorN<std::uint16_t, 25> south;
     south.PushBack(west[west.Size() - 1]);
     std::uint32_t southMask = mActivePlaneMask;
     CollectDataInRect(&south, tier, &southMask, x, z + 1, 0, 0, x, z + 1, 1, 0);
 
-    gpg::core::FastVectorN<std::uint16_t, 25> east;
+    scfa::core::FastVectorN<std::uint16_t, 25> east;
     east.PushBack(north[north.Size() - 1]);
     std::uint32_t eastMask = mActivePlaneMask;
     CollectDataInRect(&east, tier, &eastMask, x + 1, z, 0, 0, x + 1, z, 0, 1);
@@ -1605,22 +1473,7 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x0080E200 (FUN_0080E200, sub_80E200)
-   *
-   * What it does:
-   * Rejected cells return -1 immediately. A cell whose intersection test
-   * calls for a split recurses into four half-size children at `tier - 1`
-   * (or, once `tier` reaches 1, emits the finest-level fan directly via
-   * `EmitTileSubdivisionFan` instead of a further recursive step) and
-   * combines the children into one node spanning their collision-index
-   * range; a node with every child rejected returns -1 too. An accepted
-   * cell, or one whose `tier` has already reached 0, emits its own boundary
-   * geometry via `TesselateLeafCell`. Every surviving path then scans the
-   * collision-index range this call just appended for its min/max index
-   * value, builds one `SplitWorkNode`, appends it to `mSplitWorkQueue`, and
-   * returns the new node's index.
-   */
+  /** Rejected cells return -1 immediately. */
   std::int32_t CTesselator::TesselateTile(
     const std::int32_t x,
     const std::int32_t z,
@@ -1628,6 +1481,10 @@ namespace moho
     std::uint32_t* const activePlaneMask
   )
   {
+    if (sActiveShoreTess.abortPass) {
+      return -1;
+    }
+
     SplitWorkNode node{};
     node.childTopLeftIndex = -1;
     node.childTopRightIndex = -1;
@@ -1653,6 +1510,10 @@ namespace moho
 
           childMask = *activePlaneMask;
           node.childBottomRightIndex = TesselateTile((2 * x) + 1, (2 * z) + 1, tier - 1, &childMask);
+
+          if (sActiveShoreTess.abortPass) {
+            return -1;
+          }
 
           const std::int32_t children[4] = {
             node.childTopLeftIndex, node.childTopRightIndex, node.childBottomLeftIndex, node.childBottomRightIndex
@@ -1688,6 +1549,14 @@ namespace moho
       node.rangeCount = static_cast<std::int32_t>(mCollisionRectLut.Size()) - node.rangeStart;
     }
 
+    if (
+      sActiveShoreTess.active && sActiveShoreTess.CanRelaxCurrentPass() &&
+      GetRectCacheCount() > kTerrainShoreVertexBudget
+    ) {
+      sActiveShoreTess.abortPass = true;
+      return -1;
+    }
+
     std::int32_t minValue = std::numeric_limits<std::int32_t>::max();
     std::int32_t maxValue = 0;
     const std::uint16_t* const collisionData = GetCollisionIndexData();
@@ -1708,13 +1577,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080CF10 (FUN_0080CF10, Moho::CTesselator::TesselateData)
-   *
-   * What it does:
-   * Emits one skirt strip along a tile-block edge: seeds a local index chain
-   * with the edge's center vertex, collects the edge's boundary indices,
-   * builds a matching height-clamped skirt chain via `AppendSkirtSampleRects`,
-   * then triangulates the strip between the two chains.
+   * Emits one skirt strip along a tile-block edge: seeds a local index chain with the edge's center vertex, collects
+   * the edge's boundary indices, builds a matching height-clamped skirt chain via `AppendSkirtSampleRects`.
    */
   void CTesselator::TesselateData(
     const std::int32_t tier,
@@ -1730,12 +1594,12 @@ namespace moho
   {
     const std::uint16_t centerIndex = GetIndexAt(tier, xsize, zsize);
 
-    gpg::core::FastVectorN<std::uint16_t, 25> edgeIndices;
+    scfa::core::FastVectorN<std::uint16_t, 25> edgeIndices;
     edgeIndices.PushBack(centerIndex);
     std::uint32_t planeMask = mActivePlaneMask;
     CollectDataInRect(&edgeIndices, tier, &planeMask, x, z, w, h, xsize, zsize, xoff, zoff);
 
-    gpg::core::FastVectorN<std::uint16_t, 25> skirtIndices;
+    scfa::core::FastVectorN<std::uint16_t, 25> skirtIndices;
     AppendSkirtSampleRects(*this, edgeIndices, skirtIndices);
 
     for (std::size_t i = 1; i < edgeIndices.Size(); ++i) {
@@ -1745,32 +1609,22 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080C8D0 (FUN_0080C8D0, Moho::CTesselator::Func1)
-   *
-   * What it does:
-   * Per-frame tessellation rebuild - see the header for the full summary.
-   * Field-offset citations: corner-selection mask write at 0x0080C9CD
-   * (immediately before the `sub_471A30` frustum-solid refresh call),
-   * active-plane mask write at 0x0080C9F0 (immediately after it, computed
-   * from the now-refreshed plane count); `mMinY` write at 0x0080C958 into
-   * `+0x8C` (the offset previously modelled as the never-referenced
-   * `mInitialPlaneMask`); `mSkirtIndexStart`/`mSkirtVertexStart` writes at
-   * 0x0080CC93/0x0080CCA0, matching the citation already on those fields.
+   * Per-frame tessellation rebuild - see the header for the full summary. Field-offset citations: corner-selection mask
+   * write, active-plane mask write (immediately after it, computed from the now-refreshed plane count).
    */
   void CTesselator::Rebuild(
     GeomCamera3* const camera,
     IWldTerrainRes* const terrainResource
   )
   {
-    std::fill(std::begin(mLookup), std::end(mLookup), std::uint16_t{0});
-    DropTerrainEndMark(this); // engine addition (ren_TerrainDecalRefresh): the mesh is made again
+    DropTerrainEndMark(this); // Added in our engine implementation (ren_TerrainDecalRefresh): the mesh is made again
 
     CHeightField* const field = terrainResource->GetHeightField();
     mWaterElevation = terrainResource->IsWaterEnabled() ? terrainResource->GetWaterElevation() : -10000.0f;
     sTesselatorMap = terrainResource->mMap;
 
     const std::int32_t tierCount = HeightFieldTierCount(*field);
-    const Wm3::AxisAlignedBox3f terrainBounds = field->GetTierBox(0, 0, tierCount);
+    const moho::math::AxisAlignedBox3f terrainBounds = field->GetTierBox(0, 0, tierCount);
     mMinY = terrainBounds.Min.y;
 
     mCam = camera;
@@ -1785,12 +1639,8 @@ namespace moho
 
     mGeomSolid = camera->solid2;
     mActivePlaneMask = (1u << mGeomSolid.planes_.Size()) - 1u;
+    mShadowGround = ShadowGroundRegion(*camera, *field, terrainResource->GetSunDirection());
 
-    mRectCache.ResetStorageToInline();
-
-    // Binary: `v47 = (width-1 > 0) ? 0 : (width-1); if (v47 < 0) v47 = 0;` (and
-    // the identical shape for height/v15) - for any real terrain (width,
-    // height >= 1) this evaluates to 0 in every case, so the sample is always
     // the heightfield's own (0, 0) corner, not a clamped far corner.
     const float baselineHeight = static_cast<float>(mField->data[0]) * 0.0078125f;
 
@@ -1799,11 +1649,6 @@ namespace moho
     baselineRect.xSize = static_cast<std::uint16_t>(static_cast<std::int32_t>(baselineHeight * 128.0f));
     baselineRect.zPos = 0;
     baselineRect.zSize = 1;
-    mRectCache.PushBack(baselineRect);
-
-    mCollisionRectLut.ResetStorageToInline();
-    mSplitWorkQueue.ResetStorageToInline();
-    mRectIndices.ResetStorageToInline();
 
     const std::int32_t widthMinusOne = mField->width - 1;
     const std::int32_t heightMinusOne = mField->height - 1;
@@ -1820,13 +1665,45 @@ namespace moho
       gridRows = 1;
     }
 
-    for (std::int32_t blockX = 0; blockX < gridColumns; ++blockX) {
-      for (std::int32_t blockZ = 0; blockZ < gridRows; ++blockZ) {
-        std::uint32_t planeMask = mActivePlaneMask;
-        const std::int32_t tier = HeightFieldTierCount(*mField) - tierBias;
-        const std::int32_t nodeIndex = TesselateTile(blockX, blockZ, tier, &planeMask);
-        mRectIndices.PushBack(nodeIndex);
+    mRectCache.ResetStorageToInline();
+    mCollisionRectLut.ResetStorageToInline();
+    mSplitWorkQueue.ResetStorageToInline();
+    mRectIndices.ResetStorageToInline();
+
+    const bool hasWater =
+      terrainResource->IsWaterEnabled() || (sTesselatorMap != nullptr && sTesselatorMap->HasWaterBodies());
+    const bool trackShoreBudget = hasWater && (ren_ShoreTessCell > 0.0f || ren_ShoreTessCoeff < 1.0f);
+    const ScopedActiveShoreTess activeShoreGuard(trackShoreBudget);
+    sLastRebuildPassCount = 0;
+
+    for (;;) {
+      ++sLastRebuildPassCount;
+      std::fill(std::begin(mLookup), std::end(mLookup), std::uint16_t{0});
+      mRectCache.PushBack(baselineRect);
+      sActiveShoreTess.BeginPass();
+
+      for (std::int32_t blockX = 0; blockX < gridColumns && !sActiveShoreTess.abortPass; ++blockX) {
+        for (std::int32_t blockZ = 0; blockZ < gridRows && !sActiveShoreTess.abortPass; ++blockZ) {
+          std::uint32_t planeMask = mActivePlaneMask;
+          const std::int32_t tier = HeightFieldTierCount(*mField) - tierBias;
+          const std::int32_t nodeIndex = TesselateTile(blockX, blockZ, tier, &planeMask);
+          mRectIndices.PushBack(nodeIndex);
+        }
       }
+
+      // Added in our engine implementation (ren_ShadowGround): the ground in view comes first where there's no room for
+      // what only shades it.
+      if (mShadowGround.active && (sActiveShoreTess.abortPass || mRectCache.Size() >= kRectLimit)) {
+        mShadowGround.active = false;
+      } else if (!sActiveShoreTess.abortPass) {
+        break;
+      } else {
+        sActiveShoreTess.StepBack();
+      }
+      mRectCache.Clear();
+      mCollisionRectLut.Clear();
+      mSplitWorkQueue.Clear();
+      mRectIndices.Clear();
     }
 
     mSkirtIndexStart = GetCollisionIndexCount();
@@ -1853,15 +1730,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0080BD20 (FUN_0080BD20, Moho::CTesselator::Func6)
-   *
-   * What it does:
-   * Walks the same width/height-ratio tile grid as `Tesselate()` (matching
-   * its `gridColumns`/`gridRows`/`tierBias` derivation exactly), and for
-   * every occupied tile descends `mSplitWorkQueue` via
-   * `CollectSplitWorkRangeInRect` to gather every split-work leaf
-   * overlapping the query rect into `mCollisionRectLut`, either verbatim or
-   * decal-clipped depending on `ren_ClipDecals`/`ren_ClipDecalLevel`.
+   * Walks the same width/height-ratio tile grid as `Tesselate()` (matching its `gridColumns`/`gridRows`/`tierBias`
+   * derivation exactly).
    */
   bool CTesselator::CollectClippedCollisionIndicesInRect(
     const std::int32_t queryXMin,

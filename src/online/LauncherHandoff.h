@@ -2,12 +2,13 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition: the handoff from another FAF launcher (FAF's client) to the game, in place of GPGNet. The launcher
-// starts the game with `/scfahandoff 127.0.0.1:<port> <nonce>` and listens there. The game connects, says hello with
-// the nonce, and gets the player's FAF access token and what to do: join a game by its id, host one, or search in a
-// matchmaker queue. The launcher signs out of FAF's lobby (it keeps one connection per account), the game signs in
-// with the token and does everything itself, the lobby and every peer link included, and tells the launcher how far
-// it got; at the end it says so and quits, and the launcher signs in again. docs/LAUNCHER_HANDOFF.md is the protocol.
+// Added in our engine implementation: the handoff from another FAF launcher (FAF's client) to the game, in place of
+// GPGNet. The launcher starts the game with `/scfahandoff 127.0.0.1:<port> <nonce>` and listens there. The game
+// connects, says hello with the nonce, and gets the player's FAF access token and what to do: join a game by its id,
+// host one, or search in a matchmaker queue. The launcher signs out of FAF's lobby (it keeps one connection per
+// account), the game signs in with the token and does everything itself, the lobby and every peer link included, and
+// tells the launcher how far it got; at the end it says so and quits, and the launcher signs in again.
+// docs/LAUNCHER_HANDOFF.md is the protocol.
 //
 // One JSON object per line, both ways:
 //   game -> launcher  {"hello": 1, "nonce": "<nonce>", "version": "<the build's version>"}

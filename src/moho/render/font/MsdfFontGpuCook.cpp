@@ -12,9 +12,9 @@
 #include <vector>
 
 #include <memory>
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/GpuPathSettings.h"
 
@@ -431,10 +431,10 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
       bool mCancelled = false;
 
       // On the frame thread only.
-      const gpg::gal::Device* mDevice = nullptr;
-      std::shared_ptr<gpg::gal::GpuProgram> mProgram;
-      std::shared_ptr<gpg::gal::GpuBuffer> mEdges;
-      std::shared_ptr<gpg::gal::GpuBuffer> mOutput;
+      const scfa::gal::Device* mDevice = nullptr;
+      std::shared_ptr<scfa::gal::GpuProgram> mProgram;
+      std::shared_ptr<scfa::gal::GpuBuffer> mEdges;
+      std::shared_ptr<scfa::gal::GpuBuffer> mOutput;
       std::vector<SMsdfGpuEdge> mBatchEdges;
       std::vector<float> mReadBack;
     };
@@ -447,7 +447,7 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
 
     [[nodiscard]] bool EnsureResources(
       Cooker& cooker,
-      gpg::gal::Device& device
+      scfa::gal::Device& device
     )
     {
       if (cooker.mDevice == &device && cooker.mProgram && cooker.mEdges && cooker.mOutput) {
@@ -455,20 +455,20 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
       }
       cooker.mDevice = &device;
 
-      gpg::gal::GpuProgramDesc program{};
+      scfa::gal::GpuProgramDesc program{};
       program.name = "MsdfFontCook";
       program.source = kCookShaderSource;
       program.sourceBytes = sizeof(kCookShaderSource) - 1u;
       program.computeEntry = "CookFontCS";
       cooker.mProgram = device.CreateGpuProgram(program);
 
-      gpg::gal::GpuBufferDesc edges{};
+      scfa::gal::GpuBufferDesc edges{};
       edges.name = "MsdfFontCookEdges";
       edges.stride = sizeof(SMsdfGpuEdge);
       edges.capacity = kMaxBatchEdges;
       cooker.mEdges = device.CreateGpuBuffer(edges);
 
-      gpg::gal::GpuBufferDesc output{};
+      scfa::gal::GpuBufferDesc output{};
       output.name = "MsdfFontCookOutput";
       output.stride = 16u;
       output.capacity = kMaxBatchTexels;
@@ -480,7 +480,7 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
     /** One batch: as many glyphs as stay inside the budgets, at least one. */
     void RunBatch(
       Cooker& cooker,
-      gpg::gal::Device& device,
+      scfa::gal::Device& device,
       Job& job
     )
     {
@@ -546,7 +546,7 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
           job.mPlan->RangeTexels(),
           {0.0f, 0.0f}
         };
-        gpg::gal::GpuDispatch dispatch{};
+        scfa::gal::GpuDispatch dispatch{};
         dispatch.program = cooker.mProgram.get();
         dispatch.bindings.constants = &params;
         dispatch.bindings.constantBytes = sizeof(params);
@@ -576,7 +576,7 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
   bool MSDF_IsGpuCookAvailable()
   {
     return GpuPathEnabled(
-      ren_GpuFontCook, gpg::gal::kGpuPathMsdfCook, gpg::gal::kGpuFeatureVertexPulling | gpg::gal::kGpuFeatureCompute
+      ren_GpuFontCook, scfa::gal::kGpuPathMsdfCook, scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute
     );
   }
 
@@ -630,7 +630,7 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
     if (job == nullptr || job->mDone) {
       return;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr || !EnsureResources(cooker, *device)) {
       job->mFailed = true;
       job->mError = "the compute program or its buffers couldn't be made";
@@ -660,7 +660,7 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
   )
   {
     if (gpu.mPixels.size() != cpu.mPixels.size()) {
-      gpg::Warnf("MSDF compare %s: the atlases have different sizes", name);
+      scfa::Warnf("MSDF compare %s: the atlases have different sizes", name);
       return;
     }
     const auto median = [](const std::uint8_t* const texel) {
@@ -693,7 +693,7 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
       shapeDiffers += (medianA >= 128) != (medianB >= 128) ? 1u : 0u;
       edgeMedianOver8 += (std::abs(medianB - 128) < 32 && std::abs(medianA - medianB) > 8) ? 1u : 0u;
     }
-    gpg::Logf(
+    scfa::Logf(
       "MSDF compare %s: GPU %.1f ms, CPU %.1f ms; largest channel difference %d, alpha %d; %llu of %llu texels differ "
       "by over 8; "
       "%llu of %llu inked texels change sides; %llu near the outline move by over 8",

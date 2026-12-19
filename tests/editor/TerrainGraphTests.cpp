@@ -515,7 +515,7 @@ namespace
     (void)run.Evaluate(graph, 1, ground);
     built = run.BuildWrites(graph, ground, field::Grid(65, 65, 1.0f, 0.0f, 0.0f), writes);
     ASSERT_TRUE(built) << built.error();
-    EXPECT_EQ(std::count(writes.mapTextures.begin(), writes.mapTextures.end(), 0), 1) << "the normal map";
+    EXPECT_EQ(std::count(writes.mapTextures.begin(), writes.mapTextures.end(), 0), 1) << "the normal-map texture";
     EXPECT_EQ(std::count(writes.mapTextures.begin(), writes.mapTextures.end(), 3), 1) << "the macrotexture";
     EXPECT_EQ(
       std::count_if(

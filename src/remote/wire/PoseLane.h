@@ -9,9 +9,9 @@
 
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode (plan WP8.1, research/WP8-pose-lane.md): the pose lane of a server's view. For the
-// units the player's client holds, their animation bones: every bone of a unit new to the client (or whose skeleton
-// changed), then each beat the bones that moved past the tolerance.
+// Added in our engine implementation, server mode (plan WP8.1, research/WP8-pose-lane.md): the pose lane of a server's
+// view. For the units the player's client holds, their animation bones: every bone of a unit new to the client (or
+// whose skeleton changed), then each beat the bones that moved past the tolerance.
 //
 // A bone is quantised (`QuantizeBone`): its local position in steps of 1/2048 (half of M0.3's 0.001 tolerance),
 // each quaternion component in steps of 1/16384, and two flags. A whole unit's bones go as these values; a changed

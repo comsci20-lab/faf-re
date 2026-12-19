@@ -7,7 +7,7 @@
 #include <optional>
 
 #include "moho/sim/ISTIDriver.h"
-#include "Wm3AxisAlignedBox3.h"
+#include "moho/math/AxisAlignedBox3.h"
 #include "legacy/containers/AutoPtr.h"
 #include "moho/misc/CDecoder.h"
 #include "remote/client/LockstepDriver.h"
@@ -15,12 +15,12 @@
 #include "remote/client/LoopbackLink.h"
 #include "remote/client/RemoteClientManager.h"
 
-// Engine addition, server mode (plan WP11): the client's remote driver, in its first,
-// in-process loopback form. It owns the session's lockstep driver as its "server": each sync
-// packet that driver produces goes through the server side of the wire format (frame builder,
-// optional dead reckoning, encoder) and the client side (decoder, `CSyncRebuilder`) before
-// `DoBeat` sees it, so the session runs on what the entities lane carried. Lanes the wire
-// format does not carry yet pass through from the server's packet (SyncRebuilder.h).
+// Added in our engine implementation, server mode (plan WP11): the client's remote driver, in
+// its first, in-process loopback form. It owns the session's lockstep driver as its "server":
+// each sync packet that driver produces goes through the server side of the wire format (frame
+// builder, optional dead reckoning, encoder) and the client side (decoder, `CSyncRebuilder`)
+// before `DoBeat` sees it, so the session runs on what the entities lane carried. Lanes the
+// wire format does not carry yet pass through from the server's packet (SyncRebuilder.h).
 //
 // Commands (driver slots 17-35) go as the messages a networked client sends: `CMarshaller`
 // builds each one for `CRemoteClientManager`, the stand-in server decodes it with `CDecoder`
@@ -73,10 +73,10 @@ namespace scfa::remote::client
     moho::CmdId SingleStep() override;
     moho::CmdId
     CreateUnit(uint32_t armyIndex, const moho::RResId& id, const moho::SCoordsVec2& pos, float heading) override;
-    moho::CmdId CreateProp(const char* id, const Wm3::Vec3f& loc) override;
+    moho::CmdId CreateProp(const char* id, const moho::math::Vector3f& loc) override;
     moho::CmdId DestroyEntity(moho::EntId entityId) override;
     moho::CmdId WarpEntity(moho::EntId entityId, const moho::VTransform& transform) override;
-    moho::CmdId ProcessInfoPair(moho::EntId entityId, gpg::StrArg key, gpg::StrArg val) override;
+    moho::CmdId ProcessInfoPair(moho::EntId entityId, scfa::StrArg key, scfa::StrArg val) override;
     moho::CmdId IssueCommand(
       const moho::BVSet<moho::EntId, moho::EntIdUniverse>& entities,
       const moho::SSTICommandIssueData& data,
@@ -93,8 +93,8 @@ namespace scfa::remote::client
     moho::CmdId SetCommandType(moho::CmdId id, moho::EUnitCommandType type) override;
     moho::CmdId SetCommandCells(
       moho::CmdId id,
-      const gpg::core::FastVector<moho::SOCellPos>& cells,
-      const Wm3::Vector3<float>& target
+      const scfa::core::FastVector<moho::SOCellPos>& cells,
+      const moho::math::Vector3<float>& target
     ) override;
     moho::CmdId RemoveCommandFromUnitQueue(moho::CmdId id, moho::EntId unitId) override;
     moho::CmdId ExecuteLuaInSim(const char* lua, const LuaPlus::LuaObject& args) override;
@@ -105,7 +105,7 @@ namespace scfa::remote::client
     ) override;
     moho::CmdId ExecuteDebugCommand(
       const char* command,
-      const Wm3::Vector3<float>& worldPos,
+      const moho::math::Vector3<float>& worldPos,
       uint32_t focusArmy,
       const moho::BVSet<moho::EntId, moho::EntIdUniverse>& entities
     ) override;
@@ -134,7 +134,7 @@ namespace scfa::remote::client
     // The command path (WP11.1): marshaller -> client manager -> the server's decoder -> intake.
     CLoopbackCommandIntake mIntake;
     std::unique_ptr<LuaPlus::LuaState> mCommandLua; // decodes the Lua payloads on the server end
-    fa::auto_ptr<gpg::Stream> mNoRecording;
+    fa::auto_ptr<scfa::Stream> mNoRecording;
     moho::CDecoder mServerDecoder;
     CRemoteClientManager mClientManager;
     moho::CMarshaller mMarshaller;
@@ -154,15 +154,13 @@ namespace scfa::remote::client
   };
 
   /**
-   * `/loopback` on the command line (and `/loopbackdr <steps>` for dead reckoning): wraps a new
-   * session's lockstep driver in a `CRemoteSimDriver`. Otherwise returns `driver` unchanged.
-   * A multiplayer session is never wrapped (logged): only a replay or a single-player
-   * session, so the switch cannot change what a client does in a game with other people.
+   * `/loopback` on the command line (and `/loopbackdr <steps>` for dead reckoning): wraps a new session's lockstep
+   * driver in a `CRemoteSimDriver`. Otherwise returns `driver` unchanged.
    */
   [[nodiscard]] moho::ISTIDriver* WrapForLoopback(
     moho::ISTIDriver* driver,
     moho::RRuleGameRules& rules,
-    const Wm3::AxisAlignedBox3f& mapBounds,
+    const moho::math::AxisAlignedBox3f& mapBounds,
     bool multiplayer
   );
 } // namespace scfa::remote::client

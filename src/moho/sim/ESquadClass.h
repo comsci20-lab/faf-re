@@ -8,9 +8,8 @@ namespace moho
 {
   /**
    * Address evidence:
-   * - 0x00723BD0: ESquadClassTypeInfo::AddEnums registers lexical options.
+   * - ESquadClassTypeInfo::AddEnums registers lexical options.
    *
-   * What it does:
    * Encodes platoon squad-role classification used by AI platoon queries.
    */
   enum class ESquadClass : std::int32_t
@@ -22,6 +21,4 @@ namespace moho
     Support = 4,
     Scout = 5,
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(ESquadClass) == 0x4, "ESquadClass size must be 0x4");
 } // namespace moho

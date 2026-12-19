@@ -7,10 +7,10 @@
 #include <typeinfo>
 #include <new>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/IAiBuilder.h"
 #include "moho/ai/IAiCommandDispatchImpl.h"
@@ -28,6 +28,7 @@
 #include "moho/unit/CUnitCommandWeakPtrReflection.h"
 #include "moho/sim/SimDebugCommandRegistrations.h"
 #include "moho/sim/SimConVarAccess.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -40,9 +41,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x005F9EB0 (FUN_005F9EB0, Moho::CFactoryBuildTask::CFactoryBuildTask)
-   *
-   * What it does:
    * Initializes one detached factory-build task with empty dispatch, blueprint,
    * helper, rally-point, and command lanes.
    */
@@ -54,15 +52,10 @@ namespace moho
     , mRallyPointUnit{}
     , mBuildCount(0)
     , mHasCommand(false)
-    , mPad89{}
     , mCommand{}
   {}
 
   /**
-   * Address: 0x005F9F20 (FUN_005F9F20)
-   * Mangled: ??0CFactoryBuildTask@Moho@@QAE@@Z_0
-   *
-   * What it does:
    * Initializes one dispatch-bound factory build task, linking blueprint,
    * rally point unit weak pointer, and originating command weak pointer.
    */
@@ -79,7 +72,6 @@ namespace moho
     , mRallyPointUnit(rallyPointUnit)
     , mBuildCount(0)
     , mHasCommand(false)
-    , mPad89{}
     , mCommand(command)
   {
     // If the command object exists (non-null, non-sentinel), mark that we have one.
@@ -89,16 +81,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x005FA010 (FUN_005FA010, Moho::CFactoryBuildTask::~CFactoryBuildTask)
-   * Thunk entry: 0x005FA110 (FUN_005FA110, scalar deleting destructor thunk)
-   *
-   * What it does:
    * Clears owner build/busy unit-state bits, resets work progress, dispatches
    * build stop + result lanes, and unlinks both weak-pointer member lanes.
    */
   CFactoryBuildTask::~CFactoryBuildTask()
   {
-    mUnit->mUnitVarDat.mUnitStates &= ~(kUnitStateBuildingMask | kUnitStateBusyMask);
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~(kUnitStateBuildingMask | kUnitStateBusyMask)
+    );
     mUnit->mUnitVarDat.mWorkProgress = 0.0f;
 
     if (mTaskState == TASKSTATE_Complete) {
@@ -114,23 +104,19 @@ namespace moho
   }
 
   /**
-   * Address: 0x005FF020 (FUN_005FF020, Moho::CFactoryBuildTask::MemberDeserialize)
-   *
-   * What it does:
-   * Deserializes factory-build task state in binary lane order: base command
-   * task, dispatch pointer lane, blueprint pointer lane, build helper lane,
-   * rally weak lane, build count, command-present flag, then command weak lane.
+   * Deserializes factory-build task state in binary lane order: base command task, dispatch pointer lane, blueprint
+   * pointer lane, build helper lane, rally weak lane, build count, command-present flag, then command weak lane.
    */
   void CFactoryBuildTask::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
 
     CCommandTask* dispatchTask = nullptr;
     archive->ReadPointer(&dispatchTask, &ownerRef);
@@ -140,59 +126,46 @@ namespace moho
     archive->ReadPointer(&blueprint, &ownerRef);
     mBlueprint = blueprint;
 
-    archive->Read(gpg::RTypeOf<moho::CBuildTaskHelper>(), &mBuildHelper, ownerRef);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mRallyPointUnit, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::CBuildTaskHelper>(), &mBuildHelper, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mRallyPointUnit, ownerRef);
     archive->ReadInt(&mBuildCount);
     archive->ReadBool(&mHasCommand);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::CUnitCommand>>(), &mCommand, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::CUnitCommand>>(), &mCommand, ownerRef);
   }
 
   /**
-   * Address: 0x005FF160 (FUN_005FF160, Moho::CFactoryBuildTask::MemberSerialize)
-   *
-   * What it does:
-   * Serializes factory-build task state in binary lane order: base command
-   * task, dispatch pointer lane, blueprint pointer lane, build helper lane,
-   * rally weak lane, build count, command-present flag, then command weak lane.
+   * Serializes factory-build task state in binary lane order: base command task, dispatch pointer lane, blueprint
+   * pointer lane, build helper lane, rally weak lane, build count, command-present flag, then command weak lane.
    */
   void CFactoryBuildTask::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
 
-    gpg::RRef dispatchRef{};
-    (void)gpg::RRef_CCommandTask(&dispatchRef, static_cast<CCommandTask*>(mDispatch));
-    gpg::WriteRawPointer(archive, dispatchRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    scfa::RRef dispatchRef{};
+    (void)scfa::RRef_CCommandTask(&dispatchRef, static_cast<CCommandTask*>(mDispatch));
+    scfa::WriteRawPointer(archive, dispatchRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
     archive->WritePointer<moho::RUnitBlueprint>(
-      const_cast<RUnitBlueprint*>(mBlueprint), gpg::TrackedPointerState::Unowned, ownerRef
+      const_cast<RUnitBlueprint*>(mBlueprint), scfa::TrackedPointerState::Unowned, ownerRef
     );
 
-    archive->Write(gpg::RTypeOf<moho::CBuildTaskHelper>(), &mBuildHelper, ownerRef);
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mRallyPointUnit, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::CBuildTaskHelper>(), &mBuildHelper, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mRallyPointUnit, ownerRef);
     archive->WriteInt(mBuildCount);
     archive->WriteBool(mHasCommand);
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::CUnitCommand>>(), &mCommand, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::CUnitCommand>>(), &mCommand, ownerRef);
   }
 
   /**
-   * Address: 0x005FAD00 (FUN_005FAD00, ??2CFactoryBuildTask@Moho@@QAE@@Z_0)
-   *
-   * IDA signature:
-   * Moho::CFactoryBuildTask *__cdecl Moho::CFactoryBuildTask::operator new(
-   *   Moho::IAiCommandDispatchImpl *dispatch, Moho::REntityBlueprint *bp,
-   *   Moho::CUnitCommand *cmd, int rallyUnit);
-   *
-   * What it does:
-   * Allocates one CFactoryBuildTask (0x94 bytes) and runs the dispatch-bound
-   * constructor in place, returning the constructed task (or nullptr when the
-   * allocation fails).
+   * Allocates one CFactoryBuildTask and runs the dispatch-bound constructor in place, returning the
+   * constructed task (or nullptr when the allocation fails).
    */
   CFactoryBuildTask* CFactoryBuildTask::Create(
     CCommandTask* const dispatchTask,
@@ -211,16 +184,14 @@ namespace moho
   namespace
   {
     // Copies the factory builder's command queue into `commands` (replaced by
-    // the rally-point unit's builder queue when present), matching the shared
-    // head of sub_5FA340 / InheritCommandsTo.
+    // the rally-point unit's builder queue when present).
     void SnapshotFactoryCommandQueue(
       Unit* const factoryUnit,
       WeakPtr<Unit>& rallyPointUnit,
       fa::vector<WeakPtr<CUnitCommand>>& commands
     )
     {
-      // `fa::vector<WeakPtr<CUnitCommand>>`'s copy (0x005DB610) and, between
-      // the two copies, its `_Tidy` (0x005A07A0): both cited on Vector.h.
+      // `fa::vector<WeakPtr<CUnitCommand>>`'s copy and, between the two copies.
       commands = factoryUnit->AiBuilder->BuilderGetFactoryCommandQueue();
       if (
         Unit* const rallyUnit = rallyPointUnit.GetObjectPtr(); rallyUnit != nullptr && rallyUnit->AiBuilder != nullptr
@@ -231,15 +202,8 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x005FA340 (FUN_005FA340, Moho::CFactoryBuildTask::InheritQueuedCommandsTo)
-   *
-   * IDA signature:
-   * void __thiscall sub_5FA340(CFactoryBuildTask *this, Moho::Entity *builtUnit);
-   *
-   * What it does:
-   * Re-queues the factory's pending builder commands onto the newly built unit,
-   * dropping TransportLoadUnits commands when the built unit is AIR or NAVAL.
-   * No leading-Move suppression (the no-transport-guard path).
+   * Re-queues the factory's pending builder commands onto the newly built unit, dropping TransportLoadUnits commands
+   * when the built unit is AIR or NAVAL. No leading-Move suppression (the no-transport-guard path).
    */
   void CFactoryBuildTask::InheritQueuedCommandsTo(
     Entity* const builtUnit
@@ -269,16 +233,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x005FA550 (FUN_005FA550, Moho::CFactoryBuildTask::InheritCommandsTo)
-   *
-   * IDA signature:
-   * void __thiscall Moho::CFactoryBuildTask::InheritCommandsTo(
-   *   CFactoryBuildTask *this, Moho::Unit *builtUnit);
-   *
-   * What it does:
-   * As InheritQueuedCommandsTo, but suppresses the leading run of Move commands
-   * (until the first non-Move command is queued) so a transport-loaded unit does
-   * not drive off before loading.
+   * As InheritQueuedCommandsTo, but suppresses the leading run of Move commands (until the first non-Move command is
+   * queued) so a transport-loaded unit does not drive off before loading.
    */
   void CFactoryBuildTask::InheritCommandsTo(
     Unit* const builtUnit
@@ -312,18 +268,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x005FA790 (FUN_005FA790, Moho::CFactoryBuildTask::Execute / TaskTick)
-   *
-   * IDA signature:
-   * int __thiscall Moho::CFactoryBuildTask::TaskTick(CFactoryBuildTask *this);
-   *
-   * VFTable SLOT: 1
-   *
-   * What it does:
-   * Factory build-task state machine: prepares/spawns the target unit (shuffling
-   * blockers via SIM_TryToBuild when the site is occupied), advances work
-   * progress, and on completion hands the unit to a TRANSPORTATION guard (issuing
-   * a load command) or inherits the queued commands directly.
+   * Factory build-task state machine: prepares/spawns the target unit (shuffling blockers via SIM_TryToBuild when the
+   * site is occupied), advances work progress.
    */
   int CFactoryBuildTask::Execute()
   {
@@ -343,9 +289,9 @@ namespace moho
         return 10;
       }
 
-      const Wm3::Vec3f& factoryPos = mUnit->GetPosition();
+      const moho::math::Vector3f& factoryPos = mUnit->GetPosition();
       const SCoordsVec2 factoryCoords{factoryPos.x, factoryPos.z};
-      gpg::Rect2i footprintRect = mUnit->GetBlueprint()->GetFootprintRect(factoryCoords);
+      scfa::Rect2i footprintRect = mUnit->GetBlueprint()->GetFootprintRect(factoryCoords);
 
       if (!Sim::LocationIsFree(mSim, mUnit, &footprintRect, 1)) {
         SIM_TryToBuild(mSim, mUnit->ArmyRef, &footprintRect, 1);
@@ -355,7 +301,7 @@ namespace moho
       const std::int32_t layerArg = mBlueprint->Air.CanFly;
       const bool instaBuild = ReadSimConVar(mSim, moho::gSimConVar_ai_InstaBuild);
 
-      const Wm3::Vec3f& spawnPos = mUnit->GetPosition();
+      const moho::math::Vector3f& spawnPos = mUnit->GetPosition();
       SUnitConstructionParams params(layerArg, spawnPos, mUnit->ArmyRef, mBlueprint, mUnit, instaBuild);
 
       Unit* const newUnit = mSim->CreateUnitForScript(params, true);
@@ -365,7 +311,10 @@ namespace moho
 
       newUnit->SetFireState(mUnit->mUnitVarDat.mFireState);
       mBuildHelper.SetFocus(newUnit);
-      mUnit->mUnitVarDat.mUnitStates |= (1ull << static_cast<std::uint32_t>(UNITSTATE_Building));
+      SIM_SharedWrite(
+        mUnit->mUnitVarDat.mUnitStates,
+        mUnit->mUnitVarDat.mUnitStates | (1ull << static_cast<std::uint32_t>(UNITSTATE_Building))
+      );
       mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
     }
       [[fallthrough]];
@@ -382,7 +331,10 @@ namespace moho
 
       Unit* const newUnit = mBuildHelper.mFocus.GetObjectPtr();
       mBuildHelper.OnStopBuild(true);
-      mUnit->mUnitVarDat.mUnitStates &= ~(1ull << static_cast<std::uint32_t>(UNITSTATE_Building));
+      SIM_SharedWrite(
+        mUnit->mUnitVarDat.mUnitStates,
+        mUnit->mUnitVarDat.mUnitStates & ~(1ull << static_cast<std::uint32_t>(UNITSTATE_Building))
+      );
       // Waiting -> Starting, the step the finished unit earns. Without it the
       // next tick re-enters Waiting with a build helper whose focus has just
       // been released, `IsGood()` answers false, and the case below resets to
@@ -390,8 +342,7 @@ namespace moho
       // and never reaches Complete for the destructor to report success with.
       mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
 
-      // Walk the guard chain to the terminal guarded unit. 0x005FA9EF-0x005FAA0E
-      // stops only on a null link or on a link back to the factory itself.
+      // Walk the guard chain to the terminal guarded unit.
       Unit* terminalGuarded = mUnit;
       for (;;) {
         Unit* const next = terminalGuarded->GetGuardedUnit();
@@ -405,7 +356,6 @@ namespace moho
       // not currently moving; stop at the first stationary transport.
       Unit* selectedTransport = nullptr;
       for (Entity* const entry : terminalGuarded->GuardedByList.mVec) {
-        // 0x005FAA86 -> 0x005FAAD3: a null entry skips to the next one.
         if (entry == nullptr) {
           continue;
         }
@@ -424,9 +374,8 @@ namespace moho
         }
       }
 
-      // 0x005FAB3B: the selected transport is only null-tested. The load order
-      // goes to the freshly built unit (0x005FAB73/0x005FAB77 push [esp+18h])
-      // targeting the end of the guard chain ([esp+20h] + 8 -> UpdateTarget).
+      // The selected transport is only null-tested. The load order goes to the
+      // freshly built unit targeting the end of the guard chain (UpdateTarget).
       if (selectedTransport != nullptr) {
         EntitySetTemplate<Unit> dispatchSet{};
         (void)dispatchSet.Add(newUnit);
@@ -464,9 +413,7 @@ namespace moho
       return -1;
 
     default:
-      gpg::HandleAssertFailure(
-        "Reached the supposably unreachable.", 1713, "c:\\work\\rts\\main\\code\\src\\sim\\AiUnitBuild.cpp"
-      );
+      scfa::HandleAssertFailure("invariant broken: Reached the supposably unreachable.", 1713, __FILE__);
       return -1;
     }
   }
@@ -475,87 +422,49 @@ namespace moho
 
 namespace
 {
-  /**
-   * Demangled: gpg::SerSaveLoadHelper<class Moho::CFactoryBuildTask>
-   *
-   * The binary global is 0x14 bytes (vtable + `moho::TDatListItem` link pair
-   * + load/save callback lanes, matching every other SerHelperBase-derived
-   * serializer in this codebase).
-   */
-  struct CFactoryBuildTaskSerializerHelperNode : public gpg::SerHelperBase
+  struct CFactoryBuildTaskSerializerHelperNode : public scfa::SerHelperBase
   {
     /**
-     * Address: 0x00BCF9B0 (FUN_00BCF9B0, dynamic initializer for `gCFactoryBuildTaskSerializer`)
-     *
-     * What it does:
-     * Default-constructs the `gpg::SerHelperBase` base (self-links `this` and
-     * splices it into the pending `sNewHelpers` list), binds the load/save
-     * callbacks and installs this helper's vtable (0x00E1FB18); the compiler
-     * registers the destructor with `atexit`.
+     * Default-constructs the `scfa::SerHelperBase` base (self-links `this` and splices it into the pending
+     * `sNewHelpers` list), binds the load/save callbacks and installs this helper's vtable.
      */
     CFactoryBuildTaskSerializerHelperNode();
 
     /**
-     * Address: 0x00BF94E0 (FUN_00BF94E0, dynamic atexit destructor for `gCFactoryBuildTaskSerializer`)
-     *
-     * What it does:
      * Unlinks this helper node from the serializer-helper list (the
-     * `TDatListItem` base destructor). `FUN_005FA2E0` and `FUN_005FA310` are
-     * unreferenced out-of-line copies of the same body.
+     * `TDatListItem` base destructor).
      */
     ~CFactoryBuildTaskSerializerHelperNode() = default;
 
     /**
-     * Address: 0x005FBE10 (FUN_005FBE10, slot 0 of vtable 0x00E1FB18)
-     *
-     * What it does:
-     * Binds this helper's already-cited load/save callbacks
-     * (`DeserializeCFactoryBuildTaskSerializerCallback` /
-     * `SerializeCFactoryBuildTaskSerializerCallback`) onto
-     * `CFactoryBuildTask`'s reflected type descriptor.
+     * Binds this helper's already-cited load/save callbacks (`DeserializeCFactoryBuildTaskSerializerCallback` /
+     * `SerializeCFactoryBuildTaskSerializerCallback`) onto `CFactoryBuildTask`'s reflected type descriptor.
      */
     void Init() override
     {
-      gpg::RType* const type = gpg::RTypeOf<moho::CFactoryBuildTask>();
-      GPG_ASSERT(type != nullptr);
-      GPG_ASSERT(type->serLoadFunc_ == nullptr);
+      scfa::RType* const type = scfa::RTypeOf<moho::CFactoryBuildTask>();
+      SCFA_ASSERT(type != nullptr);
+      SCFA_ASSERT(type->serLoadFunc_ == nullptr);
       type->serLoadFunc_ = mSerLoadFunc;
-      GPG_ASSERT(type->serSaveFunc_ == nullptr);
+      SCFA_ASSERT(type->serSaveFunc_ == nullptr);
       type->serSaveFunc_ = mSerSaveFunc;
     }
 
-    gpg::RType::load_func_t mSerLoadFunc = nullptr;
-    gpg::RType::save_func_t mSerSaveFunc = nullptr;
+    scfa::RType::load_func_t mSerLoadFunc = nullptr;
+    scfa::RType::save_func_t mSerSaveFunc = nullptr;
   };
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CFactoryBuildTaskSerializerHelperNode, mSerLoadFunc) == 0x0C,
-    "CFactoryBuildTaskSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CFactoryBuildTaskSerializerHelperNode, mSerSaveFunc) == 0x10,
-    "CFactoryBuildTaskSerializerHelperNode::mSerSaveFunc offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    sizeof(CFactoryBuildTaskSerializerHelperNode) == 0x14,
-    "CFactoryBuildTaskSerializerHelperNode size must be 0x14"
-  );
 
   CFactoryBuildTaskSerializerHelperNode gCFactoryBuildTaskSerializer;
 
   /**
-   * Address: 0x005FA290 (FUN_005FA290, Moho::CFactoryBuildTaskSerializer::Deserialize)
-   *
-   * What it does:
-   * Reflection load-callback facade for `CFactoryBuildTask`. Forwards the
-   * reflected object pointer to `CFactoryBuildTask::MemberDeserialize`
-   * (FUN_005FF020 body); `version` and the owner-ref lane are unused by the
-   * member (mirrors the binary tail call).
+   * Reflection load-callback facade for `CFactoryBuildTask`. Forwards the reflected object pointer to
+   * `CFactoryBuildTask::MemberDeserialize`; `version` and the owner-ref lane are unused by the member.
    */
   void DeserializeCFactoryBuildTaskSerializerCallback(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const task = static_cast<moho::CFactoryBuildTask*>(objectPtr);
@@ -566,19 +475,14 @@ namespace
   }
 
   /**
-   * Address: 0x005FA2A0 (FUN_005FA2A0, Moho::CFactoryBuildTaskSerializer::Serialize)
-   *
-   * What it does:
-   * Reflection save-callback facade for `CFactoryBuildTask`. Forwards the
-   * reflected object pointer to `CFactoryBuildTask::MemberSerialize`
-   * (FUN_005FF160 body); `version` and the owner-ref lane are unused by the
-   * member (mirrors the binary tail call).
+   * Reflection save-callback facade for `CFactoryBuildTask`. Forwards the reflected object pointer to
+   * `CFactoryBuildTask::MemberSerialize`; `version` and the owner-ref lane are unused by the member.
    */
   void SerializeCFactoryBuildTaskSerializerCallback(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const task = static_cast<const moho::CFactoryBuildTask*>(objectPtr);
@@ -589,9 +493,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BCF9B0 (FUN_00BCF9B0, dynamic initializer for `gCFactoryBuildTaskSerializer`)
-   *
-   * What it does:
    * Binds this helper's load/save callbacks.
    */
   CFactoryBuildTaskSerializerHelperNode::CFactoryBuildTaskSerializerHelperNode()

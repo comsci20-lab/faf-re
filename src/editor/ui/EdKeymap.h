@@ -22,10 +22,8 @@ namespace scfa::editor
   [[nodiscard]] EdKeyDefaults KeyDefaults(const EdCommands& commands);
 
   /**
-   * keys.ini: one line per command whose keys differ from its default, `<id>=<keys>` (`file.save=Ctrl+S, F2`), an
-   * empty value for a command whose keys were taken away. Lines starting `;` or `#` and a `[Keys]` header are
-   * skipped. Applies each line; what it can't use (no such command, a chord it can't read) is returned, one text per
-   * problem, and the rest still applies.
+   * keys.ini: one line per command whose keys differ from its default, `<id>=<keys>` (`file.save=Ctrl+S, F2`), an empty
+   * value for a command whose keys were taken away. Lines starting `;` or `#` and a `[Keys]` header are skipped.
    */
   std::vector<std::string> ReadKeymap(EdCommands& commands, std::string_view text);
   /** keys.ini's text for the commands' keys now: only those that differ from `defaults`, in the registry's order. */
@@ -46,10 +44,8 @@ namespace scfa::editor
   [[nodiscard]] std::string VirtualKeyName(unsigned virtualKey);
 
   /**
-   * Chords a text field or the panels' keyboard navigation use themselves, so a command bound to one doesn't run
-   * from there: while `typing`, every chord without Ctrl or Alt except F1-F24 and Escape, and Ctrl+A/C/V/X/Z/Y,
-   * Ctrl+Shift+Z, Ctrl with Left/Right/Home/End/Backspace/Delete; at any time the arrows, Space, Enter, Tab and
-   * Escape alone (ImGui's keyboard navigation).
+   * Chords a text field or the panels' keyboard navigation use themselves, so a command bound to one doesn't run from
+   * there: while `typing`, every chord without Ctrl or Alt except F1-F24 and Escape, and Ctrl+A/C/V/X/Z/Y.
    */
   [[nodiscard]] bool PanelsKeepChord(std::string_view chord, bool typing);
 

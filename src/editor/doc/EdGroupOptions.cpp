@@ -17,7 +17,7 @@ namespace scfa::editor
 {
   namespace
   {
-    // ---- Lua text as tokens (comments and long strings handled; GPG's Lua also takes `#` comments and `!=`) ----
+    // ---- Lua text as tokens (comments and long strings handled) ----
 
     struct Tok
     {

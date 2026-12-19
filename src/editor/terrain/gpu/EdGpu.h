@@ -370,11 +370,7 @@ namespace scfa::editor::gpu
 
   /**
    * Runs step(0) ... step(count - 1) (each one a short sequence of dispatches) in submissions that take about
-   * `targetMs` each (0 = 60): after every batch the work is submitted and waited for (Sync), the time it took sets the
-   * size of the next batch. This keeps one submission far below the 2 second limit after which Windows resets the
-   * driver (TDR). The first batch is one iteration. If one iteration alone is slower than the target it still runs as
-   * one batch (it cannot be split); `stats->maxSubmitMs` shows it. The error of the step or the Sync that failed; the
-   * iterations done are in stats.
+   * `targetMs` each (0 = 60): after every batch the work is submitted and waited for (Sync).
    */
   [[nodiscard]] std::expected<void, std::string> RunIterations(
     Executor& ex,

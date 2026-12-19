@@ -6,7 +6,7 @@
 #include <cmath>
 #include <vector>
 
-// Engine addition, server mode: see InterpBuffer.h.
+// Added in our engine implementation, server mode: see InterpBuffer.h.
 
 namespace scfa::remote::client
 {

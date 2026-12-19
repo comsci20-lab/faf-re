@@ -3,7 +3,7 @@
 #include "moho/debug/RDebugGrid.h"
 
 #include "moho/debug/RDebugOverlayReflectionHelpers.h"
-#include "gpg/core/containers/BitArray2D.h"
+#include "scfa/core/containers/BitArray2D.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/sim/CDebugCanvas.h"
 #include "moho/sim/COGrid.h"
@@ -11,8 +11,8 @@
 #include "moho/sim/Sim.h"
 #include "moho/ui/SDebugDecal.h"
 #include "moho/ui/SDebugLine.h"
-#include "Wm3AxisAlignedBox3.h"
-#include "Wm3Vector3.h"
+#include "moho/math/AxisAlignedBox3.h"
+#include "moho/math/Vector3.h"
 
 #include <algorithm>
 #include <bit>
@@ -24,20 +24,13 @@ namespace
 {
 
   // Height-sample word scale (1/128) applied when converting stored 16-bit
-  // terrain samples into world-space elevation. Matches ds:flt_E4F6DC.
+  // terrain samples into world-space elevation.
   constexpr float kHeightSampleScale = 1.0f / 128.0f;
 
   // Number of grid-line samples per world cell before decimation kicks in.
-  // Matches the `count > 10` decimation branch in FUN_0064D220.
   constexpr int kGridLineSampleDecimationLimit = 10;
 
   /**
-   * Address: 0x0064D190 (FUN_0064D190)
-   *
-   * IDA signature:
-   * int __fastcall sub_64D190(int a1, unsigned int a2);
-   *
-   * What it does:
    * Computes 10^exponent by binary exponentiation over the bits of `exponent`.
    * Used to derive the grid-cell stride for one subdivision depth.
    */
@@ -57,17 +50,8 @@ namespace
   }
 
   /**
-   * Address: 0x0064D220 (FUN_0064D220, sub_64D220)
-   *
-   * IDA signature:
-   * void __usercall sub_64D220(int count@<eax>, float x, float z, float dx,
-   *   float dz, int color, Moho::CHeightField *hf, Moho::CDebugCanvas *canvas);
-   *
-   * What it does:
-   * Draws a terrain-conforming poly-line from `(x,z)` stepping by `(dx,dz)`.
-   * For dense lines (count > 10) it decimates by 10 (coarser steps), then walks
-   * `count` segments sampling terrain elevation at each end and emitting a debug
-   * line per segment until the step leaves the height field bounds.
+   * Draws a terrain-conforming poly-line from `(x,z)` stepping by `(dx,dz)`. For dense lines (count > 10) it decimates
+   * by 10 (coarser steps).
    */
   void DrawElevationFollowingGridLine(
     int count,
@@ -81,7 +65,7 @@ namespace
   ) noexcept
   {
     // Decimate very dense lines: keep segment count small by folding factors of
-    // ten into the step size (matches the `count > 10` loop in the binary).
+    // ten into the step size.
     if (count > kGridLineSampleDecimationLimit) {
       do {
         count /= 10;
@@ -131,8 +115,7 @@ namespace
   }
 
   // Integer cell rectangle (in height-field sample units) covered by one decal
-  // pass. Matches the four-int `{xMin, zMin, xMax, zMax}` stack block that
-  // FUN_0064D3A0 passes to FUN_0064F090 as the implicit (ecx) argument.
+  // pass.
   struct GridCellRect
   {
     int xMin = 0;
@@ -141,22 +124,19 @@ namespace
     int zMax = 0;
   };
 
-  // Per-pass decal parameters: the occupancy bit-grid to sample, the ARGB
-  // color used for set/clear lanes, and the world-space cell stride. Matches
-  // the `{maskGrid, colorSet, colorClear, stride}` stack block (FUN_0064D3A0).
+  // Per-pass decal parameters: the occupancy bit-grid to sample, the ARGB color
+  // used for set/clear lanes, and the world-space cell stride. Matches the
+  // `{maskGrid, colorSet, colorClear, stride}` stack block.
   struct GridCellDecalParams
   {
-    const gpg::BitArray2D* maskGrid = nullptr;
+    const scfa::BitArray2D* maskGrid = nullptr;
     std::int32_t colorSet = 0;
     std::int32_t colorClear = 0;
     std::int32_t stride = 1;
   };
 
-  // Raw bit test used by FUN_0064F090 against the occupancy grid: no bounds
-  // check (the caller guarantees the cell range), one bit per cell packed into
-  // 32-bit words, row pitch `maskGrid.width` words.
   [[nodiscard]] bool IsOccupancyLaneSet(
-    const gpg::BitArray2D& maskGrid,
+    const scfa::BitArray2D& maskGrid,
     unsigned int cellX,
     unsigned int cellZ
   ) noexcept
@@ -167,18 +147,8 @@ namespace
   }
 
   /**
-   * Address: 0x0064F090 (FUN_0064F090, sub_64F090)
-   *
-   * IDA signature:
-   * unsigned int __cdecl sub_64F090(_DWORD *bounds@<ecx>, _DWORD *params, hf, canvas);
-   *
-   * What it does:
-   * Rasterizes one debug-decal quad per occupied grid cell inside `bounds`. For
-   * each cell it picks a color from the occupancy-grid bit, samples the four
-   * corner elevations (each clamped independently to the height field), builds an
-   * `SDebugDecal` quad winding `(x+s,z) -> (x+s,z+s) -> (x,z+s) -> (x,z)`, and
-   * appends it to the debug canvas decal buffer. Cells whose selected color has a
-   * zero alpha byte are skipped.
+   * Rasterizes one debug-decal quad per occupied grid cell inside `bounds`. For each cell it picks a color from the
+   * occupancy-grid bit, samples the four corner elevations (each clamped independently to the height field).
    */
   void DrawGridCellDecalQuads(
     const GridCellRect& bounds,
@@ -220,19 +190,8 @@ namespace
   }
 
   /**
-   * Address: 0x0064D1F0 (FUN_0064D1F0)
-   *
-   * What it does:
-   * Maps a debug-grid subdivision-depth selector to its ARGB color:
-   * 0 -> white, 1 -> red, 2 -> green, otherwise blue.
-   *
-   * `FUN_0064D1F0` is this function's own out-of-line COMDAT (`sub eax,0 /
-   * sub eax,1 / sub eax,1` over `0xFFFFFFFF`, `0xFFFF0000`, `0xFF00FF00`,
-   * `0xFF0000FF`), which nothing calls because every use site inlined it --
-   * `FUN_0064D3A0` carries the identical ladder twice, at 0x0064D617 over
-   * `depthZ` (`[ebp+0x18]`) and at 0x0064D672 over `depthX` (`[ebp+0x14]`),
-   * in that order. It had been transcribed here a second time as
-   * `ResolveDebugGridColorByMode`.
+   * Maps a debug-grid subdivision-depth selector to its ARGB color: 0 -> white, 1 -> red, 2 -> green, otherwise blue.
+   * It had been transcribed here a second time as `ResolveDebugGridColorByMode`.
    */
   [[nodiscard]] std::int32_t ResolveGridDepthColor(
     unsigned int selector
@@ -251,21 +210,8 @@ namespace
   }
 
   /**
-   * Address: 0x0064D1C0 (FUN_0064D1C0)
-   *
-   * What it does:
-   * Distance threshold (in world units) at which a grid subdivision *level*
-   * stops subdividing and starts drawing: level 0 -> 75, level 1 -> 500,
-   * deeper -> +inf (draw immediately).
-   *
-   * The level is `depth - 1`, not `depth`. `FUN_0064D1C0` is this function's
-   * own out-of-line COMDAT and its switch is normalised on 0 (`sub eax,0 /
-   * je 75.0f` at `ds:0x00E4F700`, `sub eax,1 / je 500.0f` at
-   * `ds:0x00E4F704`); the inlined copy inside `FUN_0064D3A0` does the
-   * decrement first -- `add edx,-1` at 0x0064D521, then the same two
-   * compares at 0x0064D526/0x0064D543. Passing `depth` and testing 1/2 is
-   * behaviourally identical but emits the subtraction in the wrong place,
-   * so the argument is spelled as the binary spells it.
+   * Distance threshold (in world units) at which a grid subdivision *level* stops subdividing and starts drawing: level
+   * 0 -> 75, level 1 -> 500, deeper -> +inf (draw immediately). The level is `depth - 1`, not `depth`.
    */
   [[nodiscard]] float ResolveGridSubdivisionDistance(
     unsigned int level
@@ -277,24 +223,13 @@ namespace
     case 1u:
       return 500.0f;
     default:
-      return gpg::pInf;
+      return scfa::pInf;
     }
   }
 
   /**
-   * Address: 0x0064D3A0 (FUN_0064D3A0, sub_64D3A0)
-   *
-   * IDA signature:
-   * char __cdecl sub_64D3A0(int x, int z, unsigned int depth, unsigned int depthX,
-   *   unsigned int depthZ, unsigned int activePlaneMask, GeomCamera3 *camera,
-   *   Moho::CHeightField *hf, COGrid *oGrid, Moho::CDebugCanvas *canvas);
-   *
-   * What it does:
-   * Recursively walks one grid cell of the debug overlay. It builds the cell's
-   * world AABB (from tier min/max heights), frustum-culls it against the camera,
-   * and if the cell projects large enough for its level it subdivides into a
-   * `10 x 10` block of sub-cells; otherwise it draws the cell's X and Z grid
-   * lines (terrain-conforming) and three colored decal passes.
+   * Recursively walks one grid cell of the debug overlay. It builds the cell's world AABB (from tier min/max heights),
+   * frustum-culls it against the camera.
    */
   bool DrawGridCellRecursive(
     int x,
@@ -329,7 +264,7 @@ namespace
     const int cellZEnd = std::min(cellStride + z, hf->height - 1);
     const int cellXEnd = std::min(cellStride + x, hf->width - 1);
 
-    Wm3::AxisAlignedBox3f bounds{};
+    moho::math::AxisAlignedBox3f bounds{};
     bounds.Min.x = static_cast<float>(x);
     bounds.Min.y = minHeight;
     bounds.Min.z = static_cast<float>(z);
@@ -346,9 +281,8 @@ namespace
       const float subdivideDistance = ResolveGridSubdivisionDistance(depth - 1u);
 
       // Screen-projected size heuristic: viewport matrix row 1 applied to the
-      // cell center. GeomCamera3::viewport is a VMatrix4 (+0x284); the binary
-      // reads row 1 lanes at +0x10/+0x14/+0x18/+0x1C = r[1].x/.y/.z/.w.
-      const Wm3::AxisAlignedBox3f& cell = bounds;
+      // cell center. GeomCamera3::viewport is a VMatrix4.
+      const moho::math::AxisAlignedBox3f& cell = bounds;
       const moho::Vector4f& viewportRow = camera->viewport.r[1];
       const float centerX = (cell.Max.x + cell.Min.x) * 0.5f;
       const float centerY = (cell.Max.y + cell.Min.y) * 0.5f;
@@ -402,17 +336,17 @@ namespace
     decalParams.colorClear = 0;
     decalParams.stride = 1;
 
-    // Pass 1: dynamic occupancy grid (COGrid::mOccupation, +0x58) in yellow.
+    // Pass 1: dynamic occupancy grid (COGrid::mOccupation) in yellow.
     decalParams.maskGrid = &oGrid->mOccupation;
     decalParams.colorSet = static_cast<std::int32_t>(0x807F7F00u);
     DrawGridCellDecalQuads(decalRect, decalParams, hf, canvas);
 
-    // Pass 2: terrain occupancy grid (COGrid::terrainOccupation, +0x38) in green.
+    // Pass 2: terrain occupancy grid (COGrid::terrainOccupation) in green.
     decalParams.maskGrid = &oGrid->terrainOccupation;
     decalParams.colorSet = static_cast<std::int32_t>(0x8000FF00u);
     DrawGridCellDecalQuads(decalRect, decalParams, hf, canvas);
 
-    // Pass 3: water occupancy grid (COGrid::waterOccupation, +0x48) in blue.
+    // Pass 3: water occupancy grid (COGrid::waterOccupation) in blue.
     decalParams.maskGrid = &oGrid->waterOccupation;
     decalParams.colorSet = static_cast<std::int32_t>(0x800000FFu);
     DrawGridCellDecalQuads(decalRect, decalParams, hf, canvas);
@@ -423,49 +357,29 @@ namespace
 
 namespace moho
 {
-  gpg::RType* RDebugGrid::sType = nullptr;
+  scfa::RType* RDebugGrid::sType = nullptr;
 
   /**
-   * Address: 0x0064ED10 (FUN_0064ED10)
-   *
-   * What it does:
    * Initializes the grid-overlay vtable lane and inherited intrusive
    * debug-overlay links.
    */
   RDebugGrid::RDebugGrid() = default;
 
-  /**
-   * Address: 0x0064D020 (FUN_0064D020, Moho::RDebugGrid::GetClass)
-   */
-  gpg::RType* RDebugGrid::GetClass() const
+  scfa::RType* RDebugGrid::GetClass() const
   {
-    return gpg::CachedLookup<moho::RDebugGrid>(moho::RDebugGrid::sType);
+    return scfa::CachedLookup<moho::RDebugGrid>(moho::RDebugGrid::sType);
   }
 
-  /**
-   * Address: 0x0064D040 (FUN_0064D040, Moho::RDebugGrid::GetDerivedObjectRef)
-   */
-  gpg::RRef RDebugGrid::GetDerivedObjectRef()
+  scfa::RRef RDebugGrid::GetDerivedObjectRef()
   {
     return debug_reflection::MakeRef(this, GetClass());
   }
 
-  /**
-   * Address: 0x0064ED30 (FUN_0064ED30, Moho::RDebugGrid::dtr)
-   */
   RDebugGrid::~RDebugGrid() = default;
 
   /**
-   * Address: 0x0064D7A0 (FUN_0064D7A0, Moho::RDebugGrid::OnTick)
-   *
-   * IDA signature:
-   * char __stdcall Moho::RDebugGrid::OnTick(Moho::Sim *sim);
-   *
-   * What it does:
-   * Drives the world-grid debug overlay for the active sim map. Computes the
-   * coarsest power-of-ten grid step that still spans the whole height field,
-   * then (if a debug canvas is active) recursively rasterizes the grid overlay
-   * from the map's occupancy grid, height field, and current view frustum.
+   * Drives the world-grid debug overlay for the active sim map. Computes the coarsest power-of-ten grid step that still
+   * spans the whole height field.
    */
   void RDebugGrid::Tick(
     Sim* const sim

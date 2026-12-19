@@ -6,9 +6,9 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/script/CUnitScriptTask.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
@@ -16,41 +16,32 @@ namespace
 {
   using TypeInfo = CUnitScriptTaskTypeInfo;
 
-  /**
-   * Address: 0x00BFA410 (FUN_00BFA410, atexit destructor of the CUnitScriptTaskTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireTypeInfo()
   {
     static TypeInfo sInstance;
     return sInstance;
   }
 
-  [[nodiscard]] gpg::RType* CachedCScriptObjectType()
+  [[nodiscard]] scfa::RType* CachedCScriptObjectType()
   {
     return CScriptObject::StaticGetClass();
   }
 
-  [[nodiscard]] gpg::RRef MakeCUnitScriptTaskRef(
+  [[nodiscard]] scfa::RRef MakeCUnitScriptTaskRef(
     CUnitScriptTask* object
   )
   {
-    gpg::RRef ref{};
+    scfa::RRef ref{};
     ref.mObj = object;
-    ref.mType = gpg::RTypeOf<CUnitScriptTask>();
+    ref.mType = scfa::RTypeOf<CUnitScriptTask>();
     return ref;
   }
 
-  /**
-   * Address: 0x00623CB0 (FUN_00623CB0, CUnitScriptTaskTypeInfo::newRefFunc_)
-   */
-  [[nodiscard]] gpg::RRef CreateCUnitScriptTaskRefOwned()
+  [[nodiscard]] scfa::RRef CreateCUnitScriptTaskRefOwned()
   {
     return MakeCUnitScriptTaskRef(new CUnitScriptTask());
   }
 
-  /**
-   * Address: 0x00623D30 (FUN_00623D30, CUnitScriptTaskTypeInfo::deleteFunc_)
-   */
   void DeleteCUnitScriptTaskOwned(
     void* object
   )
@@ -58,10 +49,7 @@ namespace
     delete static_cast<CUnitScriptTask*>(object);
   }
 
-  /**
-   * Address: 0x00623D50 (FUN_00623D50, CUnitScriptTaskTypeInfo::ctorRefFunc_)
-   */
-  [[nodiscard]] gpg::RRef ConstructCUnitScriptTaskRefInPlace(
+  [[nodiscard]] scfa::RRef ConstructCUnitScriptTaskRefInPlace(
     void* storage
   )
   {
@@ -72,9 +60,6 @@ namespace
     return MakeCUnitScriptTaskRef(task);
   }
 
-  /**
-   * Address: 0x00623DC0 (FUN_00623DC0, CUnitScriptTaskTypeInfo::dtrFunc_)
-   */
   void DestroyCUnitScriptTaskInPlace(
     void* object
   )
@@ -88,36 +73,24 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00622D20 (FUN_00622D20)
-   */
-  gpg::RType* register_CUnitScriptTaskTypeInfo()
+  scfa::RType* register_CUnitScriptTaskTypeInfo()
   {
     TypeInfo& typeInfo = AcquireTypeInfo();
-    gpg::PreRegisterRType(typeid(CUnitScriptTask), &typeInfo);
+    scfa::PreRegisterRType(typeid(CUnitScriptTask), &typeInfo);
     return &typeInfo;
   }
 
-  /**
-   * Address: 0x00622DE0 (FUN_00622DE0, scalar deleting thunk)
-   */
   CUnitScriptTaskTypeInfo::~CUnitScriptTaskTypeInfo() = default;
 
-  /**
-   * Address: 0x00622DD0 (FUN_00622DD0, ?GetName@CUnitScriptTaskTypeInfo@Moho@@UBEPBDXZ)
-   */
   const char* CUnitScriptTaskTypeInfo::GetName() const
   {
     return "CUnitScriptTask";
   }
 
-  /**
-   * Address: 0x00622D80 (FUN_00622D80, ?Init@CUnitScriptTaskTypeInfo@Moho@@UAEXXZ)
-   */
   void CUnitScriptTaskTypeInfo::Init()
   {
     size_ = sizeof(CUnitScriptTask);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CreateCUnitScriptTaskRefOwned,
       &ConstructCUnitScriptTaskRefInPlace,
@@ -125,7 +98,7 @@ namespace moho
       &DestroyCUnitScriptTaskInPlace
     );
 
-    gpg::RType::Init();
+    scfa::RType::Init();
     version_ = 1;
 
     AddBase_CCommandTask(this);
@@ -136,55 +109,39 @@ namespace moho
   }
 
   /**
-   * Address: 0x00623DD0 (FUN_00623DD0, Moho::CUnitScriptTaskTypeInfo::AddBase_CCommandTask)
-   *
-   * IDA signature:
-   * void __stdcall Moho::CUnitScriptTaskTypeInfo::AddBase_CCommandTask(gpg::RType *typeInfo);
-   *
-   * What it does:
-   * Registers `CCommandTask` as the primary base at offset 0. The binary emits
-   * one such function per base rather than a shared offset-taking helper.
+   * Registers `CCommandTask` as the primary base at offset 0.
    */
   void CUnitScriptTaskTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    AddBaseIfPresent(typeInfo, gpg::RTypeOf<CCommandTask>(), 0x00);
+    AddBaseIfPresent(typeInfo, scfa::RTypeOf<CCommandTask>(), 0x00);
   }
 
   /**
-   * Address: 0x00623E30 (FUN_00623E30, Moho::CUnitScriptTaskTypeInfo::AddBase_CScriptObject)
-   *
-   * What it does:
-   * Registers the `CScriptObject` sub-object base at +0x30.
+   * Registers the `CScriptObject` sub-object base.
    */
   void CUnitScriptTaskTypeInfo::AddBase_CScriptObject(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    AddBaseIfPresent(typeInfo, CachedCScriptObjectType(), gpg::BaseSubobjectOffset<CUnitScriptTask, CScriptObject>());
+    AddBaseIfPresent(typeInfo, CachedCScriptObjectType(), scfa::BaseSubobjectOffset<CUnitScriptTask, CScriptObject>());
   }
 
   /**
-   * Address: 0x00623E90 (FUN_00623E90, Moho::CUnitScriptTaskTypeInfo::AddBase_Listener_ECommandEvent)
-   *
-   * What it does:
-   * Registers the `Listener<ECommandEvent>` sub-object base at +0x64.
+   * Registers the `Listener<ECommandEvent>` sub-object base.
    */
   void CUnitScriptTaskTypeInfo::AddBase_Listener_ECommandEvent(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     AddBaseIfPresent(
       typeInfo,
-      gpg::RTypeOf<Listener<ECommandEvent>>(),
-      gpg::BaseSubobjectOffset<CUnitScriptTask, Listener<ECommandEvent>>()
+      scfa::RTypeOf<Listener<ECommandEvent>>(),
+      scfa::BaseSubobjectOffset<CUnitScriptTask, Listener<ECommandEvent>>()
     );
   }
 
-  /**
-   * Address: 0x00BD1960 (FUN_00BD1960)
-   */
   void register_CUnitScriptTaskTypeInfoStartup()
   {
     (void)register_CUnitScriptTaskTypeInfo();
@@ -205,8 +162,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUnitScriptTaskTypeInfo_31c747,
   moho::register_CUnitScriptTaskTypeInfo
 )

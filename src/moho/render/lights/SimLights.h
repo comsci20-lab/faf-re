@@ -29,9 +29,8 @@ namespace moho::lights
   bool
   SimLightSetOffset(Sim* sim, std::uint32_t id, float x, float y, float z); // bone-local (or world, without an entity)
   bool SimLightSetPosition(Sim* sim, std::uint32_t id, float x, float y, float z); // world position of a light without
-                                                                                   // an entity
-  // A spotlight pointing along (dx, dy, dz) in bone space with the given outer half angle in degrees; angle <= 0 makes
-  // it a point light again.
+                                                                                   // an entity A spotlight pointing
+                                                                                   // along (dx, dy, dz) in bone space.
   bool SimLightSetSpot(Sim* sim, std::uint32_t id, float dx, float dy, float dz, float coneDegrees);
   bool SimLightDestroy(Sim* sim, std::uint32_t id);
 

@@ -107,7 +107,7 @@ func TestUploadCompareAndRead(t *testing.T) {
 		t.Fatalf("upload token reads: %d", rec.Code)
 	}
 	rec = request(t, s, "GET", "/dumps/?token=rd", nil, nil)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `<a href="/dumps/424242/?token=rd">424242</a>: 2 dump(s), <a href="/dumps/424242/report.txt?token=rd">report</a>`) {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `<a href="/dumps/424242/?token=rd">424242</a>: 2 dump(s), 0 crash report(s), <a href="/dumps/424242/report.txt?token=rd">report</a>`) {
 		t.Fatalf("games list: %d %s", rec.Code, rec.Body)
 	}
 	rec = request(t, s, "GET", "/dumps/424242/", nil, map[string]string{"Authorization": "Bearer rd"})
@@ -148,5 +148,77 @@ func TestPythonText(t *testing.T) {
 		if got != want {
 			t.Errorf("got %s, want %s", got, want)
 		}
+	}
+}
+
+func gzipText(t *testing.T, text string) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	gz := gzip.NewWriter(&data)
+	if _, err := gz.Write([]byte(text)); err != nil {
+		t.Fatal(err)
+	}
+	gz.Close()
+	return data.Bytes()
+}
+
+func TestCrashUploadIsStoredAndRead(t *testing.T) {
+	out := t.TempDir()
+	s := &server{options: options{prefix: "/dumps", out: out, token: "up", readToken: "rd", maxMB: 64}}
+	upload := func(name string, body []byte) *httptest.ResponseRecorder {
+		return request(t, s, "POST", "/dumps", body, map[string]string{"Authorization": "Bearer up", "X-FAF-Dump": name})
+	}
+	windows := gzipText(t, "=== FAF crash report ===\nArch      : x64\n")
+	posix := gzipText(t, "FAF crash report (POSIX)\nprocess: 7\nreason: SIGSEGV\n")
+
+	rec := upload("crash_424242_20261217_101500_0a1b2c3d.txt.gz", windows)
+	if rec.Code != 201 || rec.Body.String() != `{"stored": "crash_424242_20261217_101500_0a1b2c3d.txt.gz", "url": "/dumps/424242/crash_424242_20261217_101500_0a1b2c3d.txt.gz"}` {
+		t.Fatalf("windows report: %d %s", rec.Code, rec.Body)
+	}
+	if rec := upload("crash_local_20261217_101501_assert_00000001.txt.gz", posix); rec.Code != 201 {
+		t.Fatalf("posix assert report: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(out, "local", "crash_local_20261217_101501_assert_00000001.txt.gz")); err != nil {
+		t.Fatal(err)
+	}
+	// Not a report, a report too large, a bad name, a dump's body under a crash name.
+	for _, c := range []struct {
+		name string
+		body []byte
+	}{
+		{"crash_424242_20261217_101502_0a1b2c3d.txt.gz", gzipText(t, "hello")},
+		{"crash_424242_20261217_101503_0a1b2c3d.txt.gz", []byte("not gzip")},
+		{"crash_424242_20261217_101504_0a1b2c3d.txt.gz", gzipText(t, "=== FAF crash report ===\n"+strings.Repeat("x", maxCrashMB<<20))},
+		{"crash_424242_2026121_101505_0a1b2c3d.txt.gz", windows},
+		{"crash_../x_20261217_101506_0a1b2c3d.txt.gz", windows},
+		{"crash_424242_20261217_101507_0A1B2C3D.txt.gz", windows},
+		{"crash_424242_20261217_101508_0a1b2c3d.txt.gz", fakeDump(t, 0, "12000.0 0x463b8000")},
+		{"crash_.._20261217_101509_0a1b2c3d.txt.gz", windows},
+		{"crash_._20261217_101510_0a1b2c3d.txt.gz", windows},
+		{"desync_.._beat300_army0.tar.gz", fakeDump(t, 0, "12000.0 0x463b8000")},
+	} {
+		if rec := upload(c.name, c.body); rec.Code != 400 {
+			t.Errorf("%s: %d %s", c.name, rec.Code, rec.Body)
+		}
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(out)); len(entries) != 1 {
+		t.Errorf("an upload left the storage folder: %d entries beside it", len(entries))
+	}
+	// A crash report never starts a compare.
+	if _, err := os.Stat(filepath.Join(out, "424242", "report.txt")); err == nil {
+		t.Fatal("report.txt written for a crash report")
+	}
+
+	rec = request(t, s, "GET", "/dumps/?token=rd", nil, nil)
+	if !strings.Contains(rec.Body.String(), `424242</a>: 0 dump(s), 1 crash report(s)`) {
+		t.Fatalf("games list: %s", rec.Body)
+	}
+	rec = request(t, s, "GET", "/dumps/424242/?token=rd", nil, nil)
+	if !strings.Contains(rec.Body.String(), "crash_424242_20261217_101500_0a1b2c3d.txt.gz</a> (") {
+		t.Fatalf("game page: %s", rec.Body)
+	}
+	rec = request(t, s, "GET", "/dumps/424242/crash_424242_20261217_101500_0a1b2c3d.txt.gz?token=rd", nil, nil)
+	if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), windows) {
+		t.Fatalf("download: %d", rec.Code)
 	}
 }

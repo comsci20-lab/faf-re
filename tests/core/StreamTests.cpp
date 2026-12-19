@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg::Stream (the base and its inline read/write windows), MemBufferStream and its buffers, and the
+// scfa::Stream (the base and its inline read/write windows), MemBufferStream and its buffers, and the
 // TextReader/TextWriter line codecs. Inputs are built here; expected bytes follow from what each function
 // documents (Stream.h, MemBufferStream.h), not from earlier runs.
 
@@ -13,8 +13,8 @@
 #include <gtest/gtest.h>
 
 #include "CoreTestSupport.h"
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/Stream.h"
 
 namespace
 {
@@ -22,11 +22,11 @@ namespace
   using scfa_core_tests::PatternBytes;
 
   /** A stream with no overrides: every slot is the base's. */
-  class BareStream final : public gpg::Stream
+  class BareStream final : public scfa::Stream
   {};
 
   /** A stream whose window the test sets, and whose virtual slots record what reached them. */
-  class WindowStream final : public gpg::Stream
+  class WindowStream final : public scfa::Stream
   {
   public:
     void SetReadWindow(
@@ -104,15 +104,15 @@ namespace
 
   /** Everything a MemBufferStream holds, from its own buffer: what a reader would get from offset 0. */
   std::string ContentOf(
-    const gpg::MemBufferStream& stream
+    const scfa::MemBufferStream& stream
   )
   {
-    const gpg::MemBuffer<const char> buffer = stream.GetConstBuffer();
+    const scfa::MemBuffer<const char> buffer = stream.GetConstBuffer();
     return std::string(buffer.begin(), stream.GetLength());
   }
 
   std::string ReadAll(
-    gpg::Stream& stream,
+    scfa::Stream& stream,
     const std::size_t chunk = 7u
   )
   {
@@ -128,60 +128,60 @@ namespace
   }
 
   // ---------------------------------------------------------------------------------------------
-  // gpg::Stream base
+  // scfa::Stream base
   // ---------------------------------------------------------------------------------------------
 
   TEST(
-    GpgStream,
+    ScfaStream,
     BaseSlotsThrowUnsupportedOperation
   )
   {
     BareStream stream;
     char byte = 0;
-    EXPECT_THROW((void)stream.VirtTell(gpg::Stream::ModeReceive), gpg::Stream::UnsupportedOperation);
+    EXPECT_THROW((void)stream.VirtTell(scfa::Stream::ModeReceive), scfa::Stream::UnsupportedOperation);
     EXPECT_THROW(
-      (void)stream.VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginBegin, 0), gpg::Stream::UnsupportedOperation
+      (void)stream.VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginBegin, 0), scfa::Stream::UnsupportedOperation
     );
-    EXPECT_THROW((void)stream.VirtRead(&byte, 1u), gpg::Stream::UnsupportedOperation);
-    EXPECT_THROW((void)stream.VirtReadNonBlocking(&byte, 1u), gpg::Stream::UnsupportedOperation);
-    EXPECT_THROW(stream.VirtUnGetByte(0), gpg::Stream::UnsupportedOperation);
-    EXPECT_THROW(stream.VirtWrite(&byte, 1u), gpg::Stream::UnsupportedOperation);
-    EXPECT_THROW((void)stream.Seek(gpg::Stream::OriginBegin, 0), gpg::Stream::UnsupportedOperation);
+    EXPECT_THROW((void)stream.VirtRead(&byte, 1u), scfa::Stream::UnsupportedOperation);
+    EXPECT_THROW((void)stream.VirtReadNonBlocking(&byte, 1u), scfa::Stream::UnsupportedOperation);
+    EXPECT_THROW(stream.VirtUnGetByte(0), scfa::Stream::UnsupportedOperation);
+    EXPECT_THROW(stream.VirtWrite(&byte, 1u), scfa::Stream::UnsupportedOperation);
+    EXPECT_THROW((void)stream.Seek(scfa::Stream::OriginBegin, 0), scfa::Stream::UnsupportedOperation);
     EXPECT_FALSE(stream.VirtAtEnd());
     EXPECT_NO_THROW(stream.VirtFlush());
-    EXPECT_TRUE(stream.Close(gpg::Stream::ModeBoth));
-    EXPECT_TRUE(stream.CloseNoThrow(gpg::Stream::ModeBoth));
+    EXPECT_TRUE(stream.Close(scfa::Stream::ModeBoth));
+    EXPECT_TRUE(stream.CloseNoThrow(scfa::Stream::ModeBoth));
   }
 
   TEST(
-    GpgStream,
+    ScfaStream,
     UnsupportedOperationCarriesItsMessage
   )
   {
     try {
       BareStream stream;
-      (void)stream.VirtTell(gpg::Stream::ModeSend);
+      (void)stream.VirtTell(scfa::Stream::ModeSend);
       FAIL() << "VirtTell did not throw";
     } catch (const std::logic_error& error) {
-      EXPECT_STREQ(error.what(), "Unsupported stream operation.");
+      EXPECT_STREQ(error.what(), "Stream operation not allowed.");
     }
   }
 
   TEST(
-    GpgStream,
+    ScfaStream,
     CloseNoThrowTurnsAThrowIntoFalse
   )
   {
     WindowStream stream;
     stream.mThrowOnClose = true;
-    EXPECT_FALSE(stream.CloseNoThrow(gpg::Stream::ModeSend));
-    EXPECT_EQ(stream.mClosedMode, gpg::Stream::ModeSend);
-    EXPECT_THROW((void)stream.Close(gpg::Stream::ModeReceive), std::runtime_error);
-    EXPECT_EQ(stream.mClosedMode, gpg::Stream::ModeReceive);
+    EXPECT_FALSE(stream.CloseNoThrow(scfa::Stream::ModeSend));
+    EXPECT_EQ(stream.mClosedMode, scfa::Stream::ModeSend);
+    EXPECT_THROW((void)stream.Close(scfa::Stream::ModeReceive), std::runtime_error);
+    EXPECT_EQ(stream.mClosedMode, scfa::Stream::ModeReceive);
   }
 
   TEST(
-    GpgStream,
+    ScfaStream,
     ReadTakesTheWindowFirstAndFallsBackToVirtRead
   )
   {
@@ -208,7 +208,7 @@ namespace
   }
 
   TEST(
-    GpgStream,
+    ScfaStream,
     GetByteCheckByteAndUnGetByte
   )
   {
@@ -236,7 +236,7 @@ namespace
   }
 
   TEST(
-    GpgStream,
+    ScfaStream,
     WriteFillsTheWindowAndSendsWhatDoesNotFitToVirtWrite
   )
   {
@@ -260,7 +260,7 @@ namespace
   }
 
   TEST(
-    GpgStream,
+    ScfaStream,
     StringFormsWriteTheirTerminator
   )
   {
@@ -276,7 +276,7 @@ namespace
   }
 
   TEST(
-    GpgStream,
+    ScfaStream,
     ScalarWritesAreLittleEndianRawBytes
   )
   {
@@ -302,7 +302,7 @@ namespace
   }
 
   TEST(
-    GpgStream,
+    ScfaStream,
     ReadNonBlockingFallsBackToVirtReadNonBlocking
   )
   {
@@ -319,11 +319,11 @@ namespace
   // ---------------------------------------------------------------------------------------------
 
   TEST(
-    GpgMemBuffer,
+    ScfaMemBuffer,
     AllocIsZeroFilledAndSized
   )
   {
-    const gpg::MemBuffer<char> buffer = gpg::AllocMemBuffer(100u);
+    const scfa::MemBuffer<char> buffer = scfa::AllocMemBuffer(100u);
     ASSERT_NE(buffer.data(), nullptr);
     EXPECT_EQ(buffer.Size(), 100u);
     for (std::size_t index = 0; index < buffer.Size(); ++index) {
@@ -332,35 +332,35 @@ namespace
   }
 
   TEST(
-    GpgMemBuffer,
+    ScfaMemBuffer,
     CopiesOwnTheirBytes
   )
   {
     std::string source = PatternBytes(33u);
-    const gpg::MemBuffer<const char> copy = gpg::CopyMemBuffer(source.data(), source.size());
+    const scfa::MemBuffer<const char> copy = scfa::CopyMemBuffer(source.data(), source.size());
     source.assign(33u, 'x');
     ASSERT_EQ(copy.Size(), 33u);
     EXPECT_EQ(std::string(copy.begin(), copy.end()), PatternBytes(33u));
 
-    const gpg::MemBuffer<char> again = gpg::CopyMemBuffer(copy);
+    const scfa::MemBuffer<char> again = scfa::CopyMemBuffer(copy);
     ASSERT_EQ(again.Size(), 33u);
     EXPECT_NE(static_cast<const void*>(again.data()), static_cast<const void*>(copy.data()));
     EXPECT_EQ(std::string(again.begin(), again.end()), PatternBytes(33u));
 
-    EXPECT_EQ(gpg::CopyMemBuffer(nullptr, 4u).data(), nullptr);
+    EXPECT_EQ(scfa::CopyMemBuffer(nullptr, 4u).data(), nullptr);
   }
 
   TEST(
-    GpgMemBuffer,
+    ScfaMemBuffer,
     SubBufferSharesStorageAndChecksBounds
   )
   {
-    gpg::MemBuffer<char> buffer = gpg::AllocMemBuffer(16u);
+    scfa::MemBuffer<char> buffer = scfa::AllocMemBuffer(16u);
     for (std::size_t index = 0; index < 16u; ++index) {
       buffer[index] = static_cast<char>('a' + index);
     }
 
-    const gpg::MemBuffer<char> middle = buffer.SubBuffer(4u, 5u);
+    const scfa::MemBuffer<char> middle = buffer.SubBuffer(4u, 5u);
     EXPECT_EQ(middle.Size(), 5u);
     EXPECT_EQ(std::string(middle.begin(), middle.end()), "efghi");
     EXPECT_EQ(middle.data(), buffer.data() + 4);
@@ -370,7 +370,7 @@ namespace
     EXPECT_THROW((void)buffer.GetPtr(15u, 2u), std::range_error);
     EXPECT_THROW((void)buffer.SubBuffer(10u, 7u), std::range_error);
 
-    gpg::MemBuffer<char> reset = buffer;
+    scfa::MemBuffer<char> reset = buffer;
     reset.Reset();
     EXPECT_EQ(reset.data(), nullptr);
     EXPECT_EQ(reset.Size(), 0u);
@@ -378,7 +378,7 @@ namespace
   }
 
   TEST(
-    GpgMemBuffer,
+    ScfaMemBuffer,
     LoadFileToMemBufferReadsWhatWasWritten
   )
   {
@@ -387,13 +387,13 @@ namespace
     const std::string bytes = PatternBytes(5000u, 7u);
     scfa_core_tests::WriteWholeFile(path, bytes);
 
-    const gpg::MemBuffer<const char> loaded = gpg::LoadFileToMemBuffer(path.c_str());
+    const scfa::MemBuffer<const char> loaded = scfa::LoadFileToMemBuffer(path.c_str());
     ASSERT_EQ(loaded.Size(), bytes.size());
     EXPECT_EQ(std::string(loaded.begin(), loaded.end()), bytes);
 
-    EXPECT_EQ(gpg::LoadFileToMemBuffer(folder.File("missing.bin").c_str()).data(), nullptr);
-    EXPECT_EQ(gpg::LoadFileToMemBuffer("").data(), nullptr);
-    EXPECT_EQ(gpg::LoadFileToMemBuffer(nullptr).data(), nullptr);
+    EXPECT_EQ(scfa::LoadFileToMemBuffer(folder.File("missing.bin").c_str()).data(), nullptr);
+    EXPECT_EQ(scfa::LoadFileToMemBuffer("").data(), nullptr);
+    EXPECT_EQ(scfa::LoadFileToMemBuffer(nullptr).data(), nullptr);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -401,11 +401,11 @@ namespace
   // ---------------------------------------------------------------------------------------------
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     WriteThenReadBack
   )
   {
-    gpg::MemBufferStream stream(64u);
+    scfa::MemBufferStream stream(64u);
     EXPECT_EQ(stream.GetLength(), 0u);
     EXPECT_TRUE(stream.VirtAtEnd());
 
@@ -418,11 +418,11 @@ namespace
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     GrowsPastItsFirstCapacity
   )
   {
-    gpg::MemBufferStream stream(4u);
+    scfa::MemBufferStream stream(4u);
     const std::string bytes = PatternBytes(10000u, 3u);
     for (std::size_t offset = 0; offset < bytes.size(); offset += 333u) {
       stream.Write(bytes.data() + offset, std::min<std::size_t>(333u, bytes.size() - offset));
@@ -434,11 +434,11 @@ namespace
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     InterleavedReadsSeeLaterWrites
   )
   {
-    gpg::MemBufferStream stream(8u);
+    scfa::MemBufferStream stream(8u);
     char out[16] = {};
     stream.Write("ab", 2u);
     EXPECT_EQ(stream.Read(out, 1u), 1u);
@@ -446,118 +446,118 @@ namespace
     stream.Write("cdefghijkl", 10u); // grows; the read cursor keeps its offset
     EXPECT_EQ(stream.Read(out, 16u), 11u);
     EXPECT_EQ(std::string_view(out, 11u), "bcdefghijkl"sv);
-    EXPECT_EQ(stream.VirtTell(gpg::Stream::ModeReceive), 12u);
+    EXPECT_EQ(stream.VirtTell(scfa::Stream::ModeReceive), 12u);
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     TellReportsEachCursor
   )
   {
-    gpg::MemBufferStream stream(32u);
+    scfa::MemBufferStream stream(32u);
     stream.Write("0123456789", 10u);
     char out[4] = {};
     (void)stream.Read(out, 4u);
-    EXPECT_EQ(stream.VirtTell(gpg::Stream::ModeReceive), 4u);
-    EXPECT_EQ(stream.VirtTell(gpg::Stream::ModeSend), 10u);
-    EXPECT_THROW((void)stream.VirtTell(gpg::Stream::ModeBoth), std::invalid_argument);
-    EXPECT_THROW((void)stream.VirtTell(gpg::Stream::ModeNone), std::invalid_argument);
+    EXPECT_EQ(stream.VirtTell(scfa::Stream::ModeReceive), 4u);
+    EXPECT_EQ(stream.VirtTell(scfa::Stream::ModeSend), 10u);
+    EXPECT_THROW((void)stream.VirtTell(scfa::Stream::ModeBoth), std::invalid_argument);
+    EXPECT_THROW((void)stream.VirtTell(scfa::Stream::ModeNone), std::invalid_argument);
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     SeekReadCursorFromEachOrigin
   )
   {
-    gpg::MemBufferStream stream(32u);
+    scfa::MemBufferStream stream(32u);
     stream.Write("0123456789", 10u);
     char out = 0;
 
-    EXPECT_EQ(stream.Seek(gpg::Stream::OriginBegin, 3), 3u);
+    EXPECT_EQ(stream.Seek(scfa::Stream::OriginBegin, 3), 3u);
     (void)stream.Read(&out, 1u);
     EXPECT_EQ(out, '3');
-    EXPECT_EQ(stream.Seek(gpg::Stream::OriginCurr, 2), 6u);
+    EXPECT_EQ(stream.Seek(scfa::Stream::OriginCurr, 2), 6u);
     (void)stream.Read(&out, 1u);
     EXPECT_EQ(out, '6');
-    EXPECT_EQ(stream.Seek(gpg::Stream::OriginEnd, -1), 9u);
+    EXPECT_EQ(stream.Seek(scfa::Stream::OriginEnd, -1), 9u);
     (void)stream.Read(&out, 1u);
     EXPECT_EQ(out, '9');
-    EXPECT_EQ(stream.Seek(gpg::Stream::OriginCurr, -10), 0u);
+    EXPECT_EQ(stream.Seek(scfa::Stream::OriginCurr, -10), 0u);
 
-    EXPECT_THROW((void)stream.Seek(gpg::Stream::OriginBegin, -1), std::invalid_argument);
-    EXPECT_THROW((void)stream.Seek(gpg::Stream::OriginCurr, -1), std::invalid_argument);
-    EXPECT_THROW((void)stream.Seek(static_cast<gpg::Stream::SeekOrigin>(7), 0), std::invalid_argument);
+    EXPECT_THROW((void)stream.Seek(scfa::Stream::OriginBegin, -1), std::invalid_argument);
+    EXPECT_THROW((void)stream.Seek(scfa::Stream::OriginCurr, -1), std::invalid_argument);
+    EXPECT_THROW((void)stream.Seek(static_cast<scfa::Stream::SeekOrigin>(7), 0), std::invalid_argument);
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     SeekingTheWriteCursorPastTheEndZeroFills
   )
   {
-    gpg::MemBufferStream stream(4u);
+    scfa::MemBufferStream stream(4u);
     stream.Write("abc", 3u);
-    EXPECT_EQ(stream.VirtSeek(gpg::Stream::ModeSend, gpg::Stream::OriginBegin, 6), 6u);
+    EXPECT_EQ(stream.VirtSeek(scfa::Stream::ModeSend, scfa::Stream::OriginBegin, 6), 6u);
     stream.Write("z", 1u);
     EXPECT_EQ(stream.GetLength(), 7u);
     EXPECT_EQ(ContentOf(stream), std::string("abc\0\0\0z", 7u));
 
     // Back over written bytes: the write cursor overwrites, the length stays.
-    EXPECT_EQ(stream.VirtSeek(gpg::Stream::ModeSend, gpg::Stream::OriginBegin, 1), 1u);
+    EXPECT_EQ(stream.VirtSeek(scfa::Stream::ModeSend, scfa::Stream::OriginBegin, 1), 1u);
     stream.Write("B", 1u);
     EXPECT_EQ(ContentOf(stream), std::string("aBc\0\0\0z", 7u));
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     SeekBothMovesBothCursors
   )
   {
-    gpg::MemBufferStream stream(16u);
+    scfa::MemBufferStream stream(16u);
     stream.Write("abcdef", 6u);
-    EXPECT_EQ(stream.VirtSeek(gpg::Stream::ModeBoth, gpg::Stream::OriginBegin, 2), 2u);
-    EXPECT_EQ(stream.VirtTell(gpg::Stream::ModeReceive), 2u);
-    EXPECT_EQ(stream.VirtTell(gpg::Stream::ModeSend), 2u);
+    EXPECT_EQ(stream.VirtSeek(scfa::Stream::ModeBoth, scfa::Stream::OriginBegin, 2), 2u);
+    EXPECT_EQ(stream.VirtTell(scfa::Stream::ModeReceive), 2u);
+    EXPECT_EQ(stream.VirtTell(scfa::Stream::ModeSend), 2u);
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     ReadOnlyStreamRefusesWrites
   )
   {
     const std::string bytes = "read only";
-    const gpg::MemBuffer<const char> source = gpg::CopyMemBuffer(bytes.data(), bytes.size());
-    gpg::MemBufferStream stream(source);
+    const scfa::MemBuffer<const char> source = scfa::CopyMemBuffer(bytes.data(), bytes.size());
+    scfa::MemBufferStream stream(source);
     EXPECT_EQ(stream.GetLength(), bytes.size());
     EXPECT_EQ(stream.LeftToWrite(), 0u);
 
     EXPECT_THROW(stream.Write("x", 1u), std::runtime_error);
-    EXPECT_THROW((void)stream.VirtSeek(gpg::Stream::ModeSend, gpg::Stream::OriginBegin, 0), std::logic_error);
-    EXPECT_THROW((void)stream.Seek(gpg::Stream::OriginBegin, 100), std::runtime_error);
+    EXPECT_THROW((void)stream.VirtSeek(scfa::Stream::ModeSend, scfa::Stream::OriginBegin, 0), std::logic_error);
+    EXPECT_THROW((void)stream.Seek(scfa::Stream::OriginBegin, 100), std::runtime_error);
     EXPECT_THROW((void)stream.GetBuffer(), std::runtime_error);
     EXPECT_EQ(stream.GetConstBuffer().data(), source.data());
     EXPECT_EQ(ReadAll(stream), bytes);
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     ReadOnlyInitialLengthLimitsTheReadWindow
   )
   {
-    const gpg::MemBuffer<const char> source = gpg::CopyMemBuffer("abcdefgh", 8u);
-    gpg::MemBufferStream stream(source, 3u);
+    const scfa::MemBuffer<const char> source = scfa::CopyMemBuffer("abcdefgh", 8u);
+    scfa::MemBufferStream stream(source, 3u);
     EXPECT_EQ(stream.GetLength(), 3u);
     EXPECT_EQ(ReadAll(stream), "abc");
-    EXPECT_THROW((void)gpg::MemBufferStream(source, 9u), std::invalid_argument);
+    EXPECT_THROW((void)scfa::MemBufferStream(source, 9u), std::invalid_argument);
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     WritableFromCallerBuffer
   )
   {
-    gpg::MemBuffer<char> storage = gpg::AllocMemBuffer(16u);
+    scfa::MemBuffer<char> storage = scfa::AllocMemBuffer(16u);
     std::memcpy(storage.data(), "0123456789", 10u);
-    gpg::MemBufferStream stream(storage, 4u);
+    scfa::MemBufferStream stream(storage, 4u);
 
     // The first `initialLength` bytes are readable; writes start at offset 0 of the same storage.
     EXPECT_EQ(stream.GetLength(), 4u);
@@ -565,15 +565,15 @@ namespace
     stream.Write("ab", 2u);
     EXPECT_EQ(std::string_view(storage.data(), 4u), "ab23"sv);
     EXPECT_EQ(ReadAll(stream), "ab23");
-    EXPECT_THROW((void)gpg::MemBufferStream(storage, 17u), std::invalid_argument);
+    EXPECT_THROW((void)scfa::MemBufferStream(storage, 17u), std::invalid_argument);
   }
 
   TEST(
-    GpgMemBufferStream,
+    ScfaMemBufferStream,
     UnGetByteBeyondStartThrows
   )
   {
-    gpg::MemBufferStream stream(8u);
+    scfa::MemBufferStream stream(8u);
     stream.Write("q", 1u);
     EXPECT_EQ(stream.GetByte(), 'q');
     stream.UnGetByte('q');
@@ -591,14 +591,14 @@ namespace
     const std::string& text
   )
   {
-    gpg::MemBufferStream stream(4u);
-    gpg::TextWriter writer(&stream, mode);
+    scfa::MemBufferStream stream(4u);
+    scfa::TextWriter writer(&stream, mode);
     writer.WriteChars(text.data(), static_cast<int>(text.size()));
     return ContentOf(stream);
   }
 
   TEST(
-    GpgTextIo,
+    ScfaTextIo,
     WriterLineEndingModes
   )
   {
@@ -612,12 +612,12 @@ namespace
   }
 
   TEST(
-    GpgTextIo,
+    ScfaTextIo,
     WriterStringFormsAndPrintf
   )
   {
-    gpg::MemBufferStream stream(4u);
-    gpg::TextWriter writer(&stream, 2);
+    scfa::MemBufferStream stream(4u);
+    scfa::TextWriter writer(&stream, 2);
     writer.WriteCString("one\n");
     writer.WriteCString(nullptr);
     writer.WriteString(fa::string("two\n"));
@@ -627,14 +627,14 @@ namespace
   }
 
   TEST(
-    GpgTextIo,
+    ScfaTextIo,
     ReaderKeepsTerminatorsAsWrittenWithoutNormalizing
   )
   {
     const std::string text = "l1\nl2\r\nl3\rl4";
-    const gpg::MemBuffer<const char> source = gpg::CopyMemBuffer(text.data(), text.size());
-    gpg::MemBufferStream stream(source);
-    gpg::TextReader reader(&stream, false);
+    const scfa::MemBuffer<const char> source = scfa::CopyMemBuffer(text.data(), text.size());
+    scfa::MemBufferStream stream(source);
+    scfa::TextReader reader(&stream, false);
     EXPECT_EQ(reader.ReadLine().view(), "l1\n"sv);
     EXPECT_EQ(reader.ReadLine().view(), "l2\r\n"sv);
     EXPECT_EQ(reader.ReadLine().view(), "l3\r"sv);
@@ -643,14 +643,14 @@ namespace
   }
 
   TEST(
-    GpgTextIo,
+    ScfaTextIo,
     ReaderNormalizesCrAndCrLfToLf
   )
   {
     const std::string text = "l1\nl2\r\nl3\rl4\r";
-    const gpg::MemBuffer<const char> source = gpg::CopyMemBuffer(text.data(), text.size());
-    gpg::MemBufferStream stream(source);
-    gpg::TextReader reader(&stream, true);
+    const scfa::MemBuffer<const char> source = scfa::CopyMemBuffer(text.data(), text.size());
+    scfa::MemBufferStream stream(source);
+    scfa::TextReader reader(&stream, true);
     EXPECT_EQ(reader.ReadLine().view(), "l1\n"sv);
     EXPECT_EQ(reader.ReadLine().view(), "l2\n"sv);
     EXPECT_EQ(reader.ReadLine().view(), "l3\n"sv);
@@ -659,14 +659,14 @@ namespace
   }
 
   TEST(
-    GpgTextIo,
+    ScfaTextIo,
     ReadByteNormalizes
   )
   {
     const std::string text = "a\r\nb\rc";
-    const gpg::MemBuffer<const char> source = gpg::CopyMemBuffer(text.data(), text.size());
-    gpg::MemBufferStream stream(source);
-    gpg::TextReader reader(&stream, true);
+    const scfa::MemBuffer<const char> source = scfa::CopyMemBuffer(text.data(), text.size());
+    scfa::MemBufferStream stream(source);
+    scfa::TextReader reader(&stream, true);
     EXPECT_EQ(reader.ReadByte(), 'a');
     EXPECT_EQ(reader.ReadByte(), '\n');
     EXPECT_EQ(reader.ReadByte(), 'b');
@@ -676,14 +676,14 @@ namespace
   }
 
   TEST(
-    GpgTextIo,
+    ScfaTextIo,
     WriterThenReaderRoundTrip
   )
   {
-    gpg::MemBufferStream stream(4u);
-    gpg::TextWriter writer(&stream, 2);
+    scfa::MemBufferStream stream(4u);
+    scfa::TextWriter writer(&stream, 2);
     writer.WriteCString("alpha\nbeta\ngamma\n");
-    gpg::TextReader reader(&stream, true);
+    scfa::TextReader reader(&stream, true);
     EXPECT_EQ(reader.ReadLine().view(), "alpha\n"sv);
     EXPECT_EQ(reader.ReadLine().view(), "beta\n"sv);
     EXPECT_EQ(reader.ReadLine().view(), "gamma\n"sv);

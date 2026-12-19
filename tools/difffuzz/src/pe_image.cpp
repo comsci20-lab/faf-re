@@ -80,7 +80,7 @@ namespace difffuzz
   {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
-      return std::unexpected("cannot open " + path);
+      return std::unexpected("failed to open " + path);
     }
     const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     if (bytes.size() < sizeof(IMAGE_DOS_HEADER)) {

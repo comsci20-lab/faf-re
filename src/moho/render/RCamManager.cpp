@@ -16,9 +16,6 @@
 
 namespace moho
 {
-  // `.data` initializers, read straight out of the shipped image:
-  // 0x00F58E40 = 0.9, 0x00F58E44 = 1.0, 0x00F58E48 = 1.2.
-  //
   // These feed `GeomCamera3::SetLODScale`, and `viewport.r[1]` - the row every
   // LOD cutoff in the engine is measured against - is `viewport.r[0] *
   // lodScale`. A *larger* scale therefore makes the measured depth larger and
@@ -40,48 +37,21 @@ namespace
 {
   using CameraPointer = moho::CameraImpl*;
 
-  /**
-   * Address: 0x00BC47E0 (FUN_00BC47E0, dynamic initializer for `gTConVar_cam_HighLOD`)
-   * Address: 0x00BEF640 (FUN_00BEF640, dynamic atexit destructor for `gTConVar_cam_HighLOD`)
-   */
   moho::TConVar<float> gTConVar_cam_HighLOD("cam_HighLOD", "", &moho::cam_HighLOD);
 
-  /**
-   * Address: 0x00BC4820 (FUN_00BC4820, dynamic initializer for `gTConVar_cam_MediumLOD`)
-   * Address: 0x00BEF670 (FUN_00BEF670, dynamic atexit destructor for `gTConVar_cam_MediumLOD`)
-   */
   moho::TConVar<float> gTConVar_cam_MediumLOD("cam_MediumLOD", "", &moho::cam_MediumLOD);
 
-  /**
-   * Address: 0x00BC4860 (FUN_00BC4860, dynamic initializer for `gTConVar_cam_LowLOD`)
-   * Address: 0x00BEF6A0 (FUN_00BEF6A0, dynamic atexit destructor for `gTConVar_cam_LowLOD`)
-   */
   moho::TConVar<float> gTConVar_cam_LowLOD("cam_LowLOD", "", &moho::cam_LowLOD);
 
-  /**
-   * Address: 0x00BC48A0 (FUN_00BC48A0, dynamic initializer for `gTConVar_cam_DefaultLOD`)
-   * Address: 0x00BEF6D0 (FUN_00BEF6D0, dynamic atexit destructor for `gTConVar_cam_DefaultLOD`)
-   */
   moho::TConVar<float> gTConVar_cam_DefaultLOD(
     "cam_DefaultLOD",
     "default value for camera level-of-detail scaling factor",
     &moho::cam_DefaultLOD
   );
 
-  /// 0x00E00779 (the shared empty-string literal also used by
-  /// `ResolutionCommands.cpp`'s startup commands), the `.data` initializer
-  /// of `Moho::CConFunc_SC_CameraScaleLOD` (+0x08). No console-help text in
-  /// the binary.
+  /// of `moho::CConFunc_SC_CameraScaleLOD`.
   constexpr const char* kConsoleStartupSCCameraScaleLODDescription = "";
 
-  // 0x00F5BE80. The registrar only patches the vftable and the
-  // `mHandlerOrValue` slot at +0x0C; the name and (empty) description
-  // lanes are `.data` initializers, matching the `SC_PrimaryAdapter`/
-  // `SC_ToggleCursorClip` pattern in ResolutionCommands.cpp.
-  /**
-   * Address: 0x00BE9540 (FUN_00BE9540, dynamic initializer for `gCConFunc_SC_CameraScaleLOD`)
-   * Address: 0x00C08DC0 (FUN_00C08DC0, dynamic atexit destructor for `gCConFunc_SC_CameraScaleLOD`)
-   */
   moho::CConFunc gCConFunc_SC_CameraScaleLOD(
     "SC_CameraScaleLOD",
     kConsoleStartupSCCameraScaleLODDescription,
@@ -92,16 +62,10 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x007AA910 (FUN_007AA910, ??0RCamManager@Moho@@QAE@XZ)
-   *
-   * What it does:
    * Default-initializes camera pointer vector storage lanes.
    */
   RCamManager::RCamManager() = default;
 
-  /**
-   * Address: 0x007AA930 (FUN_007AA930, ??1RCamManager@Moho@@QAE@XZ)
-   */
   RCamManager::~RCamManager()
   {
     for (CameraImpl* const camera : mCams) {
@@ -110,9 +74,6 @@ namespace moho
     mCams.clear();
   }
 
-  /**
-   * Address: 0x007AABB0 (FUN_007AABB0, ?Frame@RCamManager@Moho@@QAEXMM@Z)
-   */
   void RCamManager::Frame(
     const float simDeltaSeconds,
     const float frameSeconds
@@ -126,30 +87,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x007AA9C0 (FUN_007AA9C0,
-   * ?CreateCamera@RCamManager@Moho@@QAEPAVRCamCamera@2@VStrArg@gpg@@ABVSTIMap@2@PAVLuaState@LuaPlus@@@Z)
-   *
-   * MSVC inlines the `mCams.push_back(camera)` fast path here and calls the
-   * grow half directly (0x007AAA68 `call sub_7AFD10`), which is why the
-   * out-of-line `push_back` for this element (0x007AE990) ends up with no
-   * callers at all.
+   * MSVC inlines the `mCams.push_back(camera)` fast path here and calls the grow half directly, which is why the
+   * out-of-line `push_back` for this element ends up with no callers at all.
    */
   CameraImpl* RCamManager::CreateCamera(
-    const gpg::StrArg name,
+    const scfa::StrArg name,
     const STIMap& map,
     LuaPlus::LuaState* const luaState
   )
   {
     CameraImpl* camera = nullptr;
-    // 0x007AA9C0 allocates `operator new(0x858u)`, which `CameraImpl` now is
-    // exactly -- a static_assert in its header ties the two together. The
-    // explicit size survives because it is the binary's own constant and the
-    // assert is what proves the class still matches it; it used to be load
-    // bearing, back when the class was a thin shell whose state lived behind
-    // runtime views and sizing the block by it would have handed the
-    // constructor four bytes to write 0x854 past.
-    CameraImpl* const storage =
-      static_cast<CameraImpl*>(::operator new(sizeof(CameraImpl), std::nothrow)); // 0x858 on x86
+    CameraImpl* const storage = static_cast<CameraImpl*>(::operator new(sizeof(CameraImpl), std::nothrow));
     if (storage != nullptr) {
       try {
         camera = new (storage) CameraImpl(name, map, luaState);
@@ -163,9 +111,6 @@ namespace moho
     return camera;
   }
 
-  /**
-   * Address: 0x007AAA90 (FUN_007AAA90, ?ForgetCamera@RCamManager@Moho@@QAEXPBVRCamCamera@2@@Z)
-   */
   void RCamManager::ForgetCamera(
     const CameraImpl* const camera
   )
@@ -181,11 +126,8 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x007AAAF0 (FUN_007AAAF0, ?GetCamera@RCamManager@Moho@@QAEPAVCameraImpl@2@VStrArg@gpg@@@Z)
-   */
   CameraImpl* RCamManager::GetCamera(
-    const gpg::StrArg name
+    const scfa::StrArg name
   )
   {
     const std::size_t cameraCount = mCams.size();
@@ -200,11 +142,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007AAB60 (FUN_007AAB60,
-   * ?GetAllCameras@RCamManager@Moho@@QAE?AV?$vector@PAVCameraImpl@Moho@@V?$allocator@PAVCameraImpl@Moho@@@std@@@std@@XZ)
-   *
    * Returns the camera vector by value; the copy is `mCams`' own copy
-   * constructor at 0x007AE840.
+   * constructor.
    */
   fa::vector<CameraImpl*> RCamManager::GetAllCameras()
   {
@@ -212,10 +151,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007AAD20 (FUN_007AAD20,
-   * ?CAM_GetAllCameras@Moho@@YA?AV?$vector@VGeomCamera3@Moho@@V?$allocator@VGeomCamera3@Moho@@@std@@@std@@XZ)
-   *
-   * What it does:
    * Copies all non-minimap camera views from the manager into one returned
    * vector.
    */
@@ -235,23 +170,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x007AADE0 (FUN_007AADE0,
-   * ?CAM_GetAllRCamCameras@Moho@@YA?AV?$vector@PAVCameraImpl@Moho@@V?$allocator@PAVCameraImpl@Moho@@@std@@@std@@XZ)
-   *
-   * What it does:
    * Copies every camera pointer from the manager's temporary camera vector into
-   * a freshly allocated result vector and returns it. The binary builds a
-   * temporary from RCamManager::GetAllCameras(), copies each element into the
-   * result through a manual push_back loop (routing the capacity-full path
-   * through the fa::vector<RCamCamera*>::_Insert_n grow lane FUN_007B0340),
-   * then frees the temporary's buffer on scope exit.
+   * a freshly allocated result vector and returns it.
    */
   fa::vector<CameraImpl*> CAM_GetAllRCamCameras()
   {
     fa::vector<CameraImpl*> result{};
     RCamManager* const manager = CAM_GetManager();
-    // Temporary; its buffer is released on scope exit == the binary's
-    // operator delete(start) at the end of the copy loop.
     fa::vector<CameraImpl*> allCameras = manager->GetAllCameras();
     const std::size_t cameraCount = allCameras.size();
     for (std::size_t i = 0; i < cameraCount; ++i) {
@@ -261,10 +186,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007AAC00 (FUN_007AAC00, ?CAM_GetManager@Moho@@YAPAVRCamManager@1@XZ)
-   * Address: 0x00C035B0 (FUN_00C035B0, atexit destructor of CAM_GetManager's RCamManager object)
-   *
-   * What it does:
    * Returns the process camera manager, constructing it on first call.
    */
   RCamManager* CAM_GetManager()
@@ -274,13 +195,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x007AAD00 (FUN_007AAD00, ?CAM_GetCamera@Moho@@YAPAVRCamCamera@1@VStrArg@gpg@@@Z)
-   *
-   * What it does:
    * Routes camera lookup by name to the process-global camera manager.
    */
   CameraImpl* CAM_GetCamera(
-    const gpg::StrArg name
+    const scfa::StrArg name
   )
   {
     RCamManager* const manager = CAM_GetManager();
@@ -288,24 +206,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008D3870 (FUN_008D3870, sub_8D3870)
-   *
-   * What it does:
-   * The `SC_CameraScaleLOD <index>` debug console command. Parses `index`
-   * from the single supplied argument (`atoi`, unchecked against the
-   * 3-entry table -- the binary itself has no bounds check here, preserved
-   * exactly), selects one of `{cam_LowLOD, cam_MediumLOD, cam_HighLOD}` by
-   * that index, then re-issues the selection as four executed console
-   * commands: `cam_DefaultLOD <value>`, `cam_SetLOD WorldCamera <value>`,
-   * `cam_SetLOD WorldCamera2 <value>`, `cam_SetLOD CameraHead2 <value>` --
-   * a one-shot "snap every LOD-scaled camera to this level" debug helper.
-   * `.asm`-confirmed: all four `std::ostringstream` blocks are built and
-   * executed identically in sequence with no further argument parsing
-   * between them; IDA's stack-slot naming diverges across the later three
-   * blocks (intervening `ostringstream`/`string` temporaries shift the
-   * frame), but no second value is ever loaded from a fresh source after
-   * the initial `atoi`-selected float, so all four commands carry the same
-   * selected LOD value.
+   * The `SC_CameraScaleLOD <index>` debug console command. Parses `index` from the single supplied argument (`atoi`,
+   * unchecked against the 3-entry table, preserved exactly).
    */
   void SC_CameraScaleLOD(
     const fa::vector<fa::string>& args

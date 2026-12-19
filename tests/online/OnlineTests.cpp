@@ -1403,6 +1403,34 @@ TEST(
   EXPECT_FALSE(scfa::online::ReadReplayPage(R"({"errors":[{"detail":"bad filter"}]})"));
 }
 
+// A match's map from FAF's content server, named as FAF's client names it (MapService.getDownloadUrl: lower case,
+// escaped, <content>/maps/<folder>.zip); a generated map isn't there.
+TEST(
+  OnlineVault,
+  AMapDownloadsFromTheContentServerByItsFolderName
+)
+{
+  using scfa::online::MapContentUrl;
+  EXPECT_EQ(
+    MapContentUrl("https://content.example", "Dualgap_Adaptive.v0014", "", ".zip"),
+    "https://content.example/maps/dualgap_adaptive.v0014.zip"
+  );
+  EXPECT_EQ(
+    MapContentUrl("https://content.example", "SCMP_009", "previews/small/", ".png"),
+    "https://content.example/maps/previews/small/scmp_009.png"
+  );
+  // Spaces and other characters escaped (a folder such as "phenom spartiate v2"), non-ASCII byte by byte.
+  EXPECT_EQ(
+    MapContentUrl("https://c", "phenom spartiate v2", "", ".zip"), "https://c/maps/phenom%20spartiate%20v2.zip"
+  );
+  EXPECT_EQ(MapContentUrl("https://c", "seton's_clutch", "", ".zip"), "https://c/maps/seton%27s_clutch.zip");
+  EXPECT_EQ(MapContentUrl("https://c", "\xC3\xA9t\xC3\xA9", "", ".zip"), "https://c/maps/%C3%A9t%C3%A9.zip");
+  // Nothing to download: a generated map (FAF's map generator makes it), no name, or a name no folder has.
+  EXPECT_EQ(MapContentUrl("https://c", "neroxis_map_generator_1.21.2_2flgorxwbnh6a_bafq", "", ".zip"), "");
+  EXPECT_EQ(MapContentUrl("https://c", "", "", ".zip"), "");
+  EXPECT_EQ(MapContentUrl("https://c", std::string(201, 'a'), "", ".zip"), "");
+}
+
 // The game starting itself again on another featured mod: its own path and switches, and a start that doesn't wait.
 TEST(
   OnlinePlatformProcess,
@@ -1984,6 +2012,13 @@ TEST(
   if (!scfa::online::FafUid_KeyBuiltIn()) {
     GTEST_SKIP() << "this build has no key for the unique_id";
   }
+
+#if SCFA_PLATFORM_ANDROID // only the app can ask for the phone's id, and there is no unique_id without one
+  if (std::getenv("SCFA_ANDROID_ID") == nullptr) {
+    EXPECT_FALSE(scfa::online::FafUid_Make("1234"));
+    GTEST_SKIP() << "SCFA_ANDROID_ID isn't set";
+  }
+#endif
   const auto made = scfa::online::FafUid_Make("1234");
   ASSERT_TRUE(made) << made.error();
   const std::string whole = Base64Decode(*made);
@@ -2651,6 +2686,8 @@ TEST(
   ASSERT_TRUE(launchMessage && me);
   const GameLaunch launch = ReadGameLaunch(*launchMessage);
   EXPECT_EQ(launch.uid, "51");
+  // A custom game's join names no map: the launcher takes it from the games list.
+  EXPECT_TRUE(launch.mapName.empty());
   const LaunchPlayer player = ReadLaunchPlayer(*me);
   EXPECT_EQ(player.id, "346886");
   ASSERT_EQ(player.ratings.size(), 2u);
@@ -2744,10 +2781,12 @@ TEST(
   const auto launchMessage = ParseJson(
     R"({"command":"game_launch","args":["/numgames",3],"uid":900,"mod":"faf","game_type":"matchmaker",)"
     R"("rating_type":"ladder_1v1","faction":3,"team":2,"expected_players":2,"map_position":1,)"
-    R"("game_options":{"Share":"ShareUntilDeath"}})"
+    R"("mapname":"dualgap_adaptive.v0014","game_options":{"Share":"ShareUntilDeath"}})"
   );
   ASSERT_TRUE(launchMessage);
   const GameLaunch launch = ReadGameLaunch(*launchMessage);
+  // The map the launcher has to have before the game starts (FAF's server: ladder_service.py make_game_options).
+  EXPECT_EQ(launch.mapName, "dualgap_adaptive.v0014");
   LaunchPlayer player;
   player.login = "Ann";
   player.ratings["ladder_1v1"] = {1650.0, 70.0, 40};

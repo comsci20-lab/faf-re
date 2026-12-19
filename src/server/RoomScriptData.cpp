@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cstring>
 
-// Engine addition, dedicated server: see RoomScriptData.h.
+// Added in our engine implementation, dedicated server: see RoomScriptData.h.
 
 namespace scfa::server
 {

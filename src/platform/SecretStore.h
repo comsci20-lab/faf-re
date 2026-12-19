@@ -3,8 +3,8 @@
 #pragma once
 
 /**
- * Engine addition (in-game launcher plan, WP1): secrets kept on disk sealed for the current OS user, one interface with
- * one implementation per platform. Used for FAF sign-in tokens.
+ * Added in our engine implementation (in-game launcher plan, WP1): secrets kept on disk sealed for the current OS user,
+ * one interface with one implementation per platform. Used for FAF sign-in tokens.
  *
  * - Windows (src/platform/windows/SecretStoreWindows.cpp): DPAPI, as the map editor kept its login before WP1.
  * - POSIX: not written yet (the system keyring, with the Linux and macOS clients).

@@ -10,7 +10,8 @@
 
 namespace moho
 {
-  /// Engine addition: a fixed-size block allocator with a free list, growing by whole chunks (used by EntityPool).
+  /// Added in our engine implementation: a fixed-size block allocator with a free list, growing by whole chunks
+  /// (used by EntityPool).
   class MemoryPool
   {
   public:

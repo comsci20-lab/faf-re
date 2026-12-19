@@ -9,9 +9,9 @@
 
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode (plan §8, WP7): the Lua lane of a player's beat: the player's `Sync`
-// table as `LuaObject::ToByteStream` encodes it, which the client's `DoBeat` decodes as it does a
-// lockstep packet's, and the player's print lines.
+// Added in our engine implementation, server mode (plan §8, WP7): the Lua lane of a player's beat:
+// the player's `Sync` table as `LuaObject::ToByteStream` encodes it, which the client's `DoBeat`
+// decodes as it does a lockstep packet's, and the player's print lines.
 
 namespace scfa::remote::wire
 {

@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WP9.2): server/EffectOpRouter.h picks each view's effect ops: an effect goes
-// to a view only while its client holds the entity it is on (or sees the point it is at), a create waits until then or
-// is dropped when the effect ends first, an unattached beam goes with its first attachment, setters follow the effect,
-// a light goes by the view's sight or its army's intel, and a view back from a lost connection gets every live effect
-// it can place again. These check each rule on lanes as a client reads them (remote/wire/EffectLane.h), and that over
-// a long random game no view gets an op for an effect its client doesn't hold.
+// Added in our engine implementation (dedicated-server plan WP9.2): server/EffectOpRouter.h picks each view's effect
+// ops: an effect goes to a view only while its client holds the entity it is on (or sees the point it is at), a create
+// waits until then or is dropped when the effect ends first, an unattached beam goes with its first attachment,
+// setters follow the effect, a light goes by the view's sight or its army's intel, and a view back from a lost
+// connection gets every live effect it can place again. These check each rule on lanes as a client reads them
+// (remote/wire/EffectLane.h), and that over a long random game no view gets an op for an effect its client doesn't
+// hold.
 
 #include <gtest/gtest.h>
 

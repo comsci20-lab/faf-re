@@ -357,8 +357,7 @@ namespace scfa::editor
 
   /**
    * Checks: an empty stage, an unknown node, a value that had to be replaced, a missing army / group / chain / area /
-   * marker / dialogue, a variable read before any node sets it, a coop node in a campaign mission, a Next stage node in
-   * the last stage, a failsafe without a next stage, a mission that never ends, an empty dialogue, a broken category.
+   * marker / dialogue, a variable read before any node sets it, a coop node in a campaign mission.
    */
   [[nodiscard]] std::vector<MissionProblem>
   CheckMission(const Mission& mission, const MissionFacts& facts, const LuaCompiles* compiles = nullptr);

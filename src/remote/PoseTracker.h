@@ -14,12 +14,13 @@
 #include "remote/AnimationTracks.h"
 #include "remote/wire/PoseLane.h"
 
-// Engine addition, server mode (plan WP8.1, research/WP8-pose-lane.md): the units' animation poses for a server's
-// views. Once a beat, on the sim thread, every unit's current pose is compared bone by bone with what was last sent
-// of it; a bone that moved past the tolerance (research/M0.3-changed-bones.md: 0.001 in position, 0.0001 in a
-// quaternion component) or changed its flags is sent and becomes the new value. Every client that held the unit since
-// holds those values, so each view's lane is that beat's changed bones of the units its client held last beat, and
-// every bone of a unit new to it. The pipeline's threads read the beat's results until the next beat's `Refresh`.
+// Added in our engine implementation, server mode (plan WP8.1, research/WP8-pose-lane.md): the units' animation poses
+// for a server's views. Once a beat, on the sim thread, every unit's current pose is compared bone by bone with what
+// was last sent of it; a bone that moved past the tolerance (research/M0.3-changed-bones.md: 0.001 in position,
+// 0.0001 in a quaternion component) or changed its flags is sent and becomes the new value. Every client that held
+// the unit since holds those values, so each view's lane is that beat's changed bones of the units its client held
+// last beat, and every bone of a unit new to it. The pipeline's threads read the beat's results until the next beat's
+// `Refresh`.
 
 namespace moho
 {
@@ -121,8 +122,7 @@ namespace scfa::remote
 
     /**
      * Plan WP8.5 (stage B), before the first beat: the clients play the units' animations themselves. Each beat a
-     * unit's animation manipulators (enabled, every bone on) become its tracks, named in `names` (whose pending
-     * entries go out before the beat's lanes); a bone the tracks' playback gives within the tolerance isn't sent.
+     * unit's animation manipulators (enabled, every bone on) become its tracks.
      */
     void EnableTracks(
       wire::CSessionTableWriters& names
@@ -157,8 +157,7 @@ namespace scfa::remote
 
     /**
      * One view's lane: the units of `held` (ascending ids its client holds after this beat) with a pose; whole for a
-     * unit not in `heldBefore` (last beat's), reset this beat, or with `fresh` (a client that holds nothing); else
-     * this beat's changed bones, if any. From any thread between `Refresh` calls.
+     * unit not in `heldBefore` (last beat's), reset this beat, or with `fresh` (a client that holds nothing).
      */
     [[nodiscard]] bool EncodeView(
       std::span<const std::uint32_t> held,
@@ -187,16 +186,7 @@ namespace scfa::remote
 
     /**
      * Plan WP8.2, research/WP8.2-pose-budget.md: `EncodeView` within `budgetBytes` a beat. `priority` has a key per
-     * `held` unit, lower first (the view's camera order). A unit left out becomes owed in `owed` (ascending ids,
-     * this client's, kept between beats); an owed unit goes whole when it goes, which brings its client back in step
-     * whatever it missed, and leaves `owed`. Order: units whose pose the client must drop, then owed units at least
-     * `kOwedMaxBeats` old (oldest first), then by `priority`; with `srv_PoseStillFirst`, a unit whose tracks move its
-     * bones while its client's playback of it moves none (no tracks: new to the view, started walking, or owed since;
-     * or every track at step 0: it walks on after a pause) goes ahead of the owed ones, by `priority`, as its client
-     * shows its limbs still until then while every other plays on what it holds; a unit that doesn't fit what's left
-     * is left out and
-     * the next tried (the lane's first goes even past the budget, so a big unit can't wait for good, and units the
-     * client must drop always go). `budgetBytes` 0: `EncodeView`, and `owed` emptied.
+     * `held` unit, lower first (the view's camera order).
      */
     [[nodiscard]] bool EncodeViewBudgeted(
       std::span<const std::uint32_t> held,

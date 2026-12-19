@@ -8,15 +8,12 @@
 
 #include "moho/effects/rendering/CEfxTrailEmitter.h"
 #include "moho/effects/rendering/CEffectImpl.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   bool gCEfxTrailEmitterTypeInfoRegistered = false;
 
-  /**
-   * Address: 0x00BFC1F0 (FUN_00BFC1F0, atexit destructor of the moho::CEfxTrailEmitterTypeInfo object)
-   */
   [[nodiscard]] moho::CEfxTrailEmitterTypeInfo* AcquireCEfxTrailEmitterTypeInfo()
   {
     static moho::CEfxTrailEmitterTypeInfo sInstance;
@@ -36,64 +33,46 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00671F80 (FUN_00671F80, Moho::CEfxTrailEmitterTypeInfo::dtr)
-   */
   CEfxTrailEmitterTypeInfo::~CEfxTrailEmitterTypeInfo() = default;
 
-  /**
-   * Address: 0x00671F70 (FUN_00671F70, Moho::CEfxTrailEmitterTypeInfo::GetName)
-   */
   const char* CEfxTrailEmitterTypeInfo::GetName() const
   {
     return "CEfxTrailEmitter";
   }
 
-  /**
-   * Address: 0x00671F30 (FUN_00671F30, Moho::CEfxTrailEmitterTypeInfo::Init)
-   */
   void CEfxTrailEmitterTypeInfo::Init()
   {
     size_ = sizeof(CEfxTrailEmitter);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CEfxTrailEmitterTypeInfo::NewRef,
       &CEfxTrailEmitterTypeInfo::CtrRef,
       &CEfxTrailEmitterTypeInfo::Delete,
       &CEfxTrailEmitterTypeInfo::Destruct
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CEffectImpl(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00672380 (FUN_00672380, Moho::CEfxTrailEmitterTypeInfo::NewRef)
-   */
-  gpg::RRef CEfxTrailEmitterTypeInfo::NewRef()
+  scfa::RRef CEfxTrailEmitterTypeInfo::NewRef()
   {
     auto* const object = new (std::nothrow) CEfxTrailEmitter();
-    gpg::RRef out{};
-    gpg::RRef_CEfxTrailEmitter(&out, object);
+    scfa::RRef out{};
+    scfa::RRef_CEfxTrailEmitter(&out, object);
     return out;
   }
 
-  /**
-   * Address: 0x00672410 (FUN_00672410, Moho::CEfxTrailEmitterTypeInfo::CtrRef)
-   */
-  gpg::RRef CEfxTrailEmitterTypeInfo::CtrRef(
+  scfa::RRef CEfxTrailEmitterTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const object = gpg::ConstructInStorage<CEfxTrailEmitter>(objectStorage);
-    gpg::RRef out{};
-    gpg::RRef_CEfxTrailEmitter(&out, object);
+    auto* const object = scfa::ConstructInStorage<CEfxTrailEmitter>(objectStorage);
+    scfa::RRef out{};
+    scfa::RRef_CEfxTrailEmitter(&out, object);
     return out;
   }
 
-  /**
-   * Address: 0x006723F0 (FUN_006723F0, Moho::CEfxTrailEmitterTypeInfo::Delete)
-   */
   void CEfxTrailEmitterTypeInfo::Delete(
     void* const objectStorage
   )
@@ -101,45 +80,33 @@ namespace moho
     delete static_cast<CEfxTrailEmitter*>(objectStorage);
   }
 
-  /**
-   * Address: 0x00672480 (FUN_00672480, Moho::CEfxTrailEmitterTypeInfo::Destruct)
-   */
   void CEfxTrailEmitterTypeInfo::Destruct(
     void* const objectStorage
   )
   {
-    gpg::DestructInStorage<CEfxTrailEmitter>(objectStorage);
+    scfa::DestructInStorage<CEfxTrailEmitter>(objectStorage);
   }
 
-  /**
-   * Address: 0x00672490 (FUN_00672490, Moho::CEfxTrailEmitterTypeInfo::AddBase_CEffectImpl)
-   */
   void CEfxTrailEmitterTypeInfo::AddBase_CEffectImpl(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* const baseType = CEffectImpl::StaticGetClass();
+    scfa::RType* const baseType = CEffectImpl::StaticGetClass();
 
-    gpg::AddReflectedBaseType(typeInfo, baseType);
+    scfa::AddReflectedBaseType(typeInfo, baseType);
   }
 
   /**
-   * Address: 0x00671ED0 (FUN_00671ED0, register_CEfxTrailEmitterTypeInfo_00)
-   *
-   * What it does:
    * Constructs/preregisters startup RTTI metadata for `moho::CEfxTrailEmitter`.
    */
-  gpg::RType* register_CEfxTrailEmitterTypeInfo_00()
+  scfa::RType* register_CEfxTrailEmitterTypeInfo_00()
   {
     CEfxTrailEmitterTypeInfo* const typeInfo = AcquireCEfxTrailEmitterTypeInfo();
-    gpg::PreRegisterRType(typeid(CEfxTrailEmitter), typeInfo);
+    scfa::PreRegisterRType(typeid(CEfxTrailEmitter), typeInfo);
     return typeInfo;
   }
 
   /**
-   * Address: 0x00BD4950 (FUN_00BD4950, register_CEfxTrailEmitterTypeInfo)
-   *
-   * What it does:
    * Registers `CEfxTrailEmitter` RTTI bootstrap and installs process-exit
    * cleanup.
    */
@@ -155,8 +122,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CEfxTrailEmitterTypeInfo_00_a17c2d,
   moho::register_CEfxTrailEmitterTypeInfo_00
 )

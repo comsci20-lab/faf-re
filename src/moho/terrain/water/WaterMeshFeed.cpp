@@ -11,7 +11,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/mesh/Mesh.h"
@@ -65,7 +65,6 @@ namespace moho::water
 
     // Units and buildings are what a body in the water is: the material of a bucket that draws into the sun shadow map
     // (the render stage has the depth bit and a depth technique is defined, the gate of MeshRenderer::RenderDepth).
-    // Effects, shields and the like do not.
     bool IsSolidBody(
       const MeshLOD& lod
     )
@@ -202,7 +201,7 @@ namespace moho::water
             }
           }
         }
-        gpg::Logf(
+        scfa::Logf(
           "WaterSim body foot: %d vertices, %u indices, grid %d x %d, %d cells, valid %d, model height %.2f .. %.2f, "
           "cell %.2f x %.2f",
           static_cast<int>(file->mVertexCount),
@@ -227,8 +226,8 @@ namespace moho::water
       std::vector<water::BodyBin>& bins
     )
     {
-      const Wm3::Quatf orientation{pose.values[3], pose.values[4], pose.values[5], pose.values[6]};
-      Wm3::Vector3f rows[3]{};
+      const moho::math::Quaternionf orientation{pose.values[3], pose.values[4], pose.values[5], pose.values[6]};
+      moho::math::Vector3f rows[3]{};
       QuatToMatrix(&orientation, rows);
       bins.clear();
       water::BodyBins(
@@ -257,9 +256,7 @@ namespace moho::water
     }
 
     // Every body with a mesh pushes the water by its volume (HullFoot.h, WaterBody.h): the volume of its columns below
-    // the surface is put into the bins of the world and what changed since the last frame goes to the simulation: a bow
-    // raises the water, a stern leaves a gap and a wash, a body that falls into the sea makes a splash. Returns false
-    // for a mesh that has no volume to speak of (the caller falls back on the hand-made wake).
+    // the surface is put into the bins of the world and what changed since the last frame goes to the simulation: a.
     bool AddWaterBody(
       const MeshInstance& instance,
       const MeshLOD& lod,
@@ -287,8 +284,8 @@ namespace moho::water
       if (!(cy - radius < waterElevation + 0.5f && cy + radius > waterElevation - 8.0f)) {
         return true; // nowhere near the surface: nothing to push
       }
-      const Wm3::Vec3f position = instance.interpolatedPosition;
-      Wm3::Quatf orientation = instance.curOrientation;
+      const moho::math::Vector3f position = instance.interpolatedPosition;
+      moho::math::Quaternionf orientation = instance.curOrientation;
       const float norm = orientation.w * orientation.w + orientation.x * orientation.x + orientation.y * orientation.y +
         orientation.z * orientation.z;
       if (!std::isfinite(position.x + position.y + position.z) || !(norm > 0.5f) || !(norm < 1.5f)) {
@@ -336,7 +333,7 @@ namespace moho::water
       if (water::SimDiagnostics()) {
         static int sCounter = 0;
         if ((++sCounter % 40) == 0) {
-          gpg::Logf(
+          scfa::Logf(
             "WaterSim body: radius %.2f, scale %.2f %.2f %.2f, foot %d x %d, bins %d, centre height above the water "
             "%.2f",
             radius,
@@ -389,7 +386,7 @@ namespace moho::water
           (verdict[0] == 's' ? 1 : 0);
         if (log && sBudget > 0 && std::isfinite(speed) && speed >= 0.4f && sSeen.insert(key).second) {
           --sBudget;
-          gpg::Logf(
+          scfa::Logf(
             "WaterSim wake mesh: radius %.2f, centre %.2f above the water, speed %.2f: %s",
             radius,
             cy - waterElevation,
@@ -467,9 +464,9 @@ namespace moho::water
       // the heading (a hull sails bow first)
       const water::HullProfile& profile = OutlineOf(lod);
       if (profile.valid) {
-        const Wm3::Vector3f axisModel =
-          profile.axis == 0 ? Wm3::Vector3f{1.0f, 0.0f, 0.0f} : Wm3::Vector3f{0.0f, 0.0f, 1.0f};
-        Wm3::Vector3f axisWorld{};
+        const moho::math::Vector3f axisModel =
+          profile.axis == 0 ? moho::math::Vector3f{1.0f, 0.0f, 0.0f} : moho::math::Vector3f{0.0f, 0.0f, 1.0f};
+        moho::math::Vector3f axisWorld{};
         MultQuadVec(&axisWorld, &axisModel, &instance.startTransform.orient_);
         const float along = axisWorld.x * hx + axisWorld.z * hz;
         const float modelHalf = 0.5f * (profile.hi - profile.lo);

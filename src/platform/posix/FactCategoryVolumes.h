@@ -28,9 +28,7 @@ namespace platform::posix
   public:
     /**
      * Reads each category's parent from the global settings file (SupCom.xgs) where FAudio 26.10's
-     * `FACT_INTERNAL_ParseAudioEngine` reads it: the category count at byte 19, the category table's offset at byte
-     * 33, 10 bytes per category with the parent's index at +6. No file: FACT's built-in Global, Default and Music, the
-     * last two under Global. A file too short for its table: no categories known, and `Set` passes values through.
+     * `FACT_INTERNAL_ParseAudioEngine` reads it: the category count at byte 19, the category table's offset at byte 33.
      */
     void Reset(
       const void* const buffer,
@@ -67,9 +65,8 @@ namespace platform::posix
     }
 
     /**
-     * Records `value` for `category` and calls `apply(index, chainValue)` (FACT's SetVolume) for it and every
-     * category below it, parents first. Returns what `apply` returned for `category`. A category the file doesn't
-     * list goes to `apply` as it is.
+     * Records `value` for `category` and calls `apply(index, chainValue)` (FACT's SetVolume) for it and every category
+     * below it, parents first. Returns what `apply` returned for `category`.
      */
     template <class Apply>
     std::uint32_t Set(

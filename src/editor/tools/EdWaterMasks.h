@@ -45,7 +45,6 @@ namespace scfa::editor
   /**
    * One dab at (x, z) in map units on a `width` x `height` mask: each cell (whose middle is at 2i + 1, 2j + 1) moves
    * towards the brush's value by its strength, full inside the hard part of the radius, fading to nothing at its edge.
-   * A cell always moves at least one step towards the value when the dab reaches it, so a weak dab still finishes.
    */
   WaterMaskRect
   PaintWaterMask(std::uint8_t* cells, int width, int height, float x, float z, const WaterMaskBrush& brush);
@@ -59,8 +58,7 @@ namespace scfa::editor
 
   /**
    * A generated mask (0..1 by `sample(x, z)` in map units) written into a water mask (FAF Studio's "Apply to water
-   * mask"): `mode` 0 replaces (each cell moves to value x 255 by `strength`), 1 adds value x 255 x strength, 2 takes it
-   * away. Each cell is sampled at its middle (2i + 1, 2j + 1). Returns how many cells changed.
+   * mask"): `mode` 0 replaces (each cell moves to value x 255 by `strength`), 1 adds value x 255 x strength.
    */
   int WriteIntoWaterMask(
     std::uint8_t* cells,

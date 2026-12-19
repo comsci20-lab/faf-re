@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "moho/misc/ScrFileCtrl.h"
 #include "moho/misc/StartupHelpers.h"
 
@@ -36,17 +36,11 @@ namespace
   };
 } // namespace
 
-/**
- * Address: 0x004C3500 (FUN_004C3500)
- */
 moho::ScrSourceCtrl::ScrSourceCtrl()
   : mPages()
 {}
 
 /**
- * Address: 0x004C3620 (FUN_004C3620)
- * Deleting: 0x004C35B0 (FUN_004C35B0)
- *
  * The notebook destroyed its pages with itself.
  */
 moho::ScrSourceCtrl::~ScrSourceCtrl()
@@ -78,9 +72,6 @@ void moho::ScrSourceCtrl::DeletePage(
   mSelectionRequest = mSelection;
 }
 
-/**
- * Address: 0x004C3670 (FUN_004C3670)
- */
 bool moho::ScrSourceCtrl::Open(
   const fa::string& fileName
 )
@@ -102,9 +93,6 @@ bool moho::ScrSourceCtrl::Open(
   return true;
 }
 
-/**
- * Address: 0x004C38A0 (FUN_004C38A0)
- */
 void moho::ScrSourceCtrl::Close(
   const fa::string& fileName
 )
@@ -117,9 +105,6 @@ void moho::ScrSourceCtrl::Close(
   }
 }
 
-/**
- * Address: 0x004C3940 (FUN_004C3940)
- */
 void moho::ScrSourceCtrl::CloseCurrent()
 {
   const int selection = GetSelection();
@@ -129,9 +114,6 @@ void moho::ScrSourceCtrl::CloseCurrent()
   }
 }
 
-/**
- * Address: 0x004C39A0 (FUN_004C39A0)
- */
 void moho::ScrSourceCtrl::ReloadAll()
 {
   for (fa::vector<ScrFileCtrl*>::iterator page = mPages.begin(); page != mPages.end(); ++page) {
@@ -139,9 +121,6 @@ void moho::ScrSourceCtrl::ReloadAll()
   }
 }
 
-/**
- * Address: 0x004C39E0 (FUN_004C39E0)
- */
 fa::string moho::ScrSourceCtrl::GetCurrentFileName() const
 {
   const int selection = GetSelection();
@@ -151,9 +130,6 @@ fa::string moho::ScrSourceCtrl::GetCurrentFileName() const
   return fa::string();
 }
 
-/**
- * Address: 0x004C3A40 (FUN_004C3A40)
- */
 void moho::ScrSourceCtrl::FindFirst(
   const fa::string& text
 )
@@ -164,9 +140,6 @@ void moho::ScrSourceCtrl::FindFirst(
   }
 }
 
-/**
- * Address: 0x004C3A70 (FUN_004C3A70)
- */
 void moho::ScrSourceCtrl::FindNext(
   const fa::string& text
 )
@@ -177,9 +150,6 @@ void moho::ScrSourceCtrl::FindNext(
   }
 }
 
-/**
- * Address: 0x004C3AA0 (FUN_004C3AA0)
- */
 void moho::ScrSourceCtrl::FindPrevious(
   const fa::string& text
 )
@@ -190,9 +160,6 @@ void moho::ScrSourceCtrl::FindPrevious(
   }
 }
 
-/**
- * Address: 0x004C3AD0 (FUN_004C3AD0)
- */
 void moho::ScrSourceCtrl::GotoLine(
   const int line
 )
@@ -203,9 +170,6 @@ void moho::ScrSourceCtrl::GotoLine(
   }
 }
 
-/**
- * Address: 0x004C3B00 (FUN_004C3B00)
- */
 void moho::ScrSourceCtrl::EnableBreakpoints(
   const bool enable
 )
@@ -215,9 +179,6 @@ void moho::ScrSourceCtrl::EnableBreakpoints(
   }
 }
 
-/**
- * Address: 0x004C3B30 (FUN_004C3B30)
- */
 void moho::ScrSourceCtrl::RemoveBreakpoint(
   const fa::string& fileName,
   const int line
@@ -230,9 +191,6 @@ void moho::ScrSourceCtrl::RemoveBreakpoint(
   }
 }
 
-/**
- * Address: 0x004C3B90 (FUN_004C3B90)
- */
 void moho::ScrSourceCtrl::RemoveAllBreakpoints()
 {
   for (fa::vector<ScrFileCtrl*>::iterator page = mPages.begin(); page != mPages.end(); ++page) {
@@ -240,9 +198,6 @@ void moho::ScrSourceCtrl::RemoveAllBreakpoints()
   }
 }
 
-/**
- * Address: 0x004C3C00 (FUN_004C3C00)
- */
 bool moho::ScrSourceCtrl::SetCursorLine(
   const fa::string& fileName,
   const int line
@@ -251,7 +206,7 @@ bool moho::ScrSourceCtrl::SetCursorLine(
   ClearCursor();
 
   const fa::vector<ScrFileCtrl*>::iterator page =
-    std::find_if(mPages.begin(), mPages.end(), ScrFileCtrlHasPath(gpg::STR_ToLower(fileName.c_str())));
+    std::find_if(mPages.begin(), mPages.end(), ScrFileCtrlHasPath(scfa::STR_ToLower(fileName.c_str())));
   if (page == mPages.end()) {
     return false;
   }
@@ -260,9 +215,6 @@ bool moho::ScrSourceCtrl::SetCursorLine(
   return (*page)->SetCursorLine(line);
 }
 
-/**
- * Address: 0x004C3D30 (FUN_004C3D30)
- */
 void moho::ScrSourceCtrl::ClearCursor()
 {
   for (fa::vector<ScrFileCtrl*>::iterator page = mPages.begin(); page != mPages.end(); ++page) {

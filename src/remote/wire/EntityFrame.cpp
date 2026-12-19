@@ -9,7 +9,7 @@
 
 #include "remote/wire/WireVersion.h"
 
-// Engine addition, server mode: see EntityFrame.h.
+// Added in our engine implementation, server mode: see EntityFrame.h.
 //
 // Wire layout (entities lane):
 //   u16 lane version, u32 frame id, u32 baseline id, u32 beat,
@@ -1572,10 +1572,8 @@ namespace scfa::remote::wire
     };
 
     /**
-     * The motion of one axis that fits the most history: `past[k]` is the position `k` beats
-     * ago (`past[0]` now), in whole steps; the result is in `unit` sub-steps per beat. The
-     * longest window, a power of two up to `maxWindow`, whose every position lies within a
-     * step of the motion wins; a straight fit before a bent one at the same window.
+     * The motion of one axis that fits the most history: `past[k]` is the position `k` beats ago (`past[0]` now), in
+     * whole steps; the result is in `unit` sub-steps per beat.
      */
     [[nodiscard]] SAxisMotion FitAxis(
       const std::int64_t* const past,

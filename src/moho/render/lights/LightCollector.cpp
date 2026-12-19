@@ -20,8 +20,6 @@ namespace moho::lights
       return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]);
     }
 
-    // Radius and intensity of an emission at a given sprite size: the author's own numbers when stated, else the
-    // model's for its kind.
     void Strength(
       const Emission& e,
       const float size,
@@ -51,7 +49,6 @@ namespace moho::lights
       }
     }
 
-    // Which importance an emission has at its peak.
     float PeakPower(
       const Emission& e
     )

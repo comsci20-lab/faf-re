@@ -16,8 +16,7 @@ namespace scfa::editor
   {
     /**
      * A written blueprint's top-level entries in order: name -> its text (the entry's lines). An entry starts on a line
-     * of one indent (a tab or four spaces) and a name; the lines after it that are indented deeper, or close it, are
-     * its block.
+     * of one indent (a tab or four spaces) and a name; the lines after it that are indented deeper, or close it.
      */
     std::vector<std::pair<std::string, std::string>> Entries(
       const std::string& text

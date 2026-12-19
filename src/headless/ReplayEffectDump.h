@@ -40,8 +40,9 @@ namespace scfa::server
   class CEffectOpRecorder;
 }
 
-// Engine addition, server mode (plan WP9.5, WPR.10): headless's `--effect-dump <prefix>`, with `--view-bench
-// --view-effects --view-poses --keep-client-data --focus <army>`. One replay, two runtimes of that army's effects:
+// Added in our engine implementation, server mode (plan WP9.5, WPR.10): headless's `--effect-dump <prefix>`, with
+// `--view-bench --view-effects --view-poses --keep-client-data --focus <army>`. One replay, two runtimes of that
+// army's effects:
 //
 // - lockstep: the sim's own effect manager, focused on the army as a player's client is (its sight decides what an
 //   emitter that needs to be seen draws);
@@ -84,9 +85,8 @@ namespace scfa::headless
     /** On the sim thread in each beat's `Sync` (its beat and tick, its rules and map for the client). */
     void OnSimSynced(moho::Sim& sim);
     /**
-     * The army's view of `beat`, as its client gets it (lanes as the server writes them; `effects` the routed lane
-     * with client ids), from the view's own job. `ops`: that lane read back by `names` (the bench's reader), for the
-     * creates' blueprints. Kept until `HostQueued`.
+     * The army's view of `beat`, as its client gets it (lanes as the server writes them; `effects` the routed lane with
+     * client ids), from the view's own job.
      */
     void QueueView(
       std::uint32_t beat,
@@ -101,8 +101,7 @@ namespace scfa::headless
     );
     /**
      * On the sim thread: the client applies the views queued, in order. Right after `QueueView` with serial views; with
-     * the view pipeline (team views need it) at the next beat's start, after the sim's next tick, so the check of the
-     * sim's sight at the client's effects is then left out (it would read the next beat's).
+     * the view pipeline (team views need it) at the next beat's start, after the sim's next tick.
      */
     void HostQueued(bool sameBeat);
 

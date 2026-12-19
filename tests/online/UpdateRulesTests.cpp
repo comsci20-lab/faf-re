@@ -1,13 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #525): what the updater decides from a version, a download address and release.json
-// (moho/app/UpdateRules.h). 2026.11.016 went out as "2026.11.016-51b37d2-dirty", and such a build never updates itself.
+// Added in our engine implementation (issue #525): what the updater decides from a version, a download address and
+// release.json (update/UpdateRules.h). 2026.11.016 went out as "2026.11.016-51b37d2-dirty", and such a build never
+// updates itself.
 
 #include <gtest/gtest.h>
 
 #include <string>
 
-#include "moho/app/UpdateRules.h"
+#include "update/UpdateRules.h"
 #include "online/Json.h"
 
 namespace
@@ -155,7 +156,6 @@ TEST(
   const std::string manifest = R"({"schema": 1, "tag": "2026.12.003", "files": {"main_x64.exe": {"sha256": ")" + kSha +
     R"("}, "main.exe": {"sha256": ")" + b + R"("}, "scfa-engine-2026.12.003-x64.zip": {"package": "windows-x64", )" +
     R"("sha256": ")" + c + R"("}, "scfa-re-setup.exe": {"setup": "windows", "sha256": ")" + d + R"("}}})";
-  // By content, in any case: FAF's client may run the exe as ForgedAlliance.exe.
   const auto x64 = moho::ReleaseListsFile(manifest, kShaLower);
   ASSERT_TRUE(x64.has_value()) << x64.error();
   EXPECT_EQ(*x64, "2026.12.003");
@@ -171,7 +171,7 @@ TEST(
 
 TEST(
   UpdateRules,
-  ALauncherHandsTheGameOverOnlyToASignedReleaseAndNeverOverGpgNet
+  ALauncherHandsTheGameOverOnlyToASignedRelease
 )
 {
   moho::OutsideLaunchFacts facts;
@@ -192,12 +192,12 @@ TEST(
   rig.testBuild = true;
   EXPECT_FALSE(moho::OutsideLaunchRefusal(rig).has_value());
 
-  // No GPGNet: a start that asks for it is refused, signed release and test build alike.
-  for (moho::OutsideLaunchFacts old : {moho::OutsideLaunchFacts{}, facts, rig}) {
-    old.gpgnet = true;
-    const auto refusal = moho::OutsideLaunchRefusal(old);
+  // A handoff and GPGNet together: refused, signed release and test build alike.
+  for (moho::OutsideLaunchFacts both : {facts, rig}) {
+    both.gpgnet = true;
+    const auto refusal = moho::OutsideLaunchRefusal(both);
     ASSERT_TRUE(refusal.has_value());
-    EXPECT_NE(refusal->find("/gpgnet"), std::string::npos);
+    EXPECT_NE(refusal->find("/scfahandoff"), std::string::npos);
   }
 
   // No return to a match by a handoff, in any build; a /rejoin without one (the game's own restart) stays.
@@ -217,5 +217,53 @@ TEST(
     const auto refusal = moho::OutsideLaunchRefusal(refused);
     ASSERT_TRUE(refusal.has_value());
     EXPECT_NE(refusal->find("faforever-rust-client.exe"), std::string::npos);
+  }
+}
+
+TEST(
+  UpdateRules,
+  TheLegacyGpgNetLaunchIsTakenForAnyFeaturedModFromAnyBuild
+)
+{
+  // A plain build (no signed release.json, not a rig build) started over GPGNet for any featured mod: taken.
+  moho::OutsideLaunchFacts legacy;
+  legacy.gpgnet = true;
+  legacy.release = std::unexpected(std::string("there is no signed release.json next to it"));
+  EXPECT_FALSE(moho::OutsideLaunchRefusal(legacy).has_value());
+
+  moho::OutsideLaunchFacts signedRelease = legacy;
+  signedRelease.release = std::string("2026.12.004");
+  EXPECT_FALSE(moho::OutsideLaunchRefusal(signedRelease).has_value());
+
+  moho::OutsideLaunchFacts rig = legacy;
+  rig.testBuild = true;
+  EXPECT_FALSE(moho::OutsideLaunchRefusal(rig).has_value());
+
+  for (moho::OutsideLaunchFacts start : {legacy, signedRelease, rig}) {
+    // Through the adapter only: not with the game's own network, nor a return to a match.
+    moho::OutsideLaunchFacts native = start;
+    native.nativeNet = true;
+    const auto nativeRefusal = moho::OutsideLaunchRefusal(native);
+    ASSERT_TRUE(nativeRefusal.has_value());
+    EXPECT_NE(nativeRefusal->find("/nativenet"), std::string::npos);
+
+    moho::OutsideLaunchFacts server = start;
+    server.serverSession = true;
+    const auto serverRefusal = moho::OutsideLaunchRefusal(server);
+    ASSERT_TRUE(serverRefusal.has_value());
+    EXPECT_NE(serverRefusal->find("/connectserver"), std::string::npos);
+
+    moho::OutsideLaunchFacts back = start;
+    back.rejoin = true;
+    const auto rejoinRefusal = moho::OutsideLaunchRefusal(back);
+    ASSERT_TRUE(rejoinRefusal.has_value());
+    EXPECT_NE(rejoinRefusal->find("/rejoin"), std::string::npos);
+
+    // The refused launcher stays refused.
+    moho::OutsideLaunchFacts refused = start;
+    refused.refusedLauncher = "faforever-rust-client.exe";
+    const auto launcherRefusal = moho::OutsideLaunchRefusal(refused);
+    ASSERT_TRUE(launcherRefusal.has_value());
+    EXPECT_NE(launcherRefusal->find("faforever-rust-client.exe"), std::string::npos);
   }
 }

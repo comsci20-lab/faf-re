@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP1): signing in to FAF, shared by the map editor and the game's launcher.
-// The sign-in of the editor's EdFafSession (src/editor/doc/EdFafApi before WP1), moved here with the same steps and
-// texts; what differs between programs (server addresses, client id, scopes, names) is in FafEndpoints.
+// Added in our engine implementation (in-game launcher plan, WP1): signing in to FAF, shared by the map editor and
+// the game's launcher. The sign-in of the editor's EdFafSession (src/editor/doc/EdFafApi before WP1), moved here
+// with the same steps and texts; what differs between programs (server addresses, client id, scopes, names) is in
+// FafEndpoints.
 
 #include <atomic>
 #include <chrono>
@@ -86,8 +87,7 @@ namespace scfa::online
     [[nodiscard]] std::string AccessToken() const;
     /**
      * The access token, refreshed first when it has under 5 minutes left. Refreshes run one at a time: FAF's login
-     * hands out a new refresh token with each, and the old one is spent. May block on the network; never call it
-     * from the game's main thread.
+     * hands out a new refresh token with each, and the old one is spent.
      */
     [[nodiscard]] std::expected<std::string, std::string> FreshAccessToken();
     /** For a caller that found the sign-in gone (a refresh refused during its own request). */

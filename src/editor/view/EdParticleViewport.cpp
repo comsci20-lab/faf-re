@@ -23,11 +23,11 @@ namespace scfa::editor
   namespace
   {
     /** COORDS_Orient's look turned into a view orientation, as CameraImpl::UpdateCoords does (ViewOrientFromLook). */
-    Wm3::Quaternionf ViewOrient(
-      const Wm3::Quaternionf& look
+    moho::math::Quaternionf ViewOrient(
+      const moho::math::Quaternionf& look
     )
     {
-      Wm3::Quaternionf orient{};
+      moho::math::Quaternionf orient{};
       orient.w = -look.y;
       orient.x = -look.z;
       orient.y = look.w;
@@ -129,14 +129,16 @@ namespace scfa::editor
       mHeading += frameSeconds * 0.35f;
     }
 
-    // The orbit camera round the effect, built as CameraImpl::UpdateCoords builds the game's (0x007AA330).
+    // The orbit camera round the effect, built as CameraImpl::UpdateCoords
+    // builds the game's.
     const float kPlaceX = PlaceX();
     const float kPlaceZ = PlaceZ();
-    const Wm3::Vec3f target{kPlaceX, kPlaceY + mOptions.height + 1.0f, kPlaceZ};
+    const moho::math::Vector3f target{kPlaceX, kPlaceY + mOptions.height + 1.0f, kPlaceZ};
     moho::VTransform view{};
     view.orient_ = ViewOrient(moho::COORDS_Orient(mHeading, mPitch));
-    const Wm3::Vector3f eye = moho::QuatForwardAxis(view.orient_);
-    view.pos_ = Wm3::Vec3f{target.x + eye.x * mDistance, target.y + eye.y * mDistance, target.z + eye.z * mDistance};
+    const moho::math::Vector3f eye = moho::QuatForwardAxis(view.orient_);
+    view.pos_ =
+      moho::math::Vector3f{target.x + eye.x * mDistance, target.y + eye.y * mDistance, target.z + eye.z * mDistance};
     const float fov = 0.9f;
     const float nearClip = -std::max(mDistance * 0.01f, 0.05f);
     const float farClip = -(mDistance + 2000.0f); // short of the next spot (3000 away)
@@ -148,8 +150,8 @@ namespace scfa::editor
     device->SetRenderTarget1(
       mTarget.get(), mDepth.get(), true, static_cast<int>(Background(mOptions.background)), 1.0f, 0
     );
-    Wm3::Vector2i origin{0, 0};
-    Wm3::Vector2i size{mWidth, mHeight};
+    moho::math::Vector2i origin{0, 0};
+    moho::math::Vector2i size{mWidth, mHeight};
     device->SetViewport(&origin, &size, 0.0f, 1.0f);
 
     // The ground under the effect and its grid: a metre line every unit near it, stronger every five.
@@ -211,7 +213,7 @@ namespace scfa::editor
     (void)moho::sWorldParticles.RenderEffects(&camera, 1, 0, moho::REN_GetGameTick(), moho::REN_GetSimDeltaSeconds());
 
     // The head's own viewport back (its target is bound again by the caller).
-    Wm3::Vector2i headSize{std::max(headWidth, 1), std::max(headHeight, 1)};
+    moho::math::Vector2i headSize{std::max(headWidth, 1), std::max(headHeight, 1)};
     device->SetViewport(&origin, &headSize, 0.0f, 1.0f);
 
     moho::ID3DRenderTarget::SurfaceHandle surface;

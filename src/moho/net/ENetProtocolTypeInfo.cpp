@@ -9,13 +9,10 @@
 #include <typeinfo>
 
 #include "moho/net/NetTransportEnums.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
-  /**
-   * Address: 0x00BEF9E0 (FUN_00BEF9E0, atexit destructor of the moho::ENetProtocolTypeInfo object)
-   */
   [[nodiscard]] moho::ENetProtocolTypeInfo& GetENetProtocolTypeInfo() noexcept
   {
     static moho::ENetProtocolTypeInfo sInstance;
@@ -26,42 +23,27 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0047EE20 (FUN_0047EE20, ENetProtocolTypeInfo::ENetProtocolTypeInfo)
-   */
   ENetProtocolTypeInfo::ENetProtocolTypeInfo()
-    : gpg::REnumType()
+    : scfa::REnumType()
   {
-    gpg::PreRegisterRType(typeid(ENetProtocolType), this);
+    scfa::PreRegisterRType(typeid(ENetProtocolType), this);
   }
 
-  /**
-   * Address: 0x0047EEB0 (FUN_0047EEB0, ENetProtocolTypeInfo::dtr)
-   */
   ENetProtocolTypeInfo::~ENetProtocolTypeInfo() = default;
 
-  /**
-   * Address: 0x0047EEA0 (FUN_0047EEA0, ENetProtocolTypeInfo::GetName)
-   */
   const char* ENetProtocolTypeInfo::GetName() const
   {
     return "ENetProtocol";
   }
 
-  /**
-   * Address: 0x0047EE80 (FUN_0047EE80, ENetProtocolTypeInfo::Init)
-   */
   void ENetProtocolTypeInfo::Init()
   {
     size_ = sizeof(ENetProtocolType);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddEnums();
     Finish();
   }
 
-  /**
-   * Address: 0x0047EEE0 (FUN_0047EEE0, ENetProtocolTypeInfo::AddEnums)
-   */
   void ENetProtocolTypeInfo::AddEnums()
   {
     mPrefix = "NETPROTO_";
@@ -70,9 +52,6 @@ namespace moho
     AddEnum(StripPrefix("NETPROTO_UDP"), std::to_underlying(ENetProtocolType::kUdp));
   }
 
-  /**
-   * Address: 0x00BC4D50 (FUN_00BC4D50, register_ENetProtocolTypeInfo)
-   */
   void register_ENetProtocolTypeInfo()
   {
     (void)GetENetProtocolTypeInfo();
@@ -93,8 +72,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_ENetProtocolTypeInfo_691d12,
   moho::register_ENetProtocolTypeInfo
 )

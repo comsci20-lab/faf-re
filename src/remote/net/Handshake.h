@@ -11,7 +11,8 @@
 
 #include "remote/net/DatagramCipher.h"
 
-// Engine addition, net channel (plan §7.1, WP10.5): how a player gets a channel on a game server.
+// Added in our engine implementation, net channel (plan §7.1, WP10.5): how a player gets a channel on
+// a game server.
 // Pure logic: no socket and no clock of its own. Little-endian throughout, on datagrams starting
 // with kHandshakeTag, which a channel datagram (kDatagramTag) never does.
 //

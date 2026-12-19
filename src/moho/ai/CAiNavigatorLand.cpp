@@ -1,13 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiNavigatorLand.h"
 
 #include <cmath>
 #include <cstdint>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
 #include "moho/ai/IAiSteering.h"
 #include "moho/ai/NavRangeStop.h"
 #include "moho/task/CTaskThread.h"
@@ -18,7 +18,7 @@
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 #include <algorithm>
 
@@ -27,9 +27,6 @@ using namespace moho;
 namespace moho
 {
   /**
-   * Address: 0x0062B200 (FUN_0062B200, func_TryBuildStructureAt)
-   *
-   * What it does:
    * Footprint placement search; defined in CUnitCallTeleport.cpp, declared
    * here with the same shape as CAiBrain.cpp's declaration.
    */
@@ -69,7 +66,7 @@ namespace
     return lhs.x0 < rhs.x1 && rhs.x0 < lhs.x1 && lhs.z0 < rhs.z1 && rhs.z0 < lhs.z1;
   }
 
-  // 0x005A3C31 / 0x005A3C56: `fistp` (round to nearest), then `movsx word`.
+  // `fistp` (round to nearest), then `movsx word`.
   [[nodiscard]] std::int32_t GridCoordFromWorldCenter(
     const float worldCoord,
     const std::uint8_t footprintSize
@@ -78,9 +75,9 @@ namespace
     return static_cast<std::int16_t>(std::lrintf(worldCoord - (static_cast<float>(footprintSize) * 0.5f)));
   }
 
-  // 0x005A3DAB..0x005A3DEC: the goal anchor cell placed on the map surface by
-  // COORDS_ToWorldPos (terrain, or the water plane for non-seabed footprints).
-  [[nodiscard]] Wm3::Vector3f GoalCellToWorldPos(
+  // The goal anchor cell placed on the map surface by COORDS_ToWorldPos
+  // (terrain, or the water plane for non-seabed footprints).
+  [[nodiscard]] moho::math::Vector3f GoalCellToWorldPos(
     const Unit& unit,
     const SAiNavigatorGoal& goal
   )
@@ -119,24 +116,20 @@ namespace
   }
 
   /**
-   * What it does:
    * Converts one world-space center position into the lower-left goal-cell
    * coordinate for the provided footprint dimensions (inlined in `Execute`).
    */
   [[nodiscard]] SOCellPos TargetWorldToCell(
-    const Wm3::Vector3f& worldPos,
+    const moho::math::Vector3f& worldPos,
     const SFootprint& footprint
   ) noexcept
   {
     // Bare fistp, never __ftol: this rounds to nearest rather than truncating.
-    // Same computation as SFootprint::ToCellPos (FUN_00579300).
-    return footprint.ToCellPos(Wm3::Vec3f{worldPos.x, worldPos.y, worldPos.z});
+    // Same computation as SFootprint::ToCellPos.
+    return footprint.ToCellPos(moho::math::Vector3f{worldPos.x, worldPos.y, worldPos.z});
   }
 
   /**
-   * Address: 0x0051E380 (FUN_0051E380)
-   *
-   * What it does:
    * Converts a resolved XZ placement centre back into the lower-left cell of
    * the footprint standing there. Only `CAiNavigatorLand::SetGoal` calls it.
    */
@@ -147,28 +140,25 @@ namespace
   {
     // Both coordinates go through bare fistp (round to nearest), as in
     // SFootprint::ToCellPos.
-    return footprint.ToCellPos(Wm3::Vec3f{placement.x, 0.0f, placement.z});
+    return footprint.ToCellPos(moho::math::Vector3f{placement.x, 0.0f, placement.z});
   }
 
   template <typename TObject>
   void WritePointerWithType(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     TObject* const object,
-    gpg::RType* const staticType,
-    const gpg::TrackedPointerState state,
-    const gpg::RRef& ownerRef
+    scfa::RType* const staticType,
+    const scfa::TrackedPointerState state,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::RRef objectRef = gpg::MakeDerivedRef(object, staticType);
-    gpg::WriteRawPointer(archive, objectRef, state, ownerRef);
+    const scfa::RRef objectRef = scfa::MakeDerivedRef(object, staticType);
+    scfa::WriteRawPointer(archive, objectRef, state, ownerRef);
   }
 } // namespace
 
-gpg::RType* CAiNavigatorLand::sType = nullptr;
+scfa::RType* CAiNavigatorLand::sType = nullptr;
 
-/**
- * Address: 0x005A4420 (FUN_005A4420, default ctor)
- */
 CAiNavigatorLand::CAiNavigatorLand()
   : CAiNavigatorImpl()
   , mPathNavigator(nullptr)
@@ -178,9 +168,6 @@ CAiNavigatorLand::CAiNavigatorLand()
   mGoal = BuildSingleCellGoal(0, 0);
 }
 
-/**
- * Address: 0x005A3AC0 (FUN_005A3AC0, unit ctor)
- */
 CAiNavigatorLand::CAiNavigatorLand(
   Unit* const unit
 )
@@ -195,40 +182,28 @@ CAiNavigatorLand::CAiNavigatorLand(
   }
 }
 
-/**
- * Address: 0x005A4490 (FUN_005A4490, scalar deleting thunk)
- * Address: 0x005A3B80 (FUN_005A3B80, core dtor)
- * Address: 0x005A9C50 (FUN_005A9C50, secondary-vtable adjustor thunk:
- * adjusts `this` by -16 bytes back to the primary CAiNavigatorLand subobject
- * and tail-calls the scalar deleting destructor with the same deleteFlag
- * argument -- multiple-inheritance dispatch path, not modeled as a separate
- * function here)
- */
 CAiNavigatorLand::~CAiNavigatorLand()
 {
   mDestinationEntity.ResetFromObject(nullptr);
 
-  GPG_NONVIRTUAL_DESTROY(delete mPathNavigator);
+  SCFA_NONVIRTUAL_DESTROY(delete mPathNavigator);
   mPathNavigator = nullptr;
 }
 
 /**
- * Address: 0x005A8F40 (FUN_005A8F40, Moho::CAiNavigatorLand::MemberDeserialize)
- *
- * What it does:
  * Loads base navigator state, owned path-navigator pointer, destination-unit
  * weak link, and goal rectangle payload.
  */
 void CAiNavigatorLand::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  archive->Read(gpg::RTypeOf<CAiNavigatorImpl>(), this, ownerRef);
+  const scfa::RRef ownerRef{};
+  archive->Read(scfa::RTypeOf<CAiNavigatorImpl>(), this, ownerRef);
 
   CAiPathNavigator* loadedPathNavigator = nullptr;
   archive->ReadPointerOwned(&loadedPathNavigator, &ownerRef);
@@ -236,41 +211,35 @@ void CAiNavigatorLand::MemberDeserialize(
   CAiPathNavigator* const oldPathNavigator = mPathNavigator;
   mPathNavigator = loadedPathNavigator;
   if (oldPathNavigator) {
-    GPG_NONVIRTUAL_DESTROY(delete oldPathNavigator);
+    SCFA_NONVIRTUAL_DESTROY(delete oldPathNavigator);
   }
 
-  archive->Read(gpg::RTypeOf<WeakPtr<Entity>>(), &mDestinationEntity, ownerRef);
-  archive->Read(gpg::RTypeOf<SAiNavigatorGoal>(), &mGoal, ownerRef);
+  archive->Read(scfa::RTypeOf<WeakPtr<Entity>>(), &mDestinationEntity, ownerRef);
+  archive->Read(scfa::RTypeOf<SAiNavigatorGoal>(), &mGoal, ownerRef);
 }
 
 /**
- * Address: 0x005A9030 (FUN_005A9030, Moho::CAiNavigatorLand::MemberSerialize)
- *
- * What it does:
  * Saves base navigator state, owned path-navigator pointer,
  * destination-unit weak link, and goal rectangle payload.
  */
 void CAiNavigatorLand::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  archive->Write(gpg::RTypeOf<CAiNavigatorImpl>(), this, ownerRef);
+  const scfa::RRef ownerRef{};
+  archive->Write(scfa::RTypeOf<CAiNavigatorImpl>(), this, ownerRef);
 
   WritePointerWithType(
-    archive, mPathNavigator, gpg::RTypeOf<CAiPathNavigator>(), gpg::TrackedPointerState::Owned, ownerRef
+    archive, mPathNavigator, scfa::RTypeOf<CAiPathNavigator>(), scfa::TrackedPointerState::Owned, ownerRef
   );
-  archive->Write(gpg::RTypeOf<WeakPtr<Entity>>(), &mDestinationEntity, ownerRef);
-  archive->Write(gpg::RTypeOf<SAiNavigatorGoal>(), &mGoal, ownerRef);
+  archive->Write(scfa::RTypeOf<WeakPtr<Entity>>(), &mDestinationEntity, ownerRef);
+  archive->Write(scfa::RTypeOf<SAiNavigatorGoal>(), &mGoal, ownerRef);
 }
 
-/**
- * Address: 0x005A3ED0 (FUN_005A3ED0)
- */
 void CAiNavigatorLand::SetGoal(
   const SAiNavigatorGoal& goal
 )
@@ -285,12 +254,12 @@ void CAiNavigatorLand::SetGoal(
 
   SAiNavigatorGoal finalGoal = goal;
   if (IsSingleCellGoal(goal)) {
-    // 0x005A3F6B..0x005A404C: a single-cell goal is moved to the nearest spot
-    // the unit's footprint actually fits, searched outward from the cell's
-    // centre in steps of the footprint's larger side.
+    // A single-cell goal is moved to the nearest spot the unit's footprint
+    // actually fits, searched outward from the cell's centre in steps of the
+    // footprint's larger side.
     SOCellPos cell{static_cast<std::int16_t>(goal.minX), static_cast<std::int16_t>(goal.minZ)};
     const SFootprint& footprint = mUnit->GetFootprint();
-    const Wm3::Vector3f center = COORDS_ToWorldPos(mUnit->SimulationRef->mMapData, cell, footprint);
+    const moho::math::Vector3f center = COORDS_ToWorldPos(mUnit->SimulationRef->mMapData, cell, footprint);
     SCoordsVec2 placement{center.x, center.z};
     const int border = static_cast<int>(std::max(footprint.mSizeX, footprint.mSizeZ));
     if (
@@ -310,9 +279,6 @@ void CAiNavigatorLand::SetGoal(
   ApplyGoalAndStartPathing(finalGoal);
 }
 
-/**
- * Address: 0x005A4180 (FUN_005A4180)
- */
 void CAiNavigatorLand::SetDestUnit(
   Entity* const destinationEntity
 )
@@ -322,21 +288,13 @@ void CAiNavigatorLand::SetDestUnit(
     return;
   }
 
-  // 0x005A4191/0x005A4199 read `Entity::Position` (+0xAC/+0xB4) off the
-  // argument directly, which is why this takes an `Entity` and works for a
-  // recon blip as well as a unit.
-  // 0x005A41B1 / 0x005A41C7 convert with `fistp` (round-to-nearest), not a
-  // truncating cast.
-  const Wm3::Vector3f& targetPos = destinationEntity->mVarDat.mCurTransform.pos_;
+  const moho::math::Vector3f& targetPos = destinationEntity->mVarDat.mCurTransform.pos_;
   const std::int32_t cellX = static_cast<std::int32_t>(std::lrintf(targetPos.x - 0.5f));
   const std::int32_t cellZ = static_cast<std::int32_t>(std::lrintf(targetPos.z - 0.5f));
   SetGoal(BuildSingleCellGoal(cellX, cellZ));
   mDestinationEntity.ResetFromObject(destinationEntity);
 }
 
-/**
- * Address: 0x005A4240 (FUN_005A4240)
- */
 void CAiNavigatorLand::SetSpeedThroughGoal(
   const bool enabled
 )
@@ -347,47 +305,32 @@ void CAiNavigatorLand::SetSpeedThroughGoal(
   mUnit->AiSteering->CalcAtTopSpeed1(enabled);
 }
 
-/**
- * Address: 0x005A4260 (FUN_005A4260)
- */
-Wm3::Vector3f CAiNavigatorLand::GetCurrentTargetPos() const
+moho::math::Vector3f CAiNavigatorLand::GetCurrentTargetPos() const
 {
   if (!mPathNavigator) {
-    return mUnit ? mUnit->GetPosition() : Wm3::Vector3f::Zero();
+    return mUnit ? mUnit->GetPosition() : moho::math::Vector3f::Zero();
   }
   return mPathNavigator->GetTargetPos();
 }
 
-/**
- * Address: 0x005A3D80 (FUN_005A3D80)
- */
-Wm3::Vector3f CAiNavigatorLand::GetGoalPos() const
+moho::math::Vector3f CAiNavigatorLand::GetGoalPos() const
 {
   if (mStatus == AINAVSTATUS_Idle || !mUnit) {
-    return mUnit ? mUnit->GetPosition() : Wm3::Vector3f::Zero();
+    return mUnit ? mUnit->GetPosition() : moho::math::Vector3f::Zero();
   }
   return GoalCellToWorldPos(*mUnit, mGoal);
 }
 
-/**
- * Address: 0x005A3EB0 (FUN_005A3EB0)
- */
 bool CAiNavigatorLand::HasGoodPath() const
 {
   return mPathNavigator && mPathNavigator->mState == AIPATHNAVSTATE_HasPath;
 }
 
-/**
- * Address: 0x005A3EC0 (FUN_005A3EC0)
- */
 bool CAiNavigatorLand::FollowingLeader() const
 {
   return mPathNavigator && mPathNavigator->mState == AIPATHNAVSTATE_FollowingLeader;
 }
 
-/**
- * Address: 0x005A3D60 (FUN_005A3D60)
- */
 void CAiNavigatorLand::IgnoreFormation(
   const bool ignore
 )
@@ -395,17 +338,11 @@ void CAiNavigatorLand::IgnoreFormation(
   mIgnoreFormation = static_cast<std::uint8_t>(ignore);
 }
 
-/**
- * Address: 0x005A3D70 (FUN_005A3D70)
- */
 bool CAiNavigatorLand::IsIgnoringFormation() const
 {
   return mIgnoreFormation != 0u;
 }
 
-/**
- * Address: 0x005A3BD0 (FUN_005A3BD0)
- */
 bool CAiNavigatorLand::AtGoal() const
 {
   if (!mUnit) {
@@ -413,7 +350,7 @@ bool CAiNavigatorLand::AtGoal() const
   }
 
   const SFootprint& footprint = mUnit->GetFootprint();
-  const Wm3::Vector3f pos = mUnit->GetPosition();
+  const moho::math::Vector3f pos = mUnit->GetPosition();
 
   const std::int32_t baseX = GridCoordFromWorldCenter(pos.x, footprint.mSizeX);
   const std::int32_t baseZ = GridCoordFromWorldCenter(pos.z, footprint.mSizeZ);
@@ -441,11 +378,8 @@ bool CAiNavigatorLand::AtGoal() const
   return RectsOverlapStrict(goalRect, unitRect);
 }
 
-/**
- * Address: 0x005A3CD0 (FUN_005A3CD0)
- */
 bool CAiNavigatorLand::CanPathTo(
-  Wm3::Vector3f* outTargetPos,
+  moho::math::Vector3f* outTargetPos,
   const SAiNavigatorGoal& goal
 ) const
 {
@@ -458,9 +392,6 @@ bool CAiNavigatorLand::CanPathTo(
   return tempPathNavigator.CanPathTo(goal, outTargetPos);
 }
 
-/**
- * Address: 0x005A3E80 (FUN_005A3E80)
- */
 void CAiNavigatorLand::Func1()
 {
   if (!mPathNavigator) {
@@ -472,20 +403,14 @@ void CAiNavigatorLand::Func1()
   }
 }
 
-/**
- * Address: 0x005A3EA0 (FUN_005A3EA0)
- */
 SNavPath* CAiNavigatorLand::GetNavPath() const
 {
   return mPathNavigator ? mPathNavigator->GetPath() : nullptr;
 }
 
-/**
- * Address: 0x005A3E00 (FUN_005A3E00)
- */
 bool CAiNavigatorLand::NavigatorMakeIdle()
 {
-  // 0x005A3E03..0x005A3E15: sim-log trace of the owning unit's id.
+  // Sim-log trace of the owning unit's id.
   if (mUnit && mUnit->SimulationRef) {
     mUnit->SimulationRef->Logf(
       "  0x%08x->CAiNavigatorLand::NavigatorMakeIdle()\n", static_cast<std::uint32_t>(mUnit->GetEntityId())
@@ -509,13 +434,9 @@ bool CAiNavigatorLand::NavigatorMakeIdle()
   return true;
 }
 
-/**
- * Address: 0x005A4280 (FUN_005A4280, CAiNavigatorLand::Execute)
- */
 int CAiNavigatorLand::Execute()
 {
   if (mUnit && mUnit->SimulationRef) {
-    // 0x005A428E..0x005A42A3 logs before any early return ("0x%08x's nav tick.\n").
     mUnit->SimulationRef->Logf("0x%08x's nav tick.\n", static_cast<std::uint32_t>(mUnit->GetEntityId()));
   }
 
@@ -524,15 +445,16 @@ int CAiNavigatorLand::Execute()
   }
 
 #if SCFA_ARCH_64BIT
-  // Engine addition (sim_TaskSleepCheck): a navigator that asked to sleep runs again only after a wake
-  // (ApplyGoalAndStartPathing); one found moving without it means a wake is missing.
+  // Added in our engine implementation (sim_TaskSleepCheck): a navigator that asked to sleep runs
+  // again only after a wake (ApplyGoalAndStartPathing); one found moving without it means a wake is
+  // missing.
   if (
     mOwnerThread != nullptr && mOwnerThread->mCheckAsleep && mStatus >= AINAVSTATUS_Thinking &&
     mStatus <= AINAVSTATUS_Steering
   ) {
     static int sReported = 0;
     if (++sReported <= 20) {
-      gpg::Warnf(
+      scfa::Warnf(
         "TASKSLEEP-CHECK: land navigator of unit 0x%08x is %d without a wake",
         static_cast<unsigned>(mUnit->GetEntityId()),
         static_cast<int>(mStatus)
@@ -544,8 +466,9 @@ int CAiNavigatorLand::Execute()
 
   if (mStatus < AINAVSTATUS_Thinking || mStatus > AINAVSTATUS_Steering) {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_TaskSleep): idle, every run until a goal (ApplyGoalAndStartPathing) returns here and
-    // changes nothing, so the thread leaves the walk. Not while the sync log is on: each run writes its line there.
+    // Added in our engine implementation (sim_TaskSleep): idle, every run until a goal (ApplyGoalAndStartPathing)
+    // returns here and changes nothing, so the thread leaves the walk. Not while the sync log is on: each run
+    // writes its line there.
     if (mUnit->SimulationRef != nullptr && !mUnit->SimulationRef->IsSyncLogOn()) {
       TaskSleepRequest(mOwnerThread);
     }
@@ -558,8 +481,8 @@ int CAiNavigatorLand::Execute()
     return 1;
   }
 
-  // Engine addition, flow-field pathing (NavRangeStop.h): a builder held by the crowd stops once it can work, and
-  // a unit held by the crowd near a goal others reached counts as arrived.
+  // Added in our engine implementation, flow-field pathing (NavRangeStop.h): a builder held by the crowd stops
+  // once it can work, and a unit held by the crowd near a goal others reached counts as arrived.
   const bool crowdRules = SCFA_IsSimFixActive(EScfaSimFix::FlowFieldPathing);
   if (
     crowdRules &&
@@ -575,11 +498,11 @@ int CAiNavigatorLand::Execute()
   }
 
   mPathNavigator->UpdateCurrentPosition(mUnit->GetPosition());
-  const Wm3::Vector3f targetPos = mPathNavigator->GetTargetPos();
+  const moho::math::Vector3f targetPos = mPathNavigator->GetTargetPos();
 
-  // 0x005A4314 / 0x005A4332: sim-log traces of the two XZ positions.
+  // Sim-log traces of the two XZ positions.
   {
-    const Wm3::Vec3f& unitPos = mUnit->GetPosition();
+    const moho::math::Vector3f& unitPos = mUnit->GetPosition();
     mUnit->SimulationRef->Logf(
       "  currentpos=<%f,%f>\n", static_cast<double>(unitPos.x), static_cast<double>(unitPos.z)
     );
@@ -589,7 +512,7 @@ int CAiNavigatorLand::Execute()
   }
 
   if (mPathNavigator->mState != AIPATHNAVSTATE_Thinking) {
-    const Wm3::Vector3f currentWaypoint = steering->GetWaypoint();
+    const moho::math::Vector3f currentWaypoint = steering->GetWaypoint();
     if (targetPos != currentWaypoint) {
       const SOCellPos targetCell = TargetWorldToCell(targetPos, mUnit->GetFootprint());
       steering->UseTopSpeed(mPathNavigator->IsCellInGoal(targetCell));
@@ -607,8 +530,8 @@ int CAiNavigatorLand::Execute()
 
   if (mPathNavigator->mState <= AIPATHNAVSTATE_Failed) {
     steering->Stop();
-    // 0x005A43EB..0x005A43FB: the outcome is read before NavigatorMakeIdle,
-    // whose ResetPathState forces the path state back to Idle.
+    // The outcome is read before NavigatorMakeIdle, whose ResetPathState forces
+    // the path state back to Idle.
     const EAiNavigatorEvent eventCode =
       (mPathNavigator->mState == AIPATHNAVSTATE_Idle) ? AINAVEVENT_Succeeded : AINAVEVENT_Failed;
     if (crowdRules) {
@@ -630,7 +553,7 @@ void CAiNavigatorLand::ApplyGoalAndStartPathing(
 {
   mGoal = goal;
 #if SCFA_ARCH_64BIT
-  TaskSleepWake(mOwnerThread); // engine addition (sim_TaskSleep): the status leaves idle below
+  TaskSleepWake(mOwnerThread); // Added in our engine implementation (sim_TaskSleep): the status leaves idle below
 #endif
 
   if (mPathNavigator) {
@@ -648,59 +571,32 @@ void CAiNavigatorLand::ApplyGoalAndStartPathing(
 
 namespace moho
 {
-  /**
-   * Address: 0x005A4740 (FUN_005A4740)
-   */
   void CAiNavigatorLand::MemberConstruct(
-    gpg::ReadArchive&,
+    scfa::ReadArchive&,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    result.SetUnowned(gpg::MakeRRef(new CAiNavigatorLand()), 0u);
+    result.SetUnowned(scfa::MakeRRef(new CAiNavigatorLand()), 0u);
   }
 
-  /**
-   * `gpg::SerConstructHelper<CAiNavigatorLand>`, vtable 0x00E1C0F0.
-   *
-   * Address: 0x00BCC7A0 (FUN_00BCC7A0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF6E80 (FUN_00BF6E80 -- the global's destructor.)
-   * Address: 0x005A73B0 (FUN_005A73B0 -- `Init`.)
-   * Address: 0x005A4730 (FUN_005A4730 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x005A7DF0 (FUN_005A7DF0 -- `Delete`.)
-   */
-  struct CAiNavigatorLandConstruct : gpg::SerConstructHelper<CAiNavigatorLand>
+  struct CAiNavigatorLandConstruct : scfa::SerConstructHelper<CAiNavigatorLand>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AE85C -- process-global `CAiNavigatorLandConstruct` singleton.
   moho::CAiNavigatorLandConstruct gCAiNavigatorLandConstruct;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAiNavigatorLand>`, vtable 0x00E1C100.
-   *
-   * Address: 0x00BCC7E0 (FUN_00BCC7E0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF6EB0 (FUN_00BF6EB0 -- the global's destructor.)
-   * Address: 0x005A7E60 (FUN_005A7E60 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005A8790 (FUN_005A8790 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005A4820 (FUN_005A4820 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005A4850 (FUN_005A4850 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005A7430 (FUN_005A7430 -- `Init`.)
-   * Address: 0x005A47D0 (FUN_005A47D0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005A47E0 (FUN_005A47E0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAiNavigatorLandSerializer : gpg::SerSaveLoadHelper<CAiNavigatorLand>
+  struct CAiNavigatorLandSerializer : scfa::SerSaveLoadHelper<CAiNavigatorLand>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AEC14 -- process-global `CAiNavigatorLandSerializer` singleton.
   moho::CAiNavigatorLandSerializer gCAiNavigatorLandSerializer;
 } // namespace

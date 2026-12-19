@@ -2,11 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (macOS client, issue #269): the folder the engine's caches go under. Windows and
-// Linux keep them below the local application data folder, as Forged Alliance always has
-// (SHGetFolderPathW(CSIDL_LOCAL_APPDATA); Linux's is $XDG_DATA_HOME, platform/posix/Win32Shim.cpp).
-// macOS keeps caches in ~/Library/Caches, apart from the user data in ~/Library/Application Support,
-// so the system and backup tools can tell them apart.
+// Added in our engine implementation (macOS client, issue #269): the folder the engine's caches go
+// under. Windows and Linux keep them below the local application data folder, as Forged Alliance
+// always has (SHGetFolderPathW(CSIDL_LOCAL_APPDATA); Linux's is $XDG_DATA_HOME,
+// platform/posix/Win32Shim.cpp). macOS keeps caches in ~/Library/Caches, apart from the user data in
+// ~/Library/Application Support, so the system and backup tools can tell them apart.
 
 #include "PlatformDefines.h"
 

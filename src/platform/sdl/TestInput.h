@@ -2,11 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition: scripted input for test runs (`/testinput <file>`). The script's keys, text, mouse
-// actions and window requests are pushed into SDL's event queue, so they take the path the window
-// system's own input takes (translation, the developer windows' Dear ImGui, the shell's focus
-// rules) without the desktop's keyboard, mouse or foreground window. The step list is in
-// TestInput.cpp.
+// Added in our engine implementation: scripted input for test runs (`/testinput <file>`). The
+// script's keys, text, mouse actions and window requests are pushed into SDL's event queue, so they
+// take the path the window system's own input takes (translation, the developer windows' Dear ImGui,
+// the shell's focus rules) without the desktop's keyboard, mouse or foreground window. The step list
+// is in TestInput.cpp.
 
 namespace platform::window::test
 {

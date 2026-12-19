@@ -10,10 +10,10 @@ namespace moho
   using LuaCFunctionPtr = int (*)(lua_State*);
 
   /**
-   * Engine addition, not in the binary: a check the calling thread's Lua runs before each C
-   * function it calls (with that function) and before each garbage collection (with null).
-   * A sim phase that keeps worker jobs running next to Lua uses it to finish them before Lua can
-   * reach engine state the jobs read. Pure Lua never reaches it.
+   * Added in our engine implementation: a check the calling thread's Lua runs before each C
+   * function it calls (with that function) and before each garbage collection (with null). A sim
+   * phase that keeps worker jobs running next to Lua uses it to finish them before Lua can reach
+   * engine state the jobs read. Pure Lua never reaches it.
    */
   using LuaCallGate = void (*)(LuaCFunctionPtr function);
 

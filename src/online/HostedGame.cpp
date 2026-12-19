@@ -12,7 +12,7 @@
 #include "online/ControlService.h"
 #include "online/Json.h"
 
-// Engine addition: see HostedGame.h.
+// Added in our engine implementation: see HostedGame.h.
 
 namespace scfa::online
 {
@@ -188,7 +188,7 @@ namespace scfa::online
       std::ofstream file(matchPath, std::ios::binary | std::ios::trunc);
       file << HostedMatchFile(spec, game->mSeats, static_cast<std::uint32_t>(std::random_device{}()));
       if (!file) {
-        return std::unexpected("can't write " + matchPath);
+        return std::unexpected("unwritable: " + matchPath);
       }
     }
     auto server = platform::process::Child::Spawn(

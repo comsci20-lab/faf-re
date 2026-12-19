@@ -2,7 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP1): URL and form encoding for FAF's login and API requests.
+// Added in our engine implementation (in-game launcher plan, WP1): URL and form encoding for FAF's
+// login and API requests.
 
 #include <string>
 #include <utility>

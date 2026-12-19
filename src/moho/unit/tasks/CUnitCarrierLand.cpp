@@ -14,6 +14,7 @@
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -21,8 +22,8 @@ namespace
   // point the flyer approaches from, in world units.
   constexpr float kApproachStandoffPadding = 20.0f;
 
-  // `EUnitMotionCarrierEvent` is an opaque reflected enum in this tree (the
-  // binary registers only its size, never enumerator names), so the two values
+  // `EUnitMotionCarrierEvent` is an opaque reflected enum in this tree (only
+  // its size is registered, never enumerator names), so the two values
   // the landing sequence drives are spelled as named constants — matching the
   // `kUnitMotionCarrierEventRelativeHeight` lane CUnitMotion::GetElevation
   // already reads.
@@ -37,16 +38,11 @@ namespace
     return static_cast<moho::ETaskState>(static_cast<std::int32_t>(state) + 1);
   }
 
-  /**
-   * Queues a single-cell move onto `worldPos`, measured with the moving unit's
-   * own footprint. `layer` is `LAYER_None` for the approach leg (the navigator
-   * keeps the unit in whatever layer it is already flying in) and `LAYER_Land`
-   * for the final descent onto the deck.
-   */
+  /** Queues a single-cell move onto `worldPos`, measured with the moving unit's own footprint. */
   void QueueMoveOnto(
     moho::CCommandTask& task,
     moho::Unit& unit,
-    const Wm3::Vec3f& worldPos,
+    const moho::math::Vector3f& worldPos,
     const moho::ELayer layer
   )
   {
@@ -59,19 +55,13 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00607B50 (FUN_00607B50, Moho::CUnitCarrierLandTypeInfo::NewRef)
-   * Address: 0x00607C30 (FUN_00607C30, Moho::CUnitCarrierLandTypeInfo::CtrRef)
-   *
-   * What it does:
    * Builds one unbound carrier-land task: base command task with null unit /
-   * sim lanes plus a zeroed reservation payload. Both reflection construction
-   * entry points inline this body in the binary.
+   * sim lanes plus a zeroed reservation payload.
    */
   CUnitCarrierLand::CUnitCarrierLand()
     : CCommandTask()
     , mTargetCarrier{}
     , mHasLoadedIntoCarrier(false)
-    , mPad39_3B{}
     , mReservationResult(0)
     , mCarrierHeight(0.0f)
     , mCarrierAttachPos{0.0f, 0.0f, 0.0f}
@@ -80,12 +70,7 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00606500 (FUN_00606500, ??0CUnitCarrierLand@Moho@@QAE@@Z)
-   *
-   * What it does:
-   * See the header. The binary inlines `Unit::SetFocusEntity`; the recovered
-   * form calls it, which performs the same rebind + `OnAssignedFocusEntity`
-   * dispatch + sync-dirty flag.
+   * See the header.
    */
   CUnitCarrierLand::CUnitCarrierLand(
     CCommandTask* const parentTask,
@@ -94,7 +79,6 @@ namespace moho
     : CCommandTask(parentTask)
     , mTargetCarrier{}
     , mHasLoadedIntoCarrier(false)
-    , mPad39_3B{}
     , mReservationResult(0)
     , mCarrierHeight(0.0f)
     , mCarrierAttachPos{0.0f, 0.0f, 0.0f}
@@ -103,14 +87,13 @@ namespace moho
   {
     mTargetCarrier.ResetFromObject(carrier);
 
-    mUnit->mUnitVarDat.mUnitStates |= (1ull << UNITSTATE_TransportLoading);
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | (1ull << UNITSTATE_TransportLoading)
+    );
     mUnit->SetFocusEntity(mTargetCarrier.GetObjectPtr());
   }
 
   /**
-   * Address: 0x006067A0 (FUN_006067A0, ?TaskTick@CUnitCarrierLand@Moho@@UAE?AW4ETaskStatus@2@XZ)
-   *
-   * What it does:
    * See the header; the per-state behaviour is documented inline.
    */
   int CUnitCarrierLand::Execute()
@@ -215,7 +198,7 @@ namespace moho
       // On the deck: release the height hold and hand the unit over. The task
       // ends here, and `mHasLoadedIntoCarrier` tells the destructor the landing
       // succeeded so it must not undo the reservation.
-      motion->mHeight = gpg::pInf;
+      motion->mHeight = scfa::pInf;
       if (transport != nullptr) {
         transport->TransportAddToStorage(unit);
       }

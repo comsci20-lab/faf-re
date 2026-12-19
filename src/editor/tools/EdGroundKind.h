@@ -42,9 +42,7 @@ namespace scfa::editor
 
   /**
    * What a file name says: its words (case changes, digits and punctuation split them) matched against a token list,
-   * longer tokens first (sandwet is wet, not sand); the last word counts a little more (the noun of a compound); a
-   * dark or light word turns a rock into dark or high rock; ice and rock together are high rock. Unknown when nothing
-   * matches.
+   * longer tokens first (sandwet is wet, not sand); the last word counts a little more (the noun of a compound).
    */
   [[nodiscard]] GroundGuess GroundKindOfName(std::string_view path);
 

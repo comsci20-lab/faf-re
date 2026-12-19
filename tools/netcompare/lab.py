@@ -287,6 +287,7 @@ def main():
     ap.add_argument('--con-extra', default='',
                     help='lockstep designs: console variables added to the players /con, e.g. net_DebugLevel=2')
     ap.add_argument('--juice-log', default='', help='lockstep: the log level of libjuice in the player output (info, debug)')
+    args = ap.parse_args()
     if args.juice_log:
         os.environ['SCFA_JUICE_LOG'] = args.juice_log
 

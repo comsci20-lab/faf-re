@@ -673,8 +673,8 @@ namespace scfa::remote::client
     const float dt = mConfig.beatSeconds;
     const SPredictMotion& motion = unit.motion;
     // A blueprint without MaxBrake brakes at MaxAcceleration, as the engine's steering does (SteeringParams,
-    // 0x006990E0: MaxBrake at 0x0069923D is used only when not 0, else the acceleration stays, 0x00699256). Without
-    // this the commanders, which have none, stopped dead in the prediction when sent the other way.
+    // else the acceleration stays). Without this the commanders, which have none, stopped dead in the
+    // prediction when sent the other way.
     const float brake = motion.brake > 0.0f ? motion.brake : motion.acceleration;
     float x = now.px;
     float y = now.py;

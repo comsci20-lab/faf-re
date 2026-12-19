@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: the checks on a mod's font (issue #305).
+// Added in our engine implementation: the checks on a mod's font (issue #305).
 //
 //   scfa_msdf_safety_tests [folder of fonts that must pass the structure check] [more fonts for the out of memory
 //   sweep]
@@ -368,9 +368,8 @@ namespace
   }
 
   /**
-   * FreeType out of memory at many different points: each step allows 5% more, so allocations fail in other
-   * places, the autohinter's among them. A crash here is a FreeType path that doesn't survive a failed
-   * allocation (dependencies/patches/freetype_2_15_0_scfa_oom.md); a refusal or missing glyphs are fine.
+   * FreeType out of memory at many different points: each step allows 5% more, so allocations fail in other places, the
+   * autohinter's among them.
    */
   void TestOutOfMemory(
     const Bytes& font

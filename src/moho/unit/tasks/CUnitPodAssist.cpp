@@ -10,11 +10,11 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/IAiCommandDispatchImpl.h"
 #include "moho/ai/IAiTransport.h"
@@ -33,6 +33,7 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitReclaimTask.h"
 #include "moho/unit/tasks/CUnitRepairTask.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -58,8 +59,8 @@ namespace
   }
 
   [[nodiscard]] float DistanceSquared(
-    const Wm3::Vec3f& a,
-    const Wm3::Vec3f& b
+    const moho::math::Vector3f& a,
+    const moho::math::Vector3f& b
   ) noexcept
   {
     const float dx = a.x - b.x;
@@ -112,10 +113,8 @@ namespace
       return false;
     }
 
-    // A neighbour that is already being reclaimed is not a candidate at all in
-    // the binary -- the whole selection block sits inside its `!BeingReclaimed`
-    // guard. Such a unit can still become the chosen target indirectly, by
-    // being some other candidate's focus entity.
+    // Such a unit can still become the chosen target indirectly, by being some
+    // other candidate's focus entity.
     if (candidateUnit->IsUnitState(moho::UNITSTATE_BeingReclaimed)) {
       return false;
     }
@@ -169,13 +168,11 @@ namespace
   }
 
   /**
-   * Sphere query over the owner's guard-scan radius, matching the binary's
-   * `COGrid::ForAllEntitiesIterator` call rather than an axis-aligned
-   * approximation of it.
+   * Sphere query over the owner's guard-scan radius.
    */
   void GatherNearbyAssistUnits(
     moho::Unit* const ownerUnit,
-    gpg::core::FastVectorN<moho::CollisionResult, 10>& outHits
+    scfa::core::FastVectorN<moho::CollisionResult, 10>& outHits
   )
   {
     if (ownerUnit == nullptr || ownerUnit->SimulationRef == nullptr || ownerUnit->SimulationRef->mOGrid == nullptr) {
@@ -187,7 +184,7 @@ namespace
       return;
     }
 
-    Wm3::Sphere3f scanSphere{};
+    moho::math::Sphere3f scanSphere{};
     scanSphere.Center = ownerUnit->GetPosition();
     scanSphere.Radius = blueprint->AI.GuardScanRadius;
 
@@ -198,16 +195,11 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitPodAssist::sType = nullptr;
+  scfa::RType* CUnitPodAssist::sType = nullptr;
 
   /**
-   * Address: 0x0061E5EA-0x0061E5F9, inlined into
-   * `CUnitPodAssistTypeInfo::NewRef` (0x0061E5B0) and its `CtrRef` sibling:
-   * the object is 0x3C bytes and only the dispatch lane at +0x30 and the
-   * assist link at +0x34 are written.
-   *
-   * What it does:
-   * Default-constructs one task for the reflection factory.
+   * `CUnitPodAssistTypeInfo::NewRef` and its `CtrRef` sibling: only the dispatch lane and the assist link are
+   * written. Default-constructs one task for the reflection factory.
    */
   CUnitPodAssist::CUnitPodAssist()
   {
@@ -215,9 +207,6 @@ namespace moho
     mAssistTarget = WeakPtr<Unit>{};
   }
 
-  /**
-   * Address: 0x0061D3B0 (FUN_0061D3B0, ??0CUnitPodAssist@Moho@@QAE@@Z)
-   */
   CUnitPodAssist::CUnitPodAssist(
     CCommandTask* const dispatchTask
   )
@@ -226,7 +215,9 @@ namespace moho
     , mAssistTarget{}
   {
     if (mUnit != nullptr) {
-      mUnit->mUnitVarDat.mUnitStates |= (1ull << UNITSTATE_AssistingCommander);
+      SIM_SharedWrite(
+        mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | (1ull << UNITSTATE_AssistingCommander)
+      );
     }
 
     Unit* const creatorUnit = (mUnit != nullptr) ? mUnit->CreatorRef.GetObjectPtr() : nullptr;
@@ -245,9 +236,6 @@ namespace moho
     mTaskState = TASKSTATE_Waiting;
   }
 
-  /**
-   * Address: 0x0061D7D0 (FUN_0061D7D0, Moho::CUnitPodAssist::operator new)
-   */
   CUnitPodAssist* CUnitPodAssist::Create(
     CCommandTask* const dispatchTask
   )
@@ -255,31 +243,18 @@ namespace moho
     return new (std::nothrow) CUnitPodAssist(dispatchTask);
   }
 
-  /**
-   * Address: 0x0061D4F0 (FUN_0061D4F0, ??1CUnitPodAssist@Moho@@QAE@@Z)
-   * Address: 0x0061D580 (FUN_0061D580, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   */
   CUnitPodAssist::~CUnitPodAssist()
   {
     Kill();
-    mUnit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_AssistingCommander);
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_AssistingCommander)
+    );
     mAssistTarget.UnlinkFromOwnerChain();
   }
 
   /**
-   * Address: 0x0061E020 (FUN_0061E020, Moho::CUnitPodAssist::TaskTick)
-   *
-   * IDA signature:
-   * int __thiscall Moho::CUnitPodAssist::TaskTick(Moho::CUnitPodAssist *this);
-   *
-   * What it does:
-   * Each tick, first tries to hand the pod some assist work; failing that,
-   * runs the four-step docking sequence that returns the pod to its host —
-   * claim a pickup slot, fly to the attach bone (leading the host's motion),
-   * and attach.
+   * Each tick, first tries to hand the pod some assist work; failing that, runs the four-step docking sequence that
+   * returns the pod to its host — claim a pickup slot, fly to the attach bone (leading the host's motion), and attach.
    */
   int CUnitPodAssist::Execute()
   {
@@ -332,7 +307,7 @@ namespace moho
         return -1;
       }
 
-      const Wm3::Vec3f& hostPos = host->GetPosition();
+      const moho::math::Vector3f& hostPos = host->GetPosition();
       host->AiTransport->TransportAddPickupUnits(pickupSet, SCoordsVec2{hostPos.x, hostPos.z});
       mTaskState = NextTaskState(mTaskState);
       return 0;
@@ -343,24 +318,23 @@ namespace moho
 
       // Steer at where the attach bone will be, not where it is: the host may
       // be moving, so the bone position is led by ten ticks of its velocity.
-      const Wm3::Vec3f attachPos = transport->TransportGetAttachBonePosition(unit);
-      const Wm3::Vec3f hostVelocity = host->GetVelocity();
-      const Wm3::Vec3f leadPos{
+      const moho::math::Vector3f attachPos = transport->TransportGetAttachBonePosition(unit);
+      const moho::math::Vector3f hostVelocity = host->GetVelocity();
+      const moho::math::Vector3f leadPos{
         attachPos.x + (hostVelocity.x * kAttachApproachLeadTicks),
         attachPos.y + (hostVelocity.y * kAttachApproachLeadTicks),
         attachPos.z + (hostVelocity.z * kAttachApproachLeadTicks)
       };
-      const Wm3::Vec3f attachFacing = transport->TransportGetAttachFacing(unit);
+      const moho::math::Vector3f attachFacing = transport->TransportGetAttachFacing(unit);
 
       unit->UnitMotion->SetTarget(leadPos, attachFacing, LAYER_Land);
       unit->UnitMotion->mHeight = attachPos.y;
 
       // Keep flying until the pod is on the bone (or has settled onto land).
-      const Wm3::Vec3f& unitPos = unit->GetPosition();
-      // 0x0061E39C-0x0061E3F1: this inline sums `(dz*dz + dy*dy) + dx*dx`
-      // (unlike `DistanceSquared`'s x-first emission), and `fcompi 0.5, d` /
-      // `ja` only finishes on a strictly closer pod -- an unordered distance
-      // keeps flying.
+      const moho::math::Vector3f& unitPos = unit->GetPosition();
+      // This inline sums `(dz*dz + dy*dy) + dx*dx`, and `fcompi 0.5, d` / `ja`
+      // only finishes on a strictly closer pod -- an unordered distance keeps
+      // flying.
       const float dx = attachPos.x - unitPos.x;
       const float dy = attachPos.y - unitPos.y;
       const float dz = attachPos.z - unitPos.z;
@@ -376,8 +350,8 @@ namespace moho
     case TASKSTATE_Processing:
       // On the bone: hand the pod to the host and release the height hold.
       host->AiTransport->TransportAttachUnit(unit);
-      unit->UnitMotion->SetFacing(Wm3::Vec3f{0.0f, 0.0f, 0.0f});
-      unit->UnitMotion->mHeight = gpg::pInf;
+      unit->UnitMotion->SetFacing(moho::math::Vector3f{0.0f, 0.0f, 0.0f});
+      unit->UnitMotion->mHeight = scfa::pInf;
       mTaskState = NextTaskState(mTaskState);
       return 1;
 
@@ -391,12 +365,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061D820 (FUN_0061D820, Moho::CUnitPodAssist::Kill)
-   *
-   * What it does:
-   * Stops active pod-assist motion/transport work, rebinds expired assist
-   * target weak-link to creator when needed, and returns this task to
-   * preparing state.
+   * Stops active pod-assist motion/transport work, rebinds expired assist target weak-link to creator when needed, and
+   * returns this task to preparing state.
    */
   void CUnitPodAssist::Kill()
   {
@@ -425,7 +395,7 @@ namespace moho
 
       if (mUnit->UnitMotion != nullptr) {
         mUnit->UnitMotion->Stop(nullptr);
-        mUnit->UnitMotion->mHeight = gpg::pInf;
+        mUnit->UnitMotion->mHeight = scfa::pInf;
       }
 
       mTaskState = TASKSTATE_Preparing;
@@ -433,9 +403,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061D9C0 (FUN_0061D9C0, Moho::CUnitPodAssist::HasNextCommand)
-   *
-   * What it does:
    * Returns true when owner command queue has at least two entries and the
    * next entry resolves to a live command object.
    */
@@ -450,12 +417,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061DA00 (FUN_0061DA00)
-   *
-   * What it does:
-   * For station-assist pod auto mode, scans nearby allied units in guard
-   * radius, chooses the nearest eligible assist target, then dispatches
-   * repair or reclaim follow-up work.
+   * For station-assist pod auto mode, scans nearby allied units in guard radius, chooses the nearest eligible assist
+   * target, then dispatches repair or reclaim follow-up work.
    */
   bool CUnitPodAssist::TryIssueNearbyAssistTask()
   {
@@ -467,11 +430,11 @@ namespace moho
       return false;
     }
 
-    gpg::core::FastVectorN<CollisionResult, 10> nearbyHits{};
+    scfa::core::FastVectorN<CollisionResult, 10> nearbyHits{};
     GatherNearbyAssistUnits(mUnit, nearbyHits);
 
     Unit* bestTargetUnit = nullptr;
-    float bestDistanceSquared = gpg::pInf;
+    float bestDistanceSquared = scfa::pInf;
     for (const CollisionResult* hit = nearbyHits.start_; hit != nearbyHits.end_; ++hit) {
       Unit* const nearbyUnit = (hit->sourceEntity != nullptr) ? hit->sourceEntity->IsUnit() : nullptr;
       if (!IsEligibleNearbyAssistCandidate(mUnit, nearbyUnit)) {
@@ -510,9 +473,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061DE50 (FUN_0061DE50)
-   *
-   * What it does:
    * For non-station pod assist lanes, evaluates current assist-target/focus
    * state and dispatches repair or reclaim follow-up work when possible.
    */
@@ -547,9 +507,9 @@ namespace moho
       return true;
     }
 
-    // 0x0061DEFF: a focus that is not a unit jumps straight to the Building test
-    // at 0x0061DF5E, past the Repairing test, so a host reclaiming a wreck while
-    // its Repairing bit is still set sends its pods to the reclaim below.
+    // A focus that is not a unit jumps straight to the Building test, past the
+    // Repairing test, so a host reclaiming a wreck while its Repairing bit is
+    // still set sends its pods to the reclaim below.
     if (
       (focusUnit != nullptr && assistTargetUnit->IsUnitState(UNITSTATE_Repairing)) ||
       assistTargetUnit->IsUnitState(UNITSTATE_Building)
@@ -569,47 +529,40 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061E970 (FUN_0061E970, Moho::CUnitPodAssist::MemberDeserialize)
-   *
-   * What it does:
-   * Reads CCommandTask base via cached `CCommandTask` RType, then reads
-   * `mDispatchTask` (raw owned ptr) and `mAssistTarget` (WeakPtr<Unit>)
-   * from the archive.
+   * Reads CCommandTask base via cached `CCommandTask` RType, then reads `mDispatchTask` (raw owned ptr) and
+   * `mAssistTarget` (WeakPtr<Unit>) from the archive.
    */
   void CUnitPodAssist::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    const gpg::RRef baseRef{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), this, baseRef);
+    const scfa::RRef baseRef{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), this, baseRef);
 
-    const gpg::RRef ptrRef{};
+    const scfa::RRef ptrRef{};
     archive->ReadPointer(&mDispatchTask, &ptrRef);
 
-    const gpg::RRef weakRef{};
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mAssistTarget, weakRef);
+    const scfa::RRef weakRef{};
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mAssistTarget, weakRef);
   }
 
   /**
-   * Address: 0x0061EA10 (FUN_0061EA10, Moho::CUnitPodAssist::MemberSerialize)
-   *
-   * What it does:
    * Writes CCommandTask base via cached RType, then writes `mDispatchTask`
    * as an UNOWNED raw pointer ref, then writes `mAssistTarget` weak ref.
    */
   void CUnitPodAssist::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    const gpg::RRef baseRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), const_cast<CUnitPodAssist*>(this), baseRef);
+    const scfa::RRef baseRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), const_cast<CUnitPodAssist*>(this), baseRef);
 
-    gpg::RRef ptrRef{};
-    (void)gpg::RRef_CCommandTask(&ptrRef, mDispatchTask);
-    gpg::WriteRawPointer(archive, ptrRef, gpg::TrackedPointerState::Unowned, baseRef);
+    scfa::RRef ptrRef{};
+    (void)scfa::RRef_CCommandTask(&ptrRef, mDispatchTask);
+    scfa::WriteRawPointer(archive, ptrRef, scfa::TrackedPointerState::Unowned, baseRef);
 
-    const gpg::RRef weakRef{};
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), const_cast<WeakPtr<Unit>*>(&mAssistTarget), weakRef);
+    const scfa::RRef weakRef{};
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), const_cast<WeakPtr<Unit>*>(&mAssistTarget), weakRef);
   }
 } // namespace moho
 
@@ -621,27 +574,17 @@ namespace
 {
 } // namespace
 
-namespace gpg
+namespace scfa
 {
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitPodAssist>`, vtable 0x00E20838.
-   *
-   * Address: 0x00BD1590 (FUN_00BD1590 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFA260 (FUN_00BFA260 -- the global's destructor.)
-   * Address: 0x0061E500 (FUN_0061E500 -- `Init`.)
-   * Address: 0x0061D720 (FUN_0061D720 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0061D730 (FUN_0061D730 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitPodAssistSerializer : gpg::SerSaveLoadHelper<CUnitPodAssist>
+  struct CUnitPodAssistSerializer : scfa::SerSaveLoadHelper<CUnitPodAssist>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B1B34 -- process-global `CUnitPodAssistSerializer` singleton.
   moho::CUnitPodAssistSerializer gCUnitPodAssistSerializer;
 } // namespace

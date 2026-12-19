@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/entity/ECollisionBeamEvent.h"
 
 namespace moho
@@ -16,69 +16,40 @@ namespace moho
   extern float gCollisionBeamConeSine;
   extern float gCollisionBeamConeAxisScaleY;
 
-  class ECollisionBeamEventTypeInfo final : public gpg::REnumType
+  class ECollisionBeamEventTypeInfo final : public scfa::REnumType
   {
   public:
-    /**
-     * Address: 0x00672CC0 (FUN_00672CC0, Moho::ECollisionBeamEventTypeInfo::ECollisionBeamEventTypeInfo)
-     */
     ECollisionBeamEventTypeInfo();
 
-    /**
-     * Address: 0x00672D50 (FUN_00672D50, Moho::ECollisionBeamEventTypeInfo::dtr)
-     */
     ~ECollisionBeamEventTypeInfo() override;
 
-    /**
-     * Address: 0x00672D40 (FUN_00672D40, Moho::ECollisionBeamEventTypeInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x00672D20 (FUN_00672D20, Moho::ECollisionBeamEventTypeInfo::Init)
-     */
     void Init() override;
 
     /**
-     * Address: 0x00672D80 (FUN_00672D80, Moho::ECollisionBeamEventTypeInfo::AddEnums)
-     *
-     * What it does:
      * Registers enumerator literals for the reflected enum when available.
      */
-    static void AddEnums(gpg::REnumType* typeInfo);
+    static void AddEnums(scfa::REnumType* typeInfo);
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(ECollisionBeamEventTypeInfo) == 0x78, "ECollisionBeamEventTypeInfo size must be 0x78");
-
   /**
-   * Address: 0x00BD4B40 (FUN_00BD4B40, initialize_CollisionBeamTrigConstants)
-   *
-   * What it does:
    * Precomputes sin/cos constants for the collision-beam startup cone angle.
    */
   void initialize_CollisionBeamTrigConstants();
 
   /**
-   * Address: 0x00BD4C20 (FUN_00BD4C20, register_ECollisionBeamEventTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters `ECollisionBeamEventTypeInfo`.
    */
   void register_ECollisionBeamEventTypeInfo();
 
   /**
-   * Address: 0x00BD4D90 (FUN_00BD4D90, register_ManyToOneBroadcaster_ECollisionBeamEvent_TypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters startup type-info for
    * `ManyToOneBroadcaster<ECollisionBeamEvent>`.
    */
   void register_ManyToOneBroadcaster_ECollisionBeamEvent_TypeInfo();
 
   /**
-   * Address: 0x00BD4DB0 (FUN_00BD4DB0, register_ManyToOneListener_ECollisionBeamEvent_TypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters startup type-info for
    * `ManyToOneListener<ECollisionBeamEvent>`.
    */

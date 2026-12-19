@@ -17,10 +17,10 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/RListType.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/RListType.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "Entity.h"
 #include "moho/entity/EntityId.h"
 #include "legacy/containers/Tree.h"
@@ -34,71 +34,26 @@
 #include "moho/sim/IdPool.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace moho
 {
   struct CEntityDbBoundedPropQueueNode
   {
-    std::int32_t mPriority;         // +0x00 (SPropPriorityInfo::mPriority)
-    std::int32_t mBoundedTick;      // +0x04 (SPropPriorityInfo::mBoundedTick)
-    moho::WeakPtr<Prop> mOwnerLink; // +0x08 (ownerLinkSlot +0x08, nextInOwner +0x0C)
-    std::int32_t mHandleId;         // +0x10
+    std::int32_t mPriority;    // SPropPriorityInfo::mPriority
+    std::int32_t mBoundedTick; // SPropPriorityInfo::mBoundedTick
+    moho::WeakPtr<Prop> mOwnerLink;
+    std::int32_t mHandleId;
 
     CEntityDbBoundedPropQueueNode() noexcept = default;
 
-    /**
-     * Address: 0x00687A30 (FUN_00687A30 -- the copy constructor, emitted out
-     * of line with the source in ESI and the destination in EAX: two words,
-     * then `mOwnerLink` copy-linked into the same prop's weak chain, then
-     * `mHandleId`. Zero callers, no pointer or jump to it anywhere in the
-     * image. Formerly `CopyEmbeddedBackLinkLane` over an
-     * `EmbeddedBackLinkLaneView` overlay of this struct (RULE THREE),
-     * removed 2026-09-22.)
-     * Address: 0x006896E0 (FUN_006896E0 -- the same copy behind a null test on
-     * the destination, i.e. placement construction; zero callers.)
-     * Address: 0x00689AC0 (FUN_00689AC0 -- a second such emission; zero
-     * callers.)
-     */
     CEntityDbBoundedPropQueueNode(const CEntityDbBoundedPropQueueNode&) noexcept = default;
 
-    /**
-     * Address: 0x00689720 (FUN_00689720 -- the destructor, emitted out of line
-     * with `this` in ECX: unlinks `mOwnerLink` (+0x08) from its prop's weak
-     * chain. Zero callers, no pointer or jump to it anywhere in the image.
-     * Formerly `UnlinkEmbeddedBackLinkHookOwnerSlot`, removed 2026-09-22.)
-     * Address: 0x00689B00 (FUN_00689B00 -- a second emission; zero callers.)
-     * Address: 0x00689B20 (FUN_00689B20 -- the same with `this` in EAX; zero
-     * callers. Formerly `UnlinkEmbeddedBackLinkLaneAndReturnSelf`.)
-     */
     ~CEntityDbBoundedPropQueueNode() noexcept = default;
 
-    /**
-     * Address: 0x00687A70 (FUN_00687A70 -- the implicit assignment emitted out
-     * of line, destination in EAX and source in ESI: the two words, then
-     * `mOwnerLink = other.mOwnerLink` (relinked only when the two slots
-     * differ, the old chain walked with no null test), then `mHandleId`.
-     * Callers: `Swap` 0x00687530 (`std::swap`), the vector's gap fill
-     * 0x00688E20 and `copy_backward` 0x00688E50 (cited on Vector.h).
-     * Formerly `CopyPrefixedWeakPtrDwordPayloadLane` over a
-     * `PrefixedWeakPtrDwordPayloadLane` look-alike of this struct in
-     * moho/misc/WeakPtr.h (RULE ONE), removed 2026-09-30.)
-     */
     CEntityDbBoundedPropQueueNode& operator=(const CEntityDbBoundedPropQueueNode&) noexcept = default;
 
-    /**
-     * Address: 0x00686D70 (FUN_00686D70)
-     *
-     * IDA signature:
-     * _DWORD *__userpurge sub_686D70@<eax>(_DWORD *result@<eax>, int a2, int a3, _DWORD *a4, int a5, int a6);
-     *
-     * What it does:
-     * Builds one bounded-prop queue node value from its four logical
-     * fields. `ownerLink` is expected to already be linked at the head of
-     * its target prop's intrusive weak-observer chain (see
-     * `moho::WeakPtr<T>`'s object constructor); this copies that
-     * currently-linked snapshot into the node being built.
-     */
+    /** Builds one bounded-prop queue node value from its four logical fields. */
     CEntityDbBoundedPropQueueNode(
       const std::int32_t priority,
       const std::int32_t boundedTick,
@@ -112,13 +67,6 @@ namespace moho
     {}
 
     /**
-     * Address: 0x00683C70 (FUN_00683C70 -- this comparison emitted out of line
-     * with `lhs` in ESI and `rhs` in EDX: signed `jge`/`jl` on `mPriority`,
-     * then on `mBoundedTick`. Zero callers, no pointer or jump to it anywhere
-     * in the image. Formerly `IsSecondEntityIdPairBeforeFirst`, whose
-     * argument order was reversed, removed 2026-09-22.)
-     *
-     * What it does:
      * Binary min-heap comparator: lexicographic on `(mPriority, mBoundedTick)`.
      */
     [[nodiscard]] static bool IsLowerPriority(
@@ -132,23 +80,6 @@ namespace moho
       return lhs.mBoundedTick < rhs.mBoundedTick;
     }
   };
-  SCFA_LAYOUT_ASSERT(sizeof(CEntityDbBoundedPropQueueNode) == 0x14, "CEntityDbBoundedPropQueueNode size must be 0x14");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CEntityDbBoundedPropQueueNode, mPriority) == 0x00,
-    "CEntityDbBoundedPropQueueNode::mPriority offset must be 0x00"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CEntityDbBoundedPropQueueNode, mBoundedTick) == 0x04,
-    "CEntityDbBoundedPropQueueNode::mBoundedTick offset must be 0x04"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CEntityDbBoundedPropQueueNode, mOwnerLink) == 0x08,
-    "CEntityDbBoundedPropQueueNode::mOwnerLink offset must be 0x08"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CEntityDbBoundedPropQueueNode, mHandleId) == 0x10,
-    "CEntityDbBoundedPropQueueNode::mHandleId offset must be 0x10"
-  );
 } // namespace moho
 
 namespace
@@ -160,36 +91,30 @@ namespace
   constexpr std::uint32_t kEntityIdFamilySourceMaskRaw = moho::ToMask(kEntityIdFamilySourceMask);
   constexpr std::uint32_t kEntityIdSerialMask = moho::ToMask(moho::EEntityIdBitMask::Serial);
   constexpr std::uint32_t kAllUnitsUnitTypeBoundaryKey = moho::ToRaw(moho::EEntityIdSentinel::FirstNonUnitFamily);
-  gpg::RType* gLegacyEntityDbIdPoolMapType = nullptr;
-  gpg::RType* gLegacyEntityDbEntityListType = nullptr;
+  scfa::RType* gLegacyEntityDbIdPoolMapType = nullptr;
+  scfa::RType* gLegacyEntityDbEntityListType = nullptr;
 
   /**
-   * Address: 0x00689D30 (FUN_00689D30)
-   *
-   * What it does:
    * Resolves and caches RTTI for one `map<unsigned int, IdPool>` lane.
    */
-  [[nodiscard]] gpg::RType* ResolveLegacyEntityDbIdPoolMapType()
+  [[nodiscard]] scfa::RType* ResolveLegacyEntityDbIdPoolMapType()
   {
-    gpg::RType* type = gLegacyEntityDbIdPoolMapType;
+    scfa::RType* type = gLegacyEntityDbIdPoolMapType;
     if (!type) {
-      type = gpg::LookupRType(typeid(std::map<unsigned int, moho::IdPool>));
+      type = scfa::LookupRType(typeid(std::map<unsigned int, moho::IdPool>));
       gLegacyEntityDbIdPoolMapType = type;
     }
     return type;
   }
 
   /**
-   * Address: 0x00689D50 (FUN_00689D50)
-   *
-   * What it does:
    * Resolves and caches RTTI for one `list<Entity*>` lane.
    */
-  [[nodiscard]] gpg::RType* ResolveLegacyEntityDbEntityListType()
+  [[nodiscard]] scfa::RType* ResolveLegacyEntityDbEntityListType()
   {
-    gpg::RType* type = gLegacyEntityDbEntityListType;
+    scfa::RType* type = gLegacyEntityDbEntityListType;
     if (!type) {
-      type = gpg::LookupRType(typeid(fa::list<moho::Entity*>));
+      type = scfa::LookupRType(typeid(fa::list<moho::Entity*>));
       gLegacyEntityDbEntityListType = type;
     }
     return type;
@@ -246,9 +171,6 @@ namespace
   }
 
   /**
-   * Address: 0x00684030 (FUN_00684030, func_EngineStats_ChngEntityCount)
-   *
-   * What it does:
    * Updates engine entity-count stat lanes for one packed entity id family.
    */
   void UpdateEntityCountStats(
@@ -283,22 +205,22 @@ namespace
     }
   }
 
-  [[nodiscard]] gpg::RType* ResolveEntIdType()
+  [[nodiscard]] scfa::RType* ResolveEntIdType()
   {
-    static gpg::RType* sEntIdType = nullptr;
+    static scfa::RType* sEntIdType = nullptr;
     if (!sEntIdType) {
-      sEntIdType = gpg::RTypeOf<moho::EntIdValue>();
+      sEntIdType = scfa::RTypeOf<moho::EntIdValue>();
     }
     return sEntIdType;
   }
 
-  [[nodiscard]] gpg::RRef NullOwnerRef() noexcept
+  [[nodiscard]] scfa::RRef NullOwnerRef() noexcept
   {
     return {};
   }
 
   [[nodiscard]] moho::Entity* ReadOwnedEntityPointer(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
@@ -306,13 +228,13 @@ namespace
     }
 
     moho::Entity* entity = nullptr;
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive->ReadPointerOwned(&entity, &owner);
     return entity;
   }
 
   [[nodiscard]] moho::EntitySetBase* ReadEntitySetPointer(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
@@ -320,7 +242,7 @@ namespace
     }
 
     moho::EntitySetBase* entitySet = nullptr;
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive->ReadPointer(&entitySet, &owner);
     return entitySet;
   }
@@ -385,21 +307,6 @@ namespace
     return childOrParent;
   }
 
-  struct BackRefListNode
-  {
-    BackRefListNode* next;
-    BackRefListNode** backRef;
-  };
-  SCFA_LAYOUT_ASSERT(sizeof(BackRefListNode) == 0x08, "BackRefListNode size must be 0x08");
-
-  struct BackRefListOwner
-  {
-    std::uint32_t iteratorProxy;
-    BackRefListNode* head;
-    std::uint32_t size;
-  };
-  SCFA_LAYOUT_ASSERT(sizeof(BackRefListOwner) == 0x0C, "BackRefListOwner size must be 0x0C");
-
   void PurgeRegisteredEntitySets(
     moho::EntityDB& entityDb
   )
@@ -419,41 +326,29 @@ namespace
     }
   }
 
-  class EntityDbTypeInfo final : public gpg::RType
+  class EntityDbTypeInfo final : public scfa::RType
   {
   public:
     ~EntityDbTypeInfo() override;
 
     /**
-     * Address: 0x00687920 (FUN_00687920, Moho::EntityDBTypeInfo::NewRef)
-     *
-     * What it does:
      * Allocates and default-constructs one `EntityDB`, then wraps it in an
      * `EntityDB` reflection reference.
      */
-    [[nodiscard]] static gpg::RRef NewRef();
+    [[nodiscard]] static scfa::RRef NewRef();
 
     /**
-     * Address: 0x006879B0 (FUN_006879B0, Moho::EntityDBTypeInfo::CtrRef)
-     *
-     * What it does:
      * Constructs one `EntityDB` in caller-provided storage and wraps it in an
      * `EntityDB` reflection reference.
      */
-    [[nodiscard]] static gpg::RRef CtrRef(void* objectStorage);
+    [[nodiscard]] static scfa::RRef CtrRef(void* objectStorage);
 
     /**
-     * Address: 0x00687990 (FUN_00687990, Moho::EntityDBTypeInfo::Delete)
-     *
-     * What it does:
      * Destroys and frees one heap `EntityDB`.
      */
     static void Delete(void* objectStorage);
 
     /**
-     * Address: 0x00687A20 (FUN_00687A20, Moho::EntityDBTypeInfo::Destruct)
-     *
-     * What it does:
      * Destroys one `EntityDB` in place without freeing its storage.
      */
     static void Destruct(void* objectStorage);
@@ -464,18 +359,8 @@ namespace
     }
 
     /**
-     * Address: 0x00684810 (FUN_00684810, Moho::EntityDBTypeInfo::Init)
-     * Address: 0x00685FC0 (FUN_00685FC0 -- the four callback stores below,
-     * emitted out of line with the type in EAX; zero callers, no pointer or
-     * jump to it anywhere in the image. Formerly
-     * `BindEntityDbTypeLifecycleCallbacks`, removed 2026-09-22.)
-     *
-     * What it does:
-     * `size_ = 0x50`, then `NewRef` (+0x48), `CtrRef` (+0x54), `Delete`
-     * (+0x50) and `Destruct` (+0x5C), then `RType::Init` (0x008D8680) and a
-     * tail-call through vtable +0x28 (`Finish`). This recovery used to install
-     * only the first two, leaving an EntityDB that reflection could create
-     * but not delete or destruct.
+     * Sets `size_`, then `NewRef`, `CtrRef`, `Delete` and `Destruct`, then
+     * `RType::Init` and `Finish`.
      */
     void Init() override
     {
@@ -484,16 +369,12 @@ namespace
       ctorRefFunc_ = &EntityDbTypeInfo::CtrRef;
       deleteFunc_ = &EntityDbTypeInfo::Delete;
       dtrFunc_ = &EntityDbTypeInfo::Destruct;
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
-  SCFA_LAYOUT_ASSERT(sizeof(EntityDbTypeInfo) == 0x64, "EntityDbTypeInfo size must be 0x64");
 
   /**
-   * Address: 0x006848C0 (FUN_006848C0, EntityDBTypeInfo non-deleting cleanup body)
-   *
-   * What it does:
    * Clears reflected base/field vector lanes for one `EntityDB` type-info
    * object while preserving outer ownership of the instance storage.
    */
@@ -501,7 +382,7 @@ namespace
     EntityDbTypeInfo* const typeInfo
   ) noexcept
   {
-    gpg::ClearTypeLists(typeInfo);
+    scfa::ClearTypeLists(typeInfo);
   }
 
   EntityDbTypeInfo::~EntityDbTypeInfo()
@@ -510,32 +391,26 @@ namespace
   }
 
   /**
-   * Address: 0x00687920 (FUN_00687920, Moho::EntityDBTypeInfo::NewRef)
-   *
-   * What it does:
    * Allocates and default-constructs one `EntityDB`, then wraps it in an
    * `EntityDB` reflection reference.
    */
-  gpg::RRef EntityDbTypeInfo::NewRef()
+  scfa::RRef EntityDbTypeInfo::NewRef()
   {
     moho::EntityDB* entityDb = nullptr;
     if (void* const storage = ::operator new(sizeof(moho::EntityDB), std::nothrow); storage != nullptr) {
       entityDb = new (storage) moho::EntityDB();
     }
 
-    gpg::RRef out{};
-    out = gpg::MakeRRef<moho::EntityDB>(entityDb);
+    scfa::RRef out{};
+    out = scfa::MakeRRef<moho::EntityDB>(entityDb);
     return out;
   }
 
   /**
-   * Address: 0x006879B0 (FUN_006879B0, Moho::EntityDBTypeInfo::CtrRef)
-   *
-   * What it does:
    * Constructs one `EntityDB` in caller-provided storage and wraps it in an
    * `EntityDB` reflection reference.
    */
-  gpg::RRef EntityDbTypeInfo::CtrRef(
+  scfa::RRef EntityDbTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
@@ -544,16 +419,13 @@ namespace
       entityDb = new (objectStorage) moho::EntityDB();
     }
 
-    gpg::RRef out{};
-    out = gpg::MakeRRef<moho::EntityDB>(entityDb);
+    scfa::RRef out{};
+    out = scfa::MakeRRef<moho::EntityDB>(entityDb);
     return out;
   }
 
   /**
-   * Address: 0x00687990 (FUN_00687990, Moho::EntityDBTypeInfo::Delete)
-   *
-   * What it does:
-   * `~EntityDB` (0x006843B0) then `operator delete`, skipped for null.
+   * `~EntityDB` then `operator delete`, skipped for null.
    */
   void EntityDbTypeInfo::Delete(
     void* const objectStorage
@@ -563,10 +435,7 @@ namespace
   }
 
   /**
-   * Address: 0x00687A20 (FUN_00687A20, Moho::EntityDBTypeInfo::Destruct)
-   *
-   * What it does:
-   * Runs `~EntityDB` (0x006843B0) on caller-owned storage.
+   * Runs `~EntityDB` on caller-owned storage.
    */
   void EntityDbTypeInfo::Destruct(
     void* const objectStorage
@@ -575,57 +444,38 @@ namespace
     static_cast<moho::EntityDB*>(objectStorage)->~EntityDB();
   }
 
-  class EntityDbIdPoolMapTypeInfo final : public gpg::RType
+  class EntityDbIdPoolMapTypeInfo final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x006891F0 (FUN_006891F0, gpg::RMapType_uint_IdPool::dtr)
-     */
     ~EntityDbIdPoolMapTypeInfo() override;
 
     /**
-     * Address: 0x00685C80 (FUN_00685C80, gpg::RMapType_uint_IdPool::GetName)
-     * Address: 0x00BFCB90 (FUN_00BFCB90, atexit destructor of GetName's cached name)
-     *
-     * What it does:
      * Builds `map<unsigned int,IdPool>` once from the key/value RTTI names
      * and returns it.
      */
     [[nodiscard]] const char* GetName() const override
     {
-      static const fa::string sName = gpg::STR_Printf(
-        "map<%s,%s>", gpg::LookupRType(typeid(unsigned int))->GetName(), gpg::RTypeOf<moho::IdPool>()->GetName()
+      static const fa::string sName = scfa::STR_Printf(
+        "map<%s,%s>", scfa::LookupRType(typeid(unsigned int))->GetName(), scfa::RTypeOf<moho::IdPool>()->GetName()
       );
       return sName.c_str();
     }
 
     /**
-     * Address: 0x00685D60 (FUN_00685D60, gpg::RMapType_uint_IdPool::GetLexical)
-     *
-     * What it does:
      * Formats inherited lexical text and appends current map element count.
      */
     [[nodiscard]] fa::string GetLexical(
-      const gpg::RRef& ref
+      const scfa::RRef& ref
     ) const override
     {
-      const fa::string base = gpg::RType::GetLexical(ref);
+      const fa::string base = scfa::RType::GetLexical(ref);
       const auto* const map = static_cast<const fa::map<std::uint32_t, moho::IdPool>*>(ref.mObj);
       const int size = map ? static_cast<int>(map->size()) : 0;
-      return gpg::STR_Printf("%s, size=%d", base.c_str(), size);
+      return scfa::STR_Printf("%s, size=%d", base.c_str(), size);
     }
 
     /**
-     * Address: 0x00685D40 (FUN_00685D40, gpg::RMapType_uint_IdPool::Init)
-     *
-     * What it does:
-     * Sets the reflected object size to the real `map<uint,IdPool>` ABI
-     * footprint (12 bytes: `{proxy, head, size}`, matching
-     * `fa::map<std::uint32_t, IdPool>` exactly -- not the unrelated size a
-     * modern `std::map<>` local variable would report) and installs the
-     * map's load/save reflection callbacks. The binary writes these two
-     * function pointers directly at `this+0x1C`/`this+0x14`; this override
-     * assigns the same two members by name.
+     * Sets the reflected object size to that of `fa::map<std::uint32_t, IdPool>`, not of a modern `std::map<>`.
      */
     void Init() override
     {
@@ -636,40 +486,19 @@ namespace
     }
 
     /**
-     * Address: 0x00686990 (FUN_00686990, std::map_IdPool::Deserialize)
-     *
-     * What it does:
      * Clears the destination map, reads the element count, then reads and
-     * inserts `count` `(key, IdPool)` pairs in archive order. Clearing is
-     * `fa::map::clear()` (binary: `FUN_00688030` destroys the subtree from
-     * the real root, then self-links the header -- see the
-     * `rb_tree::destroy_subtree`/`clear()` citations in RbTree.h); each
-     * insert is `fa::map::insert()`, i.e. `rb_tree::insert_unique()`
-     * (`FUN_006870D0`) linking through `insert_at`/`buy_node`/the rotate pair
-     * (`FUN_00687280`/`FUN_006881C0`/`FUN_006880A0`/`FUN_00688120`, all cited
-     * on their RbTree.h members) exactly as every other `fa::map`
-     * instantiation in this codebase does -- no per-map reimplementation.
+     * inserts `count` `(key, IdPool)` pairs in archive order.
      */
-    static void SerLoad(gpg::ReadArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void SerLoad(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
     /**
-     * Address: 0x00686B10 (FUN_00686B10, std::map_IdPool::Serialize)
-     *
-     * What it does:
-     * Writes the element count, then walks the map in ascending key order
-     * writing each `(key, IdPool)` pair. The walk is `fa::map`'s
-     * `begin()`/`operator++` (`FUN_006878C0`/its register-shape adapters
-     * `FUN_00685FA0`/`FUN_00686CE0`, cited on `rb_increment` in RbTree.h) --
-     * no separate iteration mechanic is introduced here.
+     * Writes the element count, then walks the map in ascending key order writing each `(key, IdPool)` pair. The walk
+     * is `fa::map`'s `begin()`/`operator++` -- no separate iteration mechanic is introduced here.
      */
-    static void SerSave(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void SerSave(scfa::WriteArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
   };
-  SCFA_LAYOUT_ASSERT(sizeof(EntityDbIdPoolMapTypeInfo) == 0x64, "EntityDbIdPoolMapTypeInfo size must be 0x64");
 
   /**
-   * Address: 0x00688FA0 (FUN_00688FA0, EntityDbIdPoolMapTypeInfo non-deleting cleanup body)
-   *
-   * What it does:
    * Clears reflected base/field vector lanes for one `map<uint, IdPool>`
    * type-info object while preserving outer storage ownership.
    */
@@ -677,7 +506,7 @@ namespace
     EntityDbIdPoolMapTypeInfo* const typeInfo
   ) noexcept
   {
-    gpg::ClearTypeLists(typeInfo);
+    scfa::ClearTypeLists(typeInfo);
   }
 
   EntityDbIdPoolMapTypeInfo::~EntityDbIdPoolMapTypeInfo()
@@ -686,17 +515,14 @@ namespace
   }
 
   /**
-   * Address: 0x00686990 (FUN_00686990, std::map_IdPool::Deserialize)
-   *
-   * What it does:
    * Clears the destination map, reads the element count, then reads and
    * inserts that many `(key, IdPool)` pairs in archive order.
    */
   void EntityDbIdPoolMapTypeInfo::SerLoad(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     auto* const map = static_cast<fa::map<std::uint32_t, moho::IdPool>*>(objectPtr);
@@ -708,8 +534,8 @@ namespace
     archive->ReadUInt(&count);
     map->clear();
 
-    gpg::RType* const idPoolType = gpg::RTypeOf<moho::IdPool>();
-    gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    scfa::RType* const idPoolType = scfa::RTypeOf<moho::IdPool>();
+    scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
 
     for (unsigned int i = 0; i < count; ++i) {
       std::uint32_t key = 0;
@@ -723,17 +549,14 @@ namespace
   }
 
   /**
-   * Address: 0x00686B10 (FUN_00686B10, std::map_IdPool::Serialize)
-   *
-   * What it does:
    * Writes the element count, then walks the map in ascending key order
    * writing each `(key, IdPool)` pair.
    */
   void EntityDbIdPoolMapTypeInfo::SerSave(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     const auto* const map = static_cast<const fa::map<std::uint32_t, moho::IdPool>*>(objectPtr);
@@ -743,8 +566,8 @@ namespace
 
     archive->WriteUInt(static_cast<unsigned int>(map->size()));
 
-    gpg::RType* const idPoolType = gpg::RTypeOf<moho::IdPool>();
-    gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    scfa::RType* const idPoolType = scfa::RTypeOf<moho::IdPool>();
+    scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
 
     for (const auto& [key, pool] : *map) {
       archive->WriteUInt(key);
@@ -752,18 +575,12 @@ namespace
     }
   }
 
-  /**
-   * Address: 0x00BFCA70 (FUN_00BFCA70, atexit destructor of the EntityDbTypeInfo object)
-   */
   [[nodiscard]] EntityDbTypeInfo& AcquireEntityDbTypeInfo()
   {
     static EntityDbTypeInfo sInstance;
     return sInstance;
   }
 
-  /**
-   * Address: 0x00BFCC20 (FUN_00BFCC20, atexit destructor of the EntityDbIdPoolMapTypeInfo object)
-   */
   [[nodiscard]] EntityDbIdPoolMapTypeInfo& AcquireEntityDbIdPoolMapTypeInfo()
   {
     static EntityDbIdPoolMapTypeInfo sInstance;
@@ -774,62 +591,28 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00684230 (FUN_00684230, Moho::EntityDB::EntityDB)
-   *
-   * `mIdPoolTree`'s sentinel-head allocate/self-link/isNil=1 sequence, inlined
-   * here in the binary via the raw node allocator (`FUN_00688180`, cited on
-   * `rb_tree::alloc_raw` in RbTree.h) rather than a named `buy_head` symbol,
-   * is now `fa::map<std::uint32_t, IdPool>`'s own default constructor --
-   * see the `buy_head()` citation on that member in RbTree.h. No source-level
-   * call is needed here; member default-initialization runs it automatically.
+   * `mIdPoolTree`'s sentinel-head allocate/self-link/isNil=1 sequence, is now `fa::map<std::uint32_t, IdPool>`'s own
+   * default constructor -- see the `buy_head()` citation on that member in RbTree.h.
    */
   EntityDB::EntityDB()
   {
-    // mBoundedProps (Address: 0x00685980, FUN_00685980) starts empty via its
-    // own default member initialization -- see the constructor citation on
-    // `CEntityDbBoundedPropQueue` in EntityDb.h.
+    // mBoundedProps starts empty via its own default member initialization --
+    // see the constructor citation on `CEntityDbBoundedPropQueue` in
+    // EntityDb.h.
   }
 
   /**
-   * Address: 0x006843B0 (FUN_006843B0, Moho::EntityDB::~EntityDB)
-   *
-   * `mIdPoolTree`'s teardown -- recursive subtree destroy from the tree's
-   * root (`FUN_00688030`, cited on `rb_tree::destroy_subtree` in RbTree.h),
-   * then release the sentinel head -- is now `fa::map<std::uint32_t,
-   * IdPool>`'s own destructor (see the `~rb_tree()` citation on that member),
-   * run automatically by member destruction right after this body returns.
-   * (A prior hand-rolled version of this teardown recursed from
-   * `mIdPoolTree.head->left`, i.e. leftmost(), instead of `head->parent`
-   * (root) -- a genuine bug that would have destroyed at most one node and
-   * leaked the rest; `sub_688030`'s real argument, confirmed from
-   * `std::map_IdPool::Deserialize`'s call site, is `head->parent`. The
-   * container's own destructor does not have that bug.)
-   *
-   * `AllUnitsHead()`'s teardown is the shipped body's direct call `sub_686EF0(
-   * this, &outIter, AllUnitsHead()->_Myhead->_Left, AllUnitsHead()->_Myhead)` --
-   * `EraseAllUnitsRange(leftmost(), header())`, cited on that member above
-   * (0x00686EF0) -- not an inlined recursive destroy. Since leftmost() has no
-   * left child by definition, that call would destroy at most leftmost's own
-   * right subtree and then stop, leaking essentially the entire all-units tree
-   * (every tracked `Unit`) on every `EntityDB` teardown. Routing through the
-   * already- recovered `EraseAllUnitsRange` (which internally calls
-   * `DestroyAllUnitsSubtreeRecursive(head->parent)`, the correct root, via
-   * the map erase's whole-tree fast path) fixes the leak and matches
-   * the real call target.
+   * `mIdPoolTree`'s teardown -- recursive subtree destroy from the tree's root, then release the sentinel head -- is
+   * now `fa::map<std::uint32_t, IdPool>`'s own destructor (see the `~rb_tree()` citation on that member).
    */
   EntityDB::~EntityDB()
   {
-    // Every member tears itself down, last declared first: `mBoundedProps`
-    // (its destructor 0x00684360), then `mRegisteredEntitySets`, which
-    // unlinks itself (0x006843F0) and leaves the sets still on it linked to
-    // each other.
+    // Every member tears itself down, last declared first: `mBoundedProps`,
+    // then `mRegisteredEntitySets`, which unlinks itself and leaves the sets
+    // still on it linked to each other.
   }
 
   /**
-   * Address: 0x00684560 (FUN_00684560)
-   * Mangled: ?Purge@EntityDB@Moho@@QAEXXZ
-   *
-   * What it does:
    * Removes destroy-dispatched entities from registered entity sets, destroys
    * every tracked entity, and advances the DB id-pool runtime lanes.
    */
@@ -837,17 +620,15 @@ namespace moho
   {
     PurgeRegisteredEntitySets(*this);
 
-    // 0x00684560 drains the pending-destroy queue and nothing else. The value
-    // and the successor both come out of the node before it is freed, and the
-    // entity is destroyed only after the walk has moved on: `~Entity` releases
-    // the entity's id, which reaches back into this DB.
+    // The value and the successor both come out of the node before it is freed,
+    // and the entity is destroyed only after the walk has moved on: `~Entity`
+    // releases the entity's id, which reaches back into this DB.
     for (auto it = mEntList.begin(); it != mEntList.end();) {
       Entity* const queuedEntity = *it;
       it = mEntList.erase(it);
       delete queuedEntity;
     }
 
-    // Advance every id pool: the tail of ?Purge@EntityDB@@QAEXXZ.
     for (auto& [familySourceBits, pool] : mIdPoolTree) {
       (void)familySourceBits;
       pool.Update();
@@ -855,9 +636,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006B69D0 (FUN_006B69D0, Moho::CUnitIterAllArmies::CUnitIterAllArmies)
-   *
-   * What it does:
    * Initializes one all-armies unit iterator from one concrete army source by
    * setting `[source, source + 1)` bounds over the all-units tree.
    */
@@ -887,12 +665,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006B6AA0 (FUN_006B6AA0, Moho::CUnitIterAllArmies::CUnitIterAllArmies)
-   *
-   * What it does:
-   * Initializes one all-armies unit iterator from `sim->mEntityDB` by
-   * capturing the leftmost all-units tree node, iterator end sentinel, and
-   * current decoded unit payload.
+   * Initializes one all-armies unit iterator from `sim->mEntityDB` by capturing the leftmost all-units tree node,
+   * iterator end sentinel, and current decoded unit payload.
    */
   CUnitIterAllArmies::CUnitIterAllArmies(
     Sim* const sim
@@ -923,12 +697,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005C87A0 (FUN_005C87A0, Moho::CUnitIterAllArmies::Next)
-   * Address: 0x0087CD10 (FUN_0087CD10)
-   * Address: 0x0087CDD0 (FUN_0087CDD0)
-   * Address: 0x005A12E0 (FUN_005A12E0)
-   *
-   * What it does:
    * Advances to the next all-units node and refreshes `mCur` from the new
    * iterator payload lane.
    */
@@ -944,10 +712,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00683C90 (FUN_00683C90,
-   * ?AllUnitsEnd@EntityDB@Moho@@QAE?AV?$Iterator@VUnit@Moho@@@EntityDBIterators@2@XZ)
-   *
-   * What it does:
    * Returns the first all-units tree node with key >= (`sourceIndex << 20`).
    */
   CEntityDbAllUnitsNode* EntityDB::AllUnitsEnd(
@@ -958,12 +722,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00683D10 (FUN_00683D10,
-   * ?AllUnitsEnd@EntityDB@Moho@@QAE?AV?$Iterator@VUnit@Moho@@@EntityDBIterators@2@XZ_0)
-   *
-   * What it does:
    * Returns the first all-units tree node at/after the first non-unit family boundary
-   * (`EEntityIdSentinel::FirstNonUnitFamily`, value `0x10000000`).
+   * (`EEntityIdSentinel::FirstNonUnitFamily`).
    */
   CEntityDbAllUnitsNode* EntityDB::AllUnitsEnd() const
   {
@@ -971,9 +731,6 @@ namespace moho
   }
 
   /**
-   * Alias of FUN_005C87A0 (non-canonical helper lane).
-   *
-   * What it does:
    * Returns the in-order successor for one all-units tree node.
    */
   CEntityDbAllUnitsNode* EntityDB::NextAllUnitsNode(
@@ -983,9 +740,6 @@ namespace moho
     return NextNodeInAllUnitsTree(node);
   }
 
-  /**
-   * Alias of FUN_005C87A0 (non-canonical helper lane).
-   */
   Unit* EntityDB::UnitFromAllUnitsNode(
     const CEntityDbAllUnitsNode* const node
   ) noexcept
@@ -998,28 +752,13 @@ namespace moho
     return static_cast<Unit*>(entitySubobject);
   }
 
-  /**
-   * Address: 0x00686EF0 (FUN_00686EF0, sub_686EF0)
-   *
-   * What it does:
-   * Erases `[first, last)` from `AllUnitsHead()` and returns the node that
-   * followed the erased range (`fa::map::erase(first, last)` is the full
-   * recovery; see `EraseAllUnitsTreeNode`/FUN_00685410 for the single-node
-   * erase it loops on).
-   */
   CEntityDbAllUnitsNode* EntityDB::AllUnitsHead() const noexcept
   {
     return static_cast<CEntityDbAllUnitsNode*>(const_cast<void*>(mAllUnits.header_ptr()));
   }
 
   /**
-   * Address: 0x006856C0 (FUN_006856C0)
-   *
-   * What it does:
-   * Resolves one entity id against the all-units tree. The binary is the
-   * `std::map<EntId, Entity*>::find` emission: it lower-bounds the tree and
-   * collapses "no such key" onto the head node (`end()`), which this returns
-   * as `nullptr`.
+   * Resolves one entity id against the all-units tree.
    */
   Entity* EntityDB::FindEntityById(
     const std::uint32_t entityId
@@ -1033,9 +772,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00684480 (FUN_00684480, ?DoReserveId@EntityDB@Moho@@AAE?AVEntId@2@I@Z)
-   *
-   * What it does:
    * Reserves a new entity id in the requested packed-id family/source key.
    */
   std::uint32_t EntityDB::DoReserveId(
@@ -1058,7 +794,7 @@ namespace moho
     if (CEntityFlatList* const flat = FlatListOf(entityId); flat != nullptr) {
       flat->Insert(entityId, nullptr);
     }
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+#if SCFA_ARCH_64BIT
     mUnitCaps.Insert(entityId, nullptr);
 #endif
     return entityId;
@@ -1126,7 +862,7 @@ namespace moho
     }
   }
 
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+#if SCFA_ARCH_64BIT
   CUnitCapLists::SArmy* CUnitCapLists::ArmyOf(
     const std::uint32_t id
   ) noexcept
@@ -1230,7 +966,7 @@ namespace moho
   }
 #endif
 
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+#if SCFA_ARCH_64BIT
   void SIM_NoteUnitCostState(
     Entity* const unit
   ) noexcept
@@ -1245,10 +981,6 @@ namespace moho
     const std::uint32_t id
   ) noexcept
   {
-#if SCFA_RETAIL_LAYOUT
-    (void)id;
-    return nullptr;
-#else
     switch (id >> 28) {
     case 0x0u:
       return &mFlatUnits;
@@ -1257,7 +989,6 @@ namespace moho
     default:
       return nullptr;
     }
-#endif
   }
 
   void EntityDB::StoreEntity(
@@ -1269,19 +1000,14 @@ namespace moho
     if (CEntityFlatList* const flat = FlatListOf(id); flat != nullptr) {
       flat->Assign(id, entity);
     }
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+#if SCFA_ARCH_64BIT
     mUnitCaps.Assign(id, entity);
 #endif
   }
 
   /**
-   * Address: 0x00684690 (FUN_00684690, Moho::EntityDB::ReleaseId)
-   * Mangled: ?ReleaseId@EntityDB@Moho@@QAEXVEntId@2@@Z
-   *
-   * What it does:
-   * Releases one packed entity id: updates entity-count stats, erases the id
-   * from `mAllUnits`, and queues the serial for reuse in its family/source
-   * pool.
+   * Releases one packed entity id: updates entity-count stats, erases the id from `mAllUnits`, and queues the serial
+   * for reuse in its family/source pool.
    */
   BVIntSetAddResult EntityDB::ReleaseId(
     const std::uint32_t releasedId
@@ -1293,7 +1019,7 @@ namespace moho
     if (CEntityFlatList* const flat = FlatListOf(releasedId); flat != nullptr) {
       flat->Erase(releasedId);
     }
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+#if SCFA_ARCH_64BIT
     mUnitCaps.Erase(releasedId);
 #endif
 
@@ -1302,28 +1028,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00687530 (FUN_00687530, sub_687530)
-   *
-   * IDA signature:
-   * void __stdcall sub_687530(gpg::PriorityQueue *queue, int lhs, int rhs);
-   *
-   * What it does:
-   * Exchanges two heap slots and keeps everything that refers to them
-   * correct. `.asm`-confirmed: the entry array sits at `[queue+4]` and the
-   * position map at `[queue+0x14]` (`mov eax,[eax+4]` / `mov edx,[eax+14h]`
-   * -- the `_Myfirst` of two `fa::vector`s at `+0x00`/`+0x10`). Each
-   * 0x14-byte slot is one `CEntityDbBoundedPropQueueNode`, and `std::swap`
-   * on two of them is a copy into a temporary and two assignments through
-   * the node's `operator=` (0x00687A70), which relinks each `mOwnerLink`
-   * (`mov edx,[eax]` / `mov [eax],ecx` at 0x0068756B). The position map is
-   * then rewritten for both slots (`map[id] = heapIndex` at
-   * 0x006875A0-0x006875B4) -- the step a plain byte swap would miss.
-   *
-   * Was previously modeled as a second, address-uncited expression of this
-   * same operation (`SwapPriorityQueueEntries` against a private
-   * `PriorityQueue20Runtime` type in `moho/sim/SimRecoveryRuntime.cpp`,
-   * unreachable from here) -- collapsed onto this method, the real
-   * source-level invocation `SiftUp`/`SiftDown` already call by name.
+   * Exchanges two heap slots and keeps everything that refers to them correct. Each slot is one
+   * `CEntityDbBoundedPropQueueNode`.
    */
   void CEntityDbBoundedPropQueue::Swap(
     const std::int32_t lhs,
@@ -1343,23 +1049,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00686790 (FUN_00686790, sub_686790)
-   *
-   * What it does:
-   * Acquires one handle slot from the free-list lane (`lastHandle`) when
-   * available; otherwise appends one new handle slot and returns its index.
-   * `.c`-confirmed two-way split matches this method exactly. The
-   * capacity-exhausted append path reaches `fa::vector<std::int32_t>::
-   * push_back`/`insert` (0x00686E80/0x00687B40, ICF-shared with
-   * `ClusterSearchOpenHeapRuntime::mHandleToHeapIndex`, cited on
-   * `legacy/containers/Vector.h`) through `handleSlots.push_back(payload)`.
-   *
-   * Was previously modeled as a second, address-uncited expression of this
-   * same operation (`AcquireOrReusePriorityHandleRuntime` in
-   * `moho/sim/SimRecoveryRuntime.cpp`, taking a raw `LegacyVectorStorageRuntime<
-   * std::int32_t>*` reach-in instead of the real typed `handleSlots` member,
-   * unreachable from here) -- collapsed onto this method, the real
-   * source-level invocation `Insert` already calls by name.
+   * Acquires one handle slot from the free-list lane (`lastHandle`) when available; otherwise appends one new handle
+   * slot and returns its index. `.c`-confirmed two-way split matches this method exactly.
    */
   std::int32_t CEntityDbBoundedPropQueue::AcquireHandle(
     const std::int32_t payload
@@ -1379,19 +1070,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00686740 (FUN_00686740, sub_686740)
-   *
-   * What it does:
-   * Sifts one priority-queue entry up toward the root using
-   * `(priority, boundedTick)` ordering and returns the final index. Takes
-   * the queue rather than a bare entry pointer because the exchange has to
-   * rewrite the position map too -- one of the three real callers of the
-   * swap at 0x00687530.
-   *
-   * Was previously modeled as a second, address-uncited expression of this
-   * same operation (`SiftPriorityQueueEntryUpRuntime` in
-   * `moho/sim/SimRecoveryRuntime.cpp`, unreachable from here) -- collapsed
-   * onto this method, reached by name from `Insert`.
+   * Sifts one priority-queue entry up toward the root using `(priority, boundedTick)` ordering and returns the final
+   * index. Takes the queue rather than a bare entry pointer because the exchange has to rewrite the position map too.
    */
   std::int32_t CEntityDbBoundedPropQueue::SiftUp(
     std::int32_t index
@@ -1411,20 +1091,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006875F0 (FUN_006875F0)
-   *
-   * What it does:
-   * Sifts the node at `index` down toward the leaves using
-   * `(priority, boundedTick)` ordering -- at each level, swaps with
-   * whichever child sorts lower -- until the heap invariant is restored or a
-   * leaf is reached. `count` is the current node count.
-   *
-   * Was also duplicated as `SiftPriorityQueueEntryDownRuntime` in
-   * `moho/sim/SimRecoveryRuntime.cpp` under the same private
-   * `PriorityQueue20Runtime` type as `Swap`/`AcquireHandle`/`SiftUp` above
-   * -- that copy carried this same address but had no real caller
-   * anywhere in `src/ **`; removed rather than left as a citation
-   * duplicate.
+   * Sifts the node at `index` down toward the leaves using `(priority, boundedTick)` ordering -- at each level, swaps
+   * with whichever child sorts lower -- until the heap invariant is restored or a leaf is reached.
    */
   void CEntityDbBoundedPropQueue::SiftDown(
     std::int32_t index,
@@ -1458,26 +1126,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006859F0 (FUN_006859F0)
-   *
-   * IDA signature:
-   * gpg::PriorityQueue_SPropPriorityInfo::Handle __userpurge sub_6859F0@<eax>(
-   *     gpg::PriorityQueue_SPropPriorityInfo *a1@<ebx>, int a2, int a3,
-   *     Moho::TDatListItem_CScriptObject **a4, Moho::TDatListItem_CScriptObject *a5);
-   *
-   * What it does:
-   * Inserts one (priority, boundedTick, prop) entry into the bounded
-   * reclaim-priority queue: acquires a handle id, links a temporary weak
-   * pointer to `prop` at the head of its owner observer chain, pushes a
-   * node built from that linked snapshot onto `heap` (growing storage when
-   * full -- see the `push_back` citation for this element type in
-   * `legacy/containers/Vector.h`), unlinks the temporary from the chain
-   * again (the binary's own explicit walk-and-patch step -- matches
-   * `WeakPtr<T>::UnlinkFromOwnerChain`), then restores the heap invariant by
-   * sifting the new node up. Returns the acquired handle id.
-   *
-   * Sole caller: `Moho::EntityDB::AddBoundedProp` (0x00684C30), which calls
-   * this at 0x00684CCF.
+   * Inserts one (priority, boundedTick, prop) entry into the bounded reclaim-priority queue: acquires a handle id,
+   * links a temporary weak pointer to `prop` at the head of its owner observer chain.
    */
   std::int32_t CEntityDbBoundedPropQueue::Insert(
     const std::int32_t priority,
@@ -1497,24 +1147,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006867F0 (FUN_006867F0)
-   *
-   * IDA signature:
-   * void __usercall sub_6867F0(int index@<ebx>, gpg::PriorityQueue *queue@<edi>);
-   *
-   * What it does:
-   * Removes the queue node at `index`: swaps it with the tail node (unless
-   * already the tail) and sifts the moved node back down to restore the
-   * heap invariant, releases the removed node's handle id back to the
-   * free-handle list (mirrors the algorithm already recovered at
-   * 0x00687690, `PushBoundedPropHandleFreeList`), then `pop_back()`s the
-   * removed node, whose `WeakPtr<Prop>` unlinks itself as it is destroyed.
-   * There is no empty test up front: the binary takes `size() - 1`
-   * directly, and only `pop_back`'s own test guards the tail.
-   *
-   * Common inner step of `AddBoundedProp` (evict head when queue is full),
-   * `RemoveBoundedProp` (explicit removal by handle), and `Prop::~Prop`
-   * (auto-unregister on prop destruction).
+   * Removes the queue node at `index`: swaps it with the tail node (unless already the tail) and sifts the moved node
+   * back down to restore the heap invariant.
    */
   void CEntityDbBoundedPropQueue::PopAt(
     const std::int32_t index
@@ -1534,14 +1168,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00684C30 (FUN_00684C30, Moho::EntityDB::AddBoundedProp)
-   *
-   * What it does:
-   * Evicts bounded reclaim-priority-queue head entries while occupancy is
-   * at least 1000 (destroying each evicted prop), then inserts `prop`. The
-   * binary does not null-check `prop` before dereferencing its
-   * priority/boundedTick fields (0x00684CBF/0x00684CC5), so this preserves
-   * that precondition: `prop` must be non-null.
+   * Evicts bounded reclaim-priority-queue head entries while occupancy is at
+   * least 1000 (destroying each evicted prop), then inserts `prop`.
    */
   std::int32_t EntityDB::AddBoundedProp(
     Prop* const prop
@@ -1558,16 +1186,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00684CE0 (FUN_00684CE0,
-   * ?RemoveBoundedProp@EntityDB@Moho@@QAEXW4Handle@?$PriorityQueue@USPropPriorityInfo@Moho@@V?$WeakPtr@VProp@Moho@@@2@@gpg@@@Z)
-   * Mangled:
-   * ?RemoveBoundedProp@EntityDB@Moho@@QAEXW4Handle@?$PriorityQueue@USPropPriorityInfo@Moho@@V?$WeakPtr@VProp@Moho@@@2@@gpg@@@Z
-   *
-   * What it does:
-   * Resolves one bounded-prop queue handle to its current heap index
-   * through the handle map (`this->mBoundedProps.handleSlots`, read at
-   * `EntityDB + 0x40`, i.e. `mBoundedProps + 0x14` -- the flattened offset
-   * of `handleSlots`'s own `first_` field), then removes that queue node.
+   * Resolves one bounded-prop queue handle to its current heap index through the handle map
+   * (`mBoundedProps.handleSlots`).
    */
   void EntityDB::RemoveBoundedProp(
     const std::int32_t handle
@@ -1591,24 +1211,21 @@ namespace moho
     set.ListLinkBefore(&mRegisteredEntitySets);
   }
 
-  /**
-   * Address: 0x00684AA0 (FUN_00684AA0, Moho::EntityDB::SerEntities read lane)
-   */
   void EntityDB::SerEntities(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    gpg::RType* const entIdType = ResolveEntIdType();
+    scfa::RType* const entIdType = ResolveEntIdType();
     if (!entIdType) {
       return;
     }
 
-    // 0x00684AA0: `(EntId, owned Entity*)` pairs up to the invalid-id
-    // terminator, each inserted into `mAllUnits` (0x00685350, insert_unique).
+    // `(EntId, owned Entity*)` pairs up to the invalid-id terminator, each
+    // inserted into `mAllUnits` (insert_unique).
     for (;;) {
       std::uint32_t entityId = kEntityIdInvalidSentinel;
       archive->Read(entIdType, &entityId, NullOwnerRef());
@@ -1621,44 +1238,36 @@ namespace moho
       if (CEntityFlatList* const flat = FlatListOf(entityId); flat != nullptr) {
         flat->Insert(entityId, entity);
       }
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+#if SCFA_ARCH_64BIT
       mUnitCaps.Insert(entityId, entity);
 #endif
     }
   }
 
-  /**
-   * Address: 0x006849C0 (FUN_006849C0, Moho::EntityDB::SerEntities write lane)
-   */
   void EntityDB::SerEntities(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    gpg::RType* const entIdType = ResolveEntIdType();
+    scfa::RType* const entIdType = ResolveEntIdType();
     if (!entIdType) {
       return;
     }
 
-    // 0x006849C0 walks `mAllUnits` in id order: the node key (+0x0C) as the
-    // `EntId`, then the node value (+0x10) as an owned pointer.
     for (const auto& [entityId, entity] : mAllUnits) {
       archive->Write(entIdType, &entityId, NullOwnerRef());
-      archive->WritePointer(entity, gpg::TrackedPointerState::Owned, NullOwnerRef());
+      archive->WritePointer(entity, scfa::TrackedPointerState::Owned, NullOwnerRef());
     }
 
     const std::uint32_t sentinel = kEntityIdInvalidSentinel;
     archive->Write(entIdType, &sentinel, NullOwnerRef());
   }
 
-  /**
-   * Address: 0x00684B40 (FUN_00684B40, Moho::EntityDB::SerSets read lane)
-   */
   void EntityDB::SerSets(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
@@ -1675,11 +1284,8 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00684BC0 (FUN_00684BC0, Moho::EntityDB::SerSets write lane)
-   */
   void EntityDB::SerSets(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
     if (!archive) {
@@ -1687,17 +1293,14 @@ namespace moho
     }
 
     for (auto* node = mRegisteredEntitySets.mNext; node != &mRegisteredEntitySets; node = node->mNext) {
-      archive->WritePointer(static_cast<EntitySetBase*>(node), gpg::TrackedPointerState::Unowned, NullOwnerRef());
+      archive->WritePointer(static_cast<EntitySetBase*>(node), scfa::TrackedPointerState::Unowned, NullOwnerRef());
     }
 
-    archive->WritePointer(static_cast<EntitySetBase*>(nullptr), gpg::TrackedPointerState::Unowned, NullOwnerRef());
+    archive->WritePointer(static_cast<EntitySetBase*>(nullptr), scfa::TrackedPointerState::Unowned, NullOwnerRef());
   }
 
-  /**
-   * Address: 0x00689760 (FUN_00689760, Moho::EntityDB::MemberDeserialize)
-   */
   void EntityDB::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
@@ -1706,33 +1309,19 @@ namespace moho
 
     SerEntities(archive);
 
-    // Reads directly into the real `mIdPoolTree` member (binary:
-    // `gpg::ReadArchive::Read(a1, v4, &a2->mIdPool, ...)`, FUN_00689760) --
-    // no local staging map.
-    //
-    // The binary resolves the map's RType via one direct cached `typeid`
-    // lookup (`std::map_IdPool::sType` in the FUN_00689760 decompilation),
-    // not a multi-candidate name search -- that is exactly
-    // `ResolveLegacyEntityDbIdPoolMapType()`, so call it by name here instead
-    // of the generic by-name fallback.
-    if (gpg::RType* const idPoolMapType = ResolveLegacyEntityDbIdPoolMapType()) {
+    if (scfa::RType* const idPoolMapType = ResolveLegacyEntityDbIdPoolMapType()) {
       archive->Read(idPoolMapType, &mIdPoolTree, NullOwnerRef());
     }
 
     SerSets(archive);
 
-    // Same cached-`typeid` shape in the binary (`std::list_Entity::sType`) --
-    // use the dedicated resolver rather than the by-name fallback.
-    if (gpg::RType* const entityListType = ResolveLegacyEntityDbEntityListType()) {
+    if (scfa::RType* const entityListType = ResolveLegacyEntityDbEntityListType()) {
       archive->Read(entityListType, &mEntList, NullOwnerRef());
     }
   }
 
-  /**
-   * Address: 0x006897F0 (FUN_006897F0, Moho::EntityDB::MemberSerialize)
-   */
   void EntityDB::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
     if (!archive) {
@@ -1741,46 +1330,29 @@ namespace moho
 
     SerEntities(archive);
 
-    // Writes the real `mIdPoolTree` member directly (binary:
-    // `gpg::WriteArchive::Write(a1, v4, &a2->mIdPool, &a5)`, FUN_006897F0 --
-    // no synchronization step of any kind precedes it there).
-    //
-    // The binary resolves the map's RType via one direct cached `typeid`
-    // lookup (`std::map_IdPool::sType` in the FUN_006897F0 decompilation),
-    // not a multi-candidate name search -- that is exactly
-    // `ResolveLegacyEntityDbIdPoolMapType()`, so call it by name here instead
-    // of the generic by-name fallback.
-    if (gpg::RType* const idPoolMapType = ResolveLegacyEntityDbIdPoolMapType()) {
+    if (scfa::RType* const idPoolMapType = ResolveLegacyEntityDbIdPoolMapType()) {
       archive->Write(idPoolMapType, &mIdPoolTree, NullOwnerRef());
     }
 
     SerSets(archive);
 
-    // Same cached-`typeid` shape in the binary (`std::list_Entity::sType`) --
-    // use the dedicated resolver rather than the by-name fallback.
-    // 0x00689876: the pending-destroy list itself, `this + 0x20`.
-    if (gpg::RType* const entityListType = ResolveLegacyEntityDbEntityListType()) {
+    // The pending-destroy list itself.
+    if (scfa::RType* const entityListType = ResolveLegacyEntityDbEntityListType()) {
       archive->Write(entityListType, &mEntList, NullOwnerRef());
     }
   }
 
   /**
-   * Address: 0x006847B0 (FUN_006847B0, preregister_EntityDbTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `EntityDB`.
    */
-  gpg::RType* preregister_EntityDbTypeInfo()
+  scfa::RType* preregister_EntityDbTypeInfo()
   {
     EntityDbTypeInfo& typeInfo = AcquireEntityDbTypeInfo();
-    gpg::PreRegisterRType(typeid(EntityDB), &typeInfo);
+    scfa::PreRegisterRType(typeid(EntityDB), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x00BD5180 (FUN_00BD5180, register_EntityDbTypeInfo)
-   *
-   * What it does:
    * Preregisters `EntityDB` RTTI and installs process-exit cleanup.
    */
   void register_EntityDbTypeInfo()
@@ -1789,23 +1361,18 @@ namespace moho
   }
 
   /**
-   * Address: 0x00689090 (FUN_00689090, preregister_EntityDbIdPoolMapTypeInfo)
-   *
-   * What it does:
-   * Constructs/preregisters RTTI metadata for `std::map<unsigned int,Moho::IdPool>`.
+   * Constructs/preregisters RTTI metadata for
+   * `std::map<unsigned int,moho::IdPool>`.
    */
-  gpg::RType* preregister_EntityDbIdPoolMapTypeInfo()
+  scfa::RType* preregister_EntityDbIdPoolMapTypeInfo()
   {
     EntityDbIdPoolMapTypeInfo& typeInfo = AcquireEntityDbIdPoolMapTypeInfo();
-    gpg::PreRegisterRType(typeid(std::map<unsigned int, moho::IdPool>), &typeInfo);
+    scfa::PreRegisterRType(typeid(std::map<unsigned int, moho::IdPool>), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x00BD5250 (FUN_00BD5250, register_EntityDbIdPoolMapTypeInfo)
-   *
-   * What it does:
-   * Preregisters `std::map<unsigned int,Moho::IdPool>` RTTI and installs
+   * Preregisters `std::map<unsigned int,moho::IdPool>` RTTI and installs
    * process-exit cleanup.
    */
   void register_EntityDbIdPoolMapTypeInfo()
@@ -1814,37 +1381,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x006890F0 (FUN_006890F0, preregister_EntityDbEntityListTypeInfo)
-   * Address: 0x00BFCBC0 (FUN_00BFCBC0, atexit destructor of the list type object)
-   *
-   * What it does:
-   * Constructs the `gpg::RListType<moho::Entity*>` static, which preregisters
-   * it for `typeid(fa::list<moho::Entity*>)` (`EntityDB::mEntList`), and
-   * returns it.
-   *
-   * `RListType<Entity*>`:
-   *
-   * Address: 0x00689250 (FUN_00689250 -- the implicit scalar deleting destructor.)
-   * Address: 0x00688FE0 (FUN_00688FE0 -- its non-deleting body: `RType`'s field and base vectors freed.)
-   * Address: 0x00685DF0 (FUN_00685DF0 -- `GetName`, from `Entity::GetPointerType()`'s name.)
-   * Address: 0x00BFCB60 (FUN_00BFCB60 -- the atexit destructor of `GetName`'s name string.)
-   * Address: 0x00685E90 (FUN_00685E90 -- `GetLexical`.)
-   * Address: 0x00685E70 (FUN_00685E70 -- `Init`.)
-   * Address: 0x00686B90 (FUN_00686B90 -- `SerLoad`; each entity read by `ReadPointer<Entity>` 0x00680FB0.)
-   * Address: 0x00686C10 (FUN_00686C10 -- `SerSave`; each entity written `Unowned` through `MakeRRef<Entity>`
-   * 0x006805E0.)
+   * Constructs the `scfa::RListType<moho::Entity*>` static, which preregisters it for `typeid(fa::list<moho::Entity*>)`
+   * (`EntityDB::mEntList`), and returns it. `RListType<Entity*>`:
    */
-  gpg::RType* preregister_EntityDbEntityListTypeInfo()
+  scfa::RType* preregister_EntityDbEntityListTypeInfo()
   {
-    static gpg::RListType<moho::Entity*> sInstance;
+    static scfa::RListType<moho::Entity*> sInstance;
     return &sInstance;
   }
 
   /**
-   * Address: 0x00BD5270 (FUN_00BD5270, register_EntityDbEntityListTypeInfo)
-   *
-   * What it does:
-   * Preregisters `std::list<Moho::Entity *>` RTTI and installs process-exit
+   * Preregisters `std::list<moho::Entity *>` RTTI and installs process-exit
    * cleanup.
    */
   void register_EntityDbEntityListTypeInfo()
@@ -1869,38 +1416,27 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_EntityDbTypeInfo_53cb23,
   moho::preregister_EntityDbTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_EntityDbIdPoolMapTypeInfo_53cb23,
   moho::preregister_EntityDbIdPoolMapTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_EntityDbEntityListTypeInfo_53cb23,
   moho::preregister_EntityDbEntityListTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<EntityDB>`, vtable 0x00E27980.
-   *
-   * Address: 0x00BD51A0 (FUN_00BD51A0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFCAD0 (FUN_00BFCAD0 -- the global's destructor.)
-   * Address: 0x00684930 (FUN_00684930 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x00686010 (FUN_00686010 -- `Init`.)
-   * Address: 0x00684910 (FUN_00684910 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00684920 (FUN_00684920 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct EntityDBSerializer : gpg::SerSaveLoadHelper<EntityDB>
+  struct EntityDBSerializer : scfa::SerSaveLoadHelper<EntityDB>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B453C -- process-global `EntityDBSerializer` singleton.
   moho::EntityDBSerializer gEntityDBSerializer;
 } // namespace

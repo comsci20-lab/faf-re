@@ -42,20 +42,15 @@ namespace
     "s=sMin) to b (at s=1 or s=sMax)";
 
   /**
-   * Address: 0x0128DD44 (FA-Binary-Patches include/utility.h `ToVector`, .exxt)
-   *
-   * What it does:
-   * FAF hot-patch reader for a Lua vector argument: a non-table value is the
-   * zero vector; a table's raw `[1]`, `[2]`, `[3]` (`lua_rawgeti`, no
-   * `__index`) are read with `lua_tonumber`, so a missing or non-numeric
-   * component is 0 and a numeric string converts. Leaves the stack as found.
+   * Leaves the stack as found. FAF hot-patch reader for a Lua vector argument: a non-table value is the zero vector; a
+   * table's raw `[1]`, `[2]`, `[3]` (`lua_rawgeti`, no `__index`) are read with `lua_tonumber`.
    */
-  [[nodiscard]] Wm3::Vec3f ReadLuaVector3OrZero(
+  [[nodiscard]] moho::math::Vector3f ReadLuaVector3OrZero(
     lua_State* const luaState,
     const int stackIndex
   )
   {
-    Wm3::Vec3f vector{0.0f, 0.0f, 0.0f};
+    moho::math::Vector3f vector{0.0f, 0.0f, 0.0f};
     if (!lua_istable(luaState, stackIndex)) {
       return vector;
     }
@@ -74,9 +69,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x0050D3B0 (FUN_0050D3B0, cfunc_OrientFromDir)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_OrientFromDirL`.
  */
 int moho::cfunc_OrientFromDir(
@@ -87,9 +79,6 @@ int moho::cfunc_OrientFromDir(
 }
 
 /**
- * Address: 0x0050D430 (FUN_0050D430, cfunc_OrientFromDirL)
- *
- * What it does:
  * Implements global `OrientFromDir(vector)` and returns a quaternion Lua
  * object.
  */
@@ -101,19 +90,16 @@ int moho::cfunc_OrientFromDirL(
 
   LuaPlus::LuaStackObject argument(state, 1);
   LuaPlus::LuaObject directionObject(argument);
-  Wm3::Vec3f direction{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&directionObject, &direction);
+  moho::math::Vector3f direction{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&directionObject, &direction);
 
-  const Wm3::Quatf orientation = moho::COORDS_Orient(direction);
-  LuaPlus::LuaObject luaOrientation = SCR_ToLua<Wm3::Quaternion<float>>(state, orientation);
+  const moho::math::Quaternionf orientation = moho::COORDS_Orient(direction);
+  LuaPlus::LuaObject luaOrientation = SCR_ToLua<moho::math::Quaternion<float>>(state, orientation);
   luaOrientation.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x0050D3D0 (FUN_0050D3D0, func_OrientFromDir_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `OrientFromDir`.
  */
 moho::CScrLuaInitForm* moho::func_OrientFromDir_LuaFuncDef()
@@ -125,9 +111,6 @@ moho::CScrLuaInitForm* moho::func_OrientFromDir_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC7F10 (FUN_00BC7F10, register_OrientFromDir_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_OrientFromDir_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_OrientFromDir_LuaFuncDef()
@@ -136,9 +119,6 @@ moho::CScrLuaInitForm* moho::register_OrientFromDir_LuaFuncDef()
 }
 
 /**
- * Address: 0x0050D510 (FUN_0050D510, cfunc_EulerToQuaternion)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_EulerToQuaternionL`.
  */
@@ -150,9 +130,6 @@ int moho::cfunc_EulerToQuaternion(
 }
 
 /**
- * Address: 0x0050D590 (FUN_0050D590, cfunc_EulerToQuaternionL)
- *
- * What it does:
  * Implements global `EulerToQuaternion(float roll, float pitch, float yaw)`
  * and returns a quaternion Lua object.
  */
@@ -181,16 +158,13 @@ int moho::cfunc_EulerToQuaternionL(
   const float yaw = static_cast<float>(lua_tonumber(state->m_state, 3));
 
   const VEulers3 eulerAngles{roll, pitch, yaw};
-  const Wm3::Quatf orientation = moho::EulerToQuaternion(eulerAngles);
-  LuaPlus::LuaObject luaOrientation = SCR_ToLua<Wm3::Quaternion<float>>(state, orientation);
+  const moho::math::Quaternionf orientation = moho::EulerToQuaternion(eulerAngles);
+  LuaPlus::LuaObject luaOrientation = SCR_ToLua<moho::math::Quaternion<float>>(state, orientation);
   luaOrientation.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x0050D530 (FUN_0050D530, func_EulerToQuaternion_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `EulerToQuaternion`.
  */
 moho::CScrLuaInitForm* moho::func_EulerToQuaternion_LuaFuncDef()
@@ -207,9 +181,6 @@ moho::CScrLuaInitForm* moho::func_EulerToQuaternion_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC7F20 (FUN_00BC7F20, register_EulerToQuaternion_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to
  * `func_EulerToQuaternion_LuaFuncDef`.
  */
@@ -219,9 +190,6 @@ moho::CScrLuaInitForm* moho::register_EulerToQuaternion_LuaFuncDef()
 }
 
 /**
- * Address: 0x0050D730 (FUN_0050D730, cfunc_MinLerp)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_MinLerpL`.
  */
 int moho::cfunc_MinLerp(
@@ -232,9 +200,6 @@ int moho::cfunc_MinLerp(
 }
 
 /**
- * Address: 0x0050D7B0 (FUN_0050D7B0, cfunc_MinLerpL)
- *
- * What it does:
  * Implements global `MinLerp(float alpha, quaternion L, quaternion R)` and
  * returns the shortest-path normalized lerp of the input quaternions.
  */
@@ -252,26 +217,23 @@ int moho::cfunc_MinLerpL(
 
   LuaPlus::LuaStackObject leftArg(state, 2);
   LuaPlus::LuaObject leftObject(leftArg);
-  Wm3::Quatf left{};
-  SCR_FromLuaCopy<Wm3::Quaternion<float>>(&leftObject, &left);
+  moho::math::Quaternionf left{};
+  SCR_FromLuaCopy<moho::math::Quaternion<float>>(&leftObject, &left);
 
   LuaPlus::LuaStackObject rightArg(state, 3);
   LuaPlus::LuaObject rightObject(rightArg);
-  Wm3::Quatf right{};
-  SCR_FromLuaCopy<Wm3::Quaternion<float>>(&rightObject, &right);
+  moho::math::Quaternionf right{};
+  SCR_FromLuaCopy<moho::math::Quaternion<float>>(&rightObject, &right);
 
-  // 0x0050D8D1..0x0050D8E3: func_QuatLERP(q1@eax = R, q2@ecx = L, out@ebx, alpha).
-  Wm3::Quatf interpolated{};
+  // QuatLERP(q1 = R, q2 = L, out, alpha).
+  moho::math::Quaternionf interpolated{};
   (void)moho::QuatLERP(&right, &left, &interpolated, alpha);
-  LuaPlus::LuaObject luaOrientation = SCR_ToLua<Wm3::Quaternion<float>>(state, interpolated);
+  LuaPlus::LuaObject luaOrientation = SCR_ToLua<moho::math::Quaternion<float>>(state, interpolated);
   luaOrientation.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x0050D750 (FUN_0050D750, func_MinLerp_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `MinLerp`.
  */
 moho::CScrLuaInitForm* moho::func_MinLerp_LuaFuncDef()
@@ -283,9 +245,6 @@ moho::CScrLuaInitForm* moho::func_MinLerp_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC7F30 (FUN_00BC7F30, register_MinLerp_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_MinLerp_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_MinLerp_LuaFuncDef()
@@ -294,9 +253,6 @@ moho::CScrLuaInitForm* moho::register_MinLerp_LuaFuncDef()
 }
 
 /**
- * Address: 0x0050D950 (FUN_0050D950, cfunc_MinSlerp)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_MinSlerpL`.
  */
 int moho::cfunc_MinSlerp(
@@ -307,9 +263,6 @@ int moho::cfunc_MinSlerp(
 }
 
 /**
- * Address: 0x0050D9D0 (FUN_0050D9D0, cfunc_MinSlerpL)
- *
- * What it does:
  * Implements global `MinSlerp(float alpha, quaternion L, quaternion R)` and
  * returns the shortest-path spherical interpolation of the input quaternions.
  */
@@ -327,26 +280,23 @@ int moho::cfunc_MinSlerpL(
 
   LuaPlus::LuaStackObject leftArg(state, 2);
   LuaPlus::LuaObject leftObject(leftArg);
-  Wm3::Quatf left{};
-  SCR_FromLuaCopy<Wm3::Quaternion<float>>(&leftObject, &left);
+  moho::math::Quaternionf left{};
+  SCR_FromLuaCopy<moho::math::Quaternion<float>>(&leftObject, &left);
 
   LuaPlus::LuaStackObject rightArg(state, 3);
   LuaPlus::LuaObject rightObject(rightArg);
-  Wm3::Quatf right{};
-  SCR_FromLuaCopy<Wm3::Quaternion<float>>(&rightObject, &right);
+  moho::math::Quaternionf right{};
+  SCR_FromLuaCopy<moho::math::Quaternion<float>>(&rightObject, &right);
 
-  // 0x0050DAF1..0x0050DB03: Moho::SLERP(q2@eax = R, q1@ecx = L, out@ebx, alpha).
-  Wm3::Quatf interpolated{};
+  // SLERP(q2 = R, q1 = L, out, alpha).
+  moho::math::Quaternionf interpolated{};
   (void)moho::SLERP(&right, &left, &interpolated, alpha);
-  LuaPlus::LuaObject luaOrientation = SCR_ToLua<Wm3::Quaternion<float>>(state, interpolated);
+  LuaPlus::LuaObject luaOrientation = SCR_ToLua<moho::math::Quaternion<float>>(state, interpolated);
   luaOrientation.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x0050D970 (FUN_0050D970, func_MinSlerp_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `MinSlerp`.
  */
 moho::CScrLuaInitForm* moho::func_MinSlerp_LuaFuncDef()
@@ -358,9 +308,6 @@ moho::CScrLuaInitForm* moho::func_MinSlerp_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC7F40 (FUN_00BC7F40, register_MinSlerp_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_MinSlerp_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_MinSlerp_LuaFuncDef()
@@ -369,9 +316,6 @@ moho::CScrLuaInitForm* moho::register_MinSlerp_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D0140 (FUN_004D0140, cfunc_Vector)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VectorL`.
  */
 int moho::cfunc_Vector(
@@ -382,9 +326,6 @@ int moho::cfunc_Vector(
 }
 
 /**
- * Address: 0x004D01C0 (FUN_004D01C0, cfunc_VectorL)
- *
- * What it does:
  * Implements global `Vector(x, y, z)` and returns a Vector3f Lua object.
  */
 int moho::cfunc_VectorL(
@@ -411,16 +352,13 @@ int moho::cfunc_VectorL(
   }
   const float z = static_cast<float>(lua_tonumber(state->m_state, 3));
 
-  const Wm3::Vec3f vector{x, y, z};
+  const moho::math::Vector3f vector{x, y, z};
   LuaPlus::LuaObject vectorObject = SCR_ToLua(state, vector);
   vectorObject.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x004D0160 (FUN_004D0160, func_Vector_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `Vector`.
  */
 moho::CScrLuaInitForm* moho::func_Vector_LuaFuncDef()
@@ -432,9 +370,6 @@ moho::CScrLuaInitForm* moho::func_Vector_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC64E0 (FUN_00BC64E0, register_Vector_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_Vector_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_Vector_LuaFuncDef()
@@ -443,9 +378,6 @@ moho::CScrLuaInitForm* moho::register_Vector_LuaFuncDef()
 }
 
 /**
- * Address: 0x004CFE00 (FUN_004CFE00, cfunc_Vector2)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_Vector2L`.
  */
 int moho::cfunc_Vector2(
@@ -456,9 +388,6 @@ int moho::cfunc_Vector2(
 }
 
 /**
- * Address: 0x004CFE80 (FUN_004CFE80, cfunc_Vector2L)
- *
- * What it does:
  * Implements global `Vector2(x, y)` and returns a Vector2f Lua object.
  */
 int moho::cfunc_Vector2L(
@@ -477,18 +406,15 @@ int moho::cfunc_Vector2L(
     LuaPlus::LuaStackObject::TypeError(&yArg, "number");
   }
 
-  const Wm3::Vector2<float> vector2{
+  const moho::math::Vector2<float> vector2{
     static_cast<float>(lua_tonumber(state->m_state, 1)), static_cast<float>(lua_tonumber(state->m_state, 2))
   };
-  LuaPlus::LuaObject vectorObject = SCR_ToLua<Wm3::Vector2<float>>(state, vector2);
+  LuaPlus::LuaObject vectorObject = SCR_ToLua<moho::math::Vector2<float>>(state, vector2);
   vectorObject.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x004CFE20 (FUN_004CFE20, func_Vector2_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `Vector2`.
  */
 moho::CScrLuaInitForm* moho::func_Vector2_LuaFuncDef()
@@ -500,9 +426,6 @@ moho::CScrLuaInitForm* moho::func_Vector2_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC64D0 (FUN_00BC64D0, register_Vector2_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_Vector2_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_Vector2_LuaFuncDef()
@@ -511,9 +434,6 @@ moho::CScrLuaInitForm* moho::register_Vector2_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D0600 (FUN_004D0600, cfunc_PointVector)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_PointVectorL`.
  */
 int moho::cfunc_PointVector(
@@ -524,9 +444,6 @@ int moho::cfunc_PointVector(
 }
 
 /**
- * Address: 0x004D0680 (FUN_004D0680, cfunc_PointVectorL)
- *
- * What it does:
  * Implements global `PointVector(px, py, pz, vx, vy, vz)` and returns one
  * `SPointVector` Lua object.
  */
@@ -557,9 +474,6 @@ int moho::cfunc_PointVectorL(
 }
 
 /**
- * Address: 0x004D0620 (FUN_004D0620, func_PointVector_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `PointVector`.
  */
 moho::CScrLuaInitForm* moho::func_PointVector_LuaFuncDef()
@@ -571,9 +485,6 @@ moho::CScrLuaInitForm* moho::func_PointVector_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC64F0 (FUN_00BC64F0, register_PointVector_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_PointVector_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_PointVector_LuaFuncDef()
@@ -582,9 +493,6 @@ moho::CScrLuaInitForm* moho::register_PointVector_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D0C70 (FUN_004D0C70, cfunc_Rect)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_RectL`.
  */
 int moho::cfunc_Rect(
@@ -595,9 +503,6 @@ int moho::cfunc_Rect(
 }
 
 /**
- * Address: 0x004D0CF0 (FUN_004D0CF0, cfunc_RectL)
- *
- * What it does:
  * Implements global `Rect(x0, y0, x1, y1)` and returns a Rect2f Lua table.
  */
 int moho::cfunc_RectL(
@@ -626,7 +531,7 @@ int moho::cfunc_RectL(
     LuaPlus::LuaStackObject::TypeError(&y1Arg, "number");
   }
 
-  gpg::Rect2<float> rect{
+  scfa::Rect2<float> rect{
     static_cast<float>(lua_tonumber(state->m_state, 1)),
     static_cast<float>(lua_tonumber(state->m_state, 2)),
     static_cast<float>(lua_tonumber(state->m_state, 3)),
@@ -639,9 +544,6 @@ int moho::cfunc_RectL(
 }
 
 /**
- * Address: 0x004D0C90 (FUN_004D0C90, func_Rect_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `Rect`.
  */
 moho::CScrLuaInitForm* moho::func_Rect_LuaFuncDef()
@@ -653,9 +555,6 @@ moho::CScrLuaInitForm* moho::func_Rect_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6500 (FUN_00BC6500, register_Rect_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_Rect_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_Rect_LuaFuncDef()
@@ -664,9 +563,6 @@ moho::CScrLuaInitForm* moho::register_Rect_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D0EB0 (FUN_004D0EB0, cfunc_VDist3)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VDist3L`.
  */
 int moho::cfunc_VDist3(
@@ -677,20 +573,8 @@ int moho::cfunc_VDist3(
 }
 
 /**
- * Address: 0x004D0F30 (FUN_004D0F30, cfunc_VDist3L)
- * Address: 0x01291979 (FA-Binary-Patches section/VDist3.cpp `VDist3`, .exxt)
- *
- * What it does:
- * Returns the Euclidean 3D distance between two Lua vectors.
- *
- * FAF hot-patch (FA-Binary-Patches VDist3.cpp): 0x004D0F02 stores 0x01291979
- * into the binder's function slot (0x010A8FE4), replacing the stock body. The
- * replacement raises `luaL_error("%s\n  expected %d args, but got %d", "VDist3",
- * 2, n)` on a wrong argument count, and reads each argument with the lenient
- * `ToVector` (0x0128DD44): a non-table is the zero vector and missing or
- * non-numeric components are 0, where the stock `SCR_FromLuaCopy<Vector3f>`
- * read raised. The arithmetic is unchanged - `(dx*dx + dy*dy) + dz*dz` in
- * float, then `sqrtf` (0x00452FC0) - so normal vectors give the same bits.
+ * Returns the Euclidean 3D distance between two Lua vectors. The replacement raises `luaL_error("%s\n  expected %d
+ * args, but got %d", "VDist3", 2, n)` on a wrong argument count.
  */
 int moho::cfunc_VDist3L(
   LuaPlus::LuaState* const state
@@ -699,12 +583,12 @@ int moho::cfunc_VDist3L(
   lua_State* const luaState = state->m_state;
   const int argumentCount = lua_gettop(luaState);
   if (argumentCount != 2) {
-    luaL_error(luaState, "%s\n  expected %d args, but got %d", "VDist3", 2, argumentCount);
+    luaL_error(luaState, "%s\n  requires %d args, but got %d", "VDist3", 2, argumentCount);
     return 0;
   }
 
-  const Wm3::Vec3f left = ReadLuaVector3OrZero(luaState, 1);
-  const Wm3::Vec3f right = ReadLuaVector3OrZero(luaState, 2);
+  const moho::math::Vector3f left = ReadLuaVector3OrZero(luaState, 1);
+  const moho::math::Vector3f right = ReadLuaVector3OrZero(luaState, 2);
 
   const float dx = left.x - right.x;
   const float dy = left.y - right.y;
@@ -714,9 +598,6 @@ int moho::cfunc_VDist3L(
 }
 
 /**
- * Address: 0x004D0ED0 (FUN_004D0ED0, func_VDist3_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `VDist3`.
  */
 moho::CScrLuaInitForm* moho::func_VDist3_LuaFuncDef()
@@ -728,9 +609,6 @@ moho::CScrLuaInitForm* moho::func_VDist3_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6510 (FUN_00BC6510, register_VDist3_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_VDist3_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_VDist3_LuaFuncDef()
@@ -739,9 +617,6 @@ moho::CScrLuaInitForm* moho::register_VDist3_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D1070 (FUN_004D1070, cfunc_VDist3Sq)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VDist3SqL`.
  */
 int moho::cfunc_VDist3Sq(
@@ -752,9 +627,6 @@ int moho::cfunc_VDist3Sq(
 }
 
 /**
- * Address: 0x004D10F0 (FUN_004D10F0, cfunc_VDist3SqL)
- *
- * What it does:
  * Validates two `Vector3f` Lua arguments and returns squared 3D distance.
  */
 int moho::cfunc_VDist3SqL(
@@ -765,13 +637,13 @@ int moho::cfunc_VDist3SqL(
 
   LuaPlus::LuaStackObject rightArg(state, 2);
   LuaPlus::LuaObject rightObject(rightArg);
-  Wm3::Vec3f right{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&rightObject, &right);
+  moho::math::Vector3f right{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&rightObject, &right);
 
   LuaPlus::LuaStackObject leftArg(state, 1);
   LuaPlus::LuaObject leftObject(leftArg);
-  Wm3::Vec3f left{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&leftObject, &left);
+  moho::math::Vector3f left{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&leftObject, &left);
 
   const float dx = left.x - right.x;
   const float dy = left.y - right.y;
@@ -782,9 +654,6 @@ int moho::cfunc_VDist3SqL(
 }
 
 /**
- * Address: 0x004D1090 (FUN_004D1090, func_VDist3Sq_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `VDist3Sq`.
  */
 moho::CScrLuaInitForm* moho::func_VDist3Sq_LuaFuncDef()
@@ -796,9 +665,6 @@ moho::CScrLuaInitForm* moho::func_VDist3Sq_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6520 (FUN_00BC6520, register_VDist3Sq_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_VDist3Sq_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_VDist3Sq_LuaFuncDef()
@@ -807,9 +673,6 @@ moho::CScrLuaInitForm* moho::register_VDist3Sq_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D1230 (FUN_004D1230, cfunc_VDist2)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VDist2L`.
  */
 int moho::cfunc_VDist2(
@@ -820,9 +683,6 @@ int moho::cfunc_VDist2(
 }
 
 /**
- * Address: 0x004D12B0 (FUN_004D12B0, cfunc_VDist2L)
- *
- * What it does:
  * Validates `(x1, y1, x2, y2)` number arguments and returns Euclidean
  * 2D distance.
  */
@@ -865,9 +725,6 @@ int moho::cfunc_VDist2L(
 }
 
 /**
- * Address: 0x004D1250 (FUN_004D1250, func_VDist2_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `VDist2`.
  */
 moho::CScrLuaInitForm* moho::func_VDist2_LuaFuncDef()
@@ -879,9 +736,6 @@ moho::CScrLuaInitForm* moho::func_VDist2_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6530 (FUN_00BC6530, register_VDist2_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_VDist2_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_VDist2_LuaFuncDef()
@@ -890,9 +744,6 @@ moho::CScrLuaInitForm* moho::register_VDist2_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D1440 (FUN_004D1440, cfunc_VDist2Sq)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VDist2SqL`.
  */
 int moho::cfunc_VDist2Sq(
@@ -903,9 +754,6 @@ int moho::cfunc_VDist2Sq(
 }
 
 /**
- * Address: 0x004D14C0 (FUN_004D14C0, cfunc_VDist2SqL)
- *
- * What it does:
  * Validates `(x1, y1, x2, y2)` number arguments and returns squared 2D
  * distance.
  */
@@ -947,9 +795,6 @@ int moho::cfunc_VDist2SqL(
 }
 
 /**
- * Address: 0x004D1460 (FUN_004D1460, func_VDist2Sq_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `VDist2Sq`.
  */
 moho::CScrLuaInitForm* moho::func_VDist2Sq_LuaFuncDef()
@@ -961,9 +806,6 @@ moho::CScrLuaInitForm* moho::func_VDist2Sq_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6540 (FUN_00BC6540, register_VDist2Sq_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_VDist2Sq_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_VDist2Sq_LuaFuncDef()
@@ -972,9 +814,6 @@ moho::CScrLuaInitForm* moho::register_VDist2Sq_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D1650 (FUN_004D1650, cfunc_VDot)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VDotL`.
  */
 int moho::cfunc_VDot(
@@ -985,9 +824,6 @@ int moho::cfunc_VDot(
 }
 
 /**
- * Address: 0x004D16D0 (FUN_004D16D0, cfunc_VDotL)
- *
- * What it does:
  * Validates two `Vector3f` Lua arguments and returns their dot product.
  */
 int moho::cfunc_VDotL(
@@ -998,16 +834,15 @@ int moho::cfunc_VDotL(
 
   LuaPlus::LuaStackObject rightArg(state, 2);
   LuaPlus::LuaObject rightObject(rightArg);
-  Wm3::Vec3f right{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&rightObject, &right);
+  moho::math::Vector3f right{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&rightObject, &right);
 
   LuaPlus::LuaStackObject leftArg(state, 1);
   LuaPlus::LuaObject leftObject(leftArg);
-  Wm3::Vec3f left{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&leftObject, &left);
+  moho::math::Vector3f left{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&leftObject, &left);
 
-  // 0x004D1776..0x004D178C sums on x87 (24-bit precision control) from the
-  // z lane down: ((z*z' + y*y') + x*x'). Summing x first rounds differently.
+  // Summing x first rounds differently.
   const float dot = ((left.z * right.z) + (left.y * right.y)) + (left.x * right.x);
   lua_pushnumber(state->m_state, dot);
   (void)lua_gettop(state->m_state);
@@ -1015,9 +850,6 @@ int moho::cfunc_VDotL(
 }
 
 /**
- * Address: 0x004D1670 (FUN_004D1670, func_VDot_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `VDot`.
  */
 moho::CScrLuaInitForm* moho::func_VDot_LuaFuncDef()
@@ -1029,9 +861,6 @@ moho::CScrLuaInitForm* moho::func_VDot_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6550 (FUN_00BC6550, register_VDot_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_VDot_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_VDot_LuaFuncDef()
@@ -1040,9 +869,6 @@ moho::CScrLuaInitForm* moho::register_VDot_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D17E0 (FUN_004D17E0, cfunc_VDiff)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VDiffL`.
  */
 int moho::cfunc_VDiff(
@@ -1053,9 +879,6 @@ int moho::cfunc_VDiff(
 }
 
 /**
- * Address: 0x004D1860 (FUN_004D1860, cfunc_VDiffL)
- *
- * What it does:
  * Validates two `Vector3f` Lua arguments and returns their difference.
  */
 int moho::cfunc_VDiffL(
@@ -1066,24 +889,21 @@ int moho::cfunc_VDiffL(
 
   LuaPlus::LuaStackObject rightArg(state, 2);
   LuaPlus::LuaObject rightObject(rightArg);
-  Wm3::Vec3f right{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&rightObject, &right);
+  moho::math::Vector3f right{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&rightObject, &right);
 
   LuaPlus::LuaStackObject leftArg(state, 1);
   LuaPlus::LuaObject leftObject(leftArg);
-  Wm3::Vec3f left{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&leftObject, &left);
+  moho::math::Vector3f left{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&leftObject, &left);
 
-  const Wm3::Vec3f result{left.x - right.x, left.y - right.y, left.z - right.z};
-  LuaPlus::LuaObject luaResult = SCR_ToLua<Wm3::Vector3<float>>(state, result);
+  const moho::math::Vector3f result{left.x - right.x, left.y - right.y, left.z - right.z};
+  LuaPlus::LuaObject luaResult = SCR_ToLua<moho::math::Vector3<float>>(state, result);
   luaResult.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x004D1800 (FUN_004D1800, func_VDiff_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `VDiff`.
  */
 moho::CScrLuaInitForm* moho::func_VDiff_LuaFuncDef()
@@ -1095,9 +915,6 @@ moho::CScrLuaInitForm* moho::func_VDiff_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6560 (FUN_00BC6560, register_VDiff_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_VDiff_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_VDiff_LuaFuncDef()
@@ -1106,9 +923,6 @@ moho::CScrLuaInitForm* moho::register_VDiff_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D19C0 (FUN_004D19C0, cfunc_VAdd)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VAddL`.
  */
 int moho::cfunc_VAdd(
@@ -1119,9 +933,6 @@ int moho::cfunc_VAdd(
 }
 
 /**
- * Address: 0x004D1A40 (FUN_004D1A40, cfunc_VAddL)
- *
- * What it does:
  * Validates two `Vector3f` Lua arguments and returns their sum.
  */
 int moho::cfunc_VAddL(
@@ -1132,24 +943,21 @@ int moho::cfunc_VAddL(
 
   LuaPlus::LuaStackObject rightArg(state, 2);
   LuaPlus::LuaObject rightObject(rightArg);
-  Wm3::Vec3f right{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&rightObject, &right);
+  moho::math::Vector3f right{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&rightObject, &right);
 
   LuaPlus::LuaStackObject leftArg(state, 1);
   LuaPlus::LuaObject leftObject(leftArg);
-  Wm3::Vec3f left{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&leftObject, &left);
+  moho::math::Vector3f left{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&leftObject, &left);
 
-  const Wm3::Vec3f result{left.x + right.x, left.y + right.y, left.z + right.z};
-  LuaPlus::LuaObject luaResult = SCR_ToLua<Wm3::Vector3<float>>(state, result);
+  const moho::math::Vector3f result{left.x + right.x, left.y + right.y, left.z + right.z};
+  LuaPlus::LuaObject luaResult = SCR_ToLua<moho::math::Vector3<float>>(state, result);
   luaResult.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x004D19E0 (FUN_004D19E0, func_VAdd_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `VAdd`.
  */
 moho::CScrLuaInitForm* moho::func_VAdd_LuaFuncDef()
@@ -1161,9 +969,6 @@ moho::CScrLuaInitForm* moho::func_VAdd_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6570 (FUN_00BC6570, register_VAdd_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_VAdd_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_VAdd_LuaFuncDef()
@@ -1172,9 +977,6 @@ moho::CScrLuaInitForm* moho::register_VAdd_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D1BA0 (FUN_004D1BA0, cfunc_VMult)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VMultL`.
  */
 int moho::cfunc_VMult(
@@ -1185,9 +987,6 @@ int moho::cfunc_VMult(
 }
 
 /**
- * Address: 0x004D1C20 (FUN_004D1C20, cfunc_VMultL)
- *
- * What it does:
  * Multiplies one `Vector3f` by one scalar and returns the resulting vector.
  */
 int moho::cfunc_VMultL(
@@ -1198,8 +997,8 @@ int moho::cfunc_VMultL(
 
   LuaPlus::LuaStackObject vectorArg(state, 1);
   LuaPlus::LuaObject vectorObject(vectorArg);
-  Wm3::Vec3f vector{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&vectorObject, &vector);
+  moho::math::Vector3f vector{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&vectorObject, &vector);
 
   LuaPlus::LuaStackObject scalarArg(state, 2);
   if (lua_type(state->m_state, 2) != LUA_TNUMBER) {
@@ -1207,16 +1006,13 @@ int moho::cfunc_VMultL(
   }
 
   const float scalar = static_cast<float>(lua_tonumber(state->m_state, 2));
-  const Wm3::Vec3f result{vector.x * scalar, vector.y * scalar, vector.z * scalar};
-  LuaPlus::LuaObject luaResult = SCR_ToLua<Wm3::Vector3<float>>(state, result);
+  const moho::math::Vector3f result{vector.x * scalar, vector.y * scalar, vector.z * scalar};
+  LuaPlus::LuaObject luaResult = SCR_ToLua<moho::math::Vector3<float>>(state, result);
   luaResult.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x004D1BC0 (FUN_004D1BC0, func_VMult_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `VMult`.
  */
 moho::CScrLuaInitForm* moho::func_VMult_LuaFuncDef()
@@ -1228,9 +1024,6 @@ moho::CScrLuaInitForm* moho::func_VMult_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6580 (FUN_00BC6580, register_VMult_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_VMult_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_VMult_LuaFuncDef()
@@ -1239,9 +1032,6 @@ moho::CScrLuaInitForm* moho::register_VMult_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D1D70 (FUN_004D1D70, cfunc_VPerpDot)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_VPerpDotL`.
  */
 int moho::cfunc_VPerpDot(
@@ -1252,9 +1042,6 @@ int moho::cfunc_VPerpDot(
 }
 
 /**
- * Address: 0x004D1DF0 (FUN_004D1DF0, cfunc_VPerpDotL)
- *
- * What it does:
  * Computes the 2D perpendicular-dot lane from two vectors:
  * `x1 * z2 - x2 * z1`.
  */
@@ -1266,13 +1053,13 @@ int moho::cfunc_VPerpDotL(
 
   LuaPlus::LuaStackObject secondVectorArg(state, 2);
   LuaPlus::LuaObject secondVectorObject(secondVectorArg);
-  Wm3::Vec3f secondVector{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&secondVectorObject, &secondVector);
+  moho::math::Vector3f secondVector{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&secondVectorObject, &secondVector);
 
   LuaPlus::LuaStackObject firstVectorArg(state, 1);
   LuaPlus::LuaObject firstVectorObject(firstVectorArg);
-  Wm3::Vec3f firstVector{};
-  SCR_FromLuaCopy<Wm3::Vector3<float>>(&firstVectorObject, &firstVector);
+  moho::math::Vector3f firstVector{};
+  SCR_FromLuaCopy<moho::math::Vector3<float>>(&firstVectorObject, &firstVector);
 
   const float perpDot = (firstVector.x * secondVector.z) - (secondVector.x * firstVector.z);
   lua_pushnumber(state->m_state, perpDot);
@@ -1281,9 +1068,6 @@ int moho::cfunc_VPerpDotL(
 }
 
 /**
- * Address: 0x004D1D90 (FUN_004D1D90, func_VPerpDot_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `VPerpDot`.
  */
 moho::CScrLuaInitForm* moho::func_VPerpDot_LuaFuncDef()
@@ -1295,9 +1079,6 @@ moho::CScrLuaInitForm* moho::func_VPerpDot_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6590 (FUN_00BC6590, register_VPerpDot_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_VPerpDot_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_VPerpDot_LuaFuncDef()
@@ -1306,9 +1087,6 @@ moho::CScrLuaInitForm* moho::register_VPerpDot_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D1F10 (FUN_004D1F10, cfunc_MATH_IRound)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_MATH_IRoundL`.
  */
 int moho::cfunc_MATH_IRound(
@@ -1319,9 +1097,6 @@ int moho::cfunc_MATH_IRound(
 }
 
 /**
- * Address: 0x004D1F90 (FUN_004D1F90, cfunc_MATH_IRoundL)
- *
- * What it does:
  * Converts one numeric Lua argument to an integer lane and returns it as a
  * Lua number.
  */
@@ -1336,9 +1111,8 @@ int moho::cfunc_MATH_IRoundL(
     LuaPlus::LuaStackObject::TypeError(&numberArg, "number");
   }
 
-  // 0x004D2005 converts with `fistp`: round to nearest (even) under the default
-  // rounding mode, not the truncation a cast gives. Blueprint Lua sizes engineer
-  // build overlays from this (MATH_IRound(0.9) must be 1).
+  // Blueprint Lua sizes engineer build overlays from this (MATH_IRound(0.9) must
+  // be 1).
   const float value = static_cast<float>(lua_tonumber(state->m_state, 1));
   lua_pushnumber(state->m_state, static_cast<float>(std::lrintf(value)));
   (void)lua_gettop(state->m_state);
@@ -1346,9 +1120,6 @@ int moho::cfunc_MATH_IRoundL(
 }
 
 /**
- * Address: 0x004D1F30 (FUN_004D1F30, func_MATH_IRound_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `MATH_IRound`.
  */
 moho::CScrLuaInitForm* moho::func_MATH_IRound_LuaFuncDef()
@@ -1360,9 +1131,6 @@ moho::CScrLuaInitForm* moho::func_MATH_IRound_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC65A0 (FUN_00BC65A0, register_MATH_IRound_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_MATH_IRound_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_MATH_IRound_LuaFuncDef()
@@ -1371,9 +1139,6 @@ moho::CScrLuaInitForm* moho::register_MATH_IRound_LuaFuncDef()
 }
 
 /**
- * Address: 0x004D2030 (FUN_004D2030, cfunc_MATH_lerp)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_MATH_lerpL`.
  */
 int moho::cfunc_MATH_lerp(
@@ -1384,9 +1149,6 @@ int moho::cfunc_MATH_lerp(
 }
 
 /**
- * Address: 0x004D20B0 (FUN_004D20B0, cfunc_MATH_lerpL)
- *
- * What it does:
  * Implements `MATH_Lerp` Lua overloads:
  * `(s, a, b)` and `(s, sMin, sMax, a, b)`.
  */
@@ -1397,7 +1159,7 @@ int moho::cfunc_MATH_lerpL(
   const int argumentCount = lua_gettop(state->m_state);
   if (argumentCount < 3 || argumentCount > 5) {
     LuaPlus::LuaState::Error(
-      state, "%s\n  expected between %d and %d args, but got %d", kMathLerpHelpText, 3, 5, argumentCount
+      state, "%s\n  accepts %d to %d arguments, but received %d", kMathLerpHelpText, 3, 5, argumentCount
     );
   }
 
@@ -1455,9 +1217,6 @@ int moho::cfunc_MATH_lerpL(
 }
 
 /**
- * Address: 0x004D2050 (FUN_004D2050, func_MATH_Lerp_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `MATH_Lerp`.
  */
 moho::CScrLuaInitForm* moho::func_MATH_Lerp_LuaFuncDef()
@@ -1469,9 +1228,6 @@ moho::CScrLuaInitForm* moho::func_MATH_Lerp_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC65B0 (FUN_00BC65B0, register_MATH_Lerp_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_MATH_Lerp_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_MATH_Lerp_LuaFuncDef()
@@ -1484,13 +1240,11 @@ namespace
   /**
    * Drives this file's Lua binder registrations.
    *
-   * In the shipped binary each `register_*_LuaFuncDef` thunk is a
-   * compiler-generated dynamic initializer, so the CRT's static-init array
-   * calls every one of them before `main`. Nothing in this tree reproduces
-   * that array, so a recovered thunk that no source line names is simply
-   * never run - the binder is never constructed, the form never joins its
-   * init-form set, and the global it publishes is missing at runtime with no
-   * diagnostic beyond FAF's own "access to nonexistent global variable".
+   * Nothing in this tree reproduces that array, so a thunk that no source line
+   * names is simply never run - the binder is never constructed, the form never
+   * joins its init-form set, and the global it publishes is missing at runtime
+   * with no diagnostic beyond FAF's own "access to nonexistent global
+   * variable".
    *
    * This object is that call, and it is also the source-level invocation
    * that keeps the thunks out of the linker's dead-strip.

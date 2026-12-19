@@ -23,8 +23,8 @@
 #include <csignal>
 #endif
 
-#include "gpg/core/algorithms/SHA256.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/algorithms/SHA256.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/font/MsdfFontCheck.h"
@@ -98,7 +98,7 @@ namespace moho
       const SMsdfCookOptions& options
     )
     {
-      gpg::SHA256 hash;
+      scfa::SHA256 hash;
       hash.Update(file.mBytes.data(), file.mBytes.size());
       hash.Update(&kCookVersion, sizeof(kCookVersion));
       hash.Update(&options.mAtlasWidth, sizeof(options.mAtlasWidth));
@@ -112,7 +112,7 @@ namespace moho
       if (!options.mStrikeSizes.empty()) {
         hash.Update(options.mStrikeSizes.data(), options.mStrikeSizes.size() * sizeof(options.mStrikeSizes[0]));
       }
-      const gpg::SHA256::Digest digest = hash.Snapshot();
+      const scfa::SHA256::Digest digest = hash.Snapshot();
 
       char name[2 * 16 + 1] = {};
       for (std::size_t i = 0; i < 16u; ++i) {
@@ -153,7 +153,7 @@ namespace moho
         std::ofstream out(temporary, std::ios::binary);
         out.write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
         if (!out) {
-          gpg::Warnf("MSDF: can't write %s", temporary.string().c_str());
+          scfa::Warnf("MSDF: can't write %s", temporary.string().c_str());
           return;
         }
       }
@@ -226,10 +226,8 @@ namespace moho
     }
 
     /**
-     * A mod's font cooks in this process, so a font that crashes FreeType would close the game on every start
-     * with that mod. A marker beside the cache file lives while it cooks: one left by a process that is gone
-     * counts as a start that ended there, and after `kMaxUnfinishedCooks` the font is refused. Another game
-     * cooking the same font at the moment doesn't count. False when the font is to be refused.
+     * A mod's font cooks in this process, so a font that crashes FreeType would close the game on every start with that
+     * mod.
      */
     [[nodiscard]] bool MarkCooking(
       const std::filesystem::path& markerPath
@@ -282,19 +280,19 @@ namespace moho
       const bool compare = useGpu && ren_GpuFontCookCompare;
       std::string error;
       if (!compare && ReadCache(cachePath, *atlas) && (!file.mFromMod || MSDF_CheckCookedAtlas(*atlas, options))) {
-        gpg::Logf("MSDF: %s%s from the cache, %zu glyphs", kind, path, atlas->mGlyphs.size());
+        scfa::Logf("MSDF: %s%s from the cache, %zu glyphs", kind, path, atlas->mGlyphs.size());
         return atlas;
       }
 
       const std::filesystem::path markerPath = CookingPath(cachePath);
       if (file.mFromMod) {
         if (FontCacheBytes(cachePath.parent_path()) > kMaxFontCacheBytes) {
-          gpg::Warnf("MSDF: mod font %s not cooked: the font cache is full", path);
+          scfa::Warnf("MSDF: mod font %s not cooked: the font cache is full", path);
           return nullptr;
         }
         if (!MarkCooking(markerPath)) {
           error = "the game closed while cooking it, more than once";
-          gpg::Warnf("MSDF: mod font %s refused: %s", path, error.c_str());
+          scfa::Warnf("MSDF: mod font %s refused: %s", path, error.c_str());
           RememberRefusal(RefusalPath(cachePath), error);
           ClearCooking(markerPath);
           return nullptr;
@@ -303,12 +301,12 @@ namespace moho
       const auto finishWithout = [&](const MsdfCookPlan& plan) -> std::shared_ptr<const SMsdfFontAtlas> {
         ClearCooking(markerPath);
         if (plan.TimedOut()) {
-          gpg::Warnf("MSDF: %s%s not cooked this time: %s", kind, path, error.c_str());
+          scfa::Warnf("MSDF: %s%s not cooked this time: %s", kind, path, error.c_str());
         } else if (file.mFromMod) {
-          gpg::Warnf("MSDF: mod font %s refused: %s", path, error.c_str());
+          scfa::Warnf("MSDF: mod font %s refused: %s", path, error.c_str());
           RememberRefusal(RefusalPath(cachePath), error);
         } else {
-          gpg::Warnf("MSDF: can't cook %s: %s", path, error.c_str());
+          scfa::Warnf("MSDF: can't cook %s: %s", path, error.c_str());
         }
         return nullptr;
       };
@@ -325,7 +323,7 @@ namespace moho
         cookedOnGpu = onGpu.has_value();
         if (!cookedOnGpu) {
           error = onGpu.error();
-          gpg::Warnf("MSDF: %s%s cooks on the CPU instead of the GPU: %s", kind, path, error.c_str());
+          scfa::Warnf("MSDF: %s%s cooks on the CPU instead of the GPU: %s", kind, path, error.c_str());
         }
       }
       if (!cookedOnGpu) {
@@ -351,7 +349,7 @@ namespace moho
         }
       }
       ClearCooking(markerPath);
-      gpg::Logf(
+      scfa::Logf(
         "MSDF: cooked %s%s on the %s, %zu glyphs, %u missing, %dx%d, %lld ms",
         kind,
         path,
@@ -450,17 +448,17 @@ namespace moho
   {
     const char* const shownPath = path != nullptr ? path : "";
     if (!ren_ModFonts) {
-      gpg::Warnf("MSDF: mod font %s refused: ren_ModFonts is off", shownPath);
+      scfa::Warnf("MSDF: mod font %s refused: ren_ModFonts is off", shownPath);
       return {};
     }
     if (auto checked = MSDF_CheckFontStructure(fontBytes, byteCount); !checked) {
-      gpg::Warnf("MSDF: mod font %s refused: %s", shownPath, checked.error().c_str());
+      scfa::Warnf("MSDF: mod font %s refused: %s", shownPath, checked.error().c_str());
       return {};
     }
 
-    gpg::SHA256 hash;
+    scfa::SHA256 hash;
     hash.Update(fontBytes, byteCount);
-    const gpg::SHA256::Digest digest = hash.Snapshot();
+    const scfa::SHA256::Digest digest = hash.Snapshot();
     std::string family = "mod:";
     for (std::size_t i = 0; i < 16u; ++i) {
       char pair[3] = {};
@@ -477,7 +475,7 @@ namespace moho
     // A font refused on an earlier start or a moment ago answers nil, not a name that never draws.
     std::error_code error;
     if (std::filesystem::exists(RefusalPath(MakeCachePath(*file, MSDF_MakeModCookOptions(kCookThreads))), error)) {
-      gpg::Warnf("MSDF: mod font %s stays refused", shownPath);
+      scfa::Warnf("MSDF: mod font %s stays refused", shownPath);
       return {};
     }
 
@@ -487,7 +485,7 @@ namespace moho
       return family;
     }
     if (registry.mModFonts >= kMaxModFontsPerSession) {
-      gpg::Warnf("MSDF: mod font %s refused: over the limit of %zu fonts", shownPath, kMaxModFontsPerSession);
+      scfa::Warnf("MSDF: mod font %s refused: over the limit of %zu fonts", shownPath, kMaxModFontsPerSession);
       return {};
     }
     ++registry.mModFonts;

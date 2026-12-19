@@ -27,8 +27,8 @@
 #include "editor/ui/EdFonts.h"
 #include "editor/ui/EdHelp.h"
 #include "editor/ui/EdImGuiRenderer.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/backends/common/ImageCodec.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "legacy/containers/String.h"
@@ -256,7 +256,7 @@ namespace scfa::editor
     const auto result =
       reinterpret_cast<std::intptr_t>(::ShellExecuteW(nullptr, L"open", link.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
     if (result <= 32) {
-      gpg::Warnf(
+      scfa::Warnf(
         "editor: couldn't open %s in the browser (ShellExecute %lld, error %lu)",
         url.c_str(),
         static_cast<long long>(result),
@@ -265,7 +265,7 @@ namespace scfa::editor
       mLinkFailed = true;
       return false;
     }
-    gpg::Logf("editor: opened %s in the browser", url.c_str());
+    scfa::Logf("editor: opened %s in the browser", url.c_str());
     return true;
   }
 
@@ -277,7 +277,7 @@ namespace scfa::editor
     , mDocument(document)
   {
     SetFafLog([](const char* const line) {
-      gpg::Logf("%s", line);
+      scfa::Logf("%s", line);
     });
   }
 
@@ -379,17 +379,17 @@ namespace scfa::editor
   )
   {
     details.pictureAsked = true;
-    gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+    scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
     const std::string image = codec != nullptr ? PreviewPictureOf(ReadPreviewRecord(details.scmap)) : std::string();
     if (image.empty()) {
       return;
     }
-    gpg::gal::imaging::DecodeOptions options;
+    scfa::gal::imaging::DecodeOptions options;
     options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
     options.width = kPicture;
     options.height = kPicture;
     options.mipLevels = 1;
-    gpg::gal::imaging::Image decoded;
+    scfa::gal::imaging::Image decoded;
     if (
       FAILED(codec->Decode(image.data(), image.size(), options, decoded)) || decoded.subresources.empty() ||
       decoded.format != DXGI_FORMAT_B8G8R8A8_UNORM
@@ -453,7 +453,7 @@ namespace scfa::editor
   {
     const auto refuse = [&](const std::string& why) {
       mStatus = why;
-      gpg::Warnf("editor: open from a folder: %s", why.c_str());
+      scfa::Warnf("editor: open from a folder: %s", why.c_str());
     };
     const std::filesystem::path folder = scenarioFile.parent_path();
     const std::string file = scenarioFile.filename().string();
@@ -519,7 +519,7 @@ namespace scfa::editor
       refuse("mounted " + folder.string() + " as /maps/" + mount + ", but the game doesn't list a map there");
       return;
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor: open from a folder: %s mounted as /maps/%s; opening %s",
       folder.string().c_str(),
       mount.c_str(),
@@ -537,21 +537,21 @@ namespace scfa::editor
     const auto parsed = ParseVaultMapName(name);
     if (!parsed) {
       mStatus = parsed.error();
-      gpg::Warnf("editor: vault: %s", parsed.error().c_str());
+      scfa::Warnf("editor: vault: %s", parsed.error().c_str());
       return;
     }
     const VaultMapName& map = *parsed;
     // Already listed: open it. On disk but not mounted (downloaded earlier, the game not restarted): mount it.
     if (const std::string listed = ListedScenario(map.folder); !listed.empty()) {
       mStatus = map.folder + " is already here; opened";
-      gpg::Logf("editor: vault: %s is already in /maps; opening %s", map.folder.c_str(), listed.c_str());
+      scfa::Logf("editor: vault: %s is already in /maps; opening %s", map.folder.c_str(), listed.c_str());
       OpenMap(listed);
       return;
     }
     const std::filesystem::path maps = mDocument.VaultFolder() / "maps";
     if (mDownload.Start(map, maps)) {
       mStatus.clear();
-      gpg::Logf("editor: vault: downloading %s into %s", map.url.c_str(), maps.string().c_str());
+      scfa::Logf("editor: vault: downloading %s into %s", map.url.c_str(), maps.string().c_str());
     }
   }
 
@@ -850,14 +850,14 @@ namespace scfa::editor
     if (bytes.size() <= 1) {
       mVaultNoPicture.insert(url);
     }
-    gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+    scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
     if (codec != nullptr && bytes.size() > 1) {
-      gpg::gal::imaging::DecodeOptions options;
+      scfa::gal::imaging::DecodeOptions options;
       options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
       options.width = kPicture * 2;
       options.height = kPicture * 2;
       options.mipLevels = 1;
-      gpg::gal::imaging::Image decoded;
+      scfa::gal::imaging::Image decoded;
       if (
         SUCCEEDED(codec->Decode(bytes.data(), bytes.size(), options, decoded)) && !decoded.subresources.empty() &&
         decoded.format == DXGI_FORMAT_B8G8R8A8_UNORM
@@ -930,7 +930,7 @@ namespace scfa::editor
     if (int pages = 0; mFaf.TakeResults(mFound, pages)) {
       mSearchPages = pages;
       mSearchedOnce = true;
-      gpg::Logf(
+      scfa::Logf(
         "editor: vault search %s (sort %s%s) page %d of %d: %zu maps%s%s",
         VaultQueryFilter(Query()).c_str(),
         mFilters.descending ? "-" : "",
@@ -942,7 +942,7 @@ namespace scfa::editor
         mFaf.Message().c_str()
       );
       for (std::size_t i = 0; i < mFound.size() && i < 5; ++i) {
-        gpg::Logf(
+        scfa::Logf(
           "editor:   %s (%s), %d players, %d x %d, v%s, %d games%s",
           mFound[i].name.c_str(),
           mFound[i].folder.c_str(),
@@ -963,13 +963,13 @@ namespace scfa::editor
     }
     if (mDownload.GetState() == EdVaultDownload::State::Failed) {
       mStatus = mDownload.Message();
-      gpg::Warnf("editor: vault: %s", mStatus.c_str());
+      scfa::Warnf("editor: vault: %s", mStatus.c_str());
       mDownload.Reset();
     } else if (mDownload.GetState() == EdVaultDownload::State::Done) {
       const VaultMapName map = mDownload.Map();
       mStatus = mDownload.Message();
       mDownload.Reset();
-      gpg::Logf("editor: vault: %s", mStatus.c_str());
+      scfa::Logf("editor: vault: %s", mStatus.c_str());
       // Mounted as init_faf.lua mounts a vault map, so the game (and Play) finds it now, not only after a restart.
       if (!moho::DISK_MountDirectoryNow(mDownload.Folder(), ("/maps/" + map.folder).c_str())) {
         mStatus += "; the game lists it from its next start";
@@ -979,12 +979,12 @@ namespace scfa::editor
       const std::string scenario = ListedScenario(map.folder);
       if (scenario.empty()) {
         mStatus += "; but the game doesn't list it (see the log)";
-        gpg::Warnf(
+        scfa::Warnf(
           "editor: vault: %s mounted, but no _scenario.lua in /maps/%s", map.folder.c_str(), map.folder.c_str()
         );
         return;
       }
-      gpg::Logf("editor: vault: %s mounted; opening %s", map.folder.c_str(), scenario.c_str());
+      scfa::Logf("editor: vault: %s mounted; opening %s", map.folder.c_str(), scenario.c_str());
       OpenMap(scenario);
     }
   }

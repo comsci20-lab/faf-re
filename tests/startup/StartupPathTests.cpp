@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The path and command-line helpers of moho/misc/StartupHelpers.h: what the VFS, the save and replay folders and the
-// command line run through. Every expectation is read from the retail function at the address named beside it.
+// command line run through.
 
 #include "moho/misc/StartupHelpers.h"
 #include "moho/misc/XFileError.h"
@@ -37,7 +37,8 @@ namespace
   }
 } // namespace
 
-// The extension is what follows the last dot of the last segment (0x00410650); a dot in a folder name doesn't count.
+// The extension is what follows the last dot of the last segment; a dot in a
+// folder name doesn't count.
 TEST(
   StartupPath,
   ExtensionIsInTheLastSegmentOnly
@@ -53,7 +54,8 @@ TEST(
   EXPECT_THROW((void)moho::FILE_Ext(nullptr), moho::XFileError);
 }
 
-// The base is everything after the last '/' or '\\' (0x004111C0); stripping cuts at the base's last dot.
+// The base is everything after the last '/' or '\\'; stripping cuts at the
+// base's last dot.
 TEST(
   StartupPath,
   BaseIsTheLastSegment
@@ -69,7 +71,7 @@ TEST(
   EXPECT_THROW((void)moho::FILE_Base("", false), moho::XFileError);
 }
 
-// A forced extension replaces the one there (0x004108B0); an empty one removes it.
+// A forced extension replaces the one there; an empty one removes it.
 TEST(
   StartupPath,
   ForcedExtensionReplacesTheOneThere
@@ -83,7 +85,7 @@ TEST(
   EXPECT_THROW((void)moho::FILE_ForcedExt("", "lua"), moho::XFileError);
 }
 
-// A suggested extension is added only when the path has none (0x00410760), with one dot.
+// A suggested extension is added only when the path has none, with one dot.
 TEST(
   StartupPath,
   SuggestedExtensionOnlyFillsAGap
@@ -96,8 +98,7 @@ TEST(
   EXPECT_EQ(Str(moho::FILE_SuggestedExt("save", "")), "save");
 }
 
-// Retail's FILE_SuggestedExt (0x004107A1), FILE_HasDrive (0x0040FDEA) and FILE_HasUNC (0x0040FEDA) throw
-// "Null argument." for an empty path; ours return an empty string or false. Left as a known difference.
+// Left as a known difference.
 TEST(
   StartupPath,
   DISABLED_EmptyPathThrowsLikeRetail
@@ -108,8 +109,7 @@ TEST(
   EXPECT_THROW((void)moho::FILE_HasUNC(""), moho::XFileError);
 }
 
-// Drive, UNC, local and absolute: 0x0040FDC0, 0x0040FEB0, 0x0040FA50, 0x0040FD60. GetDrive counts from A=1
-// (0x0040FAF0).
+// GetDrive counts from A=1.
 TEST(
   StartupPath,
   PathKindsAreReadFromTheFirstCharacters
@@ -146,8 +146,9 @@ TEST(
   EXPECT_THROW((void)moho::GetDrive(""), moho::XFileError);
 }
 
-// Collapsing (0x004115A0): separators become '/', "." goes, ".." takes the previous segment. A ".." with nothing to
-// take stays and clears `success`, except at an absolute root, where it is dropped.
+// Collapsing: separators become '/', "." goes, ".." takes the previous segment. A
+// ".." with nothing to take stays and clears `success`, except at an absolute root,
+// where it is dropped.
 TEST(
   StartupPath,
   CollapseResolvesDotSegments
@@ -175,8 +176,9 @@ TEST(
   EXPECT_THROW((void)Collapse(""), moho::XFileError);
 }
 
-// Resolving a path against a base folder (0x0040FFC0): the base must be absolute, a trailing '/' on either goes, an
-// absolute path keeps the base's drive, and a drive or UNC path is returned as it is.
+// Resolving a path against a base folder: the base must be absolute, a trailing '/'
+// on either goes, an absolute path keeps the base's drive, and a drive or UNC path is
+// returned as it is.
 TEST(
   StartupPath,
   MakeAbsoluteJoinsWithTheBase
@@ -191,7 +193,6 @@ TEST(
   EXPECT_EQ(MakeAbsolute("//srv/other", "//srv/share"), "//srv/other");
 }
 
-// The four combinations retail rejects (0x004101EE, 0x0041026D, 0x004102E9, 0x0041036F), and empty arguments.
 TEST(
   StartupPath,
   MakeAbsoluteRejectsMismatchedBases
@@ -205,8 +206,9 @@ TEST(
   EXPECT_THROW((void)MakeAbsolute("x", ""), moho::XFileError);
 }
 
-// The folder part (0x00410A10): up to the last '/', but only when a dot follows it (a file name); a path without one
-// is taken as a folder already and loses only a trailing '/'. A drive root keeps its '/'.
+// The folder part: up to the last '/', but only when a dot follows it (a file name); a
+// path without one is taken as a folder already and loses only a trailing '/'. A drive
+// root keeps its '/'.
 TEST(
   StartupPath,
   DirPrefixTreatsADotlessLeafAsAFolder
@@ -223,8 +225,8 @@ TEST(
   EXPECT_THROW((void)moho::FILE_DirPrefix(""), moho::XFileError);
 }
 
-// The folder of a file named by its system path (0x00410C60), as InternalSaveGame makes its save's folder: a drive or
-// UNC path keeps its own, and a path of the game's own ('/' and no drive) is refused (0x00410D10). Engine addition: on
+// The folder of a file named by its system path, as InternalSaveGame makes its save's folder: a drive or UNC path
+// keeps its own, and a path of the game's own ('/' and no drive) is refused. Added in our engine implementation: on
 // POSIX a system path starts with '/' and has no drive, as the Linux client's save path does (the documents folder,
 // then the folders USER_GetAppDocDir joins with backslashes).
 TEST(
@@ -246,23 +248,24 @@ TEST(
   EXPECT_THROW((void)moho::FILE_Dir(""), moho::XFileError);
 }
 
-// The errno texts (0x00411A20, byte table at 0x00411AC4).
+// The errno texts.
 TEST(
   StartupPath,
   ErrnoTexts
 )
 {
-  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(2)), "File not found");
-  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(13)), "Access denied");
-  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(17)), "Path already exists");
-  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(22)), "Invalid characters in file name");
-  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(24)), "Too many open files.");
+  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(2)), "File not there");
+  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(13)), "No permission");
+  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(17)), "Path already in use");
+  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(22)), "Illegal characters in file name");
+  EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(24)), "Open file limit hit.");
   for (const int other : {0, 1, 3, 12, 14, 23, 25, -1}) {
-    EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(other)), "Unknown disk error") << other;
+    EXPECT_EQ(Str(moho::FILE_GetErrorFromErrno(other)), "Unknown disk fault") << other;
   }
 }
 
-// A bare map name becomes its scenario file (0x008CE220); anything with a separator is taken as a path already.
+// A bare map name becomes its scenario file; anything with a separator is taken
+// as a path already.
 TEST(
   StartupPath,
   MapNameBecomesItsScenarioFile
@@ -274,7 +277,7 @@ TEST(
   EXPECT_EQ(Str(moho::FindMapScenario("")), "");
 }
 
-// "width,height,fps" (0x008CD6C0: tokens on ',' at 0xE16724, atoi each); anything but three tokens is refused.
+// "width,height,fps" (atoi each); anything but three tokens is refused.
 TEST(
   StartupPath,
   ResolutionTripleNeedsThreeFields

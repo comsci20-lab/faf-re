@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #255, #407): the shell's string: built from wide text, read back with
-// c_str(). See defs.h.
+// Added in our engine implementation (issues #255, #407): the shell's string: built from wide
+// text, read back with c_str(). See defs.h.
 
 #include <string>
 

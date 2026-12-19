@@ -13,7 +13,7 @@
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 
-// Engine addition (plan WP10.7), not in the binary: a server-mode player's sim-speed limit. In a lockstep game each
+// Added in our engine implementation (plan WP10.7): a server-mode player's sim-speed limit. In a lockstep game each
 // client times its sim beats, turns the median into a speed step (`RATE_GameRateToSpeed`: floor(10 log10(rate)),
 // rate 1.0 = ten beats a second) and publishes it (`CLIMSG_IntParam`); the game runs at the lowest
 // (`CClientManagerImpl:: GetSimRate`). A server-mode client runs no sim; the work it does per beat is applying the
@@ -29,8 +29,7 @@ namespace scfa::remote
 
   /**
    * The speed step a beat costing `beatMs` allows, rounded down as lockstep's is (floor(10 log10(rate))); nothing costs
-   * nothing (the top). Step s needs a rate of 10^(s/10): a decade's power times one of its ten steps, from a table, so
-   * no host libm call reaches the objects the libm gate checks (WPL.13) and the decade steps are exact.
+   * nothing (the top).
    */
   [[nodiscard]] inline int SpeedLimitOfBeatMs(
     const double beatMs
@@ -92,9 +91,8 @@ namespace scfa::remote
     }
 
     /**
-     * Called once a view, after `Add`: the limit to report now, once it differs from the last one reported and has
-     * held for a whole window of views (a machine near a step's edge would otherwise flip between two every few
-     * views); nothing otherwise.
+     * Called once a view, after `Add`: the limit to report now, once it differs from the last one reported and has held
+     * for a whole window of views (a machine near a step's edge would otherwise flip between two every few views).
      */
     [[nodiscard]] std::optional<int> Settled()
     {

@@ -11,8 +11,7 @@ set(SCFA_PCH "ENGINE" CACHE STRING "Precompiled header for the engine's sources:
 set_property(CACHE SCFA_PCH PROPERTY STRINGS OFF STD ENGINE)
 
 function(scfa_precompile target)
-  # A syntax-only build (the Layout check) writes no files, so it has no header to share.
-  if(SCFA_PCH STREQUAL "OFF" OR SCFA_SYNTAX_ONLY)
+  if(SCFA_PCH STREQUAL "OFF")
     return()
   endif()
   set(_headers
@@ -20,10 +19,10 @@ function(scfa_precompile target)
     <limits> <new> <stdexcept> <string> <typeinfo> <vector>)
   if(SCFA_PCH STREQUAL "ENGINE")
     list(APPEND _headers
-      "${PROJECT_SOURCE_DIR}/src/gpg/core/reflection/Reflection.h"
-      "${PROJECT_SOURCE_DIR}/src/gpg/core/containers/String.h"
-      "${PROJECT_SOURCE_DIR}/src/gpg/core/utils/Global.h"
-      "${PROJECT_SOURCE_DIR}/src/gpg/core/utils/Logging.h")
+      "${PROJECT_SOURCE_DIR}/src/scfa/core/reflection/Reflection.h"
+      "${PROJECT_SOURCE_DIR}/src/scfa/core/containers/String.h"
+      "${PROJECT_SOURCE_DIR}/src/scfa/core/utils/Global.h"
+      "${PROJECT_SOURCE_DIR}/src/scfa/core/utils/Logging.h")
   endif()
   foreach(_header IN LISTS _headers)
     target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${_header}>")

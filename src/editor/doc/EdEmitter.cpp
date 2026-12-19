@@ -14,7 +14,6 @@ namespace scfa::editor
 {
   namespace
   {
-    // Retail's kEmitterCurveEditors (src/moho/app/WEmitterEditor.cpp), in the file's curve order.
     const EmitterCurveInfo kCurves[kEmitterCurveCount] = {
       {"XDirectionCurve", "Direction, Rate, Lifetime", "X Direction", -1.0f, 1.0f, 0.0f, 0.0f},
       {"YDirectionCurve", "", "Y Direction", -1.0f, 1.0f, 0.5f, 0.0f},
@@ -134,7 +133,7 @@ namespace scfa::editor
         const bool paren = Eat('(');
         Skip();
         if (!ParseValue(out) || out.kind != Value::Kind::Table) {
-          return Fail(mError.empty() ? "expected a table" : mError);
+          return Fail(mError.empty() ? "a table was expected" : mError);
         }
         Skip();
         if (paren && !Eat(')')) {
@@ -195,7 +194,7 @@ namespace scfa::editor
         Skip();
         out.begin = mAt;
         if (mAt >= mText.size()) {
-          mError = "unexpected end of file";
+          mError = "end of file reached unexpectedly";
           return false;
         }
         const char c = mText[mAt];
@@ -271,7 +270,7 @@ namespace scfa::editor
             out.text += mText[mAt++];
           }
           if (!Eat(c)) {
-            mError = "unfinished string";
+            mError = "string not closed";
             return false;
           }
         } else if (c == '[' && mAt + 1 < mText.size() && (mText[mAt + 1] == '[' || mText[mAt + 1] == '=')) {
@@ -289,7 +288,7 @@ namespace scfa::editor
           const std::string close = "]" + std::string(level, '=') + "]";
           const std::size_t end = mText.find(close, at + 1);
           if (end == std::string::npos) {
-            mError = "unfinished long string";
+            mError = "long string not closed";
             return false;
           }
           out.kind = Value::Kind::String;
@@ -944,8 +943,8 @@ namespace scfa::editor
       p.endSize = curve(kEndSize, phase);
       p.rampSelection = curve(kRampSelection, phase);
       p.framerate = curve(kFrameRate, phase);
-      // floor(selection) * (1 / TextureStripcount), for every particle (CEfxEmitter.cpp 0x0065CE00; a ramp-only tag
-      // ignores it).
+      // floor(selection) * (1 / TextureStripcount), for every particle (a
+      // ramp-only tag ignores it).
       p.textureSelection =
         e.textureStripCount > 0.0f ? std::floor(curve(kTextureSelection, phase)) / e.textureStripCount : 0.0f;
       p.angle = curve(kInitialRotation, phase) * 0.017453292f;
@@ -959,7 +958,7 @@ namespace scfa::editor
     const EmitterBlueprint& e
   )
   {
-    // WEmitterEditor::WriteBlueprintScript's (0x00668340) order and formats.
+    // WEmitterEditor::WriteBlueprintScript's order and formats.
     std::string out = "EmitterBlueprint {\n";
     Append(out, "\tBlueprintId = '%s',\n", e.blueprintId.c_str());
     Append(out, "\tLifetime = %.2f,\n", static_cast<double>(e.lifetime));

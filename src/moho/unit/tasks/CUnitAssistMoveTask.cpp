@@ -9,10 +9,10 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/ai/IAiTransport.h"
 #include "moho/entity/Entity.h"
@@ -30,6 +30,7 @@
 #include "moho/unit/tasks/CUnitLoadUnits.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
 #include "moho/unit/tasks/CUnitUnloadUnits.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -46,7 +47,7 @@ namespace
   }
 
   [[nodiscard]] bool IsZeroVector(
-    const Wm3::Vector3f& value
+    const moho::math::Vector3f& value
   ) noexcept
   {
     return value.x == 0.0f && value.y == 0.0f && value.z == 0.0f;
@@ -63,7 +64,7 @@ namespace
   }
 
   void ReadBoolIntoByteLane(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     std::uint8_t& lane
   ) noexcept
   {
@@ -76,12 +77,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitAssistMoveTask::sType = nullptr;
+  scfa::RType* CUnitAssistMoveTask::sType = nullptr;
 
   /**
-   * Address: 0x005F0CF0 (FUN_005F0CF0)
-   *
-   * What it does:
    * Builds one default assist-move task lane with zeroed dispatch/goal state.
    */
   CUnitAssistMoveTask::CUnitAssistMoveTask()
@@ -90,13 +88,9 @@ namespace moho
     , mMoveGoal{}
     , mMoveGoalWorldPosition{0.0f, 0.0f, 0.0f}
     , mHasPathFindingPickupCandidate(0)
-    , mPad65_67{0, 0, 0}
   {}
 
   /**
-   * Address: 0x005F0BC0 (FUN_005F0BC0, Moho::CUnitAssistMoveTask::CUnitAssistMoveTask)
-   *
-   * What it does:
    * Initializes one assist-move task from parent command-task context and
    * cached move-goal payload, then enables `UNITSTATE_AssistMoving`.
    */
@@ -109,7 +103,6 @@ namespace moho
     , mMoveGoal(moveGoal)
     , mMoveGoalWorldPosition{0.0f, 0.0f, 0.0f}
     , mHasPathFindingPickupCandidate(0)
-    , mPad65_67{0, 0, 0}
   {
     if (mUnit == nullptr || mUnit->SimulationRef == nullptr) {
       mTaskState = TASKSTATE_Complete;
@@ -129,18 +122,11 @@ namespace moho
       static_cast<int>(footprint.mSizeZ)
     );
 
-    mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskAssistMoving;
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskAssistMoving);
     mTaskState = (mUnit->AiTransport != nullptr) ? TASKSTATE_Preparing : TASKSTATE_Complete;
   }
 
   /**
-   * Address: 0x005F0D40 (FUN_005F0D40, Moho::CUnitAssistMoveTask::~CUnitAssistMoveTask)
-   * Address: 0x005F0CD0 (FUN_005F0CD0, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Clears assist-move unit state and loaded-unit command queues, then
    * unreserves transport unattached slots.
    */
@@ -150,7 +136,7 @@ namespace moho
       return;
     }
 
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskAssistMoving;
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskAssistMoving);
 
     IAiTransport* const transport = mUnit->AiTransport;
     if (transport == nullptr) {
@@ -172,9 +158,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F1060 (FUN_005F1060, Moho::CUnitAssistMoveTask::GetEntitiesAlreadyAtLoc)
-   *
-   * What it does:
    * Builds one candidate set of loadable allied mobile land units near
    * this assist task's context and writes filtered results into `outUnits`.
    */
@@ -212,7 +195,7 @@ namespace moho
     EntitySetTemplate<Unit> allMobileLandUnits{};
     (void)mUnit->ArmyRef->GetUnits(&allMobileLandUnits, &mobileLandCategory);
 
-    Wm3::Vector3f maxDistancePosition{0.0f, 0.0f, 0.0f};
+    moho::math::Vector3f maxDistancePosition{0.0f, 0.0f, 0.0f};
     float maxDistanceScore = 0.0f;
 
     CUnitCommand* const ownerCommand = ResolveCurrentCommand(mUnit);
@@ -265,18 +248,18 @@ namespace moho
         continue;
       }
 
-      // 0x005F12C1..0x005F12CA: the "add" goes back into the set being
-      // walked (the one `GetUnits` filled), so it never changes anything.
+      // The "add" goes back into the set being walked (the one `GetUnits`
+      // filled), so it never changes anything.
       (void)allMobileLandUnits.Add(candidate);
 
-      const Wm3::Vector3f& candidatePosition = candidate->GetPosition();
-      const Wm3::Vector3f candidateGoalPosition = candidateNavigator->GetGoalPos();
+      const moho::math::Vector3f& candidatePosition = candidate->GetPosition();
+      const moho::math::Vector3f candidateGoalPosition = candidateNavigator->GetGoalPos();
 
       const float goalDx = candidateGoalPosition.x - candidatePosition.x;
       const float goalDz = candidateGoalPosition.z - candidatePosition.z;
       const float goalDistance = static_cast<float>(std::sqrt((goalDx * goalDx) + (goalDz * goalDz)));
 
-      const Wm3::Vector3f& ownerPosition = mUnit->GetPosition();
+      const moho::math::Vector3f& ownerPosition = mUnit->GetPosition();
       const float ownerDx = ownerPosition.x - candidatePosition.x;
       const float ownerDz = ownerPosition.z - candidatePosition.z;
       const float ownerDistance = static_cast<float>(std::sqrt((ownerDx * ownerDx) + (ownerDz * ownerDz)));
@@ -289,12 +272,10 @@ namespace moho
     }
 
     if (!IsZeroVector(maxDistancePosition)) {
-      // 0x005F13CE..0x005F148B walks the whole army mobile-land set again --
-      // not only the units that passed the pickup filters above.
       for (Entity* const unitEntry : allMobileLandUnits.mVec) {
         Unit* const candidate = static_cast<Unit*>(unitEntry);
 
-        const Wm3::Vector3f& candidatePosition = candidate->GetPosition();
+        const moho::math::Vector3f& candidatePosition = candidate->GetPosition();
         const float dx = maxDistancePosition.x - candidatePosition.x;
         const float dz = maxDistancePosition.z - candidatePosition.z;
         const float distance = static_cast<float>(std::sqrt((dx * dx) + (dz * dz)));
@@ -308,9 +289,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F14E0 (FUN_005F14E0, Moho::CUnitAssistMoveTask::Wait)
-   *
-   * What it does:
    * Collects eligible pickup units near the assist goal and dispatches
    * load-task or unload-task progression state transitions.
    */
@@ -340,9 +318,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F15D0 (FUN_005F15D0, Moho::CUnitAssistMoveTask::Start)
-   *
-   * What it does:
    * Chooses unload target cell from carried-unit command context and
    * dispatches one `CUnitUnloadUnits` child task.
    */
@@ -406,9 +381,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F1920 (FUN_005F1920, CUnitAssistMoveTask::IssueMoveTaskAndComplete)
-   *
-   * What it does:
    * Dispatches one move task using this assist task's cached goal and
    * parent dispatch lane, then marks this task complete.
    */
@@ -419,9 +391,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F1950 (FUN_005F1950, Moho::CUnitAssistMoveTask::TaskTick)
-   *
-   * What it does:
    * Advances assist-move task state through wait/start/process transitions.
    */
   int CUnitAssistMoveTask::Execute()
@@ -452,9 +421,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F19D0 (FUN_005F19D0, Moho::CUnitAssistMoveTask::operator new)
-   *
-   * What it does:
    * Allocates one assist-move task and forwards constructor arguments.
    */
   CUnitAssistMoveTask* CUnitAssistMoveTask::Create(
@@ -480,59 +446,53 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F1F30 (FUN_005F1F30, CUnitAssistMoveTask serializer load callback body)
-   *
-   * What it does:
    * Deserializes base command-task, dispatch pointer, move-goal payload,
    * goal world-position vector, and pathfinding-candidate flag.
    */
   void CUnitAssistMoveTask::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     int,
-    const gpg::RRef&
+    const scfa::RRef&
   )
   {
     if (archive == nullptr || static_cast<const void*>(this) == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
 
-    gpg::RRef dispatchTaskRef{};
+    scfa::RRef dispatchTaskRef{};
     archive->ReadPointer(&mDispatchTask, &dispatchTaskRef);
 
-    archive->Read(gpg::RTypeOf<moho::SNavGoal>(), &mMoveGoal, ownerRef);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &mMoveGoalWorldPosition, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::SNavGoal>(), &mMoveGoal, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &mMoveGoalWorldPosition, ownerRef);
     ReadBoolIntoByteLane(archive, mHasPathFindingPickupCandidate);
   }
 
   /**
-   * Address: 0x005F2010 (FUN_005F2010, CUnitAssistMoveTask serializer save callback body)
-   *
-   * What it does:
    * Serializes base command-task, dispatch pointer, move-goal payload,
    * goal world-position vector, and pathfinding-candidate flag.
    */
   void CUnitAssistMoveTask::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     int,
-    const gpg::RRef&
+    const scfa::RRef&
   ) const
   {
     if (archive == nullptr || static_cast<const void*>(this) == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
 
-    gpg::RRef dispatchTaskRef{};
-    (void)gpg::RRef_CCommandTask(&dispatchTaskRef, mDispatchTask);
-    gpg::WriteRawPointer(archive, dispatchTaskRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    scfa::RRef dispatchTaskRef{};
+    (void)scfa::RRef_CCommandTask(&dispatchTaskRef, mDispatchTask);
+    scfa::WriteRawPointer(archive, dispatchTaskRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    archive->Write(gpg::RTypeOf<moho::SNavGoal>(), &mMoveGoal, ownerRef);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &mMoveGoalWorldPosition, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::SNavGoal>(), &mMoveGoal, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &mMoveGoalWorldPosition, ownerRef);
     archive->WriteBool(mHasPathFindingPickupCandidate != 0u);
   }
 
@@ -546,30 +506,18 @@ namespace
 {
 } // namespace
 
-namespace gpg
+namespace scfa
 {
 
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitAssistMoveTask>`, vtable 0x00E1F538.
-   *
-   * Address: 0x00BCF270 (FUN_00BCF270 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF8FF0 (FUN_00BF8FF0 -- the global's destructor.)
-   * Address: 0x005F1D20 (FUN_005F1D20 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005F1D70 (FUN_005F1D70 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005F1A70 (FUN_005F1A70 -- `Init`.)
-   * Address: 0x005F0B00 (FUN_005F0B00 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005F0B10 (FUN_005F0B10 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitAssistMoveTaskSerializer : gpg::SerSaveLoadHelper<CUnitAssistMoveTask>
+  struct CUnitAssistMoveTaskSerializer : scfa::SerSaveLoadHelper<CUnitAssistMoveTask>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B0984 -- process-global `CUnitAssistMoveTaskSerializer` singleton.
   moho::CUnitAssistMoveTaskSerializer gCUnitAssistMoveTaskSerializer;
 } // namespace

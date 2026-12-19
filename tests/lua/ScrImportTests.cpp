@@ -7,8 +7,7 @@
 // strict-globals check raises, and the import of /lua/formations.lua fails. The failed import came
 // back as a LuaObject with no state. FORMATION_GetNumScripts guards with IsNil(), which is false for
 // such an object, so the GetByName after it threw LuaAssertion("m_state") through the mouse handler
-// and ended the game. Retail's SCR_Import (0x004D3250) answers a nil object bound to the state
-// (0x00908970), FORMATION_GetNumScripts (0x00575A30) sees IsNil() and answers 0.
+// and ended the game.
 
 #include <gtest/gtest.h>
 

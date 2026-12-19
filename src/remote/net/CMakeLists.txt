@@ -3,10 +3,6 @@
 # every build has it: the dedicated server on Linux, and the client for links between our
 # engines (issue #240). Tests: tests/remote/net (scfa_netchannel_tests).
 
-if(NOT TARGET scfa_monocypher)
-  return()  # cmake/deps/monocypher said why
-endif()
-
 add_library(scfa_netchannel STATIC
   Datagram.cpp
   DatagramCipher.cpp

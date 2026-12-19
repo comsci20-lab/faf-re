@@ -7,7 +7,7 @@
 #include <cctype>
 #include <cstdlib>
 
-// Engine addition, dedicated server: see RestListener.h.
+// Added in our engine implementation, dedicated server: see RestListener.h.
 
 namespace scfa::server
 {

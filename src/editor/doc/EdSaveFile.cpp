@@ -175,7 +175,7 @@ namespace scfa::editor
         }
         at = SkipSpace(text, at + 1);
         if (at >= text.size() || text[at] != '{') {
-          return std::unexpected("'" + entry.name + "' is not a table");
+          return std::unexpected("'" + entry.name + "' is no table");
         }
         const std::size_t entryClose = MatchBracket(text, at);
         if (entryClose == std::string::npos || entryClose > close) {

@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// FAF addition: what DeviceVulkan::CreateSwapChain makes a swap chain with (VulkanSwapChain.h), on a desktop
-// surface and on surfaces as Android's are.
-#include "gpg/gal/backends/vulkan/VulkanSwapChain.h"
+// Added in our engine implementation: what DeviceVulkan::CreateSwapChain makes a swap chain with
+// (VulkanSwapChain.h), on a desktop surface and on surfaces as Android's are.
+#include "scfa/gal/backends/vulkan/VulkanSwapChain.h"
 
 #include <vector>
 
@@ -10,7 +10,7 @@
 
 namespace
 {
-  using namespace gpg::gal::vulkan;
+  using namespace scfa::gal::vulkan;
 
   constexpr VkColorSpaceKHR kSrgb = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 
@@ -183,6 +183,23 @@ TEST(
   extent = SwapChainExtent(minimised, 1280U, 720U);
   EXPECT_EQ(extent.width, 0U);
   EXPECT_EQ(extent.height, 0U);
+}
+
+TEST(
+  VulkanSwapChain,
+  AHeadOfItsOwnHasTheSizeAskedForWhileTheSurfaceLagsBehind
+)
+{
+  // A tablet's window grew as its system bars went, and its surface still tells the size from before.
+  constexpr VkSurfaceTransformFlagBitsKHR identity = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+  constexpr VkExtent2D asked{2560U, 1536U};
+  const VkExtent2D surface = SwapChainExtent(Sized(identity, {2560U, 1341U}), asked.width, asked.height);
+  const VkExtent2D own = HeadExtent(true, asked, surface);
+  EXPECT_EQ(own.width, 2560U);
+  EXPECT_EQ(own.height, 1536U);
+  const VkExtent2D direct = HeadExtent(false, asked, surface);
+  EXPECT_EQ(direct.width, 2560U);
+  EXPECT_EQ(direct.height, 1341U) << "a head that draws into the window's images has their size";
 }
 
 TEST(

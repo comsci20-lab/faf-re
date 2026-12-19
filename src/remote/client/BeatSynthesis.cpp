@@ -6,7 +6,7 @@
 #include <cmath>
 #include <unordered_set>
 
-// Engine addition, server mode: see BeatSynthesis.h.
+// Added in our engine implementation, server mode: see BeatSynthesis.h.
 
 namespace scfa::remote::client
 {

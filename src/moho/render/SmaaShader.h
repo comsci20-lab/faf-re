@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_Fxaa 2` (SmaaRenderer): SMAA 1x (Jimenez et al. 2012) in three passes over a copy of the finished world
 // image, through the GPU-driven program model of GpuDriven.h (Direct3D 11, 12 and Vulkan): one full-screen triangle

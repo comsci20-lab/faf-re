@@ -3,7 +3,7 @@
 // The network layer's small parts without a socket: moho/net/Common.h (the ping statistics, the names of player
 // states and protocols, dotted addresses), the peer features announcement and rejoin bookkeeping
 // (moho/net/PeerFeatures.h, issue #285) and the seat key that proves a rejoining player (moho/net/RejoinKey.h,
-// issue #275). Expectations for recovered functions are read from the retail function at the address named.
+// issue #275).
 
 #include "moho/net/CHostManager.h"
 #include "moho/net/CMessage.h"
@@ -19,6 +19,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <set>
 #include <stdexcept>
 #include <string>
 
@@ -41,9 +42,10 @@ namespace
   }
 } // namespace
 
-// The ping ring (0x0048BEC0): 25 slots with one kept free, so it holds the newest 24 samples; Append returns 1 on
-// the write that wraps the ring. Median and jitter (0x0048BF00, 0x0048BF60) sort the held samples and take the
-// element at count / 2; jitter first takes each sample's distance from the center.
+// The ping ring: 25 slots with one kept free, so it holds the newest 24 samples;
+// Append returns 1 on the write that wraps the ring. Median and jitter sort the
+// held samples and take the element at count / 2; jitter first takes each sample's
+// distance from the center.
 TEST(
   NetCore,
   PingRingKeepsTheNewest24AndTakesTheMiddleElement
@@ -72,7 +74,7 @@ TEST(
   EXPECT_EQ(even.Jitter(25.0f), 15.0f); // 15 5 5 15 sorted 5 5 15 15, element 2
 }
 
-// The player state names (table at 0x00DFEB14); a value past them prints as a number (0x007C0560).
+// The player state names; a value past them prints as a number.
 TEST(
   NetCore,
   PlayerStateNames
@@ -89,7 +91,8 @@ TEST(
   EXPECT_EQ(StateName(static_cast<ENetworkPlayerState>(9)), "9");
 }
 
-// Protocol names both ways (0x0047EC90, 0x0047ED50): case-insensitive on the way in, domain_error for anything else.
+// Protocol names both ways: case-insensitive on the way in, domain_error for
+// anything else.
 TEST(
   NetCore,
   ProtocolNamesRoundTrip
@@ -106,7 +109,7 @@ TEST(
   EXPECT_THROW((void)moho::NET_GetProtocolName(static_cast<ENetProtocolType>(7)), std::domain_error);
 }
 
-// Dotted addresses (0x004801C0 "%d.%d.%d.%d", 0x00480200 folding each token in with acc << 8 | atoi).
+// Dotted addresses.
 TEST(
   NetCore,
   DottedAddressesRoundTrip
@@ -164,6 +167,29 @@ TEST(
   // A name without its NUL (a later format's fields would follow it) stops at the payload's end.
   ASSERT_TRUE(moho::ReadPeerAnnouncement(payload, size - 1u, read));
   EXPECT_EQ(read.build.size(), size - 11u);
+}
+
+// The names the lobby script reads in CLobby.GetPeers' `features`: one per known bit, none for a bit this build
+// doesn't know (a later build's).
+TEST(
+  NetCore,
+  PeerFeatureNamesForTheLobbyScript
+)
+{
+  using moho::EPeerFeature;
+  EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::LobbyConnectionTest), "LobbyConnectionTest");
+  EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::SessionSave), "SessionSave");
+  EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::InstantAssist), "InstantAssist");
+  EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::NativeLinks), "NativeLinks");
+  // Every build announces instant assist, so a lobby can tell whose games can play with the option on.
+  EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(EPeerFeature::InstantAssist), 0u);
+  std::set<std::string> names;
+  for (unsigned bit = 0; bit <= static_cast<unsigned>(EPeerFeature::NativeLinks); ++bit) {
+    const char* const name = moho::PeerFeatureName(static_cast<EPeerFeature>(bit));
+    ASSERT_NE(name, nullptr) << bit;
+    EXPECT_TRUE(names.insert(name).second) << name;
+  }
+  EXPECT_EQ(moho::PeerFeatureName(static_cast<EPeerFeature>(63)), nullptr);
 }
 
 TEST(

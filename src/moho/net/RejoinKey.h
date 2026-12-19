@@ -9,7 +9,8 @@
 namespace moho
 {
   /**
-   * Engine addition (issue #275): what proves a client taking a seat back is the player who had it.
+   * Added in our engine implementation (issue #275): what proves a client taking a seat back is the player who
+   * had it.
    *
    * A client makes a key pair when its game starts, keeps the private half in a file only it was told about
    * (`/rejoinkeyfile`, by default in the OS user's temp folder) and gives the public half to its peers. A peer

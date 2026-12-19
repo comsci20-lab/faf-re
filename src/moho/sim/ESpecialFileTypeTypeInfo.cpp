@@ -7,15 +7,12 @@
 #include <cstdint>
 #include <new>
 #include <typeinfo>
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   bool gESpecialFileTypeTypeInfoPreregistered = false;
 
-  /**
-   * Address: 0x00C08940 (FUN_00C08940, atexit destructor of the ESpecialFileTypeTypeInfo object)
-   */
   [[nodiscard]] moho::ESpecialFileTypeTypeInfo* AcquireESpecialFileTypeTypeInfo()
   {
     static moho::ESpecialFileTypeTypeInfo sInstance;
@@ -25,35 +22,23 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x008CA250 (FUN_008CA250, Moho::ESpecialFileTypeTypeInfo::dtr)
-   */
   ESpecialFileTypeTypeInfo::~ESpecialFileTypeTypeInfo() = default;
 
-  /**
-   * Address: 0x008CA240 (FUN_008CA240, Moho::ESpecialFileTypeTypeInfo::GetName)
-   */
   const char* ESpecialFileTypeTypeInfo::GetName() const
   {
     return "ESpecialFileType";
   }
 
-  /**
-   * Address: 0x008CA220 (FUN_008CA220, Moho::ESpecialFileTypeTypeInfo::Init)
-   */
   void ESpecialFileTypeTypeInfo::Init()
   {
     size_ = sizeof(ESpecialFileType);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddEnums(this);
     Finish();
   }
 
-  /**
-   * Address: 0x008CA280 (FUN_008CA280, Moho::ESpecialFileTypeTypeInfo::AddEnums)
-   */
   void ESpecialFileTypeTypeInfo::AddEnums(
-    gpg::REnumType* const typeInfo
+    scfa::REnumType* const typeInfo
   )
   {
     typeInfo->mPrefix = "SFT_";
@@ -62,22 +47,16 @@ namespace moho
     typeInfo->AddEnum(typeInfo->StripPrefix("SFT_CampaignSave"), std::to_underlying(CampaignSave));
   }
 
-  /**
-   * Address: 0x008CA1C0 (FUN_008CA1C0, preregister_ESpecialFileTypeTypeInfo)
-   */
-  gpg::REnumType* preregister_ESpecialFileTypeTypeInfo()
+  scfa::REnumType* preregister_ESpecialFileTypeTypeInfo()
   {
     auto* const typeInfo = AcquireESpecialFileTypeTypeInfo();
     if (!gESpecialFileTypeTypeInfoPreregistered) {
-      gpg::PreRegisterRType(typeid(ESpecialFileType), typeInfo);
+      scfa::PreRegisterRType(typeid(ESpecialFileType), typeInfo);
       gESpecialFileTypeTypeInfoPreregistered = true;
     }
     return typeInfo;
   }
 
-  /**
-   * Address: 0x00BE8C00 (FUN_00BE8C00, register_ESpecialFileTypeTypeInfo)
-   */
   void register_ESpecialFileTypeTypeInfo()
   {
     (void)preregister_ESpecialFileTypeTypeInfo();
@@ -98,13 +77,13 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_ESpecialFileTypeTypeInfo_fc1ecc,
   moho::register_ESpecialFileTypeTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_ESpecialFileTypeTypeInfo_fc1ecc,
   moho::preregister_ESpecialFileTypeTypeInfo
 )

@@ -20,8 +20,7 @@ namespace moho::lights
   }
 
   // One sighting. `kind`: "particle", "trail", "beam", "mesh". `key` names the thing (texture paths, shader, blend
-  // mode). `result` is "ok:<how>" when it became a light and "no:<why>" when it did not. `size` is the sprite size,
-  // beam width or bounding radius; `colour` the texture summary when there is one.
+  // mode). `result` is "ok:<how>" when it became a light and "no:<why>" when it did not.
   void
   CensusNote(const char* kind, const std::string& key, const char* result, float size, const TextureColour* colour);
 

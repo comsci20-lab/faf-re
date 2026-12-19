@@ -11,12 +11,9 @@ namespace
     "InternalCreateHistogram(luaobj,parent) -- For internal use by CreateHistogram()";
 } // namespace
 
-gpg::RType* moho::CMauiHistogram::sType = nullptr;
+scfa::RType* moho::CMauiHistogram::sType = nullptr;
 
 /**
- * Address: 0x00797AD0 (FUN_00797AD0, cfunc_CMauiHistogramSetXIncrement)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiHistogramSetXIncrementL`.
  */
@@ -28,9 +25,6 @@ int moho::cfunc_CMauiHistogramSetXIncrement(
 }
 
 /**
- * Address: 0x00797AF0 (FUN_00797AF0, func_CMauiHistogramSetXIncrement_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiHistogram:SetXIncrement(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiHistogramSetXIncrement_LuaFuncDef()
@@ -47,9 +41,6 @@ moho::CScrLuaInitForm* moho::func_CMauiHistogramSetXIncrement_LuaFuncDef()
 }
 
 /**
- * Address: 0x00797B50 (FUN_00797B50, cfunc_CMauiHistogramSetXIncrementL)
- *
- * What it does:
  * Reads one `CMauiHistogram` plus integer X-increment lane and updates the
  * histogram runtime view.
  */
@@ -73,9 +64,6 @@ int moho::cfunc_CMauiHistogramSetXIncrementL(
 }
 
 /**
- * Address: 0x00797C50 (FUN_00797C50, cfunc_CMauiHistogramSetYIncrement)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiHistogramSetYIncrementL`.
  */
@@ -87,9 +75,6 @@ int moho::cfunc_CMauiHistogramSetYIncrement(
 }
 
 /**
- * Address: 0x00797C70 (FUN_00797C70, func_CMauiHistogramSetYIncrement_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiHistogram:SetYIncrement(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiHistogramSetYIncrement_LuaFuncDef()
@@ -106,9 +91,6 @@ moho::CScrLuaInitForm* moho::func_CMauiHistogramSetYIncrement_LuaFuncDef()
 }
 
 /**
- * Address: 0x00797CD0 (FUN_00797CD0, cfunc_CMauiHistogramSetYIncrementL)
- *
- * What it does:
  * Reads one `CMauiHistogram` plus integer Y-increment lane and updates the
  * histogram runtime view.
  */
@@ -132,9 +114,6 @@ int moho::cfunc_CMauiHistogramSetYIncrementL(
 }
 
 /**
- * Address: 0x00797DD0 (FUN_00797DD0, cfunc_CMauiHistogramSetData)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiHistogramSetDataL`.
  */
@@ -146,9 +125,6 @@ int moho::cfunc_CMauiHistogramSetData(
 }
 
 /**
- * Address: 0x00797DF0 (FUN_00797DF0, func_CMauiHistogramSetData_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiHistogram:SetData(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiHistogramSetData_LuaFuncDef()
@@ -165,9 +141,6 @@ moho::CScrLuaInitForm* moho::func_CMauiHistogramSetData_LuaFuncDef()
 }
 
 /**
- * Address: 0x00797E50 (FUN_00797E50, cfunc_CMauiHistogramSetDataL)
- *
- * What it does:
  * Reads one `CMauiHistogram` plus data table and validates per-entry
  * color/data lanes.
  */
@@ -201,7 +174,7 @@ int moho::cfunc_CMauiHistogramSetDataL(
       }
     }
   } else {
-    gpg::Warnf("Histogram:SetData a table of data!");
+    scfa::Warnf("Histogram:SetData needs a table of data!");
   }
 
   lua_settop(state->m_state, 1);
@@ -209,9 +182,6 @@ int moho::cfunc_CMauiHistogramSetDataL(
 }
 
 /**
- * Address: 0x00797920 (FUN_00797920, cfunc_InternalCreateHistogram)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateHistogramL`.
  */
@@ -223,9 +193,6 @@ int moho::cfunc_InternalCreateHistogram(
 }
 
 /**
- * Address: 0x00797940 (FUN_00797940, func_InternalCreateHistogram_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateHistogram(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateHistogram_LuaFuncDef()
@@ -242,9 +209,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateHistogram_LuaFuncDef()
 }
 
 /**
- * Address: 0x007979A0 (FUN_007979A0, cfunc_InternalCreateHistogramL)
- *
- * What it does:
  * Reads `(luaobj,parent)`, constructs one `CMauiHistogram`, dispatches
  * `OnInit`, and pushes the created control object.
  */
@@ -258,7 +222,6 @@ int moho::cfunc_InternalCreateHistogramL(
   CMauiControl* const parentControl = SCR_FromLua_CMauiControl(parentObject, state);
 
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
-  // Binary: `operator new(0x134)`.
   auto* const histogram = AllocateZeroedUiObject<CMauiHistogram>(0x134u);
   new (histogram) CMauiHistogram(&luaObject, parentControl);
   histogram->DoInit();
@@ -267,9 +230,6 @@ int moho::cfunc_InternalCreateHistogramL(
 }
 
 /**
- * Address: 0x007977A0 (FUN_007977A0, Moho::CMauiHistogram::CMauiHistogram)
- *
- * What it does:
  * Constructs one histogram control from Lua object + parent lanes and
  * initializes histogram runtime counters/state lanes.
  */
@@ -281,21 +241,15 @@ moho::CMauiHistogram::CMauiHistogram(
 {}
 
 /**
- * Address: 0x00797900 (FUN_00797900, Moho::CMauiHistogram::Dump)
- *
- * What it does:
  * Logs base control debug state plus one histogram class banner line.
  */
 void moho::CMauiHistogram::Dump()
 {
   CMauiControl::Dump();
-  gpg::Logf("CMauiHistogram");
+  scfa::Logf("CMauiHistogram");
 }
 
 /**
- * Address: 0x007978F0 (FUN_007978F0, Moho::CMauiHistogram::Draw)
- *
- * What it does:
  * No-op draw lane used by the histogram vtable.
  */
 void moho::CMauiHistogram::DoRender(
@@ -305,27 +259,21 @@ void moho::CMauiHistogram::DoRender(
 {}
 
 /**
- * Address: 0x007975F0 (FUN_007975F0, Moho::CMauiHistogram::GetClass)
- *
- * What it does:
  * Returns the cached reflection descriptor for `CMauiHistogram`, resolved via
  * RTTI on first use.
  */
-gpg::RType* moho::CMauiHistogram::GetClass() const
+scfa::RType* moho::CMauiHistogram::GetClass() const
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CMauiHistogram));
+    sType = scfa::LookupRType(typeid(CMauiHistogram));
   }
   return sType;
 }
 
 /**
- * Address: 0x00797610 (FUN_00797610, Moho::CMauiHistogram::GetDerivedObjectRef)
- *
- * What it does:
  * Packs `{this, GetClass()}` as a reflection reference handle.
  */
-gpg::RRef moho::CMauiHistogram::GetDerivedObjectRef()
+scfa::RRef moho::CMauiHistogram::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }

@@ -4,11 +4,11 @@
 
 #include <algorithm>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/Head.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/Head.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/PostShader.h"
 
@@ -56,36 +56,36 @@ namespace moho
     if (ren_Sharpen <= 0.0f && ren_Grade == 0) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
     if (device != mDevice) {
       *this = PostRenderer();
       mDevice = device;
-      gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+      scfa::gal::DeviceContext* const context = device->GetDeviceContext();
       const bool modern = context != nullptr &&
-        (context->mDeviceType == gpg::gal::DeviceApi::Direct3D11 ||
-         context->mDeviceType == gpg::gal::DeviceApi::Direct3D12 ||
-         context->mDeviceType == gpg::gal::DeviceApi::Vulkan);
-      if (modern && (device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0U) {
-        gpg::gal::GpuProgramDesc desc{};
+        (context->mDeviceType == scfa::gal::DeviceApi::Direct3D11 ||
+         context->mDeviceType == scfa::gal::DeviceApi::Direct3D12 ||
+         context->mDeviceType == scfa::gal::DeviceApi::Vulkan);
+      if (modern && (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U) {
+        scfa::gal::GpuProgramDesc desc{};
         desc.name = "Post";
         desc.source = kPostShaderSource;
         desc.sourceBytes = sizeof(kPostShaderSource) - 1U;
         desc.vertexEntry = "PostVS";
         desc.pixelEntry = "PostPS";
-        desc.blend = gpg::gal::GpuBlend::Opaque;
+        desc.blend = scfa::gal::GpuBlend::Opaque;
         desc.colorWriteMask = 0x07U; // alpha is the glow amount the bloom pass reads
         desc.depthTest = false;
         desc.depthWrite = false;
         desc.cullBackFaces = false;
-        desc.sampler = gpg::gal::GpuSampler::LinearClamp;
+        desc.sampler = scfa::gal::GpuSampler::LinearClamp;
         mProgram = device->CreateGpuProgram(desc);
       }
       mSupported = mProgram != nullptr;
       if (mSupported) {
-        gpg::Logf(
+        scfa::Logf(
           "Post: sharpening and grading available on this renderer (ren_Sharpen %.2f, ren_Grade %d)",
           ren_Sharpen,
           ren_Grade
@@ -96,7 +96,7 @@ namespace moho
   }
 
   void PostRenderer::Render(
-    gpg::gal::RenderTarget& copy,
+    scfa::gal::RenderTarget& copy,
     const int width,
     const int height
   )
@@ -115,7 +115,7 @@ namespace moho
       grade ? std::clamp(ren_GradeContrast, 0.0f, 1.0f) : 0.0f,
       0.0f,
     };
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mProgram.get();
     draw.bindings.constants = constants;
     draw.bindings.constantBytes = sizeof(constants);

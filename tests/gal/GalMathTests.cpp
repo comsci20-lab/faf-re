@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg::gal::Math (gpg/gal/MatrixPortable.cpp), the D3DX matrix helpers without D3DX. The expected
+// scfa::gal::Math (scfa/gal/MatrixPortable.cpp), the D3DX matrix helpers without D3DX. The expected
 // matrices are D3DX's documented layouts (D3DXMatrixRotationX/Y/Z, D3DXMatrixTranslation,
 // D3DXMatrixScaling, D3DXMatrixRotationAxis, D3DXMatrixRotationQuaternion, D3DXMatrixMultiply,
 // D3DXMatrixInverse): row vectors, `out = lhs * rhs`, translation in the fourth row. Where a
@@ -10,11 +10,11 @@
 
 #include <cmath>
 
-#include "gpg/gal/Matrix.h"
+#include "scfa/gal/Matrix.h"
 #include "moho/math/Vector3f.h"
 
-using gpg::gal::Matrix;
-namespace math = gpg::gal::Math;
+using scfa::gal::Matrix;
+namespace math = scfa::gal::Math;
 
 namespace
 {
@@ -122,28 +122,28 @@ TEST(
   Matrix actual{};
 
   math::rotationAxisZ(&expected, angle);
-  const Wm3::Vector3f longZ(0.0f, 0.0f, 2.0f); // not unit length: normalised first
+  const moho::math::Vector3f longZ(0.0f, 0.0f, 2.0f); // not unit length: normalised first
   math::rotationAxis(&actual, &longZ, angle);
   ExpectSame(actual, expected, kTolerance);
 
   math::rotationAxisX(&expected, angle);
-  const Wm3::Vector3f x(1.0f, 0.0f, 0.0f);
+  const moho::math::Vector3f x(1.0f, 0.0f, 0.0f);
   math::rotationAxis(&actual, &x, angle);
   ExpectSame(actual, expected, kTolerance);
 
   math::rotationAxisY(&expected, -angle);
-  const Wm3::Vector3f negativeY(0.0f, -3.0f, 0.0f);
+  const moho::math::Vector3f negativeY(0.0f, -3.0f, 0.0f);
   math::rotationAxis(&actual, &negativeY, angle);
   ExpectSame(actual, expected, kTolerance);
 
-  // The quaternion's four floats in D3DX order x, y, z, w (Wm3's constructor stores its
+  // The quaternion's four floats in D3DX order x, y, z, w (moho::math::Quaternion's constructor stores its
   // arguments in that order of lanes): a rotation by `angle` about z.
   math::rotationAxisZ(&expected, angle);
-  const Wm3::Quaternionf aboutZ(0.0f, 0.0f, std::sin(angle * 0.5f), std::cos(angle * 0.5f));
+  const moho::math::Quaternionf aboutZ(0.0f, 0.0f, std::sin(angle * 0.5f), std::cos(angle * 0.5f));
   math::rotationQuaternion(&actual, &aboutZ);
   ExpectSame(actual, expected, kTolerance);
 
-  const Wm3::Quaternionf none(0.0f, 0.0f, 0.0f, 1.0f);
+  const moho::math::Quaternionf none(0.0f, 0.0f, 0.0f, 1.0f);
   math::rotationQuaternion(&actual, &none);
   ExpectMatrix(actual, kIdentity);
 }

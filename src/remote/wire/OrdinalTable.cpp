@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-// Engine addition, server mode: see OrdinalTable.h.
+// Added in our engine implementation, server mode: see OrdinalTable.h.
 
 namespace scfa::remote::wire
 {

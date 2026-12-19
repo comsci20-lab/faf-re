@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/FileWaitHandleSet.h"
 
 namespace moho::lights
@@ -58,7 +58,7 @@ namespace moho::lights
       TexEntry entry;
       // The engine's own two steps (CD3DEffect::InitEffectFromFile does the same): the virtual path is resolved to the
       // file or archive entry first, the resolved name is what DISK_MemoryMapFile maps.
-      gpg::MemBuffer<const char> file;
+      scfa::MemBuffer<const char> file;
       if (
         FWaitHandleSet* const waitHandleSet = FILE_GetWaitHandleSet();
         waitHandleSet != nullptr && waitHandleSet->mHandle != nullptr
@@ -95,7 +95,7 @@ namespace moho::lights
       }
       --gLogBudget;
       if (entry.ok) {
-        gpg::Logf(
+        scfa::Logf(
           "DynLights: texture %s %ux%u hue=(%.2f %.2f %.2f) brightness=%.3f peak=%.2f alpha=%.2f",
           path.c_str(),
           entry.image.width,
@@ -108,7 +108,7 @@ namespace moho::lights
           entry.colour.alpha
         );
       } else {
-        gpg::Logf(
+        scfa::Logf(
           "DynLights: texture %s could not be read (file %u bytes, decoded %d)",
           path.c_str(),
           static_cast<unsigned>(fileSize),
@@ -271,7 +271,7 @@ namespace moho::lights
   {
     if (gFrameLoads != 0 && gFrameLoadMs >= 1.0 && gHitchLogBudget > 0) {
       --gHitchLogBudget;
-      gpg::Logf("DynLights: %d textures read this frame in %.2f ms", gFrameLoads, gFrameLoadMs);
+      scfa::Logf("DynLights: %d textures read this frame in %.2f ms", gFrameLoads, gFrameLoadMs);
     }
     gFrameLoadMs = 0.0;
     gFrameLoads = 0;
@@ -296,7 +296,7 @@ namespace moho::lights
     if (gFrameWorkerLoads != 0) {
       if (gWorkerLogBudget > 0 && gFrameWorkerMs >= 1.0) {
         --gWorkerLogBudget;
-        gpg::Logf("DynLights: %d textures read on the worker in %.2f ms", gFrameWorkerLoads, gFrameWorkerMs);
+        scfa::Logf("DynLights: %d textures read on the worker in %.2f ms", gFrameWorkerLoads, gFrameWorkerMs);
       }
       gFrameWorkerMs = 0.0;
       gFrameWorkerLoads = 0;

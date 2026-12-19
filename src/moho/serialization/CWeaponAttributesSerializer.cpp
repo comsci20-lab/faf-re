@@ -4,61 +4,61 @@
 #include <cstddef>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/SerializationError.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/SerializationError.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/entity/EntityCategorySetVectorReflection.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/serialization/SBlackListInfoVectorReflection.h"
 #include "moho/unit/core/CWeaponAttributes.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
 
   [[nodiscard]] moho::RUnitBlueprintWeapon* ReadRUnitBlueprintWeaponPointer(
-    gpg::ReadArchive* archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* archive,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
 
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, gpg::RTypeOf<moho::RUnitBlueprintWeapon>());
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, scfa::RTypeOf<moho::RUnitBlueprintWeapon>());
     if (upcast.mObj) {
       return static_cast<moho::RUnitBlueprintWeapon*>(upcast.mObj);
     }
 
-    const char* const expected = gpg::RTypeOf<moho::RUnitBlueprintWeapon>()
-      ? gpg::RTypeOf<moho::RUnitBlueprintWeapon>()->GetName()
+    const char* const expected = scfa::RTypeOf<moho::RUnitBlueprintWeapon>()
+      ? scfa::RTypeOf<moho::RUnitBlueprintWeapon>()->GetName()
       : "RUnitBlueprintWeapon";
     const char* const actual = source.GetTypeName();
-    const fa::string msg = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string msg = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expected ? expected : "RUnitBlueprintWeapon",
       actual ? actual : "null"
     );
-    throw gpg::SerializationError(msg.c_str());
+    throw scfa::SerializationError(msg.c_str());
   }
 
-  [[nodiscard]] gpg::RRef MakeRUnitBlueprintWeaponRef(
+  [[nodiscard]] scfa::RRef MakeRUnitBlueprintWeaponRef(
     moho::RUnitBlueprintWeapon* value
   )
   {
-    gpg::RRef ref{};
+    scfa::RRef ref{};
     ref.mObj = value;
-    ref.mType = gpg::RTypeOf<moho::RUnitBlueprintWeapon>();
+    ref.mType = scfa::RTypeOf<moho::RUnitBlueprintWeapon>();
     return ref;
   }
 
@@ -74,22 +74,15 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x006DF0C0 (FUN_006DF0C0, serializer load thunk alias)
-   *
-   * What it does:
-   * Loads the same `CWeaponAttributes` lanes as `FUN_006D3780`, but always
-   * uses an empty owner-ref lane for the weapon-pointer read path.
-   */
   void CWeaponAttributes::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr || static_cast<const void*>(this) == nullptr) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     mBlueprint = ReadRUnitBlueprintWeaponPointer(archive, owner);
     archive->ReadFloat(&mFiringTolerance);
     archive->ReadFloat(&mRateOfFire);
@@ -100,28 +93,24 @@ namespace moho
     archive->ReadString(&mType);
     archive->ReadFloat(&mDamageRadius);
     archive->ReadFloat(&mDamage);
-    archive->ReadFloat(&mUnknown_0044);
-    archive->ReadFloat(&mUnknown_0048);
-    // Engine addition (replay keyframes): retail's load (0x006DF0C0) resets it to infinity.
+    archive->ReadFloat(&mUnusedSaveFloat0);
+    archive->ReadFloat(&mUnusedSaveFloat1);
     if (moho::gSimExactArchive.load(std::memory_order_relaxed)) {
       archive->ReadFloat(&mMaxHeightDiff);
     }
   }
 
   /**
-   * Address: 0x006DF180 (FUN_006DF180, save body)
-   *
-   * What it does:
    * Saves the reflected pointer/string/float lanes for `CWeaponAttributes`.
    */
   void CWeaponAttributes::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
 
-    gpg::RRef blueprintRef = MakeRUnitBlueprintWeaponRef(mBlueprint);
-    gpg::WriteRawPointer(archive, blueprintRef, gpg::TrackedPointerState::Unowned, owner);
+    scfa::RRef blueprintRef = MakeRUnitBlueprintWeaponRef(mBlueprint);
+    scfa::WriteRawPointer(archive, blueprintRef, scfa::TrackedPointerState::Unowned, owner);
     archive->WriteFloat(mFiringTolerance);
     archive->WriteFloat(mRateOfFire);
     archive->WriteFloat(mMinRadius);
@@ -131,8 +120,8 @@ namespace moho
     archive->WriteString(const_cast<fa::string*>(&mType));
     archive->WriteFloat(mDamageRadius);
     archive->WriteFloat(mDamage);
-    archive->WriteFloat(mUnknown_0044);
-    archive->WriteFloat(mUnknown_0048);
+    archive->WriteFloat(mUnusedSaveFloat0);
+    archive->WriteFloat(mUnusedSaveFloat1);
     if (moho::gSimExactArchive.load(std::memory_order_relaxed)) {
       archive->WriteFloat(mMaxHeightDiff);
     }
@@ -141,26 +130,12 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CWeaponAttributes>`, vtable 0x00E2E228.
-   *
-   * Address: 0x00BD87D0 (FUN_00BD87D0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFE5F0 (FUN_00BFE5F0 -- the global's destructor.)
-   * Address: 0x006D37B0 (FUN_006D37B0 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x006DD290 (FUN_006DD290 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x006DD2A0 (FUN_006DD2A0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x006DE5D0 (FUN_006DE5D0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x006DB4C0 (FUN_006DB4C0 -- `Init`.)
-   * Address: 0x006D3780 (FUN_006D3780 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x006D3790 (FUN_006D3790 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CWeaponAttributesSerializer : gpg::SerSaveLoadHelper<CWeaponAttributes>
+  struct CWeaponAttributesSerializer : scfa::SerSaveLoadHelper<CWeaponAttributes>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B7C70 -- process-global `CWeaponAttributesSerializer` singleton.
   moho::CWeaponAttributesSerializer gCWeaponAttributesSerializer;
 } // namespace
 
@@ -168,45 +143,45 @@ namespace
 {
 
   template <typename TObject>
-  [[nodiscard]] gpg::RType* ResolveCachedArchiveType()
+  [[nodiscard]] scfa::RType* ResolveCachedArchiveType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::LookupRType(typeid(TObject));
+      cached = scfa::LookupRType(typeid(TObject));
     }
     return cached;
   }
 
   template <typename TObject>
   void ReadObjectByCachedType(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
-    if (gpg::RType* const type = ResolveCachedArchiveType<TObject>()) {
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
+    if (scfa::RType* const type = ResolveCachedArchiveType<TObject>()) {
       archive->Read(type, objectPtr, owner);
     }
   }
 
   template <typename TObject>
   void WriteObjectByCachedType(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
-    const gpg::RRef* const ownerRef
+    const scfa::RRef* const ownerRef
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
-    if (gpg::RType* const type = ResolveCachedArchiveType<TObject>()) {
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
+    if (scfa::RType* const type = ResolveCachedArchiveType<TObject>()) {
       archive->Write(type, objectPtr, owner);
     }
   }

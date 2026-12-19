@@ -10,8 +10,7 @@ namespace scfa::editor
 {
   /**
    * A normal map's pixels (0xAARRGGBB) turned into a grey relief lit from the north-west (FAF Studio's
-   * normalpreview.lua): bumps read as bumps, which the raw blue-purple picture hides. Normal maps whose red is flat and
-   * alpha varies keep x in alpha (the DXT5 packing); the others in red. y is green.
+   * normalpreview.lua): bumps read as bumps, which the raw blue-purple picture hides.
    */
   void NormalRelief(std::vector<std::uint32_t>& pixels);
 

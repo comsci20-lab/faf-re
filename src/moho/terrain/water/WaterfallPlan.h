@@ -77,7 +77,6 @@ namespace moho::water::falls
     int maxParticles{0};
     // Particles a single frame may add.
     int maxPerFrame{0};
-    // Multiplies every emission rate.
     float rateScale{1.0f};
     bool splash{true};
     bool spray{true};
@@ -137,12 +136,9 @@ namespace moho::water::falls
   [[nodiscard]] int CurtainStripCount(float halfWidth, float spacing) noexcept;
 
   // The strips of a fall's curtain, side by side along the lip (across the flow), each along its arc from the surface
-  // above the lip to the surface below it (the last point is at `bottom` unless fray shortens the strip). Adds to
-  // `out`. Nothing for a rapid. Pure: the same inputs give the same strips (the variation between strips comes from a
-  // hash of the fall's place and the strip's number, not from a random stream).
+  // above the lip to the surface below it (the last point is at `bottom` unless fray shortens the strip).
   void CurtainStrips(const Emitter& emitter, float spacing, const Shape& shape, std::vector<Strip>& out);
 
-  // Emission rates of one emitter in particles a second, for each layer of particles, at `rateScale` 1.
   struct Rates
   {
     float splash{0.0f}; // white water thrown up at the foot of a fall

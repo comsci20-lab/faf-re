@@ -1,188 +1,127 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ai/CAiReconDBImplTypeInfo.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 #include <cstdlib>
 #include <cstdint>
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
 #include "moho/ai/CAiReconDBImpl.h"
 #include "moho/ai/IAiReconDB.h"
 #include "moho/ai/IAiReconDBTypeInfo.h"
 #include "moho/sim/ReconBlip.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x005C58E0 (FUN_005C58E0)
-   */
-  void DeserializeReconBlipPointerVector(gpg::ReadArchive* archive, void* objectPtr, int, gpg::RRef* ownerRef);
+  void DeserializeReconBlipPointerVector(scfa::ReadArchive* archive, void* objectPtr, int, scfa::RRef* ownerRef);
 
-  /**
-   * Address: 0x005C59F0 (FUN_005C59F0)
-   */
-  void SerializeReconBlipPointerVector(gpg::WriteArchive* archive, void* objectPtr, int, gpg::RRef* ownerRef);
+  void SerializeReconBlipPointerVector(scfa::WriteArchive* archive, void* objectPtr, int, scfa::RRef* ownerRef);
 
-  /**
-   * Address: 0x005C6210 (FUN_005C6210)
-   */
-  void DeserializeReconBlipMapStorage(gpg::ReadArchive* archive, void* objectPtr, int, gpg::RRef* ownerRef);
+  void DeserializeReconBlipMapStorage(scfa::ReadArchive* archive, void* objectPtr, int, scfa::RRef* ownerRef);
 
-  /**
-   * Address: 0x005C6390 (FUN_005C6390)
-   */
-  void SerializeReconBlipMapStorage(gpg::WriteArchive* archive, void* objectPtr, int, gpg::RRef* ownerRef);
+  void SerializeReconBlipMapStorage(scfa::WriteArchive* archive, void* objectPtr, int, scfa::RRef* ownerRef);
 
-  class ReconBlipPointerVectorType final : public gpg::RType, public gpg::RIndexed
+  class ReconBlipPointerVectorType final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x005CA810 (FUN_005CA810, gpg::RVectorType_ReconBlipP::dtr)
-     */
     ~ReconBlipPointerVectorType() override = default;
 
-    /**
-     * Address: 0x005C40D0 (FUN_005C40D0, gpg::RVectorType_ReconBlipP::GetName)
-     * Address: 0x00BF7B70 (FUN_00BF7B70, atexit destructor of GetName's cached name)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x005C4170 (FUN_005C4170, gpg::RVectorType_ReconBlipP::GetLexical)
-     */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
-    /**
-     * Address: 0x005C4200 (FUN_005C4200, gpg::RVectorType_ReconBlipP::IsIndexed)
-     */
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
-    /**
-     * Address: 0x005C4150 (FUN_005C4150, gpg::RVectorType_ReconBlipP::Init)
-     */
     void Init() override;
 
-    /**
-     * Address: 0x005C4240 (FUN_005C4240, gpg::RVectorType_ReconBlipP::SubscriptIndex)
-     */
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
 
-    /**
-     * Address: 0x005C4210 (FUN_005C4210, gpg::RVectorType_ReconBlipP::GetCount)
-     */
     size_t GetCount(void* obj) const override;
 
-    /**
-     * Address: 0x005C4230 (FUN_005C4230, gpg::RVectorType_ReconBlipP::SetCount)
-     */
     void SetCount(void* obj, int count) const override;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(ReconBlipPointerVectorType) == 0x68, "ReconBlipPointerVectorType size must be 0x68");
 
-  class ReconBlipMapType final : public gpg::RType
+  class ReconBlipMapType final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x005CA870 (FUN_005CA870, gpg::RMultiMapType_SReconKey_ReconBlipP::dtr)
-     */
     ~ReconBlipMapType() override = default;
 
-    /**
-     * Address: 0x005C4D50 (FUN_005C4D50, gpg::RMultiMapType_SReconKey_ReconBlipP::GetName)
-     * Address: 0x00BF7B40 (FUN_00BF7B40, atexit destructor of GetName's cached name)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x005C4E20 (FUN_005C4E20, gpg::RMultiMapType_SReconKey_ReconBlipP::GetLexical)
-     */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
-    /**
-     * Address: 0x005C4E00 (FUN_005C4E00, gpg::RMultiMapType_SReconKey_ReconBlipP::Init)
-     */
     void Init() override;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(ReconBlipMapType) == 0x64, "ReconBlipMapType size must be 0x64");
 
-  gpg::RType* gReconBlipType = nullptr;
-  gpg::RType* gReconBlipPtrType = nullptr;
-  gpg::RType* gSReconKeyType = nullptr;
+  scfa::RType* gReconBlipType = nullptr;
+  scfa::RType* gReconBlipPtrType = nullptr;
+  scfa::RType* gSReconKeyType = nullptr;
 
-  /**
-   * Address: 0x00BF7A50 (FUN_00BF7A50, atexit destructor of the CAiReconDBImplTypeInfo object)
-   */
   [[nodiscard]] CAiReconDBImplTypeInfo* AcquireCAiReconDBImplTypeInfo()
   {
     static CAiReconDBImplTypeInfo sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BF7CC0 (FUN_00BF7CC0, atexit destructor of the ReconBlipPointerVectorType object)
-   */
   [[nodiscard]] ReconBlipPointerVectorType* AcquireReconBlipPtrVectorType()
   {
     static ReconBlipPointerVectorType sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BF7C60 (FUN_00BF7C60, atexit destructor of the ReconBlipMapType object)
-   */
   [[nodiscard]] ReconBlipMapType* AcquireReconBlipMapType()
   {
     static ReconBlipMapType sInstance;
     return &sInstance;
   }
 
-  [[nodiscard]] gpg::RType* CachedReconBlipType()
+  [[nodiscard]] scfa::RType* CachedReconBlipType()
   {
     if (!gReconBlipType) {
-      gReconBlipType = ReconBlip::sType ? ReconBlip::sType : gpg::LookupRType(typeid(ReconBlip));
+      gReconBlipType = ReconBlip::sType ? ReconBlip::sType : scfa::LookupRType(typeid(ReconBlip));
       ReconBlip::sType = gReconBlipType;
     }
     return gReconBlipType;
   }
 
-  [[nodiscard]] gpg::RType* CachedReconBlipPointerType()
+  [[nodiscard]] scfa::RType* CachedReconBlipPointerType()
   {
     if (!gReconBlipPtrType) {
-      gReconBlipPtrType = gpg::LookupRType(typeid(ReconBlip*));
+      gReconBlipPtrType = scfa::LookupRType(typeid(ReconBlip*));
     }
     return gReconBlipPtrType;
   }
 
-  [[nodiscard]] gpg::RType* CachedSReconKeyType()
+  [[nodiscard]] scfa::RType* CachedSReconKeyType()
   {
     if (!gSReconKeyType) {
-      gSReconKeyType = SReconKey::sType ? SReconKey::sType : gpg::LookupRType(typeid(SReconKey));
+      gSReconKeyType = SReconKey::sType ? SReconKey::sType : scfa::LookupRType(typeid(SReconKey));
       SReconKey::sType = gSReconKeyType;
     }
     return gSReconKeyType;
   }
 
-  [[nodiscard]] gpg::RRef MakeReconBlipObjectRef(
+  [[nodiscard]] scfa::RRef MakeReconBlipObjectRef(
     ReconBlip* object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = nullptr;
     out.mType = CachedReconBlipType();
     if (!object) {
       return out;
     }
 
-    gpg::RType* dynamicType = out.mType;
+    scfa::RType* dynamicType = out.mType;
     try {
-      dynamicType = gpg::LookupRType(typeid(*object));
+      dynamicType = scfa::LookupRType(typeid(*object));
     } catch (...) {
       dynamicType = out.mType;
     }
@@ -190,17 +129,17 @@ namespace
     std::int32_t baseOffset = 0;
     const bool derived =
       dynamicType != nullptr && out.mType != nullptr && dynamicType->IsDerivedFrom(out.mType, &baseOffset);
-    out.mObj = derived ? gpg::CompleteObject(object, baseOffset) : static_cast<void*>(object);
+    out.mObj = derived ? scfa::CompleteObject(object, baseOffset) : static_cast<void*>(object);
     out.mType = dynamicType ? dynamicType : out.mType;
     return out;
   }
 
-  [[nodiscard]] gpg::RRef MakeReconBlipPointerSlotRef(
+  [[nodiscard]] scfa::RRef MakeReconBlipPointerSlotRef(
     ReconBlip** slot
   )
   {
-    if (gpg::RType* const pointerType = CachedReconBlipPointerType(); pointerType != nullptr) {
-      gpg::RRef out{};
+    if (scfa::RType* const pointerType = CachedReconBlipPointerType(); pointerType != nullptr) {
+      scfa::RRef out{};
       out.mObj = slot;
       out.mType = pointerType;
       return out;
@@ -210,22 +149,22 @@ namespace
   }
 
   [[nodiscard]] ReconBlip* DecodeTrackedReconBlipPointer(
-    const gpg::TrackedPointerInfo& tracked
+    const scfa::TrackedPointerInfo& tracked
   )
   {
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RType* const expected = CachedReconBlipType();
+    scfa::RType* const expected = CachedReconBlipType();
     if (!expected) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, expected);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, expected);
     return static_cast<ReconBlip*>(upcast.mObj);
   }
 
@@ -239,9 +178,6 @@ namespace
   };
 
   /**
-   * Address: 0x005C7EE0 (FUN_005C7EE0)
-   *
-   * What it does:
    * Invokes slot-0 delete-with-flag semantics with flag `1` when the runtime
    * object pointer is non-null.
    */
@@ -258,9 +194,6 @@ namespace
   }
 
   /**
-   * Address: 0x005C7F70 (FUN_005C7F70)
-   *
-   * What it does:
    * Invokes slot-0 delete-with-flag semantics with flag `0` (non-deleting
    * destructor path).
    */
@@ -272,25 +205,19 @@ namespace
   }
 
   /**
-   * Address: 0x005C7E60 (FUN_005C7E60, Moho::CAiReconDBImpl::operator new)
-   *
-   * What it does:
    * Allocates one `CAiReconDBImpl`, runs constructor defaults, and returns the
    * typed reflection reference payload used by `CAiReconDBImplTypeInfo::Init`.
    */
-  [[nodiscard]] gpg::RRef CreateAiReconDbRefOwned()
+  [[nodiscard]] scfa::RRef CreateAiReconDbRefOwned()
   {
-    return gpg::MakeTypedRef(new CAiReconDBImpl(nullptr, false), gpg::RTypeOf<CAiReconDBImpl>());
+    return scfa::MakeTypedRef(new CAiReconDBImpl(nullptr, false), scfa::RTypeOf<CAiReconDBImpl>());
   }
 
   /**
-   * Address: 0x005C7F00 (FUN_005C7F00)
-   *
-   * What it does:
    * Runs one in-place `CAiReconDBImpl` default construction lane and wraps the
    * resulting storage pointer as one reflected `RRef_CAiReconDBImpl` payload.
    */
-  [[nodiscard]] gpg::RRef ConstructAiReconDbRefInPlace(
+  [[nodiscard]] scfa::RRef ConstructAiReconDbRefInPlace(
     void* objectStorage
   )
   {
@@ -300,40 +227,37 @@ namespace
       constructed = new (recon) CAiReconDBImpl();
     }
 
-    gpg::RRef out{};
-    out = gpg::MakeRRef<moho::CAiReconDBImpl>(constructed);
+    scfa::RRef out{};
+    out = scfa::MakeRRef<moho::CAiReconDBImpl>(constructed);
     return out;
   }
 
   /**
-   * Address: 0x005C9860 (FUN_005C9860, sub_5C9860)
-   *
-   * What it does:
-   * Lazily resolves `IAiReconDB::sType`, builds a zero-offset `gpg::RField`,
+   * Lazily resolves `IAiReconDB::sType`, builds a zero-offset `scfa::RField`,
    * and registers `IAiReconDB` as a base of `typeInfo`.
    */
   void AddIAiReconDBBase(
-    gpg::RType* typeInfo
+    scfa::RType* typeInfo
   )
   {
-    gpg::AddReflectedBase<IAiReconDB>(typeInfo);
+    scfa::AddReflectedBase<IAiReconDB>(typeInfo);
   }
 
   const char* ReconBlipPointerVectorType::GetName() const
   {
-    static const fa::string sName = gpg::STR_Printf("vector<%s>", ReconBlip::GetPointerType()->GetName());
+    static const fa::string sName = scfa::STR_Printf("vector<%s>", ReconBlip::GetPointerType()->GetName());
     return sName.c_str();
   }
 
   fa::string ReconBlipPointerVectorType::GetLexical(
-    const gpg::RRef& ref
+    const scfa::RRef& ref
   ) const
   {
-    const fa::string base = gpg::RType::GetLexical(ref);
-    return gpg::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
+    const fa::string base = scfa::RType::GetLexical(ref);
+    return scfa::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
   }
 
-  const gpg::RIndexed* ReconBlipPointerVectorType::IsIndexed() const
+  const scfa::RIndexed* ReconBlipPointerVectorType::IsIndexed() const
   {
     return this;
   }
@@ -346,7 +270,7 @@ namespace
     serSaveFunc_ = &SerializeReconBlipPointerVector;
   }
 
-  gpg::RRef ReconBlipPointerVectorType::SubscriptIndex(
+  scfa::RRef ReconBlipPointerVectorType::SubscriptIndex(
     void* const obj,
     const int ind
   ) const
@@ -373,8 +297,8 @@ namespace
   ) const
   {
     auto* const storage = static_cast<fa::vector<ReconBlip*>*>(obj);
-    GPG_ASSERT(storage != nullptr);
-    GPG_ASSERT(count >= 0);
+    SCFA_ASSERT(storage != nullptr);
+    SCFA_ASSERT(count >= 0);
     if (!storage || count < 0) {
       return;
     }
@@ -385,18 +309,18 @@ namespace
   const char* ReconBlipMapType::GetName() const
   {
     static const fa::string sName =
-      gpg::STR_Printf("multimap<%s,%s>", CachedSReconKeyType()->GetName(), ReconBlip::GetPointerType()->GetName());
+      scfa::STR_Printf("multimap<%s,%s>", CachedSReconKeyType()->GetName(), ReconBlip::GetPointerType()->GetName());
     return sName.c_str();
   }
 
   fa::string ReconBlipMapType::GetLexical(
-    const gpg::RRef& ref
+    const scfa::RRef& ref
   ) const
   {
-    const fa::string base = gpg::RType::GetLexical(ref);
+    const fa::string base = scfa::RType::GetLexical(ref);
     const auto* const storage = static_cast<const ReconBlipMap*>(ref.mObj);
     const std::uint32_t count = storage ? static_cast<std::uint32_t>(storage->size()) : 0u;
-    return gpg::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(count));
+    return scfa::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(count));
   }
 
   void ReconBlipMapType::Init()
@@ -408,24 +332,14 @@ namespace
   }
 
   /**
-   * Address: 0x005C58E0 (FUN_005C58E0)
-   *
-   * What it does:
-   * Reads the archived element count, reserves exactly that many slots on a
-   * fresh local vector, decodes and appends each tracked pointer in turn,
-   * then move-assigns the finished vector into the destination -- confirmed
-   * against the `.c`: `sub_5C7680(count)` (`reserve`) runs immediately after
-   * `ReadUInt`, each element is written through the reserved capacity
-   * (`*v2++ = v7`), and only at the very end are the destination's three
-   * lanes overwritten and its previous buffer freed (`operator delete(v4)`),
-   * so a mid-read failure leaves the destination untouched rather than
-   * partially overwritten.
+   * Reads the archived element count, reserves exactly that many slots on a fresh local vector, decodes and appends
+   * each tracked pointer in turn, then move-assigns the finished vector into the destination.
    */
   void DeserializeReconBlipPointerVector(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     if (!archive || objectPtr == 0) {
@@ -437,26 +351,23 @@ namespace
     unsigned int count = 0;
     archive->ReadUInt(&count);
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
 
     fa::vector<ReconBlip*> newBlips;
     newBlips.reserve(static_cast<size_t>(count));
     for (unsigned int i = 0; i < count; ++i) {
-      const gpg::TrackedPointerInfo tracked = gpg::ReadRawPointer(archive, owner);
+      const scfa::TrackedPointerInfo tracked = scfa::ReadRawPointer(archive, owner);
       newBlips.push_back(DecodeTrackedReconBlipPointer(tracked));
     }
 
     *storage = std::move(newBlips);
   }
 
-  /**
-   * Address: 0x005C59F0 (FUN_005C59F0)
-   */
   void SerializeReconBlipPointerVector(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     if (!archive || objectPtr == 0) {
@@ -468,21 +379,18 @@ namespace
     const unsigned int count = static_cast<unsigned int>(storage->size());
     archive->WriteUInt(count);
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
-      const gpg::RRef objectRef = MakeReconBlipObjectRef((*storage)[i]);
-      gpg::WriteRawPointer(archive, objectRef, gpg::TrackedPointerState::Unowned, owner);
+      const scfa::RRef objectRef = MakeReconBlipObjectRef((*storage)[i]);
+      scfa::WriteRawPointer(archive, objectRef, scfa::TrackedPointerState::Unowned, owner);
     }
   }
 
-  /**
-   * Address: 0x005C6210 (FUN_005C6210)
-   */
   void DeserializeReconBlipMapStorage(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     if (!archive || objectPtr == 0) {
@@ -495,32 +403,29 @@ namespace
     archive->ReadUInt(&count);
     storage->clear();
 
-    gpg::RType* const keyType = CachedSReconKeyType();
-    GPG_ASSERT(keyType != nullptr);
+    scfa::RType* const keyType = CachedSReconKeyType();
+    SCFA_ASSERT(keyType != nullptr);
     if (!keyType) {
       return;
     }
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       SReconKey key{};
       archive->Read(keyType, &key, owner);
 
-      const gpg::TrackedPointerInfo tracked = gpg::ReadRawPointer(archive, owner);
+      const scfa::TrackedPointerInfo tracked = scfa::ReadRawPointer(archive, owner);
       (void)storage->insert({key, DecodeTrackedReconBlipPointer(tracked)});
 
       key.sourceEntity.UnlinkFromOwnerChain();
     }
   }
 
-  /**
-   * Address: 0x005C6390 (FUN_005C6390)
-   */
   void SerializeReconBlipMapStorage(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     if (!archive || objectPtr == 0) {
@@ -536,16 +441,16 @@ namespace
       return;
     }
 
-    gpg::RType* const keyType = CachedSReconKeyType();
-    GPG_ASSERT(keyType != nullptr);
+    scfa::RType* const keyType = CachedSReconKeyType();
+    SCFA_ASSERT(keyType != nullptr);
     if (!keyType) {
       return;
     }
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (const auto& entry : *storage) {
       archive->Write(keyType, &entry.first, owner);
-      gpg::WriteRawPointer(archive, MakeReconBlipObjectRef(entry.second), gpg::TrackedPointerState::Unowned, owner);
+      scfa::WriteRawPointer(archive, MakeReconBlipObjectRef(entry.second), scfa::TrackedPointerState::Unowned, owner);
     }
   }
 
@@ -564,32 +469,16 @@ namespace
 } // namespace
 
 /**
- * Address: 0x005C27B0 (FUN_005C27B0, Moho::CAiReconDBImplTypeInfo::CAiReconDBImplTypeInfo)
- *
- * What it does:
  * Preregisters `CAiReconDBImpl` RTTI into the reflection lookup table.
  */
 CAiReconDBImplTypeInfo::CAiReconDBImplTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(CAiReconDBImpl), this);
+  scfa::PreRegisterRType(typeid(CAiReconDBImpl), this);
 }
 
-/**
- * Address: 0x005C2860 (FUN_005C2860, scalar deleting thunk)
- *
- * What it does:
- * Uses compiler-emitted scalar-delete thunk behavior for `gpg::RType`
- * destruction and optional object free.
- */
 CAiReconDBImplTypeInfo::~CAiReconDBImplTypeInfo() = default;
 
 /**
- * Address: 0x005C2850 (FUN_005C2850)
- *
- * IDA signature:
- * const char *Moho::CAiReconDBImplTypeInfo::GetName();
- *
- * What it does:
  * Returns `"CAiReconDBImpl"` for reflection name lookup.
  */
 const char* CAiReconDBImplTypeInfo::GetName() const
@@ -598,12 +487,6 @@ const char* CAiReconDBImplTypeInfo::GetName() const
 }
 
 /**
- * Address: 0x005C2810 (FUN_005C2810)
- *
- * IDA signature:
- * void __thiscall Moho::CAiReconDBImplTypeInfo::Register(gpg::RType *this);
- *
- * What it does:
  * Registers CAiReconDBImpl reflection factory callbacks, initializes base
  * RType fields, then adds `IAiReconDB` base metadata before `Finish()`.
  */
@@ -611,15 +494,12 @@ void CAiReconDBImplTypeInfo::Init()
 {
   size_ = sizeof(CAiReconDBImpl);
   BindFactoryCallbacks();
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddIAiReconDBBase(this);
   Finish();
 }
 
 /**
- * Address: 0x005C4D30 (FUN_005C4D30)
- *
- * What it does:
  * Binds the reflection allocation/construction/destruction callback lanes for
  * `CAiReconDBImpl`.
  */
@@ -632,10 +512,7 @@ void CAiReconDBImplTypeInfo::BindFactoryCallbacks() noexcept
 }
 
 /**
- * Address: 0x00BCDDA0 (FUN_00BCDDA0, register_CAiReconDBImplTypeInfo)
- *
- * What it does:
- * Constructs the recovered `CAiReconDBImplTypeInfo` helper.
+ * Constructs the `CAiReconDBImplTypeInfo` helper.
  */
 void moho::register_CAiReconDBImplTypeInfo()
 {
@@ -643,23 +520,17 @@ void moho::register_CAiReconDBImplTypeInfo()
 }
 
 /**
- * Address: 0x005CA580 (FUN_005CA580, sub_5CA580)
- *
- * What it does:
  * Constructs/preregisters reflection metadata for
  * `fa::vector<ReconBlip*>`.
  */
-gpg::RType* moho::preregister_RVectorType_ReconBlipPtr()
+scfa::RType* moho::preregister_RVectorType_ReconBlipPtr()
 {
   auto* const type = AcquireReconBlipPtrVectorType();
-  gpg::PreRegisterRType(typeid(fa::vector<ReconBlip*>), type);
+  scfa::PreRegisterRType(typeid(fa::vector<ReconBlip*>), type);
   return type;
 }
 
 /**
- * Address: 0x00BCDF60 (FUN_00BCDF60, sub_BCDF60)
- *
- * What it does:
  * Registers `vector<ReconBlip*>` reflection metadata.
  */
 void moho::register_RVectorType_ReconBlipPtr()
@@ -668,22 +539,16 @@ void moho::register_RVectorType_ReconBlipPtr()
 }
 
 /**
- * Address: 0x005CA630 (FUN_005CA630, sub_5CA630)
- *
- * What it does:
  * Constructs/preregisters reflection metadata for recon-blip map storage.
  */
-gpg::RType* moho::preregister_RMultiMapType_SReconKey_ReconBlipPtr()
+scfa::RType* moho::preregister_RMultiMapType_SReconKey_ReconBlipPtr()
 {
   auto* const type = AcquireReconBlipMapType();
-  gpg::PreRegisterRType(typeid(ReconBlipMap), type);
+  scfa::PreRegisterRType(typeid(ReconBlipMap), type);
   return type;
 }
 
 /**
- * Address: 0x00BCDF80 (FUN_00BCDF80, sub_BCDF80)
- *
- * What it does:
  * Registers recon-blip map reflection metadata.
  */
 void moho::register_RMultiMapType_SReconKey_ReconBlipPtr()
@@ -692,17 +557,17 @@ void moho::register_RMultiMapType_SReconKey_ReconBlipPtr()
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CAiReconDBImplTypeInfo_049ac2,
   moho::register_CAiReconDBImplTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_RVectorType_ReconBlipPtr_049ac2,
   moho::preregister_RVectorType_ReconBlipPtr
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_RMultiMapType_SReconKey_ReconBlipPtr_049ac2,
   moho::preregister_RMultiMapType_SReconKey_ReconBlipPtr
 )

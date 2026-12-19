@@ -9,12 +9,9 @@ namespace
   constexpr const char* kCUIMapPreviewClearTextureHelpText = "CUIMapPreview::ClearTexture()";
 } // namespace
 
-gpg::RType* moho::CUIMapPreview::sType = nullptr;
+scfa::RType* moho::CUIMapPreview::sType = nullptr;
 
 /**
- * Address: 0x00850770 (FUN_00850770, Moho::CUIMapPreview::CUIMapPreview)
- *
- * What it does:
  * Constructs one map-preview control from Lua object + parent lanes and
  * initializes preview texture ownership lanes.
  */
@@ -28,9 +25,6 @@ moho::CUIMapPreview::CUIMapPreview(
 }
 
 /**
- * Address: 0x008507F0 (FUN_008507F0, Moho::CUIMapPreview::~CUIMapPreview)
- *
- * What it does:
  * Releases the preview texture lane before the inherited control teardown
  * continues through `CMauiControl`.
  */
@@ -40,9 +34,6 @@ moho::CUIMapPreview::~CUIMapPreview()
 }
 
 /**
- * Address: 0x008507D0 (FUN_008507D0, Moho::CUIMapPreview::Delete)
- *
- * What it does:
  * Mirrors the deleting-destructor thunk lane for map-preview controls and
  * optionally frees the storage block.
  */
@@ -60,9 +51,6 @@ moho::CUIMapPreview* moho::CUIMapPreview::DeleteWithFlag(
 }
 
 /**
- * Address: 0x00850870 (FUN_00850870, Moho::CUIMapPreview::SetTexture)
- *
- * What it does:
  * Clears existing preview texture ownership and loads one map-preview texture
  * from D3D device resources by file path.
  */
@@ -88,12 +76,8 @@ bool moho::CUIMapPreview::SetTexture(
 }
 
 /**
- * Address: 0x008509A0 (FUN_008509A0, Moho::CUIMapPreview::SetTextureFromMap)
- *
- * What it does:
- * Clears existing preview texture ownership, loads one map in preview-only
- * mode through `WLD_LoadMapPreview`, and binds the resulting preview texture
- * sheet when the load produced a preview chunk.
+ * Clears existing preview texture ownership, loads one map in preview-only mode through `WLD_LoadMapPreview`, and binds
+ * the resulting preview texture sheet when the load produced a preview chunk.
  */
 bool moho::CUIMapPreview::SetTextureFromMap(
   const char* const mapPath
@@ -114,9 +98,6 @@ bool moho::CUIMapPreview::SetTextureFromMap(
 }
 
 /**
- * Address: 0x00850AC0 (FUN_00850AC0, Moho::CUIMapPreview::ClearTexture)
- *
- * What it does:
  * Releases any currently bound map-preview texture ownership.
  */
 void moho::CUIMapPreview::ClearTexture()
@@ -125,18 +106,8 @@ void moho::CUIMapPreview::ClearTexture()
 }
 
 /**
- * Address: 0x00850B10 (FUN_00850B10, Moho::CUIMapPreview::Draw)
- *
- * IDA signature:
- * void __thiscall Moho::CUIMapPreview::Draw(
- *   CUIMapPreview* this, CD3DPrimBatcher* primBatcher, int drawMask);
- *
- * What it does:
- * Renders the bound preview texture as an aspect-fit (letterbox/pillarbox)
- * white-tinted textured quad centered inside the control bounds, at the
- * control's alpha (retail ignored it). No-op when no
- * texture is bound. Occupies the CMauiControl::DoRender vtable slot; drawMask
- * is unused.
+ * Renders the bound preview texture as an aspect-fit (letterbox/pillarbox) white-tinted textured quad centered inside
+ * the control bounds, at the control's alpha. No-op when no texture is bound.
  */
 void moho::CUIMapPreview::DoRender(
   CD3DPrimBatcher* const primBatcher,
@@ -154,7 +125,7 @@ void moho::CUIMapPreview::DoRender(
   float right = CScriptLazyVar_float::GetValue(&mRightLV);
   float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
 
-  Wm3::Vector3f dimensions{};
+  moho::math::Vector3f dimensions{};
   (void)mTexture->GetDimensions(&dimensions);
 
   const float scaleX = (right - left) / dimensions.x;
@@ -171,8 +142,7 @@ void moho::CUIMapPreview::DoRender(
 
   primBatcher->SetTexture(mTexture);
 
-  // Retail draws opaque white (0x00850C57: or eax, -1), so SetAlpha never reached a preview and a faded screen left
-  // its map pictures on top. The alpha byte comes from SetAlpha like every other control's; the colour stays white.
+  // The alpha byte comes from SetAlpha like every other control's; the colour stays white.
   const std::uint32_t vertexColor = 0x00FFFFFFu | (mVertexAlpha & 0xFF000000u);
   const CD3DPrimBatcher::Vertex topLeft = MakeBorderVertex(left, top, vertexColor, 0.0f, 0.0f);
   const CD3DPrimBatcher::Vertex topRight = MakeBorderVertex(right, top, vertexColor, 1.0f, 0.0f);
@@ -182,9 +152,6 @@ void moho::CUIMapPreview::DoRender(
 }
 
 /**
- * Address: 0x00850ED0 (FUN_00850ED0, cfunc_CUIMapPreviewSetTexture)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIMapPreviewSetTextureL`.
  */
@@ -196,9 +163,6 @@ int moho::cfunc_CUIMapPreviewSetTexture(
 }
 
 /**
- * Address: 0x00850EF0 (FUN_00850EF0, func_CUIMapPreviewSetTexture_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIMapPreview:SetTexture(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIMapPreviewSetTexture_LuaFuncDef()
@@ -215,9 +179,6 @@ moho::CScrLuaInitForm* moho::func_CUIMapPreviewSetTexture_LuaFuncDef()
 }
 
 /**
- * Address: 0x00850F50 (FUN_00850F50, cfunc_CUIMapPreviewSetTextureL)
- *
- * What it does:
  * Reads one `CUIMapPreview` plus texture-path string and returns one success
  * boolean from `CUIMapPreview::SetTexture`.
  */
@@ -244,9 +205,6 @@ int moho::cfunc_CUIMapPreviewSetTextureL(
 }
 
 /**
- * Address: 0x00851040 (FUN_00851040, cfunc_CUIMapPreviewSetTextureFromMap)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIMapPreviewSetTextureFromMapL`.
  */
@@ -258,9 +216,6 @@ int moho::cfunc_CUIMapPreviewSetTextureFromMap(
 }
 
 /**
- * Address: 0x00851060 (FUN_00851060, func_CUIMapPreviewSetTextureFromMap_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIMapPreview:SetTextureFromMap(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIMapPreviewSetTextureFromMap_LuaFuncDef()
@@ -277,9 +232,6 @@ moho::CScrLuaInitForm* moho::func_CUIMapPreviewSetTextureFromMap_LuaFuncDef()
 }
 
 /**
- * Address: 0x008510C0 (FUN_008510C0, cfunc_CUIMapPreviewSetTextureFromMapL)
- *
- * What it does:
  * Reads one `CUIMapPreview` plus map-path string and returns one success
  * boolean from `CUIMapPreview::SetTextureFromMap`.
  */
@@ -306,9 +258,6 @@ int moho::cfunc_CUIMapPreviewSetTextureFromMapL(
 }
 
 /**
- * Address: 0x008511B0 (FUN_008511B0, cfunc_CUIMapPreviewClearTexture)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIMapPreviewClearTextureL`.
  */
@@ -320,9 +269,6 @@ int moho::cfunc_CUIMapPreviewClearTexture(
 }
 
 /**
- * Address: 0x008511D0 (FUN_008511D0, func_CUIMapPreviewClearTexture_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIMapPreview:ClearTexture()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIMapPreviewClearTexture_LuaFuncDef()
@@ -339,9 +285,6 @@ moho::CScrLuaInitForm* moho::func_CUIMapPreviewClearTexture_LuaFuncDef()
 }
 
 /**
- * Address: 0x00851230 (FUN_00851230, cfunc_CUIMapPreviewClearTextureL)
- *
- * What it does:
  * Reads one `CUIMapPreview` and clears its currently bound preview texture.
  */
 int moho::cfunc_CUIMapPreviewClearTextureL(
@@ -357,27 +300,21 @@ int moho::cfunc_CUIMapPreviewClearTextureL(
 }
 
 /**
- * Address: 0x008505E0 (FUN_008505E0, Moho::CUIMapPreview::GetClass)
- *
- * What it does:
  * Returns the cached reflection descriptor for `CUIMapPreview`, resolved via
  * RTTI on first use.
  */
-gpg::RType* moho::CUIMapPreview::GetClass() const
+scfa::RType* moho::CUIMapPreview::GetClass() const
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CUIMapPreview));
+    sType = scfa::LookupRType(typeid(CUIMapPreview));
   }
   return sType;
 }
 
 /**
- * Address: 0x00850600 (FUN_00850600, Moho::CUIMapPreview::GetDerivedObjectRef)
- *
- * What it does:
  * Packs `{this, GetClass()}` as a reflection reference handle.
  */
-gpg::RRef moho::CUIMapPreview::GetDerivedObjectRef()
+scfa::RRef moho::CUIMapPreview::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }

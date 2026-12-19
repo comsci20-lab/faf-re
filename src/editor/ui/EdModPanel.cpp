@@ -8,7 +8,7 @@
 #include "editor/ui/EdControls.h"
 #include "editor/ui/EdIconFont.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/RRuleGameRules.h"
@@ -127,7 +127,7 @@ namespace scfa::editor
     mReport.clear();
     mMessage =
       fromBackup ? "its project file couldn't be read: opened the copy before it (write to keep it)" : "opened " + name;
-    gpg::Logf("editor: mod project %s opened (%zu units changed)", name.c_str(), mProject->edits.size());
+    scfa::Logf("editor: mod project %s opened (%zu units changed)", name.c_str(), mProject->edits.size());
     return {};
   }
 
@@ -146,7 +146,7 @@ namespace scfa::editor
     mDirty = !report.problems.empty();
     mReport = report.problems;
     if (!mProject->derived.empty()) {
-      gpg::Logf(
+      scfa::Logf(
         "editor: mod project %s: %zu derived units in %s",
         mProject->name.c_str(),
         mProject->derived.size(),
@@ -155,7 +155,7 @@ namespace scfa::editor
     }
     mMessage = "wrote " + std::to_string(report.written.size()) + " files" +
       (report.problems.empty() ? std::string() : ", " + std::to_string(report.problems.size()) + " problems");
-    gpg::Logf(
+    scfa::Logf(
       "editor: mod project %s written to %s: %zu files, %zu problems",
       mProject->name.c_str(),
       mFolder.string().c_str(),
@@ -163,7 +163,7 @@ namespace scfa::editor
       report.problems.size()
     );
     for (const std::string& problem : report.problems) {
-      gpg::Warnf("editor: mod project: %s", problem.c_str());
+      scfa::Warnf("editor: mod project: %s", problem.c_str());
     }
     return report;
   }
@@ -235,7 +235,7 @@ namespace scfa::editor
       return std::unexpected("couldn't write " + out.string());
     }
     mMessage = "zipped " + std::to_string(entries.size()) + " files into " + out.string();
-    gpg::Logf("editor: mod project %s: %s (%zu bytes)", mProject->name.c_str(), mMessage.c_str(), bytes.size());
+    scfa::Logf("editor: mod project %s: %s (%zu bytes)", mProject->name.c_str(), mMessage.c_str(), bytes.size());
     return out;
   }
 

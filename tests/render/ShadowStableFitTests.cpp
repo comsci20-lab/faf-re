@@ -97,8 +97,9 @@ TEST(
   EXPECT_LT(held, wide / 5.0f) << "zooming in gives the resolution back";
 }
 
-// Engine addition (ren_ShadowCascades): a world point looked up through any tile that holds it lands on
-// the texel that tile drew it into, and a tile answers only inside its own viewport, clear of the gutter.
+// Added in our engine implementation (ren_ShadowCascades): a world point looked up through any tile that
+// holds it lands on the texel that tile drew it into, and a tile answers only inside its own viewport,
+// clear of the gutter.
 TEST(
   ShadowCascadeFit,
   TilesMapTheWholeViewCoordinateOntoTheirViewport

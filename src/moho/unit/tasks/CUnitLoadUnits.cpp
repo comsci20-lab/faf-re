@@ -11,10 +11,10 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/algorithms/Sort.h"
 #include "moho/ai/CAiBrain.h"
 #include "moho/ai/IAiNavigator.h"
@@ -31,12 +31,14 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
 #include "moho/misc/DiagnosticBudget.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace moho
 {
   [[nodiscard]]
-  bool PrepareMove(int moveFlags, Unit* unit, Wm3::Vector3f* inOutPos, gpg::Rect2f* outSkirtRect, bool useWholeMap);
+  bool
+  PrepareMove(int moveFlags, Unit* unit, moho::math::Vector3f* inOutPos, scfa::Rect2f* outSkirtRect, bool useWholeMap);
 } // namespace moho
 
 namespace
@@ -64,23 +66,17 @@ namespace
   }
 
   /**
-   * Address: 0x006248D0 (FUN_006248D0)
-   *
-   * What it does:
-   * Computes the transport-load metric for one pickup candidate as
-   * `mSizeX * mSizeY * mSizeZ * mAverageDensity` read from the candidate unit's
-   * blueprint (blueprint fields at +0xAC/+0xB0/+0xB4/+0xB8). Mirrors the
-   * `movss/mulss` chain the comparator body applies to each operand's blueprint
-   * before the metric compare.
+   * Computes the transport-load metric for one pickup candidate as `mSizeX * mSizeY * mSizeZ * mAverageDensity` read
+   * from the candidate unit's blueprint.
    */
   [[nodiscard]] float ComputePickUpInfoLoadMetric(
     const moho::SPickUpInfo& entry
   ) noexcept
   {
     const moho::Unit* const unit = entry.GetUnit();
-    GPG_ASSERT(unit != nullptr);
+    SCFA_ASSERT(unit != nullptr);
     const moho::RUnitBlueprint* const blueprint = unit != nullptr ? unit->GetBlueprint() : nullptr;
-    GPG_ASSERT(blueprint != nullptr);
+    SCFA_ASSERT(blueprint != nullptr);
     if (blueprint == nullptr) {
       return 0.0f;
     }
@@ -89,30 +85,8 @@ namespace
   }
 
   /**
-   * Address: 0x006248D0 (FUN_006248D0, std::sort comparator predicate)
-   *
-   * IDA signature:
-   * bool __stdcall sub_6248D0(_DWORD *lhsUnitSlot, int, float lhsDistSq,
-   *                           _DWORD *rhsUnitSlot, int, float rhsDistSq);
-   *
-   * What it does:
-   * Strict-weak-ordering predicate for the pickup-queue `fa::sort` in
-   * `CUnitLoadUnits::DoTask`. Orders pickup candidates by descending
-   * transport-load metric (`sizeX*sizeY*sizeZ*averageDensity`); when the two
-   * metrics compare equal, breaks the tie by ascending distance-squared (nearer
-   * unit first). The `SPickUpInfo` instantiation of the MSVC8 introsort that
-   * calls it (driver, partition, `_Median`/`_Med3`, insertion sort, `_Rotate`,
-   * heap fallback) is catalogued on the members of legacy/algorithms/Sort.h.
-   *
-   * In the binary this is the `operator()` of an empty function object: DoTask
-   * hands the driver a zeroed one-byte predicate, and every sort body calls
-   * this address directly rather than through a pointer.
-   *
-   * The binary passes each `SPickUpInfo` operand by value, so its body also
-   * relinks/unlinks each copy's weak-owner intrusive chain around the compare;
-   * that relink is a net no-op artifact of the by-value predicate signature and
-   * does not affect the ordering result, so the modern predicate takes the
-   * operands by const reference.
+   * Strict-weak-ordering predicate for the pickup-queue `fa::sort` in `CUnitLoadUnits::DoTask`. Orders pickup
+   * candidates by descending transport-load metric (`sizeX*sizeY*sizeZ*averageDensity`).
    */
   [[nodiscard]] bool ComparePickUpInfoLoadMetricThenDistance(
     const moho::SPickUpInfo& lhs,
@@ -140,27 +114,7 @@ namespace
     (void)unit->RunScript(scriptName);
   }
 
-  /**
-   * 0x00625215-0x0062526A, the candidate filter inside
-   * `CUnitLoadUnits::DoTask`. Exactly five tests, in this order:
-   * `IsDead` (vtable +0x28), `DestroyQueued` (+0x2C), `IsUnitState(0x0E)`
-   * = `UNITSTATE_Attached`, `IsUnitState(0x07)` =
-   * `UNITSTATE_WaitingForTransport`, and finally the weak slot at
-   * `Unit+0x4C8` read inline as `test eax,eax / add eax,-4 / jnz skip`,
-   * i.e. accepted only when it resolves to null.
-   *
-   * Two things that were here before are not in the binary. `IsBeingBuilt`
-   * (+0x34) is called by the `TASKSTATE_Preparing` loop at 0x00625A65, not
-   * by this one, so screening it here is an extra way for a candidate to be
-   * dropped that the engine never had. And `Unit+0x4C8` is
-   * `AssignedTransportRef` -- the slot `GetFerryUnit` reads -- not
-   * `TransportedByRef` at +0x4C0 that `GetTransportedBy` reads; both
-   * accessors share the same `value - 4` decode (0x005F0980 / 0x005E3C30),
-   * which is where the `add eax,-4` comes from. Units already inside a
-   * transport are excluded by the `UNITSTATE_Attached` test above, so this
-   * last test is about units already committed to a ferry, and reading the
-   * neighbouring slot let an unrelated transport claim them.
-   */
+  /** `CUnitLoadUnits::DoTask`. */
   [[nodiscard]] bool IsEligiblePickupCandidate(
     const moho::Unit* const unit
   ) noexcept
@@ -184,12 +138,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitLoadUnits::sType = nullptr;
+  scfa::RType* CUnitLoadUnits::sType = nullptr;
 
   /**
-   * Address: 0x00624AC0 (FUN_00624AC0, Moho::CUnitLoadUnits::CUnitLoadUnits)
-   *
-   * What it does:
    * Initializes one detached load-units task lane with empty pickup queue,
    * empty requested-unit set, and cleared runtime flags.
    */
@@ -204,16 +155,11 @@ namespace moho
     , mIsStagingPlatform(false)
     , mIsTeleporter(false)
     , mCompletedSuccessfully(false)
-    , mPadding83_87{}
   {}
 
   /**
-   * Address: 0x00624B70 (FUN_00624B70, Moho::CUnitLoadUnits::CUnitLoadUnits)
-   *
-   * What it does:
-   * Initializes one parent-linked load-units task, copies requested units,
-   * binds transport mode flags, links unit-set ownership in EntityDB, and
-   * starts transport-loading script/state.
+   * Initializes one parent-linked load-units task, copies requested units, binds transport mode flags, links unit-set
+   * ownership in EntityDB, and starts transport-loading script/state.
    */
   CUnitLoadUnits::CUnitLoadUnits(
     CCommandTask* const parentTask,
@@ -229,7 +175,6 @@ namespace moho
     , mIsStagingPlatform(false)
     , mIsTeleporter(false)
     , mCompletedSuccessfully(false)
-    , mPadding83_87{}
   {
     if (mUnit == nullptr) {
       return;
@@ -244,28 +189,20 @@ namespace moho
       mIsTeleporter = transport->TransportIsTeleporter();
     }
 
-    mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskTransportLoading;
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskTransportLoading);
     RunUnitScript(mUnit, "OnStartTransportLoading");
   }
 
   /**
-   * Address: 0x00624CC0 (FUN_00624CC0, Moho::CUnitLoadUnits::~CUnitLoadUnits)
-   * Address: 0x00624E70 (FUN_00624E70, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
-   * Stops transport-loading task state, clears waiting-formation lanes,
-   * aborts pending pickup units on failure paths, and finalizes dispatch
-   * result/status.
+   * Stops transport-loading task state, clears waiting-formation lanes, aborts pending pickup units on failure paths,
+   * and finalizes dispatch result/status.
    */
   CUnitLoadUnits::~CUnitLoadUnits()
   {
     if (mUnit != nullptr) {
       RunUnitScript(mUnit, "OnStopTransportLoading");
       mUnit->FreeOgridRect();
-      mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskTransportLoading;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTransportLoading);
 
       if (IAiTransport* const transport = mUnit->AiTransport; transport != nullptr) {
         transport->TransportClearWaitingFormation();
@@ -301,9 +238,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006250B0 (FUN_006250B0, Moho::CUnitLoadUnits::operator new)
-   *
-   * What it does:
    * Allocates one load-units task and forwards constructor arguments into
    * in-place construction.
    */
@@ -330,12 +264,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00625110 (FUN_00625110, Moho::CUnitLoadUnits::DoTask)
-   *
-   * What it does:
-   * Rebuilds pickup candidates, selects loadable units by transport slot
-   * availability, computes pickup center, and submits pickup orders into
-   * transport AI.
+   * Rebuilds pickup candidates, selects loadable units by transport slot availability, computes pickup center, and
+   * submits pickup orders into transport AI.
    */
   void CUnitLoadUnits::DoTask()
   {
@@ -347,7 +277,7 @@ namespace moho
 
     mReadyUnitCount = 0;
     mProcessingTicks = 0;
-    mPickupCenter = Wm3::Vector3f{0.0f, 0.0f, 0.0f};
+    mPickupCenter = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
     mPickupQueue.clear();
 
     const EntitySetTemplate<Unit> loadedUnits = transport->TransportGetLoadedUnits(true);
@@ -359,8 +289,8 @@ namespace moho
         continue;
       }
 
-      const Wm3::Vector3f& ownerPos = mUnit->GetPosition();
-      const Wm3::Vector3f& candidatePos = candidate->GetPosition();
+      const moho::math::Vector3f& ownerPos = mUnit->GetPosition();
+      const moho::math::Vector3f& candidatePos = candidate->GetPosition();
       const float dx = ownerPos.x - candidatePos.x;
       const float dy = ownerPos.y - candidatePos.y;
       const float dz = ownerPos.z - candidatePos.z;
@@ -388,15 +318,12 @@ namespace moho
       }
 
       if (transport->TransportAssignSlot(candidate, -1)) {
-        const Wm3::Vector3f& pos = candidate->GetPosition();
+        const moho::math::Vector3f& pos = candidate->GetPosition();
         mPickupCenter.x += pos.x;
         mPickupCenter.y += pos.y;
         mPickupCenter.z += pos.z;
 
         (void)unitsToPickup.Add(candidate);
-        // 0x0062540C-0x0062540F: `lea ebx,[ebp+0x40]` + `call 0x005E8960`
-        // (EntitySetTemplate<Unit>::Remove) -- an assigned unit leaves the
-        // requested set.
         (void)mRequestedUnits.Remove(candidate);
         ++mReadyUnitCount;
 
@@ -416,9 +343,8 @@ namespace moho
       rejectedByCapacity && !mIsTeleporter && !mIsStagingPlatform && !mUnit->IsUnitState(UNITSTATE_AssistMoving) &&
       !mUnit->IsUnitState(UNITSTATE_Ferrying) && !mUnit->IsUnitState(UNITSTATE_Guarding)
     ) {
-      // 0x0062555B-0x0062556F: `[unit+0x154]` ArmyRef, vtable +0x1C
-      // GetArmyBrain, then CScriptObject::RunScript (0x00581AA0) on the brain,
-      // not on the unit.
+      // GetArmyBrain, then CScriptObject::RunScript on the brain, not on the
+      // unit.
       (void)mUnit->ArmyRef->GetArmyBrain()->RunScript("OnTransportFull");
     }
 
@@ -431,11 +357,11 @@ namespace moho
         mPickupCenter.y *= invCount;
         mPickupCenter.z *= invCount;
 
-        gpg::Rect2f moveSkirt{0.0f, 0.0f, 0.0f, 0.0f};
+        scfa::Rect2f moveSkirt{0.0f, 0.0f, 0.0f, 0.0f};
         const bool useWholeMap = (mUnit->ArmyRef != nullptr) && mUnit->ArmyRef->UseWholeMap();
         (void)PrepareMove(0, mUnit, &mPickupCenter, &moveSkirt, useWholeMap);
 
-        gpg::Rect2i reservationRect{};
+        scfa::Rect2i reservationRect{};
         const SCoordsVec2 pickupCenterXZ{mPickupCenter.x, mPickupCenter.z};
         (void)COORDS_ToGridRect(&reservationRect, pickupCenterXZ, mUnit->GetFootprint());
         mUnit->ReserveOgridRect(reservationRect);
@@ -480,12 +406,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00625950 (FUN_00625950, Moho::CUnitLoadUnits::TaskTick)
-   *
-   * What it does:
-   * Executes the transport-loading task state machine across prepare/wait/
-   * start/process/complete phases, including teleporter checks and retry
-   * transitions.
+   * Executes the transport-loading task state machine across prepare/wait/ start/process/complete phases, including
+   * teleporter checks and retry transitions.
    */
   int CUnitLoadUnits::Execute()
   {
@@ -496,9 +418,9 @@ namespace moho
     IAiTransport* const transport = mUnit->AiTransport;
 
     if (mIsTeleporter) {
-      const Wm3::Vector3f teleportDestination = transport->TransportGetTeleportDest();
+      const moho::math::Vector3f teleportDestination = transport->TransportGetTeleportDest();
       if (teleportDestination.x == 0.0f && teleportDestination.y == 0.0f && teleportDestination.z == 0.0f) {
-        gpg::Logf("No teleport destination set for this teleporter. Cancelling teleportation task.");
+        scfa::Logf("This teleporter has no teleport destination set. Cancelling teleportation task.");
         return -1;
       }
     }
@@ -510,7 +432,7 @@ namespace moho
     switch (mTaskState) {
     case TASKSTATE_Preparing: {
       if (!mUnit->IsUnitState(UNITSTATE_AssistMoving) && !mUnit->IsUnitState(UNITSTATE_Ferrying)) {
-        mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskHoldingPattern;
+        SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskHoldingPattern);
 
         CUnitCommand* const ownerHeadCommand =
           mUnit->CommandQueue != nullptr ? mUnit->CommandQueue->GetCurrentCommand() : nullptr;
@@ -534,7 +456,7 @@ namespace moho
           }
         }
 
-        mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskHoldingPattern;
+        SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskHoldingPattern);
       }
 
       DoTask();
@@ -548,32 +470,25 @@ namespace moho
         return 1;
       }
 
-      // 0x00625AF1: `cmp [ebp+74h], esi` guards the storage probe, and
-      // `+0x74` is `mReadyUnitCount` -- `DoTask` zeroes it at 0x006251F4
-      // beside `mProcessingTicks` (+0x7C) and bumps it with
-      // `add dword ptr [ebp+74h], 1` (0x00625414) for every unit
-      // `TransportAssignSlot` accepts. A non-zero count jumps straight past
-      // the probe (`jnz` to 0x00625B0E); only a transport that assigned
-      // nothing has to justify itself by having internal storage.
+      // A non-zero count jumps straight past the probe; only a transport that
+      // assigned nothing has to justify itself by having internal storage.
       //
-      // `mLoadedUnitCount` (+0x78) is the wrong lane: it counts units
-      // already physically attached, so it is zero on every fresh load. That
-      // made the guard always reach `TransportHasAvailableStorage`, which is
+      // `mLoadedUnitCount` is the wrong lane: it counts units already
+      // physically attached, so it is zero on every fresh load. That made the
+      // guard always reach `TransportHasAvailableStorage`, which is
       // `(stored + reserved) < Transport.StorageSlots` -- and every stock air
       // transport blueprint omits `StorageSlots`, leaving the ctor default of
-      // 0 (ours and the binary's alike, 0x0051E5F7). `(0 + 0) < 0` is false,
-      // so the task returned -1 on its first Waiting tick, every time. Its
-      // destructor then cleared `kUnitStateMaskTransportLoading`, and the
-      // cargo's `CUnitCallTransport` sat in TASKSTATE_Preparing forever
-      // waiting for a flag that was already gone -- the order stayed queued
-      // and nothing moved.
+      // 0. `(0 + 0) < 0` is false, so the task returned -1 on its first Waiting
+      // tick, every time. Its destructor then cleared
+      // `kUnitStateMaskTransportLoading`, and the cargo's `CUnitCallTransport`
+      // sat in TASKSTATE_Preparing forever waiting for a flag that was already
+      // gone -- the order stayed queued and nothing moved.
       if (mReadyUnitCount == 0 && !transport->TransportHasAvailableStorage()) {
         return -1;
       }
 
       if (mIsStagingPlatform || mIsTeleporter || !mUnit->mIsAir) {
-        // 0x00625A9E: the abort is guarded by
-        // `Wm3::Vector3::Compare(mCurTransform.pos, mLastTransform.pos)`,
+        // `moho::math::Vector3::Compare(mCurTransform.pos, mLastTransform.pos)`,
         // which reports a *difference* -- so the move is only aborted while
         // the unit is still travelling. A stationary transport advances
         // straight to the next state with its navigator untouched.
@@ -591,11 +506,11 @@ namespace moho
       if (mUnit->mVarDat.mLayerMask != LAYER_Air && !mUnit->IsUnitState(UNITSTATE_AssistMoving)) {
         const RUnitBlueprint* const blueprint = mUnit->GetBlueprint();
         if (blueprint != nullptr) {
-          const Wm3::Vector3f& ownerPos = mUnit->GetPosition();
+          const moho::math::Vector3f& ownerPos = mUnit->GetPosition();
           const float dx = ownerPos.x - mPickupCenter.x;
           const float dz = ownerPos.z - mPickupCenter.z;
           const float distance = std::sqrt((dx * dx) + (dz * dz));
-          // 0x00625BB5 `fcompi` + `jbe`: a NaN distance counts as in range.
+          // `fcompi` + `jbe`: a NaN distance counts as in range.
           if (!(distance > blueprint->AI.GuardScanRadius)) {
             mTaskState = NextTaskState(mTaskState);
             return 1;
@@ -636,8 +551,6 @@ namespace moho
         return 1;
       }
 
-      // 0x00625D4F/0x00625D5A: `fastvector::AddAll` (0x0057EB00) onto
-      // `[ebp+0x48]` replaces the requested set's contents -- assignment.
       mRequestedUnits = transport->TransportGetUnitsWaitingForPickup();
 
       if (!mRequestedUnits.Empty() && mIsTeleporter) {
@@ -660,7 +573,6 @@ namespace moho
         return 10;
       }
 
-      // 0x00625E13/0x00625E22: `fastvector::AddAll` (0x0057EB00) --
       // assignment, as in TASKSTATE_Processing.
       mRequestedUnits = transport->TransportGetUnitsWaitingForPickup();
 
@@ -679,25 +591,22 @@ namespace moho
   }
 
   /**
-   * Address: 0x00629070 (FUN_00629070)
-   *
-   * What it does:
    * Loads base task state, pickup queue lanes, requested-unit set, pickup
    * center, counters, and transport mode flags from archive storage.
    */
   void CUnitLoadUnits::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
-    archive->Read(gpg::RTypeOf<fa::vector<moho::SPickUpInfo>>(), &mPickupQueue, ownerRef);
-    archive->Read(gpg::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mRequestedUnits, ownerRef);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &mPickupCenter, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
+    archive->Read(scfa::RTypeOf<fa::vector<moho::SPickUpInfo>>(), &mPickupQueue, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mRequestedUnits, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &mPickupCenter, ownerRef);
     archive->ReadInt(&mReadyUnitCount);
     archive->ReadInt(&mLoadedUnitCount);
     archive->ReadInt(&mProcessingTicks);
@@ -707,25 +616,22 @@ namespace moho
   }
 
   /**
-   * Address: 0x006291B0 (FUN_006291B0)
-   *
-   * What it does:
    * Saves base task state, pickup queue lanes, requested-unit set, pickup
    * center, counters, and transport mode flags into archive storage.
    */
   void CUnitLoadUnits::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
-    archive->Write(gpg::RTypeOf<fa::vector<moho::SPickUpInfo>>(), &mPickupQueue, ownerRef);
-    archive->Write(gpg::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mRequestedUnits, ownerRef);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &mPickupCenter, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
+    archive->Write(scfa::RTypeOf<fa::vector<moho::SPickUpInfo>>(), &mPickupQueue, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mRequestedUnits, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &mPickupCenter, ownerRef);
     archive->WriteInt(mReadyUnitCount);
     archive->WriteInt(mLoadedUnitCount);
     archive->WriteInt(mProcessingTicks);
@@ -737,21 +643,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitLoadUnits>`, vtable 0x00E20E6C.
-   *
-   * Address: 0x00BD1CB0 (FUN_00BD1CB0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFA5B0 (FUN_00BFA5B0 -- the global's destructor.)
-   * Address: 0x00626F90 (FUN_00626F90 -- `Init`.)
-   * Address: 0x00624FF0 (FUN_00624FF0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00625000 (FUN_00625000 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitLoadUnitsSerializer : gpg::SerSaveLoadHelper<CUnitLoadUnits>
+  struct CUnitLoadUnitsSerializer : scfa::SerSaveLoadHelper<CUnitLoadUnits>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B1E1C -- process-global `CUnitLoadUnitsSerializer` singleton.
   moho::CUnitLoadUnitsSerializer gCUnitLoadUnitsSerializer;
 } // namespace

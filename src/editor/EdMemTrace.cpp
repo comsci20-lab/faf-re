@@ -18,8 +18,8 @@
 #include <unordered_map>
 #include <vector>
 
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 
 namespace scfa::editor::memtrace
 {
@@ -207,8 +207,8 @@ namespace scfa::editor::memtrace
     gTracker = new (storage) Tracker();
     ::SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
     (void)::SymInitialize(::GetCurrentProcess(), nullptr, TRUE);
-    gpg::SetMemHook(&Hook);
-    gpg::Logf("memtrace: recording every block's call stack (slow)");
+    scfa::SetMemHook(&Hook);
+    scfa::Logf("memtrace: recording every block's call stack (slow)");
   }
 
   bool Running() noexcept
@@ -266,7 +266,7 @@ namespace scfa::editor::memtrace
     std::sort(sites.begin(), sites.end(), [](const Site& a, const Site& b) {
       return a.bytes > b.bytes;
     });
-    gpg::Logf(
+    scfa::Logf(
       "memtrace: play %u left %.2f MB in %u blocks alive; the largest call sites:",
       play,
       static_cast<double>(totalBytes) / 1048576.0,
@@ -290,7 +290,7 @@ namespace scfa::editor::memtrace
         where += (shown == 0 ? "" : " < ") + text;
         ++shown;
       }
-      gpg::Logf(
+      scfa::Logf(
         "memtrace:   %8.1f KB in %6u blocks: %s",
         static_cast<double>(sites[static_cast<std::size_t>(i)].bytes) / 1024.0,
         sites[static_cast<std::size_t>(i)].blocks,

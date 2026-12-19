@@ -8,8 +8,8 @@
 #include <limits>
 #include <typeinfo>
 
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/ai/IAiTransport.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/entity/Entity.h"
@@ -23,7 +23,8 @@
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -51,16 +52,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitCallLandTransport::sType = nullptr;
+  scfa::RType* CUnitCallLandTransport::sType = nullptr;
 
   /**
-   * Address: 0x006003F0 (FUN_006003F0, ??1CUnitCallLandTransport@Moho@@QAE@@Z)
-   * Address: 0x00600580 (FUN_00600580, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Tears down transport-call state, clears owner-unit transport flags,
    * finalizes dispatch result, and unlinks the target transport weak pointer.
    */
@@ -71,13 +65,17 @@ namespace moho
       mIsOccupying = false;
     }
 
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskCallLandTransportPending;
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskWaitingForTransport;
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskCallLandTransportPending
+    );
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskWaitingForTransport
+    );
 
     if (!mHasBeamupDestination) {
       if (mUnit->IsUnitState(UNITSTATE_Teleporting)) {
         (void)mUnit->RunScript("OnStopTransportBeamUp");
-        mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskTeleporting;
+        SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTeleporting);
       }
 
       if (CUnitMotion* const unitMotion = mUnit->UnitMotion; unitMotion != nullptr && mBeamupTime < 10.0f) {
@@ -95,9 +93,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00600880 (FUN_00600880, Moho::CUnitCallLandTransport::TaskTick)
-   *
-   * What it does:
    * Runs land-transport call task state transitions from pickup assignment,
    * through beam-up alignment, to final transport attach completion.
    */
@@ -139,7 +134,9 @@ namespace moho
         return -1;
       }
 
-      mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskWaitingForTransport;
+      SIM_SharedWrite(
+        mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskWaitingForTransport
+      );
       if (transport->TransportIsReadyForUnit(mUnit)) {
         SOCellPos pickupCell = transportUnit->GetFootprint().ToCellPos(transportUnit->GetPosition());
 
@@ -164,9 +161,10 @@ namespace moho
           return -1;
         }
 
-        const Wm3::Vector3f pickupWorldPos = COORDS_ToWorldPos(mSim->mMapData, pickupCell, mUnit->GetFootprint());
+        const moho::math::Vector3f pickupWorldPos =
+          COORDS_ToWorldPos(mSim->mMapData, pickupCell, mUnit->GetFootprint());
         const SCoordsVec2 pickupPosXZ{pickupWorldPos.x, pickupWorldPos.z};
-        gpg::Rect2i pickupRect{};
+        scfa::Rect2i pickupRect{};
         (void)COORDS_ToGridRect(&pickupRect, pickupPosXZ, mUnit->GetFootprint());
         mUnit->ReserveOgridRect(pickupRect);
         mTaskState = NextTaskState(mTaskState);
@@ -178,14 +176,14 @@ namespace moho
 
     case TASKSTATE_Starting: {
       if (transport->TransportIsReadyForUnit(mUnit)) {
-        static constexpr Wm3::Vector3f kZeroFacing{0.0f, 0.0f, 0.0f};
+        static constexpr moho::math::Vector3f kZeroFacing{0.0f, 0.0f, 0.0f};
         mUnit->UnitMotion->SetFacing(kZeroFacing);
-        mUnit->UnitMotion->mHeight = gpg::pInf;
+        mUnit->UnitMotion->mHeight = scfa::pInf;
 
         mSourceTransform = mUnit->GetTransform();
         mDestinationTransform = transport->TransportGetAttachBoneTransform(mUnit);
         mUnit->StartTransportBeamUp(mTargetTransportUnit, transport->TransportGetAttachBone(mUnit));
-        mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskTeleporting;
+        SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskTeleporting);
         mTaskState = NextTaskState(mTaskState);
       }
       return 1;
@@ -215,7 +213,7 @@ namespace moho
       }
 
       (void)mUnit->RunScript("OnStopTransportBeamUp");
-      mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskTeleporting;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTeleporting);
       if (transport->TransportAttachUnit(mUnit)) {
         mHasBeamupDestination = true;
       }
@@ -228,9 +226,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00600250 (FUN_00600250)
-   *
-   * What it does:
    * Initializes detached land-transport-call task state with identity
    * transforms and cleared weak-pointer/flag lanes.
    */
@@ -239,21 +234,17 @@ namespace moho
   {
     mTargetTransportUnit.ClearLinkState();
     mBeamupTime = 0.0f;
-    mSourceTransform.orient_ = Wm3::Quatf::Identity();
-    mSourceTransform.pos_ = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
-    mDestinationTransform.orient_ = Wm3::Quatf::Identity();
-    mDestinationTransform.pos_ = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
+    mSourceTransform.orient_ = moho::math::Quaternionf::Identity();
+    mSourceTransform.pos_ = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
+    mDestinationTransform.orient_ = moho::math::Quaternionf::Identity();
+    mDestinationTransform.pos_ = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
     mHasBeamupDestination = false;
     mIsOccupying = false;
   }
 
   /**
-   * Address: 0x006002D0 (FUN_006002D0, Moho::CUnitCallLandTransport::CUnitCallLandTransport)
-   *
-   * What it does:
-   * Initializes one parent-linked land-transport task, binds target transport
-   * weak pointer, snapshots source/destination transforms, and sets owner-unit
-   * transport-pending state.
+   * Initializes one parent-linked land-transport task, binds target transport weak pointer, snapshots
+   * source/destination transforms, and sets owner-unit transport-pending state.
    */
   CUnitCallLandTransport::CUnitCallLandTransport(
     CCommandTask* const parentTask,
@@ -273,94 +264,76 @@ namespace moho
     mHasBeamupDestination = false;
     mIsOccupying = false;
 
-    mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskCallLandTransportPending;
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskCallLandTransportPending
+    );
     if (mUnit->IsUnitState(UNITSTATE_WaitForFerry)) {
       mTaskState = TASKSTATE_Waiting;
     }
   }
 
   /**
-   * Address: 0x00603AB0 (FUN_00603AB0)
-   *
-   * What it does:
    * Loads base command-task state plus land-transport serialization fields.
    */
   void CUnitCallLandTransport::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     int,
-    const gpg::RRef&
+    const scfa::RRef&
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetTransportUnit, nullOwner);
+    scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetTransportUnit, nullOwner);
     archive->ReadBool(&mHasBeamupDestination);
     archive->ReadFloat(&mBeamupTime);
-    archive->Read(gpg::RTypeOf<moho::VTransform>(), &mSourceTransform, nullOwner);
-    archive->Read(gpg::RTypeOf<moho::VTransform>(), &mDestinationTransform, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::VTransform>(), &mSourceTransform, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::VTransform>(), &mDestinationTransform, nullOwner);
     archive->ReadBool(&mIsOccupying);
   }
 
   /**
-   * Address: 0x00603BC0 (FUN_00603BC0)
-   *
-   * What it does:
    * Saves base command-task state plus land-transport serialization fields.
    */
   void CUnitCallLandTransport::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     int,
-    const gpg::RRef&
+    const scfa::RRef&
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RRef nullOwner{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), nullOwner);
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetTransportUnit, nullOwner);
+    scfa::RRef nullOwner{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), nullOwner);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetTransportUnit, nullOwner);
     archive->WriteBool(mHasBeamupDestination);
     archive->WriteFloat(mBeamupTime);
-    archive->Write(gpg::RTypeOf<moho::VTransform>(), &mSourceTransform, nullOwner);
-    archive->Write(gpg::RTypeOf<moho::VTransform>(), &mDestinationTransform, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::VTransform>(), &mSourceTransform, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::VTransform>(), &mDestinationTransform, nullOwner);
     archive->WriteBool(mIsOccupying);
   }
 
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
 
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitCallLandTransport>`, vtable 0x00E1FD5C.
-   *
-   * Address: 0x00BCFCC0 (FUN_00BCFCC0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF96B0 (FUN_00BF96B0 -- the global's destructor.)
-   * Address: 0x00602E80 (FUN_00602E80 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x00602E90 (FUN_00602E90 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x00603170 (FUN_00603170 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x00603180 (FUN_00603180 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x00602470 (FUN_00602470 -- `Init`.)
-   * Address: 0x00600700 (FUN_00600700 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00600710 (FUN_00600710 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitCallLandTransportSerializer : gpg::SerSaveLoadHelper<CUnitCallLandTransport>
+  struct CUnitCallLandTransportSerializer : scfa::SerSaveLoadHelper<CUnitCallLandTransport>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B0FDC -- process-global `CUnitCallLandTransportSerializer` singleton.
   moho::CUnitCallLandTransportSerializer gCUnitCallLandTransportSerializer;
 } // namespace

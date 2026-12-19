@@ -7,10 +7,10 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
 #include "legacy/math/X87Math.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/IAiNavigator.h"
@@ -31,20 +31,20 @@
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace moho
 {
   namespace
   {
     // Round a skirt-rect (Rect2f) outward by 1 into an ogrid cell rect:
-    // floor(low-1) / ceil(high+1). Mirrors the frndint sequences in FUN_0062B200
-    // (exactly floor/ceil after the +/-1 bias).
-    [[nodiscard]] gpg::Rect2i SkirtRectToCellRect(
-      const gpg::Rect2f& skirt
+    // floor(low-1) / ceil(high+1).
+    [[nodiscard]] scfa::Rect2i SkirtRectToCellRect(
+      const scfa::Rect2f& skirt
     ) noexcept
     {
-      gpg::Rect2i out{};
+      scfa::Rect2i out{};
       out.x0 = fa::FloorToIntX87(skirt.x0 - 1.0f);
       out.x1 = fa::CeilToIntX87(skirt.x1 + 1.0f);
       out.z0 = fa::FloorToIntX87(skirt.z0 - 1.0f);
@@ -52,9 +52,8 @@ namespace moho
       return out;
     }
 
-    // Footprint cell rect centered on `posXZ`, truncating to int16 as the binary's
-    // WORD casts do. Mirrors FUN_0062B200 0x62B64B..0x62B6DB.
-    [[nodiscard]] gpg::Rect2i FootprintCellRect(
+    // Footprint cell rect centered on `posXZ`.
+    [[nodiscard]] scfa::Rect2i FootprintCellRect(
       const RUnitBlueprint& blueprint,
       const SCoordsVec2& posXZ
     ) noexcept
@@ -65,7 +64,7 @@ namespace moho
       const int fz0 = static_cast<std::int16_t>(
         static_cast<int>(std::lrintf(posXZ.z - static_cast<float>(blueprint.mFootprint.mSizeZ) * 0.5f))
       );
-      gpg::Rect2i out{};
+      scfa::Rect2i out{};
       out.x0 = static_cast<std::int16_t>(fx0);
       out.z0 = static_cast<std::int16_t>(fz0);
       out.x1 = static_cast<std::int16_t>(fx0) + static_cast<int>(blueprint.mFootprint.mSizeX);
@@ -75,20 +74,8 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x0062B200 (FUN_0062B200, func_TryBuildStructureAt)
-   *
-   * IDA signature:
-   * bool __usercall func_TryBuildStructureAt@<al>(Moho::SCoordsVec2 *tryPos@<ebx>,
-   *   Moho::RUnitBlueprint *bp@<edi>, Moho::Sim *sim, int border, char wholeMap,
-   *   char doCoerce, char useSkirt);
-   *
-   * What it does:
-   * Validates one structure footprint placement around `tryPos` against map bounds
-   * (STIMap::IsWithin) and occupancy (func_LocationIsFree; and, when `doCoerce`, the
-   * coerced footprint/skirt cell rect via Sim::LocationIsFree). If the initial cell is
-   * out of bounds or occupied, spirals outward over an expanding square ring (up to
-   * 900 probes) for the first in-bounds, free cell, writing the resolved position
-   * (from the occupancy result) back into `tryPos`. Returns true on a valid placement.
+   * Validates one structure footprint placement around `tryPos` against map bounds (STIMap::IsWithin) and occupancy
+   * (func_LocationIsFree; and, when `doCoerce`, the coerced footprint/skirt cell rect via Sim::LocationIsFree).
    */
   [[nodiscard]] bool TryBuildStructureAt(
     SCoordsVec2* const tryPos,
@@ -104,7 +91,7 @@ namespace moho
     COGrid* const grid = sim->mOGrid;
     SOccupationResult occupation{};
 
-    Wm3::Vector3f initialProbe{};
+    moho::math::Vector3f initialProbe{};
     initialProbe.x = tryPos->x;
     initialProbe.y = 0.0f;
     initialProbe.z = tryPos->z;
@@ -116,7 +103,7 @@ namespace moho
     ) {
       needSpiral = true;
     } else if (doCoerce) {
-      gpg::Rect2i loc{};
+      scfa::Rect2i loc{};
       if (useSkirt) {
         loc = SkirtRectToCellRect(blueprint->GetSkirtRect(*tryPos));
       } else {
@@ -150,7 +137,7 @@ namespace moho
             candidate.x = curX + tryPos->x;
             candidate.z = static_cast<float>(border * j) + tryPos->z;
 
-            Wm3::Vector3f probe{};
+            moho::math::Vector3f probe{};
             probe.x = tryPos->x;
             probe.y = 0.0f;
             probe.z = tryPos->z;
@@ -163,8 +150,8 @@ namespace moho
                 found = true;
                 break;
               }
-              gpg::Rect2i cellRect = useSkirt ? SkirtRectToCellRect(blueprint->GetSkirtRect(candidate))
-                                              : FootprintCellRect(*blueprint, candidate);
+              scfa::Rect2i cellRect = useSkirt ? SkirtRectToCellRect(blueprint->GetSkirtRect(candidate))
+                                               : FootprintCellRect(*blueprint, candidate);
               if (Sim::LocationIsFree(sim, nullptr, &cellRect, 0)) {
                 found = true;
                 break;
@@ -192,7 +179,8 @@ namespace moho
   }
 
   [[nodiscard]]
-  bool PrepareMove(int moveFlags, Unit* unit, Wm3::Vector3f* inOutPos, gpg::Rect2f* outSkirtRect, bool useWholeMap);
+  bool
+  PrepareMove(int moveFlags, Unit* unit, moho::math::Vector3f* inOutPos, scfa::Rect2f* outSkirtRect, bool useWholeMap);
 } // namespace moho
 
 namespace
@@ -210,7 +198,7 @@ namespace
   }
 
   [[nodiscard]] bool IsZeroVector(
-    const Wm3::Vector3f& value
+    const moho::math::Vector3f& value
   ) noexcept
   {
     return value.x == 0.0f && value.y == 0.0f && value.z == 0.0f;
@@ -223,20 +211,20 @@ namespace
     return cellPos.x != kInvalidCellPosComponent && cellPos.z != kInvalidCellPosComponent;
   }
 
-  [[nodiscard]] gpg::Rect2f ZeroRect2f() noexcept
+  [[nodiscard]] scfa::Rect2f ZeroRect2f() noexcept
   {
-    return gpg::Rect2f{0.0f, 0.0f, 0.0f, 0.0f};
+    return scfa::Rect2f{0.0f, 0.0f, 0.0f, 0.0f};
   }
 
-  [[nodiscard]] gpg::Rect2i BuildOgridRectFromWorldPos(
+  [[nodiscard]] scfa::Rect2i BuildOgridRectFromWorldPos(
     const moho::Unit* const unit,
-    const Wm3::Vector3f& worldPos
+    const moho::math::Vector3f& worldPos
   ) noexcept
   {
     const moho::SFootprint& footprint = unit->GetFootprint();
     const moho::SOCellPos cellPos = footprint.ToCellPos(worldPos);
 
-    return gpg::Rect2i{
+    return scfa::Rect2i{
       static_cast<std::int32_t>(cellPos.x),
       static_cast<std::int32_t>(cellPos.z),
       static_cast<std::int32_t>(cellPos.x) + static_cast<std::int32_t>(footprint.mSizeX),
@@ -258,18 +246,15 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitCallTeleport::sType = nullptr;
-  gpg::RType* CUnitTeleportTask::sType = nullptr;
+  scfa::RType* CUnitCallTeleport::sType = nullptr;
+  scfa::RType* CUnitTeleportTask::sType = nullptr;
 
   /**
-   * Address: 0x005E2340 (FUN_005E2340, CUnitCallTeleport::BuildGroundTeleportTarget)
-   *
-   * What it does:
    * Builds one ground-target payload from world position, clears entity-link
    * lanes, and resets target-point/mobile flags.
    */
   CAiTarget CUnitCallTeleport::BuildGroundTeleportTarget(
-    const Wm3::Vector3f& worldPos
+    const moho::math::Vector3f& worldPos
   ) noexcept
   {
     CAiTarget target{};
@@ -282,9 +267,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006013D0 (FUN_006013D0, Moho::CUnitCallTeleport::TaskTick)
-   *
-   * What it does:
    * Runs teleport-call state transitions between pickup staging, attach move,
    * and teleport-task spawn while keeping O-grid occupancy state.
    */
@@ -304,7 +286,7 @@ namespace moho
     }
 
     IAiTransport* const transport = transportUnit->AiTransport;
-    Wm3::Vector3f teleportDestination = transport->TransportGetTeleportDest();
+    moho::math::Vector3f teleportDestination = transport->TransportGetTeleportDest();
     if (IsZeroVector(teleportDestination)) {
       return FailTeleportCallTaskTick(this);
     }
@@ -326,8 +308,8 @@ namespace moho
 
     case TASKSTATE_Waiting: {
       if (!isAssignedForPickup) {
-        Wm3::Vector3f pickupPos = transportUnit->GetPosition();
-        gpg::Rect2f moveSkirt = ZeroRect2f();
+        moho::math::Vector3f pickupPos = transportUnit->GetPosition();
+        scfa::Rect2f moveSkirt = ZeroRect2f();
         const bool useWholeMap = mUnit->ArmyRef->UseWholeMap();
         if (!PrepareMove(0, mUnit, &pickupPos, &moveSkirt, useWholeMap)) {
           return -1;
@@ -352,7 +334,9 @@ namespace moho
         return 1;
       }
 
-      mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskWaitingForTransport;
+      SIM_SharedWrite(
+        mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskWaitingForTransport
+      );
       const SOCellPos attachCell = transport->TransportGetAttachPosition(mUnit);
       if (!IsValidCellPos(attachCell)) {
         return -1;
@@ -371,7 +355,7 @@ namespace moho
       transport->TransportAttachUnit(mUnit);
       teleportDestination = transport->TransportGetTeleportDest();
 
-      gpg::Rect2f moveSkirt = ZeroRect2f();
+      scfa::Rect2f moveSkirt = ZeroRect2f();
       const bool useWholeMap = mUnit->ArmyRef->UseWholeMap();
       (void)PrepareMove(0, mUnit, &teleportDestination, &moveSkirt, useWholeMap);
 
@@ -391,9 +375,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00600E90 (FUN_00600E90, ??0CUnitCallTeleport@Moho@@QAE@@Z)
-   */
   CUnitCallTeleport::CUnitCallTeleport(
     CCommandTask* const parentTask,
     Unit* const targetUnit
@@ -405,26 +386,20 @@ namespace moho
     mIsOccupying = false;
 
     if (mUnit) {
-      mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskTeleportPending;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskTeleportPending);
     }
   }
 
   /**
-   * Address: 0x00600EF0 (FUN_00600EF0, Moho::CUnitCallTeleport::~CUnitCallTeleport)
-   * Address: 0x00601070 (FUN_00601070, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
-   * Clears call-teleport state flags on the owner unit, removes transport
-   * waiting/pickup links when needed, publishes dispatch result, and unlinks
-   * the weak transport-unit lane.
+   * Clears call-teleport state flags on the owner unit, removes transport waiting/pickup links when needed, publishes
+   * dispatch result, and unlinks the weak transport-unit lane.
    */
   CUnitCallTeleport::~CUnitCallTeleport()
   {
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskTeleportPending;
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskWaitingForTransport;
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTeleportPending);
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskWaitingForTransport
+    );
 
     if (mIsOccupying) {
       mUnit->FreeOgridRect();
@@ -448,9 +423,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0060AAC0 (FUN_0060AAC0, Moho::CUnitTeleportTask::operator new)
-   *
-   * What it does:
    * Allocates one teleport execution task and forwards constructor arguments
    * into in-place construction.
    */
@@ -475,10 +447,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0060BF8A-0x0060BFA9 (inlined into
-   * `CUnitTeleportTaskTypeInfo::NewRef`, 0x0060BF50)
-   *
-   * What it does:
    * Default-constructs one teleport task for the reflection factory.
    */
   CUnitTeleportTask::CUnitTeleportTask()
@@ -491,9 +459,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0060AB20 (FUN_0060AB20, Moho::CUnitTeleportTask::CUnitTeleportTask)
-   *
-   * What it does:
    * Initializes one teleport execution task with copied target payload,
    * weak-linked beacon lane, and source orientation snapshot.
    */
@@ -514,19 +479,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x0060AEC0 (FUN_0060AEC0, Moho::CUnitTeleportTask::~CUnitTeleportTask)
-   * Address: 0x0060A890 (FUN_0060A890, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Clears unit teleport state, publishes dispatch result, restores motion
    * collision processing, and unlinks beacon weak references.
    */
   CUnitTeleportTask::~CUnitTeleportTask()
   {
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskTeleporting;
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTeleporting);
 
     if (mTaskState == TASKSTATE_Starting) {
       *mDispatchResult = static_cast<EAiResult>(1);
@@ -543,19 +501,15 @@ namespace moho
   }
 
   /**
-   * Address: 0x0060AC00 (FUN_0060AC00, Moho::CUnitTeleportTask::TaskTick)
-   *
-   * What it does:
-   * Runs teleport execution state transitions, validating beacon readiness,
-   * reserving teleport placement viability, and dispatching script callback
-   * payloads for teleport application.
+   * Runs teleport execution state transitions, validating beacon readiness, reserving teleport placement viability, and
+   * dispatching script callback payloads for teleport application.
    */
   int CUnitTeleportTask::Execute()
   {
     if (mTaskState != TASKSTATE_Preparing) {
       if (mTaskState == TASKSTATE_Waiting) {
         Unit* const beaconUnit = mTeleportBeaconUnit.GetObjectPtr();
-        // 0x0060AC7A: the second test is IUnit slot 11 (`DestroyQueued`).
+        // The second test is IUnit slot 11 (`DestroyQueued`).
         if (beaconUnit != nullptr && !beaconUnit->IsDead() && !beaconUnit->DestroyQueued()) {
           const bool readyForFinalize = (mUnit == beaconUnit) || (beaconUnit->AiTransport == nullptr) ||
             beaconUnit->AiTransport->TransportIsTeleportBeaconReady();
@@ -572,7 +526,7 @@ namespace moho
       return -1;
     }
 
-    const Wm3::Vector3f teleportTargetPos = mTarget.GetTargetPosGun(false);
+    const moho::math::Vector3f teleportTargetPos = mTarget.GetTargetPosGun(false);
     SCoordsVec2 tryPos{};
     tryPos.x = teleportTargetPos.x;
     tryPos.z = teleportTargetPos.z;
@@ -587,7 +541,7 @@ namespace moho
       return -1;
     }
 
-    mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskTeleporting;
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskTeleporting);
 
     Unit* const beaconUnit = mTeleportBeaconUnit.GetObjectPtr();
     if (beaconUnit == nullptr || beaconUnit->IsDead()) {
@@ -595,14 +549,14 @@ namespace moho
     }
 
     const LuaPlus::LuaObject orientationObject =
-      SCR_ToLua<Wm3::Quaternion<float>>(mUnit->SimulationRef->mLuaState, mOrientation);
+      SCR_ToLua<moho::math::Quaternion<float>>(mUnit->SimulationRef->mLuaState, mOrientation);
 
-    Wm3::Vector3f teleportScriptPos{};
+    moho::math::Vector3f teleportScriptPos{};
     teleportScriptPos.x = tryPos.x;
     teleportScriptPos.y = 0.0f;
     teleportScriptPos.z = tryPos.z;
     const LuaPlus::LuaObject positionObject =
-      SCR_ToLua<Wm3::Vector3<float>>(mUnit->SimulationRef->mLuaState, teleportScriptPos);
+      SCR_ToLua<moho::math::Vector3<float>>(mUnit->SimulationRef->mLuaState, teleportScriptPos);
     const LuaPlus::LuaObject beaconObject = beaconUnit->GetLuaObject();
 
     mUnit->RunScriptOnTeleportUnit(beaconObject, positionObject, orientationObject);
@@ -611,135 +565,90 @@ namespace moho
   }
 
   /**
-   * Address: 0x0060D270 (FUN_0060D270, Moho::CUnitTeleportTask::MemberDeserialize)
-   *
-   * IDA signature:
-   * void __usercall sub_60D270(int a1@<eax>, gpg::ReadArchive *a2@<edi>);
-   *
-   * What it does:
-   * Loads teleport-execution task state from an archive in binary lane order:
-   *   1. base `CCommandTask` subobject (by reflected type).
-   *   2. `CAiTarget mTarget` slot at +0x30 (by reflected type).
-   *   3. `WeakPtr<Unit> mTeleportBeaconUnit` slot at +0x50 (by reflected type).
-   *   4. `Wm3::Quaternionf mOrientation` slot at +0x58 (by reflected type).
-   *
-   * The release binary additionally exposes linker-emitted calling-convention
-   * trampolines (`FUN_0060C570`, `FUN_0060AA10`) that forward unmodified to
-   * this body for cross-TU references; no separate source is emitted.
+   * Loads teleport-execution task state from an archive in binary lane order: 1. base `CCommandTask` subobject (by
+   * reflected type). 2. `CAiTarget mTarget` slot (by reflected type). 3.
    */
   void CUnitTeleportTask::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
-    archive->Read(gpg::RTypeOf<moho::CAiTarget>(), &mTarget, ownerRef);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTeleportBeaconUnit, ownerRef);
-    archive->Read(gpg::RTypeOf<Wm3::Quaternion<float>>(), &mOrientation, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
+    archive->Read(scfa::RTypeOf<moho::CAiTarget>(), &mTarget, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTeleportBeaconUnit, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::math::Quaternion<float>>(), &mOrientation, ownerRef);
   }
 
   /**
-   * Address: 0x0060D350 (FUN_0060D350, Moho::CUnitTeleportTask::MemberSerialize)
-   *
-   * IDA signature:
-   * void __usercall sub_60D350(int a1@<eax>, gpg::WriteArchive *a2@<edi>);
-   *
-   * What it does:
-   * Writes teleport-execution task state to an archive in binary lane order:
-   *   1. base `CCommandTask` subobject (by reflected type).
-   *   2. `CAiTarget mTarget` slot at +0x30 (by reflected type).
-   *   3. `WeakPtr<Unit> mTeleportBeaconUnit` slot at +0x50 (by reflected type).
-   *   4. `Wm3::Quaternionf mOrientation` slot at +0x58 (by reflected type).
-   *
-   * The release binary additionally exposes linker-emitted calling-convention
-   * trampolines (`FUN_0060C9A0`, `FUN_0060AA20`) that forward unmodified to
-   * this body for cross-TU references; no separate source is emitted.
+   * Writes teleport-execution task state to an archive in binary lane order: 1. base `CCommandTask` subobject (by
+   * reflected type). 2. `CAiTarget mTarget` slot (by reflected type). 3.
    */
   void CUnitTeleportTask::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
-    archive->Write(gpg::RTypeOf<moho::CAiTarget>(), &mTarget, ownerRef);
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTeleportBeaconUnit, ownerRef);
-    archive->Write(gpg::RTypeOf<Wm3::Quaternion<float>>(), &mOrientation, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
+    archive->Write(scfa::RTypeOf<moho::CAiTarget>(), &mTarget, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTeleportBeaconUnit, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::math::Quaternion<float>>(), &mOrientation, ownerRef);
   }
 
   /**
-   * Address: 0x00603CD0 (FUN_00603CD0)
-   *
-   * What it does:
    * Loads base command-task state plus teleport-task weak-unit and status
    * flags from archive data.
    */
   void CUnitCallTeleport::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     int,
-    const gpg::RRef&
+    const scfa::RRef&
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetTransportUnit, nullOwner);
+    scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetTransportUnit, nullOwner);
     archive->ReadBool(&mCompletedSuccessfully);
     archive->ReadBool(&mIsOccupying);
   }
 
   /**
-   * Address: 0x00603D60 (FUN_00603D60)
-   *
-   * What it does:
    * Saves base command-task state plus teleport-task weak-unit and status
    * flags into archive data.
    */
   void CUnitCallTeleport::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     int,
-    const gpg::RRef&
+    const scfa::RRef&
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RRef nullOwner{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), nullOwner);
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetTransportUnit, nullOwner);
+    scfa::RRef nullOwner{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), nullOwner);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetTransportUnit, nullOwner);
     archive->WriteBool(mCompletedSuccessfully);
     archive->WriteBool(mIsOccupying);
   }
 
   namespace
   {
-    // Address: 0x00BD0650 (FUN_00BD0650, register_CUnitTeleportTaskSerializer)
     // -- MSVC's own compiler-generated dynamic initializer for this global
-    // runs the real `gpg::SerSaveLoadHelper<CUnitTeleportTask>` ctor chain
-    // (self-links into `sNewHelpers`, binds `mLoadCallback`/`mSaveCallback`
-    // to the template's `Deserialize`/`Serialize` -- the real compiled
-    // bodies at 0x0060AA10/0x0060AA20 that supersede the previous
-    // hand-written `CUnitTeleportTaskSerializerLoad`/`Save` mis-attribution
-    // -- then installs first the base template's vtable, then this derived
-    // class's own; the intermediate base-vtable write is elided by the
-    // compiler since it is immediately overwritten) and registers the atexit
-    // dtor (0x00BF9C60, ResetLinks()-shaped unlink-then-self-link body).
-    // `FUN_0060AA90` is a duplicate-emission twin of that exact unlink/reset
-    // lane (same `ResetLinks()` shape, folded to a separate address); it has
-    // no distinct source-level body of its own.
     CUnitTeleportTaskSerializer gCUnitTeleportTaskSerializer;
 
     struct CUnitTeleportTaskSerializerBootstrap
@@ -754,14 +663,8 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x00BD0650 (FUN_00BD0650, register_CUnitTeleportTaskSerializer)
-   *
-   * What it does:
-   * Forces this translation unit's global `CUnitTeleportTaskSerializer`
-   * instance to link into the reflection bootstrap sequence. See the Doxygen
-   * comment on the declaration (CUnitCallTeleport.h) and on
-   * `gCUnitTeleportTaskSerializer` above for why this function's body has no
-   * field-setting logic of its own.
+   * Forces this translation unit's global `CUnitTeleportTaskSerializer` instance to link into the reflection bootstrap
+   * sequence.
    */
   void register_CUnitTeleportTaskSerializer()
   {
@@ -769,32 +672,18 @@ namespace moho
   }
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
 
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitCallTeleport>`, vtable 0x00E1FDA8.
-   *
-   * Address: 0x00BCFD20 (FUN_00BCFD20 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF9740 (FUN_00BF9740 -- the global's destructor.)
-   * Address: 0x00602F00 (FUN_00602F00 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x00602F10 (FUN_00602F10 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x00603190 (FUN_00603190 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x006031A0 (FUN_006031A0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x00602530 (FUN_00602530 -- `Init`.)
-   * Address: 0x006011F0 (FUN_006011F0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00601200 (FUN_00601200 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitCallTeleportSerializer : gpg::SerSaveLoadHelper<CUnitCallTeleport>
+  struct CUnitCallTeleportSerializer : scfa::SerSaveLoadHelper<CUnitCallTeleport>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B0EF8 -- process-global `CUnitCallTeleportSerializer` singleton.
   moho::CUnitCallTeleportSerializer gCUnitCallTeleportSerializer;
 } // namespace

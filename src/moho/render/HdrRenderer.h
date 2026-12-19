@@ -4,11 +4,11 @@
 
 #include <memory>
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
   class GpuProgram;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -23,9 +23,9 @@ namespace moho
   extern int ren_HdrUiExact;
 
   /**
-   * Engine addition (`ren_Hdr`, issue #511): the first world view draws into a floating-point frame
-   * (R16G16B16A16_FLOAT) instead of the 8-bit head, so light above white survives until one tone-map pass
-   * writes the head. Direct3D 11, 12 and Vulkan (the backends whose gal programs have vertex pulling); off by default.
+   * Added in our engine implementation (`ren_Hdr`, issue #511): the first world view draws into a floating-point frame
+   * (R16G16B16A16_FLOAT) instead of the 8-bit head, so light above white survives until one tone-map pass writes the
+   * head. Direct3D 11, 12 and Vulkan (the backends whose gal programs have vertex pulling); off by default.
    *
    * Every world pass binds the head through the device's writer lock (`CD3DDevice::SetRenderTarget2`,
    * `GetWriterLock1`) and the water and effects read the view's frame copy (`WRenViewport::mPrimaryTargetLocks`).
@@ -39,9 +39,8 @@ namespace moho
     [[nodiscard]] static HdrRenderer& Get();
 
     /**
-     * Starts the float frame for one world view on `head`, whose frame copy is `frameCopy`: the float frame
-     * starts as a copy of what the head holds, and is bound with the head's depth. Returns whether it started;
-     * when it doesn't, nothing was changed.
+     * Starts the float frame for one world view on `head`, whose frame copy is `frameCopy`: the float frame starts as a
+     * copy of what the head holds, and is bound with the head's depth.
      */
     bool BeginView(int head, std::shared_ptr<CD3DRenderTarget>& frameCopy);
 
@@ -50,10 +49,7 @@ namespace moho
 
     /**
      * Brackets an interface pass drawn in the world (range rings; playable boundary and `RenUI`): `BeginInterface`
-     * copies the float frame into the head (free while the view runs; `EndView` overwrites it), `EndInterface` writes
-     * the mask of the pixels the pass changed (a later pass of the same view adds to it) and cuts them to 1, and
-     * `EndView` gives them the clamp curve (HdrShader.h). Nothing happens outside a view, with `ren_HdrUiExact 0`,
-     * with curve 0 (clamp already is the 8-bit picture) or in the measuring view.
+     * copies the float frame into the head (free while the view runs; `EndView` overwrites it).
      */
     void BeginInterface();
     void EndInterface();
@@ -83,14 +79,14 @@ namespace moho
     [[nodiscard]] bool IsSupported();
     [[nodiscard]] bool EnsureTargets(int width, int height);
 
-    gpg::gal::Device* mDevice = nullptr;
+    scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
-    std::shared_ptr<gpg::gal::GpuProgram> mProgram;
-    std::shared_ptr<gpg::gal::GpuProgram> mMaskProgram;
-    std::shared_ptr<gpg::gal::GpuProgram> mClampProgram;
-    std::shared_ptr<gpg::gal::GpuProgram> mRecutProgram;
-    std::shared_ptr<gpg::gal::GpuProgram> mMaskAddProgram; // a later pass: strength added to red
-    std::shared_ptr<gpg::gal::GpuProgram> mMaskCutProgram; // a later pass: cut factors, red kept
+    std::shared_ptr<scfa::gal::GpuProgram> mProgram;
+    std::shared_ptr<scfa::gal::GpuProgram> mMaskProgram;
+    std::shared_ptr<scfa::gal::GpuProgram> mClampProgram;
+    std::shared_ptr<scfa::gal::GpuProgram> mRecutProgram;
+    std::shared_ptr<scfa::gal::GpuProgram> mMaskAddProgram; // a later pass: strength added to red
+    std::shared_ptr<scfa::gal::GpuProgram> mMaskCutProgram; // a later pass: cut factors, red kept
     int mWidth = 0;
     int mHeight = 0;
     // Outside a view: the float frame and the float frame copy. Inside one: the head's own lock and the view's

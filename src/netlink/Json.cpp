@@ -123,7 +123,7 @@ namespace scfa::netlink
         return Fail("nesting too deep");
       }
       if (mPos >= mText.size()) {
-        return Fail("unexpected end");
+        return Fail("unexpected EOF");
       }
       switch (mText[mPos]) {
       case 'n':

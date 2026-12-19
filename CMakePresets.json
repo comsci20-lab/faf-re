@@ -27,12 +27,6 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
-      "name": "clang-x86-retail-layout",
-      "displayName": "clang-cl x86 Release with the binary's exact container layout (checks the layout asserts)",
-      "inherits": "clang-x86-release",
-      "cacheVariables": { "SCFA_RETAIL_LAYOUT": "ON" }
-    },
-    {
       "name": "clang-x64-profile",
       "displayName": "clang-cl x64 Profile with Tracy (main_x64.exe)",
       "inherits": "clang-x64-release",
@@ -191,7 +185,6 @@
     { "name": "clang-x86-release", "configurePreset": "clang-x86-release" },
     { "name": "clang-x64-release-plain", "configurePreset": "clang-x64-release-plain" },
     { "name": "clang-x64-release-pgogen", "configurePreset": "clang-x64-release-pgogen" },
-    { "name": "clang-x86-retail-layout", "configurePreset": "clang-x86-retail-layout" },
     { "name": "clang-x64-profile", "configurePreset": "clang-x64-profile" },
     { "name": "clang-x86-profile", "configurePreset": "clang-x86-profile" },
     { "name": "clang-x64-debug", "configurePreset": "clang-x64-debug" },

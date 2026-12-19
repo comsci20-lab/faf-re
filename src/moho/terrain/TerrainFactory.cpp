@@ -4,8 +4,8 @@
 
 #include <new>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/terrain/HighFidelityTerrain.h"
 #include "moho/terrain/LowFidelityTerrain.h"
@@ -15,14 +15,10 @@ namespace moho
 {
   namespace
   {
-    // 0x007FF7D0 -- MSVC's emission of `IRenTerrain::IRenTerrain()` -- is
-    // documented on `TerrainCommon::TerrainCommon` (TerrainCommon.cpp), the one
-    // source construct it belongs to. It used to be modelled here as
-    // `InitializeIRenTerrainVTableReturnLane` over an `IRenTerrain`
-    // layout stand-in, whose vtable pointer was forged by taking the vptr of an
-    // unrelated local probe class -- so had anything ever called it, it would
-    // have installed the wrong vtable. Nothing did: the lane was
-    // `[[maybe_unused]]` and the token has no callers in the binary.
+    // It used to be modelled here as `InitializeIRenTerrainVTableReturnLane`
+    // over an `IRenTerrain` layout stand-in, whose vtable pointer was forged by
+    // taking the vptr of an unrelated local probe class -- so had anything ever
+    // called it, it would have installed the wrong vtable.
 
     template <typename T>
     [[nodiscard]] TerrainCommon* AllocateTerrainNoThrow()
@@ -37,10 +33,6 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x00809DA0 (?Create@IRenTerrain@Moho@@SAPAV12@XZ)
-   * Mangled: ?Create@IRenTerrain@Moho@@SAPAV12@XZ
-   *
-   * What it does:
    * Allocates one terrain renderer variant from `graphics_Fidelity`,
    * logs the selected fidelity path, and returns the constructed base pointer.
    */
@@ -51,25 +43,22 @@ namespace moho
 
     if (graphics_Fidelity == kLowTerrainFidelity) {
       result = AllocateTerrainNoThrow<LowFidelityTerrain>();
-      selectedPath = "creating low fidelity terrain";
+      selectedPath = "building low fidelity terrain";
     } else if (graphics_Fidelity == kMediumTerrainFidelity) {
       result = AllocateTerrainNoThrow<MediumFidelityTerrain>();
-      selectedPath = "creating medium fidelity terrain";
+      selectedPath = "building medium fidelity terrain";
     } else if (graphics_Fidelity == kHighTerrainFidelity) {
       result = AllocateTerrainNoThrow<HighFidelityTerrain>();
-      selectedPath = "creating high fidelity terrain";
+      selectedPath = "building high fidelity terrain";
     } else {
       return nullptr;
     }
 
-    gpg::Logf(selectedPath);
+    scfa::Logf(selectedPath);
     return result;
   }
 
   /**
-   * Address: 0x007FF8B0 (FUN_007FF8B0, ??3IRenTerrain@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Runs the IRenTerrain destructor lane and conditionally frees the object
    * storage when the delete flag requests heap release.
    */
@@ -86,4 +75,4 @@ namespace moho
   }
 } // namespace moho
 
-// Moved from gpg/core/utils/BoostWrappers.cpp (plan WPL.4): it deletes a render terrain.
+// Moved from scfa/core/utils/BoostWrappers.cpp (plan WPL.4): it deletes a render terrain.

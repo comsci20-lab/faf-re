@@ -5,12 +5,12 @@
 #include "Vector3f.h"
 #include "Vector4f.h"
 
-namespace gpg
+namespace scfa
 {
   class RType;
   class ReadArchive;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
@@ -20,68 +20,48 @@ namespace moho
    */
   struct VMatrix4
   {
-    inline static gpg::RType* sType = nullptr;
+    inline static scfa::RType* sType = nullptr;
     static VMatrix4 NaN;
 
     Vector4f r[4]; // rows
 
     /**
-     * What it does:
-     * Projects one world point through row 1 - the lane a `GeomCamera3`'s
-     * viewport matrix carries the renderer's LOD/fade depth in. Callers test
-     * it against a blueprint cutoff (`RMeshBlueprint::mIconFadeInZoom`,
-     * `mLodCutoff`, an emitter's LOD distance) to decide whether an object is
-     * close enough to draw at full detail.
-     *
-     * Canonical home for the dot product that CEfxBeam.cpp, CEfxEmitter.cpp
-     * and CEfxTrailEmitter.cpp each carry an identical file-private copy of;
-     * those three should migrate onto this member.
+     * Projects one world point through row 1 - the lane a `GeomCamera3`'s viewport matrix carries the renderer's
+     * LOD/fade depth in.
      */
     [[nodiscard]] float ProjectViewportDepthRow1(
-      const Wm3::Vector3f& point
+      const moho::math::Vector3f& point
     ) const noexcept
     {
       return (point.x * r[1].x) + (point.y * r[1].y) + (point.z * r[1].z) + r[1].w;
     }
 
     /**
-     * Same "row dot + w" shape as `ProjectViewportDepthRow1`, one row over:
-     * a `GeomCamera3`'s viewport matrix carries a perspective-correct width
-     * factor in row 2. The command-graph waypoint/orderline draws
-     * (0x008282B0, 0x008288D0) both divide a style size/width by this to
-     * keep on-screen size roughly constant with distance.
+     * Same "row dot + w" shape as `ProjectViewportDepthRow1`, one row over: a `GeomCamera3`'s viewport matrix carries a
+     * perspective-correct width factor in row 2.
      */
     [[nodiscard]] float ProjectViewportWidthRow2(
-      const Wm3::Vector3f& point
+      const moho::math::Vector3f& point
     ) const noexcept
     {
       return (point.x * r[2].x) + (point.y * r[2].y) + (point.z * r[2].z) + r[2].w;
     }
 
     /**
-     * Address: 0x004F0390 (FUN_004F0390, Moho::VMatrix4::MemberDeserialize)
-     *
-     * What it does:
      * Loads matrix lanes from archive in row-major order.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * Address: 0x004F03D0 (FUN_004F03D0, Moho::VMatrix4::MemberSerialize)
-     *
-     * What it does:
      * Stores matrix lanes to archive in row-major order.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
     /**
-     * Address: 0x004EE980 (FUN_004EE980, Moho::VMatrix4::Set)
-     *
-     * What it does:
      * Rebuilds the rotation rows from a quaternion payload and writes
      * translation to row 3 (`x,y,z,1`) in row-vector matrix convention.
      */
-    void Set(const Wm3::Quaternionf& quat, const Wm3::Vector3f& vec);
+    void Set(const moho::math::Quaternionf& quat, const moho::math::Vector3f& vec);
 
     /** Identity. */
     static VMatrix4 Identity()
@@ -95,12 +75,7 @@ namespace moho
     }
 
     /**
-     * Address: 0x00F59714 (?sIdentity@VMatrix4@Moho@@2ABU12@B)
-     *
-     * Shared identity transform. The binary keeps one constant instance and
-     * hands its address to the paths that copy an identity in - the skinned
-     * branch of `HardwareMeshBatch::FillBatch` is the hot one - rather than
-     * materialising a fresh identity per call.
+     * Shared identity transform.
      */
     static const VMatrix4 sIdentity;
 
@@ -252,13 +227,10 @@ namespace moho
 
   inline const VMatrix4 VMatrix4::sIdentity = VMatrix4::Identity();
 
-  SCFA_LAYOUT_ASSERT(sizeof(VMatrix4) == 0x40, "VMatrix4 size must be 0x40");
+  static_assert(sizeof(VMatrix4) == 0x40, "VMatrix4 size must be 0x40");
   static_assert(alignof(VMatrix4) == 0x4, "VMatrix4 alignment must be 4");
 
   /**
-   * Address: 0x004EE710 (FUN_004EE710, ?VEC_Mul4x3@Moho@@YAXAAUVMatrix4@1@ABU21@1@Z)
-   *
-   * What it does:
    * Computes one affine 4x3 matrix composition lane (`rhs * lhs`) and writes
    * x/y/z components of all four rows into `out`.
    */

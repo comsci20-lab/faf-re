@@ -10,7 +10,7 @@
 #include <mutex>
 #include <string>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 namespace moho
 {
@@ -174,14 +174,14 @@ namespace moho
     HRESULT result =
       ::CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&enumerator));
     if (FAILED(result) || enumerator == nullptr) {
-      gpg::Warnf("SND: can't watch the sound output for changes (0x%08X)", static_cast<unsigned>(result));
+      scfa::Warnf("SND: can't watch the sound output for changes (0x%08X)", static_cast<unsigned>(result));
       return nullptr;
     }
 
     auto* const watch = new OutputWatch(enumerator);
     result = enumerator->RegisterEndpointNotificationCallback(watch);
     if (FAILED(result)) {
-      gpg::Warnf("SND: can't watch the sound output for changes (0x%08X)", static_cast<unsigned>(result));
+      scfa::Warnf("SND: can't watch the sound output for changes (0x%08X)", static_cast<unsigned>(result));
       delete watch;
       enumerator->Release();
       return nullptr;

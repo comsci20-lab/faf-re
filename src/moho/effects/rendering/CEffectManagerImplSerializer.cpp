@@ -6,54 +6,54 @@
 #include <cstdint>
 #include <cstdlib>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
 #include "moho/effects/rendering/CEffectManagerImpl.h"
 #include "moho/effects/rendering/IEffect.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
   [[nodiscard]] moho::IEffect* DecodeTrackedIEffect(
-    const gpg::TrackedPointerInfo& tracked
+    const scfa::TrackedPointerInfo& tracked
   )
   {
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, moho::IEffect::StaticGetClass());
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, moho::IEffect::StaticGetClass());
     return static_cast<moho::IEffect*>(upcast.mObj);
   }
 
   [[nodiscard]] moho::IEffect* ReadOwnedIEffectPointer(
-    gpg::ReadArchive* const archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* const archive,
+    const scfa::RRef& ownerRef
   )
   {
-    gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    if (tracked.state == gpg::TrackedPointerState::Unowned) {
-      tracked.state = gpg::TrackedPointerState::Owned;
+    if (tracked.state == scfa::TrackedPointerState::Unowned) {
+      tracked.state = scfa::TrackedPointerState::Owned;
     } else {
-      GPG_ASSERT(tracked.state == gpg::TrackedPointerState::Owned);
+      SCFA_ASSERT(tracked.state == scfa::TrackedPointerState::Owned);
     }
 
     return DecodeTrackedIEffect(tracked);
   }
 
   void WriteOwnedIEffectPointer(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     moho::IEffect* const effect,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
-    gpg::WriteRawPointer(archive, gpg::MakeRRef(effect), gpg::TrackedPointerState::Owned, ownerRef);
+    scfa::WriteRawPointer(archive, scfa::MakeRRef(effect), scfa::TrackedPointerState::Owned, ownerRef);
   }
 
 } // namespace
@@ -61,14 +61,11 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0066BD00 (FUN_0066BD00, DeserializeActiveEffectsList_CEffectManagerImpl)
-   *
-   * What it does:
    * Reads owned `IEffect` pointers from archive until null terminator and
    * relinks each effect into `CEffectManagerImpl::mActiveEffects`.
    */
   void CEffectManagerImpl::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
@@ -76,7 +73,7 @@ namespace moho
     }
 
     for (;;) {
-      moho::IEffect* const effect = ReadOwnedIEffectPointer(archive, gpg::RRef{});
+      moho::IEffect* const effect = ReadOwnedIEffectPointer(archive, scfa::RRef{});
       if (effect == nullptr) {
         break;
       }
@@ -87,14 +84,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0066BC80 (FUN_0066BC80, SerializeActiveEffectsList_CEffectManagerImpl)
-   *
-   * What it does:
    * Writes `mActiveEffects` entries as owned tracked pointers, followed by a
    * null-pointer terminator.
    */
   void CEffectManagerImpl::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
@@ -105,30 +99,20 @@ namespace moho
       steps->TouchAll(); // sim_EffectSteps: the effects hold their newest values before they are written
     }
     for (moho::IEffect* const effect : mActiveEffects.owners()) {
-      WriteOwnedIEffectPointer(archive, effect, gpg::RRef{});
+      WriteOwnedIEffectPointer(archive, effect, scfa::RRef{});
     }
 
-    WriteOwnedIEffectPointer(archive, nullptr, gpg::RRef{});
+    WriteOwnedIEffectPointer(archive, nullptr, scfa::RRef{});
   }
 } // namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CEffectManagerImpl>`, vtable 0x00E25E80.
-   *
-   * Address: 0x00BD4600 (FUN_00BD4600 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFC060 (FUN_00BFC060 -- the global's destructor.)
-   * Address: 0x0066C160 (FUN_0066C160 -- `Init`.)
-   * Address: 0x0066BBD0 (FUN_0066BBD0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0066BBE0 (FUN_0066BBE0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CEffectManagerImplSerializer : gpg::SerSaveLoadHelper<CEffectManagerImpl>
+  struct CEffectManagerImplSerializer : scfa::SerSaveLoadHelper<CEffectManagerImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B3D2C -- process-global `CEffectManagerImplSerializer` singleton.
   moho::CEffectManagerImplSerializer gCEffectManagerImplSerializer;
 } // namespace

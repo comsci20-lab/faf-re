@@ -4,17 +4,17 @@
 
 // Private to moho/sim: helpers the pieces of the former UserLuaFunctions.cpp share.
 
-// Engine addition (dedicated-server plan WPL.4, WPR.11): the user Lua state's
-// global functions that lived in Sim.cpp (UserLuaInitSet: session, selection,
-// frames, special files, focus army, ...), moved out unchanged so the
-// simulation's objects carry no user-world code. Listed in sources.cmake
-// directly after Sim.cpp: its bootstrap below registers these forms in the
-// order Sim.cpp's did, so the user init set keeps its order.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): the
+// user Lua state's global functions that lived in Sim.cpp (UserLuaInitSet:
+// session, selection, frames, special files, focus army, ...), moved out
+// unchanged so the simulation's objects carry no user-world code. Listed in
+// sources.cmake directly after Sim.cpp: its bootstrap below registers these
+// forms in the order Sim.cpp's did, so the user init set keeps its order.
 #include "moho/sim/Sim.h"
 #include "moho/sim/ReplayTimeline.h"
 #include "legacy/math/X87Math.h"
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/algorithms/MD5.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/sim/CSimConCommand.h"
 #include "moho/sim/CSimConVarBase.h"
 #include "moho/sim/SimDriver.h"
@@ -48,14 +48,14 @@
 #include <Windows.h>
 #include <intrin.h>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/time/Timer.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Map.h"
 #include "legacy/containers/Vector.h"
 #include "moho/ai/CAiBrain.h"
@@ -148,7 +148,7 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CArmyStats.h"
 #include "moho/sim/CBackgroundTaskControl.h"
-#include "gpg/core/containers/BitArray2D.h"
+#include "scfa/core/containers/BitArray2D.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/path/SNavGoal.h"
 #include "moho/sim/COGrid.h"
@@ -180,11 +180,11 @@
 #include "moho/unit/CUnitMotion.h"
 #include "moho/sim/SimDebugCommandRegistrations.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 #include "lua/LuaCrashDump.h"
 
 using namespace moho;
 namespace
 {
-  constexpr const char* kNoSessionStartedText = "No session started.";
+  constexpr const char* kNoSessionStartedText = "No session running.";
 }

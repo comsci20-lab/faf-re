@@ -5,19 +5,16 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitCallTransport.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::CUnitCallTransportTypeInfo;
 
-  /**
-   * Address: 0x00BF95C0 (FUN_00BF95C0, atexit destructor of the CUnitCallTransportTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireTypeInfo()
   {
     static TypeInfo sInstance;
@@ -27,79 +24,55 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x005FF990 (FUN_005FF990)
-   */
   CUnitCallTransportTypeInfo::CUnitCallTransportTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CUnitCallTransport), this);
+    scfa::PreRegisterRType(typeid(CUnitCallTransport), this);
   }
 
-  /**
-   * Address: 0x005FFA40 (FUN_005FFA40, scalar deleting destructor thunk)
-   */
   CUnitCallTransportTypeInfo::~CUnitCallTransportTypeInfo() = default;
 
-  /**
-   * Address: 0x005FFA30 (FUN_005FFA30)
-   */
   const char* CUnitCallTransportTypeInfo::GetName() const
   {
     return "CUnitCallTransport";
   }
 
-  /**
-   * Address: 0x005FF9F0 (FUN_005FF9F0)
-   */
   void CUnitCallTransportTypeInfo::Init()
   {
     size_ = sizeof(CUnitCallTransport);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CUnitCallTransportTypeInfo::NewRef,
       &CUnitCallTransportTypeInfo::CtrRef,
       &CUnitCallTransportTypeInfo::Delete,
       &CUnitCallTransportTypeInfo::Destruct
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CCommandTask(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00602C20 (FUN_00602C20, AddBase_CCommandTask)
-   */
   void __stdcall CUnitCallTransportTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBaseViaSlot<CCommandTask>(typeInfo);
+    scfa::AddReflectedBaseViaSlot<CCommandTask>(typeInfo);
   }
 
-  /**
-   * Address: 0x00602760 (FUN_00602760)
-   */
-  gpg::RRef CUnitCallTransportTypeInfo::NewRef()
+  scfa::RRef CUnitCallTransportTypeInfo::NewRef()
   {
     auto* const task = new (std::nothrow) CUnitCallTransport();
-    return gpg::RRef{task, gpg::LookupRType(typeid(CUnitCallTransport))};
+    return scfa::RRef{task, scfa::LookupRType(typeid(CUnitCallTransport))};
   }
 
-  /**
-   * Address: 0x00602800 (FUN_00602800)
-   */
-  gpg::RRef CUnitCallTransportTypeInfo::CtrRef(
+  scfa::RRef CUnitCallTransportTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const task = gpg::ConstructInStorage<CUnitCallTransport>(objectStorage);
-    return gpg::RRef{task, gpg::LookupRType(typeid(CUnitCallTransport))};
+    auto* const task = scfa::ConstructInStorage<CUnitCallTransport>(objectStorage);
+    return scfa::RRef{task, scfa::LookupRType(typeid(CUnitCallTransport))};
   }
 
-  /**
-   * Address: 0x006027E0 (FUN_006027E0)
-   */
   void CUnitCallTransportTypeInfo::Delete(
     void* const objectStorage
   )
@@ -107,9 +80,6 @@ namespace moho
     delete static_cast<CUnitCallTransport*>(objectStorage);
   }
 
-  /**
-   * Address: 0x00602870 (FUN_00602870)
-   */
   void CUnitCallTransportTypeInfo::Destruct(
     void* const objectStorage
   )
@@ -122,9 +92,6 @@ namespace moho
     task->~CUnitCallTransport();
   }
 
-  /**
-   * Address: 0x00BCFC40 (FUN_00BCFC40, register_CUnitCallTransportTypeInfo)
-   */
   void register_CUnitCallTransportTypeInfo()
   {
     (void)AcquireTypeInfo();
@@ -132,8 +99,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUnitCallTransportTypeInfo_a90248,
   moho::register_CUnitCallTransportTypeInfo
 )

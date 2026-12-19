@@ -35,7 +35,7 @@
 
 namespace moho
 {
-  gpg::RType* CSquad::sType = nullptr;
+  scfa::RType* CSquad::sType = nullptr;
 
   namespace
   {
@@ -59,42 +59,13 @@ namespace moho
     &sim_SquadUnitSearch
   );
 
-  /**
-   * Address: 0x00723E00 (FUN_00723E00, Moho::CSquad::CSquad)
-   *
-   * What it does:
-   * `this` arrives on the stack (`ret 4`). Stores `mSim = 0`, links the
-   * `mUnits` ring onto itself (+0x08/+0x0C) and points its fastvector at the
-   * inline buffer (+0x20..+0x30), stores `mSquadClass = 0` (+0x30), leaves
-   * `mName` empty (+0x38 = 0, +0x48 = 0, +0x4C = 15) and `mCats` empty
-   * (+0x54..+0x5C = 0). +0x04 is never written. Formerly transcribed as an
-   * "identity" function (`LegacyIdentityIntRuntimeSlot223`) in
-   * moho/misc/WinApiImportThunks.cpp, while the serializer open-coded each
-   * member's placement construction instead of calling it; removed
-   * 2026-09-22.
-   */
+  /** `this` arrives on the stack (`ret 4`). */
   CSquad::CSquad()
     : mSim(nullptr)
     , mSquadClass(ESquadClass::Unassigned)
   {}
 
-  /**
-   * Address: 0x00723E70 (FUN_00723E70, Moho::CSquad::CSquad)
-   *
-   * IDA signature:
-   * Moho::CSquad *__usercall Moho::CSquad::CSquad@<eax>(
-   *   Moho::ESquadClass squadClass@<edx>,
-   *   Moho::CSquad *this,
-   *   Moho::Sim *sim,
-   *   const char *name);
-   *
-   * What it does:
-   * Initializes the squad's unit-set storage to its inline state, captures
-   * the squad-class tag and optional name, then intrusively links the
-   * unit-set node into the sim's `mEntityDB->mRegisteredEntitySets` ring at
-   * the back (so per-squad unit-set updates participate in the global entity
-   * iteration lane).
-   */
+  /** Initializes the squad's unit-set storage to its inline state, captures the squad-class tag and optional name. */
   CSquad::CSquad(
     const ESquadClass squadClass,
     Sim* const sim,
@@ -109,41 +80,19 @@ namespace moho
     }
 
     // Insert this squad's unit set at the back of the sim's registered
-    // entity-set ring (`mEntityDB + 0x18`).
+    // entity-set ring.
     mUnits.ListLinkBefore(&sim->mEntityDB->mRegisteredEntitySets);
   }
 
   /**
-   * Address: 0x00723F70 (FUN_00723F70, Moho::CSquad::~CSquad)
-   *
-   * IDA signature:
-   * Moho::TDatListItem_EntitySetTemplate_Unit *__usercall
-   *   Moho::CSquad::~CSquad@<eax>(Moho::CSquad *this@<eax>);
-   *
-   * What it does:
-   * The fastvector and string members destruct in declaration order; this
-   * destructor only needs to clear the category vector and unlink the
-   * intrusive unit-set node. The compiler-generated member dtors handle
-   * `mUnits.mVec`, `mName`, and `mCats` heap teardown via `~EntitySetTemplate<Unit>`,
-   * `~fa::string`, and `~fa::vector` respectively.
+   * The fastvector and string members destruct in declaration order; this destructor only needs to clear the category
+   * vector and unlink the intrusive unit-set node.
    */
   CSquad::~CSquad() = default;
 
   /**
-   * Address: 0x00725580 (FUN_00725580, Moho::CSquad::operator new)
-   *
-   * IDA signature:
-   * Moho::CSquad *__userpurge Moho::CSquad::operator new@<eax>(
-   *   Moho::CPlatoon *parentPlatoon@<esi>,
-   *   Moho::ESquadClass squadClass,
-   *   char *name);
-   *
-   * What it does:
-   * Heap-allocates one squad object, runs the constructor with the parent
-   * platoon's `mSim`, and pushes the new squad pointer onto the platoon's
-   * `mSquadList` fastvector (growing it via the legacy InsertAt path when at
-   * capacity). Also clears `mHasLuaList` so any cached Lua unit list will be
-   * recomputed on next request.
+   * Heap-allocates one squad object, runs the constructor with the parent platoon's `mSim`, and pushes the new squad
+   * pointer onto the platoon's `mSquadList` fastvector (growing it via the legacy InsertAt path when at capacity).
    */
   CSquad* CSquad::AllocateOnPlatoon(
     CPlatoon* const parentPlatoon,
@@ -161,15 +110,14 @@ namespace moho
   }
 
   /**
-   * What it does:
    * Linear scan of `mUnits` for `unit`, inlined at its three platoon callers.
    */
   bool CSquad::HasUnit(
     const Unit* const unit
   ) const
   {
-    // Engine change (sim_SquadUnitSearch): the set is kept sorted by entity id, so its own binary
-    // search answers the same question; the binary scans linearly.
+    // Changed in our engine implementation (sim_SquadUnitSearch): the set is kept sorted by
+    // entity id, so its own binary search answers the same question.
     if (sim_SquadUnitSearch && unit != nullptr) {
       return mUnits.Contains(unit);
     }
@@ -182,9 +130,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00724150 (FUN_00724150, Moho::CSquad::RemoveUnit)
-   *
-   * What it does:
    * Erases the first entry that is `unit`; later entries move down one slot.
    */
   void CSquad::RemoveUnit(
@@ -201,9 +146,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007241C0 (FUN_007241C0)
-   *
-   * What it does:
    * Removes each unit of `units` from this squad.
    */
   void CSquad::RemoveUnits(
@@ -216,9 +158,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00724220 (FUN_00724220, Moho::CSquad::CountUnitsWithBP)
-   *
-   * What it does:
    * Counts every live squad unit whose blueprint id matches `blueprintId`
    * case-insensitively.
    */
@@ -243,9 +182,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007242B0 (FUN_007242B0, Moho::CSquad::CountUnitsInCategory)
-   *
-   * What it does:
    * Counts every live squad unit whose blueprint category bit belongs to
    * `categorySet`.
    */
@@ -269,15 +205,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007244E0 (FUN_007244E0, Moho::CSquad::CanAttackTarget)
-   *
-   * IDA signature:
-   * char __userpurge Moho::CSquad::CanAttackTarget@<al>(Moho::CSquad *this@<ebx>, Moho::Unit *target);
-   *
-   * What it does:
-   * Walks the squad's live unit list and returns true as soon as one unit's
-   * attacker controller reports that it can pick the supplied target entity.
-   * Dead units and units without attacker controllers are skipped.
+   * Walks the squad's live unit list and returns true as soon as one unit's attacker controller reports that it can
+   * pick the supplied target entity. Dead units and units without attacker controllers are skipped.
    */
   bool CSquad::CanAttackTarget(
     Unit* const target
@@ -301,9 +230,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00724750 (FUN_00724750, Moho::CSquad::HasUnitWithState)
-   *
-   * What it does:
    * Returns true as soon as one live unit is in `state`.
    */
   bool CSquad::HasUnitWithState(
@@ -325,9 +251,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007247A0 (FUN_007247A0, Moho::CSquad::UnitHasOrder)
-   *
-   * What it does:
    * False as soon as a live unit has a command at the head of its queue.
    */
   bool CSquad::IsIdle() const
@@ -350,9 +273,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00724810 (FUN_00724810)
-   *
-   * What it does:
    * Replaces the target-priority categories. Self-assignment is
    * `operator=`'s own first check.
    */
@@ -364,9 +284,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00724820 (FUN_00724820, Moho::CSquad::Stop)
-   *
-   * What it does:
    * Clears each live unit's command queue and stops its attacker.
    */
   void CSquad::Stop()
@@ -384,22 +301,7 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00724350 (FUN_00724350, Moho::CSquad::AppendUnitsWithBP)
-   *
-   * IDA signature:
-   * void __stdcall Moho::CSquad::AppendUnitsWithBP(
-   *   Moho::CSquad *this,
-   *   const char *bpName,
-   *   int upto,
-   *   std::map_uint_Entity *intoVec);
-   *
-   * What it does:
-   * Iterates this squad's unit-set, filters out dead/destroying/under-build
-   * units, then matches the remaining units' blueprint id (case-insensitive)
-   * against `blueprintId` and adds them to `outUnits` until `maxCount`
-   * matches have been collected.
-   */
+  /** Iterates this squad's unit-set, filters out dead/destroying/under-build units. */
   void CSquad::AppendUnitsWithBP(
     const char* const blueprintId,
     const int maxCount,
@@ -427,19 +329,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00724400 (FUN_00724400, Moho::CSquad::AppendUnitsInCategory)
-   *
-   * IDA signature:
-   * void __userpurge Moho::CSquad::AppendUnitsInCategory(
-   *   Moho::EntityCategory *category@<edi>,
-   *   Moho::CSquad *this,
-   *   int upto,
-   *   std::map_uint_Entity *outUnits);
-   *
-   * What it does:
-   * Iterates this squad's unit list, filters out dead/destroying/under-build
-   * units, then appends each unit whose blueprint category bit is set in
-   * `categorySet` until `maxCount` accepted units have been added.
+   * Iterates this squad's unit list, filters out dead/destroying/under-build units, then appends each unit whose
+   * blueprint category bit is set in `categorySet` until `maxCount` accepted units have been added.
    */
   void CSquad::AppendUnitsInCategory(
     const EntityCategorySet* const categorySet,
@@ -467,18 +358,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00724550 (FUN_00724550, Moho::CSquad::FitsAt)
-   *
-   * IDA signature:
-   * char __stdcall Moho::CSquad::FitsAt(Moho::CSquad *this, Wm3::Vector3f *pos);
-   *
-   * What it does:
-   * Iterates all live squad units, computes each unit footprint's origin cell
-   * for `position`, and returns false as soon as one unit cannot satisfy its
-   * motion-type occupancy-cap requirement.
+   * Iterates all live squad units, computes each unit footprint's origin cell for `position`, and returns false as soon
+   * as one unit cannot satisfy its motion-type occupancy-cap requirement.
    */
   bool CSquad::FitsAt(
-    const Wm3::Vec3f& position
+    const moho::math::Vector3f& position
   ) const
   {
     COGrid* const occupancyGrid = mSim->mOGrid;
@@ -546,21 +430,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00724020 (FUN_00724020, Moho::CSquad::GetCenter)
-   *
-   * IDA signature:
-   * Wm3::Vector3f *__usercall Moho::CSquad::GetCenter@<eax>(
-   *   Moho::CSquad *this@<ebx>,
-   *   Wm3::Vector3f *outPos@<esi>);
-   *
-   * What it does:
-   * Zeros the destination vector, sums every unit position in the squad, and
-   * divides by the live slot count. Empty squads return the zero vector
-   * immediately; the fallback max-float lane only appears if the slot count
-   * collapses to zero after traversal.
+   * Zeros the destination vector, sums every unit position in the squad, and divides by the live slot count. Empty
+   * squads return the zero vector immediately.
    */
-  Wm3::Vector3f* CSquad::GetCenter(
-    Wm3::Vector3f* const outPos
+  moho::math::Vector3f* CSquad::GetCenter(
+    moho::math::Vector3f* const outPos
   ) const
   {
     const std::ptrdiff_t slotCount = mUnits.mVec.end() - mUnits.mVec.begin();
@@ -573,7 +447,7 @@ namespace moho
 
     for (Entity* const* slot = mUnits.mVec.begin(); slot != mUnits.mVec.end(); ++slot) {
       Unit* const unit = static_cast<Unit*>(*slot);
-      const Wm3::Vec3f& unitPosition = unit->GetPosition();
+      const moho::math::Vector3f& unitPosition = unit->GetPosition();
       outPos->x += unitPosition.x;
       outPos->y += unitPosition.y;
       outPos->z += unitPosition.z;
@@ -596,16 +470,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072B700 (FUN_0072B700, Moho::CSquad::GetUnits)
-   *
-   * IDA signature:
-   * LuaPlus::LuaObject *__usercall Moho::CSquad::GetUnits@<eax>(
-   *     LuaPlus::LuaState *state@<eax>, LuaPlus::LuaObject *outTable@<esi>,
-   *     Moho::CSquad *this@<ecx>);
-   *
-   * What it does:
    * Publishes this squad's member set as a Lua array. The whole body is the
-   * shared entity-table fill, which is why the binary keeps it out of line.
+   * shared entity-table fill.
    */
   LuaPlus::LuaObject* CSquad::GetUnits(
     LuaPlus::LuaObject* const outTable,

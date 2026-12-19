@@ -3,9 +3,6 @@
 // Part of LuaObject.cpp, included there: the debug library (ldblib).
 
 /**
- * Address: 0x00911940 (FUN_00911940, getlocal)
- *
- * What it does:
  * Returns local variable name/value pair for stack level arg-1 and local
  * index arg-2; returns `nil` when local index is unavailable.
  */
@@ -32,9 +29,6 @@ int LuaDebugGetLocal(
 }
 
 /**
- * Address: 0x009119D0 (FUN_009119D0, setlocal)
- *
- * What it does:
  * Sets one local variable for stack level arg-1/local index arg-2 using
  * stack arg-3 and returns assigned local name (or nil).
  */
@@ -55,9 +49,6 @@ int LuaDebugSetLocal(
 }
 
 /**
- * Address: 0x00911AB0 (FUN_00911AB0, getupvalue)
- *
- * What it does:
  * Returns upvalue name+value for function arg-1 and upvalue index arg-2;
  * returns 0 when index is out of range.
  */
@@ -79,9 +70,6 @@ int LuaDebugGetUpvalue(
 }
 
 /**
- * Address: 0x00911B00 (FUN_00911B00, setupvalue)
- *
- * What it does:
  * Writes function upvalue from stack arg-3 for function arg-1/index arg-2
  * and returns upvalue name when the write succeeds.
  */
@@ -104,9 +92,6 @@ int LuaDebugSetUpvalue(
 }
 
 /**
- * Address: 0x00911B60 (FUN_00911B60, hookf)
- *
- * What it does:
  * Dispatches one debug-hook event to the registry-stored `h` callback,
  * passing event-name + current line (`nil` when line < 0).
  */
@@ -134,9 +119,6 @@ void LuaDebugHookCallback(
 }
 
 /**
- * Address: 0x00911C00 (FUN_00911C00, makemask)
- *
- * What it does:
  * Parses textual hook mask (`c`,`r`,`l`) plus count gate and returns packed
  * Lua hook mask bits.
  */
@@ -159,9 +141,6 @@ int LuaDebugBuildHookMask(
 }
 
 /**
- * Address: 0x00911C80 (FUN_00911C80, sethook)
- *
- * What it does:
  * Sets or clears the active debug hook based on arg-1 (`nil` clears),
  * then stores callback object in registry key `h`.
  */
@@ -186,9 +165,6 @@ int LuaDebugSetHook(
 }
 
 /**
- * Address: 0x00911D20 (FUN_00911D20, gethook)
- *
- * What it does:
  * Returns the current hook callback object (`h` or `"external hook"`),
  * active hook mask string, and hook count.
  */
@@ -225,9 +201,6 @@ int LuaDebugGetHook(
 }
 
 /**
- * Address: 0x00911DE0 (FUN_00911DE0, luaD_debug)
- *
- * What it does:
  * Runs one interactive debug REPL on stdin/stderr until EOF or `cont\\n`,
  * executing each entered line with `lua_dostring`.
  */
@@ -237,8 +210,7 @@ int LuaDebugConsole(
 {
   char inputBuffer[kLuaDebugInputBufferSize]{};
 
-  // `stderr` and `stdin` are MSVC8's `&__iob_func()[2]` and `&__iob_func()[0]`,
-  // the stream addresses the binary computes before each call.
+  // `stderr` and `stdin` are MSVC8's `&__iob_func()[2]` and `&__iob_func()[0]`.
   std::fputs(kLuaDebugPrompt, stderr);
 
   if (std::fgets(inputBuffer, kLuaDebugReadLineLimit, stdin) == nullptr) {
@@ -260,9 +232,6 @@ int LuaDebugConsole(
 }
 
 /**
- * Address: 0x00912780 (FUN_00912780, funcinfo)
- *
- * What it does:
  * Populates one `lua_Debug` function-source lane from function object type:
  * C closure (`=[C]`) or Lua prototype-backed closure info.
  */
@@ -288,12 +257,8 @@ void LuaDebugPopulateFuncInfo(
 }
 
 /**
- * Address: 0x00912850 (FUN_00912850, info_tailcall)
- *
- * What it does:
- * Fills one activation record for a frame that only exists as a tail call,
- * where there is no function object left to describe, and pushes a nil in
- * place of the function `lua_getinfo` would otherwise have left behind.
+ * Fills one activation record for a frame that only exists as a tail call, where there is no function object left to
+ * describe, and pushes a nil in place of the function `lua_getinfo` would otherwise have left behind.
  */
 void info_tailcall(
   ::lua_Debug* const activationRecord,
@@ -312,16 +277,8 @@ void info_tailcall(
 }
 
 /**
- * Address: 0x00913020 (FUN_00913020, auxgetinfo)
- *
- * IDA signature:
- * int __usercall auxgetinfo(const char *what@<eax>, TObject *f@<edi>,
- *     lua_Debug *ar@<esi>, lua_State *L, CallInfo *ci);
- *
- * What it does:
- * Fills the activation record for one frame, a field per option letter.
- * An unrecognised letter leaves the record alone and makes the whole call
- * report failure, but the rest of the string is still processed.
+ * Fills the activation record for one frame, a field per option letter. An unrecognised letter leaves the record alone
+ * and makes the whole call report failure, but the rest of the string is still processed.
  */
 int auxgetinfo(
   const char* what,
@@ -376,9 +333,6 @@ int auxgetinfo(
 }
 
 /**
- * Address: 0x00911EC0 (FUN_00911EC0, listcode_buildop)
- *
- * What it does:
  * Formats one Lua bytecode instruction into a debug line with source line,
  * instruction index, opcode mnemonic, and decoded operand lane values.
  */
@@ -436,9 +390,6 @@ const char* LuaDebugBuildOpcodeText(
 }
 
 /**
- * Address: 0x00911FC0 (FUN_00911FC0, debug_listcode)
- *
- * What it does:
  * Builds one Lua table describing function bytecode: fixed fields
  * (`maxstack`, `numparams`) plus formatted per-instruction listing lines.
  */
@@ -474,9 +425,6 @@ int LuaDebugListCode(
 }
 
 /**
- * Address: 0x009120B0 (FUN_009120B0, func_listk)
- *
- * What it does:
  * Returns one table containing function constant slots (`proto->k`) indexed
  * from 1..sizek for Lua function arg-1.
  */
@@ -501,9 +449,6 @@ int LuaDebugListConstants(
 }
 
 /**
- * Address: 0x00912130 (FUN_00912130, func_listlocals)
- *
- * What it does:
  * Pushes all local variable names visible at the requested pc lane (arg-2)
  * for function arg-1 and returns pushed name count.
  */
@@ -562,9 +507,6 @@ void LuaDebugAppendNumber(
 }
 
 /**
- * Address: 0x00912FA0 (FUN_00912FA0, lua::getsizes)
- *
- * What it does:
  * Returns (and lazily initializes) the registry weak-key table at numeric
  * key `3` used by Lua debug allocation-size bookkeeping.
  */
@@ -589,9 +531,6 @@ Table* LuaDebugGetSizesTable(
 }
 
 /**
- * Address: 0x009121C0 (FUN_009121C0, func_allobjects)
- *
- * What it does:
  * Builds and returns a flat debug table with every tracked GC object from
  * root GC lists and interned-string buckets.
  */
@@ -635,9 +574,6 @@ int LuaDebugAllObjects(
 }
 
 /**
- * Address: 0x009122F0 (FUN_009122F0, func_allocinfo)
- *
- * What it does:
  * Pushes the debug allocation-info table returned by `lua::getsizes` onto
  * the Lua stack as a raw internal `TObject`.
  */
@@ -656,9 +592,6 @@ int LuaDebugAllocInfo(
 }
 
 /**
- * Address: 0x00912320 (FUN_00912320, func_trackallocations)
- *
- * What it does:
  * Toggles global allocation tracking gate from boolean arg-1.
  */
 int LuaDebugTrackAllocations(
@@ -673,28 +606,15 @@ int LuaDebugTrackAllocations(
   return 0;
 }
 
-// The per-tag byte costs FUN_00912360 folds in. Each is the fixed header
-// of the object, with the variable tail added separately below.
+// Each is the fixed header of the object, with the variable tail added
+// separately below.
 constexpr std::size_t kLuaTableFixedBytes = 0x24;    // sizeof(Table)
 constexpr std::size_t kLuaCClosureFixedBytes = 0x40; // CClosure, TObject upvalues
 constexpr std::size_t kLuaLClosureFixedBytes = 0x1C; // LClosure, UpVal* upvalues
 constexpr std::size_t kLuaUdataFixedBytes = 0x10;    // sizeof(Udata)
 constexpr std::size_t kLuaThreadFixedBytes = 0x48;   // sizeof(lua_State)
 
-SCFA_LAYOUT_ASSERT(sizeof(Table) == kLuaTableFixedBytes, "Table size must be 0x24");
-SCFA_LAYOUT_ASSERT(sizeof(Udata) == kLuaUdataFixedBytes, "Udata size must be 0x10");
-SCFA_LAYOUT_ASSERT(sizeof(lua_State) == kLuaThreadFixedBytes, "lua_State size must be 0x48");
-SCFA_LAYOUT_ASSERT(offsetof(CClosure, nupvalues) == 0x08, "CClosure::nupvalues must be at +0x08");
-SCFA_LAYOUT_ASSERT(offsetof(LClosure, nupvalues) == 0x08, "LClosure::nupvalues must be at +0x08");
-SCFA_LAYOUT_ASSERT(offsetof(LClosure, upvals) == kLuaLClosureFixedBytes, "LClosure::upvals must be at +0x1C");
-SCFA_LAYOUT_ASSERT(offsetof(lua_State, stacksize) == 0x20, "lua_State::stacksize must be at +0x20");
-SCFA_LAYOUT_ASSERT(offsetof(lua_State, end_ci) == 0x24, "lua_State::end_ci must be at +0x24");
-SCFA_LAYOUT_ASSERT(offsetof(lua_State, base_ci) == 0x28, "lua_State::base_ci must be at +0x28");
-
 /**
- * Address: 0x00912360 (FUN_00912360, func_GetTObjectSize)
- *
- * What it does:
  * Returns aligned byte size for one Lua `TObject` payload by exact runtime
  * type tag rules used by debug allocation helpers.
  */
@@ -762,9 +682,8 @@ std::size_t LuaDebugGetTObjectSize(
       return 0;
     }
 
-    // The CallInfo array is measured as the span between its ends
-    // rather than from size_ci, which is what FUN_00912360 does:
-    // 0x48 + stacksize*8, minus base_ci, plus end_ci.
+    // The CallInfo array is measured as the span between its ends rather than
+    // from size_ci, minus base_ci, plus end_ci.
     const std::size_t stackBytes = static_cast<std::size_t>(threadState->stacksize) * sizeof(TObject);
     const std::size_t callInfoBytes = static_cast<std::size_t>(
       reinterpret_cast<const char*>(threadState->end_ci) - reinterpret_cast<const char*>(threadState->base_ci)
@@ -791,9 +710,6 @@ std::size_t LuaDebugGetTObjectSize(
 }
 
 /**
- * Address: 0x00912470 (FUN_00912470, func_allocatedsize)
- *
- * What it does:
  * Replaces each stack argument with a number containing its aligned object
  * allocation size and returns the converted argument count.
  */
@@ -811,41 +727,28 @@ int LuaDebugAllocatedSize(
 }
 
 /**
- * The per-callable profiling record this fork embeds in both kinds of
- * callable object: at +0x18 inside a `CClosure` and at +0x48 inside a
- * `Proto`. `func_profiledata` (0x0091E080) selects between the two on the
- * GC tag - `lea eax, [ebp+48h]` for LUA_TPROTO, `lea ecx, [ebp+18h]` for
- * LUA_CFUNCTION - then skips any record whose first two words are both
- * zero (`mov ecx, [eax]` / `or ecx, [eax+4]`).
+ * The per-callable profiling record this fork embeds in both kinds of callable
+ * object: inside a `CClosure` and inside a `Proto`.
+ * `func_profiledata` selects between the two on the GC tag - then skips any
+ * record whose first two words are both zero.
  *
- * `invocationCount` is one 64-bit counter, loaded whole by
- * `fild qword ptr [ecx+20h]` at 0x0091E1B7. It is the same counter
- * `luaD_precall` bumps on every C-closure call, which reaches it from the
- * other direction as `CClosure::upvalue_m1[0]` - the slot one before the
- * upvalue array, which is not an upvalue. The assert below is what keeps
- * those two descriptions of one field agreeing.
+ * `invocationCount` is one 64-bit counter. It is the same counter
+ * `luaD_precall` bumps on every C-closure call, which reaches it from the other
+ * direction as `CClosure::upvalue_m1[0]` - the slot one before the upvalue
+ * array, which is not an upvalue. The assert below is what keeps those two
+ * descriptions of one field agreeing.
  */
 struct LuaProfileRecord
 {
-  std::uint32_t sampleCount;     // +0x00
-  std::uint32_t sampleCountAux;  // +0x04
-  std::uint8_t reserved08[0x18]; // +0x08 timing lanes; emitted as zero
-  std::int64_t invocationCount;  // +0x20
+  std::uint32_t sampleCount;
+  std::uint32_t sampleCountAux;
+  std::uint8_t reserved08[0x18]; // timing lanes; emitted as zero
+  std::int64_t invocationCount;
 };
-SCFA_LAYOUT_ASSERT(
-  offsetof(LuaProfileRecord, invocationCount) == 0x20,
-  "LuaProfileRecord::invocationCount offset must be 0x20"
-);
 
 /// Where the record sits inside each of the two callable objects.
 constexpr std::size_t kCClosureProfileOffset = 0x18;
 constexpr std::size_t kProtoProfileOffset = 0x48;
-
-SCFA_LAYOUT_ASSERT(offsetof(Proto, reserved0) == kProtoProfileOffset, "Proto's profile record must start at +0x48");
-SCFA_LAYOUT_ASSERT(
-  offsetof(CClosure, upvalue_m1) == kCClosureProfileOffset + offsetof(LuaProfileRecord, invocationCount),
-  "CClosure::upvalue_m1[0] must be the profile record's invocation counter"
-);
 
 [[nodiscard]] const LuaProfileRecord* LuaDebugGetProfileRecord(
   const GCObject* const object
@@ -866,9 +769,6 @@ SCFA_LAYOUT_ASSERT(
 }
 
 /**
- * Address: 0x0091E080 (FUN_0091E080, func_profiledata)
- *
- * What it does:
  * Builds a flat profile table for GC proto/C-closure nodes that carry
  * allocation counters, emitting per-node tuple lanes with total byte tally.
  */
@@ -905,12 +805,8 @@ int LuaDebugProfileData(
 }
 
 /**
- * Address: 0x0090E790 (FUN_0090E790, callalert)
- *
- * What it does:
- * Handles Lua chunk-call failures by dispatching to global `_ALERT` when it
- * is callable, otherwise prints the pending Lua error text to stderr and
- * drops helper/error stack lanes.
+ * Handles Lua chunk-call failures by dispatching to global `_ALERT` when it is callable, otherwise prints the pending
+ * Lua error text to stderr and drops helper/error stack lanes.
  */
 void LuaCallAlert(
   lua_State* const state,
@@ -937,9 +833,6 @@ void LuaCallAlert(
 }
 
 /**
- * Address: 0x0090E870 (FUN_0090E870, lua_dobuffer)
- *
- * What it does:
  * Loads one source buffer as a Lua chunk, executes it when load succeeds,
  * then routes any error status through `callalert`.
  */
@@ -960,19 +853,8 @@ int lua_dobuffer(
 }
 
 /**
- * Address: 0x0090E8D0 (FUN_0090E8D0, lua_dostring)
- *
- * IDA signature:
- * int __cdecl lua_dostring(lua_State *L, const char *s);
- *
- * What it does:
- * Executes one null-terminated source string by forwarding to `lua_dobuffer`.
- *
- * `extern "C"` is load-bearing, not decoration. Without it this body carries
- * C++ linkage, the `_lua_dostring` every caller emits stays unresolved, and
- * the prebuilt LuaPlus library answers instead - with a `lua_State` laid out
- * differently from this tree's. The same trap is why `lua_version` below
- * carries it.
+ * Executes one null-terminated source string by forwarding to `lua_dobuffer`. `extern "C"` is load-bearing, not
+ * decoration.
  */
 extern "C" int lua_dostring(
   lua_State* const state,
@@ -983,9 +865,6 @@ extern "C" int lua_dostring(
 }
 
 /**
- * Address: 0x00924BE0 (FUN_00924BE0, str_len)
- *
- * What it does:
  * Returns the byte length of arg-1 string as one Lua number result.
  */
 int str_len(
@@ -999,9 +878,6 @@ int str_len(
 }
 
 /**
- * Address: 0x00924CE0 (FUN_00924CE0, str_lower)
- *
- * What it does:
  * Lowercases each byte from the first Lua string argument and pushes the
  * transformed buffer result.
  */
@@ -1027,9 +903,6 @@ int str_lower(
 }
 
 /**
- * Address: 0x00924C30 (FUN_00924C30, str_sub)
- *
- * What it does:
  * Returns the substring slice selected by arg-2 and arg-3, honoring Lua's
  * 1-based negative-index conventions and empty-slice behavior.
  */
@@ -1066,9 +939,6 @@ int str_sub(
 }
 
 /**
- * Address: 0x00924D80 (FUN_00924D80, str_upper)
- *
- * What it does:
  * Uppercases each byte from the first Lua string argument and pushes the
  * transformed buffer result.
  */

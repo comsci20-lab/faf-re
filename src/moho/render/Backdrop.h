@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-// Engine addition, not in the shipped binary: the backdrop mode. The in-game launcher shows a battle behind its pages
+// Added in our engine implementation: the backdrop mode. The in-game launcher shows a battle behind its pages
 // (data/scfa/modules/lua/ui/launcher/battle.lua); drawn as a game, at the window's size and as many frames as vsync
 // allows, it kept a graphics card as busy as a real game while the player only read the launcher. While the launcher
 // covers the battle it sets ren_Backdrop, and the world is drawn at fewer frames (ren_BackdropFps) and a smaller render
@@ -27,8 +27,9 @@ namespace moho
   // `limit` (frames per second, 0 = none) with backdrop mode's limit applied.
   [[nodiscard]] float REN_BackdropFrameLimit(float limit);
 
-  // The render scale the world is drawn at: ren_RenderScale, or backdrop mode's when that is smaller.
-  [[nodiscard]] float REN_RequestedRenderScale();
+  // The render scale a view of this size is drawn at: ren_RenderScale (0: Automatic, by the size), or backdrop mode's
+  // when that is smaller.
+  [[nodiscard]] float REN_RequestedRenderScale(float width, float height);
 
   // A game session starts: backdrop mode is off until the launcher asks for it again.
   void REN_ResetBackdrop();

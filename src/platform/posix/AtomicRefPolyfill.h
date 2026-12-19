@@ -2,14 +2,14 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (dedicated-server plan WPL.5): std::atomic_ref for the Linux build. The
-// shared code uses std::atomic_ref (C++20) on bytes and ints of engine structures; libc++ 18,
-// the pinned Linux toolchain's library, does not ship it yet (__cpp_lib_atomic_ref unset).
-// This is the subset the engine uses, on the compiler's __atomic builtins (the generic
-// forms for load/store/exchange/compare-exchange, so enums and other trivially copyable
-// types work as the standard allows), with the
-// standard's semantics. platform/PosixCompat.h includes it on Linux only; the Windows builds
-// use the MSVC STL's own std::atomic_ref.
+// Added in our engine implementation (dedicated-server plan WPL.5): std::atomic_ref for the
+// Linux build. The shared code uses std::atomic_ref (C++20) on bytes and ints of engine
+// structures; libc++ 18, the pinned Linux toolchain's library, does not ship it yet
+// (__cpp_lib_atomic_ref unset). This is the subset the engine uses, on the compiler's
+// __atomic builtins (the generic forms for load/store/exchange/compare-exchange, so enums and
+// other trivially copyable types work as the standard allows), with the standard's semantics.
+// platform/PosixCompat.h includes it on Linux only; the Windows builds use the MSVC STL's own
+// std::atomic_ref.
 
 #include <atomic>
 #include <type_traits>

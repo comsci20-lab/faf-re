@@ -7,9 +7,6 @@
 namespace moho
 {
   /**
-   * Address: 0x00811120 (FUN_00811120, func_CreateWaterFidelity)
-   *
-   * What it does:
    * Allocates one low/high-fidelity water surface by `graphics_Fidelity`,
    * logs the selected path, and initializes water render sheets.
    */

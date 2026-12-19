@@ -2,9 +2,8 @@
 
 `scfa_splat_budget_tests` includes the production `SplatBudget.h`,
 `CWldSplat::SplatVertex` and `FastVectorN`. It links `scfa_engine` and `gtest_main`,
-inherits the engine's headers, compiler configuration and existing forced
-`platform/LayoutAsserts.h`, and does not replace its allocator or bypass its
-container assertions. The target is excluded from the default build and registered with CTest's
+inherits the engine's headers and compiler configuration, and does not replace its
+allocator or bypass its container assertions. The target is excluded from the default build and registered with CTest's
 `Terrain` label. Build it explicitly as shown below.
 
 From a configured Windows checkout:

@@ -28,14 +28,36 @@ endforeach()
 
 # Not `cmake -E tar --format=zip`: its entries leave their sizes to a data descriptor, which the
 # engine's zip reader skips, as the shipped game's does (tools/fa-lua/pack_zip.cpp).
-add_executable(scfa_pack_zip "${PROJECT_SOURCE_DIR}/tools/fa-lua/pack_zip.cpp")
-set_target_properties(scfa_pack_zip PROPERTIES FOLDER "Tools")
+if(SCFA_PLATFORM_ANDROID)
+  # An Android build can't run what it builds: the packer is built for the build machine, with its own
+  # compiler, from the same source (tools/fa-lua/CMakeLists.txt). Not CMAKE_CROSSCOMPILING: every
+  # toolchain file sets that, the Windows and macOS ones too, whose builds run the packer they build.
+  include(ExternalProject)
+  set(_scfa_pack_zip_host "${CMAKE_BINARY_DIR}/host/fa-lua")
+  set(_scfa_pack_zip "${_scfa_pack_zip_host}/scfa_pack_zip${CMAKE_HOST_EXECUTABLE_SUFFIX}")
+  ExternalProject_Add(scfa_pack_zip
+    SOURCE_DIR "${PROJECT_SOURCE_DIR}/tools/fa-lua"
+    BINARY_DIR "${_scfa_pack_zip_host}"
+    DOWNLOAD_COMMAND ""
+    UPDATE_COMMAND ""
+    CMAKE_ARGS -DCMAKE_BUILD_TYPE=Release
+    INSTALL_COMMAND ""
+    BUILD_BYPRODUCTS "${_scfa_pack_zip}")
+  # Built again when its source or its project changes, as the build machine's own build would be.
+  ExternalProject_Add_StepDependencies(scfa_pack_zip build
+    "${PROJECT_SOURCE_DIR}/tools/fa-lua/pack_zip.cpp" "${PROJECT_SOURCE_DIR}/tools/fa-lua/CMakeLists.txt")
+else()
+  add_executable(scfa_pack_zip "${PROJECT_SOURCE_DIR}/tools/fa-lua/pack_zip.cpp")
+  set_target_properties(scfa_pack_zip PROPERTIES FOLDER "Tools")
+  set(_scfa_pack_zip "$<TARGET_FILE:scfa_pack_zip>")
+endif()
 
 add_custom_command(
   OUTPUT "${SCFA_FA_LUA_ARCHIVE}"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/fa-lua"
-  COMMAND "$<TARGET_FILE:scfa_pack_zip>" "${SCFA_FA_LUA_ARCHIVE}" "${_scfa_fa_lua_dir}" ${_scfa_fa_lua_entries}
-  DEPENDS scfa_pack_zip "${_scfa_fa_lua_dir}/manifest.txt" ${_scfa_fa_lua_files}
+  COMMAND "${_scfa_pack_zip}" "${SCFA_FA_LUA_ARCHIVE}" "${_scfa_fa_lua_dir}" ${_scfa_fa_lua_entries}
+  # The packer's file too: an ExternalProject is a target with no file of its own to depend on.
+  DEPENDS scfa_pack_zip "${_scfa_pack_zip}" "${_scfa_fa_lua_dir}/manifest.txt" ${_scfa_fa_lua_files}
   COMMENT "Packing scfa-lua.nx2"
   VERBATIM)
 add_custom_target(scfa_fa_lua_archive DEPENDS "${SCFA_FA_LUA_ARCHIVE}")

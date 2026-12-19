@@ -12,14 +12,14 @@
 #include <memory>
 #include <vector>
 
-#include "gpg/gal/CursorContext.hpp"
-#include "gpg/gal/Texture.hpp"
-#include "gpg/gal/backends/common/WindowsCursor.h"
+#include "scfa/gal/CursorContext.hpp"
+#include "scfa/gal/Texture.hpp"
+#include "scfa/gal/backends/common/WindowsCursor.h"
 
 namespace
 {
   /** A 32x32 cursor texture in memory that counts its locks. */
-  class FakeCursorTexture final : public gpg::gal::Texture
+  class FakeCursorTexture final : public scfa::gal::Texture
   {
   public:
     explicit FakeCursorTexture(
@@ -29,19 +29,19 @@ namespace
     {}
     ~FakeCursorTexture() override = default;
 
-    gpg::gal::TextureContext* GetContext() override
+    scfa::gal::TextureContext* GetContext() override
     {
       return nullptr;
     }
 
-    gpg::gal::TextureLockRect Lock(
+    scfa::gal::TextureLockRect Lock(
       const int level,
       const RECT&,
       const int flags
     ) override
     {
       ++locks;
-      gpg::gal::TextureLockRect lock;
+      scfa::gal::TextureLockRect lock;
       lock.flags = flags;
       lock.level = level;
       lock.pitch = 32 * 4;
@@ -50,7 +50,7 @@ namespace
     }
 
     int Unlock(
-      gpg::gal::TextureLockRect
+      scfa::gal::TextureLockRect
     ) override
     {
       return 0;
@@ -64,7 +64,7 @@ namespace
     }
 
     void SaveToBuffer(
-      gpg::MemBuffer<char>*
+      scfa::MemBuffer<char>*
     ) override
     {}
 
@@ -75,7 +75,7 @@ namespace
   };
 
   bool IsRgba(
-    gpg::gal::Texture&
+    scfa::gal::Texture&
   )
   {
     return false;
@@ -88,13 +88,13 @@ namespace
     explicit CursorCacheSwitch(
       const bool on
     )
-      : mOld(gpg::gal::gCursorIconCache)
+      : mOld(scfa::gal::gCursorIconCache)
     {
-      gpg::gal::gCursorIconCache = on;
+      scfa::gal::gCursorIconCache = on;
     }
     ~CursorCacheSwitch()
     {
-      gpg::gal::gCursorIconCache = mOld;
+      scfa::gal::gCursorIconCache = mOld;
     }
 
   private:
@@ -102,13 +102,13 @@ namespace
   };
 
   void Show(
-    gpg::gal::WindowsCursor& cursor,
-    const std::shared_ptr<gpg::gal::Texture>& texture,
+    scfa::gal::WindowsCursor& cursor,
+    const std::shared_ptr<scfa::gal::Texture>& texture,
     const int hotspotX = 0,
     const int hotspotY = 0
   )
   {
-    gpg::gal::CursorContext context;
+    scfa::gal::CursorContext context;
     context.hotspotX_ = hotspotX;
     context.hotspotY_ = hotspotY;
     context.texture_ = texture;
@@ -122,7 +122,7 @@ TEST(
 )
 {
   const CursorCacheSwitch on(true);
-  gpg::gal::WindowsCursor cursor(&IsRgba);
+  scfa::gal::WindowsCursor cursor(&IsRgba);
   auto build = std::make_shared<FakeCursorTexture>(0xFF00FF00U);
   auto reclaim = std::make_shared<FakeCursorTexture>(0xFFFF0000U);
 
@@ -142,7 +142,7 @@ TEST(
 )
 {
   const CursorCacheSwitch off(false);
-  gpg::gal::WindowsCursor cursor(&IsRgba);
+  scfa::gal::WindowsCursor cursor(&IsRgba);
   auto build = std::make_shared<FakeCursorTexture>(0xFF00FF00U);
   auto reclaim = std::make_shared<FakeCursorTexture>(0xFFFF0000U);
 
@@ -161,7 +161,7 @@ TEST(
 )
 {
   const CursorCacheSwitch on(true);
-  gpg::gal::WindowsCursor cursor(&IsRgba);
+  scfa::gal::WindowsCursor cursor(&IsRgba);
   auto image = std::make_shared<FakeCursorTexture>(0xFF0000FFU);
 
   Show(cursor, image, 0, 0);
@@ -178,7 +178,7 @@ TEST(
 )
 {
   const CursorCacheSwitch on(true);
-  gpg::gal::WindowsCursor cursor(&IsRgba);
+  scfa::gal::WindowsCursor cursor(&IsRgba);
   auto first = std::make_shared<FakeCursorTexture>(0xFF00FF00U);
   auto other = std::make_shared<FakeCursorTexture>(0xFFFF0000U);
   Show(cursor, first);
@@ -202,7 +202,7 @@ TEST(
 )
 {
   const CursorCacheSwitch on(true);
-  gpg::gal::WindowsCursor cursor(&IsRgba);
+  scfa::gal::WindowsCursor cursor(&IsRgba);
   auto image = std::make_shared<FakeCursorTexture>(0xFF00FF00U);
 
   Show(cursor, image);
@@ -217,7 +217,7 @@ TEST(
   SwitchTurnedOnAndOffKeepsShowing
 )
 {
-  gpg::gal::WindowsCursor cursor(&IsRgba);
+  scfa::gal::WindowsCursor cursor(&IsRgba);
   auto build = std::make_shared<FakeCursorTexture>(0xFF00FF00U);
   auto reclaim = std::make_shared<FakeCursorTexture>(0xFFFF0000U);
   {

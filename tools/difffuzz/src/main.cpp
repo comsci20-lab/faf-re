@@ -68,7 +68,7 @@ namespace
   //   0x00BEDC60  `fld [0x00FB78FC]; fmul 0.5; fstp [0x00FB7914]` - the
   //               float pi/2 COORDS_Pitch (0x0050B784) subtracts.
   //   0x00BC74B0  `movss [0x010A9C04], _FInf` - CColPrimitiveBase.cpp's copy
-  //               of gpg::pInf, the time limit CColPrimitive_Sphere::CollideBox
+  //               of scfa::pInf, the time limit CColPrimitive_Sphere::CollideBox
   //               (0x004FE902) hands IntrBox3Sphere3f::Find.
   //   0x00BC4930  `movss [0x010A7CB0], [0x00F3F7E0]` (0x7FC00000) - the NaN
   //               CHeightField::Intersection (0x00476F33) fills its own hit

@@ -11,9 +11,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/gal/EffectVariable.hpp"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/gal/EffectVariable.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/math/QuaternionMath.h"
@@ -39,14 +39,10 @@ namespace moho
 
 namespace
 {
-  /**
-   * Address: 0x00BC5530 (FUN_00BC5530, dynamic initializer for `gTConVar_ren_Beams`)
-   * Address: 0x00BF0030 (FUN_00BF0030, dynamic atexit destructor for `gTConVar_ren_Beams`)
-   */
   moho::TConVar<bool> gTConVar_ren_Beams("ren_Beams", "Render the beam fx.", &moho::ren_Beams);
 
-  constexpr const char* kParticleRendererSourcePath = "c:\\work\\rts\\main\\code\\src\\core\\ParticleRenderer.cpp";
-  constexpr const char* kUnreachableAssertText = "Reached the supposably unreachable.";
+  constexpr const char* kParticleRendererSourcePath = __FILE__;
+  constexpr const char* kUnreachableAssertText = "Entered the supposedly unreachable.";
   constexpr int kParticleSelectTechniqueAssertLine = 1359;
   constexpr int kParticleSelectTechniqueWithDragAssertLine = 1026;
 
@@ -59,7 +55,6 @@ namespace
     if (lhs.get() == rhs.get()) {
       return false;
     }
-    // Retail's `boost::shared_ptr` `operator<` is the owner order (control-block pointers): `owner_before`.
     return lhs.owner_before(rhs);
   }
 
@@ -82,33 +77,33 @@ namespace
     return std::lexicographical_compare(lhsData, lhsData + lhs.size(), rhsData, rhsData + rhs.size());
   }
 
-  [[nodiscard]] Wm3::Vector3<float> LerpVector3(
-    const Wm3::Vector3<float>& from,
-    const Wm3::Vector3<float>& to,
+  [[nodiscard]] moho::math::Vector3<float> LerpVector3(
+    const moho::math::Vector3<float>& from,
+    const moho::math::Vector3<float>& to,
     const float alpha
   ) noexcept
   {
-    return Wm3::Vector3<float>{
+    return moho::math::Vector3<float>{
       from.x + ((to.x - from.x) * alpha),
       from.y + ((to.y - from.y) * alpha),
       from.z + ((to.z - from.z) * alpha),
     };
   }
 
-  [[nodiscard]] Wm3::Vector3<float> RotateVectorByOrientation(
-    const Wm3::Vector3<float>& vector,
-    const Wm3::Quaternion<float>& orientation
+  [[nodiscard]] moho::math::Vector3<float> RotateVectorByOrientation(
+    const moho::math::Vector3<float>& vector,
+    const moho::math::Quaternion<float>& orientation
   ) noexcept
   {
-    Wm3::Vector3<float> out{};
+    moho::math::Vector3<float> out{};
     // Use the same scalar-first quaternion rotation as entity/bone transforms.
     moho::MultQuadVec(&out, &vector, &orientation);
     return out;
   }
 
   [[nodiscard]] moho::SBeamVertex BuildBeamRenderVertex(
-    const Wm3::Vector3<float>& worldPosition,
-    const Wm3::Vector3<float>& axis,
+    const moho::math::Vector3<float>& worldPosition,
+    const moho::math::Vector3<float>& axis,
     const float width,
     const moho::Vector4f& color,
     const float sideSign,
@@ -130,9 +125,6 @@ namespace
   }
 
   /**
-   * Address: 0x00495A20 (FUN_00495A20, func_register_ShaderVar_3)
-   *
-   * What it does:
    * Registers one particle shader-var lane and returns the same shader-var
    * storage pointer.
    */
@@ -147,9 +139,6 @@ namespace
   }
 
   /**
-   * Address: 0x00495A50 (FUN_00495A50, func_register_ShaderVar_4)
-   *
-   * What it does:
    * Registers one particle shader-var lane and returns the same shader-var
    * storage pointer.
    */
@@ -222,7 +211,7 @@ namespace
       break;
     }
 
-    gpg::HandleAssertFailure(kUnreachableAssertText, unreachableLine, kParticleRendererSourcePath);
+    scfa::HandleAssertFailure(kUnreachableAssertText, unreachableLine, kParticleRendererSourcePath);
     return "_ALPHABLEND";
   }
 
@@ -275,9 +264,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00491440 (FUN_00491440, func_NewVertexSheet)
-   *
-   * What it does:
    * Allocates one beam-particle vertex sheet from device resources and swaps it
    * into the caller slot, deleting the old sheet when replaced.
    */
@@ -299,9 +285,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00491540 (FUN_00491540, sub_491540)
-   *
-   * What it does:
    * Resolves beam textures into one bucket key and appends the beam payload
    * into the matching texture/blend bucket.
    */
@@ -333,12 +316,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00494740 (FUN_00494740, func_ParticleSelectTechnique)
-   *
-   * What it does:
-   * Binds this trail bucket's two textures and selects its technique suffix by
-   * blend mode. Declared on the bucket (ParticleRenderBuckets.h); defined here
-   * because the shader-variable accessors and the suffix table are this file's.
+   * Binds this trail bucket's two textures and selects its technique suffix by blend mode. Declared on the bucket
+   * (ParticleRenderBuckets.h); defined here because the shader-variable accessors and the suffix table are this file's.
    */
   void STrailRenderBucket::SelectTechnique() const
   {
@@ -355,14 +334,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00493AE0 (FUN_00493AE0, func_ParticleSelectTechnique2)
-   *
-   * What it does:
-   * As above for a particle bucket, plus the drag flag as a canonical 4-byte
-   * shader integer (0 or 1), and the extra `_REFRACT` suffix.
-   *
-   * Engine addition: `lowResolution` appends `_LR`, the low-resolution twin of the technique that
-   * ParticleEffectPatch.h adds to particle.fx (see ParticleLowRes.h).
+   * As above for a particle bucket, plus the drag flag as a canonical 4-byte shader integer (0 or 1), and the extra
+   * `_REFRACT` suffix.
    */
   void SParticleRenderBucket::SelectTechnique(
     const bool lowResolution
@@ -390,9 +363,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00491760 (FUN_00491760, sub_491760)
-   *
-   * What it does:
    * Interpolates one beam segment and emits four packed render vertices that
    * form one billboarded beam quad.
    */
@@ -406,29 +376,30 @@ namespace moho
 
     // The first sample is the committed sim transform, the second is pending.
     // QuatLERP blends its second argument toward its first as alpha increases.
-    Wm3::Quaternion<float> startOrientation{};
+    moho::math::Quaternion<float> startOrientation{};
     (void)QuatLERP(&beam.mLastStart.orient_, &beam.mCurStart.orient_, &startOrientation, interpolation);
-    const Wm3::Vector3<float> startBasePosition = LerpVector3(beam.mCurStart.pos_, beam.mLastStart.pos_, interpolation);
-    const Wm3::Vector3<float> startWorldPosition =
-      Wm3::Vector3<float>::Add(startBasePosition, RotateVectorByOrientation(beam.mStart, startOrientation));
+    const moho::math::Vector3<float> startBasePosition =
+      LerpVector3(beam.mCurStart.pos_, beam.mLastStart.pos_, interpolation);
+    const moho::math::Vector3<float> startWorldPosition =
+      moho::math::Vector3<float>::Add(startBasePosition, RotateVectorByOrientation(beam.mStart, startOrientation));
 
-    Wm3::Quaternion<float> endOrientation = startOrientation;
-    Wm3::Vector3<float> endBasePosition = startBasePosition;
+    moho::math::Quaternion<float> endOrientation = startOrientation;
+    moho::math::Vector3<float> endBasePosition = startBasePosition;
     if (beam.mFromStart) {
       (void)QuatLERP(&beam.mLastEnd.orient_, &beam.mCurEnd.orient_, &endOrientation, interpolation);
       endBasePosition = LerpVector3(beam.mCurEnd.pos_, beam.mLastEnd.pos_, interpolation);
     }
 
-    const Wm3::Vector3<float> endWorldPosition =
-      Wm3::Vector3<float>::Add(endBasePosition, RotateVectorByOrientation(beam.mEnd, endOrientation));
+    const moho::math::Vector3<float> endWorldPosition =
+      moho::math::Vector3<float>::Add(endBasePosition, RotateVectorByOrientation(beam.mEnd, endOrientation));
 
-    Wm3::Vector3<float> axis = Wm3::Vector3<float>::Sub(startWorldPosition, endWorldPosition);
+    moho::math::Vector3<float> axis = moho::math::Vector3<float>::Sub(startWorldPosition, endWorldPosition);
     float repeatCoord = 1.0f;
     if (beam.mRepeatRate != 0.0f) {
-      repeatCoord = Wm3::Vector3<float>::Length(axis) * beam.mRepeatRate;
+      repeatCoord = moho::math::Vector3<float>::Length(axis) * beam.mRepeatRate;
     }
-    Wm3::Vector3<float>::Normalize(axis);
-    const Wm3::Vector3<float> oppositeAxis = Wm3::Vector3<float>::Scale(axis, -1.0f);
+    moho::math::Vector3<float>::Normalize(axis);
+    const moho::math::Vector3<float> oppositeAxis = moho::math::Vector3<float>::Scale(axis, -1.0f);
 
     outVertices.push_back(BuildBeamRenderVertex(
       startWorldPosition, axis, beam.mWidth, beam.mStartColor, 1.0f, 0.0f, beam.mUShift, beam.mVShift
@@ -445,9 +416,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00491E40 (FUN_00491E40, func_DrawBeamParticle)
-   *
-   * What it does:
    * Renders the active beam buckets into the shared vertex/index sheets using
    * beam-technique selection and 1000-vertex batching.
    */
@@ -484,15 +452,14 @@ namespace moho
       return false;
     }
 
-    // 0x00492078-0x0049209E: beams index through `sIndexSheet`, the sheet
-    // `func_InitSharedIndexSheet` (0x0043C800) fills FORWARD - quad q at
-    // indices [6q, 6q+6) - which is why the draw below starts at index 0.
-    // That is a different singleton from `indexSheet1`, the trail sheet
-    // `func_CreateIndexSheet1` (0x004986F0) fills back to front so that
-    // `DrawTrailSegmentBatch` can read it from the tail. Using the trail sheet
-    // here handed every beam the indices of quad 0x3FFF downwards - vertex
-    // numbers around 65532 against a 1000-vertex beam buffer - so no beam
-    // produced a visible triangle.
+    // Beams index through `sIndexSheet`, the sheet `func_InitSharedIndexSheet`
+    // fills FORWARD - quad q at indices [6q, 6q+6) - which is why the draw
+    // below starts at index 0. That is a different singleton from
+    // `indexSheet1`, the trail sheet `func_CreateIndexSheet1` fills back to
+    // front so that `DrawTrailSegmentBatch` can read it from the tail. Using
+    // the trail sheet here handed every beam the indices of quad 0x3FFF
+    // downwards - vertex numbers around 65532 against a 1000-vertex beam buffer
+    // - so no beam produced a visible triangle.
     ID3DIndexSheet* const sharedIndexSheet = func_GetSharedIndexSheet();
     if (sharedIndexSheet == nullptr) {
       return false;
@@ -586,9 +553,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492290 (FUN_00492290, sub_492290)
-   *
-   * What it does:
    * Strict-weak ordering comparator for world-particle bucket keys.
    */
   bool IsParticleBucketKeyRhsLessThanLhs(
@@ -623,9 +587,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492310 (FUN_00492310, sub_492310)
-   *
-   * What it does:
    * Equality comparator for world-particle bucket keys.
    */
   bool AreParticleBucketKeysEquivalent(
@@ -639,9 +600,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00494B90 (FUN_00494B90, sub_494B90)
-   *
-   * What it does:
    * Copies one world-particle bucket key into destination storage while
    * preserving weak-handle control semantics for both texture lanes.
    */
@@ -667,9 +625,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492390 (FUN_00492390, sub_492390)
-   *
-   * What it does:
    * Builds one trail bucket key from one `STrail` runtime payload.
    */
   STrailBucketKey* InitializeTrailBucketKeyFromTrail(
@@ -705,9 +660,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492520 (FUN_00492520, sub_492520)
-   *
-   * What it does:
    * Strict-weak ordering comparator for trail bucket keys.
    */
   bool IsTrailBucketKeyRhsLessThanLhs(
@@ -719,8 +671,8 @@ namespace moho
       return lhs.sortScalar > rhs.sortScalar;
     }
 
-    // Signed integer compare, as 0x0049253F spells it (`mov`/`cmp`/`setl`) --
-    // not the float compare the sort scalar above gets at 0x00492528.
+    // Signed integer compare -- not the float compare the sort scalar above
+    // gets.
     if (lhs.blendMode != rhs.blendMode) {
       return rhs.blendMode < lhs.blendMode;
     }
@@ -736,9 +688,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492590 (FUN_00492590, sub_492590)
-   *
-   * What it does:
    * Equality comparator for trail bucket keys.
    */
   bool AreTrailBucketKeysEquivalent(
@@ -752,9 +701,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00494D90 (FUN_00494D90, sub_494D90)
-   *
-   * What it does:
    * Copies one world-trail bucket key into destination storage while
    * preserving weak-handle control semantics for both texture lanes.
    */
@@ -776,9 +722,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492EF0 (FUN_00492EF0, sub_492EF0)
-   *
-   * What it does:
    * Releases one world-particle bucket key resource lane.
    */
   void ResetParticleBucketKeyResources(
@@ -791,9 +734,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492FC0 (FUN_00492FC0, sub_492FC0)
-   *
-   * What it does:
    * Releases one world-trail bucket key resource lane.
    */
   void ResetTrailBucketKeyResources(
@@ -811,7 +751,7 @@ namespace moho
   namespace
   {
     /// Fetches the first stream of `sheet` through its typed virtual
-    /// `GetVertStream(0)` slot, matching the binary's slot-8 dispatch.
+    /// `GetVertStream(0)` slot.
     [[nodiscard]] ID3DVertexStream* FetchPrimaryVertexStream(
       CD3DVertexSheet* const sheet
     )
@@ -821,12 +761,6 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x0043C400 (FUN_0043C400, sub_43C400)
-   *
-   * IDA signature:
-   * void __usercall sub_43C400(_DWORD *a1@<esi>);
-   *
-   * What it does:
    * If the context currently holds a live write cursor, unlocks the
    * first vertex stream of `sheet` and clears the cursor.
    */
@@ -840,16 +774,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0043C390 (FUN_0043C390, sub_43C390)
-   *
-   * IDA signature:
-   * void __usercall sub_43C390(_DWORD *a1@<esi>);
-   *
-   * What it does:
-   * Ends any active map session, then releases the owning vertex
-   * sheet through its deleting-destructor thunk (vtable slot 0 with
-   * `deleteFlag = 1`, matching the binary) and nulls the sheet
-   * pointer so the context is safe to reinitialize.
+   * Ends any active map session, then releases the owning vertex sheet through its deleting-destructor thunk (vtable
+   * slot 0 with `deleteFlag = 1`) and nulls the sheet pointer so the context is safe to reinitialize.
    */
   void BeamDrawContext::Teardown()
   {
@@ -880,8 +806,6 @@ namespace moho
       vertexView.endVertex = (4 * quadCount) - 1;
 
       SD3DIndexRange indexView{};
-      // 0x0043C580 reads the forward-filled `sIndexSheet` singleton, not the
-      // back-to-front trail sheet - same distinction as `DrawBeamParticle`.
       indexView.sheet = func_GetSharedIndexSheet();
       indexView.startIndex = 0;
       indexView.indexCount = 6 * quadCount;
@@ -893,19 +817,8 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x0043C760 (FUN_0043C760, sub_43C760)
-   *
-   * IDA signature:
-   * int (__thiscall ***__usercall sub_43C760@<eax>(int a1@<edi>))(_DWORD, int);
-   *
-   * What it does:
-   * Fetches vertex format 3 from the device resources, ensures the
-   * shared `sVertexStream` singleton is live (creating it via
-   * `func_CreateSharedVertexStream` on first miss), then builds one
-   * new vertex sheet from the `[nullptr, sVertexStream]` stream pair
-   * and the fetched format through `ID3DDeviceResources::Func6`. The
-   * new sheet replaces `sheet`; the previous sheet (when
-   * different and non-null) is released through its deleting dtor.
+   * Fetches vertex format 3 from the device resources, ensures the shared `sVertexStream` singleton is live (creating
+   * it via `func_CreateSharedVertexStream` on first miss).
    */
   CD3DVertexSheet* BeamDrawContext::CreateVertexSheet()
   {
@@ -931,15 +844,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0043C360 (FUN_0043C360, sub_43C360)
-   *
-   * IDA signature:
-   * void __usercall sub_43C360(int a1@<eax>, _DWORD *a2@<ecx>);
-   *
-   * What it does:
-   * Lazy first-use initializer: when the context has no sheet, seeds
-   * the quad-count / vertex-count / cursor lanes, builds the shared
-   * vertex sheet, and primes the shared index sheet.
+   * Lazy first-use initializer: when the context has no sheet, seeds the quad-count / vertex-count / cursor lanes,
+   * builds the shared vertex sheet, and primes the shared index sheet.
    */
   void BeamDrawContext::Initialize(
     const int quadCapacity

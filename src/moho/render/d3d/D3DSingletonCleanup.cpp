@@ -14,36 +14,18 @@
 namespace moho
 {
   /**
-   * Address: 0x00BC40C0 (FUN_00BC40C0, dynamic initializer for `sVertexStream`)
-   * Address: 0x00BEF190 (FUN_00BEF190, dynamic atexit destructor for `sVertexStream`)
-   *
-   * What it does:
-   * Owns the shared unit-quad vertex stream (binary global 0x010A792C).
+   * Owns the shared unit-quad vertex stream.
    */
   fa::auto_ptr<CD3DVertexStream> sVertexStream;
 
   /**
-   * Address: 0x00BC40D0 (FUN_00BC40D0, dynamic initializer for `sIndexSheet`)
-   * Address: 0x00BEF1B0 (FUN_00BEF1B0, dynamic atexit destructor for `sIndexSheet`)
-   *
-   * What it does:
-   * Owns the shared quad index sheet (binary global 0x010A7928).
+   * Owns the shared quad index sheet.
    */
   fa::auto_ptr<CD3DIndexSheet> sIndexSheet;
 
   /**
-   * Address: 0x0043C690 (FUN_0043C690, sub_43C690)
-   *
-   * IDA signature:
-   * int sub_43C690(Moho::CD3DVertexFormat *a2, int a3);
-   *
-   * What it does:
-   * Creates one shared `CD3DVertexStream` holding 0x10000 vertices of
-   * `vertexFormat`, installs it into the `sVertexStream` singleton slot
-   * (releasing any previous holder), locks its buffer starting 20
-   * bytes into the mapped region, writes 0x4000 unit-quad corner
-   * templates (each 8 floats: two (x,y) pairs + two (u,v) pairs
-   * matching the original binary layout), and unlocks the stream.
+   * Creates one shared `CD3DVertexStream` holding 0x10000 vertices of `vertexFormat`, installs it into the
+   * `sVertexStream` singleton slot (releasing any previous holder).
    */
   void func_CreateSharedVertexStream(
     CD3DVertexFormat* const vertexFormat
@@ -71,17 +53,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0043C800 (FUN_0043C800, func_InitIndexSheet)
-   *
-   * IDA signature:
-   * void func_InitIndexSheet();
-   *
-   * What it does:
-   * Lazily creates the shared index sheet (0x18000 indices, static
-   * usage) via the device resources, swaps it into the `sIndexSheet`
-   * singleton slot, then locks the entire sheet and fills it with the
-   * repeating quad index pattern (per quad q in 0..0x3FFF the sequence
-   * `4q, 4q+1, 4q+2, 4q, 4q+2, 4q+3`), unlocking when finished.
+   * Lazily creates the shared index sheet (0x18000 indices, static usage) via the device resources, swaps it into the
+   * `sIndexSheet` singleton slot.
    */
   void func_InitSharedIndexSheet()
   {
@@ -115,12 +88,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0043C8E0 (FUN_0043C8E0, sub_43C8E0)
-   *
-   * IDA signature:
-   * Moho::CD3DIndexSheet *sub_43C8E0();
-   *
-   * What it does:
    * Returns the shared index sheet, initializing it first when the
    * singleton slot is still empty.
    */

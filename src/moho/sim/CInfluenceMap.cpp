@@ -15,9 +15,9 @@
 #include <stdexcept>
 #include <typeinfo>
 
-#include "gpg/core/algorithms/MD5.h"
+#include "scfa/core/algorithms/MD5.h"
 #include "moho/console/CConCommand.h"
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "moho/ai/IAiReconDB.h"
 #include "moho/command/SSTITarget.h"
 #include "moho/console/CConAlias.h"
@@ -32,204 +32,120 @@
 #include "moho/sim/ReconBlip.h"
 #include "moho/sim/STIMap.h"
 #include "moho/sim/Sim.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/reflection/Reflection.h"
 
-namespace gpg
+namespace scfa
 {
-  class RMapType_uint_int final : public gpg::RType
+  class RMapType_uint_int final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x0071DC40 (FUN_0071DC40, gpg::RMapType_uint_int::dtr)
-     */
     ~RMapType_uint_int() override = default;
 
-    /**
-     * Address: 0x00718C70 (FUN_00718C70, gpg::RMapType_uint_int::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x00718D50 (FUN_00718D50, gpg::RMapType_uint_int::GetLexical)
-     *
-     * What it does:
      * Formats inherited map lexical text with current element count.
      */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
     /**
-     * Address: 0x00718D30 (FUN_00718D30, gpg::RMapType_uint_int::Init)
-     *
-     * What it does:
      * Initializes map reflection metadata and binds typed archive callbacks.
      */
     void Init() override;
   };
 
-  class RMapType_uint_InfluenceMapEntry final : public gpg::RType
+  class RMapType_uint_InfluenceMapEntry final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x0071DD00 (FUN_0071DD00, gpg::RMapType_uint_InfluenceMapEntry::dtr)
-     */
     ~RMapType_uint_InfluenceMapEntry() override = default;
 
-    /**
-     * Address: 0x00718FE0 (FUN_00718FE0, gpg::RMapType_uint_InfluenceMapEntry::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x007190C0 (FUN_007190C0, gpg::RMapType_uint_InfluenceMapEntry::GetLexical)
-     *
-     * What it does:
      * Formats inherited map lexical text with current element count.
      */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
     /**
-     * Address: 0x007190A0 (FUN_007190A0, gpg::RMapType_uint_InfluenceMapEntry::Init)
-     *
-     * What it does:
      * Initializes map reflection metadata and binds typed archive callbacks.
      */
     void Init() override;
   };
 
-  /**
-   * VFTABLE (gpg::RIndexed subobject @ +0x64): 0x00E3181C
-   *   ??_7?$RVectorType@UInfluenceGrid@Moho@@@gpg@@6BRIndexed@gpg@@@
-   *   +0x00 SubscriptIndex   0x00718FA0
-   *   +0x04 GetCount         0x00718F40
-   *   +0x08 SetCount         0x00718F70
-   *   +0x0C AssignPointer    0x00401320 (inherited gpg::RIndexed base impl)
-   */
-  class RVectorType_InfluenceGrid final : public gpg::RType, public gpg::RIndexed
+  class RVectorType_InfluenceGrid final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x0071DCA0 (FUN_0071DCA0, gpg::RVectorType_InfluenceGrid::dtr)
-     */
     ~RVectorType_InfluenceGrid() override = default;
 
-    /**
-     * Address: 0x00718DE0 (FUN_00718DE0, gpg::RVectorType_InfluenceGrid::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x00718EA0 (FUN_00718EA0, gpg::RVectorType_InfluenceGrid::GetLexical)
-     *
-     * What it does:
      * Formats inherited vector lexical text with current `InfluenceGrid` count.
      */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
     /**
-     * Address: 0x00718F30 (FUN_00718F30, gpg::RVectorType_InfluenceGrid::IsIndexed)
-     *
-     * What it does:
-     * Returns the `gpg::RIndexed` subobject (`this ? this + 0x64 : nullptr`).
+     * Returns the `scfa::RIndexed` subobject, or null for a null object.
      */
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
     void Init() override;
 
     /**
-     * Address: 0x00718FA0 (FUN_00718FA0, gpg::RVectorType_InfluenceGrid::SubscriptIndex)
-     *
-     * What it does:
-     * Wraps `&vec[ind]` (stride 0x8C) as one `gpg::RRef_InfluenceGrid` reference.
+     * Wraps `&vec[ind]` (stride 0x8C) as one `scfa::RRef_InfluenceGrid` reference.
      */
-    [[nodiscard]] gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    [[nodiscard]] scfa::RRef SubscriptIndex(void* obj, int ind) const override;
 
     /**
-     * Address: 0x00718F40 (FUN_00718F40, gpg::RVectorType_InfluenceGrid::GetCount)
-     *
-     * What it does:
      * Returns `(last - first) / sizeof(InfluenceGrid)`, or 0 for an empty lane.
      */
     [[nodiscard]] std::size_t GetCount(void* obj) const override;
 
     /**
-     * Address: 0x00718F70 (FUN_00718F70, gpg::RVectorType_InfluenceGrid::SetCount)
-     *
-     * What it does:
      * Resizes the reflected `vector<InfluenceGrid>` to `count`, filling any
      * appended cells with a default-constructed `InfluenceGrid`.
      */
     void SetCount(void* obj, int count) const override;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(RVectorType_InfluenceGrid) == 0x68, "RVectorType_InfluenceGrid size must be 0x68");
 
-  /**
-   * VFTABLE (gpg::RIndexed subobject @ +0x64): 0x00E31890
-   *   ??_7?$RVectorType@USThreat@Moho@@@gpg@@6BRIndexed@gpg@@@
-   *   +0x00 SubscriptIndex   0x00719300
-   *   +0x04 GetCount         0x007192B0
-   *   +0x08 SetCount         0x007192E0
-   *   +0x0C AssignPointer    0x00401320 (inherited gpg::RIndexed base impl)
-   */
-  class RVectorType_SThreat final : public gpg::RType, public gpg::RIndexed
+  class RVectorType_SThreat final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x0071DD60 (FUN_0071DD60, gpg::RVectorType_SThreat::dtr)
-     */
     ~RVectorType_SThreat() override = default;
 
-    /**
-     * Address: 0x00719150 (FUN_00719150, gpg::RVectorType_SThreat::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x00719210 (FUN_00719210, gpg::RVectorType_SThreat::GetLexical)
-     *
-     * What it does:
      * Formats inherited vector lexical text with current `SThreat` count.
      */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
     /**
-     * Address: 0x007192A0 (FUN_007192A0, gpg::RVectorType_SThreat::IsIndexed)
-     *
-     * What it does:
-     * Returns the `gpg::RIndexed` subobject (`this ? this + 0x64 : nullptr`).
+     * Returns the `scfa::RIndexed` subobject, or null for a null object.
      */
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
     void Init() override;
 
     /**
-     * Address: 0x00719300 (FUN_00719300, gpg::RVectorType_SThreat::SubscriptIndex)
-     *
-     * What it does:
-     * Wraps `&vec[ind]` (stride 0x38) as one `gpg::RRef_SThreat` reference.
+     * Wraps `&vec[ind]` (stride 0x38) as one `scfa::RRef_SThreat` reference.
      */
-    [[nodiscard]] gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    [[nodiscard]] scfa::RRef SubscriptIndex(void* obj, int ind) const override;
 
     /**
-     * Address: 0x007192B0 (FUN_007192B0, gpg::RVectorType_SThreat::GetCount)
-     *
-     * What it does:
      * Returns `(last - first) / sizeof(SThreat)`, or 0 for an empty lane.
      */
     [[nodiscard]] std::size_t GetCount(void* obj) const override;
 
     /**
-     * Address: 0x007192E0 (FUN_007192E0, gpg::RVectorType_SThreat::SetCount)
-     *
-     * What it does:
      * Resizes the reflected `vector<SThreat>` to `count`, filling any appended
-     * cells with a zeroed `SThreat` (0x00719820 -> `ResizeSThreatVectorWithZeroFill`).
+     * cells with a zeroed `SThreat`.
      */
     void SetCount(void* obj, int count) const override;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(RVectorType_SThreat) == 0x68, "RVectorType_SThreat size must be 0x68");
-} // namespace gpg
+} // namespace scfa
 
 namespace
 {
@@ -306,49 +222,46 @@ namespace
     return owner->mVarDat.mAllies.Contains(static_cast<std::uint32_t>(source->mConstDat.mArmyIndex));
   }
 
-  [[nodiscard]] gpg::RType* CachedUIntType()
+  [[nodiscard]] scfa::RType* CachedUIntType()
   {
-    static gpg::RType* type = nullptr;
+    static scfa::RType* type = nullptr;
     if (!type) {
-      type = gpg::LookupRType(typeid(unsigned int));
+      type = scfa::LookupRType(typeid(unsigned int));
       if (!type) {
-        type = gpg::REF_FindTypeNamed("unsigned int");
+        type = scfa::REF_FindTypeNamed("unsigned int");
       }
       if (!type) {
-        type = gpg::REF_FindTypeNamed("uint");
+        type = scfa::REF_FindTypeNamed("uint");
       }
     }
     return type;
   }
 
-  [[nodiscard]] gpg::RType* CachedIntType()
+  [[nodiscard]] scfa::RType* CachedIntType()
   {
-    static gpg::RType* type = nullptr;
+    static scfa::RType* type = nullptr;
     if (!type) {
-      type = gpg::LookupRType(typeid(int));
+      type = scfa::LookupRType(typeid(int));
       if (!type) {
-        type = gpg::REF_FindTypeNamed("int");
+        type = scfa::REF_FindTypeNamed("int");
       }
     }
     return type;
   }
 
   /**
-   * Address: 0x0071A220 (FUN_0071A220)
-   *
-   * What it does:
    * Loads one `map<unsigned int,int>` payload from archive lanes.
    */
   void LoadUIntIntMap(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef*
+    scfa::RRef*
   )
   {
     auto* const mapObject = static_cast<UIntIntMap*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(mapObject != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(mapObject != nullptr);
     if (!archive || !mapObject) {
       return;
     }
@@ -367,21 +280,18 @@ namespace
   }
 
   /**
-   * Address: 0x0071A2D0 (FUN_0071A2D0)
-   *
-   * What it does:
    * Saves one `map<unsigned int,int>` payload into archive lanes.
    */
   void SaveUIntIntMap(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef*
+    scfa::RRef*
   )
   {
     const auto* const mapObject = static_cast<const UIntIntMap*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(mapObject != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(mapObject != nullptr);
     if (!archive || !mapObject) {
       return;
     }
@@ -394,21 +304,18 @@ namespace
   }
 
   /**
-   * Address: 0x0071A530 (FUN_0071A530)
-   *
-   * What it does:
    * Loads one `map<unsigned int,InfluenceMapEntry>` payload from archive lanes.
    */
   void LoadUIntInfluenceMapEntryMap(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     auto* const mapObject = static_cast<UIntInfluenceMapEntryMap*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(mapObject != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(mapObject != nullptr);
     if (!archive || !mapObject) {
       return;
     }
@@ -417,13 +324,13 @@ namespace
     archive->ReadUInt(&count);
 
     mapObject->clear();
-    gpg::RType* const valueType = gpg::CachedLookup<moho::InfluenceMapEntry>(moho::InfluenceMapEntry::sType);
-    GPG_ASSERT(valueType != nullptr);
+    scfa::RType* const valueType = scfa::CachedLookup<moho::InfluenceMapEntry>(moho::InfluenceMapEntry::sType);
+    SCFA_ASSERT(valueType != nullptr);
     if (!valueType) {
       return;
     }
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       unsigned int key = 0;
       moho::InfluenceMapEntry value{};
@@ -434,83 +341,58 @@ namespace
   }
 
   /**
-   * Address: 0x0071A670 (FUN_0071A670)
-   *
-   * What it does:
    * Saves one `map<unsigned int,InfluenceMapEntry>` payload into archive lanes.
    */
   void SaveUIntInfluenceMapEntryMap(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     const auto* const mapObject = static_cast<const UIntInfluenceMapEntryMap*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(mapObject != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(mapObject != nullptr);
     if (!archive || !mapObject) {
       return;
     }
 
     archive->WriteUInt(static_cast<unsigned int>(mapObject->size()));
 
-    gpg::RType* const valueType = gpg::CachedLookup<moho::InfluenceMapEntry>(moho::InfluenceMapEntry::sType);
-    GPG_ASSERT(valueType != nullptr);
+    scfa::RType* const valueType = scfa::CachedLookup<moho::InfluenceMapEntry>(moho::InfluenceMapEntry::sType);
+    SCFA_ASSERT(valueType != nullptr);
     if (!valueType) {
       return;
     }
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (auto it = mapObject->begin(); it != mapObject->end(); ++it) {
       archive->WriteUInt(it->first);
       archive->Write(valueType, &(it->second), owner);
     }
   }
 
-  // Addresses 0x007189D0/0x0071A0C0 (the "ThunkA"/"ThunkB" iterator-advance
-  // duplicates formerly modeled here) are dead: zero data_refs/call_edges
-  // for both, and no source-level caller anywhere in src/**.
   // AdvanceInfluenceEntryIterator above is the real body, used directly by
-  // EraseInfluenceEntryAndAdvance and DestroyInfluenceEntryRange below
-  // (both confirmed real via multiple binary callers).
+  // EraseInfluenceEntryAndAdvance and DestroyInfluenceEntryRange below (both
+  // confirmed real via multiple binary callers).
 
-  // Address 0x0071A060 (the "ThunkA" iterator-advance duplicate formerly
-  // modeled here) is dead: zero data_refs/call_edges and no source-level
-  // caller anywhere in src/**. AdvanceBlipCellIterator above is the
-  // real body, used directly by EraseBlipCellRange below (confirmed real
-  // via multiple binary callers).
-
-  // The tree walks formerly transcribed here over two private node overlays
-  // (an isNil@+0x3D node for `InfluenceGrid::entries`, an isNil@+0x15 node for
-  // `CInfluenceMap::mBlipCells`) are emissions of `fa::detail::rb_min`,
-  // `rb_max`, `rb_decrement` and `rb_iterator::operator++/--` for those two
-  // trees (RULE ONE); their addresses belong on those RbTree.h members.
+  // AdvanceBlipCellIterator above is the real body, used directly by
+  // EraseBlipCellRange below (confirmed real via multiple binary callers).
 
   /**
-   * Address: 0x0071A330 (FUN_0071A330, sub_71A330)
-   *
-   * What it does:
-   * Loads one reflected `vector<InfluenceGrid>` payload from archive lanes.
-   * The binary never resizes the destination in place: it reads the element
-   * count (`ReadUInt` through vtable slot +0x20 at 0x0071A378), reserves that
-   * many slots on a stack-local scratch vector (0x0071A383 -> FUN_0071B730),
-   * appends every element to the scratch through `push_back` (0x0071A3E9 ->
-   * FUN_00718810), and only then swaps the scratch's `{first,last,end}` lanes
-   * into the destination (0x0071A44E/0x0071A458/0x0071A45F). The destination's
-   * previous buffer is destroyed and freed afterwards, by the scratch vector's
-   * scope-exit teardown (0x0071A477/0x0071A47D).
+   * Loads one reflected `vector<InfluenceGrid>` payload from archive lanes. The destination's previous buffer is
+   * destroyed and freed afterwards, by the scratch vector's scope-exit teardown.
    */
   void LoadInfluenceGridVectorArchive(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef*
+    scfa::RRef*
   )
   {
     auto* const vectorObject = static_cast<InfluenceGridVector*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(vectorObject != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(vectorObject != nullptr);
     if (!archive || !vectorObject) {
       return;
     }
@@ -518,21 +400,17 @@ namespace
     unsigned int count = 0;
     archive->ReadUInt(&count);
 
-    // Instantiates `fa::vector<InfluenceGrid>::reserve` (FUN_0071B730).
+    // Instantiates `fa::vector<InfluenceGrid>::reserve`.
     InfluenceGridVector loaded;
     loaded.reserve(count);
 
     for (unsigned int i = 0; i < count; ++i) {
       moho::InfluenceGrid element;
 
-      // The binary re-reads the lazily initialised `Moho::InfluenceGrid::sType`
-      // global on every iteration (0x0071A3AB), so the lookup stays in-loop.
-      gpg::RType* const valueType = gpg::CachedLookup<moho::InfluenceGrid>(moho::InfluenceGrid::sType);
-      GPG_ASSERT(valueType != nullptr);
+      scfa::RType* const valueType = scfa::CachedLookup<moho::InfluenceGrid>(moho::InfluenceGrid::sType);
+      SCFA_ASSERT(valueType != nullptr);
 
-      // 0x0071A3B2/0x0071A3B6 zero a fresh `RRef` per element — the owner
-      // reference handed to this serLoad callback is deliberately not forwarded.
-      const gpg::RRef elementOwner{};
+      const scfa::RRef elementOwner{};
       archive->Read(valueType, &element, elementOwner);
 
       loaded.push_back(element);
@@ -542,21 +420,18 @@ namespace
   }
 
   /**
-   * Address: 0x0071A4A0 (FUN_0071A4A0)
-   *
-   * What it does:
    * Serializes one reflected `vector<InfluenceGrid>` payload by writing count
    * and then each `InfluenceGrid` element lane.
    */
   void SaveInfluenceGridVectorArchive(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     const auto* const vectorObject = static_cast<const InfluenceGridVector*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
@@ -567,47 +442,36 @@ namespace
       return;
     }
 
-    gpg::RType* const valueType = gpg::CachedLookup<moho::InfluenceGrid>(moho::InfluenceGrid::sType);
-    GPG_ASSERT(valueType != nullptr);
+    scfa::RType* const valueType = scfa::CachedLookup<moho::InfluenceGrid>(moho::InfluenceGrid::sType);
+    SCFA_ASSERT(valueType != nullptr);
     if (!valueType) {
       return;
     }
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       archive->Write(valueType, const_cast<moho::InfluenceGrid*>(&(*vectorObject)[static_cast<std::size_t>(i)]), owner);
     }
   }
 
   /**
-   * Address: 0x0071A830 (FUN_0071A830)
-   *
-   * What it does:
    * Serializes one reflected `vector<SThreat>` payload by writing count and
    * then each threat-element lane.
    */
   /**
-   * Address: 0x0071A6F0 (FUN_0071A6F0, sub_71A6F0)
-   *
-   * IDA signature:
-   * void __cdecl sub_71A6F0(gpg::ReadArchive* archive, _DWORD* storage);
-   *
-   * What it does:
-   * Load mirror of `SaveSThreatVectorArchive`: reads the element count,
-   * reserves, then reads that many reflected `SThreat` values and replaces the
-   * destination vector's contents. Each element is read against a fresh empty
-   * owner reference rather than the caller's.
+   * Load mirror of `SaveSThreatVectorArchive`: reads the element count, reserves, then reads that many reflected
+   * `SThreat` values and replaces the destination vector's contents.
    */
   void LoadSThreatVectorArchive(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const vectorObject = static_cast<SThreatVector*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(vectorObject != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(vectorObject != nullptr);
     if (!archive || !vectorObject) {
       return;
     }
@@ -618,15 +482,15 @@ namespace
     SThreatVector loaded{};
     loaded.reserve(static_cast<std::size_t>(count));
 
-    gpg::RType* const valueType = gpg::CachedLookup<moho::SThreat>(moho::SThreat::sType);
-    GPG_ASSERT(valueType != nullptr);
+    scfa::RType* const valueType = scfa::CachedLookup<moho::SThreat>(moho::SThreat::sType);
+    SCFA_ASSERT(valueType != nullptr);
     if (!valueType) {
       return;
     }
 
     for (unsigned int i = 0u; i < count; ++i) {
       moho::SThreat value{};
-      const gpg::RRef elementOwner{};
+      const scfa::RRef elementOwner{};
       archive->Read(valueType, &value, elementOwner);
       loaded.push_back(value);
     }
@@ -635,14 +499,14 @@ namespace
   }
 
   void SaveSThreatVectorArchive(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     const auto* const vectorObject = static_cast<const SThreatVector*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
@@ -653,22 +517,19 @@ namespace
       return;
     }
 
-    gpg::RType* const valueType = gpg::CachedLookup<moho::SThreat>(moho::SThreat::sType);
-    GPG_ASSERT(valueType != nullptr);
+    scfa::RType* const valueType = scfa::CachedLookup<moho::SThreat>(moho::SThreat::sType);
+    SCFA_ASSERT(valueType != nullptr);
     if (!valueType) {
       return;
     }
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       archive->Write(valueType, const_cast<moho::SThreat*>(&(*vectorObject)[static_cast<std::size_t>(i)]), owner);
     }
   }
 
   /**
-   * Address: 0x007181A0 (FUN_007181A0, sub_7181A0)
-   *
-   * What it does:
    * Returns one lower-bound iterator in `grid.entries` for `entityId`.
    */
   [[nodiscard]] InfluenceEntryIterator FindInfluenceEntryLowerBoundByEntityId(
@@ -680,9 +541,6 @@ namespace
   }
 
   /**
-   * Address: 0x007186F0 (FUN_007186F0, sub_7186F0)
-   *
-   * What it does:
    * Finds the exact `InfluenceMapEntry` for one entity id using the ordered
    * map lookup lane.
    */
@@ -703,44 +561,33 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00718C70 (FUN_00718C70, gpg::RMapType_uint_int::GetName)
- * Address: 0x00C001B0 (FUN_00C001B0, atexit destructor of GetName's cached name)
- *
- * What it does:
  * Builds `map<unsigned int,int>` once and returns it.
  */
-const char* gpg::RMapType_uint_int::GetName() const
+const char* scfa::RMapType_uint_int::GetName() const
 {
   static const fa::string sName =
-    gpg::STR_Printf("map<%s,%s>", CachedUIntType()->GetName(), CachedIntType()->GetName());
+    scfa::STR_Printf("map<%s,%s>", CachedUIntType()->GetName(), CachedIntType()->GetName());
   return sName.c_str();
 }
 
 /**
- * Address: 0x00718D50 (FUN_00718D50, gpg::RMapType_uint_int::GetLexical)
- *
- * What it does:
  * Formats inherited map lexical text with current element count.
  */
-fa::string gpg::RMapType_uint_int::GetLexical(
-  const gpg::RRef& ref
+fa::string scfa::RMapType_uint_int::GetLexical(
+  const scfa::RRef& ref
 ) const
 {
-  const fa::string base = gpg::RType::GetLexical(ref);
-  return gpg::STR_Printf(
+  const fa::string base = scfa::RType::GetLexical(ref);
+  return scfa::STR_Printf(
     "%s, size=%d", base.c_str(), static_cast<int>(CountLegacyMapElements<fa::map<unsigned int, int>>(ref.mObj))
   );
 }
 
 /**
- * Address: 0x00718D30 (FUN_00718D30, gpg::RMapType_uint_int::Init)
- *
- * What it does:
  * Initializes map reflection metadata and binds typed archive callbacks.
  */
-void gpg::RMapType_uint_int::Init()
+void scfa::RMapType_uint_int::Init()
 {
-  SCFA_LAYOUT_ASSERT(sizeof(fa::map<unsigned int, int>) == 0x0C, "fa::map<unsigned int, int> is 0x0C bytes on x86");
   size_ = sizeof(fa::map<unsigned int, int>);
   version_ = 1;
   serLoadFunc_ = &LoadUIntIntMap;
@@ -748,34 +595,27 @@ void gpg::RMapType_uint_int::Init()
 }
 
 /**
- * Address: 0x00718FE0 (FUN_00718FE0, gpg::RMapType_uint_InfluenceMapEntry::GetName)
- * Address: 0x00C00150 (FUN_00C00150, atexit destructor of GetName's cached name)
- *
- * What it does:
  * Builds `map<unsigned int,InfluenceMapEntry>` once and returns it.
  */
-const char* gpg::RMapType_uint_InfluenceMapEntry::GetName() const
+const char* scfa::RMapType_uint_InfluenceMapEntry::GetName() const
 {
-  static const fa::string sName = gpg::STR_Printf(
+  static const fa::string sName = scfa::STR_Printf(
     "map<%s,%s>",
     CachedUIntType()->GetName(),
-    gpg::CachedLookup<moho::InfluenceMapEntry>(moho::InfluenceMapEntry::sType)->GetName()
+    scfa::CachedLookup<moho::InfluenceMapEntry>(moho::InfluenceMapEntry::sType)->GetName()
   );
   return sName.c_str();
 }
 
 /**
- * Address: 0x007190C0 (FUN_007190C0, gpg::RMapType_uint_InfluenceMapEntry::GetLexical)
- *
- * What it does:
  * Formats inherited map lexical text with current element count.
  */
-fa::string gpg::RMapType_uint_InfluenceMapEntry::GetLexical(
-  const gpg::RRef& ref
+fa::string scfa::RMapType_uint_InfluenceMapEntry::GetLexical(
+  const scfa::RRef& ref
 ) const
 {
-  const fa::string base = gpg::RType::GetLexical(ref);
-  return gpg::STR_Printf(
+  const fa::string base = scfa::RType::GetLexical(ref);
+  return scfa::STR_Printf(
     "%s, size=%d",
     base.c_str(),
     static_cast<int>(CountLegacyMapElements<fa::map<unsigned int, moho::InfluenceMapEntry>>(ref.mObj))
@@ -783,17 +623,10 @@ fa::string gpg::RMapType_uint_InfluenceMapEntry::GetLexical(
 }
 
 /**
- * Address: 0x007190A0 (FUN_007190A0, gpg::RMapType_uint_InfluenceMapEntry::Init)
- *
- * What it does:
  * Initializes map reflection metadata and binds typed archive callbacks.
  */
-void gpg::RMapType_uint_InfluenceMapEntry::Init()
+void scfa::RMapType_uint_InfluenceMapEntry::Init()
 {
-  SCFA_LAYOUT_ASSERT(
-    sizeof(fa::map<unsigned int, moho::InfluenceMapEntry>) == 0x0C,
-    "fa::map<unsigned int, moho::InfluenceMapEntry> is 0x0C bytes on x86"
-  );
   size_ = sizeof(fa::map<unsigned int, moho::InfluenceMapEntry>);
   version_ = 1;
   serLoadFunc_ = &LoadUIntInfluenceMapEntryMap;
@@ -801,111 +634,75 @@ void gpg::RMapType_uint_InfluenceMapEntry::Init()
 }
 
 /**
- * Address: 0x0071D980 (FUN_0071D980, preregister_RMapType_uint_int)
- *
- * What it does:
  * Constructs/preregisters RTTI metadata for `std::map<std::uint32_t,int>`.
  */
-[[nodiscard]] gpg::RType* preregister_RMapType_uint_int()
+[[nodiscard]] scfa::RType* preregister_RMapType_uint_int()
 {
-  static gpg::RMapType_uint_int typeInfo;
-  gpg::PreRegisterRType(typeid(UIntIntMap), &typeInfo);
+  static scfa::RMapType_uint_int typeInfo;
+  scfa::PreRegisterRType(typeid(UIntIntMap), &typeInfo);
   return &typeInfo;
 }
 
 /**
- * Address: 0x0071DA50 (FUN_0071DA50, preregister_RMapType_uint_InfluenceMapEntry)
- *
- * What it does:
  * Constructs/preregisters RTTI metadata for
  * `std::map<std::uint32_t,moho::InfluenceMapEntry>`.
  */
-[[nodiscard]] gpg::RType* preregister_RMapType_uint_InfluenceMapEntry()
+[[nodiscard]] scfa::RType* preregister_RMapType_uint_InfluenceMapEntry()
 {
-  static gpg::RMapType_uint_InfluenceMapEntry typeInfo;
-  gpg::PreRegisterRType(typeid(UIntInfluenceMapEntryMap), &typeInfo);
+  static scfa::RMapType_uint_InfluenceMapEntry typeInfo;
+  scfa::PreRegisterRType(typeid(UIntInfluenceMapEntryMap), &typeInfo);
   return &typeInfo;
 }
 
 /**
- * Address: 0x0071D9E0 (FUN_0071D9E0, preregister_RVectorType_InfluenceGrid)
- *
- * What it does:
  * Constructs/preregisters RTTI metadata for `std::vector<moho::InfluenceGrid>`.
- * The binary also installs the `gpg::RIndexed` subobject vtable
- * (`dword_1106A6C`) at this address; the `static gpg::RVectorType_InfluenceGrid
- * typeInfo` global's own (compiler-generated) constructor reproduces that
- * side effect, since the class inherits both `gpg::RType` and `gpg::RIndexed`.
- * Reached from `sub_BDA840` (`.CRT$XCL`/`__xc_a` static-init table), matching
- * the `preregister_RMapType_uint_InfluenceMapEntry` reachability shape above.
  */
-[[nodiscard]] gpg::RType* preregister_RVectorType_InfluenceGrid()
+[[nodiscard]] scfa::RType* preregister_RVectorType_InfluenceGrid()
 {
-  static gpg::RVectorType_InfluenceGrid typeInfo;
-  gpg::PreRegisterRType(typeid(InfluenceGridVector), &typeInfo);
+  static scfa::RVectorType_InfluenceGrid typeInfo;
+  scfa::PreRegisterRType(typeid(InfluenceGridVector), &typeInfo);
   return &typeInfo;
 }
 
 /**
- * Address: 0x0071DAB0 (FUN_0071DAB0, preregister_RVectorType_SThreat)
- *
- * What it does:
- * Constructs/preregisters RTTI metadata for `std::vector<moho::SThreat>`. The
- * binary also installs the `gpg::RIndexed` subobject vtable (`dword_1106A04`)
- * at this address; the `static gpg::RVectorType_SThreat typeInfo` global's own
- * (compiler-generated) constructor reproduces that side effect, the same
- * simplification as `preregister_RVectorType_InfluenceGrid` above. Reached
- * from `sub_BDA880` (`.CRT$XCL`/`__xc_a` static-init table).
+ * Constructs/preregisters RTTI metadata for `std::vector<moho::SThreat>`.
  */
-[[nodiscard]] gpg::RType* preregister_RVectorType_SThreat()
+[[nodiscard]] scfa::RType* preregister_RVectorType_SThreat()
 {
-  static gpg::RVectorType_SThreat typeInfo;
-  gpg::PreRegisterRType(typeid(SThreatVector), &typeInfo);
+  static scfa::RVectorType_SThreat typeInfo;
+  scfa::PreRegisterRType(typeid(SThreatVector), &typeInfo);
   return &typeInfo;
 }
 
 /**
- * Address: 0x00718DE0 (FUN_00718DE0, gpg::RVectorType_InfluenceGrid::GetName)
- * Address: 0x00C00180 (FUN_00C00180, atexit destructor of GetName's cached name)
- *
- * What it does:
  * Builds `vector<InfluenceGrid>` once and returns it.
  */
-const char* gpg::RVectorType_InfluenceGrid::GetName() const
+const char* scfa::RVectorType_InfluenceGrid::GetName() const
 {
   static const fa::string sName =
-    gpg::STR_Printf("vector<%s>", gpg::CachedLookup<moho::InfluenceGrid>(moho::InfluenceGrid::sType)->GetName());
+    scfa::STR_Printf("vector<%s>", scfa::CachedLookup<moho::InfluenceGrid>(moho::InfluenceGrid::sType)->GetName());
   return sName.c_str();
 }
 
 /**
- * Address: 0x00718EA0 (FUN_00718EA0, gpg::RVectorType_InfluenceGrid::GetLexical)
- *
- * What it does:
  * Formats inherited vector lexical text with current `InfluenceGrid` count.
  */
-fa::string gpg::RVectorType_InfluenceGrid::GetLexical(
-  const gpg::RRef& ref
+fa::string scfa::RVectorType_InfluenceGrid::GetLexical(
+  const scfa::RRef& ref
 ) const
 {
-  const fa::string base = gpg::RType::GetLexical(ref);
-  return gpg::STR_Printf(
+  const fa::string base = scfa::RType::GetLexical(ref);
+  return scfa::STR_Printf(
     "%s, size=%d", base.c_str(), static_cast<int>(CountLegacyVectorElements<moho::InfluenceGrid>(ref.mObj))
   );
 }
 
 /**
- * Address: 0x00718E80 (FUN_00718E80, gpg::RVectorType_InfluenceGrid::Init)
- *
- * What it does:
- * Registers `sizeof(vector<InfluenceGrid>)` (`mov [ecx+8], 10h`), version 1,
- * and the archive load/save callbacks.
+ * Registers `sizeof(vector<InfluenceGrid>)`, version 1, and the archive
+ * load/save callbacks.
  */
-void gpg::RVectorType_InfluenceGrid::Init()
+void scfa::RVectorType_InfluenceGrid::Init()
 {
-  SCFA_LAYOUT_ASSERT(
-    sizeof(fa::vector<moho::InfluenceGrid>) == 0x10, "fa::vector<moho::InfluenceGrid> is 0x10 bytes on x86"
-  );
   size_ = sizeof(fa::vector<moho::InfluenceGrid>);
   version_ = 1;
   serLoadFunc_ = &LoadInfluenceGridVectorArchive;
@@ -913,64 +710,42 @@ void gpg::RVectorType_InfluenceGrid::Init()
 }
 
 /**
- * Address: 0x00718F30 (FUN_00718F30, gpg::RVectorType_InfluenceGrid::IsIndexed)
- *
- * IDA signature:
- * gpg::RIndexed *__thiscall gpg::RVectorType_InfluenceGrid::IsIndexed(
- *     gpg::RVectorType_InfluenceGrid *this);
- *
- * What it does:
- * Returns the `gpg::RIndexed` subobject at `this + 0x64`.
+ * Returns the `scfa::RIndexed` subobject.
  */
-const gpg::RIndexed* gpg::RVectorType_InfluenceGrid::IsIndexed() const
+const scfa::RIndexed* scfa::RVectorType_InfluenceGrid::IsIndexed() const
 {
   return this;
 }
 
 /**
- * Address: 0x00718FA0 (FUN_00718FA0, gpg::RVectorType_InfluenceGrid::SubscriptIndex)
- * VFTable SLOT: gpg::RIndexed +0x00 (??_7?$RVectorType@UInfluenceGrid@Moho@@@gpg@@6BRIndexed@gpg@@@ @ 0x00E3181C)
- *
- * IDA signature:
- * gpg::RRef *__userpurge gpg::RVectorType_InfluenceGrid::SubscriptIndex(
- *     gpg::RRef *result, void *obj, int ind);
- *
- * What it does:
- * Forms `&vec[ind]` as `first + ind * 0x8C` (0x00718FA8/0x00718FAE) and wraps
- * it as one `gpg::RRef_InfluenceGrid` reference, returned by value.
+ * Forms `&vec[ind]` as `first + ind * 0x8C` and wraps it as one
+ * `scfa::RRef_InfluenceGrid` reference, returned by value.
  */
-gpg::RRef gpg::RVectorType_InfluenceGrid::SubscriptIndex(
+scfa::RRef scfa::RVectorType_InfluenceGrid::SubscriptIndex(
   void* const obj,
   const int ind
 ) const
 {
   auto* const storage = static_cast<InfluenceGridVector*>(obj);
-  GPG_ASSERT(storage != nullptr);
-  GPG_ASSERT(ind >= 0);
-  GPG_ASSERT(storage != nullptr && static_cast<std::size_t>(ind) < storage->size());
+  SCFA_ASSERT(storage != nullptr);
+  SCFA_ASSERT(ind >= 0);
+  SCFA_ASSERT(storage != nullptr && static_cast<std::size_t>(ind) < storage->size());
 
-  gpg::RRef out{};
+  scfa::RRef out{};
   if (!storage || ind < 0) {
-    out = gpg::MakeRRef<moho::InfluenceGrid>(nullptr);
+    out = scfa::MakeRRef<moho::InfluenceGrid>(nullptr);
     return out;
   }
 
-  out = gpg::MakeRRef<moho::InfluenceGrid>(&(*storage)[static_cast<std::size_t>(ind)]);
+  out = scfa::MakeRRef<moho::InfluenceGrid>(&(*storage)[static_cast<std::size_t>(ind)]);
   return out;
 }
 
 /**
- * Address: 0x00718F40 (FUN_00718F40, gpg::RVectorType_InfluenceGrid::GetCount)
- * VFTable SLOT: gpg::RIndexed +0x04 (0x00E31820)
- *
- * IDA signature:
- * unsigned int __userpurge gpg::RVectorType_InfluenceGrid::GetCount(void *obj);
- *
- * What it does:
  * Returns `(last - first) / 0x8C`, short-circuiting to 0 when the lane has no
- * storage (0x00718F47).
+ * storage.
  */
-std::size_t gpg::RVectorType_InfluenceGrid::GetCount(
+std::size_t scfa::RVectorType_InfluenceGrid::GetCount(
   void* const obj
 ) const
 {
@@ -982,26 +757,17 @@ std::size_t gpg::RVectorType_InfluenceGrid::GetCount(
 }
 
 /**
- * Address: 0x00718F70 (FUN_00718F70, gpg::RVectorType_InfluenceGrid::SetCount)
- * VFTable SLOT: gpg::RIndexed +0x08 (0x00E31824)
- *
- * IDA signature:
- * void __userpurge gpg::RVectorType_InfluenceGrid::SetCount(void *obj, int count);
- *
- * What it does:
- * Default-constructs one `Moho::InfluenceGrid` in the caller frame
- * (0x00718F81) and resizes the reflected `vector<InfluenceGrid>` to `count`
- * with that grid as the fill value, passing it by value to the resize lane
- * (0x00718F94 -> FUN_0071B860).
+ * Default-constructs one `moho::InfluenceGrid` in the caller frame and resizes the reflected `vector<InfluenceGrid>` to
+ * `count` with that grid as the fill value, passing it by value to the resize lane.
  */
-void gpg::RVectorType_InfluenceGrid::SetCount(
+void scfa::RVectorType_InfluenceGrid::SetCount(
   void* const obj,
   const int count
 ) const
 {
   auto* const storage = static_cast<InfluenceGridVector*>(obj);
-  GPG_ASSERT(storage != nullptr);
-  GPG_ASSERT(count >= 0);
+  SCFA_ASSERT(storage != nullptr);
+  SCFA_ASSERT(count >= 0);
   if (!storage || count < 0) {
     return;
   }
@@ -1010,36 +776,29 @@ void gpg::RVectorType_InfluenceGrid::SetCount(
 }
 
 /**
- * Address: 0x00719150 (FUN_00719150, gpg::RVectorType_SThreat::GetName)
- * Address: 0x00C00120 (FUN_00C00120, atexit destructor of GetName's cached name)
- *
- * What it does:
  * Builds `vector<SThreat>` once and returns it.
  */
-const char* gpg::RVectorType_SThreat::GetName() const
+const char* scfa::RVectorType_SThreat::GetName() const
 {
   static const fa::string sName =
-    gpg::STR_Printf("vector<%s>", gpg::CachedLookup<moho::SThreat>(moho::SThreat::sType)->GetName());
+    scfa::STR_Printf("vector<%s>", scfa::CachedLookup<moho::SThreat>(moho::SThreat::sType)->GetName());
   return sName.c_str();
 }
 
 /**
- * Address: 0x00719210 (FUN_00719210, gpg::RVectorType_SThreat::GetLexical)
- *
- * What it does:
  * Formats inherited vector lexical text with current `SThreat` count.
  */
-fa::string gpg::RVectorType_SThreat::GetLexical(
-  const gpg::RRef& ref
+fa::string scfa::RVectorType_SThreat::GetLexical(
+  const scfa::RRef& ref
 ) const
 {
-  const fa::string base = gpg::RType::GetLexical(ref);
-  return gpg::STR_Printf(
+  const fa::string base = scfa::RType::GetLexical(ref);
+  return scfa::STR_Printf(
     "%s, size=%d", base.c_str(), static_cast<int>(CountLegacyVectorElements<moho::SThreat>(ref.mObj))
   );
 }
 
-void gpg::RVectorType_SThreat::Init()
+void scfa::RVectorType_SThreat::Init()
 {
   size_ = sizeof(SThreatVector);
   version_ = 1;
@@ -1048,64 +807,42 @@ void gpg::RVectorType_SThreat::Init()
 }
 
 /**
- * Address: 0x007192A0 (FUN_007192A0, gpg::RVectorType_SThreat::IsIndexed)
- *
- * IDA signature:
- * gpg::RIndexed *__thiscall gpg::RVectorType_SThreat::IsIndexed(
- *     gpg::RVectorType_SThreat *this);
- *
- * What it does:
- * Returns the `gpg::RIndexed` subobject at `this + 0x64`.
+ * Returns the `scfa::RIndexed` subobject.
  */
-const gpg::RIndexed* gpg::RVectorType_SThreat::IsIndexed() const
+const scfa::RIndexed* scfa::RVectorType_SThreat::IsIndexed() const
 {
   return this;
 }
 
 /**
- * Address: 0x00719300 (FUN_00719300, gpg::RVectorType_SThreat::SubscriptIndex)
- * VFTable SLOT: gpg::RIndexed +0x00 (??_7?$RVectorType@USThreat@Moho@@@gpg@@6BRIndexed@gpg@@@ @ 0x00E31890)
- *
- * IDA signature:
- * gpg::RRef *__userpurge gpg::RVectorType_SThreat::SubscriptIndex(
- *     gpg::RRef *result, void *obj, int ind);
- *
- * What it does:
  * Forms `&vec[ind]` as `first + ind * 0x38` and wraps it as one
- * `gpg::RRef_SThreat` reference, returned by value.
+ * `scfa::RRef_SThreat` reference, returned by value.
  */
-gpg::RRef gpg::RVectorType_SThreat::SubscriptIndex(
+scfa::RRef scfa::RVectorType_SThreat::SubscriptIndex(
   void* const obj,
   const int ind
 ) const
 {
   auto* const storage = static_cast<SThreatVector*>(obj);
-  GPG_ASSERT(storage != nullptr);
-  GPG_ASSERT(ind >= 0);
-  GPG_ASSERT(storage != nullptr && static_cast<std::size_t>(ind) < storage->size());
+  SCFA_ASSERT(storage != nullptr);
+  SCFA_ASSERT(ind >= 0);
+  SCFA_ASSERT(storage != nullptr && static_cast<std::size_t>(ind) < storage->size());
 
-  gpg::RRef out{};
+  scfa::RRef out{};
   if (!storage || ind < 0) {
-    out = gpg::MakeRRef<moho::SThreat>(nullptr);
+    out = scfa::MakeRRef<moho::SThreat>(nullptr);
     return out;
   }
 
-  out = gpg::MakeRRef<moho::SThreat>(&(*storage)[static_cast<std::size_t>(ind)]);
+  out = scfa::MakeRRef<moho::SThreat>(&(*storage)[static_cast<std::size_t>(ind)]);
   return out;
 }
 
 /**
- * Address: 0x007192B0 (FUN_007192B0, gpg::RVectorType_SThreat::GetCount)
- * VFTable SLOT: gpg::RIndexed +0x04 (0x00E31894)
- *
- * IDA signature:
- * unsigned int __userpurge gpg::RVectorType_SThreat::GetCount(void *obj);
- *
- * What it does:
  * Returns `(last - first) / 0x38`, short-circuiting to 0 when the lane has no
  * storage.
  */
-std::size_t gpg::RVectorType_SThreat::GetCount(
+std::size_t scfa::RVectorType_SThreat::GetCount(
   void* const obj
 ) const
 {
@@ -1116,26 +853,14 @@ std::size_t gpg::RVectorType_SThreat::GetCount(
   return static_cast<const SThreatVector*>(obj)->size();
 }
 
-/**
- * Address: 0x007192E0 (FUN_007192E0, gpg::RVectorType_SThreat::SetCount)
- * VFTable SLOT: gpg::RIndexed +0x08 (0x00E31898)
- *
- * IDA signature:
- * void __userpurge gpg::RVectorType_SThreat::SetCount(void *obj, int count);
- *
- * What it does:
- * Tail-calls 0x00719820 (`ResizeSThreatVectorWithZeroFill`), which resizes
- * the reflected `vector<SThreat>` to `count`, filling any appended cells with
- * a zero-initialized `SThreat`.
- */
-void gpg::RVectorType_SThreat::SetCount(
+void scfa::RVectorType_SThreat::SetCount(
   void* const obj,
   const int count
 ) const
 {
   auto* const storage = static_cast<SThreatVector*>(obj);
-  GPG_ASSERT(storage != nullptr);
-  GPG_ASSERT(count >= 0);
+  SCFA_ASSERT(storage != nullptr);
+  SCFA_ASSERT(count >= 0);
   if (!storage || count < 0) {
     return;
   }
@@ -1145,117 +870,77 @@ void gpg::RVectorType_SThreat::SetCount(
 
 namespace moho
 {
-  gpg::RType* SThreat::sType = nullptr;
-  gpg::RType* InfluenceMapEntry::sType = nullptr;
-  gpg::RType* InfluenceGrid::sType = nullptr;
-  gpg::RType* CInfluenceMap::sType = nullptr;
+  scfa::RType* SThreat::sType = nullptr;
+  scfa::RType* InfluenceMapEntry::sType = nullptr;
+  scfa::RType* InfluenceGrid::sType = nullptr;
+  scfa::RType* CInfluenceMap::sType = nullptr;
 
-  gpg::RType* SThreat::StaticGetClass()
+  scfa::RType* SThreat::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(SThreat));
+      sType = scfa::LookupRType(typeid(SThreat));
     }
     return sType;
   }
 
-  gpg::RType* InfluenceMapEntry::StaticGetClass()
+  scfa::RType* InfluenceMapEntry::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(InfluenceMapEntry));
+      sType = scfa::LookupRType(typeid(InfluenceMapEntry));
     }
     return sType;
   }
 
-  gpg::RType* InfluenceGrid::StaticGetClass()
+  scfa::RType* InfluenceGrid::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(InfluenceGrid));
+      sType = scfa::LookupRType(typeid(InfluenceGrid));
     }
     return sType;
   }
 
-  gpg::RType* CInfluenceMap::StaticGetClass()
+  scfa::RType* CInfluenceMap::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(CInfluenceMap));
+      sType = scfa::LookupRType(typeid(CInfluenceMap));
     }
     return sType;
   }
 
-  /**
-   * Address: 0x00BDA3E0 (FUN_00BDA3E0, dynamic initializer for `gConAlias_imap_debug`)
-   * Address: 0x00BFFCD0 (FUN_00BFFCD0, dynamic atexit destructor for `gConAlias_imap_debug`)
-   */
   moho::CConAlias gConAlias_imap_debug("imap_debug", "Toggle influence map debug info.", "DoSimCommand imap_debug");
 
-  /**
-   * Address: 0x00BDA410 (FUN_00BDA410, dynamic initializer for `gSimConVar_imap_debug`)
-   * Address: 0x00BFFD20 (FUN_00BFFD20, dynamic atexit destructor for `gSimConVar_imap_debug`)
-   */
   TSimConVar<bool> gSimConVar_imap_debug(false, "imap_debug", false);
 
-  /**
-   * Address: 0x00BDA460 (FUN_00BDA460, dynamic initializer for `gConAlias_imap_debug_grid`)
-   * Address: 0x00BFFD30 (FUN_00BFFD30, dynamic atexit destructor for `gConAlias_imap_debug_grid`)
-   */
   moho::CConAlias gConAlias_imap_debug_grid(
     "imap_debug_grid",
     "Toggle influence map debug grid info.",
     "DoSimCommand imap_debug_grid"
   );
 
-  /**
-   * Address: 0x00BDA490 (FUN_00BDA490, dynamic initializer for `gSimConVar_imap_debug_grid`)
-   * Address: 0x00BFFD80 (FUN_00BFFD80, dynamic atexit destructor for `gSimConVar_imap_debug_grid`)
-   */
   TSimConVar<bool> gSimConVar_imap_debug_grid(false, "imap_debug_grid", false);
 
-  /**
-   * Address: 0x00BDA4E0 (FUN_00BDA4E0, dynamic initializer for `gConAlias_imap_debug_path_graph`)
-   * Address: 0x00BFFD90 (FUN_00BFFD90, dynamic atexit destructor for `gConAlias_imap_debug_path_graph`)
-   */
   moho::CConAlias gConAlias_imap_debug_path_graph(
     "imap_debug_path_graph",
     "Toggle map hints path graph.",
     "DoSimCommand imap_debug_path_graph"
   );
 
-  /**
-   * Address: 0x00BDA510 (FUN_00BDA510, dynamic initializer for `gSimConVar_imap_debug_path_graph`)
-   * Address: 0x00BFFDE0 (FUN_00BFFDE0, dynamic atexit destructor for `gSimConVar_imap_debug_path_graph`)
-   */
   TSimConVar<bool> gSimConVar_imap_debug_path_graph(false, "imap_debug_path_graph", false);
 
-  /**
-   * Address: 0x00BDA560 (FUN_00BDA560, dynamic initializer for `gConAlias_imap_debug_grid_type`)
-   * Address: 0x00BFFDF0 (FUN_00BFFDF0, dynamic atexit destructor for `gConAlias_imap_debug_grid_type`)
-   */
   moho::CConAlias gConAlias_imap_debug_grid_type(
     "imap_debug_grid_type",
     "Set influence map debug grid threat type.",
     "DoSimCommand imap_debug_grid_type"
   );
 
-  /**
-   * Address: 0x00BDA590 (FUN_00BDA590, dynamic initializer for `gSimConVar_imap_debug_grid_type`)
-   * Address: 0x00BFFE40 (FUN_00BFFE40, dynamic atexit destructor for `gSimConVar_imap_debug_grid_type`)
-   */
   TSimConVar<int> gSimConVar_imap_debug_grid_type(false, "imap_debug_grid_type", 0);
 
-  /**
-   * Address: 0x00BDA5E0 (FUN_00BDA5E0, dynamic initializer for `gConAlias_imap_debug_grid_army`)
-   * Address: 0x00BFFE50 (FUN_00BFFE50, dynamic atexit destructor for `gConAlias_imap_debug_grid_army`)
-   */
   moho::CConAlias gConAlias_imap_debug_grid_army(
     "imap_debug_grid_army",
     "Set influence map debug grid for which army threat type.",
     "DoSimCommand imap_debug_grid_army"
   );
 
-  /**
-   * Address: 0x00BDA610 (FUN_00BDA610, dynamic initializer for `gSimConVar_imap_debug_grid_army`)
-   * Address: 0x00BFFEA0 (FUN_00BFFEA0, dynamic atexit destructor for `gSimConVar_imap_debug_grid_army`)
-   */
   TSimConVar<int> gSimConVar_imap_debug_grid_army(false, "imap_debug_grid_army", -1);
 
   bool sim_ThreatBlipIndex = true;
@@ -1292,8 +977,7 @@ namespace moho
 
   void SThreat::RecomputeOverall() noexcept
   {
-    // 0x0071539F..0x007153DB: lanes +0x28,+0x18,+0x08,+0x2C,+0x1C,+0x0C,+0x30,
-    // +0x20,+0x10,+0x34,+0x24,+0x14,+0x04 summed left to right.
+    // Summed left to right in exactly this order.
     overallInfluence = antiSurfaceInfluence + experimentalInfluence + influenceStructuresNotMex + antiSubInfluence +
       commanderInfluence + navalInfluence + economyInfluence + artilleryInfluence + landInfluence + unknownInfluence +
       antiAirInfluence + airInfluence + influenceStructures;
@@ -1323,7 +1007,7 @@ namespace moho
     const EThreatType threatType
   ) const noexcept
   {
-    // GetThreat's jump table (0x00715B80): type N >= 2 reads lane +(N-1)*4.
+    // GetThreat's jump table: type N >= 2 reads lane +(N-1)*4.
     switch (threatType) {
     case THREATTYPE_Overall:
     case THREATTYPE_OverallNotAssigned:
@@ -1358,22 +1042,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00715030 (FUN_00715030, ??0InfluenceGrid@Moho@@QAE@@Z)
-   *
-   * The binary does not delegate `entries`' construction to a nested
-   * `map<uint32_t,InfluenceMapEntry>` default ctor -- it inlines the
-   * equivalent directly: `sub_71C2C0()` (FUN_0071C2C0, the checked
-   * allocate-and-default-init emission for this tree's node, isNil=0/
-   * color=1) is called, then this ctor overwrites `isNil` to 1 at +0x3D
-   * and self-links `_Parent`/`_Left`/`_Right` to promote the fresh node
-   * into the sentinel head -- the same buy_head()-equivalent inline
-   * promotion pattern seen on `CAiFormationInstance.cpp`'s
-   * `InitializeDefaultFormationLaneEntry`/`InitializeLaneEntryMapAndCloneSource`
-   * for their own hand-rolled node type. `entries()`'s member-init syntax
-   * here reaches the same final state (empty tree, self-linked isNil=1
-   * head) that the binary's inline sequence produces.
-   */
   InfluenceGrid::InfluenceGrid()
     : entries()
     , threats()
@@ -1385,39 +1053,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0071C150 (FUN_0071C150, Moho::InfluenceGrid::Cpy)
-   *
-   * IDA signature:
-   * Moho::InfluenceGrid *__stdcall Moho::InfluenceGrid::Cpy(
-   *     Moho::InfluenceGrid *dst, Moho::InfluenceGrid *src);
-   *
-   * What it does:
-   * Copy-constructs one grid from `other`:
-   *   1) `entries()` below builds the sentinel-only ordered-map header that the
-   *      binary creates at the head of `CopyConstructInfluenceGridEntries`
-   *      (0x0071C1F0, called at 0x0071C173), and the clone loop in the body is
-   *      that helper's second half;
-   *   2) `threats(other.threats)` is the `vector_SThreat::Cpy` call at
-   *      0x0071C187 (allocate matching storage, copy the live range);
-   *   3) the aggregate `threat` / `decay` lanes are the two 56-byte
-   *      `rep movsd` blocks at 0x0071C192 and 0x0071C19F.
-   *
-   * This is the element copy lane the `fa::vector<InfluenceGrid>` growth and
-   * fill paths use (`_Insert_n` at FUN_0071B970 takes its `_Tmp` copy through
-   * it at 0x0071B9A2).
-   * Address: 0x0071EE20 (FUN_0071EE20 -- `InfluenceGrid::InfluenceGrid(const InfluenceGrid&)` -- member-wise copy of
-   * the entry set and the threat vector; zero callers, unreachable; formerly
-   * `CopyConstructInfluenceGridIfPresentPrimary` in moho/sim/CInfluenceMap.cpp (RULE ONE), removed 2026-09-10.)
-   * Address: 0x0071F770 (FUN_0071F770 -- `InfluenceGrid::InfluenceGrid(const InfluenceGrid&)` (second copy); zero
-   * callers, unreachable; formerly `CopyConstructInfluenceGridIfPresentSecondary` in moho/sim/CInfluenceMap.cpp (RULE
-   * ONE), removed 2026-09-10.) Address: 0x0071AA60 (FUN_0071AA60 -- the entry-set half of `InfluenceGrid`'s copy
-   * constructor; callers 0x00715440, 0x00716140, 0x00716350; formerly `CopyInfluenceGridEntries` in
-   * moho/sim/CInfluenceMap.cpp (RULE ONE), removed 2026-09-10.) Address: 0x0071C1F0 (FUN_0071C1F0 -- the entry-set half
-   * of `InfluenceGrid`'s copy constructor (the placement-new form); callers 0x0071C150, 0x0071C1E0; formerly
-   * `CopyConstructInfluenceGridEntries` in moho/sim/CInfluenceMap.cpp (RULE ONE), removed 2026-09-10.) Address:
-   * 0x0071C6C0/0x0071C9A0 (FUN_0071C6C0, FUN_0071C9A0 -- the outer clone and `fa::_Tree<InfluenceMapEntry>::_Copy` it
-   * wraps, now absorbed by the `entries(other.entries)` member-init and `entries = source.entries` in
-   * AssignInfluenceGridValue; formerly `CopyInfluenceEntryTreeStorage` (RULE ONE), removed 2026-10-03.)
+   * Copy-constructs one grid from `other`: 2) `threats(other.threats)` is the `vector_SThreat::Cpy` call (allocate
+   * matching storage, copy the live range).
    */
   InfluenceGrid::InfluenceGrid(
     const InfluenceGrid& other
@@ -1428,39 +1065,23 @@ namespace moho
     , decay(other.decay)
   {}
 
-  /**
-   * Address: 0x00716350 (FUN_00716350, ??1InfluenceGrid@Moho@@QAE@@Z)
-   * Address: 0x0071EE70 (FUN_0071EE70)
-   * Address: 0x0071F7C0 (FUN_0071F7C0)
-   * Address: 0x0071F7F0 (FUN_0071F7F0 -- `InfluenceGrid::~InfluenceGrid()` -- the entry set and the per-army threat
-   * vector released by their own destructors; zero callers, unreachable; formerly `DestroyInfluenceGridAndReturnSelf`
-   * in moho/sim/CInfluenceMap.cpp (RULE ONE), removed 2026-09-10.) Address: 0x00719C00 (FUN_00719C00 -- the entry-set
-   * half of `InfluenceGrid`'s destructor; callers 0x00716140, 0x007163A0, 0x007186CC; formerly
-   * `DestroyInfluenceGridEntries` in moho/sim/CInfluenceMap.cpp (RULE ONE), removed 2026-09-10.)
-   */
   InfluenceGrid::~InfluenceGrid()
   {
     threats.clear();
     entries.clear();
   }
 
-  /**
-   * Address: 0x00715750 (FUN_00715750, ?GetThreat@InfluenceGrid@Moho@@QBEMW4EThreatType@2@H@Z)
-   */
   float InfluenceGrid::GetThreat(
     const EThreatType threatType,
     const int army
   ) const
   {
-    // `cmp edx, 0Eh; ja` (0x00715750) returns 0 for any type outside 0..14.
     if (static_cast<std::uint32_t>(threatType) > static_cast<std::uint32_t>(THREATTYPE_Unknown)) {
       return 0.0f;
     }
 
     // OverallNotAssigned leaves the cell's own threat out, and for one army
-    // returns that army's lane as is (0x00715788..0x00715799), so a -0 stays
-    // -0. The binary indexes `threats` without a bound; an army past the end
-    // reads 0 here.
+    // returns that army's lane as is, so a -0 stays -0.
     if (threatType == THREATTYPE_OverallNotAssigned && army >= 0) {
       const std::size_t armyIndex = static_cast<std::size_t>(army);
       return armyIndex < threats.size() ? threats[armyIndex].overallInfluence : 0.0f;
@@ -1482,9 +1103,6 @@ namespace moho
     return result;
   }
 
-  /**
-   * Address: 0x00715130 (FUN_00715130, ?DecayInfluence@InfluenceGrid@Moho@@QAEPAV12@XZ)
-   */
   void InfluenceGrid::DecayInfluence()
   {
     threat.DecayBy(decay);
@@ -1547,9 +1165,6 @@ namespace moho
     return true;
   }
 
-  /**
-   * Address: 0x00715BC0 (FUN_00715BC0, ??0CInfluenceMap@Moho@@QAE@XZ)
-   */
   CInfluenceMap::CInfluenceMap()
     : mArmy(nullptr)
     , mTotal(0)
@@ -1563,9 +1178,6 @@ namespace moho
     mMapEntries.clear();
   }
 
-  /**
-   * Address: 0x00716140 (FUN_00716140, ??0CInfluenceMap@Moho@@QAE@Z)
-   */
   CInfluenceMap::CInfluenceMap(
     const std::int32_t gridSize,
     Sim* const sim,
@@ -1603,9 +1215,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x007163A0 (FUN_007163A0, ??1CInfluenceMap@Moho@@QAE@Z)
-   */
   CInfluenceMap::~CInfluenceMap()
   {
 #if SCFA_ARCH_64BIT
@@ -1615,11 +1224,8 @@ namespace moho
     mBlipCells.clear();
   }
 
-  /**
-   * Address: 0x00715C60 (FUN_00715C60, ?VectorToCoords@CInfluenceMap@Moho@@AAEHPAV?$Vector3@M@Wm3@@@Z)
-   */
   std::int32_t CInfluenceMap::VectorToCoords(
-    const Wm3::Vec3f& pos
+    const moho::math::Vector3f& pos
   ) const
   {
     if (mGridSize <= 0 || mWidth <= 0 || mHeight <= 0) {
@@ -1645,13 +1251,9 @@ namespace moho
     return x + z * mWidth;
   }
 
-  /**
-   * Address: 0x00715F30 (FUN_00715F30,
-   * ?UpdateBlipPosition@CInfluenceMap@Moho@@QAEXHABV?$Vector3@M@Wm3@@PBVRUnitBlueprint@2@@Z)
-   */
   void CInfluenceMap::UpdateBlipPosition(
     const std::uint32_t blipId,
-    const Wm3::Vec3f& position,
+    const moho::math::Vector3f& position,
     const RUnitBlueprint* const sourceBlueprint
   )
   {
@@ -1676,9 +1278,9 @@ namespace moho
       return;
     }
 #endif
-    // 0x00715F4C..0x00715F58: a blip with no cell record is left alone -- the
-    // update never inserts. Only `InsertEntry` (from `GenerateNewBlips`) adds
-    // one, so an entry that `Update` decayed away stays gone.
+    // A blip with no cell record is left alone -- the update never inserts.
+    // Only `InsertEntry` (from `GenerateNewBlips`) adds one, so an entry that
+    // `Update` decayed away stays gone.
     const std::int32_t* const knownCell = FindBlipCell(blipId);
     if (!knownCell) {
       return;
@@ -1701,9 +1303,6 @@ namespace moho
     InsertEntry(blipId, position, sourceBlueprint);
   }
 
-  /**
-   * Address: 0x00715FF0 (FUN_00715FF0, ?GetThreatRect@CInfluenceMap@Moho@@QBEMHHH_W4EThreatType@2@H@Z)
-   */
   float CInfluenceMap::GetThreatRect(
     const int x,
     const int z,
@@ -1763,13 +1362,9 @@ namespace moho
     return totalThreat;
   }
 
-  /**
-   * Address: 0x00716E60 (FUN_00716E60,
-   * ?GetThreatBetweenPositions@CInfluenceMap@Moho@@QBEMABV?$Vector3@M@Wm3@@0_W4EThreatType@2@H@Z)
-   */
   float CInfluenceMap::GetThreatBetweenPositions(
-    const Wm3::Vec3f& pos1,
-    const Wm3::Vec3f& pos2,
+    const moho::math::Vector3f& pos1,
+    const moho::math::Vector3f& pos2,
     const bool ring,
     const EThreatType threatType,
     const int armyIndex
@@ -1779,8 +1374,8 @@ namespace moho
       return 0.0f;
     }
 
-    // 0x00716E75..0x00716F03: both endpoints are snapped to their clamped
-    // cells (VectorToCoords' math, inlined), then offset to the cell centre.
+    // Both endpoints are snapped to their clamped cells (VectorToCoords' math,
+    // inlined), then offset to the cell centre.
     const std::int32_t index0 = VectorToCoords(pos1);
     const std::int32_t index1 = VectorToCoords(pos2);
     constexpr float kCellCentre = 0.5f;
@@ -1789,10 +1384,9 @@ namespace moho
     const float endX = static_cast<float>(index1 % mWidth) + kCellCentre;
     const float endZ = static_cast<float>(index1 / mWidth) + kCellCentre;
 
-    // 0x00716F20: a unit-step `struct_Line` walk between the two centres; the
-    // loop (0x00716F31..0x00716FAA) is a do-while that samples the current
-    // cell, steps one axis (4-connected, not Bresenham), and stops once
-    // either edge passes its end.
+    // A unit-step `struct_Line` walk between the two centres; the loop is a
+    // do-while that samples the current cell, steps one axis (4-connected, not
+    // Bresenham), and stops once either edge passes its end.
     GridTraversalLine line{};
     InitGridTraversalLine(line, 1, endX, startX, startZ, endZ);
 
@@ -1809,26 +1403,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x007171D0 (FUN_007171D0,
-   * ?GetThreatsAroundPosition@CInfluenceMap@Moho@@QBE?AV?$vector@USPositionThreat@Moho@@V?$allocator@USPositionThreat@Moho@@@std@@@std@@ABV?$Vector3@M@Wm3@@HH_NW4EThreatType@2@H@Z)
-   *
-   * IDA signature (corrected — the mis-recovered mangled form claimed a
-   * `LuaObject*` return, but the binary fills a `vector<SPositionThreat>`):
-   * vector<SPositionThreat>* __thiscall GetThreatsAroundPosition(
-   *   CInfluenceMap *this, vector<SPositionThreat> *out, const Vector3f *pos,
-   *   int ring, bool restrictToPlayable, EThreatType threatType, int army);
-   *
-   * What it does:
    * Iterates the grid cells within `ring` of the cell containing `pos`,
    * optionally clamped to the sim playable rect. For every cell with strictly
    * positive per-type threat it appends one `{worldX, 0.0f, worldZ, threat}`
-   * record to `out` and folds `threat` (4 bytes) then `{worldX, 0, worldZ}`
-   * (12 bytes) into the sim MD5 checksum context, matching the binary's two
-   * `MD5Context::Update` calls at 0x71735F / 0x717377. Logs the final digest.
+   * record to `out` and folds `threat` (4 bytes) then `{worldX, 0, worldZ}` (12
+   * bytes) into the sim MD5 checksum context. Logs the final digest.
    */
   /**
-   * Orders collected samples strongest-threat-first; the sort's emitted bodies
-   * are cited on the `fa::sort` members in `legacy/algorithms/Sort.h`.
+   * Orders collected samples strongest-threat-first.
    */
   struct ThreatDescending
   {
@@ -1843,7 +1425,7 @@ namespace moho
 
   fa::vector<SPositionThreat>* CInfluenceMap::GetThreatsAroundPosition(
     fa::vector<SPositionThreat>& out,
-    const Wm3::Vec3f& pos,
+    const moho::math::Vector3f& pos,
     const int ring,
     const bool restrictToPlayable,
     const EThreatType threatType,
@@ -1885,7 +1467,6 @@ namespace moho
 
         const std::int32_t cellIndex = x + z * mWidth;
         const float threat = mMapEntries[static_cast<std::size_t>(cellIndex)].GetThreat(threatType, armyIndex);
-        // 0x007172F4: `comiss threat, 0; jbe skip` -- NaN is skipped too.
         if (!(threat > 0.0f)) {
           continue;
         }
@@ -1894,20 +1475,13 @@ namespace moho
         const float worldZ = static_cast<float>((mGridSize / 2) + (z * mGridSize));
 
         const SPositionThreat sample{worldX, 0.0f, worldZ, threat};
-        // push_back's capacity-full path is `fa::vector<SPositionThreat>::insert`
-        // (FUN_0071BEE0), reached through the binary's push_back at FUN_00718A40.
-        // `_Insert_n` (0071BEE0) itself calls FUN_0071A1F0 to relocate the
-        // existing `[begin, insertPos)` run into the freshly-grown buffer: a
-        // 16-byte-stride (`shl eax,4`) element-count loop that forwards to the
-        // shared FPU-based 4-float block copy at FUN_0071E8E0, then returns
-        // `dest + count*16` as the post-copy cursor -- the `uninit_copy_n`
-        // sibling of `_Insert_n`'s own inline `_Tmp` fill for this 0x10-byte
-        // `SPositionThreat` instantiation.
+        // push_back's capacity-full path is
+        // `fa::vector<SPositionThreat>::insert`.
         out.push_back(sample);
 
         if (sim) {
-          // Binary reuses the just-pushed stack record: Update(&threat, 4)
-          // then Update(&{x,y,z}, 12) at 0x71735F / 0x717377.
+          // Reuses the just-pushed record: Update(&threat, 4) then
+          // Update(&{x,y,z}, 12).
           sim->mContext.Update(&sample.threat, sizeof(float));
           sim->mContext.Update(&sample.x, 3 * sizeof(float));
         }
@@ -1915,22 +1489,16 @@ namespace moho
     }
 
     if (sim && sim->IsSyncLogOn()) {
-      const gpg::MD5Digest digest = sim->mContext.Digest();
+      const scfa::MD5Digest digest = sim->mContext.Digest();
       const fa::string checksum = digest.ToString();
       sim->Logf("after GetThreatsAroundPosition checksum=%s\n", checksum.c_str());
     }
 
-    // 0x0071E200 with `(begin, end, (end - begin) >> 4, <empty functor>)`: the
-    // callers want the strongest threat first, so the samples leave sorted by
-    // descending `threat`.
     fa::sort(out.begin(), out.end(), ThreatDescending{});
 
     return &out;
   }
 
-  /**
-   * Address: 0x00716480 (FUN_00716480, ?Update@CInfluenceMap@Moho@@QAEXXZ)
-   */
   void CInfluenceMap::Update()
   {
     Sim* const sim = mArmy ? mArmy->GetSim() : nullptr;
@@ -1970,7 +1538,7 @@ namespace moho
       for (auto it = cell->entries.begin(); it != cell->entries.end();) {
         InfluenceMapEntry& entry = it->second;
 
-        // 0x007165B3..0x007165C2: `ticks = max(ticks - 1, 0)` (cmovg).
+        // `ticks = max(ticks - 1, 0)` (cmovg).
         entry.decayTicks = std::max(entry.decayTicks - 1, 0);
         if (entry.decayTicks == 0) {
           entry.threatStrength = DecayThreatLane(entry.threatStrength, entry.threatDecay);
@@ -1986,8 +1554,8 @@ namespace moho
           continue;
         }
 
-        // 0x0071661A..0x00716622: `GetAllianceWith == 1` (same army or ally)
-        // skips the whole threat contribution; only the checksum below runs.
+        // `GetAllianceWith == 1` (same army or ally) skips the whole threat
+        // contribution; only the checksum below runs.
         if (IsAlliedOrSameArmy(mArmy, entry.sourceArmy)) {
           if (sim) {
             sim->mContext.Update(&entry.threatStrength, sizeof(entry.threatStrength));
@@ -1998,8 +1566,8 @@ namespace moho
 
         ReconBlip* blip = nullptr;
         if (sim && sim->mEntityDB) {
-          // 0x00716648..0x0071666E: the layer is copied from any entity found
-          // under the id, blip or not.
+          // The layer is copied from any entity found under the id, blip or
+          // not.
           Entity* const entity = sim->mEntityDB->FindEntityById(static_cast<std::uint32_t>(entry.entityId));
           if (entity) {
             blip = entity->IsReconBlip();
@@ -2009,8 +1577,8 @@ namespace moho
 
         const std::int32_t sourceArmyIndex = entry.sourceArmy ? entry.sourceArmy->mConstDat.mArmyIndex : -1;
         if (sourceArmyIndex >= 0 && blip != nullptr && mArmy != nullptr) {
-          // 0x00716683..0x0071669A: the blip's recon record is read for the
-          // VIEWING army (this map's owner), not for the blip's source army.
+          // The blip's recon record is read for the VIEWING army (this map's
+          // owner), not for the blip's source army.
           const SPerArmyReconInfo* const viewerRecon = blip->GetPerArmyReconInfo(mArmy->mConstDat.mArmyIndex);
           if (viewerRecon) {
             const std::uint32_t flags = viewerRecon->mReconFlags;
@@ -2038,13 +1606,12 @@ namespace moho
           const float antiSurface = entry.sourceBlueprint->Defense.SurfaceThreatLevel * strength;
           const float antiSub = entry.sourceBlueprint->Defense.SubThreatLevel * strength;
           const float economy = entry.sourceBlueprint->Defense.EconomyThreatLevel * strength;
-          // 0x0071672F..0x00716741: summed economy first, then sub, surface, air.
+          // Summed economy first, then sub, surface, air.
           const float total = ((economy + antiSub) + antiSurface) + antiAir;
           armyThreat.overallInfluence += total;
 
           if (!entry.sourceBlueprint->IsMobile()) {
-            // 0x007167F8..0x00716841: a mex adds to +0x04 only; any other
-            // structure adds to +0x08 first, then +0x04.
+            // A non-mex structure adds to `influenceStructuresNotMex` first, then `influenceStructures`.
             if (IsInCategory(massExtractorCategory, entry.sourceBlueprint->mBlueprintOrdinal)) {
               armyThreat.influenceStructures += total;
             } else {
@@ -2052,8 +1619,7 @@ namespace moho
               armyThreat.influenceStructures += total;
             }
           } else {
-            // 0x00716776..0x00716793: a flier lands in the +0x14 (air) lane
-            // and a land-layer unit in the +0x10 (land) lane.
+            // A flier lands in the air lane and a land-layer unit in the land lane.
             if (entry.sourceBlueprint->Air.CanFly != 0u) {
               armyThreat.airInfluence += total;
             } else if (entry.sourceLayer == LAYER_Land) {
@@ -2099,7 +1665,7 @@ namespace moho
 #endif
 
     if (sim && sim->IsSyncLogOn()) {
-      const gpg::MD5Digest digest = sim->mContext.Digest();
+      const scfa::MD5Digest digest = sim->mContext.Digest();
       const fa::string checksum = digest.ToString();
       sim->Logf("after inf checksum=%s\n", checksum.c_str());
     }
@@ -2140,7 +1706,6 @@ namespace moho
 
   /**
    * Covered by typed source construct: fa::map<uint32_t,int32_t>::operator[].
-   * The binary emits FUN_00718360 for the actual InsertEntry callsite.
    */
   void CInfluenceMap::UpsertBlipCell(
     const std::uint32_t blipId,
@@ -2197,15 +1762,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x00715D10 (FUN_00715D10, Moho::CInfluenceMap::InsertEntry)
-   *
-   * What it does:
    * Builds one per-blip influence entry at `position`, inserts/updates it in
    * the owning cell lane, and stores the blip-to-cell lookup mapping.
    */
   void CInfluenceMap::InsertEntry(
     const std::uint32_t blipId,
-    const Wm3::Vec3f& position,
+    const moho::math::Vector3f& position,
     const RUnitBlueprint* const sourceBlueprint
   )
   {
@@ -2221,9 +1783,6 @@ namespace moho
     entry.sourceBlueprint = sourceBlueprint;
     entry.sourceLayer = LAYER_None;
     entry.isDetailed = 0u;
-    entry.pad_1D_1F[0] = 0u;
-    entry.pad_1D_1F[1] = 0u;
-    entry.pad_1D_1F[2] = 0u;
     entry.threatStrength = 1.0f;
     entry.threatDecay = (sourceBlueprint && sourceBlueprint->IsMobile()) ? 0.02f : 0.0f;
     entry.decayTicks = 10;
@@ -2239,9 +1798,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00715EB0 (FUN_00715EB0, Moho::CInfluenceMap::RemoveEntry)
-   *
-   * What it does:
    * Removes one blip entry from the owning influence cell and drops the
    * corresponding blip-to-cell index lane.
    */
@@ -2256,9 +1812,8 @@ namespace moho
 
     const std::int32_t cellIndex = *blipCell;
     if (cellIndex >= 0 && cellIndex < mTotal) {
-      // InfluenceGrid::RemoveEntry reports whether an entry was actually erased;
-      // the binary ignores that result here and unconditionally drops the blip
-      // cell below, so the discard is deliberate.
+      // InfluenceGrid::RemoveEntry reports whether an entry was actually erased,
+      // so the discard is deliberate.
       (void)mMapEntries[static_cast<std::size_t>(cellIndex)].RemoveEntry(blipId);
     }
 
@@ -2274,23 +1829,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00716B00 (FUN_00716B00, Moho::CInfluenceMap::AssignThreatAtPosition)
-   *
-   * IDA signature:
-   * void __userpurge Moho::CInfluenceMap::AssignThreatAtPosition(
-   *   Wm3::Vector3f *pos@<eax>, Moho::CInfluenceMap *this@<ecx>,
-   *   Moho::EThreatType threatType@<esi>, float assignedThreat, float assignedDecay);
-   *
-   * What it does:
-   * Adds `assignedThreat` to the per-type threat lane of the cell
-   * containing `position`, then re-derives the matching decay lane as
-   * `(updated threat) * assignedDecay`. Negative `assignedDecay`
-   * substitutes a default `0.01` rate. The Overall and Unknown enum
-   * values both map to the cell's `unknownInfluence` lane to match
-   * the binary's switch fallthrough.
+   * Adds `assignedThreat` to the per-type threat lane of the cell containing `position`, then re-derives the matching
+   * decay lane as `(updated threat) * assignedDecay`. Negative `assignedDecay` substitutes a default `0.01` rate.
    */
   void CInfluenceMap::AssignThreatAtPosition(
-    const Wm3::Vec3f& position,
+    const moho::math::Vector3f& position,
     const EThreatType threatType,
     const float assignedThreat,
     float assignedDecay
@@ -2359,27 +1902,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00716FC0 (FUN_00716FC0, Moho::CInfluenceMap::GetHighestThreatPosition)
-   *
-   * IDA signature:
-   * Wm3::Vector3f *__userpurge Moho::CInfluenceMap::GetHighestThreatPosition@<eax>(
-   *   Moho::CInfluenceMap *this@<eax>, Wm3::Vector3f *outPos, float *outThreat,
-   *   int radius, char onMap, Moho::EThreatType threatType, int armyIndex);
-   *
-   * What it does:
-   * Walks every cell of the influence grid, computes that cell's
-   * threat value (rectangle aggregate when `radius > 0`, otherwise
-   * the cell's own per-type sample), and tracks the cell with the
-   * highest value. Ties are broken by squared XZ distance from this
-   * army's start position (closer wins). The peak value is written
-   * into `outThreat` and the chosen cell's world-space center
-   * (with `y = 0`) is written into `outPosition`.
-   *
-   * Initial threat and distance seed is -infinity (the binary's file-static
-   * negative-infinity float), so any non-NaN sample wins.
+   * Walks every cell of the influence grid, computes that cell's threat value (rectangle aggregate when `radius > 0`,
+   * otherwise the cell's own per-type sample), and tracks the cell with the highest value.
    */
-  Wm3::Vec3f* CInfluenceMap::GetHighestThreatPosition(
-    Wm3::Vec3f* const outPosition,
+  moho::math::Vector3f* CInfluenceMap::GetHighestThreatPosition(
+    moho::math::Vector3f* const outPosition,
     float* const outThreat,
     const int radius,
     const bool onMap,
@@ -2387,12 +1914,9 @@ namespace moho
     const int armyIndex
   )
   {
-    // 0x00716FC3 loads the file-static seed at 0x010B9200, which the dynamic
-    // initializer 0x00BDA330 sets to `-0.0f - pInf` where 0x00BDA310 copies
-    // +infinity (0x00F3F7D0) into pInf: the seed is -infinity, not -200.
     constexpr float kInitialThreat = -std::numeric_limits<float>::infinity();
 
-    Wm3::Vector2f armyStart{};
+    moho::math::Vector2f armyStart{};
     mArmy->GetArmyStartPos(armyStart);
     const float startX = armyStart.x;
     const float startZ = armyStart.y;
@@ -2441,81 +1965,65 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_RMapType_uint_int_9e247f,
   preregister_RMapType_uint_int
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_RMapType_uint_InfluenceMapEntry_9e247f,
   preregister_RMapType_uint_InfluenceMapEntry
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_RVectorType_InfluenceGrid_9e247f,
   preregister_RVectorType_InfluenceGrid
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_RVectorType_SThreat_9e247f,
   preregister_RVectorType_SThreat
 )
 
 namespace moho
 {
-  /**
-   * Address: 0x00717670 (FUN_00717670)
-   */
   void CInfluenceMap::MemberConstruct(
-    gpg::ReadArchive&,
+    scfa::ReadArchive&,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    result.SetUnowned(gpg::MakeRRef(new CInfluenceMap()), 0u);
+    result.SetUnowned(scfa::MakeRRef(new CInfluenceMap()), 0u);
   }
 
-  /**
-   * `gpg::SerConstructHelper<CInfluenceMap>`, vtable 0x00E3175C.
-   *
-   * Address: 0x00BDA680 (FUN_00BDA680 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFFF10 (FUN_00BFFF10 -- the global's destructor.)
-   * Address: 0x00718AE0 (FUN_00718AE0 -- `Init`.)
-   * Address: 0x00717660 (FUN_00717660 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x0071CAA0 (FUN_0071CAA0 -- `Delete`.)
-   */
-  struct CInfluenceMapConstruct : gpg::SerConstructHelper<CInfluenceMap>
+  struct CInfluenceMapConstruct : scfa::SerConstructHelper<CInfluenceMap>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B92CC -- process-global `CInfluenceMapConstruct` singleton.
   moho::CInfluenceMapConstruct gCInfluenceMapConstruct;
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x0071CF30 (FUN_0071CF30, deserialize_InfluenceGrid_record)
-   *
-   * What it does:
    * Deserializes one `InfluenceGrid` payload in archive field order:
    * `entries`, `threats`, aggregate threat, and decay lanes.
    */
   void InfluenceGrid::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     const int,
-    const gpg::RRef&
+    const scfa::RRef&
   )
   {
     if (archive == nullptr || static_cast<const void*>(this) == nullptr) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
 
-    gpg::RType* const entryMapType = gpg::RTypeOf<UIntInfluenceMapEntryMap>();
-    GPG_ASSERT(entryMapType != nullptr);
+    scfa::RType* const entryMapType = scfa::RTypeOf<UIntInfluenceMapEntryMap>();
+    SCFA_ASSERT(entryMapType != nullptr);
     if (!entryMapType) {
       return;
     }
@@ -2534,15 +2042,15 @@ namespace moho
     archive->Read(entryMapType, &entries, owner);
 #endif
 
-    gpg::RType* const threatVectorType = gpg::RTypeOf<fa::vector<moho::SThreat>>();
-    GPG_ASSERT(threatVectorType != nullptr);
+    scfa::RType* const threatVectorType = scfa::RTypeOf<fa::vector<moho::SThreat>>();
+    SCFA_ASSERT(threatVectorType != nullptr);
     if (!threatVectorType) {
       return;
     }
     archive->Read(threatVectorType, &threats, owner);
 
-    gpg::RType* const threatType = gpg::CachedLookup<moho::SThreat>(moho::SThreat::sType);
-    GPG_ASSERT(threatType != nullptr);
+    scfa::RType* const threatType = scfa::CachedLookup<moho::SThreat>(moho::SThreat::sType);
+    SCFA_ASSERT(threatType != nullptr);
     if (!threatType) {
       return;
     }
@@ -2551,26 +2059,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x0071D010 (FUN_0071D010, serialize_InfluenceGrid_record)
-   *
-   * What it does:
    * Serializes one `InfluenceGrid` payload in archive field order:
    * `entries`, `threats`, aggregate threat, and decay lanes.
    */
   void InfluenceGrid::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const int,
-    const gpg::RRef&
+    const scfa::RRef&
   ) const
   {
     if (archive == nullptr || static_cast<const void*>(this) == nullptr) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
 
-    gpg::RType* const entryMapType = gpg::RTypeOf<UIntInfluenceMapEntryMap>();
-    GPG_ASSERT(entryMapType != nullptr);
+    scfa::RType* const entryMapType = scfa::RTypeOf<UIntInfluenceMapEntryMap>();
+    SCFA_ASSERT(entryMapType != nullptr);
     if (!entryMapType) {
       return;
     }
@@ -2587,15 +2092,15 @@ namespace moho
     archive->Write(entryMapType, &entries, owner);
 #endif
 
-    gpg::RType* const threatVectorType = gpg::RTypeOf<fa::vector<moho::SThreat>>();
-    GPG_ASSERT(threatVectorType != nullptr);
+    scfa::RType* const threatVectorType = scfa::RTypeOf<fa::vector<moho::SThreat>>();
+    SCFA_ASSERT(threatVectorType != nullptr);
     if (!threatVectorType) {
       return;
     }
     archive->Write(threatVectorType, &threats, owner);
 
-    gpg::RType* const threatType = gpg::CachedLookup<moho::SThreat>(moho::SThreat::sType);
-    GPG_ASSERT(threatType != nullptr);
+    scfa::RType* const threatType = scfa::CachedLookup<moho::SThreat>(moho::SThreat::sType);
+    SCFA_ASSERT(threatType != nullptr);
     if (!threatType) {
       return;
     }
@@ -2604,28 +2109,24 @@ namespace moho
   }
 
   /**
-   * Address: 0x0071CB20 (FUN_0071CB20, deserialize_InfluenceMapEntry_record)
-   *
-   * What it does:
-   * Deserializes one `InfluenceMapEntry` payload in archive field order:
-   * `EntId`, `SimArmy*`, `Vector3f` position, `RUnitBlueprint*`, `ELayer`,
-   * detail flag, threat magnitude/decay, and decay tick count.
+   * Deserializes one `InfluenceMapEntry` payload in archive field order: `EntId`, `SimArmy*`, `Vector3f` position,
+   * `RUnitBlueprint*`, `ELayer`, detail flag, threat magnitude/decay, and decay tick count.
    */
   void InfluenceMapEntry::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     const int,
-    const gpg::RRef&
+    const scfa::RRef&
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    static gpg::RType* entIdType = nullptr;
+    static scfa::RType* entIdType = nullptr;
     if (entIdType == nullptr) {
-      entIdType = gpg::RTypeOf<moho::EntIdValue>(); // `Moho::EntId`, not `int`
+      entIdType = scfa::RTypeOf<moho::EntIdValue>(); // `moho::EntId`, not `int`
     }
     archive->Read(entIdType, &entityId, ownerRef);
 
@@ -2633,9 +2134,9 @@ namespace moho
     archive->ReadPointer(&loadedArmy, &ownerRef);
     sourceArmy = static_cast<moho::CArmyImpl*>(loadedArmy);
 
-    static gpg::RType* vector3fType = nullptr;
+    static scfa::RType* vector3fType = nullptr;
     if (vector3fType == nullptr) {
-      vector3fType = gpg::LookupRType(typeid(Wm3::Vector3f));
+      vector3fType = scfa::LookupRType(typeid(moho::math::Vector3f));
     }
     archive->Read(vector3fType, &lastPosition, ownerRef);
 
@@ -2643,9 +2144,9 @@ namespace moho
     archive->ReadPointer(&loadedBlueprint, &ownerRef);
     sourceBlueprint = loadedBlueprint;
 
-    static gpg::RType* layerType = nullptr;
+    static scfa::RType* layerType = nullptr;
     if (layerType == nullptr) {
-      layerType = gpg::LookupRType(typeid(moho::ELayer));
+      layerType = scfa::LookupRType(typeid(moho::ELayer));
     }
     archive->Read(layerType, &sourceLayer, ownerRef);
 
@@ -2659,47 +2160,44 @@ namespace moho
   }
 
   /**
-   * Address: 0x0071CC30 (FUN_0071CC30, serialize_InfluenceMapEntry_record)
-   *
-   * What it does:
    * Serializes one `InfluenceMapEntry` payload in archive field order using
    * unowned pointer lanes for `SimArmy*` and `RUnitBlueprint*`.
    */
   void InfluenceMapEntry::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const int,
-    const gpg::RRef&
+    const scfa::RRef&
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    static gpg::RType* entIdType = nullptr;
+    static scfa::RType* entIdType = nullptr;
     if (entIdType == nullptr) {
-      entIdType = gpg::RTypeOf<moho::EntIdValue>(); // `Moho::EntId`, not `int`
+      entIdType = scfa::RTypeOf<moho::EntIdValue>(); // `moho::EntId`, not `int`
     }
     archive->Write(entIdType, &entityId, ownerRef);
 
     archive->WritePointer<moho::SimArmy>(
-      static_cast<moho::SimArmy*>(sourceArmy), gpg::TrackedPointerState::Unowned, ownerRef
+      static_cast<moho::SimArmy*>(sourceArmy), scfa::TrackedPointerState::Unowned, ownerRef
     );
 
-    static gpg::RType* vector3fType = nullptr;
+    static scfa::RType* vector3fType = nullptr;
     if (vector3fType == nullptr) {
-      vector3fType = gpg::LookupRType(typeid(Wm3::Vector3f));
+      vector3fType = scfa::LookupRType(typeid(moho::math::Vector3f));
     }
     archive->Write(vector3fType, &lastPosition, ownerRef);
 
     archive->WritePointer<moho::RUnitBlueprint>(
-      const_cast<moho::RUnitBlueprint*>(sourceBlueprint), gpg::TrackedPointerState::Unowned, ownerRef
+      const_cast<moho::RUnitBlueprint*>(sourceBlueprint), scfa::TrackedPointerState::Unowned, ownerRef
     );
 
-    static gpg::RType* layerType = nullptr;
+    static scfa::RType* layerType = nullptr;
     if (layerType == nullptr) {
-      layerType = gpg::LookupRType(typeid(moho::ELayer));
+      layerType = scfa::LookupRType(typeid(moho::ELayer));
     }
     archive->Write(layerType, &sourceLayer, ownerRef);
 
@@ -2712,42 +2210,22 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<InfluenceGrid>`, vtable 0x00E31914.
-   *
-   * Address: 0x00BDA7E0 (FUN_00BDA7E0 -- constructs the global and registers its destructor.)
-   * Address: 0x00C000F0 (FUN_00C000F0 -- the global's destructor.)
-   * Address: 0x00719410 (FUN_00719410 -- `Init`.)
-   * Address: 0x00717CF0 (FUN_00717CF0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00717D00 (FUN_00717D00 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct InfluenceGridSerializer : gpg::SerSaveLoadHelper<InfluenceGrid>
+  struct InfluenceGridSerializer : scfa::SerSaveLoadHelper<InfluenceGrid>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B9204 -- process-global `InfluenceGridSerializer` singleton.
   moho::InfluenceGridSerializer gInfluenceGridSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<InfluenceMapEntry>`, vtable 0x00E317AC.
-   *
-   * Address: 0x00BDA720 (FUN_00BDA720 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFFFD0 (FUN_00BFFFD0 -- the global's destructor.)
-   * Address: 0x00718C00 (FUN_00718C00 -- `Init`.)
-   * Address: 0x007178F0 (FUN_007178F0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00717900 (FUN_00717900 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct InfluenceMapEntrySerializer : gpg::SerSaveLoadHelper<InfluenceMapEntry>
+  struct InfluenceMapEntrySerializer : scfa::SerSaveLoadHelper<InfluenceMapEntry>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B9470 -- process-global `InfluenceMapEntrySerializer` singleton.
   moho::InfluenceMapEntrySerializer gInfluenceMapEntrySerializer;
 } // namespace

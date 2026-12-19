@@ -166,8 +166,7 @@ namespace scfa::editor
 
   /**
    * Rain and Deposit: droplets on FAF Studio's erosion session (src/editor/terrain/EdErosion.h). Water erode keeps the
-   * editor's own droplets: Studio's carries part of what runs out of the brush away, and Water erode moves ground
-   * without losing any.
+   * editor's own droplets: Studio's carries part of what runs out of the brush away.
    */
   [[nodiscard]] constexpr bool IsErosionMode(
     const HeightBrushMode mode
@@ -310,18 +309,8 @@ namespace scfa::editor
   };
 
   /**
-   * One step of a height brush on a grid of 16-bit height words (`width` x `height` samples, row by row),
-   * centred on (`x`, `z`) in samples and lasting `seconds`. Returns the rectangles it wrote, one per copy
-   * of the brush that symmetry makes.
-   *
-   * Symmetry is exact: every sample belongs to the group of samples the symmetry maps it onto. The group's
-   * brush weight is the strongest of the brush's copies at any of its members (so a stroke across a mirror
-   * line doesn't apply twice), its new height is computed once from its first member (lowest z, then x),
-   * and that height is written to every member. A map whose copies were equal stays so, bit for bit.
-   * N-way turns can't be exact (their copies fall between samples): the first sector, from the turn
-   * centre towards +x and turning towards +z, is painted with the brush, and every other sample the brush
-   * covers takes TurnedHeight. A turn of 4 copies lands on samples and is exact. The diagonal and turn modes on a map
-   * that isn't square fall back to no symmetry.
+   * One step of a height brush on a grid of 16-bit height words (`width` x `height` samples, row by row), centred on
+   * (`x`, `z`) in samples and lasting `seconds`.
    */
   std::vector<SampleRect> ApplyHeightBrush(
     std::uint16_t* heights,
@@ -339,8 +328,7 @@ namespace scfa::editor
 
   /**
    * The symmetry's centre, as an offset from the map's middle in samples (FAF Studio's Centre X / Z): every mirror,
-   * turn and N-way copy of the brushes and of SymmetricSamples is made about it. A copy that would fall off the map is
-   * the point itself (a repeat, as copies that coincide are).
+   * turn and N-way copy of the brushes and of SymmetricSamples is made about it.
    */
   void SetSymmetryCentreOffset(float x, float z) noexcept;
   [[nodiscard]] float SymmetryCentreOffsetX() noexcept;
@@ -377,10 +365,8 @@ namespace scfa::editor
   int TurnSector(int width, int height, int turns, int x, int z);
 
   /**
-   * N-way turns: the height a sample copies, at its point turned back into the first sector, read between
-   * samples. A neighbour of that point outside the first sector is read at its own turned-back sample, so
-   * every read lands in the first sector and the brush and the symmetry check read the same heights.
-   * False when the point is off the map.
+   * N-way turns: the height a sample copies, at its point turned back into the first sector, read between samples. A
+   * neighbour of that point outside the first sector is read at its own turned-back sample.
    */
   bool TurnedHeight(const std::uint16_t* heights, int width, int height, int turns, int x, int z, double& value);
 

@@ -8,19 +8,19 @@
 #include <typeinfo>
 #include <new>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Global.h"
 #include "legacy/containers/Vector.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CArmyStats.h"
 #include "moho/console/CConCommand.h"
 #include "moho/sim/CEconStorage.h"
 #include "moho/sim/Sim.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -30,7 +30,7 @@ namespace
     "Bypasses string map lookups for per-tick army economy statistics updates.",
     &sim_FastEconStats
   );
-  class SEconValueTypeInfo final : public gpg::RType
+  class SEconValueTypeInfo final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -41,12 +41,12 @@ namespace
     void Init() override
     {
       size_ = sizeof(moho::SEconValue);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
-  class SEconTotalsTypeInfo final : public gpg::RType
+  class SEconTotalsTypeInfo final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -57,16 +57,14 @@ namespace
     void Init() override
     {
       size_ = sizeof(moho::SEconTotals);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
-  // Exact source location cited by every `HandleAssertFailure` call this
-  // file's real double-registration guards raise (confirmed per-assert from
-  // raw disassembly: gpgcore/reflection/serialization.h, lines 84/87/231).
-  [[maybe_unused]] constexpr const char* kSerializationSourcePath =
-    "c:\\work\\rts\\main\\code\\src\\libs\\gpgcore/reflection/serialization.h";
+  // Exact source location cited by every `HandleAssertFailure` call this file's
+  // real double-registration guards raise (lines 84/87/231).
+  [[maybe_unused]] constexpr const char* kSerializationSourcePath = __FILE__;
   [[maybe_unused]] constexpr const char* kLoadAssertText = "!type->mSerLoadFunc";
   [[maybe_unused]] constexpr const char* kSaveAssertText = "!type->mSerSaveFunc";
   [[maybe_unused]] constexpr const char* kConstructAssertText = "!type->mSerConstructFunc";
@@ -75,21 +73,21 @@ namespace
   [[maybe_unused]] constexpr int kSerializationConstructLine = 231;
 
   template <class TObject>
-  [[nodiscard]] gpg::RRef MakeStaticRef(
+  [[nodiscard]] scfa::RRef MakeStaticRef(
     TObject* const object,
-    gpg::RType* const staticType
+    scfa::RType* const staticType
   ) noexcept
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
     out.mType = staticType;
     return out;
   }
 
-  [[nodiscard]] gpg::RType* CachedSEconValueType()
+  [[nodiscard]] scfa::RType* CachedSEconValueType()
   {
     if (!moho::SEconValue::sType) {
-      moho::SEconValue::sType = gpg::LookupRType(typeid(moho::SEconValue));
+      moho::SEconValue::sType = scfa::LookupRType(typeid(moho::SEconValue));
       if (!moho::SEconValue::sType) {
         moho::SEconValue::sType = moho::preregister_SEconValueTypeInfo();
       }
@@ -97,11 +95,11 @@ namespace
     return moho::SEconValue::sType;
   }
 
-  [[nodiscard]] gpg::RType* CachedSEconTotalsType()
+  [[nodiscard]] scfa::RType* CachedSEconTotalsType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::LookupRType(typeid(moho::SEconTotals));
+      cached = scfa::LookupRType(typeid(moho::SEconTotals));
       if (!cached) {
         cached = moho::preregister_SEconTotalsTypeInfo();
       }
@@ -113,7 +111,7 @@ namespace
     moho::TDatListItem<void, void>* const node
   ) noexcept
   {
-    // `CEconRequest::mNode` (+0x00) is the link `mConsumptionData` threads.
+    // `CEconRequest::mNode` is the link `mConsumptionData` threads.
     return moho::TDatListItem<void, void>::owner_from_member_node<moho::CEconRequest, &moho::CEconRequest::mNode>(node);
   }
 } // namespace
@@ -126,45 +124,29 @@ namespace moho
   extern float ai_InitialMassCurrencyMax;
 
   /**
-   * Address: 0x00563B10 (FUN_00563B10, preregister_SEconValueTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `SEconValue`.
    */
-  gpg::RType* preregister_SEconValueTypeInfo()
+  scfa::RType* preregister_SEconValueTypeInfo()
   {
     static SEconValueTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(SEconValue), &typeInfo);
+    scfa::PreRegisterRType(typeid(SEconValue), &typeInfo);
     SEconValue::sType = &typeInfo;
     return &typeInfo;
   }
 
   /**
-   * Address: 0x00563D40 (FUN_00563D40, preregister_SEconTotalsTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `SEconTotals`.
    */
-  gpg::RType* preregister_SEconTotalsTypeInfo()
+  scfa::RType* preregister_SEconTotalsTypeInfo()
   {
     static SEconTotalsTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(SEconTotals), &typeInfo);
+    scfa::PreRegisterRType(typeid(SEconTotals), &typeInfo);
     return &typeInfo;
   }
 
-  gpg::RType* CEconomy::sType = nullptr;
+  scfa::RType* CEconomy::sType = nullptr;
 
   /**
-   * Address: 0x00771880 (FUN_00771880, struct_EconomyData::struct_EconomyData)
-   * Mangled: ??0struct_EconomyData@@QAE@@Z
-   *
-   * CEconomy(Sim* sim, std::int32_t armyIndex)
-   *
-   * IDA signature:
-   * Moho::CEconomy *__thiscall struct_EconomyData::struct_EconomyData(
-   *   int index, Moho::CEconomy *this, Moho::Sim *sim);
-   *
-   * What it does:
    * Initializes one army economy state, creates its max-storage lane, and
    * seeds stored energy/mass from the initial economy convars.
    */
@@ -177,17 +159,14 @@ namespace moho
     , mResourceSharing(1u)
   {}
 
-  /**
-   * Address: 0x00772FC0 (FUN_00772FC0)
-   */
   void CEconomy::MemberConstruct(
-    gpg::ReadArchive&,
+    scfa::ReadArchive&,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    result.SetUnowned(gpg::MakeRRef(new CEconomy()), 0u);
+    result.SetUnowned(scfa::MakeRRef(new CEconomy()), 0u);
   }
 
   CEconomy::CEconomy(
@@ -214,16 +193,16 @@ namespace moho
 
   namespace
   {
-    /// The two resource lanes, in the order the binary indexes them.
+    /// The two resource lanes.
     constexpr std::size_t kEnergyLane = 0u;
     constexpr std::size_t kMassLane = 1u;
     constexpr std::size_t kLaneCount = 2u;
 
     /// The sim runs ten ticks a second; `Economy_Trend_*` turns the per-tick
-    /// figure into a per-second one with it (the float at 0x00DFF31C).
+    /// figure into a per-second one with it.
     constexpr float kTicksPerSecond = 10.0f;
 
-    /// `mRequested - mGranted`, clamped at zero per lane, as at 0x00771BC0.
+    /// `mRequested - mGranted`, clamped at zero per lane, as.
     [[nodiscard]] SEconValue OutstandingRequest(
       const CEconRequest& request
     ) noexcept
@@ -266,11 +245,8 @@ namespace moho
     }
 
     /**
-     * One lane of `mMaxStorage` as a float. The cap is an unsigned 64-bit pair,
-     * and the split `fild` pairs the binary emits at every read of it
-     * (0x007720C1, 0x00772150, 0x007723C1, 0x0077246B) are MSVC8's
-     * unsigned-64 conversion -- the same sequence `SEconTotals::MaxStorageOf`
-     * (0x00585920) compiles to -- not a sign-bit mask.
+     * One lane of `mMaxStorage` as a float. The cap is an unsigned 64-bit pair -- the same sequence
+     * `SEconTotals::MaxStorageOf` compiles to -- not a sign-bit mask.
      */
     [[nodiscard]] float MaxStorage(
       const SEconTotals& totals,
@@ -280,9 +256,7 @@ namespace moho
       return static_cast<float>(lane == kEnergyLane ? totals.mMaxStorage.ENERGY : totals.mMaxStorage.MASS);
     }
 
-    /// `sim.mArmiesList[index]`, or null when out of range. The binary
-    /// open-codes this check at each of its three army lookups (0x00771C58,
-    /// 0x00772012, 0x00772411) and dereferences the result unchecked.
+    /// `sim.mArmiesList[index]`, or null when out of range.
     [[nodiscard]] CArmyImpl* ArmyAtEconomyIndex(
       const Sim& sim,
       const std::int32_t index
@@ -294,9 +268,8 @@ namespace moho
       return sim.mArmiesList[static_cast<std::size_t>(index)];
     }
 
-    /// `SimArmy::GetEconomy()` (vtable slot 9, `call [eax+24h]` at 0x00772135
-    /// and 0x0077218F) hands out the `CEconomy` that `CArmyImpl`'s constructor
-    /// allocates.
+    /// `SimArmy::GetEconomy()` (vtable slot 9) hands out the `CEconomy` that
+    /// `CArmyImpl`'s constructor allocates.
     [[nodiscard]] CEconomy* EconomyOf(
       CArmyImpl& army
     )
@@ -305,7 +278,7 @@ namespace moho
     }
 
     /// True while either lane of `economy` stores less than its cap: the test
-    /// an ally has to pass to be offered overflow (0x0077213C).
+    /// an ally has to pass to be offered overflow.
     [[nodiscard]] bool HasStorageRoom(
       const CEconomy& economy
     ) noexcept
@@ -318,9 +291,8 @@ namespace moho
       return false;
     }
 
-    /// Stores `value` into one float army stat. Each "set" publish inlines this:
-    /// resolve the item through `func_GetArmyStat2`, mark it float, then swap
-    /// the new bits into the primary slot with a compare-exchange loop.
+    /// Stores `value` into one float army stat. Each "set" publish inlines this: resolve the item through
+    /// `func_GetArmyStat2`, mark it float, then swap the new bits into the primary slot with a compare-exchange loop.
     void SetFloatStat(
       CArmyStats& stats,
       const char* const statPath,
@@ -333,9 +305,8 @@ namespace moho
       (void)item->SetInt(&bits);
     }
 
-    /// Adds `value` into one float army stat. The "accumulate" publishes inline
-    /// the same resolve and mark, then the compare-exchange add that
-    /// `StatItem::AddFloat` is.
+    /// Adds `value` into one float army stat. The "accumulate" publishes inline the same resolve and mark, then the
+    /// compare-exchange add that `StatItem::AddFloat` is.
     void AddFloatStat(
       CArmyStats& stats,
       const char* const statPath,
@@ -447,53 +418,15 @@ namespace moho
   }
 
   /**
-   * Address: 0x00771B50 (FUN_00771B50, func_ArmyProcessEconomy)
-   *
-   * IDA signature:
-   * void __stdcall func_ArmyProcessEconomy(Moho::CEconomy *this);
-   *
-   * What it does:
-   * The per-tick army economy solver. `Unit::HandleResourceManagement` banks
-   * each producing unit's output into `mResources`; this is what turns that
-   * into `mTotals`, which is what `cfunc_GetEconomyTotalsL` reports to the UI.
-   * Its only caller is `CArmyImpl::OnTick`, which passes `army->EconomyInfo`
-   * (`[army+0x1F4]`) at 0x006FFDC4.
-   *
-   * Consumption requests are served in two classes. A request that still wants
-   * both energy and mass competes for the scarcer lane, so those are pooled
-   * separately from requests wanting a single resource: the pooled demand sets
-   * a ratio bounded by whichever lane runs out first, and single-lane requests
-   * then get their own ratio out of what is left in the *other* lane. Every
-   * request is granted its outstanding share at whichever ratio applies, and
-   * that grant is added to its `mGranted` so the next tick asks only for the
-   * remainder. The grants' sum is this tick's consumption.
-   *
-   * What the grants leave beyond max storage is overflow. When
-   * `mResourceSharing` is set (0x00772112), it is offered to the allies from
-   * `GetAlliedArmies`, in that order, that still have room in either lane:
-   * each gets an equal cut of whatever is still unplaced, capped by its own
-   * room, banked into its `mResources` and `mPendingResources` for its own tick
-   * to store. This economy then stores what it holds clamped to
-   * `[0, max storage]` whether or not anything was shared; overflow nobody
-   * took is only counted, as `Economy_AccumExcess_*`.
-   *
-   * Last come the twenty-four `Economy_*` army stats (0x0077249E-0x00772D1B):
-   * twenty-two resolved through `func_GetArmyStat2` and stored or accumulated
-   * with an inlined interlocked loop, and the two `Economy_PeakStorage_*`
-   * through `CArmyStats::SetUnitStatGreaterFloat`. Then both per-tick banks
-   * are emptied.
-   *
-   * The body runs 0x00771B50-0x00772D81 (`ret 4` at 0x00772D7F). The
-   * `fa_full_2026_03_26` capstone export stops at 0x007722C6, the nop pad
-   * after the jump at 0x007722C4, so everything from the ally share loop on
-   * has to be read from the PE.
+   * The per-tick army economy solver. `Unit::HandleResourceManagement` banks each producing unit's output into
+   * `mResources`; this is what turns that into `mTotals`, which is what `cfunc_GetEconomyTotalsL` reports to the UI.
    */
   void ProcessArmyEconomy(
     CEconomy& economy
   )
   {
     // Pass one: pool outstanding demand, splitting requests that still want
-    // both lanes from those down to one (0x00771BE8 counts the non-zero lanes).
+    // both lanes from those down to one.
     SEconValue dualLaneDemand{0.0f, 0.0f};
     SEconValue singleLaneDemand{0.0f, 0.0f};
 
@@ -507,8 +440,7 @@ namespace moho
       pool.mass += outstanding.mass;
     }
 
-    // Banked production, scaled by the army handicap when one is set. The gate
-    // and the multiplier are read at [army+0x1DC] and [army+0x1E0] (0x00771C8D).
+    // Banked production, scaled by the army handicap when one is set.
     CArmyImpl* const army = ArmyAtEconomyIndex(*economy.mSim, economy.mIndex);
     SEconValue banked = economy.mResources;
     if (army->mVarDat.mHandicapValue != 0.0f) {
@@ -563,7 +495,7 @@ namespace moho
       const SEconValue outstanding = OutstandingRequest(*request);
 
       // A request that wants nothing from the limiting lane was pooled as a
-      // single-lane one, so it is served at the single-lane ratio (0x00771E68).
+      // single-lane one, so it is served at the single-lane ratio.
       const float ratio = Lane(outstanding, limitingLane) == 0.0f ? singleLaneRatio : dualLaneRatio;
       const SEconValue granted{outstanding.energy * ratio, outstanding.mass * ratio};
 
@@ -580,9 +512,9 @@ namespace moho
     economy.mTotals.mLastUseRequested.ENERGY = totalDemand.energy;
     economy.mTotals.mLastUseRequested.MASS = totalDemand.mass;
 
-    // Reported usage is each pool at its own ratio, recomputed here
-    // (0x00771F78-0x0077201E) -- not `consumed`, which is per request and
-    // serves a single-lane request on the limiting lane at the pooled ratio.
+    // Reported usage is each pool at its own ratio, recomputed here -- not
+    // `consumed`, which is per request and serves a single-lane request on the
+    // limiting lane at the pooled ratio.
     economy.mTotals.mLastUseActual.ENERGY =
       dualLaneDemand.energy * dualLaneRatio + singleLaneDemand.energy * singleLaneRatio;
     economy.mTotals.mLastUseActual.MASS = dualLaneDemand.mass * dualLaneRatio + singleLaneDemand.mass * singleLaneRatio;
@@ -591,13 +523,12 @@ namespace moho
     economy.mTotals.mIncome.MASS = economy.mResources.mass;
 
     // Both locals are built whether or not sharing is on, and live to the end
-    // of the function (0x00772058 fetches the allies, 0x0077205A-0x0077208A
-    // arms the two-slot inline buffer).
+    // of the function.
     fa::vector<CArmyImpl*> allies;
     army->GetAlliedArmies(&allies);
-    gpg::fastvector_n<CEconomy*, 2> recipients;
+    scfa::fastvector_n<CEconomy*, 2> recipients;
 
-    // Overflow: whatever the grants left above max storage (0x007720B0).
+    // Overflow: whatever the grants left above max storage.
     SEconValue shared{0.0f, 0.0f};
     SEconValue excess{0.0f, 0.0f};
     for (std::size_t lane = 0u; lane < kLaneCount; ++lane) {
@@ -618,7 +549,7 @@ namespace moho
         const int recipientCount = static_cast<int>(recipients.size());
         for (int i = 0; i < recipientCount; ++i) {
           // Each ally is offered an equal cut of what is still unplaced, so
-          // whatever one ally has no room for rolls on to the rest (0x00772228).
+          // whatever one ally has no room for rolls on to the rest.
           const float fraction = 1.0f / static_cast<float>(recipientCount - i);
           SEconValue share{excess.energy * fraction, excess.mass * fraction};
 
@@ -645,8 +576,8 @@ namespace moho
       }
     }
 
-    // What this economy holds is stored, clamped to [0, max storage]
-    // (0x007723B0); the overflow was shared or is lost either way.
+    // What this economy holds is stored, clamped to [0, max storage]; the
+    // overflow was shared or is lost either way.
     for (std::size_t lane = 0u; lane < kLaneCount; ++lane) {
       const float cap = MaxStorage(economy.mTotals, lane);
       const float held = Lane(available, lane);
@@ -654,7 +585,6 @@ namespace moho
       Lane(economy.mTotals.mStored, lane) = capped < 0.0f ? 0.0f : capped;
     }
 
-    // The army stats, in the binary's order (0x0077249E-0x00772D1B).
     CArmyStats& stats = *army->GetArmyStats();
     const SEconValue maxStorage{MaxStorage(economy.mTotals, kEnergyLane), MaxStorage(economy.mTotals, kMassLane)};
 
@@ -739,77 +669,68 @@ namespace moho
       AddFloatStat(stats, "Economy_AccumExcess_Mass", excess.mass);
     }
 
-    // The per-tick banks are consumed, so they start the next tick empty
-    // (0x00772D1D); without this, income would accumulate without bound.
+    // The per-tick banks are consumed, so they start the next tick empty;
+    // without this, income would accumulate without bound.
     economy.mResources = SEconValue{0.0f, 0.0f};
     economy.mPendingResources = SEconValue{0.0f, 0.0f};
   }
 
   /**
-   * Address: 0x007731B0 (FUN_007731B0, Moho::CEconomy::SerializeRequests)
-   *
-   * What it does:
    * Writes economy-request intrusive-list pointers in reverse link order and
    * appends one null pointer terminator.
    */
   void CEconomy::SerializeRequests(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
     for (TDatListItem<void, void>* node = mConsumptionData.mPrev; node != &mConsumptionData; node = node->mPrev) {
-      archive->WritePointer<moho::CEconRequest>(RequestFromNode(node), gpg::TrackedPointerState::Unowned, nullOwner);
+      archive->WritePointer<moho::CEconRequest>(RequestFromNode(node), scfa::TrackedPointerState::Unowned, nullOwner);
     }
 
-    archive->WritePointer<moho::CEconRequest>(nullptr, gpg::TrackedPointerState::Unowned, nullOwner);
+    archive->WritePointer<moho::CEconRequest>(nullptr, scfa::TrackedPointerState::Unowned, nullOwner);
   }
 
   /**
-   * Address: 0x00773130 (FUN_00773130, Moho::CEconomy::DeserializeRequests)
-   *
-   * What it does:
    * Reads CEconRequest intrusive nodes from archive and links each request into
    * `mConsumptionData` until one null terminator is encountered.
    */
   void CEconomy::DeserializeRequests(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    gpg::RRef ownerRef{};
+    scfa::RRef ownerRef{};
     CEconRequest* request = nullptr;
     (void)archive->ReadPointer(&request, &ownerRef);
     while (request != nullptr) {
       request->mNode.ListLinkAfter(&mConsumptionData);
-      ownerRef = gpg::RRef{};
+      ownerRef = scfa::RRef{};
       (void)archive->ReadPointer(&request, &ownerRef);
     }
   }
 
   /**
-   * Address: 0x00774730 (FUN_00774730, Moho::CEconomy::MemberDeserialize)
-   *
-   * What it does:
    * Deserializes Sim owner, index/value lanes, totals, owned extra-storage
    * pointer, sharing flag, and request list lanes from archive input.
    */
   void CEconomy::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
     (void)archive->ReadPointer(&mSim, &nullOwner);
     archive->ReadInt(&mIndex);
@@ -817,8 +738,8 @@ namespace moho
     archive->Read(CachedSEconValueType(), &mPendingResources, nullOwner);
     archive->Read(CachedSEconTotalsType(), &mTotals, nullOwner);
 
-    // Canonical owned-pointer read (recovered from FUN_006B4F70): enforces
-    // UNOWNED->OWNED transition and raises SerializationError on type mismatch.
+    // Canonical owned-pointer read: enforces UNOWNED->OWNED transition and
+    // raises SerializationError on type mismatch.
     CEconStorage* loadedExtraStorage = nullptr;
     (void)archive->ReadPointerOwned(&loadedExtraStorage, &nullOwner);
 
@@ -832,24 +753,21 @@ namespace moho
   }
 
   /**
-   * Address: 0x00774860 (FUN_00774860, Moho::CEconomy::MemberSerialize)
-   *
-   * What it does:
    * Serializes Sim owner, index/value lanes, totals, storage pointer ownership,
    * sharing flag, then emits the intrusive CEconRequest chain terminator.
    */
   void CEconomy::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
-    gpg::WriteRawPointer(
-      archive, MakeStaticRef(mSim, gpg::RTypeOf<moho::Sim>()), gpg::TrackedPointerState::Unowned, nullOwner
+    scfa::WriteRawPointer(
+      archive, MakeStaticRef(mSim, scfa::RTypeOf<moho::Sim>()), scfa::TrackedPointerState::Unowned, nullOwner
     );
 
     archive->WriteInt(mIndex);
@@ -857,25 +775,22 @@ namespace moho
     archive->Write(CachedSEconValueType(), &mPendingResources, nullOwner);
     archive->Write(CachedSEconTotalsType(), &mTotals, nullOwner);
 
-    gpg::WriteRawPointer(archive, gpg::MakeRRef(mExtraStorage.get()), gpg::TrackedPointerState::Owned, nullOwner);
+    scfa::WriteRawPointer(archive, scfa::MakeRRef(mExtraStorage.get()), scfa::TrackedPointerState::Owned, nullOwner);
 
     archive->WriteBool(mResourceSharing != 0u);
     SerializeRequests(archive);
   }
 
   /**
-   * Address: 0x005641F0 (FUN_005641F0, Moho::SEconTotals::MemberDeserialize)
-   *
-   * What it does:
    * Reads five `SEconPair` lanes through the reflected `SEconValue` type,
    * then reads `mMaxStorage` as two u64 lanes (`ENERGY`, `MASS`).
    */
   void SEconTotals::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    const gpg::RRef nullOwner{};
-    gpg::RType* const econValueType = CachedSEconValueType();
+    const scfa::RRef nullOwner{};
+    scfa::RType* const econValueType = CachedSEconValueType();
     archive->Read(econValueType, &mStored, nullOwner);
     archive->Read(econValueType, &mIncome, nullOwner);
     archive->Read(econValueType, &mReclaimed, nullOwner);
@@ -886,24 +801,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x00564320 (FUN_00564320, Moho::SEconTotals::MemberSerialize)
-   *
-   * IDA signature:
-   * void __usercall Moho::SEconTotals::MemberSerialize(BinaryWriteArchive *a1@<edi>, Moho::SEconTotals *a2@<esi>);
-   *
-   * What it does:
-   * Writes the five SEconPair resource lanes (stored, income, reclaimed,
-   * requested, actual) using the cached SEconValue RType, then emits the
-   * u64 max-storage energy/mass fields through the archive's WriteUInt64
-   * virtual slot. Mirrors the binary's lazy LookupRType caching sequence.
+   * Writes the five SEconPair resource lanes (stored, income, reclaimed, requested, actual) using the cached SEconValue
+   * RType, then emits the u64 max-storage energy/mass fields through the archive's WriteUInt64 virtual slot.
    */
   void SEconTotals::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
-    gpg::RType* const econValueType = CachedSEconValueType();
+    scfa::RType* const econValueType = CachedSEconValueType();
     archive->Write(econValueType, &mStored, nullOwner);
     archive->Write(econValueType, &mIncome, nullOwner);
     archive->Write(econValueType, &mReclaimed, nullOwner);
@@ -915,9 +822,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00585920 (FUN_00585920, Moho::SEconTotals::MaxStorageOf)
-   *
-   * What it does:
    * Returns selected max-storage resource lane as a floating-point scalar.
    */
   double SEconTotals::MaxStorageOf(
@@ -930,82 +834,50 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_SEconValueTypeInfo_e739f5,
   moho::preregister_SEconValueTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_SEconTotalsTypeInfo_e739f5,
   moho::preregister_SEconTotalsTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerConstructHelper<CEconomy>`, vtable 0x00E36DA0.
-   *
-   * Address: 0x00BDD0D0 (FUN_00BDD0D0 -- constructs the global and registers its destructor.)
-   * Address: 0x00C02250 (FUN_00C02250 -- the global's destructor.)
-   * Address: 0x00772F20 (FUN_00772F20 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x00773C80 (FUN_00773C80 -- `Init`.)
-   * Address: 0x00772FB0 (FUN_00772FB0 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x007742A0 (FUN_007742A0 -- `Delete`.)
-   */
-  struct CEconomyConstruct : gpg::SerConstructHelper<CEconomy>
+  struct CEconomyConstruct : scfa::SerConstructHelper<CEconomy>
   {};
 
-  /**
-   * `gpg::SerSaveLoadHelper<CEconomy>`, vtable 0x00E36DB0.
-   *
-   * Address: 0x00BDD110 (FUN_00BDD110 -- constructs the global and registers its destructor.)
-   * Address: 0x00C02280 (FUN_00C02280 -- the global's destructor.)
-   * Address: 0x007730A0 (FUN_007730A0 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x00773D00 (FUN_00773D00 -- `Init`.)
-   * Address: 0x00773080 (FUN_00773080 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00773090 (FUN_00773090 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CEconomySerializer : gpg::SerSaveLoadHelper<CEconomy>
+  struct CEconomySerializer : scfa::SerSaveLoadHelper<CEconomy>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010BB894 -- process-global `CEconomyConstruct` singleton.
   moho::CEconomyConstruct gCEconomyConstruct;
 
-  // Address: 0x010BB7E0 -- process-global `CEconomySerializer` singleton.
   moho::CEconomySerializer gCEconomySerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SEconTotals>`, vtable 0x00E189EC.
-   *
-   * Address: 0x00BCA8D0 (FUN_00BCA8D0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF5750 (FUN_00BF5750 -- the global's destructor.)
-   * Address: 0x005640B0 (FUN_005640B0 -- `Init`.)
-   * Address: 0x00563E80 (FUN_00563E80 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00563E90 (FUN_00563E90 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SEconTotalsSerializer : gpg::SerSaveLoadHelper<SEconTotals>
+  struct SEconTotalsSerializer : scfa::SerSaveLoadHelper<SEconTotals>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010ACF98 -- process-global `SEconTotalsSerializer` singleton.
   moho::SEconTotalsSerializer gSEconTotalsSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<SEconValue>::Deserialize` 0x00563C50.
+   * Inlined into `scfa::SerSaveLoadHelper<SEconValue>::Deserialize`.
    */
   void SEconValue::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
@@ -1016,10 +888,10 @@ namespace moho
   }
 
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<SEconValue>::Serialize` 0x00563C80.
+   * Inlined into `scfa::SerSaveLoadHelper<SEconValue>::Serialize`.
    */
   void SEconValue::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
@@ -1032,21 +904,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SEconValue>`, vtable 0x00E189AC.
-   *
-   * Address: 0x00BCA870 (FUN_00BCA870 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF56C0 (FUN_00BF56C0 -- the global's destructor.)
-   * Address: 0x00564010 (FUN_00564010 -- `Init`.)
-   * Address: 0x00563C50 (FUN_00563C50 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x00563C80 (FUN_00563C80 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct SEconValueSerializer : gpg::SerSaveLoadHelper<SEconValue>
+  struct SEconValueSerializer : scfa::SerSaveLoadHelper<SEconValue>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010ACF84 -- process-global `SEconValueSerializer` singleton.
   moho::SEconValueSerializer gSEconValueSerializer;
 } // namespace

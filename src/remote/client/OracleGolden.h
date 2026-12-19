@@ -2,10 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, server mode (plan WP4.4): the visibility oracle's golden test, in the game
-// client. `/oraclegolden <file>` makes a lockstep game (a replay, with its focus army set from
-// the UI) compare, every beat, the entities the client draws with the oracle's answer for the
-// same beat and army:
+// Added in our engine implementation, server mode (plan WP4.4): the visibility oracle's golden test,
+// in the game client. `/oraclegolden <file>` makes a lockstep game (a replay, with its focus army
+// set from the UI) compare, every beat, the entities the client draws with the oracle's answer for
+// the same beat and army:
 //
 //   - on the sim's thread, after `Sim::Sync` (`Sim::SetSyncObserver`), the oracle's
 //     `ViewShowsMesh` for the sync focus army over every entity, kept per beat;

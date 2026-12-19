@@ -67,9 +67,8 @@ namespace scfa::editor
   void RowLabel(const char* label);
 
   /**
-   * A colour as the mockup's fields show it: a swatch (a click opens a picker) and its hex. Colours brighter than
-   * white (the map's lighting) keep their brightness: the hex is the hue at the brightest component 1, a Brightness
-   * row under it the scale. Returns whether it changed.
+   * A colour as the mockup's fields show it: a swatch (a click opens a picker) and its hex. Colours brighter than white
+   * (the map's lighting) keep their brightness: the hex is the hue at the brightest component 1.
    */
   bool ColourField(const char* id, float (&rgb)[3], bool brighterThanWhite = false);
 
@@ -83,8 +82,7 @@ namespace scfa::editor
   bool PillToggle(const char* label, bool on);
   /**
    * The mockup's select: ImGui's combo with its value, and a small chevron at its right on the field's own colour where
-   * ImGui draws a button-coloured box with a white triangle. Same arguments as ImGui::BeginCombo; ImGui::EndCombo ends
-   * it.
+   * ImGui draws a button-coloured box with a white triangle.
    */
   bool EdBeginCombo(const char* label, const char* preview, ImGuiComboFlags flags = 0);
   /** ImGui::Combo over a list of names, drawn as EdBeginCombo. */
@@ -107,8 +105,7 @@ namespace scfa::editor
   );
   /**
    * Tooltips as the mockup draws them (styles.css .tooltip): near-black, rounded, a little padding, at most about 22 em
-   * wide with the words wrapped. A text with more than one line shows its first line as a semibold title and the rest
-   * in the quieter grey. EdBeginTooltip opens one for a body of the caller's own (ImGui::EndTooltip closes it).
+   * wide with the words wrapped.
    */
   bool EdBeginTooltip();
   void EdTooltipText(const char* text);

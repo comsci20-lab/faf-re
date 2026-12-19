@@ -13,11 +13,11 @@
 #include "remote/wire/NameTable.h"
 #include "remote/wire/SoundTable.h"
 
-// Engine addition, server mode (plan WP7.2): the tables a session builds as it goes (sounds,
-// names, resource deposits) and the reliable-stream record that carries their new entries. The
-// server writes the entries added since its last record before the frames that use them; the
-// client reads them in order. Record: varuint count of sound entries and the entries, then the
-// same for names, deposits and terrain edits.
+// Added in our engine implementation, server mode (plan WP7.2): the tables a session builds as
+// it goes (sounds, names, resource deposits) and the reliable-stream record that carries their
+// new entries. The server writes the entries added since its last record before the frames
+// that use them; the client reads them in order. Record: varuint count of sound entries and
+// the entries, then the same for names, deposits and terrain edits.
 
 namespace scfa::remote::wire
 {
@@ -37,7 +37,7 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SDeposit&) const noexcept = default;
   };
 
-  /** An inclusive rectangle of height-field cells, as `gpg::Rect2i` holds one. */
+  /** An inclusive rectangle of height-field cells, as `scfa::Rect2i` holds one. */
   struct SCellRect
   {
     std::int32_t x0 = 0;
@@ -74,11 +74,7 @@ namespace scfa::remote::wire
     static constexpr std::uint32_t kMaxTerrainEdits = 1u << 12; // in one record
     static constexpr std::uint32_t kMaxEditCells = 1u << 21;    // in one edit: a 1025-cell square fits
 
-    /**
-     * The sound table id of `entry`, interning it (and queueing it for the next record). `Sound` and `Name`
-     * may be called from several threads at once: a server's views are built on the sim's workers and share
-     * one session (plan WP11 step 4); the rest is for one thread, between them.
-     */
+    /** The sound table id of `entry`, interning it (and queueing it for the next record). */
     [[nodiscard]] std::uint32_t Sound(const SSoundEntry& entry);
     /** The name table id of `name`, as `Sound`. */
     [[nodiscard]] std::uint32_t Name(std::string_view name);

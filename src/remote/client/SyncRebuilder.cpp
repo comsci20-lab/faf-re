@@ -12,8 +12,8 @@
 #include <unordered_set>
 #include <utility>
 
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/animation/CAniPose.h"
 #include "moho/audio/CSndParams.h"
 #include "moho/render/camera/VTransform.h"
@@ -36,7 +36,7 @@
 #include "moho/resource/RScaResource.h"
 #include "legacy/thread/Mutex.h"
 
-// Engine addition, server mode: see SyncRebuilder.h.
+// Added in our engine implementation, server mode: see SyncRebuilder.h.
 
 namespace scfa::remote::client
 {
@@ -194,7 +194,7 @@ namespace scfa::remote::client
     const moho::SSTIUnitVariableData& b
   ) const
   {
-    // Every field but the poses (still the packet's) and the pad bytes.
+    // Every field but the poses (still the packet's).
     const moho::UnitAttributes& x = a.mAttributes;
     const moho::UnitAttributes& y = b.mAttributes;
     bool same = a.mCreator == b.mCreator && a.mCreationTick == b.mCreationTick && a.mAutoMode == b.mAutoMode &&
@@ -375,7 +375,7 @@ namespace scfa::remote::client
     auto binding = std::make_shared<SAnimBinding>(BindAnimation(moho::GetScaResource(path->c_str()), skeleton));
     if (!binding->Plays()) {
       ++mStats.poseTracksUnplayable;
-      gpg::Warnf(
+      scfa::Warnf(
         "server views: animation %s doesn't play here (%s); bones it moves hold still",
         path->c_str(),
         binding->resource == nullptr ? "not loaded" : "no frames"
@@ -643,7 +643,7 @@ namespace scfa::remote::client
     const std::vector<wire::SDeposit>& deposits = mSession->Deposits();
     for (; mDepositsApplied < deposits.size(); ++mDepositsApplied) {
       const wire::SDeposit& deposit = deposits[mDepositsApplied];
-      gpg::Rect2i footprint{};
+      scfa::Rect2i footprint{};
       footprint.x0 = deposit.x0;
       footprint.z0 = deposit.z0;
       footprint.x1 = deposit.x1;
@@ -724,9 +724,9 @@ namespace scfa::remote::client
       );
     }
     const std::vector<wire::STerrainEdit> edits = mSession->TakeTerrainEdits();
-    fa::vector<gpg::Rect2i> rects;
+    fa::vector<scfa::Rect2i> rects;
     for (const wire::STerrainEdit& edit : edits) {
-      gpg::Rect2i rect{};
+      scfa::Rect2i rect{};
       rect.x0 = edit.dirty.x0;
       rect.z0 = edit.dirty.z0;
       rect.x1 = edit.dirty.x1;
@@ -768,7 +768,7 @@ namespace scfa::remote::client
       // flattening (small changes) from heights in another scale or place.
       if (mTerrainEditsLogged < 10) {
         ++mTerrainEditsLogged;
-        gpg::Logf(
+        scfa::Logf(
           "server driver terrain edit: cells x %d-%d, z %d-%d, %zu changed, largest change %d (cell %d,%d: %d -> %d)",
           static_cast<int>(edit.cells.x0),
           static_cast<int>(edit.cells.x1),
@@ -788,8 +788,8 @@ namespace scfa::remote::client
     if (sim != nullptr) {
       bool sameRects = rects.size() == packet.mPlayableRectUpdates.size();
       for (std::size_t i = 0; sameRects && i < rects.size(); ++i) {
-        const gpg::Rect2i& a = rects[i];
-        const gpg::Rect2i& b = packet.mPlayableRectUpdates[i];
+        const scfa::Rect2i& a = rects[i];
+        const scfa::Rect2i& b = packet.mPlayableRectUpdates[i];
         sameRects = a.x0 == b.x0 && a.z0 == b.z0 && a.x1 == b.x1 && a.z1 == b.z1;
       }
       mStats.terrainRectMismatches += sameRects ? 0u : 1u;
@@ -884,13 +884,14 @@ namespace scfa::remote::client
     const std::array<float, 4> q = record.yawOnly ? wire::YawToQuaternion(wire::PredictYaw(record, beat, mCodec))
                                                   : wire::UnpackQuaternion(record.orientation);
     moho::VTransform transform{};
-    transform.orient_ = Wm3::Quatf(q[3], q[0], q[1], q[2]);
-    transform.pos_ = record.farPosition ? Wm3::Vec3f(record.farValue[0], record.farValue[1], record.farValue[2])
-                                        : Wm3::Vec3f(
-                                            mCodec.position.x.Decode(position[0]),
-                                            mCodec.position.y.Decode(position[1]),
-                                            mCodec.position.z.Decode(position[2])
-                                          );
+    transform.orient_ = moho::math::Quaternionf(q[3], q[0], q[1], q[2]);
+    transform.pos_ = record.farPosition
+      ? moho::math::Vector3f(record.farValue[0], record.farValue[1], record.farValue[2])
+      : moho::math::Vector3f(
+          mCodec.position.x.Decode(position[0]),
+          mCodec.position.y.Decode(position[1]),
+          mCodec.position.z.Decode(position[2])
+        );
     return transform;
   }
 
@@ -972,11 +973,9 @@ namespace scfa::remote::client
       held.seen = true;
       if (record.isUnit) {
         // The unit's constants from the frame and a stats tree of the client's own, filled from
-        // the frame's stats (below). `Stats<StatItem>` keeps the binary's non-virtual destructor
-        // (its vftable holds only `Delete`), so the deleter deletes the exact type, as
-        // `SSTIUnitConstantData`'s constructor does.
+        // the frame's stats (below).
         held.stats.reset(new moho::Stats<moho::StatItem>(), [](moho::Stats<moho::StatItem>* const root) {
-          GPG_NONVIRTUAL_DESTROY(delete root);
+          SCFA_NONVIRTUAL_DESTROY(delete root);
         });
         moho::SCreateUnitParams params{};
         params.mEntityId = record.id;
@@ -1104,9 +1103,9 @@ namespace scfa::remote::client
       const bool settling = !created && !SameTransform(held.data.mCurTransform, held.data.mLastTransform);
       // A unit's poses reach its mesh only with an entity update (`UserEntity::ApplyEntityDataUpdate` sets the mesh's
       // pose pair; the unit update only stores it), and lockstep sends one with every unit update
-      // (`Unit::SyncInterface`, 0x006AC3A0). So a unit with bones this beat, or whose pose moved last beat (this beat
-      // gives it the still pair), gets one too: else a unit that stopped kept its last pair, frozen mid-stride or
-      // swinging between two poses every beat.
+      // (`Unit::SyncInterface`). So a unit with bones this beat, or whose pose moved last beat (this beat gives it
+      // the still pair), gets one too: else a unit that stopped kept its last pair, frozen mid-stride or swinging
+      // between two poses every beat.
       bool posing = false;
       if (mNoSim && record.isUnit) {
         posing = held.poseMoving;
@@ -1130,7 +1129,6 @@ namespace scfa::remote::client
       entry.mVariableData = held.data;
       moho::SSTIEntityVariableData& data = entry.mVariableData;
       if (fromPacket) {
-        entry.mReserved04 = packetIt->second->mReserved04;
         ++mStats.entityDataBorrowed;
       }
       UnpackAppearance(record.appearance, data);
@@ -1145,7 +1143,7 @@ namespace scfa::remote::client
       moho::VTransform jumpLast = shown;
       if (jumped && changeCursor->record.jumpStarts) {
         const wire::QuantizedPosition& start = changeCursor->record.jumpStart;
-        jumpLast.pos_ = Wm3::Vec3f(
+        jumpLast.pos_ = moho::math::Vector3f(
           mCodec.position.x.Decode(start[0]), mCodec.position.y.Decode(start[1]), mCodec.position.z.Decode(start[2])
         );
       }
@@ -1159,8 +1157,8 @@ namespace scfa::remote::client
       if (jumped && (mStats.jumps <= 10u || (unitJump && mStats.unitJumps <= 10u))) {
         const moho::REntityBlueprint* const blueprint =
           record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
-        const Wm3::Vec3f& from = held.data.mCurTransform.pos_;
-        gpg::Logf(
+        const moho::math::Vector3f& from = held.data.mCurTransform.pos_;
+        scfa::Logf(
           "sync rebuild: beat %u entity 0x%08x (%s) jumped from (%.1f, %.1f, %.1f) to (%.1f, %.1f, %.1f), beat starts "
           "at (%.1f, %.1f, %.1f)",
           static_cast<unsigned>(beat),
@@ -1183,7 +1181,7 @@ namespace scfa::remote::client
         // Issue #529: a step longer than any unit moves in a beat (aircraft cover about 3 units): the screen draws the
         // entity sliding across it. The first few are logged with their blueprint, to find what makes them.
         constexpr double kLargeStep = 8.0;
-        const Wm3::Vec3f& from = data.mLastTransform.pos_;
+        const moho::math::Vector3f& from = data.mLastTransform.pos_;
         const double step = std::max(
           {std::fabs(static_cast<double>(shown.pos_.x - from.x)),
            std::fabs(static_cast<double>(shown.pos_.y - from.y)),
@@ -1194,7 +1192,7 @@ namespace scfa::remote::client
           if (++mStats.largeSteps <= 40u) {
             const moho::REntityBlueprint* const blueprint =
               record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
-            gpg::Logf(
+            scfa::Logf(
               "sync rebuild: beat %u entity 0x%08x (%s) stepped %.1f in one beat, (%.1f, %.1f, %.1f) to (%.1f, %.1f, "
               "%.1f)",
               static_cast<unsigned>(beat),
@@ -1222,7 +1220,7 @@ namespace scfa::remote::client
         mStats.soundMismatches +=
           (data.mAmbientSound != sim.mAmbientSound ? 1u : 0u) + (data.mRumbleSound != sim.mRumbleSound ? 1u : 0u);
         mStats.underlayMismatches += data.mUnderlayTexture.get() != sim.mUnderlayTexture.get() ? 1u : 0u;
-        const Wm3::Vec3f& actual = sim.mCurTransform.pos_;
+        const moho::math::Vector3f& actual = sim.mCurTransform.pos_;
         const double error = std::max(
           {std::fabs(static_cast<double>(actual.x - shown.pos_.x)),
            std::fabs(static_cast<double>(actual.y - shown.pos_.y)),
@@ -1255,7 +1253,7 @@ namespace scfa::remote::client
           if (++mStats.positionsOutOfRange <= 10u) {
             const moho::REntityBlueprint* const blueprint =
               record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
-            gpg::Logf(
+            scfa::Logf(
               "loopback: entity 0x%08x (%s) at (%.1f, %.1f, %.1f) is outside the position quantiser",
               record.id,
               blueprint != nullptr ? blueprint->mBlueprintId.c_str() : "no blueprint",
@@ -1331,8 +1329,6 @@ namespace scfa::remote::client
           const moho::SSTIUnitVariableData& sim = packetIt->second->mVariableData;
           data.mPriorSharedPose = sim.mPriorSharedPose;
           data.mSharedPose = sim.mSharedPose;
-          entry.mReserved04 = packetIt->second->mReserved04;
-          entry.mReserved234 = packetIt->second->mReserved234;
           ++mStats.unitPosesBorrowed;
           mStats.unitDataMismatches +=
             SameUnitData(data, sim) && entry.mReconFlags == packetIt->second->mReconFlags ? 0u : 1u;

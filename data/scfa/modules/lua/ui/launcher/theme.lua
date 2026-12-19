@@ -47,6 +47,37 @@ function Scale(units)
     return LayoutHelpers.ScaleNumber(units)
 end
 
+-- A window with fewer layout units in height than this is low.
+local kLowWindow = 600
+
+--- Whether the window is low: a phone's, which has a little over 410 units at the scale that fits its screen
+--- (uiscale.lua), or a small one on a desktop. There the lines belong to the lists: the top bar is narrower and names
+--- the page, the page's own tabs stand in the strip's row, there are no headings, and the margins are small. Pages and
+--- dialogs ask as they are built; the launcher is built again when the answer changes (Launcher:Refresh).
+function Low()
+    return GetFrame(0).Height() < Scale(kLowWindow)
+end
+
+--- Whether fingers use the launcher (docs/TOUCH_CONTROLS.md): a list's rows, a dropdown's and a checkbox's mark are
+--- larger then, as a finger needs about 6 mm, and the texts say tap.
+function Touch()
+    local touch = rawget(_G, 'Touch_Screen')
+    return touch ~= nil and touch() or false
+end
+
+--- The height of a list's or a dropdown's row, in units.
+function RowHeight()
+    return Touch() and 36 or 28
+end
+
+--- `text` that speaks of a click, as the player does it: a finger taps.
+function Clicks(text)
+    if not Touch() then
+        return text
+    end
+    return (string.gsub(string.gsub(text, 'click', 'tap'), 'Click', 'Tap'))
+end
+
 -- Controls that keep some of their pieces hidden (a check mark, brackets) repaint after a Show on an ancestor, which
 -- shows every piece. Weak, so destroyed controls drop out.
 local paintables = setmetatable({}, { __mode = 'k' })
@@ -112,10 +143,15 @@ function Text(parent, text, size, color, bold)
     return label
 end
 
+--- A heading's text: capitals, spaced out.
+function Spaced(text)
+    local spaced = string.gsub(string.upper(text), '(.)', '%1 ')
+    return string.sub(spaced, 1, -2)
+end
+
 --- A heading in the game's title font, spaced out.
 function Title(parent, text, size, color)
-    local spaced = string.gsub(string.upper(text), '(.)', '%1 ')
-    local label = UIUtil.CreateText(parent, string.sub(spaced, 1, -2), size or 26, Fonts.title)
+    local label = UIUtil.CreateText(parent, Spaced(text), size or 26, Fonts.title)
     label:SetColor(color or Colors.text)
     label:DisableHitTest()
     return label
@@ -305,21 +341,34 @@ function Logo(parent, width, color)
     return logo
 end
 
--- The game's emblem: a hexagon in three pieces (its roof, and two lower walls with gaps between) around a shield (a
--- roof over a hollow V), filled shapes on a 110 x 100 grid, traced from the project's icon.
+-- The project's logo (docs/images/logo.png), made into textures by tools/ui-textures/build.py and shipped in
+-- scfa-ui.nx2, smallest first.
+local kLogoSizes = { 32, 64, 128 }
+
+-- Drawn instead when a build has no scfa-ui.nx2: a hexagon in three pieces (its roof, and two lower walls with gaps
+-- between) around a shield (a roof over a hollow V), filled shapes on a 110 x 100 grid, traced from the logo.
 local kEmblem = '<polygon fill="currentColor" stroke="none" points="55,5 100,31 100,46 55,20 10,46 10,31"/>' ..
     '<polygon fill="currentColor" stroke="none" points="10,51 25,59 25,69 48,82 48,96 10,74"/>' ..
     '<polygon fill="currentColor" stroke="none" points="100,51 85,59 85,69 62,82 62,96 100,74"/>' ..
     '<polygon fill="currentColor" stroke="none" points="55,34 76,46 76,50 62,50 55,46 48,50 34,50 34,46"/>' ..
     '<polygon fill="currentColor" stroke="none" points="36,52 48,52 55,59 62,52 74,52 55,74"/>'
 
---- The game's emblem, `size` units wide (and 100/110 of that high), in `color`; a hexagon drawn as a square when this
---- build can't draw pictures.
+--- The project's logo, `size` units square, from the smallest texture at least as wide as it shows (so it is only
+--- ever scaled down); the traced emblem in `color` when the textures aren't there.
 function Emblem(parent, size, color)
     local px = Scale(size)
     local emblem = Bitmap(parent)
     emblem:DisableHitTest()
-    local path = rawget(_G, 'ScfaUi_Icon') and ScfaUi_Icon(kEmblem, px, color or Colors.accent, 1, 110) or nil
+    local path = nil
+    for _, logoSize in kLogoSizes do
+        path = '/scfa/textures/ui/launcher/logo_' .. logoSize .. '.dds'
+        if logoSize >= px then
+            break
+        end
+    end
+    if not DiskGetFileInfo(path) then
+        path = rawget(_G, 'ScfaUi_Icon') and ScfaUi_Icon(kEmblem, px, color or Colors.accent, 1, 110) or nil
+    end
     Picture(emblem, path, px, color or Colors.accent)
     return emblem
 end
@@ -841,9 +890,17 @@ function TextField(parent, width, hint, iconName, maxChars)
     field.Refresh = function(self)
         SetVisible(hintText, edit:GetText() == '')
     end
+    field.SetHint = function(self, text)
+        SetText(hintText, text)
+    end
     edit.OnTextChanged = function(self, newText, oldText)
         field:Refresh()
         changed(newText)
+    end
+    -- Esc clears the field, and in an empty one closes the dialog at once, as a phone's Back does in any; on a page the
+    -- field just lets go of the keys.
+    edit.OnEscPressed = function(self, text)
+        return (text == '' or Touch()) and import('/scfa/modules/lua/ui/launcher/widgets.lua').CloseNewest()
     end
     local area = HitArea(field, function(self, event)
         if event.Type == 'ButtonPress' then
@@ -861,18 +918,20 @@ end
 function Checkbox(parent, label, onToggle)
     local row = Group(parent)
     local box = Panel(row, Colors.field, Colors.lineStrong)
-    LayoutHelpers.SetDimensions(box, 16, 16)
+    local size = Touch() and 20 or 16
+    LayoutHelpers.SetDimensions(box, size, size)
     LayoutHelpers.AtLeftIn(box, row, 0)
     LayoutHelpers.AtVerticalCenterIn(box, row)
-    local check = Tick(box, 16, 12, Colors.page, 2.6)
+    local check = Tick(box, size, size * 0.75, Colors.page, 2.6)
     local text = Text(row, label, 13, Colors.muted)
     LayoutHelpers.AtVerticalCenterIn(text, row)
     text.Left:Set(function() return box.Right() + Scale(8) end)
     LayoutHelpers.SetHeight(row, 34)
     -- Box, gap and label: not from Left, so a caller may place the checkbox by its right edge.
-    row.Width:Set(function() return Scale(28) + text.Width() end)
+    row.Width:Set(function() return Scale(size + 12) + text.Width() end)
     row.box = box -- its pieces, for tests
     row.check = check
+    row.label = label
     row.on = false
     row.onToggle = onToggle -- what a click runs (tests toggle with it)
     row.Paint = function(self, over)

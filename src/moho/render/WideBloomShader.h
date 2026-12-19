@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_BloomWide` (WideBloomRenderer): the glow the original bloom pass made (half the head's size, already
 // blurred by frame.fx), above a threshold, is halved four times (a 4x4 box from four bilinear taps), then each level

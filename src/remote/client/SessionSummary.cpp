@@ -5,14 +5,14 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/entity/UserEntity.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/UserArmy.h"
 
-// Engine addition, server mode: see SessionSummary.h.
+// Added in our engine implementation, server mode: see SessionSummary.h.
 
 namespace scfa::remote::client
 {
@@ -69,7 +69,7 @@ namespace scfa::remote::client
     for (const std::size_t count : perArmy) {
       armies += (armies.empty() ? "" : " ") + std::to_string(count);
     }
-    gpg::Logf(
+    scfa::Logf(
       "session summary beat %d%s: entities %zu, units %zu [%s], orphans %zu, unit health %.1f",
       beat.mCurBeat,
       gameOver ? " (game over)" : "",

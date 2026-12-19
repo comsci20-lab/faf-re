@@ -10,11 +10,8 @@
 namespace scfa::editor
 {
   /**
-   * FAForeverMapEditor's water settings file (`.scmwtr`): Unity's JsonUtility dump of its WaterShader
-   * (HasWater, Elevation, ElevationDeep, ElevationAbyss, SurfaceColor {x,y,z}, ColorLerp {x,y}, RefractionScale,
-   * FresnelBias, FresnelPower, UnitReflection, SkyReflection, SunShininess, SunStrength, SunDirection, SunColor,
-   * SunReflection, SunGlow, TexPathCubemap, TexPathWaterRamp, WaveTextures [{TexPath, NormalMovement {x,y},
-   * NormalRepeat} x 4]), written the same way.
+   * FAForeverMapEditor's water settings file (`.scmwtr`): Unity's JsonUtility dump of its WaterShader (HasWater,
+   * Elevation, ElevationDeep, ElevationAbyss, SurfaceColor {x,y,z}, ColorLerp {x,y}, RefractionScale, FresnelBias,.
    */
   std::string WaterToScmwtr(const WaterState& water);
 
@@ -26,8 +23,8 @@ namespace scfa::editor
   inline constexpr int kWaterMotionPresetCount = 4;
   [[nodiscard]] const char* WaterMotionPresetName(int preset);
   /**
-   * 0 the engine's own (CWaterShaderProperties' defaults, 0x0089F8D0's seed), 1 a calm lake (a quarter of the
-   * movement), 2 choppy (two and a half times, finer ripples), 3 an ocean swell (larger, slower waves).
+   * 0 the engine's own (CWaterShaderProperties' defaults), 1 a calm lake (a quarter of the movement), 2
+   * choppy (two and a half times, finer ripples), 3 an ocean swell (larger, slower waves).
    */
   void ApplyWaterMotionPreset(WaterNumbers& water, int preset);
 } // namespace scfa::editor

@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // `ren_EnvPrefilter` (#512): the map's environment cubes, with their mip levels filtered for the GGX lobe FAF's
 // `mesh.fx` reads them for. Its `PBR()` samples the cube with `texCUBEgrad` at a gradient of 2^(roughness * 10) / 256,

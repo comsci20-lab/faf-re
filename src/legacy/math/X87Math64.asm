@@ -243,7 +243,7 @@ msvc8_x87_atan2_difference ENDP
 
 
 ; float msvc8_x87_atan2_plus(float y, float x, float addend)
-; fpatan result added before rounding, under PC24 (FUN_006309F0 heading lane).
+; fpatan result added before rounding, under PC24.
 msvc8_x87_atan2_plus PROC
     movss   dword ptr [rsp+8], xmm0
     movss   dword ptr [rsp+12], xmm1
@@ -265,7 +265,7 @@ msvc8_x87_atan2_plus ENDP
 
 
 ; float msvc8_x87_sin_times_cos(float sinArg, float cosArg)
-; fsin/fcos stay unrounded; the product rounds once under PC24 (FUN_00695180).
+; fsin/fcos stay unrounded; the product rounds once under PC24.
 msvc8_x87_sin_times_cos PROC
     movss   dword ptr [rsp+8], xmm0
     movss   dword ptr [rsp+12], xmm1
@@ -288,7 +288,7 @@ msvc8_x87_sin_times_cos ENDP
 
 ; float msvc8_x87_sin_of_product_times(float a, float b, float factor)
 ; The argument product and fsin stay on the stack; the final product rounds
-; once under PC24 (FUN_006C3220, 0x006C336C..0x006C3380).
+; once under PC24.
 msvc8_x87_sin_of_product_times PROC
     movss   dword ptr [rsp+8], xmm0
     movss   dword ptr [rsp+12], xmm1
@@ -537,9 +537,9 @@ msvc8_x87_cos_times_cos ENDP
 
 
 ; void msvc8_x87_scale_vector_max_length(float* x, float* y, float* z, float maxLength, float lengthSq)
-; The x86 inline block in X87Math.cpp, under simulation PC24 (FUN_005D1E70,
-; 0x005D1ECF..0x005D1EEC): `fld lengthSq; fsqrt; fdivr maxLength`, then each
-; component multiplies against the unstored scale and stores once.
+; The x86 inline block in X87Math.cpp, under simulation PC24:
+; `fld lengthSq; fsqrt; fdivr maxLength`, then each component multiplies
+; against the unstored scale and stores once.
 ; rcx=x, rdx=y, r8=z, xmm3=maxLength (the fourth argument travels in xmm3,
 ; not on the stack); lengthSq is the fifth argument, at [rsp+40]. It is the
 ; float squared length the C++ caller formed, exactly as on x86, not one

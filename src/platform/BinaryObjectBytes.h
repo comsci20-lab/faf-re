@@ -9,14 +9,12 @@
 namespace platform
 {
   /**
-   * Bytes to allocate for an object whose size is known from the x86 binary
-   * (an `operator new(0x198)` at the allocation site) rather than from a
-   * complete recovered class.
+   * Bytes to allocate for an object whose size is known as an x86 byte count
+   * rather than from a complete class.
    *
-   * On x86 it is exactly the binary's size. On x64 every pointer, vtable
-   * pointer and size_t doubles, so the object is at most twice as large as on
-   * x86 (every member's size and alignment at most double); the result is the
-   * larger of that bound and `sizeof(T)`.
+   * On x64 every pointer, vtable pointer and size_t doubles, so the object is
+   * at most twice as large as on x86 (every member's size and alignment at most
+   * double); the result is the larger of that bound and `sizeof(T)`.
    */
   template <class T = void>
   [[nodiscard]] constexpr std::size_t BinaryObjectBytes(

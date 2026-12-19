@@ -7,22 +7,14 @@
 namespace moho
 {
   /**
-   * Engine addition: the camera's inverse view-projection without the camera's position. A
-   * screen-space pass rebuilds a pixel's world point as `p = (ndc, depth, 1) * M`, then
-   * `p.xyz / p.w + eye` (eye: `camera.inverseView.r[3]`).
-   *
-   * The full inverse view-projection holds the eye position scaled by 1/near: about 13,000 with
-   * the camera at its closest zoom on a 1024 map (near is 1 % of the eye distance). A float32
-   * multiply with it per pixel was off by about 0.003 world units, a third of a pixel's footprint
-   * there. Screen-space ambient occlusion read that noise as tilted ground and drew dark streaks
-   * that followed the depth rows. Without the translation the entries stay near 1/near and the
-   * rebuilt point is accurate to about 0.00002 units. The product is formed in double.
+   * Added in our engine implementation: the camera's inverse view-projection without the camera's position. A
+   * screen-space pass rebuilds a pixel's world point as `p = (ndc, depth, 1) * M`.
    */
-  [[nodiscard]] inline gpg::gal::Matrix EyeRelativeInverseViewProjection(
+  [[nodiscard]] inline scfa::gal::Matrix EyeRelativeInverseViewProjection(
     const GeomCamera3& camera
   )
   {
-    const auto at = [](const gpg::gal::Matrix& m, const int row, const int column) -> double {
+    const auto at = [](const scfa::gal::Matrix& m, const int row, const int column) -> double {
       const auto& r = m.r[row];
       return column == 0 ? r.x : column == 1 ? r.y : column == 2 ? r.z : r.w;
     };
@@ -37,7 +29,7 @@ namespace moho
     rotation[3][2] = 0.0;
     rotation[3][3] = 1.0;
 
-    gpg::gal::Matrix result = camera.inverseViewProjection;
+    scfa::gal::Matrix result = camera.inverseViewProjection;
     for (int row = 0; row < 4; ++row) {
       double sum[4] = {0.0, 0.0, 0.0, 0.0};
       for (int k = 0; k < 4; ++k) {

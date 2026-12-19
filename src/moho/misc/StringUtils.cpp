@@ -5,7 +5,7 @@
 #include <cctype>
 #include <string>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "legacy/containers/String.h"
 using namespace moho;
 
@@ -37,16 +37,11 @@ fa::string moho::Join(
 }
 
 /**
- * Address: 0x0048E0C0 (FUN_0048E0C0, Moho::URI_Split)
- *
- * gpg::StrArg,std::basic_string<char,std::char_traits<char>,std::allocator<char>> &,...
- *
- * What it does:
- * Splits one URI into `scheme`, `authority`, `path`, `query`, and `fragment`
- * lanes using the original URI parser rules.
+ * scfa::StrArg,std::basic_string<char,std::char_traits<char>,std::allocator<char>> &,... Splits one URI into `scheme`,
+ * `authority`, `path`, `query`, and `fragment` lanes using the original URI parser rules.
  */
 bool moho::URI_Split(
-  const gpg::StrArg uri,
+  const scfa::StrArg uri,
   fa::string* const scheme,
   fa::string* const authority,
   fa::string* const path,

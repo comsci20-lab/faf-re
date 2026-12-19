@@ -23,9 +23,6 @@ lua_State* LuaState::GetCState() const
   return m_state;
 }
 
-/**
- * Address: 0x1000A4A0 (?GetGlobals@LuaState@LuaPlus@@QAE?AVLuaObject@2@XZ)
- */
 LuaObject LuaState::GetGlobals()
 {
   if (!m_state) {
@@ -33,6 +30,26 @@ LuaObject LuaState::GetGlobals()
   }
 
   return LuaObject(this, LUA_GLOBALSINDEX);
+}
+
+const TObject* LuaState::RawGlobalIndexSlot(
+  const char* const name,
+  const int32_t index
+) const
+{
+  if (m_state == nullptr || name == nullptr || m_state->_gt.tt != LUA_TTABLE) {
+    return nullptr;
+  }
+  const TString* const key = FindInternedString(m_state, name);
+  if (key == nullptr) {
+    return nullptr;
+  }
+  const TObject* const table = luaH_getstr(static_cast<Table*>(m_state->_gt.value.p), const_cast<TString*>(key));
+  if (table->tt != LUA_TTABLE) {
+    return nullptr;
+  }
+  const TObject* const slot = luaH_getnum(static_cast<Table*>(table->value.p), index);
+  return slot->tt == LUA_TNIL ? nullptr : slot;
 }
 
 LuaObject LuaState::GetTableSizes()
@@ -44,9 +61,6 @@ LuaObject LuaState::GetTableSizes()
 }
 
 /**
- * Address: 0x0090A510 (FUN_0090A510, LuaPlus::LuaState::CastState)
- *
- * What it does:
  * Returns the C++ wrapper pointer stored in `lua_State::stateUserData`.
  */
 LuaState* LuaState::CastState(
@@ -56,9 +70,6 @@ LuaState* LuaState::CastState(
   return state->stateUserData;
 }
 
-/**
- * Address: 0x10008F20 (?GetGlobal@LuaState@LuaPlus@@QAE?AVLuaObject@2@PBD@Z)
- */
 LuaObject LuaState::GetGlobal(
   const char* name
 )
@@ -85,13 +96,6 @@ const LuaObject* LuaState::GetThreadObject() const
 // The two bridges below are x86 register/stack adapters written in inline
 // assembly; x64 has neither inline asm nor those conventions.
 #if SCFA_ARCH_X86
-/**
- * Address: 0x004CCA70 (FUN_004CCA70)
- *
- * What it does:
- * Bridges one `lua_State*` slot in `ECX` into `lua_call(L, nargs, nresults)`,
- * preserving the original thiscall adapter stack shape.
- */
 __declspec(naked) void __stdcall LuaStateSlotCallBridge(
   const int /*nargs*/,
   const int /*nresults*/
@@ -112,9 +116,6 @@ __declspec(naked) void __stdcall LuaStateSlotCallBridge(
 }
 
 /**
- * Address: 0x004CCA90 (FUN_004CCA90)
- *
- * What it does:
  * Bridges register/stack lanes into `luaL_loadbuffer(*slot, buff, size, name)`
  * using the original stdcall adapter sequence.
  */
@@ -138,9 +139,6 @@ __declspec(naked) void __stdcall LuaStateSlotLoadBufferBridge(
 #endif // _M_IX86
 
 /**
- * Address: 0x004CCA10 (FUN_004CCA10, LuaPlus::LuaState::PushNil)
- *
- * What it does:
  * Pushes nil to this state's Lua stack and returns a stack-object view for
  * the pushed value.
  */
@@ -151,9 +149,6 @@ LuaStackObject LuaState::PushNil()
 }
 
 /**
- * Address: 0x004CCA30 (FUN_004CCA30, LuaPlus::LuaState::PushNumber)
- *
- * What it does:
  * Pushes one numeric value to this state's Lua stack and returns a stack view
  * for the pushed value.
  */
@@ -173,9 +168,6 @@ LuaStackObject LuaState::Stack(
 }
 
 /**
- * Address: 0x0090BFB0 (FUN_0090BFB0, LuaPlus::LuaState::CheckString)
- *
- * What it does:
  * Validates stack slot `index` as string/coercible and returns Lua's internal
  * string pointer + optional byte length.
  */
@@ -188,9 +180,6 @@ const char* LuaState::CheckString(
 }
 
 /**
- * Address: 0x0090BFF0 (FUN_0090BFF0)
- *
- * What it does:
  * Validates numeric argument `index` and returns its number lane.
  */
 lua_Number LuaState::CheckNumber(
@@ -201,9 +190,6 @@ lua_Number LuaState::CheckNumber(
 }
 
 /**
- * Address: 0x0090C010 (FUN_0090C010)
- *
- * What it does:
  * Returns optional numeric argument `index` or `defaultValue`.
  */
 lua_Number LuaState::OptNumber(
@@ -225,9 +211,6 @@ bool LuaState::IsRootState() const
 }
 
 /**
- * Address: 0x0090C1D0 (FUN_0090C1D0, ?Error@LuaState@LuaPlus@@QAAHPBDZZ)
- *
- * What it does:
  * Formats one varargs error string on the Lua stack and raises `lua_error`.
  */
 void LuaState::Error(
@@ -243,9 +226,6 @@ void LuaState::Error(
   lua_error(state->m_state);
 }
 
-/**
- * Address: 0x00415490 (FUN_00415490, LuaPlus::LuaStackObject::LuaStackObject)
- */
 LuaStackObject::LuaStackObject(
   LuaState* state,
   const int32_t stackIndex
@@ -255,11 +235,6 @@ LuaStackObject::LuaStackObject(
 {}
 
 /**
- * Address: 0x00456AE0 (FUN_00456AE0, sub_456AE0)
- *
- * LuaState *,char const *
- *
- * What it does:
  * Pushes one C-string onto the Lua state stack and returns a stack-object
  * view for the pushed slot.
  */
@@ -278,11 +253,8 @@ bool LuaStackObject::IsNil() const
 }
 
 /**
- * Address: 0x004154B0 (FUN_004154B0, LuaPlus::LuaStackObject::TypeError)
- *
- * What it does:
- * Copies the stack slot into a LuaObject (0x00908A70) and raises its type error
- * (LuaObject::TypeError, 0x009072D0), e.g. "integer expected but got nil".
+ * Copies the stack slot into a LuaObject and raises its type error
+ * (LuaObject::TypeError), e.g. "integer expected but got nil".
  */
 void LuaStackObject::TypeError(
   const char* const expectedType
@@ -311,9 +283,6 @@ void LuaStackObject::TypeError(
 }
 
 /**
- * Address: 0x00415530 (FUN_00415530, LuaPlus::LuaStackObject::GetString)
- *
- * What it does:
  * Returns the string view for the current stack slot, coercing via Lua and
  * raising a type error when conversion fails.
  */
@@ -327,9 +296,6 @@ const char* LuaStackObject::GetString() const
 }
 
 /**
- * Address: 0x0041B520 (FUN_0041B520, LuaPlus::LuaStackObject::GetInteger)
- *
- * What it does:
  * Reads one integer lane from the current Lua stack slot and raises a type
  * error when the slot is not numeric.
  */
@@ -339,15 +305,12 @@ int32_t LuaStackObject::GetInteger() const
   if (lua_type(cState, m_stackIndex) != LUA_TNUMBER) {
     TypeError("integer");
   }
-  // 0x0041B553: tail call to `__ftol2_sse`, so NaN reads as 0x80000000 --
-  // `WaitTicks(NaN)` is then a negative tick count and ends the thread.
+  // Tail call to `__ftol2_sse`, so NaN reads as 0x80000000 -- `WaitTicks(NaN)`
+  // is then a negative tick count and ends the thread.
   return fa::TruncateToInt(lua_tonumber(cState, m_stackIndex));
 }
 
 /**
- * Address: 0x004CCB00 (FUN_004CCB00, LuaPlus::LuaStackObject::ToNumber)
- *
- * What it does:
  * Validates that the current stack lane is numeric and returns one Lua number
  * payload; raises `TypeError(\"number\")` for non-numeric values.
  */
@@ -361,9 +324,6 @@ double LuaStackObject::ToNumber() const
 }
 
 /**
- * Address: 0x00415560 (FUN_00415560, LuaPlus::LuaStackObject::GetBoolean)
- *
- * What it does:
  * Reads the current stack slot as a Lua boolean, allowing nil as false and
  * raising a type error for other non-boolean values.
  */
@@ -377,9 +337,6 @@ bool LuaStackObject::GetBoolean() const
 }
 
 /**
- * Address: 0x00528140 (FUN_00528140, LuaPlus::LuaStackObject::GetByName)
- *
- * What it does:
  * Pushes `name`, performs one raw lookup against this stack slot, and returns
  * a stack-object view of the lookup result.
  */
@@ -394,9 +351,6 @@ LuaStackObject LuaStackObject::GetByName(
 }
 
 /**
- * Address: 0x009072B0 (FUN_009072B0, LuaPlus::LuaObject::GetActiveState)
- *
- * What it does:
  * Returns the active Lua wrapper state (`stateUserData`) from this object's
  * bound root C-state lane.
  */
@@ -416,9 +370,6 @@ LuaState* LuaObject::GetActiveState() const
 }
 
 /**
- * Address: 0x009072C0 (FUN_009072C0, LuaPlus::LuaObject::GetActiveCState)
- *
- * What it does:
  * Returns the active C-state pointer through this object's bound root
  * wrapper lane.
  */
@@ -428,13 +379,8 @@ lua_State* LuaObject::GetActiveCState() const
 }
 
 /**
- * Address: 0x0091E200 (FUN_0091E200, func_SerializeLuaObjectName)
- *
- * What it does:
- * Resolves one serialized-name lookup lane from globals key
- * `"__serialize_object_for_name"` and returns the matching table entry for
- * `key`, or Lua's canonical nil object lane when the globals slot is not a
- * table.
+ * Resolves one serialized-name lookup lane from globals key `"__serialize_object_for_name"` and returns the matching
+ * table entry for `key`, or Lua's canonical nil object lane when the globals slot is not a table.
  */
 [[maybe_unused, nodiscard]] const TObject* ResolveSerializedObjectNameEntry(
   lua_State* const state,
@@ -451,36 +397,30 @@ lua_State* LuaObject::GetActiveCState() const
 }
 
 /**
- * Address: 0x0090B990 (FUN_0090B990, LuaPlus::LuaObject::MemberSerialize)
- *
- * What it does:
  * Serializes LuaObject state ownership lane and TObject payload.
  */
 void LuaObject::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 )
 {
   Ensure(archive != nullptr, "archive");
 
-  archive->WritePointer<LuaPlus::LuaState>(m_state, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+  archive->WritePointer<LuaPlus::LuaState>(m_state, scfa::TrackedPointerState::Unowned, scfa::RRef{});
 
   if (m_state != nullptr) {
-    gpg::RRef ownerRef{};
-    ownerRef = gpg::MakeRRef<lua_State>(m_state->m_state);
+    scfa::RRef ownerRef{};
+    ownerRef = scfa::MakeRRef<lua_State>(m_state->m_state);
     archive->Write(CachedType<TObject>(gLuaTObjectType), &m_object, ownerRef);
   }
 }
 
 /**
- * Address: 0x0090BDD0 (FUN_0090BDD0, LuaPlus::LuaObject::MemberDeserialize)
- *
- * What it does:
  * Deserializes LuaObject state ownership lane and TObject payload.
  */
 void LuaObject::MemberDeserialize(
-  gpg::ReadArchive* const archive,
+  scfa::ReadArchive* const archive,
   const int,
-  const gpg::RRef& ownerRef
+  const scfa::RRef& ownerRef
 )
 {
   Ensure(archive != nullptr, "archive");
@@ -490,8 +430,8 @@ void LuaObject::MemberDeserialize(
   if (state != nullptr) {
     AssignNil(state);
 
-    gpg::RRef stateOwner{};
-    stateOwner = gpg::MakeRRef<lua_State>(m_state->m_state);
+    scfa::RRef stateOwner{};
+    stateOwner = scfa::MakeRRef<lua_State>(m_state->m_state);
     archive->Read(CachedType<TObject>(gLuaTObjectType), &m_object, stateOwner);
     return;
   }
@@ -500,9 +440,6 @@ void LuaObject::MemberDeserialize(
 }
 
 /**
- * Address: 0x009088E0 (FUN_009088E0, LuaPlus::LuaObject::AddToUsedObjectList)
- *
- * What it does:
  * Binds this object to the root used-object intrusive list from `state` and
  * copies the caller-provided raw payload into `m_object`.
  */
@@ -526,9 +463,6 @@ void LuaObject::AddToUsedObjectList(
 }
 
 /**
- * Address: 0x009099B0 (FUN_009099B0, LuaPlus::LuaObject::AssignTObject)
- *
- * What it does:
  * Rebinds this object to the target root list only when the owner root
  * changes, then copies one caller-provided raw `TObject` payload.
  */
@@ -553,9 +487,6 @@ void LuaObject::AssignTObject(
 }
 
 /**
- * Address: 0x00908890 (FUN_00908890, LuaPlus::LuaObject::AddToUsedList)
- *
- * What it does:
  * Binds this object to the root used-object intrusive list from `state`,
  * preserving the current payload lane.
  */
@@ -576,9 +507,6 @@ void LuaObject::AddToUsedList(
 }
 
 /**
- * Address: 0x009096F0 (FUN_009096F0, LuaPlus::LuaObject::AssignThread)
- *
- * What it does:
  * Rebinds this object to one thread `lua_State` payload and enforces root
  * ownership transition semantics for the intrusive used-object list.
  */
@@ -605,9 +533,6 @@ void LuaObject::AssignThread(
 }
 
 /**
- * Address: 0x009075F0 (FUN_009075F0, LuaPlus::LuaObject::Reset)
- *
- * What it does:
  * Unlinks this object from the owning state intrusive list (when bound),
  * resets the tagged value to nil, and clears state ownership.
  */
@@ -629,9 +554,6 @@ void LuaObject::Reset()
 }
 
 /**
- * Address: 0x00907440 (FUN_00907440, LuaPlus::LuaObject::operator bool)
- *
- * What it does:
  * Applies Lua truthiness rules for this bound object:
  * nil is false, booleans return stored value, everything else is true.
  */
@@ -653,9 +575,6 @@ LuaObject::operator bool() const noexcept
 }
 
 /**
- * Address: 0x0090BF00 (FUN_0090BF00)
- *
- * What it does:
  * Performs Lua semantic equality on this value and `other` after matching
  * type tags.
  */
@@ -671,9 +590,6 @@ bool LuaObject::operator==(
 }
 
 /**
- * Address: 0x0090BF40 (FUN_0090BF40)
- *
- * What it does:
  * Performs Lua semantic less-than comparison between this value and `other`.
  */
 bool LuaObject::operator<(
@@ -684,9 +600,6 @@ bool LuaObject::operator<(
 }
 
 /**
- * Address: 0x009072F0 (FUN_009072F0, LuaPlus::LuaObject::IsNil)
- *
- * What it does:
  * Returns true only for state-bound objects tagged as nil.
  */
 bool LuaObject::IsNil() const noexcept
@@ -695,9 +608,6 @@ bool LuaObject::IsNil() const noexcept
 }
 
 /**
- * Address: 0x009078D0 (FUN_009078D0, LuaPlus::LuaObject::IsBoolean)
- *
- * What it does:
  * Asserts state binding and returns whether this value is a boolean tag.
  */
 bool LuaObject::IsBoolean() const
@@ -707,9 +617,6 @@ bool LuaObject::IsBoolean() const
 }
 
 /**
- * Address: 0x00907350 (FUN_00907350, LuaPlus::LuaObject::IsNumber)
- *
- * What it does:
  * Returns whether this value carries a numeric Lua tag.
  */
 bool LuaObject::IsNumber() const noexcept
@@ -718,9 +625,6 @@ bool LuaObject::IsNumber() const noexcept
 }
 
 /**
- * Address: 0x00907370 (FUN_00907370, LuaPlus::LuaObject::IsString)
- *
- * What it does:
  * Returns whether this value carries a string Lua tag.
  */
 bool LuaObject::IsString() const noexcept
@@ -729,9 +633,6 @@ bool LuaObject::IsString() const noexcept
 }
 
 /**
- * Address: 0x00907890 (FUN_00907890, LuaPlus::LuaObject::IsLightUserData)
- *
- * What it does:
  * Asserts state binding and returns whether this value carries a light-
  * userdata tag.
  */
@@ -742,9 +643,6 @@ bool LuaObject::IsLightUserData() const
 }
 
 /**
- * Address: 0x00907320 (FUN_00907320, LuaPlus::LuaObject::IsUserData)
- *
- * What it does:
  * Returns true for both full userdata and light userdata tags.
  */
 bool LuaObject::IsUserData() const noexcept
@@ -753,32 +651,10 @@ bool LuaObject::IsUserData() const noexcept
 }
 
 /**
- * Address: 0x00907BC0 (FUN_00907BC0, LuaPlus::LuaObject::GetUserData)
- * Mangled: ?GetUserData@LuaObject@LuaPlus@@QBE?AVRRef@gpg@@XZ
- *
- * IDA signature:
- * gpg::RRef *__thiscall LuaPlus::LuaObject::GetUserData(
- *     LuaPlus::LuaObject *this, gpg::RRef *dest);
- *
- * What it does:
- * Builds the reflection reference a full userdata stands for.
- *
- * Only the full-userdata tag is accepted here - the light-userdata one that
- * `IsUserData` also answers to has no header to read a type out of, so it
- * takes the type-error path.
- *
- * The two loads are the whole contract, and they are worth stating because
- * both hand-rolled copies of this in the tree had them wrong:
- *
- *     lea edx, [ecx+10h]   ; mObj  = the object, laid out after the header
- *     mov ecx, [ecx+0Ch]   ; mType = Udata::len, reinterpreted as RType*
- *
- * This fork reuses `Udata::len` to carry the `gpg::RType*` rather than a
- * byte count, so the reference is assembled from the header and the payload
- * pointer. It is not a `gpg::RRef` stored inside the payload, and the type
- * does not sit inside the payload either.
+ * Builds the reflection reference a full userdata stands for. Only the full-userdata tag is accepted here - the
+ * light-userdata one that `IsUserData` also answers to has no header to read a type out of.
  */
-gpg::RRef LuaObject::GetUserData() const
+scfa::RRef LuaObject::GetUserData() const
 {
   Ensure(m_state != nullptr, "m_state");
 
@@ -788,16 +664,13 @@ gpg::RRef LuaObject::GetUserData() const
 
   auto* const userdata = static_cast<Udata*>(m_object.value.p);
 
-  gpg::RRef out{};
+  scfa::RRef out{};
   out.mObj = userdata->Payload();
   out.mType = userdata->type;
   return out;
 }
 
 /**
- * Address: 0x00907810 (FUN_00907810, LuaPlus::LuaObject::IsFunction)
- *
- * What it does:
  * Validates state ownership, then treats both Lua closure and C-function
  * tags as callable by checking `(tt | 1) == LUA_TFUNCTION`.
  */
@@ -811,9 +684,6 @@ bool LuaObject::IsFunction() const
 }
 
 /**
- * Address: 0x00907700 (FUN_00907700, LuaPlus::LuaObject::IsConvertibleToInteger)
- *
- * What it does:
  * Returns true when this value is already numeric or can be converted to one
  * via `luaV_tonumber`.
  */
@@ -830,9 +700,6 @@ bool LuaObject::IsConvertibleToInteger() const
 }
 
 /**
- * Address: 0x00907760 (FUN_00907760, LuaPlus::LuaObject::IsConvertibleToNumber)
- *
- * What it does:
  * Returns true when this value is already numeric or can be converted to one
  * via `luaV_tonumber`.
  */
@@ -849,9 +716,6 @@ bool LuaObject::IsConvertibleToNumber() const
 }
 
 /**
- * Address: 0x009077C0 (FUN_009077C0, LuaPlus::LuaObject::IsConvertibleToString)
- *
- * What it does:
  * Returns true when this value is already string or numeric.
  */
 bool LuaObject::IsConvertibleToString() const
@@ -861,13 +725,8 @@ bool LuaObject::IsConvertibleToString() const
 }
 
 /**
- * Address: 0x009072D0 (FUN_009072D0, LuaPlus::LuaObject::TypeError)
- *
- * What it does:
  * Raises one Lua type error for the current tagged value on the active thread:
- * `luaG_typeerror(m_state->m_state->l_G->lstate, &m_object, operation)`. The
- * object is never on that thread's stack, so the message is always the plain
- * "<operation> expected but got <type>" (FA-Binary-Patches LuaMessages wording).
+ * `luaG_typeerror(m_state->m_state->l_G->lstate, &m_object, operation)`.
  */
 void LuaObject::TypeError(
   const char* const operation
@@ -877,9 +736,6 @@ void LuaObject::TypeError(
 }
 
 /**
- * Address: 0x009076D0 (FUN_009076D0, LuaPlus::LuaObject::Type)
- *
- * What it does:
  * Returns this object's raw Lua type tag.
  */
 int LuaObject::Type() const
@@ -889,9 +745,6 @@ int LuaObject::Type() const
 }
 
 /**
- * Address: 0x00908B50 (FUN_00908B50, LuaPlus::LuaObject::TypeName)
- *
- * What it does:
  * Returns `"no value"` for `LUA_TNONE`; otherwise returns Lua's typename for
  * this object's current type tag.
  */
@@ -907,12 +760,8 @@ const char* LuaObject::TypeName() const
 }
 
 /**
- * Address: 0x009074B0 (FUN_009074B0)
- *
- * What it does:
- * Interns `key` and writes `object` into this table through `luaV_settable`. It stays off the Lua
- * stack, so no collection can start here: a string value made by `SetString` is on no stack yet, and
- * a collection would free it.
+ * Interns `key` and writes `object` into this table through `luaV_settable`. It stays off the Lua stack, so no
+ * collection can start here: a string value made by `SetString` is on no stack yet, and a collection would free it.
  */
 void LuaObject::SetTableHelper(
   const char* key,
@@ -934,9 +783,6 @@ void LuaObject::SetTableHelper(
 }
 
 /**
- * Address: 0x00907510 (FUN_00907510)
- *
- * What it does:
  * Builds one numeric-key TValue and writes `valueSlot` into this object's
  * table lane using `luaV_settable`.
  */
@@ -958,9 +804,6 @@ void LuaObject::SetTableHelperRaw(
 }
 
 /**
- * Address: 0x00907550 (FUN_00907550)
- *
- * What it does:
  * Writes one table entry by Lua-object key through `luaV_settable` using one
  * caller-provided value slot.
  */
@@ -982,9 +825,6 @@ void LuaObject::SetTableHelper(
 }
 
 /**
- * Address: 0x00907ED0 (FUN_00907ED0, LuaPlus::LuaObject::SetN)
- *
- * What it does:
  * Writes Lua array-length metadata (`n`) for this table object.
  */
 void LuaObject::SetN(
@@ -1003,35 +843,25 @@ void LuaObject::SetN(
 }
 
 /**
- * Address: 0x00907D10 (FUN_00907D10)
- * Mangled: ?PushStack@LuaObject@LuaPlus@@QBEXPAUlua_State@@@Z
- *
- * What it does:
- * Validates that both objects share the same Lua global-state root, pushes this
- * object's raw `TObject` payload onto `state->top`, extends stack space when
- * needed, then advances the stack top by one slot.
+ * Validates that both objects share the same Lua global-state root, pushes this object's raw `TObject` payload onto
+ * `state->top`, extends stack space when needed, then advances the stack top by one slot.
  */
 StkId LuaObject::PushStack(
   lua_State* state
 ) const
 {
   if (state == nullptr || m_state == nullptr || m_state->m_state == nullptr) {
-    throw LuaAssertion("state->l_G == m_state->m_state->l_G");
+    throw LuaAssertion("m_state->m_state->l_G == state->l_G");
   }
   if (state->l_G != m_state->m_state->l_G) {
-    throw LuaAssertion("state->l_G == m_state->m_state->l_G");
+    throw LuaAssertion("m_state->m_state->l_G == state->l_G");
   }
 
   return PushRawLuaObjectToStack(&m_object, state);
 }
 
-// Convenience overload with no counterpart in the binary, which exports only
-// ?PushStack@LuaObject@LuaPlus@@QBEXPAUlua_State@@@Z (0x00907D10). That one
-// guards on the two objects sharing a `global_State` and nothing more, so this
-// forwarder must not add a stricter test: demanding the same *root* LuaState
-// rejects pushes between the sim and UI roots, which are distinct roots over
-// one global_State, and that rejection is what was failing every
-// cfunc_GetPreference call at startup.
+// That one guards on the two objects sharing a `global_State` and nothing more, so this forwarder must not add a
+// stricter test: demanding the same *root* LuaState rejects pushes between the sim and UI roots.
 StkId LuaObject::PushStack(
   LuaState* state
 ) const
@@ -1051,7 +881,6 @@ void LuaObject::AssignNewTable(
   lua_State* lstate = GetActiveCState();
   Ensure(lstate != nullptr, "active lua state");
 
-  // Address: 0x00909940 (FUN_00909940)
   // Binary path creates a table directly via luaH_new using requested array/hash sizing.
   const int hashBits = luaO_log2(lnHash);
   Table* const table = luaH_new(lstate, nArray, hashBits + 1);
@@ -1061,9 +890,6 @@ void LuaObject::AssignNewTable(
 }
 
 /**
- * Address: 0x00909650 (FUN_00909650, LuaPlus::LuaObject::AssignInteger)
- *
- * What it does:
  * Rebinds this object to `state` root ownership lane when needed, then stores
  * one integer payload converted to Lua number format.
  */
@@ -1086,9 +912,6 @@ void LuaObject::AssignInteger(
 }
 
 /**
- * Address: 0x009096A0 (FUN_009096A0, LuaPlus::LuaObject::AssignNumber)
- *
- * What it does:
  * Rebinds this object to `state` root ownership (when needed) and stores one
  * numeric payload lane.
  */
@@ -1103,16 +926,8 @@ void LuaObject::AssignNumber(
 }
 
 /**
- * Address: 0x009095C0 (FUN_009095C0, LuaPlus::LuaObject::AssignNil)
- *
- * IDA signature:
- * void __thiscall LuaPlus::LuaObject::AssignNil(
- *     LuaPlus::LuaObject *this, LuaPlus::LuaState *state);
- *
- * What it does:
  * Rebinds this object to `state` and sets its payload to nil. The unlink from
- * the previous state's used-object chain lives in RebindToState, which is what
- * the binary open-codes here before writing the tag.
+ * the previous state's used-object chain lives in RebindToState.
  */
 void LuaObject::AssignNil(
   LuaState* state
@@ -1124,9 +939,6 @@ void LuaObject::AssignNil(
 }
 
 /**
- * Address: 0x00909600 (FUN_00909600, LuaPlus::LuaObject::AssignBoolean)
- *
- * What it does:
  * Rebinds this object to one state-root lane when needed, then stores one
  * boolean payload lane (`LUA_TBOOLEAN`).
  */
@@ -1149,9 +961,6 @@ void LuaObject::AssignBoolean(
 }
 
 /**
- * Address: 0x00909750 (FUN_00909750, LuaPlus::LuaObject::AssignString)
- *
- * What it does:
  * Rebinds this object to one state-root lane when needed, then stores one
  * interned string payload or marks this object as `LUA_TNIL` for null input.
  */
@@ -1186,15 +995,12 @@ void LuaObject::AssignLightUserData(
 }
 
 /**
- * Address: 0x009097D0 (FUN_009097D0, LuaPlus::LuaObject::AssignNewUserData)
- *
- * What it does:
  * Rebinds this object to `state` root ownership, allocates one default-
  * constructed userdata payload for `type`, and stores it as object payload.
  */
-gpg::RRef LuaObject::AssignNewUserData(
+scfa::RRef LuaObject::AssignNewUserData(
   LuaState* state,
-  const gpg::RType* type
+  const scfa::RType* type
 )
 {
   RebindToState(*this, state);
@@ -1204,22 +1010,19 @@ gpg::RRef LuaObject::AssignNewUserData(
   lua_State* const lstate = state->m_state;
   Ensure(lstate != nullptr, "state->m_state");
 
-  Udata* const userdata = luaS_newudata(lstate, const_cast<gpg::RType*>(type));
+  Udata* const userdata = luaS_newudata(lstate, const_cast<scfa::RType*>(type));
   m_object.tt = static_cast<int>(userdata->tt);
   m_object.value.p = userdata;
   return BuildRefFromUserdata(userdata);
 }
 
 /**
- * Address: 0x00909840 (FUN_00909840, LuaPlus::LuaObject::AssignNewUserData)
- *
- * What it does:
  * Rebinds this object to `state` root ownership, then materializes one
  * reflected userdata lane from `value` and stores it as object payload.
  */
-gpg::RRef LuaObject::AssignNewUserData(
+scfa::RRef LuaObject::AssignNewUserData(
   LuaState* state,
-  const gpg::RRef& value
+  const scfa::RRef& value
 )
 {
   RebindToState(*this, state);
@@ -1227,16 +1030,13 @@ gpg::RRef LuaObject::AssignNewUserData(
   lua_State* const lstate = state->m_state;
   Ensure(lstate != nullptr, "state->m_state");
 
-  Udata* const userdata = CreateRefUserdata(lstate, const_cast<gpg::RRef*>(&value));
+  Udata* const userdata = CreateRefUserdata(lstate, const_cast<scfa::RRef*>(&value));
   m_object.tt = static_cast<int>(userdata->tt);
   m_object.value.p = userdata;
   return BuildRefFromUserdata(userdata);
 }
 
 /**
- * Address: 0x009084E0 (FUN_009084E0, LuaPlus::LuaObject::SetString)
- *
- * What it does:
  * Writes one table entry by integer index using a string-or-nil payload.
  */
 void LuaObject::SetString(
@@ -1266,9 +1066,6 @@ void LuaObject::SetString(
 }
 
 /**
- * Address: 0x00908450 (FUN_00908450, LuaPlus::LuaObject::SetString)
- *
- * What it does:
  * Writes one table entry by string key using a string-or-nil payload.
  */
 void LuaObject::SetString(
@@ -1295,9 +1092,6 @@ void LuaObject::SetString(
 }
 
 /**
- * Address: 0x00908590 (FUN_00908590, LuaPlus::LuaObject::SetString)
- *
- * What it does:
  * Writes one table entry by LuaObject key using a string-or-nil payload after
  * enforcing shared-state ownership with `key`.
  */
@@ -1306,7 +1100,7 @@ void LuaObject::SetString(
   const char* value
 )
 {
-  Ensure(m_state == key.m_state, "m_state == key.m_state");
+  Ensure(m_state == key.m_state, "key.m_state == m_state");
 
   lua_State* const lstate = GetActiveCState();
 
@@ -1323,9 +1117,6 @@ void LuaObject::SetString(
 }
 
 /**
- * Address: 0x00908630 (FUN_00908630, LuaPlus::LuaObject::SetLightUserData)
- *
- * What it does:
  * Writes one light-userdata payload into this table by string key.
  */
 void LuaObject::SetLightUserData(
@@ -1342,9 +1133,6 @@ void LuaObject::SetLightUserData(
 }
 
 /**
- * Address: 0x00908680 (FUN_00908680, LuaPlus::LuaObject::SetLightUserData)
- *
- * What it does:
  * Writes one light-userdata payload into this table by integer key.
  */
 void LuaObject::SetLightUserData(
@@ -1368,9 +1156,6 @@ void LuaObject::SetLightUserData(
 }
 
 /**
- * Address: 0x009086F0 (FUN_009086F0, LuaPlus::LuaObject::SetLightUserData)
- *
- * What it does:
  * Writes one light-userdata payload into this table by LuaObject key after
  * validating shared-state ownership with `key`.
  */
@@ -1379,7 +1164,7 @@ void LuaObject::SetLightUserData(
   void* const value
 )
 {
-  Ensure(m_state == key.m_state, "m_state == key.m_state");
+  Ensure(m_state == key.m_state, "key.m_state == m_state");
 
   TObject val{};
   SetLightPointer(val.value, value);
@@ -1389,9 +1174,6 @@ void LuaObject::SetLightUserData(
 }
 
 /**
- * Address: 0x00907FF0 (FUN_00907FF0, LuaPlus::LuaObject::SetNil)
- *
- * What it does:
  * Writes a nil payload to one table entry addressed by string key.
  */
 void LuaObject::SetNil(
@@ -1407,9 +1189,6 @@ void LuaObject::SetNil(
 }
 
 /**
- * Address: 0x00907FA0 (FUN_00907FA0, LuaPlus::LuaObject::SetNil)
- *
- * What it does:
  * Writes a nil payload to one table entry addressed by integer key.
  */
 void LuaObject::SetNil(
@@ -1433,9 +1212,6 @@ void LuaObject::SetNil(
 }
 
 /**
- * Address: 0x00908060 (FUN_00908060, LuaPlus::LuaObject::SetNil)
- *
- * What it does:
  * Writes one nil payload to this table by LuaObject key after validating
  * shared-state ownership with `key`.
  */
@@ -1443,7 +1219,7 @@ void LuaObject::SetNil(
   const LuaObject& key
 )
 {
-  Ensure(m_state == key.m_state, "m_state == key.m_state");
+  Ensure(m_state == key.m_state, "key.m_state == m_state");
 
   TObject nilObject{};
   nilObject.tt = LUA_TNIL;
@@ -1453,9 +1229,6 @@ void LuaObject::SetNil(
 }
 
 /**
- * Address: 0x00908320 (FUN_00908320, LuaPlus::LuaObject::SetNumber)
- *
- * What it does:
  * Writes one table entry by string key using a numeric payload.
  */
 void LuaObject::SetNumber(
@@ -1472,9 +1245,6 @@ void LuaObject::SetNumber(
 }
 
 /**
- * Address: 0x00908370 (FUN_00908370, LuaPlus::LuaObject::SetNumber)
- *
- * What it does:
  * Writes one table entry by integer key using a numeric payload.
  */
 void LuaObject::SetNumber(
@@ -1499,9 +1269,6 @@ void LuaObject::SetNumber(
 }
 
 /**
- * Address: 0x009083E0 (FUN_009083E0, LuaPlus::LuaObject::SetNumber)
- *
- * What it does:
  * Writes one table entry by LuaObject key using a numeric payload after
  * validating shared-state ownership with `key`.
  */
@@ -1510,7 +1277,7 @@ void LuaObject::SetNumber(
   const float value
 )
 {
-  Ensure(m_state == key.m_state, "m_state == key.m_state");
+  Ensure(m_state == key.m_state, "key.m_state == m_state");
 
   TObject val{};
   val.tt = LUA_TNUMBER;
@@ -1520,9 +1287,6 @@ void LuaObject::SetNumber(
 }
 
 /**
- * Address: 0x00908240 (FUN_00908240, ?SetInteger@LuaObject@LuaPlus@@QBEXHH@Z)
- *
- * What it does:
  * Writes one table entry by integer key using an integer payload.
  */
 void LuaObject::SetInteger(
@@ -1547,9 +1311,6 @@ void LuaObject::SetInteger(
 }
 
 /**
- * Address: 0x009081F0 (FUN_009081F0, ?SetInteger@LuaObject@LuaPlus@@QBEXPBDH@Z)
- *
- * What it does:
  * Writes one table entry by string key using an integer payload lane.
  */
 void LuaObject::SetInteger(
@@ -1566,9 +1327,6 @@ void LuaObject::SetInteger(
 }
 
 /**
- * Address: 0x009082B0 (FUN_009082B0, LuaPlus::LuaObject::SetInteger)
- *
- * What it does:
  * Writes one table entry by LuaObject key using an integer payload lane after
  * validating shared-state ownership with `key`.
  */
@@ -1577,7 +1335,7 @@ void LuaObject::SetInteger(
   const int32_t value
 )
 {
-  Ensure(m_state == key.m_state, "m_state == key.m_state");
+  Ensure(m_state == key.m_state, "key.m_state == m_state");
 
   TObject val{};
   val.tt = LUA_TNUMBER;
@@ -1587,9 +1345,6 @@ void LuaObject::SetInteger(
 }
 
 /**
- * Address: 0x009080C0 (FUN_009080C0, LuaPlus::LuaObject::SetBoolean)
- *
- * What it does:
  * Writes one boolean payload into this table by string key.
  */
 void LuaObject::SetBoolean(
@@ -1606,9 +1361,6 @@ void LuaObject::SetBoolean(
 }
 
 /**
- * Address: 0x00908110 (FUN_00908110, LuaPlus::LuaObject::SetBoolean)
- *
- * What it does:
  * Writes one boolean payload into this table by integer key.
  */
 void LuaObject::SetBoolean(
@@ -1632,9 +1384,6 @@ void LuaObject::SetBoolean(
 }
 
 /**
- * Address: 0x00908180 (FUN_00908180, LuaPlus::LuaObject::SetBoolean)
- *
- * What it does:
  * Writes one boolean payload into this table by LuaObject key after
  * validating shared-state ownership with `key`.
  */
@@ -1643,7 +1392,7 @@ void LuaObject::SetBoolean(
   const bool value
 )
 {
-  Ensure(m_state == key.m_state, "m_state == key.m_state");
+  Ensure(m_state == key.m_state, "key.m_state == m_state");
 
   TObject val{};
   val.value.b = value ? 1 : 0;
@@ -1653,9 +1402,6 @@ void LuaObject::SetBoolean(
 }
 
 /**
- * Address: 0x00908760 (FUN_00908760, LuaPlus::LuaObject::SetObject)
- *
- * What it does:
  * Writes one table field by string key after enforcing shared-state ownership
  * with the source Lua object value.
  */
@@ -1664,7 +1410,7 @@ void LuaObject::SetObject(
   const LuaObject& value
 )
 {
-  Ensure(m_state == value.m_state, "m_state == value.m_state");
+  Ensure(m_state == value.m_state, "value.m_state == m_state");
   SetTableHelper(key, const_cast<TObject*>(&value.m_object));
 }
 
@@ -1683,9 +1429,6 @@ void LuaObject::SetObject(
 }
 
 /**
- * Address: 0x00908810 (FUN_00908810, LuaPlus::LuaObject::SetObject)
- *
- * What it does:
  * Writes one table entry by LuaObject key/value lanes after validating shared
  * state ownership.
  */
@@ -1694,8 +1437,8 @@ void LuaObject::SetObject(
   const LuaObject& value
 )
 {
-  Ensure(m_state == key.m_state, "m_state == key.m_state");
-  Ensure(m_state == value.m_state, "m_state == value.m_state");
+  Ensure(m_state == key.m_state, "key.m_state == m_state");
+  Ensure(m_state == value.m_state, "value.m_state == m_state");
 
   lua_State* const lstate = GetActiveCState();
   Ensure(lstate != nullptr, "active lua state");
@@ -1704,9 +1447,6 @@ void LuaObject::SetObject(
 }
 
 /**
- * Address: 0x009087A0 (FUN_009087A0, LuaPlus::LuaObject::SetObject)
- *
- * What it does:
  * Writes one object value into this table by integer key after enforcing
  * shared Lua-state ownership with `value`.
  */
@@ -1715,7 +1455,7 @@ void LuaObject::SetObject(
   const LuaObject& value
 )
 {
-  Ensure(m_state == value.m_state, "m_state == value.m_state");
+  Ensure(m_state == value.m_state, "value.m_state == m_state");
   SetTableHelper(index, const_cast<TObject*>(&value.m_object));
 }
 
@@ -1735,32 +1475,9 @@ void LuaObject::SetObject(
 
 namespace
 {
-  struct OwnerWordLaneAt68
-  {
-    std::byte pad00[68];
-    std::uint32_t lane44;
-  };
-  SCFA_LAYOUT_ASSERT(offsetof(OwnerWordLaneAt68, lane44) == 68, "OwnerWordLaneAt68::lane44 offset must be 68");
-
-  struct OwnerWordWritePair
-  {
-    OwnerWordLaneAt68* owner;
-    std::uint32_t value;
-  };
-  SCFA_LAYOUT_ASSERT(sizeof(OwnerWordWritePair) == 0x08, "OwnerWordWritePair size must be 0x08");
-
   /**
-   * Address: 0x009284D0 (FUN_009284D0)
-   *
-   * IDA signature:
-   * void __cdecl sub_9284D0(lua_State *L, TObject *o, GCObject *mt);
-   *
-   * What it does:
-   * Assigns one metatable object to a tagged Lua value:
-   * table/userdata instances store direct metatable pointers while all other
-   * tag lanes update `global_State::_defaultmetatypes[tt]`. The binary
-   * dispatches on the tag alone - it validates neither the pointers nor the
-   * tag range, so neither does this.
+   * Assigns one metatable object to a tagged Lua value: table/userdata instances store direct metatable pointers while
+   * all other tag lanes update `global_State::_defaultmetatypes[tt]`.
    */
   void AssignMetatableByTaggedValueType(
     lua_State* const state,
@@ -1770,7 +1487,7 @@ namespace
   {
     if (object->tt == LUA_TTABLE) {
       static_cast<Table*>(object->value.p)->metatable = &metatableObject->h;
-      LuaTableWritten(static_cast<Table*>(object->value.p)); // engine addition: lua_GcCleanLists
+      LuaTableWritten(static_cast<Table*>(object->value.p)); // Added in our engine implementation: lua_GcCleanLists
       scfa_lua51_gc_barrier_f(
         state, static_cast<GCObject*>(object->value.p), metatableObject
       ); // Lua 5.1.5 lapi.c: setmetatable barrier
@@ -1792,9 +1509,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00907E00 (FUN_00907E00, LuaPlus::LuaObject::SetMetaTable)
- *
- * What it does:
  * Validates that both objects share one Lua state and applies `valueObj` as
  * this object's runtime metatable.
  */
@@ -1802,15 +1516,12 @@ void LuaObject::SetMetaTable(
   const LuaObject& valueObj
 )
 {
-  Ensure(m_state && m_state == valueObj.m_state, "m_state && m_state == valueObj.m_state");
+  Ensure(m_state && m_state == valueObj.m_state, "m_state && valueObj.m_state == m_state");
 
   AssignMetatableByTaggedValueType(m_state->GetCState(), &m_object, static_cast<GCObject*>(valueObj.m_object.value.p));
 }
 
 /**
- * Address: 0x00908BA0 (FUN_00908BA0, LuaPlus::LuaObject::GetMetaTable)
- *
- * What it does:
  * Fetches this object's runtime metatable and returns it as a bound LuaObject.
  */
 LuaObject LuaObject::GetMetaTable() const
@@ -1826,9 +1537,6 @@ LuaObject LuaObject::GetMetaTable() const
 }
 
 /**
- * Address: 0x00908C10 (FUN_00908C10, LuaPlus::LuaObject::CreateTable)
- *
- * What it does:
  * Creates one new Lua table and stores it in this table at string key `key`.
  */
 LuaObject LuaObject::CreateTable(
@@ -1852,9 +1560,6 @@ LuaObject LuaObject::CreateTable(
 }
 
 /**
- * Address: 0x00908CA0 (FUN_00908CA0, LuaPlus::LuaObject::CreateTable_Array)
- *
- * What it does:
  * Creates one new Lua table and stores it in this table at integer key
  * `index`.
  */
@@ -1882,9 +1587,6 @@ LuaObject LuaObject::CreateTable(
 }
 
 /**
- * Address: 0x00908D50 (FUN_00908D50, LuaPlus::LuaObject::CreateTable)
- *
- * What it does:
  * Creates one new Lua table and stores it in this table under LuaObject key
  * `key`.
  */
@@ -1895,7 +1597,7 @@ LuaObject LuaObject::CreateTable(
 )
 {
   Ensure(m_state != nullptr, "m_state");
-  Ensure(m_state == key.m_state, "m_state == key.m_state");
+  Ensure(m_state == key.m_state, "key.m_state == m_state");
 
   lua_State* const lstate = GetActiveCState();
   Ensure(lstate != nullptr, "active lua state");
@@ -1909,16 +1611,12 @@ LuaObject LuaObject::CreateTable(
   return out;
 }
 
-// Reopen the same unnamed namespace that houses LuaCall and the
-// three recovered frame primitives so we can build a typed `table.method()`
-// driver on top of them without duplicating their layout.
+// Reopen the same unnamed namespace that houses LuaCall and the three frame
+// primitives so we can build a typed `table.method()` driver on top of them
+// without duplicating their layout.
 namespace
 {
   // Intent-first typed frame wrapper used by LuaObject::Insert / Remove / Sort.
-  // Delegates to the recovered 2007 primitives from earlier in this TU:
-  //   ConstructLuaCallFrame            (0x00909A00, FUN_00909A00)
-  //   InvokeLuaCallFrame               (0x00907270, FUN_00907270)
-  //   PushLuaObjectArgumentToCallFrame (0x00908940, FUN_00908940)
   void RunLuaTableMethodCallFrame(
     LuaState* const activeState,
     LuaObject& methodFunction,
@@ -1938,9 +1636,9 @@ namespace
     }
 
     if (pushNumericArg) {
-      // 0x00909D9E: `lua_pushnumber(state->m_state, (float)key)` -- the
-      // number goes on the FRAME's thread, the same one every other
-      // argument and `lua_call` use, never on the caller's wrapper.
+      // `lua_pushnumber(state->m_state, (float)key)` -- the number goes on the
+      // FRAME's thread, the same one every other argument and `lua_call` use,
+      // never on the caller's wrapper.
       lua_pushnumber(frame.m_state->m_state, numericArg);
       ++frame.m_numArgs;
     }
@@ -1956,13 +1654,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00909CE0 (FUN_00909CE0, LuaPlus::LuaObject::Insert)
- *
- * What it does:
- * Runs `table.insert(this, key, obj)` by constructing one Lua call-frame
- * view (FUN_00909A00) over the resolved `table.insert` function, pushing
- * `this`, the numeric key, and the value `obj` as arguments onto it,
- * invoking the frame, and restoring the original Lua stack top.
+ * Runs `table.insert(this, key, obj)` by constructing one Lua call-frame view over the resolved `table.insert`
+ * function, pushing `this`, the numeric key, and the value `obj` as arguments onto it, invoking the frame.
  */
 void LuaObject::Insert(
   const int32_t key,
@@ -1970,7 +1663,7 @@ void LuaObject::Insert(
 ) const
 {
   if (m_state != obj.m_state) {
-    throw LuaAssertion("m_state == obj.m_state");
+    throw LuaAssertion("obj.m_state == m_state");
   }
 
   LuaState* const activeState = m_state->GetActiveState();
@@ -1990,22 +1683,15 @@ void LuaObject::Insert(
 }
 
 /**
- * Address: 0x00909AF0 (FUN_00909AF0, LuaPlus::LuaObject::Insert)
- *
- * What it does:
- * Runs `table.insert(this, obj)` (no explicit index -- appends at the end)
- * by constructing one Lua call-frame view (FUN_00909A00) over the resolved
- * `table.insert` function, pushing `this` and the value `obj` as arguments
- * onto it, invoking the frame, and restoring the original Lua stack top.
- * Same shape as the two-argument overload above with the numeric-key push
- * omitted.
+ * Runs `table.insert(this, obj)` (no explicit index -- appends at the end) by constructing one Lua call-frame view over
+ * the resolved `table.insert` function, pushing `this` and the value `obj` as arguments onto it, invoking the frame.
  */
 void LuaObject::Insert(
   const LuaObject& obj
 ) const
 {
   if (m_state != obj.m_state) {
-    throw LuaAssertion("m_state == obj.m_state");
+    throw LuaAssertion("obj.m_state == m_state");
   }
 
   LuaState* const activeState = m_state->GetActiveState();
@@ -2025,13 +1711,8 @@ void LuaObject::Insert(
 }
 
 /**
- * Address: 0x00909EB0 (FUN_00909EB0, LuaPlus::LuaObject::Remove)
- *
- * What it does:
- * Runs `table.remove(this, index)` by constructing one Lua call-frame view
- * (FUN_00909A00) over `table.remove`, pushing `this` and the numeric index
- * as arguments, invoking the frame, and restoring the original Lua stack
- * top.
+ * Runs `table.remove(this, index)` by constructing one Lua call-frame view over `table.remove`, pushing `this` and the
+ * numeric index as arguments, invoking the frame, and restoring the original Lua stack top.
  */
 void LuaObject::Remove(
   const int32_t index
@@ -2053,12 +1734,8 @@ void LuaObject::Remove(
 }
 
 /**
- * Address: 0x0090A020 (FUN_0090A020, LuaPlus::LuaObject::Sort)
- *
- * What it does:
- * Runs `table.sort(this)` by constructing one Lua call-frame view
- * (FUN_00909A00) over `table.sort`, pushing `this` as the single argument,
- * invoking the frame, and restoring the original Lua stack top.
+ * Runs `table.sort(this)` by constructing one Lua call-frame view over `table.sort`, pushing `this` as the single
+ * argument, invoking the frame, and restoring the original Lua stack top.
  */
 void LuaObject::Sort() const
 {
@@ -2078,26 +1755,8 @@ void LuaObject::Sort() const
 }
 
 /**
- * Address: 0x10007360 (?GetByIndex@LuaObject@LuaPlus@@QBE?AV12@H@Z)
- * Address: 0x00908DF0 (FUN_00908DF0, __imp_?GetByIndex@LuaObject@LuaPlus@@QBE?AV12@H@Z)
- *
- * IDA signature:
- * LuaPlus::LuaObject *__thiscall GetByIndex(LuaObject *this, LuaObject *dest, int index);
- *
- * What it does:
- * Reads one entry out of this object's own tagged value by numeric key. The
- * lookup runs straight through `luaV_gettable` on `m_object` - the sibling of
- * `GetByObject` - and the resolved slot is bound into a fresh LuaObject on the
- * same root state.
- *
- * The Lua stack is deliberately not involved. Routing this through
- * `PushStack`/`lua_gettable` and then reading slot -1 back through a
- * `LuaStackObject` bound to `m_state` mixes two different threads: the push
- * lands on `l_G->lstate` (whichever coroutine is running) while the read
- * indexes `m_state->m_state` (the root). Inside a sim coroutine those are
- * different stacks, so every lookup returned whatever the root happened to
- * have on top - typically a stale error string. That is how class metatables
- * fetched out of `__factory_objects` turned into `TString`s.
+ * Reads one entry out of this object's own tagged value by numeric key. The lookup runs straight through
+ * `luaV_gettable` on `m_object` - the sibling of `GetByObject`.
  */
 LuaObject LuaObject::GetByIndex(
   const int32_t index
@@ -2116,16 +1775,13 @@ LuaObject LuaObject::GetByIndex(
 }
 
 /**
- * Address: 0x00908E70 (FUN_00908E70, LuaPlus::LuaObject::GetByObject)
- *
- * What it does:
  * Looks up this table using a LuaObject key and returns the raw slot value.
  */
 LuaObject LuaObject::GetByObject(
   const LuaObject& key
 ) const
 {
-  Ensure(m_state == key.m_state, "m_state == key.m_state");
+  Ensure(m_state == key.m_state, "key.m_state == m_state");
 
   lua_State* const lstate = GetActiveCState();
   Ensure(lstate != nullptr, "active lua state");
@@ -2137,9 +1793,6 @@ LuaObject LuaObject::GetByObject(
 }
 
 /**
- * Address: 0x00908EE0 (FUN_00908EE0, LuaPlus::LuaObject::GetByObject)
- *
- * What it does:
  * Looks up this table using one `LuaStackObject` key lane and returns the
  * resolved raw slot value as a bound LuaObject.
  */
@@ -2147,7 +1800,7 @@ LuaObject LuaObject::GetByObject(
   const LuaStackObject& obj
 ) const
 {
-  Ensure(m_state == obj.m_state->m_rootState, "m_state == obj.m_state->m_rootState");
+  Ensure(m_state == obj.m_state->m_rootState, "obj.m_state->m_rootState == m_state");
 
   lua_State* const lstate = GetActiveCState();
   TObject* const keyObject = luaA_index(lstate, obj.m_stackIndex);
@@ -2156,18 +1809,8 @@ LuaObject LuaObject::GetByObject(
 }
 
 /**
- * Address: 0x0090A160 (FUN_0090A160, LuaPlus::LuaObject::GetByName)
- * Mangled: ?GetByName@LuaObject@LuaPlus@@QBE?AV12@PBD@Z
- *
- * IDA signature:
- * LuaPlus::LuaObject *__userpurge LuaPlus::LuaObject::GetByName@<eax>(
- *     LuaPlus::LuaObject *this@<ecx>, LuaPlus::LuaObject *dest, const char *name);
- *
- * What it does:
- * Forwards straight to operator[](const char*), which reads the table slot
- * with luaH_get. The lookup is therefore raw: no __index metamethod runs, and
- * a key the table does not hold itself comes back nil rather than escalating
- * to whatever the module's environment chain would do with it.
+ * Forwards straight to operator[](const char*), which reads the table slot with luaH_get. The lookup is therefore raw:
+ * no __index metamethod runs.
  */
 LuaObject LuaObject::GetByName(
   const char* name
@@ -2177,8 +1820,8 @@ LuaObject LuaObject::GetByName(
 }
 
 /**
- * Engine addition (lua_FastBindings), see the declaration: `operator[](const char*)` without the
- * result object.
+ * Added in our engine implementation (lua_FastBindings), see the declaration:
+ * `operator[](const char*)` without the result object.
  */
 const TObject* LuaObject::RawSlotByName(
   const char* const name
@@ -2202,9 +1845,6 @@ const TObject* LuaObject::RawSlotByName(
 }
 
 /**
- * Address: 0x00908F60 (FUN_00908F60, LuaPlus::LuaObject::operator[])
- *
- * What it does:
  * Validates table indexing, resolves an already-interned string key from the
  * VM string table, and returns the raw table slot value.
  */
@@ -2243,9 +1883,6 @@ LuaObject LuaObject::operator[](
 }
 
 /**
- * Address: 0x00909280 (FUN_00909280, LuaPlus::LuaObject::operator[])
- *
- * What it does:
  * Validates state + table type for LuaObject-key indexing, then fetches the
  * raw keyed slot directly from Lua's table storage.
  */
@@ -2254,7 +1891,7 @@ LuaObject LuaObject::operator[](
 ) const
 {
   if (m_state != key.m_state) {
-    throw LuaAssertion("m_state == obj.m_state");
+    throw LuaAssertion("obj.m_state == m_state");
   }
 
   lua_State* const lstate = GetActiveCState();
@@ -2269,9 +1906,6 @@ LuaObject LuaObject::operator[](
 }
 
 /**
- * Address: 0x009091E0 (FUN_009091E0, LuaPlus::LuaObject::operator[])
- *
- * What it does:
  * Validates state + table type for integer indexing, then fetches the raw
  * numeric-key slot directly from Lua's table storage.
  */
@@ -2287,7 +1921,7 @@ LuaObject LuaObject::operator[](
   if (m_object.tt != LUA_TTABLE) {
     luaG_typeerror(lstate, &m_object, "index");
     if (m_object.tt != LUA_TTABLE) {
-      throw LuaAssertion("(((o)->tt) == LUA_TTABLE)");
+      throw LuaAssertion("LUA_TTABLE == (((o)->tt))");
     }
   }
 
@@ -2298,9 +1932,6 @@ LuaObject LuaObject::operator[](
 }
 
 /**
- * Address: 0x00909310 (FUN_00909310, LuaPlus::LuaObject::operator[])
- *
- * What it does:
  * Validates root-state compatibility for LuaStackObject-key indexing, then
  * resolves the stack key and fetches the raw keyed table slot.
  */
@@ -2311,7 +1942,7 @@ LuaObject LuaObject::operator[](
   const LuaState* const rootState = m_state;
   const LuaState* const keyRootState = (key.m_state != nullptr) ? key.m_state->m_rootState : nullptr;
   if (rootState != keyRootState) {
-    throw LuaAssertion("m_state == obj.m_state->m_rootState");
+    throw LuaAssertion("obj.m_state->m_rootState == m_state");
   }
 
   lua_State* const lstate = GetActiveCState();
@@ -2327,9 +1958,6 @@ LuaObject LuaObject::operator[](
 }
 
 /**
- * Address: 0x009093B0 (FUN_009093B0, LuaPlus::LuaObject::Lookup)
- *
- * What it does:
  * Traverses a dotted path and alternates string-key vs numeric-index lookup
  * based on each segment's parse result.
  */
@@ -2412,9 +2040,6 @@ int32_t LuaObject::GetN() const
 }
 
 /**
- * Address: 0x00907F50 (FUN_00907F50, LuaPlus::LuaObject::GetCount)
- *
- * What it does:
  * Pushes this object to the active Lua stack, reads Lua table length via
  * `lua_getn`, then restores stack top and returns that element count.
  */
@@ -2435,9 +2060,6 @@ int32_t LuaObject::GetCount() const
 }
 
 /**
- * Address: 0x0090A410 (FUN_0090A410, LuaPlus::LuaObject::GetTableCount)
- *
- * What it does:
  * Iterates all table entries and returns the number of key/value pairs.
  */
 int32_t LuaObject::GetTableCount() const
@@ -2452,9 +2074,6 @@ int32_t LuaObject::GetTableCount() const
 }
 
 /**
- * Address: 0x00907630 (FUN_00907630, LuaPlus::LuaObject::Register)
- *
- * What it does:
  * Creates one C closure with `tagMethod` upvalues from the Lua root-state
  * stack, then assigns it into this table object under `key`.
  */
@@ -2513,9 +2132,8 @@ namespace
   // stop everyone else's launch.
   constexpr int kScrMaxTableDepth = 256;
 
-  // The stream comes off the network (lobby data, sim callbacks, chat), so a
-  // malformed one is the sender's fault: it fails the decode like a short
-  // read (BinaryReader::PrematureEOF) does, and the caller drops it.
+  // The stream comes off the network (lobby data, sim callbacks, chat), so a malformed one is the sender's fault: it
+  // fails the decode like a short read (BinaryReader::PrematureEOF) does, and the caller drops it.
   [[noreturn]] void ThrowMalformedScrStream(
     const char* const reason
   )
@@ -2523,26 +2141,14 @@ namespace
     throw std::runtime_error(std::string("Malformed lua byte stream: ") + reason);
   }
 
-  bool ReadScrValue(LuaObject& out, LuaState* state, const gpg::BinaryReader* reader, int tablesLeft);
+  bool ReadScrValue(LuaObject& out, LuaState* state, const scfa::BinaryReader* reader, int tablesLeft);
 } // namespace
 
-/**
- * Address: 0x004D2A40 (FUN_004D2A40, Moho::SCR_FromByteStream)
- *
- * What it does:
- * Deserializes one tagged Lua payload from a binary stream and recursively
- * rebuilds nested table key/value pairs.
- *
- * A malformed stream (truncated, or a table entry whose key or value is nil
- * or whose key is NaN) throws a std::runtime_error; the shipped body called
- * gpg::Die for a nil key or value and recursed without bound, so any peer
- * could end the process. A table entry whose key or value nests deeper than
- * kScrMaxTableDepth is skipped without recursion and left out.
- */
+/** Deserializes one tagged Lua payload from a binary stream and recursively rebuilds nested table key/value pairs. */
 void LuaObject::SCR_FromByteStream(
   LuaObject& out,
   LuaState* state,
-  const gpg::BinaryReader* reader
+  const scfa::BinaryReader* reader
 )
 {
   Ensure(state != nullptr, "state");
@@ -2552,14 +2158,13 @@ void LuaObject::SCR_FromByteStream(
 }
 
 /**
- * Engine addition, not in the binary: see the declaration. The stream was
- * written by ToByteStream in this process, which recursed as deep as this
- * decode will, so the nesting cap guards nothing here.
+ * Added in our engine implementation: see the declaration. The stream was written by ToByteStream in this process,
+ * which recursed as deep as this decode will, so the nesting cap guards nothing here.
  */
 void LuaObject::SCR_FromLocalByteStream(
   LuaObject& out,
   LuaState* state,
-  const gpg::BinaryReader* reader
+  const scfa::BinaryReader* reader
 )
 {
   Ensure(state != nullptr, "state");
@@ -2571,12 +2176,11 @@ void LuaObject::SCR_FromLocalByteStream(
 namespace
 {
   /**
-   * What it does:
    * Consumes the rest of a table whose begin tag has been read, nested
    * tables included, with a counter instead of recursion.
    */
   void SkipScrTable(
-    const gpg::BinaryReader* const reader
+    const scfa::BinaryReader* const reader
   )
   {
     std::size_t openTables = 1;
@@ -2612,15 +2216,13 @@ namespace
   }
 
   /**
-   * What it does:
-   * The body of SCR_FromByteStream, one tagged value at a time;
-   * `tablesLeft` is how many more levels of table nesting may be opened.
-   * Returns false for a table past that depth, which is skipped instead.
+   * The body of SCR_FromByteStream, one tagged value at a time; `tablesLeft` is how many more levels of table nesting
+   * may be opened. Returns false for a table past that depth, which is skipped instead.
    */
   bool ReadScrValue(
     LuaObject& out,
     LuaState* const state,
-    const gpg::BinaryReader* const reader,
+    const scfa::BinaryReader* const reader,
     const int tablesLeft
   )
   {
@@ -2661,7 +2263,7 @@ namespace
       // rewinds the read window by one. Reaching for the virtual unget
       // directly instead skips that rewind, and MemBufferStream's override
       // throws unconditionally - which made every table fail to load.
-      gpg::Stream& stream = *const_cast<gpg::Stream*>(reader->stream());
+      scfa::Stream& stream = *const_cast<scfa::Stream*>(reader->stream());
       while (stream.CheckByte() != kScrTagTableEnd) {
         LuaObject key;
         const bool haveKey = ReadScrValue(key, state, reader, tablesLeft - 1);
@@ -2691,11 +2293,11 @@ namespace
       break;
     }
     case kScrTagTableEnd:
-      gpg::Warnf("Error deseralizing lua object: unexpected end-of-table marker encountered.");
+      scfa::Warnf("Failed to deserialize lua object: an unexpected end-of-table marker found.");
       result.AssignNil(state);
       break;
     default:
-      gpg::Warnf("Attempt to deserialize unknown lua data.");
+      scfa::Warnf("Unknown lua data cannot be deserialized.");
       result.AssignNil(state);
       break;
     }
@@ -2706,9 +2308,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00907C90 (FUN_00907C90, LuaPlus::LuaObject::GetBoolean)
- *
- * What it does:
  * Validates this object has a bound state, raises Lua's type-error lane for
  * non-nil/non-boolean values, and returns Lua truthiness for boolean lanes.
  */
@@ -2727,9 +2326,6 @@ bool LuaObject::GetBoolean() const
 }
 
 /**
- * Address: 0x00907A90 (FUN_00907A90, LuaPlus::LuaObject::GetString)
- *
- * What it does:
  * Validates this object has a bound state, raises Lua's type-error lane for
  * non-string values, and returns the underlying interned string buffer.
  */
@@ -2749,9 +2345,6 @@ const char* LuaObject::GetString() const
 }
 
 /**
- * Address: 0x00907410 (FUN_00907410, LuaPlus::LuaObject::ToStrLen)
- *
- * What it does:
  * Returns current string length when already string, otherwise tries Lua's
  * number-to-string conversion and returns resulting length on success.
  */
@@ -2771,9 +2364,6 @@ int32_t LuaObject::ToStrLen()
 }
 
 /**
- * Address: 0x00907380 (FUN_00907380)
- *
- * What it does:
  * Returns one integer truncation of this value when numeric/coercible,
  * otherwise returns `0`.
  */
@@ -2787,9 +2377,6 @@ int32_t LuaObject::ToInteger() const
 }
 
 /**
- * Address: 0x009073B0 (FUN_009073B0, LuaPlus::LuaObject::ToNumber)
- *
- * What it does:
  * Returns numeric payload when already numeric, otherwise attempts Lua numeric
  * coercion and returns `0` on conversion failure.
  */
@@ -2803,12 +2390,8 @@ double LuaObject::ToNumber() const
 }
 
 /**
- * Address: 0x009073E0 (FUN_009073E0, LuaPlus::LuaObject::ToString)
- *
- * What it does:
- * Returns the current interned string buffer when this object is already a
- * string, otherwise attempts in-place Lua coercion via `luaV_tostring` and
- * returns `nullptr` when conversion fails.
+ * Returns the current interned string buffer when this object is already a string, otherwise attempts in-place Lua
+ * coercion via `luaV_tostring` and returns `nullptr` when conversion fails.
  */
 const char* LuaObject::ToString() const
 {
@@ -2825,9 +2408,6 @@ const char* LuaObject::ToString() const
 }
 
 /**
- * Address: 0x00907970 (FUN_00907970, LuaPlus::LuaObject::GetNumber)
- *
- * What it does:
  * Asserts state binding, enforces numeric type, and returns numeric payload.
  */
 double LuaObject::GetNumber() const
@@ -2840,9 +2420,6 @@ double LuaObject::GetNumber() const
 }
 
 /**
- * Address: 0x00907910 (FUN_00907910, LuaPlus::LuaObject::GetInteger)
- *
- * What it does:
  * Asserts state binding, enforces numeric type, and returns int-truncated payload.
  */
 int32_t LuaObject::GetInteger() const
@@ -2871,26 +2448,15 @@ namespace
     return value.IsBoolean() || value.IsNumber() || value.IsString() || value.IsTable();
   }
 
-  bool WriteScrValue(LuaObject& value, gpg::Stream& stream, std::vector<const void*>& openTables);
+  bool WriteScrValue(LuaObject& value, scfa::Stream& stream, std::vector<const void*>& openTables);
 } // namespace
 
 /**
- * Address: 0x004D2C80 (FUN_004D2C80, ?SCR_ToByteStream@Moho@@YA_NABVLuaObject@LuaPlus@@AAVStream@gpg@@@Z)
- *
- * What it does:
- * Encodes one LuaObject value into the SCR tagged stream format and recursively
- * serializes table keys/values while warning on userdata/unsupported lanes.
- *
- * Engine addition: inside a table, an entry the format cannot carry (a
- * function or userdata key or value), a table already being written (a
- * cycle) or one nested past kScrMaxEncodeDepth is left out instead of being
- * written as nil or recursed into, and the call returns false as before. The
- * binary wrote nil there, which every decoder refuses as a table value, so the
- * whole stream became unreadable; and it recursed into cycles until the stack
- * overflowed.
+ * Encodes one LuaObject value into the SCR tagged stream format and recursively serializes table keys/values while
+ * warning on userdata/unsupported lanes.
  */
 bool LuaObject::ToByteStream(
-  gpg::Stream& stream
+  scfa::Stream& stream
 )
 {
   std::vector<const void*> openTables;
@@ -2900,13 +2466,12 @@ bool LuaObject::ToByteStream(
 namespace
 {
   /**
-   * What it does:
    * The body of LuaObject::ToByteStream; `openTables` holds the tables
    * enclosing `value`, outermost first.
    */
   bool WriteScrValue(
     LuaObject& value,
-    gpg::Stream& stream,
+    scfa::Stream& stream,
     std::vector<const void*>& openTables
   )
   {
@@ -2915,19 +2480,19 @@ namespace
 
     const auto skipEntry = [&openTables](const LuaObject& entry) {
       if (!IsScrEncodable(entry)) {
-        gpg::Warnf(
-          entry.IsUserData() ? "Attempt to serialize lua user data." : "Attempt to serialize unsupported lua value."
+        scfa::Warnf(
+          entry.IsUserData() ? "Lua user data cannot be serialized." : "Unsupported lua value cannot be serialized."
         );
         return true;
       }
       if (entry.IsTable()) {
         const void* const table = entry.m_object.value.p;
         if (std::find(openTables.begin(), openTables.end(), table) != openTables.end()) {
-          gpg::Warnf("Attempt to serialize a lua table that contains itself.");
+          scfa::Warnf("Attempt to serialize a lua table that contains itself.");
           return true;
         }
         if (openTables.size() >= kScrMaxEncodeDepth) {
-          gpg::Warnf(
+          scfa::Warnf(
             "Attempt to serialize lua tables nested more than %u deep.", static_cast<unsigned>(kScrMaxEncodeDepth)
           );
           return true;
@@ -3013,143 +2578,77 @@ namespace
     }
 
     if (value.IsUserData()) {
-      gpg::Warnf("Attempt to serialize lua user data.");
+      scfa::Warnf("Lua user data cannot be serialized.");
       typeTag = 2;
       stream.Write(typeTag);
       return false;
     }
 
-    gpg::Warnf("Attempt to serialize unsupported lua value.");
+    scfa::Warnf("Unsupported lua value cannot be serialized.");
     typeTag = 2;
     stream.Write(typeTag);
     return false;
   }
 } // namespace
 
-namespace gpg
+namespace scfa
 {
-} // namespace gpg
+} // namespace scfa
 
-/**
- * `gpg::SerSaveLoadHelper<Table>`, vtable 0x00D47030.
- *
- * Address: 0x00BEA380 (FUN_00BEA380 -- constructs the global and registers its destructor.)
- * Address: 0x00C09AF0 (FUN_00C09AF0 -- the global's destructor.)
- * Address: 0x0091FBC0 (FUN_0091FBC0 -- `Init`.)
- * Address: 0x009233A0 (FUN_009233A0 -- `Deserialize`, a forward to `MemberDeserialize`.)
- * Address: 0x00920A50 (FUN_00920A50 -- `Serialize`, a forward to `MemberSerialize`.)
- */
-struct TableSerializer : gpg::SerSaveLoadHelper<Table>
+struct TableSerializer : scfa::SerSaveLoadHelper<Table>
 {};
 
 namespace
 {
-  // Address: 0x00F8E72C -- process-global `TableSerializer` singleton.
   TableSerializer gTableSerializer;
 } // namespace
 
-/**
- * `gpg::SerSaveLoadHelper<LClosure>`, vtable 0x00D47038.
- *
- * Address: 0x00BEA490 (FUN_00BEA490 -- constructs the global and registers its destructor.)
- * Address: 0x00C09B80 (FUN_00C09B80 -- the global's destructor.)
- * Address: 0x0091FD50 (FUN_0091FD50 -- `Init`.)
- * Address: 0x00923430 (FUN_00923430 -- `Deserialize`, a forward to `MemberDeserialize`.)
- * Address: 0x00921370 (FUN_00921370 -- `Serialize`, a forward to `MemberSerialize`.)
- */
-struct LClosureSerializer : gpg::SerSaveLoadHelper<LClosure>
+struct LClosureSerializer : scfa::SerSaveLoadHelper<LClosure>
 {};
 
 namespace
 {
-  // Address: 0x00F8E768 -- process-global `LClosureSerializer` singleton.
   LClosureSerializer gLClosureSerializer;
 } // namespace
 
-/**
- * `gpg::SerSaveLoadHelper<Proto>`, vtable 0x00D47040.
- *
- * Address: 0x00BEA6B0 (FUN_00BEA6B0 -- constructs the global and registers its destructor.)
- * Address: 0x00C09CA0 (FUN_00C09CA0 -- the global's destructor.)
- * Address: 0x00920070 (FUN_00920070 -- `Init`.)
- * Address: 0x00923520 (FUN_00923520 -- `Deserialize`, a forward to `MemberDeserialize`.)
- * Address: 0x009213C0 (FUN_009213C0 -- `Serialize`, a forward to `MemberSerialize`.)
- */
-struct ProtoSerializer : gpg::SerSaveLoadHelper<Proto>
+struct ProtoSerializer : scfa::SerSaveLoadHelper<Proto>
 {};
 
 namespace
 {
-  // Address: 0x00F8E77C -- process-global `ProtoSerializer` singleton.
   ProtoSerializer gProtoSerializer;
 } // namespace
 
 /**
- * `gpg::SerSaveLoadHelper<lua_State>`, vtable 0x00D47050.
- *
- * Address: 0x00BEA7C0 (FUN_00BEA7C0 -- constructs the global and registers its destructor.)
- * Address: 0x00C09D30 (FUN_00C09D30 -- the global's destructor.)
- * Address: 0x00920200 (FUN_00920200 -- `Init`.)
- * Address: 0x009235D0 (FUN_009235D0 -- `Deserialize`, a forward to `MemberDeserialize`.)
- * Address: 0x009213F0 (FUN_009213F0 -- `Serialize`, a forward to `MemberSerialize`.)
+ * `scfa::SerSaveLoadHelper<lua_State>`.
  */
-struct lua_StateSerializer : gpg::SerSaveLoadHelper<lua_State>
+struct lua_StateSerializer : scfa::SerSaveLoadHelper<lua_State>
 {};
 
 namespace
 {
-  // Address: 0x00F8EAAC -- process-global `lua_StateSerializer` singleton.
   lua_StateSerializer glua_StateSerializer;
 } // namespace
 
-/**
- * `gpg::SerSaveLoadHelper<TObject>`, vtable 0x00D47010.
- *
- * Address: 0x00BEA160 (FUN_00BEA160 -- constructs the global and registers its destructor.)
- * Address: 0x00C09DF0 (FUN_00C09DF0 -- the global's destructor.)
- * Address: 0x0091F8A0 (FUN_0091F8A0 -- `Init`.)
- * Address: 0x00923250 (FUN_00923250 -- `Deserialize`, a forward to `MemberDeserialize`.)
- * Address: 0x00921FC0 (FUN_00921FC0 -- `Serialize`, a forward to `MemberSerialize`.)
- */
-struct TObjectSerializer : gpg::SerSaveLoadHelper<TObject>
+struct TObjectSerializer : scfa::SerSaveLoadHelper<TObject>
 {};
 
 namespace
 {
-  // Address: 0x00F8E8AC -- process-global `TObjectSerializer` singleton.
   TObjectSerializer gTObjectSerializer;
 } // namespace
 
-/**
- * `gpg::SerSaveLoadHelper<Udata>`, vtable 0x00D47058.
- *
- * Address: 0x00BEA8D0 (FUN_00BEA8D0 -- constructs the global and registers its destructor.)
- * Address: 0x00C09DC0 (FUN_00C09DC0 -- the global's destructor.)
- * Address: 0x00920390 (FUN_00920390 -- `Init`.)
- * Address: 0x00923660 (FUN_00923660 -- `Deserialize`, a forward to `MemberDeserialize`.)
- * Address: 0x00920D90 (FUN_00920D90 -- `Serialize`, a forward to `MemberSerialize`.)
- */
-struct UdataSerializer : gpg::SerSaveLoadHelper<Udata>
+struct UdataSerializer : scfa::SerSaveLoadHelper<Udata>
 {};
 
 namespace
 {
-  // Address: 0x00F8E6F0 -- process-global `UdataSerializer` singleton.
   UdataSerializer gUdataSerializer;
 } // namespace
 
 namespace LuaPlus
 {
-  /**
-   * `gpg::SerSaveLoadHelper<LuaObject>`, vtable 0x00D44F5C.
-   *
-   * Address: 0x00BE9F50 (FUN_00BE9F50 -- constructs the global and registers its destructor.)
-   * Address: 0x00C098B0 (FUN_00C098B0 -- the global's destructor.)
-   * Address: 0x0090B560 (FUN_0090B560 -- `Init`.)
-   * Address: 0x0090BE70 (FUN_0090BE70 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0090BA10 (FUN_0090BA10 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct LuaObjectSerializer : gpg::SerSaveLoadHelper<LuaObject>
+  struct LuaObjectSerializer : scfa::SerSaveLoadHelper<LuaObject>
   {};
 
 #include "LuaIncrementalGcCore.inc"
@@ -3157,6 +2656,5 @@ namespace LuaPlus
 
 namespace
 {
-  // Address: 0x00F8E5AC -- process-global `LuaObjectSerializer` singleton.
   LuaPlus::LuaObjectSerializer gLuaObjectSerializer;
 } // namespace

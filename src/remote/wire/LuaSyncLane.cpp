@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "remote/wire/LuaSyncLane.h"
 
-// Engine addition, server mode: see LuaSyncLane.h.
+// Added in our engine implementation, server mode: see LuaSyncLane.h.
 
 namespace scfa::remote::wire
 {

@@ -5,15 +5,12 @@
 #include <cstdlib>
 #include <new>
 #include <typeinfo>
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using EUnitCommandQueueStatusTypeInfo = moho::EUnitCommandQueueStatusTypeInfo;
 
-  /**
-   * Address: 0x00BFEEA0 (FUN_00BFEEA0, atexit destructor of the EUnitCommandQueueStatusTypeInfo object)
-   */
   [[nodiscard]] EUnitCommandQueueStatusTypeInfo& GetEUnitCommandQueueStatusTypeInfo() noexcept
   {
     static EUnitCommandQueueStatusTypeInfo sInstance;
@@ -25,50 +22,33 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x006ED9D0 (FUN_006ED9D0, Moho::EUnitCommandQueueStatusTypeInfo::EUnitCommandQueueStatusTypeInfo)
-   *
-   * What it does:
    * Constructs the descriptor and preregisters it for `EUnitCommandQueueStatus`
    * RTTI lookup.
    */
   EUnitCommandQueueStatusTypeInfo::EUnitCommandQueueStatusTypeInfo()
-    : gpg::REnumType()
+    : scfa::REnumType()
   {
-    gpg::PreRegisterRType(typeid(EUnitCommandQueueStatus), this);
+    scfa::PreRegisterRType(typeid(EUnitCommandQueueStatus), this);
   }
 
   /**
-   * Address: 0x00BFEEA0 (FUN_00BFEEA0, Moho::EUnitCommandQueueStatusTypeInfo::dtr)
-   * Address: 0x006EDA60 (FUN_006EDA60, scalar-deleting destructor,
-   * VTABLE_CONFIRMED via `??_7EUnitCommandQueueStatusTypeInfo@Moho@@6B@`)
-   *
-   * The scalar-deleting wrapper is ordinary C++ `delete` semantics
-   * (`~EUnitCommandQueueStatusTypeInfo(); if (deleteFlag & 1) operator delete(this);`),
-   * not modeled as a separate function.
+   * The scalar-deleting wrapper is ordinary C++ `delete` semantics (`~EUnitCommandQueueStatusTypeInfo(); if (deleteFlag
+   * & 1) operator delete(this);`), not modeled as a separate function.
    */
   EUnitCommandQueueStatusTypeInfo::~EUnitCommandQueueStatusTypeInfo() = default;
 
-  /**
-   * Address: 0x006EDA50 (FUN_006EDA50, Moho::EUnitCommandQueueStatusTypeInfo::GetName)
-   */
   const char* EUnitCommandQueueStatusTypeInfo::GetName() const
   {
     return "EUnitCommandQueueStatus";
   }
 
-  /**
-   * Address: 0x006EDA30 (FUN_006EDA30, Moho::EUnitCommandQueueStatusTypeInfo::Init)
-   */
   void EUnitCommandQueueStatusTypeInfo::Init()
   {
     size_ = sizeof(EUnitCommandQueueStatus);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x00BD9260 (FUN_00BD9260, register_EUnitCommandQueueStatusTypeInfo)
-   */
   void register_EUnitCommandQueueStatusTypeInfo()
   {
     (void)GetEUnitCommandQueueStatusTypeInfo();
@@ -89,8 +69,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_EUnitCommandQueueStatusTypeInfo_05b250,
   moho::register_EUnitCommandQueueStatusTypeInfo
 )

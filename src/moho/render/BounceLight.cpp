@@ -6,11 +6,11 @@
 #include <algorithm>
 #include <cstdint>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/effects/RayTracedShadows.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/effects/RayTracedShadows.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/BounceLightShader.h"
@@ -19,7 +19,7 @@
 
 namespace moho
 {
-  // Engine addition (ren_RayBounce): see BounceLight.h.
+  // Added in our engine implementation (ren_RayBounce): see BounceLight.h.
   int ren_RayBounce = 0;
   int ren_RayBounceRays = 4;
   float ren_RayBounceRadius = 10.0f;
@@ -81,7 +81,7 @@ namespace moho
     if (ren_RayBounce <= 0) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
@@ -89,22 +89,22 @@ namespace moho
       *this = BounceLight();
       mDevice = device;
       constexpr std::uint32_t kNeeded =
-        gpg::gal::kGpuFeatureVertexPulling | gpg::gal::kGpuFeatureCompute | gpg::gal::kGpuFeatureRayQuery;
+        scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute | scfa::gal::kGpuFeatureRayQuery;
       if (BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
-        gpg::gal::GpuProgramDesc compute{};
+        scfa::gal::GpuProgramDesc compute{};
         compute.name = "BounceLight";
         compute.source = kBounceLightShaderSource;
         compute.sourceBytes = sizeof(kBounceLightShaderSource) - 1U;
         compute.computeEntry = "BounceCS";
         mCompute = device->CreateGpuProgram(compute);
 
-        gpg::gal::GpuProgramDesc composite{};
+        scfa::gal::GpuProgramDesc composite{};
         composite.name = "BounceLightComposite";
         composite.source = kBounceLightShaderSource;
         composite.sourceBytes = sizeof(kBounceLightShaderSource) - 1U;
         composite.vertexEntry = "BounceCompositeVS";
         composite.pixelEntry = "BounceCompositePS";
-        composite.blend = gpg::gal::GpuBlend::Brighten; // colour * (1 + light): lit ground keeps its hue
+        composite.blend = scfa::gal::GpuBlend::Brighten; // colour * (1 + light): lit ground keeps its hue
         composite.colorWriteMask = 0x07U;               // alpha is the glow amount and the water mask
         composite.depthTest = false;
         composite.depthWrite = false;
@@ -113,16 +113,16 @@ namespace moho
       }
       mSupported = mCompute != nullptr && mComposite != nullptr;
       if (mSupported) {
-        gpg::Logf("Bounce light: on this renderer (ren_RayBounce)");
+        scfa::Logf("Bounce light: on this renderer (ren_RayBounce)");
       }
     }
     // The ray-traced scene must be this frame's (RayScene published it: ren_RayTracedShadows traced).
-    return mSupported && gpg::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
+    return mSupported && scfa::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
   }
 
   void BounceLight::Render(
     const GeomCamera3& camera,
-    gpg::gal::RenderTarget& frame,
+    scfa::gal::RenderTarget& frame,
     const float waterLevel,
     const int x,
     const int y,
@@ -137,7 +137,7 @@ namespace moho
     const auto samplesDown = static_cast<std::uint32_t>(height + 1) / 2U;
     const std::uint32_t needed = samplesAcross * samplesDown;
     if (mTerms == nullptr || needed > mTermCapacity) {
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = "BounceLightTerms";
       desc.stride = 4U * sizeof(float);
       desc.capacity = needed;
@@ -168,10 +168,10 @@ namespace moho
     constants.params[1] = ren_RayBounceStrength;
     constants.params[2] = static_cast<float>(std::clamp(ren_RayBounceRays, 1, 16));
     constants.params[3] = std::max(ren_RayAoLift, 0.0f);
-    constants.params2[0] = gpg::gal::effects::gRayShadows.vectors[7][1];
+    constants.params2[0] = scfa::gal::effects::gRayShadows.vectors[7][1];
     constants.params2[1] = waterLevel;
 
-    gpg::gal::GpuDispatch dispatch{};
+    scfa::gal::GpuDispatch dispatch{};
     dispatch.program = mCompute.get();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
@@ -182,7 +182,7 @@ namespace moho
     dispatch.groupsY = (samplesDown + 7U) / 8U;
     mDevice->DispatchGpuProgram(dispatch);
 
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mComposite.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);

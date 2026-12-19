@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (#262): the software x87 (legacy/math/X87Soft.cpp) on any target. The x87 unit
-// itself is the reference in tools/x87-oracle/X87Oracle.cpp (x86-64); these check what needs none:
-// the double fast path equals the exact model wherever it is taken, the x87's special values,
-// and results the x87 is known to give.
+// Added in our engine implementation (#262): the software x87 (legacy/math/X87Soft.cpp) on any
+// target. The x87 unit itself is the reference in tools/x87-oracle/X87Oracle.cpp (x86-64); these
+// check what needs none: the double fast path equals the exact model wherever it is taken, the
+// x87's special values, and results the x87 is known to give.
 
 #include "legacy/math/X87Soft.h"
 
@@ -191,7 +191,6 @@ TEST(
   EXPECT_EQ(fa::x87::IntrinsicLog10(100.0f), 2.0f);
 }
 
-// Known results of the retail game's x87 code (legacy/math/X87Math.h, tests/sim_math).
 TEST(
   X87Soft,
   KnownRetailResults

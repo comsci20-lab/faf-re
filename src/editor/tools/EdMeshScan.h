@@ -50,9 +50,7 @@ namespace scfa::editor
   };
   /**
    * FAF Studio's manifest checks (meshmap.lua Check): V18 lines not understood, V19 the scenario names the manifest,
-   * V11 size, V9 the playable rectangle, V12 water, V15 the heights' order, V14 the ground over 250, V2 patches and
-   * materials, V1 the patches' SCM files, V5 textures and water files there, V13 the water triangle files' sizes, V20
-   * the totals.
+   * V11 size, V9 the playable rectangle, V12 water, V15 the heights' order, V14 the ground over 250.
    */
   [[nodiscard]] std::vector<MeshScanFinding>
   CheckMeshManifest(const edmesh::MeshMap& map, const MeshManifestFacts& facts);

@@ -15,29 +15,26 @@
 
 #include <Windows.h>
 
-#include "gpg/gal/Matrix.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/gal/Matrix.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/sim/CRandomStream.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
 
   /**
-   * Address: 0x004EABF0 (FUN_004EABF0)
-   *
-   * What it does:
    * Appends one canonical `"x"/"y"/"z"` float-field trio to the current
    * reflection type at offsets `0/4/8` and returns the `z` field handle.
    */
-  gpg::RField* RegisterXyzFloatReflectionFields(
-    gpg::RType* const typeInfo
+  scfa::RField* RegisterXyzFloatReflectionFields(
+    scfa::RType* const typeInfo
   )
   {
-    GPG_ASSERT(typeInfo != nullptr);
+    SCFA_ASSERT(typeInfo != nullptr);
     if (typeInfo == nullptr) {
       return nullptr;
     }
@@ -48,17 +45,14 @@ namespace
   }
 
   /**
-   * Address: 0x004EA910 (FUN_004EA910)
-   *
-   * What it does:
    * Appends one canonical `"x"/"y"` float-field pair to the current
    * reflection type at offsets `0/4` and returns the `y` field handle.
    */
-  gpg::RField* RegisterXyFloatReflectionFields(
-    gpg::RType* const typeInfo
+  scfa::RField* RegisterXyFloatReflectionFields(
+    scfa::RType* const typeInfo
   )
   {
-    GPG_ASSERT(typeInfo != nullptr);
+    SCFA_ASSERT(typeInfo != nullptr);
     if (typeInfo == nullptr) {
       return nullptr;
     }
@@ -68,15 +62,12 @@ namespace
   }
 
   /**
-   * Address: 0x004EE1B0 (FUN_004EE1B0, func_PointsAreSimilar)
-   *
-   * What it does:
    * Compares two 3D points component-wise and returns true when all axis deltas
    * are within one `0.001f` absolute threshold.
    */
   [[nodiscard, maybe_unused]] bool PointsAreSimilarWithinEpsilon(
-    const Wm3::Vector3f& lhs,
-    const Wm3::Vector3f& rhs
+    const moho::math::Vector3f& lhs,
+    const moho::math::Vector3f& rhs
   ) noexcept
   {
     constexpr float kAxisTolerance = 0.001f;
@@ -88,10 +79,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00BC32A0 (FUN_00BC32A0, dynamic initializer for `math_GlobalRandomStream`)
-   * Address: 0x00BEE670 (FUN_00BEE670, dynamic atexit destructor for `math_GlobalRandomStream`)
-   *
-   * What it does:
    * Seeds the process-global random stream from `_time64(0) ^ GetTickCount()`
    * entropy; the seeding constructor also clears the cached gaussian pair.
    */
@@ -99,18 +86,11 @@ namespace moho
     static_cast<std::uint32_t>(std::time(nullptr)) ^ static_cast<std::uint32_t>(::GetTickCount())
   );
 
-  /**
-   * Address: 0x00BC32E0 (FUN_00BC32E0, dynamic initializer for `math_GlobalRandomMutex`)
-   * Address: 0x00BEE680 (FUN_00BEE680, dynamic atexit destructor for `math_GlobalRandomMutex`)
-   */
   std::mutex math_GlobalRandomMutex;
 
   VMatrix4 VMatrix4::NaN{};
 
   /**
-   * Address: 0x007A6460 (FUN_007A6460, sub_7A6460)
-   *
-   * What it does:
    * Returns one process-global random sample in `[0, scale)` using the
    * shared MT stream.
    */
@@ -124,9 +104,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00514BC0 (FUN_00514BC0, func_RandomFloatSafe)
-   *
-   * What it does:
    * Returns one process-global random sample in `[0, 1)` using the shared
    * MT stream under `math_GlobalRandomMutex`.
    */
@@ -138,9 +115,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007A64B0 (FUN_007A64B0, func_DRand)
-   *
-   * What it does:
    * Returns one process-global random sample in `[minValue, maxValue)` using
    * the shared MT stream.
    */
@@ -155,12 +129,9 @@ namespace moho
   }
 
   /**
-   * Address: 0x004EB590 (FUN_004EB590, func_EulerToQuaternion)
-   *
-   * What it does:
    * Converts Euler roll/pitch/yaw lanes into one quaternion orientation.
    */
-  Wm3::Quaternionf EulerToQuaternion(
+  moho::math::Quaternionf EulerToQuaternion(
     const VEulers3& orientation
   )
   {
@@ -175,33 +146,27 @@ namespace moho
     const float yawCos = fa::cos(halfYaw);
     const float yawSin = fa::sin(halfYaw);
 
-    // 0x004EB5EF..0x004EB711 composes yaw about Y, pitch about X,
     // then roll about Z. Preserve the two quaternion products instead of
     // rearranging their terms into an Euler formula for different axes.
-    const Wm3::Quaternionf yawRotation{yawCos, 0.0f, yawSin, 0.0f};
-    const Wm3::Quaternionf pitchRotation{pitchCos, pitchSin, 0.0f, 0.0f};
-    const Wm3::Quaternionf rollRotation{rollCos, 0.0f, 0.0f, rollSin};
+    const moho::math::Quaternionf yawRotation{yawCos, 0.0f, yawSin, 0.0f};
+    const moho::math::Quaternionf pitchRotation{pitchCos, pitchSin, 0.0f, 0.0f};
+    const moho::math::Quaternionf rollRotation{rollCos, 0.0f, 0.0f, rollSin};
     return MultiplyQuat(MultiplyQuat(yawRotation, pitchRotation), rollRotation);
   }
 
   /**
-   * Address: 0x004EC590 (FUN_004EC590, Moho::VAxes3::VAxes3)
-   *
-   * What it does:
    * Expands quaternion lanes into a 3x3 orthonormal basis.
    */
   VAxes3::VAxes3(
-    const Wm3::Quaternionf& orientation
+    const moho::math::Quaternionf& orientation
   )
   {
     // The three rows of the rotation matrix the quaternion denotes - exactly
-    // `VMatrix4::Set`'s rotation block (0x004EE980), r[0]->vX, r[1]->vY,
-    // r[2]->vZ, which is the consistency check that both are right.
+    // `VMatrix4::Set`'s rotation block, r[0]->vX, r[1]->vY, r[2]->vZ, which is
+    // the consistency check that both are right.
     //
     // This was previously written one lane out of step, with `.x` as the
-    // scalar. The tell is `ww` appearing in two diagonals: under the binary's
-    // scalar-first layout the scalar lane never appears in a diagonal term at
-    // all (see `QuatToMatrix`, 0x00452FD0).
+    // scalar.
     const float twoW = orientation.w * 2.0f;
     const float twoX = orientation.x * 2.0f;
     const float twoY = orientation.y * 2.0f;
@@ -213,9 +178,6 @@ namespace moho
     const float xw = twoW * orientation.x;
     const float wy = twoW * orientation.y;
     const float wz = twoW * orientation.z;
-    // 0x004EC5D5..0x004EC611 doubles the later lane of each mixed product, as
-    // VMatrix4::Set does: (2y)x, (2z)x, (2z)y. The other choice overflows to
-    // infinity where the binary stays finite once a lane passes FLT_MAX / 2.
     const float xy = twoY * orientation.x;
     const float xz = twoZ * orientation.x;
     const float yz = twoZ * orientation.y;
@@ -234,9 +196,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004EC6D0 (FUN_004EC6D0, ??0VAxes3@Moho@@QAE@ABVVEulers3@1@@Z)
-   *
-   * What it does:
    * Converts roll/pitch/yaw Euler lanes to quaternion and then expands that
    * quaternion into one orthonormal basis matrix.
    */
@@ -247,39 +206,29 @@ namespace moho
   {}
 
   /**
-   * Address: 0x004EC720 (FUN_004EC720, ?OrthoNormalize@VAxes3@Moho@@QAEXXZ)
-   * Mangled: ?OrthoNormalize@VAxes3@Moho@@QAEXXZ
-   *
-   * What it does:
-   * Rebuilds the basis from cross products so axes remain orthogonal and
-   * unit-length (`vX = normalize(vY x vZ)`, `vZ = normalize(vX x vY)`,
-   * `vY = vZ x vX`).
+   * Rebuilds the basis from cross products so axes remain orthogonal and unit-length (`vX = normalize(vY x vZ)`,
+   * `vZ = normalize(vX x vY)`, `vY = vZ x vX`).
    */
   void VAxes3::OrthoNormalize()
   {
     vX.x = (vZ.z * vY.y) - (vZ.y * vY.z);
     vX.y = (vZ.x * vY.z) - (vY.x * vZ.z);
     vX.z = (vY.x * vZ.y) - (vZ.x * vY.y);
-    (void)Wm3::Vector3f::Normalize(&vX);
+    (void)moho::math::Vector3f::Normalize(&vX);
 
     vZ.x = (vX.y * vY.z) - (vX.z * vY.y);
     vZ.y = (vY.x * vX.z) - (vX.x * vY.z);
     vZ.z = (vX.x * vY.y) - (vY.x * vX.y);
-    (void)Wm3::Vector3f::Normalize(&vZ);
+    (void)moho::math::Vector3f::Normalize(&vZ);
 
     vY.x = (vZ.y * vX.z) - (vZ.z * vX.y);
     vY.y = (vZ.z * vX.x) - (vZ.x * vX.z);
     vY.z = (vZ.x * vX.y) - (vZ.y * vX.x);
   }
 
-  fa::string ToString(const Wm3::Vector3f& value);
+  fa::string ToString(const moho::math::Vector3f& value);
 
   /**
-   * Address: 0x004ED000 (FUN_004ED000,
-   * ?ToString@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@ABVVAxes3@1@@Z) Mangled:
-   * ?ToString@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@ABVVAxes3@1@@Z
-   *
-   * What it does:
    * Formats one basis as `X=(...) Y=(...) Z=(...)` using the existing vector
    * lane formatter.
    */
@@ -290,13 +239,10 @@ namespace moho
     const fa::string zText = ToString(value.vZ);
     const fa::string yText = ToString(value.vY);
     const fa::string xText = ToString(value.vX);
-    return gpg::STR_Printf("X=(%s) Y=(%s) Z=(%s)", xText.c_str(), yText.c_str(), zText.c_str());
+    return scfa::STR_Printf("X=(%s) Y=(%s) Z=(%s)", xText.c_str(), yText.c_str(), zText.c_str());
   }
 
   /**
-   * Address: 0x004ECB60 (FUN_004ECB60, ??$Identity@VVAxes3@Moho@@@Moho@@YAABVVAxes3@0@XZ)
-   *
-   * What it does:
    * Returns a reference to the lazy-initialized identity `VAxes3`. The matrix
    * is latched on first call via a single-bit init guard so the constant is
    * written only once regardless of call frequency.
@@ -309,211 +255,139 @@ namespace moho
 
     if (!sInitialized) {
       sInitialized = true;
-      sIdentity.vX = Wm3::Vector3f{1.0f, 0.0f, 0.0f};
-      sIdentity.vY = Wm3::Vector3f{0.0f, 1.0f, 0.0f};
-      sIdentity.vZ = Wm3::Vector3f{0.0f, 0.0f, 1.0f};
+      sIdentity.vX = moho::math::Vector3f{1.0f, 0.0f, 0.0f};
+      sIdentity.vY = moho::math::Vector3f{0.0f, 1.0f, 0.0f};
+      sIdentity.vZ = moho::math::Vector3f{0.0f, 0.0f, 1.0f};
     }
 
     return sIdentity;
   }
 
-  /**
-   * Address: 0x004E9FB0 (FUN_004E9FB0, Moho::AxisAlignedBox3fTypeInfo::AxisAlignedBox3fTypeInfo)
-   */
   AxisAlignedBox3fTypeInfo::AxisAlignedBox3fTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(Wm3::AxisAlignedBox3f), this);
+    scfa::PreRegisterRType(typeid(moho::math::AxisAlignedBox3f), this);
   }
 
-  /**
-   * Address: 0x004EA040 (FUN_004EA040, Moho::AxisAlignedBox3fTypeInfo::dtr)
-   */
   AxisAlignedBox3fTypeInfo::~AxisAlignedBox3fTypeInfo() = default;
 
-  /**
-   * Address: 0x004EA030 (FUN_004EA030, Moho::AxisAlignedBox3fTypeInfo::GetName)
-   */
   const char* AxisAlignedBox3fTypeInfo::GetName() const
   {
     return "AxisAlignedBox3f";
   }
 
-  /**
-   * Address: 0x004EA010 (FUN_004EA010, Moho::AxisAlignedBox3fTypeInfo::Init)
-   */
   void AxisAlignedBox3fTypeInfo::Init()
   {
-    size_ = sizeof(Wm3::AxisAlignedBox3f);
-    gpg::RType::Init();
+    size_ = sizeof(moho::math::AxisAlignedBox3f);
+    scfa::RType::Init();
     AddBlueprintAxisAlignedBox3f();
     Finish();
   }
 
-  /**
-   * Address: 0x004EA200 (FUN_004EA200, Moho::Vector2iTypeInfo::Vector2iTypeInfo)
-   */
   Vector2iTypeInfo::Vector2iTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(Wm3::Vector2i), this);
+    scfa::PreRegisterRType(typeid(moho::math::Vector2i), this);
   }
 
-  /**
-   * Address: 0x004EA2B0 (FUN_004EA2B0, Moho::Vector2iTypeInfo::dtr)
-   */
   Vector2iTypeInfo::~Vector2iTypeInfo() = default;
 
-  /**
-   * Address: 0x004EA2A0 (FUN_004EA2A0, Moho::Vector2iTypeInfo::GetName)
-   */
   const char* Vector2iTypeInfo::GetName() const
   {
     return "Vector2i";
   }
 
-  /**
-   * Address: 0x004EA260 (FUN_004EA260, Moho::Vector2iTypeInfo::Init)
-   */
   void Vector2iTypeInfo::Init()
   {
     size_ = sizeof(Vector2i);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddField<int>("x", offsetof(Vector2i, x));
     AddField<int>("y", offsetof(Vector2i, y));
     Finish();
   }
 
-  /**
-   * Address: 0x004EA4C0 (FUN_004EA4C0, Moho::Vector3iTypeInfo::Vector3iTypeInfo)
-   */
   Vector3iTypeInfo::Vector3iTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(Wm3::Vector3i), this);
+    scfa::PreRegisterRType(typeid(moho::math::Vector3i), this);
   }
 
-  /**
-   * Address: 0x004EA580 (FUN_004EA580, Moho::Vector3iTypeInfo::dtr)
-   */
   Vector3iTypeInfo::~Vector3iTypeInfo() = default;
 
-  /**
-   * Address: 0x004EA570 (FUN_004EA570, Moho::Vector3iTypeInfo::GetName)
-   */
   const char* Vector3iTypeInfo::GetName() const
   {
     return "Vector3i";
   }
 
-  /**
-   * Address: 0x004EA520 (FUN_004EA520, Moho::Vector3iTypeInfo::Init)
-   */
   void Vector3iTypeInfo::Init()
   {
     size_ = sizeof(Vector3i);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddField<int>("x", offsetof(Vector3i, x));
     AddField<int>("y", offsetof(Vector3i, y));
     AddField<int>("z", offsetof(Vector3i, z));
     Finish();
   }
 
-  /**
-   * Address: 0x004EA7C0 (FUN_004EA7C0, Moho::Vector2fTypeInfo::Vector2fTypeInfo)
-   */
   Vector2fTypeInfo::Vector2fTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(Wm3::Vector2<float>), this);
+    scfa::PreRegisterRType(typeid(moho::math::Vector2<float>), this);
   }
 
-  /**
-   * Address: 0x004EA870 (FUN_004EA870, Moho::Vector2fTypeInfo::dtr)
-   */
   Vector2fTypeInfo::~Vector2fTypeInfo() = default;
 
-  /**
-   * Address: 0x004EA860 (FUN_004EA860, Moho::Vector2fTypeInfo::GetName)
-   */
   const char* Vector2fTypeInfo::GetName() const
   {
     return "Vector2f";
   }
 
-  /**
-   * Address: 0x004EA820 (FUN_004EA820, Moho::Vector2fTypeInfo::Init)
-   */
   void Vector2fTypeInfo::Init()
   {
     size_ = sizeof(Vector2f);
-    gpg::RType::Init();
+    scfa::RType::Init();
     (void)RegisterXyFloatReflectionFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x004EAA90 (FUN_004EAA90, Moho::Vector3fTypeInfo::Vector3fTypeInfo)
-   */
   Vector3fTypeInfo::Vector3fTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(Wm3::Vector3<float>), this);
+    scfa::PreRegisterRType(typeid(moho::math::Vector3<float>), this);
   }
 
-  /**
-   * Address: 0x004EAB50 (FUN_004EAB50, Moho::Vector3fTypeInfo::dtr)
-   */
   Vector3fTypeInfo::~Vector3fTypeInfo() = default;
 
-  /**
-   * Address: 0x004EAB40 (FUN_004EAB40, Moho::Vector3fTypeInfo::GetName)
-   */
   const char* Vector3fTypeInfo::GetName() const
   {
     return "Vector3f";
   }
 
-  /**
-   * Address: 0x004EAAF0 (FUN_004EAAF0, Moho::Vector3fTypeInfo::Init)
-   */
   void Vector3fTypeInfo::Init()
   {
     size_ = sizeof(Vector3f);
-    gpg::RType::Init();
+    scfa::RType::Init();
     RegisterXyzFloatReflectionFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x004EADC0 (FUN_004EADC0, Moho::Vector4fTypeInfo::Vector4fTypeInfo)
-   */
   Vector4fTypeInfo::Vector4fTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(Vector4f), this);
+    scfa::PreRegisterRType(typeid(Vector4f), this);
   }
 
-  /**
-   * Address: 0x004EAE90 (FUN_004EAE90, Moho::Vector4fTypeInfo::dtr)
-   */
   Vector4fTypeInfo::~Vector4fTypeInfo() = default;
 
-  /**
-   * Address: 0x004EAE80 (FUN_004EAE80, Moho::Vector4fTypeInfo::GetName)
-   */
   const char* Vector4fTypeInfo::GetName() const
   {
     return "Vector4f";
   }
 
-  /**
-   * Address: 0x004EAE20 (FUN_004EAE20, Moho::Vector4fTypeInfo::Init)
-   */
   void Vector4fTypeInfo::Init()
   {
     size_ = sizeof(Vector4f);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddField<float>("x", offsetof(Vector4f, x));
     AddField<float>("y", offsetof(Vector4f, y));
     AddField<float>("z", offsetof(Vector4f, z));
@@ -521,35 +395,23 @@ namespace moho
     Finish();
   }
 
-  /**
-   * Address: 0x004EB120 (FUN_004EB120, Moho::QuaternionfTypeInfo::QuaternionfTypeInfo)
-   */
   QuaternionfTypeInfo::QuaternionfTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(Wm3::Quaternion<float>), this);
+    scfa::PreRegisterRType(typeid(moho::math::Quaternion<float>), this);
   }
 
-  /**
-   * Address: 0x004EB1F0 (FUN_004EB1F0, Moho::QuaternionfTypeInfo::dtr)
-   */
   QuaternionfTypeInfo::~QuaternionfTypeInfo() = default;
 
-  /**
-   * Address: 0x004EB1E0 (FUN_004EB1E0, Moho::QuaternionfTypeInfo::GetName)
-   */
   const char* QuaternionfTypeInfo::GetName() const
   {
     return "Quaternionf";
   }
 
-  /**
-   * Address: 0x004EB180 (FUN_004EB180, Moho::QuaternionfTypeInfo::Init)
-   */
   void QuaternionfTypeInfo::Init()
   {
     size_ = sizeof(Quaternionf);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddField<float>("w", offsetof(Quaternionf, w));
     AddField<float>("x", offsetof(Quaternionf, x));
     AddField<float>("y", offsetof(Quaternionf, y));
@@ -557,99 +419,70 @@ namespace moho
     Finish();
   }
 
-  /**
-   * Address: 0x004EBF50 (FUN_004EBF50, Moho::VEulers3TypeInfo::VEulers3TypeInfo)
-   */
   VEulers3TypeInfo::VEulers3TypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(VEulers3), this);
+    scfa::PreRegisterRType(typeid(VEulers3), this);
   }
 
-  /**
-   * Address: 0x004EC020 (FUN_004EC020, Moho::VEulers3TypeInfo::dtr)
-   */
   VEulers3TypeInfo::~VEulers3TypeInfo() = default;
 
-  /**
-   * Address: 0x004EC010 (FUN_004EC010, Moho::VEulers3TypeInfo::GetName)
-   */
   const char* VEulers3TypeInfo::GetName() const
   {
     return "VEulers3";
   }
 
-  /**
-   * Address: 0x004EBFB0 (FUN_004EBFB0, Moho::VEulers3TypeInfo::Init)
-   */
   void VEulers3TypeInfo::Init()
   {
     size_ = sizeof(VEulers3);
-    gpg::RType::Init();
-    // Rename each field immediately, as the binary does:
-    //   gpg::RType::AddField_float(this, "r", 0)->mName = "Roll";
-    // The returned RField* points into `fields_`, so it only stays valid until
-    // the next AddField* grows that vector. Holding all three and renaming
-    // afterwards writes through two dangling pointers - and because an RField
-    // begins with mName, that write lands on the freed block's free-list link.
-    if (gpg::RField* const roll = AddField<float>("r", offsetof(VEulers3, r))) {
+    scfa::RType::Init();
+    // Rename each field immediately; The returned RField* points into
+    // `fields_`, so it only stays valid until the next AddField* grows that
+    // vector. Holding all three and renaming afterwards writes through two
+    // dangling pointers - and because an RField begins with mName, that write
+    // lands on the freed block's free-list link.
+    if (scfa::RField* const roll = AddField<float>("r", offsetof(VEulers3, r))) {
       roll->mName = "Roll";
     }
-    if (gpg::RField* const pitch = AddField<float>("p", offsetof(VEulers3, p))) {
+    if (scfa::RField* const pitch = AddField<float>("p", offsetof(VEulers3, p))) {
       pitch->mName = "Pitch";
     }
-    if (gpg::RField* const yaw = AddField<float>("y", offsetof(VEulers3, y))) {
+    if (scfa::RField* const yaw = AddField<float>("y", offsetof(VEulers3, y))) {
       yaw->mName = "Yaw";
     }
     Finish();
   }
 
-  /**
-   * Address: 0x004EC360 (FUN_004EC360, Moho::VAxes3TypeInfo::VAxes3TypeInfo)
-   */
   VAxes3TypeInfo::VAxes3TypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(VAxes3), this);
+    scfa::PreRegisterRType(typeid(VAxes3), this);
   }
 
-  /**
-   * Address: 0x004EC410 (FUN_004EC410, Moho::VAxes3TypeInfo::dtr)
-   */
   VAxes3TypeInfo::~VAxes3TypeInfo() = default;
 
-  /**
-   * Address: 0x004EC400 (FUN_004EC400, Moho::VAxes3TypeInfo::GetName)
-   */
   const char* VAxes3TypeInfo::GetName() const
   {
     return "VAxes3";
   }
 
-  /**
-   * Address: 0x004EC3C0 (FUN_004EC3C0, Moho::VAxes3TypeInfo::Init)
-   */
   void VAxes3TypeInfo::Init()
   {
     size_ = sizeof(VAxes3);
-    gpg::RType::Init();
-    AddField<Wm3::Vector3f>("vX", offsetof(VAxes3, vX));
-    AddField<Wm3::Vector3f>("vY", offsetof(VAxes3, vY));
-    AddField<Wm3::Vector3f>("vZ", offsetof(VAxes3, vZ));
+    scfa::RType::Init();
+    AddField<moho::math::Vector3f>("vX", offsetof(VAxes3, vX));
+    AddField<moho::math::Vector3f>("vY", offsetof(VAxes3, vY));
+    AddField<moho::math::Vector3f>("vZ", offsetof(VAxes3, vZ));
     Finish();
   }
 
   /**
-   * Address: 0x004ECBD0 (FUN_004ECBD0, Moho::VEC_LookAt)
-   *
-   * What it does:
    * Builds one orthonormal basis from a reference up vector and a forward
-   * vector, normalizing forward first and falling back to the binary's
-   * alternate right-axis lane when the cross product collapses.
+   * vector.
    */
   void VEC_LookAt(
-    const Wm3::Vector3f& up,
-    const Wm3::Vector3f& forwardInput,
+    const moho::math::Vector3f& up,
+    const moho::math::Vector3f& forwardInput,
     VAxes3* const axes
   )
   {
@@ -673,14 +506,13 @@ namespace moho
     const float rightX = (up.y * forwardZ) - (up.z * forwardY);
     const float rightY = (up.z * forwardX) - (up.x * forwardZ);
     const float rightZ = (up.x * forwardY) - (up.y * forwardX);
-    // 0x004ECCA0..0x004ECCB9 sums the squared lanes as (y + z) + x.
     const float rightLengthSq = ((rightY * rightY) + (rightZ * rightZ)) + (rightX * rightX);
     float basisX = std::numeric_limits<float>::max();
     float basisY = std::numeric_limits<float>::max();
     float basisZ = std::numeric_limits<float>::max();
     if (rightLengthSq > 0.0f) {
-      // 0x004ECCDE..0x004ECD12: the length is the square root of that same
-      // sum, and the `1/len` reciprocal multiplies each lane.
+      // The length is the square root of that same sum, and the `1/len`
+      // reciprocal multiplies each lane.
       const float rightLength = std::sqrtf(rightLengthSq);
       if (rightLength != 0.0f) {
         const float reciprocalRightLength = 1.0f / rightLength;
@@ -689,15 +521,15 @@ namespace moho
         basisZ = rightZ * reciprocalRightLength;
       }
     } else {
-      // 0x004ECD2A..0x004ECD85: up collinear with forward. The alternate right
-      // axis goes through NormalizeVectorInto (0x0044F7E0), which sums
-      // (x + y) + z and yields zero (not FLT_MAX) for a zero or NaN length.
-      const Wm3::Vector3f fallbackRight{
+      // Up collinear with forward. The alternate right axis goes through
+      // NormalizeVectorInto, which sums (x + y) + z and yields zero (not
+      // FLT_MAX) for a zero or NaN length.
+      const moho::math::Vector3f fallbackRight{
         (forwardZ * forwardZ) - ((-0.0f - forwardX) * forwardY),
         ((-0.0f - forwardX) * forwardX) - (forwardY * forwardZ),
         (forwardY * forwardY) - (forwardZ * forwardX),
       };
-      Wm3::Vector3f basis{};
+      moho::math::Vector3f basis{};
       (void)NormalizeVectorInto(&basis, fallbackRight);
       basisX = basis.x;
       basisY = basis.y;
@@ -715,46 +547,31 @@ namespace moho
     axes->vZ.z = forwardZ;
   }
 
-  /**
-   * Address: 0x004F00E0 (FUN_004F00E0, Moho::VMatrix4TypeInfo::VMatrix4TypeInfo)
-   */
   VMatrix4TypeInfo::VMatrix4TypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(VMatrix4), this);
+    scfa::PreRegisterRType(typeid(VMatrix4), this);
   }
 
-  /**
-   * Address: 0x004F0170 (FUN_004F0170, Moho::VMatrix4TypeInfo::dtr)
-   */
   VMatrix4TypeInfo::~VMatrix4TypeInfo() = default;
 
-  /**
-   * Address: 0x004F0160 (FUN_004F0160, Moho::VMatrix4TypeInfo::GetName)
-   */
   const char* VMatrix4TypeInfo::GetName() const
   {
     return "VMatrix4";
   }
 
-  /**
-   * Address: 0x004F0140 (FUN_004F0140, Moho::VMatrix4TypeInfo::Init)
-   */
   void VMatrix4TypeInfo::Init()
   {
     size_ = sizeof(VMatrix4);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x004F0390 (FUN_004F0390, Moho::VMatrix4::MemberDeserialize)
-   */
   void VMatrix4::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (archive == nullptr) {
       return;
     }
@@ -767,14 +584,11 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x004F03D0 (FUN_004F03D0, Moho::VMatrix4::MemberSerialize)
-   */
   void VMatrix4::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (archive == nullptr) {
       return;
     }
@@ -788,35 +602,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x004EE980 (FUN_004EE980, Moho::VMatrix4::Set)
-   *
-   * What it does:
-   * Expands quaternion lanes into the matrix 3x3 rotation block and writes
-   * translation into row 3 with homogeneous w set to 1.
-   *
-   * Ordinary scalar-first quaternion: `.w` is the scalar, `(.x,.y,.z)` the
-   * imaginary lanes. The binary loads `[ecx+0]=w, [ecx+4]=x, [ecx+8]=y,
-   * [ecx+0Ch]=z`, pre-doubles all four (0x004EE99E..0x004EE9B3) and forms
-   * only the nine cross terms below - there is **no `ww` term anywhere in the
-   * function**, which is what fixes `.w` as the scalar lane. Stores:
-   *
-   *   [eax+00] 1-(zz+yy)  [eax+04] wz+xy    [eax+08] xz-wy    [eax+0C] 0
-   *   [eax+10] xy-wz      [eax+14] 1-(zz+xx)[eax+18] yz+xw    [eax+1C] 0
-   *   [eax+20] wy+xz      [eax+24] yz-xw    [eax+28] 1-(yy+xx)[eax+2C] 0
-   *   [eax+30..38] vec    [eax+3C] 1.0
-   *
-   * This is exactly the transpose of `Moho::QuatToMatrix` (0x00452FD0) - the
-   * row-vector form against that helper's column-vector form - which is the
-   * consistency check that both are recovered correctly. A prior revision
-   * wrote both in an scalar-first form, complete with a `ww2` term this
-   * function never computes.
-   *
-   * Float addition does not associate, so the diagonal sums keep the binary's
-   * operand order (`zz+yy`, `zz+xx`, `yy+xx`), as do the off-diagonal pairs.
+   * Expands quaternion lanes into the matrix 3x3 rotation block and writes translation into row 3 with homogeneous w
+   * set to 1. Ordinary scalar-first quaternion: `.w` is the scalar, `(.x,.y,.z)` the imaginary lanes.
    */
   void VMatrix4::Set(
-    const Wm3::Quaternionf& quat,
-    const Wm3::Vector3f& vec
+    const moho::math::Quaternionf& quat,
+    const moho::math::Vector3f& vec
   )
   {
     const float twoX = quat.x * 2.0f;
@@ -853,9 +644,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004EE710 (FUN_004EE710, ?VEC_Mul4x3@Moho@@YAXAAUVMatrix4@1@ABU21@1@Z)
-   *
-   * What it does:
    * Computes one affine 4x3 matrix composition (`rhs * lhs`) and writes x/y/z
    * lanes for all rows into `out`.
    */
@@ -895,90 +683,51 @@ namespace moho
     out.r[3].z = ((rhs.r[3].z * lhs22) + (rhs.r[3].y * lhs12) + (rhs.r[3].x * lhs02)) + lhs32;
   }
 
-  /**
-   * Address: 0x00BC6C40 (FUN_00BC6C40, register_AxisAlignedBox3fTypeInfo)
-   * Address: 0x00BF11D0 (FUN_00BF11D0, atexit destructor of the AxisAlignedBox3fTypeInfo object)
-   */
   void register_AxisAlignedBox3fTypeInfo()
   {
     static AxisAlignedBox3fTypeInfo sInstance;
   }
 
-  /**
-   * Address: 0x00BC6CA0 (FUN_00BC6CA0, register_Vector2iTypeInfo)
-   * Address: 0x00BF1260 (FUN_00BF1260, atexit destructor of the Vector2iTypeInfo object)
-   */
   void register_Vector2iTypeInfo()
   {
     static Vector2iTypeInfo sInstance;
   }
 
-  /**
-   * Address: 0x00BC6D00 (FUN_00BC6D00, register_Vector3iTypeInfo)
-   * Address: 0x00BF12F0 (FUN_00BF12F0, atexit destructor of the Vector3iTypeInfo object)
-   */
   void register_Vector3iTypeInfo()
   {
     static Vector3iTypeInfo sInstance;
   }
 
-  /**
-   * Address: 0x00BC6D60 (FUN_00BC6D60, register_Vector2fTypeInfo)
-   * Address: 0x00BF1380 (FUN_00BF1380, atexit destructor of the Vector2fTypeInfo object)
-   */
   void register_Vector2fTypeInfo()
   {
     static Vector2fTypeInfo sInstance;
   }
 
-  /**
-   * Address: 0x00BC6DC0 (FUN_00BC6DC0, register_Vector3fTypeInfo)
-   * Address: 0x00BF1410 (FUN_00BF1410, atexit destructor of the Vector3fTypeInfo object)
-   */
   void register_Vector3fTypeInfo()
   {
     static Vector3fTypeInfo sInstance;
   }
 
-  /**
-   * Address: 0x00BC6E20 (FUN_00BC6E20, register_Vector4fTypeInfo)
-   * Address: 0x00BF14A0 (FUN_00BF14A0, atexit destructor of the Vector4fTypeInfo object)
-   */
   void register_Vector4fTypeInfo()
   {
     static Vector4fTypeInfo sInstance;
   }
 
-  /**
-   * Address: 0x00BC6E80 (FUN_00BC6E80, register_QuaternionfTypeInfo)
-   * Address: 0x00BF1530 (FUN_00BF1530, atexit destructor of the QuaternionfTypeInfo object)
-   */
   void register_QuaternionfTypeInfo()
   {
     static QuaternionfTypeInfo sInstance;
   }
 
-  /**
-   * Address: 0x00BC6EE0 (FUN_00BC6EE0, register_VEulers3TypeInfo)
-   * Address: 0x00BF15C0 (FUN_00BF15C0, atexit destructor of the VEulers3TypeInfo object)
-   */
   void register_VEulers3TypeInfo()
   {
     static VEulers3TypeInfo sInstance;
   }
 
-  /**
-   * Address: 0x00BC6F40 (FUN_00BC6F40, register_VAxes3TypeInfo)
-   * Address: 0x00BF1650 (FUN_00BF1650, atexit destructor of the VAxes3TypeInfo object)
-   */
   void register_VAxes3TypeInfo()
   {
     static VAxes3TypeInfo sInstance;
   }
 
-  /**
-   * Address: 0x00BC7000 (FUN_00BC7000, register_VMatrix4NaN)
-   */
   void register_VMatrix4NaN()
   {
     const float nanValue = std::numeric_limits<float>::quiet_NaN();
@@ -990,10 +739,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00BC7090 (FUN_00BC7090, register_VMatrix4TypeInfo)
-   * Address: 0x00BF16E0 (FUN_00BF16E0, atexit destructor of the VMatrix4TypeInfo object)
-   */
   void register_VMatrix4TypeInfo()
   {
     static VMatrix4TypeInfo sInstance;
@@ -1024,150 +769,116 @@ namespace
   [[maybe_unused]] MathReflectionBootstrap gMathReflectionBootstrap;
 } // namespace
 
-// global_mode_sse2, global_compat_flag and SetSse2Mode (func_SetSSE2,
-// 0x00A8ECD3) are defined in legacy/math/X87Math.cpp, next to the helpers that
-// read the lane.
-
-// CRT `ceil` (0x00A840A0) and its x87 fallback (0x00A9AC84) belong to the
-// binary's statically linked CRT; this build gets `ceil` from the DLL CRT.
+// global_mode_sse2, global_compat_flag and SetSse2Mode (func_SetSSE2) are
+// defined in legacy/math/X87Math.cpp, next to the helpers that read the lane.
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_AxisAlignedBox3fTypeInfo_e3917f,
   moho::register_AxisAlignedBox3fTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_Vector2iTypeInfo_e3917f,
   moho::register_Vector2iTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_Vector3iTypeInfo_e3917f,
   moho::register_Vector3iTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_Vector2fTypeInfo_e3917f,
   moho::register_Vector2fTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_Vector3fTypeInfo_e3917f,
   moho::register_Vector3fTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_Vector4fTypeInfo_e3917f,
   moho::register_Vector4fTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_QuaternionfTypeInfo_e3917f,
   moho::register_QuaternionfTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_VEulers3TypeInfo_e3917f,
   moho::register_VEulers3TypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_VAxes3TypeInfo_e3917f,
   moho::register_VAxes3TypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_VMatrix4TypeInfo_e3917f,
   moho::register_VMatrix4TypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<VMatrix4>`, vtable 0x00E0BF3C.
-   *
-   * Address: 0x00BC70B0 (FUN_00BC70B0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1740 (FUN_00BF1740 -- the global's destructor.)
-   * Address: 0x004F0270 (FUN_004F0270 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004F02A0 (FUN_004F02A0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004F0300 (FUN_004F0300 -- `Init`.)
-   * Address: 0x004F0220 (FUN_004F0220 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x004F0230 (FUN_004F0230 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct VMatrix4Serializer : gpg::SerSaveLoadHelper<VMatrix4>
+  struct VMatrix4Serializer : scfa::SerSaveLoadHelper<VMatrix4>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A9A14 -- process-global `VMatrix4Serializer` singleton.
   moho::VMatrix4Serializer gVMatrix4Serializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x004EE050 (FUN_004EE050, Moho::VAxes3Serializer::Deserialize)
-   */
   void VAxes3::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (archive == nullptr || static_cast<const void*>(this) == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &vX, ownerRef);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &vY, ownerRef);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &vZ, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &vX, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &vY, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &vZ, ownerRef);
   }
 
-  /**
-   * Address: 0x004EE100 (FUN_004EE100, Moho::VAxes3Serializer::Serialize)
-   */
   void VAxes3::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (archive == nullptr || static_cast<const void*>(this) == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &vX, ownerRef);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &vY, ownerRef);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &vZ, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &vX, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &vY, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &vZ, ownerRef);
   }
 } // namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<VAxes3>`, vtable 0x00E0BEF0.
-   *
-   * Address: 0x00BC6F60 (FUN_00BC6F60 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF16B0 (FUN_00BF16B0 -- the global's destructor.)
-   * Address: 0x004EC530 (FUN_004EC530 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004EC560 (FUN_004EC560 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004ED640 (FUN_004ED640 -- `Init`.)
-   * Address: 0x004EC4E0 (FUN_004EC4E0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x004EC4F0 (FUN_004EC4F0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct VAxes3Serializer : gpg::SerSaveLoadHelper<VAxes3>
+  struct VAxes3Serializer : scfa::SerSaveLoadHelper<VAxes3>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A992C -- process-global `VAxes3Serializer` singleton.
   moho::VAxes3Serializer gVAxes3Serializer;
 } // namespace
 
-namespace Wm3
+namespace moho::math
 {
   /**
-   * What it does:
-   * Reads `x`, `y`. Inlined into `gpg::SerSaveLoadHelper<Wm3::Vector2i>::Deserialize` 0x004EA370.
+   * Reads `x`, `y`. Inlined into
+   * `scfa::SerSaveLoadHelper<moho::math::Vector2i>::Deserialize`.
    */
   template <>
   void IVector2<int>::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     archive->ReadInt(&x);
@@ -1175,12 +886,12 @@ namespace Wm3
   }
 
   /**
-   * What it does:
-   * Writes `x`, `y`. Inlined into `gpg::SerSaveLoadHelper<Wm3::Vector2i>::Serialize` 0x004EA3A0.
+   * Writes `x`, `y`. Inlined into
+   * `scfa::SerSaveLoadHelper<moho::math::Vector2i>::Serialize`.
    */
   template <>
   void IVector2<int>::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteInt(x);
@@ -1188,12 +899,12 @@ namespace Wm3
   }
 
   /**
-   * What it does:
-   * Reads `x`, `y`, `z`. Inlined into `gpg::SerSaveLoadHelper<Wm3::Vector3i>::Deserialize` 0x004EA650.
+   * Reads `x`, `y`, `z`. Inlined into
+   * `scfa::SerSaveLoadHelper<moho::math::Vector3i>::Deserialize`.
    */
   template <>
   void IVector3<int>::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     archive->ReadInt(&x);
@@ -1202,12 +913,12 @@ namespace Wm3
   }
 
   /**
-   * What it does:
-   * Writes `x`, `y`, `z`. Inlined into `gpg::SerSaveLoadHelper<Wm3::Vector3i>::Serialize` 0x004EA690.
+   * Writes `x`, `y`, `z`. Inlined into
+   * `scfa::SerSaveLoadHelper<moho::math::Vector3i>::Serialize`.
    */
   template <>
   void IVector3<int>::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteInt(x);
@@ -1216,12 +927,12 @@ namespace Wm3
   }
 
   /**
-   * What it does:
-   * Reads `x`, `y`. Inlined into `gpg::SerSaveLoadHelper<Wm3::Vector2f>::Deserialize` 0x004EA930.
+   * Reads `x`, `y`. Inlined into
+   * `scfa::SerSaveLoadHelper<moho::math::Vector2f>::Deserialize`.
    */
   template <>
   void Vector2<float>::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     archive->ReadFloat(&x);
@@ -1229,12 +940,12 @@ namespace Wm3
   }
 
   /**
-   * What it does:
-   * Writes `x`, `y`. Inlined into `gpg::SerSaveLoadHelper<Wm3::Vector2f>::Serialize` 0x004EA960.
+   * Writes `x`, `y`. Inlined into
+   * `scfa::SerSaveLoadHelper<moho::math::Vector2f>::Serialize`.
    */
   template <>
   void Vector2<float>::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteFloat(x);
@@ -1242,12 +953,12 @@ namespace Wm3
   }
 
   /**
-   * What it does:
-   * Reads `x`, `y`, `z`. Inlined into `gpg::SerSaveLoadHelper<Wm3::Vector3f>::Deserialize` 0x004EAC20.
+   * Reads `x`, `y`, `z`. Inlined into
+   * `scfa::SerSaveLoadHelper<moho::math::Vector3f>::Deserialize`.
    */
   template <>
   void Vector3<float>::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     archive->ReadFloat(&x);
@@ -1256,12 +967,12 @@ namespace Wm3
   }
 
   /**
-   * What it does:
-   * Writes `x`, `y`, `z`. Inlined into `gpg::SerSaveLoadHelper<Wm3::Vector3f>::Serialize` 0x004EAC60.
+   * Writes `x`, `y`, `z`. Inlined into
+   * `scfa::SerSaveLoadHelper<moho::math::Vector3f>::Serialize`.
    */
   template <>
   void Vector3<float>::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteFloat(x);
@@ -1270,13 +981,12 @@ namespace Wm3
   }
 
   /**
-   * What it does:
-   * Reads `x`, `y`, `z`, then `w` (+0x04, +0x08, +0x0C, +0x00). Inlined into
-   * `gpg::SerSaveLoadHelper<Wm3::Quaternionf>::Deserialize` 0x004EB2D0.
+   * Reads `x`, `y`, `z`, then `w`. Inlined into
+   * `scfa::SerSaveLoadHelper<moho::math::Quaternionf>::Deserialize`.
    */
   template <>
   void Quaternion<float>::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     archive->ReadFloat(&x);
@@ -1286,13 +996,12 @@ namespace Wm3
   }
 
   /**
-   * What it does:
    * Writes `x`, `y`, `z`, then `w`. Inlined into
-   * `gpg::SerSaveLoadHelper<Wm3::Quaternionf>::Serialize` 0x004EB310.
+   * `scfa::SerSaveLoadHelper<moho::math::Quaternionf>::Serialize`.
    */
   template <>
   void Quaternion<float>::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteFloat(x);
@@ -1300,12 +1009,12 @@ namespace Wm3
     archive->WriteFloat(z);
     archive->WriteFloat(w);
   }
-} // namespace Wm3
+} // namespace moho::math
 
 namespace moho
 {
   void Vector4f::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     archive->ReadFloat(&x);
@@ -1315,7 +1024,7 @@ namespace moho
   }
 
   void Vector4f::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteFloat(x);
@@ -1325,7 +1034,7 @@ namespace moho
   }
 
   void VEulers3::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     archive->ReadFloat(&r);
@@ -1334,7 +1043,7 @@ namespace moho
   }
 
   void VEulers3::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteFloat(r);
@@ -1343,17 +1052,14 @@ namespace moho
   }
 } // namespace moho
 
-namespace Wm3
+namespace moho::math
 {
   /**
-   * Address: 0x004EDB60 (FUN_004EDB60, Wm3::AxisAlignedBox3f::MemberDeserialize)
-   *
-   * What it does:
    * Loads `Min` and `Max` vector lanes in archive order.
    */
   template <>
   void AxisAlignedBox3<float>::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     archive->ReadFloat(&Min.x);
@@ -1365,14 +1071,11 @@ namespace Wm3
   }
 
   /**
-   * Address: 0x004EDBB0 (FUN_004EDBB0, Wm3::AxisAlignedBox3f::MemberSerialize)
-   *
-   * What it does:
    * Stores `Min` and `Max` vector lanes in archive order.
    */
   template <>
   void AxisAlignedBox3<float>::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteFloat(Min.x);
@@ -1382,188 +1085,110 @@ namespace Wm3
     archive->WriteFloat(Max.y);
     archive->WriteFloat(Max.z);
   }
-} // namespace Wm3
+} // namespace moho::math
 
 namespace moho
 {
   /**
-   * `gpg::SerSaveLoadHelper<Wm3::AxisAlignedBox3f>`, vtable 0x00E0BCF0.
-   *
-   * Address: 0x00BC6C60 (FUN_00BC6C60 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1230 (FUN_00BF1230 -- the global's destructor.)
-   * Address: 0x004EA1A0 (FUN_004EA1A0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004EA1D0 (FUN_004EA1D0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004ED140 (FUN_004ED140 -- `Init`.)
-   * Address: 0x004EA140 (FUN_004EA140 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x004EA150 (FUN_004EA150 -- `Serialize`, a forward to `MemberSerialize`.)
+   * `scfa::SerSaveLoadHelper<moho::math::AxisAlignedBox3f>`.
    */
-  struct AxisAlignedBox3fSerializer : gpg::SerSaveLoadHelper<Wm3::AxisAlignedBox3f>
+  struct AxisAlignedBox3fSerializer : scfa::SerSaveLoadHelper<moho::math::AxisAlignedBox3f>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A96D4 -- process-global `AxisAlignedBox3fSerializer` singleton.
   moho::AxisAlignedBox3fSerializer gAxisAlignedBox3fSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * `gpg::SerSaveLoadHelper<Wm3::Vector2i>`, vtable 0x00E0BD30.
-   *
-   * Address: 0x00BC6CC0 (FUN_00BC6CC0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF12C0 (FUN_00BF12C0 -- the global's destructor.)
-   * Address: 0x004EA400 (FUN_004EA400 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004EA430 (FUN_004EA430 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004ED1E0 (FUN_004ED1E0 -- `Init`.)
-   * Address: 0x004EA370 (FUN_004EA370 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x004EA3A0 (FUN_004EA3A0 -- `Serialize`, `MemberSerialize` inlined.)
+   * `scfa::SerSaveLoadHelper<moho::math::Vector2i>`.
    */
-  struct Vector2iSerializer : gpg::SerSaveLoadHelper<Wm3::Vector2i>
+  struct Vector2iSerializer : scfa::SerSaveLoadHelper<moho::math::Vector2i>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A9634 -- process-global `Vector2iSerializer` singleton.
   moho::Vector2iSerializer gVector2iSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * `gpg::SerSaveLoadHelper<Wm3::Vector3i>`, vtable 0x00E0BD70.
-   *
-   * Address: 0x00BC6D20 (FUN_00BC6D20 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1350 (FUN_00BF1350 -- the global's destructor.)
-   * Address: 0x004EA700 (FUN_004EA700 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004EA730 (FUN_004EA730 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004ED280 (FUN_004ED280 -- `Init`.)
-   * Address: 0x004EA650 (FUN_004EA650 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x004EA690 (FUN_004EA690 -- `Serialize`, `MemberSerialize` inlined.)
+   * `scfa::SerSaveLoadHelper<moho::math::Vector3i>`.
    */
-  struct Vector3iSerializer : gpg::SerSaveLoadHelper<Wm3::Vector3i>
+  struct Vector3iSerializer : scfa::SerSaveLoadHelper<moho::math::Vector3i>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A9648 -- process-global `Vector3iSerializer` singleton.
   moho::Vector3iSerializer gVector3iSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * `gpg::SerSaveLoadHelper<Wm3::Vector2f>`, vtable 0x00E0BDB0.
-   *
-   * Address: 0x00BC6D80 (FUN_00BC6D80 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF13E0 (FUN_00BF13E0 -- the global's destructor.)
-   * Address: 0x004EA9C0 (FUN_004EA9C0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004EA9F0 (FUN_004EA9F0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004ED320 (FUN_004ED320 -- `Init`.)
-   * Address: 0x004EA930 (FUN_004EA930 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x004EA960 (FUN_004EA960 -- `Serialize`, `MemberSerialize` inlined.)
+   * `scfa::SerSaveLoadHelper<moho::math::Vector2f>`.
    */
-  struct Vector2fSerializer : gpg::SerSaveLoadHelper<Wm3::Vector2f>
+  struct Vector2fSerializer : scfa::SerSaveLoadHelper<moho::math::Vector2f>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A965C -- process-global `Vector2fSerializer` singleton.
   moho::Vector2fSerializer gVector2fSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * `gpg::SerSaveLoadHelper<Wm3::Vector3f>`, vtable 0x00E0BDF0.
-   *
-   * Address: 0x00BC6DE0 (FUN_00BC6DE0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1470 (FUN_00BF1470 -- the global's destructor.)
-   * Address: 0x004EACD0 (FUN_004EACD0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004EAD00 (FUN_004EAD00 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004ED3C0 (FUN_004ED3C0 -- `Init`.)
-   * Address: 0x004EAC20 (FUN_004EAC20 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x004EAC60 (FUN_004EAC60 -- `Serialize`, `MemberSerialize` inlined.)
+   * `scfa::SerSaveLoadHelper<moho::math::Vector3f>`.
    */
-  struct Vector3fSerializer : gpg::SerSaveLoadHelper<Wm3::Vector3f>
+  struct Vector3fSerializer : scfa::SerSaveLoadHelper<moho::math::Vector3f>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A97C4 -- process-global `Vector3fSerializer` singleton.
   moho::Vector3fSerializer gVector3fSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<Vector4f>`, vtable 0x00E0BE30.
-   *
-   * Address: 0x00BC6E40 (FUN_00BC6E40 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1500 (FUN_00BF1500 -- the global's destructor.)
-   * Address: 0x004EB030 (FUN_004EB030 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004EB060 (FUN_004EB060 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004ED460 (FUN_004ED460 -- `Init`.)
-   * Address: 0x004EAF70 (FUN_004EAF70 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x004EAFB0 (FUN_004EAFB0 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct Vector4fSerializer : gpg::SerSaveLoadHelper<Vector4f>
+  struct Vector4fSerializer : scfa::SerSaveLoadHelper<Vector4f>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A98B4 -- process-global `Vector4fSerializer` singleton.
   moho::Vector4fSerializer gVector4fSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * `gpg::SerSaveLoadHelper<Wm3::Quaternionf>`, vtable 0x00E0BE70.
-   *
-   * Address: 0x00BC6EA0 (FUN_00BC6EA0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1590 (FUN_00BF1590 -- the global's destructor.)
-   * Address: 0x004EB390 (FUN_004EB390 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004EB3C0 (FUN_004EB3C0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004ED500 (FUN_004ED500 -- `Init`.)
-   * Address: 0x004EB2D0 (FUN_004EB2D0 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x004EB310 (FUN_004EB310 -- `Serialize`, `MemberSerialize` inlined.)
+   * `scfa::SerSaveLoadHelper<moho::math::Quaternionf>`.
    */
-  struct QuaternionfSerializer : gpg::SerSaveLoadHelper<Wm3::Quaternionf>
+  struct QuaternionfSerializer : scfa::SerSaveLoadHelper<moho::math::Quaternionf>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A983C -- process-global `QuaternionfSerializer` singleton.
   moho::QuaternionfSerializer gQuaternionfSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<VEulers3>`, vtable 0x00E0BEB0.
-   *
-   * Address: 0x00BC6F00 (FUN_00BC6F00 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1620 (FUN_00BF1620 -- the global's destructor.)
-   * Address: 0x004EC1B0 (FUN_004EC1B0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004EC1E0 (FUN_004EC1E0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x004ED5A0 (FUN_004ED5A0 -- `Init`.)
-   * Address: 0x004EC100 (FUN_004EC100 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x004EC140 (FUN_004EC140 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct VEulers3Serializer : gpg::SerSaveLoadHelper<VEulers3>
+  struct VEulers3Serializer : scfa::SerSaveLoadHelper<VEulers3>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A974C -- process-global `VEulers3Serializer` singleton.
   moho::VEulers3Serializer gVEulers3Serializer;
 } // namespace

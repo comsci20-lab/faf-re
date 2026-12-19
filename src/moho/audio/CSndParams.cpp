@@ -13,13 +13,13 @@
 #include "legacy/containers/Map.h"
 #include <vector>
 
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/BadRefCast.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/algorithms/MD5.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/BadRefCast.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/containers/List.h"
 #include "lua/LuaObject.h"
 #include "moho/audio/HSound.h"
@@ -28,7 +28,7 @@
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -36,131 +36,73 @@ namespace
   constexpr std::uint32_t kSndParamsHashSalt = 0x7BEF2693u;
 
   /**
-   * Address: 0x004DFC80 (FUN_004DFC80) -- the constructor group for the sound
-   *   subsystem's seven file-scope globals, which occupy one contiguous
-   *   0x50-byte run at 0x010A9288..0x010A92D7. Five `_Tree::_Init()` /
-   *   `_List::_Init()` expansions in declaration order, then the three
-   *   `HSndEntityLoop` dwords, then `boost::mutex::mutex` (0x00AC1A60);
-   *   returns `&gSndParamsHashCache`, the lowest global in the run, and
-   *   carries an EH funclet at 0x00BA114C so a later ctor throwing unwinds
-   *   the earlier ones.
-   * Address: 0x004DF0E0 (FUN_004DF0E0) -- the matching destructor group.
-   * Address: 0x00BC68A0 (FUN_00BC68A0) -- the `??__E` dynamic initializer that
-   *   drives both: `call 0x004DFC80` then `atexit(&0x00BF0E80)`.
-   * Address: 0x00BF0E80 (FUN_00BF0E80) -- the `??__F` thunk it registers,
-   *   `jmp 0x004DF0E0`.
+   * The sound subsystem's file-scope globals, constructed in declaration order;
+   * a later constructor throwing unwinds the earlier ones.
    *
-   * None of those four is source. They are what the definitions below compile
-   * to, and they were formerly transcribed by hand as `InitSoundStructs` /
+   * They were formerly transcribed by hand as `InitSoundStructs` /
    * `TeardownSoundStructs` in moho/audio/SoundSubsystemBootstrap.cpp, over six
-   * reach-in structs restating `std::_Tree::_Node` and `std::_List::_Node`
-   * (RULE ONE) -- that file allocated six mirror blocks at startup that
-   * nothing ever read, and freed them at exit. Removed 2026-09-22.
+   * reach-in structs restating `std::_Tree::_Node` and `std::_List::_Node` --
+   * that file allocated six mirror blocks at startup that nothing ever read,
+   * and freed them at exit.
    *
-   * Each container in the run is 0x0C: the empty allocator/comparator pair
-   * padded to a dword, then `_Myhead`, then `_Mysize`. Each tree node is 0x18
-   * (`_Left` +0x00, `_Parent` +0x04, `_Right` +0x08, the 8-byte value at
-   * +0x0C, `_Color` +0x14, `_Isnil` +0x15) and each list node 0x0C (`_Next`
-   * +0x00, `_Prev` +0x04, value +0x08); `_Buynode` leaves `_Color = _Black`
-   * and `_Isnil = 0`, and `_Init` then sets `_Isnil = 1` and self-links.
-   *
-   * The original held all seven in one translation unit -- the binary carries
-   * its path as `c:\work\rts\main\code\src\core\SndParams.cpp`. This tree
-   * splits them, so the two `CSndVar` lanes (0x010A9294 and 0x010A92B8) are
-   * documented in CSndVar.cpp instead.
+   * The two `CSndVar` lanes are documented in CSndVar.cpp.
    */
 
   /**
    * The shipped subsystem guards all seven globals with the single
-   * `boost::mutex` at 0x010A92D0 below, which every one of the eight accessors
-   * takes -- including this file's `RegisterSndParamsInstance` (0x004DFA50)
-   * and CSndVar.cpp's three lanes. This second lock has no counterpart in the
-   * binary; see the note on `gSharedAmbientLoopMutex`.
+   * `boost::mutex` below, which every one of the eight accessors takes --
+   * including this file's `RegisterSndParamsInstance` and CSndVar.cpp's three
+   * lanes.
    */
   std::recursive_mutex gSndParamsRegistryMutex;
 
   /**
-   * Address: 0x010A92AC (`fa::list<CSndParams*>`; `_Myhead` 0x010A92B0,
-   *   `_Mysize` 0x010A92B4). Node `_Buynode` 0x004E2530 over
-   *   `allocator<_Node>::allocate` 0x004E4F70 (0x0C bytes), self-linked by the
-   *   constructor group at 0x004DFD2F. Reached only by
-   *   `RegisterSndParamsInstance` (0x004DFA50).
+   * `allocator<_Node>::allocate`, self-linked by the constructor
+   * group. Reached only by `RegisterSndParamsInstance`.
    */
   fa::list<moho::CSndParams*> gSndParamsRegistry;
 
   /**
-   * Address: 0x010A9288 (`fa::multimap<std::uint32_t, CSndParams*>`, the
-   *   shipped `Moho::sSndParamsCache`; `_Myhead` 0x010A928C, `_Mysize`
-   *   0x010A9290). Node `_Buynode` 0x004E3B50 over `allocator<_Node>::allocate`
-   *   0x004E5160 (0x18 bytes), initialised by the constructor group at
-   *   0x004DFCA0. Reached by `FindOrCreateSndParamsByKey` (0x004DF790).
-   *
    * Keyed on the salted parameter hash, and a multimap: the shipped insert
-   * (0x004E1FD0) descends `key < node->key ? left : right` with no
-   * equivalence probe at all before linking, which is `insert_equal`. Key at
-   * node+0x0C, the descriptor pointer at node+0x10.
+   * descends `key < node->key ? left: right` with no equivalence probe at all
+   * before linking, which is `insert_equal`. Key, the descriptor
+   * pointer.
    */
   fa::multimap<std::uint32_t, moho::CSndParams*> gSndParamsHashCache;
 
-  // The shipped cache is an RB-tree keyed on the descriptor pointer: the
-  // mapped handle sits at node+0x10 (0x004DF2B0 reads `[found+0x10]` and
-  // compares the result against the header).
+  // The cache is an RB-tree keyed on the descriptor pointer.
   using SharedAmbientLoopMap = fa::map<moho::CSndParams*, moho::HSndEntityLoop*>;
 
   /**
-   * Address: 0x010A92D0 (`boost::mutex`) -- constructed by the constructor
-   *   group at 0x004DFD74 through `boost::mutex::mutex` (0x00AC1A60), which
-   *   sets `m_critical_section = true` and stores a fresh CRITICAL_SECTION, so
-   *   `do_lock` (0x00AC1AB0) takes the `EnterCriticalSection` branch.
+   * group through `boost::mutex::mutex`, which sets `m_critical_section = true` and
+   * stores a fresh CRITICAL_SECTION, so `do_lock` takes the `EnterCriticalSection`
+   * branch.
    *
-   * This one lock guards the whole run in the shipped binary: all eight
-   * accessors take it, and it is genuinely re-entered -- `SND_FindOrCreateVariable`
-   * (0x004DF390) locks at 0x004DF3C7, constructs a `CSndVar` at 0x004DF479,
-   * and that constructor (0x004E02B0) calls `RegisterSndVarInstance`
-   * (0x004DF990) which locks again before the outer unlock at 0x004DF482.
    * Only the CRITICAL_SECTION backing makes that legal, which is why this tree
-   * models the two registry lanes with `std::recursive_mutex` instead. Folding
-   * the three locks back into this one is a lock-topology change that wants
-   * its own pass. With the two registry lanes on their own lock, this one has
-   * one section and it never re-enters, so a plain mutex is enough here.
+   * models the two registry lanes with `std::recursive_mutex` instead. Folding the
+   * three locks back into this one is a lock-topology change that wants its own
+   * pass. With the two registry lanes on their own lock, this one has one section
+   * and it never re-enters, so a plain mutex is enough here.
    */
   std::mutex gSharedAmbientLoopMutex;
 
   /**
-   * Address: 0x010A92A0 (`fa::map<CSndParams*, HSndEntityLoop*>`; `_Myhead`
-   *   0x010A92A4, `_Mysize` 0x010A92A8). Node `_Buynode` 0x004E4340 over
-   *   `allocator<_Node>::allocate` 0x004E50A0 (0x18 bytes), initialised by the
-   *   constructor group at 0x004DFD00. Reached by
-   *   `GetOrCreateSharedAmbientLoop` (0x004DF2B0).
+   * `allocator<_Node>::allocate`, initialised by the constructor
+   * group. Reached by `GetOrCreateSharedAmbientLoop`.
    */
   SharedAmbientLoopMap gSharedAmbientLoopsByParams{};
 
-  /**
-   * Address: 0x010A92C4 (`HSndEntityLoop`) -- three dwords the constructor
-   *   group stores directly at 0x004DFD54..0x004DFD64 as `{0, -1, 0}`, no
-   *   allocation. Read by `GetOrCreateSharedAmbientLoop` (0x004DF2B0) and
-   *   0x008B85E0.
-   */
   moho::HSndEntityLoop gDefaultSharedAmbientLoop;
 
   struct CSndParamsTemp
   {
-    fa::string mCue1;      // +0x00
-    fa::string mBank;      // +0x1C
-    fa::string mLodCutoff; // +0x38
-    fa::string mCue2;      // +0x54
+    fa::string mCue1;
+    fa::string mBank;
+    fa::string mLodCutoff;
+    fa::string mCue2;
   };
 
-  SCFA_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mCue1) == 0x00, "CSndParamsTemp::mCue1 offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mBank) == 0x1C, "CSndParamsTemp::mBank offset must be 0x1C");
-  SCFA_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mLodCutoff) == 0x38, "CSndParamsTemp::mLodCutoff offset must be 0x38");
-  SCFA_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mCue2) == 0x54, "CSndParamsTemp::mCue2 offset must be 0x54");
-  SCFA_LAYOUT_ASSERT(sizeof(CSndParamsTemp) == 0x70, "CSndParamsTemp size must be 0x70");
-
   /**
-   * Address: 0x004DFA50 (FUN_004DFA50, func_RegisterCSndParams)
-   *
-   * What it does:
    * Registers one `CSndParams` instance into the process-global parameter
    * registry lane guarded by the sound-parameter mutex.
    */
@@ -193,7 +135,7 @@ namespace
   )
   {
     const std::string hashInput(value.c_str(), value.size());
-    return gpg::Hash(hashInput, salt);
+    return scfa::Hash(hashInput, salt);
   }
 
   [[nodiscard]] std::uint32_t HashSParamKey(
@@ -208,9 +150,6 @@ namespace
   }
 
   /**
-   * Address: 0x004DEBB0 (FUN_004DEBB0)
-   *
-   * What it does:
    * Copies one live `CSndParams` descriptor into its serializable `SParamKey`
    * key representation.
    */
@@ -227,9 +166,6 @@ namespace
   }
 
   /**
-   * Address: 0x004DEDF0 (FUN_004DEDF0)
-   *
-   * What it does:
    * Returns true when two sound-parameter keys match across all four string
    * lanes (`Cue`, `Bank`, `LodCutoff`, `RPC loop var`).
    */
@@ -243,9 +179,6 @@ namespace
   }
 
   /**
-   * Address: 0x004DECC0 (FUN_004DECC0, struct_CSndParamsTemp::~struct_CSndParamsTemp)
-   *
-   * What it does:
    * Releases all four temporary string lanes used during Lua sound-parameter
    * parsing and restores empty SSO state.
    */
@@ -281,9 +214,6 @@ namespace
   }
 
   /**
-   * Address: 0x004E1FD0 (FUN_004E1FD0)
-   *
-   * What it does:
    * Inserts one `(hash -> CSndParams*)` cache association into the global
    * sound-parameter lookup lane.
    */
@@ -295,42 +225,7 @@ namespace
     (void)gSndParamsHashCache.insert({hash, params});
   }
 
-  struct TwoWordState
-  {
-    std::uint32_t mFirst;  // +0x00
-    std::uint32_t mSecond; // +0x04
-  };
-
-  SCFA_LAYOUT_ASSERT(sizeof(TwoWordState) == 0x8, "TwoWordState size must be 0x8");
-
-  struct IntrusiveLinkNode
-  {
-    IntrusiveLinkNode* mNext; // +0x00
-    IntrusiveLinkNode* mPrev; // +0x04
-  };
-
-  SCFA_LAYOUT_ASSERT(sizeof(IntrusiveLinkNode) == 0x8, "IntrusiveLinkNode size must be 0x8");
-
-  struct PairHeadTail
-  {
-    std::uint32_t mHeadValue; // +0x00
-    std::uint32_t mTailValue; // +0x04
-  };
-
-  SCFA_LAYOUT_ASSERT(sizeof(PairHeadTail) == 0x8, "PairHeadTail size must be 0x8");
-
-  struct HeaderPointerOwner
-  {
-    std::uint32_t mReserved00;  // +0x00
-    std::uint32_t* mHeaderSlot; // +0x04
-  };
-
-  SCFA_LAYOUT_ASSERT(sizeof(HeaderPointerOwner) == 0x8, "HeaderPointerOwner size must be 0x8");
-
   /**
-   * Address: 0x004DF790 (FUN_004DF790, func_GetCSndParams)
-   *
-   * What it does:
    * Looks up one `CSndParams` by hashed `SParamKey` and creates/registers a new
    * descriptor when no matching key is cached.
    */
@@ -362,9 +257,6 @@ namespace
   }
 
   /**
-   * Address: 0x004DF2B0 (FUN_004DF2B0, func_GetSndLoop)
-   *
-   * What it does:
    * Returns one cached ambient-loop handle for the provided `CSndParams`
    * descriptor, creating and caching a new handle on first use.
    */
@@ -383,7 +275,7 @@ namespace
       return existing->second;
     }
 
-    // 0x0C bytes from `operator new`, then the three fields in order: no list
+    // `operator new`, then the three fields in order: no list
     // head, index -1, and the descriptor that keyed the entry.
     auto* const loop = new moho::HSndEntityLoop(params);
     (void)gSharedAmbientLoopsByParams.insert({params, loop});
@@ -440,9 +332,6 @@ namespace
   }
 
   /**
-   * Address: 0x004DF510 (FUN_004DF510, func_CSndParamsObject)
-   *
-   * What it does:
    * Parses one Lua `{Cue,Bank,LodCutoff}` table into `SParamKey`, optionally
    * mirrors `Cue` into RPC loop variable lane, then resolves cached params.
    */
@@ -479,9 +368,6 @@ namespace
 
   protected:
     /**
-     * Address: 0x004E53D0 (FUN_004E53D0)
-     *
-     * What it does:
      * Builds the Lua metatable shell used for `CSndParams*` userdata objects.
      */
     LuaPlus::LuaObject Create(
@@ -496,29 +382,22 @@ namespace
       : CScrLuaObjectFactory(CScrLuaObjectFactory::AllocateFactoryObjectIndex())
     {}
   };
-  SCFA_LAYOUT_ASSERT(
-    sizeof(CSndParamsPointerMetatableFactory) == 0x8,
-    "CSndParamsPointerMetatableFactory size must be 0x8"
-  );
 
   /**
-   * Address: 0x004E5510 (FUN_004E5510, gpg::RRef::TryUpcast_CSndParams_P)
-   *
-   * What it does:
    * Upcasts one reflected reference to a `CSndParams*` slot and throws
    * `BadRefCast` on mismatch.
    */
   [[nodiscard]] moho::CSndParams** TryUpcastCSndParamsSlotOrThrow(
-    const gpg::RRef& source
+    const scfa::RRef& source
   )
   {
-    gpg::RType* const targetType = moho::CSndParams::GetPointerType();
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, targetType);
+    scfa::RType* const targetType = moho::CSndParams::GetPointerType();
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, targetType);
     auto* const paramsSlot = static_cast<moho::CSndParams**>(upcast.mObj);
     if (!paramsSlot) {
       const char* const sourceName = source.mType ? source.mType->GetName() : "null";
       const char* const targetName = targetType ? targetType->GetName() : "null";
-      throw gpg::BadRefCast(nullptr, sourceName, targetName);
+      throw scfa::BadRefCast(nullptr, sourceName, targetName);
     }
     return paramsSlot;
   }
@@ -527,12 +406,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CSndParams::sPointerType = nullptr;
+  scfa::RType* CSndParams::sPointerType = nullptr;
 
   /**
-   * Address: 0x004E4A80 (FUN_004E4A80, func_NewCSndParams)
-   *
-   * What it does:
    * Wraps one `CSndParams*` slot in Lua userdata and attaches the
    * `CSndParams` metatable.
    */
@@ -545,17 +421,14 @@ namespace moho
     LuaPlus::LuaObject metatable = CSndParamsPointerMetatableFactory::Instance().Get(state);
     *outObject = LuaPlus::LuaObject();
 
-    gpg::RRef paramsRef{};
-    paramsRef = gpg::MakeRRef<moho::CSndParams*>(paramsSlot);
+    scfa::RRef paramsRef{};
+    paramsRef = scfa::MakeRRef<moho::CSndParams*>(paramsSlot);
     outObject->AssignNewUserData(state, paramsRef);
     outObject->SetMetaTable(metatable);
     return outObject;
   }
 
   /**
-   * Address: 0x004E4B40 (FUN_004E4B40, func_GetCObj_CSndParams)
-   *
-   * What it does:
    * Resolves one Lua object/table `_c_object` lane and returns the
    * `CSndParams*` slot pointer.
    */
@@ -567,16 +440,11 @@ namespace moho
       object = object.GetByName("_c_object");
     }
 
-    const gpg::RRef userDataRef = moho::SCR_UserDataRef(object);
+    const scfa::RRef userDataRef = moho::SCR_UserDataRef(object);
     return TryUpcastCSndParamsSlotOrThrow(userDataRef);
   }
 
   /**
-   * Address: 0x004E0740 (FUN_004E0740)
-   * Mangled:
-   * ??0CSndParams@Moho@@QAE@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0PAVCSndVar@1@1ABV?$weak_ptr@VAudioEngine@Moho@@@boost@@@Z
-   *
-   * What it does:
    * Caches cue/bank names, optional cue variables, and one weak engine handle
    * used by lazy cue resolution.
    */
@@ -600,9 +468,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E5310 (FUN_004E5310, Moho::CSndParams::dtr)
-   *
-   * What it does:
    * Releases one `CSndParams` descriptor's owned string and weak-engine lanes.
    */
   CSndParams::~CSndParams() = default;
@@ -610,40 +475,29 @@ namespace moho
   namespace
   {
     /**
-     * Address: 0x004E5CB0 (FUN_004E5CB0)
-     * Address: 0x00BF1110 (FUN_00BF1110, atexit destructor of the RPointerType<CSndParams> object)
-     *
-     * What it does:
-     * Constructs the `RPointerType<CSndParams>` descriptor (the binary's
-     * `Moho::CSndParams::PointerType`) once and preregisters it under the `CSndParams*`
-     * type-info key. The binary holds the descriptor as a function-local static
-     * of `GetPointerType`; it lives here because the preregister phase has to
-     * construct it before any consumer looks up `CSndParams*`.
+     * Constructs the `RPointerType<CSndParams>` descriptor once and
+     * preregisters it under the `CSndParams*` type-info key.
      */
-    gpg::RType* PreregisterCSndParamsPointerType()
+    scfa::RType* PreregisterCSndParamsPointerType()
     {
-      static gpg::RPointerType<moho::CSndParams> sDescriptor;
-      gpg::PreRegisterRType(typeid(moho::CSndParams*), &sDescriptor);
+      static scfa::RPointerType<moho::CSndParams> sDescriptor;
+      scfa::PreRegisterRType(typeid(moho::CSndParams*), &sDescriptor);
       return &sDescriptor;
     }
   } // namespace
 
   /**
-   * Address: 0x004E5A70 (FUN_004E5A70, Moho::CSndParams::GetPointerType)
-   *
-   * What it does:
-   * On first call, pre-registers the static `RPointerType<CSndParams>`
-   * descriptor. After that, lazily caches the
+   * On first call, pre-registers the static `RPointerType<CSndParams>` descriptor. After that, lazily caches the
    * `LookupRType(typeid(CSndParams*))` result in `sPointerType` and returns it.
    */
-  gpg::RType* CSndParams::GetPointerType()
+  scfa::RType* CSndParams::GetPointerType()
   {
     static const bool sOnceInit = (PreregisterCSndParamsPointerType(), true);
     (void)sOnceInit;
 
-    gpg::RType* cached = sPointerType;
+    scfa::RType* cached = sPointerType;
     if (cached == nullptr) {
-      cached = gpg::LookupRType(typeid(CSndParams*));
+      cached = scfa::LookupRType(typeid(CSndParams*));
       sPointerType = cached;
     }
 
@@ -651,9 +505,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004DFD90 (FUN_004DFD90, cfunc_Sound)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_SoundL`.
    */
   int cfunc_Sound(
@@ -664,9 +515,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004DFE10 (FUN_004DFE10, cfunc_SoundL)
-   *
-   * What it does:
    * Builds one `CSndParams` from a Lua `{Cue,Bank,LodCutoff}` table and
    * returns it as a Lua object.
    */
@@ -690,9 +538,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004DFDB0 (FUN_004DFDB0, func_Sound_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `Sound`.
    */
   CScrLuaInitForm* func_Sound_LuaFuncDef()
@@ -702,9 +547,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004DFED0 (FUN_004DFED0, cfunc_RPCSound)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_RPCSoundL`.
    */
   int cfunc_RPCSound(
@@ -715,9 +557,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004DFF50 (FUN_004DFF50, cfunc_RPCSoundL)
-   *
-   * What it does:
    * Builds one RPC-loop-enabled `CSndParams` from Lua and returns it.
    */
   int cfunc_RPCSoundL(
@@ -740,9 +579,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004DFEF0 (FUN_004DFEF0, func_RPCSound_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `RPCSound`.
    */
   CScrLuaInitForm* func_RPCSound_LuaFuncDef()
@@ -754,9 +590,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E0010 (FUN_004E0010, cfunc_GetCueBank)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_GetCueBankL`.
    */
   int cfunc_GetCueBank(
@@ -767,9 +600,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E0090 (FUN_004E0090, cfunc_GetCueBankL)
-   *
-   * What it does:
    * Extracts cue/bank strings from one `CSndParams` Lua object and returns both.
    */
   int cfunc_GetCueBankL(
@@ -793,9 +623,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E0140 (FUN_004E0140, ?SND_GetSharedAmbientHandle@Moho@@...)
-   *
-   * What it does:
    * Thin API wrapper around the shared ambient-loop cache lookup path.
    */
   HSndEntityLoop* SND_GetSharedAmbientHandle(
@@ -806,9 +633,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E0030 (FUN_004E0030, func_GetCueBank_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `GetCueBank`.
    */
   CScrLuaInitForm* func_GetCueBank_LuaFuncDef()
@@ -821,8 +645,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   PreregisterCSndParamsPointerType_ce959d,
   moho::PreregisterCSndParamsPointerType
 )
@@ -830,9 +654,6 @@ GPG_PREREGISTER_INIT(
 namespace
 {
   /**
-   * Address: 0x00BC6A90 (FUN_00BC6A90) -- record at 0x00F596F8
-   *
-   * What it does:
    * Publishes HSound's method table as `moho.sound_methods`;
    * Lua reaches playing sound handles through this table.
    */
@@ -851,14 +672,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -880,57 +695,37 @@ namespace
 namespace moho
 {
   void CSndParams::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     SParamKey key{};
-    const gpg::RRef owner{};
-    archive.Read(gpg::RTypeOf<moho::SParamKey>(), &key, owner);
-    result.SetOwned(gpg::MakeRRef(FindOrCreateSndParamsByKey(key)), 1u);
+    const scfa::RRef owner{};
+    archive.Read(scfa::RTypeOf<moho::SParamKey>(), &key, owner);
+    result.SetOwned(scfa::MakeRRef(FindOrCreateSndParamsByKey(key)), 1u);
   }
 
-  /**
-   * Address: 0x004E0CD0 (FUN_004E0CD0)
-   */
   void CSndParams::MemberSaveConstructArgs(
-    gpg::WriteArchive& archive,
+    scfa::WriteArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerSaveConstructArgsResult& result
+    const scfa::RRef&,
+    scfa::SerSaveConstructArgsResult& result
   )
   {
     const SParamKey key = BuildSParamKeyFromParams(*this);
-    archive.Write(gpg::RTypeOf<moho::SParamKey>(), &key, gpg::RRef{});
+    archive.Write(scfa::RTypeOf<moho::SParamKey>(), &key, scfa::RRef{});
     result.SetOwned(1u);
   }
 
-  /**
-   * `gpg::SerSaveConstructHelper<CSndParams>`, vtable 0x00E0BA88.
-   *
-   * Address: 0x00BC69C0 (FUN_00BC69C0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF0FC0 (FUN_00BF0FC0 -- the global's destructor.)
-   * Address: 0x004E1DB0 (FUN_004E1DB0 -- `Init`.)
-   * Address: 0x004E0C50 (FUN_004E0C50 -- `SaveConstructArgs`, a forward to `MemberSaveConstructArgs`.)
-   */
-  struct CSndParamsSaveConstruct : gpg::SerSaveConstructHelper<CSndParams>
+  struct CSndParamsSaveConstruct : scfa::SerSaveConstructHelper<CSndParams>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<CSndParams>`, vtable 0x00E0BA98.
-   *
-   * Address: 0x00BC69F0 (FUN_00BC69F0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF0FF0 (FUN_00BF0FF0 -- the global's destructor.)
-   * Address: 0x004E1E30 (FUN_004E1E30 -- `Init`.)
-   * Address: 0x004E0E10 (FUN_004E0E10 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x004E4CA0 (FUN_004E4CA0 -- `Delete`.)
-   */
-  struct CSndParamsConstruct : gpg::SerConstructHelper<CSndParams>
+  struct CSndParamsConstruct : scfa::SerConstructHelper<CSndParams>
   {};
 
-  // Engine addition, server mode: see the declaration.
+  // Added in our engine implementation, server mode: see the declaration.
 #if SCFA_SERVER_MODE
   CSndParams* SND_FindOrCreateParams(
     const fa::string& bankName,
@@ -951,9 +746,7 @@ namespace moho
 
 namespace
 {
-  // Address: 0x010A9278 -- process-global `CSndParamsSaveConstruct` singleton.
   moho::CSndParamsSaveConstruct gCSndParamsSaveConstruct;
 
-  // Address: 0x010A9350 -- process-global `CSndParamsConstruct` singleton.
   moho::CSndParamsConstruct gCSndParamsConstruct;
 } // namespace

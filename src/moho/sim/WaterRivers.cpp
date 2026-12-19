@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the binary: the water of a river (docs/projects/RIVERS.md).
+// Added in our engine implementation: the water of a river (docs/projects/RIVERS.md).
 //
 // Everything here is plain float arithmetic with + - * / and sqrt in a fixed order (the build pins
 // -ffp-contract=off), no pow, sin, cos or atan2, so the field is the same on every machine.

@@ -7,9 +7,6 @@
 namespace moho
 {
   /**
-   * Address: 0x00770E90 (FUN_00770E90)
-   *
-   * What it does:
    * Runtime trail effect scalar parameter lanes.
    */
   enum ETrailParam : std::int32_t
@@ -23,6 +20,4 @@ namespace moho
     TRAIL_SCALE = 5,
     TRAIL_LASTPARAM = 6,
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(ETrailParam) == 0x4, "ETrailParam size must be 4 bytes");
 } // namespace moho

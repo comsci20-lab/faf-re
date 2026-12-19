@@ -1,14 +1,19 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The table library: the eight 5.0 functions (registration array 0x00D47418) and the four FAF
-// adds through its hot-patched opener (0x0128C1DE, rows at 0x0129366C): getsize, empty, unpack,
-// clone. Lengths follow 5.0's luaL_getn (0x0090E090): the `n` field, then the weak sizes table,
-// then a count from 1 up to the first nil.
+// The table library: the eight 5.0 functions and the four FAF adds through its opener:
+// getsize, empty, unpack, clone. Lengths follow 5.0's
+// luaL_getn: the `n` field, then the weak sizes table, then a count from 1 up to the first nil.
 
 #include <string>
 #include <gtest/gtest.h>
 
 #include "LuaTestSupport.h"
+#include "lua/LuaRuntimeTypes.h"
+
+namespace moho
+{
+  extern bool lua_FastTableLength;
+} // namespace moho
 
 namespace
 {
@@ -49,6 +54,148 @@ namespace
     EXPECT_EQ(Num("local t = {} for i = 1, 5 do table.insert(t, i) end t[3] = nil return table.getn(t)"), 5.0);
     EXPECT_EQ(Num("local t = {n = 0} table.insert(t, 'x') return t.n"), 1.0);
     EXPECT_TRUE(Contains(ErrorOf("table.insert(nil, 1)"), "bad argument #1 to `insert'"));
+  }
+
+  // lua_FastTableLength: table.insert with the length read and written once gives the same tables, lengths,
+  // errors and memory use as luaL_getn and luaL_setn, in every case the switch takes or leaves.
+  TEST_F(
+    LuaTableLib,
+    InsertFastLengthSameAsOriginal
+  )
+  {
+    const std::string script =
+      "collectgarbage() local g0 = gcinfo() local out = {} "
+      "local function dump(t) local s = table.getn(t) .. ':' "
+      "  for i = 1, table.getn(t) + 1 do s = s .. tostring(t[i]) .. ',' end "
+      "  return s .. tostring(rawget(t, 'n')) end "
+      "local a = {} for i = 1, 50 do table.insert(a, i) end table.insert(a, 1, 'f') table.insert(a, 25, 'm') "
+      "table.insert(out, dump(a)) "
+      "local b = {1, 2, 3} table.insert(b, 'x') table.insert(b, 9, 'y') table.insert(b, 'z') table.insert(out, "
+      "dump(b)) "
+      "local c = {n = 2} table.insert(c, 'p') table.insert(c, 1, 'q') table.insert(out, dump(c)) "
+      "local d = {} table.setn(d, 4) table.insert(d, 'w') table.insert(out, dump(d)) "
+      "local e = {} table.insert(e, 'v') e[2] = nil table.setn(e, 0) table.insert(e, 'u') table.insert(out, dump(e)) "
+      "local f = {} for i = 1, 5 do table.insert(f, i) end f[3] = nil table.insert(f, 'h') table.insert(out, dump(f)) "
+      "local ok, err = pcall(table.insert, {1}, 'two', 'x') table.insert(out, tostring(ok) .. tostring(err)) "
+      "local g = {} table.insert(g, 'a') table.insert(g, 'b') "
+      "ok, err = pcall(table.insert, g, 'two', 'x') table.insert(out, tostring(ok) .. tostring(err)) "
+      "table.insert(g, 0, 'z') table.insert(g, -1, 'y') table.insert(out, dump(g) .. tostring(g[0]) .. "
+      "tostring(g[-1])) "
+      "local many = {} for i = 1, 300 do local t = {} for j = 1, math.mod(i, 7) do table.insert(t, j) end many[i] = t "
+      "end "
+      "local sum = 0 for i = 1, 300 do sum = sum + table.getn(many[i]) end table.insert(out, tostring(sum)) "
+      "return table.concat(out, '|') .. '|' .. (gcinfo() - g0)";
+    // Each path in a fresh state, so neither starts with the other's side table or strings.
+    struct FreshState : scfa_lua_tests::LuaFixture
+    {
+      void TestBody() override {}
+      using LuaFixture::Str;
+    };
+    const bool saved = moho::lua_FastTableLength;
+    moho::lua_FastTableLength = false;
+    const std::string original = FreshState{}.Str(script);
+    moho::lua_FastTableLength = true;
+    const std::string fast = FreshState{}.Str(script);
+    moho::lua_FastTableLength = saved;
+    EXPECT_EQ(fast, original);
+    EXPECT_TRUE(Contains(original, "52:"));
+
+    // The same inside a coroutine, whose stack is not the main thread's.
+    const std::string inCoroutine = "return coroutine.wrap(function() " + script + " end)()";
+    moho::lua_FastTableLength = false;
+    const std::string originalCo = FreshState{}.Str(inCoroutine);
+    moho::lua_FastTableLength = true;
+    const std::string fastCo = FreshState{}.Str(inCoroutine);
+    moho::lua_FastTableLength = saved;
+    EXPECT_EQ(fastCo, originalCo);
+    EXPECT_TRUE(Contains(originalCo, "52:"));
+  }
+
+  // lua_FastTableLength under the game's collector with churn: the same contents and exactly the same heap and
+  // threshold afterwards, so the stack slots table.insert leaves above the top match too.
+  TEST_F(
+    LuaTableLib,
+    InsertFastLengthSameHeapWithChurn
+  )
+  {
+    struct FreshState : scfa_lua_tests::LuaFixture
+    {
+      void TestBody() override {}
+      using LuaFixture::Str;
+
+      std::string RunChurn()
+      {
+        const std::string out = Str(
+          "local keep, out = {}, {} "
+          "for r = 1, 300 do local t = {} "
+          "  for i = 1, 40 do table.insert(t, {i, 'v' .. i}) table.insert(t, 1, 'x' .. r .. ':' .. i) "
+          "    local junk = {i, i + 1, 'j' .. i} end "
+          "  keep[math.mod(r, 25) + 1] = t table.insert(out, table.getn(t) .. t[1] .. t[table.getn(t)][2]) end "
+          "return table.concat(out, ',')"
+        );
+        return out.substr(out.size() > 40 ? out.size() - 40 : 0) + "|" + std::to_string(L()->l_G->nblocks) + "|" +
+          std::to_string(L()->l_G->GCthreshold);
+      }
+    };
+    const bool saved = moho::lua_FastTableLength;
+    moho::lua_FastTableLength = false;
+    const std::string original = FreshState{}.RunChurn();
+    moho::lua_FastTableLength = true;
+    const std::string fast = FreshState{}.RunChurn();
+    const std::string fastAgain = FreshState{}.RunChurn();
+    moho::lua_FastTableLength = false;
+    const std::string originalAgain = FreshState{}.RunChurn();
+    moho::lua_FastTableLength = saved;
+    EXPECT_EQ(fast, original);
+    EXPECT_EQ(fastAgain, originalAgain);
+    EXPECT_TRUE(Contains(original, "80x300:40v40|")) << original;
+  }
+
+  // lua_FastTableLength: a collection due at table.insert's first check gives the same length and the same memory
+  // afterwards, both when "n" stays interned and when the collection frees it.
+  TEST_F(
+    LuaTableLib,
+    InsertFastLengthSameWhenCollecting
+  )
+  {
+    struct FreshState : scfa_lua_tests::LuaFixture
+    {
+      void TestBody() override {}
+      using LuaFixture::Run;
+      using LuaFixture::Str;
+
+      std::string InsertWhileCollecting(
+        const bool keepN
+      )
+      {
+        Run(std::string(keepN ? "keep = 'n' " : "") + "t = {} for i = 1, 10 do table.insert(t, i) end");
+        lua_State* const s = L();
+        lua_pushstring(s, "table");
+        lua_gettable(s, LUA_GLOBALSINDEX);
+        lua_pushstring(s, "insert");
+        lua_gettable(s, -2);
+        lua_pushstring(s, "t");
+        lua_gettable(s, LUA_GLOBALSINDEX);
+        lua_pushnumber(s, 11);
+        s->l_G->GCthreshold = s->l_G->nblocks; // the first collector check collects
+        lua_call(s, 2, 0);
+        const unsigned long long blocks = s->l_G->nblocks;
+        const unsigned long long threshold = s->l_G->GCthreshold;
+        lua_settop(s, 0);
+        return Str("return table.getn(t) .. ':' .. tostring(t[11]) .. ':' .. tostring(rawget(t, 'n'))") + ":" +
+          std::to_string(blocks) + ":" + std::to_string(threshold);
+      }
+    };
+    const bool saved = moho::lua_FastTableLength;
+    for (const bool keepN : {true, false}) {
+      moho::lua_FastTableLength = false;
+      const std::string original = FreshState{}.InsertWhileCollecting(keepN);
+      moho::lua_FastTableLength = true;
+      const std::string fast = FreshState{}.InsertWhileCollecting(keepN);
+      EXPECT_EQ(fast, original) << "keepN " << keepN;
+      EXPECT_TRUE(Contains(original, "11:11:nil:")) << original;
+    }
+    moho::lua_FastTableLength = saved;
   }
 
   TEST_F(
@@ -125,8 +272,8 @@ namespace
   )
   {
     EXPECT_EQ(Str("return table.concat({'1', '2', '3'}, ', ')"), "1, 2, 3");
-    // Fork: numbers are refused - the check is lua_isstring, true for strings only in this build
-    // (0x0090C800, `cmp eax, 4`).
+    // Fork: numbers are refused - the check is lua_isstring, true for strings only in this
+    // build.
     EXPECT_TRUE(Contains(ErrorOf("return table.concat({1, 2, 3})"), "table contains non-strings"));
     EXPECT_EQ(Str("return table.concat({'a', 'b', 'c'})"), "abc");
     EXPECT_EQ(Str("return table.concat({'a', 'b', 'c', 'd'}, '-', 2, 3)"), "b-c");
@@ -141,7 +288,7 @@ namespace
     EXPECT_TRUE(Run("return table.foreach({}, function() return 1 end)").IsNil());
   }
 
-  // FAF table.getsize (0x0128BF5A): the non-nil values of the array and hash parts.
+  // FAF table.getsize: the non-nil values of the array and hash parts.
   TEST_F(
     LuaTableLib,
     FafGetsize
@@ -155,7 +302,7 @@ namespace
     EXPECT_EQ(Num("return table.getsize()"), 0.0);
   }
 
-  // FAF table.empty (0x0128BFD1).
+  // FAF table.empty.
   TEST_F(
     LuaTableLib,
     FafEmpty
@@ -169,7 +316,7 @@ namespace
     EXPECT_TRUE(Bool("return table.empty('x')"));
   }
 
-  // FAF table.unpack (0x0128C055): t[i]..t[j], i defaulting to 1 and j to lua_getn.
+  // FAF table.unpack: t[i]..t[j], i defaulting to 1 and j to lua_getn.
   TEST_F(
     LuaTableLib,
     FafUnpack
@@ -182,7 +329,7 @@ namespace
     EXPECT_EQ(Num("local a, b = table.unpack({1, 2}, 0) return b"), 1.0); // t[0] is nil, then t[1]
   }
 
-  // FAF table.clone (0x0128C0F1): a deep copy that keeps shared and cyclic sub-tables shared,
+  // FAF table.clone: a deep copy that keeps shared and cyclic sub-tables shared,
   // leaves the metatable behind and returns non-tables as they are.
   TEST_F(
     LuaTableLib,

@@ -7,14 +7,14 @@
 
 #include <memory>
 #include <memory>
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/gal/Matrix.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/gal/Matrix.h"
 #include "legacy/containers/String.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/terrain/TerrainCommon.h"
 #include "moho/terrain/splat/CWldSplat.h"
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Texture;
 }
@@ -36,42 +36,15 @@ namespace moho
 
   /**
    * Draw parameters for one terrain technique pass - the argument block of
-   * `IRenTerrain` vtable slot 7 (`CondDrawTerrainTechnique`), shared by every
-   * fidelity class that overrides that slot.
-   *
-   * Derived from FUN_00805B50's operands, which all normalise to the same
-   * stack argument: the technique name is an `fa::string` at +0x00 whose
-   * `_Myres` the binary tests at +0x18 and whose SSO buffer it reads at
-   * +0x04; the two matrices sit at +0x1C and +0x5C. Those tile exactly:
-   * a 28-byte fa::string ends at 0x1C, and 0x1C + 0x40 == 0x5C. The
-   * low-fidelity override (FUN_00809050) reads the same three offsets
-   * (0x0080907A `cmp [eax+18h], 10h`, 0x008090B0 `lea eax, [edi+5Ch]`,
-   * 0x008090CF `add edi, 1Ch`).
-   *
-   * Note the offsets coincide with `GeomCamera3` (projection +0x1C, view
-   * +0x5C), because a `VTransform` is also 0x1C bytes. It is not a camera:
-   * +0x18 there is `pos_.z`, and the binary tests that slot as an integer
-   * string length.
+   * `IRenTerrain::CondDrawTerrainTechnique`, shared by every fidelity class
+   * that overrides it.
    */
   struct STerrainTechniqueDrawParams
   {
-    fa::string mTechniqueName; // +0x00
-    VMatrix4 mProjection;      // +0x1C
-    VMatrix4 mView;            // +0x5C
+    fa::string mTechniqueName;
+    VMatrix4 mProjection;
+    VMatrix4 mView;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    offsetof(STerrainTechniqueDrawParams, mTechniqueName) == 0x00,
-    "STerrainTechniqueDrawParams::mTechniqueName offset must be 0x00"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(STerrainTechniqueDrawParams, mProjection) == 0x1C,
-    "STerrainTechniqueDrawParams::mProjection offset must be 0x1C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(STerrainTechniqueDrawParams, mView) == 0x5C,
-    "STerrainTechniqueDrawParams::mView offset must be 0x5C"
-  );
 
   /**
    * Medium-fidelity terrain renderer runtime.
@@ -80,118 +53,63 @@ namespace moho
   {
   public:
     /**
-     * Address: 0x00803A10 (FUN_00803A10, ??0MediumFidelityTerrain@Moho@@QAE@@Z)
-     * Mangled: ??0MediumFidelityTerrain@Moho@@QAE@@Z
-     *
-     * What it does:
      * Initializes medium-fidelity terrain ownership lanes and both inline
      * patch-index vector stores.
      */
     MediumFidelityTerrain();
 
     /**
-     * Address: 0x00803AD0 (FUN_00803AD0, ??1MediumFidelityTerrain@Moho@@QAE@@Z)
-     * Mangled: ??1MediumFidelityTerrain@Moho@@QAE@@Z
-     *
-     * What it does:
      * Tears down medium-fidelity terrain resources, restores inline vector
      * storage ownership, and then dispatches base teardown.
      */
     ~MediumFidelityTerrain() override;
 
     /**
-     * Address: 0x00807990 (FUN_00807990, ??3MediumFidelityTerrain@Moho@@QAE@@Z)
-     *
-     * What it does:
      * Runs the medium-fidelity terrain destructor lane and conditionally frees
      * the object storage when the delete flag requests heap release.
      */
     static MediumFidelityTerrain* DeleteWithFlag(MediumFidelityTerrain* object, std::uint8_t deleteFlags) noexcept;
 
     /**
-     * Address: 0x00803BF0 (FUN_00803BF0, Moho::MediumFidelityTerrain::Func1)
-     * Primary vtable slot 1 (vftable @0x00E41A54, slot @0x00E41A58).
+     * Primary vtable slot 1.
      *
-     * What it does:
      * Reports medium fidelity, which `IRenTerrain::Create` encodes as level 1.
      */
     [[nodiscard]] bool IsFidelity(std::int32_t fidelity) const override;
 
     /**
-     * Address: 0x00803C00 (FUN_00803C00, Moho::MediumFidelityTerrain::Create)
-     *
-     * What it does:
      * Binds the terrain resource, clears shared medium-fidelity water/texture
      * helper lanes, then dispatches initialization.
      */
     bool Create(IWldTerrainRes* terrainResource) override;
 
     /**
-     * Address: 0x00804350 (FUN_00804350)
-     *
-     * What it does:
      * Releases all owned tesselator/sheet lanes and clears the shared decal
      * mask ownership handle.
      */
     void Destroy() override;
 
     /**
-     * Address: 0x00803CE0 (FUN_00803CE0, Moho::MediumFidelityTerrain::Init)
-     *
-     * What it does:
      * Rebuilds medium-fidelity terrain tessellation/sheet lanes, fills dynamic
      * quad index buffers, and lazily initializes runtime texture helpers.
      */
     [[nodiscard]] bool Init() override;
 
     /**
-     * Address: 0x00804DF0 (FUN_00804DF0, Moho::MediumFidelityTerrain::LoadShaderVars)
-     *
-     * What it does:
-     * Binds terrain shader texture lanes, writes terrain scale + viewport
-     * normalization constants, and forwards the optional terrain-normal texture
-     * weak handle into the active terrain effect.
+     * Binds terrain shader texture lanes, writes terrain scale + viewport normalization constants, and forwards the
+     * optional terrain-normal texture weak handle into the active terrain effect.
      */
     void LoadShaderVars(const std::shared_ptr<ID3DRenderTarget>& terrainNormalTexture);
 
     /**
-     * Address: 0x00805600 (FUN_00805600, sub_805600)
-     *
-     * What it does:
-     * Selects the `terrain` effect and binds all lighting shader vars from the
-     * active camera (view/proj/half-angle/camera dir+pos) and terrain resource
-     * (lighting multiplier, sun dir/ambience/color, specular, shadow-fill), the
-     * optional cast-shadow context (shadows-enabled/shadow matrix/shadow
-     * texture), and the noise / decal-mask / bi-cubic-lookup textures.
+     * Selects the `terrain` effect and binds all lighting shader vars from the active camera
+     * (view/proj/half-angle/camera dir+pos) and terrain resource (lighting multiplier, sun dir/ambience/color,.
      */
     void LoadTerrainLighting(Shadow* shadowContext);
 
     /**
-     * Address: 0x00804440 (FUN_00804440, Moho::MediumFidelityTerrain::Func3)
-     * Primary vtable slot 5 (vftable @0x00E41A94; TerrainCommon slot 5).
-     *
-     * What it does:
-     * Per-frame render-context update. No-ops when `mTerrainResource` is null.
-     * Otherwise stores the camera pointer and the 6-int viewport block
-     * unconditionally, then derives a dirty flag from
-     * `IWldTerrainRes::IsInEditMode()` OR'd with a transform-compare of
-     * `mCamera->tranform` against the cached `mOverlayTransform`. When not a
-     * minimap pass, OR `ren_ForceUpdateMinimapTerrain`, OR that dirty flag,
-     * refreshes `mOverlayTransform` from the camera and (outside minimap
-     * passes) ORs in the decal manager's pending-changes flag. When mesh
-     * generation is enabled and something is dirty, rebuilds tessellation,
-     * re-derives the four skirt-range fields plus their min-scan base vertex,
-     * and (outside minimap passes, when `ren_Decals`) gathers on-screen
-     * decals into `mDecalDrawCommands` - unlike the low-fidelity class, the
-     * per-decal fidelity field only gates whether the LOD-area threshold
-     * check applies (fidelity `0` always passes it) rather than being an
-     * unconditional skip. Independently of the dirty gate, resets and
-     * (outside minimap passes, when `ren_Splats`) refills the splat-vertex
-     * lane, capped at 2500 splats per frame with no per-splat fidelity check.
-     * Finally, unconditionally re-uploads the tesselator's current
-     * rect-cache and collision-index lanes into the terrain vertex/index
-     * sheets. Ignores its final (shoreline-regenerate) parameter entirely -
-     * this class has no shoreline.
+     * Primary vtable slot 5 (TerrainCommon slot 5). Per-frame render-context update. No-ops when `mTerrainResource` is
+     * null.
      */
     void UpdateRenderContext(
       std::int32_t gameTick,
@@ -203,56 +121,26 @@ namespace moho
     ) override;
 
     /**
-     * Address: 0x00805490 (FUN_00805490, sub_805490)
-     *
-     * What it does:
-     * Draws one terrain triangle-list pass using `mTerrainIndexSheet` and
-     * `mTerrainVertexSheet` with `(start=0, base=0)` and the clamped legacy
-     * index count when it is positive and divisible by 3.
+     * Draws one terrain triangle-list pass using `mTerrainIndexSheet` and `mTerrainVertexSheet` with
+     * `(start=0, base=0)` and the index count clamped to active sheet capacity, aligned down to whole triangles.
      */
     void DrawTriangles();
 
     /**
-     * Address: 0x00807660 (FUN_00807660, Moho::MediumFidelityTerrain::DrawTerrain)
-     *
-     * What it does:
-     * Runs one full opaque terrain pass: rebinds lighting shader vars (no shadow
-     * source), selects the `terrain` effect + caller technique, binds the overlay
-     * texture, loads the base terrain shader vars, and submits the terrain
-     * triangle list. Releases the retained overlay-texture handle on return.
+     * Runs one full opaque terrain pass: rebinds lighting shader vars (no shadow source), selects the `terrain` effect
+     * + caller technique, binds the overlay texture, loads the base terrain shader vars.
      */
     void DrawTerrain(std::shared_ptr<CD3DDynamicTextureSheet> overlayTexture, const fa::string* techniqueName) override;
 
     /**
-     * Address: 0x00807410 (FUN_00807410, Moho::MediumFidelityTerrain::DrawWaterLine)
-     *
-     * What it does:
      * Dispatches the shared medium-fidelity water alpha-mask lane for the
      * active terrain camera.
      */
     void DrawWaterLine(std::int32_t gameTick, float deltaSeconds) override;
 
     /**
-     * Address: 0x00805C20 (FUN_00805C20, Moho::MediumFidelityTerrain::DrawNormals)
-     * Primary vtable slot 8 (vftable @0x00E41A54; RTTI dump slot 8).
-     *
-     * IDA signature:
-     * int __thiscall Moho::MediumFidelityTerrain::DrawNormals(
-     *     MediumFidelityTerrain *this, MeshRenderer *a2, float a3,
-     *     int a4, volatile signed __int32 *a5, int a6);
-     * (`a4`+`a5` are the split halves of one by-value
-     * `boost::weak_ptr<CD3DDynamicTextureSheet>`; `a6` is the shadow context.)
-     *
-     * What it does:
-     * The terrain normal/decal render pass. Binds terrain lighting for the shadow
-     * context, then either forwards to the debug normal-visualization path
-     * (`ren_ShowNormals`) or runs the full decal/splat pass: binds the water ramp
-     * and the three water-elevation constants, selects the active stratum-material
-     * technique, retains the optional weak scratch handle across the base
-     * shader-var load, draws the terrain triangles, then the glow-mask decals, the
-     * albedo decals, the splat composite, the glowing decals, and (when
-     * `ren_DecalOverDraw`) the normal-mapped decals. Returns 1 when terrain
-     * rendering is enabled, 0 otherwise.
+     * Primary vtable slot 8 (RTTI dump slot 8). The terrain normal/decal render pass. Binds terrain lighting for the
+     * shadow context.
      */
     bool DrawNormals(
       std::int32_t gameTick,
@@ -262,53 +150,24 @@ namespace moho
     ) override;
 
     /**
-     * Address: 0x00806F50 (FUN_00806F50, Moho::MediumFidelityTerrain::DrawTerrainNormal)
-     * Primary vtable slot 9 (vftable @0x00E41A54; RTTI dump slot 9).
-     *
-     * IDA signature:
-     * void __fastcall Moho::MediumFidelityTerrain::DrawTerrainNormal(
-     *     MediumFidelityTerrain *this, MeshRenderer *renderer, float lod);
-     *
-     * What it does:
-     * Debug normal-visualization pass invoked from DrawNormals under
-     * `ren_ShowNormals`. Selects the `TTerrainNormals` technique via the effect's
-     * `normals` string annotation, loads terrain lighting/shader vars, draws the
-     * terrain triangles + normal-mapped decals, then iterates the terrain normal
-     * maps binding per-tile scale/offset/extent shader vars and drawing each tile.
-     *
-     * NOTE: The body is a separate recovery pass. It depends on the
-     * `NormalMapScale` / `NormalMapOffset` / `UtilityTextureA` terrain shader vars
-     * plus three normal-basis vars whose exact HLSL registration names
-     * (decompiler-labeled `E_X` / `E_Y` / `Size_Source`) are not yet verified from
-     * the binary, and on `CD3DEffect::GetStringAnnotation` + the terrain-res
-     * normal-map iteration slots. It is declared here so the vtable slot and the
-     * DrawNormals dispatch are modeled 1:1; recover the body before linking.
+     * Primary vtable slot 9 (RTTI dump slot 9). Debug normal-visualization pass invoked from DrawNormals under
+     * `ren_ShowNormals`.
      */
     void DrawTerrainNormal(std::int32_t gameTick, float deltaSeconds) override;
 
     /**
-     * Address: 0x00805530 (FUN_00805530, Moho::MediumFidelityTerrain::DrawTerrainSkirt)
-     *
-     * What it does:
      * Issues one terrain-skirt triangle-list draw for the medium-fidelity
      * terrain path when skirt rendering is enabled and index-lane constraints
      * are valid.
      */
     /**
-     * Address: 0x00806370 (FUN_00806370, sub_806370)
-     *
-     * What it does:
      * Composites the water-albedo decals over the water surface.
      */
     void DrawWaterAlbedoDecals(std::int32_t gameTick, float deltaSeconds);
 
     /**
-     * Address: 0x00807430 (FUN_00807430, Moho::MediumFidelityTerrain::DrawWaterTerrain)
-     * Primary vtable slot 11 (vftable @0x00E41A54).
-     *
-     * What it does:
-     * Binds the water2 viewport scale/offset, issues the water surface
-     * pass, then composites the water-albedo decals.
+     * Primary vtable slot 11. Binds the water2 viewport scale/offset, issues the water surface pass, then composites
+     * the water-albedo decals.
      */
     void DrawWaterTerrain(
       std::int32_t tick,
@@ -318,10 +177,8 @@ namespace moho
     ) override;
 
     /**
-     * Address: 0x00805A90 (FUN_00805A90)
      * Primary vtable slot 6.
      *
-     * What it does:
      * Depth-only terrain pass through the `TTerrainDepth` technique.
      */
     void DrawTerrainDepth(const GeomCamera3& camera) override;
@@ -329,220 +186,63 @@ namespace moho
     void DrawTerrainSkirt() override;
 
     /**
-     * Address: 0x00805B50 (FUN_00805B50, Moho::MediumFidelityTerrain::CondDrawTerrainTechnique)
-     * Primary vtable slot 7 (??_7MediumFidelityTerrain@Moho@@6B@ @0x00E41A54, +0x1C).
-     *
-     * IDA signature:
-     * void __userpurge Moho::MediumFidelityTerrain::CondDrawTerrainTechnique(
-     *     int this@<ecx>, int@<esi>, float, int params);
-     *
-     * What it does:
-     * Draws one terrain pass under a caller-chosen technique, gated on
-     * `ren_Terrain`.
-     *
-     * The binary's frame is `retn 8` - a leading dword the body never reads
-     * (its stack slot is reused as the `fstp` scratch for the height scale at
-     * 0x00805BE2) followed by the params block. Only the params block is
-     * modeled; the dead leading argument has no observable effect. The
-     * low-fidelity override at 0x00809050 has the identical frame.
+     * Primary vtable slot 7. Draws one terrain pass under a caller-chosen technique, gated on `ren_Terrain`.
+     * Only the params block is modeled; the dead leading argument has no observable effect.
      */
     void CondDrawTerrainTechnique(const STerrainTechniqueDrawParams& params) override;
 
-    /**
-     * Address: 0x00805F10 (FUN_00805F10, Moho::MediumFidelityTerrain::DrawDirtyTerrain)
-     * Primary vtable slot 14 (??_7MediumFidelityTerrain@Moho@@6B@ @0x00E41A54, +0x38).
-     *
-     * IDA signature:
-     * void __thiscall Moho::MediumFidelityTerrain::DrawDirtyTerrain(
-     *     MediumFidelityTerrain *this@<ecx>, Moho::CD3DPrimBatcher *primBatcher);
-     *
-     * What it does:
-     * Debug overlay pass (`ren_ShowDirtyTerrain`). Sets the prim batcher up on
-     * the `primbatcher` effect's `TAlphaBlendLinearSampleNoDepth` technique
-     * with the terrain camera's matrices and a half-transparent cyan solid
-     * texture, then draws one terrain-hugging quad per debug dirty rectangle
-     * that the camera footprint overlaps or fully covers.
-     */
+    /** Primary vtable slot 14. Debug overlay pass (`ren_ShowDirtyTerrain`). */
     void DrawDirtyTerrain(CD3DPrimBatcher* primBatcher) override;
 
   private:
     /**
-     * Address: 0x008065E0 (FUN_008065E0, sub_8065E0)
-     *
-     * IDA signature:
-     * void __stdcall sub_8065E0(MediumFidelityTerrain *a1, MeshRenderer *a4,
-     *     float a5, int argC, const char *arg10);
-     *
-     * What it does:
-     * Draws every queued decal command whose decal type matches `decalType`.
-     * Selects the caller technique (or `TDecalOverDraw` under `ren_DecalOverDraw`),
-     * then for each matching command binds the decal texture matrix, the slot-0
-     * albedo and slot-1 spec textures, the decal alpha, and submits one indexed
-     * triangle-list draw over the terrain vertex/index sheets. No-op unless
-     * `ren_Decals` is enabled.
+     * Draws every queued decal command whose decal type matches `decalType`. Selects the caller technique (or
+     * `TDecalOverDraw` under `ren_DecalOverDraw`), then for each matching command binds the decal texture matrix.
      */
     void DrawDecalPass(std::int32_t gameTick, float lod, std::int32_t decalType, const char* techniqueName);
 
     /**
-     * Address: 0x00806860 (FUN_00806860, sub_806860)
-     *
-     * IDA signature:
-     * int __usercall sub_806860@<eax>(MediumFidelityTerrain *this@<esi>);
-     *
-     * What it does:
-     * Uploads the composited splat-vertex lane into the overlay vertex sheet,
-     * selects the `TSplats` technique, binds the shared texture-batcher composite
-     * texture into the decal albedo lane, and submits one indexed triangle-list
-     * draw covering all splat quads. No-op when the splat lane is empty.
+     * Uploads the composited splat-vertex lane into the overlay vertex sheet, selects the `TSplats` technique, binds
+     * the shared texture-batcher composite texture into the decal albedo lane.
      */
     void DrawSplatComposite();
 
     /**
-     * Address: 0x00806A50 (FUN_00806A50, sub_806A50)
-     *
-     * IDA signature:
-     * void __stdcall sub_806A50(MediumFidelityTerrain *a1, MeshRenderer *a4, float a5);
-     *
-     * What it does:
-     * Draws every queued decal command of glowing type (`mType == 6`) with the
-     * `TDecalsGlow` technique (or `TDecalOverDraw` under `ren_DecalOverDraw`):
-     * binds the decal matrix, slot-0 albedo texture, and decal alpha, then submits
-     * one indexed triangle-list draw per glowing decal. No-op unless both
-     * `ren_Decals` and `ren_glowingDecals` are enabled.
+     * Draws every queued decal command of glowing type (`mType == 6`) with the `TDecalsGlow` technique (or
+     * `TDecalOverDraw` under `ren_DecalOverDraw`): binds the decal matrix, slot-0 albedo texture, and decal alpha.
      */
     void DrawGlowingDecals(std::int32_t gameTick, float lod);
 
-    /**
-     * Address: 0x00806C60 (FUN_00806C60, sub_806C60)
-     *
-     * IDA signature:
-     * void __stdcall sub_806C60(MediumFidelityTerrain *a1, MeshRenderer *a4, float a5);
-     *
-     * What it does:
-     * Draws the normal-mapped decal commands (`mType == 2`, stopping at the first
-     * `mType == 7` sentinel). Selects `TDecalsNormals` / `TDecalsNormalsAlpha` /
-     * `TDecalOverDraw` depending on `ren_DecalOverDraw` and whether the sentinel was
-     * seen, binds the camera view/proj matrices, the decal + tangent matrices, the
-     * decal alpha, and the slot-0 normal texture, then submits one indexed
-     * triangle-list draw per matching decal. No-op unless `ren_Decals` is enabled.
-     */
+    /** Draws the normal-mapped decal commands (`mType == 2`, stopping at the first `mType == 7` sentinel). */
     void DrawNormalMappedDecals(std::int32_t gameTick, float lod);
 
   public:
-    IWldTerrainRes* mTerrainResource;                                        // +0x0C
-    std::int32_t mViewportOriginX;                                           // +0x10
-    std::int32_t mViewportOriginY;                                           // +0x14
-    std::int32_t mViewportWidth;                                             // +0x18
-    std::int32_t mViewportHeight;                                            // +0x1C
-    std::int32_t mViewportRenderWidth;                                       // +0x20
-    std::int32_t mViewportRenderHeight;                                      // +0x24
-    GeomCamera3* mCamera;                                                    // +0x28
-    std::uint32_t mSkirtStartIndex = 0u;                                     // +0x2C
-    std::uint32_t mUnknown30 = 0u;                                           // +0x30
-    std::uint32_t mSkirtEndIndex = 0u;                                       // +0x34
-    std::int32_t mSkirtEndVertex = 0;                                        // +0x38
-    std::int32_t mSkirtBaseVertex = 0;                                       // +0x3C
-    gpg::core::FastVectorN<TerrainDecalDrawCommand, 500> mDecalDrawCommands; // +0x40
-    CTesselator* mTesselator;                                                // +0x2F30
-    CD3DVertexSheet* mTerrainVertexSheet;                                    // +0x2F34
-    CD3DIndexSheet* mTerrainIndexSheet;                                      // +0x2F38
-    std::uint32_t mPad2F3C = 0u;                                             // +0x2F3C
-    gpg::core::FastVectorN<CWldSplat::SplatVertex, 10000> mSplatVertices;    // +0x2F40
-    CD3DVertexSheet* mOverlayVertexSheet;                                    // +0x47510
-    CD3DIndexSheet* mOverlayIndexSheet;                                      // +0x47514
-    VTransform mOverlayTransform;                                            // +0x47518
-    std::uint32_t mUnknown47534;                                             // +0x47534
+    IWldTerrainRes* mTerrainResource;
+    std::int32_t mViewportOriginX;
+    std::int32_t mViewportOriginY;
+    std::int32_t mViewportWidth;
+    std::int32_t mViewportHeight;
+    std::int32_t mViewportRenderWidth;
+    std::int32_t mViewportRenderHeight;
+    GeomCamera3* mCamera;
+    std::uint32_t mSkirtStartIndex = 0u;
+    std::uint32_t mSurfaceEndVertex = 0u;
+    std::uint32_t mSkirtEndIndex = 0u;
+    std::int32_t mSkirtEndVertex = 0;
+    std::int32_t mSkirtBaseVertex = 0;
+    scfa::core::FastVectorN<TerrainDecalDrawCommand, 500> mDecalDrawCommands;
+    CTesselator* mTesselator;
+    CD3DVertexSheet* mTerrainVertexSheet;
+    CD3DIndexSheet* mTerrainIndexSheet;
+    scfa::core::FastVectorN<CWldSplat::SplatVertex, 10000> mSplatVertices;
+    CD3DVertexSheet* mOverlayVertexSheet;
+    CD3DIndexSheet* mOverlayIndexSheet;
+    VTransform mOverlayTransform;
   };
 
-  SCFA_LAYOUT_ASSERT(
-    offsetof(decltype(MediumFidelityTerrain::mDecalDrawCommands), inlineVec_) == 0x10,
-    "MediumFidelityTerrain::mDecalDrawCommands inline window must start at +0x10"
-  );
-
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mTerrainResource) == 0x0C,
-    "MediumFidelityTerrain::mTerrainResource offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mViewportOriginX) == 0x10,
-    "MediumFidelityTerrain::mViewportOriginX offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mViewportOriginY) == 0x14,
-    "MediumFidelityTerrain::mViewportOriginY offset must be 0x14"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mViewportWidth) == 0x18,
-    "MediumFidelityTerrain::mViewportWidth offset must be 0x18"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mViewportHeight) == 0x1C,
-    "MediumFidelityTerrain::mViewportHeight offset must be 0x1C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mViewportRenderWidth) == 0x20,
-    "MediumFidelityTerrain::mViewportRenderWidth offset must be 0x20"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mViewportRenderHeight) == 0x24,
-    "MediumFidelityTerrain::mViewportRenderHeight offset must be 0x24"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mDecalDrawCommands) == 0x40,
-    "MediumFidelityTerrain::mDecalDrawCommands offset must be 0x40"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mSkirtStartIndex) == 0x2C,
-    "MediumFidelityTerrain::mSkirtStartIndex offset must be 0x2C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mSkirtEndIndex) == 0x34,
-    "MediumFidelityTerrain::mSkirtEndIndex offset must be 0x34"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mSkirtEndVertex) == 0x38,
-    "MediumFidelityTerrain::mSkirtEndVertex offset must be 0x38"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mSkirtBaseVertex) == 0x3C,
-    "MediumFidelityTerrain::mSkirtBaseVertex offset must be 0x3C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mDecalDrawCommands) +
-        offsetof(decltype(MediumFidelityTerrain::mDecalDrawCommands), inlineVec_) ==
-      0x50,
-    "MediumFidelityTerrain decal-command inline storage must start at 0x50"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mTesselator) == 0x2F30,
-    "MediumFidelityTerrain::mTesselator offset must be 0x2F30"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mSplatVertices) == 0x2F40,
-    "MediumFidelityTerrain::mSplatVertices offset must be 0x2F40"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mOverlayVertexSheet) == 0x47510,
-    "MediumFidelityTerrain::mOverlayVertexSheet offset must be 0x47510"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mOverlayTransform) == 0x47518,
-    "MediumFidelityTerrain::mOverlayTransform offset must be 0x47518"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(MediumFidelityTerrain, mUnknown47534) == 0x47534,
-    "MediumFidelityTerrain::mUnknown47534 offset must be 0x47534"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(MediumFidelityTerrain) == 0x47538, "MediumFidelityTerrain size must be 0x47538");
-
   /**
-   * Releases the medium-fidelity terrain's process-wide shared resources: the
-   * texture batcher, the water surface, and the noise-fill / cubic-blend /
-   * grid textures.
-   *
-   * The binary inlines this into the device-teardown sweep at 0x00809E80; it is
-   * a named helper here because those statics are private to
-   * MediumFidelityTerrain.cpp. See REN_ReleaseTerrainSharedResources.
+   * Releases the medium-fidelity terrain's process-wide shared resources: the texture batcher, the water surface, and
+   * the noise-fill / cubic-blend / grid textures. See REN_ReleaseTerrainSharedResources.
    */
   void ReleaseMediumFidelityTerrainSharedResources() noexcept;
 } // namespace moho

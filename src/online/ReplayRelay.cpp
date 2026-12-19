@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP4): the live replay relay (src/online/ReplayRelay.h).
+// Added in our engine implementation (in-game launcher plan, WP4): the live replay relay
+// (src/online/ReplayRelay.h).
 
 #include "online/ReplayRelay.h"
 

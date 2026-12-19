@@ -13,7 +13,7 @@
 // README.md, "Sim targets on engine objects".
 #include "fuzz.h"
 #include "retail_thunks.h"
-#include "gpg/core/containers/BitArray2D.h"
+#include "scfa/core/containers/BitArray2D.h"
 
 #include <cmath>
 #include <cstddef>
@@ -84,7 +84,7 @@ computesizes(int ntotal, int* narray, int* nhash, const int* nums); // src/lua/L
 #include "moho/sim/CollisionShape.h"
 #include "moho/entity/Entity.h"
 #include "moho/sim/CIntelGrid.h"
-#include "gpg/core/containers/Rect2.h"
+#include "scfa/core/containers/Rect2.h"
 #include "moho/sim/GridTraversalLine.h"
 #include "moho/math/MathReflection.h"
 #include "moho/math/VMatrix4.h"
@@ -259,7 +259,7 @@ namespace difffuzz
 
     /// ~CHeightField (0x004784F0): delete[] each tier's two grids (+0x00,
     /// +0x0C in a 0x18-byte tier), the tier array (+0x10 begin, +0x14 end)
-    /// and the samples (+0x00), all through retail's operator delete.
+    /// and the samples, all through retail's operator delete.
     void FreeRetailField(
       RetailField& field
     )
@@ -308,7 +308,7 @@ namespace difffuzz
     )
     {
       FillFieldSamples(field.data, static_cast<int>(spec[0]) + 1, static_cast<int>(spec[1]) + 1, spec[2], spec[3]);
-      field.UpdateBounds(gpg::Rect2i{0, 0, 0x7FFFFFFF, 0x7FFFFFFF});
+      field.UpdateBounds(scfa::Rect2i{0, 0, 0x7FFFFFFF, 0x7FFFFFFF});
     }
 #endif
 
@@ -402,7 +402,7 @@ namespace difffuzz
       BuildOurField(field, in);
       FillFieldSamples(field.data, static_cast<int>(in[0]) + 1, static_cast<int>(in[1]) + 1, in[4], in[5]);
       field.UpdateBounds(
-        gpg::Rect2i{static_cast<int>(in[6]), static_cast<int>(in[7]), static_cast<int>(in[8]), static_cast<int>(in[9])}
+        scfa::Rect2i{static_cast<int>(in[6]), static_cast<int>(in[7]), static_cast<int>(in[8]), static_cast<int>(in[9])}
       );
       Fnv hash;
       u32 tiers = 0;
@@ -614,7 +614,7 @@ namespace difffuzz
       moho::CGeomHitResult res{};
       std::memcpy(&res, &kCanary, 4);
       std::memcpy(&res.v1, &kCanary, 4);
-      const Wm3::Vec3f point = field.Intersection(line, &res);
+      const moho::math::Vector3f point = field.Intersection(line, &res);
       std::memcpy(out, &point, 12);
       std::memcpy(out + 3, &res, 8);
     }
@@ -652,7 +652,7 @@ namespace difffuzz
     {
       moho::CHeightField field(static_cast<int>(in[0]), static_cast<int>(in[1]));
       BuildOurField(field, in);
-      const Wm3::Vec3f normal = field.GetNormal(F(in, 4), F(in, 5));
+      const moho::math::Vector3f normal = field.GetNormal(F(in, 4), F(in, 5));
       std::memcpy(out, &normal, 12);
     }
 #endif
@@ -696,8 +696,8 @@ namespace difffuzz
     {
       moho::CHeightField field(static_cast<int>(in[0]), static_cast<int>(in[1]));
       BuildOurField(field, in);
-      Wm3::Vec3f pos;
-      Wm3::Vec3f dir;
+      moho::math::Vector3f pos;
+      moho::math::Vector3f dir;
       std::memcpy(static_cast<void*>(&pos), in + 4, 12);
       std::memcpy(static_cast<void*>(&dir), in + 7, 12);
       float min = F(in, 10);
@@ -774,7 +774,7 @@ namespace difffuzz
     {
       moho::CHeightField field(static_cast<int>(in[0]), static_cast<int>(in[1]));
       BuildOurField(field, in);
-      const Wm3::Vec2f bounds =
+      const moho::math::Vector2f bounds =
         field.GetTierBounds(static_cast<int>(in[4]), static_cast<int>(in[5]), static_cast<int>(in[6]));
       out[0] = Bits(bounds.x);
       out[1] = Bits(bounds.y);
@@ -784,7 +784,7 @@ namespace difffuzz
     // ---- influence grids (InfluenceGrid, CInfluenceMap.cpp) ----------------------
     //
     // One threat record is 14 floats (SThreat, 0x38 bytes); a grid holds the
-    // cell's aggregate `threat` (+0x1C), its `decay` rates (+0x54) and a
+    // cell's aggregate `threat`, its `decay` rates and a
     // vector of per-army records (`threats`, begin/end at +0x10/+0x14).
     // GetThreat and DecayInfluence read only those, so retail's grid is a
     // plain buffer with the vector pointing at harness memory. The lanes come
@@ -1040,8 +1040,8 @@ namespace difffuzz
       u32* out
     )
     {
-      Wm3::Vector3f up;
-      Wm3::Vector3f forward;
+      moho::math::Vector3f up;
+      moho::math::Vector3f forward;
       std::memcpy(static_cast<void*>(&up), in, 12);
       std::memcpy(static_cast<void*>(&forward), in + 3, 12);
       moho::VAxes3 axes;
@@ -1106,7 +1106,7 @@ namespace difffuzz
     // STIMap::IsBlockingTerrain 0x00577F20 (465 million calls in the 3 coverage
     // replays) reads only the height field's width and height (bounds), the
     // terrain-type byte grid (data +0x1428, width +0x142C) and the 256-byte
-    // blocking table (+0x1434). Retail's map is a buffer with just those;
+    // blocking table. Retail's map is a buffer with just those;
     // ours is an STIMap(cellsW, cellsH) with the same grid and table. The game
     // writes the table with 0 and 1 only (STIMap.cpp memset and the
     // `mBlocking[typeCode] = 1u` load), so the rows do too: retail returns the
@@ -1198,7 +1198,7 @@ namespace difffuzz
     // from the cell's four heights against the water level and the
     // footprint's depth and slope limits. It reads the height field (data,
     // width, height), IsBlockingTerrain's grid and table, mWaterEnabled
-    // (+0x1534) and mWaterElevation (+0x1538).
+    // (+0x1534) and mWaterElevation.
     // in = cellsW cellsH seed shape waterOn waterElevation x z caps maxSlope
     // minWaterDepth maxWaterDepth; out = the caps byte.
     void GenOccupancyCaps(
@@ -1412,7 +1412,7 @@ namespace difffuzz
       moho::SOCellPos pos;
       pos.x = static_cast<std::int16_t>(in[6]);
       pos.z = static_cast<std::int16_t>(in[7]);
-      const Wm3::Vector3f world = moho::COORDS_ToWorldPos(
+      const moho::math::Vector3f world = moho::COORDS_ToWorldPos(
         &map, pos, static_cast<moho::ELayer>(in[8] & 0xFFu), static_cast<int>(in[9]), static_cast<int>(in[10])
       );
       std::memcpy(out, &world, 12);
@@ -1421,7 +1421,7 @@ namespace difffuzz
 
     // CIntelGrid::IsVisible(rect) 0x005BE210 (15 million calls): whether
     // any cell under a world rect is strictly positive. RectToGridCellBounds
-    // (0x005BE080) scales by 1 / gridSize (+0x20) with x87 floor of the
+    // (0x005BE080) scales by 1 / gridSize with x87 floor of the
     // minimum and ceil of the maximum, then 0x005C55F0 clamps to the grid
     // (+0x04 cells, +0x08 width, +0x0C height) and scans with a signed
     // compare (cells are int8, Raster can drive one below 0). eax = grid,
@@ -1488,7 +1488,7 @@ namespace difffuzz
       moho::STIMap map(in[0], in[1]);
       moho::CIntelGrid grid(&map, in[2]);
       FillIntelCells(in, grid.mGrid.get(), grid.mWidth * grid.mHeight);
-      gpg::Rect2i rect;
+      scfa::Rect2i rect;
       std::memcpy(&rect, &in[5], 16);
       out[0] = grid.IsVisible(rect, false) ? 1u : 0u;
     }
@@ -1502,7 +1502,7 @@ namespace difffuzz
     // out-of-bounds waterOccupation bit (0x0072098F). Bounds are unsigned
     // compares of the sign-extended shorts (0x0072095A), so negative cells
     // are out of bounds. Retail gets a sim buffer holding mMapData and a grid
-    // buffer holding the two bit arrays (+0x38, +0x48); ours a real COGrid
+    // buffer holding the two bit arrays; ours a real COGrid
     // whose bit arrays point at the same words, and a Sim storage with only
     // mMapData written, since COGrid(Sim*) needs a whole sim.
     // Retail compares the full caps dword with -1; ours takes one byte, so a
@@ -1627,7 +1627,7 @@ namespace difffuzz
       std::vector<std::max_align_t> gridStore(sizeof(moho::COGrid) / sizeof(std::max_align_t) + 1u);
       auto* const grid = reinterpret_cast<moho::COGrid*>(gridStore.data());
       grid->sim = sim;
-      gpg::BitArray2D* const arrays[2] = {&grid->terrainOccupation, &grid->waterOccupation};
+      scfa::BitArray2D* const arrays[2] = {&grid->terrainOccupation, &grid->waterOccupation};
       u32* const words[2] = {terrain.data(), water.data()};
       for (int i = 0; i < 2; ++i) {
         arrays[i]->ptr = reinterpret_cast<std::int32_t*>(words[i]);
@@ -1781,7 +1781,7 @@ namespace difffuzz
         sim->mMapData = &map;
         grid = reinterpret_cast<moho::COGrid*>(gridStore.data());
         grid->sim = sim;
-        gpg::BitArray2D* const arrays[2] = {&grid->terrainOccupation, &grid->waterOccupation};
+        scfa::BitArray2D* const arrays[2] = {&grid->terrainOccupation, &grid->waterOccupation};
         u32* const words[2] = {terrain.data(), water.data()};
         for (int i = 0; i < 2; ++i) {
           arrays[i]->ptr = reinterpret_cast<std::int32_t*>(words[i]);
@@ -1822,7 +1822,7 @@ namespace difffuzz
     // stays inside the map. Whole map: x - border and z - border against 0
     // by comiss (0x0062CA85), x + border and z + border against width - 1
     // and height - 1 on the x87 (fild, 2^32 added when negative, fcomip at
-    // 0x0062CAC4/0x0062CAE8); else the playable rect (+0x08..+0x14). eax =
+    // 0x0062CAC4/0x0062CAE8); else the playable rect. eax =
     // map, edx = pos, [border] [wholeMap], caller-popped, al = inside.
     // in = cellsW cellsH x0 z0 x1 z1 posX posY posZ border wholeMap; out = inside.
     [[nodiscard]] u32 GenRectInt(Rng& rng);
@@ -1866,13 +1866,13 @@ namespace difffuzz
       map.mPlayableRect.z0 = static_cast<int>(in[3]);
       map.mPlayableRect.x1 = static_cast<int>(in[4]);
       map.mPlayableRect.z1 = static_cast<int>(in[5]);
-      const Wm3::Vec3f pos{F(in, 6), F(in, 7), F(in, 8)};
+      const moho::math::Vector3f pos{F(in, 6), F(in, 7), F(in, 8)};
       out[0] = map.IsWithin(pos, F(in, 9), in[10] != 0u) ? 1u : 0u;
     }
 #endif
 
     // CAiPathFinder::IsInBounds 0x005AA680 (the path search's edge filter):
-    // true when mUseWholeMap (+0x74) is set or mInsidePlayableRect (+0x75) is
+    // true when mUseWholeMap is set or mInsidePlayableRect is
     // clear, else whether the destination cell, widened as unsigned shorts,
     // keeps mMaxFootprintSpan (+0x78, as int) inside the map's playable rect
     // (sim +0x8CC, map +0x08..+0x14), all compared as floats (0x005AA698 on).
@@ -1970,12 +1970,12 @@ namespace difffuzz
 
     // CAiPathFinder::ShouldSearchRect 0x005AA860 (55 million calls): whether
     // the cluster search may refine inside rect. Search type 0 or the probe
-    // flag (+0x16): true when the anchor cell (+0x34, two zero-extended
+    // flag: true when the anchor cell (+0x34, two zero-extended
     // words, 0x005AA8D5) lies in rect; otherwise true when a node of the
     // recent-rect list (head at +0x6C, next at +0, rect at +8) touches rect,
     // both non-empty (0x005AA886..0x005AA8B6). Then the goal arm: rect
-    // strictly overlapping the goal's outer rect (+0x3C), the goal non-empty,
-    // rect non-empty (0x00416F40) and not inside the inner rect (+0x4C).
+    // strictly overlapping the goal's outer rect, the goal non-empty,
+    // rect non-empty (0x00416F40) and not inside the inner rect.
     // thiscall, [rect], ret 4, al. Anchors cover the whole 0..0xFFFF range
     // (ours used to sign-extend them through an int16 SOCellPos).
     // in = searchType probe anchorX anchorZ goal[8] history count rects[12]
@@ -2049,11 +2049,11 @@ namespace difffuzz
       std::memcpy(&finder->mGoal, &in[4], 32);
       auto* const history = new (&finder->mRecentSearchRects) moho::SRectList();
       for (u32 i = 0; i < in[12]; ++i) {
-        gpg::Rect2i r;
+        scfa::Rect2i r;
         std::memcpy(&r, &in[13 + i * 4u], 16);
         history->push_back(r);
       }
-      gpg::Rect2i rect;
+      scfa::Rect2i rect;
       std::memcpy(&rect, &in[25], 16);
       out[0] = finder->moho::CAiPathFinder::ShouldSearchRect(rect) ? 1u : 0u;
       std::destroy_at(history);
@@ -2203,14 +2203,14 @@ namespace difffuzz
       u32* out
     )
     {
-      Wm3::AxisAlignedBox3f box;
+      moho::math::AxisAlignedBox3f box;
       std::memcpy(static_cast<void*>(&box), in, 24);
       moho::CollisionDBRect rect{0x1111, 0x2222, 0x3333, 0x4444};
       moho::func_AABoxToRect(&rect, box);
       out[0] = rect.mStartX | (static_cast<u32>(rect.mStartZ) << 16);
       out[1] = rect.mWidth | (static_cast<u32>(rect.mHeight) << 16);
     }
-    static_assert(sizeof(Wm3::AxisAlignedBox3f) == 24);
+    static_assert(sizeof(moho::math::AxisAlignedBox3f) == 24);
 #endif
 
     // ---- Lua table lookups (lua/LuaObject.cpp) -----------------------------------
@@ -2875,8 +2875,8 @@ namespace difffuzz
     // luaA_index 0x0090C3D0 (526 million calls), negindex 0x0090C340 (308M),
     // lua_type 0x0090C740 (303M), lua_settop 0x0090C5A0 (222M), lua_pushvalue
     // 0x0090C6E0 (182M) and lua_gettop 0x0090C590 (116M) read a state's top
-    // (+0x08), base (+0x0C), global state (+0x10, registry TObject at +0x30),
-    // call frame (+0x14, its top at +4), stack_last (+0x18) and _gt (+0x30),
+    // (+0x08), base, global state (+0x10, registry TObject at +0x30),
+    // call frame (+0x14, its top at +4), stack_last and _gt,
     // and the running C closure in base[-1] (upvalue count byte +8, upvalue
     // k at +0x38 + 8k). negindex: idx > -10000 top-relative, < -40000 this
     // fork's registry integer slots through luaH_getnum (0x0090C35F), -10001
@@ -3314,7 +3314,7 @@ namespace difffuzz
     // (286M) on the registry table as t: luaH_get, and on a nil result
     // luaV_index, which reads t's metatable unchecked (0x00929BF9), returns
     // nil when its flags bit 0 is set (0x00929BFC) and otherwise looks up
-    // G->tmname[0] (+0x5C) with luaT_gettm (0x00929C10). A found handler is
+    // G->tmname[0] with luaT_gettm (0x00929C10). A found handler is
     // called or chained through the state, so t is its own metatable and
     // tmname[0] is a name t lacks or holds with a nil value: every fallback
     // ends in nil, by the cached bit or by a miss that sets it. Any key
@@ -4497,7 +4497,7 @@ namespace difffuzz
     }
 #endif
 
-    // ---- occupancy bit grids (gpg::BitArray2D) ----------------------------------
+    // ---- occupancy bit grids (scfa::BitArray2D) ----------------------------------
     //
     // COGrid's occupation and the build-site checks (func_LocationIsFree's
     // static path calls GetRectNeg) test footprints against one of these.
@@ -4594,7 +4594,7 @@ namespace difffuzz
       retail::OperatorDelete(words);
     }
     void BuildOurGrid(
-      gpg::BitArray2D& grid,
+      scfa::BitArray2D& grid,
       const u32* in
     )
     {
@@ -4641,7 +4641,7 @@ namespace difffuzz
       u32* out
     )
     {
-      gpg::BitArray2D grid(in[0], in[1]);
+      scfa::BitArray2D grid(in[0], in[1]);
       BuildOurGrid(grid, in);
       HashGrid(grid.ptr, grid.size, out);
     }
@@ -4682,7 +4682,7 @@ namespace difffuzz
       u32* out
     )
     {
-      gpg::BitArray2D grid(in[0], in[1]);
+      scfa::BitArray2D grid(in[0], in[1]);
       BuildOurGrid(grid, in);
       const u32* const q = in + kGridQuery;
       out[0] =
@@ -4725,9 +4725,9 @@ namespace difffuzz
       u32* out
     )
     {
-      gpg::BitArray2D grid(in[0], in[1]);
+      scfa::BitArray2D grid(in[0], in[1]);
       BuildOurGrid(grid, in);
-      gpg::Rect2i rect{};
+      scfa::Rect2i rect{};
       rect.x0 = static_cast<int>(in[kGridQuery + 0]);
       rect.z0 = static_cast<int>(in[kGridQuery + 1]);
       rect.x1 = static_cast<int>(in[kGridQuery + 2]);
@@ -4771,7 +4771,7 @@ namespace difffuzz
        ENGINE_ONLY(NormalOurs)},
       {"BitArray2D::FillRect",
        0x008D8370,
-       "gpg/core/containers/BitArray2D.cpp BitArray2D::FillRect",
+       "scfa/core/containers/BitArray2D.cpp BitArray2D::FillRect",
        kGridQuery,
        3,
        "width height (x0 z0 w h fill)[3]",
@@ -4782,7 +4782,7 @@ namespace difffuzz
        true},
       {"BitArray2D::GetRectOr",
        0x008D8460,
-       "gpg/core/containers/BitArray2D.cpp BitArray2D::GetRectOr",
+       "scfa/core/containers/BitArray2D.cpp BitArray2D::GetRectOr",
        kGridQuery + 5,
        1,
        "width height (x0 z0 w h fill)[3] x0 z0 w h disallowNegative",
@@ -4793,7 +4793,7 @@ namespace difffuzz
        true},
       {"BitArray2D::GetRectNeg",
        0x00720580,
-       "gpg/core/containers/BitArray2D.cpp BitArray2D::GetRectNeg",
+       "scfa/core/containers/BitArray2D.cpp BitArray2D::GetRectNeg",
        kGridQuery + 4,
        1,
        "width height (x0 z0 w h fill)[3] x0 z0 x1 z1",

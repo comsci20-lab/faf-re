@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// scfa_pack_zip: writes scfa-lua.nx2 (cmake/ScfaLuaArchive.cmake).
+// scfa_pack_zip: writes scfa-lua.nx2 (cmake/ScfaLuaArchive.cmake) and scfa.nx2 (cmake/ScfaDataArchive.cmake).
 //
 // The engine's zip reader, like the shipped game's, skips every entry whose local header leaves the
 // sizes to a data descriptor (moho/misc/CZipFile.cpp), and that is what CMake's own zip writer
@@ -9,13 +9,17 @@
 // archive.
 //
 // usage: scfa_pack_zip <archive> <folder> <entry>...   (entries are '/'-separated paths in <folder>)
+//        scfa_pack_zip <archive> --tree <folder>...    (every file under each folder; scfa.nx2,
+//        cmake/ScfaDataArchive.cmake)
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -82,15 +86,52 @@ int main(
 )
 {
   if (argc < 4) {
-    std::fprintf(stderr, "usage: scfa_pack_zip <archive> <folder> <entry>...\n");
+    std::fprintf(
+      stderr,
+      "usage: scfa_pack_zip <archive> <folder> <entry>...\n"
+      "       scfa_pack_zip <archive> --tree <folder>...\n"
+    );
     return 2;
   }
-  const std::filesystem::path folder = argv[2];
+  // Each entry: the folder it is read from and its '/'-separated name in the archive.
+  std::vector<std::pair<std::filesystem::path, std::string>> entries;
+  if (std::string(argv[2]) == "--tree") {
+    // Every file under each folder, sorted within it. A name two folders share is refused: the second
+    // file would hide the first from the engine without anyone noticing.
+    std::vector<std::string> seen;
+    for (int index = 3; index < argc; ++index) {
+      const std::filesystem::path folder = argv[index];
+      std::error_code error;
+      std::vector<std::string> names;
+      for (std::filesystem::recursive_directory_iterator it(folder, error), end; !error && it != end;
+           it.increment(error)) {
+        if (it->is_regular_file(error)) {
+          names.push_back(it->path().lexically_relative(folder).generic_string());
+        }
+      }
+      if (error) {
+        std::fprintf(stderr, "scfa_pack_zip: can't list %s: %s\n", folder.string().c_str(), error.message().c_str());
+        return 1;
+      }
+      std::sort(names.begin(), names.end());
+      for (const std::string& name : names) {
+        if (std::find(seen.begin(), seen.end(), name) != seen.end()) {
+          std::fprintf(stderr, "scfa_pack_zip: %s is in two folders\n", name.c_str());
+          return 1;
+        }
+        seen.push_back(name);
+        entries.emplace_back(folder, name);
+      }
+    }
+  } else {
+    for (int index = 3; index < argc; ++index) {
+      entries.emplace_back(argv[2], argv[index]);
+    }
+  }
   std::string body;
   std::string directory;
   std::uint16_t count = 0;
-  for (int index = 3; index < argc; ++index) {
-    const std::string name = argv[index];
+  for (const auto& [folder, name] : entries) {
     std::ifstream in(folder / std::filesystem::path(name), std::ios::binary);
     if (!in) {
       std::fprintf(stderr, "scfa_pack_zip: can't read %s\n", (folder / name).string().c_str());

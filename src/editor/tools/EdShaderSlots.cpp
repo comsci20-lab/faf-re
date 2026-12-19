@@ -46,7 +46,7 @@ namespace scfa::editor
     const bool pbr = shader == "TerrainPBR" || digits == "301";
     const bool xpExt = shader == "TTerrainXPExt";
     if (!numbered && !pbr && !xpExt) {
-      return use; // the GPG shaders: every slot a stratum
+      return use;
     }
     if (pbr) {
       if (slot == 8) {

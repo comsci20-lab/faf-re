@@ -4,12 +4,12 @@
 
 // Private to moho/unit/core: helpers the pieces of the former Unit.cpp share.
 
-#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
+#include "moho/math/AxisAlignedBounds.h"
 #include "platform/Interlocked.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/profiling/Profiler.h"
+#include "scfa/core/profiling/Profiler.h"
 #include "legacy/math/X87Math.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiNavigatorImpl.h"
 
 #include <algorithm>
@@ -29,10 +29,10 @@
 #include <typeinfo>
 #include <vector>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiAttackerImpl.h"
 #include "moho/ai/CAiFormationDBImpl.h"
 #include "moho/ai/CAiFormationInstance.h"
@@ -107,7 +107,7 @@
 #include "moho/sim/STIMap.h"
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/CUnitCommandQueue.h"
-#include "gpg/core/reflection/SerializationError.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "moho/ai/IFormationInstanceCountedPtrReflection.h"
 #include "moho/unit/core/EFireStateTypeInfo.h"
 #include "moho/unit/core/EJobTypeTypeInfo.h"
@@ -117,7 +117,7 @@
 #include "moho/unit/tasks/CUnitAssistMoveTask.h"
 #include "moho/unit/core/UserUnit.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 namespace moho
@@ -381,25 +381,16 @@ namespace moho
   int cfunc_UnitSetUnitState(lua_State* luaContext);
   CScrLuaInitForm* func_UnitSetUnitState_LuaFuncDef();
   /**
-   * Address: 0x008BBB90 (FUN_008BBB90, cfunc_GetScriptBit)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_GetScriptBitL`.
    */
   int cfunc_GetScriptBit(lua_State* luaContext);
 
   /**
-   * Address: 0x008BBBB0 (FUN_008BBBB0, func_GetScriptBit_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `GetScriptBit`.
    */
   CScrLuaInitForm* func_GetScriptBit_LuaFuncDef();
 
   /**
-   * Address: 0x008BBC10 (FUN_008BBC10, cfunc_GetScriptBitL)
-   *
-   * What it does:
    * Returns true if any non-dead user unit in the input table supports `bit`
    * via toggle caps and currently has that script bit set.
    */
@@ -459,17 +450,11 @@ namespace moho
   int cfunc_UnitTestToggleCaps(lua_State* luaContext);
   CScrLuaInitForm* func_UnitTestToggleCaps_LuaFuncDef();
   /**
-   * Address: 0x006D03E0 (FUN_006D03E0, cfunc_UnitCanBuild)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_UnitCanBuildL`.
    */
   int cfunc_UnitCanBuild(lua_State* luaContext);
 
   /**
-   * Address: 0x006D0460 (FUN_006D0460, cfunc_UnitCanBuildL)
-   *
-   * What it does:
    * Resolves one unit and one blueprint id string, then returns whether the
    * unit can build that blueprint according to `Unit::CanBuild`.
    */
@@ -506,34 +491,22 @@ namespace moho
   int cfunc_UnitHideBoneL(LuaPlus::LuaState* state);
 
   /**
-   * Address: 0x006D08D0 (FUN_006D08D0, cfunc_UnitSetFuelUseTime)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetFuelUseTimeL`.
    */
   int cfunc_UnitSetFuelUseTime(lua_State* luaContext);
 
   /**
-   * Address: 0x006D0950 (FUN_006D0950, cfunc_UnitSetFuelUseTimeL)
-   *
-   * What it does:
    * Validates `(self, fuelUseTime)` and writes the unit motion fuel-use-time
    * lane; throws a Lua error when the unit has no motion object.
    */
   int cfunc_UnitSetFuelUseTimeL(LuaPlus::LuaState* state);
 
   /**
-   * Address: 0x006D0BB0 (FUN_006D0BB0, cfunc_UnitSetFuelRatio)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetFuelRatioL`.
    */
   int cfunc_UnitSetFuelRatio(lua_State* luaContext);
 
   /**
-   * Address: 0x006D0C30 (FUN_006D0C30, cfunc_UnitSetFuelRatioL)
-   *
-   * What it does:
    * Validates `(self, fuelRatio)` and writes the unit fuel-ratio runtime lane;
    * throws a Lua error when the unit has no motion object.
    */
@@ -562,9 +535,6 @@ namespace moho
   int cfunc_UnitRevertCollisionShapeL(LuaPlus::LuaState* state);
 
   /**
-   * Address: 0x006CB580 (FUN_006CB580, cfunc_UnitRecoilImpulse)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_UnitRecoilImpulseL`.
    */
   int cfunc_UnitRecoilImpulse(lua_State* luaContext);
@@ -594,25 +564,16 @@ namespace moho
   int cfunc_UnitGetVelocityL(LuaPlus::LuaState* state);
 
   /**
-   * Address: 0x006CC5A0 (FUN_006CC5A0, cfunc_UnitGetStat)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_UnitGetStatL`.
    */
   int cfunc_UnitGetStat(lua_State* luaContext);
 
   /**
-   * Address: 0x006CC5C0 (FUN_006CC5C0, func_UnitGetStat_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Unit:GetStat(name[, defaultValue])` Lua binder definition.
    */
   CScrLuaInitForm* func_UnitGetStat_LuaFuncDef();
 
   /**
-   * Address: 0x006CC620 (FUN_006CC620, cfunc_UnitGetStatL)
-   *
-   * What it does:
    * Resolves one unit stat path and returns the stat node as a Lua table.
    */
   int cfunc_UnitGetStatL(LuaPlus::LuaState* state);

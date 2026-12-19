@@ -42,12 +42,81 @@ end
 local testYes = false     -- /savevotepress: the Save button on screen now
 local testPressed = false -- /savevotepress: pressed in this vote already
 
+-- Updated UI visuals (Options > Interface): the vote in the design's glass panel (voteglass.lua, social.js saveVote()).
+local function Remastered()
+    local ok, on = pcall(function() return import('/scfa/modules/lua/ui/remaster/remaster.lua').Enabled() end)
+    return ok and on
+end
+
+local function Votes()
+    return import('/scfa/modules/lua/ui/game/voteglass.lua')
+end
+
+local voteTotal = 0 -- the longest time left seen in this vote: the timer's full length
+
 local function Close()
     testYes = false
     if panel then
         panel:Destroy()
         panel = false
     end
+    if Votes().Current('save') then
+        Votes().Close('save')
+    end
+end
+
+-- The press test (/savevotepress): presses `onClick` 3 s into each vote this player can answer.
+local function PressTest(onClick, what)
+    if HasCommandLineArg('/savevotepress') and not testPressed then
+        testPressed = true
+        ForkThread(function()
+            WaitSeconds(3)
+            if testYes then
+                LOG('SAVE VOTE: test: pressing ' .. what)
+                testYes.onClick(testYes)
+            end
+        end)
+    end
+end
+
+local function BuildGlass(state)
+    -- drawn again in place every second while the vote runs
+    if panel then
+        panel:Destroy()
+        panel = false
+    end
+    local title = state.rehost and LOC('<LOC scfa_vote_0020>Save and rehost?') or LOC('<LOC scfa_vote_0021>Save the game')
+    if state.phase == 'saving' then
+        title = LOC('<LOC scfa_vote_0022>Saving the game')
+    elseif state.phase == 'saved' then
+        title = LOC('<LOC scfa_vote_0023>Game saved')
+    elseif state.phase == 'failed' then
+        title = LOC('<LOC scfa_vote_0024>No save')
+    end
+    local line = state.text or ''
+    if state.phase == 'voting' then
+        line = line .. string.format(' · %d s', math.ceil(state.secondsLeft or 0))
+    end
+    local rows = {}
+    for _, voter in state.voters or {} do
+        table.insert(rows, { name = voter.isLocal and (voter.name .. ' ' .. LOC('<LOC scfa_chat_0005>(you)')) or voter.name,
+            answer = voter.answer == 'yes' and 'yes' or (voter.answer == 'no' and 'no' or '') })
+    end
+    local spec = { title = title, line = line, rows = rows }
+    testYes = false
+    if state.canAnswer then
+        local yes = { label = LOC('<LOC scfa_vote_0025>Save'), onClick = function() ScfaSave_Answer(true) end }
+        spec.buttons = { yes, { label = LOC('<LOC _No>No'), red = true, onClick = function() ScfaSave_Answer(false) end } }
+        testYes = { onClick = function() yes.onClick() end }
+        PressTest(yes.onClick, 'Save')
+    end
+    if state.phase == 'voting' and state.secondsLeft then
+        voteTotal = math.max(voteTotal, state.secondsLeft)
+        spec.timer = { system = true, start = GetSystemTimeSeconds() - (voteTotal - state.secondsLeft), duration = voteTotal }
+    else
+        voteTotal = 0
+    end
+    Votes().Show('save', spec)
 end
 
 local function Line(parent, text, size, color, above, gap)
@@ -62,6 +131,9 @@ local function Line(parent, text, size, color, above, gap)
 end
 
 local function Build(state)
+    if Remastered() then
+        return BuildGlass(state)
+    end
     Close()
     local frame = GetFrame(0)
     local root = Group(frame, 'save vote')
@@ -122,6 +194,24 @@ end
 
 -- "Save and rehost" while a player has dropped out and no vote runs.
 local function BuildDropped(names)
+    if Remastered() then
+        Close()
+        local rehost = { label = LOC('<LOC scfa_vote_0026>Save and rehost'), width = 220, onClick = function() Request(true) end }
+        Votes().Show('save', { title = LOC('<LOC scfa_vote_0027>Dropped out'),
+            line = table.concat(names, ', ') .. ' ' .. LOC('<LOC scfa_vote_0028>dropped out of the game'),
+            buttons = { rehost } })
+        LOG('SAVE VOTE: offering save and rehost: ' .. table.concat(names, ', ') .. ' dropped out')
+        if HasCommandLineArg('/savevotepress') then
+            ForkThread(function()
+                WaitSeconds(3)
+                if Votes().Current('save') then
+                    LOG('SAVE VOTE: test: pressing Save and rehost')
+                    rehost.onClick()
+                end
+            end)
+        end
+        return
+    end
     Close()
     local frame = GetFrame(0)
     local root = Group(frame, 'save and rehost')

@@ -8,7 +8,7 @@
 
 #include "editor/doc/EdEffectMerge.h"
 #include "editor/doc/EdModProject.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "editor/ui/EdControls.h"
 #include "editor/ui/EdUiScale.h"
 
@@ -341,7 +341,7 @@ namespace scfa::editor
       }
       mStatus = "Wrote " + EffectModFile(mGamePath) + " into the mod project " + mModName +
         (bp.replaced ? " (replaces the game's: " + bp.why + ")" : " (" + std::to_string(bp.changed) + " changes)");
-      gpg::Logf("editor: particle editor: %s", mStatus.c_str());
+      scfa::Logf("editor: particle editor: %s", mStatus.c_str());
       return true;
     }
     SyncGraph();
@@ -408,7 +408,7 @@ namespace scfa::editor
     mStatus = "Mod project " + mModName + ": " + std::to_string(merges) + " merge(s), " + std::to_string(replaced) +
       " replacement(s), " + std::to_string(own) + " emitter(s) of its own, " + std::to_string(same) + " unchanged" +
       (why.empty() ? std::string() : "; replaced because " + why);
-    gpg::Logf("editor: particle editor: %s", mStatus.c_str());
+    scfa::Logf("editor: particle editor: %s", mStatus.c_str());
     return merges + replaced + own > 0;
   }
 
@@ -435,7 +435,7 @@ namespace scfa::editor
       }
       out << crlf; // the game's own files have Windows line ends
       if (!out) {
-        mStatus = "Can't write " + file.string();
+        mStatus = "Failed to write " + file.string();
         return false;
       }
       if (!mMapFolderName.empty()) {

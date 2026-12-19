@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.9): the floating-point environment of every
-// POSIX thread is the one the Windows x64 build's threads run with (WPL.8: x87 control word
-// 0x027F, MXCSR 0x1F80 on every thread of headless at beat 1).
+// Added in our engine implementation (dedicated-server plan WPL.9): the floating-point
+// environment of every POSIX thread is the one the Windows x64 build's threads run with (WPL.8:
+// x87 control word 0x027F, MXCSR 0x1F80 on every thread of headless at beat 1).
 //
 // x86-64:
 //   x87 control word 0x027F: 53-bit precision, round to nearest, every exception masked.
@@ -122,9 +122,8 @@ extern "C" int __wrap_pthread_create(
 #undef pthread_create
 extern "C" int pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
 
-/// pthread_create with Linux's 8 MB stack for a thread started without attributes (std::thread,
-/// the legacy threads); attributes a caller passes are its own choice and go through unchanged.
-/// On Android x86_64 the call below is the --wrap above, which sets the thread's x87 and SSE state.
+/// pthread_create with Linux's 8 MB stack for a thread started without attributes (std::thread, the legacy threads);
+/// attributes a caller passes are its own choice and go through unchanged.
 extern "C" int scfa_pthread_create(
   pthread_t* const thread,
   const pthread_attr_t* const attributes,

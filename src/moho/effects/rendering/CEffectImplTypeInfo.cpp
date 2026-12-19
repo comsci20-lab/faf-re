@@ -7,13 +7,10 @@
 #include <typeinfo>
 
 #include "moho/effects/rendering/CEffectImpl.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
-  /**
-   * Address: 0x00BFB9C0 (FUN_00BFB9C0, atexit destructor of the moho::CEffectImplTypeInfo object)
-   */
   [[nodiscard]] moho::CEffectImplTypeInfo* AcquireCEffectImplTypeInfo()
   {
     static moho::CEffectImplTypeInfo sInstance;
@@ -33,57 +30,39 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x006597F0 (FUN_006597F0, Moho::CEffectImplTypeInfo::dtr)
-   */
   CEffectImplTypeInfo::~CEffectImplTypeInfo() = default;
 
-  /**
-   * Address: 0x006597E0 (FUN_006597E0, Moho::CEffectImplTypeInfo::GetName)
-   */
   const char* CEffectImplTypeInfo::GetName() const
   {
     return "CEffectImpl";
   }
 
-  /**
-   * Address: 0x006597B0 (FUN_006597B0, Moho::CEffectImplTypeInfo::Init)
-   */
   void CEffectImplTypeInfo::Init()
   {
     size_ = sizeof(CEffectImpl);
     AddBase_IEffect(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x0065A750 (FUN_0065A750, Moho::CEffectImplTypeInfo::AddBase_IEffect)
-   */
   void CEffectImplTypeInfo::AddBase_IEffect(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBaseType(typeInfo, IEffect::StaticGetClass());
+    scfa::AddReflectedBaseType(typeInfo, IEffect::StaticGetClass());
   }
 
   /**
-   * Address: 0x00659750 (FUN_00659750, register_CEffectImplTypeInfo_00)
-   *
-   * What it does:
    * Constructs/preregisters startup RTTI metadata for `moho::CEffectImpl`.
    */
-  gpg::RType* register_CEffectImplTypeInfo_00()
+  scfa::RType* register_CEffectImplTypeInfo_00()
   {
     CEffectImplTypeInfo* const typeInfo = AcquireCEffectImplTypeInfo();
-    gpg::PreRegisterRType(typeid(CEffectImpl), typeInfo);
+    scfa::PreRegisterRType(typeid(CEffectImpl), typeInfo);
     return typeInfo;
   }
 
   /**
-   * Address: 0x00BD40C0 (FUN_00BD40C0, register_CEffectImplTypeInfo)
-   *
-   * What it does:
    * Registers `CEffectImpl` RTTI bootstrap and installs process-exit cleanup.
    */
   void register_CEffectImplTypeInfo()
@@ -93,8 +72,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CEffectImplTypeInfo_00_261522,
   moho::register_CEffectImplTypeInfo_00
 )

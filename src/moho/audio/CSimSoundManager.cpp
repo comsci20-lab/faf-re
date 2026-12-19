@@ -7,7 +7,7 @@
 
 #include "moho/entity/Entity.h"
 #include "moho/sim/Sim.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
 
 namespace
 {
@@ -22,18 +22,8 @@ namespace
   }
 
   /**
-   * Address: 0x00761860 (FUN_00761860, inlined push-back lane)
-   *
-   * What it does:
-   * Appends one `SAudioRequest` into the owner request queue. The binary
-   * emits this append sequence as a partially-inlined helper at
-   * `0x00761860` for each call site (`AddEntitySound`, `AddLoop`,
-   * `StopLoop`). When the active-end lane equals the capacity lane it
-   * forwards to the grow-and-emplace helper at `0x00761F80`; otherwise
-   * it copies the request payload into the next slot and bumps the
-   * active-end pointer. Expressed here as a direct `fastvector::PushBack`
-   * call which inlines to the same control flow at
-   * `sizeof(SAudioRequest)=0x1C` stride.
+   * Appends one `SAudioRequest` into the owner request queue. Expressed here as a direct `fastvector::PushBack` call
+   * which inlines to the same control flow at `sizeof(SAudioRequest)=0x1C` stride.
    */
   void QueueRequest(
     moho::CSimSoundManager& manager,
@@ -44,15 +34,12 @@ namespace
   }
 
   /**
-   * Address: 0x007618B0 (FUN_007618B0, sub_7618B0)
-   *
-   * What it does:
    * Assigns one `fastvector_n<SAudioRequest, 64>` into another while reusing
    * destination storage when capacity is sufficient.
    */
-  [[nodiscard]] gpg::fastvector_n<moho::SAudioRequest, 8>* CopyRequests(
-    gpg::fastvector_n<moho::SAudioRequest, 8>& destination,
-    const gpg::fastvector_n<moho::SAudioRequest, 64>& source
+  [[nodiscard]] scfa::fastvector_n<moho::SAudioRequest, 8>* CopyRequests(
+    scfa::fastvector_n<moho::SAudioRequest, 8>& destination,
+    const scfa::fastvector_n<moho::SAudioRequest, 64>& source
   )
   {
     // Source and destination carry different inline capacities, so the
@@ -96,15 +83,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00760C80 (FUN_00760C80)
-   *
-   * Sim* ownerSim
-   *
-   * IDA signature:
-   * Moho::ISimSoundManager_vtbl **__usercall sub_760C80@<eax>(Moho::ISimSoundManager_vtbl **result@<eax>,
-   * Moho::ISimSoundManager_vtbl *a2@<ecx>);
-   *
-   * What it does:
    * Initializes one `CSimSoundManager` runtime object with owner-sim pointer,
    * inline request-vector lanes, and self-linked active-loop sentinel.
    */
@@ -120,15 +98,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00760CC0 (FUN_00760CC0)
-   *
-   * Moho::Entity*, Moho::CSndParams*
-   *
-   * IDA signature:
-   * void __thiscall Moho::CSimSoundManager::AddEntitySound(Moho::CSimSoundManager *this, Moho::Entity *entity,
-   * Moho::CSndParams *params);
-   *
-   * What it does:
    * Queues opcode-0 (one-shot) request with entity position/current layer.
    */
   void CSimSoundManager::AddEntitySound(
@@ -146,40 +115,18 @@ namespace moho
   }
 
   /**
-   * Address: 0x00760EB0 (FUN_00760EB0)
-   *
-   * gpg::fastvector_n<Moho::SAudioRequest, 8>& outRequests
-   *
-   * IDA signature:
-   * Moho::SAudioRequest *__thiscall Moho::CSimSoundManager::GetRequests(Moho::CSimSoundManager *this,
-   * gpg::fastvector_n8_SAudioRequest *outRequests);
-   *
-   * What it does:
-   * Copies pending requests into caller-owned vector and resets local queue
-   * to inline storage. `Sim::Sync` hands in the sync packet's eight-slot lane,
-   * so the copy grows the destination onto the heap whenever a beat produced
-   * more than eight requests.
+   * Copies pending requests into caller-owned vector and resets local queue to inline storage. `Sim::Sync` hands in the
+   * sync packet's eight-slot lane.
    */
   void CSimSoundManager::DrainRequests(
-    gpg::fastvector_n<SAudioRequest, 8>& outRequests
+    scfa::fastvector_n<SAudioRequest, 8>& outRequests
   )
   {
-    // The binary calls the copy helper unconditionally; the same-lane guard
-    // lives inside it.
     (void)CopyRequests(outRequests, mRequests);
     mRequests.ResetStorageToInline();
   }
 
   /**
-   * Address: 0x00760D20 (FUN_00760D20)
-   *
-   * Moho::HSound*
-   *
-   * IDA signature:
-   * Moho::TDatListItem_HSound *__thiscall Moho::CSimSoundManager::AddLoop(Moho::CSimSoundManager *this, Moho::HSound
-   * *sound);
-   *
-   * What it does:
    * Queues opcode-1 loop-start request and links handle at list tail.
    */
   TDatListItem<HSound, void>* CSimSoundManager::AddLoop(
@@ -187,7 +134,7 @@ namespace moho
   )
   {
     SAudioRequest request{};
-    request.position = Wm3::Vec3f{};
+    request.position = moho::math::Vector3f{};
     request.layer = LAYER_None;
     request.params = nullptr;
     request.sound = sound;
@@ -200,15 +147,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00760D90 (FUN_00760D90)
-   *
-   * Moho::HSound*
-   *
-   * IDA signature:
-   * Moho::TDatListItem_HSound *__thiscall Moho::CSimSoundManager::Func4(Moho::CSimSoundManager *this, Moho::HSound
-   * *sound);
-   *
-   * What it does:
    * If the handle is active, queues opcode-2 stop-loop request and unlinks it.
    */
   TDatListItem<HSound, void>* CSimSoundManager::StopLoop(
@@ -229,7 +167,7 @@ namespace moho
     }
 
     SAudioRequest request{};
-    request.position = Wm3::Vec3f{};
+    request.position = moho::math::Vector3f{};
     request.layer = LAYER_None;
     request.params = nullptr;
     request.sound = sound;
@@ -241,14 +179,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00760E70 (FUN_00760E70)
-   *
    * void
    *
-   * IDA signature:
-   * void __thiscall Moho::CSimSoundManager::Shutdown(Moho::CSimSoundManager *this);
-   *
-   * What it does:
    * Drains active loop list by repeatedly dispatching slot-3 stop requests.
    */
   void CSimSoundManager::Shutdown()
@@ -262,16 +194,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00761520 (FUN_00761520)
-   *
-   * IDA signature:
-   * Moho::SAudioRequest *__usercall sub_761520@<eax>(Moho::CSimSoundManager *this@<esi>);
-   *
-   * What it does:
-   * Unlinks the loop ring so no `HSound` is left naming the sentinel this
-   * object is about to take with it. That unlink is `mActiveLoops`' own
-   * destructor, and destroying `mRequests` and the `ISoundManager` base is the
-   * rest of 0x00761520 -- see the note on the declaration.
+   * Unlinks the loop ring so no `HSound` is left naming the sentinel this object is about to take with it. That unlink
+   * is `mActiveLoops`' own destructor -- see the note on the declaration.
    */
   CSimSoundManager::~CSimSoundManager() = default;
 } // namespace moho
@@ -279,58 +203,39 @@ namespace moho
 namespace moho
 {
   void CSimSoundManager::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     Sim* sim = nullptr;
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive.ReadPointer(&sim, &owner);
-    result.SetUnowned(gpg::MakeRRef(static_cast<ISoundManager*>(new CSimSoundManager(sim))), 0u);
+    result.SetUnowned(scfa::MakeRRef(static_cast<ISoundManager*>(new CSimSoundManager(sim))), 0u);
   }
 
   void CSimSoundManager::MemberSaveConstructArgs(
-    gpg::WriteArchive& archive,
+    scfa::WriteArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerSaveConstructArgsResult& result
+    const scfa::RRef&,
+    scfa::SerSaveConstructArgsResult& result
   )
   {
-    archive.WritePointer(mOwnerSim, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+    archive.WritePointer(mOwnerSim, scfa::TrackedPointerState::Unowned, scfa::RRef{});
     result.SetUnowned(0u);
   }
 
-  /**
-   * `gpg::SerConstructHelper<CSimSoundManager>`, vtable 0x00E35AAC.
-   *
-   * Address: 0x00BDC550 (FUN_00BDC550 -- constructs the global and registers its destructor.)
-   * Address: 0x00C01590 (FUN_00C01590 -- the global's destructor.)
-   * Address: 0x00761E10 (FUN_00761E10 -- `Init`.)
-   * Address: 0x00761240 (FUN_00761240 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x007623F0 (FUN_007623F0 -- `Delete`.)
-   */
-  struct CSimSoundManagerConstruct : gpg::SerConstructHelper<CSimSoundManager>
+  struct CSimSoundManagerConstruct : scfa::SerConstructHelper<CSimSoundManager>
   {};
 
-  /**
-   * `gpg::SerSaveConstructHelper<CSimSoundManager>`, vtable 0x00E35A9C.
-   *
-   * Address: 0x00BDC520 (FUN_00BDC520 -- constructs the global and registers its destructor.)
-   * Address: 0x00C01560 (FUN_00C01560 -- the global's destructor.)
-   * Address: 0x00761D90 (FUN_00761D90 -- `Init`.)
-   * Address: 0x007610B0 (FUN_007610B0 -- `SaveConstructArgs`, `MemberSaveConstructArgs` inlined.)
-   */
-  struct CSimSoundManagerSaveConstruct : gpg::SerSaveConstructHelper<CSimSoundManager>
+  struct CSimSoundManagerSaveConstruct : scfa::SerSaveConstructHelper<CSimSoundManager>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010BAF40 -- process-global `CSimSoundManagerConstruct` singleton.
   moho::CSimSoundManagerConstruct gCSimSoundManagerConstruct;
 
-  // Address: 0x010BAF7C -- process-global `CSimSoundManagerSaveConstruct` singleton.
   moho::CSimSoundManagerSaveConstruct gCSimSoundManagerSaveConstruct;
 } // namespace

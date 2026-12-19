@@ -137,6 +137,59 @@ function ScfaGroupAdvanced(video)
     video.items = basic
 end
 
+-- The device's class (issue #666, src/moho/render/DeviceClass.cpp): lowest, low, medium or high. A profile starts on what suits
+-- it, so the engine names the options that don't start the same in every class, with the state for each. The
+-- registry's entries come with their default; the game's own options (the film and the battle behind the launcher) get
+-- theirs here. FAF's GetCurrent stores every default in the profile, where it looks like a choice, so the profile
+-- remembers the class it was filled for (scfa_device_class). On a device of another class each option still at the old
+-- class's state takes the new one's, and what the player changed stays.
+local scfaDevice = nil         -- GetRenderFeatures().device, once the engine knows the graphics card
+local scfaDeviceClassField = 'scfa_device_class'
+
+-- A state's key as a profile stores it, from the engine's text.
+local function ScfaStoredKey(text)
+    if text == 'true' or text == 'false' then
+        return text == 'true'
+    end
+    local number = tonumber(text)
+    if number ~= nil and tostring(number) == text then
+        return number
+    end
+    return text
+end
+
+local function ScfaClassDefaults()
+    for key, states in scfaDevice.options do
+        local item = optionItemMap[key]
+        if item and not item.renderFeature then
+            item.default = ScfaStoredKey(states[scfaDevice.class])
+        end
+    end
+end
+
+local function ScfaFollowDeviceClass(current)
+    local filledFor = Prefs.GetFromCurrentProfile(scfaDeviceClassField)
+    if filledFor == scfaDevice.class then
+        return
+    end
+    filledFor = filledFor or scfaDevice.olderProfile
+    local changed = ''
+    for key, states in scfaDevice.options do
+        local state = states[scfaDevice.class]
+        if states[filledFor] ~= state and tostring(current[key]) == states[filledFor] then
+            current[key] = ScfaStoredKey(state)
+            changed = changed .. ' ' .. key
+        end
+    end
+    if changed ~= '' then
+        LOG('options: filled for a device of the ' .. filledFor .. ' class, this one is ' .. scfaDevice.class
+            .. ': changed' .. changed)
+    end
+    Prefs.SetToCurrentProfile('options', current)
+    Prefs.SetToCurrentProfile(scfaDeviceClassField, scfaDevice.class)
+    SavePreferences()
+end
+
 do
     local baseGetOptionsData = GetOptionsData
     local syncedApi = nil
@@ -335,9 +388,20 @@ do
                     end
                     ScfaGroupAdvanced(video)
                 end
+                scfaDevice = info.device
+                ScfaClassDefaults()
             end
         end
         return data
+    end
+
+    local baseGetCurrent = GetCurrent
+    function GetCurrent()
+        local current = baseGetCurrent()
+        if scfaDevice then
+            ScfaFollowDeviceClass(current)
+        end
+        return current
     end
 
     local baseSetValue = SetValue
@@ -353,11 +417,15 @@ do
 
     local baseSetCustomData = SetCustomData
     function SetCustomData(optionKey, newCustomData, newDefault)
-        if optionKey == scfaMsaaKey then
-            GetOptionsData()
-            if scfaMsaaDropped then
-                return
-            end
+        GetOptionsData()
+        if optionKey == scfaMsaaKey and scfaMsaaDropped then
+            return
+        end
+        -- The engine sets some of the game's own entries up itself, each with one default for every device
+        -- (SetupFidelitySettings, SetupShadowQualitySettings).
+        local states = scfaDevice and scfaDevice.options[optionKey]
+        if states then
+            newDefault = ScfaStoredKey(states[scfaDevice.class])
         end
         return baseSetCustomData(optionKey, newCustomData, newDefault)
     end
@@ -381,9 +449,84 @@ function ScfaToggleFullscreen(fullscreen, save)
     end
     ConExecute('SC_PrimaryAdapter ' .. target)
     ConExecute('SC_SecondaryAdapter ' .. tostring(target == 'windowed'))
+    import('/scfa/modules/lua/ui/windowedmenu.lua').OnPrimaryAdapterChanged(target)
     if save then
         current.primary_adapter = target
         Prefs.SetToCurrentProfile('options', current)
         SavePreferences()
+    end
+end
+
+-- The Video options go back to what this device starts on, as if the player had pressed Defaults and Apply there. It is
+-- for settings that leave no picture to reach them in. The displays stay as they are. /resetgraphics does it at the
+-- start; every game gets a new Lua state, whose options are applied as at the start, so the front end's data remembers
+-- that it is done. The Android app has it in its icon's menu (Reset graphics), also for a game that runs.
+do
+    local resetField = 'scfa_graphics_reset'
+    local kept = { primary_adapter = true, secondary_adapter = true, display_monitor = true }
+    local baseApply = Apply
+
+    --- Whether it could: the engine names the device's class.
+    local function PutBack()
+        local data = GetOptionsData()
+        if not scfaDevice then
+            return false
+        end
+        local wanted = {}
+        for key, value in GetCurrent() do
+            wanted[key] = value
+        end
+        for _, item in data.video.items do
+            if item.default ~= nil and not kept[item.key] then
+                wanted[item.key] = item.default
+            end
+        end
+        LOG('options: graphics reset, the Video options are back on what a device of the ' .. scfaDevice.class
+            .. ' class starts with')
+        SetCurrent(wanted)
+        return true
+    end
+
+    function Apply(startup)
+        if startup and HasCommandLineArg and HasCommandLineArg('/resetgraphics') and not GetFrontEndData(resetField)
+            and PutBack() then
+            SetFrontEndData(resetField, true)
+        end
+        return baseApply(startup)
+    end
+
+    --- In a game that runs, for the engine (CScApp.cpp), when the player comes back from the Android icon's menu.
+    function ScfaResetGraphics()
+        if PutBack() then
+            baseApply()
+        end
+    end
+end
+
+-- Added in our engine implementation (issue #729): Interface > Language applies at once in the menus and the launcher
+-- (language.lua); in a match FAF's game interface keeps the text it was built with, and a screen over FAF's main menu
+-- (a lobby, the replays) can't be built again, so only there does it still ask for a restart. Decided each time the
+-- options are listed, which is also when Apply reads them.
+do
+    local baseGetOptionsData = GetOptionsData
+
+    function GetOptionsData()
+        local data = baseGetOptionsData()
+        for _, tab in data or {} do
+            if type(tab) == 'table' and type(tab.items) == 'table' then
+                for _, item in tab.items do
+                    if item.key == 'selectedlanguage' then
+                        local ok, Language = pcall(import, '/scfa/modules/lua/ui/language.lua')
+                        if ok then
+                            item.restart = Language.NeedsRestart() or nil
+                            item.set = Language.OnChosen
+                            -- FAF's options.lua takes the language at its load as the default, for Reset.
+                            item.default = rawget(_G, '__language') or item.default
+                        end
+                    end
+                end
+            end
+        end
+        return data
     end
 end

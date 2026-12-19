@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
 #include "legacy/containers/Vector.h"
 #include "lua/LuaObject.h"
 #include "moho/ai/CAiAttackerImpl.h"
@@ -23,22 +23,20 @@
 #include "moho/sim/CEconomy.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/core/UnitWeapon.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "moho/sim/SimSharedField.h"
 
 using namespace moho;
 
 namespace
 {
-  gpg::RType* gCEconRequestType = nullptr;
-  gpg::RType* gSEconValueType = nullptr;
+  scfa::RType* gCEconRequestType = nullptr;
+  scfa::RType* gSEconValueType = nullptr;
 
   constexpr float kSiloMinimumBuildRate = 0.1f;
   constexpr std::uint64_t kSiloBuildingStateMask = (1ull << static_cast<std::uint32_t>(UNITSTATE_SiloBuildingAmmo));
 
   /**
-   * Address: 0x005CEB20 (FUN_005CEB20, func_ZeroVec3)
-   *
-   * What it does:
    * Clears one `SSiloBuildInfo` lane (`weapon/ammo/maxStorage`) to all zeros.
    */
   void ZeroSiloBuildInfoWords(
@@ -54,33 +52,33 @@ namespace
     info->mMaxStorageCount = 0;
   }
 
-  [[nodiscard]] gpg::RType* ResolveCEconRequestType()
+  [[nodiscard]] scfa::RType* ResolveCEconRequestType()
   {
     if (!CEconRequest::sType) {
-      CEconRequest::sType = gpg::CachedLookup<CEconRequest>(gCEconRequestType);
+      CEconRequest::sType = scfa::CachedLookup<CEconRequest>(gCEconRequestType);
     }
     return CEconRequest::sType;
   }
 
-  [[nodiscard]] gpg::RType* ResolveSEconValueType()
+  [[nodiscard]] scfa::RType* ResolveSEconValueType()
   {
     if (!SEconValue::sType) {
-      SEconValue::sType = gpg::CachedLookup<SEconValue>(gSEconValueType);
+      SEconValue::sType = scfa::CachedLookup<SEconValue>(gSEconValueType);
     }
     return SEconValue::sType;
   }
 
   template <typename TObject>
   void WritePointerWithType(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     TObject* const object,
-    gpg::RType* const staticType,
-    const gpg::TrackedPointerState state,
-    const gpg::RRef& owner
+    scfa::RType* const staticType,
+    const scfa::TrackedPointerState state,
+    const scfa::RRef& owner
   )
   {
-    const gpg::RRef objectRef = gpg::MakeDerivedRef(object, staticType);
-    gpg::WriteRawPointer(archive, objectRef, state, owner);
+    const scfa::RRef objectRef = scfa::MakeDerivedRef(object, staticType);
+    scfa::WriteRawPointer(archive, objectRef, state, owner);
   }
 
   [[nodiscard]] std::size_t ToSiloIndex(
@@ -132,17 +130,7 @@ namespace
     return static_cast<float>(result.GetNumber());
   }
 
-  /**
-   * What it does:
-   * Runs one script callback on the unit, passing the weapon as its bound
-   * Lua object. The binary helper (0x005D06B0) pushes the weapon's LuaObject
-   * payload (0x14 bytes at weapon+0x20) onto the stack - a full userdata with
-   * the UnitWeapon metatable, so Lua methods like GetProjectileBlueprint
-   * resolve. Passing a raw pointer instead made the argument a light
-   * userdata with no metatable: OnSiloBuildStart's weapon:GetProjectileBlueprint()
-   * raised "attempt to call method (a nil value)", aborting the silo
-   * progress chain every missile build.
-   */
+  /** Runs one script callback on the unit, passing the weapon as its bound Lua object. */
   void DispatchWeaponCallback(
     Unit* const unit,
     const char* const callbackName,
@@ -157,46 +145,37 @@ namespace
   }
 } // namespace
 
-gpg::RType* SSiloBuildInfo::sType = nullptr;
-gpg::RType* CAiSiloBuildImpl::sType = nullptr;
+scfa::RType* SSiloBuildInfo::sType = nullptr;
+scfa::RType* CAiSiloBuildImpl::sType = nullptr;
 
-/**
- * Address: 0x005D04A0 (FUN_005D04A0, Moho::SSiloBuildInfo::MemberDeserialize)
- */
 void SSiloBuildInfo::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef owner{};
-  mWeapon = gpg::ReadPointerAs<UnitWeapon>(archive, owner, gpg::RTypeOf<UnitWeapon>());
+  const scfa::RRef owner{};
+  mWeapon = scfa::ReadPointerAs<UnitWeapon>(archive, owner, scfa::RTypeOf<UnitWeapon>());
   archive->ReadInt(&mAmmo);
   archive->ReadInt(&mMaxStorageCount);
 }
 
-/**
- * Address: 0x005D04F0 (FUN_005D04F0, Moho::SSiloBuildInfo::MemberSerialize)
- */
 void SSiloBuildInfo::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef owner{};
-  WritePointerWithType(archive, mWeapon, gpg::RTypeOf<UnitWeapon>(), gpg::TrackedPointerState::Unowned, owner);
+  const scfa::RRef owner{};
+  WritePointerWithType(archive, mWeapon, scfa::RTypeOf<UnitWeapon>(), scfa::TrackedPointerState::Unowned, owner);
   archive->WriteInt(mAmmo);
   archive->WriteInt(mMaxStorageCount);
 }
 
-/**
- * Address: 0x005CF5B0 (FUN_005CF5B0, ??0CAiSiloBuildImpl@Moho@@AAE@XZ)
- */
 CAiSiloBuildImpl::CAiSiloBuildImpl()
   : mUnit(nullptr)
   , mSiloInfo{}
@@ -212,9 +191,6 @@ CAiSiloBuildImpl::CAiSiloBuildImpl()
   ZeroSiloBuildInfoWords(&mSiloInfo[1]);
 }
 
-/**
- * Address: 0x005CED30 (FUN_005CED30, ??0CAiSiloBuildImpl@Moho@@QAE@PAVUnit@1@@Z)
- */
 CAiSiloBuildImpl::CAiSiloBuildImpl(
   Unit* const unit
 )
@@ -229,59 +205,48 @@ CAiSiloBuildImpl::CAiSiloBuildImpl(
   SiloUpdateProjectileBlueprint();
 }
 
-/**
- * Address: 0x005CF640 (FUN_005CF640, scalar deleting thunk)
- * Address: 0x005CEDF0 (FUN_005CEDF0, core dtor)
- */
 CAiSiloBuildImpl::~CAiSiloBuildImpl()
 {
   DestroyEconomyRequestPointer(mRequest);
 }
 
-/**
- * Address: 0x005CF850 (FUN_005CF850, Moho::CAiSiloBuildImpl::MemberConstruct)
- */
 void CAiSiloBuildImpl::MemberConstruct(
-  gpg::ReadArchive&,
+  scfa::ReadArchive&,
   const int,
-  const gpg::RRef&,
-  gpg::SerConstructResult& result
+  const scfa::RRef&,
+  scfa::SerConstructResult& result
 )
 {
-  result.SetUnowned(gpg::MakeRRef(new CAiSiloBuildImpl()), 0u);
+  result.SetUnowned(scfa::MakeRRef(new CAiSiloBuildImpl()), 0u);
 }
 
-/**
- * Address: 0x005D1080 (FUN_005D1080, Moho::CAiSiloBuildImpl::MemberDeserialize)
- */
 void CAiSiloBuildImpl::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef owner{};
-  mUnit = gpg::ReadPointerAs<Unit>(archive, owner, gpg::RTypeOf<Unit>());
+  const scfa::RRef owner{};
+  mUnit = scfa::ReadPointerAs<Unit>(archive, owner, scfa::RTypeOf<Unit>());
 
   for (std::size_t index = 0; index < 2; ++index) {
-    gpg::RType* const siloInfoType = gpg::RTypeOf<SSiloBuildInfo>();
-    GPG_ASSERT(siloInfoType != nullptr);
+    scfa::RType* const siloInfoType = scfa::RTypeOf<SSiloBuildInfo>();
+    SCFA_ASSERT(siloInfoType != nullptr);
     archive->Read(siloInfoType, &mSiloInfo[index], owner);
   }
 
-  gpg::RType* const siloListType = gpg::RTypeOf<SSiloTypeList>();
-  GPG_ASSERT(siloListType != nullptr);
+  scfa::RType* const siloListType = scfa::RTypeOf<SSiloTypeList>();
+  SCFA_ASSERT(siloListType != nullptr);
   archive->Read(siloListType, &mSiloTypes, owner);
 
-  // 0x005D1AD0 takes ownership; left unclaimed, the archive's EndSection frees the request.
   CEconRequest* loadedRequest = nullptr;
   archive->ReadPointerOwned(&loadedRequest, &owner);
   ReplaceEconomyRequestPointer(mRequest, loadedRequest);
 
-  gpg::RType* const stateType = gpg::RTypeOf<ESiloBuildStage>();
-  GPG_ASSERT(stateType != nullptr);
+  scfa::RType* const stateType = scfa::RTypeOf<ESiloBuildStage>();
+  SCFA_ASSERT(stateType != nullptr);
   archive->Read(stateType, &mState, owner);
 
   archive->ReadFloat(&mSegments);
@@ -290,61 +255,52 @@ void CAiSiloBuildImpl::MemberDeserialize(
   archive->ReadInt(&curSegmentsBits);
   mCurSegments = std::bit_cast<float>(curSegmentsBits);
 
-  gpg::RType* const econValueType = ResolveSEconValueType();
-  GPG_ASSERT(econValueType != nullptr);
+  scfa::RType* const econValueType = ResolveSEconValueType();
+  SCFA_ASSERT(econValueType != nullptr);
   archive->Read(econValueType, &mSegmentCost, owner);
   archive->Read(econValueType, &mSegmentSpent, owner);
 }
 
-/**
- * Address: 0x005D1230 (FUN_005D1230, Moho::CAiSiloBuildImpl::MemberSerialize)
- */
 void CAiSiloBuildImpl::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef owner{};
-  WritePointerWithType(archive, mUnit, gpg::RTypeOf<Unit>(), gpg::TrackedPointerState::Unowned, owner);
+  const scfa::RRef owner{};
+  WritePointerWithType(archive, mUnit, scfa::RTypeOf<Unit>(), scfa::TrackedPointerState::Unowned, owner);
 
   for (std::size_t index = 0; index < 2; ++index) {
-    gpg::RType* const siloInfoType = gpg::RTypeOf<SSiloBuildInfo>();
-    GPG_ASSERT(siloInfoType != nullptr);
+    scfa::RType* const siloInfoType = scfa::RTypeOf<SSiloBuildInfo>();
+    SCFA_ASSERT(siloInfoType != nullptr);
     archive->Write(siloInfoType, &mSiloInfo[index], owner);
   }
 
-  gpg::RType* const siloListType = gpg::RTypeOf<SSiloTypeList>();
-  GPG_ASSERT(siloListType != nullptr);
+  scfa::RType* const siloListType = scfa::RTypeOf<SSiloTypeList>();
+  SCFA_ASSERT(siloListType != nullptr);
   archive->Write(siloListType, &mSiloTypes, owner);
 
-  WritePointerWithType(archive, mRequest, ResolveCEconRequestType(), gpg::TrackedPointerState::Owned, owner);
+  WritePointerWithType(archive, mRequest, ResolveCEconRequestType(), scfa::TrackedPointerState::Owned, owner);
 
-  gpg::RType* const stateType = gpg::RTypeOf<ESiloBuildStage>();
-  GPG_ASSERT(stateType != nullptr);
+  scfa::RType* const stateType = scfa::RTypeOf<ESiloBuildStage>();
+  SCFA_ASSERT(stateType != nullptr);
   archive->Write(stateType, &mState, owner);
 
   archive->WriteFloat(mSegments);
   archive->WriteInt(std::bit_cast<std::int32_t>(mCurSegments));
 
-  gpg::RType* const econValueType = ResolveSEconValueType();
-  GPG_ASSERT(econValueType != nullptr);
+  scfa::RType* const econValueType = ResolveSEconValueType();
+  SCFA_ASSERT(econValueType != nullptr);
   archive->Write(econValueType, &mSegmentCost, owner);
   archive->Write(econValueType, &mSegmentSpent, owner);
 }
 
-// Addresses 0x005D08E0/0x005D1030 (the "ThunkA"/"ThunkB" serializer-save
-// duplicates formerly modeled here) are dead: zero data_refs/call_edges for
-// both, and no source-level caller anywhere in src/**.
 // `CAiSiloBuildImplSerializer::Serialize` (CAiSiloBuildImplSerializer.cpp,
 // wired via that class's atexit-registered ctor) already calls
 // `CAiSiloBuildImpl::MemberSerialize` directly.
 
-/**
- * Address: 0x005CEE40 (FUN_005CEE40, ?SiloUpdateProjectileBlueprint@CAiSiloBuildImpl@Moho@@UAEXXZ)
- */
 void CAiSiloBuildImpl::SiloUpdateProjectileBlueprint()
 {
   for (std::size_t slotIndex = 0; slotIndex < 2; ++slotIndex) {
@@ -387,9 +343,6 @@ void CAiSiloBuildImpl::SiloUpdateProjectileBlueprint()
   }
 }
 
-/**
- * Address: 0x005CEF00 (FUN_005CEF00, ?SiloIsBusy@CAiSiloBuildImpl@Moho@@UBE_NW4ESiloType@2@@Z)
- */
 bool CAiSiloBuildImpl::SiloIsBusy(
   const ESiloType type
 ) const
@@ -397,9 +350,6 @@ bool CAiSiloBuildImpl::SiloIsBusy(
   return !mSiloTypes.empty() && mSiloTypes.front() == type;
 }
 
-/**
- * Address: 0x005CEF20 (FUN_005CEF20, ?SiloIsFull@CAiSiloBuildImpl@Moho@@UBE_NW4ESiloType@2@@Z)
- */
 bool CAiSiloBuildImpl::SiloIsFull(
   const ESiloType type
 ) const
@@ -408,9 +358,6 @@ bool CAiSiloBuildImpl::SiloIsFull(
   return (slot.mAmmo + SiloGetBuildCount(type)) >= slot.mMaxStorageCount;
 }
 
-/**
- * Address: 0x005CEF50 (FUN_005CEF50, ?SiloGetBuildCount@CAiSiloBuildImpl@Moho@@UBEHW4ESiloType@2@@Z)
- */
 std::int32_t CAiSiloBuildImpl::SiloGetBuildCount(
   const ESiloType type
 ) const
@@ -424,9 +371,6 @@ std::int32_t CAiSiloBuildImpl::SiloGetBuildCount(
   return count;
 }
 
-/**
- * Address: 0x005CEF80 (FUN_005CEF80, ?SiloGetStorageCount@CAiSiloBuildImpl@Moho@@UBEHW4ESiloType@2@@Z)
- */
 std::int32_t CAiSiloBuildImpl::SiloGetStorageCount(
   const ESiloType type
 ) const
@@ -434,9 +378,6 @@ std::int32_t CAiSiloBuildImpl::SiloGetStorageCount(
   return mSiloInfo[ToSiloIndex(type)].mAmmo;
 }
 
-/**
- * Address: 0x005CEF90 (FUN_005CEF90, ?SiloGetMaxStorageCount@CAiSiloBuildImpl@Moho@@UBEHW4ESiloType@2@@Z)
- */
 std::int32_t CAiSiloBuildImpl::SiloGetMaxStorageCount(
   const ESiloType type
 ) const
@@ -444,9 +385,6 @@ std::int32_t CAiSiloBuildImpl::SiloGetMaxStorageCount(
   return mSiloInfo[ToSiloIndex(type)].mMaxStorageCount;
 }
 
-/**
- * Address: 0x005CEFA0 (FUN_005CEFA0, ?SiloAdjustStorageCount@CAiSiloBuildImpl@Moho@@UAEXW4ESiloType@2@H@Z)
- */
 void CAiSiloBuildImpl::SiloAdjustStorageCount(
   const ESiloType type,
   const std::int32_t delta
@@ -458,9 +396,6 @@ void CAiSiloBuildImpl::SiloAdjustStorageCount(
   }
 }
 
-/**
- * Address: 0x005CEFC0 (FUN_005CEFC0, ?SiloAddBuild@CAiSiloBuildImpl@Moho@@UAE_NW4ESiloType@2@@Z)
- */
 bool CAiSiloBuildImpl::SiloAddBuild(
   const ESiloType type
 )
@@ -479,9 +414,6 @@ bool CAiSiloBuildImpl::SiloAddBuild(
 }
 
 /**
- * Address: 0x005CF030 (FUN_005CF030, ?SiloAssistWithResource@CAiSiloBuildImpl@Moho@@UAEXABUSEconValue@2@@Z)
- *
- * What it does:
  * Banks an assisting builder's resources and converts them into fractional
  * build segments, capped at the segments still remaining.
  */
@@ -489,13 +421,10 @@ void CAiSiloBuildImpl::SiloAssistWithResource(
   const SEconValue& value
 )
 {
-  // FAF hot-patch: 0x005CF030 jumps to 0x01291617 in .exxt, which replaces the
-  // whole body. The 2007 loop only advanced in whole segments, once both banked
-  // amounts covered a full segment cost. The patch instead advances by the
-  // smaller of the two banked/cost ratios (`minss`), capped at the remaining
-  // segments, charges exactly that fraction of the segment cost, and leaves the
-  // rest banked. Work progress is the *new* segment count over the total. There
-  // is no mUnit null test.
+  // The patch instead advances by the smaller of the two banked/cost ratios
+  // (`minss`), capped at the remaining segments, charges exactly that fraction
+  // of the segment cost, and leaves the rest banked. Work progress is the *new*
+  // segment count over the total. There is no mUnit null test.
   if (mState == SBS_Idle) {
     return;
   }
@@ -516,7 +445,7 @@ void CAiSiloBuildImpl::SiloAssistWithResource(
 
   mUnit->mUnitVarDat.mResourcesSpent.ENERGY += energyCharged;
   mUnit->mUnitVarDat.mResourcesSpent.MASS += massCharged;
-  mUnit->NoteBeatAccumulated(); // engine addition, sim_UnitFlagLists
+  mUnit->NoteBeatAccumulated(); // Added in our engine implementation, sim_UnitFlagLists
   mUnit->mUnitVarDat.mWorkProgress = mCurSegments / mSegments;
 
   mSegmentSpent.energy -= energyCharged;
@@ -527,9 +456,6 @@ void CAiSiloBuildImpl::SiloAssistWithResource(
   }
 }
 
-/**
- * Address: 0x005CF130 (FUN_005CF130, ?SiloStopBuild@CAiSiloBuildImpl@Moho@@UAEXXZ)
- */
 void CAiSiloBuildImpl::SiloStopBuild()
 {
   if (!mUnit) {
@@ -548,16 +474,13 @@ void CAiSiloBuildImpl::SiloStopBuild()
     mUnit->mUnitVarDat.mMaintainenceCost.MASS = 0.0f;
   }
 
-  mUnit->mUnitVarDat.mUnitStates &= ~kSiloBuildingStateMask;
+  moho::SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kSiloBuildingStateMask);
   mUnit->mUnitVarDat.mWorkProgress = 0.0f;
   mState = SBS_Idle;
   mSiloTypes.clear();
   mCurSegments = 0.0f;
 }
 
-/**
- * Address: 0x005CF1E0 (FUN_005CF1E0, ?SiloTick@CAiSiloBuildImpl@Moho@@UAEXXZ)
- */
 void CAiSiloBuildImpl::SiloTick()
 {
   if (!mUnit) {
@@ -620,15 +543,12 @@ void CAiSiloBuildImpl::SiloTick()
     mState = SBS_Active;
     mUnit->mUnitVarDat.mMaintainenceCost.ENERGY = mSegmentCost.energy;
     mUnit->mUnitVarDat.mMaintainenceCost.MASS = mSegmentCost.mass;
-    mUnit->mUnitVarDat.mUnitStates |= kSiloBuildingStateMask;
+    moho::SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kSiloBuildingStateMask);
     DispatchWeaponCallback(mUnit, "OnSiloBuildStart", queuedWeapon);
     return;
   }
 
   case SBS_Active: {
-    // FAF hot-patch: 0x005CF430 calls 0x0129155F in .exxt (then jumps to the
-    // epilogue at 0x005CF4CA), replacing this arm. The 2007 arm only took the
-    // grant once it covered a whole segment and then advanced one segment.
     // The patch always takes whatever was granted and advances by the smaller
     // of the granted/cost ratios (`minss`), uncapped; work progress is the
     // *new* segment count over the total. mRequest is not null-tested.
@@ -641,7 +561,7 @@ void CAiSiloBuildImpl::SiloTick()
     mUnit->mUnitVarDat.mMaintainenceCost.MASS = mSegmentCost.mass;
     mUnit->mUnitVarDat.mResourcesSpent.ENERGY += granted.energy;
     mUnit->mUnitVarDat.mResourcesSpent.MASS += granted.mass;
-    mUnit->NoteBeatAccumulated(); // engine addition, sim_UnitFlagLists
+    mUnit->NoteBeatAccumulated(); // Added in our engine implementation, sim_UnitFlagLists
     mCurSegments += advance;
     mUnit->mUnitVarDat.mWorkProgress = mCurSegments / mSegments;
 
@@ -654,7 +574,7 @@ void CAiSiloBuildImpl::SiloTick()
   case SBS_Finish: {
     mUnit->mUnitVarDat.mMaintainenceCost.ENERGY = 0.0f;
     mUnit->mUnitVarDat.mMaintainenceCost.MASS = 0.0f;
-    mUnit->mUnitVarDat.mUnitStates &= ~kSiloBuildingStateMask;
+    moho::SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kSiloBuildingStateMask);
     mUnit->mUnitVarDat.mWorkProgress = 0.0f;
 
     if (!mSiloTypes.empty()) {
@@ -681,63 +601,33 @@ void CAiSiloBuildImpl::SiloTick()
 
 namespace moho
 {
-  /**
-   * `gpg::SerConstructHelper<CAiSiloBuildImpl>`, vtable 0x00E1DE38.
-   *
-   * Address: 0x00BCE110 (FUN_00BCE110 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF7F30 (FUN_00BF7F30 -- the global's destructor.)
-   * Address: 0x005CFEB0 (FUN_005CFEB0 -- `Init`.)
-   * Address: 0x005CF840 (FUN_005CF840 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x005D0870 (FUN_005D0870 -- `Delete`.)
-   */
-  struct CAiSiloBuildImplConstruct : gpg::SerConstructHelper<CAiSiloBuildImpl>
+  struct CAiSiloBuildImplConstruct : scfa::SerConstructHelper<CAiSiloBuildImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AFC34 -- process-global `CAiSiloBuildImplConstruct` singleton.
   moho::CAiSiloBuildImplConstruct gCAiSiloBuildImplConstruct;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAiSiloBuildImpl>`, vtable 0x00E1DE48.
-   *
-   * Address: 0x00BCE150 (FUN_00BCE150 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF7F60 (FUN_00BF7F60 -- the global's destructor.)
-   * Address: 0x005CFF30 (FUN_005CFF30 -- `Init`.)
-   * Address: 0x005CF8D0 (FUN_005CF8D0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005CF8E0 (FUN_005CF8E0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAiSiloBuildImplSerializer : gpg::SerSaveLoadHelper<CAiSiloBuildImpl>
+  struct CAiSiloBuildImplSerializer : scfa::SerSaveLoadHelper<CAiSiloBuildImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AFDA0 -- process-global `CAiSiloBuildImplSerializer` singleton.
   moho::CAiSiloBuildImplSerializer gCAiSiloBuildImplSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SSiloBuildInfo>`, vtable 0x00E1DD94.
-   *
-   * Address: 0x00BCE0B0 (FUN_00BCE0B0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF7EA0 (FUN_00BF7EA0 -- the global's destructor.)
-   * Address: 0x005CFB60 (FUN_005CFB60 -- `Init`.)
-   * Address: 0x005CEC70 (FUN_005CEC70 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005CEC80 (FUN_005CEC80 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SSiloBuildInfoSerializer : gpg::SerSaveLoadHelper<SSiloBuildInfo>
+  struct SSiloBuildInfoSerializer : scfa::SerSaveLoadHelper<SSiloBuildInfo>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AFD8C -- process-global `SSiloBuildInfoSerializer` singleton.
   moho::SSiloBuildInfoSerializer gSSiloBuildInfoSerializer;
 } // namespace

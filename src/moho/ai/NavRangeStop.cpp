@@ -124,7 +124,7 @@ namespace moho
     const SNavGoal& goal
   )
   {
-    const Wm3::Vec3f& pos = unit.GetPosition();
+    const moho::math::Vector3f& pos = unit.GetPosition();
     const float centreX = static_cast<float>(goal.minX + goal.maxX) * 0.5f;
     const float centreZ = static_cast<float>(goal.minZ + goal.maxZ) * 0.5f;
     const float dx = pos.x - centreX;
@@ -268,8 +268,8 @@ namespace moho
   )
   {
     // CUnitRepairTask's BuildRangeGap, expression for expression.
-    const Wm3::Vec3f& builderPos = builder.GetPosition();
-    const Wm3::Vec3f& targetPos = target.GetPosition();
+    const moho::math::Vector3f& builderPos = builder.GetPosition();
+    const moho::math::Vector3f& targetPos = target.GetPosition();
     const float dx = builderPos.x - targetPos.x;
     const float dz = builderPos.z - targetPos.z;
     const float planarDist = std::sqrt(dx * dx + dz * dz);
@@ -288,7 +288,7 @@ namespace moho
     const Unit& target
   )
   {
-    const Wm3::Vec3f& pos = builder.GetPosition();
+    const moho::math::Vector3f& pos = builder.GetPosition();
     Stops()[IdOf(builder)] = SStop{IdOf(target), pos.x, pos.z, 0};
   }
 
@@ -315,7 +315,7 @@ namespace moho
       return false;
     }
     SStop& stop = it->second;
-    const Wm3::Vec3f& pos = builder.GetPosition();
+    const moho::math::Vector3f& pos = builder.GetPosition();
     const float stepX = pos.x - stop.lastX;
     const float stepZ = pos.z - stop.lastZ;
     stop.lastX = pos.x;

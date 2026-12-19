@@ -41,7 +41,7 @@ LUA_API = re.compile(r"^(lua_|luaL_|luaH_|luaS_|luaM_|luaV_|luaD_|luaO_|luaF_|lu
 PHASES = [
     ("sync", ("moho::Sim::Sync",)),
     ("pose/animation", ("CAniActor::", "CAniPose", "Manipulator::")),
-    ("collision", ("Collide", "CColPrimitive", "CollisionResult", "ComputeBoxBoxContact", "Wm3::Intr")),
+    ("collision", ("Collide", "CColPrimitive", "CollisionResult", "ComputeBoxBoxContact", "moho::math::Find", "moho::math::Test")),
     ("projectiles", ("moho::Projectile::",)),
     ("weapons", ("moho::UnitWeapon::", "CWeapon", "CFireWeaponTask", "CAimManipulator")),
     ("target acquisition", ("CAcquireTargetTask", "LAiAttackerImpl", "GetBlipsInRange", "UpdateBlipsInRange",

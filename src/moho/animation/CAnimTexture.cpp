@@ -16,15 +16,7 @@
 namespace moho
 {
   /**
-   * Address: 0x00BC3BA0 (FUN_00BC3BA0, register_sAnimTextureMap)
-   *
-   * `Moho::sAnimTextureMap` at 0x010A77F8: the 0x0C `{proxy, head, size}`
-   * head, node 0x30 with the key at `node+0x0C` (the lower bound at
-   * 0x00424670 reads `_Bx` at `node+0x10` and `_Myres` at `node+0x24`, the
-   * plain 0x1C layout), the texture pointer at `node+0x28` and colour/nil at
-   * `+0x2C`/`+0x2D`. 0x00BC3BA0 is the dynamic initializer MSVC emits for it:
-   * buy the header sentinel (0x004247E0), mark it nil, self-link all three
-   * links, zero the size and `atexit` the destructor.
+   * `moho::sAnimTextureMap`: a string-keyed map of texture pointers.
    */
   fa::map<fa::string, CAnimTexture*> sAnimTextureMap;
 } // namespace moho
@@ -44,9 +36,6 @@ namespace moho
 {
 
   /**
-   * Address: 0x00422D20 (FUN_00422D20)
-   *
-   * What it does:
    * Initializes intrusive refcount/name storage and loads numbered texture frames.
    */
   CAnimTexture::CAnimTexture(
@@ -58,10 +47,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00422D00 (FUN_00422D00 thunk) and 0x00422D90 (FUN_00422D90 body)
-   * Mangled: ??_GCAnimTexture@Moho@@UAEPAXI@Z
-   *
-   * What it does:
    * Removes this instance from the global animation-texture cache and releases
    * owned frame/name storage.
    */
@@ -95,9 +80,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00422E50 (FUN_00422E50)
-   *
-   * What it does:
    * Finds a cached animation texture by name or constructs/caches a new one.
    * Returned pointer carries one intrusive reference (`mRefCount` incremented).
    */
@@ -127,9 +109,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00423190 (FUN_00423190)
-   *
-   * What it does:
    * Samples a frame by positive-wrapped frame index and returns a shared copy of it (empty when there is no
    * frame at that index).
    */
@@ -158,9 +137,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00422FA0 (FUN_00422FA0)
-   *
-   * What it does:
    * Stores source texture name and loads sequential numbered frames.
    */
   void CAnimTexture::LoadFramesFromBaseName(
@@ -174,10 +150,10 @@ namespace moho
     frameName.tidy(false, 0U);
     frameName.assign_owned(baseTextureName);
 
-    // 0x00422FA0: every frame goes through the device resource cache with the
-    // fallback texture allowed, so a frame is appended unconditionally; the
-    // loop only stops when the name has no numeric suffix left to bump or the
-    // next numbered file is not on the virtual file system.
+    // Every frame goes through the device resource cache with the fallback
+    // texture allowed, so a frame is appended unconditionally; the loop only
+    // stops when the name has no numeric suffix left to bump or the next
+    // numbered file is not on the virtual file system.
     while (true) {
       ID3DDeviceResources::TextureResourceHandle textureResource{};
       D3D_GetDevice()->GetResources()->GetTexture(textureResource, frameName.c_str(), nullptr, true);
@@ -199,9 +175,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00422BC0 (FUN_00422BC0)
-   *
-   * What it does:
    * Increments the trailing numeric suffix in-place and wraps carries to `0`.
    * Returns false only when no suitable numeric suffix exists.
    */
@@ -227,10 +200,10 @@ namespace moho
       return false;
     }
 
-    // 0x00422BC0: the digit run must sit directly before the extension (or at
-    // the very end) - `find_last_of("0123456789")`, then `buf[last + 1] != '.'`
-    // returns false. "flare_0001.dds" advances; "eg_boulder006_albedo.dds" is
-    // one frame, never an animation through its numbered siblings.
+    // The digit run must sit directly before the extension (or at the very end)
+    // - `find_last_of("0123456789")`, then `buf[last + 1] != '.'` returns
+    // false. "flare_0001.dds" advances; "eg_boulder006_albedo.dds" is one
+    // frame, never an animation through its numbered siblings.
     if (static_cast<std::size_t>(digitIndex + 1) < textureName.size() && chars[digitIndex + 1] != '.') {
       return false;
     }
@@ -254,9 +227,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00423310 (FUN_00423310)
-   *
-   * What it does:
    * Appends one shared frame reference to internal storage.
    */
   void CAnimTexture::AppendFrameRef(

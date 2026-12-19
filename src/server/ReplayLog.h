@@ -10,13 +10,14 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/streams/Stream.h"
 
-// Engine addition, dedicated server (plan WP13.1, WP15.3; design research/WP13.1-observer-stream.md): the game's replay
-// as it is written, kept for observers and the live replay. The sim's driver writes the replay (`CDecoder` records each
-// command message) into a `CReplayTee`, which passes every byte to the replay file and appends it to a `CReplayLog`
-// with the time it was written. Whoever sends the replay on (an observer's connection, FAF's live replay service) reads
-// the log from its own thread, only the bytes written long enough ago: nobody sees the game sooner than its delay.
+// Added in our engine implementation, dedicated server (plan WP13.1, WP15.3; design
+// research/WP13.1-observer-stream.md): the game's replay as it is written, kept for observers and the live replay. The
+// sim's driver writes the replay (`CDecoder` records each command message) into a `CReplayTee`, which passes every byte
+// to the replay file and appends it to a `CReplayLog` with the time it was written. Whoever sends the replay on (an
+// observer's connection, FAF's live replay service) reads the log from its own thread, only the bytes written long
+// enough ago: nobody sees the game sooner than its delay.
 
 namespace scfa::server
 {
@@ -47,12 +48,12 @@ namespace scfa::server
 
   /** A replay stream that writes to `inner` (the replay file) and to `log`. Write and flush only, as `CDecoder` uses
    * it. */
-  class CReplayTee final : public gpg::Stream
+  class CReplayTee final : public scfa::Stream
   {
   public:
     using Clock = std::function<std::uint64_t()>; // microseconds, steady
 
-    CReplayTee(std::unique_ptr<gpg::Stream> inner, std::shared_ptr<CReplayLog> log, Clock clock);
+    CReplayTee(std::unique_ptr<scfa::Stream> inner, std::shared_ptr<CReplayLog> log, Clock clock);
     ~CReplayTee() override;
 
     void VirtWrite(const char* data, std::size_t size) override;
@@ -60,7 +61,7 @@ namespace scfa::server
     void VirtClose(Mode mode) override;
 
   private:
-    std::unique_ptr<gpg::Stream> mInner;
+    std::unique_ptr<scfa::Stream> mInner;
     std::shared_ptr<CReplayLog> mLog;
     Clock mClock;
   };

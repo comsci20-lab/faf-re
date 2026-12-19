@@ -9,11 +9,12 @@
 
 #include "remote/client/InterpBuffer.h"
 
-// Engine addition, server mode (plan WP10.9, WPR.14): the server-mode client's display, played over a schedule of view
-// arrivals with no game. It runs the network driver's buffer (InterpBuffer.h) against a model of the session's clock as
-// `CWldSession::SessionFrame` and `WLD_GetSimRate` run it: a frame every `frameSeconds`, the tick fraction advanced by
-// the skewed rate (`wld_SkewRateAdjustBase` 1.03 per step of `GetSimSpeed`, at most `wld_SkewRateAdjustMax` 1.15 either
-// way), beats taken while the session's tick is behind its clock, the fraction held at a whole tick when none is there.
+// Added in our engine implementation, server mode (plan WP10.9, WPR.14): the server-mode client's display, played over
+// a schedule of view arrivals with no game. It runs the network driver's buffer (InterpBuffer.h) against a model of the
+// session's clock as `CWldSession::SessionFrame` and `WLD_GetSimRate` run it: a frame every `frameSeconds`, the tick
+// fraction advanced by the skewed rate (`wld_SkewRateAdjustBase` 1.03 per step of `GetSimSpeed`, at most
+// `wld_SkewRateAdjustMax` 1.15 either way), beats taken while the session's tick is behind its clock, the fraction held
+// at a whole tick when none is there.
 //
 // It counts what a player would see: frames the picture stood still waiting for a beat (stalls), frames that took more
 // than one beat with display time at once (jumps: the motion of a tick never shown), beats made up, and how far behind

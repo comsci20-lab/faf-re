@@ -1059,8 +1059,7 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
   }
 
   // Best effort, after the lights patch: moves the field block ahead of ComputeShadow and wraps that function so the
-  // terrain's sun shadow (the field's third part) multiplies the shadow term. A source that does not look as expected
-  // is left alone.
+  // terrain's sun shadow (the field's third part) multiplies the shadow term.
   static int AddSunShadow(
     std::string& s,
     const bool mesh,

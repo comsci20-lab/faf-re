@@ -17,7 +17,7 @@ GetEnvironmentVariableA(const char* lpName, char* lpBuffer, unsigned long nSize)
  * SCFA_ENV("SMALLPOOL") names the variable to read, for any reader (std::getenv, getenv_s,
  * GetEnvironmentVariableA): SCFA_SMALLPOOL when it is set, else FAF_SMALLPOOL when that is, else SCFA_SMALLPOOL.
  * Both names are string literals and the check allocates nothing, so it also works inside the allocator
- * (gpg/core/utils/Global.cpp reads SMALLPOOL on the first operator new) and from static initialisers.
+ * (scfa/core/utils/Global.cpp reads SMALLPOOL on the first operator new) and from static initialisers.
  */
 namespace platform::env
 {

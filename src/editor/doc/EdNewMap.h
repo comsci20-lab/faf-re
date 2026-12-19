@@ -80,9 +80,8 @@ namespace scfa::editor
   std::string NewMapScriptText(bool playableArea = false);
 
   /**
-   * The `.scmap` preview chunk (RWldMapPreviewChunk's layout, version 2): the map's size, no name or tags,
-   * and a 256 x 256 A8R8G8B8 DDS with the classic header: ground green, or sea blue when the ground is
-   * under the sea's level, with the start positions as white dots.
+   * The `.scmap` preview chunk (RWldMapPreviewChunk's layout, version 2): the map's size, no name or tags, and a 256 x
+   * 256 A8R8G8B8 DDS with the classic header: ground green, or sea blue when the ground is under the sea's level.
    */
   std::vector<char> NewMapPreviewRecord(const NewMapSettings& settings);
 } // namespace scfa::editor

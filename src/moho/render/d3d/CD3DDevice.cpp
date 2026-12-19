@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CD3DDevice.h"
 #include "platform/EnvNames.h"
-#include "gpg/core/profiling/Profiler.h"
+#include "scfa/core/profiling/Profiler.h"
 
 #include <Windows.h>
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
@@ -19,25 +19,25 @@
 #include <cstring>
 #include <iterator>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/CursorContext.hpp"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/DrawIndexedContext.hpp"
-#include "gpg/gal/DrawStatistics.h"
-#include "gpg/gal/RenderProfiler.h"
-#include "gpg/gal/Error.hpp"
-#include "gpg/gal/Head.hpp"
-#include "gpg/gal/OutputContext.hpp"
-#include "gpg/gal/RenderTargetContext.hpp"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/CursorContext.hpp"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/DrawIndexedContext.hpp"
+#include "scfa/gal/DrawStatistics.h"
+#include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/Error.hpp"
+#include "scfa/gal/Head.hpp"
+#include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
+#include "scfa/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
-#include "gpg/gal/Effect.hpp"
-#include "gpg/gal/EffectTechnique.hpp"
+#include "scfa/gal/Effect.hpp"
+#include "scfa/gal/EffectTechnique.hpp"
 #include "moho/resource/ResourceManager.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -62,7 +62,7 @@
 #include "moho/render/ID3DVertexSheet.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
 #include "moho/render/textures/DeviceExitListener.h"
-#include "Wm3Vector2.h"
+#include "moho/math/Vector2.h"
 
 namespace
 {
@@ -152,13 +152,8 @@ namespace
   }
 
   /**
-   * Address: 0x004408F0 (FUN_004408F0, sub_4408F0)
-   *
-   * What it does:
-   * Performs one resource-transition reset over tracked D3D object lanes:
-   * - notifies effects with `OnLost`
-   * - drops retained surface/buffer handles from tracked sheet/target lists
-   * - optionally destroys all compiled effects during full teardown.
+   * Performs one resource-transition reset over tracked D3D object lanes: - notifies effects with `OnLost` - drops
+   * retained surface/buffer handles from tracked sheet/target lists.
    */
   void ResetResourcesForContextTransition(
     moho::CD3DDeviceResources& resources,
@@ -216,9 +211,6 @@ namespace
   }
 
   /**
-   * Address: 0x0042E252 (FUN_0042E1E0 helper lane)
-   *
-   * What it does:
    * Clears all pooled world-particle buffer GPU handles during one device
    * reset transition.
    */
@@ -232,8 +224,6 @@ namespace
   }
 
   /**
-   * FAF instrumentation, not in the shipped binary.
-   *
    * With SCFA_DRAW_STATS_LOG=<frames> in the environment, logs the draw calls,
    * primitives and vertices submitted per frame, averaged over every <frames>
    * frames: figures to compare renderer changes by without driving the UI.
@@ -247,7 +237,7 @@ namespace
   {
   public:
     void AddFrame(
-      const gpg::gal::DrawStatistics& frame
+      const scfa::gal::DrawStatistics& frame
     )
     {
       if (mInterval < 0) {
@@ -271,7 +261,7 @@ namespace
       }
 
       const double frames = static_cast<double>(mFrames);
-      gpg::Logf(
+      scfa::Logf(
         "Draw stats over %d frames: %.1f draw calls, %.0f primitives, %.0f vertices, %.1f state changes, %.1f KB "
         "uploaded per frame",
         mFrames,
@@ -284,7 +274,7 @@ namespace
       // Wall time per frame, and the part not spent waiting in Present
       // (vsync), which is what a renderer change moves.
       const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - mStart).count();
-      gpg::Logf(
+      scfa::Logf(
         "Frame time over %d frames: %.2f ms/frame (%.1f fps), %.2f ms/frame outside Present",
         mFrames,
         1000.0 * seconds / frames,
@@ -302,11 +292,8 @@ namespace
 
   private:
     /**
-     * The id-based entity counts `EntityDB` keeps per family (reserve +1,
-     * `~Entity` -1) next to the live object counts `InstanceCounter` keeps,
-     * so a growing total shows which kind of entity piles up and whether the
-     * objects are really alive. Read-only: a stat nobody has created yet
-     * prints as -1.
+     * The id-based entity counts `EntityDB` keeps per family (reserve +1, `~Entity` -1) next to the live object counts
+     * `InstanceCounter` keeps.
      */
     static void LogEntityCounts()
     {
@@ -318,7 +305,7 @@ namespace
         const moho::StatItem* const item = stats->GetItem(path, false);
         return item != nullptr ? static_cast<int>(item->mPrimaryValueBits) : -1;
       };
-      gpg::Logf(
+      scfa::Logf(
         "Entity counts: ids %d (unit %d, projectile %d, prop %d, blip %d, shield %d, other %d); "
         "live Entity %d, Unit %d, Projectile %d, Prop %d, ReconBlip %d",
         value("EntityCount"),
@@ -362,31 +349,13 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0042DBE0 (FUN_0042DBE0, the scalar deleting destructor)
-   * Address: 0x00430DF0 (FUN_00430DF0, the non-deleting body this definition
-   *   emits: `~CursorContext`, the four shared handles, both lock arrays,
-   *   `~CD3DDeviceResources` (0x00440660) and the broadcaster ring unlink)
-   * Address: 0x00430D70 (FUN_00430D70, the interface-level destructor step:
-   *   ring unlinked and vptr reset to 0x00E01F04)
-   *
-   * What it does:
-   * Destroys the device's members in reverse order. The field resets the old
-   * hand-written body performed do not exist in the binary (0x00430DF0
-   * releases members only) and were removed.
+   * Destroys the device's members in reverse order.
    */
   CD3DDevice::~CD3DDevice() = default;
 
   /**
-   * Address: 0x00430C20 (FUN_00430C20, ??0CD3DDevice@Moho@@QAE@XZ)
-   * Address: 0x00430D50 (FUN_00430D50, the interface-level constructor step:
-   *   vptr 0x00E01F04 and the broadcaster ring at +0x04 self-linked before
-   *   this body runs; zero callers, the base-construction step of this one)
-   *
-   * What it does:
-   * Initializes the device's state bytes and embedded resource owner:
-   * clear/initialized/scene-open cleared, cursor shown and viewport
-   * background drawn by default, software-VP/direct-debug copied from the
-   * command-line overrides, then `mResources` handed its owner pointer.
+   * Initializes the device's state bytes and embedded resource owner: clear/initialized/scene-open cleared, cursor
+   * shown and viewport background drawn by default, software-VP/direct-debug copied from the command-line overrides.
    */
   CD3DDevice::CD3DDevice()
     : mClearEnabled(0)
@@ -403,11 +372,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EE70 (FUN_0042EE70)
-   *
-   * What it does:
-   * Returns the device's embedded resource owner; the whole binary body is
-   * `lea eax, [ecx+0x1C]`.
+   * Returns the device's embedded resource owner.
    */
   ID3DDeviceResources* CD3DDevice::GetResources()
   {
@@ -415,22 +380,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042E1E0 (FUN_0042E1E0, Moho::CD3DDevice::InitContext)
-   *
-   * What it does:
-   * Rebinds one GAL device-context payload, rebuilds per-head writer locks,
-   * recreates tracked device resources, and re-emits init callbacks/events.
-   *
-   * The body from `mInitialized = 0` on runs under
-   * `catch (const gpg::gal::Error&)` (FuncInfo 0x00F24DEC: one try block over
-   * states 0..5, adjectives 9, catch object at ebp-0x28, handler 0x0042E6CB).
-   * The handler warns "%s(%d) %s" (0x00E0196C) and falls through to
-   * `return mInitialized`, so a rebind whose `Reset` throws - the device was
-   * lost again before `IDirect3DDevice9::Reset` - answers false instead of
-   * propagating.
+   * Rebinds one GAL device-context payload, rebuilds per-head writer locks, recreates tracked device resources, and
+   * re-emits init callbacks/events.
    */
   bool CD3DDevice::InitContext(
-    gpg::gal::DeviceContext* const context
+    scfa::gal::DeviceContext* const context
   )
   {
     if (context == nullptr) {
@@ -440,7 +394,7 @@ namespace moho
     try {
       mInitialized = 0;
 
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       const int headCount = context->GetHeadCount();
       const std::size_t lockHeadCount = std::min(static_cast<std::size_t>(headCount), std::size(mRenderTargetLocks));
 
@@ -451,7 +405,7 @@ namespace moho
         mViewport->D3DWindowOnDeviceExit(false);
       }
 
-      const moho::SD3DDeviceEvent deviceExitEvent{1u, false, {0u, 0u, 0u}};
+      const moho::SD3DDeviceEvent deviceExitEvent{1u, false};
       BroadcastEvent(deviceExitEvent);
       ResetResourcesForContextTransition(mResources, false);
       ResetWorldParticleBuffers();
@@ -469,8 +423,8 @@ namespace moho
           break;
         }
 
-        // 0x0042E3BE: slot 7, then a copy of the head's output context.
-        const gpg::gal::OutputContext outputContext =
+        // Slot 7, then a copy of the head's output context.
+        const scfa::gal::OutputContext outputContext =
           *device->GetHeadOutputContext(static_cast<unsigned int>(headIndex));
 
         mRenderTargetLocks[headIndex].reset(new moho::CD3DRenderTarget(this, outputContext.surface));
@@ -483,11 +437,11 @@ namespace moho
         mViewport->D3DWindowOnDeviceInit(false);
       }
 
-      const moho::SD3DDeviceEvent deviceInitEvent{0u, false, {0u, 0u, 0u}};
+      const moho::SD3DDeviceEvent deviceInitEvent{0u, false};
       BroadcastEvent(deviceInitEvent);
 
       for (int headIndex = 1; headIndex < headCount; ++headIndex) {
-        const gpg::gal::Head& head = context->GetHead(static_cast<unsigned int>(headIndex));
+        const scfa::gal::Head& head = context->GetHead(static_cast<unsigned int>(headIndex));
         ::ShowWindow(static_cast<HWND>(head.mWindow), SW_SHOWNORMAL);
       }
 
@@ -496,42 +450,35 @@ namespace moho
       }
 
       mInitialized = 1;
-    } catch (const gpg::gal::Error& error) {
-      gpg::Warnf("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+    } catch (const scfa::gal::Error& error) {
+      scfa::Warnf("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
     }
     return mInitialized != 0;
   }
 
   /**
-   * Address: 0x0042E750 (FUN_0042E750, Moho::CD3DDevice::Destroy)
-   *
-   * What it does:
-   * Emits device-exit callbacks/events, tears down tracked resources and
-   * per-head writer locks, resets cursor context lanes, and dispatches backend
-   * destroy. The whole body runs under `catch (const gpg::gal::Error&)`
-   * (FuncInfo 0x00F1DD54, try over states 0..1): the handler at 0x0042E9A3
-   * hands the error's file, line and text to `gpg::Die`.
+   * Emits device-exit callbacks/events, tears down tracked resources and per-head writer locks, resets cursor context
+   * lanes, and dispatches backend destroy.
    */
   void CD3DDevice::Destroy()
   {
     try {
       mInitialized = 0;
-      // true = app shutdown (the binary pushes 1 at 0x0042E786): the batchers
-      // and the map-imager border go too, and the mesh renderer is fully shut
-      // down rather than reset.
+      // true = app shutdown: the batchers and the map-imager border go too, and
+      // the mesh renderer is fully shut down rather than reset.
       if (mViewport != nullptr) {
         mViewport->D3DWindowOnDeviceExit(true);
       }
 
-      const moho::SD3DDeviceEvent deviceExitEvent{1u, true, {0u, 0u, 0u}};
+      const moho::SD3DDeviceEvent deviceExitEvent{1u, true};
       BroadcastEvent(deviceExitEvent);
       ResetResourcesForContextTransition(mResources, true);
       mResources.ClearCachedVertexFormats();
 
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       int headCount = 0;
       if (device != nullptr) {
-        if (gpg::gal::DeviceContext* const context = device->GetDeviceContext(); context != nullptr) {
+        if (scfa::gal::DeviceContext* const context = device->GetDeviceContext(); context != nullptr) {
           headCount = context->GetHeadCount();
         }
       }
@@ -541,27 +488,20 @@ namespace moho
         ReleaseHeadWriterLocks(headIndex);
       }
 
-      // 0x0042E902: back to a default cursor - a temporary context,
       // copy-assigned over the device's.
-      mCursorContext = gpg::gal::CursorContext();
+      mCursorContext = scfa::gal::CursorContext();
 
       if (device != nullptr) {
-        gpg::gal::Device::DestroyInstance();
+        scfa::gal::Device::DestroyInstance();
       }
-    } catch (const gpg::gal::Error& error) {
-      gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+    } catch (const scfa::gal::Error& error) {
+      scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
     }
   }
 
   /**
-   * Inlined block from FUN_0042E1E0 (0x0042E278..0x0042E30D) and the matching
-   * lane in FUN_0042E750: the per-head release loop the compiler inlined at
-   * each call site, kept out of line here as one named helper.
-   *
-   * What it does:
-   * Drops one head's retained render-target and depth-stencil writer-lock
-   * wrappers, resetting their retained surfaces first (surface px nulled at
-   * 0x0042E28D, then the handle released).
+   * Drops one head's retained render-target and depth-stencil writer-lock wrappers, resetting their retained surfaces
+   * first (then the handle released).
    */
   void CD3DDevice::ReleaseHeadWriterLocks(
     const std::size_t headIndex
@@ -585,26 +525,19 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042DBF0 (FUN_0042DBF0)
-   *
-   * What it does:
    * Returns the active gal device, or null before one exists.
    */
-  gpg::gal::Device* CD3DDevice::GetGalDevice()
+  scfa::gal::Device* CD3DDevice::GetGalDevice()
   {
-    if (!gpg::gal::Device::IsReady()) {
+    if (!scfa::gal::Device::IsReady()) {
       return nullptr;
     }
-    return gpg::gal::Device::GetInstance();
+    return scfa::gal::Device::GetInstance();
   }
 
   /**
-   * Address: 0x0042DC10 (FUN_0042DC10)
-   *
-   * What it does:
-   * Binds the active render viewport, rebuilds per-head writer-lock wrappers
-   * from backend output contexts, refreshes fidelity-support lanes, initializes
-   * device resources, and emits one device-init event.
+   * Binds the active render viewport, rebuilds per-head writer-lock wrappers from backend output contexts, refreshes
+   * fidelity-support lanes, initializes device resources, and emits one device-init event.
    */
   void CD3DDevice::SetRenViewport(
     WRenViewport* const viewport
@@ -612,12 +545,12 @@ namespace moho
   {
     mViewport = viewport;
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return;
     }
 
-    gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+    scfa::gal::DeviceContext* const context = device->GetDeviceContext();
     if (context == nullptr) {
       return;
     }
@@ -635,7 +568,7 @@ namespace moho
     bool supportsAdvancedFidelity = true;
     if (headCount > 0) {
       for (int headIndex = 0; headIndex < headCount; ++headIndex) {
-        const gpg::gal::Head& head = context->GetHead(static_cast<unsigned int>(headIndex));
+        const scfa::gal::Head& head = context->GetHead(static_cast<unsigned int>(headIndex));
         supportsAdvancedShadowFidelity = supportsAdvancedShadowFidelity && head.HasCapability1(kShadowFidelityFormat);
         supportsAdvancedFidelity = supportsAdvancedFidelity && head.HasCapability2(kAdvancedFidelityFormat);
       }
@@ -654,22 +587,20 @@ namespace moho
     for (std::size_t headIndex = 0U; headIndex < lockHeadCount; ++headIndex) {
       ReleaseHeadWriterLocks(headIndex);
 
-      const gpg::gal::OutputContext outputContext = *device->GetHeadOutputContext(static_cast<unsigned int>(headIndex));
+      const scfa::gal::OutputContext outputContext =
+        *device->GetHeadOutputContext(static_cast<unsigned int>(headIndex));
 
       mRenderTargetLocks[headIndex].reset(new moho::CD3DRenderTarget(this, outputContext.surface));
       mDepthStencilLocks[headIndex].reset(new moho::CD3DDepthStencil(this, outputContext.depthStencil));
     }
 
-    // 0x0042DFC8: `push 0x28; call operator new; call 0x0043EBC0` - a fresh
-    // default `CD3DRenderTarget` (0x28 bytes), then the same for the depth
-    // stencil.
     mRenderTarget.reset(new moho::CD3DRenderTarget());
     mDepthStencil.reset(new moho::CD3DDepthStencil());
 
     mResources.InitResources(true);
 
     mDrawViewportBackground = 0u;
-    const moho::SD3DDeviceEvent deviceInitEvent{0u, true, {0u, 0u, 0u}};
+    const moho::SD3DDeviceEvent deviceInitEvent{0u, true};
     BroadcastEvent(deviceInitEvent);
 
     if (mViewport != nullptr) {
@@ -679,9 +610,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042E9D0 (FUN_0042E9D0)
-   *
-   * What it does:
    * Returns the currently bound render viewport pointer.
    */
   WRenViewport* CD3DDevice::GetViewport()
@@ -690,9 +618,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042E9E0 (FUN_0042E9E0)
-   *
-   * What it does:
    * Triggers a viewport refresh for the active device window and reports success.
    */
   bool ren_DirectPaint = true;
@@ -716,7 +641,7 @@ namespace moho
     if (WRenViewport* const viewport = GetViewport(); viewport != nullptr) {
       // A hidden window gets no WM_PAINT, so it draws nothing here either.
       const HWND window = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(viewport->GetHandle()));
-      if (ren_DirectPaint && gpg::gal::Device::IsReady() && ::IsWindowVisible(window) != FALSE) {
+      if (ren_DirectPaint && scfa::gal::Device::IsReady() && ::IsWindowVisible(window) != FALSE) {
         sDirectPaintPending = true;
         return true;
       }
@@ -743,89 +668,68 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042E720 (FUN_0042E720)
-   *
-   * What it does:
    * Initializes this device by forwarding the active GAL device context to
    * the virtual `InitContext` lane.
    */
   void CD3DDevice::Init()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    scfa::gal::DeviceContext* const context = device->GetDeviceContext();
     (void)InitContext(context);
   }
 
   /**
-   * Address: 0x0042EA00 (FUN_0042EA00)
-   *
    * unsigned int
    *
-   * What it does:
    * Returns one head width from the active GAL device context.
    */
   int CD3DDevice::GetHeadWidth(
     const unsigned int headIndex
   )
   {
-    if (!gpg::gal::Device::IsReady()) {
+    if (!scfa::gal::Device::IsReady()) {
       return 0;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    scfa::gal::DeviceContext* const context = device->GetDeviceContext();
     return static_cast<int>(context->GetHead(headIndex).mWidth);
   }
 
   /**
-   * Address: 0x0042EA30 (FUN_0042EA30)
-   *
    * unsigned int
    *
-   * What it does:
    * Returns one head height from the active GAL device context.
    */
   int CD3DDevice::GetHeadHeight(
     const unsigned int headIndex
   )
   {
-    if (!gpg::gal::Device::IsReady()) {
+    if (!scfa::gal::Device::IsReady()) {
       return 0;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    scfa::gal::DeviceContext* const context = device->GetDeviceContext();
     return static_cast<int>(context->GetHead(headIndex).mHeight);
   }
 
   /**
-   * Address: 0x0042EAE0 (FUN_0042EAE0)
-   *
-   * What it does:
-   * Re-applies the hardware cursor through the active gal device's slot 32
-   * (`InitCursor`) when there is one. The viewport's window procedure calls it
-   * for WM_SETCURSOR over the client area (0x00430BC4). This used to be a
-   * static `gpg::gal::Device::InitCursor` that cast the device to the D3D9
-   * backend; a gal static cannot share the virtual's name, and the body lives
-   * with the render device here, not in the gal library.
+   * Re-applies the hardware cursor through the active gal device's slot 32 (`InitCursor`) when there is one. The
+   * viewport's window procedure calls it for WM_SETCURSOR over the client area.
    */
   void D3D_InitCursor()
   {
-    if (gpg::gal::Device::IsReady()) {
-      gpg::gal::Device::GetInstance()->InitCursor();
+    if (scfa::gal::Device::IsReady()) {
+      scfa::gal::Device::GetInstance()->InitCursor();
     }
   }
 
   /**
-   * Address: 0x0042EA60 (FUN_0042EA60)
-   *
-   * Wm3::Vector2i *,int
-   *
-   * What it does:
    * Writes one `(width,height)` pair into caller-provided output vector.
    */
-  Wm3::Vector2i* CD3DDevice::GetSize(
-    Wm3::Vector2i* const outSize,
+  moho::math::Vector2i* CD3DDevice::GetSize(
+    moho::math::Vector2i* const outSize,
     const int headIndex
   )
   {
@@ -836,11 +740,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EA90 (FUN_0042EA90)
-   *
    * int
    *
-   * What it does:
    * Returns one head aspect ratio as `width / height`.
    */
   double CD3DDevice::GetAspectRatio(
@@ -852,21 +753,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042ED50 (FUN_0042ED50)
-   *
-   * Wm3::Vector2i *,Wm3::Vector2i *,float *,float *
-   *
-   * What it does:
    * Reads the active viewport and exports origin/size/depth range.
    */
   void CD3DDevice::GetView(
-    Wm3::Vector2i* const outPos,
-    Wm3::Vector2i* const outSize,
+    moho::math::Vector2i* const outPos,
+    moho::math::Vector2i* const outSize,
     float* const outMinZ,
     float* const outMaxZ
   )
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
 
     D3DVIEWPORT9 viewport{};
     viewport.MaxZ = 1.0f;
@@ -881,21 +777,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EDE0 (FUN_0042EDE0)
-   *
-   * Wm3::Vector2i *,Wm3::Vector2i *,float,float
-   *
-   * What it does:
    * Applies one viewport payload onto the active GAL backend.
    */
   void CD3DDevice::SetViewport(
-    Wm3::Vector2i* const pos,
-    Wm3::Vector2i* const size,
+    moho::math::Vector2i* const pos,
+    moho::math::Vector2i* const size,
     const float minZ,
     const float maxZ
   )
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
 
     D3DVIEWPORT9 viewport{};
     viewport.X = static_cast<DWORD>(pos->x);
@@ -908,14 +799,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x004310D0 (FUN_004310D0, Moho::CD3DDevice::Func9)
-   *
-   * boost::shared_ptr<moho::CD3DDynamicTextureSheet> &,boost::shared_ptr<moho::ID3DTextureSheet>,int,bool
-   * (the by-value source arrives as its two words and is released by the callee)
-   *
-   * What it does:
-   * Creates one dynamic texture sheet from source dimensions (archive or
-   * runtime lane) and copies source pixels into the destination texture.
+   * boost::shared_ptr<moho::CD3DDynamicTextureSheet> &,boost::shared_ptr<moho::ID3DTextureSheet>,int,bool (the by-value
+   * source arrives as its two words and is released by the callee) Creates one dynamic texture sheet from source.
    */
   std::shared_ptr<CD3DDynamicTextureSheet>& CD3DDevice::CreateDynamicTextureSheetFromSource(
     std::shared_ptr<CD3DDynamicTextureSheet>& outSheet,
@@ -927,7 +812,7 @@ namespace moho
     outSheet.reset();
 
     if (sourceTextureSheet.get() != nullptr) {
-      Wm3::Vector3f dimensions{};
+      moho::math::Vector3f dimensions{};
       sourceTextureSheet->GetDimensions(&dimensions);
 
       ID3DDeviceResources* const resources = GetResources();
@@ -942,7 +827,8 @@ namespace moho
       }
 
       if (
-        gpg::gal::Device* const device = gpg::gal::Device::GetInstance(); device != nullptr && outSheet.get() != nullptr
+        scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+        device != nullptr && outSheet.get() != nullptr
       ) {
         ID3DTextureSheet::TextureHandle destinationTexture{};
         outSheet->GetTexture(destinationTexture);
@@ -960,14 +846,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EB40 (FUN_0042EB40)
-   *
-   * What it does:
-   * Points the hardware cursor at the sheet's texture with the given hotspot
-   * and hands the context to the device (slot 31, `[vtbl+0x7C]` at
-   * 0x0042ECD5). The sheet's texture is fetched twice, once to test it and
-   * once to store it. A `gpg::gal::Error` - the only handler in the EH table
-   * (FuncInfo 0x00EDDF14) - is swallowed and reported as `false`.
+   * Points the hardware cursor at the sheet's texture with the given hotspot and hands the context to the device (slot
+   * 31). The sheet's texture is fetched twice, once to test it and once to store it.
    */
   bool CD3DDevice::SetCursor(
     const int hotspotX,
@@ -979,39 +859,36 @@ namespace moho
     try {
       ID3DTextureSheet::TextureHandle probe{};
       if (
-        !gpg::gal::Device::IsReady() || cursorTexture.get() == nullptr ||
+        !scfa::gal::Device::IsReady() || cursorTexture.get() == nullptr ||
         cursorTexture->GetTexture(probe).get() == nullptr
       ) {
         return false;
       }
 
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       mCursorContext.hotspotX_ = hotspotX;
       mCursorContext.hotspotY_ = hotspotY;
       ID3DTextureSheet::TextureHandle cursorPixels{};
       mCursorContext.texture_ = cursorTexture->GetTexture(cursorPixels);
       device->SetCursor(&mCursorContext);
       isSet = true;
-    } catch (const gpg::gal::Error&) {}
+    } catch (const scfa::gal::Error&) {}
 
     return isSet;
   }
 
   /**
-   * Address: 0x0042EB00 (FUN_0042EB00)
-   *
    * bool
    *
-   * What it does:
    * Shows or hides cursor through backend dispatch and updates local cursor state.
    */
   int CD3DDevice::ShowCursor(
     const bool show
   )
   {
-    int result = gpg::gal::Device::IsReady() ? 1 : 0;
+    int result = scfa::gal::Device::IsReady() ? 1 : 0;
     if (result != 0) {
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       result = device->ShowCursor(show);
       mShowingCursor = show ? 1u : 0u;
     }
@@ -1034,11 +911,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EE80 (FUN_0042EE80)
-   *
    * boost::shared_ptr<moho::ID3DRenderTarget> &,int
    *
-   * What it does:
    * Copies one retained render-target writer lock from indexed device storage.
    */
   std::shared_ptr<ID3DRenderTarget>& CD3DDevice::GetWriterLock1(
@@ -1051,11 +925,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EEB0 (FUN_0042EEB0)
-   *
    * boost::shared_ptr<moho::ID3DDepthStencil> &,int
    *
-   * What it does:
    * Copies one retained depth-stencil writer lock from indexed device storage.
    */
   std::shared_ptr<ID3DDepthStencil>& CD3DDevice::GetWriterLock2(
@@ -1068,11 +939,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EEE0 (FUN_0042EEE0)
-   *
    * boost::shared_ptr<void> &
    *
-   * What it does:
    * Copies one retained generic shared handle from runtime state lane #1.
    */
   std::shared_ptr<void>& CD3DDevice::Func16(
@@ -1083,11 +951,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EF10 (FUN_0042EF10)
-   *
    * boost::shared_ptr<void> &
    *
-   * What it does:
    * Copies one retained generic shared handle from runtime state lane #2.
    */
   std::shared_ptr<void>& CD3DDevice::Func17(
@@ -1098,9 +963,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EF40 (FUN_0042EF40)
-   *
-   * What it does:
    * Copies the device's own render-target wrapper handle from runtime state.
    */
   std::shared_ptr<CD3DRenderTarget>& CD3DDevice::GetRenderTarget(
@@ -1111,11 +973,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EF70 (FUN_0042EF70)
-   *
    * boost::shared_ptr<moho::CD3DDepthStencil> &
    *
-   * What it does:
    * Copies one active depth-stencil handle from runtime state.
    */
   std::shared_ptr<CD3DDepthStencil>& CD3DDevice::GetDepthStencil(
@@ -1126,11 +985,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EFC0 (FUN_0042EFC0)
-   *
    * int,bool,int,float,int
    *
-   * What it does:
    * Acquires indexed writer locks and dispatches `BeginScene1`.
    */
   void CD3DDevice::BeginScene2(
@@ -1151,11 +1007,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042F0C0 (FUN_0042F0C0)
-   *
-   * moho::ID3DRenderTarget *,moho::ID3DDepthStencil *,bool,int,float,int
-   *
-   * What it does:
    * Builds output/depth context bindings, clears target lanes, begins a scene,
    * then applies one clear payload and marks scene state as active.
    */
@@ -1172,14 +1023,14 @@ namespace moho
       return;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
 
     ID3DRenderTarget::SurfaceHandle renderSurface{};
     renderTarget->GetSurface(renderSurface);
     ID3DDepthStencil::SurfaceHandle depthSurface{};
     depthStencil->GetSurface(depthSurface);
 
-    const gpg::gal::OutputContext outputContext(renderSurface, depthSurface);
+    const scfa::gal::OutputContext outputContext(renderSurface, depthSurface);
     device->ClearTarget(&outputContext);
     (void)device->BeginScene();
     device->Clear(clear, clear, clear, static_cast<std::uint32_t>(color), zValue, stencil);
@@ -1187,9 +1038,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042EFA0 (FUN_0042EFA0)
-   *
-   * What it does:
    * Begins one backend scene only when scene state is not active.
    */
   void CD3DDevice::BeginScene()
@@ -1198,15 +1046,12 @@ namespace moho
       return;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     (void)device->BeginScene();
     mSceneStarted = 1;
   }
 
   /**
-   * Address: 0x0042F360 (FUN_0042F360)
-   *
-   * What it does:
    * Ends active backend scene and clears local scene-active state.
    */
   void CD3DDevice::EndScene()
@@ -1215,17 +1060,14 @@ namespace moho
       return;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     device->EndScene();
     mSceneStarted = 0;
   }
 
   /**
-   * Address: 0x0042F1A0 (FUN_0042F1A0)
-   *
    * int,bool,int,float,int
    *
-   * What it does:
    * Acquires indexed writer locks and dispatches `SetRenderTarget1`.
    */
   void CD3DDevice::SetRenderTarget2(
@@ -1246,11 +1088,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042F2A0 (FUN_0042F2A0)
-   *
-   * moho::ID3DRenderTarget *,moho::ID3DDepthStencil *,bool,int,float,int
-   *
-   * What it does:
    * Applies output/depth context bindings and issues one backend clear payload.
    */
   void CD3DDevice::SetRenderTarget1(
@@ -1263,22 +1100,19 @@ namespace moho
   )
   {
     MSDF_FlushPendingText();
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
 
     ID3DRenderTarget::SurfaceHandle renderSurface{};
     renderTarget->GetSurface(renderSurface);
     ID3DDepthStencil::SurfaceHandle depthSurface{};
     depthStencil->GetSurface(depthSurface);
 
-    const gpg::gal::OutputContext outputContext(renderSurface, depthSurface);
+    const scfa::gal::OutputContext outputContext(renderSurface, depthSurface);
     device->ClearTarget(&outputContext);
     device->Clear(clear, clear, clear, static_cast<std::uint32_t>(color), zValue, stencil);
   }
 
   /**
-   * Address: 0x0042F380 (FUN_0042F380)
-   *
-   * What it does:
    * Lazily binds render stat lanes and resets all tracked render counters.
    */
   int CD3DDevice::InitRenderEngineStats()
@@ -1298,36 +1132,25 @@ namespace moho
   }
 
   /**
-   * FAF instrumentation - not a recovered function.
-   *
-   * What it does:
-   * See the header. The shipped engine resets these three stats every frame
-   * and `ShowStats` displays them, but its release build never increments
-   * them: `AddPrimStats` / `AddVertexStats` survive only through the vtable
-   * (their StatItem slots, 0x010C6300..0x010C630C, are referenced by nothing
-   * else), and no code in the binary writes `Render_DrawPrimCalls` beyond
-   * `InitRenderEngineStats`' reset. The primitive and vertex figures go through
-   * those adders, so they land in the same named stats the engine resets.
+   * FAF instrumentation - not a function. See the header. The primitive and vertex figures go through those adders, so
+   * they land in the same named stats the engine resets.
    */
   void CD3DDevice::PublishDrawStatistics()
   {
-    const gpg::gal::DrawStatistics submitted = gpg::gal::TakeDrawStatistics();
+    const scfa::gal::DrawStatistics submitted = scfa::gal::TakeDrawStatistics();
     (void)AddToStatCounter(
       EnsureEngineIntStat(sEngineStatRenderDrawPrimCalls, "Render_DrawPrimCalls"), submitted.drawCalls
     );
     (void)AddPrimStats(submitted.primitives, false);
     (void)AddVertexStats(submitted.vertices, false);
     sDrawStatisticsLog.AddFrame(submitted);
-    gpg::gal::RenderProfiler::Get().EndFrame(submitted);
+    scfa::gal::RenderProfiler::Get().EndFrame(submitted);
     REN_LogRuntimeInfoOnce(); // FAF: the `ren_Info` block, once the first frame is out
   }
 
   /**
-   * Address: 0x0042F6A0 (FUN_0042F6A0)
-   *
    * unsigned int,bool
    *
-   * What it does:
    * Adds primitive-count stats, with optional unit-primitive lane update.
    */
   int CD3DDevice::AddPrimStats(
@@ -1346,11 +1169,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042F720 (FUN_0042F720)
-   *
    * unsigned int,bool
    *
-   * What it does:
    * Adds vertex-count stats, with optional unit-vertex lane update.
    */
   int CD3DDevice::AddVertexStats(
@@ -1366,11 +1186,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042F7A0 (FUN_0042F7A0)
-   *
    * unsigned int
    *
-   * What it does:
    * Adds one quad-batch count delta to render stats.
    */
   int CD3DDevice::AddQuadBatchCount(
@@ -1381,11 +1198,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042F7E0 (FUN_0042F7E0)
-   *
    * unsigned int
    *
-   * What it does:
    * Adds one text-batch count delta to render stats.
    */
   int CD3DDevice::AddTextBatchStats(
@@ -1396,32 +1210,27 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042F820 (FUN_0042F820)
-   *
-   * int
-   *
-   * What it does:
-   * Applies one packed anti-aliasing sample option to all heads, then rebuilds
-   * device context through `InitContext`.
+   * int Applies one packed anti-aliasing sample option to all heads, then rebuilds device context through
+   * `InitContext`.
    */
   void CD3DDevice::SetAntiAliasingSamples(
     const int sampleCount
   )
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return;
     }
 
-    gpg::gal::DeviceContext* const activeContext = device->GetDeviceContext();
+    scfa::gal::DeviceContext* const activeContext = device->GetDeviceContext();
     if (activeContext == nullptr) {
       return;
     }
 
-    gpg::gal::DeviceContext context = *activeContext;
+    scfa::gal::DeviceContext context = *activeContext;
     const int headCount = context.GetHeadCount();
     for (int headIndex = 0; headIndex < headCount; ++headIndex) {
-      gpg::gal::Head& head = context.GetHead(static_cast<std::uint32_t>(headIndex));
+      scfa::gal::Head& head = context.GetHead(static_cast<std::uint32_t>(headIndex));
       head.antialiasingHigh = static_cast<std::uint32_t>(sampleCount >> 5);
       head.antialiasingLow = static_cast<std::uint32_t>(sampleCount & 0x1F);
     }
@@ -1430,18 +1239,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042FB90 (FUN_0042FB90)
-   *
-   * moho::ID3DVertexSheet *,moho::ID3DIndexSheet *,D3DPRIMITIVETYPE *
-   *
-   * What it does:
-   * Binds one vertex/index sheet pair, iterates active effect passes, and
-   * submits one indexed draw context with zero start/base offsets.
-   *
-   * Two nested `catch (const gpg::gal::Error&)` blocks (FuncInfo 0x00F188A0),
-   * both fatal through `gpg::Die`: the outer try (states 0..3, handler
-   * 0x0042FCBE) covers everything after the device lookup, the inner one
-   * (states 1..2, handler 0x0042FC77) only each pass's draw.
+   * Binds one vertex/index sheet pair, iterates active effect passes, and submits one indexed draw context with zero
+   * start/base offsets.
    */
   bool CD3DDevice::DrawIndexedSheetPrimitive(
     ID3DVertexSheet* const vertexSheet,
@@ -1450,53 +1249,43 @@ namespace moho
   )
   {
     MSDF_FlushPendingText();
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     try {
       vertexSheet->Func9();
       indexSheet->SetBufferIndices();
 
-      gpg::gal::EffectTechnique* const technique = GetCurEffect()->mCurrentTechnique.get();
+      scfa::gal::EffectTechnique* const technique = GetCurEffect()->mCurrentTechnique.get();
       const unsigned int passCount = static_cast<unsigned int>(technique->BeginTechnique());
       for (unsigned int passIndex = 0; passIndex < passCount; ++passIndex) {
         technique->BeginPass(static_cast<int>(passIndex));
 
         try {
-          // 0x0042FC32: the five-argument constructor, so the sheet's vertex count
-          // is the vertex count and the index sheet's size the index count.
-          gpg::gal::DrawIndexedContext drawContext(
-            static_cast<gpg::gal::DrawContext::TOPOLOGY>(*primitiveType),
+          // The five-argument constructor, so the sheet's vertex count is the
+          // vertex count and the index sheet's size the index count.
+          scfa::gal::DrawIndexedContext drawContext(
+            static_cast<scfa::gal::DrawContext::TOPOLOGY>(*primitiveType),
             static_cast<std::uint32_t>(vertexSheet->Func5()),
             indexSheet->GetSize(),
             0U,
             0U
           );
           (void)device->DrawIndexedPrimitive(&drawContext);
-        } catch (const gpg::gal::Error& error) {
-          gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+        } catch (const scfa::gal::Error& error) {
+          scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
         }
 
         technique->EndPass();
       }
       technique->EndTechnique();
-    } catch (const gpg::gal::Error& error) {
-      gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+    } catch (const scfa::gal::Error& error) {
+      scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
     }
     return true;
   }
 
   /**
-   * Address: 0x0042F8D0 (FUN_0042F8D0)
-   *
-   * CD3DVertexSheet::View const *,D3DPRIMITIVETYPE *
-   *
-   * What it does:
-   * Binds one vertex-sheet view, iterates active effect passes, and submits one
-   * non-indexed primitive draw per pass.
-   *
-   * Two nested `catch (const gpg::gal::Error&)` blocks (FuncInfo 0x00F189C8),
-   * both fatal through `gpg::Die`: the outer try (states 0..3, handler
-   * 0x0042F9E4) covers everything after the device lookup, the inner one
-   * (states 1..2, handler 0x0042F994) only each pass's draw.
+   * Binds one vertex-sheet view, iterates active effect passes, and submits one non-indexed primitive draw per pass.
+   * Two nested `catch (const scfa::gal::Error&)` blocks.
    */
   bool CD3DDevice::DrawPrimitiveList(
     const SD3DVertexRange* const vertexSheetView,
@@ -1504,49 +1293,39 @@ namespace moho
   )
   {
     MSDF_FlushPendingText();
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     try {
       vertexSheetView->sheet->Func9();
 
-      gpg::gal::EffectTechnique* const technique = GetCurEffect()->mCurrentTechnique.get();
+      scfa::gal::EffectTechnique* const technique = GetCurEffect()->mCurrentTechnique.get();
       const unsigned int passCount = static_cast<unsigned int>(technique->BeginTechnique());
       for (unsigned int passIndex = 0; passIndex < passCount; ++passIndex) {
         technique->BeginPass(static_cast<int>(passIndex));
 
         try {
-          // The first vertex is the view's base vertex (+0x04), not its start.
-          gpg::gal::DrawContext drawContext(
-            static_cast<gpg::gal::DrawContext::TOPOLOGY>(*primitiveType),
+          // The first vertex is the view's base vertex, not its start.
+          scfa::gal::DrawContext drawContext(
+            static_cast<scfa::gal::DrawContext::TOPOLOGY>(*primitiveType),
             static_cast<std::uint32_t>((vertexSheetView->endVertex - vertexSheetView->startVertex) + 1),
             static_cast<std::uint32_t>(vertexSheetView->baseVertex)
           );
           (void)device->DrawPrimitive(&drawContext);
-        } catch (const gpg::gal::Error& error) {
-          gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+        } catch (const scfa::gal::Error& error) {
+          scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
         }
 
         technique->EndPass();
       }
       technique->EndTechnique();
-    } catch (const gpg::gal::Error& error) {
-      gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+    } catch (const scfa::gal::Error& error) {
+      scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
     }
     return true;
   }
 
   /**
-   * Address: 0x0042FA10 (FUN_0042FA10)
-   *
-   * CD3DVertexSheet::View const *,CD3DIndexSheet::View const *,D3DPRIMITIVETYPE *
-   *
-   * What it does:
-   * Binds vertex/index views, iterates active effect passes, and submits one
-   * indexed primitive draw per pass.
-   *
-   * Two nested `catch (const gpg::gal::Error&)` blocks (FuncInfo 0x00F18934),
-   * both fatal through `gpg::Die`: the outer try (states 0..3, handler
-   * 0x0042FB5E) covers everything after the device lookup, the inner one
-   * (states 1..2, handler 0x0042FB0E) only each pass's draw.
+   * Binds vertex/index views, iterates active effect passes, and submits one indexed primitive draw per pass. Two
+   * nested `catch (const scfa::gal::Error&)` blocks.
    */
   bool CD3DDevice::DrawTriangleList(
     const SD3DVertexRange* const vertexSheetView,
@@ -1560,19 +1339,19 @@ namespace moho
       return true;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     try {
       vertexSheetView->sheet->Func9();
       indexSheetView->sheet->SetBufferIndices();
 
-      gpg::gal::EffectTechnique* const technique = GetCurEffect()->mCurrentTechnique.get();
+      scfa::gal::EffectTechnique* const technique = GetCurEffect()->mCurrentTechnique.get();
       const unsigned int passCount = static_cast<unsigned int>(technique->BeginTechnique());
       for (unsigned int passIndex = 0; passIndex < passCount; ++passIndex) {
         technique->BeginPass(static_cast<int>(passIndex));
 
         try {
-          gpg::gal::DrawIndexedContext drawContext(
-            static_cast<gpg::gal::DrawContext::TOPOLOGY>(*primitiveType),
+          scfa::gal::DrawIndexedContext drawContext(
+            static_cast<scfa::gal::DrawContext::TOPOLOGY>(*primitiveType),
             static_cast<std::uint32_t>(vertexSheetView->startVertex),
             static_cast<std::uint32_t>(vertexCount),
             static_cast<std::uint32_t>(indexSheetView->indexCount),
@@ -1580,25 +1359,22 @@ namespace moho
             vertexSheetView->baseVertex
           );
           (void)device->DrawIndexedPrimitive(&drawContext);
-        } catch (const gpg::gal::Error& error) {
-          gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+        } catch (const scfa::gal::Error& error) {
+          scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
         }
 
         technique->EndPass();
       }
       technique->EndTechnique();
-    } catch (const gpg::gal::Error& error) {
-      gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+    } catch (const scfa::gal::Error& error) {
+      scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
     }
     return true;
   }
 
   /**
-   * Address: 0x0042FCF0 (FUN_0042FCF0)
-   *
    * bool,bool
    *
-   * What it does:
    * Forwards color-write toggles to the active GAL backend when ready.
    */
   void CD3DDevice::SetColorWriteState(
@@ -1606,20 +1382,15 @@ namespace moho
     const bool colorWrite1
   )
   {
-    if (!gpg::gal::Device::IsReady()) {
+    if (!scfa::gal::Device::IsReady()) {
       return;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     (void)device->SetColorWriteState(colorWrite0, colorWrite1);
   }
 
   /**
-   * Address: 0x0042FD40 (FUN_0042FD40)
-   *
-   * CD3DEffect *
-   *
-   * What it does:
    * Stores one active effect pointer for subsequent technique selection/draw.
    */
   bool CD3DDevice::SetCurEffect(
@@ -1632,11 +1403,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042FD10 (FUN_0042FD10)
-   *
-   * const char *
-   *
-   * What it does:
    * Resolves one effect by name from device resources and sets it as current.
    */
   bool CD3DDevice::SelectFxFile(
@@ -1649,11 +1415,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042FD60 (FUN_0042FD60)
-   *
-   * const char *
-   *
-   * What it does:
    * Selects one technique on the currently active effect.
    */
   bool CD3DDevice::SelectTechnique(
@@ -1671,9 +1432,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042FD80 (FUN_0042FD80)
-   *
-   * What it does:
    * Returns the currently selected effect pointer from runtime state.
    */
   CD3DEffect* CD3DDevice::GetCurEffect()
@@ -1682,23 +1440,15 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042FD90 (FUN_0042FD90)
-   *
-   * What it does:
    * Returns the active backend render-thread identifier.
    */
   int CD3DDevice::GetCurThreadId()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     return device->GetCurThreadId();
   }
 
   /**
-   * Address: 0x0042FDA0 (FUN_0042FDA0)
-   *
-   * CD3DDynamicTextureSheet *,CD3DDynamicTextureSheet *,RECT const *,RECT const *
-   *
-   * What it does:
    * Copies one source texture sheet surface region into destination texture sheet.
    */
   void CD3DDevice::UpdateSurface(
@@ -1708,7 +1458,7 @@ namespace moho
     const RECT* const destinationRect
   )
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
 
     ID3DTextureSheet::TextureHandle destinationTexture{};
     destinationSheet->GetTexture(destinationTexture);
@@ -1719,11 +1469,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042FE90 (FUN_0042FE90)
-   *
-   * CD3DDynamicTextureSheet **,CD3DDynamicTextureSheet **
-   *
-   * What it does:
    * Forwards sheet handles to `UpdateSurface` with default whole-surface rectangles.
    */
   void CD3DDevice::UpdateSurface2(
@@ -1735,11 +1480,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042FEB0 (FUN_0042FEB0)
-   *
-   * moho::ID3DRenderTarget *,moho::ID3DRenderTarget *,RECT const *,RECT const *
-   *
-   * What it does:
    * Resolves source/destination render-target surfaces and forwards one
    * rectangle blit to backend `StretchRect`.
    */
@@ -1750,24 +1490,19 @@ namespace moho
     const RECT* const destinationRect
   )
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
 
     ID3DRenderTarget::SurfaceHandle destinationSurface{};
     destinationRenderTarget->GetSurface(destinationSurface);
     ID3DRenderTarget::SurfaceHandle sourceSurface{};
     sourceRenderTarget->GetSurface(sourceSurface);
 
-    // Slot 18 (`[vtbl+0x48]` at 0x0042FF13) on the base device, with the two
-    // surface handles passed by reference.
+    // Slot 18 on the base device, with the two surface handles passed by
+    // reference.
     device->StretchRect(sourceSurface, destinationSurface, sourceRect, destinationRect);
   }
 
   /**
-   * Address: 0x0042FFA0 (FUN_0042FFA0)
-   *
-   * moho::ID3DRenderTarget **,moho::ID3DRenderTarget **
-   *
-   * What it does:
    * Dereferences render-target lanes and forwards to `SetViewRect`.
    */
   void CD3DDevice::SetViewRect2(
@@ -1779,11 +1514,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0042FFC0 (FUN_0042FFC0)
-   *
-   * moho::ID3DRenderTarget *,moho::ID3DTextureSheet *
-   *
-   * What it does:
    * Resolves source render-target and destination texture lanes, then forwards
    * one backend `CreateRenderTarget` copy.
    */
@@ -1792,7 +1522,7 @@ namespace moho
     ID3DTextureSheet* const destinationTextureSheet
   )
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
 
     ID3DTextureSheet::TextureHandle destinationTexture{};
     destinationTextureSheet->GetTexture(destinationTexture);
@@ -1803,11 +1533,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004300B0 (FUN_004300B0)
-   *
-   * moho::ID3DRenderTarget **,moho::ID3DTextureSheet **
-   *
-   * What it does:
    * Dereferences source/destination lanes and forwards to
    * `SetViewRenderTarget`.
    */
@@ -1820,46 +1545,26 @@ namespace moho
   }
 
   /**
-   * Address: 0x004300E0 (FUN_004300E0)
-   *
-   * What it does:
-   * Clears active render targets/depth/stencil with opaque black, and swallows
-   * a gal::Error if the device refuses.
-   *
-   * The catch is not defensive padding - it is in the shipped binary and it is
-   * load-bearing. `__ehfuncinfo` at 0x00EC2D50 describes one try block with one
-   * handler whose type is `.?AVError@gal@gpg@@` and whose adjectives are 0x9
-   * (const + reference) with dispCatchObj 0, i.e. `catch (const gal::Error&)`
-   * with an unnamed parameter; the handler funclet at 0x00430158 does nothing
-   * but return the address of the epilogue.
-   *
-   * It matters because this is called from the frame's WM_SIZE handler, which
-   * runs between frames. The swapchain is created with EnableAutoDepthStencil
-   * = 0 (GetHeadParameters, 0x008E82B0), so the only depth-stencil is whatever
-   * the last render pass bound - and a UI-only pass binds none. Clearing Z and
-   * stencil with no depth-stencil surface attached is D3DERR_INVALIDCALL, so
-   * on that path this throw is the expected outcome, not an error.
+   * Clears active render targets/depth/stencil with opaque black, and swallows a gal::Error if the device refuses. The
+   * catch is not defensive padding.
    */
   void CD3DDevice::Clear()
   {
-    if (!gpg::gal::Device::IsReady()) {
+    if (!scfa::gal::Device::IsReady()) {
       return;
     }
 
     try {
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       (void)device->BeginScene();
       device->Clear(true, true, true, 0xFF000000u, 1.0f, 0);
       device->EndScene();
-    } catch (const gpg::gal::Error&) {}
+    } catch (const scfa::gal::Error&) {}
   }
 
   /**
-   * Address: 0x004300D0 (FUN_004300D0)
-   *
    * bool
    *
-   * What it does:
    * Stores one clear-enable state byte on the device object.
    */
   bool CD3DDevice::Clear2(
@@ -1871,36 +1576,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x00430F90 (FUN_00430F90, Moho::CD3DDevice::Paint)
-   *
-   * What it does:
-   * Presents one device frame when the device/runtime viewport is active, then
-   * dispatches either clear or viewport render callback.
-   *
-   * Everything after the device lookup runs under
-   * `catch (const gpg::gal::Error&)` (FuncInfo 0x00F0EB3C: one try block over
-   * state 0, adjectives 9, catch object at ebp-0x14, handler 0x00431097). The
-   * handler warns "%s(%d) %s" (0x00E0196C), clears the scene-open byte at +0x18
-   * and leaves through the normal epilogue. This is how retail survives a
-   * restore from minimized: `TestCooperativeLevel` can still answer D3D_OK
-   * while `Present` (0x008ED640) already fails with D3DERR_DEVICELOST and
-   * throws from DeviceD3D9.cpp line 937; the next paint then sees
-   * D3DERR_DEVICENOTRESET and resets through `InitContext`.
+   * Presents one device frame when the device/runtime viewport is active, then dispatches either clear or viewport
+   * render callback.
    */
   void CD3DDevice::Paint()
   {
-    if (mInitialized == 0 || !gpg::gal::Device::IsReady() || mViewport == nullptr) {
+    if (mInitialized == 0 || !scfa::gal::Device::IsReady() || mViewport == nullptr) {
       return;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     try {
       const int coop = device->TestCooperativeLevel();
       if (coop == 2) {
         return;
       }
       if (coop == 1) {
-        gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+        scfa::gal::DeviceContext* const context = device->GetDeviceContext();
         (void)InitContext(context);
       }
 
@@ -1917,16 +1609,13 @@ namespace moho
       } else {
         mViewport->D3DWindowOnDeviceRender();
       }
-    } catch (const gpg::gal::Error& error) {
-      gpg::Warnf("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+    } catch (const scfa::gal::Error& error) {
+      scfa::Warnf("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
       mSceneStarted = 0;
     }
   }
 
   /**
-   * Address: 0x00430590 (FUN_00430590, ?D3D_GetDevice@Moho@@YAPAVCD3DDevice@1@XZ)
-   *
-   * What it does:
    * Returns the global D3D-device singleton used by render/bootstrap paths.
    */
   CD3DDevice* D3D_GetDevice()
@@ -1937,8 +1626,8 @@ namespace moho
 
   namespace
   {
-    // Engine addition (dedicated-server plan WPL.4): sDeviceTextureLookup
-    // (ID3DDeviceResources.h), the call cfunc_UnitWeaponDoInstaHitL made before the move.
+    // Added in our engine implementation (dedicated-server plan WPL.4): sDeviceTextureLookup (ID3DDeviceResources.h),
+    // the call cfunc_UnitWeaponDoInstaHitL made before the move.
     void LookupDeviceTexture(
       ID3DDeviceResources::TextureResourceHandle& outTexture,
       const char* const name
@@ -1951,11 +1640,9 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x004305F0 (FUN_004305F0, ?REN_Init@Moho@@YAXXZ)
-   *
-   * What it does:
    * Enumerates `/fonts/ *.ttf`, loads each font file into memory, and registers
-   * successful payloads with `AddFontMemResourceEx`.
+   * successful payloads with `AddFontMemResourceEx`. Added in our engine implementation: also
+   * `/scfa/fonts`, the interface's own faces from scfa-ui.nx2.
    */
   void REN_Init()
   {
@@ -1967,9 +1654,10 @@ namespace moho
 
     fa::vector<fa::string> fontFiles{};
     waitHandleSet->mHandle->EnumerateFiles("/fonts", "*.ttf", true, &fontFiles);
+    waitHandleSet->mHandle->EnumerateFiles("/scfa/fonts", "*.ttf", true, &fontFiles);
 
     for (const fa::string& fontFile : fontFiles) {
-      gpg::Logf("adding font file %s", fontFile.c_str());
+      scfa::Logf("loading font file %s", fontFile.c_str());
 
       FILE_EnsureWaitHandleSet();
       waitHandleSet = FILE_GetWaitHandleSet();
@@ -1983,33 +1671,31 @@ namespace moho
         continue;
       }
 
-      gpg::MemBuffer<char> fontBytes = DISK_ReadFile(mountedPath.c_str());
+      scfa::MemBuffer<char> fontBytes = DISK_ReadFile(mountedPath.c_str());
       if (fontBytes.mBegin == nullptr) {
         const fa::string diskError = DISK_GetLastError();
-        gpg::Warnf("D3D_InitFonts: %s", diskError.c_str());
+        scfa::Warnf("D3D_InitFonts: %s", diskError.c_str());
         continue;
       }
 
       DWORD loadedFontCount = 0;
       const DWORD byteSize = static_cast<DWORD>(fontBytes.mEnd - fontBytes.mBegin);
       if (::AddFontMemResourceEx(fontBytes.mBegin, byteSize, nullptr, &loadedFontCount) == 0) {
-        gpg::Warnf("D3D_InitFonts: Error loading font %s", mountedPath.c_str());
+        scfa::Warnf("D3D_InitFonts: Failed to load font %s", mountedPath.c_str());
       }
-      // FAF addition: the same file can also draw through an MSDF atlas (issue #306).
+      // Added in our engine implementation: the same file can also draw through an
+      // MSDF atlas (issue #306).
       MSDF_RegisterFontFile(fontFile.c_str(), fontBytes.mBegin, byteSize);
     }
   }
 
   /**
-   * Address: 0x00430910 (FUN_00430910, ?D3D_Exit@Moho@@YAXXZ)
-   *
-   * What it does:
    * Tears down D3D singleton lanes (index sheets + world particles) and calls
    * device destroy on the global D3D device.
    */
   void D3D_Exit()
   {
-    RES_DropKept(); // engine addition (res_KeepSeconds): kept textures go before the device
+    RES_DropKept(); // Added in our engine implementation (res_KeepSeconds): kept textures go before the device
     sIndexSheet.reset();
     DestroyWorldParticlesSingleton();
     DestroySharedTrailQuadIndexSheet();
@@ -2020,13 +1706,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007FA2C0 (FUN_007FA2C0, Moho::REN_Frame)
-   *
-   * int gameTick, float simDeltaSeconds, float frameSeconds
-   *
-   * What it does:
-   * Updates render timing globals and publishes `Frame_Time` / `Frame_FPS`
-   * stat counters.
+   * int gameTick, float simDeltaSeconds, float frameSeconds Updates render timing globals and publishes `Frame_Time` /
+   * `Frame_FPS` stat counters.
    */
   void REN_Frame(
     const int gameTick,

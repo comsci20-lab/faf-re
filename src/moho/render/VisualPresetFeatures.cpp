@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #553): the Visual preset entry of Options > Video, and the water and shadow entries that
-// were Lua blocks of data/scfa/lua/options/options.lua, in the render feature registry (RenderFeatures.h). As
-// registry entries their defaults are the engine's: the starting preset for the graphics card (VisualPreset.h).
+// Added in our engine implementation (issue #553): the Visual preset entry of Options > Video, and the water and
+// shadow entries that were Lua blocks of data/scfa/lua/options/options.lua, in the render feature registry
+// (RenderFeatures.h). As registry entries their defaults are the engine's: the starting preset for the graphics
+// card (VisualPreset.h).
 //
 // The moved entries keep their option keys and number keys, so saved profiles still select the same state; the
 // state's `value` is what the console variable takes (ren_WaterCaustics is a strength, not the index of the state).
@@ -42,9 +43,9 @@ namespace moho::render
         feature.key = "scfa_visual_preset";
         feature.title = "Visual preset";
         feature.tip = "Sets this engine's graphics additions together. Original: the shipped look, every addition "
-                      "off. Balanced: the cheap ones (anti-aliasing, sharpening, texture filtering, light water "
-                      "reflections); for laptops and integrated graphics, where the game starts on it. Enhanced: all "
-                      "of them at their defaults. Custom: changed one by one.";
+                      "off. Balanced: the shipped look made cleaner (anti-aliasing, sharpening, texture filtering, "
+                      "filtered shadows, light water reflections); the game starts on it. Enhanced: all of them at "
+                      "their defaults. Custom: changed one by one.";
         feature.after = "graphics_api";
         feature.visualPreset = true;
         feature.states = {
@@ -124,14 +125,14 @@ namespace moho::render
         Feature feature;
         feature.key = "water_detail";
         feature.title = "Detailed water";
-        feature.tip = "Direct3D 12 and Vulkan, high fidelity: rolling waves, a sun path and sparkles on the water, "
+        feature.tip = "Direct3D 9, 12 and Vulkan, high fidelity: rolling waves, a sun path and sparkles on the water, "
                       "clear shallows and foam at the shore.";
         feature.console = "ren_WaterDetail";
         feature.after = "atmosphere";
         feature.numericKeys = true;
         feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
         feature.defaultLevel = 0;
-        SupportOn(feature, false, false, true, true, "needs Direct3D 12 or Vulkan");
+        SupportOn(feature, true, false, true, true, "needs Direct3D 9, 12 or Vulkan");
         RegisterFeature(feature);
       }
       {

@@ -10,7 +10,7 @@
 #include <string>
 #include <system_error>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/SCR_String.h"
 #include "moho/misc/LaunchInfoBase.h"
@@ -21,16 +21,18 @@
 
 namespace moho
 {
-  // Flow-field pathing is never on before a session says so (it is not a fix every game had).
-  std::uint32_t gScfaSessionSimFixes = ~(1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing));
+  // Flow-field pathing and instant assist are never on before a session says so (no game had them by default).
+  std::uint32_t gScfaSessionSimFixes =
+    ~((1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing)) |
+      (1u << static_cast<std::uint32_t>(EScfaSimFix::InstantAssist)));
 
   namespace
   {
     /**
-     * Engine addition: the game version a session runs as. 0 follows the session (the recorded
-     * version for a replay, the game data's version for everything else); any other value is
-     * used instead. Read when a session begins. In a multiplayer game every client must use the
-     * same value.
+     * Added in our engine implementation: the game version a session runs as. 0 follows the
+     * session (the recorded version for a replay, the game data's version for everything else);
+     * any other value is used instead. Read when a session begins. In a multiplayer game every
+     * client must use the same value.
      */
     int sim_FafGameVersion = 0;
 
@@ -52,11 +54,13 @@ namespace moho
     int sim_FixWaterBodies = -1;
     int sim_FixFlowFieldPathing = -1;
     int sim_FixRivers = -1;
+    int sim_FixInstantAssist = -1;
 
     /**
-     * Engine addition (experimental flow-field pathing): the player's choice for the next game they set up. Read
-     * when a lobby or a single-player game starts; the lobby announces it (docs/PEER_FEATURES.md) and refuses to
-     * start a game with players who chose otherwise. Local, never read by the sim: the launch carries the choice.
+     * Added in our engine implementation (experimental flow-field pathing): the player's choice for the next game
+     * they set up. Read when a lobby or a single-player game starts; the lobby announces it
+     * (docs/PEER_FEATURES.md) and refuses to start a game with players who chose otherwise. Local, never read by
+     * the sim: the launch carries the choice.
      */
     int path_FlowField = 0;
 
@@ -119,6 +123,13 @@ namespace moho
       "Every player of a game must use the same value.",
       &sim_FixRivers
     );
+    TConVar<int> gTConVar_sim_FixInstantAssist(
+      "sim_FixInstantAssist",
+      "Instant assist for the next session, for tests (-1 as the game's launch says, 0 off, 1 on): an engineer told to "
+      "assist a unit that doesn't move, already in build range of it, works from where it stands. A replay played "
+      "with another value than it was recorded with desyncs.",
+      &sim_FixInstantAssist
+    );
 
     struct SScfaSimFixInfo
     {
@@ -134,7 +145,7 @@ namespace moho
     // the one client that desynced live (beat 2400, beat 6050); with it, the other eleven
     // players' checksum. A patch no release carries yet
     // gets kFafGameVersionUnreleased; when a release ships it, put that game version here and
-    // raise kFafGameVersionLatest.
+    // raise SCFA_FAF_GAME_VERSION_LATEST (FafGameVersionNumber.h).
     const std::array<SScfaSimFixInfo, static_cast<std::size_t>(EScfaSimFix::Count)> kScfaSimFixes{{
       {"sim_FixAimLeadOncePerTick", 3836, &sim_FixAimLeadOncePerTick},
       {"sim_FixTargetPointCollisionCentre", 3836, &sim_FixTargetPointCollisionCentre},
@@ -146,6 +157,8 @@ namespace moho
       // On by the launch's stamp, below, never by a game version.
       {"sim_FixFlowFieldPathing", kFafGameVersionUnreleased, &sim_FixFlowFieldPathing},
       {"sim_FixRivers", kFafGameVersionUnreleased, &sim_FixRivers},
+      // On by the launch's lobby option, below, never by a game version.
+      {"sim_FixInstantAssist", kFafGameVersionUnreleased, &sim_FixInstantAssist},
     }};
 
     int sSessionGameVersion = kFafGameVersionLatest;
@@ -208,7 +221,7 @@ namespace moho
       (void)vfs->FindFile(&diskPath, "/lua/version.lua", nullptr);
     }
     if (!diskPath.empty()) {
-      const gpg::MemBuffer<const char> text = DISK_MemoryMapFile(diskPath.c_str());
+      const scfa::MemBuffer<const char> text = DISK_MemoryMapFile(diskPath.c_str());
       if (text.mBegin != nullptr) {
         const int gameVersion =
           SCFA_ParseLuaVersionFile(std::string_view(text.mBegin, static_cast<std::size_t>(text.mEnd - text.mBegin)));
@@ -225,31 +238,68 @@ namespace moho
     return SCFA_FlowFieldBuilt() && path_FlowField != 0;
   }
 
+  namespace
+  {
+    /// `Options[key]` of a serialized `ScenarioInfo` in a Lua state of its own; nil when there is none.
+    template <typename Check>
+    bool LaunchOptionMatches(
+      const std::string_view scenarioInfoText,
+      const char* const key,
+      const Check& check
+    ) noexcept
+    {
+      // The text is a Lua byte stream (`SCR_ToString`); its strings are stored as they are. Without the key's bytes
+      // there is nothing to decode, so a game without the option never makes a Lua state here.
+      if (scenarioInfoText.find(key) == std::string_view::npos) {
+        return false;
+      }
+      try {
+        const std::unique_ptr<LuaPlus::LuaState> state(new LuaPlus::LuaState(LuaPlus::LuaState::LIB_BASE));
+        LuaPlus::LuaObject scenario;
+        (void)SCR_FromString(&scenario, fa::string(scenarioInfoText.data(), scenarioInfoText.size()), state.get());
+        if (!scenario.IsTable()) {
+          return false;
+        }
+        const LuaPlus::LuaObject options = scenario["Options"];
+        if (!options.IsTable()) {
+          return false;
+        }
+        return check(options[key]);
+      } catch (...) {
+        return false;
+      }
+    }
+  } // namespace
+
   bool SCFA_LaunchHasFlowField(
     const std::string_view scenarioInfoText
   ) noexcept
   {
-    // The text is a Lua byte stream (`SCR_ToString`); its strings are stored as they are. Without the key's bytes
-    // there is nothing to decode, so a game without the option never makes a Lua state here.
-    if (scenarioInfoText.find(kScfaFlowFieldOption) == std::string_view::npos) {
-      return false;
-    }
-    try {
-      const std::unique_ptr<LuaPlus::LuaState> state(new LuaPlus::LuaState(LuaPlus::LuaState::LIB_BASE));
-      LuaPlus::LuaObject scenario;
-      (void)SCR_FromString(&scenario, fa::string(scenarioInfoText.data(), scenarioInfoText.size()), state.get());
-      if (!scenario.IsTable()) {
-        return false;
-      }
-      const LuaPlus::LuaObject options = scenario["Options"];
-      if (!options.IsTable()) {
-        return false;
-      }
-      const LuaPlus::LuaObject value = options[kScfaFlowFieldOption];
+    return LaunchOptionMatches(scenarioInfoText, kScfaFlowFieldOption, [](const LuaPlus::LuaObject& value) {
       return value.IsBoolean() && value.GetBoolean();
-    } catch (...) {
-      return false;
-    }
+    });
+  }
+
+  bool SCFA_LaunchOptionOn(
+    const std::string_view scenarioInfoText,
+    const char* const key
+  ) noexcept
+  {
+    return LaunchOptionMatches(scenarioInfoText, key, [](const LuaPlus::LuaObject& value) {
+      if (value.IsBoolean()) {
+        return value.GetBoolean();
+      }
+      if (!value.IsString()) {
+        return false;
+      }
+      std::string text = value.GetString();
+      for (char& letter : text) {
+        if (letter >= 'A' && letter <= 'Z') {
+          letter = static_cast<char>(letter - 'A' + 'a');
+        }
+      }
+      return text == "on" || text == "true";
+    });
   }
 
   std::string_view SCFA_SessionScenarioText(
@@ -281,7 +331,7 @@ namespace moho
     }
     sSessionGameVersion = gameVersion;
     if (gameVersion > kFafGameVersionLatest) {
-      gpg::Warnf(
+      scfa::Warnf(
         "FAF game version %d is newer than this engine's patches (up to %d); engine patches released after %d "
         "are missing, so a game with the FAF exe of %d may desync.",
         gameVersion,
@@ -294,14 +344,18 @@ namespace moho
     std::uint32_t fixes = 0u;
     std::string forced;
     const bool launchFlowField = SCFA_LaunchHasFlowField(scenarioInfoText);
+    const bool launchInstantAssist = SCFA_LaunchOptionOn(scenarioInfoText, kScfaInstantAssistOption);
     if (launchFlowField && !SCFA_FlowFieldBuilt()) {
-      gpg::Warnf("This game plays with flow-field pathing, which this build doesn't have: it will desync.");
+      scfa::Warnf("This game plays with flow-field pathing, which this build doesn't have: it will desync.");
     }
     for (std::size_t index = 0; index < kScfaSimFixes.size(); ++index) {
       const SScfaSimFixInfo& fix = kScfaSimFixes[index];
       bool active = gameVersion >= fix.mFirstGameVersion;
       if (index == static_cast<std::size_t>(EScfaSimFix::FlowFieldPathing)) {
         active = launchFlowField && SCFA_FlowFieldBuilt();
+      }
+      if (index == static_cast<std::size_t>(EScfaSimFix::InstantAssist)) {
+        active = launchInstantAssist;
       }
       if (*fix.mSwitch >= 0) {
         active = *fix.mSwitch != 0;
@@ -317,10 +371,11 @@ namespace moho
       }
     }
     gScfaSessionSimFixes = fixes;
-    // Engine addition (flow-field pathing): the crowd rules' records belong to one game.
+    // Added in our engine implementation (flow-field pathing): the crowd rules' records
+    // belong to one game.
     NAV_ResetSession();
 
-    gpg::Logf(
+    scfa::Logf(
       "FAF game version %d (%s), sim fixes 0x%02X%s%s",
       gameVersion,
       source,

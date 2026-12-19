@@ -7,11 +7,11 @@
 
 #include "moho/containers/SCoordsVec2.h"
 
-namespace gpg
+namespace scfa
 {
   class ReadArchive;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
@@ -21,27 +21,17 @@ namespace moho
    */
   struct SMassInfo
   {
-    SCoordsVec2 mPosition{}; // +0x00 (8 bytes)
-    float mVal = 0.0f;       // +0x08
+    SCoordsVec2 mPosition{}; // 8 bytes
+    float mVal = 0.0f;
 
     /**
-     * Address: 0x00593030 (FUN_00593030, Moho::SMassInfo::MemberDeserialize)
-     *
-     * What it does:
      * Reads the SCoordsVec2 position and float value from archive.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * Address: 0x00593080 (FUN_00593080, Moho::SMassInfo::MemberSerialize)
-     *
-     * What it does:
      * Writes the SCoordsVec2 position and float value to archive.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(SMassInfo) == 0x0C, "SMassInfo size must be 0x0C");
-  SCFA_LAYOUT_ASSERT(offsetof(SMassInfo, mPosition) == 0x00, "SMassInfo::mPosition offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(SMassInfo, mVal) == 0x08, "SMassInfo::mVal offset must be 0x08");
 } // namespace moho

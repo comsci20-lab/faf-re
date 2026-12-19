@@ -4,8 +4,9 @@
 
 #include <string>
 
-// Engine addition, server mode (plan WP6.1, M0.4): headless `--sync-writers <file>`. Attributes
-// every write to the sim's Lua `Sync` table to the Lua call site that made it.
+// Added in our engine implementation, server mode (plan WP6.1, M0.4): headless
+// `--sync-writers <file>`. Attributes every write to the sim's Lua `Sync` table to the Lua call
+// site that made it.
 //
 // Lua 5.0 hooks fire on calls, returns, lines and counts, not on table writes, so the attribution
 // uses metamethods: a `__newindex` on `Sync` (its keys are cleared every beat by `ResetSyncTable`,

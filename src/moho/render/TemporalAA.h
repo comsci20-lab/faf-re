@@ -2,26 +2,26 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// FAF addition, not in the shipped binary.
+// Added in our engine implementation.
 //
-// Engine addition (`ren_Taa`): temporal anti-aliasing for the first world view on Direct3D 12 and Vulkan
-// (TemporalAAShader.h). `Jitter` hands the world passes a copy of the view's camera whose projection is moved by a
-// sub-pixel offset that changes every frame; the view's overlay (strategic icons) draws with the unmoved camera, so
-// it stays pixel-exact. `Resolve`, in the post passes, blends the frame with the reprojected
-// history and replaces FXAA while it runs. Off by default.
+// Added in our engine implementation (`ren_Taa`): temporal anti-aliasing for the first world view on Direct3D 12
+// and Vulkan (TemporalAAShader.h). `Jitter` hands the world passes a copy of the view's camera whose projection is
+// moved by a sub-pixel offset that changes every frame; the view's overlay (strategic icons) draws with the unmoved
+// camera, so it stays pixel-exact. `Resolve`, in the post passes, blends the frame with the reprojected history and
+// replaces FXAA while it runs. Off by default.
 
 #include <cstdint>
 
 #include <memory>
 #include "moho/render/camera/GeomCamera3.h"
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
   class GpuBuffer;
   class GpuProgram;
   class RenderTarget;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -38,8 +38,7 @@ namespace moho
 
     /**
      * This frame's camera for the world passes: `camera` with its projection moved by this frame's offset and, with
-     * ren_RenderScale under 1, a smaller viewport. `allowScale` says the post passes will run; without them, or
-     * without history buffers, it is `camera` unchanged and nothing waits for a resolve.
+     * ren_RenderScale under 1, a smaller viewport.
      */
     [[nodiscard]] GeomCamera3* Jitter(const GeomCamera3& camera, bool allowScale);
 
@@ -78,22 +77,21 @@ namespace moho
 
     /**
      * Blends the frame (`copy`, the head's colour, also bound as the target) over the view at (`x`, `y`), `width` by
-     * `height`, with the history, and writes the result into the bound target. Reads the bound depth. False when it
-     * didn't (the caller then anti-aliases the frame another way).
+     * `height`, with the history, and writes the result into the bound target. Reads the bound depth.
      */
-    [[nodiscard]] bool Resolve(gpg::gal::RenderTarget& copy, int x, int y, int width, int height);
+    [[nodiscard]] bool Resolve(scfa::gal::RenderTarget& copy, int x, int y, int width, int height);
 
   private:
     /** Both history buffers hold `width` x `height`; false when they can't. */
     [[nodiscard]] bool EnsureHistory(int width, int height);
 
-    gpg::gal::Device* mDevice = nullptr;
+    scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
-    std::shared_ptr<gpg::gal::GpuProgram> mCompute;
-    std::shared_ptr<gpg::gal::GpuProgram> mComposite;
-    std::shared_ptr<gpg::gal::GpuProgram> mCompositeAlpha; // writes alpha too (ren_RenderScale under 1)
-    std::shared_ptr<gpg::gal::GpuBuffer> mHistory[2];
-    std::shared_ptr<gpg::gal::GpuBuffer> mHistoryDistance[2]; // each pixel's distance along the view (ren_TaaReject)
+    std::shared_ptr<scfa::gal::GpuProgram> mCompute;
+    std::shared_ptr<scfa::gal::GpuProgram> mComposite;
+    std::shared_ptr<scfa::gal::GpuProgram> mCompositeAlpha; // writes alpha too (ren_RenderScale under 1)
+    std::shared_ptr<scfa::gal::GpuBuffer> mHistory[2];
+    std::shared_ptr<scfa::gal::GpuBuffer> mHistoryDistance[2]; // each pixel's distance along the view (ren_TaaReject)
     std::uint32_t mHistoryCapacity = 0U;
     int mHistoryWidth = 0;
     int mHistoryHeight = 0;
@@ -113,9 +111,9 @@ namespace moho
     float mJitterPixels[2]{}; // this frame's offset in drawn pixels (x right, y down)
     int mFullRect[4]{};       // the view's rectangle at full size
     GeomCamera3 mJittered;
-    gpg::gal::Matrix mViewProjection{};        // this frame's unmoved view-projection
-    gpg::gal::Matrix mInverseViewProjection{}; // and its inverse, without the camera's position (EyeRelative.h)
+    scfa::gal::Matrix mViewProjection{};        // this frame's unmoved view-projection
+    scfa::gal::Matrix mInverseViewProjection{}; // and its inverse, without the camera's position (EyeRelative.h)
     float mEye[3]{};                           // the camera's position for it
-    gpg::gal::Matrix mPrevViewProjection{};    // the last resolved frame's
+    scfa::gal::Matrix mPrevViewProjection{};   // the last resolved frame's
   };
 } // namespace moho

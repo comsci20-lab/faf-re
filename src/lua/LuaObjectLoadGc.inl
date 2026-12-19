@@ -3,9 +3,6 @@
 // Part of LuaObject.cpp, included there: chunk loading and the collector (lundump, lgc).
 
 /**
- * Address: 0x009287A0 (FUN_009287A0, sub_9287A0)
- *
- * What it does:
  * Reads one size-prefixed Lua chunk string payload and interns it (without
  * trailing NUL) into the owner Lua state string table.
  */
@@ -28,9 +25,6 @@
 }
 
 /**
- * Address: 0x00928810 (FUN_00928810, sub_928810)
- *
- * What it does:
  * Reads proto bytecode instruction count, allocates `Proto::code`, and
  * loads one contiguous instruction vector from chunk stream.
  */
@@ -51,9 +45,6 @@ void LuaLoadProtoCode(
 }
 
 /**
- * Address: 0x00928960 (FUN_00928960, sub_928960)
- *
- * What it does:
  * Reads proto line-info count, allocates `Proto::lineinfo`, and loads one
  * contiguous source-line map vector from chunk stream.
  */
@@ -74,22 +65,8 @@ void LuaLoadProtoLineInfo(
 }
 
 /**
- * Address: 0x00928540 (FUN_00928540, LoadByte)
- *
- * What it does:
- * Reads one byte from the chunk stream via the `zgetc` fast path
- * (`ReadZioByte`); raises "unexpected end of file in %s" when the
- * stream is exhausted (EOZ, -1). Matches real Lua 5.0.2 lundump.c's
- * `LoadByte(LoadState*)`.
- *
- * This address sat in an untokenized gap (0x00928512-0x009285C0,
- * between the end of FUN_009284D0 and FUN_009285C0/LoadBlock) that
- * IDA never carved into its own function - no .asm/.c export exists
- * for it. Identified by manual Capstone disassembly against
- * bin/2025.7.1/ForgedAlliance.exe (validated against a known-good
- * tokenized function first) and cross-checked instruction-for-
- * instruction against this pre-existing recovered body, which
- * already matched exactly.
+ * Reads one byte from the chunk stream via the `zgetc` fast path (`ReadZioByte`); raises "unexpected end of file in %s"
+ * when the stream is exhausted (EOZ, -1). Matches real Lua 5.0.2 lundump.c's `LoadByte(LoadState*)`.
  */
 [[nodiscard]] int LuaReadChunkByteOrThrow(
   LoadState* const loadState
@@ -108,9 +85,6 @@ void LuaLoadProtoLineInfo(
 using LuaPlus::LuaLoadProtoObject;
 
 /**
- * Address: 0x00928870 (FUN_00928870, sub_928870)
- *
- * What it does:
  * Reads local-variable debug lane count and fills one `Proto::locvars`
  * array with `{name,startpc,endpc}` entries.
  */
@@ -153,9 +127,6 @@ void LuaLoadProtoLocalVariableDebugInfo(
 }
 
 /**
- * Address: 0x009289C0 (FUN_009289C0, sub_9289C0)
- *
- * What it does:
  * Reads upvalue-name count, validates it against `Proto::nups`, and fills
  * one `Proto::upvalues` string-pointer lane array.
  */
@@ -194,9 +165,6 @@ void LuaLoadProtoUpvalueNames(
 }
 
 /**
- * Address: 0x00928A60 (FUN_00928A60, sub_928A60)
- *
- * What it does:
  * Loads one proto constant table lane (`Proto::k`) followed by nested child
  * proto pointers (`Proto::p`) from the chunk stream.
  */
@@ -267,9 +235,6 @@ void LuaLoadProtoConstantsAndNestedProtos(
 }
 
 /**
- * Address: 0x0090A780 (FUN_0090A780, LuaPlusGCFunction)
- *
- * What it does:
  * Marks root-state live LuaObject payload GC nodes during Lua GC callback,
  * skipping already-marked or non-GC-tag payload lanes.
  */
@@ -300,9 +265,6 @@ void LuaPlusGCFunction(
 }
 
 /**
- * Address: 0x009151E0 (FUN_009151E0, reallymarkobject)
- *
- * What it does:
  * Marks one collectable GC object and links it into the appropriate gray
  * propagation lane.
  */
@@ -357,21 +319,18 @@ extern "C" void reallymarkobject(
   }
 }
 
-/// Engine fix, see `ForgetDeadRemovedKeys`: the nodes this thread's serial traversals found with a
-/// removed collectable key.
+/// Fixed in our engine implementation, see `ForgetDeadRemovedKeys`: the nodes this thread's
+/// serial traversals found with a removed collectable key.
 static thread_local std::vector<Node*> tRemovedKeyNodes;
 
 /**
- * Engine addition (replay keyframes): the VM whose collection in progress treats weak tables as
- * strong (`lua_collectkeepingweaktables`). Workers mark too, so it is not per thread; the user VM
- * may collect meanwhile, so it names the VM.
+ * Added in our engine implementation (replay keyframes): the VM whose collection in progress
+ * treats weak tables as strong (`lua_collectkeepingweaktables`). Workers mark too, so it is not
+ * per thread; the user VM may collect meanwhile, so it names the VM.
  */
 static std::atomic<const global_State*> sKeepWeakTablesOf{nullptr};
 
 /**
- * Address: 0x00915320 (FUN_00915320, traversetable)
- *
- * What it does:
  * Marks the metatable, resolves weak-table mode, and traverses array/hash
  * lanes while preserving weak key/value semantics.
  */
@@ -380,12 +339,8 @@ extern "C" void traversetable(
   Table* const h
 )
 {
-  // __mode is slot 2, not 3: luaT_init (FUN_009283C0) interns
-  // luaT_eventname (0x00D47508) in the order __index, __newindex,
-  // __mode, __eq, ..., and traversetable's own call site is
-  // "mov edx,[ecx+64h]" / "push 2" - byte offset 0x64 into tmname at
-  // 0x5C. The old value read the same byte offset only because tmname
-  // was mismodelled as starting at 0x58.
+  // __mode is slot 2, not 3: luaT_init interns luaT_eventname in the order
+  // __index, __newindex, __mode, __eq, ...
   constexpr int kLuaTagMethodMode = 2;
 
   auto markCollectable = [st](const TObject& slot) {
@@ -433,9 +388,9 @@ extern "C" void traversetable(
     *weaklist = valtogco(h);
   }
 
-  // Engine addition (lua_GcPrefetch): ask for the object kPrefetchAhead slots further down the walk,
-  // so its mark byte is on its way while this slot's is tested. A prefetch reads nothing and faults on
-  // nothing; the marks and the gray list come out as without it.
+  // Added in our engine implementation (lua_GcPrefetch): ask for the object kPrefetchAhead slots
+  // further down the walk, so its mark byte is on its way while this slot's is tested. A prefetch
+  // reads nothing and faults on nothing; the marks and the gray list come out as without it.
   constexpr int kPrefetchAhead = 8;
   const bool prefetch = moho::lua_GcPrefetch;
   auto prefetchCollectable = [](const TObject& slot) {
@@ -476,9 +431,6 @@ extern "C" void traversetable(
 }
 
 /**
- * Address: 0x009154A0 (FUN_009154A0, traverseproto)
- *
- * What it does:
  * Marks one prototype's strings, upvalue names, nested protos, and local
  * variable names.
  */
@@ -543,9 +495,6 @@ extern "C" void traverseproto(
 }
 
 /**
- * Address: 0x00915540 (FUN_00915540, traversecclosure)
- *
- * What it does:
  * Marks one C closure's collectable upvalue lanes.
  */
 extern "C" void traversecclosure(
@@ -565,9 +514,6 @@ extern "C" void traversecclosure(
 }
 
 /**
- * Address: 0x00915580 (FUN_00915580, traverselclosure)
- *
- * What it does:
  * Marks one Lua closure's environment, prototype, and nested upvalues.
  */
 extern "C" void traverselclosure(
@@ -601,9 +547,6 @@ extern "C" void traverselclosure(
 }
 
 /**
- * Address: 0x00915600 (FUN_00915600)
- *
- * What it does:
  * Shrinks call-info and stack allocations when the live usage window is
  * sparse enough to satisfy the legacy Lua GC compaction thresholds.
  */
@@ -624,9 +567,6 @@ void ShrinkThreadStacksIfSparse(
 }
 
 /**
- * Address: 0x00915670 (FUN_00915670, traversestack)
- *
- * What it does:
  * Marks the thread global table and live stack lanes, clears the unused tail
  * to nil, then trims overgrown stack and call-info allocations.
  */
@@ -669,9 +609,6 @@ extern "C" void traversestack(
 }
 
 /**
- * Address: 0x00915840 (FUN_00915840, cleartablekeys)
- *
- * What it does:
  * Walks weak-key tables and clears hash nodes whose keys are collectable
  * but were not marked alive in the current propagation pass.
  */
@@ -704,9 +641,6 @@ extern "C" void cleartablekeys(
 }
 
 /**
- * Address: 0x009158A0 (FUN_009158A0, cleartablevalues)
- *
- * What it does:
  * Walks weak-value tables and clears array/hash value lanes whose
  * collectable payloads were not marked alive in the current GC pass.
  */
@@ -758,16 +692,8 @@ extern "C" void luaF_freeclosure(lua_State* L, Closure* closure);
 extern "C" void luaE_freethread(lua_State* L, lua_State* thread);
 
 /**
- * Address: 0x00915530 (lgc.c::freeobj, file-local in original Lua)
- *
- * What it does:
  * Dispatches one dead GC object to its type-specific free function:
- * `LUA_TPROTO`/`LUA_TFUNCTION`/`LUA_TTABLE`/`LUA_TTHREAD` route to the
- * corresponding `luaF_free*` / `luaH_free` / `luaE_freethread` helper;
- * `LUA_TUPVALUE`/`LUA_TSTRING`/`LUA_TUSERDATA` are released through
- * `luaM_realloc(..., 0)` with the appropriate variable-length size.
- * Recovered as a free function here because `sweeplist` (recovered above)
- * calls it across translation-unit boundaries.
+ * `LUA_TPROTO`/`LUA_TFUNCTION`/`LUA_TTABLE`/`LUA_TTHREAD` route to the corresponding `luaF_free*` / `luaH_free` /.
  */
 extern "C" void freeobj(
   GCObject* const object,
@@ -791,19 +717,16 @@ extern "C" void freeobj(
     luaE_freethread(state, &object->th);
     break;
   case LUA_TSTRING: {
-    // `len + 21` in the binary (0x00915950), which is exactly what
-    // `newlstr` asks for: a 20-byte header plus the NUL. Charging
-    // `sizeof(TString)` instead adds the four bytes C++ pads the
-    // `char str[1]` tail to, so every string free refunded four
-    // bytes that were never allocated and `nblocks` drifted below
-    // the true total - eventually underflowing and leaving the
-    // collector running against a bogus threshold.
+    // Charging `sizeof(TString)` instead adds the four bytes C++ pads the
+    // `char str[1]` tail to, so every string free refunded four bytes that were
+    // never allocated and `nblocks` drifted below the true total - eventually
+    // underflowing and leaving the collector running against a bogus threshold.
     const auto* const ts = &object->ts;
     (void)luaM_reallocblock(state, object, sizestring(ts->len), {0u, 0u});
     break;
   }
   case LUA_TUSERDATA: {
-    // `Udata::len` carries the object's `gpg::RType*` in this fork, not a
+    // `Udata::len` carries the object's `scfa::RType*` in this fork, not a
     // byte count, so the payload size is the type's. Charging `ud->len`
     // refunded a pointer value - tens of megabytes - on every userdata
     // free, which underflowed `nblocks` and left it permanently above
@@ -821,12 +744,8 @@ extern "C" void freeobj(
 }
 
 /**
- * Address: 0x00915A00 (FUN_00915A00, sweeplist)
- *
- * What it does:
- * Walks one intrusive GC list lane until `tail`, keeping live nodes in-place
- * (while clearing their dead-white bit) and unlinking/freeing dead nodes up
- * to `limit`, returning the reclaimed object count.
+ * Walks one intrusive GC list lane until `tail`, keeping live nodes in-place (while clearing their dead-white bit) and
+ * unlinking/freeing dead nodes up to `limit`, returning the reclaimed object count.
  */
 extern "C" int sweeplist(
   GCObject** const listHeadLink,
@@ -841,21 +760,16 @@ extern "C" int sweeplist(
 
   const bool prefetch = moho::lua_GcPrefetch;
   while (current != tail) {
-    // Engine addition (lua_GcPrefetch): the next object's header is on its way while this one is
-    // classified and perhaps freed.
+    // Added in our engine implementation (lua_GcPrefetch): the next object's header is on its
+    // way while this one is classified and perhaps freed.
     if (prefetch) {
       __builtin_prefetch(current->gch.next);
     }
     const lu_byte markByte = current->gch.marked;
-    // FAF hot-patch (FA-Binary-Patches weakgcmarkerFix, #73): the stock binary
-    // compared the whole byte (`mov cl, [eax+5]; movzx edx, cl; cmp edx, limit`),
-    // so a table that kept only its weak-mode bits (1 and 2, which the sweep
-    // below never clears) compared above 0 and was never collected - weak
-    // tables, and everything they held, lived forever. The FAF exe masks those
-    // two bits first (`and edx, 0FFFFFFF9h` at 0x00915A17), as stock Lua 5.0
-    // does. A userdata's bit 1 ("finaliser pending") is masked too, which is
-    // safe: an unreached userdata with a finaliser has already been moved to
-    // `tmudata` and re-marked by `luaC_separateudata` before the sweep.
+    // The FAF exe masks those two bits first, as stock Lua 5.0 does. A
+    // userdata's bit 1 ("finaliser pending") is masked too, which is safe: an
+    // unreached userdata with a finaliser has already been moved to `tmudata`
+    // and re-marked by `luaC_separateudata` before the sweep.
     const int colorClass = static_cast<int>(markByte & 0xF9u);
 
     if (colorClass > limit) {
@@ -874,9 +788,6 @@ extern "C" int sweeplist(
 }
 
 /**
- * Address: 0x00915A50 (FUN_00915A50, sweepstrings)
- *
- * What it does:
  * Sweeps every string-table bucket and decrements `nuse` by each bucket's
  * reclaimed string count.
  */
@@ -892,9 +803,6 @@ void sweepstrings(
 }
 
 /**
- * Address: 0x00915AA0 (FUN_00915AA0, checkSizes)
- *
- * What it does:
  * Shrinks oversized string/hash scratch storage and recomputes the next GC
  * threshold after the current mark/sweep dead-memory estimate.
  */
@@ -918,9 +826,6 @@ void checkSizes(
     globalState->buff.buffsize = newBufferSize;
   }
 
-  // FAF hot-patch (FA-Binary-Patches HFix4GB): 0x00915B05 jumps to `add eax, eax; jge`
-  // at 0x00915A92, so the base is twice the heap while that doubling does not overflow a
-  // signed 32-bit value (heap below 2 GB), and heap + 256 MB from there up.
   const std::uint32_t nblocks = static_cast<std::uint32_t>(globalState->nblocks);
   const std::uint32_t thresholdBase =
     static_cast<std::int32_t>(nblocks) >= 0 ? nblocks + nblocks : nblocks + 0x10000000u;
@@ -930,9 +835,6 @@ void checkSizes(
 }
 
 /**
- * Address: 0x00915BF0 (FUN_00915BF0, markroot)
- *
- * What it does:
  * Marks Lua GC roots for default metatable lanes, registry, and thread
  * roots, then dispatches the optional engine GC callback hook.
  */
@@ -979,9 +881,6 @@ void markroot(
 }
 
 /**
- * Address: 0x00915750 (FUN_00915750, propagatemarks)
- *
- * What it does:
  * Drains the gray list by dispatching tables, closures, threads, and proto
  * nodes through their specialized traversal lanes.
  */
@@ -1055,9 +954,6 @@ constexpr const char* kLuaDebugFunctionOrLevelExpected = "function or level expe
 constexpr const char* kLuaDebugInvalidOption = "invalid option";
 
 /**
- * Address: 0x009116B0 (FUN_009116B0, getinfo)
- *
- * What it does:
  * Resolves debug info for either stack level arg-1 or function arg-1 and
  * returns one table populated by requested option mask (`flnSu` by default).
  */
@@ -1146,4 +1042,4 @@ int LuaDebugGetInfo(
   return 1;
 }
 
-#include "LuaGcSideMarks.inl" // engine addition: lua_GcSideMarks
+#include "LuaGcSideMarks.inl" // Added in our engine implementation: lua_GcSideMarks

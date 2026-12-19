@@ -3,7 +3,7 @@
 #include "editor/ui/EdMissionPanel.h"
 
 #include "editor/tools/EdBuilders.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 #include "editor/doc/EdDocument.h"
 #include "editor/doc/EdUnits.h"
@@ -1137,7 +1137,7 @@ namespace scfa::editor
           );
           !defined
         ) {
-          gpg::Warnf("editor: define base: %s", defined.error().c_str());
+          scfa::Warnf("editor: define base: %s", defined.error().c_str());
         }
       }
       EdSetItemTooltip(
@@ -1893,7 +1893,7 @@ namespace scfa::editor
       if (renamed > 0) {
         mDocument.SaveDataEdited(std::move(saveBefore));
       }
-      gpg::Logf(
+      scfa::Logf(
         "editor: platoons: %s renamed to %s (%d groups, units and builders followed)", name.c_str(), to.c_str(), renamed
       );
       buffer[0] = '\0';
@@ -1956,7 +1956,7 @@ namespace scfa::editor
           if (done) {
             army.Set("Units", FormatUnitGroup(root, 12));
             mDocument.SaveDataEdited(std::move(before));
-            gpg::Logf(
+            scfa::Logf(
               "editor: platoons: %s is now on %s of %s", name.c_str(), mAssignGroup.c_str(), mAssignArmy.c_str()
             );
           }
@@ -2003,7 +2003,7 @@ namespace scfa::editor
       EdDocument::SaveSnapshot before = mDocument.SaveDataNow();
       army.Set("PlatoonBuilders", FormatBuilders(builders));
       mDocument.SaveDataEdited(std::move(before));
-      gpg::Logf("editor: platoon builders of %s: %s (%zu now)", army.name.c_str(), what.c_str(), builders.size());
+      scfa::Logf("editor: platoon builders of %s: %s (%zu now)", army.name.c_str(), what.c_str(), builders.size());
     };
     for (int i = 0; i < static_cast<int>(builders.size()); ++i) {
       ImGui::PushID(i);
@@ -2172,7 +2172,7 @@ namespace scfa::editor
                       : (std::to_string(mImportedDialogues.size()) + " dialogues in its _strings.lua").c_str()
     );
     mImportNote = note;
-    gpg::Logf("editor: mission import: %s", mImportNote.c_str());
+    scfa::Logf("editor: mission import: %s", mImportNote.c_str());
   }
 
   void EdMissionPanel::DrawImported()

@@ -8,7 +8,7 @@
 #include <utility>
 #include <typeinfo>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/console/CConCommand.h"
 #include "moho/ai/EAiAttackerEvent.h"
 #include "moho/ai/CAiReconDBImpl.h"
@@ -19,7 +19,7 @@
 #include "moho/entity/CollisionBeamEntity.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Vector3f.h"
-#include "moho/math/Wm3Segment3ScfaExtras.h"
+#include "moho/math/Segment3.h"
 #include "moho/misc/Listener.h"
 #include "moho/projectile/Projectile.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
@@ -55,7 +55,7 @@
 #include "moho/unit/core/UnitWeapon.h"
 #include "moho/unit/tasks/CAcquireTargetTask.h"
 #include "lua/LuaObject.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "legacy/containers/Vector.h"
 
 #include <cmath>
@@ -108,7 +108,7 @@ namespace moho
 
   bool AI_TestForTerrainBlockage(
     const Unit* unit,
-    const Wm3::Vector3f& targetPosition,
+    const moho::math::Vector3f& targetPosition,
     ERuleBPUnitWeaponBallisticArc ballisticArc
   );
 } // namespace moho
@@ -155,7 +155,7 @@ namespace
   constexpr const char* kAiAttackerImplResetReportingStateHelpText = "Reset reporting state";
   constexpr const char* kAiAttackerImplForceEngageName = "ForceEngage";
   constexpr const char* kAiAttackerImplForceEngageHelpText = "Force to engage enemy target";
-  constexpr const char* kLuaExpectedArgsWarning = "%s\n  expected %d args, but got %d";
+  constexpr const char* kLuaExpectedArgsWarning = "%s\n  requires %d args, but got %d";
 
   constexpr EAiAttackerEvent kAiAttackerEventCanTarget = static_cast<EAiAttackerEvent>(0x9);
   constexpr const char* kEngineerCategoryName = "ENGINEER";
@@ -180,26 +180,17 @@ namespace
   }
 
   /**
-   * What it does:
-   * One terrain line test of `AI_TestForTerrainBlockage` (0x005D6490 inlines
-   * it per segment, 0x005D65A1..0x005D66E9 and 0x005D67F6..0x005D6950).
-   * The line is built from the `Segment3f` of `start -> end` (0x004FE130):
-   * it starts at `Origin - Direction * Extent` and runs `Extent * 2` along
-   * `Direction`. The height-field hit (0x00476F30) tags `hit.hitKind = 1`
-   * when valid (the inlined body of 0x005776D0, 0x005D68BB). The test then
-   * passes when the hit is valid and the separately measured endpoint span
-   * `sqrtf((dz*dz + dy*dy) + dx*dx)` is `>=` the hit distance (`fcomip` +
-   * `jb`/`jae`, so a NaN distance never blocks). `hit` is the caller's one
-   * record, reused across every segment of the arc.
+   * One terrain line test of `AI_TestForTerrainBlockage`. The line is built from the `Segment3f` of `start -> end`: it
+   * starts at `Origin - Direction * Extent` and runs `Extent * 2` along `Direction`.
    */
   [[nodiscard]] bool TerrainBlocksSegment(
     const CHeightField& heightField,
-    const Wm3::Vector3f& start,
-    const Wm3::Vector3f& end,
+    const moho::math::Vector3f& start,
+    const moho::math::Vector3f& end,
     CColHitResult& hit
   )
   {
-    const Wm3::Segment3f segment = Wm3::MakeSegment3fFromEndpoints(start, end);
+    const moho::math::Segment3f segment = moho::math::MakeSegment3fFromEndpoints(start, end);
 
     GeomLine3 line{};
     line.pos.x = segment.Origin.x - (segment.Direction.x * segment.Extent);
@@ -209,20 +200,17 @@ namespace
     line.closest = 0.0f;
     line.farthest = segment.Extent * 2.0f;
 
-    const Wm3::Vector3f hitPoint = heightField.Intersection(line, &hit);
+    const moho::math::Vector3f hitPoint = heightField.Intersection(line, &hit);
     if (IsValidVector3f(hitPoint)) {
       hit.hitKind = 1;
     }
 
-    const Wm3::Vector3f span{start.x - end.x, start.y - end.y, start.z - end.z};
+    const moho::math::Vector3f span{start.x - end.x, start.y - end.y, start.z - end.z};
     return IsValidVector3f(hitPoint) &&
       std::sqrt(((span.z * span.z) + (span.y * span.y)) + (span.x * span.x)) >= hit.distance;
   }
 
   /**
-   * Address: 0x005D9520 (FUN_005D9520, helper for CAcquireTargetTask scheduling)
-   *
-   * What it does:
    * Updates acquire-target task pending-frame countdown and unstages its thread
    * when schedule changes require immediate processing.
    */
@@ -238,11 +226,6 @@ namespace
     CAiTarget* const desiredTarget = (task->mAttacker != nullptr) ? task->mAttacker->GetDesiredTarget() : nullptr;
 
     if (desiredTarget != nullptr && desiredTarget->targetType == EAiTargetType::AITARGET_None) {
-      // 0x005D9542 reads `*(BYTE*)(blueprint + 76)`, i.e. +0x4C. The reflection
-      // registration in FUN_00522340 puts `AutoInitiateAttackCommand` at 0x4C
-      // (line 101) and `NeedPrep` at 0x123 (line 198), so the prep flag was the
-      // wrong field: it made every auto-initiating weapon reschedule on the
-      // slow TargetCheckInterval path instead of the 2-tick one.
       if (
         task->mWeapon->mWeaponBlueprint != nullptr && task->mWeapon->mWeaponBlueprint->AutoInitiateAttackCommand != 0u
       ) {
@@ -250,7 +233,7 @@ namespace
       } else {
         const float checkInterval =
           (task->mWeapon->mWeaponBlueprint != nullptr) ? task->mWeapon->mWeaponBlueprint->TargetCheckInterval : 0.0f;
-        const int roundedFrames = fa::CeilToIntX87(checkInterval * 10.0f); // 0x005D956D..0x005D9580
+        const int roundedFrames = fa::CeilToIntX87(checkInterval * 10.0f);
         pendingFrames = (roundedFrames > 1) ? roundedFrames : 1;
       }
     }
@@ -371,19 +354,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x005D6BC0 (FUN_005D6BC0, Moho::CAiAttackerImpl::~CAiAttackerImpl
- *   real dtor body; the scalar deleting dtor at 0x005D6A60 forwards into it,
- *   and 0x005E2330 adjusts from the `CScriptObject` subobject into 0x005D6A60).
- *
- * What it does:
  * Deletes the owned acquire-target tasks, destroys the owned task thread and
- * deletes the owned weapons. Everything after
- * that is compiler-emitted, in reverse declaration order: `mDesiredTarget`'s
- * weak link, `mTasks`' storage, `mThread`'s weak link (0x005D6CA7),
- * `mWeapons`' storage, `mStage` (0x005D6CE2), then the
- * `CScriptObject` base (0x005D6CF0) and the `IAiAttacker` base, whose
- * listener ring unlinks at 0x005D6CFB.
- *
+ * deletes the owned weapons.
  */
 CAiAttackerImpl::~CAiAttackerImpl()
 {
@@ -398,12 +370,7 @@ CAiAttackerImpl::~CAiAttackerImpl()
     }
   }
 
-  // Destroy the owned task thread if it is still alive (binary 0x005D6C1F:
-  // `if (mThread.object valid) CTaskThread::Destroy(object)`), right after the
-  // task loop and before the weapon loop. mThread is only a weak reference, so
-  // its destructor drops the link but leaves the thread alive; the attacker
-  // created it and has to destroy it. The returned detached CTaskStage* is
-  // discarded, as in the binary.
+  // The returned detached CTaskStage* is discarded.
   if (CTaskThread* const ownedThread = view->mThread.GetObjectPtr()) {
     ownedThread->Destroy();
   }
@@ -417,62 +384,38 @@ CAiAttackerImpl::~CAiAttackerImpl()
 }
 
 /**
- * Address: 0x005D69A0 (FUN_005D69A0, Moho::CAiAttackerImpl::CAiAttackerImpl
- *   default ctor)
- *
- * What it does:
- * Runs both base constructors (the `IAiAttacker` listener ring self-linked,
- * then `CScriptObject` at +0x0C), then the members: `mUnit` null, `mStage`
- * constructed, both vectors, `mThread` and `mDesiredTarget` empty, and
- * `mReportingState` zero. The body adds the binary's `targetPoint = -1`.
+ * Runs both base constructors (the `IAiAttacker` listener ring self-linked, then `CScriptObject`), then the
+ * members: `mUnit` null, `mStage` constructed, both vectors, `mThread` and `mDesiredTarget` empty.
  */
 CAiAttackerImpl::CAiAttackerImpl() noexcept
 {
-  // CAiTarget mDesiredTarget at +0x80. Its default constructor leaves every
-  // field zero; the binary additionally writes `targetPoint = -1` at +0x18
-  // (overall +0x98) as the "no target selected" sentinel, which is a real
-  // source line and so stays here.
+  // CAiTarget mDesiredTarget. Its default constructor leaves every
+  // field zero, which is a real source line and so stays here.
   mDesiredTarget.targetPoint = -1;
 }
 
-/**
- * Address: 0x005D83A0 (FUN_005D83A0)
- */
 void CAiAttackerImpl::MemberConstruct(
-  gpg::ReadArchive&,
+  scfa::ReadArchive&,
   const int,
-  const gpg::RRef&,
-  gpg::SerConstructResult& result
+  const scfa::RRef&,
+  scfa::SerConstructResult& result
 )
 {
-  result.SetUnowned(gpg::MakeRRef(new CAiAttackerImpl()), 0u);
+  result.SetUnowned(scfa::MakeRRef(new CAiAttackerImpl()), 0u);
 }
 
 namespace moho
 {
-  /**
-   * `gpg::SerConstructHelper<CAiAttackerImpl>`, vtable 0x00E1EAD4.
-   *
-   * Address: 0x00BCE890 (FUN_00BCE890 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF8400 (FUN_00BF8400 -- the global's destructor.)
-   * Address: 0x005DC050 (FUN_005DC050 -- `Init`.)
-   * Address: 0x005D8390 (FUN_005D8390 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x005DEB50 (FUN_005DEB50 -- `Delete`.)
-   */
-  struct CAiAttackerImplConstruct : gpg::SerConstructHelper<CAiAttackerImpl>
+  struct CAiAttackerImplConstruct : scfa::SerConstructHelper<CAiAttackerImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B028C -- process-global `CAiAttackerImplConstruct` singleton.
   moho::CAiAttackerImplConstruct gCAiAttackerImplConstruct;
 } // namespace
 
 /**
- * Address: 0x005D6AA0 (FUN_005D6AA0, Moho::CAiAttackerImpl::CAiAttackerImpl)
- *
- * What it does:
  * Gameplay constructor: same lane initialization as the deserialization ctor,
  * then binds the owning unit and starts the attacker's task thread.
  */
@@ -485,9 +428,8 @@ CAiAttackerImpl::CAiAttackerImpl(
   view->mUnit = unit;
   view->mReportingState = static_cast<EAiAttackerEvent>(State::AAS_CannotTarget);
 
-  // 0x005D6B81 reads the brain's *third* task stage (+0xB0) - the one our
-  // header still calls `mReservedThreadStage` - not the second. The dispatch
-  // is owned by the thread (`own = true`), so the thread deletes it.
+  // The dispatch is owned by the thread (`own = true`), so the thread deletes
+  // it.
   CAiBrain* const brain = unit->ArmyRef->GetArmyBrain();
   auto* const dispatch = new LAiAttackerImpl(this);
   CTaskThread* const thread = CTask::CreateTaskThread(dispatch, brain->mReservedThreadStage, true);
@@ -495,10 +437,7 @@ CAiAttackerImpl::CAiAttackerImpl(
 }
 
 /**
- * Address: 0x005D62B0 (FUN_005D62B0, ?AI_CreateAttacker@Moho@@YAPAVIAiAttacker@1@PAVUnit@1@@Z)
- *
- * What it does:
- * Allocates one `CAiAttackerImpl` (0xA4 bytes) bound to `unit`, or returns
+ * Allocates one `CAiAttackerImpl` bound to `unit`, or returns
  * null when the allocation fails.
  */
 moho::CAiAttackerImpl* moho::AI_CreateAttacker(
@@ -509,9 +448,6 @@ moho::CAiAttackerImpl* moho::AI_CreateAttacker(
 }
 
 /**
- * Address: 0x005D6D30 (FUN_005D6D30, Moho::CAiAttackerImpl::WeaponsOnDestroy)
- *
- * What it does:
  * Broadcasts `OnDestroy` to each live weapon script-object lane.
  */
 void CAiAttackerImpl::WeaponsOnDestroy()
@@ -525,9 +461,6 @@ void CAiAttackerImpl::WeaponsOnDestroy()
 }
 
 /**
- * Address: 0x005D5D60 (FUN_005D5D60, Moho::CAiAttackerImpl::GetUnit)
- *
- * What it does:
  * Returns the owning attacker unit pointer lane.
  */
 Unit* CAiAttackerImpl::GetUnit()
@@ -536,9 +469,6 @@ Unit* CAiAttackerImpl::GetUnit()
 }
 
 /**
- * Address: 0x005D6D80 (FUN_005D6D80, Moho::CAiAttackerImpl::WeaponsBusy)
- *
- * What it does:
  * Reports whether any weapon currently carries a non-empty target type.
  */
 bool CAiAttackerImpl::WeaponsBusy()
@@ -553,9 +483,6 @@ bool CAiAttackerImpl::WeaponsBusy()
 }
 
 /**
- * Address: 0x005D5D80 (FUN_005D5D80, Moho::CAiAttackerImpl::GetTaskStage)
- *
- * What it does:
  * Returns the embedded task-stage lane used by attacker worker tasks.
  */
 CTaskStage* CAiAttackerImpl::GetTaskStage()
@@ -564,9 +491,6 @@ CTaskStage* CAiAttackerImpl::GetTaskStage()
 }
 
 /**
- * Address: 0x005D76E0 (FUN_005D76E0, Moho::CAiAttackerImpl::CreateWeapon)
- *
- * What it does:
  * Allocates one weapon for this attacker, binds task threads for fire/target
  * control, and stores the weapon/task lanes into attacker-owned vectors.
  */
@@ -584,7 +508,8 @@ UnitWeapon* CAiAttackerImpl::CreateWeapon(
 
   view->mWeapons.push_back(weapon);
 #if SCFA_ARCH_64BIT
-  // Engine addition (sim_MotionSleep): the unit's motion notes again whether a weapon is slaved to the body.
+  // Added in our engine implementation (sim_MotionSleep): the unit's motion notes again whether a weapon is
+  // slaved to the body.
   if (CUnitMotion* const motion = view->mUnit != nullptr ? view->mUnit->UnitMotion : nullptr; motion != nullptr) {
     motion->mSlavedWeaponHint = 0u;
   }
@@ -602,9 +527,6 @@ UnitWeapon* CAiAttackerImpl::CreateWeapon(
 }
 
 /**
- * Address: 0x005D5D90 (FUN_005D5D90, Moho::CAiAttackerImpl::GetWeaponCount)
- *
- * What it does:
  * Returns the current attacker weapon vector length.
  */
 int CAiAttackerImpl::GetWeaponCount()
@@ -613,9 +535,6 @@ int CAiAttackerImpl::GetWeaponCount()
 }
 
 /**
- * Address: 0x005D77D0 (FUN_005D77D0, Moho::CAiAttackerImpl::GetWeapon)
- *
- * What it does:
  * Returns one attacker weapon by index and raises fatal error for invalid
  * index lanes.
  */
@@ -627,7 +546,7 @@ UnitWeapon* CAiAttackerImpl::GetWeapon(
   const unsigned int weaponCount = static_cast<unsigned int>(view->mWeapons.size());
   const unsigned int weaponIndex = static_cast<unsigned int>(index);
   if (weaponIndex >= weaponCount) {
-    gpg::Die("Invalid weapon index %i passed to AttackerGetWeaponByIndex.", index);
+    scfa::Die("Wrong weapon index %i supplied to AttackerGetWeaponByIndex.", index);
     return nullptr;
   }
 
@@ -635,9 +554,6 @@ UnitWeapon* CAiAttackerImpl::GetWeapon(
 }
 
 /**
- * Address: 0x005D75B0 (FUN_005D75B0, Moho::CAiAttackerImpl::SetDesiredTarget)
- *
- * What it does:
  * Stores desired-target state, clears per-weapon active targets, refreshes
  * acquire-task scheduling, and emits `CannotTarget` when state was previously set.
  */
@@ -668,8 +584,6 @@ void CAiAttackerImpl::SetDesiredTarget(
     RefreshAcquireTargetTaskScheduling(task);
   }
 
-  // 0x005D76A6..0x005D76BB inline `SetState(AAS_CannotTarget)`: store 0 and
-  // broadcast 0 (`xor edi, edi` ahead of the broadcast call).
   constexpr auto cannotTarget = static_cast<EAiAttackerEvent>(State::AAS_CannotTarget);
   if (view->mReportingState != cannotTarget) {
     view->mReportingState = cannotTarget;
@@ -678,9 +592,6 @@ void CAiAttackerImpl::SetDesiredTarget(
 }
 
 /**
- * Address: 0x005D5D70 (FUN_005D5D70, Moho::CAiAttackerImpl::GetDesiredTarget)
- *
- * What it does:
  * Returns the owned desired-target payload lane.
  */
 CAiTarget* CAiAttackerImpl::GetDesiredTarget()
@@ -689,9 +600,6 @@ CAiTarget* CAiAttackerImpl::GetDesiredTarget()
 }
 
 /**
- * Address: 0x005D7570 (FUN_005D7570, Moho::CAiAttackerImpl::OnWeaponHaltFire)
- *
- * What it does:
  * Broadcasts `OnHaltFire` to each live weapon script-object lane.
  */
 void CAiAttackerImpl::OnWeaponHaltFire()
@@ -705,9 +613,6 @@ void CAiAttackerImpl::OnWeaponHaltFire()
 }
 
 /**
- * Address: 0x005D6FA0 (FUN_005D6FA0, Moho::CAiAttackerImpl::CanAttackTarget)
- *
- * What it does:
  * Returns true when any owned weapon can attack the provided target payload.
  */
 bool CAiAttackerImpl::CanAttackTarget(
@@ -729,9 +634,6 @@ bool CAiAttackerImpl::CanAttackTarget(
 }
 
 /**
- * Address: 0x005D6F40 (FUN_005D6F40, Moho::CAiAttackerImpl::PickTarget)
- *
- * What it does:
  * Tests one entity against each owned weapon's target-point eligibility and
  * returns true when any weapon can pick that target.
  */
@@ -744,8 +646,6 @@ bool CAiAttackerImpl::PickTarget(
     return false;
   }
 
-  // 0x005D6F7E tests the entity itself through `func_PickTargetPoint`
-  // (0x006D5590); no `CAiTarget` is built, so no target point is drawn.
   for (UnitWeapon* const weapon : view->mWeapons) {
     if (WeaponCanAttackEntityTarget(targetEntity, weapon)) {
       return true;
@@ -756,20 +656,12 @@ bool CAiAttackerImpl::PickTarget(
 }
 
 /**
- * Address: 0x005D6490 (FUN_005D6490, Moho::AI_TestForTerrainBlockage)
- *
- * What it does:
- * Tests direct or ballistic quarter-segment lanes from the firing unit to
- * `targetPosition` against terrain-heightfield intersections.
- *
- * Retail (0x005D6490) has no null guards: it reads the layer, the unit's
- * position and blueprint, and `Sim->mMapData->mHeightField` unconditionally.
- * One hit record `{NaN, NaN, 0}` (gpg::NaN, 0x010A7CB0) is seeded before
- * anything else and reused by every line test.
+ * Tests direct or ballistic quarter-segment lanes from the firing unit to `targetPosition` against terrain-heightfield
+ * intersections.
  */
 bool moho::AI_TestForTerrainBlockage(
   const Unit* const unit,
-  const Wm3::Vector3f& targetPosition,
+  const moho::math::Vector3f& targetPosition,
   const ERuleBPUnitWeaponBallisticArc ballisticArc
 )
 {
@@ -778,12 +670,12 @@ bool moho::AI_TestForTerrainBlockage(
   }
 
   CColHitResult hit{};
-  hit.distance = gpg::NaN;
-  hit.v1 = gpg::NaN;
+  hit.distance = scfa::NaN;
+  hit.v1 = scfa::NaN;
   hit.hitKind = 0;
 
-  Wm3::Vector3f unitTop = unit->GetPosition();
-  Wm3::Vector3f adjustedTarget = targetPosition;
+  moho::math::Vector3f unitTop = unit->GetPosition();
+  moho::math::Vector3f adjustedTarget = targetPosition;
   unitTop.y = (unit->GetBlueprint()->mSizeZ * 2.0f) + unitTop.y;
   adjustedTarget.y += 0.25f;
 
@@ -793,22 +685,21 @@ bool moho::AI_TestForTerrainBlockage(
     return TerrainBlocksSegment(heightField, unitTop, adjustedTarget, hit);
   }
 
-  const Wm3::Vector3f quarterDelta{
+  const moho::math::Vector3f quarterDelta{
     (adjustedTarget.x - unitTop.x) * 0.25f,
     (adjustedTarget.y - unitTop.y) * 0.25f,
     (adjustedTarget.z - unitTop.z) * 0.25f,
   };
-  // 0x005D6723..0x005D6758: summed (z*z + y*y) + x*x.
   const float quarterDistance = std::sqrt(
     ((quarterDelta.z * quarterDelta.z) + (quarterDelta.y * quarterDelta.y)) + (quarterDelta.x * quarterDelta.x)
   );
 
-  Wm3::Vector3f previousPos = unitTop;
+  moho::math::Vector3f previousPos = unitTop;
   for (const float arcFactor : kBallisticArcHeightFactors) {
-    // 0x005D67BD..0x005D67E0: (factor * quarterDistance) * scale, with the
-    // low arc (== 1) scaled by 0.5 and every other arc by 2.0.
+    // (factor * quarterDistance) * scale, with the low arc (== 1) scaled by 0.5
+    // and every other arc by 2.0.
     const float arcScale = (ballisticArc == RULEUBA_LowArc) ? 0.5f : 2.0f;
-    const Wm3::Vector3f currentPos{
+    const moho::math::Vector3f currentPos{
       previousPos.x + quarterDelta.x,
       (arcFactor * quarterDistance * arcScale) + (previousPos.y + quarterDelta.y),
       previousPos.z + quarterDelta.z,
@@ -825,15 +716,12 @@ bool moho::AI_TestForTerrainBlockage(
 }
 
 /**
- * Address: 0x005D7A10 (FUN_005D7A10, Moho::CAiAttackerImpl::FindBestEnemy)
- *
- * What it does:
  * Scores candidate enemy entities in `entities` and returns the highest
  * priority/closest eligible target for `weapon`.
  */
 Entity* CAiAttackerImpl::FindBestEnemy(
   UnitWeapon* const weapon,
-  gpg::core::FastVectorN<WeakPtr<Entity>, 20>* const entities,
+  scfa::core::FastVectorN<WeakPtr<Entity>, 20>* const entities,
   const float range,
   const bool use3DDistance
 )
@@ -852,19 +740,17 @@ Entity* CAiAttackerImpl::FindBestEnemy(
   }
 
   CArmyImpl* const army = unit->ArmyRef;
-  const Wm3::Vector3f unitPosition = unit->GetPosition();
-  const Wm3::Vector3f weaponForward = UnitWeapon::GetForwardVector(weapon);
+  const moho::math::Vector3f unitPosition = unit->GetPosition();
+  const moho::math::Vector3f weaponForward = UnitWeapon::GetForwardVector(weapon);
 
   const auto* const benignRange = unit->SimulationRef->mRules->GetEntityCategory("BENIGN");
   const auto* const benignCategory = static_cast<const EntityCategorySet*>(benignRange);
 
-  // 0x005D7A10: `mov ebx, offset WeaponTerrainBlockageTest; call Sim::GetSimVar`
-  // -- the registered global, never a by-name registry search.
   const bool tryTerrainBlockage = ReadSimConVar(unit->SimulationRef, gSimConVar_WeaponTerrainBlockageTest);
   const float maxRangeSq = range * range;
 
   Entity* bestEntity = nullptr;
-  float bestDistance = gpg::pInf;
+  float bestDistance = scfa::pInf;
   ESolutionStatus bestSolution = ESolutionStatus::TRS_OutsideMaxRange;
   std::uint32_t bestCategory = 9999u;
 
@@ -889,7 +775,7 @@ Entity* CAiAttackerImpl::FindBestEnemy(
       continue;
     }
 
-    const Wm3::Vector3f candidatePosition = candidate->mVarDat.mCurTransform.pos_;
+    const moho::math::Vector3f candidatePosition = candidate->mVarDat.mCurTransform.pos_;
     const float xDistance = unitPosition.x - candidatePosition.x;
     const float zDistance = unitPosition.z - candidatePosition.z;
     float distanceSq = (xDistance * xDistance) + (zDistance * zDistance);
@@ -940,7 +826,7 @@ Entity* CAiAttackerImpl::FindBestEnemy(
         continue;
       }
 
-      const gpg::Rect2i& playableRect = candidateMap->mPlayableRect;
+      const scfa::Rect2i& playableRect = candidateMap->mPlayableRect;
       if (
         candidatePosition.x < static_cast<float>(playableRect.x0) ||
         candidatePosition.z < static_cast<float>(playableRect.z0) ||
@@ -951,14 +837,14 @@ Entity* CAiAttackerImpl::FindBestEnemy(
       }
     }
 
-    // 0x005D7D58: the candidate goes straight to `func_PickTargetPoint`
-    // (0x006D5590). Wrapping it in a `CAiTarget` first would pick a random
-    // target point and spend a sim RNG draw per candidate.
+    // The candidate goes straight to `func_PickTargetPoint`. Wrapping it in a
+    // `CAiTarget` first would pick a random target point and spend a sim RNG
+    // draw per candidate.
     if (!WeaponCanAttackEntityTarget(candidate, weapon)) {
       continue;
     }
 
-    // 0x005D7D71: `UnitWeapon::TargetSolutionStatusGun` (0x006D5B40).
+    // `UnitWeapon::TargetSolutionStatusGun`.
     const ESolutionStatus solutionStatus = weapon->TargetSolutionStatusGun(&candidatePosition, &distanceSq);
     if (
       (solutionStatus == ESolutionStatus::TRS_InsideMinRange || solutionStatus == ESolutionStatus::TRS_NoSolution) &&
@@ -984,14 +870,14 @@ Entity* CAiAttackerImpl::FindBestEnemy(
 
     float usedDistance = distanceSq;
     if (use3DDistance) {
-      Wm3::Vector3f toTarget{
+      moho::math::Vector3f toTarget{
         xDistance,
         unitPosition.y - candidatePosition.y,
         zDistance,
       };
-      // 0x005D7E4E..0x005D7E88: `NormalizeVectorInto` (zero only at length
-      // <= 0), then the dot summed as (y*y' + z*z') + x*x'.
-      Wm3::Vector3f toTargetDir{};
+      // `NormalizeVectorInto` (zero only at length <= 0), then the dot summed
+      // as (y*y' + z*z') + x*x'.
+      moho::math::Vector3f toTargetDir{};
       (void)NormalizeVectorInto(&toTargetDir, toTarget);
       usedDistance =
         ((toTargetDir.y * weaponForward.y) + (toTargetDir.z * weaponForward.z)) + (toTargetDir.x * weaponForward.x);
@@ -1032,9 +918,6 @@ Entity* CAiAttackerImpl::FindBestEnemy(
       if (bestCategory > closestSeenCategory) {
         shouldSetBest = true;
       } else if (currentTarget != nullptr) {
-        // 0x005D7F7D `comiss best, used; ja` takes the candidate only on an
-        // ordered `best > used`; an unordered compare falls to the
-        // current-target test, so spell the distance gate as a negated `>`.
         const bool shouldSkip =
           currentTarget == bestEntity || (!(bestDistance > usedDistance) && currentTarget != candidate);
         shouldSetBest = !shouldSkip;
@@ -1055,9 +938,6 @@ Entity* CAiAttackerImpl::FindBestEnemy(
 }
 
 /**
- * Address: 0x005D6DC0 (FUN_005D6DC0, Moho::CAiAttackerImpl::GetTargetWeapon)
- *
- * What it does:
  * Returns the first weapon that can attack the provided target payload.
  */
 UnitWeapon* CAiAttackerImpl::GetTargetWeapon(
@@ -1079,9 +959,6 @@ UnitWeapon* CAiAttackerImpl::GetTargetWeapon(
 }
 
 /**
- * Address: 0x005D6E30 (FUN_005D6E30, Moho::CAiAttackerImpl::GetPrimaryWeapon)
- *
- * What it does:
  * Returns the first non-null weapon with stable weapon index `0`.
  */
 UnitWeapon* CAiAttackerImpl::GetPrimaryWeapon()
@@ -1101,9 +978,6 @@ UnitWeapon* CAiAttackerImpl::GetPrimaryWeapon()
 }
 
 /**
- * Address: 0x005D6E80 (FUN_005D6E80, Moho::CAiAttackerImpl::GetMaxWeaponRange)
- *
- * What it does:
  * Scans enabled non-manual-fire weapons and returns the max of direct radius
  * and tracking-radius-adjusted range lanes.
  */
@@ -1143,14 +1017,11 @@ float CAiAttackerImpl::GetMaxWeaponRange()
 }
 
 /**
- * Address: 0x005D7190 (FUN_005D7190, Moho::CAiAttackerImpl::VectorIsWithinWeaponAttackRange)
- *
- * What it does:
  * Checks XZ-plane range against one weapon's cached max-radius-squared lane.
  */
 bool CAiAttackerImpl::VectorIsWithinWeaponAttackRange(
   UnitWeapon* const weapon,
-  const Wm3::Vector3f* const targetPos
+  const moho::math::Vector3f* const targetPos
 )
 {
   const auto* const view = this;
@@ -1158,7 +1029,7 @@ bool CAiAttackerImpl::VectorIsWithinWeaponAttackRange(
     return false;
   }
 
-  const Wm3::Vector3f& unitPos = view->mUnit->GetPosition();
+  const moho::math::Vector3f& unitPos = view->mUnit->GetPosition();
   const float dx = unitPos.x - targetPos->x;
   const float dz = unitPos.z - targetPos->z;
   const float distSq = (dz * dz) + (dx * dx);
@@ -1168,18 +1039,14 @@ bool CAiAttackerImpl::VectorIsWithinWeaponAttackRange(
       weapon->mAttributes.mBlueprint->MaxRadius * weapon->mAttributes.mBlueprint->MaxRadius;
   }
 
-  // 0x005D71FA `comiss distSq, maxSq; ja -> false`: unordered compares report in range.
   return !(distSq > weapon->mAttributes.mMaxRadiusSq);
 }
 
 /**
- * Address: 0x005D70E0 (FUN_005D70E0, Moho::CAiAttackerImpl::VectorIsWithinAttackRange)
- *
- * What it does:
  * Checks whether any enabled weapon covers the provided XZ-plane position.
  */
 bool CAiAttackerImpl::VectorIsWithinAttackRange(
-  const Wm3::Vector3f* const targetPos
+  const moho::math::Vector3f* const targetPos
 )
 {
   const auto* const view = this;
@@ -1187,7 +1054,7 @@ bool CAiAttackerImpl::VectorIsWithinAttackRange(
     return false;
   }
 
-  const Wm3::Vector3f& unitPos = view->mUnit->GetPosition();
+  const moho::math::Vector3f& unitPos = view->mUnit->GetPosition();
   const float dx = unitPos.x - targetPos->x;
   const float dz = unitPos.z - targetPos->z;
   const float distSq = (dz * dz) + (dx * dx);
@@ -1211,9 +1078,6 @@ bool CAiAttackerImpl::VectorIsWithinAttackRange(
 }
 
 /**
- * Address: 0x005D7090 (FUN_005D7090, Moho::CAiAttackerImpl::TargetIsWithinWeaponAttackRange)
- *
- * What it does:
  * Validates one target against one weapon and returns true only when the
  * weapon can attack and target solution status is `Available`.
  */
@@ -1231,20 +1095,13 @@ bool CAiAttackerImpl::TargetIsWithinWeaponAttackRange(
     return false;
   }
 
-  // 0x005D70D9 calls `Moho::UnitWeapon::TargetIsTooClose` (0x006D5D80) and
-  // compares its result against TRS_Available. The local
-  // `ResolveWeaponTargetRangeStatus` duplicate that stood here went straight to
-  // the gun solution, losing that function's melee arm: for a melee unit the
-  // binary resolves the target entity and runs `TargetIsTooCloseMelee`
-  // (footprint-touch / collision-shell probes) instead of a radius test, so
-  // melee units judged their own attack range with the wrong rule entirely.
+  // The local `ResolveWeaponTargetRangeStatus` duplicate that stood here went
+  // straight to the gun solution, so melee units judged their own attack range
+  // with the wrong rule entirely.
   return weapon->TargetIsTooClose(target) == ESolutionStatus::TRS_Available;
 }
 
 /**
- * Address: 0x005D7000 (FUN_005D7000, Moho::CAiAttackerImpl::TargetIsWithinAttackRange)
- *
- * What it does:
  * Returns true when any enabled weapon can attack the target and reports an
  * available firing solution.
  */
@@ -1273,9 +1130,6 @@ bool CAiAttackerImpl::TargetIsWithinAttackRange(
 }
 
 /**
- * Address: 0x005D7210 (FUN_005D7210, Moho::CAiAttackerImpl::IsTooClose)
- *
- * What it does:
  * Reports whether the target is in the min-range-only lane for all eligible
  * weapons while no enabled eligible weapon has an available solution.
  */
@@ -1294,7 +1148,7 @@ bool CAiAttackerImpl::IsTooClose(
       continue;
     }
 
-    // 0x005D726D: `UnitWeapon::TargetIsTooClose` (0x006D5D80), melee path included.
+    // `UnitWeapon::TargetIsTooClose`, melee path included.
     const ESolutionStatus status = weapon->TargetIsTooClose(target);
     if (status == ESolutionStatus::TRS_Available) {
       if (weapon->mEnabled != 0u) {
@@ -1341,9 +1195,8 @@ namespace
         continue;
       }
 
-      // 0x005D73C2..0x005D73EE: the raw weak slot first, then the resolved
-      // entity -- a command on a recon blip exempts the blip itself as well
-      // as its source unit.
+      // The raw weak slot first, then the resolved entity -- a command on a
+      // recon blip exempts the blip itself as well as its source unit.
       if (command->mTarget.targetEntity.GetObjectPtr() == target || command->mTarget.GetEntity() == target) {
         return true;
       }
@@ -1353,9 +1206,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x005D7340 (FUN_005D7340, Moho::CAiAttackerImpl::IsTargetExempt)
- *
- * What it does:
  * Exempts targets currently used by reclaim/capture commands or targets in
  * `UNITSTATE_BeingCaptured` that are focused by live engineer units.
  */
@@ -1370,11 +1220,11 @@ bool CAiAttackerImpl::IsTargetExempt(
   const auto* const view = this;
   Unit* const ownerUnit = view->mUnit;
   if (ownerUnit != nullptr && ownerUnit->CommandQueue != nullptr) {
-    // The binary walks a copy of the queue (FUN_005DB610 at 0x005D738A). Engine change
-    // (sim_ExemptCheckInPlace): walk the queue itself. The walk only reads -- weak-pointer
-    // decodes, the command type, and CAiTarget::GetEntity (0x005E2CE0), which decodes the target
-    // and a blip's source unit -- so the queue cannot change under it, and the copy's nodes were
-    // linked at their commands' chain heads and unlinked again, leaving every chain as it was.
+    // Changed in our engine implementation (sim_ExemptCheckInPlace): walk the queue itself. The
+    // walk only reads -- weak-pointer decodes, the command type, and CAiTarget::GetEntity, which
+    // decodes the target and a blip's source unit -- so the queue cannot change under it, and
+    // the copy's nodes were linked at their commands' chain heads and unlinked again, leaving
+    // every chain as it was.
     const fa::vector<WeakPtr<CUnitCommand>>& commandQueue = ownerUnit->CommandQueue->mCommandVec;
     const bool exempted = sim_ExemptCheckInPlace
       ? QueuedCommandExemptsTarget(commandQueue, target)
@@ -1417,9 +1267,6 @@ bool CAiAttackerImpl::IsTargetExempt(
 }
 
 /**
- * Address: 0x005D72B0 (FUN_005D72B0, Moho::CAiAttackerImpl::HasSlavedTarget)
- *
- * What it does:
  * Returns the first slaved-weapon target and optionally outputs that weapon.
  */
 CAiTarget* CAiAttackerImpl::HasSlavedTarget(
@@ -1449,9 +1296,6 @@ CAiTarget* CAiAttackerImpl::HasSlavedTarget(
 }
 
 /**
- * Address: 0x005D5DB0 (FUN_005D5DB0, Moho::CAiAttackerImpl::ResetReportingState)
- *
- * What it does:
  * Clears attacker reporting-state flags to the zero/default lane.
  */
 void CAiAttackerImpl::ResetReportingState()
@@ -1460,21 +1304,8 @@ void CAiAttackerImpl::ResetReportingState()
 }
 
 /**
- * Address: 0x005D7800 (FUN_005D7800, Moho::CAiAttackerImpl::TransmitProjectileImpactEvent)
- *
- * What it does:
- * Points the projectile's impact broadcaster at the acquire-target task that
- * drives `weapon`, so the task hears where that shot lands. Leaves it alone when
- * no task owns the weapon.
- *
- * The binary's `lea ecx,[edx+18h]` and `add eax,270h` (0x005D7840-0x005D7848)
- * are the two implicit subobject adjustments this reads as: the task's
- * `ManyToOneListener<EProjectileImpactEvent>` base sits at mdisp=24 and the
- * projectile's `ManyToOneBroadcaster<EProjectileImpactEvent>` lane at 0x270.
- * This used to go through a deleted overlay - 0x270
- * pad bytes and a bare `WeakPtr<void>` - plus a `BindManyToOneListener`
- * template that `reinterpret_cast`ed the broadcaster to `WeakPtr<void>&` and
- * open-coded the `listener + kOwnerLinkOffset` encoding.
+ * Points the projectile's impact broadcaster at the acquire-target task that drives `weapon`, so the task hears where
+ * that shot lands. Leaves it alone when no task owns the weapon.
  */
 void CAiAttackerImpl::TransmitProjectileImpactEvent(
   UnitWeapon* const weapon,
@@ -1482,7 +1313,7 @@ void CAiAttackerImpl::TransmitProjectileImpactEvent(
 )
 {
   CAcquireTargetTask* const task = FindAcquireTaskForWeapon(this->mTasks, weapon);
-  // 0x005D781E: no task drives this weapon -> the broadcaster is left alone.
+  // No task drives this weapon -> the broadcaster is left alone.
   if (task == nullptr || projectile == nullptr) {
     return;
   }
@@ -1491,13 +1322,8 @@ void CAiAttackerImpl::TransmitProjectileImpactEvent(
 }
 
 /**
- * Address: 0x005D7870 (FUN_005D7870, Moho::CAiAttackerImpl::TransmitBeamImpactEvent)
- *
- * What it does:
- * The collision-beam twin of `TransmitProjectileImpactEvent` above: points the
- * beam's broadcaster at the acquire-target task driving `weapon`; it is left
- * alone when there is none. The task's `ManyToOneListener<ECollisionBeamEvent>` base
- * sits at mdisp=32, its second listener subobject.
+ * The collision-beam twin of `TransmitProjectileImpactEvent` above: points the beam's broadcaster at the acquire-target
+ * task driving `weapon`; it is left alone when there is none.
  */
 void CAiAttackerImpl::TransmitBeamImpactEvent(
   UnitWeapon* const weapon,
@@ -1505,7 +1331,7 @@ void CAiAttackerImpl::TransmitBeamImpactEvent(
 )
 {
   CAcquireTargetTask* const task = FindAcquireTaskForWeapon(this->mTasks, weapon);
-  // 0x005D781E: no task drives this weapon -> the broadcaster is left alone.
+  // No task drives this weapon -> the broadcaster is left alone.
   if (task == nullptr || beam == nullptr) {
     return;
   }
@@ -1514,9 +1340,6 @@ void CAiAttackerImpl::TransmitBeamImpactEvent(
 }
 
 /**
- * Address: 0x005D8650 (FUN_005D8650, Moho::CAiAttackerImpl::ForceEngage)
- *
- * What it does:
  * Sets unit focus entity, dispatches script callback for resolved focus,
  * marks sync-dirty focus state, and notifies attacker listeners of can-target.
  */
@@ -1538,40 +1361,31 @@ void CAiAttackerImpl::ForceEngage(
   BroadcastEvent(kAiAttackerEventCanTarget);
 }
 
-gpg::RType* CAiAttackerImpl::sType = nullptr;
+scfa::RType* CAiAttackerImpl::sType = nullptr;
 
 /**
- * Address: 0x005D5D20 (FUN_005D5D20, ?GetClass@CAiAttackerImpl@Moho@@UBEPAVRType@gpg@@XZ)
- *
- * What it does:
  * Resolves and caches the reflection descriptor for `CAiAttackerImpl`.
  */
-gpg::RType* CAiAttackerImpl::GetClass() const
+scfa::RType* CAiAttackerImpl::GetClass() const
 {
-  gpg::RType* type = CAiAttackerImpl::sType;
+  scfa::RType* type = CAiAttackerImpl::sType;
   if (!type) {
-    type = gpg::LookupRType(typeid(CAiAttackerImpl));
+    type = scfa::LookupRType(typeid(CAiAttackerImpl));
     CAiAttackerImpl::sType = type;
   }
   return type;
 }
 
 /**
- * Address: 0x005D5D40 (FUN_005D5D40, ?GetDerivedObjectRef@CAiAttackerImpl@Moho@@UAE?AVRRef@gpg@@XZ)
- *
- * What it does:
  * Returns a reflection reference to the whole attacker (the `CScriptObject`
  * subobject adjusted back by 0x0C) typed by `GetClass()`.
  */
-gpg::RRef CAiAttackerImpl::GetDerivedObjectRef()
+scfa::RRef CAiAttackerImpl::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }
 
 /**
- * Address: 0x005D5DC0 (FUN_005D5DC0, Moho::CAiAttackerImpl::PushStack)
- *
- * What it does:
  * Pushes this attacker's Lua object wrapper onto the provided Lua stack.
  */
 void CAiAttackerImpl::PushStack(
@@ -1582,9 +1396,6 @@ void CAiAttackerImpl::PushStack(
 }
 
 /**
- * Address: 0x005D56F0 (FUN_005D56F0, CAiAttackerImpl::Stop)
- *
- * What it does:
  * Applies one "clear target" payload through `SetDesiredTarget` and unlinks
  * the temporary weak-target node produced by the setter lane.
  */
@@ -1599,16 +1410,8 @@ void CAiAttackerImpl::Stop()
 }
 
 /**
- * Address: 0x005D7320 (FUN_005D7320, Moho::CAiAttackerImp::SetState)
- *
- * IDA signature:
- * void __userpurge SetState(CAiAttackerImpl *this@<eax>, CAiAttackerImpl::State state@<ecx>);
- *
- * What it does:
- * Stores a new targeting state into `mReportingState` (+0xA0) and broadcasts it
- * to the attacker's listeners, but only when the value actually changes. The
- * reporting-state lane is a raw dword shared with `EAiAttackerEvent`; the
- * comparison and store operate on that dword.
+ * Stores a new targeting state into `mReportingState` and broadcasts it to the attacker's listeners, but only
+ * when the value actually changes.
  */
 void CAiAttackerImpl::SetState(
   const State state
@@ -1623,16 +1426,8 @@ void CAiAttackerImpl::SetState(
 }
 
 /**
- * Address: 0x005D8000 (FUN_005D8000, Moho::CAiAttackerImpl::TrackToTarget)
- *
- * IDA signature:
- * Moho::Entity *__thiscall TrackToTarget(CAiAttackerImpl *this, Moho::UnitWeapon *weapon);
- *
- * What it does:
- * Returns the best enemy projectile to intercept for `weapon` (see header). Bails
- * out early when the unit has no attacker, the weapon silo check fails, or the
- * unit is stunned/busy; otherwise gathers projectiles within the weapon tracking
- * radius and returns the closest eligible one by squared horizontal distance.
+ * Returns the best enemy projectile to intercept for `weapon` (see header). Bails out early when the unit has no
+ * attacker, the weapon silo check fails, or the unit is stunned/busy.
  */
 Entity* CAiAttackerImpl::TrackToTarget(
   UnitWeapon* const weapon
@@ -1656,13 +1451,10 @@ Entity* CAiAttackerImpl::TrackToTarget(
   STIMap* const mapData = sim->mMapData;
   RUnitBlueprintWeapon* const weaponBlueprint = weapon->mWeaponBlueprint;
 
-  const Wm3::Vector3f unitPosition = unit->GetPosition();
+  const moho::math::Vector3f unitPosition = unit->GetPosition();
 
   // Effective search radius: tracking radius scaled by the weapon max radius,
-  // floored by the raw max radius. The binary expands `GetMaxRadius` twice
-  // here (0x005D80E9 and 0x005D8100) rather than reusing the first result --
-  // MSVC cannot fold the second read across the aliasing blueprint load on the
-  // fallback path. One local is the same value either way.
+  // floored by the raw max radius. One local is the same value either way.
   const float maxRadius = weapon->mAttributes.GetMaxRadius();
   float searchRadius = weaponBlueprint->TrackingRadius * maxRadius;
   if (maxRadius > searchRadius) {
@@ -1670,9 +1462,9 @@ Entity* CAiAttackerImpl::TrackToTarget(
   }
 
   Entity* bestProjectile = nullptr;
-  float bestDistanceSquared = gpg::pInf;
+  float bestDistanceSquared = scfa::pInf;
 
-  gpg::core::FastVectorN<CollisionResult, 10> projectilesInRange{};
+  scfa::core::FastVectorN<CollisionResult, 10> projectilesInRange{};
   EntitiesAroundPoint(projectilesInRange, searchRadius, *sim->mOGrid, ENTITYTYPE_Projectile, unitPosition);
 
   for (const CollisionResult& hit : projectilesInRange) {
@@ -1685,7 +1477,7 @@ Entity* CAiAttackerImpl::TrackToTarget(
     }
 
     // Projectile single-inherits Entity at offset 0, so IsProjectile() returns
-    // `this`; the entity we scored is the same object (matches the binary's v18).
+    // `this`; the entity we scored is the same object.
     Entity* const projectile = candidate;
     const std::uint32_t projectileArmyIndex = static_cast<std::uint32_t>(projectile->GetArmyIndex());
     if (!army->IsEnemy(projectileArmyIndex)) {
@@ -1696,13 +1488,11 @@ Entity* CAiAttackerImpl::TrackToTarget(
     const float projectileX = projectile->mVarDat.mCurTransform.pos_.x;
     const float projectileY = projectile->mVarDat.mCurTransform.pos_.y;
     const float projectileZ = projectile->mVarDat.mCurTransform.pos_.z;
-    // Effective vertical filter: the water level under the projectile (engine addition: per
-    // position), or an unbounded floor where there is no water.
+    // Effective vertical filter: the water level under the projectile (added in our engine
+    // implementation: per position), or an unbounded floor where there is no water.
     const float waterElevation = mapData->GetWaterElevationAt(projectileX, projectileZ);
 
     // Layer/height caps: bit 0x08 permits below-water, bit 0x10 permits above-water.
-    // 0x005D8218 `comiss water, y; jae` and 0x005D8221 `comiss y, water; ja`
-    // reject only on ordered compares, so a NaN height passes both gates.
     const bool belowWaterOk = (layerCaps & 8) != 0 || !(waterElevation >= projectileY);
     const bool aboveWaterOk = (layerCaps & 0x10) != 0 || !(projectileY > waterElevation);
     if (!belowWaterOk || !aboveWaterOk) {
@@ -1732,9 +1522,6 @@ Entity* CAiAttackerImpl::TrackToTarget(
 }
 
 /**
- * Address: 0x005D9930 (FUN_005D9930, cfunc_CAiAttackerImplGetUnit)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplGetUnitL`.
  */
 int moho::cfunc_CAiAttackerImplGetUnit(
@@ -1745,9 +1532,6 @@ int moho::cfunc_CAiAttackerImplGetUnit(
 }
 
 /**
- * Address: 0x005D99B0 (FUN_005D99B0, cfunc_CAiAttackerImplGetUnitL)
- *
- * What it does:
  * Resolves attacker self and pushes the bound `Unit` Lua object.
  */
 int moho::cfunc_CAiAttackerImplGetUnitL(
@@ -1765,9 +1549,6 @@ int moho::cfunc_CAiAttackerImplGetUnitL(
 }
 
 /**
- * Address: 0x005D9A70 (FUN_005D9A70, cfunc_CAiAttackerImplAttackerWeaponsBusy)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplAttackerWeaponsBusyL`.
  */
 int moho::cfunc_CAiAttackerImplAttackerWeaponsBusy(
@@ -1778,9 +1559,6 @@ int moho::cfunc_CAiAttackerImplAttackerWeaponsBusy(
 }
 
 /**
- * Address: 0x005D9AF0 (FUN_005D9AF0, cfunc_CAiAttackerImplAttackerWeaponsBusyL)
- *
- * What it does:
  * Resolves attacker self and returns whether any attacker weapon is busy.
  */
 int moho::cfunc_CAiAttackerImplAttackerWeaponsBusyL(
@@ -1798,9 +1576,6 @@ int moho::cfunc_CAiAttackerImplAttackerWeaponsBusyL(
 }
 
 /**
- * Address: 0x005D9BB0 (FUN_005D9BB0, cfunc_CAiAttackerImplGetWeaponCount)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplGetWeaponCountL`.
  */
 int moho::cfunc_CAiAttackerImplGetWeaponCount(
@@ -1811,9 +1586,6 @@ int moho::cfunc_CAiAttackerImplGetWeaponCount(
 }
 
 /**
- * Address: 0x005D9C30 (FUN_005D9C30, cfunc_CAiAttackerImplGetWeaponCountL)
- *
- * What it does:
  * Resolves attacker self and pushes weapon-count as Lua number.
  */
 int moho::cfunc_CAiAttackerImplGetWeaponCountL(
@@ -1831,9 +1603,6 @@ int moho::cfunc_CAiAttackerImplGetWeaponCountL(
 }
 
 /**
- * Address: 0x005D9D00 (FUN_005D9D00, cfunc_CAiAttackerImplSetDesiredTarget)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplSetDesiredTargetL`.
  */
 int moho::cfunc_CAiAttackerImplSetDesiredTarget(
@@ -1844,9 +1613,6 @@ int moho::cfunc_CAiAttackerImplSetDesiredTarget(
 }
 
 /**
- * Address: 0x005D9D80 (FUN_005D9D80, cfunc_CAiAttackerImplSetDesiredTargetL)
- *
- * What it does:
  * Resolves `(attacker, target)` and applies desired-target state.
  */
 int moho::cfunc_CAiAttackerImplSetDesiredTargetL(
@@ -1866,9 +1632,6 @@ int moho::cfunc_CAiAttackerImplSetDesiredTargetL(
 }
 
 /**
- * Address: 0x005D9EA0 (FUN_005D9EA0, cfunc_CAiAttackerImplGetDesiredTarget)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplGetDesiredTargetL`.
  */
 int moho::cfunc_CAiAttackerImplGetDesiredTarget(
@@ -1879,9 +1642,6 @@ int moho::cfunc_CAiAttackerImplGetDesiredTarget(
 }
 
 /**
- * Address: 0x005D9F20 (FUN_005D9F20, cfunc_CAiAttackerImplGetDesiredTargetL)
- *
- * What it does:
  * Resolves attacker self and pushes current desired target as Lua object.
  */
 int moho::cfunc_CAiAttackerImplGetDesiredTargetL(
@@ -1900,9 +1660,6 @@ int moho::cfunc_CAiAttackerImplGetDesiredTargetL(
 }
 
 /**
- * Address: 0x005DA000 (FUN_005DA000, cfunc_CAiAttackerImplStop)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplStopL`.
  */
 int moho::cfunc_CAiAttackerImplStop(
@@ -1913,9 +1670,6 @@ int moho::cfunc_CAiAttackerImplStop(
 }
 
 /**
- * Address: 0x005DA080 (FUN_005DA080, cfunc_CAiAttackerImplStopL)
- *
- * What it does:
  * Resolves attacker self and applies `CAiAttackerImpl::Stop()`.
  */
 int moho::cfunc_CAiAttackerImplStopL(
@@ -1932,9 +1686,6 @@ int moho::cfunc_CAiAttackerImplStopL(
 }
 
 /**
- * Address: 0x005DA130 (FUN_005DA130, cfunc_CAiAttackerImplCanAttackTarget)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplCanAttackTargetL`.
  */
 int moho::cfunc_CAiAttackerImplCanAttackTarget(
@@ -1945,9 +1696,6 @@ int moho::cfunc_CAiAttackerImplCanAttackTarget(
 }
 
 /**
- * Address: 0x005DA1B0 (FUN_005DA1B0, cfunc_CAiAttackerImplCanAttackTargetL)
- *
- * What it does:
  * Resolves `(attacker, target)` and returns attack-eligibility as Lua bool.
  */
 int moho::cfunc_CAiAttackerImplCanAttackTargetL(
@@ -1972,9 +1720,6 @@ int moho::cfunc_CAiAttackerImplCanAttackTargetL(
 }
 
 /**
- * Address: 0x005DA2E0 (FUN_005DA2E0, cfunc_CAiAttackerImplFindBestEnemy)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplFindBestEnemyL`.
  */
 int moho::cfunc_CAiAttackerImplFindBestEnemy(
@@ -1985,9 +1730,6 @@ int moho::cfunc_CAiAttackerImplFindBestEnemy(
 }
 
 /**
- * Address: 0x005DA360 (FUN_005DA360, cfunc_CAiAttackerImplFindBestEnemyL)
- *
- * What it does:
  * Resolves `(attacker, maxRange)`, queries best enemy from primary weapon,
  * and pushes resulting entity Lua object when found.
  */
@@ -2028,9 +1770,6 @@ int moho::cfunc_CAiAttackerImplFindBestEnemyL(
 }
 
 /**
- * Address: 0x005DA490 (FUN_005DA490, cfunc_CAiAttackerImplGetTargetWeapon)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplGetTargetWeaponL`.
  */
 int moho::cfunc_CAiAttackerImplGetTargetWeapon(
@@ -2041,9 +1780,6 @@ int moho::cfunc_CAiAttackerImplGetTargetWeapon(
 }
 
 /**
- * Address: 0x005DA510 (FUN_005DA510, cfunc_CAiAttackerImplGetTargetWeaponL)
- *
- * What it does:
  * Resolves `(attacker, target)` and pushes target-weapon index when available.
  */
 int moho::cfunc_CAiAttackerImplGetTargetWeaponL(
@@ -2071,9 +1807,6 @@ int moho::cfunc_CAiAttackerImplGetTargetWeaponL(
 }
 
 /**
- * Address: 0x005DA650 (FUN_005DA650, cfunc_CAiAttackerImplGetPrimaryWeapon)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplGetPrimaryWeaponL`.
  */
 int moho::cfunc_CAiAttackerImplGetPrimaryWeapon(
@@ -2084,9 +1817,6 @@ int moho::cfunc_CAiAttackerImplGetPrimaryWeapon(
 }
 
 /**
- * Address: 0x005DA6D0 (FUN_005DA6D0, cfunc_CAiAttackerImplGetPrimaryWeaponL)
- *
- * What it does:
  * Resolves attacker self and pushes primary-weapon index when available.
  */
 int moho::cfunc_CAiAttackerImplGetPrimaryWeaponL(
@@ -2107,9 +1837,6 @@ int moho::cfunc_CAiAttackerImplGetPrimaryWeaponL(
 }
 
 /**
- * Address: 0x005DA7A0 (FUN_005DA7A0, cfunc_CAiAttackerImplGetMaxWeaponRange)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplGetMaxWeaponRangeL`.
  */
 int moho::cfunc_CAiAttackerImplGetMaxWeaponRange(
@@ -2120,9 +1847,6 @@ int moho::cfunc_CAiAttackerImplGetMaxWeaponRange(
 }
 
 /**
- * Address: 0x005DA820 (FUN_005DA820, cfunc_CAiAttackerImplGetMaxWeaponRangeL)
- *
- * What it does:
  * Resolves attacker self and pushes max weapon range as Lua number.
  */
 int moho::cfunc_CAiAttackerImplGetMaxWeaponRangeL(
@@ -2140,9 +1864,6 @@ int moho::cfunc_CAiAttackerImplGetMaxWeaponRangeL(
 }
 
 /**
- * Address: 0x005DA8E0 (FUN_005DA8E0, cfunc_CAiAttackerImplIsWithinAttackRange)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplIsWithinAttackRangeL`.
  */
 int moho::cfunc_CAiAttackerImplIsWithinAttackRange(
@@ -2153,13 +1874,8 @@ int moho::cfunc_CAiAttackerImplIsWithinAttackRange(
 }
 
 /**
- * Address: 0x005DA960 (FUN_005DA960, cfunc_CAiAttackerImplIsWithinAttackRangeL)
- *
- * What it does:
- * Resolves `(attacker[, weaponIndex], target)` and returns whether the target
- * (either a CAiTarget table or a Vector3 world position) is within the
- * attacker's weapon range. When `weaponIndex` is supplied the check is
- * performed against that specific weapon; otherwise against any weapon.
+ * Resolves `(attacker[, weaponIndex], target)` and returns whether the target (either a CAiTarget table or a Vector3
+ * world position) is within the attacker's weapon range.
  */
 int moho::cfunc_CAiAttackerImplIsWithinAttackRangeL(
   LuaPlus::LuaState* const state
@@ -2174,7 +1890,7 @@ int moho::cfunc_CAiAttackerImplIsWithinAttackRangeL(
   if (argumentCount < 2 || argumentCount > 3) {
     LuaPlus::LuaState::Error(
       state,
-      "%s\n  expected between %d and %d args, but got %d",
+      "%s\n  accepts %d to %d arguments, but received %d",
       kAiAttackerImplIsWithinAttackRangeHelpText,
       2,
       3,
@@ -2197,7 +1913,7 @@ int moho::cfunc_CAiAttackerImplIsWithinAttackRangeL(
     const int weaponIndex = static_cast<int>(lua_tonumber(rawState, 2));
     UnitWeapon* const weapon = attacker->GetWeapon(weaponIndex);
     if (!weapon) {
-      LuaPlus::LuaState::Error(state, "Unable to find weapon %i", weaponIndex);
+      LuaPlus::LuaState::Error(state, "No weapon with number %i", weaponIndex);
     }
 
     lua_pushstring(rawState, "Type");
@@ -2211,7 +1927,7 @@ int moho::cfunc_CAiAttackerImplIsWithinAttackRangeL(
       result = attacker->TargetIsWithinWeaponAttackRange(weapon, &target);
       target.targetEntity.UnlinkFromOwnerChain();
     } else {
-      const Wm3::Vector3f position = SCR_FromLuaCopy<Wm3::Vector3<float>>(argObject);
+      const moho::math::Vector3f position = SCR_FromLuaCopy<moho::math::Vector3<float>>(argObject);
       result = attacker->VectorIsWithinWeaponAttackRange(weapon, &position);
     }
   } else {
@@ -2226,7 +1942,7 @@ int moho::cfunc_CAiAttackerImplIsWithinAttackRangeL(
       result = attacker->TargetIsWithinAttackRange(&target);
       target.targetEntity.UnlinkFromOwnerChain();
     } else {
-      const Wm3::Vector3f position = SCR_FromLuaCopy<Wm3::Vector3<float>>(argObject);
+      const moho::math::Vector3f position = SCR_FromLuaCopy<moho::math::Vector3<float>>(argObject);
       result = attacker->VectorIsWithinAttackRange(&position);
     }
   }
@@ -2237,9 +1953,6 @@ int moho::cfunc_CAiAttackerImplIsWithinAttackRangeL(
 }
 
 /**
- * Address: 0x005DA900 (FUN_005DA900, func_CAiAttackerImplIsWithinAttackRange_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:IsWithinAttackRange()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplIsWithinAttackRange_LuaFuncDef()
@@ -2256,9 +1969,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplIsWithinAttackRange_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DACE0 (FUN_005DACE0, cfunc_CAiAttackerImplIsTooClose)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiAttackerImplIsTooCloseL`.
  */
 int moho::cfunc_CAiAttackerImplIsTooClose(
@@ -2269,9 +1979,6 @@ int moho::cfunc_CAiAttackerImplIsTooClose(
 }
 
 /**
- * Address: 0x005DAD60 (FUN_005DAD60, cfunc_CAiAttackerImplIsTooCloseL)
- *
- * What it does:
  * Resolves `(attacker, target)` and returns close-range bool status.
  */
 int moho::cfunc_CAiAttackerImplIsTooCloseL(
@@ -2296,9 +2003,6 @@ int moho::cfunc_CAiAttackerImplIsTooCloseL(
 }
 
 /**
- * Address: 0x005D9950 (FUN_005D9950, func_CAiAttackerImplGetUnit_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:GetUnit()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplGetUnit_LuaFuncDef()
@@ -2315,9 +2019,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplGetUnit_LuaFuncDef()
 }
 
 /**
- * Address: 0x005D9A90 (FUN_005D9A90, func_CAiAttackerImplAttackerWeaponsBusy_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:AttackerWeaponsBusy()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplAttackerWeaponsBusy_LuaFuncDef()
@@ -2334,9 +2035,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplAttackerWeaponsBusy_LuaFuncDef()
 }
 
 /**
- * Address: 0x005D9BD0 (FUN_005D9BD0, func_CAiAttackerImplGetWeaponCount_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:GetWeaponCount()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplGetWeaponCount_LuaFuncDef()
@@ -2353,9 +2051,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplGetWeaponCount_LuaFuncDef()
 }
 
 /**
- * Address: 0x005D9D20 (FUN_005D9D20, func_CAiAttackerImplSetDesiredTarget_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:SetDesiredTarget()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplSetDesiredTarget_LuaFuncDef()
@@ -2372,9 +2067,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplSetDesiredTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x005D9EC0 (FUN_005D9EC0, func_CAiAttackerImplGetDesiredTarget_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:GetDesiredTarget()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplGetDesiredTarget_LuaFuncDef()
@@ -2391,9 +2083,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplGetDesiredTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DA020 (FUN_005DA020, func_CAiAttackerImplStop_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:Stop()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplStop_LuaFuncDef()
@@ -2410,9 +2099,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplStop_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DA150 (FUN_005DA150, func_CAiAttackerImplCanAttackTarget_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:CanAttackTarget()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplCanAttackTarget_LuaFuncDef()
@@ -2429,9 +2115,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplCanAttackTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DA300 (FUN_005DA300, func_CAiAttackerImplFindBestEnemy_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:FindBestEnemy()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplFindBestEnemy_LuaFuncDef()
@@ -2448,9 +2131,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplFindBestEnemy_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DA4B0 (FUN_005DA4B0, func_CAiAttackerImplGetTargetWeapon_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:GetTargetWeapon()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplGetTargetWeapon_LuaFuncDef()
@@ -2467,9 +2147,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplGetTargetWeapon_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DA670 (FUN_005DA670, func_CAiAttackerImplGetPrimaryWeapon_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:GetPrimaryWeapon()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplGetPrimaryWeapon_LuaFuncDef()
@@ -2486,9 +2163,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplGetPrimaryWeapon_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DA7C0 (FUN_005DA7C0, func_CAiAttackerImplGetMaxWeaponRange_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:GetMaxWeaponRange()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplGetMaxWeaponRange_LuaFuncDef()
@@ -2505,9 +2179,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplGetMaxWeaponRange_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DAD00 (FUN_005DAD00, func_CAiAttackerImplIsTooClose_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:IsTooClose()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplIsTooClose_LuaFuncDef()
@@ -2524,9 +2195,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplIsTooClose_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DAF10 (FUN_005DAF10, cfunc_CAiAttackerImplIsTargetExemptL)
- *
- * What it does:
  * Reads attacker + target entity from Lua and returns attacker
  * `IsTargetExempt(...)` predicate result.
  */
@@ -2548,9 +2216,6 @@ int moho::cfunc_CAiAttackerImplIsTargetExemptL(
 }
 
 /**
- * Address: 0x005DAE90 (FUN_005DAE90, cfunc_CAiAttackerImplIsTargetExempt)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiAttackerImplIsTargetExemptL`.
  */
@@ -2562,9 +2227,6 @@ int moho::cfunc_CAiAttackerImplIsTargetExempt(
 }
 
 /**
- * Address: 0x005DAEB0 (FUN_005DAEB0, func_CAiAttackerImplIsTargetExempt_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:IsTargetExempt()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplIsTargetExempt_LuaFuncDef()
@@ -2581,9 +2243,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplIsTargetExempt_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DB090 (FUN_005DB090, cfunc_CAiAttackerImplHasSlavedTargetL)
- *
- * What it does:
  * Resolves an attacker slaved-target pointer and pushes a serialized
  * `CAiTarget` Lua object or `nil` when no slaved target exists.
  */
@@ -2611,9 +2270,6 @@ int moho::cfunc_CAiAttackerImplHasSlavedTargetL(
 }
 
 /**
- * Address: 0x005DB010 (FUN_005DB010, cfunc_CAiAttackerImplHasSlavedTarget)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiAttackerImplHasSlavedTargetL`.
  */
@@ -2625,9 +2281,6 @@ int moho::cfunc_CAiAttackerImplHasSlavedTarget(
 }
 
 /**
- * Address: 0x005DB030 (FUN_005DB030, func_CAiAttackerImplHasSlavedTarget_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:HasSlavedTarget()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplHasSlavedTarget_LuaFuncDef()
@@ -2644,9 +2297,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplHasSlavedTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DB220 (FUN_005DB220, cfunc_CAiAttackerImplResetReportingStateL)
- *
- * What it does:
  * Resolves attacker from Lua and dispatches `ResetReportingState()`.
  */
 int moho::cfunc_CAiAttackerImplResetReportingStateL(
@@ -2662,9 +2312,6 @@ int moho::cfunc_CAiAttackerImplResetReportingStateL(
 }
 
 /**
- * Address: 0x005DB1A0 (FUN_005DB1A0, cfunc_CAiAttackerImplResetReportingState)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiAttackerImplResetReportingStateL`.
  */
@@ -2676,9 +2323,6 @@ int moho::cfunc_CAiAttackerImplResetReportingState(
 }
 
 /**
- * Address: 0x005DB1C0 (FUN_005DB1C0, func_CAiAttackerImplResetReportingState_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:ResetReportingState()` into the sim Lua init
  * set.
  */
@@ -2696,14 +2340,7 @@ CScrLuaInitForm* moho::func_CAiAttackerImplResetReportingState_LuaFuncDef()
 }
 
 /**
- * Address: 0x005DB350 (FUN_005DB350, cfunc_CAiAttackerImplForceEngageL)
- *
- * What it does:
  * Resolves attacker + target entity and dispatches `ForceEngage(...)`.
- *
- * Note:
- * The original binary compares against expected arg count `1` while still
- * reading stack slot `2`; this recovery preserves that behavior.
  */
 int moho::cfunc_CAiAttackerImplForceEngageL(
   LuaPlus::LuaState* const state
@@ -2720,9 +2357,6 @@ int moho::cfunc_CAiAttackerImplForceEngageL(
 }
 
 /**
- * Address: 0x005DB2D0 (FUN_005DB2D0, cfunc_CAiAttackerImplForceEngage)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiAttackerImplForceEngageL`.
  */
@@ -2734,9 +2368,6 @@ int moho::cfunc_CAiAttackerImplForceEngage(
 }
 
 /**
- * Address: 0x005DB2F0 (FUN_005DB2F0, func_CAiAttackerImplForceEngage_LuaFuncDef)
- *
- * What it does:
  * Publishes `CAiAttackerImpl:ForceEngage()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_CAiAttackerImplForceEngage_LuaFuncDef()
@@ -2752,13 +2383,6 @@ CScrLuaInitForm* moho::func_CAiAttackerImplForceEngage_LuaFuncDef()
   return &binder;
 }
 
-/**
- * Address: 0x00BCE970 (FUN_00BCE970, register_CAiAttackerImplLuaInitFormAnchor)
- *
- * What it does:
- * Saves current `sim` Lua-init form head and re-links it to recovered
- * attacker-Lua anchor lane `off_F599F0`.
- */
 CScrLuaInitForm* moho::register_CAiAttackerImplLuaInitFormAnchor()
 {
   CScrLuaInitFormSet* const simSet = moho::SCR_FindLuaInitFormSet("Sim");
@@ -2769,20 +2393,14 @@ CScrLuaInitForm* moho::register_CAiAttackerImplLuaInitFormAnchor()
 
   CScrLuaInitForm* const previousHead = simSet->mForms;
   gRecoveredSimLuaInitFormPrev_off_F59A00 = previousHead;
-  // Prepend suppressed: the binary's anchor is a statically initialised
-  // form object in .data with no constructor, so it patches the list by
-  // hand. Our equivalent is a real C++ object whose constructor already
-  // calls AddInit, and re-doing it here published the address of a
-  // CScrLuaInitForm* variable as the list head - a null vtable pointer
-  // that crashed RunLuaInitFormSetIfPresent. See CPrefetchSet.cpp.
-  // simSet->mForms = reinterpret_cast<CScrLuaInitForm*>(&gRecoveredSimLuaInitFormAnchor_off_F599F0);
+  // Our equivalent is a real C++ object whose constructor already calls AddInit, and re-doing it
+  // here published the address of a CScrLuaInitForm* variable as the list head - a null vtable
+  // pointer that crashed RunLuaInitFormSetIfPresent. See CPrefetchSet.cpp. simSet->mForms =
+  // reinterpret_cast<CScrLuaInitForm*>(&gRecoveredSimLuaInitFormAnchor_off_F599F0);
   return previousHead;
 }
 
 /**
- * Address: 0x00BCE990 (FUN_00BCE990, register_CAiAttackerImplGetUnit_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplGetUnit_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplGetUnit_LuaFuncDef()
@@ -2791,9 +2409,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplGetUnit_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCE9A0 (FUN_00BCE9A0, register_CAiAttackerImplAttackerWeaponsBusy_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplAttackerWeaponsBusy_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplAttackerWeaponsBusy_LuaFuncDef()
@@ -2802,9 +2417,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplAttackerWeaponsBusy_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCE9B0 (FUN_00BCE9B0, register_CAiAttackerImplGetWeaponCount_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplGetWeaponCount_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplGetWeaponCount_LuaFuncDef()
@@ -2813,9 +2425,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplGetWeaponCount_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCE9C0 (FUN_00BCE9C0, register_CAiAttackerImplSetDesiredTarget_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplSetDesiredTarget_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplSetDesiredTarget_LuaFuncDef()
@@ -2824,9 +2433,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplSetDesiredTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCE9D0 (FUN_00BCE9D0, register_CAiAttackerImplGetDesiredTarget_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplGetDesiredTarget_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplGetDesiredTarget_LuaFuncDef()
@@ -2835,9 +2441,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplGetDesiredTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCE9E0 (FUN_00BCE9E0, register_CAiAttackerImplStop_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplStop_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplStop_LuaFuncDef()
@@ -2846,9 +2449,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplStop_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCE9F0 (FUN_00BCE9F0, register_CAiAttackerImplCanAttackTarget_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplCanAttackTarget_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplCanAttackTarget_LuaFuncDef()
@@ -2857,9 +2457,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplCanAttackTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA00 (FUN_00BCEA00, register_CAiAttackerImplFindBestEnemy_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplFindBestEnemy_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplFindBestEnemy_LuaFuncDef()
@@ -2868,9 +2465,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplFindBestEnemy_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA10 (FUN_00BCEA10, register_CAiAttackerImplGetTargetWeapon_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplGetTargetWeapon_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplGetTargetWeapon_LuaFuncDef()
@@ -2879,9 +2473,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplGetTargetWeapon_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA20 (FUN_00BCEA20, register_CAiAttackerImplGetPrimaryWeapon_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplGetPrimaryWeapon_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplGetPrimaryWeapon_LuaFuncDef()
@@ -2890,9 +2481,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplGetPrimaryWeapon_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA30 (FUN_00BCEA30, register_CAiAttackerImplGetMaxWeaponRange_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplGetMaxWeaponRange_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplGetMaxWeaponRange_LuaFuncDef()
@@ -2901,9 +2489,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplGetMaxWeaponRange_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA40 (FUN_00BCEA40, register_CAiAttackerImplIsWithinAttackRange_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplIsWithinAttackRange_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplIsWithinAttackRange_LuaFuncDef()
@@ -2912,9 +2497,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplIsWithinAttackRange_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA50 (FUN_00BCEA50, register_CAiAttackerImplIsTooClose_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplIsTooClose_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplIsTooClose_LuaFuncDef()
@@ -2923,9 +2505,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplIsTooClose_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA60 (FUN_00BCEA60, register_CAiAttackerImplIsTargetExempt_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplIsTargetExempt_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplIsTargetExempt_LuaFuncDef()
@@ -2934,9 +2513,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplIsTargetExempt_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA70 (FUN_00BCEA70, register_CAiAttackerImplHasSlavedTarget_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplHasSlavedTarget_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplHasSlavedTarget_LuaFuncDef()
@@ -2945,9 +2521,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplHasSlavedTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA80 (FUN_00BCEA80, register_CAiAttackerImplResetReportingState_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplResetReportingState_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplResetReportingState_LuaFuncDef()
@@ -2956,9 +2529,6 @@ CScrLuaInitForm* moho::register_CAiAttackerImplResetReportingState_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEA90 (FUN_00BCEA90, register_CAiAttackerImplForceEngage_LuaFuncDef)
- *
- * What it does:
  * Forwards the startup thunk to `func_CAiAttackerImplForceEngage_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiAttackerImplForceEngage_LuaFuncDef()
@@ -2967,10 +2537,7 @@ CScrLuaInitForm* moho::register_CAiAttackerImplForceEngage_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCEB20 (FUN_00BCEB20, register_CScrLuaMetatableFactory_CAiAttackerImpl_Index)
- *
- * What it does:
- * Allocates and stores the recovered startup Lua factory index lane for
+ * Allocates and stores the startup Lua factory index lane for
  * `CScrLuaMetatableFactory<CAiAttackerImpl>`.
  */
 int moho::register_CScrLuaMetatableFactory_CAiAttackerImpl_Index()
@@ -2983,14 +2550,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

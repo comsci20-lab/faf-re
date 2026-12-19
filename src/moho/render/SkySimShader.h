@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_SkySim` (SkySim.h): a computed sky. Light scattered by air (Rayleigh), haze (Mie) and absorbed by
 // ozone, in the look-up-table form of S. Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering

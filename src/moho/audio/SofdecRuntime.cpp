@@ -4,10 +4,6 @@
 //
 // This file does NOT contain or expose the original CRI Sofdec runtime.
 //
-// The mwPly*, ADXM_*, ADXPC_* and related names below are legacy
-// compatibility entry points retained so that recovered Forged Alliance
-// engine code does not need an unnecessary large-scale rewrite.
-//
 // Their implementation is independent and lives under
 // moho/movie/sfd/. It uses FFmpeg and FAF-specific SFD parsing.
 //

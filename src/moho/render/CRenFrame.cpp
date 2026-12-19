@@ -12,17 +12,17 @@
 #include <cstring>
 
 #include <memory>
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
+#include "scfa/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
-#include "gpg/gal/EffectVariable.hpp"
+#include "scfa/gal/EffectVariable.hpp"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/TextureD3D9.hpp"
+#include "scfa/gal/backends/d3d9/TextureD3D9.hpp"
 #endif
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/ID3DRenderTarget.h"
@@ -37,11 +37,8 @@ namespace moho
   // ---------------------------------------------------------------------------
   // Bloom tuning globals consumed by the frame post-process pass.
   //
-  // Both live in .data at fixed defaults in the shipped binary:
-  //   ren_BloomBlurKernelScale @ 0x00F57E68 = 1.5f
-  //   ren_BloomGlowCopyScale   @ 0x00F57E6C = 2.0f
-  // (byte-verified from bin/2025.7.1/ForgedAlliance.exe). They follow the same
-  // definition pattern as the other moho `ren_*` render-tuning globals.
+  // They follow the same definition pattern as the other moho `ren_*`
+  // render-tuning globals.
   // ---------------------------------------------------------------------------
   float ren_BloomBlurKernelScale = 1.5f;
   float ren_BloomGlowCopyScale = 2.0f;
@@ -52,8 +49,6 @@ namespace moho
     constexpr int kRenFrameVertexCountToken = 6;
     constexpr float kHalfPixelOffset = 0.5f;
 
-    // FUN_007F6030 issues a non-indexed triangle-strip fullscreen quad
-    // (*primitiveType == 5 == D3DPT_TRIANGLESTRIP) over 4 transformed verts.
     constexpr std::int32_t kTriangleStripPrimitiveToken = 5;
     constexpr std::int32_t kRenFrameQuadLastVertexIndex = 3;
 
@@ -69,21 +64,13 @@ namespace moho
       float v1;
     };
 
-    SCFA_LAYOUT_ASSERT(sizeof(RenFrameTransformedVertex) == 0x20, "RenFrameTransformedVertex size must be 0x20");
+    static_assert(sizeof(RenFrameTransformedVertex) == 0x20, "RenFrameTransformedVertex size must be 0x20");
 
     // -------------------------------------------------------------------------
     // "frame" effect shader-variable set.
     //
     // These are the global ShaderVar slots the frame/bloom post-process effect
-    // binds. In the shipped binary they are registered by a static bootstrap
-    // (register block at 0x00BE10E0) via RegisterShaderVar(<hlslName>, &var,
-    // "frame"). Each HLSL variable name below is byte-verified as an exact
-    // null-terminated string in bin/2025.7.1/ForgedAlliance.exe:
-    //   FrameTexture1..4 -> "FrameTexture1".."FrameTexture4"
-    //   BlurScale        -> "BlurScale"
-    //   GlowCopyScale    -> "GlowCopyScale"
-    //   framewidth/frameheight/viewport are lowercase in the binary (the IDA
-    //   symbol labels FrameWidth/FrameHeight/ViewPort were approximations).
+    // binds.
     //
     // Mirrors the DEFINE_WATER2_SHADER_VAR_GETTER lazy-register idiom
     // (see moho/terrain/water/WaterShaderVars.cpp).
@@ -137,16 +124,13 @@ namespace moho
 #undef DEFINE_FRAME_SHADER_VAR_GETTER
 
     // -------------------------------------------------------------------------
-    // Remaining "frame"-scope shader-vars (byte-verified names/scope from the
-    // binary's own register thunks at 0x00BE10C0..0x00BE1240). Unlike the nine
-    // above, no code anywhere in this binary reads these back -- a full
-    // data-xref sweep of every one of these nine globals turns up only its own
-    // register thunk plus its `atexit` destructor, never a `SetFloat`/
-    // `SetMatrix4x4`/`Exists()` call site. `CRenFrame::Render` (0x007F6030,
-    // the sole consumer of the "frame" effect scope) is fully recovered above
-    // and does not touch any of them. They are modeled as plain
-    // registration-only globals -- no accessor is added, since inventing one
-    // nothing calls would itself be unreferenced source.
+    // Remaining "frame"-scope shader-vars. Unlike the nine above, no code
+    // anywhere in this binary reads these back, never a `SetFloat`/
+    // `SetMatrix4x4`/`Exists()` call site. `CRenFrame::Render` (the sole
+    // consumer of the "frame" effect scope) is fully above and does not touch
+    // any of them. They are modeled as plain registration-only globals -- no
+    // accessor is added, since inventing one nothing calls would itself be
+    // unreferenced source.
     // -------------------------------------------------------------------------
 #define DEFINE_FRAME_SHADER_VAR_REGISTRAR(GLOBAL_NAME, FUNC_NAME, VARIABLE_NAME)                                       \
   ShaderVar GLOBAL_NAME{};                                                                                             \
@@ -221,10 +205,8 @@ namespace moho
 
     [[maybe_unused]] UnconsumedFrameShaderVarBootstrap gUnconsumedFrameShaderVarBootstrap;
 
-    // The frame texture slots are bound through the render-target binder at
-    // FUN_00491280, which is what the binary calls here (0x007F6076, 0x007F6084,
-    // 0x007F6092 and 0x007F60A0 all pass a &mFrameTextureN handle). It takes the
-    // shared_ptr<ID3DRenderTarget> as-is - no cast, and nothing to lock.
+    // It takes the shared_ptr<ID3DRenderTarget> as-is - no cast, and nothing to
+    // lock.
     void BindFrameTexture(
       ShaderVar& shaderVar,
       const std::shared_ptr<ID3DRenderTarget>& renderTarget
@@ -234,9 +216,6 @@ namespace moho
     }
   } // namespace
 
-  /**
-   * Address: 0x007F5C10 (FUN_007F5C10, Moho::CRenFrame::CRenFrame)
-   */
   CRenFrame::CRenFrame()
     : mName()
     , mVertexSheet(nullptr)
@@ -248,17 +227,11 @@ namespace moho
     , mFrameTexture4()
   {}
 
-  /**
-   * Address: 0x007F5C80 (FUN_007F5C80, Moho::CRenFrame::~CRenFrame)
-   */
   CRenFrame::~CRenFrame()
   {
     ResetTransientResources();
   }
 
-  /**
-   * Address: 0x007F5D00 (FUN_007F5D00, Moho::CRenFrame::SetTexture)
-   */
   void CRenFrame::SetTexture(
     const unsigned int textureSlot,
     std::shared_ptr<ID3DRenderTarget> texture
@@ -269,13 +242,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007F5DA0 (FUN_007F5DA0, Moho::CRenFrame::InitTransformedVerts)
-   *
-   * float width, float height
-   *
-   * What it does:
-   * Rebuilds the cached transformed fullscreen-quad vertices used by
-   * CRenFrame pass rendering, with a half-pixel screen-space offset.
+   * float width, float height Rebuilds the cached transformed fullscreen-quad vertices used by CRenFrame pass
+   * rendering, with a half-pixel screen-space offset.
    */
   void CRenFrame::InitTransformedVerts(
     const float width,
@@ -286,7 +254,7 @@ namespace moho
     ID3DDeviceResources* const resources = device->GetResources();
     CD3DVertexFormat* const vertexFormat = resources->GetVertexFormat(kRenFrameVertexFormatToken);
     if (vertexFormat == nullptr) {
-      gpg::Die("CRenFrame::InitVerts: Unable to create vertex format");
+      scfa::Die("CRenFrame::InitVerts: Could not create vertex format");
     }
 
     if (mVertexSheet != nullptr) {
@@ -298,7 +266,7 @@ namespace moho
     }
 
     if (mVertexSheet == nullptr) {
-      gpg::Die("CRenFrame::InitVerts: Unable to create vertex sheet");
+      scfa::Die("CRenFrame::InitVerts: Could not create vertex sheet");
     }
 
     const float maxX = width - kHalfPixelOffset;
@@ -324,15 +292,8 @@ namespace moho
   }
 
   /**
-   * What it does:
-   * Releases the frame's dynamic vertex sheet and clears the slot. Every
-   * binary site that drops this lane - `RangeRenderer::ResetRenderResources`
-   * (0x007EE430 at `+0x68`), `VisionRenderer::ResetRenderResources`
-   * (0x0081C550) and `WRenViewport::D3DWindowOnDeviceExit` (0x007F70F0 at
-   * `+0x29C` and `+0x4C4`) - dispatches `ID3DVertexSheet::Destroy` (vtable
-   * `+0x04`, the slot after the virtual dtor) before nulling the pointer. The
-   * destroy is not optional: the sheet holds a default-pool D3D buffer, and
-   * `IDirect3DDevice9::Reset` fails outright while one is still referenced.
+   * Releases the frame's dynamic vertex sheet and clears the slot. Every binary site that drops this lane -
+   * `RangeRenderer::ResetRenderResources`.
    */
   void CRenFrame::ResetTransientResources() noexcept
   {
@@ -343,26 +304,15 @@ namespace moho
   }
 
   /**
-   * Address: 0x007F6030 (FUN_007F6030, Moho::CRenFrame::Render)
-   * Mangled: ?Render@CRenFrame@Moho@@QAEXHH@Z
-   *
-   * IDA signature:
-   * void __thiscall Moho::CRenFrame::Render(Moho::CRenFrame *this, int width, int height);
-   *
-   * What it does:
-   * Runs one frame/bloom post-process pass: selects the "frame" effect and this
-   * pass's technique (mName), binds the four frame render targets into the
-   * FrameTexture1..4 shader variables, pushes the blur/glow-copy scale and the
-   * width/height scalars, packs the active viewport rectangle into the viewport
-   * shader variable, and issues a non-indexed triangle-strip fullscreen-quad
-   * draw over the cached vertex sheet.
+   * Runs one frame/bloom post-process pass: selects the "frame" effect and this pass's technique (mName), binds the
+   * four frame render targets into the FrameTexture1..4 shader variables.
    */
   void CRenFrame::Render(
     const int width,
     const int height
   )
   {
-    auto* const galDevice = gpg::gal::Device::GetInstance();
+    auto* const galDevice = scfa::gal::Device::GetInstance();
 
     CD3DDevice* device = D3D_GetDevice();
     device->SelectFxFile("frame");
@@ -376,8 +326,7 @@ namespace moho
     BindFrameTexture(GetFrameFrameTexture4ShaderVar(), mFrameTexture4);
 
     // Each scalar is written only when its shader variable resolves against the
-    // loaded "frame" effect. Exists() is the same guard the binary inlines
-    // before dispatching the raw effect-variable SetFloat.
+    // loaded "frame" effect.
     if (ShaderVar& blurScale = GetFrameBlurScaleShaderVar(); blurScale.Exists()) {
       blurScale.mEffectVariable->SetFloat(ren_BloomBlurKernelScale);
     }

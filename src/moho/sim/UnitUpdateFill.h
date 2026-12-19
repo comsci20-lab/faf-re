@@ -19,19 +19,20 @@ namespace moho
   struct SEntityVariableUpdateEntry;
   struct SUnitVariableUpdateEntry;
 
-  /// Engine additions: `sim_ParallelSyncHeap` (unit records' allocating copy half on the fill
-  /// workers too) and `sim_ParallelEntitySync` (entity records' copy on the fill workers). Both
-  /// only act while `sim_ParallelSync` defers unit records. The packet only goes to the client:
-  /// the allocations land on worker threads (the engine allocator is thread-safe) and in a
-  /// different order, and every byte the client reads is the serial one.
+  /// Additions made in our engine implementation: `sim_ParallelSyncHeap` (unit records'
+  /// allocating copy half on the fill workers too) and `sim_ParallelEntitySync` (entity
+  /// records' copy on the fill workers). Both only act while `sim_ParallelSync` defers unit
+  /// records. The packet only goes to the client: the allocations land on worker threads (the
+  /// engine allocator is thread-safe) and in a different order, and every byte the client
+  /// reads is the serial one.
   extern bool sim_SyncInPlace;
   extern bool sim_SyncBuildOnce;
   extern bool sim_ParallelSyncHeap;
   extern bool sim_ParallelEntitySync;
   extern bool sim_ParallelSyncWalk;
 
-  /// Engine addition (sim_SyncUnitDelta, 64-bit): whether the packet `Sim::Sync` is building may carry short unit
-  /// records. Set once per packet on the sim thread, before the walk.
+  /// Added in our engine implementation (sim_SyncUnitDelta, 64-bit): whether the packet `Sim::Sync` is building
+  /// may carry short unit records. Set once per packet on the sim thread, before the walk.
   void SetSyncUnitDeltaForPacket(bool allowed) noexcept;
   [[nodiscard]] bool SyncUnitDeltaForPacket() noexcept;
   /// sim_SyncUnitDeltaCheck: remember a unit's whole record (`whole`), or compare a short one against it.
@@ -39,8 +40,9 @@ namespace moho
   /// Appends `entityId`'s short record, from `data`.
   void QueueUnitHotUpdate(SSyncData* syncData, EntId entityId, const SSTIUnitVariableData& data);
 
-  /// Engine addition (sim_SyncEntityDelta, 64-bit): an entity whose mesh, underlay, sounds and intel attributes
-  /// are unchanged since its last whole record, and that has no attachment ids, sends a short entity record.
+  /// Added in our engine implementation (sim_SyncEntityDelta, 64-bit): an entity whose mesh, underlay, sounds
+  /// and intel attributes are unchanged since its last whole record, and that has no attachment ids, sends a
+  /// short entity record.
   extern bool sim_SyncEntityDelta;
   void SetSyncEntityDeltaForPacket(bool allowed) noexcept;
   [[nodiscard]] bool SyncEntityDeltaForPacket() noexcept;
@@ -54,7 +56,8 @@ namespace moho
     std::uint8_t requestRefreshUI
   );
 
-  /// Engine addition (`sim_ParallelSyncWalk`): what a worker found out about one entity of the sync walk.
+  /// Added in our engine implementation (`sim_ParallelSyncWalk`): what a worker found out about one
+  /// entity of the sync walk.
   struct SSyncWalkResult
   {
     enum class EKind : std::uint8_t
@@ -72,15 +75,14 @@ namespace moho
     const SSTIEntityVariableData* mEntityData = nullptr;
   };
 
-  /// Appends the two records of a `Records` result, their copies left to `CUnitUpdateFills::Finish`. False
-  /// when records are not being deferred (nothing was appended). The caller reserved room for every record of the walk,
-  /// as a vector holding a record that isn't constructed yet must not grow.
+  /// Appends the two records of a `Records` result, their copies left to `CUnitUpdateFills::Finish`. False when records
+  /// are not being deferred (nothing was appended).
   [[nodiscard]] bool QueueSyncWalkRecords(SSyncData* syncData, const SSyncWalkResult& result);
   /// sim_SyncUnitDelta: only the entity record of a `Records` result (its unit record went out short).
   [[nodiscard]] bool QueueSyncWalkEntityRecord(SSyncData* syncData, const SSyncWalkResult& result);
 
   /**
-   * Engine addition, not in the binary: what `ReconBlip::SyncInterface` writes over a unit-update
+   * Added in our engine implementation: what `ReconBlip::SyncInterface` writes over a unit-update
    * record after the payload copy. The two pose handles come from the focus army's recon snapshot;
    * the stun ticks only when the blip's creator is alive.
    */
@@ -93,7 +95,7 @@ namespace moho
   };
 
   /**
-   * Engine addition, not in the binary: the unit-update payload copies of `Sim::Sync` on
+   * Added in our engine implementation: the unit-update payload copies of `Sim::Sync` on
    * CSimWorkerPool. Switch: `sim_ParallelSync`, active only while `sim_Workers > 0`.
    *
    * `QueueUnitVariableUpdate` appends one record per synced unit or blip and copies the whole
@@ -134,10 +136,8 @@ namespace moho
   };
 
   /**
-   * Engine addition, not in the binary: appends `entityId`'s record the way
-   * `QueueUnitVariableUpdate` does, leaving the allocation-free half of the copy, and the
-   * `overrides`, to `CUnitUpdateFills::Finish`. Returns the record, or nullptr when no fill list
-   * is active for `syncData` (or it is full); the caller then takes the serial path.
+   * Added in our engine implementation: appends `entityId`'s record the way `QueueUnitVariableUpdate` does, leaving the
+   * allocation-free half of the copy, and the `overrides`, to `CUnitUpdateFills::Finish`.
    */
   [[nodiscard]] SUnitVariableUpdateEntry* QueueUnitVariableUpdateDeferred(
     SSyncData* syncData,
@@ -147,27 +147,21 @@ namespace moho
   );
 
   /**
-   * Engine addition (`sim_ParallelEntitySync`): appends `entityId`'s entity-update record the way
+   * Added in our engine implementation (`sim_ParallelEntitySync`): appends `entityId`'s entity-update record the way
    * `QueueEntityVariableUpdate` does and leaves the payload copy to `CUnitUpdateFills::Finish`.
-   * Returns nullptr when entity records are not being deferred; the caller then queues serially.
-   * The copy takes `variableData` as it is at `Finish`, except `mRequestRefreshUI`, which is
-   * taken now (`Entity::Sync` clears it right after queueing).
    */
   [[nodiscard]] SEntityVariableUpdateEntry*
   QueueEntityVariableUpdateDeferred(SSyncData* syncData, EntId entityId, const SSTIEntityVariableData& variableData);
 
   /**
-   * Captures scroll endpoints into the newest queued entity record. When that
-   * record is deferred, preserves these captured values across its later copy.
-   * Caller must establish current visibility before passing live creator data.
-   * Does not retain source pointers or modify any simulation entity payload.
+   * Captures scroll endpoints into the newest queued entity record. When that record is deferred, preserves these
+   * captured values across its later copy. Caller must establish current visibility before passing live creator data.
    */
   void OverrideEntityUpdateScroll(SSyncData* syncData, const SSTIEntityVariableData& source);
 
   /**
-   * Engine addition (`sim_ParallelEntitySync`): when the newest entity-update record of
-   * `syncData` was deferred, has `Finish` overwrite its mesh, health, completion and dead lanes
-   * from `reconInfo` after the copy (what `ReconBlip::SyncInterface` writes) and returns true.
+   * Added in our engine implementation (`sim_ParallelEntitySync`): when the newest entity-update record of `syncData`
+   * was deferred, has `Finish` overwrite its mesh, health.
    */
   [[nodiscard]] bool OverrideDeferredEntityUpdateFromRecon(SSyncData* syncData, const SPerArmyReconInfo* reconInfo);
 } // namespace moho

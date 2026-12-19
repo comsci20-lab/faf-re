@@ -20,42 +20,26 @@ namespace
 
 namespace moho
 {
-  gpg::RType* RDebugNavSteering::sType = nullptr;
+  scfa::RType* RDebugNavSteering::sType = nullptr;
 
   /**
-   * Address: 0x00650EF0 (FUN_00650EF0)
-   *
-   * What it does:
    * Initializes the steering-overlay vtable lane and inherited intrusive
    * debug-overlay links.
    */
   RDebugNavSteering::RDebugNavSteering() = default;
 
-  /**
-   * Address: 0x00650930 (FUN_00650930, Moho::RDebugNavSteering::GetClass)
-   */
-  gpg::RType* RDebugNavSteering::GetClass() const
+  scfa::RType* RDebugNavSteering::GetClass() const
   {
     return debug_reflection::ResolveObjectType<RDebugNavSteering>(sType);
   }
 
-  /**
-   * Address: 0x00650950 (FUN_00650950, Moho::RDebugNavSteering::GetDerivedObjectRef)
-   */
-  gpg::RRef RDebugNavSteering::GetDerivedObjectRef()
+  scfa::RRef RDebugNavSteering::GetDerivedObjectRef()
   {
     return debug_reflection::MakeRef(this, GetClass());
   }
 
-  /**
-   * Address: 0x00650F80 (FUN_00650F80, Moho::RDebugNavSteering::dtr)
-   * Address: 0x00651020 (FUN_00651020, non-deleting body; formerly `DestroyRDebugNavSteeringNonDeletingBody`)
-   */
   RDebugNavSteering::~RDebugNavSteering() = default;
 
-  /**
-   * Address: 0x00650AA0 (FUN_00650AA0, Moho::RDebugNavSteering::OnTick)
-   */
   void RDebugNavSteering::Tick(
     Sim* const sim
   )

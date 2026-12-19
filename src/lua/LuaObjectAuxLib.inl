@@ -3,15 +3,8 @@
 // Part of LuaObject.cpp, included there: library opening and the auxiliary library (lauxlib).
 
 /**
- * Address: 0x0090FC30 (FUN_0090FC30, luaB_costatus)
- *
- * IDA signature:
- * int __cdecl luaB_costatus(lua_State *L);
- *
- * What it does:
- * Reports a coroutine as "running" when it is the calling thread,
- * "suspended" while it still has a frame or stack to resume into, and
- * "dead" once it has neither.
+ * Reports a coroutine as "running" when it is the calling thread, "suspended" while it still has a frame or stack to
+ * resume into, and "dead" once it has neither.
  */
 int luaB_costatus(
   lua_State* const state
@@ -38,15 +31,8 @@ int luaB_costatus(
 }
 
 /**
- * Address: 0x0090ECF0 (FUN_0090ECF0, luaB_tonumber)
- *
- * IDA signature:
- * int __cdecl luaB_tonumber(lua_State *L);
- *
- * What it does:
- * Converts argument 1 to a number. Base 10 accepts anything Lua already
- * considers numeric; any other base parses a string with `strtoul` and
- * requires the whole remainder to be blank. Returns nil on failure.
+ * Converts argument 1 to a number. Base 10 accepts anything Lua already considers numeric; any other base parses a
+ * string with `strtoul` and requires the whole remainder to be blank. Returns nil on failure.
  */
 int luaB_tonumber(
   lua_State* const state
@@ -89,15 +75,8 @@ int luaB_tonumber(
 }
 
 /**
- * Address: 0x0090F6D0 (FUN_0090F6D0, lua::getpath)
- *
- * IDA signature:
- * const char *__usercall lua::getpath(lua_State *L@<esi>);
- *
- * What it does:
- * Resolves the package search path: the global `LUA_PATH` wins, then the
- * environment variable of the same name, and failing both a built-in
- * "current directory" pattern.
+ * Resolves the package search path: the global `LUA_PATH` wins, then the environment variable of the same name, and
+ * failing both a built-in "current directory" pattern.
  */
 static const char* getpath(
   lua_State* const state
@@ -121,15 +100,8 @@ static const char* getpath(
 }
 
 /**
- * Address: 0x0090F0A0 (FUN_0090F0A0, luaB_setfenv)
- *
- * IDA signature:
- * int __cdecl luaB_setfenv(lua_State *L);
- *
- * What it does:
- * Installs a new environment table on a function. A `__fenv` key in the
- * current environment marks it protected and refuses the change. Level 0
- * targets the running thread's own globals rather than a function.
+ * Installs a new environment table on a function. A `__fenv` key in the current environment marks it protected and
+ * refuses the change. Level 0 targets the running thread's own globals rather than a function.
  */
 int luaB_setfenv(
   lua_State* const state
@@ -161,16 +133,8 @@ int luaB_setfenv(
 }
 
 /**
- * Address: 0x0090FDE0 (FUN_0090FDE0, luaB_tostring)
- *
- * IDA signature:
- * int __cdecl luaB_tostring(lua_State *L);
- *
- * What it does:
- * Renders argument 1 as a string. A `__tostring` metamethod wins outright;
- * otherwise each tag gets its own form, and userdata is described through
- * the reflection system - type name, address and lexical value - which is
- * this fork's departure from stock Lua's bare "userdata: %p".
+ * Renders argument 1 as a string. A `__tostring` metamethod wins outright; otherwise each tag gets its own form, and
+ * userdata is described through the reflection system - type name, address and lexical value.
  */
 int luaB_tostring(
   lua_State* const state
@@ -217,7 +181,7 @@ int luaB_tostring(
     std::snprintf(rendered, sizeof(rendered), "thread: %p", static_cast<void*>(lua_tothread(state, 1)));
     break;
   case LUA_TUSERDATA: {
-    gpg::RRef reference{};
+    scfa::RRef reference{};
     GetRRefFromUserdata(&reference, state, 1);
     const fa::string lexical = reference.GetLexical();
     std::snprintf(
@@ -240,17 +204,8 @@ int luaB_tostring(
 }
 
 /**
- * Address: 0x0090F7F0 (FUN_0090F7F0, luaB_require)
- *
- * IDA signature:
- * int __cdecl luaB_require(lua_State *L);
- *
- * What it does:
- * Loads a package once. Already-loaded names come straight back out of
- * `_LOADED`; otherwise each ';'-separated template in the search path is
- * tried in turn until one loads. The chunk runs with `_REQUIREDNAME` set to
- * the requested name, and whatever it returns - or `true` if it returns
- * nothing - is cached under that name.
+ * Loads a package once. Already-loaded names come straight back out of `_LOADED`; otherwise each ';'-separated template
+ * in the search path is tried in turn until one loads.
  */
 int luaB_require(
   lua_State* const state
@@ -338,11 +293,7 @@ int luaB_require(
 }
 
 /**
- * Address: 0x00D45170 (base_funcs)
- *
- * What it does:
- * The global functions `base_open` registers straight into the globals
- * table. Read out of the shipped image in this exact order.
+ * The global functions `base_open` registers straight into the globals table.
  */
 const luaL_reg base_funcs[]{
   {"error", luaB_error},
@@ -373,9 +324,6 @@ const luaL_reg base_funcs[]{
 };
 
 /**
- * Address: 0x00D45238 (co_funcs)
- *
- * What it does:
  * The `coroutine` table's contents.
  */
 const luaL_reg co_funcs[]{
@@ -388,15 +336,8 @@ const luaL_reg co_funcs[]{
 };
 
 /**
- * Address: 0x0090FCD0 (FUN_0090FCD0, base_open)
- *
- * IDA signature:
- * void __usercall base_open(lua_State *L@<esi>);
- *
- * What it does:
- * Opens the base library into the globals table itself - `_G` names it,
- * `_VERSION` records the dialect - and installs `newproxy`, whose upvalue
- * is a weak-keyed table remembering which proxies it created.
+ * Opens the base library into the globals table itself - `_G` names it, `_VERSION` records the dialect - and installs
+ * `newproxy`, whose upvalue is a weak-keyed table remembering which proxies it created.
  */
 static void base_open(
   lua_State* const state
@@ -424,17 +365,8 @@ static void base_open(
 }
 
 /**
- * Address: 0x0090FD90 (FUN_0090FD90, luaopen_base)
- *
- * IDA signature:
- * int __cdecl luaopen_base(lua_State *L);
- *
- * What it does:
- * Opens the base library and the `coroutine` table, then seeds `_LOADED`.
- * Note what it does *not* do: the prebuilt LuaPlus asks for a default
- * metatable here through lua_getdefaultmetatable, a function the shipped
- * binary does not contain at all - which is why the lib's copy of this
- * function asserted against our global_State.
+ * Opens the base library and the `coroutine` table, then seeds `_LOADED`. Note what it does *not* do: the prebuilt
+ * LuaPlus asks for a default metatable here through lua_getdefaultmetatable.
  */
 int luaopen_base(
   lua_State* const state
@@ -456,12 +388,6 @@ const TObject* luaV_getnotable(lua_State* state, const TObject* t, const TObject
 const TObject* luaV_index(lua_State* state, const TObject* t, const TObject* key, int loop);
 
 /**
- * Address: 0x0090E400 (FUN_0090E400, luaL_buffinit)
- *
- * IDA signature:
- * void __cdecl luaL_buffinit(lua_State *L, luaL_Buffer *B);
- *
- * What it does:
  * Starts an empty string buffer. `lvl` counts the partial strings parked
  * on the Lua stack, which is how the buffer grows past its fixed array.
  */
@@ -476,15 +402,8 @@ void luaL_buffinit(
 }
 
 /**
- * Address: 0x0090E260 (FUN_0090E260, luaL_prepbuffer)
- *
- * IDA signature:
- * char *__usercall luaL_prepbuffer(luaL_Buffer *B);
- *
- * What it does:
- * Flushes whatever the array holds onto the Lua stack and hands it back
- * empty. An already-empty buffer is left alone, so no zero-length string
- * is pushed.
+ * Flushes whatever the array holds onto the Lua stack and hands it back empty. An already-empty buffer is left alone,
+ * so no zero-length string is pushed.
  */
 char* luaL_prepbuffer(
   luaL_Buffer* const buffer
@@ -501,15 +420,7 @@ char* luaL_prepbuffer(
 }
 
 /**
- * Address: 0x0090E2A0 (FUN_0090E2A0, luaL_addlstring)
- *
- * IDA signature:
- * void __cdecl luaL_addlstring(luaL_Buffer *B, const char *s, size_t l);
- *
- * What it does:
- * Appends `l` bytes, flushing whenever the array fills. The binary tests
- * and copies one byte at a time rather than in runs, which matters for a
- * source string that overlaps the buffer.
+ * Appends `l` bytes, flushing whenever the array fills.
  */
 void luaL_addlstring(
   luaL_Buffer* const buffer,
@@ -530,12 +441,6 @@ void luaL_addlstring(
 }
 
 /**
- * Address: 0x0090E300 (FUN_0090E300, luaL_addstring)
- *
- * IDA signature:
- * void __cdecl luaL_addstring(luaL_Buffer *B, const char *s);
- *
- * What it does:
  * Appends a NUL-terminated string.
  */
 void luaL_addstring(
@@ -547,16 +452,8 @@ void luaL_addstring(
 }
 
 /**
- * Address: 0x0090E370 (FUN_0090E370, luaL_addvalue)
- *
- * IDA signature:
- * void __cdecl luaL_addvalue(luaL_Buffer *B);
- *
- * What it does:
- * Appends the value on top of the Lua stack. One that fits is copied into
- * the array; one that does not is left on the stack as its own level, with
- * any pending array contents pushed underneath it first so the pieces stay
- * in order.
+ * Appends the value on top of the Lua stack. One that fits is copied into the array; one that does not is left on the
+ * stack as its own level, with any pending array contents pushed underneath it first so the pieces stay in order.
  */
 void luaL_addvalue(
   luaL_Buffer* const buffer
@@ -587,12 +484,6 @@ void luaL_addvalue(
 }
 
 /**
- * Address: 0x0090DC20 (FUN_0090DC20, luaL_findstring)
- *
- * IDA signature:
- * int __cdecl luaL_findstring(const char *name, const char *const *list);
- *
- * What it does:
  * Returns the index of `name` in a NULL-terminated list, or -1.
  */
 int luaL_findstring(
@@ -610,16 +501,8 @@ int luaL_findstring(
 }
 
 /**
- * Address: 0x0090DC70 (FUN_0090DC70, luaL_newmetatable)
- *
- * IDA signature:
- * int __cdecl luaL_newmetatable(lua_State *L, const char *tname);
- *
- * What it does:
- * Creates a metatable registered under `tname` and leaves it on the stack,
- * or returns 0 with the existing one if the name is taken. The registry
- * gets both directions - name to table and table to name - so a userdata's
- * type can be recovered from its metatable.
+ * Creates a metatable registered under `tname` and leaves it on the stack, or returns 0 with the existing one if the
+ * name is taken.
  */
 int luaL_newmetatable(
   lua_State* const state,
@@ -646,12 +529,6 @@ int luaL_newmetatable(
 }
 
 /**
- * Address: 0x0090DDA0 (FUN_0090DDA0, luaL_callmeta)
- *
- * IDA signature:
- * int __cdecl luaL_callmeta(lua_State *L, int obj, const char *event);
- *
- * What it does:
  * Calls a metamethod with the object as its only argument, leaving the one
  * result. Returns 0 untouched when there is no such metamethod.
  */
@@ -676,15 +553,8 @@ int luaL_callmeta(
 }
 
 /**
- * Address: 0x0090E900 (FUN_0090E900, luaL_argerror)
- *
- * IDA signature:
- * int __usercall luaL_argerror(lua_State *L, int narg, const char *extramsg);
- *
- * What it does:
- * Raises a bad-argument error naming the offending position and function.
- * A method call shifts the numbering, because `self` is argument one - so
- * a complaint about it is reported as bad self rather than argument 0.
+ * Raises a bad-argument error naming the offending position and function. A method call shifts the numbering, because
+ * `self` is argument one - so a complaint about it is reported as bad self rather than argument 0.
  */
 int luaL_argerror(
   lua_State* const state,
@@ -708,16 +578,8 @@ int luaL_argerror(
 }
 
 /**
- * Address: 0x0090E420 (FUN_0090E420, luaL_ref)
- *
- * IDA signature:
- * int __cdecl luaL_ref(lua_State *L, int t);
- *
- * What it does:
- * Stores the value on top of the stack in table `t` and returns an integer
- * key for it. Slot 1 heads a free list threaded through the table itself,
- * so released references are reused before the table grows. A nil value
- * consumes nothing and returns -1.
+ * Stores the value on top of the stack in table `t` and returns an integer key for it. Slot 1 heads a free list
+ * threaded through the table itself, so released references are reused before the table grows.
  */
 int luaL_ref(
   lua_State* const state,
@@ -761,12 +623,6 @@ int luaL_ref(
 }
 
 /**
- * Address: 0x0090E4F0 (FUN_0090E4F0, luaL_unref)
- *
- * IDA signature:
- * void __cdecl luaL_unref(lua_State *L, int t, int ref);
- *
- * What it does:
  * Releases a reference by pushing its slot onto the free list headed at
  * slot 1. Negative references - LUA_REFNIL and LUA_NOREF - are ignored.
  */
@@ -793,15 +649,8 @@ void luaL_unref(
 }
 
 /**
- * Address: 0x00915190 (FUN_00915190, luaF_getlocalname)
- *
- * IDA signature:
- * const char *__cdecl luaF_getlocalname(const Proto *f, int local_number, int pc);
- *
- * What it does:
- * Names the `local_number`-th local that is live at `pc`. Locals are stored
- * in the order they come into scope, so the walk stops as soon as one
- * starts after `pc`.
+ * Names the `local_number`-th local that is live at `pc`. Locals are stored in the order they come into scope, so the
+ * walk stops as soon as one starts after `pc`.
  */
 const char* luaF_getlocalname(
   const Proto* const proto,
@@ -824,15 +673,8 @@ const char* luaF_getlocalname(
 }
 
 /**
- * Address: 0x00924300 (FUN_00924300, luaE_newthread)
- *
- * IDA signature:
- * lua_State *__usercall luaE_newthread(lua_State *L);
- *
- * What it does:
- * Creates a coroutine sharing the parent's global state and globals table,
- * with its own stack. It goes on the secondary GC root list, not the main
- * one.
+ * Creates a coroutine sharing the parent's global state and globals table, with its own stack. It goes on the secondary
+ * GC root list, not the main one.
  */
 lua_State* luaE_newthread(
   lua_State* const state
@@ -844,7 +686,7 @@ lua_State* luaE_newthread(
   state->l_G->rootgc1 = valtogco(thread);
   sweep_boundaries::NoteLinked(
     state->l_G, sweep_boundaries::kListThreads, valtogco(thread)
-  ); // engine addition: lua_ParallelSweep
+  ); // Added in our engine implementation: lua_ParallelSweep
 
   thread->marked = 0;
   scfa_lua51_gc_color_thread(state, thread);
@@ -866,12 +708,6 @@ lua_State* luaE_newthread(
 }
 
 /**
- * Address: 0x00924370 (FUN_00924370, luaE_freethread)
- *
- * IDA signature:
- * void __usercall luaE_freethread(lua_State *L, lua_State *L1);
- *
- * What it does:
  * Destroys a coroutine: closes its upvalues, then releases its call-info
  * array, its stack, and the thread object, all charged to the parent.
  */
@@ -880,22 +716,20 @@ void luaE_freethread(
   lua_State* const thread
 )
 {
-  // `lstate` names the currently-executing thread and is only ever the
-  // main thread or one that is live: `luaV_execute` sets it on entry and
-  // puts the previous one back on exit. Collecting the thread it happens
-  // to name breaks that, and every later `GetActiveCState()` then hands
-  // out a freed `lua_State` whose `top` points into whatever the
-  // allocator did with the block - the observed fault was a push through
-  // a `top` sitting in the uncommitted tail of a heap segment. The binary
-  // does not need this because it cannot reach here with `lstate` stale;
-  // dropping back to the main thread restores its invariant.
+  // `lstate` names the currently-executing thread and is only ever the main
+  // thread or one that is live: `luaV_execute` sets it on entry and puts the
+  // previous one back on exit. Collecting the thread it happens to name breaks
+  // that, and every later `GetActiveCState()` then hands out a freed
+  // `lua_State` whose `top` points into whatever the allocator did with the
+  // block - the observed fault was a push through a `top` sitting in the
+  // uncommitted tail of a heap segment.
   global_State* const globalState = state->l_G;
   if (globalState != nullptr && globalState->lstate == thread) {
     globalState->lstate = globalState->mainthread;
   }
 
-  // Engine addition: a coroutine's wrapper (`BindCoroutineState`) has no other owner. A ForkThread
-  // state belongs to its task and clears `stateUserData` when it dies.
+  // Added in our engine implementation: a coroutine's wrapper (`BindCoroutineState`) has no other
+  // owner. A ForkThread state belongs to its task and clears `stateUserData` when it dies.
   if (thread->stateUserData != nullptr) {
     if (thread->stateUserData->m_luaTask == nullptr) {
       delete thread->stateUserData;
@@ -910,12 +744,6 @@ void luaE_freethread(
 }
 
 /**
- * Address: 0x0092BA10 (FUN_0092BA10, luaZ_init)
- *
- * IDA signature:
- * void __cdecl luaZ_init(ZIO *z, lua_Chunkreader reader, void *data, const char *name);
- *
- * What it does:
  * Binds a stream to its reader. The buffer starts empty, so the first read
  * pulls a block.
  */
@@ -934,12 +762,6 @@ void luaZ_init(
 }
 
 /**
- * Address: 0x0092B970 (FUN_0092B970, luaZ_fill)
- *
- * IDA signature:
- * int __cdecl luaZ_fill(ZIO *z);
- *
- * What it does:
  * Pulls the next block from the reader and returns its first byte, already
  * consumed. An empty or absent block is end of stream.
  */
@@ -960,15 +782,8 @@ int luaZ_fill(
 }
 
 /**
- * Address: 0x0092B9B0 (FUN_0092B9B0, luaZ_lookahead)
- *
- * IDA signature:
- * int __cdecl luaZ_lookahead(ZIO *z);
- *
- * What it does:
- * Peeks the next byte without consuming it. Refilling consumes one, so it
- * is pushed back - the binary inlines luaZ_fill here and open-codes that
- * same adjustment.
+ * Peeks the next byte without consuming it. Refilling consumes one, so it is
+ * pushed back.
  */
 int luaZ_lookahead(
   ZIO* const stream
@@ -986,9 +801,6 @@ int luaZ_lookahead(
   return static_cast<unsigned char>(*stream->cursor);
 }
 /**
- * Address: 0x0090CE50 (FUN_0090CE50, lua_pushvfstring)
- *
- * What it does:
  * Formats a string onto the Lua stack. The API entry gives the collector a
  * chance to run first, which the internal luaO_pushvfstring does not.
  */
@@ -1003,9 +815,6 @@ const char* lua_pushvfstring(
 }
 
 /**
- * Address: 0x0090CE90 (FUN_0090CE90, lua_pushfstring)
- *
- * What it does:
  * The varargs form of lua_pushvfstring.
  */
 const char* lua_pushfstring(
@@ -1022,18 +831,7 @@ const char* lua_pushfstring(
   return result;
 }
 
-/**
- * Address: 0x0090CA90 (FUN_0090CA90, lua_tostring)
- *
- * IDA signature:
- * const char *__usercall lua_tostring@<eax>(lua_State *L, int idx);
- *
- * What it does:
- * Reads a stack slot as a string, converting a number in place if that is
- * what is there. The conversion allocates, so the collector gets a chance
- * to run before returning - which is also why the returned pointer is only
- * good until the slot changes.
- */
+/** Reads a stack slot as a string, converting a number in place if that is what is there. */
 const char* lua_tostring(
   lua_State* const state,
   const int idx
@@ -1070,15 +868,8 @@ const char* lua_tostring(
 int luaD_protectedparser(lua_State* L, ZIO* z, int bin);
 
 /**
- * Address: 0x0090D5C0 (FUN_0090D5C0, lua_load)
- *
- * IDA signature:
- * int __cdecl lua_load(lua_State *L, lua_Chunkreader reader, void *data, const char *chunkname);
- *
- * What it does:
- * Compiles a chunk pulled from `reader`. One byte of lookahead decides
- * whether it is precompiled - a leading ESC marks a binary chunk - so
- * source and bytecode load through the same entry point.
+ * Compiles a chunk pulled from `reader`. One byte of lookahead decides whether it is precompiled - a leading ESC marks
+ * a binary chunk - so source and bytecode load through the same entry point.
  */
 int lua_load(
   lua_State* const state,
@@ -1087,7 +878,7 @@ int lua_load(
   const char* chunkname
 )
 {
-  constexpr int kLuaSignatureFirstByte = 0x1B; // ESC, the binary-chunk marker
+  constexpr int kLuaSignatureFirstByte = 0x1B;
 
   if (chunkname == nullptr) {
     chunkname = "?";
@@ -1100,30 +891,8 @@ int lua_load(
 }
 
 /**
- * Address: 0x0090D610 (FUN_0090D610, lua_dump)
- *
- * IDA signature:
- * int __cdecl lua_dump(lua_State *L, lua_Chunkwriter writer, void *data);
- *
- * What it does:
- * The other direction from `lua_load`: takes the function on top of the
- * stack and writes its compiled form out through `writer`. Reports 1 when
- * it dumped something and 0 when the value on top was not a dumpable
- * function - it is a boolean, not a status code, so 0 is the failure.
- *
- * Two things disqualify a value, and the binary tests them in this order.
- * `cmp dword ptr [eax], 7` at 0x0090D61A wants a Lua closure: this fork
- * gives C functions their own tag (`LUA_CFUNCTION`, 6), so the tag check
- * alone is upstream's whole `isLfunction`, with no `isC` test needed after
- * it. `cmp byte ptr [eax+8], 0` at 0x0090D622 then wants
- * `nupvalues == 0`, because a closure that captured anything cannot be
- * reconstructed from bytecode alone.
- *
- * `extern "C"` comes from the enclosing block and is load-bearing, not
- * decoration: the vendored `lua.h` declares this inside `extern "C"`, so a
- * C++-mangled definition here would leave every caller's `_lua_dump`
- * unresolved and let the prebuilt LuaPlus library answer instead - with a
- * `lua_State` it lays out differently.
+ * The other direction from `lua_load`: takes the function on top of the stack and writes its compiled form out through
+ * `writer`.
  */
 int lua_dump(
   lua_State* const state,
@@ -1161,9 +930,6 @@ struct LuaLoadStringState
 };
 
 /**
- * Address: 0x0090E550 (FUN_0090E550, getWF)
- *
- * What it does:
  * Reader for luaL_loadfile: hands over one buffer's worth at a time.
  */
 const char* getWF(
@@ -1183,9 +949,6 @@ const char* getWF(
 }
 
 /**
- * Address: 0x0090E740 (FUN_0090E740, getS)
- *
- * What it does:
  * Reader for luaL_loadbuffer: the whole string once, then end of stream.
  */
 const char* getS(
@@ -1206,12 +969,6 @@ const char* getS(
 }
 
 /**
- * Address: 0x0090E590 (FUN_0090E590, errfile)
- *
- * IDA signature:
- * int __usercall errfile@<eax>(int fnameindex@<ebx>, lua_State *L@<edi>);
- *
- * What it does:
  * Replaces the pushed chunk name with "cannot read <file>: <reason>" and
  * reports it as a file error. The name is skipped past its `@` marker.
  */
@@ -1227,17 +984,8 @@ int errfile(
 }
 
 /**
- * Address: 0x0090E5D0 (FUN_0090E5D0, luaL_loadfile)
- *
- * IDA signature:
- * int __cdecl luaL_loadfile(lua_State *L, const char *filename);
- *
- * What it does:
- * Loads a chunk from a file, or from stdin when `filename` is null. The
- * chunk name is pushed first so an error can name the file even if opening
- * it failed. If the first byte is neither printable nor whitespace the file
- * is reopened in binary mode, which is how a precompiled chunk survives the
- * text-mode line-ending translation.
+ * Loads a chunk from a file, or from stdin when `filename` is null. The chunk name is pushed first so an error can name
+ * the file even if opening it failed.
  */
 int luaL_loadfile(
   lua_State* const state,
@@ -1261,20 +1009,11 @@ int luaL_loadfile(
 
   const int first = std::getc(lf.f);
   /**
-   * Address: 0x00A868BB (FUN_00A868BB, `ungetc` -- IDA FLIRT-identified
-   * by its real CRT symbol name, not `FUN_`/`sub_` prefixed)
-   * Address: 0x00A8679D (FUN_00A8679D, `_ungetc_nolock`-equivalent
-   * internal body `ungetc` calls into)
-   *
-   * `std::ungetc(first, lf.f)` below compiles to these two out-of-line
-   * MSVC8 CRT stdio bodies. Confirmed against 0x00A8679D's own `.c`:
-   * text-mode `ioinfo`/`_badioinfo` validation via `_fileno`, then
-   * direct `FILE::_flag`/`_base`/`_ptr`/`_cnt` manipulation and
-   * `getbuf`/`_invalid_parameter` calls -- textbook MSVC CRT
-   * `ungetc`/`_ungetc_nolock`, not engine code. Reached from this call
-   * site (the classic `luaL_loadfile` shebang-line peek: read one
-   * byte, push it back, then decide text- vs binary-mode reopen) and
-   * from the `io.read(0)`-style peek at `LuaObject.cpp` ~line 6112.
+   * `std::ungetc(first, lf.f)` below compiles to these two out-of-line MSVC8
+   * CRT stdio bodies. Reached from this call site (the classic `luaL_loadfile`
+   * shebang-line peek: read one byte, push it back, then decide text- vs
+   * binary-mode reopen) and from the `io.read(0)`-style peek at `LuaObject.cpp`
+   * ~line 6112.
    */
   std::ungetc(first, lf.f);
   if (std::isspace(first) == 0 && std::isprint(first) == 0 && lf.f != stdin) {
@@ -1301,9 +1040,6 @@ int luaL_loadfile(
 }
 
 /**
- * Address: 0x0090E760 (FUN_0090E760, luaL_loadbuffer)
- *
- * What it does:
  * Loads a chunk from memory.
  */
 int luaL_loadbuffer(
@@ -1320,15 +1056,8 @@ int luaL_loadbuffer(
 }
 
 /**
- * Address: 0x0092BA40 (FUN_0092BA40, luaZ_read)
- *
- * IDA signature:
- * size_t __cdecl luaZ_read(ZIO *z, void *b, size_t n);
- *
- * What it does:
- * Copies `n` bytes out of the stream, pulling blocks as needed. Returns 0
- * on success, or how many bytes were still wanted when the stream ended -
- * so a non-zero result is a short read, not a count.
+ * Copies `n` bytes out of the stream, pulling blocks as needed. Returns 0 on success, or how many bytes were still
+ * wanted when the stream ended - so a non-zero result is a short read, not a count.
  */
 size_t luaZ_read(
   ZIO* const stream,
@@ -1346,7 +1075,6 @@ size_t luaZ_read(
       --stream->cursor;
     }
 
-    // Unsigned, as the binary's `cmp ebx, edi` / `ja` at 0x0092BA9D is.
     const size_t chunk = (n <= stream->remainingBytes) ? n : stream->remainingBytes;
     // Byte-stream chunk copy from the reader cursor.
     std::copy_n(static_cast<const char*>(stream->cursor), chunk, static_cast<char*>(buffer));
@@ -1361,12 +1089,6 @@ size_t luaZ_read(
 }
 
 /**
- * Address: 0x0090DD10 (FUN_0090DD10, luaL_checkstack)
- *
- * IDA signature:
- * void __cdecl luaL_checkstack(lua_State *L, int space, const char *mes);
- *
- * What it does:
  * Reserves stack room or raises "stack overflow", naming what wanted it.
  */
 void luaL_checkstack(
@@ -1381,12 +1103,6 @@ void luaL_checkstack(
 }
 
 /**
- * Address: 0x0090DCF0 (FUN_0090DCF0, luaL_getmetatable)
- *
- * IDA signature:
- * void __cdecl luaL_getmetatable(lua_State *L, const char *tname);
- *
- * What it does:
  * Pushes the registry entry a named metatable was registered under.
  */
 void luaL_getmetatable(
@@ -1399,15 +1115,8 @@ void luaL_getmetatable(
 }
 
 /**
- * Address: 0x00914EF0 (FUN_00914EF0, luaF_newLclosure)
- *
- * IDA signature:
- * Closure *__usercall luaF_newLclosure(lua_State *L, int nelems, TObject *e);
- *
- * What it does:
- * Allocates a Lua closure sized for `nelems` upvalues, links it for
- * collection, and captures the environment it was created in. The
- * prototype and the upvalue array are filled in by the caller.
+ * Allocates a Lua closure sized for `nelems` upvalues, links it for collection, and captures the environment it was
+ * created in. The prototype and the upvalue array are filled in by the caller.
  */
 Closure* luaF_newLclosure(
   lua_State* const state,

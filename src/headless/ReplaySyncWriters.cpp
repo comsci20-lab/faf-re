@@ -11,13 +11,13 @@
 #include <set>
 #include <string>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimEditorHook.h"
 
-// Engine addition, server mode: see ReplaySyncWriters.h.
+// Added in our engine implementation, server mode: see ReplaySyncWriters.h.
 
 namespace scfa::headless
 {
@@ -78,7 +78,7 @@ end
       case LUA_TSTRING:
         return lua_tostring(state, index);
       case LUA_TNUMBER:
-        return gpg::STR_Printf("[%g]", static_cast<double>(lua_tonumber(state, index))).c_str();
+        return scfa::STR_Printf("[%g]", static_cast<double>(lua_tonumber(state, index))).c_str();
       default:
         return std::string("<") + lua_typename(state, lua_type(state, index)) + ">";
       }
@@ -115,8 +115,8 @@ end
       std::string site = "C++ (no Lua caller)";
       lua_Debug frame{};
       if (lua_getstack(state, level, &frame) != 0 && lua_getinfo(state, "Sl", &frame) != 0) {
-        site = frame.currentline >= 0 ? gpg::STR_Printf("%s:%d", SourceName(frame).c_str(), frame.currentline).c_str()
-                                      : gpg::STR_Printf("%s (C function)", SourceName(frame).c_str()).c_str();
+        site = frame.currentline >= 0 ? scfa::STR_Printf("%s:%d", SourceName(frame).c_str(), frame.currentline).c_str()
+                                      : scfa::STR_Printf("%s (C function)", SourceName(frame).c_str()).c_str();
       }
       const std::string key = ValueText(state, 1);
       std::lock_guard<std::mutex> lock(gLock);
@@ -125,10 +125,8 @@ end
     }
 
     /**
-     * Plan WPR.41: on the sim's thread at the start of each beat (`moho::gSimBeforeBeat`), once the sim's `Sync`
-     * table exists: the recorder goes into the sim's Lua state. An init form in the "Sim" set never ran: the sim's
-     * state is the rules' (RRuleGameRules.cpp), which runs the "Core" set only, so every run printed "hook never
-     * installed" (Linux and Windows, 2026-12-07). Writes made before the first beat (session setup) are not seen.
+     * Plan WPR.41: on the sim's thread at the start of each beat (`moho::gSimBeforeBeat`), once the sim's `Sync` table
+     * exists: the recorder goes into the sim's Lua state.
      */
     void InstallBeforeBeat(
       moho::Sim& sim
@@ -186,7 +184,7 @@ end
       }
     }
     std::fclose(file);
-    return gpg::STR_Printf(
+    return scfa::STR_Printf(
              "sync writers: %zu keys, %zu call sites, %llu writes%s%s",
              gWrites.size(),
              sites,

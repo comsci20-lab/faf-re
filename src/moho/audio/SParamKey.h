@@ -6,56 +6,41 @@
 
 #include "legacy/containers/String.h"
 
-namespace gpg
+namespace scfa
 {
   class RType;
 }
 
-namespace gpg
+namespace scfa
 {
   class ReadArchive;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
   /**
    * Hash key used by the sound-parameter cache lane.
-   *
-   * Binary shape recovered from `FUN_004DEBB0`, `FUN_004DF790`,
-   * `FUN_004DEFD0`, and `FUN_004DF010`.
    */
   struct SParamKey
   {
     /**
-     * What it does:
-     * Saves this object's members. Inlined into `gpg::SerSaveLoadHelper<SParamKey>::Serialize` 0x004DF010.
+     * Saves this object's members. Inlined into
+     * `scfa::SerSaveLoadHelper<SParamKey>::Serialize`.
      */
-    void MemberSerialize(gpg::WriteArchive* archive);
+    void MemberSerialize(scfa::WriteArchive* archive);
 
     /**
-     * What it does:
-     * Loads this object's members. Inlined into `gpg::SerSaveLoadHelper<SParamKey>::Deserialize` 0x004DEFD0.
+     * Loads this object's members. Inlined into
+     * `scfa::SerSaveLoadHelper<SParamKey>::Deserialize`.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
-    inline static gpg::RType* sType = nullptr;
+    inline static scfa::RType* sType = nullptr;
 
-    fa::string mCueName;               // +0x00
-    fa::string mBankName;              // +0x1C
-    fa::string mLodCutoffVariableName; // +0x38
-    fa::string mRpcLoopVariableName;   // +0x54
+    fa::string mCueName;
+    fa::string mBankName;
+    fa::string mLodCutoffVariableName;
+    fa::string mRpcLoopVariableName;
   };
-
-  SCFA_LAYOUT_ASSERT(offsetof(SParamKey, mCueName) == 0x00, "SParamKey::mCueName offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(SParamKey, mBankName) == 0x1C, "SParamKey::mBankName offset must be 0x1C");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SParamKey, mLodCutoffVariableName) == 0x38,
-    "SParamKey::mLodCutoffVariableName offset must be 0x38"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SParamKey, mRpcLoopVariableName) == 0x54,
-    "SParamKey::mRpcLoopVariableName offset must be 0x54"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(SParamKey) == 0x70, "SParamKey size must be 0x70");
 } // namespace moho

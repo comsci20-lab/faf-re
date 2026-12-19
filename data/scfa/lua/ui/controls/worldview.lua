@@ -36,4 +36,20 @@ WorldView = ClassUI(WorldViewBase) {
 
         return WorldViewBase.HandleEvent(self, event)
     end,
+
+    -- Updated UI visuals: a marker's name in the design's white bold on its plate (social.js pings()); the pictures
+    -- themselves come from the texture swap (/scfa/modules/lua/ui/remaster/pingart.lua).
+    DisplayPing = function(self, pingData)
+        WorldViewBase.DisplayPing(self, pingData)
+        if not (pingData.Marker and self.Markers and self.Markers[pingData.Owner]) then
+            return
+        end
+        local group = self.Markers[pingData.Owner][pingData.ID]
+        local ok, remaster = pcall(import, '/scfa/modules/lua/ui/remaster/remaster.lua')
+        if group and group.Name and ok and remaster.Enabled() then
+            group.Name:SetFont(UIUtil.titleFont, 14 * 0.8 * 1.25)
+            group.Name:SetColor('fff1f6f7')
+            group.Name:SetDropShadow(false)
+        end
+    end,
 }

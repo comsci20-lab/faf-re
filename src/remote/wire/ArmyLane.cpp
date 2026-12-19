@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-// Engine addition, server mode: see ArmyLane.h.
+// Added in our engine implementation, server mode: see ArmyLane.h.
 
 namespace scfa::remote::wire
 {

@@ -1,7 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The cell `Camera_Cursor_OCell` shows (moho/ui/CursorCell.h). Expected values follow retail 0x0086F1C0..0x0086F1FD:
-// `fistp` of `x - 0.5` and `z - 0.5` (round to nearest, ties to even), then `movsx` of the low 16 bits.
+// The cell `Camera_Cursor_OCell` shows (moho/ui/CursorCell.h).
 
 #include <limits>
 
@@ -18,7 +17,6 @@ namespace
     RoundsToNearestWhereTruncationWouldGoOneLower
   )
   {
-    // 9.197 - 0.5 = 8.697: retail gives 9, a truncating cast gives 8.
     EXPECT_EQ(CursorOccupancyCell(661.68f, 9.197f).z, 9);
     EXPECT_EQ(CursorOccupancyCell(661.68f, 9.197f).x, 661);
   }

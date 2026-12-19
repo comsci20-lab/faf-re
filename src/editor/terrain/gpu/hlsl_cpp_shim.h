@@ -1178,9 +1178,7 @@ namespace emu
   };
 
   /**
-   * Runs kernel `k` for gx * gy * gz groups. srv[slot] / uav[slot] are the bound resources (data == nullptr: unbound);
-   * cb / cbBytes the constant buffer contents. false with `err` set when a binding does not fit the kernel (missing
-   * slot, element size) or the constant buffer size differs from the kernel's struct.
+   * Runs kernel `k` for gx * gy * gz groups. srv[slot] / uav[slot] are the bound resources (data == nullptr: unbound).
    */
   inline bool Run(
     KernelEmu& k,

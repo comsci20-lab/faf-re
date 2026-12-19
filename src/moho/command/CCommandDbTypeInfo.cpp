@@ -7,13 +7,10 @@
 #include <typeinfo>
 
 #include "moho/command/CCommandDb.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
-  /**
-   * Address: 0x00BFE940 (FUN_00BFE940, atexit destructor of the CCommandDBTypeInfo object)
-   */
   [[nodiscard]] moho::CCommandDBTypeInfo& GetCCommandDBTypeInfo() noexcept
   {
     static moho::CCommandDBTypeInfo sInstance;
@@ -24,19 +21,13 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x006E0880 (FUN_006E0880, sub_6E0880)
-   */
   CCommandDBTypeInfo::CCommandDBTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CCommandDB), this);
+    scfa::PreRegisterRType(typeid(CCommandDB), this);
   }
 
   /**
-   * Address: 0x006E0970 (FUN_006E0970, CCommandDBTypeInfo non-deleting cleanup body)
-   *
-   * What it does:
    * Clears reflected base/field vector lanes for one `CCommandDBTypeInfo`
    * instance while preserving outer storage ownership.
    */
@@ -44,38 +35,26 @@ namespace moho
     CCommandDBTypeInfo* const typeInfo
   ) noexcept
   {
-    gpg::ClearTypeLists(typeInfo);
+    scfa::ClearTypeLists(typeInfo);
   }
 
-  /**
-   * Address: 0x006E0910 (FUN_006E0910, Moho::CCommandDBTypeInfo::dtr)
-   */
   CCommandDBTypeInfo::~CCommandDBTypeInfo()
   {
     DestroyCCommandDbTypeInfoBody(this);
   }
 
-  /**
-   * Address: 0x006E0900 (FUN_006E0900, Moho::CCommandDBTypeInfo::GetName)
-   */
   const char* CCommandDBTypeInfo::GetName() const
   {
     return "CCommandDB";
   }
 
-  /**
-   * Address: 0x006E08E0 (FUN_006E08E0, Moho::CCommandDBTypeInfo::Init)
-   */
   void CCommandDBTypeInfo::Init()
   {
     size_ = sizeof(CCommandDB);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x00BD8C40 (FUN_00BD8C40, sub_BD8C40)
-   */
   void register_CCommandDBTypeInfo()
   {
     (void)GetCCommandDBTypeInfo();
@@ -96,8 +75,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CCommandDBTypeInfo_4c172b,
   moho::register_CCommandDBTypeInfo
 )

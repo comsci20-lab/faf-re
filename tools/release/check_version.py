@@ -1,9 +1,9 @@
 """Checks that the files of a release report that release's version, before anything is signed or published.
 
-usage: check_version.py --tag 2026.11.017 zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz
+usage: check_version.py --tag 2026.11.017 zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz zips/scfa-engine-*.apk
 
-Opens each package and reads the game's program in it (main_x64.exe, main.exe, ForgedAlliance), or takes a program
-given by itself. The version the program reports (gpg::diag::BuildVersion, cmake/ScfaBuildInfo.cmake) must be the tag
+Opens each package and reads the game's program in it (main_x64.exe, main.exe, ForgedAlliance, and the Android app's
+libscfa_client.so), or takes a program given by itself. The version the program reports (scfa::diag::BuildVersion, cmake/ScfaBuildInfo.cmake) must be the tag
 itself. Any "-dirty" or "<tag>-<commit>" in it fails: such an exe counts as a development build, so it never updates
 itself (src/moho/app/LauncherUpdates.cpp, issue #525). A package with no program in it fails too, so a renamed exe can't
 pass unread.
@@ -17,7 +17,7 @@ import sys
 import tarfile
 import zipfile
 
-PROGRAMS = ("main_x64.exe", "main.exe", "ForgedAlliance")
+PROGRAMS = ("main_x64.exe", "main.exe", "ForgedAlliance", "libscfa_client.so")
 TAG = re.compile(r"\d{4}\.\d{2}\.\d{3,}(-nightly)?")
 # The label compiled into every build: "scfa-re, Draiget & contributors, build 2026.11.016 x64" (BuildInfo.cpp).
 LABEL = re.compile(rb"Draiget & contributors, build ([^\s\0]+) [^\0]{1,40}\0")
@@ -66,7 +66,7 @@ def resource_problems(data, tag):
 
 def programs(path):
     """(name, bytes) of each game program in a package, or of the program `path` itself is."""
-    if path.endswith(".zip"):
+    if path.endswith((".zip", ".apk")):  # an APK is a zip
         with zipfile.ZipFile(path) as package:
             for name in package.namelist():
                 if os.path.basename(name) in PROGRAMS:

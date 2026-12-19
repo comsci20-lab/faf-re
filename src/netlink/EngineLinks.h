@@ -3,7 +3,7 @@
 #pragma once
 
 // Links inside the engine: the launcher link messages of native mode and the
-// address the game reaches each peer at. Engine addition, not recovered code.
+// address the game reaches each peer at. Added in our engine implementation.
 
 #include <cstdint>
 #include <string>

@@ -18,6 +18,113 @@
 #include "platform/Window.h"
 #endif
 
+#include <atomic>
+#include <exception>
+
+#include "moho/ui/TouchWorldView.h"
+#include "platform/sdl/TouchSdl.h"
+#include "platform/touch/TapTarget.h"
+
+// Added in our engine implementation (issue #480): placing a building by finger (CUIWorldView::HandleEvent), and what
+// the touch controls ask about the world view (TouchWorldView.h).
+namespace
+{
+  namespace tap_target = platform::touch::tap_target;
+
+  std::atomic<bool> sPlacingBuilding{false};
+  std::atomic<bool> sGamePlaying{false};
+  std::atomic<moho::CUIWorldView*> sMainWorldView{nullptr};
+
+  /** What the world's next press would be for, if anything: an order, a ping, a building. Ask only with a world view
+   * up. */
+  [[nodiscard]] fa::string CommandMode()
+  {
+    moho::UICommandModeData commandMode{};
+    moho::UI_GetCommandMode(commandMode);
+    return commandMode.mMode;
+  }
+
+  [[nodiscard]] bool IsPlacingBuilding()
+  {
+    const fa::string mode = CommandMode();
+    return mode == "build" || mode == "buildanchored";
+  }
+
+  /**
+   * The world view a press on this control comes to: a press goes on to the parents, past what does not take it, such
+   * as a marker on the map.
+   */
+  [[nodiscard]] moho::CUIWorldView* WorldViewOf(
+    moho::CMauiControl* control
+  )
+  {
+    for (; control != nullptr; control = control->GetParent()) {
+      if (moho::CUIWorldView* const view = dynamic_cast<moho::CUIWorldView*>(control)) {
+        return view;
+      }
+    }
+    return nullptr;
+  }
+
+  [[nodiscard]] tap_target::Box BoxOf(
+    moho::CMauiControl* const control
+  )
+  {
+    return tap_target::Box{
+      moho::CScriptLazyVar_float::GetValue(&control->mLeftLV),
+      moho::CScriptLazyVar_float::GetValue(&control->mTopLV),
+      moho::CScriptLazyVar_float::GetValue(&control->mRightLV),
+      moho::CScriptLazyVar_float::GetValue(&control->mBottomLV)
+    };
+  }
+
+  /**
+   * A window's title or one of its resize edges (lua/maui/window.lua names them so). They take a drag, and a press that
+   * moves nothing does no more than save the window's place, which then counts as the place the user chose.
+   */
+  [[nodiscard]] bool IsWindowHandle(
+    moho::CMauiControl* const control
+  )
+  {
+    const moho::CMauiControl* const parent = control->GetParent();
+    return control->mDebugName == "window title group" ||
+      (parent != nullptr && parent->mDebugName == "window resize group");
+  }
+
+  /** A finger's press can act on it: one of the engine's, or by its handlers in Lua (tap_target::ActsOnAPress). */
+  [[nodiscard]] bool IsLive(
+    moho::CMauiControl* const control,
+    const LuaPlus::LuaObject& plainHandler
+  )
+  {
+    if (
+      dynamic_cast<moho::CMauiItemList*>(control) != nullptr || dynamic_cast<moho::CMauiEdit*>(control) != nullptr ||
+      dynamic_cast<moho::CMauiScrollbar*>(control) != nullptr
+    ) {
+      return true;
+    }
+    LuaPlus::LuaObject handler;
+    LuaPlus::LuaObject wrapped;
+    control->FindScript(&handler, "HandleEvent");
+    control->FindScript(&wrapped, "oldHandleEvent");
+    return !IsWindowHandle(control) && tap_target::ActsOnAPress(handler, wrapped, plainHandler);
+  }
+
+  /** Whether `part` is `whole` or lies within it. */
+  [[nodiscard]] bool IsPartOf(
+    moho::CMauiControl* part,
+    const moho::CMauiControl* const whole
+  )
+  {
+    for (; part != nullptr; part = part->GetParent()) {
+      if (part == whole) {
+        return true;
+      }
+    }
+    return false;
+  }
+} // namespace
+
 namespace moho
 {
   bool ren_BuildGhostsPerBeat = true;
@@ -39,6 +146,111 @@ namespace moho
       &ren_BuildGhostsPerBeat
     );
   } // namespace
+
+  bool UI_PlacingBuilding() noexcept
+  {
+    return sPlacingBuilding.load();
+  }
+
+  bool UI_GamePlaying() noexcept
+  {
+    return sGamePlaying.load();
+  }
+
+  bool UI_WorldViewAt(
+    const float x,
+    const float y
+  )
+  {
+    CMauiControl* root = ResolveTopInputCaptureControl();
+    if (root == nullptr && sMainWorldView.load() != nullptr) {
+      root = sMainWorldView.load()->GetRootFrame();
+    }
+    if (root == nullptr) {
+      return false;
+    }
+    return WorldViewOf(CMauiControl::GetTopmostControl(root, x, y)) != nullptr;
+  }
+
+  bool UI_GhostWaitsAt(
+    const float x,
+    const float y
+  )
+  {
+    // The menus' Lua has no command mode to ask.
+    return sMainWorldView.load() != nullptr && IsPlacingBuilding() && UI_WorldViewAt(x, y);
+  }
+
+  bool UI_TapTarget(
+    const float x,
+    const float y,
+    const float reach,
+    const float smallSide,
+    float* const targetX,
+    float* const targetY
+  )
+  {
+    *targetX = x;
+    *targetY = y;
+    try {
+      CMauiControl* root = ResolveTopInputCaptureControl();
+      if (root == nullptr && g_UIManager != nullptr && !g_UIManager->mFrames.Empty()) {
+        root = g_UIManager->mFrames[0].get();
+      }
+      if (root == nullptr) {
+        return true;
+      }
+      const LuaPlus::LuaObject plainHandler =
+        SCR_Import(root->mLuaObj.GetActiveState(), "/lua/maui/control.lua")["Control"]["HandleEvent"];
+
+      // On the minimap, or with a command mode armed, which wants that very place, the tap clicks where it landed; so
+      // it does on what a finger can act on that is not small.
+      CMauiControl* const top = CMauiControl::GetTopmostControl(root, x, y);
+      if (CUIWorldView* const view = WorldViewOf(top)) {
+        if (view->IsMiniMap() || !CommandMode().empty()) {
+          return true;
+        }
+      } else if (top != nullptr && IsLive(top, plainHandler) && !BoxOf(top).IsSmall(smallSide)) {
+        return true;
+      }
+      tap_target::Nearest<CMauiControl> nearest(x, y, reach, smallSide);
+      for (CMauiControl* control = root; control != nullptr; control = control->DepthFirstSuccessor(root)) {
+        // Nobody aims at what cannot be seen, such as an unused panel that stands there faded out.
+        if (control->IsHidden() || control->IsHitTestDisabled() || control->GetAlpha() <= 0) {
+          continue;
+        }
+        // Its Top and Bottom only where it may be the one, as the engine's own hit test reads them (Nearest::MayWant).
+        const float left = CScriptLazyVar_float::GetValue(&control->mLeftLV);
+        const float right = CScriptLazyVar_float::GetValue(&control->mRightLV);
+        if (!nearest.MayWant(left, right)) {
+          continue;
+        }
+        const tap_target::Box box{
+          left,
+          CScriptLazyVar_float::GetValue(&control->mTopLV),
+          right,
+          CScriptLazyVar_float::GetValue(&control->mBottomLV)
+        };
+        if (nearest.Wants(box) && IsLive(control, plainHandler)) {
+          // What a press there finds has to be it or a part of it, not what lies over it.
+          const tap_target::Place pixel = box.NearestPixel(x, y);
+          if (IsPartOf(CMauiControl::GetTopmostControl(root, pixel.x, pixel.y), control)) {
+            nearest.Take(control, box);
+          }
+        }
+      }
+      if (nearest.Best() != nullptr) {
+        const tap_target::Place target = nearest.Target();
+        *targetX = target.x;
+        *targetY = target.y;
+        return true;
+      }
+      return top == nullptr || !IsWindowHandle(top);
+    } catch (const std::exception& exception) {
+      scfa::Warnf("UI_TapTarget: %s", exception.what());
+      return true;
+    }
+  }
 } // namespace moho
 
 namespace
@@ -71,19 +283,16 @@ namespace
     "bool moho.UIWorldView:ShowConvertToPatrolCursor()";
 
   /**
-   * Address: 0x0085AFE0 (FUN_0085AFE0, sub_85AFE0)
-   *
-   * What it does:
    * Converts one normalized device coordinate point into viewport pixel space
    * and floors X/Y lanes to match Lua-facing screen position semantics.
    */
-  [[nodiscard]] Wm3::Vector3f ProjectNormalizedScreenPointToViewportFloor(
-    const Wm3::Vector2f& normalizedPoint,
+  [[nodiscard]] moho::math::Vector3f ProjectNormalizedScreenPointToViewportFloor(
+    const moho::math::Vector2f& normalizedPoint,
     const float viewportWidth,
     const float viewportHeight
   ) noexcept
   {
-    Wm3::Vector3f screenPoint{};
+    moho::math::Vector3f screenPoint{};
     screenPoint.x = std::floor(((normalizedPoint.x - -1.0f) * viewportWidth) * 0.5f);
     screenPoint.y = std::floor(((-viewportHeight * (normalizedPoint.y - -1.0f)) * 0.5f) + viewportHeight);
     screenPoint.z = 0.0f;
@@ -92,11 +301,8 @@ namespace
 } // namespace
 
 // --- FAF community binary-patch addition: WorldView:SetCustomRender. No
-// `Address:` block -- this method never existed in the original 2007 binary;
-// it ships only via FA-Binary-Patches (section/DrawFunc.cpp, registered with
-// `UIRegFuncT<0x00E491E8, 0x00F8D88C>` on class "CUIWorldView"). As there: the
-// argument count error names "SetCustomRender", the flag is any Lua value taken
-// by truthiness (`lua_toboolean`), and nothing is returned.
+// As there: the argument count error names "SetCustomRender", the flag is any
+// Lua value taken by truthiness (`lua_toboolean`), and nothing is returned.
 
 int moho::cfunc_CUIWorldViewSetCustomRender(
   lua_State* const luaContext
@@ -134,7 +340,7 @@ int moho::cfunc_CUIWorldViewSetCustomRenderL(
   return 0;
 }
 
-// --- FAF community binary-patch addition: WorldView:ProjectMultiple. No `Address:`
+// --- FAF community binary-patch addition: WorldView:ProjectMultiple.
 // block -- it ships only via FA-Binary-Patches (section/WorldView.cpp, registered on
 // class "CUIWorldView"). Each vector is read as the patch's `ToVector` does: a
 // non-table is the zero vector, otherwise raw [1], [2], [3] through lua_tonumber.
@@ -166,7 +372,7 @@ int moho::cfunc_CUIWorldViewProjectMultipleL(
   lua_State* const L = state->m_state;
   moho::SCR_ExpectExactArgs(state, 2, "ProjectMultiple");
   if (!lua_istable(L, 2)) {
-    luaL_argerror(L, 2, "table expected.");
+    luaL_argerror(L, 2, "A table is expected.");
   }
 
   LuaPlus::LuaObject worldViewObject(LuaPlus::LuaStackObject(state, 1));
@@ -181,7 +387,7 @@ int moho::cfunc_CUIWorldViewProjectMultipleL(
   const GeomCamera3& view = camera->CameraGetView();
 
   const auto readVector = [L](const int index) {
-    Wm3::Vector3f vector{0.0f, 0.0f, 0.0f};
+    moho::math::Vector3f vector{0.0f, 0.0f, 0.0f};
     if (lua_istable(L, index)) {
       float* const components[3] = {&vector.x, &vector.y, &vector.z};
       for (int component = 0; component < 3; ++component) {
@@ -198,7 +404,7 @@ int moho::cfunc_CUIWorldViewProjectMultipleL(
   const int resultIndex = lua_gettop(L);
   lua_pushnil(L);
   while (lua_next(L, 2) != 0) {
-    const Wm3::Vector2f screen = view.Project(readVector(lua_gettop(L)));
+    const moho::math::Vector2f screen = view.Project(readVector(lua_gettop(L)));
     lua_pushvalue(L, -2);
     lua_newtable(L);
     lua_pushnumber(L, screen.x);
@@ -211,7 +417,7 @@ int moho::cfunc_CUIWorldViewProjectMultipleL(
   return 1;
 }
 
-// --- Engine addition (`ui_TransportPreOrders`): WorldView:IsInView(position). No `Address:`.
+// --- Added in our engine implementation (`ui_TransportPreOrders`): WorldView:IsInView(position).
 // `Project` divides by the point's depth, so a point behind the camera lands mirrored on the
 // screen; the hologram click uses this to skip points outside the camera's view volume, with the
 // same unit-sized sphere as the band-box hologram test.
@@ -253,17 +459,14 @@ int moho::cfunc_CUIWorldViewIsInViewL(
   bool inView = false;
   if (camera != nullptr) {
     const LuaPlus::LuaObject worldPointObject(LuaPlus::LuaStackObject(state, 2));
-    const Wm3::Vector3f worldPoint = SCR_FromLuaCopy<Wm3::Vector3f>(worldPointObject);
-    inView = camera->CameraGetView().solid2.Intersects(Wm3::Sphere3f(worldPoint, 1.0f));
+    const moho::math::Vector3f worldPoint = SCR_FromLuaCopy<moho::math::Vector3f>(worldPointObject);
+    inView = camera->CameraGetView().solid2.Intersects(moho::math::Sphere3f(worldPoint, 1.0f));
   }
   lua_pushboolean(state->m_state, inView ? 1 : 0);
   return 1;
 }
 
 /**
- * Address: 0x00822FA0 (FUN_00822FA0, ??0UIBuildDragger@Moho@@QAE@@Z)
- *
- * What it does:
  * Captures the current world cursor position as both start/end drag points and
  * mirrors those lanes into the world-view build-drag state.
  */
@@ -291,30 +494,15 @@ moho::UIBuildDragger::UIBuildDragger(
 }
 
 /**
- * Address: 0x008230A0 (FUN_008230A0, Moho::UIBuildDragger::ReleaseDrag)
- *
- * IDA signature:
- * void __usercall Moho::UIBuildDragger::ReleaseDrag(
- *     Moho::SMauiEventData *a1@<ebx>, Moho::UIBuildDragger *a2@<edi>);
- *
- * What it does:
- * Resolves the current left-mouse command-mode payload via
- * `CWldSession::GetLeftMouseButtonAction` (using the session-bound cursor
- * MouseInfo at +0x4B0), snapshots the rules "DRAGBUILD" entity-category set
- * locally, and tests whether the resolved blueprint's ordinal bit is set in
- * the snapshot. When the blueprint participates in DRAGBUILD, projects the
- * event's screen-space cursor onto the world surface via
- * `mCam->CameraScreenToSurface()` and, if valid, snaps `mEnd` to the surface
- * point and mirrors both drag lanes (`mStart`/`mEnd`) into the bound
- * world-view build-drag state. Shared per-tick drag-tracking helper invoked
- * by both the `DragMove` and `DragRelease` virtual override lanes.
+ * Resolves the current left-mouse command-mode payload via `CWldSession::GetLeftMouseButtonAction` (using the
+ * session-bound cursor MouseInfo), snapshots the rules "DRAGBUILD" entity-category set locally.
  */
 void moho::UIBuildDragger::ReleaseDrag(
   const moho::SMauiEventData* const eventData
 )
 {
   // Re-derive the left-mouse command mode from the session's cursor MouseInfo
-  // lane (the MouseInfo nests directly inside `CWldSession` at +0x4B0).
+  // lane (the MouseInfo nests directly inside `CWldSession`).
   CommandModeData commandMode{};
   const MouseInfo& cursorInfo = mWldSession->GetCursorInfo();
   (void)mWldSession->GetLeftMouseButtonAction(&commandMode, &cursorInfo, 0);
@@ -333,8 +521,8 @@ void moho::UIBuildDragger::ReleaseDrag(
     if (dragBuildSnapshot.ContainsBit(blueprintOrdinal)) {
       // Blueprint participates in DRAGBUILD: refresh the drag-end to the
       // current surface intersection of the event's screen-space cursor.
-      const Wm3::Vector2f mousePos(eventData->mMousePos.x, eventData->mMousePos.y);
-      const Wm3::Vector3f surfacePoint = mCam->CameraScreenToSurface(mousePos);
+      const moho::math::Vector2f mousePos(eventData->mMousePos.x, eventData->mMousePos.y);
+      const moho::math::Vector3f surfacePoint = mCam->CameraScreenToSurface(mousePos);
       if (IsValidVector3f(surfacePoint)) {
         mEnd = surfacePoint;
         mWldView->mStart = mStart;
@@ -345,17 +533,8 @@ void moho::UIBuildDragger::ReleaseDrag(
 }
 
 /**
- * Address: 0x00823BB0 (FUN_00823BB0, slot +0x04 of ??_7UIBuildDragger@Moho@@6B@)
- * Mangled: ?DragMove@UIBuildDragger@Moho@@UAEXPBUSMauiEventData@2@@Z
- *
- * IDA signature:
- * void __thiscall Moho::UIBuildDragger::DragMove(
- *     Moho::UIBuildDragger *this@<ecx>, Moho::SMauiEventData *eventData);
- *
- * What it does:
- * Forwards one drag-move tick to the shared `ReleaseDrag` helper, which
- * re-resolves the active build blueprint and snaps `mEnd` to the cursor's
- * current world-surface intersection when the blueprint is a DRAGBUILD.
+ * Forwards one drag-move tick to the shared `ReleaseDrag` helper, which re-resolves the active build blueprint and
+ * snaps `mEnd` to the cursor's current world-surface intersection when the blueprint is a DRAGBUILD.
  */
 void moho::UIBuildDragger::DragMove(
   const moho::SMauiEventData* const eventData
@@ -365,17 +544,7 @@ void moho::UIBuildDragger::DragMove(
 }
 
 /**
- * Address: 0x00823CA0 (FUN_00823CA0, slot +0x0C of ??_7UIBuildDragger@Moho@@6B@)
- * Mangled: ?OnCurrentDraggerReplaced@UIBuildDragger@Moho@@UAEXXZ
- *
- * IDA signature:
- * void __thiscall Moho::UIBuildDragger::OnCurrentDraggerReplaced(
- *     Moho::UIBuildDragger *this@<ecx>);
- *
- * What it does:
- * Drops the build dragger when a different dragger takes over. `delete this`,
- * emitted as the usual null test plus a call through vtable slot +0x00 with
- * the scalar-delete flag set.
+ * Drops the build dragger when a different dragger takes over: `delete this`.
  */
 void moho::UIBuildDragger::OnCurrentDraggerReplaced()
 {
@@ -387,9 +556,6 @@ namespace
 }
 
 /**
- * Address: 0x008529C0 (FUN_008529C0, struct_WorldView_object::struct_WorldView_object)
- *
- * What it does:
  * Initializes the world-view build-preview cache, invalid start/end vectors,
  * and empty preview mesh/material/decal state.
  */
@@ -402,20 +568,15 @@ moho::CBuildDragPreview::CBuildDragPreview()
   , mUnitPlaceMaterial()
   , mDecal(nullptr)
   , mActiveCommandMode(moho::COMMOD_None)
-  , mStart(gpg::NaN, gpg::NaN, gpg::NaN)
+  , mStart(scfa::NaN, scfa::NaN, scfa::NaN)
   , mEnd(mStart)
   , mPreviewInvalid(false)
   , mQueuedGhostsHidden(false)
 {}
 
 /**
- * Address: 0x00852B20 (FUN_00852B20, struct_WorldView_object::~struct_WorldView_object)
- *
- * What it does:
- * Clears the preview caches and the terrain decal (0x00852B46); the rest is
- * member destruction in reverse order - the preview material's release
- * (0x00852B50), the positions map (0x00852B97), then the blueprint and mesh
- * vectors (0x00852BAB, 0x00852BCF).
+ * Clears the preview caches and the terrain decal; the rest is member destruction in reverse order - the preview
+ * material's release, the positions map, then the blueprint and mesh vectors.
  */
 moho::CBuildDragPreview::~CBuildDragPreview()
 {
@@ -423,21 +584,15 @@ moho::CBuildDragPreview::~CBuildDragPreview()
 }
 
 /**
- * Address: 0x008549B0 (FUN_008549B0, struct_WorldView_object::Destroy)
- *
- * What it does:
  * Clears active build-preview mesh/blueprint caches and destroys the terrain
  * decal used by the preview lane.
  */
 void moho::CBuildDragPreview::ClearBuildPreviewCache()
 {
-  // Drain mMeshes. FUN_008555E0 is this container's own
-  // `erase(first, last)` emission -- releasing each shared control block as it
-  // goes -- so calling erase by name is what keeps that symbol referenced.
+  // Drain mMeshes.
   (void)mMeshes.erase(mMeshes.begin(), mMeshes.end());
 
-  // mBlueprints holds trivially-destructible raw pointers, so the binary
-  // collapses the live range with a single `_Mylast = _Myfirst` store.
+  // mBlueprints holds trivially-destructible raw pointers.
   mBlueprints.clear();
 
   if (mDecal != nullptr) {
@@ -462,7 +617,7 @@ std::shared_ptr<moho::MeshInstance> moho::CBuildDragPreview::CreateBuildPreviewM
 
   moho::RMeshBlueprint* const meshBlueprint = mSession->mRules->GetMeshBlueprint(blueprint->Display.MeshBlueprint);
   const float uniformScale = blueprint->Display.UniformScale;
-  const Wm3::Vector3f previewScale(uniformScale, uniformScale, uniformScale);
+  const moho::math::Vector3f previewScale(uniformScale, uniformScale, uniformScale);
 
   moho::MeshInstance* const meshInstance = moho::MeshRenderer::GetInstance()->CreateMeshInstance(
     moho::WLD_GetActiveSession()->mGameTick,
@@ -476,13 +631,8 @@ std::shared_ptr<moho::MeshInstance> moho::CBuildDragPreview::CreateBuildPreviewM
 }
 
 /**
- * Address: 0x00854130 (FUN_00854130, sub_854130)
- *
- * What it does:
  * Creates one `UnitPlace` build-preview mesh instance for a unit blueprint and
- * appends it to the preview mesh/blueprint caches. The mesh push is the
- * binary's `vector<shared_ptr<MeshInstance>>::push_back` emission
- * (FUN_00855040), a plain `push_back` here.
+ * appends it to the preview mesh/blueprint caches.
  */
 void moho::CBuildDragPreview::AppendBuildPreviewMesh(
   moho::RUnitBlueprint* const blueprint
@@ -494,9 +644,6 @@ void moho::CBuildDragPreview::AppendBuildPreviewMesh(
 }
 
 /**
- * Address: 0x008544B0 (FUN_008544B0, sub_8544B0)
- *
- * What it does:
  * Replaces one cached build-preview mesh/blueprint slot with a freshly created
  * `UnitPlace` mesh instance for the provided unit blueprint.
  */
@@ -511,24 +658,13 @@ void moho::CBuildDragPreview::ReplaceBuildPreviewMesh(
 }
 namespace
 {
-  /// 0x00853A38 / 0x00853B43: the translucent tint every queued-build ghost is
-  /// created with and stamped with (0xAARRGGBB).
+  /// The translucent tint every queued-build ghost is created with and stamped
+  /// with (0xAARRGGBB).
   constexpr std::int32_t kQueuedBuildGhostColor = static_cast<std::int32_t>(0xD800D800u);
 
   /**
-   * Inlined block from FUN_008534F0 (0x00853586..0x008536EB).
-   *
-   * What it does:
-   * Reports whether a unit under this order's own cursor is already building
-   * it. Walks the helper's cached cursor-entity weak-set - pruning tombstones
-   * as it goes, exactly as the binary does - and for every unit that has work
-   * in progress and reports `UNITSTATE_Building`, compares the front of that
-   * unit's command queue against this order.
-   *
-   * The binary reads the unit-only lanes (`mWorkProgress`, the `IUnit`
-   * sub-object) without an `IsUserUnit` check first: a mobile-build order's
-   * cursor set only ever holds units, so the static downcast below is the same
-   * assumption expressed in source.
+   * Reports whether a unit under this order's own cursor is already building it. Walks the helper's cached
+   * cursor-entity weak-set - pruning tombstones as it goes.
    */
   [[nodiscard]] bool IsQueuedBuildAlreadyUnderway(
     moho::UserCommandIssueHelper& helper
@@ -550,17 +686,14 @@ namespace
 } // namespace
 
 /**
- * Address: 0x008534F0 (FUN_008534F0, sub_8534F0)
- *
- * What it does:
  * Rebuilds the queued mobile-build ghost meshes into a fresh lane and swaps it
  * over `mPreviewPositions`; see the header for the full description.
  */
 namespace
 {
   /**
-   * Engine addition (ren_BuildGhostPrefetch): the textures of ghosts that wait for the worker, by mesh blueprint. The
-   * handles are dropped when the ghost is made, so they keep nothing loaded.
+   * Added in our engine implementation (ren_BuildGhostPrefetch): the textures of ghosts that wait for the worker, by
+   * mesh blueprint. The handles are dropped when the ghost is made, so they keep nothing loaded.
    */
   struct PendingGhostTextures
   {
@@ -607,8 +740,8 @@ void moho::CBuildDragPreview::RefreshQueuedBuildGhosts()
 {
   moho::CWldSession* const session = moho::WLD_GetActiveSession();
 
-  // Engine change: orders reach this map from the sim, once per beat, and walking every army's orders
-  // for each view of each frame was 3 % of a frame in a 12-player game.
+  // Changed in our engine implementation: orders reach this map from the sim, once per beat, and
+  // walking every army's orders for each view of each frame was 3 % of a frame in a 12-player game.
   const std::uint16_t stamp = static_cast<std::uint16_t>(
     static_cast<std::uint32_t>(session->mGameTick) * 31U +
     static_cast<std::uint32_t>(session->mCommandManager->mCommands.size())
@@ -647,9 +780,9 @@ void moho::CBuildDragPreview::RefreshQueuedBuildGhosts()
       ghost->isHidden = 0;
       refreshed[orderId] = ghost;
     } else {
-      gpg::RRef blueprintRef{};
-      blueprintRef = gpg::MakeRRef<moho::REntityBlueprint>(helper->mConstantData.blueprint);
-      const gpg::RRef unitBlueprintRef = gpg::REF_UpcastPtr(blueprintRef, moho::RUnitBlueprint::StaticGetClass());
+      scfa::RRef blueprintRef{};
+      blueprintRef = scfa::MakeRRef<moho::REntityBlueprint>(helper->mConstantData.blueprint);
+      const scfa::RRef unitBlueprintRef = scfa::REF_UpcastPtr(blueprintRef, moho::RUnitBlueprint::StaticGetClass());
       if (unitBlueprintRef.mObj == nullptr) {
         continue;
       }
@@ -685,7 +818,7 @@ void moho::CBuildDragPreview::RefreshQueuedBuildGhosts()
       );
 
       const float uniformScale = unitBlueprint->Display.UniformScale;
-      const Wm3::Vector3f ghostScale(uniformScale, uniformScale, uniformScale);
+      const moho::math::Vector3f ghostScale(uniformScale, uniformScale, uniformScale);
       ghost.reset(
         moho::MeshRenderer::GetInstance()->CreateMeshInstance(
           session->mGameTick, kQueuedBuildGhostColor, meshBlueprint, ghostScale, false, ghostMaterial
@@ -699,7 +832,7 @@ void moho::CBuildDragPreview::RefreshQueuedBuildGhosts()
     // Ghosts never rotate - the stance is the identity orientation at the
     // order's own anchor, and start == end so nothing interpolates.
     moho::VTransform stance;
-    stance.orient_ = Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f);
+    stance.orient_ = moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f);
     stance.pos_ = moho::ResolveCommandIssueHelperAnchorPosition(*helper);
     ghost->SetStance(stance, stance);
   }
@@ -714,9 +847,6 @@ void moho::CBuildDragPreview::RefreshQueuedBuildGhosts()
 }
 
 /**
- * Address: 0x0040DAD0 (FUN_0040DAD0)
- *
- * What it does:
  * Initializes one build-drag stepping lane from start/end world XZ
  * coordinates, deriving normalized per-step deltas and integer step count.
  */
@@ -762,13 +892,8 @@ static void InitBuildDragStepState(
 namespace
 {
   /**
-   * The build-drag translation unit converts float->cell with `fld`/`fistp`
-   * pairs (x87 round-to-nearest-even) and then narrows through a 16-bit
-   * `movsx` - see 0x00823306 / 0x0082332C / 0x0082335E / 0x00823384 for the
-   * drag ends and 0x00823466 / 0x00823472 / 0x00823806 / 0x00823812 for the
-   * per-step positions. A plain `static_cast<int>` truncates instead of
-   * rounding, which shifts every placement on the negative half of the map, so
-   * the conversion is routed through the same round-then-narrow shape.
+   * The build-drag translation unit converts float->cell with `fld`/`fistp` pairs (x87 round-to-nearest-even) and then
+   * narrows through a 16-bit `movsx`.
    */
   [[nodiscard]] std::int16_t BuildDragCellCoord(
     const float value
@@ -777,13 +902,11 @@ namespace
     return static_cast<std::int16_t>(std::lrintf(value));
   }
 
-  /// The function-local `invalid_vec` sentinel `UIBuildDragger::DragRelease`
-  /// publishes into both world-view preview lanes (0x00823BEF sources the same
-  /// quiet NaN into x/y/z; the guard word at 0x010C7AB0 is MSVC's magic-static
-  /// machinery, which C++ provides for free).
-  [[nodiscard]] const Wm3::Vector3f& InvalidBuildDragVector() noexcept
+  /// The function-local `invalid_vec` sentinel `UIBuildDragger::DragRelease` publishes into both world-view preview
+  /// lanes (which C++ provides for free).
+  [[nodiscard]] const moho::math::Vector3f& InvalidBuildDragVector() noexcept
   {
-    static const Wm3::Vector3f sInvalid(
+    static const moho::math::Vector3f sInvalid(
       std::numeric_limits<float>::quiet_NaN(),
       std::numeric_limits<float>::quiet_NaN(),
       std::numeric_limits<float>::quiet_NaN()
@@ -793,33 +916,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00823220 (FUN_00823220, sub_823220)
- *
- * IDA signature:
- * Moho::UserEntity *__userpurge sub_823220@<eax>(
- *     Moho::UIBuildDragger *this@<edi>, Moho::SMauiEventData *eventData);
- *
- * File-static in the binary as well as here: every other member of
- * `UIBuildDragger` carries a real symbol and this address carries none, it
- * takes `this` in `edi` rather than `ecx`, and its only caller
- * (`UIBuildDragger::DragRelease`, 0x00823BE3) lives in the same translation
- * unit. The `Moho::UserEntity*` return in the IDA signature is an artefact -
- * the value left in `eax` at every exit is just the cursor of the inlined
- * `~MouseInfo` weak-unlink walk (0x00823AF9-0x00823B21), and the caller
- * overwrites `eax` at 0x00823BE8 without reading it.
- *
- * What it does:
- * Turns one finished build drag into the run of build orders it stands for.
- * Re-resolves the left-mouse command mode against a local snapshot of the
- * session cursor and bails unless it is a build mode. Snaps both drag ends
- * from footprint centre to footprint origin cells, pulls the active build
- * template, then walks the drag line one template (or skirt) extent at a time,
- * issuing `UNITCOMMAND_BuildMobile` at every step - once per template entry
- * when a template is active, once for the dragged blueprint otherwise. Only
- * the very first order of the run clears the target queue, and only when SHIFT
- * is not held. Placements that fail the range/buildability tests are still
- * issued while the session is not previewing invalid placements. Ends with a
- * single `UNITCOMMAND_None` notification covering the whole run.
+ * Turns one finished build drag into the run of build orders it stands for. Re-resolves the left-mouse command mode
+ * against a local snapshot of the session cursor and bails unless it is a build mode.
  */
 static void IssueBuildDragOrders(
   moho::UIBuildDragger* const dragger,
@@ -828,20 +926,19 @@ static void IssueBuildDragOrders(
 {
   moho::CWldSession* const session = dragger->mWldSession;
 
-  // 0x0082323B/0x00823241/0x0082324B: copy-construct a local cursor snapshot
-  // from the session's own MouseInfo lane at +0x4B0. The copy relinks the
-  // hovered-unit weak-owner chain onto the local; scope exit unlinks it (the
-  // compiler inlined that destructor at 0x00823AF9-0x00823B21).
+  // Copy-construct a local cursor snapshot from the session's own MouseInfo
+  // lane. The copy relinks the hovered-unit weak-owner chain onto the
+  // local; scope exit unlinks it.
   const moho::MouseInfo cursorSnapshot(session->GetCursorInfo());
 
-  // 0x00823262/0x00823276: only the SHIFT bit of the modifier mask survives -
-  // it turns "replace the queue" into "append to it".
+  // Only the SHIFT bit of the modifier mask survives - it turns "replace the
+  // queue" into "append to it".
   const bool appendToQueue = (eventData->mModifiers & moho::MEM_Shift) != 0;
 
   moho::CommandModeData commandMode{};
   (void)session->GetLeftMouseButtonAction(&commandMode, &cursorSnapshot, 0);
 
-  // 0x0082328D-0x0082329C: anything that is not a build mode drops out here.
+  // Anything that is not a build mode drops out here.
   if (commandMode.mMode != moho::COMMOD_Build && commandMode.mMode != moho::COMMOD_BuildAnchored) {
     return;
   }
@@ -849,8 +946,8 @@ static void IssueBuildDragOrders(
   auto* const buildBlueprint = static_cast<moho::RUnitBlueprint*>(commandMode.mBlueprint);
   const moho::SFootprint& footprint = buildBlueprint->mFootprint;
 
-  // 0x008232D4-0x00823388: both drag ends move from footprint centre to
-  // footprint origin, round to the nearest cell, and narrow to 16 bits.
+  // Both drag ends move from footprint centre to footprint origin, round to the
+  // nearest cell, and narrow to 16 bits.
   const float startX =
     static_cast<float>(BuildDragCellCoord(dragger->mStart.x - static_cast<float>(footprint.mSizeX) * 0.5f));
   const float startZ =
@@ -860,15 +957,15 @@ static void IssueBuildDragOrders(
   const float endZ =
     static_cast<float>(BuildDragCellCoord(dragger->mEnd.z - static_cast<float>(footprint.mSizeZ) * 0.5f));
 
-  // 0x0082339E: only the first order of the run may clear the target queue.
+  // Only the first order of the run may clear the target queue.
   bool hasIssuedAnyOrder = false;
 
-  // 0x008233A3: both spans are pure out-parameters - the callee writes them
+  // Both spans are pure out-parameters - the callee writes them
   // unconditionally, so the initialisers here are dead stores that keep the
   // locals from being read uninitialised in the (impossible) failure path.
   float templateSpanZ = 0.0f;
   float templateSpanX = 0.0f;
-  gpg::fastvector_n<moho::SBuildTemplateInfo, 16> templates;
+  scfa::fastvector_n<moho::SBuildTemplateInfo, 16> templates;
   (void)session->GetActiveBuildTemplate(&templateSpanZ, &templateSpanX, &templates);
 
   SBuildDragStep dragStep{};
@@ -876,40 +973,34 @@ static void IssueBuildDragOrders(
   moho::CHeightField* const heightField = session->mWldMap->mTerrainRes->GetHeightField();
 
   if (!templates.Empty()) {
-    // 0x008233D5-0x00823419: step along whichever axis the drag is longer on,
-    // one whole template extent per step.
+    // Step along whichever axis the drag is longer on, one whole template
+    // extent per step.
     const float deltaX = std::fabs(endX - startX);
     const float deltaZ = std::fabs(endZ - startZ);
     const float stepLength = (deltaX > deltaZ) ? templateSpanX : templateSpanZ;
     InitBuildDragStepState(&dragStep, stepLength, startX, startZ, endX, endZ);
 
-    while (dragStep.mStepCount > 0) { // 0x00823444 / 0x0082376C
-      // 0x00823460-0x008234B5: the step lands on a cell; the template anchors
-      // at that cell's centre.
+    while (dragStep.mStepCount > 0) {
+      // The step lands on a cell; the template anchors at that cell's centre.
       const float anchorX = static_cast<float>(BuildDragCellCoord(dragStep.mX)) + 0.5f;
       const float anchorZ = static_cast<float>(BuildDragCellCoord(dragStep.mZ)) + 0.5f;
 
-      // 0x0082347F-0x008234CC: the elevation probe walks the height field and
-      // the result is then discarded (`fstp st` at 0x008234CC) - the placement
-      // Y comes from the occupation result below.
+      // The elevation probe walks the height field and the result is then
+      // discarded - the placement Y comes from the occupation result below.
       (void)heightField->GetElevation(anchorX, anchorZ);
 
-      // By value: the binary copy-constructs a whole SBuildTemplateInfo per
-      // iteration (0x008234E0-0x00823735, four POD dwords plus the blueprint-id
-      // string) and destroys it at the bottom of the loop.
       for (const moho::SBuildTemplateInfo& entry : templates) {
         const moho::SBuildTemplateInfo templateEntry(entry);
         const float placeX = anchorX + templateEntry.mPos.x;
         const float placeZ = anchorZ + templateEntry.mPos.z;
 
-        // 0x008235A5-0x008235CF: the entry's blueprint id is filename-normalised
-        // into a scoped temporary and resolved through the rules' vtable.
+        // The entry's blueprint id is filename-normalised into a scoped
+        // temporary and resolved through the rules' vtable.
         moho::RResId entryBlueprintId{};
-        (void)gpg::STR_SetFilename(&entryBlueprintId.name, gpg::StrArg(templateEntry.mBlueprintId.c_str()));
+        (void)scfa::STR_SetFilename(&entryBlueprintId.name, scfa::StrArg(templateEntry.mBlueprintId.c_str()));
         moho::RUnitBlueprint* const entryBlueprint = session->mRules->GetUnitBlueprint(entryBlueprintId);
 
-        // 0x008235FD-0x0082364F: the payload is built before the placement test
-        // runs, exactly as the binary orders it.
+        // The payload is built before the placement test runs.
         moho::SSTICommandIssueData issueData(moho::EUnitCommandType::UNITCOMMAND_BuildMobile);
         issueData.mBlueprint = entryBlueprint;
 
@@ -917,50 +1008,45 @@ static void IssueBuildDragOrders(
         const bool placeable =
           moho::USERUNIT_CanBeBuiltAt(*session, entryBlueprint, placement, false, &occupation, nullptr);
 
-        // 0x00823664-0x00823671: an unbuildable spot is still ordered while the
-        // session is not previewing invalid placements.
+        // An unbuildable spot is still ordered while the session is not
+        // previewing invalid placements.
         if (placeable || !session->mShowInvalidBuildPlacementPreview) {
           issueData.mTarget.mPos = occupation.pos;
           issueData.mTarget.mType = moho::EAiTargetType::AITARGET_Ground;
           issueData.mTarget.mEnt = 0xF0000000u;
 
-          // 0x00823692-0x008236CF
           moho::ISSUE_Command(session->mSelection, issueData, !hasIssuedAnyOrder && !appendToQueue);
           hasIssuedAnyOrder = true;
         }
       }
 
-      // 0x0082373B-0x0082376C
       dragStep.mX += dragStep.mXStep;
       dragStep.mZ += dragStep.mZStep;
       --dragStep.mStepCount;
     }
   } else {
-    // 0x00823777-0x00823799: without a template the stride is the blueprint's
-    // larger skirt extent.
+    // Without a template the stride is the blueprint's larger skirt extent.
     const float stepLength = (buildBlueprint->Physics.SkirtSizeZ > buildBlueprint->Physics.SkirtSizeX)
       ? buildBlueprint->Physics.SkirtSizeZ
       : buildBlueprint->Physics.SkirtSizeX;
     InitBuildDragStepState(&dragStep, stepLength, startX, startZ, endX, endZ);
 
-    while (dragStep.mStepCount > 0) { // 0x008237E4 / 0x00823A02
-      // 0x00823800-0x00823879: back from footprint origin to footprint centre.
+    while (dragStep.mStepCount > 0) {
+      // Back from footprint origin to footprint centre.
       const float placeX =
         static_cast<float>(BuildDragCellCoord(dragStep.mX)) + static_cast<float>(footprint.mSizeX) * 0.5f;
       const float placeZ =
         static_cast<float>(BuildDragCellCoord(dragStep.mZ)) + static_cast<float>(footprint.mSizeZ) * 0.5f;
 
-      // 0x0082387F-0x0082389F: sampled and discarded, same as the template run.
+      // Sampled and discarded, same as the template run.
       (void)heightField->GetElevation(placeX, placeZ);
 
       moho::SSTICommandIssueData issueData(moho::EUnitCommandType::UNITCOMMAND_BuildMobile);
       issueData.mBlueprint = buildBlueprint;
 
-      // 0x008238B4-0x00823934: anchored builds must also be in range. When the
-      // range test fails the buildability test is skipped entirely, so
-      // `occupation` deliberately keeps whatever the previous step left in it -
-      // the binary relies on that when it falls through to the
-      // show-invalid path below.
+      // Anchored builds must also be in range. When the range test fails the
+      // buildability test is skipped entirely, so `occupation` deliberately
+      // keeps whatever the previous step left in it.
       const moho::SCoordsVec2 placement{placeX, placeZ};
       bool placeable = true;
       if (commandMode.mMode == moho::COMMOD_BuildAnchored) {
@@ -979,40 +1065,25 @@ static void IssueBuildDragOrders(
         hasIssuedAnyOrder = true;
       }
 
-      // 0x008239D5-0x00823A02
       dragStep.mX += dragStep.mXStep;
       dragStep.mZ += dragStep.mZStep;
       --dragStep.mStepCount;
     }
   }
 
-  // 0x00823A08-0x00823A4A: one terminal notification for the whole run.
+  // One terminal notification for the whole run.
   {
     const moho::SSTICommandIssueData runCompleteData(moho::EUnitCommandType::UNITCOMMAND_None);
     moho::UI_OnCommandIssued(session->mSelection, runCompleteData, !appendToQueue);
   }
 
-  // 0x00823A4F-0x00823A93: destroy every entry's blueprint-id string and drop
-  // any spilled heap storage. `templates` is a local `gpg::fastvector_n<
-  // SBuildTemplateInfo, 16>`; its own destructor does this at scope exit.
+  // Destroy every entry's blueprint-id string and drop any spilled heap
+  // storage. `templates` is a local
+  // `scfa::fastvector_n< SBuildTemplateInfo, 16>`; its own destructor does this
+  // at scope exit.
 }
 
-/**
- * Address: 0x00823BD0 (FUN_00823BD0, slot +0x08 of ??_7UIBuildDragger@Moho@@6B@)
- * Mangled: ?DragRelease@UIBuildDragger@Moho@@UAEXPBUSMauiEventData@2@@Z
- *
- * IDA signature:
- * void __thiscall Moho::UIBuildDragger::DragRelease(
- *     Moho::UIBuildDragger *this@<ecx>, Moho::SMauiEventData *eventData);
- *
- * What it does:
- * Ends the build drag: one last `ReleaseDrag` snap of `mEnd` (0x00823BDD),
- * the whole run of build orders (0x00823BE3), then both bound world-view
- * preview lanes reset to the invalid-vector sentinel so the preview stops
- * drawing (`mWldView->mStart` at +0x44..+0x4C, 0x00823C48/0x00823C55/
- * 0x00823C62; `mWldView->mEnd` at +0x50..+0x58, 0x00823C6F/0x00823C7C/
- * 0x00823C89), and finally `delete this` through slot +0x00 (0x00823C8E).
- */
+/** Ends the build drag: one last `ReleaseDrag` snap of `mEnd`, the whole run of build orders. */
 void moho::UIBuildDragger::DragRelease(
   const moho::SMauiEventData* const eventData
 )
@@ -1020,7 +1091,7 @@ void moho::UIBuildDragger::DragRelease(
   ReleaseDrag(eventData);
   IssueBuildDragOrders(this, eventData);
 
-  const Wm3::Vector3f& invalid = InvalidBuildDragVector();
+  const moho::math::Vector3f& invalid = InvalidBuildDragVector();
   mWldView->mStart = invalid;
   mWldView->mEnd = invalid;
 
@@ -1028,9 +1099,22 @@ void moho::UIBuildDragger::DragRelease(
 }
 
 /**
- * Address: 0x00822F60 (FUN_00822F60)
- *
- * What it does:
+ * Added in our engine implementation (issue #480): a finger gave up the line of buildings it was drawing. A dragger's
+ * own end leaves the preview to its release.
+ */
+void moho::UI_CancelBuildDrag()
+{
+  UIBuildDragger* const dragger = dynamic_cast<UIBuildDragger*>(func_GetCurrentDragger());
+  if (dragger == nullptr) {
+    return;
+  }
+  const moho::math::Vector3f& invalid = InvalidBuildDragVector();
+  dragger->mWldView->mStart = invalid;
+  dragger->mWldView->mEnd = invalid;
+  func_PostDragger(nullptr, nullptr, nullptr);
+}
+
+/**
  * Thin forwarding lane that adapts drag-step initializer arguments and
  * returns the same state pointer.
  */
@@ -1048,9 +1132,6 @@ static SBuildDragStep* InitBuildDragStepStateAndReturnState(
 }
 
 /**
- * Address: 0x00852C10 (FUN_00852C10, sub_852C10)
- *
- * What it does:
  * Drives the build-drag preview for one frame; see the header for the full
  * description.
  */
@@ -1086,8 +1167,8 @@ void moho::CBuildDragPreview::UpdateDragPreview()
 
   // An invalid drag start means "no drag yet" - the preview collapses onto the
   // cursor cell.
-  Wm3::Vector3f dragStart = mStart;
-  Wm3::Vector3f dragEnd = mEnd;
+  moho::math::Vector3f dragStart = mStart;
+  moho::math::Vector3f dragEnd = mEnd;
   if (!moho::IsValidVector3f(dragStart)) {
     dragStart = mode.mMouseDragStart.mMouseWorldPos;
     dragEnd = dragStart;
@@ -1101,7 +1182,7 @@ void moho::CBuildDragPreview::UpdateDragPreview()
   mPreviewInvalid = false;
 
   const moho::STIMap* const map = mSession->GetSTIMap();
-  const gpg::Rect2i playable = map->mPlayableRect;
+  const scfa::Rect2i playable = map->mPlayableRect;
   const moho::SFootprint& footprint = buildBlueprint->mFootprint;
   const moho::SOCellPos startCell = footprint.ToCellPos(dragStart);
   const moho::SOCellPos endCell = footprint.ToCellPos(dragEnd);
@@ -1111,7 +1192,7 @@ void moho::CBuildDragPreview::UpdateDragPreview()
 
   float templateSpanZ = 0.0f;
   float templateSpanX = 0.0f;
-  gpg::fastvector_n<moho::SBuildTemplateInfo, 16> buildTemplate{};
+  scfa::fastvector_n<moho::SBuildTemplateInfo, 16> buildTemplate{};
   (void)mSession->GetActiveBuildTemplate(&templateSpanZ, &templateSpanX, &buildTemplate);
 
   // Whichever axis the drag runs along picks the stamp pitch.
@@ -1157,17 +1238,16 @@ void moho::CBuildDragPreview::UpdateDragPreview()
       };
       // A template stamp is placed relative to a plain 1x1 cell origin; each
       // entry carries its own offset and its own blueprint.
-      const Wm3::Vector3f stampOrigin = moho::COORDS_ToWorldPos(map, cell, moho::LAYER_None, 1, 1);
+      const moho::math::Vector3f stampOrigin = moho::COORDS_ToWorldPos(map, cell, moho::LAYER_None, 1, 1);
 
       for (const moho::SBuildTemplateInfo& entry : buildTemplate) {
-        const Wm3::Vector3f entryPosition{
+        const moho::math::Vector3f entryPosition{
           stampOrigin.x + entry.mPos.x, stampOrigin.y + entry.mPos.y, stampOrigin.z + entry.mPos.z
         };
 
-        // `RResId` is a bare `fa::string` wrapper, which is why the binary
-        // hands the canonicalised path buffer straight to the rules lookup.
+        // `RResId` is a bare `fa::string` wrapper.
         moho::RResId blueprintPath;
-        (void)gpg::STR_InitFilename(&blueprintPath.name, entry.mBlueprintId.c_str());
+        (void)scfa::STR_InitFilename(&blueprintPath.name, entry.mBlueprintId.c_str());
         auto* const entryBlueprint = mSession->mRules->GetUnitBlueprint(blueprintPath);
 
         const auto cellX = static_cast<std::int32_t>(entryPosition.x);
@@ -1177,8 +1257,8 @@ void moho::CBuildDragPreview::UpdateDragPreview()
         }
 
         moho::VTransform stance;
-        stance.orient_ = Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f);
-        stance.pos_ = Wm3::Vector3f(0.0f, 0.0f, 0.0f);
+        stance.orient_ = moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f);
+        stance.pos_ = moho::math::Vector3f(0.0f, 0.0f, 0.0f);
         const std::uint32_t previewColor =
           moho::EvaluateBuildTemplatePlacementPreview(entryPosition, entryBlueprint, *mSession, stance);
 
@@ -1208,7 +1288,7 @@ void moho::CBuildDragPreview::UpdateDragPreview()
         static_cast<std::int16_t>(static_cast<std::int32_t>(step.mX)),
         static_cast<std::int16_t>(static_cast<std::int32_t>(step.mZ))
       };
-      const Wm3::Vector3f cellPosition = moho::COORDS_ToWorldPos(
+      const moho::math::Vector3f cellPosition = moho::COORDS_ToWorldPos(
         map, cell, static_cast<moho::ELayer>(footprint.mOccupancyCaps), footprint.mSizeX, footprint.mSizeZ
       );
 
@@ -1221,8 +1301,8 @@ void moho::CBuildDragPreview::UpdateDragPreview()
       }
 
       moho::VTransform stance;
-      stance.orient_ = Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f);
-      stance.pos_ = Wm3::Vector3f(0.0f, 0.0f, 0.0f);
+      stance.orient_ = moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f);
+      stance.pos_ = moho::math::Vector3f(0.0f, 0.0f, 0.0f);
       const std::uint32_t previewColor =
         moho::EvaluateCommandModeBuildPlacementPreview(mode, cellPosition, *mSession, stance);
 
@@ -1252,17 +1332,13 @@ void moho::CBuildDragPreview::UpdateDragPreview()
     mMeshes.resize(static_cast<std::size_t>(placedCount));
     mBlueprints.resize(static_cast<std::size_t>(placedCount));
   }
-  // `buildTemplate` is a local `gpg::fastvector_n<SBuildTemplateInfo, 16>`;
+  // `buildTemplate` is a local `scfa::fastvector_n<SBuildTemplateInfo, 16>`;
   // its own destructor releases every entry and any spilled heap storage.
 }
 
 /**
- * Address: 0x0086DFF0 (FUN_0086DFF0, func_ProcessMouseScrubbing)
- *
- * What it does:
- * While scrub mode is active, accumulates mouse delta into scrub lanes,
- * recenters the cursor to scrub anchor, and hides cursor texture state.
- * Engine addition: POSIX consumes SDL relative motion without recentering.
+ * While scrub mode is active, accumulates mouse delta into scrub lanes, recenters the cursor to scrub anchor, and hides
+ * cursor texture state. Added in our engine implementation: POSIX consumes SDL relative motion without recentering.
  */
 static void func_ProcessMouseScrubbing()
 {
@@ -1283,9 +1359,7 @@ static void func_ProcessMouseScrubbing()
 #else
   POINT cursorPoint{};
   ::GetCursorPos(&cursorPoint);
-  // The shipped build flips these two accumulations from `add` to `sub` by
-  // rewriting the instructions at 0x0086E01F / 0x0086E027; carry that choice
-  // as a sign instead. See UI_SetInvertMidMouseScrub.
+  // See UI_SetInvertMidMouseScrub.
   const LONG scrubSign = sInvertMidMouseScrub ? -1 : 1;
   sMouseScrubDelta.x += scrubSign * (cursorPoint.x - sMouseScrubLanded.x);
   sMouseScrubDelta.y += scrubSign * (cursorPoint.y - sMouseScrubLanded.y);
@@ -1298,13 +1372,8 @@ static void func_ProcessMouseScrubbing()
 }
 
 /**
- * Address: 0x0086E270 (FUN_0086E270, ??0CMiniMapDragger@Moho@@QAE@@Z)
- *
- * What it does:
- * Initializes one minimap dragger and copies its camera-name lane from the
- * incoming string payload. The string arrives by value (`retn 20h` == the
- * 4-byte `this` plus the 0x1C-byte `std::string`), which is why the sole call
- * site copy-constructs a temporary before the call (0x00870DB5).
+ * Initializes one minimap dragger and copies its camera-name lane from the incoming string payload, which arrives by
+ * value.
  */
 CMiniMapDragger::CMiniMapDragger(
   fa::string cameraName
@@ -1315,10 +1384,6 @@ CMiniMapDragger::CMiniMapDragger(
 }
 
 /**
- * Address: 0x0086E2F0 (FUN_0086E2F0, Moho::CMiniMapDragger::DragMove)
- * Slot: +0x04
- *
- * What it does:
  * Updates world-session cursor screen lanes from incoming Maui event coords
  * and retargets the named minimap camera to the current cursor world point.
  */
@@ -1351,10 +1416,6 @@ void CMiniMapDragger::DragMove(
 }
 
 /**
- * Address: 0x0086E3F0 (FUN_0086E3F0, Moho::CMiniMapDragger::DragRelease)
- * Slot: +0x08
- *
- * What it does:
  * Destroys this minimap dragger instance.
  */
 void CMiniMapDragger::DragRelease(
@@ -1365,10 +1426,6 @@ void CMiniMapDragger::DragRelease(
 }
 
 /**
- * Address: 0x0086E3E0 (FUN_0086E3E0, Moho::CMiniMapDragger::DragCancel)
- * Slot: +0x0C
- *
- * What it does:
  * Destroys this minimap dragger instance.
  */
 void CMiniMapDragger::OnCurrentDraggerReplaced()
@@ -1377,12 +1434,8 @@ void CMiniMapDragger::OnCurrentDraggerReplaced()
 }
 
 /**
- * Address: 0x00823CB0 (FUN_00823CB0, func_NewUIBuildDragger)
- *
- * What it does:
- * Allocates one UIBuildDragger, runs its constructor with session/world-view/
- * camera lanes, then posts the dragger; on allocation failure it posts a null
- * dragger lane.
+ * Allocates one UIBuildDragger, runs its constructor with session/world-view/ camera lanes, then posts the dragger; on
+ * allocation failure it posts a null dragger lane.
  */
 static void func_NewUIBuildDragger(
   moho::CMauiFrame* const originFrame,
@@ -1403,25 +1456,8 @@ static void func_NewUIBuildDragger(
 }
 
 /**
- * Address: 0x008242B0 (FUN_008242B0, func_NewCommandDragger)
- *
- * IDA signature:
- * int __usercall func_NewCommandDragger@<eax>(
- *     Moho::CMauiFrame *a1@<edi>, Moho::CWldSession *a2,
- *     Moho::SMauiEventData *a3, Moho::CameraImpl *a4, int isDragger);
- *
- * What it does:
- * Allocates one `UICommandDragger` (`push 1Ch` at 0x008242C7 - the class's own
- * 0x1C bytes), constructs it over the session/camera/dragged-command triple and
- * posts it as the world view's active dragger. On allocation failure the
- * constructor is skipped (`xor eax, eax` at 0x008242F8) and a null dragger is
- * posted, exactly as the sibling build-drag and selection-drag factories do.
- *
- * Invocation: sole caller is `Moho::CUIWorldView::HandleEvent` (0x008704B0),
- * from the `COMMOD_Reclaim` arm of the left-button-press command-mode switch
- * (call site 0x00870EBB). That parent is recovered further down this file and
- * calls this helper by name, as it does the three siblings around it
- * (`func_NewUIBuildDragger`, `NewSelectionDragger`, `func_StartMouseScrubbing`).
+ * Allocates one `UICommandDragger`, constructs it over the session/camera/dragged-command
+ * triple and posts it as the world view's active dragger.
  */
 static void func_NewCommandDragger(
   moho::CMauiFrame* const originFrame,
@@ -1443,44 +1479,8 @@ static void func_NewCommandDragger(
 }
 
 /**
- * Address: 0x00865880 (FUN_00865880)
- * Decompiler placeholder name: `func_NewSelectionDragger2D` - misleading.
- * Despite the name, this allocates a `SelectionDragger3D` on the
- * `Moho::ui_DragSelect2D == false` path: that branch's sole callee is
- * `Moho::SelectionDragger3D::SelectionDragger3D` (0x008640F0, see
- * `SelectionDragger.cpp`), not a second `SelectionDragger2D` construction.
- * Recovered here as a behavior-first free-function name instead.
- *
- * IDA signature:
- * Moho::SelectionDragger2D *__usercall func_NewSelectionDragger2D@<eax>(
- *     Moho::CWldSession *edx0@<edx>, Moho::CMauiFrame *a1,
- *     struct Moho::SMauiEventData *a3);
- * (The `Moho::SelectionDragger2D*` return type in that signature is the
- * decompiler's own imprecise type inference - the `ui_DragSelect2D == false`
- * path returns a `SelectionDragger3D*` through the same slot, so the real
- * common return type is `IMauiDragger*`, which is what both branches
- * construct a subclass of.)
- *
- * What it does:
- * Allocates either a `SelectionDragger2D` (screen-space rubber-band) or a
- * `SelectionDragger3D` (world-space volume, highlighted with terrain decals)
- * depending on `Moho::ui_DragSelect2D`, constructs it with the supplied
- * camera/session, then posts it as the world view's active dragger through
- * `func_PostDragger`. Posts a null dragger on allocation failure (matching
- * the binary's `xor eax, eax` fallthrough on both branches).
- *
- * Invocation: sole caller is `Moho::CUIWorldView::HandleEvent` (0x008704B0),
- * recovered further down this file, which calls it by name from the
- * `COMMOD_Move` non-minimap arm of its left-button-press command switch and
- * then binds the returned dragger into `CUIWorldView::mSelectionDragger`.
- * The disassembly at 0x00870E0C-0x00870E23 resolves the
- * call's arguments from the world view's own fields: `camera` from
- * `CUIWorldView::mCamera` (+0x120, the raw pointer
- * value the constructor chain stores verbatim into `SelectionDragger::mCam`
- * with no dereference in between), `session` from
- * `CUIWorldView::mWldSession` (+0x208), and `originFrame` from
- * `CMauiControl::mRootFrame` (+0xFC); `eventData` is `HandleEvent`'s own event
- * argument forwarded through unchanged.
+ * Despite the name, this allocates a `SelectionDragger3D` on the `moho::ui_DragSelect2D == false` path: that branch's
+ * sole callee is `moho::SelectionDragger3D::SelectionDragger3D` (see `SelectionDragger.cpp`).
  */
 static moho::ISelectionDragger* NewSelectionDragger(
   moho::CameraImpl* const camera,
@@ -1510,9 +1510,6 @@ static moho::ISelectionDragger* NewSelectionDragger(
 }
 
 /**
- * Address: 0x00873170 (FUN_00873170, cfunc_CUIWorldViewSetCartographic)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewSetCartographicL`.
  */
@@ -1524,9 +1521,6 @@ int moho::cfunc_CUIWorldViewSetCartographic(
 }
 
 /**
- * Address: 0x00873190 (FUN_00873190, func_CUIWorldViewSetCartographic_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:SetCartographic(bool)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewSetCartographic_LuaFuncDef()
@@ -1543,9 +1537,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewSetCartographic_LuaFuncDef()
 }
 
 /**
- * Address: 0x008731F0 (FUN_008731F0, cfunc_CUIWorldViewSetCartographicL)
- *
- * What it does:
  * Updates one world-view orthographic/cartographic render mode flag.
  */
 int moho::cfunc_CUIWorldViewSetCartographicL(
@@ -1562,9 +1553,6 @@ int moho::cfunc_CUIWorldViewSetCartographicL(
 }
 
 /**
- * Address: 0x008732C0 (FUN_008732C0, cfunc_CUIWorldViewIsCartographic)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewIsCartographicL`.
  */
@@ -1576,9 +1564,6 @@ int moho::cfunc_CUIWorldViewIsCartographic(
 }
 
 /**
- * Address: 0x008732E0 (FUN_008732E0, func_CUIWorldViewIsCartographic_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:IsCartographic()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewIsCartographic_LuaFuncDef()
@@ -1595,9 +1580,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewIsCartographic_LuaFuncDef()
 }
 
 /**
- * Address: 0x00873340 (FUN_00873340, cfunc_CUIWorldViewIsCartographicL)
- *
- * What it does:
  * Returns whether one world-view currently renders in orthographic mode.
  */
 int moho::cfunc_CUIWorldViewIsCartographicL(
@@ -1614,9 +1596,6 @@ int moho::cfunc_CUIWorldViewIsCartographicL(
 }
 
 /**
- * Address: 0x00873410 (FUN_00873410, cfunc_CUIWorldViewEnableResourceRendering)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewEnableResourceRenderingL`.
  */
@@ -1628,9 +1607,6 @@ int moho::cfunc_CUIWorldViewEnableResourceRendering(
 }
 
 /**
- * Address: 0x00873430 (FUN_00873430, func_CUIWorldViewEnableResourceRendering_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:EnableResourceRendering(bool)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewEnableResourceRendering_LuaFuncDef()
@@ -1647,9 +1623,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewEnableResourceRendering_LuaFuncDef
 }
 
 /**
- * Address: 0x00873490 (FUN_00873490, cfunc_CUIWorldViewEnableResourceRenderingL)
- *
- * What it does:
  * Updates one world-view resource-rendering enable flag.
  */
 int moho::cfunc_CUIWorldViewEnableResourceRenderingL(
@@ -1667,9 +1640,6 @@ int moho::cfunc_CUIWorldViewEnableResourceRenderingL(
 }
 
 /**
- * Address: 0x00873550 (FUN_00873550, cfunc_CUIWorldViewIsResourceRenderingEnabled)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewIsResourceRenderingEnabledL`.
  */
@@ -1681,9 +1651,6 @@ int moho::cfunc_CUIWorldViewIsResourceRenderingEnabled(
 }
 
 /**
- * Address: 0x00873570 (FUN_00873570, func_CUIWorldViewIsResourceRenderingEnabled_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:IsResourceRenderingEnabled()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewIsResourceRenderingEnabled_LuaFuncDef()
@@ -1700,9 +1667,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewIsResourceRenderingEnabled_LuaFunc
 }
 
 /**
- * Address: 0x008735D0 (FUN_008735D0, cfunc_CUIWorldViewIsResourceRenderingEnabledL)
- *
- * What it does:
  * Returns whether one world-view has resource rendering enabled.
  */
 int moho::cfunc_CUIWorldViewIsResourceRenderingEnabledL(
@@ -1719,9 +1683,6 @@ int moho::cfunc_CUIWorldViewIsResourceRenderingEnabledL(
 }
 
 /**
- * Address: 0x008725B0 (FUN_008725B0, cfunc_CUIWorldViewZoomScale)
- *
- * What it does:
  * Unwraps the raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewZoomScaleL`.
  */
@@ -1733,9 +1694,6 @@ int moho::cfunc_CUIWorldViewZoomScale(
 }
 
 /**
- * Address: 0x008725D0 (FUN_008725D0, func_CUIWorldViewZoomScale_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:ZoomScale(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewZoomScale_LuaFuncDef()
@@ -1752,9 +1710,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewZoomScale_LuaFuncDef()
 }
 
 /**
- * Address: 0x00872630 (FUN_00872630, cfunc_CUIWorldViewZoomScaleL)
- *
- * What it does:
  * Reads `CUIWorldView:ZoomScale` Lua args and forwards anchor and wheel
  * zoom lanes into the active world-view camera.
  */
@@ -1782,7 +1737,7 @@ int moho::cfunc_CUIWorldViewZoomScaleL(
       LuaPlus::LuaStackObject::TypeError(&xArg, "number");
     }
     float zoomAnchor[2] = {static_cast<float>(lua_tonumber(state->m_state, 2)), y};
-    camera->CameraSetPivot(Wm3::Vector2f(zoomAnchor[0], zoomAnchor[1]));
+    camera->CameraSetPivot(moho::math::Vector2f(zoomAnchor[0], zoomAnchor[1]));
 
     moho::CameraImpl* const wheelCamera = worldView->GetCamera();
     LuaPlus::LuaStackObject wheelDeltaArg(state, 5);
@@ -1803,9 +1758,6 @@ int moho::cfunc_CUIWorldViewZoomScaleL(
 }
 
 /**
- * Address: 0x00872C60 (FUN_00872C60, cfunc_UnProject)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnProjectL`.
  */
 int moho::cfunc_UnProject(
@@ -1816,9 +1768,6 @@ int moho::cfunc_UnProject(
 }
 
 /**
- * Address: 0x00872C80 (FUN_00872C80, func_UnProject_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `UnProject(self, screenPos)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_UnProject_LuaFuncDef()
@@ -1830,9 +1779,6 @@ moho::CScrLuaInitForm* moho::func_UnProject_LuaFuncDef()
 }
 
 /**
- * Address: 0x00872CE0 (FUN_00872CE0, cfunc_UnProjectL)
- *
- * What it does:
  * Resolves one world-view camera and converts a screen-space `Vector2` into
  * a world-space `Vector3` surface point.
  */
@@ -1847,18 +1793,15 @@ int moho::cfunc_UnProjectL(
   moho::CameraImpl* const camera = worldView->GetCamera();
 
   const LuaPlus::LuaObject screenPointObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vector2f screenPoint = SCR_FromLuaCopy<Wm3::Vector2f>(screenPointObject);
+  const moho::math::Vector2f screenPoint = SCR_FromLuaCopy<moho::math::Vector2f>(screenPointObject);
 
-  const Wm3::Vector3f worldPoint = camera->CameraScreenToSurface(screenPoint);
-  LuaPlus::LuaObject worldPointObject = SCR_ToLua<Wm3::Vector3f>(state, worldPoint);
+  const moho::math::Vector3f worldPoint = camera->CameraScreenToSurface(screenPoint);
+  LuaPlus::LuaObject worldPointObject = SCR_ToLua<moho::math::Vector3f>(state, worldPoint);
   worldPointObject.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x00872E20 (FUN_00872E20, cfunc_CUIWorldViewProject)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewProjectL`.
  */
@@ -1870,9 +1813,6 @@ int moho::cfunc_CUIWorldViewProject(
 }
 
 /**
- * Address: 0x00872E40 (FUN_00872E40, func_CUIWorldViewProject_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:Project(self, worldPos)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewProject_LuaFuncDef()
@@ -1889,9 +1829,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewProject_LuaFuncDef()
 }
 
 /**
- * Address: 0x00872EA0 (FUN_00872EA0, cfunc_CUIWorldViewProjectL)
- *
- * What it does:
  * Projects one world-space `Vector3` into world-view control-space
  * coordinates and returns one `Vector2` (or nil when camera is absent).
  */
@@ -1911,13 +1848,13 @@ int moho::cfunc_CUIWorldViewProjectL(
   }
 
   const LuaPlus::LuaObject worldPointObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vector3f worldPoint = SCR_FromLuaCopy<Wm3::Vector3f>(worldPointObject);
+  const moho::math::Vector3f worldPoint = SCR_FromLuaCopy<moho::math::Vector3f>(worldPointObject);
 
   const float height = CScriptLazyVar_float::GetValue(&worldView->mHeightLV);
   const float width = CScriptLazyVar_float::GetValue(&worldView->mWidthLV);
 
-  const Wm3::Vector2f projectedPoint = camera->CameraGetView().Project(worldPoint, 0.0f, width, height, 0.0f);
-  LuaPlus::LuaObject projectedPointObject = SCR_ToLua<Wm3::Vector2f>(state, projectedPoint);
+  const moho::math::Vector2f projectedPoint = camera->CameraGetView().Project(worldPoint, 0.0f, width, height, 0.0f);
+  LuaPlus::LuaObject projectedPointObject = SCR_ToLua<moho::math::Vector2f>(state, projectedPoint);
   projectedPointObject.PushStack(state);
   return 1;
 }
@@ -1928,13 +1865,8 @@ namespace
 }
 
 /**
- * Address: 0x0086E480 (FUN_0086E480, Moho::CUIWorldView::CUIWorldView)
- *
- * What it does:
- * Constructs a world-view UI control: the CMauiControl base, the members (two
- * command-mode blocks and the build-drag preview among them), the camera,
- * optional world-camera/minimap promotion, viewport registration, then reads
- * WorldViewParams from /lua/ui/controls/worldview.lua.
+ * Constructs a world-view UI control: the CMauiControl base, the members (two command-mode blocks and the build-drag
+ * preview among them), the camera, optional world-camera/minimap promotion, viewport registration.
  */
 moho::CUIWorldView::CUIWorldView(
   LuaPlus::LuaObject* const luaObj,
@@ -1947,20 +1879,15 @@ moho::CUIWorldView::CUIWorldView(
   : CMauiControl(luaObj, parent, fa::string("World View"))
   , mIsMiniMap(isMiniMap)
   , mWorldViewDepth(depth)
-  , mWldSession(moho::WLD_GetActiveSession()) // 0x0086E6A8 reads the global sWldSession
+  , mWldSession(moho::WLD_GetActiveSession())
   , mCameraTrack(cameraTrack)
 {
-  // The +0x11C vtable is written twice (0x0086E4DF the plain
-  // ??_7IRenderWorldView@Moho@@6B@, then 0x0086E4EF this class's own
-  // ??_7CUIWorldView@Moho@@6BIRenderWorldView@Moho@@@): the interface base,
-  // then this class. Every member is constructed by then, with the values the
-  // stores at 0x0086E4F9..0x0086E742 write.
   SetDebugName(fa::string(name));
 
   moho::STIMap* const map = mWldSession->mWldMap->mTerrainRes->mMap;
   LuaPlus::LuaState* const activeState = luaObj->GetActiveState();
   moho::RCamManager* const camManager = moho::CAM_GetManager();
-  mCamera.reset(camManager->CreateCamera(gpg::StrArg(name), *map, activeState));
+  mCamera.reset(camManager->CreateCamera(scfa::StrArg(name), *map, activeState));
 
   if (_stricmp(name, "WorldCamera") == 0) {
     moho::func_SetWorldCamera(mCamera.get());
@@ -1971,13 +1898,13 @@ moho::CUIWorldView::CUIWorldView(
     mCamera->CanShake(false);
   }
 
-  // The root frame's `mTargetHead` (+0x130) picks the viewport head.
+  // The root frame's `mTargetHead` picks the viewport head.
   moho::ren_Viewport->AddWorldView(this, static_cast<moho::CMauiFrame*>(mRootFrame)->mTargetHead, mWorldViewDepth);
 
   mNeedsFrameUpdate = true;
 
   LuaPlus::LuaObject module =
-    moho::SCR_Import(moho::g_UIManager->mLuaState, gpg::StrArg("/lua/ui/controls/worldview.lua"));
+    moho::SCR_Import(moho::g_UIManager->mLuaState, scfa::StrArg("/lua/ui/controls/worldview.lua"));
   if (!module.IsNil()) {
     LuaPlus::LuaObject params = module["WorldViewParams"];
     if (params.IsTable()) {
@@ -1994,59 +1921,37 @@ moho::CUIWorldView::CUIWorldView(
   }
 }
 
-gpg::RType* moho::CUIWorldView::sType = nullptr;
+scfa::RType* moho::CUIWorldView::sType = nullptr;
 
 /**
- * Address: 0x0086DB70 (FUN_0086DB70, Moho::CUIWorldView::StaticGetClass)
- *
- * What it does:
  * Returns the cached reflection type for `CUIWorldView`, resolving it through
  * RTTI on first use.
  */
-gpg::RType* moho::CUIWorldView::StaticGetClass()
+scfa::RType* moho::CUIWorldView::StaticGetClass()
 {
   if (sType == nullptr) {
-    sType = gpg::LookupRType(typeid(CUIWorldView));
+    sType = scfa::LookupRType(typeid(CUIWorldView));
   }
   return sType;
 }
 
-/**
- * Address: 0x0086DB70 (FUN_0086DB70, Moho::CUIWorldView::GetClass)
- *
- * VFTable SLOT: 0
- */
-gpg::RType* moho::CUIWorldView::GetClass() const
+scfa::RType* moho::CUIWorldView::GetClass() const
 {
   return StaticGetClass();
 }
 
 /**
- * Address: 0x0086DB90 (FUN_0086DB90, Moho::CUIWorldView::GetDerivedObjectRef)
- *
- * VFTable SLOT: 1
- *
- * What it does:
  * Builds the reflected reference the Lua bridge upcasts from - this pointer
  * plus the type the slot above resolves.
  */
-gpg::RRef moho::CUIWorldView::GetDerivedObjectRef()
+scfa::RRef moho::CUIWorldView::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }
 
 /**
- * Address: 0x0086EA40 (FUN_0086EA40, Moho::CUIWorldView::~CUIWorldView)
- * Deleting dtor: 0x0086EA20 (FUN_0086EA20, Moho::CUIWorldView::dtr)
- *
- * What it does:
- * Cancels any dragger still held and takes this view out of the global
- * viewport. Everything after that is member destruction, in reverse
- * declaration order: the selection-dragger link (0x0086EAB8), the camera-track
- * name (0x0086EADE), the build-drag preview (0x0086EB18), the command-graph
- * reference (0x0086EB22), both command-mode blocks (0x0086EB5C/0x0086EB67) and
- * last the camera (0x0086EB71); then the interface vtable restore (0x0086EB85)
- * and `~CMauiControl` (0x0086EB94).
+ * Cancels any dragger still held and takes this view out of the global viewport. Everything after that is member
+ * destruction, in reverse declaration order: the selection-dragger link, the camera-track name, the build-drag preview.
  */
 moho::CUIWorldView::~CUIWorldView()
 {
@@ -2059,12 +1964,17 @@ moho::CUIWorldView::~CUIWorldView()
   }
 
   ren_Viewport->RemoveWorldView(this);
+
+  // Added in our engine implementation (issue #480): a game that ended leaves no frame to say so
+  // (UI_PlacingBuilding).
+  sPlacingBuilding.store(false);
+  if (sMainWorldView == this) {
+    sMainWorldView = nullptr;
+    sGamePlaying.store(false);
+  }
 }
 
 /**
- * Address: 0x00871710 (FUN_00871710, cfunc_CUIWorldView__initL)
- *
- * What it does:
  * Lua constructor worker for CUIWorldView:__init. See header.
  */
 int moho::cfunc_CUIWorldView__initL(
@@ -2074,7 +1984,7 @@ int moho::cfunc_CUIWorldView__initL(
   const int argumentCount = lua_gettop(state->m_state);
   if (argumentCount < 4 || argumentCount > 6) {
     LuaPlus::LuaState::Error(
-      state, "%s\n  expected between %d and %d args, but got %d", kCUIWorldViewInitHelpText, 4, 6, argumentCount
+      state, "%s\n  accepts %d to %d arguments, but received %d", kCUIWorldViewInitHelpText, 4, 6, argumentCount
     );
   }
 
@@ -2086,7 +1996,7 @@ int moho::cfunc_CUIWorldView__initL(
 
   if (lua_gettop(state->m_state) == 5) {
     if (LuaPlus::LuaStackObject(state, 5).GetBoolean()) {
-      LuaPlus::LuaState::Error(state, "Minimap view must have a view to track defined");
+      LuaPlus::LuaState::Error(state, "A minimap view needs a view to follow");
       return 0;
     }
   } else if (lua_gettop(state->m_state) == 6) {
@@ -2125,9 +2035,6 @@ int moho::cfunc_CUIWorldView__initL(
 }
 
 /**
- * Address: 0x00871690 (FUN_00871690, cfunc_CUIWorldView__init)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CUIWorldView__initL`.
  */
 int moho::cfunc_CUIWorldView__init(
@@ -2138,9 +2045,6 @@ int moho::cfunc_CUIWorldView__init(
 }
 
 /**
- * Address: 0x008716B0 (FUN_008716B0, func_CUIWorldView__init_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:__init(...)` Lua constructor binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldView__init_LuaFuncDef()
@@ -2157,9 +2061,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldView__init_LuaFuncDef()
 }
 
 /**
- * Address: 0x00871A20 (FUN_00871A20, cfunc_CUIWorldViewCameraReset)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewCameraResetL`.
  */
@@ -2171,9 +2072,6 @@ int moho::cfunc_CUIWorldViewCameraReset(
 }
 
 /**
- * Address: 0x00871A40 (FUN_00871A40, func_CUIWorldViewCameraReset_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:CameraReset()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewCameraReset_LuaFuncDef()
@@ -2190,9 +2088,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewCameraReset_LuaFuncDef()
 }
 
 /**
- * Address: 0x00871AA0 (FUN_00871AA0, cfunc_CUIWorldViewCameraResetL)
- *
- * What it does:
  * Resets one world-view camera and returns the world-view Lua object.
  */
 int moho::cfunc_CUIWorldViewCameraResetL(
@@ -2212,9 +2107,6 @@ int moho::cfunc_CUIWorldViewCameraResetL(
 }
 
 /**
- * Address: 0x00871B70 (FUN_00871B70, cfunc_CUIWorldViewGetsGlobalCameraCommands)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewGetsGlobalCameraCommandsL`.
  */
@@ -2226,9 +2118,6 @@ int moho::cfunc_CUIWorldViewGetsGlobalCameraCommands(
 }
 
 /**
- * Address: 0x00871B90 (FUN_00871B90, func_CUIWorldViewGetsGlobalCameraCommands_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:GetsGlobalCameraCommands(bool)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewGetsGlobalCameraCommands_LuaFuncDef()
@@ -2245,9 +2134,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewGetsGlobalCameraCommands_LuaFuncDe
 }
 
 /**
- * Address: 0x00871BF0 (FUN_00871BF0, cfunc_CUIWorldViewGetsGlobalCameraCommandsL)
- *
- * What it does:
  * Updates one world-view global-camera-command flag and returns the
  * world-view Lua object.
  */
@@ -2269,9 +2155,6 @@ int moho::cfunc_CUIWorldViewGetsGlobalCameraCommandsL(
 }
 
 /**
- * Address: 0x00871CC0 (FUN_00871CC0, cfunc_CUIWorldViewGetRightMouseButtonOrder)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewGetRightMouseButtonOrderL`.
  */
@@ -2283,9 +2166,6 @@ int moho::cfunc_CUIWorldViewGetRightMouseButtonOrder(
 }
 
 /**
- * Address: 0x00871CE0 (FUN_00871CE0, func_CUIWorldViewGetRightMouseButtonOrder_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:GetRightMouseButtonOrder()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewGetRightMouseButtonOrder_LuaFuncDef()
@@ -2302,9 +2182,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewGetRightMouseButtonOrder_LuaFuncDe
 }
 
 /**
- * Address: 0x00871D40 (FUN_00871D40, cfunc_CUIWorldViewGetRightMouseButtonOrderL)
- *
- * What it does:
  * Resolves the active right-click action from world-session cursor context
  * and returns the order lexical token string (or nil when no order applies).
  */
@@ -2323,8 +2200,8 @@ int moho::cfunc_CUIWorldViewGetRightMouseButtonOrderL(
     (void)func_GetRightMouseButtonAction(&commandMode, &sessionCursor, 0, activeSession);
 
     if (commandMode.mMode == COMMOD_Order) {
-      gpg::RRef commandCapRef{};
-      commandCapRef = gpg::MakeRRef<moho::ERuleBPUnitCommandCaps>(&commandMode.mCommandCaps);
+      scfa::RRef commandCapRef{};
+      commandCapRef = scfa::MakeRRef<moho::ERuleBPUnitCommandCaps>(&commandMode.mCommandCaps);
       const fa::string commandLexical = commandCapRef.GetLexical();
       lua_pushstring(state->m_state, commandLexical.c_str());
       (void)lua_gettop(state->m_state);
@@ -2338,9 +2215,6 @@ int moho::cfunc_CUIWorldViewGetRightMouseButtonOrderL(
 }
 
 /**
- * Address: 0x00871EC0 (FUN_00871EC0, cfunc_CUIWorldViewHasHighlightCommand)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewHasHighlightCommandL`.
  */
@@ -2352,9 +2226,6 @@ int moho::cfunc_CUIWorldViewHasHighlightCommand(
 }
 
 /**
- * Address: 0x00871EE0 (FUN_00871EE0, func_CUIWorldViewHasHighlightCommand_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:HasHighlightCommand()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewHasHighlightCommand_LuaFuncDef()
@@ -2371,9 +2242,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewHasHighlightCommand_LuaFuncDef()
 }
 
 /**
- * Address: 0x00871F40 (FUN_00871F40, cfunc_CUIWorldViewHasHighlightCommandL)
- *
- * What it does:
  * Returns whether the active world-session cursor currently has one
  * highlight command id.
  */
@@ -2391,9 +2259,6 @@ int moho::cfunc_CUIWorldViewHasHighlightCommandL(
 }
 
 /**
- * Address: 0x00871FA0 (FUN_00871FA0, cfunc_CUIWorldShowConvertToPatrolCursor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldShowConvertToPatrolCursorL`.
  */
@@ -2405,9 +2270,6 @@ int moho::cfunc_CUIWorldShowConvertToPatrolCursor(
 }
 
 /**
- * Address: 0x00871FC0 (FUN_00871FC0, func_CUIWorldShowConvertToPatrolCursor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:ShowConvertToPatrolCursor()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldShowConvertToPatrolCursor_LuaFuncDef()
@@ -2424,9 +2286,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldShowConvertToPatrolCursor_LuaFuncDef()
 }
 
 /**
- * Address: 0x00872020 (FUN_00872020, cfunc_CUIWorldShowConvertToPatrolCursorL)
- *
- * What it does:
  * Returns one world-view flag controlling patrol-convert cursor display.
  */
 int moho::cfunc_CUIWorldShowConvertToPatrolCursorL(
@@ -2443,9 +2302,6 @@ int moho::cfunc_CUIWorldShowConvertToPatrolCursorL(
 }
 
 /**
- * Address: 0x008720E0 (FUN_008720E0, cfunc_CUIWorldViewUnlockInput)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewUnlockInputL`.
  */
@@ -2457,9 +2313,6 @@ int moho::cfunc_CUIWorldViewUnlockInput(
 }
 
 /**
- * Address: 0x00872100 (FUN_00872100, func_CUIWorldViewUnlockInput_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:UnlockInput(camera)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewUnlockInput_LuaFuncDef()
@@ -2476,9 +2329,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewUnlockInput_LuaFuncDef()
 }
 
 /**
- * Address: 0x00872160 (FUN_00872160, cfunc_CUIWorldViewUnlockInputL)
- *
- * What it does:
  * Decrements one world-view input-lock counter lane.
  */
 int moho::cfunc_CUIWorldViewUnlockInputL(
@@ -2494,9 +2344,6 @@ int moho::cfunc_CUIWorldViewUnlockInputL(
 }
 
 /**
- * Address: 0x00872200 (FUN_00872200, cfunc_CUIWorldViewLockInput)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewLockInputL`.
  */
@@ -2508,9 +2355,6 @@ int moho::cfunc_CUIWorldViewLockInput(
 }
 
 /**
- * Address: 0x00872220 (FUN_00872220, func_CUIWorldViewLockInput_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:LockInput(camera)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewLockInput_LuaFuncDef()
@@ -2527,9 +2371,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewLockInput_LuaFuncDef()
 }
 
 /**
- * Address: 0x00872280 (FUN_00872280, cfunc_CUIWorldViewLockInputL)
- *
- * What it does:
  * Increments one world-view input-lock counter lane.
  */
 int moho::cfunc_CUIWorldViewLockInputL(
@@ -2545,9 +2386,6 @@ int moho::cfunc_CUIWorldViewLockInputL(
 }
 
 /**
- * Address: 0x00872330 (FUN_00872330, cfunc_CUIWorldViewIsInputLocked)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewIsInputLockedL`.
  */
@@ -2559,9 +2397,6 @@ int moho::cfunc_CUIWorldViewIsInputLocked(
 }
 
 /**
- * Address: 0x00872350 (FUN_00872350, func_CUIWorldViewIsInputLocked_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:IsInputLocked(camera)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewIsInputLocked_LuaFuncDef()
@@ -2578,9 +2413,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewIsInputLocked_LuaFuncDef()
 }
 
 /**
- * Address: 0x008723B0 (FUN_008723B0, cfunc_CUIWorldViewIsInputLockedL)
- *
- * What it does:
  * Returns whether one world-view input-lock counter lane is positive.
  */
 int moho::cfunc_CUIWorldViewIsInputLockedL(
@@ -2597,9 +2429,6 @@ int moho::cfunc_CUIWorldViewIsInputLockedL(
 }
 
 /**
- * Address: 0x00872470 (FUN_00872470, cfunc_CUIWorldViewSetHighlightEnabled)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewSetHighlightEnabledL`.
  */
@@ -2611,9 +2440,6 @@ int moho::cfunc_CUIWorldViewSetHighlightEnabled(
 }
 
 /**
- * Address: 0x00872490 (FUN_00872490, func_CUIWorldViewSetHighlightEnabled_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUIWorldView:SetHighlightEnabled(bool)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewSetHighlightEnabled_LuaFuncDef()
@@ -2630,9 +2456,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewSetHighlightEnabled_LuaFuncDef()
 }
 
 /**
- * Address: 0x008724F0 (FUN_008724F0, cfunc_CUIWorldViewSetHighlightEnabledL)
- *
- * What it does:
  * Updates one world-view highlight-enabled boolean lane.
  */
 int moho::cfunc_CUIWorldViewSetHighlightEnabledL(
@@ -2650,15 +2473,8 @@ int moho::cfunc_CUIWorldViewSetHighlightEnabledL(
 }
 
 /**
- * Address: 0x0086EC40 (FUN_0086EC40, Moho::CUIWorldView::SetHidden)
- *
- * What it does:
- * Toggles the world view's participation in viewport rendering: forwards the
- * hidden state to the CMauiControl base, then removes (when hiding) or adds
- * (when showing) the render-world-view into the global viewport, using the
- * root-frame event handler and the view's render depth.
- *
- * VFTable SLOT: 7 (+0x1C)
+ * Toggles the world view's participation in viewport rendering: forwards the hidden state to the CMauiControl base,
+ * then removes (when hiding) or adds (when showing) the render-world-view into the global viewport.
  */
 void moho::CUIWorldView::SetHidden(
   const bool hidden
@@ -2670,19 +2486,14 @@ void moho::CUIWorldView::SetHidden(
   if (hidden) {
     ren_Viewport->RemoveWorldView(renderView);
   } else {
-    // The root frame's `mTargetHead` (+0x130) picks the viewport head.
+    // The root frame's `mTargetHead` picks the viewport head.
     ren_Viewport->AddWorldView(renderView, static_cast<CMauiFrame*>(mRootFrame)->mTargetHead, mWorldViewDepth);
   }
 }
 
 /**
- * Address: 0x0086EF40 (FUN_0086EF40, Moho::CUIWorldView::Draw)
- *
- * What it does:
  * Refreshes world-view viewport lazy-var bounds when drawing world content,
  * otherwise dispatches optional overlay draw callback state.
- *
- * VFTable SLOT: 6 (+0x18)
  */
 void moho::CUIWorldView::DoRender(
   CD3DPrimBatcher* const primBatcher,
@@ -2701,7 +2512,7 @@ void moho::CUIWorldView::DoRender(
       mCachedViewWidth = width;
       mCachedViewHeight = height;
 
-      // `mCamera` (+0x120) is the world view's own camera. This is the one
+      // `mCamera` is the world view's own camera. This is the one
       // and only place that pushes the
       // Lua-driven on-screen rect (worldview.lua resizes mLeftLV/Top/
       // Right/Bottom as part of its own layout pass) down to the camera;
@@ -2711,54 +2522,27 @@ void moho::CUIWorldView::DoRender(
       // MeshRenderer::Batch's frustum-volume query returned zero instances
       // every frame with the camera stuck at viewport width=1).
       if (moho::CameraImpl* const camera = mCamera.get(); camera != nullptr) {
-        // 0x0086EF40 passes the third and fourth lazy vars STRAIGHT THROUGH as the
-        // extent - it stores Left/Top into v11 and the +0x98/+0xAC values into v12
-        // and calls slot 3 with (v11, v12); there is no subtraction anywhere in the
-        // body. CameraSetViewport treats that second argument as a size (it derives
-        // the aspect as x/y and normalises row 1 by 1/x), so those two lanes are the
+        // CameraSetViewport treats that second argument as a size (it derives the
+        // aspect as x/y and normalises row 1 by 1/x), so those two lanes are the
         // control extent, not its right/bottom edges. The invented `right - left` /
         // `bottom - top` gave the minimap a 228x19 viewport - a sliver a few pixels
         // tall - instead of its real 253x211.
-        camera->CameraSetViewport(Wm3::Vector2f(left, top), Wm3::Vector2f(width, height));
+        camera->CameraSetViewport(moho::math::Vector2f(left, top), moho::math::Vector2f(width, height));
       }
     }
     return;
   }
 
-  // Any other pass draws the selection dragger this view posted, if it is
-  // still alive: `ISelectionDragger::Render`, vtable +0x10 (0x0086F06D).
+  // Any other pass draws the selection dragger this view posted, if it is still
+  // alive: `ISelectionDragger::Render`.
   if (ISelectionDragger* const selectionDragger = mSelectionDragger.GetObjectPtr(); selectionDragger != nullptr) {
     selectionDragger->Render(primBatcher);
   }
 }
 
-/**
- * Address: 0x0086F520 (FUN_0086F520, Moho::CUIWorldView::UpdateSelection)
- *
- * IDA signature:
- * void __stdcall Moho::CUIWorldView::UpdateSelection(
- *   Moho::CUIWorldView *this, Wm3::Vector2f *mouse);
- *
- * What it does: see the declaration.
- *
- * Recovery note (documented, bounded uncertainty): the shipped body carries
- * Hex-Rays' "local variable allocation has failed" warning; the corrupted
- * mess it produces was fixed by clearing two conflicting *user-defined*
- * split-lvar overrides already saved in this project's IDB (stale artifacts
- * of an earlier failed reconstruction pass, at stack byte-offsets 0x40 and
- * 0xD8), then re-decompiling. That repair, plus direct `.asm`
- * `calc_stkvar_struc_offset` verification of every field this comment relies
- * on, resolved the overwhelming majority of the body with confidence -
- * including the selection tie-break block, the `GetActiveBuildTemplate`
- * call arity, the `UICursorInfo::Copy` direction, and every category/army/
- * mask filter. Two narrow spots remain genuine MSVC8 stack-slot-reuse
- * artifacts that cannot be reproduced byte-for-byte in new source without
- * relying on undefined cross-object stack layout: the tail cursor-info
- * persistence below (`resultCursor`) and the extractor-snap search center,
- * both flagged at their call sites.
- */
+/** see the declaration. */
 void moho::CUIWorldView::UpdateSelection(
-  const Wm3::Vector2f& mouseScreenPos
+  const moho::math::Vector2f& mouseScreenPos
 )
 {
   MouseInfo hit;
@@ -2780,7 +2564,7 @@ void moho::CUIWorldView::UpdateSelection(
   if (raycastHitWorld) {
     const GeomCamera3& cameraView = mCamera->CameraGetView();
 
-    gpg::Rect2f selectionRect{};
+    scfa::Rect2f selectionRect{};
     selectionRect.x0 = mouseScreenPos.x - ui_SelectTolerance;
     selectionRect.x1 = mouseScreenPos.x + ui_SelectTolerance;
     selectionRect.z0 = mouseScreenPos.y - ui_SelectTolerance;
@@ -2789,7 +2573,7 @@ void moho::CUIWorldView::UpdateSelection(
 
     const float cameraZoom = mCamera->CameraGetTargetZoom();
 
-    gpg::fastvector<UserEntity*> collected;
+    scfa::fastvector<UserEntity*> collected;
     auto* const spatialDb = mWldSession->GetEntitySpatialDbStorage();
     const EEntityType volumeEntityMask =
       (cameraZoom <= 150.0f) ? static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop) : ENTITYTYPE_Unit;
@@ -2802,9 +2586,7 @@ void moho::CUIWorldView::UpdateSelection(
         continue;
       }
 
-      // SELECTABLE, or FERRYBEACON, or (not) UNTARGETABLE - matches the
-      // binary's short-circuit chain exactly (only the categories actually
-      // needed to resolve inclusion get string-constructed and tested).
+      // SELECTABLE, or FERRYBEACON, or (not) UNTARGETABLE.
       bool included = candidate->IsInCategory("SELECTABLE");
       if (!included) {
         included = candidate->IsInCategory("FERRYBEACON") || !candidate->IsInCategory("UNTARGETABLE");
@@ -2822,8 +2604,8 @@ void moho::CUIWorldView::UpdateSelection(
       }
 
       // Strategic-icon suppression bit; see CWldSession.cpp's identical
-      // `kStrategicIconEntitySuppressedMask` local constant (that pass's
-      // 0x0085BAC3 gate) for the byte-offset evidence this bit shares.
+      // `kStrategicIconEntitySuppressedMask` local constant for the byte-offset
+      // evidence this bit shares.
       constexpr std::uint32_t kStrategicIconEntitySuppressedMask = 0x20u;
       UserUnit* const candidateAsUnit = candidate->IsUserUnit();
       if (
@@ -2848,9 +2630,9 @@ void moho::CUIWorldView::UpdateSelection(
           // Tight zoom on a mobile unit: exact oriented-mesh pick test
           // against the camera's screen-point pick ray.
           const GeomLine3 pickRay = cameraView.Unproject(mouseScreenPos);
-          const Wm3::Line3f wmPickRay(pickRay.pos, pickRay.dir);
+          const moho::math::Line3f wmPickRay(pickRay.pos, pickRay.dir);
           mesh->UpdateInterpolatedFields();
-          if (!Wm3::TestLine3Box3(wmPickRay, mesh->box)) {
+          if (!moho::math::TestLine3Box3(wmPickRay, mesh->box)) {
             continue;
           }
         } else {
@@ -2882,7 +2664,7 @@ void moho::CUIWorldView::UpdateSelection(
             boxZMin = centerZ - halfZ;
           }
 
-          const Wm3::AxisAlignedBox3f selectionBounds{{boxXMin, boxYMin, boxZMin}, {boxXMax, boxYMax, boxZMax}};
+          const moho::math::AxisAlignedBox3f selectionBounds{{boxXMin, boxYMin, boxZMin}, {boxXMax, boxYMax, boxZMax}};
           if (!selectionSolid.Intersects(selectionBounds)) {
             continue;
           }
@@ -2891,8 +2673,8 @@ void moho::CUIWorldView::UpdateSelection(
 
       // Interpolation alpha reads the still-zero (from entry) `mIsDragger`
       // scratch slot - i.e. always 0.0f (last-known/non-interpolated pose).
-      const Wm3::Vec3f interpolatedPosition = candidate->GetInterpolatedPosition(0.0f);
-      const Wm3::Vector2f projected = cameraView.Project(interpolatedPosition);
+      const moho::math::Vector3f interpolatedPosition = candidate->GetInterpolatedPosition(0.0f);
+      const moho::math::Vector2f projected = cameraView.Project(interpolatedPosition);
       const float dx = projected.x - mouseScreenPos.x;
       const float dy = projected.y - mouseScreenPos.y;
       const float distSq = (dx * dx) + (dy * dy);
@@ -2936,10 +2718,6 @@ void moho::CUIWorldView::UpdateSelection(
         // A unit riding a transport, or still being built inside a factory,
         // hands the hover to its attachment parent, so clicking a factory
         // selects the factory and not the unit on its roll-off pad.
-        // 0x0086FDE8 tests TRANSPORTATION and on a hit jumps straight to the
-        // redirect (0x0086FDEF `jne 0x0086FE2B`); only a miss tests FACTORY
-        // (0x0086FE1D), whose result is the flag. Then 0x0086FE6D re-reads
-        // GetAttachmentParent() into the best candidate.
         if (attachmentParentAsUnit->IsInCategory("TRANSPORTATION") || attachmentParentAsUnit->IsInCategory("FACTORY")) {
           bestCandidate = attachmentParent;
         }
@@ -2964,7 +2742,7 @@ void moho::CUIWorldView::UpdateSelection(
           if (candidate->mArmy != mWldSession->GetFocusUserArmy()) {
             continue;
           }
-          const Wm3::Vector2f projected = cameraView.Project(holoPos);
+          const moho::math::Vector2f projected = cameraView.Project(holoPos);
           const float dx = projected.x - mouseScreenPos.x;
           const float dy = projected.y - mouseScreenPos.y;
           const float distSq = (dx * dx) + (dy * dy);
@@ -2994,13 +2772,11 @@ void moho::CUIWorldView::UpdateSelection(
 
   float templateSpanZ = 0.0f;
   float templateSpanX = 0.0f;
-  gpg::fastvector_n<SBuildTemplateInfo, 16> activeTemplate{};
+  scfa::fastvector_n<SBuildTemplateInfo, 16> activeTemplate{};
   (void)mWldSession->GetActiveBuildTemplate(&templateSpanZ, &templateSpanX, &activeTemplate);
 
-  // FAF hot-patch (FA-Binary-Patches BuildTemplateSnap): the stock binary skipped the whole
-  // extractor snap while a build template was active (`jnz 0x008701E1`, NOPed at 0x0086FFF0).
   // The mass-extractor snap now always runs; the hydrocarbon snap still needs an empty
-  // template (HookHydroCondition, jumped to from 0x00870044).
+  // template (HookHydroCondition).
   {
     CommandModeData leftMouseMode{};
     (void)mWldSession->GetLeftMouseButtonAction(&leftMouseMode, &mWldSession->CursorInfo(), 0);
@@ -3027,13 +2803,13 @@ void moho::CUIWorldView::UpdateSelection(
         // Search center: the raycast hit position, inset by half the
         // building's footprint so the deposit search starts from the
         // building's own placement anchor rather than its cursor corner.
-        Wm3::Vec3f searchCenter = hit.mMouseWorldPos;
+        moho::math::Vector3f searchCenter = hit.mMouseWorldPos;
         searchCenter.z = searchCenter.z - (static_cast<float>(buildBlueprint->mFootprint.mSizeZ) * 0.5f);
         searchCenter.x = searchCenter.x - (static_cast<float>(buildBlueprint->mFootprint.mSizeX) * 0.5f);
 
         GridPos searchFrom(&searchCenter, 1);
         // `{0, 0}` here selected GridPos's world-position constructor with a
-        // NULL Wm3::Vec3f* (GridPos is not an aggregate), so hovering with a
+        // NULL moho::math::Vector3f* (GridPos is not an aggregate), so hovering with a
         // mass-extractor build order dereferenced null in GridPos::GridPos.
         GridPos foundDeposit{};
         auto* const simResources = mWldSession->mSimResources.get();
@@ -3045,14 +2821,11 @@ void moho::CUIWorldView::UpdateSelection(
             static_cast<std::int16_t>(foundDeposit.x), static_cast<std::int16_t>(foundDeposit.z)
           };
           // The layer argument is the build blueprint's own occupancy caps
-          // (0x008701A2, `movzx ecx, byte ptr [eax+0DAh]` - `mFootprint` at
-          // +0xD8, `mOccupancyCaps` its third byte), not LAYER_None. It is
-          // what decides whether the snapped cursor takes the seabed height
-          // or the water plane, so a hydrocarbon/mass structure that builds
-          // on the seabed was being snapped to the water surface instead of
-          // the deposit it is standing on. The 1x1 extent is the binary's
-          // (`push 1` twice at 0x008701A9): a deposit occupies one cell
-          // regardless of what gets built over it.
+          // (`mFootprint`, `mOccupancyCaps` its third byte), not
+          // LAYER_None. It is what decides whether the snapped cursor takes the
+          // seabed height or the water plane, so a hydrocarbon/mass structure
+          // that builds on the seabed was being snapped to the water surface
+          // instead of the deposit it is standing on.
           hit.mMouseWorldPos = COORDS_ToWorldPos(
             mWldSession->GetSTIMap(),
             snappedCell,
@@ -3065,17 +2838,11 @@ void moho::CUIWorldView::UpdateSelection(
     }
   }
 
-  // Tail cursor-info persistence. The binary rebuilds this MouseInfo value
-  // from bytes belonging to locals whose real lifetime ended earlier in the
-  // function (the selection loop's `bestCandidate`/scratch cluster) -
-  // genuine MSVC8 stack-slot reuse across disjoint lifetimes, not a portable
-  // cross-object layout new source can replicate safely. Reconstructed here
-  // from the pieces with a real, traceable source instead: hit validity and
-  // world position from the fresh raycast, and hover unit from the resolved
-  // selection.
-  // Engine addition (`ui_FactoryPreOrders`): a planned factory has no mesh for the pick above. With nothing
-  // else under the cursor, the planned factory whose footprint holds the cursor's ground point is hovered,
-  // so clicks, orders and the right-click action see it the way they see a unit.
+  // Tail cursor-info persistence. Reconstructed here from the pieces with a real, traceable source instead:
+  // hit validity and world position from the fresh raycast, and hover unit from the resolved selection.
+  // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory has no mesh for the pick
+  // above. With nothing else under the cursor, the planned factory whose footprint holds the cursor's
+  // ground point is hovered, so clicks, orders and the right-click action see it the way they see a unit.
   if (bestCandidate == nullptr && hit.mHitValid != 0 && !mIsMiniMap && IsFactoryPreOrdersEnabled()) {
     if (
       const PlannedUnitProxy* const planned = PlannedFactoryManager::Get().FindByFootprint(
@@ -3095,45 +2862,33 @@ void moho::CUIWorldView::UpdateSelection(
   resultCursor.mMouseScreenPos = mouseScreenPos;
   mWldSession->CursorInfo() = resultCursor;
 
-  // 0x008702A4..0x008702B0: the cursor's engine stats (`Camera_Cursor_Elevation` and the rest), from the
-  // cursor just resolved, hit or not.
+  // The cursor's engine stats (`Camera_Cursor_Elevation` and the rest), from
+  // the cursor just resolved, hit or not.
   UIWorldViewUpdateCursorEngineStats(this, resultCursor.mMouseWorldPos);
 }
 namespace
 {
-  /// Both command-graph hover banners this file raises are posted with
-  /// `flt_E4F6E8` as their lifetime (0x00870770 and 0x00870817). The shipped
-  /// `.rdata` word at VA 0x00E4F6E8 is `00 00 80 bf` == -1.0f, i.e. "no
-  /// timeout" - the banner stays until something replaces or stops it.
-  ///
   /// Deliberately not shared with `kCursorBannerSeconds` (3.0f) in
   /// CWldSession.cpp: those are `SCommandModeData::HandleEvent`'s banners,
   /// which carry a real duration, a named colour and `anchorToCursor = true`.
   constexpr float kHintBannerNoTimeout = -1.0f;
 
-  /// Both banners are posted in the default colour (`push 0FFFFFFFFh` at
-  /// 0x0087077E / 0x00870825).
+  /// Both banners are posted in the default colour.
   constexpr std::uint32_t kHintBannerDefaultColor = 0xFFFFFFFFu;
 
   /**
-   * The cursor banner API names the two screen-space floats `SMauiMousePos`;
-   * the world view just hands `&cursorInfo.mMouseScreenPos` over in `ecx`
-   * (0x00870787 / 0x0087082C).
+   * The cursor banner API names the two screen-space floats `SMauiMousePos`.
    */
   [[nodiscard]] moho::SMauiMousePos ToHintBannerPos(
-    const Wm3::Vector2f& screenPos
+    const moho::math::Vector2f& screenPos
   ) noexcept
   {
     return moho::SMauiMousePos{screenPos.x, screenPos.y};
   }
 
   /**
-   * A `CmdId` packs its issuing source into the high byte, and the
-   * `(MouseInfo, modifiers)` command-mode constructor seeds the cursor's id
-   * lane with an all-ones sentinel. "The cursor is over a live command" is
-   * therefore the source-byte test the world view runs at 0x00870627 and
-   * 0x0087100D - the same test `SCommandModeData::HandleEvent` spells
-   * `HasDraggedCommand` on its own copy of the lane.
+   * A `CmdId` packs its issuing source into the high byte, and the `(MouseInfo, modifiers)` command-mode constructor
+   * seeds the cursor's id lane with an all-ones sentinel.
    */
   [[nodiscard]] bool HasHoveredCommand(
     const moho::MouseInfo& cursorInfo
@@ -3144,15 +2899,8 @@ namespace
   }
 
   /**
-   * Drops any pending drag formation.
-   *
-   * The binary open-codes this three-line tail at four separate points in
-   * `CUIWorldView::HandleEvent` - 0x00870578 (pointer left the view),
-   * 0x00870423 (the left-command helper's own tail), 0x008710D2 (the shared
-   * right-button tail) - always as "build a throwaway `WeakSet<UserUnit>`,
-   * clear `mReady`, `Reset()`, tear the set down again". The transient set is
-   * never populated or read; it exists because the same source statement
-   * scopes it, so it is kept here rather than optimised away.
+   * Drops any pending drag formation. The transient set is never populated or read; it exists because the same source
+   * statement scopes it, so it is kept here rather than optimised away.
    */
   void ClearPendingDragFormation(
     moho::CWldSession& session
@@ -3167,28 +2915,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00870310 (FUN_00870310, sub_870310)
- *
- * IDA signature:
- * void __stdcall sub_870310(
- *     Moho::CUIWorldView *view, Moho::UICursorInfo *cursorInfo,
- *     char useLastQueuedDestination);
- *
- * What it does:
- * The left-button command dispatch `CUIWorldView::HandleEvent` shares between
- * its press and double-click arms. When the pending left command is a
- * Move or Attack, it re-derives the drag formation from the current selection
- * first: an empty selection drops the formation (`mReady = false`, `Reset()`),
- * a non-empty one marks it ready and rebuilds it through
- * `ChooseFormation` + `Finalize`. It then runs the stored left command
- * (`SCommandModeData::HandleEvent`), telling it whether this was a
- * double-click by testing the view's own state lane against
- * `MET_ButtonDClick`. Finally it clears the formation again so the next drag
- * starts clean.
- *
- * The trailing clear genuinely constructs and tears down a second empty
- * participant set (0x00870423-0x0087048C) - that is `ClearPendingDragFormation`
- * being inlined a second time, not dead code.
+ * The left-button command dispatch `CUIWorldView::HandleEvent` shares between its press and double-click arms. When the
+ * pending left command is a Move or Attack.
  */
 static void ApplyDragFormationAndDispatchLeftCommand(
   moho::CUIWorldView* const view,
@@ -3205,8 +2933,7 @@ static void ApplyDragFormationAndDispatchLeftCommand(
 
     moho::CFormation* const formation = session.mCurFormation;
 
-    // 0x0087037F-0x008703A9: `Empty()` inlined, `SkipDead` (0x007B29C0) from
-    // the leftmost node against the head.
+    // `Empty()` inlined, `SkipDead` from the leftmost node against the head.
     if (formationUnits.Empty()) {
       formation->mReady = false;
       formation->Reset();
@@ -3217,21 +2944,16 @@ static void ApplyDragFormationAndDispatchLeftCommand(
     }
   }
 
-  // 0x00870403: `mState` holds the event type of the click that opened this
-  // command, so `== MET_ButtonDClick` is the "this was a double click" flag the
-  // command dispatcher wants.
+  // `mState` holds the event type of the click that opened this command, so
+  // `== MET_ButtonDClick` is the "this was a double click" flag the command
+  // dispatcher wants.
   view->mLeftMouseCommand.HandleEvent(session, view->mState == moho::MET_ButtonDClick);
 
   ClearPendingDragFormation(session);
 }
 
 /**
- * Address: 0x008704B0 (FUN_008704B0, Moho::CUIWorldView::HandleEvent)
- * Mangled: ?HandleEvent@CUIWorldView@Moho@@UAE_NABUSMauiEventData@2@@Z
- *
- * VFTable SLOT: 12 (+0x30) of `??_7CUIWorldView@Moho@@6B@` (VA 0x00E49074)
- *
- * What it does: see the declaration.
+ * see the declaration.
  */
 bool moho::CUIWorldView::HandleEvent(
   const SMauiEventData& eventData
@@ -3241,7 +2963,7 @@ bool moho::CUIWorldView::HandleEvent(
   if (eventData.mEventType == MET_MouseEnter) {
     mCursorInside = 1u;
   } else if (eventData.mEventType == MET_MouseExit) {
-    // 0x008704F9: the rotation flag is read before `mCursorInside` is cleared.
+    // The rotation flag is read before `mCursorInside` is cleared.
     const bool wasRotating = mCameraRotationActive;
     mCursorInside = 0u;
 
@@ -3250,9 +2972,9 @@ bool moho::CUIWorldView::HandleEvent(
     }
     mCameraRotationActive = false;
 
-    // 0x00870526-0x00870566: this is `func_StartMouseScrubbing(false, ...)`
-    // inlined - same `ui_DisableCursorFixing`/already-stopped guard, same
-    // cursor show + default-texture restore, same recentre on the scrub origin.
+    // This is `func_StartMouseScrubbing(false, ...)` inlined - same
+    // `ui_DisableCursorFixing`/already-stopped guard, same cursor show +
+    // default-texture restore, same recentre on the scrub origin.
     func_StartMouseScrubbing(false, nullptr);
 
     if (mWldSession->mCurFormation->mReady) {
@@ -3261,13 +2983,13 @@ bool moho::CUIWorldView::HandleEvent(
   }
 
   if (sMouseIsScrubbing == 0u) {
-    UpdateSelection(Wm3::Vector2f(eventData.mMousePos.x, eventData.mMousePos.y));
+    UpdateSelection(moho::math::Vector2f(eventData.mMousePos.x, eventData.mMousePos.y));
   }
 
   MouseInfo& cursorInfo = mWldSession->CursorInfo();
 
   // The base control gets first refusal, and a locked view swallows everything
-  // that survives it (0x008705F8 / 0x00870605).
+  // that survives it.
   if (CMauiControl::HandleEvent(eventData)) {
     return true;
   }
@@ -3291,7 +3013,6 @@ bool moho::CUIWorldView::HandleEvent(
       mWldSession->GetSelectionUnits(selectedUnits);
 
       // Does any selected unit already participate in the hovered command?
-      // (`begin` 0x007B25F0 at 0x0087069F, `++` 0x007F0490 at 0x008706D8.)
       bool selectionExcluded = false;
       for (UserUnit* const selectedUnit : selectedUnits) {
         if (IsCommandCandidateExcludedByCachedRelation(*hoveredCommand, selectedUnit)) {
@@ -3355,7 +3076,7 @@ bool moho::CUIWorldView::HandleEvent(
     UI_StopCursorText();
   }
 
-  // --- wheel rotation (0x008708B4) ---------------------------------------
+  // --- wheel rotation ---------------------------------------
   if (eventData.mEventType == MET_WheelRotation) {
     CommandModeData wheelCommand(cursorInfo, eventData.mModifiers);
     if (wheelCommand.mMode != COMMOD_None) {
@@ -3367,7 +3088,7 @@ bool moho::CUIWorldView::HandleEvent(
     return true;
   }
 
-  // --- pointer motion (0x00870963) ---------------------------------------
+  // --- pointer motion ---------------------------------------
   if (eventData.mEventType == MET_MouseMotion) {
 #if SCFA_PLATFORM_POSIX
     // Consume this SDL event's relative motion before the camera handles it, not next frame.
@@ -3384,7 +3105,7 @@ bool moho::CUIWorldView::HandleEvent(
           // With cursor fixing on, the pointer is pinned to the scrub anchor
           // and the accumulated scrub delta is the motion; with it off, the
           // delta is measured against the previous sample.
-          Wm3::Vector2f spinDelta;
+          moho::math::Vector2f spinDelta;
           if (ui_DisableCursorFixing) {
             spinDelta.x = cursorInfo.mMouseScreenPos.x - mLastCursorScreenPos.x;
             spinDelta.y = cursorInfo.mMouseScreenPos.y - mLastCursorScreenPos.y;
@@ -3414,7 +3135,7 @@ bool moho::CUIWorldView::HandleEvent(
     return true;
   }
 
-  // --- middle-button press (0x00870B0A) ----------------------------------
+  // --- middle-button press ----------------------------------
   if (eventData.mEventType == MET_ButtonPress && eventData.mKeyCode == kPostDraggerMiddleButton) {
     CommandModeData middleCommand(cursorInfo, eventData.mModifiers);
     if (middleCommand.mMode != COMMOD_None) {
@@ -3431,12 +3152,16 @@ bool moho::CUIWorldView::HandleEvent(
     return false;
   }
 
-  // --- left-button double click (0x00870BC9) -----------------------------
+  // --- left-button double click -----------------------------
   //
-  // Ordering matters: this test sits ahead of the left-press one, and a
-  // double-click on any other button falls straight through into the
-  // right-double-click arm at 0x00870F1B.
-  if (eventData.mEventType == MET_ButtonDClick && eventData.mKeyCode == kPostDraggerLeftButton) {
+  // Ordering matters: this test sits ahead of the left-press one, and a double-click on any other button falls
+  // straight through into the right-double-click arm. Added in our engine implementation (issue #480): a finger
+  // places a building by tapping its ghost, which the touch host gives as a mouse's press; after the finger's press
+  // that put the ghost there it is a double click, and a press like any other here. A mouse's double click stays the
+  // original's.
+  const bool placingAgain = eventData.mEventType == MET_ButtonDClick && eventData.mKeyCode == kPostDraggerLeftButton &&
+    platform::window::touch::PressNow() != platform::window::touch::Press::kSystem && IsPlacingBuilding();
+  if (eventData.mEventType == MET_ButtonDClick && eventData.mKeyCode == kPostDraggerLeftButton && !placingAgain) {
     if (mWldSession->mCurFormation->mReady) {
       mWldSession->mCurFormation->LuaFinalize();
       return true;
@@ -3453,18 +3178,18 @@ bool moho::CUIWorldView::HandleEvent(
       return false;
     }
 
-    // 0x00870C2A-0x00870C34: `mUnitHover` is a weak-link slot, so "something
-    // live is hovered" is the slot decoding to a real owner - neither null nor
-    // the bare offset the slot is left holding when the entity dies. That is
-    // exactly what `CWldSession::GetHoveredUserEntity()` resolves.
+    // `mUnitHover` is a weak-link slot, so "something live is hovered" is the
+    // slot decoding to a real owner - neither null nor the bare offset the slot
+    // is left holding when the entity dies. That is exactly what
+    // `CWldSession::GetHoveredUserEntity()` resolves.
     if (mWldSession->GetHoveredUserEntity() != nullptr && !IsMiniMap()) {
       mWldSession->HandleDoubleClickSelection(mCamera.get());
     }
     return true;
   }
 
-  // --- left-button press (0x00870CA4) ------------------------------------
-  if (eventData.mEventType == MET_ButtonPress && eventData.mKeyCode == kPostDraggerLeftButton) {
+  // --- left-button press ------------------------------------
+  if ((eventData.mEventType == MET_ButtonPress || placingAgain) && eventData.mKeyCode == kPostDraggerLeftButton) {
     if (mWldSession->mCurFormation->mReady) {
       mWldSession->mCurFormation->LuaFinalize();
       return true;
@@ -3482,13 +3207,20 @@ bool moho::CUIWorldView::HandleEvent(
 
     case COMMOD_Build:
     case COMMOD_BuildAnchored:
+      // Added in our engine implementation (issue #480): a finger has no hover. Nothing shows where a building would go
+      // until the finger is down, and then the finger covers it: so a finger's press only puts the building's ghost
+      // there, and the touch layer gives a mouse's press for a finger that taps the ghost (TouchInput). A mouse places
+      // at once, as ever.
+      if (platform::window::touch::PressNow() == platform::window::touch::Press::kFinger) {
+        return true;
+      }
       func_NewUIBuildDragger(GetRootFrame(), mWldSession, &eventData, mCamera.get(), &mBuildDrag);
       return true;
 
     case COMMOD_Move:
       if (IsMiniMap()) {
         // A minimap only drags its own tracked camera, and only when it has
-        // one (0x00870D49).
+        // one.
         if (mCameraTrack.empty()) {
           return true;
         }
@@ -3523,14 +3255,10 @@ bool moho::CUIWorldView::HandleEvent(
     }
   }
 
-  // --- right-button press / double click (0x00870F12) ----------------------
+  // --- right-button press / double click ----------------------
   //
-  // The binary reaches this arm for both MET_ButtonPress and MET_ButtonDClick
-  // on the right button (the left-press arm is `if (press) { if (key==1) ...}`
-  // and everything else that is a press or a double click falls through to
-  // the `mKeyCode == 3` test at 0x00870F12), storing the event type in the
-  // last-right-event lane. Handling only the double click left the command
-  // data unset on an ordinary right click, so the release issued nothing.
+  // Handling only the double click left the command data unset on an ordinary
+  // right click, so the release issued nothing.
   if (
     (eventData.mEventType == MET_ButtonPress || eventData.mEventType == MET_ButtonDClick) &&
     eventData.mKeyCode == kPostDraggerRightButton
@@ -3558,15 +3286,15 @@ bool moho::CUIWorldView::HandleEvent(
     return false;
   }
 
-  // --- right-button release (0x00870FF7) ----------------------------------
+  // --- right-button release ----------------------------------
   if (eventData.mEventType == MET_ButtonRelease && eventData.mKeyCode == kPostDraggerRightButton) {
     const bool overHoveredCommand = HasHoveredCommand(cursorInfo);
     const auto modifiers = std::to_underlying(eventData.mModifiers);
 
-    // Engine addition (`ui_QueueReorder`): Shift+Alt right-release on an order node makes the
-    // selected units do that order first. Sent as ordinary queue edits (moho/ui/UserQueueReorder.h).
-    // The click is taken even when nothing applies, so it never turns into retail's queued move;
-    // a short note says nothing moved.
+    // Added in our engine implementation (`ui_QueueReorder`): Shift+Alt right-release on an order
+    // node makes the selected units do that order first. Sent as ordinary queue edits
+    // (moho/ui/UserQueueReorder.h). The click is taken even when nothing applies; a short note says
+    // nothing moved.
     if (
       overHoveredCommand && (modifiers & MEM_Shift) != 0u && (modifiers & MEM_Alt) != 0u &&
       (modifiers & MEM_Ctrl) == 0u && QUEUE_IsQueueOrder(*mWldSession, cursorInfo.mIsDragger)
@@ -3594,7 +3322,7 @@ bool moho::CUIWorldView::HandleEvent(
           FindCommandIssueHelperInSession(mWldSession, cursorInfo.mIsDragger);
         hoveredCommand != nullptr
       ) {
-        // `begin` 0x007B25F0 at 0x00871065, `++` 0x007F0490 at 0x0087108C.
+        // `begin`, `++`.
         for (UserUnit* const unit : *ResolveCommandIssueCursorEntities(*hoveredCommand)) {
           ISSUE_RemoveCommandFromUnitQueue(hoveredCommand, unit);
         }
@@ -3615,20 +3343,22 @@ bool moho::CUIWorldView::HandleEvent(
 }
 
 /**
- * Address: 0x00871140 (FUN_00871140, Moho::CUIWorldView::Frame)
- *
- * IDA signature:
- * void __thiscall Moho::CUIWorldView::OnFrame(Moho::CUIWorldView *this, float a2);
- *
- * VFTable SLOT: 13 (+0x34)
- *
- * What it does: see the declaration.
+ * see the declaration.
  */
 void moho::CUIWorldView::Frame(
   const float deltaSeconds
 )
 {
   func_ProcessMouseScrubbing();
+
+  // Added in our engine implementation (issue #480): for the touch controls (UI_PlacingBuilding, UI_GamePlaying,
+  // UI_WorldViewAt), where the game takes the fingers itself; elsewhere nothing reads them, and the command mode's
+  // query is a Lua call a frame.
+  if (!IsMiniMap() && platform::window::touch::TakesFingers()) {
+    sMainWorldView = this;
+    sPlacingBuilding.store(IsPlacingBuilding());
+    sGamePlaying.store(true);
+  }
 
   if (mCursorInside != 0u && sMouseIsScrubbing == 0u) {
     UpdateSelection(mWldSession->CursorInfo().mMouseScreenPos);
@@ -3670,8 +3400,8 @@ void moho::CUIWorldView::Frame(
 
         // Captured camera motion must not also pan at a screen edge.
         if (ui_ScreenEdgeScrollView && (!SCFA_PLATFORM_POSIX || sMouseIsScrubbing == 0)) {
-          gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-          const gpg::gal::Head& head = device->GetDeviceContext()->GetHead(0u);
+          scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+          const scfa::gal::Head& head = device->GetDeviceContext()->GetHead(0u);
           // SDL's focus-checked cursor query works in both native window modes.
           if (SCFA_PLATFORM_POSIX || head.mWindowed) {
             POINT cursorPoint{-1, -1};
@@ -3732,12 +3462,8 @@ void moho::CUIWorldView::Frame(
 }
 
 /**
- * Address: 0x008728B0 (FUN_008728B0, cfunc_CUIWorldViewGetScreenPosL)
- *
- * What it does:
- * Projects one `UserUnit` world position through the world-view camera and
- * returns one screen-space `Vector2` when the unit mesh intersects camera
- * frustum; otherwise pushes nil.
+ * Projects one `UserUnit` world position through the world-view camera and returns one screen-space `Vector2` when the
+ * unit mesh intersects camera frustum; otherwise pushes nil.
  */
 int moho::cfunc_CUIWorldViewGetScreenPosL(
   LuaPlus::LuaState* const state
@@ -3763,7 +3489,7 @@ int moho::cfunc_CUIWorldViewGetScreenPosL(
   meshInstance->UpdateInterpolatedFields();
 
   const GeomCamera3& cameraView = camera->CameraGetView();
-  const Wm3::AxisAlignedBox3f meshBounds{
+  const moho::math::AxisAlignedBox3f meshBounds{
     {meshInstance->xMin, meshInstance->yMin, meshInstance->zMin},
     {meshInstance->xMax, meshInstance->yMax, meshInstance->zMax},
   };
@@ -3773,12 +3499,12 @@ int moho::cfunc_CUIWorldViewGetScreenPosL(
     return 1;
   }
 
-  const Wm3::Vec3f& unitPosition = static_cast<const IUnit*>(userUnit)->GetPosition();
-  const Wm3::Vector2f normalizedPoint = cameraView.Project(unitPosition, -1.0f, 1.0f, -1.0f, 1.0f);
+  const moho::math::Vector3f& unitPosition = static_cast<const IUnit*>(userUnit)->GetPosition();
+  const moho::math::Vector2f normalizedPoint = cameraView.Project(unitPosition, -1.0f, 1.0f, -1.0f, 1.0f);
 
   const float viewportWidth = cameraView.viewport.r[3].z;
   const float viewportHeight = cameraView.viewport.r[3].w;
-  const Wm3::Vector3f screenPoint =
+  const moho::math::Vector3f screenPoint =
     ProjectNormalizedScreenPointToViewportFloor(normalizedPoint, viewportWidth, viewportHeight);
 
   if (screenPoint.x < 0.0f || screenPoint.x > viewportWidth || screenPoint.y < 0.0f || screenPoint.y > viewportHeight) {
@@ -3787,16 +3513,13 @@ int moho::cfunc_CUIWorldViewGetScreenPosL(
     return 1;
   }
 
-  const Wm3::Vector2f screenPoint2{screenPoint.x, screenPoint.y};
-  LuaPlus::LuaObject screenPointObject = SCR_ToLua<Wm3::Vector2f>(state, screenPoint2);
+  const moho::math::Vector2f screenPoint2{screenPoint.x, screenPoint.y};
+  LuaPlus::LuaObject screenPointObject = SCR_ToLua<moho::math::Vector2f>(state, screenPoint2);
   screenPointObject.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x00872830 (FUN_00872830, cfunc_CUIWorldViewGetScreenPos)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUIWorldViewGetScreenPosL`.
  */
@@ -3808,9 +3531,6 @@ int moho::cfunc_CUIWorldViewGetScreenPos(
 }
 
 /**
- * Address: 0x00872850 (FUN_00872850, func_CUIWorldViewGetScreenPos_LuaFuncDef)
- *
- * What it does:
  * Publishes the `GetScreenPos(unit)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUIWorldViewGetScreenPos_LuaFuncDef()
@@ -3827,9 +3547,6 @@ moho::CScrLuaInitForm* moho::func_CUIWorldViewGetScreenPos_LuaFuncDef()
 }
 
 /**
- * Address: 0x007FDAF0 (FUN_007FDAF0, cfunc_AddBlinkyBox)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_AddBlinkyBoxL`.
  */
 int moho::cfunc_AddBlinkyBox(
@@ -3840,9 +3557,6 @@ int moho::cfunc_AddBlinkyBox(
 }
 
 /**
- * Address: 0x007FDB10 (FUN_007FDB10, func_AddBlinkyBox_LuaFuncDef)
- *
- * What it does:
  * Publishes global `AddBlinkyBox(entityId, onTime, offTime, totalTime)` Lua
  * binder metadata.
  */
@@ -3855,9 +3569,6 @@ moho::CScrLuaInitForm* moho::func_AddBlinkyBox_LuaFuncDef()
 }
 
 /**
- * Address: 0x007FDB70 (FUN_007FDB70, cfunc_AddBlinkyBoxL)
- *
- * What it does:
  * Parses one entity-id plus three timing args and appends one blinky-box node
  * for the resolved live user-entity.
  */
@@ -3876,7 +3587,7 @@ int moho::cfunc_AddBlinkyBoxL(
   CWldSession* const session = WLD_GetActiveSession();
   UserEntity* const entity = session != nullptr ? session->LookupEntityId(entityId) : nullptr;
   if (entity == nullptr) {
-    LuaPlus::LuaState::Error(state, "Invalid entity id");
+    LuaPlus::LuaState::Error(state, "Entity id not valid");
     return 0;
   }
 
@@ -3923,7 +3634,6 @@ namespace
       if (outUniformScale != nullptr) {
         *outUniformScale = static_cast<float>(meshDescriptor.GetByName("UniformScale").GetNumber());
       }
-      // 0x00857D0F: the shared `GetModel` lane.
       return moho::GetModel(LuaStringOrEmpty(meshNameObject), nullptr);
     }
 
@@ -3933,7 +3643,7 @@ namespace
 
     fa::string blueprintId(LuaStringOrEmpty(meshDescriptor.GetByName("BlueprintID")));
     moho::RResId normalizedBlueprintId{};
-    gpg::STR_CopyFilename(&normalizedBlueprintId.name, &blueprintId);
+    scfa::STR_CopyFilename(&normalizedBlueprintId.name, &blueprintId);
 
     moho::RUnitBlueprint* const unitBlueprint = worldSession->mRules->GetUnitBlueprint(normalizedBlueprintId);
     if (unitBlueprint == nullptr) {
@@ -3955,19 +3665,15 @@ namespace
       return {};
     }
 
-    // 0x00857E58: the second `GetModel` call in this function, on the blueprint
-    // arm's front LOD.
+    // The second `GetModel` call in this function, on the blueprint arm's front
+    // LOD.
     return moho::GetModel(lodBegin->mMeshName.c_str(), nullptr);
   }
 } // namespace
 
 /**
- * Address: 0x00857BE0 (FUN_00857BE0, cfunc_AddCommandFeedbackBlipL)
- *
- * What it does:
- * Reads one descriptor table `(MeshName|BlueprintID, Position, TextureName,
- * ShaderName[, UniformScale])` plus duration, creates one transient mesh
- * marker, and pushes it onto the command-feedback blip list.
+ * Reads one descriptor table `(MeshName|BlueprintID, Position, TextureName, ShaderName[, UniformScale])` plus duration,
+ * creates one transient mesh marker, and pushes it onto the command-feedback blip list.
  */
 int moho::cfunc_AddCommandFeedbackBlipL(
   LuaPlus::LuaState* const state
@@ -3977,12 +3683,12 @@ int moho::cfunc_AddCommandFeedbackBlipL(
 
   CWldSession* const worldSession = moho::WLD_GetSession();
   if (worldSession == nullptr) {
-    gpg::Warnf("AddCommandFeedbackBlip: No user session, unable to add blip");
+    scfa::Warnf("AddCommandFeedbackBlip: no user session, cannot add a blip");
     return 0;
   }
 
   if (lua_type(state->m_state, 1) != LUA_TTABLE) {
-    gpg::Warnf("AddCommandFeedbackBlip: Expecting lua table as argument");
+    scfa::Warnf("AddCommandFeedbackBlip: a lua table argument is required");
     return 0;
   }
 
@@ -3995,7 +3701,8 @@ int moho::cfunc_AddCommandFeedbackBlipL(
     return 0;
   }
 
-  const Wm3::Vector3f worldPosition = SCR_FromLuaCopy<Wm3::Vector3f>(meshDescriptor.GetByName("Position"));
+  const moho::math::Vector3f worldPosition =
+    SCR_FromLuaCopy<moho::math::Vector3f>(meshDescriptor.GetByName("Position"));
 
   const fa::string textureName(LuaStringOrEmpty(meshDescriptor.GetByName("TextureName")));
   const fa::string shaderName(LuaStringOrEmpty(meshDescriptor.GetByName("ShaderName")));
@@ -4006,12 +3713,11 @@ int moho::cfunc_AddCommandFeedbackBlipL(
   );
 
   MeshRenderer* const renderer = MeshRenderer::GetInstance();
-  const Wm3::Vector3f meshScale{uniformScale, uniformScale, uniformScale};
-  // 0x008581BB..0x008581F6: the resource/material overload (0x007DF710) with
-  // a LOD cutoff of FLT_MAX (0x00E4F798 = 0x7F7FFFFF), so the blip is never
-  // LOD-culled. The `CommandFeedback` vertex shader grows the mesh with
-  // distance instead; with the default 1000 cutoff the blip vanished once
-  // the camera zoomed out.
+  const moho::math::Vector3f meshScale{uniformScale, uniformScale, uniformScale};
+  // The resource/material overload with a LOD cutoff of FLT_MAX, so the blip is
+  // never LOD-culled. The `CommandFeedback` vertex shader grows the mesh with
+  // distance instead; with the default 1000 cutoff the blip vanished once the
+  // camera zoomed out.
   MeshInstance* const meshInstance = renderer != nullptr
     ? renderer->CreateMeshInstance(
         worldSession->mGameTick, -1, modelResource, meshScale, false, material, std::numeric_limits<float>::max()
@@ -4044,9 +3750,6 @@ int moho::cfunc_AddCommandFeedbackBlipL(
 }
 
 /**
- * Address: 0x00857B60 (FUN_00857B60, cfunc_AddCommandFeedbackBlip)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_AddCommandFeedbackBlipL`.
  */
@@ -4058,9 +3761,6 @@ int moho::cfunc_AddCommandFeedbackBlip(
 }
 
 /**
- * Address: 0x00857B80 (FUN_00857B80, func_AddCommandFeedbackBlip_LuaFuncDef)
- *
- * What it does:
  * Publishes global `AddCommandFeedbackBlip(meshInfoTable, duration)` Lua
  * binder metadata.
  */
@@ -4078,18 +3778,12 @@ moho::CScrLuaInitForm* moho::func_AddCommandFeedbackBlip_LuaFuncDef()
 }
 
 /**
- * Address: 0x0086E060 (FUN_0086E060, ??0CameraDragger@Moho@@QAE@@Z)
- *
- * What it does:
- * Initializes one camera dragger with drag target camera/lane and enables
- * mouse-scrub mode for the owning control. The `IMauiDragger` base installs the
- * vptr and clears the weak-reference head (`mov [esi+4], ecx` with ecx==0 at
- * 0x0086E080, `mov dword ptr [esi], offset ??_7CameraDragger@Moho@@6B@` at
- * 0x0086E096).
+ * Initializes one camera dragger with drag target camera/lane and enables mouse-scrub mode for the owning control. The
+ * `IMauiDragger` base installs the vptr and clears the weak-reference head.
  */
 CameraDragger::CameraDragger(
   moho::CameraImpl* const camera,
-  const Wm3::Vector2f& mousePos,
+  const moho::math::Vector2f& mousePos,
   moho::CMauiControl* const ownerControl,
   const CameraDragDeltaFn dragDelta
 )
@@ -4102,13 +3796,8 @@ CameraDragger::CameraDragger(
 }
 
 /**
- * Address: 0x0086E0D0 (FUN_0086E0D0, Moho::CameraDragger::~CameraDragger)
- * Scalar deleting destructor: 0x0086E250 (FUN_0086E250, Moho::CameraDragger::dtr)
- *
- * What it does:
- * Disables mouse-scrub mode. The `~IMauiDragger` base tail then unlinks every
- * weak reference still aimed at this dragger - the `WeakObject` drain half of
- * the shipped body, which MSVC emits rather than the programmer writing it.
+ * Disables mouse-scrub mode. The `~IMauiDragger` base tail then unlinks every weak reference still aimed at this
+ * dragger, which MSVC emits rather than the programmer writing it.
  */
 CameraDragger::~CameraDragger()
 {
@@ -4116,10 +3805,6 @@ CameraDragger::~CameraDragger()
 }
 
 /**
- * Address: 0x0086E140 (FUN_0086E140, Moho::CameraDragger::DragMove)
- * Slot: +0x04
- *
- * What it does:
  * Applies camera drag delta from either raw mouse motion (cursor-fixing
  * disabled) or accumulated scrub delta, then resets scrub delta lanes.
  */
@@ -4131,24 +3816,20 @@ void CameraDragger::DragMove(
   func_ProcessMouseScrubbing();
 #endif
   if (moho::ui_DisableCursorFixing) {
-    const Wm3::Vector2f currentMousePos(eventData->mMousePos.x, eventData->mMousePos.y);
-    const Wm3::Vector2f dragDelta(currentMousePos.x - mPos.x, currentMousePos.y - mPos.y);
+    const moho::math::Vector2f currentMousePos(eventData->mMousePos.x, eventData->mMousePos.y);
+    const moho::math::Vector2f dragDelta(currentMousePos.x - mPos.x, currentMousePos.y - mPos.y);
     (mCamera->*mDragDelta)(dragDelta);
     mPos = currentMousePos;
     return;
   }
 
-  const Wm3::Vector2f dragDelta(static_cast<float>(sMouseScrubDelta.x), static_cast<float>(sMouseScrubDelta.y));
+  const moho::math::Vector2f dragDelta(static_cast<float>(sMouseScrubDelta.x), static_cast<float>(sMouseScrubDelta.y));
   (mCamera->*mDragDelta)(dragDelta);
   sMouseScrubDelta.x = 0;
   sMouseScrubDelta.y = 0;
 }
 
 /**
- * Address: 0x0086E220 (FUN_0086E220, Moho::CameraDragger::DragRelease)
- * Slot: +0x08
- *
- * What it does:
  * Reverts held camera rotation when free-look is off, then destroys this
  * dragger instance.
  */
@@ -4163,10 +3844,6 @@ void CameraDragger::DragRelease(
 }
 
 /**
- * Address: 0x0086E1F0 (FUN_0086E1F0, Moho::CameraDragger::DragCancel)
- * Slot: +0x0C
- *
- * What it does:
  * Mirrors `DragRelease`: conditionally reverts camera rotation and destroys
  * this dragger.
  */
@@ -4179,12 +3856,7 @@ void CameraDragger::OnCurrentDraggerReplaced()
 }
 
 /**
- * Address: 0x0086E430 (FUN_0086E430, Moho::CMiniMapDragger::~CMiniMapDragger)
- * Scalar deleting destructor: 0x0086E410 (FUN_0086E410, Moho::CMiniMapDragger::dtr)
- *
- * What it does:
  * Releases the camera-name storage and drains the `IMauiDragger` base's
- * weak-reference chain. Both halves are compiler-emitted (the member string's
- * destructor and the base destructor call), so the source body is empty.
+ * weak-reference chain.
  */
 CMiniMapDragger::~CMiniMapDragger() = default;

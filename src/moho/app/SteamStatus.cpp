@@ -1,11 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-//
-// Engine addition (issue #560): see SteamStatus.h.
+// Added in our engine implementation (issue #560): see SteamStatus.h.
 
 #include "moho/app/SteamStatus.h"
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/misc/StartupHelpers.h"
 #include "online/SteamLink.h"
@@ -13,6 +12,7 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -36,6 +36,12 @@ namespace moho
       bool overlayTried = false;
       Clock::time_point checkAt{};
       Clock::time_point retryAt{};
+      /**
+       * A retry running on its own thread. The Steam library's CreateSteamPipe waits about 5 s when it can't reach the
+       * client, and a retry from the frame froze the game and its music that long every kRetry. While one runs, only
+       * that thread touches `link`.
+       */
+      std::future<void> retry;
     };
 
     SteamService& Service()
@@ -88,7 +94,7 @@ namespace moho
       const char* const line
     )
     {
-      gpg::Logf("%s", line);
+      scfa::Logf("%s", line);
     }
 
     SteamLink& Link(
@@ -119,11 +125,53 @@ namespace moho
         (void)link.LoadOverlay(*files);
       }
     }
+
+    /** A later try (no overlay then: the device exists), on its own thread; the frame goes on meanwhile. */
+    void StartRetry(
+      SteamService& s
+    )
+    {
+      s.retryAt = Clock::now() + kRetry;
+      const std::optional<SteamClientFiles> files = FindSteam();
+      if (!files.has_value()) {
+        return; // no Steam running: nothing that could wait
+      }
+      SteamLink& link = Link(s);
+      s.retry = std::async(std::launch::async, [&link, files = *files] {
+        (void)link.Connect(files);
+      });
+    }
+
+    /** True while a retry still runs; a finished one is collected. */
+    bool RetryRunning(
+      SteamService& s
+    )
+    {
+      if (!s.retry.valid()) {
+        return false;
+      }
+      if (s.retry.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        return true;
+      }
+      s.retry.get();
+      return false;
+    }
+
+    /** Waits for a running retry, before the link is changed from this thread. */
+    void FinishRetry(
+      SteamService& s
+    )
+    {
+      if (s.retry.valid()) {
+        s.retry.get();
+      }
+    }
   } // namespace
 
   void STEAM_Disable()
   {
     SteamService& s = Service();
+    FinishRetry(s);
     if (s.link) {
       s.link->Disconnect();
     }
@@ -142,18 +190,18 @@ namespace moho
     const bool standIn = !Setting(SCFA_ENV("STEAM_CLIENT_LIBRARY")).empty();
     if (CFG_GetArgOption("/nosteam", 0, nullptr) || (testRun && !standIn)) {
       s.disabled = true;
-      gpg::Logf("steam: left alone for this run");
+      scfa::Logf("steam: left alone for this run");
       return;
     }
     if (!OptionOn("scfa_steam_status", true)) {
-      gpg::Logf("steam: turned off in the options");
+      scfa::Logf("steam: turned off in the options");
       return;
     }
     const bool overlay = OptionOn("scfa_steam_overlay", true);
     Link(s).PrepareEnvironment(overlay);
     TryConnect(s, overlay);
     if (s.link->GetState() != SteamLink::State::Connected) {
-      gpg::Logf(
+      scfa::Logf(
         "steam: not connected (%s); tried again every %d s",
         scfa::online::SteamStateName(s.link->GetState()),
         static_cast<int>(kRetry.count())
@@ -172,10 +220,13 @@ namespace moho
       return;
     }
     s.checkAt = now + std::chrono::seconds(1);
+    if (RetryRunning(s)) {
+      return;
+    }
 
     if (!OptionOn("scfa_steam_status", true)) {
       if (s.link && s.link->GetState() == SteamLink::State::Connected) {
-        gpg::Logf("steam: turned off in the options");
+        scfa::Logf("steam: turned off in the options");
         s.link->Disconnect();
       }
       return;
@@ -197,13 +248,14 @@ namespace moho
       break;
     }
     if (now >= s.retryAt) {
-      TryConnect(s, false); // the device exists: too late for the overlay
+      StartRetry(s); // the device exists: too late for the overlay
     }
   }
 
   void STEAM_Stop()
   {
     SteamService& s = Service();
+    FinishRetry(s);
     if (s.link) {
       s.link->Disconnect();
     }

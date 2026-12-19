@@ -22,11 +22,6 @@ namespace scfa::editor
     std::string differences;
   };
 
-  /**
-   * The save check of board task WPE.5 for the open map: writes its `.scmap` into `folder`, reads that file
-   * back into a second map and compares what was read (heights, water, the twenty layer textures and their
-   * sizes, the terrain shader, props with blueprints and transforms, the decal count), then saves the map
-   * a second time and compares the two files byte for byte. The map itself is not changed.
-   */
+  /** The save check of board task WPE.5 for the open map: writes its `.scmap` into `folder`. */
   RoundTripResult RoundTripMap(EdDocument& document, const std::filesystem::path& folder);
 } // namespace scfa::editor

@@ -15,10 +15,10 @@ namespace moho
   extern bool sim_TypePools;
 
   /**
-   * Engine addition (`sim_TypePools`, 64-bit): one dense pool of cache-line-aligned blocks per class, so the objects of
-   * one class sit together instead of between every other allocation of their size. The walks that visit one class's
-   * objects (a task stage's tasks, a unit's commands, the effects, the decals, the collision primitives) then read
-   * lines and pages that hold nothing else.
+   * Added in our engine implementation (`sim_TypePools`, 64-bit): one dense pool of cache-line-aligned blocks per
+   * class, so the objects of one class sit together instead of between every other allocation of their size. The walks
+   * that visit one class's objects (a task stage's tasks, a unit's commands, the effects, the decals, the collision
+   * primitives) then read lines and pages that hold nothing else.
    *
    * The switch is read once per class, at its first allocation, and every block is freed the way it was allocated (a
    * block the pool does not own goes back to the global allocator). A derived class of another size than the pooled

@@ -25,8 +25,7 @@ namespace scfa::editor
 
   /**
    * One candidate in each spacing-sized cell, kept with the chance the density gives, at a random place in it, then
-   * dropped when nearer than the spacing to a point already kept or when `accept` refuses it. The same options give the
-   * same points.
+   * dropped when nearer than the spacing to a point already kept or when `accept` refuses it.
    */
   [[nodiscard]] std::vector<std::pair<float, float>>
   ScatterPoints(const ScatterOptions& options, const std::function<bool(float x, float z)>& accept);
@@ -35,9 +34,8 @@ namespace scfa::editor
   [[nodiscard]] float SlopeDegrees(float left, float right, float above, float below);
 
   /**
-   * The scatter brush by area (FAF Studio's props.lua): new points in the circle until it holds `densityPer100` per
-   * 100 square units (the `existing` points inside count), none closer than `spacing` to another, at most `maxNew`;
-   * the same seed gives the same points.
+   * The scatter brush by area (FAF Studio's props.lua): new points in the circle until it holds `densityPer100` per 100
+   * square units (the `existing` points inside count), none closer than `spacing` to another, at most `maxNew`.
    */
   [[nodiscard]] std::vector<std::pair<float, float>> AreaScatter(
     float x,

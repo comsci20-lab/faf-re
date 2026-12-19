@@ -8,9 +8,9 @@
 namespace scfa::remote::client
 {
   /**
-   * Engine addition (docs/CLIENT_SERVER.md "Own units on the client"): where a led own unit's walk clip stands on
-   * the screen. The sim plays a walking unit's clip at `rate * speed / MaxSpeed` per tick (`AdvancedAnimationTime`,
-   * 0x0063FEF7..0x0063FFC5), so its time is the distance walked times `rate / MaxSpeed`. A led unit is shown beats
+   * Added in our engine implementation (docs/CLIENT_SERVER.md "Own units on the client"): where a led own unit's walk
+   * clip stands on the screen. The sim plays a walking unit's clip at `rate * speed / MaxSpeed` per tick
+   * (`AdvancedAnimationTime`), so its time is the distance walked times `rate / MaxSpeed`. A led unit is shown beats
    * ahead of the view whose bones it carries: it starts walking on the screen while those bones still stand, and stops
    * while they still walk. This keeps the clip's time on the led distance in those windows, and eases it back to the
    * data's own time once the data walks too, so the legs never jump; when both agree it lets go and the data's bones

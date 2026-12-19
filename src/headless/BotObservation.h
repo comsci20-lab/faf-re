@@ -13,26 +13,25 @@
 
 #include "legacy/containers/AutoPtr.h"
 
-// Engine addition (neural bot, milestone M1): headless's `--bot-obs`. A replay played with
-// `--focus <army>` writes what that army's player had to decide on, and what they decided:
+// Added in our engine implementation (neural bot, milestone M1): headless's `--bot-obs`. A
+// replay played with `--focus <army>` writes what that army's player had to decide on, and
+// what they decided:
 //
-//   - the view: built only from the sync packets the sim publishes for the focus army, which
-//     are what a lockstep client focused on that army receives (remote/VisibilityOracle.h).
-//     Another army's unit, an ally's too, arrives only as a recon blip, and is written at the
-//     three levels the UI shows it: the generic icon's class (structure, land, naval, air)
-//     while detected; the unit's own strategic icon and its owner once seen (intel bit 0x10,
-//     `PickUnitStrategicIconTexture`); its exact blueprint while its mesh is drawn
-//     (`UserUnit::UpdateVisibility` 0x008C09B0: mobile while in sight, RECON_LOSNow; a
-//     structure once seen, RECON_LOSEver). Its health only while in sight now. Known fakes
-//     (0x20), whose icon the UI suppresses, are left out. Other armies' economies, which every
-//     client receives, are left out too.
-//   - the decisions: every command that army's command sources sent, decoded from the replay
-//     stream with a decoder of its own (the sim's decoder hands it each message first). Orders
-//     keep only the army's own units. A command is tagged with the beat it runs in, whose
-//     packet first shows it: the driver publishes beat 0 before any Advance message, and each
-//     Advance runs one more beat (`Sim::AdvanceBeat` 0x00749F40 ignores the count). A sample
-//     holds the commands of the beats up to its own, all decoded before its packet existed, so
-//     the file is the same whatever the sim's lead.
+// - the view: built only from the sync packets the sim publishes for the focus army, which
+//   are what a lockstep client focused on that army receives (remote/VisibilityOracle.h).
+//   Another army's unit, an ally's too, arrives only as a recon blip, and is written at the
+//   three levels the UI shows it: the generic icon's class (structure, land, naval, air)
+//   while detected; the unit's own strategic icon and its owner once seen (intel bit 0x10,
+//   `PickUnitStrategicIconTexture`); its exact blueprint while its mesh is drawn
+//   (RECON_LOSNow; a structure once seen, RECON_LOSEver). Its health only while in sight
+//   now. Known fakes (0x20), whose icon the UI suppresses, are left out. Other armies'
+//   economies, which every client receives, are left out too.
+// - the decisions: every command that army's command sources sent, decoded from the replay
+//   stream with a decoder of its own (the sim's decoder hands it each message first). Orders
+//   keep only the army's own units. A command is tagged with the beat it runs in, whose
+//   packet first shows it: the driver publishes beat 0 before any Advance message, and each
+//   Advance runs one more beat. A sample holds the commands of the beats up to its own, all
+//   decoded before its packet existed, so the file is the same whatever the sim's lead.
 //
 // One JSON object per line: a header, then one sample every `every` beats with the commands
 // sent since the last one. tools/neural-bot reads it. A sample's view already shows its own
@@ -54,7 +53,7 @@ namespace LuaPlus
   class LuaState;
 }
 
-namespace gpg
+namespace scfa
 {
   class Stream;
 }
@@ -129,7 +128,7 @@ namespace scfa::headless
 
     std::unique_ptr<CBotCommandRecorder> mRecorder;
     std::unique_ptr<LuaPlus::LuaState> mLuaState; // the decoder's own, apart from the sim's
-    fa::auto_ptr<gpg::Stream> mNoRecording;
+    fa::auto_ptr<scfa::Stream> mNoRecording;
     std::unique_ptr<moho::CDecoder> mDecoder;
     bool mInside = false;
     bool mInstalled = false;

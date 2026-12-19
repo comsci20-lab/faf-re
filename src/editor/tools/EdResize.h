@@ -86,7 +86,6 @@ namespace scfa::editor
   /**
    * A `_save.lua`'s text for the new map: markers moved (dropped outside, and out of their chains; a chain left with
    * none goes), areas moved and clipped (one left with no size goes), every army's units moved (dropped outside).
-   * The error when the text can't be read.
    */
   [[nodiscard]] std::expected<std::string, std::string>
   ResizeSaveText(const std::string& saveText, const ResizeGeometry& g, ResizeReport& report);

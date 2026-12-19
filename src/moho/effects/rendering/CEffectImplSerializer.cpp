@@ -6,23 +6,23 @@
 #include <cstdlib>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/effects/rendering/CEffectImpl.h"
 #include "moho/entity/SEntAttachInfo.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/misc/CountedObject.h"
 #include "moho/resource/CParticleTexture.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
-  gpg::RType* gFastVectorCountedParticleTextureType = nullptr;
+  scfa::RType* gFastVectorCountedParticleTextureType = nullptr;
 
-  [[nodiscard]] gpg::RType* ResolveFastVectorCountedParticleTextureType()
+  [[nodiscard]] scfa::RType* ResolveFastVectorCountedParticleTextureType()
   {
-    return gpg::CachedLookup<gpg::fastvector<moho::CountedPtr<moho::CParticleTexture>>>(
+    return scfa::CachedLookup<scfa::fastvector<moho::CountedPtr<moho::CParticleTexture>>>(
       gFastVectorCountedParticleTextureType
     );
   }
@@ -32,71 +32,55 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0065AFA0 (FUN_0065AFA0, CEffectImplSerializer::DeserializeCore)
-   *
-   * What it does:
    * Reads `CEffectImpl` base lane and member payload lanes into the object.
    */
   void CEffectImpl::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    archive->Read(moho::IEffect::StaticGetClass(), this, gpg::RRef{});
-    archive->Read(gpg::RTypeOf<gpg::fastvector<float>>(), &mParams, gpg::RRef{});
-    archive->Read(ResolveFastVectorCountedParticleTextureType(), &mParticleTextures, gpg::RRef{});
-    archive->Read(gpg::RTypeOf<gpg::fastvector<fa::string>>(), &mStrings, gpg::RRef{});
-    archive->Read(gpg::CachedLookup<moho::SEntAttachInfo>(moho::SEntAttachInfo::sType), &mEntityInfo, gpg::RRef{});
+    archive->Read(moho::IEffect::StaticGetClass(), this, scfa::RRef{});
+    archive->Read(scfa::RTypeOf<scfa::fastvector<float>>(), &mParams, scfa::RRef{});
+    archive->Read(ResolveFastVectorCountedParticleTextureType(), &mParticleTextures, scfa::RRef{});
+    archive->Read(scfa::RTypeOf<scfa::fastvector<fa::string>>(), &mStrings, scfa::RRef{});
+    archive->Read(scfa::CachedLookup<moho::SEntAttachInfo>(moho::SEntAttachInfo::sType), &mEntityInfo, scfa::RRef{});
     bool newAttachment = (mNewAttachment != 0);
     archive->ReadBool(&newAttachment);
     mNewAttachment = newAttachment ? 1u : 0u;
-    archive->Read(gpg::CachedLookup<moho::VMatrix4>(moho::VMatrix4::sType), &mMatrix, gpg::RRef{});
+    archive->Read(scfa::CachedLookup<moho::VMatrix4>(moho::VMatrix4::sType), &mMatrix, scfa::RRef{});
   }
 
   /**
-   * Address: 0x0065B110 (FUN_0065B110, CEffectImplSerializer::SerializeCore)
-   *
-   * What it does:
    * Writes `CEffectImpl` base lane and member payload lanes from the object.
    */
   void CEffectImpl::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    archive->Write(moho::IEffect::StaticGetClass(), this, gpg::RRef{});
-    archive->Write(gpg::RTypeOf<gpg::fastvector<float>>(), &mParams, gpg::RRef{});
-    archive->Write(ResolveFastVectorCountedParticleTextureType(), &mParticleTextures, gpg::RRef{});
-    archive->Write(gpg::RTypeOf<gpg::fastvector<fa::string>>(), &mStrings, gpg::RRef{});
-    archive->Write(gpg::CachedLookup<moho::SEntAttachInfo>(moho::SEntAttachInfo::sType), &mEntityInfo, gpg::RRef{});
+    archive->Write(moho::IEffect::StaticGetClass(), this, scfa::RRef{});
+    archive->Write(scfa::RTypeOf<scfa::fastvector<float>>(), &mParams, scfa::RRef{});
+    archive->Write(ResolveFastVectorCountedParticleTextureType(), &mParticleTextures, scfa::RRef{});
+    archive->Write(scfa::RTypeOf<scfa::fastvector<fa::string>>(), &mStrings, scfa::RRef{});
+    archive->Write(scfa::CachedLookup<moho::SEntAttachInfo>(moho::SEntAttachInfo::sType), &mEntityInfo, scfa::RRef{});
     archive->WriteBool(mNewAttachment != 0);
-    archive->Write(gpg::CachedLookup<moho::VMatrix4>(moho::VMatrix4::sType), &mMatrix, gpg::RRef{});
+    archive->Write(scfa::CachedLookup<moho::VMatrix4>(moho::VMatrix4::sType), &mMatrix, scfa::RRef{});
   }
 } // namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CEffectImpl>`, vtable 0x00E23E3C.
-   *
-   * Address: 0x00BD40E0 (FUN_00BD40E0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFBA20 (FUN_00BFBA20 -- the global's destructor.)
-   * Address: 0x0065A2C0 (FUN_0065A2C0 -- `Init`.)
-   * Address: 0x006598A0 (FUN_006598A0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x006598B0 (FUN_006598B0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CEffectImplSerializer : gpg::SerSaveLoadHelper<CEffectImpl>
+  struct CEffectImplSerializer : scfa::SerSaveLoadHelper<CEffectImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B3ADC -- process-global `CEffectImplSerializer` singleton.
   moho::CEffectImplSerializer gCEffectImplSerializer;
 } // namespace

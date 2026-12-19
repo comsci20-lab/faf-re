@@ -15,7 +15,7 @@
 #include "editor/ui/EdUiScale.h"
 #include "editor/tools/EdShaderSlots.h"
 #include "editor/ui/EdHelp.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 #include <utility>
 #include <fstream>
@@ -727,7 +727,7 @@ namespace scfa::editor
     }
     const auto grid = LoadBrushImage(mBrushImages[static_cast<std::size_t>(image)].path, kShapeGridSize);
     if (!grid) {
-      gpg::Warnf(
+      scfa::Warnf(
         "editor: brush image %s: %s", mBrushImages[static_cast<std::size_t>(image)].name.c_str(), grid.error().c_str()
       );
       return false;
@@ -745,7 +745,7 @@ namespace scfa::editor
     }
     auto loaded = LoadBrushImage(mBrushImages[static_cast<std::size_t>(index)].path, kShapeGridSize);
     if (!loaded) {
-      gpg::Warnf(
+      scfa::Warnf(
         "editor: brush image %s: %s", mBrushImages[static_cast<std::size_t>(index)].name.c_str(), loaded.error().c_str()
       );
       return false;
@@ -1795,7 +1795,7 @@ namespace scfa::editor
           }
           if (ImGui::SmallButton(label)) {
             s.high = s.low + ref.relief[static_cast<std::size_t>(which)];
-            gpg::Logf(
+            scfa::Logf(
               "editor: interop: brightest at %.1f (%s, relief %.1f)",
               static_cast<double>(s.high),
               label,
@@ -2850,7 +2850,7 @@ namespace scfa::editor
           mBrowseOpen = true;
         } else if (clicked && stratum) {
           mMaskLayer = slot - 1;
-          gpg::Logf("editor: Layers: painting layer %d", slot);
+          scfa::Logf("editor: Layers: painting layer %d", slot);
         }
         const float tx = t1.x + Em(10.0f);
         const std::string name = layer.albedo.empty() ? std::string("(empty)") : LayerTextureName(layer.albedo);
@@ -6024,7 +6024,7 @@ namespace scfa::editor
     std::vector<SaveEntry>& areas = document.SaveData().Areas();
     const auto edited = [&document](EdDocument::SaveSnapshot before, const std::string& what) {
       document.SaveDataEdited(std::move(before));
-      gpg::Logf("editor: areas: %s", what.c_str());
+      scfa::Logf("editor: areas: %s", what.c_str());
     };
     // Alt+Shift+A from the view: a new area round the cursor.
     if (mAreaAddAsked) {

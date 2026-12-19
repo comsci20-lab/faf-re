@@ -26,8 +26,8 @@
 #include <vector>
 #include <gtest/gtest.h>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "moho/misc/CZipFile.h"
 #include "moho/misc/ScfaLuaOverrides.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -145,7 +145,7 @@ namespace
     if (disk.empty()) {
       return {};
     }
-    const gpg::MemBuffer<char> file = moho::DISK_ReadFile(disk.c_str());
+    const scfa::MemBuffer<char> file = moho::DISK_ReadFile(disk.c_str());
     return file.mBegin == nullptr ? std::string{} : std::string(file.mBegin, file.mEnd);
   }
 
@@ -308,7 +308,7 @@ TEST(
 {
   // The engine opens archives by their canonical path (FWaitHandleSet: lowercase, backslashes).
   fa::string archivePath{};
-  gpg::STR_CanonizeFilename(&archivePath, SCFA_FA_LUA_ARCHIVE);
+  scfa::STR_CanonizeFilename(&archivePath, SCFA_FA_LUA_ARCHIVE);
   const moho::CZipFile zip(archivePath.c_str());
   ASSERT_FALSE(zip.mEntries.empty()) << archivePath.c_str() << " has no entries the engine can read";
   const auto readSource = [](const std::string& entry) {
@@ -318,7 +318,7 @@ TEST(
   const auto readEntry = [&zip](const std::string& entry) -> std::string {
     for (std::uint32_t index = 0; index < zip.mEntries.size(); ++index) {
       if (std::string(zip.GetEntryName(index).view()) == entry) {
-        const gpg::MemBuffer<const char> data = zip.ReadEntry(index);
+        const scfa::MemBuffer<const char> data = zip.ReadEntry(index);
         return data.mBegin == nullptr ? std::string{} : std::string(data.mBegin, data.mEnd);
       }
     }

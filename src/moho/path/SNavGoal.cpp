@@ -6,46 +6,30 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/entity/Entity.h"
 #include "moho/sim/SOCellPos.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
-  /**
-   * Address: 0x00BF21D0 (FUN_00BF21D0, atexit destructor of the SNavGoalTypeInfo object)
-   */
   [[nodiscard]] moho::SNavGoalTypeInfo* AcquireSNavGoalTypeInfo()
   {
     static moho::SNavGoalTypeInfo sInstance;
     return &sInstance;
   }
 
-  // Address: 0x00BC7DA0 (FUN_00BC7DA0, register_SNavGoalSerializer) -- MSVC's
-  // own compiler-generated dynamic initializer for this global runs the real
-  // `gpg::SerSaveLoadHelper<SNavGoal>` ctor (self-links into `sNewHelpers`,
-  // binds `mLoadCallback`/`mSaveCallback` to the template's `Deserialize`/
-  // `Serialize`, installs the vtable) and registers the real mangled
-  // destructor (`??1SNavGoalSerializer@Moho@@QAE@@Z`, 0x00BF2230) via
-  // `atexit`. There is no hand-written "register" function for this in the
-  // original source -- matches `gpg::PrimitiveSerHelper<T,IntType>`'s and
-  // every other `gpg::SerSaveLoadHelper<T>` instantiation's already-
-  // established modeling.
   moho::SNavGoalSerializer gSNavGoalSerializer;
 
 } // namespace
 
 namespace moho
 {
-  gpg::RType* SNavGoal::sType = nullptr;
+  scfa::RType* SNavGoal::sType = nullptr;
 
   /**
-   * Address: 0x005A2CB0 (FUN_005A2CB0, Moho::SNavGoal::SNavGoal)
-   *
-   * What it does:
    * Builds a one-cell goal rectangle from one cell coordinate and clears the
    * secondary rectangle/layer payload.
    */
@@ -66,65 +50,50 @@ namespace moho
   }
 
   /**
-   * Address: 0x0050CDB0 (FUN_0050CDB0, Moho::SNavGoal::MemberDeserialize)
-   *
-   * What it does:
    * Loads the first rectangle, secondary rectangle, and layer payload in
    * exact binary archive order.
    */
   void SNavGoal::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    archive->Read(gpg::RTypeOf<gpg::Rect2i>(), &mPos1, ownerRef);
-    archive->Read(gpg::RTypeOf<gpg::Rect2i>(), &mPos2, ownerRef);
-    archive->Read(gpg::RTypeOf<moho::ELayer>(), &mLayer, ownerRef);
+    archive->Read(scfa::RTypeOf<scfa::Rect2i>(), &mPos1, ownerRef);
+    archive->Read(scfa::RTypeOf<scfa::Rect2i>(), &mPos2, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::ELayer>(), &mLayer, ownerRef);
   }
 
   /**
-   * Address: 0x0050CE60 (FUN_0050CE60, Moho::SNavGoal::MemberSerialize)
-   *
-   * What it does:
    * Stores the first rectangle, secondary rectangle, and layer payload in
    * exact binary archive order.
    */
   void SNavGoal::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    archive->Write(gpg::RTypeOf<gpg::Rect2i>(), &mPos1, ownerRef);
-    archive->Write(gpg::RTypeOf<gpg::Rect2i>(), &mPos2, ownerRef);
-    archive->Write(gpg::RTypeOf<moho::ELayer>(), &mLayer, ownerRef);
+    archive->Write(scfa::RTypeOf<scfa::Rect2i>(), &mPos1, ownerRef);
+    archive->Write(scfa::RTypeOf<scfa::Rect2i>(), &mPos2, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::ELayer>(), &mLayer, ownerRef);
   }
 
   /**
-   * Address: 0x0050C030 (FUN_0050C030, Moho::SNavGoalTypeInfo::SNavGoalTypeInfo)
-   *
-   * What it does:
    * Preregisters the `SNavGoal` RTTI descriptor with the reflection map.
    */
   SNavGoalTypeInfo::SNavGoalTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(SNavGoal), this);
+    scfa::PreRegisterRType(typeid(SNavGoal), this);
   }
 
   /**
-   * Address: 0x0050C0C0 (FUN_0050C0C0, Moho::SNavGoalTypeInfo::dtr)
-   *
-   * What it does:
    * Releases the reflected field and base vector storage.
    */
   SNavGoalTypeInfo::~SNavGoalTypeInfo() = default;
 
   /**
-   * Address: 0x0050C0B0 (FUN_0050C0B0, Moho::SNavGoalTypeInfo::GetName)
-   *
-   * What it does:
    * Returns the reflected type label for `SNavGoal`.
    */
   const char* SNavGoalTypeInfo::GetName() const
@@ -133,22 +102,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x0050C090 (FUN_0050C090, Moho::SNavGoalTypeInfo::Init)
-   *
-   * What it does:
    * Sets the reflected size and finalizes the type.
    */
   void SNavGoalTypeInfo::Init()
   {
     size_ = sizeof(SNavGoal);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
   /**
-   * Address: 0x00BC7D80 (FUN_00BC7D80, register_SNavGoalTypeInfo)
-   *
-   * What it does:
    * Constructs the static `SNavGoalTypeInfo` instance, which preregisters it.
    */
   void register_SNavGoalTypeInfo()
@@ -157,13 +120,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BC7DA0 (FUN_00BC7DA0, register_SNavGoalSerializer)
-   *
-   * What it does:
-   * Forces this translation unit's global `SNavGoalSerializer` instance to
-   * link into the reflection bootstrap sequence. See the Doxygen comment on
-   * the declaration (SNavGoal.h) and on `gSNavGoalSerializer` above for why
-   * this function's body has no field-setting logic of its own.
+   * Forces this translation unit's global `SNavGoalSerializer` instance to link into the reflection bootstrap sequence.
    */
   void register_SNavGoalSerializer()
   {
@@ -186,8 +143,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_SNavGoalTypeInfo_cc117b,
   moho::register_SNavGoalTypeInfo
 )

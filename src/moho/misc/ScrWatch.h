@@ -13,61 +13,37 @@ namespace moho
   {
   public:
     /**
-     * Address: 0x004D6AE0 (FUN_004D6AE0, Moho::ScrWatch::ScrWatch)
-     *
-     * What it does:
      * Initializes one watch entry with empty name and nil Lua object payload.
      */
     ScrWatch();
 
     /**
-     * Address: 0x004D6B30 (FUN_004D6B30, Moho::ScrWatch::ScrWatch)
-     *
-     * fa::string const &,LuaPlus::LuaObject const &
-     *
-     * What it does:
      * Initializes one watch entry from display-name text and Lua value object.
      */
     ScrWatch(const fa::string& watchName, const LuaPlus::LuaObject& valueObject);
 
     /**
-     * Address: 0x004BA710 (FUN_004BA710, Moho::ScrWatch::operator=)
-     *
-     * What it does:
      * Rebinds one watch object to copied name and Lua value lanes.
      */
     ScrWatch& operator=(const ScrWatch& other);
 
     /**
-     * Address: 0x004D6B70 (FUN_004D6B70, Moho::ScrWatch::~ScrWatch)
-     *
-     * What it does:
      * Releases Lua object ownership and tears down watch name storage.
      */
     virtual ~ScrWatch();
 
     /**
-     * Address: 0x004D6BE0 (FUN_004D6BE0, Moho::ScrWatch::GetType)
-     *
-     * What it does:
      * Returns one printable Lua type-name lane for this watch value object.
      */
     [[nodiscard]] fa::string GetType() const;
 
     /**
-     * Address: 0x004D6C30 (FUN_004D6C30, Moho::ScrWatch::GetValue)
-     *
-     * What it does:
      * Formats one printable Lua value lane for this watch entry.
      */
     [[nodiscard]] fa::string GetValue() const;
 
   public:
-    fa::string name;        // +0x04
-    LuaPlus::LuaObject obj; // +0x20
+    fa::string name;
+    LuaPlus::LuaObject obj;
   };
-
-  SCFA_LAYOUT_ASSERT(offsetof(ScrWatch, name) == 0x04, "ScrWatch::name offset must be 0x04");
-  SCFA_LAYOUT_ASSERT(offsetof(ScrWatch, obj) == 0x20, "ScrWatch::obj offset must be 0x20");
-  SCFA_LAYOUT_ASSERT(sizeof(ScrWatch) == 0x34, "ScrWatch size must be 0x34");
 } // namespace moho

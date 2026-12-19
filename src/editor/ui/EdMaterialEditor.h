@@ -28,9 +28,8 @@ namespace scfa::editor
   {
   public:
     /**
-     * The Materials workspace's stage: the preview as large as the middle of the window allows (the map view's
-     * place), its mode and light along the top. While it is drawn (`SetStaged`), the window's own preview gives way
-     * to the map's saved graphs.
+     * The Materials workspace's stage: the preview as large as the middle of the window allows (the map view's place),
+     * its mode and light along the top.
      */
     void DrawStage();
     void SetStaged(

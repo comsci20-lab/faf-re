@@ -12,9 +12,10 @@
 
 #include "moho/sim/SimWorkerPool.h"
 
-// Engine addition, server mode (plan WPR.35): a batch of jobs that run while the sim goes on, for the
-// part of a view's beat that reads only what the view keeps. CSimWorkerPool's batches block the sim
-// thread, and its workers have pose jobs to run during the next tick, so these threads are their own.
+// Added in our engine implementation, server mode (plan WPR.35): a batch of jobs that run while the
+// sim goes on, for the part of a view's beat that reads only what the view keeps. CSimWorkerPool's
+// batches block the sim thread, and its workers have pose jobs to run during the next tick, so these
+// threads are their own.
 //
 // The sim thread never takes a job itself, even while it waits: what it allocates and frees decides
 // the addresses later sim objects get, and this work must not touch that.

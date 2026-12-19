@@ -28,15 +28,15 @@ namespace scfa::editor
       return text;
     }
 
-    Wm3::Vec3f Vec(
+    moho::math::Vector3f Vec(
       const float (&value)[3]
     )
     {
-      return Wm3::Vec3f{value[0], value[1], value[2]};
+      return moho::math::Vector3f{value[0], value[1], value[2]};
     }
 
     void Copy(
-      const Wm3::Vec3f& from,
+      const moho::math::Vector3f& from,
       float (&to)[3]
     )
     {

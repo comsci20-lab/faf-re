@@ -13,7 +13,7 @@
 namespace moho
 {
   /**
-   * FAF addition, not in the shipped binary (issue #306).
+   * Added in our engine implementation (issue #306).
    *
    * One glyph of an MSDF atlas. MSDF (multi-channel signed distance field) stores how far each texel
    * is from the glyph's outline, so one texture stays sharp at any size. RGB hold the multi-channel
@@ -177,25 +177,21 @@ namespace moho
   [[nodiscard]] SMsdfCookOptions MSDF_MakeCookOptions(std::int32_t threads);
 
   /**
-   * The same for a mod's font, which isn't trusted (issue #305): with the work, memory and time limits set,
-   * and with bitmaps of the small sizes, since a mod's font can't use GDI for those and FreeType's light
-   * autohinter keeps them readable. They're cooked with the rest so that a small glyph never waits.
+   * The same for a mod's font, which isn't trusted (issue #305): with the work, memory and time limits set, and with
+   * bitmaps of the small sizes.
    */
   [[nodiscard]] SMsdfCookOptions MSDF_MakeModCookOptions(std::int32_t threads);
 
   /**
-   * Turns a TrueType or OpenType file in memory into an atlas, on the CPU, so it works the same under
-   * every renderer. Outlines load unhinted, so a font's hinting programs don't run. Characters the font
-   * lacks stay out and are counted in `mMissing`. Returns the error for a file that isn't a font, glyphs
-   * that don't fit, a font past the options' limits, or a cook out of time.
+   * Turns a TrueType or OpenType file in memory into an atlas, on the CPU, so it works the same under every renderer.
+   * Outlines load unhinted, so a font's hinting programs don't run.
    */
   [[nodiscard]] std::expected<void, std::string>
   MSDF_CookFont(const void* fontBytes, std::size_t byteCount, const SMsdfCookOptions& options, SMsdfFontAtlas& out);
 
   /**
-   * The names a font answers to, in every language it lists: the full name (`Arial Bold`,
-   * `Arial Gras`), and the family name only for a regular face, so `Arial` means the regular file
-   * and not whichever bold or italic loaded first. Lowercase. Empty for a file that isn't a font.
+   * The names a font answers to, in every language it lists: the full name (`Arial Bold`, `Arial Gras`), and the family
+   * name only for a regular face, so `Arial` means the regular file and not whichever bold or italic loaded first.
    */
   [[nodiscard]] std::vector<std::string> MSDF_ReadFontNames(const void* fontBytes, std::size_t byteCount);
 

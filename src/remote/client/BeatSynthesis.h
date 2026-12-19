@@ -8,8 +8,8 @@
 #include <unordered_map>
 #include <vector>
 
-// Engine addition, server mode (plan WP10.9): what a made-up beat shows (InterpBuffer.h), and how the real beats after
-// it take the picture back.
+// Added in our engine implementation, server mode (plan WP10.9): what a made-up beat shows (InterpBuffer.h), and how
+// the real beats after it take the picture back.
 //
 // The session draws each entity between two transforms, the beat's last and current (`UserEntity::
 // GetInterpolatedTransform`), so a made-up beat gives every entity that moved in the last real beat an update whose
@@ -118,8 +118,7 @@ namespace scfa::remote::client
 
     /**
      * A real beat with display time: the updates it has for entities shown off their place start from where the screen
-     * showed them (`updates` changed in place); `added` gets one for each such entity it has no update for (from
-     * `lookup`'s real data). Nothing is shown off its place after it.
+     * showed them (`updates` changed in place).
      */
     void OnAdvance(std::vector<SSynthUpdate>& updates, const Lookup& lookup, std::vector<SSynthUpdate>& added);
 

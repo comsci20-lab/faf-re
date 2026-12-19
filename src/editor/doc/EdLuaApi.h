@@ -44,8 +44,7 @@ namespace scfa::editor
 
   /**
    * What to offer for a word: after `Module.` the module's functions, after `x:` the methods of every class (the
-   * variable's class isn't known), else the globals and the module aliases; those whose names start with the prefix
-   * (case aside) first, then those containing it; at most `max`.
+   * variable's class isn't known), else the globals and the module aliases.
    */
   [[nodiscard]] std::vector<const EdLuaApiEntry*> LuaCompletions(const EdLuaWord& word, std::size_t max);
 

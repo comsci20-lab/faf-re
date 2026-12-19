@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// FAF addition, not in the shipped binary: where a scripted decal's quad starts so that it is
-// centred on a point at any heading.
+// Added in our engine implementation: where a scripted decal's quad starts so
+// that it is centred on a point at any heading.
 #pragma once
 
 #include <cmath>
@@ -16,13 +16,8 @@ namespace moho
   };
 
   /**
-   * The corner that centres a decal of `scaleX` by `scaleZ` on (`centreX`, `centreZ`) when it is
-   * turned by `heading` radians.
-   *
-   * `CWldTerrainDecal::ComputeCorner` (0x0089D9C0) maps the quad's (u, v) in [0, 1]^2 to
-   * `position + u * scaleX * (cos h, sin h) + v * scaleZ * (-sin h, cos h)` in x/z, so its middle
-   * (0.5, 0.5) is half of those two edges past the corner. At heading 0 this is the binary's
-   * `centre - scale / 2` (0x0087ECE0).
+   * The corner that centres a decal of `scaleX` by `scaleZ` on (`centreX`, `centreZ`) when it is turned by `heading`
+   * radians.
    */
   [[nodiscard]] inline ScriptedDecalCorner ScriptedDecalCornerForCentre(
     const float centreX,

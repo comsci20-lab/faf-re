@@ -9,7 +9,7 @@
 //   string  := int32(length) bytes
 //   arg     := 0x00 int32 | 0x01 string | 0x02 string (binary data)
 //
-// Engine addition, not recovered code.
+// Added in our engine implementation.
 
 #include <cstdint>
 #include <optional>

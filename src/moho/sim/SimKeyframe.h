@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <vector>
 
-#include "gpg/core/algorithms/MD5.h"
+#include "scfa/core/algorithms/MD5.h"
 
 namespace LuaPlus
 {
@@ -30,12 +30,12 @@ namespace moho
   };
 
   /**
-   * Engine addition (replay keyframes), not in the binary.
+   * Added in our engine implementation (replay keyframes).
    *
    * What a sim needs to continue from a keyframe and that `Sim::SaveState` leaves out. A saved game
-   * restarts the beat count and the checksum, and keeps only the rects of flattened terrain (retail
-   * 0x00745020): the heights come back as the map file has them. A keyframe has to continue the
-   * recorded game exactly, so the header carries all of these. It goes in front of the archive.
+   * restarts the beat count and the checksum, and keeps only the rects of flattened terrain: the
+   * heights come back as the map file has them. A keyframe has to continue the recorded game
+   * exactly, so the header carries all of these. It goes in front of the archive.
    */
   struct SSimKeyframeHeader
   {
@@ -46,8 +46,8 @@ namespace moho
     bool singleStep = false;
     bool gameEnded = false;
     bool gameOver = false;
-    gpg::MD5Context context{};
-    gpg::MD5Digest hashes[128]{};
+    scfa::MD5Context context{};
+    scfa::MD5Digest hashes[128]{};
     std::vector<std::int32_t> timeouts; // per command source
     std::vector<SSimFlatten> flattens;  // in stamping order
     // The Lua collector's counters. A collection clears weak tables such as TrashBag, and a bag with
@@ -59,7 +59,7 @@ namespace moho
     // `Unit::GetFormationVector` reads through it. Empty on x86, which has no such list.
     std::vector<std::uint64_t> laneBlocks;
     std::vector<std::uint8_t> laneBytes;
-    // The blocks live storage holds there: the block's address, the storage's size in the binary's class, and what the
+    // The blocks live storage holds there: the block's address, and what the
     // block held. They go back to the list when the storage goes.
     std::vector<std::uint64_t> heldBlocks;
     std::vector<std::uint64_t> heldSizes;
@@ -123,19 +123,14 @@ namespace moho
   [[nodiscard]] const SSimKeyframeHeader* SIM_KeyframeRestore() noexcept;
 
   /**
-   * Ends the restore, after the opening `Sim::Sync` the driver publishes. That sync closes a beat of
-   * its own, so what it changes is put back here: the beat, the checksum and the hash ring. The Lua
-   * collector, kept off since the load began, goes on from the keyframe's counters.
+   * Ends the restore, after the opening `Sim::Sync` the driver publishes. That sync closes a beat of its own, so what
+   * it changes is put back here: the beat, the checksum and the hash ring.
    */
   void SIM_FinishKeyframeRestore(Sim& sim);
 
   /**
-   * On the session's thread, before its first `OnSync` after a restore: adds to its `Sync` what the sim
-   * publishes once and a loaded game normally sends again from Lua (`OnPostLoad`, lua/SimSync.lua), which
-   * a keyframe skips because that changes the sim: the playable area, unit data, unit enhancements.
-   * Read from the sim's tables at the end of the restore, without allocating in its Lua state.
-   * When `replay`, also the 'started' notify message of each ACU upgrading in the restored sim, which the
-   * sim sent before the keyframe, so the UI's upgrade overlay comes back (FAForever/fa#7373).
+   * On the session's thread, before its first `OnSync` after a restore: adds to its `Sync` what the sim publishes once
+   * and a loaded game normally sends again from Lua (`OnPostLoad`, lua/SimSync.lua).
    */
   void SIM_AddRestoredUiData(LuaPlus::LuaObject& sync, LuaPlus::LuaState* state, bool replay);
 } // namespace moho

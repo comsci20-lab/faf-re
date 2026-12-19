@@ -11,14 +11,14 @@
 #include "legacy/containers/AutoPtr.h"
 #include "remote/client/RemoteClientManager.h"
 
-// Engine addition, server mode (plan WP11.1): headless's `--command-check`. A remote client
-// sends the server its commands as `CMarshaller` messages and the server decodes them with
-// `CDecoder`; this check runs every command of a replay through that pair (decoded as the sim
-// decodes it, marshalled again as a client would send it) and compares the bytes with the
-// replay's. Identical bytes for every command show the two halves are each other's inverse on
-// real games, Lua payloads included.
+// Added in our engine implementation, server mode (plan WP11.1): headless's
+// `--command-check`. A remote client sends the server its commands as `CMarshaller` messages
+// and the server decodes them with `CDecoder`; this check runs every command of a replay
+// through that pair (decoded as the sim decodes it, marshalled again as a client would send
+// it) and compares the bytes with the replay's. Identical bytes for every command show the
+// two halves are each other's inverse on real games, Lua payloads included.
 
-namespace gpg
+namespace scfa
 {
   class Stream;
 }
@@ -57,7 +57,7 @@ namespace scfa::headless
     void OnMessage(const moho::CMessage& message);
 
     std::unique_ptr<LuaPlus::LuaState> mLuaState; // the decoder's own, apart from the sim's
-    fa::auto_ptr<gpg::Stream> mNoRecording;
+    fa::auto_ptr<scfa::Stream> mNoRecording;
     std::vector<std::vector<char>> mCaptured; // what the marshaller sent for one message
     scfa::remote::client::CRemoteClientManager mCapture;
     std::unique_ptr<moho::CMarshaller> mMarshaller;

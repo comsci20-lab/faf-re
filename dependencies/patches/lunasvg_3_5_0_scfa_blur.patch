@@ -1,0 +1,244 @@
+diff -ruN a/source/svgproperty.h b/source/svgproperty.h
+--- a/source/svgproperty.h
++++ b/source/svgproperty.h
+@@ -27,6 +27,7 @@
+     Fill,
+     Fill_Opacity,
+     Fill_Rule,
++    Filter,
+     Font_Family,
+     Font_Size,
+     Font_Style,
+diff -ruN a/source/svgproperty.cpp b/source/svgproperty.cpp
+--- a/source/svgproperty.cpp
++++ b/source/svgproperty.cpp
+@@ -84,6 +84,7 @@
+         {"fill", PropertyID::Fill},
+         {"fill-opacity", PropertyID::Fill_Opacity},
+         {"fill-rule", PropertyID::Fill_Rule},
++        {"filter", PropertyID::Filter},
+         {"font-family", PropertyID::Font_Family},
+         {"font-size", PropertyID::Font_Size},
+         {"font-style", PropertyID::Font_Style},
+diff -ruN a/source/svglayoutstate.h b/source/svglayoutstate.h
+--- a/source/svglayoutstate.h
++++ b/source/svglayoutstate.h
+@@ -20,6 +20,7 @@
+     const Color& stop_color() const { return m_stop_color; }
+ 
+     float opacity() const { return m_opacity; }
++    float filter_blur() const { return m_filter_blur; }
+     float stop_opacity() const { return m_stop_opacity; }
+     float fill_opacity() const { return m_fill_opacity; }
+     float stroke_opacity() const { return m_stroke_opacity; }
+@@ -78,6 +79,7 @@
+     Color m_stop_color = Color::Black;
+ 
+     float m_opacity = 1.f;
++    float m_filter_blur = 0.f;
+     float m_fill_opacity = 1.f;
+     float m_stroke_opacity = 1.f;
+     float m_stop_opacity = 1.f;
+diff -ruN a/source/svglayoutstate.cpp b/source/svglayoutstate.cpp
+--- a/source/svglayoutstate.cpp
++++ b/source/svglayoutstate.cpp
+@@ -107,6 +107,22 @@
+ 
+     if(!input.empty())
+         return defaultValue;
++    return value;
++}
++
++// scfa-re: the CSS filter function blur(<length>) as the only filter, in user units; anything else is none.
++static float parseFilterBlur(std::string_view input)
++{
++    stripLeadingAndTrailingSpaces(input);
++    if(!skipString(input, "blur("))
++        return 0.f;
++    float value = 0.f;
++    if(!parseNumber(input, value))
++        return 0.f;
++    skipString(input, "px");
++    stripLeadingAndTrailingSpaces(input);
++    if(!skipDelimiter(input, ')') || value < 0.f)
++        return 0.f;
+     return value;
+ }
+ 
+@@ -551,6 +567,9 @@
+         case PropertyID::Mask:
+             m_mask = parseUrl(input);
+             break;
++        case PropertyID::Filter:
++            m_filter_blur = parseFilterBlur(input);
++            break;
+         case PropertyID::Clip_Path:
+             m_clip_path = parseUrl(input);
+             break;
+diff -ruN a/source/svgelement.h b/source/svgelement.h
+--- a/source/svgelement.h
++++ b/source/svgelement.h
+@@ -196,6 +196,7 @@
+     const SVGClipPathElement* clipper() const { return m_clipper; }
+     const SVGMaskElement* masker() const { return m_masker; }
+     float opacity() const { return m_opacity; }
++    float filterBlur() const { return m_filter_blur; }
+ 
+     bool isElement() const final { return true; }
+ 
+@@ -204,6 +205,7 @@
+     const SVGClipPathElement* m_clipper = nullptr;
+     const SVGMaskElement* m_masker = nullptr;
+     float m_opacity = 1.f;
++    float m_filter_blur = 0.f;
+ 
+     float m_font_size = 12.f;
+     Display m_display = Display::Inline;
+diff -ruN a/source/svgelement.cpp b/source/svgelement.cpp
+--- a/source/svgelement.cpp
++++ b/source/svgelement.cpp
+@@ -455,6 +455,7 @@
+     m_clipper = getClipper(state.clip_path());
+     m_masker = getMasker(state.mask());
+     m_opacity = state.opacity();
++    m_filter_blur = state.filter_blur();
+ 
+     m_font_size = state.font_size();
+     m_display = state.display();
+diff -ruN a/source/svgrenderstate.h b/source/svgrenderstate.h
+--- a/source/svgrenderstate.h
++++ b/source/svgrenderstate.h
+@@ -13,19 +13,21 @@
+ class SVGBlendInfo {
+ public:
+     explicit SVGBlendInfo(const SVGElement* element);
+-    SVGBlendInfo(const SVGClipPathElement* clipper, const SVGMaskElement* masker, float opacity)
+-        : m_clipper(clipper), m_masker(masker), m_opacity(opacity)
++    SVGBlendInfo(const SVGClipPathElement* clipper, const SVGMaskElement* masker, float opacity, float blur = 0.f)
++        : m_clipper(clipper), m_masker(masker), m_opacity(opacity), m_blur(blur)
+     {}
+ 
+     bool requiresCompositing(SVGRenderMode mode) const;
+     const SVGClipPathElement* clipper() const { return m_clipper; }
+     const SVGMaskElement* masker() const { return m_masker; }
+     float opacity() const { return m_opacity; }
++    float blur() const { return m_blur; }
+ 
+ private:
+     const SVGClipPathElement* m_clipper;
+     const SVGMaskElement* m_masker;
+     const float m_opacity;
++    const float m_blur;
+ };
+ 
+ class SVGRenderState {
+diff -ruN a/source/svgrenderstate.cpp b/source/svgrenderstate.cpp
+--- a/source/svgrenderstate.cpp
++++ b/source/svgrenderstate.cpp
+@@ -1,17 +1,84 @@
+ #include "svgrenderstate.h"
+ 
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <cstring>
++#include <vector>
++
+ namespace lunasvg {
++
++// scfa-re: a blur of `sigma` user units in device pixels under `transform`.
++static float deviceBlur(const Transform& transform, float sigma)
++{
++    const auto& m = transform.matrix();
++    return sigma * std::sqrt(std::fabs(m.a * m.d - m.b * m.c));
++}
++
++// scfa-re: one box pass of `radius` pixels along rows or columns of premultiplied ARGB words, each byte on its own.
++static void boxPass(std::uint32_t* pixels, int width, int height, int stride, int radius, bool rows, std::vector<std::uint32_t>& sums)
++{
++    const int lines = rows ? height : width;
++    const int length = rows ? width : height;
++    const int step = rows ? 1 : stride;
++    const int window = 2 * radius + 1;
++    std::vector<std::uint32_t> out(length);
++    for(int line = 0; line < lines; ++line) {
++        std::uint32_t* base = rows ? pixels + static_cast<std::size_t>(line) * stride : pixels + line;
++        std::uint32_t sum[4] = {0, 0, 0, 0};
++        for(int k = 0; k <= std::min(radius, length - 1); ++k) {
++            const std::uint32_t p = base[k * step];
++            for(int c = 0; c < 4; ++c)
++                sum[c] += (p >> (8 * c)) & 0xff;
++        }
++        for(int i = 0; i < length; ++i) {
++            std::uint32_t value = 0;
++            for(int c = 0; c < 4; ++c)
++                value |= ((sum[c] + window / 2) / window) << (8 * c);
++            out[i] = value;
++            const int add = i + radius + 1;
++            const int drop = i - radius;
++            for(int c = 0; c < 4; ++c) {
++                if(add < length)
++                    sum[c] += (base[add * step] >> (8 * c)) & 0xff;
++                if(drop >= 0)
++                    sum[c] -= (base[drop * step] >> (8 * c)) & 0xff;
++            }
++        }
++        for(int i = 0; i < length; ++i)
++            base[i * step] = out[i];
++    }
++}
++
++// scfa-re: a Gaussian blur of about `sigma` pixels over a surface, as three box blurs each way.
++static void blurSurface(plutovg_surface_t* surface, float sigma)
++{
++    if(sigma <= 0.f)
++        return;
++    const int width = plutovg_surface_get_width(surface);
++    const int height = plutovg_surface_get_height(surface);
++    const int stride = plutovg_surface_get_stride(surface) / 4;
++    auto* pixels = reinterpret_cast<std::uint32_t*>(plutovg_surface_get_data(surface));
++    const double ideal = std::sqrt(12.0 * sigma * sigma / 3.0 + 1.0);
++    const int radius = std::max(1, static_cast<int>(std::floor((ideal - 1.0) / 2.0 + 0.5)));
++    std::vector<std::uint32_t> sums;
++    for(int pass = 0; pass < 3; ++pass) {
++        boxPass(pixels, width, height, stride, radius, true, sums);
++        boxPass(pixels, width, height, stride, radius, false, sums);
++    }
++}
+ 
+ SVGBlendInfo::SVGBlendInfo(const SVGElement* element)
+     : m_clipper(element->clipper())
+     , m_masker(element->masker())
+     , m_opacity(element->opacity())
++    , m_blur(element->filterBlur())
+ {
+ }
+ 
+ bool SVGBlendInfo::requiresCompositing(SVGRenderMode mode) const
+ {
+-    return (m_clipper && m_clipper->requiresMasking()) || (mode == SVGRenderMode::Painting && (m_masker || m_opacity < 1.f));
++    return (m_clipper && m_clipper->requiresMasking()) || (mode == SVGRenderMode::Painting && (m_masker || m_opacity < 1.f || m_blur > 0.f));
+ }
+ 
+ bool SVGRenderState::hasCycleReference(const SVGElement* element) const
+@@ -30,6 +97,11 @@
+     auto requiresCompositing = blendInfo.requiresCompositing(m_mode);
+     if(requiresCompositing) {
+         auto boundingBox = m_currentTransform.mapRect(m_element->paintBoundingBox());
++        if(m_mode == SVGRenderMode::Painting && blendInfo.blur() > 0.f) {
++            // scfa-re: room for the blur to spread into
++            const float spread = 3.f * deviceBlur(m_currentTransform, blendInfo.blur());
++            boundingBox = Rect(boundingBox.x - spread, boundingBox.y - spread, boundingBox.w + 2 * spread, boundingBox.h + 2 * spread);
++        }
+         boundingBox.intersect(m_canvas->extents());
+         m_canvas = Canvas::create(boundingBox);
+     } else {
+@@ -49,6 +121,8 @@
+     }
+ 
+     auto opacity = m_mode == SVGRenderMode::Clipping ? 1.f : blendInfo.opacity();
++    if(m_mode == SVGRenderMode::Painting && blendInfo.blur() > 0.f)
++        blurSurface(m_canvas->surface(), deviceBlur(m_currentTransform, blendInfo.blur()));
+     if(blendInfo.clipper())
+         blendInfo.clipper()->applyClipMask(*this);
+     if(m_mode == SVGRenderMode::Painting && blendInfo.masker()) {

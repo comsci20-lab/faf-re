@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (standalone install): see GameFilesUpdate.h.
+// Added in our engine implementation (standalone install): see
+// GameFilesUpdate.h.
 
 #include "moho/misc/GameFilesUpdate.h"
 
@@ -79,9 +80,7 @@ namespace
 
   /**
    * A name to put `file` aside under that nothing holds. The plain one can stay taken for the rest of the session: an
-   * earlier update's file put aside there is still open in the file system built before it (FILE_SHARE_DELETE), and
-   * where Windows can't drop the name of a deleted open file at once, the name goes only when the file closes.
-   * Leftovers of earlier updates are deleted on the way.
+   * earlier update's file put aside there is still open in the file system built before it (FILE_SHARE_DELETE).
    */
   std::filesystem::path FreeAside(
     const std::filesystem::path& file

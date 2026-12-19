@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ui/UiPrivate.h"
+#include "moho/ui/UiTransition.h"
 
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 
 namespace
 {
@@ -49,11 +50,11 @@ namespace
     "RemoveInputCapture(control) - remove the control from the capture array (always first from back)";
   constexpr const char* kGetFrontEndDataHelpText = "GetFrontEndData(key)";
   constexpr const char* kGetScrollValuesResultWarning =
-    "GetScrollValues must return 4 values, minRange, maxRange, minVisible, maxVisible)";
+    "GetScrollValues must give back 4 values, minRange, maxRange, minVisible, maxVisible)";
   constexpr const char* kCMauiControlNegativeAlphaWarning =
-    "Attempting to set a negative alpha value (%d) on control %s, setting to 0";
+    "Tried to set a negative alpha value (%d) on control %s, using 0 instead";
   constexpr const char* kCMauiControlAboveOneAlphaWarning =
-    "Attempting to set an alpha value higher than 1.0 (%d) on control %s, are you sure you wan to do that?";
+    "Tried to set an alpha value above 1.0 (%d) on control %s, are you sure you want that?";
 
   [[nodiscard]] moho::CMauiControl* FirstChildControl(
     moho::CMauiControl* const control
@@ -95,9 +96,6 @@ namespace
   }
 
   /**
-   * Address: 0x007863B0 (FUN_007863B0)
-   *
-   * What it does:
    * Resolves one control's `Depth` lazy-var lane into the cached depth scalar
    * and reports whether the cached value changed.
    */
@@ -125,9 +123,6 @@ namespace
   };
 
   /**
-   * Address: 0x007864C0 (FUN_007864C0)
-   *
-   * What it does:
    * Advances one `(subtreeRoot,current)` depth-first traversal cursor lane to
    * the next control and returns the updated cursor.
    */
@@ -180,34 +175,7 @@ namespace
     }
   }
 
-  /**
-   * Address: 0x0078C7E0 (FUN_0078C7E0)
-   *
-   * What it does:
-   * Stable-sorts the rendered-child lane by each control's resolved depth.
-   *
-   * The binary's own `std::stable_sort` internals -- merge-sort recursion
-   * setup + buffer-size calc (`FUN_0078AEE0`), its merge-step callee
-   * (`FUN_0078B470`), the recursive divide/merge driver (`FUN_0078B7C0`),
-   * the unbuffered-merge fallback (`FUN_0078BE00`), and the buffered-merge
-   * thunk (`FUN_0078BD20`, forwarding to the comparator leaf recovered as
-   * `wxMergeAscendingPointerRangesByFloatLaneD4A` in WxRuntimeTypes.cpp) --
-   * are all satisfied by the `std::stable_sort` call below.
-   *
-   * Unlike `std::sort` (unstable, so a different valid implementation can
-   * legally produce a different tie-break order for equal elements -- see
-   * `legacy/algorithms/Sort.h`'s `fa::sort`, which therefore *is*
-   * byte-faithfully reimplemented), `std::stable_sort`'s output order is
-   * fully pinned by the standard's stability guarantee: for any input and
-   * comparator, every conforming implementation -- MSVC8's 2007 one and a
-   * modern one alike -- must produce the identical relative ordering of
-   * equal elements. There is no algorithm-shape discrepancy a bespoke
-   * reimplementation could fix, so the modern call below is a complete,
-   * faithful equivalent, same pattern as this project's other STL-algorithm
-   * citations (`std::sort`/`std::nth_element` in
-   * CCommandLuaFunctionRegistrations.cpp/CWldSplat.cpp) -- CRT/STL-internal,
-   * not engine code.
-   */
+  /** Stable-sorts the rendered-child lane by each control's resolved depth. */
   void SortRenderedChildrenByDepth(
     fa::vector<moho::CMauiControl*>& renderedChildren
   )
@@ -230,9 +198,6 @@ namespace
   }
 
   /**
-   * Address: 0x007A4540 (FUN_007A4540, sub_7A4540)
-   *
-   * What it does:
    * Wraps one control into one temporary weak-owner link and appends that
    * weak reference to the global input-capture stack.
    */
@@ -240,18 +205,14 @@ namespace
     moho::CMauiControl* const control
   )
   {
-    // A null control is pushed too; nothing in the binary filters it here.
+    // A null control is pushed too.
     const moho::WeakPtr<moho::CMauiControl> capture(control);
     sInputCapture.push_back(capture);
   }
 
   /**
-   * Address: 0x0078ACE0 (FUN_0078ACE0, func_GetCMauiControlOpt)
-   *
-   * What it does:
-   * Resolves one optional `CMauiControl` from Lua object payload; raises Lua
-   * errors for non-game-object or incorrect-type payloads and returns null for
-   * destroyed objects.
+   * Resolves one optional `CMauiControl` from Lua object payload; raises Lua errors for non-game-object or
+   * incorrect-type payloads and returns null for destroyed objects.
    */
   [[nodiscard]]
   moho::CMauiControl* ResolveControlFromLuaObjectOptionalOrError(
@@ -259,9 +220,9 @@ namespace
     LuaPlus::LuaState* state
   )
   {
-    constexpr const char* kExpectedGameObjectError = "Expected a game object. (Did you call with '.' instead of ':'?)";
+    constexpr const char* kExpectedGameObjectError = "A game object is required. (Did you use '.' where ':' belongs?)";
     constexpr const char* kIncorrectGameObjectTypeError =
-      "Incorrect type of game object.  (Did you call with '.' instead of ':'?)";
+      "Wrong type of game object.  (Did you call it using '.' instead of ':'?)";
 
     moho::CScriptObject** const scriptObjectSlot = moho::SCR_ScriptObjectSlot(object);
     if (scriptObjectSlot == nullptr) {
@@ -274,8 +235,8 @@ namespace
       return nullptr;
     }
 
-    const gpg::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<moho::CMauiControl>());
+    const scfa::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<moho::CMauiControl>());
     if (!upcast.mObj) {
       luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
       return nullptr;
@@ -285,9 +246,6 @@ namespace
   }
 
   /**
-   * Address: 0x0078A839 (FUN_0078A839)
-   *
-   * What it does:
    * Logs one `OnHide` Lua callback exception into script-warning output.
    */
   void LogOnHideCallbackException(
@@ -304,9 +262,6 @@ namespace
   }
 
   /**
-   * Address: 0x0078AB39 (FUN_0078AB39)
-   *
-   * What it does:
    * Logs one `IsScrollable` Lua callback exception into script-warning output.
    */
   void LogIsScrollableCallbackException(
@@ -323,12 +278,9 @@ namespace
   }
 } // namespace
 
-gpg::RType* moho::CMauiControl::sType = nullptr;
+scfa::RType* moho::CMauiControl::sType = nullptr;
 
 /**
- * Address: 0x0079CC10 (FUN_0079CC10, Moho::MAUI_SetKeyboardFocus)
- *
- * What it does:
  * Rebinds global focus owner and notifies previous focus owner through
  * `LosingKeyboardFocus()`.
  */
@@ -337,18 +289,16 @@ void moho::MAUI_SetKeyboardFocus(
   const bool blocksKeyDown
 )
 {
-  // The previous owner is held through a weak link for the notification
-  // below: the copy goes onto that control's weak chain, so if the callback
-  // destroys it the control's drain empties the link rather than leaving it
-  // dangling, and the copy's destructor takes it off the chain again (the
-  // 0x0079DB60 unlink the binary runs on the way out).
+  // The previous owner is held through a weak link for the notification below:
+  // the copy goes onto that control's weak chain, so if the callback destroys
+  // it the control's drain empties the link rather than leaving it dangling,
+  // and the copy's destructor takes it off the chain again.
   const WeakPtr<CMauiControl> previousFocus(Maui_CurrentFocusControl);
   Maui_CurrentFocusControl.ResetFromObject(control);
   Maui_ControlHasFocus = blocksKeyDown;
 
-  // The notification is OnKeyboardFocusChange, not LosingKeyboardFocus. The
-  // binary calls through vtable+0x44, and the CMauiControl vtable has
-  // LosingKeyboardFocus at +0x40 and OnKeyboardFocusChange at +0x44.
+  // The notification is OnKeyboardFocusChange, not LosingKeyboardFocus;
+  // CMauiControl has both.
   //
   // The difference is not cosmetic. This runs unconditionally on the previous
   // owner, including when the previous owner is the control being focused -
@@ -360,12 +310,12 @@ void moho::MAUI_SetKeyboardFocus(
   if (CMauiControl* const previousOwner = previousFocus.GetObjectPtr(); previousOwner != nullptr) {
     previousOwner->OnKeyboardFocusChange();
   }
+  // Added in our engine implementation (the Android client): the window learns whether an edit box
+  // took the keyboard.
+  MAUI_UpdateTyping(true);
 }
 
 /**
- * Address: 0x00787A50 (FUN_00787A50, cfunc_CMauiControlDestroy)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlDestroyL`.
  */
@@ -377,9 +327,6 @@ int moho::cfunc_CMauiControlDestroy(
 }
 
 /**
- * Address: 0x00787A70 (FUN_00787A70, func_CMauiControlDestroy_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:Destroy()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlDestroy_LuaFuncDef()
@@ -396,9 +343,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlDestroy_LuaFuncDef()
 }
 
 /**
- * Address: 0x00787AD0 (FUN_00787AD0, cfunc_CMauiControlDestroyL)
- *
- * What it does:
  * Resolves optional `CMauiControl`, blocks root-frame destruction, and
  * destroys non-root controls.
  */
@@ -412,7 +356,7 @@ int moho::cfunc_CMauiControlDestroyL(
   CMauiControl* const control = ResolveControlFromLuaObjectOptionalOrError(controlObject, state);
   if (control != nullptr) {
     if (control == control->mRootFrame) {
-      LuaPlus::LuaState::Error(state, "Cannot destroy the root frame");
+      LuaPlus::LuaState::Error(state, "The root frame cannot be destroyed");
     }
     control->Destroy();
   }
@@ -421,9 +365,6 @@ int moho::cfunc_CMauiControlDestroyL(
 }
 
 /**
- * Address: 0x00787BA0 (FUN_00787BA0, cfunc_CMauiControlGetParent)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlGetParentL`.
  */
@@ -435,9 +376,6 @@ int moho::cfunc_CMauiControlGetParent(
 }
 
 /**
- * Address: 0x00787BC0 (FUN_00787BC0, func_CMauiControlGetParent_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:GetParent()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlGetParent_LuaFuncDef()
@@ -454,9 +392,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlGetParent_LuaFuncDef()
 }
 
 /**
- * Address: 0x00787C20 (FUN_00787C20, cfunc_CMauiControlGetParentL)
- *
- * What it does:
  * Reads one `CMauiControl`, pushes parent control object when available, and
  * pushes `nil` otherwise.
  */
@@ -480,9 +415,6 @@ int moho::cfunc_CMauiControlGetParentL(
 }
 
 /**
- * Address: 0x00787CF0 (FUN_00787CF0, cfunc_CMauiControlClearChildren)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlClearChildrenL`.
  */
@@ -494,9 +426,6 @@ int moho::cfunc_CMauiControlClearChildren(
 }
 
 /**
- * Address: 0x00787D10 (FUN_00787D10, func_CMauiControlClearChildren_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:ClearChildren()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlClearChildren_LuaFuncDef()
@@ -513,9 +442,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlClearChildren_LuaFuncDef()
 }
 
 /**
- * Address: 0x00787D70 (FUN_00787D70, cfunc_CMauiControlClearChildrenL)
- *
- * What it does:
  * Reads one `CMauiControl` and clears all child controls.
  */
 int moho::cfunc_CMauiControlClearChildrenL(
@@ -533,9 +459,6 @@ int moho::cfunc_CMauiControlClearChildrenL(
 }
 
 /**
- * Address: 0x00787E30 (FUN_00787E30, cfunc_CMauiControlSetParent)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlSetParentL`.
  */
@@ -547,9 +470,6 @@ int moho::cfunc_CMauiControlSetParent(
 }
 
 /**
- * Address: 0x00787E50 (FUN_00787E50, func_CMauiControlSetParent_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:SetParent(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlSetParent_LuaFuncDef()
@@ -566,9 +486,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlSetParent_LuaFuncDef()
 }
 
 /**
- * Address: 0x00787EB0 (FUN_00787EB0, cfunc_CMauiControlSetParentL)
- *
- * What it does:
  * Reads `CMauiControl` + parent control args, updates parent ownership, and
  * returns the control object lane.
  */
@@ -590,9 +507,6 @@ int moho::cfunc_CMauiControlSetParentL(
 }
 
 /**
- * Address: 0x00787FB0 (FUN_00787FB0, cfunc_CMauiControlDisableHitTest)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlDisableHitTestL`.
  */
@@ -604,9 +518,6 @@ int moho::cfunc_CMauiControlDisableHitTest(
 }
 
 /**
- * Address: 0x00787FD0 (FUN_00787FD0, func_CMauiControlDisableHitTest_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:DisableHitTest([recursive])` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlDisableHitTest_LuaFuncDef()
@@ -623,9 +534,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlDisableHitTest_LuaFuncDef()
 }
 
 /**
- * Address: 0x00788030 (FUN_00788030, cfunc_CMauiControlDisableHitTestL)
- *
- * What it does:
  * Reads one `CMauiControl` plus optional recursion boolean and disables hit
  * testing.
  */
@@ -637,7 +545,7 @@ int moho::cfunc_CMauiControlDisableHitTestL(
   if (argumentCount < 1 || argumentCount > 2) {
     LuaPlus::LuaState::Error(
       state,
-      "%s\n  expected between %d and %d args, but got %d",
+      "%s\n  accepts %d to %d arguments, but received %d",
       kCMauiControlDisableHitTestHelpText,
       1,
       2,
@@ -661,9 +569,6 @@ int moho::cfunc_CMauiControlDisableHitTestL(
 }
 
 /**
- * Address: 0x00788130 (FUN_00788130, cfunc_CMauiControlEnableHitTest)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlEnableHitTestL`.
  */
@@ -675,9 +580,6 @@ int moho::cfunc_CMauiControlEnableHitTest(
 }
 
 /**
- * Address: 0x00788150 (FUN_00788150, func_CMauiControlEnableHitTest_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:EnableHitTest([recursive])` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlEnableHitTest_LuaFuncDef()
@@ -694,9 +596,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlEnableHitTest_LuaFuncDef()
 }
 
 /**
- * Address: 0x007881B0 (FUN_007881B0, cfunc_CMauiControlEnableHitTestL)
- *
- * What it does:
  * Reads one `CMauiControl` plus optional recursion boolean and enables hit
  * testing.
  */
@@ -708,7 +607,7 @@ int moho::cfunc_CMauiControlEnableHitTestL(
   if (argumentCount < 1 || argumentCount > 2) {
     LuaPlus::LuaState::Error(
       state,
-      "%s\n  expected between %d and %d args, but got %d",
+      "%s\n  accepts %d to %d arguments, but received %d",
       kCMauiControlEnableHitTestHelpText,
       1,
       2,
@@ -732,9 +631,6 @@ int moho::cfunc_CMauiControlEnableHitTestL(
 }
 
 /**
- * Address: 0x007882B0 (FUN_007882B0, cfunc_CMauiControlIsHitTestDisabled)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlIsHitTestDisabledL`.
  */
@@ -746,9 +642,6 @@ int moho::cfunc_CMauiControlIsHitTestDisabled(
 }
 
 /**
- * Address: 0x007882D0 (FUN_007882D0, func_CMauiControlIsHitTestDisabled_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:IsHitTestDisabled()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlIsHitTestDisabled_LuaFuncDef()
@@ -765,9 +658,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlIsHitTestDisabled_LuaFuncDef()
 }
 
 /**
- * Address: 0x00788330 (FUN_00788330, cfunc_CMauiControlIsHitTestDisabledL)
- *
- * What it does:
  * Reads one control and pushes `IsHitTestDisabled()` boolean result.
  */
 int moho::cfunc_CMauiControlIsHitTestDisabledL(
@@ -785,9 +675,6 @@ int moho::cfunc_CMauiControlIsHitTestDisabledL(
 }
 
 /**
- * Address: 0x007883F0 (FUN_007883F0, cfunc_CMauiControlHide)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiControlHideL`.
  */
 int moho::cfunc_CMauiControlHide(
@@ -798,9 +685,6 @@ int moho::cfunc_CMauiControlHide(
 }
 
 /**
- * Address: 0x00788410 (FUN_00788410, func_CMauiControlHide_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:Hide()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlHide_LuaFuncDef()
@@ -817,9 +701,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlHide_LuaFuncDef()
 }
 
 /**
- * Address: 0x00788470 (FUN_00788470, cfunc_CMauiControlHideL)
- *
- * What it does:
  * Reads one `CMauiControl` and sets hidden-state to `true`.
  */
 int moho::cfunc_CMauiControlHideL(
@@ -835,9 +716,6 @@ int moho::cfunc_CMauiControlHideL(
 }
 
 /**
- * Address: 0x00788520 (FUN_00788520, cfunc_CMauiControlShow)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiControlShowL`.
  */
 int moho::cfunc_CMauiControlShow(
@@ -848,9 +726,6 @@ int moho::cfunc_CMauiControlShow(
 }
 
 /**
- * Address: 0x00788540 (FUN_00788540, func_CMauiControlShow_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:Show()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlShow_LuaFuncDef()
@@ -867,9 +742,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlShow_LuaFuncDef()
 }
 
 /**
- * Address: 0x007885A0 (FUN_007885A0, cfunc_CMauiControlShowL)
- *
- * What it does:
  * Reads one `CMauiControl` and sets hidden-state to `false`.
  */
 int moho::cfunc_CMauiControlShowL(
@@ -885,9 +757,6 @@ int moho::cfunc_CMauiControlShowL(
 }
 
 /**
- * Address: 0x00788650 (FUN_00788650, cfunc_CMauiControlSetHidden)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlSetHiddenL`.
  */
@@ -899,9 +768,6 @@ int moho::cfunc_CMauiControlSetHidden(
 }
 
 /**
- * Address: 0x00788670 (FUN_00788670, func_CMauiControlSetHidden_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:SetHidden(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlSetHidden_LuaFuncDef()
@@ -918,9 +784,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlSetHidden_LuaFuncDef()
 }
 
 /**
- * Address: 0x007886D0 (FUN_007886D0, cfunc_CMauiControlSetHiddenL)
- *
- * What it does:
  * Reads one `CMauiControl` plus boolean hidden lane and applies it.
  */
 int moho::cfunc_CMauiControlSetHiddenL(
@@ -939,9 +802,6 @@ int moho::cfunc_CMauiControlSetHiddenL(
 }
 
 /**
- * Address: 0x00788790 (FUN_00788790, cfunc_CMauiControlIsHidden)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlIsHiddenL`.
  */
@@ -953,9 +813,6 @@ int moho::cfunc_CMauiControlIsHidden(
 }
 
 /**
- * Address: 0x007887B0 (FUN_007887B0, func_CMauiControlIsHidden_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:IsHidden()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlIsHidden_LuaFuncDef()
@@ -972,9 +829,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlIsHidden_LuaFuncDef()
 }
 
 /**
- * Address: 0x00788810 (FUN_00788810, cfunc_CMauiControlIsHiddenL)
- *
- * What it does:
  * Reads one `CMauiControl` and pushes its hidden-state to Lua.
  */
 int moho::cfunc_CMauiControlIsHiddenL(
@@ -992,9 +846,6 @@ int moho::cfunc_CMauiControlIsHiddenL(
 }
 
 /**
- * Address: 0x007888D0 (FUN_007888D0, cfunc_CMauiControlGetRenderPass)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlGetRenderPassL`.
  */
@@ -1006,9 +857,6 @@ int moho::cfunc_CMauiControlGetRenderPass(
 }
 
 /**
- * Address: 0x007888F0 (FUN_007888F0, func_CMauiControlGetRenderPass_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:GetRenderPass()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlGetRenderPass_LuaFuncDef()
@@ -1025,9 +873,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlGetRenderPass_LuaFuncDef()
 }
 
 /**
- * Address: 0x00788950 (FUN_00788950, cfunc_CMauiControlGetRenderPassL)
- *
- * What it does:
  * Reads one `CMauiControl` and pushes its render-pass lane to Lua.
  */
 int moho::cfunc_CMauiControlGetRenderPassL(
@@ -1045,9 +890,6 @@ int moho::cfunc_CMauiControlGetRenderPassL(
 }
 
 /**
- * Address: 0x00788A10 (FUN_00788A10, cfunc_CMauiControlSetRenderPass)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlSetRenderPassL`.
  */
@@ -1059,9 +901,6 @@ int moho::cfunc_CMauiControlSetRenderPass(
 }
 
 /**
- * Address: 0x00788A30 (FUN_00788A30, func_CMauiControlSetRenderPass_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:SetRenderPass(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlSetRenderPass_LuaFuncDef()
@@ -1078,9 +917,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlSetRenderPass_LuaFuncDef()
 }
 
 /**
- * Address: 0x00788A90 (FUN_00788A90, cfunc_CMauiControlSetRenderPassL)
- *
- * What it does:
  * Reads one `CMauiControl` plus integer render-pass lane from Lua and stores
  * it into the control runtime view.
  */
@@ -1104,9 +940,6 @@ int moho::cfunc_CMauiControlSetRenderPassL(
 }
 
 /**
- * Address: 0x00788B90 (FUN_00788B90, cfunc_CMauiControlGetName)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlGetNameL`.
  */
@@ -1118,9 +951,6 @@ int moho::cfunc_CMauiControlGetName(
 }
 
 /**
- * Address: 0x00788BB0 (FUN_00788BB0, func_CMauiControlGetName_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:GetName()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlGetName_LuaFuncDef()
@@ -1137,9 +967,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlGetName_LuaFuncDef()
 }
 
 /**
- * Address: 0x00788C10 (FUN_00788C10, cfunc_CMauiControlGetNameL)
- *
- * What it does:
  * Reads one `CMauiControl` and pushes its debug-name lane to Lua.
  */
 int moho::cfunc_CMauiControlGetNameL(
@@ -1158,9 +985,6 @@ int moho::cfunc_CMauiControlGetNameL(
 }
 
 /**
- * Address: 0x00788D00 (FUN_00788D00, cfunc_CMauiControlSetName)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlSetNameL`.
  */
@@ -1172,9 +996,6 @@ int moho::cfunc_CMauiControlSetName(
 }
 
 /**
- * Address: 0x00788D20 (FUN_00788D20, func_CMauiControlSetName_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:SetName(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlSetName_LuaFuncDef()
@@ -1191,9 +1012,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlSetName_LuaFuncDef()
 }
 
 /**
- * Address: 0x00788D80 (FUN_00788D80, cfunc_CMauiControlSetNameL)
- *
- * What it does:
  * Reads one `CMauiControl` plus debug-name string from Lua and stores it in
  * the control debug-name lane.
  */
@@ -1219,9 +1037,6 @@ int moho::cfunc_CMauiControlSetNameL(
 }
 
 /**
- * Address: 0x00788E90 (FUN_00788E90, cfunc_CMauiControlDump)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiControlDumpL`.
  */
 int moho::cfunc_CMauiControlDump(
@@ -1232,9 +1047,6 @@ int moho::cfunc_CMauiControlDump(
 }
 
 /**
- * Address: 0x00788EB0 (FUN_00788EB0, func_CMauiControlDump_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:Dump()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlDump_LuaFuncDef()
@@ -1251,9 +1063,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlDump_LuaFuncDef()
 }
 
 /**
- * Address: 0x00788F00 (FUN_00788F00, cfunc_CMauiControlDumpL)
- *
- * What it does:
  * Reads one `CMauiControl`, invokes `Dump()`, and returns the original control
  * object.
  */
@@ -1272,9 +1081,6 @@ int moho::cfunc_CMauiControlDumpL(
 }
 
 /**
- * Address: 0x00788FC0 (FUN_00788FC0, cfunc_CMauiControlGetCurrentFocusControl)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlGetCurrentFocusControlL`.
  */
@@ -1286,9 +1092,6 @@ int moho::cfunc_CMauiControlGetCurrentFocusControl(
 }
 
 /**
- * Address: 0x00788FE0 (FUN_00788FE0, func_CMauiControlGetCurrentFocusControl_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:GetCurrentFocusControl()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlGetCurrentFocusControl_LuaFuncDef()
@@ -1305,9 +1108,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlGetCurrentFocusControl_LuaFuncDef(
 }
 
 /**
- * Address: 0x00789040 (FUN_00789040, cfunc_CMauiControlGetCurrentFocusControlL)
- *
- * What it does:
  * Pushes the currently focused control Lua object, or `nil` when no control
  * currently owns keyboard focus.
  */
@@ -1329,9 +1129,6 @@ int moho::cfunc_CMauiControlGetCurrentFocusControlL(
 }
 
 /**
- * Address: 0x007890B0 (FUN_007890B0, cfunc_CMauiControlAcquireKeyboardFocus)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlAcquireKeyboardFocusL`.
  */
@@ -1343,9 +1140,6 @@ int moho::cfunc_CMauiControlAcquireKeyboardFocus(
 }
 
 /**
- * Address: 0x007890D0 (FUN_007890D0, func_CMauiControlAcquireKeyboardFocus_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:AcquireKeyboardFocus(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlAcquireKeyboardFocus_LuaFuncDef()
@@ -1362,9 +1156,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlAcquireKeyboardFocus_LuaFuncDef()
 }
 
 /**
- * Address: 0x00789130 (FUN_00789130, cfunc_CMauiControlAcquireKeyboardFocusL)
- *
- * What it does:
  * Reads one `CMauiControl` plus boolean `blocksKeyDown` lane and forwards to
  * `CMauiControl::AcquireKeyboardFocus`.
  */
@@ -1386,9 +1177,6 @@ int moho::cfunc_CMauiControlAcquireKeyboardFocusL(
 }
 
 /**
- * Address: 0x00789210 (FUN_00789210, cfunc_CMauiControlAbandonKeyboardFocus)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlAbandonKeyboardFocusL`.
  */
@@ -1400,9 +1188,6 @@ int moho::cfunc_CMauiControlAbandonKeyboardFocus(
 }
 
 /**
- * Address: 0x00789230 (FUN_00789230, func_CMauiControlAbandonKeyboardFocus_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:AbandonKeyboardFocus()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlAbandonKeyboardFocus_LuaFuncDef()
@@ -1419,9 +1204,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlAbandonKeyboardFocus_LuaFuncDef()
 }
 
 /**
- * Address: 0x00789290 (FUN_00789290, cfunc_CMauiControlAbandonKeyboardFocusL)
- *
- * What it does:
  * Reads one `CMauiControl` and forwards to
  * `CMauiControl::AbandonKeyboardFocus`.
  */
@@ -1440,9 +1222,6 @@ int moho::cfunc_CMauiControlAbandonKeyboardFocusL(
 }
 
 /**
- * Address: 0x00789350 (FUN_00789350, cfunc_CMauiControlNeedsFrameUpdate)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlNeedsFrameUpdateL`.
  */
@@ -1454,9 +1233,6 @@ int moho::cfunc_CMauiControlNeedsFrameUpdate(
 }
 
 /**
- * Address: 0x00789370 (FUN_00789370, func_CMauiControlNeedsFrameUpdate_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:NeedsFrameUpdate()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlNeedsFrameUpdate_LuaFuncDef()
@@ -1473,9 +1249,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlNeedsFrameUpdate_LuaFuncDef()
 }
 
 /**
- * Address: 0x007893D0 (FUN_007893D0, cfunc_CMauiControlNeedsFrameUpdateL)
- *
- * What it does:
  * Reads one `CMauiControl` and pushes its frame-update flag lane to Lua.
  */
 int moho::cfunc_CMauiControlNeedsFrameUpdateL(
@@ -1493,9 +1266,6 @@ int moho::cfunc_CMauiControlNeedsFrameUpdateL(
 }
 
 /**
- * Address: 0x00789490 (FUN_00789490, cfunc_CMauiControlSetNeedsFrameUpdate)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlSetNeedsFrameUpdateL`.
  */
@@ -1507,9 +1277,6 @@ int moho::cfunc_CMauiControlSetNeedsFrameUpdate(
 }
 
 /**
- * Address: 0x007894B0 (FUN_007894B0, func_CMauiControlSetNeedsFrameUpdate_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:SetNeedsFrameUpdate(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlSetNeedsFrameUpdate_LuaFuncDef()
@@ -1526,9 +1293,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlSetNeedsFrameUpdate_LuaFuncDef()
 }
 
 /**
- * Address: 0x00789510 (FUN_00789510, cfunc_CMauiControlSetNeedsFrameUpdateL)
- *
- * What it does:
  * Resolves optional `CMauiControl` plus one boolean lane and updates the
  * control frame-update flag.
  */
@@ -1550,9 +1314,6 @@ int moho::cfunc_CMauiControlSetNeedsFrameUpdateL(
 }
 
 /**
- * Address: 0x007895D0 (FUN_007895D0, cfunc_CMauiControlGetRootFrame)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlGetRootFrameL`.
  */
@@ -1564,9 +1325,6 @@ int moho::cfunc_CMauiControlGetRootFrame(
 }
 
 /**
- * Address: 0x007895F0 (FUN_007895F0, func_CMauiControlGetRootFrame_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:GetRootFrame()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlGetRootFrame_LuaFuncDef()
@@ -1583,9 +1341,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlGetRootFrame_LuaFuncDef()
 }
 
 /**
- * Address: 0x00789650 (FUN_00789650, cfunc_CMauiControlGetRootFrameL)
- *
- * What it does:
  * Reads one `CMauiControl` and pushes root-frame Lua object lane.
  */
 int moho::cfunc_CMauiControlGetRootFrameL(
@@ -1602,9 +1357,6 @@ int moho::cfunc_CMauiControlGetRootFrameL(
 }
 
 /**
- * Address: 0x00789710 (FUN_00789710, cfunc_CMauiControlSetAlpha)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlSetAlphaL`.
  */
@@ -1616,9 +1368,6 @@ int moho::cfunc_CMauiControlSetAlpha(
 }
 
 /**
- * Address: 0x00789730 (FUN_00789730, func_CMauiControlSetAlpha_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:SetAlpha(alpha[, children])` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlSetAlpha_LuaFuncDef()
@@ -1635,9 +1384,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlSetAlpha_LuaFuncDef()
 }
 
 /**
- * Address: 0x00789790 (FUN_00789790, cfunc_CMauiControlSetAlphaL)
- *
- * What it does:
  * Reads alpha (and optional recursive flag) and updates one control or its
  * full descendant closure alpha lanes.
  */
@@ -1648,7 +1394,7 @@ int moho::cfunc_CMauiControlSetAlphaL(
   const int argumentCount = lua_gettop(state->m_state);
   if (argumentCount < 2 || argumentCount > 3) {
     LuaPlus::LuaState::Error(
-      state, "%s\n  expected between %d and %d args, but got %d", kCMauiControlSetAlphaHelpText, 2, 3, argumentCount
+      state, "%s\n  accepts %d to %d arguments, but received %d", kCMauiControlSetAlphaHelpText, 2, 3, argumentCount
     );
   }
 
@@ -1665,17 +1411,13 @@ int moho::cfunc_CMauiControlSetAlphaL(
   float alpha = static_cast<float>(lua_tonumber(state->m_state, 2));
   if (alpha < 0.0f) {
     const fa::string debugName = control->GetDebugName();
-    gpg::Warnf(kCMauiControlNegativeAlphaWarning, static_cast<int>(alpha), debugName.c_str());
+    scfa::Warnf(kCMauiControlNegativeAlphaWarning, static_cast<int>(alpha), debugName.c_str());
     alpha = 0.0f;
   } else if (alpha > 1.0f) {
     const fa::string debugName = control->GetDebugName();
-    gpg::Warnf(kCMauiControlAboveOneAlphaWarning, static_cast<int>(alpha), debugName.c_str());
+    scfa::Warnf(kCMauiControlAboveOneAlphaWarning, static_cast<int>(alpha), debugName.c_str());
   }
 
-  // FAF hot-patch (FA-Binary-Patches SetAlpha): 0x00789972 tests arg 3 with lua_toboolean
-  // instead of "not nil", so SetAlpha(a, false) no longer recurses; 0x00789988 / 0x00789999
-  // call _SetAlpha / _SetAlphaChildren, which replace only the vertex colour's alpha byte
-  // (keeping each control's RGB, e.g. a SetColorMask colour) and cap it at 0xFF.
   const float scaledAlpha = 255.0f * alpha;
   const std::uint32_t alphaByte = scaledAlpha >= 255.0f ? 0xFFu : static_cast<std::uint32_t>(scaledAlpha);
   const auto applyAlpha = [alpha, alphaByte](CMauiControl& target) {
@@ -1697,9 +1439,6 @@ int moho::cfunc_CMauiControlSetAlphaL(
 }
 
 /**
- * Address: 0x00789A30 (FUN_00789A30, cfunc_CMauiControlGetAlpha)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlGetAlphaL`.
  */
@@ -1711,9 +1450,6 @@ int moho::cfunc_CMauiControlGetAlpha(
 }
 
 /**
- * Address: 0x00789A50 (FUN_00789A50, func_CMauiControlGetAlpha_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:GetAlpha()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlGetAlpha_LuaFuncDef()
@@ -1730,9 +1466,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlGetAlpha_LuaFuncDef()
 }
 
 /**
- * Address: 0x00789AB0 (FUN_00789AB0, cfunc_CMauiControlGetAlphaL)
- *
- * What it does:
  * Reads one `CMauiControl` and pushes current alpha lane to Lua.
  */
 int moho::cfunc_CMauiControlGetAlphaL(
@@ -1750,9 +1483,6 @@ int moho::cfunc_CMauiControlGetAlphaL(
 }
 
 /**
- * Address: 0x00789B70 (FUN_00789B70, cfunc_CMauiControlApplyFunction)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlApplyFunctionL`.
  */
@@ -1764,9 +1494,6 @@ int moho::cfunc_CMauiControlApplyFunction(
 }
 
 /**
- * Address: 0x00789B90 (FUN_00789B90, func_CMauiControlApplyFunction_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:ApplyFunction(func)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlApplyFunction_LuaFuncDef()
@@ -1783,9 +1510,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlApplyFunction_LuaFuncDef()
 }
 
 /**
- * Address: 0x00789BF0 (FUN_00789BF0, cfunc_CMauiControlApplyFunctionL)
- *
- * What it does:
  * Reads one control plus Lua function object and applies it to control +
  * direct children.
  */
@@ -1804,9 +1528,6 @@ int moho::cfunc_CMauiControlApplyFunctionL(
 }
 
 /**
- * Address: 0x00789CD0 (FUN_00789CD0, cfunc_CMauiControlHitTest)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiControlHitTestL`.
  */
@@ -1818,9 +1539,6 @@ int moho::cfunc_CMauiControlHitTest(
 }
 
 /**
- * Address: 0x00789CF0 (FUN_00789CF0, func_CMauiControlHitTest_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiControl:HitTest(x, y)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiControlHitTest_LuaFuncDef()
@@ -1837,9 +1555,6 @@ moho::CScrLuaInitForm* moho::func_CMauiControlHitTest_LuaFuncDef()
 }
 
 /**
- * Address: 0x00789D50 (FUN_00789D50, cfunc_CMauiControlHitTestL)
- *
- * What it does:
  * Reads one control plus `(x,y)` numeric lanes and pushes hit-test result.
  */
 int moho::cfunc_CMauiControlHitTestL(
@@ -1869,9 +1584,6 @@ int moho::cfunc_CMauiControlHitTestL(
 }
 
 /**
- * Address: 0x00846960 (FUN_00846960, cfunc_GetFrontEndData)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetFrontEndDataL`.
  */
 int moho::cfunc_GetFrontEndData(
@@ -1882,9 +1594,6 @@ int moho::cfunc_GetFrontEndData(
 }
 
 /**
- * Address: 0x00846980 (FUN_00846980, func_GetFrontEndData_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `GetFrontEndData(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetFrontEndData_LuaFuncDef()
@@ -1901,9 +1610,6 @@ moho::CScrLuaInitForm* moho::func_GetFrontEndData_LuaFuncDef()
 }
 
 /**
- * Address: 0x008469E0 (FUN_008469E0, cfunc_GetFrontEndDataL)
- *
- * What it does:
  * Resolves one key from caller Lua state against user-state `FrontEndData`
  * and pushes the copied lookup result back to caller state.
  */
@@ -1925,27 +1631,20 @@ int moho::cfunc_GetFrontEndDataL(
 }
 
 /**
- * Address: 0x00782E90 (FUN_00782E90, Moho::CMauiControl::StaticGetClass)
- *
- * What it does:
  * Returns cached reflection type for `CMauiControl`, resolving via RTTI on
  * first use.
  */
-gpg::RType* moho::CMauiControl::StaticGetClass()
+scfa::RType* moho::CMauiControl::StaticGetClass()
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CMauiControl));
+    sType = scfa::LookupRType(typeid(CMauiControl));
   }
   return sType;
 }
 
 /**
- * Address: 0x007867B0 (FUN_007867B0, Moho::CMauiControl::CMauiControl)
- *
- * What it does:
- * Initializes one control root lane from Lua object + parent, builds lazy-var
- * wrappers for layout fields, links into parent child-list when present, and
- * binds Lua field aliases (`Left/Right/Top/Bottom/Width/Height/Depth`).
+ * Initializes one control root lane from Lua object + parent, builds lazy-var wrappers for layout fields, links into
+ * parent child-list when present, and binds Lua field aliases (`Left/Right/Top/Bottom/Width/Height/Depth`).
  */
 moho::CMauiControl::CMauiControl(
   LuaPlus::LuaObject* const luaObject,
@@ -1985,6 +1684,8 @@ moho::CMauiControl::CMauiControl(
   if (parent != nullptr) {
     ListLinkBefore(static_cast<CMauiControlListNode*>(&parent->mChildrenList));
     SetHidden(parent->IsHidden());
+    // Added in our engine implementation: a child made while its parent's hide transition runs fades out with it.
+    mLeaving = parent->mLeaving;
 
     mRenderPass = parent->mRenderPass;
     mRootFrame = parent->mRootFrame;
@@ -2006,9 +1707,6 @@ moho::CMauiControl::CMauiControl(
 }
 
 /**
- * Address: 0x00786D00 (FUN_00786D00, Moho::CMauiControl::~CMauiControl)
- *
- * What it does:
  * Invalidates parent ownership, destroys/unlinks child controls, tears down
  * control runtime lanes, then destroys embedded script-object state.
  */
@@ -2016,11 +1714,10 @@ moho::CMauiControl::~CMauiControl()
 {
   // Empty every weak link aimed at this control - the focus and mouse-over
   // links, and the one the mouse dispatcher keeps on its stack while script
-  // runs - before the children go. ~CScriptObject drains the same chain, and
-  // that is all the binary does; draining here as well is deliberate. Script
-  // can destroy the control it is being dispatched to (the splash screen does
-  // on the click that leaves it), and the children's destructors run before
-  // ~CScriptObject would get to it.
+  // runs - before the children go. ~CScriptObject drains the same chain;
+  // draining here as well is deliberate. Script can destroy the control it is
+  // being dispatched to (the splash screen does on the click that leaves it),
+  // and the children's destructors run before ~CScriptObject would get to it.
   DetachAllWeakReferences();
 
   // FAF community binary-patch addition: forget this control's custom-render
@@ -2035,6 +1732,9 @@ moho::CMauiControl::~CMauiControl()
   // like. The splash screen reaches this: it captures its screen group, and
   // the group is destroyed on the click that leaves the splash.
   func_RemoveInputCapture(this);
+
+  // Added in our engine implementation: no transition may name this control once it is gone.
+  UI_ForgetTransitions(this);
 
   mInvalidated = true;
 
@@ -2053,19 +1753,14 @@ moho::CMauiControl::~CMauiControl()
 
   // `mDebugName` and `mRenderedChildren` are destroyed by the compiler after
   // this body. The lazy vars are still raw storage (`CScriptLazyVar_float`),
-  // so their Lua objects are released by hand, last-declared first, as the
-  // binary does.
+  // so their Lua objects are released by hand, last-declared first.
 
-  // `mChildrenList` (0x00786E44) and this control's own parent-list link
-  // (0x00786E5C) unlink in their own destructors, then ~CScriptObject() runs:
-  // CMauiControl derives from it for real, so the compiler chains the base
-  // destructor.
+  // `mChildrenList` and this control's own parent-list link unlink in their own
+  // destructors, then ~CScriptObject() runs: CMauiControl derives from it for
+  // real, so the compiler chains the base destructor.
 }
 
 /**
- * Address: 0x0077F690 (FUN_0077F690, Moho::CMauiControl::Left)
- *
- * What it does:
  * Returns writable reference to the left-edge lazy-var lane.
  */
 moho::CScriptLazyVar_float& moho::CMauiControl::Left()
@@ -2074,9 +1769,6 @@ moho::CScriptLazyVar_float& moho::CMauiControl::Left()
 }
 
 /**
- * Address: 0x0077F6E0 (FUN_0077F6E0, Moho::CMauiControl::SetNeedsFrameUpdate)
- *
- * What it does:
  * Updates frame-update-needed flag lane.
  */
 void moho::CMauiControl::SetNeedsFrameUpdate(
@@ -2087,9 +1779,6 @@ void moho::CMauiControl::SetNeedsFrameUpdate(
 }
 
 /**
- * Address: 0x00786380 (FUN_00786380, Moho::CMauiControl::GetParent)
- *
- * What it does:
  * Returns owning parent control lane.
  */
 moho::CMauiControl* moho::CMauiControl::GetParent() const
@@ -2098,9 +1787,6 @@ moho::CMauiControl* moho::CMauiControl::GetParent() const
 }
 
 /**
- * Address: 0x00786390 (FUN_00786390, Moho::CMauiControl::GetRootFrame)
- *
- * What it does:
  * Returns cached root-frame owner lane.
  */
 moho::CMauiFrame* moho::CMauiControl::GetRootFrame()
@@ -2109,9 +1795,6 @@ moho::CMauiFrame* moho::CMauiControl::GetRootFrame()
 }
 
 /**
- * Address: 0x0078EC10 (FUN_0078EC10, Moho::CMauiControl::AdjustARGBAlpha)
- *
- * What it does:
  * Replaces the input ARGB alpha channel with this control's current alpha lane
  * while preserving RGB channels.
  */
@@ -2125,9 +1808,6 @@ std::uint32_t moho::CMauiControl::AdjustARGBAlpha(
 }
 
 /**
- * Address: 0x00786440 (FUN_00786440, Moho::CMauiControl::GetAlpha)
- *
- * What it does:
  * Returns current alpha lane used by control rendering.
  */
 float moho::CMauiControl::GetAlpha()
@@ -2136,9 +1816,6 @@ float moho::CMauiControl::GetAlpha()
 }
 
 /**
- * Address: 0x00786460 (FUN_00786460, Moho::CMauiControl::SetRenderPass)
- *
- * What it does:
  * Updates integer render-pass lane.
  */
 void moho::CMauiControl::SetRenderPass(
@@ -2149,9 +1826,6 @@ void moho::CMauiControl::SetRenderPass(
 }
 
 /**
- * Address: 0x00786470 (FUN_00786470, Moho::CMauiControl::GetRenderPass)
- *
- * What it does:
  * Returns integer render-pass lane.
  */
 std::int32_t moho::CMauiControl::GetRenderPass()
@@ -2160,12 +1834,8 @@ std::int32_t moho::CMauiControl::GetRenderPass()
 }
 namespace
 {
-  // FAF community binary-patch addition (see CMauiControl::SetCustomRender):
-  // a side table keyed by control identity, deliberately kept OUTSIDE the
-  // binary-layout-matching runtime-view structs above so it cannot disturb
-  // any recovered offset or size assertion. Controls are never destroyed
-  // from more than one thread at a time in this engine, matching every
-  // other MAUI runtime-view lookup in this file.
+  // Controls are never destroyed from more than one thread at a time in this engine, matching every other MAUI
+  // runtime-view lookup in this file.
   std::map<const moho::CMauiControl*, bool>& CustomRenderEnabledMap()
   {
     static std::map<const moho::CMauiControl*, bool> map;
@@ -2192,9 +1862,6 @@ bool moho::CMauiControl::GetCustomRender() const
 }
 
 /**
- * Address: 0x00786480 (FUN_00786480, Moho::CMauiControl::NeedsFrameUpdate)
- *
- * What it does:
  * Returns current frame-update-needed flag lane.
  */
 bool moho::CMauiControl::NeedsFrameUpdate()
@@ -2203,9 +1870,6 @@ bool moho::CMauiControl::NeedsFrameUpdate()
 }
 
 /**
- * Address: 0x00786AA0 (FUN_00786AA0, Moho::CMauiControl::Invalidate)
- *
- * What it does:
  * Marks this control and its parent chain as invalidated.
  */
 void moho::CMauiControl::Invalidate()
@@ -2218,9 +1882,6 @@ void moho::CMauiControl::Invalidate()
 }
 
 /**
- * Address: 0x00786AD0 (FUN_00786AD0, Moho::CMauiControl::SetParent)
- *
- * What it does:
  * Reparents this control into a new parent-child intrusive list lane and
  * invalidates affected controls.
  */
@@ -2245,12 +1906,11 @@ void moho::CMauiControl::SetParent(
     ListLinkBefore(&newParent->mChildrenList);
     Invalidate();
   }
+  // Added in our engine implementation: out of a fading parent, a hidden control is no longer drawn by its fade.
+  UI_OnReparented(this);
 }
 
 /**
- * Address: 0x00786E90 (FUN_00786E90, Moho::CMauiControl::DoInit)
- *
- * What it does:
  * Invokes script callback `OnInit` on this control object.
  */
 void moho::CMauiControl::DoInit()
@@ -2259,12 +1919,8 @@ void moho::CMauiControl::DoInit()
 }
 
 /**
- * Address: 0x00786EF0 (FUN_00786EF0, Moho::CMauiControl::Destroy)
- *
- * What it does:
- * Marks this control invalid/invisible, detaches parent ownership, moves the
- * control into the root-frame deleted-control list, dispatches `OnDestroy`,
- * and destroys all direct/indirect children.
+ * Marks this control invalid/invisible, detaches parent ownership, moves the control into the root-frame
+ * deleted-control list, dispatches `OnDestroy`, and destroys all direct/indirect children.
  */
 void moho::CMauiControl::Destroy()
 {
@@ -2288,9 +1944,6 @@ void moho::CMauiControl::Destroy()
 }
 
 /**
- * Address: 0x00786F60 (FUN_00786F60, Moho::CMauiControl::ClearChildren)
- *
- * What it does:
  * Unlinks direct children one by one and dispatches virtual destroy on each.
  */
 void moho::CMauiControl::ClearChildren()
@@ -2307,9 +1960,6 @@ void moho::CMauiControl::ClearChildren()
 }
 
 /**
- * Address: 0x00786FA0 (FUN_00786FA0, Moho::CMauiControl::Render)
- *
- * What it does:
  * Refreshes depth lanes for visible controls in this subtree and, when depth
  * changed or invalidated, rebuilds + depth-sorts the rendered-children lane.
  */
@@ -2331,9 +1981,6 @@ void moho::CMauiControl::Render()
 }
 
 /**
- * Address: 0x00786EA0 (FUN_00786EA0, Moho::CMauiControl::DepthFirstSuccessor)
- *
- * What it does:
  * Returns the next control in depth-first order, constrained to one root
  * subtree.
  */
@@ -2358,9 +2005,6 @@ moho::CMauiControl* moho::CMauiControl::DepthFirstSuccessor(
 }
 
 /**
- * Address: 0x00787170 (FUN_00787170, Moho::CMauiControl::SetHidden)
- *
- * What it does:
  * Calls `OnHide(hidden)` and, when callback does not consume the event,
  * updates hidden-state lane and applies the same value to children.
  */
@@ -2372,6 +2016,13 @@ void moho::CMauiControl::SetHidden(
     return;
   }
 
+  // Added in our engine implementation: a hide transition starts while the subtree's own hidden flags still say
+  // what was on screen, a show transition once they say it is back (UiTransition.h).
+  const bool wasHidden = mIsHidden;
+  if (hidden && !wasHidden && mTransitions != nullptr) {
+    UI_OnHiddenChanged(this, true);
+  }
+
   mIsHidden = hidden;
 
   CMauiControlListNode* const sentinel = static_cast<CMauiControlListNode*>(&mChildrenList);
@@ -2380,12 +2031,13 @@ void moho::CMauiControl::SetHidden(
       childControl->SetHidden(hidden);
     }
   }
+
+  if (!hidden && wasHidden && mTransitions != nullptr) {
+    UI_OnHiddenChanged(this, false);
+  }
 }
 
 /**
- * Address: 0x0078A700 (FUN_0078A700, Moho::CMauiControl::OnHide)
- *
- * What it does:
  * Invokes `OnHide(self, hidden)` Lua callback and returns callback bool result.
  */
 bool moho::CMauiControl::OnHide(
@@ -2412,9 +2064,6 @@ bool moho::CMauiControl::OnHide(
 }
 
 /**
- * Address: 0x007876D0 (FUN_007876D0, Moho::CMauiControl::IsScrollable)
- *
- * What it does:
  * Converts axis enum to lexical token and forwards to `GetIsScrollable`.
  */
 bool moho::CMauiControl::IsScrollable(
@@ -2422,16 +2071,13 @@ bool moho::CMauiControl::IsScrollable(
 )
 {
   EMauiScrollAxis axisCopy = axis;
-  gpg::RRef axisRef{};
-  axisRef = gpg::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
+  scfa::RRef axisRef{};
+  axisRef = scfa::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
   const fa::string axisLexical = axisRef.GetLexical();
   return GetIsScrollable(axisLexical.c_str());
 }
 
 /**
- * Address: 0x0078AA00 (FUN_0078AA00, Moho::CMauiControl::GetIsScrollable)
- *
- * What it does:
  * Invokes `IsScrollable(self, axisText)` callback and returns its bool result.
  */
 bool moho::CMauiControl::GetIsScrollable(
@@ -2460,9 +2106,6 @@ bool moho::CMauiControl::GetIsScrollable(
 }
 
 /**
- * Address: 0x00787160 (FUN_00787160, Moho::CMauiControl::DoRender)
- *
- * What it does:
  * Default render lane for controls without concrete drawing logic.
  */
 void moho::CMauiControl::DoRender(
@@ -2475,9 +2118,6 @@ void moho::CMauiControl::DoRender(
 }
 
 /**
- * Address: 0x007871C0 (FUN_007871C0, Moho::CMauiControl::IsHidden)
- *
- * What it does:
  * Returns hidden-state lane for this control.
  */
 bool moho::CMauiControl::IsHidden()
@@ -2486,9 +2126,6 @@ bool moho::CMauiControl::IsHidden()
 }
 
 /**
- * Address: 0x007871D0 (FUN_007871D0, Moho::CMauiControl::OnMinimized)
- *
- * What it does:
  * Propagates minimized-state notifications to direct/indirect children.
  */
 void moho::CMauiControl::OnMinimized(
@@ -2505,9 +2142,6 @@ void moho::CMauiControl::OnMinimized(
 }
 
 /**
- * Address: 0x00787210 (FUN_00787210, Moho::CMauiControl::DisableHitTest)
- *
- * What it does:
  * Sets hit-test disabled state and optionally applies it recursively to child
  * controls.
  */
@@ -2532,9 +2166,6 @@ void moho::CMauiControl::DisableHitTest(
 }
 
 /**
- * Address: 0x00787260 (FUN_00787260, Moho::CMauiControl::IsHitTestDisabled)
- *
- * What it does:
  * Returns hit-test disabled state for this control.
  */
 bool moho::CMauiControl::IsHitTestDisabled()
@@ -2543,9 +2174,6 @@ bool moho::CMauiControl::IsHitTestDisabled()
 }
 
 /**
- * Address: 0x00787780 (FUN_00787780, Moho::CMauiControl::ScrollLines)
- *
- * What it does:
  * Invokes script callback `ScrollLines(axisText, amount)`.
  */
 void moho::CMauiControl::ScrollLines(
@@ -2554,16 +2182,13 @@ void moho::CMauiControl::ScrollLines(
 )
 {
   EMauiScrollAxis axisCopy = axis;
-  gpg::RRef axisRef{};
-  axisRef = gpg::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
+  scfa::RRef axisRef{};
+  axisRef = scfa::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
   const fa::string axisLexical = axisRef.GetLexical();
   RunScriptStringNum("ScrollLines", axisLexical.c_str(), amount);
 }
 
 /**
- * Address: 0x00787830 (FUN_00787830, Moho::CMauiControl::ScrollPages)
- *
- * What it does:
  * Invokes script callback `ScrollLines(axisText, amount)` for page-scroll
  * requests (binary callback name lane).
  */
@@ -2573,16 +2198,13 @@ void moho::CMauiControl::ScrollPages(
 )
 {
   EMauiScrollAxis axisCopy = axis;
-  gpg::RRef axisRef{};
-  axisRef = gpg::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
+  scfa::RRef axisRef{};
+  axisRef = scfa::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
   const fa::string axisLexical = axisRef.GetLexical();
   RunScriptStringNum("ScrollLines", axisLexical.c_str(), amount);
 }
 
 /**
- * Address: 0x007878E0 (FUN_007878E0, Moho::CMauiControl::ScrollSetTop)
- *
- * What it does:
  * Invokes script callback `ScrollSetTop(axisText, amount)`.
  */
 void moho::CMauiControl::ScrollSetTop(
@@ -2591,16 +2213,13 @@ void moho::CMauiControl::ScrollSetTop(
 )
 {
   EMauiScrollAxis axisCopy = axis;
-  gpg::RRef axisRef{};
-  axisRef = gpg::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
+  scfa::RRef axisRef{};
+  axisRef = scfa::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
   const fa::string axisLexical = axisRef.GetLexical();
   RunScriptStringNum("ScrollSetTop", axisLexical.c_str(), amount);
 }
 
 /**
- * Address: 0x00787270 (FUN_00787270, Moho::CMauiControl::HitTest)
- *
- * What it does:
  * Returns whether `(x,y)` lies inside the control bounds.
  */
 bool moho::CMauiControl::HitTest(
@@ -2613,9 +2232,6 @@ bool moho::CMauiControl::HitTest(
 }
 
 /**
- * Address: 0x007872E0 (FUN_007872E0, Moho::CMauiControl::GetTopmostControl)
- *
- * What it does:
  * Scans one control subtree and returns topmost depth-matching visible control
  * under `(x,y)`.
  */
@@ -2625,10 +2241,10 @@ moho::CMauiControl* moho::CMauiControl::GetTopmostControl(
   const float y
 )
 {
-  const gpg::gal::CpuProfileScope profileHitTest("UiHitTest"); // FAF instrumentation
+  const scfa::gal::CpuProfileScope profileHitTest("UiHitTest"); // FAF instrumentation
   std::uint32_t visited = 0U;
   CMauiControl* topmostControl = nullptr;
-  float topmostDepth = gpg::nInf;
+  float topmostDepth = scfa::nInf;
   for (CMauiControl* controlCursor = root; controlCursor != nullptr;
        controlCursor = controlCursor->DepthFirstSuccessor(root)) {
     ++visited;
@@ -2648,9 +2264,6 @@ moho::CMauiControl* moho::CMauiControl::GetTopmostControl(
 }
 
 /**
- * Address: 0x00787370 (FUN_00787370, Moho::CMauiControl::PostEvent)
- *
- * What it does:
  * Dispatches one event to this control and then walks parent controls until
  * one handler returns true.
  */
@@ -2678,9 +2291,6 @@ void moho::CMauiControl::PostEvent(
 }
 
 /**
- * Address: 0x007873A0 (FUN_007873A0, Moho::CMauiControl::HandleEvent)
- *
- * What it does:
  * Builds one Lua event payload object and invokes `HandleEvent(self,event)`.
  */
 bool moho::CMauiControl::HandleEvent(
@@ -2694,9 +2304,6 @@ bool moho::CMauiControl::HandleEvent(
 }
 
 /**
- * Address: 0x00787420 (FUN_00787420, Moho::CMauiControl::Frame)
- *
- * What it does:
  * Invokes script callback `OnFrame(deltaSeconds)` on this control object.
  */
 void moho::CMauiControl::Frame(
@@ -2707,9 +2314,6 @@ void moho::CMauiControl::Frame(
 }
 
 /**
- * Address: 0x00787440 (FUN_00787440, Moho::CMauiControl::LosingKeyboardFocus)
- *
- * What it does:
  * Invokes `OnLoseKeyboardFocus` callback on this control script object.
  */
 void moho::CMauiControl::LosingKeyboardFocus()
@@ -2718,9 +2322,6 @@ void moho::CMauiControl::LosingKeyboardFocus()
 }
 
 /**
- * Address: 0x00787450 (FUN_00787450, Moho::CMauiControl::OnKeyboardFocusChange)
- *
- * What it does:
  * Invokes `OnKeyboardFocusChange` callback on this control script object.
  */
 void moho::CMauiControl::OnKeyboardFocusChange()
@@ -2729,9 +2330,6 @@ void moho::CMauiControl::OnKeyboardFocusChange()
 }
 
 /**
- * Address: 0x00787460 (FUN_00787460, Moho::CMauiControl::AcquireKeyboardFocus)
- *
- * What it does:
  * Routes one focus-acquire request through global MAUI focus owner lane.
  */
 void moho::CMauiControl::AcquireKeyboardFocus(
@@ -2742,9 +2340,6 @@ void moho::CMauiControl::AcquireKeyboardFocus(
 }
 
 /**
- * Address: 0x00787480 (FUN_00787480, Moho::CMauiControl::AbandonKeyboardFocus)
- *
- * What it does:
  * Clears global focus owner when this control currently owns focus.
  */
 void moho::CMauiControl::AbandonKeyboardFocus()
@@ -2755,12 +2350,8 @@ void moho::CMauiControl::AbandonKeyboardFocus()
 }
 
 /**
- * Address: 0x007874B0 (FUN_007874B0, Moho::CMauiControl::GetScrollValues)
- *
- * What it does:
- * Calls script callback `GetScrollValues(axisLexical)` and returns
- * `{minRange,maxRange,minVisible,maxVisible}` numeric lanes when all four
- * results are provided.
+ * Calls script callback `GetScrollValues(axisLexical)` and returns `{minRange,maxRange,minVisible,maxVisible}` numeric
+ * lanes when all four results are provided.
  */
 moho::SMauiScrollValues moho::CMauiControl::GetScrollValues(
   const EMauiScrollAxis axis
@@ -2774,8 +2365,8 @@ moho::SMauiScrollValues moho::CMauiControl::GetScrollValues(
   }
 
   EMauiScrollAxis axisCopy = axis;
-  gpg::RRef axisRef{};
-  axisRef = gpg::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
+  scfa::RRef axisRef{};
+  axisRef = scfa::MakeRRef<moho::EMauiScrollAxis>(&axisCopy);
   const auto axisLexical = axisRef.GetLexical();
 
   LuaPlus::LuaObject axisArg{};
@@ -2785,7 +2376,7 @@ moho::SMauiScrollValues moho::CMauiControl::GetScrollValues(
   LuaPlus::LuaObject arg3{};
   LuaPlus::LuaObject arg4{};
   LuaPlus::LuaObject arg5{};
-  gpg::core::FastVector<LuaPlus::LuaObject> results{};
+  scfa::core::FastVector<LuaPlus::LuaObject> results{};
   scriptObject->RunScriptMultiRet("GetScrollValues", results, axisArg, arg2, arg3, arg4, arg5);
 
   const auto resultCount = results.size();
@@ -2795,16 +2386,13 @@ moho::SMauiScrollValues moho::CMauiControl::GetScrollValues(
     values.mMinVisible = static_cast<float>(results[2].ToNumber());
     values.mMaxVisible = static_cast<float>(results[3].ToNumber());
   } else {
-    gpg::Warnf(kGetScrollValuesResultWarning);
+    scfa::Warnf(kGetScrollValuesResultWarning);
   }
 
   return values;
 }
 
 /**
- * Address: 0x00787990 (FUN_00787990, Moho::CMauiControl::ApplyFunction)
- *
- * What it does:
  * Calls one Lua function with this control and each direct child control.
  */
 void moho::CMauiControl::ApplyFunction(
@@ -2824,9 +2412,6 @@ void moho::CMauiControl::ApplyFunction(
 }
 
 /**
- * Address: 0x0077F6F0 (FUN_0077F6F0, Moho::CMauiControl::GetDebugName)
- *
- * What it does:
  * Returns one copied debug-name string from the control runtime lane.
  */
 fa::string moho::CMauiControl::GetDebugName()
@@ -2835,9 +2420,6 @@ fa::string moho::CMauiControl::GetDebugName()
 }
 
 /**
- * Address: 0x0077F720 (FUN_0077F720, Moho::CMauiControl::SetDebugName)
- *
- * What it does:
  * Copies one debug-name string into the control debug-name lane.
  */
 void moho::CMauiControl::SetDebugName(
@@ -2848,29 +2430,26 @@ void moho::CMauiControl::SetDebugName(
 }
 
 /**
- * Address: 0x00786B40 (FUN_00786B40, Moho::CMauiControl::Dump)
- *
- * What it does:
  * Logs debug identity/state and resolved layout lazy-vars for this control.
  */
 void moho::CMauiControl::Dump()
 {
-  gpg::Logf("--");
+  scfa::Logf("--");
 
-  const char* parentName = "no parent";
+  const char* parentName = "no parent control";
   fa::string parentNameStorage{};
   if (mParent != nullptr) {
     parentNameStorage = mParent->GetDebugName();
     parentName = parentNameStorage.c_str();
   }
 
-  gpg::Logf("CMauiControl name = %s, parent = %s", mDebugName.c_str(), parentName);
+  scfa::Logf("CMauiControl name is %s, parent is %s", mDebugName.c_str(), parentName);
 
   const char* const frameUpdateLabel = mNeedsFrameUpdate ? "true" : "false";
   const char* const hiddenLabel = mIsHidden ? "true" : "false";
   const char* const disabledHitTestLabel = mDisableHitTest ? "true" : "false";
-  gpg::Logf(
-    "Disabled hit test = %s Hidden = %s Frame Update = %s Render Pass = %d Alpha = %.3f",
+  scfa::Logf(
+    "Hit test disabled = %s Hidden = %s Frame Update = %s Render Pass = %d Alpha = %.3f",
     disabledHitTestLabel,
     hiddenLabel,
     frameUpdateLabel,
@@ -2886,8 +2465,8 @@ void moho::CMauiControl::Dump()
     const float top = CScriptLazyVar_float::GetValue(&mTopLV);
     const float right = CScriptLazyVar_float::GetValue(&mRightLV);
     const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-    gpg::Logf(
-      "Left = %f Right = %.3f Top = %.3f Bottom = %.3f Width = %.3f Height = %.3f Depth = %.3f",
+    scfa::Logf(
+      "Left edge = %f Right edge = %.3f Top edge = %.3f Bottom edge = %.3f Width = %.3f Height = %.3f Depth = %.3f",
       left,
       right,
       top,
@@ -2900,9 +2479,6 @@ void moho::CMauiControl::Dump()
 }
 
 /**
- * Address: 0x007A5280 (FUN_007A5280, cfunc_GetInputCapture)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetInputCaptureL`.
  */
 int moho::cfunc_GetInputCapture(
@@ -2913,9 +2489,6 @@ int moho::cfunc_GetInputCapture(
 }
 
 /**
- * Address: 0x007A52A0 (FUN_007A52A0, func_GetInputCapture_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `GetInputCapture()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetInputCapture_LuaFuncDef()
@@ -2932,9 +2505,6 @@ moho::CScrLuaInitForm* moho::func_GetInputCapture_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A5300 (FUN_007A5300, cfunc_GetInputCaptureL)
- *
- * What it does:
  * Returns the top control on the global input-capture stack, or `nil` when
  * no capture exists.
  */
@@ -2954,9 +2524,6 @@ int moho::cfunc_GetInputCaptureL(
 }
 
 /**
- * Address: 0x007A53B0 (FUN_007A53B0, func_AddInputCapture)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `func_AddInputCaptureL`.
  */
 int moho::func_AddInputCapture(
@@ -2967,9 +2534,6 @@ int moho::func_AddInputCapture(
 }
 
 /**
- * Address: 0x007A53D0 (FUN_007A53D0, func_AddInputCapture_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `AddInputCapture(control)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_AddInputCapture_LuaFuncDef()
@@ -2986,9 +2550,6 @@ moho::CScrLuaInitForm* moho::func_AddInputCapture_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A5430 (FUN_007A5430, func_AddInputCaptureL)
- *
- * What it does:
  * Reads one control arg and pushes it onto the global input-capture stack.
  */
 int moho::func_AddInputCaptureL(
@@ -3004,9 +2565,6 @@ int moho::func_AddInputCaptureL(
 }
 
 /**
- * Address: 0x007A45D0 (FUN_007A45D0, func_RemoveInputCapture)
- *
- * What it does:
  * Removes the first matching control from the back of the global
  * input-capture stack.
  */
@@ -3035,9 +2593,6 @@ void moho::func_RemoveInputCapture(
 }
 
 /**
- * Address: 0x007A54E0 (FUN_007A54E0, cfunc_RemoveInputCapture)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_RemoveInputCaptureL`.
  */
@@ -3049,9 +2604,6 @@ int moho::cfunc_RemoveInputCapture(
 }
 
 /**
- * Address: 0x007A5500 (FUN_007A5500, func_RemoveInputCapture_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `RemoveInputCapture(control)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_RemoveInputCapture_LuaFuncDef()
@@ -3068,9 +2620,6 @@ moho::CScrLuaInitForm* moho::func_RemoveInputCapture_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A5560 (FUN_007A5560, cfunc_RemoveInputCaptureL)
- *
- * What it does:
  * Reads one control arg and removes it from the global input-capture stack.
  */
 int moho::cfunc_RemoveInputCaptureL(

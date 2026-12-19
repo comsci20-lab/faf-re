@@ -1,0 +1,115 @@
+// The game client's app. The engine isn't built here: the Android build of the engine
+// (cmake/toolchains/android-*.cmake, SCFA_POSIX_CLIENT) makes libscfa_client.so, libdxcompiler.so,
+// the scfa folder and scfa-lua.nx2 in one build folder (gradle.properties scfaBuildDir), and this
+// packages them: the libraries as the app's native libraries, the rest as assets, which the app
+// copies next to the program path it names (GameFiles.java). SDL's Java half comes from the SDL
+// release the engine links (dependencies/SDL3).
+
+plugins {
+    id("com.android.application")
+}
+
+val repoRoot: File = rootDir.parentFile
+val scfaAbi: String = providers.gradleProperty("scfaAbi").get()
+val scfaBuildDir: File = repoRoot.resolve(providers.gradleProperty("scfaBuildDir").get())
+
+fun git(vararg args: String): String =
+    providers.exec {
+        commandLine("git", *args)
+        workingDir = repoRoot
+    }.standardOutput.asText.get().trim()
+
+// The NDK the engine is built with (cmake/toolchains/android-pins.cmake): AGP strips the libraries with that NDK's
+// llvm-strip.
+val androidPins: String = repoRoot.resolve("cmake/toolchains/android-pins.cmake").readText()
+fun androidPin(name: String): String =
+    Regex("""set\($name\s+"?([^")\s]+)"?\)""").find(androidPins)?.groupValues?.get(1)
+        ?: throw GradleException("cmake/toolchains/android-pins.cmake sets no $name")
+
+android {
+    namespace = "dev.draiget.scfare"
+    compileSdk = 35
+    ndkVersion = androidPin("SCFA_ANDROID_PINNED_NDK_REVISION")
+
+    defaultConfig {
+        applicationId = "dev.draiget.scfare"
+        // Android 13: its Vulkan loader is the first at 1.3, which the renderer asks for (DeviceVulkan.cpp's
+        // CreateInstance). The libraries are built for an older API level (android-pins.cmake), which runs there.
+        minSdk = 33
+        targetSdk = 35
+        // Grows with every commit of a branch, so a newer build installs over an older one.
+        versionCode = git("rev-list", "--count", "HEAD").toInt()
+        // The release's tag (-PscfaVersion=<tag>), else the commit.
+        versionName = providers.gradleProperty("scfaVersion").orNull ?: git("rev-parse", "--short=9", "HEAD")
+        ndk {
+            abiFilters += scfaAbi
+        }
+    }
+
+    // SCFA_ANDROID_KEYSTORE names the key a release is signed with; without it, the debug key of this computer
+    // (~/.android/debug.keystore, made by the build where there is none), which an installed app of another key
+    // can't be updated with.
+    val releaseKeystore: String? = System.getenv("SCFA_ANDROID_KEYSTORE")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("scfa") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("SCFA_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SCFA_ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("SCFA_ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "scfa" else "debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("scfaNative"))
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("scfaAssets"))
+    // SDLActivity checks at its start that its Java half is the native half's release.
+    sourceSets["main"].java.srcDir(repoRoot.resolve("dependencies/SDL3/android-project/app/src/main/java"))
+}
+
+val scfaNativeFiles = listOf("libscfa_client.so", "libdxcompiler.so", "libscfa_import.so")
+val scfaEngineFiles = listOf("scfa", "scfa-lua.nx2")
+
+fun requireBuilt(files: List<String>) {
+    for (name in files) {
+        if (!scfaBuildDir.resolve(name).exists()) {
+            throw GradleException(
+                "$scfaBuildDir/$name is missing: build the engine first (cmake --preset android-arm64-release " +
+                    "-DSCFA_POSIX_CLIENT=ON, cmake --build --preset android-arm64-release --target scfa_client)")
+        }
+    }
+    if (!repoRoot.resolve("dependencies/SDL3/android-project").isDirectory) {
+        throw GradleException("dependencies/SDL3 is missing: the engine's configure downloads it")
+    }
+}
+
+val stageScfaNative by tasks.registering(Sync::class) {
+    description = "Copies the engine's Android libraries into the app's native libraries."
+    into(layout.buildDirectory.dir("scfaNative/$scfaAbi"))
+    from(scfaNativeFiles.map { scfaBuildDir.resolve(it) })
+    doFirst { requireBuilt(scfaNativeFiles) }
+}
+
+val stageScfaAssets by tasks.registering(Sync::class) {
+    description = "Copies the engine's own data (the scfa folder, scfa-lua.nx2) into the app's assets."
+    into(layout.buildDirectory.dir("scfaAssets/engine"))
+    from(scfaBuildDir.resolve("scfa")) { into("scfa") }
+    from(scfaBuildDir.resolve("scfa-lua.nx2"))
+    doFirst { requireBuilt(scfaEngineFiles) }
+}
+
+tasks.named("preBuild") {
+    dependsOn(stageScfaNative, stageScfaAssets)
+}

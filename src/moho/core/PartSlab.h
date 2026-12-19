@@ -9,16 +9,17 @@
 
 namespace moho
 {
-  /// Engine addition: whether a new unit places its parts in the block behind it (64-bit builds).
+  /// Added in our engine implementation: whether a new unit places its parts in the block behind
+  /// it (64-bit builds).
   extern bool sim_UnitParts;
 
   /**
-   * Engine addition (`sim_UnitParts`, 64-bit): the parts a unit always uses (intel manager, intel handles, motion,
-   * command queue) come from a block allocated with the unit, right behind it, so going from the unit to a part lands
-   * next to memory already loaded. While a `CScope` is open on a thread, the classes marked SCFA_PART_SLAB_ALLOCATED
-   * take their memory from it; every other time, and once it is full, from the heap. Each block carries a small header
-   * saying which, so `Free` gives heap blocks back and leaves the others to the unit's own release. Nothing reads the
-   * addresses, so where a part lives changes no result.
+   * Added in our engine implementation (`sim_UnitParts`, 64-bit): the parts a unit always uses (intel manager, intel
+   * handles, motion, command queue) come from a block allocated with the unit, right behind it, so going from the unit
+   * to a part lands next to memory already loaded. While a `CScope` is open on a thread, the classes marked
+   * SCFA_PART_SLAB_ALLOCATED take their memory from it; every other time, and once it is full, from the heap. Each
+   * block carries a small header saying which, so `Free` gives heap blocks back and leaves the others to the unit's
+   * own release. Nothing reads the addresses, so where a part lives changes no result.
    */
   class CPartSlab
   {

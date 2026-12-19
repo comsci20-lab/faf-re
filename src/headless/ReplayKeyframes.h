@@ -7,11 +7,11 @@
 #include <map>
 #include <string>
 
-// Engine addition (headless `--keyframe-every`, replay rewind): the sim saved between beats
-// through the driver's save request (`ISTIDriver::RequestSaveGame`), the path a saved game takes,
-// into a file. Each keyframe reports its beat, its size raw and with zlib, its MD5 and how long it
-// took. The run's checksums tell whether taking keyframes changes the game; the MD5s tell whether
-// two runs (or two players) save the same beat to the same bytes.
+// Added in our engine implementation (headless `--keyframe-every`, replay rewind): the sim saved
+// between beats through the driver's save request (`ISTIDriver::RequestSaveGame`), the path a
+// saved game takes, into a file. Each keyframe reports its beat, its size raw and with zlib, its
+// MD5 and how long it took. The run's checksums tell whether taking keyframes changes the game;
+// the MD5s tell whether two runs (or two players) save the same beat to the same bytes.
 
 namespace moho
 {
@@ -25,9 +25,8 @@ namespace scfa::headless
   {
   public:
     /**
-     * Every `everyBeats` beats into `directory`; the files are deleted after measuring unless `keep`.
-     * With `index`: each saved file is added under the beat it restores, and nothing is saved before
-     * the next beat due after the newest one already there.
+     * Every `everyBeats` beats into `directory`; the files are deleted after measuring unless `keep`. With `index`:
+     * each saved file is added under the beat it restores.
      */
     CReplayKeyframes(
       std::string directory,

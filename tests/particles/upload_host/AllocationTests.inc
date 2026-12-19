@@ -64,7 +64,7 @@ int VertexId(const CWorldParticles& world,const VertexBuffer* buffer) {
   return -1;
 }
 void WriteState(StateWriter& w,const CWorldParticles& world,const SParticleRenderBucket& bucket,
-                const CParticleTexture& texture,const gpg::gal::Device& device) {
+                const CParticleTexture& texture,const scfa::gal::Device& device) {
   w.Put(texture.references.load());w.Put(bucket.pendingParticles.size());
   for(const auto& p:bucket.pendingParticles) {
     w.Put(p.mPos.x);w.Put(p.mPos.y);w.Put(p.mPos.z);w.Put(p.mDir.x);w.Put(p.mDir.y);w.Put(p.mDir.z);w.Put(p.mAccel.x);w.Put(p.mAccel.y);w.Put(p.mAccel.z);w.Put(p.mInterop);w.Put(p.mLifetime);
@@ -92,10 +92,10 @@ void WriteState(StateWriter& w,const CWorldParticles& world,const SParticleRende
   w.Put(device.copies.size());for(const auto& c:device.copies){w.Put(VertexId(world,c.source));w.Put(VertexId(world,c.destination));w.Put(c.sourceOffset);w.Put(c.destinationOffset);w.Put(c.bytes);w.Put(c.success);}
 }
 struct AllocationOutcome {std::size_t requests; bool threw; std::string state; std::vector<std::size_t> leaks;};
-AllocationOutcome RunAllocationScenario(gpg::gal::Device& device,int scenario,std::size_t failAt) {
+AllocationOutcome RunAllocationScenario(scfa::gal::Device& device,int scenario,std::size_t failAt) {
   using namespace allocation_probe;
-  sParticleGather={};sParticleMirror={};device=gpg::gal::Device{};
-  gpg::gal::Device::current=&device;ren_ParticleBatch=scenario>=3?1:0;
+  sParticleGather={};sParticleMirror={};device=scfa::gal::Device{};
+  scfa::gal::Device::current=&device;ren_ParticleBatch=scenario>=3?1:0;
   StateWriter w;bool threw=false,returned=false;std::size_t requests=0;
   {
     CParticleTexture texture;
@@ -111,7 +111,7 @@ AllocationOutcome RunAllocationScenario(gpg::gal::Device& device,int scenario,st
     for(std::size_t i=0;i<requests;++i)w.Put(requestSizes[i]);
     WriteState(w,world,bucket,texture,device);
   }
-  sParticleGather={};sParticleMirror={};device=gpg::gal::Device{};
+  sParticleGather={};sParticleMirror={};device=scfa::gal::Device{};
   std::vector<std::size_t> leaks;
   for(auto& e:entries) if(e.pointer) leaks.push_back(e.bytes);
   std::sort(leaks.begin(),leaks.end());w.Put(leaks.size());for(auto b:leaks)w.Put(b);

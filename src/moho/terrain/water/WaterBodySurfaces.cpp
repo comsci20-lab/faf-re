@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the binary: see WaterBodySurfaces.h.
+// Added in our engine implementation: see WaterBodySurfaces.h.
 #include "moho/terrain/water/WaterBodySurfaces.h"
 
 #include <utility>
@@ -12,7 +12,7 @@
 #include <map>
 #include <mutex>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/ID3DVertexStream.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -45,7 +45,7 @@ namespace moho
       float u;
       float v;
     };
-    SCFA_LAYOUT_ASSERT(sizeof(SWaterVertex) == 0x14, "the water quad's vertex is 0x14 bytes");
+    static_assert(sizeof(SWaterVertex) == 0x14, "the water quad's vertex is 0x14 bytes");
 
     /// One run of texels of one water along a texel row.
     struct SRun
@@ -131,8 +131,7 @@ namespace moho
     };
 
     /// A river's own level field where it has one (the sim's, quantised), else the level of the nearest point of the
-    /// centreline (the way the field is made, carried on past its support), as long as the vertex is within the half
-    /// width there plus the reach.
+    /// centreline (the way the field is made, carried on past its support).
     bool BankLevel(
       const void* const context,
       const std::uint8_t body,
@@ -239,7 +238,7 @@ namespace moho
         grownBody.data(),
         grownLevel.data()
       );
-      gpg::Logf("Water banks: %zu vertices beside the bodies join their water (reach %d)", grown, water::BankReach());
+      scfa::Logf("Water banks: %zu vertices beside the bodies join their water (reach %d)", grown, water::BankReach());
       if (grown == 0u) {
         return banks;
       }
@@ -279,8 +278,7 @@ namespace moho
     }
 
     /// The grown vertices of `map`'s bodies, null when there are none (the switch off, nothing to grow). The first
-    /// reader of a map makes them; after that a read is one atomic load, as every block of the map asks, also from
-    /// worker threads. The banks of the map before stay until the next change, for a reader that still has them.
+    /// reader of a map makes them; after that a read is one atomic load, as every block of the map asks.
     const SBanks* GrownBanks(
       const STIMap& map
     )
@@ -472,7 +470,7 @@ namespace moho
         }
         levels.push_back(std::move(level));
       }
-      gpg::Logf("Water bodies: drawing %zu waters in %zu quads", levels.size(), quads);
+      scfa::Logf("Water bodies: drawing %zu waters in %zu quads", levels.size(), quads);
     }
   } // namespace
 
@@ -628,7 +626,7 @@ namespace moho
     std::uint32_t pitch = 0U;
     void* bits = nullptr;
     if (!sheet || !sheet->Lock(&pitch, &bits) || bits == nullptr) {
-      gpg::Warnf("Water bodies: the owner texture could not be made; the projected grid draws no lakes");
+      scfa::Warnf("Water bodies: the owner texture could not be made; the projected grid draws no lakes");
       return {};
     }
     auto* const row0 = static_cast<std::uint8_t*>(bits);
@@ -671,7 +669,7 @@ namespace moho
     std::uint32_t pitch = 0U;
     void* bits = nullptr;
     if (!sheet || !sheet->Lock(&pitch, &bits) || bits == nullptr) {
-      gpg::Warnf("Water bodies: the level map of the terrain could not be made; the terrain keeps the baked depth");
+      scfa::Warnf("Water bodies: the level map of the terrain could not be made; the terrain keeps the baked depth");
       return {};
     }
     auto* const row0 = static_cast<std::uint8_t*>(bits);

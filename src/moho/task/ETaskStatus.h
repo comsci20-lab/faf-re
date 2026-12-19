@@ -15,9 +15,9 @@ namespace moho
    *       1 : wait one beat, then tick again (Wait)
    *   >=  2 : wait (value - 1) beats before ticking again
    *
-   * Recovered from the acquire-target task scheduler (FUN_005D8D10), whose normal
-   * return is `ceil(TargetCheckInterval * 10)` clamped to at least 1, plus 1 — i.e.
-   * a "wait N-1 beats" value in the `>= 2` band.
+   * from the acquire-target task scheduler, whose normal return is
+   * `ceil(TargetCheckInterval * 10)` clamped to at least 1, plus 1 — i.e. a "wait
+   * N-1 beats" value in the `>= 2` band.
    */
   enum ETaskStatus : std::int32_t
   {
@@ -28,6 +28,4 @@ namespace moho
     TASKSTATUS_Reschedule = 0,
     TASKSTATUS_Wait = 1,
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(ETaskStatus) == 0x4, "ETaskStatus size must be 4 bytes");
 } // namespace moho

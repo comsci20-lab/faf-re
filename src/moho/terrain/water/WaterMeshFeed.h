@@ -13,7 +13,6 @@ namespace moho
 namespace moho::water
 {
   // Once per frame, after the mesh batch has been built and right before StepWaterSimulation: walks the batched units
-  // and buildings and hands the simulation their sources. The water of an instance is the level where it stands
-  // (SimLevelAt): nothing is pushed ashore or over a dry polder.
+  // and buildings and hands the simulation their sources.
   void FeedWaterFromMeshes(MeshRenderer& renderer);
 } // namespace moho::water

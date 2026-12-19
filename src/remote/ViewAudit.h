@@ -16,9 +16,10 @@
 #include "remote/wire/ArmyLane.h"
 #include "remote/wire/CommandLane.h"
 
-// Engine addition, server mode (plan WP6.9, switch `srv_ViewAudit`, docs/SWITCHES.md): the server's own check of what
-// it puts in each player's view, against the rules that view is held to. The spy client (headless `--spy`) checks
-// the same from a client's side, after the wire; this runs on the server, before it, in a real game too.
+// Added in our engine implementation, server mode (plan WP6.9, switch `srv_ViewAudit`, docs/SWITCHES.md): the server's
+// own check of what it puts in each player's view, against the rules that view is held to. The spy client (headless
+// `--spy`) checks the same from a client's side, after the wire; this runs on the server, before it, in a real game
+// too.
 //
 // What it checks, for every view a player gets:
 // - Lua lane (remote/SyncRouting.h): every top-level `Sync` key has a route in the policy in use, and one routed to

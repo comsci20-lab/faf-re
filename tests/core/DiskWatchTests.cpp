@@ -2,11 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The disk watch (src/moho/misc/CDiskWatch.cpp): FILE_Wild's wildcard matching, the listener's pattern filter and
 // pending-event hand-over, and on Windows a real directory watch that reports a file written into a temp folder.
-//
-// FILE_Wild expectations come from the retail binary: FILE_Wild 0x00411320 throws "Moho::FILE_Wild: Null argument."
-// on a null or empty path or pattern, appends "." (0x00E0077C) to a path that has no dot, then tries each
-// ';'-separated pattern with the matcher 0x00411500, whose '*' and '?' recurse and whose other characters compare
-// through tolower (0x00A831E3), so matching ignores case.
 
 #include <chrono>
 #include <cstdio>
@@ -15,7 +10,7 @@
 #include <thread>
 #include <gtest/gtest.h>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "moho/misc/CDiskWatch.h"
 #include "moho/misc/XFileError.h"
 #include "platform/PlatformDefines.h"
@@ -76,7 +71,6 @@ TEST(
 {
   EXPECT_TRUE(Wild("C:\\Game\\UNIT.LUA", "*.lua"));
   EXPECT_TRUE(Wild("unit.lua", "UNIT.*"));
-  // The case-sensitive flag is not read by retail either.
   EXPECT_TRUE(moho::FILE_Wild("UNIT.LUA", "unit.lua", true));
 }
 
@@ -118,7 +112,7 @@ TEST(
   try {
     (void)Wild("", "*");
   } catch (const moho::XFileError& error) {
-    EXPECT_NE(std::string(error.what()).find("Moho::FILE_Wild: Null argument."), std::string::npos) << error.what();
+    EXPECT_NE(std::string(error.what()).find("Moho::FILE_Wild: Void argument."), std::string::npos) << error.what();
   }
 }
 
@@ -218,7 +212,7 @@ TEST(
 
     ASSERT_TRUE(watch.AddDirectory(folder.string().c_str()));
     // The same folder twice is refused, whatever its case.
-    EXPECT_FALSE(watch.AddDirectory(gpg::STR_ToUpper(folder.string().c_str()).c_str()));
+    EXPECT_FALSE(watch.AddDirectory(scfa::STR_ToUpper(folder.string().c_str()).c_str()));
     EXPECT_EQ(watch.mDirWatchMap.size(), 1u);
 
     {
@@ -278,7 +272,7 @@ TEST(
   }
   // The global watch stays: the resource manager, which the engine's static resource factories build before
   // main, listens on it, and a watch deleted under it left ~ResourceManager locking freed memory at exit
-  // (DISK_ResetWatch, like retail's ~CDiskWatch, doesn't detach listeners). Its atexit handler deletes it last.
+  // (DISK_ResetWatch, doesn't detach listeners). Its atexit handler deletes it last.
   std::error_code ignored;
   std::filesystem::remove_all(folder, ignored);
 }

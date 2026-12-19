@@ -16,8 +16,8 @@
 #include <vector>
 
 #include <memory>
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/app/NetworkTray.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/LauncherLink.h"
@@ -81,17 +81,17 @@ namespace moho
     };
 
     // Issue #322: the latest network log lines, for the network panel.
-    class NetLogLines final : public gpg::LogTarget
+    class NetLogLines final : public scfa::LogTarget
     {
     public:
       static constexpr std::size_t kKeep = 200; // the panel's log tab scrolls through them
 
       NetLogLines()
-        : gpg::LogTarget(true)
+        : scfa::LogTarget(true)
       {}
 
       void OnMessage(
-        gpg::LogSeverity,
+        scfa::LogSeverity,
         const fa::string& message,
         const fa::vector<fa::string>&,
         int
@@ -231,7 +231,7 @@ namespace moho
         if (!link) {
           return false;
         }
-        gpg::Logf(
+        scfa::Logf(
           "NETLINK: peer %lld reconnect asked%s%s",
           static_cast<long long>(id),
           choice ? ", path " : "",
@@ -257,7 +257,7 @@ namespace moho
       {
         const std::expected<nl::JsonValue, std::string> parsed = nl::ParseJson(json);
         if (!parsed) {
-          gpg::Logf("NETLINK: bad IceServers (%s)", parsed.error().c_str());
+          scfa::Logf("NETLINK: bad IceServers (%s)", parsed.error().c_str());
           return;
         }
         const nl::JsonValue* list = &*parsed;
@@ -268,12 +268,12 @@ namespace moho
           }
         }
         if (list == nullptr || !list->IsArray()) {
-          gpg::Logf("NETLINK: IceServers holds no server list");
+          scfa::Logf("NETLINK: IceServers holds no server list");
           return;
         }
         std::lock_guard lock(mMutex);
         mIceServers = nl::ParseIceServers(*list);
-        gpg::Logf("NETLINK: %d ICE server addresses for new links", static_cast<int>(mIceServers.size()));
+        scfa::Logf("NETLINK: %d ICE server addresses for new links", static_cast<int>(mIceServers.size()));
       }
 
       void RemoveAll()
@@ -348,7 +348,7 @@ namespace moho
         };
         const std::string prefix = "NETLINK: peer " + login + "(" + std::to_string(id) + "): ";
         cb.onLog = [prefix](const std::string& text) {
-          gpg::Logf("%s%s", prefix.c_str(), text.c_str());
+          scfa::Logf("%s%s", prefix.c_str(), text.c_str());
         };
 
         auto peer = std::make_unique<EnginePeer>();
@@ -361,7 +361,7 @@ namespace moho
         transport->link = peer->link;
         transport->counters = counters;
         NET_SetPeerTransport(nullptr, address.addrHost, address.portHost, std::move(transport));
-        gpg::Logf(
+        scfa::Logf(
           "NETLINK: peer %s(%lld) %s at %s",
           login.c_str(),
           static_cast<long long>(id),
@@ -388,7 +388,7 @@ namespace moho
       {
         std::shared_ptr<nl::Link> link = Find(id);
         if (!link) {
-          gpg::Logf("NETLINK: ICE message for unknown peer %lld", static_cast<long long>(id));
+          scfa::Logf("NETLINK: ICE message for unknown peer %lld", static_cast<long long>(id));
           return;
         }
         if (nl::IsWebRtcSignal(json)) {
@@ -397,7 +397,7 @@ namespace moho
         }
         const std::expected<nl::CandidatesMessage, std::string> m = nl::CandidatesMessageFromJson(json);
         if (!m) {
-          gpg::Logf("NETLINK: bad ICE message from peer %lld (%s)", static_cast<long long>(id), m.error().c_str());
+          scfa::Logf("NETLINK: bad ICE message from peer %lld (%s)", static_cast<long long>(id), m.error().c_str());
           return;
         }
         link->OnSignal(*m);
@@ -419,7 +419,7 @@ namespace moho
         }
         NET_SetPeerTransport(nullptr, peer->address.addrHost, peer->address.portHost, nullptr);
         peer->link->Close();
-        gpg::Logf("NETLINK: peer %s(%lld) closed", peer->login.c_str(), static_cast<long long>(id));
+        scfa::Logf("NETLINK: peer %s(%lld) closed", peer->login.c_str(), static_cast<long long>(id));
       }
 
       void SetGameEnded()
@@ -473,7 +473,7 @@ namespace moho
           return;
         }
         // The lobby server has no message for it; the log keeps it.
-        gpg::Logf(
+        scfa::Logf(
           "NETLINK: peer %lld %s%s",
           static_cast<long long>(id),
           nl::LinkStateName(link->GetState()),
@@ -494,7 +494,7 @@ namespace moho
         try {
           gpgnet->WriteCommandWith2Args(name, a, b);
         } catch (const std::exception& ex) {
-          gpg::Logf("NETLINK: %s not sent: %s", name, ex.what());
+          scfa::Logf("NETLINK: %s not sent: %s", name, ex.what());
         }
       }
 
@@ -560,7 +560,7 @@ namespace moho
     )
     {
       const scfa::netlink::WireTotals wire = scfa::netlink::GetWireTotals();
-      gpg::Logf(
+      scfa::Logf(
         "NET: links at beat %d: %llu packets, %llu bytes",
         beat,
         static_cast<unsigned long long>(wire.packets),
@@ -628,14 +628,6 @@ namespace moho
     }
   }
 
-  bool NATIVENET_Enabled()
-  {
-    // `/nativenet` on the command line: /con runs on the first frame, after
-    // the launcher's first messages. Read each time, not kept, as a match the
-    // in-game launcher starts sets it for that match only (CFG_SetLaunchArgs).
-    return net_NativeNet != 0 || CFG_GetArgOption("/nativenet", 0u, nullptr);
-  }
-
   void NATIVENET_Start()
   {
     if (!NATIVENET_Enabled()) {
@@ -655,7 +647,7 @@ namespace moho
     NETLINK_KeepLogLines(); // issue #322: the panel's log lines
     const bool encrypt = net_NativeNetEncrypt != 0;
     Links().StartNative(weak, bindAddress, forceRelay, net_NativeNetWebRtc != 0, net_NativeNetRedundancy, encrypt);
-    gpg::Logf(
+    scfa::Logf(
       "NETLINK: native mode, the game links every peer itself%s%s%s, redundancy %d%s",
       forceRelay ? ", relay only" : "",
       bindAddress.empty() ? "" : ", bound to ",
@@ -731,7 +723,7 @@ namespace moho
       return comingBack;
     }
     if (command.starts_with("Netlink")) {
-      gpg::Logf("NETLINK: %s ignored in native mode", name.c_str());
+      scfa::Logf("NETLINK: %s ignored in native mode", name.c_str());
       return true;
     }
     return false;

@@ -23,15 +23,15 @@
 #include <vector>
 
 #include <memory>
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/EffectVariable.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/OutputContext.hpp"
-#include "gpg/gal/RenderProfiler.h"
-#include "gpg/gal/RenderTarget.hpp"
-#include "gpg/gal/RenderTargetContext.hpp"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/EffectVariable.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -225,7 +225,7 @@ namespace moho::water
 
   namespace
   {
-    using namespace gpg::gal;
+    using namespace scfa::gal;
 
     constexpr std::uint32_t kN = 1024; // cells per side
     constexpr float kCell = 0.5f;      // world units per cell
@@ -725,8 +725,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
 )HLSL";
 
     // The shader of the simulation: the shared noise of WaterShaderCommon.h, then the source above (the headless lab
-    // builds the same text). The variant for a map with water bodies has SCFA_DOMAINS defined in front of it; the other
-    // is the shader as it was before water bodies, instruction for instruction.
+    // builds the same text).
     std::string BuildSimSource(
       const bool domains
     )
@@ -858,8 +857,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
     }
 
     // Whether the local player sees this place now: a circle of the vision of the session's focus army (allies
-    // included) holds it. An observer (no focus army) sees all. What happens in the fog must not move the sea the
-    // player looks at: the waves would tell.
+    // included) holds it. An observer (no focus army) sees all.
     bool PlayerSees(
       const float x,
       const float z
@@ -869,15 +867,15 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       if (session == nullptr || session->FocusArmy < 0) {
         return true;
       }
-      static const Wm3::Vector2f kAxes[2] = {Wm3::Vector2f{1.0f, 0.0f}, Wm3::Vector2f{0.0f, 1.0f}};
-      Wm3::Box2f box;
+      static const moho::math::Vector2f kAxes[2] = {moho::math::Vector2f{1.0f, 0.0f}, moho::math::Vector2f{0.0f, 1.0f}};
+      moho::math::Box2f box;
       box.Center.x = x;
       box.Center.y = z;
       box.Axis[0] = kAxes[0];
       box.Axis[1] = kAxes[1];
       box.Extent[0] = 0.5f;
       box.Extent[1] = 0.5f;
-      gpg::fastvector_n<Wm3::Circle2f, VisionDB::kVisibleCircleInlineCapacity> circles;
+      scfa::fastvector_n<moho::math::Circle2f, VisionDB::kVisibleCircleInlineCapacity> circles;
       session->mVisionDb.CollectVisibleCircles(circles, box, std::min(std::max(REN_GetSimDeltaSeconds(), 0.0f), 1.0f));
       for (std::size_t i = 0; i < circles.size(); ++i) {
         const float dx = x - circles[i].Center.x;
@@ -898,8 +896,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
     }
 
     // The level the simulation is built for and whether there is any water to simulate: the sea; with water bodies and
-    // no sea, the first wet body. (A map with bodies has one sea level and one level per body: the simulation window
-    // follows the sea. The per-level domains are a later stage, see docs/WATER_SIMULATION.md "Water bodies".)
+    // no sea, the first wet body.
     bool ActiveMapWater(
       const STIMap* const map,
       float& elevation
@@ -985,7 +982,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
         draw.sampler = GpuSampler::PointClamp;
         s.copy = device.CreateGpuProgram(draw);
         if (s.step == nullptr || s.copy == nullptr) {
-          gpg::Warnf("Water simulation disabled: its GPU programs did not compile");
+          scfa::Warnf("Water simulation disabled: its GPU programs did not compile");
           s.failed = true;
           return false;
         }
@@ -1004,7 +1001,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
         sources.capacity = kMaxSources * 2U; // two float4 a source
         s.sources = device.CreateGpuBuffer(sources);
         if (s.state[0] == nullptr || s.state[1] == nullptr || s.sources == nullptr) {
-          gpg::Warnf("Water simulation disabled: its GPU buffers could not be created");
+          scfa::Warnf("Water simulation disabled: its GPU buffers could not be created");
           s.failed = true;
           return false;
         }
@@ -1017,11 +1014,11 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
         const RenderTargetContext context(kN, kN, kFormat);
         s.texture = device.CreateRenderTarget(&context);
         if (s.texture == nullptr) {
-          gpg::Warnf("Water simulation disabled: no %ux%u RGBA16F render target", kN, kN);
+          scfa::Warnf("Water simulation disabled: no %ux%u RGBA16F render target", kN, kN);
           s.failed = true;
           return false;
         }
-        gpg::Logf("Water simulation: %ux%u cells of %.1f units, RGBA16F result", kN, kN, kCell);
+        scfa::Logf("Water simulation: %ux%u cells of %.1f units, RGBA16F result", kN, kN, kCell);
       }
       return true;
     }
@@ -1047,7 +1044,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       s.stepDomains = device.CreateGpuProgram(desc);
       if (s.stepDomains == nullptr) {
         s.domainProgramFailed = true;
-        gpg::Warnf(
+        scfa::Warnf(
           "Water simulation: the step for water bodies did not compile; the waters are simulated at one level"
         );
         return false;
@@ -1113,7 +1110,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
     }
     if (!shown && !PlayerSees(x, z)) {
       if (ren_WaterSimLog > 0) {
-        gpg::Logf("WaterSim source in the fog at (%.1f %.1f): dropped", x, z);
+        scfa::Logf("WaterSim source in the fog at (%.1f %.1f): dropped", x, z);
       }
       return; // fog: no waves for what the player cannot see
     }
@@ -1187,7 +1184,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
     State& state = GetState();
     const float s = std::max(size, 0.5f);
     if (ren_WaterSimLog > 0) {
-      gpg::Logf("WaterSim impact: at (%.1f %.1f), size %.2f, scale %.2f", x, z, s, scale);
+      scfa::Logf("WaterSim impact: at (%.1f %.1f), size %.2f, scale %.2f", x, z, s, scale);
     }
     if (ren_WaterSim == 0) {
       return;
@@ -1228,7 +1225,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
   {
     float elevation = 0.0f;
     if (ren_WaterSimLog > 0) {
-      gpg::Logf("WaterSim death: at (%.1f %.1f %.1f), cost %.0f", x, y, z, mass);
+      scfa::Logf("WaterSim death: at (%.1f %.1f %.1f), cost %.0f", x, y, z, mass);
     }
     if (!SimLevelAt(x, z, elevation) || y - elevation > 3.0f || !(mass > 0.0f)) {
       return;
@@ -1395,7 +1392,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
     const auto refuse = [&](const char* const reason) {
       if (!s.loggedRefusal) {
         s.loggedRefusal = true;
-        gpg::Warnf("Water simulation is not available: %s", reason);
+        scfa::Warnf("Water simulation is not available: %s", reason);
       }
       s.pending.clear();
       s.events.clear();
@@ -1457,7 +1454,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
           s.heightRevision = revision;
           s.heightWidth = hw;
           s.heightHeight = hh;
-          gpg::Logf("Water simulation: land mask of %ux%u height samples uploaded", hw, hh);
+          scfa::Logf("Water simulation: land mask of %ux%u height samples uploaded", hw, hh);
         }
       }
       landMask = s.heights != nullptr && s.heightWidth == hw && s.heightHeight == hh;
@@ -1539,7 +1536,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
           s.shoreMap = wantDomains ? map : nullptr;
           s.domainBlocksX = blocksX;
           s.domainBlocksZ = blocksZ;
-          gpg::Logf(
+          scfa::Logf(
             "Water simulation: distance to the shore of %ux%u height samples uploaded%s",
             hw,
             hh,
@@ -1604,7 +1601,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
     // the window follows the point of the water the middle of the view looks at
     const float w = camera.viewport.r[3].z;
     const float h = camera.viewport.r[3].w;
-    const GeomLine3 ray = camera.Unproject(Wm3::Vector2f(w * 0.5f, h * 0.5f));
+    const GeomLine3 ray = camera.Unproject(moho::math::Vector2f(w * 0.5f, h * 0.5f));
     float centreX = s.centreX;
     float centreZ = s.centreZ;
     if (s.hasBodies && ren_WaterDomains != 0 && s.field != nullptr) {
@@ -1723,7 +1720,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
       if (s.hasBodies) {
         std::snprintf(gridNote, sizeof(gridNote), ", %d water grids%s", s.gridPasses, s.domainsOn ? ", per water" : "");
       }
-      gpg::Logf(
+      scfa::Logf(
         "Water simulation: %d steps, up to %u sources a frame, window centre (%.0f, %.0f), water %.1f%s; since the "
         "last "
         "line: %u impacts, %u sources, %u impact parts queued",
@@ -1909,7 +1906,7 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
             sum += std::fabs(v);
             moving += std::fabs(v) > 0.02f ? 1U : 0U;
           }
-          gpg::Logf(
+          scfa::Logf(
             "Water simulation: wave height %.3f .. %.3f, mean |h| %.5f, %u cells above 0.02, foam up to %.2f, %u cells "
             "above 0.2",
             lo,
@@ -2037,15 +2034,14 @@ float4 SimCopyPS(float4 position : SV_Position) : SV_Target
   namespace
   {
     // The part of the screen (the uv the grid vertex shader takes: 0 .. 1 over the screen with a margin of 25 % in x
-    // and 15 % in y, ScfaWaterGridPosition) that holds the rectangle of a water at its level, with a margin for the
-    // lift of the waves. False when it is off the screen. A corner behind the camera takes the whole screen.
+    // and 15 % in y, ScfaWaterGridPosition) that holds the rectangle of a water at its level.
     bool GridWindowOf(
       const GeomCamera3& camera,
       const GridLevel& level,
       float (&window)[4]
     )
     {
-      const gpg::gal::Matrix& m = camera.viewProjection;
+      const scfa::gal::Matrix& m = camera.viewProjection;
       float minX = 1.0e30f;
       float minY = 1.0e30f;
       float maxX = -1.0e30f;
@@ -2485,6 +2481,17 @@ float3 ScfaWaterGridPosition(float2 uv, float elevation)
       result.error = "the anchor lines of WaterHdPS are not in the expected order";
       return result;
     }
+    // The bend is five times the slope at default strength. Feeding all of it to the extra light and shade of
+    // WaterHdPS paints dark bands across a wake. Keep one fifth for relief only. In slope space (xz / y) a
+    // normalisation cancels out, so subtracting the excess there leaves the map waves and any later ocean tilt alone.
+    const std::string relief = "WaterHdRelief * dot(N.xz, sunFlat)";
+    const std::size_t reliefAt = text.find(relief);
+    if (reliefAt != std::string::npos && reliefAt > normalAt && count(relief) == 1) {
+      text.replace(reliefAt, relief.size(), "WaterHdRelief * dot(N.xz - N.y * scfaExcessSlope, sunFlat)");
+    } else {
+      // The rest still patches; without this line a wake's relief takes the whole bend and shows dark bands again.
+      scfa::Warnf("Water: the relief line of WaterHdPS was not found once after its normal; wakes keep the full bend");
+    }
     // The ripples of the simulation bend the normal (limited as in the shipped water: a steep one smears the
     // reflection and the refraction) and raise the crest, as in HighFidelityPS (PatchWaterSimulation).
     text.insert(
@@ -2492,6 +2499,7 @@ float3 ScfaWaterGridPosition(float2 uv, float elevation)
       "\n    float4 simRipple = ScfaWaterRipple(worldPos.xz);"
       "\n    float2 scfaBend = float2(-simRipple.x, -simRipple.y) * (simRipple.w * waterSimParams2.y);"
       "\n    scfaBend *= min(1.0, 0.5 / max(length(scfaBend), 0.0001));"
+      "\n    float2 scfaExcessSlope = scfaBend * (0.8 / max(N.y, 0.0001));"
       "\n    N = normalize(N + float3(scfaBend.x, 0.0, scfaBend.y));"
       "\n    waveCrest = saturate(waveCrest + simRipple.w * saturate(abs(simRipple.z) * waterSimParams2.z));"
     );

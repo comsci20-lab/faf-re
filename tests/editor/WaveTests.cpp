@@ -114,7 +114,6 @@ namespace
     ReadsAPatternsFile
   )
   {
-    // The GPG editor's pattern format (as FAForeverMapEditor's wavepatterns.lua has it), with made-up values.
     const char* const lua = R"(
 ---
 --- a test file

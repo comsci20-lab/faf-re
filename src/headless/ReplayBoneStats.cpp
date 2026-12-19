@@ -14,7 +14,7 @@
 #include <Windows.h>
 #include <DbgHelp.h>
 
-#include "gpg/core/diagnostics/CrashHooks.h"
+#include "scfa/core/diagnostics/CrashHooks.h"
 #endif
 #include "lua/LuaObject.h"
 #include "moho/animation/CAniActor.h"
@@ -23,7 +23,7 @@
 #include "moho/sim/SimDriver.h"
 #include "moho/unit/core/Unit.h"
 
-// Engine addition, server mode: see ReplayBoneStats.h.
+// Added in our engine implementation, server mode: see ReplayBoneStats.h.
 
 namespace scfa::headless
 {
@@ -103,7 +103,7 @@ namespace scfa::headless
     )
     {
 #if SCFA_PLATFORM_WINDOWS
-      if (!gpg::diag::DiagSymbolsReady()) {
+      if (!scfa::diag::DiagSymbolsReady()) {
         return {};
       }
       alignas(SYMBOL_INFO) unsigned char storage[sizeof(SYMBOL_INFO) + 256] = {};

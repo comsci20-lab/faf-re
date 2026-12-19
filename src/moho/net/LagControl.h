@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
-// Engine addition (net_LagAuto, off by default), not in the binary: the order delay (net_Lag) from the round trip to
-// the slowest peer instead of a fixed 500 ms, for players on good links who switch it on.
+// Added in our engine implementation (net_LagAuto, off by default): the order delay (net_Lag) from the round trip
+// to the slowest peer instead of a fixed 500 ms, for players on good links who switch it on.
 //
 // A client's delay only has to cover how late its own beats reach the others, which only the others see. Two inputs
 // a client sees alone were tried in two-client test games (docs/NETWORK_MEASUREMENTS.md) and both pulled the

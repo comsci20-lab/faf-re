@@ -307,7 +307,7 @@ namespace scfa::editor
         hr = encoder->Commit();
       }
       if (FAILED(hr)) {
-        return std::unexpected("can't write " + file.string() + " (" + HResultText(hr) + ")");
+        return std::unexpected("unwritable: " + file.string() + " (" + HResultText(hr) + ")");
       }
       return {};
     }
@@ -372,7 +372,7 @@ namespace scfa::editor
       hr = encoder->Commit();
     }
     if (FAILED(hr)) {
-      return std::unexpected("can't write " + file.string() + " (" + HResultText(hr) + ")");
+      return std::unexpected("unwritable: " + file.string() + " (" + HResultText(hr) + ")");
     }
     return {};
   }
@@ -410,7 +410,7 @@ namespace scfa::editor
       std::ofstream out(file, std::ios::binary);
       out.write(reinterpret_cast<const char*>(raw.data()), static_cast<std::streamsize>(raw.size()));
       if (!out) {
-        return std::unexpected("can't write " + file.string());
+        return std::unexpected("unwritable: " + file.string());
       }
       return {};
     }
@@ -423,7 +423,7 @@ namespace scfa::editor
       std::ofstream out(file, std::ios::binary);
       out.write(reinterpret_cast<const char*>(floats.data()), static_cast<std::streamsize>(floats.size() * 4));
       if (!out) {
-        return std::unexpected("can't write " + file.string());
+        return std::unexpected("unwritable: " + file.string());
       }
       return {};
     }
@@ -450,7 +450,7 @@ namespace scfa::editor
       std::ofstream out(file, std::ios::binary);
       out.write(reinterpret_cast<const char*>(values.data()), static_cast<std::streamsize>(values.size() * 4));
       if (!out) {
-        return std::unexpected("can't write " + file.string());
+        return std::unexpected("unwritable: " + file.string());
       }
       return {};
     }
@@ -514,7 +514,7 @@ namespace scfa::editor
     std::ofstream stream(file, std::ios::binary | std::ios::trunc);
     stream.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
     if (!stream) {
-      return std::unexpected("can't write " + file.string());
+      return std::unexpected("unwritable: " + file.string());
     }
     return {};
   }

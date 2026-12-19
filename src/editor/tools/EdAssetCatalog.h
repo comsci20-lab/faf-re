@@ -38,7 +38,7 @@ namespace scfa::editor
   struct AssetEntry
   {
     AssetKind kind = AssetKind::Units;
-    std::string key;                         // what it is: a unit id, a blueprint or texture path, a marker type
+    std::string key;                         // a unit id, a blueprint or texture path, a marker type
     std::string name;                        // what the tile says
     std::string sub;                         // the line under it
     std::map<std::string, std::string> tags; // facet -> value

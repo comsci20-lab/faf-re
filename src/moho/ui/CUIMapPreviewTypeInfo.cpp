@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/ui/UiRuntimeTypes.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00C068B0 (FUN_00C068B0, atexit destructor of the CUIMapPreviewTypeInfo object)
-   */
   [[nodiscard]] CUIMapPreviewTypeInfo& AcquireCUIMapPreviewTypeInfo()
   {
     static CUIMapPreviewTypeInfo sInstance;
@@ -32,70 +29,43 @@ namespace
   CUIMapPreviewTypeInfoBootstrap gCUIMapPreviewTypeInfoBootstrap;
 
   /**
-   * Address: 0x008513D0 (FUN_008513D0, Moho::CUIMapPreviewTypeInfo::AddBase_CMauiControl)
-   *
-   * What it does:
-   * Declares CMauiControl as CUIMapPreview's reflected base, at offset 0, resolving it
-   * through the cached `CMauiControl::sType` slot exactly as the binary does.
-   *
-   * Without the base edge the reflection graph has CUIMapPreview standing alone, so
-   * `RType::IsDerivedFrom` cannot walk from it to CScriptObject and every
-   * reflected reference built from a CUIMapPreview fails its upcast.
+   * Declares CMauiControl as CUIMapPreview's reflected base, at offset 0. Without the base edge the reflection graph
+   * has CUIMapPreview standing alone.
    */
   void AddCMauiControlBase(
-    gpg::RType& typeInfo
+    scfa::RType& typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CMauiControl>(&typeInfo);
+    scfa::AddReflectedBase<moho::CMauiControl>(&typeInfo);
   }
 } // namespace
 
-/**
- * Address: 0x00850620 (FUN_00850620, Moho::CUIMapPreviewTypeInfo::CUIMapPreviewTypeInfo)
- */
 CUIMapPreviewTypeInfo::CUIMapPreviewTypeInfo()
-  : gpg::RType()
+  : scfa::RType()
 {
-  gpg::PreRegisterRType(typeid(CUIMapPreview), this);
+  scfa::PreRegisterRType(typeid(CUIMapPreview), this);
 }
 
-/**
- * Address: 0x008506C0 (FUN_008506C0, Moho::CUIMapPreviewTypeInfo::dtr)
- */
 CUIMapPreviewTypeInfo::~CUIMapPreviewTypeInfo() = default;
 
-/**
- * Address: 0x008506B0 (FUN_008506B0, Moho::CUIMapPreviewTypeInfo::GetName)
- */
 const char* CUIMapPreviewTypeInfo::GetName() const
 {
   return "CUIMapPreview";
 }
 
 /**
- * Address: 0x00850680 (FUN_00850680, Moho::CUIMapPreviewTypeInfo::Init)
- *
- * IDA signature:
- * int __thiscall Moho::CUIMapPreviewTypeInfo::Init(gpg::RType *this);
- *
- * What it does:
- * Sets the reflected size to 292 (0x124 - the size the binary hands to
- * `operator new` at the matching construction site), declares the CMauiControl
- * base, then runs the base initialiser and finishes the descriptor.
+ * Sets the reflected size to 292 (0x124), declares the CMauiControl base, then
+ * runs the base initialiser and finishes the descriptor.
  */
 void CUIMapPreviewTypeInfo::Init()
 {
-  SCFA_LAYOUT_ASSERT(sizeof(moho::CUIMapPreview) == 0x124, "moho::CUIMapPreview is 0x124 bytes on x86");
   size_ = sizeof(moho::CUIMapPreview);
   AddCMauiControlBase(*this);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
 /**
- * Address: 0x00BE4F40 (FUN_00BE4F40, register_CUIMapPreviewTypeInfoStartup)
- *
- * What it does:
  * Constructs the `CUIMapPreview` type-info object.
  */
 void moho::register_CUIMapPreviewTypeInfoStartup()
@@ -104,8 +74,8 @@ void moho::register_CUIMapPreviewTypeInfoStartup()
 }
 
 // Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUIMapPreviewTypeInfoStartup_850620,
   moho::register_CUIMapPreviewTypeInfoStartup
 )

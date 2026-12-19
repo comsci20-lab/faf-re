@@ -10,21 +10,18 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/streams/BinaryReader.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/streams/BinaryReader.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/VMatrix4.h"
-#include "Wm3Vector3.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "moho/math/Vector3.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
-  /**
-   * Address: 0x00BF1770 (FUN_00BF1770, atexit destructor of the VTransformTypeInfo object)
-   */
   [[nodiscard]] moho::VTransformTypeInfo& AcquireVTransformTypeInfo()
   {
     static moho::VTransformTypeInfo sInstance;
@@ -36,34 +33,19 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0046FB90 (FUN_0046FB90)
-   *
-   * Wm3::Vector3<float> const&, Wm3::Quaternion<float> const&
-   *
-   * What it does:
    * Initializes orientation and translation lanes in binary storage order.
    */
   VTransform::VTransform(
-    const Wm3::Vec3f& position,
-    const Wm3::Quatf& orientation
+    const moho::math::Vector3f& position,
+    const moho::math::Quaternionf& orientation
   ) noexcept
     : orient_(orientation)
     , pos_(position)
   {}
 
   /**
-   * Address: 0x004F0440 (FUN_004F0440)
-   * Mangled: ??0VTransform@Moho@@QAE@ABUVMatrix4@1@@Z
-   *
-   * Moho::VMatrix4 const&
-   *
-   * IDA signature:
-   * int __usercall Moho::VTransform::VTransform@<eax>(int a1@<edi>, int esi0@<esi>);
-   *
-   * What it does:
    * Builds the upper-left 3x3 from the matrix's first three rows (stride 16),
-   * runs the standard trace/max-diagonal quaternion decomposition, then copies
-   * the translation lane (last row .xyz) verbatim into pos_.
+   * then copies the translation lane (last row .xyz) verbatim into pos_.
    */
   VTransform::VTransform(
     const VMatrix4& matrix
@@ -116,21 +98,17 @@ namespace moho
     pos_.z = matrix.r[3].z;
   }
 
-  // VTransform's copy constructor (0x0046FC90) and copy assignment (0x00470B60) are inline in
+  // VTransform's copy constructor and copy assignment are inline in
   // VTransform.h.
 
   bool mem_InlineTransformCopy = true;
   TConVar<bool> gTConVar_mem_InlineTransformCopy(
     "mem_InlineTransformCopy",
-    "Copy transforms with inline byte copies instead of Wm3's out-of-line memcpy_s (same bytes).",
+    "Copy transforms with inline byte copies instead of the binary's out-of-line memcpy_s (same bytes).",
     &mem_InlineTransformCopy
   );
 
   /**
-   * Address: 0x004F04D0 (FUN_004F04D0, ??BVTransform@Moho@@QBE?AUVMatrix4@1@XZ)
-   * Mangled: ??BVTransform@Moho@@QBE?AUVMatrix4@1@XZ
-   *
-   * What it does:
    * Materializes one matrix from this transform by forwarding to
    * `VMatrix4::Set(orient_, pos_)`.
    */
@@ -142,14 +120,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00549DC0 (FUN_00549DC0)
-   *
-   * What it does:
-   * Returns true when the translation or the orientation differs bit for
-   * bit, translation first. The binary calls `Vector3<float>::CompareArrays`
-   * (0x004F0A50) then `Quaternion<float>::CompareArrays` (0x004F0B40), both
-   * plain `memcmp`s -- WildMagic's own `operator!=`. The earlier recovery
-   * compared with a 1e-5 tolerance, so sub-epsilon moves read as unchanged.
+   * Returns true when the translation or the orientation differs bit for bit,
+   * translation first.
    */
   bool VTransform::Compare(
     const VTransform& rhs
@@ -159,35 +131,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046FBF0 (FUN_0046FBF0)
-   *
-   * What it does:
-   * Returns the rigid-transform inverse: quaternion conjugate, then the
-   * negated translation rotated by that conjugate via `Moho::MultQuadVec`
-   * (0x00452D40), the address-cited engine rotation helper.
-   *
-   * The conjugate is the ordinary scalar-first one - keep `.w`, negate
-   * `.x/.y/.z`. Straight off the disassembly, which loads the zero constant
-   * `dword_E4F748` into `xmm0` and then:
-   *
-   *   0x0046FBFB  xmm4 = [eax+00]              -> [edi+00] copied verbatim
-   *   0x0046FC02  xmm1 = 0 - [eax+04]          -> [edi+04]
-   *   0x0046FC0A  xmm2 = 0 - [eax+08]          -> [edi+08]
-   *   0x0046FC12  xmm3 = 0 - [eax+0C]          -> [edi+0C]
-   *
-   * i.e. lane 0 is kept and lanes 1-3 are negated. A prior revision inverted
-   * that ("keeps `.x`, negates `.y/.z/.w`") to pair with an scalar-first
-   * `QuatToMatrix`; both were mis-recovered. `QuatToMatrix` (0x00452FD0)
-   * computes no `ww` term at all, which fixes `.w` as its scalar lane, and
-   * the quaternion product inlined into `HardwareMeshBatch::FillBatch`
-   * (0x007E7EA0) puts its scalar in lane 0 as well. The conjugate and the
-   * matrix must share one convention or the composition here is wrong, so
-   * both now read scalar-first, matching their own disassembly.
-   *
-   * The translation tail is unchanged: the binary zeroes `[edi+10..18]`,
-   * stages the negated `pos_` in locals, and calls `MultQuadVec` with
-   * `ecx` = the freshly conjugated quaternion, `esi` = the negated position
-   * and `ebx` = the destination (0x0046FC5D..0x0046FC6F).
+   * Returns the rigid-transform inverse: quaternion conjugate, then the negated translation rotated by that conjugate
+   * via `moho::MultQuadVec`, the address-cited engine rotation helper.
    */
   VTransform VTransform::Inverse() const noexcept
   {
@@ -197,7 +142,7 @@ namespace moho
     inverted.orient_.y = -orient_.y;
     inverted.orient_.z = -orient_.z;
 
-    const Wm3::Vec3f negatedPosition{
+    const moho::math::Vector3f negatedPosition{
       -pos_.x,
       -pos_.y,
       -pos_.z,
@@ -207,29 +152,19 @@ namespace moho
   }
 
   /**
-   * Address: 0x00491200 (FUN_00491200, Moho::VTransform::Apply)
-   *
-   * Wm3::Vector3<float> const &,Wm3::Vector3<float> *
-   *
-   * What it does:
    * Rotates one input vector by orientation, adds translation, and writes
    * the transformed point to caller output.
-   *
-   * Ground truth (`FUN_00491200.c`) rotates via `Moho::MultQuadVec(&v5, a2,
-   * &a1->orient)`, not the generic `Wm3::MultiplyQuaternionVector` -- same
-   * `.x`-is-scalar-vs-`.w`-is-scalar convention mismatch as `Inverse()`
-   * above (`orient_` is always `VMatrix4::Set`-convention here).
    */
-  Wm3::Vec3f* VTransform::Apply(
-    const Wm3::Vec3f& source,
-    Wm3::Vec3f* const outPoint
+  moho::math::Vector3f* VTransform::Apply(
+    const moho::math::Vector3f& source,
+    moho::math::Vector3f* const outPoint
   ) const noexcept
   {
     if (outPoint == nullptr) {
       return nullptr;
     }
 
-    Wm3::Vec3f rotated{};
+    moho::math::Vector3f rotated{};
     MultQuadVec(&rotated, &source, &orient_);
     outPoint->x = pos_.x + rotated.x;
     outPoint->y = pos_.y + rotated.y;
@@ -238,44 +173,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00549C20 (FUN_00549C20)
-   *
-   * Moho::VTransform const&, Moho::VTransform const&
-   *
-   * What it does:
-   * Composes transforms in the same order and quaternion algebra as FA binary.
-   *
-   * Quaternion half, decoded lane by lane with `eax` = `lhs` (terms `a0..a3`)
-   * and `ebp` = `rhs` (terms `b0..b3`):
-   *
-   *   0x00549C7B..0x00549CA7  [edi+00] = a0*b0 - a1*b1 - a2*b2 - a3*b3
-   *   0x00549CAB..0x00549CCD  [edi+04] = a3*b2 + a0*b1 + a1*b0 - a2*b3
-   *   0x00549CD1..0x00549D2C  [edi+08] = a1*b3 + a0*b2 + a2*b0 - a3*b1
-   *   0x00549D30..0x00549D5C  [edi+0C] = a2*b1 + a0*b3 + a3*b0 - a1*b2
-   *
-   * The scalar term is positive in lane 0, so this is an ordinary scalar-first
-   * product - the identical emission to `CAniPoseBone::Rotate` (0x0054BC00).
-   *
-   * Operand order, re-established 2026-10-05 by decoding ALL FOUR output lanes
-   * of 0x00549C20 register-by-register (the scalar lane alone is symmetric
-   * under operand swap and cannot decide the order - a premature read of only
-   * that lane produced an incorrect 'lhs*rhs' fix that visibly broke wing
-   * attachments, drone tethers and bomber effects, and was reverted):
-   *
-   *   prologue: eax = lhs, ebp = rhs;
-   *   xmm6=[eax+0]  xmm0=[eax+8]  xmm3=[eax+0xC]  (lhs lanes)
-   *   xmm5=[ebp+0]  xmm7=[ebp+4]  xmm1=[ebp+8]  xmm2=[ebp+0xC]  (rhs lanes)
-   *
-   *   [edi+4] = lhs3*rhs2 + lhs0*rhs1 + lhs1*rhs0 - lhs2*rhs3
-   *   [edi+8] = rhs2*lhs0 + rhs0*lhs2 + rhs3*lhs1 - rhs1*lhs3
-   *   [edi+C] = lhs2*rhs1 + lhs3*rhs0 + lhs0*rhs3 - rhs2*lhs1
-   *
-   * which is the Hamilton product `rhs.orient_ * lhs.orient_`, with the
-   * right-hand transform as the left operand.
-   *
-   * The position half was already right and is unchanged: ground truth rotates
-   * `lhs.pos_` by `rhs.orient_` through `Moho::MultQuadVec` (0x00549D73..
-   * 0x00549D7C) and adds `rhs.pos_` (0x00549D81..0x00549D99).
+   * Composes transforms: the scalar term is positive in lane 0, so this is an ordinary scalar-first product.
    */
   VTransform VTransform::Compose(
     const VTransform& lhs,
@@ -284,19 +182,18 @@ namespace moho
   {
     VTransform out{};
 
-    // `rhs.orient_ * lhs.orient_` in the accumulation order 0x00549C7B..
-    // 0x00549D5C emits. The z lane pairs `l.w*r.z` (not `r.w*l.z`) into its
-    // first sum, so it is not `MultiplyQuat`'s (CAniPoseBone::Rotate's)
-    // grouping; on a near-cancelling lane (a factory-held unit's yaw residual,
-    // replay 26935800 beat 453) the two land on different tiny values.
-    const Wm3::Quaternionf& l = lhs.orient_;
-    const Wm3::Quaternionf& r = rhs.orient_;
+    // The z lane pairs `l.w*r.z` (not `r.w*l.z`) into its first sum, so it is
+    // not `MultiplyQuat`'s (CAniPoseBone::Rotate's) grouping; on a
+    // near-cancelling lane (a factory-held unit's yaw residual, replay 26935800
+    // beat 453) the two land on different tiny values.
+    const moho::math::Quaternionf& l = lhs.orient_;
+    const moho::math::Quaternionf& r = rhs.orient_;
     out.orient_.w = ((l.w * r.w - l.x * r.x) - l.y * r.y) - l.z * r.z;
     out.orient_.x = ((l.z * r.y + l.w * r.x) + l.x * r.w) - l.y * r.z;
     out.orient_.y = ((l.x * r.z + l.w * r.y) + l.y * r.w) - l.z * r.x;
     out.orient_.z = ((l.y * r.x + l.w * r.z) + l.z * r.w) - l.x * r.y;
 
-    Wm3::Vec3f rotatedPosition{};
+    moho::math::Vector3f rotatedPosition{};
     MultQuadVec(&rotatedPosition, &lhs.pos_, &rhs.orient_);
     out.pos_.x = rhs.pos_.x + rotatedPosition.x;
     out.pos_.y = rhs.pos_.y + rotatedPosition.y;
@@ -305,14 +202,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x006E58C0 (FUN_006E58C0, Moho::VTransform::Load)
-   *
-   * What it does:
    * Initializes an identity fallback transform, then reads one full
    * transform payload from a binary reader into caller storage.
    */
   VTransform* VTransform::Load(
-    gpg::BinaryReader* const reader,
+    scfa::BinaryReader* const reader,
     VTransform* const outTransform
   )
   {
@@ -329,37 +223,28 @@ namespace moho
   }
 
   /**
-   * Address: 0x004ECEA0 (FUN_004ECEA0)
-   *
-   * What it does:
    * Formats one 3D vector lane as `x=...,y=...,z=...`.
    */
   fa::string ToString(
-    const Wm3::Vec3f& value
+    const moho::math::Vector3f& value
   )
   {
-    return gpg::STR_Printf("x=%f,y=%f,z=%f", value.x, value.y, value.z);
+    return scfa::STR_Printf("x=%f,y=%f,z=%f", value.x, value.y, value.z);
   }
 
   /**
-   * Address: 0x004ECF10 (FUN_004ECF10)
-   *
-   * What it does:
    * Formats one quaternion in scalar/vector form (`v=(x,y,z),s=w`).
    */
   fa::string ToString(
-    const Wm3::Quatf& value
+    const moho::math::Quaternionf& value
   )
   {
-    const Wm3::Vec3f vectorLane{value.x, value.y, value.z};
+    const moho::math::Vector3f vectorLane{value.x, value.y, value.z};
     const fa::string vectorText = ToString(vectorLane);
-    return gpg::STR_Printf("v=(%s),s=%f", vectorText.c_str(), value.w);
+    return scfa::STR_Printf("v=(%s),s=%f", vectorText.c_str(), value.w);
   }
 
   /**
-   * Address: 0x004F04E0 (FUN_004F04E0)
-   *
-   * What it does:
    * Formats one transform as translation plus quaternion rotation text.
    */
   fa::string ToString(
@@ -368,82 +253,61 @@ namespace moho
   {
     const fa::string rotationText = ToString(value.orient_);
     const fa::string translationText = ToString(value.pos_);
-    return gpg::STR_Printf("t=%s, r={%s}", translationText.c_str(), rotationText.c_str());
+    return scfa::STR_Printf("t=%s, r={%s}", translationText.c_str(), rotationText.c_str());
   }
 
   /**
-   * Address: 0x004F05E0 (FUN_004F05E0, Moho::VTransformTypeInfo::VTransformTypeInfo)
-   *
-   * What it does:
    * Constructs and preregisters the `VTransform` reflection descriptor.
    */
   VTransformTypeInfo::VTransformTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(VTransform), this);
+    scfa::PreRegisterRType(typeid(VTransform), this);
   }
 
-  /**
-   * Address: 0x004F0680 (FUN_004F0680, Moho::VTransformTypeInfo::dtr)
-   */
   VTransformTypeInfo::~VTransformTypeInfo() = default;
 
-  /**
-   * Address: 0x004F0670 (FUN_004F0670, Moho::VTransformTypeInfo::GetName)
-   */
   const char* VTransformTypeInfo::GetName() const
   {
     return "VTransform";
   }
 
-  /**
-   * Address: 0x004F0640 (FUN_004F0640, Moho::VTransformTypeInfo::Init)
-   */
   void VTransformTypeInfo::Init()
   {
     size_ = sizeof(VTransform);
-    gpg::RType::Init();
-    AddField<Wm3::Vector3f>("t", offsetof(VTransform, pos_));
-    AddField<Wm3::Quaternionf>("r", offsetof(VTransform, orient_));
+    scfa::RType::Init();
+    AddField<moho::math::Vector3f>("t", offsetof(VTransform, pos_));
+    AddField<moho::math::Quaternionf>("r", offsetof(VTransform, orient_));
     Finish();
   }
 
-  /**
-   * Address: 0x004F0970 (FUN_004F0970, Moho::VTransform::MemberDeserialize)
-   */
   void VTransform::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &pos_, ownerRef);
-    archive->Read(gpg::RTypeOf<Wm3::Quaternionf>(), &orient_, ownerRef);
+    SCFA_ASSERT(archive != nullptr);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &pos_, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::math::Quaternionf>(), &orient_, ownerRef);
   }
 
-  /**
-   * Address: 0x004F09E0 (FUN_004F09E0, Moho::VTransform::MemberSerialize)
-   */
   void VTransform::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &pos_, ownerRef);
-    archive->Write(gpg::RTypeOf<Wm3::Quaternionf>(), &orient_, ownerRef);
+    SCFA_ASSERT(archive != nullptr);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &pos_, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::math::Quaternionf>(), &orient_, ownerRef);
   }
 
-  /**
-   * Address: 0x00BC7150 (FUN_00BC7150, register_VTransformTypeInfo)
-   */
   void register_VTransformTypeInfo()
   {
     (void)AcquireVTransformTypeInfo();
   }
 } // namespace moho
 
-gpg::RType* moho::VTransform::sType = nullptr;
+scfa::RType* moho::VTransform::sType = nullptr;
 
 namespace
 {
@@ -459,29 +323,19 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_VTransformTypeInfo_2fd396,
   moho::register_VTransformTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<VTransform>`, vtable 0x00E0BF9C.
-   *
-   * Address: 0x00BC7170 (FUN_00BC7170 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF17D0 (FUN_00BF17D0 -- the global's destructor.)
-   * Address: 0x004F0840 (FUN_004F0840 -- `Init`.)
-   * Address: 0x004F0740 (FUN_004F0740 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x004F0760 (FUN_004F0760 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct VTransformSerializer : gpg::SerSaveLoadHelper<VTransform>
+  struct VTransformSerializer : scfa::SerSaveLoadHelper<VTransform>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A9B40 -- process-global `VTransformSerializer` singleton.
   moho::VTransformSerializer gVTransformSerializer;
 } // namespace

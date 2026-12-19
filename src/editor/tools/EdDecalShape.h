@@ -42,7 +42,7 @@ namespace scfa::editor
   [[nodiscard]] std::vector<DecalPlace>
   DecalCopyPlaces(int width, int height, float x, float z, float heading, Symmetry symmetry, int turns);
 
-  /** Its four corners in order, as CWldTerrainDecal::ComputeCorner (0x0089D9C0) gives (0,0), (1,0), (1,1), (0,1). */
+  /** Its four corners in order, as CWldTerrainDecal::ComputeCorner gives (0,0), (1,0), (1,1), (0,1). */
   void DecalCorners(const DecalFootprint& decal, float (&x)[4], float (&z)[4]);
 
   /** Whether (x, z) is on it: the exact inverse of the corners above. */
@@ -76,8 +76,7 @@ namespace scfa::editor
 
   /**
    * Decals laid end to end along the curve through `points`: each `length` long along the curve and `width` across,
-   * turned along it, the next starting `length * (1 - overlap)` further on, until the curve ends (the last one may
-   * pass its end). Empty for fewer than two points.
+   * turned along it, the next starting `length * (1 - overlap)` further on.
    */
   std::vector<DecalFootprint>
   DecalsAlongPath(const std::vector<std::pair<float, float>>& points, float length, float width, float overlap);

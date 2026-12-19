@@ -6,8 +6,8 @@
 #include <chrono>
 #include <utility>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/CIntelGrid.h"
@@ -19,7 +19,7 @@
 #include "remote/wire/WireVersion.h"
 #include "moho/net/CClientBase.h"
 
-// Engine addition, server mode: see LoopbackLink.h.
+// Added in our engine implementation, server mode: see LoopbackLink.h.
 
 namespace scfa::remote::client
 {
@@ -161,7 +161,7 @@ namespace scfa::remote::client
           continue;
         }
         ++mUserGridsInstalled;
-        gpg::Logf(
+        scfa::Logf(
           "loopback: army %u's %s grid is now the client's own (%ux%u cells)",
           static_cast<unsigned>(slot.army),
           slot.kind == 0 ? "vision" : "water",
@@ -273,7 +273,7 @@ namespace scfa::remote::client
       ++mRosterFailures;
       return;
     }
-    facade.ApplyRoster(*received, [&standIn](const int clientIndex, const gpg::MemBuffer<const char> data) {
+    facade.ApplyRoster(*received, [&standIn](const int clientIndex, const scfa::MemBuffer<const char> data) {
       // The server relays a client's chat to its addressee.
       if (moho::IClient* const target = standIn.GetClient(clientIndex); target != nullptr) {
         target->ReceiveChat(data);
@@ -331,7 +331,7 @@ namespace scfa::remote::client
       return static_cast<unsigned long long>(value);
     };
     std::string text = mRefusal.empty() ? std::string() : "loopback REFUSED at connect: " + mRefusal + "; ";
-    text += gpg::STR_Printf(
+    text += scfa::STR_Printf(
               "loopback %s: frames %llu, %.1f KB/s, encode failures %llu, decode failures %llu, rebuild failures %llu, "
               "created %llu, erased %llu, deleted %llu, entity updates %llu (settle %llu, packet data %llu), "
               "max position error %.5f, max orientation error %.3f deg, time per beat %.2f ms server + %.2f ms client "
@@ -361,7 +361,7 @@ namespace scfa::remote::client
               .c_str();
     text += "\n";
     text +=
-      gpg::STR_Printf(
+      scfa::STR_Printf(
         "loopback %s checks: created not in packet %llu, packet creations not rebuilt %llu, blueprint mismatches %llu, "
         "creations without blueprint %llu, erase mismatches %llu, delete mismatches %llu, packet updates dropped %llu, "
         "unit changes without update %llu, unit constants differing %llu, mesh mismatches %llu, mesh resource "
@@ -417,7 +417,7 @@ namespace scfa::remote::client
         .c_str();
     text += "\n";
     text +=
-      gpg::STR_Printf(
+      scfa::STR_Printf(
         "loopback %s armies and grids: army lane %.2f KB/s (failures %llu, records other than sent %llu); grid lane "
         "%.2f "
         "KB/s (failures %llu, grids other than the sim's %llu, beats without a copy %llu); client grids installed in "

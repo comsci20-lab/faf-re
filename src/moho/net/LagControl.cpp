@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "LagControl.h"
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/net/NetConVars.h"
 
@@ -116,7 +116,7 @@ namespace moho
       s.lastChange = now;
     }
     if (s.loggedMs < 0.0f || std::abs(s.currentMs - s.loggedMs) >= 25.0f) {
-      gpg::Logf("NET: order delay %.0f ms (99%% of round trips within %.0f ms)", s.currentMs, roundTrip);
+      scfa::Logf("NET: order delay %.0f ms (99%% of round trips within %.0f ms)", s.currentMs, roundTrip);
       s.loggedMs = s.currentMs;
     }
     return s.currentMs;

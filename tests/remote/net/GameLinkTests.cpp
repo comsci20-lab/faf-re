@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: tests for how a player gets a channel on a game server (src/remote/net/Handshake.h,
-// GameLinks.h, UdpSocket.h; plan WP10.1, WP10.5). The handshake in memory, then both ends over real
-// sockets on the loopback address. Exit code = failures.
+// Added in our engine implementation: tests for how a player gets a channel on a game server
+// (src/remote/net/Handshake.h, GameLinks.h, UdpSocket.h; plan WP10.1, WP10.5). The handshake in
+// memory, then both ends over real sockets on the loopback address. Exit code = failures.
 //
 // Build: cmake --build --preset linux-clang-x64-release-plain --target scfa_gamelink_tests
 // Run:   build/linux-clang-x64-release-plain/scfa_gamelink_tests
@@ -1084,8 +1084,7 @@ namespace
   }
 
   // The measurements' bug (a server on 0.0.0.0 of a machine with two addresses answered from the wrong one, and no
-  // player got in): the server listens on every address, the player sends to 127.0.0.3, and the answer must come
-  // from 127.0.0.3, which the player's link checks. Linux routes all of 127/8 to the machine, from 127.0.0.1.
+  // player got in): the server listens on every address, the player sends to 127.0.0.3.
   void AnswersFromTheAddressAsked(
     const SEndpoint& listen
   )

@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #633): the worker pools' CPU count asks the OS only at its first use, after
-// the engine changes the process's CPUs, and once a refresh period has passed.
+// Added in our engine implementation (issue #633): the worker pools' CPU count asks the OS only at
+// its first use, after the changes made in our engine implementation the process's CPUs, and once a
+// refresh period has passed.
 
 #include <gtest/gtest.h>
 

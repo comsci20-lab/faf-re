@@ -1,22 +1,20 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.5, WPL.6): the type_info objects of client
-// classes the simulation names but never instantiates, for the Linux build.
+// Added in our engine implementation (dedicated-server plan WPL.5, WPL.6): the type_info
+// objects of client classes the simulation names but never instantiates, for the Linux build.
 //
 // The sim registers reflection types and Lua conversions keyed by `typeid(T)` for a few user
 // world classes (moho::UserUnit: UserUnitTypeInfo.cpp, SCR_FromLua_UserUnit). MSVC emits a
 // class's type descriptor in every object that uses typeid; the Itanium ABI emits it only with
 // the vtable, in the translation unit of the class's key function - here a client file the
-// Linux build leaves out. The definitions below are static data (no initialiser to order):
-// a plain __class_type_info with the class's mangled name, enough for typeid's identity
-// (name, ==, hash). No object of these classes exists in the Linux programs, so nothing
+// Linux build leaves out. No object of these classes exists in the Linux programs, so nothing
 // dynamic_casts through them.
 
 #if !SCFA_PLATFORM_WINDOWS
 
-// SCFA_CLIENT_TYPEINFO(mangled name): typeinfo `_ZTI<name>` and its name string `_ZTS<name>`, weak so
-// a client build that has the real ones keeps those.
-#if SCFA_PLATFORM_MACOS // Mach-O: C symbols carry a leading '_', weak definitions instead of COMDAT groups
+// SCFA_CLIENT_TYPEINFO: typeinfo `_ZTI<name>` and its name string `_ZTS<name>`,
+// weak so a client build that has the real ones keeps those.
+#if SCFA_PLATFORM_MACOS // Mach-O: C symbols carry a leading '_'
 #define SCFA_CLIENT_TYPEINFO(NAME)                                                                                     \
   asm(".section __TEXT,__const\n"                                                                                      \
       ".globl __ZTS" NAME "\n"                                                                                         \

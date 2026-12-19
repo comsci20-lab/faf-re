@@ -8,11 +8,11 @@
 
 #include "remote/net/UdpSocket.h"
 
-// Engine addition, dedicated server (plan WPR.45, WPR.47, WPR.48): the kernel's half of the address allowlist. The
-// server writes an nftables ruleset for its port from the match's `MatchAddresses` (`--nftables-out <file>`,
-// `--nftables-only` to write it and stop), which the deployment loads (`nft -f <file>`) before the server opens the
-// port. The process keeps its own checks (`CGameLinks::AllowAddress`, the unlisted handshake budget, AEAD): the ruleset
-// is what keeps a flood from an unlisted address from reaching the process at all.
+// Added in our engine implementation, dedicated server (plan WPR.45, WPR.47, WPR.48): the kernel's half of the address
+// allowlist. The server writes an nftables ruleset for its port from the match's `MatchAddresses`
+// (`--nftables-out <file>`, `--nftables-only` to write it and stop), which the deployment loads (`nft -f <file>`)
+// before the server opens the port. The process keeps its own checks (`CGameLinks::AllowAddress`, the unlisted
+// handshake budget, AEAD): the ruleset is what keeps a flood from an unlisted address from reaching the process at all.
 //
 // Listed addresses pass. Unlisted ones either never reach the process (`unlistedPerSourcePps` 0: a strict list) or
 // pass two kernel rate limits, one per source address and one for all of them, into the server's stateless challenge,

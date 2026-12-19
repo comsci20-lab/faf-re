@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A thin cyan bar on a line, as the launcher's downloads show their progress. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background" android:drawable="@color/line" />
+    <item android:id="@android:id/progress">
+        <clip android:drawable="@color/accent" />
+    </item>
+</layer-list>

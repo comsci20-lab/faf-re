@@ -34,10 +34,7 @@ namespace scfa::editor
 
   /**
    * The editor's own title row (design §3, Title bar), as Discord's: the app mark, the map's name with a dot while
-   * unsaved, the menus from the command registry, a search box that opens the command palette, and Windows 11's
-   * minimise, maximise and close at the right end. Drawn at the top of the panels' window; fills WindowChrome() with
-   * where its controls are, so the window's message handler can make the rest of the row drag the window. Returns the
-   * row's height.
+   * unsaved, the menus from the command registry, a search box that opens the command palette.
    */
   float DrawTitleBar(
     EdCommands& commands,

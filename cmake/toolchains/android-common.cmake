@@ -1,6 +1,6 @@
-# Engine addition (Android port): the shared part of the Android toolchains
-# (android-arm64.cmake, android-x64.cmake): the NDK's clang, bionic and libc++,
-# for the simulation (scfa_sim, headless, the sim-math tests) on Android devices
+# Added in our engine implementation (Android port): the shared part of the Android
+# toolchains (android-arm64.cmake, android-x64.cmake): the NDK's clang, bionic and
+# libc++, for the simulation (scfa_sim, headless, the sim-math tests) on Android devices
 # and the emulator. Used by the android-*-release presets.
 #
 #   cmake --preset android-arm64-release && cmake --build --preset android-arm64-release

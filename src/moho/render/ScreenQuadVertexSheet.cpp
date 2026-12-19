@@ -10,9 +10,7 @@
 namespace
 {
   /**
-   * The unit quad both screen-quad builders start from, read out of the
-   * shipped image's `.rdata` rather than transcribed from the decompiler:
-   * 0x00DFE8D8 (shadow) and 0x00DFE808 (silhouette) hold identical bytes.
+   * The unit quad both screen-quad builders start from.
    */
   constexpr moho::ScreenQuadVertex kUnitScreenQuad[moho::kScreenQuadVertexCount] = {
     {0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f},

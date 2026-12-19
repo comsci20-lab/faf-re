@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "MeshBatch.h"
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
 #include "moho/mesh/Mesh.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/misc/ID3DDeviceResources.h"
@@ -17,9 +17,6 @@
 namespace
 {
   /**
-   * Address: 0x007E8F70 (FUN_007E8F70)
-   *
-   * What it does:
    * Scans one C-string pointer range and stores the first cursor whose text
    * exactly matches the probe string; otherwise stores `end`.
    */
@@ -56,14 +53,10 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x007E6DA0 (FUN_007E6DA0, Moho::MeshBatchInit)
-   *
-   * What it does:
    * Initializes base batch state, counters, remap storage and resource handles.
    */
   MeshBatch::MeshBatch()
     : mUseBoneRemap(1)
-    , pad_05_07{}
     , mCurrentResource()
     , mVertexCount(0)
     , mIndexCount(0)
@@ -74,35 +67,19 @@ namespace moho
     , mActiveInstanceBudget(0)
     , mBoneRemapIndices()
     , mUseSecondaryData(0)
-    , pad_3D_3F{}
     , mParameterAnnotation(0)
     , mVertexFormat()
     , mIndexBuffer()
   {}
 
   /**
-   * Address: 0x007E6E10 (FUN_007E6E10, deleting destructor thunk)
-   * Address: 0x007E6E30 (FUN_007E6E30, complete dtor)
-   *
-   * What it does:
    * Releases batch handles/remap buffers and base resource ownership.
    */
   MeshBatch::~MeshBatch() = default;
 
   /**
-   * Address: 0x007E6F60 (FUN_007E6F60, Moho::MeshBatch::Initialize)
-   *
-   * What it does:
-   * Seeds every per-batch counter from the current mesh resource's SCM file,
-   * sizes the bone-remap table, derives the instance budget, and resolves the
-   * LOD material's `parameter` integer annotation off the "mesh" effect.
-   *
-   * The remap table is what maps this batch's bone slots onto the pose's bones.
-   * When the batch is not remapped, or the reference resource is absent or is
-   * the current resource, it is the identity (0x007E7010). Otherwise both SCM
-   * files' bone-name blocks are walked and each of this mesh's bones is matched
-   * by name into the reference mesh, with unmatched bones mapping to 0
-   * (0x007E7050..0x007E7180).
+   * Seeds every per-batch counter from the current mesh resource's SCM file, sizes the bone-remap table, derives the
+   * instance budget, and resolves the LOD material's `parameter` integer annotation off the "mesh" effect.
    */
   void MeshBatch::Initialize(
     const MeshLOD* const lod,
@@ -114,14 +91,13 @@ namespace moho
     mUseBoneRemap = static_cast<std::uint8_t>(remapToReferenceResource ? 1u : 0u);
     mCurrentResource = currentResource;
 
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
     ID3DDeviceResources* const resources = D3D_GetDevice()->GetResources();
-    const gpg::gal::DeviceContext* const deviceContext = device->GetDeviceContext();
+    const scfa::gal::DeviceContext* const deviceContext = device->GetDeviceContext();
 
     const SScmFile& mesh = *currentResource->mFile;
 
-    // 0x007E6FB9..0x007E6FE3. The triangle count is the index count divided by
-    // three (the binary's `imul 55555556h` signed magic divide), and the attach
+    // The triangle count is the index count divided by three, and the attach
     // count is the bone-table remainder past the skinned bones.
     mVertexCount = static_cast<std::int32_t>(mesh.mVertexCount);
     mIndexCount = static_cast<std::int32_t>(mesh.mIndexCount);
@@ -133,21 +109,21 @@ namespace moho
 
     if (mUseBoneRemap != 0u) {
       // Remapped batches share one 80-slot skinning palette between instances,
-      // so the budget is however many whole skeletons fit in it (0x007E6FFC).
+      // so the budget is however many whole skeletons fit in it.
       //
-      // FAF divergence: the binary divides unguarded. A skinned mesh with no
-      // bones faults on the divide, and one with more bones than the palette
-      // holds gets a budget of zero - which `HardwareMeshBatch::FillBatch`
-      // cannot make progress on, so `MeshBatch::Render` spins forever, after
-      // FillBatch's identity seed has already written past the palette's
-      // storage. Shipped meshes top out at 58 bones; mod meshes need not. Such
-      // a batch keeps a zero budget and draws nothing (see FillBatch) - unless
-      // the mesh effect reads its bones from the bone palette texture, which
-      // has no such limit (HardwareMeshBatch::InstanceCap).
+      // A skinned mesh with no bones faults on the divide, and one with more
+      // bones than the palette holds gets a budget of zero - which
+      // `HardwareMeshBatch::FillBatch` cannot make progress on, so
+      // `MeshBatch::Render` spins forever, after FillBatch's identity seed has
+      // already written past the palette's storage. Shipped meshes top out at
+      // 58 bones; mod meshes need not. Such a batch keeps a zero budget and
+      // draws nothing (see FillBatch) - unless the mesh effect reads its bones
+      // from the bone palette texture, which has no such limit
+      // (HardwareMeshBatch::InstanceCap).
       constexpr auto kPaletteSlots = static_cast<std::int32_t>(MeshShaderPaletteBuffer::kPaletteCapacity);
       mMaxInstancesPerDraw = (mBoneCount > 0) ? kPaletteSlots / mBoneCount : 0;
       if (mMaxInstancesPerDraw == 0 && !HardwareMeshBatch::UsesBoneTexture()) {
-        gpg::Warnf(
+        scfa::Warnf(
           "Mesh \"%s\" has %d skinned bones but the GPU skinning palette holds %d; it will not be drawn.",
           currentResource->mName.c_str(),
           mBoneCount,
@@ -184,7 +160,7 @@ namespace moho
     } else {
       // Non-remapped batches are hardware-instanced: the budget is whichever of
       // the 16-bit vertex-index ceiling and the device's primitive cap binds
-      // first (0x007E72A3 onward).
+      // first.
       //
       // FAF divergence: both divides are guarded for the same reason as the
       // skinned branch above - a mesh with no vertices or no whole triangle
@@ -203,38 +179,24 @@ namespace moho
 
     mUseSecondaryData = lod->scrolling;
 
-    // 0x007E7130..0x007E7181: look up the "mesh" effect and read the LOD
-    // material technique's "parameter" integer annotation into +0x40. IDA
-    // resolves the technique argument as `lod + 0x10`, which is
-    // `MeshLOD::mat` (+0x0C) plus `MeshMaterial::mShaderAnnotation` (+0x04).
-    // The call site pushes the effect and the two strings but no visible
-    // default literal, so the default is taken as 0 - the same value the
+    // Look up the "mesh" effect and read the LOD material technique's
+    // "parameter" integer annotation. The default is 0 - the same value the
     // sibling "renderStage" lookup in Mesh.cpp passes.
     CD3DEffect* const meshEffect = resources->FindEffect("mesh");
     mParameterAnnotation = meshEffect->GetIntegerAnnotation(lod->mat.mShaderAnnotation, fa::string("parameter"), 0);
   }
 
-  /**
-   * Address: 0x007E6F40 (FUN_007E6F40, ?GetBoneCount@MeshBatch@Moho@@UBEHXZ)
-   */
   std::int32_t MeshBatch::GetBoneCount() const
   {
     return mBoneCount;
   }
 
-  /**
-   * Address: 0x007E6F50 (FUN_007E6F50, ?GetAttachCount@MeshBatch@Moho@@UBEHXZ)
-   */
   std::int32_t MeshBatch::GetAttachCount() const
   {
     return mAttachCount;
   }
 
   /**
-   * Address: 0x007E72D0 (FUN_007E72D0,
-   * ?Render@MeshBatch@Moho@@UAEXABV?$vector@PAVMeshInstance@Moho@@V?$allocator@PAVMeshInstance@Moho@@@std@@@std@@_N@Z)
-   *
-   * What it does:
    * Dispatches instance rendering in derived-defined batch slices.
    */
   void MeshBatch::Render(

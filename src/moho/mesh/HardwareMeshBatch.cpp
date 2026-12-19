@@ -14,37 +14,37 @@
 #include <vector>
 
 #include "Mesh.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 
 #include "moho/animation/CAniPose.h"
 #include "moho/animation/CAniSkel.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/VMatrix4.h"
-#include "gpg/gal/EffectVariable.hpp"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
+#include "scfa/gal/EffectVariable.hpp"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
 #include "moho/console/CConCommand.h"
-#include "gpg/gal/DrawIndexedContext.hpp"
-#include "gpg/gal/Error.hpp"
-#include "gpg/gal/IndexBufferContext.hpp"
-#include "gpg/gal/MeshVertex.h"
-#include "gpg/gal/Texture.hpp"
-#include "gpg/gal/TextureContext.h"
-#include "gpg/gal/VertexBufferContext.hpp"
+#include "scfa/gal/DrawIndexedContext.hpp"
+#include "scfa/gal/Error.hpp"
+#include "scfa/gal/IndexBufferContext.hpp"
+#include "scfa/gal/MeshVertex.h"
+#include "scfa/gal/Texture.hpp"
+#include "scfa/gal/TextureContext.h"
+#include "scfa/gal/VertexBufferContext.hpp"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
-#include "gpg/gal/backends/d3d9/EffectTechniqueD3D9.hpp"
+#include "scfa/gal/backends/d3d9/DeviceD3D9.hpp"
+#include "scfa/gal/backends/d3d9/EffectTechniqueD3D9.hpp"
 #endif
-#include "gpg/gal/EffectTechnique.hpp"
-#include "gpg/gal/MeshFormatter.h"
+#include "scfa/gal/EffectTechnique.hpp"
+#include "scfa/gal/MeshFormatter.h"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/Float16HardwareVertexFormatterD3D9.hpp"
-#include "gpg/gal/backends/d3d9/IndexBufferD3D9.hpp"
-#include "gpg/gal/backends/d3d9/VertexBufferD3D9.hpp"
-#include "gpg/gal/backends/d3d9/VertexFormatD3D9.hpp"
+#include "scfa/gal/backends/d3d9/Float16HardwareVertexFormatterD3D9.hpp"
+#include "scfa/gal/backends/d3d9/IndexBufferD3D9.hpp"
+#include "scfa/gal/backends/d3d9/VertexBufferD3D9.hpp"
+#include "scfa/gal/backends/d3d9/VertexFormatD3D9.hpp"
 #endif
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
@@ -56,11 +56,11 @@ namespace moho
 {
   namespace
   {
-    /// Wrap period the mesh shader's animated-time lane is reduced modulo
-    /// (flt_F57F08); shared with the frame/effect shader-time lanes in Mesh.cpp.
+    /// Wrap period the mesh shader's animated-time lane is reduced modulo;
+    /// shared with the frame/effect shader-time lanes in Mesh.cpp.
     constexpr float kMeshShaderTimeWrapSeconds = 36000.0f;
 
-    /// Normalized dissolve is handed to the shader as a byte (dword_E4F7B8).
+    /// Normalized dissolve is handed to the shader as a byte.
     constexpr float kDissolveToByteScale = 255.0f;
 
     /// Y a bone is parked at when the pose hides it or its remap index is out of
@@ -69,12 +69,11 @@ namespace moho
 
     /**
      * Scales the three basis rows of a row-major transform in place, leaving the
-     * translation row untouched. Inlined into `HardwareMeshBatch::FillBatch` in
-     * the binary (the twelve `mulss` at 0x007E8730..0x007E884F).
+     * translation row untouched.
      */
     void ScaleTransformRows(
       VMatrix4& transform,
-      const Wm3::Vec3f& scale
+      const moho::math::Vector3f& scale
     )
     {
       const float axisScale[3] = {scale.x, scale.y, scale.z};
@@ -88,20 +87,8 @@ namespace moho
     }
 
     /**
-     * Writes one instance's bones into a skinning palette: bone `i`'s
-     * translation goes to `transPalette[i * stride]` and its rotation to
-     * `rotPalette[i * stride]`. The shader-constant palettes are two separate
-     * arrays (stride 1); the FAF bone palette texture interleaves the two
-     * (stride 2).
-     *
-     * Each bone's world placement is the pose's composite transform applied to
-     * the skeleton's rest offset (scaled by the instance), and its rotation is
-     * the composite rotation composed with the rest rotation. Bones the pose
-     * hides - and bones whose remap index falls outside the pose - are parked
-     * below the world with a zero scale instead.
-     *
-     * Inlined into `HardwareMeshBatch::FillBatch` in the binary
-     * (0x007E8312..0x007E86AC).
+     * Writes one instance's bones into a skinning palette: bone `i`'s translation goes to `transPalette[i * stride]`
+     * and its rotation to `rotPalette[i * stride]`.
      */
     void FillInstanceBonePalettes(
       const MeshInstance& meshInstance,
@@ -129,22 +116,19 @@ namespace moho
           continue;
         }
 
-        // The binary reads the skeleton bone unconditionally once the pose bone
-        // is visible: pose and skeleton always carry the same bone count, so the
-        // bounds test inlined from CAniSkel::GetBone never fails here.
         const SAniSkelBone* const restBone = skeleton.GetBone(remapIndex);
-        const Wm3::Quatf restRotation = restBone->mBoneTransform.orient_;
-        const Wm3::Vec3f restOffset = restBone->mBoneTransform.pos_;
+        const moho::math::Quaternionf restRotation = restBone->mBoneTransform.orient_;
+        const moho::math::Vector3f restOffset = restBone->mBoneTransform.pos_;
 
         const VTransform composite = poseBone->GetCompositeTransform();
 
-        Wm3::Vec3f scaledOffset{
+        moho::math::Vector3f scaledOffset{
           restOffset.x * instanceScale,
           restOffset.y * instanceScale,
           restOffset.z * instanceScale,
         };
 
-        Wm3::Vec3f rotatedOffset{};
+        moho::math::Vector3f rotatedOffset{};
         MultQuadVec(&rotatedOffset, &scaledOffset, &composite.orient_);
 
         transPalette[slot] = SkinPaletteEntry{
@@ -154,25 +138,16 @@ namespace moho
           instanceScale,
         };
 
-        // Hamilton product `composite.orient_ * restRotation`, transcribed from
-        // the four inlined SSE blocks in `HardwareMeshBatch::Func9`/`FillBatch`
-        // (0x007E7EA0). Both operands are ordinary `(w,x,y,z)`-storage
-        // quaternions - `Wm3::Quaternion` keeps `m_afTuple[0]=w,[1]=x,[2]=y,
-        // [3]=z`, and the binary loads `composite.orient_` from the transform's
-        // `+0x00..+0x0C` and `restRotation` from `SAniSkelBone::mBoneTransform.
-        // orient_`'s `+0x24..+0x30` as four raw floats in that same order - so
+        // Hamilton product `composite.orient_ * restRotation`, transcribed from the
+        // four inlined SSE blocks in `HardwareMeshBatch::Func9`/`FillBatch`. Both
+        // operands are ordinary `(w,x,y,z)`-storage quaternions -
+        // `moho::math::Quaternion` keeps `m_afTuple[0]=w,[1]=x,[2]=y, [3]=z` - so
         // this is the plain textbook product, with no scalar-lane reinterpret.
-        // Naming the loaded slots `c0..c3` / `r0..r3` by memory index, the
-        // binary computes:
-        //   0x007E84D4..0x007E8510  w = c0*r0 - c1*r1 - c2*r2 - c3*r3
-        //   0x007E8516..0x007E8543  x = c0*r1 + c2*r3 + c1*r0 - c3*r2
-        //   0x007E8549..0x007E8591  y = c0*r2 + c3*r1 + c2*r0 - c1*r3
-        //   0x007E8571..0x007E8595  z = c1*r2 + c0*r3 + c3*r0 - c2*r1
-        // Float addition does not associate, so the parenthesisation below
-        // mirrors the binary's exact accumulation order.
-        const Wm3::Quatf& c = composite.orient_;
-        const Wm3::Quatf& b = restRotation;
-        Wm3::Quatf composed{
+        // Naming the loaded slots `c0..c3` / `r0..r3` by memory index - c1*r1 -
+        // c2*r2 - c2*r1 Float addition does not associate.
+        const moho::math::Quaternionf& c = composite.orient_;
+        const moho::math::Quaternionf& b = restRotation;
+        moho::math::Quaternionf composed{
           ((c.w * b.w - c.x * b.x) - c.y * b.y) - c.z * b.z,
           ((c.w * b.x + c.y * b.z) + c.x * b.w) - c.z * b.y,
           ((c.w * b.y + c.z * b.x) + c.y * b.w) - c.x * b.z,
@@ -210,8 +185,8 @@ namespace moho
     }
 
     /**
-     * FAF addition, not in the shipped binary: the skinning palette as a
-     * vertex texture.
+     * Added in our engine implementation: the skinning palette as a vertex
+     * texture.
      *
      * The shipped renderer uploads each draw's bones into the two 80-entry
      * shader-constant palettes, so a skinned draw instances at most
@@ -331,9 +306,8 @@ namespace moho
       }
 
       /**
-       * Sends the palette to the GPU when it changed since the last upload
-       * (or the texture does not exist yet), growing the texture as needed,
-       * and binds it to the mesh effect.
+       * Sends the palette to the GPU when it changed since the last upload (or the texture does not exist yet), growing
+       * the texture as needed, and binds it to the mesh effect.
        */
       void Upload()
       {
@@ -352,8 +326,8 @@ namespace moho
         }
 
         const RECT wholeLevel{};
-        const gpg::gal::TextureLockRect lock =
-          mTexture->Lock(0, wholeLevel, static_cast<int>(gpg::gal::MohoD3DLockFlags::Discard));
+        const scfa::gal::TextureLockRect lock =
+          mTexture->Lock(0, wholeLevel, static_cast<int>(scfa::gal::MohoD3DLockFlags::Discard));
         auto* const destination = static_cast<std::uint8_t*>(lock.bits);
         for (std::uint32_t row = 0; row < rows; ++row) {
           const std::size_t firstTexel = static_cast<std::size_t>(row) * kWidth;
@@ -374,16 +348,15 @@ namespace moho
       }
 
       /**
-       * Drops the texture - a default-pool resource - ahead of a device reset
-       * or shutdown, unbinding it from the effect first: the effect holds a
-       * reference of its own. The next upload recreates it.
+       * Drops the texture - a default-pool resource - ahead of a device reset or shutdown, unbinding it from the effect
+       * first: the effect holds a reference of its own. The next upload recreates it.
        */
       void Release()
       {
         if (mTexture) {
           BoneTextureShaderVars& vars = GetBoneTextureShaderVars();
           if (vars.texture.Exists()) {
-            vars.texture.mEffectVariable->SetTexture(std::shared_ptr<gpg::gal::Texture>{});
+            vars.texture.mEffectVariable->SetTexture(std::shared_ptr<scfa::gal::Texture>{});
           }
         }
         mTexture.reset();
@@ -398,16 +371,16 @@ namespace moho
         const std::uint32_t rows
       )
       {
-        gpg::gal::TextureContext context{};
+        scfa::gal::TextureContext context{};
         context.source_ = 2u; // no file data: an empty texture
         context.usage_ = 2u;  // dynamic, in the default pool
-        context.format_ = gpg::gal::kTextureFormatFloat4;
+        context.format_ = scfa::gal::kTextureFormatFloat4;
         context.mipmapLevels_ = 1u;
         context.width_ = kWidth;
         context.height_ = rows;
-        mTexture = gpg::gal::Device::GetInstance()->CreateTexture(&context);
+        mTexture = scfa::gal::Device::GetInstance()->CreateTexture(&context);
         mRows = rows;
-        gpg::Logf("Mesh bone palette texture: %ux%u, room for %u bones", kWidth, rows, rows * kBonesPerRow);
+        scfa::Logf("Mesh bone palette texture: %ux%u, room for %u bones", kWidth, rows, rows * kBonesPerRow);
       }
 
       void Bind()
@@ -426,7 +399,7 @@ namespace moho
 
       std::vector<SkinPaletteEntry> mTexels;
       std::unordered_map<MeshInstance* const*, PreparedBucket> mPrepared; // keyed by the bucket's end()
-      std::shared_ptr<gpg::gal::Texture> mTexture;
+      std::shared_ptr<scfa::gal::Texture> mTexture;
       std::uint32_t mRows = 0u;
       bool mDirty = true;
     };
@@ -439,8 +412,8 @@ namespace moho
     }
 
     /**
-     * FAF addition, not in the shipped binary: one dynamic vertex buffer that
-     * every hardware batch appends its per-instance records to.
+     * Added in our engine implementation: one dynamic vertex buffer that every
+     * hardware batch appends its per-instance records to.
      *
      * The shipped batches each own a dynamic buffer and lock it with DISCARD
      * for every draw, so a frame renames hundreds of small buffers. Here each
@@ -467,22 +440,22 @@ namespace moho
             capacity *= 2u;
           }
 
-          gpg::gal::VertexBufferContext context;
+          scfa::gal::VertexBufferContext context;
           context.vertexCount_ = capacity;
           context.stride_ = stride;
           context.type_ = 3U;  // a per-instance stream
           context.usage_ = 2U; // dynamic
-          mBuffer = gpg::gal::Device::GetInstance()->CreateVertexBuffer(&context);
-          gpg::gal::Device::GetInstance()->CopyLockedRangeOnly(*mBuffer); // a draw reads the run just appended
+          mBuffer = scfa::gal::Device::GetInstance()->CreateVertexBuffer(&context);
+          scfa::gal::Device::GetInstance()->CopyLockedRangeOnly(*mBuffer); // a draw reads the run just appended
           mCapacity = capacity;
           mStride = stride;
           mCursor = capacity; // so the first append discards
         }
 
-        gpg::gal::MohoD3DLockFlags flags = gpg::gal::MohoD3DLockFlags::NoOverwrite;
+        scfa::gal::MohoD3DLockFlags flags = scfa::gal::MohoD3DLockFlags::NoOverwrite;
         if (count > mCapacity - mCursor) {
           mCursor = 0u;
-          flags = gpg::gal::MohoD3DLockFlags::Discard;
+          flags = scfa::gal::MohoD3DLockFlags::Discard;
         }
 
         void* const destination = mBuffer->Lock(mCursor * stride, count * stride, flags);
@@ -499,7 +472,7 @@ namespace moho
         return first;
       }
 
-      [[nodiscard]] const std::shared_ptr<gpg::gal::VertexBuffer>& Buffer() const noexcept
+      [[nodiscard]] const std::shared_ptr<scfa::gal::VertexBuffer>& Buffer() const noexcept
       {
         return mBuffer;
       }
@@ -514,7 +487,7 @@ namespace moho
       }
 
     private:
-      std::shared_ptr<gpg::gal::VertexBuffer> mBuffer;
+      std::shared_ptr<scfa::gal::VertexBuffer> mBuffer;
       std::uint32_t mCapacity = 0u;
       std::uint32_t mStride = 0u;
       std::uint32_t mCursor = 0u;
@@ -613,11 +586,11 @@ namespace moho
       if (((meshes[0] + meshes[1] + meshes[2]) & 0xFFU) == 0U) {
         constexpr double kMegabyte = 1024.0 * 1024.0;
         const double saved = (static_cast<double>(vertices[2]) *
-                                (sizeof(gpg::gal::HardwareVertex) - sizeof(gpg::gal::PackedHardwareVertex)) +
+                                (sizeof(scfa::gal::HardwareVertex) - sizeof(scfa::gal::PackedHardwareVertex)) +
                               static_cast<double>(vertices[1]) *
-                                (sizeof(gpg::gal::HardwareVertex) - sizeof(gpg::gal::PackedWideUvHardwareVertex))) /
+                                (sizeof(scfa::gal::HardwareVertex) - sizeof(scfa::gal::PackedWideUvHardwareVertex))) /
           kMegabyte;
-        gpg::Logf(
+        scfa::Logf(
           "Mesh vertices: %u meshes packed (%llu vertices), %u packed with float texture coordinates (%llu vertices), "
           "%.1f MB saved; "
           "%u kept the original format (%llu vertices)",
@@ -636,55 +609,24 @@ namespace moho
     std::uint32_t sDrawFirstInstanceRecord = 0u;
 
     /**
-     * FAF addition: the single-pass technique a batch's first draw began and
-     * left open, so the batch's further draws only commit their parameter
-     * changes instead of beginning the technique and its pass all over again.
-     * `HardwareMeshBatch::EndBatch` closes it. Batches draw one at a time.
+     * Added in our engine implementation: the single-pass technique a batch's
+     * first draw began and left open, so the batch's further draws only commit
+     * their parameter changes instead of beginning the technique and its pass
+     * all over again. `HardwareMeshBatch::EndBatch` closes it. Batches draw one
+     * at a time.
      */
-    gpg::gal::EffectTechnique* sOpenPassTechnique = nullptr;
+    scfa::gal::EffectTechnique* sOpenPassTechnique = nullptr;
   } // namespace
 
-  /**
-   * Address: 0x007E8B70 (FUN_007E8B70, deleting destructor lane; slot 0 of
-   * `??_7HardwareMeshBatch@Moho@@6B@`, VTABLE_CONFIRMED via the vtable's data
-   * xref to this address)
-   * Address: 0x007E7480 (FUN_007E7480, non-deleting destructor body)
-   *
-   * IDA signature:
-   * int __thiscall sub_7E7480(HardwareMeshBatch* this);
-   *
-   * What it does:
-   * Destroys one `HardwareMeshBatch`: releases this batch's own GPU
-   * resources through `ReleaseGpuResources`, then falls through to the
-   * implicit per-member destruction of the two remaining `boost::shared_ptr`
-   * members (`mDynamicVertexBuffer`, `mStaticVertexBuffer` - both already
-   * null by this point, so those are no-ops in the binary too) and the base
-   * `MeshBatch::~MeshBatch()` teardown of `mCurrentResource` and
-   * `mBoneRemapIndices`.
-   */
+  /** Destroys one `HardwareMeshBatch`: releases this batch's own GPU resources through `ReleaseGpuResources`. */
   HardwareMeshBatch::~HardwareMeshBatch()
   {
     ReleaseGpuResources();
   }
 
   /**
-   * Address: 0x007E7BE0 (FUN_007E7BE0)
-   *
-   * IDA signature:
-   * void __usercall sub_7E7BE0(HardwareMeshBatch* this@<esi>);
-   *
-   * What it does:
-   * Releases every GPU-resource handle this batch owns and resets the base
-   * batch counters this instance derived during `Initialize`. Release order,
-   * exactly as compiled: index buffer, static vertex buffer, dynamic vertex
-   * buffer, vertex declaration, then the CPU scratch mirror (`operator
-   * delete[]`). The base `MeshBatch` counters `mVertexCount`, `mIndexCount`,
-   * `mBoneCount`, `mAttachCount`, `mMaxInstancesPerDraw` and
-   * `mActiveInstanceBudget` are zeroed alongside the handle releases;
-   * `mTriangleCount` is deliberately left untouched (the binary never writes
-   * it here). This is the only caller of this helper - it exists as a
-   * separate compiled function in the binary but is exercised solely from
-   * the destructor.
+   * Releases every GPU-resource handle this batch owns and resets the base batch counters this instance derived during
+   * `Initialize`.
    */
   void HardwareMeshBatch::ReleaseGpuResources() noexcept
   {
@@ -707,21 +649,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007E7540 (FUN_007E7540, slot 1 override; IDA: HardwareMeshBatch::Func1)
-   * Mangled slot: ??_7HardwareMeshBatch@Moho@@6B@ +0x04
-   *
-   * IDA signature:
-   * int __thiscall Moho::HardwareMeshBatch::Func1(HardwareMeshBatch* this,
-   *   int lod, int remap, boost::shared_ptr<RScmResource> referenceResource,
-   *   boost::shared_ptr<RScmResource> currentResource);
-   *
-   * What it does:
-   * Seeds the base batch counters, then builds the static GPU buffers for the
-   * mesh: derives the max instances-per-draw budget from the device's primitive
-   * cap (non-remap batches only), copies the SCM 16-bit index data verbatim into
-   * a GPU index buffer, selects the GPU vertex declaration through the active
-   * hardware vertex formatter, and streams every SCM vertex into the static GPU
-   * vertex buffer one record at a time via the formatter.
+   * Seeds the base batch counters, then builds the static GPU buffers for the mesh: derives the max instances-per-draw
+   * budget from the device's primitive cap (non-remap batches only).
    */
   void HardwareMeshBatch::Initialize(
     const MeshLOD* const lod,
@@ -734,8 +663,8 @@ namespace moho
     // (vertex/index/triangle/bone counts) from the mesh resource.
     MeshBatch::Initialize(lod, remapToReferenceResource, referenceResource, currentResource);
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    const gpg::gal::DeviceContext* const deviceContext = device->GetDeviceContext();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    const scfa::gal::DeviceContext* const deviceContext = device->GetDeviceContext();
 
     // Instanced (non-remap) batches split the device's primitive budget across
     // as many instances as fit; remapped batches keep the base default.
@@ -752,7 +681,7 @@ namespace moho
 
     // --- Static index buffer: verbatim copy of the SCM 16-bit index data. ---
     {
-      gpg::gal::IndexBufferContext indexContext;
+      scfa::gal::IndexBufferContext indexContext;
       indexContext.size_ = static_cast<std::uint32_t>(mIndexCount);
       indexContext.format_ = 1U;
       indexContext.type_ = 1U;
@@ -760,36 +689,38 @@ namespace moho
       mIndexBuffer = device->CreateIndexBuffer(&indexContext);
 
       const std::size_t indexBytes = static_cast<std::size_t>(mIndexCount) * sizeof(std::uint16_t);
-      std::int16_t* const mappedIndices = mIndexBuffer->Lock(0U, 0U, gpg::gal::MohoD3DLockFlags::None);
+      std::int16_t* const mappedIndices = mIndexBuffer->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::None);
       // Raw GPU upload: index blob into the locked index buffer.
       std::copy_n(scm_file::GetIndices(*mesh), indexBytes / sizeof(std::int16_t), mappedIndices);
       mIndexBuffer->Unlock();
-      device->ReleaseBufferCopy(*mIndexBuffer); // engine addition: nothing locks a mesh's buffers again
+      device->ReleaseBufferCopy(
+        *mIndexBuffer
+      ); // Added in our engine implementation: nothing locks a mesh's buffers again
     }
 
     // --- Vertex declaration + static vertex buffer. ---
-    gpg::gal::MeshFormatter* const formatter = gpg::gal::GetHardwareVertexFormatter();
+    scfa::gal::MeshFormatter* const formatter = scfa::gal::GetHardwareVertexFormatter();
     const SScmVertex* const sourceVertices = scm_file::GetVertices(*mesh);
 
-    // Engine change (ren_MeshPackedVertices): half the memory on the renderers that take the packed format.
-    // A mesh whose texture coordinates leave 0 to 1 keeps them as floats (44 bytes); one with a direction
-    // longer than one keeps the original format.
-    const gpg::gal::DeviceApi deviceApi = deviceContext->mDeviceType;
+    // Changed in our engine implementation (ren_MeshPackedVertices): half the memory on the renderers that
+    // take the packed format. A mesh whose texture coordinates leave 0 to 1 keeps them as floats (44
+    // bytes); one with a direction longer than one keeps the original format.
+    const scfa::gal::DeviceApi deviceApi = deviceContext->mDeviceType;
     const PackedLayout layout =
       (ren_MeshPackedVertices &&
-       (deviceApi == gpg::gal::DeviceApi::Direct3D12 || deviceApi == gpg::gal::DeviceApi::Vulkan))
+       (deviceApi == scfa::gal::DeviceApi::Direct3D12 || deviceApi == scfa::gal::DeviceApi::Vulkan))
       ? LayoutVerticesFit(sourceVertices, mVertexCount)
       : PackedLayout::None;
     NotePackedVertices(layout, mVertexCount);
     std::uint32_t vertexStride = 0U;
     switch (layout) {
     case PackedLayout::Narrow:
-      mVertexFormat = device->CreateVertexFormat(gpg::gal::kPackedHardwareVertexFormat);
-      vertexStride = static_cast<std::uint32_t>(sizeof(gpg::gal::PackedHardwareVertex));
+      mVertexFormat = device->CreateVertexFormat(scfa::gal::kPackedHardwareVertexFormat);
+      vertexStride = static_cast<std::uint32_t>(sizeof(scfa::gal::PackedHardwareVertex));
       break;
     case PackedLayout::Wide:
-      mVertexFormat = device->CreateVertexFormat(gpg::gal::kPackedWideUvHardwareVertexFormat);
-      vertexStride = static_cast<std::uint32_t>(sizeof(gpg::gal::PackedWideUvHardwareVertex));
+      mVertexFormat = device->CreateVertexFormat(scfa::gal::kPackedWideUvHardwareVertexFormat);
+      vertexStride = static_cast<std::uint32_t>(sizeof(scfa::gal::PackedWideUvHardwareVertex));
       break;
     case PackedLayout::None:
       mVertexFormat = formatter->CreateVertexFormat(0);
@@ -797,7 +728,7 @@ namespace moho
       break;
     }
 
-    gpg::gal::VertexBufferContext vertexContext;
+    scfa::gal::VertexBufferContext vertexContext;
     vertexContext.vertexCount_ = static_cast<std::uint32_t>(mVertexCount);
     vertexContext.stride_ = vertexStride;
     vertexContext.type_ = 2U;
@@ -806,13 +737,13 @@ namespace moho
     mStaticVertexBuffer = device->CreateVertexBuffer(&vertexContext);
 
     auto* mappedVertices =
-      static_cast<std::uint8_t*>(mStaticVertexBuffer->Lock(0U, 0U, gpg::gal::MohoD3DLockFlags::None));
+      static_cast<std::uint8_t*>(mStaticVertexBuffer->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::None));
 
     for (std::int32_t vertexIndex = 0; vertexIndex < mVertexCount; ++vertexIndex) {
       const SScmVertex& source = sourceVertices[vertexIndex];
 
       if (layout == PackedLayout::Wide) {
-        auto& packed = *reinterpret_cast<gpg::gal::PackedWideUvHardwareVertex*>(mappedVertices);
+        auto& packed = *reinterpret_cast<scfa::gal::PackedWideUvHardwareVertex*>(mappedVertices);
         packed.position[0] = source.mLocalPositionX;
         packed.position[1] = source.mLocalPositionY;
         packed.position[2] = source.mLocalPositionZ;
@@ -831,7 +762,7 @@ namespace moho
         continue;
       }
       if (layout == PackedLayout::Narrow) {
-        auto& packed = *reinterpret_cast<gpg::gal::PackedHardwareVertex*>(mappedVertices);
+        auto& packed = *reinterpret_cast<scfa::gal::PackedHardwareVertex*>(mappedVertices);
         packed.position[0] = source.mLocalPositionX;
         packed.position[1] = source.mLocalPositionY;
         packed.position[2] = source.mLocalPositionZ;
@@ -850,11 +781,10 @@ namespace moho
         continue;
       }
 
-      gpg::gal::MeshVertex staging{};
+      scfa::gal::MeshVertex staging{};
       staging.position[0] = source.mLocalPositionX;
       staging.position[1] = source.mLocalPositionY;
       staging.position[2] = source.mLocalPositionZ;
-      // 0x007E79B2..0x007E7A43, staging record at [esp+0x4C].
       staging.normal[0] = source.mNormal[0];
       staging.normal[1] = source.mNormal[1];
       staging.normal[2] = source.mNormal[2];
@@ -878,22 +808,12 @@ namespace moho
     }
 
     mStaticVertexBuffer->Unlock();
-    device->ReleaseBufferCopy(*mStaticVertexBuffer); // engine addition: as the index buffer above
+    device->ReleaseBufferCopy(*mStaticVertexBuffer); // Added in our engine implementation: as the index buffer above
   }
 
   /**
-   * Address: 0x007E7D00 (FUN_007E7D00, slot 5 override; IDA: sub_7E7D00)
-   *
-   * What it does:
-   * Grows the dynamic per-instance vertex buffer (and its CPU scratch mirror)
-   * so it can hold `instanceCount` instances, clamped to the batch's
-   * max-instances-per-draw budget. No-op when the current budget already covers
-   * the request or is already at the cap.
-   *
-   * FAF divergence: the records go to the shared `InstanceRingBuffer`, so only
-   * the CPU scratch mirror grows here and `mDynamicVertexBuffer` stays empty;
-   * and the cap is `InstanceCap`, which lifts the palette's limit when the
-   * bones come from the bone palette texture.
+   * Grows the dynamic per-instance vertex buffer (and its CPU scratch mirror) so it can hold `instanceCount` instances,
+   * clamped to the batch's max-instances-per-draw budget.
    */
   void HardwareMeshBatch::PrepareBatch(
     const std::int32_t instanceCount
@@ -907,7 +827,7 @@ namespace moho
     // New budget = min(requested, cap).
     mActiveInstanceBudget = (instanceCount < instanceCap) ? instanceCount : instanceCap;
 
-    gpg::gal::MeshFormatter* const formatter = gpg::gal::GetHardwareVertexFormatter();
+    scfa::gal::MeshFormatter* const formatter = scfa::gal::GetHardwareVertexFormatter();
     const std::uint32_t perInstanceStride = formatter->GetVertexStride(1, 0);
 
     // Reallocate the CPU staging mirror to match the new instance budget.
@@ -919,39 +839,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x007E7E30 (FUN_007E7E30, slot 6 override; IDA: sub_7E7E30)
-   *
-   * What it does:
    * Binds this batch's GPU vertex declaration and static index buffer on the
    * active device before drawing.
    */
   void HardwareMeshBatch::BindBuffers()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     device->SetVertexDeclaration(mVertexFormat);
     device->SetBufferIndices(mIndexBuffer);
   }
 
-  /**
-   * Address: 0x007E89E0 (FUN_007E89E0, slot 8 override; IDA: HardwareMeshBatch::Func8)
-   *
-   * IDA signature:
-   * void __thiscall Moho::HardwareMeshBatch::Func8(HardwareMeshBatch* this, int a2);
-   *
-   * What it does:
-   * Hardware-instanced draw of one packed slice. Binds the static mesh geometry
-   * on stream 0 with an instance-frequency divider of `packedCount` (draw the
-   * geometry once per that many instances) and the per-instance dynamic data on
-   * stream 1 (advance once per instance), builds the indexed-draw context from
-   * the batch's vertex/index counts, then walks every pass of the current effect
-   * technique, issuing one DrawIndexedPrimitive per pass between BeginPass/EndPass
-   * and wrapped by BeginTechnique/EndTechnique.
-   *
-   * FAF divergence: the per-instance data comes from the shared instance ring
-   * buffer; a single-pass technique stays begun across all the batch's draws
-   * until EndBatch; and with the bone palette texture, bones written for this
-   * draw alone are uploaded before it.
-   */
+  /** Hardware-instanced draw of one packed slice. */
   void HardwareMeshBatch::DrawBatch(
     const std::int32_t packedCount
   )
@@ -961,12 +859,11 @@ namespace moho
     }
 
     CD3DDevice* const d3dDevice = D3D_GetDevice();
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
 
     // Ensure the process-wide hardware vertex formatter singleton is realized
-    // before the draw (the binary discards the returned pointer here — the call
-    // is kept only for its lazy-init side effect).
-    (void)gpg::gal::GetHardwareVertexFormatter();
+    // before the draw (the call is kept only for its lazy-init side effect).
+    (void)scfa::gal::GetHardwareVertexFormatter();
 
     CD3DEffect* const effect = d3dDevice->GetCurEffect();
     if (effect == nullptr) {
@@ -985,40 +882,39 @@ namespace moho
     // from the shared ring buffer, where FillBatch appended this draw.
     device->SetVertexBuffer(1, GetInstanceRingBuffer().Buffer(), 1, static_cast<int>(sDrawFirstInstanceRecord));
 
-    gpg::gal::DrawIndexedContext drawContext;
-    drawContext.topology_ = gpg::gal::DrawContext::TOPOLOGY_TRIANGLELIST;
+    scfa::gal::DrawIndexedContext drawContext;
+    drawContext.topology_ = scfa::gal::DrawContext::TOPOLOGY_TRIANGLELIST;
     drawContext.vertexCount_ = mVertexCount;
     drawContext.indexCount_ = mIndexCount;
 
-    gpg::gal::EffectTechnique* const technique = effect->mCurrentTechnique.get();
+    scfa::gal::EffectTechnique* const technique = effect->mCurrentTechnique.get();
 
     // FAF: a batch too big for one draw began the technique and its pass anew
     // for every draw, re-applying every state of the pass each time. A
     // single-pass technique now stays begun from the batch's first draw to
     // EndBatch, and the later draws only commit the parameters that changed
     // since (the skinning palettes). Multi-pass techniques keep the loop below.
-    // The two open-pass draws are FAF's; they keep the binary's fatal handling
-    // of a failed draw, as the per-pass draw below does.
+    // The two open-pass draws are FAF's, as the per-pass draw below does.
     if (sOpenPassTechnique != nullptr && technique == sOpenPassTechnique) {
 #if SCFA_PLATFORM_WINDOWS
       // Only the Direct3D 9 device keeps a pass open (below), so the technique is a D3D9 one.
-      static_cast<gpg::gal::EffectTechniqueD3D9*>(technique)->CommitChanges();
+      static_cast<scfa::gal::EffectTechniqueD3D9*>(technique)->CommitChanges();
 #endif
       try {
         device->DrawIndexedPrimitive(&drawContext);
-      } catch (const gpg::gal::Error& error) {
-        gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+      } catch (const scfa::gal::Error& error) {
+        scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
       }
       return;
     }
 
     const int passCount = technique->BeginTechnique();
-    if (passCount == 1 && device->GetDeviceContext()->mDeviceType == gpg::gal::DeviceApi::Direct3D9) {
+    if (passCount == 1 && device->GetDeviceContext()->mDeviceType == scfa::gal::DeviceApi::Direct3D9) {
       technique->BeginPass(0);
       try {
         device->DrawIndexedPrimitive(&drawContext);
-      } catch (const gpg::gal::Error& error) {
-        gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+      } catch (const scfa::gal::Error& error) {
+        scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
       }
       sOpenPassTechnique = technique;
       return;
@@ -1026,35 +922,28 @@ namespace moho
 
     for (int pass = 0; pass < passCount; ++pass) {
       technique->BeginPass(pass);
-      // 0x007E8AE0: only the draw is guarded (FuncInfo 0x00F19680, try over
-      // state 1); a gal error is fatal, the handler at 0x007E8B0A hands the
-      // error's file, line and text to `gpg::Die`.
+      // Only the draw is guarded; a gal
+      // error is fatal, the handler hands the error's file, line and text to
+      // `scfa::Die`.
       try {
         device->DrawIndexedPrimitive(&drawContext);
-      } catch (const gpg::gal::Error& error) {
-        gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+      } catch (const scfa::gal::Error& error) {
+        scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
       }
       technique->EndPass();
     }
     technique->EndTechnique();
-    // drawContext destructor runs automatically (RAII), matching the binary's
-    // ~DrawIndexedContext(&v14) at function exit.
+    // drawContext destructor runs automatically (RAII).
   }
 
   /**
-   * Address: 0x007E8B60 (FUN_007E8B60, slot 7 override; IDA: HardwareMeshBatch::Func7)
-   *
-   * What it does:
-   * End-of-batch hook. The hardware batch has no per-batch teardown work; the
-   * binary body is empty.
-   *
-   * FAF divergence: ends the pass and technique DrawBatch left open for the
-   * batch's draws.
+   * End-of-batch hook. The hardware batch has no per-batch teardown work. FAF divergence: ends the pass and technique
+   * DrawBatch left open for the batch's draws.
    */
   void HardwareMeshBatch::EndBatch()
   {
     if (sOpenPassTechnique != nullptr) {
-      gpg::gal::EffectTechnique* const technique = sOpenPassTechnique;
+      scfa::gal::EffectTechnique* const technique = sOpenPassTechnique;
       sOpenPassTechnique = nullptr;
       technique->EndPass();
       technique->EndTechnique();
@@ -1062,14 +951,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007E7EA0 (FUN_007E7EA0, slot 9 override; IDA: HardwareMeshBatch::Func9)
-   * Mangled slot: ??_7HardwareMeshBatch@Moho@@6B@ +0x24
-   *
-   * IDA signature:
-   * int __thiscall Moho::HardwareMeshBatch::Func9(HardwareMeshBatch* this,
-   *   int** current, int* end, char reflectedOnly);
-   *
-   * What it does:
    * Packs one draw call's worth of per-instance vertex records. It walks
    * `[*current, end)` - advancing `*current` as it goes, so the caller's loop
    * resumes where this one stopped - and for every instance that still has a
@@ -1128,7 +1009,7 @@ namespace moho
     SkinPaletteEntry* const transPalette = transPaletteVar.mPalette.begin();
     SkinPaletteEntry* const rotPalette = rotPaletteVar.mPalette.begin();
 
-    gpg::gal::MeshFormatter* const formatter = gpg::gal::GetHardwareVertexFormatter();
+    scfa::gal::MeshFormatter* const formatter = scfa::gal::GetHardwareVertexFormatter();
 
     // Seed every bone slot this batch owns with an identity transform, so a
     // batch that packs fewer instances than the palette holds leaves no stale
@@ -1155,9 +1036,7 @@ namespace moho
     const BonePaletteTexture::PreparedBucket* preparedBucket =
       (boneTexture && mUseBoneRemap != 0) ? bonePalette.FindBucket(end) : nullptr;
 
-    // The binary zeroes the staging record once, ahead of the run, and only
-    // rewrites the lanes that vary per instance.
-    gpg::gal::MeshVertex staging{};
+    scfa::gal::MeshVertex staging{};
 
     const std::uint32_t instanceStride = formatter->GetVertexStride(1, 0);
 
@@ -1169,8 +1048,9 @@ namespace moho
 
       // The reflection pass only draws instances that are flagged reflectable.
       if (!reflectedOnly || meshInstance->isReflected != 0) {
-        // Engine change: the instance holds its pose and the pose its skeleton through this draw, so
-        // they need no counted copies, which were over 1 % of a frame.
+        // Changed in our engine implementation: the instance holds its pose and the pose its
+        // skeleton through this draw, so they need no counted copies, which were over 1 % of a
+        // frame.
         meshInstance->UpdateInterpolatedFields();
         const CAniPose* const pose = meshInstance->curPose.get();
 
@@ -1182,7 +1062,7 @@ namespace moho
           staging.instanceIndex = static_cast<std::uint8_t>(packedCount);
           staging.color = meshInstance->color;
           staging.meshColor = meshInstance->meshColor;
-          // 0x007E8235..0x007E8242: `fmod(float, float)` (0x00422920 -> _CIfmod).
+          // `fmod(float, float)`.
           staging.shaderTime =
             static_cast<float>(fa::fmod(static_cast<float>(meshInstance->gameTick), kMeshShaderTimeWrapSeconds));
           staging.useSecondaryData = mUseSecondaryData;
@@ -1285,12 +1165,13 @@ namespace moho
     if (!boneTexture) {
       std::uint32_t transEntries = static_cast<std::uint32_t>(transPaletteVar.mPalette.size());
       std::uint32_t rotEntries = static_cast<std::uint32_t>(rotPaletteVar.mPalette.size());
-      // Engine change (ren_MeshPaletteUsedOnly): this draw reads only the bones of the instances packed
-      // above. Direct3D 12 and Vulkan take just those; the older renderers keep their whole array.
-      const gpg::gal::DeviceApi deviceApi = gpg::gal::Device::GetInstance()->GetDeviceContext()->mDeviceType;
+      // Changed in our engine implementation (ren_MeshPaletteUsedOnly): this draw reads only the bones
+      // of the instances packed above. Direct3D 12 and Vulkan take just those; the older renderers keep
+      // their whole array.
+      const scfa::gal::DeviceApi deviceApi = scfa::gal::Device::GetInstance()->GetDeviceContext()->mDeviceType;
       if (
-        ren_MeshPaletteUsedOnly && deviceApi != gpg::gal::DeviceApi::Direct3D9 &&
-        deviceApi != gpg::gal::DeviceApi::Direct3D10 && deviceApi != gpg::gal::DeviceApi::Direct3D11
+        ren_MeshPaletteUsedOnly && deviceApi != scfa::gal::DeviceApi::Direct3D9 &&
+        deviceApi != scfa::gal::DeviceApi::Direct3D10 && deviceApi != scfa::gal::DeviceApi::Direct3D11
       ) {
         const std::uint32_t used = static_cast<std::uint32_t>(std::max(std::max(packedCount, 1) * mBoneCount, 1));
         transEntries = std::min(transEntries, used);
@@ -1312,12 +1193,8 @@ namespace moho
   }
 
   /**
-   * FAF addition, not in the shipped binary.
-   *
-   * What it does:
-   * True when the loaded mesh effect declares `boneTexture`, i.e. it was
-   * compiled with FAF_BONE_TEXTURE (see `CD3DEffect::InitEffectFromFile`) and
-   * reads the skinning palette from the bone palette texture.
+   * True when the loaded mesh effect declares `boneTexture`, i.e. it was compiled with FAF_BONE_TEXTURE (see
+   * `CD3DEffect::InitEffectFromFile`) and reads the skinning palette from the bone palette texture.
    */
   bool HardwareMeshBatch::UsesBoneTexture()
   {
@@ -1325,14 +1202,8 @@ namespace moho
   }
 
   /**
-   * FAF addition, not in the shipped binary.
-   *
-   * What it does:
-   * How many instances one draw of this batch may carry. That is the budget
-   * `Initialize` derived, except for a skinned batch whose bones come from the
-   * bone palette texture: the 80-bone palette no longer limits it, only the
-   * device's primitive cap (the rule unskinned batches follow) and the ring
-   * buffer's default size.
+   * How many instances one draw of this batch may carry. That is the budget `Initialize` derived, except for a skinned
+   * batch whose bones come from the bone palette texture: the 80-bone palette no longer limits it.
    */
   std::int32_t HardwareMeshBatch::InstanceCap(
     const bool boneTexture
@@ -1345,18 +1216,14 @@ namespace moho
       return 0;
     }
 
-    const gpg::gal::DeviceContext* const context = gpg::gal::Device::GetInstance()->GetDeviceContext();
+    const scfa::gal::DeviceContext* const context = scfa::gal::Device::GetInstance()->GetDeviceContext();
     const std::uint32_t primitiveCap = context->mMaxPrimitiveCount / static_cast<std::uint32_t>(mTriangleCount);
     return static_cast<std::int32_t>(std::min(primitiveCap, InstanceRingBuffer::kDefaultRecords));
   }
 
   /**
-   * FAF addition, not in the shipped binary.
-   *
-   * What it does:
-   * Starts a new set of bones in the bone palette texture: everything but
-   * its identity block goes. `MeshRenderer::PrepareBonePalettes` calls it
-   * for each batch map it builds.
+   * Added in our engine implementation. Starts a new set of bones in the bone palette texture: everything but its
+   * identity block goes. `MeshRenderer::PrepareBonePalettes` calls it for each batch map it builds.
    */
   void HardwareMeshBatch::BeginBonePalettes()
   {
@@ -1364,13 +1231,8 @@ namespace moho
   }
 
   /**
-   * FAF addition, not in the shipped binary.
-   *
-   * What it does:
-   * Writes the bones of every posed instance of one skinned bucket into the
-   * bone palette texture and records where each went, in bucket order, so
-   * `FillBatch` finds them by the bucket's end and the instance's position.
-   * Instances without a pose (which `FillBatch` skips) record no base.
+   * Writes the bones of every posed instance of one skinned bucket into the bone palette texture and records where each
+   * went, in bucket order, so `FillBatch` finds them by the bucket's end and the instance's position.
    */
   void HardwareMeshBatch::PrepareBonePalettes(
     const fa::vector<MeshInstance*>& instances
@@ -1398,9 +1260,8 @@ namespace moho
   }
 
   /**
-   * FAF addition, not in the shipped binary.
+   * Added in our engine implementation.
    *
-   * What it does:
    * Sends the bones written since the last upload to the GPU.
    */
   void HardwareMeshBatch::UploadBonePalettes()
@@ -1409,12 +1270,8 @@ namespace moho
   }
 
   /**
-   * FAF addition, not in the shipped binary.
-   *
-   * What it does:
-   * Releases the two default-pool resources every hardware batch shares -
-   * the bone palette texture and the instance ring buffer - which a device
-   * reset needs gone. Both come back on first use.
+   * Added in our engine implementation. Releases the two default-pool resources every hardware batch shares - the bone
+   * palette texture and the instance ring buffer - which a device reset needs gone. Both come back on first use.
    */
   void HardwareMeshBatch::ReleaseSharedBuffers()
   {
@@ -1424,21 +1281,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007E7350 (FUN_007E7350)
-   *
-   * IDA signature:
-   * Moho::HardwareMeshBatch* __userpurge Moho::HardwareMeshBatchInit@<eax>(
-   *   HardwareMeshBatch* batch, int lod, int remap,
-   *   boost::shared_ptr<RScmResource> referenceResource,
-   *   boost::shared_ptr<RScmResource> currentResource);
-   *
-   * What it does:
-   * The base `MeshBatch` constructor (0x007E6DA0), this class's vptr
-   * (0xE3F558), the handles and scratch pointer at +0x54..+0x64 null, then
-   * `Initialize` (0x007E7540, called directly -- the dynamic type is known)
-   * with by-value copies of both resources. It used to be spelled as a
-   * placement factory, `HardwareMeshBatchInit`, over storage the caller
-   * allocated; the caller's `operator new(0x68)` and null test are `new`.
+   * The base `MeshBatch` constructor, this class's vptr, the handles and scratch pointer
+   * null, then `Initialize` (called directly -- the dynamic type is known) with by-value copies of both resources.
    */
   HardwareMeshBatch::HardwareMeshBatch(
     const MeshLOD* const lod,
@@ -1454,13 +1298,8 @@ namespace moho
     Initialize(lod, remapToReferenceResource, referenceResource, currentResource);
   }
   /**
-   * FAF addition, not in the shipped binary (ren_RayTracedShadows, render/RayScene.cpp).
-   *
-   * The world transforms the mesh effect places `meshInstance` with under `batch`, as row-major 3x4
-   * matrices that take a column vector (the ray scene's form): one per skinned bone, or a single one for
-   * an unskinned batch. A skinned bone is mesh.fx's ComputeMatrix of the bone palette entry
-   * FillInstanceBonePalettes writes (scale, translation, rotation); a hidden bone gets a zero matrix.
-   * False when the instance has no pose or skeleton (FillBatch skips those too).
+   * The world transforms the mesh effect places `meshInstance` with under `batch`, as row-major 3x4 matrices that take
+   * a column vector (the ray scene's form): one per skinned bone, or a single one for an unskinned batch.
    */
   bool MeshInstanceRayTransforms(
     const MeshBatch& batch,

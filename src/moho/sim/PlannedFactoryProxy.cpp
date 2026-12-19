@@ -6,8 +6,8 @@
 #include <cmath>
 #include <limits>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/command/CmdDefs.h"
 #include "moho/command/CommandIssueHelper.h"
 #include "moho/command/ClientOnlyIds.h"
@@ -57,7 +57,7 @@ namespace moho
       const UserEntity& entity
     ) noexcept
     {
-      const Wm3::Vec3f& pos = entity.mVariableData.mCurTransform.pos_;
+      const moho::math::Vector3f& pos = entity.mVariableData.mCurTransform.pos_;
       return Vector3f{pos.x, pos.y, pos.z};
     }
 
@@ -112,7 +112,7 @@ namespace moho
     )
     {
       const UserArmy* const focusArmy = session.GetFocusUserArmy();
-      gpg::fastvector<UserEntity*> units;
+      scfa::fastvector<UserEntity*> units;
       (void)session.GetEntitySpatialDbStorage()->Collect(units, ENTITYTYPE_Unit);
       for (UserEntity* const entity : units) {
         const UserUnit* const unit = entity != nullptr ? entity->IsUserUnit() : nullptr;
@@ -152,8 +152,8 @@ namespace moho
       const PlannedUnitProxy& proxy
     )
     {
-      const Wm3::Vec3f pos{proxy.mPosition.x, proxy.mPosition.y, proxy.mPosition.z};
-      const Wm3::Quatf identity{0.0f, 0.0f, 0.0f, 1.0f};
+      const moho::math::Vector3f pos{proxy.mPosition.x, proxy.mPosition.y, proxy.mPosition.z};
+      const moho::math::Quaternionf identity{0.0f, 0.0f, 0.0f, 1.0f};
       unit.mTransform.pos_ = pos;
       unit.mTransform.orient_ = identity;
       unit.mVariableData.mCurTransform.pos_ = pos;
@@ -164,7 +164,7 @@ namespace moho
       float halfX = 0.0f;
       float halfZ = 0.0f;
       FootprintHalfSize(proxy.mBlueprint, halfX, halfZ);
-      Wm3::AxisAlignedBox3f bounds;
+      moho::math::AxisAlignedBox3f bounds;
       bounds.Min = {pos.x - halfX, pos.y - 1.0f, pos.z - halfZ};
       bounds.Max = {pos.x + halfX, pos.y + 4.0f, pos.z + halfZ};
       unit.mSpatialDbEntry.UpdateBounds(bounds);
@@ -186,7 +186,7 @@ namespace moho
       // A sim unit's stats root comes with its create packet; FAF's UI reads stats of every selected unit
       // (UserUnit:GetStat), so this unit needs one of its own, empty.
       createParams.mConstDat.mStatsRoot.reset(new Stats<StatItem>(), [](Stats<StatItem>* const root) {
-        GPG_NONVIRTUAL_DESTROY(delete root);
+        SCFA_NONVIRTUAL_DESTROY(delete root);
       });
 
       auto* const unit = new UserUnit(&session, createParams);
@@ -196,11 +196,11 @@ namespace moho
       unit->mVariableData.mFractionComplete = 0.0f;
       unit->mVariableData.mHealth = 0.0f;
       unit->mVariableData.mMaxHealth = 0.0f;
-      // The constructor leaves the intel word to the first `UpdateUnitData` (retail 0x008BF420 writes nothing at
-      // +0x3E0 either), and this unit never gets one, so it is set whole here. 0x10 (seen, has unit data): the
-      // rollover info and the unit view show the blueprint. 0x20: no strategic icon. Not 0x08 (in sight now):
-      // `USERUNIT_CanBeBuiltAt` takes a unit with it as an obstacle, so the engineer's own order for this
-      // factory could no longer be dragged onto a spot overlapping it.
+      // The constructor leaves the intel word to the first `UpdateUnitData`, and this unit never gets one, so
+      // it is set whole here. 0x10 (seen, has unit data): the rollover info and the unit view show the
+      // blueprint. 0x20: no strategic icon. Not 0x08 (in sight now): `USERUNIT_CanBeBuiltAt` takes a unit with
+      // it as an obstacle, so the engineer's own order for this factory could no longer be dragged onto a spot
+      // overlapping it.
       constexpr std::uint32_t kHasUnitDataMask = 0x10u;
       constexpr std::uint32_t kStrategicIconEntitySuppressedMask = 0x20u;
       unit->mIntelStateFlags = kHasUnitDataMask | kStrategicIconEntitySuppressedMask;
@@ -349,7 +349,7 @@ namespace moho
   }
 
   bool PlannedFactoryManager::AnyPlannedProxyUnit(
-    const gpg::fastvector<UserUnit*>& units
+    const scfa::fastvector<UserUnit*>& units
   ) noexcept
   {
     for (const UserUnit* const unit : units) {
@@ -544,7 +544,7 @@ namespace moho
 
   void PlannedFactoryManager::OnBuildOrderIssued(
     CWldSession& session,
-    const gpg::fastvector<UserUnit*>& builders,
+    const scfa::fastvector<UserUnit*>& builders,
     const std::int32_t commandId,
     const REntityBlueprint* const bp,
     const Vector3f& pos
@@ -566,7 +566,7 @@ namespace moho
         AddProxy(static_cast<std::uint32_t>(builder->mParams.mEntityId), commandId, bp, pos);
       if (proxy != nullptr && proxy->mUserUnit == nullptr) {
         proxy->mUserUnit = CreateProxyUnit(session, *proxy);
-        gpg::Logf(
+        scfa::Logf(
           "PlannedFactory: %s planned at (%.1f, %.1f) by 0x%08x, command 0x%08x",
           bp->mBlueprintId.c_str(),
           pos.x,
@@ -580,7 +580,7 @@ namespace moho
 
   bool PlannedFactoryManager::OnProxyCommand(
     CWldSession& session,
-    const gpg::fastvector<UserUnit*>& proxyUnits,
+    const scfa::fastvector<UserUnit*>& proxyUnits,
     const SSTICommandIssueData& data,
     const bool clearQueue
   )
@@ -661,7 +661,7 @@ namespace moho
     case EUnitCommandType::UNITCOMMAND_FormPatrol:
       data.mTarget.mType = EAiTargetType::AITARGET_Ground;
       data.mTarget.mEnt = static_cast<std::int32_t>(ToRaw(EEntityIdSentinel::Invalid));
-      data.mTarget.mPos = Wm3::Vec3f{proxy->mPosition.x, proxy->mPosition.y, proxy->mPosition.z};
+      data.mTarget.mPos = moho::math::Vector3f{proxy->mPosition.x, proxy->mPosition.y, proxy->mPosition.z};
       return true;
     default:
       return false;
@@ -670,7 +670,7 @@ namespace moho
 
   void PlannedFactoryManager::OnProxyFactoryCommand(
     CWldSession& session,
-    const gpg::fastvector<UserUnit*>& proxyUnits,
+    const scfa::fastvector<UserUnit*>& proxyUnits,
     const SSTICommandIssueData& data,
     const bool clearQueue
   )
@@ -795,7 +795,7 @@ namespace moho
       } else {
         PlaceProxyUnit(*proxy->mUserUnit, *proxy);
       }
-      gpg::Logf(
+      scfa::Logf(
         "PlannedFactory: %s plan moved to (%.1f, %.1f) with command 0x%08x",
         proxy->mBlueprint != nullptr ? proxy->mBlueprint->mBlueprintId.c_str() : "?",
         proxy->mPosition.x,
@@ -878,7 +878,7 @@ namespace moho
     UserUnit& factory
   )
   {
-    gpg::fastvector<UserUnit*> target;
+    scfa::fastvector<UserUnit*> target;
     target.push_back(&factory);
 
     // Sent like the player's own clicks would be, but never clearing a queue: a clear also ends the
@@ -887,7 +887,7 @@ namespace moho
     if (session.mRules != nullptr) {
       for (const PlannedUnitProxy::PreOrder& order : proxy.mPreOrders) {
         RResId bpResId{};
-        (void)gpg::STR_InitFilename(&bpResId.name, order.blueprintId.c_str());
+        (void)scfa::STR_InitFilename(&bpResId.name, order.blueprintId.c_str());
         REntityBlueprint* const bp = session.mRules->GetEntityBlueprint(bpResId);
         auto* const unitBp = dynamic_cast<RUnitBlueprint*>(bp);
         if (unitBp == nullptr) {
@@ -904,7 +904,7 @@ namespace moho
     for (const RallyPointOrder& rally : proxy.mRallyOrders) {
       SSTICommandIssueData command(rally.commandType);
       command.mTarget.mType = rally.targetType;
-      command.mTarget.mPos = Wm3::Vec3f{rally.position.x, rally.position.y, rally.position.z};
+      command.mTarget.mPos = moho::math::Vector3f{rally.position.x, rally.position.y, rally.position.z};
       if (rally.targetType == EAiTargetType::AITARGET_Entity) {
         // The entity may be gone, or be another planned factory: then the order goes to where it was.
         UserEntity* const targetEntity = IsClientOnlyUnitId(rally.targetEntityId)
@@ -998,7 +998,7 @@ namespace moho
         if (proxy == nullptr) {
           continue;
         }
-        gpg::Logf(
+        scfa::Logf(
           "PlannedFactory: 0x%08x started at (%.1f, %.1f): %zu build orders, %zu rally orders, repeat %d",
           id,
           proxy->mPosition.x,
@@ -1031,7 +1031,7 @@ namespace moho
           return ++builder.missedBeats >= kBuilderGraceBeats;
         });
         if (proxy.mBuilders.empty()) {
-          gpg::Logf(
+          scfa::Logf(
             "PlannedFactory: plan at (%.1f, %.1f) dropped, no engineer has its build order",
             proxy.mPosition.x,
             proxy.mPosition.z
@@ -1095,7 +1095,7 @@ namespace moho
       if (w <= 0.001f) {
         continue;
       }
-      const Wm3::Vector2f screen = camera.Project(Wm3::Vector3f{p.x, p.y, p.z});
+      const moho::math::Vector2f screen = camera.Project(moho::math::Vector3f{p.x, p.y, p.z});
       const float dx = screen.x - screenX;
       const float dy = screen.y - screenY;
       const float distSq = (dx * dx) + (dy * dy);

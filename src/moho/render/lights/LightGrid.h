@@ -136,13 +136,7 @@ namespace moho::lights
   };
 
   // Fills `image` for `lights` (already ranked strongest first, as LightCollector::Update returns them; at most
-  // kMaxGridLights are used). Capsule lights (Beam, Trail) are entered in every cell their segment reaches. `occluders`
-  // (optional) are the shadow casters: the ones that can shadow a light of radius up to kMaxShadowLightRadius are put
-  // in the data texture and listed in the cells they can shadow (their box grown by kShadowReach), largest first, at
-  // most kMaxOccludersPerCell a cell. With `withCells` false only what the irradiance field reads is made: the light
-  // data (`data`, `lightCount`) and the casters (`occluders`, `occluderCount`); the table and the lists of the cells
-  // (`grid`) are left empty, which is the greater part of the work and of the upload (the grid path of the shaders
-  // reads them).
+  // kMaxGridLights are used). Capsule lights (Beam, Trail) are entered in every cell their segment reaches.
   void BuildLightGrid(
     const std::vector<Light>& lights,
     const GridLayout& layout,

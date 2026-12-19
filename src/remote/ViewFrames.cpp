@@ -24,7 +24,7 @@
 #include "moho/unit/core/Unit.h"
 #include "remote/VisibilityOracle.h"
 
-// Engine addition, server mode: see ViewFrames.h.
+// Added in our engine implementation, server mode: see ViewFrames.h.
 
 namespace scfa::remote
 {
@@ -1183,10 +1183,10 @@ namespace scfa::remote
       mEdits.Collect(
         sim.mSimResources.get(),
         sim.mMapData != nullptr ? sim.mMapData->mHeightField.get() : nullptr,
-        syncPacket != nullptr ? std::span<const gpg::Rect2i>(
+        syncPacket != nullptr ? std::span<const scfa::Rect2i>(
                                   syncPacket->mPlayableRectUpdates.data(), syncPacket->mPlayableRectUpdates.size()
                                 )
-                              : std::span<const gpg::Rect2i>(),
+                              : std::span<const scfa::Rect2i>(),
         *mSession
       );
       mSharedStats.Refresh(

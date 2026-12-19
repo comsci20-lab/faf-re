@@ -9,26 +9,23 @@
 #include "moho/effects/rendering/CEfxBeam.h"
 #include "moho/effects/rendering/CEffectImpl.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   bool gCEfxBeamTypeInfoRegistered = false;
 
-  /**
-   * Address: 0x00BFB8B0 (FUN_00BFB8B0, atexit destructor of the moho::CEfxBeamTypeInfo object)
-   */
   [[nodiscard]] moho::CEfxBeamTypeInfo* AcquireCEfxBeamTypeInfo()
   {
     static moho::CEfxBeamTypeInfo sInstance;
     return &sInstance;
   }
 
-  [[nodiscard]] gpg::RRef MakeCEfxBeamRef(
+  [[nodiscard]] scfa::RRef MakeCEfxBeamRef(
     moho::CEfxBeam* const object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
     out.mType = moho::CEfxBeam::StaticGetClass();
     return out;
@@ -47,55 +44,37 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00655EB0 (FUN_00655EB0, Moho::CEfxBeamTypeInfo::dtr)
-   */
   CEfxBeamTypeInfo::~CEfxBeamTypeInfo() = default;
 
-  /**
-   * Address: 0x00655EA0 (FUN_00655EA0, Moho::CEfxBeamTypeInfo::GetName)
-   */
   const char* CEfxBeamTypeInfo::GetName() const
   {
     return "CEfxBeam";
   }
 
-  /**
-   * Address: 0x00655E60 (FUN_00655E60, Moho::CEfxBeamTypeInfo::Init)
-   */
   void CEfxBeamTypeInfo::Init()
   {
     size_ = sizeof(CEfxBeam);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this, &CEfxBeamTypeInfo::NewRef, &CEfxBeamTypeInfo::CtrRef, &CEfxBeamTypeInfo::Delete, &CEfxBeamTypeInfo::Destruct
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CEffectImpl(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00658320 (FUN_00658320, Moho::CEfxBeamTypeInfo::NewRef)
-   */
-  gpg::RRef CEfxBeamTypeInfo::NewRef()
+  scfa::RRef CEfxBeamTypeInfo::NewRef()
   {
     return MakeCEfxBeamRef(new (std::nothrow) CEfxBeam());
   }
 
-  /**
-   * Address: 0x006583C0 (FUN_006583C0, Moho::CEfxBeamTypeInfo::CtrRef)
-   */
-  gpg::RRef CEfxBeamTypeInfo::CtrRef(
+  scfa::RRef CEfxBeamTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const object = gpg::ConstructInStorage<CEfxBeam>(objectStorage);
+    auto* const object = scfa::ConstructInStorage<CEfxBeam>(objectStorage);
     return MakeCEfxBeamRef(object);
   }
 
-  /**
-   * Address: 0x006583A0 (FUN_006583A0, Moho::CEfxBeamTypeInfo::Delete)
-   */
   void CEfxBeamTypeInfo::Delete(
     void* const objectStorage
   )
@@ -103,43 +82,31 @@ namespace moho
     delete static_cast<CEfxBeam*>(objectStorage);
   }
 
-  /**
-   * Address: 0x00658430 (FUN_00658430, Moho::CEfxBeamTypeInfo::Destruct)
-   */
   void CEfxBeamTypeInfo::Destruct(
     void* const objectStorage
   )
   {
-    gpg::DestructInStorage<CEfxBeam>(objectStorage);
+    scfa::DestructInStorage<CEfxBeam>(objectStorage);
   }
 
-  /**
-   * Address: 0x00658570 (FUN_00658570, Moho::CEfxBeamTypeInfo::AddBase_CEffectImpl)
-   */
   void CEfxBeamTypeInfo::AddBase_CEffectImpl(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBaseType(typeInfo, CEffectImpl::StaticGetClass());
+    scfa::AddReflectedBaseType(typeInfo, CEffectImpl::StaticGetClass());
   }
 
   /**
-   * Address: 0x00655E00 (FUN_00655E00, register_CEfxBeamTypeInfo_00)
-   *
-   * What it does:
    * Constructs/preregisters startup RTTI metadata for `moho::CEfxBeam`.
    */
-  gpg::RType* register_CEfxBeamTypeInfo_00()
+  scfa::RType* register_CEfxBeamTypeInfo_00()
   {
     CEfxBeamTypeInfo* const typeInfo = AcquireCEfxBeamTypeInfo();
-    gpg::PreRegisterRType(typeid(CEfxBeam), typeInfo);
+    scfa::PreRegisterRType(typeid(CEfxBeam), typeInfo);
     return typeInfo;
   }
 
   /**
-   * Address: 0x00BD3F30 (FUN_00BD3F30, register_CEfxBeamTypeInfo)
-   *
-   * What it does:
    * Registers `CEfxBeam` RTTI bootstrap and installs process-exit cleanup.
    */
   void register_CEfxBeamTypeInfo()
@@ -154,8 +121,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CEfxBeamTypeInfo_00_20cb21,
   moho::register_CEfxBeamTypeInfo_00
 )

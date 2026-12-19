@@ -826,10 +826,74 @@ namespace moho::uiart
     return out;
   }
 
+  std::string PngDataUrl(
+    const Image& image
+  )
+  {
+    static constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const std::vector<std::uint8_t> png = EncodePng(image);
+    if (png.empty()) {
+      return {};
+    }
+    std::string url = "data:image/png;base64,";
+    url.reserve(url.size() + (png.size() + 2) / 3 * 4);
+    for (std::size_t i = 0; i < png.size(); i += 3) {
+      const std::uint32_t a = png[i];
+      const std::uint32_t b = i + 1 < png.size() ? png[i + 1] : 0u;
+      const std::uint32_t c = i + 2 < png.size() ? png[i + 2] : 0u;
+      const std::uint32_t triple = (a << 16) | (b << 8) | c;
+      url.push_back(kDigits[(triple >> 18) & 63]);
+      url.push_back(kDigits[(triple >> 12) & 63]);
+      url.push_back(i + 1 < png.size() ? kDigits[(triple >> 6) & 63] : '=');
+      url.push_back(i + 2 < png.size() ? kDigits[triple & 63] : '=');
+    }
+    return url;
+  }
+
   namespace
   {
     std::mutex sImagesLock;
     std::map<std::string, std::shared_ptr<const std::vector<std::uint8_t>>> sImages;
+    std::map<std::string, std::shared_ptr<const Image>> sPixels;
+
+    // The pictures' memory: each request draws a new one (every size a panel rests at, every faction and scale), so
+    // past a budget the ones read or drawn longest ago are dropped; asked for again, they are drawn again.
+    std::size_t sBudgetBytes = sizeof(void*) == 4 ? std::size_t{96} << 20 : std::size_t{384} << 20;
+    struct Use
+    {
+      std::uint64_t tick = 0;
+      std::size_t bytes = 0;
+    };
+    std::map<std::string, Use> sUses;
+    std::uint64_t sTick = 0;
+    std::size_t sBytes = 0;
+
+    void Touch(
+      const std::string& key,
+      const std::size_t addedBytes
+    )
+    {
+      Use& use = sUses[key];
+      use.tick = ++sTick;
+      use.bytes += addedBytes;
+      sBytes += addedBytes;
+    }
+
+    void Trim()
+    {
+      while (sBytes > sBudgetBytes && sUses.size() > 1) {
+        auto oldest = sUses.begin();
+        for (auto it = sUses.begin(); it != sUses.end(); ++it) {
+          if (it->second.tick < oldest->second.tick) {
+            oldest = it;
+          }
+        }
+        sBytes -= std::min(sBytes, oldest->second.bytes);
+        sImages.erase(oldest->first);
+        sPixels.erase(oldest->first);
+        sUses.erase(oldest);
+      }
+    }
 
     std::string Key(
       const std::string_view path
@@ -865,16 +929,68 @@ namespace moho::uiart
   )
   {
     auto kept = std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes));
+    const std::string key = Key(path);
     std::lock_guard<std::mutex> lock(sImagesLock);
-    sImages[Key(path)] = std::move(kept);
+    const auto old = sImages.find(key);
+    const std::size_t oldBytes = old != sImages.end() && old->second ? old->second->size() : 0;
+    sBytes -= std::min(sBytes, oldBytes);
+    sUses[key].bytes -= std::min(sUses[key].bytes, oldBytes);
+    Touch(key, kept->size());
+    sImages[key] = std::move(kept);
+    Trim();
   }
 
   std::shared_ptr<const std::vector<std::uint8_t>> FindImage(
     const std::string_view path
   )
   {
+    const std::string key = Key(path);
     std::lock_guard<std::mutex> lock(sImagesLock);
-    const auto found = sImages.find(Key(path));
-    return found != sImages.end() ? found->second : nullptr;
+    const auto found = sImages.find(key);
+    if (found == sImages.end()) {
+      return nullptr;
+    }
+    Touch(key, 0);
+    return found->second;
+  }
+
+  void RegisterPixels(
+    const std::string& path,
+    Image image
+  )
+  {
+    auto kept = std::make_shared<const Image>(std::move(image));
+    const std::string key = Key(path);
+    std::lock_guard<std::mutex> lock(sImagesLock);
+    const auto old = sPixels.find(key);
+    const std::size_t oldBytes = old != sPixels.end() && old->second ? old->second->rgba.size() : 0;
+    sBytes -= std::min(sBytes, oldBytes);
+    sUses[key].bytes -= std::min(sUses[key].bytes, oldBytes);
+    Touch(key, kept->rgba.size());
+    sPixels[key] = std::move(kept);
+    Trim();
+  }
+
+  void SetPictureBudget(
+    const std::size_t bytes
+  )
+  {
+    std::lock_guard<std::mutex> lock(sImagesLock);
+    sBudgetBytes = bytes;
+    Trim();
+  }
+
+  std::shared_ptr<const Image> FindPixels(
+    const std::string_view path
+  )
+  {
+    const std::string key = Key(path);
+    std::lock_guard<std::mutex> lock(sImagesLock);
+    const auto found = sPixels.find(key);
+    if (found == sPixels.end()) {
+      return nullptr;
+    }
+    Touch(key, 0);
+    return found->second;
   }
 } // namespace moho::uiart

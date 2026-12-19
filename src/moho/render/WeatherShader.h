@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_Weather` (Weather.h): rain, snow and storms drawn by the client.
 //  - `PrecipitationVS`/`PS`: instanced quads, one per drop or flake, in a box around the camera. Each particle's

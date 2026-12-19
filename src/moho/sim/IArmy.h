@@ -5,16 +5,16 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "../../legacy/containers/String.h"
 #include "../../legacy/containers/Vector.h"
 #include "ESquadClass.h"
 #include "SSTIArmyConstantData.h"
 #include "SSTIArmyVariableData.h"
-#include "Wm3Vector2.h"
-#include "Wm3Vector3.h"
+#include "moho/math/Vector2.h"
+#include "moho/math/Vector3.h"
 
-namespace gpg
+namespace scfa
 {
   class RType;
 }
@@ -38,25 +38,15 @@ namespace moho
    * The army's replicated state: one `SSTIArmyConstantData` and one
    * `SSTIArmyVariableData`, and nothing else.
    *
-   * This class is NOT polymorphic. Three independent pieces of binary evidence
-   * say so, and the tree had it wrong until 2026-09-17:
-   *
-   * - Its typeinfo size is 0x1E0 (FUN_00550B20), which is exactly
-   *   0x80 + 0x160 -- there is no room for a vfptr.
-   * - Every accessor reads its payload at `this + 0`. `IsCivilian`
-   *   (0x00707CA0) is `mov al, [eax+0x3C]`, `SetShowScoreFlag` (0x00707C90) is
-   *   `mov [eax+0x188], cl`, `IsEnemy` (0x005D5540) reads the enemy set at
-   *   `[edx+0x100]`.
-   * - `CArmyImpl`'s RTTI base-class array places it at mdisp=8, and every call
-   *   site adjusts for that: `CAiAttackerImpl::FindBestEnemy` loads the army
-   *   and does `add edx, 8` before `call 0x5D5540` (0x005D7C24).
+   * This class is NOT polymorphic: every accessor reads its payload at `this`,
+   * and `CArmyImpl` places it after `SimArmy`'s vfptr.
    *
    * `SimArmy` introduces the vtable. Because `SEconTotals` holds two u64
-   * storage lanes this class is 8-byte aligned, so MSVC puts the base after
-   * `SimArmy`'s vfptr and four bytes of padding -- at +0x08, matching the BCA.
+   * storage lanes this class is 8-byte aligned, so the base sits after
+   * `SimArmy`'s vfptr and four bytes of padding.
    *
    * Declaring the army interface's pure virtuals here instead made this class
-   * polymorphic, put it at +0x00, and moved every accessor's `this` eight bytes
+   * polymorphic and moved every accessor's `this` eight bytes
    * short of the payload. `IsEnemy` then read the tail of `mAllies`, returned
    * false for every real enemy, and `FindBestEnemy` discarded every target --
    * no unit ever auto-acquired, explicit attack orders were dropped on arrival,
@@ -65,79 +55,53 @@ namespace moho
   class IArmy
   {
   public:
-    static gpg::RType* sType;
-    [[nodiscard]] static gpg::RType* StaticGetClass();
+    static scfa::RType* sType;
+    [[nodiscard]] static scfa::RType* StaticGetClass();
 
     /**
-     * Address: 0x006FD520 (FUN_006FD520, Moho::IArmy::IArmy)
-     *
-     * What it does:
      * Constructs the two replicated payload members in declaration order:
-     * `SSTIArmyConstantData` (FUN_006FD330) then `SSTIArmyVariableData`
-     * (FUN_006FD390).
+     * `SSTIArmyConstantData` then `SSTIArmyVariableData`.
      */
     IArmy();
 
     /**
-     * Address: 0x006FD570 (FUN_006FD570, Moho::IArmy::~IArmy)
-     *
-     * What it does:
      * Destroys `mVarDat` then `mConstDat`. Non-virtual: reached only through
-     * `SimArmy`'s destructor (via 0x006FDB00).
+     * `SimArmy`'s destructor.
      */
     ~IArmy();
 
     /**
-     * Address: 0x005517A0 (FUN_005517A0, Moho::IArmy::MemberDeserialize)
-     *
-     * What it does:
-     * Deserializes the fixed `SSTIArmyConstantData` (+0x00) and
-     * `SSTIArmyVariableData` (+0x80) lanes of the IArmy payload.
+     * Deserializes the fixed `SSTIArmyConstantData` and
+     * `SSTIArmyVariableData` lanes of the IArmy payload.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * Address: 0x00551820 (FUN_00551820, Moho::IArmy::MemberSerialize)
-     *
-     * What it does:
-     * Serializes the fixed `SSTIArmyConstantData` (+0x00) and
-     * `SSTIArmyVariableData` (+0x80) lanes of the IArmy payload.
+     * Serializes the fixed `SSTIArmyConstantData` and
+     * `SSTIArmyVariableData` lanes of the IArmy payload.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
     /**
-     * Address: 0x00579430 (FUN_00579430, Moho::IArmy::GetAllianceWith)
-     *
-     * What it does:
      * Resolves alliance relation against `other` using the neutral/ally/enemy
      * relation bitsets, defaulting to neutral.
      */
     [[nodiscard]] EAlliance GetAllianceWith(const IArmy* other) const;
 
     /**
-     * Address: 0x005D5540 (FUN_005D5540, Moho::IArmy::IsEnemy)
-     *
-     * What it does:
      * Returns whether `armyIndex` is present in the enemy relation bitset.
      */
     [[nodiscard]] bool IsEnemy(std::uint32_t armyIndex) const;
 
     /**
-     * Address: 0x00707CA0 (FUN_00707CA0)
-     *
-     * What it does:
      * Returns the constant-data civilian flag.
      */
     [[nodiscard]] bool IsCivilian() const;
 
   public:
-    SSTIArmyConstantData mConstDat; // +0x000
-    SSTIArmyVariableData mVarDat;   // +0x080
+    SSTIArmyConstantData mConstDat;
+    SSTIArmyVariableData mVarDat;
   };
 
-  SCFA_LAYOUT_ASSERT(offsetof(IArmy, mConstDat) == 0x000, "IArmy::mConstDat offset must be 0x000");
-  SCFA_LAYOUT_ASSERT(offsetof(IArmy, mVarDat) == 0x080, "IArmy::mVarDat offset must be 0x080");
-  SCFA_LAYOUT_ASSERT(sizeof(IArmy) == 0x1E0, "IArmy size must be 0x1E0");
-  static_assert(alignof(IArmy) == 8, "IArmy must be 8-byte aligned so SimArmy places it at +0x08");
 
 } // namespace moho

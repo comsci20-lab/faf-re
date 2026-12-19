@@ -40,6 +40,10 @@ import argparse
 import json
 import os
 import re
+try:
+    import resource  # --perf (Linux): CPU time and page faults of each finished replay
+except ImportError:
+    resource = None
 import shlex
 import shutil
 import subprocess
@@ -90,6 +94,87 @@ def find_folder(parent, name):
 def link_tree(src, dst):
     """A copy of src made of hard links: instant, and no extra disk."""
     shutil.copytree(src, dst, copy_function=os.link)
+
+
+# --perf: the sim's full Lua collection runs every 70 beats; headless with SCFA_LUAGC_TIMING=1 logs each one.
+GC_PERIOD = 70
+GC_TIMING_RE = re.compile(r"\[LUAGC-T\] n=\d+ nblocks=\d+ mark=([\d.]+) sweep=([\d.]+) final=([\d.]+) ")
+
+
+def sample_proc(pid, stats):
+    """--perf: the process's CPU seconds, peak resident memory and page faults so far (Linux /proc)."""
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            fields = f.read().rsplit(")", 1)[1].split()
+        tick = os.sysconf("SC_CLK_TCK")
+        stats.update(minflt=int(fields[7]), majflt=int(fields[9]), user_s=int(fields[11]) / tick,
+                     sys_s=int(fields[12]) / tick)
+        with open("/proc/%d/status" % pid) as f:
+            for line in f:
+                if line.startswith("VmHWM:"):
+                    stats["peak_rss_mb"] = round(int(line.split()[1]) / 1024.0, 1)
+    except (OSError, ValueError, IndexError):
+        pass
+
+
+def percentile(values, q):
+    return values[min(len(values) - 1, int(q * len(values)))] if values else None
+
+
+def cpu_model():
+    """The runner's CPU model (GitHub's runners differ, so a run's times are compared per CPU)."""
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("model name"):
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return None
+
+
+def perf_summary(game):
+    """--perf: beat-time statistics (ms) from headless --tick-times, collection beats apart, the logged
+    collection times, and the process samples."""
+    out = dict(game.get("proc_stats") or {})
+    out["cpu"] = cpu_model()
+    try:
+        with open(game["ticks"]) as f:  # one beat per line, microseconds
+            beats = [float(line) / 1000.0 for line in f if line.strip()]
+    except (OSError, ValueError):
+        beats = []
+    if beats:
+        ordered = sorted(beats)
+        by_residue = {}
+        for i, ms in enumerate(beats):
+            by_residue.setdefault(i % GC_PERIOD, []).append(ms)
+        gc_residue = max(by_residue, key=lambda r: sum(by_residue[r]) / len(by_residue[r]))
+        other = sorted(ms for i, ms in enumerate(beats) if i % GC_PERIOD != gc_residue)
+        quarter = len(beats) // 4 or 1
+        out.update(beats=len(beats), sim_s=round(sum(beats) / 1000.0, 2),
+                   mean_ms=round(sum(beats) / len(beats), 3),
+                   **{k: round(percentile(ordered, q), 3) for k, q in
+                      (("p50_ms", .5), ("p90_ms", .9), ("p95_ms", .95), ("p99_ms", .99), ("p999_ms", .999))},
+                   max_ms=round(ordered[-1], 3), other_p50_ms=round(percentile(other, .5), 3),
+                   other_p99_ms=round(percentile(other, .99), 3),
+                   gc_beat_mean_ms=round(sum(by_residue[gc_residue]) / len(by_residue[gc_residue]), 3),
+                   quarter_mean_ms=[round(sum(beats[q * quarter:(q + 1) * quarter]) / max(1, len(beats[q * quarter:(q + 1) * quarter])), 3)
+                                    for q in range(4)])
+    gc = []
+    try:
+        with open(game["log"], encoding="latin1", errors="replace") as f:
+            for line in f:
+                m = GC_TIMING_RE.search(line)
+                if m:
+                    gc.append(sum(float(v) for v in m.groups()))
+    except OSError:
+        pass
+    if gc:
+        ordered = sorted(gc)
+        out.update(collections=len(gc), gc_s=round(sum(gc) / 1000.0, 3), gc_mean_ms=round(sum(gc) / len(gc), 3),
+                   gc_p50_ms=round(percentile(ordered, .5), 3), gc_p99_ms=round(percentile(ordered, .99), 3),
+                   gc_max_ms=round(ordered[-1], 3))
+    return out or None
 
 
 class Shard:
@@ -214,12 +299,21 @@ class Shard:
             cmd += ["--focus", "-1", "--oracle-check"]
         if self.args.spy_check:
             cmd += ["--view-bench", os.path.join(run, "views.bench"), "--lua-routing", "--spy"]
+        env = None
+        if self.args.perf:
+            game["ticks"] = os.path.join(run, "beats.txt")
+            game["proc_stats"] = {}
+            game["rusage0"] = resource.getrusage(resource.RUSAGE_CHILDREN)  # one replay at a time: the delta is its own
+            cmd += ["--tick-times", game["ticks"]]
+            env = dict(os.environ, SCFA_LUAGC_TIMING="1")
         with open(game["out"], "wb") as out:
             game["proc"] = subprocess.Popen(cmd, cwd=run, stdout=out, stderr=subprocess.STDOUT,
-                                            stdin=subprocess.DEVNULL)
+                                            stdin=subprocess.DEVNULL, env=env)
         self.running.append(game)
 
     def read_output(self, game):
+        if self.args.perf and game["proc"].poll() is None:
+            sample_proc(game["proc"].pid, game["proc_stats"])
         try:
             with open(game["out"], encoding="latin1", errors="replace") as f:
                 f.seek(game["pos"])
@@ -305,6 +399,10 @@ class Shard:
         if game["proc"].poll() is None:
             game["proc"].kill()
             game["proc"].wait()
+        if self.args.perf:
+            r0, r1 = game["rusage0"], resource.getrusage(resource.RUSAGE_CHILDREN)
+            game["proc_stats"].update(user_s=round(r1.ru_utime - r0.ru_utime, 2), sys_s=round(r1.ru_stime - r0.ru_stime, 2),
+                                      minflt=r1.ru_minflt - r0.ru_minflt, majflt=r1.ru_majflt - r0.ru_majflt)
         self.read_output(game)
         item = game["item"]
         verdict = self.verdict(game, timed_out)
@@ -317,6 +415,7 @@ class Shard:
             "m28": game["info"]["m28"], "wall_s": round(time.time() - game["t0"], 1), "est_s": item["est"],
             "downloaded": game["downloaded"] or None, "notes": game["notes"] or None,
             "oracle": game["oracle"], "spy": game["spy"],
+            "perf": perf_summary(game) if self.args.perf else None,
         }, game)
         self.running.remove(game)
         os.remove(game["init"])
@@ -436,10 +535,18 @@ def main():
                         help="play through the view bench with Lua routing and the spy; a key or id outside its "
                              "audience, a raw renumbered id, an undecoded view or a guard flag is the verdict spy")
     parser.add_argument("--delay", type=float, default=1.0, help="seconds between requests to FAF")
+    parser.add_argument("--perf", action="store_true",
+                        help="one replay at a time, timed: each result gets `perf` (beat times, collections, CPU, memory)")
     args = parser.parse_args()
     args.pack = os.path.abspath(args.pack)
     args.work = os.path.abspath(args.work)
     args.headless = os.path.abspath(args.headless)
+    if args.perf:
+        if args.oracle_check or args.spy_check:
+            raise SystemExit("--perf times plain replays: not with --oracle-check or --spy-check")
+        if resource is None:
+            raise SystemExit("--perf reads Linux process accounting (resource, /proc)")
+        args.slots = 1  # a timed replay shares the runner with nothing else
     with open(args.plan, encoding="utf-8") as f:
         plan = json.load(f)
     shard = next(s for s in plan["shards"] if s["shard"] == args.shard)

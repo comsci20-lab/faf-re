@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP5, the launcher's replays): FAF's .fafreplay file (online/FafReplay.h).
+// Added in our engine implementation (in-game launcher plan, WP5, the launcher's replays): FAF's .fafreplay file
+// (online/FafReplay.h).
 
 #include "online/FafReplay.h"
 

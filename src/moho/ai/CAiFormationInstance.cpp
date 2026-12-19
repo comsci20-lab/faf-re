@@ -13,13 +13,13 @@
 #include <typeinfo>
 #include <vector>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/reflection/SerializationError.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/SerializationError.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 #include "legacy/algorithms/Sort.h"
 #include "moho/ai/CAiFormationDBImpl.h"
 #include "moho/ai/EFormationdStatusTypeInfo.h"
@@ -50,7 +50,7 @@
 #include "moho/sim/SimBlockLane.h"
 #include "moho/sim/SimKeyframe.h"
 #include "moho/console/CConCommand.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 namespace moho
 {
@@ -62,27 +62,23 @@ namespace
   using UnitOffsetMap = fa::map<moho::EntId, moho::SUnitOffsetInfo>;
   using CoordMap = fa::map<moho::EntId, moho::SCoordsVec2>;
 
-  [[nodiscard]] gpg::RType* CachedEntIdType();
-  [[nodiscard]] gpg::RType* CachedSUnitOffsetInfoType();
+  [[nodiscard]] scfa::RType* CachedEntIdType();
+  [[nodiscard]] scfa::RType* CachedSUnitOffsetInfoType();
 
   /**
-   * Address: 0x0056DCA0 (FUN_0056DCA0, Moho::RBroadcasterRType_EFormationdStatus::SerLoad)
-   *
-   * What it does:
-   * Reads listener pointers until a null sentinel and relinks each
-   * `Listener<EFormationdStatus>` node before the destination broadcaster
-   * sentinel.
+   * Reads listener pointers until a null sentinel and relinks each `Listener<EFormationdStatus>` node before the
+   * destination broadcaster sentinel.
    */
   void LoadBroadcasterEFormationdStatusListeners(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     auto* const broadcaster = static_cast<moho::Broadcaster<moho::EFormationdStatus>*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(broadcaster != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(broadcaster != nullptr);
     if (archive == nullptr || broadcaster == nullptr) {
       return;
     }
@@ -96,60 +92,50 @@ namespace
   }
 
   /**
-   * Address: 0x0056DD10 (FUN_0056DD10, sub_56DD10)
-   *
-   * IDA signature:
-   * void __cdecl sub_56DD10(BinaryWriteArchive* archive, int broadcaster);
-   *
-   * What it does:
-   * Save mirror of `LoadBroadcasterEFormationdStatusListeners`: walks the
-   * broadcaster ring writing each listener as an unowned tracked pointer,
-   * then writes a null pointer as the terminator the loader reads for.
+   * Save mirror of `LoadBroadcasterEFormationdStatusListeners`: walks the broadcaster ring writing each listener as an
+   * unowned tracked pointer, then writes a null pointer as the terminator the loader reads for.
    */
   void SaveBroadcasterEFormationdStatusListeners(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const broadcaster = static_cast<moho::Broadcaster<moho::EFormationdStatus>*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(broadcaster != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(broadcaster != nullptr);
     if (archive == nullptr || broadcaster == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
     for (moho::Listener<moho::EFormationdStatus>* const listener : broadcaster->mListeners.owners()) {
       archive->WritePointer<moho::Listener<moho::EFormationdStatus>>(
-        listener, gpg::TrackedPointerState::Unowned, nullOwner
+        listener, scfa::TrackedPointerState::Unowned, nullOwner
       );
     }
 
     archive->WritePointer<moho::Listener<moho::EFormationdStatus>>(
-      nullptr, gpg::TrackedPointerState::Unowned, nullOwner
+      nullptr, scfa::TrackedPointerState::Unowned, nullOwner
     );
   }
 
   /**
-   * Address: 0x00570D20 (FUN_00570D20)
-   *
-   * What it does:
    * Registers `Broadcaster<EFormationdStatus>` as one reflected base of
-   * `IFormationInstance` at offset `+0x08`.
+   * `IFormationInstance`.
    */
   void AddBroadcasterEFormationdStatusBaseToIFormationInstanceType(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::Broadcaster<moho::EFormationdStatus>>(
-      typeInfo, gpg::BaseSubobjectOffset<moho::IFormationInstance, moho::Broadcaster<moho::EFormationdStatus>>()
+    scfa::AddReflectedBase<moho::Broadcaster<moho::EFormationdStatus>>(
+      typeInfo, scfa::BaseSubobjectOffset<moho::IFormationInstance, moho::Broadcaster<moho::EFormationdStatus>>()
     );
   }
 
-  class SUnitOffsetInfoTypeInfo final : public gpg::RType
+  class SUnitOffsetInfoTypeInfo final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -160,24 +146,18 @@ namespace
     void Init() override
     {
       size_ = sizeof(moho::SUnitOffsetInfo);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
   /**
-   * Address: 0x005667A0 (FUN_005667A0, ctor)
-   *
-   * What it does:
    * Preregisters `SAssignedLocInfo` RTTI so lookup resolves to this type
    * helper. `GetName`/`Init` follow the same shape as every other scalar
    * `RType` leaf in this file (`SUnitOffsetInfoTypeInfo` above,
-   * `IFormationInstanceTypeInfo` below): no dedicated `FUN_*` addresses were
-   * found for them, matching the pattern where MSVC folds a trivial
-   * override into the same COMDAT group as its neighbors when the bodies
-   * are byte-identical apart from the constant they return.
+   * `IFormationInstanceTypeInfo` below).
    */
-  class SAssignedLocInfoTypeInfo final : public gpg::RType
+  class SAssignedLocInfoTypeInfo final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -188,12 +168,12 @@ namespace
     void Init() override
     {
       size_ = sizeof(moho::SAssignedLocInfo);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
-  class IFormationInstanceTypeInfo final : public gpg::RType
+  class IFormationInstanceTypeInfo final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -204,251 +184,142 @@ namespace
     void Init() override
     {
       size_ = sizeof(moho::IFormationInstance);
-      gpg::RType::Init();
+      scfa::RType::Init();
       AddBroadcasterEFormationdStatusBaseToIFormationInstanceType(this);
       Finish();
     }
   };
 
-  // The binary globals are 0x14 bytes (vtable + `moho::TDatListItem` link
-  // pair + load/save callback slots, matching every other SerHelperBase-
-  // derived serializer in this codebase). Each targets a different reflected
-  // type, so each needs its own `Init()` override.
+  // Each targets a different reflected type, so each needs its own `Init()`
+  // override.
 
-  /// Demangled: gpg::SerSaveLoadHelper<class Moho::SUnitOffsetInfo>
-  struct SUnitOffsetInfoSerializerHelperNode : public gpg::SerHelperBase
+  struct SUnitOffsetInfoSerializerHelperNode : public scfa::SerHelperBase
   {
     /**
-     * Address: 0x00BCAAC0 (FUN_00BCAAC0, dynamic initializer for `gSUnitOffsetInfoSerializer`)
-     *
-     * What it does:
-     * Default-constructs the `gpg::SerHelperBase` base (self-links `this` and
-     * splices it into the pending `sNewHelpers` list), binds the load/save
-     * callbacks and installs this helper's vtable (0x00E18ED8); the compiler
-     * registers the destructor with `atexit`.
+     * Default-constructs the `scfa::SerHelperBase` base (self-links `this` and splices it into the pending
+     * `sNewHelpers` list), binds the load/save callbacks and installs this helper's vtable.
      */
     SUnitOffsetInfoSerializerHelperNode();
 
     /**
-     * Address: 0x00BF5860 (FUN_00BF5860, dynamic atexit destructor for `gSUnitOffsetInfoSerializer`)
-     *
-     * What it does:
      * Unlinks this helper node from the serializer-helper list (the
-     * `TDatListItem` base destructor). `FUN_00566360` and `FUN_00566390` are
-     * unreferenced out-of-line copies of the same body.
+     * `TDatListItem` base destructor).
      */
     ~SUnitOffsetInfoSerializerHelperNode() = default;
 
     /**
-     * Address: 0x0056B8C0 (FUN_0056B8C0, gpg::SerSaveLoadHelper<Moho::SUnitOffsetInfo>::Init)
-     *
-     * What it does:
-     * Binds this helper's already-cited load/save callbacks
-     * (`DeserializeSUnitOffsetInfoSerializerCallback` /
-     * `SerializeSUnitOffsetInfoSerializerCallback`) onto `SUnitOffsetInfo`'s
-     * reflected type descriptor.
+     * Binds this helper's already-cited load/save callbacks (`DeserializeSUnitOffsetInfoSerializerCallback` /
+     * `SerializeSUnitOffsetInfoSerializerCallback`) onto `SUnitOffsetInfo`'s reflected type descriptor.
      */
     void Init() override
     {
-      gpg::RType* const type = CachedSUnitOffsetInfoType();
-      GPG_ASSERT(type != nullptr);
-      GPG_ASSERT(type->serLoadFunc_ == nullptr);
+      scfa::RType* const type = CachedSUnitOffsetInfoType();
+      SCFA_ASSERT(type != nullptr);
+      SCFA_ASSERT(type->serLoadFunc_ == nullptr);
       type->serLoadFunc_ = mSerLoadFunc;
-      GPG_ASSERT(type->serSaveFunc_ == nullptr);
+      SCFA_ASSERT(type->serSaveFunc_ == nullptr);
       type->serSaveFunc_ = mSerSaveFunc;
     }
 
-    gpg::RType::load_func_t mSerLoadFunc;
-    gpg::RType::save_func_t mSerSaveFunc;
+    scfa::RType::load_func_t mSerLoadFunc;
+    scfa::RType::save_func_t mSerSaveFunc;
   };
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SUnitOffsetInfoSerializerHelperNode, mSerLoadFunc) == 0x0C,
-    "SUnitOffsetInfoSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SUnitOffsetInfoSerializerHelperNode, mSerSaveFunc) == 0x10,
-    "SUnitOffsetInfoSerializerHelperNode::mSerSaveFunc offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    sizeof(SUnitOffsetInfoSerializerHelperNode) == 0x14,
-    "SUnitOffsetInfoSerializerHelperNode size must be 0x14"
-  );
 
-  /// Demangled: gpg::SerSaveLoadHelper<class Moho::SOffsetInfo>
-  struct SOffsetInfoSerializerHelperNode : public gpg::SerHelperBase
+  struct SOffsetInfoSerializerHelperNode : public scfa::SerHelperBase
   {
     /**
-     * Address: 0x00BCAB20 (FUN_00BCAB20, dynamic initializer for `gSOffsetInfoSerializer`)
-     *
-     * What it does:
-     * Default-constructs the `gpg::SerHelperBase` base (self-links `this` and
-     * splices it into the pending `sNewHelpers` list), binds the load/save
-     * callbacks and installs this helper's vtable (0x00E18F48); the compiler
-     * registers the destructor with `atexit`.
+     * Default-constructs the `scfa::SerHelperBase` base (self-links `this` and splices it into the pending
+     * `sNewHelpers` list), binds the load/save callbacks and installs this helper's vtable.
      */
     SOffsetInfoSerializerHelperNode();
 
     /**
-     * Address: 0x00BF58F0 (FUN_00BF58F0, dynamic atexit destructor for `gSOffsetInfoSerializer`)
-     *
-     * What it does:
      * Unlinks this helper node from the serializer-helper list (the
-     * `TDatListItem` base destructor). `FUN_00566550` and `FUN_00566580` are
-     * unreferenced out-of-line copies of the same body.
+     * `TDatListItem` base destructor).
      */
     ~SOffsetInfoSerializerHelperNode() = default;
 
     /**
-     * Address: 0x0056BAD0 (FUN_0056BAD0, gpg::SerSaveLoadHelper<Moho::SOffsetInfo>::Init)
-     *
-     * What it does:
-     * Binds this helper's already-cited load/save callbacks (bound directly
-     * from `moho::SOffsetInfoSerializer::Deserialize`/`::Serialize`) onto
-     * `SOffsetInfo`'s reflected type descriptor.
+     * Binds this helper's already-cited load/save callbacks (bound directly from
+     * `moho::SOffsetInfoSerializer::Deserialize`/`::Serialize`) onto `SOffsetInfo`'s reflected type descriptor.
      */
     void Init() override
     {
-      gpg::RType* const type = gpg::RTypeOf<moho::SOffsetInfo>();
-      GPG_ASSERT(type != nullptr);
-      GPG_ASSERT(type->serLoadFunc_ == nullptr);
+      scfa::RType* const type = scfa::RTypeOf<moho::SOffsetInfo>();
+      SCFA_ASSERT(type != nullptr);
+      SCFA_ASSERT(type->serLoadFunc_ == nullptr);
       type->serLoadFunc_ = mSerLoadFunc;
-      GPG_ASSERT(type->serSaveFunc_ == nullptr);
+      SCFA_ASSERT(type->serSaveFunc_ == nullptr);
       type->serSaveFunc_ = mSerSaveFunc;
     }
 
-    gpg::RType::load_func_t mSerLoadFunc;
-    gpg::RType::save_func_t mSerSaveFunc;
+    scfa::RType::load_func_t mSerLoadFunc;
+    scfa::RType::save_func_t mSerSaveFunc;
   };
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SOffsetInfoSerializerHelperNode, mSerLoadFunc) == 0x0C,
-    "SOffsetInfoSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SOffsetInfoSerializerHelperNode, mSerSaveFunc) == 0x10,
-    "SOffsetInfoSerializerHelperNode::mSerSaveFunc offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    sizeof(SOffsetInfoSerializerHelperNode) == 0x14,
-    "SOffsetInfoSerializerHelperNode size must be 0x14"
-  );
 
-  /// Demangled: gpg::SerSaveLoadHelper<class Moho::IFormationInstance>
-  struct IFormationInstanceSerializerHelperNode : public gpg::SerHelperBase
+  struct IFormationInstanceSerializerHelperNode : public scfa::SerHelperBase
   {
     /**
-     * Address: 0x00BCAB80 (FUN_00BCAB80, dynamic initializer for `gIFormationInstanceSerializer`)
-     *
-     * What it does:
-     * Default-constructs the `gpg::SerHelperBase` base (self-links `this` and
-     * splices it into the pending `sNewHelpers` list), binds the load/save
-     * callbacks and installs this helper's vtable (0x00E18FB8); the compiler
-     * registers the destructor with `atexit`.
+     * Default-constructs the `scfa::SerHelperBase` base (self-links `this` and splices it into the pending
+     * `sNewHelpers` list), binds the load/save callbacks and installs this helper's vtable.
      */
     IFormationInstanceSerializerHelperNode();
 
     /**
-     * Address: 0x00BF5980 (FUN_00BF5980, dynamic atexit destructor for `gIFormationInstanceSerializer`)
-     *
-     * What it does:
      * Unlinks this helper node from the serializer-helper list (the
-     * `TDatListItem` base destructor). `FUN_00566740` and `FUN_00566770` are
-     * unreferenced out-of-line copies of the same body.
+     * `TDatListItem` base destructor).
      */
     ~IFormationInstanceSerializerHelperNode() = default;
 
     /**
-     * Address: 0x0056BCE0 (FUN_0056BCE0, gpg::SerSaveLoadHelper<Moho::IFormationInstance>::Init)
-     *
-     * What it does:
-     * Binds this helper's already-cited load/save callbacks
-     * (`DeserializeIFormationInstanceSerializerCallback` /
-     * `SerializeIFormationInstanceSerializerCallback`) onto
-     * `IFormationInstance`'s reflected type descriptor.
+     * Binds this helper's already-cited load/save callbacks (`DeserializeIFormationInstanceSerializerCallback` /
+     * `SerializeIFormationInstanceSerializerCallback`) onto `IFormationInstance`'s reflected type descriptor.
      */
     void Init() override
     {
-      gpg::RType* const type = gpg::RTypeOf<moho::IFormationInstance>();
-      GPG_ASSERT(type != nullptr);
-      GPG_ASSERT(type->serLoadFunc_ == nullptr);
+      scfa::RType* const type = scfa::RTypeOf<moho::IFormationInstance>();
+      SCFA_ASSERT(type != nullptr);
+      SCFA_ASSERT(type->serLoadFunc_ == nullptr);
       type->serLoadFunc_ = mSerLoadFunc;
-      GPG_ASSERT(type->serSaveFunc_ == nullptr);
+      SCFA_ASSERT(type->serSaveFunc_ == nullptr);
       type->serSaveFunc_ = mSerSaveFunc;
     }
 
-    gpg::RType::load_func_t mSerLoadFunc;
-    gpg::RType::save_func_t mSerSaveFunc;
+    scfa::RType::load_func_t mSerLoadFunc;
+    scfa::RType::save_func_t mSerSaveFunc;
   };
-  SCFA_LAYOUT_ASSERT(
-    offsetof(IFormationInstanceSerializerHelperNode, mSerLoadFunc) == 0x0C,
-    "IFormationInstanceSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(IFormationInstanceSerializerHelperNode, mSerSaveFunc) == 0x10,
-    "IFormationInstanceSerializerHelperNode::mSerSaveFunc offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    sizeof(IFormationInstanceSerializerHelperNode) == 0x14,
-    "IFormationInstanceSerializerHelperNode size must be 0x14"
-  );
 
-  /// Demangled: gpg::SerSaveLoadHelper<class Moho::SAssignedLocInfo>
-  struct SAssignedLocInfoSerializerHelperNode : public gpg::SerHelperBase
+  struct SAssignedLocInfoSerializerHelperNode : public scfa::SerHelperBase
   {
     /**
-     * Address: 0x00BCABE0 (FUN_00BCABE0, dynamic initializer for `gSAssignedLocInfoSerializer`)
-     *
-     * What it does:
-     * Default-constructs the `gpg::SerHelperBase` base (self-links `this` and
-     * splices it into the pending `sNewHelpers` list), binds the load/save
-     * callbacks and installs this helper's vtable (0x00E18FF8); the compiler
-     * registers the destructor with `atexit`.
+     * Default-constructs the `scfa::SerHelperBase` base (self-links `this` and splices it into the pending
+     * `sNewHelpers` list), binds the load/save callbacks and installs this helper's vtable.
      */
     SAssignedLocInfoSerializerHelperNode();
 
     /**
-     * Address: 0x00BF5A10 (FUN_00BF5A10, dynamic atexit destructor for `gSAssignedLocInfoSerializer`)
-     *
-     * What it does:
      * Unlinks this helper node from the serializer-helper list (the
-     * `TDatListItem` base destructor). `FUN_00566940` and `FUN_00566970` are
-     * unreferenced out-of-line copies of the same body.
+     * `TDatListItem` base destructor).
      */
     ~SAssignedLocInfoSerializerHelperNode() = default;
 
     /**
-     * Address: 0x0056BD80 (FUN_0056BD80, gpg::SerSaveLoadHelper<Moho::SAssignedLocInfo>::Init)
-     *
-     * What it does:
-     * Binds this helper's already-cited load/save callbacks
-     * (`DeserializeSAssignedLocInfoSerializerCallback` /
-     * `SerializeSAssignedLocInfoSerializerCallback`) onto
-     * `SAssignedLocInfo`'s reflected type descriptor.
+     * Binds this helper's already-cited load/save callbacks (`DeserializeSAssignedLocInfoSerializerCallback` /
+     * `SerializeSAssignedLocInfoSerializerCallback`) onto `SAssignedLocInfo`'s reflected type descriptor.
      */
     void Init() override
     {
-      gpg::RType* const type = gpg::RTypeOf<moho::SAssignedLocInfo>();
-      GPG_ASSERT(type != nullptr);
-      GPG_ASSERT(type->serLoadFunc_ == nullptr);
+      scfa::RType* const type = scfa::RTypeOf<moho::SAssignedLocInfo>();
+      SCFA_ASSERT(type != nullptr);
+      SCFA_ASSERT(type->serLoadFunc_ == nullptr);
       type->serLoadFunc_ = mSerLoadFunc;
-      GPG_ASSERT(type->serSaveFunc_ == nullptr);
+      SCFA_ASSERT(type->serSaveFunc_ == nullptr);
       type->serSaveFunc_ = mSerSaveFunc;
     }
 
-    gpg::RType::load_func_t mSerLoadFunc;
-    gpg::RType::save_func_t mSerSaveFunc;
+    scfa::RType::load_func_t mSerLoadFunc;
+    scfa::RType::save_func_t mSerSaveFunc;
   };
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SAssignedLocInfoSerializerHelperNode, mSerLoadFunc) == 0x0C,
-    "SAssignedLocInfoSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SAssignedLocInfoSerializerHelperNode, mSerSaveFunc) == 0x10,
-    "SAssignedLocInfoSerializerHelperNode::mSerSaveFunc offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    sizeof(SAssignedLocInfoSerializerHelperNode) == 0x14,
-    "SAssignedLocInfoSerializerHelperNode size must be 0x14"
-  );
 
   SUnitOffsetInfoSerializerHelperNode gSUnitOffsetInfoSerializer;
   SOffsetInfoSerializerHelperNode gSOffsetInfoSerializer;
@@ -456,19 +327,14 @@ namespace
   SAssignedLocInfoSerializerHelperNode gSAssignedLocInfoSerializer;
 
   /**
-   * Address: 0x00566300 (FUN_00566300, Moho::SUnitOffsetInfoSerializer::Deserialize)
-   *
-   * What it does:
-   * Reflection load-callback facade for SUnitOffsetInfo. Forwards the
-   * reflected object pointer to SUnitOffsetInfo::MemberDeserialize
-   * (FUN_005707B0 body); version and the owner-ref are unused by the
-   * member (mirrors the binary tail call).
+   * Reflection load-callback facade for SUnitOffsetInfo. Forwards the reflected object pointer to
+   * SUnitOffsetInfo::MemberDeserialize; version and the owner-ref are unused by the member.
    */
   void DeserializeSUnitOffsetInfoSerializerCallback(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const info = static_cast<moho::SUnitOffsetInfo*>(objectPtr);
@@ -479,19 +345,14 @@ namespace
   }
 
   /**
-   * Address: 0x00566310 (FUN_00566310, Moho::SUnitOffsetInfoSerializer::Serialize)
-   *
-   * What it does:
-   * Reflection save-callback facade for SUnitOffsetInfo. Forwards the
-   * reflected object pointer to SUnitOffsetInfo::MemberSerialize
-   * (FUN_005708A0 body); version and the owner-ref are unused by the
-   * member (mirrors the binary tail call).
+   * Reflection save-callback facade for SUnitOffsetInfo. Forwards the reflected object pointer to
+   * SUnitOffsetInfo::MemberSerialize; version and the owner-ref are unused by the member.
    */
   void SerializeSUnitOffsetInfoSerializerCallback(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const info = static_cast<moho::SUnitOffsetInfo*>(objectPtr);
@@ -502,9 +363,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BCAAC0 (FUN_00BCAAC0, dynamic initializer for `gSUnitOffsetInfoSerializer`)
-   *
-   * What it does:
    * Binds this helper's load/save callbacks.
    */
   SUnitOffsetInfoSerializerHelperNode::SUnitOffsetInfoSerializerHelperNode()
@@ -513,9 +371,6 @@ namespace
   {}
 
   /**
-   * Address: 0x00BCAB20 (FUN_00BCAB20, dynamic initializer for `gSOffsetInfoSerializer`)
-   *
-   * What it does:
    * Binds this helper's load/save callbacks.
    */
   SOffsetInfoSerializerHelperNode::SOffsetInfoSerializerHelperNode()
@@ -524,19 +379,14 @@ namespace
   {}
 
   /**
-   * Address: 0x005666F0 (FUN_005666F0, Moho::IFormationInstanceSerializer::Deserialize)
-   *
-   * What it does:
-   * Reflection load-callback facade for IFormationInstance. Forwards the
-   * reflected object pointer to IFormationInstance::MemberDeserialize
-   * (FUN_00570D80 body); version and the owner-ref are unused by the
-   * member (mirrors the binary tail call).
+   * Reflection load-callback facade for IFormationInstance. Forwards the reflected object pointer to
+   * IFormationInstance::MemberDeserialize; version and the owner-ref are unused by the member.
    */
   void DeserializeIFormationInstanceSerializerCallback(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const instance = static_cast<moho::IFormationInstance*>(objectPtr);
@@ -547,19 +397,14 @@ namespace
   }
 
   /**
-   * Address: 0x00566700 (FUN_00566700, Moho::IFormationInstanceSerializer::Serialize)
-   *
-   * What it does:
-   * Reflection save-callback facade for IFormationInstance. Forwards the
-   * reflected object pointer to IFormationInstance::MemberSerialize
-   * (FUN_00570DD0 body); version and the owner-ref are unused by the
-   * member (mirrors the binary tail call).
+   * Reflection save-callback facade for IFormationInstance. Forwards the reflected object pointer to
+   * IFormationInstance::MemberSerialize; version and the owner-ref are unused by the member.
    */
   void SerializeIFormationInstanceSerializerCallback(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const instance = static_cast<moho::IFormationInstance*>(objectPtr);
@@ -570,9 +415,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BCAB80 (FUN_00BCAB80, dynamic initializer for `gIFormationInstanceSerializer`)
-   *
-   * What it does:
    * Binds this helper's load/save callbacks.
    */
   IFormationInstanceSerializerHelperNode::IFormationInstanceSerializerHelperNode()
@@ -581,19 +423,14 @@ namespace
   {}
 
   /**
-   * Address: 0x005668E0 (FUN_005668E0, Moho::SAssignedLocInfoSerializer::Deserialize)
-   *
-   * What it does:
-   * Reflection load-callback facade for SAssignedLocInfo. Forwards the
-   * reflected object pointer to SAssignedLocInfo::MemberDeserialize
-   * (FUN_00570E20 body); version and the owner-ref are unused by the
-   * member (mirrors the binary tail call).
+   * Reflection load-callback facade for SAssignedLocInfo. Forwards the reflected object pointer to
+   * SAssignedLocInfo::MemberDeserialize; version and the owner-ref are unused by the member.
    */
   void DeserializeSAssignedLocInfoSerializerCallback(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const slot = static_cast<moho::SAssignedLocInfo*>(objectPtr);
@@ -604,19 +441,14 @@ namespace
   }
 
   /**
-   * Address: 0x005668F0 (FUN_005668F0, Moho::SAssignedLocInfoSerializer::Serialize)
-   *
-   * What it does:
-   * Reflection save-callback facade for SAssignedLocInfo. Forwards the
-   * reflected object pointer to SAssignedLocInfo::MemberSerialize
-   * (FUN_00570E80 body); version and the owner-ref are unused by the
-   * member (mirrors the binary tail call).
+   * Reflection save-callback facade for SAssignedLocInfo. Forwards the reflected object pointer to
+   * SAssignedLocInfo::MemberSerialize; version and the owner-ref are unused by the member.
    */
   void SerializeSAssignedLocInfoSerializerCallback(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     const auto* const slot = static_cast<const moho::SAssignedLocInfo*>(objectPtr);
@@ -627,9 +459,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BCABE0 (FUN_00BCABE0, dynamic initializer for `gSAssignedLocInfoSerializer`)
-   *
-   * What it does:
    * Binds this helper's load/save callbacks.
    */
   SAssignedLocInfoSerializerHelperNode::SAssignedLocInfoSerializerHelperNode()
@@ -637,48 +466,28 @@ namespace
     , mSerSaveFunc(&SerializeSAssignedLocInfoSerializerCallback)
   {}
 
-  class RMapType_EntId_SUnitOffsetInfo final : public gpg::RType
+  class RMapType_EntId_SUnitOffsetInfo final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x00571F60 (FUN_00571F60, gpg::RMapType_EntId_SUnitOffsetInfo::dtr)
-     */
     ~RMapType_EntId_SUnitOffsetInfo() override = default;
 
-    /**
-     * Address: 0x0056B930 (FUN_0056B930, gpg::RMapType_EntId_SUnitOffsetInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x0056BA10 (FUN_0056BA10, gpg::RMapType_EntId_SUnitOffsetInfo::GetLexical)
-     *
-     * IDA signature:
-     * std::string *__thiscall gpg::RMapType_EntId_SUnitOffsetInfo::GetLexical(
-     *     gpg::RType *this, std::string *dest, _DWORD *a3);
-     *
-     * What it does:
      * Appends `", size=<n>"` to the base `RType::GetLexical` text, taking the
      * element count straight off the reflected map's node-count word.
      */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
     /**
-     * Address: 0x0056DC00 (FUN_0056DC00, gpg::RMapType_EntId_SUnitOffsetInfo::SerSave)
-     *
-     * What it does:
-     * Serializes one `std::map<EntId,SUnitOffsetInfo>` by writing the
-     * element count, then every key/value pair through the reflected
-     * `EntId` and `SUnitOffsetInfo` descriptors in tree order.
-     * `objectPtr` is `&SOffsetInfo::mUnitOffsets` (`SOffsetInfo::
-     * MemberSerialize` hands this type its first member). `Init` below sets
-     * `size_ = 0x0C`, the `{proxy, head, size}` map footprint.
+     * Serializes one `std::map<EntId,SUnitOffsetInfo>` by writing the element count, then every key/value pair through
+     * the reflected `EntId` and `SUnitOffsetInfo` descriptors in tree order.
      */
     static void SerSave(
-      gpg::WriteArchive* const archive,
+      scfa::WriteArchive* const archive,
       void* const objectPtr,
       const int,
-      gpg::RRef* const ownerRef
+      scfa::RRef* const ownerRef
     )
     {
       const auto* const mapObject = static_cast<const UnitOffsetMap*>(objectPtr);
@@ -688,15 +497,15 @@ namespace
 
       archive->WriteUInt(static_cast<unsigned int>(mapObject->size()));
 
-      gpg::RType* const keyType = CachedEntIdType();
-      gpg::RType* const valueType = CachedSUnitOffsetInfoType();
-      GPG_ASSERT(keyType != nullptr);
-      GPG_ASSERT(valueType != nullptr);
+      scfa::RType* const keyType = CachedEntIdType();
+      scfa::RType* const valueType = CachedSUnitOffsetInfoType();
+      SCFA_ASSERT(keyType != nullptr);
+      SCFA_ASSERT(valueType != nullptr);
       if (!keyType || !valueType) {
         return;
       }
 
-      const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+      const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
       for (const auto& [key, value] : *mapObject) {
         archive->Write(keyType, &key, owner);
         archive->Write(valueType, &value, owner);
@@ -704,27 +513,14 @@ namespace
     }
 
     /**
-     * Address: 0x0056D9D0 (FUN_0056D9D0, gpg::RMapType_EntId_SUnitOffsetInfo::SerLoad)
-     *
-     * IDA signature:
-     * gpg::RType *__cdecl sub_56D9D0(gpg::ReadArchive *archive, void* objectPtr, int version, gpg::RRef
-     * *ownerRef);
-     *
-     * What it does:
-     * Read mirror of `SerSave`: empties the map (the inlined `_Tree::clear`
-     * at 0x0056D9F4-0x0056DA34), reads the element count and, for each
-     * element, reads one `EntId` key and one reflected `SUnitOffsetInfo`
-     * value into a scratch pair (0x0056DA97 / 0x0056DAC0), then inserts the
-     * pair (`_Tree::insert`, 0x0056EA80). The scratch value's `mUnit` weak
-     * link, which the reflected read spliced into the unit's chain, is
-     * unlinked again by the scratch destructor at loop end -- the map node's
-     * own copy owns the membership from then on.
+     * Read mirror of `SerSave`: empties the map, reads the element count and, for each element, reads one `EntId` key
+     * and one reflected `SUnitOffsetInfo` value into a scratch pair, then inserts the pair (`_Tree::insert`).
      */
     static void SerLoad(
-      gpg::ReadArchive* const archive,
+      scfa::ReadArchive* const archive,
       void* const objectPtr,
       const int,
-      gpg::RRef* const ownerRef
+      scfa::RRef* const ownerRef
     )
     {
       auto* const mapObject = static_cast<UnitOffsetMap*>(objectPtr);
@@ -742,15 +538,15 @@ namespace
         return;
       }
 
-      gpg::RType* const keyType = CachedEntIdType();
-      gpg::RType* const valueType = CachedSUnitOffsetInfoType();
-      GPG_ASSERT(keyType != nullptr);
-      GPG_ASSERT(valueType != nullptr);
+      scfa::RType* const keyType = CachedEntIdType();
+      scfa::RType* const valueType = CachedSUnitOffsetInfoType();
+      SCFA_ASSERT(keyType != nullptr);
+      SCFA_ASSERT(valueType != nullptr);
       if (!keyType || !valueType) {
         return;
       }
 
-      const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+      const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
       for (unsigned int i = 0; i < count; ++i) {
         moho::EntId key{};
         archive->Read(keyType, &key, owner);
@@ -768,17 +564,14 @@ namespace
       version_ = 1;
       serSaveFunc_ = &RMapType_EntId_SUnitOffsetInfo::SerSave;
       serLoadFunc_ = &RMapType_EntId_SUnitOffsetInfo::SerLoad;
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
-  class RBroadcasterRType_EFormationdStatus final : public gpg::RType
+  class RBroadcasterRType_EFormationdStatus final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x0056BB40 (FUN_0056BB40, Moho::RBroadcasterRType_EFormationdStatus::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
     void Init() override
@@ -787,65 +580,46 @@ namespace
       version_ = 1;
       serLoadFunc_ = &LoadBroadcasterEFormationdStatusListeners;
       serSaveFunc_ = &SaveBroadcasterEFormationdStatusListeners;
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
-  class RListenerRType_EFormationdStatus final : public gpg::RType
+  class RListenerRType_EFormationdStatus final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x0056BC00 (FUN_0056BC00, Moho::RListenerRType_EFormationdStatus::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
     void Init() override
     {
       size_ = sizeof(moho::Listener<moho::EFormationdStatus>);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
-  class RMapType_EntId_SCoordsVec2 final : public gpg::RType
+  class RMapType_EntId_SCoordsVec2 final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x005721A0 (FUN_005721A0, gpg::RMapType_EntId_SCoordsVec2::dtr)
-     */
     ~RMapType_EntId_SCoordsVec2() override = default;
 
-    /**
-     * Address: 0x0056C430 (FUN_0056C430, gpg::RMapType_EntId_SCoordsVec2::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x0056C510 (FUN_0056C510, gpg::RMapType_EntId_SCoordsVec2::GetLexical)
-     *
-     * IDA signature:
-     * std::string *__thiscall gpg::RMapType_EntId_SCoordsVec2::GetLexical(
-     *     gpg::RType *this, std::string *dest, _DWORD *a3);
-     *
-     * What it does:
      * Appends `", size=<n>"` to the base `RType::GetLexical` text, taking the
      * element count straight off the reflected map's node-count word.
      */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
     /**
-     * Address: 0x0056E220 (FUN_0056E220, gpg::RMapType_EntId_SCoordsVec2::SerSave)
-     *
-     * What it does:
      * Serializes one `std::map<EntId,SCoordsVec2>` payload by writing key/value
      * pairs with the reflected EntId and SCoordsVec2 descriptors.
      */
     static void SerSave(
-      gpg::WriteArchive* const archive,
+      scfa::WriteArchive* const archive,
       void* const objectPtr,
       const int,
-      gpg::RRef* const ownerRef
+      scfa::RRef* const ownerRef
     )
     {
       const auto* const mapObject = static_cast<const CoordMap*>(objectPtr);
@@ -855,15 +629,15 @@ namespace
 
       archive->WriteUInt(static_cast<unsigned int>(mapObject->size()));
 
-      gpg::RType* const keyType = CachedEntIdType();
-      gpg::RType* const valueType = gpg::RTypeOf<moho::SCoordsVec2>();
-      GPG_ASSERT(keyType != nullptr);
-      GPG_ASSERT(valueType != nullptr);
+      scfa::RType* const keyType = CachedEntIdType();
+      scfa::RType* const valueType = scfa::RTypeOf<moho::SCoordsVec2>();
+      SCFA_ASSERT(keyType != nullptr);
+      SCFA_ASSERT(valueType != nullptr);
       if (!keyType || !valueType) {
         return;
       }
 
-      const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+      const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
       for (const auto& [key, value] : *mapObject) {
         archive->Write(keyType, &key, owner);
         archive->Write(valueType, &value, owner);
@@ -871,18 +645,14 @@ namespace
     }
 
     /**
-     * Address: 0x0056E110 (FUN_0056E110, gpg::RMapType_EntId_SCoordsVec2::SerLoad)
-     *
-     * What it does:
-     * Deserializes one `std::map<EntId,SCoordsVec2>` payload: clears the
-     * destination map, reads an element count, then reads that many
-     * reflected EntId/SCoordsVec2 pairs, inserting each by key.
+     * Deserializes one `std::map<EntId,SCoordsVec2>` payload: clears the destination map, reads an element count, then
+     * reads that many reflected EntId/SCoordsVec2 pairs, inserting each by key.
      */
     static void SerLoad(
-      gpg::ReadArchive* const archive,
+      scfa::ReadArchive* const archive,
       void* const objectPtr,
       const int,
-      gpg::RRef* const ownerRef
+      scfa::RRef* const ownerRef
     )
     {
       auto* const mapObject = static_cast<CoordMap*>(objectPtr);
@@ -900,15 +670,15 @@ namespace
         return;
       }
 
-      gpg::RType* const keyType = CachedEntIdType();
-      gpg::RType* const valueType = gpg::RTypeOf<moho::SCoordsVec2>();
-      GPG_ASSERT(keyType != nullptr);
-      GPG_ASSERT(valueType != nullptr);
+      scfa::RType* const keyType = CachedEntIdType();
+      scfa::RType* const valueType = scfa::RTypeOf<moho::SCoordsVec2>();
+      SCFA_ASSERT(keyType != nullptr);
+      SCFA_ASSERT(valueType != nullptr);
       if (!keyType || !valueType) {
         return;
       }
 
-      const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+      const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
       for (unsigned int i = 0; i < count; ++i) {
         moho::EntId key{};
         archive->Read(keyType, &key, owner);
@@ -926,124 +696,95 @@ namespace
       version_ = 1;
       serSaveFunc_ = &RMapType_EntId_SCoordsVec2::SerSave;
       serLoadFunc_ = &RMapType_EntId_SCoordsVec2::SerLoad;
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
   /**
-   * Address: 0x0056B930 (FUN_0056B930, gpg::RMapType_EntId_SUnitOffsetInfo::GetName)
-   * Address: 0x00BF5BF0 (FUN_00BF5BF0, atexit destructor of GetName's cached name)
-   *
-   * What it does:
    * Builds one reflected map type label once from the `EntId` and
    * `SUnitOffsetInfo` RTTI names (value looked up first) and returns it.
    */
   const char* RMapType_EntId_SUnitOffsetInfo::GetName() const
   {
     static const fa::string sName =
-      gpg::STR_Printf("map<%s,%s>", CachedEntIdType()->GetName(), CachedSUnitOffsetInfoType()->GetName());
+      scfa::STR_Printf("map<%s,%s>", CachedEntIdType()->GetName(), CachedSUnitOffsetInfoType()->GetName());
     return sName.c_str();
   }
 
   /**
-   * Address: 0x0056BA10 (FUN_0056BA10, gpg::RMapType_EntId_SUnitOffsetInfo::GetLexical)
-   *
-   * What it does:
-   * Renders the reflected map as `"<base RType lexical>, size=<count>"`. The
-   * binary reads the count straight out of the map object's node-count word
-   * rather than dispatching a virtual, because this descriptor has no
-   * `RIndexed` sub-object; the typed `size()` accessor is that same word.
+   * Renders the reflected map as `"<base RType lexical>, size=<count>"`.
    */
   fa::string RMapType_EntId_SUnitOffsetInfo::GetLexical(
-    const gpg::RRef& ref
+    const scfa::RRef& ref
   ) const
   {
-    const fa::string base = gpg::RType::GetLexical(ref);
+    const fa::string base = scfa::RType::GetLexical(ref);
     const auto* const mapObject = static_cast<const UnitOffsetMap*>(ref.mObj);
     const int count = mapObject ? static_cast<int>(mapObject->size()) : 0;
-    return gpg::STR_Printf("%s, size=%d", base.c_str(), count);
+    return scfa::STR_Printf("%s, size=%d", base.c_str(), count);
   }
 
   /**
-   * Address: 0x0056BB40 (FUN_0056BB40, Moho::RBroadcasterRType_EFormationdStatus::GetName)
-   * Address: 0x00BF5BC0 (FUN_00BF5BC0, atexit destructor of GetName's cached name)
-   *
-   * What it does:
    * Builds one reflected `Broadcaster<...>` type name once from the
    * `EFormationdStatus` RTTI name and returns it.
    */
   const char* RBroadcasterRType_EFormationdStatus::GetName() const
   {
     static const fa::string sName =
-      gpg::STR_Printf("Broadcaster<%s>", gpg::RTypeOf<moho::EFormationdStatus>()->GetName());
+      scfa::STR_Printf("Broadcaster<%s>", scfa::RTypeOf<moho::EFormationdStatus>()->GetName());
     return sName.c_str();
   }
 
   /**
-   * Address: 0x0056BC00 (FUN_0056BC00, Moho::RListenerRType_EFormationdStatus::GetName)
-   * Address: 0x00BF5B90 (FUN_00BF5B90, atexit destructor of GetName's cached name)
-   *
-   * What it does:
    * Builds one reflected `Listener<...>` type name once from the
    * `EFormationdStatus` RTTI name and returns it.
    */
   const char* RListenerRType_EFormationdStatus::GetName() const
   {
-    static const fa::string sName = gpg::STR_Printf("Listener<%s>", gpg::RTypeOf<moho::EFormationdStatus>()->GetName());
+    static const fa::string sName =
+      scfa::STR_Printf("Listener<%s>", scfa::RTypeOf<moho::EFormationdStatus>()->GetName());
     return sName.c_str();
   }
 
   /**
-   * Address: 0x0056C430 (FUN_0056C430, gpg::RMapType_EntId_SCoordsVec2::GetName)
-   * Address: 0x00BF5AD0 (FUN_00BF5AD0, atexit destructor of GetName's cached name)
-   *
-   * What it does:
    * Builds one reflected map type label once from the `EntId` and
    * `SCoordsVec2` RTTI names (value looked up first) and returns it.
    */
   const char* RMapType_EntId_SCoordsVec2::GetName() const
   {
     static const fa::string sName =
-      gpg::STR_Printf("map<%s,%s>", CachedEntIdType()->GetName(), gpg::RTypeOf<moho::SCoordsVec2>()->GetName());
+      scfa::STR_Printf("map<%s,%s>", CachedEntIdType()->GetName(), scfa::RTypeOf<moho::SCoordsVec2>()->GetName());
     return sName.c_str();
   }
 
   /**
-   * Address: 0x0056C510 (FUN_0056C510, gpg::RMapType_EntId_SCoordsVec2::GetLexical)
-   *
-   * What it does:
-   * Renders the reflected map as `"<base RType lexical>, size=<count>"`. The
-   * binary reads the count straight out of the map object's node-count word
-   * rather than dispatching a virtual, because this descriptor has no
-   * `RIndexed` sub-object; the typed `size()` accessor is that same word.
+   * Renders the reflected map as `"<base RType lexical>, size=<count>"`.
    */
   fa::string RMapType_EntId_SCoordsVec2::GetLexical(
-    const gpg::RRef& ref
+    const scfa::RRef& ref
   ) const
   {
-    const fa::string base = gpg::RType::GetLexical(ref);
+    const fa::string base = scfa::RType::GetLexical(ref);
     const auto* const mapObject = static_cast<const CoordMap*>(ref.mObj);
     const int count = mapObject ? static_cast<int>(mapObject->size()) : 0;
-    return gpg::STR_Printf("%s, size=%d", base.c_str(), count);
+    return scfa::STR_Printf("%s, size=%d", base.c_str(), count);
   }
 
-  [[nodiscard]] gpg::RType* CachedEntIdType()
+  [[nodiscard]] scfa::RType* CachedEntIdType()
   {
-    static gpg::RType* type = nullptr;
+    static scfa::RType* type = nullptr;
     if (!type) {
-      // Retail's `Moho::EntId` class descriptor, which `EntIdSerializer` serializes;
-      // `typeid(moho::EntId)` is `int`'s, which has no serializer.
-      type = gpg::RTypeOf<moho::EntIdValue>();
+      type = scfa::RTypeOf<moho::EntIdValue>();
     }
     return type;
   }
 
-  [[nodiscard]] gpg::RType* CachedSUnitOffsetInfoType()
+  [[nodiscard]] scfa::RType* CachedSUnitOffsetInfoType()
   {
-    gpg::RType* type = moho::SUnitOffsetInfo::sType;
+    scfa::RType* type = moho::SUnitOffsetInfo::sType;
     if (!type) {
-      type = gpg::LookupRType(typeid(moho::SUnitOffsetInfo));
+      type = scfa::LookupRType(typeid(moho::SUnitOffsetInfo));
       if (!type) {
         type = moho::preregister_SUnitOffsetInfoTypeInfo();
       }
@@ -1058,57 +799,48 @@ namespace
   // function-local statics on purpose - see the descriptor-cache defects fixed
   // in 39bd696 / 322b105 / b20cc03.
 
-  /// One reflected field, skipped when its descriptor has not resolved. The
-  /// binary emits the same null-guarded Write/Read at every field; lifting it
-  /// keeps the eighteen call sites readable.
+  /// One reflected field, skipped when its descriptor has not resolved.
   void WriteFormationField(
-    gpg::WriteArchive* const archive,
-    gpg::RType* const type,
+    scfa::WriteArchive* const archive,
+    scfa::RType* const type,
     const void* const field,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
-    GPG_ASSERT(type != nullptr);
+    SCFA_ASSERT(type != nullptr);
     if (type != nullptr) {
       archive->Write(type, field, ownerRef);
     }
   }
 
   void ReadFormationField(
-    gpg::ReadArchive* const archive,
-    gpg::RType* const type,
+    scfa::ReadArchive* const archive,
+    scfa::RType* const type,
     void* const field,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
-    GPG_ASSERT(type != nullptr);
+    SCFA_ASSERT(type != nullptr);
     if (type != nullptr) {
       archive->Read(type, field, ownerRef);
     }
   }
 
   // The three fastvector descriptors are registered under the base
-  // `gpg::fastvector<T>` type ids (IUnitWeakPtrReflection.cpp:599,
-  // FastVectorUIntReflection.cpp:2081/2212), which is what the binary's own
-  // `LookupRType` calls at 0x00574518/0x0057453F/0x00574588 key on -- the
-  // inline capacity is not part of the reflected type.
+  // `scfa::fastvector<T>` type ids (IUnitWeakPtrReflection.cpp:599,
+  // FastVectorUIntReflection.cpp:2081/2212) -- the inline capacity is not part
+  // of the reflected type.
 
   /**
    * Reflection cache for `map<EntId,SUnitOffsetInfo>`.
-   *
-   * The binary keeps this in its own global (`std::map<EntId,SUnitOffsetInfo>::sType`
-   * at 0x010C6F8C, filled at 0x00570B8D by `SOffsetInfo::MemberSerialize`),
-   * separate from the element-type cache `Moho::SOffsetInfo::sType` at
-   * 0x010C6F6C that `RFastVectorType<SOffsetInfo>::SerLoad` fills at
-   * 0x0056DF43.
    */
 
-  [[nodiscard]] gpg::RRef MakeSimRef(
+  [[nodiscard]] scfa::RRef MakeSimRef(
     moho::Sim* sim
   )
   {
-    gpg::RRef out{};
-    gpg::RType* const staticType = gpg::RTypeOf<moho::Sim>();
+    scfa::RRef out{};
+    scfa::RType* const staticType = scfa::RTypeOf<moho::Sim>();
     out.mObj = nullptr;
     out.mType = staticType;
     if (!sim || !staticType) {
@@ -1116,9 +848,9 @@ namespace
       return out;
     }
 
-    gpg::RType* dynamicType = staticType;
+    scfa::RType* dynamicType = staticType;
     try {
-      dynamicType = gpg::LookupRType(typeid(*sim));
+      dynamicType = scfa::LookupRType(typeid(*sim));
     } catch (...) {
       dynamicType = staticType;
     }
@@ -1131,70 +863,68 @@ namespace
       return out;
     }
 
-    out.mObj = gpg::CompleteObject(sim, baseOffset);
+    out.mObj = scfa::CompleteObject(sim, baseOffset);
     out.mType = dynamicType;
     return out;
   }
 
   [[nodiscard]] moho::Sim* ReadPointerSim(
-    gpg::ReadArchive* const archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* const archive,
+    const scfa::RRef& ownerRef
   )
   {
     if (!archive) {
       return nullptr;
     }
 
-    const gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RType* const expectedType = gpg::RTypeOf<moho::Sim>();
+    scfa::RType* const expectedType = scfa::RTypeOf<moho::Sim>();
     if (!expectedType || !tracked.type) {
       return static_cast<moho::Sim*>(tracked.object);
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, expectedType);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, expectedType);
     if (upcast.mObj) {
       return static_cast<moho::Sim*>(upcast.mObj);
     }
 
     const char* const expected = expectedType->GetName();
     const char* const actual = source.GetTypeName();
-    const fa::string message = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string message = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expected ? expected : "Sim",
       actual ? actual : "null"
     );
-    throw gpg::SerializationError(message.c_str());
+    throw scfa::SerializationError(message.c_str());
   }
 
   void WritePointerSim(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     moho::Sim* const sim,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef objectRef = MakeSimRef(sim);
-    gpg::WriteRawPointer(archive, objectRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    const scfa::RRef objectRef = MakeSimRef(sim);
+    scfa::WriteRawPointer(archive, objectRef, scfa::TrackedPointerState::Unowned, ownerRef);
   }
 
-  /// The binary's `quat0`: a function-local `static const Quaternionf(0,0,0,0)`
-  /// (guarded init at every reader) that the orientation compares test against.
-  constexpr Wm3::Quatf kZeroQuaternion{0.0f, 0.0f, 0.0f, 0.0f};
+  constexpr moho::math::Quaternionf kZeroQuaternion{0.0f, 0.0f, 0.0f, 0.0f};
 
   /// Formation layer indices into `CFormationInstance::mOffsetInfo`. `GetLayer`
-  /// (0x00569BD0) returns exactly one of these, and `UpdateFormation`
-  /// (0x00568CA0) drives its rebuild loop over `[0, kFormationLayerCount)`.
+  /// returns exactly one of these, and `UpdateFormation` drives its rebuild
+  /// loop over `[0, kFormationLayerCount)`.
   constexpr std::int32_t kGroundFormationLayer = 0;
   constexpr std::int32_t kAirFormationLayer = 1;
   constexpr std::int32_t kFormationLayerCount = 2;
@@ -1218,12 +948,9 @@ namespace
   }
 
   /// Yaw of `q` (`atan2(2(xz + wy), 1 - 2(x^2 + y^2))`) minus the heading of
-  /// the direction `(dirX, dirZ)`. The binary stores the first angle as float
-  /// and subtracts the second straight off the x87 stack (`fsubr`), so only
-  /// the first is rounded before the subtraction (0x00568FDF..0x00568FFC,
-  /// 0x0059B5C7..0x0059B5E8).
+  /// the direction `(dirX, dirZ)`.
   [[nodiscard]] float HeadingDifference(
-    const Wm3::Quatf& q,
+    const moho::math::Quaternionf& q,
     const float dirX,
     const float dirZ
   ) noexcept
@@ -1231,22 +958,21 @@ namespace
     return fa::Atan2Difference((q.z * q.x + q.y * q.w) * 2.0f, 1.0f - (q.y * q.y + q.x * q.x) * 2.0f, dirX, dirZ);
   }
 
-  /// Rotation about the Y axis by `angle`, stored scalar-first: the shape
-  /// `UpdateFormation` writes into `mOrientationChange` and `Update` builds
-  /// for each unit's heading correction.
-  [[nodiscard]] Wm3::Quatf YawQuaternion(
+  /// Rotation about the Y axis by `angle`, stored scalar-first: the shape `UpdateFormation` writes into
+  /// `mOrientationChange` and `Update` builds for each unit's heading correction.
+  [[nodiscard]] moho::math::Quaternionf YawQuaternion(
     const float angle
   ) noexcept
   {
     const float halfAngle = angle * 0.5f;
     const float sinHalf = fa::sin(halfAngle);
-    return Wm3::Quatf{fa::cos(halfAngle), sinHalf * 0.0f, sinHalf, sinHalf * 0.0f};
+    return moho::math::Quaternionf{fa::cos(halfAngle), sinHalf * 0.0f, sinHalf, sinHalf * 0.0f};
   }
 
   /// Flat (XZ) distance between two positions, `sqrtf(dz*dz + dx*dx)`.
   [[nodiscard]] float FlatDistance(
-    const Wm3::Vec3f& a,
-    const Wm3::Vec3f& b
+    const moho::math::Vector3f& a,
+    const moho::math::Vector3f& b
   ) noexcept
   {
     const float dx = a.x - b.x;
@@ -1263,15 +989,8 @@ namespace
   }
 
   /**
-   * Address: 0x00568980 (FUN_00568980, sub_568980)
-   *
-   * What it does:
-   * For every non-guard formation, pairs each ground group against every
-   * air group and, where their overlap boxes intersect, gives both the
-   * ground group's centre, the larger extent (floored at 10 on each axis)
-   * and the slower speed, so overlapping groups move as one. The inner walk
-   * covers only the air layer (0x005689B4..0x005689BE: `this+0xFC`, one
-   * pass), so a ground group is never merged with itself.
+   * For every non-guard formation, pairs each ground group against every air group and, where their overlap boxes
+   * intersect, gives both the ground group's centre.
    */
   void MergeOverlappingOffsetInfos(
     moho::CFormationInstance& formation
@@ -1308,10 +1027,8 @@ namespace
   }
 
   /**
-   * The leader lookup `CAiFormationInstance::GetLeader` (0x0059A870) and
-   * `GetOffsetInfoLeader` below share: the group's own leader, except that an
-   * air group (layer 1) follows the leader of the first ground group whose
-   * overlap box it intersects.
+   * The leader lookup `CAiFormationInstance::GetLeader` and `GetOffsetInfoLeader` below share: the group's own leader,
+   * except that an air group (layer 1) follows the leader of the first ground group whose overlap box it intersects.
    */
   [[nodiscard]] moho::Unit* ResolveGroupLeader(
     moho::CFormationInstance& formation,
@@ -1332,9 +1049,6 @@ namespace
   }
 
   /**
-   * Address: 0x0059A970 (FUN_0059A970, sub_59A970)
-   *
-   * What it does:
    * The leader `Update` drives one group by: `ResolveGroupLeader`, then for
    * guard formations the unit that leader is guarding instead.
    */
@@ -1352,16 +1066,8 @@ namespace
   }
 
   /**
-   * Address: 0x00569CC2 (inside FUN_00569CB0), 0x00569F82 (inside FUN_00569F70),
-   *          0x0059AE90 (inside FUN_0059AE80), 0x005692A5 (inside FUN_005692A0),
-   *          0x0056A6B5 (inside FUN_0056A6B0)
-   *
-   * What it does:
-   * The lazy formation-plan rebuild the binary inlines at the head of every
-   * entry point that reads plan state. When `mPlanUpdate` is set it clears
-   * the flag, drops dead units, tears the current plan down and rebuilds
-   * it: `RemoveDeadUnits` -> `CleanupFormation` -> `UpdateFormation`, in that
-   * order (see 0x0059AEA8 / 0x0059AEAF / 0x0059AEB5).
+   * When `mPlanUpdate` is set it clears the flag, drops dead units, tears the current plan down and rebuilds it:
+   * `RemoveDeadUnits` -> `CleanupFormation` -> `UpdateFormation`, in that order.
    */
   void RefreshFormationPlanIfRequested(
     moho::CFormationInstance& formation
@@ -1378,9 +1084,6 @@ namespace
   }
 
   /**
-   * Address: 0x007212B0 (FUN_007212B0, func_UnitCanMoveAt)
-   *
-   * What it does:
    * Converts one world-space slot position to footprint-anchored grid cell
    * coordinates and asks `COORDS_CanMoveAt` whether the unit can occupy it.
    */
@@ -1391,18 +1094,13 @@ namespace
   )
   {
     const moho::SFootprint& footprint = unit->GetFootprint();
-    // FUN_007212B0 converts both coordinates with bare fistp and never calls
-    // __ftol, so this rounds to nearest rather than truncating.
-    moho::SOCellPos cell = footprint.ToCellPos(Wm3::Vec3f{position.x, 0.0f, position.z});
+    moho::SOCellPos cell = footprint.ToCellPos(moho::math::Vector3f{position.x, 0.0f, position.z});
     return moho::COORDS_CanMoveAt(&cell, grid, unit, false, nullptr);
   }
 
   /**
-   * The four-way slot test `CAiFormationInstance::FindSlotFor` (0x0059AA20)
-   * runs on the requested position (0x0059AB10-0x0059AB8A) and on every
-   * spiral candidate (0x0059ACE1-0x0059AD66): the footprint fits the
-   * occupancy grid, the unit may move there, the point lies within the
-   * playable map and no already-assigned slot of the layer overlaps it.
+   * The four-way slot test `CAiFormationInstance::FindSlotFor` runs on the requested position and on every spiral
+   * candidate: the footprint fits the occupancy grid, the unit may move there.
    */
   [[nodiscard]] bool FormationSlotIsFree(
     const moho::CAiFormationInstance& formation,
@@ -1422,7 +1120,7 @@ namespace
       return false;
     }
     if (!formation.mSim->mMapData->IsWithin(
-          Wm3::Vec3f{position.x, 0.0f, position.z}, static_cast<float>(maxSize), useWholeMap
+          moho::math::Vector3f{position.x, 0.0f, position.z}, static_cast<float>(maxSize), useWholeMap
         )) {
       return false;
     }
@@ -1431,76 +1129,37 @@ namespace
 
   /**
    * One unit's position relative to the formation's mean, built during
-   * `RunScript` phase 4. "Desc32" in the escalation notes
-   * (`decomp/recovery/escalations/FUN_00567300.md`); 0x20 bytes, proven
-   * from FUN_00567300.asm 0x005676A0..0x005676F3 (weak-target write at
-   * +0x00, six float writes at +0x04..+0x1C) and the destroy-range funclet
-   * at 0x00BADE31.
+   * `RunScript` phase 4.
    */
   struct SFormationRunScriptUnitDesc
   {
-    moho::IUnit* unit;          // +0x00
-    Wm3::Vec3f relative;        // +0x04
-    Wm3::Vec3f relativeRotated; // +0x10
-    float weight;               // +0x1C (constant 1.0f in the shipped binary)
+    moho::IUnit* unit;
+    moho::math::Vector3f relative;
+    moho::math::Vector3f relativeRotated;
+    float weight;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(SFormationRunScriptUnitDesc) == 0x20, "SFormationRunScriptUnitDesc size must be 0x20");
 
   /**
    * One formation-slot candidate scored for greedy unit assignment.
-   * "Cand72" in the escalation notes; 0x48 bytes, proven from stride
-   * arithmetic at 0x00567C3D/0x00568028 and the destroy-range funclet at
-   * 0x00BADE52.
    */
   struct SFormationRunScriptCandidate
   {
     SFormationRunScriptCandidate() = default;
 
-    /**
-     * Address: 0x0056CB60 (FUN_0056CB60 -- the compiler-generated copy
-     * constructor: six floats and the `weight`, then the
-     * `EntityCategorySet` member's copy, whose own body writes the universe
-     * word and the bit set but leaves the two reserved words at +0x24 and
-     * +0x2C untouched. Reached from the `fastvector_n<Candidate,16>` grow
-     * path (0x0056C940, FastVector.h) and from the temporaries `std::sort`'s
-     * `iter_swap` (0x00575210) and `pop_heap` (0x00575490/0x00575660) make.)
-     */
     SFormationRunScriptCandidate(const SFormationRunScriptCandidate&) = default;
 
-    /**
-     * Address: 0x00573340 (FUN_00573340 -- the compiler-generated copy
-     * assignment, same field profile as the copy constructor above. Reached
-     * from `std::sort`'s `iter_swap` (0x00575210) and `_Pop_heap` hole write
-     * (0x00575950); see legacy/algorithms/Sort.h.)
-     */
     SFormationRunScriptCandidate& operator=(const SFormationRunScriptCandidate&) = default;
 
-    Wm3::Vec3f position;              // +0x00
-    Wm3::Vec3f anchorDelta;           // +0x0C
-    float distanceSq;                 // +0x18 (sort key)
-    float weight;                     // +0x1C
-    moho::EntityCategorySet category; // +0x20 (0x28 bytes)
+    moho::math::Vector3f position;
+    moho::math::Vector3f anchorDelta;
+    float distanceSq; // sort key
+    float weight;
+    moho::EntityCategorySet category;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(SFormationRunScriptCandidate) == 0x48, "SFormationRunScriptCandidate size must be 0x48");
 
   /**
-   * Comparator for the `fa::sort(candidates.begin(), candidates.end(), ...)`
-   * call in `RunScript` phase 6 below: candidates are ordered by *decreasing*
-   * squared distance, the far slots first.
-   *
-   * The direction is read off the instantiation's `_Insertion_sort`
-   * (0x00574170): it rotates an element to the front when its `+0x18` key is
-   * greater than `*first`'s and scans back while the key is greater than the
-   * predecessor's, which is VC8's `pred(*next, *first)` / `pred(*next, *--first1)`
-   * with `pred = greater`; `_Adjust_heap` (0x00575280) picks the child whose
-   * key is greater the same way. The whole `std::sort<SFormationRunScriptCandidate*>`
-   * family -- the entry (0x00572350), the introsort driver (0x005734F0),
-   * `_Unguarded_partition`/`_Median`/`_Med3` (0x00574830/0x005751C0),
-   * `_Insertion_sort` and its `_Rotate` (0x00574170/0x00575690), `make_heap`,
-   * `sort_heap`, `_Adjust_heap`, `_Push_heap` and `_Pop_heap`
-   * (0x00574A30/0x00574B40/0x00575280/0x00575500/0x00575950) and the element
-   * swap (0x00575210) -- is cited on legacy/algorithms/Sort.h; this call is the
-   * source line that instantiates it.
+   * Comparator for the `fa::sort(candidates.begin(), candidates.end(), ...)` call in `RunScript` phase 6 below:
+   * candidates are ordered by *decreasing* squared distance, the far slots first.
    */
   [[nodiscard]] bool CompareRunScriptCandidateByDistanceSq(
     const SFormationRunScriptCandidate& lhs,
@@ -1514,33 +1173,25 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00565AB0 (FUN_00565AB0, Moho::SOffsetInfo::SOffsetInfo)
-   *
-   * What it does:
-   * Default state for a fresh group. The body re-clears the (already empty)
-   * unit map and re-drops the (already null) leader -- both inlined
-   * `clear()`/`Set(nullptr)` calls the binary keeps at 0x00565B2A and
-   * 0x00565B8F -- around the scalar defaults.
+   * Default state for a fresh group. The body re-clears the (already empty) unit map and re-drops the (already null)
+   * leader -- around the scalar defaults.
    */
   SOffsetInfo::SOffsetInfo()
   {
     mUnitOffsets.clear();
-    mPos = Wm3::Vec3f::ZERO;
+    mPos = moho::math::Vector3f::ZERO;
     mSlotCenter = SCoordsVec2{0.0f, 0.0f};
     mCenter = SCoordsVec2{0.0f, 0.0f};
     mDynamicOffset = SCoordsVec2{0.0f, 0.0f};
     mExtent = SCoordsVec2{2.0f, 2.0f};
     mUseDynamicOffset = false;
     mInFormation = false;
-    mSpeed = gpg::pInf;
+    mSpeed = scfa::pInf;
     mAvgDistToTarget = 0.0f;
     mLeader.Set(nullptr);
   }
 
   /**
-   * Address: 0x005688C0 (FUN_005688C0, sub_5688C0)
-   *
-   * What it does:
    * Axis-aligned overlap test of the two groups' `mCenter +/- mExtent`
    * boxes, X first, then Z.
    */
@@ -1548,8 +1199,8 @@ namespace moho
     const SOffsetInfo& other
   ) const noexcept
   {
-    // Each test only rejects on an ordered `lo > hi` (comiss/ja at 0x00568917,
-    // 0x0056892C, 0x00568957, 0x00568964), so a NaN bound counts as overlap.
+    // Each test only rejects on an ordered `lo > hi`, so a NaN bound counts as
+    // overlap.
     if ((mCenter.x - mExtent.x) > (other.mExtent.x + other.mCenter.x)) {
       return false;
     }
@@ -1566,13 +1217,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0059A300 (FUN_0059A300, sub_59A300)
-   *
-   * What it does:
-   * Returns the cached leader. When `mLeader` is empty, walks the unit map
-   * in key order for the live unit with the highest `mLeaderPriority`
-   * (strictly above zero) and rebinds `mLeader` to it -- the relink is the
-   * inlined `WeakPtr::operator=` at 0x0059A35F-0x0059A386.
+   * Returns the cached leader. When `mLeader` is empty, walks the unit map in key order for the live unit with the
+   * highest `mLeaderPriority` (strictly above zero) and rebinds `mLeader` to it.
    */
   Unit* SOffsetInfo::GetLeader()
   {
@@ -1593,49 +1239,32 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056C1A0 (FUN_0056C1A0, gpg::RFastVectorType_SOffsetInfo::SetCount)
-   *
-   * IDA signature:
-   * int __stdcall gpg::RFastVectorType_SOffsetInfo::SetCount(void *obj, int count);
-   *
-   * What it does:
-   * `RIndexed::SetCount` slot of the `fastvector<SOffsetInfo>` reflection
-   * descriptor: resizes the reflected group vector, copy-constructing any
-   * appended groups from one default-constructed prototype (built at
-   * 0x0056C1B3, torn down at 0x0056C1D2 around the `Resize` at 0x0056C1C6).
+   * `RIndexed::SetCount` slot of the `fastvector<SOffsetInfo>` reflection descriptor: resizes the reflected group
+   * vector, copy-constructing any appended groups from one default-constructed prototype.
    */
   void SetFastVectorSOffsetInfoCount(
     void* const vector,
     const int count
   )
   {
-    auto& groups = *static_cast<gpg::fastvector_n<SOffsetInfo, 2>*>(vector);
+    auto& groups = *static_cast<scfa::fastvector_n<SOffsetInfo, 2>*>(vector);
     groups.Resize(static_cast<std::size_t>(count), SOffsetInfo());
   }
 
   /**
-   * Address: 0x0056DEC0 (FUN_0056DEC0, gpg::RFastVectorType_SOffsetInfo::SerLoad)
-   *
-   * IDA signature:
-   * void __cdecl sub_56DEC0(gpg::ReadArchive *a1, _DWORD *a2, int a3, gpg::RRef *a6);
-   *
-   * What it does:
-   * Reads the serialized group count, grows the reflected
-   * `fastvector<SOffsetInfo>` to that count -- copy-filling appended groups
-   * from a freshly default-constructed prototype (0x0056DF00 / 0x0056DF0C /
-   * 0x0056DF17) -- then deserializes each group through `ReadArchive::Read`
-   * with the element descriptor cached in `SOffsetInfo::sType` (0x0056DF43).
+   * Reads the serialized group count, grows the reflected `fastvector<SOffsetInfo>` to that count -- copy-filling
+   * appended groups from a freshly default-constructed prototype.
    */
   void LoadFastVectorSOffsetInfo(
-    gpg::ReadArchive* archive,
+    scfa::ReadArchive* archive,
     void* objectPtr,
     int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
-    auto* const groups = static_cast<gpg::fastvector_n<SOffsetInfo, 2>*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(groups != nullptr);
+    auto* const groups = static_cast<scfa::fastvector_n<SOffsetInfo, 2>*>(objectPtr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(groups != nullptr);
     if (!archive || !groups) {
       return;
     }
@@ -1644,30 +1273,27 @@ namespace moho
     archive->ReadUInt(&count);
     groups->Resize(count, SOffsetInfo());
 
-    gpg::RType* const elementType = gpg::RTypeOf<moho::SOffsetInfo>();
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    scfa::RType* const elementType = scfa::RTypeOf<moho::SOffsetInfo>();
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       archive->Read(elementType, &(*groups)[i], owner);
     }
   }
 
   /**
-   * Address: 0x0056DF80 (FUN_0056DF80, gpg::RFastVectorType_SOffsetInfo::SerSave)
-   *
-   * What it does:
    * Writes one reflected `fastvector<SOffsetInfo>` payload as archive count
    * plus per-group reflected serialization, mirroring `LoadFastVectorSOffsetInfo`.
    */
   void SaveFastVectorSOffsetInfo(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     void* objectPtr,
     int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
-    auto* const groups = static_cast<gpg::fastvector_n<SOffsetInfo, 2>*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(groups != nullptr);
+    auto* const groups = static_cast<scfa::fastvector_n<SOffsetInfo, 2>*>(objectPtr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(groups != nullptr);
     if (!archive || !groups) {
       return;
     }
@@ -1675,51 +1301,40 @@ namespace moho
     const unsigned int count = static_cast<unsigned int>(groups->size());
     archive->WriteUInt(count);
 
-    gpg::RType* const elementType = gpg::RTypeOf<moho::SOffsetInfo>();
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    scfa::RType* const elementType = scfa::RTypeOf<moho::SOffsetInfo>();
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       archive->Write(elementType, &(*groups)[i], owner);
     }
   }
 
   /**
-   * Address: 0x0056C3B0 (FUN_0056C3B0, gpg::RFastVectorType_SAssignedLocInfo::SetCount)
-   *
-   * What it does:
-   * `RIndexed::SetCount` slot of the `fastvector<SAssignedLocInfo>`
-   * descriptor. Resizes the reflected slot vector, filling appended entries
-   * from a zeroed prototype -- the retail body clears the 0x10 stack
-   * prototype with `xorps xmm0` plus two `movss` stores and two zeroed dwords
-   * (0x0056C3B3-0x0056C3D3) before calling the resize (0x0056D650, the
-   * `fastvector_n<SAssignedLocInfo,16>::Resize` emission for this element).
+   * `RIndexed::SetCount` slot of the `fastvector<SAssignedLocInfo>` descriptor. Resizes the reflected slot vector,
+   * filling appended entries from a zeroed prototype.
    */
   void SetFastVectorSAssignedLocInfoCount(
     void* const vector,
     const int count
   )
   {
-    auto& slots = *static_cast<gpg::fastvector_n<SAssignedLocInfo, 16>*>(vector);
+    auto& slots = *static_cast<scfa::fastvector_n<SAssignedLocInfo, 16>*>(vector);
     slots.Resize(static_cast<std::size_t>(count), SAssignedLocInfo{});
   }
 
   /**
-   * Address: 0x0056E000 (FUN_0056E000, gpg::RFastVectorType_SAssignedLocInfo::SerLoad)
-   *
-   * What it does:
-   * Reads the serialized slot count, resizes the reflected
-   * `fastvector<SAssignedLocInfo>` filling appended entries from a zeroed
-   * prototype, then deserializes each 0x10 entry through `ReadArchive::Read`.
+   * Reads the serialized slot count, resizes the reflected `fastvector<SAssignedLocInfo>` filling appended entries from
+   * a zeroed prototype, then deserializes each 0x10 entry through `ReadArchive::Read`.
    */
   void LoadFastVectorSAssignedLocInfo(
-    gpg::ReadArchive* archive,
+    scfa::ReadArchive* archive,
     void* objectPtr,
     int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
-    auto* const slots = static_cast<gpg::fastvector_n<SAssignedLocInfo, 16>*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(slots != nullptr);
+    auto* const slots = static_cast<scfa::fastvector_n<SAssignedLocInfo, 16>*>(objectPtr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(slots != nullptr);
     if (!archive || !slots) {
       return;
     }
@@ -1728,31 +1343,27 @@ namespace moho
     archive->ReadUInt(&count);
     slots->Resize(count, SAssignedLocInfo{});
 
-    gpg::RType* const elementType = gpg::RTypeOf<moho::SAssignedLocInfo>();
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    scfa::RType* const elementType = scfa::RTypeOf<moho::SAssignedLocInfo>();
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       archive->Read(elementType, &(*slots)[i], owner);
     }
   }
 
   /**
-   * Address: 0x0056E0A0 (FUN_0056E0A0, gpg::RFastVectorType_SAssignedLocInfo::SerSave)
-   *
-   * What it does:
-   * Writes one reflected `fastvector<SAssignedLocInfo>` payload as archive
-   * count plus per-entry reflected serialization, mirroring
-   * `LoadFastVectorSAssignedLocInfo`.
+   * Writes one reflected `fastvector<SAssignedLocInfo>` payload as archive count plus per-entry reflected
+   * serialization, mirroring `LoadFastVectorSAssignedLocInfo`.
    */
   void SaveFastVectorSAssignedLocInfo(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     void* objectPtr,
     int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
-    auto* const slots = static_cast<gpg::fastvector_n<SAssignedLocInfo, 16>*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(slots != nullptr);
+    auto* const slots = static_cast<scfa::fastvector_n<SAssignedLocInfo, 16>*>(objectPtr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(slots != nullptr);
     if (!archive || !slots) {
       return;
     }
@@ -1760,17 +1371,14 @@ namespace moho
     const unsigned int count = static_cast<unsigned int>(slots->size());
     archive->WriteUInt(count);
 
-    gpg::RType* const elementType = gpg::RTypeOf<moho::SAssignedLocInfo>();
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    scfa::RType* const elementType = scfa::RTypeOf<moho::SAssignedLocInfo>();
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       archive->Write(elementType, &(*slots)[i], owner);
     }
   }
 
   /**
-   * Address: 0x0059A3F0 (FUN_0059A3F0)
-   *
-   * What it does:
    * Initializes one assigned slot from `(position, size, layer)`.
    */
   SAssignedLocInfo::SAssignedLocInfo(
@@ -1784,23 +1392,20 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00570E20 (FUN_00570E20, Moho::SAssignedLocInfo::MemberDeserialize)
-   *
-   * What it does:
    * Loads one assigned slot: position, footprint size and layer.
    */
   void SAssignedLocInfo::MemberDeserialize(
     SAssignedLocInfo* const slot,
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive || !slot) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    gpg::RType* const coordsType = gpg::RTypeOf<moho::SCoordsVec2>();
-    GPG_ASSERT(coordsType != nullptr);
+    const scfa::RRef ownerRef{};
+    scfa::RType* const coordsType = scfa::RTypeOf<moho::SCoordsVec2>();
+    SCFA_ASSERT(coordsType != nullptr);
     if (coordsType) {
       archive->Read(coordsType, &slot->mPos, ownerRef);
     }
@@ -1810,23 +1415,20 @@ namespace moho
   }
 
   /**
-   * Address: 0x00570E80 (FUN_00570E80, Moho::SAssignedLocInfo::MemberSerialize)
-   *
-   * What it does:
    * Stores one assigned slot: position, footprint size and layer.
    */
   void SAssignedLocInfo::MemberSerialize(
     const SAssignedLocInfo* const slot,
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
     if (!archive || !slot) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    gpg::RType* const coordsType = gpg::RTypeOf<moho::SCoordsVec2>();
-    GPG_ASSERT(coordsType != nullptr);
+    const scfa::RRef ownerRef{};
+    scfa::RType* const coordsType = scfa::RTypeOf<moho::SCoordsVec2>();
+    SCFA_ASSERT(coordsType != nullptr);
     if (coordsType) {
       archive->Write(coordsType, &slot->mPos, ownerRef);
     }
@@ -1836,38 +1438,35 @@ namespace moho
   }
 
   /**
-   * Address: 0x005707B0 (FUN_005707B0, Moho::SUnitOffsetInfo::MemberDeserialize)
-   *
-   * What it does:
    * Loads one unit slot: weak-unit link, leader priority, 2D offset, 3D
    * target position, heading angle, both distances and the weight.
    */
   void SUnitOffsetInfo::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    gpg::RType* const weakPtrType = gpg::RTypeOf<moho::WeakPtr<moho::IUnit>>();
-    GPG_ASSERT(weakPtrType != nullptr);
+    scfa::RType* const weakPtrType = scfa::RTypeOf<moho::WeakPtr<moho::IUnit>>();
+    SCFA_ASSERT(weakPtrType != nullptr);
     if (weakPtrType) {
       archive->Read(weakPtrType, &mUnit, ownerRef);
     }
 
     archive->ReadInt(&mLeaderPriority);
 
-    gpg::RType* const coordsType = gpg::RTypeOf<moho::SCoordsVec2>();
-    GPG_ASSERT(coordsType != nullptr);
+    scfa::RType* const coordsType = scfa::RTypeOf<moho::SCoordsVec2>();
+    SCFA_ASSERT(coordsType != nullptr);
     if (coordsType) {
       archive->Read(coordsType, &mOffset, ownerRef);
     }
 
-    gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-    GPG_ASSERT(vectorType != nullptr);
+    scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+    SCFA_ASSERT(vectorType != nullptr);
     if (vectorType) {
       archive->Read(vectorType, &mTargetPos, ownerRef);
     }
@@ -1879,38 +1478,35 @@ namespace moho
   }
 
   /**
-   * Address: 0x005708A0 (FUN_005708A0, Moho::SUnitOffsetInfo::MemberSerialize)
-   *
-   * What it does:
    * Stores one unit slot: weak-unit link, leader priority, 2D offset, 3D
    * target position, heading angle, both distances and the weight.
    */
   void SUnitOffsetInfo::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    gpg::RType* const weakPtrType = gpg::RTypeOf<moho::WeakPtr<moho::IUnit>>();
-    GPG_ASSERT(weakPtrType != nullptr);
+    scfa::RType* const weakPtrType = scfa::RTypeOf<moho::WeakPtr<moho::IUnit>>();
+    SCFA_ASSERT(weakPtrType != nullptr);
     if (weakPtrType) {
       archive->Write(weakPtrType, &mUnit, ownerRef);
     }
 
     archive->WriteInt(mLeaderPriority);
 
-    gpg::RType* const coordsType = gpg::RTypeOf<moho::SCoordsVec2>();
-    GPG_ASSERT(coordsType != nullptr);
+    scfa::RType* const coordsType = scfa::RTypeOf<moho::SCoordsVec2>();
+    SCFA_ASSERT(coordsType != nullptr);
     if (coordsType) {
       archive->Write(coordsType, &mOffset, ownerRef);
     }
 
-    gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-    GPG_ASSERT(vectorType != nullptr);
+    scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+    SCFA_ASSERT(vectorType != nullptr);
     if (vectorType) {
       archive->Write(vectorType, &mTargetPos, ownerRef);
     }
@@ -1922,37 +1518,33 @@ namespace moho
   }
 
   /**
-   * Address: 0x00570B60 (FUN_00570B60, Moho::SOffsetInfo::MemberSerialize)
-   *
-   * What it does:
-   * Writes one group: the whole unit map, position, the four coordinate
-   * pairs, both flags, both scalars and the leader weak-link, each through
-   * its reflected RTTI serializer.
+   * Writes one group: the whole unit map, position, the four coordinate pairs, both flags, both scalars and the leader
+   * weak-link, each through its reflected RTTI serializer.
    */
   void SOffsetInfo::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    gpg::RType* const mapType = gpg::RTypeOf<UnitOffsetMap>();
-    GPG_ASSERT(mapType != nullptr);
+    scfa::RType* const mapType = scfa::RTypeOf<UnitOffsetMap>();
+    SCFA_ASSERT(mapType != nullptr);
     if (mapType) {
       archive->Write(mapType, &mUnitOffsets, ownerRef);
     }
 
-    gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-    GPG_ASSERT(vectorType != nullptr);
+    scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+    SCFA_ASSERT(vectorType != nullptr);
     if (vectorType) {
       archive->Write(vectorType, &mPos, ownerRef);
     }
 
-    gpg::RType* const coordsType = gpg::RTypeOf<moho::SCoordsVec2>();
-    GPG_ASSERT(coordsType != nullptr);
+    scfa::RType* const coordsType = scfa::RTypeOf<moho::SCoordsVec2>();
+    SCFA_ASSERT(coordsType != nullptr);
     if (coordsType) {
       archive->Write(coordsType, &mSlotCenter, ownerRef);
       archive->Write(coordsType, &mCenter, ownerRef);
@@ -1965,26 +1557,22 @@ namespace moho
     archive->WriteFloat(mSpeed);
     archive->WriteFloat(mAvgDistToTarget);
 
-    gpg::RType* const weakPtrType = gpg::RTypeOf<moho::WeakPtr<moho::IUnit>>();
-    GPG_ASSERT(weakPtrType != nullptr);
+    scfa::RType* const weakPtrType = scfa::RTypeOf<moho::WeakPtr<moho::IUnit>>();
+    SCFA_ASSERT(weakPtrType != nullptr);
     if (weakPtrType) {
       archive->Write(weakPtrType, &mLeader, ownerRef);
     }
   }
 
   /**
-   * Address: 0x00566510 (FUN_00566510, Moho::SOffsetInfoSerializer::Serialize)
-   *
-   * What it does:
-   * Reflection save-callback facade: forwards one `SOffsetInfo` payload to
-   * `SOffsetInfo::MemberSerialize`; `version` and the owner-ref are unused
-   * by the member (mirrors the binary tail call).
+   * Reflection save-callback facade: forwards one `SOffsetInfo` payload to `SOffsetInfo::MemberSerialize`; `version`
+   * and the owner-ref are unused by the member.
    */
   void SOffsetInfoSerializer::Serialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const offsetInfo = static_cast<SOffsetInfo*>(objectPtr);
@@ -1994,37 +1582,33 @@ namespace moho
   }
 
   /**
-   * Address: 0x005709A0 (FUN_005709A0, Moho::SOffsetInfo::MemberDeserialize)
-   *
-   * What it does:
-   * Read mirror of `MemberSerialize`: reads the unit map, position, four
-   * coordinate pairs, two flags, two scalars and the leader weak-link, each
-   * through its reflected RTTI serializer.
+   * Read mirror of `MemberSerialize`: reads the unit map, position, four coordinate pairs, two flags, two scalars and
+   * the leader weak-link, each through its reflected RTTI serializer.
    */
   void SOffsetInfo::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    gpg::RType* const mapType = gpg::RTypeOf<UnitOffsetMap>();
-    GPG_ASSERT(mapType != nullptr);
+    scfa::RType* const mapType = scfa::RTypeOf<UnitOffsetMap>();
+    SCFA_ASSERT(mapType != nullptr);
     if (mapType) {
       archive->Read(mapType, &mUnitOffsets, ownerRef);
     }
 
-    gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-    GPG_ASSERT(vectorType != nullptr);
+    scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+    SCFA_ASSERT(vectorType != nullptr);
     if (vectorType) {
       archive->Read(vectorType, &mPos, ownerRef);
     }
 
-    gpg::RType* const coordsType = gpg::RTypeOf<moho::SCoordsVec2>();
-    GPG_ASSERT(coordsType != nullptr);
+    scfa::RType* const coordsType = scfa::RTypeOf<moho::SCoordsVec2>();
+    SCFA_ASSERT(coordsType != nullptr);
     if (coordsType) {
       archive->Read(coordsType, &mSlotCenter, ownerRef);
       archive->Read(coordsType, &mCenter, ownerRef);
@@ -2037,26 +1621,22 @@ namespace moho
     archive->ReadFloat(&mSpeed);
     archive->ReadFloat(&mAvgDistToTarget);
 
-    gpg::RType* const weakPtrType = gpg::RTypeOf<moho::WeakPtr<moho::IUnit>>();
-    GPG_ASSERT(weakPtrType != nullptr);
+    scfa::RType* const weakPtrType = scfa::RTypeOf<moho::WeakPtr<moho::IUnit>>();
+    SCFA_ASSERT(weakPtrType != nullptr);
     if (weakPtrType) {
       archive->Read(weakPtrType, &mLeader, ownerRef);
     }
   }
 
   /**
-   * Address: 0x00566500 (FUN_00566500, Moho::SOffsetInfoSerializer::Deserialize)
-   *
-   * What it does:
-   * Reflection load-callback facade: forwards one `SOffsetInfo` payload to
-   * `SOffsetInfo::MemberDeserialize`; `version` and the owner-ref are unused
-   * by the member (mirrors the binary tail call).
+   * Reflection load-callback facade: forwards one `SOffsetInfo` payload to `SOffsetInfo::MemberDeserialize`; `version`
+   * and the owner-ref are unused by the member.
    */
   void SOffsetInfoSerializer::Deserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const offsetInfo = static_cast<SOffsetInfo*>(objectPtr);
@@ -2066,96 +1646,84 @@ namespace moho
   }
 
   /**
-   * Address: 0x005744E0 (FUN_005744E0, Moho::CFormationInstance::MemberSerialize)
-   *
-   * IDA signature:
-   * void __usercall Moho::CFormationInstance::MemberSerialize(
-   *     Moho::CFormationInstance* this@<edi>, BinaryWriteArchive* archive@<esi>);
-   *
-   * What it does:
-   * Writes the reflected base payload, then the owning Lua-state and game-rules
-   * references as unowned tracked pointers, then every formation field in a
-   * fixed order. `mSim` and the trailing word are runtime-only and deliberately
-   * not written - a loaded formation re-binds them from its owner.
+   * Writes the reflected base payload, then the owning Lua-state and game-rules references as unowned tracked pointers,
+   * then every formation field in a fixed order.
    */
   void CFormationInstance::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (archive == nullptr) {
       return;
     }
 
     auto* const self = const_cast<CFormationInstance*>(this);
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    // Binary 0x005744E9..0x00574518: the base, `IFormationInstance` (0x010C6F74). Writing this
-    // object's own type here re-entered this function until the stack ran out.
-    archive->Write(gpg::RTypeOf<moho::IFormationInstance>(), self, ownerRef);
+    // Writing this object's own type here re-entered this function until the
+    // stack ran out.
+    archive->Write(scfa::RTypeOf<moho::IFormationInstance>(), self, ownerRef);
 
-    gpg::RRef pointerRef{};
-    pointerRef = gpg::MakeRRef<LuaPlus::LuaState>(mState);
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
-    pointerRef = gpg::MakeRRef<moho::RRuleGameRules>(mGamerules);
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    scfa::RRef pointerRef{};
+    pointerRef = scfa::MakeRRef<LuaPlus::LuaState>(mState);
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
+    pointerRef = scfa::MakeRRef<moho::RRuleGameRules>(mGamerules);
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    WriteFormationField(archive, gpg::RTypeOf<moho::EUnitCommandType>(), &self->mCommandType, ownerRef);
-    WriteFormationField(archive, gpg::RTypeOf<gpg::fastvector<moho::WeakPtr<moho::IUnit>>>(), &self->mUnits, ownerRef);
-    WriteFormationField(archive, gpg::RTypeOf<gpg::fastvector<moho::SOffsetInfo>>(), &self->mOffsetInfo[0], ownerRef);
-    WriteFormationField(archive, gpg::RTypeOf<gpg::fastvector<moho::SOffsetInfo>>(), &self->mOffsetInfo[1], ownerRef);
-    WriteFormationField(archive, gpg::RTypeOf<gpg::fastvector<moho::SAssignedLocInfo>>(), &self->mSlots, ownerRef);
-    WriteFormationField(archive, gpg::RTypeOf<CoordMap>(), &self->mFormationPosCache, ownerRef);
-    WriteFormationField(archive, gpg::RTypeOf<CoordMap>(), &self->mOffsetPosCache, ownerRef);
-    WriteFormationField(archive, gpg::RTypeOf<Wm3::Vector3<float>>(), &self->mForwardVector, ownerRef);
-    WriteFormationField(archive, gpg::RTypeOf<Wm3::Quatf>(), &self->mOrientation, ownerRef);
-    WriteFormationField(archive, gpg::RTypeOf<Wm3::Quatf>(), &self->mOrientationChange, ownerRef);
+    WriteFormationField(archive, scfa::RTypeOf<moho::EUnitCommandType>(), &self->mCommandType, ownerRef);
+    WriteFormationField(
+      archive, scfa::RTypeOf<scfa::fastvector<moho::WeakPtr<moho::IUnit>>>(), &self->mUnits, ownerRef
+    );
+    WriteFormationField(archive, scfa::RTypeOf<scfa::fastvector<moho::SOffsetInfo>>(), &self->mOffsetInfo[0], ownerRef);
+    WriteFormationField(archive, scfa::RTypeOf<scfa::fastvector<moho::SOffsetInfo>>(), &self->mOffsetInfo[1], ownerRef);
+    WriteFormationField(archive, scfa::RTypeOf<scfa::fastvector<moho::SAssignedLocInfo>>(), &self->mSlots, ownerRef);
+    WriteFormationField(archive, scfa::RTypeOf<CoordMap>(), &self->mFormationPosCache, ownerRef);
+    WriteFormationField(archive, scfa::RTypeOf<CoordMap>(), &self->mOffsetPosCache, ownerRef);
+    WriteFormationField(archive, scfa::RTypeOf<moho::math::Vector3<float>>(), &self->mForwardVector, ownerRef);
+    WriteFormationField(archive, scfa::RTypeOf<moho::math::Quaternionf>(), &self->mOrientation, ownerRef);
+    WriteFormationField(archive, scfa::RTypeOf<moho::math::Quaternionf>(), &self->mOrientationChange, ownerRef);
 
     archive->WriteString(&self->mScriptName);
-    WriteFormationField(archive, gpg::RTypeOf<moho::SCoordsVec2>(), &self->mCoords, ownerRef);
+    WriteFormationField(archive, scfa::RTypeOf<moho::SCoordsVec2>(), &self->mCoords, ownerRef);
     archive->WriteFloat(mScale);
     archive->WriteBool(mPlanUpdate != 0u);
     archive->WriteInt(mMaxSize);
   }
 
   /**
-   * Address: 0x005741D0 (FUN_005741D0, Moho::CFormationInstance::MemberDeserialize)
-   *
-   * What it does:
-   * Reads the eighteen fields back in the order `MemberSerialize` wrote them.
-   * The two owning references come back through typed pointer readers, which
-   * is what re-establishes tracking for the Lua state and the game rules.
+   * Reads the eighteen fields back in the order `MemberSerialize` wrote them. The two owning references come back
+   * through typed pointer readers, which is what re-establishes tracking for the Lua state and the game rules.
    */
   void CFormationInstance::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    // Binary 0x005741E0..: the base, `IFormationInstance` (0x010C6F74), as MemberSerialize writes it.
-    archive->Read(gpg::RTypeOf<moho::IFormationInstance>(), this, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::IFormationInstance>(), this, ownerRef);
 
     (void)archive->ReadPointer(&mState, &ownerRef);
     (void)archive->ReadPointer(&mGamerules, &ownerRef);
 
-    ReadFormationField(archive, gpg::RTypeOf<moho::EUnitCommandType>(), &mCommandType, ownerRef);
-    ReadFormationField(archive, gpg::RTypeOf<gpg::fastvector<moho::WeakPtr<moho::IUnit>>>(), &mUnits, ownerRef);
-    ReadFormationField(archive, gpg::RTypeOf<gpg::fastvector<moho::SOffsetInfo>>(), &mOffsetInfo[0], ownerRef);
-    ReadFormationField(archive, gpg::RTypeOf<gpg::fastvector<moho::SOffsetInfo>>(), &mOffsetInfo[1], ownerRef);
-    ReadFormationField(archive, gpg::RTypeOf<gpg::fastvector<moho::SAssignedLocInfo>>(), &mSlots, ownerRef);
-    ReadFormationField(archive, gpg::RTypeOf<CoordMap>(), &mFormationPosCache, ownerRef);
-    ReadFormationField(archive, gpg::RTypeOf<CoordMap>(), &mOffsetPosCache, ownerRef);
-    ReadFormationField(archive, gpg::RTypeOf<Wm3::Vector3<float>>(), &mForwardVector, ownerRef);
-    ReadFormationField(archive, gpg::RTypeOf<Wm3::Quatf>(), &mOrientation, ownerRef);
-    ReadFormationField(archive, gpg::RTypeOf<Wm3::Quatf>(), &mOrientationChange, ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<moho::EUnitCommandType>(), &mCommandType, ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<scfa::fastvector<moho::WeakPtr<moho::IUnit>>>(), &mUnits, ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<scfa::fastvector<moho::SOffsetInfo>>(), &mOffsetInfo[0], ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<scfa::fastvector<moho::SOffsetInfo>>(), &mOffsetInfo[1], ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<scfa::fastvector<moho::SAssignedLocInfo>>(), &mSlots, ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<CoordMap>(), &mFormationPosCache, ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<CoordMap>(), &mOffsetPosCache, ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<moho::math::Vector3<float>>(), &mForwardVector, ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<moho::math::Quaternionf>(), &mOrientation, ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<moho::math::Quaternionf>(), &mOrientationChange, ownerRef);
 
     archive->ReadString(&mScriptName);
-    ReadFormationField(archive, gpg::RTypeOf<moho::SCoordsVec2>(), &mCoords, ownerRef);
+    ReadFormationField(archive, scfa::RTypeOf<moho::SCoordsVec2>(), &mCoords, ownerRef);
     archive->ReadFloat(&mScale);
 
     bool planUpdate = false;
@@ -2170,111 +1738,81 @@ namespace moho
   }
 
   /**
-   * Address: 0x005661C0 (FUN_005661C0, preregister_SUnitOffsetInfoTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `SUnitOffsetInfo`.
    */
-  gpg::RType* preregister_SUnitOffsetInfoTypeInfo()
+  scfa::RType* preregister_SUnitOffsetInfoTypeInfo()
   {
     static SUnitOffsetInfoTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(SUnitOffsetInfo), &typeInfo);
+    scfa::PreRegisterRType(typeid(SUnitOffsetInfo), &typeInfo);
     SUnitOffsetInfo::sType = &typeInfo;
     return &typeInfo;
   }
 
   /**
-   * Address: 0x005667A0 (FUN_005667A0, preregister_SAssignedLocInfoTypeInfo)
-   *
-   * What it does:
-   * Constructs/preregisters RTTI metadata for `SAssignedLocInfo`. Reached
-   * from `sub_BCABC0` (`0x00BCABC0`, `.CRT$XCL` phase via `__xc_a`), which
-   * additionally schedules teardown for the constructed descriptor
-   * (`FUN_00BF59B0`) - reproduced here by the local static's own destructor
-   * running at process exit, the same simplification already used for
-   * `preregister_SUnitOffsetInfoTypeInfo` above.
+   * Constructs/preregisters RTTI metadata for `SAssignedLocInfo`.
    */
-  gpg::RType* preregister_SAssignedLocInfoTypeInfo()
+  scfa::RType* preregister_SAssignedLocInfoTypeInfo()
   {
     static SAssignedLocInfoTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(SAssignedLocInfo), &typeInfo);
+    scfa::PreRegisterRType(typeid(SAssignedLocInfo), &typeInfo);
     SAssignedLocInfo::sType = &typeInfo;
     return &typeInfo;
   }
 
   /**
-   * Address: 0x005665B0 (FUN_005665B0, preregister_IFormationInstanceTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `IFormationInstance`.
    */
-  gpg::RType* preregister_IFormationInstanceTypeInfo()
+  scfa::RType* preregister_IFormationInstanceTypeInfo()
   {
     static IFormationInstanceTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(IFormationInstance), &typeInfo);
+    scfa::PreRegisterRType(typeid(IFormationInstance), &typeInfo);
     IFormationInstance::sType = &typeInfo;
     return &typeInfo;
   }
 
   /**
-   * Address: 0x00571A70 (FUN_00571A70, preregister_RMapType_EntId_SUnitOffsetInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for
    * `std::map<EntId,SUnitOffsetInfo>`.
    */
-  gpg::RType* preregister_RMapType_EntId_SUnitOffsetInfo()
+  scfa::RType* preregister_RMapType_EntId_SUnitOffsetInfo()
   {
     static RMapType_EntId_SUnitOffsetInfo typeInfo;
-    gpg::PreRegisterRType(typeid(UnitOffsetMap), &typeInfo);
+    scfa::PreRegisterRType(typeid(UnitOffsetMap), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x00571AD0 (FUN_00571AD0, preregister_RBroadcasterRType_EFormationdStatus)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for
    * `Broadcaster<EFormationdStatus>`.
    */
-  gpg::RType* preregister_RBroadcasterRType_EFormationdStatus()
+  scfa::RType* preregister_RBroadcasterRType_EFormationdStatus()
   {
     static RBroadcasterRType_EFormationdStatus typeInfo;
-    gpg::PreRegisterRType(typeid(Broadcaster<EFormationdStatus>), &typeInfo);
+    scfa::PreRegisterRType(typeid(Broadcaster<EFormationdStatus>), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x00571B30 (FUN_00571B30, preregister_RListenerRType_EFormationdStatus)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `Listener<EFormationdStatus>`.
    */
-  gpg::RType* preregister_RListenerRType_EFormationdStatus()
+  scfa::RType* preregister_RListenerRType_EFormationdStatus()
   {
     static RListenerRType_EFormationdStatus typeInfo;
-    gpg::PreRegisterRType(typeid(Listener<EFormationdStatus>), &typeInfo);
+    scfa::PreRegisterRType(typeid(Listener<EFormationdStatus>), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x00571CE0 (FUN_00571CE0, preregister_RMapType_EntId_SCoordsVec2)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `std::map<EntId,SCoordsVec2>`.
    */
-  gpg::RType* preregister_RMapType_EntId_SCoordsVec2()
+  scfa::RType* preregister_RMapType_EntId_SCoordsVec2()
   {
     static RMapType_EntId_SCoordsVec2 typeInfo;
-    gpg::PreRegisterRType(typeid(CoordMap), &typeInfo);
+    scfa::PreRegisterRType(typeid(CoordMap), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x00566070 (FUN_00566070, Moho::CFormationInstance::GetDistFromLeader)
-   * Slot: 10
-   *
-   * What it does:
    * Base implementation: no leader distance, always zero.
    */
   float CFormationInstance::GetDistFromLeader(
@@ -2286,10 +1824,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00566080 (FUN_00566080, Moho::CFormationInstance::GetPriority)
-   * Slot: 11
-   *
-   * What it does:
    * Base implementation: every unit has priority 1.
    */
   std::int32_t CFormationInstance::GetPriority(
@@ -2301,10 +1835,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569CA0 (FUN_00569CA0, Moho::CFormationInstance::CalcFormationSpeed)
-   * Slot: 12
-   *
-   * What it does:
    * Base implementation: zero formation speed; `CAiFormationInstance`
    * overrides it with the group-relative speed computation.
    */
@@ -2318,10 +1848,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A6E0 (FUN_0056A6E0, Moho::CFormationInstance::GetLeader)
-   * Slot: 13
-   *
-   * What it does:
    * Base implementation: no leader, always null.
    */
   Unit* CFormationInstance::GetLeader(
@@ -2333,10 +1859,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A700 (FUN_0056A700, Moho::CFormationInstance::FindSlotFor)
-   * Slot: 25
-   *
-   * What it does:
    * Base implementation: hands `pos` straight back through `dest` without
    * consulting the assigned-slot table.
    */
@@ -2351,23 +1873,15 @@ namespace moho
   }
 
   /**
-   * Address: 0x005692D0 (FUN_005692D0, Moho::CFormationInstance::CFormationInstance)
-   *
-   * What it does:
-   * Reference count zero, listener ring self-linked (the `Broadcaster`
-   * member's own constructor), no Lua state, rules or command, every
-   * container on its inline storage with both cache heads standing (the
-   * members' own constructors), an empty script name, a NaN centre, no
-   * pending plan, zero max footprint and zero scale. The orientation lanes
-   * and the two spare words are left untouched, exactly as the binary
-   * leaves them.
+   * Reference count zero, listener ring self-linked (the `Broadcaster` member's own constructor), no Lua state, rules
+   * or command, every container on its inline storage with both cache heads standing (the members' own constructors).
    */
   CFormationInstance::CFormationInstance()
     : mState(nullptr)
     , mGamerules(nullptr)
     , mCommandType(EUnitCommandType::UNITCOMMAND_None)
   {
-    const float quietNan = gpg::NaN;
+    const float quietNan = scfa::NaN;
     mCoords.x = quietNan;
     mCoords.z = quietNan;
     mPlanUpdate = 0u;
@@ -2394,8 +1908,6 @@ namespace moho
     const std::nothrow_t&
   ) noexcept
   {
-    // x86 runs the recovered binary allocator (malloc_0, 0x00958B20), whose per-thread 896-byte lane formations share
-    // with projectiles and others; a list of our own would override that order (26916583 fails at beat 4900 with one).
 #if SCFA_ARCH_64BIT
     if (size == sizeof(CAiFormationInstance)) {
       return SimBlockLane::Allocate();
@@ -2432,18 +1944,8 @@ namespace moho
   }
 
   /**
-   * Mangled: ??0CAiFormationInstance@Moho@@QAE@@Z
-   *
-   * A standalone out-of-line body for this constructor exists at 0x0059A470,
-   * but has zero incoming references of any kind (code, data, or vtable) in
-   * the callgraph index - every construction site found
-   * (`Moho::CAiFormationInstance::operator new`, 0x0059D0F0) inlines this
-   * exact sequence instead of calling out to it, so 0x0059A470 itself is not
-   * citable as reachable. The behavior recovered here - the base
-   * `CFormationInstance` default construction (0x005692D0), vtable
-   * publication, and clearing the owning-`Sim` back-reference - is proven
-   * directly from that inlined copy, which the recovered `NewRef`
-   * (`CAiFormationInstanceTypeInfo.cpp`) invokes as `new CAiFormationInstance()`.
+   * A standalone out-of-line body for this constructor exists - every construction site found
+   * (`moho::CAiFormationInstance::operator new`) inlines this exact sequence instead of calling out to it.
    */
   CAiFormationInstance::CAiFormationInstance()
     : CFormationInstance()
@@ -2451,41 +1953,24 @@ namespace moho
   {}
 
   /**
-   * Inlined into `CAiFormationDBImpl::NewFormation` (0x0059C120,
-   * 0x0059C1F6-0x0059C22B): `::operator new(0x330)`, the base constructor
-   * with the sim's rules and Lua state, the `CAiFormationInstance` vtable,
-   * then `mSim`.
-   *
-   * What it does:
-   * Builds a formation for `sim` over `units` (see the base constructor,
-   * which runs its first `UpdateFormation` pass with the base vtable still
-   * in place, exactly as the binary does) and binds the owning sim.
+   * Inlined into `CAiFormationDBImpl::NewFormation`: `::operator new`, the base constructor with the sim's rules
+   * and Lua state, the `CAiFormationInstance` vtable, then `mSim`.
    */
   CAiFormationInstance::CAiFormationInstance(
     Sim* const sim,
     RRuleGameRules* const rules,
     const EUnitCommandType commandType,
     LuaPlus::LuaState* const state,
-    const gpg::fastvector_n<WeakPtr<IUnit>, 4>& units,
+    const scfa::fastvector_n<WeakPtr<IUnit>, 4>& units,
     const char* const name,
     const SCoordsVec2& coords,
-    const Wm3::Quatf& orientation
+    const moho::math::Quaternionf& orientation
   )
     : CFormationInstance(rules, commandType, state, units, name, coords, orientation)
     , mSim(sim)
   {}
 
   /**
-   * Address: 0x0059A500 (FUN_0059A500, ??1CAiFormationInstance@Moho@@QAE@@Z)
-   * Address: 0x0059BD60 (FUN_0059BD60, `??_GCAiFormationInstance@Moho@@UAEPAXI@Z`,
-   *   slot 0 of 0xE1B47C -- `call 0x59A500` then `test [esp+8], 1` /
-   *   `call ::operator delete`. That is MSVC's scalar deleting destructor,
-   *   emitted from the body below because the destructor is virtual; it used
-   *   to be hand-written here as an `operator_delete(std::int32_t)` virtual,
-   *   which put a 26th slot in a 25-slot interface.)
-   * Mangled: ??1CAiFormationInstance@Moho@@QAE@@Z
-   *
-   * What it does:
    * Resets the transient plan, unregisters this instance from the owning
    * formation DB, then lets `~CFormationInstance` tear the members down.
    */
@@ -2496,32 +1981,28 @@ namespace moho
   }
 
   /**
-   * Address: 0x0059E950 (FUN_0059E950, Moho::CAiFormationInstance::MemberDeserialize)
-   * Address: 0x0059DB60 / 0x0059E000  single-jump bridges into this body,
-   *   referenced by nothing
-   *
-   * What it does:
-   * Reads the serialized base-formation payload, then restores `mSim` as an
-   * unowned tracked pointer.
+   * referenced by nothing Reads the serialized base-formation payload, then restores `mSim` as an unowned tracked
+   * pointer.
    */
   void CAiFormationInstance::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
-    gpg::RType* const baseType = gpg::RTypeOf<moho::CFormationInstance>();
-    GPG_ASSERT(baseType != nullptr);
+    const scfa::RRef owner{};
+    scfa::RType* const baseType = scfa::RTypeOf<moho::CFormationInstance>();
+    SCFA_ASSERT(baseType != nullptr);
     if (baseType) {
       archive->Read(baseType, this, owner);
     }
 
     mSim = ReadPointerSim(archive, owner);
 
-    // Engine addition (replay keyframes): see SIM_NoteKeyframeBlock.
+    // Added in our engine implementation (replay keyframes): see
+    // SIM_NoteKeyframeBlock.
     if (gSimExactArchive.load(std::memory_order_relaxed)) {
       std::uint64_t saved = 0;
       archive->ReadUInt64(&saved);
@@ -2530,41 +2011,34 @@ namespace moho
   }
 
   /**
-   * Address: 0x0059E9B0 (FUN_0059E9B0, Moho::CAiFormationInstance::MemberSerialize)
-   * Address: 0x0059DB70 / 0x0059E010  single-jump bridges into this body,
-   *   referenced by nothing
-   *
-   * What it does:
-   * Writes the serialized base-formation payload, then saves `mSim` as an
-   * unowned tracked pointer.
+   * referenced by nothing Writes the serialized base-formation payload, then saves `mSim` as an unowned tracked
+   * pointer.
    */
   void CAiFormationInstance::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
-    gpg::RType* const baseType = gpg::RTypeOf<moho::CFormationInstance>();
-    GPG_ASSERT(baseType != nullptr);
+    const scfa::RRef owner{};
+    scfa::RType* const baseType = scfa::RTypeOf<moho::CFormationInstance>();
+    SCFA_ASSERT(baseType != nullptr);
     if (baseType) {
       archive->Write(baseType, this, owner);
     }
 
     WritePointerSim(archive, mSim, owner);
 
-    // Engine addition (replay keyframes): see SIM_NoteKeyframeBlock.
+    // Added in our engine implementation (replay keyframes): see
+    // SIM_NoteKeyframeBlock.
     if (gSimExactArchive.load(std::memory_order_relaxed)) {
       archive->WriteUInt64(reinterpret_cast<std::uintptr_t>(this));
     }
   }
 
   /**
-   * Address: 0x00569A10 (FUN_00569A10)
-   *
-   * What it does:
    * Copies the formation centre into `outCoords`.
    */
   SCoordsVec2* CFormationInstance::GetCoords(
@@ -2577,12 +2051,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569A30 (FUN_00569A30, Moho::CFormationInstance::SetCoords)
-   *
-   * What it does:
-   * Moves the formation centre when the new one differs (the `ucomiss`/
-   * `lahf` pair at 0x00569A4C treats NaN as different, i.e. plain `!=`)
-   * and is not NaN itself, dropping every assigned slot and both caches.
+   * Moves the formation centre when the new one differs (i.e. plain `!=`) and
+   * is not NaN itself, dropping every assigned slot and both caches.
    */
   void CFormationInstance::SetCoords(
     const SCoordsVec2& coords
@@ -2597,43 +2067,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x005694B0 (FUN_005694B0, Moho::CFormationInstance::CFormationInstance)
-   *
-   * IDA signature:
-   * Moho::CAiFormationInstance *__fastcall Moho::CFormationInstance::CFormationInstance(
-   *     Moho::RRuleGameRulesImpl *rules, int commandType, Moho::CFormationInstance *this,
-   *     LuaPlus::LuaState *state, gpg::fastvector_n<WeakPtr<IUnit>, 4> *units,
-   *     const char *name, Moho::SCoordsVec2 *coords, Wm3::Quaternionf orientation);
-   *
-   * What it does:
-   * Self-links the listener ring, stamps the Lua state/game-rules/command-type
-   * fields, and copies the caller's initial unit set into `mUnits` (the
-   * binary's `sub_56B200` is the `fastvector_n<WeakPtr<IUnit>,4>` copy
-   * constructor: every copied link is spliced into its unit's weak chain).
-   * Both group vectors and the slot vector default-construct inline (the
-   * binary's own `eh vector constructor iterator` / inline-buffer setup),
-   * both cache heads are allocated (`sub_570300`, the map constructor), the
-   * forward vector is zeroed, the orientation and script name copied and the
-   * centre, scale (1.0), max size and pending flag set. When `coords`
-   * resolves to a valid flat ground-plane point, the initial forward vector
-   * is derived from `orientation` with the same formula `SetOrientation`
-   * uses, the slot caches are cleared and one `UpdateFormation` pass runs.
-   * `mUnknown_0x01C` is left untouched, matching the binary.
+   * Self-links the listener ring, stamps the Lua state/game-rules/command-type fields, and copies the caller's initial
+   * unit set into `mUnits`.
    */
   CFormationInstance::CFormationInstance(
     RRuleGameRules* const rules,
     const EUnitCommandType commandType,
     LuaPlus::LuaState* const state,
-    const gpg::fastvector_n<WeakPtr<IUnit>, 4>& units,
+    const scfa::fastvector_n<WeakPtr<IUnit>, 4>& units,
     const char* const name,
     const SCoordsVec2& coords,
-    const Wm3::Quatf& orientation
+    const moho::math::Quaternionf& orientation
   )
     : mState(state)
     , mGamerules(rules)
     , mCommandType(commandType)
     , mUnits(units)
-    , mForwardVector(Wm3::Vec3f::ZERO)
+    , mForwardVector(moho::math::Vector3f::ZERO)
     , mOrientation(orientation)
     , mOrientationChange(kZeroQuaternion)
     , mScriptName(name)
@@ -2642,7 +2092,7 @@ namespace moho
     , mPlanUpdate(0)
     , mMaxSize(0)
   {
-    const Wm3::Vec3f groundPoint{mCoords.x, 0.0f, mCoords.z};
+    const moho::math::Vector3f groundPoint{mCoords.x, 0.0f, mCoords.z};
     if (!IsValidVector3f(groundPoint)) {
       return;
     }
@@ -2656,27 +2106,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A920 (FUN_0056A920, ??2CFormationInstance@Moho@@QAE@@Z,
-   * Moho::CFormationInstance::operator new)
-   *
-   * What it does:
-   * Allocates one `sizeof(CFormationInstance)` (0x328) block via a throwing
-   * `::operator new` guarded by the binary's own explicit post-allocation
-   * null check (0x0056A949/0x0056A953; reproduced here with the `nothrow`
-   * form), then placement-constructs a `CFormationInstance` on it with
-   * `commandType` hardcoded to `UNITCOMMAND_None` (the binary's own
-   * `xor edx, edx` before the ctor call). Returns `nullptr` when the
-   * allocation itself fails; the caller (`CFormation::Finalize`, 0x0083843B)
-   * never observes a null return in practice, since it only calls this once
-   * `mBestFormation >= 0`.
+   * Returns `nullptr` when the allocation itself fails; the caller (`CFormation::Finalize`) never observes a null
+   * return in practice, since it only calls this once `mBestFormation >= 0`.
    */
   CFormationInstance* CFormationInstance::Create(
     RRuleGameRules* const rules,
     LuaPlus::LuaState* const state,
-    const gpg::fastvector_n<WeakPtr<IUnit>, 4>& units,
+    const scfa::fastvector_n<WeakPtr<IUnit>, 4>& units,
     const char* const name,
     const SCoordsVec2& coords,
-    const Wm3::Quatf& orientation
+    const moho::math::Quaternionf& orientation
   )
   {
     void* const storage = ::operator new(sizeof(CFormationInstance), std::nothrow);
@@ -2689,23 +2128,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569880 (FUN_00569880, Moho::CFormationInstance::~CFormationInstance)
-   * Address: 0x00569430 (FUN_00569430, `??_GCFormationInstance@Moho@@UAEPAXI@Z`,
-   *   slot 0 of this class's own vtable 0xE18E0C -- `call 0x569880` then the
-   *   conditional `::operator delete`, MSVC's scalar deleting destructor for
-   *   the virtual destructor below.)
-   *
-   * IDA signature:
-   * void __stdcall Moho::CFormationInstance::~CFormationInstance(Moho::CFormationInstance *a1);
-   *
-   * What it does:
-   * Resets the transient formation plan. Everything after that in the binary
-   * is the compiler's own teardown, emitted inline: the script name, both
-   * caches (`sub_56F430` erase-all plus the head free), the slot vector, the
-   * two group vectors (`eh vector destructor iterator` over `sub_56B4D0`)
-   * and the unit vector (`sub_56D3C0` destroy-range plus the heap free) are
-   * destroyed in reverse declaration order, and the trailing broadcaster
-   * unlink belongs to `~IFormationInstance`.
+   * Resets the transient formation plan.
    */
   CFormationInstance::~CFormationInstance()
   {
@@ -2713,11 +2136,7 @@ namespace moho
   }
 
   /**
-   * The three-step slot reset inlined at 0x00569A30 (`SetCoords`),
-   * 0x005694B0 (the constructor tail) and 0x00568AC0 (`CleanupFormation`):
-   * the slot vector back to inline storage (`sub_56F430`-style free plus the
-   * inline rebind), then both caches emptied in place (`sub_56D8E0` subtree
-   * destroy plus the head self-link, the map's `clear()`).
+   * The three-step slot reset inlined (`SetCoords`).
    */
   void CFormationInstance::ClearSlotCaches()
   {
@@ -2727,19 +2146,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00568AC0 (FUN_00568AC0, Moho::CFormationInstance::CleanupFormation)
-   *
-   * IDA signature:
-   * void __usercall Moho::CFormationInstance::CleanupFormation@<eax>(
-   *     Moho::CFormationInstance *this@<eax>);
-   *
-   * What it does:
-   * Resets transient formation-plan state so a fresh plan can be recomputed:
-   * clears the assigned slots and both caches, zeroes the orientation
-   * change, and destroys every group of both layers (each group's destructor
-   * unlinks its leader and frees its unit map -- the per-element
-   * `sub_56EB40` erase plus head free at 0x00568B4A-0x00568B9F) before the
-   * group vectors return to inline storage.
+   * Resets transient formation-plan state so a fresh plan can be recomputed: clears the assigned slots and both caches,
+   * zeroes the orientation change.
    */
   void CFormationInstance::CleanupFormation()
   {
@@ -2755,16 +2163,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A6B0 (FUN_0056A6B0, Moho::CFormationInstance::Update)
-   * Slot: 17
-   *
-   * What it does:
-   * When a plan update is pending, clears the pending flag and runs one
-   * cleanup+rebuild pass: drops dead unit links, resets transient formation
-   * state, and rebuilds the formation plan. `CAiFormationInstance` overrides
-   * this same vtable slot with its own, much larger update pass
-   * (`FUN_0059AE80`), so this base implementation only runs for a bare
-   * `CFormationInstance` (the `CFormation::Finalize` preview instances).
+   * When a plan update is pending, clears the pending flag and runs one cleanup+rebuild pass: drops dead unit links,
+   * resets transient formation state, and rebuilds the formation plan.
    */
   void CFormationInstance::Update()
   {
@@ -2772,9 +2172,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A210 (FUN_0056A210)
-   *
-   * What it does:
    * Returns number of unit links currently held by this formation.
    */
   int CFormationInstance::UnitCount() const
@@ -2783,12 +2180,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569BD0 (FUN_00569BD0)
-   *
-   * IDA signature:
-   * int __stdcall Moho::CFormationInstance::GetLayer(Moho::Unit *unit);
-   *
-   * What it does:
    * Classifies the unit into its formation layer: air-motion blueprints get
    * layer 1, everything else layer 0. The value indexes `mOffsetInfo`.
    */
@@ -2841,8 +2232,9 @@ namespace moho
     &sim_FormationAhead
   );
 
-  /// Engine addition (sim_FormationAhead): the units a few places ahead of a walk over a group's slot map, asked
-  /// for early. It only loads: every value it reads decides nothing but which address to ask for next.
+  /// Added in our engine implementation (sim_FormationAhead): the units a few places ahead of a walk over a
+  /// group's slot map, asked for early. It only loads: every value it reads decides nothing but which address
+  /// to ask for next.
   class CFormationWalkAhead
   {
   public:
@@ -2917,7 +2309,7 @@ namespace moho
     {
       static std::uint64_t sChecked = 0u;
       if ((++sChecked & 0xFFFFu) == 0u) {
-        gpg::Logf("FORMATIONINDEX checked %llu indexed answers", static_cast<unsigned long long>(sChecked));
+        scfa::Logf("FORMATIONINDEX checked %llu indexed answers", static_cast<unsigned long long>(sChecked));
       }
     }
 
@@ -2930,7 +2322,7 @@ namespace moho
     {
       static std::uint32_t sMismatches = 0u;
       if (++sMismatches <= 50u) {
-        gpg::Warnf(
+        scfa::Warnf(
           "FORMATIONINDEX mismatch: %s of entity 0x%08x: index %p, walk %p",
           what,
           static_cast<unsigned>(id),
@@ -3111,12 +2503,8 @@ namespace moho
 #endif
 
   /**
-   * Address: 0x005669A0 (FUN_005669A0, Moho::CFormationInstance::GetOffsetInfo)
-   *
-   * What it does:
-   * Returns the first group of the unit's layer whose unit map holds the
-   * unit's entity id (`std::map::find`, 0x0056AFE0), warning and returning
-   * null when none does.
+   * Returns the first group of the unit's layer whose unit map holds the unit's
+   * entity id (`std::map::find`), warning and returning null when none does.
    */
   SOffsetInfo* CFormationInstance::GetOffsetInfo(
     IUnit* const unit
@@ -3142,7 +2530,7 @@ namespace moho
       if (indexed != nullptr) {
         return indexed;
       }
-      gpg::Warnf("unit %s not part of formation.", unit->GetBlueprint()->mBlueprintId.c_str());
+      scfa::Warnf("unit %s not in this formation.", unit->GetBlueprint()->mBlueprintId.c_str());
       return nullptr;
     }
     for (SOffsetInfo& info : mOffsetInfo[layer]) {
@@ -3154,14 +2542,11 @@ namespace moho
       }
     }
 
-    gpg::Warnf("unit %s not part of formation.", unit->GetBlueprint()->mBlueprintId.c_str());
+    scfa::Warnf("unit %s not in this formation.", unit->GetBlueprint()->mBlueprintId.c_str());
     return nullptr;
   }
 
   /**
-   * Address: 0x00566A30 (FUN_00566A30, Moho::CFormationInstance::ComputeRunScriptOffset)
-   *
-   * What it does:
    * Scales one script-local formation offset by `mScale`, rotates it by the
    * formation orientation when that is non-zero, then multiplies by the
    * slot-span scale `mMaxSize + 2`.
@@ -3171,12 +2556,12 @@ namespace moho
     SCoordsVec2* const dest
   ) const
   {
-    const Wm3::Vec3f scaled{sourceOffset->x * mScale, mScale * 0.0f, sourceOffset->z * mScale};
+    const moho::math::Vector3f scaled{sourceOffset->x * mScale, mScale * 0.0f, sourceOffset->z * mScale};
 
     float rotatedX = scaled.x;
     float rotatedZ = scaled.z;
     if (mOrientation != kZeroQuaternion) {
-      Wm3::Vec3f rotated{};
+      moho::math::Vector3f rotated{};
       (void)MultQuadVec(&rotated, &scaled, &mOrientation);
       rotatedX = rotated.x;
       rotatedZ = rotated.z;
@@ -3189,20 +2574,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x00566B10 (FUN_00566B10, Moho::CFormationInstance::PreRunScript)
-   *
-   * What it does:
-   * Empties `layerUnitsOut` (`sub_56D3C0` destroy-range plus the inline
-   * rebind), then walks `candidateUnits`: every live unit whose layer
-   * matches `layerIndex` is copied into `layerUnitsOut` (the temporary
-   * `WeakPtr<IUnit>` at 0x00566B6A pushed through `sub_56B2F0`/the inline
-   * append and destroyed again) and erased from the shared list
-   * (`sub_5725A0`, the relinking shift, plus the tail unlink); units of a
+   * Empties `layerUnitsOut`, then walks `candidateUnits`: every live unit whose
+   * layer matches `layerIndex` is copied into `layerUnitsOut` and erased from
+   * the shared list (the relinking shift, plus the tail unlink); units of a
    * different layer are left in place.
    */
   void CFormationInstance::PreRunScript(
-    gpg::fastvector_n<WeakPtr<IUnit>, 4>& layerUnitsOut,
-    gpg::fastvector_n<WeakPtr<IUnit>, 4>& candidateUnits,
+    scfa::fastvector_n<WeakPtr<IUnit>, 4>& layerUnitsOut,
+    scfa::fastvector_n<WeakPtr<IUnit>, 4>& candidateUnits,
     const std::int32_t layerIndex
   )
   {
@@ -3220,20 +2599,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x00568820 (FUN_00568820, Moho::CFormationInstance::Setup)
-   *
-   * What it does:
    * Claims this layer's units out of the shared candidate list via
-   * `PreRunScript`, runs the formation script over them via `RunScript`
-   * when any were claimed, then releases the per-layer scratch list (its
-   * destructor: `sub_56D3C0` plus the heap free).
+   * `PreRunScript`, runs the formation script over them via `RunScript` when
+   * any were claimed, then releases the per-layer scratch list.
    */
   void CFormationInstance::Setup(
-    gpg::fastvector_n<WeakPtr<IUnit>, 4>& candidateUnits,
+    scfa::fastvector_n<WeakPtr<IUnit>, 4>& candidateUnits,
     const std::int32_t layerIndex
   )
   {
-    gpg::fastvector_n<WeakPtr<IUnit>, 4> layerUnits{};
+    scfa::fastvector_n<WeakPtr<IUnit>, 4> layerUnits{};
     PreRunScript(layerUnits, candidateUnits, layerIndex);
 
     if (!layerUnits.empty()) {
@@ -3242,17 +2617,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00567300 (FUN_00567300, Moho::CFormationInstance::RunScript)
-   *
-   * ASM-only recovery (no `.c` decompile). See
-   * `decomp/recovery/escalations/FUN_00567300.md` for the stack-frame
-   * decode key, EH funclet table, and call-table evidence this follows.
    * 1010 instructions.
    *
    * What it does (seven phases):
    *  1. Builds a Lua table of unit LuaObjects from `units`.
-   *  2. Calls `Moho::FORMATION_RunScript`; early-exits if it produced no
-   *     slots.
+   * 2. Calls `moho::FORMATION_RunScript`; early-exits if it produced no slots.
    *  3. Computes the mean unit XZ position.
    *  4. Builds one `SFormationRunScriptUnitDesc` per unit: position
    *     relative to the mean, optionally rotated by `mOrientationChange`
@@ -3266,22 +2635,19 @@ namespace moho
    *     offset, category, weight) and sorts them by decreasing squared
    *     distance of the raw slot offset from an anchor the larger group
    *     extent beyond the first slot.
-   *  7. Greedily assigns each sorted candidate's nearest (world-XZ distance)
-   *     still-free category-matching unit, storing one `SUnitOffsetInfo` per
-   *     assignment in the new group's `mUnitOffsets` (`operator[]`,
-   *     0x0056AAF0, at 0x00567E06/0x00567F9A; leader priority counting from
-   *     1), warns on duplicate assignment, calls `RemoveUnit` for anything
-   *     left unassigned, and appends the finished group to
-   *     `mOffsetInfo[layerIndex]` (`push_back`, 0x0056B590).
+   * 7. Greedily assigns each sorted candidate's nearest (world-XZ distance)
+   *    still-free category-matching unit, storing one `SUnitOffsetInfo` per
+   *    assignment in the new group's `mUnitOffsets` (`operator[]`; leader
+   *    priority counting from 1), warns on duplicate assignment, calls
+   *    `RemoveUnit` for anything left unassigned, and appends the finished
+   *    group to `mOffsetInfo[layerIndex]` (`push_back`).
    */
   void CFormationInstance::RunScript(
-    gpg::fastvector_n<WeakPtr<IUnit>, 4>& units,
+    scfa::fastvector_n<WeakPtr<IUnit>, 4>& units,
     const std::int32_t layerIndex
   )
   {
-    // Phase 1 (0x00567364-0x005673B9). The binary does not null-check the
-    // resolved unit -- every caller (Setup, via PreRunScript) guarantees
-    // live units in this list.
+    // Phase 1.
     LuaPlus::LuaObject unitTable;
     unitTable.AssignNewTable(mState, 0, 0);
     std::int32_t unitLuaIndex = 0;
@@ -3292,19 +2658,19 @@ namespace moho
       ++unitLuaIndex;
     }
 
-    // Phase 2 (0x005673BB-0x00567415).
+    // Phase 2.
     SFormationScriptResult scriptResult =
-      FORMATION_RunScript(mState, mGamerules, gpg::StrArg(mScriptName.c_str()), unitTable);
+      FORMATION_RunScript(mState, mGamerules, scfa::StrArg(mScriptName.c_str()), unitTable);
     if (scriptResult.mObjs.empty()) {
       return;
     }
 
-    // Phase 3 (0x00567459-0x00567520): mean unit XZ.
+    // Phase 3: mean unit XZ.
     float meanX = 0.0f;
     float meanZ = 0.0f;
     if (!units.empty()) {
       for (const WeakPtr<IUnit>& link : units) {
-        const Wm3::Vec3f& pos = link.GetObjectPtr()->GetPosition();
+        const moho::math::Vector3f& pos = link.GetObjectPtr()->GetPosition();
         meanX += pos.x;
         meanZ += pos.z;
       }
@@ -3316,26 +2682,24 @@ namespace moho
       meanZ = std::numeric_limits<float>::max();
     }
 
-    // Phase 4 (0x00567526-0x005677CD): per-unit relative descriptors +
-    // group speed. `gpg::fastvector_n<Desc32,16>` is the local's real
-    // binary shape, per the escalation doc's funclet table (0x00BADE3C,
-    // D=0x154). Left un-reserved: the binary never reserves it either,
-    // relying on the 16 inline slots plus `push_back`'s own grow.
-    gpg::fastvector_n<SFormationRunScriptUnitDesc, 16> unitDescs;
+    // Phase 4: per-unit relative descriptors + group speed.
+    // `scfa::fastvector_n<Desc32,16>` is the local's real binary shape, per the
+    // escalation doc's funclet table (D=0x154).
+    scfa::fastvector_n<SFormationRunScriptUnitDesc, 16> unitDescs;
     // The minimum lives in the stack group's `mSpeed`, which the SOffsetInfo
-    // constructor (0x00565AB0) starts at +inf; a speed is taken whenever it
-    // is not greater (0x00567795 / 0x005677B0), so +inf and NaN propagate.
-    float groupSpeed = gpg::pInf;
+    // constructor starts at +inf; a speed is taken whenever it is not greater,
+    // so +inf and NaN propagate.
+    float groupSpeed = scfa::pInf;
     for (WeakPtr<IUnit>& link : units) {
       IUnit* const unit = link.GetObjectPtr();
-      const Wm3::Vec3f& pos = unit->GetPosition();
+      const moho::math::Vector3f& pos = unit->GetPosition();
 
       SFormationRunScriptUnitDesc desc{};
       desc.unit = unit;
-      desc.relative = Wm3::Vec3f{pos.x - meanX, 0.0f, pos.z - meanZ};
+      desc.relative = moho::math::Vector3f{pos.x - meanX, 0.0f, pos.z - meanZ};
       desc.relativeRotated = desc.relative;
       if (scriptResult.mSuccess && mOrientationChange != kZeroQuaternion) {
-        Wm3::Vec3f rotated{};
+        moho::math::Vector3f rotated{};
         (void)MultQuadVec(&rotated, &desc.relative, &mOrientationChange);
         desc.relativeRotated = rotated;
       }
@@ -3351,11 +2715,11 @@ namespace moho
       }
     }
 
-    // Phase 5 (0x005677E4-0x005679D4): slot-table span/mean statistics.
-    float slotMinX = gpg::pInf;
-    float slotMaxX = gpg::nInf;
-    float slotMinZ = gpg::pInf;
-    float slotMaxZ = gpg::nInf;
+    // Phase 5: slot-table span/mean statistics.
+    float slotMinX = scfa::pInf;
+    float slotMaxX = scfa::nInf;
+    float slotMinZ = scfa::pInf;
+    float slotMaxZ = scfa::nInf;
     float slotSumX = 0.0f;
     float slotSumZ = 0.0f;
     for (const SFormationScriptSlot& slot : scriptResult.mObjs) {
@@ -3376,29 +2740,24 @@ namespace moho
     group.mSlotCenter = SCoordsVec2{slotSumX * invSlotCount, slotSumZ * invSlotCount};
     group.mSpeed = groupSpeed;
 
-    // Phase 6 (0x00567A40-0x00567C71): one candidate per script slot,
-    // sorted by decreasing squared distance from an anchor that sits the
-    // larger group extent beyond the first slot along z (0x00567B3C-0x00567BA2):
-    // `anchorDelta` is the slot's raw (unrotated) offset relative to
-    // `(slot0.x, slot0.z + maxExtent)`, so the far slots are claimed first.
-    // `gpg::fastvector_n<Cand72,16>` is the local's real binary shape, per
-    // the escalation doc's funclet table (0x00BADE47, D=0x364); `push_back`'s
-    // grow lane is FUN_0056C940 / FUN_0056E620 / FUN_0056FAB0 / FUN_0056FB90 /
-    // FUN_00573000, cited on FastVector.h's push_back/InsertAt/
-    // GrowInsertDeepCopy/UninitializedCopyForward/CopyBackwardAssign for
-    // this element type.
+    // Phase 6: one candidate per script slot, sorted by decreasing squared
+    // distance from an anchor that sits the larger group extent beyond the
+    // first slot along z: `anchorDelta` is the slot's raw (unrotated) offset
+    // relative to `(slot0.x, slot0.z + maxExtent)`, so the far slots are
+    // claimed first. `scfa::fastvector_n<Cand72,16>` is the local's real binary
+    // shape, per the escalation doc's funclet table (D=0x364).
     const SCoordsVec2& firstSlotOffset = scriptResult.mObjs.front().mOffset;
     const float maxExtent = (group.mExtent.z > group.mExtent.x) ? group.mExtent.z : group.mExtent.x;
-    gpg::fastvector_n<SFormationRunScriptCandidate, 16> candidates;
+    scfa::fastvector_n<SFormationRunScriptCandidate, 16> candidates;
     for (const SFormationScriptSlot& slot : scriptResult.mObjs) {
       SCoordsVec2 rotatedOffset{};
       ComputeRunScriptOffset(&slot.mOffset, &rotatedOffset);
 
       SFormationRunScriptCandidate candidate{};
-      candidate.position = Wm3::Vec3f{rotatedOffset.x, 0.0f, rotatedOffset.z};
+      candidate.position = moho::math::Vector3f{rotatedOffset.x, 0.0f, rotatedOffset.z};
       const float anchorDx = slot.mOffset.x - firstSlotOffset.x;
       const float anchorDz = slot.mOffset.z - (maxExtent + firstSlotOffset.z);
-      candidate.anchorDelta = Wm3::Vec3f{anchorDx, 0.0f, anchorDz};
+      candidate.anchorDelta = moho::math::Vector3f{anchorDx, 0.0f, anchorDz};
       candidate.distanceSq = anchorDx * anchorDx + anchorDz * anchorDz;
       candidate.weight = slot.mWeight;
       candidate.category = slot.mCategory;
@@ -3406,21 +2765,16 @@ namespace moho
     }
     fa::sort(candidates.begin(), candidates.end(), CompareRunScriptCandidateByDistanceSq);
 
-    // Phase 7 (0x00567D97-0x00568280): greedy nearest-unit assignment. The
-    // per-assignment `SUnitOffsetInfo` is the stack value filled at
-    // 0x00567EED-0x00567FA3: the unit, the running priority, the slot
-    // offset, a zero target, an unset (+inf) heading, zero distances and the
-    // script weight.
-    // Distances are measured in world XZ (0x00567C90-0x00567D6E): the slot at
-    // `mean + rotatedOffset - slotCenter`, the unit at `mean + relativeRotated`,
-    // compared as true distances (`sqrt(dz*dz + dx*dx)`, 0x00567D57).
+    // Phase 7: greedy nearest-unit assignment. Distances are measured in world
+    // XZ: the slot at `mean + rotatedOffset - slotCenter`, the unit at
+    // `mean + relativeRotated`.
     std::int32_t leaderPriority = 0;
     for (const SFormationRunScriptCandidate& candidate : candidates) {
       const float slotX = (meanX + candidate.position.x) - group.mSlotCenter.x;
       const float slotZ = (meanZ + candidate.position.z) - group.mSlotCenter.z;
 
       auto bestIt = unitDescs.end();
-      float bestDist = gpg::pInf;
+      float bestDist = scfa::pInf;
       for (auto it = unitDescs.begin(); it != unitDescs.end(); ++it) {
         if (it->unit == nullptr) {
           continue;
@@ -3445,7 +2799,7 @@ namespace moho
       IUnit* const bestUnit = bestIt->unit;
       const EntId entityId = bestUnit->GetEntityId();
       if (group.mUnitOffsets.contains(entityId)) {
-        gpg::Warnf(
+        scfa::Warnf(
           "HASH duplicated on %p in formation %p", static_cast<const void*>(bestUnit), static_cast<const void*>(this)
         );
       }
@@ -3455,8 +2809,8 @@ namespace moho
       info.mUnit.Set(bestUnit);
       info.mLeaderPriority = leaderPriority;
       info.mOffset = SCoordsVec2{candidate.position.x, candidate.position.z};
-      info.mTargetPos = Wm3::Vec3f::ZERO;
-      info.mHeadingAngle = gpg::pInf;
+      info.mTargetPos = moho::math::Vector3f::ZERO;
+      info.mHeadingAngle = scfa::pInf;
       info.mDistToTarget = 0.0f;
       info.mDistFromLeader = 0.0f;
       info.mWeight = candidate.weight;
@@ -3471,8 +2825,8 @@ namespace moho
         continue;
       }
 
-      gpg::Warnf(
-        "Failed to assaign unit %s a slot in the formation %s (units=%d, formation slots=%d)",
+      scfa::Warnf(
+        "Slot assignment failed for unit %s in formation %s - (units=%d, formation slots=%d)",
         desc.unit->GetBlueprint()->mBlueprintId.c_str(),
         mScriptName.c_str(),
         static_cast<int>(units.size()),
@@ -3488,23 +2842,18 @@ namespace moho
   }
 
   /**
-   * Address: 0x00568CA0 (FUN_00568CA0, Moho::CFormationInstance::UpdateFormation)
-   *
-   * What it does:
-   * Snapshots every live, mobile, built, non-destroy-queued unit with a
-   * valid position into a scratch unit set (the temporary `WeakPtr<IUnit>`
-   * push at 0x00568D2C-0x00568D4F), accumulating the units' mean forward
-   * vector and the largest footprint size. Refreshes `mOrientationChange`
-   * from the difference between the formation heading and the mean unit
-   * heading when the two differ by less than 108 degrees. Rebuilds each
-   * layer in turn -- destroys its previous groups (0x00568EE4-0x00568F63)
-   * and calls `Setup` to claim and script the layer's units -- then merges
-   * overlapping groups for `Form*` commands and broadcasts
-   * `FORMATIONSTATUS_FormationUpdated`.
+   * Snapshots every live, mobile, built, non-destroy-queued unit with a valid
+   * position into a scratch unit set, accumulating the units' mean forward
+   * vector and the largest footprint size. Refreshes `mOrientationChange` from
+   * the difference between the formation heading and the mean unit heading when
+   * the two differ by less than 108 degrees. Rebuilds each layer in turn --
+   * destroys its previous groups and calls `Setup` to claim and script the
+   * layer's units -- then merges overlapping groups for `Form*` commands and
+   * broadcasts `FORMATIONSTATUS_FormationUpdated`.
    */
   void CFormationInstance::UpdateFormation()
   {
-    gpg::fastvector_n<WeakPtr<IUnit>, 4> units{};
+    scfa::fastvector_n<WeakPtr<IUnit>, 4> units{};
     float forwardXSum = 0.0f;
     float forwardZSum = 0.0f;
 
@@ -3520,7 +2869,7 @@ namespace moho
 
       units.push_back(WeakPtr<IUnit>(unit));
 
-      const Wm3::Vec3f forward = moho::QuatForwardAxis(unit->GetTransform().orient_);
+      const moho::math::Vector3f forward = moho::QuatForwardAxis(unit->GetTransform().orient_);
       forwardXSum += forward.x;
       forwardZSum += forward.z;
 
@@ -3531,13 +2880,12 @@ namespace moho
                          static_cast<std::int32_t>(blueprint->mFootprint.mSizeZ)) /
           2;
       } else {
-        // 0x00568DC5: the ground path reads the blueprint footprint bytes at
-        // +0xD8/+0xD9 off the IUnit::GetBlueprint result and keeps the larger
-        // one. It never calls the sim-side Unit::GetMaxFootprintSize - the
-        // participants here are IUnit bridges that, on the user side of the
-        // formation preview, are UserUnits with no Entity blueprint, and that
-        // call threw "Attempt to get footprint on nameless entity" out of
-        // every right-click order.
+        // The ground path reads the blueprint footprint bytes
+        // off the IUnit::GetBlueprint result and keeps the larger one. It never
+        // calls the sim-side Unit::GetMaxFootprintSize - the participants here
+        // are IUnit bridges that, on the user side of the formation preview,
+        // are UserUnits with no Entity blueprint, and that call threw "Attempt
+        // to get footprint on nameless entity" out of every right-click order.
         const auto sizeX = static_cast<std::int32_t>(blueprint->mFootprint.mSizeX);
         const auto sizeZ = static_cast<std::int32_t>(blueprint->mFootprint.mSizeZ);
         footprintSize = (sizeX > sizeZ) ? sizeX : sizeZ;
@@ -3576,15 +2924,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569CB0 (FUN_00569CB0, Moho::CFormationInstance::GetFormationPosition)
-   *
-   * What it does:
-   * Refreshes a pending plan, then answers with the unit's own position for
-   * a dead unit, the cached slot for a unit already resolved this plan
-   * (`mFormationPosCache`, `sub_56B7B0`), or otherwise the unit's slot
-   * (`mCoords + mOffset`, plus the dynamic offset when enabled) passed
-   * through `FindSlotFor` and cached (`sub_56B6C0`, the map's `operator[]`).
-   * Units in no group resolve to their own position.
+   * Refreshes a pending plan, then answers with the unit's own position for a
+   * dead unit, the cached slot for a unit already resolved this plan
+   * (`mFormationPosCache`), or otherwise the unit's slot (`mCoords + mOffset`,
+   * plus the dynamic offset when enabled) passed through `FindSlotFor` and
+   * cached (the map's `operator[]`). Units in no group resolve to their own
+   * position.
    */
   SCoordsVec2* CFormationInstance::GetFormationPosition(
     SCoordsVec2* const dest,
@@ -3594,7 +2939,7 @@ namespace moho
   {
     RefreshFormationPlanIfRequested(*this);
 
-    const Wm3::Vec3f& unitPos = unit->GetPosition();
+    const moho::math::Vector3f& unitPos = unit->GetPosition();
     SCoordsVec2 position{unitPos.x, unitPos.z};
     if (unit->IsDead()) {
       *dest = position;
@@ -3636,9 +2981,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569EA0 (FUN_00569EA0, Moho::CFormationInstance::GetAdjustedFormationPosition)
-   *
-   * What it does:
    * Converts the unit's formation position to its footprint-origin cell
    * (`fistp`, round to nearest); a null or dead unit yields cell (0, 0).
    */
@@ -3666,15 +3008,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569F70 (FUN_00569F70, Moho::CFormationInstance::GetOffsetPosition)
-   *
-   * What it does:
-   * Refreshes a pending plan, then answers with the unit's own position for
-   * a dead unit or a unit in no group, the cached value for a unit already
-   * resolved this plan (`mOffsetPosCache`, `sub_56B7B0`), or otherwise the
-   * raw slot `mCoords + mOffset` (plus the dynamic offset when enabled) for
-   * a mobile unit and its own position for an immobile one, cached through
-   * the map's `operator[]` (`sub_56B6C0`).
+   * Refreshes a pending plan, then answers with the unit's own position for a
+   * dead unit or a unit in no group, the cached value for a unit already
+   * resolved this plan (`mOffsetPosCache`), or otherwise the raw slot
+   * `mCoords + mOffset` (plus the dynamic offset when enabled) for a mobile
+   * unit and its own position for an immobile one, cached through the map's
+   * `operator[]`.
    */
   SCoordsVec2* CFormationInstance::GetOffsetPosition(
     SCoordsVec2* const dest,
@@ -3684,7 +3023,7 @@ namespace moho
   {
     RefreshFormationPlanIfRequested(*this);
 
-    const Wm3::Vec3f& unitPos = unit->GetPosition();
+    const moho::math::Vector3f& unitPos = unit->GetPosition();
     SCoordsVec2 position{unitPos.x, unitPos.z};
     if (unit->IsDead()) {
       *dest = position;
@@ -3719,26 +3058,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A150 (FUN_0056A150, Moho::CFormationInstance::GetTargetPosition)
-   *
-   * What it does:
    * Zero for a null or dead unit; otherwise the unit's smoothed
    * `SUnitOffsetInfo::mTargetPos`, falling back to the unit's own position
    * while that is still zero or the unit has no slot in `info`.
    */
-  Wm3::Vec3f* CFormationInstance::GetTargetPosition(
-    Wm3::Vec3f* const out,
+  moho::math::Vector3f* CFormationInstance::GetTargetPosition(
+    moho::math::Vector3f* const out,
     IUnit* const unit,
     SOffsetInfo* info
   )
   {
     if (unit == nullptr || unit->IsDead()) {
-      *out = Wm3::Vec3f::ZERO;
+      *out = moho::math::Vector3f::ZERO;
       return out;
     }
 
     const SUnitOffsetInfo* const unitInfo = info != nullptr ? UnitSlotIn(*this, info, unit->GetEntityId()) : nullptr;
-    if (unitInfo == nullptr || unitInfo->mTargetPos == Wm3::Vec3f::ZERO) {
+    if (unitInfo == nullptr || unitInfo->mTargetPos == moho::math::Vector3f::ZERO) {
       *out = unit->GetPosition();
     } else {
       *out = unitInfo->mTargetPos;
@@ -3747,13 +3083,9 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A220 (FUN_0056A220, Moho::CFormationInstance::AddUnit)
-   *
-   * What it does:
-   * For a live unit: prunes dead links (`RemoveDeadUnits`, which also
-   * reports whether the unit is already listed) and either warns about the
-   * duplicate or appends a fresh link (the temporary `WeakPtr<IUnit>` at
-   * 0x0056A26A pushed and destroyed) and flags the plan for a rebuild.
+   * For a live unit: prunes dead links (`RemoveDeadUnits`, which also reports
+   * whether the unit is already listed) and either warns about the duplicate or
+   * appends a fresh link and flags the plan for a rebuild.
    */
   void CFormationInstance::AddUnit(
     IUnit* const unit
@@ -3764,7 +3096,7 @@ namespace moho
     }
 
     if (RemoveDeadUnits(unit)) {
-      gpg::Warnf(
+      scfa::Warnf(
         "Attempted to re-add existing unit (%p - %s) to formation (%p)",
         static_cast<const void*>(unit),
         unit->GetBlueprint()->mBlueprintId.c_str(),
@@ -3788,15 +3120,6 @@ namespace moho
     mPlanUpdate = 1u;
   }
 
-  /**
-   * Address: 0x0056A300 (FUN_0056A300, Moho::CFormationInstance::RemoveUnit)
-   *
-   * What it does:
-   * Erases the unit from the first group of its layer that holds it
-   * (`sub_56AC60`, the map's `erase(iterator)`), dropping that group's
-   * cached leader when it was this unit, then erases the unit's link from
-   * `mUnits` (`sub_5725A0` shift plus the tail unlink).
-   */
   void CFormationInstance::RemoveUnit(
     IUnit* const unit
   )
@@ -3833,9 +3156,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A440 (FUN_0056A440, Moho::CFormationInstance::Contains)
-   *
-   * What it does:
    * True when a group of the unit's layer holds its entity id, or -- with
    * `checkAll` -- when `mUnits` links it.
    */
@@ -3905,12 +3225,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x005691E0 (FUN_005691E0, Moho::CFormationInstance::RemoveDeadUnits)
-   *
-   * What it does:
    * Walks `mUnits`, erasing every null, dead or destroy-queued link in place
-   * (`sub_5725A0` shift plus the tail unlink) and noting whether
-   * `checkForUnit` was met among the survivors.
+   * and noting whether `checkForUnit` was met among the survivors.
    */
   bool CFormationInstance::RemoveDeadUnits(
     IUnit* const checkForUnit
@@ -3936,28 +3252,22 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569B60 (FUN_00569B60, Moho::CFormationInstance::GetForwardVector)
-   *
-   * What it does:
    * The formation forward vector for a placed unit, zero otherwise.
    */
-  Wm3::Vec3f* CFormationInstance::GetForwardVector(
-    Wm3::Vec3f* const out,
+  moho::math::Vector3f* CFormationInstance::GetForwardVector(
+    moho::math::Vector3f* const out,
     IUnit* const unit
   ) const
   {
     if (Contains(unit, false)) {
       *out = mForwardVector;
     } else {
-      *out = Wm3::Vec3f::ZERO;
+      *out = moho::math::Vector3f::ZERO;
     }
     return out;
   }
 
   /**
-   * Address: 0x00569C20 (FUN_00569C20, Moho::CFormationInstance::IsInFormation)
-   *
-   * What it does:
    * For a live, placed unit: its group's `mInFormation` flag (true when the
    * group lookup fails). Otherwise: whether every group of both layers is
    * in formation.
@@ -3984,9 +3294,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569BF0 (FUN_00569BF0)
-   *
-   * What it does:
    * Returns true when current command type is one of the formation commands.
    */
   bool CFormationInstance::CommandIsForm() const
@@ -4004,11 +3311,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A4F0 (FUN_0056A4F0, Moho::CFormationInstance::SetScale)
-   *
-   * What it does:
-   * Stores a changed scale (the `ucomiss`/`lahf` pair at 0x0056A4FE is a
-   * plain `!=`) and requests a plan rebuild.
+   * Stores a changed scale and requests a plan rebuild.
    */
   void CFormationInstance::SetScale(
     const float scale
@@ -4021,15 +3324,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A520 (FUN_0056A520, Moho::CFormationInstance::SetOrientation)
-   *
-   * What it does:
    * Stores a changed orientation, derives the forward vector from it (zero
    * for a zero orientation or a plain `Move` command) and requests a plan
    * rebuild.
    */
   void CFormationInstance::SetOrientation(
-    const Wm3::Quatf& orientation
+    const moho::math::Quaternionf& orientation
   )
   {
     if (orientation == mOrientation) {
@@ -4038,7 +3338,7 @@ namespace moho
 
     mOrientation = orientation;
     if (mOrientation == kZeroQuaternion || mCommandType == EUnitCommandType::UNITCOMMAND_Move) {
-      mForwardVector = Wm3::Vec3f::ZERO;
+      mForwardVector = moho::math::Vector3f::ZERO;
     } else {
       mForwardVector = moho::QuatForwardAxis(mOrientation);
     }
@@ -4046,13 +3346,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A680 (FUN_0056A680)
-   *
-   * What it does:
    * Copies the current orientation into `outOrientation`.
    */
-  Wm3::Quatf* CFormationInstance::GetOrientation(
-    Wm3::Quatf* const outOrientation
+  moho::math::Quaternionf* CFormationInstance::GetOrientation(
+    moho::math::Quaternionf* const outOrientation
   ) const
   {
     *outOrientation = mOrientation;
@@ -4060,9 +3357,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00569A00 (FUN_00569A00)
-   *
-   * What it does:
    * Returns the active command type for this formation.
    */
   EUnitCommandType CFormationInstance::GetCommandType() const
@@ -4071,10 +3365,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x0059A790 (FUN_0059A790, Moho::CAiFormationInstance::GetDistFromLeader)
-   *
-   * What it does:
-   * The unit's `SUnitOffsetInfo::mDistFromLeader` (node +0x38), zero when
+   * The unit's `SUnitOffsetInfo::mDistFromLeader`, zero when
    * `info` is null or has no slot for the unit.
    */
   float CAiFormationInstance::GetDistFromLeader(
@@ -4091,9 +3382,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0059A7D0 (FUN_0059A7D0, Moho::CAiFormationInstance::GetPriority)
-   *
-   * What it does:
    * Priority 1 for a unit that is guarding something, has no group or no
    * slot, or a non-positive weight; otherwise `10 * (int)mWeight`, floored
    * at 1.
@@ -4128,9 +3416,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0059A620 (FUN_0059A620, Moho::CAiFormationInstance::CalcFormationSpeed)
-   *
-   * What it does:
    * For `Form*` commands only: zero when the unit's leader is neither placed
    * nor mobile, when the unit's navigator ignores the formation, or when no
    * group is given. Otherwise the group's `mSpeed`, with `*speedScaleOut`
@@ -4167,7 +3452,7 @@ namespace moho
       if (const SUnitOffsetInfo* const unitInfo = UnitSlotIn(*this, info, unit->GetEntityId())) {
         const float distFactor = (unit->GetBlueprint()->Air.CanFly != 0u) ? 1.5f : 4.0f;
         float delta = (unitInfo->mDistToTarget - info->mAvgDistToTarget) * distFactor;
-        if (!(20.0f > delta)) { // 0x0059A747: NaN clamps to 20
+        if (!(20.0f > delta)) {
           delta = 20.0f;
         }
         if (delta < -5.0f) {
@@ -4181,9 +3466,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0059A870 (FUN_0059A870, Moho::CAiFormationInstance::GetLeader)
-   *
-   * What it does:
    * For guard commands, the unit the queried unit is guarding. Otherwise
    * null without a group or for a dead unit, else the group's leader --
    * with an air group following the first overlapping ground group's
@@ -4206,9 +3488,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0059AE80 (FUN_0059AE80, Moho::CAiFormationInstance::Update)
-   *
-   * What it does:
    * Refreshes a pending plan, then for `Form*`/guard formations with units
    * drives every group of both layers:
    *  - resolves the group's driving leader (`GetOffsetInfoLeader`) and the
@@ -4239,15 +3518,62 @@ namespace moho
    */
   void CAiFormationInstance::Update()
   {
-    RefreshFormationPlanIfRequested(*this);
+    RefreshPlanForUpdate();
+    UpdateGroups(nullptr);
+  }
 
+  void CAiFormationInstance::RefreshPlanForUpdate()
+  {
+    RefreshFormationPlanIfRequested(*this);
+  }
+
+  void CAiFormationInstance::BroadcastHeldAtGoal(
+    const std::uint32_t count
+  )
+  {
+    for (std::uint32_t event = 0; event < count; ++event) {
+      BroadcastEvent(FORMATIONSTATUS_FormationAtGoal);
+    }
+  }
+
+  void CAiFormationInstance::CollectLeaderGoals(
+    std::vector<moho::math::Vector3f>& goals
+  )
+  {
+    goals.clear();
+    if (!CommandIsForm() || UnitCount() == 0) {
+      return;
+    }
+    // The walk and the tests UpdateGroups makes before it asks; none of them reads what an update writes.
+    for (std::int32_t layer = 0; layer < kFormationLayerCount; ++layer) {
+      for (SOffsetInfo& group : mOffsetInfo[layer]) {
+        moho::math::Vector3f goal = moho::math::Vector3f::ZERO;
+        Unit* const leader = GetOffsetInfoLeader(layer, *this, group);
+        if (
+          leader != nullptr && !group.mUnitOffsets.empty() && mCommandType != EUnitCommandType::UNITCOMMAND_Guard &&
+          !leader->GetBlueprint()->Air.CanFly && leader->IsUnit()->AiNavigator->GetStatus() == AINAVSTATUS_Steering
+        ) {
+          goal = leader->IsUnit()->AiNavigator->GetCurrentTargetPos();
+        }
+        goals.push_back(goal);
+      }
+    }
+  }
+
+  void CAiFormationInstance::UpdateGroups(
+    std::uint32_t* const heldAtGoal,
+    const moho::math::Vector3f* const leaderGoals
+  )
+  {
     if (!CommandIsForm() || UnitCount() == 0) {
       return;
     }
 
     const STIMap* const mapData = mSim->mMapData;
+    std::size_t nextGroup = 0u; // sim_ParallelFormations: the group's entry in leaderGoals
     for (std::int32_t layer = 0; layer < kFormationLayerCount; ++layer) {
       for (SOffsetInfo& group : mOffsetInfo[layer]) {
+        const std::size_t groupIndex = nextGroup++;
         Unit* const leader = GetOffsetInfoLeader(layer, *this, group);
         if (leader == nullptr) {
           continue;
@@ -4259,12 +3585,12 @@ namespace moho
           continue;
         }
 
-        float minDistToTarget = mCommandType == EUnitCommandType::UNITCOMMAND_Guard ? 0.0f : gpg::pInf;
+        float minDistToTarget = mCommandType == EUnitCommandType::UNITCOMMAND_Guard ? 0.0f : scfa::pInf;
         float maxDistToTarget = 0.0f;
 
-        // The leader's goal (0x0059AEF6-0x0059B033, air tail at 0x0059B5B7).
+        // The leader's goal.
         const RUnitBlueprint* const leaderBlueprint = leader->GetBlueprint();
-        Wm3::Vec3f leaderGoal = leader->GetPosition();
+        moho::math::Vector3f leaderGoal = leader->GetPosition();
         if (mCommandType == EUnitCommandType::UNITCOMMAND_Guard) {
           leaderGoal = leader->GetPosition();
         } else if (leaderBlueprint->Air.CanFly) {
@@ -4278,17 +3604,19 @@ namespace moho
             leaderBlueprint->mFootprint.mSizeZ
           );
         } else if (leader->IsUnit()->AiNavigator->GetStatus() == AINAVSTATUS_Steering) {
-          leaderGoal = leader->IsUnit()->AiNavigator->GetCurrentTargetPos();
+          // sim_ParallelFormations: the path navigator's answer feeds the sim checksum, so the sim thread asked first.
+          leaderGoal =
+            leaderGoals != nullptr ? leaderGoals[groupIndex] : leader->IsUnit()->AiNavigator->GetCurrentTargetPos();
         }
 
         // Look-ahead from the leader towards its goal, at most 20 long.
-        const Wm3::Vec3f& leaderPos = leader->GetPosition();
-        Wm3::Vec3f lookAhead{leaderGoal.x - leaderPos.x, 0.0f, leaderGoal.z - leaderPos.z};
+        const moho::math::Vector3f& leaderPos = leader->GetPosition();
+        moho::math::Vector3f lookAhead{leaderGoal.x - leaderPos.x, 0.0f, leaderGoal.z - leaderPos.z};
         const float goalDistance = std::sqrt(lookAhead.z * lookAhead.z + lookAhead.x * lookAhead.x);
         if (goalDistance > 0.0f) {
           const float clamped = goalDistance < 20.0f ? goalDistance : 20.0f;
           const float invDistance = 1.0f / goalDistance;
-          lookAhead = Wm3::Vec3f{
+          lookAhead = moho::math::Vector3f{
             clamped * (lookAhead.x * invDistance), (invDistance * 0.0f) * clamped, (lookAhead.z * invDistance) * clamped
           };
         }
@@ -4352,7 +3680,7 @@ namespace moho
         float groupHeadingError = 0.0f;
 #endif
 
-        // Per-unit targets and distances (0x0059B1DE-0x0059B5A3).
+        // Per-unit targets and distances.
 #if SCFA_ARCH_64BIT
         CFormationWalkAhead aheadTargets(group.mUnitOffsets);
 #endif
@@ -4390,10 +3718,10 @@ namespace moho
             if (leaderOffSlot || mCommandType == EUnitCommandType::UNITCOMMAND_Guard) {
               SCoordsVec2 offsetPos{};
               GetOffsetPosition(&offsetPos, unit, &group);
-              Wm3::Vec3f relative{offsetPos.x - groupCenter.x, 0.0f, offsetPos.z - groupCenter.z};
+              moho::math::Vector3f relative{offsetPos.x - groupCenter.x, 0.0f, offsetPos.z - groupCenter.z};
 
               float heading = 0.0f;
-              if (unitInfo.mHeadingAngle != gpg::pInf) {
+              if (unitInfo.mHeadingAngle != scfa::pInf) {
 #if SCFA_ARCH_64BIT
                 if (!hoistGroupTerms || !groupHeadingErrorKnown) {
                   groupHeadingError =
@@ -4409,19 +3737,19 @@ namespace moho
                 heading = (1.0f - blend) * headingError + unitInfo.mHeadingAngle * blend;
               }
 
-              const Wm3::Quatf correction = YawQuaternion(heading);
-              Wm3::Vec3f rotated{};
+              const moho::math::Quaternionf correction = YawQuaternion(heading);
+              moho::math::Vector3f rotated{};
               (void)MultQuadVec(&rotated, &relative, &correction);
-              relative = Wm3::Vec3f{rotated.x, 0.0f, rotated.z};
+              relative = moho::math::Vector3f{rotated.x, 0.0f, rotated.z};
 
-              const Wm3::Vec3f& lp = leader->GetPosition();
-              const Wm3::Vec3f goal{
+              const moho::math::Vector3f& lp = leader->GetPosition();
+              const moho::math::Vector3f goal{
                 (lp.x + relative.x) + lookAhead.x, lp.y + lookAhead.y, (lp.z + relative.z) + lookAhead.z
               };
               target = SCoordsVec2{goal.x, goal.z};
 
-              if (unitInfo.mTargetPos != Wm3::Vec3f::ZERO) {
-                unitInfo.mTargetPos = Wm3::Vec3f{
+              if (unitInfo.mTargetPos != moho::math::Vector3f::ZERO) {
+                unitInfo.mTargetPos = moho::math::Vector3f{
                   goal.x * 0.1f + unitInfo.mTargetPos.x * 0.89999998f,
                   goal.y * 0.1f + unitInfo.mTargetPos.y * 0.89999998f,
                   goal.z * 0.1f + unitInfo.mTargetPos.z * 0.89999998f,
@@ -4433,7 +3761,7 @@ namespace moho
             } else {
               SOCellPos cell{};
               GetAdjustedFormationPosition(&cell, unit, &group);
-              const Wm3::Vec3f world = COORDS_ToWorldPos(
+              const moho::math::Vector3f world = COORDS_ToWorldPos(
                 mapData,
                 cell,
                 static_cast<ELayer>(blueprint->mFootprint.mOccupancyCaps),
@@ -4442,11 +3770,11 @@ namespace moho
               );
               unitInfo.mTargetPos = world;
               target = SCoordsVec2{world.x, world.z};
-              unitInfo.mHeadingAngle = gpg::pInf;
+              unitInfo.mHeadingAngle = scfa::pInf;
             }
           }
 
-          const Wm3::Vec3f& unitPos = unit->GetPosition();
+          const moho::math::Vector3f& unitPos = unit->GetPosition();
           const float distToTarget = std::sqrt(
             (unitPos.x - target.x) * (unitPos.x - target.x) + (unitPos.z - target.z) * (unitPos.z - target.z)
           );
@@ -4460,8 +3788,8 @@ namespace moho
 
           SCoordsVec2 offsetPos{};
           GetOffsetPosition(&offsetPos, unit, &group);
-          // 0x0059B940..0x0059B961: x87 under 24-bit precision control, so
-          // every step rounds like float arithmetic.
+          // X87 under 24-bit precision control, so every step rounds like float
+          // arithmetic.
           const float dx = groupCenter.x - offsetPos.x;
           const float dz = groupCenter.z - offsetPos.z;
           unitInfo.mDistFromLeader = std::sqrt(dx * dx + dz * dz);
@@ -4469,7 +3797,7 @@ namespace moho
 
         group.mAvgDistToTarget = (maxDistToTarget + minDistToTarget) * 0.5f;
 
-        // Arrival check (0x0059B5FD-0x0059B7A5).
+        // Arrival check.
         Unit* const groupLeader = group.GetLeader();
         const bool alwaysTopSpeed = groupLeader->IsUnit()->UnitMotion->mAlwaysUseTopSpeed;
         float arrivalThreshold = static_cast<float>(mMaxSize) * 2.0f;
@@ -4508,7 +3836,7 @@ namespace moho
           SCoordsVec2 formationPos{};
           GetFormationPosition(&formationPos, unit, &group);
           (void)mapData->mHeightField->GetElevation(formationPos.x, formationPos.z);
-          const Wm3::Vec3f& unitPos = unit->GetPosition();
+          const moho::math::Vector3f& unitPos = unit->GetPosition();
           const float distance = std::sqrt(
             (unitPos.z - formationPos.z) * (unitPos.z - formationPos.z) +
             (unitPos.x - formationPos.x) * (unitPos.x - formationPos.x)
@@ -4525,8 +3853,8 @@ namespace moho
             continue;
           }
 
-          if (mForwardVector != Wm3::Vec3f::ZERO) {
-            const Wm3::Quatf& q = unit->GetTransform().orient_;
+          if (mForwardVector != moho::math::Vector3f::ZERO) {
+            const moho::math::Quaternionf& q = unit->GetTransform().orient_;
             const float facing = mForwardVector.z * (1.0f - (q.y * q.y + q.x * q.x) * 2.0f) +
               mForwardVector.y * ((q.z * q.y - q.w * q.x) * 2.0f) + ((q.w * q.y + q.z * q.x) * 2.0f) * mForwardVector.x;
             if (facing < 0.94999999f) {
@@ -4536,8 +3864,9 @@ namespace moho
           }
         }
 
-        // Engine addition, flow-field pathing (NavRangeStop.h): a formation whose units mostly reached their
-        // slots for a few seconds counts as arrived, so a crowd stops instead of circling slots it cannot all take.
+        // Added in our engine implementation, flow-field pathing (NavRangeStop.h): a formation whose units mostly
+        // reached their slots for a few seconds counts as arrived, so a crowd stops instead of circling slots it
+        // cannot all take.
         if (!inFormation && SCFA_IsSimFixActive(EScfaSimFix::FlowFieldPathing)) {
           int checked = 0;
           int nearCount = 0;
@@ -4560,7 +3889,7 @@ namespace moho
             }
             SCoordsVec2 formationPos{};
             GetFormationPosition(&formationPos, unit, &group);
-            const Wm3::Vec3f& unitPos = unit->GetPosition();
+            const moho::math::Vector3f& unitPos = unit->GetPosition();
             const float dx = unitPos.x - formationPos.x;
             const float dz = unitPos.z - formationPos.z;
             const float reach = arrivalThreshold * 2.0f;
@@ -4580,16 +3909,17 @@ namespace moho
 
         if (inFormation) {
           group.mInFormation = true;
-          BroadcastEvent(FORMATIONSTATUS_FormationAtGoal);
+          if (heldAtGoal != nullptr) {
+            ++*heldAtGoal; // sim_ParallelFormations: broadcast by the caller, in formation order
+          } else {
+            BroadcastEvent(FORMATIONSTATUS_FormationAtGoal);
+          }
         }
       }
     }
   }
 
   /**
-   * Address: 0x0059AA20 (FUN_0059AA20, Moho::CAiFormationInstance::FindSlotFor)
-   *
-   * What it does:
    * Hands `pos` straight back for units that cannot take a grid slot (no
    * runtime unit, dead, no command queue, guard formations, a scale below
    * one, or the air layer). Otherwise reserves `pos` itself when it is free
@@ -4652,16 +3982,13 @@ namespace moho
       return dest;
     }
 
-    const Wm3::Vec3f& unitPos = unit->GetPosition();
+    const moho::math::Vector3f& unitPos = unit->GetPosition();
     dest->x = unitPos.x;
     dest->z = unitPos.z;
     return dest;
   }
 
   /**
-   * Address: 0x0059A570 (FUN_0059A570, Moho::CAiFormationInstance::PosIsFree)
-   *
-   * What it does:
    * True when no assigned slot of `layer` lies within `max(slot size, size)`
    * of `position` on both axes.
    */
@@ -4691,76 +4018,54 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_SUnitOffsetInfoTypeInfo_12dfcf,
   moho::preregister_SUnitOffsetInfoTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_SAssignedLocInfoTypeInfo_12dfcf,
   moho::preregister_SAssignedLocInfoTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_IFormationInstanceTypeInfo_12dfcf,
   moho::preregister_IFormationInstanceTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_RMapType_EntId_SUnitOffsetInfo_12dfcf,
   moho::preregister_RMapType_EntId_SUnitOffsetInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_RBroadcasterRType_EFormationdStatus_12dfcf,
   moho::preregister_RBroadcasterRType_EFormationdStatus
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_RListenerRType_EFormationdStatus_12dfcf,
   moho::preregister_RListenerRType_EFormationdStatus
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_RMapType_EntId_SCoordsVec2_12dfcf,
   moho::preregister_RMapType_EntId_SCoordsVec2
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAiFormationInstance>`, vtable 0x00E1B51C.
-   *
-   * Address: 0x00BCC150 (FUN_00BCC150 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF67A0 (FUN_00BF67A0 -- the global's destructor.)
-   * Address: 0x0059BF40 (FUN_0059BF40 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x0059BF70 (FUN_0059BF70 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x0059C820 (FUN_0059C820 -- `Init`.)
-   * Address: 0x0059BEE0 (FUN_0059BEE0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0059BEF0 (FUN_0059BEF0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAiFormationInstanceSerializer : gpg::SerSaveLoadHelper<CAiFormationInstance>
+  struct CAiFormationInstanceSerializer : scfa::SerSaveLoadHelper<CAiFormationInstance>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AE424 -- process-global `CAiFormationInstanceSerializer` singleton.
   moho::CAiFormationInstanceSerializer gCAiFormationInstanceSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CFormationInstance>`, vtable 0x00E19134.
-   *
-   * Address: 0x00BCAC40 (FUN_00BCAC40 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF5AA0 (FUN_00BF5AA0 -- the global's destructor.)
-   * Address: 0x0056CA10 (FUN_0056CA10 -- `Init`.)
-   * Address: 0x0056A860 (FUN_0056A860 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0056A870 (FUN_0056A870 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CFormationInstanceSerializer : gpg::SerSaveLoadHelper<CFormationInstance>
+  struct CFormationInstanceSerializer : scfa::SerSaveLoadHelper<CFormationInstance>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AD2EC -- process-global `CFormationInstanceSerializer` singleton.
   moho::CFormationInstanceSerializer gCFormationInstanceSerializer;
 } // namespace

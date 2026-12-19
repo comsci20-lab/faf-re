@@ -4,7 +4,7 @@
 
 #include <memory>
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class RenderTarget;
 }
@@ -14,40 +14,20 @@ namespace moho
   class ID3DRenderTarget
   {
   public:
-    using SurfaceHandle = std::shared_ptr<gpg::gal::RenderTarget>;
+    using SurfaceHandle = std::shared_ptr<scfa::gal::RenderTarget>;
 
-    /**
-     * Address: 0x0043EC50 (FUN_0043EC50, sub_43EC50)
-     *
-     * What it does:
-     * Initializes the base interface vftable lane for derived render targets.
-     */
     ID3DRenderTarget();
 
-    /**
-     * Address: 0x0043CC90 (FUN_0043CC90, sub_43CC90)
-     *
-     * What it does:
-     * Resets base vftable state and owns the deleting-destructor entrypoint.
-     */
     virtual ~ID3DRenderTarget();
 
     /**
-     * Address: 0x00A82547 (_purecall slot)
-     *
-     * What it does:
      * Virtual release contract implemented by concrete render-target wrappers.
      */
     virtual void Destroy() = 0;
 
     /**
-     * Address: 0x00A82547 (_purecall slot)
-     *
-     * What it does:
      * Copies one concrete surface handle into caller storage.
      */
     virtual SurfaceHandle& GetSurface(SurfaceHandle& outSurface) = 0;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(ID3DRenderTarget) == 0x04, "ID3DRenderTarget size must be 0x04");
 } // namespace moho

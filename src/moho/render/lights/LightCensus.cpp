@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 
 namespace moho::lights
@@ -80,15 +80,15 @@ namespace moho::lights
       return a->count > b->count;
     });
 
-    gpg::Logf("DynLights census: %u distinct entries, totals follow", static_cast<unsigned>(sorted.size()));
+    scfa::Logf("DynLights census: %u distinct entries, totals follow", static_cast<unsigned>(sorted.size()));
     for (const auto& t : totals) {
-      gpg::Logf("DynLights census total: %s = %llu", t.first.c_str(), static_cast<unsigned long long>(t.second));
+      scfa::Logf("DynLights census total: %s = %llu", t.first.c_str(), static_cast<unsigned long long>(t.second));
     }
     const std::size_t shown = std::min<std::size_t>(sorted.size(), 400);
     for (std::size_t i = 0; i < shown; ++i) {
       const Record& r = *sorted[i];
       if (r.haveColour) {
-        gpg::Logf(
+        scfa::Logf(
           "DynLights census: %s | %s | n=%llu size=%.2f | peak=%.2f bright=%.3f alpha=%.2f hue=(%.2f %.2f %.2f) | %s",
           r.kind.c_str(),
           r.result.c_str(),
@@ -103,7 +103,7 @@ namespace moho::lights
           r.key.c_str()
         );
       } else {
-        gpg::Logf(
+        scfa::Logf(
           "DynLights census: %s | %s | n=%llu size=%.2f | %s",
           r.kind.c_str(),
           r.result.c_str(),
@@ -113,7 +113,7 @@ namespace moho::lights
         );
       }
     }
-    gpg::Logf("DynLights census: end of table");
+    scfa::Logf("DynLights census: end of table");
   }
 
   void CensusFrame()

@@ -40,8 +40,7 @@ namespace moho::shadowfilter
   };
 
   // `tileAware`: the lookup reads the shadow texture through the effect layer's tile helpers (tex2Dtile, tex2Dtilesize,
-  // tex2Dtileload of gpg/gal/effects/ModernHlsl.cpp: Direct3D 12 and Vulkan), so that on a cascade atlas its taps are
-  // in the texels of the tile that holds the lookup. Otherwise (Direct3D 11) the texture is the whole-view map.
+  // tex2Dtileload of scfa/gal/effects/ModernHlsl.cpp: Direct3D 12 and Vulkan).
   PatchResult PatchMeshEffect(std::string& source, bool tileAware);
   PatchResult PatchTerrainEffect(std::string& source, bool tileAware);
 

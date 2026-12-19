@@ -11,11 +11,11 @@ namespace moho
   struct SEfxCurve;
 
   /**
-   * Engine addition (dedicated-server plan WP9.1): every effect operation the sim performs ends in one of these entry
-   * points (research WPR.9: the effect manager's creating methods, `DestroyEffect`, and the `IEffect` setters). A hook
-   * set here sees each one as it happens; it is null in the game, where the call costs one load and a branch and
-   * changes nothing the sim computes. Headless's `--effect-ops` counts them per beat and `--effect-record` encodes
-   * them as the server's replication would send them.
+   * Added in our engine implementation (dedicated-server plan WP9.1): every effect operation the sim performs ends in
+   * one of these entry points (research WPR.9: the effect manager's creating methods, `DestroyEffect`, and the
+   * `IEffect` setters). A hook set here sees each one as it happens; it is null in the game, where the call costs one
+   * load and a branch and changes nothing the sim computes. Headless's `--effect-ops` counts them per beat and
+   * `--effect-record` encodes them as the server's replication would send them.
    */
   enum class EEffectOp : std::uint8_t
   {

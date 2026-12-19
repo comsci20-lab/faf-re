@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-// Engine addition, server mode: see BeatClock.h.
+// Added in our engine implementation, server mode: see BeatClock.h.
 
 namespace scfa::remote::client
 {

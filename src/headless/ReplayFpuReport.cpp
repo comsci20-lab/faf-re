@@ -34,12 +34,12 @@
 #include <utility>
 #include <vector>
 
-// Engine addition, server mode: see ReplayFpuReport.h. Windows suspends each thread and reads
-// its context; Linux (plan WPL.9) sends each thread a real-time signal and reads the x87
-// control word and MXCSR the kernel saved in the signal frame (the handler's own registers
-// are reset, the interrupted thread's are in ucontext's fpregs), or on ARM64 (Android) the
-// FPCR in the frame's FPSIMD record; macOS suspends each thread through Mach and reads its FPCR
-// from the thread's NEON state, as Windows reads its context.
+// Added in our engine implementation, server mode: see ReplayFpuReport.h. Windows suspends each
+// thread and reads its context; Linux (plan WPL.9) sends each thread a real-time signal and
+// reads the x87 control word and MXCSR the kernel saved in the signal frame (the handler's own
+// registers are reset, the interrupted thread's are in ucontext's fpregs), or on ARM64
+// (Android) the FPCR in the frame's FPSIMD record; macOS suspends each thread through Mach and
+// reads its FPCR from the thread's NEON state, as Windows reads its context.
 
 #if SCFA_PLATFORM_LINUX // real-time signals, tgkill, /proc/self/task
 namespace scfa::headless

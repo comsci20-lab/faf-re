@@ -6,12 +6,13 @@
 // 2 KB or more are left, and takes the rest through the buffer. Real sockets on 127.0.0.1: the game's end connects,
 // and the launcher's end is the one the listener accepts.
 
-#include "gpg/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryReader.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/Common.h"
 #include "moho/net/ECmdStreamOp.h"
 #include "moho/net/INetTCPServer.h"
 #include "moho/net/INetTCPSocket.h"
+#include "moho/net/LauncherLink.h"
 #include "moho/net/NetConstants.h"
 
 #include <gtest/gtest.h>
@@ -80,7 +81,7 @@ namespace
       const std::string_view sent
     )
     {
-      gpg::BinaryReader reader(game.get());
+      scfa::BinaryReader reader(game.get());
       try {
         const fa::string received = moho::NET_ReadLengthPrefixedArgPayload(reader);
         if (received.view() != sent) {
@@ -88,7 +89,7 @@ namespace
             << received.size() << " bytes arrived for " << sent.size() << ", not the ones sent";
         }
         return ::testing::AssertionSuccess();
-      } catch (const gpg::BinaryReader::PrematureEOF& error) {
+      } catch (const scfa::BinaryReader::PrematureEOF& error) {
         return ::testing::AssertionFailure() << "the read of " << sent.size() << " bytes threw " << error.what()
                                              << ", which ends GPGNet's link (CommunicationError)";
       }
@@ -99,6 +100,100 @@ namespace
     std::unique_ptr<moho::INetTCPSocket> launcher;
   };
 } // namespace
+
+// A whole GPGNet command as the game writes it to the FAF client's ICE adapter (legacy launch): the name's length and
+// bytes, the argument count, then each argument's type byte and value, all little-endian. FAF's Java adapter reads
+// exactly this layout.
+TEST(
+  GpgNetWire,
+  ACommandIsEncodedAsFafsAdapterReadsIt
+)
+{
+  fa::vector<moho::SNetCommandArg> args;
+  args.push_back(moho::SNetCommandArg(fa::string("Idle")));
+  args.push_back(moho::SNetCommandArg(258));
+  args.push_back(moho::SNetCommandArg("\x01\x00", 2));
+  const fa::string frame = moho::NET_EncodeSocketCommand("GameState", args);
+  const std::string expected(
+    "\x09\x00\x00\x00"
+    "GameState"
+    "\x03\x00\x00\x00"
+    "\x01\x04\x00\x00\x00"
+    "Idle"
+    "\x00\x02\x01\x00\x00"
+    "\x02\x02\x00\x00\x00\x01\x00",
+    4 + 9 + 4 + (1 + 4 + 4) + (1 + 4) + (1 + 4 + 2)
+  );
+  EXPECT_EQ(std::string(frame.data(), frame.size()), expected);
+}
+
+// The legacy launch's link in both directions over a real socket: what the adapter writes, the game reads as the same
+// command (NET_ReadSocketCommand), and the game's own frames read back whole on the adapter's end.
+TEST_F(
+  TcpStream,
+  GpgNetCommandsGoBothWaysWholeAndInStep
+)
+{
+  fa::vector<moho::SNetCommandArg> join;
+  join.push_back(moho::SNetCommandArg(fa::string("127.0.0.1:60001")));
+  join.push_back(moho::SNetCommandArg(fa::string("Bravo")));
+  join.push_back(moho::SNetCommandArg(2));
+  const std::string offer = RandomText(3 * kBuffer, 8);
+  fa::vector<moho::SNetCommandArg> ice;
+  ice.push_back(moho::SNetCommandArg(2));
+  ice.push_back(moho::SNetCommandArg(fa::string(offer.c_str())));
+  for (const fa::string& frame :
+       {moho::NET_EncodeSocketCommand("JoinGame", join), moho::NET_EncodeSocketCommand("IceMsg", ice)}) {
+    launcher->Write(frame.data(), frame.size());
+  }
+  launcher->VirtFlush();
+
+  fa::string name;
+  fa::vector<moho::SNetCommandArg> got;
+  ASSERT_TRUE(moho::NET_ReadSocketCommand(*game, name, got));
+  EXPECT_STREQ(name.c_str(), "JoinGame");
+  ASSERT_EQ(got.size(), 3u);
+  EXPECT_STREQ(got[0].mStr.c_str(), "127.0.0.1:60001");
+  EXPECT_STREQ(got[1].mStr.c_str(), "Bravo");
+  EXPECT_EQ(got[2].mType, moho::SNetCommandArg::NETARG_Num);
+  EXPECT_EQ(got[2].mNum, 2);
+  ASSERT_TRUE(moho::NET_ReadSocketCommand(*game, name, got));
+  EXPECT_STREQ(name.c_str(), "IceMsg");
+  ASSERT_EQ(got.size(), 2u);
+  EXPECT_EQ(got[1].mStr.view(), offer) << "a 6 KB argument arrives whole";
+
+  fa::vector<moho::SNetCommandArg> state;
+  state.push_back(moho::SNetCommandArg(fa::string("Lobby")));
+  const fa::string out = moho::NET_EncodeSocketCommand("GameState", state);
+  game->Write(out.data(), out.size());
+  game->VirtFlush();
+  ASSERT_TRUE(moho::NET_ReadSocketCommand(*launcher, name, got));
+  EXPECT_STREQ(name.c_str(), "GameState");
+  ASSERT_EQ(got.size(), 1u);
+  EXPECT_STREQ(got[0].mStr.c_str(), "Lobby");
+}
+
+// The adapter closing between commands is a clean end (the link's ConnectionShutdown); closing inside one throws
+// (CommunicationError).
+TEST_F(
+  TcpStream,
+  GpgNetTellsACleanCloseFromOneInsideACommand
+)
+{
+  launcher->VirtClose(scfa::Stream::ModeBoth);
+  fa::string name;
+  fa::vector<moho::SNetCommandArg> got;
+  EXPECT_FALSE(moho::NET_ReadSocketCommand(*game, name, got));
+
+  SetUp();
+  fa::vector<moho::SNetCommandArg> idle;
+  idle.push_back(moho::SNetCommandArg(fa::string("Idle")));
+  const fa::string frame = moho::NET_EncodeSocketCommand("GameState", idle);
+  launcher->Write(frame.data(), frame.size() - 2);
+  launcher->VirtFlush();
+  launcher->VirtClose(scfa::Stream::ModeBoth);
+  EXPECT_THROW((void)moho::NET_ReadSocketCommand(*game, name, got), scfa::BinaryReader::PrematureEOF);
+}
 
 // 3 KB: its first bytes come with the length's read, and the rest, under 2 KB, with one more receive into the buffer.
 TEST_F(

@@ -3,12 +3,8 @@
 // Part of LuaObject.cpp, included there: the C API (lapi).
 
 /**
- * Address: 0x0090C3D0 (FUN_0090C3D0, luaA_index)
- *
- * What it does:
- * Resolves one Lua stack index to its `TObject*` slot. Positive indices are
- * relative to the current call's base; non-positive indices route through
- * `negindex` (registry, globals, upvalues, or negative stack offsets).
+ * Resolves one Lua stack index to its `TObject*` slot. Positive indices are relative to the current call's base;
+ * non-positive indices route through `negindex` (registry, globals, upvalues, or negative stack offsets).
  */
 TObject* luaA_index(
   lua_State* const state,
@@ -22,11 +18,8 @@ TObject* luaA_index(
 }
 
 /**
- * What it does:
- * Resolves one stack index the way every read-only lua_* accessor does:
- * like `luaA_index`, except a positive index past the top yields nothing
- * instead of a slot nobody pushed. The binary open-codes this three-line
- * test at the head of each accessor rather than calling a helper.
+ * Resolves one stack index the way every read-only lua_* accessor does: like `luaA_index`, except a positive index past
+ * the top yields nothing instead of a slot nobody pushed.
  */
 [[nodiscard]] TObject* luaA_indexAcceptable(
   lua_State* const state,
@@ -42,23 +35,8 @@ TObject* luaA_index(
 }
 
 /**
- * Address: 0x0090C340 (FUN_0090C340, negindex)
- *
- * IDA signature:
- * TObject *__usercall negindex@<eax>(lua_State *L, int idx);
- *
- * What it does:
- * Resolves a non-positive stack index to its slot. Ordinary negative
- * indices count back from the top; below those sit the pseudo-indices -
- * this fork adds a registry-by-integer range beneath the usual
- * globals/registry pair, and anything lower still is an upvalue of the
- * running C closure (null when the closure has no such upvalue).
- *
- * The thresholds are the literals in the disassembly, not the decompiler's
- * symbol substitution:
- *   0x0090C344  cmp edx, 0FFFFD8F0h   -10000  LUA_REGISTRYINDEX
- *   0x0090C357  cmp edx, 0FFFF63C0h   -40000  kRegistryIntegerIndexBase
- *   0x0090C37D  cmp edx, 0FFFFD8EFh   -10001  LUA_GLOBALSINDEX
+ * Resolves a non-positive stack index to its slot. Ordinary negative indices count back from the top; below those sit
+ * the pseudo-indices - this fork adds a registry-by-integer range beneath the usual globals/registry pair.
  */
 TObject* negindex(
   lua_State* const L,
@@ -75,7 +53,7 @@ TObject* negindex(
 
   if (idx < kRegistryIntegerIndexBase) {
     auto* const registry = static_cast<Table*>(L->l_G->_registry.value.p);
-    LuaTableWritten(registry); // engine addition (lua_GcCleanLists): the slot may be written through
+    LuaTableWritten(registry); // Added in our engine implementation (lua_GcCleanLists): the slot may be written through
     return const_cast<TObject*>(luaH_getnum(registry, kRegistryIntegerIndexBase - idx));
   }
 
@@ -88,8 +66,7 @@ TObject* negindex(
   }
 
   // Upvalue of the running C closure, counted down from the globals
-  // pseudo-index. `upvalue_m1` is the one-before-first lane the binary
-  // indexes, so the subscript is used directly.
+  // pseudo-index.
   GCObject* const closure = static_cast<GCObject*>(L->base[-1].value.p);
   const int upvalueIndex = LUA_GLOBALSINDEX - idx;
   if (upvalueIndex > closure->cl.c.nupvalues) {
@@ -100,9 +77,6 @@ TObject* negindex(
 }
 
 /**
- * Address: 0x0090C420 (FUN_0090C420, luaA_pushobject)
- *
- * What it does:
  * Copies one `TObject` lane to stack top, grows stack when the guard lane
  * reaches one slot, then advances top.
  */
@@ -120,15 +94,8 @@ void luaA_pushobject(
 }
 
 /**
- * Address: 0x0090C740 (FUN_0090C740, lua_type)
- *
- * IDA signature:
- * int __cdecl lua_type(lua_State *L, int idx);
- *
- * What it does:
- * Returns the type tag at `idx`, or LUA_TNONE for an index that addresses
- * nothing: past the live top for a positive index, or a pseudo-index with
- * no slot (an upvalue the running closure does not have).
+ * Returns the type tag at `idx`, or LUA_TNONE for an index that addresses nothing: past the live top for a positive
+ * index, or a pseudo-index with no slot (an upvalue the running closure does not have).
  */
 int lua_type(
   lua_State* const state,
@@ -152,12 +119,6 @@ int lua_type(
 }
 
 /**
- * Address: 0x0090C780 (FUN_0090C780, lua_typename)
- *
- * IDA signature:
- * const char *__cdecl lua_typename(lua_State *L, int t);
- *
- * What it does:
  * Names one type tag. The state argument is unused - the table is global.
  */
 const char* lua_typename(
@@ -173,12 +134,6 @@ const char* lua_typename(
 }
 
 /**
- * Address: 0x0090C6E0 (FUN_0090C6E0, lua_pushvalue)
- *
- * IDA signature:
- * void __cdecl lua_pushvalue(lua_State *L, int idx);
- *
- * What it does:
  * Copies the value at `idx` onto the top of the stack.
  */
 void lua_pushvalue(
@@ -191,12 +146,6 @@ void lua_pushvalue(
 }
 
 /**
- * Address: 0x0090C5F0 (FUN_0090C5F0, lua_remove)
- *
- * IDA signature:
- * void __cdecl lua_remove(lua_State *L, int idx);
- *
- * What it does:
  * Deletes the value at `idx`, shifting everything above it down one slot.
  */
 void lua_remove(
@@ -213,12 +162,6 @@ void lua_remove(
 }
 
 /**
- * Address: 0x0090C640 (FUN_0090C640, lua_insert)
- *
- * IDA signature:
- * void __cdecl lua_insert(lua_State *L, int idx);
- *
- * What it does:
  * Moves the top value down to `idx`, shifting everything from `idx` up one
  * slot to make room. The stack height is unchanged.
  */
@@ -236,12 +179,6 @@ void lua_insert(
 }
 
 /**
- * Address: 0x0090C690 (FUN_0090C690, lua_replace)
- *
- * IDA signature:
- * void __cdecl lua_replace(lua_State *L, int idx);
- *
- * What it does:
  * Pops the top value and stores it into `idx`.
  */
 void lua_replace(
@@ -258,12 +195,6 @@ void lua_replace(
 }
 
 /**
- * Address: 0x0090CD80 (FUN_0090CD80, lua_pushlstring)
- *
- * IDA signature:
- * void __cdecl lua_pushlstring(lua_State *L, const char *s, size_t len);
- *
- * What it does:
  * Interns `len` bytes as a Lua string and pushes it, running the GC gate
  * first because the intern may allocate.
  */
@@ -283,12 +214,6 @@ void lua_pushlstring(
 }
 
 /**
- * Address: 0x0090D110 (FUN_0090D110, lua_newtable)
- *
- * IDA signature:
- * void __cdecl lua_newtable(lua_State *L);
- *
- * What it does:
  * Creates one empty table and pushes it, running the GC gate first because
  * the table allocates.
  */
@@ -306,13 +231,6 @@ void lua_newtable(
 }
 
 /**
- * Address: 0x0090C590 (FUN_0090C590, lua_gettop)
- * Mangled: ?lua_gettop@@YAHPAUlua_State@@@Z
- *
- * IDA signature:
- * int __cdecl lua_gettop(lua_State *L);
- *
- * What it does:
  * Returns the number of values on the current frame's stack.
  */
 int lua_gettop(
@@ -323,17 +241,8 @@ int lua_gettop(
 }
 
 /**
- * Address: 0x0090C5A0 (FUN_0090C5A0, lua_settop)
- * Mangled: ?lua_settop@@YAXPAUlua_State@@H@Z
- *
- * IDA signature:
- * void __cdecl lua_settop(lua_State *L, int idx);
- *
- * What it does:
- * Sets the stack height. A non-negative `idx` is an absolute height, and
- * any slots opened up by growing are niled - only the tag is written, the
- * value half is left as it was. A negative `idx` is relative to the
- * current top, so -1 leaves the stack unchanged.
+ * Sets the stack height. A non-negative `idx` is an absolute height, and any slots opened up by growing are niled -
+ * only the tag is written, the value half is left as it was.
  */
 void lua_settop(
   lua_State* const state,
@@ -353,13 +262,6 @@ void lua_settop(
 }
 
 /**
- * Address: 0x0090CD00 (FUN_0090CD00, lua_pushnil)
- * Mangled: ?lua_pushnil@@YAXPAUlua_State@@@Z
- *
- * IDA signature:
- * void __cdecl lua_pushnil(lua_State *L);
- *
- * What it does:
  * Pushes nil. Only the tag is written - the value half keeps whatever the
  * slot held before.
  */
@@ -372,18 +274,8 @@ void lua_pushnil(
 }
 
 /**
- * Address: 0x0090CD40 (FUN_0090CD40, lua_pushnumber)
- * Mangled: ?lua_pushnumber@@YAXPAUlua_State@@M@Z
- *
- * IDA signature:
- * void __cdecl lua_pushnumber(lua_State *L, float n);
- *
- * What it does:
- * Pushes a number. The binary takes a 4-byte float ("movss xmm0,[esp+n]")
- * because this fork's Value::n is float - that is what makes TObject 8
- * bytes instead of 12. The parameter is lua_Number, which the build
- * defines as float (LUA_NUMBER=float in src/CMakeLists.txt), as the
- * shipped engine was built.
+ * Pushes a number. The parameter is lua_Number, which the build defines as
+ * float (LUA_NUMBER=float in src/CMakeLists.txt).
  */
 void lua_pushnumber(
   lua_State* const state,
@@ -397,12 +289,6 @@ void lua_pushnumber(
 }
 
 /**
- * Address: 0x0090CF80 (FUN_0090CF80, lua_pushboolean)
- *
- * IDA signature:
- * void __cdecl lua_pushboolean(lua_State *L, int b);
- *
- * What it does:
  * Pushes a boolean, normalising any non-zero input to 1.
  */
 void lua_pushboolean(
@@ -417,12 +303,6 @@ void lua_pushboolean(
 }
 
 /**
- * Address: 0x0090CFC0 (FUN_0090CFC0, lua_pushlightuserdata)
- *
- * IDA signature:
- * void __cdecl lua_pushlightuserdata(lua_State *L, void *p);
- *
- * What it does:
  * Pushes a raw pointer the collector does not own.
  */
 void lua_pushlightuserdata(
@@ -437,13 +317,6 @@ void lua_pushlightuserdata(
 }
 
 /**
- * Address: 0x0090CDF0 (FUN_0090CDF0, lua_pushstring)
- * Mangled: ?lua_pushstring@@YAXPAUlua_State@@PBD@Z
- *
- * IDA signature:
- * void __cdecl lua_pushstring(lua_State *L, const char *s);
- *
- * What it does:
  * Pushes a NUL-terminated string, or nil when `s` is null.
  */
 void lua_pushstring(
@@ -461,9 +334,6 @@ void lua_pushstring(
 }
 
 /**
- * Address: 0x0090CED0 (FUN_0090CED0, lua_pushcclosure)
- *
- * What it does:
  * Allocates one C closure with `n` upvalues from stack top, runs the
  * GC-threshold check lane, then pushes closure object back onto the stack.
  */
@@ -500,12 +370,6 @@ void lua_pushcclosure(
 }
 
 /**
- * Address: 0x0090AD00 (FUN_0090AD00, lua_setdefaultmetatable)
- *
- * IDA signature:
- * void __cdecl lua_setdefaultmetatable(lua_State *L, int type);
- *
- * What it does:
  * Pops one value from stack top and, when that value is a table, writes it
  * into the default-metatable slot for `type`.
  */
@@ -522,9 +386,6 @@ void lua_setdefaultmetatable(
 }
 
 /**
- * Address: 0x0090D650 (FUN_0090D650, lua_getgcthreshold)
- *
- * What it does:
  * Returns the current GC threshold in KiB units.
  */
 int lua_getgcthreshold(
@@ -535,9 +396,6 @@ int lua_getgcthreshold(
 }
 
 /**
- * Address: 0x0090D660 (FUN_0090D660, lua_getgccount)
- *
- * What it does:
  * Returns the current allocated-block count in KiB units.
  */
 int lua_getgccount(
@@ -548,9 +406,6 @@ int lua_getgccount(
 }
 
 /**
- * Address: 0x0090D670 (FUN_0090D670, lua_setgcthreshold)
- *
- * What it does:
  * Sets the GC threshold in KiB units (saturating to max on overflow) and
  * runs one GC cycle when allocated bytes already cross the new limit.
  */
@@ -570,9 +425,6 @@ void lua_setgcthreshold(
 }
 
 /**
- * Address: 0x0090D740 (FUN_0090D740, lua_concat)
- *
- * What it does:
  * Concatenates `n` values at stack top through VM concat, pushes empty
  * string when `n == 0`, and preserves Lua stack-growth guard behavior.
  */
@@ -605,12 +457,8 @@ void lua_concat(
 }
 
 /**
- * Address: 0x0090D940 (FUN_0090D940, aux_upvalue)
- *
- * What it does:
- * Resolves one upvalue pointer/name pair for either C closures
- * (`upvalue_m1[n]`) or Lua closures (`upvals[n-1]` + `proto->upvalues[n-1]`)
- * and returns null on type/index mismatch.
+ * Resolves one upvalue pointer/name pair for either C closures (`upvalue_m1[n]`) or Lua closures (`upvals[n-1]` +
+ * `proto->upvalues[n-1]`) and returns null on type/index mismatch.
  */
 const char* aux_upvalue(
   lua_State* const state,
@@ -648,21 +496,8 @@ const char* aux_upvalue(
 }
 
 /**
- * Address: 0x0090D9A0 (FUN_0090D9A0, lua_getupvalue)
- *
- * IDA signature:
- * const char *__cdecl lua_getupvalue(lua_State *L, int funcindex, int n);
- *
- * What it does:
- * Resolves upvalue `n` of the closure at `funcindex` through `aux_upvalue`
- * and, when it exists, pushes its value onto the stack and returns its name.
- *
- * The push is `api_incr_top` open-coded, and this fork's version carries a
- * stack check the stock one does not: at 0x0090D9D2 it compares the new top
- * against `L->ci->top` and, only when the top has reached or passed it, also
- * checks `L->stack_last - L->top` and grows by one slot when eight bytes or
- * fewer remain. One TObject is eight bytes here, so that is "no room for the
- * value we just wrote".
+ * Resolves upvalue `n` of the closure at `funcindex` through `aux_upvalue` and, when it exists, pushes its value onto
+ * the stack and returns its name.
  */
 extern "C" const char* lua_getupvalue(
   lua_State* const state,
@@ -687,18 +522,8 @@ extern "C" const char* lua_getupvalue(
 }
 
 /**
- * Address: 0x0090DA00 (FUN_0090DA00, lua_setupvalue)
- *
- * IDA signature:
- * const char *__cdecl lua_setupvalue(lua_State *L, int funcindex, int n);
- *
- * What it does:
- * Resolves upvalue `n` of the closure at `funcindex` through `aux_upvalue`
- * and, when it exists, pops the stack top into it and returns its name.
- *
- * Note the asymmetry with `lua_getupvalue` above: the pop happens only on
- * the success path (0x0090DA1F sits after the `test eax, eax` at 0x0090DA1B),
- * so a failed lookup leaves the stack untouched.
+ * Resolves upvalue `n` of the closure at `funcindex` through `aux_upvalue` and, when it exists, pops the stack top into
+ * it and returns its name.
  */
 extern "C" const char* lua_setupvalue(
   lua_State* const state,
@@ -728,9 +553,6 @@ extern "C" const char* lua_setupvalue(
 }
 
 /**
- * Address: 0x0090E330 (FUN_0090E330, luaL_pushresult)
- *
- * What it does:
  * Flushes pending buffer bytes as one Lua string lane, then concatenates
  * all buffered segments and resets buffer nesting level to one.
  */
@@ -750,9 +572,6 @@ void luaL_pushresult(
 }
 
 /**
- * Address: 0x0090CB10 (FUN_0090CB10, lua_strlen)
- *
- * What it does:
  * Resolves one stack lane by positive or negative index, converts it to a
  * string when needed, and returns the resulting byte length.
  */
@@ -763,15 +582,14 @@ void luaL_pushresult(
 {
   TObject* object = nullptr;
   if (idx <= 0) {
-    // `negindex`, not `top + idx` (0x0090CB31 calls it). Anything at or
-    // below LUA_REGISTRYINDEX is a pseudo-index - the registry, the globals
-    // table, or a C closure upvalue - and top-relative arithmetic sends
-    // those far below the stack base, where the guard below answers 0.
-    // `string.gfind` measures its subject through `lua_upvalueindex(1)`, so
-    // every iterator built by it saw a zero-length subject, matched
-    // nothing, and yielded no words at all: `WrapText` returned no lines
-    // and every wrapped string in the UI - dialog bodies, tooltips - came
-    // out blank.
+    // `negindex`, not `top + idx`. Anything at or below LUA_REGISTRYINDEX is a
+    // pseudo-index - the registry, the globals table, or a C closure upvalue -
+    // and top-relative arithmetic sends those far below the stack base, where
+    // the guard below answers 0. `string.gfind` measures its subject through
+    // `lua_upvalueindex(1)`, so every iterator built by it saw a zero-length
+    // subject, matched nothing, and yielded no words at all: `WrapText`
+    // returned no lines and every wrapped string in the UI - dialog bodies,
+    // tooltips - came out blank.
     object = negindex(state, idx);
   } else {
     object = &state->base[idx - 1];
@@ -796,9 +614,6 @@ void luaL_pushresult(
 }
 
 /**
- * Address: 0x0090E9E0 (FUN_0090E9E0, tag_error)
- *
- * What it does:
  * Formats one Lua type-mismatch message (`"%s expected, got %s"`) and raises
  * argument error for the offending stack index.
  */
@@ -829,17 +644,8 @@ static int tag_error(
 // ---------------------------------------------------------------------
 
 /**
- * Address: 0x0090D180 (FUN_0090D180, lua_getmetatable)
- *
- * IDA signature:
- * int __cdecl lua_getmetatable(lua_State *L, int objindex);
- *
- * What it does:
- * Pushes the metatable governing one value and always reports success.
- * That is a fork change: stock Lua returns 0 and pushes nothing when the
- * value has no metatable of its own, whereas here every type has one -
- * tables and userdata carry theirs, everything else shares the per-type
- * default - so `luaT_getmetatable` always has something to hand back.
+ * Pushes the metatable governing one value and always reports success. That is a fork change: stock Lua returns 0 and
+ * pushes nothing when the value has no metatable of its own, whereas here every type has one.
  */
 int lua_getmetatable(
   lua_State* const state,
@@ -856,16 +662,8 @@ int lua_getmetatable(
 }
 
 /**
- * What it does:
- * Returns the raw pointer behind a userdata slot: the payload for a full
- * userdata, the stored pointer for a light one.
- *
- * The shipped binary has no lua_touserdata - every site that wants this
- * open-codes it, as func_GetRRefFromUserdata does at 0x0090CBB0 - but this
- * tree calls it from eight places, so it needs a body here. Without one it
- * resolved to the prebuilt LuaPlus copy, which tests stock's LUA_TUSERDATA
- * of 7; this fork numbers cfunction 6, function 7, full userdata 8. Every
- * one of those eight calls was therefore answering null.
+ * Returns the raw pointer behind a userdata slot: the payload for a full userdata, the stored pointer for a light one.
+ * Without one it resolved to the prebuilt LuaPlus copy, which tests stock's LUA_TUSERDATA of 7.
  */
 void* lua_touserdata(
   lua_State* const state,
@@ -888,9 +686,6 @@ void* lua_touserdata(
 }
 
 /**
- * Address: 0x0090C9F0 (FUN_0090C9F0, lua_tonumber)
- *
- * What it does:
  * Reads one stack slot as a number, parsing a numeric string on the way
  * through a scratch slot. Anything else reads as zero.
  */
@@ -916,9 +711,6 @@ lua_Number lua_tonumber(
 }
 
 /**
- * Address: 0x0090C7A0 (FUN_0090C7A0, lua_isnumber)
- *
- * What it does:
  * Reports whether one stack slot is a number or a string that parses as
  * one.
  */
@@ -937,9 +729,6 @@ int lua_isnumber(
 }
 
 /**
- * Address: 0x0090C800 (FUN_0090C800, lua_isstring)
- *
- * What it does:
  * Reports whether one stack slot holds a string. Note this fork does not
  * accept a number here the way stock Lua does - the tag test is exact.
  */
@@ -953,9 +742,6 @@ int lua_isstring(
 }
 
 /**
- * Address: 0x0090C890 (FUN_0090C890, lua_rawequal)
- *
- * What it does:
  * Compares two stack slots by identity, without consulting `__eq`.
  */
 int lua_rawequal(
@@ -970,9 +756,6 @@ int lua_rawequal(
 }
 
 /**
- * Address: 0x0090C980 (FUN_0090C980, lua_lessthan)
- *
- * What it does:
  * Orders two stack slots with full `__lt` semantics.
  */
 int lua_lessthan(
@@ -991,13 +774,8 @@ int lua_lessthan(
 }
 
 /**
- * Address: 0x0090CA40 (FUN_0090CA40, lua_toboolean)
- *
- * What it does:
- * Reads one stack slot and reports whether it is "truthy" - anything
- * except nil and the boolean `false` counts as true. An out-of-range
- * positive index (at or past the stack top) short-circuits to false
- * without consulting the tag at all.
+ * Reads one stack slot and reports whether it is "truthy" - anything except nil and the boolean `false` counts as true.
+ * An out-of-range positive index (at or past the stack top) short-circuits to false without consulting the tag at all.
  */
 int lua_toboolean(
   lua_State* const state,
@@ -1017,7 +795,7 @@ int lua_toboolean(
   return (object != nullptr && object->tt != LUA_TNIL && (object->tt != LUA_TBOOLEAN || object->value.b != 0)) ? 1 : 0;
 }
 
-/** Engine addition (the binary has no use for it): the function a C function value calls. */
+/** Added in our engine implementation: the function a C function value calls. */
 lua_CFunction lua_tocfunction(
   lua_State* const state,
   const int idx
@@ -1031,12 +809,8 @@ lua_CFunction lua_tocfunction(
 }
 
 /**
- * Address: 0x0090CC90 (FUN_0090CC90, lua_topointer)
- *
- * What it does:
- * Returns an identity pointer for the collectable value at one index -
- * the payload itself for userdata, the object for everything else, and
- * nothing for values that are not collectable.
+ * Returns an identity pointer for the collectable value at one index - the payload itself for userdata, the object for
+ * everything else, and nothing for values that are not collectable.
  */
 const void* lua_topointer(
   lua_State* const state,
@@ -1057,8 +831,8 @@ const void* lua_topointer(
   case LUA_TTHREAD:
     return object->value.p;
   case LUA_TUSERDATA:
-    // Full userdata identifies by its payload, which starts one
-    // header past the object - `add eax, 10h`.
+    // Full userdata identifies by its payload, which starts one header past the
+    // object.
     return static_cast<const std::uint8_t*>(object->value.p) + sizeof(Udata);
   default:
     return nullptr;
@@ -1066,9 +840,6 @@ const void* lua_topointer(
 }
 
 /**
- * Address: 0x0090CC50 (FUN_0090CC50, lua_tothread)
- *
- * What it does:
  * Returns the coroutine at one index, or nothing when the slot holds
  * something else.
  */
@@ -1086,14 +857,8 @@ lua_State* lua_tothread(
 }
 
 /**
- * Address: 0x0090C4C0 (FUN_0090C4C0, lua_xmove)
- *
- * What it does:
  * Moves `n` values off one thread's stack and onto another's, in order.
  * Both threads share a global_State, so the values are copied as they are.
- *
- * `add [ebx+8], eax` with eax = -n*8 is the source pop; the loop then reads
- * `[ecx+edi*8]` and its +4 half, which is one 8-byte TObject per step.
  */
 void lua_xmove(
   lua_State* const from,
@@ -1109,19 +874,15 @@ void lua_xmove(
 }
 
 /**
- * Address: 0x0090C460 (FUN_0090C460, lua_checkstack)
- *
- * What it does:
- * Makes room for `size` more slots, growing the stack and widening the
- * current frame's ceiling if that is what it takes. Reports failure only
- * when the request would push the frame past the API stack limit.
+ * Makes room for `size` more slots, growing the stack and widening the current frame's ceiling if that is what it
+ * takes. Reports failure only when the request would push the frame past the API stack limit.
  */
 int lua_checkstack(
   lua_State* const state,
   const int size
 )
 {
-  constexpr int kMaxApiStackSlots = 0x800; // "cmp edx, 800h" at 0x0090C476
+  constexpr int kMaxApiStackSlots = 0x800;
 
   if (size + (state->top - state->base) > kMaxApiStackSlots) {
     return 0;
@@ -1140,12 +901,7 @@ int lua_checkstack(
 }
 
 /**
- * Address: 0x0090EA70 (FUN_0090EA70, luaL_checkany)
- *
- * What it does:
- * Requires that an argument slot exists at all. The decompile shows it
- * returning lua_type's result, but that is just the value left in EAX by
- * the tail call - the declared shape is void, as in stock Lua.
+ * Requires that an argument slot exists at all.
  */
 void luaL_checkany(
   lua_State* const state,
@@ -1158,9 +914,6 @@ void luaL_checkany(
 }
 
 /**
- * Address: 0x0090EA20 (FUN_0090EA20, luaL_checktype)
- *
- * What it does:
  * Requires that an argument slot holds exactly type `t`.
  */
 void luaL_checktype(
@@ -1175,9 +928,6 @@ void luaL_checktype(
 }
 
 /**
- * Address: 0x0090EAA0 (FUN_0090EAA0, luaL_checklstring)
- *
- * What it does:
  * Requires that an argument slot reads as a string, optionally reporting
  * its length.
  */
@@ -1200,9 +950,6 @@ const char* luaL_checklstring(
 }
 
 /**
- * Address: 0x0090EB10 (FUN_0090EB10, luaL_optlstring)
- *
- * What it does:
  * Same as `luaL_checklstring`, except an absent or nil argument yields
  * the caller's default.
  */
@@ -1225,12 +972,8 @@ const char* luaL_optlstring(
 }
 
 /**
- * Address: 0x0090EB70 (FUN_0090EB70, luaL_checknumber)
- *
- * What it does:
- * Requires that an argument slot reads as a number. Zero is ambiguous -
- * lua_tonumber returns it both for the number zero and for anything
- * unconvertible - so that one case is re-tested with lua_isnumber.
+ * Requires that an argument slot reads as a number. Zero is ambiguous - lua_tonumber returns it both for the number
+ * zero and for anything unconvertible - so that one case is re-tested with lua_isnumber.
  */
 lua_Number luaL_checknumber(
   lua_State* const state,
@@ -1246,17 +989,8 @@ lua_Number luaL_checknumber(
 }
 
 /**
- * Address: 0x0090D6D0 (FUN_0090D6D0, lua_next)
- *
- * What it does:
- * Advances one table traversal: takes the key on top, replaces it with the
- * next key and pushes that key's value. On reaching the end it pops the key
- * and reports 0.
- *
- * Note the index resolution here is `luaA_index`, not the acceptable-index
- * form the read-only accessors use - a positive index past the top is not
- * defended against, because a caller that has no table there is already
- * wrong.
+ * Advances one table traversal: takes the key on top, replaces it with the next key and pushes that key's value. On
+ * reaching the end it pops the key and reports 0.
  */
 int lua_next(
   lua_State* const state,
@@ -1276,9 +1010,6 @@ int lua_next(
 }
 
 /**
- * Address: 0x0090D0A0 (FUN_0090D0A0, lua_rawgeti)
- *
- * What it does:
  * Pushes `t[n]` for an integer key without consulting `__index`.
  */
 void lua_rawgeti(
@@ -1293,13 +1024,7 @@ void lua_rawgeti(
 }
 
 /**
- * Address: 0x0090D6C0 (FUN_0090D6C0, lua_error)
- *
- * What it does:
- * Raises the value on top of the stack as an error. The binary's body is a
- * bare tail call to luaG_errormsg with no return value, because this fork
- * throws rather than longjmps and control never comes back; the int here is
- * only what the API declaration asks for.
+ * Raises the value on top of the stack as an error.
  */
 int lua_error(
   lua_State* const state
@@ -1309,9 +1034,6 @@ int lua_error(
 }
 
 /**
- * Address: 0x0090D1F0 (FUN_0090D1F0, lua_getfenv)
- *
- * What it does:
  * Pushes the environment of the function at `idx`; anything that is not a
  * Lua closure answers with the running thread's globals.
  */
@@ -1329,12 +1051,8 @@ void lua_getfenv(
 }
 
 /**
- * Address: 0x0090D3B0 (FUN_0090D3B0, lua_setfenv)
- *
- * What it does:
- * Pops a value and installs it as the environment of the Lua closure at
- * `idx`. The value is consumed either way; only the assignment is
- * conditional.
+ * Pops a value and installs it as the environment of the Lua closure at `idx`. The value is consumed either way; only
+ * the assignment is conditional.
  */
 int lua_setfenv(
   lua_State* const state,
@@ -1358,12 +1076,8 @@ int lua_setfenv(
 }
 
 /**
- * Address: 0x0090AD30 (FUN_0090AD30, lua_getn)
- *
- * What it does:
- * Answers a table's length the way this fork defines it: an `n` field wins
- * outright; otherwise it is the larger of the array part's last non-nil
- * index and the largest numeric key in the hash part.
+ * Answers a table's length the way this fork defines it: an `n` field wins outright; otherwise it is the larger of the
+ * array part's last non-nil index and the largest numeric key in the hash part.
  */
 int lua_getn(
   lua_State* const state,
@@ -1401,9 +1115,6 @@ int lua_getn(
 }
 
 /**
- * Address: 0x0090CC10 (FUN_0090CC10, lua_tolightuserdata)
- *
- * What it does:
  * Returns light-userdata pointer for one stack index (`nullptr` for
  * out-of-range/non-lightuserdata lanes).
  */
@@ -1430,9 +1141,6 @@ int lua_getn(
 }
 
 /**
- * Address: 0x0090E1E0 (FUN_0090E1E0, adjuststack)
- *
- * What it does:
  * Chooses one suffix of stacked Lua string fragments to concatenate,
  * balancing total top-fragment length against fragment count.
  */
@@ -1466,9 +1174,6 @@ void adjuststack(
 }
 
 /**
- * Address: 0x00926170 (FUN_00926170, luaI_addquoted)
- *
- * What it does:
  * Writes one quoted Lua string literal into the buffer, escaping embedded
  * NUL, newline, quote, and backslash bytes with the legacy Lua escape lane.
  */
@@ -1531,9 +1236,6 @@ void luaI_addquoted(
 }
 
 /**
- * Address: 0x0091A570 (FUN_0091A570, luaO_rawequalObj)
- *
- * What it does:
  * Compares two tagged Lua values with raw-equality semantics (no
  * metamethod dispatch), including exact-number and pointer-lane equality.
  */
@@ -1552,9 +1254,8 @@ int luaO_rawequalObj(
   case LUA_TNUMBER:
     return (t1->value.n == t2->value.n) ? 1 : 0;
   case LUA_TBOOLEAN:
-    // 0x0091A5A8 compares the 4-byte value word. Booleans are written
-    // through `b`, which on x64 leaves the upper half of `p` holding
-    // whatever the slot held before, so compare `b`.
+    // Booleans are written through `b`, which on x64 leaves the upper half of
+    // `p` holding whatever the slot held before, so compare `b`.
     return (t1->value.b == t2->value.b) ? 1 : 0;
   default:
     return (t1->value.p == t2->value.p) ? 1 : 0;
@@ -1562,9 +1263,6 @@ int luaO_rawequalObj(
 }
 
 /**
- * Address: 0x0091A8D0 (FUN_0091A8D0, luaO_pushfstring)
- *
- * What it does:
  * Starts one varargs lane for `format`, forwards to `luaO_pushvfstring`,
  * then returns that pushed Lua string pointer.
  */
@@ -1582,9 +1280,6 @@ const char* luaO_pushfstring(
 }
 
 /**
- * Address: 0x00913810 (FUN_00913810)
- *
- * What it does:
  * Interns one C-string, writes that tagged string object into caller-chosen
  * stack slot `slot`, and moves `L->top` to one-past that slot.
  */
@@ -1602,9 +1297,6 @@ TString* PushLuaStringAtStackSlot(
 }
 
 /**
- * Address: 0x0091A640 (FUN_0091A640, pushstr)
- *
- * What it does:
  * Interns one Lua string, writes the tagged string object into the current
  * stack slot, and grows the stack if only one slot of headroom remains.
  */
@@ -1627,9 +1319,6 @@ TString* pushstr(
 }
 
 /**
- * Address: 0x009247C0 (FUN_009247C0, luaS_resize)
- *
- * What it does:
  * Rebuilds the Lua interned-string hash table to `newsize`, rehashing all
  * existing `TString` nodes and releasing the previous bucket array.
  */
@@ -1665,12 +1354,8 @@ void luaS_resize(
 }
 
 /**
- * Address: 0x00924860 (FUN_00924860, newlstr)
- *
- * What it does:
- * Allocates one `TString`, copies payload bytes plus terminating NUL, links
- * it into the string-table bucket chain, and triggers table growth when
- * string usage exceeds bucket count.
+ * Allocates one `TString`, copies payload bytes plus terminating NUL, links it into the string-table bucket chain, and
+ * triggers table growth when string usage exceeds bucket count.
  */
 [[nodiscard]] static TString* newlstr(
   const lu_hash hashValue,

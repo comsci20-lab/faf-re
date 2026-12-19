@@ -1,23 +1,34 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issues #256, #407): what the SDL3 window layer (src/platform/sdl/WindowSdl.cpp)
-// needs on POSIX systems. The engine's Win32 window, cursor and message-box calls go
-// to the POSIX <Windows.h> (src/platform/posix/Win32WindowPosix.cpp), which answers from the state
-// published here and acts through the hooks set here.
+// Added in our engine implementation (issues #256, #407): what the SDL3 window layer
+// (src/platform/sdl/WindowSdl.cpp) needs on POSIX systems. The engine's Win32 window, cursor and
+// message-box calls go to the POSIX <Windows.h> (src/platform/posix/Win32WindowPosix.cpp), which
+// answers from the state published here and acts through the hooks set here.
 
 #include "platform/sdl/WindowSdlPlatform.h"
 
 #include <cstdint>
+#include <ctime>
 #include <string>
 #include <vector>
 
 #include <SDL3/SDL.h>
+#if SCFA_PLATFORM_ANDROID // the app's Java side shares the logs (ShareLogsHook)
+#include "platform/posix/AndroidActivity.h"
+#endif
 
 #include <Windows.h>
 
+#include "platform/Process.h"
 #include "platform/Window.h"
 #include "platform/posix/Win32WindowPosix.h"
 #include "platform/sdl/SetFocusRaise.h"
+#if SCFA_PLATFORM_ANDROID // the activity's numbers for the touch layer's millimetre, the player's leaving the app
+#include "platform/Background.h"
+#include "platform/sdl/TouchSdl.h"
+#include "platform/touch/ScreenSize.h"
+#include "scfa/core/utils/Logging.h"
+#endif
 
 namespace
 {
@@ -201,6 +212,86 @@ namespace
     return SDL_OpenURL(utf8Url);
   }
 
+#if SCFA_PLATFORM_ANDROID // an app starts no programs: the system opens pages, the app shares the logs (Process.h)
+  bool OpenInBrowserHook(
+    const char* const utf8Url
+  )
+  {
+    // SDL opens pages on its main thread, the game's; FAF's sign-in asks from a thread of its own (OnlineLauncher.cpp).
+    struct Request
+    {
+      const char* url = nullptr;
+      bool opened = false;
+    } request{utf8Url};
+    const auto open = [](void* const data) {
+      auto* const asked = static_cast<Request*>(data);
+      asked->opened = SDL_OpenURL(asked->url);
+    };
+    return SDL_RunOnMainThread(open, &request, true) && request.opened;
+  }
+
+  using platform::android::CallActivity;
+
+  bool ShareLogsHook()
+  {
+    // The game's activity (GameActivity.shareLogs) gathers the logs on a thread of its own and opens the share sheet;
+    // the call only hands it the job.
+    bool taken = false;
+    const bool called =
+      CallActivity("shareLogs", "()Z", [&taken](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      taken = env->CallBooleanMethod(activity, method) == JNI_TRUE;
+    });
+    return called && taken;
+  }
+
+  /// What goes on once the player has left the app (platform::background::Set), and whether they are in it.
+  platform::background::Need gGoesOn = platform::background::Need::Nothing;
+  bool gPlayerIsHere = true;
+  bool gPlayerCameBack = false; ///< since TakeGraphicsReset asked last
+
+  [[nodiscard]] const char* GoesOnText()
+  {
+    using platform::background::Need;
+    switch (gGoesOn) {
+    case Need::Moment:
+      return "nothing is under way yet";
+    case Need::Kept:
+      return "the game waits";
+    case Need::Work:
+      return "loading or a download goes on";
+    case Need::Network:
+      return "the network goes on";
+    default:
+      return "nothing goes on";
+    }
+  }
+
+  // The player leaves the app or comes back. The engine's log says when, with the phone's time: a game Android ended in
+  // between stops in the middle of whatever it did. SDL gives these events to its watchers alone, on the game's thread,
+  // before it holds that thread.
+  bool SDLCALL OnLeaving(
+    void*,
+    SDL_Event* const event
+  )
+  {
+    if (event->type == SDL_EVENT_DID_ENTER_BACKGROUND || event->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+      const std::time_t now = std::time(nullptr);
+      std::tm local{};
+      (void)::localtime_r(&now, &local);
+      char clock[16] = {};
+      (void)std::strftime(clock, sizeof(clock), "%H:%M:%S", &local);
+      gPlayerIsHere = event->type == SDL_EVENT_DID_ENTER_FOREGROUND;
+      if (gPlayerIsHere) {
+        gPlayerCameBack = true;
+        scfa::Logf("The player is back in the app at %s", clock);
+      } else {
+        scfa::Logf("The player left the app at %s: %s", clock, GoesOnText());
+      }
+    }
+    return true;
+  }
+#endif
+
   bool EventsPending()
   {
     return platform::window::HasEvents();
@@ -215,6 +306,11 @@ namespace platform::window::sdl
     // default double-click box (4 x 4, SM_CXDOUBLECLK) that the game was made with. SDL's own
     // radius is 32, so two quick clicks on neighbouring list rows made a double click.
     (void)SDL_SetHint(SDL_HINT_MOUSE_DOUBLE_CLICK_RADIUS, "2");
+#if SCFA_PLATFORM_ANDROID // a phone is played with the fingers
+    // SDL's mouse of the first finger has no right button and no camera: the touch host and its
+    // layer make the fingers the mouse or the touch scheme Griff instead (src/platform/sdl/TouchSdl.h).
+    (void)SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#endif
     platform::posix::gWarpCursorHook = &WarpCursor;
     platform::posix::gFocusHook = &Focus;
     platform::posix::gShowWindowHook = &ShowWindowCommand;
@@ -229,6 +325,12 @@ namespace platform::window::sdl
     platform::posix::gMessageBoxHook = &MessageBoxHook;
     platform::posix::gOpenUrlHook = &OpenUrlHook;
     platform::posix::gWindowEventsPendingHook = &EventsPending;
+#if SCFA_PLATFORM_ANDROID // an app starts no programs: the system opens pages and takes the logs
+    platform::process::gOpenInBrowserHook = &OpenInBrowserHook;
+    platform::process::gShareLogsHook = &ShareLogsHook;
+    (void)SDL_AddEventWatch(&OnLeaving, nullptr);
+    platform::background::Set(platform::background::Need::Moment); // the engine's own start, until its first frame
+#endif
   }
 
   void OnShutdown()
@@ -243,6 +345,10 @@ namespace platform::window::sdl
   {
     // The Vulkan backend makes its surface from the SDL window here (VulkanSurface.cpp).
     (void)SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_VULKAN_BOOLEAN, true);
+#if SCFA_PLATFORM_ANDROID // an app's one window is the whole screen
+    // Full screen hides the system's bars over it; the game's head has the display's size (CScApp's SetUpHeads).
+    (void)SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
+#endif
   }
 
   void OnWindowCreated(
@@ -320,6 +426,43 @@ namespace platform::window::sdl
   )
   {
     platform::posix::SetKeyDown(virtualKey, down);
+  }
+
+  void Buzz()
+  {
+#if SCFA_PLATFORM_ANDROID // a phone's vibration is the app's (GameActivity.buzz)
+    (void)CallActivity("buzz", "()V", [](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      env->CallVoidMethod(activity, method);
+    });
+#endif
+  }
+
+  float ScreenMillimetres()
+  {
+#if SCFA_PLATFORM_ANDROID // the display's numbers are the app's to say (GameActivity.screenNumbers)
+    platform::touch::screen_size::Display display;
+    (void)CallActivity(
+      "screenNumbers", "()[F", [&display](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      const auto numbers = static_cast<jfloatArray>(env->CallObjectMethod(activity, method));
+      if (env->ExceptionCheck() == JNI_TRUE || numbers == nullptr) {
+        return; // CallActivity clears what the call threw
+      }
+      if (env->GetArrayLength(numbers) >= 5) {
+        jfloat said[5] = {};
+        env->GetFloatArrayRegion(numbers, 0, 5, said);
+        display.activeModePixels = static_cast<int>(said[0]);
+        display.largestModePixels = static_cast<int>(said[1]);
+        display.realDpi = said[2];
+        display.logicalPixels = static_cast<int>(said[3]);
+        display.logicalDpi = static_cast<int>(said[4]);
+      }
+      env->DeleteLocalRef(numbers);
+    }
+    );
+    return static_cast<float>(platform::touch::screen_size::ShortSideMm(display));
+#else
+    return 0.0f;
+#endif
   }
 
   bool IsSystemShortcut(
@@ -455,3 +598,66 @@ namespace platform::window::sdl
     (void)utf8Label;
   }
 } // namespace platform::window::sdl
+
+#if SCFA_PLATFORM_ANDROID // the app's Java side: the surface marks its touch events (GameSurface.java), KeepRunning
+// The game's surface (android/app's GameSurface) marks what SDL does not pass on of its touch events, on the thread
+// that gives SDL the fingers, around SDL's own events of that touch event (platform/sdl/TouchSdl.h).
+extern "C" JNIEXPORT void JNICALL Java_dev_draiget_scfare_GameSurface_moveDone(
+  JNIEnv*,
+  jclass
+)
+{
+  platform::window::touch::MarkMoveDone();
+}
+
+extern "C" JNIEXPORT void JNICALL Java_dev_draiget_scfare_GameSurface_palm(
+  JNIEnv*,
+  jclass,
+  const jint pointer
+)
+{
+  // SDL's finger is Android's pointer id + 1 (SDL_androidtouch.c, Android_OnTouch).
+  platform::window::touch::MarkPalm(static_cast<std::uint64_t>(pointer) + 1);
+}
+
+void platform::background::Set(
+  const Need need
+)
+{
+  if (need == gGoesOn) {
+    return;
+  }
+  gGoesOn = need;
+  if (!gPlayerIsHere) {
+    scfa::Logf("The player is away: %s", GoesOnText());
+  }
+  // SDL holds the game's thread once the player has left the app, unless the hint says no; it reads it at every pump
+  // (dependencies/patches/sdl3_3_4_18_scfa_android_background.md).
+  const bool held = need == Need::Nothing || need == Need::Kept;
+  (void)SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, held ? "1" : "0");
+  // And the app sees to it that Android leaves the game its process and its network (KeepRunning.java).
+  (void)CallActivity("keepRunning", "(I)V", [need](JNIEnv* const env, const jobject activity, const jmethodID method) {
+    env->CallVoidMethod(activity, method, static_cast<jint>(need));
+  });
+}
+
+bool platform::background::PlayerIsHere() noexcept
+{
+  return gPlayerIsHere;
+}
+
+bool platform::background::TakeGraphicsReset()
+{
+  if (!gPlayerCameBack) {
+    return false;
+  }
+  gPlayerCameBack = false;
+  bool asked = false;
+  (void)CallActivity(
+    "takeGraphicsReset", "()Z", [&asked](JNIEnv* const env, const jobject activity, const jmethodID method) {
+    asked = env->CallBooleanMethod(activity, method) == JNI_TRUE;
+  }
+  );
+  return asked;
+}
+#endif

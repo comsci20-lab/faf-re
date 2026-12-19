@@ -6,7 +6,7 @@
 
 #include "remote/net/GameLinks.h"
 
-// Engine addition, server mode: see SeatRoster.h.
+// Added in our engine implementation, server mode: see SeatRoster.h.
 
 namespace scfa::remote
 {

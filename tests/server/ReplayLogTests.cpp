@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "server/LiveReplaySender.h"
 #include "server/ReplayLog.h"
 
@@ -94,8 +94,8 @@ TEST(
   TheTeeWritesTheFileAndTheLog
 )
 {
-  auto file = std::make_unique<gpg::MemBufferStream>(64u);
-  gpg::MemBufferStream* const fileView = file.get();
+  auto file = std::make_unique<scfa::MemBufferStream>(64u);
+  scfa::MemBufferStream* const fileView = file.get();
   auto log = std::make_shared<scfa::server::CReplayLog>();
   std::uint64_t now = 1000u;
   {

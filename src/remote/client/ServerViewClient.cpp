@@ -17,7 +17,7 @@
 #include "remote/net/GameLinks.h"
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode: see ServerViewClient.h.
+// Added in our engine implementation, server mode: see ServerViewClient.h.
 
 namespace scfa::remote::client
 {
@@ -324,9 +324,9 @@ namespace scfa::remote::client
       }
       for (const wire::SDecalRecord* const record : added) {
         moho::SDecalInfo info;
-        info.mPos = Wm3::Vec3f(record->position[0], record->position[1], record->position[2]);
-        info.mSize = Wm3::Vec3f(record->size[0], record->size[1], record->size[2]);
-        info.mRot = Wm3::Vec3f(record->rotation[0], record->rotation[1], record->rotation[2]);
+        info.mPos = moho::math::Vector3f(record->position[0], record->position[1], record->position[2]);
+        info.mSize = moho::math::Vector3f(record->size[0], record->size[1], record->size[2]);
+        info.mRot = moho::math::Vector3f(record->rotation[0], record->rotation[1], record->rotation[2]);
         info.mTexName1 = name(record->texture1);
         info.mTexName2 = name(record->texture2);
         info.mType = name(record->type);
@@ -411,7 +411,7 @@ namespace scfa::remote::client
         continue;
       }
       moho::SAudioRequest request{};
-      request.position = Wm3::Vec3f(oneShot.position[0], oneShot.position[1], oneShot.position[2]);
+      request.position = moho::math::Vector3f(oneShot.position[0], oneShot.position[1], oneShot.position[2]);
       request.layer = static_cast<moho::ELayer>(oneShot.layer);
       request.params = params;
       request.sound = nullptr;

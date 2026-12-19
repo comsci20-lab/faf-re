@@ -37,7 +37,7 @@
 #include "editor/doc/EdUnits.h"
 #include "editor/tools/EdTerrainChecks.h"
 #include "editor/ui/EdMissionPanel.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/sim/CWldMap.h"
 #include <cmath>
 #include <ranges>
@@ -762,7 +762,7 @@ namespace scfa::editor
       edit(mDocument.SaveData().Chains());
       if (before.chains != mDocument.SaveData().Chains()) {
         mDocument.SaveDataEdited(std::move(before));
-        gpg::Logf("editor: chains: %s (%zu chains)", what, mDocument.SaveData().Chains().size());
+        scfa::Logf("editor: chains: %s (%zu chains)", what, mDocument.SaveData().Chains().size());
       }
     };
     std::vector<std::string> selected;
@@ -913,7 +913,7 @@ namespace scfa::editor
           from = "its blueprint";
         }
       }
-      gpg::Logf(
+      scfa::Logf(
         "editor: pathing as %s (%s): caps 0x%02x, max slope %.2f, water depth %.2f to %.2f",
         unitId,
         from,
@@ -1041,7 +1041,7 @@ namespace scfa::editor
         mCheckIssues.push_back(std::move(issue));
         ++found;
       }
-      gpg::Logf(
+      scfa::Logf(
         "editor: terrain checks: %zu starts, %zu resources, %zu findings in %.0f ms",
         points.size(),
         resources.size(),
@@ -1211,7 +1211,7 @@ namespace scfa::editor
             }
           }
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: pathing: %d %s areas, starts on %zu of them, %d mass points reached from the starts in all",
           kindAreaCount,
           names[k],
@@ -1231,7 +1231,7 @@ namespace scfa::editor
     const std::size_t landBlocks = quads.size();
     const std::size_t shipBlocks = shipQuads.size();
     mTools.SetPathing(std::move(quads), std::move(shipQuads));
-    gpg::Logf(
+    scfa::Logf(
       "editor: pathing: %d land areas, starts on %zu of them; %d ship areas, %zu starts with ship water in %zu of "
       "them; %zu land and %zu ship overlay "
       "blocks of %d cells",
@@ -1470,8 +1470,7 @@ namespace scfa::editor
     }
     CheckPathing(input);
     // The build check: each structure the save places, rated by the sim's flatness rule for its blueprint
-    // (OCCUPY_CheckEdgeFlatness 0x00564F80 for a flattened skirt, else OCCUPY_CheckAreaFlatness 0x005651F0) against
-    // its MaxGroundVariation: ground the game wouldn't let it be built on.
+    // against its MaxGroundVariation: ground the game wouldn't let it be built on.
     if (moho::CWldMap* const map = mDocument.Map(); map != nullptr && map->mTerrainRes != nullptr) {
       const moho::CHeightField* const field = map->mTerrainRes->GetHeightField();
       moho::RRuleGameRules* const rules = moho::RULE_PeekKept();
@@ -1541,7 +1540,7 @@ namespace scfa::editor
             }
           }
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: build check: %d structures rated (%d units move, %d without a footprint or a ground limit, %d "
           "blueprints the rules haven't got)",
           rated,
@@ -1573,10 +1572,10 @@ namespace scfa::editor
       ++counts[std::to_underlying(issue.level)];
     }
     mTools.SetCheckPins(std::move(pins));
-    gpg::Logf("editor: check: %d errors, %d warnings, %d notes", counts[0], counts[1], counts[2]);
+    scfa::Logf("editor: check: %d errors, %d warnings, %d notes", counts[0], counts[1], counts[2]);
     for (const CheckIssue& issue : mCheckIssues) {
       if (!issue.file.empty()) {
-        gpg::Logf(
+        scfa::Logf(
           "editor: check %s: %s line %d: %s",
           CheckLevelName(issue.level),
           issue.file.c_str(),
@@ -1584,7 +1583,7 @@ namespace scfa::editor
           issue.text.c_str()
         );
       } else {
-        gpg::Logf("editor: check %s: %s: %s", CheckLevelName(issue.level), issue.marker.c_str(), issue.text.c_str());
+        scfa::Logf("editor: check %s: %s: %s", CheckLevelName(issue.level), issue.marker.c_str(), issue.text.c_str());
       }
     }
   }
@@ -1860,7 +1859,7 @@ namespace scfa::editor
         mDocument.SetTablesText(mScriptBuffer);
       }
       mScriptMessage = "applied (one undo step)";
-      gpg::Logf("editor: %s applied, %zu bytes", fileName.c_str(), mScriptBuffer.size());
+      scfa::Logf("editor: %s applied, %zu bytes", fileName.c_str(), mScriptBuffer.size());
     }
     ImGui::SameLine();
     if (ImGui::Button("Revert")) {
@@ -1886,7 +1885,7 @@ namespace scfa::editor
           mScriptMessage = "compiles, but the Adaptive tool can't read it: " + read.error();
         }
       }
-      gpg::Logf("editor: %s check: %s", fileName.c_str(), mScriptMessage.c_str());
+      scfa::Logf("editor: %s check: %s", fileName.c_str(), mScriptMessage.c_str());
     }
     if (!mScriptMessage.empty()) {
       ImGui::SameLine();
@@ -1947,7 +1946,7 @@ namespace scfa::editor
     }
     if (marks.clickedLine > 0) {
       EdLuaDebugger::Get().ToggleBreakpoint(debugFile, marks.clickedLine);
-      gpg::Logf("editor: breakpoint %s line %d", debugFile.c_str(), marks.clickedLine);
+      scfa::Logf("editor: breakpoint %s line %d", debugFile.c_str(), marks.clickedLine);
     }
     for (std::size_t i = 0; i < shownTypos; ++i) {
       const EdLuaTypo typo = mScriptTypos[i];
@@ -1962,7 +1961,7 @@ namespace scfa::editor
           mScriptBuffer.compare(typo.at, typo.written.size(), typo.written) == 0
         ) {
           mScriptBuffer.replace(typo.at, typo.written.size(), typo.suggestion);
-          gpg::Logf(
+          scfa::Logf(
             "editor: script: %s replaced by %s on line %d", typo.written.c_str(), typo.suggestion.c_str(), typo.line
           );
         }
@@ -2166,7 +2165,7 @@ namespace scfa::editor
       mSkyEditing = false;
       if (!(mSkyBefore == mDocument.SkyboxNow())) {
         mDocument.SkyboxEdited(mSkyBefore);
-        gpg::Logf(
+        scfa::Logf(
           "editor: sky: dome %.0f, horizon %.2f %.2f %.2f, %zu planets",
           static_cast<double>(mSky.scale),
           static_cast<double>(mSky.horizonColor[0]),
@@ -2247,7 +2246,7 @@ namespace scfa::editor
       const EdDocument::LookEnvironment before = mDocument.LookEnvironmentNow();
       mDocument.ApplyCubes(*after);
       mDocument.LookApplied(before);
-      gpg::Logf("editor: reflection cubes: %zu now", after->size());
+      scfa::Logf("editor: reflection cubes: %zu now", after->size());
     }
   }
 
@@ -2607,7 +2606,7 @@ namespace scfa::editor
         mDocument.LookApplied(before);
         const LightingState lit = mDocument.LightingNow();
         const WaterState wet = mDocument.WaterNow();
-        gpg::Logf(
+        scfa::Logf(
           "editor: lighting sun turned with the water's sun: sun %.3f %.3f %.3f, water's %.3f %.3f %.3f (one step: %s)",
           static_cast<double>(lit.sunDirection[0]),
           static_cast<double>(lit.sunDirection[1]),
@@ -2619,7 +2618,7 @@ namespace scfa::editor
         );
       } else if (!(mLightingBefore == mDocument.LightingNow())) {
         mDocument.LightingEdited(mLightingBefore);
-        gpg::Logf(
+        scfa::Logf(
           "editor: lighting: multiplier %.2f, bloom %.3f, fog %.0f to %.0f",
           static_cast<double>(mLighting.multiplier),
           static_cast<double>(mLighting.bloom),

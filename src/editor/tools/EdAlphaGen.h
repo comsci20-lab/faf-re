@@ -105,8 +105,7 @@ namespace scfa::editor
 
   /**
    * A texture's alpha (BGRA bytes, in place; the colours stay) as the kind's specularity: Generate base + detail x
-   * (brightness - its mean), Adjust alpha x (1 - amount) + amount x base; matte (TTerrain) reads 1 - specularity, so
-   * its target is 1 - base and the detail counts the other way. Clamped to 0.02..0.98.
+   * (brightness - its mean), Adjust alpha x (1 - amount) + amount x base; matte (TTerrain) reads 1 - specularity.
    */
   void SetSpecularityAlpha(
     std::vector<std::uint8_t>& bgra,

@@ -11,26 +11,19 @@
 namespace moho
 {
   /**
-   * Address: 0x007EDBB0 (FUN_007EDBB0)
-   *
-   * What it does:
    * Scalar deleting destructor body that resets base vptr to `RangeExtractor`
    * and conditionally deletes storage.
    */
   CounterIntelExtractor::~CounterIntelExtractor() = default;
 
   /**
-   * Address: 0x007ED270 (FUN_007ED270)
-   *
-   * What it does:
-   * Computes max active counter-intel radius from blueprint lanes
-   * (`JamRadius.max`, `SpoofRadius.max`, `RadarStealthFieldRadius`,
-   * `SonarStealth`, `Cloak`) then emits `{center.x, center.z, 0, radius}`.
+   * Computes max active counter-intel radius from blueprint lanes (`JamRadius.max`, `SpoofRadius.max`,
+   * `RadarStealthFieldRadius`, `SonarStealth`, `Cloak`) then emits `{center.x, center.z, 0, radius}`.
    */
   bool CounterIntelExtractor::Range(
     SRangeExtractionPayload* const outRange,
     const RUnitBlueprint* const unitBlueprint,
-    const Wm3::Vec3f& center
+    const moho::math::Vector3f& center
   ) const
   {
     const float jammerRange = static_cast<float>(unitBlueprint->Intel.JamRadius.max);
@@ -46,9 +39,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007ED1E0 (FUN_007ED1E0)
-   *
-   * What it does:
    * Queries unit maximum counter-intel radius and, when active, emits
    * `{interp.x, interp.z, 0, radius}`.
    */

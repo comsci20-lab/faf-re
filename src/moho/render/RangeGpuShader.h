@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_GpuRanges` (RangeGpuRenderer): range.fx's "Cast" vertex shader
 // with its two vertex streams pulled from structured buffers. The ring template

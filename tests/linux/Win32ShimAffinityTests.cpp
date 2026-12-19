@@ -1,12 +1,32 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: the POSIX GetProcessAffinityMask reports the system mask as Windows does: a
-// superset of the process's set that doesn't follow it. The online CPU list is read once; narrowing
-// the process with SetProcessAffinityMask must change the process mask alone.
+// Added in our engine implementation: the POSIX GetProcessAffinityMask reports the system mask as
+// Windows does: a superset of the process's set that doesn't follow it, and narrowing the process
+// with SetProcessAffinityMask changes the process mask alone. On Linux both masks come from the
+// online CPUs read at every call (#633), so a CPU that goes offline leaves them. And the main thread's pin stays
+// off the threads it starts, as on Windows.
 
 #include <gtest/gtest.h>
 
 #include <Windows.h>
+
+#include <thread>
+
+#include "moho/core/Thread.h"
+#include "platform/PlatformDefines.h"
+
+#if SCFA_PLATFORM_LINUX // the online CPUs come from a sysfs file
+#include <bit>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <unistd.h>
+
+#include "platform/posix/SystemPosix.h"
+#endif
 
 TEST(
   Win32ShimAffinity,
@@ -53,3 +73,101 @@ TEST(
   EXPECT_EQ(restored, process);
   EXPECT_EQ(systemRestored & restored, restored);
 }
+
+// A Linux thread starts with the CPUs of the thread that starts it, where Windows gives it the process's: once the main
+// thread was pinned as the Windows game pins it, every thread of the game ran on that one CPU.
+TEST(
+  ThreadAffinity,
+  TheMainThreadsPinStaysOffTheThreadsItStarts
+)
+{
+  DWORD_PTR process = 0;
+  DWORD_PTR system = 0;
+  ASSERT_TRUE(GetProcessAffinityMask(GetCurrentProcess(), &process, &system));
+  if ((process & (process - 1)) == 0) {
+    GTEST_SKIP() << "the process has one CPU";
+  }
+
+  DWORD_PTR started = 0;
+  // In a thread of its own, so that a pin ends with the test.
+  std::thread([&] {
+    moho::THREAD_SetAffinity(true);
+    std::thread([&] {
+      started = SetThreadAffinityMask(GetCurrentThread(), process);
+    }).join();
+  }).join();
+  EXPECT_EQ(started, process);
+}
+
+#if SCFA_PLATFORM_LINUX // the online CPUs come from a sysfs file
+TEST(
+  Win32ShimAffinity,
+  TheMasksFollowEachOnlineList
+)
+{
+  using platform::posix::CpuMasks;
+  using platform::posix::ReportedCpuMasks;
+  // The process was given CPUs 0 and 1 of 0-3; the online lists come one after another.
+  constexpr std::uint64_t kRecorded = 0b0011;
+  struct Step
+  {
+    std::optional<std::uint64_t> online;
+    CpuMasks reported;
+  };
+  const Step steps[] = {
+    {0b1111, {0b0011, 0b1111}},       // all online
+    {0b1101, {0b0001, 0b1101}},       // CPU 1 goes offline: it leaves both masks
+    {0b1100, {0, 0b1100}},            // none of the set online
+    {0b0111, {0b0011, 0b0111}},       // CPUs 0 and 1 come back, CPU 3 goes
+    {0, {0, 0}},                      // only CPUs above 63 online
+    {std::nullopt, {0b0011, 0b0011}}, // the list can't be read: the set is all the process can tell
+  };
+  for (const Step& step : steps) {
+    EXPECT_EQ(ReportedCpuMasks(kRecorded, step.online), step.reported) << "online " << step.online.value_or(~0ull);
+  }
+  // A set above CPU 63 records nothing, and stays empty rather than becoming every CPU.
+  EXPECT_EQ(ReportedCpuMasks(0, 0b1111), (CpuMasks{0, 0b1111}));
+}
+
+TEST(
+  Win32ShimAffinity,
+  EachCallReadsTheOnlineListAgain
+)
+{
+  using platform::posix::CpuMasks;
+  using platform::posix::CpuMasksFromOnlineList;
+  std::string folder = testing::TempDir() + "scfa_online_cpus_XXXXXX";
+  ASSERT_NE(::mkdtemp(folder.data()), nullptr);
+  const std::string list = folder + "/online";
+  const auto write = [&list](const std::string& text) {
+    std::ofstream(list, std::ios::trunc) << text << '\n';
+  };
+
+  // Unread, the process's set is all it can tell.
+  const CpuMasks unread = CpuMasksFromOnlineList(list.c_str());
+  const std::uint64_t recorded = unread.process;
+  ASSERT_NE(recorded, 0u);
+  EXPECT_EQ(unread, (CpuMasks{recorded, recorded}));
+
+  write("0-63");
+  EXPECT_EQ(CpuMasksFromOnlineList(list.c_str()), (CpuMasks{recorded, ~std::uint64_t{0}}));
+
+  const std::uint64_t lowest = recorded & (~recorded + 1u);
+  write(std::to_string(std::countr_zero(lowest)));
+  EXPECT_EQ(CpuMasksFromOnlineList(list.c_str()), (CpuMasks{lowest, lowest}));
+
+  if (~recorded != 0) {
+    // None of the set online.
+    const std::uint64_t outside = ~recorded & (recorded + 1u);
+    write(std::to_string(std::countr_zero(outside)));
+    EXPECT_EQ(CpuMasksFromOnlineList(list.c_str()), (CpuMasks{0, outside}));
+  }
+
+  write("64-71");
+  EXPECT_EQ(CpuMasksFromOnlineList(list.c_str()), (CpuMasks{0, 0}));
+
+  (void)std::remove(list.c_str());
+  EXPECT_EQ(CpuMasksFromOnlineList(list.c_str()), (CpuMasks{recorded, recorded}));
+  (void)::rmdir(folder.c_str());
+}
+#endif

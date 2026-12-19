@@ -7,8 +7,7 @@
 namespace moho
 {
   /**
-   * Engine addition, not recovered from the binary: a race-free counter for rate-limited diagnostic
-   * probes.
+   * Added in our engine implementation: a race-free counter for rate-limited diagnostic probes.
    *
    * Probes throttle their logging with a function-local counter ("log the first N calls", "log every
    * 50th beat"). A plain `static int` there is a data race as soon as the same code can run on more
@@ -24,9 +23,8 @@ namespace moho
       return mCount.fetch_add(1, std::memory_order_relaxed);
     }
 
-    /// True for the first `limit` calls. Once the budget is spent this is one relaxed load: no
-    /// further tickets are taken, so a hot-path probe stops paying for the atomic increment and the
-    /// counter can never wrap.
+    /// True for the first `limit` calls. Once the budget is spent this is one relaxed load: no further tickets are
+    /// taken, so a hot-path probe stops paying for the atomic increment and the counter can never wrap.
     [[nodiscard]] bool Take(
       const int limit
     ) noexcept

@@ -44,9 +44,6 @@ namespace
   constexpr const char* kInternalCreateEditHelpText = "InternalCreateEdit(luaobj,parent)";
 
   /**
-   * Address: 0x0078ECE0 (FUN_0078ECE0)
-   *
-   * What it does:
    * Returns one text-advance measurement from the edit font lane and falls
    * back to `0.0f` when no font is bound.
    */
@@ -62,9 +59,6 @@ namespace
     return font->GetAdvance(text, 0);
   }
   /**
-   * Address: 0x0078F310 (FUN_0078F310)
-   *
-   * What it does:
    * Shows the edit caret and assigns keyboard focus when the edit is enabled.
    */
   void AcquireEditKeyboardFocusIfEnabled(
@@ -77,9 +71,6 @@ namespace
     }
   }
   /**
-   * Address: 0x0078ED10 (FUN_0078ED10)
-   *
-   * What it does:
    * Reads edit-bound font height lane (`0.0f` when font is missing).
    */
   float ReadEditFontHeightLane(
@@ -91,9 +82,6 @@ namespace
   }
 
   /**
-   * Address: 0x0078ED70 (FUN_0078ED70)
-   *
-   * What it does:
    * Enables background rendering and stores edit background color lane.
    */
   CMauiEdit* EnableEditBackgroundAndWriteColor(
@@ -107,9 +95,6 @@ namespace
   }
 
   /**
-   * Address: 0x0078EE70 (FUN_0078EE70)
-   *
-   * What it does:
    * Returns whether selection start/end lanes differ.
    */
   bool HasEditSelectionRange(
@@ -120,9 +105,6 @@ namespace
   }
 
   /**
-   * Address: 0x0078F360 (FUN_0078F360)
-   *
-   * What it does:
    * Writes edit input/caret-enabled lanes; when disabling, also abandons
    * keyboard focus through virtual dispatch path.
    */
@@ -140,9 +122,6 @@ namespace
   }
 
   /**
-   * Address: 0x00790580 (FUN_00790580)
-   *
-   * What it does:
    * Forwards one key code into `CScriptObject::RunScriptOnCharPressed`.
    */
   [[nodiscard]] bool RunScriptOnCharPressedThunk(
@@ -154,9 +133,6 @@ namespace
   }
 
   /**
-   * Address: 0x00790F90 (FUN_00790F90, Moho::CMauiEdit::SetClipOffsetLeft)
-   *
-   * What it does:
    * Updates clip offset and recomputes visible UTF-8 clip length from current
    * edit text, font, and width lazy-var lane.
    */
@@ -179,22 +155,22 @@ namespace
     const float advanceToOffset = font->GetAdvance(text, position);
     const float width = CScriptLazyVar_float::GetValue(&edit->mWidthLV);
     if (advanceToOffset <= width) {
-      edit->mClipLength = gpg::STR_Utf8Len(text);
+      edit->mClipLength = scfa::STR_Utf8Len(text);
       return;
     }
 
-    const int textLength = gpg::STR_Utf8Len(text);
+    const int textLength = scfa::STR_Utf8Len(text);
     if (position > textLength) {
       position = textLength;
     }
 
-    const int byteOffset = gpg::STR_Utf8ByteOffset(text, position);
+    const int byteOffset = scfa::STR_Utf8ByteOffset(text, position);
     const char* const start = text + byteOffset;
     const char* cursor = start;
     float clippedAdvance = 0.0f;
     while (cursor != nullptr) {
       wchar_t decoded = 0;
-      const char* const next = gpg::STR_DecodeUtf8Char(cursor, decoded);
+      const char* const next = scfa::STR_DecodeUtf8Char(cursor, decoded);
       clippedAdvance += font->GetCharAdvance(decoded);
       const float dynamicWidth = CScriptLazyVar_float::GetValue(&edit->mWidthLV);
       cursor = next;
@@ -211,13 +187,10 @@ namespace
     }
 
     const std::string clippedText(start, clippedBytes);
-    edit->mClipLength = gpg::STR_Utf8Len(clippedText.c_str());
+    edit->mClipLength = scfa::STR_Utf8Len(clippedText.c_str());
   }
 
   /**
-   * Address: 0x00790D20 (FUN_00790D20, Moho::CMauiEdit::SetClipOffsetRight)
-   *
-   * What it does:
    * Recomputes clip window from the right side so the caret lane remains inside
    * the visible width while preserving right-side character count.
    */
@@ -234,28 +207,28 @@ namespace
     const float advanceToRight = edit->mFont->GetAdvance(text, charsAfterCaret);
     const float width = CScriptLazyVar_float::GetValue(&edit->mWidthLV);
     if (advanceToRight <= width) {
-      edit->mClipLength = gpg::STR_Utf8Len(text);
+      edit->mClipLength = scfa::STR_Utf8Len(text);
       return;
     }
 
-    int textLength = gpg::STR_Utf8Len(text);
+    int textLength = scfa::STR_Utf8Len(text);
     if (charsAfterCaret > textLength) {
       charsAfterCaret = textLength;
     }
 
     const int caretPosition = textLength - charsAfterCaret;
-    const int textByteLength = gpg::STR_Utf8ByteOffset(text, textLength);
-    const int caretByteOffset = textByteLength - gpg::STR_Utf8ByteOffset(text, charsAfterCaret);
+    const int textByteLength = scfa::STR_Utf8ByteOffset(text, textLength);
+    const int caretByteOffset = textByteLength - scfa::STR_Utf8ByteOffset(text, charsAfterCaret);
 
     const char* const start = text;
     const char* threshold = start + caretByteOffset;
     float clippedAdvance = 0.0f;
     if (threshold != start) {
       while (true) {
-        const char* const previous = gpg::STR_PreviousUtf8Char(threshold, start);
+        const char* const previous = scfa::STR_PreviousUtf8Char(threshold, start);
 
         wchar_t decoded = 0;
-        const char* const next = gpg::STR_DecodeUtf8Char(previous, decoded);
+        const char* const next = scfa::STR_DecodeUtf8Char(previous, decoded);
         clippedAdvance += edit->mFont->GetCharAdvance(decoded);
         const float dynamicWidth = CScriptLazyVar_float::GetValue(&edit->mWidthLV);
         if (clippedAdvance > dynamicWidth) {
@@ -274,7 +247,7 @@ namespace
     const std::size_t visibleBytes = copiedBytes > 0 ? static_cast<std::size_t>(copiedBytes) : 0u;
     const std::string visibleText(threshold, visibleBytes);
 
-    edit->mClipLength = gpg::STR_Utf8Len(visibleText.c_str());
+    edit->mClipLength = scfa::STR_Utf8Len(visibleText.c_str());
     edit->mClipOffset = caretPosition - edit->mClipLength;
   }
 
@@ -282,7 +255,7 @@ namespace
     const fa::string& text
   )
   {
-    const std::wstring wideText = gpg::STR_Utf8ToWide(text.c_str());
+    const std::wstring wideText = scfa::STR_Utf8ToWide(text.c_str());
     (void)moho::WIN_CopyToClipboard(wideText.c_str());
   }
 
@@ -298,9 +271,6 @@ namespace
   }
 
   /**
-   * Address: 0x0078F620 (FUN_0078F620, Moho::CMauiEdit::ApplyFontAndRefreshClip)
-   *
-   * What it does:
    * Applies requested edit font (or default Courier New 14 fallback), adjusts
    * intrusive font ownership, and recomputes text clipping at current offset.
    */
@@ -352,9 +322,9 @@ namespace
     const std::uint32_t color
   )
   {
-    const Wm3::Vector3f origin{x, y, 0.0f};
-    const Wm3::Vector3f xAxis{1.0f, 0.0f, 0.0f};
-    const Wm3::Vector3f yAxis{0.0f, -1.0f, 0.0f};
+    const moho::math::Vector3f origin{x, y, 0.0f};
+    const moho::math::Vector3f xAxis{1.0f, 0.0f, 0.0f};
+    const moho::math::Vector3f yAxis{0.0f, -1.0f, 0.0f};
     (void)edit->mFont->Render(
       text.c_str(),
       primBatcher,
@@ -385,12 +355,9 @@ namespace
   }
 } // namespace
 
-gpg::RType* moho::CMauiEdit::sType = nullptr;
+scfa::RType* moho::CMauiEdit::sType = nullptr;
 
 /**
- * Address: 0x007921A0 (FUN_007921A0, cfunc_CMauiEditSetNewFont)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditSetNewFontL`.
  */
 int moho::cfunc_CMauiEditSetNewFont(
@@ -401,9 +368,6 @@ int moho::cfunc_CMauiEditSetNewFont(
 }
 
 /**
- * Address: 0x007921C0 (FUN_007921C0, func_CMauiEditSetNewFont_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetNewFont(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetNewFont_LuaFuncDef()
@@ -420,9 +384,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetNewFont_LuaFuncDef()
 }
 
 /**
- * Address: 0x00792220 (FUN_00792220, cfunc_CMauiEditSetNewFontL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus `(family, pointsize)`, creates one D3D font, and
  * applies it to edit runtime state.
  */
@@ -460,9 +421,6 @@ int moho::cfunc_CMauiEditSetNewFontL(
 }
 
 /**
- * Address: 0x007923C0 (FUN_007923C0, cfunc_CMauiEditSetNewForegroundColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditSetNewForegroundColorL`.
  */
@@ -474,9 +432,6 @@ int moho::cfunc_CMauiEditSetNewForegroundColor(
 }
 
 /**
- * Address: 0x007923E0 (FUN_007923E0, func_CMauiEditSetNewForegroundColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetNewForegroundColor(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetNewForegroundColor_LuaFuncDef()
@@ -493,9 +448,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetNewForegroundColor_LuaFuncDef()
 }
 
 /**
- * Address: 0x00792440 (FUN_00792440, cfunc_CMauiEditSetNewForegroundColorL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus one color lane and stores foreground color.
  */
 int moho::cfunc_CMauiEditSetNewForegroundColorL(
@@ -515,9 +467,6 @@ int moho::cfunc_CMauiEditSetNewForegroundColorL(
 }
 
 /**
- * Address: 0x00792530 (FUN_00792530, cfunc_CMauiEditGetForegroundColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditGetForegroundColorL`.
  */
@@ -529,9 +478,6 @@ int moho::cfunc_CMauiEditGetForegroundColor(
 }
 
 /**
- * Address: 0x00792550 (FUN_00792550, func_CMauiEditGetForegroundColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetForegroundColor()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetForegroundColor_LuaFuncDef()
@@ -548,9 +494,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetForegroundColor_LuaFuncDef()
 }
 
 /**
- * Address: 0x007925B0 (FUN_007925B0, cfunc_CMauiEditGetForegroundColorL)
- *
- * What it does:
  * Reads one `CMauiEdit` and pushes encoded foreground color.
  */
 int moho::cfunc_CMauiEditGetForegroundColorL(
@@ -568,9 +511,6 @@ int moho::cfunc_CMauiEditGetForegroundColorL(
 }
 
 /**
- * Address: 0x00792690 (FUN_00792690, cfunc_CMauiEditSetNewBackgroundColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditSetNewBackgroundColorL`.
  */
@@ -582,9 +522,6 @@ int moho::cfunc_CMauiEditSetNewBackgroundColor(
 }
 
 /**
- * Address: 0x007926B0 (FUN_007926B0, func_CMauiEditSetNewBackgroundColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetNewBackgroundColor(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetNewBackgroundColor_LuaFuncDef()
@@ -601,9 +538,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetNewBackgroundColor_LuaFuncDef()
 }
 
 /**
- * Address: 0x00792710 (FUN_00792710, cfunc_CMauiEditSetNewBackgroundColorL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus one color lane, enables background rendering, and
  * stores background color.
  */
@@ -626,9 +560,6 @@ int moho::cfunc_CMauiEditSetNewBackgroundColorL(
 }
 
 /**
- * Address: 0x00792810 (FUN_00792810, cfunc_CMauiEditGetBackgroundColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditGetBackgroundColorL`.
  */
@@ -640,9 +571,6 @@ int moho::cfunc_CMauiEditGetBackgroundColor(
 }
 
 /**
- * Address: 0x00792830 (FUN_00792830, func_CMauiEditGetBackgroundColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetBackgroundColor()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetBackgroundColor_LuaFuncDef()
@@ -659,9 +587,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetBackgroundColor_LuaFuncDef()
 }
 
 /**
- * Address: 0x00792890 (FUN_00792890, cfunc_CMauiEditGetBackgroundColorL)
- *
- * What it does:
  * Reads one `CMauiEdit` and pushes encoded background color.
  */
 int moho::cfunc_CMauiEditGetBackgroundColorL(
@@ -679,9 +604,6 @@ int moho::cfunc_CMauiEditGetBackgroundColorL(
 }
 
 /**
- * Address: 0x00792970 (FUN_00792970, cfunc_CMauiEditShowBackground)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditShowBackgroundL`.
  */
@@ -693,9 +615,6 @@ int moho::cfunc_CMauiEditShowBackground(
 }
 
 /**
- * Address: 0x00792990 (FUN_00792990, func_CMauiEditShowBackground_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:ShowBackground(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditShowBackground_LuaFuncDef()
@@ -712,9 +631,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditShowBackground_LuaFuncDef()
 }
 
 /**
- * Address: 0x007929F0 (FUN_007929F0, cfunc_CMauiEditShowBackgroundL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus one boolean lane and updates background-visibility
  * state.
  */
@@ -735,9 +651,6 @@ int moho::cfunc_CMauiEditShowBackgroundL(
 }
 
 /**
- * Address: 0x00792AC0 (FUN_00792AC0, cfunc_CMauiEditIsBackgroundVisible)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditIsBackgroundVisibleL`.
  */
@@ -749,9 +662,6 @@ int moho::cfunc_CMauiEditIsBackgroundVisible(
 }
 
 /**
- * Address: 0x00792AE0 (FUN_00792AE0, func_CMauiEditIsBackgroundVisible_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:IsBackgroundVisible()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditIsBackgroundVisible_LuaFuncDef()
@@ -768,9 +678,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditIsBackgroundVisible_LuaFuncDef()
 }
 
 /**
- * Address: 0x00792B40 (FUN_00792B40, cfunc_CMauiEditIsBackgroundVisibleL)
- *
- * What it does:
  * Reads one `CMauiEdit` and pushes background visibility as one Lua boolean.
  */
 int moho::cfunc_CMauiEditIsBackgroundVisibleL(
@@ -788,9 +695,6 @@ int moho::cfunc_CMauiEditIsBackgroundVisibleL(
 }
 
 /**
- * Address: 0x00792C00 (FUN_00792C00, cfunc_CMauiEditClearText)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditClearTextL`.
  */
 int moho::cfunc_CMauiEditClearText(
@@ -801,9 +705,6 @@ int moho::cfunc_CMauiEditClearText(
 }
 
 /**
- * Address: 0x00792C20 (FUN_00792C20, func_CMauiEditClearText_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:ClearText()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditClearText_LuaFuncDef()
@@ -820,9 +721,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditClearText_LuaFuncDef()
 }
 
 /**
- * Address: 0x00792C80 (FUN_00792C80, cfunc_CMauiEditClearTextL)
- *
- * What it does:
  * Reads one `CMauiEdit`, clears text/caret/selection lanes, and returns self.
  */
 int moho::cfunc_CMauiEditClearTextL(
@@ -840,9 +738,6 @@ int moho::cfunc_CMauiEditClearTextL(
 }
 
 /**
- * Address: 0x00792D30 (FUN_00792D30, cfunc_CMauiEditSetText)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditSetTextL`.
  */
 int moho::cfunc_CMauiEditSetText(
@@ -853,9 +748,6 @@ int moho::cfunc_CMauiEditSetText(
 }
 
 /**
- * Address: 0x00792D50 (FUN_00792D50, func_CMauiEditSetText_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetText(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetText_LuaFuncDef()
@@ -872,9 +764,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetText_LuaFuncDef()
 }
 
 /**
- * Address: 0x00792DB0 (FUN_00792DB0, cfunc_CMauiEditSetTextL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus text lane, applies text update, and returns self.
  */
 int moho::cfunc_CMauiEditSetTextL(
@@ -899,9 +788,6 @@ int moho::cfunc_CMauiEditSetTextL(
 }
 
 /**
- * Address: 0x00792F00 (FUN_00792F00, cfunc_CMauiEditGetText)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditGetTextL`.
  */
 int moho::cfunc_CMauiEditGetText(
@@ -912,9 +798,6 @@ int moho::cfunc_CMauiEditGetText(
 }
 
 /**
- * Address: 0x00792F20 (FUN_00792F20, func_CMauiEditGetText_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetText()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetText_LuaFuncDef()
@@ -931,9 +814,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetText_LuaFuncDef()
 }
 
 /**
- * Address: 0x00792F80 (FUN_00792F80, cfunc_CMauiEditGetTextL)
- *
- * What it does:
  * Reads one `CMauiEdit` and pushes current text lane.
  */
 int moho::cfunc_CMauiEditGetTextL(
@@ -951,9 +831,6 @@ int moho::cfunc_CMauiEditGetTextL(
 }
 
 /**
- * Address: 0x00793340 (FUN_00793340, cfunc_CMauiEditSetCaretPosition)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditSetCaretPositionL`.
  */
 int moho::cfunc_CMauiEditSetCaretPosition(
@@ -964,9 +841,6 @@ int moho::cfunc_CMauiEditSetCaretPosition(
 }
 
 /**
- * Address: 0x00793360 (FUN_00793360, func_CMauiEditSetCaretPosition_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetCaretPosition(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetCaretPosition_LuaFuncDef()
@@ -983,9 +857,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetCaretPosition_LuaFuncDef()
 }
 
 /**
- * Address: 0x007933C0 (FUN_007933C0, cfunc_CMauiEditSetCaretPositionL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus integer caret lane and updates caret/clip state.
  */
 int moho::cfunc_CMauiEditSetCaretPositionL(
@@ -1009,9 +880,6 @@ int moho::cfunc_CMauiEditSetCaretPositionL(
 }
 
 /**
- * Address: 0x007934C0 (FUN_007934C0, cfunc_CMauiEditGetCaretPosition)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditGetCaretPositionL`.
  */
 int moho::cfunc_CMauiEditGetCaretPosition(
@@ -1022,9 +890,6 @@ int moho::cfunc_CMauiEditGetCaretPosition(
 }
 
 /**
- * Address: 0x007934E0 (FUN_007934E0, func_CMauiEditGetCaretPosition_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetCaretPosition()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetCaretPosition_LuaFuncDef()
@@ -1041,9 +906,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetCaretPosition_LuaFuncDef()
 }
 
 /**
- * Address: 0x00793540 (FUN_00793540, cfunc_CMauiEditGetCaretPositionL)
- *
- * What it does:
  * Reads one `CMauiEdit` and pushes current caret-position lane.
  */
 int moho::cfunc_CMauiEditGetCaretPositionL(
@@ -1061,9 +923,6 @@ int moho::cfunc_CMauiEditGetCaretPositionL(
 }
 
 /**
- * Address: 0x00793600 (FUN_00793600, cfunc_CMauiEditShowCaret)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditShowCaretL`.
  */
 int moho::cfunc_CMauiEditShowCaret(
@@ -1074,9 +933,6 @@ int moho::cfunc_CMauiEditShowCaret(
 }
 
 /**
- * Address: 0x00793620 (FUN_00793620, func_CMauiEditShowCaret_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:ShowCaret(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditShowCaret_LuaFuncDef()
@@ -1093,9 +949,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditShowCaret_LuaFuncDef()
 }
 
 /**
- * Address: 0x00793680 (FUN_00793680, cfunc_CMauiEditShowCaretL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus bool lane and updates caret-visibility lane.
  */
 int moho::cfunc_CMauiEditShowCaretL(
@@ -1114,9 +967,6 @@ int moho::cfunc_CMauiEditShowCaretL(
 }
 
 /**
- * Address: 0x00793750 (FUN_00793750, cfunc_CMauiEditIsCaretVisible)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditIsCaretVisibleL`.
  */
 int moho::cfunc_CMauiEditIsCaretVisible(
@@ -1127,9 +977,6 @@ int moho::cfunc_CMauiEditIsCaretVisible(
 }
 
 /**
- * Address: 0x00793770 (FUN_00793770, func_CMauiEditIsCaretVisible_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:IsCaretVisible()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditIsCaretVisible_LuaFuncDef()
@@ -1146,9 +993,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditIsCaretVisible_LuaFuncDef()
 }
 
 /**
- * Address: 0x007937D0 (FUN_007937D0, cfunc_CMauiEditIsCaretVisibleL)
- *
- * What it does:
  * Reads one `CMauiEdit` and pushes caret-visible state.
  */
 int moho::cfunc_CMauiEditIsCaretVisibleL(
@@ -1165,9 +1009,6 @@ int moho::cfunc_CMauiEditIsCaretVisibleL(
 }
 
 /**
- * Address: 0x00793890 (FUN_00793890, cfunc_CMauiEditSetNewCaretColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditSetNewCaretColorL`.
  */
 int moho::cfunc_CMauiEditSetNewCaretColor(
@@ -1178,9 +1019,6 @@ int moho::cfunc_CMauiEditSetNewCaretColor(
 }
 
 /**
- * Address: 0x007938B0 (FUN_007938B0, func_CMauiEditSetNewCaretColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetNewCaretColor(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetNewCaretColor_LuaFuncDef()
@@ -1197,9 +1035,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetNewCaretColor_LuaFuncDef()
 }
 
 /**
- * Address: 0x0078EE30 (FUN_0078EE30)
- *
- * What it does:
  * Masks one caret color lane to RGB24 and stores it in edit runtime state.
  */
 static std::uint32_t func_SetEditCaretColorRgb24(
@@ -1213,9 +1048,6 @@ static std::uint32_t func_SetEditCaretColorRgb24(
 }
 
 /**
- * Address: 0x00793910 (FUN_00793910, cfunc_CMauiEditSetNewCaretColorL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus color lane and updates caret RGB lane.
  */
 int moho::cfunc_CMauiEditSetNewCaretColorL(
@@ -1235,9 +1067,6 @@ int moho::cfunc_CMauiEditSetNewCaretColorL(
 }
 
 /**
- * Address: 0x00793A00 (FUN_00793A00, cfunc_CMauiEditGetCaretColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditGetCaretColorL`.
  */
 int moho::cfunc_CMauiEditGetCaretColor(
@@ -1248,9 +1077,6 @@ int moho::cfunc_CMauiEditGetCaretColor(
 }
 
 /**
- * Address: 0x00793A20 (FUN_00793A20, func_CMauiEditGetCaretColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetCaretColor()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetCaretColor_LuaFuncDef()
@@ -1267,9 +1093,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetCaretColor_LuaFuncDef()
 }
 
 /**
- * Address: 0x00793A80 (FUN_00793A80, cfunc_CMauiEditGetCaretColorL)
- *
- * What it does:
  * Reads one `CMauiEdit` and pushes encoded caret color.
  */
 int moho::cfunc_CMauiEditGetCaretColorL(
@@ -1287,9 +1110,6 @@ int moho::cfunc_CMauiEditGetCaretColorL(
 }
 
 /**
- * Address: 0x00793B60 (FUN_00793B60, cfunc_CMauiEditSetCaretCycle)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditSetCaretCycleL`.
  */
 int moho::cfunc_CMauiEditSetCaretCycle(
@@ -1300,9 +1120,6 @@ int moho::cfunc_CMauiEditSetCaretCycle(
 }
 
 /**
- * Address: 0x00793B80 (FUN_00793B80, func_CMauiEditSetCaretCycle_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetCaretCycle(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetCaretCycle_LuaFuncDef()
@@ -1319,9 +1136,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetCaretCycle_LuaFuncDef()
 }
 
 /**
- * Address: 0x00793BE0 (FUN_00793BE0, cfunc_CMauiEditSetCaretCycleL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus cycle+alpha lanes and stores caret-cycle state.
  */
 int moho::cfunc_CMauiEditSetCaretCycleL(
@@ -1350,9 +1164,6 @@ int moho::cfunc_CMauiEditSetCaretCycleL(
 }
 
 /**
- * Address: 0x00793070 (FUN_00793070, cfunc_CMauiEditSetMaxChars)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditSetMaxCharsL`.
  */
 int moho::cfunc_CMauiEditSetMaxChars(
@@ -1363,9 +1174,6 @@ int moho::cfunc_CMauiEditSetMaxChars(
 }
 
 /**
- * Address: 0x00793090 (FUN_00793090, func_CMauiEditSetMaxChars_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetMaxChars(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetMaxChars_LuaFuncDef()
@@ -1382,9 +1190,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetMaxChars_LuaFuncDef()
 }
 
 /**
- * Address: 0x007930F0 (FUN_007930F0, cfunc_CMauiEditSetMaxCharsL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus integer arg, clamps minimum to 1, applies max-char
  * limit, and returns self.
  */
@@ -1413,9 +1218,6 @@ int moho::cfunc_CMauiEditSetMaxCharsL(
 }
 
 /**
- * Address: 0x00793200 (FUN_00793200, cfunc_CMauiEditGetMaxChars)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditGetMaxCharsL`.
  */
 int moho::cfunc_CMauiEditGetMaxChars(
@@ -1426,9 +1228,6 @@ int moho::cfunc_CMauiEditGetMaxChars(
 }
 
 /**
- * Address: 0x00793220 (FUN_00793220, func_CMauiEditGetMaxChars_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetMaxChars()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetMaxChars_LuaFuncDef()
@@ -1445,9 +1244,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetMaxChars_LuaFuncDef()
 }
 
 /**
- * Address: 0x00793280 (FUN_00793280, cfunc_CMauiEditGetMaxCharsL)
- *
- * What it does:
  * Reads one `CMauiEdit` and pushes current max-char limit.
  */
 int moho::cfunc_CMauiEditGetMaxCharsL(
@@ -1465,9 +1261,6 @@ int moho::cfunc_CMauiEditGetMaxCharsL(
 }
 
 /**
- * Address: 0x00793D70 (FUN_00793D70, cfunc_CMauiEditIsEnabled)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditIsEnabledL`.
  */
 int moho::cfunc_CMauiEditIsEnabled(
@@ -1478,9 +1271,6 @@ int moho::cfunc_CMauiEditIsEnabled(
 }
 
 /**
- * Address: 0x00793D90 (FUN_00793D90, func_CMauiEditIsEnabled_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:IsEnabled()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditIsEnabled_LuaFuncDef()
@@ -1497,9 +1287,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditIsEnabled_LuaFuncDef()
 }
 
 /**
- * Address: 0x00793DF0 (FUN_00793DF0, cfunc_CMauiEditIsEnabledL)
- *
- * What it does:
  * Reads one `CMauiEdit` and pushes enabled-input state.
  */
 int moho::cfunc_CMauiEditIsEnabledL(
@@ -1516,9 +1303,6 @@ int moho::cfunc_CMauiEditIsEnabledL(
 }
 
 /**
- * Address: 0x00793EB0 (FUN_00793EB0, cfunc_CMauiEditEnableInput)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditEnableInputL`.
  */
 int moho::cfunc_CMauiEditEnableInput(
@@ -1529,9 +1313,6 @@ int moho::cfunc_CMauiEditEnableInput(
 }
 
 /**
- * Address: 0x00793ED0 (FUN_00793ED0, func_CMauiEditEnableInput_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:EnableInput()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditEnableInput_LuaFuncDef()
@@ -1548,9 +1329,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditEnableInput_LuaFuncDef()
 }
 
 /**
- * Address: 0x00793F30 (FUN_00793F30, cfunc_CMauiEditEnableInputL)
- *
- * What it does:
  * Enables edit input/caret lanes and returns self.
  */
 int moho::cfunc_CMauiEditEnableInputL(
@@ -1568,9 +1346,6 @@ int moho::cfunc_CMauiEditEnableInputL(
 }
 
 /**
- * Address: 0x00793FF0 (FUN_00793FF0, cfunc_CMauiEditDisableInput)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditDisableInputL`.
  */
 int moho::cfunc_CMauiEditDisableInput(
@@ -1581,9 +1356,6 @@ int moho::cfunc_CMauiEditDisableInput(
 }
 
 /**
- * Address: 0x00794010 (FUN_00794010, func_CMauiEditDisableInput_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:DisableInput()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditDisableInput_LuaFuncDef()
@@ -1600,9 +1372,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditDisableInput_LuaFuncDef()
 }
 
 /**
- * Address: 0x00794070 (FUN_00794070, cfunc_CMauiEditDisableInputL)
- *
- * What it does:
  * Disables edit input/caret lanes, abandons keyboard focus, and returns self.
  */
 int moho::cfunc_CMauiEditDisableInputL(
@@ -1620,9 +1389,6 @@ int moho::cfunc_CMauiEditDisableInputL(
 }
 
 /**
- * Address: 0x00794140 (FUN_00794140, cfunc_CMauiEditSetNewHighlightForegroundColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditSetNewHighlightForegroundColorL`.
  */
@@ -1634,9 +1400,6 @@ int moho::cfunc_CMauiEditSetNewHighlightForegroundColor(
 }
 
 /**
- * Address: 0x00794160 (FUN_00794160, func_CMauiEditSetNewHighlightForegroundColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetNewHighlightForegroundColor(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetNewHighlightForegroundColor_LuaFuncDef()
@@ -1653,9 +1416,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetNewHighlightForegroundColor_LuaFun
 }
 
 /**
- * Address: 0x007941C0 (FUN_007941C0, cfunc_CMauiEditSetNewHighlightForegroundColorL)
- *
- * What it does:
  * Decodes one highlight-foreground color from Lua and stores it in edit
  * runtime lanes.
  */
@@ -1675,9 +1435,6 @@ int moho::cfunc_CMauiEditSetNewHighlightForegroundColorL(
 }
 
 /**
- * Address: 0x007942B0 (FUN_007942B0, cfunc_CMauiEditGetHighlightForegroundColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditGetHighlightForegroundColorL`.
  */
@@ -1689,9 +1446,6 @@ int moho::cfunc_CMauiEditGetHighlightForegroundColor(
 }
 
 /**
- * Address: 0x007942D0 (FUN_007942D0, func_CMauiEditGetHighlightForegroundColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetHighlightForegroundColor()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetHighlightForegroundColor_LuaFuncDef()
@@ -1708,9 +1462,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetHighlightForegroundColor_LuaFuncDe
 }
 
 /**
- * Address: 0x00794330 (FUN_00794330, cfunc_CMauiEditGetHighlightForegroundColorL)
- *
- * What it does:
  * Reads one edit highlight-foreground color and pushes encoded Lua color.
  */
 int moho::cfunc_CMauiEditGetHighlightForegroundColorL(
@@ -1728,9 +1479,6 @@ int moho::cfunc_CMauiEditGetHighlightForegroundColorL(
 }
 
 /**
- * Address: 0x00794410 (FUN_00794410, cfunc_CMauiEditSetNewHighlightBackgroundColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditSetNewHighlightBackgroundColorL`.
  */
@@ -1742,9 +1490,6 @@ int moho::cfunc_CMauiEditSetNewHighlightBackgroundColor(
 }
 
 /**
- * Address: 0x00794430 (FUN_00794430, func_CMauiEditSetNewHighlightBackgroundColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetNewHighlightBackgroundColor(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetNewHighlightBackgroundColor_LuaFuncDef()
@@ -1761,9 +1506,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetNewHighlightBackgroundColor_LuaFun
 }
 
 /**
- * Address: 0x00794490 (FUN_00794490, cfunc_CMauiEditSetNewHighlightBackgroundColorL)
- *
- * What it does:
  * Decodes one highlight-background color from Lua and stores it in edit
  * runtime lanes.
  */
@@ -1783,9 +1525,6 @@ int moho::cfunc_CMauiEditSetNewHighlightBackgroundColorL(
 }
 
 /**
- * Address: 0x00794580 (FUN_00794580, cfunc_CMauiEditGetHighlightBackgroundColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditGetHighlightBackgroundColorL`.
  */
@@ -1797,9 +1536,6 @@ int moho::cfunc_CMauiEditGetHighlightBackgroundColor(
 }
 
 /**
- * Address: 0x007945A0 (FUN_007945A0, func_CMauiEditGetHighlightBackgroundColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetHighlightBackgroundColor()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetHighlightBackgroundColor_LuaFuncDef()
@@ -1816,9 +1552,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetHighlightBackgroundColor_LuaFuncDe
 }
 
 /**
- * Address: 0x00794600 (FUN_00794600, cfunc_CMauiEditGetHighlightBackgroundColorL)
- *
- * What it does:
  * Reads one edit highlight-background color and pushes encoded Lua color.
  */
 int moho::cfunc_CMauiEditGetHighlightBackgroundColorL(
@@ -1836,9 +1569,6 @@ int moho::cfunc_CMauiEditGetHighlightBackgroundColorL(
 }
 
 /**
- * Address: 0x007946E0 (FUN_007946E0, cfunc_CMauiEditGetFontHeight)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiEditGetFontHeightL`.
  */
 int moho::cfunc_CMauiEditGetFontHeight(
@@ -1849,9 +1579,6 @@ int moho::cfunc_CMauiEditGetFontHeight(
 }
 
 /**
- * Address: 0x00794700 (FUN_00794700, func_CMauiEditGetFontHeight_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetFontHeight()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetFontHeight_LuaFuncDef()
@@ -1868,9 +1595,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetFontHeight_LuaFuncDef()
 }
 
 /**
- * Address: 0x00794760 (FUN_00794760, cfunc_CMauiEditGetFontHeightL)
- *
- * What it does:
  * Reads edit font lane and pushes integerized font height (`0` when missing).
  */
 int moho::cfunc_CMauiEditGetFontHeightL(
@@ -1889,9 +1613,6 @@ int moho::cfunc_CMauiEditGetFontHeightL(
 }
 
 /**
- * Address: 0x00794840 (FUN_00794840, cfunc_CMauiEditAcquireFocus)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditAcquireFocusL`.
  */
@@ -1903,9 +1624,6 @@ int moho::cfunc_CMauiEditAcquireFocus(
 }
 
 /**
- * Address: 0x00794860 (FUN_00794860, func_CMauiEditAcquireFocus_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:AcquireFocus()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditAcquireFocus_LuaFuncDef()
@@ -1922,9 +1640,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditAcquireFocus_LuaFuncDef()
 }
 
 /**
- * Address: 0x007948C0 (FUN_007948C0, cfunc_CMauiEditAcquireFocusL)
- *
- * What it does:
  * Reads one `CMauiEdit`, enables caret+keyboard focus when edit is enabled,
  * and returns self.
  */
@@ -1944,9 +1659,6 @@ int moho::cfunc_CMauiEditAcquireFocusL(
 }
 
 /**
- * Address: 0x00794990 (FUN_00794990, cfunc_CMauiEditAbandonFocus)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditAbandonFocusL`.
  */
@@ -1958,9 +1670,6 @@ int moho::cfunc_CMauiEditAbandonFocus(
 }
 
 /**
- * Address: 0x007949B0 (FUN_007949B0, func_CMauiEditAbandonFocus_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:AbandonFocus()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditAbandonFocus_LuaFuncDef()
@@ -1977,9 +1686,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditAbandonFocus_LuaFuncDef()
 }
 
 /**
- * Address: 0x00794A10 (FUN_00794A10, cfunc_CMauiEditAbandonFocusL)
- *
- * What it does:
  * Reads one `CMauiEdit`, abandons keyboard focus, and returns self.
  */
 int moho::cfunc_CMauiEditAbandonFocusL(
@@ -1997,9 +1703,6 @@ int moho::cfunc_CMauiEditAbandonFocusL(
 }
 
 /**
- * Address: 0x00794AD0 (FUN_00794AD0, cfunc_CMauiEditSetDropShadow)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditSetDropShadowL`.
  */
@@ -2011,9 +1714,6 @@ int moho::cfunc_CMauiEditSetDropShadow(
 }
 
 /**
- * Address: 0x00794AF0 (FUN_00794AF0, func_CMauiEditSetDropShadow_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:SetDropShadow(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditSetDropShadow_LuaFuncDef()
@@ -2030,9 +1730,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditSetDropShadow_LuaFuncDef()
 }
 
 /**
- * Address: 0x00794B50 (FUN_00794B50, cfunc_CMauiEditSetDropShadowL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus bool arg, stores drop-shadow flag, and returns
  * self.
  */
@@ -2052,9 +1749,6 @@ int moho::cfunc_CMauiEditSetDropShadowL(
 }
 
 /**
- * Address: 0x00794C20 (FUN_00794C20, cfunc_CMauiEditGetStringAdvance)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiEditGetStringAdvanceL`.
  */
@@ -2066,9 +1760,6 @@ int moho::cfunc_CMauiEditGetStringAdvance(
 }
 
 /**
- * Address: 0x00794C40 (FUN_00794C40, func_CMauiEditGetStringAdvance_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiEdit:GetStringAdvance(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiEditGetStringAdvance_LuaFuncDef()
@@ -2085,9 +1776,6 @@ moho::CScrLuaInitForm* moho::func_CMauiEditGetStringAdvance_LuaFuncDef()
 }
 
 /**
- * Address: 0x00794CA0 (FUN_00794CA0, cfunc_CMauiEditGetStringAdvanceL)
- *
- * What it does:
  * Reads one `CMauiEdit` plus string arg and returns measured text advance
  * from edit font lane.
  */
@@ -2113,9 +1801,6 @@ int moho::cfunc_CMauiEditGetStringAdvanceL(
 }
 
 /**
- * Address: 0x00791FF0 (FUN_00791FF0, cfunc_InternalCreateEdit)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateEditL`.
  */
@@ -2127,9 +1812,6 @@ int moho::cfunc_InternalCreateEdit(
 }
 
 /**
- * Address: 0x00792010 (FUN_00792010, func_InternalCreateEdit_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateEdit(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateEdit_LuaFuncDef()
@@ -2146,9 +1828,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateEdit_LuaFuncDef()
 }
 
 /**
- * Address: 0x00792070 (FUN_00792070, cfunc_InternalCreateEditL)
- *
- * What it does:
  * Reads `(luaobj,parent)`, constructs one `CMauiEdit`, dispatches `OnInit`,
  * and pushes the created control object.
  */
@@ -2162,7 +1841,6 @@ int moho::cfunc_InternalCreateEditL(
   CMauiControl* const parentControl = SCR_FromLua_CMauiControl(parentObject, state);
 
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
-  // Binary: `operator new(0x198)`.
   auto* const edit = AllocateZeroedUiObject<CMauiEdit>(0x198u);
   new (edit) CMauiEdit(&luaObject, parentControl);
   edit->DoInit();
@@ -2171,23 +1849,8 @@ int moho::cfunc_InternalCreateEditL(
 }
 
 /**
- * Address: 0x0078EFE0 (FUN_0078EFE0, Moho::CMauiEdit::CMauiEdit)
- * Mangled: ??0CMauiEdit@Moho@@QAE@PAVLuaObject@LuaPlus@@PAV01@@Z
- *
- * IDA signature:
- * Moho::CMauiEdit *__stdcall Moho::CMauiEdit::CMauiEdit(
- *     Moho::CMauiEdit *this, LuaPlus::LuaObject *a2, Moho::CD3DFont *p_capacity);
- *
- * What it does:
- * Constructs one edit control ("edit" control kind) from a Lua object plus
- * parent lanes, then initializes the full edit/font/caret/selection default
- * state and installs a default "Courier New" 14pt font. Field init order and
- * values mirror the binary exactly.
- *
- * The IMauiDragger base at +0x11C gets
- * Moho::CMauiEdit::`vftable'{for `Moho::IMauiDragger'} (asm 0x0078F04A, VA
- * 0x00E395CC) and a null weak-reference head (+0x120) from ordinary base
- * construction.
+ * Constructs one edit control ("edit" control kind) from a Lua object plus parent lanes, then initializes the full
+ * edit/font/caret/selection default state and installs a default "Courier New" 14pt font.
  */
 moho::CMauiEdit::CMauiEdit(
   LuaPlus::LuaObject* const luaObject,
@@ -2204,31 +1867,29 @@ moho::CMauiEdit::CMauiEdit(
   mHighlightBackgroundColor = 0xFFFFFFFFu;
   mDropShadow = false;
   mIsEnabled = true;
-  // mText (+0x140) is already default-constructed (empty) by the runtime-view /
-  // base construction; the binary's inline SSO reset is the empty-string init.
+  // mText is already default-constructed (empty) by the runtime-view /
+  // base construction.
 
-  mCaretCycleCurrentAlpha = 255u; // .c mCaretCurColor
-  mCaretCycleSeconds = 1.5f;      // .c mCaretCycleSeconds
-  mCaretCycleOnAlpha = 255u;      // .c mCaretCycleOnColor
+  mCaretCycleCurrentAlpha = 255u;
+  mCaretCycleSeconds = 1.5f;
+  mCaretCycleOnAlpha = 255u;
   mCaretPosition = 0;
   mCaretVisible = false;
-  mCaretColor = 16711422u;   // .c mCaretColor (0xFEFEFE)
-  mCaretCycleOffAlpha = 62u; // .c mCaretCycleOffColor
-  mCaretCycleTime = 0.0f;    // .c mCaretTime
+  mCaretColor = 16711422u; // 0xFEFEFE
+  mCaretCycleOffAlpha = 62u;
+  mCaretCycleTime = 0.0f;
 
   mClipOffset = 0;
   mClipLength = 0;
   mSelectionStart = 0;
   mSelectionEnd = 0;
   mDragStart = 0;
-  mTextChangeCallbackInProgress = false; // .c mDoingCallback
+  mTextChangeCallbackInProgress = false;
   mMaxChars = 1024;
 
-  // Create the default "Courier New" 14pt font and apply it. Mirrors the
-  // sibling `cfunc_CMauiEditSetNewFontL` idiom: CD3DFont::Create ->
-  // ApplyEditFontAndRefreshClip -> release(). The .c's middle `0.0f` argument to
-  // sub_78F620 is the elided requested-clip-offset lane already handled inside
-  // ApplyEditFontAndRefreshClip (FUN_0078F620).
+  // Create the default "Courier New" 14pt font and apply it. Mirrors the sibling
+  // `cfunc_CMauiEditSetNewFontL` idiom: CD3DFont::Create ->
+  // ApplyEditFontAndRefreshClip -> release().
   moho::CountedPtr<CD3DFont> defaultFont = CD3DFont::Create(14, "Courier New");
   ApplyEditFontAndRefreshClip(this, defaultFont);
 
@@ -2236,10 +1897,6 @@ moho::CMauiEdit::CMauiEdit(
 }
 
 /**
- * Address: 0x0078F1B0 (FUN_0078F1B0, Moho::CMauiEdit::~CMauiEdit)
- * Mangled: ??1CMauiEdit@Moho@@QAE@XZ
- *
- * What it does:
  * Releases edit text/font ownership lanes, clears click-dragger intrusive
  * link nodes, and then tears down the `CMauiControl` base.
  */
@@ -2247,17 +1904,11 @@ moho::CMauiEdit::~CMauiEdit()
 {
   ReleaseIntrusiveFont(mFont);
 
-  // asm 0x0078F230: the IMauiDragger base's vptr at +0x11C goes back to
-  // ??_7IMauiDragger@Moho@@6B@, and 0x0078F236-0x0078F250 drain its
-  // weak-reference head at +0x120. Both halves are `~IMauiDragger`
-  // (0x0078DB20) inlined, which the compiler emits after this body along with
-  // `mText`'s destruction; neither belongs here.
+  // Both halves are `~IMauiDragger` inlined, which the compiler emits after
+  // this body along with `mText`'s destruction; neither belongs here.
 }
 
 /**
- * Address: 0x0078F720 (FUN_0078F720, Moho::CMauiEdit::Frame)
- *
- * What it does:
  * Dispatches script `OnFrame(delta)` and updates the caret blink-phase alpha
  * lane from configured on/off alpha cycle parameters.
  */
@@ -2285,34 +1936,58 @@ void moho::CMauiEdit::Frame(
   );
   mCaretCycleCurrentAlpha = static_cast<std::uint32_t>(blendedAlpha);
 
-  // Engine addition (issue #409): while this box takes the typed text, an input method's candidate and
-  // composition windows open beside it, not at the window's corner. Here, once a frame on the main thread
-  // after layout, rather than when the focus is taken (often before the box is laid out).
-  if (Maui_CurrentFocusControl.GetObjectPtr() == this && sMainWindow != nullptr) {
-    // The window's display scale is part of the key: SDL takes the area in window units, which change
-    // with it while the box's pixels don't.
-    static std::array<int, 5> sLastArea{};
-    platform::window::Handle const window = sMainWindow->GetPlatformWindow();
-    const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
-    const float top = CScriptLazyVar_float::GetValue(&mTopLV);
-    const std::array<int, 5> area{
-      static_cast<int>(left),
-      static_cast<int>(top),
-      static_cast<int>(CScriptLazyVar_float::GetValue(&mRightLV) - left),
-      static_cast<int>(CScriptLazyVar_float::GetValue(&mBottomLV) - top),
-      static_cast<int>(platform::window::DisplayScale(window) * 1000.0f)
-    };
-    if (area != sLastArea) {
-      sLastArea = area;
-      platform::window::SetTextInputArea(window, area[0], area[1], area[2], area[3]);
-    }
+  // Added in our engine implementation (issue #409): while this box takes the typed text, an input
+  // method's candidate and composition windows open beside it, not at the window's corner. Here, once a
+  // frame on the main thread after layout, rather than when the focus is taken (often before the box is
+  // laid out); a click on the box places it at once (HandleClickEvent).
+  if (Maui_CurrentFocusControl.GetObjectPtr() == this) {
+    PlaceTextInput(false);
   }
 }
 
 /**
- * Address: 0x0078F820 (FUN_0078F820, Moho::CMauiEdit::DoRender)
- *
- * What it does:
+ * Added in our engine implementation (issue #409): see the declaration.
+ */
+void moho::CMauiEdit::PlaceTextInput(
+  const bool always
+)
+{
+  if (sMainWindow == nullptr) {
+    return;
+  }
+  // The window's display scale is part of the key: SDL takes the area in window units, which change
+  // with it while the box's pixels don't.
+  static std::array<int, 5> sLastArea{};
+  platform::window::Handle const window = sMainWindow->GetPlatformWindow();
+  const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
+  const float top = CScriptLazyVar_float::GetValue(&mTopLV);
+  const std::array<int, 5> area{
+    static_cast<int>(left),
+    static_cast<int>(top),
+    static_cast<int>(CScriptLazyVar_float::GetValue(&mRightLV) - left),
+    static_cast<int>(CScriptLazyVar_float::GetValue(&mBottomLV) - top),
+    static_cast<int>(platform::window::DisplayScale(window) * 1000.0f)
+  };
+  if (always || area != sLastArea) {
+    sLastArea = area;
+    platform::window::SetTextInputArea(window, area[0], area[1], area[2], area[3]);
+  }
+}
+
+void moho::MAUI_UpdateTyping(
+  const bool focusMoved
+)
+{
+  if (sMainWindow == nullptr) {
+    return;
+  }
+  const bool typing = dynamic_cast<CMauiEdit*>(Maui_CurrentFocusControl.GetObjectPtr()) != nullptr;
+  if (focusMoved || !typing) {
+    platform::window::SetTyping(sMainWindow->GetPlatformWindow(), typing, false);
+  }
+}
+
+/**
  * Draws edit background, clipped text runs, selection highlight, drop shadow,
  * and caret geometry.
  */
@@ -2351,7 +2026,7 @@ void moho::CMauiEdit::DoRender(
   }
 
   if (firstRunEnd > clipStart) {
-    const fa::string runText = gpg::STR_Utf8SubString(mText.c_str(), clipStart, firstRunEnd - clipStart);
+    const fa::string runText = scfa::STR_Utf8SubString(mText.c_str(), clipStart, firstRunEnd - clipStart);
     penX += RenderEditTextRun(this, primBatcher, runText, penX, baselineY, mForegroundColor);
   }
 
@@ -2366,7 +2041,7 @@ void moho::CMauiEdit::DoRender(
   }
 
   if (selectedEnd > selectedStart) {
-    const fa::string runText = gpg::STR_Utf8SubString(mText.c_str(), selectedStart, selectedEnd - selectedStart);
+    const fa::string runText = scfa::STR_Utf8SubString(mText.c_str(), selectedStart, selectedEnd - selectedStart);
     const float runAdvance = font->GetAdvance(runText.c_str(), 0);
 
     if (mBackgroundVisible) {
@@ -2382,7 +2057,7 @@ void moho::CMauiEdit::DoRender(
   }
 
   if (clipEnd > suffixStart) {
-    const fa::string runText = gpg::STR_Utf8SubString(mText.c_str(), suffixStart, clipEnd - suffixStart);
+    const fa::string runText = scfa::STR_Utf8SubString(mText.c_str(), suffixStart, clipEnd - suffixStart);
     (void)RenderEditTextRun(this, primBatcher, runText, penX, baselineY, mForegroundColor);
   }
 
@@ -2395,7 +2070,7 @@ void moho::CMauiEdit::DoRender(
     return;
   }
 
-  const fa::string caretPrefix = gpg::STR_Utf8SubString(mText.c_str(), clipStart, caretPosition - clipStart);
+  const fa::string caretPrefix = scfa::STR_Utf8SubString(mText.c_str(), clipStart, caretPosition - clipStart);
   const float caretX = left + font->GetAdvance(caretPrefix.c_str(), 0);
   const float caretBottom = top + font->mAscent + font->mDescent;
   const std::uint32_t caretColor = mCaretColor | (mCaretCycleCurrentAlpha << 24u);
@@ -2403,9 +2078,6 @@ void moho::CMauiEdit::DoRender(
 }
 
 /**
- * Address: 0x00790470 (FUN_00790470, Moho::CMauiEdit::HandleEvent)
- *
- * What it does:
  * Routes button press/double-click lanes to click handling and dispatches
  * character events into edit-key processing.
  */
@@ -2427,9 +2099,6 @@ bool moho::CMauiEdit::HandleEvent(
 }
 
 /**
- * Address: 0x0078F330 (FUN_0078F330, Moho::CMauiEdit::AbandonKeyboardFocus)
- *
- * What it does:
  * Hides caret rendering and clears keyboard focus when this edit currently
  * owns the global focus lane.
  */
@@ -2441,9 +2110,6 @@ void moho::CMauiEdit::AbandonKeyboardFocus()
   }
 }
 /**
- * Address: 0x007915A0 (FUN_007915A0, Moho::CMauiEdit::LosingKeyboardFocus)
- *
- * What it does:
  * Drops keyboard focus through the virtual abandon lane and emits
  * OnLoseKeyboardFocus.
  */
@@ -2455,9 +2121,6 @@ void moho::CMauiEdit::LosingKeyboardFocus()
 }
 
 /**
- * Address: 0x007906F0 (FUN_007906F0, Moho::CMauiEdit::GetSelection)
- *
- * What it does:
  * Returns the currently selected UTF-8 substring from the edit text lane.
  */
 fa::string moho::CMauiEdit::GetSelection()
@@ -2467,16 +2130,13 @@ fa::string moho::CMauiEdit::GetSelection()
   const int selectionStart = mSelectionStart;
   const int selectionEnd = mSelectionEnd;
   if (HasEditSelectionRange(this)) {
-    selectionText = gpg::STR_Utf8SubString(mText.c_str(), selectionStart, selectionEnd - selectionStart);
+    selectionText = scfa::STR_Utf8SubString(mText.c_str(), selectionStart, selectionEnd - selectionStart);
   }
 
   return selectionText;
 }
 
 /**
- * Address: 0x007904D0 (FUN_007904D0, Moho::CMauiEdit::EnterPressed)
- *
- * What it does:
  * Invokes `OnEnterPressed(self, text)` and returns the script bool result.
  */
 bool moho::CMauiEdit::EnterPressed()
@@ -2485,9 +2145,6 @@ bool moho::CMauiEdit::EnterPressed()
 }
 
 /**
- * Address: 0x007904F0 (FUN_007904F0, Moho::CMauiEdit::EscPressed)
- *
- * What it does:
  * Invokes `OnEscPressed(self, text)` and returns the script bool result.
  */
 bool moho::CMauiEdit::EscPressed()
@@ -2496,36 +2153,18 @@ bool moho::CMauiEdit::EscPressed()
 }
 
 /**
- * Address: 0x007907B0 (FUN_007907B0, IDA: Moho::CMauiEdit::ClearSelection)
- *
- * IDA signature:
- * void __usercall Moho::CMauiEdit::ClearSelection(Moho::CMauiEdit *arg0, wchar_t ch);
- *
- * What it does:
- * Types one character: builds the two-wide-character buffer `{ch, 0}`, converts
- * it to UTF-8 and hands it to `ReplaceSelection`, which drops the current
- * selection and inserts the text in its place.
- *
- * IDA's name is wrong and its decompile drops the character - the function
- * `retn 8`s, and the prologue reads a 16-bit value out of the second argument
- * slot (`mov ax, [esp+28h+a3]`) straight into the buffer it converts. The one
- * call site, in `CMauiEdit::HandleKeyEvent`, pushes `word ptr [edi+0x14]` -
- * the low half of `SMauiEventData::mKeyCode`. Recovered as a no-argument
- * "clear" it inserted an empty string, so every keypress in an edit box
- * deleted the selection and typed nothing.
+ * Types one character: builds the two-wide-character buffer `{ch, 0}`, converts it to UTF-8 and hands it to
+ * `ReplaceSelection`, which drops the current selection and inserts the text in its place.
  */
 void moho::CMauiEdit::InsertChar(
   const wchar_t character
 )
 {
   const wchar_t characterBuffer[2] = {character, L'\0'};
-  ReplaceSelection(gpg::STR_WideToUtf8(characterBuffer));
+  ReplaceSelection(scfa::STR_WideToUtf8(characterBuffer));
 }
 
 /**
- * Address: 0x00790830 (FUN_00790830, Moho::CMauiEdit::ReplaceSelection)
- *
- * What it does:
  * Deletes current selection and inserts replacement UTF-8 text (clamped to
  * max-char lane), then emits `OnTextChanged` when callback guard allows.
  */
@@ -2535,8 +2174,8 @@ void moho::CMauiEdit::ReplaceSelection(
 {
 
   fa::string insertText{};
-  const int replacementLength = gpg::STR_Utf8Len(replacementText.c_str());
-  const int currentLength = gpg::STR_Utf8Len(mText.c_str());
+  const int replacementLength = scfa::STR_Utf8Len(replacementText.c_str());
+  const int currentLength = scfa::STR_Utf8Len(mText.c_str());
   if ((currentLength + replacementLength) <= mMaxChars) {
     insertText = replacementText;
   } else {
@@ -2545,7 +2184,7 @@ void moho::CMauiEdit::ReplaceSelection(
     }
 
     const int maxInsertChars = mMaxChars - currentLength;
-    insertText = gpg::STR_Utf8SubString(replacementText.c_str(), 0, maxInsertChars);
+    insertText = scfa::STR_Utf8SubString(replacementText.c_str(), 0, maxInsertChars);
   }
 
   DeleteSelection(false);
@@ -2553,19 +2192,19 @@ void moho::CMauiEdit::ReplaceSelection(
 
   if (insertText.size() != 0u) {
     const int caretPosition = mCaretPosition;
-    if (caretPosition == gpg::STR_Utf8Len(mText.c_str())) {
+    if (caretPosition == scfa::STR_Utf8Len(mText.c_str())) {
       mText += insertText;
-      const int insertedLength = gpg::STR_Utf8Len(insertText.c_str());
+      const int insertedLength = scfa::STR_Utf8Len(insertText.c_str());
       mCaretPosition += insertedLength;
       mClipLength += insertedLength;
       SetEditClipOffsetRight(this, 0);
     } else {
-      const int caretByteOffset = gpg::STR_Utf8ByteOffset(mText.c_str(), caretPosition);
+      const int caretByteOffset = scfa::STR_Utf8ByteOffset(mText.c_str(), caretPosition);
       (void)mText.replace(static_cast<std::size_t>(caretByteOffset), 0u, insertText.view());
 
-      mCaretPosition += gpg::STR_Utf8Len(insertText.c_str());
+      mCaretPosition += scfa::STR_Utf8Len(insertText.c_str());
       if (mCaretPosition >= (mClipOffset + mClipLength)) {
-        const int nextTextLength = gpg::STR_Utf8Len(mText.c_str());
+        const int nextTextLength = scfa::STR_Utf8Len(mText.c_str());
         SetEditClipOffsetRight(this, nextTextLength - mCaretPosition);
       } else {
         SetEditClipOffsetLeft(this, mClipOffset);
@@ -2581,9 +2220,6 @@ void moho::CMauiEdit::ReplaceSelection(
 }
 
 /**
- * Address: 0x00790510 (FUN_00790510, Moho::CMauiEdit::NonTextKeyPressed)
- *
- * What it does:
  * Builds one Lua event payload and invokes `OnNonTextKeyPressed(key,event)`.
  */
 void moho::CMauiEdit::NonTextKeyPressed(
@@ -2598,9 +2234,6 @@ void moho::CMauiEdit::NonTextKeyPressed(
 }
 
 /**
- * Address: 0x00790590 (FUN_00790590, Moho::CMauiEdit::DeleteSelection)
- *
- * What it does:
  * Deletes the current UTF-8 selection range, updates caret/clip lanes, and
  * emits `OnTextChanged` unless callback suppression is requested.
  */
@@ -2613,7 +2246,7 @@ void moho::CMauiEdit::DeleteSelection(
   }
 
   const fa::string oldText = mText;
-  const int textLength = gpg::STR_Utf8Len(mText.c_str());
+  const int textLength = scfa::STR_Utf8Len(mText.c_str());
   if (mSelectionEnd > textLength) {
     mSelectionEnd = textLength;
   }
@@ -2621,8 +2254,8 @@ void moho::CMauiEdit::DeleteSelection(
   const int selectionStart = mSelectionStart;
   mCaretPosition = selectionStart;
 
-  const int selectionStartByteOffset = gpg::STR_Utf8ByteOffset(mText.c_str(), selectionStart);
-  const int selectionEndByteOffset = gpg::STR_Utf8ByteOffset(mText.c_str(), mSelectionEnd);
+  const int selectionStartByteOffset = scfa::STR_Utf8ByteOffset(mText.c_str(), selectionStart);
+  const int selectionEndByteOffset = scfa::STR_Utf8ByteOffset(mText.c_str(), mSelectionEnd);
   mText.erase(selectionStartByteOffset, selectionEndByteOffset - selectionStartByteOffset);
 
   if (mCaretPosition < mClipOffset) {
@@ -2640,9 +2273,6 @@ void moho::CMauiEdit::DeleteSelection(
 }
 
 /**
- * Address: 0x0078EDD0 (FUN_0078EDD0, Moho::CMauiEdit::GetText)
- *
- * What it does:
  * Returns one copy of the current edit text lane.
  */
 fa::string moho::CMauiEdit::GetText()
@@ -2651,9 +2281,6 @@ fa::string moho::CMauiEdit::GetText()
 }
 
 /**
- * Address: 0x00790B40 (FUN_00790B40, Moho::CMauiEdit::DeleteCharAtCaret)
- *
- * What it does:
  * Deletes either the selected range or one UTF-8 character at/left of the
  * caret, then refreshes clip state and emits `OnTextChanged`.
  */
@@ -2668,17 +2295,17 @@ void moho::CMauiEdit::DeleteCharAtCaret(
     SetEditClipOffsetLeft(this, mClipOffset);
   } else if (deleteToRight) {
     const int caretPosition = mCaretPosition;
-    if (caretPosition != gpg::STR_Utf8Len(mText.c_str())) {
-      const int deleteStartByteOffset = gpg::STR_Utf8ByteOffset(mText.c_str(), caretPosition);
-      const int deleteEndByteOffset = gpg::STR_Utf8ByteOffset(mText.c_str(), caretPosition + 1);
+    if (caretPosition != scfa::STR_Utf8Len(mText.c_str())) {
+      const int deleteStartByteOffset = scfa::STR_Utf8ByteOffset(mText.c_str(), caretPosition);
+      const int deleteEndByteOffset = scfa::STR_Utf8ByteOffset(mText.c_str(), caretPosition + 1);
       mText.erase(deleteStartByteOffset, deleteEndByteOffset - deleteStartByteOffset);
     }
 
     SetEditClipOffsetLeft(this, mClipOffset);
   } else if (mCaretPosition != 0) {
     const int deleteStartCharIndex = mCaretPosition - 1;
-    const int deleteStartByteOffset = gpg::STR_Utf8ByteOffset(mText.c_str(), deleteStartCharIndex);
-    const int deleteEndByteOffset = gpg::STR_Utf8ByteOffset(mText.c_str(), mCaretPosition);
+    const int deleteStartByteOffset = scfa::STR_Utf8ByteOffset(mText.c_str(), deleteStartCharIndex);
+    const int deleteEndByteOffset = scfa::STR_Utf8ByteOffset(mText.c_str(), mCaretPosition);
     mText.erase(deleteStartByteOffset, deleteEndByteOffset - deleteStartByteOffset);
 
     const int currentCaretPosition = mCaretPosition;
@@ -2703,9 +2330,6 @@ void moho::CMauiEdit::DeleteCharAtCaret(
 }
 
 /**
- * Address: 0x007911B0 (FUN_007911B0, Moho::CMauiEdit::SetCaretPosition)
- *
- * What it does:
  * Updates caret position and adjusts clip-left/right window when the caret
  * crosses the visible text range.
  */
@@ -2726,7 +2350,7 @@ void moho::CMauiEdit::SetCaretPosition(
     return;
   }
 
-  const int textLength = gpg::STR_Utf8Len(mText.c_str());
+  const int textLength = scfa::STR_Utf8Len(mText.c_str());
   if (position >= textLength) {
     position = textLength;
   }
@@ -2739,9 +2363,6 @@ void moho::CMauiEdit::SetCaretPosition(
 }
 
 /**
- * Address: 0x00791250 (FUN_00791250, Moho::CMauiEdit::MoveCaretLeft)
- *
- * What it does:
  * Moves caret left by `amount` characters, clamped to the start-of-text lane.
  */
 void moho::CMauiEdit::MoveCaretLeft(
@@ -2761,9 +2382,6 @@ void moho::CMauiEdit::MoveCaretLeft(
 }
 
 /**
- * Address: 0x00791290 (FUN_00791290, Moho::CMauiEdit::MoveSelectionLeft)
- *
- * What it does:
  * Extends/contracts current selection toward the left by `amount` while
  * preserving anchor semantics used by keyboard-shift navigation.
  */
@@ -2801,9 +2419,6 @@ void moho::CMauiEdit::MoveSelectionLeft(
 }
 
 /**
- * Address: 0x00791310 (FUN_00791310, Moho::CMauiEdit::MoveSelectionRight)
- *
- * What it does:
  * Extends/contracts current selection toward the right by `amount` while
  * preserving anchor semantics used by keyboard-shift navigation.
  */
@@ -2836,9 +2451,6 @@ void moho::CMauiEdit::MoveSelectionRight(
 }
 
 /**
- * Address: 0x007915C0 (FUN_007915C0, Moho::CMauiEdit::HandleClickEvent)
- *
- * What it does:
  * Handles left-button click/double-click lanes by focusing the control,
  * posting dragger capture, and updating caret/word-selection lanes.
  */
@@ -2853,10 +2465,17 @@ void moho::CMauiEdit::HandleClickEvent(
   if (mIsEnabled) {
     mCaretVisible = true;
     MAUI_SetKeyboardFocus(this, true);
+    // Added in our engine implementation (the Android client): the player picked the box, which
+    // brings up a keyboard on the screen beside it (platform::window::SetTyping), not a box the
+    // game's script focused.
+    if (sMainWindow != nullptr) {
+      PlaceTextInput(true);
+      platform::window::SetTyping(sMainWindow->GetPlatformWindow(), true, true);
+    }
   }
 
   const float localMouseX = eventData->mMousePos.x - CScriptLazyVar_float::GetValue(&mLeftLV);
-  fa::string clippedText = gpg::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
+  fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
   const int nearestCharacterIndex = mFont->GetNearestCharacterIndex(clippedText.c_str(), localMouseX);
 
   if (eventData->mEventType == MET_ButtonPress) {
@@ -2868,8 +2487,8 @@ void moho::CMauiEdit::HandleClickEvent(
     return;
   }
 
-  const int wordStartIndex = gpg::STR_GetWordStartIndex(clippedText, nearestCharacterIndex);
-  const int selectionEndOffset = gpg::STR_GetNextWordStartIndex(clippedText, wordStartIndex);
+  const int wordStartIndex = scfa::STR_GetWordStartIndex(clippedText, nearestCharacterIndex);
+  const int selectionEndOffset = scfa::STR_GetNextWordStartIndex(clippedText, wordStartIndex);
 
   const int selectionStart = mClipOffset + wordStartIndex;
   const int selectionEnd = mClipOffset + selectionEndOffset;
@@ -2878,21 +2497,13 @@ void moho::CMauiEdit::HandleClickEvent(
   SetCaretPosition(selectionEnd);
 }
 
-/**
- * Address: 0x007913A0 (FUN_007913A0, Moho::CMauiEdit::DragMove)
- *
- * What it does:
- * IMauiDragger slot 1: maps the current mouse X to the nearest character index
- * in the clipped text, then extends the selection between the drag-start caret
- * and that index (clearing it when they coincide) and moves the caret to the
- * dragged-to position.
- */
+/** IMauiDragger slot 1: maps the current mouse X to the nearest character index in the clipped text. */
 void moho::CMauiEdit::DragMove(
   const SMauiEventData* const eventData
 )
 {
   const float localMouseX = eventData->mMousePos.x - CScriptLazyVar_float::GetValue(&mLeftLV);
-  fa::string clippedText = gpg::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
+  fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
   const int caretIndex = mFont->GetNearestCharacterIndex(clippedText.c_str(), localMouseX) + mClipOffset;
 
   const int dragStart = mDragStart;
@@ -2913,18 +2524,12 @@ void moho::CMauiEdit::DragMove(
 }
 
 /**
- * Address: 0x00791590 (FUN_00791590, Moho::CMauiEdit::OnCurrentDraggerReplaced)
- *
- * What it does:
  * IMauiDragger slot 3: nothing - unlike the base, the edit is not deleted when
  * another dragger replaces it.
  */
 void moho::CMauiEdit::OnCurrentDraggerReplaced() {}
 
 /**
- * Address: 0x00791780 (FUN_00791780, Moho::CMauiEdit::HandleKeyEvent)
- *
- * What it does:
  * Processes edit keyboard lanes: caret/selection movement, delete/backspace,
  * clipboard shortcuts, and text/non-text callback dispatch.
  */
@@ -2990,7 +2595,7 @@ void moho::CMauiEdit::HandleKeyEvent(
     case MKEY_LEFT:
       if ((eventData->mModifiers & MEM_Shift) != 0u) {
         if ((eventData->mModifiers & MEM_Ctrl) != 0u) {
-          const int moveAmount = mCaretPosition - gpg::STR_GetWordStartIndex(mText, mCaretPosition);
+          const int moveAmount = mCaretPosition - scfa::STR_GetWordStartIndex(mText, mCaretPosition);
           if (moveAmount != 0) {
             MoveSelectionLeft(moveAmount);
           }
@@ -2999,7 +2604,7 @@ void moho::CMauiEdit::HandleKeyEvent(
         }
       } else {
         if ((eventData->mModifiers & MEM_Ctrl) != 0u) {
-          const int wordStart = gpg::STR_GetWordStartIndex(mText, mCaretPosition);
+          const int wordStart = scfa::STR_GetWordStartIndex(mText, mCaretPosition);
           SetCaretPosition(wordStart);
         } else {
           MoveCaretLeft(1);
@@ -3012,7 +2617,7 @@ void moho::CMauiEdit::HandleKeyEvent(
     case MKEY_RIGHT:
       if ((eventData->mModifiers & MEM_Shift) != 0u) {
         if ((eventData->mModifiers & MEM_Ctrl) != 0u) {
-          const int nextWordStart = gpg::STR_GetNextWordStartIndex(mText, mCaretPosition);
+          const int nextWordStart = scfa::STR_GetNextWordStartIndex(mText, mCaretPosition);
           const int moveAmount = nextWordStart - mCaretPosition;
           if (moveAmount != 0) {
             MoveSelectionRight(moveAmount);
@@ -3023,7 +2628,7 @@ void moho::CMauiEdit::HandleKeyEvent(
       } else {
         int nextCaretPosition = mCaretPosition + 1;
         if ((eventData->mModifiers & MEM_Ctrl) != 0u) {
-          nextCaretPosition = gpg::STR_GetNextWordStartIndex(mText, mCaretPosition);
+          nextCaretPosition = scfa::STR_GetNextWordStartIndex(mText, mCaretPosition);
         }
 
         SetCaretPosition(nextCaretPosition);
@@ -3050,13 +2655,13 @@ void moho::CMauiEdit::HandleKeyEvent(
 
   if (keyCode == MKEY_END) {
     if ((eventData->mModifiers & MEM_Shift) != 0u) {
-      const int textLength = gpg::STR_Utf8Len(mText.c_str());
+      const int textLength = scfa::STR_Utf8Len(mText.c_str());
       const int moveAmount = textLength - mCaretPosition;
       if (moveAmount != 0) {
         MoveSelectionRight(moveAmount);
       }
     } else {
-      mCaretPosition = gpg::STR_Utf8Len(mText.c_str());
+      mCaretPosition = scfa::STR_Utf8Len(mText.c_str());
       mSelectionStart = 0;
       mSelectionEnd = 0;
       SetEditClipOffsetRight(this, 0);
@@ -3077,7 +2682,7 @@ void moho::CMauiEdit::HandleKeyEvent(
     }
 
     {
-      const int moveAmount = mCaretPosition - gpg::STR_GetWordStartIndex(mText, mCaretPosition);
+      const int moveAmount = mCaretPosition - scfa::STR_GetWordStartIndex(mText, mCaretPosition);
       if (moveAmount != 0) {
         MoveSelectionLeft(moveAmount);
       }
@@ -3115,7 +2720,7 @@ void moho::CMauiEdit::HandleKeyEvent(
     }
 
     if ((eventData->mModifiers & MEM_Ctrl) != 0u) {
-      const int moveAmount = gpg::STR_GetNextWordStartIndex(mText, mCaretPosition) - mCaretPosition;
+      const int moveAmount = scfa::STR_GetNextWordStartIndex(mText, mCaretPosition) - mCaretPosition;
       if (moveAmount != 0) {
         MoveSelectionRight(moveAmount);
       }
@@ -3134,9 +2739,6 @@ void moho::CMauiEdit::HandleKeyEvent(
 }
 
 /**
- * Address: 0x007914C0 (FUN_007914C0, Moho::CMauiEdit::DragRelease)
- *
- * What it does:
  * Computes the clipped text hit-test for a release event and clears selection
  * when the release landed back on the original drag start lane.
  */
@@ -3147,7 +2749,7 @@ void moho::CMauiEdit::DragRelease(
   const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
   const float releaseX = eventData->mMousePos.x - left;
 
-  fa::string clippedText = gpg::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
+  fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
   const int releaseCaret = mFont->GetNearestCharacterIndex(clippedText.c_str(), releaseX) + mClipOffset;
 
   if (releaseCaret == mDragStart) {
@@ -3157,12 +2759,8 @@ void moho::CMauiEdit::DragRelease(
 }
 
 /**
- * Address: 0x00794F20 (FUN_00794F20, Moho::CMauiEdit::TextChanged)
- *
- * What it does:
- * A `RunScript` instantiation: invokes `OnTextChanged(self, newText, oldText)`
- * under the weak guard; a script error is reported through LogScriptWarning
- * (runtime_error, handler 0x0079505C).
+ * A `RunScript` instantiation: invokes `OnTextChanged(self, newText, oldText)` under the weak guard; a script error is
+ * reported through LogScriptWarning (runtime_error).
  */
 void moho::CMauiEdit::TextChanged(
   const fa::string& newText,
@@ -3173,9 +2771,6 @@ void moho::CMauiEdit::TextChanged(
 }
 
 /**
- * Address: 0x0078F380 (FUN_0078F380, Moho::CMauiEdit::SetText)
- *
- * What it does:
  * Applies one UTF-8 text lane (clamped by max chars), refreshes caret/clip
  * state, and emits `OnTextChanged` callback when reentrancy guard allows.
  */
@@ -3185,10 +2780,10 @@ void moho::CMauiEdit::SetText(
 {
   const fa::string previousText = mText;
 
-  mText = gpg::STR_Utf8SubString(text.c_str(), 0, mMaxChars);
-  mCaretPosition = gpg::STR_Utf8Len(mText.c_str());
+  mText = scfa::STR_Utf8SubString(text.c_str(), 0, mMaxChars);
+  mCaretPosition = scfa::STR_Utf8Len(mText.c_str());
   mClipOffset = 0;
-  mClipLength = gpg::STR_Utf8Len(mText.c_str());
+  mClipLength = scfa::STR_Utf8Len(mText.c_str());
   SetEditClipOffsetRight(this, 0);
 
   if (!mTextChangeCallbackInProgress) {
@@ -3199,9 +2794,6 @@ void moho::CMauiEdit::SetText(
 }
 
 /**
- * Address: 0x0078F4C0 (FUN_0078F4C0, Moho::CMauiEdit::ClearText)
- *
- * What it does:
  * Clears current edit text/caret/selection lanes and emits `OnTextChanged`
  * when callback reentrancy guard allows.
  */
@@ -3224,9 +2816,6 @@ void moho::CMauiEdit::ClearText()
 }
 
 /**
- * Address: 0x0078F570 (FUN_0078F570, Moho::CMauiEdit::SetMaxChars)
- *
- * What it does:
  * Stores one max-char limit and truncates current edit text to that UTF-8
  * character count when needed.
  */
@@ -3236,27 +2825,24 @@ void moho::CMauiEdit::SetMaxChars(
 {
   mMaxChars = newMaxChars;
 
-  const int textLength = gpg::STR_Utf8Len(mText.c_str());
+  const int textLength = scfa::STR_Utf8Len(mText.c_str());
   if (newMaxChars < textLength) {
-    mText = gpg::STR_Utf8SubString(mText.c_str(), 0, newMaxChars);
+    mText = scfa::STR_Utf8SubString(mText.c_str(), 0, newMaxChars);
   }
 }
 
 /**
- * Address: 0x0078F280 (FUN_0078F280, Moho::CMauiEdit::Dump)
- *
- * What it does:
  * Logs the base CMauiControl state, then logs CMauiEdit-specific colors,
  * background visibility, max-char limit, and the current text content.
  */
 void moho::CMauiEdit::Dump()
 {
   CMauiControl::Dump();
-  gpg::Logf("CMauiEdit");
+  scfa::Logf("CMauiEdit");
 
   const char* const showBackground = this->mBackgroundVisible ? "true" : "false";
-  gpg::Logf(
-    "FG Color = %#08X BG Color = %#08X HLFG Color = %#08X HLBG Color = %#08X Show BG = %s MaxChars = %d",
+  scfa::Logf(
+    "Foreground = %#08X Background = %#08X Highlight FG = %#08X Highlight BG = %#08X Show BG = %s MaxChars = %d",
     mForegroundColor,
     mBackgroundColor,
     mHighlightForegroundColor,
@@ -3264,31 +2850,25 @@ void moho::CMauiEdit::Dump()
     showBackground,
     mMaxChars
   );
-  gpg::Logf("Current Text = %s", mText.c_str());
+  scfa::Logf("Text now = %s", mText.c_str());
 }
 
 /**
- * Address: 0x0078EC80 (FUN_0078EC80, Moho::CMauiEdit::GetClass)
- *
- * What it does:
  * Returns the cached reflection descriptor for `CMauiEdit`, resolved via
  * RTTI on first use.
  */
-gpg::RType* moho::CMauiEdit::GetClass() const
+scfa::RType* moho::CMauiEdit::GetClass() const
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CMauiEdit));
+    sType = scfa::LookupRType(typeid(CMauiEdit));
   }
   return sType;
 }
 
 /**
- * Address: 0x0078ECA0 (FUN_0078ECA0, Moho::CMauiEdit::GetDerivedObjectRef)
- *
- * What it does:
  * Packs `{this, GetClass()}` as a reflection reference handle.
  */
-gpg::RRef moho::CMauiEdit::GetDerivedObjectRef()
+scfa::RRef moho::CMauiEdit::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }

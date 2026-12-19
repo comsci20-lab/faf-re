@@ -5,7 +5,7 @@
 #include <cstdint>
 
 #include <memory>
-#include "gpg/gal/DeviceContext.hpp"
+#include "scfa/gal/DeviceContext.hpp"
 
 namespace moho
 {
@@ -13,8 +13,8 @@ namespace moho
   class CD3DDepthStencil;
 } // namespace moho
 
-// FAF addition: water reflection and refraction quality (docs/WATER_SIMULATION.md). The console variable
-// ren_WaterQuality (0..3) picks three things per level:
+// Added in our engine implementation: water reflection and refraction quality (docs/WATER_SIMULATION.md). The console
+// variable ren_WaterQuality (0..3) picks three things per level:
 //   - the size of the reflection render target relative to the screen (the shipped game draws the mirrored units into a
 //   screen-sized target);
 //   - the number of taps of the footprint filter the water pixel shader takes from the reflection map, and from the
@@ -44,7 +44,7 @@ namespace moho::water
 
   // Whether the effect source is to be patched on this API (the feature is supported there and the API compiles the
   // D3D10 effect dialect).
-  [[nodiscard]] bool EffectPatchWanted(gpg::gal::DeviceApi api);
+  [[nodiscard]] bool EffectPatchWanted(scfa::gal::DeviceApi api);
 
   // Writes the filter tap counts into the water effect (water2.scfa_WaterFilter); a no-op when the effect was not
   // patched.

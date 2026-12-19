@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-// Engine addition, dedicated server: see ReplayLog.h.
+// Added in our engine implementation, dedicated server: see ReplayLog.h.
 
 namespace scfa::server
 {
@@ -74,7 +74,7 @@ namespace scfa::server
   }
 
   CReplayTee::CReplayTee(
-    std::unique_ptr<gpg::Stream> inner,
+    std::unique_ptr<scfa::Stream> inner,
     std::shared_ptr<CReplayLog> log,
     Clock clock
   )

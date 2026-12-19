@@ -15,8 +15,8 @@
 #include "server/ControlListener.h"
 #include "remote/net/TcpSocket.h"
 
-// Engine addition, dedicated server (plan WP17.11): the control API over plain HTTP/1.1 and JSON, for a dashboard,
-// beside the sealed control channel (ControlListener.h), Linux only. Every request carries
+// Added in our engine implementation, dedicated server (plan WP17.11): the control API over plain HTTP/1.1 and JSON,
+// for a dashboard, beside the sealed control channel (ControlListener.h), Linux only. Every request carries
 // `Authorization: Bearer <admin token>` (the server's --rest-token-file); one without it, or with another, is answered
 // 401. Routes:
 //

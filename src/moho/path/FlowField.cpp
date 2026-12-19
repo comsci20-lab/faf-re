@@ -6,8 +6,8 @@
 #include <cstring>
 #include <limits>
 
-#include "gpg/core/algorithms/Cluster.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/algorithms/Cluster.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/path/IPathTraveler.h"
 #include "moho/sim/FafGameVersion.h"
@@ -87,7 +87,7 @@ namespace moho
 
   namespace
   {
-    // The 8-way step table of PathTables.cpp (0x00E35E84..0x00E35E9C), the same steps the A* takes.
+    // The 8-way step table of PathTables.cpp, the same steps the A* takes.
     constexpr std::int8_t kStepOffsetX[8] = {0, -1, 0, 1, -1, -1, 1, 1};
     constexpr std::int8_t kStepOffsetZ[8] = {-1, 0, 1, 0, -1, 1, 1, -1};
     constexpr std::uint8_t kStepGate[8] = {0u, 0u, 0u, 0u, 3u, 6u, 12u, 9u};
@@ -95,8 +95,8 @@ namespace moho
     constexpr std::uint32_t kStepCostInt[8] = {10u, 10u, 10u, 10u, 14u, 14u, 14u, 14u};
 
     [[nodiscard]] bool RectsEqual(
-      const gpg::Rect2i& lhs,
-      const gpg::Rect2i& rhs
+      const scfa::Rect2i& lhs,
+      const scfa::Rect2i& rhs
     ) noexcept
     {
       return lhs.x0 == rhs.x0 && lhs.z0 == rhs.z0 && lhs.x1 == rhs.x1 && lhs.z1 == rhs.z1;
@@ -187,7 +187,7 @@ namespace moho
   )
   {
     mSeeded = true;
-    const gpg::Rect2i& goal = mKey.goalOuter;
+    const scfa::Rect2i& goal = mKey.goalOuter;
     const int mapWidth = mKey.mapWidth;
     const int mapHeight = mKey.mapHeight;
     mWindow.x0 = std::max(0, goal.x0 - mMargin);
@@ -428,16 +428,16 @@ namespace moho
   }
 
   void CFlowFieldCache::DropOverlapping(
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   )
   {
-    const auto overlaps = [&rect](const gpg::Rect2i& window) {
+    const auto overlaps = [&rect](const scfa::Rect2i& window) {
       return window.x0 < rect.x1 && rect.x0 < window.x1 && window.z0 < rect.z1 && rect.z0 < window.z1;
     };
     std::erase_if(mFields, [this, &overlaps](const std::unique_ptr<CFlowField>& field) {
-      gpg::Rect2i window = field->Window();
+      scfa::Rect2i window = field->Window();
       if (window.x0 >= window.x1 || window.z0 >= window.z1) {
-        const gpg::Rect2i& goal = field->Key().goalOuter;
+        const scfa::Rect2i& goal = field->Key().goalOuter;
         window = {
           goal.x0 - CFlowField::kWindowMargin,
           goal.z0 - CFlowField::kWindowMargin,
@@ -457,7 +457,7 @@ namespace moho
   }
 
   void FLOW_InvalidateRect(
-    const gpg::Rect2i& dirtyRect
+    const scfa::Rect2i& dirtyRect
   )
   {
     // Every cache drops by the same rule, so the order of this walk reaches nothing.
@@ -487,7 +487,7 @@ namespace moho
     if (stats.workCalls == 0) {
       return;
     }
-    gpg::Logf(
+    scfa::Logf(
       "PATHSTATS %s: queue ticks %llu, time %.3f ms, search expansions %llu, field expansions %llu, paths %llu "
       "(%llu with a field, %llu from a field), fields %llu, waiting traveler-ticks %llu; paths by expansions "
       "<=50 %llu/%llu, <=500 %llu/%llu, <=5000 %llu/%llu, more %llu/%llu",
@@ -511,7 +511,7 @@ namespace moho
       static_cast<unsigned long long>(stats.expansionsByCost[3])
     );
     if (stats.shadowPaths > 0) {
-      gpg::Logf(
+      scfa::Logf(
         "PATHSHADOW %s: same %llu requests: queue %.3f ms (%llu A* expansions, %llu field cells), original search "
         "%.3f ms (%llu A* expansions)",
         when,

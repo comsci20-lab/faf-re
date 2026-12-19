@@ -22,7 +22,7 @@
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
 
@@ -30,14 +30,8 @@ namespace
 {
   constexpr std::uint32_t kMissingTargetEntityId = 0xF0000000u;
 
-  // `CAiTarget::DecodeFromSSTITarget` (0x005E2620) resolves an id with
-  // `std::map<EntId, Entity*>::find` over `EntityDB::mAllUnits`, collapsing a
-  // miss onto the head node -- which is exactly `EntityDB::FindEntityById`
-  // (0x006856C0, over `FindEntityPayloadByIdNode` 0x00684530). A hand-rolled
-  // linear walk of the recovery's own side list used to stand here; it is a
-  // second, unevidenced spelling of a lookup the engine already has, and the
-  // two containers are maintained by different code paths, so they can
-  // disagree about an id the tree still holds.
+  // `CAiTarget::DecodeFromSSTITarget` resolves an id with `std::map<EntId, Entity*>::find` over `EntityDB::mAllUnits`,
+  // collapsing a miss onto the head node -- which is exactly `EntityDB::FindEntityById`.
   [[nodiscard]] Entity* FindEntityById(
     EntityDB* entityDb,
     const EntId entityId
@@ -77,24 +71,21 @@ namespace
     return EAiTargetType::AITARGET_None;
   }
 
-  [[nodiscard]] const Wm3::Vec3f& InvalidTargetVector() noexcept
+  [[nodiscard]] const moho::math::Vector3f& InvalidTargetVector() noexcept
   {
     static bool initialized = false;
-    static Wm3::Vec3f invalid{};
+    static moho::math::Vector3f invalid{};
     if (!initialized) {
-      invalid = Wm3::Vec3f::NaN();
+      invalid = moho::math::Vector3f::NaN();
       initialized = true;
     }
     return invalid;
   }
 } // namespace
 
-gpg::RType* CAiTarget::sType = nullptr;
+scfa::RType* CAiTarget::sType = nullptr;
 
 /**
- * Address: 0x005D5670 (FUN_005D5670)
- *
- * What it does:
  * Copy-constructs target payload/link state from another target object.
  */
 CAiTarget::CAiTarget(
@@ -105,9 +96,6 @@ CAiTarget::CAiTarget(
 }
 
 /**
- * Alias of FUN_005D5670 (non-canonical helper lane).
- *
- * What it does:
  * Assigns payload/link state from another target object.
  */
 CAiTarget& CAiTarget::operator=(
@@ -123,9 +111,6 @@ CAiTarget& CAiTarget::operator=(
 }
 
 /**
- * Address: 0x005D57E0 (FUN_005D57E0)
- *
- * What it does:
  * Unlinks this target node from its current entity weak-link chain.
  */
 CAiTarget::~CAiTarget()
@@ -134,9 +119,6 @@ CAiTarget::~CAiTarget()
 }
 
 /**
- * Alias of FUN_005D5670 (non-canonical helper lane).
- *
- * What it does:
  * Core link/payload copier used by copy-ctor and assignment.
  */
 void CAiTarget::CopyFromLinkedTarget(
@@ -145,7 +127,7 @@ void CAiTarget::CopyFromLinkedTarget(
 {
   targetType = source.targetType;
   // `WeakPtr::operator=`: nothing when both name one chain, else unlink and
-  // relink (0x005D5677 `cmp [esi+4], edx; jz`).
+  // relink.
   targetEntity = source.targetEntity;
   position = source.position;
   targetPoint = source.targetPoint;
@@ -153,9 +135,6 @@ void CAiTarget::CopyFromLinkedTarget(
 }
 
 /**
- * Alias of FUN_005D57E0 (non-canonical helper lane).
- *
- * What it does:
  * Unlinks this target from owner weak-link slot chain.
  */
 void CAiTarget::UnlinkEntityTargetRef()
@@ -164,9 +143,6 @@ void CAiTarget::UnlinkEntityTargetRef()
 }
 
 /**
- * Address: 0x005D55B0 (FUN_005D55B0)
- *
- * What it does:
  * Rebinds this target to `entity`, then recomputes mobility/target-point data.
  */
 CAiTarget* CAiTarget::UpdateTarget(
@@ -187,9 +163,6 @@ CAiTarget* CAiTarget::UpdateTarget(
 }
 
 /**
- * Address: 0x006EEF60 (FUN_006EEF60, Moho::CAiTarget::SetTarget)
- *
- * What it does:
  * Accepts one Lua target payload and maps it to entity/ground/none target
  * lanes; non-entity payloads must be one `{x,y,z}` table.
  */
@@ -213,7 +186,7 @@ CAiTarget* CAiTarget::SetTarget(
       const char* const typeName = objectValue.TypeName();
       LuaPlus::LuaState::Error(
         state,
-        "Invalid target set in %s; expected an entity or a Vec3 but got a %s",
+        "Illegal target set in %s; expected an entity or a Vec3 but got a %s",
         contextName,
         typeName != nullptr ? typeName : "<null>"
       );
@@ -241,9 +214,6 @@ CAiTarget* CAiTarget::SetTarget(
 }
 
 /**
- * Address: 0x00623240 (FUN_00623240, Moho::CAiTarget::GetLuaTarget)
- *
- * What it does:
  * Parses one Lua target table; reads either `"EntityId"` for entity targets
  * or `"Position"` for ground targets.
  */
@@ -263,7 +233,7 @@ CAiTarget* CAiTarget::GetLuaTarget(
   }
 
   const LuaPlus::LuaObject positionObject = object.GetByName("Position");
-  const Wm3::Vec3f targetPosition = SCR_FromLuaCopy<Wm3::Vec3f>(positionObject);
+  const moho::math::Vector3f targetPosition = SCR_FromLuaCopy<moho::math::Vector3f>(positionObject);
   targetType = EAiTargetType::AITARGET_Ground;
   position = targetPosition;
   targetEntity.ClearLinkState();
@@ -273,9 +243,6 @@ CAiTarget* CAiTarget::GetLuaTarget(
 }
 
 /**
- * Address: 0x005E2A10 (FUN_005E2A10, Moho::CAiTarget::HasTarget)
- *
- * What it does:
  * Reports whether this target currently resolves to a valid alive target
  * payload (entity or ground target).
  */
@@ -310,9 +277,6 @@ bool CAiTarget::HasTarget() const
 }
 
 /**
- * Address: 0x005E2D40 (FUN_005E2D40, Moho::CAiTarget::HasSameTargetEntity)
- *
- * What it does:
  * Returns true when this target and `other` both resolve to the same
  * non-sentinel entity target lane.
  */
@@ -333,12 +297,8 @@ bool CAiTarget::HasSameTargetEntity(
 }
 
 /**
- * Address: 0x005E2D90 (FUN_005E2D90)
- *
- * What it does:
- * Returns `targetIsMobile` when the raw weak target-entity lane resolves to an
- * object, false otherwise. Caller: `Projectile::Projectile` launch ctor
- * (0x0069B66A, bomb-drop prediction gate).
+ * Returns `targetIsMobile` when the raw weak target-entity lane resolves to an object, false otherwise. Caller:
+ * `Projectile::Projectile` launch ctor (bomb-drop prediction gate).
  */
 bool CAiTarget::IsMobile() const
 {
@@ -346,9 +306,6 @@ bool CAiTarget::IsMobile() const
 }
 
 /**
- * Address: 0x005E2DB0 (FUN_005E2DB0, Moho::CAiTarget::NoTarget)
- *
- * What it does:
  * Returns true when this target has a non-sentinel weak-owner slot and either
  * no resolved entity or a resolved dead entity.
  */
@@ -363,9 +320,6 @@ bool CAiTarget::NoTarget() const
 }
 
 /**
- * Address: 0x005E2DE0 (FUN_005E2DE0)
- *
- * What it does:
  * Returns whether this target currently resolves to a live entity in
  * `LAYER_Air`.
  */
@@ -378,13 +332,10 @@ bool moho::CAiTargetEntityIsAirLayer(
 }
 
 /**
- * Address: 0x005E2A90 (FUN_005E2A90, Moho::CAiTarget::GetTargetPosGun)
- *
- * What it does:
  * Resolves one weapon-target world position from this target payload and
  * either uses exact live position lanes or selected target-point lanes.
  */
-Wm3::Vec3f CAiTarget::GetTargetPosGun(
+moho::math::Vector3f CAiTarget::GetTargetPosGun(
   const bool useActualPos
 )
 {
@@ -410,7 +361,7 @@ Wm3::Vec3f CAiTarget::GetTargetPosGun(
 
   if (ReconBlip* const reconBlip = entity->IsReconBlip(); reconBlip != nullptr) {
     if (useActualPos) {
-      return reconBlip->GetPositionWm3();
+      return reconBlip->GetCurrentPosition();
     }
     return reconBlip->GetTargetPoint(targetPoint);
   }
@@ -418,25 +369,7 @@ Wm3::Vec3f CAiTarget::GetTargetPosGun(
   return entity->GetBoneWorldTransform(-1).pos_;
 }
 
-/**
- * Address: 0x0062CB90 (FUN_0062CB90)
- *
- * What it does:
- * Tests this target's entity against the simulation map bounds; false when the
- * weak target link no longer resolves.
- *
- * Every call site in the shipped binary inlined this, so only the out-of-line
- * COMDAT survives and no `call 0x62cb90` appears anywhere in the image. The
- * linker placed that COMDAT immediately after `Entity::IsInBounds`
- * (0x0062CB60), whose body it repeats verbatim after the weak-link decode.
- *
- * This lived in `moho/entity/Entity.cpp` as a free function
- * `IsEntityWeakBoundsProbeWithin` over an invented 8-byte
- * `EntityWeakBoundsProbe { std::uint32_t mUnknown0000; void* mOwnerLinkSlot; }`.
- * That shape is `CAiTarget`'s first two members -- `targetType` at +0x00 and
- * `targetEntity.ownerLinkSlot` at +0x04 -- and `CAiTarget` is the only type in
- * the tree carrying a `WeakPtr<Entity>` at +0x04.
- */
+/** Tests this target's entity against the simulation map bounds; false when the weak target link no longer resolves. */
 bool CAiTarget::IsInBounds(
   const bool wholeMap,
   const float border
@@ -451,9 +384,6 @@ bool CAiTarget::IsInBounds(
 }
 
 /**
- * Address: 0x005E2CE0 (FUN_005E2CE0, Moho::CAiTarget::GetEntity)
- *
- * What it does:
  * Returns the current entity target. When the target resolves to a recon blip,
  * it returns that blip's source unit entity when available.
  */
@@ -475,15 +405,8 @@ Entity* CAiTarget::GetEntity() const
 }
 
 /**
- * Address: 0x0062A900 (FUN_0062A900, Moho::CAiTarget::ImpactDidHitEntity)
- *
- * What it does:
- * Confirms one impact lane against this target:
- * - entity targets only accept projectile-or-later impacts against either the
- *   exact target entity or the impact entity's attached parent,
- * - ground targets only accept terrain/water/air/underwater impacts with no
- *   entity hit payload,
- * - all other target types pass through unchanged.
+ * Confirms one impact lane against this target: - entity targets only accept projectile-or-later impacts against either
+ * the exact target entity or the impact entity's attached parent.
  */
 bool CAiTarget::ImpactDidHitEntity(
   Entity* const entity,
@@ -514,9 +437,6 @@ bool CAiTarget::ImpactDidHitEntity(
 }
 
 /**
- * Address: 0x005E2860 (FUN_005E2860)
- *
- * What it does:
  * Refreshes `targetIsMobile` by checking the target entity category bitset.
  */
 void CAiTarget::UpdateTargetIsMobile(
@@ -528,16 +448,13 @@ void CAiTarget::UpdateTargetIsMobile(
     return;
   }
 
-  // 0x005E2880..0x005E28E1: the MOBILE set is looked up and bit-tested with
-  // no further guards; an index outside the set's words stores false.
+  // The MOBILE set is looked up and bit-tested with no further guards; an index
+  // outside the set's words stores false.
   const EntityCategorySet* const mobileRange = sim->mRules->GetEntityCategory("MOBILE");
   targetIsMobile = mobileRange->ContainsBit(entity->BluePrint->mBlueprintOrdinal);
 }
 
 /**
- * Address: 0x005E28F0 (FUN_005E28F0)
- *
- * What it does:
  * Selects a target-point index for unit/recon-blip entity targets.
  */
 void CAiTarget::PickTargetPoint()
@@ -566,9 +483,6 @@ void CAiTarget::PickTargetPoint()
 }
 
 /**
- * Address: 0x005E2620 (FUN_005E2620)
- *
- * What it does:
  * Decodes command-network `SSTITarget` payload into this runtime target object.
  */
 CAiTarget* CAiTarget::DecodeFromSSTITarget(
@@ -611,9 +525,6 @@ CAiTarget* CAiTarget::DecodeFromSSTITarget(
 }
 
 /**
- * Address: 0x005E27D0 (FUN_005E27D0)
- *
- * What it does:
  * Encodes this runtime target object into command-network `SSTITarget` payload.
  */
 void CAiTarget::EncodeToSSTITarget(
@@ -628,7 +539,7 @@ void CAiTarget::EncodeToSSTITarget(
     } else {
       out.mEntityId = kMissingTargetEntityId;
     }
-    out.mPos = Wm3::Vec3f::Zero();
+    out.mPos = moho::math::Vector3f::Zero();
     return;
   }
 
@@ -641,13 +552,10 @@ void CAiTarget::EncodeToSSTITarget(
 
   out.mType = EAiTargetType::AITARGET_None;
   out.mEntityId = kMissingTargetEntityId;
-  out.mPos = Wm3::Vec3f::Zero();
+  out.mPos = moho::math::Vector3f::Zero();
 }
 
 /**
- * Address: 0x005E2EC0 (FUN_005E2EC0, Moho::SCR_ToLua<Moho::CAiTarget>)
- *
- * What it does:
  * Serializes one AI target payload into Lua table form.
  */
 void moho::SCR_ToLua_CAiTarget(
@@ -667,15 +575,12 @@ void moho::SCR_ToLua_CAiTarget(
   }
 
   if (target.targetType == EAiTargetType::AITARGET_Ground) {
-    const LuaPlus::LuaObject positionObject = SCR_ToLua<Wm3::Vector3<float>>(state, target.position);
+    const LuaPlus::LuaObject positionObject = SCR_ToLua<moho::math::Vector3<float>>(state, target.position);
     outObject.SetObject("Position", positionObject);
   }
 }
 
 /**
- * Address: 0x005E3000 (FUN_005E3000, Moho::SCR_FromLuaCopy<Moho::CAiTarget>)
- *
- * What it does:
  * Parses one Lua target table (`Type` + payload fields) into `outTarget`.
  */
 void moho::SCR_FromLuaCopy_CAiTarget(
@@ -712,47 +617,41 @@ void moho::SCR_FromLuaCopy_CAiTarget(
 namespace moho
 {
   /**
-   * Address: 0x005E3880 (FUN_005E3880)
-   *
-   * What it does:
    * Deserializes reflected CAiTarget payload fields in fixed binary order.
    */
   void CAiTarget::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<EAiTargetType>(), &targetType, nullOwner);
-    archive->Read(gpg::RTypeOf<WeakPtr<Entity>>(), &targetEntity, nullOwner);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &position, nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<EAiTargetType>(), &targetType, nullOwner);
+    archive->Read(scfa::RTypeOf<WeakPtr<Entity>>(), &targetEntity, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &position, nullOwner);
     archive->ReadInt(&targetPoint);
     archive->ReadBool(&targetIsMobile);
   }
 
   /**
-   * Address: 0x005E3950 (FUN_005E3950)
-   *
-   * What it does:
    * Serializes reflected CAiTarget payload fields in fixed binary order.
    */
   void CAiTarget::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Write(gpg::RTypeOf<EAiTargetType>(), &targetType, nullOwner);
-    archive->Write(gpg::RTypeOf<WeakPtr<Entity>>(), &targetEntity, nullOwner);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &position, nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Write(scfa::RTypeOf<EAiTargetType>(), &targetType, nullOwner);
+    archive->Write(scfa::RTypeOf<WeakPtr<Entity>>(), &targetEntity, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &position, nullOwner);
     archive->WriteInt(targetPoint);
     archive->WriteBool(targetIsMobile);
   }
@@ -760,26 +659,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAiTarget>`, vtable 0x00E1ED54.
-   *
-   * Address: 0x00BCEC50 (FUN_00BCEC50 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF8910 (FUN_00BF8910 -- the global's destructor.)
-   * Address: 0x005E3640 (FUN_005E3640 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x005E3860 (FUN_005E3860 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x005E3650 (FUN_005E3650 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005E3870 (FUN_005E3870 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005E2E60 (FUN_005E2E60 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005E3540 (FUN_005E3540 -- `Init`.)
-   * Address: 0x005E2E00 (FUN_005E2E00 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005E2E10 (FUN_005E2E10 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAiTargetSerializer : gpg::SerSaveLoadHelper<CAiTarget>
+  struct CAiTargetSerializer : scfa::SerSaveLoadHelper<CAiTarget>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B05B4 -- process-global `CAiTargetSerializer` singleton.
   moho::CAiTargetSerializer gCAiTargetSerializer;
 } // namespace

@@ -42,11 +42,7 @@ namespace moho::water
     return t * t * (3.0f - 2.0f * t);
   }
 
-  /**
-   * The visual speed of a river in world units a second: Manning's relation for an open channel,
-   * `v = d^(2/3) * sqrt(S) / n` with the slope `S` (drop over run, 0 or more) and the depth `d` (at least
-   * `kRiverMinDepth`), times `flowScale`, at most `kRiverMaxSpeed`. 0 for a level or rising reach.
-   */
+  /** The visual speed of a river in world units a second: Manning's relation for an open channel. */
   [[nodiscard]] inline float RiverSpeed(
     const float slope,
     const float depth,
@@ -61,11 +57,7 @@ namespace moho::water
     return std::min(v, kRiverMaxSpeed);
   }
 
-  /**
-   * How much white water a reach carries, 0 to 1: steep reaches (rapids) from a slope of 0.04, and fast water over a
-   * shallow bed (riffles, the water over a bump of the bed, a ford): it grows from a speed of one unit a second and a
-   * depth of half a unit.
-   */
+  /** How much white water a reach carries, 0 to 1: steep reaches (rapids) from a slope of 0.04. */
   [[nodiscard]] inline float RiverTurbulence(
     const float slope,
     const float depth,
@@ -93,10 +85,7 @@ namespace moho::water
 
   /**
    * The flow of a river block from the height field of its level: `level_*` are the river's levels a unit before and
-   * after the block's middle along x and z (central difference over two units), `fx, fz` the unit direction the
-   * centreline runs there (the sim's `FlowAt`), `depth` the water over the bed, `fall` whether the block holds a
-   * fall (the water there drops over a step: full speed and white). The direction is the centreline's; where that is
-   * unknown (0, 0) it is downhill (against the level's gradient); a block with neither has no flow.
+   * after the block's middle along x and z (central difference over two units).
    */
   [[nodiscard]] inline SRiverFlowTexel RiverBlockFlow(
     const float levelXMinus,
@@ -242,8 +231,7 @@ namespace moho::water
   }
 
   /// The levels of the vertices of a block (its four corners, or all nine): `valid[i]` says whether the river has a
-  /// value there; a vertex without one takes the mean of those that have, and without any `fallback`. Returns the
-  /// number of vertices that had a value.
+  /// value there; a vertex without one takes the mean of those that have, and without any `fallback`.
   template <std::size_t N>
   inline int FillRiverBlockCorners(
     float (&level)[N],

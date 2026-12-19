@@ -8,9 +8,6 @@
 
 namespace moho
 {
-  /**
-   * Address: 0x00773740 (FUN_00773740, sub_773740)
-   */
   [[nodiscard]] inline moho::SEconValue TakeGrantedResourcesAndReset(
     moho::CEconRequest* const request
   ) noexcept
@@ -23,11 +20,6 @@ namespace moho
     return out;
   }
 
-  /**
-   * Address: 0x005CFA20 (sub_5CFA20)
-   *
-   * Alias of FUN_005CFA20 (non-canonical helper lane).
-   */
   inline void DestroyEconomyRequestPointer(
     moho::CEconRequest*& request
   )

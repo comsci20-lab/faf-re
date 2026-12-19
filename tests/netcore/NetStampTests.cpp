@@ -4,8 +4,8 @@
 // connection states, the 4096-slot ring of send and receive stamps the bandwidth graph reads, the bandwidth series
 // built from it, and the decoder of one launcher link command argument.
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "moho/net/LauncherLink.h"
 #include "moho/net/Common.h"
 #include "moho/net/NetTransportEnums.h"
@@ -63,8 +63,8 @@ namespace
     const std::string& bytes
   )
   {
-    gpg::MemBufferStream stream(gpg::CopyMemBuffer(bytes.data(), bytes.size()));
-    gpg::BinaryReader reader(&stream);
+    scfa::MemBufferStream stream(scfa::CopyMemBuffer(bytes.data(), bytes.size()));
+    scfa::BinaryReader reader(&stream);
     return moho::NET_DecodeSocketArg(reader);
   }
 } // namespace
@@ -297,8 +297,8 @@ TEST(
 )
 {
   const std::string bytes = Le32(3) + "abcXYZ";
-  gpg::MemBufferStream stream(gpg::CopyMemBuffer(bytes.data(), bytes.size()));
-  gpg::BinaryReader reader(&stream);
+  scfa::MemBufferStream stream(scfa::CopyMemBuffer(bytes.data(), bytes.size()));
+  scfa::BinaryReader reader(&stream);
   EXPECT_STREQ(moho::NET_ReadLengthPrefixedArgPayload(reader).c_str(), "abc");
   char next = 0;
   reader.ReadExact(next);

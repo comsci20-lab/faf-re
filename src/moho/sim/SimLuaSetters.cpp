@@ -29,18 +29,18 @@ namespace
   constexpr const char* kSetTerrainTypeRectHelpText = "SetTerrainTypeRect( rect, terrainTypeTable )";
   constexpr const char* kSetPlayableRectHelpText = "SetPlayableRect( minX, minZ, maxX, maxZ )";
 
-  [[nodiscard]] gpg::RRef MakeEAllianceRef(
+  [[nodiscard]] scfa::RRef MakeEAllianceRef(
     moho::EAlliance* const allianceType
   )
   {
-    gpg::RRef enumRef{};
+    scfa::RRef enumRef{};
     if (allianceType == nullptr) {
       return enumRef;
     }
 
-    static gpg::RType* sEAllianceType = nullptr;
+    static scfa::RType* sEAllianceType = nullptr;
     if (sEAllianceType == nullptr) {
-      sEAllianceType = gpg::LookupRType(typeid(moho::EAlliance));
+      sEAllianceType = scfa::LookupRType(typeid(moho::EAlliance));
     }
 
     enumRef.mObj = allianceType;
@@ -54,8 +54,8 @@ namespace
     const bool enabled
   ) noexcept
   {
-    // `Moho::Set` already implements both halves of this, and the reader side
-    // -- `BVIntSet::Contains` (0x004035F0) and `Set::Contains`, which is what
+    // `moho::Set` already implements both halves of this, and the reader side
+    // -- `BVIntSet::Contains` and `Set::Contains`, which is what
     // `Sim::OkayToMessWith` calls on this very set -- addresses a word as
     // `(value >> 5) - baseWordIndex`. The open-coded copy that stood here
     // computed `value >> (5 - baseWordIndex)` instead: a variable shift, right
@@ -91,9 +91,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x0075C3D0 (FUN_0075C3D0, func_SetTerrainType_LuaFuncDef)
- *
- * What it does:
  * Publishes global `SetTerrainType(x,z,type)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_SetTerrainType_LuaFuncDef()
@@ -105,9 +102,6 @@ moho::CScrLuaInitForm* moho::func_SetTerrainType_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075C3B0 (FUN_0075C3B0, cfunc_SetTerrainType)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetTerrainTypeL`.
  */
 int moho::cfunc_SetTerrainType(
@@ -118,9 +112,6 @@ int moho::cfunc_SetTerrainType(
 }
 
 /**
- * Address: 0x0075C430 (FUN_0075C430, cfunc_SetTerrainTypeL)
- *
- * What it does:
  * Reads `(x, z, terrainTypeTable)` from Lua and applies the table `TypeCode`
  * entry through `STIMap::SetTerrainType`.
  */
@@ -175,12 +166,8 @@ int moho::cfunc_SetTerrainTypeL(
 }
 
 /**
- * Address: 0x0075F2D0 (FUN_0075F2D0, func_SetTerrainTypeRect)
- *
- * What it does:
- * Writes one terrain-type rectangle into `grid` after clamping
- * `(x, z, x + width, z + height)` against map bounds, preserving the original
- * nested row/column fill order.
+ * Writes one terrain-type rectangle into `grid` after clamping `(x, z, x + width, z + height)` against map bounds,
+ * preserving the original nested row/column fill order.
  */
 static std::int32_t FillTerrainTypeRectClamped(
   const std::int32_t x,
@@ -231,9 +218,6 @@ static std::int32_t FillTerrainTypeRectClamped(
 }
 
 /**
- * Address: 0x0075C5F0 (FUN_0075C5F0, func_SetTerrainTypeRect_LuaFuncDef)
- *
- * What it does:
  * Publishes global `SetTerrainTypeRect(rect,type)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_SetTerrainTypeRect_LuaFuncDef()
@@ -250,9 +234,6 @@ moho::CScrLuaInitForm* moho::func_SetTerrainTypeRect_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075C5D0 (FUN_0075C5D0, cfunc_SetTerrainTypeRect)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetTerrainTypeRectL`.
  */
 int moho::cfunc_SetTerrainTypeRect(
@@ -263,9 +244,6 @@ int moho::cfunc_SetTerrainTypeRect(
 }
 
 /**
- * Address: 0x0075C650 (FUN_0075C650, cfunc_SetTerrainTypeRectL)
- *
- * What it does:
  * Reads `(rectTable, terrainTypeTable)` from Lua and writes one clamped
  * terrain-type rectangle into `STIMap::mTerrainType`.
  */
@@ -286,10 +264,9 @@ int moho::cfunc_SetTerrainTypeRectL(
     return 0;
   }
 
-  // 0x0075C6DA: arg#1 converts through SCR_FromLuaCopy<gpg::Rect2<int>>
-  // (0x004D0B60).
+  // Arg#1 converts through SCR_FromLuaCopy<scfa::Rect2<int>>.
   const LuaPlus::LuaObject rectObject(LuaPlus::LuaStackObject(state, 1));
-  const gpg::Rect2i rect = SCR_FromLuaCopy<gpg::Rect2<int>>(rectObject);
+  const scfa::Rect2i rect = SCR_FromLuaCopy<scfa::Rect2<int>>(rectObject);
 
   lua_pushstring(rawState, "TypeCode");
   lua_gettable(rawState, 2);
@@ -313,9 +290,6 @@ int moho::cfunc_SetTerrainTypeRectL(
 }
 
 /**
- * Address: 0x0075C830 (FUN_0075C830, cfunc_SetPlayableRectL)
- *
- * What it does:
  * Reads `(minX, minZ, maxX, maxZ)` from Lua, validates integer lanes,
  * and writes the playable map rectangle through `STIMap::SetPlayableMapRect`.
  */
@@ -368,22 +342,19 @@ int moho::cfunc_SetPlayableRectL(
     return 0;
   }
 
-  gpg::Rect2i playableRect{};
+  scfa::Rect2i playableRect{};
   playableRect.x0 = minX;
   playableRect.z0 = minZ;
   playableRect.x1 = maxX;
   playableRect.z1 = maxZ;
   if (!map->SetPlayableMapRect(playableRect)) {
-    LuaPlus::LuaState::Error(state, "Attempted to set an invalid playable rect.");
+    LuaPlus::LuaState::Error(state, "Tried to set an invalid playable rectangle");
   }
 
   return 0;
 }
 
 /**
- * Address: 0x0075C7B0 (FUN_0075C7B0, cfunc_SetPlayableRect)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetPlayableRectL`.
  */
 int moho::cfunc_SetPlayableRect(
@@ -394,9 +365,6 @@ int moho::cfunc_SetPlayableRect(
 }
 
 /**
- * Address: 0x0075D970 (FUN_0075D970, cfunc_SetArmyStatsSyncArmy)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_SetArmyStatsSyncArmyL`.
  */
 int moho::cfunc_SetArmyStatsSyncArmy(
@@ -407,9 +375,6 @@ int moho::cfunc_SetArmyStatsSyncArmy(
 }
 
 /**
- * Address: 0x0075D990 (FUN_0075D990, func_SetArmyStatsSyncArmy_LuaFuncDef)
- *
- * What it does:
  * Publishes global `SetArmyStatsSyncArmy(army)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyStatsSyncArmy_LuaFuncDef()
@@ -426,9 +391,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyStatsSyncArmy_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075D9F0 (FUN_0075D9F0, cfunc_SetArmyStatsSyncArmyL)
- *
- * What it does:
  * Reads one integer and stores it in `Sim::mSyncArmy`.
  */
 int moho::cfunc_SetArmyStatsSyncArmyL(
@@ -455,11 +417,7 @@ int moho::cfunc_SetArmyStatsSyncArmyL(
 }
 
 /**
- * What it does:
  * Publishes the sim-lane Lua binder definition for global `SetFocusArmy`.
- * The shipped build binds this through the `.exxt` patch def chain (node
- * 0x0128EA38, function slot 0x0128BBFC) rather than a `func_*_LuaFuncDef`
- * factory, so only the bound worker has an address.
  */
 moho::CScrLuaInitForm* moho::func_SetFocusArmySim_LuaFuncDef()
 {
@@ -470,13 +428,7 @@ moho::CScrLuaInitForm* moho::func_SetFocusArmySim_LuaFuncDef()
 }
 
 /**
- * What it does:
- * Publishes the sim-lane Lua binder definition for global
- * `SetCommandSource` (`.exxt` def chain node 0x0128EAA8, function slot
- * 0x0128BB51). `/lua/sim/victorycondition/abstractvictorycondition.lua`
- * calls it from `ToObserver` while processing a defeated army; leaving it
- * unregistered aborted that pass, so the victory flow never removed the
- * defeated players' command sources and the session never concluded.
+ * Publishes the sim-lane Lua binder definition for global `SetCommandSource`.
  */
 moho::CScrLuaInitForm* moho::func_SetCommandSourceSim_LuaFuncDef()
 {
@@ -492,9 +444,6 @@ moho::CScrLuaInitForm* moho::func_SetCommandSourceSim_LuaFuncDef()
 }
 
 /**
- * Address: 0x0128BBFC (FUN_0128BBFC, cfunc_SetFocusArmySim)
- *
- * What it does:
  * Reads focus-army index from Lua arg #1 and writes the pending driver focus lane.
  */
 int moho::cfunc_SetFocusArmySim(
@@ -515,8 +464,8 @@ int moho::cfunc_SetFocusArmySim(
 #endif
   if (ISTIDriver* activeDriver = WLD_GetDriver()) {
 #if SCFA_SERVER_MODE
-    // Engine addition, server mode: under /loopback the session's driver stands in for a
-    // server; the focus belongs to the lockstep driver it wraps.
+    // Added in our engine implementation, server mode: under /loopback the session's
+    // driver stands in for a server; the focus belongs to the lockstep driver it wraps.
     activeDriver = scfa::remote::client::LockstepDriverOf(activeDriver);
 #endif
     if (auto* const simDriver = dynamic_cast<CSimDriver*>(activeDriver)) {
@@ -530,9 +479,6 @@ int moho::cfunc_SetFocusArmySim(
 }
 
 /**
- * Address: 0x0128BB51 (FUN_0128BB51, cfunc_SetCommandSourceSim)
- *
- * What it does:
  * Reads `(armyIndex, sourceIndex, enabled)` from Lua args and toggles the
  * corresponding bit in `CArmyImpl::MohoSetValidCommandSources`.
  */
@@ -558,10 +504,10 @@ int moho::cfunc_SetCommandSourceSim(
     return 0;
   }
 
-  // Engine addition: command sources travel as one byte, 0xFF meaning none
-  // (`CMDST_SetCommandSource`), so no real source is outside [0, 0xFF). The
-  // bit set grows to the index it is given: an index of 2^31 from script
-  // allocated 256 MB in every sim.
+  // Added in our engine implementation: command sources travel as one byte,
+  // 0xFF meaning none (`CMDST_SetCommandSource`), so no real source is outside
+  // [0, 0xFF). The bit set grows to the index it is given: an index of 2^31
+  // from script allocated 256 MB in every sim.
   if (sourceIndex < 0 || sourceIndex >= 0xFF) {
     return 0;
   }
@@ -571,9 +517,6 @@ int moho::cfunc_SetCommandSourceSim(
 }
 
 /**
- * Address: 0x00708460 (FUN_00708460, cfunc_SetArmyStart)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyStartL`.
  */
 int moho::cfunc_SetArmyStart(
@@ -584,9 +527,6 @@ int moho::cfunc_SetArmyStart(
 }
 
 /**
- * Address: 0x00708480 (FUN_00708480, func_SetArmyStart_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetArmyStart`.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyStart_LuaFuncDef()
@@ -598,9 +538,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyStart_LuaFuncDef()
 }
 
 /**
- * Address: 0x007084E0 (FUN_007084E0, cfunc_SetArmyStartL)
- *
- * What it does:
  * Reads `(army, x, z)` from Lua and forwards one start-position vector to
  * `CArmyImpl::SetArmyStart`.
  */
@@ -623,7 +560,7 @@ int moho::cfunc_SetArmyStartL(
     zArg.TypeError("number");
   }
 
-  Wm3::Vector2f startPosition{};
+  moho::math::Vector2f startPosition{};
   startPosition.x = static_cast<float>(lua_tonumber(state->m_state, 2));
   startPosition.y = static_cast<float>(lua_tonumber(state->m_state, 3));
   army->SetArmyStart(startPosition);
@@ -631,9 +568,6 @@ int moho::cfunc_SetArmyStartL(
 }
 
 /**
- * Address: 0x007090A0 (FUN_007090A0, cfunc_SetIgnoreArmyUnitCap)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_SetIgnoreArmyUnitCapL`.
  */
@@ -645,9 +579,6 @@ int moho::cfunc_SetIgnoreArmyUnitCap(
 }
 
 /**
- * Address: 0x007090C0 (FUN_007090C0, func_SetIgnoreArmyUnitCap_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetIgnoreArmyUnitCap`.
  */
 moho::CScrLuaInitForm* moho::func_SetIgnoreArmyUnitCap_LuaFuncDef()
@@ -664,9 +595,6 @@ moho::CScrLuaInitForm* moho::func_SetIgnoreArmyUnitCap_LuaFuncDef()
 }
 
 /**
- * Address: 0x00709120 (FUN_00709120, cfunc_SetIgnoreArmyUnitCapL)
- *
- * What it does:
  * Reads `(army, flag)` from Lua and updates unit-cap ignore mode through the
  * army interface.
  */
@@ -685,9 +613,6 @@ int moho::cfunc_SetIgnoreArmyUnitCapL(
 }
 
 /**
- * Address: 0x007091B0 (FUN_007091B0, cfunc_SetIgnorePlayableRect)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_SetIgnorePlayableRectL`.
  */
@@ -699,9 +624,6 @@ int moho::cfunc_SetIgnorePlayableRect(
 }
 
 /**
- * Address: 0x007091D0 (FUN_007091D0, func_SetIgnorePlayableRect_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetIgnorePlayableRect`.
  */
 moho::CScrLuaInitForm* moho::func_SetIgnorePlayableRect_LuaFuncDef()
@@ -718,9 +640,6 @@ moho::CScrLuaInitForm* moho::func_SetIgnorePlayableRect_LuaFuncDef()
 }
 
 /**
- * Address: 0x00709230 (FUN_00709230, cfunc_SetIgnorePlayableRectL)
- *
- * What it does:
  * Reads `(army, flag)` from Lua and updates playable-rect ignore mode through
  * the army interface.
  */
@@ -739,9 +658,6 @@ int moho::cfunc_SetIgnorePlayableRectL(
 }
 
 /**
- * Address: 0x00709FB0 (FUN_00709FB0, cfunc_SetArmyFactionIndex)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyFactionIndexL`.
  */
 int moho::cfunc_SetArmyFactionIndex(
@@ -752,9 +668,6 @@ int moho::cfunc_SetArmyFactionIndex(
 }
 
 /**
- * Address: 0x00709FD0 (FUN_00709FD0, func_SetArmyFactionIndex_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetArmyFactionIndex`.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyFactionIndex_LuaFuncDef()
@@ -771,9 +684,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyFactionIndex_LuaFuncDef()
 }
 
 /**
- * Address: 0x0070A030 (FUN_0070A030, cfunc_SetArmyFactionIndexL)
- *
- * What it does:
  * Reads `(army, index)` and updates the army faction index lane.
  */
 int moho::cfunc_SetArmyFactionIndexL(
@@ -802,9 +712,6 @@ int moho::cfunc_SetArmyFactionIndexL(
 }
 
 /**
- * Address: 0x0070AB60 (FUN_0070AB60, cfunc_SetArmyOutOfGame)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyOutOfGameL`.
  */
 int moho::cfunc_SetArmyOutOfGame(
@@ -815,9 +722,6 @@ int moho::cfunc_SetArmyOutOfGame(
 }
 
 /**
- * Address: 0x0070AB80 (FUN_0070AB80, func_SetArmyOutOfGame_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetArmyOutOfGame`.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyOutOfGame_LuaFuncDef()
@@ -829,9 +733,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyOutOfGame_LuaFuncDef()
 }
 
 /**
- * Address: 0x0070ABE0 (FUN_0070ABE0, cfunc_SetArmyOutOfGameL)
- *
- * What it does:
  * Marks one selected army as out-of-game.
  */
 int moho::cfunc_SetArmyOutOfGameL(
@@ -853,9 +754,6 @@ int moho::cfunc_SetArmyOutOfGameL(
 }
 
 /**
- * Address: 0x00709590 (FUN_00709590, cfunc_SetAlliance)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetAllianceL`.
  */
 int moho::cfunc_SetAlliance(
@@ -866,9 +764,6 @@ int moho::cfunc_SetAlliance(
 }
 
 /**
- * Address: 0x007095B0 (FUN_007095B0, func_SetAlliance_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetAlliance`.
  */
 moho::CScrLuaInitForm* moho::func_SetAlliance_LuaFuncDef()
@@ -880,9 +775,6 @@ moho::CScrLuaInitForm* moho::func_SetAlliance_LuaFuncDef()
 }
 
 /**
- * Address: 0x00709610 (FUN_00709610, cfunc_SetAllianceL)
- *
- * What it does:
  * Reads `(army1, army2, relation)` and writes symmetric alliance relation
  * lanes on both armies.
  */
@@ -904,7 +796,7 @@ int moho::cfunc_SetAllianceL(
   CArmyImpl* const secondArmy = ARMY_FromLuaState(state, secondArmyObject);
 
   EAlliance alliance = ALLIANCE_Neutral;
-  gpg::RRef enumRef = MakeEAllianceRef(&alliance);
+  scfa::RRef enumRef = MakeEAllianceRef(&alliance);
   const LuaPlus::LuaStackObject allianceArg(state, 3);
   const char* allianceText = lua_tostring(rawState, 3);
   if (allianceText == nullptr) {
@@ -922,9 +814,6 @@ int moho::cfunc_SetAllianceL(
 }
 
 /**
- * Address: 0x00709720 (FUN_00709720, cfunc_SetAllianceOneWay)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetAllianceOneWayL`.
  */
 int moho::cfunc_SetAllianceOneWay(
@@ -935,9 +824,6 @@ int moho::cfunc_SetAllianceOneWay(
 }
 
 /**
- * Address: 0x00709740 (FUN_00709740, func_SetAllianceOneWay_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetAllianceOneWay`.
  */
 moho::CScrLuaInitForm* moho::func_SetAllianceOneWay_LuaFuncDef()
@@ -954,9 +840,6 @@ moho::CScrLuaInitForm* moho::func_SetAllianceOneWay_LuaFuncDef()
 }
 
 /**
- * Address: 0x007097A0 (FUN_007097A0, cfunc_SetAllianceOneWayL)
- *
- * What it does:
  * Reads `(army1, army2, relation)` and writes one-way alliance relation on
  * the first army only.
  */
@@ -978,7 +861,7 @@ int moho::cfunc_SetAllianceOneWayL(
   CArmyImpl* const secondArmy = ARMY_FromLuaState(state, secondArmyObject);
 
   EAlliance alliance = ALLIANCE_Neutral;
-  gpg::RRef enumRef = MakeEAllianceRef(&alliance);
+  scfa::RRef enumRef = MakeEAllianceRef(&alliance);
   const LuaPlus::LuaStackObject allianceArg(state, 3);
   const char* allianceText = lua_tostring(rawState, 3);
   if (allianceText == nullptr) {
@@ -993,9 +876,6 @@ int moho::cfunc_SetAllianceOneWayL(
 }
 
 /**
- * Address: 0x007098A0 (FUN_007098A0, cfunc_SetAlliedVictory)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetAlliedVictoryL`.
  */
 int moho::cfunc_SetAlliedVictory(
@@ -1006,9 +886,6 @@ int moho::cfunc_SetAlliedVictory(
 }
 
 /**
- * Address: 0x007098C0 (FUN_007098C0, func_SetAlliedVictory_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetAlliedVictory`.
  */
 moho::CScrLuaInitForm* moho::func_SetAlliedVictory_LuaFuncDef()
@@ -1020,9 +897,6 @@ moho::CScrLuaInitForm* moho::func_SetAlliedVictory_LuaFuncDef()
 }
 
 /**
- * Address: 0x00709920 (FUN_00709920, cfunc_SetAlliedVictoryL)
- *
- * What it does:
  * Reads `(army, enabled)` and updates `RequestingAlliedVictory` on that army's
  * brain script object.
  */
@@ -1045,9 +919,6 @@ int moho::cfunc_SetAlliedVictoryL(
 }
 
 /**
- * Address: 0x00708B90 (FUN_00708B90, cfunc_SetArmyEconomy)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyEconomyL`.
  */
 int moho::cfunc_SetArmyEconomy(
@@ -1058,9 +929,6 @@ int moho::cfunc_SetArmyEconomy(
 }
 
 /**
- * Address: 0x00708BB0 (FUN_00708BB0, func_SetArmyEconomy_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetArmyEconomy`.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyEconomy_LuaFuncDef()
@@ -1072,9 +940,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyEconomy_LuaFuncDef()
 }
 
 /**
- * Address: 0x00708C10 (FUN_00708C10, cfunc_SetArmyEconomyL)
- *
- * What it does:
  * Reads `(army, mass, energy)` and adds those deltas to the army stored
  * economy pair.
  */
@@ -1103,9 +968,6 @@ int moho::cfunc_SetArmyEconomyL(
   }
   const float energyDelta = static_cast<float>(lua_tonumber(state->m_state, 3));
 
-  // 0x00708CAE `add edi, 8`: both deltas land in the production pool at
-  // `GetEconomy() + 8` (mResources) as {0, mass} then {energy, 0} pairs, so the
-  // economy tick banks them as income -- they never touch mStored directly.
   economyInfo->mResources.energy += 0.0f;
   economyInfo->mResources.mass += massDelta;
   economyInfo->mResources.energy += energyDelta;
@@ -1114,9 +976,6 @@ int moho::cfunc_SetArmyEconomyL(
 }
 
 /**
- * Address: 0x00708F70 (FUN_00708F70, cfunc_SetArmyUnitCap)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyUnitCapL`.
  */
 int moho::cfunc_SetArmyUnitCap(
@@ -1127,9 +986,6 @@ int moho::cfunc_SetArmyUnitCap(
 }
 
 /**
- * Address: 0x00708F90 (FUN_00708F90, func_SetArmyUnitCap_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetArmyUnitCap`.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyUnitCap_LuaFuncDef()
@@ -1141,9 +997,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyUnitCap_LuaFuncDef()
 }
 
 /**
- * Address: 0x00708FF0 (FUN_00708FF0, cfunc_SetArmyUnitCapL)
- *
- * What it does:
  * Reads `(army, unitCap)` from Lua and updates that army's unit-cap lane.
  */
 int moho::cfunc_SetArmyUnitCapL(
@@ -1166,9 +1019,6 @@ int moho::cfunc_SetArmyUnitCapL(
 }
 
 /**
- * Address: 0x0070A180 (FUN_0070A180, cfunc_SetArmyAIPersonalityL)
- *
- * What it does:
  * Reads `(army, personality)` from Lua and updates the army personality lane.
  */
 int moho::cfunc_SetArmyAIPersonalityL(
@@ -1201,9 +1051,6 @@ int moho::cfunc_SetArmyAIPersonalityL(
 }
 
 /**
- * Address: 0x0070A100 (FUN_0070A100, cfunc_SetArmyAIPersonality)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyAIPersonalityL`.
  */
 int moho::cfunc_SetArmyAIPersonality(
@@ -1214,9 +1061,6 @@ int moho::cfunc_SetArmyAIPersonality(
 }
 
 /**
- * Address: 0x0070A120 (FUN_0070A120, func_SetArmyAIPersonality_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetArmyAIPersonality`.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyAIPersonality_LuaFuncDef()
@@ -1233,9 +1077,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyAIPersonality_LuaFuncDef()
 }
 
 /**
- * Address: 0x0070A5E0 (FUN_0070A5E0, cfunc_SetArmyShowScore)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyShowScoreL`.
  */
 int moho::cfunc_SetArmyShowScore(
@@ -1246,9 +1087,6 @@ int moho::cfunc_SetArmyShowScore(
 }
 
 /**
- * Address: 0x0070A600 (FUN_0070A600, func_SetArmyShowScore_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetArmyShowScore`.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyShowScore_LuaFuncDef()
@@ -1260,9 +1098,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyShowScore_LuaFuncDef()
 }
 
 /**
- * Address: 0x0070A660 (FUN_0070A660, cfunc_SetArmyShowScoreL)
- *
- * What it does:
  * Reads `(army, showScore)` and stores score visibility in the army runtime
  * variable lane.
  */
@@ -1284,9 +1119,6 @@ int moho::cfunc_SetArmyShowScoreL(
 }
 
 /**
- * Address: 0x007086D0 (FUN_007086D0, cfunc_SetArmyPlans)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyPlansL`.
  */
 int moho::cfunc_SetArmyPlans(
@@ -1297,9 +1129,6 @@ int moho::cfunc_SetArmyPlans(
 }
 
 /**
- * Address: 0x00708750 (FUN_00708750, cfunc_SetArmyPlansL)
- *
- * What it does:
  * Reads `(army, plans)` from Lua and forwards the plans string to
  * `CArmyImpl::SetArmyPlans`.
  */
@@ -1326,9 +1155,6 @@ int moho::cfunc_SetArmyPlansL(
 }
 
 /**
- * Address: 0x007086F0 (FUN_007086F0, func_SetArmyPlans_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetArmyPlans`.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyPlans_LuaFuncDef()
@@ -1340,9 +1166,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyPlans_LuaFuncDef()
 }
 
 /**
- * Address: 0x0070A320 (FUN_0070A320, cfunc_SetArmyColorL)
- *
- * What it does:
  * Reads `(army, r, g, b)` from Lua and writes packed color lanes to the army.
  */
 int moho::cfunc_SetArmyColorL(
@@ -1371,9 +1194,6 @@ int moho::cfunc_SetArmyColorL(
 }
 
 /**
- * Address: 0x0070A2A0 (FUN_0070A2A0, cfunc_SetArmyColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyColorL`.
  */
 int moho::cfunc_SetArmyColor(
@@ -1384,9 +1204,6 @@ int moho::cfunc_SetArmyColor(
 }
 
 /**
- * Address: 0x0070A2C0 (FUN_0070A2C0, func_SetArmyColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetArmyColor`.
  */
 moho::CScrLuaInitForm* moho::func_SetArmyColor_LuaFuncDef()
@@ -1398,9 +1215,6 @@ moho::CScrLuaInitForm* moho::func_SetArmyColor_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075C7D0 (FUN_0075C7D0, func_SetPlayableRect_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetPlayableRect`.
  */
 moho::CScrLuaInitForm* moho::func_SetPlayableRect_LuaFuncDef()

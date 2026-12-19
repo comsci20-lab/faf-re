@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #561): platform::local on Unix-domain stream sockets (src/platform/LocalSocket.h).
+// Added in our engine implementation (issue #561): platform::local on Unix-domain stream sockets
+// (src/platform/LocalSocket.h).
 
 #include "platform/LocalSocket.h"
 #include "platform/PlatformDefines.h"

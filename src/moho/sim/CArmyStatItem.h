@@ -2,6 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Compatibility include:
-// CArmyStatItem is owned by CArmyStats.h in the recovered SDK layout.
+// Compatibility include: CArmyStatItem is owned by CArmyStats.h in the SDK
+// layout.
 #include "moho/sim/CArmyStats.h"

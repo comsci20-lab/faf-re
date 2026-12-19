@@ -6,7 +6,7 @@
 #include "moho/entity/SSTIEntityVariableData.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 
-// Engine addition, server mode: see PredictMotion.h.
+// Added in our engine implementation, server mode: see PredictMotion.h.
 
 namespace scfa::remote::client
 {

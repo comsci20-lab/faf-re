@@ -11,15 +11,12 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/ECommandEvent.h"
 #include "moho/unit/tasks/CUnitFormAndMoveTask.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::CUnitFormAndMoveTaskTypeInfo;
 
-  /**
-   * Address: 0x00BFA070 (FUN_00BFA070, atexit destructor of the CUnitFormAndMoveTaskTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireTypeInfo()
   {
     static TypeInfo sInstance;
@@ -27,25 +24,22 @@ namespace
   }
 
   void AddBaseField(
-    gpg::RType* const typeInfo,
-    gpg::RType* const baseType,
+    scfa::RType* const typeInfo,
+    scfa::RType* const baseType,
     const std::int32_t offset
   )
   {
-    gpg::AddReflectedBaseType(typeInfo, baseType, offset);
+    scfa::AddReflectedBaseType(typeInfo, baseType, offset);
   }
 
-  [[nodiscard]] gpg::RRef MakeFormAndMoveTaskRef(
+  [[nodiscard]] scfa::RRef MakeFormAndMoveTaskRef(
     moho::CUnitFormAndMoveTask* const task
   )
   {
-    return gpg::RRef{task, gpg::RTypeOf<moho::CUnitFormAndMoveTask>()};
+    return scfa::RRef{task, scfa::RTypeOf<moho::CUnitFormAndMoveTask>()};
   }
 
   /**
-   * Address: 0x00619D70 (FUN_00619D70, callback shard)
-   *
-   * What it does:
    * Assigns allocator and placement-constructor callback lanes to this type
    * descriptor.
    */
@@ -58,9 +52,6 @@ namespace
   }
 
   /**
-   * Address: 0x00619D80 (FUN_00619D80, callback shard)
-   *
-   * What it does:
    * Assigns delete and in-place-destruct callback lanes to this type
    * descriptor.
    */
@@ -73,9 +64,6 @@ namespace
   }
 
   /**
-   * Address: 0x00619C90 (FUN_00619C90, callback shard)
-   *
-   * What it does:
    * Assigns all lifecycle callback lanes (`NewRef`, `CtrRef`, `Delete`,
    * `Destruct`) on this type descriptor.
    */
@@ -91,27 +79,18 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00619850 (FUN_00619850, typeinfo ctor lane)
-   *
-   * What it does:
    * Constructs one type-info owner and preregisters
    * `CUnitFormAndMoveTask` RTTI binding.
    */
   CUnitFormAndMoveTaskTypeInfo::CUnitFormAndMoveTaskTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CUnitFormAndMoveTask), this);
+    scfa::PreRegisterRType(typeid(CUnitFormAndMoveTask), this);
   }
 
-  /**
-   * Address: 0x00619910 (FUN_00619910, scalar deleting thunk)
-   */
   CUnitFormAndMoveTaskTypeInfo::~CUnitFormAndMoveTaskTypeInfo() = default;
 
   /**
-   * Address: 0x00619900 (FUN_00619900, Moho::CUnitFormAndMoveTaskTypeInfo::GetName)
-   *
-   * What it does:
    * Returns the reflected type-name literal for `CUnitFormAndMoveTask`.
    */
   const char* CUnitFormAndMoveTaskTypeInfo::GetName() const
@@ -120,9 +99,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006198B0 (FUN_006198B0, Moho::CUnitFormAndMoveTaskTypeInfo::Init)
-   *
-   * What it does:
    * Sets reflected size/callback lanes, registers reflected base slices, and
    * finalizes type-info initialization.
    */
@@ -130,7 +106,7 @@ namespace moho
   {
     size_ = sizeof(CUnitFormAndMoveTask);
     AssignAllLifecycleCallbacks(*this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CCommandTask(this);
     AddBase_Listener_EAiNavigatorEvent(this);
     AddBase_Listener_EFormationdStatus(this);
@@ -139,103 +115,82 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061A1B0 (FUN_0061A1B0)
-   *
-   * What it does:
    * Registers `CCommandTask` as the reflected primary base.
    */
   void CUnitFormAndMoveTaskTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    AddBaseField(typeInfo, gpg::RTypeOf<moho::CCommandTask>(), 0x00);
+    AddBaseField(typeInfo, scfa::RTypeOf<moho::CCommandTask>(), 0x00);
   }
 
   /**
-   * Address: 0x0061A210 (FUN_0061A210)
-   *
-   * What it does:
    * Registers `Listener<EAiNavigatorEvent>` as reflected secondary base at
    * offset `0x34`.
    */
   void CUnitFormAndMoveTaskTypeInfo::AddBase_Listener_EAiNavigatorEvent(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     AddBaseField(
       typeInfo,
-      gpg::RTypeOf<moho::Listener<moho::EAiNavigatorEvent>>(),
-      gpg::BaseSubobjectOffset<CUnitFormAndMoveTask, Listener<EAiNavigatorEvent>>()
+      scfa::RTypeOf<moho::Listener<moho::EAiNavigatorEvent>>(),
+      scfa::BaseSubobjectOffset<CUnitFormAndMoveTask, Listener<EAiNavigatorEvent>>()
     );
   }
 
   /**
-   * Address: 0x0061A270 (FUN_0061A270)
-   *
-   * What it does:
    * Registers `Listener<EFormationdStatus>` as reflected secondary base at
    * offset `0x44`.
    */
   void CUnitFormAndMoveTaskTypeInfo::AddBase_Listener_EFormationdStatus(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     AddBaseField(
       typeInfo,
-      gpg::RTypeOf<moho::Listener<moho::EFormationdStatus>>(),
-      gpg::BaseSubobjectOffset<CUnitFormAndMoveTask, Listener<EFormationdStatus>>()
+      scfa::RTypeOf<moho::Listener<moho::EFormationdStatus>>(),
+      scfa::BaseSubobjectOffset<CUnitFormAndMoveTask, Listener<EFormationdStatus>>()
     );
   }
 
   /**
-   * Address: 0x0061A2D0 (FUN_0061A2D0)
-   *
-   * What it does:
    * Registers `Listener<ECommandEvent>` as reflected secondary base at
    * offset `0x54`.
    */
   void CUnitFormAndMoveTaskTypeInfo::AddBase_Listener_ECommandEvent(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     AddBaseField(
       typeInfo,
-      gpg::RTypeOf<moho::Listener<moho::ECommandEvent>>(),
-      gpg::BaseSubobjectOffset<CUnitFormAndMoveTask, Listener<ECommandEvent>>()
+      scfa::RTypeOf<moho::Listener<moho::ECommandEvent>>(),
+      scfa::BaseSubobjectOffset<CUnitFormAndMoveTask, Listener<ECommandEvent>>()
     );
   }
 
   /**
-   * Address: 0x00619EF0 (FUN_00619EF0, Moho::CUnitFormAndMoveTaskTypeInfo::NewRef)
-   *
-   * What it does:
    * Allocates one `CUnitFormAndMoveTask` and returns a typed reflection ref.
    */
-  gpg::RRef CUnitFormAndMoveTaskTypeInfo::NewRef()
+  scfa::RRef CUnitFormAndMoveTaskTypeInfo::NewRef()
   {
     auto* const task = new (std::nothrow) CUnitFormAndMoveTask();
     return MakeFormAndMoveTaskRef(task);
   }
 
   /**
-   * Address: 0x00619F90 (FUN_00619F90, Moho::CUnitFormAndMoveTaskTypeInfo::CtrRef)
-   *
-   * What it does:
    * Placement-constructs one `CUnitFormAndMoveTask` in caller storage and
    * returns a typed reflection ref.
    */
-  gpg::RRef CUnitFormAndMoveTaskTypeInfo::CtrRef(
+  scfa::RRef CUnitFormAndMoveTaskTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const task = gpg::ConstructInStorage<CUnitFormAndMoveTask>(objectStorage);
+    auto* const task = scfa::ConstructInStorage<CUnitFormAndMoveTask>(objectStorage);
     return MakeFormAndMoveTaskRef(task);
   }
 
   /**
-   * Address: 0x00619F70 (FUN_00619F70, Moho::CUnitFormAndMoveTaskTypeInfo::Delete)
-   *
-   * What it does:
    * Deletes one heap-owned `CUnitFormAndMoveTask`.
    */
   void CUnitFormAndMoveTaskTypeInfo::Delete(
@@ -246,9 +201,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061A000 (FUN_0061A000, Moho::CUnitFormAndMoveTaskTypeInfo::Destruct)
-   *
-   * What it does:
    * Runs in-place destructor for one `CUnitFormAndMoveTask` without
    * deallocating storage.
    */
@@ -265,9 +217,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD1090 (FUN_00BD1090, register_CUnitFormAndMoveTaskTypeInfo)
-   *
-   * What it does:
    * Constructs the global type-info owner.
    */
   void register_CUnitFormAndMoveTaskTypeInfo()
@@ -277,8 +226,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUnitFormAndMoveTaskTypeInfo_13bafd,
   moho::register_CUnitFormAndMoveTaskTypeInfo
 )

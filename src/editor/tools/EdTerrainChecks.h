@@ -43,8 +43,7 @@ namespace scfa::editor
 
   /**
    * The route from the first start to each other start that shares its ground, over the ground land units can cross
-   * (`water`: the sea level, or below the lowest ground for none): a note with its length, a warning when it is a long
-   * detour.
+   * (`water`: the sea level, or below the lowest ground for none): a note with its length.
    */
   [[nodiscard]] std::vector<CheckIssue> CheckTerrainRoutes(
     const field::Grid& heights,

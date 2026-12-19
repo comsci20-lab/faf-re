@@ -13,8 +13,8 @@
 #include <unordered_set>
 #include <vector>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/entity/Entity.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/entity/UserEntity.h"
@@ -24,7 +24,7 @@
 #include "moho/sim/Sim.h"
 #include "remote/VisibilityOracle.h"
 
-// Engine addition, server mode: see OracleGolden.h.
+// Added in our engine implementation, server mode: see OracleGolden.h.
 
 namespace scfa::remote::client
 {
@@ -196,8 +196,8 @@ namespace scfa::remote::client
           } else if (record.shown && !drawn && userEntity != nullptr) {
             // The client's timing, not the oracle: a mesh this beat's updates created or rebuilt
             // (`UserEntity::ApplyEntityDataUpdate`) is drawn from the next visibility update on, and
-            // `DoBeat`'s visibility walk visits only `mVizUpdates` (0x0089564A), so an entity it did
-            // not visit keeps the draw state of its last visit (a lockstep client holds it, undrawn).
+            // `DoBeat`'s visibility walk visits only `mVizUpdates`, so an entity it did not visit
+            // keeps the draw state of its last visit (a lockstep client holds it, undrawn).
             const auto last = mLastMesh.find(record.id);
             if (last == mLastMesh.end() || last->second != userEntity->mMeshInstance) {
               ++mTotalMeshNew;
@@ -262,11 +262,8 @@ namespace scfa::remote::client
       }
 
       /**
-       * For a plain entity in mode ReconGrid: the grid test on the sim's grids as they are now, at
-       * the client entity's position. That is what `UserEntity::UpdateVisibility` read while
-       * `DoBeat` ran (the client's grids are the sim's, shared), possibly a few beats after the
-       * oracle's answer. 1 or 0; -1 when it does not apply. A difference this answer matches comes
-       * from the sim having moved on, not from the oracle.
+       * For a plain entity in mode ReconGrid: the grid test on the sim's grids as they are now, at the client entity's
+       * position.
        */
       [[nodiscard]] int LiveGridAnswer(
         const std::int32_t focusArmy,
@@ -310,7 +307,7 @@ namespace scfa::remote::client
         const int clientMode = userEntity != nullptr ? static_cast<int>(userEntity->mVariableData.mVisibilityMode) : -1;
         const float clientX = userEntity != nullptr ? userEntity->mVariableData.mCurTransform.pos_.x : 0.0f;
         const float clientZ = userEntity != nullptr ? userEntity->mVariableData.mCurTransform.pos_.z : 0.0f;
-        gpg::Logf(
+        scfa::Logf(
           "ORACLEGOLDEN diff beat=%d focus=%d id=0x%08X kind=%s oracle-mode=%d oracle-shown=%d client=%s "
           "client-mode=%d drawn=%d live-grid=%d sim-pos=%.5f,%.5f client-pos=%.5f,%.5f",
           beat,
@@ -332,7 +329,7 @@ namespace scfa::remote::client
 
       void LogTotals()
       {
-        gpg::Logf(
+        scfa::Logf(
           "ORACLEGOLDEN totals beats=%llu compared=%llu agree=%llu oracle-only=%llu client-only=%llu "
           "orphan-client=%llu live-grid=%llu mesh-new=%llu not-visited=%llu missing-beats=%llu other-focus-beats=%llu",
           static_cast<unsigned long long>(mComparedBeats),
@@ -378,14 +375,14 @@ namespace scfa::remote::client
     }
     std::FILE* file = nullptr;
     if (fopen_s(&file, args[0].c_str(), "w") != 0 || file == nullptr) {
-      gpg::Warnf("/oraclegolden: cannot write %s", args[0].c_str());
+      scfa::Warnf("/oraclegolden: cannot write %s", args[0].c_str());
       return false;
     }
     // Lives as long as the process: both observers may still fire while the session ends.
     static COracleGolden* const golden = new COracleGolden(file);
     moho::Sim::SetSyncObserver(golden);
     moho::CWldSession::SetBeatObserver(&COracleGolden::ObserveBeat, golden);
-    gpg::Logf("ORACLEGOLDEN installed, writing %s", args[0].c_str());
+    scfa::Logf("ORACLEGOLDEN installed, writing %s", args[0].c_str());
     return true;
   }
 } // namespace scfa::remote::client

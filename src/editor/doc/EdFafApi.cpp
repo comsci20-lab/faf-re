@@ -186,7 +186,7 @@ namespace scfa::editor
   {
     const std::string sort =
       (query.descending ? "-" : "") + (query.sortProperty.empty() ? std::string("gamesPlayed") : query.sortProperty);
-    return std::string(kFafApiUrl) + "/data/map?filter=" + online::UrlEncode(VaultQueryFilter(query)) +
+    return online::FafEndpoints{}.apiUrl + "/data/map?filter=" + online::UrlEncode(VaultQueryFilter(query)) +
       "&include=latestVersion,author&sort=" + sort +
       "&page%5Bsize%5D=30&page%5Bnumber%5D=" + std::to_string(std::max(page, 1)) + "&page%5Btotals%5D";
   }
@@ -333,14 +333,13 @@ namespace scfa::editor
 
   namespace
   {
-    /** The editor's FAF sign-in: FAF's servers, the FAF client's id (the user's choice, 2026-11-10), no lobby scope. */
+    /**
+     * The editor's FAF sign-in: FafEndpoints' defaults, which are the FAF login and API as the FAF client uses them
+     * (downlords-faf-client: application-prod.yml, TokenRetriever).
+     */
     online::FafEndpoints EditorEndpoints()
     {
       online::FafEndpoints endpoints;
-      endpoints.oauthUrl = kFafOAuthUrl;
-      endpoints.apiUrl = kFafApiUrl;
-      endpoints.clientId = kFafClientId;
-      endpoints.scopes = kFafScopes;
       endpoints.tokenDescription = "FAF map editor login";
       endpoints.approveWho = "the editor";
       return endpoints;
@@ -462,7 +461,7 @@ namespace scfa::editor
         for (int attempt = 0; attempt < 2; ++attempt) {
           platform::http::Call call;
           call.method = "POST";
-          call.url = std::string(kFafApiUrl) + "/maps/upload";
+          call.url = online::FafEndpoints{}.apiUrl + "/maps/upload";
           {
             std::lock_guard<std::mutex> lock(mLock);
             call.headers = "Accept: application/json\r\nAuthorization: Bearer " + mAuth.AccessToken() +

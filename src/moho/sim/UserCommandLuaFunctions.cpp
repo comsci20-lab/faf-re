@@ -1,14 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11): the user Lua state's
-// command functions that lived in CCommandLuaFunctionRegistrations.cpp
-// (UserLuaInitSet: IssueCommand, IssueUnitCommand, IssueBlueprintCommand,
-// IssueDockCommand, the build-queue counts, GetUnitCommandData,
-// GetRolloverInfo, the selection and zoom functions, overlays, build
-// templates, OpenURL, SetCursor) and the UI_ExpandCurrentSelection and
-// UI_SelectByCategory console commands, moved unchanged. Listed right after
-// that file; its bootstrap registers these forms in the order the original
-// bootstraps did, so the user init set keeps its order.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): the
+// user Lua state's command functions that lived in
+// CCommandLuaFunctionRegistrations.cpp (UserLuaInitSet: IssueCommand,
+// IssueUnitCommand, IssueBlueprintCommand, IssueDockCommand, the build-queue
+// counts, GetUnitCommandData, GetRolloverInfo, the selection and zoom
+// functions, overlays, build templates, OpenURL, SetCursor) and the
+// UI_ExpandCurrentSelection and UI_SelectByCategory console commands, moved
+// unchanged. Listed right after that file; its bootstrap registers these forms
+// in the order the original bootstraps did, so the user init set keeps its
+// order.
 #include "moho/sim/CCommandLuaFunctionRegistrations.h"
 #include "moho/entity/UserEntityMeshBox.h"
 #include "moho/sim/IdleUnitSelector.h"
@@ -23,9 +24,9 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/algorithms/Sort.h"
 #include "legacy/containers/Set.h"
 #include "lua/LuaTableIterator.h"
@@ -42,7 +43,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/console/CConFunc.h"
 #include "moho/sim/SOCellPos.h"
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "moho/entity/EntityCategoryReflection.h"
 #include "moho/entity/UserEntity.h"
 #include "moho/lua/CScrLuaBinder.h"
@@ -76,37 +77,27 @@
 #include "moho/ui/UiRuntimeTypes.h"
 #include "moho/mesh/Mesh.h"
 #include "moho/sim/COGrid.h"
-#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
+#include "moho/math/AxisAlignedBounds.h"
 #include "moho/collision/CColPrimitiveBox3f.h"
-#include "Wm3Box3.h"
+#include "moho/math/Box3.h"
 
 using namespace moho;
 
-// Engine addition: helpers shared with the file these functions came from.
+// Added in our engine implementation: helpers shared with the file these
+// functions came from.
 namespace
 {
-  // Per-tick economy value → per-second UI rate (ds:dword_DFF31C == 10.0f).
+  // Per-tick economy value → per-second UI rate.
   constexpr float kRolloverEconomyPerSecondToUiRate = 10.0f;
-  // The rollover builders read the UI unit's own members (x86 offsets as
-  // FUN_008421F0 reads them): `mParams.mEntityId` (+0x44),
-  // `mVariableData.mHealth/mMaxHealth` (+0x68/+0x6C), `mArmy` (+0x120), the
-  // replicated `mUnitVarDat` block at +0x198 (fuel +0x1A4, shield +0x1A8, work
-  // +0x1BC, silo counters +0x1C0..+0x1D4, custom name +0x1DC, produced /
-  // spent / maintenance pairs +0x1F8..+0x20C, focus / guarded / target-blip
-  // ids +0x210..+0x218), and `mIntelStateFlags` (+0x3E0; 0x10 = has unit
-  // data, 0x08 = health valid).
+  // The rollover builders read the UI unit's own members: `mParams.mEntityId`,
+  // `mVariableData.mHealth/mMaxHealth`, `mArmy`, the replicated `mUnitVarDat`
+  // block (shield, work, silo counters, custom name, produced / spent /
+  // maintenance pairs, focus / guarded / target-blip ids), and
+  // `mIntelStateFlags` (0x10 = has unit data, 0x08 = health valid).
   constexpr std::uint32_t kRolloverHasUnitDataFlag = 0x10u;
   constexpr std::uint32_t kRolloverHealthValidFlag = 0x08u;
 
   /**
-   * Address: 0x00842770 (FUN_00842770, sub_842770)
-   *
-   * IDA signature:
-   * void __usercall sub_842770(LuaPlus::LuaObject *out@<esi>,
-   *                            Moho::UserEntity *prop@<edi>,
-   *                            LuaPlus::LuaState *state);
-   *
-   * What it does:
    * Fills one rollover sub-table for a focused prop entity: blueprintId +
    * fractionComplete, or "unknown"/0.0 when the prop has no blueprint.
    */
@@ -128,18 +119,8 @@ namespace
     }
   }
   /**
-   * Address: 0x008427E0 (FUN_008427E0, sub_8427E0)
-   *
-   * IDA signature:
-   * void __usercall sub_8427E0(LuaPlus::LuaState *state@<eax>,
-   *                            Moho::UserUnit *unit@<edi>,
-   *                            LuaPlus::LuaObject *out);
-   *
-   * What it does:
-   * Fills one compact rollover sub-table for a focus / upgrade target unit:
-   * blueprintId + health/max when the target blueprint is present and the unit
-   * data flags gate (mobile → 0x08, otherwise 0x10) is satisfied; otherwise a
-   * stubbed "unknown" blueprintId.
+   * Fills one compact rollover sub-table for a focus / upgrade target unit: blueprintId + health/max when the target
+   * blueprint is present and the unit data flags gate (mobile → 0x08, otherwise 0x10) is satisfied.
    */
   void BuildFocusUnitRolloverInfo(
     LuaPlus::LuaObject& out,
@@ -168,20 +149,8 @@ namespace
     out.SetNumber("maxHealth", unit->mVariableData.mMaxHealth);
   }
   /**
-   * Address: 0x008421F0 (FUN_008421F0, sub_8421F0)
-   *
-   * IDA signature:
-   * void __usercall sub_8421F0(LuaPlus::LuaObject *out@<edi>,
-   *                            Moho::UserUnit *unit@<esi>,
-   *                            LuaPlus::LuaState *state);
-   *
-   * What it does:
-   * Fills one rollover-info Lua table with full stats for a live user unit:
-   * blueprint id, health/max, KILLS stat, per-second economy, silo counters,
-   * fuel/shield/work ratios, the unit's own Lua object, entity id, army index
-   * and encoded team color. When the +0x3E0 flag word lacks the has-unit-data
-   * bit only a stubbed blueprintId / armyIndex / teamColor is written; when the
-   * entity id nibble marks a being-placed entity the stat block is sentinel-filled.
+   * Fills one rollover-info Lua table with full stats for a live user unit: blueprint id, health/max, KILLS stat,
+   * per-second economy, silo counters, fuel/shield/work ratios, the unit's own Lua object, entity id.
    */
   void BuildUserUnitRolloverInfo(
     LuaPlus::LuaObject& out,
@@ -200,9 +169,9 @@ namespace
         out.SetNumber("health", unit->mVariableData.mHealth);
         out.SetNumber("maxHealth", unit->mVariableData.mMaxHealth);
       } else if (PlannedFactoryManager::IsPlannedProxyUnit(unit)) {
-        // Engine addition (`ui_FactoryPreOrders`): a planned factory is not built, so it has no health yet,
-        // but FAF's detailed unit view formats `health` and `maxHealth` for every unit that comes with
-        // `userUnit`. The blueprint's maximum keeps the ratio the view draws a number.
+        // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory is not built, so it
+        // has no health yet, but FAF's detailed unit view formats `health` and `maxHealth` for every unit
+        // that comes with `userUnit`. The blueprint's maximum keeps the ratio the view draws a number.
         out.SetNumber("health", 0.0f);
         out.SetNumber("maxHealth", bridge->GetBlueprint()->Defense.MaxHealth);
       }
@@ -230,9 +199,6 @@ namespace
         StatItem* const killsStat = bridge->GetStat("KILLS", killsDefault);
         out.SetNumber("kills", static_cast<float>(killsStat->GetInt(false)));
 
-        // FAF hot-patch (FA-Binary-Patches GetRolloverInfoFix): 0x008422FD..0x0084240C keep
-        // the six rates as floats (`movd eax, xmm0` + LuaObject::SetNumber at 0x00908320)
-        // instead of truncating them to integers for SetInteger.
         out.SetNumber("energyConsumed", unitData.mResourcesSpent.ENERGY * kRolloverEconomyPerSecondToUiRate);
         out.SetNumber("massConsumed", unitData.mResourcesSpent.MASS * kRolloverEconomyPerSecondToUiRate);
         out.SetNumber("energyRequested", unitData.mMaintainenceCost.ENERGY * kRolloverEconomyPerSecondToUiRate);
@@ -252,7 +218,7 @@ namespace
         const LuaPlus::LuaObject unitObject = bridge->GetLuaObject();
         out.SetObject("userUnit", unitObject);
 
-        const fa::string entityIdText = gpg::STR_Printf("%d", unit->mParams.mEntityId);
+        const fa::string entityIdText = scfa::STR_Printf("%d", unit->mParams.mEntityId);
         out.SetString("entityId", entityIdText.c_str());
       }
 
@@ -270,19 +236,15 @@ namespace
       out.SetInteger("armyIndex", static_cast<int>(unit->mArmy->mArmyIndex));
     }
   }
-  // One candidate air-staging platform: the ordering keys the binary computes for
-  // each viable platform. Layout matches the 12-byte record the binary pushes
-  // (platform @ +0x00, distSq @ +0x04, freeCapacity @ +0x08).
   struct DockCandidate
   {
-    UserUnit* platform;        // +0x00
-    float distSq;              // +0x04 (squared XZ distance to selection centroid)
-    std::int32_t freeCapacity; // +0x08 (available docking slots)
+    UserUnit* platform;
+    float distSq;              // squared XZ distance to selection centroid
+    std::int32_t freeCapacity; // available docking slots
   };
   constexpr std::uint32_t kDockRejectLayerSeabed = 2u; // LAYER_Seabed
   // Current-layer values that disqualify a platform from being a dock target:
   // an underwater platform (Sub or Seabed layer) cannot stage docked units.
-  // (the binary gates `layer != LAYER_Sub(4) && layer != LAYER_Seabed(2)`.)
   constexpr std::uint32_t kDockRejectLayerSub = 4u; // LAYER_Sub
   // Radius padding (world units) added to the nearest-platform distance when the
   // whole selection cannot dock at a single platform (binary literal 100.0f).
@@ -291,29 +253,8 @@ namespace
   constexpr std::uint32_t kRuleUccDock = 0x400000u;
 
   /**
-   * Address: 0x00866020 (FUN_00866020, sub_866020)
-   *
-   * Moho::CWldSession *, int
-   *
-   * What it does:
-   * Core of `UI_ExpandCurrentSelection`. Collects every unit in the
-   * session's spatial DB, and for each one that is alive, selectable, and
-   * not in the "WALL" category, checks whether the *current* selection
-   * already contains a unit sharing the same blueprint; if so (and the
-   * candidate is not mid-upgrade - `IUnit::IsUnitState(UNITSTATE_
-   * BeingUpgraded)`, vtable-confirmed via `UserUnit::UserUnit`'s ctor write
-   * of `??_7UserUnit@Moho@@6BIUnit@Moho@@@` at 0x008BF53D), adds it to a
-   * working copy of the selection that starts seeded with the current
-   * selection's own members (both `originalSelection` and
-   * `expandedSelection` below are independent copies of `session->mSelection`
-   * - the binary constructs two, not one, matching `sub_822210`'s citation
-   * as the `WeakEntitySetUserEntity` copy constructor's underlying clone
-   * step). Commits the expanded selection via `CWldSession::SetSelection`.
-   *
-   * The `camera` parameter is only ever null-checked, never dereferenced -
-   * preserved as a real parameter rather than reduced to a bool, since the
-   * binary's caller (`UI_ExpandCurrentSelection` below) always resolves and
-   * passes a real `CameraImpl*` for this exact null-check gate.
+   * Core of `UI_ExpandCurrentSelection`. Collects every unit in the session's spatial DB, and for each one that is
+   * alive, selectable, and not in the "WALL" category.
    */
   void ExpandCurrentSelection(
     moho::CWldSession* const session,
@@ -324,7 +265,7 @@ namespace
       return;
     }
 
-    gpg::fastvector<moho::UserEntity*> collected{};
+    scfa::fastvector<moho::UserEntity*> collected{};
     auto* const spatialDb = session->GetEntitySpatialDbStorage();
     (void)spatialDb->Collect(collected, moho::ENTITYTYPE_Unit);
 
@@ -357,7 +298,7 @@ namespace
 
     session->SetSelection(expandedSelection);
   }
-  // ---- UISelectionByCategory support (FUN_008662B0) ----
+  // ---- UISelectionByCategory support ----
 
   template <moho::CScrLuaInitForm* (*Target)()>
   [[nodiscard]] moho::CScrLuaInitForm* ForwardCommandLuaRegistrationThunk() noexcept
@@ -377,8 +318,6 @@ namespace
     "orders, buildableCategories, GetUnitCommandData(unitSet) -- given a set of units, gets the union of orders and "
     "unit categories (for determining builds)";
   constexpr const char* kGetUnitCommandDataName = "GetUnitCommandData";
-  // Binary quirk: the Increase binder reuses the Decrease help string verbatim
-  // (asm 0x00836703 -> "DecreaseBuildCountInQueue(queueIndex, count)").
   constexpr const char* kIncreaseBuildCountInQueueHelpText = "DecreaseBuildCountInQueue(queueIndex, count)";
   constexpr const char* kIncreaseBuildCountInQueueName = "IncreaseBuildCountInQueue";
   constexpr const char* kIssueBlueprintCommandHelpText =
@@ -410,28 +349,23 @@ namespace
   constexpr const char* kUIZoomToHelpText = "UIZoomTo(units,[seconds])";
   constexpr const char* kUIZoomToName = "UIZoomTo";
   /**
-   * Address: 0x008662B0 (FUN_008662B0, sub_8662B0, SelectUnitsByCategory)
-   *
-   * What it does:
-   * Core of UISelectionByCategory. Gathers candidate units (camera frustum or the
-   * spatial DB), filters by selectability / focus-army ownership / optional idle /
-   * category (+ optional engineer/command exclusion), then either replaces or
-   * extends the world selection. Optionally frames the result with the camera.
+   * Core of UISelectionByCategory. Gathers candidate units (camera frustum or the spatial DB), filters by selectability
+   * / focus-army ownership / optional idle / category (+ optional engineer/command exclusion).
    */
   void SelectUnitsByCategory(
     moho::CWldSession* const session,
     moho::CameraImpl* const camera,
     const char* const categoryExpr,
-    const bool addToSelection,        // a4
-    const bool inViewFrustum,         // a5
-    const bool nearestToMouse,        // a6
-    const bool mustBeIdle,            // a7
-    const bool doCameraTarget,        // a8
-    const bool excludeEngineerCommand // a9
+    const bool addToSelection,
+    const bool inViewFrustum,
+    const bool nearestToMouse,
+    const bool mustBeIdle,
+    const bool doCameraTarget,
+    const bool excludeEngineerCommand
   )
   {
     // ---- Gather candidate entities ----
-    gpg::fastvector<moho::UserEntity*> gathered{};
+    scfa::fastvector<moho::UserEntity*> gathered{};
     if (inViewFrustum && camera != nullptr) {
       for (const moho::WeakPtr<moho::UserEntity>& ref : *camera->GetArmyUnitsInFrustum()) {
         if (moho::UserEntity* const entity = ref.GetObjectPtr(); entity != nullptr) {
@@ -447,7 +381,7 @@ namespace
     const moho::EntityCategorySet parsedCategory = session->mRules->ParseEntityCategory(categoryExpr);
 
     // Result set: start empty, optionally seed with the current selection
-    // (`operator=`, its `_Copy` 0x00867B20).
+    // (`operator=`).
     moho::WeakSet<moho::UserEntity> resultSet;
     if (addToSelection) {
       resultSet = session->mSelection;
@@ -457,7 +391,7 @@ namespace
     const moho::UserArmy* const focusArmy = session->GetFocusArmy();
 
     moho::UserEntity* nearestEntity = nullptr;
-    float nearestDistance = gpg::pInf;
+    float nearestDistance = scfa::pInf;
 
     for (moho::UserEntity* const candidate : gathered) {
       moho::UserUnit* const unit = candidate->IsUserUnit();
@@ -469,8 +403,9 @@ namespace
       if (!unit->IsSelectable()) {
         continue;
       }
-      // Engine addition (`ui_FactoryPreOrders`): only a click selects a planned factory, never a category
-      // (FAF's select-all and select-idle hotkeys would otherwise take it as an idle factory).
+      // Added in our engine implementation (`ui_FactoryPreOrders`): only a click selects a planned
+      // factory, never a category (FAF's select-all and select-idle hotkeys would otherwise take it as an
+      // idle factory).
       if (moho::PlannedFactoryManager::IsPlannedProxyUnit(unit)) {
         continue;
       }
@@ -489,13 +424,13 @@ namespace
         }
       }
 
-      // Category test (open-coded bitset in the binary -> EntityCategory::HasBlueprint).
+      // Category test.
       const moho::IUnit* const iunit = moho::GetIUnitBridge(unit);
       if (!moho::EntityCategory::HasBlueprint(iunit->GetBlueprint(), &parsedCategory)) {
         continue;
       }
 
-      // Optional engineer/command exclusion (a9).
+      // Optional engineer/command exclusion.
       if (excludeEngineerCommand) {
         const fa::string engineerCategory("ENGINEER");
         const fa::string commandCategory("COMMAND");
@@ -506,7 +441,7 @@ namespace
 
       if (nearestToMouse) {
         // Keep only the single unit nearest the cursor world position.
-        const Wm3::Vec3f& unitPos = iunit->GetPosition();
+        const moho::math::Vector3f& unitPos = iunit->GetPosition();
         const float dx = unitPos.x - session->mCursorInfo.mMouseWorldPos.x;
         const float dy = unitPos.y - session->mCursorInfo.mMouseWorldPos.y;
         const float dz = unitPos.z - session->mCursorInfo.mMouseWorldPos.z;
@@ -533,10 +468,10 @@ namespace
         camera->TargetEntityBox(*resultSet.begin(), 0.0f);
       } else {
         // Combined AABB over all selected entities, then frame it.
-        Wm3::AxisAlignedBox3f combined = moho::Empty<Wm3::AxisAlignedBox3f>();
+        moho::math::AxisAlignedBox3f combined = moho::Empty<moho::math::AxisAlignedBox3f>();
         for (moho::UserEntity* const entity : resultSet) {
-          const Wm3::Box3f orientedBox(*SelectionEntityMeshBox(entity));
-          Wm3::AxisAlignedBox3f entityBox{};
+          const moho::math::Box3f orientedBox(*SelectionEntityMeshBox(entity));
+          moho::math::AxisAlignedBox3f entityBox{};
           entityBox = moho::AxisAlignedBoundsFromBox(orientedBox);
 
           if (entityBox.Min.x <= combined.Min.x) {
@@ -566,10 +501,6 @@ namespace
 
     session->SetSelection(resultSet);
   }
-  // The binary runs this registrar from the CRT static-initializer array;
-  // this file-scope bootstrap object reproduces that, matching the
-  // `ResolutionConsoleRegistrations` pattern established in
-  // moho/app/ResolutionCommands.cpp.
   [[nodiscard]] bool TryParseUnitCommandTypeLexical(
     const char* const lexicalCommandType,
     moho::EUnitCommandType& outCommandType
@@ -579,24 +510,13 @@ namespace
       return false;
     }
 
-    gpg::RRef commandTypeRef{};
-    commandTypeRef = gpg::MakeRRef<moho::EUnitCommandType>(&outCommandType);
+    scfa::RRef commandTypeRef{};
+    commandTypeRef = scfa::MakeRRef<moho::EUnitCommandType>(&outCommandType);
     return commandTypeRef.SetLexical(lexicalCommandType);
   }
   /**
-   * Address: 0x00866970 (FUN_00866970, sub_866970)
-   *
-   * char*
-   *
-   * What it does:
-   * `UI_ExpandCurrentSelection` console command. Resolves the world camera
-   * and dispatches `ExpandCurrentSelection` above. Prints localized "no
-   * session" feedback when no session is active.
-   *
-   * Registrar: FUN_00BE61C0 (`__xc_a` lane), data-xref
-   * `dword_F5B524 = offset sub_866970` is the callsite evidence. Name is
-   * read from the PE `.data` initializer of `stru_F5B518`
-   * ("UI_ExpandCurrentSelection").
+   * `UI_ExpandCurrentSelection` console command. Resolves the world camera and dispatches `ExpandCurrentSelection`
+   * above. Prints localized "no session" feedback when no session is active.
    */
   void UI_ExpandCurrentSelection(
     const fa::vector<fa::string>& args
@@ -617,23 +537,7 @@ namespace
     ExpandCurrentSelection(session, camera);
   }
   /**
-   * Address: 0x00866A30 (FUN_00866A30, sub_866A30)
-   *
-   * std::vector_string*
-   *
-   * What it does:
-   * `UI_SelectByCategory [+add] [+nearest] [+idle] [+goto]
-   * [+excludeengineers] categoryExpression`. Splits arguments into `+`-prefixed
-   * modifier flags and free-text category-expression words (rejoined with a
-   * single space each), resolves the world camera, then dispatches
-   * `SelectUnitsByCategory` above with the parsed flags. Prints the usage
-   * block with fewer than two arguments, and a localized "no session" line
-   * with none active.
-   *
-   * Registrar: FUN_00BE6200 (`__xc_a` lane), data-xref
-   * `dword_F5B534 = offset sub_866A30` is the callsite evidence. Name is
-   * read from the PE `.data` initializer of `stru_F5B528`
-   * ("UI_SelectByCategory").
+   * std::vector_string* `UI_SelectByCategory [+add] [+nearest] [+idle] [+goto] [+excludeengineers] categoryExpression`.
    */
   void UI_SelectByCategory(
     const fa::vector<fa::string>& args
@@ -690,15 +594,9 @@ namespace
         } else if (_stricmp(tokenText, "+excludeengineers") == 0) {
           excludeEngineerCommand = true;
         } else {
-          // The binary's `CON_Printf("Unknown modifier %s")` call at this
-          // point supplies no second argument (a genuine missing-vararg bug
-          // in the shipped build - the preceding `qmemcpy` of the offending
-          // token into scratch stack space is the closest thing to evidence
-          // of intent). Reading past the format string's %s would be
-          // undefined behavior here, so this recovery supplies the token
-          // the format string obviously wants instead of reproducing the
-          // stack-garbage read.
-          moho::CON_Printf("Unknown modifier %s", tokenText);
+          // Reading past the format string's %s would be undefined behavior
+          // here.
+          moho::CON_Printf("Unrecognized modifier %s", tokenText);
         }
         continue;
       }
@@ -728,7 +626,7 @@ namespace
 
 namespace moho
 {
-  // Recovered child wrappers call these deeper callback lanes.
+  // child wrappers call these deeper callback lanes.
   int cfunc_UISelectionByCategoryL(LuaPlus::LuaState* state);
 
   int cfunc_UISelectAndZoomToL(LuaPlus::LuaState* state);
@@ -739,20 +637,12 @@ namespace moho
 
 namespace
 {
-  /**
-   * Address: 0x00BE61C0 (FUN_00BE61C0, dynamic initializer for `gCConFunc_UI_ExpandCurrentSelection`)
-   * Address: 0x00C07550 (FUN_00C07550, dynamic atexit destructor for `gCConFunc_UI_ExpandCurrentSelection`)
-   */
   moho::CConFunc gCConFunc_UI_ExpandCurrentSelection(
     "UI_ExpandCurrentSelection",
     kConsoleStartupUIExpandCurrentSelectionDescription,
     &UI_ExpandCurrentSelection
   );
 
-  /**
-   * Address: 0x00BE6200 (FUN_00BE6200, dynamic initializer for `gCConFunc_UI_SelectByCategory`)
-   * Address: 0x00C07580 (FUN_00C07580, dynamic atexit destructor for `gCConFunc_UI_SelectByCategory`)
-   */
   moho::CConFunc gCConFunc_UI_SelectByCategory(
     "UI_SelectByCategory",
     kConsoleStartupUISelectByCategoryDescription,
@@ -789,9 +679,6 @@ namespace moho
   int cfunc_IssueCommandL(LuaPlus::LuaState* state);
 
   /**
-   * Address: 0x00BE6240 (FUN_00BE6240, register_UISelectionByCategory_LuaFuncDef)
-   *
-   * What it does:
    * Startup thunk that forwards registration to
    * `func_UISelectionByCategory_LuaFuncDef`.
    */
@@ -801,9 +688,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BE6250 (FUN_00BE6250, register_UISelectAndZoomTo_LuaFuncDef)
-   *
-   * What it does:
    * Startup thunk that forwards registration to
    * `func_UISelectAndZoomTo_LuaFuncDef`.
    */
@@ -813,9 +697,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BE6260 (FUN_00BE6260, register_UIZoomTo_LuaFuncDef)
-   *
-   * What it does:
    * Startup thunk that forwards registration to `func_UIZoomTo_LuaFuncDef`.
    */
   CScrLuaInitForm* register_UIZoomTo_LuaFuncDef()
@@ -824,9 +705,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00836920 (FUN_00836920, func_DecreaseBuildCountInQueue_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `DecreaseBuildCountInQueue(queueIndex, count)`.
    */
   CScrLuaInitForm* func_DecreaseBuildCountInQueue_LuaFuncDef()
@@ -843,11 +721,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008366E0 (FUN_008366E0, func_IncreaseBuildCountInQueue_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IncreaseBuildCountInQueue`. The published help
-   * string reuses the Decrease text verbatim, matching the binary.
+   * string reuses the Decrease text verbatim.
    */
   CScrLuaInitForm* func_IncreaseBuildCountInQueue_LuaFuncDef()
   {
@@ -863,9 +738,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008400D0 (FUN_008400D0, func_GetUnitCommandData_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `GetUnitCommandData(unitSet)`.
    */
   CScrLuaInitForm* func_GetUnitCommandData_LuaFuncDef()
@@ -882,9 +754,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00840A10 (FUN_00840A10, func_IssueDockCommand_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueDockCommand(clear)`.
    */
   CScrLuaInitForm* func_IssueDockCommand_LuaFuncDef()
@@ -901,9 +770,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00841550 (FUN_00841550, func_IssueCommand_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueCommand(command,[string],[clear])`.
    */
   CScrLuaInitForm* func_IssueCommand_LuaFuncDef()
@@ -920,9 +786,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00841860 (FUN_00841860, func_IssueUnitCommand_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueUnitCommand(unitList,command,[string],[clear])`.
    */
   CScrLuaInitForm* func_IssueUnitCommand_LuaFuncDef()
@@ -939,16 +802,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x00841BB0 (FUN_00841BB0, func_IssueBlueprintCommand_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder
    * `IssueBlueprintCommand(command, blueprintid, count, clear = false)`.
    */
   /**
-   * Address: None (scfa-re addition)
-   *
-   * What it does:
    * Publishes global Lua binder
    * `IsTransportPreOrdersEnabled() -> bool`.
    */
@@ -979,9 +836,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008428C0 (FUN_008428C0, func_GetRolloverInfo_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `GetRolloverInfo()`.
    */
   CScrLuaInitForm* func_GetRolloverInfo_LuaFuncDef()
@@ -998,9 +852,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00866D50 (FUN_00866D50, func_UISelectionByCategory_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder
    * `UISelectionByCategory(expression, addToCurSel, inViewFrustum, nearestToMouse, mustBeIdle)`.
    */
@@ -1018,9 +869,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00866F60 (FUN_00866F60, func_UISelectAndZoomTo_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `UISelectAndZoomTo(userunit,[seconds])`.
    */
   CScrLuaInitForm* func_UISelectAndZoomTo_LuaFuncDef()
@@ -1037,9 +885,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008671E0 (FUN_008671E0, func_UIZoomTo_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `UIZoomTo(units,[seconds])`.
    */
   CScrLuaInitForm* func_UIZoomTo_LuaFuncDef()
@@ -1051,9 +896,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00846B80 (FUN_00846B80, func_SetOverlayFilter_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `SetOverlayFilter()`.
    */
   CScrLuaInitForm* func_SetOverlayFilter_LuaFuncDef()
@@ -1070,9 +912,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00847290 (FUN_00847290, func_GetActiveBuildTemplate_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `GetActiveBuildTemplate()`.
    */
   CScrLuaInitForm* func_GetActiveBuildTemplate_LuaFuncDef()
@@ -1089,9 +928,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00847580 (FUN_00847580, func_SetActiveBuildTemplate_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `SetActiveBuildTemplate()`.
    */
   CScrLuaInitForm* func_SetActiveBuildTemplate_LuaFuncDef()
@@ -1108,9 +944,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00847FF0 (FUN_00847FF0, func_OpenURL_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `OpenURL(string)`.
    */
   CScrLuaInitForm* func_OpenURL_LuaFuncDef()
@@ -1122,9 +955,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0084DCA0 (FUN_0084DCA0, func_SetCursor_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `SetCursor(cursor)`.
    */
   CScrLuaInitForm* func_SetCursor_LuaFuncDef()
@@ -1136,9 +966,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008415B0 (FUN_008415B0, cfunc_IssueCommandL)
-   *
-   * What it does:
    * Parses one command lexical plus optional payload/clear flag and issues the
    * command to the current world-session selection.
    */
@@ -1154,13 +981,13 @@ namespace moho
     const int argumentCount = lua_gettop(rawState);
     if (argumentCount < 1 || argumentCount > 3) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kIssueCommandHelpText, 1, 3, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kIssueCommandHelpText, 1, 3, argumentCount
       );
     }
 
     CWldSession* const session = WLD_GetActiveSession();
     if (session == nullptr) {
-      gpg::Warnf("Attempt to call IssueCommand before world sessions exists.");
+      scfa::Warnf("IssueCommand called before a world session exists.");
       return 0;
     }
 
@@ -1187,9 +1014,7 @@ namespace moho
     }
 
     // Silo build commands (BuildSiloTactical=5 / BuildSiloNuke=6) do NOT go
-    // through the command-issue pipeline. The binary iterates the live world
-    // selection weak-set directly and forwards each selected entity id to the
-    // sync-driver as an "add" info-pair (asm 0x84177C-0x8417F6).
+    // through the command-issue pipeline.
     if (
       commandType == EUnitCommandType::UNITCOMMAND_BuildSiloTactical ||
       commandType == EUnitCommandType::UNITCOMMAND_BuildSiloNuke
@@ -1198,7 +1023,7 @@ namespace moho
         (commandType == EUnitCommandType::UNITCOMMAND_BuildSiloTactical) ? "SiloBuildTactical" : "SiloBuildNuke";
 
       for (UserEntity* const selectedEntity : session->mSelection) {
-        // sSimDriver global read fresh each iteration (asm reloads it in-loop).
+        // sSimDriver global read fresh each iteration.
         if (ISTIDriver* const driver = WLD_GetDriver(); driver != nullptr) {
           driver->ProcessInfoPair(selectedEntity->mParams.mEntityId, commandKey, "add");
         }
@@ -1217,22 +1042,15 @@ namespace moho
     }
 
     // Client-side issue path: forward the current world selection weak-set to
-    // the CWldSession ISSUE_Command(WeakSet) overload (asm 0x841748), NOT the
+    // the CWldSession ISSUE_Command(WeakSet) overload, NOT the
     // sim-side Sim::IssueCommand(BVSet) shortcut.
     ISSUE_Command(session->mSelection, commandIssueData, clearQueue);
     return 0;
   }
 
   /**
-   * Address: 0x00841C10 (FUN_00841C10, cfunc_IssueBlueprintCommandL)
-   *
-   * What it does:
-   * Parses a command lexical + a blueprint id + a repeat count (+ an optional
-   * clear-queue flag) and issues that many blueprint-build commands to the
-   * current world selection. Silo builds bypass the issue pipeline (per-entity
-   * "add" info-pair, like cfunc_IssueCommandL); BuildFactory issues one command
-   * per selected live FACTORY-category unit; every other command type issues to
-   * the whole selection.
+   * Parses a command lexical + a blueprint id + a repeat count (+ an optional clear-queue flag) and issues that many
+   * blueprint-build commands to the current world selection.
    */
   int cfunc_IssueBlueprintCommandL(
     LuaPlus::LuaState* const state
@@ -1246,13 +1064,13 @@ namespace moho
     const int argumentCount = lua_gettop(rawState);
     if (argumentCount < 3 || argumentCount > 4) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kIssueBlueprintCommandHelpText, 3, 4, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kIssueBlueprintCommandHelpText, 3, 4, argumentCount
       );
     }
 
     CWldSession* const session = WLD_GetActiveSession();
     if (session == nullptr) {
-      gpg::Warnf("Attempt to call IssueBlueprintCommand before world sessions exists.");
+      scfa::Warnf("IssueBlueprintCommand called before a world session exists.");
       return 0;
     }
 
@@ -1274,7 +1092,7 @@ namespace moho
       return 0;
     }
     RResId blueprintResId{};
-    gpg::STR_InitFilename(&blueprintResId.name, blueprintLexical);
+    scfa::STR_InitFilename(&blueprintResId.name, blueprintLexical);
     REntityBlueprint* const blueprint = session->mRules->GetEntityBlueprint(blueprintResId);
 
     // Arg 3: repeat count (integer).
@@ -1291,8 +1109,6 @@ namespace moho
       clearQueue = LuaPlus::LuaStackObject(state, 4).GetBoolean();
     }
 
-    // The binary resolves the blueprint pointer, reinterprets it as a float, and
-    // gates on == 0.0 (a null-pointer test); an unparsable command type is None.
     if (blueprint == nullptr || commandType == EUnitCommandType::UNITCOMMAND_None) {
       return 0;
     }
@@ -1318,12 +1134,7 @@ namespace moho
     // unit. The blueprint travels in `mBlueprint`, exactly as it does for every
     // other command type.
     //
-    // IDA renders this branch's store as `v36.mOri.w = v9`, which is a label
-    // artifact, not a different lane: it places the payload at `esp+0x70` while
-    // the branch's own `lea ecx,[esp+190h+var_130]` puts it at `esp+0x60`. The
-    // store `mov [esp+0B0h], ebx` (0x00841E3D) is therefore `base+0x50`, i.e.
-    // `mBlueprint` -- the same offset the else branch writes at 0x00841F71
-    // (`lea edx,[esp+0F0h]` then `mov [esp+140h], ebx`). Both branches agree.
+    // Both branches agree.
     if (commandType == EUnitCommandType::UNITCOMMAND_BuildFactory) {
       PlannedFactoryManager::Get().QueueOrdersOnSelected(
         *session, blueprint->mBlueprintId.c_str(), repeatCount, clearQueue
@@ -1340,7 +1151,8 @@ namespace moho
           selectedUnit != nullptr && factoryUnit != nullptr && !factoryUnit->IsDead() &&
           selectedEntity->IsInCategory(factoryCategory)
         ) {
-          // Engine addition (`ui_FactoryPreOrders`): a planned factory keeps the order for the factory.
+          // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory keeps the
+          // order for the factory.
           if (PlannedFactoryManager::IsPlannedProxyUnit(selectedUnit)) {
             continue;
           }
@@ -1364,9 +1176,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008418C0 (FUN_008418C0, cfunc_IssueUnitCommandL)
-   *
-   * What it does:
    * Parses explicit user-unit list + command lexical with optional payload/clear
    * flag and issues the command to that explicit list.
    */
@@ -1382,13 +1191,13 @@ namespace moho
     const int argumentCount = lua_gettop(rawState);
     if (argumentCount < 1 || argumentCount > 4) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kIssueUnitCommandHelpText, 1, 4, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kIssueUnitCommandHelpText, 1, 4, argumentCount
       );
     }
 
     CWldSession* const session = WLD_GetActiveSession();
     if (session == nullptr) {
-      gpg::Warnf("Attempt to call IssueCommand before world sessions exists.");
+      scfa::Warnf("IssueCommand called before a world session exists.");
       return 0;
     }
 
@@ -1401,12 +1210,12 @@ namespace moho
     }
 
     if (lua_type(rawState, 1) != LUA_TTABLE) {
-      LuaPlus::LuaState::Error(state, "Unit list expected as first argument");
+      LuaPlus::LuaState::Error(state, "First argument must be a unit list");
     }
 
     // Binary walks the explicit unit table with a LuaTableIterator and pushes every
-    // decoded value unconditionally (no null filter) into a gpg::fastvector<UserUnit*>.
-    gpg::fastvector<UserUnit*> units{};
+    // decoded value unconditionally (no null filter) into a scfa::fastvector<UserUnit*>.
+    scfa::fastvector<UserUnit*> units{};
     {
       LuaPlus::LuaObject unitListObject(LuaPlus::LuaStackObject(state, 1));
       for (LuaPlus::LuaTableIterator iter(unitListObject, 1); !iter.m_isDone; iter.Next()) {
@@ -1439,22 +1248,16 @@ namespace moho
     }
 
     // Binary passes the SSTICommandIssueData BY VALUE to the fastvector overload of
-    // Moho::ISSUE_Command (asm 0x00841B3B) — NOT via the sim BVSet path.
+    // moho::ISSUE_Command — NOT via the sim BVSet path.
     ISSUE_Command(units, commandIssueData, clearQueue);
     return 0;
   }
 
   /**
-   * Address: 0x00836900 (FUN_00836900, cfunc_DecreaseBuildCountInQueue)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_DecreaseBuildCountInQueueL`.
    */
   /**
-   * Address: None (scfa-re addition)
-   *
-   * What it does:
    * Returns whether transport cargo pre-orders and drop ghosts are enabled.
    */
   int cfunc_IsTransportPreOrdersEnabledL(
@@ -1469,9 +1272,6 @@ namespace moho
   }
 
   /**
-   * Address: None (scfa-re addition)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_IsTransportPreOrdersEnabledL`.
    */
@@ -1490,9 +1290,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008366C0 (FUN_008366C0, cfunc_IncreaseBuildCountInQueue)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_IncreaseBuildCountInQueueL`.
    */
@@ -1504,18 +1301,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00840130 (FUN_00840130, cfunc_GetUnitCommandDataL)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_GetUnitCommandDataL(LuaPlus::LuaState *state);
-   *
-   * What it does:
-   * Given a Lua table of user units, computes the intersection (across the
-   * selection) of the buildable-unit category set and the union of command /
-   * toggle capability masks, and returns `(commandCaps, toggleCaps, category)`.
-   * For each unit the buildable set is `(blueprintEconomyCategory & armyFilter)
-   * - restrictionCategory`, plus the same for every pending Upgrade command's
-   * target blueprint (with the target's own blueprint-id category removed).
+   * Given a Lua table of user units, computes the intersection (across the selection) of the buildable-unit category
+   * set and the union of command / toggle capability masks, and returns `(commandCaps, toggleCaps, category)`.
    */
   int cfunc_GetUnitCommandDataL(
     LuaPlus::LuaState* const state
@@ -1525,7 +1312,7 @@ namespace moho
 
     CWldSession* const session = WLD_GetActiveSession();
     if (session == nullptr) {
-      gpg::Warnf("Attempt to call GetUnitCommands before world sessions exists.");
+      scfa::Warnf("GetUnitCommands called before a world session exists.");
       return 0;
     }
 
@@ -1539,8 +1326,8 @@ namespace moho
     std::uint32_t accToggleCaps = 0u;
     bool haveAcc = false;
 
-    // The category universe word is the owning rules object, stored as the
-    // binary stores it (see `RUnitBlueprint`'s CategoryCache).
+    // The category universe word is the owning rules object (see
+    // `RUnitBlueprint`'s CategoryCache).
     EntityCategorySet accCategory{};
     accCategory.ResetToEmpty(EntityCategoryHelper{session->mRules});
 
@@ -1583,20 +1370,12 @@ namespace moho
             EntityCategorySet targetBuildable{};
             (void)EntityCategory::Sub(&targetBuildable, &targetIntersect, restrictionCat);
 
-            // The binary reuses the per-unit accumulator as its scratch: it
-            // OVERWRITES `perUnit` with this target's buildable set (v53 = v25),
-            // then removes the target's own blueprint-id category from the rules
-            // cache. Because the loop overwrites `perUnit` every iteration, the
+            // Because the loop overwrites `perUnit` every iteration, the
             // accumulated per-unit set becomes the LAST upgrade target's
             // buildable set; the `Add(&perUnit, &buildable)` result above is only
             // retained when the unit has no pending Upgrade commands.
             perUnit = targetBuildable;
 
-            // 0x008404CC..0x008404D3: FUN_00401A90 is called with ESI = this
-            // per-unit set (the destination it masks) and EDI = the target's
-            // own blueprint-id category (the bits removed), so the upgrade
-            // target itself drops out of the menu and the shared rules
-            // category is only read.
             const char* const bpId = targetBp->mBlueprintId.c_str();
             if (bpId != nullptr) {
               const EntityCategorySet* const rulesCat = session->mRules->GetEntityCategory(bpId);
@@ -1620,8 +1399,8 @@ namespace moho
     for (int b = 0; b < 23; ++b) {
       if (((1u << b) & accCommandCaps) != 0u) {
         moho::ERuleBPUnitCommandCaps cap = static_cast<moho::ERuleBPUnitCommandCaps>(1u << b);
-        gpg::RRef capRef{};
-        capRef = gpg::MakeRRef<moho::ERuleBPUnitCommandCaps>(&cap);
+        scfa::RRef capRef{};
+        capRef = scfa::MakeRRef<moho::ERuleBPUnitCommandCaps>(&cap);
         const fa::string lexical = capRef.GetLexical();
         commandCapsTable.SetString(commandRow, lexical.c_str());
         ++commandRow;
@@ -1635,8 +1414,8 @@ namespace moho
     for (int b = 0; b < 9; ++b) {
       if (((1u << b) & accToggleCaps) != 0u) {
         moho::ERuleBPUnitToggleCaps cap = static_cast<moho::ERuleBPUnitToggleCaps>(1u << b);
-        gpg::RRef capRef{};
-        capRef = gpg::MakeRRef<moho::ERuleBPUnitToggleCaps>(&cap);
+        scfa::RRef capRef{};
+        capRef = scfa::MakeRRef<moho::ERuleBPUnitToggleCaps>(&cap);
         const fa::string lexical = capRef.GetLexical();
         toggleCapsTable.SetString(toggleRow, lexical.c_str());
         ++toggleRow;
@@ -1652,9 +1431,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008400B0 (FUN_008400B0, cfunc_GetUnitCommandData)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_GetUnitCommandDataL`.
    */
@@ -1666,25 +1442,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00840A70 (FUN_00840A70, cfunc_IssueDockCommandL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueDockCommandL(LuaPlus::LuaState *state);
-   *
-   * What it does:
-   * Implements the global Lua `IssueDockCommand(clear)`. Snapshots the current
-   * world selection, keeps only units with the `RULEUCC_Dock` capability, and
-   * computes their XZ centroid (each unit contributes either its live position or,
-   * when `clear` is false and it has a queued command, that command's anchor
-   * position). It then scans every session entity for viable focus-army air-staging
-   * platforms (alive, not being built, in category `AIRSTAGINGPLATFORM`, not on an
-   * air/water layer, idle) with free docking capacity, recording distance-to-centroid
-   * and free-slot count for each. If the nearest platform can hold the whole
-   * dock-capable set, one `UNITCOMMAND_Dock` is issued toward it; otherwise units are
-   * distributed proportionally across the nearby platforms (within
-   * nearest-distance + 100 units) by free-capacity share. If no viable platform was
-   * found, or all had no capacity, it plays the corresponding "no staging platforms"
-   * / "busy staging platforms" voice-over on one representative selected entity.
+   * Implements the global Lua `IssueDockCommand(clear)`. Snapshots the current world selection, keeps only units with
+   * the `RULEUCC_Dock` capability.
    */
   int cfunc_IssueDockCommandL(
     LuaPlus::LuaState* const state
@@ -1694,7 +1453,7 @@ namespace moho
 
     CWldSession* const session = WLD_GetActiveSession();
     if (session == nullptr) {
-      gpg::Warnf("Attempt to call IssueCommand before world sessions exists.");
+      scfa::Warnf("IssueCommand called before a world session exists.");
       return 0;
     }
 
@@ -1705,7 +1464,7 @@ namespace moho
 
     const bool clear = LuaPlus::LuaStackObject(state, 1).GetBoolean();
 
-    // Snapshot the current selection (the copy constructor, 0x00822210).
+    // Snapshot the current selection (the copy constructor).
     WeakSet<UserEntity> selectionSnapshot(session->mSelection);
 
     // The dock-capable subset of the selection; docks are issued to this set.
@@ -1725,11 +1484,11 @@ namespace moho
           if ((bridge->GetAttributes().commandCapsMask & kRuleUccDock) != 0u) {
             const UserCommandIssueHelper* const anchor = GetLastQueuedUserCommandAnchor(unit);
             if (clear || anchor == nullptr) {
-              const Wm3::Vec3f& position = bridge->GetPosition();
+              const moho::math::Vector3f& position = bridge->GetPosition();
               centroidX += position.x;
               centroidZ += position.z;
             } else {
-              const Wm3::Vector3f anchorPos = ResolveLastQueuedCommandAnchorPosition(anchor);
+              const moho::math::Vector3f anchorPos = ResolveLastQueuedCommandAnchorPosition(anchor);
               centroidX += anchorPos.x;
               centroidZ += anchorPos.z;
             }
@@ -1805,7 +1564,7 @@ namespace moho
 
         foundFreeStagingPlatform = true;
 
-        const Wm3::Vec3f& platformPos = platformBridge->GetPosition();
+        const moho::math::Vector3f& platformPos = platformBridge->GetPosition();
         const float dx = platformPos.x - centroidX;
         const float dz = platformPos.z - centroidZ;
         const float distSq = (dz * dz) + (dx * dx);
@@ -1833,7 +1592,7 @@ namespace moho
         SSTICommandIssueData command(EUnitCommandType::UNITCOMMAND_Dock);
         command.mTarget.mEnt = candidates.front().platform->mParams.mEntityId;
         command.mTarget.mType = EAiTargetType::AITARGET_Entity;
-        command.mTarget.mPos = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
+        command.mTarget.mPos = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
         ISSUE_Command(dockTargets, command, clear);
       } else {
         // Distribute the selection across nearby platforms by free-capacity share.
@@ -1901,7 +1660,7 @@ namespace moho
           SSTICommandIssueData command(EUnitCommandType::UNITCOMMAND_Dock);
           command.mTarget.mEnt = platformSlot.platform->mParams.mEntityId;
           command.mTarget.mType = EAiTargetType::AITARGET_Entity;
-          command.mTarget.mPos = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
+          command.mTarget.mPos = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
           ISSUE_Command(quotaUnits, command, clear);
         }
       }
@@ -1926,8 +1685,7 @@ namespace moho
 
         if (voiceOver != nullptr) {
           if (ISTIDriver* const driver = WLD_GetDriver(); driver != nullptr) {
-            // The voice-over name is the key and "play" the value
-            // (0x008413C0..0x008413EE push "play" first, as the last
+            // The voice-over name is the key and "play" the value (as the last
             // argument). `Sim::ProcessInfoPair` matches on the key, so the
             // other way round the voice-over never plays.
             driver->ProcessInfoPair(representativeUnit->mParams.mEntityId, voiceOver, "play");
@@ -1940,9 +1698,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008409F0 (FUN_008409F0, cfunc_IssueDockCommand)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_IssueDockCommandL`.
    */
   int cfunc_IssueDockCommand(
@@ -1953,9 +1708,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00841530 (FUN_00841530, cfunc_IssueCommand)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_IssueCommandL`.
    */
   int cfunc_IssueCommand(
@@ -1966,9 +1718,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00841840 (FUN_00841840, cfunc_IssueUnitCommand)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_IssueUnitCommandL`.
    */
@@ -1980,9 +1729,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00841B90 (FUN_00841B90, cfunc_IssueBlueprintCommand)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_IssueBlueprintCommandL`.
    */
@@ -1994,17 +1740,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00842920 (FUN_00842920, cfunc_GetRolloverInfoL)
-   *
-   * IDA signature:
-   * int __userpurge cfunc_GetRolloverInfoL(LuaPlus::LuaState *state@<edi>);
-   *
-   * What it does:
-   * Builds the `GetRolloverInfo()` Lua table for the currently hovered unit:
-   * fills full unit stats, then resolves the hovered unit's target-blip / focus /
-   * focus-prop / guarded targets into nested tables. Pushes nil when there is no
-   * in-world hovered unit. Holds a transient weak-link guard on the hovered unit
-   * for the duration of the build.
+   * Builds the `GetRolloverInfo()` Lua table for the currently hovered unit: fills full unit stats, then resolves the
+   * hovered unit's target-blip / focus / focus-prop / guarded targets into nested tables.
    */
   int cfunc_GetRolloverInfoL(
     LuaPlus::LuaState* const state
@@ -2015,7 +1752,7 @@ namespace moho
     CWldSession* const session = WLD_GetActiveSession();
 
     // Snapshot the hovered-unit weak slot and pin it with a transient guard node
-    // linked into the entity's weak-owner chain (mirrors FUN_00842920 var_48 dance).
+    // linked into the entity's weak-owner chain.
     [[maybe_unused]] moho::WeakObject* hoverOwner = nullptr;
     UserEntity* hoveredEntity = nullptr;
     bool inWorld = false;
@@ -2084,9 +1821,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008428A0 (FUN_008428A0, cfunc_GetRolloverInfo)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_GetRolloverInfoL`.
    */
   int cfunc_GetRolloverInfo(
@@ -2096,15 +1830,7 @@ namespace moho
     return cfunc_GetRolloverInfoL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /**
-   * Address: 0x00866DB0 (FUN_00866DB0, cfunc_UISelectionByCategoryL)
-   *
-   * What it does:
-   * Lua worker for UISelectionByCategory(expression, addToCurSel, inViewFrustum,
-   * nearestToMouse, mustBeIdle). Validates 5 args, resolves the world camera, and
-   * dispatches SelectUnitsByCategory (camera-target / engineer-exclusion are
-   * always off from Lua). Emits a localized error when there is no active session.
-   */
+  /** Lua worker for UISelectionByCategory(expression, addToCurSel, inViewFrustum, nearestToMouse, mustBeIdle). */
   int cfunc_UISelectionByCategoryL(
     LuaPlus::LuaState* const state
   )
@@ -2125,7 +1851,6 @@ namespace moho
       LuaPlus::LuaStackObject::TypeError(&categoryArg, "string");
     }
 
-    // Decompiler bind order: arg5=mustBeIdle, arg4=nearestToMouse, arg3=inViewFrustum, arg2=addToCurSel.
     LuaPlus::LuaStackObject mustBeIdleArg(state, 5);
     const bool mustBeIdle = mustBeIdleArg.GetBoolean();
     LuaPlus::LuaStackObject nearestToMouseArg(state, 4);
@@ -2142,20 +1867,17 @@ namespace moho
       session,
       camera,
       categoryExpr,
-      addToSelection, // a4
-      inViewFrustum,  // a5
-      nearestToMouse, // a6
-      mustBeIdle,     // a7
-      false,          // a8 doCameraTarget (no Lua arg)
-      false           // a9 excludeEngineerCommand (no Lua arg)
+      addToSelection,
+      inViewFrustum,
+      nearestToMouse,
+      mustBeIdle,
+      false, // doCameraTarget (no Lua arg)
+      false  // excludeEngineerCommand (no Lua arg)
     );
     return 0;
   }
 
   /**
-   * Address: 0x00866D30 (FUN_00866D30, cfunc_UISelectionByCategory)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_UISelectionByCategoryL`.
    */
@@ -2167,9 +1889,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00866F40 (FUN_00866F40, cfunc_UISelectAndZoomTo)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_UISelectAndZoomToL`.
    */
   int cfunc_UISelectAndZoomTo(
@@ -2180,15 +1899,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00866FC0 (FUN_00866FC0, cfunc_UISelectAndZoomToL)
-   *
-   * What it does:
-   * Validates `UISelectAndZoomTo(userunit,[seconds])` from Lua. When the world
-   * session is live and a `WorldCamera` exists, resolves the argument to a
-   * `UserUnit`, replaces the active selection with the single-entity set, and
-   * dispatches `CameraImpl::TargetEntityBox(unit, seconds)` to frame the
-   * entity. Reports localized "No session" or the literal "No world camera
-   * found." line via `CON_Printf` for the missing-prerequisite paths.
+   * Validates `UISelectAndZoomTo(userunit,[seconds])` from Lua. When the world session is live and a `WorldCamera`
+   * exists, resolves the argument to a `UserUnit`, replaces the active selection with the single-entity set.
    */
   int cfunc_UISelectAndZoomToL(
     LuaPlus::LuaState* const state
@@ -2202,7 +1914,7 @@ namespace moho
     const int argumentCount = lua_gettop(rawState);
     if (argumentCount < 1 || argumentCount > 2) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kUISelectAndZoomToHelpText, 1, 2, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kUISelectAndZoomToHelpText, 1, 2, argumentCount
       );
     }
 
@@ -2242,9 +1954,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008671C0 (FUN_008671C0, cfunc_UIZoomTo)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_UIZoomToL`.
    */
   int cfunc_UIZoomTo(
@@ -2255,23 +1964,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00867240 (FUN_00867240, cfunc_UIZoomToL)
-   *
-   * IDA signature:
-   * int __usercall cfunc_UIZoomToL@<eax>(LuaPlus::LuaState *state@<ebx>);
-   *
-   * What it does:
-   * Implements `UIZoomTo(units,[seconds])`. Validates arg count (1..2). When the
-   * world session is live and a `WorldCamera` exists, walks the Lua unit table,
-   * resolves each element via `GetUserUnitOptional`, and accumulates the
-   * world-space XZ bounds plus the Y centroid over all resolved units. When at
-   * least one unit contributed, builds a world-space AABB centered on the XZ
-   * min/max and the average Y, expanded by a fixed 20-unit margin on every face
-   * (half-extent = 0.5 * max(spanX, spanZ)), and frames it through
-   * `CameraImpl::TargetBox(box, seconds)` followed by `TargetNothing()`.
-   * `seconds` defaults to 0 and is read from arg 2 when present. Reports the
-   * localized "<LOC _No_session>" line when no session is active and
-   * "UISelectAndZoomTo: No world camera found." when the world camera is missing.
+   * Implements `UIZoomTo(units,[seconds])`. Validates arg count (1..2). When the world session is live and a
+   * `WorldCamera` exists, walks the Lua unit table, resolves each element via `GetUserUnitOptional`.
    */
   int cfunc_UIZoomToL(
     LuaPlus::LuaState* const state
@@ -2285,7 +1979,7 @@ namespace moho
     const int argumentCount = lua_gettop(rawState);
     if (argumentCount < 1 || argumentCount > 2) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kUIZoomToHelpText, 1, 2, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kUIZoomToHelpText, 1, 2, argumentCount
       );
     }
 
@@ -2307,8 +2001,8 @@ namespace moho
       return 0;
     }
 
-    const float kPositiveInfinity = gpg::pInf;
-    const float kNegativeInfinity = gpg::nInf;
+    const float kPositiveInfinity = scfa::pInf;
+    const float kNegativeInfinity = scfa::nInf;
     constexpr float kBoxMargin = 20.0f;
 
     float minX = kPositiveInfinity;
@@ -2326,7 +2020,7 @@ namespace moho
         continue;
       }
 
-      const Wm3::Vec3f& position = GetIUnitBridge(unit)->GetPosition();
+      const moho::math::Vector3f& position = GetIUnitBridge(unit)->GetPosition();
       minZ = std::min(minZ, position.z);
       maxZ = std::max(maxZ, position.z);
       minX = std::min(minX, position.x);
@@ -2344,7 +2038,7 @@ namespace moho
     const float spanZ = maxZ - minZ;
     const float halfExtent = std::max(spanX, spanZ) * 0.5f;
 
-    Wm3::AxisAlignedBox3f targetBox{};
+    moho::math::AxisAlignedBox3f targetBox{};
     targetBox.Min.x = minX - kBoxMargin;
     targetBox.Min.y = (averageY - halfExtent) - kBoxMargin;
     targetBox.Min.z = minZ - kBoxMargin;
@@ -2364,13 +2058,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00846BE0 (FUN_00846BE0, cfunc_SetOverlayFilterL)
-   *
-   * What it does:
-   * Parses one overlay profile payload
-   * `(name, category, buildColor, selectedColor, highlightedColor,
-   * innerRadius, innerThickness, outerRadius, outerThickness)` and applies it
-   * to the active viewport range-render profile map.
+   * Parses one overlay profile payload `(name, category, buildColor, selectedColor, highlightedColor, innerRadius,
+   * innerThickness, outerRadius, outerThickness)` and applies it to the active viewport range-render profile map.
    */
   int cfunc_SetOverlayFilterL(
     LuaPlus::LuaState* const state
@@ -2420,10 +2109,10 @@ namespace moho
     const std::uint32_t selectedColorPacked = moho::SCR_DecodeColor(state, selectedColorObject);
     const std::uint32_t buildColorPacked = moho::SCR_DecodeColor(state, buildColorObject);
 
-    // 0x00846EA9 / 0x00846EC6: the profile is applied to the active viewport's
-    // own range renderer (`ren_Viewport + 0x37C`). Passing null here registered
-    // every overlay profile into nothing, so `mRangeRenderer.mRangeProfiles`
-    // stayed empty and no weapon-range ring was ever drawn.
+    // The profile is applied to the active viewport's own range renderer.
+    // Passing null here registered every overlay
+    // profile into nothing, so `mRangeRenderer.mRangeProfiles` stayed empty and
+    // no weapon-range ring was ever drawn.
     moho::ApplyRangeProfileFilterToRenderer(
       highlightedColorPacked,
       categoryFilter,
@@ -2439,9 +2128,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00846B60 (FUN_00846B60, cfunc_SetOverlayFilter)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_SetOverlayFilterL`.
    */
   int cfunc_SetOverlayFilter(
@@ -2452,9 +2138,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008472F0 (FUN_008472F0, cfunc_GetActiveBuildTemplateL)
-   *
-   * What it does:
    * Publishes the active world-session build-template payload as one Lua array
    * `{xSpan, zSpan, {bpId, buildOrder, x, z}...}`.
    */
@@ -2472,7 +2155,7 @@ namespace moho
 
     float templateSpanZ = 0.0f;
     float templateSpanX = 0.0f;
-    gpg::fastvector_n<SBuildTemplateInfo, 16> activeTemplate{};
+    scfa::fastvector_n<SBuildTemplateInfo, 16> activeTemplate{};
     session->GetActiveBuildTemplate(&templateSpanZ, &templateSpanX, &activeTemplate);
 
     if (!activeTemplate.Empty()) {
@@ -2494,17 +2177,13 @@ namespace moho
 
     resultTable.PushStack(state);
 
-    // `activeTemplate` is a local `gpg::fastvector_n<SBuildTemplateInfo, 16>`;
+    // `activeTemplate` is a local `scfa::fastvector_n<SBuildTemplateInfo, 16>`;
     // its own destructor releases every entry's blueprint-id string and any
-    // spilled heap storage at scope exit -- the compiler-emitted teardown the
-    // binary also runs here, not a hand-rolled release loop.
+    // spilled heap storage at scope exit, not a hand-rolled release loop.
     return 1;
   }
 
   /**
-   * Address: 0x00847270 (FUN_00847270, cfunc_GetActiveBuildTemplate)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_GetActiveBuildTemplateL`.
    */
@@ -2516,14 +2195,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008475E0 (FUN_008475E0, cfunc_SetActiveBuildTemplateL)
-   *
-   * What it does:
-   * Parses one Lua build-template table `{xSpan, zSpan, {bpId, buildOrder, x, z}...}`,
-   * assembles the entries into a build-template buffer, and installs it as the
-   * active world-session build template together with its X/Z spans (only when at
-   * least one valid entry was parsed). Malformed template/entry tables are reported
-   * via gpg::Warnf and skipped.
+   * Parses one Lua build-template table `{xSpan, zSpan, {bpId, buildOrder, x, z}...}`, assembles the entries into a
+   * build-template buffer.
    */
   int cfunc_SetActiveBuildTemplateL(
     LuaPlus::LuaState* const state
@@ -2538,11 +2211,11 @@ namespace moho
 
     const LuaPlus::LuaObject buildTemplate(LuaPlus::LuaStackObject(state, 1));
     if (!buildTemplate.IsTable() || buildTemplate.GetCount() < 3) {
-      gpg::Warnf("Build template error! Not a table or insufficient members");
+      scfa::Warnf("Build template error! Not a table, or too few members");
       return 0;
     }
 
-    gpg::fastvector_n<SBuildTemplateInfo, 16> templates;
+    scfa::fastvector_n<SBuildTemplateInfo, 16> templates;
 
     const float templateSpanX = static_cast<float>(buildTemplate[1].GetNumber());
     const float templateSpanZ = static_cast<float>(buildTemplate[2].GetNumber());
@@ -2551,7 +2224,7 @@ namespace moho
     for (int entryIndex = 3; entryIndex <= entryCount; ++entryIndex) {
       const LuaPlus::LuaObject entryObject = buildTemplate[entryIndex];
       if (!entryObject.IsTable() || entryObject.GetCount() < 4) {
-        gpg::Warnf("Template info error! Not a table or insufficient members");
+        scfa::Warnf("Template info error! Not a table, or too few members");
         continue;
       }
 
@@ -2575,9 +2248,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00847560 (FUN_00847560, cfunc_SetActiveBuildTemplate)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_SetActiveBuildTemplateL`.
    */
@@ -2589,9 +2259,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00848050 (FUN_00848050, cfunc_OpenURLL)
-   *
-   * What it does:
    * Validates a requested URL through wxURL, permits only configured protocol
    * names, and opens an allowed URL through the Windows shell.
    */
@@ -2608,15 +2275,12 @@ namespace moho
       urlArgument.TypeError("string");
     }
 
-    const std::wstring wideUrl = gpg::STR_Utf8ToWide(urlText);
+    const std::wstring wideUrl = scfa::STR_Utf8ToWide(urlText);
     OpenAllowedUrl(wideUrl);
     return 0;
   }
 
   /**
-   * Address: 0x00847FD0 (FUN_00847FD0, cfunc_OpenURL)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_OpenURLL`.
    */
   int cfunc_OpenURL(
@@ -2627,9 +2291,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0084DC80 (FUN_0084DC80, cfunc_SetCursor)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_SetCursorL`.
    */
   int cfunc_SetCursor(
@@ -2640,9 +2301,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0084DD00 (FUN_0084DD00, cfunc_SetCursorL)
-   *
-   * What it does:
    * Decodes one optional cursor userdata (or nil) and updates the global UI
    * manager cursor binding.
    */
@@ -2674,9 +2332,9 @@ namespace moho
 namespace
 {
   /**
-   * Engine addition (dedicated-server plan WPL.4): drives this file's Lua binder
-   * definitions, the calls CCommandLuaFunctionRegistrations.cpp's two bootstraps made for them,
-   * in the same order (register_ thunks first, as there).
+   * Added in our engine implementation (dedicated-server plan WPL.4): drives this file's Lua
+   * binder definitions, the calls CCommandLuaFunctionRegistrations.cpp's two bootstraps made
+   * for them, in the same order (register_ thunks first, as there).
    */
   struct UserCommandLuaFuncDefBootstrap
   {

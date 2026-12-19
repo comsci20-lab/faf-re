@@ -21,17 +21,14 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/core/UserUnit.h"
-#include "gpg/core/time/Timer.h"
+#include "scfa/core/time/Timer.h"
 #include "lua/LuaObject.h"
-#include "Wm3Quaternion.h"
-#include "Wm3Vector3.h"
+#include "moho/math/Quaternion.h"
+#include "moho/math/Vector3.h"
 
 namespace
 {
   /**
-   * Address: 0x008381E0 (FUN_008381E0, func_GetFormationType)
-   *
-   * What it does:
    * Walks one weak-selection set, classifies live units by movement layer, and
    * returns formation-type lane `0` (surface), `1` (air), or `2` (mixed).
    */
@@ -51,9 +48,7 @@ namespace
     bool hasAirUnits = false;
     bool hasSurfaceUnits = false;
 
-    // Every entry is a unit; `GetBlueprint` is IUnit slot 7, through the
-    // sub-object at UserUnit+0x148, and the test is `Physics.MotionType`
-    // (+0x290).
+    // Every entry is a unit; the test is its blueprint's `Physics.MotionType`.
     for (; it != selection.end(); ++it) {
       moho::UserUnit* const unit = *it;
       if (unit->GetBlueprint()->Physics.MotionType == moho::RULEUMT_Air) {
@@ -73,14 +68,10 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00838070 (FUN_00838070, ??0CFormation@Moho@@QAE@@Z)
-   */
   CFormation::CFormation()
     : mParticipants{}
     , mCurInstance(nullptr)
     , mReady(false)
-    , mPad11{0u, 0u, 0u}
     , mType(0)
     , mStart()
     , mFinish()
@@ -97,11 +88,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089B370 (FUN_0089B370, ??1CFormation@Moho@@QAE@XZ)
-   *
-   * What it does:
    * Releases the formation instance; `mParticipants` is then destroyed as a
-   * member (the set's `_Tidy`, its subtree erase at 0x007B45E0).
+   * member (the set's `_Tidy`).
    */
   CFormation::~CFormation()
   {
@@ -110,13 +98,10 @@ namespace moho
     delete curInstance;
   }
 
-  /**
-   * Address: 0x008380E0 (FUN_008380E0, Moho::CFormation::Reset)
-   */
   void CFormation::Reset()
   {
-    // The set's whole-tree erase: `_Erase(root)` (0x007B45E0), head relinked
-    // to itself, count zero.
+    // The set's whole-tree erase: `_Erase(root)`, head relinked to itself,
+    // count zero.
     mParticipants.Clear();
 
     IFormationInstance* const curInstance = mCurInstance;
@@ -131,28 +116,18 @@ namespace moho
     std::memset(static_cast<void*>(&mMousePos), 0, sizeof(mMousePos));
 
     mNumFormationScripts = 0;
-    mDirection = Wm3::Quaternionf(/*w*/ 0.0f, /*x*/ 0.0f, /*y*/ 0.0f, /*z*/ 1.0f);
+    mDirection = moho::math::Quaternionf(/*w*/ 0.0f, /*x*/ 0.0f, /*y*/ 0.0f, /*z*/ 1.0f);
     mDirectionScale = 1.0f;
     mTimeLeft = 0.5f;
     mLastUpdate = 0.0f;
   }
 
   /**
-   * Address: 0x00838860 (FUN_00838860, Moho::CFormation::UpdateOrientation)
-   *
-   * IDA signature:
-   * void __fastcall Moho::CFormation::UpdateOrientation(
-   *     Wm3::Vector3f *mouseWorldPos, Moho::CFormation *formation);
-   *
-   * What it does:
-   * Advances the command-formation orientation timer; once it expires and the
-   * mouse has moved far enough from both the last mouse position and the finish
-   * point, recomputes the formation direction quaternion from (mouse - finish)
-   * and pushes it into the live formation instance via SetOrientation, unless
-   * the UI reports NIS mode (in which case the formation is reset).
+   * Advances the command-formation orientation timer; once it expires and the mouse has moved far enough from both the
+   * last mouse position and the finish point.
    */
   void CFormation::UpdateOrientation(
-    const Wm3::Vector3f& mouseWorldPos,
+    const moho::math::Vector3f& mouseWorldPos,
     CFormation* const formation
   )
   {
@@ -160,7 +135,7 @@ namespace moho
       return;
     }
 
-    const float currentTime = gpg::time::GetSystemTimer().ElapsedSeconds();
+    const float currentTime = scfa::time::GetSystemTimer().ElapsedSeconds();
     const float deltaSeconds = currentTime - formation->mLastUpdate;
     formation->mLastUpdate = currentTime;
 
@@ -194,37 +169,34 @@ namespace moho
 
     formation->mMousePos = mouseWorldPos;
 
-    const Wm3::Vector3f directionVector(
+    const moho::math::Vector3f directionVector(
       mouseWorldPos.x - formation->mFinish.x, 0.0f, mouseWorldPos.z - formation->mFinish.z
     );
     formation->mDirection = COORDS_Orient(directionVector);
 
     IFormationInstance* const instance = formation->mCurInstance;
     if (instance != nullptr) {
-      const Wm3::Quaternionf orientation = formation->mDirection;
+      const moho::math::Quaternionf orientation = formation->mDirection;
       instance->SetOrientation(orientation);
     }
   }
 
-  /**
-   * Address: 0x008384C0 (FUN_008384C0, Moho::CFormation::ChooseFormation)
-   */
   void CFormation::ChooseFormation(
-    const Wm3::Vector3f& mouseWorldPos,
+    const moho::math::Vector3f& mouseWorldPos,
     WeakSet<UserUnit>& selection,
     const bool useLastQueuedDestination
   )
   {
-    mStart = Wm3::Vector3f(0.0f, 0.0f, 0.0f);
+    mStart = moho::math::Vector3f(0.0f, 0.0f, 0.0f);
 
     for (UserUnit* const unit : selection) {
       (void)mParticipants.Add(unit);
 
-      Wm3::Vector3f unitPosition(0.0f, 0.0f, 0.0f);
+      moho::math::Vector3f unitPosition(0.0f, 0.0f, 0.0f);
       bool haveQueuedPosition = false;
       if (useLastQueuedDestination && unit != nullptr) {
         if (const UserCommandIssueHelper* const anchor = GetLastQueuedUserCommandAnchor(unit); anchor != nullptr) {
-          const Wm3::Vector3f queuedPosition = ResolveLastQueuedCommandAnchorPosition(anchor);
+          const moho::math::Vector3f queuedPosition = ResolveLastQueuedCommandAnchorPosition(anchor);
           if (IsValidVector3f(queuedPosition)) {
             unitPosition = queuedPosition;
             haveQueuedPosition = true;
@@ -243,7 +215,7 @@ namespace moho
     const std::int32_t participantCount = static_cast<std::int32_t>(mParticipants.Size());
     if (participantCount == 0) {
       constexpr float kFltMax = 3.4028235e38f;
-      mStart = Wm3::Vector3f(kFltMax, kFltMax, kFltMax);
+      mStart = moho::math::Vector3f(kFltMax, kFltMax, kFltMax);
     } else {
       const float invCount = 1.0f / static_cast<float>(participantCount);
       mStart.x *= invCount;
@@ -256,7 +228,7 @@ namespace moho
     mFinish = mouseWorldPos;
     mMousePos = mouseWorldPos;
 
-    const Wm3::Vector3f headingDelta(mFinish.x - mStart.x, 0.0f, mFinish.z - mStart.z);
+    const moho::math::Vector3f headingDelta(mFinish.x - mStart.x, 0.0f, mFinish.z - mStart.z);
     mDirection = COORDS_Orient(headingDelta);
 
     LuaPlus::LuaState* const state = WLD_GetActiveSession()->mState;
@@ -267,7 +239,6 @@ namespace moho
       const float dx = mFinish.x - mStart.x;
       const float dy = mFinish.y - mStart.y;
       const float dz = mFinish.z - mStart.z;
-      // 0x0083877F: (dz*dz + dy*dy) + dx*dx.
       const float dragDistance = std::sqrt((dz * dz + dy * dy) + dx * dx);
 
       if (dragDistance > 200.0f) {
@@ -284,9 +255,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x008382A0 (FUN_008382A0, Moho::CFormation::Finalize)
-   */
   void CFormation::Finalize()
   {
     IFormationInstance* const previousInstance = mCurInstance;
@@ -302,10 +270,8 @@ namespace moho
     RRuleGameRulesImpl* const gamerules = session->mRules;
 
     // Every live participant that is not dead, not being built and not
-    // attached. Each `push_back` is the binary's construct-a-`WeakPtr<IUnit>`,
-    // push, destroy-the-temporary sequence at 0x0083836D..0x008383B6, and the
-    // vector's destructor is the unlink-and-free at 0x00838464..0x008384A3.
-    gpg::fastvector_n<WeakPtr<IUnit>, 4> collectedUnits{};
+    // attached.
+    scfa::fastvector_n<WeakPtr<IUnit>, 4> collectedUnits{};
     for (UserUnit* const unit : mParticipants) {
       IUnit* const iunitBridge = GetIUnitBridge(unit);
       if (!iunitBridge->IsDead() && !unit->IsBeingBuilt() && unit->GetAttachmentParent() == nullptr) {
@@ -324,23 +290,12 @@ namespace moho
     mCurInstance = newInstance;
     delete staleInstance;
 
-    mLastUpdate = gpg::time::GetSystemTimer().ElapsedSeconds();
+    mLastUpdate = scfa::time::GetSystemTimer().ElapsedSeconds();
   }
 
   /**
-   * Address: 0x00838A80 (FUN_00838A80, Moho::CFormation::LuaFinalize)
-   *
-   * What it does:
-   * Lua-facing re-finalize: only fires once more than one formation script
-   * is available, advancing `mBestFormation` to the next script round-robin
-   * before calling `Finalize()` again, then resets `mTimeLeft` to force an
-   * immediate next tick.
-   *
-   * Invocation: sole caller is `Moho::CUIWorldView::HandleEvent` (0x008704B0,
-   * recovered in moho/ui/UiRuntimeTypes.cpp), from both the left-button-press
-   * and left-button-double-click arms (0x00870BEF, shared by the jump at
-   * 0x00870CC6) whenever a drag formation is already pending when the next
-   * left click arrives.
+   * Lua-facing re-finalize: only fires once more than one formation script is available, advancing `mBestFormation` to
+   * the next script round-robin before calling `Finalize()` again.
    */
   void CFormation::LuaFinalize()
   {
@@ -352,23 +307,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x00838800 (FUN_00838800, Moho::CFormation::ProcessMouse)
-   *
-   * IDA signature:
-   * void __userpurge Moho::CFormation::ProcessMouse(
-   *     std::vector *a1@<eax>, Moho::CFormation *a2, char a3,
-   *     Wm3::Vector3f *mousePos, bool a5);
-   *
-   * What it does:
-   * `a1` is the caller's `WeakSet<UserUnit>`. When the trigger flag is clear,
-   * or the selection prunes down to no live entity, this drops the formation
-   * (`mReady = false`, `Reset()`); otherwise it marks the formation ready
-   * and forwards straight into `ChooseFormation()`/`Finalize()`.
+   * `selection` is the caller's `WeakSet<UserUnit>`. When the trigger flag is clear, or the selection prunes down to no
+   * live entity, this drops the formation (`mReady = false`, `Reset()`).
    */
   void CFormation::ProcessMouse(
     WeakSet<UserUnit>* const selection,
     const bool triggerActive,
-    const Wm3::Vector3f& mousePos,
+    const moho::math::Vector3f& mousePos,
     const bool useLastQueuedDestination
   )
   {

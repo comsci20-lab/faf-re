@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-#include "gpg/gal/RenderTarget.hpp"
+#include "scfa/gal/RenderTarget.hpp"
 #include <vector>
 
 #include <memory>
@@ -13,16 +13,16 @@ struct ImDrawData;
 struct ImDrawVert;
 struct ImTextureData;
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class GpuBuffer;
   class GpuProgram;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace scfa::editor
 {
   /**
-   * Draws Dear ImGui's frames through gal's GPU-program path (gpg/gal/GpuDriven.h), so the same
+   * Draws Dear ImGui's frames through gal's GPU-program path (scfa/gal/GpuDriven.h), so the same
    * code runs on Direct3D 12 and Vulkan: the frame's vertices and indices go into two structured
    * buffers, and each draw command is one non-indexed draw whose vertex shader reads its index,
    * then its vertex. Clip rectangles are applied in the pixel shader (the GPU-program path has no
@@ -51,10 +51,10 @@ namespace scfa::editor
      * device reset (a play starting) between building the draw lists and drawing them makes the surface a new one.
      */
     static constexpr std::uint64_t kGameViewImage = 3U;
-    static void SetGameViewSource(gpg::gal::RenderTarget* (*source)());
+    static void SetGameViewSource(scfa::gal::RenderTarget* (*source)());
     /** A colour target as an image for `ImGui::Image` and the draw lists (its pointer with the low bit set). */
     static std::uint64_t TargetImage(
-      gpg::gal::RenderTarget* target
+      scfa::gal::RenderTarget* target
     )
     {
       return target != nullptr ? (static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(target)) | 1U) : 0U;
@@ -65,9 +65,9 @@ namespace scfa::editor
     void UpdateTexture(ImTextureData* texture);
     void EnsureCapacity(std::uint32_t vertexCount, std::uint32_t indexCount);
 
-    std::shared_ptr<gpg::gal::GpuProgram> mProgram;
-    std::shared_ptr<gpg::gal::GpuBuffer> mVertices;
-    std::shared_ptr<gpg::gal::GpuBuffer> mIndices;
+    std::shared_ptr<scfa::gal::GpuProgram> mProgram;
+    std::shared_ptr<scfa::gal::GpuBuffer> mVertices;
+    std::shared_ptr<scfa::gal::GpuBuffer> mIndices;
     std::uint32_t mVertexCapacity = 0U;
     std::uint32_t mIndexCapacity = 0U;
     std::vector<std::uint8_t> mVertexStage;

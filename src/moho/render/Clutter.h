@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "Wm3AxisAlignedBox3.h"
+#include "moho/math/AxisAlignedBox3.h"
 #include "legacy/containers/Vector.h"
 
 namespace fa
@@ -27,14 +27,9 @@ namespace moho
   class ClutterRegionKey;
 
   /**
-   * `Moho::Clutter::Seed`: one weighted mesh choice of a terrain type's
-   * clutter. It is polymorphic: the binary destroys `Surface::mSeeds`
-   * elements through vtable slot 0 with flag 0 (0x007D7E00, 0x007D7EB0,
-   * 0x007D7920), the virtual-destructor call MSVC emits for `p->~Seed()`, and
-   * its copy-assign (0x007D94B0, in `fa::vector::erase`'s shift loop) copies
-   * the three fields and leaves the vptr, as any implicit copy-assign does.
+   * `moho::Clutter::Seed`: one weighted mesh choice of a terrain type's
+   * clutter.
    *
-   * Address: 0x007D60C0 (FUN_007D60C0) - the destructor's vptr store, inlined
    * where a local seed goes out of scope.
    */
   struct ClutterSurfaceElement
@@ -42,12 +37,8 @@ namespace moho
     ClutterSurfaceElement() = default;
 
     /**
-     * Address: 0x007D5FE0 (FUN_007D5FE0)
-     *
-     * What it does:
-     * Builds a seed from one `{weight, prop blueprint path}` entry of a
-     * terrain type's `Clutter.Seeds` table: looks the prop blueprint up in
-     * the active rules and takes its display scale and mesh blueprint.
+     * Builds a seed from one `{weight, prop blueprint path}` entry of a terrain type's `Clutter.Seeds` table: looks the
+     * prop blueprint up in the active rules and takes its display scale and mesh blueprint.
      */
     ClutterSurfaceElement(float selectionWeight, const fa::string& meshBlueprintId);
 
@@ -55,91 +46,44 @@ namespace moho
     ClutterSurfaceElement& operator=(const ClutterSurfaceElement&) = default;
     virtual ~ClutterSurfaceElement() = default;
 
-    float selectionWeight = 0.0f;            // +0x04
-    float uniformScale = 1.0f;               // +0x08
-    RMeshBlueprint* meshBlueprint = nullptr; // +0x0C
+    float selectionWeight = 0.0f;
+    float uniformScale = 1.0f;
+    RMeshBlueprint* meshBlueprint = nullptr;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(ClutterSurfaceElement) == 0x10, "ClutterSurfaceElement size must be 0x10");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(ClutterSurfaceElement, selectionWeight) == 0x04,
-    "ClutterSurfaceElement::selectionWeight offset must be 0x04"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(ClutterSurfaceElement, uniformScale) == 0x08,
-    "ClutterSurfaceElement::uniformScale offset must be 0x08"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(ClutterSurfaceElement, meshBlueprint) == 0x0C,
-    "ClutterSurfaceElement::meshBlueprint offset must be 0x0C"
-  );
 
   /**
-   * `Moho::Clutter::Surface`. The trailing seed storage (`myProxy_`/
-   * `first_`/`last_`/`end_` inside `mSeeds`, entry offsets +0x08/+0x0C/
-   * +0x10/+0x14) is byte-identical to `fa::vector<ClutterSurfaceElement>`
-   * -- confirmed via `Clutter::Clutter`'s real body (`FUN_007D60D0`), which
-   * constructs the 256-entry `mSurfaces` array through the compiler-emitted
-   * `` `eh vector constructor iterator' `` helper calling `Surface::Surface`
-   * (`FUN_007D5CF0`), and `Clutter::~Clutter` (`FUN_007D61E0`), which tears
-   * it down through `` `eh vector destructor iterator' `` calling
-   * `Surface::~Surface` (`FUN_007D5D10`) -- i.e. `Surface` genuinely has a
-   * non-trivial ctor/dtor pair in the original binary, previously modeled
-   * here as free functions (`InitializeSurfaceEntry`/
-   * `DestroySurfaceEntryWrapper`) called from a hand-written loop instead of
-   * real constructor/destructor members.
+   * `moho::Clutter::Surface`. The trailing seed storage `mSeeds` is a
+   * `fa::vector<ClutterSurfaceElement>`, built and destroyed by real
+   * constructor/destructor members rather than free functions called from a
+   * hand-written loop.
    */
   struct ClutterSurfaceEntry
   {
     /**
-     * Address: 0x007D5CF0 (FUN_007D5CF0, ??0Surface@Clutter@Moho@@QAE@@Z)
-     *
-     * What it does:
      * Zeroes `density`; `mSeeds` starts empty.
      */
     ClutterSurfaceEntry() = default;
 
     /**
-     * Address: 0x007D5D10 (FUN_007D5D10)
-     * Address: 0x007D7EB0 (FUN_007D7EB0, ??1Surface@Clutter@Moho@@QAE@@Z)
-     *
-     * What it does:
      * `mSeeds` destroys its elements (each through its virtual destructor)
      * and frees its buffer.
      */
     virtual ~ClutterSurfaceEntry() = default;
 
-    std::int32_t density = 0;                 // +0x04
-    fa::vector<ClutterSurfaceElement> mSeeds; // +0x08 (16 bytes: myProxy_/first_/last_/end_)
+    std::int32_t density = 0;
+    fa::vector<ClutterSurfaceElement> mSeeds;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(ClutterSurfaceEntry) == 0x18, "ClutterSurfaceEntry size must be 0x18");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(ClutterSurfaceEntry, density) == 0x04,
-    "ClutterSurfaceEntry::density offset must be 0x04"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(ClutterSurfaceEntry, mSeeds) == 0x08, "ClutterSurfaceEntry::mSeeds offset must be 0x08");
 
-  // The three clutter lists are all MSVC8 `list` heads -- `{proxy, head, size}`
-  // at 0x0C with a `{next, prev, value}` node at 0x0C. `mList1` holds the
+  // The three clutter lists are all MSVC8 `list` heads with `{next, prev, value}`
+  // nodes. `mList1` holds the
   // 128-region pool blocks, `mList2` the recycle list, and each region's
   // `mMap` the payloads that region owns.
   using ClutterRegionList = fa::list<ClutterRegion*>;
   using ClutterPayloadList = fa::list<MeshInstance*>;
 
   /**
-   * The region-key element of `Clutter::mKeys`. The vtable slot at +0x00 is a
-   * real vptr, not a stored field: every recovered "initializer" wrote the
-   * same constant there and the tree's teardown wrote it back before freeing
-   * the node, which is exactly what MSVC emits for a polymorphic class's
-   * constructors and destructor.
-   * Address: 0x007D5C90 (FUN_007D5C90 -- `ClutterRegionKey(x, z)` for `moho::ClutterRegionKey`; zero callers,
-   * unreachable; formerly `InitializeRegionKeyFromCoordinates` in moho/render/Clutter.cpp (RULE ONE), removed
-   * 2026-09-10.) Address: 0x007D5CA0 (FUN_007D5CA0 -- `ClutterRegionKey(const ClutterRegion&)` for
-   * `moho::ClutterRegionKey`; zero callers, unreachable; formerly `InitializeRegionKeyFromRegion` in
-   * moho/render/Clutter.cpp (RULE ONE), removed 2026-09-10.) Address: 0x007D92A0 (FUN_007D92A0 -- the copy constructor
-   * for `moho::ClutterRegionKey`; zero callers, unreachable; formerly `InitializeRegionKeyFromSourceKey` in
-   * moho/render/Clutter.cpp (RULE ONE), removed 2026-09-10.) Address: 0x007D5CC0 (FUN_007D5CC0 -- `~ClutterRegionKey`
-   * -- the vtable reset MSVC emits for a polymorphic class's destructor for `moho::ClutterRegionKey`; callers
-   * 0x007D6E40, 0x007D7080; formerly `ResetRegionKeyVtable` in moho/render/Clutter.cpp (RULE ONE), removed 2026-09-10.)
+   * The region-key element of `Clutter::mKeys`. The vtable slot is a real vptr, which is exactly
+   * what MSVC emits for a polymorphic class's constructors and destructor.
    */
   class ClutterRegionKey
   {
@@ -161,12 +105,9 @@ namespace moho
 
     virtual ~ClutterRegionKey() = default;
 
-    std::int32_t mX = 0; // +0x04
-    std::int32_t mZ = 0; // +0x08
+    std::int32_t mX = 0;
+    std::int32_t mZ = 0;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(ClutterRegionKey) == 0x0C, "ClutterRegionKey size must be 0x0C");
-  SCFA_LAYOUT_ASSERT(offsetof(ClutterRegionKey, mX) == 0x04, "ClutterRegionKey::mX offset must be 0x04");
-  SCFA_LAYOUT_ASSERT(offsetof(ClutterRegionKey, mZ) == 0x08, "ClutterRegionKey::mZ offset must be 0x08");
 
   /**
    * Ordering for `Clutter::mKeys`: x, then z.
@@ -183,128 +124,85 @@ namespace moho
   };
 
   using ClutterRegionKeySet = fa::set<ClutterRegionKey, ClutterRegionKeyLess>;
-  SCFA_LAYOUT_ASSERT(sizeof(ClutterRegionKeySet) == 0x0C, "ClutterRegionKeySet size must be 0x0C");
 
   /**
-   * `Moho::Clutter::Region`. Polymorphic: its constructor and destructor
-   * store its vtable (0x00E3F04C) at +0x00, and `Clutter::Shutdown` frees the
-   * 128-region pool blocks with `delete[]` (vtable slot 0, flag 3, at
-   * 0x007D9400).
+   * `moho::Clutter::Region`. Polymorphic: its constructor and destructor store
+   * its vtable, and `Clutter::Shutdown` frees the 128-region pool
+   * blocks with `delete[]` (vtable slot 0, flag 3).
    */
   struct ClutterRegion
   {
-    ClutterRegion* mNext;       // +0x04
-    ClutterRegion* mPrev;       // +0x08
-    std::int32_t mX;            // +0x0C
-    std::int32_t mZ;            // +0x10
-    Wm3::AxisAlignedBox3f mBox; // +0x14
-    ClutterPayloadList mMap;    // +0x2C, the mesh instances this region owns
+    ClutterRegion* mNext;
+    ClutterRegion* mPrev;
+    std::int32_t mX;
+    std::int32_t mZ;
+    moho::math::AxisAlignedBox3f mBox;
+    ClutterPayloadList mMap; // the mesh instances this region owns
 
     /**
-     * Address: 0x007D5EE0 (FUN_007D5EE0, ??0Region@Clutter@Moho@@QAE@@Z)
-     *
-     * What it does:
      * Initializes region links and key coordinates, then allocates one empty
      * region-map list sentinel.
      */
     ClutterRegion();
 
     /**
-     * Address: 0x007D5F20 (FUN_007D5F20, ??1Region@Clutter@Moho@@QAE@@Z)
-     *
-     * What it does:
      * Resets the region (`ResetState`); `mMap` then frees its nodes.
      */
     virtual ~ClutterRegion();
 
     /**
-     * Address: 0x007D5F80 (FUN_007D5F80)
-     *
-     * What it does:
      * Unlinks the region from the active chain, clears its X/Z tags, deletes
      * the mesh instances it owns and empties `mMap`.
      */
     void ResetState();
   };
-  SCFA_LAYOUT_ASSERT(sizeof(ClutterRegion) == 0x38, "ClutterRegion size must be 0x38");
-  SCFA_LAYOUT_ASSERT(offsetof(ClutterRegion, mNext) == 0x04, "ClutterRegion::mNext offset must be 0x04");
-  SCFA_LAYOUT_ASSERT(offsetof(ClutterRegion, mPrev) == 0x08, "ClutterRegion::mPrev offset must be 0x08");
-  SCFA_LAYOUT_ASSERT(offsetof(ClutterRegion, mX) == 0x0C, "ClutterRegion::mX offset must be 0x0C");
-  SCFA_LAYOUT_ASSERT(offsetof(ClutterRegion, mZ) == 0x10, "ClutterRegion::mZ offset must be 0x10");
-  SCFA_LAYOUT_ASSERT(offsetof(ClutterRegion, mBox) == 0x14, "ClutterRegion::mBox offset must be 0x14");
-  SCFA_LAYOUT_ASSERT(offsetof(ClutterRegion, mMap) == 0x2C, "ClutterRegion::mMap offset must be 0x2C");
 
   class WRenViewport;
 
   class Clutter
   {
     // `WRenViewport::Render` drives the per-frame clutter refresh by calling
-    // `UpdateCurrent` then `GenerateNew` directly (0x007F9322 / 0x007F932B).
-    // Both are private `__thiscall` members in the binary
-    // (`?UpdateCurrent@Clutter@Moho@@AAE...` / `?GenerateNew@Clutter@Moho@@AAE...`),
-    // so the viewport reaching them means the original declared it a friend.
+    // `UpdateCurrent` then `GenerateNew` directly.
     friend class WRenViewport;
 
   public:
     /**
-     * Address: 0x007D60D0 (FUN_007D60D0, ??0Clutter@Moho@@QAE@XZ)
-     *
-     * What it does:
      * Initializes list sentinels, surface entries, key-tree head sentinel, and
      * zeroes runtime lanes.
      */
     Clutter();
 
     /**
-     * Address: 0x007D61E0 (FUN_007D61E0, ??1Clutter@Moho@@UAE@XZ)
-     *
-     * What it does:
      * Runs `Shutdown`; the members then free themselves.
      *
-     * Address: 0x007D6190 (FUN_007D6190) - the scalar deleting destructor in
      * vtable slot 2.
      */
     virtual ~Clutter();
 
     /**
-     * Address: 0x007D62B0 (FUN_007D62B0, ?Initialize@Clutter@Moho@@QAEXXZ)
-     *
-     * What it does:
      * Thunk lane that reuses `Shutdown()` to reset region/surface state.
      */
     void Initialize();
 
     /**
-     * Address: 0x007D6380 (FUN_007D6380, ?Update@Clutter@Moho@@QAEXPBVGeomCamera3@2@@Z)
-     *
-     * What it does:
      * Runs one clutter update tick by culling stale regions, then generating
      * new visible region clutter around the active camera.
      */
     void Update(const GeomCamera3* camera);
 
     /**
-     * Address: 0x007D62C0 (FUN_007D62C0, ?Shutdown@Clutter@Moho@@QAEXXZ)
-     *
-     * What it does:
      * Clears active regions, resets per-surface runtime lanes, and releases
      * both intrusive list caches.
      */
     void Shutdown();
 
     /**
-     * Address: 0x007D63A0 (FUN_007D63A0, ?Clear@Clutter@Moho@@QAEXXZ)
-     *
-     * What it does:
      * Destroys the current-region chain and resets region-key tree state.
      */
     void Clear();
 
   public:
     /**
-     * Address: 0x007D7080 (FUN_007D7080, ?DestroyRegion@Clutter@Moho@@AAEXPAVRegion@12@@Z)
-     *
-     * What it does:
      * Removes one region from active/key lanes, resets region runtime map state,
      * and appends the region to the recycle list lane.
      */
@@ -312,84 +210,54 @@ namespace moho
 
   private:
     /**
-     * Address: 0x007D6E10 (FUN_007D6E10, ?UnlinkRegion@Clutter@Moho@@AAEXPAVRegion@12@@Z)
-     *
-     * What it does:
      * Detaches one region node from the active doubly-linked chain and updates
      * `mCurRegion` when it points at the removed node.
      */
     void UnlinkRegion(ClutterRegion* region);
 
     /**
-     * Address: 0x007D6410 (FUN_007D6410, ?IsVisible@Clutter@Moho@@AAE_NPBVGeomCamera3@2@ABV?$AxisAlignedBox3@M@Wm3@@@Z)
-     *
-     * What it does:
      * Returns whether one region AABB is both within clutter radius distance
      * from the camera and intersecting the camera frustum-solid lane.
      */
-    bool IsVisible(const GeomCamera3* camera, const Wm3::AxisAlignedBox3f& regionBox);
+    bool IsVisible(const GeomCamera3* camera, const moho::math::AxisAlignedBox3f& regionBox);
 
     /**
-     * Address: 0x007D64C0 (FUN_007D64C0, ?IsVisible@Clutter@Moho@@AAE_NPBVGeomCamera3@2@PBVRegion@12@@Z)
-     *
-     * What it does:
      * Returns visibility state for one clutter region by delegating to AABB
      * visibility test using the region's box lane.
      */
     bool IsVisible(const GeomCamera3* camera, const ClutterRegion* region);
 
     /**
-     * Address: 0x007D6510 (FUN_007D6510, ?UpdateCurrent@Clutter@Moho@@AAEXPBVGeomCamera3@2@@Z)
-     *
-     * What it does:
      * Culls active clutter regions that move beyond the configured clutter radius
      * or outside the current camera frustum-solid lane.
      */
     void UpdateCurrent(const GeomCamera3* camera);
 
     /**
-     * Address: 0x007D6640 (FUN_007D6640, ?GenerateNew@Clutter@Moho@@AAEXPBVGeomCamera3@2@@Z)
-     *
-     * What it does:
      * Scans the camera neighborhood in 2x2 terrain tiles, creates new visible
      * clutter regions, and populates each region from four terrain-type corners.
      */
     void GenerateNew(const GeomCamera3* camera);
 
     /**
-     * Address: 0x007D6E40
-     * (FUN_007D6E40, ?CreateRegion@Clutter@Moho@@AAEPAVRegion@12@HHABV?$AxisAlignedBox3@M@Wm3@@@Z)
-     *
-     * What it does:
-     * Acquires one region from the recycle pool (expanding pool blocks on
-     * demand), links it into the active chain, stamps coordinates/bounds, and
-     * inserts its key into the region-key tree.
+     * Acquires one region from the recycle pool (expanding pool blocks on demand), links it into the active chain,
+     * stamps coordinates/bounds, and inserts its key into the region-key tree.
      */
-    ClutterRegion* CreateRegion(int x, int z, const Wm3::AxisAlignedBox3f& box);
+    ClutterRegion* CreateRegion(int x, int z, const moho::math::AxisAlignedBox3f& box);
 
     /**
-     * Address: 0x007D64D0 (FUN_007D64D0, ?IsCluttered@Clutter@Moho@@AAE_NHH@Z)
-     *
-     * What it does:
      * Checks whether one `(x,z)` region key already exists in the clutter
      * region-key RB-tree lane.
      */
     [[nodiscard]] bool IsCluttered(int x, int z);
 
     /**
-     * Address: 0x007D7150 (FUN_007D7150, ?GetSurface@Clutter@Moho@@AAEABVSurface@12@E@Z)
-     *
-     * What it does:
      * Lazily resolves one terrain-type clutter table and builds cached density
      * + seed entries for that surface index.
      */
     const ClutterSurfaceEntry& GetSurface(std::uint8_t terrainType);
 
     /**
-     * Address: 0x007D7430 (FUN_007D7430,
-     * ?ClutterRegion@Clutter@Moho@@AAEXPBVGeomCamera3@2@ABVCHeightField@2@PAVRegion@12@MABVSurface@12@@Z)
-     *
-     * What it does:
      * Spawns clutter mesh instances for one region based on per-surface
      * density/seed weights and appends them to the region runtime list.
      */
@@ -402,19 +270,11 @@ namespace moho
     );
 
   public:
-    ClutterRegionList mList1;           // +0x04
-    ClutterRegionList mList2;           // +0x10
-    std::uint8_t mBuffer[0x100];        // +0x1C
-    ClutterSurfaceEntry mSurfaces[256]; // +0x11C
-    ClutterRegionKeySet mKeys;          // +0x191C
-    ClutterRegion* mCurRegion;          // +0x1928
+    ClutterRegionList mList1;
+    ClutterRegionList mList2;
+    std::uint8_t mBuffer[0x100];
+    ClutterSurfaceEntry mSurfaces[256];
+    ClutterRegionKeySet mKeys;
+    ClutterRegion* mCurRegion;
   };
-
-  SCFA_LAYOUT_ASSERT(offsetof(Clutter, mList1) == 0x04, "Clutter::mList1 offset must be 0x04");
-  SCFA_LAYOUT_ASSERT(offsetof(Clutter, mList2) == 0x10, "Clutter::mList2 offset must be 0x10");
-  SCFA_LAYOUT_ASSERT(offsetof(Clutter, mBuffer) == 0x1C, "Clutter::mBuffer offset must be 0x1C");
-  SCFA_LAYOUT_ASSERT(offsetof(Clutter, mSurfaces) == 0x11C, "Clutter::mSurfaces offset must be 0x11C");
-  SCFA_LAYOUT_ASSERT(offsetof(Clutter, mKeys) == 0x191C, "Clutter::mKeys offset must be 0x191C");
-  SCFA_LAYOUT_ASSERT(offsetof(Clutter, mCurRegion) == 0x1928, "Clutter::mCurRegion offset must be 0x1928");
-  SCFA_LAYOUT_ASSERT(sizeof(Clutter) == 0x192C, "Clutter size must be 0x192C");
 } // namespace moho

@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/terrain/TerrainShaderVars.h"
 
-#include "gpg/gal/EffectVariable.hpp"
+#include "scfa/gal/EffectVariable.hpp"
 #include "moho/render/ID3DTextureSheet.h"
 #include "moho/render/d3d/RD3DTextureResource.h"
 

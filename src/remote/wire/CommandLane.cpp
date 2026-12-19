@@ -7,7 +7,7 @@
 #include <unordered_set>
 #include <utility>
 
-// Engine addition, server mode: see CommandLane.h.
+// Added in our engine implementation, server mode: see CommandLane.h.
 
 namespace scfa::remote::wire
 {

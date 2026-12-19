@@ -5,7 +5,7 @@
 #include "editor/ui/EdControls.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -122,10 +122,10 @@ namespace scfa::editor
       const std::string& op = names[static_cast<std::size_t>(mOp)];
       if (const auto applied = mStack.Apply(op, ParseOpParams(mParams))) {
         mStatus = op + " applied (" + std::to_string(mStack.Steps().size()) + " steps).";
-        gpg::Logf("editor: fields: %s", mStack.Steps().back().c_str());
+        scfa::Logf("editor: fields: %s", mStack.Steps().back().c_str());
       } else {
         mStatus = op + ": " + applied.error();
-        gpg::Warnf("editor: fields: %s: %s", op.c_str(), applied.error().c_str());
+        scfa::Warnf("editor: fields: %s: %s", op.c_str(), applied.error().c_str());
       }
     }
     ImGui::SameLine();

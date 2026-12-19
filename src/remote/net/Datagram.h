@@ -7,9 +7,10 @@
 #include <cstdint>
 #include <vector>
 
-// Engine addition, net channel (plan WP10.2, issue #141): the datagram header every channel
-// datagram starts with, the receive window that turns arriving sequence numbers into the
-// ack fields, and the byte helpers the payload is written with. Little-endian throughout.
+// Added in our engine implementation, net channel (plan WP10.2, issue #141): the datagram
+// header every channel datagram starts with, the receive window that turns arriving
+// sequence numbers into the ack fields, and the byte helpers the payload is written with.
+// Little-endian throughout.
 //
 // Header, 16 bytes (plan §7.1):
 //   [0]      kDatagramTag; a datagram starting with anything else is not the channel's

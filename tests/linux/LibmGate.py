@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engine addition (dedicated-server plan WPL.13): the scfa_sim objects call no host libm
+"""Added in our engine implementation (dedicated-server plan WPL.13): the scfa_sim objects call no host libm
 transcendental outside the reviewed list.
 
 A transcendental from the C library (sin, cos, tan, atan2, exp, log, pow, ...) can round
@@ -7,7 +7,7 @@ differently on Windows (UCRT) and Linux (glibc), so the simulation's arithmetic 
 the engine's own implementations (legacy/math/X87Math). This gate lists every function in the
 scfa_sim objects that calls one (nm -u, then objdump relocations) and fails on any pair
 (symbol, function) that tests/linux/libm_allowlist.txt does not name. Static initialisers
-calling sin/cos are allowed as a class: they are the Wm3 axis-angle constants of
+calling sin/cos are allowed as a class: they are the axis-angle constants of
 QuaternionMath.h, whose float results are millions of ulps from any rounding boundary (WPR.57).
 
 Usage: LibmGate.py <allowlist> <object>|@<file with one object per line>...

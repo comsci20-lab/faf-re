@@ -31,10 +31,12 @@
 #include <unistd.h>
 #endif
 
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/diagnostics/CommandLineRedact.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/sim/CrashUpload.h"
 #include "moho/sim/DesyncRecorder.h"
 
 namespace moho
@@ -453,10 +455,10 @@ namespace moho
     {
       CTelemetryAttributes resource;
       resource.Add("service.name", std::string("faf-engine"));
-      resource.Add("service.version", std::string(gpg::diag::BuildCommit()));
-      resource.Add("faf.engine.version", std::string(gpg::diag::BuildDescribe()));
-      resource.AddBool("faf.engine.dirty", gpg::diag::BuildDirty());
-      const std::string arch = gpg::diag::BuildArch();
+      resource.Add("service.version", std::string(scfa::diag::BuildCommit()));
+      resource.Add("faf.engine.version", std::string(scfa::diag::BuildDescribe()));
+      resource.AddBool("faf.engine.dirty", scfa::diag::BuildDirty());
+      const std::string arch = scfa::diag::BuildArch();
       resource.Add("host.arch", std::string(arch == "x86" ? "x86" : "amd64"));
       resource.Add("faf.arch", arch);
 #if SCFA_PLATFORM_WINDOWS
@@ -492,9 +494,8 @@ namespace moho
         mSignal.notify_one();
       }
 
-      /// Waits until every queued record had its attempt, or `timeout` passed. On a timeout the
-      /// process may exit next: the sender stops posting, writing and logging until the next record
-      /// (the outbox file already holds everything, see `Attempt`).
+      /// Waits until every queued record had its attempt, or `timeout` passed. On a timeout the process may exit next:
+      /// the sender stops posting.
       void WaitIdle(
         const std::chrono::milliseconds timeout
       )
@@ -591,7 +592,7 @@ namespace moho
         if (!ParseEndpoint(url, endpoint)) {
           const std::lock_guard<std::mutex> lock(mMutex);
           if (!mAbandoned) {
-            gpg::Warnf(
+            scfa::Warnf(
               "Telemetry: endpoint \"%s\" is not http(s)://host[:port][/path]; %u record(s) kept",
               url.c_str(),
               static_cast<unsigned>(outbox.size())
@@ -655,10 +656,10 @@ namespace moho
         Save(path, outbox);
         for (std::size_t begin = 0; begin < uploads.size();) {
           const std::size_t end = uploads.find('\n', begin);
-          gpg::Logf("%s", uploads.substr(begin, end - begin).c_str());
+          scfa::Logf("%s", uploads.substr(begin, end - begin).c_str());
           begin = end + 1u;
         }
-        gpg::Logf(
+        scfa::Logf(
           "Telemetry: %u record(s) sent, %u dropped, %u kept for a retry (last HTTP status %d)",
           sent,
           dropped,
@@ -854,7 +855,8 @@ namespace moho
     if (CFG_GetArgOption("/telemetry", 0u, nullptr)) {
       telemetry_Enabled = true;
     }
-    if (CFG_GetArgOption("/notelemetry", 0u, nullptr)) {
+    const bool refused = CFG_GetArgOption("/notelemetry", 0u, nullptr);
+    if (refused) {
       telemetry_Enabled = false;
     }
     if (CFG_GetArgOption("/telemetryendpoint", 1u, &args) && !args.empty()) {
@@ -869,17 +871,32 @@ namespace moho
       telemetry_DumpEndpoint = args[0];
     }
     CDesyncRecorder::NoteSwitchDefaults();
+    // Runs on the first frame, before the in-game launcher sets a match's switches: this is the real command line.
+    const bool noBugReport = CFG_GetArgOption("/nobugreport", 0u, nullptr);
+    scfa::diag::sCrashReportSending = TELEMETRY_CrashReportSending(telemetry_Enabled, refused, noBugReport);
+    const bool sendsNothing = scfa::diag::sCrashReportSending == scfa::diag::ECrashReportSending::Never;
+    // Crash reports from earlier runs: the ones the player chose to send, or all of them under /telemetry.
+    CRASH_SendPendingReports(TELEMETRY_IsOn(), sendsNothing);
+    // What an earlier run queued was agreed to then (/telemetry, or a crash report's "Send report"), so it goes out
+    // now too, unless this run sends nothing: a report sent while offline isn't lost.
+    if (!sendsNothing && !OutboxFiles(OutboxFolder()).empty()) {
+      CSender::Get().RetryOutbox();
+    }
+    if (sendsNothing && !refused) {
+      scfa::Logf(
+        "Telemetry: started with /nobugreport and without /telemetry, so nothing is sent and no crash report "
+        "is offered for sending"
+      );
+    }
     if (TELEMETRY_IsOn()) {
-      gpg::Logf("Telemetry: on, endpoint %s", telemetry_Endpoint.c_str());
+      scfa::Logf("Telemetry: on, endpoint %s", telemetry_Endpoint.c_str());
       if (TELEMETRY_DumpUploadOn()) {
-        gpg::Logf("Telemetry: dumps go to %s", telemetry_DumpEndpoint.c_str());
-      }
-      if (!OutboxFiles(OutboxFolder()).empty()) {
-        CSender::Get().RetryOutbox();
+        scfa::Logf("Telemetry: dumps go to %s", telemetry_DumpEndpoint.c_str());
       }
     } else {
-      gpg::Logf(
-        "Telemetry: off, nothing is sent (%s)", telemetry_Enabled ? "no endpoint" : "no /telemetry on the command line"
+      scfa::Logf(
+        "Telemetry: off, nothing new is sent (%s)",
+        telemetry_Enabled ? "no endpoint" : "no /telemetry on the command line"
       );
     }
   }
@@ -889,6 +906,22 @@ namespace moho
   )
   {
     CSender::Get().WaitIdle(std::chrono::milliseconds(timeoutMs));
+  }
+
+  scfa::diag::ECrashReportSending TELEMETRY_CrashReportSending(
+    const bool telemetryOn,
+    const bool refused,
+    const bool noBugReport
+  ) noexcept
+  {
+    using scfa::diag::ECrashReportSending;
+    if (refused) {
+      return ECrashReportSending::Never;
+    }
+    if (telemetryOn) {
+      return ECrashReportSending::Automatic;
+    }
+    return noBugReport ? ECrashReportSending::Never : ECrashReportSending::Offer;
   }
 
   bool TELEMETRY_IsOn()
@@ -917,8 +950,9 @@ namespace moho
   {
     const std::string token = telemetry_Token.c_str();
     if (!token.empty()) {
-      for (std::size_t at = text.find(token); at != std::string::npos; at = text.find(token, at + 7u)) {
-        text.replace(at, token.size(), "<token>");
+      const std::string_view mark = scfa::diag::kRedactedValue;
+      for (std::size_t at = text.find(token); at != std::string::npos; at = text.find(token, at + mark.size())) {
+        text.replace(at, token.size(), mark);
       }
     }
     static constexpr const char* kUserFolders[] = {"\\users\\", "/users/", "/home/"};
@@ -964,7 +998,28 @@ namespace moho
     const CTelemetryAttributes& attributes
   )
   {
-    if (!TELEMETRY_IsOn()) {
+    if (TELEMETRY_IsOn()) {
+      TELEMETRY_SendConsented(eventName, severityNumber, severityText, attributes);
+    }
+  }
+
+  void TELEMETRY_SendFileConsented(
+    const std::string& path
+  )
+  {
+    if (!telemetry_Endpoint.empty() && !telemetry_DumpEndpoint.empty()) {
+      CSender::Get().Queue(kFilePrefix + path);
+    }
+  }
+
+  void TELEMETRY_SendConsented(
+    const char* const eventName,
+    const int severityNumber,
+    const char* const severityText,
+    const CTelemetryAttributes& attributes
+  )
+  {
+    if (telemetry_Endpoint.empty()) {
       return;
     }
     const std::string now = std::to_string(NowUnixNano());

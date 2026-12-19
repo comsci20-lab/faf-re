@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
-// The launcher's downloads after the network fails (src/moho/app/ResumableDownload.h): a server on 127.0.0.1 that
+// The launcher's downloads after the network fails (src/update/ResumableDownload.h): a server on 127.0.0.1 that
 // breaks connections off, answers 503, refuses, ignores a Range request or sends another part; a name that doesn't
 // resolve; and a port where nothing listens for a while.
 
@@ -19,7 +19,7 @@
 #include <thread>
 #include <vector>
 
-#include "moho/app/ResumableDownload.h"
+#include "update/ResumableDownload.h"
 #include "online/link/LinkSocket.h"
 #include "platform/Http.h"
 

@@ -1,4 +1,5 @@
-# Engine addition (Android port): the NDK the Android builds are made with.
+# Added in our engine implementation (Android port): the NDK the Android builds
+# are made with.
 #
 # The Android toolchains (android-arm64.cmake, android-x64.cmake, the
 # android-*-release presets) compile the simulation with the NDK's clang

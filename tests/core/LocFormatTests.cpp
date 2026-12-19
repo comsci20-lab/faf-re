@@ -1,8 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // moho::LocFormat (moho/client/Localization.h): the player-name messages' localized text, filled in without printf.
-// The binary passed that text to printf as the format (the lobby's "Lost connection to %s." at 0x007C60CB-0x007C60CE,
-// CMatchLobby::Msgf 0x007C7FC0), so a '%' in a translation read arguments that were never passed.
 
 #include <cstdio>
 #include <string>

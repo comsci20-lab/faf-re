@@ -1,78 +1,60 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/entity/MotorSinkAway.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 #include <cstdint>
 #include <new>
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/entity/Entity.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/misc/StatItem.h"
 #include "moho/misc/Stats.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
 
 namespace
 {
-  // Address: 0x00BD5DB0 (dynamic initializer for the global
-  // `MotorSinkAwaySerializer` singleton, __xc_a-reachable) -- MSVC's own
-  // compiler-generated dynamic initializer for this global runs the real
-  // `gpg::SerSaveLoadHelper<MotorSinkAway>` ctor (self-links into
-  // `sNewHelpers`, binds `mLoadCallback`/`mSaveCallback` to the template's
-  // `Deserialize`/`Serialize`, installs the vtable) and registers the real
-  // destructor (0x00BFD2A0, no recovered mangled name; body confirmed via
-  // raw asm to just call `ResetLinks()`) via `atexit`. Dead zero-xref COMDAT
-  // duplicate ctor: 0x00696CB0. `FUN_006968E0` and `FUN_00696910` are
-  // duplicate-emission twins of this exact unlink/reset lane (same
-  // `ResetLinks()` shape, folded to separate addresses); they have no
-  // distinct source-level body of their own.
   moho::MotorSinkAwaySerializer gMotorSinkAwaySerializer;
   std::int32_t gRecoveredCScrLuaMetatableFactoryMotorSinkAwayIndex = 0;
 
   /**
-   * Address: 0x00696390 (FUN_00696390)
-   *
-   * What it does:
    * Resolves and caches RTTI for one `MotorSinkAway` lane.
    */
-  [[nodiscard]] gpg::RType* CachedMotorSinkAwayType()
+  [[nodiscard]] scfa::RType* CachedMotorSinkAwayType()
   {
     if (!moho::MotorSinkAway::sType) {
-      moho::MotorSinkAway::sType = gpg::LookupRType(typeid(moho::MotorSinkAway));
+      moho::MotorSinkAway::sType = scfa::LookupRType(typeid(moho::MotorSinkAway));
     }
 
-    GPG_ASSERT(moho::MotorSinkAway::sType != nullptr);
+    SCFA_ASSERT(moho::MotorSinkAway::sType != nullptr);
     return moho::MotorSinkAway::sType;
   }
 
-  [[nodiscard]] gpg::RType* CachedMotorType()
+  [[nodiscard]] scfa::RType* CachedMotorType()
   {
     if (!moho::Motor::sType) {
-      moho::Motor::sType = gpg::LookupRType(typeid(moho::Motor));
+      moho::Motor::sType = scfa::LookupRType(typeid(moho::Motor));
     }
 
-    GPG_ASSERT(moho::Motor::sType != nullptr);
+    SCFA_ASSERT(moho::Motor::sType != nullptr);
     return moho::Motor::sType;
   }
 
-  [[nodiscard]] gpg::RType* CachedCScriptObjectType()
+  [[nodiscard]] scfa::RType* CachedCScriptObjectType()
   {
     if (!moho::CScriptObject::sType) {
-      moho::CScriptObject::sType = gpg::LookupRType(typeid(moho::CScriptObject));
+      moho::CScriptObject::sType = scfa::LookupRType(typeid(moho::CScriptObject));
     }
 
-    GPG_ASSERT(moho::CScriptObject::sType != nullptr);
+    SCFA_ASSERT(moho::CScriptObject::sType != nullptr);
     return moho::CScriptObject::sType;
   }
 
-  /**
-   * Address: 0x00696E70 (FUN_00696E70, Lua factory lookup thunk)
-   */
   [[nodiscard]] LuaPlus::LuaObject GetMotorSinkAwayLuaFactoryObject(
     LuaPlus::LuaState* const state
   )
@@ -84,7 +66,7 @@ namespace
 
 namespace moho
 {
-  gpg::RType* MotorSinkAway::sType = nullptr;
+  scfa::RType* MotorSinkAway::sType = nullptr;
   CScrLuaMetatableFactory<MotorSinkAway> CScrLuaMetatableFactory<MotorSinkAway>::sInstance{};
 
   CScrLuaMetatableFactory<MotorSinkAway>& CScrLuaMetatableFactory<MotorSinkAway>::Instance()
@@ -92,9 +74,6 @@ namespace moho
     return sInstance;
   }
 
-  /**
-   * Address: 0x00696FD0 (FUN_00696FD0, Moho::CScrLuaMetatableFactory<Moho::MotorSinkAway>::Create)
-   */
   LuaPlus::LuaObject CScrLuaMetatableFactory<MotorSinkAway>::Create(
     LuaPlus::LuaState* const state
   )
@@ -102,18 +81,12 @@ namespace moho
     return SCR_CreateSimpleMetatable(state);
   }
 
-  /**
-   * Address: 0x00696500 (FUN_00696500, default ctor)
-   */
   MotorSinkAway::MotorSinkAway()
     : Motor()
     , CScriptObject()
     , mSinkDeltaY(0.0f)
   {}
 
-  /**
-   * Address: 0x006963F0 (FUN_006963F0, Lua ctor lane)
-   */
   MotorSinkAway::MotorSinkAway(
     LuaPlus::LuaState* const state,
     const float sinkDeltaY
@@ -128,58 +101,38 @@ namespace moho
     , mSinkDeltaY(sinkDeltaY)
   {}
 
-  /**
-   * Address: 0x00696580 (FUN_00696580, deleting-thunk chain)
-   * Address: 0x006965A0 (FUN_006965A0, non-deleting body)
-   */
   MotorSinkAway::~MotorSinkAway() {}
 
-  /**
-   * Address: 0x006963B0 (FUN_006963B0, Moho::MotorSinkAway::GetClass)
-   */
-  gpg::RType* MotorSinkAway::GetClass() const
+  scfa::RType* MotorSinkAway::GetClass() const
   {
     return CachedMotorSinkAwayType();
   }
 
-  /**
-   * Address: 0x006963D0 (FUN_006963D0, Moho::MotorSinkAway::GetDerivedObjectRef)
-   */
-  gpg::RRef MotorSinkAway::GetDerivedObjectRef()
+  scfa::RRef MotorSinkAway::GetDerivedObjectRef()
   {
-    return gpg::MakeSelfRef(this);
+    return scfa::MakeSelfRef(this);
   }
 
   /**
-   * Address: 0x00696940 (FUN_00696940, Moho::MotorSinkAway::Update)
-   *
-   * What it does:
-   * Sinks the entity by nudging its current transform down `mSinkDeltaY * 0.1`
-   * along Y each tick, preserving orientation and X/Z, then submits it as the
-   * pending transform (used for destroyed units settling under the surface).
+   * Sinks the entity by nudging its current transform down `mSinkDeltaY * 0.1` along Y each tick, preserving
+   * orientation and X/Z.
    */
   void MotorSinkAway::Update(
     Entity* const entity
   )
   {
-    VTransform tran = entity->GetTransformWm3();
+    VTransform tran = entity->GetCurrentTransform();
     tran.pos_.y = (mSinkDeltaY * 0.1f) + tran.pos_.y;
     entity->SetPendingTransform(tran, 1.0f);
   }
 
-  /**
-   * Address: 0x00696600 (FUN_00696600, Moho::MotorSinkAwayTypeInfo::MotorSinkAwayTypeInfo)
-   */
   MotorSinkAwayTypeInfo::MotorSinkAwayTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(MotorSinkAway), this);
+    scfa::PreRegisterRType(typeid(MotorSinkAway), this);
   }
 
   /**
-   * Address: 0x00696700 (FUN_00696700, MotorSinkAwayTypeInfo non-deleting cleanup body)
-   *
-   * What it does:
    * Clears reflected base/field vector lanes for one `MotorSinkAwayTypeInfo`
    * instance while preserving outer storage ownership.
    */
@@ -187,98 +140,72 @@ namespace moho
     MotorSinkAwayTypeInfo* const typeInfo
   ) noexcept
   {
-    gpg::ClearTypeLists(typeInfo);
+    scfa::ClearTypeLists(typeInfo);
   }
 
-  /**
-   * Address: 0x006966A0 (FUN_006966A0, Moho::MotorSinkAwayTypeInfo::dtr)
-   */
   MotorSinkAwayTypeInfo::~MotorSinkAwayTypeInfo()
   {
     DestroyMotorSinkAwayTypeInfoBody(this);
   }
 
-  /**
-   * Address: 0x00696690 (FUN_00696690, Moho::MotorSinkAwayTypeInfo::GetName)
-   */
   const char* MotorSinkAwayTypeInfo::GetName() const
   {
     return "MotorSinkAway";
   }
 
-  /**
-   * Address: 0x00696E90 (FUN_00696E90, Moho::MotorSinkAwayTypeInfo::AddBase_CScriptObject)
-   */
   void MotorSinkAwayTypeInfo::AddBase_CScriptObject(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* const baseType = CachedCScriptObjectType();
-    gpg::AddReflectedBaseType(typeInfo, baseType, gpg::BaseSubobjectOffset<MotorSinkAway, CScriptObject>());
+    scfa::RType* const baseType = CachedCScriptObjectType();
+    scfa::AddReflectedBaseType(typeInfo, baseType, scfa::BaseSubobjectOffset<MotorSinkAway, CScriptObject>());
   }
 
-  /**
-   * Address: 0x00696EF0 (FUN_00696EF0, Moho::MotorSinkAwayTypeInfo::AddBase_Motor)
-   * Address: 0x00696740 (FUN_00696740, add-base thunk lane)
-   */
   void MotorSinkAwayTypeInfo::AddBase_Motor(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* const baseType = CachedMotorType();
-    gpg::AddReflectedBaseType(typeInfo, baseType);
+    scfa::RType* const baseType = CachedMotorType();
+    scfa::AddReflectedBaseType(typeInfo, baseType);
   }
 
-  /**
-   * Address: 0x00696660 (FUN_00696660, Moho::MotorSinkAwayTypeInfo::Init)
-   */
   void MotorSinkAwayTypeInfo::Init()
   {
     size_ = sizeof(MotorSinkAway);
     AddBase_CScriptObject(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_Motor(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00697200 (FUN_00697200, Moho::MotorSinkAway::MemberDeserialize)
-   */
   void MotorSinkAway::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     archive->Read(CachedMotorType(), static_cast<moho::Motor*>(this), nullOwner);
     archive->Read(CachedCScriptObjectType(), static_cast<moho::CScriptObject*>(this), nullOwner);
     archive->ReadFloat(&mSinkDeltaY);
   }
 
-  /**
-   * Address: 0x00697290 (FUN_00697290, Moho::MotorSinkAway::MemberSerialize)
-   */
   void MotorSinkAway::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     archive->Write(CachedMotorType(), static_cast<const moho::Motor*>(this), nullOwner);
     archive->Write(CachedCScriptObjectType(), static_cast<const moho::CScriptObject*>(this), nullOwner);
     archive->WriteFloat(mSinkDeltaY);
   }
 
-  /**
-   * Address: 0x00BD5D50 (FUN_00BD5D50, register_MotorSinkAwayTypeInfo)
-   * Address: 0x00BFD210 (FUN_00BFD210, atexit destructor of the MotorSinkAwayTypeInfo object)
-   */
   void register_MotorSinkAwayTypeInfo()
   {
     static MotorSinkAwayTypeInfo sInstance;
@@ -286,14 +213,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD5DB0 (FUN_00BD5DB0, register_MotorSinkAwaySerializer)
-   *
-   * What it does:
-   * Forces this translation unit's global `MotorSinkAwaySerializer` instance
-   * to link into the reflection bootstrap sequence. See the Doxygen comment
-   * on the declaration (MotorSinkAway.h) and on `gMotorSinkAwaySerializer`
-   * above for why this function's body has no field-setting logic of its
-   * own.
+   * Forces this translation unit's global `MotorSinkAwaySerializer` instance to link into the reflection bootstrap
+   * sequence.
    */
   int register_MotorSinkAwaySerializer()
   {
@@ -301,9 +222,6 @@ namespace moho
     return 0;
   }
 
-  /**
-   * Address: 0x00BD5E00 (FUN_00BD5E00, register_CScrLuaMetatableFactory_MotorSinkAway_Index)
-   */
   int register_CScrLuaMetatableFactory_MotorSinkAway_Index()
   {
     const int index = CScrLuaObjectFactory::AllocateFactoryObjectIndex();
@@ -313,29 +231,20 @@ namespace moho
   }
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
   /**
-   * Address: 0x00697000 (FUN_00697000, gpg::RRef_MotorSinkAway)
-   * Mangled: ?RRef_MotorSinkAway@gpg@@ (per-type reflection-ref builder)
-   *
-   * IDA signature:
-   * gpg::RRef* __cdecl gpg::RRef_MotorSinkAway(gpg::RRef* out, Moho::MotorSinkAway* value);
-   *
-   * What it does:
-   * Builds one typed reflection reference for `moho::MotorSinkAway*`. On the
-   * exact-type fast path returns `{value, sType}`; for a derived object it
-   * resolves the most-derived RType, asserts derivation, and stores
-   * `{value - baseOffset, dynamicType}`.
+   * Builds one typed reflection reference for `moho::MotorSinkAway*`. On the exact-type fast path returns
+   * `{value, sType}`; for a derived object it resolves the most-derived RType, asserts derivation.
    */
-  gpg::RRef* RRef_MotorSinkAway(
-    gpg::RRef* const out,
+  scfa::RRef* RRef_MotorSinkAway(
+    scfa::RRef* const out,
     moho::MotorSinkAway* const value
   )
   {
-    return gpg::WriteDerivedRef(out, value, &CachedMotorSinkAwayType);
+    return scfa::WriteDerivedRef(out, value, &CachedMotorSinkAwayType);
   }
-} // namespace gpg
+} // namespace scfa
 
 namespace
 {
@@ -353,43 +262,29 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_MotorSinkAwayTypeInfo_905beb,
   moho::register_MotorSinkAwayTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * Address: 0x006967F0 (FUN_006967F0)
-   */
   void MotorSinkAway::MemberConstruct(
-    gpg::ReadArchive&,
+    scfa::ReadArchive&,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    result.SetUnowned(gpg::MakeRRef(new MotorSinkAway()), 0u);
+    result.SetUnowned(scfa::MakeRRef(new MotorSinkAway()), 0u);
   }
 
-  /**
-   * `gpg::SerConstructHelper<MotorSinkAway>`, vtable 0x00E292B8.
-   *
-   * Address: 0x00BD5D70 (FUN_00BD5D70 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFD270 (FUN_00BFD270 -- the global's destructor.)
-   * Address: 0x00696750 (FUN_00696750 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x00696C60 (FUN_00696C60 -- `Init`.)
-   * Address: 0x006967E0 (FUN_006967E0 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x00696F50 (FUN_00696F50 -- `Delete`.)
-   */
-  struct MotorSinkAwayConstruct : gpg::SerConstructHelper<MotorSinkAway>
+  struct MotorSinkAwayConstruct : scfa::SerConstructHelper<MotorSinkAway>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B528C -- process-global `MotorSinkAwayConstruct` singleton.
   moho::MotorSinkAwayConstruct gMotorSinkAwayConstruct;
 } // namespace

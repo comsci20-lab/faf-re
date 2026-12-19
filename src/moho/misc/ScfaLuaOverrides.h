@@ -12,7 +12,7 @@ namespace moho
   class CVFSImpl;
 
   /**
-   * Engine addition, not in the shipped binary: FAF UI Lua that scfa-re ships before FAF releases it.
+   * Added in our engine implementation: FAF UI Lua that scfa-re ships before FAF releases it.
    *
    * `scfa-lua.nx2` next to the executable (data/fa-lua in the repository, written by
    * tools/fa-lua/refresh.py) holds whole replacements for FAF files and a manifest.txt that pairs
@@ -46,10 +46,8 @@ namespace moho
   [[nodiscard]] std::string SCFALUA_DigestHex(const void* data, std::size_t size);
 
   /**
-   * Mounts `<executableDirectory>/scfa-lua.nx2` when it is there and installs, on `vfs`, every
-   * replacement whose FAF file matches its digest, logging each file used and each one skipped.
-   * `vfs` is a file system just built from the init file's mount table that no other thread
-   * reads yet.
+   * Mounts `<executableDirectory>/scfa-lua.nx2` when it is there and installs, on `vfs`, every replacement whose FAF
+   * file matches its digest, logging each file used and each one skipped.
    */
   void SCFALUA_Apply(CVFSImpl& vfs, const std::filesystem::path& executableDirectory);
 } // namespace moho

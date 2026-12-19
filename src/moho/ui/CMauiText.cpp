@@ -33,7 +33,7 @@ namespace
     "or nil when it is refused";
 
   /**
-   * Engine addition: a text control's draw scale, beside it because the class's layout is the binary's. Only
+   * Added in our engine implementation: a text control's draw scale. Only
    * controls with a scale are here, so the rest pay one load per draw.
    */
   struct STextScale
@@ -48,12 +48,9 @@ namespace
 
 } // namespace
 
-gpg::RType* moho::CMauiText::sType = nullptr;
+scfa::RType* moho::CMauiText::sType = nullptr;
 
 /**
- * Address: 0x007A3340 (FUN_007A3340, cfunc_InternalCreateText)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_InternalCreateTextL`.
  */
 int moho::cfunc_InternalCreateText(
@@ -64,9 +61,6 @@ int moho::cfunc_InternalCreateText(
 }
 
 /**
- * Address: 0x007A3360 (FUN_007A3360, func_InternalCreateText_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateText(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateText_LuaFuncDef()
@@ -83,9 +77,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateText_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A33C0 (FUN_007A33C0, cfunc_InternalCreateTextL)
- *
- * What it does:
  * Reads `(luaobj,parent)`, constructs one `CMauiText`, dispatches `OnInit`,
  * and pushes the created control object.
  */
@@ -99,7 +90,6 @@ int moho::cfunc_InternalCreateTextL(
   CMauiControl* const parentControl = SCR_FromLua_CMauiControl(parentObject, state);
 
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
-  // Binary: `operator new(0x194)`.
   auto* const text = AllocateZeroedUiObject<CMauiText>(0x194u);
   new (text) CMauiText(&luaObject, parentControl);
   text->DoInit();
@@ -108,9 +98,6 @@ int moho::cfunc_InternalCreateTextL(
 }
 
 /**
- * Address: 0x007A2BE0 (FUN_007A2BE0, Moho::CMauiText::CMauiText)
- *
- * What it does:
  * Constructs one text control from Lua object + parent lanes and initializes
  * text/font/lazy-var runtime fields.
  */
@@ -139,31 +126,18 @@ moho::CMauiText::CMauiText(
 }
 
 /**
- * Address: 0x007A2D60 (FUN_007A2D60, Moho::CMauiText::~CMauiText)
- * Deleting dtor: 0x007A2D40 (FUN_007A2D40, Moho::CMauiText::dtr)
- *
- * IDA signature:
- * _DWORD *__stdcall sub_7A2D60(CMauiText *this);
- *
- * What it does:
- * Destroys the four lazy-var LuaObject lanes (external-leading, descent,
- * ascent, text-advance), tidies the cached text string, releases the
- * intrusive font reference, then falls through to the base CMauiControl
- * destructor.
+ * Destroys the four lazy-var LuaObject lanes (external-leading, descent, ascent, text-advance), tidies the cached text
+ * string, releases the intrusive font reference, then falls through to the base CMauiControl destructor.
  */
 moho::CMauiText::~CMauiText()
 {
-  // The binary drops the font last, after the lazy vars and the string, which
-  // is where a smart-pointer member at +0x11C would put it. `mFont` is a raw
-  // pointer here, so the release runs from the body, ahead of them.
+  // `mFont` is a raw pointer here, so the release runs from the body, ahead of
+  // them.
   ReleaseIntrusiveFont(mFont);
   sTextScales.erase(this);
 }
 
 /**
- * Address: 0x007A2EA0 (FUN_007A2EA0, Moho::CMauiText::SetNewFont)
- *
- * What it does:
  * Rebinds text font lane and refreshes cached text/font metric lazy-vars.
  */
 void moho::CMauiText::SetNewFont(
@@ -187,9 +161,6 @@ void moho::CMauiText::SetNewFont(
 }
 
 /**
- * Address: 0x007A2FA0 (FUN_007A2FA0, Moho::CMauiText::SetText)
- *
- * What it does:
  * Stores one new text lane and refreshes cached text-advance width when a
  * font is bound.
  */
@@ -207,36 +178,20 @@ void moho::CMauiText::SetText(
 }
 
 /**
- * Address: 0x007A2E40 (FUN_007A2E40, Moho::CMauiText::Dump)
- *
- * What it does:
  * Logs this text control label, color lane, and current text payload.
  */
 void moho::CMauiText::Dump()
 {
   CMauiControl::Dump();
 
-  gpg::Logf("CMauiText");
-  gpg::Logf("Color = %#08X", mColor);
-  gpg::Logf("Text = %s", mText.c_str());
+  scfa::Logf("CMauiText");
+  scfa::Logf("Color = %#08X", mColor);
+  scfa::Logf("Text = %s", mText.c_str());
 }
 
 /**
- * Address: 0x007A3040 (FUN_007A3040, Moho::CMauiText::Draw)
- *
- * IDA signature:
- * Wm3::Vector3f* __thiscall Moho::CMauiText::Draw(
- *   CMauiText* this, CD3DPrimBatcher* primBatcher, int drawMask);
- *
- * What it does:
- * Renders this text control's string. Horizontal origin is centered (and
- * back-shifted by half the measured advance) when mCenteredHorizontally is set,
- * otherwise the left edge. Baseline Y is vertically centered when
- * mCenteredVertically is set, otherwise ascent below the top edge. An optional
- * (+1,+1) drop shadow is drawn first, then the main run whose alpha byte is
- * derived from mAlpha. maxAdvance clips to the control width when mClipToWidth
- * is set, otherwise a quiet-NaN "no clip" sentinel is passed. Occupies the
- * CMauiControl::DoRender vtable slot; drawMask is unused.
+ * Renders this text control's string. Horizontal origin is centered (and back-shifted by half the measured advance)
+ * when mCenteredHorizontally is set, otherwise the left edge.
  */
 void moho::CMauiText::DoRender(
   CD3DPrimBatcher* const primBatcher,
@@ -252,8 +207,8 @@ void moho::CMauiText::DoRender(
 
   const char* const text = mText.c_str();
 
-  // Engine addition (issue #304): a mod's font gets its own metrics when its atlas arrives, after Lua laid out
-  // this control with the default font's, so the values Lua reads catch up here.
+  // Added in our engine implementation (issue #304): a mod's font gets its own metrics when its atlas arrives,
+  // after Lua laid out this control with the default font's, so the values Lua reads catch up here.
   if (font->IsModFont()) {
     const float advance = font->GetAdvance(text, 0);
     if (
@@ -285,7 +240,8 @@ void moho::CMauiText::DoRender(
     baselineY = font->mAscent + top;
   }
 
-  // Engine addition: `SetTextScale`. The text grows around its pivot in the control, without touching the layout.
+  // Added in our engine implementation: `SetTextScale`. The text grows around its pivot in the control, without
+  // touching the layout.
   float textScale = 1.0f;
   float pivotX = 0.0f;
   float pivotY = 0.0f;
@@ -305,34 +261,29 @@ void moho::CMauiText::DoRender(
     }
   }
 
-  const Wm3::Vector3f xAxis{textScale, 0.0f, 0.0f};
-  const Wm3::Vector3f yAxis{0.0f, -textScale, 0.0f};
+  const moho::math::Vector3f xAxis{textScale, 0.0f, 0.0f};
+  const moho::math::Vector3f yAxis{0.0f, -textScale, 0.0f};
 
   // Optional drop shadow, offset by (+1, +1).
   if (mDropShadow) {
     const std::uint32_t shadowColor = this->AdjustARGBAlpha(mColor & 0xFF000000u);
-    const float shadowMaxAdvance = mClipToWidth ? CScriptLazyVar_float::GetValue(&mWidthLV) : gpg::NaN;
-    const Wm3::Vector3f shadowOrigin{originX + textScale, baselineY + textScale, 0.0f};
+    const float shadowMaxAdvance = mClipToWidth ? CScriptLazyVar_float::GetValue(&mWidthLV) : scfa::NaN;
+    const moho::math::Vector3f shadowOrigin{originX + textScale, baselineY + textScale, 0.0f};
     (void)font->Render(text, primBatcher, shadowOrigin, xAxis, yAxis, shadowColor, 1.0f, shadowMaxAdvance);
   }
 
   // Main text run.
-  const float maxAdvance = mClipToWidth ? CScriptLazyVar_float::GetValue(&mWidthLV) : gpg::NaN;
+  const float maxAdvance = mClipToWidth ? CScriptLazyVar_float::GetValue(&mWidthLV) : scfa::NaN;
 
-  // Alpha byte derived from mAlpha exactly as the binary does: negate-scale,
-  // truncate toward zero, then subtract the shifted magnitude.
   const float alphaScaled = mAlpha * -255.0f;
   const std::uint32_t alphaMagnitude = static_cast<std::uint32_t>(static_cast<std::int64_t>(alphaScaled));
   const std::uint32_t color = (mColor & 0x00FFFFFFu) - (alphaMagnitude << 24);
 
-  const Wm3::Vector3f origin{originX, baselineY, 0.0f};
+  const moho::math::Vector3f origin{originX, baselineY, 0.0f};
   (void)font->Render(text, primBatcher, origin, xAxis, yAxis, color, 1.0f, maxAdvance);
 }
 
 /**
- * Address: 0x007A34F0 (FUN_007A34F0, cfunc_CMauiTextSetNewFont)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiTextSetNewFontL`.
  */
 int moho::cfunc_CMauiTextSetNewFont(
@@ -343,9 +294,6 @@ int moho::cfunc_CMauiTextSetNewFont(
 }
 
 /**
- * Address: 0x007A3510 (FUN_007A3510, func_CMauiTextSetNewFont_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiText:SetNewFont(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextSetNewFont_LuaFuncDef()
@@ -362,9 +310,6 @@ moho::CScrLuaInitForm* moho::func_CMauiTextSetNewFont_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A3570 (FUN_007A3570, cfunc_CMauiTextSetNewFontL)
- *
- * What it does:
  * Reads one `CMauiText` plus `(family, pointsize)`, creates one font, and
  * applies it to text runtime lanes.
  */
@@ -402,9 +347,6 @@ int moho::cfunc_CMauiTextSetNewFontL(
 }
 
 /**
- * Address: 0x007A3710 (FUN_007A3710, cfunc_CMauiTextSetText)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiTextSetTextL`.
  */
 int moho::cfunc_CMauiTextSetText(
@@ -415,9 +357,6 @@ int moho::cfunc_CMauiTextSetText(
 }
 
 /**
- * Address: 0x007A3730 (FUN_007A3730, func_CMauiTextSetText_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiText:SetText(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextSetText_LuaFuncDef()
@@ -434,9 +373,6 @@ moho::CScrLuaInitForm* moho::func_CMauiTextSetText_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A3790 (FUN_007A3790, cfunc_CMauiTextSetTextL)
- *
- * What it does:
  * Reads one `CMauiText` plus text string and updates control text and cached
  * text advance.
  */
@@ -462,9 +398,6 @@ int moho::cfunc_CMauiTextSetTextL(
 }
 
 /**
- * Address: 0x007A3880 (FUN_007A3880, cfunc_CMauiTextGetText)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiTextGetTextL`.
  */
 int moho::cfunc_CMauiTextGetText(
@@ -475,9 +408,6 @@ int moho::cfunc_CMauiTextGetText(
 }
 
 /**
- * Address: 0x007A38A0 (FUN_007A38A0, func_CMauiTextGetText_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiText:GetText()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextGetText_LuaFuncDef()
@@ -494,9 +424,6 @@ moho::CScrLuaInitForm* moho::func_CMauiTextGetText_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A3900 (FUN_007A3900, cfunc_CMauiTextGetTextL)
- *
- * What it does:
  * Reads one `CMauiText` and returns its current text lane.
  */
 int moho::cfunc_CMauiTextGetTextL(
@@ -513,9 +440,6 @@ int moho::cfunc_CMauiTextGetTextL(
 }
 
 /**
- * Address: 0x007A39F0 (FUN_007A39F0, cfunc_CMauiTextSetNewColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiTextSetNewColorL`.
  */
 int moho::cfunc_CMauiTextSetNewColor(
@@ -526,9 +450,6 @@ int moho::cfunc_CMauiTextSetNewColor(
 }
 
 /**
- * Address: 0x007A3A10 (FUN_007A3A10, func_CMauiTextSetNewColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiText:SetNewColor(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextSetNewColor_LuaFuncDef()
@@ -545,9 +466,6 @@ moho::CScrLuaInitForm* moho::func_CMauiTextSetNewColor_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A3A70 (FUN_007A3A70, cfunc_CMauiTextSetNewColorL)
- *
- * What it does:
  * Reads one `CMauiText` plus color arg and updates text color lane.
  */
 int moho::cfunc_CMauiTextSetNewColorL(
@@ -566,9 +484,6 @@ int moho::cfunc_CMauiTextSetNewColorL(
 }
 
 /**
- * Address: 0x007A3B60 (FUN_007A3B60, cfunc_CMauiTextSetDropShadow)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiTextSetDropShadowL`.
  */
@@ -580,9 +495,6 @@ int moho::cfunc_CMauiTextSetDropShadow(
 }
 
 /**
- * Address: 0x007A3B80 (FUN_007A3B80, func_CMauiTextSetDropShadow_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiText:SetDropShadow(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextSetDropShadow_LuaFuncDef()
@@ -599,9 +511,6 @@ moho::CScrLuaInitForm* moho::func_CMauiTextSetDropShadow_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A3BE0 (FUN_007A3BE0, cfunc_CMauiTextSetDropShadowL)
- *
- * What it does:
  * Reads one `CMauiText` plus bool and updates drop-shadow lane.
  */
 int moho::cfunc_CMauiTextSetDropShadowL(
@@ -620,9 +529,6 @@ int moho::cfunc_CMauiTextSetDropShadowL(
 }
 
 /**
- * Address: 0x007A3CB0 (FUN_007A3CB0, cfunc_CMauiTextSetCenteredHorizontally)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiTextSetCenteredHorizontallyL`.
  */
@@ -634,9 +540,6 @@ int moho::cfunc_CMauiTextSetCenteredHorizontally(
 }
 
 /**
- * Address: 0x007A3CD0 (FUN_007A3CD0, func_CMauiTextSetCenteredHorizontally_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiText:SetCenteredHorizontally(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextSetCenteredHorizontally_LuaFuncDef()
@@ -653,9 +556,6 @@ moho::CScrLuaInitForm* moho::func_CMauiTextSetCenteredHorizontally_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A3D30 (FUN_007A3D30, cfunc_CMauiTextSetCenteredHorizontallyL)
- *
- * What it does:
  * Reads one `CMauiText` plus bool and updates horizontal-centering lane.
  */
 int moho::cfunc_CMauiTextSetCenteredHorizontallyL(
@@ -674,9 +574,6 @@ int moho::cfunc_CMauiTextSetCenteredHorizontallyL(
 }
 
 /**
- * Address: 0x007A3E00 (FUN_007A3E00, cfunc_CMauiTextSetCenteredVertically)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiTextSetCenteredVerticallyL`.
  */
@@ -688,9 +585,6 @@ int moho::cfunc_CMauiTextSetCenteredVertically(
 }
 
 /**
- * Address: 0x007A3E20 (FUN_007A3E20, func_CMauiTextSetCenteredVertically_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiText:SetCenteredVertically(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextSetCenteredVertically_LuaFuncDef()
@@ -707,9 +601,6 @@ moho::CScrLuaInitForm* moho::func_CMauiTextSetCenteredVertically_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A3E80 (FUN_007A3E80, cfunc_CMauiTextSetCenteredVerticallyL)
- *
- * What it does:
  * Reads one `CMauiText` plus bool and updates vertical-centering lane.
  */
 int moho::cfunc_CMauiTextSetCenteredVerticallyL(
@@ -728,9 +619,6 @@ int moho::cfunc_CMauiTextSetCenteredVerticallyL(
 }
 
 /**
- * Address: 0x007A3F50 (FUN_007A3F50, cfunc_CMauiTextGetStringAdvance)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiTextGetStringAdvanceL`.
  */
@@ -742,9 +630,6 @@ int moho::cfunc_CMauiTextGetStringAdvance(
 }
 
 /**
- * Address: 0x007A3F70 (FUN_007A3F70, func_CMauiTextGetStringAdvance_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiText:GetStringAdvance(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextGetStringAdvance_LuaFuncDef()
@@ -761,9 +646,6 @@ moho::CScrLuaInitForm* moho::func_CMauiTextGetStringAdvance_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A3FD0 (FUN_007A3FD0, cfunc_CMauiTextCMauiTextL)
- *
- * What it does:
  * Reads one `CMauiText` plus string arg and returns measured text advance
  * from the text-control font lane.
  */
@@ -790,9 +672,6 @@ int moho::cfunc_CMauiTextGetStringAdvanceL(
 }
 
 /**
- * Address: 0x007A40E0 (FUN_007A40E0, cfunc_CMauiTextSetNewClipToWidth)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiTextSetNewClipToWidthL`.
  */
@@ -804,9 +683,6 @@ int moho::cfunc_CMauiTextSetNewClipToWidth(
 }
 
 /**
- * Address: 0x007A4100 (FUN_007A4100, func_CMauiTextSetNewClipToWidth_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiText:SetNewClipToWidth(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextSetNewClipToWidth_LuaFuncDef()
@@ -823,9 +699,6 @@ moho::CScrLuaInitForm* moho::func_CMauiTextSetNewClipToWidth_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A4160 (FUN_007A4160, cfunc_CMauiTextSetNewClipToWidthL)
- *
- * What it does:
  * Reads one `CMauiText` plus bool and updates clip-to-width lane.
  */
 int moho::cfunc_CMauiTextSetNewClipToWidthL(
@@ -851,8 +724,8 @@ int moho::cfunc_CMauiTextSetTextScale(
 }
 
 /**
- * Engine addition: `Text:SetTextScale(scale[, pivotX, pivotY])`. A mod on the shipped game checks that the method
- * exists. Costs no new font, unlike calling SetFont with each size, so it can change every frame.
+ * Added in our engine implementation: `Text:SetTextScale(scale[, pivotX, pivotY])`. A mod on the shipped game checks
+ * that the method exists. Costs no new font, unlike calling SetFont with each size, so it can change every frame.
  */
 moho::CScrLuaInitForm* moho::func_CMauiTextSetTextScale_LuaFuncDef()
 {
@@ -945,8 +818,8 @@ int moho::cfunc_LoadFont(
 }
 
 /**
- * Engine addition (issue #304): `LoadFont(path)`. In the user Lua state only, never the sim's. Docs for mod authors
- * are in docs/MOD_FONTS.md.
+ * Added in our engine implementation (issue #304): `LoadFont(path)`. In the user Lua state only, never the sim's.
+ * Docs for mod authors are in docs/MOD_FONTS.md.
  */
 moho::CScrLuaInitForm* moho::func_LoadFont_LuaFuncDef()
 {
@@ -970,9 +843,9 @@ int moho::cfunc_LoadFontL(
 
   std::string family;
   if (!ren_ModFonts) {
-    gpg::Warnf("MSDF: mod font %s refused: ren_ModFonts is off", path);
+    scfa::Warnf("MSDF: mod font %s refused: ren_ModFonts is off", path);
   } else if (auto allowed = MSDF_IsAllowedModFontPath(path); !allowed) {
-    gpg::Warnf("MSDF: mod font %s refused: %s", path, allowed.error().c_str());
+    scfa::Warnf("MSDF: mod font %s refused: %s", path, allowed.error().c_str());
   } else {
     FILE_EnsureWaitHandleSet();
     FWaitHandleSet* const waitHandleSet = FILE_GetWaitHandleSet();
@@ -982,13 +855,13 @@ int moho::cfunc_LoadFontL(
       (void)waitHandleSet->mHandle->FindFile(&mountedPath, path, &info);
     }
     if (mountedPath.empty()) {
-      gpg::Warnf("MSDF: mod font %s refused: no such file", path);
+      scfa::Warnf("MSDF: mod font %s refused: no such file", path);
     } else if (info.mFileSize > kMsdfMaxFontBytes) {
-      gpg::Warnf("MSDF: mod font %s refused: the file is over the size limit", path);
+      scfa::Warnf("MSDF: mod font %s refused: the file is over the size limit", path);
     } else {
-      gpg::MemBuffer<char> fontBytes = DISK_ReadFile(mountedPath.c_str());
+      scfa::MemBuffer<char> fontBytes = DISK_ReadFile(mountedPath.c_str());
       if (fontBytes.mBegin == nullptr) {
-        gpg::Warnf("MSDF: mod font %s refused: it can't be read", path);
+        scfa::Warnf("MSDF: mod font %s refused: it can't be read", path);
       } else {
         family =
           MSDF_RegisterModFont(path, fontBytes.mBegin, static_cast<std::size_t>(fontBytes.mEnd - fontBytes.mBegin));
@@ -1005,27 +878,21 @@ int moho::cfunc_LoadFontL(
 }
 
 /**
- * Address: 0x007A29D0 (FUN_007A29D0, Moho::CMauiText::GetClass)
- *
- * What it does:
  * Returns the cached reflection descriptor for `CMauiText`, resolved via
  * RTTI on first use.
  */
-gpg::RType* moho::CMauiText::GetClass() const
+scfa::RType* moho::CMauiText::GetClass() const
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CMauiText));
+    sType = scfa::LookupRType(typeid(CMauiText));
   }
   return sType;
 }
 
 /**
- * Address: 0x007A29F0 (FUN_007A29F0, Moho::CMauiText::GetDerivedObjectRef)
- *
- * What it does:
  * Packs `{this, GetClass()}` as a reflection reference handle.
  */
-gpg::RRef moho::CMauiText::GetDerivedObjectRef()
+scfa::RRef moho::CMauiText::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }

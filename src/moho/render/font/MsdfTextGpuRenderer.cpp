@@ -1,19 +1,20 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the shipped binary (see MsdfTextGpuRenderer.h).
+// Added in our engine implementation (see MsdfTextGpuRenderer.h).
 
 #include "moho/render/font/MsdfTextGpuRenderer.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 
 #include <algorithm>
 #include <cstring>
+#include <string>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/Effect.hpp"
-#include "gpg/gal/EffectTechnique.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/Texture.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/Effect.hpp"
+#include "scfa/gal/EffectTechnique.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/Texture.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/GpuPathSettings.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -47,17 +48,22 @@ namespace moho
     // overwritten until the ring comes around. 6 MB; a screen of interface is a few thousand quads.
     constexpr std::uint32_t kBufferQuads = 65536u;
     constexpr std::size_t kMaxPendingQuads = 16384u;
+    // Shapes ride a ring of their own.
+    constexpr std::uint32_t kBufferShapes = 16384u; // 160 bytes each: 2.5 MB
+    constexpr std::size_t kMaxPendingShapes = 4096u;
     constexpr const char* kUiTechnique = "TAlphaBlendLinearSampleNoDepth";
 
     // TAlphaBlendLinearSampleNoDepth's pass: src-alpha/inv-src-alpha into RGB, no depth, no culling and
     // D3D9's alpha test.
+    // Follows UiShape.h's kUiShapeHlsl, which declares UiShape and UiShapeShade.
     constexpr char kMsdfTextShaderSource[] = R"hlsl(
 cbuffer MsdfTextConstants : register(b0)
 {
     row_major float4x4 Composite; // CD3DPrimBatcher's view * projection
     float AlphaMultiplier;        // the batcher's alpha multiplier
     uint FirstInstance;           // where this draw's quads start: SV_InstanceID doesn't count a start offset
-    float2 Unused;
+    uint FirstShape;              // where this draw's shapes start in the shape buffer
+    float Unused;
 };
 
 struct QuadInstance
@@ -69,10 +75,12 @@ struct QuadInstance
     uint color[4]; // ARGB
     float z;
     float pixelRange; // screen pixels covered by the distance range; 0 for an image quad
-    float2 unused;
+    uint kind;        // 0 image or glyph, 1 vector shape
+    uint shape;       // the shape's place among this draw's shapes
 };
 
 StructuredBuffer<QuadInstance> Instances : register(t0);
+StructuredBuffer<UiShape> Shapes : register(t1);
 Texture2D MsdfPage : register(t4);
 Texture2D ImageAtlas : register(t5);
 SamplerState LinearSampler : register(s0);
@@ -83,6 +91,8 @@ struct QuadVertex
     float4 color : COLOR0;
     float2 uv : TEXCOORD0;
     float pixelRange : TEXCOORD1;
+    nointerpolation uint kind : TEXCOORD2;
+    nointerpolation uint shape : TEXCOORD3;
 };
 
 QuadVertex MsdfTextVS(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID)
@@ -99,6 +109,8 @@ QuadVertex MsdfTextVS(uint vertexId : SV_VertexID, uint instanceId : SV_Instance
     output.color = float4((color >> 16) & 255, (color >> 8) & 255, color & 255, color >> 24) / 255.0;
     output.uv = float2(quad.u[corner], quad.v[corner]);
     output.pixelRange = quad.pixelRange;
+    output.kind = quad.kind;
+    output.shape = quad.shape;
     return output;
 }
 
@@ -107,8 +119,15 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
     float4 image = ImageAtlas.Sample(LinearSampler, input.uv);
     float3 field = MsdfPage.Sample(LinearSampler, input.uv).rgb;
     float median = max(min(field.r, field.g), min(max(field.r, field.g), field.b));
+    // A shape's uv is its local pixels; outside the branch, as derivatives need every pixel of the quad.
+    float2 footprint = fwidth(input.uv);
     float4 color = input.color;
-    if (input.pixelRange > 0.0)
+    if (input.kind == 1u)
+    {
+        float aa = max(length(footprint) * 0.70710678, 0.0001);
+        color *= UiShapeShade(Shapes[input.shape + FirstShape], input.uv, aa);
+    }
+    else if (input.pixelRange > 0.0)
     {
         color.a *= saturate(input.pixelRange * (median - 0.5) + 0.5);
     }
@@ -131,11 +150,12 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
       VMatrix4 composite;
       float alphaMultiplier;
       std::uint32_t firstInstance;
-      float unused[2];
+      std::uint32_t firstShape;
+      float unused;
     };
     static_assert(sizeof(DrawConstants) % 16 == 0, "constant blocks are whole float4s");
 
-    gpg::gal::Device* sDeviceOfResources = nullptr;
+    scfa::gal::Device* sDeviceOfResources = nullptr;
   } // namespace
 
   MsdfTextGpuRenderer& MsdfTextGpuRenderer::Get()
@@ -146,10 +166,10 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
 
   bool MsdfTextGpuRenderer::IsActive()
   {
-    if (!GpuPathEnabled(ren_GpuText, gpg::gal::kGpuPathMsdfText, gpg::gal::kGpuFeatureVertexPulling)) {
+    if (!GpuPathEnabled(ren_GpuText, scfa::gal::kGpuPathMsdfText, scfa::gal::kGpuFeatureVertexPulling)) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
@@ -161,30 +181,37 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
     if (!mInitialized) {
       mInitialized = true;
       sDeviceOfResources = device;
-      if ((device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0u) {
-        gpg::gal::GpuProgramDesc desc{};
+      if ((device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0u) {
+        static const std::string source = std::string(kUiShapeHlsl) + kMsdfTextShaderSource;
+        scfa::gal::GpuProgramDesc desc{};
         desc.name = "MsdfText";
-        desc.source = kMsdfTextShaderSource;
-        desc.sourceBytes = sizeof(kMsdfTextShaderSource) - 1u;
+        desc.source = source.c_str();
+        desc.sourceBytes = source.size();
         desc.vertexEntry = "MsdfTextVS";
         desc.pixelEntry = "MsdfTextPS";
-        desc.blend = gpg::gal::GpuBlend::AlphaBlend;
+        desc.blend = scfa::gal::GpuBlend::AlphaBlend;
         desc.colorWriteMask = 0x07u;
         desc.depthTest = false;
         desc.depthWrite = false;
         desc.cullBackFaces = false;
-        desc.sampler = gpg::gal::GpuSampler::LinearClamp;
+        desc.sampler = scfa::gal::GpuSampler::LinearClamp;
         mProgram = device->CreateGpuProgram(desc);
 
-        gpg::gal::GpuBufferDesc bufferDesc{};
+        scfa::gal::GpuBufferDesc bufferDesc{};
         bufferDesc.name = "MsdfUiQuads";
         bufferDesc.stride = sizeof(MsdfUiQuad);
         bufferDesc.capacity = kBufferQuads;
         mBuffer = device->CreateGpuBuffer(bufferDesc);
+
+        scfa::gal::GpuBufferDesc shapeDesc{};
+        shapeDesc.name = "UiShapes";
+        shapeDesc.stride = sizeof(UiShapeGpu);
+        shapeDesc.capacity = kBufferShapes;
+        mShapeBuffer = device->CreateGpuBuffer(shapeDesc);
       }
-      mSupported = mProgram != nullptr && mBuffer != nullptr;
+      mSupported = mProgram != nullptr && mBuffer != nullptr && mShapeBuffer != nullptr;
       if (mSupported) {
-        gpg::Logf("MSDF text: GPU-instanced path (ren_GpuText)");
+        scfa::Logf("MSDF text: GPU-instanced path (ren_GpuText)");
       }
     }
     return mSupported;
@@ -265,18 +292,7 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
     if (topLeft.mZ != topRight.mZ || topLeft.mZ != bottomRight.mZ || topLeft.mZ != bottomLeft.mZ) {
       return false;
     }
-    CD3DDevice* const device = D3D_GetDevice();
-    CD3DEffect* const effect = device != nullptr ? device->GetCurEffect() : nullptr;
-    if (effect == nullptr) {
-      return false;
-    }
-    if (mCheckedTechnique.get() != effect->mCurrentTechnique.get()) {
-      mCheckedTechnique = effect->mCurrentTechnique;
-      mCheckedTechniqueAllowsQuads = mCheckedTechnique && IsActive() &&
-        std::strcmp(effect->mName.c_str(), "primbatcher") == 0 &&
-        std::strcmp(mCheckedTechnique->GetName()->c_str(), kUiTechnique) == 0;
-    }
-    if (!mCheckedTechniqueAllowsQuads) {
+    if (!TechniqueAllowsQuads()) {
       return false;
     }
 
@@ -296,6 +312,58 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
     return true;
   }
 
+  bool MsdfTextGpuRenderer::TechniqueAllowsQuads()
+  {
+    CD3DDevice* const device = D3D_GetDevice();
+    CD3DEffect* const effect = device != nullptr ? device->GetCurEffect() : nullptr;
+    if (effect == nullptr) {
+      return false;
+    }
+    if (mCheckedTechnique.get() != effect->mCurrentTechnique.get()) {
+      mCheckedTechnique = effect->mCurrentTechnique;
+      mCheckedTechniqueAllowsQuads = mCheckedTechnique && IsActive() &&
+        std::strcmp(effect->mName.c_str(), "primbatcher") == 0 &&
+        std::strcmp(mCheckedTechnique->GetName()->c_str(), kUiTechnique) == 0;
+    }
+    return mCheckedTechniqueAllowsQuads;
+  }
+
+  bool MsdfTextGpuRenderer::QueueShape(
+    CD3DPrimBatcher& batcher,
+    const UiShapeQuad& shape,
+    const std::uint32_t color
+  )
+  {
+    if (!IsActive() || !TechniqueAllowsQuads()) {
+      return false;
+    }
+    // Quads in the batcher came first, and its Flush draws the pending list before them.
+    if (!batcher.mVertices.empty()) {
+      batcher.Flush();
+    }
+    if (mPending.size() >= kMaxPendingQuads || mPendingShapes.size() >= kMaxPendingShapes) {
+      SCFA_PROFILE_COUNT("msdf.flush.cap", 1);
+      Flush();
+    }
+    PrepareFor(batcher);
+
+    MsdfUiQuad quad;
+    const float xs[4] = {shape.mLeft, shape.mRight, shape.mRight, shape.mLeft};
+    const float ys[4] = {shape.mTop, shape.mTop, shape.mBottom, shape.mBottom};
+    for (int corner = 0; corner < 4; ++corner) {
+      quad.mX[corner] = xs[corner];
+      quad.mY[corner] = ys[corner];
+      quad.mU[corner] = xs[corner] - shape.mLeft;
+      quad.mV[corner] = ys[corner] - shape.mTop;
+      quad.mColor[corner] = color;
+    }
+    quad.mKind = 1u;
+    quad.mShape = static_cast<std::uint32_t>(mPendingShapes.size());
+    mPendingShapes.push_back(shape.mShape);
+    Push(quad);
+    return true;
+  }
+
   void MsdfTextGpuRenderer::Flush()
   {
     gMsdfTextPending = false;
@@ -304,13 +372,21 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
     }
     const auto count = static_cast<std::uint32_t>(mPending.size());
     // SCFA_GPU_PROFILE: one instanced draw and its quads.
-    gpg::gal::CpuProfileScope profileFlush("MsdfFlush");
+    scfa::gal::CpuProfileScope profileFlush("MsdfFlush");
     SCFA_PROFILE_COUNT("msdf.quads", count);
     if (mNextQuad + count > kBufferQuads) {
       mNextQuad = 0u;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     device->UpdateGpuBuffer(*mBuffer, mNextQuad, count, mPending.data());
+    const auto shapeCount = static_cast<std::uint32_t>(mPendingShapes.size());
+    if (shapeCount != 0u) {
+      SCFA_PROFILE_COUNT("ui.shapes", shapeCount);
+      if (mNextShape + shapeCount > kBufferShapes) {
+        mNextShape = 0u;
+      }
+      device->UpdateGpuBuffer(*mShapeBuffer, mNextShape, shapeCount, mPendingShapes.data());
+    }
 
     // The prim batcher's atlas, with what was added to it since its last upload.
     ID3DTextureSheet::TextureHandle imageAtlas;
@@ -325,12 +401,14 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
     constants.composite = mComposite;
     constants.alphaMultiplier = mAlphaMultiplier;
     constants.firstInstance = mNextQuad;
+    constants.firstShape = mNextShape;
 
-    gpg::gal::GpuDrawCall call{};
+    scfa::gal::GpuDrawCall call{};
     call.program = mProgram.get();
     call.bindings.constants = &constants;
     call.bindings.constantBytes = sizeof(constants);
     call.bindings.readBuffers[0] = mBuffer.get();
+    call.bindings.readBuffers[1] = mShapeBuffer.get();
     // Both slots hold something: a frame can have no text yet, or no image yet.
     call.bindings.textures[0] = mPage ? mPage.get() : imageAtlas.get();
     call.bindings.textures[1] = imageAtlas ? imageAtlas.get() : mPage.get();
@@ -339,7 +417,9 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
     device->DrawGpuProgram(call);
 
     mNextQuad += count;
+    mNextShape += shapeCount;
     mPending.clear();
+    mPendingShapes.clear();
   }
 
   void MSDF_FlushPendingTextSlow()

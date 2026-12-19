@@ -9,7 +9,7 @@
 namespace moho
 {
   /**
-   * Engine addition, not recovered from the binary: an ordered stream of small sim jobs.
+   * Added in our engine implementation: an ordered stream of small sim jobs.
    *
    * CSimWorkerPool runs one batch whose items are all known up front. Some sim work only becomes
    * known one item at a time while the sim thread keeps going (a unit's pose update, queued when
@@ -44,11 +44,7 @@ namespace moho
     CSimJobStream& operator=(const CSimJobStream&) = delete;
     ~CSimJobStream();
 
-    /**
-     * Queues `fn(context)` for the workers and returns its ticket, or runs it now and returns
-     * kRanInline when the stream can't use workers (sim_Workers 0, a call from a worker, the pool's
-     * async dispatch taken by someone else, or the stream full).
-     */
+    /** Queues `fn(context)` for the workers and returns its ticket. */
     std::int32_t Enqueue(JobFunction fn, void* context);
 
     /**
@@ -58,9 +54,7 @@ namespace moho
     void Finish(std::int32_t ticket);
 
     /**
-     * Finishes every queued job; the stream stays open. The jobs no worker has taken yet run here,
-     * the newest first, and then this thread waits for the jobs the workers run
-     * (sim_JobStreamFinishAllSteal; 0 finishes them in queue order).
+     * Finishes every queued job; the stream stays open. The jobs no worker has taken yet run here, the newest first.
      */
     void FinishAll();
 

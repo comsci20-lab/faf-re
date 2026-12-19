@@ -1,16 +1,16 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: updates of this engine from its GitHub releases, and the game files of other FAF game versions for
-// replays. Engine side of the launcher's update notice (data/scfa/modules/lua/ui/launcher/updates.lua) and of
-// its Replays page (replays.lua).
+// Added in our engine implementation: updates of this engine from its GitHub releases, and the game files of other FAF
+// game versions for replays. Engine side of the launcher's update notice
+// (data/scfa/modules/lua/ui/launcher/updates.lua) and of its Replays page (replays.lua).
 //
 // Updates: the launcher reads the release list (FafLibrary_Releases) and hands the newest release it wants to
 // ScfaUpdate_Start. A thread fetches the release's release.json and release.json.sig, checks the signature against the
-// key compiled into the exe (moho/app/ReleaseSigning.h), then downloads the package for this build and that release's
-// scfa-re-setup into a staging folder next to the exe (.scfa-re-update/<tag>/), each checked against release.json's
-// SHA-256. Nothing installed changes while the game runs: ScfaUpdate_Install starts the staged setup, which waits for
-// this process to end, swaps the files with its undo (tools/cmd/scfa-re-setup) and, when the player chose Restart,
-// starts the game again.
+// key compiled into the exe (update/ReleaseSigning.h, shared with scfa-re-setup), then downloads the package for this
+// build and that release's scfa-re-setup into a staging folder next to the exe (.scfa-re-update/<tag>/), each checked
+// against release.json's SHA-256. Nothing installed changes while the game runs: ScfaUpdate_Install starts the staged
+// setup, which waits for this process to end, swaps the files with its undo (tools/setup) and, when the player chose
+// Restart, starts the game again.
 //
 // Game files: a replay plays on the FAF game files of the version that recorded it, as FAF's client does
 // (SimpleHttpFeaturedModUpdaterTask.java). FafGameFiles_Prepare asks FAF's API for that version's file list
@@ -39,19 +39,17 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/algorithms/SHA256.h"
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/misc/GameFilesUpdate.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CWldSession.h"
 #include "moho/app/LauncherPaths.h"
 #include "moho/app/OnlineLauncher.h"
-#include "moho/app/ReleaseSigning.h"
-#include "moho/app/ResumableDownload.h"
-#include "moho/app/UpdateRules.h"
+#include "update/ReleaseSigning.h"
+#include "update/ResumableDownload.h"
+#include "update/UpdateRules.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "online/FafReplay.h"
@@ -59,41 +57,24 @@
 #include "platform/Http.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
+#include "update/FafGameFiles.h"
 
 namespace
 {
   using namespace scfa::online;
+  using scfa::update::FileMd5;
+  using scfa::update::FileSha256;
+  using scfa::update::GetSmall;
+  using scfa::update::KeepLastOfEach;
+  using scfa::update::Lower;
+  using scfa::update::ModFile;
+  using scfa::update::RenameNewFile;
 
   void LogLine(
     const std::string& line
   )
   {
-    gpg::Logf("LAUNCHER: %s", line.c_str());
-  }
-
-  std::string Lower(
-    std::string text
-  )
-  {
-    std::transform(text.begin(), text.end(), text.begin(), [](const unsigned char c) {
-      return static_cast<char>(std::tolower(c));
-    });
-    return text;
-  }
-
-  std::string Hex(
-    const std::uint8_t* const bytes,
-    const std::size_t size
-  )
-  {
-    static constexpr char kDigits[] = "0123456789abcdef";
-    std::string text;
-    text.reserve(size * 2);
-    for (std::size_t i = 0; i < size; ++i) {
-      text.push_back(kDigits[bytes[i] >> 4]);
-      text.push_back(kDigits[bytes[i] & 15]);
-    }
-    return text;
+    scfa::Logf("LAUNCHER: %s", line.c_str());
   }
 
   void SetField(
@@ -155,27 +136,6 @@ namespace
     }
   }
 
-  /**
-   * Renames a file this process has just written. A virus scanner may hold a new file for a moment while it reads it
-   * (Windows then refuses the rename as "being used by another process"), so the rename is tried for up to 5 s.
-   */
-  void RenameNewFile(
-    const std::filesystem::path& from,
-    const std::filesystem::path& to,
-    std::error_code& error
-  )
-  {
-    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    for (;;) {
-      error.clear();
-      std::filesystem::rename(from, to, error);
-      if (!error || std::chrono::steady_clock::now() >= until) {
-        return;
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-  }
-
   std::expected<void, std::string> WriteWhole(
     const std::filesystem::path& path,
     const std::string_view bytes
@@ -189,7 +149,7 @@ namespace
       std::ofstream out(part, std::ios::binary | std::ios::trunc);
       out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
       if (!out) {
-        return std::unexpected("can't write " + moho::PathToUtf8(part));
+        return std::unexpected("unwritable: " + moho::PathToUtf8(part));
       }
     }
     RenameNewFile(part, path, error);
@@ -360,67 +320,9 @@ namespace
     }
   }
 
-  /** A whole small download (a list, a signature): the body of a 200 answer, or why there is none. */
-  std::expected<std::string, std::string> GetSmall(
-    const std::string& url,
-    const std::string& headers = {}
-  )
-  {
-    platform::http::Call call;
-    call.url = url;
-    call.headers = headers;
-    long status = 0;
-    std::string body;
-    if (const auto sent = platform::http::Request(call, status, body); !sent) {
-      return std::unexpected("no answer from " + url + ": " + sent.error());
-    }
-    if (status != 200) {
-      return std::unexpected(url + " answered HTTP " + std::to_string(status));
-    }
-    return body;
-  }
-
-  std::string FileMd5(
-    const std::filesystem::path& path
-  )
-  {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-      return {};
-    }
-    gpg::MD5Context md;
-    md.Reset();
-    std::vector<char> buffer(1 << 20);
-    while (in) {
-      in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-      md.Update(buffer.data(), static_cast<std::size_t>(in.gcount()));
-    }
-    return md.Digest().ToString().c_str();
-  }
-
-  std::string FileSha256(
-    const std::filesystem::path& path
-  )
-  {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-      return {};
-    }
-    gpg::SHA256 sha;
-    std::vector<char> buffer(1 << 20);
-    while (in) {
-      in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-      sha.Update(buffer.data(), static_cast<std::size_t>(in.gcount()));
-    }
-    const gpg::SHA256::Digest digest = sha.Snapshot();
-    return Hex(digest.data(), digest.size());
-  }
-
   /**
-   * Downloads `url` into `target`: `sha256` or `md5` (lowercase hex) must match. The download goes into a part file
-   * beside it and survives the network (ResumableDownload.h): a failed name lookup, a dropped connection or a busy
-   * server is tried again from where it stopped, and a part the download gave up on is where the next check goes on.
-   * A part that doesn't match its checksum is downloaded once more from the start. Progress into the task.
+   * Downloads `url` into `target`: `sha256` or `md5` (lowercase hex) must match (scfa::update::DownloadChecked, shared
+   * with scfa-re-setup). Progress into the task; the waits and a checksum that didn't match into the log.
    */
   std::expected<void, std::string> Download(
     Task& task,
@@ -431,8 +333,6 @@ namespace
     const std::string& md5
   )
   {
-    std::filesystem::path part = target;
-    part += ".part";
     platform::http::Call call;
     call.url = url;
     call.headers = headers;
@@ -457,29 +357,15 @@ namespace
         LogLine(task.key + ": " + name + ": downloading again from " + std::to_string(task.received.load()) + " bytes");
       }
     };
-    const std::string identity = !sha256.empty() ? "sha256 " + Lower(sha256) : "md5 " + Lower(md5);
-    for (int fresh = 0;; ++fresh) {
-      if (const auto got = moho::DOWNLOAD_ToPart(call, part, identity, watch); !got) {
-        return std::unexpected(
-          name + ": " + (got.error() == "stopped" ? std::string("the game is ending") : got.error())
-        );
-      }
-      const bool matches = !sha256.empty() ? FileSha256(part) == Lower(sha256) : FileMd5(part) == Lower(md5);
-      if (matches) {
-        break;
-      }
-      moho::DOWNLOAD_DropPart(part);
-      if (fresh == 1) {
-        return std::unexpected(name + " didn't match its checksum");
-      }
-      LogLine(task.key + ": " + name + " didn't match its checksum; downloading it again from the start");
+    const auto done =
+      scfa::update::DownloadChecked(call, target, sha256, md5, watch, {}, [&task](const std::string& line) {
+      LogLine(task.key + ": " + line);
+    });
+    if (!done) {
+      return std::unexpected(
+        done.error().message == name + ": stopped" ? name + ": the game is ending" : done.error().message
+      );
     }
-    std::error_code error;
-    RenameNewFile(part, target, error);
-    if (error) {
-      return std::unexpected("can't put " + moho::PathToUtf8(target) + " in place: " + error.message());
-    }
-    moho::DOWNLOAD_DropPart(part); // its identity file
     return {};
   }
 
@@ -493,6 +379,8 @@ namespace
     return "windows-x64";
 #elif SCFA_PLATFORM_WINDOWS
     return "windows-x86";
+#elif SCFA_PLATFORM_ANDROID                  // an app comes whole, as its APK: no release package installs over it
+    return "";
 #elif SCFA_PLATFORM_LINUX && SCFA_ARCH_64BIT // _LINUX: releases carry a Linux package, none for macOS yet
     return "linux-x64";
 #else
@@ -530,9 +418,9 @@ namespace
       return std::unexpected(std::string("releases have no package for this system"));
     }
     const char* const any = std::getenv(SCFA_ENV("UPDATE_ANY_BUILD")); // tests: a build of any commit installs too
-    if (!moho::IsReleaseVersion(gpg::diag::BuildVersion()) && (any == nullptr || std::string(any) != "1")) {
+    if (!moho::IsReleaseVersion(scfa::diag::BuildVersion()) && (any == nullptr || std::string(any) != "1")) {
       return std::unexpected(
-        "this is a development build (" + std::string(gpg::diag::BuildVersion()) + "), not a release"
+        "this is a development build (" + std::string(scfa::diag::BuildVersion()) + "), not a release"
       );
     }
     const std::filesystem::path folder = ExeFolder();
@@ -593,12 +481,12 @@ namespace
     if (!signature) {
       return std::unexpected(signature.error());
     }
-    if (!moho::VerifyReleaseSignature(*manifestText, *signature)) {
-      return std::unexpected(tag + "'s release.json isn't signed by this project's release key");
+    const auto manifest = moho::CheckReleaseManifest(*manifestText, *signature);
+    if (!manifest) {
+      return std::unexpected(tag + ": " + manifest.error());
     }
-    const auto manifest = ParseJson(*manifestText);
-    if (!manifest || manifest->String("tag") != tag || manifest->Number("schema") != 1.0) {
-      return std::unexpected(tag + "'s release.json is for another release, or of another kind");
+    if (manifest->String("tag") != tag) {
+      return std::unexpected(tag + "'s release.json is for another release");
     }
     // The FAF game versions it says, for the launcher's notice (ScfaUpdate_State).
     if (const JsonNode* const versions = manifest->Get("faf_game_versions"); versions != nullptr) {
@@ -659,7 +547,11 @@ namespace
     return moho::PathToUtf8(stage);
   }
 
-  /** info = ScfaUpdate_System(): this build's package, its folder, and whether it can install a release by itself. */
+  /**
+   * info = ScfaUpdate_System(): this build's package, its folder, and whether it can install a release by itself.
+   * `app`, on a phone only: how the name of a release's file ends that is this app, which the player gets in the
+   * browser.
+   */
   int SystemBody(
     lua_State* const L
   )
@@ -667,7 +559,11 @@ namespace
     lua_newtable(L);
     SetField(L, "package", std::string(PackageSystem()));
     SetField(L, "folder", moho::PathToUtf8(ExeFolder()));
-    const auto can = CanInstall();
+#if SCFA_PLATFORM_ANDROID // an app that installs others needs a right for it, which phones warn of: the browser has it
+    SetField(L, "app", std::string(SCFA_ARCH_ARM64 ? "-android-arm64.apk" : "-android-x64.apk"));
+#endif
+    // Once a run: options.lua asks too, in every Lua state, and the check writes a file into the game's folder.
+    static const std::expected<void, std::string> can = CanInstall();
     SetBool(L, "canInstall", can.has_value());
     SetField(L, "why", can ? std::string() : can.error());
     return 1;
@@ -677,8 +573,7 @@ namespace
 
   /**
    * started = ScfaUpdate_Start(release): downloads and checks `release` (GitHub's release: tag_name and assets, each
-   * with name and browser_download_url) into the staging folder. False while one runs, when setup
-   * waits to install another already, or when this build can't install (ScfaUpdate_System().why).
+   * with name and browser_download_url) into the staging folder.
    */
   int StartBody(
     lua_State* const L
@@ -730,9 +625,7 @@ namespace
 
   /**
    * ok, why = ScfaUpdate_Install(restart): starts the staged release's setup, which waits for this game to end, then
-   * installs it (its own undo puts the old files back if a step fails). With `restart` it then starts the game
-   * again with the same switches; the launcher quits right after. Called again with restart after an install set
-   * up for the game's end, it only asks for the restart.
+   * installs it (its own undo puts the old files back if a step fails).
    */
   int InstallBody(
     lua_State* const L
@@ -831,7 +724,7 @@ namespace
   {
     std::error_code error;
     const std::filesystem::path file = StageRoot() / "result.json";
-    const std::string running = gpg::diag::BuildVersion();
+    const std::string running = scfa::diag::BuildVersion();
     for (const auto& entry : std::filesystem::directory_iterator(StageRoot(), error)) {
       const std::string tag = moho::PathToUtf8(entry.path().filename());
       if (entry.is_directory(error) && moho::IsStaleStage(tag, running)) {
@@ -839,6 +732,12 @@ namespace
         LogLine("updates: removed the staged " + tag + ", this build is " + running);
       }
     }
+#if SCFA_PLATFORM_ANDROID // the app's data folder held the downloaded APKs while the app installed them itself
+    const std::filesystem::path apks = moho::ONLINE_DataFolder() / ".scfa-re-update";
+    if (const std::uintmax_t removed = std::filesystem::remove_all(apks, error); !error && removed > 0U) {
+      LogLine("updates: removed the downloaded app releases in " + moho::PathToUtf8(apks));
+    }
+#endif
     if (!std::filesystem::is_regular_file(file, error)) {
       lua_pushnil(L);
       return 1;
@@ -876,17 +775,6 @@ namespace
     return moho::ONLINE_DataFolder() / "gamefiles";
   }
 
-  struct ModFile
-  {
-    std::string group;
-    std::string name;
-    std::string md5;
-    std::string url;
-    std::string hmacParameter;
-    std::string hmacToken;
-    int version = 0;
-  };
-
   /** The file list of `mod` at `version` ("latest" or a number) from FAF's API, with the player's sign-in. */
   std::expected<std::vector<ModFile>, std::string> ModFiles(
     const std::string& mod,
@@ -897,55 +785,7 @@ namespace
     if (!token) {
       return std::unexpected("sign in to FAF to download game files (" + token.error() + ")");
     }
-    const std::string headers = "Accept: application/vnd.api+json\r\nAuthorization: Bearer " + *token + "\r\n";
-    const auto modList = GetSmall(
-      moho::ONLINE_ApiBase() + "/data/featuredMod?filter=technicalName==" + mod + "&page%5Bsize%5D=1", headers
-    );
-    if (!modList) {
-      return std::unexpected("FAF's API didn't list the featured mod " + mod + ": " + modList.error());
-    }
-    const auto modJson = ParseJson(*modList);
-    const JsonNode* const data = modJson ? modJson->Get("data") : nullptr;
-    if (data == nullptr || data->kind != JsonNode::Kind::Array || data->items.empty()) {
-      return std::unexpected("FAF has no featured mod " + mod);
-    }
-    const std::string id = data->items[0].String("id");
-    const auto fileList = GetSmall(moho::ONLINE_ApiBase() + "/featuredMods/" + id + "/files/" + version, headers);
-    if (!fileList) {
-      return std::unexpected("FAF's API didn't list " + mod + " " + version + "'s files: " + fileList.error());
-    }
-    const auto filesJson = ParseJson(*fileList);
-    const JsonNode* const items = filesJson ? filesJson->Get("data") : nullptr;
-    if (items == nullptr || items->kind != JsonNode::Kind::Array || items->items.empty()) {
-      return std::unexpected("FAF lists no files of " + mod + " " + version);
-    }
-    std::vector<ModFile> files;
-    for (const JsonNode& item : items->items) {
-      const JsonNode* const a = item.Get("attributes");
-      if (a == nullptr) {
-        continue;
-      }
-      ModFile file{
-        a->String("group"),
-        a->String("name"),
-        Lower(a->String("md5")),
-        a->String("cacheableUrl"),
-        a->String("hmacParameter"),
-        a->String("hmacToken")
-      };
-      if (file.url.empty()) {
-        file.url = a->String("url");
-      }
-      file.version = static_cast<int>(a->Number("version"));
-      // Names and groups become paths: one plain name in one plain folder each.
-      const auto plain = [](const std::string& text) {
-        return !text.empty() && text != "." && text != ".." && text.find_first_of("/\\:") == std::string::npos;
-      };
-      if (plain(file.group) && plain(file.name) && file.md5.size() == 32) {
-        files.push_back(std::move(file));
-      }
-    }
-    return files;
+    return scfa::update::FetchModFiles(moho::ONLINE_ApiBase(), *token, mod, version);
   }
 
   /** A copy of a file with that MD5 that is already on this computer: FAF's folders, our other game file folders. */
@@ -978,41 +818,15 @@ namespace
   {
     const std::filesystem::path init = moho::ONLINE_InitFile();
     const std::string text = init.empty() ? std::string() : ReadWhole(init.parent_path().parent_path() / "fa_path.lua");
-    std::string kept;
-    std::size_t at = 0;
-    while (at < text.size()) {
-      const std::size_t end = std::min(text.find('\n', at), text.size());
-      const std::string line = text.substr(at, end - at);
-      if (line.rfind("fa_path", 0) == 0 || line.rfind("custom_vault_path", 0) == 0) {
-        kept += line + "\n";
-      }
-      at = end + 1;
-    }
-    if (kept.find("fa_path") == std::string::npos) {
+    scfa::update::FaPathLines lines;
+    lines.mod = mod;
+    lines.version = version;
+    lines.clientVersion = scfa::diag::BuildVersion();
+    auto faPath = scfa::update::FaPathText(text, lines);
+    if (!faPath) {
       return std::unexpected(std::string("FAF's fa_path.lua isn't next to the game's init file"));
     }
-    return kept + "GameType = \"" + mod + "\"\nGameVersion = \"" + std::to_string(version) + "\"\nClientVersion = \"" +
-      gpg::diag::BuildVersion() + "\"\n";
-  }
-
-  /**
-   * One entry per file: a featured mod's own file replaces faf's of the same group and name (its list comes after),
-   * as FAF's client lays them out. Two entries for one file would move it twice.
-   */
-  void KeepLastOfEach(
-    std::vector<ModFile>& files
-  )
-  {
-    std::vector<ModFile> kept;
-    for (auto it = files.rbegin(); it != files.rend(); ++it) {
-      const bool seen = std::ranges::any_of(kept, [&](const ModFile& k) {
-        return Lower(k.group) == Lower(it->group) && Lower(k.name) == Lower(it->name);
-      });
-      if (!seen) {
-        kept.push_back(*it);
-      }
-    }
-    files.assign(kept.rbegin(), kept.rend());
+    return faPath;
   }
 
   /** FafGameFiles_Prepare's thread: the files of `mod` at `version` laid out as FAF does, and its init file. */
@@ -1043,8 +857,7 @@ namespace
     KeepLastOfEach(files);
     // Not the exe and its libraries: this engine is the exe.
     std::erase_if(files, [](const ModFile& f) {
-      const std::string name = Lower(f.name);
-      return name.ends_with(".exe") || name.ends_with(".dll");
+      return scfa::update::IsEngineFile(f.name);
     });
     std::error_code error;
     std::uint64_t reused = 0, fetched = 0;
@@ -1076,9 +889,7 @@ namespace
       );
       task.Item(file.name, static_cast<int>(i + 1), static_cast<int>(files.size()));
       task.received = 0;
-      const std::string headers =
-        file.hmacParameter.empty() ? std::string() : file.hmacParameter + ": " + file.hmacToken + "\r\n";
-      if (const auto done = Download(task, file.url, headers, target, {}, file.md5); !done) {
+      if (const auto done = Download(task, file.url, scfa::update::ModFileHeaders(file), target, {}, file.md5); !done) {
         return std::unexpected(done.error());
       }
       ++fetched;
@@ -1102,8 +913,7 @@ namespace
 
   /**
    * started = FafGameFiles_Prepare(mod, version, modVersion): readies FAF's game files of featured mod `mod` at game
-   * version `version` (another featured mod than faf's own: faf's files at that version, then the mod's at
-   * `modVersion`, or its newest). FafGameFiles_State() follows it; its result is the init file to play on.
+   * version `version` (another featured mod than faf's own: faf's files at that version, then the mod's at.
    */
   int PrepareBody(
     lua_State* const L
@@ -1137,9 +947,7 @@ namespace
 
   /**
    * FafGameFiles_Update's thread: FAF's latest files of featured mod `mod` (on top of faf's own for another featured
-   * mod, as PrepareFiles takes them) that differ from those in FAF's data folder `fafData`, downloaded into its
-   * staging folder for the next start to move into place (GameFilesUpdate.h). FAF's client does the same before each
-   * game; this is that step for a computer without it, or while the game runs.
+   * mod, as PrepareFiles takes them) that differ from those in FAF's data folder `fafData`.
    */
   std::expected<std::string, std::string> StageLatest(
     Task& task,
@@ -1160,15 +968,11 @@ namespace
     if (!own) {
       return std::unexpected(own.error());
     }
-    int version = 0;
-    for (const ModFile& file : *own) {
-      version = std::max(version, file.version);
-    }
+    const int version = scfa::update::ModFilesVersion(*own);
     files.insert(files.end(), own->begin(), own->end());
     KeepLastOfEach(files);
     std::erase_if(files, [](const ModFile& f) {
-      const std::string name = Lower(f.name);
-      return name.ends_with(".exe") || name.ends_with(".dll");
+      return scfa::update::IsEngineFile(f.name);
     });
     const std::filesystem::path staging = moho::GAMEFILES_StagingFolder(fafData);
     std::error_code error;
@@ -1195,9 +999,7 @@ namespace
       );
       task.Item(file.name, static_cast<int>(i + 1), static_cast<int>(files.size()));
       task.received = 0;
-      const std::string headers =
-        file.hmacParameter.empty() ? std::string() : file.hmacParameter + ": " + file.hmacToken + "\r\n";
-      if (const auto done = Download(task, file.url, headers, target, {}, file.md5); !done) {
+      if (const auto done = Download(task, file.url, scfa::update::ModFileHeaders(file), target, {}, file.md5); !done) {
         return std::unexpected(done.error());
       }
     }
@@ -1216,11 +1018,7 @@ namespace
     return "staged " + std::to_string(version);
   }
 
-  /**
-   * started, why = FafGameFiles_Update(): checks the game files the game runs on (FAF's data folder, by its init
-   * file) against FAF's latest and stages what changed (FafGameFiles_UpdateState: result "current <version>" or
-   * "staged <version>"). Not on a replay's own game files, nor without a FAF init file.
-   */
+  /** started. */
   int UpdateBody(
     lua_State* const L
   )
@@ -1252,10 +1050,7 @@ namespace
 
   /**
    * applied, why = FafGameFiles_ApplyNow(): puts the game files the last check staged into place now and mounts them
-   * (DISK_RemountGameData), with no restart. Only with no game session running or loading (the launcher ends its
-   * battle first). On true the caller builds the front end again (EngineStartFrontEndUI): the Lua modules read from
-   * the changed files were marked for reload, and the next import takes the new ones. False with why: nothing
-   * staged, a game is running, or a file another program holds (then nothing changed; it stays staged).
+   * (DISK_RemountGameData), with no restart.
    */
   int ApplyNowBody(
     lua_State* const L
@@ -1313,9 +1108,7 @@ namespace
 
   /**
    * info, why = FafGameFiles_ReplayVersion(path): which game files a replay plays on: {mod = featured mod (FAF's
-   * replays say it; the game's own are faf), version = the game version that recorded it, modVersion = the newest of
-   * its featured mod file versions, loadedMod = the featured mod this game runs}. Nil and why for a file that isn't
-   * a replay.
+   * replays say it; the game's own are faf), version = the game version that recorded it.
    */
   int ReplayVersionBody(
     lua_State* const L
@@ -1505,6 +1298,11 @@ namespace
 
   UpdateLuaFuncDefBootstrap gUpdateLuaFuncDefBootstrap;
 } // namespace
+
+bool moho::UPDATES_Downloading()
+{
+  return gUpdate.busy.load() || gFiles.busy.load() || gLatest.busy.load();
+}
 
 void moho::UPDATES_Shutdown()
 {

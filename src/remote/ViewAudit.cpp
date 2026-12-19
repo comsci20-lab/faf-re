@@ -7,11 +7,11 @@
 #include <cstdio>
 #include <cstring>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "remote/SyncRouting.h"
 
-// Engine addition, server mode: see ViewAudit.h.
+// Added in our engine implementation, server mode: see ViewAudit.h.
 
 namespace scfa::remote
 {
@@ -162,9 +162,9 @@ namespace scfa::remote
     const std::uint64_t after = before + count;
     const std::scoped_lock lock(mLogLock);
     if (before < kFullLines) {
-      gpg::Warnf("view audit: %s: %s", kNames[index].data(), text);
+      scfa::Warnf("view audit: %s: %s", kNames[index].data(), text);
     } else if (before / kLineEvery != after / kLineEvery) {
-      gpg::Warnf(
+      scfa::Warnf(
         "view audit: %llu %s so far; the latest: %s", static_cast<unsigned long long>(after), kNames[index].data(), text
       );
     }

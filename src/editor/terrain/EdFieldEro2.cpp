@@ -90,11 +90,7 @@ namespace scfa::editor::field
 
     /**
      * Thermal slides of a loose layer over a bed. Surface = rock + loose (rock may be null: the loose layer is the
-     * whole surface and nothing caps the moved amount). The drop to a neighbour above talus (rise per run, per source
-     * cell) slides; a cell never gives more than its loose layer holds. Order independent, conserves the total. `gain`
-     * / `lost` (optional) add what arrived / left in every step. The inner cells run on a path without bounds checks
-     * (the neighbours are fixed offsets, the surface is formed once per step), the one cell wide border on the checked
-     * path; both compute every value with the same operations in the same order.
+     * whole surface and nothing caps the moved amount).
      */
     template <bool kRock, bool kMap>
     void SlideT(

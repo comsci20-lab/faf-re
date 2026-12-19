@@ -2,10 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #412): the developer windows (log window, Lua debugger, emitter editor,
-// reference editor) on Dear ImGui, each in a window of its own made by SDL3 and drawn with SDL's
-// software renderer, apart from the game's device (#418). They replace the 2.4.2 window library
-// dialogs and frames.
+// Added in our engine implementation (issue #412): the developer windows (log window, Lua
+// debugger, emitter editor, reference editor) on Dear ImGui, each in a window of its own made by
+// SDL3 and drawn with SDL's software renderer, apart from the game's device (#418). They replace
+// the 2.4.2 window library dialogs and frames.
 //
 // All calls are made on the main thread. The main loop calls RenderAll once a frame; their input
 // reaches them through the window system (src/platform/sdl/WindowSdl.cpp), not the game.
@@ -36,14 +36,10 @@ namespace platform::tools
       return mShown;
     }
     void Raise();
-    // Makes the window owned by `owner` (a platform::window::Handle; null for none), as the retail
-    // window library made a dialog without a parent owned by the app's top window: it stays above
-    // its owner and has no taskbar or Alt+Tab entry of its own. A hidden window takes the owner
-    // when it is next shown (ToolWindowOwner.h): on macOS SDL puts a window on screen as it
-    // attaches it to an owner.
+    // Makes the window owned by `owner` (a platform::window::Handle; null for none). A hidden window takes the owner
+    // when it is next shown (ToolWindowOwner.h): on macOS SDL puts a window on screen as it attaches it to an owner.
     void SetOwner(void* owner);
-    // Takes the minimize and maximize buttons off the frame, leaving the close button, as on a
-    // dialog of the retail window library made without wxMINIMIZE_BOX and wxMAXIMIZE_BOX.
+    // Takes the minimize and maximize buttons off the frame, leaving the close button.
     void SetDialogFrame();
     void SetTitle(const char* utf8Title);
     // False when the window couldn't be made (no window system, no renderer).
@@ -52,18 +48,16 @@ namespace platform::tools
       return mRenderer != nullptr;
     }
 
-    // Draws a frame when one is due (RenderAll does it for every shown window): soon after input
-    // or RequestRedraw, else only at the idle refresh. SDL's software renderer draws these
-    // windows, so a frame costs CPU in proportion to the window's size.
+    // Draws a frame when one is due (RenderAll does it for every shown window): soon after input or RequestRedraw, else
+    // only at the idle refresh.
     void Render();
 
     // Content changed without input reaching the window (new log lines, a script pause): draw
     // it at the next content frame. Call from Tick or Draw.
     void RequestRedraw();
 
-    // The frame's screen position and outer size, borders and caption included, as the retail
-    // window library placed and measured its dialogs and frames (the Windows.Log.* and
-    // Windows.Debug.* preferences hold them); -1 keeps a value. False without a window.
+    // The frame's screen position and outer size, borders and caption included; -1
+    // keeps a value. False without a window.
     void SetBounds(int x, int y, int width, int height);
     bool GetBounds(int& x, int& y, int& width, int& height) const;
 
@@ -71,9 +65,14 @@ namespace platform::tools
     // Every frame, shown or not, before drawing (RenderAll).
     virtual void Tick() {}
 
-    // A shown window with no input and no RequestRedraw is drawn again after this many
-    // milliseconds, for content that changes without telling the window; 0 never. A window whose
-    // every change calls RequestRedraw sets 0.
+    // The SDL window, for SDL calls that take a parent (a file dialog); null before it is created.
+    [[nodiscard]] SDL_Window* SdlWindow() const noexcept
+    {
+      return mWindow;
+    }
+
+    // A shown window with no input and no RequestRedraw is drawn again after this many milliseconds, for content that
+    // changes without telling the window; 0 never. A window whose every change calls RequestRedraw sets 0.
     void SetIdleRefreshMs(
       const unsigned int milliseconds
     )
@@ -112,9 +111,7 @@ namespace platform::tools
     unsigned int mIdleRefreshMs = 250;
   };
 
-  // Draws every shown tool window that has a frame due, at most about 60 times a second each
-  // while it gets input, 10 for content changes alone. The main loop calls it
-  // once a frame, and so does any loop that holds the game while it pumps events (the Lua
-  // debugger at a breakpoint, moho::sAppPumpStep).
+  // Draws every shown tool window that has a frame due, at most about 60 times a second each while it gets input, 10
+  // for content changes alone.
   void RenderAll();
 } // namespace platform::tools

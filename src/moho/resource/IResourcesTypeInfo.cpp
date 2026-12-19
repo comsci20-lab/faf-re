@@ -8,7 +8,7 @@
 
 #include "moho/resource/IResources.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -31,41 +31,26 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00546D30 (FUN_00546D30, Moho::IResourcesTypeInfo::IResourcesTypeInfo)
-   */
   IResourcesTypeInfo::IResourcesTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(IResources), this);
+    scfa::PreRegisterRType(typeid(IResources), this);
   }
 
-  /**
-   * Address: 0x00546DC0 (FUN_00546DC0, Moho::IResourcesTypeInfo::dtr)
-   */
   IResourcesTypeInfo::~IResourcesTypeInfo() = default;
 
-  /**
-   * Address: 0x00546DB0 (FUN_00546DB0, Moho::IResourcesTypeInfo::GetName)
-   */
   const char* IResourcesTypeInfo::GetName() const
   {
     return "IResources";
   }
 
-  /**
-   * Address: 0x00546D90 (FUN_00546D90, Moho::IResourcesTypeInfo::Init)
-   */
   void IResourcesTypeInfo::Init()
   {
     size_ = sizeof(IResources);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x00BC97B0 (FUN_00BC97B0, register_IResourcesTypeInfo)
-   */
   void register_IResourcesTypeInfo()
   {
     (void)AcquireIResourcesTypeInfo();
@@ -73,8 +58,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_IResourcesTypeInfo_80c926,
   moho::register_IResourcesTypeInfo
 )

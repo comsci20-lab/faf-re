@@ -45,9 +45,10 @@ namespace scfa::editor::gpu
   };
   [[nodiscard]] Policy& GetPolicy();
 
-  /** Registers the GPU version of the CPU op `name` (once per name; a second call replaces the first). Static
-   * initialisers of op files call this. `minCells` >= 0: this op's own threshold (iterated ops like erosion pay off on
-   * small fields); the op runs from min(minCells, policy.minCells) samples on. Negative = the policy's. */
+  /**
+   * Registers the GPU version of the CPU op `name` (once per name; a second call replaces the first). Static
+   * initialisers of op files call this.
+   */
   void RegisterGpuOp(const char* name, GpuOpFn fn, float minCells = -1.0f);
   /** The op's own threshold (negative = none). */
   [[nodiscard]] float GpuOpMinCells(const std::string& name);
@@ -87,8 +88,7 @@ namespace scfa::editor::gpu
   [[nodiscard]] bool BlurAffordable(int w, int h, double sigma);
   /**
    * Gaussian blur of a field that lives on the device: the CPU GaussBlur (EdFieldUtil.h) = the `blur` op, sigma in
-   * samples (> 1e-6), clamped edges. `src` -> `tmp` (rows) -> `dst` (columns): `dst` may be `src`, `tmp` must be
-   * another field of the same size. Same arithmetic as the CPU, in the same order.
+   * samples (> 1e-6), clamped edges.
    */
   [[nodiscard]] std::expected<void, std::string>
   BlurDevice(Executor& ex, const Resource& src, Resource& tmp, Resource& dst, int w, int h, double sigma);

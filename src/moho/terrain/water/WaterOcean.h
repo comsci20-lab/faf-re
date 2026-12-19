@@ -9,11 +9,11 @@
 
 #include "moho/terrain/water/WaterSimulation.h"
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
   enum class DeviceApi : std::int32_t;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -23,19 +23,20 @@ namespace moho
 namespace moho::water
 {
   /**
-   * Engine addition (`ren_WaterOcean`, issue #516): an ocean whose waves come from a wind-sea spectrum (JONSWAP)
-   * computed with an FFT. Three cascades of 256 x 256 samples (long swell, mid waves, short chop) are moved to the
-   * frame's time and transformed by an inverse FFT in compute each frame; the result is height, horizontal displacement
-   * (sharp crests), slopes and the fold of the surface (whitecaps, kept over a few seconds). The projected grid of the
-   * wave simulation (`ren_WaterGrid`) is lifted and shifted by them, the water pixel shaders bend their normals and
-   * draw the whitecaps. A map-wide field from the simulation's shore field (depth, distance to land, fetch of the wind)
-   * calms shallow water, lakes and lee shores, and the water next to a hull stays at the sea's level so hulls are not
-   * hidden. Render only. Direct3D 12 and Vulkan; off by default. docs/WATER_SIMULATION.md, "The ocean".
+   * Added in our engine implementation (`ren_WaterOcean`, issue #516): an ocean whose waves come from a wind-sea
+   * spectrum (JONSWAP) computed with an FFT. Three cascades of 256 x 256 samples (long swell, mid waves, short chop)
+   * are moved to the frame's time and transformed by an inverse FFT in compute each frame; the result is height,
+   * horizontal displacement (sharp crests), slopes and the fold of the surface (whitecaps, kept over a few seconds).
+   * The projected grid of the wave simulation (`ren_WaterGrid`) is lifted and shifted by them, the water pixel shaders
+   * bend their normals and draw the whitecaps. A map-wide field from the simulation's shore field (depth, distance to
+   * land, fetch of the wind) calms shallow water, lakes and lee shores, and the water next to a hull stays at the sea's
+   * level so hulls are not hidden. Render only. Direct3D 12 and Vulkan; off by default. docs/WATER_SIMULATION.md, "The
+   * ocean".
    */
   extern int ren_WaterOcean;
 
   /** Whether the water effect should carry the ocean patch when it is built (the switch, on an API that has it). */
-  bool OceanWanted(gpg::gal::DeviceApi api);
+  bool OceanWanted(scfa::gal::DeviceApi api);
 
   /**
    * Rebuilds the water effect when `ren_WaterOcean` no longer matches the effect that was built: returns true when it
@@ -54,8 +55,7 @@ namespace moho::water
 
   /**
    * The open-water field (amplitude per 2 x 2 unit block), from the shore field the simulation made: `shore` is the
-   * distance to land of each height sample followed by the fetch of the wind (ShoreField.h), `levelAt` the water level
-   * at a place (false: none), `groundAt` the ground height.
+   * distance to land of each height sample followed by the fetch of the wind (ShoreField.h).
    */
   void BuildOceanField(
     const std::vector<float>& shore,
@@ -67,12 +67,10 @@ namespace moho::water
 
   /**
    * One frame of the ocean (inside StepWaterSimulation, with its output state saved): the spectrum is made again when
-   * the seed or the switches change, the cascades are moved to `time` and transformed, and the result goes to the
-   * effect. `windAngle` is the heading of the simulation's wind, `cameraHeight` the eye above the water, `centreX`,
-   * `centreZ` where the middle of the view meets the water (the hulls nearest it keep the water calm).
+   * the seed or the switches change, the cascades are moved to `time` and transformed.
    */
   void StepOcean(
-    gpg::gal::Device& device,
+    scfa::gal::Device& device,
     float time,
     float seed,
     float windAngle,

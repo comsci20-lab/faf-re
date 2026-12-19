@@ -25,7 +25,7 @@
 // correctly rounded one the CPU's divss gives - D3D's float division is only
 // accurate to 2.5 ulp, so it is computed exactly in integer arithmetic.
 //
-// Bindings follow gpg/gal/GpuDriven.h (b0, t0..t3, u0..u1), so DXC builds the
+// Bindings follow scfa/gal/GpuDriven.h (b0, t0..t3, u0..u1), so DXC builds the
 // same source for D3D12 (DXIL) and Vulkan (SPIR-V).
 
 #include <cstdint>

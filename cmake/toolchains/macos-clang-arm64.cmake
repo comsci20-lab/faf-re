@@ -1,5 +1,5 @@
-# Engine addition (macOS milestone, #271): macOS on Apple silicon (arm64) with Apple clang and
-# libc++, native code with the GNU driver - no clang-cl, no MSVC ABI. Used by the
+# Added in our engine implementation (macOS milestone, #271): macOS on Apple silicon (arm64) with
+# Apple clang and libc++, native code with the GNU driver - no clang-cl, no MSVC ABI. Used by the
 # macos-clang-arm64-* presets.
 #
 #   cmake --preset macos-clang-arm64-release && cmake --build --preset macos-clang-arm64-release

@@ -204,9 +204,7 @@ namespace scfa::editor
 
     /**
      * The heights the graph's height outputs make on this run's grid: the map's heights with every enabled output
-     * folded in, in node order (replace, add with a gain, or blend; a strength and an optional mask). False when the
-     * graph has no height output with a value. `plain` says the result is a plain replace (else a coarse preview is
-     * applied as a change, not as the new ground).
+     * folded in, in node order (replace, add with a gain, or blend; a strength and an optional mask).
      */
     bool FinalHeight(const NodeGraph& graph, const TerrainGround& ground, field::Grid& out, bool* plain = nullptr);
     /**

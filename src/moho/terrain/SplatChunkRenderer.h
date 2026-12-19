@@ -4,11 +4,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include "gpg/core/utils/Global.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DrawIndexedContext.hpp"
-#include "gpg/gal/EffectTechnique.hpp"
-#include "gpg/gal/Error.hpp"
+#include "scfa/core/utils/Global.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DrawIndexedContext.hpp"
+#include "scfa/gal/EffectTechnique.hpp"
+#include "scfa/gal/Error.hpp"
 #include "moho/render/ID3DVertexStream.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
@@ -19,9 +19,8 @@
 
 namespace moho
 {
-  // Caller selects technique and binds atlas; caller ensures count is multiple
-  // of four and cap is the existing sheet's real quad capacity (250 or 2500).
-  // Must remain on the same render thread as the original DrawTriangleList.
+  // Caller selects technique and binds atlas; caller ensures count is multiple of four and cap is the existing sheet's
+  // real quad capacity (250 or 2500). Must remain on the same render thread as the original DrawTriangleList.
   inline void DrawSplatChunksPassMajor(
     CD3DDevice* device,
     CD3DVertexSheet* sheet,
@@ -35,12 +34,12 @@ namespace moho
       return;
     }
     if ((count % 4) != 0 || (quadCap != 250 && quadCap != 2500)) {
-      gpg::Die("Invalid splat batch geometry");
+      scfa::Die("Invalid splat batch geometry");
     }
     // As in CD3DDevice::DrawTriangleList, queued UI text must be submitted
     // before binding another draw's sheets and effect passes.
     MSDF_FlushPendingText();
-    auto* galDevice = gpg::gal::Device::GetInstance();
+    auto* galDevice = scfa::gal::Device::GetInstance();
     try {
       // Match original DrawTriangleList state order: bind sheets BEFORE technique.
       sheet->Func9();
@@ -60,13 +59,13 @@ namespace moho
             auto* stream = sheet->GetVertStream(0U);
             void* output = stream->Lock(0, static_cast<int>(n), false, true);
             if (output == nullptr) {
-              gpg::Die("Splat vertex buffer lock failed");
+              scfa::Die("Splat vertex buffer lock failed");
             }
             std::copy_n(source + offset, n, static_cast<CWldSplat::SplatVertex*>(output));
             stream->Unlock();
           }
-          gpg::gal::DrawIndexedContext context(
-            gpg::gal::DrawContext::TOPOLOGY_TRIANGLELIST,
+          scfa::gal::DrawIndexedContext context(
+            scfa::gal::DrawContext::TOPOLOGY_TRIANGLELIST,
             0U,
             static_cast<std::uint32_t>(n),
             static_cast<std::uint32_t>((n / 4) * 6),
@@ -79,9 +78,9 @@ namespace moho
         technique->EndPass();
       }
       technique->EndTechnique();
-    } catch (const gpg::gal::Error& error) {
+    } catch (const scfa::gal::Error& error) {
       // Match existing DrawTriangleList's fail-fast behavior. No partial replay.
-      gpg::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+      scfa::Die("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
     }
   }
 } // namespace moho

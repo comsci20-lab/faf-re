@@ -1,12 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // MD5 (RFC 1321) and SHA-256 (FIPS 180-2) against their published test vectors, inputs fed in pieces across
-// the 64-byte block boundary, and gpg's salted 32-bit hash. Expected values:
+// the 64-byte block boundary, and scfa's salted 32-bit hash. Expected values:
 //  - MD5: RFC 1321 appendix A.5; the million-'a' digest and the boundary-length digests were computed with
 //    Python's hashlib (an independent implementation), not with the code under test.
 //  - SHA-256: FIPS 180-2 appendix B (one block, two blocks, one million 'a'), plus hashlib for the rest.
-//  - HashDword/HashBytes: computed in Python from the retail instructions at 0x008E3EA0 and 0x008E3EC0
-//    (xor, imul 0x106D643D, then x ^= x >> 13; whole little-endian dwords first, then the tail bytes).
 
 #include <algorithm>
 #include <cstdint>
@@ -15,8 +13,8 @@
 #include <gtest/gtest.h>
 
 #include "CoreTestSupport.h"
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/algorithms/SHA256.h"
+#include "scfa/core/algorithms/MD5.h"
+#include "scfa/core/algorithms/SHA256.h"
 
 namespace
 {
@@ -26,7 +24,7 @@ namespace
     const std::string& input
   )
   {
-    gpg::MD5Context context{};
+    scfa::MD5Context context{};
     context.Reset();
     context.Update(input.data(), input.size());
     return std::string(context.Digest().ToString().view());
@@ -38,7 +36,7 @@ namespace
     const std::size_t piece
   )
   {
-    gpg::MD5Context context{};
+    scfa::MD5Context context{};
     context.Reset();
     for (std::size_t offset = 0; offset < input.size(); offset += piece) {
       context.Update(input.data() + offset, (std::min)(piece, input.size() - offset));
@@ -51,7 +49,7 @@ namespace
     const std::size_t piece = 0
   )
   {
-    gpg::SHA256 hasher;
+    scfa::SHA256 hasher;
     if (piece == 0) {
       hasher.Update(input.data(), input.size());
     } else {
@@ -59,7 +57,7 @@ namespace
         hasher.Update(input.data() + offset, (std::min)(piece, input.size() - offset));
       }
     }
-    const gpg::SHA256::Digest digest = hasher.Snapshot();
+    const scfa::SHA256::Digest digest = hasher.Snapshot();
     return ToHex(digest.data(), digest.size());
   }
 
@@ -104,16 +102,16 @@ namespace
   // ---------------------------------------------------------------------------------------------
 
   /** Runs each test body once per ProcessBlock form and puts the switch back afterwards. */
-  class GpgMd5 : public ::testing::Test
+  class ScfaMd5 : public ::testing::Test
   {
   protected:
     void SetUp() override
     {
-      mSaved = gpg::md5_UnrolledBlocks;
+      mSaved = scfa::md5_UnrolledBlocks;
     }
     void TearDown() override
     {
-      gpg::md5_UnrolledBlocks = mSaved;
+      scfa::md5_UnrolledBlocks = mSaved;
     }
 
     template <class Body>
@@ -122,7 +120,7 @@ namespace
     )
     {
       for (const bool unrolled : {true, false}) {
-        gpg::md5_UnrolledBlocks = unrolled;
+        scfa::md5_UnrolledBlocks = unrolled;
         SCOPED_TRACE(unrolled ? "unrolled ProcessBlock" : "table-driven ProcessBlock");
         body();
       }
@@ -133,7 +131,7 @@ namespace
   };
 
   TEST_F(
-    GpgMd5,
+    ScfaMd5,
     Rfc1321TestSuite
   )
   {
@@ -154,7 +152,7 @@ namespace
   }
 
   TEST_F(
-    GpgMd5,
+    ScfaMd5,
     OneMillionA
   )
   {
@@ -166,7 +164,7 @@ namespace
   }
 
   TEST_F(
-    GpgMd5,
+    ScfaMd5,
     BlockBoundariesInPieces
   )
   {
@@ -182,15 +180,15 @@ namespace
   }
 
   TEST_F(
-    GpgMd5,
+    ScfaMd5,
     DigestLeavesTheContextRunning
   )
   {
     ForBothBlockForms([] {
-      gpg::MD5Context context{};
+      scfa::MD5Context context{};
       context.Reset();
       context.Update("ab", 2u);
-      const gpg::MD5Digest early = context.Digest();
+      const scfa::MD5Digest early = context.Digest();
       EXPECT_EQ(std::string(early.ToString().view()), Md5Hex("ab"));
       context.Update("c", 1u);
       EXPECT_EQ(std::string(context.Digest().ToString().view()), "900150983cd24fb0d6963f7d28e17f72");
@@ -202,36 +200,36 @@ namespace
   }
 
   TEST(
-    GpgMd5Digest,
+    ScfaMd5Digest,
     ToStringIsTheBytesInMemoryOrder
   )
   {
     // The RFC's digest of "" read back as the four little-endian words the context holds.
-    gpg::MD5Digest digest{{0xd98c1dd4u, 0x04b2008fu, 0x980980e9u, 0x7e42f8ecu}};
+    scfa::MD5Digest digest{{0xd98c1dd4u, 0x04b2008fu, 0x980980e9u, 0x7e42f8ecu}};
     EXPECT_EQ(std::string(digest.ToString().view()), "d41d8cd98f00b204e9800998ecf8427e");
     EXPECT_EQ(digest.ToString().size(), 32u);
   }
 
   TEST(
-    GpgMd5Digest,
+    ScfaMd5Digest,
     InequalityComparesAllFourWords
   )
   {
-    gpg::MD5Digest a{{1u, 2u, 3u, 4u}};
-    gpg::MD5Digest same{{1u, 2u, 3u, 4u}};
-    gpg::MD5Digest last{{1u, 2u, 3u, 5u}};
-    gpg::MD5Digest first{{0u, 2u, 3u, 4u}};
+    scfa::MD5Digest a{{1u, 2u, 3u, 4u}};
+    scfa::MD5Digest same{{1u, 2u, 3u, 4u}};
+    scfa::MD5Digest last{{1u, 2u, 3u, 5u}};
+    scfa::MD5Digest first{{0u, 2u, 3u, 4u}};
     EXPECT_FALSE(a != &same);
     EXPECT_TRUE(a != &last);
     EXPECT_TRUE(a != &first);
   }
 
   TEST(
-    GpgMd5Digest,
+    ScfaMd5Digest,
     StdStringUpdateIncludesTheTerminator
   )
   {
-    gpg::MD5Context context{};
+    scfa::MD5Context context{};
     context.Reset();
     context.Update(std::string("abc"));
     // hashlib.md5(b"abc\0")
@@ -244,7 +242,7 @@ namespace
   // ---------------------------------------------------------------------------------------------
 
   TEST(
-    GpgSha256,
+    ScfaSha256,
     Fips180Examples
   )
   {
@@ -257,7 +255,7 @@ namespace
   }
 
   TEST(
-    GpgSha256,
+    ScfaSha256,
     OneMillionA
   )
   {
@@ -267,7 +265,7 @@ namespace
   }
 
   TEST(
-    GpgSha256,
+    ScfaSha256,
     BlockBoundariesInPieces
   )
   {
@@ -281,16 +279,16 @@ namespace
   }
 
   TEST(
-    GpgSha256,
+    ScfaSha256,
     SnapshotLeavesTheHasherRunning
   )
   {
-    gpg::SHA256 hasher;
+    scfa::SHA256 hasher;
     hasher.Update("ab", 2u);
-    const gpg::SHA256::Digest early = hasher.Snapshot();
+    const scfa::SHA256::Digest early = hasher.Snapshot();
     EXPECT_EQ(ToHex(early.data(), early.size()), Sha256Hex("ab"));
     hasher.Update("c", 1u);
-    const gpg::SHA256::Digest full = hasher.Snapshot();
+    const scfa::SHA256::Digest full = hasher.Snapshot();
     EXPECT_EQ(ToHex(full.data(), full.size()), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     hasher.Update("", 0u);
     EXPECT_EQ(hasher.Snapshot(), full);
@@ -301,33 +299,33 @@ namespace
   // ---------------------------------------------------------------------------------------------
 
   TEST(
-    GpgHash,
+    ScfaHash,
     HashDwordMatchesTheRetailMix
   )
   {
-    EXPECT_EQ(gpg::HashDword(0x12345678u, 0u), 0x1957b023u);
-    EXPECT_EQ(gpg::HashDword(0u, 0x12345678u), 0x1957b023u); // xor first: the two arguments commute
-    EXPECT_EQ(gpg::HashDword(0x00000001u, 0xdeadbeefu), 0x1951bc3du);
+    EXPECT_EQ(scfa::HashDword(0x12345678u, 0u), 0x1957b023u);
+    EXPECT_EQ(scfa::HashDword(0u, 0x12345678u), 0x1957b023u); // xor first: the two arguments commute
+    EXPECT_EQ(scfa::HashDword(0x00000001u, 0xdeadbeefu), 0x1951bc3du);
   }
 
   TEST(
-    GpgHash,
+    ScfaHash,
     HashBytesMatchesTheRetailLoop
   )
   {
-    EXPECT_EQ(gpg::HashBytes("", 0u, 7u), 7u);              // nothing mixed in: the salt comes back
-    EXPECT_EQ(gpg::HashBytes("abc", 3u, 0u), 0x5baa1efbu);  // tail bytes only
-    EXPECT_EQ(gpg::HashBytes("abcd", 4u, 0u), 0xb16cde57u); // one little-endian dword
-    EXPECT_EQ(gpg::HashBytes("Forged Alliance", 15u, 0x9e3779b9u), 0x12d671e1u); // three dwords and a tail
-    EXPECT_EQ(gpg::HashBytes("abcd", 4u, 0u), gpg::HashDword(0x64636261u, 0u));
+    EXPECT_EQ(scfa::HashBytes("", 0u, 7u), 7u);              // nothing mixed in: the salt comes back
+    EXPECT_EQ(scfa::HashBytes("abc", 3u, 0u), 0x5baa1efbu);  // tail bytes only
+    EXPECT_EQ(scfa::HashBytes("abcd", 4u, 0u), 0xb16cde57u); // one little-endian dword
+    EXPECT_EQ(scfa::HashBytes("Forged Alliance", 15u, 0x9e3779b9u), 0x12d671e1u); // three dwords and a tail
+    EXPECT_EQ(scfa::HashBytes("abcd", 4u, 0u), scfa::HashDword(0x64636261u, 0u));
   }
 
   TEST(
-    GpgHash,
+    ScfaHash,
     StringHashIsHashBytesWithoutTheTerminator
   )
   {
-    EXPECT_EQ(gpg::Hash(std::string("Forged Alliance"), 0x9e3779b9u), 0x12d671e1u);
-    EXPECT_EQ(gpg::Hash(std::string(), 99u), 99u);
+    EXPECT_EQ(scfa::Hash(std::string("Forged Alliance"), 0x9e3779b9u), 0x12d671e1u);
+    EXPECT_EQ(scfa::Hash(std::string(), 99u), 99u);
   }
 } // namespace

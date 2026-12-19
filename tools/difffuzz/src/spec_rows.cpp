@@ -23,7 +23,7 @@ namespace difffuzz
       File out;
       std::FILE* f = std::fopen(path, "rb");
       if (f == nullptr) {
-        return std::unexpected("cannot open the file");
+        return std::unexpected("unable to open the file");
       }
       char magic[4] = {};
       u32 count = 0;

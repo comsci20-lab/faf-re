@@ -5,43 +5,23 @@
 # headers do on every include.
 #
 # Fixing a warning in a sim file is a sim change: read CONTRIBUTING.md's sim
-# parity rules first. A cast that quiets sign-compare can change a result, and a
-# virtual destructor that quiets delete-non-abstract-non-virtual-dtor changes a
-# vtable the binary's layout fixes.
+# parity rules first. A cast that quiets sign-compare can change a result.
 #
 # Not -Wall here: clang-cl reads it as -Weverything. /W3 turns on the same set on
 # Windows, and cmake/ScfaPosix.cmake adds -Wall for the GNU driver.
 
 set(SCFA_WARNING_OPTIONS
   -Wextra
-  # The layout static_asserts use offsetof on recovered types that aren't
-  # standard layout, on purpose: the binary fixes those offsets.
+  # The layout static_asserts use offsetof on types that aren't standard layout.
   -Wno-invalid-offsetof
   # Third-party headers, on every include: boost 1.34's unqualified friend
   # declarations, the 2.4 window library's flag enums, which it also needs at every sizer call.
   -Wno-microsoft-unqualified-friend
   -Wno-deprecated-enum-enum-conversion)
 
-# 64-bit builds declare the members every step reads first (platform/FieldOrder.h), x86 keeps the
-# binary's order. One constructor initializer list serves both orders, so on 64-bit it can't match
-# the declaration order; members are still initialized in declaration order.
-if(SCFA_ARCH_64BIT)
-  list(APPEND SCFA_WARNING_OPTIONS -Wno-reorder-ctor)
-endif()
-
-# Third-party headers read as system headers, so their warnings stay out of the
-# log. By include name, because /external:I would change the include search
-# order. Generated code doesn't change.
-# Wild Magic is named without a folder ("Wm3Vector3.h"); its .inl files follow their
-# header. An engine header under moho/math with a Wm3 name is included by path, so
-# it isn't caught.
-foreach(_scfa_third_party_prefix Wm3)
-  if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    list(APPEND SCFA_WARNING_OPTIONS "/clang:--system-header-prefix=${_scfa_third_party_prefix}")
-  else()
-    list(APPEND SCFA_WARNING_OPTIONS "--system-header-prefix=${_scfa_third_party_prefix}")
-  endif()
-endforeach()
+# The members every step reads are declared first, while many constructor initializer lists still
+# follow the older member order; members are initialized in declaration order either way.
+list(APPEND SCFA_WARNING_OPTIONS -Wno-reorder-ctor)
 
 # The platform macros (src/platform/PlatformDefines.h) are always defined to 0 or 1: a `#if` on one
 # that isn't defined would read 0 and silently drop that platform's code, so it is an error.

@@ -4,29 +4,23 @@
 
 #include <cstddef>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
-namespace gpg
+namespace scfa
 {
   struct SerHelperBase;
   class ReadArchive;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
   class CDecalBuffer;
 
   /**
-   * Address: 0x00779CE0 (FUN_00779CE0)
-   *
-   * IDA signature:
-   * void __usercall sub_779CE0(Moho::CDecalBuffer *buf@<eax>, BinaryWriteArchive *ar@<ebx>);
-   *
-   * What it does:
    * Writes every live `CDecalHandle` in the intrusive handle list as an owned
    * tracked pointer, then a terminating null owned-pointer sentinel.
    */
-  void WriteDecalHandles(const CDecalBuffer* buf, gpg::WriteArchive* ar);
+  void WriteDecalHandles(const CDecalBuffer* buf, scfa::WriteArchive* ar);
 
 } // namespace moho

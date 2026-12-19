@@ -34,7 +34,7 @@ namespace
     float elevation = heightField->GetElevation(x, z);
     const bool seabedOnly =
       (std::to_underlying(footprint.mOccupancyCaps) & std::to_underlying(moho::EOccupancyCaps::OC_SEABED)) != 0u;
-    const float waterElevation = map.GetWaterElevationAt(x, z); // engine addition: per position
+    const float waterElevation = map.GetWaterElevationAt(x, z); // Added in our engine implementation: per position
     if (!seabedOnly && waterElevation > elevation) {
       elevation = waterElevation;
     }
@@ -42,16 +42,8 @@ namespace
   }
 
   /**
-   * Address: 0x00650290 (FUN_00650290)
-   *
-   * IDA signature:
-   * void __usercall sub_650290(Moho::Sim *a1@<ecx>, unsigned __int8 *a2@<ebx>, int a3);
-   *   a1 = Sim, a2 = SFootprint*, a3 = SNavPath*
-   *
-   * What it does:
-   * Draws one unit's navigator path as a debug overlay: a wire circle at each
-   * SOCellPos center (footprint-offset, terrain/water elevation) plus a debug
-   * line connecting consecutive circle centers.
+   * Draws one unit's navigator path as a debug overlay: a wire circle at each SOCellPos center (footprint-offset,
+   * terrain/water elevation) plus a debug line connecting consecutive circle centers.
    */
   void DrawNavigatorPathOverlay(
     moho::Sim* const sim,
@@ -71,16 +63,16 @@ namespace
       return;
     }
 
-    Wm3::Vector3f circleNormal{};
+    moho::math::Vector3f circleNormal{};
     circleNormal.x = 0.0f;
     circleNormal.y = 1.0f;
     circleNormal.z = 0.0f;
 
-    Wm3::Vector3f previousCenter{};
+    moho::math::Vector3f previousCenter{};
     bool hasPrevious = false;
 
     for (const moho::SOCellPos* cell = navPath->start; cell != navPath->finish; ++cell) {
-      Wm3::Vector3f center{};
+      moho::math::Vector3f center{};
       center.x = static_cast<float>(cell->x) + (static_cast<float>(footprint.mSizeX) * 0.5f);
       center.z = static_cast<float>(cell->z) + (static_cast<float>(footprint.mSizeZ) * 0.5f);
       center.y = ResolvePathPointElevation(*sim->mMapData, footprint, center.x, center.z);
@@ -105,45 +97,29 @@ namespace
 
 namespace moho
 {
-  gpg::RType* RDebugNavPath::sType = nullptr;
+  scfa::RType* RDebugNavPath::sType = nullptr;
 
   /**
-   * Address: 0x00650ED0 (FUN_00650ED0)
-   *
-   * What it does:
    * Initializes the nav-path overlay vtable lane and inherited intrusive
    * debug-overlay links.
    */
   RDebugNavPath::RDebugNavPath() = default;
 
-  /**
-   * Address: 0x00650520 (FUN_00650520, ?GetClass@RDebugNavPath@Moho@@UBEPAVRType@gpg@@XZ)
-   */
-  gpg::RType* RDebugNavPath::GetClass() const
+  scfa::RType* RDebugNavPath::GetClass() const
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(RDebugNavPath));
+      sType = scfa::LookupRType(typeid(RDebugNavPath));
     }
     return sType;
   }
 
-  /**
-   * Address: 0x00650540 (FUN_00650540, ?GetDerivedObjectRef@RDebugNavPath@Moho@@UAE?AVRRef@gpg@@XZ)
-   */
-  gpg::RRef RDebugNavPath::GetDerivedObjectRef()
+  scfa::RRef RDebugNavPath::GetDerivedObjectRef()
   {
-    return gpg::MakeSelfRef(this);
+    return scfa::MakeSelfRef(this);
   }
 
-  /**
-   * Address: 0x00650F00 (FUN_00650F00, scalar deleting body)
-   * Address: 0x00650FC0 (FUN_00650FC0, non-deleting body; formerly `DestroyRDebugNavPathNonDeletingBody`)
-   */
   RDebugNavPath::~RDebugNavPath() = default;
 
-  /**
-   * Address: 0x00650690 (FUN_00650690, Moho::RDebugNavPath::OnTick)
-   */
   void RDebugNavPath::Tick(
     Sim* const sim
   )

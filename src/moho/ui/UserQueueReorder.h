@@ -12,7 +12,8 @@ namespace moho
   struct GeomCamera3;
 
   /**
-   * Engine addition: editing unit command queues from the game view, client side only.
+   * Added in our engine implementation: editing unit command queues from the game view, client side
+   * only.
    *
    * - Shift+Alt+right-click on a queued order: the selected units carry it out now. Units that
    *   hold the order move it to the front of their queue and keep the rest (or, with
@@ -22,17 +23,13 @@ namespace moho
    * - Shift+drag an order node and hold Alt when dropping it on another node of the same queue:
    *   the order takes that node's place; dropped on the current order, it is carried out now.
    *
-   * Both are sent as orders the retail command stream already has (per-unit
-   * `CMDST_RemoveCommandFromQueue`, `CMDST_IssueCommand` with an insert-before id), so the sim,
-   * replays and players on the retail executable see ordinary orders. Plans:
-   * `moho/ui/QueueReorderPlan.h`.
+   * Plans: `moho/ui/QueueReorderPlan.h`.
    */
   extern bool ui_QueueReorder;
   extern bool ui_QueueTakeFirstKeepsRest;
 
-  /// True when queue editing is on for this session (not a replay or an observer) and `commandId`
-  /// is an order of the session's command graph - what a Shift+Alt+right-click on it acts on, so
-  /// the click never falls back to retail's queued move when nothing can be done.
+  /// True when queue editing is on for this session (not a replay or an observer) and `commandId` is an order of the
+  /// session's command graph - what a Shift+Alt+right-click on it acts on.
   bool QUEUE_IsQueueOrder(CWldSession& session, CmdId commandId);
 
   /// Shift+Alt+right-click on order `chosenId` for the current selection. False when nothing

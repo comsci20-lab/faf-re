@@ -15,7 +15,7 @@
 #include "remote/VisibilityOracle.h"
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode: see ReplayViewFrameStats.h.
+// Added in our engine implementation, server mode: see ReplayViewFrameStats.h.
 
 namespace scfa::headless
 {
@@ -177,8 +177,8 @@ namespace scfa::headless
     std::uint32_t total = 0;
     for (std::size_t index = 0; index < sim.mArmiesList.size(); ++index) {
       const moho::CArmyImpl* const army = sim.mArmiesList[index];
-      // `UserArmy::CanSeeCell` (0x008B17F0): the view's own grids and those of every army that
-      // lists the view among its allies.
+      // `UserArmy::CanSeeCell`: the view's own grids and those of every army
+      // that lists the view among its allies.
       if (army == nullptr || (index != view && !army->mVarDat.mAllies.Contains(viewIndex))) {
         continue;
       }
@@ -276,8 +276,8 @@ namespace scfa::headless
       summary += text;
 
       // Anchored records by id family: units, projectiles, props, blips (`(army | 0x300) << 20`,
-      // ReconBlip.cpp), shields (0x400, 0x007764B2), script entities (`_c_CreateEntity`'s 0x500,
-      // 0x006924F3); then the non-unit blueprints anchored most.
+      // ReconBlip.cpp), shields (0x400), script entities (`_c_CreateEntity`'s 0x500); then the
+      // non-unit blueprints anchored most.
       const std::array<std::uint64_t, 16>& families = mAnchoredByFamily[army];
       std::snprintf(
         text,

@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the shipped binary (see RenderInfo.h).
+// Added in our engine implementation (see RenderInfo.h).
 
 #include "moho/render/RenderInfo.h"
 
@@ -16,11 +16,11 @@
 #include <Windows.h>
 #include <psapi.h>
 
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CConFunc.h"
 #include "moho/misc/StartupHelpers.h"
@@ -67,11 +67,11 @@ namespace moho
           names += name;
         }
       };
-      add(gpg::gal::kGpuFeatureVertexPulling, "vertex pulling");
-      add(gpg::gal::kGpuFeatureCompute, "compute");
-      add(gpg::gal::kGpuFeatureIndirectDraw, "indirect draws");
-      add(gpg::gal::kGpuFeatureTimestamps, "GPU timestamps");
-      add(gpg::gal::kGpuFeatureBufferCopy, "buffer copy");
+      add(scfa::gal::kGpuFeatureVertexPulling, "vertex pulling");
+      add(scfa::gal::kGpuFeatureCompute, "compute");
+      add(scfa::gal::kGpuFeatureIndirectDraw, "indirect draws");
+      add(scfa::gal::kGpuFeatureTimestamps, "GPU timestamps");
+      add(scfa::gal::kGpuFeatureBufferCopy, "buffer copy");
       return names.empty() ? std::string("none") : names;
     }
 
@@ -123,7 +123,7 @@ namespace moho
         }
         const std::string line = text.substr(begin, end - begin);
         CON_Printf("%s", line.c_str());
-        gpg::Logf("%s", line.c_str());
+        scfa::Logf("%s", line.c_str());
         begin = end + 1U;
       }
     }
@@ -167,8 +167,8 @@ namespace moho
     std::string text;
     AppendLine(text, "ren_Info:");
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    gpg::gal::DeviceRuntimeInfo info{};
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    scfa::gal::DeviceRuntimeInfo info{};
     if (device == nullptr || !device->GetRuntimeInfo(info)) {
       AppendLine(text, "  backend: %s", device == nullptr ? "none" : "(no runtime information)");
     } else {
@@ -206,7 +206,7 @@ namespace moho
       AppendLine(text, "  GPU-driven paths: %s", DescribeGpuPaths().c_str());
     }
 
-    const gpg::gal::RenderProfiler::Summary& summary = gpg::gal::RenderProfiler::Get().GetSummary();
+    const scfa::gal::RenderProfiler::Summary& summary = scfa::gal::RenderProfiler::Get().GetSummary();
     if (summary.frames != 0U) {
       AppendLine(
         text,
@@ -244,8 +244,8 @@ namespace moho
         Megabytes(process.PeakWorkingSetSize)
       );
     }
-    gpg::HeapStats heap{};
-    gpg::GetHeapInfo(&heap);
+    scfa::HeapStats heap{};
+    scfa::GetHeapInfo(&heap);
     AppendLine(
       text,
       "  engine heap: %.0f MB in use, %.0f MB committed, %.0f MB reserved",
@@ -278,7 +278,7 @@ namespace moho
       if (end == std::string::npos) {
         end = text.size();
       }
-      gpg::Logf("%s", text.substr(begin, end - begin).c_str());
+      scfa::Logf("%s", text.substr(begin, end - begin).c_str());
       begin = end + 1U;
     }
   }

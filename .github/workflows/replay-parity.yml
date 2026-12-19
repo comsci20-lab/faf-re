@@ -54,6 +54,16 @@ on:
       job_minutes:
         description: Minutes each job plays (fewer = more, shorter jobs; at most 300)
         default: "300"
+      perf:
+        description: Also time every replay (one at a time per job; beat p50/p99, Lua collections, CPU, memory; report perf.html)
+        type: boolean
+        default: false
+      perf_workers:
+        description: With perf, the sim's helper threads (/simworkers; 0 = the sim thread alone)
+        default: "0"
+      perf_base_run:
+        description: With perf, an earlier perf run's id to compare with (the replays both timed)
+        default: ""
 
 permissions:
   contents: read
@@ -74,6 +84,7 @@ env:
 
 jobs:
   build:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     # The pinned toolchain's system (cmake/toolchains/linux-clang-pins.cmake, tools/linux/toolchain.sh).
     container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
@@ -113,7 +124,7 @@ jobs:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
       - if: steps.built.outputs.cache-hit != 'true'
-        run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
+        run: cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3" -P cmake/ScfaDependencies.cmake
       - if: steps.built.outputs.cache-hit != 'true'
         run: cmake --preset linux-clang-x64-release
       - if: steps.built.outputs.cache-hit != 'true'
@@ -133,6 +144,7 @@ jobs:
           retention-days: 7
 
   plan:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -168,7 +180,7 @@ jobs:
         run: >
           mkdir -p cache/index &&
           python tools/parity-data/plan.py --corpus tools/parity-data/corpus/$GAME_VERSION.tsv.gz --index cache/index
-          --set ${{ inputs.set || 'nightly' }} --sample ${{ inputs.sample || '5000' }} --seed ${{ inputs.seed || '1' }} --slots 4
+          --set ${{ inputs.set || 'nightly' }} --sample ${{ inputs.sample || '5000' }} --seed ${{ inputs.seed || '1' }} --slots ${{ inputs.perf && '1' || '4' }}
           --desynced tools/parity-data/desynced/$GAME_VERSION.txt ${{ (inputs.set || 'nightly') == 'nightly' && '--max-shards 40' || '' }}
           --batch "${{ inputs.batch || '1/1' }}" --budget-minutes "$PLAY_MINUTES" ${{ inputs.after_run != '' && '--after after' || '' }}
           ${{ inputs.after_run != '' && inputs.resume && '--replays-of resumed/plan.json' || '' }}
@@ -180,6 +192,7 @@ jobs:
           retention-days: 30
 
   run:
+    if: github.repository == 'Draiget/scfa-re'
     needs: [build, plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 350
@@ -250,6 +263,7 @@ jobs:
           --out results --minutes "$PLAY_MINUTES" --game-version "$GAME_VERSION"
           ${{ inputs.oracle_check && '--oracle-check' || '' }}
           ${{ inputs.spy_check && '--spy-check' || '' }}
+          ${{ inputs.perf && format('--perf --simworkers {0}', inputs.perf_workers || '0') || '' }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -259,7 +273,7 @@ jobs:
 
   report:
     needs: [plan, run]
-    if: always() && needs.plan.result == 'success'
+    if: github.repository == 'Draiget/scfa-re' && (always() && needs.plan.result == 'success')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -285,6 +299,18 @@ jobs:
           ${{ inputs.after_run != '' && '--after after' || '' }}
           --expected tools/parity-data/expected/$GAME_VERSION.json --out report --no-fail
           --title "Replay parity: ${{ inputs.ref || 'master' }}, set ${{ inputs.set || 'nightly' }}${{ inputs.batch && inputs.batch != '1/1' && format(' batch {0}', inputs.batch) || '' }}, game version $GAME_VERSION${{ inputs.after_run != '' && format(', after run {0}', inputs.after_run) || '' }}"
+      - if: inputs.perf && inputs.perf_base_run != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+          path: perf-base
+          run-id: ${{ inputs.perf_base_run }}
+          github-token: ${{ github.token }}
+      - if: inputs.perf
+        run: >
+          python tools/parity-data/perf_report.py --results results --out report
+          --label "${{ inputs.ref || 'master' }}" ${{ inputs.perf_base_run != '' && format('--base perf-base --base-label "run {0}"', inputs.perf_base_run) || '' }}
+          --title "Replay speed: ${{ inputs.ref || 'master' }}, /simworkers ${{ inputs.perf_workers || '0' }}, set ${{ inputs.set || 'nightly' }}, game version $GAME_VERSION"
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -297,7 +323,7 @@ jobs:
   # has ended, twice at most. tools/release/README.md.
   retry:
     needs: [build, plan, run, report]
-    if: failure() && github.event_name == 'schedule' && github.run_attempt < 3
+    if: github.repository == 'Draiget/scfa-re' && (failure() && github.event_name == 'schedule' && github.run_attempt < 3)
     runs-on: ubuntu-24.04
     permissions:
       actions: write  # starts Nightly retry
@@ -311,7 +337,7 @@ jobs:
   # same gate as Nightly release's plan (tools/release/parity_gate.py: at most 5 % new desyncs).
   release:
     needs: [run, report]
-    if: github.event_name == 'schedule' && github.run_attempt > 1 && github.triggering_actor == 'github-actions[bot]'
+    if: github.repository == 'Draiget/scfa-re' && (github.event_name == 'schedule' && github.run_attempt > 1 && github.triggering_actor == 'github-actions[bot]')
     runs-on: ubuntu-24.04
     permissions:
       contents: read

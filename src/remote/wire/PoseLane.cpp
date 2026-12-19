@@ -5,7 +5,7 @@
 #include <cmath>
 #include <limits>
 
-// Engine addition, server mode: see PoseLane.h.
+// Added in our engine implementation, server mode: see PoseLane.h.
 
 namespace scfa::remote::wire
 {

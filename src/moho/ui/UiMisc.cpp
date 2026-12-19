@@ -3,7 +3,7 @@
 #include "moho/ui/UiPrivate.h"
 #include "platform/sdl/TestInput.h"
 
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "lua/LuaIncrementalGc.h"
 #include <utility>
 
@@ -74,12 +74,6 @@ namespace
 
 /// The dragger that owns the mouse until it is released or replaced. A
 /// weak link, so a dragger that deletes itself drops out of it.
-// Address: 0x0078E540 (FUN_0078E540 -- this global's constructor emitted
-// out of line: both words zeroed, `this` returned.)
-// Address: 0x0078E560 (FUN_0078E560 -- its destructor, `~WeakPtr`; ICF twin
-// 0x00C02D50 is the copy the exit list runs. Formerly the uncalled statics
-// `func_ResetCurrentDraggerLink` / `func_UnlinkCurrentDraggerLink`, removed
-// 2026-09-30.)
 moho::WeakPtr<IMauiDragger> sCurrentDragger{};
 std::int32_t sCurrentDraggerKeycode = 0;
 std::uint8_t sMouseIsCaptured = 0;
@@ -88,14 +82,13 @@ POINT sMouseMoveStart{};
 POINT sMouseScrubDelta{};
 bool sInvertMidMouseScrub = false;
 POINT sMouseScrubAnchor{};
-// Engine addition, not in the binary: where the latest
-// SetCursorPos(sMouseScrubAnchor) actually put the cursor, re-read after
-// every warp. Under DPI scaling, or when the anchor falls outside the
-// window's ClipCursor rect, the cursor lands elsewhere, and not always on
-// the same spot; measuring against the requested anchor counted that gap as
-// mouse motion on every warp (a tiny drag spun the camera by hundreds of
-// pixels). Where the warp lands exactly, this equals the anchor and nothing
-// changes.
+// Added in our engine implementation: where the latest
+// SetCursorPos(sMouseScrubAnchor) actually put the cursor, re-read after every
+// warp. Under DPI scaling, or when the anchor falls outside the window's
+// ClipCursor rect, the cursor lands elsewhere, and not always on the same spot;
+// measuring against the requested anchor counted that gap as mouse motion on
+// every warp (a tiny drag spun the camera by hundreds of pixels). Where the
+// warp lands exactly, this equals the anchor and nothing changes.
 POINT sMouseScrubLanded{};
 
 fa::vector<moho::WeakPtr<moho::CMauiControl>> sInputCapture;
@@ -103,9 +96,6 @@ namespace
 {
 
   /**
-   * Address: 0x00794DB0 (FUN_00794DB0)
-   *
-   * What it does:
    * Finds the first position at or after `startPos` where `text` contains any
    * character from `characterSet`.
    */
@@ -119,10 +109,8 @@ namespace
   }
 } // namespace
 
-// `moho::sUIState` is defined in gpg/core/reflection/Reflection.cpp (sim side).
+// `moho::sUIState` is defined in scfa/core/reflection/Reflection.cpp (sim side).
 bool moho::cam_Free = false;
-// 0x00F57AA0 `?ren_BgLowerBound@Moho@@3MA`; the shipped `.data` word is
-// `00 00 fa 42` == 125.0f.
 float moho::ren_BgLowerBound = 125.0f;
 bool moho::ui_DisableCursorFixing = false;
 float moho::ui_SelectTolerance = 4.0f;
@@ -133,8 +121,7 @@ float moho::ui_FootprintMinThickness = 2.0f;
 float moho::cam_DefaultMiniLOD = 1.8f;
 bool moho::ui_WindowedAlwaysShowsCursor = false;
 bool moho::ui_DragSelect2D = true;
-// Byte-verified shipped defaults, read straight out of bin/external/ForgedAlliance.exe
-// at the addresses in the header doc blocks (0x00F57AA4/A8/AC/B0, 0x00F57A8C, 0x00F57887).
+// Byte-verified shipped defaults.
 float moho::ui_KeyboardPanSpeed = 90.0f;
 float moho::ui_KeyboardPanAccelerateMultiplier = 4.0f;
 float moho::ui_KeyboardRotateSpeed = 10.0f;
@@ -146,9 +133,6 @@ moho::WeakPtr<moho::CMauiControl> moho::Maui_CurrentFocusControl{};
 bool moho::Maui_ControlHasFocus = false;
 
 /**
- * Address: 0x0079CB70 (FUN_0079CB70, Moho::MAUI_KeyIsDown)
- *
- * What it does:
  * Polls one Maui key through MSW key state only when the GAL window is
  * foreground and focus capture does not block key-down processing.
  */
@@ -163,14 +147,15 @@ bool moho::MAUI_KeyIsDown(
   bool isSpecial = false;
   const int virtualKey = ShellKeyToVirtualKey(static_cast<int>(keyCode), &isSpecial);
   (void)isSpecial;
-  // Engine addition: a test run's `hold` step (platform/sdl/TestInput.h) holds Shift, Ctrl or Alt
-  // without the desktop's keyboard or foreground window.
+  // Added in our engine implementation: a test run's `hold` step (platform/sdl/TestInput.h) holds
+  // Shift, Ctrl or Alt without the desktop's keyboard or foreground window.
   if (platform::window::test::IsModifierHeld(virtualKey)) {
     return true;
   }
-  // Engine change: the same answer with the costly check last. GetForegroundWindow enters the kernel,
-  // the world view asks for Shift each frame, and the key is rarely down.
-  return ::GetKeyState(virtualKey) < 0 && gpg::gal::WindowIsForeground();
+  // Changed in our engine implementation: the same answer with the costly check last.
+  // GetForegroundWindow enters the kernel, the world view asks for Shift each frame, and the key is
+  // rarely down.
+  return ::GetKeyState(virtualKey) < 0 && scfa::gal::WindowIsForeground();
 }
 
 moho::CScrLuaMetatableFactory<moho::CUIWorldView> moho::CScrLuaMetatableFactory<moho::CUIWorldView>::sInstance{};
@@ -262,9 +247,6 @@ moho::CScrLuaMetatableFactory<moho::CMauiControl>& moho::CScrLuaMetatableFactory
 }
 
 /**
- * Address: 0x00783070 (FUN_00783070, Moho::CScrLuaMetatableFactory<Moho::CMauiControl>::Create)
- *
- * What it does:
  * Builds one simple Lua metatable object for `CMauiControl`.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CMauiControl>::Create(
@@ -284,9 +266,6 @@ moho::CScrLuaMetatableFactory<moho::CMauiBorder>& moho::CScrLuaMetatableFactory<
 }
 
 /**
- * Address: 0x00786180 (FUN_00786180, Moho::CScrLuaMetatableFactory<Moho::CMauiBorder>::Create)
- *
- * What it does:
  * Builds one simple Lua metatable object for `CMauiBorder`.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CMauiBorder>::Create(
@@ -306,9 +285,6 @@ moho::CScrLuaMetatableFactory<moho::CMauiBitmap>& moho::CScrLuaMetatableFactory<
 }
 
 /**
- * Address: 0x00783040 (FUN_00783040, Moho::CScrLuaMetatableFactory<Moho::CMauiBitmap>::Create)
- *
- * What it does:
  * Builds one simple Lua metatable object for `CMauiBitmap`.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CMauiBitmap>::Create(
@@ -328,9 +304,6 @@ moho::CScrLuaMetatableFactory<moho::CMauiCursor>& moho::CScrLuaMetatableFactory<
 }
 
 /**
- * Address: 0x0078D940 (FUN_0078D940, Moho::CScrLuaMetatableFactory<Moho::CMauiCursor>::Create)
- *
- * What it does:
  * Builds one simple Lua metatable object for `CMauiCursor`.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CMauiCursor>::Create(
@@ -350,9 +323,6 @@ moho::CScrLuaMetatableFactory<moho::CMauiLuaDragger>& moho::CScrLuaMetatableFact
 }
 
 /**
- * Address: 0x0078E660 (FUN_0078E660, Moho::CScrLuaMetatableFactory<Moho::CMauiLuaDragger>::Create)
- *
- * What it does:
  * Builds one simple Lua metatable object for `CMauiLuaDragger`.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CMauiLuaDragger>::Create(
@@ -372,9 +342,6 @@ moho::CScrLuaMetatableFactory<moho::CMauiEdit>& moho::CScrLuaMetatableFactory<mo
 }
 
 /**
- * Address: 0x00794E90 (FUN_00794E90, Moho::CScrLuaMetatableFactory<Moho::CMauiEdit>::Create)
- *
- * What it does:
  * Builds one simple Lua metatable object for `CMauiEdit`.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CMauiEdit>::Create(
@@ -394,9 +361,6 @@ moho::CScrLuaMetatableFactory<moho::CMauiScrollbar>& moho::CScrLuaMetatableFacto
 }
 
 /**
- * Address: 0x007A2470 (FUN_007A2470, Moho::CScrLuaMetatableFactory<Moho::CMauiScrollbar>::Create)
- *
- * What it does:
  * Builds one simple Lua metatable object for `CMauiScrollbar`.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CMauiScrollbar>::Create(
@@ -416,9 +380,6 @@ moho::CScrLuaMetatableFactory<moho::CMauiText>& moho::CScrLuaMetatableFactory<mo
 }
 
 /**
- * Address: 0x007A4250 (FUN_007A4250, Moho::CScrLuaMetatableFactory<Moho::CMauiText>::Create)
- *
- * What it does:
  * Builds one simple Lua metatable object for `CMauiText`.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CMauiText>::Create(
@@ -429,9 +390,6 @@ LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CMauiText>::Create(
 }
 
 /**
- * Address: 0x00798BB0 (FUN_00798BB0, register_CScrLuaMetatableFactory_CMauiHistogram_Index)
- *
- * What it does:
  * Allocates and stores the startup Lua metatable-factory index for
  * CMauiHistogram.
  */
@@ -443,9 +401,6 @@ int moho::register_CScrLuaMetatableFactory_CMauiHistogram_Index()
 }
 
 /**
- * Address: 0x007A2890 (FUN_007A2890, register_CScrLuaMetatableFactory_CMauiScrollbar_Index)
- *
- * What it does:
  * Allocates and stores the startup Lua metatable-factory index for
  * CMauiScrollbar.
  */
@@ -457,9 +412,6 @@ int moho::register_CScrLuaMetatableFactory_CMauiScrollbar_Index()
 }
 
 /**
- * Address: 0x0086AD10 (FUN_0086AD10, register_CScrLuaMetatableFactory_CLuaWldUIProvider_Index)
- *
- * What it does:
  * Allocates and stores the startup Lua metatable-factory index for
  * CLuaWldUIProvider.
  */
@@ -471,9 +423,6 @@ int moho::register_CScrLuaMetatableFactory_CLuaWldUIProvider_Index()
 }
 
 /**
- * Address: 0x0086D9D0 (FUN_0086D9D0, register_CScrLuaMetatableFactory_CUIWorldMesh_Index)
- *
- * What it does:
  * Allocates and stores the startup Lua metatable-factory index for
  * CUIWorldMesh.
  */
@@ -485,9 +434,6 @@ int moho::register_CScrLuaMetatableFactory_CUIWorldMesh_Index()
 }
 
 /**
- * Address: 0x00873B50 (FUN_00873B50, register_CScrLuaMetatableFactory_CUIWorldView_Index)
- *
- * What it does:
  * Allocates and stores the startup Lua metatable-factory index for
  * CUIWorldView.
  */
@@ -515,9 +461,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x007822C0 (FUN_007822C0, cfunc_CMauiBitMapGetNumFrames)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiBitMapGetNumFramesL`.
  */
@@ -529,9 +472,6 @@ int moho::cfunc_CMauiBitMapGetNumFrames(
 }
 
 /**
- * Address: 0x007822E0 (FUN_007822E0, func_CMauiBitMapGetNumFrames_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiBitmap:GetNumFrames()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiBitMapGetNumFrames_LuaFuncDef()
@@ -548,9 +488,6 @@ moho::CScrLuaInitForm* moho::func_CMauiBitMapGetNumFrames_LuaFuncDef()
 }
 
 /**
- * Address: 0x00782340 (FUN_00782340, cfunc_CMauiBitMapGetNumFramesL)
- *
- * What it does:
  * Resolves one bitmap object and pushes its frame-count lane.
  */
 int moho::cfunc_CMauiBitMapGetNumFramesL(
@@ -568,17 +505,9 @@ int moho::cfunc_CMauiBitMapGetNumFramesL(
 }
 
 /*
- * Address: 0x00855040 (FUN_00855040, fa::vector<boost::shared_ptr<MeshInstance>>::push_back)
- *
- * What it does:
  * Per-T canonical-template-helper binding for the engine-instantiated
  * `fa::vector<boost::shared_ptr<MeshInstance>>::push_back(const&)`
  * fast/slow-path body (8-byte element stride: shared_ptr `(px, pi)` pair).
- *
- * Wires `AppendBuildPreviewMesh` from the inline
- * `mMeshes.push_back(meshInstance);` form to an explicit-name invocation
- * so the MSVC8 per-T template emission symbol shape is preserved even
- * when the modern compiler would inline the natural push_back call.
  *
  * The caller calls `mMeshes.push_back(meshInstance)`.
  */
@@ -603,9 +532,6 @@ bool moho::MAUI_EventDispatchInProgress() noexcept
 }
 
 /**
- * Address: 0x0078E0B0 (FUN_0078E0B0, cfunc_InternalCreateDragger)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateDraggerL`.
  */
@@ -617,9 +543,6 @@ int moho::cfunc_InternalCreateDragger(
 }
 
 /**
- * Address: 0x0078E0D0 (FUN_0078E0D0, func_InternalCreateDragger_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateDragger(luaobj)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateDragger_LuaFuncDef()
@@ -636,12 +559,8 @@ moho::CScrLuaInitForm* moho::func_InternalCreateDragger_LuaFuncDef()
 }
 
 /**
- * Address: 0x0078E130 (FUN_0078E130, cfunc_InternalCreateDraggerL)
- *
- * What it does:
- * Reads `(luaobj)`, allocates and constructs one `CMauiLuaDragger`, and
- * pushes the created dragger's Lua object. Unlike control factories the
- * dragger dispatches no `DoInit`.
+ * Reads `(luaobj)`, allocates and constructs one `CMauiLuaDragger`, and pushes the created dragger's Lua object. Unlike
+ * control factories the dragger dispatches no `DoInit`.
  */
 int moho::cfunc_InternalCreateDraggerL(
   LuaPlus::LuaState* const state
@@ -649,7 +568,6 @@ int moho::cfunc_InternalCreateDraggerL(
 {
   moho::SCR_ExpectExactArgs(state, 1, kInternalCreateDraggerHelpText);
 
-  // Binary: `operator new(0x3C)`.
   void* const storage = AllocateZeroedUiObject<void>(0x3C);
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
   auto* const dragger = new (storage) CMauiLuaDragger(luaObject);
@@ -658,9 +576,6 @@ int moho::cfunc_InternalCreateDraggerL(
 }
 
 /**
- * Address: 0x0079BF40 (FUN_0079BF40, cfunc_CMauiListItemScrollToBottom)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiListItemScrollToBottomL`.
  */
@@ -672,9 +587,6 @@ int moho::cfunc_CMauiListItemScrollToBottom(
 }
 
 /**
- * Address: 0x0079BF60 (FUN_0079BF60, func_CMauiListItemScrollToBottom_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:ScrollToBottom()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiListItemScrollToBottom_LuaFuncDef()
@@ -691,9 +603,6 @@ moho::CScrLuaInitForm* moho::func_CMauiListItemScrollToBottom_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079BFC0 (FUN_0079BFC0, cfunc_CMauiListItemScrollToBottomL)
- *
- * What it does:
  * Reads one `CMauiItemList` and scrolls to bottom.
  */
 int moho::cfunc_CMauiListItemScrollToBottomL(
@@ -709,9 +618,6 @@ int moho::cfunc_CMauiListItemScrollToBottomL(
 }
 
 /**
- * Address: 0x00846760 (FUN_00846760, cfunc_SetFrontEndData)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetFrontEndDataL`.
  */
 int moho::cfunc_SetFrontEndData(
@@ -722,9 +628,6 @@ int moho::cfunc_SetFrontEndData(
 }
 
 /**
- * Address: 0x00846780 (FUN_00846780, func_SetFrontEndData_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `SetFrontEndData(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_SetFrontEndData_LuaFuncDef()
@@ -741,9 +644,6 @@ moho::CScrLuaInitForm* moho::func_SetFrontEndData_LuaFuncDef()
 }
 
 /**
- * Address: 0x008467E0 (FUN_008467E0, cfunc_SetFrontEndDataL)
- *
- * What it does:
  * Copies caller key/data lanes into user-state global `FrontEndData`.
  */
 int moho::cfunc_SetFrontEndDataL(
@@ -764,9 +664,6 @@ int moho::cfunc_SetFrontEndDataL(
 }
 
 /**
- * Address: 0x0084DDE0 (FUN_0084DDE0, cfunc_GetCursor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetCursorL`.
  */
 int moho::cfunc_GetCursor(
@@ -777,9 +674,6 @@ int moho::cfunc_GetCursor(
 }
 
 /**
- * Address: 0x0084DE00 (FUN_0084DE00, func_GetCursor_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `GetCursor()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetCursor_LuaFuncDef()
@@ -791,9 +685,6 @@ moho::CScrLuaInitForm* moho::func_GetCursor_LuaFuncDef()
 }
 
 /**
- * Address: 0x0084DE60 (FUN_0084DE60, cfunc_GetCursorL)
- *
- * What it does:
  * Returns active UI cursor script object when present; otherwise pushes `nil`.
  */
 int moho::cfunc_GetCursorL(
@@ -813,9 +704,6 @@ int moho::cfunc_GetCursorL(
 }
 
 /**
- * Address: 0x0084DEF0 (FUN_0084DEF0, cfunc_SetUIControlsAlpha)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetUIControlsAlphaL`.
  */
 int moho::cfunc_SetUIControlsAlpha(
@@ -826,9 +714,6 @@ int moho::cfunc_SetUIControlsAlpha(
 }
 
 /**
- * Address: 0x0084DF10 (FUN_0084DF10, func_SetUIControlsAlpha_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `SetUIControlsAlpha(float)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_SetUIControlsAlpha_LuaFuncDef()
@@ -845,9 +730,6 @@ moho::CScrLuaInitForm* moho::func_SetUIControlsAlpha_LuaFuncDef()
 }
 
 /**
- * Address: 0x0084DF70 (FUN_0084DF70, cfunc_SetUIControlsAlphaL)
- *
- * What it does:
  * Reads one float arg and updates active UI manager controls-alpha lane.
  */
 int moho::cfunc_SetUIControlsAlphaL(
@@ -869,9 +751,6 @@ int moho::cfunc_SetUIControlsAlphaL(
 }
 
 /**
- * Address: 0x0084E000 (FUN_0084E000, cfunc_GetUIControlsAlpha)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetUIControlsAlphaL`.
  */
 int moho::cfunc_GetUIControlsAlpha(
@@ -882,9 +761,6 @@ int moho::cfunc_GetUIControlsAlpha(
 }
 
 /**
- * Address: 0x0084E020 (FUN_0084E020, func_GetUIControlsAlpha_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `GetUIControlsAlpha()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetUIControlsAlpha_LuaFuncDef()
@@ -901,9 +777,6 @@ moho::CScrLuaInitForm* moho::func_GetUIControlsAlpha_LuaFuncDef()
 }
 
 /**
- * Address: 0x0084E080 (FUN_0084E080, cfunc_GetUIControlsAlphaL)
- *
- * What it does:
  * Reads active UI controls-alpha lane and pushes it, or `nil` if unavailable.
  */
 int moho::cfunc_GetUIControlsAlphaL(
@@ -923,48 +796,8 @@ int moho::cfunc_GetUIControlsAlphaL(
 namespace moho
 {
   /**
-   * Address: 0x0084DA80 (FUN_0084DA80, sub_84DA80)
-   *
-   * IDA signature:
-   * void sub_84DA80(void);
-   *
-   * What it does:
-   * For every window in `g_UIManager->mInputWindows` (IDA's decompiler
-   * mis-typed this field's pointee as `Moho::WRenViewport`; the raw
-   * `sub ebp, [ebx+38h]` displacement off the `Moho::UI_Manager` global
-   * lands exactly on `CUIManager::mInputWindows`, a
-   * `gpg::fastvector_n<wxWindow*, 2>`, per CUIManager.h), pops that
-   * window's two topmost pushed event handlers - the frame's
-   * CMauiWxEventMapper and the CUIKeyHandler behind it.
-   *
-   * The saved-handler storage is a real `fa::vector<fa::vector<
-   * wxEvtHandler*>>` (one dynamically-grown inner vector per window),
-   * not a fixed 2-slot pair -- the raw decompile shows a capacity-checked
-   * append-or-grow sequence per `PopEventHandler()` result
-   * (`if (size < capacity) *end++ = val; else <grow-call>;`), the exact
-   * shape of this container's `push_back`. The outer vector is
-   * `resize()`-d to `mInputWindows.size()` up front (`FUN_0084E8A0`),
-   * growing/shrinking through `FUN_0084EE20`/`FUN_0084EDB0`; the "move
-   * existing 16-byte inner-vector elements into the new buffer" step
-   * (`FUN_0084F820`/`FUN_0084F8A0`) calls `fa::vector<wxEvtHandler*>::
-   * operator=` per element, cited as `FUN_0084FF80` on that template
-   * member in `Vector.h`. (`FUN_0084E8A0`/`FUN_0084EE20`/`FUN_0084EDB0`/
-   * `FUN_0084F8A0` are not yet independently address-annotated -- their
-   * register-heavy `__userpurge`/`__usercall` shapes need a dedicated pass;
-   * this call site is what makes their template instantiations real
-   * either way.)
-   *
-   * After popping, pumps the wx message queue empty via
-   * `wxTheApp->Pending()`/`Dispatch()` so raw wx events are processed
-   * without those handlers intercepting them, then pushes the two handlers
-   * back in reverse pop order (restoring the original front-to-back order,
-   * matching a real PushEventHandler/PopEventHandler stack).
-   *
-   * Previously modeled with a fixed `{topHandler, nextHandler}` struct in a
-   * `std::vector` -- behaviorally equivalent for the current 2-handler-per-
-   * window reality, but not what the binary actually built, and silently
-   * wrong if a window ever carries a different handler count. Corrected to
-   * match the real per-window dynamic vector.
+   * For every window in `g_UIManager->mInputWindows` (a `scfa::fastvector_n<wxWindow*, 2>`, per CUIManager.h), pops
+   * that window's two topmost pushed event handlers - the frame's CMauiWxEventMapper and the CUIKeyHandler behind it.
    */
   void SuspendInputWindowEventHandlersAndFlushQueue()
   {
@@ -992,29 +825,8 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x0084E0F0 (FUN_0084E0F0, func_FlushEvents)
- * Mangled: registered directly as `luadef_FlushEvents.mFunc`, matching
- * `CScrLuaBinder::LuaFunction = int(__cdecl*)(lua_State*)`
- *
- * IDA signature:
- * int __cdecl func_FlushEvents(lua_State *luaContext);
- *
- * IDA's decompiler labels the parameter `LuaPlus::LuaState *a1` and the body
- * opens with `LuaPlus::LuaState::CastState((lua_State *)a1)` - but CastState
- * itself takes a `lua_State*` and returns the `LuaPlus::LuaState*` wrapper
- * (see its real signature, `?CastState@LuaState@LuaPlus@@SAPAV12@PAUlua_State@@@Z`),
- * which is exactly what this project's `ResolveBindingState` does inline by
- * reading `stateUserData`. So the true parameter is the raw `lua_State*` the
- * Lua VM hands every registered `lua_CFunction` - matching
- * `CScrLuaBinder::LuaFunction` exactly, and matching how
- * `func_FlushEvents_LuaFuncDef` below already registers `&moho::func_FlushEvents`
- * as that binder's raw C function.
- *
- * What it does:
- * Rejects any argument (FlushEvents takes none), then when the UI manager is
- * live, suspends each input window's pushed event handlers, pumps the wx
- * event queue empty, and restores them
- * (SuspendInputWindowEventHandlersAndFlushQueue / FUN_0084DA80).
+ * `CScrLuaBinder::LuaFunction = int(__cdecl*)(lua_State*)` So the true parameter is the raw `lua_State*` the Lua VM
+ * hands every registered `lua_CFunction` - matching `CScrLuaBinder::LuaFunction` exactly.
  */
 int moho::func_FlushEvents(
   lua_State* const luaContext
@@ -1031,9 +843,6 @@ int moho::func_FlushEvents(
 }
 
 /**
- * Address: 0x0084E140 (FUN_0084E140, func_FlushEvents_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `FlushEvents()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_FlushEvents_LuaFuncDef()
@@ -1044,18 +853,12 @@ moho::CScrLuaInitForm* moho::func_FlushEvents_LuaFuncDef()
   return &binder;
 }
 
-/**
- * Address: 0x00BE4EC0 (FUN_00BE4EC0, register_FlushEvents_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_FlushEvents_LuaFuncDef()
 {
   return func_FlushEvents_LuaFuncDef();
 }
 
 /**
- * Address: 0x00850D20 (FUN_00850D20, cfunc_InternalCreateMapPreview)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateMapPreviewL`.
  */
@@ -1067,9 +870,6 @@ int moho::cfunc_InternalCreateMapPreview(
 }
 
 /**
- * Address: 0x00850D40 (FUN_00850D40, func_InternalCreateMapPreview_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateMapPreview(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateMapPreview_LuaFuncDef()
@@ -1086,9 +886,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateMapPreview_LuaFuncDef()
 }
 
 /**
- * Address: 0x00850DA0 (FUN_00850DA0, cfunc_InternalCreateMapPreviewL)
- *
- * What it does:
  * Reads `(luaobj,parent)`, constructs one `CUIMapPreview`, dispatches `OnInit`,
  * and pushes the created control object.
  */
@@ -1102,7 +899,6 @@ int moho::cfunc_InternalCreateMapPreviewL(
   CMauiControl* const parentControl = SCR_FromLua_CMauiControl(parentObject, state);
 
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
-  // Binary: `operator new(0x124)`.
   auto* const mapPreview = AllocateZeroedUiObject<CUIMapPreview>(0x124u);
   new (mapPreview) CUIMapPreview(&luaObject, parentControl);
   mapPreview->DoInit();
@@ -1111,9 +907,6 @@ int moho::cfunc_InternalCreateMapPreviewL(
 }
 
 /**
- * Address: 0x0086A8D0 (FUN_0086A8D0, cfunc_InternalCreateWldUIProvider)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateWldUIProviderL`.
  */
@@ -1125,9 +918,6 @@ int moho::cfunc_InternalCreateWldUIProvider(
 }
 
 /**
- * Address: 0x0086A8F0 (FUN_0086A8F0, func_InternalCreateWldUIProvider_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateWldUIProvider(luaobj)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateWldUIProvider_LuaFuncDef()
@@ -1144,9 +934,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateWldUIProvider_LuaFuncDef()
 }
 
 /**
- * Address: 0x0086A950 (FUN_0086A950, cfunc_InternalCreateWldUIProviderL)
- *
- * What it does:
  * Builds one `CLuaWldUIProvider` from one Lua object lane, pushes the
  * script-object handle to Lua, and updates global world-ui-provider ownership.
  */
@@ -1171,9 +958,6 @@ namespace
 {
 
   /**
-   * Address: 0x00780230 (FUN_00780230)
-   *
-   * What it does:
    * Returns frame count from one bitmap frame-pattern vector lane.
    */
   std::int32_t CountBitmapFramePatternEntries(
@@ -1189,12 +973,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00795BD0 (FUN_00795BD0, func_CreateLuaEvent)
- *
- * What it does:
- * Builds one script-visible event payload table from one `SMauiEventData`
- * packet, including event type text, mouse/key lanes, modifier flags, and
- * optional source control object.
+ * Builds one script-visible event payload table from one `SMauiEventData` packet, including event type text, mouse/key
+ * lanes, modifier flags, and optional source control object.
  */
 LuaPlus::LuaObject* moho::CreateLuaEventObject(
   SMauiEventData* const eventData,
@@ -1228,8 +1008,8 @@ LuaPlus::LuaObject* moho::CreateLuaEventObject(
   new (outEvent) LuaPlus::LuaObject();
   outEvent->AssignNewTable(state, 0, 8u);
 
-  gpg::RRef eventTypeRef{};
-  eventTypeRef = gpg::MakeRRef<moho::EMauiEventType>(&eventData->mEventType);
+  scfa::RRef eventTypeRef{};
+  eventTypeRef = scfa::MakeRRef<moho::EMauiEventType>(&eventData->mEventType);
   const auto eventTypeLexical = eventTypeRef.GetLexical();
   outEvent->SetString("Type", eventTypeLexical.c_str());
 
@@ -1249,14 +1029,8 @@ LuaPlus::LuaObject* moho::CreateLuaEventObject(
 }
 
 /**
- * Address: 0x008C65B0 (FUN_008C65B0, Moho::USER_GetLuaState)
- * Address: 0x00C08810 (FUN_00C08810, atexit destructor of USER_GetLuaState's static LuaState)
- * Address: 0x00C08800 (FUN_00C08800, atexit destructor of USER_GetLuaState's static CTaskStage)
- *
- * What it does:
- * Lazily initializes process-global user Lua state/runtime stage, installs
- * debug hook wiring when the script debug window is active, attaches one
- * `ScrDiskWatcherTask`, and runs core/user Lua init-form chains.
+ * Lazily initializes process-global user Lua state/runtime stage, installs debug hook wiring when the script debug
+ * window is active, attaches one `ScrDiskWatcherTask`, and runs core/user Lua init-form chains.
  */
 LuaPlus::LuaState* moho::USER_GetLuaState()
 {
@@ -1287,22 +1061,32 @@ LuaPlus::LuaState* moho::USER_GetLuaState()
   RunLuaInitFormSetIfPresent("User", gUserLuaState);
 
   // No script runs from here. The Lua bootstrap is /lua/userInit.lua, which
-  // CScApp::AppInit runs (the binary does so at 0x008CF057), and userInit.lua
-  // doscripts /lua/globalInit.lua itself at its line 19 - after setting
-  // __language on line 8, which is the order the rest of the scripts expect.
+  // CScApp::AppInit runs, and userInit.lua doscripts /lua/globalInit.lua itself
+  // at its line 19 - after setting __language on line 8, which is the order the
+  // rest of the scripts expect.
   //
   // Driving globalInit.lua from here instead inverted that: it ran before
   // __language existed, so every script reaching for it hit config.lua's
-  // raising __index on _G. The string "globalInit" does not appear anywhere in
-  // the shipped image, which is the giveaway that the engine never loads it
-  // directly.
+  // raising __index on _G.
   return gUserLuaState;
 }
 
+void moho::USER_SetFrontEndData(
+  const scfa::StrArg key,
+  const char* const value
+)
+{
+  LuaPlus::LuaState* const state = USER_GetLuaState();
+  LuaPlus::LuaObject globals = state->GetGlobals();
+  LuaPlus::LuaObject frontEndData = globals.GetByName("FrontEndData");
+  if (!frontEndData.IsTable()) {
+    frontEndData.AssignNewTable(state, 0, 0);
+    globals.SetObject("FrontEndData", frontEndData);
+  }
+  frontEndData.SetString(key, value);
+}
+
 /**
- * Address: 0x0083CD30 (FUN_0083CD30, Moho::MAUI_StartMainScript)
- *
- * What it does:
  * Imports `/lua/ui/uimain.lua`, resolves `SetupUI`, and executes the entry
  * callback against the active UI Lua state.
  */
@@ -1319,9 +1103,6 @@ bool moho::MAUI_StartMainScript()
 }
 
 /**
- * Address: 0x0083D810 (FUN_0083D810, Moho::MAUI_ToggleConsole)
- *
- * What it does:
  * Imports `/lua/ui/uimain.lua`, resolves `ToggleConsole`, and executes the
  * callback against the active UI Lua state.
  */
@@ -1340,9 +1121,6 @@ void moho::MAUI_ToggleConsole()
 }
 
 /**
- * Address: 0x0083D670 (FUN_0083D670)
- *
- * What it does:
  * Invokes `/lua/ui/uimain.lua:NoteGameSpeedChanged(slotPlusOne, speed)` on
  * the active UI Lua state.
  */
@@ -1362,9 +1140,6 @@ void moho::UI_NoteGameSpeedChanged(
 }
 
 /**
- * Address: 0x0083D740 (FUN_0083D740, ?UI_NoteGameOver@Moho@@YAXXZ)
- *
- * What it does:
  * Invokes `/lua/ui/uimain.lua:NoteGameOver()` on the active UI Lua state.
  */
 void moho::UI_NoteGameOver()
@@ -1377,9 +1152,6 @@ void moho::UI_NoteGameOver()
 }
 
 /**
- * Address: 0x0083D9C0 (FUN_0083D9C0)
- *
- * What it does:
  * Invokes `/lua/ui/uimain.lua:OnApplicationResize(frameIdx, width, height)`.
  */
 void moho::MAUI_OnApplicationResize(
@@ -1404,9 +1176,6 @@ bool moho::UI_InitKeyHandler()
 }
 
 /**
- * Address: 0x007A5190 (FUN_007A5190, cfunc_AnyInputCapture)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_AnyInputCaptureL`.
  */
 int moho::cfunc_AnyInputCapture(
@@ -1417,9 +1186,6 @@ int moho::cfunc_AnyInputCapture(
 }
 
 /**
- * Address: 0x007A51B0 (FUN_007A51B0, func_AnyInputCapture_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `AnyInputCapture()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_AnyInputCapture_LuaFuncDef()
@@ -1436,9 +1202,6 @@ moho::CScrLuaInitForm* moho::func_AnyInputCapture_LuaFuncDef()
 }
 
 /**
- * Address: 0x007A5210 (FUN_007A5210, cfunc_AnyInputCaptureL)
- *
- * What it does:
  * Returns whether the global input-capture stack currently has any valid
  * control.
  */
@@ -1490,9 +1253,6 @@ void moho::CurrentBuildQueueItemCommands(
 }
 
 /**
- * Address: 0x0083DCC0 (FUN_0083DCC0, ?UI_LuaBeat@Moho@@YA_NXZ)
- *
- * What it does:
  * Invokes `/lua/ui/game/gamemain.lua:OnBeat()` and returns false when the Lua
  * callback throws.
  */
@@ -1509,9 +1269,6 @@ bool moho::UI_LuaBeat()
 }
 
 /**
- * Address: 0x0083EDF0 (FUN_0083EDF0, ?UI_StopCursorText@Moho@@YAXXZ)
- *
- * What it does:
  * Invokes `/lua/ui/uimain.lua:StopCursorText()` on the active UI Lua state.
  */
 void moho::UI_StopCursorText()
@@ -1531,9 +1288,6 @@ namespace moho
 }
 
 /**
- * Address: 0x007FD9F0 (FUN_007FD9F0, func_PushBlinkyBox)
- *
- * What it does:
  * Allocates one blinky-box runtime node, links its weak unit owner lane, and
  * inserts it at the tail of the global blinky-box intrusive list.
  */
@@ -1575,13 +1329,7 @@ namespace
 } // namespace
 
 /**
- * Address: 0x008586C0 (FUN_008586C0, Moho::RemoveCommandFeedbackBlips)
- *
- * What it does:
  * Removes every command-feedback blip whose `mCurTime >= mDuration`.
- *
- * Notes:
- * The binary uses one unused stdcall argument lane (`push 0`).
  */
 void moho::RemoveCommandFeedbackBlips(
   const std::int32_t unused
@@ -1601,9 +1349,6 @@ void moho::RemoveCommandFeedbackBlips(
 }
 
 /**
- * Address: 0x00857B00 (FUN_00857B00, Moho::UpdateCommandFeedbackBlips)
- *
- * What it does:
  * Advances command-feedback blip timers, destroys expired meshes, then
  * compacts expired blip nodes from the global blip list.
  */
@@ -1627,7 +1372,6 @@ void moho::UI_UpdateCommandFeedbackBlips(
 }
 void moho::UI_DumpCurrentInputCapture() {}
 
-// Rows 0x00F5B150.
 BEGIN_EVENT_TABLE(
   moho::CUIKeyHandler,
   ShellEvtHandler
@@ -1646,9 +1390,6 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x008365B0 (FUN_008365B0, cfunc_ClearCurrentFactoryForQueueDisplay)
- *
- * What it does:
  * Unwraps raw Lua callback state and forwards to
  * `cfunc_ClearCurrentFactoryForQueueDisplayL`.
  */
@@ -1660,9 +1401,6 @@ int moho::cfunc_ClearCurrentFactoryForQueueDisplay(
 }
 
 /**
- * Address: 0x008365D0 (FUN_008365D0, func_ClearCurrentFactoryForQueueDisplay_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `ClearCurrentFactoryForQueueDisplay()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_ClearCurrentFactoryForQueueDisplay_LuaFuncDef()
@@ -1679,12 +1417,8 @@ moho::CScrLuaInitForm* moho::func_ClearCurrentFactoryForQueueDisplay_LuaFuncDef(
 }
 
 /**
- * Address: 0x00836630 (FUN_00836630, cfunc_ClearCurrentFactoryForQueueDisplayL)
- *
- * What it does:
- * Validates zero-arg Lua call shape, unlinks current factory-owner lane from
- * its intrusive owner chain, clears current-factory pointers, and compacts the
- * current build-queue range.
+ * Validates zero-arg Lua call shape, unlinks current factory-owner lane from its intrusive owner chain, clears
+ * current-factory pointers, and compacts the current build-queue range.
  */
 int moho::cfunc_ClearCurrentFactoryForQueueDisplayL(
   LuaPlus::LuaState* const state
@@ -1692,9 +1426,6 @@ int moho::cfunc_ClearCurrentFactoryForQueueDisplayL(
 {
   moho::SCR_ExpectExactArgs(state, 0, kClearCurrentFactoryForQueueDisplayHelpText);
 
-  // 0x00836495..0x008364CB walks the factory's weak-link chain to the slot that
-  // still names this node, splices the node's successor into it, and clears both
-  // node lanes.
   sCurrentBuildFactory.UnlinkFromOwnerChain();
 
   FactoryQueueLanes& currentLanes = CurrentBuildQueueLanes();
@@ -1703,33 +1434,21 @@ int moho::cfunc_ClearCurrentFactoryForQueueDisplayL(
   return 0;
 }
 
-/**
- * Address: 0x00BE4690 (FUN_00BE4690, register_ClearCurrentFactoryForQueueDisplay_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_ClearCurrentFactoryForQueueDisplay_LuaFuncDef()
 {
   return func_ClearCurrentFactoryForQueueDisplay_LuaFuncDef();
 }
 
-/**
- * Address: 0x00BE4950 (FUN_00BE4950, register_IN_AddKeyMapTable_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_IN_AddKeyMapTable_LuaFuncDef()
 {
   return func_IN_AddKeyMapTable_LuaFuncDef();
 }
 
-/**
- * Address: 0x00BE4960 (FUN_00BE4960, register_IN_RemoveKeyMapTable_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_IN_RemoveKeyMapTable_LuaFuncDef()
 {
   return func_IN_RemoveKeyMapTable_LuaFuncDef();
 }
 
-/**
- * Address: 0x00BE4970 (FUN_00BE4970, register_IN_ClearKeyMap_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_IN_ClearKeyMap_LuaFuncDef()
 {
   return func_IN_ClearKeyMap_LuaFuncDef();
@@ -1745,13 +1464,11 @@ namespace
   /**
    * Drives this file's Lua binder registrations.
    *
-   * In the shipped binary each `register_*_LuaFuncDef` thunk is a
-   * compiler-generated dynamic initializer, so the CRT's static-init array
-   * calls every one of them before `main`. Nothing in this tree reproduces
-   * that array, so a recovered thunk that no source line names is simply
-   * never run - the binder is never constructed, the form never joins its
-   * init-form set, and the global it publishes is missing at runtime with no
-   * diagnostic beyond FAF's own "access to nonexistent global variable".
+   * Nothing in this tree reproduces that array, so a thunk that no source line
+   * names is simply never run - the binder is never constructed, the form never
+   * joins its init-form set, and the global it publishes is missing at runtime
+   * with no diagnostic beyond FAF's own "access to nonexistent global
+   * variable".
    *
    * This object is that call, and it is also the source-level invocation
    * that keeps the thunks out of the linker's dead-strip.
@@ -1779,14 +1496,9 @@ namespace
    * these there is no `moho` table at all, and `/lua/maui/control.lua` fails
    * on its first line: `Control = ClassUI(moho.control_methods)`.
    *
-   * In the binary each is a statically-initialized record in `.data` linked
-   * into `scr_UserInits` by a four-instruction thunk; the addresses below are
-   * those records. Names and class strings are read from the image, and the
-   * doc string is empty in every one of them.
+   * The doc string is empty in every one of them.
    */
   /**
-   * Address: 0x00BDD9F0 (FUN_00BDD9F0) -- record at 0x00F5A1F0
-   *
    * Publishes CMauiBitmap's method table as `moho.bitmap_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiBitmap()
@@ -1802,8 +1514,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDDC40 (FUN_00BDDC40) -- record at 0x00F5A224
-   *
    * Publishes CMauiBorder's method table as `moho.border_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiBorder()
@@ -1819,8 +1529,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDDD80 (FUN_00BDDD80) -- record at 0x00F5A258
-   *
    * Publishes CMauiControl's method table as `moho.control_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiControl()
@@ -1836,8 +1544,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE010 (FUN_00BDE010) -- record at 0x00F5A280
-   *
    * Publishes CMauiCursor's method table as `moho.cursor_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiCursor()
@@ -1853,8 +1559,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE150 (FUN_00BDE150) -- record at 0x00F5A298
-   *
    * Publishes CMauiLuaDragger's method table as `moho.dragger_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiLuaDragger()
@@ -1870,8 +1574,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE250 (FUN_00BDE250) -- record at 0x00F5A2B0
-   *
    * Publishes CMauiEdit's method table as `moho.edit_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiEdit()
@@ -1887,8 +1589,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE5D0 (FUN_00BDE5D0) -- record at 0x00F5A2E4
-   *
    * Publishes CMauiFrame's method table as `moho.frame_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiFrame()
@@ -1904,8 +1604,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE700 (FUN_00BDE700) -- record at 0x00F5A318
-   *
    * Publishes CMauiGroup's method table as `moho.group_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiGroup()
@@ -1921,8 +1619,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE800 (FUN_00BDE800) -- record at 0x00F5A34C
-   *
    * Publishes CMauiHistogram's method table as `moho.histogram_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiHistogram()
@@ -1938,8 +1634,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE930 (FUN_00BDE930) -- record at 0x00F5A380
-   *
    * Publishes CMauiItemList's method table as `moho.item_list_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiItemList()
@@ -1955,8 +1649,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDEC30 (FUN_00BDEC30) -- record at 0x00F5A3B4
-   *
    * Publishes CMauiMesh's method table as `moho.mesh_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiMesh()
@@ -1972,8 +1664,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDED50 (FUN_00BDED50) -- record at 0x00F5A3E8
-   *
    * Publishes CMauiMovie's method table as `moho.movie_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiMovie()
@@ -1989,8 +1679,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDEEC0 (FUN_00BDEEC0) -- record at 0x00F5A41C
-   *
    * Publishes CMauiScrollbar's method table as `moho.scrollbar_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiScrollbar()
@@ -2006,8 +1694,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BDF000 (FUN_00BDF000) -- record at 0x00F5A450
-   *
    * Publishes CMauiText's method table as `moho.text_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCMauiText()
@@ -2023,8 +1709,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BE4F60 (FUN_00BE4F60) -- record at 0x00F5B1CC
-   *
    * Publishes CUIMapPreview's method table as `moho.ui_map_preview_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCUIMapPreview()
@@ -2040,8 +1724,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BE63F0 (FUN_00BE63F0) -- record at 0x00F5B558
-   *
    * Publishes CLuaWldUIProvider's method table as `moho.WldUIProvider_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCLuaWldUIProvider()
@@ -2057,8 +1739,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BE64E0 (FUN_00BE64E0) -- record at 0x00F5B570
-   *
    * Publishes CUIWorldMesh's method table as `moho.world_mesh_methods`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCUIWorldMesh()
@@ -2074,8 +1754,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BE6A50 (FUN_00BE6A50) -- record at 0x00F5B674
-   *
    * Publishes CUIWorldView's method table as `moho.UIWorldView`.
    */
   moho::CScrLuaInitForm* RegisterLuaClassCUIWorldView()
@@ -2091,11 +1769,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDDA10 (FUN_00BDDA10) -- record at 0x00F5A208
-   *
-   * Declares CMauiBitmap as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiBitmap as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches the
+   * control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiBitmap()
   {
@@ -2110,11 +1785,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDDC60 (FUN_00BDDC60) -- record at 0x00F5A23C
-   *
-   * Declares CMauiBorder as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiBorder as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches the
+   * control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiBorder()
   {
@@ -2129,11 +1801,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE270 (FUN_00BDE270) -- record at 0x00F5A2C8
-   *
-   * Declares CMauiEdit as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiEdit as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches the
+   * control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiEdit()
   {
@@ -2148,11 +1817,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE5F0 (FUN_00BDE5F0) -- record at 0x00F5A2FC
-   *
-   * Declares CMauiFrame as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiFrame as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches the
+   * control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiFrame()
   {
@@ -2167,11 +1833,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE720 (FUN_00BDE720) -- record at 0x00F5A330
-   *
-   * Declares CMauiGroup as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiGroup as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches the
+   * control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiGroup()
   {
@@ -2186,11 +1849,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE820 (FUN_00BDE820) -- record at 0x00F5A364
-   *
-   * Declares CMauiHistogram as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiHistogram as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches
+   * the control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiHistogram()
   {
@@ -2205,11 +1865,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDE950 (FUN_00BDE950) -- record at 0x00F5A398
-   *
-   * Declares CMauiItemList as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiItemList as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches
+   * the control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiItemList()
   {
@@ -2224,11 +1881,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDEC50 (FUN_00BDEC50) -- record at 0x00F5A3CC
-   *
-   * Declares CMauiMesh as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiMesh as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches the
+   * control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiMesh()
   {
@@ -2243,11 +1897,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDED70 (FUN_00BDED70) -- record at 0x00F5A400
-   *
-   * Declares CMauiMovie as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiMovie as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches the
+   * control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiMovie()
   {
@@ -2262,11 +1913,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDEEE0 (FUN_00BDEEE0) -- record at 0x00F5A434
-   *
-   * Declares CMauiScrollbar as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiScrollbar as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches
+   * the control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiScrollbar()
   {
@@ -2281,11 +1929,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDF020 (FUN_00BDF020) -- record at 0x00F5A468
-   *
-   * Declares CMauiText as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CMauiText as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches the
+   * control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCMauiText()
   {
@@ -2300,11 +1945,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BE4F80 (FUN_00BE4F80) -- record at 0x00F5B1E4
-   *
-   * Declares CUIMapPreview as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CUIMapPreview as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches
+   * the control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCUIMapPreview()
   {
@@ -2319,11 +1961,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BE6A70 (FUN_00BE6A70) -- record at 0x00F5B68C
-   *
-   * Declares CUIWorldView as deriving from CMauiControl for the Lua class
-   * system, so `class.lua`'s `Flatten` reaches the control methods when it
-   * converts the C class.
+   * Declares CUIWorldView as deriving from CMauiControl for the Lua class system, so `class.lua`'s `Flatten` reaches
+   * the control methods when it converts the C class.
    */
   moho::CScrLuaInitForm* RegisterLuaBaseClassCUIWorldView()
   {
@@ -2338,9 +1977,7 @@ namespace
   }
 
   /**
-   * Drives the class binders above. In the binary the CRT static-init array
-   * runs each record's linking thunk before main; this object is that pass,
-   * and the source-level invocation that keeps them linked in.
+   * Drives the class binders above.
    */
   struct MauiLuaClassBinderBootstrap
   {
@@ -2387,14 +2024,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -2444,8 +2075,10 @@ namespace
       // registration sequence -- see cfunc_CUIWorldViewSetCustomRender.
       (void)::moho::func_CUIWorldViewSetCustomRender_LuaFuncDef();
       (void)::moho::func_CUIWorldViewProjectMultiple_LuaFuncDef();
-      (void)::moho::func_CUIWorldViewIsInView_LuaFuncDef(); // engine addition: ui_TransportPreOrders
+      (void)::moho::func_CUIWorldViewIsInView_LuaFuncDef(); // Added in our engine implementation: ui_TransportPreOrders
       (void)::moho::func_CMauiBitmapSetColorMask_LuaFuncDef();
+      (void)::moho::func_CMauiBitmapSetShapes_LuaFuncDef();    // Added in our engine implementation (UiShape.h)
+      (void)::moho::func_CMauiControlTransitions_LuaFuncDef(); // Added in our engine implementation (UiTransition.h)
       (void)::moho::func_CMauiControlGetName_LuaFuncDef();
       (void)::moho::func_CMauiControlSetName_LuaFuncDef();
       (void)::moho::func_CMauiControlDump_LuaFuncDef();
@@ -2621,53 +2254,40 @@ namespace moho
 {
   namespace
   {
-    // 0x00E4F6E4: the "no water plane" sentinel elevation the skirt lift falls
-    // back to when the map has water disabled - low enough that the max() below
-    // always picks the terrain instead.
+    // The "no water plane" sentinel elevation the skirt lift falls back to when
+    // the map has water disabled - low enough that the max() below always picks
+    // the terrain instead.
     constexpr float kNoWaterElevation = -10000.0f;
 
-    // 0x00E4F714: the terrain clearance a skirt outline is lifted by so it does
-    // not z-fight the ground it is drawn on.
+    // The terrain clearance a skirt outline is lifted by so it does not z-fight
+    // the ground it is drawn on.
     constexpr float kSkirtTerrainClearance = 0.1f;
 
-    // 0x00E4F84C: the outline's world thickness at unit view depth; divided by
-    // the point's post-projection W to keep the on-screen width constant.
+    // The outline's world thickness at unit view depth; divided by the point's
+    // post-projection W to keep the on-screen width constant.
     constexpr float kSkirtThicknessAtUnitDepth = 0.15000001f;
   } // namespace
 
   /**
-   * Address: 0x0085ABD0 (FUN_0085ABD0, Moho::DrawUnitSkirt)
-   * Mangled:
-   * ?DrawUnitSkirt@Moho@@YAXPBVCHeightField@1@PBVRUnitBlueprint@1@ABVGeomCamera3@1@ABV?$Vector3@M@Wm3@@PAVCWldSession@1@PAVCD3DPrimBatcher@1@I@Z
-   *
-   * IDA signature:
-   * _WORD *__usercall Moho::DrawUnitSkirt@<eax>(
-   *   CHeightField *a1@<eax>, RUnitBlueprint *a2@<edx>, GeomCamera3 *a3@<ebx>,
-   *   Wm3::Vector3f *a4@<esi>, CWldSession *a5, CD3DPrimBatcher *a6, int col);
-   *
-   * What it does:
-   * Draws one unit footprint skirt outline at `position`. The rectangle comes
-   * from the blueprint's skirt extent; its height is lifted to whichever is
-   * greatest of the caller's Y, the sampled terrain elevation plus a small
-   * clearance, and the map's water plane. The outline thickness is scaled by
-   * the point's post-projection depth so it keeps a constant on-screen width,
-   * but never drops below `ui_FootprintMinThickness`.
+   * Draws one unit footprint skirt outline at `position`. The rectangle comes from the blueprint's skirt extent; its
+   * height is lifted to whichever is greatest of the caller's Y, the sampled terrain elevation plus a small clearance.
    */
   void DrawUnitSkirt(
     const CHeightField* const heightField,
     const RUnitBlueprint* const blueprint,
     const GeomCamera3& camera,
-    const Wm3::Vector3f& position,
+    const moho::math::Vector3f& position,
     CWldSession* const session,
     CD3DPrimBatcher* const batcher,
     const std::uint32_t color
   )
   {
     const SCoordsVec2 groundPosition{position.x, position.z};
-    const gpg::Rect2f skirt = blueprint->GetSkirtRect(groundPosition);
+    const scfa::Rect2f skirt = blueprint->GetSkirtRect(groundPosition);
 
     const STIMap* const map = session->GetSTIMap();
-    // Engine addition (water bodies): the level of the water under the skirt.
+    // Added in our engine implementation (water bodies): the level of the water
+    // under the skirt.
     const float waterElevation = map->HasWaterBodies()
       ? map->GetWaterElevationAt(position.x, position.z)
       : (map->mWaterEnabled != 0 ? map->mWaterElevation : kNoWaterElevation);
@@ -2681,8 +2301,6 @@ namespace moho
       }
     }
 
-    // Row 2 of the camera's viewport matrix dotted with the anchor point is the
-    // post-projection W the binary divides the constant thickness by.
     const Vector4f& depthRow = camera.viewport.r[2];
     const float viewDepth = depthRow.x * position.x + depthRow.y * skirtY + depthRow.z * position.z + depthRow.w;
 
@@ -2691,27 +2309,16 @@ namespace moho
       thicknessScale = ui_FootprintMinThickness;
     }
 
-    const Wm3::Vector3f topLeft{skirt.x0, skirtY, skirt.z0};
-    const Wm3::Vector3f widthAxis{skirt.x1 - skirt.x0, 0.0f, 0.0f};
-    const Wm3::Vector3f depthAxis{0.0f, 0.0f, skirt.z1 - skirt.z0};
+    const moho::math::Vector3f topLeft{skirt.x0, skirtY, skirt.z0};
+    const moho::math::Vector3f widthAxis{skirt.x1 - skirt.x0, 0.0f, 0.0f};
+    const moho::math::Vector3f depthAxis{0.0f, 0.0f, skirt.z1 - skirt.z0};
 
     DRAW_Rect(batcher, viewDepth * thicknessScale, depthAxis, widthAxis, topLeft, color, heightField, waterElevation);
   }
 
   /**
-   * Address: 0x0085AD80 (FUN_0085AD80, Moho::DrawAllUnitSkirts)
-   *
-   * IDA signature:
-   * void __thiscall Moho::DrawAllUnitSkirts(
-   *   CD3DPrimBatcher *ka, CWldSession *a1, GeomCamera3 *j);
-   *
-   * What it does:
-   * Draws a translucent magenta footprint skirt for every mobile-build order
-   * still queued in the session's command manager, so a shift-queued build
-   * chain shows where each structure will land. Each order's anchor comes from
-   * its own issue-event history, and its blueprint from the order's constant
-   * data - upcast through reflection because the order carries the generic
-   * entity blueprint, not the unit one.
+   * Draws a translucent magenta footprint skirt for every mobile-build order still queued in the session's command
+   * manager, so a shift-queued build chain shows where each structure will land.
    */
   void DrawAllUnitSkirts(
     CD3DPrimBatcher* const batcher,
@@ -2742,12 +2349,12 @@ namespace moho
         continue;
       }
 
-      gpg::RRef blueprintRef{};
-      blueprintRef = gpg::MakeRRef<moho::REntityBlueprint>(helper->mConstantData.blueprint);
+      scfa::RRef blueprintRef{};
+      blueprintRef = scfa::MakeRRef<moho::REntityBlueprint>(helper->mConstantData.blueprint);
 
-      const Wm3::Vector3f position = ResolveCommandIssueHelperAnchorPosition(*helper);
+      const moho::math::Vector3f position = ResolveCommandIssueHelperAnchorPosition(*helper);
 
-      const gpg::RRef unitBlueprintRef = gpg::REF_UpcastPtr(blueprintRef, RUnitBlueprint::StaticGetClass());
+      const scfa::RRef unitBlueprintRef = scfa::REF_UpcastPtr(blueprintRef, RUnitBlueprint::StaticGetClass());
       DrawUnitSkirt(
         nullptr,
         static_cast<const RUnitBlueprint*>(unitBlueprintRef.mObj),
@@ -2764,133 +2371,54 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x0086A350 (FUN_0086A350, ??0IWldUIProvider@Moho@@QAE@XZ)
- * Address: 0x0086A5C0 (FUN_0086A5C0, IWldUIProvider ctor lane)
- *
- * What it does:
  * Initializes one world-UI-provider base interface object.
  */
 moho::IWldUIProvider::IWldUIProvider() = default;
 
 /**
- * Address: 0x0078DEF0 (FUN_0078DEF0, Moho::CMauiLuaDragger::~CMauiLuaDragger)
- *
- * What it does:
- * Nothing of its own. The whole body the binary shows is the inlined base
- * teardown: `lea ecx, [esi+34h]` (0x0078DEF6) re-bases to the `IMauiDragger`
- * sub-object, 0x0078DEFD restores `??_7IMauiDragger@Moho@@6B@`, the loop at
- * 0x0078DF10 drains that base's `WeakObject` chain, and 0x0078DF24 tail-calls
- * `~CScriptObject` (0x004C7340). All four steps are compiler-emitted base
- * destruction here, so this body stays empty; it is kept out-of-line so the
- * address annotation has a definition to sit on.
+ * Nothing of its own.
  */
 moho::CMauiLuaDragger::~CMauiLuaDragger() = default;
 
 /**
- * Address: 0x0078CBF0 (FUN_0078CBF0, Moho::CMauiCursor::~CMauiCursor body)
- *
- * What it does:
- * Nothing of its own: the body is empty. The compiler releases
- * `mDefaultTexture`, then `mTexture` (reverse declaration order, EH states
- * 1 and 0 at 0x0078CC0B / 0x0078CC44), then runs ~CScriptObject.
+ * Nothing of its own: the body is empty. The compiler releases `mDefaultTexture`, then `mTexture` (reverse declaration
+ * order), then runs ~CScriptObject.
  */
 moho::CMauiCursor::~CMauiCursor() = default;
 
 /**
- * Address: 0x0078DB20 (??1IMauiDragger@Moho@@UAE@XZ)
- * Mangled: ??1IMauiDragger@Moho@@UAE@XZ
- *
- * IDA signature:
- * void __thiscall Moho::IMauiDragger::~IMauiDragger(Moho::IMauiDragger *this@<ecx>);
- *
- * What it does:
- * Drops every weak reference still aimed at this dragger. The shipped body is
- * the vptr restore (`mov [ecx], offset ??_7IMauiDragger@Moho@@6B@`, emitted by
- * the compiler here) followed by the drain loop over the inherited
- * `WeakObject` head at `[ecx+4]`:
- *   0x0078DB30  mov  esi, [eax+4]   ; next = node->nextInOwner
- *   0x0078DB33  mov  [ecx+4], esi   ; head = next
- *   0x0078DB36  mov  [eax], edx     ; node->ownerLinkSlot = nullptr
- *   0x0078DB38  mov  [eax+4], edx   ; node->nextInOwner   = nullptr
- * which is the `WeakObject` base's destructor. Every derived dragger
- * destructor in the image inlines this same block rather than calling it.
+ * Drops every weak reference still aimed at this dragger. Every derived dragger
+ * destructor runs this same block.
  */
 moho::IMauiDragger::~IMauiDragger() = default;
 
-/**
- * Address: 0x008240C0 (FUN_008240C0, non-deleting destructor)
- * Deleting dtor: 0x008240A0 (slot +0x00 of ??_7UICommandDragger@Moho@@6B@)
- *
- * What it does:
- * Member and base teardown only: `mGraph`'s destructor releases the reference
- * `CWldSession::GetCommandGraph(true)` handed the constructor (0x008240E9
- * `mov edi, [esi+18h]`, 0x008240F6 `lock xadd [edi+4], -1`, then `dispose()`
- * and `destroy()` through control-block slots +4/+8), then `IMauiDragger`
- * restores its vtable and drains the inherited `WeakObject` chain.
- */
 moho::UICommandDragger::~UICommandDragger() = default;
 
 /**
- * Address: 0x00784B40 (FUN_00784B40, Moho::CMauiBorder::~CMauiBorder)
- *
- * What it does:
  * Nothing of its own: the compiler destroys the two lazy vars and the six
  * texture handles in reverse declaration order, then runs `~CMauiControl`.
  */
 moho::CMauiBorder::~CMauiBorder() = default;
 
 /**
- * Address: 0x00797840 (FUN_00797840, Moho::CMauiHistogram::~CMauiHistogram)
- *
- * IDA signature:
- * _DWORD* __usercall ~CMauiHistogram@<eax>(CMauiHistogram* this@<esi>);
- *
- * What it does:
- * Nothing of its own: the body is `mColumns`' destructor - each column
- * destroyed (0x0079785C, `destroy_range` 0x00798D10), the array freed and
- * first/last/end zeroed - then a tail jump into `~CMauiControl` (0x00797893).
+ * Nothing of its own: the body is `mColumns`' destructor - each column destroyed, the array freed and first/last/end
+ * zeroed - then a tail jump into `~CMauiControl`.
  */
 moho::CMauiHistogram::~CMauiHistogram() = default;
 
 /**
- * Address: 0x0086A5D0 (??1CLuaWldUIProvider@Moho@@QAE@@Z, Moho::CLuaWldUIProvider::~CLuaWldUIProvider)
- * Mangled: ??1CLuaWldUIProvider@Moho@@QAE@@Z
- * Deleting destructor thunk: 0x0086A5A0 (Moho::CLuaWldUIProvider::dtr)
- *
- * IDA signature:
- * void __thiscall Moho::CLuaWldUIProvider::~CLuaWldUIProvider(Moho::CLuaWldUIProvider *a1);
- *
- * What it does:
- * Tears down the provider in reverse construction order. The member
- * `mPrefetchData` (an `fa::vector<boost::shared_ptr<PrefetchData>>`) is
- * destroyed first — its inlined destructor releases each cached shared handle
- * (refcount drop + weak-dispose through the boost detail vtable) and frees the
- * element buffer, matching `sub_4A89A0` + `operator delete` in the binary.
- * The `CScriptObject` base destructor and the trailing `IWldUIProvider`
- * vtable restore are then emitted automatically by the C++ front-end from the
- * multiple-inheritance dtor sequence. The body is therefore intentionally
- * empty: writing an explicit `mPrefetchData` teardown here would double-free,
- * because the compiler already emits the member destructor after this body.
+ * Tears down the provider in reverse construction order. The member `mPrefetchData` (an
+ * `fa::vector<boost::shared_ptr<PrefetchData>>`) is destroyed first.
  */
 moho::CLuaWldUIProvider::~CLuaWldUIProvider() = default;
 
 /**
- * Address: 0x00836040 (FUN_00836040, sub_836040)
- * Address: 0x00837D20 (FUN_00837D20, sub_837D20)
- *
- * What it does:
- * Releases the command-id vector buffer and clears its triple, then releases the
- * blueprint-id string buffer when it is heap-backed (`myRes >= 0x10`) and
- * restores empty SSO state. Both emissions are byte-identical; the legacy
- * container destructors this defaults to perform exactly those two steps in the
- * same order (`commands` at +0x20 first, `blueprintId` at +0x00 second).
+ * Releases the command-id vector buffer and clears its triple, then releases the blueprint-id string buffer when it is
+ * heap-backed (`myRes >= 0x10`) and restores empty SSO state.
  */
 moho::FactoryQueueDisplayItem::~FactoryQueueDisplayItem() noexcept = default;
 
 /**
- * Address: 0x00838C60 (FUN_00838C60, sub_838C60)
- *
- * What it does:
  * Nothing of its own; `wxEvtHandler::~wxEvtHandler` follows.
  */
 moho::CUIKeyHandler::~CUIKeyHandler() = default;

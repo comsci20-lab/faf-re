@@ -3,11 +3,11 @@
 // Part of LuaObject.cpp, included there: the io library (liolib).
 
 /**
- * Engine addition (issue #255): a path a script hands io.open, io.lines, io.input, io.output,
- * os.remove, os.rename, loadfile, dofile or require (luaL_loadfile), as the C library takes it. On
- * POSIX that is platform::posix::NativePath's form, '/' for '\' and each folder as spelled on disk,
- * as Windows would find it: scripts join the engine's folders (SHGetFolderPath ends with '\') with
- * their own names. Windows takes the path as given.
+ * Added in our engine implementation (issue #255): a path a script hands io.open, io.lines,
+ * io.input, io.output, os.remove, os.rename, loadfile, dofile or require (luaL_loadfile), as the C
+ * library takes it. On POSIX that is platform::posix::NativePath's form, '/' for '\' and each
+ * folder as spelled on disk, as Windows would find it: scripts join the engine's folders
+ * (SHGetFolderPath ends with '\') with their own names. Windows takes the path as given.
  */
 class LuaIoPath
 {
@@ -40,18 +40,14 @@ private:
 };
 
 /**
- * Address: 0x00917B10 (FUN_00917B10, lua::f_flush)
- *
- * What it does:
- * Flushes one reflected wrapped FILE handle, raising Lua closed-file error
- * for null stream lane and returning standard io-library `(true)` or
- * `(nil, strerror(errno), errno-number)` result tuples.
+ * Flushes one reflected wrapped FILE handle, raising Lua closed-file error for null stream lane and returning standard
+ * io-library `(true)` or `(nil, strerror(errno), errno-number)` result tuples.
  */
 int LuaFileFlush(
   lua_State* const state
 )
 {
-  gpg::RRef reference{};
+  scfa::RRef reference{};
   GetRRefFromUserdata(&reference, state, 1);
   WrapFile* const wrapFile = TryUpcastWrapFile(&reference);
 
@@ -72,16 +68,8 @@ int LuaFileFlush(
 }
 
 /**
- * Address: 0x00915F60 (FUN_00915F60, lua::io_dir)
- *
- * What it does:
- * Expands one wildcard expression through CRT find-first/find-next and
- * returns one Lua table of 1-based filename entries.
- *
- * Engine addition (dedicated-server plan WPL.15): the names are sorted in
- * NTFS's order (`gpg::STR_FileNameOrderLess`) before they go into the
- * table, the order the shipped game gets them in on NTFS, on every platform
- * and file system. Init scripts mount what this lists in this order.
+ * Expands one wildcard expression through CRT find-first/find-next and returns one Lua table of 1-based filename
+ * entries.
  */
 int LuaIoDir(
   lua_State* const state
@@ -99,12 +87,13 @@ int LuaIoDir(
     } while (::_findnext64(findHandle, &findData) == 0);
     (void)::_findclose(findHandle);
   }
-  // Engine addition (dedicated-server plan WPR.22): res_EnumOrderFuzz shuffles them first.
+  // Added in our engine implementation (dedicated-server plan WPR.22): res_EnumOrderFuzz
+  // shuffles them first.
   moho::DISK_FuzzEnumerationOrder(names.begin(), names.end(), [](const std::string& name) {
     return name.c_str();
   });
   std::sort(names.begin(), names.end(), [](const std::string& lhs, const std::string& rhs) {
-    return gpg::STR_FileNameOrderLess(lhs.c_str(), rhs.c_str());
+    return scfa::STR_FileNameOrderLess(lhs.c_str(), rhs.c_str());
   });
 
   int index = 1;
@@ -119,12 +108,9 @@ int LuaIoDir(
 }
 
 bool ReadLine(std::FILE* const stream, lua_State* const state);
-gpg::RRef* BuildWrapFileRef(gpg::RRef* const out, WrapFile* const wrapFile);
+scfa::RRef* BuildWrapFileRef(scfa::RRef* const out, WrapFile* const wrapFile);
 
 /**
- * Address: 0x00916020 (FUN_00916020, read_number)
- *
- * What it does:
  * Reads one floating-point value from `FILE*` and pushes it as Lua number;
  * returns zero on scan failure.
  */
@@ -143,9 +129,6 @@ int ReadNumberFromFile(
 }
 
 /**
- * Address: 0x00916160 (FUN_00916160, read_chars)
- *
- * What it does:
  * Reads up to `count` bytes from `FILE*` into one Lua buffer string and
  * returns success when full count was read or at least one byte was pushed.
  */
@@ -176,9 +159,6 @@ bool ReadCharsFromFile(
 }
 
 /**
- * Address: 0x009161F0 (FUN_009161F0, g_read)
- *
- * What it does:
  * Implements Lua IO read options (`number`, `*l`, `*n`, `*a`) over one
  * wrapped `FILE*`, preserving nil-on-failure stack/result semantics.
  */
@@ -254,9 +234,6 @@ int LuaReadFromFile(
 }
 
 /**
- * Address: 0x00916090 (FUN_00916090, read_line)
- *
- * What it does:
  * Reads one text line from a wrapped `FILE*`, strips the trailing newline
  * when present, pushes the line as Lua string, and returns non-empty status.
  */
@@ -288,18 +265,14 @@ bool ReadLine(
 }
 
 /**
- * Address: 0x009177E0 (FUN_009177E0, io_readline)
- *
- * What it does:
- * Reads one line from the wrapped file upvalue, optionally auto-closes on
- * EOF depending on the boolean close-flag upvalue, and returns Lua iterator
- * success status (`1` for value pushed, `0` for EOF).
+ * Reads one line from the wrapped file upvalue, optionally auto-closes on EOF depending on the boolean close-flag
+ * upvalue, and returns Lua iterator success status (`1` for value pushed, `0` for EOF).
  */
 int LuaIoReadline(
   lua_State* const state
 )
 {
-  gpg::RRef reference{};
+  scfa::RRef reference{};
   GetRRefFromUserdata(&reference, state, kLuaIoReadlineFileUpvalueIndex);
   WrapFile* const wrapFile = TryUpcastWrapFile(&reference);
 
@@ -326,9 +299,6 @@ int LuaIoReadline(
 }
 
 /**
- * Address: 0x00917DC0 (FUN_00917DC0, lua::aux_lines)
- *
- * What it does:
  * Creates one line-iterator closure for a wrapped file handle with
  * upvalues `{FILE* metatable, file userdata, closeOnEof=false}`.
  */
@@ -336,7 +306,7 @@ int LuaAuxLines(
   lua_State* const state
 )
 {
-  gpg::RRef reference{};
+  scfa::RRef reference{};
   GetRRefFromUserdata(&reference, state, 1);
   WrapFile* const wrapFile = TryUpcastWrapFile(&reference);
   if (wrapFile->stream == nullptr) {
@@ -352,9 +322,6 @@ int LuaAuxLines(
 }
 
 /**
- * Address: 0x00917190 (FUN_00917190, newfile)
- *
- * What it does:
  * Allocates one WrapFile userdata lane, binds `FILE*` metatable, and sets
  * the close-enabled byte according to caller intent.
  */
@@ -363,7 +330,7 @@ WrapFile* NewFileUserdata(
   const bool closeEnabled
 )
 {
-  gpg::RRef reference{};
+  scfa::RRef reference{};
   lua_newuserdata_ref(&reference, state, CachedType<WrapFile>(gWrapFileType));
   WrapFile* const wrapFile = TryUpcastWrapFile(&reference);
 
@@ -374,9 +341,6 @@ WrapFile* NewFileUserdata(
 }
 
 /**
- * Address: 0x00917000 (FUN_00917000, sub_917000)
- *
- * What it does:
  * Destroys one heap-allocated WrapFile storage lane, conditionally closing
  * the stream when close-enabled, then frees the payload block.
  */
@@ -398,9 +362,6 @@ void DestroyWrapFileStorage(
 }
 
 /**
- * Address: 0x00917030 (FUN_00917030, sub_917030)
- *
- * What it does:
  * Performs WrapFile close-on-destruct semantics in-place and clears the
  * stream lane.
  */
@@ -417,13 +378,10 @@ void FinalizeWrapFileStorage(
 }
 
 /**
- * Address: 0x00917D00 (FUN_00917D00, sub_917D00)
- *
- * What it does:
  * Allocates one heap WrapFile storage payload and returns it as reflected
- * `gpg::RRef` with close-enabled default state.
+ * `scfa::RRef` with close-enabled default state.
  */
-gpg::RRef NewWrapFileStorageRef()
+scfa::RRef NewWrapFileStorageRef()
 {
   auto* const wrapFile = static_cast<WrapFile*>(::operator new(sizeof(WrapFile), std::nothrow));
   if (wrapFile != nullptr) {
@@ -434,19 +392,16 @@ gpg::RRef NewWrapFileStorageRef()
   // Returned by value, as `RType::new_ref_func_t` declares it: each ABI then passes the
   // result as its callers expect (MSVC through a hidden pointer, System V x64 in
   // registers); a `RRef*(RRef*)` body cast to that type only matches the first.
-  gpg::RRef out{};
+  scfa::RRef out{};
   (void)BuildWrapFileRef(&out, wrapFile);
   return out;
 }
 
 /**
- * Address: 0x00917D40 (FUN_00917D40, sub_917D40)
- *
- * What it does:
  * Initializes caller-owned WrapFile storage and returns the reflected
- * `gpg::RRef` view of that payload.
+ * `scfa::RRef` view of that payload.
  */
-gpg::RRef ConstructWrapFileStorageRef(
+scfa::RRef ConstructWrapFileStorageRef(
   void* const storage
 )
 {
@@ -457,21 +412,18 @@ gpg::RRef ConstructWrapFileStorageRef(
   }
 
   // By value, as `RType::ctor_ref_func_t` declares it (see NewWrapFileStorageRef).
-  gpg::RRef out{};
+  scfa::RRef out{};
   (void)BuildWrapFileRef(&out, wrapFile);
   return out;
 }
 
 /**
- * Address: 0x00917F80 (FUN_00917F80, WrapFileTypeInfo::WrapFileTypeInfo)
- *
- * What it does:
  * Constructs the WrapFile runtime type descriptor and preregisters it with
  * reflection registry using `typeid(WrapFile)`.
  */
 WrapFileTypeInfo::WrapFileTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(WrapFile), this);
+  scfa::PreRegisterRType(typeid(WrapFile), this);
 }
 
 const char* WrapFileTypeInfo::GetName() const
@@ -480,16 +432,13 @@ const char* WrapFileTypeInfo::GetName() const
 }
 
 /**
- * Address: 0x00917FE0 (FUN_00917FE0, WrapFileTypeInfo::Init)
- *
- * What it does:
  * Initializes WrapFile reflection size/callback lanes and finalizes the
  * descriptor.
  */
 void WrapFileTypeInfo::Init()
 {
   size_ = sizeof(WrapFile);
-  gpg::RType::Init();
+  scfa::RType::Init();
   newRefFunc_ = &NewWrapFileStorageRef;
   ctorRefFunc_ = &ConstructWrapFileStorageRef;
   deleteFunc_ = &DestroyWrapFileStorage;
@@ -498,15 +447,12 @@ void WrapFileTypeInfo::Init()
 }
 
 /**
- * Address: 0x00921EF0 (FUN_00921EF0, TObjectTypeInfo::TObjectTypeInfo)
- *
- * What it does:
  * Constructs the TObject runtime type descriptor and preregisters it with
  * reflection registry using `typeid(LuaPlus::TObject)`.
  */
 TObjectTypeInfo::TObjectTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(LuaPlus::TObject), this);
+  scfa::PreRegisterRType(typeid(LuaPlus::TObject), this);
 }
 
 const char* TObjectTypeInfo::GetName() const
@@ -515,30 +461,21 @@ const char* TObjectTypeInfo::GetName() const
 }
 
 /**
- * Address: 0x00921F50 (FUN_00921F50, TObjectTypeInfo::Init)
- *
- * What it does:
  * Initializes TObject reflection size lane and finalizes the descriptor.
  */
 void TObjectTypeInfo::Init()
 {
   size_ = sizeof(LuaPlus::TObject);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
-/**
- * Address: 0x00C099A0 (FUN_00C099A0, atexit destructor of the WrapFileTypeInfo object)
- */
 [[nodiscard]] WrapFileTypeInfo& AcquireWrapFileTypeInfo()
 {
   static WrapFileTypeInfo sInstance;
   return sInstance;
 }
 
-/**
- * Address: 0x00C09E20 (FUN_00C09E20, atexit destructor of the TObjectTypeInfo object)
- */
 [[nodiscard]] TObjectTypeInfo& AcquireTObjectTypeInfo()
 {
   static TObjectTypeInfo sInstance;
@@ -546,14 +483,9 @@ void TObjectTypeInfo::Init()
 }
 
 /**
- * Address: 0x00BEA0A0 (register_WrapFileTypeInfo)
- * Address: 0x00BEA100 (register_TObjectTypeInfo)
- *
- * What it does:
  * Constructs the two descriptors so their constructors can pre-register
- * `typeid(WrapFile)` and `typeid(TObject)`. Both register from their ctor,
- * so without an instance neither typeid ever reaches the reflection map.
- * The binary drives both from its CRT initializer table.
+ * `typeid(WrapFile)` and `typeid(TObject)`. Both register from their ctor, so
+ * without an instance neither typeid ever reaches the reflection map.
  */
 struct LuaObjectTypeInfoBootstrap
 {
@@ -567,18 +499,11 @@ struct LuaObjectTypeInfoBootstrap
 LuaObjectTypeInfoBootstrap gLuaObjectTypeInfoBootstrap;
 
 /**
- * Address: 0x00917100 (FUN_00917100, sub_917100)
- *
- * What it does:
- * Pack entry: builds one temporary `gpg::RRef` by routing through
- * `gpg::RRef_WrapFile` and copies the `(mObj, mType)` pair into
- * caller-provided storage. The canonical reflection-reference body lives
- * in `gpg::RRef_WrapFile` at 0x00916E60 (non-polymorphic WrapFile ⇒ the
- * derived-type cache branch is dead and the effective behavior is the
- * direct field assignment below).
+ * Pack entry: builds one temporary `scfa::RRef` by routing through `scfa::RRef_WrapFile` and copies the `(mObj, mType)`
+ * pair into caller-provided storage.
  */
-gpg::RRef* BuildWrapFileRef(
-  gpg::RRef* const out,
+scfa::RRef* BuildWrapFileRef(
+  scfa::RRef* const out,
   WrapFile* const wrapFile
 )
 {
@@ -588,9 +513,6 @@ gpg::RRef* BuildWrapFileRef(
 }
 
 /**
- * Address: 0x00917150 (FUN_00917150, tofile)
- *
- * What it does:
  * Resolves one wrapped file userdata and returns `FILE*`, raising Lua's
  * closed-file error when stream lane is null.
  */
@@ -599,7 +521,7 @@ std::FILE* ToFile(
   const int index
 )
 {
-  gpg::RRef reference{};
+  scfa::RRef reference{};
   GetRRefFromUserdata(&reference, state, index);
   WrapFile* const wrapFile = TryUpcastWrapFile(&reference);
   if (wrapFile->stream == nullptr) {
@@ -610,9 +532,6 @@ std::FILE* ToFile(
 }
 
 /**
- * Address: 0x009175B0 (FUN_009175B0, sub_9175B0)
- *
- * What it does:
  * Looks up global io handle by key (`_input`/`_output`) and returns wrapped
  * `FILE*`, raising Lua closed-file error when stream lane is null.
  */
@@ -624,7 +543,7 @@ std::FILE* GetIoFileFromGlobal(
   lua_pushstring(state, globalKey);
   lua_rawget(state, LUA_GLOBALSINDEX);
 
-  gpg::RRef reference{};
+  scfa::RRef reference{};
   GetRRefFromUserdata(&reference, state, -1);
   WrapFile* const wrapFile = TryUpcastWrapFile(&reference);
   if (wrapFile->stream == nullptr) {
@@ -635,9 +554,6 @@ std::FILE* GetIoFileFromGlobal(
 }
 
 /**
- * Address: 0x00917540 (FUN_00917540, lua::io_tmpfile)
- *
- * What it does:
  * Creates one temporary `FILE*` wrapped userdata and returns either the
  * handle or standard Lua io `(nil, strerror(errno), errno)` error tuple.
  */
@@ -659,9 +575,6 @@ int LuaIoTmpFile(
 }
 
 /**
- * Address: 0x00916C80 (FUN_00916C80, io_difftime)
- *
- * What it does:
  * Converts the first two numeric arguments to a time span and pushes the
  * `difftime` result as one Lua number.
  */
@@ -681,9 +594,6 @@ constexpr const char* const kLuaLocaleCategoryNames[] =
   {"all", "collate", "ctype", "monetary", "numeric", "time", nullptr};
 
 /**
- * Address: 0x00916CD0 (FUN_00916CD0, io_setloc)
- *
- * What it does:
  * Applies/query one locale category from optional arg-2 selector and pushes
  * the CRT `setlocale` result string.
  */
@@ -710,9 +620,6 @@ int io_setloc(
 }
 
 /**
- * Address: 0x00917350 (FUN_00917350, lua::io_tostring)
- *
- * What it does:
  * Formats one wrapped file userdata lane as `file (%p)` when open, or
  * `file (closed)` when the underlying stream lane is null.
  */
@@ -720,7 +627,7 @@ int LuaIoToString(
   lua_State* const state
 )
 {
-  gpg::RRef reference{};
+  scfa::RRef reference{};
   GetRRefFromUserdata(&reference, state, 1);
   WrapFile* const wrapFile = TryUpcastWrapFile(&reference);
 
@@ -753,12 +660,8 @@ int PushIoOpenFailure(
 }
 
 /**
- * Address: 0x00915EE0 (FUN_00915EE0, pushresult)
- *
- * What it does:
- * Pushes io-library success boolean for successful operations, or the
- * standard `(nil, strerror(errno), errno)` tuple (with optional path prefix)
- * for failures.
+ * Pushes io-library success boolean for successful operations, or the standard `(nil, strerror(errno), errno)` tuple
+ * (with optional path prefix) for failures.
  */
 int pushresult(
   const char* const path,
@@ -775,9 +678,6 @@ int pushresult(
 }
 
 /**
- * Address: 0x009173E0 (FUN_009173E0, lua::io_open)
- *
- * What it does:
  * Opens one file path with optional mode and returns either wrapped file
  * userdata or the standard Lua io error tuple.
  */
@@ -798,9 +698,6 @@ int LuaIoOpen(
 }
 
 /**
- * Address: 0x00917490 (FUN_00917490, lua::io_popen)
- *
- * What it does:
  * Opens one process pipe with optional mode and returns either wrapped file
  * userdata or the standard Lua io error tuple.
  */
@@ -821,9 +718,6 @@ int LuaIoPopen(
 }
 
 /**
- * Address: 0x00916500 (FUN_00916500, io_execute)
- *
- * What it does:
  * Executes one shell command from arg-1 and returns process exit code as a
  * single Lua numeric result.
  */
@@ -838,19 +732,13 @@ int io_execute(
 }
 
 /**
- * Address: 0x00916540 (FUN_00916540, io_remove)
- *
- * What it does:
  * Removes one filesystem path from Lua arg-1 and returns standard
  * io-library success/error tuple via `pushresult`.
  */
 #if SCFA_PLATFORM_POSIX
 /**
- * Engine addition (issue #255): os.remove and os.rename as the MSVC CRT runs them. Its remove()
- * deletes files only (DeleteFile), where POSIX remove() also deletes an empty folder; its rename()
- * (MoveFile) refuses a destination that exists, unless it is the source itself (a change of case,
- * which takes the new spelling), where POSIX rename() replaces it. Both fail with EACCES there, as
- * the CRT does. Both take the script's paths (LuaIoPath).
+ * Added in our engine implementation (issue #255): os.remove and os.rename as the MSVC CRT runs them. Its remove()
+ * deletes files only (DeleteFile), where POSIX remove() also deletes an empty folder.
  */
 int LuaIoRemoveFile(
   const char* const path
@@ -912,14 +800,11 @@ int io_remove(
 {
   const char* const path = luaL_checklstring(state, 1, nullptr);
   const int removeResult = LuaIoRemoveFile(path);
-  moho::DISK_InvalidateFileLookups(); // engine addition (res_CacheFileLookups)
+  moho::DISK_InvalidateFileLookups(); // Added in our engine implementation (res_CacheFileLookups)
   return pushresult(path, state, removeResult == 0);
 }
 
 /**
- * Address: 0x00916570 (FUN_00916570, io_rename)
- *
- * What it does:
  * Renames one filesystem path pair from Lua args 1/2 and returns standard
  * io-library success/error tuple via `pushresult`.
  */
@@ -930,14 +815,11 @@ int io_rename(
   const char* const sourcePath = luaL_checklstring(state, 1, nullptr);
   const char* const destinationPath = luaL_checklstring(state, 2, nullptr);
   const int renameResult = LuaIoRenameFile(sourcePath, destinationPath);
-  moho::DISK_InvalidateFileLookups(); // engine addition (res_CacheFileLookups)
+  moho::DISK_InvalidateFileLookups(); // Added in our engine implementation (res_CacheFileLookups)
   return pushresult(sourcePath, state, renameResult == 0);
 }
 
 /**
- * Address: 0x009165B0 (FUN_009165B0, io_tmpname)
- *
- * What it does:
  * Produces one temporary filename string through `tmpnam`; raises Lua error
  * when the CRT cannot provide a unique path.
  */
@@ -952,8 +834,7 @@ int io_tmpname(
   }
 #else
   // POSIX names a temporary file with mkstemp, which also creates it so no other process can take
-  // the name first (Lua 5.1's POSIX build does the same); tmpnam is deprecated there, and its name
-  // didn't fit the binary's 16 bytes on macOS (L_tmpnam is 1024).
+  // the name first (Lua 5.1's POSIX build does the same); tmpnam is deprecated there.
   char tempName[] = "/tmp/lua_XXXXXX";
   const int descriptor = ::mkstemp(tempName);
   if (descriptor == -1) {
@@ -967,9 +848,6 @@ int io_tmpname(
 }
 
 /**
- * Address: 0x00916600 (FUN_00916600, io_getenv)
- *
- * What it does:
  * Reads one environment-variable name from arg-1, pushes its value as Lua
  * string (or nil when not found), and returns one result.
  */
@@ -984,9 +862,6 @@ int io_getenv(
 }
 
 /**
- * Address: 0x00916630 (FUN_00916630, io_clock)
- *
- * What it does:
  * Samples CRT `clock()` ticks and returns elapsed seconds as one Lua number.
  */
 int io_clock(
@@ -999,9 +874,6 @@ int io_clock(
 }
 
 /**
- * Address: 0x00916D60 (FUN_00916D60, io_exit)
- *
- * What it does:
  * Reads one optional numeric exit code from arg-1 (default zero), converts
  * it to process exit status, and terminates the host process.
  */
@@ -1014,9 +886,6 @@ int io_clock(
 }
 
 /**
- * Address: 0x009163C0 (FUN_009163C0, g_write)
- *
- * What it does:
  * Writes Lua string/number arguments to one `FILE*` lane and returns
  * standard io-library success or `(nil, strerror(errno), errno)` tuple.
  */
@@ -1069,9 +938,6 @@ int LuaWriteToFile(
 }
 
 /**
- * Address: 0x00917600 (FUN_00917600, g_iofile)
- *
- * What it does:
  * Updates global io default handle (`_input`/`_output`) from path-or-file
  * arg-1 and returns the resolved current default handle.
  */
@@ -1107,9 +973,6 @@ int LuaIoFile(
 }
 
 /**
- * Address: 0x009176F0 (FUN_009176F0, lua::io_input)
- *
- * What it does:
  * Gets/sets Lua io default `_input` handle lane via `g_iofile`.
  */
 int LuaIoInput(
@@ -1120,9 +983,6 @@ int LuaIoInput(
 }
 
 /**
- * Address: 0x00917710 (FUN_00917710, lua::io_output)
- *
- * What it does:
  * Gets/sets Lua io default `_output` handle lane via `g_iofile`.
  */
 int LuaIoOutput(
@@ -1133,9 +993,6 @@ int LuaIoOutput(
 }
 
 /**
- * Address: 0x00917730 (FUN_00917730, lua::io_read)
- *
- * What it does:
  * Reads from global `_input` file handle using Lua io option semantics.
  */
 int LuaIoRead(
@@ -1147,9 +1004,6 @@ int LuaIoRead(
 }
 
 /**
- * Address: 0x00917790 (FUN_00917790, lua::f_read)
- *
- * What it does:
  * Reads from userdata-bound file handle using Lua io option semantics.
  */
 int LuaFileRead(
@@ -1160,10 +1014,8 @@ int LuaFileRead(
 }
 
 /**
- * `setfield`, likewise inlined at every use.
- *
- * Writes one integer field into the date table being built on the stack
- * top. Numbers go out as this fork's float lua_Number.
+ * `setfield`, likewise inlined at every use. Writes one integer field into the date table being built on the stack top.
+ * Numbers go out as this fork's float lua_Number.
  */
 void SetDateTableField(
   lua_State* const state,
@@ -1177,19 +1029,8 @@ void SetDateTableField(
 }
 
 /**
- * Address: 0x00916740 (FUN_00916740, lua::os_date)
- *
- * IDA signature:
- * int __cdecl io_date(lua_State *L);
- *
- * What it does:
- * Lua `os.date([format [, time]])`. Formats a time - the current one
- * unless given - through strftime, defaulting to "%c". A leading `!` asks
- * for UTC and is stripped before the format is used. The format "*t"
- * instead returns the broken-down table that os.time reads back, with
- * month, weekday and yearday moved to Lua's 1-based counting and the year
- * made absolute. A time the C library will not break down comes back as
- * nil, and a result that will not fit 256 bytes raises.
+ * Lua `os.date([format [, time]])`. Formats a time - the current one unless given - through strftime, defaulting to
+ * "%c". A leading `!` asks for UTC and is stripped before the format is used.
  */
 int LuaOsDate(
   lua_State* const state
@@ -1241,11 +1082,8 @@ int LuaOsDate(
 }
 
 /**
- * `getfield`, inlined at every use in the binary.
- *
- * Reads one integer field off the date table on the stack top. A negative
- * default marks the field as required, which is how day, month and year
- * are spelled: absent, they raise rather than defaulting.
+ * Reads one integer field off the date table on the stack top. A negative default marks the field as required, which is
+ * how day, month and year are spelled: absent, they raise rather than defaulting.
  */
 int GetDateTableField(
   lua_State* const state,
@@ -1268,18 +1106,8 @@ int GetDateTableField(
 }
 
 /**
- * Address: 0x009169E0 (FUN_009169E0, lua::os_time)
- *
- * IDA signature:
- * int __cdecl io_time(lua_State *L);
- *
- * What it does:
- * Lua `os.time([table])`. With no table it answers the current time. With
- * one it reads the broken-down fields back out and runs them through
- * mktime: seconds and minutes default to zero, the hour to noon, and day,
- * month and year are required. Month and year carry the C offsets - one
- * less, and 1900 less - and isdst is read as a plain truth value. A time
- * mktime cannot represent comes back as nil rather than an error.
+ * Lua `os.time([table])`. With no table it answers the current time. With one it reads the broken-down fields back out
+ * and runs them through mktime: seconds and minutes default to zero, the hour to noon, and day.
  */
 int LuaOsTime(
   lua_State* const state
@@ -1318,20 +1146,8 @@ int LuaOsTime(
 }
 
 /**
- * Address: 0x00917E40 (FUN_00917E40, lua::io_lines)
- *
- * IDA signature:
- * int __cdecl lua::io_lines(lua_State *L);
- *
- * What it does:
- * Lua `io.lines([filename])`. Given a filename it opens that file for
- * reading and hands back an iterator closed over three upvalues - the
- * "FILE*" metatable out of the registry, the new file userdata, and a
- * true flag marking the file as one the iterator owns and should close
- * when it runs out. A failed open is reported against argument 1 rather
- * than as a return value, so the caller sees the CRT text. Given nothing
- * it iterates the file bound to the global `_input` instead, which is
- * the shared path with `file:lines()`.
+ * Lua `io.lines([filename])`. Given a filename it opens that file for reading and hands back an iterator closed over
+ * three upvalues - the "FILE*" metatable out of the registry, the new file userdata.
  */
 int LuaIoLines(
   lua_State* const state
@@ -1360,18 +1176,8 @@ int LuaIoLines(
 }
 
 /**
- * Address: 0x00917A50 (FUN_00917A50, lua::io_flush)
- *
- * IDA signature:
- * int __cdecl lua::io_flush(lua_State *L);
- *
- * What it does:
- * Lua `io.flush()`. Flushes the file currently bound to the global
- * `_output`, raising the closed-file error when that handle has no stream,
- * and answers with the io library's usual pair of shapes: `true` when the
- * flush succeeded, or the `(nil, strerror(errno), errno)` tuple when it did
- * not. No path is named in the failure, so the message carries only the
- * CRT's own text.
+ * Lua `io.flush()`. Flushes the file currently bound to the global `_output`, raising the closed-file error when that
+ * handle has no stream, and answers with the io library's usual pair of shapes: `true` when the flush succeeded.
  */
 int LuaIoFlush(
   lua_State* const state
@@ -1382,9 +1188,6 @@ int LuaIoFlush(
 }
 
 /**
- * Address: 0x00917880 (FUN_00917880, lua::io_write)
- *
- * What it does:
  * Writes Lua args to global `_output` file handle with io tuple semantics.
  */
 int LuaIoWrite(
@@ -1396,9 +1199,6 @@ int LuaIoWrite(
 }
 
 /**
- * Address: 0x009178F0 (FUN_009178F0, lua::f_write)
- *
- * What it does:
  * Writes Lua args to userdata-bound file handle with io tuple semantics.
  */
 int LuaFileWrite(
@@ -1413,19 +1213,8 @@ constexpr int kLuaFileSeekModes[] = {SEEK_SET, SEEK_CUR, SEEK_END};
 constexpr const char* const kLuaFileSeekModeNames[] = {"set", "cur", "end", nullptr};
 
 /**
- * Address: 0x00917940 (FUN_00917940, lua::f_seek)
- *
- * IDA signature:
- * int __cdecl lua::f_seek(lua_State *L);
- *
- * What it does:
- * Lua `file:seek([whence [, offset]])`. Resolves the wrapped file userdata
- * (raising the closed-file error when its stream lane is null), maps the
- * optional whence selector (`"set"`/`"cur"`/`"end"`, defaulting to `"cur"`)
- * onto the CRT `SEEK_*` constants, and seeks by the optional offset
- * (defaulting to 0). On success it pushes the new `ftell` position and
- * returns 1; on failure it pushes the inline `pushresult` failure tuple
- * (nil, `strerror(errno)`, errno) and returns 3.
+ * Lua `file:seek([whence [, offset]])`. Resolves the wrapped file userdata (raising the closed-file error when its
+ * stream lane is null).
  */
 int LuaFileSeek(
   lua_State* const state
@@ -1453,16 +1242,8 @@ int LuaFileSeek(
 }
 
 /**
- * Address: 0x00D45C80 (`flib` registration table)
- *
- * What it does:
- * The `liolib` file-method registration table: the methods installed onto
- * the wrapped-`FILE` userdata metatable. Reconstructed from the binary's
- * `luaL_reg` array, whose function lanes sit at 0x00D45C84 (`f_flush`),
- * 0x00D45C8C (`f_read`), 0x00D45C94 (`aux_lines`), 0x00D45C9C (`f_seek`),
- * 0x00D45CA4 (`f_write`), 0x00D45CAC (`io_close`) and 0x00D45CB4
- * (`io_tostring`) -- seven consecutive 8-byte entries, so this build carries
- * no `__gc` lane between `close` and `__tostring`.
+ * The `liolib` file-method registration table: the methods installed onto the
+ * wrapped-`FILE` userdata metatable.
  *
  * This table is the source-level invocation for all seven file methods:
  * `luaL_openlib` installs them by address from here.
@@ -1479,10 +1260,10 @@ const luaL_reg kLuaFileMethods[] = {
 };
 
 /**
- * The `iolib` registration table, head at 0x00D45C20.
+ * The `iolib` registration table, head.
  *
- * Order is the binary's. `dir` is this engine's own addition - stock Lua
- * 5.0 has no such entry - and sits last, after the ten it kept.
+ * `dir` is this engine's own addition - stock Lua 5.0 has no such entry - and
+ * sits last, after the ten it kept.
  */
 const luaL_reg kLuaIoLibrary[] = {
   {"input", &LuaIoInput},
@@ -1500,11 +1281,9 @@ const luaL_reg kLuaIoLibrary[] = {
 };
 
 /**
- * The `syslib` registration table, head at 0x00D45CC0.
+ * The `syslib` registration table, head.
  *
- * Registered under the name "os" - the libname the decompiler shows as a
- * pointer at 0x00D45F28 is not one: those four bytes are the string
- * itself.
+ * Registered under the name "os".
  */
 const luaL_reg kLuaOsLibrary[] = {
   {"clock", &io_clock},
@@ -1522,26 +1301,8 @@ const luaL_reg kLuaOsLibrary[] = {
 };
 
 /**
- * Address: 0x00917BC0 (FUN_00917BC0, luaopen_io)
- *
- * IDA signature:
- * int __cdecl luaopen_io(lua_State *L);
- *
- * What it does:
- * Opens both libraries this Lua exposes over files - "os" from syslib and
- * "io" from iolib - and builds the shared "FILE*" metatable between them.
- *
- * The metatable is its own `__index`, so file methods resolve through it,
- * and the file-method table goes in with a null library name so it lands
- * on that metatable rather than a global. The io table is then opened with
- * one upvalue - the metatable itself - which is how its functions reach
- * the type without a registry lookup on every call.
- *
- * Finally the three standard streams are wrapped and installed: stdin and
- * stdout are also bound to the globals `_input` and `_output`, which is
- * what io.read, io.write and io.flush answer to, while stderr is only
- * reachable as io.stderr. None of the three is marked closeable, so
- * file:close() on them cannot take the process's own streams down.
+ * Opens both libraries this Lua exposes over files - "os" from syslib and "io" from iolib - and builds the shared
+ * "FILE*" metatable between them.
  */
 int LuaOpenIo(
   lua_State* const state
@@ -1595,9 +1356,6 @@ int ReadZioByte(
 }
 
 /**
- * Address: 0x009285C0 (FUN_009285C0, LoadBlock)
- *
- * What it does:
  * Loads one raw byte block from Lua chunk stream; when byte-swap mode is
  * enabled it reads byte-by-byte in reverse order, otherwise bulk-reads.
  */
@@ -1626,9 +1384,6 @@ void LuaLoadBlock(
 }
 
 /**
- * Address: 0x00928650 (FUN_00928650, sub_928650)
- *
- * What it does:
  * Loads one element array from chunk stream; byte-swap mode reverses each
  * element lane byte order, otherwise it bulk-reads contiguous bytes.
  */

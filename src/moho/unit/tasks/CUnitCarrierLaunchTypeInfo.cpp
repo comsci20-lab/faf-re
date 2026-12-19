@@ -8,15 +8,12 @@
 
 #include "moho/unit/tasks/CUnitCarrierLaunch.h"
 
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   /**
-   * Address: 0x00607D80 (FUN_00607D80, Moho::CUnitCarrierLaunchTypeInfo::Delete)
-   *
-   * What it does:
    * Deletes one heap-owned `CUnitCarrierLaunch` instance.
    */
   void DeleteCUnitCarrierLaunchOwned(
@@ -27,50 +24,40 @@ namespace
   }
 
   /**
-   * Address: 0x00607E10 (FUN_00607E10, Moho::CUnitCarrierLaunchTypeInfo::Destruct)
-   *
-   * What it does:
    * Executes one in-place `CUnitCarrierLaunch` destructor lane.
    */
   void DestroyCUnitCarrierLaunchInPlace(
     void* const objectStorage
   )
   {
-    gpg::DestructInStorage<moho::CUnitCarrierLaunch>(objectStorage);
+    scfa::DestructInStorage<moho::CUnitCarrierLaunch>(objectStorage);
   }
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x00607F20 (FUN_00607F20, Moho::CUnitCarrierLaunchTypeInfo::AddBase_CCommandTask)
-   *
-   * What it does:
    * Registers `CCommandTask` as this type's reflected base at offset 0.
    */
   void CUnitCarrierLaunchTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    static gpg::RType* sType = nullptr;
+    static scfa::RType* sType = nullptr;
     if (!sType) {
-      sType = gpg::LookupRType(typeid(CCommandTask));
+      sType = scfa::LookupRType(typeid(CCommandTask));
     }
-    gpg::AddBaseIfPresent(typeInfo, sType, 0);
+    scfa::AddBaseIfPresent(typeInfo, sType, 0);
   }
 
   /**
-   * Address: 0x00607470 (FUN_00607470, preregister_CUnitCarrierLaunchTypeInfo)
-   * Address: 0x00BF99F0 (FUN_00BF99F0, atexit destructor of the CUnitCarrierLaunchTypeInfo object)
-   *
-   * What it does:
    * Constructs/preregisters the startup `CUnitCarrierLaunchTypeInfo`
    * reflection lane.
    */
-  gpg::RType* preregister_CUnitCarrierLaunchTypeInfo()
+  scfa::RType* preregister_CUnitCarrierLaunchTypeInfo()
   {
     static CUnitCarrierLaunchTypeInfo sInstance;
-    gpg::PreRegisterRType(typeid(CUnitCarrierLaunch), &sInstance);
+    scfa::PreRegisterRType(typeid(CUnitCarrierLaunch), &sInstance);
     return &sInstance;
   }
 
@@ -82,54 +69,48 @@ namespace moho
   void CUnitCarrierLaunchTypeInfo::Init()
   {
     size_ = sizeof(CUnitCarrierLaunch);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CUnitCarrierLaunchTypeInfo::NewRef,
       &CUnitCarrierLaunchTypeInfo::CtrRef,
       &DeleteCUnitCarrierLaunchOwned,
       &DestroyCUnitCarrierLaunchInPlace
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CCommandTask(this);
     Finish();
   }
 
   /**
-   * Address: 0x00607D00 (FUN_00607D00, Moho::CUnitCarrierLaunchTypeInfo::NewRef)
-   *
-   * What it does:
    * Allocates one `CUnitCarrierLaunch` and returns a typed reflection ref.
    */
-  gpg::RRef CUnitCarrierLaunchTypeInfo::NewRef()
+  scfa::RRef CUnitCarrierLaunchTypeInfo::NewRef()
   {
     auto* const task = new (std::nothrow) CUnitCarrierLaunch();
-    gpg::RRef ref{};
-    ref = gpg::MakeRRef<moho::CUnitCarrierLaunch>(task);
+    scfa::RRef ref{};
+    ref = scfa::MakeRRef<moho::CUnitCarrierLaunch>(task);
     return ref;
   }
 
   /**
-   * Address: 0x00607DA0 (FUN_00607DA0, Moho::CUnitCarrierLaunchTypeInfo::CtrRef)
-   *
-   * What it does:
    * Placement-constructs one `CUnitCarrierLaunch` in caller storage and
    * returns a typed reflection ref.
    */
-  gpg::RRef CUnitCarrierLaunchTypeInfo::CtrRef(
+  scfa::RRef CUnitCarrierLaunchTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const task = gpg::ConstructInStorage<CUnitCarrierLaunch>(objectStorage);
+    auto* const task = scfa::ConstructInStorage<CUnitCarrierLaunch>(objectStorage);
 
-    gpg::RRef ref{};
-    ref = gpg::MakeRRef<moho::CUnitCarrierLaunch>(task);
+    scfa::RRef ref{};
+    ref = scfa::MakeRRef<moho::CUnitCarrierLaunch>(task);
     return ref;
   }
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_CUnitCarrierLaunchTypeInfo_413aa3,
   moho::preregister_CUnitCarrierLaunchTypeInfo
 )

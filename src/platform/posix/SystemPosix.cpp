@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (macOS milestone, #269): platform/posix/SystemPosix.h on Linux and on macOS.
+// Added in our engine implementation (macOS milestone, #269): platform/posix/SystemPosix.h on
+// Linux and on macOS.
 
 #include "platform/posix/SystemPosix.h"
 
@@ -14,6 +15,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <optional>
+#include <utility>
 
 #include <fcntl.h>
 #include <pthread.h>
@@ -44,15 +47,15 @@ namespace platform::posix
 #if SCFA_PLATFORM_LINUX // the /proc file system and the Linux scheduler calls
   namespace
   {
-    /// A CPU list file ("0-3,8-11") as a mask.
-    [[nodiscard]] std::uint64_t ReadCpuListFile(
+    /// A CPU list file ("0-3,8-11") as a mask; nothing when it can't be read.
+    [[nodiscard]] std::optional<std::uint64_t> ReadCpuList(
       const char* const path
     )
     {
       std::ifstream file(path);
       std::string list;
       if (!file || !std::getline(file, list)) {
-        return 0;
+        return std::nullopt;
       }
       std::uint64_t mask = 0;
       const char* cursor = list.c_str();
@@ -77,6 +80,14 @@ namespace platform::posix
         ++cursor;
       }
       return mask;
+    }
+
+    /// A CPU list file as a mask; 0 when it can't be read.
+    [[nodiscard]] std::uint64_t ReadCpuListFile(
+      const char* const path
+    )
+    {
+      return ReadCpuList(path).value_or(0);
     }
 
     [[nodiscard]] std::uint64_t MaskOf(
@@ -156,21 +167,29 @@ namespace platform::posix
     return ::malloc_usable_size(const_cast<void*>(block));
   }
 
-  std::uint64_t ProcessCpuMask() noexcept
+  CpuMasks ReportedCpuMasks(
+    const std::uint64_t recorded,
+    const std::optional<std::uint64_t> online
+  ) noexcept
   {
-    return ProcessMask();
+    if (!online) {
+      return {recorded, recorded};
+    }
+    return {recorded & *online, *online};
   }
 
-  std::uint64_t OnlineCpuMask() noexcept
+  CpuMasks CpuMasksFromOnlineList(
+    const char* const onlineList
+  ) noexcept
   {
-    // Every online CPU, as Windows reports it, so a process given fewer can tell. A process cannot run outside
-    // its set, so that set is what remains when the file can't be read. The file is read at the first call only:
-    // the sim's worker pool asks for the masks at every dispatch (SimWorkerPool.cpp, ClampWorkerCount), and each
-    // call opened and parsed it. A CPU that goes offline or comes online later is not seen; the pool counts the
-    // process's set alone, and this mask's readers look at it as the process starts (LockAssignedProcessCpus, and
-    // FAF's init_faf.lua through Lua's GetProcessAffinityMask).
-    static const std::uint64_t online = ReadCpuListFile("/sys/devices/system/cpu/online");
-    return online | ProcessMask();
+    return ReportedCpuMasks(ProcessMask(), ReadCpuList(onlineList));
+  }
+
+  CpuMasks CurrentCpuMasks() noexcept
+  {
+    // Read at every call, so a CPU that goes offline or comes online is seen. The worker pools ask through
+    // CCpuBudget at most every 100 ms; only /nocpucountcache makes them ask at every dispatch (#633).
+    return CpuMasksFromOnlineList("/sys/devices/system/cpu/online");
   }
 
   bool SetProcessCpuMask(
@@ -273,8 +292,27 @@ namespace platform::posix
     return &__executable_start;
   }
 
+#if SCFA_PLATFORM_ANDROID // the client's program path (SetExecutablePath); empty in an executable such as headless
+  namespace
+  {
+    std::string gExecutablePath;
+  } // namespace
+
+  void SetExecutablePath(
+    std::string path
+  )
+  {
+    gExecutablePath = std::move(path);
+  }
+#endif
+
   std::string ExecutablePath()
   {
+#if SCFA_PLATFORM_ANDROID // in the client's process /proc/self/exe is the app runtime, app_process64
+    if (!gExecutablePath.empty()) {
+      return gExecutablePath;
+    }
+#endif
     char exe[4096]{};
     const ssize_t length = ::readlink("/proc/self/exe", exe, sizeof(exe) - 1);
     return length > 0 ? std::string(exe, static_cast<std::size_t>(length)) : std::string();
@@ -356,6 +394,18 @@ namespace platform::posix
     /// What SetProcessCpuMask and SetThreadCpuMask were last given (macOS has no affinity to apply).
     std::uint64_t sProcessMask = 0;
     thread_local std::uint64_t tThreadMask = 0;
+
+    /// Every CPU, read at every call.
+    [[nodiscard]] std::uint64_t OnlineCpuMask() noexcept
+    {
+      return FirstCpus(LogicalCpus());
+    }
+
+    /// The CPUs the process was given, or every CPU.
+    [[nodiscard]] std::uint64_t ProcessCpuMask() noexcept
+    {
+      return sProcessMask != 0 ? sProcessMask : OnlineCpuMask();
+    }
   } // namespace
 
   std::uint32_t CurrentThreadId() noexcept
@@ -418,14 +468,10 @@ namespace platform::posix
     return ::malloc_size(block);
   }
 
-  std::uint64_t ProcessCpuMask() noexcept
+  CpuMasks CurrentCpuMasks() noexcept
   {
-    return sProcessMask != 0 ? sProcessMask : FirstCpus(LogicalCpus());
-  }
-
-  std::uint64_t OnlineCpuMask() noexcept
-  {
-    return FirstCpus(LogicalCpus());
+    const std::uint64_t online = OnlineCpuMask();
+    return {sProcessMask != 0 ? sProcessMask : online, online};
   }
 
   bool SetProcessCpuMask(

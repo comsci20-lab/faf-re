@@ -17,19 +17,19 @@
 #include "remote/PoseTracker.h"
 #include "remote/ViewIdMap.h"
 #include "remote/ViewJobs.h"
-#include "gpg/core/containers/ChunkedVector.h"
+#include "scfa/core/containers/ChunkedVector.h"
 #include "remote/ViewPackets.h"
 #include "remote/VisibilityOracle.h"
 #include "remote/wire/EntityFrame.h"
 
-// Engine addition, server mode (plan WP5.2): per view and beat, the frame the server sends one
-// army. Each army's rebuilt packet (remote/ViewPackets.h, equal to the lockstep client's) is
-// applied to that army's own `CViewFrameBuilder`, whose world then holds what that client holds:
-// an entity the beat's walk did not sync keeps its record from the beat it last changed, so
-// unchanged entities carry the same packed data as the previous frame (a unit's detail and
-// stats are shared values). The frame is that world less what the visibility oracle withholds:
-// a plain entity in mode ReconGrid out of the view's sight (`CanViewSee`, plan §6). Records the
-// sim no longer has (orphaned props, kept until the client sees their spot) stay.
+// Added in our engine implementation, server mode (plan WP5.2): per view and beat, the frame the
+// server sends one army. Each army's rebuilt packet (remote/ViewPackets.h, equal to the lockstep
+// client's) is applied to that army's own `CViewFrameBuilder`, whose world then holds what that
+// client holds: an entity the beat's walk did not sync keeps its record from the beat it last
+// changed, so unchanged entities carry the same packed data as the previous frame (a unit's
+// detail and stats are shared values). The frame is that world less what the visibility oracle
+// withholds: a plain entity in mode ReconGrid out of the view's sight (`CanViewSee`, plan §6).
+// Records the sim no longer has (orphaned props, kept until the client sees their spot) stay.
 //
 // With `EnableIdMaps` (plan WP5.9) every frame then goes through its view's `CViewIdMap`: blips,
 // foreign projectiles and foreign command ids are renumbered per view. Off until inbound
@@ -80,10 +80,8 @@ namespace scfa::remote
       }
     }
     /**
-     * Plan WP11 step 4, before the first beat: every view's frames name their sounds, underlays, custom names,
-     * range visuals and unit stats in `session`, one table for all of them; each beat's new deposits and terrain
-     * edits are queued there once (`SessionEdits`). Whoever sends the frames sends `session`'s pending record
-     * to every player before the beat's frames (`OnViewFrames`).
+     * Plan WP11 step 4, before the first beat: every view's frames name their sounds, underlays, custom names, range
+     * visuals and unit stats in `session`, one table for all of them.
      */
     void EnableSessionTables(
       wire::CSessionTableWriters& session,
@@ -183,11 +181,8 @@ namespace scfa::remote
       return mHavePrevious[index] ? &mPreviousFrames[index] : nullptr;
     }
     /**
-     * Plan WPR.35: from the next beat on, each view keeps its frame between beats and each beat
-     * handles only the records that changed, so a record that did not change is neither copied,
-     * translated nor compared. `Frame` and `PreviousFrame` then stay empty: a server asks
-     * `HeldCount` and `EncodeHeldFrame`. With `check` every view's frame is also built whole
-     * (with its own id map) and compared, record by record and byte by byte (`HeldMismatches`).
+     * Plan WPR.35: from the next beat on, each view keeps its frame between beats and each beat handles only the
+     * records that changed, so a record that did not change is neither copied, translated nor compared.
      */
     void EnableHeldFrames(
       const bool check = false
@@ -203,11 +198,8 @@ namespace scfa::remote
       return mHeldOn;
     }
     /**
-     * Plan WPR.35, with `EnableHeldFrames` and without its check: what's left of a view's beat once
-     * its records are applied doesn't read the sim, so `threads` threads do it while the sim goes on
-     * to its next beat. `FinishViews` waits for it; a new beat's views do so first. Frames and bytes
-     * stay the same; whatever reads them (`HeldCount`, `EncodeHeldFrame`) must wait, or be in
-     * `OnViewReady`.
+     * Plan WPR.35, with `EnableHeldFrames` and without its check: what's left of a view's beat once its records are
+     * applied doesn't read the sim, so `threads` threads do it while the sim goes on to its next beat.
      */
     void EnablePipeline(unsigned int threads);
     [[nodiscard]] bool PipelineOn() const noexcept
@@ -247,8 +239,7 @@ namespace scfa::remote
     [[nodiscard]] bool ViewHoldsEntity(std::size_t army, std::uint32_t id) const;
     /**
      * Plan WP9.2: whether `army`'s client holds a record with this (sim) id after its last frame, without the grace;
-     * `orLeftThisBeat`: or held it until that frame removed it. Between a beat's views, or from `army`'s own
-     * `OnViewReady` (its frame and its team's are done by then).
+     * `orLeftThisBeat`: or held it until that frame removed it.
      */
     [[nodiscard]] bool ViewHoldsEntityNow(std::size_t army, std::uint32_t id, bool orLeftThisBeat = false) const;
     /** `simId` as `view`'s client knows it, for an id written outside its frames (plan WP6.10). */
@@ -278,9 +269,8 @@ namespace scfa::remote
       (void)sim;
     }
     /**
-     * Other work of the beat that reads the stopped sim and nothing of the frames: on the sim thread,
-     * before the frames, says how many jobs there are; `RunSideJob` then runs each on the workers in
-     * the frames' batch, so work that mostly waits on memory overlaps theirs (plan #118).
+     * Other work of the beat that reads the stopped sim and nothing of the frames: on the sim thread, before the
+     * frames, says how many jobs there are; `RunSideJob` then runs each on the workers in the frames' batch.
      */
     virtual std::size_t PrepareSideJobs(
       moho::Sim& sim
@@ -342,7 +332,7 @@ namespace scfa::remote
     struct SHeldView
     {
       // What the client holds is the world's record, unless the view's differs (`ownSlot`).
-      gpg::core::ChunkedVector<wire::SEntityRecord> own; // in the view's ids
+      scfa::core::ChunkedVector<wire::SEntityRecord> own; // in the view's ids
       std::vector<std::uint32_t> ownSlot;                // per slot: index into `own`, or `kNoOwn`
       std::vector<std::uint32_t> ownFree;                // elements of `own` no slot uses
       std::vector<std::uint8_t> sent;                    // per slot: the client holds a record
@@ -360,7 +350,7 @@ namespace scfa::remote
       std::deque<std::pair<std::uint32_t, std::uint32_t>> recentlyGone; // beat, id; oldest first
       std::vector<const wire::SEntityRecord*> created;
       std::vector<wire::SFrameChange> changed;
-      gpg::core::ChunkedVector<wire::SEntityRecord> before; // changed `own` records as the client held them
+      scfa::core::ChunkedVector<wire::SEntityRecord> before; // changed `own` records as the client held them
       // With the check:
       std::unique_ptr<CViewIdMap> checkMap;
       wire::SViewFrame checkPrevious;

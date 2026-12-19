@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "editor/ui/EdTipCheck.h"
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -20,7 +20,7 @@ namespace scfa::editor
     mPoints.clear();
     mNext = 0;
     mTally = TipTally();
-    gpg::Logf("editor: tipcheck: starts in %d frames", framesToWait);
+    scfa::Logf("editor: tipcheck: starts in %d frames", framesToWait);
   }
 
   void EdTipCheck::BeforeNewFrame()
@@ -55,7 +55,7 @@ namespace scfa::editor
       style.HoverDelayNormal = 0.0f;
       style.HoverStationaryDelay = 0.0f;
       mState = State::Walking;
-      gpg::Logf("editor: tipcheck: %zu points over %zu panels", mPoints.size(), rects.size());
+      scfa::Logf("editor: tipcheck: %zu points over %zu panels", mPoints.size(), rects.size());
     }
     if (mState != State::Walking || mNext >= mPoints.size()) {
       return;
@@ -91,14 +91,14 @@ namespace scfa::editor
     style.HoverDelayNormal = mSavedDelays[1];
     style.HoverStationaryDelay = mSavedDelays[2];
     const std::vector<TipTally::Control> missing = mTally.Missing();
-    gpg::Logf(
+    scfa::Logf(
       "editor: tipcheck: %zu controls hovered, %d with a tooltip, %zu without",
       mTally.Controls().size(),
       mTally.WithTooltip(),
       missing.size()
     );
     for (const TipTally::Control& control : missing) {
-      gpg::Logf(
+      scfa::Logf(
         "editor: tipcheck: no tooltip: %s at %.0f, %.0f (id %08X)",
         control.window.c_str(),
         static_cast<double>(control.x),

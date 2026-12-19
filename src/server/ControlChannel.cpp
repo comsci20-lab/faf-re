@@ -6,7 +6,7 @@
 
 #include "monocypher.h"
 
-// Engine addition, dedicated server: see ControlChannel.h.
+// Added in our engine implementation, dedicated server: see ControlChannel.h.
 
 namespace scfa::server
 {

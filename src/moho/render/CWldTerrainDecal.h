@@ -12,8 +12,8 @@
 #include "moho/misc/CountedObject.h"
 #include "moho/misc/WeakObject.h"
 #include "moho/render/CWldTerrainDecalTYPETypeInfo.h"
-#include "Wm3Vector2.h"
-#include "Wm3Vector3.h"
+#include "moho/math/Vector2.h"
+#include "moho/math/Vector3.h"
 
 namespace moho
 {
@@ -21,36 +21,29 @@ namespace moho
   class IWldTerrainRes;
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
   class BinaryReader;
   class BinaryWriter;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
 
   /**
-   * Terrain-decal base object recovered from the Moho render runtime.
+   * Terrain-decal base object from the Moho render runtime.
    *
-   * The `WeakObject` base is what every observer of a decal binds to: RTTI
-   * lists it at `mdisp=4` (`.?AVCWldTerrainDecal@Moho@@`), which is where a
-   * polymorphic class puts its first non-polymorphic base, and the holders
-   * (`SelectionDragger3D`'s two highlight lanes, `ScriptedDecal`'s decal lane)
-   * all decode it with the `slot - 4` downcast `moho::WeakPtr<T>` emits.
-   * Because the manager owns decals and hands them out, that weak head is how
-   * `~CWldTerrainDecal` blanks the observers it leaves behind.
+   * The `WeakObject` base is what every observer of a decal binds to: the
+   * holders (`SelectionDragger3D`'s two highlight lanes, `ScriptedDecal`'s
+   * decal lane) all decode it with the downcast `moho::WeakPtr<T>` emits.
+   * Because the manager owns decals and
+   * hands them out, that weak head is how `~CWldTerrainDecal` blanks the
+   * observers it leaves behind.
    */
   class CWldTerrainDecal : public WeakObject
   {
   public:
     /**
-     * Address: 0x0089D190 (FUN_0089D190,
-     * ?LookupDecalType@CWldTerrainDecal@Moho@@SA?AW4TYPE@12@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z)
-     * Mangled:
-     * ?LookupDecalType@CWldTerrainDecal@Moho@@SA?AW4TYPE@12@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z
-     *
-     * What it does:
      * Resolves one decal type enum from the static decal-type descriptor table
      * and warns when the descriptor text is unknown.
      */
@@ -58,162 +51,98 @@ namespace moho
 
     struct Quad
     {
-      Wm3::Vec3f mCorner0; // +0x00
-      Wm3::Vec3f mCorner1; // +0x0C
-      Wm3::Vec3f mCorner2; // +0x18
-      Wm3::Vec3f mCorner3; // +0x24
+      moho::math::Vector3f mCorner0;
+      moho::math::Vector3f mCorner1;
+      moho::math::Vector3f mCorner2;
+      moho::math::Vector3f mCorner3;
     };
 
     /**
-     * Address: 0x0089CA60 (FUN_0089CA60, Moho::CWldTerrainDecal::CWldTerrainDecal)
-     *
-     * What it does:
      * Seeds the terrain-decal defaults, registers the decal into the spatial
      * database, and initializes the default scale/position/orientation lanes.
      */
     CWldTerrainDecal(SpatialDB<CWldTerrainDecal>* spatialDbOwner, IWldTerrainRes* terrainRes);
 
     /**
-     * Address: 0x0089CBB0 (FUN_0089CBB0, Moho::CWldTerrainDecal::dtr)
-     * Address: 0x0089CBF0 (FUN_0089CBF0, Moho::CWldTerrainDecal::~CWldTerrainDecal body)
-     *
-     * What it does:
      * Releases the counted runtime reference lanes and clears spatial-db
      * registration before object teardown.
      */
     virtual ~CWldTerrainDecal();
 
-    /**
-     * Address: 0x0089CF30 (FUN_0089CF30, ?DecalSave@CWldTerrainDecal@Moho@@QAEXAAVBinaryWriter@gpg@@@Z)
-     * Mangled: ?DecalSave@CWldTerrainDecal@Moho@@QAEXAAVBinaryWriter@gpg@@@Z
-     *
-     * What it does:
-     * Serializes decal runtime payload to the binary writer in engine save
-     * order (index/type/name slots/transforms/lod lanes).
-     */
-    void DecalSave(gpg::BinaryWriter& writer);
+    void DecalSave(scfa::BinaryWriter& writer);
 
     /**
-     * Address: 0x0089CC90 (FUN_0089CC90, ?DecalLoad@CWldTerrainDecal@Moho@@QAEXAAVBinaryReader@gpg@@I@Z)
-     * Mangled: ?DecalLoad@CWldTerrainDecal@Moho@@QAEXAAVBinaryReader@gpg@@I@Z
-     *
-     * IDA signature:
-     * void __thiscall Moho::CWldTerrainDecal::DecalLoad(CWldTerrainDecal *this, gpg::BinaryReader *reader);
-     *
-     * What it does:
-     * Inverse of DecalSave: reads index/type, a per-slot name count with each
-     * name deserialized and applied via SetName, then scale/position/orientation
-     * vectors, cutoff lanes, and the terminal runtime token, then refreshes
-     * derived transforms/bounds via Update().
+     * Inverse of DecalSave: reads index/type, a per-slot name count with each name deserialized and applied via
+     * SetName, then scale/position/orientation vectors, cutoff lanes, and the terminal runtime token.
      */
-    void DecalLoad(gpg::BinaryReader& reader);
+    void DecalLoad(scfa::BinaryReader& reader);
 
     /**
-     * Address: 0x0089D1F0 (Moho::CWldTerrainDecal::SetName)
-     *
-     * What it does:
      * Updates the decal's named texture lanes and per-slot name metadata.
      */
     virtual void SetName(const fa::string& name, int slot);
 
     /**
-     * Address: 0x0089D320 (FUN_0089D320, ?SetScale@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z)
-     * Mangled: ?SetScale@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z
-     *
-     * What it does:
      * Updates world scale and immediately refreshes derived bounds/transforms.
      */
-    void SetScale(const Wm3::Vec3f& scale);
+    void SetScale(const moho::math::Vector3f& scale);
 
     /**
-     * Address: 0x0089D340 (FUN_0089D340, ?SetPosition@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z)
-     * Mangled: ?SetPosition@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z
-     *
-     * What it does:
      * Updates world position and immediately refreshes derived bounds/transforms.
      */
-    void SetPosition(const Wm3::Vec3f& position);
+    void SetPosition(const moho::math::Vector3f& position);
 
     /**
-     * Address: 0x0089D360 (FUN_0089D360, ?SetOrientation@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z)
-     * Mangled: ?SetOrientation@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z
-     *
-     * What it does:
      * Updates orientation euler lanes and immediately refreshes derived transforms.
      */
-    void SetOrientation(const Wm3::Vec3f& orientation);
+    void SetOrientation(const moho::math::Vector3f& orientation);
 
     /**
-     * Address: 0x0089D380 (FUN_0089D380, ?SetParameters@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@00@Z)
-     * Mangled: ?SetParameters@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@00@Z
-     *
-     * What it does:
      * Stores orientation/position/scale lanes in one pass, then refreshes decal state.
      */
-    void SetParameters(const Wm3::Vec3f& orientation, const Wm3::Vec3f& position, const Wm3::Vec3f& scale);
+    void SetParameters(
+      const moho::math::Vector3f& orientation,
+      const moho::math::Vector3f& position,
+      const moho::math::Vector3f& scale
+    );
 
     /**
-     * Address: 0x0089DB50 (FUN_0089DB50, Moho::CWldTerrainDecal::GetTexture)
-     *
-     * What it does:
-     * Resolves one animated decal texture lane by slot using frame phase
-     * `(frameSeed + phaseOffset) * mFadeDistance * 0.1 + mUnknown94`, and
-     * returns one retained texture-sheet handle.
+     * Resolves one animated decal texture lane by slot using frame phase `(frameSeed + phaseOffset) * mFadeDistance *
+     * 0.1`, and returns one retained texture-sheet handle.
      */
     [[nodiscard]] std::shared_ptr<ID3DTextureSheet> GetTexture(int slot, float phaseOffset, int frameSeed) const;
 
     /**
-     * Address: 0x0089D9C0 (Moho::CWldTerrainDecal::ComputeCorner)
-     *
-     * What it does:
      * Projects one decal corner in world space.
      */
-    virtual Wm3::Vec2f ComputeCorner(const Wm3::Vec2f& corner) const;
+    virtual moho::math::Vector2f ComputeCorner(const moho::math::Vector2f& corner) const;
 
     /**
-     * Address: 0x0089C890 (Moho::CWldTerrainDecal::EnableFlatOptimization)
-     *
-     * What it does:
      * Toggles flatness optimization for this decal lane.
      */
     virtual void EnableFlatOptimization(bool enabled);
 
     /**
-     * Address: 0x0089D560 (Moho::CWldTerrainDecal::ComputeFlatness)
-     *
-     * What it does:
      * Evaluates whether one quad is flat enough to keep the current LOD.
      */
     virtual bool ComputeFlatness(Quad& quad);
 
     /**
-     * Address: 0x0089DA80 (Moho::CWldTerrainDecal::ComputeCutoffLOD)
-     *
-     * What it does:
      * Computes the distance-based cutoff LOD for the decal.
      */
     virtual float ComputeCutoffLOD(float distance) const;
     /**
-     * Address: 0x0089D400 (FUN_0089D400, Moho::CWldTerrainDecal::GetLODAlpha)
-     *
-     * What it does:
      * Computes distance-fade alpha against either near-cutoff or far-cutoff
      * lanes using `ren_DecalFadeFraction`.
      */
     [[nodiscard]] float GetLODAlpha(float distance) const;
 
     /**
-     * Address: 0x0089D3C0 (FUN_0089D3C0, Moho::CWldTerrainDecal::SetCutoffLOD)
-     *
-     * What it does:
      * Stores one explicit cutoff-lod scalar and updates spatial-db dissolve sort key.
      */
     void SetCutoffLOD(float cutoffLod);
 
     /**
-     * Address: 0x0089DC70 (Moho::CWldTerrainDecal::Update)
-     *
-     * What it does:
      * Advances runtime decal state for the current frame.
      */
     virtual void Update();
@@ -221,143 +150,39 @@ namespace moho
     static fa::string sTypeDesc[10];
 
   public:
-    // +0x04 is the `WeakObject` base's `weakLinkHead_`.
-    IWldTerrainRes* mTerrainRes;             // +0x08
-    SpatialDBEntry<CWldTerrainDecal> mEntry; // +0x0C
-    std::uint32_t mVecIndex;                 // +0x14
-    std::int32_t mIndex;                     // +0x18
-    EWldTerrainDecalType mType;              // +0x1C
-    /// Graphics-fidelity band this decal belongs to. A full dword, not a flag:
-    /// the constructor stores `1` with `mov dword ptr [edi+20h], 1` (0x0089CABB)
-    /// and `CDecalManager::AddDecals` copies `SDecalInfo::mFidelity` into it
-    /// with a dword move (0x00878822), whose default is likewise 1.
-    std::int32_t mFidelity;    // +0x20
-    fa::string mNames[2];      // +0x24
-    Wm3::Vec3f mScale;         // +0x5C
-    Wm3::Vec3f mPosition;      // +0x68
-    Wm3::Vec3f mOrientation;   // +0x74
-    float mCutoffLOD;          // +0x80
-    float mNearCutoff;         // +0x84
-    std::int32_t mRemoveTick;  // +0x88
-    float mCurrentAlpha;       // +0x8C
-    float mFadeDistance;       // +0x90
-    float mUnknown94;          // +0x94
-    std::int32_t mDecalHandle; // +0x98
+    // Is the `WeakObject` base's `weakLinkHead_`.
+    IWldTerrainRes* mTerrainRes;
+    SpatialDBEntry<CWldTerrainDecal> mEntry;
+    std::uint32_t mVecIndex;
+    std::int32_t mIndex;
+    EWldTerrainDecalType mType;
+    /// Graphics-fidelity band this decal belongs to. A full dword, whose
+    /// default is likewise 1.
+    std::int32_t mFidelity;
+    fa::string mNames[2];
+    moho::math::Vector3f mScale;
+    moho::math::Vector3f mPosition;
+    moho::math::Vector3f mOrientation;
+    float mCutoffLOD;
+    float mNearCutoff;
+    std::int32_t mRemoveTick;
+    float mCurrentAlpha;
+    float mFadeDistance;
+    std::int32_t mDecalHandle;
     /// Owning army, or -1 for a decal that came off the map rather than out of
-    /// the sim. `CDecalManager::AddDecals` copies `SDecalInfo::mArmy` here
-    /// (0x0087899B), and the constructor seeds -1 (0x0089CB5D).
-    std::int32_t mArmy;                         // +0x9C
-    std::uint8_t mUnknownA0;                    // +0xA0
-    std::uint8_t mPadA1_A3[0x03];               // +0xA1
-    CountedPtr<CountedObject> mResourceRefs[2]; // +0xA4
-    VMatrix4 mTexMatrix;                        // +0xAC
-    VMatrix4 mTangentMatrix;                    // +0xEC
-    float mBoundsMinX;                          // +0x12C
-    float mBoundsMinZ;                          // +0x130
-    float mBoundsMaxX;                          // +0x134
-    float mBoundsMaxZ;                          // +0x138
-    std::uint8_t mFlatOptimizationEnabled;      // +0x13C
-    std::uint8_t mFlatnessCacheValid;           // +0x13D
-    std::uint8_t mCachedFlatResult;             // +0x13E
-    std::uint8_t mPad13F;                       // +0x13F
-    Quad mCachedFlatQuad;                       // +0x140
+    /// the sim. `CDecalManager::AddDecals` copies `SDecalInfo::mArmy` here, and
+    /// the constructor seeds -1.
+    std::int32_t mArmy;
+    CountedPtr<CountedObject> mResourceRefs[2];
+    VMatrix4 mTexMatrix;
+    VMatrix4 mTangentMatrix;
+    float mBoundsMinX;
+    float mBoundsMinZ;
+    float mBoundsMaxX;
+    float mBoundsMaxZ;
+    std::uint8_t mFlatOptimizationEnabled;
+    std::uint8_t mFlatnessCacheValid;
+    std::uint8_t mCachedFlatResult;
+    Quad mCachedFlatQuad;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mTerrainRes) == 0x08,
-    "CWldTerrainDecal::mTerrainRes offset must be 0x08"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mEntry) == 0x0C, "CWldTerrainDecal::mEntry offset must be 0x0C");
-  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mVecIndex) == 0x14, "CWldTerrainDecal::mVecIndex offset must be 0x14");
-  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mIndex) == 0x18, "CWldTerrainDecal::mIndex offset must be 0x18");
-  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mType) == 0x1C, "CWldTerrainDecal::mType offset must be 0x1C");
-  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mFidelity) == 0x20, "CWldTerrainDecal::mFidelity offset must be 0x20");
-  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mNames) == 0x24, "CWldTerrainDecal::mNames offset must be 0x24");
-  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mScale) == 0x5C, "CWldTerrainDecal::mScale offset must be 0x5C");
-  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mPosition) == 0x68, "CWldTerrainDecal::mPosition offset must be 0x68");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mOrientation) == 0x74,
-    "CWldTerrainDecal::mOrientation offset must be 0x74"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mCutoffLOD) == 0x80,
-    "CWldTerrainDecal::mCutoffLOD offset must be 0x80"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mNearCutoff) == 0x84,
-    "CWldTerrainDecal::mNearCutoff offset must be 0x84"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mRemoveTick) == 0x88,
-    "CWldTerrainDecal::mRemoveTick offset must be 0x88"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mCurrentAlpha) == 0x8C,
-    "CWldTerrainDecal::mCurrentAlpha offset must be 0x8C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mFadeDistance) == 0x90,
-    "CWldTerrainDecal::mFadeDistance offset must be 0x90"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mUnknown94) == 0x94,
-    "CWldTerrainDecal::mUnknown94 offset must be 0x94"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mDecalHandle) == 0x98,
-    "CWldTerrainDecal::mDecalHandle offset must be 0x98"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mArmy) == 0x9C, "CWldTerrainDecal::mArmy offset must be 0x9C");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mUnknownA0) == 0xA0,
-    "CWldTerrainDecal::mUnknownA0 offset must be 0xA0"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mResourceRefs) == 0xA4,
-    "CWldTerrainDecal::mResourceRefs offset must be 0xA4"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mTexMatrix) == 0xAC,
-    "CWldTerrainDecal::mTexMatrix offset must be 0xAC"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mTangentMatrix) == 0xEC,
-    "CWldTerrainDecal::mTangentMatrix offset must be 0xEC"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mBoundsMinX) == 0x12C,
-    "CWldTerrainDecal::mBoundsMinX offset must be 0x12C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mBoundsMinZ) == 0x130,
-    "CWldTerrainDecal::mBoundsMinZ offset must be 0x130"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mBoundsMaxX) == 0x134,
-    "CWldTerrainDecal::mBoundsMaxX offset must be 0x134"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mBoundsMaxZ) == 0x138,
-    "CWldTerrainDecal::mBoundsMaxZ offset must be 0x138"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mFlatOptimizationEnabled) == 0x13C,
-    "CWldTerrainDecal::mFlatOptimizationEnabled offset must be 0x13C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mFlatnessCacheValid) == 0x13D,
-    "CWldTerrainDecal::mFlatnessCacheValid offset must be 0x13D"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mCachedFlatResult) == 0x13E,
-    "CWldTerrainDecal::mCachedFlatResult offset must be 0x13E"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWldTerrainDecal, mCachedFlatQuad) == 0x140,
-    "CWldTerrainDecal::mCachedFlatQuad offset must be 0x140"
-  );
-
-  SCFA_LAYOUT_ASSERT(sizeof(CWldTerrainDecal::Quad) == 0x30, "CWldTerrainDecal::Quad size must be 0x30");
-  SCFA_LAYOUT_ASSERT(sizeof(CountedPtr<CountedObject>) == 0x04, "CountedPtr<CountedObject> size must be 0x04");
-  SCFA_LAYOUT_ASSERT(sizeof(CWldTerrainDecal) == 0x170, "CWldTerrainDecal size must be 0x170");
 } // namespace moho

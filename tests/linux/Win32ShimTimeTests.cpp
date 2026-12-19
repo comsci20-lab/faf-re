@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #620): the POSIX FileTimeToSystemTime and FileTimeToLocalFileTime convert an
-// instant before 1970 as Windows does. FILETIME counts 100 ns ticks from 1601-01-01 UTC.
+// Added in our engine implementation (issue #620): the POSIX FileTimeToSystemTime and
+// FileTimeToLocalFileTime convert an instant before 1970 as Windows does. FILETIME counts 100 ns
+// ticks from 1601-01-01 UTC.
 
 #include <gtest/gtest.h>
 

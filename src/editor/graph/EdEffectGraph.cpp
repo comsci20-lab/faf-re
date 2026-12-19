@@ -484,7 +484,7 @@ namespace scfa::editor
         if (const GraphLink* curveLink = graph.InputLink(node->id, c)) {
           e.curves[static_cast<std::size_t>(c)] = EvaluateCurve(graph, curveLink->fromNode, e.repeatTime);
         } else {
-          // Unlinked: the curve's starting key, as retail's editor starts a new emitter.
+          // Unlinked: the curve's starting key.
           const EmitterCurveInfo& info = CurveInfo(c);
           e.curves[static_cast<std::size_t>(c)] =
             EmitterCurve{e.repeatTime, {{e.repeatTime * 0.5f, info.initialValue, info.initialSpread}}};

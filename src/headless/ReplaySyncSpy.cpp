@@ -155,7 +155,7 @@ namespace scfa::headless
         if (walk.sim.mCurBeat <= 1u || entity == nullptr || walk.endsLabel) {
           return true;
         }
-        const Wm3::Vec3f position = entity->GetPositionWm3();
+        const moho::math::Vector3f position = entity->GetCurrentPosition();
         return remote::ViewCanSeePoint(walk.sim, walk.army, position, false) ||
           remote::ViewCanSeePoint(walk.sim, walk.army, position, true);
       };

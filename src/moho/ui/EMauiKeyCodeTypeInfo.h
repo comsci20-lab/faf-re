@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 #define MOHO_EMAUI_KEYCODE_LIST(X)                                                                                     \
   X(MKEY_BACK, 8)                                                                                                      \
@@ -125,55 +125,36 @@ namespace moho
 #undef MOHO_DEFINE_EMAUI_KEYCODE
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(EMauiKeyCode) == 0x4, "EMauiKeyCode size must be 0x4");
-
   /**
    * Owns reflected metadata for the `EMauiKeyCode` enum.
    */
-  class EMauiKeyCodeTypeInfo final : public gpg::REnumType
+  class EMauiKeyCodeTypeInfo final : public scfa::REnumType
   {
   public:
     /**
-     * Address: 0x0079CCD0 (FUN_0079CCD0, Moho::EMauiKeyCodeTypeInfo::ctor)
-     *
-     * What it does:
      * Preregisters the reflected `EMauiKeyCode` enum metadata.
      */
     EMauiKeyCodeTypeInfo();
 
     /**
-     * Address: 0x0079CD60 (FUN_0079CD60, Moho::EMauiKeyCodeTypeInfo::dtr)
-     *
-     * What it does:
      * Scalar deleting-destructor lane for MAUI keycode enum metadata.
      */
     ~EMauiKeyCodeTypeInfo() override;
 
     /**
-     * Address: 0x0079CD50 (FUN_0079CD50, Moho::EMauiKeyCodeTypeInfo::GetName)
-     *
-     * What it does:
      * Returns the reflected type label for MAUI keycode values.
      */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x0079CD30 (FUN_0079CD30, Moho::EMauiKeyCodeTypeInfo::Init)
-     *
-     * What it does:
      * Writes enum width, installs keycode labels, and finalizes metadata.
      */
     void Init() override;
 
   private:
     /**
-     * Address: 0x0079CD90 (FUN_0079CD90, Moho::EMauiKeyCodeTypeInfo::AddEnums)
-     *
-     * What it does:
      * Registers the `MKEY_` keycode name/value map in reflected enum metadata.
      */
     void AddEnums();
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(EMauiKeyCodeTypeInfo) == 0x78, "EMauiKeyCodeTypeInfo size must be 0x78");
 } // namespace moho

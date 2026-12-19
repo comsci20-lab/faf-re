@@ -9,7 +9,7 @@
 
 #include "moho/unit/tasks/CAcquireTargetTask.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -22,9 +22,6 @@ namespace
   }
 
   /**
-   * Address: 0x005D8820 (FUN_005D8820)
-   *
-   * What it does:
    * Runs the in-place default construction path for one
    * `CAcquireTargetTask` instance used by type-info `NewRef`/`CtrRef`.
    */
@@ -40,9 +37,6 @@ namespace
   }
 
   /**
-   * Address: 0x005DC140 (FUN_005DC140)
-   *
-   * What it does:
    * Assigns all lifecycle callback slots (`NewRef`, `CtrRef`, `Delete`,
    * `Destruct`) on one `CAcquireTargetTaskTypeInfo` descriptor.
    */
@@ -60,118 +54,88 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x005D86A0 (FUN_005D86A0, ??0CAcquireTargetTaskTypeInfo@Moho@@QAE@@Z)
-   */
   CAcquireTargetTaskTypeInfo::CAcquireTargetTaskTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CAcquireTargetTask), this);
+    scfa::PreRegisterRType(typeid(CAcquireTargetTask), this);
   }
 
-  /**
-   * Address: 0x005D8760 (FUN_005D8760, scalar deleting thunk)
-   */
   CAcquireTargetTaskTypeInfo::~CAcquireTargetTaskTypeInfo() = default;
 
-  /**
-   * Address: 0x005D8750 (FUN_005D8750)
-   */
   const char* CAcquireTargetTaskTypeInfo::GetName() const
   {
     return "CAcquireTargetTask";
   }
 
-  /**
-   * Address: 0x005D8700 (FUN_005D8700)
-   */
   void CAcquireTargetTaskTypeInfo::Init()
   {
     size_ = sizeof(CAcquireTargetTask);
     (void)AssignAcquireTargetTaskLifecycleCallbacks(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CTask(this);
     AddBase_ManyToOneListener_EProjectileImpactEvent(this);
     AddBase_ManyToOneListener_ECollisionBeamEvent(this);
     Finish();
   }
 
-  /**
-   * Address: 0x005DEE50 (FUN_005DEE50, AddBase_CTask)
-   */
   void CAcquireTargetTaskTypeInfo::AddBase_CTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* baseType = CTask::sType;
+    scfa::RType* baseType = CTask::sType;
     if (!baseType) {
-      baseType = gpg::LookupRType(typeid(CTask));
+      baseType = scfa::LookupRType(typeid(CTask));
       CTask::sType = baseType;
     }
 
-    gpg::AddReflectedBaseType(typeInfo, baseType);
+    scfa::AddReflectedBaseType(typeInfo, baseType);
   }
 
-  /**
-   * Address: 0x005DEEB0 (FUN_005DEEB0, AddBase_ManyToOneListener_EProjectileImpactEvent)
-   */
   void CAcquireTargetTaskTypeInfo::AddBase_ManyToOneListener_EProjectileImpactEvent(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* baseType = ManyToOneListener_EProjectileImpactEvent::sType;
+    scfa::RType* baseType = ManyToOneListener_EProjectileImpactEvent::sType;
     if (!baseType) {
-      baseType = gpg::LookupRType(typeid(ManyToOneListener_EProjectileImpactEvent));
+      baseType = scfa::LookupRType(typeid(ManyToOneListener_EProjectileImpactEvent));
       ManyToOneListener_EProjectileImpactEvent::sType = baseType;
     }
 
-    gpg::AddReflectedBaseType(
-      typeInfo, baseType, gpg::BaseSubobjectOffset<CAcquireTargetTask, ManyToOneListener_EProjectileImpactEvent>()
+    scfa::AddReflectedBaseType(
+      typeInfo, baseType, scfa::BaseSubobjectOffset<CAcquireTargetTask, ManyToOneListener_EProjectileImpactEvent>()
     );
   }
 
-  /**
-   * Address: 0x005DEF10 (FUN_005DEF10, AddBase_ManyToOneListener_ECollisionBeamEvent)
-   */
   void CAcquireTargetTaskTypeInfo::AddBase_ManyToOneListener_ECollisionBeamEvent(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* baseType = ManyToOneListener_ECollisionBeamEvent::sType;
+    scfa::RType* baseType = ManyToOneListener_ECollisionBeamEvent::sType;
     if (!baseType) {
-      baseType = gpg::LookupRType(typeid(ManyToOneListener_ECollisionBeamEvent));
+      baseType = scfa::LookupRType(typeid(ManyToOneListener_ECollisionBeamEvent));
       ManyToOneListener_ECollisionBeamEvent::sType = baseType;
     }
 
-    gpg::AddReflectedBaseType(
-      typeInfo, baseType, gpg::BaseSubobjectOffset<CAcquireTargetTask, ManyToOneListener_ECollisionBeamEvent>()
+    scfa::AddReflectedBaseType(
+      typeInfo, baseType, scfa::BaseSubobjectOffset<CAcquireTargetTask, ManyToOneListener_ECollisionBeamEvent>()
     );
   }
 
-  /**
-   * Address: 0x005DD990 (FUN_005DD990, NewRef)
-   */
-  gpg::RRef CAcquireTargetTaskTypeInfo::NewRef()
+  scfa::RRef CAcquireTargetTaskTypeInfo::NewRef()
   {
     void* const storage = SCFA_PART_SLAB_RAW_NEW(CAcquireTargetTask, std::nothrow);
     auto* const task = ConstructAcquireTargetTaskInPlace(storage);
-    return gpg::RRef{task, gpg::LookupRType(typeid(CAcquireTargetTask))};
+    return scfa::RRef{task, scfa::LookupRType(typeid(CAcquireTargetTask))};
   }
 
-  /**
-   * Address: 0x005DDA20 (FUN_005DDA20, CtrRef)
-   */
-  gpg::RRef CAcquireTargetTaskTypeInfo::CtrRef(
+  scfa::RRef CAcquireTargetTaskTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
     auto* const task = ConstructAcquireTargetTaskInPlace(objectStorage);
-    return gpg::RRef{task, gpg::LookupRType(typeid(CAcquireTargetTask))};
+    return scfa::RRef{task, scfa::LookupRType(typeid(CAcquireTargetTask))};
   }
 
-  /**
-   * Address: 0x005DDA00 (FUN_005DDA00, Delete)
-   */
   void CAcquireTargetTaskTypeInfo::Delete(
     void* const objectStorage
   )
@@ -179,9 +143,6 @@ namespace moho
     delete static_cast<CAcquireTargetTask*>(objectStorage);
   }
 
-  /**
-   * Address: 0x005DDA90 (FUN_005DDA90, Destruct)
-   */
   void CAcquireTargetTaskTypeInfo::Destruct(
     void* const objectStorage
   )
@@ -194,9 +155,6 @@ namespace moho
     task->~CAcquireTargetTask();
   }
 
-  /**
-   * Address: 0x00BCE910 (FUN_00BCE910, register_CAcquireTargetTaskTypeInfo)
-   */
   void register_CAcquireTargetTaskTypeInfo()
   {
     (void)AcquireTypeInfo();
@@ -204,8 +162,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CAcquireTargetTaskTypeInfo_304df2,
   moho::register_CAcquireTargetTaskTypeInfo
 )

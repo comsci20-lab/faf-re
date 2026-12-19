@@ -133,8 +133,7 @@ namespace scfa::editor::gpu::gen
 
   /**
    * Dispatches kernel `k` over w x h samples in row bands. `params` must have the members w, z0 and rows (the kernel
-   * reads row = dtid.y + z0 and returns when dtid.y >= rows). `unitsPerCell` = cost of one sample in octave
-   * evaluations. A big field becomes several bands in time limited submissions (RunIterations).
+   * reads row = dtid.y + z0 and returns when dtid.y >= rows).
    */
   template <class P>
   [[nodiscard]] std::expected<void, std::string> DispatchBands(

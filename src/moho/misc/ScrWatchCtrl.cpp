@@ -8,15 +8,12 @@
 
 #include "imgui.h"
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "lua/LuaTableIterator.h"
 
 namespace
 {
   /**
-   * Address: 0x004D7280 (FUN_004D7280)
-   *
-   * What it does:
    * A table key as a row name: booleans and numbers printed, strings as they
    * are, anything else "<unknown>".
    */
@@ -40,9 +37,6 @@ namespace
   }
 } // namespace
 
-/**
- * Address: 0x004D6FF0 (FUN_004D6FF0, ??0ScrWatchCtrl@Moho@@QAE@PAVwxWindow@@ABHHHHABVwxPoint@@ABVwxSize@@@Z)
- */
 moho::ScrWatchCtrl::ScrWatchCtrl(
   const int nameWidth,
   const int typeWidth,
@@ -51,17 +45,11 @@ moho::ScrWatchCtrl::ScrWatchCtrl(
   : mWidths{nameWidth, typeWidth, valueWidth}
 {}
 
-/**
- * Address: 0x004D7270 (FUN_004D7270, ?Clear@ScrWatchCtrl@Moho@@UAEXXZ)
- */
 void moho::ScrWatchCtrl::Clear()
 {
   mRows.clear();
 }
 
-/**
- * Address: 0x004D7220 (FUN_004D7220)
- */
 void moho::ScrWatchCtrl::Update(
   const fa::vector<ScrWatch>& watches
 )
@@ -73,9 +61,6 @@ void moho::ScrWatchCtrl::Update(
   SortRows(mRows);
 }
 
-/**
- * Address: 0x004D7580 (FUN_004D7580)
- */
 void moho::ScrWatchCtrl::AddWatch(
   std::vector<std::unique_ptr<Row>>& parent,
   const ScrWatch& watch
@@ -98,9 +83,6 @@ void moho::ScrWatchCtrl::SortRows(
   });
 }
 
-/**
- * Address: 0x004D7380 (FUN_004D7380)
- */
 void moho::ScrWatchCtrl::ListFields(
   Row& row
 )

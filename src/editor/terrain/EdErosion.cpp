@@ -113,9 +113,10 @@ namespace scfa::editor::field::erosion
     // ---- spatial variation
     // ----------------------------------------------------------------------------------------------------------------------
 
-    /** Smooth value noise of the world position (feature size `scale` world units, `octaves` octaves of half the size),
-     * spread to 0..1 (mean 0.5, +- 2.5 standard deviations = the range). A coarse grid (cell = step) samples the same
-     * field. Sequential and deterministic. */
+    /**
+     * Smooth value noise of the world position (feature size `scale` world units, `octaves` octaves of half the size),
+     * spread to 0..1 (mean 0.5, +- 2.5 standard deviations = the range).
+     */
     void NoiseField(
       std::vector<float>& out,
       const int w,
@@ -368,10 +369,10 @@ namespace scfa::editor::field::erosion
 
   namespace
   {
-    /** The water surface of the (dry) cell outside an open edge: the edge cell's ground, carried on in the direction it
-     * already descends in (`inner` = the neighbour on the other side), so water leaves a map edge like it leaves any
-     * other cell and the edge cell is no special case (no pinned ring, no wall of material left standing at the
-     * border). */
+    /**
+     * The water surface of the (dry) cell outside an open edge: the edge cell's ground, carried on in the direction it
+     * already descends in (`inner` = the neighbour on the other side).
+     */
     inline float GhostSurface(
       const float edge,
       const float inner
@@ -382,10 +383,7 @@ namespace scfa::editor::field::erosion
 
     /**
      * Edge consistency: the outermost cells of the open sides take the change of their inner neighbour (`after` =
-     * `before` + the neighbour's change), so the step between the edge and the cell beside it stays what the terrain
-     * had: a border that is dug / filled differently from its neighbour (the drain at the edge digs it, sediment piles
-     * there) is what stood as a vertical wall at the map border. `pinnedSides` (the bits of ThermalImpl /
-     * HydroParams::pin_sides) are left alone; the corner follows the diagonal neighbour.
+     * `before` + the neighbour's change).
      */
     void MirrorEdgeChange(
       const std::vector<float>& before,
@@ -784,9 +782,7 @@ namespace scfa::editor::field::erosion
   {
     /**
      * Drains every closed depression by cutting its lowest rim instead of filling it (priority flood outwards from the
-     * edge, Barnes 2014, with carving): when the flood reaches a cell lower than the one it comes from, the chain of
-     * cells it came through is lowered to just below that cell until it is lower already. Only ever lowers the terrain.
-     * Deterministic.
+     * edge, Barnes 2014, with carving): when the flood reaches a cell lower than the one it comes from.
      */
     void BreachPits(
       std::vector<float>& t,
@@ -1082,13 +1078,7 @@ namespace scfa::editor::field::erosion
 
     /**
      * Hillslope creep: diffuses the change `t - t0` the droplets have made so far (a few binomial smoothing passes,
-     * fractions blend the next pass in); the input's own relief is not touched, and `rock` (erodibility 0..1, optional)
-     * keeps protected ground as it is. Without it the droplets dig lines and nothing ever lowers the ground between two
-     * lines: the ridges between the grooves stay at their old height, the next round's droplets are caught by the
-     * deepened grooves, and the terrain turns into a comb (a main ridge with evenly spaced parallel grooves, razor
-     * thin, which grow deeper and deeper with every run while the rest of the slope stays smooth). With creep the walls
-     * slump into the groove as they steepen, so a groove widens into a rounded valley, spurs between valleys round off,
-     * and the erosion spreads over the whole slope.
+     * fractions blend the next pass in); the input's own relief is not touched.
      */
     void Creep(
       std::vector<float>& t,
@@ -1259,12 +1249,7 @@ namespace scfa::editor::field::erosion
       }
     }
 
-    /**
-     * Drainage network of the pit filled terrain: `fill` is the filled surface (FillSurface), cells are visited from
-     * the highest down (equal heights by index) and pass their catchment (1 + everything above) to their lower
-     * neighbours (multiple flow direction: shares proportional to slope^spread); `slope` receives the steepest drop per
-     * unit distance of every cell. Edge cells are outlets. Sequential and ordered: deterministic.
-     */
+    /** Drainage network of the pit filled terrain: `fill` is the filled surface (FillSurface). */
     void Drainage(
       const std::vector<float>& fill,
       const int w,
@@ -1682,9 +1667,7 @@ namespace scfa::editor::field::erosion
 
     /**
      * After the run: `conserve` (0..1) puts the share of the volume the run lost (sediment that left over the edge, was
-     * not placed, or a river carried off) back where material settles (the deposit map, else the low ground), or takes
-     * a gain off where it was dug; `keep_range` (1) stretches the result so its lowest and highest point are those of
-     * the input again; `max_change` (units, 0 = off) limits how far any sample may move from the input. In this order.
+     * not placed, or a river carried off) back where material settles (the deposit map, else the low ground).
      */
     void PostProcess(
       const OpArgs& a,
@@ -1949,9 +1932,7 @@ namespace scfa::editor::field::erosion
 
     /**
      * Slope-area relation of the terrain (a quality statistic): on the pit filled surface the drainage area A of every
-     * cell and its steepest drop S are binned by log2(A); the result is a `bins` x 3 grid: row 0 = log2 of the bin's
-     * lowest area, row 1 = mean S, row 2 = number of cells. Eroded terrain follows S ~ A^-theta with theta around 0.45
-     * (Flint's law) in the channel range; noise terrain has theta near 0.
+     * cell and its steepest drop S are binned by log2(A).
      */
     std::expected<void, std::string> OpSlopeArea(
       const OpArgs& a,
@@ -2307,9 +2288,10 @@ namespace scfa::editor::field::erosion
       float wsum = 0.0f;
     };
 
-    /** The samples within kBrushKernel of (px, pz) with their cone weights (a continuous centre: no cell quantisation);
-     * samples past the map edge are mirrored back (so the border takes as much as the inside: no lip). `wsum` is the
-     * sum over the whole cone, also the part that falls outside the map or the brush. */
+    /**
+     * The samples within kBrushKernel of (px, pz) with their cone weights (a continuous centre: no cell quantisation);
+     * samples past the map edge are mirrored back (so the border takes as much as the inside: no lip).
+     */
     void GatherKernel(
       const BrushCtx& c,
       const float px,
@@ -2341,9 +2323,10 @@ namespace scfa::editor::field::erosion
       }
     }
 
-    /** Digs `amount` out of the samples around (px, pz) with the cone; each sample gives its share times its brush
-     * weight (and erodibility), never more than a share of its drop to the lowest neighbour (no pits) and never below
-     * its start height minus kBrushRollCut. Returns what was dug. */
+    /**
+     * Digs `amount` out of the samples around (px, pz) with the cone; each sample gives its share times its brush
+     * weight (and erodibility).
+     */
     float BrushDig(
       std::vector<float>& t,
       const BrushCtx& c,
@@ -2402,9 +2385,7 @@ namespace scfa::editor::field::erosion
       }
     }
 
-    /** Settles `amount` on the four samples around (px, pz), bilinear, times their brush weight; a sample takes no more
-     * than the room up to its highest neighbour (a droplet fills a hollow, it does not build spikes) unless the brush
-     * builds. Returns what was settled. */
+    /** Settles `amount` on the four samples around (px, pz), bilinear, times their brush weight. */
     float BrushSettle(
       std::vector<float>& t,
       const BrushCtx& c,
@@ -2517,10 +2498,10 @@ namespace scfa::editor::field::erosion
       return std::max(0.0f, sediment);
     }
 
-    /** Puts `volume` of the sediment that left the brush back inside it: spread over the part of the brush that lies
-     * below the brush's mean ground, by brush weight and depth below that mean (the foot of the slope and the hollows
-     * take it, summits and ridges do not), so the brush moves material instead of only removing it and the mountain
-     * keeps its mass. */
+    /**
+     * Puts `volume` of the sediment that left the brush back inside it: spread over the part of the brush that lies
+     * below the brush's mean ground.
+     */
     void BrushReturn(
       std::vector<float>& t,
       const BrushCtx& c,

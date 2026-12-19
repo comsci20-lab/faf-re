@@ -29,13 +29,13 @@
 
 #include "headless/HeadlessMain.h"
 #include "CScApp.h"
-#include "gpg/core/diagnostics/CrashHooks.h"
-#include "gpg/core/diagnostics/CrashReport.h"
-#include "gpg/core/diagnostics/ProbeWatch.h"
-#include "gpg/core/time/Timer.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Error.hpp"
+#include "scfa/core/diagnostics/CrashHooks.h"
+#include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/diagnostics/ProbeWatch.h"
+#include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Error.hpp"
 #include "legacy/containers/HashMap.h"
 #include "lua/LuaRuntimeTypes.h"
 #include "WinApp.h"
@@ -45,30 +45,15 @@
 #include "moho/core/CpuBudget.h"
 #include "moho/misc/StartupHelpers.h"
 
-// crashtest lua_table_corrupt builds a raw VM; lua_open is recovered in
-// lua/LuaObject.cpp inside `extern "C"`.
+// crashtest lua_table_corrupt builds a raw VM.
 extern "C" lua_State* lua_open();
 extern "C" int __cdecl _purecall();
 
 namespace
 {
   /**
-   * The shipped exe's CRT (VS2005 msvcr80, `__tmainCRTStartup`) calls
-   * GetStartupInfo before it runs any initializer; today's CRT asks only in
-   * `invoke_main`, after them. The order matters under FAF's install: its ASI
-   * loader (bin\dsound.dll) loads `scripts\UptimeFaker32.asi` on the first call
-   * the exe makes to one of the kernel32 functions it hooks, and UptimeFaker
-   * rebases QueryPerformanceCounter and GetTickCount to a one-day uptime. The
-   * static `gpg::time::Timer`s (wakeupTimer, startTime, ...) must sample the
-   * rebased counter too: one real sample stored first leaves
-   * `gpg::time::GetCycle`'s never-backwards clamp ahead of every later reading,
-   * so the frame clock stops and the intro movie never starts. Asking first, as
-   * the old CRT did, keeps every sample on one timeline.
-   *
-   * UptimeFaker is no longer needed for sound: the 24.8-day bug it worked
-   * around is XACT 2.9's clock, which `SND_InstallXactClock`
-   * (moho/audio/XactClock.cpp) now runs from process start. This stays for
-   * installs that still load it.
+   * The order matters under FAF's install: its ASI loader (bin\dsound.dll) loads `scripts\UptimeFaker32.asi` on the
+   * first call the exe makes to one of the kernel32 functions it hooks.
    */
   int __cdecl QueryStartupInfoBeforeInitializers()
   {
@@ -93,11 +78,10 @@ extern "C" __declspec(allocate(".CRT$XIB")) int(__cdecl* const gQueryStartupInfo
 
 namespace
 {
-  // The allocation log (`/alloclog`, `SC_StartMemoryLog`): the open file
-  // (0x010A648C), the lock every hook call takes (0x010A6344), the re-entry
-  // guard that keeps the log's own allocations out of it (0x010A6490), and the
-  // return addresses whose symbol line is already in the file - `MemHookAddr`
-  // (0x010C6264), built by its dynamic initializer 0x00BE8FA0.
+  // The allocation log (`/alloclog`, `SC_StartMemoryLog`): the open file, the
+  // lock every hook call takes, the re-entry guard that keeps the log's own
+  // allocations out of it, and the return addresses whose symbol line is
+  // already in the file - `MemHookAddr`.
   std::FILE* sAllocLogFile = nullptr;
   CRITICAL_SECTION sAllocLogLock{};
   bool sInMemHook = false;
@@ -108,29 +92,19 @@ namespace
   FILTERKEYS sSavedFilterKeys{};
 
   /**
-   * Address: 0x008D2140 (FUN_008D2140, func_CleanupAllocLoc)
-   *
-   * What it does:
    * Removes the allocation hook, closes the log file and deletes its lock.
    */
   void func_CleanupAllocLoc()
   {
-    gpg::SetMemHook(nullptr);
+    scfa::SetMemHook(nullptr);
     std::fclose(sAllocLogFile);
     sAllocLogFile = nullptr;
     ::DeleteCriticalSection(&sAllocLogLock);
   }
 
   /**
-   * Address: 0x008D1E50 (FUN_008D1E50, func_MemHook)
-   *
-   * int isFreeing, int size, ...
-   *
-   * What it does:
-   * Appends one record under the lock, unless the hook is already running on
-   * this thread's record: thread id, performance counter, the operation, size
-   * and pointer, then up to 64 return addresses and a 0 terminator. An address
-   * seen for the first time also gets its resolved symbol line, NUL included.
+   * int isFreeing, int size, ... Appends one record under the lock, unless the hook is already running on this thread's
+   * record: thread id, performance counter, the operation, size and pointer.
    */
   void func_MemHook(
     const int isFreeing,
@@ -177,12 +151,8 @@ namespace
   }
 
   /**
-   * Address: 0x008D2170 (FUN_008D2170)
-   *
-   * What it does:
-   * Opens the log file for binary write; if that works, writes the
-   * performance-counter frequency as its header, sets up the lock, registers
-   * the cleanup for exit and installs the hook.
+   * Opens the log file for binary write; if that works, writes the performance-counter frequency as its header, sets up
+   * the lock, registers the cleanup for exit and installs the hook.
    */
   void InitializeAllocationLog(
     const char* const path
@@ -199,20 +169,12 @@ namespace
     ::InitializeCriticalSection(&sAllocLogLock);
     sAllocLogFile = file;
     (void)std::atexit(&func_CleanupAllocLoc);
-    gpg::SetMemHook(&func_MemHook);
+    scfa::SetMemHook(&func_MemHook);
   }
 
   /**
-   * Address: 0x008D4260 (FUN_008D4260, sub_8D4260)
-   *
-   * void*
-   *
-   * What it does:
    * `SC_StartMemoryLog <filename>` console command. Forwards the filename
    * argument straight to `InitializeAllocationLog` above.
-   *
-   * Registrar: FUN_00BE9700 (`__xc_a` lane), data-xref
-   * `dword_F5BEFC = offset sub_8D4260` is the callsite evidence.
    */
   void SC_StartMemoryLog(
     const fa::vector<fa::string>& args
@@ -265,16 +227,7 @@ namespace
   }
 
   /**
-   * Address: 0x008D42B0 (FUN_008D42B0, sub_8D42B0)
-   *
-   * What it does:
-   * `SC_StopMemoryLog` console command. `func_CleanupAllocLoc` above already
-   * reproduces the binary's exact teardown sequence (clear the mem hook,
-   * close the alloc-log runtime) - this command just runs it on demand
-   * instead of only at process exit.
-   *
-   * Registrar: FUN_00BE9740 (`__xc_a` lane), data-xref
-   * `dword_F5BF0C = offset sub_8D42B0` is the callsite evidence.
+   * `SC_StopMemoryLog` console command.
    */
   void SC_StopMemoryLog(
     const fa::vector<fa::string>& args
@@ -284,25 +237,15 @@ namespace
     func_CleanupAllocLoc();
   }
 
-  /// 0x00E4F23C, the `.data` initializer of `Moho::CConFunc_SC_StartMemoryLog`
-  /// (+0x08), read directly from the shipped PE.
+  /// Help text of the `SC_StartMemoryLog` console command.
   constexpr const char* kConsoleStartupSCStartMemoryLogDescription = "Start up memory logging to filename";
 
-  /**
-   * Address: 0x00BE9700 (FUN_00BE9700, dynamic initializer for `gCConFunc_SC_StartMemoryLog`)
-   * Address: 0x00C08F10 (FUN_00C08F10, dynamic atexit destructor for `gCConFunc_SC_StartMemoryLog`)
-   */
   moho::CConFunc
     gCConFunc_SC_StartMemoryLog("SC_StartMemoryLog", kConsoleStartupSCStartMemoryLogDescription, &SC_StartMemoryLog);
 
-  /// 0x00E4F274, the `.data` initializer of `Moho::CConFunc_SC_StopMemoryLog`
-  /// (+0x08), read directly from the shipped PE.
+  /// Help text of the `SC_StopMemoryLog` console command.
   constexpr const char* kConsoleStartupSCStopMemoryLogDescription = "Stop memory logging";
 
-  /**
-   * Address: 0x00BE9740 (FUN_00BE9740, dynamic initializer for `gCConFunc_SC_StopMemoryLog`)
-   * Address: 0x00C08F40 (FUN_00C08F40, dynamic atexit destructor for `gCConFunc_SC_StopMemoryLog`)
-   */
   moho::CConFunc
     gCConFunc_SC_StopMemoryLog("SC_StopMemoryLog", kConsoleStartupSCStopMemoryLogDescription, &SC_StopMemoryLog);
 
@@ -311,50 +254,28 @@ namespace
   moho::CConFunc
     gCConFunc_ScfaCrashTest("scfa_crashtest", "Crash the game on purpose to test the crash report", &SC_ScfaCrashTest);
 
-  // The binary runs these registrars from the CRT static-initializer array;
-  // this file-scope bootstrap object reproduces that, matching the
-  // `ResolutionConsoleRegistrations`/`FrameDumpConsoleRegistrations` pattern
-  // established in moho/app/ResolutionCommands.cpp / FrameDumpCommands.cpp.
   /**
-   * Address: 0x004F1500 (FUN_004F1500)
-   *
-   * What it does:
    * Fatal die-handler callback registered by WinMain.
-   *
-   * Deviation from the 2007 binary (documented): also writes the local crash
-   * report (`scfa_crash.txt`) before the dialog, so an engine `Die()` leaves a
-   * persistent record instead of only a transient message box.
    */
   void FatalErrorDieHandler(
     const char* const message
   )
   {
-    gpg::diag::CrashReportContext reportContext{};
+    scfa::diag::CrashReportContext reportContext{};
     reportContext.reason = (message != nullptr) ? message : "engine Die()";
-    gpg::diag::HandleFatalPath(reportContext);
+    scfa::diag::HandleFatalPath(reportContext);
   }
 
   /**
-   * `/crashtest <kind>` (deviation, documented): drives one crash path on
-   * purpose, so the report contents can be verified per kind. Kinds:
-   *   nullread         - access violation reading address 0
-   *   nullwrite        - access violation writing address 0
-   *   intdiv           - integer divide by zero
-   *   purecall         - pure virtual call (CRT fatal)
-   *   terminate        - std::terminate (uncaught exception)
-   *   watch            - arm a hardware watchpoint on a local, write it,
-   *                      verify the first-write report fires
-   *   lua_table_corrupt- opens a Lua VM, builds a table with a
-   *                      nil-key/non-nil-value node (the stray-write
-   *                      signature), then faults reading null: the report's
-   *                      Lua section must show the flagged table
+   * `/crashtest <kind>` (deviation, documented): drives one crash path on purpose, so the report contents can be
+   * verified per kind.
    */
   [[noreturn]]
   void RunCrashTest(
     const char* const kind
   )
   {
-    gpg::diag::DiagLine("[CRASHTEST] kind=%s", (kind != nullptr) ? kind : "(none)");
+    scfa::diag::DiagLine("[CRASHTEST] kind=%s", (kind != nullptr) ? kind : "(none)");
 
     if (kind != nullptr && std::strcmp(kind, "nullwrite") == 0) {
       *static_cast<volatile int*>(nullptr) = 1;
@@ -363,14 +284,13 @@ namespace
       volatile int one = 1;
       (void)(one / zero);
     } else if (kind != nullptr && std::strcmp(kind, "purecall") == 0) {
-      // Directly into the CRT purecall handler (the same one CrashHooks
-      // installs its logger under); a constructed-dangling-vtable route is
-      // UB-shaped and less deterministic than the handler itself.
+      // Directly into the CRT purecall handler (the same one CrashHooks installs its logger under); a
+      // constructed-dangling-vtable route is UB-shaped and less deterministic than the handler itself.
       ::_purecall();
     } else if (kind != nullptr && std::strcmp(kind, "watch") == 0) {
       // End-to-end hardware-watchpoint verification.
-      gpg::diag::InstallProbeWatchHandler();
-      gpg::diag::ProbeWatchSelfTest();
+      scfa::diag::InstallProbeWatchHandler();
+      scfa::diag::ProbeWatchSelfTest();
       std::abort(); // the self-test log is in scfa_diag.log and the report
     } else if (kind != nullptr && std::strcmp(kind, "terminate") == 0) {
       throw std::runtime_error("crashtest: uncaught exception");
@@ -400,9 +320,6 @@ namespace
   }
 
   /**
-   * Address: 0x008D4320 (FUN_008D4320)
-   *
-   * What it does:
    * Applies startup accessibility tweaks or restores previously captured values.
    */
   void ConfigureAccessibilitySystemParameters(
@@ -436,9 +353,6 @@ namespace
   }
 
   /**
-   * Address: 0x008D4410 (FUN_008D4410)
-   *
-   * What it does:
    * Launches Windows Media Center shell when `/mediacenter` is requested.
    */
   [[nodiscard]]
@@ -471,14 +385,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x008D44A0 (FUN_008D44A0)
- * Mangled: _WinMain@16
- *
- * HINSTANCE,HINSTANCE,LPSTR,int
- *
- * What it does:
- * Applies startup command-line behavior, executes CScApp through WIN_AppExecute,
- * restores input system settings, and returns IWinApp::exitValue.
+ * HINSTANCE,HINSTANCE,LPSTR,int Applies startup command-line behavior, executes CScApp through WIN_AppExecute, restores
+ * input system settings, and returns IWinApp::exitValue.
  */
 int (*gGameReplayPlayerMain)(int argc, char** argv) = nullptr;
 
@@ -494,18 +402,19 @@ int WINAPI WinMain(
   (void)lpCmdLine;
   (void)nShowCmd;
 
-  // Engine addition (replay timeline): the viewer's hidden process, this same exe with no window or device.
+  // Added in our engine implementation (replay timeline): the viewer's hidden process, this same exe with
+  // no window or device.
   if (gGameReplayPlayerMain != nullptr && moho::CFG_GetArgOption("/replaykeyframes", 0, nullptr)) {
     return gGameReplayPlayerMain(0, nullptr);
   }
 
-  gpg::SetThreadName(0xFFFFFFFFu, "Main");
+  scfa::SetThreadName(0xFFFFFFFFu, "Main");
 
-  gpg::time::Timer runTimer{};
+  scfa::time::Timer runTimer{};
 
-  gpg::diag::CrtDiagOptions diagOptions{};
+  scfa::diag::CrtDiagOptions diagOptions{};
   diagOptions.enableHeapCheck = moho::CFG_GetArgOption("/heapcheck", 0, nullptr);
-  gpg::diag::InstallCrtDiagnosticHooks(diagOptions);
+  scfa::diag::InstallCrtDiagnosticHooks(diagOptions);
 
   // `/crashtest <kind>`: verify one crash path's report before anything
   // else can interfere. The SEH filter is normally installed inside
@@ -544,11 +453,11 @@ int WINAPI WinMain(
   // probes. The handler stays dormant (one atomic load per debug exception)
   // until something is armed.
   {
-    gpg::diag::InstallProbeWatchHandler();
+    scfa::diag::InstallProbeWatchHandler();
 
     fa::vector<fa::string> watchArgs;
     if (moho::CFG_GetArgOption("/w", 1, &watchArgs) && !watchArgs.empty()) {
-      (void)gpg::diag::ParseWatchSpec(watchArgs[0].c_str());
+      (void)scfa::diag::ParseWatchSpec(watchArgs[0].c_str());
     }
 
     fa::vector<fa::string> probeArgs;
@@ -563,7 +472,7 @@ int WINAPI WinMain(
           break;
         }
         (void)::strncpy_s(one, sizeof(one), p, length);
-        (void)gpg::diag::ParseProbeSpec(one);
+        (void)scfa::diag::ParseProbeSpec(one);
         if (comma == nullptr) {
           break;
         }
@@ -573,7 +482,7 @@ int WINAPI WinMain(
   }
 
   if (moho::CFG_GetArgOption("/waitfordebugger", 0, nullptr)) {
-    ::MessageBoxW(nullptr, L"Attach the debugger and click OK.", L"Waiting", 0);
+    ::MessageBoxW(nullptr, L"Attach a debugger, then press OK.", L"Waiting", 0);
   }
 
   if (moho::CFG_GetArgOption("/aqtime", 0, nullptr)) {
@@ -585,11 +494,11 @@ int WINAPI WinMain(
     InitializeAllocationLog(allocLogArgs[0].c_str());
   }
 
-  gpg::SetDieHandler(&FatalErrorDieHandler);
+  scfa::SetDieHandler(&FatalErrorDieHandler);
 
-  // Engine addition: how the game was started (moho/app/OutsideLaunch.h). A launcher this engine refuses, or
-  // another program running the lobby of a copy that isn't an official release on the game's own network, gets a
-  // message and the game ends before it opens a window.
+  // Added in our engine implementation: how the game was started (moho/app/OutsideLaunch.h). A launcher this
+  // engine refuses, or another program running the lobby of a copy that isn't an official release on the game's
+  // own network, gets a message and the game ends before it opens a window.
   if (const std::optional<std::string> refusal = moho::APP_CheckOutsideLaunch(); refusal.has_value()) {
     moho::WIN_OkBox("Supreme Commander: Forged Alliance", refusal->c_str());
     return 1;
@@ -609,7 +518,8 @@ int WINAPI WinMain(
       }
       selectedMask = static_cast<DWORD_PTR>(1ULL << bitIndex);
     }
-    // Engine change: through the CPU budget, so the worker pools size to the one CPU (CpuBudget.h).
+    // Changed in our engine implementation: through the CPU budget, so the worker pools size to the
+    // one CPU (CpuBudget.h).
     (void)moho::SetProcessCpus(selectedMask);
   }
 
@@ -632,14 +542,14 @@ int WINAPI WinMain(
     }
 
     const int totalSeconds = static_cast<int>(runTimer.ElapsedSeconds());
-    gpg::Logf("Run time: %dh%02dm%02ds", totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60);
-  } catch (const gpg::gal::Error& galError) {
+    scfa::Logf("Elapsed time: %dh%02dm%02ds", totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60);
+  } catch (const scfa::gal::Error& galError) {
     std::ostringstream formatted;
     formatted << "file : " << galError.GetFile() << "(" << galError.GetLine() << ")\n";
     formatted << "error: " << galError.what();
-    gpg::Die("GAL Exception: %s", formatted.str().c_str());
+    scfa::Die("GAL failure: %s", formatted.str().c_str());
   } catch (const std::exception& ex) {
-    gpg::Die("Unhandled exception:\n\n%s", ex.what());
+    scfa::Die("Unhandled C++ error:\n\n%s", ex.what());
   }
 
   ConfigureAccessibilitySystemParameters(true);

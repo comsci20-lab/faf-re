@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <sstream>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/console/CConCommand.h"
 #include "moho/entity/REntityBlueprint.h"
@@ -50,7 +50,7 @@ namespace scfa::editor
       if (entity.mParams.mBlueprint != nullptr) {
         unit.blueprint = entity.mParams.mBlueprint->mBlueprintId.c_str();
       }
-      const Wm3::Vec3f at = entity.GetInterpolatedPosition(1.0f);
+      const moho::math::Vector3f at = entity.GetInterpolatedPosition(1.0f);
       unit.x = at.x;
       unit.y = at.y;
       unit.z = at.z;
@@ -217,7 +217,7 @@ end
     const std::string command =
       "SimLua local u = GetEntityById(" + std::to_string(id) + ") if u and not u:IsDead() then " + lua + "\nend";
     moho::CON_Execute(command.c_str());
-    gpg::Logf("editor: live unit %u: %s", id, lua.c_str());
+    scfa::Logf("editor: live unit %u: %s", id, lua.c_str());
   }
 
   void LiveUnitWarp(

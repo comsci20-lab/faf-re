@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/audio/SAudioRequest.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::SAudioRequestTypeInfo;
 
-  /**
-   * Address: 0x00BF1020 (FUN_00BF1020, atexit destructor of the TypeInfo object)
-   */
   [[nodiscard]] TypeInfo& GetSAudioRequestTypeInfo() noexcept
   {
     static TypeInfo sInstance;
@@ -25,41 +22,26 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x004E0F00 (FUN_004E0F00, Moho::SAudioRequestTypeInfo::SAudioRequestTypeInfo)
-   */
   SAudioRequestTypeInfo::SAudioRequestTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(SAudioRequest), this);
+    scfa::PreRegisterRType(typeid(SAudioRequest), this);
   }
 
-  /**
-   * Address: 0x004E0F90 (FUN_004E0F90, Moho::SAudioRequestTypeInfo::dtr)
-   */
   SAudioRequestTypeInfo::~SAudioRequestTypeInfo() = default;
 
-  /**
-   * Address: 0x004E0F80 (FUN_004E0F80, Moho::SAudioRequestTypeInfo::GetName)
-   */
   const char* SAudioRequestTypeInfo::GetName() const
   {
     return "SAudioRequest";
   }
 
-  /**
-   * Address: 0x004E0F60 (FUN_004E0F60, Moho::SAudioRequestTypeInfo::Init)
-   */
   void SAudioRequestTypeInfo::Init()
   {
     size_ = sizeof(SAudioRequest);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x00BC6A30 (FUN_00BC6A30, register_SAudioRequestTypeInfo)
-   */
   void register_SAudioRequestTypeInfo()
   {
     (void)GetSAudioRequestTypeInfo();
@@ -80,8 +62,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_SAudioRequestTypeInfo_9a8385,
   moho::register_SAudioRequestTypeInfo
 )

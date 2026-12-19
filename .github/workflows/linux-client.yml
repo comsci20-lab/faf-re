@@ -13,14 +13,24 @@ on:
       - "tests/**"
       - "tools/linux/**"
       - "tools/difffuzz/**"
+      - "tools/setup/**" # scfa-re-setup (scfa_setup_tests)
+      - "tools/release-sign/**"
       - "cmake/**"
       - "dependencies/patches/**"
       - "data/scfa/modules/lua/ui/launcher/**" # scfa_lua_tests runs the launcher's update Lua
       - "data/scfa/modules/lua/ui/room/**" # and the lobby room view's
+      - "data/scfa/modules/lua/ui/uiscale.lua" # and the interface scale's
+      - "data/scfa/lua/maui/grid.lua" # with this hook
+      - "data/scfa/modules/lua/ui/windowedmenu.lua" # and Windowed Menu & Lobby's
+      - "data/scfa/modules/lua/ui/griff/**" # and the touch scheme Griff's
       - "data/scfa/lua/ui/game/buildmodedata.lua" # and this engine hook
+      - "data/scfa/lua/ui/game/massfabs.lua" # and the mass fabricators' panel's
+      - "data/scfa/lua/ui/game/orders.lua" # and the orders panel's
       - "data/scfa/lua/userInit.lua" # and the preferences move in this one
       - "data/scfa/lua/options/**" # and the options hooks (the Advanced section of Options > Video)
       - "data/scfa/lua/ui/lobby/**" # and the lobby hook's
+      - "data/scfa/modules/lua/ui/language.lua" # and the language switch in Options
+      - "data/scfa/lua/ui/dialogs/options.lua" # with the hook on FAF's options dialog
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - ".github/workflows/linux-client.yml"
@@ -37,6 +47,7 @@ concurrency:
 
 jobs:
   build-and-test:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
     timeout-minutes: 90
@@ -53,8 +64,6 @@ jobs:
         with:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
-      # The simulation's dependencies and the client's submodules; the client's configure fetches its downloads.
-      - run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg" -P cmake/ScfaDependencies.cmake
       - run: cmake --preset linux-clang-x64-release-plain -DSCFA_LINUX_CLIENT=ON
       - run: cmake --build --preset linux-clang-x64-release-plain --target scfa_client scfa_tests
       # The release's package must run on glibc 2.34 (tools/release/linux/package.sh, issue #394).

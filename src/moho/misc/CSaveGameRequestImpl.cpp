@@ -16,12 +16,12 @@
 #include <new>
 #include <cstdio>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/SerializationError.h"
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/SerializationError.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Vector.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/misc/StartupHelpers.h"
@@ -29,10 +29,6 @@
 #include "moho/serialization/SSavedGameHeader.h"
 
 /**
- * Address: 0x0087FCE0 (FUN_0087FCE0, ??0ISaveRequest@Moho@@QAE@XZ)
- * Address: 0x00881390 (FUN_00881390, ISaveRequest ctor lane)
- *
- * What it does:
  * Initializes one save-request base interface object.
  */
 moho::ISaveRequest::ISaveRequest() = default;
@@ -91,7 +87,7 @@ namespace
     const fa::string& source
   )
   {
-    return gpg::STR_Utf8ToWide(source.c_str());
+    return scfa::STR_Utf8ToWide(source.c_str());
   }
 
   [[nodiscard]] bool RewriteSaveHeader(
@@ -108,13 +104,13 @@ namespace
     return WriteExact(file, &header, sizeof(header));
   }
 
-  [[nodiscard]] gpg::MemBuffer<const char> TryLoadPreviewBytes()
+  [[nodiscard]] scfa::MemBuffer<const char> TryLoadPreviewBytes()
   {
-    gpg::MemBuffer<const char> preview = gpg::LoadFileToMemBuffer("/coderes/engine/boxart_neutral.png");
+    scfa::MemBuffer<const char> preview = scfa::LoadFileToMemBuffer("/coderes/engine/boxart_neutral.png");
     if (preview.begin() != nullptr) {
       return preview;
     }
-    return gpg::LoadFileToMemBuffer("coderes/engine/boxart_neutral.png");
+    return scfa::LoadFileToMemBuffer("coderes/engine/boxart_neutral.png");
   }
 
   void FillFileHeaderTextFields(
@@ -142,10 +138,10 @@ namespace
     const fa::string& targetPath
   )
   {
-    const std::wstring wideTargetPath = gpg::STR_Utf8ToWide(targetPath.c_str());
-    const std::wstring wideTempPath = gpg::STR_Utf8ToWide(tempPath.c_str());
+    const std::wstring wideTargetPath = scfa::STR_Utf8ToWide(targetPath.c_str());
+    const std::wstring wideTempPath = scfa::STR_Utf8ToWide(tempPath.c_str());
     const bool moved = ::MoveFileExW(wideTempPath.c_str(), wideTargetPath.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
-    moho::DISK_InvalidateFileLookups(); // engine addition (res_CacheFileLookups)
+    moho::DISK_InvalidateFileLookups(); // Added in our engine implementation (res_CacheFileLookups)
     return moved;
   }
 
@@ -153,9 +149,9 @@ namespace
     const fa::string& tempPath
   )
   {
-    const std::wstring wideTempPath = gpg::STR_Utf8ToWide(tempPath.c_str());
+    const std::wstring wideTempPath = scfa::STR_Utf8ToWide(tempPath.c_str());
     const bool deleted = ::DeleteFileW(wideTempPath.c_str()) != FALSE;
-    moho::DISK_InvalidateFileLookups(); // engine addition (res_CacheFileLookups)
+    moho::DISK_InvalidateFileLookups(); // Added in our engine implementation (res_CacheFileLookups)
     return deleted;
   }
 } // namespace
@@ -164,9 +160,6 @@ namespace moho
 {
 
   /**
-   * Address: 0x008823B0 (FUN_008823B0, Moho::WeakPtr_FILE::Release)
-   *
-   * What it does:
    * Clears one `boost::shared_ptr<std::FILE>` lane and releases the control
    * block ownership counts.
    */
@@ -181,23 +174,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x0087FDC0 (FUN_0087FDC0, Moho::SaveLoadError::SaveLoadError)
-   *
-   * What it does:
    * Formats the inherited `runtime_error` message as `Save/Load error %s` and
    * stores the raw message lane separately for UI/reporting paths.
    */
   SaveLoadError::SaveLoadError(
     const char* const message
   )
-    : std::runtime_error(gpg::STR_Printf("Save/Load error %s", message != nullptr ? message : "").c_str())
+    : std::runtime_error(scfa::STR_Printf("Save/Load fault %s", message != nullptr ? message : "").c_str())
     , mRawMessage(message != nullptr ? message : "")
   {}
 
   /**
-   * Address: 0x00880700 (FUN_00880700, Moho::SaveLoadError::SaveLoadError copy-ctor)
-   *
-   * What it does:
    * Copies inherited runtime-error payload and the raw save/load message lane.
    */
   SaveLoadError::SaveLoadError(
@@ -208,13 +195,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0087FE90 (FUN_0087FE90, Moho::SaveLoadError::~SaveLoadError)
-   * Address: 0x0087FE70 (FUN_0087FE70, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Releases raw-message string storage before base exception teardown.
    */
   SaveLoadError::~SaveLoadError() noexcept = default;
@@ -234,9 +214,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008819E0 (FUN_008819E0)
-   *
-   * What it does:
    * Releases active write archive, shared file handle, and callback/string fields.
    */
   CSaveGameRequestImpl::~CSaveGameRequestImpl()
@@ -247,20 +224,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x00880EF0 (FUN_00880EF0)
-   *
-   * What it does:
    * Returns the write archive that receives serialized sim data.
    */
-  gpg::WriteArchive* CSaveGameRequestImpl::GetArchive()
+  scfa::WriteArchive* CSaveGameRequestImpl::GetArchive()
   {
     return mArchive;
   }
 
   /**
-   * Address: 0x008813A0 (FUN_008813A0)
-   *
-   * What it does:
    * Finalizes save output, writes fixed file header payload, and dispatches
    * completion callback state.
    */
@@ -281,7 +252,7 @@ namespace moho
       FillFileHeaderTextFields(fileHeader, APP_GetProductName(), mSessionName);
 
       std::FILE* const file = mFile.get();
-      const gpg::MemBuffer<const char> previewBytes = TryLoadPreviewBytes();
+      const scfa::MemBuffer<const char> previewBytes = TryLoadPreviewBytes();
       if (file != nullptr && previewBytes.begin() != nullptr) {
         const long previewStreamOffset = std::ftell(file);
         if (previewStreamOffset >= 0 && previewBytes.Size() <= std::numeric_limits<std::uint32_t>::max()) {
@@ -298,14 +269,14 @@ namespace moho
 
       if (!RewriteSaveHeader(file, fileHeader)) {
         completedSuccessfully = false;
-        completionText = gpg::STR_Printf("IO error writing header");
+        completionText = scfa::STR_Printf("Write failure on header");
       }
 
       ReleaseSharedFileHandle(&mFile);
       if (completedSuccessfully && !MoveTempFileIntoSavePath(tempPath, mSavePath)) {
         completedSuccessfully = false;
-        gpg::Logf(
-          "SAVE: MoveFileEx(\"%s\", \"%s\", MOVEFILE_REPLACE_EXISTING) failed.", tempPath.c_str(), mSavePath.c_str()
+        scfa::Logf(
+          "SAVE: MoveFileEx(\"%s\", \"%s\", MOVEFILE_REPLACE_EXISTING) errors.", tempPath.c_str(), mSavePath.c_str()
         );
       }
     }
@@ -313,7 +284,7 @@ namespace moho
     if (!completedSuccessfully) {
       ReleaseSharedFileHandle(&mFile);
       if (!DeleteTempFile(tempPath)) {
-        gpg::Logf("SAVE: DeleteFile(\"%s\") failed.", tempPath.c_str());
+        scfa::Logf("SAVE: DeleteFile(\"%s\") errors.", tempPath.c_str());
       }
     }
 
@@ -321,9 +292,9 @@ namespace moho
       LuaPlus::LuaFunction<void> onCompletion(mCompletionCallback);
       onCompletion(completedSuccessfully, completionText);
     } catch (const std::exception& ex) {
-      gpg::Warnf("SaveRequest's OnCompletion() method failed: %s", ex.what());
+      scfa::Warnf("SaveRequest's OnCompletion() action failed: %s", ex.what());
     } catch (...) {
-      gpg::Warnf("SaveRequest's OnCompletion() method failed: %s", "unknown exception");
+      scfa::Warnf("SaveRequest's OnCompletion() action failed: %s", "unknown exception");
     }
 
     delete this;

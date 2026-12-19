@@ -4,7 +4,7 @@
 
 #include <cstdio>
 
-// Engine addition, server mode: see WireVersion.h.
+// Added in our engine implementation, server mode: see WireVersion.h.
 
 namespace scfa::remote::wire
 {

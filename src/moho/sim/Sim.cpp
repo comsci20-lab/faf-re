@@ -16,15 +16,15 @@
 namespace moho
 {
 
-  /// Engine addition: the light recon refreshes before the heavy army run next to its ReconTick.
+  /// Added in our engine implementation: the light recon refreshes before the heavy army run
+  /// next to its ReconTick.
   extern bool sim_ReconOverlap;
 } // namespace moho
 
 namespace
 {
-  /// Plan WPL.18: one table's keys in `lua_next` order, `depth` levels down into tables under
-  /// string keys (at the top level only into `moho`). Other keys print as their number or
-  /// type, never as an address.
+  /// Plan WPL.18: one table's keys in `lua_next` order, `depth` levels down into tables under string keys (at the top
+  /// level only into `moho`). Other keys print as their number or type, never as an address.
   void DumpLuaTableKeys(
     lua_State* const state,
     std::FILE* const out,
@@ -64,7 +64,7 @@ namespace
   {
     std::FILE* out = nullptr;
     if (state == nullptr || fopen_s(&out, path, "w") != 0 || out == nullptr) {
-      gpg::Warnf("cannot write the Lua pairs order to %s", path);
+      scfa::Warnf("cannot write the Lua pairs order to %s", path);
       return;
     }
     const int top = lua_gettop(state);
@@ -75,7 +75,8 @@ namespace
   }
 } // namespace
 
-// Engine addition (dedicated-server plan WPL.4), declared in CSimSoundManager.h.
+// Added in our engine implementation (dedicated-server plan WPL.4), declared in
+// CSimSoundManager.h.
 moho::SoundEnabledHook moho::sSoundEnabled = nullptr;
 bool moho::sSimSoundsForClients = false;
 
@@ -91,31 +92,22 @@ namespace moho
     const char* messageFormat = nullptr;
     std::uint32_t reserved0 = 0;
     double scale = 0.0;
-    gpg::time::Timer timer{};
+    scfa::time::Timer timer{};
 
     /**
-     * Address: 0x004A3580 (FUN_004A3580, ??1CPrfTimeLogItem@Moho@@QAE@XZ)
-     *
-     * What it does:
      * Logs one scoped profile duration using the configured scale factor.
      */
     ~CPrfTimeLogItem();
   };
 
-#if SCFA_ARCH_X86
-  SCFA_LAYOUT_ASSERT(sizeof(CPrfTimeLogItem) == 0x18, "CPrfTimeLogItem size must be 0x18");
-#endif
 } // namespace moho
 
 /**
- * Address: 0x004A3580 (FUN_004A3580, ??1CPrfTimeLogItem@Moho@@QAE@XZ)
- *
- * What it does:
  * Logs one scoped profile duration using the configured scale factor.
  */
 moho::CPrfTimeLogItem::~CPrfTimeLogItem()
 {
-  gpg::Logf(messageFormat, gpg::time::CyclesToSeconds(timer.ElapsedCycles()) * scale);
+  scfa::Logf(messageFormat, scfa::time::CyclesToSeconds(timer.ElapsedCycles()) * scale);
 }
 namespace
 {
@@ -172,28 +164,22 @@ namespace
 } // namespace
 
 /**
- * Address: 0x004A4920 (FUN_004A4920)
- * Mangled: ?REF_UpdateMD5@Moho@@YAXAAVMD5Context@gpg@@ABVRRef@3@PAU_iobuf@@H@Z
- *
- * What it does:
- * Walks a reflected value tree, emits optional textual trace output, and
- * folds deterministic value bytes/shape into the provided MD5 context.
- * Called per blueprint by `RRuleGameRulesImpl::UpdateChecksum`, which seeds
- * every session's checksum.
+ * Walks a reflected value tree, emits optional textual trace output, and folds deterministic value bytes/shape into the
+ * provided MD5 context.
  */
 void moho::REF_UpdateMD5(
-  gpg::MD5Context& md5,
-  const gpg::RRef& ref,
+  scfa::MD5Context& md5,
+  const scfa::RRef& ref,
   std::FILE* const traceFile,
   const int indentDepth
 )
 {
-  gpg::RType* const refType = ref.mType;
+  scfa::RType* const refType = ref.mType;
   const std::size_t depth = static_cast<std::size_t>(indentDepth);
-  const bool isPrimitiveLike = refType == gpg::RTypeOf<char>() || refType == gpg::RTypeOf<short>() ||
-    refType == gpg::RTypeOf<int>() || refType == gpg::RTypeOf<long>() || refType == gpg::RTypeOf<signed char>() ||
-    refType == gpg::RTypeOf<unsigned char>() || refType == gpg::RTypeOf<float>() || refType == gpg::RTypeOf<bool>() ||
-    refType->IsEnumType() != nullptr;
+  const bool isPrimitiveLike = refType == scfa::RTypeOf<char>() || refType == scfa::RTypeOf<short>() ||
+    refType == scfa::RTypeOf<int>() || refType == scfa::RTypeOf<long>() || refType == scfa::RTypeOf<signed char>() ||
+    refType == scfa::RTypeOf<unsigned char>() || refType == scfa::RTypeOf<float>() ||
+    refType == scfa::RTypeOf<bool>() || refType->IsEnumType() != nullptr;
 
   if (isPrimitiveLike) {
     if (traceFile != nullptr) {
@@ -203,7 +189,7 @@ void moho::REF_UpdateMD5(
     return;
   }
 
-  if (refType == gpg::RTypeOf<fa::string>()) {
+  if (refType == scfa::RTypeOf<fa::string>()) {
     if (traceFile != nullptr) {
       PrintMd5TraceLexical(traceFile, depth, ref.GetLexical());
     }
@@ -218,7 +204,7 @@ void moho::REF_UpdateMD5(
     REF_UpdateMD5(md5, ref.GetField(static_cast<int>(fieldIndex)), traceFile, indentDepth + 1);
   }
 
-  if (const gpg::RIndexed* const pointerType = refType->IsPointer(); pointerType != nullptr) {
+  if (const scfa::RIndexed* const pointerType = refType->IsPointer(); pointerType != nullptr) {
     const std::uint32_t pointerCount = static_cast<std::uint32_t>(pointerType->GetCount(ref.mObj));
     md5.Update(&pointerCount, sizeof(pointerCount));
 
@@ -231,7 +217,7 @@ void moho::REF_UpdateMD5(
     return;
   }
 
-  const gpg::RIndexed* const indexedType = refType->IsIndexed();
+  const scfa::RIndexed* const indexedType = refType->IsIndexed();
   if (indexedType == nullptr) {
     return;
   }
@@ -247,28 +233,28 @@ void moho::REF_UpdateMD5(
 namespace
 {
   constexpr const char* kFlattenMapRectOutsideBoundaryWarning =
-    "Attempted to flatten terrain outside map boundary! Operation Failed!";
+    "Tried to flatten terrain outside the map boundary! Operation Failed!";
   constexpr const char* kSetArmyColorSyntaxText = "syntax: SetArmyColor(army,r,g,b)";
-  constexpr const char* kSetArmyColorInvalidArmyText = "Invalid army %i";
+  constexpr const char* kSetArmyColorInvalidArmyText = "Unknown army %i";
   constexpr const char* kDbgUsageText = "usage: %s [name]";
 
-  /// 0x00E352F4, pushed to Sim::Printf when fewer than five tokens are given.
+  /// Pushed to Sim::Printf when fewer than five tokens are given.
   constexpr const char* kDebugSetPlayableRectUsageText = "usage: DebugSetPlayableRect x0 y0 x1 y1";
-  /// 0x00E35114, pushed to Sim::Printf when `STIMap::SetPlayableMapRect` refuses the rect.
-  constexpr const char* kDebugSetPlayableRectInvalidText = "Attempted to set an invalid playable rect.";
-  /// 0x00E3531C, the Sim-Lua mirror `gpg::STR_Printf` builds at 0x0075D739.
+  /// Pushed to Sim::Printf when `STIMap::SetPlayableMapRect` refuses the
+  /// rect.
+  constexpr const char* kDebugSetPlayableRectInvalidText = "Tried to set an invalid playable rectangle";
+  /// The Sim-Lua mirror `scfa::STR_Printf` builds.
   constexpr const char* kDebugSetPlayableRectSyncFormat = "SyncPlayableRect({ x0=%s, x1=%s, y0=%s, y1=%s })";
 
-  /// 0x0064BEC7, pushed to Sim::Printf when the amount argument is missing.
+  /// Pushed to Sim::Printf when the amount argument is missing.
   constexpr const char* kDamageUnitUsageText = "Syntax: DamageUnit <amount>";
-  /// 0x0064BE2D ("Debug"), the damage type DamageUnit reports.
   constexpr const char* kDamageUnitDamageType = "Debug";
   constexpr const char* kDbgAvailableOverlaysText = "Available overlays";
-  constexpr const char* kDbgUnknownOverlayText = "Unknown debug overlay: %s";
-  constexpr const char* kDbgAmbiguousOverlayText = "Ambiguous debug overlay: %s.";
+  constexpr const char* kDbgUnknownOverlayText = "No such debug overlay: %s";
+  constexpr const char* kDbgAmbiguousOverlayText = "Debug overlay %s is unclear.";
   constexpr const char* kDbgCouldBeAnyOfText = "Could be any of:";
-  constexpr const char* kUnknownArmyMessage = "Unknown army: %s";
-  constexpr const char* kUnexpectedArmyTypeMessage = "Unexpected type for army object";
+  constexpr const char* kUnknownArmyMessage = "No such army: %s";
+  constexpr const char* kUnexpectedArmyTypeMessage = "Wrong data type for army object";
 
   template <class THandler>
   void ForEachSelectedUnit(
@@ -293,12 +279,12 @@ namespace
     bool& outValue
   )
   {
-    if (gpg::STR_EqualsNoCase(text, "true")) {
+    if (scfa::STR_EqualsNoCase(text, "true")) {
       outValue = true;
       return true;
     }
 
-    if (gpg::STR_EqualsNoCase(text, "false")) {
+    if (scfa::STR_EqualsNoCase(text, "false")) {
       outValue = false;
       return true;
     }
@@ -335,9 +321,6 @@ namespace
   }
 
   /**
-   * Address: 0x006EF660 (FUN_006EF660, sub_6EF660)
-   *
-   * What it does:
    * For `TransportReverseLoadUnits`, replaces the incoming selected-unit set
    * with one best transport candidate plus the requested target unit.
    */
@@ -365,7 +348,7 @@ namespace
 
     const RUnitBlueprint* const targetBlueprint = targetUnit->GetBlueprint();
     Unit* bestTransport = nullptr;
-    float bestScore = gpg::pInf;
+    float bestScore = scfa::pInf;
 
     for (Entity* const* it = originalSelection.mVec.begin(); it != originalSelection.mVec.end(); ++it) {
       Unit* const candidate = static_cast<Unit*>(*it);
@@ -385,8 +368,8 @@ namespace
         continue;
       }
 
-      const Wm3::Vec3f& targetPos = targetUnit->GetPosition();
-      const Wm3::Vec3f& candidatePos = candidate->GetPosition();
+      const moho::math::Vector3f& targetPos = targetUnit->GetPosition();
+      const moho::math::Vector3f& candidatePos = candidate->GetPosition();
       const float dx = candidatePos.x - targetPos.x;
       const float dz = candidatePos.z - targetPos.z;
       float score = std::sqrt((dx * dx) + (dz * dz));
@@ -407,12 +390,8 @@ namespace
   }
 
   /**
-   * Address: 0x006F14D0 (FUN_006F14D0, Moho::UNIT_IssueFactoryCommand)
-   *
-   * What it does:
-   * Iterates selected factories, rejects invalid/no-rush/transported lanes,
-   * lazily allocates one shared command, then enqueues it into each eligible
-   * factory builder queue (optionally clearing queue first).
+   * Iterates selected factories, rejects invalid/no-rush/transported lanes, lazily allocates one shared command, then
+   * enqueues it into each eligible factory builder queue (optionally clearing queue first).
    */
   [[nodiscard]] CUnitCommand* IssueFactoryCommandToSelectedUnitsImpl(
     Sim* const sim,
@@ -425,8 +404,6 @@ namespace
       return nullptr;
     }
 
-    // 0x006F1530..0x006F1596 tests the raw target; decoding it here would draw
-    // from the sim RNG (replay 27960975 desynced at beat 31123).
     CAiTarget noRushTarget{};
     noRushTarget.targetType = commandIssueData.mTarget.mType;
     noRushTarget.position = commandIssueData.mTarget.mPos;
@@ -456,7 +433,7 @@ namespace
         if (!issuedCommand) {
           break;
         }
-        issuedCommand->mUnknownFlag142 = true;
+        issuedCommand->mFactoryIssued = true;
       }
 
       if (clearQueue) {
@@ -474,9 +451,6 @@ namespace
   }
 
   /**
-   * Address: 0x006F12C0 (FUN_006F12C0, UNIT_IssueCommand)
-   *
-   * What it does:
    * Validates each selected unit through `func_ProcessUnitCommand`, creates one
    * shared command object lazily, and appends/inserts it into eligible queues.
    */
@@ -492,25 +466,21 @@ namespace
       return nullptr;
     }
 
-    // 0x006F12FC copies the selection (0x0057D3F0) and works on the copy from
-    // here on, so the reverse-load retarget never edits the caller's set.
     EntitySetTemplate<Unit> issueUnits(selectedUnits);
     RetargetReverseLoadUnits(commandIssueData, sim, issueUnits);
 
     CUnitCommand* issuedCommand = nullptr;
-    // 0x006F12C0: the append-vs-insert decision reads the issue data's +0x08
-    // lane (`mIndex`, the id of the queued command to insert before; -1 =
-    // append), not the freshly allocated id at +0x00. Reading +0x00 here made
-    // every ordinary order look like an insert before an id that is not in
-    // the queue, so nothing was ever queued and the unit stayed idle.
+    // The append-vs-insert decision reads the issue data's `mIndex`
+    // (the id of the queued command to insert before; -1 = append),
+    // not the freshly allocated id. Reading the id here made every
+    // ordinary order look like an insert before an id that is not in the queue,
+    // so nothing was ever queued and the unit stayed idle.
     const std::uint32_t insertBeforeTopByte = static_cast<std::uint32_t>(commandIssueData.mIndex) & 0xFF000000u;
     const bool appendByDefault = insertBeforeTopByte == 0xFF000000u;
 
     for (Entity* const* it = issueUnits.mVec.begin(); it != issueUnits.mVec.end(); ++it) {
       Unit* const unit = static_cast<Unit*>(*it);
 
-      // 0x006F1392 runs the per-unit check first; only then does 0x006F13A2
-      // skip a unit without a command queue.
       if (!ProcessIssuedUnitCommand(sim, commandIssueData, unit, clearQueue, issueUnits)) {
         continue;
       }
@@ -548,8 +518,8 @@ namespace
       }
     }
 
-    // 0x006F145A..0x006F1481: the id is handed back only when no command was
-    // created; a created command is returned even if no queue took it.
+    // The id is handed back only when no command was created; a created command
+    // is returned even if no queue took it.
     if (issuedCommand == nullptr) {
       ReleaseCommandIdIfUnconsumed(sim->mCommandDB, commandIssueData.nextCommandId);
     }
@@ -557,7 +527,6 @@ namespace
     return issuedCommand;
   }
 
-  // 0x00748AA0 resolves unit blueprints from RResId via RRuleGameRules::GetUnitBlueprint.
   const RUnitBlueprint* ResolveUnitBlueprint(
     RRuleGameRules* rules,
     const RResId& blueprintId
@@ -571,9 +540,6 @@ namespace
   }
 
   /**
-   * Address: 0x006EF150 (FUN_006EF150, func_GetUnitBlueprint)
-   *
-   * What it does:
    * Resolves one Lua blueprint-id argument into `RUnitBlueprint*`, raising a
    * typed Lua error for non-string non-nil values.
    */
@@ -595,7 +561,7 @@ namespace
       }
 
       RResId lookupId{};
-      gpg::STR_InitFilename(&lookupId.name, blueprintIdText);
+      scfa::STR_InitFilename(&lookupId.name, blueprintIdText);
 
       Sim* const sim = ResolveGlobalSim(state->m_state);
       if (sim == nullptr || sim->mRules == nullptr) {
@@ -610,7 +576,7 @@ namespace
       const char* const typeName = blueprintValue.TypeName();
       LuaPlus::LuaState::Error(
         state,
-        "Invalid blueprint in %s; expected a string but got a %s",
+        "Invalid blueprint in %s; wanted a string but found a %s",
         functionName != nullptr ? functionName : "",
         typeName != nullptr ? typeName : ""
       );
@@ -619,27 +585,19 @@ namespace
     return nullptr;
   }
 
-  // Ground truth (`FUN_00748AA0`, `Sim::CreateUnit`'s inlined call to this
-  // helper; confirmed from the .asm's literal `call Moho__EulerRollToQuat`)
-  // builds the spawn orientation via `Moho::EulerRollToQuat`, which writes
-  // this engine's scalar-first convention directly -- not
-  // `Wm3::Quatf::MakeFromAxisAngle` (a FAF-added WildMagic-style helper that
-  // writes cos(half) into the native `.w` lane), which produced a
-  // `.w`-scalar-tagged-as-`.x` quaternion for every spawned unit's initial
-  // heading. Same pattern as `Unit::PredictAheadBomb`'s earlier fix.
+  // Same pattern as `Unit::PredictAheadBomb`'s earlier fix.
   VTransform BuildUnitSpawnTransform(
     const SCoordsVec2& pos,
     const float heading
   )
   {
-    const Wm3::Vec3f headingAxis{0.0f, 1.0f, 0.0f};
-    Wm3::Quatf orientation{};
+    const moho::math::Vector3f headingAxis{0.0f, 1.0f, 0.0f};
+    moho::math::Quaternionf orientation{};
     (void)EulerRollToQuat(&headingAxis, &orientation, heading);
-    const Wm3::Vec3f worldPosition{pos.x, 0.0f, pos.z};
+    const moho::math::Vector3f worldPosition{pos.x, 0.0f, pos.z};
     return VTransform(worldPosition, orientation);
   }
 
-  // 0x00748D50 queues silo builds through CAiSiloBuildImpl (0=tactical, 1=nuke).
   bool QueueSiloBuildRequest(
     Unit* unit,
     const int modeIndex
@@ -652,7 +610,6 @@ namespace
     return unit->AiSiloBuild->SiloAddBuild(static_cast<ESiloType>(modeIndex));
   }
 
-  // 0x00748CD0 applies orientation+position in one call via Entity::Warp.
   void ApplyWarpTransform(
     Entity* entity,
     const VTransform& transform
@@ -699,26 +656,19 @@ namespace moho
    * (the `path_GeneratePreview` SimCon command) to run a background pathfind on
    * behalf of a UI drag-to-move preview.
    *
-   * RTTI: vftable@0x00E35D5C, 12 primary slots (inherited from `Moho::IPathTraveler`,
-   * `??_7PathPreviewFinder@Moho@@6B@`); bases `Moho::IPathTraveler` (mdisp=0),
-   * `.?AV?$DListItem@VIPathTraveler@Moho@@X@gpg@@` (mdisp=4, `IPathTraveler`'s
-   * base), `boost::noncopyable` (mdisp=4) - all already
-   * covered by deriving from the already-recovered `Moho::IPathTraveler`.
+   * Its `DListItem` and `boost::noncopyable` bases are already covered by
+   * deriving from `moho::IPathTraveler`.
    */
   class PathPreviewFinder final : public IPathTraveler
   {
   public:
     /**
-     * Address: 0x007647E0 (FUN_007647E0, ??0PathPreviewFinder@Moho@@QAE@@Z)
-     *
-     * What it does:
-     * Binds the finder to its owning army, resolves the owning `Sim`/`COGrid`
-     * and the army's path-preview callback owner through `CArmyImpl::GetSim`/
-     * `CArmyImpl::GetPathFinder`, and clears the active preview endpoints.
+     * Binds the finder to its owning army, resolves the owning `Sim`/`COGrid` and the army's path-preview callback
+     * owner through `CArmyImpl::GetSim`/ `CArmyImpl::GetPathFinder`, and clears the active preview endpoints.
      */
     explicit PathPreviewFinder(CArmyImpl* owningArmy) noexcept;
 
-    // Moho::IPathTraveler overrides (RTTI vftable slots 0-11).
+    // moho::IPathTraveler overrides.
     [[nodiscard]] const SFootprint* GetFootprint() const override;
     [[nodiscard]] bool CanTraverseCell(const SOCellPos& cellPos) const override;
     [[nodiscard]] bool IsInBounds(const SOCellPos& fromCell, const SOCellPos& toCell, float* edgeCost) const override;
@@ -726,53 +676,34 @@ namespace moho
     void GetAnchorCell(HPathCell* outCell) const override;
     [[nodiscard]] bool IsGoalCandidateCell(const SOCellPos& cellPos) const override;
     void OnPathAccepted(const SNavPath& path) override;
-    [[nodiscard]] bool ShouldSearchRect(const gpg::Rect2i& rect) const override;
+    [[nodiscard]] bool ShouldSearchRect(const scfa::Rect2i& rect) const override;
     void OnPathSearchCancelled() override;
     void OnPathRejected(const SNavPath& path) override;
     [[nodiscard]] std::int32_t GetPathcap() const override;
     void GetResultCell(HPathCell* outCell) const override;
 
     /**
-     * Address: 0x00764880 (FUN_00764880)
-     *
-     * What it does:
      * Updates the preview finder start/goal lanes when footprint traversal state
      * changes, then requeues the finder at the front of the callback-owner list.
      */
     void ApplySearchEndpoints(const SFootprint* footprint, const SOCellPos& startCell, const SOCellPos& goalCell);
 
     /**
-     * Address: 0x00764900 (FUN_00764900)
-     *
-     * What it does:
      * Detaches this finder from the callback-owner queue and clears its current
      * footprint lane, when a footprint is currently active.
      */
     void ResetQueuedFootprint();
 
   public:
-    CArmyImpl* mOwnerContext;     // +0x0C
-    Sim* mSim;                    // +0x10
-    COGrid* mOGrid;               // +0x14
-    PathQueue* mPathQueue;        // +0x18: the owning army's path queue (`CArmyImpl::PathFinder`)
-    SOCellPos mStartCell;         // +0x1C
-    SOCellPos mGoalCell;          // +0x20
-    const SFootprint* mFootprint; // +0x24
-    bool mStartCellIsTraversable; // +0x28 (asm: OCCUPY_FootprintFits tested against mStartCell, not mGoalCell)
+    CArmyImpl* mOwnerContext;
+    Sim* mSim;
+    COGrid* mOGrid;
+    PathQueue* mPathQueue; // the owning army's path queue (`CArmyImpl::PathFinder`)
+    SOCellPos mStartCell;
+    SOCellPos mGoalCell;
+    const SFootprint* mFootprint;
+    bool mStartCellIsTraversable; // OCCUPY_FootprintFits tested against mStartCell, not mGoalCell
   };
-
-  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mOwnerContext) == 0x0C, "PathPreviewFinder::mOwnerContext offset");
-  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mSim) == 0x10, "PathPreviewFinder::mSim offset");
-  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mOGrid) == 0x14, "PathPreviewFinder::mOGrid offset");
-  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mPathQueue) == 0x18, "PathPreviewFinder::mPathQueue offset");
-  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mStartCell) == 0x1C, "PathPreviewFinder::mStartCell offset");
-  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mGoalCell) == 0x20, "PathPreviewFinder::mGoalCell offset");
-  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mFootprint) == 0x24, "PathPreviewFinder::mFootprint offset");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(PathPreviewFinder, mStartCellIsTraversable) == 0x28,
-    "PathPreviewFinder::mStartCellIsTraversable offset"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(PathPreviewFinder) == 0x2C, "PathPreviewFinder size must be 0x2C");
 
   PathPreviewFinder::PathPreviewFinder(
     CArmyImpl* const owningArmy
@@ -808,7 +739,6 @@ namespace moho
     return std::to_underlying(OCCUPY_FootprintFits(*mOGrid, cellPos, *mFootprint, EOccupancyCaps::OC_ANY)) != 0u;
   }
 
-  // Address: 0x007647A0 (FUN_007647A0) -- always-in-bounds policy for preview traversal.
   bool PathPreviewFinder::IsInBounds(
     const SOCellPos&,
     const SOCellPos&,
@@ -830,7 +760,6 @@ namespace moho
     return baseCost * kPreviewCostScale;
   }
 
-  // Address: 0x00764A00 (FUN_00764A00) -- writes the current preview anchor cell into the output lane.
   void PathPreviewFinder::GetAnchorCell(
     HPathCell* const outCell
   ) const
@@ -847,13 +776,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00764A80 (FUN_00764A80)
-   *
-   * What it does:
-   * Publishes the accepted/rejected path's cells to the owning army through
-   * `CArmyImpl::SetPathPreview` (vtable slot +0x5C on the owner), with the
-   * footprint it was searched with. Clears the active footprint lane before
-   * publishing.
+   * Publishes the accepted/rejected path's cells to the owning army through `CArmyImpl::SetPathPreview`, with the
+   * footprint it was searched with. Clears the active footprint lane before publishing.
    */
   void PathPreviewFinder::OnPathAccepted(
     const SNavPath& path
@@ -872,7 +796,7 @@ namespace moho
   }
 
   bool PathPreviewFinder::ShouldSearchRect(
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   ) const
   {
     const auto inRect = [&rect](const SOCellPos& cell) {
@@ -881,17 +805,8 @@ namespace moho
     return inRect(mStartCell) || inRect(mGoalCell);
   }
 
-  // Address: 0x007647B0 (FUN_007647B0, nullsub_2211) -- no-op cancellation callback.
   void PathPreviewFinder::OnPathSearchCancelled() {}
 
-  /**
-   * Address: 0x00764B60 (FUN_00764B60)
-   *
-   * What it does:
-   * The binary is a tail-call thunk (`jmp [[this]+0x18]`) into this finder's
-   * own `OnPathAccepted` vtable slot, i.e. a rejected search publishes the
-   * same cell payload as an accepted one.
-   */
   void PathPreviewFinder::OnPathRejected(
     const SNavPath& path
   )
@@ -900,9 +815,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00764B70 (FUN_00764B70)
-   *
-   * What it does:
    * Reads the current `path_TimeoutPreview` sim-convar value from the owning
    * sim lane used by path-preview traversal callbacks.
    */
@@ -911,7 +823,6 @@ namespace moho
     return ReadSimConVar(mSim, gSimConVar_path_TimeoutPreview);
   }
 
-  // Address: 0x007647D0 (FUN_007647D0) -- clears one output result-cell lane.
   void PathPreviewFinder::GetResultCell(
     HPathCell* const outCell
   ) const
@@ -933,13 +844,11 @@ namespace moho
     mStartCell = startCell;
     mGoalCell = goalCell;
     mFootprint = footprint;
-    // asm evidence (0x007648A9-0x007648B7): OCCUPY_FootprintFits is tested
-    // against the just-assigned mStartCell, not mGoalCell.
     mStartCellIsTraversable =
       std::to_underlying(OCCUPY_FootprintFits(*mOGrid, mStartCell, *footprint, EOccupancyCaps::OC_ANY)) != 0u;
 
-    // `PathQueue::QueueTraveler`, inlined (0x007648BC..0x007648EF): unlink,
-    // self-link, append before the queue's pending sentinel.
+    // `PathQueue::QueueTraveler`, inlined: unlink, self-link, append before the
+    // queue's pending sentinel.
     mPathQueue->QueueTraveler(*this);
   }
 
@@ -957,9 +866,6 @@ namespace moho
 namespace
 {
   /**
-   * Address: 0x00764B90 (FUN_00764B90)
-   *
-   * What it does:
    * Chooses one live unit from the candidate unit-set lane that has a resolved
    * footprint and the largest blueprint size-Z lane.
    */
@@ -974,8 +880,7 @@ namespace
     Unit* bestUnit = nullptr;
     float bestSizeZ = 0.0f;
     for (Entity* const entry : unitSet->mVec) {
-      // The set stores the units' `Entity` bases (+0x08); the binary steps back
-      // with a plain pointer adjust (0x00764B9A..0x00764BA6), no `IsUnit()`.
+      // The set stores the units' `Entity` bases, no `IsUnit()`.
       Unit* const unit = static_cast<Unit*>(entry);
       if (!unit) {
         continue;
@@ -996,9 +901,8 @@ namespace
   }
 
   /**
-   * The command list a path preview ends on: a factory's own build queue when
-   * it has one (`IAiBuilder` slot 8, 0x00764C2B), otherwise the unit's command
-   * queue (`Unit::CommandQueue` +0x4B4, list at +0x0C).
+   * The command list a path preview ends on: a factory's own build queue when it has one (`IAiBuilder`),
+   * otherwise the unit's command queue (`Unit::CommandQueue`).
    */
   [[nodiscard]] const fa::vector<WeakPtr<CUnitCommand>>* PathPreviewCommandList(
     Unit& unit
@@ -1016,9 +920,7 @@ namespace
 
   /**
    * Commands the preview looks past: bit `type` of the 64-bit mask
-   * 0x2'D80000EA (`_allshl` 0x00B57F00, then `and eax, 0D80000EAh` /
-   * `and edx, 2` at 0x00764C92). A shift of 64 or more clears the bit, as
-   * `_allshl` does.
+   * 0x2'D80000EA. A shift of 64 or more clears the bit, as `_allshl` does.
    */
   [[nodiscard]] bool PathPreviewSkipsCommand(
     const EUnitCommandType commandType
@@ -1031,27 +933,23 @@ namespace
   }
 
   /**
-   * Address: 0x00764C10 (FUN_00764C10)
-   *
-   * What it does:
    * Chooses one terminal target position from queued command-target handles
    * (walking newest-to-oldest), then falls back to the unit position lane.
    */
-  Wm3::Vector3f* PathPreviewResolveEndPosition(
-    Wm3::Vector3f* const outPos,
+  moho::math::Vector3f* PathPreviewResolveEndPosition(
+    moho::math::Vector3f* const outPos,
     Unit* const unit
   )
   {
     if (const fa::vector<WeakPtr<CUnitCommand>>* const commands = PathPreviewCommandList(*unit); commands != nullptr) {
-      // Newest first. The binary dereferences each command without a null
-      // test (`[esi+98h]` at 0x00764C80), so a dead entry is not skipped here.
+      // Newest first.
       for (std::size_t index = commands->size(); index != 0u; --index) {
         CUnitCommand* const command = (*commands)[index - 1u].GetObjectPtr();
         if (PathPreviewSkipsCommand(command->mVarDat.mCmdType)) {
           continue;
         }
 
-        const Wm3::Vec3f targetPos = command->mTarget.GetTargetPosGun(false);
+        const moho::math::Vector3f targetPos = command->mTarget.GetTargetPosGun(false);
         outPos->x = targetPos.x;
         outPos->y = targetPos.y;
         outPos->z = targetPos.z;
@@ -1059,7 +957,7 @@ namespace
       }
     }
 
-    const Wm3::Vec3f& unitPos = unit->GetPosition();
+    const moho::math::Vector3f& unitPos = unit->GetPosition();
     outPos->x = unitPos.x;
     outPos->y = unitPos.y;
     outPos->z = unitPos.z;
@@ -1070,29 +968,13 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00764CF0 (FUN_00764CF0, Moho::Sim::path_GeneratePreview)
-   *
-   * IDA signature:
-   * void __cdecl Moho::Sim::path_GeneratePreview(
-   *   Moho::Sim* sim, std::vector<std::string>* commandArgs, Wm3::Vector3f* worldPos,
-   *   Moho::CArmyImpl* focusArmy, Moho::EntitySetTemplate<Unit>* selectedUnits);
-   *
-   * What it does:
-   * `path_GeneratePreview` SimCon command. Picks the largest selected unit with
-   * a resolved footprint that isn't being built; if one exists, lazily creates
-   * (or reuses) the army's cached `PathPreviewFinder`, resolves the search
-   * start cell (the unit's current position, or its queued end-of-command
-   * target when the command's second argument is `"end"`) and goal cell (the
-   * mouse world position) footprint-centered, and applies them to the finder.
-   * If no eligible unit is selected, clears any cached preview finder and its
-   * published-path payload on the army. Every branch feeds the desync MD5
-   * hash and mirrors it to the sim log, matching the binary exactly so replay
-   * checksums stay reproducible.
+   * `path_GeneratePreview` SimCon command. Picks the largest selected unit with a resolved footprint that isn't being
+   * built; if one exists, lazily creates (or reuses) the army's cached `PathPreviewFinder`.
    */
   int Sim::path_GeneratePreview(
     Sim* const sim,
     CSimConCommand::ParsedCommandArgs* const commandArgs,
-    Wm3::Vector3f* const worldPos,
+    moho::math::Vector3f* const worldPos,
     CArmyImpl* const focusArmy,
     EntitySetTemplate<Unit>* const selectedUnits
   )
@@ -1115,8 +997,6 @@ namespace moho
 
     Unit* const unit = PathPreviewSelectLargestUnit(selectedUnits);
     if (unit != nullptr) {
-      // `mov ecx, [esi+70h]` at 0x00764D7C: the unit's entity id (Entity+0x68,
-      // the Entity base sitting at Unit+0x08) is hashed and logged.
       const EntId unitId = unit->id_;
       sim->mContext.Update(&unitId, sizeof(unitId));
       sim->Logf("  unit=0x%08x\n", static_cast<std::uint32_t>(unitId));
@@ -1127,9 +1007,9 @@ namespace moho
         focusArmy->SetUnknownSharedRef(&armySlot);
       }
 
-      Wm3::Vector3f resolvedEndPos{};
+      moho::math::Vector3f resolvedEndPos{};
       const bool wantsEndPosition = commandArgs->size() > 1 && (*commandArgs)[1] == "end";
-      const Wm3::Vector3f& sourcePos =
+      const moho::math::Vector3f& sourcePos =
         wantsEndPosition ? *PathPreviewResolveEndPosition(&resolvedEndPos, unit) : unit->GetPosition();
 
       const RUnitBlueprint* const blueprint = unit->GetBlueprint();
@@ -1266,22 +1146,22 @@ namespace
   )
   {
     const char* const text = token.c_str();
-    if (gpg::STR_EqualsNoCase(text, "all") || gpg::STR_StartsWithNoCase(text, "entity")) {
+    if (scfa::STR_EqualsNoCase(text, "all") || scfa::STR_StartsWithNoCase(text, "entity")) {
       return PurgeCategory::All;
     }
-    if (gpg::STR_StartsWithNoCase(text, "projectile")) {
+    if (scfa::STR_StartsWithNoCase(text, "projectile")) {
       return PurgeCategory::Projectile;
     }
-    if (gpg::STR_StartsWithNoCase(text, "unit")) {
+    if (scfa::STR_StartsWithNoCase(text, "unit")) {
       return PurgeCategory::Unit;
     }
-    if (gpg::STR_StartsWithNoCase(text, "shield")) {
+    if (scfa::STR_StartsWithNoCase(text, "shield")) {
       return PurgeCategory::Shield;
     }
-    if (gpg::STR_StartsWithNoCase(text, "other")) {
+    if (scfa::STR_StartsWithNoCase(text, "other")) {
       return PurgeCategory::Other;
     }
-    if (gpg::STR_StartsWithNoCase(text, "prop")) {
+    if (scfa::STR_StartsWithNoCase(text, "prop")) {
       return PurgeCategory::Prop;
     }
     return PurgeCategory::Unknown;
@@ -1332,20 +1212,19 @@ namespace
     return entity.mVarDat.mIsDead == 0u && entity.DestroyQueuedFlag == 0u && entity.mOnDestroyDispatched == 0u;
   }
 
-  // Every walk below goes forward from the head's +0x04 slot, as `Sim::dbg`
-  // (0x00651B00) does for both rings (`mov esi, [esi+4]`).
+  // Every walk below goes forward from the head, as `Sim::dbg` does for both rings.
   [[nodiscard]] auto RegisteredDebugOverlayClasses()
   {
     return GetDbgOverlays().owners_member<RDebugOverlayClass, &RDebugOverlayClass::mOverlayClassLink>();
   }
 
-  [[nodiscard]] gpg::RType* TryFindExactDebugOverlayType(
+  [[nodiscard]] scfa::RType* TryFindExactDebugOverlayType(
     const std::string& requestedName
   ) noexcept
   {
     for (RDebugOverlayClass* const overlayClass : RegisteredDebugOverlayClasses()) {
       const char* const overlayName = overlayClass->mOverlayToken.c_str();
-      if (overlayName != nullptr && gpg::STR_CompareNoCase(overlayName, requestedName.c_str()) == 0) {
+      if (overlayName != nullptr && scfa::STR_CompareNoCase(overlayName, requestedName.c_str()) == 0) {
         return overlayClass;
       }
     }
@@ -1354,14 +1233,8 @@ namespace
   }
 
   /**
-   * Address: 0x00652060 (FUN_00652060, std::vector<const RDebugOverlayClass*>::push_back)
-   *
-   * What it does:
    * Per-T canonical-template-helper binding for the engine-instantiated
-   * `std::vector<const RDebugOverlayClass*>::push_back(const&)` fast/slow-path
-   * body (4-byte element stride: raw pointer). Rewiring the inline
-   * `outMatches.push_back(overlayClass);` site through this helper preserves
-   * the MSVC8 per-T template emission symbol shape.
+   * `std::vector<const RDebugOverlayClass*>::push_back(const&)` fast/slow-path body (4-byte element stride: raw.
    */
   void PushBackDebugOverlayClassPtrVector(
     std::vector<const RDebugOverlayClass*>& destination,
@@ -1378,7 +1251,7 @@ namespace
   {
     for (const RDebugOverlayClass* const overlayClass : RegisteredDebugOverlayClasses()) {
       const char* const overlayName = overlayClass->mOverlayToken.c_str();
-      if (overlayName != nullptr && gpg::STR_StartsWithNoCase(overlayName, requestedName.c_str())) {
+      if (overlayName != nullptr && scfa::STR_StartsWithNoCase(overlayName, requestedName.c_str())) {
         PushBackDebugOverlayClassPtrVector(outMatches, overlayClass);
       }
     }
@@ -1397,7 +1270,7 @@ namespace
 
   [[nodiscard]] RDebugOverlay* FindDebugOverlayInstanceByType(
     Sim& sim,
-    const gpg::RType& overlayType
+    const scfa::RType& overlayType
   ) noexcept
   {
     for (RDebugOverlay* const overlay : sim.mDebugOverlays.owners()) {
@@ -1410,7 +1283,7 @@ namespace
   }
 
   [[nodiscard]] RDebugOverlay* CreateDebugOverlayInstance(
-    gpg::RType& overlayType
+    scfa::RType& overlayType
   )
   {
     return RDebugOverlay::NewPtr(overlayType);
@@ -1420,7 +1293,7 @@ namespace
     RDebugOverlay& overlay
   )
   {
-    // 0x00651E6D: the deleting destructor alone; `~RDebugOverlay` unlinks.
+    // The deleting destructor alone; `~RDebugOverlay` unlinks.
     delete &overlay;
   }
 } // namespace

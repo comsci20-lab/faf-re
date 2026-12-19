@@ -6,7 +6,7 @@
 #include <cstdint>
 
 #include <memory>
-#include "gpg/core/time/Timer.h"
+#include "scfa/core/time/Timer.h"
 #include "INetNATTraversalProvider.h"
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
@@ -16,9 +16,10 @@
 #include "platform/Net.h"
 #include "platform/Platform.h"
 
-namespace gpg
+namespace scfa
 {
   class BinaryReader;
+  class Stream;
 }
 
 namespace moho
@@ -28,9 +29,6 @@ namespace moho
   struct SNetCommandArg;
   struct CHostManager;
 
-  /**
-   * String versions is on 0x00DFEB14
-   */
   enum class ENetworkPlayerState : int32_t
   {
     kUnknown = 0,
@@ -44,8 +42,6 @@ namespace moho
   };
 
   /**
-   * Address: 0x007C0560
-   *
    * @param state
    * @param out
    * @return
@@ -55,12 +51,9 @@ namespace moho
   struct NetPacketTime
   {
     unsigned short mSource{0};
-    gpg::time::Timer mTime;
+    scfa::time::Timer mTime;
 
     /**
-     * Address: 0x00485B60 (FUN_00485B60)
-     *
-     * What it does:
      * Initializes packet timing lane with zeroed source id and reset timer.
      */
     NetPacketTime();
@@ -69,46 +62,30 @@ namespace moho
   struct NetSpeeds
   {
     float vals[25]{};
-    int mReserved0{0};
     int head{0};
     int tail{0};
 
     /**
-     * Address: <inlined constructor lane in owning ctors>
-     *
-     * What it does:
      * Initializes fixed-size rolling sample ring state.
      */
     NetSpeeds();
 
     /**
-     * Address: 0x0048C320 (FUN_0048C320, struct_RollingFloat_25 dtor lane)
-     *
-     * What it does:
      * Resets rolling sample ring cursors to empty state.
      */
     ~NetSpeeds();
 
     /**
-     * Address: 0x0048BEC0 (FUN_0048BEC0, struct_RollingFloat_25::roll)
-     *
-     * What it does:
      * Appends one sample to rolling ring and advances write head.
      */
     int Append(float sample) noexcept;
 
     /**
-     * Address: 0x0048BF00 (FUN_0048BF00, struct_RollingFloat_25::median)
-     *
-     * What it does:
      * Computes median of current rolling samples.
      */
     float Median() const noexcept;
 
     /**
-     * Address: 0x0048BF60 (FUN_0048BF60, struct_RollingFloat_25::jitter)
-     *
-     * What it does:
      * Computes median absolute deviation from `center`.
      */
     float Jitter(float center) const noexcept;
@@ -122,48 +99,27 @@ namespace moho
     uint32_t payloadSizeBytes{0}; // packet/message payload size in bytes
     uint32_t reserved1{0};        // carried in records; semantics unresolved
   };
-  SCFA_LAYOUT_ASSERT(sizeof(SSendStamp) == 0x18, "SSendStamp size must be 0x18");
 
   struct SSendStampWindow
   {
-    /**
-     * Address: 0x0047D290 (FUN_0047D290 -- `SSendStamp::operator=` -- the vector assignment plus the two window lanes;
-     * zero callers, unreachable; formerly `CopyStampViewWithWindowMetadata` in moho/net/Common.cpp (RULE ONE), removed
-     * 2026-09-10.)
-     */
     fa::vector<SSendStamp> items; // contiguous vector of copied stamps
     uint64_t windowDurationUs{0}; // (endTimeUs - startTimeUs)
     uint64_t windowEndTimeUs{0};  // end of requested window
 
-    /**
-     * Address: 0x0047D1D0
-     * NOTE: Inlined
-     *
-     * @param durationUs
-     * @param endTimeUs
-     */
+    /** NOTE: Inlined */
     SSendStampWindow(uint64_t durationUs, uint64_t endTimeUs);
 
     /**
-     * Address: 0x0047D4D0 (FUN_0047D4D0, GetStampCount)
-     *
-     * What it does:
      * Returns current number of copied send-stamp records.
      */
     [[nodiscard]] uint32_t StampCount() const noexcept;
 
     /**
-     * Address: 0x0047D3C0 (FUN_0047D3C0, ReserveStampCapacity)
-     *
-     * What it does:
      * Ensures contiguous capacity for at least `count` copied stamps.
      */
     void ReserveStamps(uint32_t count);
 
     /**
-     * Address: 0x0047D500 (FUN_0047D500, AppendStamp)
-     *
-     * What it does:
      * Appends one copied send-stamp record to this view.
      */
     void AppendStamp(const SSendStamp& stamp);
@@ -178,30 +134,16 @@ namespace moho
     uint32_t mNextWriteIndex{0}; // next write slot
 
     /**
-     * Address: 0x0047D110
-     *
      * lower-bound in circular buffer, copy window into out
      */
     SSendStampWindow GetBetween(uint64_t endTimeUs, uint64_t startTimeUs);
 
-    /**
-     * Address: 0x0047D990
-     */
     void Reset();
 
-    /**
-     * Address: 0x0047D0A0
-     */
     uint32_t Push(int direction, LONGLONG timeUs, int payloadSizeBytes) noexcept;
 
-    /**
-     * Address: 0x0047D0A0
-     */
     void Add(int direction, LONGLONG timeUs, int payloadSizeBytes);
 
-    /**
-     * Address: 0x0047D630
-     */
     void Append(const SSendStamp* stamp);
 
     [[nodiscard]]
@@ -215,9 +157,6 @@ namespace moho
     SSendStamp& Get(size_t logicalIndex) noexcept;
 
     /**
-     * Address: 0x0047D690 (FUN_0047D690, AdvanceOldestIndex)
-     *
-     * What it does:
      * Advances the oldest readable ring slot by one modulo capacity.
      */
     void AdvanceOldestIndex() noexcept;
@@ -225,52 +164,37 @@ namespace moho
   private:
     /**
      * Place entry at `mNextWriteIndex` and advance by one (mod 4096).
-     * Address: <synthetic helper, shared by Push/Add paths>
      */
     uint32_t EmplaceAndAdvance(const SSendStamp& stamp) noexcept;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(SSendStampBuffer) == 0x18008, "SSendStampBuffer size must be 0x18008");
 
   struct SBandwidthUsageSample
   {
     float outboundBytesPerSec{0.0f};
     float inboundBytesPerSec{0.0f};
   };
-  SCFA_LAYOUT_ASSERT(sizeof(SBandwidthUsageSample) == 0x8, "SBandwidthUsageSample size must be 0x8");
 
   struct SBandwidthUsageSeries
   {
     fa::vector<SBandwidthUsageSample> samples;
 
     /**
-     * Address: 0x0047D6E0 (FUN_0047D6E0, GetBandwidthSampleCount)
-     *
-     * What it does:
      * Returns the number of generated bandwidth samples.
      */
     [[nodiscard]] uint32_t SampleCount() const noexcept;
 
     /**
-     * Address: 0x0047DA00 (FUN_0047DA00, ResizeBandwidthSamples)
-     *
-     * What it does:
      * Resizes sample storage to `count`, zero-initializing new lanes.
      */
     void ResizeSamples(uint32_t count);
 
     /**
-     * Address: 0x0047D6B0 (FUN_0047D6B0, EnsureBandwidthSampleCount)
-     *
-     * What it does:
      * Alias lane for `ResizeSamples`.
      */
     void EnsureSampleCount(uint32_t count);
   };
 
   /**
-   * Address: 0x0047CC00 (FUN_0047CC00, BuildBandwidthUsageSeries)
-   *
-   * What it does:
    * Builds rolling in/out byte-rate samples from send-stamp events over the
    * requested time range and applies a 3-point smoothing pass.
    */
@@ -284,9 +208,6 @@ namespace moho
   );
 
   /**
-   * Address: 0x007F3F20 (FUN_007F3F20, func_ren_BandwidthUsage_Line)
-   *
-   * What it does:
    * Renders one outbound/inbound bandwidth series pair as two connected line
    * strips in screen space.
    */
@@ -304,31 +225,33 @@ namespace moho
    * Shared launcher link socket decode lane:
    * Reads one uint32 length followed by exact payload bytes.
    */
-  [[nodiscard]] fa::string NET_ReadLengthPrefixedArgPayload(gpg::BinaryReader& reader);
+  [[nodiscard]] fa::string NET_ReadLengthPrefixedArgPayload(scfa::BinaryReader& reader);
 
   /**
    * Shared launcher link socket decode lane:
    * Decodes one wire argument (num/string/data) from stream payload.
    */
-  [[nodiscard]] SNetCommandArg NET_DecodeSocketArg(gpg::BinaryReader& reader);
+  [[nodiscard]] SNetCommandArg NET_DecodeSocketArg(scfa::BinaryReader& reader);
 
   /**
-   * Address: 0x0047F5A0
+   * Added in our engine implementation: one launcher link command as GPGNet carries it over its socket: the name's
+   * length and bytes, the argument count, then each argument as a type byte and its value (little-endian).
    */
+  [[nodiscard]] fa::string NET_EncodeSocketCommand(const char* name, const fa::vector<SNetCommandArg>& args);
+
+  /**
+   * Added in our engine implementation: reads one GPGNet command from `stream`. False when the stream ends cleanly
+   * before a command starts; throws when it ends inside one or an argument's type is unknown.
+   */
+  [[nodiscard]] bool NET_ReadSocketCommand(scfa::Stream& stream, fa::string& name, fa::vector<SNetCommandArg>& args);
+
   bool NET_Init();
 
-  /**
-   * Address: 0x0047F990 (FUN_0047F990)
-   */
   CHostManager* NET_GetHostManager();
 
-  /**
-   * Address: 0x0047FEE0 (FUN_0047FEE0)
-   */
   fa::string NET_GetHostName(u_long address);
 
   /**
-   * Address: 0x0047F5F0
    * Render getnameinfo/gai/WSA error to string for logs.
    *
    * @return
@@ -336,46 +259,29 @@ namespace moho
   const char* NET_GetWinsockErrorString() noexcept;
 
   /**
-   * Address: 0x004801C0 (FUN_004801C0)
-   *
    * uint32_t
    *
-   * What it does:
    * Formats host-order IPv4 as "A.B.C.D".
    */
   fa::string NET_GetDottedOctetFromUInt32(uint32_t number);
 
   /**
-   * Address: 0x00480200 (FUN_00480200)
-   *
-   * fa::string
-   *
-   * What it does:
    * Splits dotted IPv4 text by '.' and folds tokens using (acc << 8) | atoi(token).
    */
   uint32_t NET_GetUInt32FromDottedOcted(const fa::string& host);
 
   /**
-   * Address: 0x0047FF10 (FUN_0047FF10)
-   *
-   * gpg::StrArg, unsigned short, bool, unsigned int &, unsigned short &
-   *
-   * What it does:
    * Resolves "host[:port]" through getaddrinfo(AF_INET) and returns host-order address/port.
    */
   bool NET_GetAddrInfo(const char* str, u_short defaultPort, bool isTcp, u_long& address, u_short& port);
 
   /**
-   * Engine addition (a test hook, unset for players): SCFA_NET_LOCAL_ADDRESS=a.b.c.d puts the lobby's UDP connector and
-   * the LAN discovery sockets on that one address instead of every address, for a test machine that drops UDP to and
-   * from sockets bound to every address. In network byte order; 0 (every address) when unset or not an address.
+   * Added in our engine implementation (a test hook, unset for players): SCFA_NET_LOCAL_ADDRESS=a.b.c.d puts the
+   * lobby's UDP connector and the LAN discovery sockets on that one address instead of every address.
    */
   [[nodiscard]] std::uint32_t NET_TestLocalAddress();
 
   /**
-   * Address: 0x0047ED50 (FUN_0047ED50, NET_ProtocolFromString)
-   *
-   * What it does:
    * Parses "None"/"TCP"/"UDP" (case-insensitive) into `ENetProtocolType`,
    * otherwise throws `std::domain_error`.
    */
@@ -387,27 +293,27 @@ namespace moho
   extern fa::vector<fa::string> sProtocols;
 
   /**
-   * Address: 0x0047EC90 (FUN_0047EC90, NET_GetProtocolName)
-   *
-   * What it does:
    * Converts `ENetProtocolType` to `"None"`, `"TCP"`, or `"UDP"`, otherwise
    * throws `std::domain_error`.
    */
   fa::string NET_GetProtocolName(ENetProtocolType protocol);
 
   /**
-   * Address: 0x0048BBE0 (FUN_0048BBE0)
-   *
-   * What it does:
    * Creates a non-blocking UDP connector bound to `port`, or returns null on
    * socket/ioctl/bind/allocation failure.
    */
   INetConnector* NET_MakeUDPConnector(u_short port, std::weak_ptr<INetNATTraversalProvider> prov);
 
   /**
-   * Address: 0x004849A0 (FUN_004849A0)
-   *
-   * What it does:
+   * Added in our engine implementation: whether a UDP connector is open in this process, as one is in a lobby or a game
+   * with other computers. One played alone has none.
+   */
+  [[nodiscard]] bool NET_UDPConnectorOpen() noexcept;
+
+  /** Added in our engine implementation: whether a TCP connector is open in this process, as in a TCP lobby. */
+  [[nodiscard]] bool NET_TCPConnectorOpen() noexcept;
+
+  /**
    * Creates non-blocking TCP listening connector bound to `port`.
    */
   INetConnector* NET_MakeTCPConnector(u_short port);

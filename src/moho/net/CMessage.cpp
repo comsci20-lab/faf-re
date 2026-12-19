@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/streams/Stream.h"
 using namespace moho;
 
 namespace
@@ -16,9 +16,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00483510 (FUN_00483510)
- *
- * What it does:
  * Initializes inline message storage and resets incremental read cursor.
  */
 CMessage::CMessage()
@@ -27,9 +24,6 @@ CMessage::CMessage()
 }
 
 /**
- * Address: 0x0047F000 (FUN_0047F000)
- *
- * What it does:
  * Releases heap-backed payload storage and restores inline-lane ownership.
  */
 CMessage::~CMessage()
@@ -38,11 +32,6 @@ CMessage::~CMessage()
 }
 
 /**
- * Address: 0x00483490 (FUN_00483490)
- * Address: 0x10076360 (sub_10076360)
- * Address: 0x100763B0 (sub_100763B0)
- *
- * What it does:
  * Initializes message buffer with 3-byte header and requested payload space.
  */
 CMessage::CMessage(
@@ -55,9 +44,6 @@ CMessage::CMessage(
 }
 
 /**
- * Address: 0x0047BD10 (FUN_0047BD10)
- *
- * What it does:
  * Resizes wire storage to `payloadSize + 3` and writes the two-byte wire-size header.
  */
 void CMessage::InitializeHeaderForPayloadSize(
@@ -71,9 +57,6 @@ void CMessage::InitializeHeaderForPayloadSize(
 }
 
 /**
- * Address: 0x0047BCC0 (FUN_0047BCC0)
- *
- * What it does:
  * Rebuilds wire header for payload size and writes message type byte 0.
  */
 void CMessage::InitializeHeaderForPayloadSizeAndType(
@@ -86,9 +69,6 @@ void CMessage::InitializeHeaderForPayloadSizeAndType(
 }
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
  * Deep-copies message storage and read cursor for host-side containers/callers.
  */
 CMessage::CMessage(
@@ -100,9 +80,6 @@ CMessage::CMessage(
 }
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
  * Deep-copy assignment for message storage and read cursor.
  */
 CMessage& CMessage::operator=(
@@ -119,9 +96,6 @@ CMessage& CMessage::operator=(
 }
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
  * Transfers message state by clone+reset semantics.
  */
 CMessage::CMessage(
@@ -134,9 +108,6 @@ CMessage::CMessage(
 }
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
  * Move assignment via clone+reset semantics.
  */
 CMessage& CMessage::operator=(
@@ -154,10 +125,6 @@ CMessage& CMessage::operator=(
 }
 
 /**
- * Address: 0x0047BE90 (FUN_0047BE90)
- * Address: 0x100764F0 (sub_100764F0)
- *
- * What it does:
  * Returns payload size (wire-size minus header size).
  */
 int CMessage::GetMessageSize()
@@ -170,10 +137,6 @@ int CMessage::GetMessageSize()
 }
 
 /**
- * Address: 0x0047BDE0 (FUN_0047BDE0)
- * Address: 0x10076460 (sub_10076460)
- *
- * What it does:
  * Appends raw bytes, updates header size bytes, and returns header high-byte.
  */
 unsigned int CMessage::Append(
@@ -182,7 +145,7 @@ unsigned int CMessage::Append(
 )
 {
   if (mBuff.Size() + size >= kMaxWireSizeExclusive) {
-    throw std::runtime_error{std::string{"Message too large"}};
+    throw std::runtime_error{std::string{"Message oversized"}};
   }
 
   mBuff.InsertAt(mBuff.end_, ptr, &ptr[size]);
@@ -193,9 +156,6 @@ unsigned int CMessage::Append(
 }
 
 /**
- * Address: 0x00483530 (FUN_00483530)
- *
- * What it does:
  * Resets storage to inline vector and clears incremental read cursor.
  */
 void CMessage::Clear() noexcept
@@ -205,14 +165,10 @@ void CMessage::Clear() noexcept
 }
 
 /**
- * Address: 0x0047BD40 (FUN_0047BD40)
- * Address: 0x100763E0 (sub_100763E0)
- *
- * What it does:
  * Reads a complete wire message (header first, then payload).
  */
 bool CMessage::ReadMessage(
-  gpg::Stream* stream
+  scfa::Stream* stream
 )
 {
   constexpr char fill = 0;
@@ -232,16 +188,11 @@ bool CMessage::ReadMessage(
 }
 
 /**
- * Address: 0x0047BEE0 (FUN_0047BEE0)
- * Address: 0x10076530 (sub_10076530)
- *
- * What it does:
- * Incrementally reads header and payload with non-blocking stream reads.
- * A header claiming fewer than 3 bytes makes this return false for good;
- * callers that read remote streams check `HasInvalidLength()` for it.
+ * Incrementally reads header and payload with non-blocking stream reads. A header claiming fewer than 3 bytes makes
+ * this return false for good; callers that read remote streams check `HasInvalidLength()` for it.
  */
 bool CMessage::Read(
-  gpg::Stream* stream
+  scfa::Stream* stream
 )
 {
   if (!HasReadLength()) {

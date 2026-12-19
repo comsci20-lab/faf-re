@@ -9,10 +9,10 @@
 #include <cstdint>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/GpuDriven.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/GpuDriven.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/AtmosphereShader.h"
@@ -24,7 +24,7 @@
 
 namespace moho
 {
-  // Engine addition (ren_Atmosphere): see Atmosphere.h.
+  // Added in our engine implementation (ren_Atmosphere): see Atmosphere.h.
   int ren_Atmosphere = 0;
   float ren_AtmosphereDensity = 0.012f;
   float ren_AtmosphereFogHeight = 8.0f;
@@ -127,7 +127,7 @@ namespace moho
       sizeof(AtmosphereConstants) == 224 + 16 + kVolumeLights * 2 * 16,
       "AtmosphereConstants matches the shader's cbuffer"
     );
-    static_assert(sizeof(AtmosphereConstants) <= gpg::gal::kGpuMaxConstantBytes, "AtmosphereConstants fits");
+    static_assert(sizeof(AtmosphereConstants) <= scfa::gal::kGpuMaxConstantBytes, "AtmosphereConstants fits");
 
     /** Sun-height cells across the larger side of the map at most. */
     constexpr std::int32_t kSunHeightCells = 1024;
@@ -137,7 +137,7 @@ namespace moho
 
   } // namespace
 
-  // Defined in moho/app/WxRuntimeTypes.cpp (0x007FA170).
+  // Defined in moho/app/WxRuntimeTypes.cpp.
   [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
   [[nodiscard]] int REN_GetGameTick();
   [[nodiscard]] float REN_GetSimDeltaSeconds();
@@ -153,41 +153,41 @@ namespace moho
     if (ren_Atmosphere <= 0) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
     if (device != mDevice) {
       *this = Atmosphere();
       mDevice = device;
-      constexpr std::uint32_t kNeeded = gpg::gal::kGpuFeatureVertexPulling | gpg::gal::kGpuFeatureCompute;
+      constexpr std::uint32_t kNeeded = scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute;
       if (BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
-        gpg::gal::GpuProgramDesc compute{};
+        scfa::gal::GpuProgramDesc compute{};
         compute.name = "Atmosphere";
         compute.source = kAtmosphereShaderSource;
         compute.sourceBytes = sizeof(kAtmosphereShaderSource) - 1U;
         compute.computeEntry = "AtmosphereCS";
         mCompute = device->CreateGpuProgram(compute);
 
-        gpg::gal::GpuProgramDesc bake = compute;
+        scfa::gal::GpuProgramDesc bake = compute;
         bake.name = "AtmosphereSunHeights";
         bake.computeEntry = "SunHeightCS";
         mBake = device->CreateGpuProgram(bake);
 
-        gpg::gal::GpuProgramDesc composite{};
+        scfa::gal::GpuProgramDesc composite{};
         composite.name = "AtmosphereComposite";
         composite.source = kAtmosphereShaderSource;
         composite.sourceBytes = sizeof(kAtmosphereShaderSource) - 1U;
         composite.vertexEntry = "AtmosphereCompositeVS";
         composite.pixelEntry = "AtmosphereCompositePS";
-        composite.blend = gpg::gal::GpuBlend::AlphaBlend; // colour * (1 - opacity) + light
+        composite.blend = scfa::gal::GpuBlend::AlphaBlend; // colour * (1 - opacity) + light
         composite.colorWriteMask = 0x07U;                 // alpha is the glow amount and the water mask
         composite.depthTest = false;
         composite.depthWrite = false;
         composite.cullBackFaces = false;
         mComposite = device->CreateGpuProgram(composite);
 
-        gpg::gal::GpuProgramDesc volume = compute;
+        scfa::gal::GpuProgramDesc volume = compute;
         volume.name = "AtmosphereFroxels";
         volume.computeEntry = "FroxelCS";
         mFroxels = device->CreateGpuProgram(volume);
@@ -197,12 +197,12 @@ namespace moho
         volume.name = "AtmosphereFroxelApply";
         volume.computeEntry = "FroxelApplyCS";
         mFroxelApply = device->CreateGpuProgram(volume);
-        gpg::gal::GpuProgramDesc glow = composite;
+        scfa::gal::GpuProgramDesc glow = composite;
         glow.name = "AtmosphereGlow";
         glow.pixelEntry = "AtmosphereGlowPS";
-        glow.blend = gpg::gal::GpuBlend::Additive;
+        glow.blend = scfa::gal::GpuBlend::Additive;
         mGlow = device->CreateGpuProgram(glow);
-        gpg::gal::GpuBufferDesc cells{};
+        scfa::gal::GpuBufferDesc cells{};
         cells.name = "AtmosphereVolume";
         cells.stride = 4U * sizeof(float);
         cells.capacity = kVolumeWidth * kVolumeHeight * kVolumeDepth;
@@ -213,7 +213,7 @@ namespace moho
       }
       mSupported = mCompute != nullptr && mBake != nullptr && mComposite != nullptr;
       if (mSupported) {
-        gpg::Logf("Atmosphere: on this renderer (ren_Atmosphere)");
+        scfa::Logf("Atmosphere: on this renderer (ren_Atmosphere)");
       }
     }
     return mSupported;
@@ -276,7 +276,7 @@ namespace moho
       mLowGround = static_cast<float>(low) * 0.0078125f;
       mHeightRange = static_cast<float>(highest - std::min(lowest, highest)) * 0.0078125f;
 
-      gpg::gal::GpuBufferDesc heightDesc{};
+      scfa::gal::GpuBufferDesc heightDesc{};
       heightDesc.name = "AtmosphereHeights";
       heightDesc.stride = sizeof(std::uint32_t);
       heightDesc.capacity = static_cast<std::uint32_t>(mPacked.size());
@@ -290,7 +290,7 @@ namespace moho
       mCellSize = static_cast<std::uint32_t>((larger + kSunHeightCells - 1) / kSunHeightCells);
       mCellsAcross = (static_cast<std::uint32_t>(mFieldWidth) + mCellSize - 1U) / mCellSize;
       mCellsDown = (static_cast<std::uint32_t>(mFieldHeight) + mCellSize - 1U) / mCellSize;
-      gpg::gal::GpuBufferDesc sunDesc{};
+      scfa::gal::GpuBufferDesc sunDesc{};
       sunDesc.name = "AtmosphereSunHeights";
       sunDesc.stride = sizeof(float);
       sunDesc.capacity = mCellsAcross * mCellsDown;
@@ -355,7 +355,7 @@ namespace moho
     constants.grid[3] = mHeightRange + 1.0f;
     constants.gridSize[0] = static_cast<float>(mCellsAcross);
     constants.gridSize[1] = static_cast<float>(mCellsDown);
-    gpg::gal::GpuDispatch bake{};
+    scfa::gal::GpuDispatch bake{};
     bake.program = mBake.get();
     bake.bindings.constants = &constants;
     bake.bindings.constantBytes = sizeof(constants);
@@ -367,7 +367,7 @@ namespace moho
     // A new field, and the first few changes of one (a battle's buildings would fill the log).
     if (*reason == '\0' || mEditLogs < 3U) {
       mEditLogs += (*reason == '\0') ? 0U : 1U;
-      gpg::Logf(
+      scfa::Logf(
         "Atmosphere: sun heights baked, %ux%u cells over a %dx%d heightfield, low ground %.1f, height range %.1f, "
         "heights packed in %.1f ms%s (ren_Atmosphere)",
         mCellsAcross,
@@ -400,7 +400,7 @@ namespace moho
     if (terrain == nullptr) {
       return;
     }
-    Wm3::Vector3f sun = terrain->GetSunDirection();
+    moho::math::Vector3f sun = terrain->GetSunDirection();
     sun.Normalize();
     const float sunDirection[3] = {sun.X(), sun.Y(), sun.Z()};
     if (!PrepareSunHeights(sunDirection)) {
@@ -411,7 +411,7 @@ namespace moho
     const auto samplesDown = static_cast<std::uint32_t>(height + 1) / 2U;
     const std::uint32_t needed = samplesAcross * samplesDown;
     if (mTerms == nullptr || needed > mTermCapacity) {
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = "AtmosphereTerms";
       desc.stride = 4U * sizeof(float);
       desc.capacity = needed * 2U;
@@ -428,8 +428,8 @@ namespace moho
     const float fogHeight = std::max(ren_AtmosphereFogHeight, 0.5f);
     const float base = water ? std::max(mLowGround, waterLevel) : mLowGround;
     const float multiplier = std::max(terrain->GetLightingMultiplier(), 0.0f);
-    const Wm3::Vector3f sunColor = terrain->GetSunColor();
-    const Wm3::Vector3f ambience = terrain->GetSunAmbience();
+    const moho::math::Vector3f sunColor = terrain->GetSunColor();
+    const moho::math::Vector3f ambience = terrain->GetSunAmbience();
 
     AtmosphereConstants constants{};
     constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
@@ -501,10 +501,10 @@ namespace moho
       static bool sLoggedLights = false; // the first lights to reach the fog, once per process
       if (!sLoggedLights && !lit.empty()) {
         sLoggedLights = true;
-        gpg::Logf("Atmosphere: %zu dynamic lights glow in the fog volume (ren_AtmosphereVolume)", lit.size());
+        scfa::Logf("Atmosphere: %zu dynamic lights glow in the fog volume (ren_AtmosphereVolume)", lit.size());
       }
 
-      gpg::gal::GpuDispatch cells{};
+      scfa::gal::GpuDispatch cells{};
       cells.program = mFroxels.get();
       cells.bindings.constants = &constants;
       cells.bindings.constantBytes = sizeof(constants);
@@ -515,7 +515,7 @@ namespace moho
       cells.groupsZ = kVolumeDepth;
       mDevice->DispatchGpuProgram(cells);
 
-      gpg::gal::GpuDispatch sum{};
+      scfa::gal::GpuDispatch sum{};
       sum.program = mFroxelSum.get();
       sum.bindings.constants = &constants;
       sum.bindings.constantBytes = sizeof(constants);
@@ -526,7 +526,7 @@ namespace moho
       mDevice->DispatchGpuProgram(sum);
     }
 
-    gpg::gal::GpuDispatch dispatch{};
+    scfa::gal::GpuDispatch dispatch{};
     dispatch.program = useVolume ? mFroxelApply.get() : mCompute.get();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
@@ -539,7 +539,7 @@ namespace moho
     dispatch.groupsY = (samplesDown + 7U) / 8U;
     mDevice->DispatchGpuProgram(dispatch);
 
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mComposite.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);

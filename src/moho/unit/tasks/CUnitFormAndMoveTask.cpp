@@ -5,9 +5,9 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiAttackerImpl.h"
 #include "moho/ai/CAiFormationInstance.h"
 #include "moho/ai/IFormationInstanceCountedPtrReflection.h"
@@ -18,6 +18,7 @@
 #include "moho/unit/CUnitCommand.h"
 #include "moho/unit/CUnitCommandQueue.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -26,12 +27,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitFormAndMoveTask::sType = nullptr;
+  scfa::RType* CUnitFormAndMoveTask::sType = nullptr;
 
   /**
-   * Address: 0x006191F0 (FUN_006191F0, ctor helper lane)
-   *
-   * What it does:
    * Initializes one detached form-move task with self-linked listener lanes.
    */
   CUnitFormAndMoveTask::CUnitFormAndMoveTask()
@@ -41,13 +39,9 @@ namespace moho
     , Listener<ECommandEvent>()
     , mFormation(nullptr)
     , mFormationArrivalSatisfied(0)
-    , mPad0065_0068{0, 0, 0}
   {}
 
   /**
-   * Address: 0x00619A90 (FUN_00619A90, ??2CUnitFormAndMoveTask@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Allocates one form-move task when formation and dispatch navigator lanes
    * are valid, then forwards into constructor logic.
    */
@@ -69,9 +63,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00619250 (FUN_00619250, ??0CUnitFormAndMoveTask@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Initializes one form-move task from dispatch/formation context, seeds
    * the current formation-adjusted navigator goal, and links listener lanes.
    */
@@ -85,13 +76,12 @@ namespace moho
     , Listener<ECommandEvent>()
     , mFormation(formation)
     , mFormationArrivalSatisfied(0)
-    , mPad0065_0068{0, 0, 0}
   {
     if (!mUnit) {
       return;
     }
 
-    mUnit->mUnitVarDat.mUnitStates |= 0x0000000000000004ull;
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | 0x0000000000000004ull);
 
     if (CUnitCommandQueue* const queue = mUnit->CommandQueue; queue != nullptr) {
       if (CUnitCommand* const currentCommand = queue->GetCurrentCommand(); currentCommand != nullptr) {
@@ -130,20 +120,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x006194E0 (FUN_006194E0, ??1CUnitFormAndMoveTask@Moho@@QAE@@Z)
-   * Address: 0x00619830 (FUN_00619830, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Unlinks all listener lanes, aborts navigator movement, clears unit
    * form-move state bit, and tears down command-task ownership.
    */
   CUnitFormAndMoveTask::~CUnitFormAndMoveTask()
   {
     if (mUnit != nullptr) {
-      mUnit->mUnitVarDat.mUnitStates &= ~0x0000000000000004ull;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~0x0000000000000004ull);
     }
 
     if (mUnit != nullptr && mUnit->CommandQueue != nullptr && mUnit->CommandQueue->GetCurrentCommand() != nullptr) {
@@ -163,9 +146,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00619650 (FUN_00619650, Moho::CUnitFormAndMoveTask::TaskTick)
-   *
-   * What it does:
    * Returns active-task status when formation lane is valid and the unit has
    * not yet consumed cached formation-speed data.
    */
@@ -182,22 +162,19 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061A9C0 (FUN_0061A9C0)
-   *
-   * What it does:
    * Deserializes base command-task state, weak formation pointer lane, and
    * the arrival-satisfied flag for one form-move task.
    */
   void CUnitFormAndMoveTask::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), owner);
+    const scfa::RRef owner{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), owner);
 
     IFormationInstance* formationBase = static_cast<IFormationInstance*>(mFormation);
     archive->ReadPointer(&formationBase, &owner);
@@ -209,38 +186,30 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061AA30 (FUN_0061AA30)
-   *
-   * What it does:
    * Serializes base command-task state, weak formation pointer lane, and the
    * arrival-satisfied flag for one form-move task.
    */
   void CUnitFormAndMoveTask::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive->Write(
-      gpg::RTypeOf<moho::CCommandTask>(), const_cast<CCommandTask*>(static_cast<const CCommandTask*>(this)), owner
+      scfa::RTypeOf<moho::CCommandTask>(), const_cast<CCommandTask*>(static_cast<const CCommandTask*>(this)), owner
     );
 
-    gpg::RRef formationRef{};
-    gpg::RRef_IFormationInstance(&formationRef, mFormation);
-    gpg::WriteRawPointer(archive, formationRef, gpg::TrackedPointerState::Unowned, owner);
+    scfa::RRef formationRef{};
+    scfa::RRef_IFormationInstance(&formationRef, mFormation);
+    scfa::WriteRawPointer(archive, formationRef, scfa::TrackedPointerState::Unowned, owner);
 
     archive->WriteBool(mFormationArrivalSatisfied != 0u);
   }
 
   /**
-   * Address: 0x00619680 (FUN_00619680, Moho::CUnitFormAndMoveTask::OnEvent)
-   * Primary vtable: `Listener<EAiNavigatorEvent>` secondary slot 0
-   * (`??_7CUnitFormAndMoveTask@Moho@@6B?$Listener@W4EAiNavigatorEvent@Moho@@@Moho@@@`).
-   *
-   * What it does:
    * Applies navigator event state transitions and resumes owner thread
    * processing.
    */
@@ -248,9 +217,8 @@ namespace moho
     const EAiNavigatorEvent event
   )
   {
-    // 0x0061969F / 0x00619694: the result goes to the parent's slot through
-    // `mDispatchResult` (`[ecx-0Ch]` from the listener subobject = this+0x28),
-    // 2 for Failed/Aborted and 1 for Succeeded, as in CUnitMoveTask.
+    // The result goes to the parent's slot through `mDispatchResult`, 2 for
+    // Failed/Aborted and 1 for Succeeded, as in CUnitMoveTask.
     if (event == AINAVEVENT_Failed || event == AINAVEVENT_Aborted) {
       *mDispatchResult = static_cast<EAiResult>(2);
     } else if (event == AINAVEVENT_Succeeded) {
@@ -261,11 +229,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006196F0 (FUN_006196F0, Moho::CUnitFormAndMoveTask::OnEvent)
-   * Primary vtable: `Listener<ECommandEvent>` secondary slot 0
-   * (`??_7CUnitFormAndMoveTask@Moho@@6B?$Listener@W4ECommandEvent@Moho@@@Moho@@@`).
-   *
-   * What it does:
    * Re-applies current formation-adjusted navigator goal when command
    * dispatch payload changes.
    */
@@ -277,11 +240,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00619770 (FUN_00619770, Moho::CUnitFormAndMoveTask::OnEvent)
-   * Primary vtable: `Listener<EFormationdStatus>` secondary slot 0
-   * (`??_7CUnitFormAndMoveTask@Moho@@6B?$Listener@W4EFormationdStatus@Moho@@@Moho@@@`).
-   *
-   * What it does:
    * Handles formation status transitions by refreshing current formation goal
    * or marking form-move completion when the unit reaches valid formation lane.
    */
@@ -342,70 +300,36 @@ namespace moho
 namespace moho
 {
   /**
-   * VFTABLE: 0x00E206F8 (`??_7CUnitFormAndMoveTaskSerializer@Moho@@6B@`)
-   *
-   * Demangled base: gpg::SerSaveLoadHelper<class Moho::CUnitFormAndMoveTask>
-   * (base VFTABLE: 0x00E20700, `??_7?$SerSaveLoadHelper@VCUnitFormAndMoveTask@Moho@@@gpg@@6B@`)
-   *
    * Confirmed empty derived class -- NOT a `using` alias (same nuance as
-   * `CEfxTrailEmitterSerializer`, see `Reflection.h`). Both vtables carry
-   * the *same* Init() address (0x00619CE0): `CUnitFormAndMoveTaskSerializer`
-   * overrides nothing from the base template. The binary still emits two
-   * distinct vtable symbols 8 bytes apart in `.rdata` (0x00E206F8 and
-   * 0x00E20700), which only happens for two distinct C++ types -- a
-   * same-address `using CUnitFormAndMoveTaskSerializer =
-   * SerSaveLoadHelper<CUnitFormAndMoveTask>;` alias can only ever produce
-   * one vtable symbol, not two, so that shape does not fit this class.
+   * `CEfxTrailEmitterSerializer`, see `Reflection.h`). Both vtables carry the
+   * *same* Init() address: `CUnitFormAndMoveTaskSerializer` overrides nothing
+   * from the base template.
    *
    * `CUnitFormAndMoveTask::MemberDeserialize(ReadArchive*)`/
    * `MemberSerialize(WriteArchive*) const` are ordinary instance methods
    * matching the template's expected shape exactly, so the base template's
    * generic `Deserialize`/`Serialize` static methods apply unmodified.
    *
-   * Per-instantiation addresses (T = CUnitFormAndMoveTask):
-   *  - ctor / compiler dynamic-initializer: 0x00BD10B0, global storage
-   *    0x010B1904. `vtable_writers` shows exactly one writer for the
-   *    0x00E206F8 vtable head (no dead-duplicate twin).
-   *  - dtor / atexit unlink target: 0x00BFA0D0 (standard `ResetLinks()`
-   *    unlink-then-self-link shape). The real ctor's tail is a plain
-   *    `return atexit(sub_BFA0D0);` -- the compiler's own registration for
-   *    this global's non-trivial destructor, inherited unchanged from
-   *    `SerSaveLoadHelper<T>::~SerSaveLoadHelper()` -- so no destructor is
-   *    declared here. `FUN_00619A30` and `FUN_00619A60` are duplicate-emission
-   *    twins of that exact unlink/reset lane (same `ResetLinks()` shape,
-   *    folded to separate addresses); they have no distinct source-level
-   *    body of their own.
-   *  - Init(): 0x00619CE0 (shared with the base template, not overridden).
-   *  - Deserialize() thunk: 0x006199D0, tail-jumps into
-   *    `CUnitFormAndMoveTask::MemberDeserialize` at 0x0061A9C0. (Formerly
-   *    mis-modeled in this file as a standalone free function
-   *    `CUnitFormAndMoveTaskMemberDeserializeThunk`; it is actually this
-   *    template instantiation's own compiler-emitted `Deserialize` body.)
-   *  - Serialize() thunk: 0x006199E0, tail-calls
-   *    `CUnitFormAndMoveTask::MemberSerialize` at 0x0061AA30. (Same
-   *    correction as above, formerly `CUnitFormAndMoveTaskMemberSerializeThunk`.)
+   * - The real ctor's tail is a plain `return atexit;` -- the compiler's own
+   *   registration for this global's non-trivial destructor, inherited
+   *   unchanged from `SerSaveLoadHelper<T>::~SerSaveLoadHelper()` -- so no
+   *   destructor is declared here.
+   * - (Formerly mis-modeled in this file as a standalone free function
+   *   `CUnitFormAndMoveTaskMemberDeserializeThunk`)
+   * - (Same correction as above, formerly
+   *   `CUnitFormAndMoveTaskMemberSerializeThunk`.)
    */
-  class CUnitFormAndMoveTaskSerializer : public gpg::SerSaveLoadHelper<CUnitFormAndMoveTask>
+  class CUnitFormAndMoveTaskSerializer : public scfa::SerSaveLoadHelper<CUnitFormAndMoveTask>
   {};
-  SCFA_LAYOUT_ASSERT(
-    sizeof(CUnitFormAndMoveTaskSerializer) == 0x14,
-    "CUnitFormAndMoveTaskSerializer size must be 0x14"
-  );
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B1904 -- process-global `CUnitFormAndMoveTaskSerializer`
-  // singleton. Constructing it runs the compiler-emitted
-  // `register_CUnitFormAndMoveTaskSerializer`-equivalent dynamic initializer
-  // (0x00BD10B0), which splices this helper into
-  // `gpg::SerHelperBase::sNewHelpers`; `gpg::SerHelperBase::InitNewHelpers()`
-  // later dispatches `Init()` on it from within the first
-  // `ReadArchive`/`WriteArchive` construction.
+  // singleton.
   moho::CUnitFormAndMoveTaskSerializer gCUnitFormAndMoveTaskSerializer;
 } // namespace
 
-namespace gpg
+namespace scfa
 {
 
-} // namespace gpg
+} // namespace scfa

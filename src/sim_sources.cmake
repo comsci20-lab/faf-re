@@ -1,9 +1,9 @@
-# Engine addition (dedicated-server plan WPL.3, WPL.4, WPR.11): the simulation's
-# translation units, SCFA_SIM_SOURCES: SCFA_ENGINE_SOURCES (sources.cmake, which
-# must be included first) without the ones that exist only for the client
-# (window, render device, UI, audio output, movies, the script debugger,
-# the user world). The order of what remains is the engine's, so the
-# static-init order is the Windows build's.
+# Added in our engine implementation (dedicated-server plan WPL.3, WPL.4,
+# WPR.11): the simulation's translation units, SCFA_SIM_SOURCES:
+# SCFA_ENGINE_SOURCES (sources.cmake, which must be included first) without the
+# ones that exist only for the client (window, render device, UI, audio output,
+# movies, the script debugger, the user world). The order of what remains is the
+# engine's, so the static-init order is the Windows build's.
 #
 # A source is left out when it matches a _scfa_client_only_patterns entry and
 # none of the _scfa_sim_patterns entries (sim code that lives in a client
@@ -13,7 +13,7 @@
 
 set(_scfa_client_only_patterns
   # Render backends, shader tooling and Effects 11.
-  "^gpg/gal/"
+  "^scfa/gal/"
   "/FX11/"
   # Render, UI, application shell, movies; the render-side terrain, water
   # and mesh code (the sim's map is moho/sim/STIMap, its blueprints
@@ -66,11 +66,13 @@ set(_scfa_client_only_patterns
   "^moho/misc/SessionStartup\\.cpp$"
   # The crash dialog (window, clipboard, shell; CrashReport.cpp writes the
   # report and the minidump without it).
-  "^gpg/core/diagnostics/CrashReportDialog\\.cpp$"
+  "^scfa/core/diagnostics/CrashReportDialog\\.cpp$"
   # The frame-stall sampler (SCFA_FRAME_SAMPLER; the client's frame loop marks it).
-  "^gpg/core/diagnostics/FrameSampler\\.cpp$"
+  "^scfa/core/diagnostics/FrameSampler\\.cpp$"
   # The application shell, its windows and the developer windows on SDL3 (issues #407, #412).
   "^platform/(shell|sdl)/"
+  # The touch controls' gestures (issue #480).
+  "^platform/touch/"
   "^platform/windows/WindowSdlWindows\\.cpp$")
 
 set(_scfa_sim_patterns

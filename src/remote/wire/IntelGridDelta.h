@@ -8,11 +8,11 @@
 
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode (plan WP5.4): the view army's intel grids on the wire. A remote
-// client needs the vision and water grids of its own army and of every army allied with it
-// (research/WP11.3: the user code reads only those two kinds, through the focus army and its
-// allies, and treats a missing grid as "sees everything"). The user code only ever tests a
-// cell for non-zero (`CIntelGrid::IsVisible`), so a grid travels as one bit per cell.
+// Added in our engine implementation, server mode (plan WP5.4): the view army's intel grids on
+// the wire. A remote client needs the vision and water grids of its own army and of every army
+// allied with it (research/WP11.3: the user code reads only those two kinds, through the focus
+// army and its allies, and treats a missing grid as "sees everything"). The user code only ever
+// tests a cell for non-zero (`CIntelGrid::IsVisible`), so a grid travels as one bit per cell.
 //
 // A grid goes as a run-length delta against the copy the client holds: width and height, then
 // alternating run lengths of unchanged and flipped cells in row order, starting with an
@@ -41,10 +41,8 @@ namespace scfa::remote::wire
     return (cells + 63u) / 64u;
   }
   /**
-   * `EncodeGridDelta` straight from the sim's cells, any value but 0 being a set cell, against what
-   * was set last time in `seen` (bit `i % 64` of word `i / 64` for cell `i`, `GridSeenWords` words),
-   * which then holds `now`'s: one pass over the sim's cells, 64 at a time, and an eighth of that
-   * for what the client holds. The same bits.
+   * `EncodeGridDelta` straight from the sim's cells, any value but 0 being a set cell, against what was set last time
+   * in `seen` (bit `i % 64` of word `i / 64` for cell `i`, `GridSeenWords` words).
    */
   void EncodeGridDeltaInPlace(
     std::uint32_t width,
@@ -54,9 +52,8 @@ namespace scfa::remote::wire
     BitWriter& writer
   );
   /**
-   * The same, reading only the chunks of `chunkCells` cells (a multiple of 64) whose byte in
-   * `changed` is set, and clearing them: the sim sets them where it may have changed a cell
-   * (`moho::CIntelGrid::ChangedChunks`). `readAll` reads every chunk (a `seen` just reset).
+   * The same, reading only the chunks of `chunkCells` cells (a multiple of 64) whose byte in `changed` is set, and
+   * clearing them: the sim sets them where it may have changed a cell (`moho::CIntelGrid::ChangedChunks`).
    */
   void EncodeGridDeltaInPlace(
     std::uint32_t width,

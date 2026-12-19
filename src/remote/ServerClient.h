@@ -11,7 +11,8 @@
 #include "moho/net/CClientBase.h"
 #include "moho/net/ECmdStreamOp.h"
 
-// Engine addition, server mode (plan WP3.1, WP3.3): one player's seat on the game server.
+// Added in our engine implementation, server mode (plan WP3.1, WP3.3): one player's seat on the game
+// server.
 //
 // A lockstep game waits for every player's beats. A seat can't make the sim wait: each beat the
 // server issues is queued on every seat at once, whatever its player has sent, so a slow or lost
@@ -80,8 +81,7 @@ namespace scfa::remote
 
     /**
      * Plan WP15.4 (#200): whether its player may still pause. The server keeps each seat's pause budget (the sim's own
-     * is unlimited, so replays need nothing new) and closes this at 0; `ReceiveCommand` then refuses
-     * `CMDST_RequestPause`.
+     * is unlimited, so replays need nothing new) and closes this at 0.
      */
     void SetPauseAllowed(
       const bool allowed
@@ -91,8 +91,8 @@ namespace scfa::remote
     }
 
     /**
-     * Issue #196: while a recovered game catches up on its old replay (server/RecoveryFeed.h), its player's own
-     * commands are refused: the beats being played are the recorded game's.
+     * Issue #196: while a game catches up on its old replay (server/RecoveryFeed.h), its player's own commands are
+     * refused: the beats being played are the recorded game's.
      */
     void SetHoldLive(
       const bool hold

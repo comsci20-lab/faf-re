@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #542): this computer's details for the lobby's unique_id on Windows (FafUid.h), read from
-// WMI's root\cimv2 the way FAF's faf-uid reads them: per property the first instance whose value is a string (a
-// 32-bit number as its low 16 bits in decimal, as faf-uid prints it), else "invalid"; the screen as a system-DPI-aware
-// program sees the primary monitor.
+// Added in our engine implementation (issue #542): this computer's details for the lobby's unique_id on Windows
+// (FafUid.h), read from WMI's root\cimv2 the way FAF's faf-uid reads them: per property the first instance whose value
+// is a string (a 32-bit number as its low 16 bits in decimal, as faf-uid prints it), else "invalid"; the screen as a
+// system-DPI-aware program sees the primary monitor.
 
 #include "online/FafUid.h"
 

@@ -13,7 +13,7 @@
 
 #include "imgui.h"
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "moho/misc/CVirtualFileSystem.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/ScrActivation.h"
@@ -70,13 +70,6 @@ namespace
   }
 } // namespace
 
-/**
- * Address: 0x004BC110 (FUN_004BC110, Moho::ScrDebugWindow::ScrDebugWindow)
- *
- * The binary built a menu bar, a toolbar of eight BMP tools (/coderes/engine/dbg_tool_*.bmp) with
- * the find box, two splitters, a wxGenericDirCtrl of the game folder's *.lua files and a notebook
- * holding the call stack, locals and globals, and an accelerator table; Draw lays out the same.
- */
 moho::ScrDebugWindow::ScrDebugWindow()
   : platform::tools::ToolWindow("Debugger", 1024, 768)
   , mThreadId(0)
@@ -145,9 +138,6 @@ moho::ScrDebugWindow::ScrDebugWindow()
 
 moho::ScrDebugWindow::~ScrDebugWindow() = default;
 
-/**
- * Address: 0x004BEBE0 (FUN_004BEBE0)
- */
 bool moho::ScrDebugWindow::OpenFile(
   const fa::string& fileName
 )
@@ -173,9 +163,6 @@ void moho::ScrDebugWindow::PostPause(
   mPendingPauses.emplace_back(sourceName, sourceLine);
 }
 
-/**
- * Address: 0x004BECF0 (FUN_004BECF0)
- */
 void moho::ScrDebugWindow::OnScriptPause(
   const fa::string& sourceName,
   const int sourceLine
@@ -211,9 +198,6 @@ void moho::ScrDebugWindow::OnScriptPause(
   Raise();
 }
 
-/**
- * Address: 0x004BF120 (FUN_004BF120)
- */
 void moho::ScrDebugWindow::OnCloseFile()
 {
   const fa::string fileName = mSourceCtrl->GetCurrentFileName();
@@ -223,9 +207,6 @@ void moho::ScrDebugWindow::OnCloseFile()
   USER_SavePreferences();
 }
 
-/**
- * Address: 0x004BF220 (FUN_004BF220)
- */
 void moho::ScrDebugWindow::OnCloseAllFiles()
 {
   fa::string fileName = mSourceCtrl->GetCurrentFileName();
@@ -238,29 +219,17 @@ void moho::ScrDebugWindow::OnCloseAllFiles()
   }
 }
 
-/**
- * Address: 0x004BF3F0 (FUN_004BF3F0)
- */
 void moho::ScrDebugWindow::OnReloadAll()
 {
   mSourceCtrl->ReloadAll();
 }
 
-/**
- * Address: 0x004BF400 (FUN_004BF400)
- *
- * The binary ran the modal ScrGotoDialog (0x004BB730: "Goto", a number box, Goto and Cancel, its
- * position kept in Windows.Debug.Goto.x/y); a popup inside the window asks for the line here.
- */
 void moho::ScrDebugWindow::OnGotoLine()
 {
   mGotoText.fill('\0');
   mOpenGoto = true;
 }
 
-/**
- * Address: 0x004BF4C0 (FUN_004BF4C0)
- */
 void moho::ScrDebugWindow::OnFind()
 {
   mFindString = mFindText.data();
@@ -269,9 +238,6 @@ void moho::ScrDebugWindow::OnFind()
   }
 }
 
-/**
- * Address: 0x004BF5B0 (FUN_004BF5B0)
- */
 void moho::ScrDebugWindow::OnFindNext()
 {
   if (!mFindString.empty()) {
@@ -279,9 +245,6 @@ void moho::ScrDebugWindow::OnFindNext()
   }
 }
 
-/**
- * Address: 0x004BF5F0 (FUN_004BF5F0)
- */
 void moho::ScrDebugWindow::OnFindPrevious()
 {
   if (!mFindString.empty()) {
@@ -289,9 +252,6 @@ void moho::ScrDebugWindow::OnFindPrevious()
   }
 }
 
-/**
- * Address: 0x004BF630 (FUN_004BF630)
- */
 void moho::ScrDebugWindow::OnStep()
 {
   mSourceCtrl->ClearCursor();
@@ -302,9 +262,6 @@ void moho::ScrDebugWindow::OnStep()
   }
 }
 
-/**
- * Address: 0x004BF690 (FUN_004BF690)
- */
 void moho::ScrDebugWindow::OnResume()
 {
   mSourceCtrl->ClearCursor();
@@ -315,36 +272,24 @@ void moho::ScrDebugWindow::OnResume()
   }
 }
 
-/**
- * Address: 0x004BF6F0 (FUN_004BF6F0)
- */
 void moho::ScrDebugWindow::OnEnableBreakpoints()
 {
   mSourceCtrl->EnableBreakpoints(true);
   SCR_EnableAllBreakpoints(true);
 }
 
-/**
- * Address: 0x004BF710 (FUN_004BF710)
- */
 void moho::ScrDebugWindow::OnDisableBreakpoints()
 {
   mSourceCtrl->EnableBreakpoints(false);
   SCR_EnableAllBreakpoints(false);
 }
 
-/**
- * Address: 0x004BF730 (FUN_004BF730)
- */
 void moho::ScrDebugWindow::OnClearBreakpoints()
 {
   mSourceCtrl->RemoveAllBreakpoints();
   SCR_RemoveAllBreakpoints();
 }
 
-/**
- * Address: 0x004BF750 (FUN_004BF750)
- */
 void moho::ScrDebugWindow::OnCallStackSelected(
   const int index
 )
@@ -363,9 +308,6 @@ void moho::ScrDebugWindow::OnCallStackSelected(
   }
 }
 
-/**
- * Address: 0x004BF840 (FUN_004BF840)
- */
 void moho::ScrDebugWindow::OnSourceFileActivated(
   const std::string& diskPath
 )
@@ -376,18 +318,12 @@ void moho::ScrDebugWindow::OnSourceFileActivated(
   OpenFile(mountedPath);
 }
 
-/**
- * Address: 0x004C0100 (FUN_004C0100)
- */
 void moho::ScrDebugWindow::OnCloseRequested()
 {
   SCR_DestroyDebugWindow();
 }
 
 /**
- * Address: 0x004BFEC0 (FUN_004BFEC0, OnMove) and 0x004BFFE0 (FUN_004BFFE0, OnSize)
- *
- * What it does:
  * Stores the window's position in Windows.Debug.x/y and its size in Windows.Debug.width/height
  * when they change.
  */
@@ -602,7 +538,6 @@ void moho::ScrDebugWindow::DrawGotoPopup()
     mGotoText.size(),
     ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue
   );
-  // Address: 0x004BBFD0 (OnOK) and 0x004BBFF0 (GetLine, atoi of the box's text).
   if (ImGui::Button("Goto") || entered) {
     mSourceCtrl->GotoLine(std::atoi(mGotoText.data()));
     ImGui::CloseCurrentPopup();
@@ -614,8 +549,6 @@ void moho::ScrDebugWindow::DrawGotoPopup()
   ImGui::EndPopup();
 }
 
-// The binary's accelerator table (0x004BC110): Ctrl+F4 close, Ctrl+G goto, F5 resume, F10 step,
-// Ctrl+Shift+F9 clear breakpoints, F3 and Shift+F3 find next and previous, Ctrl+R reload all.
 void moho::ScrDebugWindow::HandleShortcuts()
 {
   const ImGuiIO& io = ImGui::GetIO();
@@ -672,7 +605,6 @@ void moho::ScrDebugWindow::Draw()
     }
     ImGui::EndChild();
     ImGui::SameLine(0.0f, 0.0f);
-    // Address: 0x004BF960 (FUN_004BF960, OnVerticalSashChanged)
     if (Sash("##vsash", true, mVerticalSash, area.x)) {
       prefs->SetInteger("Windows.Debug.Sash.vertical", static_cast<int>(mVerticalSash));
     }
@@ -684,12 +616,11 @@ void moho::ScrDebugWindow::Draw()
   }
   ImGui::EndChild();
 
-  // Address: 0x004BFA00 (FUN_004BFA00, OnHorizontalSashChanged)
   if (Sash("##hsash", false, mHorizontalSash, area.y)) {
     prefs->SetInteger("Windows.Debug.Sash.horizontal", static_cast<int>(mHorizontalSash));
   }
 
-  // The watch notebook (NB_BOTTOM in the binary): Stack, Locals, Globals.
+  // The watch notebook: Stack, Locals, Globals.
   if (ImGui::BeginTabBar("##watch")) {
     if (ImGui::BeginTabItem("Stack")) {
       constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersV |
@@ -716,7 +647,6 @@ void moho::ScrDebugWindow::Draw()
           ImGui::TableSetColumnIndex(2);
           ImGui::TextUnformatted(entry.line.c_str());
         }
-        // Address: 0x004BFAA0 (FUN_004BFAA0, OnCallStackColumnResized)
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
           bool resized = false;
           for (int column = 0; column < 3; ++column) {
@@ -740,7 +670,6 @@ void moho::ScrDebugWindow::Draw()
     }
     int widths[3] = {};
     if (ImGui::BeginTabItem("Locals")) {
-      // Address: 0x004BFC00 (FUN_004BFC00, OnLocalsColumnResized)
       if (mLocals->Draw("##locals", widths)) {
         prefs->SetInteger("Windows.Debug.Watch.Local.name", widths[0]);
         prefs->SetInteger("Windows.Debug.Watch.Local.type", widths[1]);
@@ -749,7 +678,6 @@ void moho::ScrDebugWindow::Draw()
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("Globals")) {
-      // Address: 0x004BFD60 (FUN_004BFD60, OnGlobalsColumnResized)
       if (mGlobals->Draw("##globals", widths)) {
         prefs->SetInteger("Windows.Debug.Watch.Global.name", widths[0]);
         prefs->SetInteger("Windows.Debug.Watch.Global.type", widths[1]);
@@ -766,10 +694,8 @@ void moho::ScrDebugWindow::Draw()
 
 namespace
 {
-  // Engine addition (dedicated-server plan WPL.4): the window side of the script
-  // debugger, for moho/misc/ScrDebugHooks.cpp (see ScrDebugHooks.h). The bodies are
-  // what SCR_CreateDebugWindow, SCR_DestroyDebugWindow and the pause path did before
-  // the move.
+  // Added in our engine implementation (dedicated-server plan WPL.4): the window side of the script debugger, for
+  // moho/misc/ScrDebugHooks.cpp (see ScrDebugHooks.h).
   void OpenScrDebugWindow(
     moho::ScrDebugWindow*& runtimeWindow
   )

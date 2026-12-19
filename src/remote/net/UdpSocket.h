@@ -9,9 +9,9 @@
 #include <string>
 #include <string_view>
 
-// Engine addition, net channel (plan WP10.1): the UDP socket under a channel. BSD sockets on Linux,
-// Winsock on Windows, non-blocking. One socket serves a whole game, so `Wait` polls that one
-// socket; epoll would add nothing with a single descriptor.
+// Added in our engine implementation, net channel (plan WP10.1): the UDP socket under a channel. BSD sockets on
+// Linux, Winsock on Windows, non-blocking. One socket serves a whole game, so `Wait` polls that one socket; epoll
+// would add nothing with a single descriptor.
 //
 // Plan WPR.45 (issue #160): IPv4 and IPv6. An address is always 16 bytes, an IPv4 one in its IPv4-mapped form
 // (::ffff:a.b.c.d, the IPv4-mapped form of RFC 4291), which is also how a dual-stack socket reports an IPv4 peer: one
@@ -45,8 +45,7 @@ namespace scfa::remote::net
   [[nodiscard]] bool IsAnyAddress(const IpAddress& address) noexcept;
   /**
    * What an allowlist entry and a per-address handshake budget match: an IPv4 address itself; an IPv6 address's /64,
-   * the rest zeroed. An IPv6 host picks new temporary addresses in its /64 (RFC 8981), so the one FAF saw may not be
-   * the one its game comes from, and anyone with one IPv6 address has the whole /64 to send from.
+   * the rest zeroed.
    */
   [[nodiscard]] IpAddress AddressPrefix(const IpAddress& address) noexcept;
   /** a.b.c.d for IPv4; RFC 5952 text for IPv6 (lower case, the longest run of zero groups as ::). */
@@ -109,13 +108,13 @@ namespace scfa::remote::net
   /** "a.b.c.d:port" or "[ipv6]:port"; false for anything else, a port of 0 included. */
   [[nodiscard]] bool ParseEndpoint(std::string_view text, SEndpoint& out);
   /**
-   * Engine addition: what ParseEndpoint takes, or "name:port" with a DNS host name (letters, digits, '-' and '.', at
-   * most 253 characters). Checks the text only: nothing is looked up.
+   * Added in our engine implementation: what ParseEndpoint takes, or "name:port" with a DNS host name (letters,
+   * digits, '-' and '.', at most 253 characters). Checks the text only: nothing is looked up.
    */
   [[nodiscard]] bool IsEndpointText(std::string_view text);
   /**
-   * Engine addition: ParseEndpoint's endpoint, or a "name:port" looked up in the system's resolver (blocking), its
-   * first IPv4 address preferred, else its first IPv6 one. Why not, when neither.
+   * Added in our engine implementation: ParseEndpoint's endpoint, or a "name:port" looked up in the system's
+   * resolver (blocking), its first IPv4 address preferred, else its first IPv6 one. Why not, when neither.
    */
   [[nodiscard]] std::expected<SEndpoint, std::string> ResolveEndpoint(std::string_view text);
 
@@ -133,15 +132,12 @@ namespace scfa::remote::net
 
     /**
      * False when the system refused it; a full queue counts, as on any lossy path. `source`: the local address it
-     * leaves from, on a socket bound to any address (`ReceiveFrom`'s `to` for the datagram it answers); ignored
-     * otherwise, and on Windows.
+     * leaves from, on a socket bound to any address (`ReceiveFrom`'s `to` for the datagram it answers).
      */
     bool SendTo(const void* data, std::size_t size, const SEndpoint& to, const IpAddress* source = nullptr) noexcept;
     /**
-     * The size of the next datagram, moved to `out`; -1 when none is waiting. `to`: the local address it was sent
-     * to. On a socket bound to any address that is the one an answer must leave from, as a machine with several
-     * addresses otherwise answers from its default one, which the peer's NAT drops (POSIX only; elsewhere, and on a
-     * socket bound to one address, the bound address).
+     * The size of the next datagram, moved to `out`; -1 when none is waiting. `to`: the local address it was sent to.
+     * On a socket bound to any address that is the one an answer must leave from.
      */
     [[nodiscard]] int ReceiveFrom(void* out, std::size_t capacity, SEndpoint& from, IpAddress* to = nullptr) noexcept;
     /** Until a datagram is waiting, for at most `milliseconds`. */

@@ -2,22 +2,16 @@
 -- /lua/ui/help/tooltips.lua.
 --
 -- The options screen shows Tooltips['options_<key>'] when the mouse is over an option; the hook of
--- /lua/options/options.lua adds five options, so their texts go here. FAF's Lua may carry them already (issue #327,
--- FAForever/fa#7372); an entry that is there is left as FAF wrote it.
+-- /lua/options/options.lua adds five options, so their texts go here (the Graphics API's and the card's in the block
+-- below, from launcher/optionhelp.lua, with why they need a restart). FAF's Lua may carry them already (issue #327,
+-- FAForever/fa#7372); an entry that is there is left as FAF wrote it, unless the blocks after it replace it (each says
+-- why).
 
 do
     local entries = {
-        options_graphics_api = {
-            title = "<LOC OPTIONS_GRAPHICS_API_TITLE>Graphics API",
-            description = "<LOC OPTIONS_GRAPHICS_API_DESCRIPTION>The renderer the game draws with. Automatic uses the newest one this PC can start. Takes effect after a restart; if the chosen renderer cannot start, the game uses Direct3D 9.",
-        },
         options_display_monitor = {
             title = "Display",
             description = "The display the game goes full screen on, with Primary Adapter set to a resolution or to Borderless window. Automatic keeps the display the window is on. Alt+Enter switches between a window and full screen. The command line can choose too: /monitor <number>, /borderless, /position <x> <y>.",
-        },
-        options_graphics_adapter = {
-            title = "Graphics card",
-            description = "The graphics card the game draws with, for a PC with more than one (a laptop's integrated and discrete card). Automatic takes the fastest. Takes effect after a restart. The game's log names the card in use.",
         },
         options_replay_keyframe_budget = {
             title = "<LOC OPTIONS_REPLAY_KEYFRAME_BUDGET_TITLE>Replay keyframe cache (MB)",
@@ -50,7 +44,25 @@ end
 
 -- The interface scale applies without a restart and can follow the display (hook of /lua/options/options.lua): FAF's
 -- own text for UI Scale says it needs a restart, so it is replaced.
+--
+-- Added in our engine implementation (issue #729): the language now applies at once outside a match, and the options
+-- that still need a restart say why. Their help is read from launcher/optionhelp.lua in the language in use when it is
+-- shown, so FAF's options screen and the launcher both show it translated, also right after a language change.
 do
+    local function OwnHelp(key, title)
+        return setmetatable({ title = title }, {
+            __index = function(_, field)
+                if field == 'description' then
+                    local ok, help = pcall(import, '/scfa/modules/lua/ui/launcher/optionhelp.lua')
+                    return ok and help.Help(key) or nil
+                end
+            end,
+        })
+    end
+    Tooltips.options_graphics_api = OwnHelp('graphics_api', "<LOC OPTIONS_GRAPHICS_API_TITLE>Graphics API")
+    Tooltips.options_graphics_adapter = OwnHelp('graphics_adapter', "Graphics card")
+    Tooltips.options_secondary_adapter = OwnHelp('secondary_adapter', "<LOC OPTIONS_0147>Secondary Adapter")
+    Tooltips.options_selectedlanguage = OwnHelp('selectedlanguage', "<LOC OPTIONS_0007>Language selection")
     Tooltips.options_menu_scale = {
         title = "Pre-game menu scale",
         description = "Resizes the game browser, menus and lobby. Text follows this size by default.",
@@ -67,6 +79,12 @@ do
         Tooltips.options_ui_scale_auto = {
             title = "Match in-game UI to display scale",
             description = "The in-game interface follows the display scale when you move between monitors.",
+        }
+    end
+    if not Tooltips.options_windowed_menu then
+        Tooltips.options_windowed_menu = {
+            title = "Windowed Menu & Lobby",
+            description = "Automatically switches to windowed mode in the menu and lobby, restoring your Primary Adapter display mode when a match starts.",
         }
     end
 end

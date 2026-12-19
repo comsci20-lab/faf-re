@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_Ao` (AmbientOcclusionRenderer), with contact shadows and terrain shadows
 // from the heightfield (`TerrainShadowCS` bakes them once per map): screen-space ambient occlusion
@@ -46,7 +46,7 @@ cbuffer AoConstants : register(b0)
     float4 TerrainShadowSize; // terrain-shadow cells across and down, shadow map reach (0: none), unused
     row_major float4x4 ShadowMatrix; // world to the sun's clip space, terrain.fx's ShadowMatrix
     float4 ShadowParams;  // 1 when ShadowMap holds this frame's sun shadow (contact shadows only where it is sunlit), then unused
-    float4 ShadowCascades[9]; // the effects' scfa_ShadowCascades (ren_ShadowCascades, gpg/gal/effects/ShadowCascades.h)
+    float4 ShadowCascades[9]; // the effects' scfa_ShadowCascades (ren_ShadowCascades, scfa/gal/effects/ShadowCascades.h)
     float4 RayParams;     // 1 when occlusion is traced (ren_RayAo), rays per point, ray lift per unit of camera distance,
                           // how far under the traced ground a drawn ground point can lie (RayTracedShadows.h [7].y)
 };
@@ -69,7 +69,7 @@ Texture2D<float> SceneDepth : register(t6);
 Texture2D<float4> ShadowMap : register(t4);
 
 #ifdef SCFA_RAY_QUERY
-// Engine addition (ren_RayAo): the device's ray-traced scene (gpg/gal/RayTracing.h, moho/render/RayScene.h).
+// Added in our engine implementation (ren_RayAo): the device's ray-traced scene (scfa/gal/RayTracing.h, moho/render/RayScene.h).
 #ifdef __spirv__
 [[vk::binding(0, 2)]]
 #endif

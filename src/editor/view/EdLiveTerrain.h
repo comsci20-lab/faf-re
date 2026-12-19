@@ -23,9 +23,7 @@ namespace scfa::editor
 
   /**
    * Height edits made in the editor's view while a solo play runs behind it, put into the play (WPE.40): the session's
-   * rendered terrain at once (the rectangles copied in and their normals redrawn, whatever its camera sees), and the
-   * sim's own copy of the heights at the start of its next beat (`moho::gSimBeforeBeat`, on the sim's thread). The two
-   * maps are the same size (the play was loaded from this map's files); anything else is left alone.
+   * rendered terrain at once (the rectangles copied in and their normals redrawn, whatever its camera sees).
    */
   void LiveHeights(moho::CWldMap& sessionMap, const moho::CHeightField& edited, const std::vector<HeightRect>& rects);
   /** No play: what is still queued is dropped and the sim hook taken away (a next play starts from its own files). */

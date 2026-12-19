@@ -12,11 +12,12 @@
 #include "remote/net/DatagramCipher.h"
 #include "remote/net/ReliableStream.h"
 
-// Engine addition, net channel (plan §7.1, D1; WP10.2, WP10.3, WP10.6, WP10.8): one end of a
-// link to one peer. It does no I/O and reads no clock: the owner hands it each datagram that
-// arrives with the time, calls Poll() with the time to collect the datagrams to send, and
-// moves them over whatever carries them (a UDP socket for the server, the game's link for
-// peers). Every time is in microseconds on one monotonic clock of the owner's choosing.
+// Added in our engine implementation, net channel (plan §7.1, D1; WP10.2, WP10.3, WP10.6,
+// WP10.8): one end of a link to one peer. It does no I/O and reads no clock: the owner hands
+// it each datagram that arrives with the time, calls Poll() with the time to collect the
+// datagrams to send, and moves them over whatever carries them (a UDP socket for the server,
+// the game's link for peers). Every time is in microseconds on one monotonic clock of the
+// owner's choosing.
 //
 // What goes over it:
 //   - reliable messages, in order, of any size up to ChannelConfig::maxMessageSize
@@ -120,9 +121,9 @@ namespace scfa::remote::net
     std::uint32_t lossThreshold = 3;
     /**
      * Issue #529: after this many datagrams counted lost with none of them found spurious since, the reordering
-     * allowance (which each spurious loss raises) goes back to its start, as RFC 8985 6.2 does after 16 loss
-     * recoveries. Without it one reordered burst (a game's first whole view through a jittery path) raised it to its
-     * most for good, and every later loss waited for the time rule or the timeout. 0: it only grows.
+     * allowance (which each spurious loss raises) goes back to its start. Without it one reordered burst (a
+     * game's first whole view through a jittery path) raised it to its most for good, and every later loss
+     * waited for the time rule or the timeout. 0: it only grows.
      */
     std::uint32_t reorderPersist = 16;
     /**
@@ -268,11 +269,8 @@ namespace scfa::remote::net
     NetChannel& operator=(const NetChannel&) = delete;
 
     /**
-     * From now on every datagram out is sealed and every datagram in must be (WP10.6).
-     * Called once, when the handshake has made the keys; the sequence numbers go on from
-     * where they are, so no nonce repeats within this channel. The keys must be new for
-     * this channel: a reconnect makes a new channel and new keys, since a new channel
-     * starts again at sequence 1. False, changing nothing, when keys are already set.
+     * From now on every datagram out is sealed and every datagram in must be (WP10.6). Called once, when the handshake
+     * has made the keys; the sequence numbers go on from where they are, so no nonce repeats within this channel.
      */
     bool SetKeys(const ChannelKeys& keys);
 
@@ -281,9 +279,8 @@ namespace scfa::remote::net
     /** False when it does not fit one datagram, the queue is full, or the channel is closed. */
     bool SendUnreliable(const void* data, std::size_t size);
     /**
-     * An unreliable message that later datagrams repeat until one carrying it is
-     * acked (ChannelConfig::redundancy). Arrives through TakeUnreliable, at most
-     * once. False when it does not fit one datagram or the channel is closed.
+     * An unreliable message that later datagrams repeat until one carrying it is acked (ChannelConfig::redundancy).
+     * Arrives through TakeUnreliable, at most once. False when it does not fit one datagram or the channel is closed.
      */
     bool SendRedundant(const void* data, std::size_t size);
     /** The largest unreliable message one datagram carries. */

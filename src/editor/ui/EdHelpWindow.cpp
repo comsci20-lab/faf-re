@@ -12,7 +12,7 @@
 #include "editor/ui/EdThemeColors.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -25,7 +25,7 @@ namespace scfa::editor
     mShowHelp = true;
     mHelpTopic = FindHelpTopic(topic) != nullptr ? topic : std::string("view");
     mHelpFront = true;
-    gpg::Logf("editor: help: %s", mHelpTopic.c_str());
+    scfa::Logf("editor: help: %s", mHelpTopic.c_str());
   }
 
   std::string EdShell::HelpTopicUnderMouse() const
@@ -47,7 +47,7 @@ namespace scfa::editor
   {
     mTourStep = 0;
     mShowHome = false;
-    gpg::Logf("editor: tour: %zu steps", TourSteps().size());
+    scfa::Logf("editor: tour: %zu steps", TourSteps().size());
   }
 
   void EdShell::DrawHelpWindow()

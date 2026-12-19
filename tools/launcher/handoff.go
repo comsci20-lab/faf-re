@@ -100,9 +100,9 @@ func (l *Launcher) resolveLaunches() error {
 				choice = c.Contract.Adapter
 			}
 			if !strings.EqualFold(choice, "native") {
-				return fmt.Errorf("player %d runs our engine, which has no GPGNet and so can't sit behind an ICE adapter "+
-					"(adapter %q); use adapter: native for it, or launch: gpgnet for a build of ours from before the handoff",
-					uid, choice)
+				return fmt.Errorf("player %d runs our engine by a handoff, which can't sit behind an ICE adapter "+
+					"(adapter %q); use adapter: native for it, or launch: gpgnet with init_fafdevelop.lua for the legacy "+
+					"launch (docs/LEGACY_GPGNET.md)", uid, choice)
 			}
 		}
 	}

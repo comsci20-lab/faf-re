@@ -36,20 +36,13 @@ namespace moho::water
 
   /**
    * The source patch of water2.fx for the banks: declares `waterBankParams` and makes `WaterLayAlphaMaskPS` return a
-   * cleared mask alpha (wet) for every pixel it is asked about while `waterBankParams.x` is 1. It anchors on lines the
-   * other water patches leave alone, so it applies to the shipped text and to the patched text alike, and it is a
-   * no-op at run time while `waterBankParams` is all zero. A text that does not carry the anchors exactly once is left
-   * untouched.
+   * cleared mask alpha (wet) for every pixel it is asked about while `waterBankParams.x` is 1.
    */
   BankPatchResult PatchWaterBanks(std::string& source);
 
   /**
    * The source patch of water_hd.fx (the detailed water of Direct3D 12 and Vulkan) for the banks. Its soft waterline
-   * fades the surface in over the first 0.015 units of the baked depth of the water map, a texture of 2 x 2 unit
-   * blocks, so the edge of a body drawn by it was the block outline again however exact the cut-out mask was. While
-   * `waterBankParams.y` is 1 (the colour pass of a lake or a river, not the sea) the fade is left out and the edge is
-   * the mask's. It needs `waterBankParams`, which `PatchWaterBanks` declares in the text this one is appended to, and
-   * is a no-op at run time while the variable is 0. A text without the anchor exactly once is left untouched.
+   * fades the surface in over the first 0.015 units of the baked depth of the water map.
    */
   BankPatchResult PatchWaterDetailBanks(std::string& source);
 
@@ -63,15 +56,7 @@ namespace moho::water
 
   /**
    * Grows the water of the rivers and lakes of a map over the pits beside them. The map is `width` x `height` vertices;
-   * `terrain` holds their heights (world units), `body` the body of each vertex as the sim has it (0 none or the sea),
-   * and `grows[b]` says whether body `b` grows (a river or a lake with water, not a dry body). A vertex with no body
-   * whose terrain lies below the level `levelAt` gives for a neighbouring vertex's body, and is not below `seaLevel`
-   * (the sea has it), joins that body with that level, ring by ring (four-neighbour steps, so it stays connected to the
-   * water), at most `rings` rings. When two bodies reach a vertex in the same ring the lower body number gets it; of
-   * one body's levels the lowest does.
-   *
-   * The result goes to `grownBody` and `grownLevel` (`width * height` entries each, written whole): the body of a
-   * grown vertex, else 0, and its level. Returns the number of grown vertices. `body` is not changed.
+   * `terrain` holds their heights (world units), `body` the body of each vertex as the sim has it (0 none or the sea).
    */
   std::size_t GrowBanks(
     int width,

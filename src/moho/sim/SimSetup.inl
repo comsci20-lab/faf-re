@@ -3,24 +3,15 @@
 // Part of Sim.cpp, included there: Sim setup, creation and post-initialization.
 
 /**
- * Address: 0x00744060 (FUN_00744060, ?Setup@Sim@Moho@@AAEXPAVLaunchInfoNew@2@@Z)
- * Mangled: ?Setup@Sim@Moho@@AAEXPAVLaunchInfoNew@2@@Z
- *
- * IDA signature:
- * void __stdcall Moho::Sim::Setup(Moho::Sim *this, Moho::LaunchInfoNew *info);
- *
- * What it does:
- * New-game initialization pass, populating the subsystems the constructor left
- * null and running the Lua `SetupSession`/`BeginSession` callbacks around
- * `CreateArmies`/`PostInitialize`. See the class declaration for the ordered
- * list of subsystems constructed here.
+ * New-game initialization pass, populating the subsystems the constructor left null and running the Lua
+ * `SetupSession`/`BeginSession` callbacks around `CreateArmies`/`PostInitialize`.
  */
 void Sim::Setup(
   LaunchInfoNew* const info
 )
 {
   mCheatsEnabled = info->mCheatsEnabled;
-  SIM_ResetFlattenLog(); // engine addition (replay keyframes)
+  SIM_ResetFlattenLog(); // Added in our engine implementation (replay keyframes)
 
   // Disk-watcher task, staged on the disk-watcher task stage.
   (void)CTask::CreateTaskThread(new ScrDiskWatcherTask(mLuaState), &mDiskWatcherTaskStage, true);
@@ -70,36 +61,37 @@ void Sim::Setup(
     armySetup.SetInteger("ArmyIndex", static_cast<std::int32_t>(armyIndex + 1));
     armySetupObjects.push_back(armySetup);
 
-    // Engine addition: the host chose this table. An ArmyName that is not a
-    // string made GetString raise a Lua error out of sim construction; such an
-    // army is named by its slot the way FAF names armies.
+    // Added in our engine implementation: the host chose this table. An
+    // ArmyName that is not a string made GetString raise a Lua error out of sim
+    // construction; such an army is named by its slot the way FAF names armies.
     const LuaPlus::LuaObject armyNameObject = armySetup["ArmyName"];
-    const fa::string armyName = armyNameObject.IsString() ? fa::string(armyNameObject.GetString())
-                                                          : gpg::STR_Printf("ARMY_%d", static_cast<int>(armyIndex + 1));
+    const fa::string armyName = armyNameObject.IsString()
+      ? fa::string(armyNameObject.GetString())
+      : scfa::STR_Printf("ARMY_%d", static_cast<int>(armyIndex + 1));
     armySetupTable.SetObject(armyName.c_str(), armySetup);
   }
   scenarioInfo.SetObject("ArmySetup", armySetupTable);
   mLuaState->GetGlobals().SetObject("ScenarioInfo", scenarioInfo);
 
-  // Engine addition (.plans/water-levels/PLAN.md): the map's water bodies, before any script asks
-  // for a water level. Sea only unless the session has EScfaSimFix::WaterBodies on.
+  // Added in our engine implementation (.plans/water-levels/PLAN.md): the map's water bodies,
+  // before any script asks for a water level. Sea only unless the session has
+  // EScfaSimFix::WaterBodies on.
   mMapData->InstallWaterBodies(scenarioInfo);
 
-  // SetupSession() Lua callback. Only the call is guarded (runtime_error,
-  // FuncInfo 0x00F29640 try state 12, handler 0x00744414).
+  // SetupSession() Lua callback. Only the call is guarded (runtime_error).
   {
     const LuaPlus::LuaFunction<> setupSession(mLuaState->GetGlobal("SetupSession"));
     try {
       setupSession.Call();
     } catch (const fa::runtime_error& error) {
-      gpg::Warnf("Error running SetupSession in SimInit.lua: %s", error.what());
+      scfa::Warnf("Error calling SetupSession in SimInit.lua: %s", error.what());
     }
   }
 
   // Refresh heightfield bounds to the full grid.
   {
     CHeightField* const heightField = mMapData->mHeightField.get();
-    const gpg::Rect2i fullBounds{0, 0, 0x7FFFFFFF, 0x7FFFFFFF};
+    const scfa::Rect2i fullBounds{0, 0, 0x7FFFFFFF, 0x7FFFFFFF};
     heightField->UpdateBounds(fullBounds);
   }
 
@@ -114,8 +106,6 @@ void Sim::Setup(
     }
   }
 
-  // Sim resources: the binary assigns a freshly-owned control block (use_count = 1) to the member, which starts
-  // null; ~Sim releases it (FUN_007458E0, 0x0074615D).
   mSimResources.reset(new CSimResources());
 
   // Resolve ScenarioInfo.Options for the army/post-init callbacks.
@@ -155,9 +145,9 @@ void Sim::Setup(
   CreateArmies(info->mArmyLaunchInfo, armySetupObjects, scenarioInfoOptions);
 
   // Optional sound manager: only when a non-empty engine list is configured and
-  // sound is not disabled.
-  // Engine addition (plan WPL.4): the configuration is the client's, tested through
-  // sSoundEnabled (CSimSoundManager.h).
+  // sound is not disabled. Added in our engine implementation (plan WPL.4): the
+  // configuration is the client's, tested through sSoundEnabled
+  // (CSimSoundManager.h).
   if (sSimSoundsForClients || (sSoundEnabled != nullptr && sSoundEnabled())) {
     auto* const newSoundManager = new CSimSoundManager(this);
     CSimSoundManager* const previousSoundManager = mSoundManager;
@@ -178,22 +168,22 @@ void Sim::Setup(
         (void)PROP_Create(this, entry->mTransform, entry->mBlueprintPath.c_str());
       }
     }
-    gpg::Warnf(" NUM PROPS = %d", propCount);
+    scfa::Warnf(" PROPS NUM = %d", propCount);
   }
 
-  // Engine addition (dedicated-server plan WPL.18): the Lua pairs() order, for headless
-  // --lua-pairs. Off by default.
+  // Added in our engine implementation (dedicated-server plan WPL.18): the Lua pairs()
+  // order, for headless --lua-pairs. Off by default.
   if (sim_LuaPairsDumpPath != nullptr) {
     DumpLuaPairsOrder(mLuaState->m_state, sim_LuaPairsDumpPath);
   }
 
   // BeginSession() Lua callback: lookup and call are both guarded
-  // (std::exception, FuncInfo 0x00F29640 try states 22..26, handler 0x007448AA).
+  // (std::exception).
   try {
     const LuaPlus::LuaFunction<> beginSession(mLuaState->GetGlobal("BeginSession"));
     beginSession.Call();
   } catch (const std::exception& error) {
-    gpg::Warnf("BeginSession() failed: %s", error.what());
+    scfa::Warnf("BeginSession() choked: %s", error.what());
   }
 
   // Final post-initialization pass (prebuilt units, etc.).
@@ -201,19 +191,8 @@ void Sim::Setup(
 }
 
 /**
- * Address: 0x007433B0 (FUN_007433B0,
- * ?Create@Sim@Moho@@SAPAV12@ABV?$shared_ptr@ULaunchInfoBase@Moho@@@boost@@@Z)
- * Mangled: ?Create@Sim@Moho@@SAPAV12@ABV?$shared_ptr@ULaunchInfoBase@Moho@@@boost@@@Z
- *
- * IDA signature:
- * Moho::Sim *__thiscall Moho::Sim::Create(boost::shared_ptr<LaunchInfoBase> *launchInfo);
- *
- * What it does:
- * Factory entry point and coupling hub for the Sim construction chain. Allocates
- * one Sim (operator new of 0xAF8 bytes), constructs it from the launch info,
- * publishes it as the `sInstance` singleton, and dispatches to `Setup` (new
- * game) or `Load` (saved game). Throws `std::runtime_error` when the launch info
- * is neither a `LaunchInfoNew` nor a `LaunchInfoLoad`.
+ * Factory entry point and coupling hub for the Sim construction chain. Allocates one Sim,
+ * constructs it from the launch info, publishes it as the `sInstance` singleton.
  */
 Sim* Sim::Create(
   const std::shared_ptr<LaunchInfoBase>& launchInfo
@@ -221,8 +200,7 @@ Sim* Sim::Create(
 {
   LaunchInfoBase* const info = launchInfo.get();
 
-  // Allocate + placement-construct the Sim (0xAF8-byte layout). The EH unwind of
-  // this `new` expression is what references ~Sim in the binary.
+  // Allocate + placement-construct the Sim.
   Sim* const sim = new Sim(info);
   Sim::sInstance = sim;
 
@@ -236,29 +214,15 @@ Sim* Sim::Create(
     return sim;
   }
 
-  const fa::string message = gpg::STR_Printf("Unknown subclass of LaunchInfoBase: %s", typeid(*info).name());
+  const fa::string message = scfa::STR_Printf("Foreign subclass of LaunchInfoBase: %s", typeid(*info).name());
   throw std::runtime_error(message.c_str());
 }
 
-/**
- * Address: 0x007458E0 (FUN_007458E0, ??1Sim@Moho@@UAE@XZ)
- * Mangled: ??1Sim@Moho@@UAE@XZ
- *
- * IDA signature:
- * void __stdcall Moho::Sim::~Sim(Moho::Sim *this);
- *
- * What it does:
- * Reverse-construction teardown. Stops the task stages, deletes every owned
- * subsystem (formation/effect/decal/sound/entity/command DBs, occupation grid,
- * path tables, RNG, sim vars, physics constants, map, Lua state), rotates and
- * deletes retained synclog files, cancels the rules Lua export, and drains the
- * per-beat pending-ref slot lane. All container / shared_ptr / task-stage
- * members are destroyed automatically after this body runs; the singleton
- * pointer is cleared.
- */
+/** Reverse-construction teardown. Stops the task stages. */
 Sim::~Sim()
 {
-  // Engine addition (issue #216): a dump still owed is taken while the state it describes exists.
+  // Added in our engine implementation (issue #216): a dump still owed is taken while the state
+  // it describes exists.
   CDesyncRecorder::Detach(*this);
 
   lights::SimLightsOnSimDestroyed(this); // Lua dynamic lights (visual only, docs/DYNAMIC_LIGHTS.md)
@@ -301,7 +265,7 @@ Sim::~Sim()
     EntityMemoryManager::Instance().Clear();
   }
 
-  // Random stream (raw storage; no destructor in the binary).
+  // Random stream (raw storage).
   if (mRngState) {
     delete mRngState;
     mRngState = nullptr;
@@ -352,7 +316,7 @@ Sim::~Sim()
     const fa::string logFile = mDesyncLogLines.front();
     (void)mDesyncLogLines.erase(mDesyncLogLines.begin());
     if (!::DeleteFileA(logFile.c_str())) {
-      gpg::Warnf("Error deleting sim log file: %s", logFile.c_str());
+      scfa::Warnf("Error removing sim log file: %s", logFile.c_str());
     }
   }
 
@@ -363,16 +327,14 @@ Sim::~Sim()
     mLuaState = nullptr;
   }
 
-  // The sim resources' reference goes right after the Lua state (+0x8D8) and before the map data (+0x8CC), as in the
-  // binary: 0x0074615D releases the count block at +0x8D4.
+  // The sim resources' reference goes right after the Lua state and before the map data, as in the
   mSimResources.reset();
 
-  // Clear the global "current sim" singleton (before member teardown, matching
-  // the binary ordering).
+  // Clear the global "current sim" singleton (before member teardown).
   Sim::sInstance = nullptr;
 
-  // `mDeletionQueue`'s destructor (0x0074DF10, +0xA48), at its place in the
-  // member teardown order this body spells out.
+  // `mDeletionQueue`'s destructor, at its place in the member teardown
+  // order this body spells out.
   mDeletionQueue.clear_and_release();
 
   // Physics constants (raw storage).
@@ -388,26 +350,12 @@ Sim::~Sim()
   }
 
   // Remaining container / shared_ptr / task-stage / sync-filter members are
-  // destroyed by their own destructors after this body returns, matching the
-  // binary's compiler-generated member teardown pass.
+  // destroyed by their own destructors after this body returns.
 }
 
 /**
- * Address: 0x00746310 (FUN_00746310,
- * ?CreateArmies@Sim@Moho@@QAEXABV?$vector@UArmyLaunchInfo@Moho@@V?$allocator@UArmyLaunchInfo@Moho@@@std@@@std@@ABV?$vector@VLuaObject@LuaPlus@@V?$allocator@VLuaObject@LuaPlus@@@std@@@4@ABVLuaObject@LuaPlus@@@Z)
- *
- * IDA signature:
- * void __stdcall Moho::Sim::CreateArmies(Sim *this,
- *                                        std::vector<ArmyLaunchInfo> const *launchInfo,
- *                                        std::vector<LuaObject> const *armySetupObjects,
- *                                        LuaObject const *scenarioInfoOptions);
- *
- * What it does:
- * Resizes `mArmiesList` to the number of scenario army-launch entries, allocates
- * one `CArmyImpl` per slot via `AllocateScenarioArmy`, then fires the Lua
- * `OnCreateArmyBrain(armyIndex+1, brain, armyName, playerName)` callback per
- * army with a `try/Warnf` guard. The focus-army flag passed into the allocator
- * is true when the iteration index equals `mSyncFilter.focusArmy`.
+ * Resizes `mArmiesList` to the number of scenario army-launch entries, allocates one `CArmyImpl` per slot via
+ * `AllocateScenarioArmy`.
  */
 void Sim::CreateArmies(
   const fa::vector<ArmyLaunchInfo>& launchInfo,
@@ -442,18 +390,14 @@ void Sim::CreateArmies(
         army->mConstDat.mPlayerName.c_str()
       );
     } catch (const std::exception& ex) {
-      gpg::Warnf("Error running OnCreateArmyBrain: %s", ex.what());
+      scfa::Warnf("Error calling OnCreateArmyBrain: %s", ex.what());
     }
   }
 }
 
 /**
- * Address: 0x007464D0 (FUN_007464D0, ?PostInitialize@Sim@Moho@@QAEXABVLuaObject@LuaPlus@@@Z)
- *
- * What it does:
- * Checks launch option `PrebuiltUnits`; when enabled (`"On"`), calls the
- * global Lua function `InitializePrebuiltUnits` once for each non-civilian
- * army using the army name string.
+ * Checks launch option `PrebuiltUnits`; when enabled (`"On"`), calls the global Lua function `InitializePrebuiltUnits`
+ * once for each non-civilian army using the army name string.
  */
 void Sim::PostInitialize(
   const LuaPlus::LuaObject& launchOptions
@@ -479,15 +423,12 @@ void Sim::PostInitialize(
     try {
       initializePrebuiltUnits(army->mConstDat.mArmyName.c_str());
     } catch (const std::exception& ex) {
-      gpg::Warnf("Error running InitializePrebuiltUnits: %s", ex.what());
+      scfa::Warnf("Error calling InitializePrebuiltUnits: %s", ex.what());
     }
   }
 }
 
 /**
- * Address: 0x00545A40 (FUN_00545A40, ?GetResources@Sim@Moho@@QBEPBVISimResources@2@XZ)
- *
- * What it does:
  * Returns the currently bound simulation resources interface lane.
  */
 const ISimResources* Sim::GetResources() const
@@ -495,9 +436,6 @@ const ISimResources* Sim::GetResources() const
   return mSimResources.get();
 }
 
-/**
- * Address: 0x00746720 (FUN_00746720, ?GetDebugCanvas@Sim@Moho@@QAEPAVCDebugCanvas@2@XZ)
- */
 CDebugCanvas* Sim::GetDebugCanvas()
 {
   if (!mDebugCanvas1) {
@@ -507,9 +445,6 @@ CDebugCanvas* Sim::GetDebugCanvas()
 }
 
 /**
- * Address: 0x007467F0 (FUN_007467F0, ?RegisterEntitySet@Sim@Moho@@QAEXPAVEntitySetBase@2@@Z)
- *
- * What it does:
  * Unlinks one entity-set node from its current ring and inserts it into the
  * sim EntityDB registered-set list.
  */
@@ -525,9 +460,6 @@ void Sim::RegisterEntitySet(
 }
 
 /*
- * Address: 0x00751220 (FUN_00751220, boost::shared_ptr_SParticleBuffer::operator=)
- *
- * What it does:
  * Rebinds one `shared_ptr<SParticleBuffer>` from a raw pointer and releases
  * prior ownership.
  *

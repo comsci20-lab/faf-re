@@ -17,13 +17,7 @@ namespace scfa::editor
     float maxWaterDepth = 0.0f;
   };
 
-  /**
-   * One byte a cell ((width - 1) x (height - 1) cells between the samples): 1 where the footprint can stand, as
-   * STIMap::OccupancyCapsOfFootprintAt (0x00564DF0) decides from the heights and the sea: water and sub out when the
-   * water over the cell's highest corner is shallower than MinWaterDepth; land and seabed out when the water over its
-   * lowest corner is deeper than MaxWaterDepth, or when an edge of the cell rises more than MaxSlope. Without a sea
-   * the level is -10000. The terrain types' own blocking is not counted.
-   */
+  /** One byte a cell ((width - 1) x (height - 1) cells between the samples): 1 where the footprint can stand. */
   std::vector<std::uint8_t> PassableCells(
     const std::uint16_t* heights,
     int width,

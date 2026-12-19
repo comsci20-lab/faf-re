@@ -58,8 +58,7 @@ namespace scfa::editor
     void SetEnabledFile(const std::filesystem::path& file);
     /**
      * Looks for editor mods in a mods folder and runs the turned-on ones. With an enabled file, under a start-up trial
-     * (Studio's): the mods about to run are noted, EndTrial takes the note away once the editor is up; a note left from
-     * the last start turns its mods off (TrialOff). A mod seen for the first time starts turned on.
+     * (Studio's): the mods about to run are noted, EndTrial takes the note away once the editor is up.
      */
     void Scan(const std::filesystem::path& mods);
     void EndTrial();

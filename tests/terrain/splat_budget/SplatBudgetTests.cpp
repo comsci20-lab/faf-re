@@ -8,7 +8,7 @@
 #include <limits>
 #include <thread>
 
-#include "gpg/core/containers/FastVector.h"
+#include "scfa/core/containers/FastVector.h"
 #include "moho/terrain/SplatBudget.h"
 #include "moho/terrain/splat/CWldSplat.h"
 
@@ -32,12 +32,12 @@ namespace
 
   template <std::size_t N>
   void AppendQuad(
-    gpg::core::FastVectorN<Vertex, N>& vertices,
+    scfa::core::FastVectorN<Vertex, N>& vertices,
     std::size_t id,
     float uv = 0.25f
   )
   {
-    // WildMagic default constructors need not initialize their floats.
+    // Value-initialized, so every field not set below is zero.
     Vertex vertex{};
     vertex.mPosition.x = static_cast<float>(id);
     vertex.mPosition.y = vertex.mPosition.z = 0.0f;
@@ -51,7 +51,7 @@ namespace
 
   template <std::size_t N>
   void CheckPrefix(
-    const gpg::core::FastVectorN<Vertex, N>& vertices,
+    const scfa::core::FastVectorN<Vertex, N>& vertices,
     float uv = 0.25f
   )
   {
@@ -67,7 +67,7 @@ namespace
   void CheckBudgets()
   {
     const ScopedBackoff isolate;
-    gpg::core::FastVectorN<Vertex, N> vertices;
+    scfa::core::FastVectorN<Vertex, N> vertices;
     const auto* inlineData = vertices.Data();
     constexpr std::size_t inlineQuads = N / 4;
     const std::size_t caps[] = {inlineQuads - 1, N, N * 5 / 2, N * 5};
@@ -119,9 +119,8 @@ namespace
     }
   }
 
-  // The collectors restart an atlas walk by clearing output, not by preparing a
-  // new view or releasing its storage. Exercise that storage/budget contract at
-  // every growth boundary; this is not a call to UpdateRenderContext itself.
+  // The collectors restart an atlas walk by clearing output, not by preparing a new view or releasing its storage.
+  // Exercise that storage/budget contract at every growth boundary; this is not a call to UpdateRenderContext itself.
   template <std::size_t N>
   void CheckAtlasRestartStorage()
   {
@@ -142,7 +141,7 @@ namespace
           continue;
         }
         SCOPED_TRACE(::testing::Message() << "inline=" << N << ", tier=" << tier << ", prefix=" << beforeRestart);
-        gpg::core::FastVectorN<Vertex, N> vertices;
+        scfa::core::FastVectorN<Vertex, N> vertices;
         auto budget = moho::PrepareSplatOutput(vertices, tier);
         for (std::size_t quad = 0; quad < beforeRestart; ++quad) {
           if (quad >= budget.available) {
@@ -179,7 +178,7 @@ namespace
   void CheckBackoffAfterRestart()
   {
     const ScopedBackoff isolate;
-    gpg::core::FastVectorN<Vertex, N> vertices;
+    scfa::core::FastVectorN<Vertex, N> vertices;
     auto budget = moho::PrepareSplatOutput(vertices, 3);
     ASSERT_TRUE(moho::TryGrowSplatOutput(vertices, budget));
     const auto retainedQuads = budget.available;
@@ -214,7 +213,7 @@ namespace
   void CheckSparseOutputGrowth()
   {
     const ScopedBackoff isolate;
-    gpg::core::FastVectorN<Vertex, N> vertices;
+    scfa::core::FastVectorN<Vertex, N> vertices;
     auto budget = moho::PrepareSplatOutput(vertices, 1);
     // Atlas skips count toward the collectors' candidate cap without appending
     // vertices. At the first candidate growth boundary output can be sparse.
@@ -322,7 +321,7 @@ TEST(
   auto& state = moho::splat_detail::Backoff();
   state.Failed(123456);
   for (const int tier : {0, -1, 4, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()}) {
-    gpg::core::FastVectorN<Vertex, 1000> vertices;
+    scfa::core::FastVectorN<Vertex, 1000> vertices;
     const auto* inlineStorage = vertices.Data();
     auto budget = moho::PrepareSplatOutput(vertices, tier);
     EXPECT_FALSE(moho::TryGrowSplatOutput(vertices, budget));
@@ -338,7 +337,7 @@ TEST(
 )
 {
   const ScopedBackoff isolate;
-  gpg::core::FastVectorN<Vertex, 1000> vertices;
+  scfa::core::FastVectorN<Vertex, 1000> vertices;
   int preference = 1;
   auto budget = moho::PrepareSplatOutput(vertices, preference);
   preference = 0;
@@ -357,8 +356,8 @@ TEST(
 )
 {
   const ScopedBackoff isolate;
-  gpg::core::FastVectorN<Vertex, 10000> high;
-  gpg::core::FastVectorN<Vertex, 1000> low;
+  scfa::core::FastVectorN<Vertex, 10000> high;
+  scfa::core::FastVectorN<Vertex, 1000> low;
   auto highBudget = moho::PrepareSplatOutput(high, 1);
   auto lowBudget = moho::PrepareSplatOutput(low, 1);
   auto& state = moho::splat_detail::Backoff();

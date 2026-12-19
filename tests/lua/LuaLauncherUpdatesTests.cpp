@@ -38,6 +38,8 @@ namespace
             return { GetVersion = function() return '3840' end }
           elseif path == '/scfa/modules/lua/ui/launcher/battle.lua' then
             return battle
+          elseif path == '/scfa/modules/lua/ui/launcher/theme.lua' then
+            return { Clicks = function(text) return text end }
           end
           return {}
         end
@@ -255,6 +257,36 @@ namespace
     // The launcher made again after a match.
     Run("updates = Create(launcher) updates:Offer(Signed('2026.11.018')) updates:PollStaging()");
     EXPECT_EQ(Str("return updates.staging"), "2026.11.017");
+  }
+
+  // An app that installs others needs a right for it, which a phone's installer warns of: the browser has it.
+  TEST_F(
+    LuaLauncherUpdates,
+    APhoneGetsTheReleasesAppInTheBrowser
+  )
+  {
+    Run(R"(
+      running = '2026.11.016'
+      system = { canInstall = false, why = 'releases have no package for this system', app = '-android-arm64.apk' }
+      updates = Create(launcher)
+      release = Signed('2026.11.017')
+      release.html_url = 'the page'
+      updates:Offer(release))");
+    EXPECT_EQ(Num("return table.getn(started)"), 0.0);
+    EXPECT_EQ(Str("return notes[1]"), "Update available: 2026.11.017");
+    EXPECT_EQ(Str("return updates:DownloadAddress(release)"), "the page");
+    Run(
+      R"(
+      table.insert(release.assets, { name = 'scfa-engine-2026.11.017-linux-x64.tar.gz', browser_download_url = 'no' })
+      table.insert(release.assets, { name = 'scfa-engine-2026.11.017-android-arm64.apk', browser_download_url = 'the app' }))"
+    );
+    EXPECT_EQ(Str("return updates:DownloadAddress(release)"), "the app");
+    // A computer's player gets the page, with the setup on it.
+    Run(
+      "system = { canInstall = false, why = 'this is a development build' } updates = Create(launcher) "
+      "updates:Offer(release)"
+    );
+    EXPECT_EQ(Str("return updates:DownloadAddress(release)"), "the page");
   }
 
   // FAF's GetVersion writes a log line on every call, and the launcher's status bar asks for the version on every
@@ -921,9 +953,11 @@ namespace
     Run(R"(
       function GetDisplayScale() return 1 end
       function FafOnline_DesktopNotice() end
-      function import(path) return { OnMenuChosen = menuChanged } end
       function menuChanged() end
-      options = { ui = { items = { { key = 'ui_scale', custom = { states = {} } } } } }
+      function import(path)
+        return path == '/scfa/modules/lua/ui/uiscale.lua' and { Steps = { 1, 2, 2.5 } } or { OnMenuChosen = menuChanged }
+      end
+      options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } } }
     )");
     for (const char* file : {"/../../../../lua/options/options.lua", "/optionspage.lua"}) {
       std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + file, std::ios::binary);
@@ -964,7 +998,48 @@ namespace
     EXPECT_TRUE(Bool("return menu.scfa_menu_toasts.default and menu.scfa_menu_desktop.default"));
     EXPECT_TRUE(Bool("return menu.scfa_discord_status.default and menu.scfa_discord_join.default"));
     EXPECT_TRUE(Bool("return menu.scfa_steam_status ~= nil and menu.scfa_steam_overlay ~= nil"));
+    // The pre-game sizes go to Menu Settings, the in-game UI scale stays under Interface.
+    EXPECT_TRUE(Bool("return menu.menu_scale ~= nil and menu.menu_text_scale ~= nil and menu.ui_scale == nil"));
+    // Each has the steps a touch screen adds to the 200 % it ends at, once.
+    Run(R"(
+      function Largest(item)
+        local states = item.custom.states
+        return states[table.getn(states) - 1].key .. ' ' .. states[table.getn(states)].text
+      end
+    )");
+    EXPECT_EQ(Str("return Largest(view.ui.items[1])"), "2 250%");
+    EXPECT_EQ(Str("return Largest(menu.menu_scale)"), "2 250%");
+    EXPECT_EQ(Str("return Largest(menu.menu_text_scale)"), "2 250%");
+    EXPECT_TRUE(Bool("return view.menu.items[1].type == 'header' and view.menu.items[2].key == 'menu_scale'"));
     EXPECT_TRUE(Bool("return menu.scfa_menu_battle and menu.scfa_auto_update and menu.scfa_reduce_motion ~= nil"));
+  }
+
+  // A phone's browser gets the releases: "Update automatically" would do nothing there.
+  TEST_F(
+    LuaLauncherFiles,
+    APhoneHasNoOptionToUpdateByItself
+  )
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../../../../lua/options/options.lua", std::ios::binary);
+    ASSERT_TRUE(in.good());
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    Run(R"(
+      function GetDisplayScale() return 1 end
+      function import() return { Steps = { 1, 2 } } end
+      function Has(key)
+        for _, item in options.ui.items do
+          if item.key == key then return true end
+        end
+        return false
+      end
+    )");
+    for (const bool phone : {false, true}) {
+      Run("options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } } }");
+      Run(std::string("function ScfaUpdate_System() return { app = ") + (phone ? "'.apk'" : "nil") + " } end");
+      Run(source);
+      EXPECT_EQ(Bool("return Has('scfa_auto_update')"), !phone);
+      EXPECT_TRUE(Bool("return Has('scfa_menu_battle') and Has('scfa_steam_status')"));
+    }
   }
 
   TEST_F(

@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/audio/ISoundManager.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::ISoundManagerTypeInfo;
 
-  /**
-   * Address: 0x00C01470 (FUN_00C01470, atexit destructor of the TypeInfo object)
-   */
   [[nodiscard]] TypeInfo& GetISoundManagerTypeInfo() noexcept
   {
     static TypeInfo sInstance;
@@ -25,42 +22,27 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00760A90 (FUN_00760A90, Moho::ISoundManagerTypeInfo::ISoundManagerTypeInfo)
-   */
   ISoundManagerTypeInfo::ISoundManagerTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(ISoundManager), this);
+    scfa::PreRegisterRType(typeid(ISoundManager), this);
   }
 
-  /**
-   * Address: 0x00760B20 (FUN_00760B20, Moho::ISoundManagerTypeInfo::dtr)
-   */
   ISoundManagerTypeInfo::~ISoundManagerTypeInfo() = default;
 
-  /**
-   * Address: 0x00760B10 (FUN_00760B10, Moho::ISoundManagerTypeInfo::GetName)
-   */
   const char* ISoundManagerTypeInfo::GetName() const
   {
     return "ISoundManager";
   }
 
-  /**
-   * Address: 0x00760AF0 (FUN_00760AF0, Moho::ISoundManagerTypeInfo::Init)
-   */
   void ISoundManagerTypeInfo::Init()
   {
     size_ = sizeof(ISoundManager);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
   /**
-   * Address: 0x00BDC4A0 (FUN_00BDC4A0, register_ISoundManagerTypeInfo)
-   *
-   * What it does:
    * Forces ISoundManagerTypeInfo startup construction and installs process-exit
    * cleanup.
    */
@@ -84,8 +66,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_ISoundManagerTypeInfo_7eadb0,
   moho::register_ISoundManagerTypeInfo
 )

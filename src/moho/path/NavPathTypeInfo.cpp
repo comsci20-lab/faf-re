@@ -6,7 +6,7 @@
 #include <typeinfo>
 
 #include "moho/ai/IAiNavigator.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 // NavPath registration is emitted into the earliest C++ initializer segment
 // (binary __xc_a) so the descriptor is preregistered before default-segment
@@ -14,50 +14,34 @@
 namespace moho
 {
   /**
-   * Address: 0x00763050 (FUN_00763050, sub_763050 construct-and-preregister worker)
-   * Ctor body ICF-folded with 0x00401460 (Moho::BVIntSetTypeInfo::BVIntSetTypeInfo)
-   *
-   * What it does:
    * Constructs the descriptor and preregisters it for `SNavPath` RTTI lookup.
    */
   NavPathTypeInfo::NavPathTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(SNavPath), this);
+    scfa::PreRegisterRType(typeid(SNavPath), this);
   }
 
-  /**
-   * Address: 0x007630E0 (FUN_007630E0, scalar deleting dtor lane)
-   */
   NavPathTypeInfo::~NavPathTypeInfo() = default;
 
-  /**
-   * Address: 0x007630D0 (FUN_007630D0, Moho::NavPathTypeInfo::GetName)
-   */
   const char* NavPathTypeInfo::GetName() const
   {
     return "NavPath";
   }
 
   /**
-   * Address: 0x007630B0 (FUN_007630B0, Moho::NavPathTypeInfo::Init)
-   *
-   * What it does:
    * Sets NavPath size metadata and finalizes reflection setup.
    */
   void NavPathTypeInfo::Init()
   {
     size_ = sizeof(SNavPath);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 } // namespace moho
 
 namespace
 {
-  /**
-   * Address: 0x00C01710 (FUN_00C01710, atexit destructor of the NavPathTypeInfo object)
-   */
   [[nodiscard]] moho::NavPathTypeInfo* AcquireNavPathTypeInfo()
   {
     static moho::NavPathTypeInfo sInstance;
@@ -78,9 +62,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00BDC670 (FUN_00BDC670, register_NavPathTypeInfo)
-   *
-   * What it does:
    * Constructs the startup `NavPathTypeInfo` object, which preregisters it.
    */
   void register_NavPathTypeInfo()
@@ -90,8 +71,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_NavPathTypeInfo_10f919,
   moho::register_NavPathTypeInfo
 )

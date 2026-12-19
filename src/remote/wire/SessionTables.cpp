@@ -8,7 +8,7 @@
 #include <string>
 #include <unordered_map>
 
-// Engine addition, server mode: see SessionTables.h.
+// Added in our engine implementation, server mode: see SessionTables.h.
 
 namespace scfa::remote::wire
 {

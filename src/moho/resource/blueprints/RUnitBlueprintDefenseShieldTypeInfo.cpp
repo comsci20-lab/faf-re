@@ -7,7 +7,7 @@
 #include <typeinfo>
 
 #include "moho/resource/blueprints/RUnitBlueprint.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -32,39 +32,27 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x005217D0 (FUN_005217D0, Moho::RUnitBlueprintDefenseShieldTypeInfo::RUnitBlueprintDefenseShieldTypeInfo)
-   */
   RUnitBlueprintDefenseShieldTypeInfo::RUnitBlueprintDefenseShieldTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RUnitBlueprintDefenseShield), this);
+    scfa::PreRegisterRType(typeid(RUnitBlueprintDefenseShield), this);
   }
 
-  /**
-   * Address: 0x00BF3500 (FUN_00BF3500, scalar deleting destructor thunk)
-   */
   RUnitBlueprintDefenseShieldTypeInfo::~RUnitBlueprintDefenseShieldTypeInfo() = default;
 
-  /**
-   * Address: 0x00521890 (FUN_00521890)
-   */
   const char* RUnitBlueprintDefenseShieldTypeInfo::GetName() const
   {
     return "RUnitBlueprintDefenseShield";
   }
 
   /**
-   * Address: 0x00521830 (FUN_00521830)
-   *
-   * What it does:
    * Sets `RUnitBlueprintDefenseShield` size and publishes shield field
    * metadata.
    */
   void RUnitBlueprintDefenseShieldTypeInfo::Init()
   {
     size_ = sizeof(RUnitBlueprintDefenseShield);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddField<float>("ShieldSize", offsetof(RUnitBlueprintDefenseShield, ShieldSize), 3, "Shield diameter");
     AddField<float>(
       "RegenAssistMult", offsetof(RUnitBlueprintDefenseShield, RegenAssistMult), 3, "Regen assist multiplier"
@@ -72,9 +60,6 @@ namespace moho
     Finish();
   }
 
-  /**
-   * Address: 0x00BC8B50 (FUN_00BC8B50, register_RUnitBlueprintDefenseShieldTypeInfo)
-   */
   void register_RUnitBlueprintDefenseShieldTypeInfo()
   {
     (void)AcquireRUnitBlueprintDefenseShieldTypeInfo();
@@ -82,8 +67,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_RUnitBlueprintDefenseShieldTypeInfo_bf2b10,
   moho::register_RUnitBlueprintDefenseShieldTypeInfo
 )

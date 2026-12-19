@@ -7,11 +7,12 @@
 #include <cstdlib>
 #include <iterator>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/Backdrop.h"
 #include "moho/render/RenderFeatures.h"
+#include "platform/Power.h"
 
 namespace moho
 {
@@ -23,6 +24,8 @@ namespace moho
     // The levels of the Options entry, frames per second; index 0 is off.
     constexpr float kLevelFps[] = {0.0f, 30.0f, 60.0f, 90.0f, 120.0f, 144.0f, 165.0f, 200.0f, 240.0f};
     constexpr int kLevelCount = static_cast<int>(std::size(kLevelFps));
+    // The most in a phone's game mode "battery saver".
+    constexpr float kBatterySaverFps = 30.0f;
 
     TConVar<int> gTConVar_ren_FpsLimit(
       "ren_FpsLimit",
@@ -93,7 +96,7 @@ namespace moho
       char* end = nullptr;
       const double value = std::strtod(args[0].c_str(), &end);
       if (end == args[0].c_str() || !std::isfinite(value) || value < 0.0) {
-        gpg::Warnf(
+        scfa::Warnf(
           "/maxfps %s is not a number of frames per second; the frame rate limit stays as it was", args[0].c_str()
         );
         return;
@@ -110,6 +113,10 @@ namespace moho
       limit = std::min(ren_MaxFps, 10000.0f);
     } else {
       limit = kLevelFps[std::clamp(ren_FpsLimit, 0, kLevelCount - 1)];
+    }
+    // The player told the phone to save its battery in this game: over any setting here.
+    if (platform::power::SavesBattery()) {
+      limit = limit > 0.0f ? std::min(limit, kBatterySaverFps) : kBatterySaverFps;
     }
     // The launcher over its battle (ren_Backdrop): fewer frames of a picture nobody plays.
     return REN_BackdropFrameLimit(limit);

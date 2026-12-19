@@ -8,7 +8,7 @@
 namespace moho
 {
   /**
-   * Engine addition, not in the binary: what the simulation tells the client's water of what lands in it (a shell, a
+   * Added in our engine implementation: what the simulation tells the client's water of what lands in it (a shell, a
    * bomb, a torpedo, a hull going down, a wreck that falls into the sea). Render only: nothing the water does reaches
    * the simulation back, so the sim runs the same with the events on, off, and in headless (which never switches them
    * on and does nothing here).

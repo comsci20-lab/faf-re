@@ -4,14 +4,13 @@
 
 // MMX intrinsics for x64 builds.
 //
-// The Sofdec movie code keeps the binary's MMX instruction sequences as
-// intrinsics. MSVC declares the __m64 type on x64 but none of its operations
-// (they are guarded by _M_IX86 in <mmintrin.h>/<xmmintrin.h>), so these are
-// exact portable versions of the ones that code uses, following the
-// instruction definitions: per-lane wraparound or saturation, shift counts
-// past the lane width giving zero (logical) or a sign fill (arithmetic), and
-// rounding averages. Nothing here is compiled on x86, where the real
-// intrinsics are used.
+// MSVC declares the __m64 type on x64 but none of its operations (they are
+// guarded by _M_IX86 in <mmintrin.h>/<xmmintrin.h>), so these are exact
+// portable versions of the ones that code uses, following the instruction
+// definitions: per-lane wraparound or saturation, shift counts past the lane
+// width giving zero (logical) or a sign fill (arithmetic), and rounding
+// averages. Nothing here is compiled on x86, where the real intrinsics are
+// used.
 
 #if SCFA_ARCH_X64
 

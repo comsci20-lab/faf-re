@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary: GPU-instanced selection brackets
+// Added in our engine implementation: GPU-instanced selection brackets
 // (`ren_GpuSelectBrackets`).
 //
 // `RenUI` draws every selected entity's four bracket tiles as four
@@ -22,10 +22,10 @@
 #include "moho/render/GpuArrayStream.h"
 #include "moho/render/SelectionBracketShader.h"
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class GpuProgram;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -44,10 +44,8 @@ namespace moho
     [[nodiscard]] bool IsActive();
 
     /**
-     * Main thread: draws `instances` with `texture` through `batcher`'s atlas,
-     * matrices and alpha multiplier, tinted `color` (ARGB), for the view
-     * `viewKey`. Returns false, having drawn nothing, when the texture cannot go
-     * into the atlas; the caller then draws through the batcher.
+     * Main thread: draws `instances` with `texture` through `batcher`'s atlas, matrices and alpha multiplier, tinted
+     * `color` (ARGB), for the view `viewKey`.
      */
     [[nodiscard]] bool Draw(
       CD3DPrimBatcher& batcher,
@@ -70,7 +68,7 @@ namespace moho
     bool mInitialized = false;
     bool mSupported = false;
     std::uint64_t mDraws = 0U;
-    std::shared_ptr<gpg::gal::GpuProgram> mProgram;
+    std::shared_ptr<scfa::gal::GpuProgram> mProgram;
     std::vector<ViewStream> mStreams;
   };
 } // namespace moho

@@ -2,99 +2,54 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/containers/Vector.h"
 #include "moho/serialization/SBlackListInfo.h"
 
-namespace gpg
+namespace scfa
 {
   template <class T>
   class RVectorType;
 
   /**
-   * Address family:
-   * - 0x006DDF70 / 0x00BFE860 / 0x00BD8BB0
-   * - 0x006DB5D0 / 0x006DB670 / 0x006DB690 / 0x006DB720
-   * - 0x006DB730 / 0x006DB760 / 0x006DB790
-   *
-   * What it is:
    * Reflection/indexing adapter for `fa::vector<moho::SBlackListInfo>`.
    */
   template <>
-  class RVectorType<moho::SBlackListInfo> final : public gpg::RType, public gpg::RIndexed
+  class RVectorType<moho::SBlackListInfo> final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x006DE0A0 (FUN_006DE0A0, gpg::RVectorType_SBlackListInfo::dtr)
-     */
     ~RVectorType() override;
 
-    /**
-     * Address: 0x006DB5D0 (FUN_006DB5D0, gpg::RVectorType_SBlackListInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x006DB690 (FUN_006DB690, gpg::RVectorType_SBlackListInfo::GetLexical)
-     */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
-    /**
-     * Address: 0x006DB720 (FUN_006DB720, gpg::RVectorType_SBlackListInfo::IsIndexed)
-     */
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
-    /**
-     * Address: 0x006DB670 (FUN_006DB670, gpg::RVectorType_SBlackListInfo::Init)
-     */
     void Init() override;
 
-    /**
-     * Address: 0x006DB790 (FUN_006DB790, gpg::RVectorType_SBlackListInfo::SubscriptIndex)
-     */
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
 
-    /**
-     * Address: 0x006DB730 (FUN_006DB730, gpg::RVectorType_SBlackListInfo::GetCount)
-     */
     size_t GetCount(void* obj) const override;
 
-    /**
-     * Address: 0x006DB760 (FUN_006DB760, gpg::RVectorType_SBlackListInfo::SetCount)
-     */
     void SetCount(void* obj, int count) const override;
   };
 
-  SCFA_LAYOUT_ASSERT(
-    sizeof(RVectorType<moho::SBlackListInfo>) == 0x68,
-    "RVectorType<SBlackListInfo> size must be 0x68"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(fa::vector<moho::SBlackListInfo>) == 0x10, "fa::vector<SBlackListInfo> size must be 0x10");
-
   /**
-   * Address: 0x006DE830 (FUN_006DE830, gpg::RRef_SBlackListInfo)
-   *
-   * What it does:
    * Creates a typed `RRef` lane for one `SBlackListInfo` object pointer.
    */
-  gpg::RRef* RRef_SBlackListInfo(gpg::RRef* outRef, moho::SBlackListInfo* value);
+  scfa::RRef* RRef_SBlackListInfo(scfa::RRef* outRef, moho::SBlackListInfo* value);
 
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
   /**
-   * Address: 0x006DDF70 (FUN_006DDF70, sub_6DDF70)
-   *
-   * What it does:
    * Constructs/preregisters RTTI for `vector<SBlackListInfo>`.
    */
-  [[nodiscard]] gpg::RType* register_SBlackListInfoVectorType_00();
+  [[nodiscard]] scfa::RType* register_SBlackListInfoVectorType_00();
 
   /**
-   * Address: 0x00BD8BB0 (FUN_00BD8BB0, sub_BD8BB0)
-   *
-   * What it does:
    * Registers `vector<SBlackListInfo>` reflection.
    */
   void register_SBlackListInfoVectorType();

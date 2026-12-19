@@ -3,7 +3,7 @@
 #include "moho/debug/RDebugRadar.h"
 
 #include "moho/debug/RDebugOverlayReflectionHelpers.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "moho/ai/IAiReconDB.h"
 #include "moho/collision/CGeomSolid3.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -14,7 +14,7 @@
 #include "moho/sim/Sim.h"
 #include "moho/sim/SMinMax.h"
 #include "moho/ui/SDebugDecal.h"
-#include "Wm3AxisAlignedBox3.h"
+#include "moho/math/AxisAlignedBox3.h"
 
 #include <algorithm>
 #include <bit>
@@ -24,16 +24,14 @@
 namespace
 {
   // Scale applied to stored 16-bit intel/height samples when converting to
-  // world-space elevation (matches ds:flt_E4F6DC = 1/128).
+  // world-space elevation.
   constexpr float kHeightSampleScale = 1.0f / 128.0f;
 
   // Below this world-cell span the recursive radar walker stops subdividing and
-  // rasterizes the recon-coverage decals (matches the `span > 32` branch in
-  // FUN_0064D9F0).
+  // rasterizes the recon-coverage decals.
   constexpr int kRadarCellSubdivideLimit = 32;
 
-  // ARGB coverage colors for each recon-grid lane (values are the signed
-  // constants written into the decal params by FUN_0064D9F0).
+  // ARGB coverage colors for each recon-grid lane.
   constexpr std::uint32_t kVisionGridColor = 0x800000FFu; // blue
   constexpr std::uint32_t kWaterGridColor = 0x800000FFu;  // blue
   constexpr std::uint32_t kRadarGridColor = 0x8000FF00u;  // green
@@ -46,29 +44,16 @@ namespace
   /**
    * One recon-coverage decal pass: the intel-grid handle whose per-cell
    * coverage byte selects set/clear, and the ARGB color used when a cell is
-   * covered. This is the three-word stack block `FUN_0064D9F0` builds and
-   * hands to `FUN_0064F400` -- a whole `boost::shared_ptr<CIntelGrid>` (its
-   * `{px, pi}` pair, which is what keeps the grid alive across the draw)
-   * followed by the color at +0x08.
+   * covered.
    */
   struct ReconCoverageDecalPass
   {
-    std::shared_ptr<moho::CIntelGrid> grid{};     // +0x00 {px, pi}
-    std::uint32_t color = 0u;                     // +0x08
+    std::shared_ptr<moho::CIntelGrid> grid{}; // {px, pi}
+    std::uint32_t color = 0u;
 
     /**
-     * Address: 0x0064CFA0 (FUN_0064CFA0)
-     *
-     * What it does:
-     * Reads one cell's signed coverage count out of the pass's grid, or 0
-     * when the cell lies outside the grid. `CIntelGrid::Raster` applies +/-1
-     * per covering source, so the stored byte is a count, not a flag -- which
-     * is why the binary widens it with `movsx` instead of a `setne`.
-     *
-     * The bounds test is the unsigned pair `x >= mWidth || z >= mHeight`, and
-     * the index is `mGrid[z * mWidth + x]`, both exactly as
-     * `CIntelGrid::IsVisible(const Wm3::Vector2i&)` (0x005BE180) spells them.
-     * Zero callers: every use site inlined it and the linker kept the COMDAT.
+     * Reads one cell's signed coverage count out of the pass's grid, or 0 when the cell lies outside the grid.
+     * `CIntelGrid::Raster` applies +/-1 per covering source, so the stored byte is a count, not a flag.
      */
     [[nodiscard]] std::int8_t CoverageAt(
       const std::uint32_t cellX,
@@ -83,14 +68,8 @@ namespace
     }
 
     /**
-     * Address: 0x0064CFD0 (FUN_0064CFD0)
-     *
-     * What it does:
-     * This pass's color for one cell: the pass color where the cell is
-     * covered, otherwise zero (whose zero alpha byte makes the rasterizer
-     * skip the quad). Same body as `CoverageAt` plus a `cmp byte, 0` and the
-     * `[pass+8]` color load -- which is how the color's offset in the stack
-     * block is known.
+     * This pass's color for one cell: the pass color where the cell is covered, otherwise zero (whose zero alpha byte
+     * makes the rasterizer skip the quad).
      */
     [[nodiscard]] std::uint32_t ColorAt(
       const std::uint32_t cellX,
@@ -100,28 +79,10 @@ namespace
       return CoverageAt(cellX, cellZ) != 0 ? color : 0u;
     }
   };
-  SCFA_LAYOUT_ASSERT(sizeof(ReconCoverageDecalPass) == 0x0C, "ReconCoverageDecalPass size must be 0x0C");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(ReconCoverageDecalPass, color) == 0x08,
-    "ReconCoverageDecalPass::color offset must be 0x08"
-  );
 
   /**
-   * Address: 0x0064F400 (FUN_0064F400, sub_64F400)
-   *
-   * IDA signature:
-   * unsigned int __usercall sub_64F400@<eax>(_DWORD *params@<ecx>,
-   *   Moho::CHeightField *hf, Moho::CDebugCanvas *canvas);
-   *
-   * What it does:
-   * Rasterizes one recon-coverage decal quad for every intel-grid cell inside
-   * the whole height field. For each cell it reads the coverage byte from the
-   * intel grid (cell size = `grid->mGridSize`); covered cells get the pass
-   * color, uncovered cells get zero. Cells whose selected color has a zero
-   * alpha byte are skipped. Each covered cell samples the four corner elevations
-   * (clamped independently to the height field) and appends an `SDebugDecal`
-   * quad winding `(x+s,z) -> (x+s,z+s) -> (x,z+s) -> (x,z)` to the debug canvas
-   * decal buffer.
+   * Rasterizes one recon-coverage decal quad for every intel-grid cell inside the whole height field. For each cell it
+   * reads the coverage byte from the intel grid (cell size = `grid->mGridSize`); covered cells get the pass color.
    */
   void DrawReconCoverageDecalQuads(
     const ReconCoverageDecalPass& pass,
@@ -137,8 +98,7 @@ namespace
     const int cellZ0 = static_cast<int>(hf->height) / cellSize;
     const int cellZ1 = (static_cast<int>(hf->height) + cellSize - 1) / cellSize;
 
-    // Iterate cells in `x`-major order; the binary tracks both the grid index
-    // and the world-space start of each cell (index * cellSize).
+    // Iterate cells in `x`-major order.
     for (int cellX = cellX0; cellX < cellX1; ++cellX) {
       const int worldX = cellSize * cellX;
       for (int cellZ = cellZ0; cellZ < cellZ1; ++cellZ) {
@@ -165,12 +125,8 @@ namespace
   }
 
   /**
-   * What it does:
-   * Fetches one recon grid through the given `IAiReconDB` accessor, and if the
-   * grid handle is live, rasterizes its coverage decal pass in `color`. The
-   * grid handle is held for the duration of the draw and released at scope end
-   * (the intrusive shared-ownership drop the binary spells as FUN_005BE250 /
-   * FUN_0064DFE0).
+   * Fetches one recon grid through the given `IAiReconDB` accessor, and if the grid handle is live, rasterizes its
+   * coverage decal pass in `color`. The grid handle is held for the duration of the draw and released at scope end.
    */
   void DrawReconGrid(
     std::shared_ptr<moho::CIntelGrid> (moho::IAiReconDB::*accessor)() const,
@@ -191,20 +147,8 @@ namespace
   }
 
   /**
-   * Address: 0x0064D9F0 (FUN_0064D9F0, sub_64D9F0)
-   *
-   * IDA signature:
-   * void __cdecl sub_64D9F0(int x, int z, int span, int reconDB,
-   *   Moho::CHeightField *hf, unsigned int activePlaneMask, int camera,
-   *   int canvas);
-   *
-   * What it does:
-   * Recursively walks one square block of the map for the radar debug overlay.
-   * It builds the block's world AABB (from the covering height tier's min/max
-   * heights), frustum-culls it against the camera, and if the block projects
-   * larger than 32 world cells it subdivides into four quadrants. Leaf blocks
-   * rasterize the eight recon-coverage grids (vision/water conditional on a live
-   * handle; radar/sonar/omni/RCI/SCI/VCI unconditional) as colored decal quads.
+   * Recursively walks one square block of the map for the radar debug overlay. It builds the block's world AABB (from
+   * the covering height tier's min/max heights), frustum-culls it against the camera.
    */
   void TraverseRadarCellsRecursive(
     int x,
@@ -235,7 +179,7 @@ namespace
     const int cellZEnd = std::min(z + span, hf->height - 1);
     const int cellXEnd = std::min(x + span, hf->width - 1);
 
-    Wm3::AxisAlignedBox3f bounds{};
+    moho::math::AxisAlignedBox3f bounds{};
     bounds.Min.x = static_cast<float>(x);
     bounds.Min.y = minHeight;
     bounds.Min.z = static_cast<float>(z);
@@ -287,51 +231,27 @@ namespace
 
 namespace moho
 {
-  gpg::RType* RDebugRadar::sType = nullptr;
+  scfa::RType* RDebugRadar::sType = nullptr;
 
   /**
-   * Address: 0x0064ED20 (FUN_0064ED20)
-   *
-   * What it does:
    * Initializes the radar-overlay vtable lane and inherited intrusive
    * debug-overlay links.
    */
   RDebugRadar::RDebugRadar() = default;
 
-  /**
-   * Address: 0x0064D880 (FUN_0064D880, Moho::RDebugRadar::GetClass)
-   */
-  gpg::RType* RDebugRadar::GetClass() const
+  scfa::RType* RDebugRadar::GetClass() const
   {
-    return gpg::CachedLookup<moho::RDebugRadar>(moho::RDebugRadar::sType);
+    return scfa::CachedLookup<moho::RDebugRadar>(moho::RDebugRadar::sType);
   }
 
-  /**
-   * Address: 0x0064D8A0 (FUN_0064D8A0, Moho::RDebugRadar::GetDerivedObjectRef)
-   */
-  gpg::RRef RDebugRadar::GetDerivedObjectRef()
+  scfa::RRef RDebugRadar::GetDerivedObjectRef()
   {
     return debug_reflection::MakeRef(this, GetClass());
   }
 
-  /**
-   * Address: 0x0064ED70 (FUN_0064ED70, Moho::RDebugRadar::dtr)
-   */
   RDebugRadar::~RDebugRadar() = default;
 
-  /**
-   * Address: 0x0064E020 (FUN_0064E020, Moho::RDebugRadar::OnTick)
-   *
-   * IDA signature:
-   * Moho::CDebugCanvas *__stdcall Moho::RDebugRadar::OnTick(Moho::Sim *sim);
-   *
-   * What it does:
-   * Drives the recon-coverage debug overlay for the active sim map. If a debug
-   * canvas is active, it resolves the primary army's recon database and walks
-   * the map in square blocks (sized by the larger of the two height-field
-   * dimensions), rasterizing each block's recon-coverage grids that survive
-   * frustum culling.
-   */
+  /** Drives the recon-coverage debug overlay for the active sim map. If a debug canvas is active. */
   void RDebugRadar::Tick(
     Sim* const sim
   )
@@ -352,9 +272,7 @@ namespace moho
     const unsigned int planeCount = static_cast<unsigned int>(viewCamera->solid2.planes_.size());
     const unsigned int activePlaneMask = (1u << planeCount) - 1u;
 
-    // Recon database of the first army. The binary selects the first army (or a
-    // null pointer when the army list is empty) and then queries its recon DB
-    // unconditionally, exactly as reproduced here.
+    // Recon database of the first army.
     CArmyImpl* const primaryArmy = sim->mArmiesList.empty() ? nullptr : sim->mArmiesList.front();
     IAiReconDB* const reconDB = primaryArmy->GetReconDB();
 

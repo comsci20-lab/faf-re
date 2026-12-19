@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP1): the map editor's FAF sign-in (src/editor/doc/EdFafApi.cpp before
-// WP1), moved here: same requests, same order, same texts; the server addresses and names come from FafEndpoints.
+// Added in our engine implementation (in-game launcher plan, WP1): the map editor's FAF sign-in
+// (src/editor/doc/EdFafApi.cpp before WP1), moved here: same requests, same order, same texts; the server
+// addresses and names come from FafEndpoints.
 
 #include "online/FafAuth.h"
 

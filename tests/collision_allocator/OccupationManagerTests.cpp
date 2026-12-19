@@ -246,10 +246,7 @@ namespace
 
   /**
    * A grid shape as the game has it: the `CollisionShape<Entity>` base of an entity. The grid reads the army of a shape
-   * in the unit buckets through its owner (`EntityOccupationManager::UnitArmyBit`), so a bare `CollisionShapeBase`
-   * there reads past its own allocation. The entity has no sim, so no army, which the grid treats as an army of its
-   * own. Its storage is plain memory: `Entity::operator new` takes the entity slab or pool, which only a running sim
-   * sets up.
+   * in the unit buckets through its owner (`EntityOccupationManager::UnitArmyBit`).
    */
   GridShapePtr MakeGridShape(
     moho::EntityOccupationManager& manager,
@@ -264,9 +261,7 @@ namespace
 
   /**
    * sim_GatherOccupiedCells (64-bit builds): a gather that visits only the occupied cells returns the same shapes in
-   * the same order as the walk over every cell, for every family mix, with rects that cross the map's edge, after
-   * shapes moved and went away. The bits match the bucket heads throughout, and a rebuild from the heads (a keyframe
-   * load) gives the same bits. On x86 the switch has no effect.
+   * the same order as the walk over every cell, for every family mix, with rects that cross the map's edge.
    */
   void CheckOccupiedGather(
     const std::uint32_t worldWidth,
@@ -340,8 +335,8 @@ namespace
             flags |= pick(0, 1) != 0 ? family : 0u;
           }
         }
-        gpg::core::FastVectorN<moho::CollisionShapeBase*, 20> walked;
-        gpg::core::FastVectorN<moho::CollisionShapeBase*, 20> skipped;
+        scfa::core::FastVectorN<moho::CollisionShapeBase*, 20> walked;
+        scfa::core::FastVectorN<moho::CollisionShapeBase*, 20> skipped;
         moho::sim_GatherOccupiedCells = false;
         const int walkedCount = manager.GatherUnmarkedUnitsInRect(walked, rect, static_cast<moho::EEntityType>(flags));
         moho::sim_GatherOccupiedCells = true;
@@ -442,9 +437,9 @@ namespace
       rect.mStartZ = static_cast<std::uint16_t>(pick(0, cellsZ - 1));
       rect.mWidth = static_cast<std::uint16_t>(pick(1, 60));
       rect.mHeight = static_cast<std::uint16_t>(pick(1, 60));
-      gpg::core::FastVectorN<moho::CollisionShapeBase*, 20> full;
-      gpg::core::FastVectorN<moho::CollisionShapeBase*, 20> units;
-      gpg::core::FastVectorN<moho::CollisionShapeBase*, 20> props;
+      scfa::core::FastVectorN<moho::CollisionShapeBase*, 20> full;
+      scfa::core::FastVectorN<moho::CollisionShapeBase*, 20> units;
+      scfa::core::FastVectorN<moho::CollisionShapeBase*, 20> props;
       const int fullCount = manager.GatherUnmarkedUnitsInRect(
         full, rect, static_cast<moho::EEntityType>(moho::ENTITYTYPE_Unit | moho::ENTITYTYPE_Prop)
       );
@@ -507,9 +502,6 @@ namespace
 #endif
 
 #if defined(SCFA_OCCUPATION_DELETE_TRACE)
-  // Retail allocates the three bucket arrays (0x004FCD60/82/A4) and every node
-  // block (0x004FCEA5) with operator new[] (0x00A82130) and frees all four in
-  // the destructor with operator delete[] (0x00A82542, 0x004FCE15..0x004FCE4C).
   TEST(
     OccupationManagerDeallocation,
     EveryArrayAllocationUsesArrayDelete

@@ -40,14 +40,14 @@ namespace
       const moho::EntId entityId,
       const moho::RUnitBlueprint* const blueprint,
       LuaPlus::LuaState* const luaState,
-      const Wm3::Vec3f& position,
+      const moho::math::Vector3f& position,
       const bool mobile
     )
       : mEntityId(entityId)
       , mBlueprint(blueprint)
       , mLuaState(luaState)
       , mPosition(position)
-      , mTransform(position, Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f))
+      , mTransform(position, moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f))
       , mMobile(mobile)
     {}
 
@@ -71,7 +71,7 @@ namespace
     {
       return mEntityId;
     }
-    Wm3::Vec3f const& GetPosition() const override
+    moho::math::Vector3f const& GetPosition() const override
     {
       return mPosition;
     }
@@ -128,28 +128,28 @@ namespace
       return mAttributes;
     }
     moho::StatItem* GetStat(
-      gpg::StrArg,
+      scfa::StrArg,
       std::string const&
     ) override
     {
       return nullptr;
     }
     moho::StatItem* GetStat(
-      gpg::StrArg,
+      scfa::StrArg,
       float const&
     ) override
     {
       return nullptr;
     }
     moho::StatItem* GetStat(
-      gpg::StrArg,
+      scfa::StrArg,
       int const&
     ) override
     {
       return nullptr;
     }
     moho::StatItem* GetStat(
-      gpg::StrArg
+      scfa::StrArg
     ) override
     {
       return nullptr;
@@ -158,7 +158,7 @@ namespace
     moho::EntId mEntityId{};
     const moho::RUnitBlueprint* mBlueprint{nullptr};
     LuaPlus::LuaState* mLuaState{nullptr};
-    Wm3::Vec3f mPosition{};
+    moho::math::Vector3f mPosition{};
     moho::VTransform mTransform{};
     moho::UnitAttributes mAttributes{};
     bool mMobile{true};
@@ -193,10 +193,10 @@ TEST(
   airBp.mFootprint.mSizeZ = 2;
 
   NonZeroOffsetIUnitStub groundStub(
-    static_cast<moho::EntId>(0x1001u), &groundBp, &state, Wm3::Vec3f{10.0f, 0.0f, 20.0f}, true
+    static_cast<moho::EntId>(0x1001u), &groundBp, &state, moho::math::Vector3f{10.0f, 0.0f, 20.0f}, true
   );
   NonZeroOffsetIUnitStub airStub(
-    static_cast<moho::EntId>(0x1002u), &airBp, &state, Wm3::Vec3f{14.0f, 5.0f, 22.0f}, true
+    static_cast<moho::EntId>(0x1002u), &airBp, &state, moho::math::Vector3f{14.0f, 5.0f, 22.0f}, true
   );
 
   moho::IUnit* const groundIUnit = &groundStub;
@@ -204,9 +204,9 @@ TEST(
   ASSERT_NE(static_cast<const void*>(groundIUnit), static_cast<const void*>(&groundStub));
 
   std::unique_ptr<moho::CFormationInstance> formation(moho::CFormationInstance::Create(nullptr, &state, [] {
-    gpg::fastvector_n<moho::WeakPtr<moho::IUnit>, 4> emptyUnits{};
+    scfa::fastvector_n<moho::WeakPtr<moho::IUnit>, 4> emptyUnits{};
     return emptyUnits;
-  }(), "TestFormation", moho::SCoordsVec2{30.0f, 40.0f}, Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f)));
+  }(), "TestFormation", moho::SCoordsVec2{30.0f, 40.0f}, moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f)));
   ASSERT_NE(formation, nullptr);
   formation->mCommandType = moho::EUnitCommandType::UNITCOMMAND_FormMove;
 
@@ -232,10 +232,10 @@ TEST(
   moho::SCoordsVec2 offsetPos{};
   formation->GetOffsetPosition(&offsetPos, groundIUnit, nullptr);
 
-  Wm3::Vec3f targetPos{};
+  moho::math::Vector3f targetPos{};
   formation->GetTargetPosition(&targetPos, groundIUnit, nullptr);
 
-  Wm3::Vec3f forwardVec{};
+  moho::math::Vector3f forwardVec{};
   formation->GetForwardVector(&forwardVec, groundIUnit);
 
   EXPECT_TRUE(formation->IsInFormation(groundIUnit));
@@ -269,18 +269,23 @@ TEST(
   groundBp.mFootprint.mSizeZ = 1;
 
   NonZeroOffsetIUnitStub first(
-    static_cast<moho::EntId>(0x2001u), &groundBp, &state, Wm3::Vec3f{10.0f, 0.0f, 20.0f}, true
+    static_cast<moho::EntId>(0x2001u), &groundBp, &state, moho::math::Vector3f{10.0f, 0.0f, 20.0f}, true
   );
   NonZeroOffsetIUnitStub second(
-    static_cast<moho::EntId>(0x2002u), &groundBp, &state, Wm3::Vec3f{12.0f, 0.0f, 20.0f}, true
+    static_cast<moho::EntId>(0x2002u), &groundBp, &state, moho::math::Vector3f{12.0f, 0.0f, 20.0f}, true
   );
 
-  gpg::fastvector_n<moho::WeakPtr<moho::IUnit>, 4> units{};
+  scfa::fastvector_n<moho::WeakPtr<moho::IUnit>, 4> units{};
   units.push_back(moho::WeakPtr<moho::IUnit>(&first));
   units.push_back(moho::WeakPtr<moho::IUnit>(&second));
   std::unique_ptr<moho::IFormationInstance> formation(
     moho::CFormationInstance::Create(
-      nullptr, &state, units, "TestFormation", moho::SCoordsVec2{30.0f, 40.0f}, Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f)
+      nullptr,
+      &state,
+      units,
+      "TestFormation",
+      moho::SCoordsVec2{30.0f, 40.0f},
+      moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f)
     )
   );
   ASSERT_NE(formation, nullptr);
@@ -289,7 +294,7 @@ TEST(
   moho::SCoordsVec2 pos{};
   for (int frame = 0; frame < 4; ++frame) {
     const float angle = 0.3f * static_cast<float>(frame + 1);
-    formation->SetOrientation(Wm3::Quatf(std::cos(angle), 0.0f, std::sin(angle), 0.0f));
+    formation->SetOrientation(moho::math::Quaternionf(std::cos(angle), 0.0f, std::sin(angle), 0.0f));
     formation->SetScale(1.0f + 0.25f * static_cast<float>(frame));
     EXPECT_TRUE(formation->Contains(&first, true));
     formation->GetFormationPosition(&pos, &first, nullptr);
@@ -299,7 +304,7 @@ TEST(
 
   // A unit that dies during the drag is dropped by the next rebuild.
   second.mDead = true;
-  formation->SetOrientation(Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f));
+  formation->SetOrientation(moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f));
   formation->GetFormationPosition(&pos, &first, nullptr);
   EXPECT_EQ(formation->UnitCount(), 1);
   EXPECT_FALSE(formation->Contains(&second, true));
@@ -349,14 +354,14 @@ TEST(
     const bool saved = moho::sim_FormationIndex;
     moho::sim_FormationIndex = indexed;
     std::vector<std::unique_ptr<NonZeroOffsetIUnitStub>> stubs;
-    gpg::fastvector_n<moho::WeakPtr<moho::IUnit>, 4> units{};
+    scfa::fastvector_n<moho::WeakPtr<moho::IUnit>, 4> units{};
     for (int i = 0; i < 41; ++i) {
       stubs.push_back(
         std::make_unique<NonZeroOffsetIUnitStub>(
           static_cast<moho::EntId>(0x3000 + i),
           &groundBp,
           &state,
-          Wm3::Vec3f{10.0f + static_cast<float>(i), 0.0f, 20.0f},
+          moho::math::Vector3f{10.0f + static_cast<float>(i), 0.0f, 20.0f},
           true
         )
       );
@@ -366,7 +371,12 @@ TEST(
     }
     std::unique_ptr<moho::CFormationInstance> formation(
       moho::CFormationInstance::Create(
-        nullptr, &state, units, "TestFormation", moho::SCoordsVec2{30.0f, 40.0f}, Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f)
+        nullptr,
+        &state,
+        units,
+        "TestFormation",
+        moho::SCoordsVec2{30.0f, 40.0f},
+        moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f)
       )
     );
     std::vector<int> answers;

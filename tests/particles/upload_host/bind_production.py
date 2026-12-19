@@ -104,23 +104,10 @@ args.output.parent.mkdir(parents=True, exist_ok=True)
 args.output.write_text(''.join(chunks), encoding='utf-8')
 header_paths = ['src/moho/misc/CountedObject.h', 'src/legacy/containers/String.h',
                 'src/legacy/containers/String.cpp',
-                'src/legacy/containers/Vector.h', 'src/legacy/containers/Layout.h',
-                'src/gpg/gal/GpuDriven.h', 'src/platform/LayoutAsserts.h']
-# Hash the real WildMagic header closure, with repository-relative identities.
-wm = root / 'dependencies/WildMagic3p8/Foundation'
-wm_paths = {path.name: path for path in wm.rglob('*') if path.is_file()}
-wm_seen = set()
-wm_pending = ['Wm3Vector3.h']
-while wm_pending:
-    name = wm_pending.pop()
-    if name in wm_seen:
-        continue
-    path = wm_paths[name]
-    wm_seen.add(name)
-    header_paths.append('dependencies/WildMagic3p8/Foundation/' + path.relative_to(wm).as_posix())
-    for include in re.findall(r'^\s*#\s*include\s*"([^"]+)"', path.read_text(), re.MULTILINE):
-        if include in wm_paths:
-            wm_pending.append(include)
+                'src/legacy/containers/Vector.h', 'src/scfa/gal/GpuDriven.h']
+# Hash the vector header closure the particle payload uses, with repository-relative identities.
+header_paths += ['src/moho/math/Vector3.h', 'src/moho/math/Scalar.h', 'src/moho/math/Simd.h',
+                 'src/platform/PlatformDefines.h']
 manifest = {'kind': 'source-bound host tests; fake graphics, not engine or GPU execution', 'append_hook':args.inject_append,
             'definitions': records,
             'included_headers': {p: sha((root / p).read_bytes()) for p in header_paths},

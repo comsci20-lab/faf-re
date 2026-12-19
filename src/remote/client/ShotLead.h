@@ -6,23 +6,23 @@
 #include <cstdint>
 #include <span>
 
-#include "Wm3Vector3.h"
+#include "moho/math/Vector3.h"
 
 namespace scfa::remote::client
 {
   /** A led own unit this tick: its place in the data, and how far the screen shows it from there. */
   struct SLedOffset
   {
-    Wm3::Vec3f dataPos{};
-    Wm3::Vec3f offset{};
+    moho::math::Vector3f dataPos{};
+    moho::math::Vector3f offset{};
   };
 
   /**
-   * Engine addition (docs/CLIENT_SERVER.md "Own units on the client"): where an own shot is drawn while its unit is
-   * led. A shot is made where the server has the unit that fired it, beats behind where the screen shows that unit, so
-   * it would leave from behind the muzzle drawn. A new shot takes the lead of the led own unit nearest to where it
-   * appeared (the one that fired it), and the lead fades over a fade time: the shot leaves the drawn muzzle and is on
-   * its real path, and at its real target, from then on.
+   * Added in our engine implementation (docs/CLIENT_SERVER.md "Own units on the client"): where an own shot is drawn
+   * while its unit is led. A shot is made where the server has the unit that fired it, beats behind where the screen
+   * shows that unit, so it would leave from behind the muzzle drawn. A new shot takes the lead of the led own unit
+   * nearest to where it appeared (the one that fired it), and the lead fades over a fade time: the shot leaves the
+   * drawn muzzle and is on its real path, and at its real target, from then on.
    */
   class CShotLead
   {
@@ -32,14 +32,14 @@ namespace scfa::remote::client
 
     /** The shot appeared at `at`: takes the lead of the nearest led unit. Returns whether one was near. */
     bool Start(
-      const Wm3::Vec3f& at,
+      const moho::math::Vector3f& at,
       const std::span<const SLedOffset> units
     ) noexcept
     {
       float best = kFiredWithin * kFiredWithin;
       bool found = false;
       for (const SLedOffset& unit : units) {
-        const Wm3::Vec3f d = unit.dataPos - at;
+        const moho::math::Vector3f d = unit.dataPos - at;
         const float distance = d.x * d.x + d.y * d.y + d.z * d.z;
         if (distance < best) {
           best = distance;
@@ -57,7 +57,7 @@ namespace scfa::remote::client
     }
 
     /** The shift of the shot's place this tick (`ago` 0) or the tick before (`ago` 1), fading over `fadeTicks`. */
-    [[nodiscard]] Wm3::Vec3f Shift(
+    [[nodiscard]] moho::math::Vector3f Shift(
       const float fadeTicks,
       const std::int32_t ago = 0
     ) const noexcept
@@ -77,7 +77,7 @@ namespace scfa::remote::client
     std::int32_t lastBeat = 0; // the beat it was last in a packet
 
   private:
-    Wm3::Vec3f mOffset{};
+    moho::math::Vector3f mOffset{};
     std::int32_t mTicks = 0;
   };
 } // namespace scfa::remote::client

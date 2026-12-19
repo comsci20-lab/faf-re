@@ -8,13 +8,13 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/math/X87Math.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/entity/Entity.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/ui/EScrollTypeTypeInfo.h"
@@ -24,36 +24,30 @@ namespace
   // Forward declaration: defined further down in this namespace; used by
   // SScrollerSerializer::Init() below.
 
-  [[nodiscard]] gpg::RRef MakeTextureScrollerRef(
+  [[nodiscard]] scfa::RRef MakeTextureScrollerRef(
     moho::CTextureScroller* const object
   ) noexcept
   {
-    gpg::RRef ref{};
+    scfa::RRef ref{};
     ref.mObj = object;
     ref.mType = moho::CTextureScroller::StaticGetClass();
     return ref;
   }
 
   /**
-   * Address: 0x00777FC0 (FUN_00777FC0, inferred callback target from FUN_00777F30)
-   *
-   * What it does:
    * Allocates one `CTextureScroller` and returns a typed reflected reference.
    */
-  gpg::RRef NewTextureScrollerRef()
+  scfa::RRef NewTextureScrollerRef()
   {
     auto* const object = new (std::nothrow) moho::CTextureScroller(nullptr);
     return MakeTextureScrollerRef(object);
   }
 
   /**
-   * Address: 0x00778120 (FUN_00778120, Moho::CTextureScrollerTypeInfo::CtrRef)
-   *
-   * What it does:
    * Placement-constructs one `CTextureScroller` in caller-provided storage and
    * returns a typed reflected reference.
    */
-  gpg::RRef CtrTextureScrollerRef(
+  scfa::RRef CtrTextureScrollerRef(
     void* const objectPtr
   )
   {
@@ -65,9 +59,6 @@ namespace
   }
 
   /**
-   * Address: 0x00778100 (FUN_00778100, Moho::CTextureScrollerTypeInfo::Delete)
-   *
-   * What it does:
    * Releases storage for one `CTextureScroller` object pointer.
    */
   void DeleteTextureScrollerObject(
@@ -80,9 +71,6 @@ namespace
   }
 
   /**
-   * Address: 0x00778160 (FUN_00778160, Moho::CTextureScrollerTypeInfo::Destruct)
-   *
-   * What it does:
    * No-op destruct callback lane used by legacy texture-scroller type-info.
    */
   void DestructTextureScrollerObject(
@@ -90,100 +78,69 @@ namespace
   )
   {}
 
-  // NOTE: 0x00777F30 (the "assign lifecycle callbacks" shape) had zero code
-  // callers and zero data xrefs in the callgraph index (verified,
-  // NO_CALLSITE_EVIDENCE/UNREACHED) -- the real CTextureScrollerTypeInfo::Init
-  // (0x00777590) writes its four lifecycle-callback fields inline (confirmed
-  // via decompile), matching the shared gpg::BindRTypeLifecycleCallbacks
-  // helper's other ~40 citations (Reflection.h), not a call to a separate
-  // function. The local AssignTextureScrollerTypeLifecycleCallbacks duplicate
-  // that carried this false citation has been removed; Init calls the shared
-  // helper directly with the four callbacks below.
+  // The local AssignTextureScrollerTypeLifecycleCallbacks duplicate that
+  // carried this false citation has been removed; Init calls the shared helper
+  // directly with the four callbacks below.
 
 } // namespace
 
 namespace moho
 {
-  gpg::RType* SScroller::sType = nullptr;
-  gpg::RType* CTextureScroller::sType = nullptr;
+  scfa::RType* SScroller::sType = nullptr;
+  scfa::RType* CTextureScroller::sType = nullptr;
 
   /**
-   * Address: 0x00683190 (FUN_00683190)
-   *
-   * What it does:
    * Returns cached reflected type metadata for `CTextureScroller`,
    * resolving it through RTTI lookup on first use.
    */
-  gpg::RType* CTextureScroller::StaticGetClass()
+  scfa::RType* CTextureScroller::StaticGetClass()
   {
-    gpg::RType* type = sType;
+    scfa::RType* type = sType;
     if (!type) {
-      type = gpg::LookupRType(typeid(CTextureScroller));
+      type = scfa::LookupRType(typeid(CTextureScroller));
       sType = type;
     }
 
     return type;
   }
 
-  /**
-   * Address: 0x00777530 (FUN_00777530, ctor lane)
-   */
   CTextureScrollerTypeInfo::CTextureScrollerTypeInfo()
   {
-    gpg::PreRegisterRType(typeid(CTextureScroller), this);
+    scfa::PreRegisterRType(typeid(CTextureScroller), this);
   }
 
-  /**
-   * Address: 0x007775D0 (FUN_007775D0, Moho::CTextureScrollerTypeInfo::GetName)
-   */
   const char* CTextureScrollerTypeInfo::GetName() const
   {
     return "CTextureScroller";
   }
 
-  /**
-   * Address: 0x00777590 (FUN_00777590, Moho::CTextureScrollerTypeInfo::Init)
-   */
   void CTextureScrollerTypeInfo::Init()
   {
     size_ = sizeof(CTextureScroller);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this, &NewTextureScrollerRef, &CtrTextureScrollerRef, &DeleteTextureScrollerObject, &DestructTextureScrollerObject
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
   /**
-   * Address: 0x00676B50 (FUN_00676B50, Moho::SScroller::SScroller defaults lane)
-   *
-   * What it does:
    * Seeds one scroller payload with mode `None`, zero timing/scroll lanes,
    * and unit scale factors for both UV channels.
    */
   SScroller::SScroller() noexcept
     : mType(SCROLLTYPE_None)
-    , mFloat04(0.0f)
-    , mFloat08(0.0f)
-    , mFloat0C(0.0f)
-    , mFloat10(0.0f)
+    , mPingSpeed1(0.0f)
+    , mPongSpeed1(0.0f)
+    , mPingSpeed2(0.0f)
+    , mPongSpeed2(0.0f)
     , mScroll1{0.0f, 0.0f}
     , mScroll2{0.0f, 0.0f}
-    , mFloat24(1.0f)
-    , mFloat28(1.0f)
+    , mSideDist(1.0f)
+    , mScrollMult(1.0f)
   {}
 
   /**
-   * Address: 0x00676BA0 (FUN_00676BA0, ??0CTextureScroller@Moho@@QAE@@Z)
-   *
-   * Moho::Entity *
-   *
-   * IDA signature:
-   * Moho::CTextureScroller * __usercall
-   *   Moho::CTextureScroller::CTextureScroller@<eax>(
-   *     Moho::CTextureScroller *this@<eax>, Moho::Entity *owner@<ecx>);
-   *
-   * What it does:
    * Binds one owning entity pointer and seeds one default "none" scroller
    * payload with zero direction/speed lanes.
    */
@@ -194,19 +151,13 @@ namespace moho
   {
     mDir[0] = 0u;
     mDir[1] = 0u;
-    mPad32[0] = 0u;
-    mPad32[1] = 0u;
     mSpeed[0] = 0;
     mSpeed[1] = 0;
   }
 
   /**
-   * Address: 0x00777690 (FUN_00777690)
-   *
-   * What it does:
-   * Copies one scroller payload in, then applies the mode's reset: `None`
-   * snaps the owner's scroll lanes together, `PingPong` clears its direction
-   * flags and phase countdowns.
+   * Copies one scroller payload in, then applies the mode's reset: `None` snaps the owner's scroll lanes together,
+   * `PingPong` clears its direction flags and phase countdowns.
    */
   void CTextureScroller::SetScroller(
     const SScroller& scroller
@@ -228,9 +179,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00777730 (FUN_00777730, Moho::CTextureScroller::Tick)
-   *
-   * What it does:
    * Advances one texture-scroll lane according to configured mode:
    * ping-pong stepping, manual UV drift, or motion-derived UV projection.
    */
@@ -257,12 +205,12 @@ namespace moho
 
         float phaseDuration = 0.0f;
         if (axis == 0) {
-          phaseDuration = wasForward ? mScroller.mFloat08 : mScroller.mFloat04;
+          phaseDuration = wasForward ? mScroller.mPongSpeed1 : mScroller.mPingSpeed1;
         } else {
-          phaseDuration = wasForward ? mScroller.mFloat10 : mScroller.mFloat0C;
+          phaseDuration = wasForward ? mScroller.mPongSpeed2 : mScroller.mPingSpeed2;
         }
 
-        mSpeed[axis] = fa::FloorToIntX87(phaseDuration * 10.0f); // 0x00777791, 0x007777C0
+        mSpeed[axis] = fa::FloorToIntX87(phaseDuration * 10.0f);
       }
 
       if (!changed) {
@@ -283,8 +231,8 @@ namespace moho
       const float currentY = entityData.mScrollBeatEnd.y;
       entityData.mScrollBeatStart.x = currentX;
       entityData.mScrollBeatStart.y = currentY;
-      entityData.mScrollBeatEnd.x = currentX + mScroller.mFloat04;
-      entityData.mScrollBeatEnd.y = currentY + mScroller.mFloat08;
+      entityData.mScrollBeatEnd.x = currentX + mScroller.mPingSpeed1;
+      entityData.mScrollBeatEnd.y = currentY + mScroller.mPongSpeed1;
       return;
     }
 
@@ -299,7 +247,7 @@ namespace moho
 
       const auto& cur = curTransform.orient_;
       const auto& last = lastTransform.orient_;
-      const float offset = mScroller.mFloat24;
+      const float offset = mScroller.mSideDist;
 
       // Column 0 of the rotation matrix - the local X axis - scalar-first:
       // (1-2(y*y+z*z), 2(xy+wz), 2(xz-wy)). The previous spelling had every
@@ -334,7 +282,7 @@ namespace moho
       const float avgBasisZ =
         ((((cur.y * cur.z) - (cur.w * cur.x)) * 2.0f) + (((last.y * last.z) - (last.w * last.x)) * 2.0f)) * 0.5f;
 
-      const float scrollScale = mScroller.mFloat28;
+      const float scrollScale = mScroller.mScrollMult;
       const float scrollDeltaX =
         ((avgBasisY * leadDeltaZ) + (avgBasisZ * leadDeltaY) + (avgBasisX * leadDeltaX)) * scrollScale;
       const float scrollDeltaY =
@@ -366,26 +314,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x00778470 (FUN_00778470, Moho::CTextureScroller::MemberDeserialize)
-   *
-   * What it does:
    * Deserializes owner entity pointer, scroller configuration payload, then
    * reads direction/speed lanes.
    */
   void CTextureScroller::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
     (void)archive->ReadPointer(&mEntity, &nullOwner);
 
-    // A reflected object of its own, as retail reads it (0x007784C3, `ReadArchive::Read` of `SScroller`).
-    archive->Read(gpg::RTypeOf<SScroller>(), &mScroller, nullOwner);
+    // A reflected object of its own.
+    archive->Read(scfa::RTypeOf<SScroller>(), &mScroller, nullOwner);
 
     bool dir0 = false;
     bool dir1 = false;
@@ -398,35 +343,28 @@ namespace moho
     archive->ReadInt(&mSpeed[1]);
   }
 
-  // Addresses 0x00778320/0x007783F0 (the "ThunkA"/"ThunkB" load-lane
-  // duplicates formerly modeled here) are dead: zero data_refs/call_edges
-  // for both, and no source-level caller anywhere in src/**.
   // `DeserializeCTextureScrollerSerializerCallback` below (wired into
   // `CTextureScrollerSerializer`'s ctor) already forwards into
-  // `CTextureScroller::MemberDeserialize` and is the real
-  // body.
+  // `CTextureScroller::MemberDeserialize` and is the real body.
 
   /**
-   * Address: 0x00778510 (FUN_00778510, Moho::CTextureScroller::MemberSerialize)
-   *
-   * What it does:
    * Serializes owner entity pointer, scroller configuration payload, then
    * emits direction/speed lanes.
    */
   void CTextureScroller::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
-    archive->WritePointer<moho::Entity>(mEntity, gpg::TrackedPointerState::Unowned, nullOwner);
+    archive->WritePointer<moho::Entity>(mEntity, scfa::TrackedPointerState::Unowned, nullOwner);
 
-    // A reflected object of its own, as retail writes it (0x0077856D, `WriteArchive::Write` of `SScroller`).
-    archive->Write(gpg::RTypeOf<SScroller>(), &mScroller, nullOwner);
+    // A reflected object of its own.
+    archive->Write(scfa::RTypeOf<SScroller>(), &mScroller, nullOwner);
 
     archive->WriteBool(mDir[0] != 0u);
     archive->WriteBool(mDir[1] != 0u);
@@ -434,13 +372,9 @@ namespace moho
     archive->WriteInt(mSpeed[1]);
   }
 
-  // Addresses 0x00778330/0x00778400 (the "ThunkA"/"ThunkB" save-lane
-  // duplicates formerly modeled here) are dead: zero data_refs/call_edges
-  // for both, and no source-level caller anywhere in src/**.
   // `SerializeCTextureScrollerSerializerCallback` below (wired into
   // `CTextureScrollerSerializer`'s ctor) already forwards into
-  // `CTextureScroller::MemberSerialize` and is the real
-  // body.
+  // `CTextureScroller::MemberSerialize` and is the real body.
 } // namespace moho
 
 namespace
@@ -452,9 +386,6 @@ namespace
 
 namespace
 {
-  /**
-   * Address: 0x00C02710 (FUN_00C02710, atexit destructor of the moho::CTextureScrollerTypeInfo object)
-   */
   [[nodiscard]] moho::CTextureScrollerTypeInfo* AcquireCTextureScrollerTypeInfo()
   {
     static moho::CTextureScrollerTypeInfo sInstance;
@@ -466,13 +397,8 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00BDD730 (FUN_00BDD730, register_CTextureScrollerTypeInfo)
-   *
-   * What it does:
-   * Constructs the startup-owned `CTextureScrollerTypeInfo` singleton and
-   * installs process-exit cleanup. Dispatched from `.CRT$XCL` (`__xc_a`); the
-   * binary has exactly one call site and no reentry guard, matching the
-   * guarded-singleton idiom used throughout this reflection family.
+   * Constructs the startup-owned `CTextureScrollerTypeInfo` singleton and installs process-exit cleanup. Dispatched
+   * from `.CRT$XCL` (`__xc_a`), matching the guarded-singleton idiom used throughout this reflection family.
    */
   void register_CTextureScrollerTypeInfo()
   {
@@ -481,103 +407,77 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CTextureScrollerTypeInfo_6b8f21,
   moho::register_CTextureScrollerTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CTextureScroller>`, vtable 0x00E372B0.
-   *
-   * Address: 0x00BDD750 (FUN_00BDD750 -- constructs the global and registers its destructor.)
-   * Address: 0x00C02770 (FUN_00C02770 -- the global's destructor.)
-   * Address: 0x00777F80 (FUN_00777F80 -- `Init`.)
-   * Address: 0x00777D30 (FUN_00777D30 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00777D40 (FUN_00777D40 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CTextureScrollerSerializer : gpg::SerSaveLoadHelper<CTextureScroller>
+  struct CTextureScrollerSerializer : scfa::SerSaveLoadHelper<CTextureScroller>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010BBB80 -- process-global `CTextureScrollerSerializer` singleton.
   moho::CTextureScrollerSerializer gCTextureScrollerSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x00778170 (FUN_00778170)
-   *
-   * What it does:
    * Deserializes one `SScroller` payload by loading its reflected
    * `EScrollType` lane followed by all ten float lanes in binary order.
    */
   void SScroller::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<moho::EScrollType>(), &mType, ownerRef);
-    archive->ReadFloat(&mFloat04);
-    archive->ReadFloat(&mFloat08);
-    archive->ReadFloat(&mFloat0C);
-    archive->ReadFloat(&mFloat10);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::EScrollType>(), &mType, ownerRef);
+    archive->ReadFloat(&mPingSpeed1);
+    archive->ReadFloat(&mPongSpeed1);
+    archive->ReadFloat(&mPingSpeed2);
+    archive->ReadFloat(&mPongSpeed2);
     archive->ReadFloat(&mScroll1.x);
     archive->ReadFloat(&mScroll1.y);
     archive->ReadFloat(&mScroll2.x);
     archive->ReadFloat(&mScroll2.y);
-    archive->ReadFloat(&mFloat24);
-    archive->ReadFloat(&mFloat28);
+    archive->ReadFloat(&mSideDist);
+    archive->ReadFloat(&mScrollMult);
   }
 
   /**
-   * Address: 0x00778240 (FUN_00778240)
-   *
-   * What it does:
    * Serializes one `SScroller` payload by writing its reflected
    * `EScrollType` lane followed by all ten float lanes in binary order.
    */
   void SScroller::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<moho::EScrollType>(), &mType, ownerRef);
-    archive->WriteFloat(mFloat04);
-    archive->WriteFloat(mFloat08);
-    archive->WriteFloat(mFloat0C);
-    archive->WriteFloat(mFloat10);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::EScrollType>(), &mType, ownerRef);
+    archive->WriteFloat(mPingSpeed1);
+    archive->WriteFloat(mPongSpeed1);
+    archive->WriteFloat(mPingSpeed2);
+    archive->WriteFloat(mPongSpeed2);
     archive->WriteFloat(mScroll1.x);
     archive->WriteFloat(mScroll1.y);
     archive->WriteFloat(mScroll2.x);
     archive->WriteFloat(mScroll2.y);
-    archive->WriteFloat(mFloat24);
-    archive->WriteFloat(mFloat28);
+    archive->WriteFloat(mSideDist);
+    archive->WriteFloat(mScrollMult);
   }
 } // namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SScroller>`, vtable 0x00E37270.
-   *
-   * Address: 0x00BDD6F0 (FUN_00BDD6F0 -- constructs the global and registers its destructor.)
-   * Address: 0x00C026E0 (FUN_00C026E0 -- the global's destructor.)
-   * Address: 0x00777EC0 (FUN_00777EC0 -- `Init`.)
-   * Address: 0x00777470 (FUN_00777470 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00777480 (FUN_00777480 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SScrollerSerializer : gpg::SerSaveLoadHelper<SScroller>
+  struct SScrollerSerializer : scfa::SerSaveLoadHelper<SScroller>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010BBBFC -- process-global `SScrollerSerializer` singleton.
   moho::SScrollerSerializer gSScrollerSerializer;
 } // namespace

@@ -29,10 +29,6 @@ XException::XException(
 }
 
 /**
- * Address: 0x004052A0 (FUN_004052A0)
- * Mangled: ??0XException@Moho@@QAE@@Z
- *
- * What it does:
  * Builds runtime_error payload and captures current callstack snapshot.
  */
 XException::XException(
@@ -42,9 +38,6 @@ XException::XException(
 {}
 
 /**
- * Address: 0x0040FCD0 (FUN_0040FCD0, sub_40FCD0)
- *
- * What it does:
  * Copies runtime_error payload plus callstack/message lanes.
  */
 XException::XException(
@@ -57,19 +50,11 @@ XException::XException(
 {}
 
 /**
- * Address: 0x00405240 (FUN_00405240)
- * Deleting owner: 0x00405370 (FUN_00405370)
- *
- * What it does:
  * Releases cached formatted message payload and tears down runtime_error state.
  */
 XException::~XException() noexcept = default;
 
 /**
- * Address: 0x00405470 (FUN_00405470)
- * Mangled: ?what@XException@Moho@@UBEPBDXZ
- *
- * What it does:
  * Lazily builds and returns cached error text, appending original callstack text when available.
  */
 const char* XException::what() const noexcept
@@ -77,7 +62,7 @@ const char* XException::what() const noexcept
   if (mMsg.empty()) {
     mMsg = std::runtime_error::what();
     if (mTopStack != 0) {
-      mMsg.append("\n\nOriginal callstack:\n\n");
+      mMsg.append("\n\nOriginal backtrace:\n\n");
       const fa::string formatted =
         moho::PLAT_FormatCallstack(0, static_cast<std::int32_t>(mTopStack), mCallstack.data());
       mMsg.append(formatted.c_str());

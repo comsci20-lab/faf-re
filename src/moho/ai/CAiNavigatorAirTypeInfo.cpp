@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/ai/CAiNavigatorAir.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00BF6EE0 (FUN_00BF6EE0, atexit destructor of the CAiNavigatorAirTypeInfo object)
-   */
   [[nodiscard]] CAiNavigatorAirTypeInfo* AcquireCAiNavigatorAirTypeInfo()
   {
     static CAiNavigatorAirTypeInfo sInstance;
@@ -23,52 +20,37 @@ namespace
   }
 
   /**
-   * Address: 0x005A7E70 (FUN_005A7E70)
-   *
-   * What it does:
    * Adds the reflected `CAiNavigatorImpl` base entry to the air navigator RTTI
    * node.
    */
   void AddCAiNavigatorImplBase(
-    gpg::RType& typeInfo
+    scfa::RType& typeInfo
   )
   {
-    gpg::AddReflectedBase<CAiNavigatorImpl>(&typeInfo);
+    scfa::AddReflectedBase<CAiNavigatorImpl>(&typeInfo);
   }
 
 } // namespace
 
 /**
- * Address: 0x005A5460 (FUN_005A5460, ctor)
- *
- * What it does:
  * Preregisters `CAiNavigatorAir` RTTI so lookup resolves to this type helper.
  */
 CAiNavigatorAirTypeInfo::CAiNavigatorAirTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(CAiNavigatorAir), this);
+  scfa::PreRegisterRType(typeid(CAiNavigatorAir), this);
 }
 
-/**
- * Address: 0x005A54F0 (FUN_005A54F0, scalar deleting thunk)
- */
 CAiNavigatorAirTypeInfo::~CAiNavigatorAirTypeInfo() = default;
 
-/**
- * Address: 0x005A54E0 (FUN_005A54E0, ?GetName@CAiNavigatorAirTypeInfo@Moho@@UBEPBDXZ)
- */
 const char* CAiNavigatorAirTypeInfo::GetName() const
 {
   return "CAiNavigatorAir";
 }
 
-/**
- * Address: 0x005A54C0 (FUN_005A54C0, ?Init@CAiNavigatorAirTypeInfo@Moho@@UAEXXZ)
- */
 void CAiNavigatorAirTypeInfo::Init()
 {
   size_ = sizeof(CAiNavigatorAir);
-  gpg::RType::Init();
+  scfa::RType::Init();
 
   AddCAiNavigatorImplBase(*this);
 
@@ -76,9 +58,6 @@ void CAiNavigatorAirTypeInfo::Init()
 }
 
 /**
- * Address: 0x00BCC820 (FUN_00BCC820)
- *
- * What it does:
  * Constructs startup-owned `CAiNavigatorAirTypeInfo` storage and installs
  * process-exit cleanup.
  */
@@ -101,8 +80,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CAiNavigatorAirTypeInfo_6780b5,
   moho::register_CAiNavigatorAirTypeInfo
 )

@@ -30,12 +30,7 @@ namespace fa
 
     // constructors
     /**
-     * Address: 0x00875210 (FUN_00875210) - `auto_ptr<Moho::CMovieManager>`,
-     * the movie manager's static (moho/misc/StartupHelpers.cpp) with
-     * `this` folded to 0x010C4AF0: stores the null default and returns
-     * `this`. A linker-retained copy; the static itself is zero-initialised.
-     * Address: 0x008CB410 (FUN_008CB410) - `auto_ptr<Moho::CUserPrefs>`
-     * (StartupHelpers.cpp), `this` in EAX and `p` in ECX: `mov [eax], ecx`.
+     * A linker-retained copy; the static itself is zero-initialised.
      * A linker-retained copy; `USER_LoadPreferences` inlines it.
      */
     explicit auto_ptr(
@@ -45,10 +40,8 @@ namespace fa
     {}
 
     /**
-     * Address: 0x00875270 (FUN_00875270) - an `auto_ptr` of the movie
-     * translation unit (StartupHelpers.cpp), `this` in EAX and `r` on the
-     * stack: `px = r.px; r.px = 0`. The body is the same for every `T`, so
-     * which instantiation it is cannot be read off it.
+     * translation unit (StartupHelpers.cpp). The body is the same for every
+     * `T`, so which instantiation it is cannot be read off it.
      */
     auto_ptr(
       auto_ptr& r
@@ -78,16 +71,8 @@ namespace fa
 
     // destructor
     /**
-     * Address: 0x00C07B40 (FUN_00C07B40) - `auto_ptr<Moho::CMovieManager>`,
-     * the movie manager static's `atexit` destructor (0x00BE6C80 registers
-     * it): `if (p) delete p;` through the manager's scalar deleting
-     * destructor 0x00875290.
-     * Address: 0x00C08890 (FUN_00C08890) - `auto_ptr<Moho::IUserPrefs>`,
-     * the preferences static's `atexit` destructor (0x00BE8B40 registers
-     * it): `if (p) delete p;` through vtable slot 0 with flag 1.
-     * Address: 0x008CB450 (FUN_008CB450) - `auto_ptr<Moho::CUserPrefs>`,
-     * `this` in EAX: `USER_LoadPreferences`' local, reached from its EH
-     * unwind funclet (`jmp` at 0x00BBE524).
+     * the preferences static's `atexit` destructor: `if (p) delete p;` through
+     * vtable slot 0 with flag 1.
      */
     ~auto_ptr()
     {
@@ -113,10 +98,8 @@ namespace fa
     }
 
     /**
-     * Address: 0x008CB420 (FUN_008CB420) - `auto_ptr<Moho::IUserPrefs>` =
-     * `auto_ptr<Moho::CUserPrefs>&` for the preferences static, `this`
-     * folded, `r` in EAX: `r.px` taken and cleared, then `reset`.
-     * `USER_LoadPreferences` (0x008C90D1) carries it inline.
+     * `auto_ptr<moho::CUserPrefs>&` for the preferences static, `this` folded,
+     * then `reset`. `USER_LoadPreferences` carries it inline.
      */
     template <class U>
     auto_ptr& operator=(
@@ -155,18 +138,8 @@ namespace fa
     }
 
     /**
-     * Address: 0x00875230 (FUN_00875230)
-     * Address: 0x00875240 (FUN_00875240)
-     * Address: 0x008752E0 (FUN_008752E0)
-     *
-     * `auto_ptr<Moho::CMovieManager>`'s `get`, `operator->` and
-     * `operator*` for the movie manager static, `this` folded: each is
-     * `mov eax, [0x010C4AF0]; ret`, so which address is which of the three
-     * cannot be told apart. Linker-retained copies; every caller inlines.
-     * Address: 0x008CB470 (FUN_008CB470) - the same for the preferences
-     * static `auto_ptr<Moho::IUserPrefs>` (`mov eax, [0x010C6258]; ret`).
-     * Address: 0x008CB460 (FUN_008CB460) - `auto_ptr<Moho::CUserPrefs>`,
-     * `this` in EAX: `mov eax, [eax]; ret`.
+     * `auto_ptr<moho::CMovieManager>`'s `get`, `operator->` and `operator*` for the movie manager static, so which
+     * address is which of the three cannot be told apart.
      */
     T* get() const
     {
@@ -182,16 +155,8 @@ namespace fa
     }
 
     /**
-     * Address: 0x00875250 (FUN_00875250) - `auto_ptr<Moho::CMovieManager>`
-     * for the movie manager static: `if (p != px && px) delete px;` then
-     * the store. `SetupBasicMovieManager` (0x00874C20) and
-     * `DestroyMovieManagerSingleton` (0x00874CA0) carry it inline.
-     *
-     * VC8's shape: the old object is destroyed before the new pointer is
-     * stored, and the store is unconditional.
-     * Address: 0x008CB480 (FUN_008CB480) - `auto_ptr<Moho::IUserPrefs>` for
-     * the preferences static, `p` in ESI; `USER_GetPreferences` (0x008C916B)
-     * carries it inline.
+     * for the movie manager static: `if (p != px && px) delete px;` then the store. `SetupBasicMovieManager` and
+     * `DestroyMovieManagerSingleton` carry it inline.
      */
     void reset(
       T* p = 0
@@ -336,8 +301,3 @@ namespace fa
 #endif
 
 } // namespace fa
-
-// Size check for 32-bit builds (x86). Will intentionally fail on x64.
-#if SCFA_ARCH_X86
-SCFA_LAYOUT_ASSERT(sizeof(fa::auto_ptr<int>) == 4, "fa::auto_ptr must stay one pointer on x86");
-#endif

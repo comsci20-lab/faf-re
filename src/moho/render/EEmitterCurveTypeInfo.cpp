@@ -8,7 +8,7 @@
 
 #include "moho/render/EEmitterCurve.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
@@ -19,15 +19,10 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x007704E0 (FUN_007704E0, static-init lane)
-   * Address: 0x00C01FE0 (FUN_00C01FE0, atexit destructor of the EEmitterCurveTypeInfo object; registered by 0x00BDCE40)
-   *
-   * What it does:
-   * Constructs the static descriptor on first call; the constructor is what
-   * performs the `PreRegisterRType`, so one construction is the whole
-   * registration.
+   * Constructs the static descriptor on first call; the constructor is what performs the `PreRegisterRType`, so one
+   * construction is the whole registration.
    */
-  gpg::REnumType* preregister_EEmitterCurveTypeInfo()
+  scfa::REnumType* preregister_EEmitterCurveTypeInfo()
   {
     static moho::EEmitterCurveTypeInfo sInstance;
     return &sInstance;
@@ -35,25 +30,16 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x007704E0 (FUN_007704E0)
- *
- * What it does:
  * Preregisters the reflected `EEmitterCurve` enum metadata.
  */
 EEmitterCurveTypeInfo::EEmitterCurveTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(EEmitterCurve), this);
+  scfa::PreRegisterRType(typeid(EEmitterCurve), this);
 }
 
-/**
- * Address: 0x00770570 (FUN_00770570, scalar deleting thunk)
- */
 EEmitterCurveTypeInfo::~EEmitterCurveTypeInfo() = default;
 
 /**
- * Address: 0x00770560 (FUN_00770560)
- *
- * What it does:
  * Returns the reflection type name literal for EEmitterCurve.
  */
 const char* EEmitterCurveTypeInfo::GetName() const
@@ -62,9 +48,6 @@ const char* EEmitterCurveTypeInfo::GetName() const
 }
 
 /**
- * Address: 0x007705A0 (FUN_007705A0)
- *
- * What it does:
  * Registers EEmitterCurve enum option names/values.
  */
 void EEmitterCurveTypeInfo::AddEnums()
@@ -95,24 +78,21 @@ void EEmitterCurveTypeInfo::AddEnums()
 }
 
 /**
- * Address: 0x00770540 (FUN_00770540)
- *
- * What it does:
  * Writes enum width, registers enum values, then finalizes metadata.
  */
 void EEmitterCurveTypeInfo::Init()
 {
   size_ = sizeof(EEmitterCurve);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddEnums();
   Finish();
 }
 
 // Phase-1 pre-registration: the emitter Lua bindings resolve EEmitterCurve
-// through gpg::LookupRType (ResolveEEmitterCurveType) to translate curve
+// through scfa::LookupRType (ResolveEEmitterCurveType) to translate curve
 // names, so the descriptor must exist before that consumer runs. See
 // StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_EEmitterCurveTypeInfo_7704e0,
   moho::preregister_EEmitterCurveTypeInfo
 )

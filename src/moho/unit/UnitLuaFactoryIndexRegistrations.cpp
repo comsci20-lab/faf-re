@@ -31,11 +31,8 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00BCF040 (FUN_00BCF040, register_CScrLuaMetatableFactory_Unit_Index)
-   *
-   * What it does:
    * Allocates the next Lua metatable-factory object index and stores it in the
-   * recovered `CScrLuaMetatableFactory<Unit>` startup index lane.
+   * `CScrLuaMetatableFactory<Unit>` startup index lane.
    */
   int register_CScrLuaMetatableFactory_Unit_Index()
   {
@@ -43,11 +40,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD1A20 (FUN_00BD1A20, register_CScrLuaMetatableFactory_CUnitScriptTask_Index)
-   *
-   * What it does:
    * Allocates the next Lua metatable-factory object index and stores it in the
-   * recovered `CScrLuaMetatableFactory<CUnitScriptTask>` startup index lane.
+   * `CScrLuaMetatableFactory<CUnitScriptTask>` startup index lane.
    */
   int register_CScrLuaMetatableFactory_CUnitScriptTask_Index()
   {
@@ -55,11 +49,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD8B70 (FUN_00BD8B70, sub_BD8B70)
-   *
-   * What it does:
    * Allocates the next Lua metatable-factory object index and stores it in the
-   * recovered `CScrLuaMetatableFactory<UnitWeapon>` startup index lane.
+   * `CScrLuaMetatableFactory<UnitWeapon>` startup index lane.
    */
   int register_CScrLuaMetatableFactory_UnitWeapon_Index()
   {
@@ -67,11 +58,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9050 (FUN_00BD9050, sub_BD9050)
-   *
-   * What it does:
    * Allocates the next Lua metatable-factory object index and stores it in the
-   * recovered `CScrLuaMetatableFactory<CUnitCommand>` startup index lane.
+   * `CScrLuaMetatableFactory<CUnitCommand>` startup index lane.
    */
   int register_CScrLuaMetatableFactory_CUnitCommand_Index()
   {

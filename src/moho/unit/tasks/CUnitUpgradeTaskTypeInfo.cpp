@@ -8,107 +8,80 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitUpgradeTask.h"
 
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::CUnitUpgradeTaskTypeInfo;
 
-  /**
-   * Address: 0x00BF9360 (FUN_00BF9360, atexit destructor of the CUnitUpgradeTaskTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireTypeInfo()
   {
     static TypeInfo sInstance;
     return sInstance;
   }
 
-  [[nodiscard]] gpg::RRef MakeCUnitUpgradeTaskRef(
+  [[nodiscard]] scfa::RRef MakeCUnitUpgradeTaskRef(
     moho::CUnitUpgradeTask* const task
   )
   {
-    gpg::RRef ref{};
-    ref = gpg::MakeRRef<moho::CUnitUpgradeTask>(task);
+    scfa::RRef ref{};
+    ref = scfa::MakeRRef<moho::CUnitUpgradeTask>(task);
     return ref;
   }
 } // namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x005F8680 (FUN_005F8680, sub_5F8680)
-   */
   CUnitUpgradeTaskTypeInfo::CUnitUpgradeTaskTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CUnitUpgradeTask), this);
+    scfa::PreRegisterRType(typeid(CUnitUpgradeTask), this);
   }
 
-  /**
-   * Address: 0x005F8730 (FUN_005F8730, Moho::CUnitUpgradeTaskTypeInfo::dtr)
-   */
   CUnitUpgradeTaskTypeInfo::~CUnitUpgradeTaskTypeInfo() = default;
 
-  /**
-   * Address: 0x005F8720 (FUN_005F8720, Moho::CUnitUpgradeTaskTypeInfo::GetName)
-   */
   const char* CUnitUpgradeTaskTypeInfo::GetName() const
   {
     return "CUnitUpgradeTask";
   }
 
-  /**
-   * Address: 0x005F86E0 (FUN_005F86E0, Moho::CUnitUpgradeTaskTypeInfo::Init)
-   */
   void CUnitUpgradeTaskTypeInfo::Init()
   {
     size_ = sizeof(CUnitUpgradeTask);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CUnitUpgradeTaskTypeInfo::NewRef,
       &CUnitUpgradeTaskTypeInfo::CtrRef,
       &CUnitUpgradeTaskTypeInfo::Delete,
       &CUnitUpgradeTaskTypeInfo::Destruct
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CCommandTask(this);
     Finish();
   }
 
-  /**
-   * Address: 0x005FD140 (FUN_005FD140, Moho::CUnitUpgradeTaskTypeInfo::AddBase_CCommandTask)
-   */
   void __stdcall CUnitUpgradeTaskTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CCommandTask>(typeInfo);
+    scfa::AddReflectedBase<moho::CCommandTask>(typeInfo);
   }
 
-  /**
-   * Address: 0x005FC240 (FUN_005FC240, Moho::CUnitUpgradeTaskTypeInfo::NewRef)
-   */
-  gpg::RRef CUnitUpgradeTaskTypeInfo::NewRef()
+  scfa::RRef CUnitUpgradeTaskTypeInfo::NewRef()
   {
     auto* const task = new (std::nothrow) CUnitUpgradeTask();
     return MakeCUnitUpgradeTaskRef(task);
   }
 
-  /**
-   * Address: 0x005FC2E0 (FUN_005FC2E0, Moho::CUnitUpgradeTaskTypeInfo::CtrRef)
-   */
-  gpg::RRef CUnitUpgradeTaskTypeInfo::CtrRef(
+  scfa::RRef CUnitUpgradeTaskTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const task = gpg::ConstructInStorage<CUnitUpgradeTask>(objectStorage);
+    auto* const task = scfa::ConstructInStorage<CUnitUpgradeTask>(objectStorage);
     return MakeCUnitUpgradeTaskRef(task);
   }
 
-  /**
-   * Address: 0x005FC2C0 (FUN_005FC2C0, Moho::CUnitUpgradeTaskTypeInfo::Delete)
-   */
   void CUnitUpgradeTaskTypeInfo::Delete(
     void* const objectStorage
   )
@@ -116,9 +89,6 @@ namespace moho
     delete static_cast<CUnitUpgradeTask*>(objectStorage);
   }
 
-  /**
-   * Address: 0x005FC350 (FUN_005FC350, Moho::CUnitUpgradeTaskTypeInfo::Destruct)
-   */
   void CUnitUpgradeTaskTypeInfo::Destruct(
     void* const objectStorage
   )
@@ -131,9 +101,6 @@ namespace moho
     task->~CUnitUpgradeTask();
   }
 
-  /**
-   * Address: 0x00BCF8D0 (FUN_00BCF8D0, sub_BCF8D0)
-   */
   void register_CUnitUpgradeTaskTypeInfo()
   {
     (void)AcquireTypeInfo();
@@ -141,8 +108,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUnitUpgradeTaskTypeInfo_cbc000,
   moho::register_CUnitUpgradeTaskTypeInfo
 )

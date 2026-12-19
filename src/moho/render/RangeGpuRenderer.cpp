@@ -2,10 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/render/RangeGpuRenderer.h"
 
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/IndexBuffer.hpp"
-#include "gpg/gal/VertexBuffer.hpp"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/IndexBuffer.hpp"
+#include "scfa/gal/VertexBuffer.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/GpuPathSettings.h"
 #include "moho/render/RangeGpuShader.h"
@@ -27,8 +27,8 @@ namespace moho
   {
     struct RangeConstants
     {
-      gpg::gal::Matrix view;
-      gpg::gal::Matrix projection;
+      scfa::gal::Matrix view;
+      scfa::gal::Matrix projection;
       std::uint32_t firstPayload;
       std::uint32_t unused[3];
     };
@@ -47,10 +47,10 @@ namespace moho
 
   bool RangeGpuRenderer::IsActive()
   {
-    if (!GpuPathEnabled(ren_GpuRanges, gpg::gal::kGpuPathRanges, gpg::gal::kGpuFeatureVertexPulling)) {
+    if (!GpuPathEnabled(ren_GpuRanges, scfa::gal::kGpuPathRanges, scfa::gal::kGpuFeatureVertexPulling)) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
@@ -63,8 +63,8 @@ namespace moho
       mPayloadStream.Reset();
       mPayloadBuffer = nullptr;
       mSupported = false;
-      if ((device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0U) {
-        gpg::gal::GpuProgramDesc desc{};
+      if ((device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U) {
+        scfa::gal::GpuProgramDesc desc{};
         desc.name = "CastRange";
         desc.source = kRangeGpuShaderSource;
         desc.sourceBytes = sizeof(kRangeGpuShaderSource) - 1U;
@@ -74,11 +74,11 @@ namespace moho
         // stencil counting z-failures (+1 clockwise, -1 counter-clockwise, wrapping) into the low
         // seven bits, skipping pixels whose bit 7 is set (ref 0xFF, mask 0x80, notequal); a skipped
         // clockwise face zeroes the low bits.
-        desc.blend = gpg::gal::GpuBlend::Opaque;
+        desc.blend = scfa::gal::GpuBlend::Opaque;
         desc.colorWriteMask = 0x00U;
         desc.depthTest = true;
         desc.depthWrite = false;
-        desc.depthFunc = gpg::gal::GpuCompare::Less;
+        desc.depthFunc = scfa::gal::GpuCompare::Less;
         desc.depthClip = true;
         desc.cullBackFaces = false;
         desc.stencil.enable = true;
@@ -86,16 +86,16 @@ namespace moho
         desc.stencil.writeMask = 0x7FU;
         desc.stencil.reference = 0xFFU;
         desc.stencil.front = {
-          gpg::gal::GpuStencilOp::Zero,
-          gpg::gal::GpuStencilOp::Increment,
-          gpg::gal::GpuStencilOp::Keep,
-          gpg::gal::GpuCompare::NotEqual
+          scfa::gal::GpuStencilOp::Zero,
+          scfa::gal::GpuStencilOp::Increment,
+          scfa::gal::GpuStencilOp::Keep,
+          scfa::gal::GpuCompare::NotEqual
         };
         desc.stencil.back = {
-          gpg::gal::GpuStencilOp::Keep,
-          gpg::gal::GpuStencilOp::Decrement,
-          gpg::gal::GpuStencilOp::Keep,
-          gpg::gal::GpuCompare::NotEqual
+          scfa::gal::GpuStencilOp::Keep,
+          scfa::gal::GpuStencilOp::Decrement,
+          scfa::gal::GpuStencilOp::Keep,
+          scfa::gal::GpuCompare::NotEqual
         };
         mProgram = device->CreateGpuProgram(desc);
         mSupported = mProgram != nullptr;
@@ -108,7 +108,7 @@ namespace moho
     RangeRenderer& renderer
   )
   {
-    gpg::gal::VertexBuffer* const source = renderer.mGeometry.mVertexBuffer.get();
+    scfa::gal::VertexBuffer* const source = renderer.mGeometry.mVertexBuffer.get();
     if (source == nullptr) {
       return false;
     }
@@ -121,11 +121,11 @@ namespace moho
     // The ring template exactly as `RangeRenderer::Init` wrote it: read back from the buffer the
     // effect path draws, so it carries the same map heights.
     const auto vertexCount = static_cast<std::uint32_t>(renderer.mVertexCount);
-    const void* const vertices = source->Lock(0U, 0U, gpg::gal::MohoD3DLockFlags::ReadOnly);
+    const void* const vertices = source->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::ReadOnly);
     if (vertices == nullptr) {
       return false;
     }
-    gpg::gal::GpuBufferDesc desc{};
+    scfa::gal::GpuBufferDesc desc{};
     desc.name = "RangeCylinder";
     desc.stride = sizeof(float);
     desc.capacity = vertexCount * kCylinderVertexFloats;
@@ -169,7 +169,7 @@ namespace moho
     constants.projection = camera.projection;
     constants.firstPayload = first;
 
-    gpg::gal::GpuDrawCall call{};
+    scfa::gal::GpuDrawCall call{};
     call.program = mProgram.get();
     call.bindings.constants = &constants;
     call.bindings.constantBytes = sizeof(constants);

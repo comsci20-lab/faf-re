@@ -6,9 +6,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 
-namespace gpg
+namespace scfa
 {
   struct MD5Digest;
 }
@@ -20,44 +21,67 @@ namespace moho
   class Sim;
 
   /**
-   * Engine addition (issue #216): `sim_DesyncRecorder`, a user-side switch for the full sync-log
-   * recording, which costs sim time. 0, the default, never records; 1 always does; -1 records live
-   * multiplayer games only. Seeded by `/desyncrecorder` (1) and `/nodesyncrecorder` (0). Read when a sim is created, so
-   * a change takes effect at the next game. It never reaches the sim: the recorder only reads state and writes text.
+   * Added in our engine implementation (issue #216): `sim_DesyncRecorder`, a user-side switch for the full sync-log
+   * recording, which costs sim time. 0, the default, never records; 1 always does; -1 records live multiplayer games
+   * only. Seeded by `/desyncrecorder` (1) and `/nodesyncrecorder` (0). Read when a sim is created, so a change takes
+   * effect at the next game. It never reaches the sim: the recorder only reads state and writes text.
    */
   extern int sim_DesyncRecorder;
 
-  /// Engine addition (issue #216): memory cap in MB for the recorded beats; the oldest go first.
+  /// Added in our engine implementation (issue #216): memory cap in MB for the recorded beats;
+  /// the oldest go first.
   extern int sim_DesyncRecorderMB;
 
   /**
-   * Engine addition: `sim_DesyncDump`. Without `sim_DesyncRecorder`, the recorder keeps the state
-   * each beat hashes (`Sim::UpdateChecksum`'s values, copied as bytes into memory, nothing
-   * formatted) for the recent beats, and a desync writes a dump whose beat logs are that state.
-   * -1, the default, does it in live multiplayer games only; 0 never, 1 always. Seeded by
-   * `/desyncdump` (1) and `/nodesyncdump` (0); read when a sim is created.
+   * Added in our engine implementation: `sim_DesyncDump`. Without `sim_DesyncRecorder`, the
+   * recorder keeps the state each beat hashes (`Sim::UpdateChecksum`'s values, copied as bytes
+   * into memory, nothing formatted) for the recent beats, and a desync writes a dump whose beat
+   * logs are that state. -1, the default, does it in live multiplayer games only; 0 never, 1
+   * always. Seeded by `/desyncdump` (1) and `/nodesyncdump` (0); read when a sim is created.
    */
   extern int sim_DesyncDump;
 
   /**
-   * Engine addition (issue #216), test only: at this beat, this client alone raises the health of
-   * its lowest-id live unit by one float step, a real difference in hashed state that the other
-   * clients don't have. -1, the default, does nothing. Seeded by `/desynctestbeat N`.
+   * Added in our engine implementation (issue #216), test only: at this beat, this client alone
+   * raises the health of its lowest-id live unit by one float step, a real difference in hashed
+   * state that the other clients don't have. -1, the default, does nothing. Seeded by
+   * `/desynctestbeat N`.
    */
   extern int sim_DesyncTestNudgeBeat;
 
   /**
-   * Engine addition (issue #217): the recorder writes its dump at this beat whether or not a
-   * checksum mismatched, so a headless replay can rebuild the side of a desync nobody sent. -1, the
-   * default, waits for a mismatch. Seeded by `/desyncdumpbeat N`; read when a sim is created.
+   * Added in our engine implementation (issue #217): the recorder writes its dump at this beat
+   * whether or not a checksum mismatched, so a headless replay can rebuild the side of a desync
+   * nobody sent. -1, the default, waits for a mismatch. Seeded by `/desyncdumpbeat N`; read when a
+   * sim is created.
    */
   extern int sim_DesyncDumpBeat;
 
+  /// Added in our engine implementation: the largest dump zip, FAF's upload limit for a desync report (10 MB).
+  inline constexpr std::size_t kDesyncDumpMaxBytes = 10u * 1024u * 1024u;
+
+  /// Added in our engine implementation: beats a dump leaves out, the newest and the oldest.
+  struct SDesyncDumpTrim
+  {
+    std::size_t mNewest = 0;
+    std::size_t mOldest = 0;
+  };
+
+  /// Added in our engine implementation: the beats (zip bytes each, oldest first) a dump leaves out to fit `limitBytes`
+  /// with `fixedBytes`: first the newest from index `spreadFrom` on, the beats after the mismatch, then the oldest.
+  [[nodiscard]] SDesyncDumpTrim DESYNC_DumpBeatsToDrop(
+    std::span<const std::size_t> beatBytes,
+    std::size_t spreadFrom,
+    std::size_t fixedBytes,
+    std::size_t limitBytes
+  ) noexcept;
+
   /**
-   * Engine addition (issue #216): the desync recorder. While a game runs it keeps the sync-log
-   * text of recent beats in memory, one compressed buffer per beat, plus every player's reported
-   * checksum. When a checksum mismatches it records on to the mismatched beat + 30 (the same beat
-   * on every client) and then writes one zip next to the game log; nothing goes to disk before.
+   * Added in our engine implementation (issue #216): the desync recorder. While a game runs it
+   * keeps the sync-log text of recent beats in memory, one compressed buffer per beat, plus every
+   * player's reported checksum. When a checksum mismatches it records on to the mismatched beat +
+   * 30 (the same beat on every client) and then writes one zip next to the game log; nothing goes
+   * to disk before.
    *
    * The text is the `/synclog` text: `Sim::Logf` feeds both, and `Sim::IsSyncLogOn` makes the call
    * sites that format their lines only while logging run while either is on. Every `Sim::Logf`
@@ -74,12 +98,8 @@ namespace moho
     static void Detach(const Sim& sim);
 
     /**
-     * Sim thread: the buffer `Sim::UpdateChecksum` appends this beat's hashed state to
-     * (`sim_DesyncDump`), or null when none is kept. Records, little-endian, as hashed:
-     * `'A'`, army index (int32), `SEconTotals`; `'E'`, entity id (uint32), health (float),
-     * blueprint id length (uint16, 0xFFFF for none) and bytes, orientation and position (28 bytes),
-     * velocity (12 bytes); `'G'`, the Mersenne Twister state (0x9C0 bytes), the Marsaglia flag
-     * (1 byte) and pair (4 bytes).
+     * Sim thread: the buffer `Sim::UpdateChecksum` appends this beat's hashed state to (`sim_DesyncDump`), or null when
+     * none is kept.
      */
     [[nodiscard]] std::string* StateTap() noexcept;
 
@@ -124,7 +144,7 @@ namespace moho
     static void NoteCommandFor(const ICommandSink* sink) noexcept;
 
     /// One checksum report `VerifyChecksum` compared: who sent which hash for which beat.
-    void NoteChecksum(Sim& sim, int beat, int source, const gpg::MD5Digest& reported, const gpg::MD5Digest& ours);
+    void NoteChecksum(Sim& sim, int beat, int source, const scfa::MD5Digest& reported, const scfa::MD5Digest& ours);
 
     CDesyncRecorder(const CDesyncRecorder&) = delete;
     CDesyncRecorder& operator=(const CDesyncRecorder&) = delete;
@@ -160,15 +180,16 @@ namespace moho
   };
 
   /**
-   * Engine addition (issue #216): every live entity (id, blueprint, army, health, position,
-   * rotation and velocity with their float bits, layer, current command) and every army's
-   * economy, as text. Sim.cpp, beside `Sim::UpdateChecksum`, whose field helpers it shares.
+   * Added in our engine implementation (issue #216): every live entity (id, blueprint, army, health, position, rotation
+   * and velocity with their float bits, layer, current command) and every army's economy, as text.
    */
   void SIM_DescribeStateForDesync(const Sim& sim, std::string& out);
 
-  /// Engine addition (issue #216): applies `sim_DesyncTestNudgeBeat` when its beat comes.
+  /// Added in our engine implementation (issue #216): applies `sim_DesyncTestNudgeBeat`
+  /// when its beat comes.
   void SIM_ApplyDesyncTestNudge(Sim& sim);
 
-  /// Engine addition (issue #216): the sim-side `sim_ChecksumPeriod`, for the dump header.
+  /// Added in our engine implementation (issue #216): the sim-side `sim_ChecksumPeriod`,
+  /// for the dump header.
   [[nodiscard]] int SIM_GetChecksumPeriod(const Sim& sim);
 } // namespace moho

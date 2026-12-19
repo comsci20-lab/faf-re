@@ -39,9 +39,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0089F0A0 (FUN_0089F0A0, Moho::CStratumMaterial::~CStratumMaterial)
-   *
-   * What it does:
    * Releases the retained texture-sheet control block and clears the path
    * string back to the short-string empty state.
    */
@@ -52,9 +49,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A7B30 (FUN_008A7B30, Moho::CStratumMaterial::CStratumMaterial)
-   *
-   * What it does:
    * Retains the source texture-sheet handle and deep-copies the layer path.
    */
   CStratumMaterial::CStratumMaterial(
@@ -70,14 +64,11 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0089F4E0 (FUN_0089F4E0, Moho::CStratumMaterial::SetSize)
-   *
-   * What it does:
    * Loads the backing terrain texture when needed and derives layer scale from
    * the provided map bounds.
    */
   void CStratumMaterial::SetSize(
-    const Wm3::Vector2f& maxSize,
+    const moho::math::Vector2f& maxSize,
     CStratumMaterial& material
   )
   {
@@ -99,9 +90,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089E8B0 (FUN_0089E8B0, Moho::StratumMaterial::StratumMaterial)
-   *
-   * What it does:
    * Sets up the default terrain shader name, shared stratum masks, and all
    * twenty stratum layers with their initial paths and sizes.
    */
@@ -158,9 +146,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A7890 (FUN_008A7890, Moho::StratumMaterial::StratumMaterial)
-   *
-   * What it does:
    * Copies the shader name, shared mask handles, and each layer descriptor
    * while retaining shared texture ownership.
    */
@@ -169,7 +154,6 @@ namespace moho
   )
     : byte0(source.byte0)
     , byte1(source.byte1)
-    , pad02_03{0, 0}
     , mShaderName(source.mShaderName)
     , mStratumMaskWidth(source.mStratumMaskWidth)
     , mStratumMaskHeight(source.mStratumMaskHeight)
@@ -198,9 +182,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x008A74F0 (FUN_008A74F0, Moho::StratumMaterial::~StratumMaterial)
-   *
-   * What it does:
    * Drops both shared mask handles and clears the shader name, while the
    * layer members unwind through their own destructors.
    */
@@ -212,9 +193,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089F130 (FUN_0089F130, Moho::StratumMaterial::SetSizeTo)
-   *
-   * What it does:
    * Applies world-map dimensions to every non-empty terrain layer.
    */
   void StratumMaterial::SetSizeTo(
@@ -237,7 +215,7 @@ namespace moho
 
     const float maxX = static_cast<float>(map->mHeightField->width - 1);
     const float maxY = static_cast<float>(map->mHeightField->height - 1);
-    const Wm3::Vector2f maxSize{maxX, maxY};
+    const moho::math::Vector2f maxSize{maxX, maxY};
 
     auto applyIfConfigured = [&maxSize](CStratumMaterial& material) {
       if (!material.mPath.empty()) {

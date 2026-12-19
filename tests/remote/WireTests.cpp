@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, server mode: tests for the server-mode wire format (src/remote/wire):
-// bit stream, quantisation, content ordinals, the version handshake, and view frames.
-// The frame tests are the property WPR.38 asks for: decode(encode(f, b), b) == f over
-// random frame sequences and baselines, plus a decoder fed truncated, corrupted and hostile
-// input, which must refuse it without crashing or allocating without bound.
+// Added in our engine implementation, server mode: tests for the server-mode wire format
+// (src/remote/wire): bit stream, quantisation, content ordinals, the version handshake, and view
+// frames. The frame tests are the property WPR.38 asks for: decode(encode(f, b), b) == f over
+// random frame sequences and baselines, plus a decoder fed truncated, corrupted and hostile input,
+// which must refuse it without crashing or allocating without bound.
 //
 // Build: cmake --build --preset clang-x64-release-server --target scfa_remote_tests
 // Run:   build\clang-x64-release-server\tests\remote\scfa_remote_tests.exe   (exit code = failures)
@@ -27,7 +27,7 @@
 
 #include <gtest/gtest.h>
 
-#include "gpg/core/containers/FlatGenerationMap.h"
+#include "scfa/core/containers/FlatGenerationMap.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/command/SSTITarget.h"
 #include "lua/LuaObject.h"
@@ -2521,7 +2521,7 @@ namespace
   {
     std::mt19937 rng(20261103u);
     for (int round = 0; round < 40; ++round) {
-      gpg::core::FlatGenerationMap<std::uint32_t> flat(1u + rng() % 6u);
+      scfa::core::FlatGenerationMap<std::uint32_t> flat(1u + rng() % 6u);
       std::map<std::uint32_t, std::uint32_t> reference;
       const std::uint32_t keySpace = 8u + rng() % 400u;
       for (int step = 0; step < 4000; ++step) {
@@ -2769,7 +2769,7 @@ namespace
     {}
     void OnCommandSourceTerminated() override {}
     void VerifyChecksum(
-      const gpg::MD5Digest&,
+      const scfa::MD5Digest&,
       moho::CSeqNo
     ) override
     {}
@@ -2785,7 +2785,7 @@ namespace
     {}
     void CreateProp(
       const char*,
-      const Wm3::Vec3f&
+      const moho::math::Vector3f&
     ) override
     {}
     void DestroyEntity(
@@ -2801,8 +2801,8 @@ namespace
     {}
     void ProcessInfoPair(
       moho::EntId,
-      gpg::StrArg,
-      gpg::StrArg
+      scfa::StrArg,
+      scfa::StrArg
     ) override
     {}
     void IssueCommand(
@@ -2848,8 +2848,8 @@ namespace
     {}
     void SetCommandCells(
       moho::CmdId,
-      const gpg::core::FastVector<moho::SOCellPos>&,
-      const Wm3::Vector3<float>&
+      const scfa::core::FastVector<moho::SOCellPos>&,
+      const moho::math::Vector3<float>&
     ) override
     {}
     void RemoveCommandFromUnitQueue(
@@ -2876,7 +2876,7 @@ namespace
     }
     void ExecuteDebugCommand(
       const char*,
-      const Wm3::Vector3<float>&,
+      const moho::math::Vector3<float>&,
       uint32_t,
       const moho::BVSet<moho::EntId, moho::EntIdUniverse>&
     ) override
@@ -3060,7 +3060,6 @@ namespace
 
   // Acknowledgements that arrive beats late, as over any real link: until the first one comes back the server sends
   // whole frames, then encodes against the oldest of them the client acknowledged. The client must still hold it.
-  // A whole frame whose id restarts (plan WP13.6: a player moved to another view) still replaces what was held.
   void TestFrameWindowLateAcks()
   {
     using scfa::remote::CClientFrameWindow;

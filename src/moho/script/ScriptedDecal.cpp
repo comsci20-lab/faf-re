@@ -29,17 +29,18 @@
 #include "moho/script/CScriptEvent.h"
 #include "moho/script/ScriptedDecalPlacement.h"
 #include "moho/terrain/splat/CWldSplat.h"
-#include "Wm3Vector2.h"
+#include "moho/math/Vector2.h"
 
 using namespace moho;
 
-// Engine addition: helpers shared with the file these functions came from.
+// Added in our engine implementation: helpers shared with the file these
+// functions came from.
 namespace
 {
-  constexpr const char* kDestroyedGameObjectError = "Game object has been destroyed";
-  constexpr const char* kExpectedGameObjectError = "Expected a game object. (Did you call with '.' instead of ':'?)";
+  constexpr const char* kDestroyedGameObjectError = "Game object has been discarded";
+  constexpr const char* kExpectedGameObjectError = "A game object is required. (Did you use '.' where ':' belongs?)";
   constexpr const char* kIncorrectGameObjectTypeError =
-    "Incorrect type of game object.  (Did you call with '.' instead of ':'?)";
+    "Wrong type of game object.  (Did you call it using '.' instead of ':'?)";
 } // namespace
 
 namespace moho
@@ -58,11 +59,6 @@ namespace moho
   private:
     static CScrLuaMetatableFactory sInstance;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    sizeof(CScrLuaMetatableFactory<ScriptedDecal>) == 0x08,
-    "CScrLuaMetatableFactory<ScriptedDecal> size must be 0x08"
-  );
 } // namespace moho
 
 namespace
@@ -86,13 +82,13 @@ namespace
   constexpr const char* kScriptedDecalCreateDecalName = "_c_CreateDecal";
   constexpr const char* kScriptedDecalCreateDecalHelpText = "Create a decal in the user layer";
 
-  [[nodiscard]] gpg::RRef MakeScriptedDecalRef(
+  [[nodiscard]] scfa::RRef MakeScriptedDecalRef(
     ScriptedDecal* object
   )
   {
-    gpg::RRef ref{};
+    scfa::RRef ref{};
     ref.mObj = object;
-    ref.mType = gpg::RTypeOf<ScriptedDecal>();
+    ref.mType = scfa::RTypeOf<ScriptedDecal>();
     return ref;
   }
 
@@ -116,12 +112,9 @@ LuaPlus::LuaObject CScrLuaMetatableFactory<ScriptedDecal>::Create(
   return SCR_CreateSimpleMetatable(state);
 }
 
-gpg::RType* ScriptedDecal::sType = nullptr;
+scfa::RType* ScriptedDecal::sType = nullptr;
 
 /**
- * Address: 0x0087EB60 (FUN_0087EB60, Moho::ScriptedDecal::ScriptedDecal)
- *
- * What it does:
  * Initializes one scripted decal from the active world session and the
  * supplied Lua object payload.
  */
@@ -134,8 +127,7 @@ ScriptedDecal::ScriptedDecal(
   , mDynamicTexture{}
   , mDecalManager(session->mWldMap->mTerrainRes->GetDecalManager())
   , mWorldCamera(CAM_GetManager()->GetCamera("WorldCamera"))
-  , mScale{1.0f, 1.0f, 1.0f} // The binary leaves the position lane uninitialized here (0x0087EB60 writes
-                             // +0x34..+0x40 and +0x4C..+0x54 and nothing else), and `SetScale` reads it
+  , mScale{1.0f, 1.0f, 1.0f} // `mWorldPosition` is zeroed below because `SetScale` reads it
                              // before any `SetPosition` supplies one - FAF's cursor decals are built as
                              // SetTexture/SetScale and only positioned on the next frame. Zeroing it
                              // keeps that first frame's decal at the map origin instead of at whatever
@@ -147,12 +139,8 @@ ScriptedDecal::ScriptedDecal(
 }
 
 /**
- * Address: 0x0087EC20 (FUN_0087EC20, non-deleting body)
- *
- * What it does:
  * Hands this decal's terrain decal back to the manager. The weak lane's own
- * unlink, the texture release and the base teardown that follow it in the
- * binary are compiler-emitted member/base destruction.
+ * unlink.
  */
 ScriptedDecal::~ScriptedDecal()
 {
@@ -161,26 +149,17 @@ ScriptedDecal::~ScriptedDecal()
   }
 }
 
-/**
- * Address: 0x0087F030 (FUN_0087F030, ?GetClass@ScriptedDecal@Moho@@UBEPAVRType@gpg@@XZ)
- */
-gpg::RType* ScriptedDecal::GetClass() const
+scfa::RType* ScriptedDecal::GetClass() const
 {
-  return gpg::RTypeOf<ScriptedDecal>();
+  return scfa::RTypeOf<ScriptedDecal>();
 }
 
-/**
- * Address: 0x0087F050 (FUN_0087F050, ?GetDerivedObjectRef@ScriptedDecal@Moho@@UAE?AVRRef@gpg@@XZ)
- */
-gpg::RRef ScriptedDecal::GetDerivedObjectRef()
+scfa::RRef ScriptedDecal::GetDerivedObjectRef()
 {
   return MakeScriptedDecalRef(this);
 }
 
 /**
- * Address: 0x0087F1E0 (FUN_0087F1E0, cfunc__c_CreateDecal)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc__c_CreateDecalL`.
  */
 int moho::cfunc__c_CreateDecal(
@@ -191,9 +170,6 @@ int moho::cfunc__c_CreateDecal(
 }
 
 /**
- * Address: 0x0087F200 (FUN_0087F200, func__c_CreateDecal_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `_c_CreateDecal`.
  */
 moho::CScrLuaInitForm* moho::func__c_CreateDecal_LuaFuncDef()
@@ -210,9 +186,6 @@ moho::CScrLuaInitForm* moho::func__c_CreateDecal_LuaFuncDef()
 }
 
 /**
- * Address: 0x0087F260 (FUN_0087F260, cfunc__c_CreateDecalL)
- *
- * What it does:
  * Creates one scripted decal from the active world session and returns its
  * Lua object, or nil when no session is active.
  */
@@ -240,20 +213,11 @@ int moho::cfunc__c_CreateDecalL(
 }
 
 /**
- * Address: 0x0087ECE0 (FUN_0087ECE0, Moho::ScriptedDecal::SetPosition)
- *
- * What it does:
- * Stores one world-space position, places the decal quad's corner so it is
- * centred on that point at the current heading, and republishes the terrain
- * decal's transform. A NaN position is dropped without touching any lane.
- *
- * The binary stores the corner (`position - scale / 2`) in `mWorldPosition`;
- * the engine stores the centre and computes the corner from it, so the
- * heading turns the quad about its middle and `SetScale` no longer moves it
- * (see `mWorldPosition`). At heading 0 the corner is the binary's.
+ * Stores one world-space position, places the decal quad's corner so it is centred on that point at the current
+ * heading, and republishes the terrain decal's transform. A NaN position is dropped without touching any lane.
  */
 void ScriptedDecal::SetPosition(
-  const Wm3::Vector3f& worldPosition
+  const moho::math::Vector3f& worldPosition
 )
 {
   if (!IsValidVector3f(worldPosition)) {
@@ -268,45 +232,36 @@ void ScriptedDecal::SetPosition(
   const ScriptedDecalCorner corner =
     ScriptedDecalCornerForCentre(worldPosition.x, worldPosition.z, mScale.x, mScale.z, mHeading);
 
-  // 0x0087ED43 dereferences the weak lane without a null test, so the binary
-  // faults here when no `SetTexture` call has built a decal yet. Skipping is
-  // the only divergence, and it only covers the case the original crashed in.
+  // Skipping is the only divergence, and it only covers the case the original
+  // crashed in.
   if (CWldTerrainDecal* const decal = mDecal.GetObjectPtr(); decal != nullptr) {
-    decal->mPosition = Wm3::Vector3f{corner.x, worldPosition.y, corner.z};
+    decal->mPosition = moho::math::Vector3f{corner.x, worldPosition.y, corner.z};
     decal->Update();
   }
 }
 
 /**
- * Address: 0x0087ED70 (FUN_0087ED70, Moho::ScriptedDecal::SetPositionByScreen)
- *
- * What it does:
  * Projects one screen-space point onto the terrain through the world camera
  * and applies the resulting world-space position.
  */
 void ScriptedDecal::SetPositionByScreen(
-  const Wm3::Vector2f& screenPoint
+  const moho::math::Vector2f& screenPoint
 )
 {
   SetPosition(mWorldCamera->CameraScreenToSurface(screenPoint));
 }
 
 /**
- * Address: 0x0087ED90 (FUN_0087ED90, Moho::ScriptedDecal::SetScale)
- *
- * What it does:
  * Resizes this decal and the terrain decal it owns, then reapplies the current
- * position so the quad stays centred on it. In the binary that position is
- * already the shifted corner, so the quad moved by half its size on every
- * call; `mWorldPosition` now holds the centre.
+ * position so the quad stays centred on it.
  */
 void ScriptedDecal::SetScale(
-  const Wm3::Vector3f& scale
+  const moho::math::Vector3f& scale
 )
 {
   mScale = scale;
 
-  // Same missing null test as `SetPosition` above, at 0x0087EDA4.
+  // Same missing null test as `SetPosition` above,.
   if (CWldTerrainDecal* const decal = mDecal.GetObjectPtr(); decal != nullptr) {
     decal->mScale = scale;
     decal->Update();
@@ -316,15 +271,8 @@ void ScriptedDecal::SetScale(
 }
 
 /**
- * Address: 0x0087EDE0 (FUN_0087EDE0, Moho::ScriptedDecal::SetTexture)
- *
- * What it does:
- * Loads one texture by path and rebuilds this decal's terrain decal around it.
- * The previous decal is handed back to the manager, a fresh one is created
- * with the texture in name slot 0 and both distance-fade cutoffs pushed out to
- * FLT_MAX so the decal never fades with camera distance, and it is added to the
- * manager's splat list. A texture that fails to load leaves this decal without
- * a terrain decal, exactly as in the binary.
+ * Loads one texture by path and rebuilds this decal's terrain decal around it. The previous decal is handed back to the
+ * manager.
  */
 void ScriptedDecal::SetTexture(
   const char* const texturePath
@@ -352,18 +300,15 @@ void ScriptedDecal::SetTexture(
   decal->mCutoffLOD = std::numeric_limits<float>::max();
   decal->mEntry.UpdateDissolveCutoff(std::numeric_limits<float>::max());
   decal->EnableFlatOptimization(false);
-  // Engine addition: the replacement decal keeps the heading `SetOrientation`
-  // gave the previous one (0 when it was never called, as in the binary).
-  decal->mOrientation = Wm3::Vector3f{0.0f, mHeading, 0.0f};
+  // Added in our engine implementation: the replacement decal keeps the heading
+  // `SetOrientation` gave the previous one (0 when it was never called).
+  decal->mOrientation = moho::math::Vector3f{0.0f, mHeading, 0.0f};
   mDecalManager->AddSplat(decal);
 }
 
 /**
- * FAF addition, not in the shipped binary.
- *
- * What it does:
- * Stores the heading, hands it to the terrain decal as its yaw and places the
- * quad again so it turns about the current centre.
+ * Added in our engine implementation. Stores the heading, hands it to the terrain decal as its yaw and places the quad
+ * again so it turns about the current centre.
  */
 void ScriptedDecal::SetOrientation(
   const float heading
@@ -375,16 +320,13 @@ void ScriptedDecal::SetOrientation(
 
   mHeading = heading;
   if (CWldTerrainDecal* const decal = mDecal.GetObjectPtr(); decal != nullptr) {
-    decal->mOrientation = Wm3::Vector3f{0.0f, heading, 0.0f};
+    decal->mOrientation = moho::math::Vector3f{0.0f, heading, 0.0f};
   }
 
   SetPosition(mWorldPosition);
 }
 
 /**
- * Address: 0x0087F360 (FUN_0087F360, cfunc_ScriptedDecalSetTexture)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ScriptedDecalSetTextureL`.
  */
 int moho::cfunc_ScriptedDecalSetTexture(
@@ -395,9 +337,6 @@ int moho::cfunc_ScriptedDecalSetTexture(
 }
 
 /**
- * Address: 0x0087F380 (FUN_0087F380, func_ScriptedDecalSetTexture_LuaFuncDef)
- *
- * What it does:
  * Publishes the `ScriptedDecal:SetTexture(path)` Lua binder.
  */
 CScrLuaInitForm* moho::func_ScriptedDecalSetTexture_LuaFuncDef()
@@ -414,9 +353,6 @@ CScrLuaInitForm* moho::func_ScriptedDecalSetTexture_LuaFuncDef()
 }
 
 /**
- * Address: 0x0087F3E0 (FUN_0087F3E0, cfunc_ScriptedDecalSetTextureL)
- *
- * What it does:
  * Validates one scripted decal plus one texture-path string, then applies the texture.
  */
 int moho::cfunc_ScriptedDecalSetTextureL(
@@ -441,9 +377,6 @@ int moho::cfunc_ScriptedDecalSetTextureL(
 }
 
 /**
- * Address: 0x0087F4C0 (FUN_0087F4C0, cfunc_ScriptedDecalSetScale)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ScriptedDecalSetScaleL`.
  */
 int moho::cfunc_ScriptedDecalSetScale(
@@ -454,9 +387,6 @@ int moho::cfunc_ScriptedDecalSetScale(
 }
 
 /**
- * Address: 0x0087F4E0 (FUN_0087F4E0, func_ScriptedDecalSetScale_LuaFuncDef)
- *
- * What it does:
  * Publishes the `ScriptedDecal:SetScale(scaleVec3)` Lua binder.
  */
 CScrLuaInitForm* moho::func_ScriptedDecalSetScale_LuaFuncDef()
@@ -473,9 +403,6 @@ CScrLuaInitForm* moho::func_ScriptedDecalSetScale_LuaFuncDef()
 }
 
 /**
- * Address: 0x0087F540 (FUN_0087F540, cfunc_ScriptedDecalSetScaleL)
- *
- * What it does:
  * Reads one scale vector, updates runtime decal scale lanes, and reapplies position.
  */
 int moho::cfunc_ScriptedDecalSetScaleL(
@@ -488,15 +415,12 @@ int moho::cfunc_ScriptedDecalSetScaleL(
   ScriptedDecal* const decal = SCR_FromLua_ScriptedDecal(decalObject, state);
 
   const LuaPlus::LuaObject scaleObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vector3f scale = SCR_FromLuaCopy<Wm3::Vector3f>(scaleObject);
+  const moho::math::Vector3f scale = SCR_FromLuaCopy<moho::math::Vector3f>(scaleObject);
   decal->SetScale(scale);
   return 0;
 }
 
 /**
- * Address: 0x0087F660 (FUN_0087F660, cfunc_ScriptedDecalSetPositionByScreen)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_ScriptedDecalSetPositionByScreenL`.
  */
@@ -508,9 +432,6 @@ int moho::cfunc_ScriptedDecalSetPositionByScreen(
 }
 
 /**
- * Address: 0x0087F680 (FUN_0087F680, func_ScriptedDecalSetPositionByScreen_LuaFuncDef)
- *
- * What it does:
  * Publishes the `ScriptedDecal:SetPositionByScreen(screenPoint)` Lua binder.
  */
 CScrLuaInitForm* moho::func_ScriptedDecalSetPositionByScreen_LuaFuncDef()
@@ -527,9 +448,6 @@ CScrLuaInitForm* moho::func_ScriptedDecalSetPositionByScreen_LuaFuncDef()
 }
 
 /**
- * Address: 0x0087F6E0 (FUN_0087F6E0, cfunc_ScriptedDecalSetPositionByScreenL)
- *
- * What it does:
  * Converts one screen-space point via world camera projection and applies it.
  */
 int moho::cfunc_ScriptedDecalSetPositionByScreenL(
@@ -542,15 +460,12 @@ int moho::cfunc_ScriptedDecalSetPositionByScreenL(
   ScriptedDecal* const decal = SCR_FromLua_ScriptedDecal(decalObject, state);
 
   const LuaPlus::LuaObject screenPointObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vector2f screenPoint = SCR_FromLuaCopy<Wm3::Vector2f>(screenPointObject);
+  const moho::math::Vector2f screenPoint = SCR_FromLuaCopy<moho::math::Vector2f>(screenPointObject);
   decal->SetPositionByScreen(screenPoint);
   return 0;
 }
 
 /**
- * Address: 0x0087F7E0 (FUN_0087F7E0, cfunc_ScriptedDecalSetPosition)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ScriptedDecalSetPositionL`.
  */
 int moho::cfunc_ScriptedDecalSetPosition(
@@ -561,9 +476,6 @@ int moho::cfunc_ScriptedDecalSetPosition(
 }
 
 /**
- * Address: 0x0087F800 (FUN_0087F800, func_ScriptedDecalSetPosition_LuaFuncDef)
- *
- * What it does:
  * Publishes the `ScriptedDecal:SetPosition(worldPoint)` Lua binder.
  */
 CScrLuaInitForm* moho::func_ScriptedDecalSetPosition_LuaFuncDef()
@@ -580,9 +492,6 @@ CScrLuaInitForm* moho::func_ScriptedDecalSetPosition_LuaFuncDef()
 }
 
 /**
- * Address: 0x0087F860 (FUN_0087F860, cfunc_ScriptedDecalSetPositionL)
- *
- * What it does:
  * Reads one world-space vector argument and applies it via `ScriptedDecal::SetPosition`.
  */
 int moho::cfunc_ScriptedDecalSetPositionL(
@@ -594,20 +503,15 @@ int moho::cfunc_ScriptedDecalSetPositionL(
   const LuaPlus::LuaObject decalObject(LuaPlus::LuaStackObject(state, 1));
   ScriptedDecal* const decal = SCR_FromLua_ScriptedDecal(decalObject, state);
 
-  // 0x0087F8F7 stages the argument's stack index as 2, the same lane every
-  // other binder in this file reads. The previous "binary parity" note here
-  // claimed index 3, which is past the end of a `decal:SetPosition(pos)` call
-  // and fed the decal a junk position every frame.
   const LuaPlus::LuaObject worldPointObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vector3f worldPoint = SCR_FromLuaCopy<Wm3::Vector3f>(worldPointObject);
+  const moho::math::Vector3f worldPoint = SCR_FromLuaCopy<moho::math::Vector3f>(worldPointObject);
   decal->SetPosition(worldPoint);
   return 0;
 }
 
 /**
- * FAF addition, not in the shipped binary.
+ * Added in our engine implementation.
  *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ScriptedDecalSetOrientationL`.
  */
 int moho::cfunc_ScriptedDecalSetOrientation(
@@ -618,9 +522,8 @@ int moho::cfunc_ScriptedDecalSetOrientation(
 }
 
 /**
- * FAF addition, not in the shipped binary.
+ * Added in our engine implementation.
  *
- * What it does:
  * Publishes the `ScriptedDecal:SetOrientation(heading)` Lua binder.
  */
 CScrLuaInitForm* moho::func_ScriptedDecalSetOrientation_LuaFuncDef()
@@ -637,9 +540,8 @@ CScrLuaInitForm* moho::func_ScriptedDecalSetOrientation_LuaFuncDef()
 }
 
 /**
- * FAF addition, not in the shipped binary.
+ * Added in our engine implementation.
  *
- * What it does:
  * Reads one heading in radians and applies it via `ScriptedDecal::SetOrientation`.
  */
 int moho::cfunc_ScriptedDecalSetOrientationL(
@@ -663,9 +565,6 @@ int moho::cfunc_ScriptedDecalSetOrientationL(
 }
 
 /**
- * Address: 0x0087F950 (FUN_0087F950, cfunc_ScriptedDecalDestroy)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ScriptedDecalDestroyL`.
  */
 int moho::cfunc_ScriptedDecalDestroy(
@@ -676,9 +575,6 @@ int moho::cfunc_ScriptedDecalDestroy(
 }
 
 /**
- * Address: 0x0087F970 (FUN_0087F970, func_ScriptedDecalDestroy_LuaFuncDef)
- *
- * What it does:
  * Publishes the `ScriptedDecal:Destroy()` Lua binder.
  */
 CScrLuaInitForm* moho::func_ScriptedDecalDestroy_LuaFuncDef()
@@ -695,9 +591,6 @@ CScrLuaInitForm* moho::func_ScriptedDecalDestroy_LuaFuncDef()
 }
 
 /**
- * Address: 0x0087F9D0 (FUN_0087F9D0, cfunc_ScriptedDecalDestroyL)
- *
- * What it does:
  * Resolves one scripted decal object and destroys it through virtual delete lane.
  */
 int moho::cfunc_ScriptedDecalDestroyL(
@@ -720,34 +613,11 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
-   */
-  /**
-   * Class-binder record at 0x00F5B6B8 (`.rdata`), the same table region as
-   * the other already-recovered class binders (e.g. `"moho.AimManipulator"`
-   * at 0x00F59A20). Its fields read:
-   *
-   *     name  0x00E498B4 -> "moho.userDecal_methods"
-   *     group 0x00E498A4 -> "ScriptedDecal"
-   *     help  0x00E00779 -> ""
-   *
-   * What it does:
-   * Publishes `CScrLuaMetatableFactory<ScriptedDecal>`'s method table as
-   * `moho.userDecal_methods`. `gamedata/lua/user/UserDecal.lua:3` does
-   * `UserDecal = Class(moho.userDecal_methods) { ... }` at module load time
-   * -- without this export that read is nil and the whole module fails to
-   * load, same failure family as the `moho.IEffect` gap this session already
-   * found and fixed (`f36336a0`).
    */
   CScrLuaInitForm* register_moho_userDecal_methods_ClassBinder()
   {
@@ -771,7 +641,7 @@ namespace
       (void)::moho::func_ScriptedDecalSetScale_LuaFuncDef();
       (void)::moho::func_ScriptedDecalSetPositionByScreen_LuaFuncDef();
       (void)::moho::func_ScriptedDecalSetPosition_LuaFuncDef();
-      // FAF addition, not in the shipped binary.
+      // Added in our engine implementation.
       (void)::moho::func_ScriptedDecalSetOrientation_LuaFuncDef();
       (void)::moho::func_ScriptedDecalDestroy_LuaFuncDef();
     }
@@ -781,9 +651,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x0087FB30 (FUN_0087FB30, Moho::SCR_FromLua_ScriptedDecal)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `ScriptedDecal*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -804,8 +671,8 @@ ScriptedDecal* moho::SCR_FromLua_ScriptedDecal(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<ScriptedDecal>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<ScriptedDecal>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;

@@ -4,12 +4,12 @@
 
 #include <gtest/gtest.h>
 
-#include "gpg/gal/backends/common/CopyRegion.h"
+#include "scfa/gal/backends/common/CopyRegion.h"
 
 namespace
 {
-  using gpg::gal::ClampCopyRegion;
-  using gpg::gal::CopyRegion;
+  using scfa::gal::ClampCopyRegion;
+  using scfa::gal::CopyRegion;
 } // namespace
 
 TEST(

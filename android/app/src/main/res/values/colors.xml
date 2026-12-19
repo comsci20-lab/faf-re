@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The in-game launcher's colours (data/scfa/modules/lua/ui/launcher/theme.lua's Colors), for the pages before it. -->
+<resources>
+    <color name="page">#FF060B10</color>
+    <color name="rail">#FF071017</color>
+    <color name="panel">#FF0B161E</color>
+    <color name="raised">#FF102131</color>
+    <color name="hover">#FF15303F</color>
+    <color name="line">#FF1B3140</color>
+    <color name="line_strong">#FF2B5165</color>
+    <color name="accent">#FF38C4F0</color>
+    <color name="accent_deep">#FF0F4C66</color>
+    <color name="accent_hover">#FF16698B</color>
+    <color name="text">#FFE8F2F7</color>
+    <color name="muted">#FF9FB4C1</color>
+    <color name="subtle">#FF6B8392</color>
+    <color name="good">#FF62D08A</color>
+    <color name="bad">#FFEF6A6A</color>
+</resources>

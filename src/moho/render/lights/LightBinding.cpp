@@ -7,13 +7,13 @@
 #include <exception>
 
 #include <memory>
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/D3D9Utils.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/EffectVariable.hpp"
-#include "gpg/gal/RenderTarget.hpp"
-#include "gpg/gal/Texture.hpp"
-#include "gpg/gal/TextureContext.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/D3D9Utils.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/EffectVariable.hpp"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/Texture.hpp"
+#include "scfa/gal/TextureContext.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/render/lights/LightField.h"
@@ -77,8 +77,8 @@ namespace moho::lights
       EffectVars terrain{"terrain"};
       EffectVars water{"water2"};
 
-      std::shared_ptr<gpg::gal::Texture> dataTexture;
-      std::shared_ptr<gpg::gal::Texture> gridTexture;
+      std::shared_ptr<scfa::gal::Texture> dataTexture;
+      std::shared_ptr<scfa::gal::Texture> gridTexture;
       std::uint32_t dataRows = 0;
       std::uint32_t gridWidth = 0;
       std::uint32_t gridHeight = 0;
@@ -87,7 +87,7 @@ namespace moho::lights
       bool everUploaded = false;
       bool texturesFresh = false; // textures were (re)created: bind them again
       BindingStats stats;
-      gpg::gal::Matrix sunShadowInverse{};
+      scfa::gal::Matrix sunShadowInverse{};
       bool sunShadowValid = false;
     };
 
@@ -97,33 +97,33 @@ namespace moho::lights
       return *state;
     }
 
-    std::shared_ptr<gpg::gal::Texture> CreateFloat4Texture(
+    std::shared_ptr<scfa::gal::Texture> CreateFloat4Texture(
       const std::uint32_t width,
       const std::uint32_t height
     )
     {
-      gpg::gal::TextureContext context{};
+      scfa::gal::TextureContext context{};
       context.source_ = 2u; // no file data: an empty texture
       context.usage_ = 2u;  // dynamic
-      context.format_ = gpg::gal::kTextureFormatFloat4;
+      context.format_ = scfa::gal::kTextureFormatFloat4;
       context.mipmapLevels_ = 1u;
       context.width_ = width;
       context.height_ = height;
-      return gpg::gal::Device::GetInstance()->CreateTexture(&context);
+      return scfa::gal::Device::GetInstance()->CreateTexture(&context);
     }
 
     // Copies `rows` rows of `width` RGBA32F texels into a locked dynamic texture (its pitch may be wider than the
     // image).
     bool Upload(
-      gpg::gal::Texture& texture,
+      scfa::gal::Texture& texture,
       const std::vector<float>& image,
       const std::uint32_t width,
       const std::uint32_t rows
     )
     {
       const RECT wholeLevel{};
-      const gpg::gal::TextureLockRect lock =
-        texture.Lock(0, wholeLevel, static_cast<int>(gpg::gal::MohoD3DLockFlags::Discard));
+      const scfa::gal::TextureLockRect lock =
+        texture.Lock(0, wholeLevel, static_cast<int>(scfa::gal::MohoD3DLockFlags::Discard));
       if (lock.bits == nullptr) {
         return false;
       }
@@ -144,13 +144,13 @@ namespace moho::lights
     // The light data texture in one lock (a Discard lock drops what an earlier one wrote): the rows of the lights at
     // row 0, the rows of the shadow casters at LightGridImage::OccluderFirstRow().
     bool UploadData(
-      gpg::gal::Texture& texture,
+      scfa::gal::Texture& texture,
       const LightGridImage& image
     )
     {
       const RECT wholeLevel{};
-      const gpg::gal::TextureLockRect lock =
-        texture.Lock(0, wholeLevel, static_cast<int>(gpg::gal::MohoD3DLockFlags::Discard));
+      const scfa::gal::TextureLockRect lock =
+        texture.Lock(0, wholeLevel, static_cast<int>(scfa::gal::MohoD3DLockFlags::Discard));
       if (lock.bits == nullptr) {
         return false;
       }
@@ -191,7 +191,7 @@ namespace moho::lights
 
     bool SetTex(
       ShaderVar& var,
-      const std::shared_ptr<gpg::gal::Texture>& texture
+      const std::shared_ptr<scfa::gal::Texture>& texture
     )
     {
       if (!var.Exists()) {
@@ -204,8 +204,8 @@ namespace moho::lights
     std::uint32_t Bind(
       EffectVars& vars,
       const LightGridImage& image,
-      const std::shared_ptr<gpg::gal::Texture>& dataTexture,
-      const std::shared_ptr<gpg::gal::Texture>& gridTexture,
+      const std::shared_ptr<scfa::gal::Texture>& dataTexture,
+      const std::shared_ptr<scfa::gal::Texture>& gridTexture,
       const bool bindTextures
     )
     {
@@ -258,7 +258,7 @@ namespace moho::lights
         s.dataRows = rows;
         s.texturesFresh = true;
         ++s.stats.creates;
-        gpg::Logf("DynLights: light data texture %ux%u", kDataWidth, rows);
+        scfa::Logf("DynLights: light data texture %ux%u", kDataWidth, rows);
       }
       if (!s.gridTexture || s.gridWidth != gridWidth || s.gridHeight != gridHeight) {
         s.gridTexture = CreateFloat4Texture(gridWidth, gridHeight);
@@ -266,7 +266,7 @@ namespace moho::lights
         s.gridHeight = gridHeight;
         s.texturesFresh = true;
         ++s.stats.creates;
-        gpg::Logf("DynLights: light grid texture %ux%u (cell %.1f)", gridWidth, gridHeight, image.layout.cellSize);
+        scfa::Logf("DynLights: light grid texture %ux%u (cell %.1f)", gridWidth, gridHeight, image.layout.cellSize);
       }
       if (!s.dataTexture || !s.gridTexture) {
         ++s.stats.failures;
@@ -298,7 +298,7 @@ namespace moho::lights
       }
     } catch (const std::exception& e) {
       ++s.stats.failures;
-      gpg::Logf("DynLights: light texture upload failed: %s", e.what());
+      scfa::Logf("DynLights: light texture upload failed: %s", e.what());
     }
   }
 
@@ -343,7 +343,7 @@ namespace moho::lights
   }
 
   void SetSunShadowCamera(
-    const gpg::gal::Matrix& inverseViewProjection,
+    const scfa::gal::Matrix& inverseViewProjection,
     const bool valid
   )
   {
@@ -368,7 +368,7 @@ namespace moho::lights
   {
     State& s = GetState();
     // The effects hold references of their own: unbind first.
-    const std::shared_ptr<gpg::gal::Texture> none;
+    const std::shared_ptr<scfa::gal::Texture> none;
     for (EffectVars* vars : {&s.mesh, &s.terrain, &s.water}) {
       if (vars->data.mEffectVariable && vars->data.Exists()) {
         vars->data.mEffectVariable->SetTexture(none);
@@ -379,7 +379,7 @@ namespace moho::lights
     }
     for (EffectVars* vars : {&s.mesh, &s.terrain, &s.water}) {
       if (vars->field.mEffectVariable && vars->field.Exists()) {
-        vars->field.mEffectVariable->SetRenderTarget(std::shared_ptr<gpg::gal::RenderTarget>());
+        vars->field.mEffectVariable->SetRenderTarget(std::shared_ptr<scfa::gal::RenderTarget>());
       }
     }
     ReleaseField();

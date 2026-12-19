@@ -9,9 +9,6 @@
 
 #include "moho/render/lights/LightModel.h"
 
-// The light pool: feeds offer Emissions (a thing that glows, with its birth time, life and motion), Update(now) turns
-// the live ones into the Lights of this frame (position, radius, colour x intensity), ranked by power and capped.
-//
 // Pure data and arithmetic, no engine headers and no GPU: compiled on its own by the host test (tests/lights). Render
 // only; nothing here reads or writes sim state. Single-threaded: the feeds and Update run on the thread that renders.
 //
@@ -112,14 +109,11 @@ namespace moho::lights
     // Seconds per tick at the current game speed (0.1 at speed 1); sets the envelope length in ticks.
     void SetSecondsPerTick(float secondsPerTick);
 
-    // Offers one emission. Returns true when it was stored.
+    // Returns true when it was stored.
     bool Add(const Emission& emission);
 
     // A tracked light: one that lives as long as its owner keeps refreshing it (a Lua light on a bone, a headlight, a
-    // beam that is re-sent every tick). `key` is the owner's identity; a second Track with the same key moves and
-    // recolours the light instead of adding one. The light fades in once, stays at full strength while it is refreshed,
-    // and fades out `holdTicks` after the last refresh. Untrack ends it at once (it still fades out). Returns false
-    // when the emission is refused (invalid, gated, pool full).
+    // beam that is re-sent every tick).
     bool Track(std::uint64_t key, const Emission& emission, float nowTick, float holdTicks);
     void Untrack(std::uint64_t key, float nowTick);
 

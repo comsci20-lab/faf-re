@@ -30,8 +30,6 @@ namespace moho::water
   EffectPatchResult PatchWaterEffect(std::string& source);
 
   /// The same filter for the detailed water (water_hd.fx's WaterHdPS, ren_WaterDetail 1 on Direct3D 12 and Vulkan),
-  /// which has its own reflection and refraction lookups and the same soft shoreline step. `source` is water_hd.fx's
-  /// text; call it only where PatchWaterEffect patched water2.fx (the functions it calls are declared by that patch,
-  /// before the text of water_hd.fx). Refused, text untouched, when the anchors are not found exactly once.
+  /// which has its own reflection and refraction lookups and the same soft shoreline step.
   EffectPatchResult PatchWaterDetailQuality(std::string& source);
 } // namespace moho::water

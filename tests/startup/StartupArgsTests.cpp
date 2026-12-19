@@ -4,11 +4,7 @@
 // window and adapter options go through. Each test swaps the C runtime's __argc/__argv for its own list and restores
 // them afterwards.
 //
-// CFG_GetArgOption follows retail 0x0041B560: arguments from index 1 are compared with _stricmp (0x00AA549E), only
-// positions that still have `requiredArgCount` arguments after them are tried (the loop bound is __argc minus the
-// count), and on a match the out vector is cleared (0x0041BBC0) and gets the following arguments in order.
-// CFG_GetArgs follows 0x0041B690: argv[1..] joined with single spaces. Lua's GetCommandLineArg (0x0041B810) logs the
-// option it looks up as text.
+// Lua's GetCommandLineArg logs the option it looks up as text.
 
 #include <cstdlib>
 #include <string>
@@ -16,8 +12,8 @@
 #include <vector>
 #include <gtest/gtest.h>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/misc/StartupHelpers.h"
 
@@ -62,18 +58,18 @@ namespace
   };
 
   /** Registered while it lives (LogTarget(true)); keeps the messages that hold `part`. */
-  class LogCapture final : public gpg::LogTarget
+  class LogCapture final : public scfa::LogTarget
   {
   public:
     explicit LogCapture(
       std::string part
     )
-      : gpg::LogTarget(true)
+      : scfa::LogTarget(true)
       , mPart(std::move(part))
     {}
 
     void OnMessage(
-      const gpg::LogSeverity,
+      const scfa::LogSeverity,
       const fa::string& message,
       const fa::vector<fa::string>&,
       const int
@@ -133,7 +129,6 @@ TEST_F(
   AnOptionTooCloseToTheEndIsSkipped
 )
 {
-  // "/log" is last, so it has no argument after it: retail's loop bound never reaches it with a count of 1.
   SetArgs({"game.exe", "/map", "SCMP_001", "/log"});
   fa::vector<fa::string> args;
   ASSERT_TRUE(moho::CFG_GetArgOption("/map", 1, &args));
@@ -180,7 +175,7 @@ TEST_F(
   const moho::CfgAliasSet& prefixes = moho::CFG_GetOptionPrefixes();
   ASSERT_GT(prefixes.count, 0u);
   for (std::size_t i = 0; i < prefixes.count; ++i) {
-    const fa::string option = gpg::STR_Printf("%smaximized", prefixes.values[i]);
+    const fa::string option = scfa::STR_Printf("%smaximized", prefixes.values[i]);
     SetArgs({"game.exe", option.c_str()});
     EXPECT_TRUE(moho::CFG_HasMaximizeOption()) << option.c_str();
   }
@@ -259,7 +254,38 @@ TEST_F(
 
 TEST_F(
   ArgsFixture,
-  NoGpgNetFromTheCommandLineAndAHandoffOnlyWhenTheStartupCheckAllowsIt
+  GetCommandLineArgGivesLuaNoSecret
+)
+{
+  // The upload token, the server token and the launcher's nonce are for this client alone: Lua gets false for each,
+  // in any case, and the values of another option stop before them.
+  SetArgs({"game.exe", "/telemetrytoken", "T1", "/servertoken", "T2", "/scfahandoff", "127.0.0.1:1", "N3", "/a", "x"});
+  LuaPlus::LuaState state(LuaPlus::LuaState::LIB_BASE);
+  lua_State* const L = state.GetCState();
+  for (const char* option : {"/telemetrytoken", "/ServerToken", "/SCFAHANDOFF"}) {
+    lua_settop(L, 0);
+    lua_pushstring(L, option);
+    lua_pushnumber(L, 1);
+    ASSERT_EQ(moho::cfunc_GetCommandLineArgL(&state), 1) << option;
+    EXPECT_TRUE(lua_isboolean(L, -1) && !lua_toboolean(L, -1)) << option << " reached Lua";
+  }
+
+  SetArgs({"game.exe", "/a", "x", "/servertoken", "T2"});
+  lua_settop(L, 0);
+  lua_pushstring(L, "/a");
+  lua_pushnumber(L, 3);
+  ASSERT_EQ(moho::cfunc_GetCommandLineArgL(&state), 1);
+  ASSERT_TRUE(lua_istable(L, -1));
+  lua_rawgeti(L, -1, 1);
+  EXPECT_STREQ(lua_tostring(L, -1), "x");
+  lua_pop(L, 1);
+  lua_rawgeti(L, -1, 2);
+  EXPECT_TRUE(lua_isnil(L, -1)) << "the run of values went past /servertoken: " << lua_tostring(L, -1);
+}
+
+TEST_F(
+  ArgsFixture,
+  GpgNetAndAHandoffFromTheCommandLineOnlyWhenTheStartupCheckAllowsThem
 )
 {
   SetArgs(
@@ -277,12 +303,27 @@ TEST_F(
   // Until the startup check (moho/app/OutsideLaunch.cpp) allows it, an outside program can't hand the game over
   // through its command line, in any build. Other switches still work.
   moho::CFG_SetExternalLaunchLinkAllowed(false);
+  moho::CFG_SetLegacyGpgNetAllowed(false);
   EXPECT_FALSE(moho::CFG_GetArgOption("/scfahandoff", 2, nullptr));
   EXPECT_FALSE(moho::CFG_GetArgOption("/SCFAHANDOFF", 0, nullptr));
+  EXPECT_FALSE(moho::CFG_GetArgOption("/gpgnet", 1, nullptr));
+  EXPECT_FALSE(moho::CFG_GetArgOption("/GPGNET", 0, nullptr));
   EXPECT_TRUE(moho::CFG_GetArgOption("/init", 1, nullptr));
   EXPECT_TRUE(moho::CFG_GetArgOption("/nosound", 0, nullptr));
 
-  // Allowed: the handoff, with its address and nonce. The command line's GPGNet never: the engine has none.
+  // The legacy launch allowed: the command line's GPGNet address, and still no handoff.
+  moho::CFG_SetLegacyGpgNetAllowed(true);
+  {
+    fa::vector<fa::string> values;
+    ASSERT_TRUE(moho::CFG_GetArgOption("/gpgnet", 1, &values));
+    ASSERT_EQ(values.size(), 1u);
+    EXPECT_STREQ(values[0].c_str(), "127.0.0.1:7237");
+    EXPECT_TRUE(moho::CFG_LegacyGpgNetAllowed());
+  }
+  EXPECT_FALSE(moho::CFG_GetArgOption("/scfahandoff", 2, nullptr));
+  moho::CFG_SetLegacyGpgNetAllowed(false);
+
+  // The handoff allowed, with its address and nonce; the command line's GPGNet stays unanswered.
   moho::CFG_SetExternalLaunchLinkAllowed(true);
   {
     fa::vector<fa::string> values;

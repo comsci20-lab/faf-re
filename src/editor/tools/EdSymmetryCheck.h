@@ -27,9 +27,8 @@ namespace scfa::editor
   constexpr int kSymmetryBlock = 4;
 
   /**
-   * Compares every sample with its copies under `symmetry`. The exact modes count any difference; N-way
-   * turns compare a sample outside the first sector with the height at its point turned back into the
-   * first sector, read between samples, and count differences above `turnTolerance` words.
+   * Compares every sample with its copies under `symmetry`. The exact modes count any difference; N-way turns compare a
+   * sample outside the first sector with the height at its point turned back into the first sector.
    */
   SymmetryReport CheckSymmetry(
     const std::uint16_t* heights,
@@ -41,10 +40,8 @@ namespace scfa::editor
   );
 
   /**
-   * Makes the field symmetric from its source part: every group of copies takes its first member's height
-   * (lowest z, then lowest x: the top or left part); for N-way turns every sample outside the first sector
-   * takes the height at its point turned back into it. Returns the rectangle it may have written (the
-   * whole map) for undo, or an empty one when there is no symmetry.
+   * Makes the field symmetric from its source part: every group of copies takes its first member's height (lowest z,
+   * then lowest x: the top or left part).
    */
   SampleRect MakeSymmetric(std::uint16_t* heights, int width, int height, Symmetry symmetry, int turns);
 
@@ -94,17 +91,8 @@ namespace scfa::editor
   );
 
   /**
-   * Finds the symmetry a map was made with (FAF Studio's symmetry detection on the editor's height check):
-   *  - the markers: every start position and resource marker is mapped by each copy of a mode, and the copy must
-   *    land on another marker of its kind (within about a percent of the map); one on the axis maps onto itself and
-   *    counts neither way. Every start must find its partner, a quarter of the resource markers may be missing;
-   *  - the heights: points on a grid are compared with their copies (within half a game unit); a map with less than
-   *    2 units between its lowest and highest point says nothing.
-   * A mode the markers rule out (a start without its partner, or more than half the resource markers) is out. Else 97%
-   * of the points matching settles it; with fewer, the markers must prove it: every start paired, three quarters of
-   * the resources, and 90% of the points (or flat ground). For the mirrors and the half turn, a centre a little off the
-   * middle is measured from the partners and tried. The mode with the most matched markers wins, then (on flat ground)
-   * the fewer copies or (else) the more, then the closer match.
+   * Finds the symmetry a map was made with (FAF Studio's symmetry detection on the editor's height check): - the
+   * markers: every start position and resource marker is mapped by each copy of a mode.
    */
   DetectedSymmetry
   DetectSymmetry(const std::uint16_t* heights, int width, int height, const std::vector<SymmetryMarker>& markers = {});

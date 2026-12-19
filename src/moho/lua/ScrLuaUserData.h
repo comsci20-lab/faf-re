@@ -2,21 +2,21 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "lua/LuaObject.h"
 
 namespace moho
 {
   /**
-   * Engine addition: the reflected reference a Lua userdata holds, or an empty
-   * one for any other value.
+   * Added in our engine implementation: the reflected reference a Lua userdata
+   * holds, or an empty one for any other value.
    */
-  [[nodiscard]] inline gpg::RRef SCR_UserDataRef(
+  [[nodiscard]] inline scfa::RRef SCR_UserDataRef(
     const LuaPlus::LuaObject& userDataObject
   )
   {
     if (!userDataObject.IsUserData()) {
-      return gpg::RRef{};
+      return scfa::RRef{};
     }
 
     return userDataObject.GetUserData();

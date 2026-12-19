@@ -13,55 +13,38 @@
 
 #include "legacy/thread/Mutex.h"
 #include <memory>
-#include "gpg/core/utils/Logging.h"
+#include <mutex>
+#include "scfa/core/utils/Logging.h"
+#include <optional>
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
+#include "moho/app/LogViewModel.h"
 #include "moho/effects/rendering/SEfxCurve.h"
 #include "moho/math/Vector3f.h"
 #include "moho/misc/WeakObject.h"
 #include "moho/misc/WeakPtr.h"
 
-/**
- * The retail binary linked the 2.4.2 window library; the engine classes below derive from the application
- * shell's window-library-shaped classes (src/platform/shell, SDL3 underneath, issue #407), as their RTTI
- * records name the window library's (`??_R2...` base-class arrays in dumps/rtti_dump_all.hpp).
- */
 #include "platform/shell/Shell.h"
 #include "platform/sdl/ToolWindow.h"
 #include "platform/shell/Shell.h"
 
 /**
- * The game's main frame (RTTI `.?AVWSupComFrame@@`: WSupComFrame > wxFrame,
- * vftable 0x00E4F434, 162 slots - the same count as wxFrame's, so it adds no
- * virtuals of its own). Three flag bytes follow the 0x178-byte wxFrame.
+ * The game's main frame (WSupComFrame > wxFrame; it adds no virtuals of its
+ * own). Three flag bytes follow the wxFrame.
  *
- * Its event table is the standard DECLARE/BEGIN_EVENT_TABLE pair: the table
- * at 0x00DFE4EC = {base 0x00D56F70 (wxFrame::sm_eventTable), rows 0x00F5BB4C}
- * holds {-1, -1, 0x008CDAA0 OnCloseWindow, 0, &wxEVT_CLOSE_WINDOW} and
- * {-1, -1, 0x008CDAD0 OnMove, 0, &wxEVT_MOVE}; GetEventTable (0x008CE090) is
- * the `mov eax, offset sm_eventTable` the macro generates. The deleting
- * destructor at 0x008CE060 is the compiler's.
+ * The deleting destructor is the compiler's.
  */
 class WSupComFrame : public ShellFrame
 {
 public:
   /**
-   * Address: 0x008CD8C0 (FUN_008CD8C0)
-   * Mangled: ??0WSupComFrame@@QAE@PBDABVwxPoint@@ABVwxSize@@J@Z
-   *
-   * What it does:
-   * Creates the native frame (`wxFrame(nullptr, -1, title, pos, size, style,
-   * wxFrameNameStr)` at 0x008CD92E), clears the three flag bytes, applies the
-   * wnd_MinDrag* size hints and puts the IDI_WIN_FAICON icon on it.
+   * Creates the native frame (`wxFrame(nullptr, -1, title, pos, size, style, wxFrameNameStr)`), clears the three flag
+   * bytes, applies the wnd_MinDrag* size hints and puts the IDI_WIN_FAICON icon on it.
    */
   WSupComFrame(const char* title, const ShellPoint& position, const ShellSize& size, long style);
 
   /**
-   * Address: 0x008CE050 (FUN_008CE050)
-   *
-   * What it does:
    * Returns the WM_ACTIVATEAPP-derived active flag MSWWindowProc records.
-   * Inline: nothing in the image calls the out-of-line copy.
    */
   [[nodiscard]] bool IsApplicationActive() const
   {
@@ -69,61 +52,45 @@ public:
   }
 
   /**
-   * Address: 0x008CDAA0 (FUN_008CDAA0, WSupComFrame::OnCloseWindow)
-   *
-   * What it does:
    * If the frame is iconized, exits the wx main loop; otherwise requests the
    * Moho escape dialog.
    */
   void OnCloseWindow(ShellCloseEvent& event);
 
   /**
-   * Address: 0x008CDAD0 (FUN_008CDAD0, WSupComFrame::OnMove)
-   *
-   * What it does:
    * Persists current top-level frame position lanes into user preferences
    * while the main frame is windowed and not device-locked.
    */
   void OnMove(ShellMoveEvent& event);
 
-  /**
-   * The retail frame's window procedure (WSupComFrame::MSWWindowProc, 0x008CDD40, and
-   * MSWDefWindowProc, 0x008CDCD0) on the shell's events: a finished size change re-sizes the
-   * viewport and the device and is saved to the preferences, as WM_SIZE (maximized, restored)
-   * and WM_EXITSIZEMOVE after SC_SIZE were.
-   */
   void OnSize(ShellSizeEvent& event);
 
 #if SCFA_PLATFORM_POSIX
   /**
-   * Engine addition: OnSize on POSIX only marks the size as pending; the main loop calls this
-   * between frames, and the device follows once the size has stopped changing for 150 ms. A bind
-   * the device refused is tried again after another wait, up to 10 times.
+   * Added in our engine implementation: OnSize on POSIX only marks the size as pending; the main loop calls this
+   * between frames, and the device follows once the size has stopped changing for 150 ms.
    */
   static void ApplyPendingResize();
 #endif
 
   /**
-   * OnSize's work: follows the client size with the viewport and the device when it differs from
-   * the device's head, and saves the size and maximized state. False when the device didn't take
-   * the size (only POSIX acts on it).
+   * OnSize's work: follows the client size with the viewport and the device when it differs from the device's head, and
+   * saves the size and maximized state. False when the device didn't take the size (only POSIX acts on it).
    */
   bool FollowClientSize();
 
   /**
-   * WM_ACTIVATEAPP in WSupComFrame::MSWWindowProc (0x008CDD40): records the active flag and
+   * WM_ACTIVATEAPP in WSupComFrame::MSWWindowProc: records the active flag and
    * clips the cursor to the window (lock_fullscreen_cursor_to_window) or frees it.
    */
   void OnActivate(ShellActivateEvent& event);
 
   /**
-   * WM_SYSCOMMAND in WSupComFrame::MSWWindowProc (0x008CDD40): the system-menu items
-   * CScApp's AppendLuaDebuggerSystemMenu (0x008D42E0) adds, 1 the log window and 2 the Lua
-   * debugger.
+   * WM_SYSCOMMAND in WSupComFrame::MSWWindowProc: the system-menu items CScApp's AppendLuaDebuggerSystemMenu adds, 1
+   * the log window and 2 the Lua debugger.
    */
   void OnSystemCommand(int command) override;
 
-  std::uint8_t mUnknown178;
   std::uint8_t mPendingMaximizeSync;
   std::uint8_t mPersistedMaximizeSync;
   std::uint8_t mIsApplicationActive;
@@ -140,96 +107,41 @@ namespace moho
 
   /**
    * Wide text-builder helper used by `WWinLogWindow` replay/message formatting.
-   *
-   * Evidence:
-   * - ctor/finalize: `FUN_004F73B0` / `FUN_004F74D0`
-   * - write helpers:
-   *   - `FUN_004F98F0` one code-point emission with stream width/reset
-   *   - `FUN_004F9B80` wide-string emission with stream width/reset
-   *   - `FUN_004F9DF0` wide-literal emission with stream width/reset
-   *   - `FUN_004FA000` narrow-to-wide emission with stream width/reset
-   *   - `FUN_004FA2C0` one decoded code-point emission
-   * - spacing helper family: `FUN_004F5AB0`.
-   *
-   * The real 0x004F73B0 constructs a `std::wostringstream`-family object (the
-   * real class held a full iostream stack: `wstringbuf` over `wstreambuf`,
-   * each with their own construction machinery), which is why the binary's
-   * call tree from that address reaches `std::locale::locale`,
-   * `std::_Lockit`, `std::wstreambuf::basic_streambuf` (0x004F8820),
-   * `std::wstreambuf::_Init` (0x004F95E0), `std::basic_stringbuf<wchar_t>::
-   * basic_stringbuf` (0x004F83C0) and `::_Tidy` (0x004F8550) beneath it, plus
-   * three more of the same iostream-internals family found on a later pass:
-   * `std::basic_ios<wchar_t>::setstate`-shaped state update (0x004F8720,
-   * touches `std::ios_base::_Mystate` and dispatches a virtual `rdbuf()`
-   * check), its `std::basic_ostream<wchar_t>::sentry::~sentry`-shaped RAII
-   * caller (0x004F8660, checks `std::uncaught_exception()` then conditionally
-   * `std::_Mutex::_Unlock`s the stream's lock), and a sibling call site of
-   * the former (0x004F6B60). This recovery replaces the whole iostream stack
-   * with a plain `std::wstring mText` member -- same "keep behaviour, not
-   * exact function count" modernization already applied to
-   * `gpg::core::TssPtr` for `boost::thread_specific_ptr<ContextStack>`
-   * (`Tss.h`) -- so none of those addresses have a corresponding call here
-   * by design; the default ctor and implicit destructor below are their
-   * modern equivalent. `WriteCodePoint`/`WriteWideText`/etc. below (0x004F98F0
-   * and siblings) are `recovered`, not `skip`, because they DO have a modern
-   * equivalent doing the same observable job -- only the stream-state/lock
-   * plumbing beneath them has none.
    */
   class WWinLogTextBuilder
   {
   public:
     /**
-     * Address: 0x004F73B0 (FUN_004F73B0)
-     *
-     * What it does:
      * Constructs one wide stream/buffer builder used by log-window formatting.
      */
     WWinLogTextBuilder();
 
     /**
-     * Address: 0x004F74D0 (FUN_004F74D0)
-     *
-     * What it does:
      * Finalizes current stream state and returns the accumulated wide text.
      */
     [[nodiscard]] const std::wstring& Finalize() const noexcept;
 
     /**
-     * Address: 0x004F98F0 (FUN_004F98F0)
-     *
-     * What it does:
      * Emits one wide code-point and clears transient field width.
      */
     void WriteCodePoint(wchar_t codePoint);
 
     /**
-     * Address: 0x004F9B80 (FUN_004F9B80)
-     *
-     * What it does:
      * Emits one wide string and clears transient field width.
      */
     void WriteWideText(const std::wstring& text);
 
     /**
-     * Address: 0x004FA000 (FUN_004FA000)
-     *
-     * What it does:
      * Emits one UTF-8/narrow text fragment as widened output.
      */
     void WriteUtf8Text(const fa::string& text);
 
     /**
-     * Address: 0x004FA2C0 (FUN_004FA2C0)
-     *
-     * What it does:
      * Emits one decoded wide code-point and clears transient field width.
      */
     void WriteDecodedCodePoint(wchar_t codePoint);
 
     /**
-     * Address: 0x004F5AB0 (FUN_004F5AB0)
-     *
-     * What it does:
      * Emits `count` space code-points.
      */
     void WriteSpaces(std::size_t count);
@@ -244,94 +156,66 @@ namespace moho
   };
 
   /**
+   * Local wall-clock timestamp captured when a log message arrives.
+   */
+  struct LogTimestamp
+  {
+    std::uint8_t hour = 0;
+    std::uint8_t minute = 0;
+    std::uint8_t second = 0;
+    bool valid = false;
+  };
+
+  /**
    * Runtime line-entry record used by `CWinLogTarget` vectors.
-   *
-   * Evidence:
-   * - `FUN_004F6860` / `FUN_004F6F40` construct and append one `0x28`-byte
-   *   record with `[isReplay,index,category,text]`.
    */
   struct CWinLogLine
   {
     std::uint32_t isReplayEntry = 0;
     std::uint32_t sequenceIndex = 0;
     std::uint32_t categoryMask = 0;
+    LogTimestamp timestamp{};
     fa::string text;
 
     [[nodiscard]] bool IsReplayEntry() const noexcept;
     [[nodiscard]] const wchar_t* SeverityPrefix() const noexcept;
   };
 
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWinLogLine, isReplayEntry) == 0x0,
-    "moho::CWinLogLine::isReplayEntry offset must be 0x0"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWinLogLine, sequenceIndex) == 0x4,
-    "moho::CWinLogLine::sequenceIndex offset must be 0x4"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(CWinLogLine, categoryMask) == 0x8, "moho::CWinLogLine::categoryMask offset must be 0x8");
-  SCFA_LAYOUT_ASSERT(offsetof(CWinLogLine, text) == 0xC, "moho::CWinLogLine::text offset must be 0xC");
-  SCFA_LAYOUT_ASSERT(sizeof(CWinLogLine) == 0x28, "moho::CWinLogLine size must be 0x28");
-
   /**
    * Runtime owner for the global log-window target (`sLogWindowTarget`).
-   *
-   * Evidence:
-   * - `FUN_004F38F0` (`CWinLogTarget` ctor) initializes:
-   *   - dialog pointer at `+0x8`
-   *   - committed line vector lanes at `+0x10/+0x14/+0x18`
-   *   - lock at `+0x1C`
-   *   - pending line vector lanes at `+0x28/+0x2C/+0x30`.
-   * - `FUN_004F6A50` / `FUN_004F6860` append/merge pending lines into the
-   *   committed line set under the same lock.
    */
-  class CWinLogTarget : public gpg::LogTarget
+  class CWinLogTarget : public scfa::LogTarget
   {
   public:
     /**
-     * Address: 0x004F38F0 (FUN_004F38F0, ??0CWinLogTarget@Moho@@QAE@@Z)
-     *
-     * What it does:
-     * Initializes the global log-target owner and auto-registers it with gpg logging.
+     * Initializes the global log-target owner and auto-registers it with scfa logging.
      */
     CWinLogTarget();
 
     /**
-     * Address: 0x004F39B0 (FUN_004F39B0)
-     * Mangled deleting-dtor thunk: 0x004F3990 (FUN_004F3990)
-     *
-     * What it does:
      * Releases pending/committed vectors and tears down base log-target registration.
      */
     ~CWinLogTarget() override;
 
     /**
-     * Address: 0x004F6860 (FUN_004F6860)
+     * scfa::LogSeverity level, fa::string const &, fa::vector<fa::string> const &, int
      *
-     * gpg::LogSeverity level, fa::string const &, fa::vector<fa::string> const &, int
-     *
-     * What it does:
      * Queues replay/context lines plus the current line into the pending log queue.
      */
     void OnMessage(
-      gpg::LogSeverity level,
+      scfa::LogSeverity level,
       const fa::string& message,
       const fa::vector<fa::string>& context,
       int previousDepth
     ) override;
 
     /**
-     * Address: 0x004F6A50 (FUN_004F6A50)
-     *
-     * What it does:
-     * Merges pending lines into committed history and enforces the 10,000 line cap.
+     * Merges pending lines into committed history and enforces the 10,000 line cap. Returns how many lines it added,
+     * the last ones of the history: at the cap the count of lines stays the same.
      */
-    void MergePendingLines();
+    std::size_t MergePendingLines();
 
     /**
-     * Address: 0x004F6F10 (FUN_004F6F10)
-     *
-     * What it does:
      * Returns committed line count.
      */
     [[nodiscard]] std::size_t CommittedLineCount() const;
@@ -345,82 +229,48 @@ namespace moho
 
   private:
     /**
-     * Address: 0x004F6FD0 (FUN_004F6FD0)
-     *
-     * What it does:
      * Replaces committed-line storage with a copy of `nextCommittedLines`.
      */
     void ReplaceCommittedLines(const fa::vector<CWinLogLine>& nextCommittedLines);
 
     /**
-     * Address: 0x004F6F40 (FUN_004F6F40)
-     *
-     * What it does:
      * Appends one line record into the pending queue.
      */
     void AppendPendingLine(const CWinLogLine& line);
   };
 
-  SCFA_LAYOUT_ASSERT(offsetof(CWinLogTarget, dialog) == 0x8, "moho::CWinLogTarget::dialog offset must be 0x8");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWinLogTarget, mCommittedLines) == 0xC,
-    "moho::CWinLogTarget::mCommittedLines offset must be 0xC"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(CWinLogTarget, lock) == 0x1C, "moho::CWinLogTarget::lock offset must be 0x1C");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CWinLogTarget, mPendingLines) == 0x24,
-    "moho::CWinLogTarget::mPendingLines offset must be 0x24"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(CWinLogTarget) == 0x34, "moho::CWinLogTarget size must be 0x34");
-
   /**
-   * The log window (RTTI `.?AVWWinLogWindow@Moho@@`, 0x004F4270), a wx dialog in the binary: the
-   * "Show" box with the Debug, Info, Warn, Error and Custom check boxes and the custom filter, a
-   * Clear button and the output, coloured by category. Dear ImGui in a window of its own since
-   * issue #412 (platform/sdl/ToolWindow.h); its options (`Options.Log.*`) and geometry
+   * The log window, Info, Warn, Error and Custom check boxes and the custom filter, a Clear
+   * button and the output, coloured by category. Dear ImGui in a window of its own since issue
+   * #412 (platform/sdl/ToolWindow.h); its options (`Options.Log.*`) and geometry
    * (`Windows.Log.*`) are the same preferences, its history the target's 10,000 lines.
    */
   class WWinLogWindow final : public platform::tools::ToolWindow
   {
   public:
     /**
-     * Address: 0x004F4270 (FUN_004F4270)
-     *
-     * What it does:
      * Creates the "Moho Log" window, reads the check boxes, the filter and the geometry from
      * the preferences and fills the output from the target's committed lines.
      */
     WWinLogWindow();
 
     /**
-     * Address: 0x004F5380 (FUN_004F5380)
-     *
-     * What it does:
      * Detaches from the log target.
      */
     ~WWinLogWindow() override;
 
     /**
-     * Address: 0x004F6760 (FUN_004F6760)
-     *
-     * What it does:
      * Clears `mOwnerTarget->dialog` under the target lock.
      */
     void DetachFromTarget();
 
     /**
-     * Address: 0x004F5840 (FUN_004F5840)
-     *
-     * What it does:
      * Reads the category mask and the lower-cased filter, then refills the output from every
-     * committed line and scrolls to the end.
+     * committed line and scrolls to the end (or restores the preserved scroll anchor).
      */
-    void RebuildVisibleLinesFromControls();
+    void RebuildVisibleLinesFromControls(bool preserveScrollAnchor = false);
 
     /**
-     * Address: 0x004F5AE0 (FUN_004F5AE0)
-     *
-     * What it does:
      * Applies one committed line against the category and filter and appends it, after the
      * context lines it follows, to the output.
      */
@@ -431,12 +281,7 @@ namespace moho
     [[nodiscard]] std::wstring BuildFormattedCommittedLineText(const CWinLogLine& line) const;
 
     /**
-     * Address: 0x004F6470 (FUN_004F6470)
-     *
-     * What it does:
-     * Merges the target's pending lines and appends the ones the merge added. The binary ran it
-     * for the CLogAdditionEvent CWinLogTarget::OnMessage posted; the target now raises a flag
-     * any thread may set, and the window merges on the main thread every frame.
+     * Merges the target's pending lines and appends the ones not shown yet; while paused only merges them.
      */
     void OnTargetPendingLinesChanged();
 
@@ -447,9 +292,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004F5440 (FUN_004F5440)
-     *
-     * What it does:
      * Clears the output and resets the target's committed lines to the buffered context.
      */
     void Clear();
@@ -462,23 +304,111 @@ namespace moho
     struct OutputLine
     {
       std::uint32_t styleCategory;
+      bool isContinuation = false;
       std::string utf8;
     };
 
+    struct WrapCache
+    {
+      std::vector<WrappedLogRow> rows;
+      std::size_t wrappedLineCount = 0;
+      float lastWrapWidth = 0.0f;
+      float lastFontSize = 0.0f;
+      bool dirty = true;
+    };
+
+    struct ScrollAnchor
+    {
+      LogTextPos pos{};
+      float subRowOffset = 0.0f;
+    };
+
+    struct ScrollState
+    {
+      bool atBottom = true;
+      bool followEnd = true;
+      bool forceEnd = false;
+      bool jumpToCaret = false;
+      ScrollAnchor lastTop{};
+      std::optional<ScrollAnchor> pendingAnchor;
+    };
+
+    struct SelectionStatsCache
+    {
+      LogSelectionStats stats{};
+      LogTextPos anchor{};
+      LogTextPos cursor{};
+      bool hasCaret = false;
+      std::uint64_t generation = ~std::uint64_t{0};
+    };
+
     void AppendOutput(std::uint32_t styleCategory, const std::wstring& text);
+    void ResetViewState(bool preserveScrollAnchor);
+    void CopySelectionToClipboard() const;
+    void CopyAllToClipboard() const;
+    void CopyLineToClipboard(std::size_t lineIndex) const;
+    void CopyLogBlockToClipboard(std::size_t lineIndex) const;
+    void SelectAllOutput();
+    void JumpToSeverityBlock(std::uint32_t targetCategory, bool forward);
+    void RefreshSeverityCounts();
+    void PreserveScrollAnchorBeforeRebuild();
+    void SetFontSize(int nextSize);
+    void ApplyTheme();
+    void DrawFilterBar();
+    void DrawMenuBar();
+    void HandleWindowShortcuts();
+    void DrawOutputPane(float statusBarHeight);
+    void DrawOutputContextMenu();
+    void DrawStatusBar();
+    void ShowSaveLogDialog();
+    void WriteOutputToFile(const std::string& utf8Path, int selectedFilter);
     void SaveControls();
     void SaveGeometry();
+
+    struct PendingSave
+    {
+      std::mutex lock;
+      bool answered = false;
+      std::string path;
+      int filterIndex = -1;
+    };
 
     CWinLogTarget* mOwnerTarget = nullptr;
     std::uint32_t mEnabledCategoriesMask = 0;
     fa::string mFilterText;
+    std::string mFilterNormalized;
     std::array<bool, 5> mCategoryChecks{};
-    std::array<char, 256> mFilterEdit{};
+    std::string mFilterEdit;
     fa::vector<fa::string> mBufferedLines;
     std::uint32_t mFirstVisibleLine = 0;
     std::vector<OutputLine> mOutput;
-    bool mScrollToEnd = true;
+    LogTextSelection mSelection;
+    LogTextPos mDragOriginStart{};
+    LogTextPos mDragOriginEnd{};
+    LogSelectionDragMode mDragMode = LogSelectionDragMode::Character;
+    bool mSelecting = false;
+    bool mCaretWrapEndAffinity = false;
+    std::optional<float> mPreferredCaretX;
+    std::optional<std::size_t> mContextMenuLine;
+    bool mWordWrap = true;
+    bool mShowTimestamps = false;
+    bool mPaused = false;
+    // Lines merged into the target's history that the output doesn't have yet (merged while paused).
+    std::size_t mUnshownLines = 0;
+    bool mLightTheme = false;
+    std::optional<bool> mAppliedLightTheme;
+    int mFontSize = 15;
+    WrapCache mWrap{};
+    ScrollState mScroll{};
+    std::size_t mWarnBlockCount = 0;
+    std::size_t mErrorBlockCount = 0;
+    bool mSeverityCountsDirty = true;
+    std::uint64_t mOutputGeneration = 0;
+    SelectionStatsCache mSelStatsCache{};
     bool mLinesPending = false;
+    std::shared_ptr<PendingSave> mPendingSave;
+    bool mSaveInFlight = false;
+    std::string mLastSaveDir;
     int mSavedX = -1;
     int mSavedY = -1;
     int mSavedWidth = -1;
@@ -486,8 +416,8 @@ namespace moho
   };
 
   /**
-   * The input box (RTTI `.?AVWWxInputBox@Moho@@`, 0x004FC040 in the binary, a wx dialog): a
-   * label, an edit box and OK / Cancel. Dear ImGui since issue #412.
+   * The input box (a wx dialog): a label, an edit box and OK / Cancel. Dear
+   * ImGui since issue #412.
    */
   class WInputBox final : public platform::tools::ToolWindow
   {
@@ -510,40 +440,35 @@ namespace moho
   };
 
   /**
-   * Address: 0x004FC870 (FUN_004FC870, WxInputBox)
-   *
-   * What it does:
    * Runs one modal input box; true when the user pressed OK.
    */
   [[nodiscard]] bool
   InputBox(const char* dialogTitle, const char* defaultValue, const char* labelText, fa::string* resultString);
 
   /**
-   * Address: 0x004FC900 (FUN_004FC900, ?CON_WxInputBox@Moho@@YAXPAX@Z)
-   *
-   * What it does:
-   * The `InputBox` console command (`WxInputBox` in the binary): asks "What?" with the default
-   * "default" and prints the answer or "Canceled".
+   * The `InputBox` console command: asks "What?" with the default "default" and
+   * prints the answer or "Canceled".
    */
   void CON_InputBox(const fa::vector<fa::string>& args);
 
-  // Engine addition (issue #412): runs the window system and the developer windows until `done`.
+  // Added in our engine implementation (issue #412): runs the window system and the developer
+  // windows until `done`.
   void WINX_RunModal(const std::function<bool()>& done);
 
-  // The one log target (0x010A9BA0): WWinLogWindow's constructor binds to it,
-  // and WINX_PrecreateLogWindow publishes the window through its `dialog`.
+  // The one log target: WWinLogWindow's constructor binds to it, and
+  // WINX_PrecreateLogWindow publishes the window through its `dialog`.
   extern CWinLogTarget sLogWindowTarget;
 
   /**
    * The engine's application object. RTTI: MohoApp > wxApp > wxAppBase >
-   * wxEvtHandler > wxObject, vftable 0x00E0C184 with wxApp's 42 slots.
+   * wxEvtHandler > wxObject.
    *
    * wx creates it: IMPLEMENT_APP_NO_MAIN(MohoApp) registers `wxCreateApp`
-   * (0x004F1E90 - checks wxBuildOptions, then `new MohoApp`) as the app
-   * initializer from a static constructor, and `wxEntry` - which
-   * `WIN_AppExecute` (0x004F20B0) calls with enterLoop = false - runs it after
-   * `wxApp::Initialize`. MohoApp's constructor (0x004F1F10) and destructor are
-   * the compiler's; the argv release at 0x00992070 is wxApp::~wxApp.
+   * (checks wxBuildOptions, then `new MohoApp`) as the app initializer from a
+   * static constructor, and `wxEntry` - which `WIN_AppExecute` calls with
+   * enterLoop = false - runs it after `wxApp::Initialize`. MohoApp's
+   * constructor and destructor are the compiler's; the argv release is
+   * wxApp::~wxApp.
    *
    * WIN_AppExecute then pumps the loop itself, so the keep-going flag that
    * wxApp::MainLoop would own is driven through the two members below.
@@ -552,29 +477,17 @@ namespace moho
   {
   public:
     /**
-     * Address: 0x004F1E50 (FUN_004F1E50, Moho::MohoApp::OnInit)
-     * Mangled: ?OnInit@MohoApp@Moho@@UAE_NXZ
-     *
-     * What it does:
      * Returns startup success for the app bootstrap lane.
      */
     bool OnInit() override;
 
     /**
-     * Address: 0x004F1E80 (FUN_004F1E80, Moho::MohoApp::ExitMainLoop)
-     * Mangled: ?ExitMainLoop@MohoApp@Moho@@UAEXXZ
-     *
-     * What it does:
      * Clears the loop-keepalive flag so wx main-loop pumping exits.
      */
     void ExitMainLoop() override;
 
     /**
-     * Address: 0x004F1E70 (FUN_004F1E70)
-     *
-     * What it does:
-     * Returns wxApp::m_keepGoing (+0x5C), the flag ExitMainLoop clears. Inline:
-     * nothing in the image calls the out-of-line copy.
+     * Returns wxApp::m_keepGoing, the flag ExitMainLoop clears.
      */
     [[nodiscard]] bool KeepGoing() const
     {
@@ -582,11 +495,7 @@ namespace moho
     }
 
     /**
-     * Address: 0x004F1E60 (FUN_004F1E60)
-     *
-     * What it does:
-     * Sets wxApp::m_keepGoing, the flag KeepGoing reads. Inline: nothing in
-     * the image calls the out-of-line copy.
+     * Sets wxApp::m_keepGoing, the flag KeepGoing reads.
      */
     void SetKeepGoing()
     {
@@ -594,8 +503,8 @@ namespace moho
     }
   };
 
-  // The main frame (0x010A63B8): WIN_OkBox parents its message box on it,
-  // and CScApp::CreateAppFrame sets it to the WSupComFrame.
+  // The main frame: WIN_OkBox parents its message box on it, and
+  // CScApp::CreateAppFrame sets it to the WSupComFrame.
   extern ShellWindow* sMainWindow;
 } // namespace moho
 

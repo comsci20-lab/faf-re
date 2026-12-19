@@ -6,11 +6,8 @@
 
 namespace moho
 {
-  gpg::RType* SBatchTextureData::sType = nullptr;
+  scfa::RType* SBatchTextureData::sType = nullptr;
 
-  /**
-   * Address: 0x00447D00 (FUN_00447D00)
-   */
   bool BuildBatchTextureDataFromRows(
     SBatchTextureData& outData,
     const std::uint32_t width,
@@ -50,12 +47,9 @@ namespace moho
     return true;
   }
 
-  /**
-   * Address: 0x00447D90 (FUN_00447D90)
-   */
   bool CopyBatchTextureDataFromMemBuffer(
     SBatchTextureData& outData,
-    const gpg::MemBuffer<char>& sourceBuffer
+    const scfa::MemBuffer<char>& sourceBuffer
   )
   {
     if (sourceBuffer.mBegin == nullptr) {

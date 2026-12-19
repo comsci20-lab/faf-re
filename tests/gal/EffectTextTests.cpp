@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/gal/effects/EffectText.h: the scanner the effect parser and the HLSL rewrite share. Inputs are
+// scfa/gal/effects/EffectText.h: the scanner the effect parser and the HLSL rewrite share. Inputs are
 // written the way the effect preprocessor leaves them (every token spaced); the expected values are
 // what the header promises for each helper, worked out by hand.
 
@@ -11,9 +11,9 @@
 #include <string_view>
 #include <vector>
 
-#include "gpg/gal/effects/EffectText.h"
+#include "scfa/gal/effects/EffectText.h"
 
-namespace text = gpg::gal::effects::text;
+namespace text = scfa::gal::effects::text;
 
 TEST(
   GalEffectText,

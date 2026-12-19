@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the shipped binary: the switch for per-tree node slabs (SlabAllocator.h).
+// Added in our engine implementation: the switch for per-tree node slabs
+// (SlabAllocator.h).
 
 #include "legacy/containers/SlabAllocator.h"
 #include "platform/EnvNames.h"
@@ -43,7 +44,7 @@ namespace
 bool fa::TreeSlabsEnabled() noexcept
 {
   // Global trees are built during static initialisation, before logging exists, so this only reads the
-  // switch; gpg::LogHighMemoryReservation reports it at startup.
+  // switch; scfa::LogHighMemoryReservation reports it at startup.
   static const bool enabled = !TurnedOff();
   return enabled;
 }

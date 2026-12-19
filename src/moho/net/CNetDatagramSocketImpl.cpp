@@ -7,15 +7,11 @@
 
 #include "CMessage.h"
 #include "Common.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "INetDatagramHandler.h"
 using namespace moho;
 
 /**
- * Address: 0x0047F050 (FUN_0047F050)
- * Address: 0x10079630 (sub_10079630)
- *
- * What it does:
  * Releases datagram socket handle and optional WSA event.
  */
 CNetDatagramSocketImpl::~CNetDatagramSocketImpl()
@@ -27,10 +23,6 @@ CNetDatagramSocketImpl::~CNetDatagramSocketImpl()
 }
 
 /**
- * Address: 0x0047F0D0 (FUN_0047F0D0)
- * Address: 0x100796B0 (sub_100796B0)
- *
- * What it does:
  * Broadcast helper that forwards to `Send(..., -1, port)`.
  */
 void CNetDatagramSocketImpl::SendDefault(
@@ -42,10 +34,6 @@ void CNetDatagramSocketImpl::SendDefault(
 }
 
 /**
- * Address: 0x0047F0F0 (FUN_0047F0F0)
- * Address: 0x100796D0 (sub_100796D0)
- *
- * What it does:
  * Sends one UDP datagram and logs truncation/errors.
  */
 void CNetDatagramSocketImpl::Send(
@@ -65,18 +53,14 @@ void CNetDatagramSocketImpl::Send(
   const int sent = platform::net::SendTo(mSocket, payloadStart, payloadSize, to);
   if (sent >= 0) {
     if (sent < payloadSize) {
-      gpg::Logf("CNetDatagramSocketImpl::Send: msg truncated, only %d of %d bytes sent.", sent, payloadSize);
+      scfa::Logf("CNetDatagramSocketImpl::Send: msg cut short, only %d of %d bytes sent.", sent, payloadSize);
     }
   } else {
-    gpg::Logf("CNetDatagramSocketImpl::Send: send() failed: %s", NET_GetWinsockErrorString());
+    scfa::Logf("CNetDatagramSocketImpl::Send: send() errors: %s", NET_GetWinsockErrorString());
   }
 }
 
 /**
- * Address: 0x0047F190 (FUN_0047F190)
- * Address: 0x10079770 (sub_10079770)
- *
- * What it does:
  * Drains datagrams in non-blocking mode and dispatches each payload to the
  * bound datagram handler.
  */
@@ -120,7 +104,7 @@ void CNetDatagramSocketImpl::Pull()
           static int sMalformedLogged = 0;
           if (sMalformedLogged < 16) {
             ++sMalformedLogged;
-            gpg::Logf(
+            scfa::Logf(
               "CNetDatagramSocketImpl::Pull: dropping malformed datagram from %s:%d: %s",
               NET_GetDottedOctetFromUInt32(peerAddress).c_str(),
               static_cast<int>(peerPort),
@@ -142,15 +126,11 @@ void CNetDatagramSocketImpl::Pull()
   }
 
   if (platform::net::LastError() != platform::net::error::kWouldBlock) {
-    gpg::Logf("CNetBroadcastSocketImpl::Pull: recv() failed: %s", NET_GetWinsockErrorString());
+    scfa::Logf("CNetBroadcastSocketImpl::Pull: recv() errors: %s", NET_GetWinsockErrorString());
   }
 }
 
 /**
- * Address: 0x0047F330 (FUN_0047F330)
- * Address: 0x10079910 (sub_10079910)
- *
- * What it does:
  * Lazily allocates WSA event and subscribes socket to `FD_READ`.
  */
 HANDLE CNetDatagramSocketImpl::CreateEvent()
@@ -164,15 +144,6 @@ HANDLE CNetDatagramSocketImpl::CreateEvent()
 }
 
 /**
- * Address: 0x0047F030 (FUN_0047F030)
- *
- * Binary evidence:
- * - 0x0047F030 (FUN_0047F030, object-init lane)
- * - 0x0047F360 (FUN_0047F360, NET_OpenDatagramSocket)
- * - 0x0047F44E (inlined object-init block inside FUN_0047F360)
- * - 0x10079940 (Moho::NET_OpenDatagramSocket)
- *
- * What it does:
  * Initializes datagram socket object fields; this same field-init lane is also
  * emitted inline inside `NET_OpenDatagramSocket`.
  */

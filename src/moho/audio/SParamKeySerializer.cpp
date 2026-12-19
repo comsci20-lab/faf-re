@@ -5,18 +5,18 @@
 #include "moho/audio/SParamKey.h"
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho
 {
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<SParamKey>::Deserialize` 0x004DEFD0.
+   * Inlined into `scfa::SerSaveLoadHelper<SParamKey>::Deserialize`.
    */
   void SParamKey::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
@@ -30,10 +30,10 @@ namespace moho
   }
 
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<SParamKey>::Serialize` 0x004DF010.
+   * Inlined into `scfa::SerSaveLoadHelper<SParamKey>::Serialize`.
    */
   void SParamKey::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
     if (archive == nullptr) {
@@ -49,21 +49,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SParamKey>`, vtable 0x00E0B9E0.
-   *
-   * Address: 0x00BC6860 (FUN_00BC6860 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF0E50 (FUN_00BF0E50 -- the global's destructor.)
-   * Address: 0x004E1600 (FUN_004E1600 -- `Init`.)
-   * Address: 0x004DEFD0 (FUN_004DEFD0 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x004DF010 (FUN_004DF010 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct SParamKeySerializer : gpg::SerSaveLoadHelper<SParamKey>
+  struct SParamKeySerializer : scfa::SerSaveLoadHelper<SParamKey>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A9364 -- process-global `SParamKeySerializer` singleton.
   moho::SParamKeySerializer gSParamKeySerializer;
 } // namespace

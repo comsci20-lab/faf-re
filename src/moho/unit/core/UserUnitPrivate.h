@@ -16,9 +16,9 @@
 #include <stdexcept>
 #include <typeinfo>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/containers/String.h"
 #include "lua/LuaRuntimeTypes.h"
 #include "moho/command/CommandIssueHelper.h"
@@ -73,20 +73,15 @@ namespace moho
   private:
     static CScrLuaMetatableFactory sInstance;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    sizeof(CScrLuaMetatableFactory<UserUnit>) == 0x08,
-    "CScrLuaMetatableFactory<UserUnit> size must be 0x08"
-  );
 } // namespace moho
 
 namespace
 {
 
-  [[nodiscard]] gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>*
+  [[nodiscard]] scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>*
   RebuildAndGetUserUnitManagerQueue(UserCommandQueue* managerPtr) noexcept;
 
-  [[maybe_unused]] [[nodiscard]] const gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>*
+  [[maybe_unused]] [[nodiscard]] const scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>*
   ResolveUserCommandQueueRange(
     const UserCommandQueue* const queue
   ) noexcept
@@ -100,9 +95,6 @@ namespace
   }
 
   /**
-   * Address: 0x008B7320 (FUN_008B7320, struct_UserUnitManager::Get)
-   *
-   * What it does:
    * Resolves one command-manager queue view and returns the most recent
    * non-null helper entry, scanning backward from the logical tail.
    */
@@ -120,16 +112,8 @@ namespace
   }
 
   /**
-   * No standalone address: this call site invokes real
-   * `fa::map<CmdId, UserCommandIssueHelper*>::find` on
-   * `CommandManager::mCommands`, whose compiled internals
-   * (`find_node`/`lower_bound_node`, e.g. FUN_008B6160 and siblings) are
-   * already cited on `RbTree.h`'s shared `rb_tree<Traits>` template from
-   * the `Sim.cpp` instantiation of this same map -- the same template
-   * member is reused across every call site for one map instantiation, so
-   * no separate citation is needed per caller.
-   *
-   * This file now calls `mCommands` directly, same as `Sim.cpp` does.
+   * No standalone address: this call site invokes real `fa::map<CmdId, UserCommandIssueHelper*>::find` on
+   * `CommandManager::mCommands` -- the same template member is reused across every call site for one map instantiation.
    */
   [[nodiscard]] UserCommandIssueHelper* FindSessionCommandIssueHelperById(
     CWldSession* const session,
@@ -150,14 +134,10 @@ namespace
   }
 
   /**
-   * Address: 0x008B6F60 (FUN_008B6F60, struct_UserUnitManager::Get)
-   *
-   * What it does:
-   * Rebuilds one resolved command queue from the primary queue and pending
-   * issue operations when the resolved view is dirty, then returns the active
-   * queue vector (`primary` when no pending issues, otherwise `resolved`).
+   * Rebuilds one resolved command queue from the primary queue and pending issue operations when the resolved view is
+   * dirty, then returns the active queue vector (`primary` when no pending issues, otherwise `resolved`).
    */
-  [[nodiscard]] gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* RebuildAndGetUserUnitManagerQueue(
+  [[nodiscard]] scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* RebuildAndGetUserUnitManagerQueue(
     UserCommandQueue* const managerPtr
   ) noexcept
   {
@@ -178,7 +158,7 @@ namespace
     manager.resolvedLinks.ResetStorageToInline();
 
     // Each live acknowledged command goes through a stack `WeakPtr` into the
-    // resolved run (0x008B6FDC..0x008B7051).
+    // resolved run.
     for (const WeakPtr<UserCommandIssueHelper>& link : manager.primaryLinks) {
       if (UserCommandIssueHelper* const helper = link.GetObjectPtr(); helper != nullptr) {
         manager.resolvedLinks.push_back(WeakPtr<UserCommandIssueHelper>(helper));
@@ -186,23 +166,22 @@ namespace
     }
 
     for (const UserManagerHelperEntry& pending : manager.issueQueue) {
-      // The kind is +0x04 (0x008B7092). This used to switch on +0x00, which
-      // is the command id, so an Add was skipped (and a Reset ignored) unless
-      // the id happened to match: a new command stayed out of
-      // `GetCommandQueue()`, and a cleared one stayed in it, until the sim
-      // acknowledged the edit. The UI's enhancement queue dropped the upgrade
-      // it had just queued because it saw no Script command to pair it with.
+      // Switch on the edit's kind. This used to switch on the command
+      // id, so an Add was skipped (and a Reset ignored) unless the id happened
+      // to match: a new command stayed out of `GetCommandQueue()`, and a
+      // cleared one stayed in it, until the sim acknowledged the edit. The UI's
+      // enhancement queue dropped the upgrade it had just queued because it saw
+      // no Script command to pair it with.
       switch (pending.mEdit) {
       case EUserQueueEdit::Reset:
         manager.resolvedLinks.ResetStorageToInline();
         break;
 
       case EUserQueueEdit::Remove: {
-        // No null test on the helper (0x008B70C5..0x008B70D9): a null one
-        // matches the first retired link. A rebuild only holds live links
-        // (primary links are filtered for null above, Adds push live helpers),
-        // so a null Remove, which the helper destructor now leaves behind,
-        // matches nothing.
+        // No null test on the helper: a null one matches the first retired
+        // link. A rebuild only holds live links (primary links are filtered for
+        // null above, Adds push live helpers), so a null Remove, which the
+        // helper destructor now leaves behind, matches nothing.
         auto found = manager.resolvedLinks.begin();
         while (found != manager.resolvedLinks.end() && found->GetObjectPtr() != pending.mHelper) {
           ++found;
@@ -248,19 +227,8 @@ namespace
   }
 
   /**
-   * Address: 0x008B6C50 (FUN_008B6C50)
-   *
-   * IDA signature:
-   * _DWORD *__stdcall sub_8B6C50(int queue, _DWORD *commandIdRun);
-   *
-   * What it does:
-   * Rebinds one command queue's primary link run to the command ids the sim
-   * just replicated. The run is resized to the id count with cleared lanes,
-   * then each lane is pointed at the live `UserCommandIssueHelper` the session
-   * command manager holds for that id - unbinding first when the lane already
-   * named a different helper, and left null when the id is unknown. The
-   * resolved run is then invalidated back onto its inline storage and marked
-   * dirty so the next reader rebuilds it.
+   * Rebinds one command queue's primary link run to the command ids the sim just replicated. The run is resized to the
+   * id count with cleared lanes.
    */
   [[maybe_unused]] void ResyncUserCommandQueueLinks(
     UserCommandQueue* const queue,
@@ -275,8 +243,7 @@ namespace
     CommandManager* const commandManager = WLD_GetActiveSession()->mCommandManager;
     const std::size_t idCount = static_cast<std::size_t>(idEnd - idBegin);
 
-    // The fill value is an empty link; it is a local in the binary too
-    // (0x008B6C8A), unlinked again right after the resize.
+    // The fill value is an empty link, unlinked again right after the resize.
     queue->primaryLinks.resize(idCount, WeakPtr<UserCommandIssueHelper>());
 
     for (std::size_t index = 0; index < idCount; ++index) {
@@ -294,13 +261,13 @@ namespace
     queue->resolvedLinksDirty = 1u;
     queue->resolvedLinks.ResetStorageToInline();
   }
-  [[nodiscard]] Wm3::Vector3<float> InvalidCommandQueuePosition() noexcept
+  [[nodiscard]] moho::math::Vector3<float> InvalidCommandQueuePosition() noexcept
   {
-    return Invalid<Wm3::Vector3<float>>();
+    return Invalid<moho::math::Vector3<float>>();
   }
 
   [[nodiscard]] UserEntity* FindSessionEntityById(CWldSession* session, std::int32_t entityId) noexcept;
-  [[nodiscard]] Wm3::Vector3<float> ResolvePositionFromRawTarget(
+  [[nodiscard]] moho::math::Vector3<float> ResolvePositionFromRawTarget(
     const SSTITarget& target,
     CWldSession* const session
   ) noexcept
@@ -338,12 +305,8 @@ namespace
   }
 
   /**
-   * Address: 0x008B4140 (FUN_008B4140)
-   *
-   * What it does:
-   * Scans command-issue events from newest to oldest and returns the most
-   * recent explicit command-type override; otherwise returns helper baseline
-   * command type.
+   * Scans command-issue events from newest to oldest and returns the most recent explicit command-type override;
+   * otherwise returns helper baseline command type.
    */
   [[nodiscard]] EUnitCommandType ResolveHelperCommandType(
     const UserCommandIssueHelper& helper
@@ -359,7 +322,7 @@ namespace
     return helper.mVariableData.mCmdType;
   }
 
-  [[maybe_unused]] [[nodiscard]] Wm3::Vector3<float> ResolveHelperTargetPosition(
+  [[maybe_unused]] [[nodiscard]] moho::math::Vector3<float> ResolveHelperTargetPosition(
     const UserCommandIssueHelper& helper,
     CWldSession* const session
   ) noexcept
@@ -375,9 +338,6 @@ namespace
   }
 
   /**
-   * Address: 0x008B4220 (FUN_008B4220)
-   *
-   * What it does:
    * Resolves one effective queued-build count from helper baseline count and
    * queued increase/decrease issue events.
    */
@@ -422,17 +382,10 @@ namespace
     return session->LookupEntityId(entityId);
   }
 
-  /**
-   * Address: 0x008BEEC0 (the caching half of `UserUnit::GetClass`)
-   *
-   * What it does:
-   * Resolves the reflected `UserUnit` type once into the static the binary
-   * caches at 0x010C77AC.
-   */
-  [[maybe_unused]] [[nodiscard]] gpg::RType* CachedUserUnitType()
+  [[maybe_unused]] [[nodiscard]] scfa::RType* CachedUserUnitType()
   {
     if (UserUnit::sType == nullptr) {
-      UserUnit::sType = gpg::LookupRType(typeid(UserUnit));
+      UserUnit::sType = scfa::LookupRType(typeid(UserUnit));
     }
     return UserUnit::sType;
   }

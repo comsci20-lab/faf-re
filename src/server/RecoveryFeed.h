@@ -13,7 +13,7 @@
 #include "moho/net/CMessage.h"
 #include "remote/ServerClient.h"
 
-// Engine addition (issue #196), not in the binary: a game whose server stopped unexpectedly goes on in a new server
+// Added in our engine implementation (issue #196): a game whose server stopped unexpectedly goes on in a new server
 // (`--recover <the old --out>`). The new server's sim starts from the old one's newest autosave; this plays the old
 // game's own replay, from the save's beat to the last beat it recorded, into the new server's seats, beat by beat, as
 // fast as the sim runs. After that the players, back on the new server, play on.
@@ -25,8 +25,7 @@ namespace scfa::server
 {
   /**
    * What a replay's header (`VCR_WriteReplayHeader`) holds that a lobby can change: the scenario's settings, with the
-   * game options in them, and whether cheats are on. A game that went through a lobby is recovered with these, as the
-   * match file alone launches it with the options it had before the lobby.
+   * game options in them, and whether cheats are on.
    */
   struct SRecordedOptions
   {
@@ -43,10 +42,7 @@ namespace scfa::server
   public:
     /**
      * Splits `stream`, a replay's command stream (the bytes after its header), into each seat's ops after the first
-     * `resumeBeat` beats, the ones the restored sim already holds (the save's beat minus 1). `seatSources` are the
-     * command sources the seats play, in seat order; `serverSource` is the server's own (-1: none), whose pauses and
-     * resumes are played again too. Fails when the stream doesn't reach `resumeBeat`, or when it records the game's
-     * end.
+     * `resumeBeat` beats, the ones the restored sim already holds (the save's beat minus 1).
      */
     [[nodiscard]] static std::expected<std::unique_ptr<CRecoveryFeed>, std::string> Parse(
       const std::uint8_t* stream,

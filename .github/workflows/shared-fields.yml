@@ -1,0 +1,44 @@
+name: Shared fields
+
+# Reads the engine's sources and builds nothing. A pull request's code runs here with a read-only
+# token and no secrets.
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - "src/**"
+      - ".github/workflows/shared-fields.yml"
+      - ".github/scripts/shared_fields.py"
+      - ".github/scripts/test_shared_fields.py"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shared-fields-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  # Fields the sim thread writes while path searches running ahead on the sim workers read them (unit state bits,
+  # alt-footprint flags) are written through SIM_SharedWrite only (src/moho/sim/SimSharedField.h). Reads the files,
+  # builds nothing. Check locally: python .github/scripts/shared_fields.py --all
+  shared-fields:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: |
+          python -m unittest discover -s .github/scripts -p "test_shared_fields.py"
+          python .github/scripts/shared_fields.py --all

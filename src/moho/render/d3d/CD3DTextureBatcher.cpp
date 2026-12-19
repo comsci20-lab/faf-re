@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/render/d3d/CD3DTextureBatcher.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 #include <algorithm>
 #include <cstring>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/ID3DTextureSheet.h"
@@ -28,7 +28,7 @@ namespace moho
     {
       const CD3DTextureBatcher* mOwner;
       const CD3DBatchTexture* mTexture;
-      const gpg::Rect2f* mUvRect;
+      const scfa::Rect2f* mUvRect;
     };
 
     constexpr std::size_t kAtlasCacheSlots = 1024u;
@@ -54,9 +54,6 @@ namespace moho
     constexpr std::int32_t kDynamicTextureFormat = 12;
 
     /**
-     * Address: 0x00448A30 (FUN_00448A30)
-     *
-     * What it does:
      * Copies one batch-texture shared handle into destination scratch storage.
      */
     [[nodiscard]] BatchTextureHandle* AssignBatchTextureHandle(
@@ -69,9 +66,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00448E10 (FUN_00448E10)
-     *
-     * What it does:
      * Releases one batch-texture shared handle scratch lane.
      */
     void ReleaseBatchTextureHandle(
@@ -84,9 +78,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004492D0 (FUN_004492D0, sub_4492D0)
-     *
-     * What it does:
      * Returns whether one 32-bit value lane is zero.
      */
     [[nodiscard]] bool IsZero(
@@ -99,9 +90,6 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x00448FC0 (FUN_00448FC0)
-   *
-   * What it does:
    * Orders atlas entries by shared-owner control block, then raw pointee.
    */
   bool CD3DTextureBatcher::TextureAtlasEntryLess::operator()(
@@ -109,7 +97,6 @@ namespace moho
     const TextureAtlasEntry& rhs
   ) const noexcept
   {
-    // Retail's `boost::shared_ptr` `operator<` is the owner order (control-block pointers): `owner_before`.
     const bool lhsOwnerFirst = lhs.mTexture.owner_before(rhs.mTexture);
     const bool rhsOwnerFirst = rhs.mTexture.owner_before(lhs.mTexture);
     if (!lhsOwnerFirst && !rhsOwnerFirst) {
@@ -119,9 +106,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00448A60 (FUN_00448A60)
-   *
-   * What it does:
    * Initializes the 1024x1024 composite atlas, allocates one byte-packed
    * backing store, and creates one dynamic texture sheet.
    */
@@ -139,7 +123,6 @@ namespace moho
     , mDynTexSheet()
     , mMap()
     , mDirty(0)
-    , mPad2D{0, 0, 0}
     , mPixels()
   {
     if (CD3DDevice* const device = D3D_GetDevice(); device != nullptr) {
@@ -155,31 +138,24 @@ namespace moho
   }
 
   /**
-   * Address: 0x00448B60 (FUN_00448B60)
-   *
-   * What it does:
    * Releases atlas buffers, tree nodes, and retained dynamic-sheet ownership.
    */
   CD3DTextureBatcher::~CD3DTextureBatcher()
   {
-    // FUN_00448B30: the explicit atlas-tree clear ahead of member teardown.
     std::memset(sAtlasCache, 0, sizeof(sAtlasCache));
     mMap.clear();
     batch_texture_stats::OnAtlas(-static_cast<std::int64_t>(mWidth) * static_cast<std::int64_t>(mHeight));
   }
 
   /**
-   * Address: 0x00448C30 (FUN_00448C30)
-   *
-   * What it does:
    * Returns cached UVs for one batch texture or allocates new atlas space,
    * uploads the texture payload, and stores one new UV mapping.
    */
-  const gpg::Rect2f* CD3DTextureBatcher::AddTexture(
+  const scfa::Rect2f* CD3DTextureBatcher::AddTexture(
     const std::shared_ptr<CD3DBatchTexture>& texture
   )
   {
-    if (!texture) {
+    if (!texture || texture->mUncompressed) { // the atlas holds BC3 blocks only
       return nullptr;
     }
 
@@ -193,7 +169,7 @@ namespace moho
 
     TextureAtlasSet::iterator found = mMap.find(lookupEntry);
     if (found == mMap.end()) {
-      gpg::Rect2i allocatedRect{};
+      scfa::Rect2i allocatedRect{};
       const int border = static_cast<int>(texture->mBorder);
       const int requiredWidth = (static_cast<int>(texture->mWidth) + (2 * border) + 3) & ~3;
       const int requiredHeight = (static_cast<int>(texture->mHeight) + (2 * border) + 3) & ~3;
@@ -230,9 +206,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00448E50 (FUN_00448E50)
-   *
-   * What it does:
    * Clears atlas mappings/free-rect lanes, restores one full free rectangle,
    * and zeroes the byte buffer.
    */
@@ -245,7 +218,7 @@ namespace moho
     mMap.clear();
     mRects.clear();
 
-    const gpg::Rect2i fullRect{0, 0, mWidth, mHeight};
+    const scfa::Rect2i fullRect{0, 0, mWidth, mHeight};
     AddAvailableRect(fullRect);
 
     if (mPixels.begin() != nullptr) {
@@ -256,9 +229,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00448EF0 (FUN_00448EF0)
-   *
-   * What it does:
    * Uploads dirty atlas bytes to the dynamic texture and returns the retained
    * sheet handle as `ID3DTextureSheet`.
    */
@@ -266,7 +236,7 @@ namespace moho
   {
     const std::uint32_t dirtyLane = static_cast<std::uint32_t>(mDirty);
     if (!IsZero(&dirtyLane)) {
-      gpg::gal::CpuProfileScope profileUpload("AtlasUpload"); // the lock and the copy; a failed lock is timed too
+      scfa::gal::CpuProfileScope profileUpload("AtlasUpload"); // the lock and the copy; a failed lock is timed too
       std::uint32_t pitch = 0;
       void* lockedBits = nullptr;
 
@@ -274,12 +244,10 @@ namespace moho
         SCFA_PROFILE_COUNT(
           "atlas.uploadpixels", static_cast<std::uint64_t>(mWidth) * static_cast<std::uint64_t>(mHeight)
         );
-        // Binary 0x00448EF0 memcpy's raw BYTES (FUN_00A89190): the atlas
-        // buffer holds one byte per texel (width*height bytes total, sized
-        // 0x100000 by the ctor). Fast path copies the whole width*height-byte
-        // blob in one call (single imul of width*height, bytes not pixels);
-        // otherwise height/4 blocks of 4*width bytes each, destination
-        // strided by pitch. Both paths move exactly width*height bytes.
+        // Fast path copies the whole width*height-byte blob in one call (single
+        // imul of width*height, bytes not pixels); otherwise height/4 blocks of
+        // 4*width bytes each, destination strided by pitch. Both paths move
+        // exactly width*height bytes.
         if (pitch == static_cast<std::uint32_t>(4 * mWidth)) {
           std::copy_n(
             mPixels.begin(),
@@ -308,21 +276,18 @@ namespace moho
   }
 
   /**
-   * Address: 0x00448FE0 (FUN_00448FE0)
-   *
-   * What it does:
    * Selects the best-fit free rectangle (top-most, then left-most) that can
    * fit the requested dimensions.
    */
   bool CD3DTextureBatcher::FindRect(
-    gpg::Rect2i& outRect,
+    scfa::Rect2i& outRect,
     const int width,
     const int height
   ) const
   {
     bool found = false;
-    for (gpg::Rect2i* it = mRects.begin(); it != mRects.end(); ++it) {
-      const gpg::Rect2i& candidate = *it;
+    for (scfa::Rect2i* it = mRects.begin(); it != mRects.end(); ++it) {
+      const scfa::Rect2i& candidate = *it;
       if (width > (candidate.x1 - candidate.x0)) {
         continue;
       }
@@ -343,21 +308,18 @@ namespace moho
   }
 
   /**
-   * Address: 0x00449060 (FUN_00449060, sub_449060)
-   *
-   * What it does:
    * Removes one allocated rectangle from the free list and re-inserts
    * remaining split fragments.
    */
   void CD3DTextureBatcher::AllocateRect(
-    const gpg::Rect2i& allocatedRect
+    const scfa::Rect2i& allocatedRect
   )
   {
     AvailableRectVector currentRects(mRects);
     mRects.clear();
 
-    for (gpg::Rect2i* it = currentRects.begin(); it != currentRects.end(); ++it) {
-      const gpg::Rect2i freeRect = *it;
+    for (scfa::Rect2i* it = currentRects.begin(); it != currentRects.end(); ++it) {
+      const scfa::Rect2i freeRect = *it;
 
       const bool noStrictOverlap = allocatedRect.x0 >= freeRect.x1 || freeRect.x0 >= allocatedRect.x1 ||
         allocatedRect.z0 >= freeRect.z1 || freeRect.z0 >= allocatedRect.z1 || allocatedRect.x0 >= allocatedRect.x1 ||
@@ -384,20 +346,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x004491F0 (FUN_004491F0, Moho::CD3DTextureBatcher::AddAvailableRect)
-   *
-   * What it does:
    * Inserts one free rectangle while removing dominated fragments and skipping
    * insertion when fully covered by an existing entry.
    */
   void CD3DTextureBatcher::AddAvailableRect(
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   )
   {
-    gpg::Rect2i* writeIt = mRects.begin();
+    scfa::Rect2i* writeIt = mRects.begin();
 
-    for (gpg::Rect2i* readIt = mRects.begin(); readIt != mRects.end(); ++readIt) {
-      const gpg::Rect2i& current = *readIt;
+    for (scfa::Rect2i* readIt = mRects.begin(); readIt != mRects.end(); ++readIt) {
+      const scfa::Rect2i& current = *readIt;
 
       if (current.x0 <= rect.x0) {
         if (current.x1 >= rect.x1 && rect.z0 >= current.z0 && current.z1 >= rect.z1) {

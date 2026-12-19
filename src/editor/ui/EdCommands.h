@@ -88,8 +88,7 @@ namespace scfa::editor
 
   /**
    * How well a palette query matches a text: 0 when it doesn't (each letter of the query must appear in the text, in
-   * order, case aside; spaces in the query match anywhere), higher the better: letters at the start of words and runs
-   * of letters count more, and the text starting with the query most.
+   * order, case aside; spaces in the query match anywhere).
    */
   [[nodiscard]] int FuzzyScore(std::string_view query, std::string_view text);
 

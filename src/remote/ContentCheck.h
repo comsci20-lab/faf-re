@@ -10,13 +10,13 @@
 #include <string_view>
 #include <vector>
 
-// Engine addition, server mode (plan WP2.6, WP1.4): what a player's game reports of its content once it has loaded
-// the launch's rules, and the server's verdict on it. Server and client hash the same two things from the rules each
-// loaded on its own: the blueprint tables a view frame names its entities by (ContentTables.h: every unit, prop,
-// projectile and mesh blueprint id, in ordinal order), and the mod set the rules were built with (the uid of each sim
-// mod in the launch's `GameMods`). A client whose tables differ would read the server's views wrong; the server's own
-// are the reference (it plays the game). A blueprint whose values differ under the same id changes nothing a client
-// computes: the server's sim is the game.
+// Added in our engine implementation, server mode (plan WP2.6, WP1.4): what a player's game reports of its content
+// once it has loaded the launch's rules, and the server's verdict on it. Server and client hash the same two things
+// from the rules each loaded on its own: the blueprint tables a view frame names its entities by (ContentTables.h:
+// every unit, prop, projectile and mesh blueprint id, in ordinal order), and the mod set the rules were built with
+// (the uid of each sim mod in the launch's `GameMods`). A client whose tables differ would read the server's views
+// wrong; the server's own are the reference (it plays the game). A blueprint whose values differ under the same id
+// changes nothing a client computes: the server's sim is the game.
 
 namespace moho
 {

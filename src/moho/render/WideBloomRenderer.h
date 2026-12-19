@@ -6,11 +6,11 @@
 
 #include <memory>
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
   class GpuProgram;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -19,11 +19,11 @@ namespace moho
   extern float ren_BloomWide;
 
   /**
-   * Engine addition (`ren_BloomWide`): a wide, soft glow added after the original bloom on
-   * Direct3D 12 and Vulkan. It reads the original bloom's blurred glow (half the head's size),
-   * halves it four times, adds the levels back up through tent filters and adds the sum onto the
-   * head, so glowing things get a halo that falls off over a large part of the screen. The
-   * original bloom is untouched; Direct3D 9 and 11 keep the original look.
+   * Added in our engine implementation (`ren_BloomWide`): a wide, soft glow added after the
+   * original bloom on Direct3D 12 and Vulkan. It reads the original bloom's blurred glow (half
+   * the head's size), halves it four times, adds the levels back up through tent filters and
+   * adds the sum onto the head, so glowing things get a halo that falls off over a large part of
+   * the screen. The original bloom is untouched; Direct3D 9 and 11 keep the original look.
    */
   class WideBloomRenderer
   {
@@ -37,9 +37,8 @@ namespace moho
     [[nodiscard]] bool IsActive();
 
     /**
-     * Adds the wide glow made from `glow` (the original bloom's result, `glowWidth` by
-     * `glowHeight`) onto `head`'s back buffer, and leaves that back buffer bound with the
-     * viewport it found.
+     * Adds the wide glow made from `glow` (the original bloom's result, `glowWidth` by `glowHeight`) onto `head`'s back
+     * buffer, and leaves that back buffer bound with the viewport it found.
      */
     void Render(int head, const std::shared_ptr<ID3DRenderTarget>& glow, int glowWidth, int glowHeight);
 
@@ -53,10 +52,10 @@ namespace moho
 
     bool EnsureLevels(int glowWidth, int glowHeight);
 
-    gpg::gal::Device* mDevice = nullptr;
+    scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
-    std::shared_ptr<gpg::gal::GpuProgram> mDown;
-    std::shared_ptr<gpg::gal::GpuProgram> mUp;
+    std::shared_ptr<scfa::gal::GpuProgram> mDown;
+    std::shared_ptr<scfa::gal::GpuProgram> mUp;
     Level mLevels[kLevels];
     int mGlowWidth = 0;
     int mGlowHeight = 0;

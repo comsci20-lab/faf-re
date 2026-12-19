@@ -17,11 +17,8 @@
 namespace
 {
   /**
-   * Shared inlined corner conversion of 0x00545E80 / 0x00545FD0 / 0x005465C0:
-   * `fld` + `fistp` (round-to-nearest under the caller's x87 control word, not
-   * truncation) into a 16-bit cell lane (`movsx reg, word ptr`). A Mass marker
-   * at x = 875.4999 lands its 1x1 deposit on cell 875, which truncation put on
-   * cell 874 -- and an extractor on cell 875 then failed DepositIsInArea.
+   * A Mass marker at x = 875.4999 lands its 1x1 deposit on cell 875, which truncation put on cell 874 -- and an
+   * extractor on cell 875 then failed DepositIsInArea.
    */
   [[nodiscard]] std::int16_t DepositCornerCell(
     const float centre,
@@ -31,9 +28,9 @@ namespace
     return static_cast<std::int16_t>(fa::RoundToInt(centre - static_cast<float>(extent) * 0.5f));
   }
 
-  [[nodiscard]] gpg::Rect2i BuildRectFromPointAndSize(
-    const Wm3::Vec3f& point,
-    const Wm3::Vec2i& size
+  [[nodiscard]] scfa::Rect2i BuildRectFromPointAndSize(
+    const moho::math::Vector3f& point,
+    const moho::math::Vector2i& size
   ) noexcept
   {
     const int x0 = DepositCornerCell(point.x, size.x);
@@ -42,22 +39,22 @@ namespace
   }
 
   [[nodiscard]] bool HasPositiveArea(
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   ) noexcept
   {
     return rect.x0 < rect.x1 && rect.z0 < rect.z1;
   }
 
   [[nodiscard]] bool HasPositiveArea(
-    const gpg::Rect2f& rect
+    const scfa::Rect2f& rect
   ) noexcept
   {
     return rect.x0 < rect.x1 && rect.z0 < rect.z1;
   }
 
   [[nodiscard]] bool RectsOverlapStrict(
-    const gpg::Rect2i& lhs,
-    const gpg::Rect2i& rhs
+    const scfa::Rect2i& lhs,
+    const scfa::Rect2i& rhs
   ) noexcept
   {
     return lhs.x0 < rhs.x1 && rhs.x0 < lhs.x1 && lhs.z0 < rhs.z1 && rhs.z0 < lhs.z1 && HasPositiveArea(lhs) &&
@@ -65,11 +62,11 @@ namespace
   }
 
   /**
-   * DepositIsInArea's test of one deposit, as the binary orders it (see that function's comment).
+   * DepositIsInArea's test of one deposit.
    */
   [[nodiscard]] bool DepositContainsOrIsContained(
-    const gpg::Rect2i& rect,
-    const gpg::Rect2i& area
+    const scfa::Rect2i& rect,
+    const scfa::Rect2i& area
   ) noexcept
   {
     if (area.x0 <= rect.x0) {
@@ -87,9 +84,9 @@ namespace
    * AreaHasDeposit's test of one deposit of `type`.
    */
   [[nodiscard]] bool DepositOverlapsArea(
-    const gpg::Rect2i& footprintRect,
+    const scfa::Rect2i& footprintRect,
     const moho::EDepositType type,
-    const gpg::Rect2f& area
+    const scfa::Rect2f& area
   ) noexcept
   {
     float minX = 0.0f;
@@ -113,11 +110,11 @@ namespace
   }
 
   /**
-   * Engine addition (sim_DepositIndex): each thread's index of one deposit list, the deposits of
-   * each type sorted by `x0`. Both queries only ask whether any deposit passes their test, so testing
-   * every deposit whose `x0` could pass, in any order, gives the scan's answer. Rebuilt when the
-   * list's owner, buffer or length differs, or `gDepositEpoch` moved (a deposit added, a resources
-   * object made or freed).
+   * Added in our engine implementation (sim_DepositIndex): each thread's index of one deposit list,
+   * the deposits of each type sorted by `x0`. Both queries only ask whether any deposit passes their
+   * test, so testing every deposit whose `x0` could pass, in any order, gives the scan's answer.
+   * Rebuilt when the list's owner, buffer or length differs, or `gDepositEpoch` moved (a deposit
+   * added, a resources object made or freed).
    */
   std::atomic<std::uint32_t> gDepositEpoch{1u};
 
@@ -132,7 +129,7 @@ namespace
     std::int64_t minWidth = 0;
     std::int64_t maxWidth = 0;
     int x0[kCapacity];            // footprintRect.x0, ascending
-    gpg::Rect2i rects[kCapacity]; // the same deposits' rectangles, side by side in that order
+    scfa::Rect2i rects[kCapacity]; // the same deposits' rectangles, side by side in that order
   };
 
   struct DepositIndex
@@ -177,7 +174,7 @@ namespace
             typeIndex.usable = false;
             break;
           }
-          const gpg::Rect2i& rect = deposit.footprintRect;
+          const scfa::Rect2i& rect = deposit.footprintRect;
           const std::int64_t width = static_cast<std::int64_t>(rect.x1) - static_cast<std::int64_t>(rect.x0);
           typeIndex.minWidth = typeIndex.count == 0 ? width : (std::min)(typeIndex.minWidth, width);
           typeIndex.maxWidth = typeIndex.count == 0 ? width : (std::max)(typeIndex.maxWidth, width);
@@ -230,7 +227,7 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CSimResources::sType = nullptr;
+  scfa::RType* CSimResources::sType = nullptr;
 
   void RES_NoteDepositsChanged() noexcept
   {
@@ -243,9 +240,10 @@ namespace moho
   }
 
   /**
-   * Engine addition: `DepositIsInArea` and `AreaHasDeposit` test only the deposits whose position
-   * could pass, found in a per-thread index sorted by x (see `FindDepositTypeIndex`). Live; both
-   * answer whether any deposit passes, so the answer is the full scan's.
+   * Added in our engine implementation: `DepositIsInArea` and `AreaHasDeposit` test only the
+   * deposits whose position could pass, found in a per-thread index sorted by x (see
+   * `FindDepositTypeIndex`). Live; both answer whether any deposit passes, so the answer is the
+   * full scan's.
    */
   bool sim_DepositIndex = true;
   TConVar<bool> gTConVar_sim_DepositIndex(
@@ -255,9 +253,6 @@ namespace moho
   );
 
   /**
-   * Address: 0x00545DC0 (FUN_00545DC0, ??0CSimResources@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Constructs mutex/vector members for resource deposit bookkeeping.
    */
   CSimResources::CSimResources()
@@ -266,9 +261,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00546E90 (FUN_00546E90, Moho::CSimResources::operator new)
-   *
-   * What it does:
    * Allocates and constructs one `CSimResources` instance.
    */
   CSimResources* CSimResources::Create()
@@ -287,10 +279,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00545E10 (FUN_00545E10, core dtor body)
-   * Address: 0x00546A00 (FUN_00546A00, Moho::CSimResources::dtr)
-   *
-   * What it does:
    * Destructs mutex/vector members (deleting-thunk behavior is compiler
    * generated).
    */
@@ -300,14 +288,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00545F10 (FUN_00545F10, Moho::CSimResources::AddDeposit)
-   *
-   * What it does:
    * Adds one deposit rectangle and type under the resource lock.
    */
   void CSimResources::AddDeposit(
     const EDepositType type,
-    gpg::Rect2i* const pos
+    scfa::Rect2i* const pos
   )
   {
     fa::mutex::scoped_lock lock(lock_);
@@ -320,45 +305,33 @@ namespace moho
   }
 
   /**
-   * Address: 0x00545E80 (FUN_00545E80, Moho::CSimResources::AddDepositPoint)
-   *
-   * What it does:
    * Converts center+size to grid rect and forwards to AddDeposit.
    */
   void CSimResources::AddDepositPoint(
     EDepositType type,
-    Wm3::Vec3f* pos,
-    Wm3::Vec2i* size
+    moho::math::Vector3f* pos,
+    moho::math::Vector2i* size
   )
   {
-    gpg::Rect2i rect = BuildRectFromPointAndSize(*pos, *size);
+    scfa::Rect2i rect = BuildRectFromPointAndSize(*pos, *size);
     AddDeposit(type, &rect);
   }
 
-  /**
-   * Address: 0x00545FC0 (FUN_00545FC0, Moho::CSimResources::GetDeposits1)
-   */
   const fa::vector<ResourceDeposit>& CSimResources::GetDeposits() const
   {
     return deposits_;
   }
 
-  /**
-   * Address: 0x00545FB0 (FUN_00545FB0, Moho::CSimResources::GetDeposits2)
-   */
   fa::vector<ResourceDeposit>& CSimResources::GetDeposits()
   {
     return deposits_;
   }
 
   /**
-   * Address: 0x00546060 (FUN_00546060, Moho::CSimResources::IsDepositAt)
-   *
-   * What it does:
    * Tests strict rectangle overlap against deposits of the requested type.
    */
   bool CSimResources::IsDepositAt(
-    gpg::Rect2i* pos,
+    scfa::Rect2i* pos,
     EDepositType type
   )
   {
@@ -372,32 +345,26 @@ namespace moho
   }
 
   /**
-   * Address: 0x00545FD0 (FUN_00545FD0, Moho::CSimResources::IsDepositAtPoint)
-   *
-   * What it does:
    * Converts center+size to grid rect and reuses IsDepositAt.
    */
   bool CSimResources::IsDepositAtPoint(
-    Wm3::Vec3f* pos,
-    Wm3::Vec2i* size,
+    moho::math::Vector3f* pos,
+    moho::math::Vector2i* size,
     EDepositType type
   )
   {
-    gpg::Rect2i rect = BuildRectFromPointAndSize(*pos, *size);
+    scfa::Rect2i rect = BuildRectFromPointAndSize(*pos, *size);
     return IsDepositAt(&rect, type);
   }
 
   /**
-   * Address: 0x00546470 (FUN_00546470, Moho::CSimResources::DepositCollides)
-   *
-   * What it does:
    * Emits deposits whose terrain AABB intersects the provided solid, optionally
    * filtering by deposit type.
    */
   void CSimResources::DepositCollides(
     CGeomSolid3* solid,
     CHeightField* field,
-    gpg::fastvector<ResourceDeposit>* outDeposits,
+    scfa::fastvector<ResourceDeposit>* outDeposits,
     EDepositType type
   )
   {
@@ -412,42 +379,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x00546650 (FUN_00546650, Moho::CSimResources::DepositIsInArea)
-   *
-   * What it does:
-   * Returns true when the query area and one deposit of the requested type
-   * are in a containment relation - either the area encloses the deposit or
-   * the deposit encloses the area. This is the gate `OCCUPY_Check` runs for
-   * `RULEUBR_OnMassDeposit` / `RULEUBR_OnHydrocarbonDeposit`, i.e. the only
-   * thing that keeps a mass extractor on its mass point.
-   *
-   * The shipped body picks which way round to test from the two `x0`s
-   * (0x005466BC `cmp esi, edx` / `jg`), and the two arms are exact mirrors of
-   * each other:
-   *
-   *   area.x0 <= deposit.x0  ->  area encloses deposit
-   *       0x005466C0  area.x1 >= deposit.x1
-   *       0x005466C8  deposit.z0 >= area.z0
-   *       0x005466D0  area.z1 >= deposit.z1
-   *   area.x0 >= deposit.x0  ->  deposit encloses area
-   *       0x005466DC  deposit.x1 >= area.x1
-   *       0x005466E4  area.z0 >= deposit.z0
-   *       0x005466EC  deposit.z1 >= area.z1
-   *
-   * When the first arm fails, 0x005466D8 re-tests `area.x0 < deposit.x0` and
-   * only advances to the next deposit on a *strict* less-than; equal `x0`s
-   * fall through into the second arm, so a deposit is given both tests.
-   *
-   * Both arms had previously been recovered with the *same* comparison - the
-   * enclosing arm carried the enclosed arm's three tests. For the 1x1 rects
-   * this function is actually called with (a mass point and a mass
-   * extractor's footprint), that degenerates to "area.x0 <= deposit.x0 &&
-   * area.z0 == deposit.z0", i.e. a mass extractor could be placed on any cell
-   * in the same Z row at or west of any mass point on the map.
+   * Returns true when the query area and one deposit of the requested type are in a containment relation - either the
+   * area encloses the deposit or the deposit encloses the area.
    */
   bool CSimResources::DepositIsInArea(
     EDepositType type,
-    gpg::Rect2i* area
+    scfa::Rect2i* area
   )
   {
     fa::mutex::scoped_lock lock(lock_);
@@ -459,8 +396,8 @@ namespace moho
         const std::int64_t ax1 = area->x1;
         const std::int64_t lo = (std::min)(ax0, ax1 - index->maxWidth);
         const std::int64_t hi = (std::max)(ax1 - index->minWidth, ax0);
-        const gpg::Rect2i query = *area;
-        return AnyIndexedDepositInX0Range(*index, lo, hi, [&query](const gpg::Rect2i& rect) {
+        const scfa::Rect2i query = *area;
+        return AnyIndexedDepositInX0Range(*index, lo, hi, [&query](const scfa::Rect2i& rect) {
           return DepositContainsOrIsContained(rect, query);
         });
       }
@@ -478,25 +415,19 @@ namespace moho
   }
 
   /**
-   * Address: 0x005465C0 (FUN_005465C0, Moho::CSimResources::DepositIsInAreaPoint)
-   *
-   * What it does:
    * Converts center+size to grid rect and reuses DepositIsInArea.
    */
   bool CSimResources::DepositIsInAreaPoint(
     EDepositType type,
-    Wm3::Vec3f* pos,
-    Wm3::Vec2i* size
+    moho::math::Vector3f* pos,
+    moho::math::Vector2i* size
   )
   {
-    gpg::Rect2i rect = BuildRectFromPointAndSize(*pos, *size);
+    scfa::Rect2i rect = BuildRectFromPointAndSize(*pos, *size);
     return DepositIsInArea(type, &rect);
   }
 
   /**
-   * Address: 0x00546760 (FUN_00546760, Moho::CSimResources::FindClosestDespoit)
-   *
-   * What it does:
    * Finds the closest deposit center of matching type within radius.
    */
   bool CSimResources::FindClosestDeposit(
@@ -539,14 +470,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00546860 (FUN_00546860, Moho::CSimResources::AreaHasDeposit)
-   *
-   * What it does:
    * Checks area/deposit overlap with type-specific footprint expansion.
    */
   bool CSimResources::AreaHasDeposit(
     EDepositType type,
-    gpg::Rect2f* area
+    scfa::Rect2f* area
   )
   {
     fa::mutex::scoped_lock lock(lock_);
@@ -559,8 +487,8 @@ namespace moho
         const std::int64_t lo =
           static_cast<std::int64_t>(std::floor(static_cast<double>(area->x0) - margin)) - index->maxWidth - 1;
         const std::int64_t hi = static_cast<std::int64_t>(std::floor(static_cast<double>(area->x1) + margin)) + 1;
-        const gpg::Rect2f query = *area;
-        return AnyIndexedDepositInX0Range(*index, lo, hi, [&query, type](const gpg::Rect2i& rect) {
+        const scfa::Rect2f query = *area;
+        return AnyIndexedDepositInX0Range(*index, lo, hi, [&query, type](const scfa::Rect2i& rect) {
           return DepositOverlapsArea(rect, type, query);
         });
       }
@@ -577,18 +505,15 @@ namespace moho
   }
 
   /**
-   * Source parity: FAF binary patch helper `SimGetDepositsAroundPoint`.
-   *
-   * What it does:
-   * Enumerates deposit centers around a query point and emits matching deposits
-   * with Euclidean center distance.
+   * Source parity: FAF binary patch helper `SimGetDepositsAroundPoint`. Enumerates deposit centers around a query point
+   * and emits matching deposits with Euclidean center distance.
    */
   void CSimResources::GetDepositsAroundPoint(
     const float x,
     const float z,
     float radius,
     const EDepositType type,
-    gpg::fastvector<ResourceDepositDistance>* const outDeposits
+    scfa::fastvector<ResourceDepositDistance>* const outDeposits
   ) const
   {
     if (!outDeposits) {

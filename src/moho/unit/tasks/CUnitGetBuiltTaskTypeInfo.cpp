@@ -7,15 +7,12 @@
 
 #include "moho/unit/tasks/CUnitGetBuiltTask.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::CUnitGetBuiltTaskTypeInfo;
 
-  /**
-   * Address: 0x00BF9B70 (FUN_00BF9B70, atexit destructor of the CUnitGetBuiltTaskTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireTypeInfo()
   {
     static TypeInfo sInstance;
@@ -27,97 +24,72 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0060A5A0 (FUN_0060A5A0)
-   * Mangled: ?0CUnitGetBuiltTaskTypeInfo@Moho@@QAE@@Z
-   *
-   * What it does:
    * Preregisters `CUnitGetBuiltTask` RTTI into the reflection lookup table.
    */
   CUnitGetBuiltTaskTypeInfo::CUnitGetBuiltTaskTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CUnitGetBuiltTask), this);
+    scfa::PreRegisterRType(typeid(CUnitGetBuiltTask), this);
   }
 
-  /**
-   * Address: 0x0060A650 (FUN_0060A650, scalar deleting thunk)
-   */
   CUnitGetBuiltTaskTypeInfo::~CUnitGetBuiltTaskTypeInfo() = default;
 
-  /**
-   * Address: 0x0060A640 (FUN_0060A640)
-   */
   const char* CUnitGetBuiltTaskTypeInfo::GetName() const
   {
     return "CUnitGetBuiltTask";
   }
 
   /**
-   * Address: 0x0060A600 (FUN_0060A600)
-   *
-   * What it does:
    * Sets the reflected size (0x30) and wires base/allocator callbacks.
    */
   void CUnitGetBuiltTaskTypeInfo::Init()
   {
     size_ = sizeof(CUnitGetBuiltTask);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CUnitGetBuiltTaskTypeInfo::NewRef,
       &CUnitGetBuiltTaskTypeInfo::CtrRef,
       &CUnitGetBuiltTaskTypeInfo::Delete,
       &CUnitGetBuiltTaskTypeInfo::Destruct
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CCommandTask(this);
     Finish();
   }
 
   /**
-   * Address: 0x0060C430 (FUN_0060C430, Moho::CUnitGetBuiltTaskTypeInfo::AddBase_CCommandTask)
-   *
-   * What it does:
    * Registers `CCommandTask` as reflection base for `CUnitGetBuiltTask`.
    */
   void __stdcall CUnitGetBuiltTaskTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CCommandTask>(typeInfo);
+    scfa::AddReflectedBase<moho::CCommandTask>(typeInfo);
   }
 
   /**
-   * Address: 0x0060BE20 (FUN_0060BE20, Moho::CUnitGetBuiltTaskTypeInfo::NewRef)
-   *
-   * What it does:
    * Allocates one `CUnitGetBuiltTask` and tags it with the reflected runtime
    * type descriptor.
    */
-  gpg::RRef CUnitGetBuiltTaskTypeInfo::NewRef()
+  scfa::RRef CUnitGetBuiltTaskTypeInfo::NewRef()
   {
     auto* const task = new (std::nothrow) CUnitGetBuiltTask();
-    return gpg::RRef{task, gpg::RTypeOf<moho::CUnitGetBuiltTask>()};
+    return scfa::RRef{task, scfa::RTypeOf<moho::CUnitGetBuiltTask>()};
   }
 
   /**
-   * Address: 0x0060BEC0 (FUN_0060BEC0, Moho::CUnitGetBuiltTaskTypeInfo::CtrRef)
-   *
-   * What it does:
    * Constructs one `CUnitGetBuiltTask` in caller-provided storage and tags it
    * with the reflected runtime type descriptor.
    */
-  gpg::RRef CUnitGetBuiltTaskTypeInfo::CtrRef(
+  scfa::RRef CUnitGetBuiltTaskTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const task = gpg::ConstructInStorage<CUnitGetBuiltTask>(objectStorage);
-    return gpg::RRef{task, gpg::RTypeOf<moho::CUnitGetBuiltTask>()};
+    auto* const task = scfa::ConstructInStorage<CUnitGetBuiltTask>(objectStorage);
+    return scfa::RRef{task, scfa::RTypeOf<moho::CUnitGetBuiltTask>()};
   }
 
   /**
-   * Address: 0x0060BEA0 (FUN_0060BEA0, Moho::CUnitGetBuiltTaskTypeInfo::Delete)
-   *
-   * What it does:
    * Deletes a `CUnitGetBuiltTask` through its deleting-destructor path.
    */
   void CUnitGetBuiltTaskTypeInfo::Delete(
@@ -128,9 +100,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0060BF40 (FUN_0060BF40, Moho::CUnitGetBuiltTaskTypeInfo::Destruct)
-   *
-   * What it does:
    * Runs the non-deleting `CUnitGetBuiltTask` destructor body on placement
    * storage.
    */
@@ -141,9 +110,6 @@ namespace moho
     static_cast<CUnitGetBuiltTask*>(objectStorage)->~CUnitGetBuiltTask();
   }
 
-  /**
-   * Address: 0x00BD05D0 (FUN_00BD05D0, register_CUnitGetBuiltTaskTypeInfo)
-   */
   void register_CUnitGetBuiltTaskTypeInfo()
   {
     (void)AcquireTypeInfo();
@@ -151,8 +117,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUnitGetBuiltTaskTypeInfo_9f28d3,
   moho::register_CUnitGetBuiltTaskTypeInfo
 )

@@ -7,7 +7,7 @@
 #include <functional>
 #include <print>
 
-// Engine addition, server mode: see ReplayCommandDump.h.
+// Added in our engine implementation, server mode: see ReplayCommandDump.h.
 
 namespace scfa::headless
 {

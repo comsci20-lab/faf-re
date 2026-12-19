@@ -7,37 +7,69 @@
 #include "moho/render/textures/DXTCodec.h"
 #include "moho/render/textures/SBatchTextureData.h"
 
+namespace
+{
+  // The layout size of a picture: its own size inside the border, or the finer picture's layout size.
+  std::uint32_t LayoutSize(
+    const std::uint32_t pixels,
+    const std::uint32_t layout,
+    const std::uint32_t border,
+    const bool rgba
+  )
+  {
+    return rgba && layout != 0u ? layout : pixels - (2u * border);
+  }
+} // namespace
+
 namespace moho
 {
-  /**
-   * Address: 0x00448120 (FUN_00448120, Moho::CD3DRawBatchTexture::CD3DRawBatchTexture)
-   */
   CD3DRawBatchTexture::CD3DRawBatchTexture(
     const DataHandle& data,
     const std::uint32_t border
   )
-    : CD3DBatchTexture(data->mWidth - (2u * border), data->mHeight - (2u * border), border)
+    : CD3DBatchTexture(
+        LayoutSize(data->mWidth, data->mLayoutWidth, border, !data->mRgba.empty()),
+        LayoutSize(data->mHeight, data->mLayoutHeight, border, !data->mRgba.empty()),
+        border
+      )
     , mData(data)
-  {}
+  {
+    mUncompressed = !data->mRgba.empty();
+    if (mUncompressed && data->mLayoutWidth != 0u && data->mLayoutHeight != 0u) {
+      mPixelWidth = data->mWidth - (2u * border);
+      mPixelHeight = data->mHeight - (2u * border);
+    }
+  }
 
-  /**
-   * Address: 0x004481D0 (FUN_004481D0, Moho::CD3DRawBatchTexture::dtr)
-   * Address: 0x004481F0 (FUN_004481F0, helper lane)
-   */
   CD3DRawBatchTexture::~CD3DRawBatchTexture()
   {
     mData.reset();
   }
 
-  /**
-   * Address: 0x00448180 (FUN_00448180, Moho::CD3DRawBatchTexture::Func1)
-   */
   void CD3DRawBatchTexture::BuildTextureData(
     void* const destination,
     const std::uint32_t destinationPitchBytes
   )
   {
     if (destination == nullptr || !mData) {
+      return;
+    }
+
+    if (mUncompressed) {
+      // Added in our engine implementation: 32-bit rows, blue first, as every backend keeps format 2 in memory.
+      const std::size_t rowBytes = static_cast<std::size_t>(mData->mWidth) * 4u;
+      const std::uint8_t* source = mData->mRgba.begin();
+      std::uint8_t* row = static_cast<std::uint8_t*>(destination);
+      for (std::uint32_t y = 0; y < mData->mHeight; ++y) {
+        for (std::size_t x = 0; x < rowBytes; x += 4) {
+          row[x] = source[x + 2];
+          row[x + 1] = source[x + 1];
+          row[x + 2] = source[x];
+          row[x + 3] = source[x + 3];
+        }
+        source += rowBytes;
+        row += destinationPitchBytes;
+      }
       return;
     }
 
@@ -55,9 +87,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00448190 (FUN_00448190, Moho::CD3DRawBatchTexture::GetAlphaAt)
-   */
   std::uint8_t CD3DRawBatchTexture::GetAlphaAt(
     const std::uint32_t x,
     const std::uint32_t y
@@ -65,6 +94,14 @@ namespace moho
   {
     if (!mData) {
       return 0;
+    }
+
+    if (mUncompressed) {
+      // a finer picture: the layout point's texel
+      const std::uint32_t px = mPixelWidth != 0u && mWidth != 0u ? x * mPixelWidth / mWidth : x;
+      const std::uint32_t py = mPixelHeight != 0u && mHeight != 0u ? y * mPixelHeight / mHeight : y;
+      const std::size_t texel = (static_cast<std::size_t>(mBorder + py) * mData->mWidth) + mBorder + px;
+      return texel * 4u + 3u < mData->mRgba.size() ? mData->mRgba[texel * 4u + 3u] : std::uint8_t{0};
     }
 
     return DXT_GetTexelAlpha(

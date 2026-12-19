@@ -1,0 +1,304 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Added in our engine implementation: the interface's vector shapes (moho/ui/UiShape.h), whose distance and
+// shading the GPU repeats line by line.
+
+#include <cmath>
+
+#include <gtest/gtest.h>
+
+#include "moho/ui/UiShape.h"
+
+namespace
+{
+  using moho::UiShapeBuild;
+  using moho::UiShapeDistance;
+  using moho::UiShapeGpu;
+  using moho::UiShapeKind;
+  using moho::UiShapeLayer;
+  using moho::UiShapeQuad;
+  using moho::UiShapeShade;
+
+  UiShapeGpu Box(
+    const float w,
+    const float h
+  )
+  {
+    UiShapeGpu s;
+    s.mOriginX = 10.0f;
+    s.mOriginY = 10.0f;
+    s.mSizeX = w;
+    s.mSizeY = h;
+    s.mKind = static_cast<std::uint32_t>(UiShapeKind::Box);
+    return s;
+  }
+
+  TEST(
+    UiShape,
+    BoxDistanceIsSignedFromTheOutline
+  )
+  {
+    const UiShapeGpu s = Box(100.0f, 40.0f);
+    EXPECT_FLOAT_EQ(UiShapeDistance(s, 60.0f, 30.0f), -20.0f); // centre: half the height inside
+    EXPECT_FLOAT_EQ(UiShapeDistance(s, 60.0f, 10.0f), 0.0f);   // on the top edge
+    EXPECT_FLOAT_EQ(UiShapeDistance(s, 60.0f, 5.0f), 5.0f);    // above it
+    EXPECT_FLOAT_EQ(UiShapeDistance(s, 115.0f, 30.0f), 5.0f);  // right of the right edge
+  }
+
+  TEST(
+    UiShape,
+    CutCornerRemovesTheCorner
+  )
+  {
+    UiShapeGpu s = Box(100.0f, 40.0f);
+    s.mCorners[0] = 8.0f;                                       // top left
+    EXPECT_GT(UiShapeDistance(s, 11.0f, 11.0f), 0.0f);          // the corner itself is cut away
+    EXPECT_NEAR(UiShapeDistance(s, 14.0f, 14.0f), 0.0f, 1e-4f); // on the cut: x + y = 8 from the corner
+    EXPECT_LT(UiShapeDistance(s, 109.0f, 11.0f), 0.0f);         // the top right corner stays
+  }
+
+  TEST(
+    UiShape,
+    RoundCornerKeepsItsRadius
+  )
+  {
+    UiShapeGpu s = Box(100.0f, 40.0f);
+    s.mCorners[2] = -10.0f; // bottom right, rounded
+    // The box's corner point is sqrt(2) * r - r from the arc.
+    EXPECT_NEAR(UiShapeDistance(s, 110.0f, 50.0f), std::sqrt(2.0f) * 10.0f - 10.0f, 1e-4f);
+    EXPECT_NEAR(UiShapeDistance(s, 100.0f, 50.0f), 0.0f, 1e-4f); // the arc's lowest point
+  }
+
+  TEST(
+    UiShape,
+    NotchesCutTheTopAndBottomMiddle
+  )
+  {
+    UiShapeGpu s = Box(200.0f, 60.0f);
+    EXPECT_LT(UiShapeDistance(s, 110.0f, 12.0f), 0.0f);
+    s.mNotchHalf = 30.0f;
+    s.mNotchDepth = 4.0f;
+    EXPECT_GT(UiShapeDistance(s, 110.0f, 12.0f), 0.0f);          // inside the top notch
+    EXPECT_GT(UiShapeDistance(s, 110.0f, 68.0f), 0.0f);          // and the bottom one
+    EXPECT_NEAR(UiShapeDistance(s, 110.0f, 14.0f), 0.0f, 1e-4f); // the notch's floor
+    EXPECT_LT(UiShapeDistance(s, 20.0f, 12.0f), 0.0f);           // the edge away from the middle is untouched
+  }
+
+  TEST(
+    UiShape,
+    LineDistanceIsFromItsCentre
+  )
+  {
+    UiShapeGpu s;
+    s.mKind = static_cast<std::uint32_t>(UiShapeKind::Line) | (3u << 8u);
+    const float points[6] = {0.0f, 0.0f, 10.0f, 0.0f, 10.0f, 10.0f};
+    for (int i = 0; i < 6; ++i) {
+      s.mPoints[i] = points[i];
+    }
+    EXPECT_FLOAT_EQ(UiShapeDistance(s, 5.0f, 3.0f), 3.0f);
+    EXPECT_FLOAT_EQ(UiShapeDistance(s, 13.0f, 5.0f), 3.0f);  // beside the second segment
+    EXPECT_FLOAT_EQ(UiShapeDistance(s, 10.0f, 14.0f), 4.0f); // past its end
+  }
+
+  TEST(
+    UiShape,
+    BuildScalesInsetsAndLeavesRoomForTheGlow
+  )
+  {
+    UiShapeLayer layer;
+    layer.mInset[0] = 10.0f;
+    layer.mInset[1] = 5.0f;
+    layer.mCorners[0] = 4.0f;
+    layer.mCoreWidth = 2.0f;
+    layer.mGlowColor = 0xFF8ED3DEu;
+    layer.mHaloWidth = 6.0f;
+    UiShapeQuad quad;
+    ASSERT_TRUE(UiShapeBuild(layer, 100.0f, 200.0f, 300.0f, 260.0f, 2.0f, quad));
+    EXPECT_FLOAT_EQ(quad.mShape.mSizeX, 200.0f - 20.0f);
+    EXPECT_FLOAT_EQ(quad.mShape.mSizeY, 60.0f - 10.0f);
+    EXPECT_FLOAT_EQ(quad.mShape.mCorners[0], 8.0f);
+    // The quad covers the box plus what the halo reaches beyond it.
+    const float reach = quad.mShape.mOriginX;
+    EXPECT_GT(reach, quad.mShape.mCoreWidth * 0.5f + quad.mShape.mHaloWidth * 0.5f);
+    EXPECT_FLOAT_EQ(quad.mLeft, 120.0f - reach);
+    EXPECT_FLOAT_EQ(quad.mTop, 210.0f - reach);
+    EXPECT_FLOAT_EQ(quad.mRight, 300.0f + reach);
+    // Nothing is drawn for a box its insets turn inside out.
+    layer.mInset[2] = 200.0f;
+    EXPECT_FALSE(UiShapeBuild(layer, 100.0f, 200.0f, 300.0f, 260.0f, 2.0f, quad));
+  }
+
+  TEST(
+    UiShape,
+    LinePointsFollowTheirAnchor
+  )
+  {
+    UiShapeLayer layer;
+    layer.mKind = UiShapeKind::Line;
+    layer.mPointCount = 2;
+    layer.mPoints[0] = -4.0f;
+    layer.mPoints[1] = 0.0f;
+    layer.mPoints[2] = -4.0f;
+    layer.mPoints[3] = 20.0f;
+    layer.mAnchors[0] = 1.0f; // both points measured from the right edge
+    layer.mAnchors[2] = 1.0f;
+    layer.mCoreWidth = 2.0f;
+    layer.mCoreColor = 0xFFFFFFFFu;
+    UiShapeQuad quad;
+    ASSERT_TRUE(UiShapeBuild(layer, 0.0f, 0.0f, 100.0f, 50.0f, 1.0f, quad));
+    EXPECT_FLOAT_EQ(quad.mLeft + quad.mShape.mPoints[0], 96.0f);
+    EXPECT_FLOAT_EQ(quad.mTop + quad.mShape.mPoints[3], 20.0f);
+  }
+
+  TEST(
+    UiShape,
+    ShadeFillsInsideWithItsGradientAndNothingFarOutside
+  )
+  {
+    UiShapeGpu s = Box(100.0f, 40.0f);
+    s.mFillTop = 0xFF000000u | 0x00FF0000u;    // red
+    s.mFillBottom = 0xFF000000u | 0x000000FFu; // blue
+    float rgba[4];
+    UiShapeShade(s, 60.0f, 11.0f, rgba);
+    EXPECT_GT(rgba[0], 0.9f);
+    EXPECT_NEAR(rgba[3], 1.0f, 1e-4f);
+    UiShapeShade(s, 60.0f, 49.0f, rgba);
+    EXPECT_GT(rgba[2], 0.9f);
+    UiShapeShade(s, 60.0f, 2.0f, rgba);
+    EXPECT_FLOAT_EQ(rgba[3], 0.0f);
+  }
+
+  TEST(
+    UiShape,
+    TubeLightsTheOutline
+  )
+  {
+    UiShapeGpu s = Box(100.0f, 40.0f);
+    s.mCoreWidth = 2.0f;
+    s.mHaloWidth = 6.0f;
+    s.mGlow = 1.0f;
+    s.mCoreColor = 0xFFF2FDFFu;
+    s.mGlowColor = 0xFF8ED3DEu;
+    float onEdge[4];
+    float nearEdge[4];
+    float far[4];
+    UiShapeShade(s, 60.0f, 10.0f, onEdge);
+    UiShapeShade(s, 60.0f, 6.0f, nearEdge);
+    UiShapeShade(s, 60.0f, 30.0f, far);
+    EXPECT_NEAR(onEdge[3], 1.0f, 1e-3f); // the core is opaque on the outline
+    EXPECT_GT(nearEdge[3], 0.05f);       // the halo glows beside it
+    EXPECT_LT(nearEdge[3], onEdge[3]);
+    EXPECT_FLOAT_EQ(far[3], 0.0f); // no fill: the middle stays clear
+  }
+
+  TEST(
+    UiShape,
+    ScanLinesAreOnePixelEveryPeriod
+  )
+  {
+    UiShapeGpu s = Box(100.0f, 40.0f);
+    s.mFillTop = s.mFillBottom = 0x80000000u;
+    s.mScanColor = 0x40FFFFFFu;
+    s.mScanPeriod = 3.0f;
+    float line[4];
+    float between[4];
+    UiShapeShade(s, 60.0f, 22.5f, line);    // 12.5 px into the box: 0.5 px into its period
+    UiShapeShade(s, 60.0f, 24.0f, between); // 2 px into it
+    EXPECT_GT(line[0], 0.2f);               // the white line shows over the black fill
+    EXPECT_FLOAT_EQ(between[0], 0.0f);
+    EXPECT_GT(line[3], between[3]);
+  }
+
+  TEST(
+    UiShape,
+    PlainLineKeepsItsOwnAlpha
+  )
+  {
+    UiShapeGpu s;
+    s.mKind = static_cast<std::uint32_t>(UiShapeKind::Line) | (2u << 8u);
+    s.mPoints[2] = 100.0f;
+    s.mCoreWidth = 2.0f;
+    s.mCoreColor = 0xB36A98A2u; // 0.7 alpha
+    float rgba[4];
+    UiShapeShade(s, 50.0f, 0.0f, rgba);
+    EXPECT_NEAR(rgba[3], 179.0f / 255.0f, 1e-3f);
+  }
+
+  TEST(
+    UiShape,
+    ShadowIsAGaussianBlurOfTheShape
+  )
+  {
+    UiShapeGpu s = Box(100.0f, 40.0f);
+    s.mShadowBlur = 7.0f;
+    s.mShadowAlpha = 0.6f;
+    float onOutline[4];
+    float deep[4];
+    float far[4];
+    UiShapeShade(s, 60.0f, 10.0f, onOutline);
+    UiShapeShade(s, 60.0f, 30.0f, deep);
+    UiShapeShade(s, 60.0f, -40.0f, far);
+    EXPECT_NEAR(onOutline[3], 0.3f, 2e-3f); // a blurred edge is half covered on the outline
+    EXPECT_NEAR(deep[3], 0.6f, 2e-3f);      // 20 px inside, three standard deviations: full
+    EXPECT_LT(far[3], 1e-3f);
+  }
+
+  TEST(
+    UiShape,
+    ThreeStopFillPassesThroughItsMiddle
+  )
+  {
+    UiShapeGpu s = Box(100.0f, 40.0f);
+    s.mFillTop = 0xFF000000u;
+    s.mFillMid = 0xFFFFFFFFu;
+    s.mFillBottom = 0xFF000000u;
+    s.mFillMidAt = 0.5f;
+    float middle[4];
+    float nearTop[4];
+    UiShapeShade(s, 60.0f, 30.0f, middle);
+    UiShapeShade(s, 60.0f, 12.0f, nearTop);
+    EXPECT_NEAR(middle[0], 1.0f, 1e-3f);
+    EXPECT_LT(nearTop[0], 0.2f);
+  }
+
+  TEST(
+    UiShape,
+    RimShadesInsideTheOutlineOnly
+  )
+  {
+    UiShapeGpu s = Box(100.0f, 40.0f);
+    s.mEdgeColor = 0x47000000u; // the glass's dark rim
+    s.mEdgeWidth = 9.0f;
+    float inRim[4];
+    float pastRim[4];
+    float outside[4];
+    UiShapeShade(s, 60.0f, 12.0f, inRim);   // 2 px inside
+    UiShapeShade(s, 60.0f, 20.0f, pastRim); // 10 px inside: past the 4.5 px half width
+    UiShapeShade(s, 60.0f, 8.0f, outside);  // 2 px outside: the rim stays inside
+    EXPECT_NEAR(inRim[3], 0x47 / 255.0f, 1e-3f);
+    EXPECT_FLOAT_EQ(pastRim[3], 0.0f);
+    EXPECT_FLOAT_EQ(outside[3], 0.0f);
+  }
+
+  TEST(
+    UiShape,
+    BlurredHaloFadesSmoothlyAway
+  )
+  {
+    UiShapeGpu s;
+    s.mKind = static_cast<std::uint32_t>(UiShapeKind::Line) | (2u << 8u);
+    s.mPoints[2] = 100.0f;
+    s.mGlowColor = 0xFFFFFFFFu;
+    s.mGlow = 1.0f;
+    s.mHaloWidth = 6.0f;
+    s.mHaloBlur = 3.4f;
+    float previous = 2.0f;
+    for (int i = 0; i <= 16; ++i) {
+      float rgba[4];
+      UiShapeShade(s, 50.0f, static_cast<float>(i), rgba);
+      EXPECT_LE(rgba[3], previous + 1e-6f);
+      previous = rgba[3];
+    }
+    EXPECT_LT(previous, 0.01f);
+  }
+} // namespace

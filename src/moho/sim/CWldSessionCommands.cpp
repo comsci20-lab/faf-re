@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/sim/CWldSessionPrivate.h"
 #include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/sim/ScriptOrderRoute.h"
 
 #include <utility>
 
@@ -10,8 +11,7 @@ namespace moho
   namespace
   {
 
-    /// `SCommandModeData::mModifiers` bit lanes, unpacked in one block at
-    /// 0x0081FD00-0x0081FD24 before the mode switch runs.
+    /// `SCommandModeData::mModifiers` bit lanes.
     enum ECommandModeModifier : std::int32_t
     {
       /// Append to the existing command queue instead of replacing it.
@@ -27,24 +27,12 @@ namespace moho
 namespace moho
 {
   // Address lanes:
-  // - 0x010A645D (`ui_DebugAltClick`)
-  // - 0x010A645E (`UI_SelectAnything`)
-  // Recovered as process-global convar-backed toggles used by selection paths.
+  // as process-global convar-backed toggles used by selection paths.
   bool ui_DebugAltClick = false;
   namespace
   {
 
-    /**
-     * Address: 0x0081FD2B..0x0081FD4E (inlined into
-     * `Moho::SCommandModeData::HandleEvent`, FUN_0081FCD0)
-     *
-     * What it does:
-     * Resolves the entity a command-mode drag snapshot is hovering.
-     * `MouseInfo::mUnitHover` is an intrusive weak-link slot rather than a
-     * live pointer (the same lane `CWldSession::GetHoveredUserEntity` decodes
-     * for the session's own cursor), and an entity the session has already
-     * orphaned (`mMarkedForDeletion`) counts as "nothing hovered".
-     */
+    /** Resolves the entity a command-mode drag snapshot is hovering. */
     [[nodiscard]] UserEntity* DecodeHoveredDragEntity(
       const MouseInfo& cursor
     ) noexcept
@@ -72,9 +60,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081D160 (FUN_0081D160)
-     *
-     * What it does:
      * Returns true when at least one live entity in the current selection is in
      * the `TELEPORTATION` category.
      */
@@ -93,16 +78,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081DB40 (FUN_0081DB40, func_CoordinatedAttack)
-     *
-     * What it does:
      * Returns true when the dragged command is an attack/form-attack command
      * and no live selected user-unit already has that command helper queued.
-     *
-     * Invocation: sole caller in the binary is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, 2167 instructions, owned by this file), from the
-     * `RULEUCC_Attack` hovered-target arm at 0x0081FEBD - recovered below and
-     * calling this by name.
      */
     [[nodiscard]] bool CanStartCoordinatedAttack(
       CWldSession& session,
@@ -137,33 +114,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081DD00 (FUN_0081DD00)
-     *
-     * IDA signature:
-     * char __cdecl sub_81DD00(Moho::WeakSet_UserEntity *a1, struct_CommandIssueHelper *a2);
-     *
-     * What it does:
-     * Tests whether a just-issued Move/FormMove drag command (`helper`) may
-     * be silently restarted in place as Patrol/FormPatrol instead of being
-     * queued as a brand-new order. Returns false when `helper` is null, the
-     * selection is empty, or `helper`'s resolved command type is neither
-     * Move nor FormMove. Otherwise walks the live selection: any live,
-     * non-dead, non-destroy-queued `UserUnit` with a command queue that is
-     * in the "POD" category vetoes the restart outright. For every such
-     * unit whose queue already contains `helper` at a position other than
-     * the last entry (queue depth over 1 and `helper` is not the tail),
-     * every queued command in that unit's whole resolved queue must
-     * resolve to `helper`'s own command type, or the restart is rejected;
-     * units whose queue doesn't meet that depth/position/membership gate
-     * are simply skipped. Returns true once every live selected entity has
-     * been scanned without a rejection.
-     *
-     * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, 2167 instructions, owned by this file), from the
-     * drag-move patrol-restart arm (0x008207E6) - on success the caller
-     * skips issuing a new command and instead calls
-     * `RestartMoveCommandAsPatrol` below with the same selection and helper.
-     * `HandleEvent` is recovered below and calls this by name.
+     * Tests whether a just-issued Move/FormMove drag command (`helper`) may be silently restarted in place as
+     * Patrol/FormPatrol instead of being queued as a brand-new order.
      */
     [[nodiscard]] bool CanRestartMoveCommandAsPatrol(
       WeakSet<UserEntity>& selection,
@@ -212,26 +164,7 @@ namespace moho
       return true;
     }
 
-    /**
-     * Address: 0x0081DEF0 (FUN_0081DEF0)
-     *
-     * IDA signature:
-     * std::map *__usercall sub_81DEF0@<eax>(Moho::WeakSet_UserEntity *ebx0@<ebx>, struct_CommandIssueHelper *a2);
-     *
-     * What it does:
-     * Companion to `CanRestartMoveCommandAsPatrol`, invoked only once that
-     * gate has confirmed the restart is safe. Resolves `helper`'s own
-     * command type (Move -> Patrol, FormMove -> FormPatrol) then walks
-     * every live selected entity's command queue via
-     * `RestartQueuedCommandsFromHelper`, which reissues every queue entry
-     * from `helper` onward (inclusive) that still shares its original
-     * command type.
-     *
-     * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, recovered below, 0x008207F7), called with the same weak
-     * selection set still live in a register from the
-     * `CanRestartMoveCommandAsPatrol` call immediately before it.
-     */
+    /** Companion to `CanRestartMoveCommandAsPatrol`, invoked only once that gate has confirmed the restart is safe. */
     void RestartMoveCommandAsPatrol(
       WeakSet<UserEntity>& selection,
       UserCommandIssueHelper* const helper
@@ -255,47 +188,19 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081E050 (FUN_0081E050)
-     *
-     * IDA signature:
-     * char __cdecl sub_81E050(Moho::WeakSet_UserEntity *arg0, float *a2, char a3);
-     *
-     * What it does:
-     * Scans the live selection for eligible `UserUnit`s (`IsUserUnit`, has a
-     * command queue, not dead, not destroy-queued), accumulating their live
-     * `IUnit::GetPosition()` into `outAnchor` for a running average. Unless
-     * `skipPatrolCheck` is set, also inspects each eligible unit's
-     * most-recently-queued command helper - taken from its factory command
-     * queue when the unit is immobile (`IUnit::IsMobile()` false), otherwise
-     * its regular command queue - and returns true immediately the moment
-     * that command resolves to Patrol/FormPatrol (the caller then reissues
-     * the drag command as-is, using the existing target, with no new
-     * anchor). Otherwise, when that command's own command-graph anchor
-     * position (`ResolveCommandGraphAnchorWorldPosition`, 0x0081CFD0)
-     * resolves to a valid (non-NaN) position, `outAnchor` is overwritten
-     * with it (last live match wins). After the scan: if `outAnchor` ended
-     * up anything other than the zero vector (an anchor override was
-     * found), it is kept as-is; otherwise `outAnchor` is replaced by the
-     * running position average. Returns false on both of those paths - only
-     * the early Patrol/FormPatrol detection returns true.
-     *
-     * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, recovered below), called twice from the `RULEUCC_Patrol`
-     * arm (0x00820BD7 and 0x00820CED): once for the plain-selection drag and
-     * once for the paired rally-point `ISSUE_FactoryCommand` drag, each time
-     * immediately followed by `Moho::STIMap::GetSurface` snapping `outAnchor`
-     * to the terrain when this returns false.
+     * Scans the live selection for eligible `UserUnit`s (`IsUserUnit`, has a command queue, not dead, not
+     * destroy-queued), accumulating their live `IUnit::GetPosition()` into `outAnchor` for a running average.
      */
     [[nodiscard]] bool ResolveGroupMoveAnchorOrDetectPatrol(
       WeakSet<UserEntity>& selection,
-      Wm3::Vector3f& outAnchor,
+      moho::math::Vector3f& outAnchor,
       const bool skipPatrolCheck
     )
     {
-      outAnchor = Wm3::Vector3f::Zero();
+      outAnchor = moho::math::Vector3f::Zero();
 
       std::int32_t eligibleCount = 0;
-      Wm3::Vector3f anchorOverride = Wm3::Vector3f::Zero();
+      moho::math::Vector3f anchorOverride = moho::math::Vector3f::Zero();
 
       for (UserEntity* const entity : selection) {
         UserUnit* const userUnit = entity != nullptr ? entity->IsUserUnit() : nullptr;
@@ -305,7 +210,7 @@ namespace moho
             IUnit* const iunit = GetIUnitBridge(userUnit);
             if (iunit != nullptr && !iunit->IsDead() && !iunit->DestroyQueued()) {
               ++eligibleCount;
-              const Wm3::Vec3f& position = iunit->GetPosition();
+              const moho::math::Vector3f& position = iunit->GetPosition();
               outAnchor.x += position.x;
               outAnchor.y += position.y;
               outAnchor.z += position.z;
@@ -331,7 +236,7 @@ namespace moho
                   }
 
                   if (
-                    const Wm3::Vector3f resolvedAnchor = ResolveCommandGraphAnchorWorldPosition(*lastHelper);
+                    const moho::math::Vector3f resolvedAnchor = ResolveCommandGraphAnchorWorldPosition(*lastHelper);
                     IsValidVector3f(resolvedAnchor)
                   ) {
                     anchorOverride = resolvedAnchor;
@@ -343,7 +248,7 @@ namespace moho
         }
       }
 
-      if (const Wm3::Vector3f zero = Wm3::Vector3f::Zero(); anchorOverride != zero) {
+      if (const moho::math::Vector3f zero = moho::math::Vector3f::Zero(); anchorOverride != zero) {
         outAnchor = anchorOverride;
         return false;
       }
@@ -359,36 +264,12 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081E2E0 (FUN_0081E2E0)
-     *
-     * IDA signature:
-     * char __cdecl sub_81E2E0(Moho::WeakSet_UserEntity *a1, float *a2);
-     *
-     * What it does:
-     * Ferry-command sibling of `ResolveGroupMoveAnchorOrDetectPatrol`.
-     * Scans the live selection for eligible `UserUnit`s (`IsUserUnit`, has
-     * a command queue, not dead, not destroy-queued). For each: resolves
-     * its most-recently-queued command helper; when one exists, accumulates
-     * that command's own command-graph anchor position
-     * (`ResolveCommandGraphAnchorWorldPosition`) into `outAnchor` and clears
-     * the "all still ferrying" flag unless that command is itself
-     * `UNITCOMMAND_Ferry`; when none exists, accumulates the unit's live
-     * `IUnit::GetPosition()` instead and always clears the flag. After the
-     * scan, `outAnchor` is divided by the eligible-unit count (left
-     * untouched when there were none). Returns true when every eligible
-     * unit's queued command was already `UNITCOMMAND_Ferry` (including the
-     * vacuous case of no eligible units at all - the caller then reissues
-     * the ferry command as-is), false otherwise (`outAnchor` now holds the
-     * averaged anchor/position for the caller to snap to the terrain
-     * surface).
-     *
-     * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, recovered below, 0x008216BD), from the `RULEUCC_Ferry`
-     * command-capability arm.
+     * Ferry-command sibling of `ResolveGroupMoveAnchorOrDetectPatrol`. Scans the live selection for eligible
+     * `UserUnit`s (`IsUserUnit`, has a command queue, not dead, not destroy-queued).
      */
     [[nodiscard]] bool ResolveGroupFerryAnchorOrDetectFerry(
       WeakSet<UserEntity>& selection,
-      Wm3::Vector3f& outAnchor
+      moho::math::Vector3f& outAnchor
     )
     {
 
@@ -406,7 +287,7 @@ namespace moho
 
               UserCommandIssueHelper* const lastHelper = GetUserUnitManagerLastQueuedHelper(manager);
               if (lastHelper != nullptr) {
-                const Wm3::Vector3f anchor = ResolveCommandGraphAnchorWorldPosition(*lastHelper);
+                const moho::math::Vector3f anchor = ResolveCommandGraphAnchorWorldPosition(*lastHelper);
                 outAnchor.x += anchor.x;
                 outAnchor.y += anchor.y;
                 outAnchor.z += anchor.z;
@@ -415,7 +296,7 @@ namespace moho
                   allFerrying = false;
                 }
               } else {
-                const Wm3::Vec3f& position = iunit->GetPosition();
+                const moho::math::Vector3f& position = iunit->GetPosition();
                 outAnchor.x += position.x;
                 outAnchor.y += position.y;
                 outAnchor.z += position.z;
@@ -437,31 +318,12 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081E4E0 (FUN_0081E4E0)
-     *
-     * IDA signature:
-     * int __usercall sub_81E4E0@<eax>(Moho::WeakSet_UserEntity *eax0@<eax>, Wm3::Vector3f a2, int a3);
-     *
-     * What it does:
-     * Returns the already-queued command-issue helper (if any) whose
-     * blueprint pointer exactly matches `candidateBlueprint` AND whose own
-     * command-graph anchor world position snaps to the same footprint cell
-     * as `dragPosition` - i.e. detects "about to queue a second build order
-     * for the same structure at the same spot". Only runs when the
-     * selection holds exactly one live, eligible `UserUnit` (`IsUserUnit`,
-     * has a command queue, not dead, not destroy-queued); returns null for
-     * every other case, including a selection with zero or more than one
-     * entity.
-     *
-     * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, recovered below, 0x00821E8A), from the
-     * `COMMOD_Build`/`COMMOD_BuildAnchored` arm: when the drag position is
-     * not a legal build spot, the existing colocated order is decremented
-     * (`ISSUE_DecreaseCommandCount`) instead of a duplicate being stacked.
+     * Returns the already-queued command-issue helper (if any) whose blueprint pointer exactly matches
+     * `candidateBlueprint` AND whose own command-graph anchor world position snaps to the same footprint cell as.
      */
     [[nodiscard]] UserCommandIssueHelper* FindColocatedQueuedBuildOrder(
       WeakSet<UserEntity>& selection,
-      const Wm3::Vector3f& dragPosition,
+      const moho::math::Vector3f& dragPosition,
       const REntityBlueprint* const candidateBlueprint
     )
     {
@@ -489,30 +351,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081E610 (FUN_0081E610)
-     *
-     * IDA signature:
-     * std::map_uint_WeakPtr_UserEntity::_Node *__usercall sub_81E610@<eax>(
-     *     int a1@<eax>, Moho::WeakSet_UserEntity *a2, Moho::WeakSet_UserEntity *a3, Moho::WeakSet_UserEntity *a4);
-     *
-     * What it does:
-     * Splits the live entities of `source` into `rallyPointSet` (entities
-     * in the "RALLYPOINT" category) and `otherSet` (everything else). The
-     * binary inlines the same category-bitset test
-     * `Moho::UserEntity::IsInCategory` (0x008B97C0) already performs -
-     * verified field-for-field against that recovered body - so this calls
-     * it directly per entity rather than re-inlining the raw bitset index
-     * math. `a1` (the binary's category-lookup-resolver source) is not a
-     * separate parameter here: `IsInCategory` resolves it from the
-     * entity's own `mSession`, which is always the same session this
-     * selection belongs to. The binary's own return value is raw
-     * find-iterator debris from the last loop step; no caller inspects it.
-     *
-     * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, recovered below), called three times - from the
-     * `RULEUCC_Move` (0x0082069A), `RULEUCC_Patrol` (0x0082095E) and
-     * `RULEUCC_CallTransport` (0x00820F49) arms - to split the current
-     * selection ahead of a rally-point-aware factory command.
+     * Splits the live entities of `source` into `rallyPointSet` (entities in the "RALLYPOINT" category) and `otherSet`
+     * (everything else).
      */
     void SplitSelectionByRallyPointCategory(
       WeakSet<UserEntity>& source,
@@ -531,30 +371,7 @@ namespace moho
       }
     }
 
-    /**
-     * Address: 0x0081E700 (FUN_0081E700)
-     *
-     * IDA signature:
-     * std::map_uint_WeakPtr_UserEntity::_Node *__cdecl sub_81E700(
-     *     Moho::WeakSet_UserEntity *a1, Moho::WeakSet_UserEntity *a2, Moho::WeakSet_UserEntity *a3);
-     *
-     * What it does:
-     * Splits the live, mobile (`IUnit::IsMobile()`), `UserUnit` entities of
-     * `source` for a ferry-command drag: units in the "TRANSPORTATION"
-     * category that are also "AIR" or "AIRSTAGINGPLATFORM" go into
-     * `airTransportSet` (the candidate ferriers); every other mobile unit
-     * that is in the "LAND" category goes into `landUnitSet` (the
-     * candidate passengers). Non-mobile units, non-`UserUnit` entities, and
-     * mobile units that are neither an eligible air transport nor LAND are
-     * left out of both sets. The binary's own return value is raw
-     * find-iterator debris from the last loop step; no caller inspects it.
-     *
-     * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, recovered below), from the `RULEUCC_Ferry` arm
-     * (0x0082162F) - `airTransportSet` becomes the selection fed into
-     * `ResolveGroupFerryAnchorOrDetectFerry` immediately afterward - and from
-     * the `RULEUCC_Transport` arm's no-extra-selection branch (0x008213D6).
-     */
+    /** Splits the live, mobile (`IUnit::IsMobile()`). */
     void SplitSelectionForFerryCommand(
       WeakSet<UserEntity>& source,
       WeakSet<UserEntity>& airTransportSet,
@@ -584,25 +401,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081E9E0 (FUN_0081E9E0)
-     *
-     * IDA signature:
-     * std::map_uint_WeakPtr_UserEntity::_Node *__cdecl sub_81E9E0(
-     *     Moho::WeakSet_UserEntity *a1, Moho::WeakSet_UserEntity *a2, Moho::WeakSet_UserEntity *a3);
-     *
-     * What it does:
-     * Splits the live `UserUnit` entities of `source` by the "REBUILDER"
-     * category: units in that category go into `rebuilderSet`, every other
-     * `UserUnit` goes into `nonRebuilderSet`. Non-`UserUnit` entities are
-     * left out of both sets. The binary's own return value is raw
-     * find-iterator debris from the last loop step; no caller inspects it.
-     *
-     * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, recovered below, 0x00820222), splitting the selection
-     * ahead of issuing a guard-style command at a hovered "STRUCTURE"
-     * target - `nonRebuilderSet` is issued the command immediately after
-     * with the hovered entity as its direct target, `rebuilderSet` gets the
-     * same command aimed at the structure's world position instead.
+     * Splits the live `UserUnit` entities of `source` by the "REBUILDER" category: units in that category go into
+     * `rebuilderSet`, every other `UserUnit` goes into `nonRebuilderSet`.
      */
     void SplitSelectionByRebuilderCategory(
       WeakSet<UserEntity>& source,
@@ -626,25 +426,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081EB20 (FUN_0081EB20)
-     *
-     * IDA signature:
-     * _Iterator_base **__usercall sub_81EB20@<eax>(
-     *     Moho::WeakSet_UserEntity *a1@<ebx>, Moho::WeakSet_UserEntity *a2, Moho::WeakSet_UserEntity *a3);
-     *
-     * What it does:
-     * Splits the live `UserUnit` entities of `source` for an attack-move-
-     * to-ground drag: units that are both mobile (`IUnit::IsMobile()`) and
-     * set to `FIRESTATE_ReturnFire` go into `aggressiveMoveSet` (eligible
-     * for AggressiveMove); every other live `UserUnit` (immobile, or on a
-     * different fire state) goes into `otherSet`. Non-`UserUnit` entities
-     * are left out of both sets. The binary's own return value is raw
-     * find-iterator debris from the last loop step; no caller inspects it.
-     *
-     * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-     * (0x0081FCD0, recovered below, 0x0081FF48), from the `RULEUCC_Attack`
-     * no-hover ground-target arm: `aggressiveMoveSet` is issued
-     * `UNITCOMMAND_AggressiveMove` immediately afterward when non-empty.
+     * Splits the live `UserUnit` entities of `source` for an attack-move- to-ground drag: units that are both mobile
+     * (`IUnit::IsMobile()`) and set to `FIRESTATE_ReturnFire` go into `aggressiveMoveSet` (eligible for.
      */
     void SplitSelectionForAggressiveMove(
       WeakSet<UserEntity>& source,
@@ -670,24 +453,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x008B4300 (FUN_008B4300, sub_8B4300)
-     *
-     * What it does:
-     * Whether `candidateUnit` belongs to the helper's command, reading the
-     * unconfirmed local edits first: walking `mLocalQueue` from the back, the
-     * newest `SelectUnit` edit that lists the unit answers `true` and the
-     * newest `DeselectUnit` edit that lists it answers `false`
-     * (0x008B4346..0x008B439D). With no such edit it answers whether the unit's
-     * entity id is in the replicated `mVariableData.mEntIds` (0x008B43B7..).
-     *
-     * The per-event lookup is `WeakSet<UserUnit>::find(candidateUnit)` over the
-     * event's `mUnits` (`WeakSet<UserUnit>::Find`, 0x0082CEA0, which takes the
-     * unit in `eax` from the second stack argument at 0x008B4363/0x008B438D and
-     * runs the set's `find` 0x0082E560 on it). It used to be keyed with the dword at
-     * `helper+0xB8` instead -- the local queue's own first word, read through
-     * a padded view -- so no local select/deselect edit ever matched and every
-     * answer came from the replicated id list.
-     *
+     * Whether `candidateUnit` belongs to the helper's command, reading the unconfirmed local edits first: walking
+     * `mLocalQueue` from the back.
      */
     [[nodiscard]] bool IsCandidateExcludedByCachedRelation(
       const UserCommandIssueHelper& helper,
@@ -700,9 +467,6 @@ namespace moho
           continue;
         }
 
-        // 0x008B4370/0x008B439A: the binary runs this lookup twice for a
-        // `SelectUnit` edit (an early "listed" exit, then the shared gate);
-        // nothing observable happens in between, so it is computed once.
         const bool listed = event.mUnits.Find(candidateUnit) != event.mUnits.end();
         if (!listed) {
           continue;
@@ -720,34 +484,11 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x00829B40 (FUN_00829B40, func_ProcessCommandDrag)
-   *
-   * What it does:
-   * The click-and-drag command redirect keystone both `UICommandDragger::
-   * DragMove` and `DragRelease` (UiRuntimeTypes.h/.cpp) funnel into. Looks
-   * the dragged command's live helper up by id; if the mouse position is
-   * invalid or the command isn't found, does nothing. Otherwise updates
-   * (or creates) the command's `mMapAB0` draw-node with the current mouse
-   * position (keyed by the helper's own pointer identity - see
-   * `sub_82C2E0`'s asm), and, for a factory-build command
-   * (`ResolveCommandIssueHelperCommandType == 8`) whose draw node was
-   * already resolved, re-validates build placement via
-   * `USERUNIT_CanBeBuiltAt` and updates the node's visibility flag
-   * (honoring `CWldSession::mShowInvalidBuildPlacementPreview`'s
-   * override). On release, unless the drag just ended over an invalid
-   * build placement, dispatches the new target: when the command already
-   * follows a live cached target entity
-   * (`ResolveCommandTargetEntity`), searches nearby
-   * collected entities for the closest live unit sharing the cached
-   * target's army and not excluded by `IsCandidateExcludedByCachedRelation`,
-   * and issues that entity as the new target; otherwise, for a live
-   * factory-build command, snaps to the blueprint's resolved-footprint
-   * world position; otherwise clamps the raw mouse position to the map's
-   * playable rect and issues that as a `Position` target. All three paths
-   * converge on `Moho::ISSUE_SetCommandTarget`.
+   * The click-and-drag command redirect keystone both `UICommandDragger:: DragMove` and `DragRelease`
+   * (UiRuntimeTypes.h/.cpp) funnel into.
    */
   void ProcessCommandDrag(
-    const Wm3::Vector3f& mouse,
+    const moho::math::Vector3f& mouse,
     UICommandGraph& graph,
     const CmdId cmdId,
     const bool released
@@ -766,7 +507,7 @@ namespace moho
       const STIMap* const map = (graph.mSession->mWldMap && graph.mSession->mWldMap->mTerrainRes)
         ? graph.mSession->mWldMap->mTerrainRes->mMap
         : nullptr;
-      Wm3::Vector3f clampedPos = mouse;
+      moho::math::Vector3f clampedPos = mouse;
       if (map != nullptr) {
         clampedPos.x = std::clamp(
           clampedPos.x, static_cast<float>(map->mPlayableRect.x0 + 1), static_cast<float>(map->mPlayableRect.x1 - 1)
@@ -790,10 +531,9 @@ namespace moho
       return;
     }
 
-    // mMapAB0's draw-node hash is keyed by the helper's own pointer
-    // identity, not its command id (0x0082C2E3: sub_82C2E0 dereferences
-    // its "key" arg once via [esi]; this function's own call passes
-    // &result where result held the helper pointer's raw value).
+    // mMapAB0's draw-node hash is keyed by the helper's own pointer identity,
+    // not its command id (this function's own call passes &result where result
+    // held the helper pointer's raw value).
 
     bool suppressDispatch = false;
     if (graph.mMapAB0.count(helper) != 0) {
@@ -809,9 +549,6 @@ namespace moho
         if (
           const REntityBlueprint* const genericBlueprint = helper->mConstantData.blueprint; genericBlueprint != nullptr
         ) {
-          // 0x00829C48..0x00829C4D is a plain virtual dispatch through slot
-          // 5 of the blueprint's own vtable - `REntityBlueprint::
-          // IsUnitBlueprint` - not a reflection upcast.
           if (
             const RUnitBlueprint* const unitBlueprint = genericBlueprint->IsUnitBlueprint(); unitBlueprint != nullptr
           ) {
@@ -839,14 +576,12 @@ namespace moho
     }
 
     // The playable-rect clamp runs once, here, ahead of all three dispatch
-    // arms - 0x00829CF4..0x00829D7D sits between the `released` gate and
-    // the cached-target search, and every later read (the distance loop's
-    // `var_200`/`result`, the factory arm's `ToCellPos` input, and the
-    // default arm's position target) is of the clamped vector, never of the
-    // raw mouse. Clamping only inside the default arm let the other two
-    // arms act on an off-map cursor.
+    // arms, and every later read (the distance loop's `result`, the
+    // factory arm's `ToCellPos` input, and the default arm's position target)
+    // is of the clamped vector, never of the raw mouse. Clamping only inside
+    // the default arm let the other two arms act on an off-map cursor.
     const STIMap* const map = graph.mSession->mWldMap->mTerrainRes->mMap;
-    Wm3::Vector3f clampedPos = mouse;
+    moho::math::Vector3f clampedPos = mouse;
     clampedPos.x = std::clamp(
       clampedPos.x, static_cast<float>(map->mPlayableRect.x0 + 1), static_cast<float>(map->mPlayableRect.x1 - 1)
     );
@@ -857,12 +592,12 @@ namespace moho
     if (UserEntity* const cachedTargetEntity = ResolveCommandTargetEntity(*helper); cachedTargetEntity != nullptr) {
       // Cached-target reacquire: search nearby collected entities for the
       // closest live unit sharing the cached target's army.
-      gpg::fastvector<UserEntity*> candidates{};
+      scfa::fastvector<UserEntity*> candidates{};
       auto* const spatialDb = graph.mSession->GetEntitySpatialDbStorage();
       (void)spatialDb->Collect(candidates, ENTITYTYPE_Unit);
 
       UserEntity* closest = nullptr;
-      float closestDistanceSq = gpg::pInf;
+      float closestDistanceSq = scfa::pInf;
       for (UserEntity* const candidate : candidates) {
         if (candidate == nullptr || candidate->IsBeingBuilt()) {
           continue;
@@ -878,7 +613,7 @@ namespace moho
           continue;
         }
 
-        const Wm3::Vec3f& candidatePos = candidate->mVariableData.mCurTransform.pos_;
+        const moho::math::Vector3f& candidatePos = candidate->mVariableData.mCurTransform.pos_;
         const float deltaX = clampedPos.x - candidatePos.x;
         const float deltaZ = clampedPos.z - candidatePos.z;
         const float distanceSq = (deltaX * deltaX) + (deltaZ * deltaZ);
@@ -902,8 +637,7 @@ namespace moho
       // Factory-build command: re-snap the dropped cursor onto the
       // blueprint's own footprint grid.
       //
-      // 0x00829F0D..0x00829F40 copies the sixteen bytes at
-      // `REntityBlueprint+0xD8` - the blueprint's inline `mFootprint` - into
+      // The blueprint's inline `mFootprint` is copied into
       // a stack `SFootprint`; there is no reflection upcast and no
       // `Physics.ResolvedFootprint` indirection anywhere in this arm. The
       // upcast-and-deref version this replaces dropped the whole drag
@@ -912,15 +646,13 @@ namespace moho
       const SFootprint& footprint = genericBlueprint->mFootprint;
       const SOCellPos cell = footprint.ToCellPos(clampedPos);
 
-      // 0x00829F5E calls the `(STIMap const*, SOCellPos const&, SFootprint
-      // const&)` overload, which re-centres the origin cell over the *full*
-      // footprint (`cell + size/2`). Passing `1, 1` instead re-centred every
-      // structure as if it were one cell across, displacing the re-issued
-      // build position by `((1 - sizeX) / 2, (1 - sizeZ) / 2)` - i.e. toward
-      // -X/-Z, up and to the left on screen, by a whole cell for a 3-cell
-      // footprint - so the dropped order and its green placement ghost
-      // landed off the structure they belonged to.
-      const Wm3::Vector3f worldPos = COORDS_ToWorldPos(map, cell, footprint);
+      // Passing `1, 1` instead re-centred every structure as if it were one
+      // cell across, displacing the re-issued build position by
+      // `((1 - sizeX) / 2, (1 - sizeZ) / 2)` - i.e. toward -X/-Z, up and to the
+      // left on screen, by a whole cell for a 3-cell footprint - so the dropped
+      // order and its green placement ghost landed off the structure they
+      // belonged to.
+      const moho::math::Vector3f worldPos = COORDS_ToWorldPos(map, cell, footprint);
 
       UserTarget positionTarget{};
       positionTarget.targetType = UserTargetType::Position;
@@ -947,25 +679,25 @@ namespace moho
     }
 
     // ===================================================================
-    // Right-mouse-button command resolution helpers (FUN_0081EC00 family)
+    // Right-mouse-button command resolution helpers
     // ===================================================================
     //
     // These file-static helpers back the global right-click dispatcher
-    // `func_GetRightMouseButtonAction` (FUN_0081EC00). They are only ever
-    // called from that dispatcher inside this translation unit, so they stay
-    // in this anonymous namespace next to the selection-iteration helpers they
-    // reuse (DecodeSelectedUserEntity / ResolveIUnitBridge / IsSentinelNode).
+    // `func_GetRightMouseButtonAction`. They are only ever called from that
+    // dispatcher inside this translation unit, so they stay in this anonymous
+    // namespace next to the selection-iteration helpers they reuse
+    // (DecodeSelectedUserEntity / ResolveIUnitBridge / IsSentinelNode).
 
     // The pending command the cursor drags is looked up through the session
-    // command manager's own `mCommands` map (`CommandManager::mCommands`,
-    // +0xCB4) with `FindCommandIssueHelper` below, and its type is read
+    // command manager's own `CommandManager::mCommands` map with
+    // `FindCommandIssueHelper` below, and its type is read
     // through `ResolveCommandIssueHelperCommandType` -- see the no-hover arm
     // of `func_GetRightMouseButtonAction`.
 
-    /// Engine addition: one entity category named once for a whole selection walk. `Contains`
-    /// answers exactly what `UserEntity::IsInCategory(name)` answers, but resolves the name only
-    /// when the entity's resolver differs from the last one, instead of building a string and
-    /// looking the name up for every selected unit.
+    /// Added in our engine implementation: one entity category named once for a whole selection
+    /// walk. `Contains` answers exactly what `UserEntity::IsInCategory(name)` answers, but
+    /// resolves the name only when the entity's resolver differs from the last one, instead of
+    /// building a string and looking the name up for every selected unit.
     class CNamedCategory
     {
     public:
@@ -1005,16 +737,8 @@ namespace moho
     };
 
     /**
-     * Address: 0x0081D080 (FUN_0081D080, sub_81D080)
-     *
-     * IDA signature:
-     * char __cdecl sub_81D080(Moho::UserEntity *a1, Moho::CWldSession *a2);
-     *
-     * What it does:
-     * Returns true when the hovered target `hoverEntity` is a live, non-destroy-
-     * queued entity that at least one currently selected unit can attack (range-
-     * checked). Backs the enemy-hover Attack decision in the right-click
-     * dispatcher.
+     * Returns true when the hovered target `hoverEntity` is a live, non-destroy- queued entity that at least one
+     * currently selected unit can attack (range- checked).
      */
     [[nodiscard]] bool AnySelectedUnitCanAttackHover(
       UserEntity* const hoverEntity,
@@ -1030,7 +754,7 @@ namespace moho
 
       if (UserUnit* const hoverUnit = hoverEntity->IsUserUnit(); hoverUnit != nullptr) {
         IUnit* const hoverBridge = GetIUnitBridge(hoverUnit);
-        if (hoverBridge != nullptr && hoverBridge->DestroyQueued()) { // IUnit subobject slot +0x2C
+        if (hoverBridge != nullptr && hoverBridge->DestroyQueued()) {
           return false;
         }
       }
@@ -1048,19 +772,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081D280 (FUN_0081D280, func_RightClickWithTransport)
-     *
-     * IDA signature:
-     * char __cdecl func_RightClickWithTransport(Moho::WeakSet_UserEntity *a1, Moho::UserUnit *arg4);
-     *
-     * What it does:
-     * Scans the current selection for any live transporter that may pick up or
-     * interact with the hovered entity `hoverEntity`, honoring the transport-
-     * eligibility category rules (CANTRANSPORTCOMMANDER / FERRYBEACON / COMMAND
-     * / TRANSPORTATION / TELEPORTATION / AIRSTAGINGPLATFORM / CANNOTUSEAIRSTAGING).
-     * Returns true on the first eligible transporter. `arg4` is declared
-     * `UserUnit*` by the decompiler but only ever used through UserEntity
-     * members, so the recovered parameter is typed as the base `UserEntity*`.
+     * Scans the current selection for any live transporter that may pick up or interact with the hovered entity
+     * `hoverEntity`.
      */
     [[nodiscard]] bool SelectionHasTransportForTarget(
       WeakSet<UserEntity>* const selection,
@@ -1076,21 +789,10 @@ namespace moho
       if (hoverEntity->mVariableData.mLayerMask == static_cast<std::uint32_t>(LAYER_Seabed)) {
         return false;
       }
-      if (hoverEntity->IsBeingBuilt()) { // arg4 vtable slot +0x34
+      if (hoverEntity->IsBeingBuilt()) {
         return false;
       }
 
-      // The binary re-tests the hovered entity's categories for every selected unit; they
-      // cannot change during the walk, so they are tested once here (engine change: with
-      // thousands of units selected this ran every frame and dominated the frame).
-      //
-      // Group 1: CANTRANSPORTCOMMANDER(hover) or FERRYBEACON(hover) -> never a skip;
-      // otherwise skip iff the selected unit IS the commander, because a transport not
-      // flagged CANTRANSPORTCOMMANDER cannot carry it. The binary spells this as
-      //   if (IsInCategory(hover,"CANTRANSPORTCOMMANDER")) goto accept;
-      //   if (IsInCategory(hover,"FERRYBEACON")
-      //       || (skip = 1, !IsInCategory(selected,"COMMAND"))) { accept: skip = 0; }
-      // so `skip` survives as 1 only when the selected unit IS COMMAND.
       const bool hoverTakesCommander = hoverEntity->IsInCategory(fa::string("CANTRANSPORTCOMMANDER")) ||
         hoverEntity->IsInCategory(fa::string("FERRYBEACON"));
       // Group 2: does the hovered entity want air transport?
@@ -1107,30 +809,23 @@ namespace moho
         if (transporter != nullptr) {
           IUnit* const transporterBridge = GetIUnitBridge(transporter);
           if (
-            transporterBridge != nullptr && !transporterBridge->IsDead() // slot +0x28
-            && !transporter->IsBeingBuilt()                              // v6 vtable slot +0x34
-            && !transporterBridge->DestroyQueued()
-          ) // slot +0x2C
-          {
+            transporterBridge != nullptr && !transporterBridge->IsDead() && !transporter->IsBeingBuilt() &&
+            !transporterBridge->DestroyQueued()
+          ) {
             if (!hoverTakesCommander && command.Contains(*transporter)) {
               continue;
             }
 
             if (wantsAir) {
               // Non-flying transporter for an air-transport request -> accept.
-              // GetBlueprint() on the transporter IUnit subobject (slot +0x1C),
-              // then Air.CanFly (blueprint + 0x368).
+              // GetBlueprint() on the transporter IUnit subobject,
+              // then Air.CanFly.
               if (transporterBridge->GetBlueprint()->Air.CanFly == 0u) {
                 return true;
               }
             } else {
               // The hovered entity is an AIRSTAGINGPLATFORM: it docks aircraft, so accept
               // only a selected unit that can fly and is not CANNOTUSEAIRSTAGING.
-              //
-              // Same short-circuit shape as group 1: the binary's
-              //   if (!CanFly || (ok = 1, IsInCategory(sel,"CANNOTUSEAIRSTAGING"))) ok = 0;
-              //   if (ok) return 1;
-              // leaves `ok` set only on the can-fly / not-excluded path.
               if (transporterBridge->GetBlueprint()->Air.CanFly != 0u && !cannotUseAirStaging.Contains(*transporter)) {
                 return true;
               }
@@ -1143,18 +838,7 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081D660 (FUN_0081D660, func_RightClickTransport)
-     *
-     * IDA signature:
-     * char __usercall func_RightClickTransport@<al>(int a1, Moho::UserEntity *a2@<ecx>);
-     *
-     * What it does:
-     * Scans the current selection for any selected unit that the hovered
-     * transporter `hoverEntity` is allowed to carry, honoring the transport
-     * category rules (TELEPORTATION / EXPERIMENTAL / TRANSPORTFOCUS /
-     * CANTRANSPORTCOMMANDER / COMMAND / TRANSPORTATION / FERRYBEACON /
-     * AIRSTAGINGPLATFORM) against the hovered unit's air capability. Returns
-     * true on the first accepted selected unit.
+     * Scans the current selection for any selected unit that the hovered transporter `hoverEntity` is allowed to carry.
      */
     [[nodiscard]] bool HoverTransportAcceptsSelection(
       WeakSet<UserEntity>* const selection,
@@ -1178,7 +862,8 @@ namespace moho
       }
 
       // As in SelectionHasTransportForTarget, the hovered unit's categories are tested once
-      // rather than once per selected unit (engine change, same answers).
+      // rather than once per selected unit (changed in our engine implementation, same
+      // answers).
       //
       // Group 1: TELEPORTATION(candidate) or EXPERIMENTAL(hover) skips the candidate, so an
       // experimental hover skips them all.
@@ -1225,18 +910,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081DA20 (FUN_0081DA20, sub_81DA20)
-     *
-     * IDA signature:
-     * char __usercall sub_81DA20@<al>(int a1@<ebx>, Moho::CWldSession *a2);
-     *
-     * What it does:
-     * Returns true only when every currently selected entity is in the FACTORY
-     * category. Used by the ferry-beacon right-click path to allow a
-     * CallTransport order when the whole selection is factories. The binary
-     * snapshots the FACTORY category's bit-vector and tests each selected
-     * entity's blueprint ordinal against it; `EntityCategory::HasBlueprint`
-     * expresses that same membership test.
+     * Returns true only when every currently selected entity is in the FACTORY category. Used by the ferry-beacon
+     * right-click path to allow a CallTransport order when the whole selection is factories.
      */
     [[nodiscard]] bool AllSelectedAreFactories(
       WeakSet<UserEntity>* const selection,
@@ -1260,51 +935,39 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x008B0C80 (FUN_008B0C80)
-   * Mangled: ?ISSUE_IncreaseCommandCount@Moho@@YAXPAVUserCommand@1@H@Z
-   *
-   * IDA signature:
-   * void __cdecl Moho::ISSUE_IncreaseCommandCount(Moho::UserCommand* helper, int count);
-   *
-   * What it does:
-   * Re-issues one factory-build command `count` extra times. Early-outs unless the
-   * helper's resolved command type is `UNITCOMMAND_BuildFactory`. Reconstructs a
-   * `SSTICommandIssueData` carrying the helper's constant command index and target
-   * blueprint, decodes the helper's cached cursor-entity weak-set into live
-   * `UserUnit*` lanes with a tombstone-pruning tree walk, then calls `ISSUE_Command`
-   * once per requested count (the command payload is passed by value each call).
+   * Re-issues one factory-build command `count` extra times. Early-outs unless the helper's resolved command type is
+   * `UNITCOMMAND_BuildFactory`.
    */
   void ISSUE_IncreaseCommandCount(
     UserCommandIssueHelper* const helper,
     const int count
   )
   {
-    // Gate: only factory-build commands are re-issued this way (asm 0x008B0CA2).
+    // Gate: only factory-build commands are re-issued this way.
     if (ResolveCommandIssueHelperCommandType(*helper) != EUnitCommandType::UNITCOMMAND_BuildFactory) {
       return;
     }
 
     // Rebuild the issue payload from the helper's constant command descriptor: seed
-    // an empty payload, then stamp BuildFactory + the command index (+0x04) and the
-    // target blueprint pointer (+0x20) straight from the constant data.
+    // an empty payload, then stamp BuildFactory + the command index and the
+    // target blueprint pointer straight from the constant data.
     SSTICommandIssueData commandIssueData(EUnitCommandType::UNITCOMMAND_None);
     commandIssueData.mCommandType = EUnitCommandType::UNITCOMMAND_BuildFactory;
     commandIssueData.mIndex = helper->mConstantData.cmd;
     commandIssueData.mBlueprint = static_cast<RUnitBlueprint*>(helper->mConstantData.blueprint);
 
     // The command's units: a copy of the helper's cursor set (rebuilt first if
-    // dirty, 0x008B43F0; copied through the range constructor 0x00831310),
-    // then every unit of the copy into a vector sized by its `Size()`
-    // (0x00838AE0). The copy is destroyed on the way out (0x008B0E61).
+    // dirty), then every unit of the copy into a vector sized by its `Size()`.
+    // The copy is destroyed on the way out.
     const WeakSet<UserUnit> cursorUnits(*ResolveCommandIssueCursorEntities(*helper));
-    gpg::fastvector<UserUnit*> selectedUnits{};
+    scfa::fastvector<UserUnit*> selectedUnits{};
     selectedUnits.reserve(cursorUnits.Size());
     for (UserUnit* const unit : cursorUnits) {
       selectedUnits.push_back(unit);
     }
 
     // Issue the reconstructed factory-build command once per requested count;
-    // clearQueue is always false here (asm push ebx==0 at 0x008B0E12).
+    // clearQueue is always false here.
     for (int remaining = count; remaining > 0; --remaining) {
       ISSUE_Command(selectedUnits, commandIssueData, false);
     }
@@ -1312,83 +975,52 @@ namespace moho
 
   // ---------------------------------------------------------------------
   // The ISSUE_FactoryCommand / ISSUE_RemoveLastCommand /
-  // ISSUE_RemoveCommandFromUnitQueue family. Both of the binary callers this
-  // family exists for are now recovered and call into it by name:
-  //   - Moho::SCommandModeData::HandleEvent (0x0081FCD0) is defined further
-  //     down this file and calls the `WeakSet<UserEntity>` overload of
-  //     ISSUE_RemoveLastCommand from its RULEUCC_Attack arm;
-  //   - Moho::CUIWorldView::HandleEvent (0x008704B0, moho/ui/UiRuntimeTypes.cpp)
-  //     calls ISSUE_RemoveCommandFromUnitQueue from its shift+ctrl
-  //     right-button-release arm, through the declaration in CWldSession.h.
+  // ISSUE_RemoveCommandFromUnitQueue family.
+  // - moho::SCommandModeData::HandleEvent is defined further down this file
+  //   and calls the `WeakSet<UserEntity>` overload of ISSUE_RemoveLastCommand
+  //   from its RULEUCC_Attack arm;
+  // - moho::CUIWorldView::HandleEvent (moho/ui/UiRuntimeTypes.cpp) calls
+  //   ISSUE_RemoveCommandFromUnitQueue from its shift+ctrl
+  //   right-button-release arm, through the declaration in CWldSession.h.
   // ---------------------------------------------------------------------
 
   /**
-   * Address: 0x008B5B50 (FUN_008B5B50, struct_CommandManager::NextCmdId)
-   *
-   * Recovered in Sim.cpp as a file-scope helper (no header declaration, so
-   * it cannot be called from this translation unit as written - same
-   * cross-TU gap as `func_OnCommandDragEnd`/moho/ui/CommandDragger.cpp).
-   * Declared here to document the real call `ISSUE_FactoryCommand` makes.
-   * Allocates one next command low-id from the manager's id-pool (released
-   * set first, then sequential cursor), packs the active source byte into
-   * the high byte, and writes the result to `outCommandId` (also returned).
+   * in Sim.cpp as a file-scope helper (no header declaration, so it cannot be
+   * called from this translation unit as written - same cross-TU gap as
+   * `func_OnCommandDragEnd`/moho/ui/CommandDragger.cpp). Declared here to
+   * document the real call `ISSUE_FactoryCommand` makes. Allocates one next
+   * command low-id from the manager's id-pool (released set first, then
+   * sequential cursor), packs the active source byte into the high byte, and
+   * writes the result to `outCommandId` (also returned).
    */
-  // The top-level `const` on both parameters is load-bearing, not style:
-  // MSVC decorates a `T* const` parameter as `QA...` and a plain `T*` as
-  // `PA...`, so a declaration that drops it does not name the definition in
-  // Sim.cpp. That mismatch is what left this call unresolved -
-  // `?...@moho@@YAPAIPAUCommandManager@1@PAI@Z` wanted here against
-  // `?...@moho@@YAPAIQAUCommandManager@1@QAI@Z` defined there.
+  // The top-level `const` on both parameters is load-bearing, not style: MSVC decorates a `T* const` parameter as
+  // `QA...` and a plain `T*` as `PA...`, so a declaration that drops it does not name the definition in Sim.cpp.
   [[nodiscard]] std::uint32_t*
   AllocatePackedCommandIdFromManager(CommandManager* const commandManager, std::uint32_t* const outCommandId) noexcept;
 
   /**
-   * Address: 0x008B00A0 (FUN_008B00A0, func_DecodeEntIdSet)
-   *
-   * Recovered in Sim.cpp as a file-scope helper - same cross-TU gap as
-   * `AllocatePackedCommandIdFromManager` above. Declared here to document
-   * the real call `ISSUE_FactoryCommand` makes: builds an entity-id set from
-   * a list of selected user units.
+   * in Sim.cpp as a file-scope helper - same cross-TU gap as `AllocatePackedCommandIdFromManager` above. Declared here
+   * to document the real call `ISSUE_FactoryCommand` makes: builds an entity-id set from a list of selected user units.
    */
-  void func_DecodeEntIdSet(BVSet<EntId, EntIdUniverse>& out, const gpg::fastvector<UserUnit*>& units);
+  void func_DecodeEntIdSet(BVSet<EntId, EntIdUniverse>& out, const scfa::fastvector<UserUnit*>& units);
 
   /**
-   * Address: 0x008B0730 (FUN_008B0730,
-   * ?ISSUE_FactoryCommand@Moho@@YAXABV?$fastvector@PAVUserUnit@Moho@@@gpg@@USSTICommandIssueData@1@_N@Z)
-   *
-   * IDA note: the decompiler flags this function's own local-variable
-   * allocation as failed ("the output may be wrong!"), so its pseudocode is
-   * lower-confidence than usual. The structure below is cross-checked
-   * against the already-recovered sibling `ISSUE_Command(const
-   * gpg::fastvector<UserUnit*>&, SSTICommandIssueData, bool)` (Sim.cpp),
-   * which shares the same no-rush gate, id-allocation, and per-unit queue
-   * bookkeeping shape almost verbatim - factory commands go through
-   * `GetFactoryCommandQueue()`/`IssueFactoryCommand` instead of the plain
-   * command queue/`IssueCommand`. The `struct_UserUnitManager::add` call
-   * passes the issue data's `mIndex` as its 4th argument, exactly as
-   * `ISSUE_Command`'s does (0x008B0566 pushes `data+0x08`); -1 appends.
-   *
-   * What it does:
-   * Client/UI-side factory-command issue keystone over an explicit
-   * `UserUnit*` list (factories): allocates a command id, runs the no-rush
-   * gate against the resolved target, dispatches to the sim driver's
-   * `IssueFactoryCommand`, publishes/reuses the command-issue helper, and
-   * enqueues it into each unit's *factory* command queue (capped at 500
-   * queued entries unless `clearQueue` forces a reset).
+   * The structure below is cross-checked against the already-sibling `ISSUE_Command(const scfa::fastvector<UserUnit*>&,
+   * SSTICommandIssueData, bool)` (Sim.cpp), which shares the same no-rush gate, id-allocation.
    */
   void ISSUE_FactoryCommand(
-    const gpg::fastvector<UserUnit*>& units,
+    const scfa::fastvector<UserUnit*>& units,
     SSTICommandIssueData commandIssueData,
     const bool clearQueue
   )
   {
     CWldSession* const session = WLD_GetActiveSession();
 
-    // Engine addition (`ui_FactoryPreOrders`): a planned factory keeps its rally order for the real
-    // factory; the rest of the selection gets the order without it.
+    // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory keeps its rally
+    // order for the real factory; the rest of the selection gets the order without it.
     if (session != nullptr && PlannedFactoryManager::AnyPlannedProxyUnit(units)) {
-      gpg::fastvector<UserUnit*> proxyUnits{};
-      gpg::fastvector<UserUnit*> realUnits{};
+      scfa::fastvector<UserUnit*> proxyUnits{};
+      scfa::fastvector<UserUnit*> realUnits{};
       for (UserUnit* const unit : units) {
         (PlannedFactoryManager::IsPlannedProxyUnit(unit) ? proxyUnits : realUnits).push_back(unit);
       }
@@ -1402,8 +1034,9 @@ namespace moho
       return;
     }
 
-    // Engine addition (`ui_FactoryPreOrders`): a factory's rally aimed at a planned factory goes to its spot
-    // (an assist goes to an engineer that builds it); anything else has nothing to aim at.
+    // Added in our engine implementation (`ui_FactoryPreOrders`): a factory's rally aimed at a planned
+    // factory goes to its spot (an assist goes to an engineer that builds it); anything else has nothing to
+    // aim at.
     if (
       session != nullptr && commandIssueData.mTarget.mType == EAiTargetType::AITARGET_Entity &&
       IsClientOnlyUnitId(static_cast<std::uint32_t>(commandIssueData.mTarget.mEnt)) &&
@@ -1422,11 +1055,11 @@ namespace moho
       return; // id-pool exhausted for this command source; nothing to issue.
     }
 
-    // No-rush / playability gate - identical shape to ISSUE_Command's own
-    // gate (Sim.cpp) and Moho::ISSUE_SetCommandTarget's (Sim.cpp).
+    // No-rush / playability gate - identical shape to ISSUE_Command's own gate
+    // (Sim.cpp) and moho::ISSUE_SetCommandTarget's (Sim.cpp).
     if (commandIssueData.mTarget.mType != EAiTargetType::AITARGET_None) {
       constexpr float kInvalidLane = std::numeric_limits<float>::quiet_NaN();
-      Wm3::Vec3f targetPoint{kInvalidLane, kInvalidLane, kInvalidLane};
+      moho::math::Vector3f targetPoint{kInvalidLane, kInvalidLane, kInvalidLane};
 
       if (commandIssueData.mTarget.mType == EAiTargetType::AITARGET_Entity) {
         if (
@@ -1497,16 +1130,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B0B30 (FUN_008B0B30,
-   * ?ISSUE_FactoryCommand@Moho@@YAXABV?$WeakSet@VUserEntity@Moho@@@1@ABUSSTICommandIssueData@1@_N@Z)
-   *
-   * What it does:
-   * Converts one selected weak-set of user entities into live `UserUnit*`
-   * lanes (inline-buffered fastvector, capacity pre-reserved from the set
-   * size) and forwards to the explicit-unit `ISSUE_FactoryCommand`
-   * overload, which takes the command payload by value (copy-constructed on
-   * the stack here). Identical shape to `ISSUE_Command`'s own weak-set
-   * overload (CWldSession.cpp).
+   * Converts one selected weak-set of user entities into live `UserUnit*` lanes (inline-buffered fastvector, capacity
+   * pre-reserved from the set size) and forwards to the explicit-unit `ISSUE_FactoryCommand` overload.
    */
   void ISSUE_FactoryCommand(
     const WeakSet<UserEntity>& entities,
@@ -1514,7 +1139,7 @@ namespace moho
     const bool clearQueue
   )
   {
-    gpg::fastvector_n<UserUnit*, 2> selectedUnits{};
+    scfa::fastvector_n<UserUnit*, 2> selectedUnits{};
     const std::int32_t entityCount = static_cast<std::int32_t>(entities.Size());
     if (entityCount > 0) {
       selectedUnits.reserve(static_cast<std::size_t>(entityCount));
@@ -1531,32 +1156,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B1270 (FUN_008B1270,
-   * ?ISSUE_RemoveLastCommand@Moho@@YAXABV?$fastvector@PAVUserUnit@Moho@@@gpg@@@Z)
-   *
-   * IDA signature:
-   * void __cdecl Moho::ISSUE_RemoveLastCommand(gpg::fastvector<Moho::UserUnit *> const &);
-   *
-   * What it does:
-   * For each unit in `units`: resolves its command queue's most-recently
-   * queued command helper (backward null-skip scan via
-   * `GetUserUnitManagerLastQueuedHelper`), skipping units with no queue or
-   * no queued helper at all. For each match: tells the active sim driver
-   * to remove that command from the unit's server-side queue (by CmdId +
-   * EntId), then records the removal locally via
-   * `RecordUnitManagerCommandHelperRemoval` (UserUnit.h) - see that
-   * declaration's doc comment for the `unitCount` tag-value oddity both
-   * call sites here share. Finally marks the session's UI command graph
-   * dirty so the graph overlay redraws.
-   *
-   * Invocation: sole caller is the `WeakSet<UserEntity>` overload of
-   * `Moho::ISSUE_RemoveLastCommand` (FUN_008B1390, below), which calls it by
-   * name a few lines down; that overload is in turn called by
-   * `Moho::SCommandModeData::HandleEvent` (FUN_0081FCD0, recovered in this
-   * file) from its `RULEUCC_Attack` arm.
+   * For each unit in `units`: resolves its command queue's most-recently queued command helper (backward null-skip scan
+   * via `GetUserUnitManagerLastQueuedHelper`), skipping units with no queue or no queued helper at all.
    */
   void ISSUE_RemoveLastCommand(
-    const gpg::fastvector<UserUnit*>& units
+    const scfa::fastvector<UserUnit*>& units
   )
   {
     const std::int32_t unitCount = static_cast<std::int32_t>(units.Size());
@@ -1586,27 +1190,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B1390 (FUN_008B1390,
-   * ?ISSUE_RemoveLastCommand@Moho@@YAXABV?$WeakSet@VUserEntity@Moho@@@1@@Z)
-   *
-   * IDA signature:
-   * void __usercall Moho::ISSUE_RemoveLastCommand(Moho::WeakSet_UserEntity *a1@<ebx>);
-   *
-   * What it does:
-   * Collects every live `UserUnit` in `entities` into a
-   * `gpg::fastvector<UserUnit*>` (reserving up front for the weak-set's
-   * live size) and forwards to the `gpg::fastvector<UserUnit*>` overload
-   * of `ISSUE_RemoveLastCommand` (FUN_008B1270, above).
-   *
-   * Invocation: sole caller is `Moho::SCommandModeData::HandleEvent`
-   * (FUN_0081FCD0, recovered in this file), from the `RULEUCC_Attack` arm
-   * at 0x0081FDB9 when the event replaces a command the same drag issued.
+   * Collects every live `UserUnit` in `entities` into a `scfa::fastvector<UserUnit*>` (reserving up front for the
+   * weak-set's live size) and forwards to the `scfa::fastvector<UserUnit*>` overload of `ISSUE_RemoveLastCommand`.
    */
   void ISSUE_RemoveLastCommand(
     WeakSet<UserEntity>& entities
   )
   {
-    gpg::fastvector<UserUnit*> units{};
+    scfa::fastvector<UserUnit*> units{};
     units.reserve(entities.Size());
 
     for (UserEntity* const entity : entities) {
@@ -1619,35 +1210,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B1220 (FUN_008B1220)
-   * Mangled: ?ISSUE_RemoveCommandFromUnitQueue@Moho@@YAXPAVUserCommand@1@PAVUserUnit@1@@Z
-   *
-   * IDA signature:
-   * void __usercall Moho::ISSUE_RemoveCommandFromUnitQueue(
-   *     Moho::UserCommand *command@<ebx>, Moho::UserUnit *unit@<esi>);
-   *
-   * What it does:
-   * Removes exactly one queued command from exactly one unit. Null-tolerant on
-   * both arguments (0x008B1223 / 0x008B1228). Tells the active sim driver to
-   * drop `command`'s constant command id from `unit`'s server-side queue
-   * (`ISTIDriver` vtable +0x80, 0x008B123C-0x008B1247), then records the local
-   * removal against the unit's own command queue.
-   *
-   * Two details differ from the `ISSUE_RemoveLastCommand` sibling above and are
-   * preserved verbatim:
-   *   - the driver pointer is dereferenced unguarded (0x008B1232 loads the
-   *     global and immediately reads its vptr); the sibling's null check is a
-   *     property of that function, not of this one;
-   *   - the tag handed to `RecordUnitManagerCommandHelperRemoval` is the `CmdId`
-   *     the driver call returned through its sret slot (read back at
-   *     0x008B1249 and pushed at 0x008B124F), not a unit count. The push
-   *     happens *before* `GetCommandQueue` is dispatched (0x008B1255), so the
-   *     evaluation order below matches the binary's.
-   *
-   * Invocation: sole call site in the image is `Moho::CUIWorldView::HandleEvent`
-   * (0x008704B0) at 0x00871082, inside the shift+ctrl right-button-release loop
-   * that strips the hovered command from every unit under the cursor. That
-   * caller is recovered in moho/ui/UiRuntimeTypes.cpp and calls this by name.
+   * Removes exactly one queued command from exactly one unit. Null-tolerant on both arguments. Tells the active sim
+   * driver to drop `command`'s constant command id from `unit`'s server-side queue (through `ISTIDriver`).
    */
   void ISSUE_RemoveCommandFromUnitQueue(
     UserCommandIssueHelper* const command,
@@ -1658,7 +1222,8 @@ namespace moho
       return;
     }
 
-    // Engine addition (`ui_FactoryPreOrders`): a planned factory's rally line is its own; nothing is sent.
+    // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory's rally line is its
+    // own; nothing is sent.
     if (PlannedFactoryManager::IsPlannedProxyUnit(unit)) {
       if (CWldSession* const session = WLD_GetActiveSession(); session != nullptr) {
         PlannedFactoryManager::Get().OnRallyHelperRemoved(
@@ -1676,16 +1241,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B4300 (FUN_008B4300, sub_8B4300)
-   *
-   * What it does:
-   * Header-visible bridge over `IsCandidateExcludedByCachedRelation` (the
-   * anonymous-namespace body earlier in this file), so callers outside this
-   * translation unit can run the command-graph participant gate.
-   *
-   * Invocation: `Moho::CUIWorldView::HandleEvent` (0x008704B0) calls it at
-   * 0x008706C6 while scanning the selection for a participant of the hovered
-   * command.
+   * Header-visible bridge over `IsCandidateExcludedByCachedRelation` (the anonymous-namespace body earlier in this
+   * file), so callers outside this translation unit can run the command-graph participant gate.
    */
   bool IsCommandCandidateExcludedByCachedRelation(
     UserCommandIssueHelper& command,
@@ -1696,17 +1253,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0081DD00 (FUN_0081DD00, sub_81DD00)
-   *
-   * What it does:
-   * Header-visible bridge over `CanRestartMoveCommandAsPatrol` (the
-   * anonymous-namespace body earlier in this file). Both parameter types are
-   * already public, so this only lifts the linkage.
-   *
-   * Invocation: `Moho::CUIWorldView::HandleEvent` (0x008704B0) calls it at
-   * 0x008707FC to gate the "convert moves into patrol" cursor banner; the
-   * in-file caller `SCommandModeData::HandleEvent` keeps calling the
-   * anonymous-namespace body directly.
+   * Header-visible bridge over `CanRestartMoveCommandAsPatrol` (the anonymous-namespace body earlier in this file).
+   * Both parameter types are already public, so this only lifts the linkage.
    */
   bool CanRestartSelectionMoveCommandAsPatrol(
     WeakSet<UserEntity>& selection,
@@ -1717,25 +1265,19 @@ namespace moho
   }
   namespace
   {
-    /// The `EntId` sentinel every ground-targeted command payload carries
-    /// (`mov [target+4], 0F0000000h` at every ground-target site in
-    /// `SCommandModeData::HandleEvent`).
+    /// The `EntId` sentinel every ground-targeted command payload carries.
     constexpr std::uint32_t kGroundTargetEntityId = 0xF0000000u;
 
-    /// Cursor-banner lifetime shared by both banners this dispatcher raises
-    /// (`flt_E4F718`, pushed at 0x0081FEC6 and 0x008207FC).
+    /// Cursor-banner lifetime shared by both banners this dispatcher raises.
     constexpr float kCursorBannerSeconds = 3.0f;
-    /// ARGB red (0x0081FED2).
+    /// ARGB red.
     constexpr std::uint32_t kCoordinatedAttackBannerColor = 0xFFFF0000u;
-    /// ARGB green (0x0082080B).
+    /// ARGB green.
     constexpr std::uint32_t kPatrolInitiatedBannerColor = 0xFF00FF00u;
 
     /**
-     * A `CmdId` packs the issuing command source into its high byte, and the
-     * `(MouseInfo, modifiers)` command-mode constructor (0x0081CEA0) seeds
-     * `mIsDragged` with an all-ones id. `HandleEvent` therefore tests only the
-     * source byte for the "this drag is not editing a live command" sentinel
-     * (0x0081FEA6 and 0x0082078E), not the whole word.
+     * A `CmdId` packs the issuing command source into its high byte, and the `(MouseInfo, modifiers)` command-mode
+     * constructor seeds `mIsDragged` with an all-ones id.
      */
     [[nodiscard]] bool HasDraggedCommand(
       const CommandModeData& commandMode
@@ -1746,13 +1288,11 @@ namespace moho
     }
 
     /**
-     * The drag snapshot stores the cursor in screen space as a plain
-     * `Wm3::Vector2f`; the cursor-banner API names the same two floats
-     * `SMauiMousePos` (the binary just hands `&mMouseScreenPos` over in `ecx`
-     * at 0x0081FEDA / 0x00820813).
+     * The drag snapshot stores the cursor in screen space as a plain `moho::math::Vector2f`; the cursor-banner API
+     * names the same two floats `SMauiMousePos`.
      */
     [[nodiscard]] SMauiMousePos ToMauiMousePos(
-      const Wm3::Vector2f& screenPos
+      const moho::math::Vector2f& screenPos
     ) noexcept
     {
       return SMauiMousePos{screenPos.x, screenPos.y};
@@ -1765,12 +1305,12 @@ namespace moho
     {
       data.mTarget.mType = EAiTargetType::AITARGET_Entity;
       data.mTarget.mEntityId = static_cast<std::uint32_t>(target.mParams.mEntityId);
-      data.mTarget.mPos = Wm3::Vec3f(0.0f, 0.0f, 0.0f);
+      data.mTarget.mPos = moho::math::Vector3f(0.0f, 0.0f, 0.0f);
     }
 
     void SetGroundTarget(
       SSTICommandIssueData& data,
-      const Wm3::Vector3f& worldPos
+      const moho::math::Vector3f& worldPos
     ) noexcept
     {
       data.mTarget.mType = EAiTargetType::AITARGET_Ground;
@@ -1779,10 +1319,8 @@ namespace moho
     }
 
     /**
-     * Copies the drag formation's chosen script index, heading quaternion and
-     * spacing scale into the payload's formation lanes - the same
-     * `unk38`/`mOri`/`unk4C` triple `CPlatoon`'s own Form* command builders
-     * fill (CPlatoon.cpp).
+     * Copies the drag formation's chosen script index, heading quaternion and spacing scale into the payload's
+     * formation lanes.
      */
     void ApplyFormationLanes(
       SSTICommandIssueData& data,
@@ -1819,7 +1357,7 @@ namespace moho
     void IssueOrderAtGround(
       WeakSet<UserEntity>& selection,
       const EUnitCommandType commandType,
-      const Wm3::Vector3f& worldPos,
+      const moho::math::Vector3f& worldPos,
       const bool clearQueue
     )
     {
@@ -1829,24 +1367,21 @@ namespace moho
     }
 
     /**
-     * The "snap the group anchor to the terrain, then re-issue at the drag
-     * position" tail both the `RULEUCC_Patrol` and `RULEUCC_Ferry` arms run
-     * when their anchor resolver reports the group is not already doing this
-     * exact thing. The second issue always passes `clearQueue == false` so it
-     * appends behind the first.
+     * The "snap the group anchor to the terrain, then re-issue at the drag position" tail both the `RULEUCC_Patrol` and
+     * `RULEUCC_Ferry` arms run when their anchor resolver reports the group is not already doing this exact thing.
      */
     template <typename TIssueFn>
     void IssueAnchoredThenDragPosition(
       SSTICommandIssueData& commandData,
       const CWldSession& session,
-      const Wm3::Vector3f& groupAnchor,
-      const Wm3::Vector3f& dragWorldPos,
+      const moho::math::Vector3f& groupAnchor,
+      const moho::math::Vector3f& dragWorldPos,
       const bool clearQueue,
       TIssueFn&& issue
     )
     {
       const float anchorSurface = session.GetSTIMap()->GetSurface(groupAnchor);
-      SetGroundTarget(commandData, Wm3::Vector3f(groupAnchor.x, anchorSurface, groupAnchor.z));
+      SetGroundTarget(commandData, moho::math::Vector3f(groupAnchor.x, anchorSurface, groupAnchor.z));
       issue(commandData, clearQueue);
 
       SetGroundTarget(commandData, dragWorldPos);
@@ -1854,19 +1389,13 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081FF17-0x0082012A (the `RULEUCC_Attack` no-hover arm of
-     * `Moho::SCommandModeData::HandleEvent`)
-     *
-     * What it does:
-     * Splits the selection into units eligible for an attack-move
-     * (mobile + `FIRESTATE_ReturnFire`) and everything else, then issues an
-     * AggressiveMove at the drag position to the first group and a plain
-     * ground Attack to the second.
+     * Splits the selection into units eligible for an attack-move (mobile + `FIRESTATE_ReturnFire`) and everything
+     * else.
      */
     void IssueAttackMoveToGround(
       CWldSession& session,
       WeakSet<UserEntity>& selection,
-      const Wm3::Vector3f& dragWorldPos,
+      const moho::math::Vector3f& dragWorldPos,
       const bool formationModifier,
       const bool clearQueue
     )
@@ -1880,7 +1409,7 @@ namespace moho
         SSTICommandIssueData commandData(EUnitCommandType::UNITCOMMAND_AggressiveMove);
         ApplyFormationLanes(commandData, formation);
 
-        Wm3::Vector3f destination = dragWorldPos;
+        moho::math::Vector3f destination = dragWorldPos;
         if (aggressiveMoveUnits.Size() > 1 && formationModifier) {
           commandData.mCommandType = EUnitCommandType::UNITCOMMAND_FormAggressiveMove;
           destination = formation.mFinish;
@@ -1896,22 +1425,23 @@ namespace moho
     }
 
     /**
-     * Address: 0x00820661-0x00820B37 (the `RULEUCC_Move` arm of
-     * `Moho::SCommandModeData::HandleEvent`, also entered from the
-     * `RULEUCC_Guard` arm once the drag formation has settled)
-     *
-     * What it does:
-     * Splits the selection into rally-point holders and everything else, then
-     * issues Move/AggressiveMove (or their Form* variants once the drag
-     * formation has settled and more than one unit is moving) to the plain
-     * units and the same order as a *factory* command to the rally-point
-     * holders. Before issuing the plain order it offers the "keep dragging an
-     * already-queued move to convert it into a patrol" shortcut: when the drag
-     * is editing a live command whose queue passes
-     * `CanRestartMoveCommandAsPatrol`, the queued commands are restarted as
-     * Patrol/FormPatrol in place, a cursor banner is shown and **nothing** is
-     * issued - not even the rally-point half.
+     * A move or an attack-move of factories is their rally point: the ground at the cursor, whatever stands there. The
+     * right button's order and the orders panel's attack-move both end here.
      */
+    template <typename TFactories>
+    void IssueRallyPoint(
+      const TFactories& factories,
+      const EUnitCommandType moveCommand,
+      const moho::math::Vector3f& dragWorldPos,
+      const bool clearQueue
+    )
+    {
+      SSTICommandIssueData commandData(moveCommand);
+      SetGroundTarget(commandData, dragWorldPos);
+      ISSUE_FactoryCommand(factories, commandData, clearQueue);
+    }
+
+    /** Splits the selection into rally-point holders and everything else. */
     void IssueMoveOrderForDrag(
       CommandModeData& commandMode,
       CWldSession& session,
@@ -1921,7 +1451,7 @@ namespace moho
       const bool clearQueue
     )
     {
-      const Wm3::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
+      const moho::math::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
 
       WeakSet<UserEntity> rallyPointUnits;
       WeakSet<UserEntity> otherUnits;
@@ -1937,11 +1467,7 @@ namespace moho
         SSTICommandIssueData commandData(moveCommand);
         ApplyFormationLanes(commandData, formation);
 
-        Wm3::Vector3f destination = dragWorldPos;
-        // The stock build short-circuits this on the formation modifier the
-        // way the RULEUCC_Attack arm above does; in the shipped FAF binary the
-        // `jnz` that did so is NOP'd out at 0x0082074D-0x0082074E, leaving only
-        // the settled-formation test. Recovered as shipped.
+        moho::math::Vector3f destination = dragWorldPos;
         if (otherUnits.Size() > 1 && IsFormationSettled(formation)) {
           commandData.mCommandType = formMoveCommand;
           destination = formation.mFinish;
@@ -1968,26 +1494,11 @@ namespace moho
       }
 
       if (!rallyPointUnits.Empty()) {
-        SSTICommandIssueData rallyCommandData(moveCommand);
-        SetGroundTarget(rallyCommandData, dragWorldPos);
-        ISSUE_FactoryCommand(rallyPointUnits, rallyCommandData, clearQueue);
+        IssueRallyPoint(rallyPointUnits, moveCommand, dragWorldPos, clearQueue);
       }
     }
 
-    /**
-     * Address: 0x008203CE-0x0082065C (the `RULEUCC_Guard` arm of
-     * `Moho::SCommandModeData::HandleEvent`, reached once the drag formation
-     * is *not* settled)
-     *
-     * What it does:
-     * Guarding a hovered unit targets it directly, except when it is a
-     * STRUCTURE: then the selection is split by the REBUILDER category so the
-     * rebuilders are aimed at the structure's own world position (they can
-     * rebuild the wreck in place) while everybody else guards the entity, both
-     * halves carrying the structure's blueprint. With nothing hovered the
-     * order becomes a guard-this-spot for every mobile selected entity, in
-     * formation when more than one of them takes it.
-     */
+    /** Guarding a hovered unit targets it directly. */
     void IssueGuardOrderForDrag(
       CommandModeData& commandMode,
       CWldSession& session,
@@ -1997,7 +1508,7 @@ namespace moho
       const bool clearQueue
     )
     {
-      const Wm3::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
+      const moho::math::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
       const EUnitCommandType guardCommand = UnitCommandCapToCommandType(commandMode.mCommandCaps);
 
       if (UserUnit* const hoveredUnit = hovered != nullptr ? hovered->IsUserUnit() : nullptr; hoveredUnit != nullptr) {
@@ -2071,22 +1582,7 @@ namespace moho
       }
     }
 
-    /**
-     * Address: 0x00820923-0x00820B37 (the `RULEUCC_Patrol` arm of
-     * `Moho::SCommandModeData::HandleEvent`)
-     *
-     * What it does:
-     * Splits the selection into rally-point holders and everybody else, picks
-     * Patrol or FormPatrol (the latter only once the drag formation has
-     * settled; otherwise a fresh formation is chosen from the selected units
-     * around the hovered unit, or around the drag position when nothing is
-     * hovered, and the whole arm is abandoned if no formation script fits),
-     * then issues that command to both halves. Each half first asks
-     * `ResolveGroupMoveAnchorOrDetectPatrol` whether the group is already
-     * patrolling: if it is, the drag position is used as-is; if not, the
-     * resolved group anchor is snapped to the terrain and issued first so the
-     * patrol runs anchor -> drag position.
-     */
+    /** Splits the selection into rally-point holders and everybody else. */
     void IssuePatrolOrderForDrag(
       CommandModeData& commandMode,
       CWldSession& session,
@@ -2096,7 +1592,7 @@ namespace moho
       const bool clearQueue
     )
     {
-      const Wm3::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
+      const moho::math::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
 
       WeakSet<UserEntity> rallyPointUnits;
       WeakSet<UserEntity> otherUnits;
@@ -2119,7 +1615,7 @@ namespace moho
             }
           }
 
-          const Wm3::Vector3f& formationAnchor =
+          const moho::math::Vector3f& formationAnchor =
             hovered != nullptr ? hovered->mVariableData.mCurTransform.pos_ : dragWorldPos;
           formation.ChooseFormation(formationAnchor, formationUnits, queueModifier);
           if (formation.mBestFormation < 0) {
@@ -2132,7 +1628,7 @@ namespace moho
       }
 
       if (!otherUnits.Empty()) {
-        Wm3::Vector3f groupAnchor(0.0f, 0.0f, 0.0f);
+        moho::math::Vector3f groupAnchor(0.0f, 0.0f, 0.0f);
         if (ResolveGroupMoveAnchorOrDetectPatrol(selection, groupAnchor, !queueModifier)) {
           ISSUE_Command(otherUnits, commandData, clearQueue);
         } else {
@@ -2150,7 +1646,7 @@ namespace moho
       }
 
       if (!rallyPointUnits.Empty()) {
-        Wm3::Vector3f groupAnchor(0.0f, 0.0f, 0.0f);
+        moho::math::Vector3f groupAnchor(0.0f, 0.0f, 0.0f);
         if (ResolveGroupMoveAnchorOrDetectPatrol(selection, groupAnchor, !queueModifier)) {
           ISSUE_FactoryCommand(rallyPointUnits, commandData, clearQueue);
         } else {
@@ -2169,21 +1665,13 @@ namespace moho
     }
 
     /**
-     * Address: 0x008215FD-0x008217CA (the `RULEUCC_Ferry` arm of
-     * `Moho::SCommandModeData::HandleEvent`)
-     *
-     * What it does:
-     * Keeps only the air transports out of the selection and gives them a
-     * ferry route. When every one of them is already ferrying, the drag
-     * position is appended as-is; otherwise their averaged current route
-     * anchor is snapped to the terrain and issued first so the ferry runs
-     * anchor -> drag position. The land-unit half of the split is built (the
-     * binary builds it too) but this arm never consumes it.
+     * Keeps only the air transports out of the selection and gives them a ferry route. When every one of them is
+     * already ferrying, the drag position is appended as-is.
      */
     void IssueFerryOrderForDrag(
       CWldSession& session,
       WeakSet<UserEntity>& selection,
-      const Wm3::Vector3f& dragWorldPos,
+      const moho::math::Vector3f& dragWorldPos,
       const bool clearQueue
     )
     {
@@ -2198,7 +1686,7 @@ namespace moho
       SSTICommandIssueData commandData(EUnitCommandType::UNITCOMMAND_Ferry);
       SetGroundTarget(commandData, dragWorldPos);
 
-      Wm3::Vector3f groupAnchor(0.0f, 0.0f, 0.0f);
+      moho::math::Vector3f groupAnchor(0.0f, 0.0f, 0.0f);
       if (ResolveGroupFerryAnchorOrDetectFerry(airTransports, groupAnchor)) {
         ISSUE_Command(airTransports, commandData, clearQueue);
         return;
@@ -2217,30 +1705,14 @@ namespace moho
     }
 
     /**
-     * Address: 0x00821014-0x008215BC (the `RULEUCC_Transport` arm of
-     * `Moho::SCommandModeData::HandleEvent`)
-     *
-     * What it does:
-     * Four separate transport gestures, in the order the binary tests them:
-     *   1. drop on a TELEPORTBEACON while a teleport-capable unit is selected
-     *      -> unload onto the beacon;
-     *   2. drop on a unit that itself has the CallTransport capability
-     *      -> reverse-load into it;
-     *   3. otherwise, when the session's extra-select list names specific
-     *      units, unload exactly those at the drag position (as a plain Move
-     *      when every one of them is a POD, since pods are not cargo);
-     *   4. otherwise split the selection into air transports and land units:
-     *      if either half is empty the whole selection is told to unload at
-     *      the drag position, else the transports are folded into the land
-     *      group and the group is given an AssistMove there.
-     * Every path ends by re-applying the current selection, which is what
-     * refreshes the extra-select overlay.
+     * Four separate transport gestures 1. drop on a TELEPORTBEACON while a teleport-capable unit is selected 2. drop on
+     * a unit that itself has the CallTransport capability 3. otherwise.
      */
     void IssueTransportOrderForDrag(
       CWldSession& session,
       WeakSet<UserEntity>& selection,
       UserEntity* const hovered,
-      const Wm3::Vector3f& dragWorldPos,
+      const moho::math::Vector3f& dragWorldPos,
       const bool clearQueue
     )
     {
@@ -2302,15 +1774,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x00820E01-0x0082100F (the `RULEUCC_CallTransport` arm of
-     * `Moho::SCommandModeData::HandleEvent`)
-     *
-     * What it does:
-     * Tells the selection to load into the hovered transport, splitting the
-     * rally-point holders off into a factory command as every other move-like
-     * arm does. The hovered transport is added to whichever half is being
-     * ordered unless it is a ferry beacon or an air staging platform - a
-     * carrier overrides that and is always loaded along with its cargo.
+     * Tells the selection to load into the hovered transport, splitting the rally-point holders off into a factory
+     * command as every other move-like arm does.
      */
     void IssueCallTransportOrderForDrag(
       WeakSet<UserEntity>& selection,
@@ -2347,21 +1812,14 @@ namespace moho
     }
 
     /**
-     * Address: 0x00821AC0-0x00821CFA (the `RULEUCC_Script` arm of
-     * `Moho::SCommandModeData::HandleEvent`)
-     *
-     * What it does:
-     * Hands the pending script command to
-     * `/lua/user/UserScriptCommand.lua:VerifyScriptCommand` and, when the
-     * script sets `UserValidated`, re-issues it to exactly the units the
-     * script listed in `AuthorizedUnits`. The verified descriptor rides along
-     * on the payload's Lua-object lane (minus `AuthorizedUnits`, which is
-     * nilled out first so the sim never sees it).
+     * Hands the pending script command to `/lua/user/UserScriptCommand.lua:VerifyScriptCommand` and, when the script
+     * sets `UserValidated`, re-issues it to exactly the units the script listed in `AuthorizedUnits`. Factories alone
+     * get their rally point from an attack-move (`RouteScriptOrder`).
      */
     void IssueScriptCommandForDrag(
       WeakSet<UserEntity>& selection,
       UserEntity* const hovered,
-      const Wm3::Vector3f& dragWorldPos,
+      const moho::math::Vector3f& dragWorldPos,
       const bool clearQueue
     )
     {
@@ -2380,34 +1838,36 @@ namespace moho
       commandData.mObject = verifyResult;
       LuaPlus::LuaState* const state = verifyResult.m_state;
 
-      gpg::fastvector_n<UserUnit*, 1> authorizedUnits{};
+      scfa::fastvector_n<UserUnit*, 1> authorizedUnits{};
       {
-        // The binary lets the `operator[]` temporary die right after the
-        // iterator is constructed (0x00821C2D) and keeps iterating the freed
-        // slot; the table object is held for the whole walk here instead,
-        // which is the same traversal without the dangling read.
         LuaPlus::LuaObject authorizedTable = verifyResult["AuthorizedUnits"];
         for (LuaPlus::LuaTableIterator entry(authorizedTable, 1); !entry.m_isDone; entry.Next()) {
           authorizedUnits.push_back(SCR_FromLua_UserUnit(entry.GetValue(), state));
         }
       }
 
-      verifyResult.SetNil("AuthorizedUnits");
-      ISSUE_Command(authorizedUnits, commandData, clearQueue);
+      const fa::string structureCategory("STRUCTURE");
+      const fa::string rallyPointCategory("RALLYPOINT");
+      const auto isRallyFactory = [&](const UserUnit* const unit) {
+        return unit != nullptr && unit->IsInCategory(structureCategory) && unit->IsInCategory(rallyPointCategory);
+      };
+      const auto issueRallyPoint = [&](const scfa::fastvector<UserUnit*>& factories) {
+        IssueRallyPoint(factories, EUnitCommandType::UNITCOMMAND_AggressiveMove, dragWorldPos, clearQueue);
+      };
+      const auto issueScript = [&](const scfa::fastvector<UserUnit*>& units) {
+        verifyResult.SetNil("AuthorizedUnits");
+        ISSUE_Command(units, commandData, clearQueue);
+      };
+
+      const LuaPlus::LuaObject taskName = verifyResult["TaskName"];
+      RouteScriptOrder(
+        taskName.IsString() ? taskName.GetString() : "", authorizedUnits, isRallyFactory, issueRallyPoint, issueScript
+      );
     }
 
     /**
-     * Address: 0x00821DEE-0x00821EA2 (the `COMMOD_Build`/`COMMOD_BuildAnchored`
-     * arm of `Moho::SCommandModeData::HandleEvent`)
-     *
-     * What it does:
-     * While the session is previewing invalid build placements, validates the
-     * drag spot (an anchored build additionally has to be inside the builder's
-     * build radius). A legal spot - or a session that is not previewing at all
-     * - just notifies the UI script layer that a command was issued; an
-     * illegal one instead takes one build off an order this selection already
-     * has queued on that same footprint, which is what makes dragging a
-     * queued structure back onto itself cancel it.
+     * While the session is previewing invalid build placements, validates the drag spot (an anchored build additionally
+     * has to be inside the builder's build radius).
      */
     void DispatchBuildCommandMode(
       CommandModeData& commandMode,
@@ -2416,7 +1876,7 @@ namespace moho
     )
     {
       WeakSet<UserEntity>& selection = session.mSelection;
-      const Wm3::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
+      const moho::math::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
       const auto* const buildBlueprint = static_cast<const RUnitBlueprint*>(commandMode.mBlueprint);
 
       if (session.mShowInvalidBuildPlacementPreview) {
@@ -2448,14 +1908,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0081FD6D-0x00821CFA plus the shared tails (the `COMMOD_Order`
-     * arm of `Moho::SCommandModeData::HandleEvent`)
-     *
-     * What it does:
-     * The command-capability switch: one arm per `ERuleBPUnitCommandCaps`
-     * value the world view can put the cursor into. Everything that is not
-     * called out below reduces to "issue this capability's command at the drag
-     * position", and `RULEUCC_Invalid` is swallowed outright.
+     * The command-capability switch: one arm per `ERuleBPUnitCommandCaps` value the world view can put the cursor into.
+     * Everything that is not called out below reduces to "issue this capability's command at the drag position".
      */
     void DispatchOrderCommandMode(
       CommandModeData& commandMode,
@@ -2469,7 +1923,7 @@ namespace moho
     )
     {
       WeakSet<UserEntity>& selection = session.mSelection;
-      const Wm3::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
+      const moho::math::Vector3f& dragWorldPos = commandMode.mMouseDragStart.mMouseWorldPos;
 
       switch (commandMode.mCommandCaps) {
       case RULEUCC_Move:
@@ -2516,8 +1970,7 @@ namespace moho
       }
 
       case RULEUCC_Guard:
-        // A settled drag formation turns a guard gesture into a formation
-        // move (0x0082013F-0x0082014F).
+        // A settled drag formation turns a guard gesture into a formation move.
         if (IsFormationSettled(*session.mCurFormation)) {
           IssueMoveOrderForDrag(commandMode, session, selection, attackMoveModifier, queueModifier, clearQueue);
           return;
@@ -2566,8 +2019,6 @@ namespace moho
         return;
       }
 
-      // Sacrifice is its own emitted block in the binary (0x008217CF) but the
-      // same source shape as the repair/capture/overcharge group below.
       case RULEUCC_Sacrifice:
       case RULEUCC_Repair:
       case RULEUCC_Capture:
@@ -2601,35 +2052,8 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x0081FCD0 (FUN_0081FCD0, Moho::SCommandModeData::HandleEvent)
-   *
-   * IDA signature:
-   * void __thiscall Moho::SCommandModeData::HandleEvent(
-   *     Moho::SCommandModeData *this, Moho::CWldSession *a2, char a3);
-   *
-   * What it does:
-   * Turns one committed world-view mouse gesture into command traffic for the
-   * session's current selection. The drag snapshot this object carries
-   * (`mMouseDragStart`) supplies both the world position and the hovered
-   * entity; `mModifiers` supplies the three keyboard modifier lanes; `mMode`
-   * and `mCommandCaps` select the arm:
-   *
-   *   - `COMMOD_Order` -> `DispatchOrderCommandMode`, one arm per command
-   *     capability (move / attack / guard / patrol / ferry / transport /
-   *     call-transport / reclaim / sacrifice+repair+capture+overcharge /
-   *     nuke+tactical+special-action / script), each of them documented on its
-   *     own helper above;
-   *   - `COMMOD_Build`, `COMMOD_BuildAnchored` -> `DispatchBuildCommandMode`,
-   *     the build-placement validator;
-   *   - `COMMOD_Ping` (and the unnamed mode 7 the binary's jump table routes
-   *     to the same entry) -> just leave command mode;
-   *   - `COMMOD_Move` and `COMMOD_Reclaim` are *not* handled here (the jump
-   *     table sends them to the default arm): those modes are cursor states
-   *     the world view resolves into a `COMMOD_Order` before committing.
-   *
-   * Every arm shares one derived flag: `clearQueue` is the inverse of the
-   * queue modifier, so holding shift appends the new order instead of
-   * replacing the queue.
+   * Turns one committed world-view mouse gesture into command traffic for the session's current selection. The drag
+   * snapshot this object carries (`mMouseDragStart`) supplies both the world position and the hovered entity.
    */
   void CommandModeData::HandleEvent(
     CWldSession& session,
@@ -2656,8 +2080,7 @@ namespace moho
       return;
 
     case COMMOD_Ping:
-    // The jump table at 0x00821F04 routes mode 7 to the same entry as
-    // `COMMOD_Ping`.
+    // The jump table routes mode 7 to the same entry as `COMMOD_Ping`.
     case COMMOD_CancelCommandMode:
       UI_EndCommandMode();
       return;
@@ -2668,17 +2091,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x0083E150 (FUN_0083E150, func_UserScriptCommandObj)
-   *
-   * What it does:
-   * Builds one Lua command-issue descriptor table (`Units`, `Blueprint`,
-   * `Target`, optional `LuaParams`, `CommandType`, `Clear`) used by UI script
-   * command callbacks.
+   * Builds one Lua command-issue descriptor table (`Units`, `Blueprint`, `Target`, optional `LuaParams`, `CommandType`,
+   * `Clear`) used by UI script command callbacks.
    */
   LuaPlus::LuaObject* BuildUserScriptCommandObject(
     LuaPlus::LuaObject* const outCommandObject,
     LuaPlus::LuaState* const state,
-    const gpg::fastvector<UserUnit*>& units,
+    const scfa::fastvector<UserUnit*>& units,
     const SSTICommandIssueData& commandIssueData,
     const bool doClear
   )
@@ -2720,8 +2139,8 @@ namespace moho
     targetTable.AssignNewTable(state, 0, 0);
 
     ESTITargetType targetType = static_cast<ESTITargetType>(std::to_underlying(commandIssueData.mTarget.mType));
-    gpg::RRef targetTypeRef{};
-    targetTypeRef = gpg::MakeRRef<moho::ESTITargetType>(&targetType);
+    scfa::RRef targetTypeRef{};
+    targetTypeRef = scfa::MakeRRef<moho::ESTITargetType>(&targetType);
     const fa::string targetTypeLexical = targetTypeRef.GetLexical();
     targetTable.SetString("Type", targetTypeLexical.c_str());
 
@@ -2729,17 +2148,17 @@ namespace moho
       const EntId targetEntityId = static_cast<EntId>(commandIssueData.mTarget.mEntityId);
       if (CWldSession* const session = WLD_GetActiveSession(); session != nullptr) {
         if (UserEntity* const targetEntity = session->LookupEntityId(targetEntityId); targetEntity != nullptr) {
-          const fa::string entityIdLexical = gpg::STR_Printf("%d", static_cast<std::int32_t>(targetEntityId));
+          const fa::string entityIdLexical = scfa::STR_Printf("%d", static_cast<std::int32_t>(targetEntityId));
           targetTable.SetString("EntityId", entityIdLexical.c_str());
 
           const LuaPlus::LuaObject targetPositionObject =
-            SCR_ToLua<Wm3::Vector3<float>>(state, targetEntity->mVariableData.mCurTransform.pos_);
+            SCR_ToLua<moho::math::Vector3<float>>(state, targetEntity->mVariableData.mCurTransform.pos_);
           targetTable.SetObject("Position", targetPositionObject);
         }
       }
     } else {
       const LuaPlus::LuaObject targetPositionObject =
-        SCR_ToLua<Wm3::Vector3<float>>(state, commandIssueData.mTarget.mPos);
+        SCR_ToLua<moho::math::Vector3<float>>(state, commandIssueData.mTarget.mPos);
       targetTable.SetObject("Position", targetPositionObject);
     }
 
@@ -2751,8 +2170,8 @@ namespace moho
     }
 
     EUnitCommandType commandType = commandIssueData.mCommandType;
-    gpg::RRef commandTypeRef{};
-    commandTypeRef = gpg::MakeRRef<moho::EUnitCommandType>(&commandType);
+    scfa::RRef commandTypeRef{};
+    commandTypeRef = scfa::MakeRRef<moho::EUnitCommandType>(&commandType);
     const fa::string commandTypeLexical = commandTypeRef.GetLexical();
     outCommandObject->SetString("CommandType", commandTypeLexical.c_str());
     outCommandObject->SetBoolean("Clear", doClear);
@@ -2760,16 +2179,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0083E640 (FUN_0083E640,
-   * ?UI_VerifyScriptCommand@Moho@@YA?AVLuaObject@LuaPlus@@ABV?$fastvector@PAVUserUnit@Moho@@@gpg@@ABUSSTICommandIssueData@1@_N@Z)
-   *
-   * What it does:
-   * Builds one script command descriptor from explicit `UserUnit*` lanes,
-   * calls `/lua/user/UserScriptCommand.lua:VerifyScriptCommand`, and returns
-   * the Lua result object (or the command descriptor on callback failure).
+   * Builds one script command descriptor from explicit `UserUnit*` lanes, calls
+   * `/lua/user/UserScriptCommand.lua:VerifyScriptCommand`.
    */
   LuaPlus::LuaObject UI_VerifyScriptCommand(
-    const gpg::fastvector<UserUnit*>& units,
+    const scfa::fastvector<UserUnit*>& units,
     const SSTICommandIssueData& commandIssueData,
     const bool doClear
   )
@@ -2789,22 +2203,18 @@ namespace moho
     try {
       return verifyScriptCommandFn.Call_Object_Obj(commandObject);
     } catch (const std::exception& exception) {
-      gpg::Warnf(
+      scfa::Warnf(
         "Error running '/lua/user/UserScriptCommand.lua:VerifyScriptCommand': %s",
         exception.what() != nullptr ? exception.what() : "<unknown>"
       );
     } catch (...) {
-      gpg::Warnf("Error running '/lua/user/UserScriptCommand.lua:VerifyScriptCommand': %s", "<unknown>");
+      scfa::Warnf("Error running '/lua/user/UserScriptCommand.lua:VerifyScriptCommand': %s", "<unknown>");
     }
 
     return commandObject;
   }
 
   /**
-   * Address: 0x0083E500 (FUN_0083E500,
-   * ?UI_VerifyScriptCommand@Moho@@YA?AVLuaObject@LuaPlus@@ABV?$WeakSet@VUserEntity@Moho@@@1@ABUSSTICommandIssueData@1@_N@Z)
-   *
-   * What it does:
    * Converts one selected weak-set of user entities into live `UserUnit*`
    * lanes and forwards to the explicit-unit `UI_VerifyScriptCommand` overload.
    */
@@ -2814,7 +2224,7 @@ namespace moho
     const bool doClear
   )
   {
-    gpg::fastvector_n<UserUnit*, 2> selectedUnits{};
+    scfa::fastvector_n<UserUnit*, 2> selectedUnits{};
     const std::int32_t entityCount = static_cast<std::int32_t>(entities.Size());
     if (entityCount > 0) {
       selectedUnits.reserve(static_cast<std::size_t>(entityCount));
@@ -2831,15 +2241,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0083E770 (FUN_0083E770,
-   * ?UI_OnCommandIssued@Moho@@YAXABV?$fastvector@PAVUserUnit@Moho@@@gpg@@ABUSSTICommandIssueData@1@_N@Z)
-   *
-   * What it does:
    * Builds one Lua command descriptor table from explicit `UserUnit*` lanes and
    * invokes `/lua/ui/game/commandmode.lua:OnCommandIssued`.
    */
   void UI_OnCommandIssued(
-    const gpg::fastvector<UserUnit*>& units,
+    const scfa::fastvector<UserUnit*>& units,
     const SSTICommandIssueData& commandIssueData,
     const bool doClear
   )
@@ -2860,20 +2266,16 @@ namespace moho
     try {
       callback.Call_Object(commandObject);
     } catch (const std::exception& exception) {
-      gpg::Warnf(
-        "Error running '/lua/ui/game/commandmode.lua:OnCommandIssued': %s",
+      scfa::Warnf(
+        "Failure while running '/lua/ui/game/commandmode.lua:OnCommandIssued': %s",
         exception.what() != nullptr ? exception.what() : "<unknown>"
       );
     } catch (...) {
-      gpg::Warnf("Error running '/lua/ui/game/commandmode.lua:OnCommandIssued': %s", "<unknown>");
+      scfa::Warnf("Failure while running '/lua/ui/game/commandmode.lua:OnCommandIssued': %s", "<unknown>");
     }
   }
 
   /**
-   * Address: 0x0083E870 (FUN_0083E870,
-   * ?UI_OnCommandIssued@Moho@@YAXABV?$WeakSet@VUserEntity@Moho@@@1@ABUSSTICommandIssueData@1@_N@Z)
-   *
-   * What it does:
    * Converts one selected weak-set of user entities into live `UserUnit*`
    * lanes and forwards to the explicit-unit `UI_OnCommandIssued` overload.
    */
@@ -2883,7 +2285,7 @@ namespace moho
     const bool doClear
   )
   {
-    gpg::fastvector_n<UserUnit*, 2> selectedUnits{};
+    scfa::fastvector_n<UserUnit*, 2> selectedUnits{};
     const std::int32_t entityCount = static_cast<std::int32_t>(entities.Size());
     if (entityCount > 0) {
       selectedUnits.reserve(static_cast<std::size_t>(entityCount));
@@ -2900,18 +2302,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B05E0 (FUN_008B05E0,
-   * ?ISSUE_Command@Moho@@YAXABV?$WeakSet@VUserEntity@Moho@@@1@ABUSSTICommandIssueData@1@_N@Z)
-   *
-   * IDA signature:
-   * void __usercall Moho::ISSUE_Command(WeakSet_UserEntity *entities@<ebx>,
-   *     SSTICommandIssueData *data, BOOL clearQueue);
-   *
-   * What it does:
-   * Converts one selected weak-set of user entities into live `UserUnit*` lanes
-   * (inline-buffered fastvector, capacity pre-reserved from the set size) and
-   * forwards to the explicit-unit `ISSUE_Command(fastvector)` overload, which
-   * takes the command payload by value (copy-constructed on the stack here).
+   * Converts one selected weak-set of user entities into live `UserUnit*` lanes (inline-buffered fastvector, capacity
+   * pre-reserved from the set size) and forwards to the explicit-unit `ISSUE_Command(fastvector)` overload.
    */
   void ISSUE_Command(
     const WeakSet<UserEntity>& entities,
@@ -2919,7 +2311,7 @@ namespace moho
     const bool clearQueue
   )
   {
-    gpg::fastvector_n<UserUnit*, 2> selectedUnits{};
+    scfa::fastvector_n<UserUnit*, 2> selectedUnits{};
     const std::int32_t entityCount = static_cast<std::int32_t>(entities.Size());
     if (entityCount > 0) {
       selectedUnits.reserve(static_cast<std::size_t>(entityCount));
@@ -2935,9 +2327,6 @@ namespace moho
     ISSUE_Command(selectedUnits, commandIssueData, clearQueue);
   }
 
-  /**
-   * Address: 0x00865920 (FUN_00865920, ?ReleaseDrag@CWldSession@Moho@@QAEXW4EMauiEventModifier@2@@Z)
-   */
   void CWldSession::ReleaseDrag(
     const EMauiEventModifier modifiers
   )
@@ -3035,9 +2424,6 @@ namespace moho
     SetSelectionUnits(nextSelection);
   }
 
-  /**
-   * Address: 0x00865E20 (FUN_00865E20, ?HandleDoubleClickSelection@CWldSession@Moho@@QAEXPAVCameraImpl@2@@Z)
-   */
   void CWldSession::HandleDoubleClickSelection(
     CameraImpl* const camera
   )
@@ -3052,15 +2438,14 @@ namespace moho
       return;
     }
 
-    // Engine addition (`ui_FactoryPreOrders`): a planned factory is selected by its own click only; a double
-    // click on it leaves that selection, and a double click on a factory skips the planned ones (below).
+    // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory is selected by its own
+    // click only; a double click on it leaves that selection, and a double click on a factory skips the
+    // planned ones (below).
     if (PlannedFactoryManager::IsPlannedProxyUnit(hoveredUnit)) {
       return;
     }
 
-    // FAF hot-patch (FA-Binary-Patches WallSelection): the stock early return for a WALL unit
-    // (`jne 0x00866002` after IsInCategory("WALL")) is NOPed at 0x00865EC2, so double-clicking
-    // a wall selects all walls of that type on screen. The category test itself has no effect.
+    // The category test itself has no effect.
 
     if (hoveredEntity->mArmy != GetFocusUserArmy()) {
       return;
@@ -3112,10 +2497,6 @@ namespace moho
     SetSelectionUnits(nextSelection);
   }
 
-  /**
-   * Address: 0x0081F7B0 (FUN_0081F7B0,
-   * ?GetLeftMouseButtonAction@CWldSession@Moho@@QAEAAUCommandModeData@2@PAU32@PBUstruct_MouseInfo@@H@Z)
-   */
   CommandModeData* CWldSession::GetLeftMouseButtonAction(
     CommandModeData* const outMode,
     const MouseInfo* const mouseInfo,
@@ -3132,7 +2513,6 @@ namespace moho
     mode.mBlueprint = nullptr;
     mode.mModifiers = modifiers;
     mode.mIsDragged = -1;
-    mode.mReserved5C = -1;
     mode.mMouseDragEnd = MouseInfo{};
     mode.mMouseDragEnd.mIsDragger = -1;
 
@@ -3154,15 +2534,8 @@ namespace moho
                 resolvedByUi = true;
                 mode.mMode = COMMOD_Order;
 
-                // 0x0081F91C-0x0081F965: the command name is never compared
                 // against a fixed list. It is decoded through reflection
                 // straight into `mode.mCommandCaps`:
-                //
-                //   0x0081F947  call LuaObject::GetString      ; the "name" field
-                //   0x0081F94E  lea  eax, [esp+mode.mCommandCaps]
-                //   0x0081F956  call gpg::RRef_ERuleBPUnitCommandCaps
-                //   0x0081F962  mov  eax, [edx+14h]            ; RType::SetLexical
-                //   0x0081F965  call eax
                 //
                 // The enum registers its lexicals as "RULEUCC_Move",
                 // "RULEUCC_Repair", ... (RUnitBlueprintEnumTypeInfo.cpp), which
@@ -3176,8 +2549,8 @@ namespace moho
                   const char* const commandCapsName = commandName ? commandName.GetString() : nullptr;
                   commandCapsName != nullptr
                 ) {
-                  gpg::RRef capsRef{};
-                  capsRef = gpg::MakeRRef<moho::ERuleBPUnitCommandCaps>(&mode.mCommandCaps);
+                  scfa::RRef capsRef{};
+                  capsRef = scfa::MakeRRef<moho::ERuleBPUnitCommandCaps>(&mode.mCommandCaps);
                   if (capsRef.mType != nullptr) {
                     (void)capsRef.mType->SetLexical(capsRef, commandCapsName);
                   }
@@ -3202,7 +2575,7 @@ namespace moho
                 mode.mMode = COMMOD_Ping;
               } else if (!uiMode.mMode.empty()) {
                 resolvedByUi = true;
-                gpg::Warnf("CWldSession::GetLeftMouseButtonAction invalid command mode: %s", uiMode.mMode.c_str());
+                scfa::Warnf("CWldSession::GetLeftMouseButtonAction invalid command mode: %s", uiMode.mMode.c_str());
               }
             }
           }
@@ -3223,23 +2596,8 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x0081EC00 (FUN_0081EC00, func_GetRightMouseButtonAction)
- * Mangled: ?func_GetRightMouseButtonAction@@... (referenced at global scope)
- *
- * IDA signature:
- * Moho::SCommandModeData *__cdecl func_GetRightMouseButtonAction(
- *     Moho::SCommandModeData *commandData, Moho::UICursorInfo *mouseInfo,
- *     int modifiers, Moho::CWldSession *wldSession);
- *
- * What it does:
- * Resolves the command a right-mouse click issues for the current selection
- * given the cursor state (hover target, drag id, modifiers). Walks the selected
- * set to accumulate the union of command-caps, then applies the attack /
- * capture / reclaim / transport / repair / guard / move precedence against the
- * hovered entity (or the pending command-manager helper when there is no hover)
- * and writes the resolved SCommandModeData into `out`. This symbol is
- * referenced by the linker at global scope (not inside namespace moho), so the
- * definition stays at global scope.
+ * Resolves the command a right-mouse click issues for the current selection given the cursor state (hover target, drag
+ * id, modifiers).
  */
 moho::CommandModeData* func_GetRightMouseButtonAction(
   moho::CommandModeData* out,
@@ -3250,7 +2608,7 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
 {
   using namespace moho;
 
-  // Seed defaults from the cursor snapshot + modifiers (FUN_0081CEA0).
+  // Seed defaults from the cursor snapshot + modifiers.
   CommandModeData commandModeData(*mouseInfo, modifiers);
 
   // No valid focus army (observer) -> return the default (empty) command mode.
@@ -3262,9 +2620,6 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
   // An active UI command mode (a build placement, a ping, a targeting order the
   // UI started) does not resolve a right-click into an order - it resolves it
   // into "cancel the mode you are in".
-  //
-  //     0x0081ED4E  mov [esp+commandModeData.mMode], 7
-  //     0x0081ED56  call SCommandModeData::SCommandModeData(out, &commandModeData)
   //
   // `CommandModeData::HandleEvent` routes mode 7 to `UI_EndCommandMode`, so the
   // matching right-button release tears the placement down. Returning `out`
@@ -3280,9 +2635,8 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
   }
 
   // Accumulate the union of command caps over every live selected user-unit.
-  // `categoryOrdinals` collects each selected blueprint's category-bit index;
-  // the binary keeps this side effect but never reads the set for a decision
-  // (dead accumulation), so it is built and then destructed at scope end.
+  // `categoryOrdinals` collects each selected blueprint's category-bit index,
+  // so it is built and then destructed at scope end.
   BVIntSet categoryOrdinals;
   ERuleBPUnitCommandCaps selectionCommandCaps = RULEUCC_None;
   {
@@ -3297,8 +2651,9 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
   }
 
   UserEntity* hoverEntity = mouseInfo->HoveredEntity();
-  // Engine addition (`ui_FactoryPreOrders`): hovering a planned factory, units that can assist get an
-  // engineer that will build it as their target, and the rest get the ground under it.
+  // Added in our engine implementation (`ui_FactoryPreOrders`): hovering a planned factory, units
+  // that can assist get an engineer that will build it as their target, and the rest get the ground
+  // under it.
   if (hoverEntity != nullptr && PlannedFactoryManager::IsPlannedProxyUnit(hoverEntity->IsUserUnit())) {
     const PlannedUnitProxy* const proxy = PlannedFactoryManager::Get().FindByUserUnit(hoverEntity->IsUserUnit());
     UserEntity* builder = nullptr;
@@ -3318,10 +2673,9 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
     // attack command with an attack-capable selection resolves to an
     // Order+Attack; otherwise fall through to the move tail.
     //
-    // 0x0081F513..0x0081F565: `mCommandManager->mCommands.find(mIsDragger)`
-    // (0x008B6160), then the command type through `sub_8B4140` -- called
-    // twice, once per comparison -- so a pending local SetCommandType edit
-    // counts, not just the replicated `mVariableData.mCmdType`.
+    // `mCommandManager->mCommands.find(mIsDragger)` -- called twice, once per
+    // comparison -- so a pending local SetCommandType edit counts, not just the
+    // replicated `mVariableData.mCmdType`.
     CommandManager* const commandManager = wldSession->mCommandManager;
     UserCommandIssueHelper* const helper =
       commandManager != nullptr ? FindCommandIssueHelper(*commandManager, mouseInfo->mIsDragger) : nullptr;
@@ -3435,7 +2789,7 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
     if (!resolved) {
       if (isEnemy) {
         // Attack-capable but nothing in the selection can actually attack the
-        // hover -> mark the order invalid (immediate 0x01000000 = RULEUCC_Invalid).
+        // hover -> mark the order invalid (`RULEUCC_Invalid`).
         if ((selectionCommandCaps & RULEUCC_Attack) != 0 && !AnySelectedUnitCanAttackHover(hoverEntity, wldSession)) {
           commandModeData.mMode = COMMOD_Order;
           commandModeData.mCommandCaps = RULEUCC_Invalid;

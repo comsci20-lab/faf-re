@@ -16,10 +16,9 @@ namespace
 {
 
   [[nodiscard]] CollisionDBRect COORDS_OgridRectToCollisionRect(
-    const gpg::Rect2i& ogridRect
+    const scfa::Rect2i& ogridRect
   ) noexcept
   {
-    // Address: 0x004FCAA0 (FUN_004FCAA0)
     const std::int32_t xPos = std::clamp(ogridRect.x0 >> 2, 0, 0xFFFF);
     const std::int32_t zPos = std::clamp(ogridRect.z0 >> 2, 0, 0xFFFF);
     const std::int32_t xEnd = (ogridRect.x1 + 3) >> 2;
@@ -42,19 +41,16 @@ namespace
   }
 
   [[maybe_unused]] [[nodiscard]] bool IsCollisionRectEquivalentToZero(
-    const gpg::Rect2i& ogridRect
+    const scfa::Rect2i& ogridRect
   ) noexcept
   {
-    const gpg::Rect2i zeroRect{};
+    const scfa::Rect2i zeroRect{};
     const CollisionDBRect currentCollisionRect = COORDS_OgridRectToCollisionRect(ogridRect);
     const CollisionDBRect zeroCollisionRect = COORDS_OgridRectToCollisionRect(zeroRect);
     return !currentCollisionRect.NotEqual(zeroCollisionRect);
   }
 
   /**
-   * Address: 0x00565980 (FUN_00565980)
-   *
-   * What it does:
    * Returns the larger of the footprint X/Z side lengths.
    */
   [[maybe_unused]] [[nodiscard]] std::uint8_t FootprintMaxSide(
@@ -84,7 +80,7 @@ namespace
       return false;
     }
 
-    const gpg::Rect2i ogridRect{
+    const scfa::Rect2i ogridRect{
       static_cast<std::int32_t>(candidateCell.x),
       static_cast<std::int32_t>(candidateCell.z),
       static_cast<std::int32_t>(candidateCell.x) + static_cast<std::int32_t>(moverFootprint.mSizeX),

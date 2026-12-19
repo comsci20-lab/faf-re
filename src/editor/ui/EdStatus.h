@@ -29,8 +29,7 @@ namespace scfa::editor
 
   /**
    * Which of the bar's items fit in `width`: all when they do; else the ones with the highest `priority` number go
-   * first (the last of them first), until the rest with `gap` between them fit. Priority 0 always stays. Returns the
-   * kept items' indices in their order.
+   * first (the last of them first), until the rest with `gap` between them fit. Priority 0 always stays.
    */
   [[nodiscard]] std::vector<std::size_t>
   FitStatusItems(const std::vector<float>& widths, const std::vector<int>& priorities, float width, float gap);

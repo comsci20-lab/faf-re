@@ -14,14 +14,8 @@ namespace moho
     DXTFormat_DXT4 = 4,
     DXTFormat_DXT5 = 5,
   };
-  SCFA_LAYOUT_ASSERT(sizeof(DXTFormat) == 0x4, "DXTFormat size must be 0x4");
 
   /**
-   * Address: 0x004047D0 (FUN_004047D0, Moho::DXT_EncodeAlphaBlock)
-   *
-   * uchar const *,int,int
-   *
-   * What it does:
    * Encodes a 4x4 alpha block into DXT5 alpha payload using caller-provided
    * horizontal and vertical byte strides.
    */
@@ -29,34 +23,15 @@ namespace moho
   DXT_EncodeAlphaBlock(const std::uint8_t* source, int horizontalStride, int verticalStride);
 
   /**
-   * Address: 0x00404960 (FUN_00404960, Moho::DXT_EncodeGreenBlock)
-   *
-   * uchar const *
-   *
-   * What it does:
    * Encodes a contiguous 4x4 green-channel block into DXT1-style color payload.
    */
   [[nodiscard]] std::uint64_t DXT_EncodeGreenBlock(const std::uint8_t* source);
 
   /**
-   * Address: 0x00404B10 (FUN_00404B10, Moho::DXT_DecodeAlphaBlock)
-   *
-   * unsigned __int64,Moho::DXTFormat,uchar *
-   *
-   * What it does:
    * Decodes a 4x4 alpha payload into 16 output alpha bytes.
    */
   void DXT_DecodeAlphaBlock(std::uint64_t alphaBlock, DXTFormat format, std::uint8_t* outAlpha16);
 
-  /**
-   * Address: 0x00404FE0 (FUN_00404FE0, Moho::DXT_GetTexelAlpha)
-   *
-   * unsigned int,uchar const *,unsigned int,unsigned int
-   *
-   * What it does:
-   * Fetches one decoded alpha texel from a DXT5 alpha plane using the original
-   * register-based coordinate ordering recovered from the binary.
-   */
   [[nodiscard]] std::uint8_t DXT_GetTexelAlpha(
     std::uint32_t coordA,
     const std::uint8_t* blocks,

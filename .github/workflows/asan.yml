@@ -3,7 +3,7 @@ name: AddressSanitizer
 # The Linux tests built with AddressSanitizer (the linux-clang-x64-asan preset, SCFA_ASAN in
 # cmake/ScfaPosix.cmake): every out-of-bounds access, use after free or double free a test reaches
 # stops it with a report naming the access, where the block was allocated and where it was freed.
-# The x64 small-block pool is off in this build by itself (src/gpg/core/utils/Global.cpp), so ASan
+# The x64 small-block pool is off in this build by itself (src/scfa/core/utils/Global.cpp), so ASan
 # sees every block. Leak reports are off: the engine keeps some objects for the whole run on purpose.
 # Replays under ASan need the retail data the Replay parity workflow decrypts, so they stay a manual
 # run for now: headless from this preset plays a replay as the release build does.
@@ -31,6 +31,7 @@ concurrency:
 
 jobs:
   tests:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     # The pinned toolchain's system (cmake/toolchains/linux-clang-pins.cmake, tools/linux/toolchain.sh).
     container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
@@ -50,7 +51,7 @@ jobs:
         with:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
-      - run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3;googletest;zstd;monocypher" -P cmake/ScfaDependencies.cmake
+      - run: cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3;googletest;zstd;monocypher" -P cmake/ScfaDependencies.cmake
       - run: cmake --preset linux-clang-x64-asan
       # The default build, every GoogleTest program (scfa_tests, cmake/ScfaTests.cmake) and headless.
       - run: cmake --build build/linux-clang-x64-asan --target all scfa_tests headless

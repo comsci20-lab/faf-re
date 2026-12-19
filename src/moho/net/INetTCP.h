@@ -7,5 +7,5 @@
 
 namespace moho
 {
-  // Compatibility aggregate for the recovered TCP interface family.
+  // Compatibility aggregate for the TCP interface family.
 } // namespace moho

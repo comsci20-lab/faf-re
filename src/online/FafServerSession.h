@@ -2,10 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP2): FAF's lobby, as the official client and the Rust client speak it.
-// GET <user service>/lobby/access for a one-time WebSocket address; ask_session; FAF's faf-uid run with the session
-// for `unique_id`; auth; then newline-separated JSON messages (FAForeverRustClient lobby_ws.rs, faf-message-broker's
-// SessionHandler, FAForever/server lobbyconnection.py). Checked live on 2026-11-26 (tmp/claude/ingame-client/wp0).
+// Added in our engine implementation (in-game launcher plan, WP2): FAF's lobby, as the official client and the Rust
+// client speak it. GET <user service>/lobby/access for a one-time WebSocket address; ask_session; FAF's faf-uid run
+// with the session for `unique_id`; auth; then newline-separated JSON messages (FAForeverRustClient lobby_ws.rs,
+// faf-message-broker's SessionHandler, FAForever/server lobbyconnection.py). Checked live on 2026-11-26
+// (tmp/claude/ingame-client/wp0).
 
 #include <atomic>
 #include <cstdint>

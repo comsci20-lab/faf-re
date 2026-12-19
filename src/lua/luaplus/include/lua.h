@@ -95,11 +95,6 @@ typedef int (*lua_Chunkwriter) (lua_State *L, const void* p,
 
 
 /* type of numbers in Lua */
-/* GAME FORK: the shipped engine builds this Lua with a 4-byte lua_Number
-** (`union Value { void* p; float n; int b; }' in src/sdk/lua/LuaPrimitives.h),
-** which is what makes sizeof(TObject) 8 instead of 12. The project files
-** define LUA_NUMBER=float; the fallback below keeps stock behaviour for any
-** other consumer of this header. */
 #ifndef LUA_NUMBER
 typedef double lua_Number;
 #else
@@ -296,11 +291,6 @@ LUA_API void  lua_concat (lua_State *L, int n);
 */
 
 /* formats for Lua numbers */
-/* GAME FORK: lua_Number is float (see the LUA_NUMBER typedef above), so the
-** scan format must be "%f" -- "%lf" makes scanf write 8 bytes through a
-** 4-byte lua_Number* (liolib.c `read_number'). LUA_NUMBER_FMT stays "%.14g":
-** luaV_tostring (FUN_009291A0) loads the value with `fld dword ptr' and hands
-** it to sprintf("%.14g") after the usual float->double varargs promotion. */
 #ifndef LUA_NUMBER_SCAN
 #define LUA_NUMBER_SCAN		"%f"
 #endif

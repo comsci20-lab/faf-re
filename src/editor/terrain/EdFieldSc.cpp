@@ -348,11 +348,10 @@ namespace scfa::editor::field
       bool mirrored = false; // dihedral group: the wedge borders are mirror lines
     };
 
-    /** Mode / n / angle -> the group. `angle` (degrees) turns the start of wedge 0: for rotn it IS the start angle, for
-     * rot2 / rot4 it is added to their default start (180 degrees: wedge 0 is the upper half / upper left quarter), for
-     * the mirror modes it is ignored. Wedge k runs from a0 + k * width to a0 + (k + 1) * width (increasing angle =
-     * clockwise on a map that has z pointing down), the same numbering the Symmetry panel's "Symmetrise from" parts
-     * use. */
+    /**
+     * Mode / n / angle -> the group. `angle` (degrees) turns the start of wedge 0: for rotn it IS the start angle, for
+     * rot2 / rot4 it is added to their default start (180 degrees: wedge 0 is the upper half / upper left quarter).
+     */
     std::expected<Group, std::string> BuildGroup(
       const std::string& mode,
       const OpArgs& a
@@ -498,19 +497,8 @@ namespace scfa::editor::field
       return ang >= kPi / 2.0 ? r : r * std::sin(ang);
     }
 
-    // The result at every sample is a function of the source and the group alone:
-    //   copy      the value of the point's image inside the master wedge, i.e. the orbit point of the group with the
-    //   SMALLEST angle from the start of the master wedge (the master wedge is
-    //             the half open angle range [start, start + width), so a point on its closing border takes the image on
-    //             the opening border; a mirror line is its own image). Only images inside the field count: on a map
-    //             that is not square a 90 degree turn can map a point out of the field, then the nearest-to-master
-    //             image inside it is used, so the result is still exactly symmetric wherever the map is.
-    //   seam > 0  soft wedge borders. Near a border the image blends towards the NEIGHBOUR image across that border
-    //   (the master content mirrored / turned over the border; what the
-    //             next wedge would show), with weight 0.5 on the border falling to 0 over `seam` units (smoothstep): on
-    //             the border both sides compute the same blend, so the result is continuous across it (a turn has no
-    //             other way to join two arbitrary wedge contents).
-    //   avg, max, min   over all images inside the field (exactly symmetric, no master wedge).
+    // The result at every sample is a function of the source and the group alone: copy      the value of the point's
+    // image inside the master wedge.
     std::expected<void, std::string> OpSymmetrize(
       const OpArgs& a,
       Grid& out

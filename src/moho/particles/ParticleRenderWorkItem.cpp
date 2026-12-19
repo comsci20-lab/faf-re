@@ -7,10 +7,6 @@
 namespace moho
 {
   /**
-   * Address: 0x00493CE0 (FUN_00493CE0)
-   * Address: 0x004948C0 (FUN_004948C0)
-   *
-   * What it does:
    * Releases interval storage owned by one work-item, then frees the work-item.
    */
   SParticleRenderWorkItem* DestroyParticleRenderWorkItem(
@@ -28,24 +24,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x00493D20 (FUN_00493D20)
-   * Address: 0x00494900 (FUN_00494900)
-   *
-   * What it does:
    * Releases interval storage owned by one work-item and resets interval lanes.
    */
   void ResetParticleRenderWorkItemIntervals(
     SParticleRenderWorkItem& workItem
   )
   {
-    // `fa::vector<SParticleRenderInterval>::_Tidy` (cited on Vector.h).
+    // `fa::vector<SParticleRenderInterval>::_Tidy`.
     workItem.mIntervals.tidy();
   }
 
   /**
-   * Address: 0x00493D50 (FUN_00493D50)
-   *
-   * What it does:
    * Initializes one render work-item with particle-buffer owner and interval cap.
    */
   SParticleRenderWorkItem* InitializeParticleRenderWorkItem(
@@ -63,9 +52,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00493D70 (FUN_00493D70)
-   *
-   * What it does:
    * Advances interval cursor while intervals are expired for the current frame.
    * Returns true when no active interval remains.
    */

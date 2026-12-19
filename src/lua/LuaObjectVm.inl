@@ -3,12 +3,8 @@
 // Part of LuaObject.cpp, included there: closures, the VM and state setup (lfunc, lvm, lstate).
 
 /**
- * Address: 0x00914F40 (FUN_00914F40, luaF_newupval)
- *
- * What it does:
  * Allocates an upvalue, links it for collection and points `v` at its own
  * `value`, making it a closed upvalue. The value itself is left for the
- * caller: the only one is the archive load, which reads it next.
  */
 UpVal* luaF_newupval(
   lua_State* const state
@@ -21,15 +17,8 @@ UpVal* luaF_newupval(
 }
 
 /**
- * Address: 0x009138D0 (FUN_009138D0, luaD_reallocstack)
- *
- * IDA signature:
- * void __cdecl luaD_reallocstack(lua_State *L, int newsize);
- *
- * What it does:
- * Resizes the value stack and re-points everything that held a slot into
- * the old block. `stack_last` is kept six slots short of the end, which is
- * the headroom the API relies on for pushes that do not check first.
+ * Resizes the value stack and re-points everything that held a slot into the old block. `stack_last` is kept six slots
+ * short of the end, which is the headroom the API relies on for pushes that do not check first.
  */
 void luaD_reallocstack(
   lua_State* const state,
@@ -49,15 +38,8 @@ void luaD_reallocstack(
 }
 
 /**
- * Address: 0x00913920 (FUN_00913920, luaD_reallocCI)
- *
- * IDA signature:
- * CallInfo *__cdecl luaD_reallocCI(lua_State *L, int newsize);
- *
- * What it does:
- * Resizes the call-info array, rebasing the current frame pointer onto the
- * new block. Note the frame count is truncated to 16 bits when end_ci is
- * computed, matching size_ci's width.
+ * Resizes the call-info array, rebasing the current frame pointer onto the new block. Note the frame count is truncated
+ * to 16 bits when end_ci is computed, matching size_ci's width.
  */
 void luaD_reallocCI(
   lua_State* const state,
@@ -77,48 +59,8 @@ void luaD_reallocCI(
 }
 
 /**
- * Address: 0x0090DF30 (FUN_0090DF30, getsizes)
- *
- * IDA signature:
- * void __usercall getsizes(lua_State *L@<esi>);
- *
- * What it does:
- * Pushes the registry's weak-keyed table of array sizes, creating it on
- * first use. Weak keys mean a table recorded here does not keep itself
- * alive just by having had its length cached.
- */
-static void getsizes(
-  lua_State* const state
-)
-{
-  constexpr int kRegistrySizesKey = 2;
-
-  lua_rawgeti(state, LUA_REGISTRYINDEX, kRegistrySizesKey);
-  if (lua_type(state, -1) != LUA_TNIL) {
-    return;
-  }
-
-  lua_settop(state, -2);
-  lua_newtable(state);
-  lua_pushvalue(state, -1);
-  (void)lua_setmetatable(state, -2);
-  lua_pushlstring(state, "__mode", 6u);
-  lua_pushlstring(state, "k", 1u);
-  lua_rawset(state, -3);
-  lua_pushvalue(state, -1);
-  lua_rawseti(state, LUA_REGISTRYINDEX, kRegistrySizesKey);
-}
-
-/**
- * Address: 0x0090DFB0 (FUN_0090DFB0, luaL_setn)
- *
- * IDA signature:
- * void __cdecl luaL_setn(lua_State *L, int t, int n);
- *
- * What it does:
- * Records a table's length. A table that already carries an `n` field keeps
- * using it; otherwise the size goes in the weak side table, so the table
- * itself is left unmodified.
+ * Records a table's length. A table that already carries an `n` field keeps using it; otherwise the size goes in the
+ * weak side table, so the table itself is left unmodified.
  */
 void luaL_setn(
   lua_State* const state,
@@ -155,12 +97,6 @@ void luaL_setn(
 }
 
 /**
- * Address: 0x0090E090 (FUN_0090E090, luaL_getn)
- *
- * IDA signature:
- * int __cdecl luaL_getn(lua_State *L, int t);
- *
- * What it does:
  * Reports a table's length, in the order the `n` field, then the weak side
  * table, then an actual count from index 1 up to the first nil.
  */
@@ -212,12 +148,6 @@ int luaL_getn(
 }
 
 /**
- * Address: 0x00915090 (FUN_00915090, luaF_freeproto)
- *
- * IDA signature:
- * void __cdecl luaF_freeproto(lua_State *L, Proto *f);
- *
- * What it does:
  * Releases a prototype and every array hanging off it, the prototype
  * itself last.
  */
@@ -236,16 +166,8 @@ void luaF_freeproto(
 }
 
 /**
- * Address: 0x00929680 (FUN_00929680, luaV_strcmp)
- *
- * IDA signature:
- * int __usercall luaV_strcmp(const TString *ls@<ecx>, const TString *rs@<eax>);
- *
- * What it does:
- * Orders two Lua strings by locale. They may contain embedded NULs, so a
- * single strcoll is not enough: when the compared runs tie, whichever
- * string ends at that NUL sorts first, and if neither does the comparison
- * resumes past it.
+ * Orders two Lua strings by locale. They may contain embedded NULs, so a single strcoll is not enough: when the
+ * compared runs tie, whichever string ends at that NUL sorts first, and if neither does the comparison resumes past it.
  */
 static int luaV_strcmp(
   const TString* const ls,
@@ -282,16 +204,7 @@ static int luaV_strcmp(
 }
 
 /**
- * Address: 0x00913460 (FUN_00913460, luaG_ordererror)
- *
- * IDA signature:
- * void __cdecl luaG_ordererror(lua_State *L, const TObject *p1, const TObject *p2);
- *
- * What it does:
- * Reports two values that cannot be ordered. The binary distinguishes
- * "two %s values" from "%s with %s" by comparing the third character of
- * the two type names, which is enough to separate every pair in
- * luaT_typenames.
+ * Reports two values that cannot be ordered.
  */
 void luaG_ordererror(
   lua_State* const state,
@@ -310,12 +223,6 @@ void luaG_ordererror(
 }
 
 /**
- * Address: 0x009296F0 (FUN_009296F0, luaV_lessthan)
- *
- * IDA signature:
- * int __cdecl luaV_lessthan(lua_State *L, const TObject *l, const TObject *r);
- *
- * What it does:
  * Evaluates `l < r`. Values of different tags order by tag alone; numbers
  * and strings compare directly; anything else goes to `__lt`.
  */
@@ -348,12 +255,6 @@ int luaV_lessthan(
 }
 
 /**
- * Address: 0x00929770 (FUN_00929770, luaV_lessequal)
- *
- * IDA signature:
- * int __usercall luaV_lessequal(const TObject *l@<edi>, const TObject *r@<esi>, lua_State *L);
- *
- * What it does:
  * Evaluates `l <= r`. With no `__le` it falls back to `not (r < l)`, which
  * is what makes a type that only defines `__lt` still usable with `<=`.
  */
@@ -392,16 +293,8 @@ int luaV_lessequal(
 }
 
 /**
- * Address: 0x00929810 (FUN_00929810, luaV_equalval)
- *
- * IDA signature:
- * int __cdecl luaV_equalval(lua_State *L, const TObject *l, const TObject *r);
- *
- * What it does:
- * Compares two values already known to share a tag. Primitives compare by
- * payload; tables and userdata are equal when they are the same object, and
- * otherwise consult `__eq` - which only applies when both sides carry the
- * same handler.
+ * Compares two values already known to share a tag. Primitives compare by payload; tables and userdata are equal when
+ * they are the same object, and otherwise consult `__eq` - which only applies when both sides carry the same handler.
  */
 int luaV_equalval(
   lua_State* const state,
@@ -442,9 +335,6 @@ int luaV_equalval(
     break;
   }
   default:
-    // Every other tag holds a pointer (string, function, light
-    // userdata, thread): 0x009298D2 compares the whole value word,
-    // which on x64 is `p`, not the low half `b`.
     return left->value.p == right->value.p;
   }
 
@@ -468,12 +358,6 @@ int luaV_equalval(
 }
 
 /**
- * Address: 0x00915010 (FUN_00915010, luaF_newproto)
- *
- * IDA signature:
- * Proto *__cdecl luaF_newproto(lua_State *L);
- *
- * What it does:
  * Allocates an empty function prototype and links it for collection. Every
  * lane is cleared except gclist, which luaC_link has just written.
  */
@@ -515,37 +399,22 @@ Proto* luaF_newproto(
 }
 
 /**
- * Address: 0x00915160 (FUN_00915160, luaF_freeclosure)
- *
- * IDA signature:
- * void __cdecl luaF_freeclosure(lua_State *L, Closure *c);
- *
- * What it does:
  * Releases a closure. The size is computed from the upvalue count with the
- * Lua-closure formula, which is what the binary does for either kind.
+ * Lua-closure formula.
  */
 void luaF_freeclosure(
   lua_State* const state,
   Closure* const closure
 )
 {
-  // The real size only reaches the free hook, which ignores it; the
-  // counter is charged the binary's Lua-closure formula
-  // (kLuaX86LClosureHeader = 28, 4 per upvalue) for either kind.
+  // The real size only reaches the free hook, which ignores it.
   const LuaBlockSize lClosureSize = sizeLclosure(closure->c.nupvalues);
   (void)luaM_realloc(state, closure, lClosureSize.real, 0u, lClosureSize.accounted, 0u);
 }
 
 /**
- * Address: 0x00914F70 (FUN_00914F70, luaF_findupval)
- *
- * IDA signature:
- * UpVal *__usercall luaF_findupval(lua_State *L, StkId level);
- *
- * What it does:
- * Returns the upvalue already pointing at `level`, or makes one and splices
- * it into the thread's open list. The list runs from higher stack slots
- * down, so the walk stops as soon as it passes the target.
+ * Returns the upvalue already pointing at `level`, or makes one and splices it into the thread's open list. The list
+ * runs from higher stack slots down, so the walk stops as soon as it passes the target.
  */
 UpVal* luaF_findupval(
   lua_State* const state,
@@ -591,17 +460,8 @@ UpVal* luaF_findupval(
 }
 
 /**
- * Address: 0x009139F0 (FUN_009139F0, luaD_callhook)
- *
- * IDA signature:
- * void __cdecl luaD_callhook(lua_State *L, int event, int line);
- *
- * What it does:
- * Invokes the installed debug hook for one event. Stack positions are
- * saved as offsets rather than pointers because the hook may grow the
- * stack and move it, and the hook is disabled for its own duration so it
- * cannot re-enter. A tail return has no frame of its own, so it reports
- * i_ci 0.
+ * Invokes the installed debug hook for one event. Stack positions are saved as offsets rather than pointers because the
+ * hook may grow the stack and move it, and the hook is disabled for its own duration so it cannot re-enter.
  */
 void luaD_callhook(
   lua_State* const state,
@@ -639,16 +499,8 @@ void luaD_callhook(
 }
 
 /**
- * Address: 0x009131B0 (FUN_009131B0, luaG_errormsg)
- *
- * IDA signature:
- * void __cdecl luaG_errormsg(lua_State *L);
- *
- * What it does:
- * Delivers a pending error. If the globals table defines `_TRACEBACK`, it
- * is called with the message and whatever it returns replaces it - that is
- * how a stack trace gets attached. Either way the result is thrown as a
- * lua_RuntimeError carrying the top-of-stack string.
+ * Delivers a pending error. If the globals table defines `_TRACEBACK`, it is called with the message and whatever it
+ * returns replaces it - that is how a stack trace gets attached.
  */
 [[noreturn]] void luaG_errormsg(
   lua_State* const state
@@ -666,7 +518,7 @@ void luaD_callhook(
       char text[128] = {};
       const std::size_t bytes = (request->len < sizeof(text) - 1) ? request->len : sizeof(text) - 1;
       std::memcpy(text, request->str, bytes);
-      (void)gpg::diag::ParseFadepProbeRequest(text);
+      (void)scfa::diag::ParseFadepProbeRequest(text);
     }
   }
 
@@ -690,16 +542,8 @@ void luaD_callhook(
 }
 
 /**
- * Address: 0x00929150 (FUN_00929150, luaV_tonumber)
- *
- * IDA signature:
- * const TObject *__usercall luaV_tonumber@<eax>(const TObject *obj, TObject *n);
- *
- * What it does:
- * Views a value as a number. Numbers are returned as they are; a string is
- * parsed into the caller's scratch slot and that is returned instead.
- * Anything else - or a string that does not parse - gives null, which is
- * what makes arithmetic on it fall through to a tag method.
+ * Views a value as a number. Numbers are returned as they are; a string is parsed into the caller's scratch slot and
+ * that is returned instead.
  */
 const TObject* luaV_tonumber(
   const TObject* const obj,
@@ -723,12 +567,6 @@ const TObject* luaV_tonumber(
 }
 
 /**
- * Address: 0x009291A0 (FUN_009291A0, luaV_tostring)
- *
- * IDA signature:
- * int __cdecl luaV_tostring(lua_State *L, TObject *obj);
- *
- * What it does:
  * Converts a number in place to its string form, leaving anything else
  * alone. Returns whether the slot now holds a string.
  */
@@ -752,12 +590,6 @@ int luaV_tostring(
 }
 
 /**
- * Address: 0x00929910 (FUN_00929910, luaV_concat)
- *
- * IDA signature:
- * void __cdecl luaV_concat(lua_State *L, int total, int last);
- *
- * What it does:
  * Folds `total` stack values ending at `last` into one string. Each pass
  * takes the longest run of strings and numbers it can reach and joins them
  * through the shared scratch buffer in a single allocation, so `a..b..c`
@@ -765,16 +597,8 @@ int luaV_tostring(
  * back to `__concat`, which handles one pair at a time - hence the outer
  * loop.
  */
-// Lua's own `tostring` macro, and the shape the binary open-codes at each of
-// the three sites below: `if (slot->tt != LUA_TSTRING) { convert or fail }`.
-//
-// `luaV_tostring` alone is NOT this test - it reports 0 for a value that is
-// already a string, because its job is only the number-to-string conversion.
-// Calling it bare on the right-hand operand made every string-to-string
-// concatenation take the __concat path and raise "concatenate expected but
-// got string". Since luaO_pushvfstring builds every Lua error message with
-// exactly that concatenation, each error raised a fresh error while
-// formatting itself, and the first one to occur overflowed the stack.
+// Lua's own `tostring` macro. `luaV_tostring` alone is NOT this test - it reports 0 for a value that is already a
+// string, because its job is only the number-to-string conversion.
 [[nodiscard]] static bool CoerceToStringInPlace(
   lua_State* const state,
   StkId const slot
@@ -991,16 +815,8 @@ constexpr int kHookEventCount = 3;
   return o->tt == LUA_TNIL || (o->tt == LUA_TBOOLEAN && o->value.b == 0);
 }
 
-// The bit operators work on the 32-bit truncation of their operands and
-// hand the result back as a number. A negative result is re-read as
-// unsigned first, so `-1 >> 0` is 4294967295 rather than -1 - the binary
-// adds 2^32 (the constant at 0x00E4F710) whenever the sign bit is set.
-//
-// 0x0092A897..0x0092A8A9: `fild` loads the integer exactly, the `fadd`
-// rounds once under `_PC_24`, and `fstp dword` is then exact - one rounding
-// of the exact unsigned value. Rounding the int32 to float first and then
-// adding 2^32 rounds twice and lands one float (256) away for operands such
-// as -2147307649 (2147659520 in the binary, 2147659776 when double-rounded).
+// The bit operators work on the 32-bit truncation of their operands and hand the result back as a number. A negative
+// result is re-read as unsigned first, so `-1 >> 0` is 4294967295 rather than -1.
 [[nodiscard]] static inline float LuaBitwiseResult(
   const std::int32_t value
 ) noexcept
@@ -1009,11 +825,8 @@ constexpr int kHookEventCount = 3;
   return static_cast<float>(static_cast<double>(unsignedValue)); // exact widen, one rounding
 }
 
-// 0x0092A847..0x0092A864: `fistp qword` under round-toward-zero, keeping the
-// low dword. Results of the operators above are unsigned and reach 2^32, so
-// operands at or past 2^31 are the normal case: the binary wraps them
-// (4294967040 -> 0xFFFFFF00), where a direct float-to-int32 cast yields the
-// 0x80000000 "integer indefinite" instead.
+// `fistp qword` under round-toward-zero, keeping the low dword. Results of the operators above are unsigned and reach
+// 2^32, where a direct float-to-int32 cast yields the 0x80000000 "integer indefinite" instead.
 [[nodiscard]] static inline std::int32_t LuaToBitwiseOperand(
   const float value
 ) noexcept
@@ -1022,9 +835,8 @@ constexpr int kHookEventCount = 3;
 }
 
 /**
- * Engine addition (lua_ThreadedDispatch): the array-part slot `key` names in `table`, or null -
- * what luaH_get and luaH_set reach through luaH_getnum for a whole number from 1 to the array's
- * size, without their general lookup. Null for anything else, which they then look up as before.
+ * Added in our engine implementation (lua_ThreadedDispatch): the array-part slot `key` names in `table`, or null - what
+ * luaH_get and luaH_set reach through luaH_getnum for a whole number from 1 to the array's size.
  */
 [[nodiscard]] static inline TObject* LuaArraySlot(
   Table* const table,
@@ -1052,7 +864,7 @@ namespace
 } // namespace
 
 /**
- * Engine addition (lua_ThreadedDispatch): what luaH_next does from the slot after `index`
+ * Added in our engine implementation (lua_ThreadedDispatch): what luaH_next does from the slot after `index`
  * (luaH_index's answer for the current key), writing the next key and value at `key`. 0 at the end.
  */
 [[nodiscard]] static int LuaNextFrom(
@@ -1096,14 +908,8 @@ namespace
 }
 
 /**
- * Engine addition (lua_ThreadedDispatch): OP_TFORLOOP's call of the built-in `next` (luaB_next)
- * over a table, done in place: what luaD_call, luaD_precall, luaB_next, lua_next and luaD_poscall
- * do, in the same order and to the same stack slots - the C-call depth, the closure's invocation
- * count, the call gate, the next key and value where luaH_next leaves them, the results moved down
- * and padded with nils to `nvar`, the top, then the collection check luaD_call ends with - without
- * the frame. False, having done nothing, whenever the call could do more than that: another
- * function, a call or return hook, a C-function hook, a depth at the limit, a call-info array or a
- * stack that would have to grow, or a key luaH_index refuses (the call raises that error itself).
+ * Added in our engine implementation (lua_ThreadedDispatch): OP_TFORLOOP's call of the built-in `next` (luaB_next) over
+ * a table, done in place: what luaD_call, luaD_precall, luaB_next, lua_next and luaD_poscall do.
  */
 [[nodiscard]] static bool LuaInlineNextCall(
   lua_State* const L,
@@ -1193,10 +999,8 @@ namespace
 
 extern "C++" {
 /**
- * Engine addition (lua_ThreadedDispatch): the body of luaV_execute, once for each way of reaching an
- * instruction's handler. `kThreaded` jumps to it through a table of label addresses (computed goto)
- * at the fetch, with no range check, and the fast paths below that it guards; otherwise the
- * binary's `switch`. Handlers `break` back to the one fetch either way, and are the same handlers.
+ * Added in our engine implementation (lua_ThreadedDispatch): the body of luaV_execute, once for each way of reaching an
+ * instruction's handler.
  */
 template <bool kThreaded>
 TObject* LuaExecute(
@@ -1206,15 +1010,12 @@ TObject* LuaExecute(
   global_State* const G = L->l_G;
   lua_State* const previousActiveThread = G->lstate;
 
-  // The binary restores `lstate` at each of its returns (FUN_00929C60
-  // saves it at +0x44 on entry and writes it back before every exit). It
-  // has no way to restore on the error path because errors there are a
-  // longjmp; ours are C++ exceptions, and an unwind past this frame would
-  // leave `lstate` pointing at the thread that raised - typically a
-  // coroutine, whose `stateUserData` is null by construction
-  // (`luaE_newthread`). Every later `LuaObject::GetActiveState()` then
-  // hands back null, and the first UI event to build a Lua event table
-  // dies on it. A guard keeps the binary's intent on all exits.
+  // It has no way to restore on the error path because errors there are a
+  // longjmp; ours are C++ exceptions, and an unwind past this frame would leave
+  // `lstate` pointing at the thread that raised - typically a coroutine, whose
+  // `stateUserData` is null by construction (`luaE_newthread`). Every later
+  // `LuaObject::GetActiveState()` then hands back null, and the first UI event
+  // to build a Lua event table dies on it.
   struct ActiveThreadGuard
   {
     global_State* g;
@@ -1689,9 +1490,6 @@ retentry: // resuming: the frame is already set up
         const TObject* const b = rkb();
         const TObject* const c = rkc();
         int equal = 0;
-        // As 0x0092B0EA..0x0092B12A: the tags compared, then luaV_equalval for every pair of one tag, also
-        // with lua_ThreadedDispatch (#376: answering numbers, nil, booleans and strings here skipped calls the
-        // original makes).
         if (b->tt == c->tt) {
           equal = luaV_equalval(L, b, c) ? 1 : 0;
         }
@@ -1705,7 +1503,6 @@ retentry: // resuming: the frame is already set up
 
     case kOpLt:
     op_Lt:
-      // As 0x0092B1AA: luaV_lessthan for every comparison, numbers too (#376).
       if (luaV_lessthan(L, rkb(), rkc()) == LuaGetArgA(i)) {
         pc += LuaGetArgSBx(*pc) + 1;
       } else {
@@ -1715,7 +1512,6 @@ retentry: // resuming: the frame is already set up
 
     case kOpLe:
     op_Le:
-      // As 0x0092B21D: luaV_lessequal for every comparison, numbers too (#376).
       if (luaV_lessequal(L, rkb(), rkc()) == LuaGetArgA(i)) {
         pc += LuaGetArgSBx(*pc) + 1;
       } else {
@@ -1976,44 +1772,25 @@ retentry: // resuming: the frame is already set up
 #include "LuaExecuteLean.inl"
 
 /**
- * Address: 0x00929C60 (FUN_00929C60, luaV_execute)
- *
- * IDA signature:
- * TObject *__cdecl luaV_execute(lua_State *L);
- *
- * What it does:
- * Runs Lua bytecode. Returns the first result of the frame that finished
- * when control has to go back to whatever C code called in, or null when the
- * interpreter was unwound by a yield.
- *
- * The loop is entered twice over: `callentry` for a fresh call, which fires
- * the call hook first, and `retentry` for resuming a caller whose callee has
- * just returned. A Lua-to-Lua call therefore never recurses into this
- * function - OP_CALL jumps back to the top with the new frame in place, and
- * OP_RETURN jumps back with the old one restored.
+ * Runs Lua bytecode. Returns the first result of the frame that finished when control has to go back to whatever C code
+ * called in, or null when the interpreter was unwound by a yield.
  */
 TObject* luaV_execute(
   lua_State* L
 )
 {
   if (moho::lua_LeanInterpreter) {
-    return moho::lua_LeanInterpreterCheck ? LuaExecuteLean<true>(L) : LuaExecuteLean<false>(L);
+    if (moho::lua_LeanHookTable) {
+      return moho::lua_LeanInterpreterCheck ? LuaExecuteLean<true, true>(L) : LuaExecuteLean<false, true>(L);
+    }
+    return moho::lua_LeanInterpreterCheck ? LuaExecuteLean<true, false>(L) : LuaExecuteLean<false, false>(L);
   }
   return moho::lua_ThreadedDispatch ? LuaExecute<true>(L) : LuaExecute<false>(L);
 }
 
 /**
- * Address: 0x0091A690 (FUN_0091A690, luaO_pushvfstring)
- *
- * IDA signature:
- * const char *__cdecl luaO_pushvfstring(lua_State *L, const char *fmt, va_list argp);
- *
- * What it does:
- * Formats a message onto the Lua stack. Each literal run and each
- * conversion is pushed as its own value and the lot is concatenated at the
- * end, which is how the result becomes a collectable Lua string rather
- * than something the caller has to free. Only %%, %c, %d, %f and %s are
- * understood - anything else is dropped, as in the binary.
+ * Formats a message onto the Lua stack. Each literal run and each conversion is pushed as its own value and the lot is
+ * concatenated at the end.
  */
 [[noreturn]] void luaG_errormsg(lua_State* L);
 
@@ -2075,15 +1852,8 @@ const char* luaO_pushvfstring(
 }
 
 /**
- * Address: 0x00913270 (FUN_00913270, luaG_runerror)
- *
- * IDA signature:
- * void __cdecl luaG_runerror(lua_State *L, const char *fmt, ...);
- *
- * What it does:
- * Raises a runtime error: formats the message onto the stack, tags it with
- * the chunk and line it came from, and hands it to the error machinery.
- * Never returns.
+ * Raises a runtime error: formats the message onto the stack, tags it with the chunk and line it came from, and hands
+ * it to the error machinery. Never returns.
  */
 [[noreturn]] void luaG_runerror(
   lua_State* const state,
@@ -2101,23 +1871,14 @@ const char* luaO_pushvfstring(
 }
 
 /**
- * Address: 0x0091A510 (FUN_0091A510, luaO_log2)
- *
- * IDA signature:
- * int __cdecl luaO_log2(unsigned int x);
- *
- * What it does:
- * Returns floor(log2(x)), or -1 for zero. Works a byte at a time off a
- * 256-entry lookup table, so the answer costs one table read plus a
- * constant.
+ * Returns floor(log2(x)), or -1 for zero. Works a byte at a time off a 256-entry lookup table, so the answer costs one
+ * table read plus a constant.
  */
 int luaO_log2(
   const unsigned int x
 )
 {
-  // The binary carries this as 256 literal bytes at 0x00D46407; every
-  // entry from 1 up is floor(log2(i)), which is cheaper to state than to
-  // transcribe. Entry 0 is 0 there and unreachable here either way.
+  // Entry 0 is 0 there and unreachable here either way.
   static constexpr auto kLog2Byte = [] {
     std::array<unsigned char, 256> table{};
     for (unsigned int i = 2; i < 256; ++i) {
@@ -2136,15 +1897,8 @@ int luaO_log2(
 }
 
 /**
- * Address: 0x0091A5D0 (FUN_0091A5D0, luaO_str2d)
- *
- * IDA signature:
- * int __usercall luaO_str2d@<eax>(const char *s, Number *result);
- *
- * What it does:
- * Converts a numeric literal, accepting it only when the whole string is
- * consumed apart from trailing space. Returns 0 on anything else, which is
- * what makes `tonumber("1x")` nil.
+ * Converts a numeric literal, accepting it only when the whole string is consumed apart from trailing space. Returns 0
+ * on anything else, which is what makes `tonumber("1x")` nil.
  */
 int luaO_str2d(
   const char* const s,
@@ -2170,15 +1924,8 @@ int luaO_str2d(
 }
 
 /**
- * Address: 0x0091A4E0 (FUN_0091A4E0, luaO_int2fb)
- *
- * IDA signature:
- * unsigned int __cdecl luaO_int2fb(unsigned int x);
- *
- * What it does:
- * Packs a size into Lua's "floating byte" form - three mantissa bits and an
- * exponent - so that a table's array-part hint fits one instruction field.
- * Values under 8 pass through unchanged.
+ * Packs a size into Lua's "floating byte" form - three mantissa bits and an exponent - so that a table's array-part
+ * hint fits one instruction field. Values under 8 pass through unchanged.
  */
 unsigned int luaO_int2fb(
   const unsigned int x
@@ -2194,17 +1941,8 @@ unsigned int luaO_int2fb(
 }
 
 /**
- * Address: 0x0091A8F0 (FUN_0091A8F0, luaO_chunkid)
- *
- * IDA signature:
- * void __cdecl luaO_chunkid(char *out, const char *source, int bufflen);
- *
- * What it does:
- * Renders a chunk name for an error message, in the three forms Lua's
- * loader tags sources with. `=name` is used verbatim, `@file` is a file
- * path shown from the tail with a leading ellipsis when it does not fit,
- * and anything else is source text quoted as `[string "..."]`, truncated
- * at the first newline or at the buffer limit.
+ * Renders a chunk name for an error message, in the three forms Lua's loader tags sources with. `=name` is used
+ * verbatim, `@file` is a file path shown from the tail with a leading ellipsis when it does not fit.
  */
 void luaO_chunkid(
   char* const out,
@@ -2255,29 +1993,8 @@ void luaO_chunkid(
 }
 
 /**
- * Address: 0x0090D430 (FUN_0090D430, lua_call)
- *
- * IDA signature:
- * int __cdecl lua_call(lua_State *L, int nargs, int nresults);
- *
- * What it does:
- * Calls the function sitting `nargs` slots below the top, leaving
- * `nresults` values in its place, and reports whether it got there: 0 on
- * success, the raised lua::lua_Error's own code otherwise, or LUA_ERRRUN
- * for anything else that escapes.
- *
- * This is the fork's only protected-call entry point - it has no
- * lua_pcall, no luaD_pcall and no luaD_rawrunprotected, because the C++
- * exceptions it raises need a try rather than a setjmp. The body is one EH
- * region around luaD_call with two handlers, at 0x0090D48D (reads `code`
- * from the error at +0x28 and returns it) and 0x0090D4B0 (returns 1).
- *
- * It used to be recovered as a void passthrough on the assumption that
- * "lua_pcall catches them", so callers reached for the prebuilt LuaPlus
- * lua_pcall instead - which walks this state at stock offsets, writes an
- * errfunc field past the end of our 0x48-byte lua_State, and cannot catch a
- * C++ throw through its setjmp anyway. A script error consequently unwound
- * past every protected boundary and out of WinMain.
+ * Calls the function sitting `nargs` slots below the top, leaving `nresults` values in its place, and reports whether
+ * it got there: 0 on success, the raised lua::lua_Error's own code otherwise.
  */
 int LuaCallProtected(
   lua_State* const state,
@@ -2299,13 +2016,6 @@ int LuaCallProtected(
 }
 
 /**
- * Address: 0x0090D400 (FUN_0090D400, lua_call)
- * Mangled: ?lua_call@@YAXPAUlua_State@@HH@Z
- *
- * IDA signature:
- * void __cdecl lua_call(lua_State *L, int nargs, int nresults);
- *
- * What it does:
  * Calls with no handler, so an error unwinds to the caller's own protected
  * boundary instead of being turned into a status nobody reads.
  */
@@ -2319,15 +2029,8 @@ void LuaCallUnprotected(
 }
 
 /**
- * Address: 0x00913C30 (FUN_00913C30, tryFuncTM)
- *
- * IDA signature:
- * StkId __usercall tryFuncTM(TObject *func@<eax>, lua_State *L@<esi>);
- *
- * What it does:
- * Handles a call on something that is not a function. The value's `__call`
- * tag method becomes the callee and the original value is shifted up to
- * become its first argument, so `t(x)` turns into `mt.__call(t, x)`.
+ * Handles a call on something that is not a function. The value's `__call` tag method becomes the callee and the
+ * original value is shifted up to become its first argument, so `t(x)` turns into `mt.__call(t, x)`.
  */
 static StkId tryFuncTM(
   StkId func,
@@ -2361,15 +2064,8 @@ static StkId tryFuncTM(
 }
 
 /**
- * Address: 0x00913D40 (FUN_00913D40, luaD_poscall)
- *
- * IDA signature:
- * void __cdecl luaD_poscall(lua_State *L, int wanted, StkId firstResult);
- *
- * What it does:
- * Tears the finished frame down: pops the CallInfo, restores `base`, then
- * slides the results down over the callee and its arguments, padding with
- * nil when fewer were produced than the caller asked for.
+ * Tears the finished frame down: pops the CallInfo, restores `base`, then slides the results down over the callee and
+ * its arguments, padding with nil when fewer were produced than the caller asked for.
  */
 void luaD_poscall(
   lua_State* const state,
@@ -2400,8 +2096,9 @@ void luaD_poscall(
 
 namespace
 {
-  // Engine addition (LuaCallGate.h): this thread's gate, and how many threads have one, so the
-  // C-call path reads one shared word and reaches thread-local storage only while a gate is set.
+  // Added in our engine implementation (LuaCallGate.h): this thread's gate, and how many threads
+  // have one, so the C-call path reads one shared word and reaches thread-local storage only
+  // while a gate is set.
   thread_local moho::LuaCallGate tLuaCallGate = nullptr;
   std::atomic<int> sLuaCallGateCount{0};
 
@@ -2418,12 +2115,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x009142A0 (FUN_009142A0, luaD_precall)
- *
- * IDA signature:
- * StkId __cdecl luaD_precall(lua_State *L, StkId func);
- *
- * What it does:
  * Opens a call frame. A Lua closure gets its stack reserved and returns
  * null, telling the caller to run the interpreter; a C closure is invoked
  * here and its first result returned. Anything else is routed through
@@ -2439,10 +2130,9 @@ StkId luaD_precall(
   constexpr int kMinCStackSlots = 20;
   constexpr lu_byte kHookMaskCall = 1 << 0;
 
-  // This fork's CallInfo::state is a small enum, not stock Lua's bitmask:
-  // 0 is a Lua frame running here, 1 is a frame whose callee sits on top,
-  // 2 is one unwinding out to its C caller, and 3 is a C function's own
-  // frame - `mov dword ptr [eax+8], 3` at 0x009143D3.
+  // This fork's CallInfo::state is a small enum, not stock Lua's bitmask: 0 is
+  // a Lua frame running here, 1 is a frame whose callee sits on top, 2 is one
+  // unwinding out to its C caller, and 3 is a C function's own frame.
   //
   // Writing 1 here instead marked every C frame "calling", so when a
   // chunk invoked from C returned, OP_RETURN took the resume path and
@@ -2501,9 +2191,7 @@ StkId luaD_precall(
     }
 
     state->top = ci->top;
-    // Per-proto invocation counter at Proto+0x68 (reserved8). The binary
-    // bumps only the low dword - "add dword ptr [edi+68h], 1" with no
-    // carry - so this is a 32-bit increment, not a 64-bit one.
+    // Per-proto invocation counter (reserved8).
     reinterpret_cast<std::uint32_t&>(proto->reserved8) += 1u;
     return nullptr;
   }
@@ -2530,11 +2218,9 @@ StkId luaD_precall(
 
   Closure* const closure = static_cast<Closure*>(state->base[-1].value.p);
 
-  // The two words at upvalue_m1[0] are one 64-bit invocation counter this
-  // fork keeps per C closure - the binary increments the low half and
-  // carries into the high half. It is the same field `func_profiledata`
-  // reports as LuaProfileRecord::invocationCount, reaching it as
-  // CClosure+0x18+0x20 instead; an assert there ties the two views of it
+  // The two words at upvalue_m1[0] are one 64-bit invocation counter this fork
+  // keeps per C closure. It is the same field `func_profiledata` reports as
+  // LuaProfileRecord::invocationCount; an assert there ties the two views of it
   // together.
   std::uint32_t& invocationsLow = reinterpret_cast<std::uint32_t&>(closure->c.upvalue_m1[0].tt);
   std::uint32_t& invocationsHigh = reinterpret_cast<std::uint32_t&>(closure->c.upvalue_m1[0].value.b);
@@ -2545,9 +2231,9 @@ StkId luaD_precall(
 
 #if defined(TRACY_ENABLE)
   // Profile builds: one zone per engine function Lua calls, named by its binder.
-  SCFA_PROFILE_ZONE_TRANSIENT(gpg::profiling::LuaCFunctionName(reinterpret_cast<const void*>(closure->c.f)));
+  SCFA_PROFILE_ZONE_TRANSIENT(scfa::profiling::LuaCFunctionName(reinterpret_cast<const void*>(closure->c.f)));
 #endif
-  RunLuaCallGate(closure->c.f); // engine addition, LuaCallGate.h
+  RunLuaCallGate(closure->c.f); // Added in our engine implementation, LuaCallGate.h
   if (const LuaCFunctionCallHook hook = gLuaCFunctionCallHook; hook != nullptr) {
     hook(closure->c.f);
   }
@@ -2557,17 +2243,8 @@ StkId luaD_precall(
 }
 
 /**
- * Address: 0x00914430 (FUN_00914430, luaD_call)
- *
- * IDA signature:
- * void __cdecl luaD_call(lua_State *L, StkId func, int nResults);
- *
- * What it does:
- * Calls `func` and leaves `nResults` values behind it. Guards the C stack
- * against runaway recursion, and on any error unwinds this frame back to
- * the depth it started at - closing upvalues, planting the message where
- * the caller expects it, and restoring the hook gate - before letting the
- * error continue outward.
+ * Calls `func` and leaves `nResults` values behind it. Guards the C stack against runaway recursion, and on any error
+ * unwinds this frame back to the depth it started at - closing upvalues.
  */
 int luaD_call(
   lua_State* const state,
@@ -2608,11 +2285,9 @@ int luaD_call(
   };
 
   try {
-    // 0x00914488 opens the try scope before the depth test at 0x0091447B,
-    // so both overflow errors unwind through this frame's handler, which
-    // puts nCcalls back. Raised outside it, every "C stack overflow"
-    // caught by a script callback left the count one high, and the limit
-    // stopped firing once the count had stepped past 200.
+    // Raised outside it, every "C stack overflow" caught by a script callback
+    // left the count one high, and the limit stopped firing once the count had
+    // stepped past 200.
     if (state->nCcalls >= kMaxCCalls) {
       if (state->nCcalls == kMaxCCalls) {
         luaG_runerror(state, "C stack overflow");
@@ -2638,7 +2313,7 @@ int luaD_call(
     throw;
   } catch (const std::exception& error) {
     // Still needed while the rest of the tree sits on the modern
-    // hierarchy - CRT bad_alloc, gpg's own exception types.
+    // hierarchy - CRT bad_alloc, scfa's own exception types.
     unwindFrameForError(error.what());
     throw;
   }
@@ -2648,18 +2323,7 @@ int luaD_call(
   return 0;
 }
 
-/**
- * Address: 0x00915290 (FUN_00915290, luaC_separateudata)
- *
- * IDA signature:
- * size_t __usercall luaC_separateudata(lua_State *L);
- *
- * What it does:
- * Moves every unreachable userdata that still wants finalising off the
- * live list and onto `tmudata`, returning the total bytes they occupy so
- * the collector can charge them against the allocation counter before the
- * finalisers have actually run.
- */
+/** Moves every unreachable userdata that still wants finalising off the live list and onto `tmudata`. */
 static size_t luaC_separateudata(
   lua_State* const state
 )
@@ -2694,18 +2358,8 @@ static size_t luaC_separateudata(
 }
 
 /**
- * Address: 0x00915B20 (FUN_00915B20, luaC_callGCTM)
- *
- * IDA signature:
- * void __cdecl luaC_callGCTM(lua_State *L);
- *
- * What it does:
- * Runs the finaliser for every userdata `luaC_separateudata` set aside,
- * returning each one to the live list first so a finaliser that resurrects
- * its object finds it intact. Hooks stay disabled for the duration. Unlike
- * stock Lua this does not look up a `__gc` metamethod - the fork calls the
- * reflected destructor recorded on the userdata's RType instead, which is
- * why the payload pointer rather than a Lua value is what gets passed.
+ * Runs the finaliser for every userdata `luaC_separateudata` set aside, returning each one to the live list first so a
+ * finaliser that resurrects its object finds it intact. Hooks stay disabled for the duration.
  */
 static void luaC_callGCTM(
   lua_State* const state
@@ -2728,7 +2382,7 @@ static void luaC_callGCTM(
     state->l_G->rootudata = udata;
     sweep_boundaries::NoteLinked(
       state->l_G, sweep_boundaries::kListUserdata, udata
-    ); // engine addition: lua_ParallelSweep
+    ); // Added in our engine implementation: lua_ParallelSweep
 
     TObject* const slot = state->top - 1;
     slot->value.p = udata;
@@ -2745,16 +2399,8 @@ static void luaC_callGCTM(
 }
 
 /**
- * Engine fix, not in the binary: `t[k] = nil` leaves k in its node with a nil value, and the binary keeps
- * the pointer after k is freed. A new string or object at the same address then matches that node if its
- * chain passes there, so it is stored outside its own chain. The next insert that moves the chain away
- * strands it: `next` fails with "invalid key" and `newkey` walks off the chain's end through a null node
- * (replay 26841630; retail crashes on the same read, 0x009279A6).
- *
- * So a removed key that this collection frees becomes a dead key, as a weak table's cleared key does.
- * Only those: a key still alive may be set again or be `next`'s position, and keeps its node as in the
- * binary. No node moves and nothing allocates from Lua, so table order and nblocks stay the same. Called
- * after the last mark, while every node listed still belongs to a live table.
+ * Fixed in our engine implementation: `t[k] = nil` leaves k in its node with a nil value. A new string or object at the
+ * same address then matches that node if its chain passes there, so it is stored outside its own chain.
  */
 static void ForgetDeadRemovedKeys(
   std::vector<Node*>& nodes
@@ -2770,9 +2416,8 @@ static void ForgetDeadRemovedKeys(
 }
 
 /**
- * Engine addition (`lua_GcSideMarks`): `mark` (serial) with the marks in the side bitmap, step for
- * step: roots, propagation, weak values, separated userdata re-marked, propagation, weak keys and
- * values, dead removed keys.
+ * Added in our engine implementation (`lua_GcSideMarks`): `mark` (serial) with the marks in the side bitmap, step for
+ * step: roots, propagation, weak values, separated userdata re-marked, propagation, weak keys and values.
  */
 static size_t MarkWithSideMarks(
   lua_State* const state
@@ -2871,18 +2516,8 @@ static size_t MarkWithSideMarks(
 }
 
 /**
- * Address: 0x00915CC0 (FUN_00915CC0, mark)
- *
- * IDA signature:
- * size_t __usercall mark(lua_State *L@<eax>);
- *
- * What it does:
- * The mark half of one collection cycle. Roots are marked and propagated,
- * then weak-valued tables are cleared before userdata pending finalisation
- * are separated out and re-marked - they and anything they reach have to
- * survive long enough for their finalisers to run. A second propagation
- * covers that resurrection, after which the weak tables are cleared for
- * real. Returns the bytes owed by the separated userdata.
+ * The mark half of one collection cycle. Roots are marked and propagated, then weak-valued tables are cleared before
+ * userdata pending finalisation are separated out and re-marked.
  */
 static size_t mark(
   lua_State* const state
@@ -2894,11 +2529,11 @@ static size_t mark(
   st.g = state->l_G;
   st.L = state;
 
-  // Engine change (lua_ParallelMark): decided once, so a switch flipped mid-collection
-  // cannot mix the paths.
+  // Changed in our engine implementation (lua_ParallelMark): decided once, so a switch
+  // flipped mid-collection cannot mix the paths.
   const bool parallel = parallel_mark::Enabled();
   side_marks::sActive = false;                 // a collection that threw before its sweep left it set
-  if (!parallel && side_marks::Begin(state)) { // engine addition: lua_GcSideMarks
+  if (!parallel && side_marks::Begin(state)) { // Added in our engine implementation: lua_GcSideMarks
     return MarkWithSideMarks(state);
   }
   // This collection's weak tables, local to it: the user VM collects on the main thread while
@@ -2907,7 +2542,8 @@ static size_t mark(
 
   GcDetailLaps lap; // SCFA_LUAGC_TIMING only
 
-  // Engine addition (lua_GcVerify, debug only): the serial reference of the first propagation.
+  // Added in our engine implementation (lua_GcVerify, debug only): the serial reference of the
+  // first propagation.
   const bool verify = parallel && gc_verify::Enabled();
   const std::size_t noWeakBefore[3] = {0u, 0u, 0u};
   if (verify) {
@@ -2920,14 +2556,17 @@ static size_t mark(
     });
   }
 
-  LuaState* const rootObjects = MarkRootForCollection(&st, state, parallel); // engine change: lua_ParallelMark
+  LuaState* const rootObjects =
+    MarkRootForCollection(&st, state, parallel); // Changed in our engine implementation: lua_ParallelMark
   lap("root");
-  PropagateMarksForCollection(&st, parallel, weakSets, rootObjects); // engine change: lua_ParallelMark, see there
+  PropagateMarksForCollection(
+    &st, parallel, weakSets, rootObjects
+  ); // Changed in our engine implementation: lua_ParallelMark, see there
   lap("propagate");
   if (verify) {
     gc_verify::CompareReference(weakSets.tables, noWeakBefore);
     if (gc_verify::sCollection.load() % 100 == 1) {
-      gpg::Logf(
+      scfa::Logf(
         "[GCVERIFY-OK] collection %ld verified, %zu objects",
         gc_verify::sCollection.load(),
         gc_verify::sReference.objects.size()
@@ -2935,7 +2574,8 @@ static size_t mark(
     }
   }
 
-  std::vector<Table*> weakKeyValueVector; // engine change: lua_ParallelMark (the wkv tables of the first pass)
+  std::vector<Table*>
+    weakKeyValueVector; // Changed in our engine implementation: lua_ParallelMark (the wkv tables of the first pass)
   if (parallel) {
     using namespace parallel_weak;
     Clear(
@@ -2955,7 +2595,8 @@ static size_t mark(
   lap("weak");
 
   size_t deadmem = 0;
-  if (!parallel || !parallel_sweep::SeparateUserdata(state, deadmem)) { // engine change: lua_ParallelMark
+  if (!parallel || !parallel_sweep::SeparateUserdata(state, deadmem)) { // Changed in our engine implementation:
+                                                                        // lua_ParallelMark
     deadmem = luaC_separateudata(state);
   }
   lap("separate");
@@ -3001,13 +2642,15 @@ static size_t mark(
     }
   }
 
-  PropagateMarksForCollection(&st, parallel, weakSets); // engine change: lua_ParallelMark, see there
+  PropagateMarksForCollection(
+    &st, parallel, weakSets
+  ); // Changed in our engine implementation: lua_ParallelMark, see there
   lap("propagate");
   if (verify) {
     gc_verify::CompareReference(weakSets.tables, weakBefore);
   }
 
-  if (parallel) { // engine change: lua_ParallelMark
+  if (parallel) { // Changed in our engine implementation: lua_ParallelMark
     using namespace parallel_weak;
     Clear({
       {&weakKeyValueVector, kKeys},
@@ -3034,18 +2677,11 @@ static size_t mark(
   return deadmem;
 }
 
-#include "LuaGcReference.inl" // engine addition: lua_GcCheck
+#include "LuaGcReference.inl" // Added in our engine implementation: lua_GcCheck
 
 /**
- * Address: 0x00915D90 (FUN_00915D90, luaC_collectgarbage)
- *
- * IDA signature:
- * void __cdecl luaC_collectgarbage(lua_State *L);
- *
- * What it does:
- * One full stop-the-world cycle: mark, sweep the four collectable lanes,
- * resize the string table and recompute the threshold, then run the
- * finalisers that the mark phase deferred.
+ * One full stop-the-world cycle: mark, sweep the four collectable lanes, resize the string table and recompute the
+ * threshold, then run the finalisers that the mark phase deferred.
  */
 void luaC_collectgarbage(
   lua_State* const state
@@ -3059,14 +2695,14 @@ void luaC_collectgarbage(
     scfa_lua51_gc_step(state); // Lua 5.1.5 lgc.c: luaC_step()
     return;
   }
-  RunLuaCallGate(nullptr); // engine addition, LuaCallGate.h: finalizers may reach the engine
+  RunLuaCallGate(nullptr); // Added in our engine implementation, LuaCallGate.h: finalizers may reach the engine
   SCFA_PROFILE_ZONE_TRANSIENT(moho::IsSimThread() ? "Sim::LuaGC" : "UI::LuaGC");
 
-  // x64 port test mode (plan 4.1a), not in the binary: SCFA_LUAGC_LOG.
+  // x64 port test mode (plan 4.1a).
   lua::GcEventLogCollection(state->l_G, state->l_G->nblocks, state->l_G->GCthreshold);
 
-  lua::GcTimer timer(state->l_G, state->l_G->nblocks); // engine addition: SCFA_LUAGC_TIMING
-  gc_reference::Begin(state);                          // engine addition: lua_GcCheck
+  lua::GcTimer timer(state->l_G, state->l_G->nblocks); // Added in our engine implementation: SCFA_LUAGC_TIMING
+  gc_reference::Begin(state);                          // Added in our engine implementation: lua_GcCheck
   const size_t deadmem = mark(state);
   timer.Lap(lua::GcTimer::kMark);
   gc_reference::Finish(state, [](const GCObject* const object) {
@@ -3076,8 +2712,8 @@ void luaC_collectgarbage(
     return (object->gch.marked & 0xF9u) != 0u; // sweeplist's rule (weakgcmarkerFix mask)
   });
 
-  SweepForCollection(state); // engine change: lua_ParallelSweep, see there
-  side_marks::End();         // engine addition: lua_GcSideMarks
+  SweepForCollection(state); // Changed in our engine implementation: lua_ParallelSweep, see there
+  side_marks::End();         // Added in our engine implementation: lua_GcSideMarks
   timer.Lap(lua::GcTimer::kSweep);
 
   checkSizes(state, deadmem);
@@ -3086,9 +2722,8 @@ void luaC_collectgarbage(
 }
 
 /**
- * Engine addition (replay keyframes): one full collection that treats weak tables as strong.
- * After a keyframe's load it frees what the session's start built and the keyframe replaced, and
- * nothing the keyframe holds, however weakly, since the game had not collected that yet.
+ * Added in our engine implementation (replay keyframes): one full collection that treats weak tables as strong. After a
+ * keyframe's load it frees what the session's start built and the keyframe replaced, and nothing the keyframe holds.
  */
 extern "C" void lua_collectkeepingweaktables(
   lua_State* const state
@@ -3100,12 +2735,6 @@ extern "C" void lua_collectkeepingweaktables(
 }
 
 /**
- * Address: 0x009284A0 (FUN_009284A0, luaT_getmetatable)
- *
- * IDA signature:
- * Table *__cdecl luaT_getmetatable(lua_State *L, const TObject *o);
- *
- * What it does:
  * Returns the metatable governing one value: tables and userdata carry
  * their own, everything else shares the per-type default.
  */
@@ -3125,16 +2754,8 @@ Table* luaT_getmetatable(
 }
 
 /**
- * Address: 0x009293E0 (FUN_009293E0, luaV_gettable)
- *
- * IDA signature:
- * const TObject *__cdecl luaV_gettable(lua_State *L, const TObject *t, const TObject *key, int loop);
- *
- * What it does:
- * Reads `t[key]` with full `__index` semantics. A raw hit on a real table
- * returns immediately; a miss, or a non-table subject, continues down the
- * metatable chain. `loop` counts the hops taken so far and trips the
- * "loop in gettable" error past 100.
+ * Reads `t[key]` with full `__index` semantics. A raw hit on a real table returns immediately; a miss, or a non-table
+ * subject, continues down the metatable chain.
  */
 const TObject* luaV_gettable(
   lua_State* const state,
@@ -3162,15 +2783,8 @@ const TObject* luaV_gettable(
 }
 
 /**
- * Address: 0x00929BF0 (FUN_00929BF0, luaV_index)
- *
- * IDA signature:
- * const TObject *__cdecl luaV_index(lua_State *L, const TObject *t, const TObject *key, int loop);
- *
- * What it does:
- * Handles a raw miss on a real table. The metatable's cached "no __index
- * here" flag short-circuits to nil without touching the table at all;
- * otherwise a callable handler is invoked and anything else is re-indexed.
+ * Handles a raw miss on a real table. The metatable's cached "no __index here" flag short-circuits to nil without
+ * touching the table at all; otherwise a callable handler is invoked and anything else is re-indexed.
  */
 const TObject* luaV_index(
   lua_State* const state,
@@ -3201,17 +2815,8 @@ const TObject* luaV_index(
 }
 
 /**
- * Address: 0x00929370 (FUN_00929370, luaV_getnotable)
- *
- * IDA signature:
- * const TObject *__usercall luaV_getnotable(lua_State *L@<eax>, const TObject *t@<edi>,
- *     const TObject *key@<ebx>, int loop);
- *
- * What it does:
- * Handles indexing a value that is not a table. The per-type `__index` tag
- * method wins if there is one; failing that the value's whole metatable
- * stands in as the handler, so `("x").upper` resolves through the string
- * metatable.
+ * Handles indexing a value that is not a table. The per-type `__index` tag method wins if there is one; failing that
+ * the value's whole metatable stands in as the handler, so `("x").upper` resolves through the string metatable.
  */
 const TObject* luaV_getnotable(
   lua_State* const state,
@@ -3241,13 +2846,6 @@ const TObject* luaV_getnotable(
 }
 
 /**
- * Address: 0x0090D000 (FUN_0090D000, lua_gettable)
- * Mangled: ?lua_gettable@@YAXPAUlua_State@@H@Z
- *
- * IDA signature:
- * void __cdecl lua_gettable(lua_State *L, int idx);
- *
- * What it does:
  * Replaces the key on top of the stack with `t[key]`, honouring metatables.
  */
 void lua_gettable(
@@ -3261,12 +2859,6 @@ void lua_gettable(
 }
 
 /**
- * Address: 0x0090D050 (FUN_0090D050, lua_rawget)
- *
- * IDA signature:
- * void __cdecl lua_rawget(lua_State *L, int idx);
- *
- * What it does:
  * Replaces the key on top of the stack with `t[key]`, without consulting
  * any metatable.
  */
@@ -3281,12 +2873,6 @@ void lua_rawget(
 }
 
 /**
- * Address: 0x0090D2A0 (FUN_0090D2A0, lua_rawset)
- *
- * IDA signature:
- * void __cdecl lua_rawset(lua_State *L, int idx);
- *
- * What it does:
  * Stores `t[key] = value` from the top two stack slots and pops both,
  * bypassing metatables.
  */
@@ -3303,12 +2889,6 @@ void lua_rawset(
 }
 
 /**
- * Address: 0x0090D2F0 (FUN_0090D2F0, lua_rawseti)
- *
- * IDA signature:
- * void __cdecl lua_rawseti(lua_State *L, int idx, int n);
- *
- * What it does:
  * Stores `t[n] = value` from the top stack slot and pops it, bypassing
  * metatables.
  */
@@ -3325,17 +2905,8 @@ void lua_rawseti(
 }
 
 /**
- * Address: 0x0090D340 (FUN_0090D340, lua_setmetatable)
- *
- * IDA signature:
- * int __cdecl lua_setmetatable(lua_State *L, int objindex);
- *
- * What it does:
- * Pops a metatable off the stack and installs it on the value at
- * `objindex`. A nil on top means "no metatable of its own", which this
- * fork expresses by installing the shared default metatable rather than a
- * null pointer - so a table's metatable lane is never empty. Returns 1
- * when the target can carry one, 0 for tags that cannot.
+ * Pops a metatable off the stack and installs it on the value at `objindex`. A nil on top means "no metatable of its
+ * own", which this fork expresses by installing the shared default metatable rather than a null pointer.
  */
 int lua_setmetatable(
   lua_State* const state,
@@ -3375,12 +2946,6 @@ int lua_setmetatable(
 }
 
 /**
- * Address: 0x00915DF0 (FUN_00915DF0, luaC_link)
- *
- * IDA signature:
- * void __cdecl luaC_link(lua_State *L, GCObject *o, lu_byte tt);
- *
- * What it does:
  * Pushes one fresh collectable onto the head of the main GC root list and
  * stamps its tag, clearing the mark bits so the next sweep sees it white.
  */
@@ -3401,14 +2966,13 @@ void luaC_link(
   object->gch.tt = static_cast<lu_byte>(typeTag);
   sweep_boundaries::NoteLinked(
     globalState, sweep_boundaries::kListObjects, object
-  ); // engine addition: lua_ParallelSweep
-  link_log::NoteLinked(globalState, object); // engine addition: lua_GcSweepSkipLive
+  );                                         // Added in our engine implementation: lua_ParallelSweep
+  link_log::NoteLinked(globalState, object); // Added in our engine implementation: lua_GcSweepSkipLive
 }
 
 /**
- * Engine addition (lua_GcCleanLists, lua_GcLeafSkip): a table's first store since a collection
- * traversed it. Marks it written and drops its leaf bit. Any thread (a store into the user state's
- * tables never comes here: only a sim collection marks a table unwritten).
+ * Added in our engine implementation (lua_GcCleanLists, lua_GcLeafSkip): a table's first store since a collection
+ * traversed it. Marks it written and drops its leaf bit.
  */
 extern "C" void LuaTableFirstWrite(
   Table* const table
@@ -3419,15 +2983,8 @@ extern "C" void LuaTableFirstWrite(
 }
 
 /**
- * Address: 0x00914E90 (FUN_00914E90, luaF_newCclosure)
- *
- * IDA signature:
- * Closure *__cdecl luaF_newCclosure(lua_State *L, int nelems);
- *
- * What it does:
- * Allocates a C closure sized for `nelems` upvalues, links it for
- * collection, and records the upvalue count. The function pointer itself
- * is filled in by the caller.
+ * Allocates a C closure sized for `nelems` upvalues, links it for collection, and records the upvalue count. The
+ * function pointer itself is filled in by the caller.
  */
 Closure* luaF_newCclosure(
   lua_State* const state,
@@ -3438,10 +2995,6 @@ Closure* luaF_newCclosure(
 
   luaC_link(state, valtogco(closure), LUA_CFUNCTION);
 
-  // The binary clears 0x18 through 0x40 - the tail of the reserved span
-  // whose fields are not named yet, plus the one-before-first upvalue
-  // lane - and deliberately leaves the dword at 0x14 as the allocator
-  // returned it.
   constexpr std::size_t kUnclearedReservedPrefix = 4;
   std::memset(
     &closure->c.reservedTail[kUnclearedReservedPrefix], 0, sizeof(closure->c.reservedTail) - kUnclearedReservedPrefix
@@ -3454,16 +3007,8 @@ Closure* luaF_newCclosure(
 }
 
 /**
- * Address: 0x0092BAD0 (FUN_0092BAD0, luaZ_openspace)
- *
- * IDA signature:
- * char *__cdecl luaZ_openspace(lua_State *L, Mbuffer *buff, size_t n);
- *
- * What it does:
- * Grows the shared scratch buffer to at least `n` bytes, never below the
- * 32-byte floor. The allocator flag lane is forced to 1 across the resize
- * and restored afterwards, which is how this build tags scratch growth
- * apart from ordinary VM allocation.
+ * Grows the shared scratch buffer to at least `n` bytes, never below the 32-byte floor. The allocator flag lane is
+ * forced to 1 across the resize and restored afterwards.
  */
 char* luaZ_openspace(
   lua_State* const state,
@@ -3489,13 +3034,9 @@ char* luaZ_openspace(
 }
 
 /**
- * Address: 0x00D47508 (luaT_eventname)
- *
- * What it does:
  * Source text for the tag-method names `luaT_init` interns into
- * `global_State::tmname`. Eighteen entries, read out of the shipped image;
- * the array ends where unrelated data begins, and the count matches
- * luaT_init's own loop bound (esi = 0x5C stepping 4 while below 0xA4).
+ * `global_State::tmname`. Eighteen entries, the count luaT_init's own loop
+ * interns.
  */
 const char* luaT_eventname[]{
   "__index",    // 0
@@ -3519,14 +3060,10 @@ const char* luaT_eventname[]{
 };
 
 /**
- * Address: 0x00D46010 (token2string)
- *
- * What it does:
  * The reserved words, in token order. `luaX_init` interns these and stamps
  * each one's `reserved` lane with its index + 1, which is how the lexer
- * recognises a keyword by pointer identity instead of strcmp. Entry 22 in
- * the image starts the non-reserved token names, so the reserved run is
- * exactly the 22 below - matching luaX_init's "cmp ebx, 16h".
+ * recognises a keyword by pointer identity instead of strcmp. The non-reserved
+ * token names follow, so the reserved run is exactly the 22 below.
  */
 const char* token2string[]{
   "and", "break", "continue", "do",  "else", "elseif", "end",    "false", "for",  "function", "if",
@@ -3534,16 +3071,8 @@ const char* token2string[]{
 };
 
 /**
- * Address: 0x009241A0 (FUN_009241A0, luaC_init)
- *
- * IDA signature:
- * void __usercall luaC_init(lua_State *L@<edi>);
- *
- * What it does:
- * Despite the luaC_ prefix this is not GC setup - it interns the twelve
- * type names into `global_State::typenames` and pins each against
- * collection. The loop walks g+0xA4 through g+0xD4 in four-byte steps,
- * which is where that array lives.
+ * Despite the luaC_ prefix this is not GC setup - it interns the twelve type names into `global_State::typenames` and
+ * pins each against collection.
  */
 void luaC_init(
   lua_State* const state
@@ -3558,15 +3087,8 @@ void luaC_init(
 }
 
 /**
- * Address: 0x009283C0 (FUN_009283C0, luaT_init)
- *
- * IDA signature:
- * void __cdecl luaT_init(lua_State *L);
- *
- * What it does:
- * Interns the tag-method names into `global_State::tmname` and pins each
- * against collection, so `luaT_gettm` can look a metamethod up by
- * pre-interned key.
+ * Interns the tag-method names into `global_State::tmname` and pins each against collection, so `luaT_gettm` can look a
+ * metamethod up by pre-interned key.
  */
 void luaT_init(
   lua_State* const state
@@ -3581,16 +3103,8 @@ void luaT_init(
 }
 
 /**
- * Address: 0x009180D0 (FUN_009180D0, luaX_init)
- *
- * IDA signature:
- * void __cdecl luaX_init(lua_State *L);
- *
- * What it does:
- * Interns the reserved words, pins them, and stamps each with its token
- * index + 1. The binary writes only the low byte of the `reserved` lane
- * ("mov [eax+8], cl"); the indices are all under 256, so storing the whole
- * field is equivalent for a freshly interned string.
+ * Interns the reserved words, pins them, and stamps each with its token index +
+ * 1.
  */
 void luaX_init(
   lua_State* const state
@@ -3605,12 +3119,6 @@ void luaX_init(
 }
 
 /**
- * Address: 0x009247A0 (FUN_009247A0, luaS_freeall)
- *
- * IDA signature:
- * void __cdecl luaS_freeall(lua_State *L);
- *
- * What it does:
  * Releases the string table's bucket array. The strings themselves are
  * already gone by this point - close_state sweeps before calling here.
  */
@@ -3623,16 +3131,8 @@ void luaS_freeall(
 }
 
 /**
- * Address: 0x00915BA0 (FUN_00915BA0, luaC_sweep)
- *
- * IDA signature:
- * int __cdecl luaC_sweep(lua_State *L, int all);
- *
- * What it does:
- * Sweeps the four collectable lanes in the order userdata, strings,
- * secondary root list, main root list. `all` selects the mark limit: 0
- * keeps anything reachable, 0x100 is above every real mark bit and so
- * collects everything, which is what close_state passes.
+ * Sweeps the four collectable lanes in the order userdata, strings, secondary root list, main root list. `all` selects
+ * the mark limit: 0 keeps anything reachable, 0x100 is above every real mark bit and so collects everything.
  */
 int luaC_sweep(
   lua_State* const state,
@@ -3643,9 +3143,9 @@ int luaC_sweep(
 
   const int limit = all != 0 ? kSweepEverythingLimit : 0;
 
-  sweep_boundaries::Forget(state->l_G); // engine addition: this frees lua_ParallelSweep boundaries
-  sweep_shadow::RootListChanged();      // engine addition: and lua_GcSweepSkipLive's copy
-  side_marks::leaf::Invalidate();       // engine addition: and lua_GcLeafSkip's bits
+  sweep_boundaries::Forget(state->l_G); // Added in our engine implementation: this frees lua_ParallelSweep boundaries
+  sweep_shadow::RootListChanged();      // Added in our engine implementation: and lua_GcSweepSkipLive's copy
+  side_marks::leaf::Invalidate();       // Added in our engine implementation: and lua_GcLeafSkip's bits
   (void)sweeplist(&state->l_G->rootudata, nullptr, state, limit);
   sweepstrings(state, limit);
   (void)sweeplist(&state->l_G->rootgc1, nullptr, state, limit);
@@ -3653,17 +3153,8 @@ int luaC_sweep(
 }
 
 /**
- * Address: 0x00914FC0 (FUN_00914FC0, luaF_close)
- *
- * IDA signature:
- * void __cdecl luaF_close(lua_State *L, StkId level);
- *
- * What it does:
- * Closes every open upvalue at or above `level`: the referenced stack slot
- * is copied into the upvalue's own storage, the pointer is retargeted at
- * that copy, and the object moves off the thread's open list onto the GC
- * list. Open upvalues are ordered by descending stack slot, so the walk
- * stops at the first one below `level`.
+ * Closes every open upvalue at or above `level`: the referenced stack slot is copied into the upvalue's own storage,
+ * the pointer is retargeted at that copy, and the object moves off the thread's open list onto the GC list.
  */
 void luaF_close(
   lua_State* const state,
@@ -3692,31 +3183,17 @@ void luaF_close(
 }
 
 /**
- * Address: 0x00924470 (FUN_00924470, f_luaopen)
- *
- * IDA signature:
- * void __usercall f_luaopen(lua_State *L@<eax>);
- *
- * What it does:
- * Builds the shared global_State for a brand-new thread. The chicken-and-
- * egg problem - the allocator lives in the global_State being allocated -
- * is solved with a throwaway lua_State/global_State pair on the stack
- * carrying just the allocator hooks, which is what the real object is
- * allocated through. After that it seeds the string table, the registry
- * (whose metatable is itself), a default metatable per type tag, the
- * thread's globals table, the interned name tables, and the scratch
- * buffer.
+ * Builds the shared global_State for a brand-new thread. The chicken-and- egg problem - the allocator lives in the
+ * global_State being allocated.
  */
 void f_luaopen(
   lua_State* const state
 )
 {
-  // The binary leaves this bootstrap pair uninitialised apart from the
-  // five fields below, so luaM_realloc reads whatever the stack held for
-  // allocFlags. Value-initialising is the one deliberate deviation here:
-  // reading indeterminate storage is undefined behaviour in C++, and
-  // zero is the flag value every other caller uses (luaZ_openspace saves
-  // and restores it precisely because 1 is the exception).
+  // Value-initialising is the one deliberate deviation here: reading
+  // indeterminate storage is undefined behaviour in C++, and zero is the flag
+  // value every other caller uses (luaZ_openspace saves and restores it
+  // precisely because 1 is the exception).
   lua_State bootstrapState{};
   global_State bootstrapGlobals{};
   bootstrapState.l_G = &bootstrapGlobals;
@@ -3727,11 +3204,11 @@ void f_luaopen(
 
   auto* const globalState = luaM_new<global_State>(&bootstrapState);
   if (globalState == nullptr) {
-    throw lua_MemError(lua::lua_Error(state, LUA_ERRMEM, "out of memory"));
+    throw lua_MemError(lua::lua_Error(state, LUA_ERRMEM, "memory is out"));
   }
 
   state->l_G = globalState;
-  // x64 port test mode (plan 4.1a), not in the binary: SCFA_LUAGC_LOG.
+  // x64 port test mode (plan 4.1a).
   lua::GcEventLogRegisterState(globalState);
 
   globalState->strt.hash = nullptr;
@@ -3772,8 +3249,7 @@ void f_luaopen(
     slot.value.p = nullptr;
   }
 
-  // The slot starts life as the number 0 before being replaced by its
-  // table - the binary really does write LUA_TNUMBER here first.
+  // The slot starts life as the number 0 before being replaced by its table.
   globalState->_defaultmeta.tt = LUA_TNUMBER;
   globalState->_defaultmeta.value.p = nullptr;
 
@@ -3814,18 +3290,8 @@ void f_luaopen(
 }
 
 /**
- * Address: 0x009246D0 (FUN_009246D0, lua_open)
- * Mangled: ?lua_open@@YAPAUlua_State@@XZ
- *
- * IDA signature:
- * lua_State *__cdecl lua_open(void);
- *
- * What it does:
- * Allocates the main thread through the same throwaway allocator state
- * f_luaopen uses, blanks it, and hands it to f_luaopen to acquire the
- * shared global_State. If that throws part-way the half-built state is
- * closed before the exception continues out - the binary expresses this
- * with an SEH frame around the f_luaopen call.
+ * Allocates the main thread through the same throwaway allocator state f_luaopen uses, blanks it, and hands it to
+ * f_luaopen to acquire the shared global_State.
  */
 lua_State* lua_open(
   void
@@ -3858,11 +3324,9 @@ lua_State* lua_open(
   state->openupval = nullptr;
   state->gclist = nullptr;
   state->stateUserData = nullptr;
-  // Not written by the binary, which leaves the freshly allocated bytes
-  // in place and lets luaM_realloc read them. Zeroed here for the same
-  // reason as the bootstrap pair above: the allocator hook ignores the
-  // flag lane, so the observable behaviour is identical without the
-  // indeterminate read.
+  // Zeroed here for the same reason as the bootstrap pair above: the allocator
+  // hook ignores the flag lane, so the observable behaviour is identical
+  // without the indeterminate read.
   state->allocFlags = 0u;
 
   try {
@@ -3882,28 +3346,8 @@ lua_State* lua_open(
 }
 
 /**
- * Address: 0x009243E0 (FUN_009243E0, lua_close)
- *
- * IDA signature:
- * void __cdecl lua_close(lua_State *L);
- *
- * What it does:
- * Tears the whole VM down through its main thread: open upvalues are closed,
- * every userdata still owing a finaliser is moved onto `tmudata`, and those
- * finalisers then run on a stack rewound to the base frame. A finaliser that
- * throws only costs itself - `luaC_callGCTM` unlinks each userdata before
- * calling it - so the rewind-and-run is simply repeated until one pass gets
- * through. That retry is how the binary spells stock Lua's
- * `do { ... } while (luaD_rawrunprotected(L, callallgcTM, NULL) != 0)`: the
- * fork raises C++ exceptions, so the loop is an EH region whose handler at
- * 0x00924463 reloads the main thread and jumps back to the rewind at
- * 0x00924420. `close_state` then releases the arrays and both state objects.
- *
- * Recovered because the prebuilt LuaPlus copy reads this state at stock
- * offsets and so walked garbage from its very first line:
- * `global_State::mainthread` is at +0x40 here, and `rootudata`/`tmudata` sit
- * at +0x14/+0x18 rather than the stock +0x10/+0x14 because the fork carries
- * a second GC lane.
+ * Tears the whole VM down through its main thread: open upvalues are closed, every userdata still owing a finaliser is
+ * moved onto `tmudata`, and those finalisers then run on a stack rewound to the base frame.
  */
 void lua_close(
   lua_State* const state
@@ -3925,8 +3369,7 @@ void lua_close(
       luaC_callGCTM(mainThread);
       finalisersFinished = true;
     } catch (...) {
-      // Whatever threw is already off `tmudata`; rewind and run the
-      // rest, which is all the binary's catch funclet does.
+      // Whatever threw is already off `tmudata`; rewind and run the rest.
     }
   }
 
@@ -3973,16 +3416,8 @@ int _errorfb(lua_State* L, int level);
 }
 
 /**
- * Address: 0x009134B0 (FUN_009134B0, _errorfb)
- *
- * What it does:
- * Walks the active Lua call stack starting at `level`, pushing one
- * `"stack traceback:"` header followed by a `\n\t<chunk>(<line>): in
- * function <name>` line for each frame. Compresses the middle of very deep
- * stacks with a single ellipsis (`LEVELS1=12`, `LEVELS2=10`). Concatenates
- * the result into one string at top-of-stack and returns 1. Recovered as a
- * free function here because callers (e.g. `errorfb`, `lua_traceback`) live
- * in our recovered LuaObject.cpp.
+ * Walks the active Lua call stack starting at `level`, pushing one `"stack traceback:"` header followed by a
+ * `\n\t<chunk>(<line>): in function <name>` line for each frame.
  */
 extern "C" int _errorfb(
   lua_State* const state,
@@ -4052,9 +3487,6 @@ extern "C" int _errorfb(
 }
 
 /**
- * Address: 0x00911E90 (FUN_00911E90, errorfb)
- *
- * What it does:
  * Calls core traceback formatter with default skip level 1.
  */
 extern "C" int errorfb(
@@ -4065,9 +3497,6 @@ extern "C" int errorfb(
 }
 
 /**
- * Address: 0x00911EA0 (FUN_00911EA0, lua_traceback)
- *
- * What it does:
  * Pushes message text and then runs core traceback formatter at given level.
  */
 extern "C" int lua_traceback(
@@ -4104,21 +3533,6 @@ namespace
   };
 }
 
-/**
- * Address: 0x00923690 (FUN_00923690, luaopen_serialize)
- *
- * What it does:
- * Opens the LuaPlus `serialize` library table with the two functions the
- * binary registers through `serializelib` at 0x00D47068. Table contents read
- * out of the shipped image:
- *   0x00D47068 -> "tostring"   / 0x00D4706C -> 0x00923AC0 LuaSerializeToString
- *   0x00D47070 -> "fromstring" / 0x00D47074 -> 0x00923D20 LuaSerializeFromString
- *   0x00D47078 -> { nullptr, nullptr } sentinel
- * Both bodies live in `gpg/core/containers/ArchiveSerialization.cpp`; naming
- * them here is what keeps them in the link, and what makes runtime
- * `serialize.tostring` / `serialize.fromstring` resolve instead of returning
- * nil.
- */
 extern "C" int luaopen_serialize(
   lua_State* const state
 )
@@ -4131,11 +3545,8 @@ extern "C" int luaopen_serialize(
 }
 
 /**
- * Address: 0x009124C0 (FUN_009124C0, luaopen_debug)
- *
- * What it does:
  * Opens the Lua debug library table, installs `_TRACEBACK` in globals, and
- * binds it to the recovered `errorfb` traceback helper.
+ * binds it to the `errorfb` traceback helper.
  */
 int luaopen_debug(
   lua_State* const state
@@ -4149,9 +3560,6 @@ int luaopen_debug(
 }
 
 /**
- * Address: 0x00912560 (FUN_00912560, lua_sethook)
- *
- * What it does:
  * Installs or clears VM debug hook callback/mask/count lanes in `global_State`.
  */
 int lua_sethook(
@@ -4175,9 +3583,6 @@ int lua_sethook(
 }
 
 /**
- * Address: 0x009125B0 (FUN_009125B0, lua_gethook)
- *
- * What it does:
  * Returns currently installed VM debug hook callback pointer.
  */
 lua_Hook lua_gethook(
@@ -4188,9 +3593,6 @@ lua_Hook lua_gethook(
 }
 
 /**
- * Address: 0x009125C0 (FUN_009125C0, lua_gethookmask)
- *
- * What it does:
  * Returns active VM debug hook mask bitfield.
  */
 int lua_gethookmask(
@@ -4201,9 +3603,6 @@ int lua_gethookmask(
 }
 
 /**
- * Address: 0x009125D0 (FUN_009125D0, lua_gethookcount)
- *
- * What it does:
  * Returns base hook countdown reload value.
  */
 int lua_gethookcount(
@@ -4214,9 +3613,6 @@ int lua_gethookcount(
 }
 
 /**
- * Address: 0x009072A0 (FUN_009072A0, LuaPlus::LuaObject::LuaObject)
- *
- * What it does:
  * Initializes an empty LuaObject with null list links/state and NIL payload.
  */
 LuaObject::LuaObject()
@@ -4227,9 +3623,6 @@ LuaObject::LuaObject()
 {}
 
 /**
- * Address: 0x005280D0 (FUN_005280D0, ??0LuaObject@LuaPlus@@QAE@@Z)
- *
- * What it does:
  * Casts one raw C Lua state pointer to the owning `LuaState` wrapper and
  * forwards construction to the stack-lane constructor with index `-1`.
  */
@@ -4260,9 +3653,6 @@ LuaObject::LuaObject(
 }
 
 /**
- * Address: 0x009089F0 (FUN_009089F0, LuaPlus::LuaObject::LuaObject)
- *
- * What it does:
  * Binds this object to one caller-provided raw `TObject` lane and inserts it
  * into the owning root-state used-object list.
  */
@@ -4277,9 +3667,6 @@ LuaObject::LuaObject(
 }
 
 /**
- * Address: 0x00908A70 (FUN_00908A70, ??0LuaObject@LuaPlus@@QAE@ABVLuaStackObject@1@@Z)
- *
- * What it does:
  * Initializes this object from one stack slot and links it into the root
  * used-object list of the source stack-object state.
  */
@@ -4293,9 +3680,6 @@ LuaObject::LuaObject(
 }
 
 /**
- * Address: 0x00908A40 (FUN_00908A40, LuaPlus::LuaObject::LuaObject)
- *
- * What it does:
  * Initializes an empty object, then mirrors the source LuaObject by
  * linking into the same root-state used-object list when bound.
  */
@@ -4310,9 +3694,6 @@ LuaObject::LuaObject(
 }
 
 /**
- * Address: 0x00908AB0 (FUN_00908AB0, LuaPlus::LuaObject::operator=)
- *
- * What it does:
  * Unlinks current state-list ownership (when bound), then binds to `other`
  * by re-inserting this object into the source state's used-object list.
  */
@@ -4342,12 +3723,8 @@ LuaObject& LuaObject::operator=(
 }
 
 /**
- * Address: 0x00908B00 (FUN_00908B00, LuaPlus::LuaObject::operator=)
- *
- * What it does:
- * Unlinks current state-list ownership (when bound), resolves one stack slot
- * TValue lane from `stackObject`, then re-links this object into that state's
- * used-object list.
+ * Unlinks current state-list ownership (when bound), resolves one stack slot TValue lane from `stackObject`, then
+ * re-links this object into that state's used-object list.
  */
 LuaObject& LuaObject::operator=(
   const LuaStackObject& stackObject
@@ -4366,14 +3743,6 @@ LuaObject& LuaObject::operator=(
 }
 
 /**
- * Address: 0x009075D0 (FUN_009075D0, LuaPlus::LuaObject::~LuaObject)
- * Address: 0x005790D0 (FUN_005790D0, LuaObject::j_Dtr_3 thunk)
- * Address: 0x005791A0 (FUN_005791A0, LuaObject::j_Dtr_4 thunk)
- * Address: 0x005D0A90 (FUN_005D0A90, LuaObject::j_Dtr_6 thunk)
- * Address: 0x00624120 (FUN_00624120, LuaObject::j_Dtr_7 thunk)
- * Address: 0x00BA2E8B (FUN_00BA2E8B, LuaObject::j_Dtr_9 thunk)
- *
- * What it does:
  * Unlinks this object from the owning state's intrusive used-object list
  * when bound and clears the tagged value to nil.
  */
@@ -4388,9 +3757,6 @@ LuaObject::~LuaObject()
 }
 
 /**
- * Address: 0x0090AC10 (FUN_0090AC10, LuaPlus::LuaState::LuaState)
- *
- * What it does:
  * Initializes root-state ownership lanes, creates a fresh C `lua_State`,
  * binds userdata/GC callbacks, and runs standard-library init.
  */
@@ -4407,7 +3773,6 @@ LuaState::LuaState(
   : m_state(nullptr)
   , m_luaTask(nullptr)
   , m_ownState(0)
-  , m_pad9{0, 0, 0}
   , m_threadObj()
   , m_rootState(this)
   , m_headObject{nullptr, nullptr}

@@ -9,7 +9,7 @@
 -- newest release downloads by itself (ScfaUpdate_Start: its release.json signature, then the package and setup, each
 -- checked) and installs when the game closes, or at once with Restart now (ScfaUpdate_Install; the engine side is
 -- src/moho/app/LauncherUpdates.cpp). A development build, a release without a signed release.json, or the option
--- off: the notice and the download page only.
+-- off: the notice and the download page only. On a phone the notice leads to the release's app in the browser.
 --
 -- The FAF game version FAF plays (/lua/version.lua) is checked against the versions this build's replay checks
 -- covered and the engine patches it carries (GetEngineInfo): a version it wasn't tested on shows as a notice, and
@@ -221,7 +221,10 @@ end
 function Updates:Offer(newest)
     local running = self:Running()
     local system = rawget(_G, 'ScfaUpdate_System') and ScfaUpdate_System()
-    if not AutoUpdate() then
+    self.app = system and system.app
+    if self.app then
+        self.autoWhy = 'The phone installs it from the browser\'s download.'
+    elseif not AutoUpdate() then
         self.autoWhy = 'Automatic updates are off (Options).'
     elseif not system then
         self.autoWhy = 'This build can\'t update itself.'
@@ -237,7 +240,7 @@ function Updates:Offer(newest)
         if self.offered ~= newest.tag_name then
             self.offered = newest.tag_name
             self:Notify('Update available: ' .. newest.tag_name,
-                'You run ' .. running .. '. Click to see what\'s new and where to download it.',
+                'You run ' .. running .. '. ' .. Theme.Clicks('Click to see what\'s new and where to download it.'),
                 function() self:Open() end)
         end
         return
@@ -255,8 +258,9 @@ function Updates:Offer(newest)
         self.armed = nil
         self.stageFailure = nil
         LOG('LAUNCHER: updates: downloading ' .. newest.tag_name)
-        self:Notify('Downloading ' .. newest.tag_name, 'You run ' .. running .. '. It installs when you close the ' ..
-            'game. Click to see what\'s new.', function() self:Open() end)
+        self:Notify('Downloading ' .. newest.tag_name, 'You run ' .. running .. '. ' ..
+            Theme.Clicks('It installs when you close the game. Click to see what\'s new.'),
+            function() self:Open() end)
     elseif state.state == 'ready' then
         self.staging = state.key -- setup waits to install this one; the newer one comes after it
     end
@@ -286,8 +290,9 @@ function Updates:PollStaging()
             self.fit = ReleaseFit(state, FafGameVersion())
             LOG('LAUNCHER: updates: ' .. self.staging .. ' against FAF\'s game version:' ..
                 (self.fit ~= '' and self.fit or ' tested on it'))
-            self:Notify(self.staging .. ' is ready', 'It installs when you close the game. Click to restart now.' ..
-                self.fit, function() self:RestartNow() end)
+            self:Notify(self.staging .. ' is ready',
+                Theme.Clicks('It installs when you close the game. Click to restart now.') .. self.fit,
+                function() self:RestartNow() end)
             -- /scfa_update_restart_test: Restart now, as a click on the notice.
             if HasCommandLineArg('/scfa_update_restart_test') then
                 self:RestartNow()
@@ -295,14 +300,14 @@ function Updates:PollStaging()
         else
             self.stageFailure = why
             WARN('LAUNCHER: updates: setup didn\'t start: ' .. tostring(why))
-            self:Notify('Update not installed', tostring(why) .. ' Click for the download page.',
+            self:Notify('Update not installed', tostring(why) .. Theme.Clicks(' Click for the download page.'),
                 function() self:Open() end)
         end
     elseif state.state == 'failed' and self.failNoted ~= self.staging then
         self.failNoted = self.staging
         self.stageFailure = state.message
         WARN('LAUNCHER: updates: ' .. self.staging .. ' didn\'t download: ' .. tostring(state.message))
-        self:Notify('Update not downloaded', tostring(state.message) .. '. Click for the download page.',
+        self:Notify('Update not downloaded', tostring(state.message) .. Theme.Clicks('. Click for the download page.'),
             function() self:Open() end)
     end
 end
@@ -660,6 +665,17 @@ function Updates:Poll()
     end
 end
 
+--- Where the player gets `release`, and whether that is the file itself: on a phone its app, where it carries one, else
+--- its page.
+function Updates:DownloadAddress(release)
+    for _, asset in self.app and release.assets or {} do
+        if string.sub(asset.name or '', -string.len(self.app)) == self.app and asset.browser_download_url then
+            return asset.browser_download_url, true
+        end
+    end
+    return release.html_url, false
+end
+
 --- "What's new": the notes of `list` (the newer releases by default), newest first, with their download pages.
 function Updates:Open(list, heading)
     list = list or self.newer or {}
@@ -668,9 +684,9 @@ function Updates:Open(list, heading)
         self.dialog = nil
     end
     local launcher = self.launcher
-    local width, height = Widgets.FrameUnits()
-    local cover = Widgets.Modal(launcher.root, 820, math.min(640, height - 60))
+    local cover = Widgets.Modal(launcher.root, 820, Widgets.DialogHeight(640))
     self.dialog = cover
+    cover.Close = function() self:Close() end
     local panel = cover.panel
     local running = self:Running()
     local newest = list[1]
@@ -682,15 +698,19 @@ function Updates:Open(list, heading)
     note.Top:Set(function() return title.Bottom() + Scale(8) end)
     local close = Theme.Button(panel, '', function() self:Close() end, 'ghost', { icon = 'close', width = 40 })
     LayoutHelpers.AtRightTopIn(close, panel, 16, 16)
-    local download = Theme.Button(panel, 'Download page', function()
-        if newest and newest.html_url then
-            LOG('LAUNCHER: updates: opening ' .. newest.html_url)
-            OpenURL(newest.html_url)
+    local address, file
+    if newest then
+        address, file = self:DownloadAddress(newest)
+    end
+    local download = Theme.Button(panel, file and 'Download' or 'Download page', function()
+        if address then
+            LOG('LAUNCHER: updates: opening ' .. address)
+            OpenURL(address)
         end
     end, 'primary', { icon = 'download', width = 200 })
     LayoutHelpers.AtRightIn(download, panel, 26)
     LayoutHelpers.AtBottomIn(download, panel, 20)
-    Theme.SetVisible(download, newest ~= nil and newest.html_url ~= nil and heading == nil)
+    Theme.SetVisible(download, address ~= nil and heading == nil)
     local later = Theme.Button(panel, heading and 'Close' or 'Later', function() self:Close() end, 'secondary',
         { width = 120 })
     later.Right:Set(function() return (download:IsHidden() and panel.Right() - Scale(26)) or (download.Left() - Scale(10)) end)
@@ -704,6 +724,8 @@ function Updates:Open(list, heading)
             math.floor(100 * (self.stageState.received or 0) / total)) or '') .. '; it installs when you close the game.'
     elseif self.stageFailure then
         hintText = 'The update failed (' .. tostring(self.stageFailure) .. '); install it the way you installed this build.'
+    elseif self.app then
+        hintText = 'Open the browser\'s download to install it over this one; your settings stay.'
     elseif self.autoWhy then
         hintText = self.autoWhy .. ' Install it the way you installed this build; your settings stay.'
     end

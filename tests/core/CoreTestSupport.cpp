@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <gtest/gtest.h>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "platform/Platform.h"
 
 namespace scfa_core_tests
@@ -27,15 +27,15 @@ namespace scfa_core_tests
     public:
       void SetUp() override
       {
-        mPrevious = gpg::SetDieHandler(&FailOnEngineAssertion);
+        mPrevious = scfa::SetDieHandler(&FailOnEngineAssertion);
       }
       void TearDown() override
       {
-        (void)gpg::SetDieHandler(mPrevious);
+        (void)scfa::SetDieHandler(mPrevious);
       }
 
     private:
-      gpg::die_handler_t mPrevious = nullptr;
+      scfa::die_handler_t mPrevious = nullptr;
     };
 
     [[maybe_unused]] ::testing::Environment* const gEngineAssertEnvironment =
@@ -81,7 +81,7 @@ namespace scfa_core_tests
     std::string bytes;
     std::FILE* file = nullptr;
     if (fopen_s(&file, path.c_str(), "rb") != 0 || file == nullptr) {
-      ADD_FAILURE() << "cannot open " << path;
+      ADD_FAILURE() << "failed to open " << path;
       return bytes;
     }
     char chunk[4096];

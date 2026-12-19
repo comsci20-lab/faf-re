@@ -2,12 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #233, #274), not in the binary: the peer links in the
-// game itself (native mode). The in-game launcher passes each peer's ICE
-// signalling over the launcher link, and this module runs one netlink::Link per
-// peer behind a peer transport (#232) at the address netlink::EngineAddressFor
-// gives that peer. The lobby, the connection and the packets are the game's
-// own; only the path of each datagram changes. Messages: src/netlink/EngineLinks.h.
+// Added in our engine implementation (issues #233, #274): the peer links in the
+// game itself (native mode). The in-game launcher passes each peer's ICE signalling
+// over the launcher link, and this module runs one netlink::Link per peer behind a
+// peer transport (#232) at the address netlink::EngineAddressFor gives that peer.
+// The lobby, the connection and the packets are the game's own; only the path of
+// each datagram changes. Messages: src/netlink/EngineLinks.h.
 
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
@@ -63,9 +63,8 @@ namespace moho
   // modes that run links and by the panel; idempotent. Any thread.
   void NETLINK_KeepLogLines();
 
-  // Issue #321: drops the link to that peer and connects again (Link::Reconnect);
-  // issue #322: with a choice, on that path from now on. False when no link to it
-  // exists. Any thread.
+  // Issue #321: drops the link to that peer and connects again (Link::Reconnect); issue #322: with a choice, on that
+  // path from now on. False when no link to it exists. Any thread.
   bool NETLINK_ReconnectPeer(std::int64_t id, const scfa::netlink::PathChoice* choice = nullptr);
 
   class CLauncherLink;
@@ -74,20 +73,15 @@ namespace moho
   // Closes every link (launcher link shut down).
   void NETLINK_Shutdown();
 
-  // Issue #274, native mode (net_NativeNet, or /nativenet): no ICE adapter;
-  // the launcher talks to the game directly and the game links every peer
-  // itself (docs/LAUNCHER_NATIVE_NETWORK.md). Off, nothing below does
-  // anything and the game talks to an adapter as the shipped game does.
+  // Issue #274, native mode (net_NativeNet, or /nativenet): no ICE adapter; the launcher talks to the game directly and
+  // the game links every peer itself (docs/LAUNCHER_NATIVE_NETWORK.md).
   [[nodiscard]] bool NATIVENET_Enabled();
 
   // After GameState Idle (CLauncherLink::Connected). Main thread.
   void NATIVENET_Start();
 
-  // A command from the launcher, before PullTask dispatches it. In native mode
-  // IceServers and IceMsg are taken here (true); the server's JoinGame and
-  // ConnectToPeer start a link and are rewritten to the shipped form with the
-  // peer's engine address; DisconnectFromPeer and HostGame close links. False
-  // leaves the command to PullTask. Main thread.
+  // A command from the launcher, before PullTask dispatches it. In native mode IceServers and IceMsg are taken here
+  // (true).
   bool NATIVENET_HandleCommand(const fa::string& name, fa::vector<SNetCommandArg>& args);
 
   // A command the game sends to the launcher (CLauncherLink::WriteCommand*):

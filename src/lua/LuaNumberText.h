@@ -4,8 +4,8 @@
 
 #include "platform/PlatformDefines.h"
 
-// Engine addition (dedicated-server plan WPL.17): Lua's number text as the Windows C runtime
-// writes and reads it, on every platform.
+// Added in our engine implementation (dedicated-server plan WPL.17): Lua's number text as the
+// Windows C runtime writes and reads it, on every platform.
 //
 // The sim's Lua formats numbers with sprintf (tostring's "%.14g", string.format's e/E/f/g/G) and
 // parses them with strtod (luaO_str2d). tools/mathsweep/NumberTextSweep.cpp compared the

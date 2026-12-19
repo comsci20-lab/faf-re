@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: tests for the compression of what a game server sends each player (src/remote/net/
-// StreamCompression.h, plan WP10.13): one stream per channel, flushed after each message, decoded in order; the offer;
-// what a broken or hostile piece does. The links themselves, over real sockets: GameLinkTests.cpp.
+// Added in our engine implementation: tests for the compression of what a game server sends each player
+// (src/remote/net/ StreamCompression.h, plan WP10.13): one stream per channel, flushed after each message, decoded in
+// order; the offer; what a broken or hostile piece does. The links themselves, over real sockets: GameLinkTests.cpp.
 //
 // Build: cmake --build --preset clang-x64-release --target scfa_netchannel_tests
 // Run:   build\clang-x64-release\tests\remote\scfa_netchannel_tests.exe --gtest_filter=*StreamCompression*

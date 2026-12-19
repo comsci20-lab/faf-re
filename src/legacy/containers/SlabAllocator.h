@@ -12,9 +12,8 @@
 namespace fa
 {
   /**
-   * Engine addition: whether 64-bit trees take their nodes from per-tree slabs (`local_slab_allocator`).
-   * `/treeslabs 0` on the command line or SCFA_TREESLABS=0 turns it off; read once, at the first tree.
-   * Each allocator keeps the value it was constructed with, so a tree never mixes slab and heap nodes.
+   * Added in our engine implementation: whether 64-bit trees take their nodes from per-tree slabs
+   * (`local_slab_allocator`).
    */
   [[nodiscard]] bool TreeSlabsEnabled() noexcept;
 
@@ -259,7 +258,6 @@ namespace fa
   template <class T>
   using default_rb_allocator = local_slab_allocator<T, 32>;
 #else
-  /** 32-bit trees keep the retail allocator and layout. */
   template <class T>
   using default_rb_allocator = std::allocator<T>;
 #endif

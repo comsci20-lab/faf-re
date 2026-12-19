@@ -1,13 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the binary: a map's water bodies (.plans/water-levels/PLAN.md).
+// Added in our engine implementation: a map's water bodies
+// (.plans/water-levels/PLAN.md).
 #include <algorithm>
 #include <expected>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/sim/FafGameVersion.h"
 #include "moho/sim/STIMap.h"
 #include "moho/sim/WaterBodies.h"
@@ -58,9 +59,8 @@ namespace moho
     }
 
     /**
-     * `River = { Points = { { x, z, Level = , HalfWidth = , Fall = , Below = }, ... }, Steps = , Margin = ,
-     * FlowScale = }` into `out`; false with `why` set when it is not that. The values are checked by
-     * `ValidateRiver` when the river is built.
+     * `River = { Points = { { x, z, Level = , HalfWidth = , Fall = , Below = }, ... }, Steps = , Margin = , FlowScale =
+     * }` into `out`; false with `why` set when it is not that.
      */
     [[nodiscard]] std::expected<SRiverDesc, std::string> ReadRiver(
       const LuaPlus::LuaObject& river
@@ -126,7 +126,7 @@ namespace moho
       return;
     }
     if (!SCFA_IsSimFixActive(EScfaSimFix::WaterBodies)) {
-      gpg::Logf("Water bodies: the map describes some, but this game has them off (sim_FixWaterBodies); sea only");
+      scfa::Logf("Water bodies: the map describes some, but this game has them off (sim_FixWaterBodies); sea only");
       return;
     }
 
@@ -263,16 +263,16 @@ namespace moho
     }
 
     for (const std::string& line : log) {
-      gpg::Warnf("Water bodies: %s", line.c_str());
+      scfa::Warnf("Water bodies: %s", line.c_str());
     }
     if (!mWaterBodies) {
-      gpg::Logf("Water bodies: none filled; sea only");
+      scfa::Logf("Water bodies: none filled; sea only");
       return;
     }
     for (std::size_t number = 1; number <= mWaterBodies->BodyCount(); ++number) {
       const SWaterBody& body = mWaterBodies->Body(static_cast<std::uint8_t>(number));
       if (const CWaterRiver* const river = mWaterBodies->River(static_cast<std::uint8_t>(number)); river != nullptr) {
-        gpg::Logf(
+        scfa::Logf(
           "Water bodies: %zu river at %g to %g, %zu falls (%u fall cells), %u cells in [%d, %d] x [%d, %d]",
           number,
           static_cast<double>(body.levelMax),
@@ -287,7 +287,7 @@ namespace moho
         );
         continue;
       }
-      gpg::Logf(
+      scfa::Logf(
         "Water bodies: %zu at %g, %u cells in [%d, %d] x [%d, %d]",
         number,
         static_cast<double>(body.elevation),

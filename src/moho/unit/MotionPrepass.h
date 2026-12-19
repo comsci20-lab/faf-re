@@ -15,7 +15,8 @@ namespace moho
   extern bool sim_MotionPrepassCheck;
 
   /**
-   * Engine addition (`sim_MotionPrepass`, 64-bit): parts of a unit's motion turn computed ahead on the sim workers.
+   * Added in our engine implementation (`sim_MotionPrepass`, 64-bit): parts of a unit's motion turn computed ahead on
+   * the sim workers.
    *
    * Units and props only move in the grid when the beat's coordinates advance, after the task stages, so during
    * stage A the grid gather of `CUnitMotion::ProcessSurfaceCollisionFromLastMove` reads the same data in every unit's
@@ -41,7 +42,7 @@ namespace moho
   [[nodiscard]] bool MOTION_TakeSurfaceHits(
     const CUnitMotion& motion,
     EEntityType flags,
-    const Wm3::Box3f& box,
-    gpg::core::FastVectorN<CollisionResult, 10>& out
+    const moho::math::Box3f& box,
+    scfa::core::FastVectorN<CollisionResult, 10>& out
   );
 } // namespace moho

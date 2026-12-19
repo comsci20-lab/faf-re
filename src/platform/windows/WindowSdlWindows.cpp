@@ -1,12 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #407): what the SDL3 window layer (src/platform/sdl/WindowSdl.cpp) needs
-// on Windows. The engine's own Win32 calls (GetKeyState, GetWindowRect, ClipCursor, the clipboard)
-// work on the SDL window's HWND as they did on wx's, so nothing is published here. Two messages
-// the retail window procedures handled are taken before SDL's: WM_SETCURSOR over the client area
-// (WD3DViewport::MSWWindowProc, 0x00430B90) and the system-menu items the engine adds
-// (WSupComFrame::MSWWindowProc, 0x008CDD40). The frame also hands the mouse wheel to the viewport
-// under the cursor, so SDL never moves its mouse focus off the viewport and sets its arrow.
+// Added in our engine implementation (issue #407): what the SDL3 window layer
+// (src/platform/sdl/WindowSdl.cpp) needs on Windows. The engine's own Win32 calls (GetKeyState,
+// GetWindowRect, ClipCursor, the clipboard) work on the SDL window's HWND as they did on wx's, so
+// nothing is published here. The frame also hands the mouse wheel to the viewport under the
+// cursor, so SDL never moves its mouse focus off the viewport and sets its arrow.
 
 #include "platform/sdl/WindowSdlPlatform.h"
 
@@ -60,9 +58,8 @@ namespace
   LRESULT CALLBACK
   SubclassProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR subclassId, DWORD_PTR referenceData);
 
-  // The SDL child window of ours (the viewport) at a screen point in `window`'s client area, or
-  // null. Only `window`'s own children are looked at, so another program's window in front (an
-  // overlay) doesn't hide the viewport.
+  // The SDL child window of ours (the viewport) at a screen point in `window`'s client area, or null. Only `window`'s
+  // own children are looked at, so another program's window in front (an overlay) doesn't hide the viewport.
   [[nodiscard]] HWND OwnChildAt(
     HWND const window,
     const POINT screenPoint
@@ -81,9 +78,8 @@ namespace
     return ::GetWindowSubclass(child, &SubclassProc, kSubclassId, &reference) != FALSE ? child : nullptr;
   }
 
-  // The child windows' class procedure. SDL reports a child's wheel itself and then calls this;
-  // DefWindowProc passed the wheel on to the frame, which SDL reported again for the frame,
-  // moving its mouse focus there: the arrow showed on every zoom step over the map.
+  // The child windows' class procedure. SDL reports a child's wheel itself and then calls this; DefWindowProc passed
+  // the wheel on to the frame, which SDL reported again for the frame.
   LRESULT CALLBACK ChildWindowProc(
     HWND const window,
     UINT const message,
@@ -158,8 +154,8 @@ namespace platform::window::sdl
     // The window library's full-screen frame stayed up when another program took the keyboard, and so does the
     // borderless frame: SDL minimises only a window in a display mode of its own (full screen below the display's
     // resolution, platform::window::SetFullscreenMode), which gives the desktop its mode back on Alt+Tab and takes
-    // the game's again on restore, as the binary's Direct3D 9 exclusive full screen did (issue #505). "0" kept such
-    // a window up with the display still in the game's mode, the desktop's windows partly off screen.
+    // the game's again on restore. "0" kept such a window up with the display still in the game's mode, the
+    // desktop's windows partly off screen.
     (void)SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "auto");
     // A borderless window is a plain popup (WS_POPUP), as the window library made the full-screen
     // frame (style 0x200800), not SDL's popup with caption bits that it hides itself (#418).
@@ -200,7 +196,7 @@ namespace platform::window::sdl
       return;
     }
     // The game's icon, the named resource IDI_WIN_FAICON (MohoResources.rc), as WSupComFrame's
-    // constructor (0x008CD8C0) put it on the main frame.
+    // constructor put it on the main frame.
     HINSTANCE const instance = ::GetModuleHandleW(nullptr);
     if (
       auto* const big = static_cast<HICON>(::LoadImageW(
@@ -264,6 +260,13 @@ namespace platform::window::sdl
     (void)down;
   }
 
+  void Buzz() {}
+
+  float ScreenMillimetres()
+  {
+    return 0.0f; // the touch host runs where the system half takes SDL's mouse from the fingers, not on Windows
+  }
+
   bool IsSystemShortcut(
     const int virtualKey,
     const unsigned int sdlModifiers
@@ -292,9 +295,8 @@ namespace platform::window::sdl
     return HwndOf(window);
   }
 
-  // A Win32 child window, as the 2.4.2 window library made the engine's child windows (the viewport), handed to SDL
-  // to report its input (SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER). No background brush, so
-  // nothing is painted under the renderer, and no class cursor, so WM_SETCURSOR decides.
+  // A Win32 child window, as the 2.4.2 window library made the engine's child windows (the viewport), handed to SDL to
+  // report its input (SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER).
   SDL_Window* CreateChild(
     SDL_Window* const parent,
     const int x,

@@ -6,10 +6,10 @@
 #include <cstdint>
 #include <type_traits>
 
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "legacy/containers/Vector.h"
 
-namespace gpg
+namespace scfa
 {
   class RType;
 }
@@ -27,17 +27,21 @@ namespace moho
 
   struct SBatchTextureData
   {
-    static gpg::RType* sType;
+    static scfa::RType* sType;
 
-    std::uint32_t mWidth = 0;                  // +0x00
-    std::uint32_t mHeight = 0;                 // +0x04
-    fa::vector<std::uint8_t> mDxt5Blocks = {}; // +0x08
+    std::uint32_t mWidth = 0;
+    std::uint32_t mHeight = 0;
+    fa::vector<std::uint8_t> mDxt5Blocks = {};
+    // Added in our engine implementation: straight RGBA rows, 4 bytes a texel, in place of the BC3 blocks; set only
+    // for the pictures the UI draws itself (moho/ui/UiArt.h), whose thin lines block compression smears.
+    fa::vector<std::uint8_t> mRgba = {};
+    // Added in our engine implementation: the size the UI lays an mRgba picture out at inside its border, when it is
+    // drawn finer than that (sharp at any UI scale); 0 when its own size is its layout size.
+    std::uint32_t mLayoutWidth = 0;
+    std::uint32_t mLayoutHeight = 0;
   };
 
   /**
-   * Address: 0x00447D00 (FUN_00447D00)
-   *
-   * What it does:
    * Builds one `SBatchTextureData` payload from DXT block rows, handling both
    * tightly-packed and caller-pitched sources.
    */
@@ -50,20 +54,9 @@ namespace moho
   );
 
   /**
-   * Address: 0x00447D90 (FUN_00447D90)
-   *
-   * What it does:
    * Copies one decoded block byte-range from a temporary mem-buffer into
    * `SBatchTextureData` owned storage.
    */
   [[nodiscard]] bool
-  CopyBatchTextureDataFromMemBuffer(SBatchTextureData& outData, const gpg::MemBuffer<char>& sourceBuffer);
-
-  SCFA_LAYOUT_ASSERT(offsetof(SBatchTextureData, mWidth) == 0x00, "SBatchTextureData::mWidth offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(SBatchTextureData, mHeight) == 0x04, "SBatchTextureData::mHeight offset must be 0x04");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SBatchTextureData, mDxt5Blocks) == 0x08,
-    "SBatchTextureData::mDxt5Blocks offset must be 0x08"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(SBatchTextureData) == 0x18, "SBatchTextureData size must be 0x18");
+  CopyBatchTextureDataFromMemBuffer(SBatchTextureData& outData, const scfa::MemBuffer<char>& sourceBuffer);
 } // namespace moho

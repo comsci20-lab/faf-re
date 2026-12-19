@@ -78,8 +78,7 @@ namespace scfa::editor
     }
     /**
      * The Effects workspace's stage: the effect's own view filling the current window (the map view's place), its
-     * controls along the top; drag turns round it, the wheel comes closer. While it is drawn (`SetStaged`), the small
-     * previews in this editor and the browser give way to it.
+     * controls along the top; drag turns round it, the wheel comes closer.
      */
     void DrawStage();
     void SetStaged(
@@ -120,8 +119,7 @@ namespace scfa::editor
     }
     /**
      * Save to mod project: each emitter of the effect that is a game file becomes a merge blueprint naming it (or a
-     * replacement when a merge can't say the change), a beam or trail the same; an emitter of the effect's own is
-     * written whole. The status line says what was written.
+     * replacement when a merge can't say the change), a beam or trail the same.
      */
     bool SaveToMod();
     /** The same for given emitters (test runs edit a copy); `paths` the game files they came from (';' between). */

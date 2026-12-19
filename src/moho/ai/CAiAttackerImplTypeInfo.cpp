@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include <cstddef>
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiAttackerImplTypeInfo.h"
 
 #include <cstdlib>
@@ -12,15 +12,12 @@
 #include "moho/ai/LAiAttackerImplTypeInfo.h"
 #include "moho/ai/IAiAttacker.h"
 #include "moho/script/CScriptObject.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00BF8310 (FUN_00BF8310, atexit destructor of the CAiAttackerImplTypeInfo object)
-   */
   [[nodiscard]] CAiAttackerImplTypeInfo* AcquireCAiAttackerImplTypeInfo()
   {
     static CAiAttackerImplTypeInfo sInstance;
@@ -40,62 +37,44 @@ namespace
 } // namespace
 
 /**
- * Address: 0x005D5DE0 (FUN_005D5DE0, Moho::CAiAttackerImplTypeInfo::CAiAttackerImplTypeInfo)
- *
- * What it does:
  * Preregisters `CAiAttackerImpl` RTTI so the reflection table resolves to the
- * recovered helper.
+ * helper.
  */
 CAiAttackerImplTypeInfo::CAiAttackerImplTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(CAiAttackerImpl), this);
+  scfa::PreRegisterRType(typeid(CAiAttackerImpl), this);
 }
 
-/**
- * Address: 0x005D5E80 (FUN_005D5E80, scalar deleting thunk)
- */
 CAiAttackerImplTypeInfo::~CAiAttackerImplTypeInfo() = default;
 
-/**
- * Address: 0x005D5E70 (FUN_005D5E70, Moho::CAiAttackerImplTypeInfo::GetName)
- */
 const char* CAiAttackerImplTypeInfo::GetName() const
 {
   return "CAiAttackerImpl";
 }
 
-/**
- * Address: 0x005DE970 (FUN_005DE970, Moho::CAiAttackerImplTypeInfo::AddBase_IAiAttacker)
- */
 void CAiAttackerImplTypeInfo::AddBase_IAiAttacker(
-  gpg::RType* const typeInfo
+  scfa::RType* const typeInfo
 )
 {
-  gpg::AddBaseIfPresent(typeInfo, gpg::RTypeOf<IAiAttacker>(), 0x00);
+  scfa::AddBaseIfPresent(typeInfo, scfa::RTypeOf<IAiAttacker>(), 0x00);
 }
 
 /**
- * Address: 0x005DE9D0 (FUN_005DE9D0, Moho::CAiAttackerImplTypeInfo::AddBase_CScriptObject)
- *
- * Offset 0x0C: CScriptObject is the second base, after IAiAttacker at 0.
+ * CScriptObject is the second base, after IAiAttacker.
  */
 void CAiAttackerImplTypeInfo::AddBase_CScriptObject(
-  gpg::RType* const typeInfo
+  scfa::RType* const typeInfo
 )
 {
-  gpg::AddBaseIfPresent(
-    typeInfo, gpg::RTypeOf<CScriptObject>(), gpg::BaseSubobjectOffset<CAiAttackerImpl, CScriptObject>()
+  scfa::AddBaseIfPresent(
+    typeInfo, scfa::RTypeOf<CScriptObject>(), scfa::BaseSubobjectOffset<CAiAttackerImpl, CScriptObject>()
   );
 }
 
-/**
- * Address: 0x005D5E40 (FUN_005D5E40, Moho::CAiAttackerImplTypeInfo::Init)
- */
 void CAiAttackerImplTypeInfo::Init()
 {
-  SCFA_LAYOUT_ASSERT(sizeof(moho::CAiAttackerImpl) == 0xA4, "moho::CAiAttackerImpl is 0xA4 bytes on x86");
   size_ = sizeof(moho::CAiAttackerImpl);
-  gpg::RType::Init();
+  scfa::RType::Init();
 
   AddBase_IAiAttacker(this);
   AddBase_CScriptObject(this);
@@ -104,9 +83,6 @@ void CAiAttackerImplTypeInfo::Init()
 }
 
 /**
- * Address: 0x00BCE810 (FUN_00BCE810, register_CAiAttackerImplTypeInfo)
- *
- * What it does:
  * Registers `CAiAttackerImpl` type-info object and installs process-exit
  * cleanup.
  */
@@ -116,8 +92,8 @@ void moho::register_CAiAttackerImplTypeInfo()
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CAiAttackerImplTypeInfo_5671da,
   moho::register_CAiAttackerImplTypeInfo
 )

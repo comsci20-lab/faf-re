@@ -21,16 +21,13 @@ namespace moho::water
   [[nodiscard]] bool TerrainWaterLevelsAdditionsDisabled();
 
   // True while the effect loader should patch terrain.fx: the map being drawn has water bodies (and
-  // ren_TerrainWaterLevels is on). A map without bodies keeps the shipped effect text, so its frames are the shipped
-  // ones.
+  // ren_TerrainWaterLevels is on).
   [[nodiscard]] bool TerrainWaterLevelsWanted();
 
   // Each frame, before anything is drawn: when what the effect should be (patched or not, TerrainWaterLevelsWanted) has
-  // changed since it was built, rebuilds terrain.fx. True when it did; the caller makes the terrain renderers again, as
-  // after the light live switch (they set their variables once).
+  // changed since it was built, rebuilds terrain.fx.
   bool ApplyTerrainWaterLevelsLive();
 
-  // Binds UtilityTextureC of the terrain effect (called where the shipped code bound the water map) and sets
-  // scfaWaterLevelParams.
+  // Binds UtilityTextureC of the terrain effect and sets scfaWaterLevelParams.
   void BindTerrainWaterMap(IWldTerrainRes& terrainRes, ShaderVar& utilityTextureC);
 } // namespace moho::water

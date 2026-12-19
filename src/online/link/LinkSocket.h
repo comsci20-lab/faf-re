@@ -5,7 +5,7 @@
 #include "platform/PlatformDefines.h"
 
 // Thin BSD-socket wrapper for the in-game launcher's link and replay relay
-// (Winsock on Windows, POSIX elsewhere). Engine addition, not recovered code.
+// (Winsock on Windows, POSIX elsewhere). Added in our engine implementation.
 
 #include <cstdint>
 #include <string>
@@ -213,8 +213,7 @@ namespace scfa::online::link
 
   /**
    * Waits up to `ms` for `s` to have data, or a connection to accept: 1 when it has, 0 after the wait, -1 on an error
-   * (the socket closed). A thread that must stop waits in these slices: closing a socket from another thread wakes a
-   * blocked accept or recv on Windows, but not on Linux or macOS.
+   * (the socket closed).
    */
   inline int WaitReadable(
     const SocketHandle s,

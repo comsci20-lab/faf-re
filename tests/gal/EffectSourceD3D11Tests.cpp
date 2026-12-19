@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/gal/backends/d3d11/EffectSourceD3D11.h: the override layer every effect passes through before
+// scfa/gal/backends/d3d11/EffectSourceD3D11.h: the override layer every effect passes through before
 // the Direct3D 11, 12 and Vulkan backends see it. Inputs are written as the effect preprocessor
 // leaves the game's effects with d3d10states.compat (technique -> technique10, ps_2_0 -> ps_4_0);
 // the D3D9 passes are modelled on range.fx's Cast technique and water2.fx's alpha test. The output
@@ -17,12 +17,12 @@
 #include <string>
 #include <vector>
 
-#include "gpg/gal/backends/d3d11/EffectSourceD3D11.h"
-#include "gpg/gal/effects/EffectDescription.h"
+#include "scfa/gal/backends/d3d11/EffectSourceD3D11.h"
+#include "scfa/gal/effects/EffectDescription.h"
 
-using gpg::gal::d3d11::TranslatedEffectSource;
-using gpg::gal::d3d11::TranslateEffectSource;
-using namespace gpg::gal::effects;
+using scfa::gal::d3d11::TranslatedEffectSource;
+using scfa::gal::d3d11::TranslateEffectSource;
+using namespace scfa::gal::effects;
 
 namespace
 {
@@ -508,15 +508,15 @@ technique10 TBlurHorizontal { pass P0 { VertexShader = compile vs_4_0 FixedFuncB
   EXPECT_EQ(viewport->columns, 4U);
 
   // D3D12 and Vulkan translate for shader model 4.1, with either scan (ren_EffectFastScan).
-  const bool fast = gpg::gal::d3d11::gEffectFastScan;
+  const bool fast = scfa::gal::d3d11::gEffectFastScan;
   for (const bool scan : {true, false}) {
-    gpg::gal::d3d11::gEffectFastScan = scan;
+    scfa::gal::d3d11::gEffectFastScan = scan;
     const TranslatedEffectSource modern = TranslateEffectSource(preprocessed, true, {});
     EXPECT_TRUE(Contains(modern.source, "VS_OUT scfa_out = scfa_D3D10CentredFixedFuncVS(In);")) << scan;
     EXPECT_TRUE(Contains(modern.source, "VS_OUT scfa_out = scfa_D3D10CentredFixedFuncBloomVS(In);")) << scan;
     EXPECT_FALSE(HasNote(modern, "D3D9 fixed-function FixedFuncVS emulated for pre-transformed vertices")) << scan;
   }
-  gpg::gal::d3d11::gEffectFastScan = fast;
+  scfa::gal::d3d11::gEffectFastScan = fast;
 }
 
 TEST(
@@ -586,17 +586,17 @@ TEST(
 )
 {
   // ren_EffectFastScan replaced std::regex scans; SCFA_FX_SCAN_VERIFY compares the two at run time.
-  const bool fast = gpg::gal::d3d11::gEffectFastScan;
+  const bool fast = scfa::gal::d3d11::gEffectFastScan;
   const char* const original = "technique Link { pass P0 { AlphaTestEnable = true; AlphaFunc = Less; AlphaRef = 3; } }";
   for (const char* const source : {kCast, kMixed}) {
-    gpg::gal::d3d11::gEffectFastScan = true;
+    scfa::gal::d3d11::gEffectFastScan = true;
     const TranslatedEffectSource scanned = TranslateEffectSource(source, true, original);
-    gpg::gal::d3d11::gEffectFastScan = false;
+    scfa::gal::d3d11::gEffectFastScan = false;
     const TranslatedEffectSource matched = TranslateEffectSource(source, true, original);
     EXPECT_EQ(scanned.source, matched.source);
     EXPECT_EQ(scanned.notes, matched.notes);
   }
-  gpg::gal::d3d11::gEffectFastScan = fast;
+  scfa::gal::d3d11::gEffectFastScan = fast;
 
   // With the alpha test, Link's first pass goes through both wrappers.
   const TranslatedEffectSource tested = TranslateEffectSource(kMixed, false, original);

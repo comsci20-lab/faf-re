@@ -1,11 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
-// Engine addition (in-game launcher): FAF's chat, as FAF's clients speak it (FAForeverRustClient irc.rs, the Java
-// client's KittehChatService): IRC over a WebSocket to chat.faforever.com with the binary.ircv3.net subprotocol, one
-// IRC line per binary frame without its CRLF. Signed in with SASL PLAIN, the password "token:<token>" from FAF's user
-// service (GET <user service>/irc/ergochat/token with the player's FAF sign-in). Joins its channels (#aeolus and the
-// ones asked for), reads each one's recent history (draft/chathistory), and keeps the lines per channel.
+// Added in our engine implementation (in-game launcher): FAF's chat, one IRC line per binary frame without its CRLF.
+// Signed in with SASL PLAIN, the password "token:<token>" from FAF's user service (GET <user
+// service>/irc/ergochat/token with the player's FAF sign-in). Joins its channels (#aeolus and the ones asked for),
+// reads each one's recent history (draft/chathistory), and keeps the lines per channel.
 #include <atomic>
 #include <cstddef>
 #include <deque>

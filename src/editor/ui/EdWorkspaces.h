@@ -47,8 +47,7 @@ namespace scfa::editor
   [[nodiscard]] std::string PanelId(std::string_view panel);
   /**
    * The window a panel is in a workspace: the first (Terrain) keeps the panel's own name, so layouts saved before
-   * workspaces stay; the others add the workspace's key to its id ("Tools###Tools@objects"), so each has its own
-   * window with its own place in its own layout, and the title stays the panel's.
+   * workspaces stay; the others add the workspace's key to its id ("Tools###Tools@objects").
    */
   [[nodiscard]] std::string PanelWindowName(std::string_view panel, int workspace);
   /**

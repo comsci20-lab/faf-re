@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/task/CCommandTask.h"
 
@@ -19,87 +19,48 @@ namespace moho
   public:
     SCFA_TYPE_POOLED(
       CUnitCallAirStagingPlatform
-    ) // engine addition (sim_TypePools): its own dense pool
+    ) // Added in our engine implementation (sim_TypePools): its own dense pool
 
-    static gpg::RType* sType;
+    static scfa::RType* sType;
 
     CUnitCallAirStagingPlatform() = default;
 
     /**
-     * Address: 0x006018E0 (FUN_006018E0, ??0CUnitCallAirStagingPlatform@Moho@@QAE@@Z)
-     *
-     * What it does:
-     * Initializes an air-staging-call task using parent dispatch context,
-     * binds the platform weak-pointer lane, clears completion state, and sets
-     * unit-state bits required by the call-lane.
+     * Initializes an air-staging-call task using parent dispatch context, binds the platform weak-pointer lane, clears
+     * completion state, and sets unit-state bits required by the call-lane.
      */
     CUnitCallAirStagingPlatform(CCommandTask* parentTask, Unit* platformUnit);
 
     /**
-     * Address: 0x00601950 (FUN_00601950, ??1CUnitCallAirStagingPlatform@Moho@@QAE@@Z)
-     *
-     * IDA signature:
-     * void __thiscall Moho::CUnitCallAirStagingPlatform::~CUnitCallAirStagingPlatform(
-     *     Moho::CUnitCallAirStagingPlatform *this);
-     *
-     * What it does:
-     * Tears down one air-staging call task. Clears the four owner-unit state
-     * lanes the task owns (ForceSpeedThrough, LandingOnPlatform,
-     * TransportLoading, WaitingForTransport); if the attach handshake did not
-     * complete (`!mDone`), restores the owner's `UnitMotion::mHeight` to
-     * positive infinity and asks the still-living platform's transport
-     * interface to drop the unit's pickup reservation; finalises the dispatch
-     * result lane (1 on success, 2 on cancellation); unlinks the platform
-     * weak-pointer slot from the platform Unit's intrusive weak-link chain;
-     * then chains into the embedded `CCommandTask` destructor for the base
-     * teardown.
+     * Tears down one air-staging call task. Clears the four owner-unit state lanes the task owns (ForceSpeedThrough,
+     * LandingOnPlatform, TransportLoading, WaitingForTransport); if the attach handshake did not complete (`!mDone`).
      */
     ~CUnitCallAirStagingPlatform() override;
 
     /**
-     * Address: 0x00603DF0 (FUN_00603DF0)
-     *
-     * What it does:
      * Loads base command-task state plus air-staging platform weak pointer and
      * completion flag from archive data.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive, int version, const gpg::RRef& ownerRef);
+    void MemberDeserialize(scfa::ReadArchive* archive, int version, const scfa::RRef& ownerRef);
 
     /**
-     * Address: 0x00603E80 (FUN_00603E80)
-     *
-     * What it does:
      * Saves base command-task state plus air-staging platform weak pointer and
      * completion flag into archive data.
      */
-    void MemberSerialize(gpg::WriteArchive* archive, int version, const gpg::RRef& ownerRef) const;
+    void MemberSerialize(scfa::WriteArchive* archive, int version, const scfa::RRef& ownerRef) const;
 
     /**
-     * Address: 0x00601E00 (FUN_00601E00, Moho::CUnitCallAirStagingPlatform::TaskTick)
-     *
-     * What it does:
      * Runs the air-staging call state machine: validates unit/platform state,
      * steers to pickup/attach goals, and finalizes attach completion flags.
      */
     int Execute() override;
 
   public:
-    WeakPtr<Unit> mPlatform;    // 0x30
-    bool mDone;                 // 0x38
-    std::uint8_t mPadding39[3]; // 0x39
+    WeakPtr<Unit> mPlatform;
+    bool mDone;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(CUnitCallAirStagingPlatform) == 0x3C, "CUnitCallAirStagingPlatform size must be 0x3C");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitCallAirStagingPlatform, mPlatform) == 0x30,
-    "CUnitCallAirStagingPlatform::mPlatform offset must be 0x30"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitCallAirStagingPlatform, mDone) == 0x38,
-    "CUnitCallAirStagingPlatform::mDone offset must be 0x38"
-  );
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
-} // namespace gpg
+} // namespace scfa

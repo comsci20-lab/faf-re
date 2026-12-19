@@ -19,8 +19,9 @@ namespace moho
   struct SWldSessionInfo;
 } // namespace moho
 
-// Engine addition, server mode: the world session's loading steps that the sim needs, for what runs
-// a sim with no world session: headless, and the dedicated server (plan WP1.2).
+// Added in our engine implementation, server mode: the world session's loading steps that the sim
+// needs, for what runs a sim with no world session: headless, and the dedicated server (plan
+// WP1.2).
 
 namespace scfa::headless
 {

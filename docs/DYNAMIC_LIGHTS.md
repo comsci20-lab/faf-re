@@ -46,7 +46,7 @@ src/moho/render/lights/
   LightBinding.*        owns the textures, binds them and the field to mesh, terrain and water2
   LightEffectPatch.*    the text patches of mesh.fx, terrain.fx and water2.fx
   LightCensus.*, LightDebugView.*   diagnostics
-src/gpg/gal/DynLightPass.h          the flag the effect runtime reads to drop the light pass of a technique
+src/scfa/gal/DynLightPass.h          the flag the effect runtime reads to drop the light pass of a technique
 src/moho/render/RenderFeatures.*    the registry that makes the Options > Video entry (docs/RENDERER_BACKENDS.md)
 data/scfa/lua/dynlights/light.lua   the Lua API
 ```
@@ -77,7 +77,7 @@ Off / Low / Medium / High / Ultra = `ren_DynLights` 0..4 (importance classes by 
 - **mesh.fx:** the view distance goes into an unused interpolator of the lit techniques' vertex shaders, 19 single-pass techniques get `pass PDynLight` (additive, same vertex shader), the world position is `dynLightCamera - viewDir * distance`.
 - **terrain.fx:** 33 composite techniques get a last pass; `CalculateLighting` adds the lights to the sun term, so decals and splats are lit. The terrain's shadow-map reads are multiplied by the field's sun visibility (`DynFieldSun`).
 - **water2.fx:** `ScfaWaterLights` adds glints and the scattered light of the field to the water, and the sun reflection is cut by the field's sun visibility.
-- **Pass control:** the techniques carry `int dynLightPasses = 1;`; `ProgramEffectTechnique::BeginTechnique` (Direct3D 12, Vulkan) drops that pass from the count while `gpg::gal::gDynLightPassActive` is false (no light this frame, or Off). Direct3D 11 draws it always (an empty field adds nothing).
+- **Pass control:** the techniques carry `int dynLightPasses = 1;`; `ProgramEffectTechnique::BeginTechnique` (Direct3D 12, Vulkan) drops that pass from the count while `scfa::gal::gDynLightPassActive` is false (no light this frame, or Off). Direct3D 11 draws it always (an empty field adds nothing).
 - **Order of the patches on water2.fx:** the light patch first, then the wave simulation, then the water filter (Water Quality). Their anchors do not overlap (`tests/lights/LightEffectPatchTests.cpp` checks lights then filter on the stock file; the log line of each patch says whether it applied). The cache name carries one tag per patch applied (`.waterl1`, `.watersim1`, `.waterq1`) and the lit mesh and terrain effects `.dynlights3`, so every combination compiles to its own cached effect.
 - **Fallbacks:** if the lit effect does not compile it is built again without the sun-shadow reads of the terrain's PBR shaders (Direct3D 11's 16 samplers: it never tries them), then without the light pass. The shipped effect is always the last resort.
 - **Tessellated terrain** (`ren_TerrainTessellation`, Direct3D 12 and Vulkan): the tessellated twins of the terrain techniques are appended to the lit text and carry no light pass of their own. The combination compiles and loads (checked on Direct3D 12: `tessellated techniques loaded` and the three patched effects in one log), but the ground drawn by a twin is expected to miss the lights; a frame was not compared. Treat the two options as not meant to be used together until that is looked at.

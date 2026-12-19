@@ -11,7 +11,7 @@
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/ai/CAimManipulator.h"
 #include "moho/ai/CAiAttackerImpl.h"
 #include "moho/ai/CAiBrain.h"
@@ -45,8 +45,8 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/core/UnitWeapon.h"
 #include "moho/unit/core/UserUnit.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
 
@@ -54,347 +54,336 @@ namespace
 {
 
   /**
-   * Address: 0x004CA110 (FUN_004CA110, CScriptEvent startup type-info pre-registration)
-   * Address: 0x00BF0B20 (FUN_00BF0B20, atexit destructor of the CScriptEventTypeInfo object)
-   *
-   * What it does:
    * Materializes the startup `CScriptEventTypeInfo` object and pre-registers
    * reflected metadata for `typeid(CScriptEvent)`.
    */
-  [[nodiscard]] gpg::RType* PreRegisterCScriptEventTypeInfo()
+  [[nodiscard]] scfa::RType* PreRegisterCScriptEventTypeInfo()
   {
     static moho::CScriptEventTypeInfo sInstance;
-    gpg::PreRegisterRType(typeid(CScriptEvent), &sInstance);
+    scfa::PreRegisterRType(typeid(CScriptEvent), &sInstance);
     return &sInstance;
   }
 
-  gpg::RType* CachedCBoneEntityManipulatorType()
+  scfa::RType* CachedCBoneEntityManipulatorType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CBoneEntityManipulator");
+      cached = scfa::REF_FindTypeNamed("CBoneEntityManipulator");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CBoneEntityManipulator");
+      cached = scfa::REF_FindTypeNamed("Moho::CBoneEntityManipulator");
     }
     return cached;
   }
 
-  gpg::RType* CachedCBuilderArmManipulatorType()
+  scfa::RType* CachedCBuilderArmManipulatorType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CBuilderArmManipulator");
+      cached = scfa::REF_FindTypeNamed("CBuilderArmManipulator");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CBuilderArmManipulator");
+      cached = scfa::REF_FindTypeNamed("Moho::CBuilderArmManipulator");
     }
     return cached;
   }
 
-  gpg::RType* CachedCSlaveManipulatorType()
+  scfa::RType* CachedCSlaveManipulatorType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CSlaveManipulator");
+      cached = scfa::REF_FindTypeNamed("CSlaveManipulator");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CSlaveManipulator");
+      cached = scfa::REF_FindTypeNamed("Moho::CSlaveManipulator");
     }
     return cached;
   }
 
-  gpg::RType* CachedCThrustManipulatorType()
+  scfa::RType* CachedCThrustManipulatorType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CThrustManipulator");
+      cached = scfa::REF_FindTypeNamed("CThrustManipulator");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CThrustManipulator");
+      cached = scfa::REF_FindTypeNamed("Moho::CThrustManipulator");
     }
     return cached;
   }
 
-  gpg::RType* CachedCSlideManipulatorType()
+  scfa::RType* CachedCSlideManipulatorType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CSlideManipulator");
+      cached = scfa::REF_FindTypeNamed("CSlideManipulator");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CSlideManipulator");
+      cached = scfa::REF_FindTypeNamed("Moho::CSlideManipulator");
     }
     return cached;
   }
 
-  gpg::RType* CachedCUnitCommandType()
+  scfa::RType* CachedCUnitCommandType()
   {
     return CUnitCommand::StaticGetClass();
   }
 
-  gpg::RType* CachedCDamageType()
+  scfa::RType* CachedCDamageType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CDamage");
+      cached = scfa::REF_FindTypeNamed("CDamage");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CDamage");
+      cached = scfa::REF_FindTypeNamed("Moho::CDamage");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiBorderType()
+  scfa::RType* CachedCMauiBorderType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiBorder");
+      cached = scfa::REF_FindTypeNamed("CMauiBorder");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiBorder");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiBorder");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiMeshType()
+  scfa::RType* CachedCMauiMeshType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiMesh");
+      cached = scfa::REF_FindTypeNamed("CMauiMesh");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiMesh");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiMesh");
     }
     return cached;
   }
 
-  gpg::RType* CachedCDiscoveryServiceType()
+  scfa::RType* CachedCDiscoveryServiceType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CDiscoveryService");
+      cached = scfa::REF_FindTypeNamed("CDiscoveryService");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CDiscoveryService");
+      cached = scfa::REF_FindTypeNamed("Moho::CDiscoveryService");
     }
     return cached;
   }
 
-  gpg::RType* CachedCollisionBeamEntityType()
+  scfa::RType* CachedCollisionBeamEntityType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CollisionBeamEntity");
+      cached = scfa::REF_FindTypeNamed("CollisionBeamEntity");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CollisionBeamEntity");
+      cached = scfa::REF_FindTypeNamed("Moho::CollisionBeamEntity");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMatchLobbyType()
+  scfa::RType* CachedCMatchLobbyType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CLobby");
+      cached = scfa::REF_FindTypeNamed("CLobby");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CLobby");
+      cached = scfa::REF_FindTypeNamed("Moho::CLobby");
     }
     return cached;
   }
 
-  gpg::RType* CachedCUIWorldViewType()
+  scfa::RType* CachedCUIWorldViewType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CUIWorldView");
+      cached = scfa::REF_FindTypeNamed("CUIWorldView");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CUIWorldView");
+      cached = scfa::REF_FindTypeNamed("Moho::CUIWorldView");
     }
     return cached;
   }
 
-  gpg::RType* CachedCUIWorldMeshType()
+  scfa::RType* CachedCUIWorldMeshType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CUIWorldMesh");
+      cached = scfa::REF_FindTypeNamed("CUIWorldMesh");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CUIWorldMesh");
+      cached = scfa::REF_FindTypeNamed("Moho::CUIWorldMesh");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiHistogramType()
+  scfa::RType* CachedCMauiHistogramType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiHistogram");
+      cached = scfa::REF_FindTypeNamed("CMauiHistogram");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiHistogram");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiHistogram");
     }
     return cached;
   }
 
-  gpg::RType* CachedCUIMapPreviewType()
+  scfa::RType* CachedCUIMapPreviewType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CUIMapPreview");
+      cached = scfa::REF_FindTypeNamed("CUIMapPreview");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CUIMapPreview");
+      cached = scfa::REF_FindTypeNamed("Moho::CUIMapPreview");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiCursorType()
+  scfa::RType* CachedCMauiCursorType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiCursor");
+      cached = scfa::REF_FindTypeNamed("CMauiCursor");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiCursor");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiCursor");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiItemListType()
+  scfa::RType* CachedCMauiItemListType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiItemList");
+      cached = scfa::REF_FindTypeNamed("CMauiItemList");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiItemList");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiItemList");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiMovieType()
+  scfa::RType* CachedCMauiMovieType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiMovie");
+      cached = scfa::REF_FindTypeNamed("CMauiMovie");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiMovie");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiMovie");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiScrollbarType()
+  scfa::RType* CachedCMauiScrollbarType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiScrollbar");
+      cached = scfa::REF_FindTypeNamed("CMauiScrollbar");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiScrollbar");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiScrollbar");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiTextType()
+  scfa::RType* CachedCMauiTextType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiText");
+      cached = scfa::REF_FindTypeNamed("CMauiText");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiText");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiText");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiControlType()
+  scfa::RType* CachedCMauiControlType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiControl");
+      cached = scfa::REF_FindTypeNamed("CMauiControl");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiControl");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiControl");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiEditType()
+  scfa::RType* CachedCMauiEditType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiEdit");
+      cached = scfa::REF_FindTypeNamed("CMauiEdit");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiEdit");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiEdit");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiBitmapType()
+  scfa::RType* CachedCMauiBitmapType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiBitmap");
+      cached = scfa::REF_FindTypeNamed("CMauiBitmap");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiBitmap");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiBitmap");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiFrameType()
+  scfa::RType* CachedCMauiFrameType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiFrame");
+      cached = scfa::REF_FindTypeNamed("CMauiFrame");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiFrame");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiFrame");
     }
     return cached;
   }
 
-  gpg::RType* CachedCMauiLuaDraggerType()
+  scfa::RType* CachedCMauiLuaDraggerType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("CMauiLuaDragger");
+      cached = scfa::REF_FindTypeNamed("CMauiLuaDragger");
     }
     if (!cached) {
-      cached = gpg::REF_FindTypeNamed("Moho::CMauiLuaDragger");
+      cached = scfa::REF_FindTypeNamed("Moho::CMauiLuaDragger");
     }
     return cached;
   }
 
-  constexpr const char* kExpectedGameObjectError = "Expected a game object. (Did you call with '.' instead of ':'?)";
-  constexpr const char* kDestroyedGameObjectError = "Game object has been destroyed";
+  constexpr const char* kExpectedGameObjectError = "A game object is required. (Did you use '.' where ':' belongs?)";
+  constexpr const char* kDestroyedGameObjectError = "Game object has been discarded";
   constexpr const char* kIncorrectGameObjectTypeError =
-    "Incorrect type of game object.  (Did you call with '.' instead of ':'?)";
+    "Wrong type of game object.  (Did you call it using '.' instead of ':'?)";
 
-  /**
-   * Address: 0x004CB570 (FUN_004CB570, CScriptEventTypeInfo::newRefFunc_)
-   */
   [[nodiscard]]
-  gpg::RRef CreateScriptEventRefOwned()
+  scfa::RRef CreateScriptEventRefOwned()
   {
-    gpg::RRef out{};
-    // Binary: `operator new(0x44)`, which is sizeof(CScriptEvent) on x86.
+    scfa::RRef out{};
     auto* const event = static_cast<CScriptEvent*>(::operator new(sizeof(CScriptEvent)));
     new (event) CScriptEvent();
-    out = gpg::MakeRRef<moho::CScriptEvent>(event);
+    out = scfa::MakeRRef<moho::CScriptEvent>(event);
     return out;
   }
 
-  /**
-   * Address: 0x004CB5E0 (FUN_004CB5E0, CScriptEventTypeInfo::deleteFunc_)
-   */
   void DeleteScriptEventOwned(
     void* object
   )
@@ -402,11 +391,8 @@ namespace
     delete static_cast<CScriptEvent*>(object);
   }
 
-  /**
-   * Address: 0x004CB600 (FUN_004CB600, CScriptEventTypeInfo::ctorRefFunc_)
-   */
   [[nodiscard]]
-  gpg::RRef ConstructScriptEventRefInPlace(
+  scfa::RRef ConstructScriptEventRefInPlace(
     void* objectStorage
   )
   {
@@ -414,14 +400,11 @@ namespace
     if (event) {
       new (event) CScriptEvent();
     }
-    gpg::RRef out{};
-    out = gpg::MakeRRef<moho::CScriptEvent>(event);
+    scfa::RRef out{};
+    out = scfa::MakeRRef<moho::CScriptEvent>(event);
     return out;
   }
 
-  /**
-   * Address: 0x004CB670 (FUN_004CB670, CScriptEventTypeInfo::dtrFunc_)
-   */
   void DestroyScriptEventInPlace(
     void* object
   )
@@ -433,13 +416,10 @@ namespace
   }
 
   /**
-   * Address: 0x004CB440 (FUN_004CB440, CScriptEventTypeInfo callback assignment A)
-   *
-   * What it does:
    * Assigns `newRefFunc_` and `ctorRefFunc_` callback lanes on one RType.
    */
-  gpg::RType* ConfigureScriptEventRefCreateCallbacks(
-    gpg::RType* const typeInfo
+  scfa::RType* ConfigureScriptEventRefCreateCallbacks(
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->newRefFunc_ = &CreateScriptEventRefOwned;
@@ -448,13 +428,10 @@ namespace
   }
 
   /**
-   * Address: 0x004CB450 (FUN_004CB450, CScriptEventTypeInfo callback assignment B)
-   *
-   * What it does:
    * Assigns `deleteFunc_` and `dtrFunc_` callback lanes on one RType.
    */
-  gpg::RType* ConfigureScriptEventRefDestroyCallbacks(
-    gpg::RType* const typeInfo
+  scfa::RType* ConfigureScriptEventRefDestroyCallbacks(
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->deleteFunc_ = &DeleteScriptEventOwned;
@@ -463,13 +440,10 @@ namespace
   }
 
   /**
-   * Address: 0x004CB050 (FUN_004CB050, CScriptEventTypeInfo callback assignment aggregate)
-   *
-   * What it does:
    * Assigns all reflection object-lifecycle callback lanes on one RType.
    */
-  gpg::RType* ConfigureScriptEventRefCallbacks(
-    gpg::RType* const typeInfo
+  scfa::RType* ConfigureScriptEventRefCallbacks(
+    scfa::RType* const typeInfo
   )
   {
     (void)ConfigureScriptEventRefCreateCallbacks(typeInfo);
@@ -481,17 +455,11 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CScriptEvent::sType = nullptr;
+  scfa::RType* CScriptEvent::sType = nullptr;
 }
 
-/**
- * Address: 0x004C9420 (FUN_004C9420, ??0CScriptEvent@Moho@@QAE@@Z)
- */
 CScriptEvent::CScriptEvent() {}
 
-/**
- * Address: 0x006D30F0 (FUN_006D30F0, ??0CScriptEvent@Moho@@QAE@@Z_0)
- */
 CScriptEvent::CScriptEvent(
   const LuaPlus::LuaObject& scriptFactory
 )
@@ -499,83 +467,62 @@ CScriptEvent::CScriptEvent(
   , CScriptObject(scriptFactory, LuaPlus::LuaObject{}, LuaPlus::LuaObject{}, LuaPlus::LuaObject{})
 {}
 
-/**
- * Address: 0x004C94C0 (FUN_004C94C0, ??1CScriptEvent@Moho@@UAE@XZ)
- */
 CScriptEvent::~CScriptEvent() {}
 
-/**
- * Address: 0x004C93E0 (FUN_004C93E0, ?GetClass@CScriptEvent@Moho@@UBEPAVRType@gpg@@XZ)
- */
-gpg::RType* CScriptEvent::GetClass() const
+scfa::RType* CScriptEvent::GetClass() const
 {
-  return gpg::RTypeOf<CScriptEvent>();
+  return scfa::RTypeOf<CScriptEvent>();
 }
 
 /**
- * Address: 0x004C93C0 (FUN_004C93C0, Moho::CScriptEvent::StaticGetClass)
- *
- * What it does:
  * Lazily resolves the distinct event descriptor rather than its script-object base.
  */
-gpg::RType* CScriptEvent::StaticGetClass()
+scfa::RType* CScriptEvent::StaticGetClass()
 {
-  return gpg::RTypeOf<CScriptEvent>();
+  return scfa::RTypeOf<CScriptEvent>();
 }
 
-/**
- * Address: 0x004C9400 (FUN_004C9400, ?GetDerivedObjectRef@CScriptEvent@Moho@@UAE?AVRRef@gpg@@XZ)
- */
-gpg::RRef CScriptEvent::GetDerivedObjectRef()
+scfa::RRef CScriptEvent::GetDerivedObjectRef()
 {
-  gpg::RRef out{};
-  out = gpg::MakeRRef<moho::CScriptEvent>(this);
+  scfa::RRef out{};
+  out = scfa::MakeRRef<moho::CScriptEvent>(this);
   return out;
 }
 
-/**
- * Address: 0x004CB820 (FUN_004CB820, Moho::CScriptEvent::MemberDeserialize)
- */
 void CScriptEvent::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
-  gpg::RRef ownerRef{};
+  scfa::RRef ownerRef{};
 
-  gpg::RType* const taskEventType = gpg::RTypeOf<CTaskEvent>();
+  scfa::RType* const taskEventType = scfa::RTypeOf<CTaskEvent>();
   archive->Read(taskEventType, static_cast<CTaskEvent*>(this), ownerRef);
 
-  gpg::RType* scriptObjectType = CScriptObject::sType;
+  scfa::RType* scriptObjectType = CScriptObject::sType;
   if (!scriptObjectType) {
-    scriptObjectType = gpg::LookupRType(typeid(CScriptObject));
+    scriptObjectType = scfa::LookupRType(typeid(CScriptObject));
     CScriptObject::sType = scriptObjectType;
   }
   archive->Read(scriptObjectType, static_cast<CScriptObject*>(this), ownerRef);
 }
 
-/**
- * Address: 0x004CB8A0 (FUN_004CB8A0, Moho::CScriptEvent::MemberSerialize)
- */
 void CScriptEvent::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
-  gpg::RRef ownerRef{};
+  scfa::RRef ownerRef{};
 
-  gpg::RType* const taskEventType = gpg::RTypeOf<CTaskEvent>();
+  scfa::RType* const taskEventType = scfa::RTypeOf<CTaskEvent>();
   archive->Write(taskEventType, static_cast<const CTaskEvent*>(this), ownerRef);
 
-  gpg::RType* scriptObjectType = CScriptObject::sType;
+  scfa::RType* scriptObjectType = CScriptObject::sType;
   if (!scriptObjectType) {
-    scriptObjectType = gpg::LookupRType(typeid(CScriptObject));
+    scriptObjectType = scfa::LookupRType(typeid(CScriptObject));
     CScriptObject::sType = scriptObjectType;
   }
   archive->Write(scriptObjectType, static_cast<const CScriptObject*>(this), ownerRef);
 }
 
-/**
- * Address: 0x004C8270 (FUN_004C8270, func_GetCObj_CScriptObject)
- */
 CScriptObject* moho::SCR_GetScriptObjectFromLuaObject(
   const LuaPlus::LuaObject& object
 )
@@ -596,9 +543,6 @@ CScriptObject** moho::SCR_FromLua_CScriptObject(
 }
 
 /**
- * Address: 0x004CBA60 (FUN_004CBA60, Moho::SCR_FromLua_CScriptEvent)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CScriptEvent*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -619,8 +563,8 @@ CScriptEvent* moho::SCR_FromLua_CScriptEvent(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CScriptEvent>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CScriptEvent>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -629,9 +573,6 @@ CScriptEvent* moho::SCR_FromLua_CScriptEvent(
   return static_cast<CScriptEvent*>(upcast.mObj);
 }
 
-/**
- * Address: 0x005936C0 (FUN_005936C0, Moho::SCR_FromLua_Unit)
- */
 Unit* moho::SCR_FromLua_Unit(
   const LuaPlus::LuaObject& object
 )
@@ -649,8 +590,8 @@ Unit* moho::SCR_FromLua_Unit(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<Unit>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<Unit>());
   if (!upcast.mObj) {
     luaL_error(activeState ? activeState->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -660,9 +601,6 @@ Unit* moho::SCR_FromLua_Unit(
 }
 
 /**
- * Address: 0x00623FF0 (FUN_00623FF0, Moho::SCR_FromLua_CUnitScriptTask)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CUnitScriptTask*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -683,8 +621,8 @@ CUnitScriptTask* moho::SCR_FromLua_CUnitScriptTask(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CUnitScriptTask>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CUnitScriptTask>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -694,9 +632,6 @@ CUnitScriptTask* moho::SCR_FromLua_CUnitScriptTask(
 }
 
 /**
- * Address: 0x00633220 (FUN_00633220, Moho::SCR_FromLua_UnitWeapon)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `UnitWeapon*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -717,8 +652,8 @@ UnitWeapon* moho::SCR_FromLua_UnitWeapon(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<UnitWeapon>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<UnitWeapon>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -726,7 +661,8 @@ UnitWeapon* moho::SCR_FromLua_UnitWeapon(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a weapon may change what its aim manipulator does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a weapon may change what its
+    // aim manipulator does.
     if (auto* const weapon = static_cast<UnitWeapon*>(upcast.mObj); weapon != nullptr && weapon->mUnit != nullptr) {
       POSE_WakeActor(weapon->mUnit->AniActor);
     }
@@ -736,12 +672,8 @@ UnitWeapon* moho::SCR_FromLua_UnitWeapon(
 }
 
 /**
- * Address: 0x006DD930 (FUN_006DD930, func_GetUnitWeaponOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `UnitWeapon*`; raises Lua errors
- * for missing payload or wrong runtime type, and returns nullptr for
- * destroyed game objects.
+ * Converts one Lua `_c_object` payload to `UnitWeapon*`; raises Lua errors for missing payload or wrong runtime type,
+ * and returns nullptr for destroyed game objects.
  */
 UnitWeapon* moho::SCR_FromLua_UnitWeaponOpt(
   const LuaPlus::LuaObject& object,
@@ -759,8 +691,8 @@ UnitWeapon* moho::SCR_FromLua_UnitWeaponOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<UnitWeapon>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<UnitWeapon>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -770,9 +702,6 @@ UnitWeapon* moho::SCR_FromLua_UnitWeaponOpt(
 }
 
 /**
- * Address: 0x006332F0 (FUN_006332F0, Moho::SCR_FromLua_CAimManipulator)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CAimManipulator*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -793,8 +722,8 @@ CAimManipulator* moho::SCR_FromLua_CAimManipulator(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CAimManipulator>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CAimManipulator>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -802,7 +731,8 @@ CAimManipulator* moho::SCR_FromLua_CAimManipulator(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<CAimManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -812,9 +742,6 @@ CAimManipulator* moho::SCR_FromLua_CAimManipulator(
 }
 
 /**
- * Address: 0x00635390 (FUN_00635390, Moho::SCR_FromLua_CBoneEntityManipulator)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CBoneEntityManipulator*` and raises
  * Lua errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -835,9 +762,9 @@ CBoneEntityManipulator* moho::SCR_FromLua_CBoneEntityManipulator(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const manipulatorType = CachedCBoneEntityManipulatorType();
-  const gpg::RRef upcast = manipulatorType ? gpg::REF_UpcastPtr(sourceRef, manipulatorType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const manipulatorType = CachedCBoneEntityManipulatorType();
+  const scfa::RRef upcast = manipulatorType ? scfa::REF_UpcastPtr(sourceRef, manipulatorType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -845,7 +772,8 @@ CBoneEntityManipulator* moho::SCR_FromLua_CBoneEntityManipulator(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<CBoneEntityManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -855,9 +783,6 @@ CBoneEntityManipulator* moho::SCR_FromLua_CBoneEntityManipulator(
 }
 
 /**
- * Address: 0x006371D0 (FUN_006371D0, Moho::SCR_FromLua_CBuilderArmManipulator)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CBuilderArmManipulator*` and
  * raises Lua errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -878,9 +803,9 @@ CBuilderArmManipulator* moho::SCR_FromLua_CBuilderArmManipulator(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const builderArmType = CachedCBuilderArmManipulatorType();
-  const gpg::RRef upcast = builderArmType ? gpg::REF_UpcastPtr(sourceRef, builderArmType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const builderArmType = CachedCBuilderArmManipulatorType();
+  const scfa::RRef upcast = builderArmType ? scfa::REF_UpcastPtr(sourceRef, builderArmType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -888,7 +813,8 @@ CBuilderArmManipulator* moho::SCR_FromLua_CBuilderArmManipulator(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<CBuilderArmManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -898,9 +824,6 @@ CBuilderArmManipulator* moho::SCR_FromLua_CBuilderArmManipulator(
 }
 
 /**
- * Address: 0x00638AF0 (FUN_00638AF0, Moho::SCR_FromLua_CCollisionManipulator)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CCollisionManipulator*` and raises
  * Lua errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -921,8 +844,8 @@ CCollisionManipulator* moho::SCR_FromLua_CCollisionManipulator(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CCollisionManipulator>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CCollisionManipulator>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -930,7 +853,8 @@ CCollisionManipulator* moho::SCR_FromLua_CCollisionManipulator(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<CCollisionManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -940,9 +864,6 @@ CCollisionManipulator* moho::SCR_FromLua_CCollisionManipulator(
 }
 
 /**
- * Address: 0x0063CDE0 (FUN_0063CDE0, Moho::SCR_FromLua_IAniManipulator)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `IAniManipulator*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -963,8 +884,8 @@ IAniManipulator* moho::SCR_FromLua_IAniManipulator(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<IAniManipulator>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<IAniManipulator>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -972,7 +893,8 @@ IAniManipulator* moho::SCR_FromLua_IAniManipulator(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<IAniManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -982,12 +904,8 @@ IAniManipulator* moho::SCR_FromLua_IAniManipulator(
 }
 
 /**
- * Address: 0x0063CEB0 (FUN_0063CEB0, func_GetIAniManipulatorOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `IAniManipulator*`; raises Lua
- * errors for missing payload or wrong runtime type, and returns nullptr for
- * destroyed game objects.
+ * Converts one Lua `_c_object` payload to `IAniManipulator*`; raises Lua errors for missing payload or wrong runtime
+ * type, and returns nullptr for destroyed game objects.
  */
 IAniManipulator* moho::SCR_FromLua_IAniManipulatorOpt(
   const LuaPlus::LuaObject& object,
@@ -1005,8 +923,8 @@ IAniManipulator* moho::SCR_FromLua_IAniManipulatorOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<IAniManipulator>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<IAniManipulator>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1014,7 +932,8 @@ IAniManipulator* moho::SCR_FromLua_IAniManipulatorOpt(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<IAniManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -1024,9 +943,6 @@ IAniManipulator* moho::SCR_FromLua_IAniManipulatorOpt(
 }
 
 /**
- * Address: 0x006585F0 (FUN_006585F0, Moho::SCR_FromLua_IEffect)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `IEffect*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -1047,8 +963,8 @@ IEffect* moho::SCR_FromLua_IEffect(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, moho::IEffect::StaticGetClass());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, moho::IEffect::StaticGetClass());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1058,12 +974,8 @@ IEffect* moho::SCR_FromLua_IEffect(
 }
 
 /**
- * Address: 0x00670F90 (FUN_00670F90, func_GetIEffectOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `IEffect*`; raises Lua errors for
- * missing payload or wrong runtime type, and returns nullptr for destroyed
- * game objects.
+ * Converts one Lua `_c_object` payload to `IEffect*`; raises Lua errors for missing payload or wrong runtime type, and
+ * returns nullptr for destroyed game objects.
  */
 IEffect* moho::SCR_FromLua_IEffectOpt(
   const LuaPlus::LuaObject& object,
@@ -1081,8 +993,8 @@ IEffect* moho::SCR_FromLua_IEffectOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, moho::IEffect::StaticGetClass());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, moho::IEffect::StaticGetClass());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1092,12 +1004,8 @@ IEffect* moho::SCR_FromLua_IEffectOpt(
 }
 
 /**
- * Address: 0x00671050 (FUN_00671050, func_GetCDecalHandleOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `CDecalHandle*`; raises Lua errors
- * for missing payload or wrong runtime type, and returns nullptr for
- * destroyed game objects.
+ * Converts one Lua `_c_object` payload to `CDecalHandle*`; raises Lua errors for missing payload or wrong runtime type,
+ * and returns nullptr for destroyed game objects.
  */
 CDecalHandle* moho::SCR_FromLua_CDecalHandleOpt(
   const LuaPlus::LuaObject& object,
@@ -1115,8 +1023,8 @@ CDecalHandle* moho::SCR_FromLua_CDecalHandleOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CDecalHandle>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CDecalHandle>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1126,9 +1034,6 @@ CDecalHandle* moho::SCR_FromLua_CDecalHandleOpt(
 }
 
 /**
- * Address: 0x006423E0 (FUN_006423E0, Moho::SCR_FromLua_CAnimationManipulator)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CAnimationManipulator*` and raises
  * Lua errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1149,9 +1054,9 @@ CAnimationManipulator* moho::SCR_FromLua_CAnimationManipulator(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast =
-    gpg::REF_UpcastPtr(sourceRef, gpg::CachedLookup<CAnimationManipulator>(CAnimationManipulator::sType));
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast =
+    scfa::REF_UpcastPtr(sourceRef, scfa::CachedLookup<CAnimationManipulator>(CAnimationManipulator::sType));
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1159,7 +1064,8 @@ CAnimationManipulator* moho::SCR_FromLua_CAnimationManipulator(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<CAnimationManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -1169,9 +1075,6 @@ CAnimationManipulator* moho::SCR_FromLua_CAnimationManipulator(
 }
 
 /**
- * Address: 0x00646900 (FUN_00646900, Moho::SCR_FromLua_CSlaveManipulator)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CSlaveManipulator*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1192,9 +1095,9 @@ CSlaveManipulator* moho::SCR_FromLua_CSlaveManipulator(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const manipulatorType = CachedCSlaveManipulatorType();
-  const gpg::RRef upcast = manipulatorType ? gpg::REF_UpcastPtr(sourceRef, manipulatorType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const manipulatorType = CachedCSlaveManipulatorType();
+  const scfa::RRef upcast = manipulatorType ? scfa::REF_UpcastPtr(sourceRef, manipulatorType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1202,7 +1105,8 @@ CSlaveManipulator* moho::SCR_FromLua_CSlaveManipulator(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<CSlaveManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -1212,9 +1116,6 @@ CSlaveManipulator* moho::SCR_FromLua_CSlaveManipulator(
 }
 
 /**
- * Address: 0x0064B3A0 (FUN_0064B3A0, Moho::SCR_FromLua_CThrustManipulator)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CThrustManipulator*` and raises
  * Lua errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1235,9 +1136,9 @@ CThrustManipulator* moho::SCR_FromLua_CThrustManipulator(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const manipulatorType = CachedCThrustManipulatorType();
-  const gpg::RRef upcast = manipulatorType ? gpg::REF_UpcastPtr(sourceRef, manipulatorType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const manipulatorType = CachedCThrustManipulatorType();
+  const scfa::RRef upcast = manipulatorType ? scfa::REF_UpcastPtr(sourceRef, manipulatorType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1245,7 +1146,8 @@ CThrustManipulator* moho::SCR_FromLua_CThrustManipulator(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<CThrustManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -1255,9 +1157,6 @@ CThrustManipulator* moho::SCR_FromLua_CThrustManipulator(
 }
 
 /**
- * Address: 0x00648710 (FUN_00648710, Moho::SCR_FromLua_CSlideManipulator)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CSlideManipulator*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1278,9 +1177,9 @@ CSlideManipulator* moho::SCR_FromLua_CSlideManipulator(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const slideType = CachedCSlideManipulatorType();
-  const gpg::RRef upcast = slideType ? gpg::REF_UpcastPtr(sourceRef, slideType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const slideType = CachedCSlideManipulatorType();
+  const scfa::RRef upcast = slideType ? scfa::REF_UpcastPtr(sourceRef, slideType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1288,7 +1187,8 @@ CSlideManipulator* moho::SCR_FromLua_CSlideManipulator(
 
   {
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    // Added in our engine implementation (sim_PoseSleep): a script call on a manipulator may change what
+    // its pose step does.
     if (auto* const manipulator = static_cast<CSlideManipulator*>(upcast.mObj); manipulator != nullptr) {
       POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
     }
@@ -1298,9 +1198,6 @@ CSlideManipulator* moho::SCR_FromLua_CSlideManipulator(
 }
 
 /**
- * Address: 0x006755F0 (FUN_006755F0, Moho::SCR_FromLua_CollisionBeamEntity)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CollisionBeamEntity*` and raises
  * Lua errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1321,9 +1218,9 @@ CollisionBeamEntity* moho::SCR_FromLua_CollisionBeamEntity(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const collisionBeamType = CachedCollisionBeamEntityType();
-  const gpg::RRef upcast = collisionBeamType ? gpg::REF_UpcastPtr(sourceRef, collisionBeamType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const collisionBeamType = CachedCollisionBeamEntityType();
+  const scfa::RRef upcast = collisionBeamType ? scfa::REF_UpcastPtr(sourceRef, collisionBeamType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1333,9 +1230,6 @@ CollisionBeamEntity* moho::SCR_FromLua_CollisionBeamEntity(
 }
 
 /**
- * Address: 0x00695E00 (FUN_00695E00, Moho::SCR_FromLua_MotorFallDown)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `MotorFallDown*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1356,8 +1250,8 @@ MotorFallDown* moho::SCR_FromLua_MotorFallDown(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<MotorFallDown>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<MotorFallDown>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1367,9 +1261,6 @@ MotorFallDown* moho::SCR_FromLua_MotorFallDown(
 }
 
 /**
- * Address: 0x006F8E40 (FUN_006F8E40, Moho::SCR_FromLua_CUnitCommand)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CUnitCommand*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1390,8 +1281,8 @@ CUnitCommand* moho::SCR_FromLua_CUnitCommand(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, CachedCUnitCommandType());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, CachedCUnitCommandType());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1401,12 +1292,8 @@ CUnitCommand* moho::SCR_FromLua_CUnitCommand(
 }
 
 /**
- * Address: 0x008AFCE0 (FUN_008AFCE0, func_GetHSoundOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `HSound*`; raises Lua errors for
- * missing payload or wrong runtime type, and returns nullptr for destroyed
- * game objects.
+ * Converts one Lua `_c_object` payload to `HSound*`; raises Lua errors for missing payload or wrong runtime type, and
+ * returns nullptr for destroyed game objects.
  */
 HSound* moho::SCR_FromLua_HSoundOpt(
   const LuaPlus::LuaObject& object,
@@ -1424,8 +1311,8 @@ HSound* moho::SCR_FromLua_HSoundOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<HSound>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<HSound>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1435,9 +1322,6 @@ HSound* moho::SCR_FromLua_HSoundOpt(
 }
 
 /**
- * Address: 0x00762460 (FUN_00762460, Moho::SCR_FromLua_HSound)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `HSound*` and raises Lua errors for
  * missing, destroyed, or type-mismatched game objects.
  */
@@ -1458,8 +1342,8 @@ HSound* moho::SCR_FromLua_HSound(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<HSound>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<HSound>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1469,9 +1353,6 @@ HSound* moho::SCR_FromLua_HSound(
 }
 
 /**
- * Address: 0x0073A830 (FUN_0073A830, Moho::SCR_FromLua_CDamage)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CDamage*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -1492,9 +1373,9 @@ CDamage* moho::SCR_FromLua_CDamage(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const damageType = CachedCDamageType();
-  const gpg::RRef upcast = damageType ? gpg::REF_UpcastPtr(sourceRef, damageType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const damageType = CachedCDamageType();
+  const scfa::RRef upcast = damageType ? scfa::REF_UpcastPtr(sourceRef, damageType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1504,9 +1385,6 @@ CDamage* moho::SCR_FromLua_CDamage(
 }
 
 /**
- * Address: 0x007B62C0 (FUN_007B62C0, Moho::SCR_FromLua_CPathDebugger)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CPathDebugger*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1527,8 +1405,8 @@ CPathDebugger* moho::SCR_FromLua_CPathDebugger(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CPathDebugger>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CPathDebugger>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1538,9 +1416,6 @@ CPathDebugger* moho::SCR_FromLua_CPathDebugger(
 }
 
 /**
- * Address: 0x008C6220 (FUN_008C6220, Moho::SCR_FromLua_UserEntity)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `UserEntity*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -1561,8 +1436,8 @@ UserEntity* moho::SCR_FromLua_UserEntity(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<UserEntity>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<UserEntity>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1572,9 +1447,6 @@ UserEntity* moho::SCR_FromLua_UserEntity(
 }
 
 /**
- * Address: 0x00822B80 (FUN_00822B80, Moho::SCR_FromLua_UserUnit)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `UserUnit*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -1595,8 +1467,8 @@ UserUnit* moho::SCR_FromLua_UserUnit(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<UserUnit>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<UserUnit>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1606,9 +1478,6 @@ UserUnit* moho::SCR_FromLua_UserUnit(
 }
 
 /**
- * Address: 0x005930D0 (FUN_005930D0, Moho::SCR_FromLua_CAiBrain)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CAiBrain*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -1629,8 +1498,8 @@ CAiBrain* moho::SCR_FromLua_CAiBrain(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CAiBrain>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CAiBrain>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1640,9 +1509,6 @@ CAiBrain* moho::SCR_FromLua_CAiBrain(
 }
 
 /**
- * Address: 0x005DEF90 (FUN_005DEF90, Moho::SCR_FromLua_CAiAttackerImpl)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CAiAttackerImpl*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1663,8 +1529,8 @@ CAiAttackerImpl* moho::SCR_FromLua_CAiAttackerImpl(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CAiAttackerImpl>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CAiAttackerImpl>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1674,9 +1540,6 @@ CAiAttackerImpl* moho::SCR_FromLua_CAiAttackerImpl(
 }
 
 /**
- * Address: 0x005BD320 (FUN_005BD320, Moho::SCR_FromLua_CAiPersonality)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CAiPersonality*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1697,8 +1560,8 @@ CAiPersonality* moho::SCR_FromLua_CAiPersonality(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CAiPersonality>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CAiPersonality>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1708,9 +1571,6 @@ CAiPersonality* moho::SCR_FromLua_CAiPersonality(
 }
 
 /**
- * Address: 0x005A7F50 (FUN_005A7F50, Moho::SCR_FromLua_CAiNavigatorImpl)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CAiNavigatorImpl*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1731,8 +1591,8 @@ CAiNavigatorImpl* moho::SCR_FromLua_CAiNavigatorImpl(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CAiNavigatorImpl>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CAiNavigatorImpl>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1742,12 +1602,8 @@ CAiNavigatorImpl* moho::SCR_FromLua_CAiNavigatorImpl(
 }
 
 /**
- * Address: 0x00593A30 (FUN_00593A30, func_GetCPlatoonOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `CPlatoon*`; raises Lua errors for
- * missing payload or wrong runtime type, and returns nullptr for destroyed
- * game objects.
+ * Converts one Lua `_c_object` payload to `CPlatoon*`; raises Lua errors for missing payload or wrong runtime type, and
+ * returns nullptr for destroyed game objects.
  */
 CPlatoon* moho::SCR_FromLua_CPlatoonOpt(
   const LuaPlus::LuaObject& object,
@@ -1765,8 +1621,8 @@ CPlatoon* moho::SCR_FromLua_CPlatoonOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CPlatoon>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CPlatoon>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1776,9 +1632,6 @@ CPlatoon* moho::SCR_FromLua_CPlatoonOpt(
 }
 
 /**
- * Address: 0x00593AF0 (FUN_00593AF0, Moho::SCR_FromLua_CPlatoon)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CPlatoon*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -1799,8 +1652,8 @@ CPlatoon* moho::SCR_FromLua_CPlatoon(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CPlatoon>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CPlatoon>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1810,9 +1663,6 @@ CPlatoon* moho::SCR_FromLua_CPlatoon(
 }
 
 /**
- * Address: 0x00786210 (FUN_00786210, Moho::SCR_FromLua_CMauiBorder)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiBorder*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1833,9 +1683,9 @@ CMauiBorder* moho::SCR_FromLua_CMauiBorder(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const mauiBorderType = CachedCMauiBorderType();
-  const gpg::RRef upcast = mauiBorderType ? gpg::REF_UpcastPtr(sourceRef, mauiBorderType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const mauiBorderType = CachedCMauiBorderType();
+  const scfa::RRef upcast = mauiBorderType ? scfa::REF_UpcastPtr(sourceRef, mauiBorderType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1845,9 +1695,6 @@ CMauiBorder* moho::SCR_FromLua_CMauiBorder(
 }
 
 /**
- * Address: 0x0079EB20 (FUN_0079EB20, Moho::SCR_FromLua_CMauiMesh)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiMesh*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -1868,9 +1715,9 @@ CMauiMesh* moho::SCR_FromLua_CMauiMesh(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const mauiMeshType = CachedCMauiMeshType();
-  const gpg::RRef upcast = mauiMeshType ? gpg::REF_UpcastPtr(sourceRef, mauiMeshType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const mauiMeshType = CachedCMauiMeshType();
+  const scfa::RRef upcast = mauiMeshType ? scfa::REF_UpcastPtr(sourceRef, mauiMeshType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1880,9 +1727,6 @@ CMauiMesh* moho::SCR_FromLua_CMauiMesh(
 }
 
 /**
- * Address: 0x007CB4A0 (FUN_007CB4A0, Moho::SCR_FromLua_CDiscoveryService)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CDiscoveryService*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -1903,9 +1747,9 @@ CDiscoveryService* moho::SCR_FromLua_CDiscoveryService(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const discoveryServiceType = CachedCDiscoveryServiceType();
-  const gpg::RRef upcast = discoveryServiceType ? gpg::REF_UpcastPtr(sourceRef, discoveryServiceType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const discoveryServiceType = CachedCDiscoveryServiceType();
+  const scfa::RRef upcast = discoveryServiceType ? scfa::REF_UpcastPtr(sourceRef, discoveryServiceType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1915,12 +1759,8 @@ CDiscoveryService* moho::SCR_FromLua_CDiscoveryService(
 }
 
 /**
- * Address: 0x007CB570 (FUN_007CB570, func_GetCDiscoveryServiceOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `CDiscoveryService*`; raises Lua
- * errors for missing payload or wrong runtime type, and returns nullptr for
- * destroyed game objects.
+ * Converts one Lua `_c_object` payload to `CDiscoveryService*`; raises Lua errors for missing payload or wrong runtime
+ * type, and returns nullptr for destroyed game objects.
  */
 CDiscoveryService* moho::SCR_FromLua_CDiscoveryServiceOpt(
   const LuaPlus::LuaObject& object,
@@ -1938,9 +1778,9 @@ CDiscoveryService* moho::SCR_FromLua_CDiscoveryServiceOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const discoveryServiceType = CachedCDiscoveryServiceType();
-  const gpg::RRef upcast = discoveryServiceType ? gpg::REF_UpcastPtr(sourceRef, discoveryServiceType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const discoveryServiceType = CachedCDiscoveryServiceType();
+  const scfa::RRef upcast = discoveryServiceType ? scfa::REF_UpcastPtr(sourceRef, discoveryServiceType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1950,12 +1790,8 @@ CDiscoveryService* moho::SCR_FromLua_CDiscoveryServiceOpt(
 }
 
 /**
- * Address: 0x007CB720 (FUN_007CB720, func_GetCLobbyOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `CMatchLobby*`; raises Lua errors for
- * missing payload or wrong runtime type, and returns nullptr for destroyed
- * game objects.
+ * Converts one Lua `_c_object` payload to `CMatchLobby*`; raises Lua errors for missing payload or wrong runtime type,
+ * and returns nullptr for destroyed game objects.
  */
 CMatchLobby* moho::SCR_FromLua_CMatchLobbyOpt(
   const LuaPlus::LuaObject& object,
@@ -1973,9 +1809,9 @@ CMatchLobby* moho::SCR_FromLua_CMatchLobbyOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const lobbyType = CachedCMatchLobbyType();
-  const gpg::RRef upcast = lobbyType ? gpg::REF_UpcastPtr(sourceRef, lobbyType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const lobbyType = CachedCMatchLobbyType();
+  const scfa::RRef upcast = lobbyType ? scfa::REF_UpcastPtr(sourceRef, lobbyType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -1985,9 +1821,6 @@ CMatchLobby* moho::SCR_FromLua_CMatchLobbyOpt(
 }
 
 /**
- * Address: 0x007CB7E0 (FUN_007CB7E0, Moho::SCR_FromLua_CLobby)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMatchLobby*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -2008,9 +1841,9 @@ CMatchLobby* moho::SCR_FromLua_CMatchLobby(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const lobbyType = CachedCMatchLobbyType();
-  const gpg::RRef upcast = lobbyType ? gpg::REF_UpcastPtr(sourceRef, lobbyType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const lobbyType = CachedCMatchLobbyType();
+  const scfa::RRef upcast = lobbyType ? scfa::REF_UpcastPtr(sourceRef, lobbyType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2020,9 +1853,6 @@ CMatchLobby* moho::SCR_FromLua_CMatchLobby(
 }
 
 /**
- * Address: 0x007B0E90 (FUN_007B0E90, Moho::SCR_FromLua_CameraImpl)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CameraImpl*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
@@ -2043,8 +1873,8 @@ CameraImpl* moho::SCR_FromLua_CameraImpl(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<CameraImpl>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<CameraImpl>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2054,9 +1884,6 @@ CameraImpl* moho::SCR_FromLua_CameraImpl(
 }
 
 /**
- * Address: 0x00873A70 (FUN_00873A70, Moho::SCR_FromLua_CUIWorldView)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CUIWorldView*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2082,9 +1909,9 @@ CUIWorldView* moho::SCR_FromLua_CUIWorldView(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const worldViewType = CachedCUIWorldViewType();
-  const gpg::RRef upcast = worldViewType ? gpg::REF_UpcastPtr(sourceRef, worldViewType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const worldViewType = CachedCUIWorldViewType();
+  const scfa::RRef upcast = worldViewType ? scfa::REF_UpcastPtr(sourceRef, worldViewType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(activeState ? activeState->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2094,9 +1921,6 @@ CUIWorldView* moho::SCR_FromLua_CUIWorldView(
 }
 
 /**
- * Address: 0x0086D900 (FUN_0086D900, Moho::SCR_FromLua_CUIWorldMesh)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CUIWorldMesh*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2117,9 +1941,9 @@ CUIWorldMesh* moho::SCR_FromLua_CUIWorldMesh(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const worldMeshType = CachedCUIWorldMeshType();
-  const gpg::RRef upcast = worldMeshType ? gpg::REF_UpcastPtr(sourceRef, worldMeshType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const worldMeshType = CachedCUIWorldMeshType();
+  const scfa::RRef upcast = worldMeshType ? scfa::REF_UpcastPtr(sourceRef, worldMeshType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2129,9 +1953,6 @@ CUIWorldMesh* moho::SCR_FromLua_CUIWorldMesh(
 }
 
 /**
- * Address: 0x007989B0 (FUN_007989B0, Moho::SCR_FromLua_CMauiHistogram)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiHistogram*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2152,9 +1973,9 @@ CMauiHistogram* moho::SCR_FromLua_CMauiHistogram(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const histogramType = CachedCMauiHistogramType();
-  const gpg::RRef upcast = histogramType ? gpg::REF_UpcastPtr(sourceRef, histogramType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const histogramType = CachedCMauiHistogramType();
+  const scfa::RRef upcast = histogramType ? scfa::REF_UpcastPtr(sourceRef, histogramType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2164,9 +1985,6 @@ CMauiHistogram* moho::SCR_FromLua_CMauiHistogram(
 }
 
 /**
- * Address: 0x00851440 (FUN_00851440, Moho::SCR_FromLua_CUIMapPreview)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CUIMapPreview*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2187,9 +2005,9 @@ CUIMapPreview* moho::SCR_FromLua_CUIMapPreview(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const mapPreviewType = CachedCUIMapPreviewType();
-  const gpg::RRef upcast = mapPreviewType ? gpg::REF_UpcastPtr(sourceRef, mapPreviewType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const mapPreviewType = CachedCUIMapPreviewType();
+  const scfa::RRef upcast = mapPreviewType ? scfa::REF_UpcastPtr(sourceRef, mapPreviewType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2199,9 +2017,6 @@ CUIMapPreview* moho::SCR_FromLua_CUIMapPreview(
 }
 
 /**
- * Address: 0x0078D9D0 (FUN_0078D9D0, Moho::SCR_FromLua_CMauiCursor)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiCursor*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2222,9 +2037,9 @@ CMauiCursor* moho::SCR_FromLua_CMauiCursor(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const mauiCursorType = CachedCMauiCursorType();
-  const gpg::RRef upcast = mauiCursorType ? gpg::REF_UpcastPtr(sourceRef, mauiCursorType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const mauiCursorType = CachedCMauiCursorType();
+  const scfa::RRef upcast = mauiCursorType ? scfa::REF_UpcastPtr(sourceRef, mauiCursorType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2234,9 +2049,6 @@ CMauiCursor* moho::SCR_FromLua_CMauiCursor(
 }
 
 /**
- * Address: 0x0079C9C0 (FUN_0079C9C0, Moho::SCR_FromLua_CMauiItemList)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiItemList*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2257,8 +2069,8 @@ CMauiItemList* moho::SCR_FromLua_CMauiItemList(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, CachedCMauiItemListType());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, CachedCMauiItemListType());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2268,9 +2080,6 @@ CMauiItemList* moho::SCR_FromLua_CMauiItemList(
 }
 
 /**
- * Address: 0x007A01A0 (FUN_007A01A0, Moho::SCR_FromLua_CMauiMovie)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiMovie*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2291,9 +2100,9 @@ CMauiMovie* moho::SCR_FromLua_CMauiMovie(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const mauiMovieType = CachedCMauiMovieType();
-  const gpg::RRef upcast = mauiMovieType ? gpg::REF_UpcastPtr(sourceRef, mauiMovieType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const mauiMovieType = CachedCMauiMovieType();
+  const scfa::RRef upcast = mauiMovieType ? scfa::REF_UpcastPtr(sourceRef, mauiMovieType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2303,9 +2112,6 @@ CMauiMovie* moho::SCR_FromLua_CMauiMovie(
 }
 
 /**
- * Address: 0x007A2760 (FUN_007A2760, Moho::SCR_FromLua_CMauiScrollbar)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiScrollbar*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2326,9 +2132,9 @@ CMauiScrollbar* moho::SCR_FromLua_CMauiScrollbar(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const scrollbarType = CachedCMauiScrollbarType();
-  const gpg::RRef upcast = scrollbarType ? gpg::REF_UpcastPtr(sourceRef, scrollbarType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const scrollbarType = CachedCMauiScrollbarType();
+  const scfa::RRef upcast = scrollbarType ? scfa::REF_UpcastPtr(sourceRef, scrollbarType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2338,9 +2144,6 @@ CMauiScrollbar* moho::SCR_FromLua_CMauiScrollbar(
 }
 
 /**
- * Address: 0x007A42E0 (FUN_007A42E0, Moho::SCR_FromLua_CMauiText)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiText*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2361,9 +2164,9 @@ CMauiText* moho::SCR_FromLua_CMauiText(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const mauiTextType = CachedCMauiTextType();
-  const gpg::RRef upcast = mauiTextType ? gpg::REF_UpcastPtr(sourceRef, mauiTextType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const mauiTextType = CachedCMauiTextType();
+  const scfa::RRef upcast = mauiTextType ? scfa::REF_UpcastPtr(sourceRef, mauiTextType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2373,9 +2176,6 @@ CMauiText* moho::SCR_FromLua_CMauiText(
 }
 
 /**
- * Address: 0x00783BA0 (FUN_00783BA0, Moho::SCR_FromLua_CMauiControl)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiControl*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2396,9 +2196,9 @@ CMauiControl* moho::SCR_FromLua_CMauiControl(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const mauiControlType = CachedCMauiControlType();
-  const gpg::RRef upcast = mauiControlType ? gpg::REF_UpcastPtr(sourceRef, mauiControlType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const mauiControlType = CachedCMauiControlType();
+  const scfa::RRef upcast = mauiControlType ? scfa::REF_UpcastPtr(sourceRef, mauiControlType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2408,9 +2208,6 @@ CMauiControl* moho::SCR_FromLua_CMauiControl(
 }
 
 /**
- * Address: 0x00795540 (FUN_00795540, Moho::SCR_FromLua_CMauiEdit)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiEdit*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2431,9 +2228,9 @@ CMauiEdit* moho::SCR_FromLua_CMauiEdit(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const mauiEditType = CachedCMauiEditType();
-  const gpg::RRef upcast = mauiEditType ? gpg::REF_UpcastPtr(sourceRef, mauiEditType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const mauiEditType = CachedCMauiEditType();
+  const scfa::RRef upcast = mauiEditType ? scfa::REF_UpcastPtr(sourceRef, mauiEditType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2443,9 +2240,6 @@ CMauiEdit* moho::SCR_FromLua_CMauiEdit(
 }
 
 /**
- * Address: 0x00783C70 (FUN_00783C70, Moho::SCR_FromLua_CMauiBitmap)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiBitmap*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2466,9 +2260,9 @@ CMauiBitmap* moho::SCR_FromLua_CMauiBitmap(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const mauiBitmapType = CachedCMauiBitmapType();
-  const gpg::RRef upcast = mauiBitmapType ? gpg::REF_UpcastPtr(sourceRef, mauiBitmapType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const mauiBitmapType = CachedCMauiBitmapType();
+  const scfa::RRef upcast = mauiBitmapType ? scfa::REF_UpcastPtr(sourceRef, mauiBitmapType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2478,9 +2272,6 @@ CMauiBitmap* moho::SCR_FromLua_CMauiBitmap(
 }
 
 /**
- * Address: 0x0078E7B0 (FUN_0078E7B0, Moho::SCR_FromLua_CMauiFrame)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiFrame*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2501,9 +2292,9 @@ CMauiFrame* moho::SCR_FromLua_CMauiFrame(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const frameType = CachedCMauiFrameType();
-  const gpg::RRef upcast = frameType ? gpg::REF_UpcastPtr(sourceRef, frameType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const frameType = CachedCMauiFrameType();
+  const scfa::RRef upcast = frameType ? scfa::REF_UpcastPtr(sourceRef, frameType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2513,9 +2304,6 @@ CMauiFrame* moho::SCR_FromLua_CMauiFrame(
 }
 
 /**
- * Address: 0x0078EA20 (FUN_0078EA20, Moho::SCR_FromLua_CMauiLuaDragger)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `CMauiLuaDragger*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2536,9 +2324,9 @@ CMauiLuaDragger* moho::SCR_FromLua_CMauiLuaDragger(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const draggerType = CachedCMauiLuaDraggerType();
-  const gpg::RRef upcast = draggerType ? gpg::REF_UpcastPtr(sourceRef, draggerType) : gpg::RRef{};
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RType* const draggerType = CachedCMauiLuaDraggerType();
+  const scfa::RRef upcast = draggerType ? scfa::REF_UpcastPtr(sourceRef, draggerType) : scfa::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2547,9 +2335,6 @@ CMauiLuaDragger* moho::SCR_FromLua_CMauiLuaDragger(
   return static_cast<CMauiLuaDragger*>(upcast.mObj);
 }
 
-/**
- * Address: 0x005A8020 (FUN_005A8020, Moho::SCR_FromLua_Entity)
- */
 Entity* moho::SCR_FromLua_Entity(
   const LuaPlus::LuaObject& object,
   LuaPlus::LuaState* state
@@ -2572,8 +2357,8 @@ Entity* moho::SCR_FromLua_Entity(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<Entity>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<Entity>());
   if (!upcast.mObj) {
     luaL_error(activeState ? activeState->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2583,12 +2368,8 @@ Entity* moho::SCR_FromLua_Entity(
 }
 
 /**
- * Address: 0x006208D0 (FUN_006208D0, func_GetEntityOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `Entity*`; raises Lua errors for
- * missing payload or wrong runtime type, and returns nullptr for destroyed
- * game objects.
+ * Converts one Lua `_c_object` payload to `Entity*`; raises Lua errors for missing payload or wrong runtime type, and
+ * returns nullptr for destroyed game objects.
  */
 Entity* moho::SCR_FromLua_EntityOpt(
   const LuaPlus::LuaObject& object
@@ -2607,8 +2388,8 @@ Entity* moho::SCR_FromLua_EntityOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<Entity>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<Entity>());
   if (!upcast.mObj) {
     luaL_error(activeState ? activeState->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2618,9 +2399,6 @@ Entity* moho::SCR_FromLua_EntityOpt(
 }
 
 /**
- * Address: 0x005C98E0 (FUN_005C98E0, Moho::SCR_FromLua_ReconBlip)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `ReconBlip*` and raises Lua
  * errors for missing, destroyed, or type-mismatched game objects.
  */
@@ -2641,8 +2419,8 @@ ReconBlip* moho::SCR_FromLua_ReconBlip(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<ReconBlip>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<ReconBlip>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2652,9 +2430,6 @@ ReconBlip* moho::SCR_FromLua_ReconBlip(
 }
 
 /**
- * Address: 0x005E3800 (FUN_005E3800, Moho::SCR_FromLuaNoError_Entity)
- *
- * What it does:
  * Converts one Lua `_c_object` payload to `Entity*` without raising Lua
  * errors; returns nullptr for missing, destroyed, or type-mismatched values.
  */
@@ -2667,8 +2442,8 @@ Entity* moho::SCR_FromLuaNoError_Entity(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<Entity>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<Entity>());
   if (!upcast.mObj) {
     return nullptr;
   }
@@ -2676,9 +2451,6 @@ Entity* moho::SCR_FromLuaNoError_Entity(
   return static_cast<Entity*>(upcast.mObj);
 }
 
-/**
- * Address: 0x006A44C0 (FUN_006A44C0, Moho::SCR_FromLua_Projectile)
- */
 Projectile* moho::SCR_FromLua_Projectile(
   const LuaPlus::LuaObject& object,
   LuaPlus::LuaState* state
@@ -2696,8 +2468,8 @@ Projectile* moho::SCR_FromLua_Projectile(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<Projectile>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<Projectile>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2707,12 +2479,8 @@ Projectile* moho::SCR_FromLua_Projectile(
 }
 
 /**
- * Address: 0x006A4590 (FUN_006A4590, func_GetProjectileOpt)
- *
- * What it does:
- * Converts one Lua `_c_object` payload to `Projectile*`; raises Lua errors
- * for missing payload or wrong runtime type, and returns nullptr for
- * destroyed game objects.
+ * Converts one Lua `_c_object` payload to `Projectile*`; raises Lua errors for missing payload or wrong runtime type,
+ * and returns nullptr for destroyed game objects.
  */
 Projectile* moho::SCR_FromLua_ProjectileOpt(
   const LuaPlus::LuaObject& object,
@@ -2730,8 +2498,8 @@ Projectile* moho::SCR_FromLua_ProjectileOpt(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<Projectile>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<Projectile>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2740,9 +2508,6 @@ Projectile* moho::SCR_FromLua_ProjectileOpt(
   return static_cast<Projectile*>(upcast.mObj);
 }
 
-/**
- * Address: 0x006FD1C0 (FUN_006FD1C0, Moho::SCR_FromLua_Prop)
- */
 Prop* moho::SCR_FromLua_Prop(
   const LuaPlus::LuaObject& object,
   LuaPlus::LuaState* const state
@@ -2760,8 +2525,8 @@ Prop* moho::SCR_FromLua_Prop(
     return nullptr;
   }
 
-  const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<Prop>());
+  const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<Prop>());
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
@@ -2770,32 +2535,23 @@ Prop* moho::SCR_FromLua_Prop(
   return static_cast<Prop*>(upcast.mObj);
 }
 
-/**
- * Alias of FUN_004C9030 (non-canonical helper lane).
- */
-gpg::RRef moho::SCR_MakeScriptObjectRef(
+scfa::RRef moho::SCR_MakeScriptObjectRef(
   CScriptObject* object
 )
 {
-  gpg::RRef out{};
-  out = gpg::MakeRRef<moho::CScriptObject>(object);
+  scfa::RRef out{};
+  out = scfa::MakeRRef<moho::CScriptObject>(object);
   return out;
 }
 
-/**
- * Address: 0x004CBE30 (FUN_004CBE30, func_UpCastCScriptEventUnsafe)
- */
 CScriptEvent* moho::SCR_UpCastScriptEventUnsafe(
-  const gpg::RRef& source
+  const scfa::RRef& source
 )
 {
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(source, gpg::RTypeOf<CScriptEvent>());
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(source, scfa::RTypeOf<CScriptEvent>());
   return static_cast<CScriptEvent*>(upcast.mObj);
 }
 
-/**
- * Address: 0x004CB980 (FUN_004CB980, sub_4CB980)
- */
 CScriptEvent* moho::SCR_GetScriptEventFromLuaObject(
   const LuaPlus::LuaObject& object
 )
@@ -2805,14 +2561,11 @@ CScriptEvent* moho::SCR_GetScriptEventFromLuaObject(
     return nullptr;
   }
 
-  const gpg::RRef ref = SCR_MakeScriptObjectRef(scriptObject);
+  const scfa::RRef ref = SCR_MakeScriptObjectRef(scriptObject);
   return SCR_UpCastScriptEventUnsafe(ref);
 }
 
 /**
- * Address: 0x00BC6220 (FUN_00BC6220, CScriptEvent startup type-info registration)
- *
- * What it does:
  * Pre-registers `CScriptEvent` reflected type descriptor.
  */
 void moho::register_CScriptEventTypeInfo()
@@ -2820,82 +2573,57 @@ void moho::register_CScriptEventTypeInfo()
   (void)PreRegisterCScriptEventTypeInfo();
 }
 
-/**
- * Address: 0x004CB760 (FUN_004CB760, Moho::CScriptEventTypeInfo::AddBase_CScriptObject)
- */
 void CScriptEventTypeInfo::AddBase_CScriptObject(
-  gpg::RType* const typeInfo
+  scfa::RType* const typeInfo
 )
 {
-  gpg::RType* const scriptObjectType = gpg::RTypeOf<CScriptObject>();
-  gpg::AddReflectedBaseType(typeInfo, scriptObjectType, gpg::BaseSubobjectOffset<CScriptEvent, CScriptObject>());
+  scfa::RType* const scriptObjectType = scfa::RTypeOf<CScriptObject>();
+  scfa::AddReflectedBaseType(typeInfo, scriptObjectType, scfa::BaseSubobjectOffset<CScriptEvent, CScriptObject>());
 }
 
-/**
- * Address: 0x004CB7C0 (FUN_004CB7C0, Moho::CScriptEventTypeInfo::AddBase_CTaskEvent)
- */
 void CScriptEventTypeInfo::AddBase_CTaskEvent(
-  gpg::RType* const typeInfo
+  scfa::RType* const typeInfo
 )
 {
-  gpg::AddReflectedBase<CTaskEvent>(typeInfo);
+  scfa::AddReflectedBase<CTaskEvent>(typeInfo);
 }
 
-/**
- * Address: 0x004CA1D0 (FUN_004CA1D0, scalar deleting destructor thunk)
- */
 CScriptEventTypeInfo::~CScriptEventTypeInfo() = default;
 
-/**
- * Address: 0x004CA1C0 (FUN_004CA1C0, ?GetName@CScriptEventTypeInfo@Moho@@UBEPBDXZ)
- */
 const char* CScriptEventTypeInfo::GetName() const
 {
   return "CScriptEvent";
 }
 
-/**
- * Address: 0x004CA170 (FUN_004CA170, ?Init@CScriptEventTypeInfo@Moho@@UAEXXZ)
- */
 void CScriptEventTypeInfo::Init()
 {
   size_ = sizeof(CScriptEvent);
   (void)ConfigureScriptEventRefCallbacks(this);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddBase_CScriptObject(this);
   AddBase_CTaskEvent(this);
   Finish();
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CScriptEventTypeInfo_4715db,
   moho::register_CScriptEventTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   PreRegisterCScriptEventTypeInfo_4715db,
   PreRegisterCScriptEventTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CScriptEvent>`, vtable 0x00E099C8.
-   *
-   * Address: 0x00BC6240 (FUN_00BC6240 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF0B80 (FUN_00BF0B80 -- the global's destructor.)
-   * Address: 0x004CB0A0 (FUN_004CB0A0 -- `Init`.)
-   * Address: 0x004CA280 (FUN_004CA280 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x004CA290 (FUN_004CA290 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CScriptEventSerializer : gpg::SerSaveLoadHelper<CScriptEvent>
+  struct CScriptEventSerializer : scfa::SerSaveLoadHelper<CScriptEvent>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A8D04 -- process-global `CScriptEventSerializer` singleton.
   moho::CScriptEventSerializer gCScriptEventSerializer;
 } // namespace

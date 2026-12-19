@@ -57,8 +57,7 @@ namespace scfa::editor
 
   /**
    * The op's settings for a run on every `step`-th sample: the coarse grid moves water and droplets `step` times
-   * further per iteration, so iterations, rain, rates, lifetime, radius and density are scaled to give much the same
-   * result at a fraction of the cost (Studio's OpParams).
+   * further per iteration, so iterations, rain, rates, lifetime.
    */
   [[nodiscard]] ErosionValues ErosionOpValues(const ErosionSolver& solver, const ErosionValues& values, double step);
 

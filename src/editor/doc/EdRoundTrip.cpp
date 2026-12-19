@@ -128,8 +128,8 @@ namespace scfa::editor
             std::memcmp(&pa[i].mTransform.orient_, &pb[i].mTransform.orient_, sizeof(pa[i].mTransform.orient_)) != 0;
           if (path || position || orientation) {
             char values[200];
-            const Wm3::Quatf& qa = pa[i].mTransform.orient_;
-            const Wm3::Quatf& qb = pb[i].mTransform.orient_;
+            const moho::math::Quaternionf& qa = pa[i].mTransform.orient_;
+            const moho::math::Quaternionf& qb = pb[i].mTransform.orient_;
             (void)std::snprintf(
               values,
               sizeof(values),

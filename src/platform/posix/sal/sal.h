@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #255): SAL annotations for DirectXMath and DirectXTex on Linux, where
-// nothing checks them. Generated from the annotations those trees use
-// (tmp/claude/linux-faf/gen_sal.py); each is defined empty.
+// Added in our engine implementation (issue #255): SAL annotations for DirectXMath and
+// DirectXTex on Linux, where nothing checks them. Generated from the annotations those trees
+// use (tmp/claude/linux-faf/gen_sal.py); each is defined empty.
 
 #if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/sal/sal.h is for builds without the Windows SDK"

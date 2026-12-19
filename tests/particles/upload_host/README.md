@@ -7,11 +7,11 @@ second historical checkout. Both switch values run the same compiled code.
 ## Build and run
 
 Requirements: CMake 3.25+, Python 3, a C++20 compiler, and this repository's
-patched WildMagic and GoogleTest dependencies. On a fresh checkout, prepare only
+GoogleTest dependency. On a fresh checkout, prepare only
 the two needed dependencies with the existing repository helper:
 
 ```sh
-cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;googletest" -P cmake/ScfaDependencies.cmake
+cmake -DSCFA_DEPENDENCIES_ONLY="googletest" -P cmake/ScfaDependencies.cmake
 cmake -S tests/particles/upload_host -B build/particle-upload-host
 cmake --build build/particle-upload-host --parallel 2
 ctest --test-dir build/particle-upload-host -L ParticlesHost --output-on-failure
@@ -81,22 +81,21 @@ storage to keep repeated tests bounded. This optimization does not fix that leak
 `bind_production.py` and `bind_payload.py` extract named definitions directly from
 this checkout and fail if they cannot find exactly one definition. Generated
 `.inc` files and SHA256 manifests go into the build directory. Source identities
-and `#line` directives are repository-relative, including the real WildMagic
-header closure. Production switch initialization is bound as well.
+and `#line` directives are repository-relative, including the vector header
+closure (src/moho/math). Production switch initialization is bound as well.
 
 The only deliberate body instrumentation is a throwing hook immediately before
 `AppendInterval` pushes its interval. All other selected bodies are unmodified.
-The payload, `fa::vector`, `fa::string`, `CountedPtr` and patched WildMagic vector
+The payload, `fa::vector`, `fa::string`, `CountedPtr` and the engine's vector
 are real source definitions. Graphics buffers/copies/draws are synchronous byte
 recorders; texture lifetime calls, work-item/world/bucket storage and device state use
 adapters. They do not establish real backend destruction, GPU correctness,
 Windows ABI/layout acceptance or in-game behavior.
 
-The whole-particle nothrow-move trait is false for the real WildMagic vector and
-is checked as false here with layout-assert suppression removed. Production uses
-an `enable_if_t` requirement for the owned members/destructor and exact vector
-member types. Vector3's copy assignment must also retain its audited
-three-scalar-assignment body; the whole-particle trait must not be substituted.
+The vector members are trivially copyable (src/moho/math/Vector3.h), so the
+whole-particle move assignment is noexcept exactly when the owning members'
+are; production checks those members with a static_assert and the tests check
+the whole-particle trait.
 
 ## Contract and native checks still needed
 

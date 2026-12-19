@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <utility>
 
-// Engine addition, server mode: see RemoteClientManager.h.
+// Added in our engine implementation, server mode: see RemoteClientManager.h.
 
 namespace scfa::remote::client
 {
@@ -108,7 +108,7 @@ namespace scfa::remote::client
   {}
 
   void CRosterClient::ReceiveChat(
-    const gpg::MemBuffer<const char> data
+    const scfa::MemBuffer<const char> data
   )
   {
     if (mRelay) {
@@ -283,7 +283,7 @@ namespace scfa::remote::client
   }
 
   moho::IClient* CRemoteClientManager::CreateReplayClient(
-    gpg::Stream** const stream,
+    scfa::Stream** const stream,
     moho::BVIntSet* const sources
   )
   {

@@ -7,11 +7,11 @@
 #include <chrono>
 #include <cstring>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/RenderProfiler.h"
-#include "gpg/gal/effects/RayTracedShadows.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/effects/RayTracedShadows.h"
 #include "moho/console/CConCommand.h"
 #include "moho/mesh/Mesh.h"
 #include "moho/mesh/MeshBatch.h"
@@ -24,7 +24,8 @@
 
 namespace moho
 {
-  // Engine addition (ren_RayTracedShadows): the biases and reach of the shadow rays (RayTracedShadows.h).
+  // Added in our engine implementation (ren_RayTracedShadows): the biases and reach of the shadow rays
+  // (RayTracedShadows.h).
   float ren_RayShadowBias = 0.02f;
   float ren_RayShadowTerrainBias = 0.05f;
   float ren_RayShadowTerrainBiasFar = 0.02f;
@@ -32,12 +33,14 @@ namespace moho
   int ren_RayShadowDebug = 0;
   int ren_RayShadowTerrainStep = 0;
   int ren_RayShadowFailTest = 0;
-  // Engine addition (ren_RaySunAngle): soft shadows from a sun that is a disc, not a point.
+  // Added in our engine implementation (ren_RaySunAngle): soft shadows from a sun that is a
+  // disc, not a point.
   float ren_RaySunAngle = 0.0f;
   int ren_RayWaterReflections = 0;
   float ren_RayWaterReach = 400.0f;
   int ren_RaySoftRays = 4;
-  // Engine addition (ren_RayAlphaShadows): alpha-tested meshes (trees) in the scene too.
+  // Added in our engine implementation (ren_RayAlphaShadows): alpha-tested meshes
+  // (trees) in the scene too.
   int ren_RayAlphaShadows = 1;
   // The most triangles of meshes seen for the first time that go into the scene in one frame (see PiecesFor).
   int ren_RayBuildBudget = 24000;
@@ -200,10 +203,10 @@ namespace moho
     }
 
     void Publish(
-      const float (&vectors)[gpg::gal::effects::kRayShadowVectors][4]
+      const float (&vectors)[scfa::gal::effects::kRayShadowVectors][4]
     )
     {
-      gpg::gal::effects::RayShadowConstants& constants = gpg::gal::effects::gRayShadows;
+      scfa::gal::effects::RayShadowConstants& constants = scfa::gal::effects::gRayShadows;
       if (std::memcmp(constants.vectors, vectors, sizeof(constants.vectors)) != 0) {
         std::memcpy(constants.vectors, vectors, sizeof(constants.vectors));
         ++constants.version;
@@ -219,9 +222,9 @@ namespace moho
 
   bool RayScene::Active() const
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    return gpg::gal::effects::gRayTracedShadows > 0 && device != nullptr &&
-      (device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureRayQuery) != 0U;
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    return scfa::gal::effects::gRayTracedShadows > 0 && device != nullptr &&
+      (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U;
   }
 
   bool RayScene::TerrainTraced() const
@@ -231,7 +234,7 @@ namespace moho
 
   void RayScene::PublishOff()
   {
-    const float off[gpg::gal::effects::kRayShadowVectors][4]{};
+    const float off[scfa::gal::effects::kRayShadowVectors][4]{};
     Publish(off);
     gMeshDepthSkipsTraced = false;
     gMeshDepthSkipsAlpha = false;
@@ -244,7 +247,7 @@ namespace moho
         ++entry;
         continue;
       }
-      for (const gpg::gal::RayGeometryId piece : entry->second.pieces) {
+      for (const scfa::gal::RayGeometryId piece : entry->second.pieces) {
         mDevice->DestroyRayGeometry(piece);
       }
       entry = mMeshes.erase(entry);
@@ -268,7 +271,7 @@ namespace moho
         return &found->second;
       }
       // The address now belongs to another resource.
-      for (const gpg::gal::RayGeometryId piece : found->second.pieces) {
+      for (const scfa::gal::RayGeometryId piece : found->second.pieces) {
         mDevice->DestroyRayGeometry(piece);
       }
       mMeshes.erase(found);
@@ -335,7 +338,7 @@ namespace moho
           pieceIndices.push_back(remap[vertex]);
         }
       }
-      gpg::gal::RayGeometryDesc desc;
+      scfa::gal::RayGeometryDesc desc;
       desc.name = "mesh bone";
       desc.positions = positions.data();
       desc.positionStride = 12U;
@@ -387,7 +390,7 @@ namespace moho
         }
         const auto known = std::find(mAlphaTextures.begin(), mAlphaTextures.end(), albedo);
         if (known == mAlphaTextures.end()) {
-          if (mAlphaTextures.size() >= gpg::gal::kRayTextureSlots) {
+          if (mAlphaTextures.size() >= scfa::gal::kRayTextureSlots) {
             mAlphaMissing = true; // the device's table is full: this one stays in the shadow map
             continue;
           }
@@ -420,17 +423,17 @@ namespace moho
         }
         const std::size_t count = std::min(mTransforms.size(), pieces->pieces.size());
         for (std::size_t bone = 0U; bone < count; ++bone) {
-          const gpg::gal::RayGeometryId piece = pieces->pieces[bone];
+          const scfa::gal::RayGeometryId piece = pieces->pieces[bone];
           const std::array<float, 12>& m = mTransforms[bone];
           // A hidden bone has scale 0 (FillInstanceBonePalettes), so its whole basis is zero; a turned bone's
           // diagonal can be zero, but a row of a rotation never is.
           if (piece == 0U || (m[0] == 0.0f && m[1] == 0.0f && m[2] == 0.0f)) {
             continue;
           }
-          gpg::gal::RayInstance ray;
+          scfa::gal::RayInstance ray;
           std::memcpy(ray.transform, m.data(), sizeof(ray.transform));
           ray.geometry = piece;
-          ray.mask = gpg::gal::kRayMaskMesh;
+          ray.mask = scfa::gal::kRayMaskMesh;
           ray.texture = texture;
           mInstances.push_back(ray);
         }
@@ -533,7 +536,7 @@ namespace moho
           if (tile.geometry != 0U) {
             mDevice->DestroyRayGeometry(tile.geometry);
           }
-          gpg::gal::RayGeometryDesc desc;
+          scfa::gal::RayGeometryDesc desc;
           desc.name = "terrain tile";
           desc.positions = positions.data();
           desc.vertexCount = static_cast<std::uint32_t>(positions.size() / 3U);
@@ -546,7 +549,7 @@ namespace moho
         }
       }
       if (rebuilt != 0) {
-        gpg::Logf(
+        scfa::Logf(
           "Ray-traced shadows: %d terrain tiles built (%dx%d heights, every %d)",
           rebuilt,
           field.width,
@@ -565,12 +568,12 @@ namespace moho
       if (tile.geometry == 0U) {
         continue;
       }
-      gpg::gal::RayInstance ray;
+      scfa::gal::RayInstance ray;
       ray.transform[0][0] = 1.0f;
       ray.transform[1][1] = 1.0f;
       ray.transform[2][2] = 1.0f;
       ray.geometry = tile.geometry;
-      ray.mask = gpg::gal::kRayMaskTerrain;
+      ray.mask = scfa::gal::kRayMaskTerrain;
       mInstances.push_back(ray);
     }
   }
@@ -584,8 +587,8 @@ namespace moho
     const float (&sunDirection)[3]
   )
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    const std::uint64_t epoch = gpg::gal::gRaySceneEpoch.load();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    const std::uint64_t epoch = scfa::gal::gRaySceneEpoch.load();
     if (device != mDevice || epoch != mEpoch) {
       // A new device, or the device remade its ray objects: the old pieces went with them.
       mMeshes.clear();
@@ -601,7 +604,7 @@ namespace moho
       mSweepFrames = 0U;
       SweepMeshes();
     }
-    const gpg::gal::RenderProfileScope profile("RayScene");
+    const scfa::gal::RenderProfileScope profile("RayScene");
     mBuiltPieces = 0U;
     mBuiltTriangles = 0U;
     mBuildMilliseconds = 0.0;
@@ -628,7 +631,7 @@ namespace moho
     }
     if (mBuildMilliseconds > 2.0 && mBuildLogs < 24U) {
       ++mBuildLogs;
-      gpg::Logf(
+      scfa::Logf(
         "Ray-traced shadows: first sight of meshes built %u pieces (%u triangles) in %.2f ms on the render thread",
         mBuiltPieces,
         mBuiltTriangles,
@@ -637,7 +640,7 @@ namespace moho
     }
     if (mLoggedFrames < 3U) {
       ++mLoggedFrames;
-      gpg::Logf(
+      scfa::Logf(
         "Ray-traced shadows: %u instances (%zu meshes known)", static_cast<unsigned>(mInstances.size()), mMeshes.size()
       );
     }
@@ -649,7 +652,7 @@ namespace moho
       PublishOff();
       return false;
     }
-    float vectors[gpg::gal::effects::kRayShadowVectors][4]{};
+    float vectors[scfa::gal::effects::kRayShadowVectors][4]{};
     std::memcpy(vectors, inverse, sizeof(inverse));
     vectors[4][0] = 1.0f;
     vectors[4][1] = ren_RayShadowBias;

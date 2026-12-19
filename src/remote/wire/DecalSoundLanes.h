@@ -10,10 +10,10 @@
 #include <utility>
 #include <vector>
 
-// Engine addition, server mode: the decals lane and the sounds lane, the ninth and tenth lanes of a `View` message
-// (remote/net/GameLinks.h), after the command-records lane. A lockstep client gets both in its beat packet from its own
-// sim: the decals its focus army may see (`SSyncData::mAddDecals` / `mRemoveDecals`, from `CDecalBuffer::CleanupTick`,
-// 0x00779710: tread marks, scorch marks, the mass and hydrocarbon markers) and the sim's sound requests
+// Added in our engine implementation, server mode: the decals lane and the sounds lane, the ninth and tenth lanes of a
+// `View` message (remote/net/GameLinks.h), after the command-records lane. A lockstep client gets both in its beat
+// packet from its own sim: the decals its focus army may see (`SSyncData::mAddDecals` / `mRemoveDecals`, from
+// `CDecalBuffer::CleanupTick`, scorch marks, the mass and hydrocarbon markers) and the sim's sound requests
 // (`SSyncData::mAudioRequests`, from `CSimSoundManager`). A client of our server makes no sim, so the server sends
 // them, each player only what its army may see (`CDecalBuffer`'s per-army flags; a one-shot sound where the army has
 // vision or, under water, sonar: the test the client's own `CUserSoundManager::FilterSound` makes again).

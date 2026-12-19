@@ -144,17 +144,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0052B1E0 (FUN_0052B1E0, Moho::RRuleGameRulesImpl::GetEntityCategory)
-   * VTable slot: 22 (offset +0x58)
-   *
-   * IDA signature:
-   * char* __thiscall sub_52B1E0(_DWORD* this, char* source);
-   *
-   * What it does:
-   * Looks up category text in this rules object's category map
-   * (`mEntityCategoryLookup`, +0xC4) and returns either the mapped range or
-   * the fallback range stored in the lookup table. Defined here, beside the
-   * per-thread lookup cache it uses.
+   * Looks up category text in this rules object's category map (`mEntityCategoryLookup`) and returns either the
+   * mapped range or the fallback range stored in the lookup table.
    */
   const EntityCategorySet* RRuleGameRulesImpl::GetEntityCategory(
     const char* categoryName
@@ -174,10 +165,11 @@ namespace moho
       return lookup.FindOrFallback(fa::string(categoryName));
     }
 
-    // Engine addition (sim_CategoryLookupCache): a hit is the same name text, against the same
-    // table, built in the same generation and holding the same number of names, so the tree
-    // walk would find the same set. Categories are only added while blueprints load, which
-    // changes the size; the sets found are the table's own and are never moved.
+    // Added in our engine implementation (sim_CategoryLookupCache): a hit is the same name
+    // text, against the same table, built in the same generation and holding the same number
+    // of names, so the tree walk would find the same set. Categories are only added while
+    // blueprints load, which changes the size; the sets found are the table's own and are
+    // never moved.
     SCategoryCacheSlot& slot = tCategoryCache[CategoryCacheSlotOf(categoryName, &lookup)];
     const std::uint32_t generation = gCategoryTableGeneration.load(std::memory_order_relaxed);
     const std::size_t mapSize = lookup.mCategoryMap.size();
@@ -202,22 +194,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x005552F0 (FUN_005552F0, Moho::ParseEntityCategory)
-   *
-   * IDA signature:
-   * Moho::EntityCategory* __userpurge Moho::ParseEntityCategory@<eax>(
-   *     Moho::EntityCategorySet* categoryLookup, Moho::EntityCategory* out, const char* expr);
-   *
-   * What it does:
-   * Real parse body behind the `RRuleGameRulesImpl::ParseEntityCategory`
-   * (0x0052B280) thin virtual wrapper. Tokenizes `categoryExpression` on ','
-   * into clauses; each clause is further tokenized on ' ' into terms. Every
-   * resolved term looks up its precomputed category-word range in the lookup
-   * table map; the first term in a clause seeds the clause accumulator and each
-   * further term intersects into it. Every non-empty clause is then unioned
-   * (via `EntityCategory::Add`, which ordinal-remaps bits) into `out`. `out` is
-   * built in place, seeded to empty with the table's word-universe handle, and
-   * returned for chaining.
+   * Real parse body behind the `RRuleGameRulesImpl::ParseEntityCategory` thin virtual wrapper. Tokenizes
+   * `categoryExpression` on ',' into clauses; each clause is further tokenized on ' ' into terms.
    */
   EntityCategorySet* ParseEntityCategory(
     const void* const categoryLookup,
@@ -227,8 +205,7 @@ namespace moho
   {
     const auto* const lookupTable = static_cast<const EntityCategoryLookupTable*>(categoryLookup);
 
-    // Binary seeds the out set to empty using the table's word-universe handle
-    // (the decompiler labels the +0x38 lane `mHelper.mRules`).
+    // Binary seeds the out set to empty using the table's word-universe handle.
     out->ResetToEmpty(EntityCategoryHelper{lookupTable->mRules});
 
     if (!categoryExpression) {
@@ -261,9 +238,7 @@ namespace moho
         }
       }
 
-      // Fold the fully-intersected clause into the result. In the binary this
-      // is `EntityCategory::Add(out /*result@ebx*/, &clauseAccum /*source@ecx*/)`,
-      // which ordinal-remaps every set bit of the clause into `out`.
+      // Fold the fully-intersected clause into the result.
       (void)EntityCategory::Add(out, &clauseAccum);
     }
 

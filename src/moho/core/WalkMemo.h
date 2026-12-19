@@ -7,13 +7,13 @@
 
 namespace moho
 {
-  /// Engine addition: whether the walks below load ahead.
+  /// Added in our engine implementation: whether the walks below load ahead.
   extern bool sim_WalkMemo;
 
   /**
-   * Engine addition (`sim_WalkMemo`): the order a list was walked in last time, so a walk can tell what comes a few
-   * places ahead and load it before it gets there. The notes are only ever given to the prefetch instruction: it does
-   * not matter when an object in them is gone or the order changed.
+   * Added in our engine implementation (`sim_WalkMemo`): the order a list was walked in last time, so a walk can tell
+   * what comes a few places ahead and load it before it gets there. The notes are only ever given to the prefetch
+   * instruction: it does not matter when an object in them is gone or the order changed.
    */
   class CWalkMemo
   {

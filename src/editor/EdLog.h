@@ -9,17 +9,17 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 struct ImGuiInputTextCallbackData;
 
 namespace scfa::editor
 {
   /**
-   * The engine's log (gpg::Logf, Warnf and the rest) as the editor's Log panel shows it: a log
+   * The engine's log (scfa::Logf, Warnf and the rest) as the editor's Log panel shows it: a log
    * target that keeps the last lines, from any thread.
    */
-  class EdLog final : public gpg::LogTarget
+  class EdLog final : public scfa::LogTarget
   {
   public:
     EdLog();
@@ -32,7 +32,7 @@ namespace scfa::editor
     void WriteTimesTo(const std::string& path);
 
     void OnMessage(
-      gpg::LogSeverity level,
+      scfa::LogSeverity level,
       const fa::string& message,
       const fa::vector<fa::string>& context,
       int previousDepth
@@ -87,7 +87,7 @@ namespace scfa::editor
   private:
     struct Line
     {
-      gpg::LogSeverity level;
+      scfa::LogSeverity level;
       std::string text;
       /** Seconds since the editor started. */
       double seconds;

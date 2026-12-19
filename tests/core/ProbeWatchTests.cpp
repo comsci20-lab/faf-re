@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The debugging probes and memory watches (src/gpg/core/diagnostics/ProbeWatch.cpp, armed in the game by /w, /p,
+// The debugging probes and memory watches (src/scfa/core/diagnostics/ProbeWatch.cpp, armed in the game by /w, /p,
 // scfa_watch, scfa_probe and FADeepProbe requests from Lua): the spec parsers turn down what they can't arm, a watch on
 // a variable reports the write to it, and the crash report's section lists it. Windows only: watches use the debug
 // registers, as in the game. Probes (an int3 written into code) are not run here: one on a function of this test
@@ -8,8 +8,8 @@
 
 #if SCFA_PLATFORM_WINDOWS
 
-#include "gpg/core/diagnostics/CrashReport.h"
-#include "gpg/core/diagnostics/ProbeWatch.h"
+#include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/diagnostics/ProbeWatch.h"
 
 #include <gtest/gtest.h>
 
@@ -36,8 +36,8 @@ namespace
     if (sink == nullptr) {
       return {};
     }
-    gpg::diag::CrashSectionInfo info{};
-    gpg::diag::WriteProbeWatchSection(sink, info);
+    scfa::diag::CrashSectionInfo info{};
+    scfa::diag::WriteProbeWatchSection(sink, info);
     std::fflush(sink);
     std::rewind(sink);
     std::string text;
@@ -55,15 +55,15 @@ TEST(
   SpecsItCannotArmAreTurnedDown
 )
 {
-  EXPECT_FALSE(gpg::diag::ParseWatchSpec(nullptr));
-  EXPECT_FALSE(gpg::diag::ParseWatchSpec(""));
-  EXPECT_FALSE(gpg::diag::ParseProbeSpec(nullptr));
-  EXPECT_FALSE(gpg::diag::ParseProbeSpec(""));
-  EXPECT_FALSE(gpg::diag::ParseProbeSpec("0"));        // no address
-  EXPECT_FALSE(gpg::diag::ParseProbeSpec(":ecx+474")); // an expression without an address
-  EXPECT_FALSE(gpg::diag::ParseFadepProbeRequest(nullptr));
-  EXPECT_FALSE(gpg::diag::ParseFadepProbeRequest("FADeepProbe nothing"));
-  EXPECT_FALSE(gpg::diag::ParseFadepProbeRequest("something else"));
+  EXPECT_FALSE(scfa::diag::ParseWatchSpec(nullptr));
+  EXPECT_FALSE(scfa::diag::ParseWatchSpec(""));
+  EXPECT_FALSE(scfa::diag::ParseProbeSpec(nullptr));
+  EXPECT_FALSE(scfa::diag::ParseProbeSpec(""));
+  EXPECT_FALSE(scfa::diag::ParseProbeSpec("0"));
+  EXPECT_FALSE(scfa::diag::ParseProbeSpec(":ecx+474")); // an expression without an address
+  EXPECT_FALSE(scfa::diag::ParseFadepProbeRequest(nullptr));
+  EXPECT_FALSE(scfa::diag::ParseFadepProbeRequest("FADeepProbe nothing"));
+  EXPECT_FALSE(scfa::diag::ParseFadepProbeRequest("something else"));
 }
 
 TEST(
@@ -71,11 +71,11 @@ TEST(
   AWatchReportsTheWrite
 )
 {
-  gpg::diag::InstallProbeWatchHandler();
+  scfa::diag::InstallProbeWatchHandler();
 
   // The watch, armed the way a FADeepProbe request from Lua arms it; the address is rounded to its dword.
   const std::uintptr_t watched = reinterpret_cast<std::uintptr_t>(&gWatched) & ~static_cast<std::uintptr_t>(3);
-  ASSERT_TRUE(gpg::diag::ParseFadepProbeRequest(("FADeepProbe watchaddr " + Hex(watched)).c_str()));
+  ASSERT_TRUE(scfa::diag::ParseFadepProbeRequest(("FADeepProbe watchaddr " + Hex(watched)).c_str()));
   gWatched = 0x42;
 
   const std::string section = Section();
@@ -88,8 +88,8 @@ TEST(
   SelfTestRunsThroughTheWholeWatchPath
 )
 {
-  gpg::diag::InstallProbeWatchHandler();
-  gpg::diag::ProbeWatchSelfTest();
+  scfa::diag::InstallProbeWatchHandler();
+  scfa::diag::ProbeWatchSelfTest();
   EXPECT_NE(Section().find("selftest: wrote, scratch=42"), std::string::npos) << Section();
 }
 

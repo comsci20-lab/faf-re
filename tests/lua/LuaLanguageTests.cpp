@@ -3,8 +3,7 @@
 // The language as the game's scripts see it, run through the engine's parser and VM: numbers and
 // their text, arithmetic, the fork's bit operators, concatenation, comparison, logic, tables,
 // closures, varargs, multiple results, control flow, errors through pcall, tail calls and the depth
-// limits. Expected values come from the Lua 5.0 reference manual; where the fork differs the test
-// says so and cites the retail instructions.
+// limits. Expected values come from the Lua 5.0 reference manual.
 
 #include <cmath>
 #include <string>
@@ -22,8 +21,8 @@ namespace
   // ---------------------------------------------------------------------------------------------
   // Numbers
 
-  // lua_Number is a 4-byte float in this fork (TObject is 8 bytes; luaV_tostring 0x009291A0 loads
-  // the value with `fld dword ptr`), so a literal is rounded to single precision.
+  // lua_Number is a 4-byte float in this fork (TObject is 8 bytes), so a
+  // literal is rounded to single precision.
   TEST_F(
     LuaLanguage,
     NumbersAreSinglePrecision
@@ -38,7 +37,8 @@ namespace
     EXPECT_EQ(Num("return 2E+2"), 200.0);
   }
 
-  // tostring is sprintf("%.14g") of the float widened to double (luaV_tostring, 0x009291A0).
+  // tostring is sprintf("%.14g") of the float widened to double
+  // (luaV_tostring).
   TEST_F(
     LuaLanguage,
     NumberTextIsFourteenDigitsOfTheFloat
@@ -71,8 +71,7 @@ namespace
     EXPECT_TRUE(Bool("local nan = 0/0 return nan ~= nan"));
   }
 
-  // Unary minus still converts a numeric string (luaV_execute 0x00929C60 calls luaO_str2d,
-  // 0x0091A5D0, for it), as stock 5.0 does.
+  // Unary minus still converts a numeric string (for it), as stock 5.0 does.
   TEST_F(
     LuaLanguage,
     UnaryMinusConvertsNumericStrings
@@ -84,11 +83,7 @@ namespace
   }
 
   // Suspected bug: numeric strings are read with the current C runtime's strtod, which takes hex
-  // and inf/nan spellings. Retail luaO_str2d (0x0091A5D0) calls the MSVC8 CRT's strtod
-  // (0x00A8E474 -> 0x00A8E359 -> __strgtold12-like scanner 0x00A98C3E), whose scanner compares
-  // only '+', '-', 'E' and 'e' (0x00A98D4C..0x00A98D6C) - no 'x' or 'i'/'n' - so in retail
-  // tonumber('0x10'), tonumber('inf') and tonumber('nan') are nil and -'0x10' is an error. Here
-  // they are 16, inf and a NaN. Disabled until the parse follows the retail CRT.
+  // and inf/nan spellings. Here they are 16, inf and a NaN.
   TEST_F(
     LuaLanguage,
     DISABLED_NumericStringsReadLikeTheRetailCrt
@@ -100,8 +95,7 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("return -'0x10'"), "perform arithmetic on"));
   }
 
-  // Fork: the binary operators do not convert strings. Stock 5.0's Arith calls luaV_tonumber
-  // (0x00929150 here); retail luaV_execute (0x00929C60) never calls it - its arithmetic fallback is
+  // Stock 5.0's Arith calls luaV_tonumber - its arithmetic fallback is
   // luaT_gettmbyobj / callTMres / luaG_aritherror only.
   TEST_F(
     LuaLanguage,
@@ -115,8 +109,7 @@ namespace
   }
 
   // Fork: a value with no name gets "<operation> expected but got <type>" where stock 5.0 says
-  // "attempt to <operation> a <type> value"; a named one keeps the stock wording. Both format
-  // strings are in retail luaG_typeerror (0x009133A0): 0x00D459B0 and 0x00D4598C.
+  // "attempt to <operation> a <type> value"; a named one keeps the stock wording.
   TEST_F(
     LuaLanguage,
     TypeErrorWording
@@ -130,8 +123,8 @@ namespace
 
   // Fork: every type has a metatable (lua_open gives each tag its own empty default table), and
   // indexing a value that is not a table falls back to that metatable when it has no __index -
-  // luaV_getnotable (0x00929370) calls luaT_getmetatable (0x009284A0) and indexes the result. So
-  // reading a field of nil or of a number gives nil instead of an error. Calling nil still fails.
+  // luaV_getnotable calls luaT_getmetatable and indexes the result. So reading a field of nil or
+  // of a number gives nil instead of an error. Calling nil still fails.
   TEST_F(
     LuaLanguage,
     IndexingNonTablesReadsTheirDefaultMetatable
@@ -145,8 +138,8 @@ namespace
   }
 
   // Fork: values of different types order by type tag instead of raising - luaV_lessthan
-  // (0x009296F0) answers `setl` on the two tags (nil 0 < boolean 1 < number 3 < string 4 <
-  // table 5) before looking at the values.
+  // answers `setl` on the two tags (nil 0 < boolean 1 < number 3 < string 4 < table 5)
+  // before looking at the values.
   TEST_F(
     LuaLanguage,
     MixedTypesOrderByTag
@@ -163,10 +156,7 @@ namespace
   }
 
   // Fork: `&`, `|`, `<<`, `>>` and `^` work on the 32-bit truncation of their operands and give the
-  // result back unsigned. Retail luaV_execute has one handler per operator - `and edx, eax` at
-  // 0x0092A88D, `or` at 0x0092AA11, `shl` at 0x0092AB78, `shr` at 0x0092ACDF, `xor` at 0x0092AE46 -
-  // and a negative result gets 2^32 added (`fadd [0xE4F710]`, 0x0092A89F). The parser lowers a
-  // binary operator to opcode `OPR + OP_ADD` (codebinop 0x00911380, `add edx, 0Ch`), so `^`
+  // result back unsigned. The parser lowers a binary operator to opcode `OPR + OP_ADD`, so `^`
   // (OPR_POW, the fifth after OPR_BAND) lands on the xor handler: `^` is not a power here.
   TEST_F(
     LuaLanguage,
@@ -508,8 +498,49 @@ namespace
     EXPECT_EQ(Num("local i = 0 repeat i = i + 1 if i == 3 then break end until false return i"), 3.0);
   }
 
-  // Fork: `continue` is a keyword (the token table at 0x00D45C0C lists "continue" after "break";
-  // statement 0x0091DD60 parses it like break).
+  // A function made in a block inside the loop keeps its local after `break`, also when later locals reuse the
+  // register: the break closes it first.
+  TEST_F(
+    LuaLanguage,
+    BreakClosesLocalsCapturedInsideTheLoop
+  )
+  {
+    const auto afterLaterLocals = [this](const std::string& loop) {
+      return Num(loop + " local a, b, c, d, e, g, h = 11, 12, 13, 14, 15, 16, 17 return f()");
+    };
+    EXPECT_EQ(
+      afterLaterLocals(
+        "local f for i = 1, 3 do if i == 2 then local mine = 7 f = function() return mine end break end end"
+      ),
+      7.0
+    );
+    EXPECT_EQ(
+      afterLaterLocals("local f while true do do local mine = 8 f = function() return mine end break end end"), 8.0
+    );
+    EXPECT_EQ(
+      afterLaterLocals(
+        "local f for i = 1, 2 do for j = 1, 2 do if j == 2 then local mine = 9 f = function() return mine end break 2 "
+        "end end end"
+      ),
+      9.0
+    );
+    EXPECT_EQ(
+      afterLaterLocals(
+        "local f local i = 0 repeat i = i + 1 if i == 2 then local mine = 10 f = function() return mine end break end "
+        "until i > 3"
+      ),
+      10.0
+    );
+    EXPECT_EQ(
+      afterLaterLocals(
+        "local f for _, v in pairs({5, 6}) do if v == 6 then local mine = 11 f = function() return mine end break end "
+        "end"
+      ),
+      11.0
+    );
+  }
+
+  // Fork: `continue` is a keyword.
   TEST_F(
     LuaLanguage,
     ContinueSkipsToTheNextIteration
@@ -550,7 +581,7 @@ namespace
   {
     using scfa_lua_tests::FirstLine;
     EXPECT_EQ(FirstLine(Str("local ok, e = pcall(error, 'msg') return tostring(ok) .. ' ' .. e")), "false msg");
-    // A position is added for a Lua caller, in the fork's "chunk(line): " form (luaL_where 0x0090DB80).
+    // A position is added for a Lua caller, in the fork's "chunk(line): " form.
     EXPECT_EQ(FirstLine(Str("local ok, e = pcall(function() error('boom') end) return e")), "test(1): boom");
     EXPECT_EQ(FirstLine(Str("local ok, e = pcall(function() error('boom', 0) end) return e")), "boom");
     EXPECT_EQ(
@@ -564,7 +595,6 @@ namespace
       "true712"
     );
     EXPECT_FALSE(Bool("return pcall(function() local x = nil; x() end)"));
-    // Errors raised by the VM carry the position too (addinfo 0x00912F30, "%s(%d): %s").
     EXPECT_EQ(
       FirstLine(Str("local ok, e = pcall(function()\nlocal f = nil\nreturn f()\nend) return e")),
       "test(3): attempt to call local `f' (a nil value)"
@@ -579,7 +609,7 @@ namespace
   }
 
   // Fork: the message of a raised error has the stack traceback appended - luaG_errormsg calls the
-  // global `_TRACEBACK` (installed by luaopen_debug, 0x009124C0) with it.
+  // global `_TRACEBACK` (installed by luaopen_debug) with it.
   TEST_F(
     LuaLanguage,
     ErrorsCarryATraceback
@@ -594,8 +624,8 @@ namespace
     EXPECT_EQ(Str("_TRACEBACK = nil local ok, e = pcall(error, 'bare') return e"), "bare");
   }
 
-  // Fork: lua_isstring (0x0090C800) is true for strings only (`cmp eax, 4`), not for numbers, so
-  // error() adds no position to a number and passes it on as it is.
+  // Fork: lua_isstring is true for strings only, not for numbers, so error()
+  // adds no position to a number and passes it on as it is.
   TEST_F(
     LuaLanguage,
     ErrorWithANumberGetsNoPosition
@@ -615,7 +645,7 @@ namespace
     const std::string callLocal = ErrorOf("local fn\nreturn fn()");
     EXPECT_EQ(scfa_lua_tests::FirstLine(callLocal), "test(2): attempt to call local `fn' (a nil value)");
     const std::string callUpvalue = ErrorOf("local up local function f() return up() end return f()");
-    // Fork wording: "upval", not 5.0's "upvalue" (getobjname 0x00912D50, `mov eax, 0D45544h ; "upval"`).
+    // Fork wording: "upval", not 5.0's "upvalue".
     EXPECT_TRUE(Contains(callUpvalue, "attempt to call upval `up' (a nil value)")) << callUpvalue;
     const std::string callField = ErrorOf("local t = {} t.method()");
     EXPECT_TRUE(Contains(callField, "method")) << callField;
@@ -639,8 +669,9 @@ namespace
     );
   }
 
-  // Unbounded recursion stops at the call-info limit with "stack overflow" (luaD_growCI,
-  // 0x00914240), and the state is usable afterwards - a second overflow reports the same.
+  // Unbounded recursion stops at the call-info limit with "stack overflow"
+  // (luaD_growCI), and the state is usable afterwards - a second overflow reports the
+  // same.
   TEST_F(
     LuaLanguage,
     DeepRecursionOverflowsCleanly
@@ -657,7 +688,7 @@ namespace
   }
 
   // Recursion through C (here a metamethod called from the VM through luaD_call) stops at the
-  // C-call limit with "C stack overflow" (luaD_call 0x00914430), and the count is put back.
+  // C-call limit with "C stack overflow", and the count is put back.
   TEST_F(
     LuaLanguage,
     CStackOverflowIsCaughtAndRecovers

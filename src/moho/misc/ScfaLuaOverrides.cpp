@@ -12,10 +12,10 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/algorithms/SHA256.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/algorithms/SHA256.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CVFSImpl.h"
@@ -129,9 +129,9 @@ std::string moho::SCFALUA_DigestHex(
   const std::size_t size
 )
 {
-  gpg::SHA256 hasher;
+  scfa::SHA256 hasher;
   hasher.Update(data, size);
-  const gpg::SHA256::Digest digest = hasher.Snapshot();
+  const scfa::SHA256::Digest digest = hasher.Snapshot();
   static constexpr char kHex[] = "0123456789abcdef";
   std::string text;
   text.reserve(digest.size() * 2);
@@ -153,17 +153,17 @@ void moho::SCFALUA_Apply(
     return;
   }
   if (CFG_GetArgOption("/nofaflua", 0u, nullptr)) {
-    gpg::Logf("FAF Lua: %s not used (/nofaflua)", kScfaLuaArchiveName);
+    scfa::Logf("FAF Lua: %s not used (/nofaflua)", kScfaLuaArchiveName);
     return;
   }
 
   // The archive is mounted under the path FindFile would give for it, so its entries are looked up
   // like those of any mounted zip (FWaitHandleSet::GetFileInfo, DISK_OpenFileRead).
   fa::string archive{};
-  gpg::STR_CanonizeFilename(&archive, gpg::STR_WideToUtf8(archivePath.wstring().c_str()).c_str());
+  scfa::STR_CanonizeFilename(&archive, scfa::STR_WideToUtf8(archivePath.wstring().c_str()).c_str());
   SFileWaitHandle* const handle = DISK_MountZipFile(archive.c_str());
   if (handle == nullptr) {
-    gpg::Warnf("FAF Lua: %s is not a valid zip archive; FAF's own files are used", archive.c_str());
+    scfa::Warnf("FAF Lua: %s is not a valid zip archive; FAF's own files are used", archive.c_str());
     return;
   }
   const std::string archivePrefix = std::string(archive.view()) + "\\";
@@ -173,9 +173,9 @@ void moho::SCFALUA_Apply(
     return path;
   };
 
-  const gpg::MemBuffer<char> manifestFile = DISK_ReadFile(entryDiskPath("manifest.txt").c_str());
+  const scfa::MemBuffer<char> manifestFile = DISK_ReadFile(entryDiskPath("manifest.txt").c_str());
   if (manifestFile.mBegin == nullptr) {
-    gpg::Warnf("FAF Lua: %s has no manifest.txt; FAF's own files are used", archive.c_str());
+    scfa::Warnf("FAF Lua: %s has no manifest.txt; FAF's own files are used", archive.c_str());
     vfs.SetFileReplacements(handle, {});
     return;
   }
@@ -184,14 +184,14 @@ void moho::SCFALUA_Apply(
     std::string_view(manifestFile.mBegin, static_cast<std::size_t>(manifestFile.mEnd - manifestFile.mBegin)), &problems
   );
   for (const std::string& problem : problems) {
-    gpg::Warnf("FAF Lua: %s", problem.c_str());
+    scfa::Warnf("FAF Lua: %s", problem.c_str());
   }
 
   // One FAF file, read and hashed once, can have several entries (one per FAF version).
   std::map<std::string, std::vector<const SScfaLuaManifestEntry*>> byPath;
   for (const SScfaLuaManifestEntry& entry : entries) {
     if (!SCFALUA_IsReplaceablePath(entry.mMountedPath)) {
-      gpg::Warnf(
+      scfa::Warnf(
         "FAF Lua: %s can't be replaced (only UI Lua under /lua/ui/ and /lua/keymap/)", entry.mMountedPath.c_str()
       );
       continue;
@@ -206,11 +206,11 @@ void moho::SCFALUA_Apply(
     fa::string fafDiskPath{};
     (void)vfs.FindFile(&fafDiskPath, mountedPath.c_str(), nullptr);
     if (fafDiskPath.empty()) {
-      gpg::Logf("FAF Lua: %s kept out: the game files have no such file", mountedPath.c_str());
+      scfa::Logf("FAF Lua: %s kept out: the game files have no such file", mountedPath.c_str());
       ++kept;
       continue;
     }
-    const gpg::MemBuffer<char> fafFile = DISK_ReadFile(fafDiskPath.c_str());
+    const scfa::MemBuffer<char> fafFile = DISK_ReadFile(fafDiskPath.c_str());
     const std::string digest = SCFALUA_DigestHex(
       fafFile.mBegin, fafFile.mBegin == nullptr ? 0u : static_cast<std::size_t>(fafFile.mEnd - fafFile.mBegin)
     );
@@ -219,7 +219,7 @@ void moho::SCFALUA_Apply(
       return entry->mBaseDigest == digest;
     });
     if (match == candidates.end()) {
-      gpg::Logf(
+      scfa::Logf(
         "FAF Lua: %s kept as FAF has it: FAF's file (%s, sha256 %.12s) is not the one the replacement was made for",
         mountedPath.c_str(),
         fafDiskPath.c_str(),
@@ -230,13 +230,13 @@ void moho::SCFALUA_Apply(
     }
     const std::string diskPath = entryDiskPath((*match)->mEntry);
     if (waitHandleSet == nullptr || !waitHandleSet->GetFileInfo(diskPath.c_str(), nullptr, true)) {
-      gpg::Warnf("FAF Lua: %s lists %s, which it doesn't hold", archive.c_str(), (*match)->mEntry.c_str());
+      scfa::Warnf("FAF Lua: %s lists %s, which it doesn't hold", archive.c_str(), (*match)->mEntry.c_str());
       ++kept;
       continue;
     }
-    gpg::Logf("FAF Lua: %s replaced from %s (%s)", mountedPath.c_str(), kScfaLuaArchiveName, (*match)->mNotes.c_str());
+    scfa::Logf("FAF Lua: %s replaced from %s (%s)", mountedPath.c_str(), kScfaLuaArchiveName, (*match)->mNotes.c_str());
     replacements.push_back(CVFSImpl::SFileReplacement{fa::string(mountedPath.c_str()), fa::string(diskPath.c_str())});
   }
-  gpg::Logf("FAF Lua: %zu files replaced, %zu kept as FAF has them", replacements.size(), kept);
+  scfa::Logf("FAF Lua: %zu files replaced, %zu kept as FAF has them", replacements.size(), kept);
   vfs.SetFileReplacements(handle, std::move(replacements));
 }

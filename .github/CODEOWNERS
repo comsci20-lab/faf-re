@@ -1,2 +1,10 @@
 # Every change needs approval from the repository owner.
 * @Draiget
+
+# The Android client: M3RT1N99 owns it alongside the repository owner. The last matching line wins, so each line names
+# both.
+/android/ @Draiget @M3RT1N99
+/cmake/toolchains/android-*.cmake @Draiget @M3RT1N99
+/.github/workflows/android-*.yml @Draiget @M3RT1N99
+/src/update/FaArchiveAndroid.cpp @Draiget @M3RT1N99
+/tests/sim_math/known_android-*.txt @Draiget @M3RT1N99

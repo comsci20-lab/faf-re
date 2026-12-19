@@ -4,14 +4,13 @@
 
 set(_monocypher_src "${SCFA_DEPENDENCIES_DIR}/monocypher/src")
 if(NOT EXISTS "${_monocypher_src}/monocypher.c")
-  # Nothing in the engine needs the net channel yet, so a tree fetched before it existed
-  # (or configured with SCFA_FETCH_DEPENDENCIES=OFF) still builds; the channel is left out.
-  message(STATUS "Dependencies: Monocypher not found in ${_monocypher_src}; the net channel (src/remote/net) is not built")
-  return()
+  # Every build links it (scfa_engine on Windows, scfa_sim on Linux and macOS), so stop here
+  # rather than at the link.
+  message(FATAL_ERROR "Dependencies: Monocypher not found in ${_monocypher_src} (cmake -P cmake/ScfaDependencies.cmake)")
 endif()
 
 # The optional Ed25519 (SHA-512) signatures too: the game checks a release's signed release.json
-# with them before it installs the release (moho/app/ReleaseSigning.h).
+# with them before it installs the release (update/ReleaseSigning.h).
 add_library(scfa_monocypher STATIC "${_monocypher_src}/monocypher.c" "${_monocypher_src}/optional/monocypher-ed25519.c")
 target_include_directories(scfa_monocypher SYSTEM PUBLIC "${_monocypher_src}" "${_monocypher_src}/optional")
 if(SCFA_PLATFORM_POSIX)

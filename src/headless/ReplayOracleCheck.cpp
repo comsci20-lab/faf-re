@@ -13,7 +13,7 @@
 #include "remote/SpatialOracle.h"
 #include "remote/VisibilityOracle.h"
 
-// Engine addition, server mode: see ReplayOracleCheck.h.
+// Added in our engine implementation, server mode: see ReplayOracleCheck.h.
 
 namespace scfa::headless
 {

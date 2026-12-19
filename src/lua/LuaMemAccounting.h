@@ -8,7 +8,7 @@
 
 #include "lua/LuaRuntimeTypes.h"
 
-namespace gpg
+namespace scfa
 {
   class RType;
 }
@@ -18,22 +18,19 @@ namespace gpg
  *
  * The collector starts when `global_State::nblocks` reaches `GCthreshold`, and
  * the VM sizes its own objects, so on x64 - where every Lua object carrying a
- * pointer is bigger - `nblocks` grew faster and collections ran on different
- * beats than in the 2007 x86 binary. FAF's sim Lua keeps weak tables, whose
- * contents a collection changes, so collection timing is simulation state
- * (plan 4.1b).
+ * pointer is bigger. FAF's sim Lua keeps weak tables, whose contents a
+ * collection changes, so collection timing is simulation state (plan 4.1b).
  *
  * Every allocation therefore carries two sizes: the real one this build needs,
  * and the one the x86 binary allocated, which is what `nblocks` counts. On x86
- * the two are equal by construction (the asserts at the end of this header);
- * the x86 sizes come from the binary's allocation constants, cited per type.
+ * the two are equal by construction (the asserts at the end of this header),
+ * cited per type.
  */
 
 namespace lua
 {
   /**
-   * FAF instrumentation (SCFA_GPU_PROFILE), not in the binary: new blocks and grown
-   * bytes of one chosen Lua state (the UI's), counted in luaM_realloc on that state's
+   * FAF instrumentation (SCFA_GPU_PROFILE), counted in luaM_realloc on that state's
    * thread. `state` stays null unless the profiler is on, so without it the allocator
    * pays one pointer compare.
    */
@@ -62,8 +59,8 @@ namespace lua
   };
 } // namespace lua
 
-/// x86 byte size of one T as the 2007 binary allocates it. Every type the VM
-/// allocates is listed, so a new one cannot silently fall back to its x64 size.
+/// Every type the VM allocates is listed, so a new one cannot silently fall
+/// back to its x64 size.
 template <class T>
 struct LuaX86Size;
 
@@ -87,33 +84,33 @@ struct LuaX86Size<LuaPlus::TObject> : std::integral_constant<lu_mem, 0x08u>
 template <>
 struct LuaX86Size<Node> : std::integral_constant<lu_mem, 0x14u>
 {};
-/// luaH_new (0x00927320): `push 24h`.
+/// luaH_new allocates 0x24 bytes.
 template <>
 struct LuaX86Size<Table> : std::integral_constant<lu_mem, 0x24u>
 {};
-/// Userdata header; the payload follows at +0x10 (LuaObject::GetUserData 0x00907BC0).
+/// Userdata header; the payload follows it.
 template <>
 struct LuaX86Size<Udata> : std::integral_constant<lu_mem, 0x10u>
 {};
 template <>
 struct LuaX86Size<LocVar> : std::integral_constant<lu_mem, 0x0Cu>
 {};
-/// luaF_newproto (0x00915010): `push 70h`.
+/// luaF_newproto allocates 0x70 bytes.
 template <>
 struct LuaX86Size<Proto> : std::integral_constant<lu_mem, 0x70u>
 {};
-/// luaF_newupval (0x00914F40): `push 14h`.
+/// luaF_newupval allocates 0x14 bytes.
 template <>
 struct LuaX86Size<UpVal> : std::integral_constant<lu_mem, 0x14u>
 {};
 template <>
 struct LuaX86Size<CallInfo> : std::integral_constant<lu_mem, 0x28u>
 {};
-/// f_luaopen (0x00924470): `luaM_realloc(&thread, 0, 0, 0x160)`.
+/// f_luaopen: `luaM_realloc(&thread, 0, 0, 0x160)`.
 template <>
 struct LuaX86Size<global_State> : std::integral_constant<lu_mem, 0x160u>
 {};
-/// lua_open / luaE_newthread: `push 48h`.
+/// lua_open / luaE_newthread allocate 0x48 bytes.
 template <>
 struct LuaX86Size<lua_State> : std::integral_constant<lu_mem, 0x48u>
 {};
@@ -121,17 +118,11 @@ struct LuaX86Size<lua_State> : std::integral_constant<lu_mem, 0x48u>
 template <class T>
 inline constexpr lu_mem kLuaX86Size = LuaX86Size<T>::value;
 
-/// newlstr (0x00924860): `lea eax, [ebp+15h]` = 0x14-byte header + len + NUL.
 inline constexpr lu_mem kLuaX86TStringHeader = 0x14u;
-/// luaF_newCclosure (0x00914E90): `lea eax, [ebx*8+40h]`.
 inline constexpr lu_mem kLuaX86CClosureHeader = 0x40u;
-/// luaF_newLclosure (0x00914EF0): `lea eax, [ebx*4+1Ch]`.
 inline constexpr lu_mem kLuaX86LClosureHeader = 0x1Cu;
 
-/// `luaC_checkGC`'s gate (plan 4.2). The binary compares the two counters as
-/// 32-bit unsigned words (`jb`, 0x00913F06..0x00913F12). They hold x86 byte
-/// counts on every build, and comparing their low 32 bits keeps the binary's
-/// wraparound and its 0xFFFFFFFF "never" threshold (lua_setgcthreshold) exactly.
+/// `luaC_checkGC`'s gate (plan 4.2). They hold x86 byte counts on every build.
 [[nodiscard]] inline bool LuaGcThresholdReached(
   const global_State* const globalState
 ) noexcept
@@ -178,23 +169,17 @@ struct LuaBlockSize
   };
 }
 
-/// lstring.h `sizeudata(l)` for this fork, whose userdata carries a reflected
-/// payload of `type` (null for `newproxy`'s empty userdata). The accounted
-/// payload is the type's x86 size: see `LuaX86PayloadSize`.
-[[nodiscard]] LuaBlockSize sizeudata(const gpg::RType* type) noexcept;
+/// lstring.h `sizeudata(l)` for this fork, whose userdata carries a reflected payload of `type` (null for `newproxy`'s
+/// empty userdata). The accounted payload is the type's x86 size: see `LuaX86PayloadSize`.
+[[nodiscard]] LuaBlockSize sizeudata(const scfa::RType* type) noexcept;
 
 /// The x86 byte size of a reflected userdata payload.
-[[nodiscard]] lu_mem LuaX86PayloadSize(const gpg::RType* type) noexcept;
+[[nodiscard]] lu_mem LuaX86PayloadSize(const scfa::RType* type) noexcept;
 
 extern "C" {
 /**
- * Address: 0x0091A240 (FUN_0091A240, luaM_realloc)
- *
- * IDA signature:
- * void *__cdecl luaM_realloc(lua_State *L, void *block, lu_mem oldsize, lu_mem size);
- *
- * `accountedOldSize`/`accountedSize` (not in the binary) are what `nblocks`
- * moves by; see the top of this header.
+ * `accountedOldSize`/`accountedSize` are what `nblocks` moves by; see the top of this
+ * header.
  */
 void* luaM_realloc(
   lua_State* L,
@@ -206,12 +191,7 @@ void* luaM_realloc(
 );
 
 /**
- * Address: 0x0091A310 (FUN_0091A310, luaM_growaux)
- *
- * IDA signature:
- * void *__cdecl luaM_growaux(lua_State *L, void *block, int *size, int size_elems, int limit, char *what);
- *
- * `accountedSizeElems` (not in the binary) is the element's x86 size.
+ * `accountedSizeElems` is the element's x86 size.
  */
 void* luaM_growaux(
   lua_State* L,

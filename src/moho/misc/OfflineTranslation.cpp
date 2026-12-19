@@ -10,7 +10,7 @@
 #include <vector>
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 namespace {
   struct Request { unsigned id; std::string text; };
@@ -71,17 +71,17 @@ namespace {
       }
       const DWORD count = home.empty() ? GetEnvironmentVariableW(L"LOCALAPPDATA", local, 32768) : 0;
       if (home.empty()) {
-      if (!count || count >= 32768) { gpg::Logf("OfflineTranslation: LOCALAPPDATA unavailable (%lu)", GetLastError()); return false; }
+      if (!count || count >= 32768) { scfa::Logf("OfflineTranslation: LOCALAPPDATA unavailable (%lu)", GetLastError()); return false; }
       home = std::wstring(local, count) + L"\\Microchip\\faf-translator";
       }
       const std::wstring exe = home + L"\\python\\Scripts\\python.exe";
       const std::wstring script = home + L"\\worker.py";
       char diagnosticPath[32768];
       if (WideCharToMultiByte(CP_UTF8, 0, exe.c_str(), -1, diagnosticPath, sizeof(diagnosticPath), nullptr, nullptr))
-        gpg::Logf("OfflineTranslation: runtime path=%s", diagnosticPath);
+        scfa::Logf("OfflineTranslation: runtime path=%s", diagnosticPath);
       if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES ||
           GetFileAttributesW(script.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        gpg::Logf("OfflineTranslation: runtime files unavailable (%lu)", GetLastError()); return false;
+        scfa::Logf("OfflineTranslation: runtime files unavailable (%lu)", GetLastError()); return false;
       }
       SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
       HANDLE childInput = nullptr, childOutput = nullptr;
@@ -117,10 +117,10 @@ namespace {
       if (initialized) DeleteProcThreadAttributeList(startup.lpAttributeList);
       CloseHandle(childInput); CloseHandle(childOutput);
       if (error != INVALID_HANDLE_VALUE) CloseHandle(error);
-      if (!launched) { gpg::Logf("OfflineTranslation: worker launch failed (%lu)", launchError); Close(); return false; }
+      if (!launched) { scfa::Logf("OfflineTranslation: worker launch failed (%lu)", launchError); Close(); return false; }
       process = info.hProcess;
       CloseHandle(info.hThread);
-      gpg::Logf("OfflineTranslation: local worker started");
+      scfa::Logf("OfflineTranslation: local worker started");
       return true;
     }
     Result Translate(const Request& request) {
@@ -157,7 +157,7 @@ namespace {
       }
       DWORD exitCode = 0;
       GetExitCodeProcess(process, &exitCode);
-      gpg::Logf("OfflineTranslation: worker response failed (exit=%lu, pipe=%lu)", exitCode, GetLastError());
+      scfa::Logf("OfflineTranslation: worker response failed (exit=%lu, pipe=%lu)", exitCode, GetLastError());
       Close(); result.language = "unavailable"; return result;
     }
     void Run() {

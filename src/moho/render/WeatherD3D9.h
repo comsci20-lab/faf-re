@@ -1,0 +1,160 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+#pragma once
+
+// These passes are appended to FAF's terrain.fx and primbatcher.fx only on Direct3D 9.
+namespace moho
+{
+  inline constexpr char kWeatherGroundSource[] = R"FX(
+// Wetness, snow, lightning and overcast dimming. Draw on the same geometry as the terrain.
+float4 WeatherGround;
+
+// Smooth lattice noise as in WeatherShader.h, hashing the four corners together without integers.
+float WeatherNoise(float2 p)
+{
+    float2 cell = floor(p);
+    float2 f = frac(p);
+    float2 w = f * f * (3.0 - 2.0 * f);
+    float4 h = frac(dot(cell, float2(0.1031, 0.11369)) + float4(0, 0.1031, 0.11369, 0.21679));
+    h *= h + 33.33;
+    h = frac(2.0 * h * h);
+    float2 rows = lerp(h.xz, h.yw, w.x);
+    return lerp(rows.x, rows.y, w.y);
+}
+
+float4 WeatherGroundPS(VS_OUTPUT input) : COLOR
+{
+    float3 p = input.mTexWT.xzy;
+    float3 n = normalize(cross(ddy(p), ddx(p)));
+    n *= sign(n.y);
+    float dry = step(WaterElevation + 0.05, p.y);
+    float flat = saturate((n.y - 0.94) * 20.0);
+    float2 noise = 0.5 * (tex2D(LowerNormalSampler, p.xz * 0.043).rg
+        + tex2D(LowerNormalSampler, p.zx * float2(-0.079, 0.079)).gr);
+    float wet = WeatherGround.x * dry;
+    float drift = 0.0;
+    if (WeatherGround.y > 0.0) {
+        drift = 0.45 * WeatherNoise(p.xz / 9.0) + 0.35 * WeatherNoise(p.xz / 2.7 + 31.0)
+            + 0.2 * WeatherNoise(p.xz / 0.8 + 7.0);
+    }
+    float cover = WeatherGround.y * saturate((n.y - 0.35) / 0.55) * saturate(1.6 * drift - 0.15) * dry;
+    float3 view = normalize(-input.mViewDirection);
+    float grazing = 1.0 - saturate(dot(n, view));
+    float pool = flat * wet * saturate((noise.y + 0.35 * wet - 0.85) * 6.0);
+    float3 h = normalize(view + SunDirection);
+    float specular = pow(saturate(dot(n, h)), 48.0) * saturate(1.0 - distance(p, CameraPosition) / 120.0);
+    float3 film = pool * (0.11 + 0.55 * grazing * grazing)
+        + wet * specular * 0.7 * SunColor;
+    float3 snow = saturate(0.62 + 0.25 * SunAmbience + 0.35 * SunColor * saturate(dot(n, SunDirection)));
+    float alpha = wet * saturate(0.38 * n.y + 0.28 * pool);
+    float3 tint = lerp(film * alpha, snow, cover * 0.75);
+    alpha = lerp(alpha, 1.0, cover * 0.75);
+    tint = lerp(tint * (1.0 - WeatherGround.w), 1.0, WeatherGround.z * 0.35);
+    alpha = 1.0 - (1.0 - alpha) * (1.0 - WeatherGround.w) * (1.0 - WeatherGround.z * 0.35);
+    return float4(tint / max(alpha, 1e-4), alpha);
+}
+
+technique TWeatherGround
+{
+    pass P0
+    {
+        AlphaState( AlphaBlend_SrcAlpha_InvSrcAlpha_Write_RGB )
+        DepthState( Depth_Enable_LessEqual_Write_None )
+        AlphaTestEnable = false;
+        VertexShader = compile vs_3_0 TerrainVS(false);
+        PixelShader = compile ps_3_0 WeatherGroundPS();
+    }
+}
+)FX";
+  inline constexpr char kWeatherQuadsSource[] = R"FX(
+// The four corners share a seed in POSITION. Wrap a world-space fall in the same moving box as
+// PrecipitationVS. Extrude in screen pixels to keep distant streaks narrow at any camera pitch.
+float4 WeatherBox;
+float4 WeatherFall;
+float4 WeatherPixels; // half viewport, projection scale, snow
+float4 WeatherColor;
+
+VS_OUTPUT WeatherFallVS(float3 seed : POSITION, float2 uv : TEXCOORD0)
+{
+    bool snow = WeatherPixels.w > 0.5;
+    float3 world = seed * (WeatherBox.w * 4.0) + WeatherFall.xyz * WeatherFall.w;
+    if (snow) {
+        world.xz += 0.4 * sin(WeatherFall.w * float2(1.3, 1.1) + 40.0 * seed.xz);
+    }
+    float3 f = frac((world - WeatherBox.xyz) / WeatherBox.w);
+    float3 edge = min(f, 1.0 - f);
+    float fade = saturate(min(edge.x, min(edge.y, edge.z)) * 8.0);
+    float3 p = WeatherBox.xyz + f * WeatherBox.w;
+    float4 head = mul(float4(p, 1.0), CompositeMatrix);
+    float4 tail = mul(float4(p - (snow ? 0.0 : 0.035) * WeatherFall.xyz, 1.0), CompositeMatrix);
+    float2 pixels = WeatherPixels.xy;
+    float2 a = head.xy / max(head.w, 0.05) * pixels;
+    float2 b = tail.xy / max(tail.w, 0.05) * pixels;
+    float2 d = b - a;
+    float len2 = dot(d, d);
+    float2 along = len2 > 1e-4 ? d * rsqrt(max(len2, 1e-4)) : float2(0, 1);
+    float width = (snow ? 0.09 : 0.02) * pixels.y * WeatherPixels.z / max(head.w, 0.05);
+    float minWidth = snow ? 2.0 : 1.25;
+    float2 offset = (uv.x - 0.5) * float2(-along.y, along.x) + (uv.y - 0.5) * along;
+    float2 point = lerp(a, b, uv.y) + offset * clamp(width, minWidth, snow ? 11.0 : 3.0);
+    float2 zw = lerp(head.zw, tail.zw, uv.y);
+    VS_OUTPUT o;
+    o.Pos = min(head.w, tail.w) > 0.05 ? float4(point / pixels * zw.y, zw) : float4(0, 0, -1, 1);
+    o.Color = float4(WeatherColor.rgb, WeatherColor.a * fade * lerp(0.35, 1.0, saturate(width / minWidth)));
+    o.Tex1 = uv;
+    return o;
+}
+
+float4 WeatherFallPS(float4 color : COLOR0, float2 uv : TEXCOORD0) : COLOR
+{
+    // Keep the sign for the dot product. The legacy compiler folds abs(d) into just
+    // one operand of dp2add, which otherwise leaves a hard corner on each flake.
+    float2 d = 2.0 * uv - 1.0;
+    float2 edge = min(uv, 1.0 - uv);
+    float shape = WeatherPixels.w > 0.5 ? saturate(1.0 - dot(d, d)) : 2.0 * edge.x * saturate(4.0 * edge.y);
+    return float4(color.rgb, color.a * shape);
+}
+
+technique TWeatherFall
+{
+    pass P0
+    {
+        AlphaState( AlphaBlend_SrcAlpha_InvSrcAlpha_Write_RGB )
+        DepthState( Depth_Enable_LessEqual_Write_None )
+        RasterizerState( Rasterizer_Cull_None )
+        AlphaTestEnable = false;
+        VertexShader = compile vs_3_0 WeatherFallVS();
+        PixelShader = compile ps_3_0 WeatherFallPS();
+    }
+}
+
+// A depth-tested patch of the water plane. Each half-unit cell hosts an expanding ring.
+float4 WeatherWater; // eye xz, time, opacity
+float4 WeatherRainPS(float2 xz : TEXCOORD0) : COLOR
+{
+    float2 cell = floor(xz * 2.0);
+    float3 hash = frac(cell.xyx * float3(0.1031, 0.1030, 0.0973));
+    hash += dot(hash, hash.yzx + 33.33);
+    float3 r = frac((hash.xxy + hash.yzz) * hash.zyx);
+    float t = frac(WeatherWater.z * 2.4 + r.z);
+    float2 d = frac(2.0 * xz) - (0.35 + 0.3 * r.xy);
+    float radius = length(d);
+    float ring = saturate(1.0 - abs(radius - t * 0.35) * 30.0);
+    float fade = saturate(1.0 - distance(WeatherWater.xy, xz) / 65.0);
+    return float4(0.73, 0.86, 1.0, WeatherWater.w * fade * ring * (1.0 - t) * step(0.56, r.x));
+}
+
+technique TWeatherWater
+{
+    pass P0
+    {
+        AlphaState( AlphaBlend_SrcAlpha_InvSrcAlpha_Write_RGB )
+        DepthState( Depth_Enable_LessEqual_Write_None )
+        RasterizerState( Rasterizer_Cull_None )
+        AlphaTestEnable = false;
+        VertexShader = compile vs_1_1 PrimBatcherVS();
+        PixelShader = compile ps_2_a WeatherRainPS();
+    }
+}
+)FX";
+} // namespace moho

@@ -1,0 +1,7 @@
+# Gradle's caches and the builds' output; local.properties names this computer's SDK.
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml

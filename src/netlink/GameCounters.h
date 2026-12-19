@@ -4,7 +4,7 @@
 
 // Counts read from the game protocol's packets on one peer link (issue #241):
 // what faf-netbridge logs per peer and the engine's network panel shows (#322).
-// Engine addition, not recovered code.
+// Added in our engine implementation.
 
 #include <cstddef>
 #include <cstdint>

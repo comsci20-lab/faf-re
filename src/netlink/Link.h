@@ -20,8 +20,8 @@
 // Threading: Start, OnSignal, Send, Tick and Close may be called from any
 // thread. libjuice runs its own thread; received game datagrams are handed to
 // onData from it. Every other callback runs inside Tick, which the owner calls
-// at least every 100 ms. Callbacks run without the link's lock held.
-// Engine addition, not recovered code.
+// at least every 100 ms. Callbacks run without the link's lock held. Added in
+// our engine implementation.
 
 #include "netlink/LinkKeys.h"
 #include "netlink/PathChoice.h"
@@ -91,8 +91,8 @@ namespace scfa::netlink
     std::string ufragPrefix;
     // Issue #235: send every game datagram a second time, this many
     // milliseconds after the first (0: right after it). -1 (default) is off.
-    // The game drops a repeated DATA packet by its sequence number
-    // (FUN_00486DB0), so the copy only matters when the first is lost.
+    // The game drops a repeated DATA packet by its sequence number, so the copy
+    // only matters when the first is lost.
     int duplicateGapMs = -1;
     // Issue #239: offer layer 2. Our ufrag then starts with ufragPrefix +
     // "w+", and with a peer that does the same and proved to be ours the
@@ -116,8 +116,7 @@ namespace scfa::netlink
     // Game channel (net_GameChannel, moho/net/NetGameChannel.h): the game on this end carries its connection's stream
     // on a net channel with a peer that offers it too. The ufrag then carries "s+" after "c+" (and "w+"); with a peer
     // that carries it as well, the lane stays off (the channel repairs losses itself) and the channel takes the keys
-    // the lane would have had. Only where the game itself ends the link (native mode), never for a bridge relaying a
-    // retail game.
+    // the lane would have had. Only where the game itself ends the link (native mode).
     bool gameChannel = false;
     // libjuice consent (RFC 7675): the link ends after 30 s without an answer to its consent checks. With this on,
     // the peer's own authenticated checks count as well (libjuice consent_from_requests, local patch), so a lossy
@@ -215,11 +214,8 @@ namespace scfa::netlink
     void Close();
     // No more restarts after a loss (launcher link GameEnded).
     void SetGameEnded();
-    // Issue #321: drop the connection and connect again, as after a loss. The
-    // offerer offers again at once; the answerer waits for the peer's next
-    // offer, which comes when the peer's echo goes unanswered. Done in the
-    // next Tick, so the callbacks run on the ticking thread. Issue #322: with a
-    // choice, this and later attempts take that path. Any thread.
+    // Issue #321: drop the connection and connect again, as after a loss. The offerer offers again at once; the
+    // answerer waits for the peer's next offer, which comes when the peer's echo goes unanswered.
     void Reconnect(
       const std::optional<PathChoice>& choice = std::nullopt
     )

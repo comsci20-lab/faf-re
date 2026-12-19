@@ -5,20 +5,20 @@
 #include "moho/core/TypePool.h"
 #include <cstddef>
 
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/sim/SPhysConstants.h"
-#include "Wm3Quaternion.h"
-#include "Wm3Vector3.h"
+#include "moho/math/Quaternion.h"
+#include "moho/math/Vector3.h"
 
-namespace gpg
+namespace scfa
 {
   class ReadArchive;
   class RRef;
   class SerConstructResult;
   class SerSaveConstructArgsResult;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
@@ -32,222 +32,138 @@ namespace moho
    */
   struct GroundPenetrationSample
   {
-    float x;                // +0x00
-    float y;                // +0x04
-    float z;                // +0x08
-    float terrainElevation; // +0x0C
+    float x;
+    float y;
+    float z;
+    float terrainElevation;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(GroundPenetrationSample) == 0x10, "GroundPenetrationSample size must be 0x10");
 
   /**
    * Address owner:
-   * - 0x00679290 (FUN_00679290, Moho::Entity::GetPhysBody stack payload)
    *
-   * What it does:
    * Packs mass, inertia-tensor, and collision-offset lanes used to construct
    * one `SPhysBody`.
    */
   struct SPhysBodyParams
   {
-    float mass;                 // +0x00
-    Wm3::Vec3f inertiaTensor;   // +0x04
-    Wm3::Vec3f collisionOffset; // +0x10
+    float mass;
+    moho::math::Vector3f inertiaTensor;
+    moho::math::Vector3f collisionOffset;
   };
-
-  SCFA_LAYOUT_ASSERT(offsetof(SPhysBodyParams, mass) == 0x00, "SPhysBodyParams::mass offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SPhysBodyParams, inertiaTensor) == 0x04,
-    "SPhysBodyParams::inertiaTensor offset must be 0x04"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SPhysBodyParams, collisionOffset) == 0x10,
-    "SPhysBodyParams::collisionOffset offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(SPhysBodyParams) == 0x1C, "SPhysBodyParams size must be 0x1C");
 
   /**
    * Address evidence:
-   * - 0x00697450 (FUN_00697450, SPhysBodyTypeInfo::Init, size = 0x54)
-   * - 0x006981B0 (FUN_006981B0, construct defaults)
-   * - 0x00698A60 (FUN_00698A60, deserialize body)
-   * - 0x00698BC0 (FUN_00698BC0, serialize body)
    */
   struct SPhysBody
   {
     SCFA_TYPE_POOLED(
       SPhysBody
-    ) // engine addition (sim_TypePools): its own dense pool
+    ) // Added in our engine implementation (sim_TypePools): its own dense pool
 
     /**
-     * Address: 0x00698BC0 (FUN_00698BC0)
-     *
-     * What it does:
      * Saves this object's members.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
     /**
-     * Address: 0x00698A60 (FUN_00698A60)
-     *
-     * What it does:
      * Loads this object's members.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
-    static gpg::RType* sType;
+    static scfa::RType* sType;
 
     SPhysBody() = default;
 
     /**
-     * What it does:
-     * Reads the owning constants and builds a default body on them for an
-     * archive load, handed back unowned. Inlined into
-     * `SerConstructHelper<SPhysBody>::Construct` 0x006981B0.
+     * Reads the owning constants and builds a default body on them for an archive load, handed back unowned. Inlined
+     * into `SerConstructHelper<SPhysBody>::Construct`.
      */
-    static void
-    MemberConstruct(gpg::ReadArchive& archive, int version, const gpg::RRef& ownerRef, gpg::SerConstructResult& result);
-
-    /**
-     * Address: 0x006980D0 (FUN_006980D0)
-     *
-     * What it does:
-     * Saves the owning constants unowned.
-     */
-    void MemberSaveConstructArgs(
-      gpg::WriteArchive& archive,
+    static void MemberConstruct(
+      scfa::ReadArchive& archive,
       int version,
-      const gpg::RRef& ownerRef,
-      gpg::SerSaveConstructArgsResult& result
+      const scfa::RRef& ownerRef,
+      scfa::SerConstructResult& result
     );
 
     /**
-     * Address: 0x006831B0 (FUN_006831B0)
-     *
-     * What it does:
+     * Saves the owning constants unowned.
+     */
+    void MemberSaveConstructArgs(
+      scfa::WriteArchive& archive,
+      int version,
+      const scfa::RRef& ownerRef,
+      scfa::SerSaveConstructArgsResult& result
+    );
+
+    /**
      * Returns cached reflected type metadata for `SPhysBody`, resolving it
      * through RTTI lookup on first use.
      */
-    [[nodiscard]] static gpg::RType* StaticGetClass();
+    [[nodiscard]] static scfa::RType* StaticGetClass();
 
     /**
-     * Address: 0x006975B0 (FUN_006975B0, Moho::SPhysBody::SPhysBody)
-     *
-     * What it does:
      * Initializes one physics body from constants pointer + physical params,
      * seeding identity/default kinematic lanes before inverse-inertia setup.
      */
     SPhysBody(SPhysConstants* constants, const SPhysBodyParams& params);
 
-    SPhysConstants* mConstants;    // +0x00
-    float mMass;                   // +0x04
-    Wm3::Vec3f mInvInertiaTensor;  // +0x08
-    Wm3::Vec3f mCollisionOffset;   // +0x14
-    Wm3::Vec3f mPos;               // +0x20
-    Wm3::Quaternionf mOrientation; // +0x2C
-    Wm3::Vec3f mVelocity;          // +0x3C
-    Wm3::Vec3f mWorldImpulse;      // +0x48
+    SPhysConstants* mConstants;
+    float mMass;
+    moho::math::Vector3f mInvInertiaTensor;
+    moho::math::Vector3f mCollisionOffset;
+    moho::math::Vector3f mPos;
+    moho::math::Quaternionf mOrientation;
+    moho::math::Vector3f mVelocity;
+    moho::math::Vector3f mWorldImpulse;
 
     /**
-     * Address: 0x00697E70 (FUN_00697E70, Moho::SPhysBody::GetImpulse)
-     *
-     * What it does:
      * Projects world impulse into body-axis space with inverse-inertia scaling,
      * then reconstructs the resulting world impulse vector.
      */
-    Wm3::Vec3f* GetImpulse(Wm3::Vec3f* out) const;
+    moho::math::Vector3f* GetImpulse(moho::math::Vector3f* out) const;
 
     /**
-     * Address: 0x00697D10 (FUN_00697D10, Moho::SPhysBody::AddLocalImpulse)
-     *
-     * What it does:
-     * Rotates one local impulse and local-application point into world space,
-     * updates linear velocity by inverse-mass scaling, and accumulates angular
-     * world impulse via the position/impulse cross product.
+     * Rotates one local impulse and local-application point into world space, updates linear velocity by inverse-mass
+     * scaling, and accumulates angular world impulse via the position/impulse cross product.
      */
-    void AddLocalImpulse(const Wm3::Vec3f& localImpulse, const Wm3::Vec3f& localPoint);
+    void AddLocalImpulse(const moho::math::Vector3f& localImpulse, const moho::math::Vector3f& localPoint);
 
     /**
-     * Address: 0x006976E0 (FUN_006976E0, Moho::SPhysBody::SetTransform)
-     *
-     * What it does:
      * Copies orientation from transform input, rotates `mCollisionOffset`, and
      * stores world-space position as `rotatedOffset + transform.pos_`.
      */
     void SetTransform(const VTransform& transform);
 
     /**
-     * Address: 0x00697B00 (FUN_00697B00, sub_697B00)
-     *
-     * What it does:
-     * One explicit-Euler free-fall step: accumulates `force/mass + mConstants
-     * ->mGravity` into `mVelocity` over `dt`, midpoint-integrates `mPos` from
-     * the old/new velocity average, then applies `angularImpulse` via
-     * `IntegrateAngularImpulse`.
+     * One explicit-Euler free-fall step: accumulates `force/mass + mConstants ->mGravity` into `mVelocity` over `dt`,
+     * midpoint-integrates `mPos` from the old/new velocity average.
      */
-    void IntegrateFreefallStep(const Wm3::Vec3f& force, float dt, const Wm3::Vec3f& angularImpulse);
+    void IntegrateFreefallStep(const moho::math::Vector3f& force, float dt, const moho::math::Vector3f& angularImpulse);
 
     /**
-     * Address: 0x006978D0 (FUN_006978D0, sub_6978D0)
-     *
-     * What it does:
-     * Accumulates `angularImpulse * dt` into `mWorldImpulse`, rotates the
-     * midpoint-averaged accumulated impulse into body-local space, scales it
-     * by `mInvInertiaTensor`, converts the result to a delta rotation, and
-     * left-multiplies it onto `mOrientation` (renormalizing in place).
+     * Accumulates `angularImpulse * dt` into `mWorldImpulse`, rotates the midpoint-averaged accumulated impulse into
+     * body-local space, scales it by `mInvInertiaTensor`, converts the result to a delta rotation.
      */
-    void IntegrateAngularImpulse(const Wm3::Vec3f& angularImpulse, float dt);
+    void IntegrateAngularImpulse(const moho::math::Vector3f& angularImpulse, float dt);
   };
 
   /**
-   * Address: 0x00697750 (FUN_00697750, SPhysBody world-transform export helper)
-   *
-   * What it does:
    * Writes one `VTransform` view from body state by copying orientation and
    * backing out world position from rotated collision-offset.
    */
   VTransform* BuildTransformFromSPhysBody(VTransform* outTransform, const SPhysBody* body);
 
-  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mConstants) == 0x00, "SPhysBody::mConstants offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mMass) == 0x04, "SPhysBody::mMass offset must be 0x04");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SPhysBody, mInvInertiaTensor) == 0x08,
-    "SPhysBody::mInvInertiaTensor offset must be 0x08"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mCollisionOffset) == 0x14, "SPhysBody::mCollisionOffset offset must be 0x14");
-  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mPos) == 0x20, "SPhysBody::mPos offset must be 0x20");
-  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mOrientation) == 0x2C, "SPhysBody::mOrientation offset must be 0x2C");
-  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mVelocity) == 0x3C, "SPhysBody::mVelocity offset must be 0x3C");
-  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mWorldImpulse) == 0x48, "SPhysBody::mWorldImpulse offset must be 0x48");
-  SCFA_LAYOUT_ASSERT(sizeof(SPhysBody) == 0x54, "SPhysBody size must be 0x54");
-
-  class SPhysBodyTypeInfo final : public gpg::RType
+  class SPhysBodyTypeInfo final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x006973F0 (FUN_006973F0, Moho::SPhysBodyTypeInfo::SPhysBodyTypeInfo)
-     */
     SPhysBodyTypeInfo();
 
-    /**
-     * Address: 0x00697480 (FUN_00697480, Moho::SPhysBodyTypeInfo::dtr)
-     */
     ~SPhysBodyTypeInfo() override;
 
-    /**
-     * Address: 0x00697470 (FUN_00697470, Moho::SPhysBodyTypeInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x00697450 (FUN_00697450, Moho::SPhysBodyTypeInfo::Init)
-     */
     void Init() override;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(SPhysBodyTypeInfo) == 0x64, "SPhysBodyTypeInfo size must be 0x64");
-
-  /**
-   * Address: 0x00BD5E80 (FUN_00BD5E80, register_SPhysBodyTypeInfo)
-   */
   void register_SPhysBodyTypeInfo();
 } // namespace moho

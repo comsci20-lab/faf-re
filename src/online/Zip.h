@@ -2,8 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP6, the launcher's mods): reading a zip archive in memory, moved from the
-// map editor's vault downloads (editor/doc/EdVault.cpp) so the game's mod downloads use the same reader.
+// Added in our engine implementation (in-game launcher plan, WP6, the launcher's mods): reading a zip archive in
+// memory, moved from the map editor's vault downloads (editor/doc/EdVault.cpp) so the game's mod downloads use the
+// same reader.
 
 #include <expected>
 #include <string>

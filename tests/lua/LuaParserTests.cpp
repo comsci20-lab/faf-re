@@ -2,8 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The lexer and parser (src/lua/LuaParser.cpp): literals, comments and the fork's lexical
 // additions, then malformed chunks - every one must fail to load with a message, never crash or
-// throw past luaL_loadbuffer - and the compile-time limits. Syntax errors read
-// "<chunk>(<line>): <message> near `<token>'" (luaX_errorline, retail format "%s(%d): %s near `%s'").
+// throw past luaL_loadbuffer - and the compile-time limits.
 
 #include <cstdint>
 #include <string>
@@ -45,7 +44,7 @@ namespace
     EXPECT_EQ(Num(R"(return string.len("\0\0\0"))"), 3.0);
   }
 
-  // Fork: `\xNN` is an escape (read_string 0x00918C40); a `\x` without a hex digit is a plain x.
+  // Fork: `\xNN` is an escape; a `\x` without a hex digit is a plain x.
   TEST_F(
     LuaParser,
     HexEscapes
@@ -73,8 +72,8 @@ namespace
     EXPECT_EQ(Num("return --[[inline]] 4"), 4.0);
   }
 
-  // Fork additions in luaX_lex (0x00919100): `!=` spells `~=`, `#` starts a comment anywhere, and a
-  // UTF-8 byte-order mark is skipped (compares with 0xEF/0xBB/0xBF at 0x00919298..0x009192FF).
+  // Fork additions in luaX_lex: `!=` spells `~=`, `#` starts a comment
+  // anywhere, and a UTF-8 byte-order mark is skipped.
   TEST_F(
     LuaParser,
     ForkLexicalAdditions
@@ -88,8 +87,8 @@ namespace
     EXPECT_TRUE(Contains(LoadError("\xEF\xBBreturn 1"), "invalid character"));
   }
 
-  // Fork: `0x` literals of up to eight hex digits (read_numeral 0x00918440 compares with a
-  // lower-case 'x' at 0x009184AF), read as an integer and stored as a float.
+  // Fork: `0x` literals of up to eight hex digits, read as an integer and
+  // stored as a float.
   TEST_F(
     LuaParser,
     NumberLiterals
@@ -106,9 +105,8 @@ namespace
     EXPECT_EQ(Num("return .25"), 0.25);
   }
 
-  // Fork: a constructor may open with `&<hash size>` and a second `&<array size>` (constructor
-  // 0x0091B710 compares with '&' at 0x0091B789; message at 0x00D467C4). The hints only size the
-  // table.
+  // Fork: a constructor may open with `&<hash size>` and a second `&<array size>`. The hints
+  // only size the table.
   TEST_F(
     LuaParser,
     ConstructorSizeHints
@@ -117,8 +115,8 @@ namespace
     EXPECT_EQ(Num("local t = {&4&8 10, 20} return t[1] + t[2]"), 30.0);
     EXPECT_EQ(Num("local t = {&16} t.a = 1 t.b = 2 return t.a + t.b"), 3.0);
     EXPECT_EQ(Num("local t = {&2 x = 5} return t.x"), 5.0);
-    EXPECT_TRUE(Contains(LoadError("local t = {& 'x'}"), "size expected following & (line 1)"));
-    EXPECT_TRUE(Contains(LoadError("local t = {&1& }"), "size expected following &"));
+    EXPECT_TRUE(Contains(LoadError("local t = {& 'x'}"), "a size must follow & here (line 1)"));
+    EXPECT_TRUE(Contains(LoadError("local t = {&1& }"), "a size must follow &"));
   }
 
   TEST_F(

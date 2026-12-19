@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #255): what the Linux window system (issue #256, SDL3) tells the Win32
-// window, cursor and key-state calls of platform/posix/win32/Windows.h. Win32WindowPosix.cpp keeps
-// the state; these functions update it from the window system's events.
+// Added in our engine implementation (issue #255): what the Linux window system (issue #256, SDL3)
+// tells the Win32 window, cursor and key-state calls of platform/posix/win32/Windows.h.
+// Win32WindowPosix.cpp keeps the state; these functions update it from the window system's events.
 
 #include <string>
 
@@ -12,7 +12,7 @@ namespace platform::posix
 {
   // Shows a message box (MessageBoxW); returns true for Yes (a yes/no box) or OK.
   extern bool (*gMessageBoxHook)(void* window, const char* utf8Text, const char* utf8Caption, bool yesNo);
-  // The game's cursor (gpg/gal/backends/common/WindowsCursor.cpp): a 32x32 colour cursor from
+  // The game's cursor (scfa/gal/backends/common/WindowsCursor.cpp): a 32x32 colour cursor from
   // B,G,R,A pixels in rows bottom-up (a DIB's order) with its hotspot; returns the window system's
   // cursor as the HICON/HCURSOR the engine keeps, or null.
   extern void* (*gCreateCursorHook)(const unsigned int* bgraBottomUp, int hotspotX, int hotspotY);
@@ -45,8 +45,7 @@ namespace platform::posix
   // Called by SetCursorPos so the window system can move the real cursor.
   extern void (*gWarpCursorHook)(int x, int y);
   // Called by SetFocus and ShowWindow so the window system can act on the real window. The focus hook returns whether
-  // the window system focused it; SetFocus records the window for GetFocus and GetForegroundWindow then, and none
-  // otherwise.
+  // the window system focused it; SetFocus records the window for GetFocus and GetForegroundWindow then.
   extern bool (*gFocusHook)(void* window);
   extern void (*gShowWindowHook)(void* window, int command);
   // Called by SetWindowPos (flags are SWP_*: SWP_NOMOVE and SWP_NOSIZE say which half applies).

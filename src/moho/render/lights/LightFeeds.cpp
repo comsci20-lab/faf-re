@@ -15,10 +15,10 @@
 #include <thread>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DynLightPass.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DynLightPass.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/misc/StartupHelpers.h"
@@ -211,7 +211,7 @@ namespace moho::lights
     gLastTick = tick;
     SyncQuality();
     if (gCollector.Quality() == model::kOff) {
-      gpg::gal::gDynLightPassActive.store(false, std::memory_order_relaxed);
+      scfa::gal::gDynLightPassActive.store(false, std::memory_order_relaxed);
       if (!gFrameLights.empty() || gFrameImage.lightCount != 0) {
         gFrameLights.clear();
         gFrameImage.lightCount = 0; // the binding clears the textures once
@@ -227,11 +227,11 @@ namespace moho::lights
     }
 
     {
-      const gpg::gal::RenderProfileScope profile("LightsFeed"); // render profile: the beams and trails of the frame
+      const scfa::gal::RenderProfileScope profile("LightsFeed"); // render profile: the beams and trails of the frame
       FeedBeamsForFrame(tick, frameAlpha);
     }
     {
-      const gpg::gal::RenderProfileScope profile("LightsCollect"); // the pool of the frame, strongest first
+      const scfa::gal::RenderProfileScope profile("LightsCollect"); // the pool of the frame, strongest first
       // A light in the fog of war would show a fight it hides (LightPlaceVisible). A beam or trail counts as seen when
       // either end is.
       static const UserArmy* sFocusArmy = nullptr;
@@ -259,7 +259,7 @@ namespace moho::lights
       const bool cells = ren_DynLightsMode != 1 || ren_DynLightsView != 0; // the debug view draws the grid
       gGridMissing = !cells;
       {
-        const gpg::gal::RenderProfileScope profile("LightsGrid"); // the light grid and the light data of the frame
+        const scfa::gal::RenderProfileScope profile("LightsGrid"); // the light grid and the light data of the frame
         BuildLightGrid(
           gFrameLights,
           GridLayout::ForMap(mapX, mapZ),
@@ -268,10 +268,10 @@ namespace moho::lights
           cells
         );
       }
-      const gpg::gal::RenderProfileScope profile("LightsUpload"); // their textures
+      const scfa::gal::RenderProfileScope profile("LightsUpload"); // their textures
       UpdateBinding(gFrameImage, cells);
     }
-    gpg::gal::gDynLightPassActive.store(gFrameImage.lightCount > 0, std::memory_order_relaxed);
+    scfa::gal::gDynLightPassActive.store(gFrameImage.lightCount > 0, std::memory_order_relaxed);
     CensusFrame();
 
     if (ren_DynLightsLog > 0 && ++gLogCounter >= ren_DynLightsLog) {
@@ -284,7 +284,7 @@ namespace moho::lights
       }();
       if (dumpAll) {
         for (const Light& l : gFrameLights) {
-          gpg::Logf(
+          scfa::Logf(
             "DYNLIGHT-DUMP %d %.1f %.1f %.1f %.2f %.3f %.3f %.3f %.0f T%d",
             static_cast<int>(l.kind),
             l.pos[0],
@@ -301,7 +301,7 @@ namespace moho::lights
       }
       for (std::size_t i = 0; i < gFrameLights.size() && i < 4; ++i) {
         const Light& l = gFrameLights[i];
-        gpg::Logf(
+        scfa::Logf(
           "DynLights:   light %u kind=%d pos=(%.1f %.1f %.1f) radius=%.1f rgb=(%.3f %.3f %.3f) power=%.2f",
           static_cast<unsigned>(i),
           static_cast<int>(l.kind),
@@ -336,7 +336,7 @@ namespace moho::lights
         }
         for (int k = 0; k < 6; ++k) {
           if (count[k] > 0) {
-            gpg::Logf(
+            scfa::Logf(
               "DynLights: kind %s n=%u peak mean %.3f max %.3f radius mean %.1f flux %.0f",
               kKindNames[k],
               count[k],
@@ -349,7 +349,7 @@ namespace moho::lights
         }
       }
       const Stats& s = gCollector.GetStats();
-      gpg::Logf(
+      scfa::Logf(
         "DynLights: quality=%d stored=%u offered=%u gated=%u invalid=%u full=%u expired=%u | pool=%u active=%u "
         "lights=%u cut=%u | "
         "grid cells=%u overflow=%u occluders=%u/%u | tex uploads=%u fail=%u vars=%u",
@@ -390,7 +390,7 @@ namespace moho::lights
       }
       gGridMissing = false;
       {
-        const gpg::gal::RenderProfileScope profile("LightsGrid");
+        const scfa::gal::RenderProfileScope profile("LightsGrid");
         BuildLightGrid(
           gFrameLights,
           GridLayout::ForMap(mapX, mapZ),
@@ -398,7 +398,7 @@ namespace moho::lights
           ren_DynLightsShadows != 0 ? &FrameOccluders() : nullptr
         );
       }
-      const gpg::gal::RenderProfileScope profile("LightsUpload");
+      const scfa::gal::RenderProfileScope profile("LightsUpload");
       UpdateBinding(gFrameImage);
     }
   } // namespace
@@ -410,7 +410,7 @@ namespace moho::lights
     if (gCollector.Quality() == model::kOff) {
       return;
     }
-    const Wm3::Vec3f& eye = camera.tranform.pos_;
+    const moho::math::Vector3f& eye = camera.tranform.pos_;
     SetCameraPosition(eye.x, eye.y, eye.z);
 
     // The irradiance field (docs/LIGHTING_V2.md): lit once for the view; the shaders fall back to the grid when it is
@@ -447,7 +447,7 @@ namespace moho::lights
           };
         }
         if (const IWldTerrainRes* const terrainRes = REN_GetTerrainRes()) {
-          const Wm3::Vector3f sun = terrainRes->GetSunDirection();
+          const moho::math::Vector3f sun = terrainRes->GetSunDirection();
           const float length = std::sqrt(sun.x * sun.x + sun.y * sun.y + sun.z * sun.z);
           if (length > 0.0001f) {
             terrain.sunDirection[0] = sun.x / length;
@@ -472,7 +472,7 @@ namespace moho::lights
       if (field != nullptr) {
         const float w = camera.viewport.r[3].z;
         const float h = camera.viewport.r[3].w;
-        const GeomLine3 ray = camera.Unproject(Wm3::Vector2f(w * 0.5f, h * 0.5f));
+        const GeomLine3 ray = camera.Unproject(moho::math::Vector2f(w * 0.5f, h * 0.5f));
         for (float t = 1.0f; t < 6000.0f; t += 3.0f) {
           const float x = ray.pos.x + ray.dir.x * t;
           const float y = ray.pos.y + ray.dir.y * t;
@@ -517,7 +517,7 @@ namespace moho::lights
 namespace moho::lights
 {
   bool LightsWanted(
-    const gpg::gal::DeviceApi api
+    const scfa::gal::DeviceApi api
   )
   {
     // Read live: the option (or ren_DynLights) can be switched on in a running game, and ApplyLiveLevel then rebuilds
@@ -571,12 +571,12 @@ namespace moho::lights
     if (!lightsNeed && !shadowNeed) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
     const render::Feature* const feature = render::FindFeature("dynlights_quality");
     if (
       lightsNeed &&
-      (context == nullptr || feature == nullptr || !gpg::gal::UsesD3D10EffectDialect(context->mDeviceType) ||
+      (context == nullptr || feature == nullptr || !scfa::gal::UsesD3D10EffectDialect(context->mDeviceType) ||
        !render::Supported(*feature, render::ApiFromDevice(context->mDeviceType)))
     ) {
       gEffectsBuiltLit = true; // nothing to rebuild on this API: do not look again
@@ -597,7 +597,7 @@ namespace moho::lights
       return false;
     }
     auto* const deviceResources = static_cast<CD3DDeviceResources*>(resources);
-    if (context->mDeviceType == gpg::gal::DeviceApi::Direct3D11 && gWarmupState < 2) {
+    if (context->mDeviceType == scfa::gal::DeviceApi::Direct3D11 && gWarmupState < 2) {
       if (gWarmupState == 0) {
         std::vector<std::string> paths;
         for (const char* const name : names) {
@@ -615,12 +615,12 @@ namespace moho::lights
               CD3DEffect compiled;
               (void)compiled.InitEffectFromFile(path.c_str());
             } catch (...) {
-              gpg::Warnf("Live switch: the background compile of %s failed", path.c_str());
+              scfa::Warnf("Live switch: the background compile of %s failed", path.c_str());
             }
             --gWarmupPending;
           });
         }
-        gpg::Logf(
+        scfa::Logf(
           "Live switch (%s%s): compiling the patched effects in the background (%d)",
           lightsNeed ? "dynamic lights" : "",
           shadowNeed ? (lightsNeed ? ", shadow filter" : "shadow filter") : "",
@@ -639,7 +639,7 @@ namespace moho::lights
         }
         gWarmup.threads.clear();
         gWarmupState = 2;
-        gpg::Logf(
+        scfa::Logf(
           "Live switch: the background compile took %.1f s",
           std::chrono::duration<double>(std::chrono::steady_clock::now() - gWarmupStarted).count()
         );
@@ -659,11 +659,11 @@ namespace moho::lights
       if (deviceResources->ReloadEffectNamed(name)) {
         ++rebuilt;
       } else {
-        gpg::Warnf("Live switch: %s could not be rebuilt with its patch", name);
+        scfa::Warnf("Live switch: %s could not be rebuilt with its patch", name);
       }
     }
     gWarmupState = 0; // a later switch compiles in the background again
-    gpg::Logf(
+    scfa::Logf(
       "Live switch (%s%s): switched on in the running game, %d effects rebuilt in %.0f ms",
       lightsNeed ? "dynamic lights" : "",
       shadowNeed ? (lightsNeed ? ", shadow filter" : "shadow filter") : "",

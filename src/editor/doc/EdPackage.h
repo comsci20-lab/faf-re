@@ -34,9 +34,7 @@ namespace scfa::editor
 
   /**
    * Checks a map folder for the vault: its name is `name.vNNNN` in lower case; the scenario's `map_version` is that
-   * number; its `map`, `save` and `script` paths are inside `/maps/<folder>/` and those files are there; it has a name
-   * (and a description, else a warning). The files are every file in the folder but the editor's backups and sidecar
-   * and the system's clutter (Thumbs.db, desktop.ini, *.bak).
+   * number; its `map`, `save` and `script` paths are inside `/maps/<folder>/` and those files are there.
    */
   PackagePlan
   PlanPackage(const std::string& folder, const std::string& scenario, const std::vector<std::string>& files);

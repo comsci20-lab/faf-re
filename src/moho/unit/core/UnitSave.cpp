@@ -3,50 +3,34 @@
 #include "moho/unit/core/UnitPrivate2.h"
 
 #include <atomic>
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
   /**
-   * Address: 0x00561C80 (FUN_00561C80, sub_561C80)
-   *
-   * What it does:
-   * Copy-assigns one `fastvector_n<CmdId, 8>` command-id snapshot lane,
-   * preserving element order while reusing existing storage when capacity
-   * allows. The binary copies these as raw dword ranges (`>> 2` element count,
-   * `*dst = *src` word copies), so this is a plain trivially-copyable lane copy.
+   * Copy-assigns one `fastvector_n<CmdId, 8>` command-id snapshot lane, preserving element order while reusing existing
+   * storage when capacity allows.
    */
   void CopyUnitCommandSnapshotVector(
-    gpg::fastvector_n<moho::CmdId, 8>& destination,
-    const gpg::fastvector_n<moho::CmdId, 8>& source
+    scfa::fastvector_n<moho::CmdId, 8>& destination,
+    const scfa::fastvector_n<moho::CmdId, 8>& source
   )
   {
     destination = source;
   }
 
   /**
-   * Instantiates `gpg::core::FastVectorInline<T>::AssignFrom` per element type. For
-   * `UnitWeaponInfo` (0x98 bytes) that emission is the copy-assign
-   * body (FUN_00561D90), whose element-wise copy loop the binary emitted twice
-   * as byte-identical ICF twins (FUN_0055E900) and (FUN_00562990), with the
-   * uninitialised-copy lane at (FUN_00562470).
+   * Instantiates `scfa::core::FastVectorInline<T>::AssignFrom` per element type.
    */
   template <class T, std::size_t N>
   void CopyFastVectorN(
-    gpg::fastvector_n<T, N>& destination,
-    const gpg::fastvector_n<T, N>& source
+    scfa::fastvector_n<T, N>& destination,
+    const scfa::fastvector_n<T, N>& source
   )
   {
     destination = source;
   }
 
-  /**
-   * Address: 0x005BF420 (FUN_005BF420)
-   *
-   * What it does:
-   * Copies the `UnitAttributes` lanes touched by the binary helper used by
-   * `SSTIUnitVariableData::AssignFrom` (intentionally excluding reserved tail
-   * bytes and non-copied metadata lanes).
-   */
   moho::UnitAttributes* CopyUnitAttributesSnapshot(
     moho::UnitAttributes* const destination,
     const moho::UnitAttributes* const source
@@ -80,49 +64,40 @@ namespace
     return destination;
   }
 
-  // Lazy reflected-type caches used by SSTIUnitVariableData::MemberDeserialize.
-  // Mirror the binary's `if (!X::sType) X::sType = gpg::LookupRType(&X RTTI)`
-  // idiom at FUN_0055E030. EntId's distinct class RTTI is represented by
-  // EntIdValue while runtime id fields retain their integer aliases.
-  [[nodiscard]] gpg::RType* CachedEntIdType()
+  // Lazy reflected-type caches used by SSTIUnitVariableData::MemberDeserialize. EntId's distinct class RTTI is
+  // represented by EntIdValue while runtime id fields retain their integer aliases.
+  [[nodiscard]] scfa::RType* CachedEntIdType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::RTypeOf<EntIdValue>();
+      cached = scfa::RTypeOf<EntIdValue>();
     }
     return cached;
   }
 
-  [[nodiscard]] gpg::RType* CachedUnitWeaponInfoVectorType()
+  [[nodiscard]] scfa::RType* CachedUnitWeaponInfoVectorType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::RTypeOf<gpg::fastvector<UnitWeaponInfo>>();
+      cached = scfa::RTypeOf<scfa::fastvector<UnitWeaponInfo>>();
     }
     return cached;
   }
 } // namespace
 
 /**
- * Address: 0x0055E030 (FUN_0055E030, Moho::SSTIUnitVariableData::MemberDeserialize)
- *
- * IDA signature:
- * int __usercall sub_55E030@<eax>(int this@<eax>, gpg::ReadArchive* archive@<esi>);
- *
- * What it does:
- * Loads the full reflected unit variable-data payload from one archive in the
- * serializer's field order. mCommands/mBuildQueue (+0x98/+0xC8) are runtime
- * command queues and are deliberately not serialized (the binary skips them).
+ * Loads the full reflected unit variable-data payload from one archive in the serializer's field order.
+ * mCommands/mBuildQueue are runtime command queues and are deliberately not serialized.
  */
 void SSTIUnitVariableData::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
+  const scfa::RRef ownerRef{};
 
   archive->Read(CachedEntIdType(), &mCreator, ownerRef);
   archive->ReadInt(&mCreationTick);
@@ -137,15 +112,15 @@ void SSTIUnitVariableData::MemberDeserialize(
   archive->ReadBool(&mRepeatQueue);
   // These enum values include reflected archive framing around the integer.
   EJobType jobType{};
-  archive->Read(gpg::RTypeOf<EJobType>(), &jobType, ownerRef);
+  archive->Read(scfa::RTypeOf<EJobType>(), &jobType, ownerRef);
   mJobType = static_cast<int>(jobType);
   EFireState fireState{};
-  archive->Read(gpg::RTypeOf<EFireState>(), &fireState, ownerRef);
+  archive->Read(scfa::RTypeOf<EFireState>(), &fireState, ownerRef);
   mFireState = static_cast<int>(fireState);
   archive->ReadFloat(&mWorkProgress);
 
   // Binary emits a 2-iteration, stride-4 interleaved loop over the tactical/
-  // nuke silo-count pairs (base +0x30, reads cursor-8 / cursor / cursor+8 each
+  // nuke silo-count pairs (reads cursor-8 / cursor / cursor+8 each
   // iteration). That yields the exact stream order below.
   archive->ReadInt(&mTacticalSiloBuildCount);
   archive->ReadInt(&mTacticalSiloStorageCount);
@@ -157,9 +132,9 @@ void SSTIUnitVariableData::MemberDeserialize(
   archive->Read(CachedEntIdType(), &mSelectionInheritorId, ownerRef);
   archive->ReadString(&mCustomName);
 
-  archive->Read(gpg::RTypeOf<SEconValue>(), &mProduced, ownerRef);
-  archive->Read(gpg::RTypeOf<SEconValue>(), &mResourcesSpent, ownerRef);
-  archive->Read(gpg::RTypeOf<SEconValue>(), &mMaintainenceCost, ownerRef);
+  archive->Read(scfa::RTypeOf<SEconValue>(), &mProduced, ownerRef);
+  archive->Read(scfa::RTypeOf<SEconValue>(), &mResourcesSpent, ownerRef);
+  archive->Read(scfa::RTypeOf<SEconValue>(), &mMaintainenceCost, ownerRef);
 
   archive->Read(CachedEntIdType(), &mFocusUnit, ownerRef);
   archive->Read(CachedEntIdType(), &mGuardedUnit, ownerRef);
@@ -169,9 +144,9 @@ void SSTIUnitVariableData::MemberDeserialize(
   archive->ReadPointerShared(&mSharedPose, &ownerRef);
 
   archive->Read(
-    CachedUnitWeaponInfoVectorType(), static_cast<gpg::core::FastVectorInline<UnitWeaponInfo>*>(&mWeaponInfo), ownerRef
+    CachedUnitWeaponInfoVectorType(), static_cast<scfa::core::FastVectorInline<UnitWeaponInfo>*>(&mWeaponInfo), ownerRef
   );
-  archive->Read(gpg::RTypeOf<UnitAttributes>(), &mAttributes, ownerRef);
+  archive->Read(scfa::RTypeOf<UnitAttributes>(), &mAttributes, ownerRef);
 
   {
     int value{};
@@ -181,34 +156,25 @@ void SSTIUnitVariableData::MemberDeserialize(
   {
     __int64 value{};
     archive->ReadInt64(&value);
-    mUnitStates = static_cast<decltype(mUnitStates)>(value);
+    moho::SIM_SharedWrite(mUnitStates, static_cast<decltype(mUnitStates)>(value));
   }
   archive->ReadBool(&mDidRefresh);
   archive->ReadBool(&mOverchargePaused);
 }
 
 /**
- * Address: 0x0055E420 (FUN_0055E420, Moho::SSTIUnitVariableData::MemberSerialize)
- *
- * IDA signature:
- * void __usercall sub_55E420(SSTIUnitVariableData* this@<edi>, gpg::WriteArchive* archive@<esi>);
- *
- * What it does:
- * Write mirror of MemberDeserialize (FUN_0055E030). Emits the full reflected
- * unit variable-data payload into one archive, field-for-field and in the same
- * order the deserializer reads. The two shared animation poses are written as
- * SHARED tracked raw pointers via gpg::RRef_CAniPose; mCommands/mBuildQueue
- * (+0x98/+0xC8) are runtime command queues the binary deliberately skips.
+ * Write mirror of MemberDeserialize. Emits the full reflected unit variable-data payload into one archive,
+ * field-for-field and in the same order the deserializer reads.
  */
 void SSTIUnitVariableData::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
+  const scfa::RRef ownerRef{};
 
   archive->Write(CachedEntIdType(), &mCreator, ownerRef);
   archive->WriteInt(mCreationTick);
@@ -222,16 +188,13 @@ void SSTIUnitVariableData::MemberSerialize(
   archive->WriteBool(mIsValidTarget);
   archive->WriteBool(mRepeatQueue);
   const EJobType jobType = static_cast<EJobType>(mJobType);
-  archive->Write(gpg::RTypeOf<EJobType>(), &jobType, ownerRef);
+  archive->Write(scfa::RTypeOf<EJobType>(), &jobType, ownerRef);
   const EFireState fireState = static_cast<EFireState>(mFireState);
-  archive->Write(gpg::RTypeOf<EFireState>(), &fireState, ownerRef);
+  archive->Write(scfa::RTypeOf<EFireState>(), &fireState, ownerRef);
   archive->WriteFloat(mWorkProgress);
 
-  // Binary emits a 2-iteration, stride-4 interleaved loop over the tactical/
-  // nuke silo-count pairs (cursor base +0x30 = mTacticalSiloStorageCount,
-  // writes cursor-8 / cursor / cursor+8 each iteration, then cursor += 4).
-  // That yields the exact stream order below (Build/Storage/Max for tactical,
-  // then the same three for nuke).
+  // The tactical/nuke silo-count pairs are interleaved: the stream order is
+  // Build/Storage/Max for tactical, then the same three for nuke.
   archive->WriteInt(mTacticalSiloBuildCount);
   archive->WriteInt(mTacticalSiloStorageCount);
   archive->WriteInt(mTacticalSiloMaxStorageCount);
@@ -242,30 +205,30 @@ void SSTIUnitVariableData::MemberSerialize(
   archive->Write(CachedEntIdType(), &mSelectionInheritorId, ownerRef);
   archive->WriteString(&mCustomName);
 
-  archive->Write(gpg::RTypeOf<SEconValue>(), &mProduced, ownerRef);
-  archive->Write(gpg::RTypeOf<SEconValue>(), &mResourcesSpent, ownerRef);
-  archive->Write(gpg::RTypeOf<SEconValue>(), &mMaintainenceCost, ownerRef);
+  archive->Write(scfa::RTypeOf<SEconValue>(), &mProduced, ownerRef);
+  archive->Write(scfa::RTypeOf<SEconValue>(), &mResourcesSpent, ownerRef);
+  archive->Write(scfa::RTypeOf<SEconValue>(), &mMaintainenceCost, ownerRef);
 
   archive->Write(CachedEntIdType(), &mFocusUnit, ownerRef);
   archive->Write(CachedEntIdType(), &mGuardedUnit, ownerRef);
   archive->Write(CachedEntIdType(), &mTargetBlip, ownerRef);
 
   // Two SHARED tracked animation-pose pointers: prior pose then current pose,
-  // each wrapped via gpg::RRef_CAniPose and emitted through WriteRawPointer
-  // with TrackedPointerState::Shared (the binary's `push 3; state`).
-  gpg::RRef poseRef{};
-  poseRef = gpg::MakeRRef<moho::CAniPose>(mPriorSharedPose.get());
-  gpg::WriteRawPointer(archive, poseRef, gpg::TrackedPointerState::Shared, ownerRef);
+  // each wrapped via scfa::RRef_CAniPose and emitted through WriteRawPointer
+  // with TrackedPointerState::Shared.
+  scfa::RRef poseRef{};
+  poseRef = scfa::MakeRRef<moho::CAniPose>(mPriorSharedPose.get());
+  scfa::WriteRawPointer(archive, poseRef, scfa::TrackedPointerState::Shared, ownerRef);
 
-  poseRef = gpg::MakeRRef<moho::CAniPose>(mSharedPose.get());
-  gpg::WriteRawPointer(archive, poseRef, gpg::TrackedPointerState::Shared, ownerRef);
+  poseRef = scfa::MakeRRef<moho::CAniPose>(mSharedPose.get());
+  scfa::WriteRawPointer(archive, poseRef, scfa::TrackedPointerState::Shared, ownerRef);
 
   archive->Write(
     CachedUnitWeaponInfoVectorType(),
-    static_cast<const gpg::core::FastVectorInline<UnitWeaponInfo>*>(&mWeaponInfo),
+    static_cast<const scfa::core::FastVectorInline<UnitWeaponInfo>*>(&mWeaponInfo),
     ownerRef
   );
-  archive->Write(gpg::RTypeOf<UnitAttributes>(), &mAttributes, ownerRef);
+  archive->Write(scfa::RTypeOf<UnitAttributes>(), &mAttributes, ownerRef);
 
   archive->WriteInt(static_cast<int>(mScriptbits));
   archive->WriteInt64(static_cast<std::int64_t>(mUnitStates));
@@ -274,13 +237,9 @@ void SSTIUnitVariableData::MemberSerialize(
 }
 
 /**
- * Address: 0x005BD7A0 (FUN_005BD7A0, ??0SSTIUnitVariableData@Moho@@QAE@@Z)
- *
- * What it does:
  * Initializes one unit variable-data payload to default sim-sync values.
  */
-// The lists below keep the binary's member order; 64-bit builds declare some members earlier
-// (platform/FieldOrder.h). Every initialiser is a constant or a copy, so the order changes nothing.
+// Every initialiser is a constant or a copy, so the order changes nothing.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wreorder-ctor"
 SSTIUnitVariableData::SSTIUnitVariableData()
@@ -289,14 +248,12 @@ SSTIUnitVariableData::SSTIUnitVariableData()
   , mAutoMode(false)
   , mAutoSurfaceMode(false)
   , mIsBusy(false)
-  , mPad00B(0)
   , mFuelRatio(-1.0f)
   , mShieldRatio(0.0f)
   , mStunTicks(0)
   , mIsPaused(false)
   , mIsValidTarget(true)
   , mRepeatQueue(false)
-  , mPad01B(0)
   , mJobType(0)
   , mFireState(0)
   , mWorkProgress(0.0f)
@@ -316,7 +273,6 @@ SSTIUnitVariableData::SSTIUnitVariableData()
   , mTargetBlip(static_cast<EntId>(0xF0000000u))
   , mPriorSharedPose()
   , mSharedPose()
-  , mPad094_097{}
   , mCommands()
   , mBuildQueue()
   , mWeaponInfo(0)
@@ -325,7 +281,6 @@ SSTIUnitVariableData::SSTIUnitVariableData()
   , mUnitStates(0)
   , mDidRefresh(true)
   , mOverchargePaused(false)
-  , mPad222_227{}
 #pragma clang diagnostic pop
 {
   mCustomName.tidy(false, 0U);
@@ -354,15 +309,8 @@ SSTIUnitVariableData::SSTIUnitVariableData()
 }
 
 /**
- * Address: 0x00560500 (FUN_00560500, ??1SSTIUnitVariableData@Moho@@QAE@XZ)
- *
- * What it does:
- * Releases dynamic sync lanes through member dtors (`string`, `shared_ptr`,
- * and fastvector_n payloads) and clears the weapon-info fastvector lane
- * back to inline storage, which destroys every live `UnitWeaponInfo`
- * element before releasing the heap block (`~FastVectorN` alone only frees
- * the bytes). That one call is the whole of `FUN_00561D40`, the
- * `FastVectorN<UnitWeaponInfo, 1>` emission of `ResetStorageToInline`.
+ * Releases dynamic sync lanes through member dtors (`string`, `shared_ptr`, and fastvector_n payloads) and clears the
+ * weapon-info fastvector lane back to inline storage.
  */
 SSTIUnitVariableData::~SSTIUnitVariableData()
 {
@@ -403,9 +351,6 @@ SSTIUnitVariableData& SSTIUnitVariableData::operator=(
 }
 
 /**
- * Address: 0x005BF1E0 (FUN_005BF1E0, Moho::SSTIUnitVariableData::Assign)
- *
- * What it does:
  * Copies one unit variable-data payload, including shared-pose and command/
  * build queue snapshots.
  */
@@ -422,14 +367,12 @@ SSTIUnitVariableData& SSTIUnitVariableData::AssignFrom(
   mAutoMode = other.mAutoMode;
   mAutoSurfaceMode = other.mAutoSurfaceMode;
   mIsBusy = other.mIsBusy;
-  mPad00B = other.mPad00B;
   mFuelRatio = other.mFuelRatio;
   mShieldRatio = other.mShieldRatio;
   mStunTicks = other.mStunTicks;
   mIsPaused = other.mIsPaused;
   mIsValidTarget = other.mIsValidTarget;
   mRepeatQueue = other.mRepeatQueue;
-  mPad01B = other.mPad01B;
   mJobType = other.mJobType;
   mFireState = other.mFireState;
   mWorkProgress = other.mWorkProgress;
@@ -449,18 +392,14 @@ SSTIUnitVariableData& SSTIUnitVariableData::AssignFrom(
   mTargetBlip = other.mTargetBlip;
   mPriorSharedPose = other.mPriorSharedPose;
   mSharedPose = other.mSharedPose;
-  // Opaque layout pad bytes: preserved bit-for-bit, no typed meaning to copy.
-  std::copy_n(other.mPad094_097, std::size(other.mPad094_097), mPad094_097);
   CopyUnitCommandSnapshotVector(mCommands, other.mCommands);
   CopyUnitCommandSnapshotVector(mBuildQueue, other.mBuildQueue);
   CopyFastVectorN(mWeaponInfo, other.mWeaponInfo);
   (void)CopyUnitAttributesSnapshot(&mAttributes, &other.mAttributes);
   mScriptbits = other.mScriptbits;
-  mUnitStates = other.mUnitStates;
+  moho::SIM_SharedWrite(mUnitStates, other.mUnitStates);
   mDidRefresh = other.mDidRefresh;
   mOverchargePaused = other.mOverchargePaused;
-  // Opaque layout pad bytes: preserved bit-for-bit, no typed meaning to copy.
-  std::copy_n(other.mPad222_227, std::size(other.mPad222_227), mPad222_227);
   return *this;
 }
 
@@ -500,7 +439,7 @@ namespace moho
     const SSTIUnitVariableData& data
   )
   {
-    mUnitStates = data.mUnitStates;
+    SIM_SharedWrite(mUnitStates, data.mUnitStates);
     mScriptbits = data.mScriptbits;
     mCreationTick = data.mCreationTick;
     mFuelRatio = data.mFuelRatio;
@@ -528,7 +467,7 @@ namespace moho
     SSTIUnitVariableData& data
   ) const
   {
-    data.mUnitStates = mUnitStates;
+    SIM_SharedWrite(data.mUnitStates, mUnitStates);
     data.mScriptbits = mScriptbits;
     data.mCreationTick = mCreationTick;
     data.mFuelRatio = mFuelRatio;
@@ -579,14 +518,12 @@ void SSTIUnitVariableData::AssignInlineMembersFrom(
   mAutoMode = other.mAutoMode;
   mAutoSurfaceMode = other.mAutoSurfaceMode;
   mIsBusy = other.mIsBusy;
-  mPad00B = other.mPad00B;
   mFuelRatio = other.mFuelRatio;
   mShieldRatio = other.mShieldRatio;
   mStunTicks = other.mStunTicks;
   mIsPaused = other.mIsPaused;
   mIsValidTarget = other.mIsValidTarget;
   mRepeatQueue = other.mRepeatQueue;
-  mPad01B = other.mPad01B;
   mJobType = other.mJobType;
   mFireState = other.mFireState;
   mWorkProgress = other.mWorkProgress;
@@ -605,7 +542,6 @@ void SSTIUnitVariableData::AssignInlineMembersFrom(
   mTargetBlip = other.mTargetBlip;
   mPriorSharedPose = other.mPriorSharedPose;
   mSharedPose = other.mSharedPose;
-  std::copy_n(other.mPad094_097, std::size(other.mPad094_097), mPad094_097);
 
   // CopyUnitAttributesSnapshot without the restriction category (AssignHeapMembersFrom's).
   UnitAttributes& attributes = mAttributes;
@@ -632,46 +568,30 @@ void SSTIUnitVariableData::AssignInlineMembersFrom(
   attributes.unknown_006C = source.unknown_006C;
 
   mScriptbits = other.mScriptbits;
-  mUnitStates = other.mUnitStates;
+  SIM_SharedWrite(mUnitStates, other.mUnitStates);
   mDidRefresh = other.mDidRefresh;
   mOverchargePaused = other.mOverchargePaused;
-  std::copy_n(other.mPad222_227, std::size(other.mPad222_227), mPad222_227);
 }
 
 /**
- * Address: 0x006A8B30 (FUN_006A8B30, ?CalcTransportLoadFactor@Unit@Moho@@UBEMXZ)
- *
- * What it does:
  * FAF build: always returns 1.0f.
- *
- * The FAF-patched ForgedAlliance.exe overwrites the entry of this function
- * with `fld1; ret` (bytes `D9 E8 C3` at 0x006A8B30), so every caller --
- * `CUnitMotion::ComputeAirControl`, `Unit::GetTopSpeed` -- sees a load factor
- * of exactly 1.0 and the retail mass-ratio body that follows (the
- * `AiTransport`/`mAttachedEntities` sum cached in `TransportLoadFactor`) is
- * dead code: it is never reached and never writes the cache.
  */
 float Unit::CalcTransportLoadFactor() const
 {
-  // 0x006A8B30: `fld1` / `ret` (FAF patch).
   return 1.0f;
 }
 
 /**
- * Address: 0x006AD5D0 (FUN_006AD5D0, ?SerEconomyEvents@Unit@Moho@@AAEXAAVReadArchive@gpg@@H@Z)
- *
- * What it does:
- * Reads tracked owned `CEconomyEvent*` lanes until a null terminator is read,
- * unlinking each loaded event node from its prior ring and linking it into
- * this unit's event-list head.
+ * Reads tracked owned `CEconomyEvent*` lanes until a null terminator is read, unlinking each loaded event node from its
+ * prior ring and linking it into this unit's event-list head.
  */
 void Unit::SerEconomyEvents(
-  gpg::ReadArchive& archive,
+  scfa::ReadArchive& archive,
   const int
 )
 {
   CEconomyEvent* economyEvent = nullptr;
-  gpg::RRef ownerRef{};
+  scfa::RRef ownerRef{};
   archive.ReadPointerOwned(&economyEvent, &ownerRef);
 
   while (economyEvent != nullptr) {
@@ -680,46 +600,41 @@ void Unit::SerEconomyEvents(
     NoteEconomyEvent(); // sim_EconomyEventHint
 #endif
     economyEvent = nullptr;
-    ownerRef = gpg::RRef{};
+    ownerRef = scfa::RRef{};
     archive.ReadPointerOwned(&economyEvent, &ownerRef);
   }
 }
 
 /**
- * Address: 0x006AD540 (FUN_006AD540, ?SerEconomyEvents@Unit@Moho@@ABEXAAVWriteArchive@gpg@@H@Z)
- *
- * What it does:
  * Serializes unit-owned economy-event pointer lanes as tracked owned pointers,
  * then writes a null terminator pointer lane.
  */
 void Unit::SerEconomyEvents(
-  gpg::WriteArchive& archive,
+  scfa::WriteArchive& archive,
   const int
 ) const
 {
   for (auto* node = mEconomyEventListHead.mNext; node != &mEconomyEventListHead; node = node->mNext) {
-    gpg::RRef eventOwnerRef{};
-    archive.WritePointer<moho::CEconomyEvent>(node->Get(), gpg::TrackedPointerState::Owned, eventOwnerRef);
+    scfa::RRef eventOwnerRef{};
+    archive.WritePointer<moho::CEconomyEvent>(node->Get(), scfa::TrackedPointerState::Owned, eventOwnerRef);
   }
 
-  gpg::RRef tailOwnerRef{};
-  archive.WritePointer<moho::CEconomyEvent*>(nullptr, gpg::TrackedPointerState::Owned, tailOwnerRef);
+  scfa::RRef tailOwnerRef{};
+  archive.WritePointer<moho::CEconomyEvent*>(nullptr, scfa::TrackedPointerState::Owned, tailOwnerRef);
 }
 namespace moho
 {
   namespace
   {
     /**
-     * Reflection type-descriptor cache used by the runtime `Unit` member
-     * serializer pair. Mirrors the per-type `LookupRType(typeid(T))` cache the
-     * binary emits inline as one static `gpg::RType*` slot per member lane.
+     * Reflection type-descriptor cache used by the runtime `Unit` member serializer pair.
      */
     template <class TReflected>
-    [[nodiscard]] gpg::RType* ResolveUnitSerializerType()
+    [[nodiscard]] scfa::RType* ResolveUnitSerializerType()
     {
-      static gpg::RType* sType = nullptr;
+      static scfa::RType* sType = nullptr;
       if (!sType) {
-        sType = gpg::LookupRType(typeid(TReflected));
+        sType = scfa::LookupRType(typeid(TReflected));
       }
       return sType;
     }
@@ -727,34 +642,22 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x006B33A0 (FUN_006B33A0)
-   * Mangled: Moho::Unit::MemberSerialize
-   *
-   * IDA signature:
-   * void __userpurge Moho::Unit::MemberSerialize(BinaryWriteArchive *archive@<eax>, Moho::Unit *this@<ecx>, int
-   * version);
-   *
-   * What it does:
-   * Serializes every runtime `Unit` state lane, in declaration order, into the
-   * write archive: the `Entity` base sub-object, the constant/variable unit data
-   * payloads, the owned AI/command sidecar pointers (tracked OWNED pointers),
-   * the weak-reference lanes, formation/guard state, economy lanes, and the
-   * cached recon/blip state. Throws `gpg::SerializationError` for archive
-   * versions below 1.
+   * Serializes every runtime `Unit` state lane, in declaration order, into the write archive: the `Entity` base
+   * sub-object, the constant/variable unit data payloads.
    */
   void Unit::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const int version
   )
   {
     if (version < 1) {
-      throw gpg::SerializationError("unsupported version.");
+      throw scfa::SerializationError("unrecognized version");
     }
 
-    const gpg::RRef ownerRef{};
-    const gpg::RRef unowned{};
+    const scfa::RRef ownerRef{};
+    const scfa::RRef unowned{};
 
-    // Entity base sub-object (adjusted `this + 0x08`).
+    // Entity base sub-object.
     archive->Write(ResolveUnitSerializerType<Entity>(), static_cast<const Entity*>(this), ownerRef);
 
     // Constant / variable unit-data payloads.
@@ -763,13 +666,13 @@ namespace moho
 
     // Owned AI / motion / command sidecar pointers (tracked OWNED lanes).
     {
-      archive->WritePointer<moho::IAiSteering>(AiSteering, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::IAiSteering>(AiSteering, scfa::TrackedPointerState::Owned, unowned);
     }
     {
-      archive->WritePointer<moho::CUnitMotion>(UnitMotion, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::CUnitMotion>(UnitMotion, scfa::TrackedPointerState::Owned, unowned);
     }
     {
-      archive->WritePointer<moho::CUnitCommandQueue>(CommandQueue, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::CUnitCommandQueue>(CommandQueue, scfa::TrackedPointerState::Owned, unowned);
     }
 
     // Weak-reference lanes.
@@ -781,14 +684,14 @@ namespace moho
     archive->Write(ResolveUnitSerializerType<WeakPtr<Unit>>(), &GuardedUnitRef, ownerRef);
 
     // Guarded-position vector and guarded-by unit set.
-    archive->Write(ResolveUnitSerializerType<Wm3::Vector3f>(), &GuardedPos, ownerRef);
+    archive->Write(ResolveUnitSerializerType<moho::math::Vector3f>(), &GuardedPos, ownerRef);
     archive->Write(ResolveUnitSerializerType<EntitySetTemplate<Unit>>(), &GuardedByList, ownerRef);
 
     // Owned formation instance.
     {
-      gpg::RRef ref{};
-      gpg::RRef_IFormationInstance(&ref, GuardFormation);
-      gpg::WriteRawPointer(archive, ref, gpg::TrackedPointerState::Owned, unowned);
+      scfa::RRef ref{};
+      scfa::RRef_IFormationInstance(&ref, GuardFormation);
+      scfa::WriteRawPointer(archive, ref, scfa::TrackedPointerState::Owned, unowned);
     }
 
     archive->WriteBool(mNeedsKillCleanup);
@@ -796,14 +699,14 @@ namespace moho
 
     // Owned extra economy storage.
     {
-      archive->WritePointer<moho::CEconStorage>(mExtraStorage, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::CEconStorage>(mExtraStorage, scfa::TrackedPointerState::Owned, unowned);
     }
 
     archive->WriteInt(PriorityBoost);
 
     // Owned consumption (upkeep) request.
     {
-      archive->WritePointer<moho::CEconRequest>(mConsumptionData, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::CEconRequest>(mConsumptionData, scfa::TrackedPointerState::Owned, unowned);
     }
 
     archive->WriteBool(ConsumptionActive);
@@ -812,27 +715,27 @@ namespace moho
 
     // Owned animation actor.
     {
-      archive->WritePointer<moho::CAniActor>(AniActor, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::CAniActor>(AniActor, scfa::TrackedPointerState::Owned, unowned);
     }
 
     // Owned AI implementation lanes.
     {
-      archive->WritePointer<moho::IAiAttacker>(AiAttacker, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::IAiAttacker>(AiAttacker, scfa::TrackedPointerState::Owned, unowned);
     }
     {
-      archive->WritePointer<moho::IAiCommandDispatch>(AiCommandDispatch, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::IAiCommandDispatch>(AiCommandDispatch, scfa::TrackedPointerState::Owned, unowned);
     }
     {
-      archive->WritePointer<moho::IAiNavigator>(AiNavigator, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::IAiNavigator>(AiNavigator, scfa::TrackedPointerState::Owned, unowned);
     }
     {
-      archive->WritePointer<moho::IAiBuilder>(AiBuilder, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::IAiBuilder>(AiBuilder, scfa::TrackedPointerState::Owned, unowned);
     }
     {
-      archive->WritePointer<moho::IAiSiloBuild>(AiSiloBuild, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::IAiSiloBuild>(AiSiloBuild, scfa::TrackedPointerState::Owned, unowned);
     }
     {
-      archive->WritePointer<moho::IAiTransport>(AiTransport, gpg::TrackedPointerState::Owned, unowned);
+      archive->WritePointer<moho::IAiTransport>(AiTransport, scfa::TrackedPointerState::Owned, unowned);
     }
 
     archive->WriteBool(FootprintDown);
@@ -848,8 +751,8 @@ namespace moho
     archive->WriteBool(mDebugAIStates);
 
     archive->Write(ResolveUnitSerializerType<SInfoCache>(), &mInfoCache, ownerRef);
-    archive->Write(ResolveUnitSerializerType<gpg::Rect2i>(), &mReservedOgridRect, ownerRef);
-    archive->Write(ResolveUnitSerializerType<gpg::fastvector<WeakPtr<Entity>>>(), &mBlipsInRange, ownerRef);
+    archive->Write(ResolveUnitSerializerType<scfa::Rect2i>(), &mReservedOgridRect, ownerRef);
+    archive->Write(ResolveUnitSerializerType<scfa::fastvector<WeakPtr<Entity>>>(), &mBlipsInRange, ownerRef);
 
     archive->WriteUInt(static_cast<unsigned int>(mBlipLastUpdateTick));
     archive->WriteBool(mIsNotPod);
@@ -860,7 +763,7 @@ namespace moho
     archive->WriteBool(mUsesGridBasedMotion);
     archive->WriteInt(CaptorCount);
 
-    archive->Write(ResolveUnitSerializerType<gpg::fastvector<ReconBlip*>>(), &mReconBlips, ownerRef);
+    archive->Write(ResolveUnitSerializerType<scfa::fastvector<ReconBlip*>>(), &mReconBlips, ownerRef);
 
     // A keyframe keeps the published ids as they stand: refreshing them on load would replace one of
     // a creator that is gone, or a command that has ended, which the game keeps publishing until the
@@ -868,7 +771,7 @@ namespace moho
     if (gSimExactArchive.load()) {
       archive->WriteBool(NeedSyncGameData);
       SSTIUnitVariableData& published = VarDat();
-      for (const gpg::fastvector_n<CmdId, 8>* const ids : {&published.mCommands, &published.mBuildQueue}) {
+      for (const scfa::fastvector_n<CmdId, 8>* const ids : {&published.mCommands, &published.mBuildQueue}) {
         archive->WriteInt(static_cast<int>(ids->size()));
         for (const CmdId id : *ids) {
           archive->WriteInt(static_cast<int>(id));
@@ -880,33 +783,21 @@ namespace moho
   }
 
   /**
-   * Address: 0x006B2B50 (FUN_006B2B50, ?MemberDeserialize@Unit@Moho@@SAXPAVReadArchive@gpg@@PAV12@H@Z)
-   * Mangled: Moho::Unit::MemberDeserialize
-   *
-   * IDA signature:
-   * void __userpurge Moho::Unit::MemberDeserialize(gpg::ReadArchive *archive@<eax>, Moho::Unit *this@<esi>, int
-   * version);
-   *
-   * What it does:
-   * Mirror of `MemberSerialize`: reads every runtime `Unit` state lane back in
-   * declaration order, destroying any pre-existing owned sidecar object as each
-   * owned pointer lane is replaced, then re-applies occupancy/collision state
-   * (re-occupy ground, re-mark the O-grid occupation rect if non-degenerate, and
-   * refresh collision when a collision shape is present). Throws
-   * `gpg::SerializationError` for archive versions below 1.
+   * Mirror of `MemberSerialize`: reads every runtime `Unit` state lane back in declaration order, destroying any
+   * pre-existing owned sidecar object as each owned pointer lane is replaced.
    */
   void Unit::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     const int version
   )
   {
     if (version < 1) {
-      throw gpg::SerializationError("unsupported version.");
+      throw scfa::SerializationError("unrecognized version");
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    // Entity base sub-object (adjusted `this + 0x08`).
+    // Entity base sub-object.
     archive->Read(ResolveUnitSerializerType<Entity>(), static_cast<Entity*>(this), ownerRef);
 
     // Constant / variable unit-data payloads.
@@ -949,7 +840,7 @@ namespace moho
     archive->Read(ResolveUnitSerializerType<WeakPtr<Unit>>(), &GuardedUnitRef, ownerRef);
 
     // Guarded-position vector and guarded-by unit set.
-    archive->Read(ResolveUnitSerializerType<Wm3::Vector3f>(), &GuardedPos, ownerRef);
+    archive->Read(ResolveUnitSerializerType<moho::math::Vector3f>(), &GuardedPos, ownerRef);
     archive->Read(ResolveUnitSerializerType<EntitySetTemplate<Unit>>(), &GuardedByList, ownerRef);
 #if SCFA_ARCH_64BIT
     mGuardedByHint = 1u; // sim_HotHints
@@ -1006,7 +897,8 @@ namespace moho
       CAniActor* const prior = AniActor;
       AniActor = actor;
 #if SCFA_ARCH_64BIT
-      NotePoseLane(); // engine addition (sim_PoseLaneMirror): the loaded actor's poses are read by now
+      NotePoseLane(); // Added in our engine implementation (sim_PoseLaneMirror): the loaded actor's poses are read by
+                      // now
 #endif
       delete prior;
     }
@@ -1068,8 +960,8 @@ namespace moho
     archive->ReadBool(&mDebugAIStates);
 
     archive->Read(ResolveUnitSerializerType<SInfoCache>(), &mInfoCache, ownerRef);
-    archive->Read(ResolveUnitSerializerType<gpg::Rect2i>(), &mReservedOgridRect, ownerRef);
-    archive->Read(ResolveUnitSerializerType<gpg::fastvector<WeakPtr<Entity>>>(), &mBlipsInRange, ownerRef);
+    archive->Read(ResolveUnitSerializerType<scfa::Rect2i>(), &mReservedOgridRect, ownerRef);
+    archive->Read(ResolveUnitSerializerType<scfa::fastvector<WeakPtr<Entity>>>(), &mBlipsInRange, ownerRef);
 
     {
       unsigned int value{};
@@ -1084,13 +976,13 @@ namespace moho
     archive->ReadBool(&mUsesGridBasedMotion);
     archive->ReadInt(&CaptorCount);
 
-    archive->Read(ResolveUnitSerializerType<gpg::fastvector<ReconBlip*>>(), &mReconBlips, ownerRef);
+    archive->Read(ResolveUnitSerializerType<scfa::fastvector<ReconBlip*>>(), &mReconBlips, ownerRef);
 
     bool needSyncGameData = true;
     if (gSimExactArchive.load()) {
       archive->ReadBool(&needSyncGameData); // see MemberSerialize
       SSTIUnitVariableData& published = VarDat();
-      for (gpg::fastvector_n<CmdId, 8>* const ids : {&published.mCommands, &published.mBuildQueue}) {
+      for (scfa::fastvector_n<CmdId, 8>* const ids : {&published.mCommands, &published.mBuildQueue}) {
         int count = 0;
         archive->ReadInt(&count);
         ids->ResetStorageToInline();
@@ -1111,7 +1003,8 @@ namespace moho
         AiBuilder->BuilderSetFactoryQueueDirty(factoryDirty);
       }
 #if SCFA_ARCH_64BIT
-      mQueueHint = 15u; // engine addition (sim_QueueHint, sim_EconomyEventHint): a loaded unit starts like a new one
+      mQueueHint = 15u; // Added in our engine implementation (sim_QueueHint, sim_EconomyEventHint): a loaded unit
+                        // starts like a new one
 #endif
     }
 

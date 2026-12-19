@@ -9,8 +9,8 @@ namespace moho
 {
   namespace
   {
-    constexpr std::uint8_t kDxt5AlphaCodeTable[6] = {0, 2, 3, 4, 5, 1}; // byte_DFFFF4
-    constexpr std::uint8_t kDxtColorCodeTable[5] = {1, 3, 2, 0, 0x0A};  // byte_DFFFFC
+    constexpr std::uint8_t kDxt5AlphaCodeTable[6] = {0, 2, 3, 4, 5, 1};
+    constexpr std::uint8_t kDxtColorCodeTable[5] = {1, 3, 2, 0, 0x0A};
 
     [[nodiscard]] std::uint32_t ReadU32(
       const std::uint8_t* const bytes
@@ -24,9 +24,6 @@ namespace moho
     }
   } // namespace
 
-  /**
-   * Address: 0x004047D0 (FUN_004047D0, Moho::DXT_EncodeAlphaBlock)
-   */
   std::uint64_t DXT_EncodeAlphaBlock(
     const std::uint8_t* const source,
     const int horizontalStride,
@@ -96,9 +93,6 @@ namespace moho
     return packed;
   }
 
-  /**
-   * Address: 0x00404960 (FUN_00404960, Moho::DXT_EncodeGreenBlock)
-   */
   std::uint64_t DXT_EncodeGreenBlock(
     const std::uint8_t* const source
   )
@@ -145,9 +139,6 @@ namespace moho
     return (static_cast<std::uint64_t>(indexBits) << 32u) | endpointBits;
   }
 
-  /**
-   * Address: 0x00404B10 (FUN_00404B10, Moho::DXT_DecodeAlphaBlock)
-   */
   void DXT_DecodeAlphaBlock(
     const std::uint64_t alphaBlock,
     const DXTFormat format,
@@ -227,9 +218,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00404FE0 (FUN_00404FE0, Moho::DXT_GetTexelAlpha)
-   */
   std::uint8_t DXT_GetTexelAlpha(
     const std::uint32_t coordA,
     const std::uint8_t* const blocks,

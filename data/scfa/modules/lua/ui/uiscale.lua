@@ -1,16 +1,19 @@
--- scfa-re: the interface scale (the `ui_scale` option) without a restart, and following the display's scale.
+-- scfa-re: independent launcher and HUD scales. Retail uses one scale for both.
+-- menu_scale sizes pre-game controls. menu_text_scale is an absolute font scale
+-- (zero follows the controls). ui_scale still sizes the match and replay HUD.
 --
 -- FAF's Lua reads `ui_scale` once, when /lua/maui/layouthelpers.lua loads, into a local of that module (and of
 -- effecthelpers.lua and hotstats.lua). Most layout helpers read that local when a position is computed (AtLeftIn,
 -- Below, a bitmap's width), not when the control is built, so a new scale reaches them when every computed position
 -- is worked out again: `Apply` sets the new scale, marks every computed value of every control dirty, and in a game
 -- runs the HUD's layout pass again (what the layout key does), for the sizes the layouts set once. The hooks of
--- layouthelpers.lua and text.lua make fixed sizes and font sizes computed values, so they follow too.
+-- layouthelpers.lua and text.lua make fixed sizes and font sizes computed values, so they follow too, and that of
+-- grid.lua keeps the size a grid's items were given.
 --
--- "Match the display" (option `ui_scale_auto`): `ui_scale` becomes the step nearest the scale of the display the game
+-- "Match in-game UI to display scale" (ui_scale_auto): ui_scale follows the nearest step for the display the game
 -- window is on (Windows' Scale setting: 150 % gives 1.5), at startup and whenever it changes (the engine calls
 -- uimain.lua's OnDisplayScaleChanged). It starts on for players whose `ui_scale` is unset or 100 %, and goes off when
--- the player picks another scale by hand.
+-- the player picks another scale by hand. On a touch screen it follows at two thirds (MatchScale).
 --
 -- The window can be too small for the HUD at the chosen scale (1280x720 at UI Scale 2: the economy panel, the
 -- top-centre tabs and the score panel overlap, and the HUD fills the top third). The layout then uses the largest
@@ -21,8 +24,16 @@
 
 local Prefs = import('/lua/user/prefs.lua')
 
---- The steps FAF's options screen offers for `ui_scale`.
+--- The steps FAF's options screen offers for `ui_scale`. A touch screen has larger ones too (options.lua adds them
+--- there): a phone's 1080 or 1440 lines are 65 to 75 mm of glass and its system's scale is 2.5 to 4, so at 200 % the
+--- HUD and the launcher would be smaller the sharper the phone (issue #667).
 Steps = { 0.8, 1.0, 1.25, 1.5, 1.75, 2.0 }
+local onTouch = rawget(_G, 'Touch_Screen') and Touch_Screen()
+if onTouch then
+    for _, step in { 2.25, 2.5, 3.0, 3.5, 4.0 } do
+        table.insert(Steps, step)
+    end
+end
 
 --- The step nearest `scale`; the smaller one when it lies half way.
 function Nearest(scale)
@@ -51,6 +62,14 @@ function DisplayScale()
     return nil
 end
 
+--- The match's step for a display of the scale `display`. A touch screen is held in the hands and its glass is small:
+--- at its system's scale, made for reading, FAF's panels left a phone's map a strip in the middle. At two thirds of it
+--- a build button is still 6 mm, as wide as a fingertip's touch.
+local TOUCH_MATCH = 2 / 3
+local function MatchScale(display)
+    return Nearest(onTouch and display * TOUCH_MATCH or display)
+end
+
 local function Options()
     return Prefs.GetFromCurrentProfile('options') or {}
 end
@@ -58,10 +77,11 @@ end
 -- The launcher can run over a live background battle. SessionIsActive alone
 -- cannot distinguish its controls from a player's HUD.
 local inMenu = true
+local inScore = false
 local textFactor = 1
 
 function FontSize(points)
-    return points * textFactor
+    return type(points) == 'number' and points * textFactor or points
 end
 
 --- The room FAF's stock HUD needs at UI Scale 1, in pixels. Width: the top-centre tabs (180 wide) sit in the middle,
@@ -113,6 +133,16 @@ function Effective(chosen)
     return FitScale(chosen, WindowSize())
 end
 
+-- FAF's score screen is made for a window of 1024 x 768 units, about twice the HUD's room: its graph was a strip and its
+-- texts lay over each other on a phone, and at 200 % in a 1920x1080 window.
+local kScoreWidth, kScoreHeight = 1024, 768
+
+--- The layout scale of the score screen: `scale`, or the one that fits the current window.
+local function ScoreScale(scale)
+    local width, height = WindowSize()
+    return width and math.min(scale, width / kScoreWidth, height / kScoreHeight) or scale
+end
+
 -- Writes one option of the current profile. Nothing without a profile: FAF's SetToCurrentProfile errors then.
 local function SetOption(key, value)
     if not Prefs.GetCurrentProfile() then
@@ -147,20 +177,42 @@ function FollowsDisplay()
     return follow == true
 end
 
+--- The profile's `ui_scale`; before it has one (a first start, whose launcher makes the profile), the display's.
+local function GameScale()
+    local scale = Options().ui_scale
+    if scale then
+        return scale
+    end
+    local display = DisplayScale()
+    return display and MatchScale(display) or 1
+end
+
+--- The menus' scale: the profile's `menu_scale`; before it has one the display's where the match follows it, else the
+--- match's. The profile is a file the player can edit: anything but a number counts as unset.
+local function MenuScale()
+    local scale = tonumber(Options().menu_scale)
+    if scale then
+        return scale
+    end
+    local display = FollowsDisplay() and DisplayScale()
+    return display and Nearest(display) or GameScale()
+end
+
 local function ScreenScale(gameScale)
     if not inMenu then
-        return Effective(gameScale), 1
+        local scale = Effective(gameScale)
+        return inScore and ScoreScale(scale) or scale, 1
     end
-    local options = Options()
-    local scale = Effective(options.menu_scale or gameScale)
-    local text = options.menu_text_scale or 0
+    local scale = Effective(MenuScale())
+    local text = tonumber(Options().menu_text_scale) or 0
     -- Percentages are absolute. Keep text within the fixed-height menu rows.
     return scale, text > 0 and math.min(text / scale, 1.5) or 1
 end
 
---- Seed existing profiles once from their current scale, before the options
---- screen fills in defaults. Game and menu choices are independent afterwards.
-function StartupScale()
+--- Seed a profile once from its current scale, before the options screen fills in
+--- defaults: at startup, and when a first start has made its profile (launcher.lua).
+--- Game and menu choices are independent afterwards.
+function Seed()
     local options = Options()
     if options.ui_scale_auto == nil then
         SetOption('ui_scale_auto', FollowsByDefault())
@@ -168,16 +220,20 @@ function StartupScale()
     if FollowsDisplay() then
         local display = DisplayScale()
         if display then
-            SetOption('ui_scale', Nearest(display))
+            SetOption('ui_scale', MatchScale(display))
         end
     end
-    local gameScale = Options().ui_scale or 1
     if options.menu_scale == nil then
-        SetOption('menu_scale', gameScale)
+        SetOption('menu_scale', MenuScale())
     end
+end
+
+--- The layout scale the game starts with.
+function StartupScale()
+    Seed()
     inMenu = not (rawget(_G, 'SessionIsActive') and SessionIsActive())
     local scale
-    scale, textFactor = ScreenScale(gameScale)
+    scale, textFactor = ScreenScale(GameScale())
     return scale
 end
 
@@ -195,6 +251,11 @@ local function Recompute(var)
 end
 
 local function Refresh(control)
+    -- A grid's items first (the hook of grid.lua): the grid's own size, worked out next, says how many of them show.
+    local items = rawget(control, '_itemSize')
+    if items then
+        control:ScaleItems()
+    end
     for _, field in layoutFields do
         Recompute(rawget(control, field))
     end
@@ -208,6 +269,9 @@ local function Refresh(control)
             Refresh(child)
         end
     end)
+    if items and not control:IsHidden() then
+        control:EndBatch() -- a hidden grid lays its items out when it is shown
+    end
 end
 
 -- FAF's panels that slide out of the window when collapsed, with the control whose shown state says where it is and
@@ -274,30 +338,48 @@ function KeepHud(work)
     FadeUnitViewAgain()
 end
 
+-- FAF's orders panel hides itself in the five frames after a layout pass (orders.lua, CreateControls): units selected
+-- by then left it hidden.
+local ORDERS_HIDE = 5
+
+-- The units that lost the selection to a layout pass, until they have it again, and how many passes there were.
+local kept = false
+local passes = 0
+
 --- Runs `work` (a layout pass, a resize) with the selection cleared, as FAF's layout key does, and selects the same
---- units again a frame later. The construction panel rebuilds for a selection change seen on a later frame (clearing
+--- units again some frames later. The construction panel rebuilds for a selection change seen on a later frame (clearing
 --- and selecting again in one frame is no change to it), so it is laid out anew for the window's size and scale.
 --- Panels that were collapsed stay collapsed, and a faded unit view stays faded.
 function KeepSelection(work)
     local selected = GetSelectedUnits()
     if selected and table.getn(selected) > 0 then
+        kept = selected
         SelectUnits(nil)
     end
     KeepHud(work)
-    if selected and table.getn(selected) > 0 then
-        ForkThread(function()
-            WaitSeconds(0)
-            local alive = {}
-            for _, unit in selected do
-                if not unit:IsDead() then
-                    table.insert(alive, unit)
-                end
-            end
-            if table.getn(alive) > 0 then
-                SelectUnits(alive)
-            end
-        end)
+    passes = passes + 1
+    if not kept then
+        return
     end
+    local pass = passes
+    ForkThread(function()
+        WaitFrames(ORDERS_HIDE + 1)
+        if pass ~= passes then
+            return -- a resize that changes the scale runs a second pass, which selects them
+        end
+        local units = kept
+        kept = false -- before the units are asked, so a match that ended meanwhile leaves none behind
+        local alive = {}
+        for _, unit in units do
+            if not IsDestroyed(unit) and not unit:IsDead() then
+                table.insert(alive, unit)
+            end
+        end
+        local now = GetSelectedUnits()
+        if table.getn(alive) > 0 and not (now and table.getn(now) > 0) then
+            SelectUnits(alive)
+        end
+    end)
 end
 
 -- A game's interface is up (not the menus, not the loading screen). Only then is gamemain.lua's layout pass run;
@@ -324,7 +406,17 @@ end
 -- the slide-in stopped), so after a scale change it is built again, as a fresh start at that scale builds it. Only
 -- when it, or the options opened from it, is what shows: behind a lobby or the replays a rebuild would close them.
 local function RebuildMainMenu()
-    if SessionIsActive() or not (mainMenuVisible or optionsFromMainMenu) then
+    -- FAF's options dialog, left open by its Apply button, closes first: built again under it, its next opening would
+    -- find the tab of a dialog that is gone (its hook, /scfa/lua/ui/dialogs/options.lua; issue #729).
+    local opened, Dialog = pcall(import, '/lua/ui/dialogs/options.lua')
+    if opened and Dialog.ScfaWhenClosed and Dialog.ScfaWhenClosed(RebuildMainMenu) then
+        return true
+    end
+    -- Over the launcher's battle (a session runs under it) the launcher alone is built again there (battle.lua).
+    if SessionIsActive() then
+        return import('/scfa/modules/lua/ui/launcher/battle.lua').RebuildLauncher()
+    end
+    if not (mainMenuVisible or optionsFromMainMenu) then
         return false
     end
     local start = rawget(_G, 'EngineStartFrontEndUI')
@@ -335,6 +427,34 @@ local function RebuildMainMenu()
     optionsFromMainMenu = false
     start()
     return true
+end
+
+--- Added in our engine implementation (issue #729): the menus or the launcher's battle show, not a match.
+function InMenu()
+    return inMenu
+end
+
+--- Added in our engine implementation (issue #729): the menus are built again for a new language, as after a scale
+--- change: FAF's main menu or the options opened from it, or the launcher over its battle.
+function RebuildMenus()
+    -- While the battle loads, the launcher is built over it once it has loaded, and takes the new language up then.
+    if import('/scfa/modules/lua/ui/launcher/battle.lua').Loading() then
+        return true
+    end
+    return RebuildMainMenu()
+end
+
+--- Added in our engine implementation (issue #729): whether RebuildMenus can build what shows again, now or once the
+--- launcher's screen over it closes. Not in a match, nor on a screen over FAF's main menu (a lobby, the replays).
+function CanRebuildMenus()
+    local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
+    if Battle.Loading() then
+        return true
+    end
+    if SessionIsActive() then
+        return Battle.InBattle()
+    end
+    return mainMenuVisible or optionsFromMainMenu
 end
 
 -- Set the factors before building a new screen. Refreshing or rebuilding the
@@ -348,6 +468,10 @@ local function SetFactors(gameScale)
     textFactor = factor
     LOG('UI scale: ' .. (inMenu and 'menu' or 'game') .. ' layout=' .. scale .. ' text=' .. scale * factor)
     LayoutHelpers.SetPixelScaleFactor(scale)
+    -- vector shapes (Bitmap:SetShapes) read the scale in the engine, so they follow without being set again
+    if rawget(_G, 'ScfaUi_ShapeScale') then
+        ScfaUi_ShapeScale(scale)
+    end
     -- A display scale can arrive while the game starts, before the UI layer exists (a Retina display reports 2.0
     -- then): GetNumRootFrames raises until it does. The interface built later reads the layout factor set above,
     -- and effecthelpers.lua, which needs a root frame to load, reads the profile's ui_scale when it first does.
@@ -358,12 +482,22 @@ local function SetFactors(gameScale)
     if rawget(EffectHelpers, 'SetPixelScaleFactor') then
         EffectHelpers.SetPixelScaleFactor(scale)
     end
+    if inScore then
+        import('/lua/ui/dialogs/hotstats.lua').SetPixelScaleFactor(scale)
+    end
     return true
 end
 
 function BeginScreen(menu)
     inMenu = menu
-    SetFactors(Options().ui_scale or 1)
+    inScore = false
+    SetFactors(GameScale())
+end
+
+--- The match is over and its score screen comes.
+function BeginScore()
+    inScore = true
+    SetFactors(GameScale())
 end
 
 function Apply(scale)
@@ -398,9 +532,72 @@ function OnMenuChosen(key, value, startup)
         WaitSeconds(0)
         menuPending = false
         if inMenu and not import('/scfa/modules/lua/ui/launcher/battle.lua').Leave('Options') then
-            Apply(Options().ui_scale or 1)
+            Apply(GameScale())
         end
     end)
+end
+
+--- Runs `compute` with the interface at `scale`.
+local function At(scale, compute)
+    local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+    local before = LayoutHelpers.GetPixelScaleFactor()
+    LayoutHelpers.SetPixelScaleFactor(scale)
+    local ok, value = pcall(compute)
+    LayoutHelpers.SetPixelScaleFactor(before)
+    if not ok then
+        error(value, 0)
+    end
+    return value
+end
+
+-- Every computed value of `control` and what is in it stays worked out at `scale`, whatever the interface has.
+local function KeepAt(control, scale)
+    local function Keep(var)
+        local compute = type(var) == 'table' and rawget(var, 4)
+        if compute and compute ~= rawget(var, 'KeptCompute') then
+            local kept = function() return At(scale, compute) end
+            var:SetFunction(kept)
+            rawset(var, 'KeptCompute', kept)
+        end
+    end
+    control.KeptScale = scale
+    for _, field in layoutFields do
+        Keep(rawget(control, field))
+    end
+    local font = rawget(control, '_font')
+    if type(font) == 'table' then
+        Keep(rawget(font, '_pointsize'))
+    end
+    control:ApplyFunction(function(child)
+        if child ~= control then
+            KeepAt(child, scale)
+        end
+    end)
+end
+
+--- One of FAF's own dialogs, `width` x `height` units with one layout for every window: `build` makes it and returns its
+--- control. In a window with fewer units (a phone's 880 x 410) it gets the smaller scale that fits and keeps it, as the
+--- buttons at its edges were out of reach there.
+function Fitted(width, height, build)
+    local windowWidth, windowHeight = WindowSize()
+    local scale = import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor()
+    local fit = windowWidth and math.min(windowWidth / width, windowHeight / height) or scale
+    if scale <= fit then
+        return build()
+    end
+    local dialog = At(fit, build)
+    KeepAt(dialog, fit)
+    return dialog
+end
+
+--- Runs `build`, which adds to `control` later: in a fitted dialog the new controls get the dialog's scale.
+function AddFitted(control, build)
+    local scale = rawget(control, 'KeptScale')
+    if not scale then
+        return build()
+    end
+    At(scale, build)
+    KeepAt(control, scale)
 end
 
 --- The options screen's `set` of `ui_scale`: the player chose `scale`. Runs a frame later, after the options screen
@@ -410,7 +607,7 @@ function OnChosen(scale)
         WaitSeconds(0)
         if FollowsDisplay() then
             local display = DisplayScale()
-            if display and Nearest(display) ~= scale then
+            if display and MatchScale(display) ~= scale then
                 SetOption('ui_scale_auto', false)
             end
         end
@@ -427,7 +624,7 @@ function OnFollowChosen(follow)
             SetOption('ui_scale_auto', true)
             local display = DisplayScale()
             if display then
-                local scale = Nearest(display)
+                local scale = MatchScale(display)
                 SetOption('ui_scale', scale)
                 Apply(scale)
             end
@@ -438,7 +635,7 @@ end
 --- The window was resized: the layout scale follows the room the HUD has. Returns whether the scale changed (the
 --- interface was then laid out again for it).
 function OnWindowResized()
-    return Apply(Options().ui_scale or 1)
+    return Apply(GameScale())
 end
 
 --- The display scale changed (the window went to another display, or the system's scale changed).
@@ -446,7 +643,7 @@ function OnDisplayScaleChanged(display)
     if not FollowsDisplay() then
         return
     end
-    local scale = Nearest(display)
+    local scale = MatchScale(display)
     SetOption('ui_scale', scale)
     Apply(scale)
 end

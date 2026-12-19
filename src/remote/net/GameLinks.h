@@ -24,9 +24,9 @@
 #include "remote/net/StreamCompression.h"
 #include "remote/net/UdpSocket.h"
 
-// Engine addition, net channel (plan WP10.1, WP10.5): the two ends of a game's links, handshake and
-// channels over one UDP socket. No engine dependency and no thread: the owner pumps them. Who holds a
-// token may hold a channel; what the bytes on it mean is up to the owner.
+// Added in our engine implementation, net channel (plan WP10.1, WP10.5): the two ends of a game's
+// links, handshake and channels over one UDP socket. No engine dependency and no thread: the owner
+// pumps them. Who holds a token may hold a channel; what the bytes on it mean is up to the owner.
 
 namespace scfa::remote::net
 {
@@ -261,9 +261,7 @@ namespace scfa::remote::net
 
     /**
      * Plan WPR.45, WPR.48: from the first call on, only datagrams from these addresses (any port) reach the handshake
-     * at the normal budget. The rest share `kUnlistedHandshakesPerSecond`, so a player behind a VPN, whose address
-     * the match didn't know, still gets in with a valid token, and their address is then listed. Without any call,
-     * every address is treated as listed. An IPv6 address lists its /64 (`AddressPrefix`).
+     * at the normal budget.
      */
     void AllowAddress(const IpAddress& address);
     /** Plan WP17.2: off the allowlist again (it shares the unlisted budget from now on); the list stays on. */
@@ -422,20 +420,13 @@ namespace scfa::remote::net
     void SetTestLoss(double share, double meanRun = 1.0);
     /**
      * Issue #529, tests only (`net_DebugServerLinkDelayMs`, `net_DebugServerLinkJitterMs`): hold each of the server's
-     * channel datagrams this long after it arrives, plus a uniform extra up to `jitterUs` (which reorders them), as a
-     * slow, jittery downlink would. 0: none.
+     * channel datagrams this long after it arrives, plus a uniform extra up to `jitterUs` (which reorders them).
      */
     void SetTestDelay(std::uint64_t delayUs, std::uint64_t jitterUs);
 
     void Pump(std::uint64_t nowUs);
 
-    /**
-     * Issue #529: the link reads its socket, acknowledges and resends on a thread of its own as well, so what arrives
-     * isn't left waiting while the caller's thread is busy (a game frame, a big view's decoding): late
-     * acknowledgements made the server's round trip, and so each resend's wait, grow with the game. `now` is the
-     * clock the caller's `Pump` uses. With `ownerSilenceUs` set, the thread stops moving the link once the caller
-     * hasn't called `Pump` for that long, so a hung game still goes quiet. Every method may be called meanwhile.
-     */
+    /** Issue #529: the link reads its socket, acknowledges and resends on a thread of its own as well. */
     void StartPumpThread(std::function<std::uint64_t()> now, std::uint64_t ownerSilenceUs = 0);
     void StopPumpThread();
 
@@ -518,10 +509,7 @@ namespace scfa::remote::net
 
     /**
      * Issue #529: a lost channel starts a new session on its own, for up to `windowUs` from the loss (the server keeps
-     * a seat 60 s), and what is sent meanwhile waits for it. While the channel is silent for `kProbeSilenceUs`, the
-     * link also asks the server for a cookie: an answer while the channel stays silent means the server sends the
-     * channel to an address this end no longer has (a router restart, a mobile handover), and a new session starts
-     * then instead of after the channel's timeout. 0: off, a lost channel stays lost.
+     * a seat 60 s), and what is sent meanwhile waits for it.
      */
     void SetReconnectWindow(
       const std::uint64_t windowUs

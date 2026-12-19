@@ -4,8 +4,8 @@
 
 // Minimal JSON value, reader and writer for the ICE adapter contract
 // (docs/LAUNCHER_ADAPTER_CONTRACT.md): JSON-RPC from the FAF client and the
-// CandidatesMessage signalling of FAF's Java adapter. Engine addition, not
-// recovered code.
+// CandidatesMessage signalling of FAF's Java adapter. Added in our engine
+// implementation.
 
 #include <cstdint>
 #include <expected>
@@ -199,9 +199,6 @@ namespace scfa::netlink
   // Parses one JSON text; leading and trailing whitespace is allowed. The error says what is wrong and where.
   [[nodiscard]] std::expected<JsonValue, std::string> ParseJson(std::string_view text);
 
-  // Writes compact JSON. Every character outside printable ASCII, and '{' and
-  // '}' inside strings, are written as \u escapes: the JJsonRpc reader on the
-  // other side casts each byte to a char and counts braces without looking at
-  // strings (contract §2, "Framing").
+  // Writes compact JSON. Every character outside printable ASCII, and '{' and '}' inside strings.
   std::string WriteJson(const JsonValue& value);
 } // namespace scfa::netlink

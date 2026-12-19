@@ -7,11 +7,11 @@
 #include <cstdlib>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/ai/CAiPathFinder.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
@@ -21,10 +21,10 @@ namespace moho
 {
 
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<HPathCell>::Deserialize` 0x00762F80.
+   * Inlined into `scfa::SerSaveLoadHelper<HPathCell>::Deserialize`.
    */
   void HPathCell::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     static_assert(
@@ -37,10 +37,10 @@ namespace moho
   }
 
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<HPathCell>::Serialize` 0x00762FA0.
+   * Inlined into `scfa::SerSaveLoadHelper<HPathCell>::Serialize`.
    */
   void HPathCell::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteUInt(std::bit_cast<unsigned int>(*this));
@@ -49,21 +49,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<HPathCell>`, vtable 0x00E35B1C.
-   *
-   * Address: 0x00BDC630 (FUN_00BDC630 -- constructs the global and registers its destructor.)
-   * Address: 0x00C016E0 (FUN_00C016E0 -- the global's destructor.)
-   * Address: 0x007632D0 (FUN_007632D0 -- `Init`.)
-   * Address: 0x00762F80 (FUN_00762F80 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x00762FA0 (FUN_00762FA0 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct HPathCellSerializer : gpg::SerSaveLoadHelper<HPathCell>
+  struct HPathCellSerializer : scfa::SerSaveLoadHelper<HPathCell>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010BAF8C -- process-global `HPathCellSerializer` singleton.
   moho::HPathCellSerializer gHPathCellSerializer;
 } // namespace

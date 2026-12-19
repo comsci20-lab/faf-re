@@ -7,9 +7,6 @@
 using namespace moho;
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
  * Stores a caller-provided byte span [start, end).
  */
 NetDataSpan::NetDataSpan(
@@ -21,9 +18,6 @@ NetDataSpan::NetDataSpan(
 {}
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
  * Creates a span over a message's whole wire buffer [mBuff.start_, mBuff.end_):
  * the 3-byte type/size header followed by the payload.
  */
@@ -35,9 +29,6 @@ NetDataSpan::NetDataSpan(
 {}
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
  * Returns byte length of [start, end).
  */
 size_t NetDataSpan::size() const noexcept
@@ -46,9 +37,6 @@ size_t NetDataSpan::size() const noexcept
 }
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
  * Returns span start pointer.
  */
 uint8_t* NetDataSpan::data() const noexcept
@@ -57,13 +45,7 @@ uint8_t* NetDataSpan::data() const noexcept
 }
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
- * Queues one whole message on the connection. The binary passes the `CMessage`
- * itself to slot 4 (its `mBuff` begins with the {start, end} pair), e.g.
- * `lea edx,[esp+0x6C]; push edx; call [eax+0x10]` at 0x007C5E85 in
- * `CMatchLobby::OnConnectionMade`, so the header travels with the payload.
+ * Queues one whole message on the connection.
  */
 void INetConnection::Write(
   const CMessage& message

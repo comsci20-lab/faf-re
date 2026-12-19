@@ -16,9 +16,9 @@ namespace moho
   struct SSyncData;
 } // namespace moho
 
-// Engine addition, server mode (plan WP5.14): a server-mode client's end of the command-records lane
-// (remote/wire/CommandLane.h). Each view's lane becomes its beat packet's four command lists, as a lockstep client's
-// sim fills them (`CCommandDB::PublishSyncData`): `CWldSession::DoBeat` then makes, updates and deletes the
+// Added in our engine implementation, server mode (plan WP5.14): a server-mode client's end of the command-records
+// lane (remote/wire/CommandLane.h). Each view's lane becomes its beat packet's four command lists, as a lockstep
+// client's sim fills them (`CCommandDB::PublishSyncData`): `CWldSession::DoBeat` then makes, updates and deletes the
 // `UserCommandIssueHelper`s from them as in lockstep (descriptors before the units' updates resolve their queues, the
 // packets after), and `UserUnit:GetCommandQueue()` and every other user-side reader find the records. An update or a
 // removal of a command this client wasn't sent is dropped and counted (`CCommandLaneReceiver`), never handed to the

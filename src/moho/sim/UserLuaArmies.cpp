@@ -10,7 +10,7 @@ namespace
   constexpr const char* kGetArmyScoreHelpText = "int GetArmyScore(armyIndex)";
   constexpr const char* kGetEconomyTotalsHelpText = "table GetEconomyTotals()";
   constexpr const char* kGetEconomyTotalsMissingSessionWarning =
-    "Attempt to call GetEconomyTotals before world sessions exists.";
+    "GetEconomyTotals called before a world session exists.";
   constexpr const char* kGetFocusArmyUserHelpText = "GetFocusArmy()";
   constexpr const char* kGetResourceSharingHelpText = "bool GetResourceSharing()";
   constexpr const char* kIsAllyUserHelpText = "IsAlly(army1,army2)";
@@ -21,9 +21,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x008BE490 (FUN_008BE490, cfunc_IsAllyUser)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_IsAllyUserL`.
  */
 int moho::cfunc_IsAllyUser(
@@ -34,9 +31,6 @@ int moho::cfunc_IsAllyUser(
 }
 
 /**
- * Address: 0x008BE4B0 (FUN_008BE4B0, func_IsAllyUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for global `IsAlly`.
  */
 moho::CScrLuaInitForm* moho::func_IsAllyUser_LuaFuncDef()
@@ -48,9 +42,6 @@ moho::CScrLuaInitForm* moho::func_IsAllyUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BE510 (FUN_008BE510, cfunc_IsAllyUserL)
- *
- * What it does:
  * Resolves `(army1, army2)` and returns whether army1 treats army2 as ally.
  */
 int moho::cfunc_IsAllyUserL(
@@ -75,9 +66,6 @@ int moho::cfunc_IsAllyUserL(
 }
 
 /**
- * Address: 0x008BE5D0 (FUN_008BE5D0, cfunc_IsEnemyUser)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_IsEnemyUserL`.
  */
 int moho::cfunc_IsEnemyUser(
@@ -88,9 +76,6 @@ int moho::cfunc_IsEnemyUser(
 }
 
 /**
- * Address: 0x008BE5F0 (FUN_008BE5F0, func_IsEnemyUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for global `IsEnemy`.
  */
 moho::CScrLuaInitForm* moho::func_IsEnemyUser_LuaFuncDef()
@@ -102,9 +87,6 @@ moho::CScrLuaInitForm* moho::func_IsEnemyUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BE650 (FUN_008BE650, cfunc_IsEnemyUserL)
- *
- * What it does:
  * Resolves `(army1, army2)` and returns whether army1 treats army2 as enemy.
  */
 int moho::cfunc_IsEnemyUserL(
@@ -131,9 +113,6 @@ int moho::cfunc_IsEnemyUserL(
 namespace
 {
   /**
-   * Address: 0x00707BF0 (FUN_00707BF0, func_IsNeutral)
-   *
-   * What it does:
    * Returns whether `targetArmyIndex` is in one neutral-relation bitset lane.
    * Legacy behavior treats `0xFFFFFFFF` as neutral by default.
    */
@@ -151,9 +130,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x008BE710 (FUN_008BE710, cfunc_IsNeutral)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_IsNeutralL`.
  */
 int moho::cfunc_IsNeutral(
@@ -164,9 +140,6 @@ int moho::cfunc_IsNeutral(
 }
 
 /**
- * Address: 0x008BE730 (FUN_008BE730, func_IsNeutral_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for global `IsNeutral`.
  */
 moho::CScrLuaInitForm* moho::func_IsNeutral_LuaFuncDef()
@@ -178,9 +151,6 @@ moho::CScrLuaInitForm* moho::func_IsNeutral_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BE790 (FUN_008BE790, cfunc_IsNeutralL)
- *
- * What it does:
  * Resolves `(army1, army2)` and returns whether army1 treats army2 as neutral.
  */
 int moho::cfunc_IsNeutralL(
@@ -206,9 +176,6 @@ int moho::cfunc_IsNeutralL(
 }
 
 /**
- * Address: 0x008BCC30 (FUN_008BCC30, cfunc_GetArmyAvatars)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetArmyAvatarsL`.
  */
 int moho::cfunc_GetArmyAvatars(
@@ -219,9 +186,6 @@ int moho::cfunc_GetArmyAvatars(
 }
 
 /**
- * Address: 0x008BCC50 (FUN_008BCC50, func_GetArmyAvatars_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `GetArmyAvatars`.
  */
 moho::CScrLuaInitForm* moho::func_GetArmyAvatars_LuaFuncDef()
@@ -238,9 +202,6 @@ moho::CScrLuaInitForm* moho::func_GetArmyAvatars_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BCCB0 (FUN_008BCCB0, cfunc_GetArmyAvatarsL)
- *
- * What it does:
  * Returns one Lua array of focus-army avatar unit script objects.
  */
 int moho::cfunc_GetArmyAvatarsL(
@@ -283,9 +244,6 @@ int moho::cfunc_GetArmyAvatarsL(
 }
 
 /**
- * Address: 0x0083F880 (FUN_0083F880, cfunc_GetEconomyTotalsL)
- *
- * What it does:
  * Builds and returns one table containing focus-army economy totals.
  */
 int moho::cfunc_GetEconomyTotalsL(
@@ -300,7 +258,7 @@ int moho::cfunc_GetEconomyTotalsL(
 
   CWldSession* const session = WLD_GetActiveSession();
   if (session == nullptr) {
-    gpg::Warnf(kGetEconomyTotalsMissingSessionWarning);
+    scfa::Warnf(kGetEconomyTotalsMissingSessionWarning);
     return 0;
   }
 
@@ -355,9 +313,6 @@ int moho::cfunc_GetEconomyTotalsL(
 }
 
 /**
- * Address: 0x0083F800 (FUN_0083F800, cfunc_GetEconomyTotals)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetEconomyTotalsL`.
  */
 int moho::cfunc_GetEconomyTotals(
@@ -368,9 +323,6 @@ int moho::cfunc_GetEconomyTotals(
 }
 
 /**
- * Address: 0x0083F820 (FUN_0083F820, func_GetEconomyTotals_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetEconomyTotals`.
  */
 moho::CScrLuaInitForm* moho::func_GetEconomyTotals_LuaFuncDef()
@@ -387,9 +339,6 @@ moho::CScrLuaInitForm* moho::func_GetEconomyTotals_LuaFuncDef()
 }
 
 /**
- * Address: 0x0083FED0 (FUN_0083FED0, cfunc_GetResourceSharing)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetResourceSharingL`.
  */
 int moho::cfunc_GetResourceSharing(
@@ -400,9 +349,6 @@ int moho::cfunc_GetResourceSharing(
 }
 
 /**
- * Address: 0x0083FEF0 (FUN_0083FEF0, func_GetResourceSharing_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetResourceSharing`.
  */
 moho::CScrLuaInitForm* moho::func_GetResourceSharing_LuaFuncDef()
@@ -419,9 +365,6 @@ moho::CScrLuaInitForm* moho::func_GetResourceSharing_LuaFuncDef()
 }
 
 /**
- * Address: 0x0083FF50 (FUN_0083FF50, cfunc_GetResourceSharingL)
- *
- * What it does:
  * Pushes whether the focused user army has resource sharing enabled.
  */
 int moho::cfunc_GetResourceSharingL(
@@ -437,7 +380,7 @@ int moho::cfunc_GetResourceSharingL(
 
   const CWldSession* const session = WLD_GetActiveSession();
   if (session == nullptr) {
-    gpg::Warnf(kGetEconomyTotalsMissingSessionWarning);
+    scfa::Warnf(kGetEconomyTotalsMissingSessionWarning);
     return 0;
   }
 
@@ -459,9 +402,6 @@ int moho::cfunc_GetResourceSharingL(
 }
 
 /**
- * Address: 0x00842E60 (FUN_00842E60, cfunc_SetFocusArmyUser)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_SetFocusArmyUserL`.
  */
 int moho::cfunc_SetFocusArmyUser(
@@ -472,9 +412,6 @@ int moho::cfunc_SetFocusArmyUser(
 }
 
 /**
- * Address: 0x00842E80 (FUN_00842E80, func_SetFocusArmyUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SetFocusArmy`.
  */
 moho::CScrLuaInitForm* moho::func_SetFocusArmyUser_LuaFuncDef()
@@ -491,9 +428,6 @@ moho::CScrLuaInitForm* moho::func_SetFocusArmyUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x00842EE0 (FUN_00842EE0, cfunc_SetFocusArmyUserL)
- *
- * What it does:
  * Validates one-based army index input and requests focus-army update.
  */
 int moho::cfunc_SetFocusArmyUserL(
@@ -522,7 +456,7 @@ int moho::cfunc_SetFocusArmyUserL(
     const int maxArmyIndexOneBased = static_cast<int>(session->userArmies.size());
     if (focusArmyIndex < 1 || focusArmyIndex > maxArmyIndexOneBased) {
       LuaPlus::LuaState::Error(
-        state, "Invalid army index of %d; must be between 1 and %d inclusive.", focusArmyIndex, maxArmyIndexOneBased
+        state, "Army index %d is invalid; it must lie between 1 and %d inclusive.", focusArmyIndex, maxArmyIndexOneBased
       );
     }
 
@@ -534,9 +468,6 @@ int moho::cfunc_SetFocusArmyUserL(
 }
 
 /**
- * Address: 0x00842FD0 (FUN_00842FD0, cfunc_GetFocusArmyUser)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetFocusArmyUserL`.
  */
 int moho::cfunc_GetFocusArmyUser(
@@ -547,9 +478,6 @@ int moho::cfunc_GetFocusArmyUser(
 }
 
 /**
- * Address: 0x00842FF0 (FUN_00842FF0, func_GetFocusArmyUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetFocusArmy`.
  */
 moho::CScrLuaInitForm* moho::func_GetFocusArmyUser_LuaFuncDef()
@@ -566,9 +494,6 @@ moho::CScrLuaInitForm* moho::func_GetFocusArmyUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x00843050 (FUN_00843050, cfunc_GetFocusArmyUserL)
- *
- * What it does:
  * Pushes the focused army as a one-based Lua index (`-1` when unset).
  */
 int moho::cfunc_GetFocusArmyUserL(
@@ -597,9 +522,6 @@ int moho::cfunc_GetFocusArmyUserL(
 }
 
 /**
- * Address: 0x008430D0 (FUN_008430D0, cfunc_IsObserver)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_IsObserverL`.
  */
 int moho::cfunc_IsObserver(
@@ -610,9 +532,6 @@ int moho::cfunc_IsObserver(
 }
 
 /**
- * Address: 0x008430F0 (FUN_008430F0, func_IsObserver_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsObserver`.
  */
 moho::CScrLuaInitForm* moho::func_IsObserver_LuaFuncDef()
@@ -624,9 +543,6 @@ moho::CScrLuaInitForm* moho::func_IsObserver_LuaFuncDef()
 }
 
 /**
- * Address: 0x00843150 (FUN_00843150, cfunc_IsObserverL)
- *
- * What it does:
  * Pushes whether the active focus army has no owning `UserArmy` entry.
  */
 int moho::cfunc_IsObserverL(
@@ -656,9 +572,6 @@ int moho::cfunc_IsObserverL(
 }
 
 /**
- * Address: 0x008439A0 (FUN_008439A0, cfunc_GetArmiesTable)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetArmiesTableL`.
  */
 int moho::cfunc_GetArmiesTable(
@@ -669,9 +582,6 @@ int moho::cfunc_GetArmiesTable(
 }
 
 /**
- * Address: 0x008439C0 (FUN_008439C0, func_GetArmiesTable_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetArmiesTable`.
  */
 moho::CScrLuaInitForm* moho::func_GetArmiesTable_LuaFuncDef()
@@ -688,9 +598,6 @@ moho::CScrLuaInitForm* moho::func_GetArmiesTable_LuaFuncDef()
 }
 
 /**
- * Address: 0x008485C0 (FUN_008485C0)
- *
- * What it does:
  * Copies one `UserArmy*` vector lane into caller scratch storage for stable
  * iteration during Lua table materialization.
  */
@@ -708,9 +615,6 @@ static fa::vector<moho::UserArmy*>* SnapshotUserArmyVector(
 }
 
 /**
- * Address: 0x00843A20 (FUN_00843A20, cfunc_GetArmiesTableL)
- *
- * What it does:
  * Builds and returns one Lua table describing session armies and command
  * source authorization lanes.
  */
@@ -749,10 +653,9 @@ int moho::cfunc_GetArmiesTableL(
 
   for (std::size_t armyIndex = 0; armyIndex < armyCount; ++armyIndex) {
     UserArmy* const army = armies[armyIndex];
-    // Engine addition: a slot is empty until the session's first beat creates its army (CWldSession's constructor
-    // makes one empty slot per army). The game UI starts before that beat (0x0088C3F0, as in the binary), so a UI
-    // mod that reads the armies while its file loads met an empty slot, and the binary's read of its name crashed.
-    // Such an army has no entry yet.
+    // Added in our engine implementation: a slot is empty until the session's first beat creates its army
+    // (CWldSession's constructor makes one empty slot per army). The game UI starts before that beat, so a UI mod
+    // that reads the armies while its file loads met an empty slot. Such an army has no entry yet.
     if (army == nullptr) {
       continue;
     }
@@ -771,7 +674,7 @@ int moho::cfunc_GetArmiesTableL(
 
     armyEntry.SetBoolean("showScore", army->mVarDat.mShowScore != 0u);
     armyEntry.SetBoolean("civilian", army->mIsCivilian != 0u);
-    armyEntry.SetBoolean("human", gpg::STR_CompareNoCase(army->mVarDat.mArmyType.c_str(), "human") == 0);
+    armyEntry.SetBoolean("human", scfa::STR_CompareNoCase(army->mVarDat.mArmyType.c_str(), "human") == 0);
     armyEntry.SetBoolean("outOfGame", army->mVarDat.mIsOutOfGame != 0u);
 
     LuaPlus::LuaObject authorizedCommandSources(state);
@@ -806,9 +709,6 @@ int moho::cfunc_GetArmiesTableL(
 }
 
 /**
- * Address: 0x00843E50 (FUN_00843E50, cfunc_GetArmyScore)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetArmyScoreL`.
  */
 int moho::cfunc_GetArmyScore(
@@ -819,9 +719,6 @@ int moho::cfunc_GetArmyScore(
 }
 
 /**
- * Address: 0x00843E70 (FUN_00843E70, func_GetArmyScore_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetArmyScore`.
  */
 moho::CScrLuaInitForm* moho::func_GetArmyScore_LuaFuncDef()
@@ -833,9 +730,6 @@ moho::CScrLuaInitForm* moho::func_GetArmyScore_LuaFuncDef()
 }
 
 /**
- * Address: 0x00843ED0 (FUN_00843ED0, cfunc_GetArmyScoreL)
- *
- * What it does:
  * Validates one argument and active-session precondition for the
  * `GetArmyScore` global Lua callback lane.
  */

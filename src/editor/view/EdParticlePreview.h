@@ -33,8 +33,7 @@ namespace scfa::editor
     void SetEmitter(const EmitterBlueprint& emitter);
     /**
      * A beam or trail to show instead (EmitterBlueprint again with SetEmitter): a beam from the point rising at an
-     * angle for its Lifetime, then again; a trail behind a point circling the place (15 units out, 4 s a turn), a
-     * segment a tick as CEfxTrailEmitter::Tick builds them.
+     * angle for its Lifetime, then again; a trail behind a point circling the place (15 units out, 4 s a turn).
      */
     void SetFlat(const FlatBlueprint& blueprint);
     /** Where it emits (game units). */

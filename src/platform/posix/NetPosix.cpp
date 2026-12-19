@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #259): platform/Net.h on BSD sockets, with the Winsock behaviour the
-// recovered moho/net code relies on.
+// Added in our engine implementation (issue #259): platform/Net.h on BSD sockets, with the
+// Winsock behaviour the moho/net code relies on.
 //
 // Socket events. WSAEventSelect signals an event when a selected condition holds on a socket and
 // then waits until the program re-enables that condition by the matching call: recv/recvfrom for

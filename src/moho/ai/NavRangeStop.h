@@ -10,20 +10,8 @@ namespace moho
   struct SNavGoal;
 
   /**
-   * Engine additions, not in the binary (flow-field pathing, `EScfaSimFix::FlowFieldPathing`): crowds that reach their
-   * goal stop instead of pushing for one spot.
-   *
-   * Build range stop. The repair (assist) task walks every engineer to one spot next to the target and tests the range
-   * only when that walk ends, so a crowd of assisting engineers queues for spots while most of them are already close
-   * enough to work. With the feature on, the task registers its target here when it starts the walk; the land
-   * navigator asks every tick and ends the walk (as arrived) once the engineer is within build range and the crowd
-   * has held it still for a second.
-   *
-   * Crowd arrival. Units moved to one point all walk to the same cell, and all but the first circle it for as long as
-   * the order lasts. The land navigator ends the walk (as arrived) of a unit the crowd has held still for a second
-   * when it is within reach of its goal: a radius that grows with the number of units that have arrived there.
-   *
-   * Lookups only, keyed by entity id or goal: nothing walks the tables in an order that reaches the sim.
+   * Additions made in our engine implementation (flow-field pathing, `EScfaSimFix::FlowFieldPathing`): crowds that
+   * reach their goal stop instead of pushing for one spot. Build range stop.
    */
   void NAV_SetBuildRangeStop(const Unit& builder, const Unit& target);
 
@@ -50,12 +38,8 @@ namespace moho
   void NAV_ResetSession();
 
   /**
-   * Formation settle. A formation move ends only when every ground unit stands within its arrival distance of its
-   * slot, facing the formation's way; in a crowd a few never get there, and all of them keep steering for their
-   * slots for as long as the order lasts. Called by the formation's arrival check every tick, with how many of the
-   * units it checks (`checked`) stand within twice that distance (`nearCount`): once at least 80 % have for
-   * `kFormationSettleTicks` ticks in a row, the group counts as arrived. Keyed by the group leader's entity id and the
-   * tick, so a record that missed a tick starts again.
+   * Formation settle. A formation move ends only when every ground unit stands within its arrival distance of its slot,
+   * facing the formation's way; in a crowd a few never get there.
    */
   [[nodiscard]] bool NAV_FormationSettled(std::uint32_t leaderId, std::uint32_t tick, int nearCount, int checked);
   inline constexpr std::int32_t kFormationSettleTicks = 30;

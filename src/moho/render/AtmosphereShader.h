@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// FAF addition, not in the shipped binary.
+// Added in our engine implementation.
 //
-// Engine addition (`ren_Atmosphere`, Atmosphere.h): height fog lit by the sun, with shafts where hills block it.
+// Added in our engine implementation (`ren_Atmosphere`, Atmosphere.h): height fog lit by the sun, with shafts where
+// hills block it.
 //  - `SunHeightCS` bakes, once per map and sun direction, the height above each cell where the sun's light starts:
 //    the highest of the ground there and of every point towards the sun less the sun's rise to it. A point in the
 //    air below that height is in a hill's shadow, one read and no march per step.

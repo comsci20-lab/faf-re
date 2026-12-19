@@ -3,9 +3,10 @@
 #pragma once
 
 /**
- * Engine addition (sim_FormationIndex): a flat open-addressing table for the formation membership indexes
- * (`CFormationInstance`). Linear probing over a power-of-two slot array kept at most half full; no erase (the
- * owners rebuild it). Iteration order is never observed: the table only answers "which slot holds this key".
+ * Added in our engine implementation (sim_FormationIndex): a flat open-addressing table for the formation
+ * membership indexes (`CFormationInstance`). Linear probing over a power-of-two slot array kept at most half
+ * full; no erase (the owners rebuild it). Iteration order is never observed: the table only answers "which
+ * slot holds this key".
  */
 
 #include <cstddef>

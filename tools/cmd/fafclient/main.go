@@ -63,11 +63,17 @@ func main() {
 	quiet := flag.Bool("q", false, "don't echo the trace")
 	flag.Parse()
 	if f := strings.Fields(*gameCmd); len(f) > 0 {
-		// The adapter contract is GPGNet's: a game of ours has none (docs/LAUNCHER_HANDOFF.md) and refuses /gpgnet.
+		// The adapter contract is GPGNet's: a game of ours takes /gpgnet only for the featured mods its version
+		// resource lists (ScfaLegacyGpgNet, docs/LEGACY_GPGNET.md), and refuses it otherwise.
 		if launch, err := seat.ExeLaunch(f[0]); err == nil && launch == seat.LaunchHandoff {
-			fmt.Fprintf(os.Stderr, "fafclient: %s is our engine, which has no GPGNet and refuses /gpgnet; "+
-				"run it with mpemu (mode contract, adapter native), which hands the game over\n", f[0])
-			os.Exit(2)
+			values, _ := seat.ExeVersionStrings(f[0])
+			if values["ScfaLegacyGpgNet"] == "" {
+				fmt.Fprintf(os.Stderr, "fafclient: %s is our engine from before the legacy launch, which refuses "+
+					"/gpgnet; run it with mpemu (mode contract, adapter native), which hands the game over\n", f[0])
+				os.Exit(2)
+			}
+			fmt.Fprintf(os.Stderr, "fafclient: %s takes /gpgnet only for %s games (its /init file)\n", f[0],
+				values["ScfaLegacyGpgNet"])
 		}
 	}
 

@@ -14,13 +14,12 @@ namespace scfa::editor
    * The map's lighting as the `.scmap` keeps it and the terrain resource gives it (Get/SetLightingMultiplier,
    * SunDirection, SunAmbience, SunColor, ShadowFillColor, SpecularColor, Bloom, FogInfo). The fog is
    * FAForeverMapEditor's colour, start and end: SFogInfo's first five floats as WRenViewport::FogOn reads them (the
-   * colour packed from the first three, the start from the fourth, the end from the fifth), whatever their recovered
-   * names say.
+   * colour packed from the first three, the start from the fourth, the end from the fifth), whatever their names
+   * say.
    */
   /**
    * The sun's direction as the Lighting panel shows it (the mockup's): its azimuth, the angle round the vertical from
-   * +x towards +z, and its elevation above the horizon, both in degrees. The direction is the unit vector to the sun
-   * (y up); a zero vector reads as straight up.
+   * +x towards +z, and its elevation above the horizon, both in degrees.
    */
   inline void SunAnglesOf(
     const float (&direction)[3],
@@ -84,9 +83,7 @@ namespace scfa::editor
 
   /**
    * A map's lighting from its `.scmap` bytes: the header, preview and height field skipped, then the shader,
-   * background, sky cubemap and environment cubemaps (one name below version 0x37, else a count of name pairs, as
-   * CWldTerrainRes::LoadEnvironmentLookups reads them), then CWldTerrainRes::LoadLightingAndFog's 23 floats. The
-   * error for a file it can't follow.
+   * background.
    */
   [[nodiscard]] std::expected<LightingState, std::string> LightingFromScmap(const std::string& bytes);
 } // namespace scfa::editor

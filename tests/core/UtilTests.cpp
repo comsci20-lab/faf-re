@@ -1,8 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/core/utils (ParseNum, the die handler, LocalCache) and gpg/core/time (Timer and the cycle conversions).
-// ParseNum's expected values follow the retail instructions at 0x008D8FA0, including its handling of capital
-// letters: only 'A' passes the letter check (`sub bl, 41h; jne fail`), and it then counts as 'A' - 'W' = -22.
+// scfa/core/utils (ParseNum, the die handler, LocalCache) and scfa/core/time (Timer and the cycle conversions).
 
 #include <cstdint>
 #include "platform/EnvNames.h"
@@ -13,9 +11,9 @@
 #include <gtest/gtest.h>
 
 #include "CoreTestSupport.h"
-#include "gpg/core/time/Timer.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/LocalCache.h"
+#include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/LocalCache.h"
 
 namespace
 {
@@ -24,7 +22,7 @@ namespace
     int* const out
   )
   {
-    return gpg::ParseNum(text, text + std::char_traits<char>::length(text), out);
+    return scfa::ParseNum(text, text + std::char_traits<char>::length(text), out);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -32,7 +30,7 @@ namespace
   // ---------------------------------------------------------------------------------------------
 
   TEST(
-    GpgParseNum,
+    ScfaParseNum,
     DecimalHexAndOctal
   )
   {
@@ -54,22 +52,22 @@ namespace
   }
 
   TEST(
-    GpgParseNum,
+    ScfaParseNum,
     StopsAtTheEndPointer
   )
   {
     const char* const text = "123456";
     int value = 0;
-    EXPECT_TRUE(gpg::ParseNum(text, text + 3, &value));
+    EXPECT_TRUE(scfa::ParseNum(text, text + 3, &value));
     EXPECT_EQ(value, 123);
-    // The end test (`cmp ecx, ebp; jne` at 0x008D9013) comes after the first digit, when the cursor has
-    // already passed an empty range's end: such a range reads on to the terminator.
-    EXPECT_TRUE(gpg::ParseNum(text, text, &value));
+    // The end test comes after the first digit, when the cursor has already passed
+    // an empty range's end: such a range reads on to the terminator.
+    EXPECT_TRUE(scfa::ParseNum(text, text, &value));
     EXPECT_EQ(value, 123456);
   }
 
   TEST(
-    GpgParseNum,
+    ScfaParseNum,
     RejectsBadDigitsAndLeavesTheOutputAlone
   )
   {
@@ -86,11 +84,10 @@ namespace
   }
 
   TEST(
-    GpgParseNum,
+    ScfaParseNum,
     CapitalAIsTheRetailQuirk
   )
   {
-    // 0x008D8FF1: `sub bl, 41h; jne` lets 'A' through, then `sub eax, 57h` makes it -22, below any base.
     int value = 0;
     EXPECT_TRUE(Parse("0xA", &value));
     EXPECT_EQ(value, -22);
@@ -111,23 +108,23 @@ namespace
   }
 
   TEST(
-    GpgDieHandler,
+    ScfaDieHandler,
     SetReturnsThePreviousHandlerAndAssertionsReachIt
   )
   {
-    const gpg::die_handler_t previous = gpg::SetDieHandler(&Capture);
+    const scfa::die_handler_t previous = scfa::SetDieHandler(&Capture);
     EXPECT_NE(previous, nullptr); // the suite's own handler (CoreTestSupport.cpp)
 
-    gpg::InvokeDieHandler("direct");
+    scfa::InvokeDieHandler("direct");
     EXPECT_EQ(gCaptured, "direct");
 
-    gpg::HandleAssertFailure("x == y", 42, "c:\\some\\file.cpp");
-    EXPECT_EQ(gCaptured, "Failed assertion: x == y\nFile: c:\\some\\file.cpp\nLine: 42");
+    scfa::HandleAssertFailure("x == y", 42, "c:\\some\\file.cpp");
+    EXPECT_EQ(gCaptured, "Assertion broken: x == y\nFile: c:\\some\\file.cpp\nLine: 42");
 
-    EXPECT_EQ(gpg::SetDieHandler(previous), &Capture);
+    EXPECT_EQ(scfa::SetDieHandler(previous), &Capture);
   }
 
-  // What gpg::TakeAssertFailureReport gave inside the handler: the first report of a failed assertion is the
+  // What scfa::TakeAssertFailureReport gave inside the handler: the first report of a failed assertion is the
   // assertion's, a second one in the same handler (a fault in the crash dialog) is not, nor a nested assertion's
   // once the outer one took it.
   std::string gTakes;
@@ -135,30 +132,30 @@ namespace
     const char* const message
   )
   {
-    gTakes += gpg::TakeAssertFailureReport() ? '1' : '0';
-    gTakes += gpg::TakeAssertFailureReport() ? '1' : '0';
+    gTakes += scfa::TakeAssertFailureReport() ? '1' : '0';
+    gTakes += scfa::TakeAssertFailureReport() ? '1' : '0';
     if (std::string_view(message).find("outer") != std::string_view::npos) {
-      gpg::HandleAssertFailure("inner", 2, "UtilTests.cpp");
-      gTakes += gpg::TakeAssertFailureReport() ? '1' : '0'; // the outer's, already taken
+      scfa::HandleAssertFailure("inner", 2, "UtilTests.cpp");
+      gTakes += scfa::TakeAssertFailureReport() ? '1' : '0'; // the outer's, already taken
     }
   }
 
   TEST(
-    GpgDieHandler,
+    ScfaDieHandler,
     AFailedAssertionGrantsOneReport
   )
   {
-    EXPECT_FALSE(gpg::TakeAssertFailureReport()); // no assertion
-    const gpg::die_handler_t previous = gpg::SetDieHandler(&TakeTwiceAndNest);
-    gpg::HandleAssertFailure("outer", 1, "UtilTests.cpp");
-    (void)gpg::SetDieHandler(previous);
+    EXPECT_FALSE(scfa::TakeAssertFailureReport()); // no assertion
+    const scfa::die_handler_t previous = scfa::SetDieHandler(&TakeTwiceAndNest);
+    scfa::HandleAssertFailure("outer", 1, "UtilTests.cpp");
+    (void)scfa::SetDieHandler(previous);
     EXPECT_EQ(
       gTakes,
       "10"
       "10"
       "0"
     );                                            // outer: first, second; inner: first, second; outer after inner
-    EXPECT_FALSE(gpg::TakeAssertFailureReport()); // after the handler returned
+    EXPECT_FALSE(scfa::TakeAssertFailureReport()); // after the handler returned
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -166,18 +163,18 @@ namespace
   // ---------------------------------------------------------------------------------------------
 
   TEST(
-    GpgLocalCache,
+    ScfaLocalCache,
     ExecutableIdentityIsStableAndReadTheExe
   )
   {
-    const std::uint64_t identity = gpg::ExecutableIdentity();
-    EXPECT_EQ(gpg::ExecutableIdentity(), identity);
+    const std::uint64_t identity = scfa::ExecutableIdentity();
+    EXPECT_EQ(scfa::ExecutableIdentity(), identity);
     // The FNV-1a offset basis is what comes back when the exe's size and time could not be read.
     EXPECT_NE(identity, 0xCBF29CE484222325ULL);
   }
 
   TEST(
-    GpgLocalCache,
+    ScfaLocalCache,
     DirectoryComesFromTheEnvironmentAndExists
   )
   {
@@ -187,16 +184,16 @@ namespace
     const std::filesystem::path wanted = folder.Path() / "cache";
 #if SCFA_PLATFORM_WINDOWS
     ASSERT_EQ(_putenv_s(SCFA_ENV("SHADER_CACHE_DIR"), wanted.string().c_str()), 0);
-    const std::string& directory = gpg::LocalCacheDirectory();
+    const std::string& directory = scfa::LocalCacheDirectory();
     (void)_putenv_s(SCFA_ENV("SHADER_CACHE_DIR"), "");
 #else
     ASSERT_EQ(setenv(SCFA_ENV("SHADER_CACHE_DIR"), wanted.string().c_str(), 1), 0);
-    const std::string& directory = gpg::LocalCacheDirectory();
+    const std::string& directory = scfa::LocalCacheDirectory();
     (void)unsetenv(SCFA_ENV("SHADER_CACHE_DIR"));
 #endif
     EXPECT_EQ(directory, wanted.string() + static_cast<char>(std::filesystem::path::preferred_separator));
     EXPECT_TRUE(std::filesystem::is_directory(wanted));
-    EXPECT_EQ(&gpg::LocalCacheDirectory(), &directory);
+    EXPECT_EQ(&scfa::LocalCacheDirectory(), &directory);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -211,59 +208,59 @@ namespace
   }
 
   TEST(
-    GpgTimer,
+    ScfaTimer,
     GetCycleNeverGoesBack
   )
   {
-    LONGLONG previous = gpg::time::GetCycle();
+    LONGLONG previous = scfa::time::GetCycle();
     for (int index = 0; index < 10000; ++index) {
-      const LONGLONG now = gpg::time::GetCycle();
+      const LONGLONG now = scfa::time::GetCycle();
       ASSERT_GE(now, previous);
       previous = now;
     }
   }
 
   TEST(
-    GpgTimer,
+    ScfaTimer,
     ConversionsUseThePerformanceFrequency
   )
   {
     const LONGLONG frequency = Frequency();
     ASSERT_GT(frequency, 0);
-    EXPECT_EQ(gpg::time::CyclesToMicroseconds(frequency), 1000000);
-    EXPECT_EQ(gpg::time::CyclesToMicroseconds(frequency * 3), 3000000);
-    EXPECT_EQ(gpg::time::CyclesToMicroseconds(0), 0);
-    EXPECT_EQ(gpg::time::MicrosecondsToCycles(1000000), frequency);
-    EXPECT_EQ(gpg::time::MicrosecondsToCycles(5000000), frequency * 5);
+    EXPECT_EQ(scfa::time::CyclesToMicroseconds(frequency), 1000000);
+    EXPECT_EQ(scfa::time::CyclesToMicroseconds(frequency * 3), 3000000);
+    EXPECT_EQ(scfa::time::CyclesToMicroseconds(0), 0);
+    EXPECT_EQ(scfa::time::MicrosecondsToCycles(1000000), frequency);
+    EXPECT_EQ(scfa::time::MicrosecondsToCycles(5000000), frequency * 5);
 
     // The float conversions round through a float; allow one part in a million.
     const double tolerance = static_cast<double>(frequency) * 1e-6 + 1.0;
-    EXPECT_NEAR(static_cast<double>(gpg::time::SecondsToCycles(1.0f)), static_cast<double>(frequency), tolerance);
+    EXPECT_NEAR(static_cast<double>(scfa::time::SecondsToCycles(1.0f)), static_cast<double>(frequency), tolerance);
     EXPECT_NEAR(
-      static_cast<double>(gpg::time::MillisecondsToCycles(1000.0f)), static_cast<double>(frequency), tolerance
+      static_cast<double>(scfa::time::MillisecondsToCycles(1000.0f)), static_cast<double>(frequency), tolerance
     );
-    EXPECT_NEAR(gpg::time::CyclesToSeconds(frequency), 1.0f, 1e-5f);
-    EXPECT_NEAR(gpg::time::CyclesToMilliseconds(frequency), 1000.0f, 1e-2f);
+    EXPECT_NEAR(scfa::time::CyclesToSeconds(frequency), 1.0f, 1e-5f);
+    EXPECT_NEAR(scfa::time::CyclesToMilliseconds(frequency), 1000.0f, 1e-2f);
   }
 
   TEST(
-    GpgTimer,
+    ScfaTimer,
     MicrosecondsRoundTrip
   )
   {
     for (const LONGLONG micro : {LONGLONG{1}, LONGLONG{999}, LONGLONG{123456}, LONGLONG{86400000000}}) {
-      const LONGLONG back = gpg::time::CyclesToMicroseconds(gpg::time::MicrosecondsToCycles(micro));
+      const LONGLONG back = scfa::time::CyclesToMicroseconds(scfa::time::MicrosecondsToCycles(micro));
       EXPECT_LE(back, micro); // both directions truncate
       EXPECT_GE(back, micro - 1) << micro;
     }
   }
 
   TEST(
-    GpgTimer,
+    ScfaTimer,
     ElapsedTimeFollowsTheClock
   )
   {
-    gpg::time::Timer timer;
+    scfa::time::Timer timer;
     ::Sleep(30);
     const float milliseconds = timer.ElapsedMilliseconds();
     EXPECT_GE(milliseconds, 25.0f);
@@ -272,7 +269,7 @@ namespace
     EXPECT_GE(timer.ElapsedSeconds(), 0.025f);
 
     const LONGLONG elapsed = timer.ElapsedCyclesAndReset();
-    EXPECT_GE(elapsed, gpg::time::MillisecondsToCycles(25.0f));
+    EXPECT_GE(elapsed, scfa::time::MillisecondsToCycles(25.0f));
     EXPECT_LT(timer.ElapsedCycles(), elapsed); // the baseline moved to now
 
     // Relative, not a fixed bound: a test on capped cores can be stalled for tens of milliseconds.
@@ -283,12 +280,12 @@ namespace
   }
 
   TEST(
-    GpgTimer,
+    ScfaTimer,
     SystemTimerIsOneObject
   )
   {
-    const gpg::time::Timer& first = gpg::time::GetSystemTimer();
-    EXPECT_EQ(&gpg::time::GetSystemTimer(), &first);
+    const scfa::time::Timer& first = scfa::time::GetSystemTimer();
+    EXPECT_EQ(&scfa::time::GetSystemTimer(), &first);
     EXPECT_GE(first.ElapsedCycles(), 0);
   }
 } // namespace

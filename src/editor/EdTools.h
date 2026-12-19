@@ -1382,8 +1382,7 @@ namespace scfa::editor
     }
     /**
      * The working state kept between runs (FAF Studio's persist.lua and toolopts.lua): each brush mode's radius,
-     * strength and falloff, the brush's mode, shape and symmetry, the turn step, the props, mask, unit and decal
-     * modes and spacings, as `key=value` lines. The map's own view switches and tool are kept per map (ViewState).
+     * strength and falloff, the brush's mode, shape and symmetry, the turn step, the props, mask.
      */
     [[nodiscard]] std::string SaveToolState();
     void LoadToolState(const std::string& text);
@@ -1863,8 +1862,7 @@ namespace scfa::editor
     void DrawSymmetryPicture(ImDrawList* draw, int mode, ImVec2 p, float s) const;
     /**
      * A symmetry mode's tooltip body (call between BeginTooltip and EndTooltip): its name, what it does in a sentence,
-     * and a small map in motion with its mirror lines or turn centre and a dab painting with its copies. `fromToolbar`
-     * adds where the other modes are.
+     * and a small map in motion with its mirror lines or turn centre and a dab painting with its copies.
      */
     void DrawSymmetryTooltip(int mode, bool fromToolbar) const;
     /** The toolbar's symmetry menu body: the ten modes as pictures, the N-way count, what the map's heights fit. */

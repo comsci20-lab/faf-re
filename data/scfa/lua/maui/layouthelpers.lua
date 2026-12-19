@@ -8,6 +8,9 @@
 do
     local UiScale = import('/scfa/modules/lua/ui/uiscale.lua')
     SetPixelScaleFactor(UiScale.StartupScale())
+    if rawget(_G, 'ScfaUi_ShapeScale') then
+        ScfaUi_ShapeScale(UiScale.StartupScale())
+    end
 
     local MathFloor = math.floor
 

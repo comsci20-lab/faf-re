@@ -61,16 +61,22 @@ def records(path):
         pos += size
 
 
-ADDRESS_RE = re.compile(r"^(table|function|userdata|thread|cfunction): ?[0-9A-Fa-fx]+$")
+# An address `%p` printed: `0x` and hex digits (glibc), or 8 or 16 hex digits (the Windows CRT).
+PRINTED_ADDRESS = r"(?:0[xX][0-9A-Fa-f]+|[0-9A-Fa-f]{8,})\b"
+# What Lua's `tostring` writes before one (src/lua/LuaObjectAuxLib.inl); the same rule as headless's state digest
+# (src/headless/StateDigest.cpp, WithoutAddresses).
+ADDRESS_RE = re.compile(r"(table: |function: |thread: |pointer: )" + PRINTED_ADDRESS)
+USERDATA_ADDRESS_RE = re.compile(r"^(userdata: .*? at )" + PRINTED_ADDRESS)
 
 
 def without_addresses(value):
     """`tostring` of a Lua table (`table: 21399C08`) differs from run to run, and from one lockstep client to another
-    (a chat line's `Id`): all such strings made one."""
+    (a chat line's `Id`): every such address made `*`, also inside a longer string."""
     if isinstance(value, dict):
         return {without_addresses(k): without_addresses(v) for k, v in value.items()}
-    if isinstance(value, str) and ADDRESS_RE.match(value):
-        return value.split(":", 1)[0] + ": *"
+    if isinstance(value, str):
+        value = ADDRESS_RE.sub(r"\1*", value)
+        return USERDATA_ADDRESS_RE.sub(r"\1*", value)
     return value
 
 

@@ -5,32 +5,32 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho::debug_reflection
 {
   [[nodiscard]]
-  inline gpg::RType* ResolveCachedType(
-    gpg::RType*& cachedType,
+  inline scfa::RType* ResolveCachedType(
+    scfa::RType*& cachedType,
     const std::type_info& typeInfo
   )
   {
-    return gpg::CachedLookup(cachedType, typeInfo);
+    return scfa::CachedLookup(cachedType, typeInfo);
   }
 
   [[nodiscard]]
-  gpg::RRef MakeRef(void* object, gpg::RType* typeInfo);
+  scfa::RRef MakeRef(void* object, scfa::RType* typeInfo);
 
-  void AddBase(gpg::RType* owner, gpg::RType* baseType);
-  void AddBaseRDebugOverlay(gpg::RType* owner);
-  void AddBaseRType(gpg::RType* owner);
-  void AddBaseRObject(gpg::RType* owner);
-  void AddBaseCScriptObject(gpg::RType* owner);
+  void AddBase(scfa::RType* owner, scfa::RType* baseType);
+  void AddBaseRDebugOverlay(scfa::RType* owner);
+  void AddBaseRType(scfa::RType* owner);
+  void AddBaseRObject(scfa::RType* owner);
+  void AddBaseCScriptObject(scfa::RType* owner);
 
   template <typename TObject>
   [[nodiscard]]
-  gpg::RType* ResolveObjectType(
-    gpg::RType*& cachedType
+  scfa::RType* ResolveObjectType(
+    scfa::RType*& cachedType
   )
   {
     return cachedType ? cachedType : ResolveCachedType(cachedType, typeid(TObject));
@@ -38,8 +38,8 @@ namespace moho::debug_reflection
 
   template <typename TObject>
   [[nodiscard]]
-  gpg::RRef NewRef(
-    gpg::RType*& cachedType
+  scfa::RRef NewRef(
+    scfa::RType*& cachedType
   )
   {
     TObject* const object = new (std::nothrow) TObject();
@@ -48,9 +48,9 @@ namespace moho::debug_reflection
 
   template <typename TObject>
   [[nodiscard]]
-  gpg::RRef CtrRef(
+  scfa::RRef CtrRef(
     void* objectStorage,
-    gpg::RType*& cachedType
+    scfa::RType*& cachedType
   )
   {
     auto* const object = static_cast<TObject*>(objectStorage);

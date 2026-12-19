@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #561): platform::local on named pipes (src/platform/LocalSocket.h). Reads wait by looking at
-// the pipe (PeekNamedPipe) every few milliseconds rather than with overlapped I/O: the traffic is a few small messages
-// a minute, and a handle without overlapped I/O keeps writes plain.
+// Added in our engine implementation (issue #561): platform::local on named pipes (src/platform/LocalSocket.h). Reads
+// wait by looking at the pipe (PeekNamedPipe) every few milliseconds rather than with overlapped I/O: the traffic is a
+// few small messages a minute, and a handle without overlapped I/O keeps writes plain.
 
 #include "platform/LocalSocket.h"
 
@@ -112,12 +112,7 @@ namespace platform::local
       }
 
     private:
-      /**
-       * One WriteFile (`out`) or ReadFile (`in`); ERROR_SUCCESS or the error. On an overlapped handle a write that
-       * doesn't finish within kWriteLimit (the other side stopped reading and the pipe is full) is cancelled and
-       * answers ERROR_TIMEOUT, so the worker thread never hangs in it; a read only follows PeekNamedPipe, so its bytes
-       * are there.
-       */
+      /** One WriteFile (`out`) or ReadFile (`in`); ERROR_SUCCESS or the error. */
       DWORD Transfer(
         const void* const out,
         void* const in,

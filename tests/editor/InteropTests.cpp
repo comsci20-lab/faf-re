@@ -178,7 +178,7 @@ namespace
     link.Start({100, 1});
     EXPECT_FALSE(link.Poll({100, 1}, 0.0)) << "unchanged";
     EXPECT_FALSE(link.Poll({200, 2}, 1.0)) << "a write starts";
-    EXPECT_FALSE(link.Poll({300, 3}, 1.5)) << "still being written";
+    EXPECT_FALSE(link.Poll({300, 3}, 1.5)) << "already being saved";
     EXPECT_FALSE(link.Poll({300, 3}, 2.0)) << "not settled for a second yet";
     EXPECT_TRUE(link.Poll({300, 3}, 2.6)) << "settled";
     EXPECT_FALSE(link.Poll({300, 3}, 5.0)) << "once";

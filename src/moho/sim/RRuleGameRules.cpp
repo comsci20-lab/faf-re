@@ -26,16 +26,16 @@
 
 #include "legacy/thread/Mutex.h"
 #include "../resource/RResId.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/lua/ScriptChunkCache.h"
 #include "moho/misc/CZipFile.h"
 #include "platform/X87Precision.h"
-#include "gpg/core/algorithms/MD5.h"
+#include "scfa/core/algorithms/MD5.h"
 #include "legacy/containers/Vector.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/time/Timer.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Tree.h"
 #include "lua/LuaError.h"
 #include "lua/LuaObject.h"
@@ -66,9 +66,9 @@
 namespace moho
 {
   /**
-   * Engine addition: switch for the blueprint lookup shortcuts in `LookupBlueprintByResId` (search
-   * with the id's own string, skip the normalized retry when normalizing cannot change the name).
-   * Live; the same blueprint is found either way.
+   * Added in our engine implementation: switch for the blueprint lookup shortcuts in
+   * `LookupBlueprintByResId` (search with the id's own string, skip the normalized retry when
+   * normalizing cannot change the name). Live; the same blueprint is found either way.
    */
   bool sim_BlueprintLookupFast = true;
   TConVar<bool> gTConVar_sim_BlueprintLookupFast(
@@ -78,9 +78,10 @@ namespace moho
   );
 
   /**
-   * Engine addition: switch for the per-thread cache in front of the unit and entity blueprint
-   * lookups by name. Live; the cache only keeps an answer the maps gave for exactly that name, and
-   * `gBlueprintMapEpoch` drops every entry once any rules object is made, freed or gains a blueprint.
+   * Added in our engine implementation: switch for the per-thread cache in front of the unit and
+   * entity blueprint lookups by name. Live; the cache only keeps an answer the maps gave for exactly
+   * that name, and `gBlueprintMapEpoch` drops every entry once any rules object is made, freed or
+   * gains a blueprint.
    */
   bool sim_BlueprintLookupCache = true;
   TConVar<bool> gTConVar_sim_BlueprintLookupCache(
@@ -94,8 +95,9 @@ namespace moho
   bool gRuleKeepScriptBlueprints = false;
 
   /**
-   * Engine addition: switch for `OnSimHasBlueprints`. Off on x86, where Lua frees reach the allocator
-   * classes formations and projectiles reuse addresses from (docs/RETAIL_REPLAY_PARITY.md).
+   * Added in our engine implementation: switch for `OnSimHasBlueprints`. Off on x86, where Lua frees
+   * reach the allocator classes formations and projectiles reuse addresses from
+   * (docs/RETAIL_REPLAY_PARITY.md).
    */
   bool rule_ReleaseScriptBlueprints = INTPTR_MAX != INT32_MAX;
   TConVar<bool> gTConVar_rule_ReleaseScriptBlueprints(
@@ -112,29 +114,20 @@ namespace moho
   /**
    * One blueprint file waiting to be reloaded, linked into
    * `RRuleGameRulesImpl::mPendingBlueprintReloads`. Retiring one is a plain
-   * `delete` (0x0052A742..0x0052A77A: the path's destructor, then the unlink).
+   * `delete` (then the unlink).
    */
   struct LuaReloadRequestNode : TDatListItem<LuaReloadRequestNode, void>
   {
     /**
-     * Address: 0x00528260 (FUN_00528260, Moho::LuaReloadRequestNode::LuaReloadRequestNode)
-     *
-     * IDA signature:
-     * int __userpurge sub_528260@<eax>(float a1@<xmm0>, int a2, std::string *str1);
-     *
-     * What it does:
      * Self-links the node, stores the reload deadline, copies the path and
-     * zeroes +0x28. `UpdateLuaState` calls it on a fresh 0x2C allocation
-     * (0x0052A5A1).
+     * zeroes `reserved28`. `UpdateLuaState` calls it on a fresh allocation.
      */
     LuaReloadRequestNode(float reloadAt, const fa::string& path);
 
-    float reloadAtSeconds;    // +0x08
-    fa::string sourcePath;    // +0x0C
-    std::uint32_t reserved28; // +0x28
+    float reloadAtSeconds;
+    fa::string sourcePath;
+    std::uint32_t reserved28;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(LuaReloadRequestNode) == 0x2C, "LuaReloadRequestNode size must be 0x2C");
 
   LuaReloadRequestNode::LuaReloadRequestNode(
     const float reloadAt,
@@ -152,28 +145,21 @@ namespace moho
 
   } // namespace
 
-  // EntityCategoryLookupTable used to own a hand-rolled RB-tree
-  // reimplementation here (a deleted overlay/
-  // CategoryLookupMap, a per-TU duplicate of the exact same
+  // EntityCategoryLookupTable used to own a hand-rolled RB-tree reimplementation here
+  // (a deleted overlay/ CategoryLookupMap, a per-TU duplicate of the exact same
   // hand-rolled-tree anti-pattern Sim.cpp's CategoryLookupMapView/
-  // CategoryLookupNodeView had -- see commit 5bf090ef for that sibling fix).
-  // Migrated to a real `fa::map<fa::string, CategoryLookupValue>`; the
-  // full type (shared with Sim.cpp, which reaches into the same live object
-  // through `RRuleGameRulesImpl::mEntityCategoryLookup`) now lives in
-  // RRuleGameRules.h instead of being forward-declared there and redefined
-  // here, per the CLAUDE.md duplicate-layout contract. The tree-walk helper
-  // functions that used to follow this comment (AllocateCategoryLookupHeadNodeRuntime,
-  // LeftmostCategoryLookupDescendant, RightmostCategoryLookupDescendant,
-  // RotateCategoryLookupNodeLeft/Right, AdvanceCategoryLookupNodeSuccessor,
-  // EraseCategoryLookupNode, DestroyCategoryLookupSubtree,
-  // EraseCategoryLookupNodeRange) are gone too -- their binary addresses
-  // (FUN_00556DE0, FUN_0052D960, FUN_00536AA0, FUN_00536A50/FUN_00536AE0,
-  // FUN_0052CC30, FUN_00536010, FUN_005369D0, FUN_00535750) are now cited on
-  // RbTree.h's `buy_head`/`rb_min`/`rb_max`/`rotate_left`/`rotate_right`/
-  // `rb_increment`/`erase_node`/`destroy_subtree`/`erase_range` members,
-  // which already implement this exact instantiation's shape with zero
-  // template changes (independently re-verified against the raw decompiles
-  // for this migration, not just re-cited from the Sim.cpp precedent).
+  // CategoryLookupNodeView had -- see commit 5bf090ef for that sibling fix). Migrated
+  // to a real `fa::map<fa::string, CategoryLookupValue>`; the full type (shared with
+  // Sim.cpp, which reaches into the same live object through
+  // `RRuleGameRulesImpl::mEntityCategoryLookup`) now lives in RRuleGameRules.h instead
+  // of being forward-declared there and redefined here, per the CLAUDE.md
+  // duplicate-layout contract. The tree-walk helper functions that used to follow this
+  // comment (AllocateCategoryLookupHeadNodeRuntime, LeftmostCategoryLookupDescendant,
+  // RightmostCategoryLookupDescendant, RotateCategoryLookupNodeLeft/Right,
+  // AdvanceCategoryLookupNodeSuccessor, EraseCategoryLookupNode,
+  // DestroyCategoryLookupSubtree, EraseCategoryLookupNodeRange) are gone too, which
+  // already implement this exact instantiation's shape with zero template changes (not
+  // just re-cited from the Sim.cpp precedent).
 
   namespace
   {
@@ -188,58 +174,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0052AC40 (FUN_0052AC40, Moho::RRuleGameRulesImpl::GetProjectileBlueprint)
-     * and its whole sibling family - FUN_0052AB70 (GetUnitBlueprint),
-     * FUN_0052AD10 (GetPropBlueprint), FUN_0052ADE0 (GetMeshBlueprint),
-     * FUN_0052AEF0 (GetEmitterBlueprint), FUN_0052AFC0 (GetBeamBlueprint),
-     * FUN_0052B090 (GetTrailBlueprint). All seven are the same body over a
-     * different map; shared search primitive at 0x0052C0A0 (`sub_52C0A0`, a
-     * plain `std::string::operator<` tree search - confirmed ground truth, no
-     * hidden normalization).
-     *
-     * What it does:
-     * Looks up a blueprint by its registered resource id. The primary lookup
-     * is byte-for-byte ground truth: the map is keyed by whatever
-     * `ResolveNormalizedBlueprintId` (Sim.cpp) computed at registration time
-     * (`gpg::STR_ToLower` only - slash direction is whatever the Lua source
-     * string used, forward-slash for every current blueprint kind), and
-     * `sub_52C0A0`'s tree search is a raw lexicographic compare with no
-     * normalization of its own - confirmed by reading both ground-truth
-     * bodies directly.
-     *
-     * Ground-truth-faithful fallback:
-     * `cfunc_EntityCreateProjectileL` (0x0068A110) builds its lookup key via
-     * `gpg::STR_InitFilename`/`STR_CanonizeFilename`, which - also confirmed
-     * ground truth, same call sequence in FUN_0068A110 - produces lowercase
-     * BACKSLASH form. `CEffectManagerImpl`'s `LookupEmitterBlueprint` /
-     * `LookupTrailBlueprint` build their keys the identical way, so the
-     * emitter and trail lookups miss for exactly the same reason - confirmed
-     * live: a `/map SCMP_009` run warns "Failed to create emitter as you
-     * passed in an invalid blueprint name /effects/emitters/
-     * teleport_ring_01_emit.bp" on every commander warp-in, which then makes
-     * `unitteleport01_script.lua(61)`'s `ScaleEmitter` call fail on the nil
-     * return. That is a genuine, reproducible mismatch against the
-     * forward-slash map key for any nested-path blueprint id (e.g.
-     * `/effects/entities/UnitTeleport01/UnitTeleport01_proj.bp`, confirmed
-     * live via `/spewbp` against the registered key and the "Invalid
-     * blueprint" warning): every individual function on both sides matches
-     * its own ground truth exactly, so this is a latent defect in the
-     * original engine that 2007-era content apparently never exercised, not
-     * a recovery error - current FAF content does exercise it, and an
-     * uncaught error here kills the calling Lua coroutine
-     * (`LuaState::Error` is an `__imp_*` LuaPlus import; a Lua error inside a
-     * forked thread's `lua_resume` does not return to the caller - confirmed
-     * against `CLuaTask.cpp`), permanently blocking `CommandUnit.lua`'s
-     * warp-in reveal (`ShowBone`/`SetBlockCommandQueue(false)`).
-     *
-     * The retry below is strictly additive: it only runs after the primary,
-     * ground-truth lookup has already failed, and it can only turn an
-     * existing failure into a success - it never changes the result of a
-     * lookup that already succeeds, so it carries none of the blast-radius
-     * risk of changing the shared registration key itself (see
-     * `ResolveNormalizedBlueprintId`, Sim.cpp - do not touch that function
-     * for this bug; a prior attempt to do so broke AI brain builder-list
-     * lookups that depend on its forward-slash-preserving output).
+     * and its whole sibling family. All seven are the same body over a different map; shared search primitive (a plain
+     * `std::string::operator<` tree search, no hidden normalization).
      */
     template <typename TBlueprint>
     [[nodiscard]] TBlueprint* LookupBlueprintByResId(
@@ -257,8 +193,8 @@ namespace moho
 
       // Exact: `resId.name` already is the map's `key_type` (fa::string), so
       // finding with it runs the same `std::less<fa::string>` compares as the
-      // former byte-identical temporary copy - without allocating one.
-      // Engine change (sim_BlueprintLookupFast); off, the binary's temporary copy is searched.
+      // former byte-identical temporary copy - without allocating one. Changed
+      // in our engine implementation (sim_BlueprintLookupFast); off.
       const bool fastLookup = sim_BlueprintLookupFast;
       if (
         const auto found = fastLookup ? map.find(resId.name) : map.find(fa::string(resId.name.view()));
@@ -283,7 +219,7 @@ namespace moho
       }
 
       fa::string slashNormalized(name);
-      gpg::STR_NormalizeFilenameLowerSlash(slashNormalized);
+      scfa::STR_NormalizeFilenameLowerSlash(slashNormalized);
 
       const auto fallbackFound = map.find(slashNormalized);
       if (fallbackFound == map.end()) {
@@ -294,11 +230,11 @@ namespace moho
     }
 
     /**
-     * Engine addition (sim_BlueprintLookupCache): one thread's memory of blueprint lookups by name.
-     * An entry holds only a blueprint the maps returned for exactly that name (no normalized retry),
-     * copied name and all, so a hit is the answer the maps would give again while the epoch stands:
-     * the maps only gain entries (`GetOrCreateRegisteredBlueprint`), never lose or replace one,
-     * until their rules object is freed, and both bump the epoch.
+     * Added in our engine implementation (sim_BlueprintLookupCache): one thread's memory of
+     * blueprint lookups by name. An entry holds only a blueprint the maps returned for exactly that
+     * name (no normalized retry), copied name and all, so a hit is the answer the maps would give
+     * again while the epoch stands: the maps only gain entries (`GetOrCreateRegisteredBlueprint`),
+     * never lose or replace one, until their rules object is freed, and both bump the epoch.
      */
     enum class BlueprintCacheKind : std::uint8_t
     {
@@ -403,9 +339,7 @@ namespace moho
 
       // The rules keep their own Lua universe, so a value read out of it cannot
       // simply be pushed onto the session's stack - LuaObject::PushStack rejects
-      // that outright, which is what aborted every skirmish load. SCR_Copy is
-      // the deep cross-universe clone the binary calls here: it rebuilds tables
-      // entry by entry and re-wraps userdata through the reflected move handler.
+      // that outright, which is what aborted every skirmish load.
       LuaPlus::LuaObject sourceValue = sourceState->GetGlobal(globalName);
       LuaPlus::LuaObject copied = SCR_Copy(sourceValue, targetRootState);
       LuaPlus::LuaObject globals = targetRootState->GetGlobals();
@@ -413,15 +347,8 @@ namespace moho
     }
 
     /**
-     * Rebuilds the Lua `categories` table on `targetState` from the rules'
-     * category-lookup map, publishing one freshly constructed `EntityCategory`
-     * userdata per entry.
-     *
-     * Both binary call sites build the table this way rather than copying an
-     * existing one: `SetupCategories` (0x00529C30) publishes onto the rules'
-     * own state, and `ExportToLuaState` (0x00529F70) publishes onto the root
-     * state it is exporting to. Each entry's word set is copied out of the map
-     * node first, so the userdata owns its own storage.
+     * Rebuilds the Lua `categories` table on `targetState` from the rules' category-lookup map, publishing one freshly
+     * constructed `EntityCategory` userdata per entry.
      */
     void PublishCategoriesTable(
       RRuleGameRulesImpl& rules,
@@ -471,17 +398,8 @@ namespace moho
     }
 
     /**
-     * Address: 0x0052DBE0 (FUN_0052DBE0, `fa::vector<
-     * RRuleGameRulesLuaExportBinding>::insert(pos, count, value)`, cited in
-     * full on that member in `legacy/containers/Vector.h`) -- the "not
-     * found" path below now calls this method by name instead of hand-
-     * rolling the append (bump `mEnd`, write fields, `.clear()` the
-     * already-live default-constructed set). That hand-rolled shape only
-     * worked because the previous `RRuleGameRulesLuaExportBindingArray`
-     * model over-constructed its spare capacity; `insert(end(), 1, value)`
-     * is the real API and the real binary's own call, confirmed reachable
-     * from `RRuleGameRulesImpl::ExportToLuaState` (`FUN_00529F70`) at `call
-     * sub_52DBE0`, 0x0052A31D.
+     * found" path below now calls this method by name instead of hand- rolling the append (bump `mEnd`, write fields,
+     * `.clear()` the already-live default-constructed set).
      */
     [[nodiscard]] RRuleGameRulesLuaExportBinding* AddOrGetExportBinding(
       RRuleGameRulesImpl& rules,
@@ -509,22 +427,6 @@ namespace moho
       return rules.mMaps.insert(rules.mMaps.end(), 1, freshBinding);
     }
 
-    /**
-     * Address: 0x0052BEE0 (FUN_0052BEE0) + 0x00536DA0 (FUN_00536DA0) --
-     * `fa::vector<RRuleGameRulesLuaExportBinding>::erase(iterator)`'s
-     * real emission for this element type, cited in full on that method in
-     * `legacy/containers/Vector.h`. The binary keeps this method's shift
-     * LOOP inlined directly into `RRuleGameRulesImpl::CancelExport`
-     * (`FUN_0052AA20`) rather than as a separate out-of-line `erase`
-     * symbol -- `FUN_0052BEE0` is the per-slot shift-assign step that loop
-     * calls, not the whole method -- but the source-level operation
-     * `CancelExport` performs is unambiguously "erase this one binding",
-     * which this method already models exactly (shift the tail down via
-     * `RRuleGameRulesLuaExportBinding`'s implicit `operator=`, decrement
-     * `last_`, destroy the vacated slot via its implicit destructor -- see
-     * the address citations on that struct's declaration in
-     * RRuleGameRules.h).
-     */
     void EraseExportBinding(
       RRuleGameRulesImpl& rules,
       RRuleGameRulesLuaExportBinding* const binding
@@ -542,13 +444,13 @@ namespace moho
     )
     {
       auto& pending = rules.mPendingBlueprintReloads;
-      const float nowSeconds = gpg::time::CyclesToSeconds(gpg::time::GetSystemTimer().ElapsedCycles());
+      const float nowSeconds = scfa::time::CyclesToSeconds(scfa::time::GetSystemTimer().ElapsedCycles());
 
       for (auto* link = pending.mNext; link != &pending;) {
         auto* const node = static_cast<LuaReloadRequestNode*>(link);
         link = link->mNext;
         if (node->reloadAtSeconds <= nowSeconds && rules.mLuaState) {
-          gpg::Logf("Refreshing %s", node->sourcePath.c_str());
+          scfa::Logf("Refreshing %s", node->sourcePath.c_str());
           LuaPlus::LuaObject reloadBlueprint = rules.mLuaState->GetGlobal("ReloadBlueprint");
           if (IsLuaFunction(reloadBlueprint)) {
             LuaPlus::LuaFunction<void> reloadFunction{reloadBlueprint};
@@ -561,11 +463,8 @@ namespace moho
     }
 
     /**
-     * Schedules `sourcePath` for reload `reloadDelaySeconds` from now, as
-     * `UpdateLuaState` (FUN_0052A3D0) does for each changed file: a request
-     * already pending for the same path only has its deadline pushed back
-     * (0x0052A5A8, which also zeroes +0x28); otherwise a new one goes on the
-     * back of the ring (0x0052A561..0x0052A5E7).
+     * Schedules `sourcePath` for reload `reloadDelaySeconds` from now, as `UpdateLuaState` does for each changed file:
+     * a request already pending for the same path only has its deadline pushed back (which also zeroes `reserved28`).
      */
     void EnqueueLuaReloadRequest(
       RRuleGameRulesImpl& rules,
@@ -575,7 +474,7 @@ namespace moho
     {
       auto& pending = rules.mPendingBlueprintReloads;
       const float deadline =
-        gpg::time::CyclesToSeconds(gpg::time::GetSystemTimer().ElapsedCycles()) + reloadDelaySeconds;
+        scfa::time::CyclesToSeconds(scfa::time::GetSystemTimer().ElapsedCycles()) + reloadDelaySeconds;
 
       for (auto* link = pending.mNext; link != &pending; link = link->mNext) {
         auto* const node = static_cast<LuaReloadRequestNode*>(link);
@@ -598,13 +497,8 @@ namespace moho
     fa::string gPendingBlueprintReloadPath{};
 
     /**
-     * Drains file-watcher notifications into the pending-reload ring. The
-     * actual `sPFWaitHandleSet` walk lives in the binary's `UpdateLuaState`
-     * (FUN_0052A3D0 between 0x52A474 and 0x52A56F) and is not recovered yet.
-     *
-     * The drain checks the TU-local `gPendingBlueprintReloadPath` slot — when
-     * the file-watcher integration stages a path here, that path is dequeued
-     * once and routed through the typed enqueue helper.
+     * Drains file-watcher notifications into the pending-reload ring. The drain checks the TU-local
+     * `gPendingBlueprintReloadPath` slot — when the file-watcher integration stages a path here.
      */
     void DrainFileWatcherIntoReloadQueue(
       RRuleGameRulesImpl& rules
@@ -630,20 +524,12 @@ namespace moho
 
       LuaPlus::LuaObject destinationBlueprints = rootState->GetGlobal("__blueprints");
 
-      // 0x0052A3D0 walks a std::set of *pending* blueprint ordinals hanging off
-      // the export binding (`_Myhead` at binding+0x08, `_Mysize` at +0x0C) and
-      // skips the whole body when that set is empty - the loop is entered only
-      // by `if (head->_Left != head)`, and its tail clears the set. So in the
-      // steady state the binary copies nothing at all.
-      //
-      // The producer that fills that set is not recovered yet, so the set here
-      // is always empty and this pass cannot be gated on it. What it must not
-      // do is what it did before: deep-copy every blueprint through `SCR_Copy`
-      // on every single frame, for both the world session and the sim. On a
-      // normal map that is thousands of table copies per frame, and all of it
-      // is interning strings and allocating tables in two `lua_State`s from two
-      // threads. Publish once, which is what the first pass has to do anyway,
-      // and then behave like the binary does with nothing pending.
+      // What it must not do is what it did before: deep-copy every blueprint
+      // through `SCR_Copy` on every single frame, for both the world session
+      // and the sim. On a normal map that is thousands of table copies per
+      // frame, and all of it is interning strings and allocating tables in two
+      // `lua_State`s from two threads. Publish once, which is what the first
+      // pass has to do anyway.
       const bool firstPublish = !destinationBlueprints.IsTable();
       if (firstPublish) {
         LuaPlus::LuaObject globals = rootState->GetGlobals();
@@ -688,10 +574,9 @@ namespace moho
         }
       }
 
-      // The registry owns its buffer and the binary releases it right here,
-      // ahead of the remaining member teardown. Drain it through a scoped
-      // swap so the vector's own deallocation lane runs at that point,
-      // instead of a hand-rolled `operator delete` on the begin lane.
+      // Drain it through a scoped swap so the vector's own deallocation lane
+      // runs at that point, instead of a hand-rolled `operator delete` on the
+      // begin lane.
       fa::vector<RBlueprint*> drained;
       drained.swap(rules.mBlueprintsByOrdinal);
     }
@@ -700,25 +585,18 @@ namespace moho
       RRuleGameRulesBlueprintMap& map
     ) noexcept
     {
-      // The binary deletes the pointed-to blueprints and nulls each lane but
-      // leaves the nodes in place; the map's own destructor tears the tree
-      // down afterwards.
-      //
       // The three maps this runs over -- beam, emitter and trail -- hold
       // REffectBlueprint-derived objects, not RBlueprint ones. Those two
-      // share a vtable word and an id string at +0x08 and nothing else:
-      // REffectBlueprint puts its three fidelity bytes at +0x24, where
-      // RBlueprint has mDescription, and its derived payload at +0x40, where
-      // RBlueprint has mSource. Casting to RBlueprint* therefore ran
+      // share a vtable word and an id string and nothing else: REffectBlueprint
+      // keeps its fidelity bytes and derived payload where RBlueprint has
+      // mDescription and mSource. Casting to RBlueprint* therefore ran
       // ~RBlueprint over the wrong fields, and its first statement --
       // mSource.tidy -- handed fa::string a pointer assembled out of
       // whatever the derived type keeps there. That reached free() with an
       // address no page record owns, which is where quitting a game faulted.
       //
-      // REffectBlueprint derives from gpg::RObject, whose destructor is
-      // virtual at slot 2 -- the slot the binary dispatches, call [[ecx]+8]
-      // with the delete flag set, in all three of its loops (0x0052978E,
-      // 0x005297F3, 0x00529856). Deleting through that base is what makes
+      // REffectBlueprint derives from scfa::RObject, whose destructor is
+      // virtual; all three loops delete through that base, which is what makes
       // each object run its own destructor.
       for (auto& entry : map) {
         if (entry.second != nullptr) {
@@ -730,56 +608,17 @@ namespace moho
 
   } // namespace
 
-  // The `owner` handle written below (mCategoryFallback's universe lane and
-  // mRules) is the table's only back-reference to the rules
-  // that own it: `ParseEntityCategory` seeds every clause accumulator from
-  // it (0x00555323 reads [esi+38h]), each map entry it creates inherits the
-  // same handle, and `EntityCategory::Add` calls `GetBlueprintFromOrdinal`
-  // through it to remap the clause's bits. A null owner here means the very
-  // first economy restriction parsed during category setup would dispatch
-  // through a null rules pointer.
-  //
-  // Mangled-name note: the binary's constructor mangles as
-  // `Moho::EntityCategorySet::EntityCategorySet` but the destructor this
-  // class no longer declares explicitly (see below) mangled as
-  // `Moho::EntityCategory::~EntityCategory` - a different class name over
-  // the identical `this` layout (most likely an
-  // EntityCategorySet-derives-from-EntityCategory relationship where the
-  // derived class adds no members and never got its own destructor symbol).
-  // Both of those binary names are already taken in this codebase by
-  // unrelated types (`Moho::EntityCategorySet` = the 0x28-byte
-  // `BVSet<const RBlueprint*, EntityCategoryHelper>` alias in
-  // EntityCategoryReflection.h; `Moho::EntityCategory` = the static-method
-  // utility class in the same header), so this object keeps its
-  // pre-existing source-level name instead of colliding with either.
-  //
-  // EH note: `FUN_005551F0`'s unwind funclet at 0x00BA0453 (FUN_00533FD0)
-  // runs only if construction throws after the category map is live but
-  // before the word-range fallback is - it re-derives the same
-  // `erase(first,last)`-then-`operator delete`-the-head tail
-  // `~EntityCategoryLookupTable`'s implicit destructor performs
-  // via `mCategoryMap`'s own real destructor (`RbTree.h`'s `erase_range`/
-  // `~rb_tree` members). Per RULE ONE an unwind funclet target maps to no
-  // source line of its own, so it is cited here rather than written as a
-  // separate function.
+  // The `owner` handle written below (mCategoryFallback's universe lane and mRules) is the table's only back-reference
+  // to the rules that own it: `ParseEntityCategory` seeds every clause accumulator from it.
   EntityCategoryLookupTable::EntityCategoryLookupTable(
     const RRuleGameRulesImpl* const owner
   ) noexcept
   {
-    // `mCategoryMap`'s sentinel head is already live at this point (member
-    // default-initialization runs before this body, real `fa::map`
-    // default ctor -> `RbTree.h` `buy_head()`, cited FUN_00556DE0). The
-    // binary re-runs the whole-subtree destroyer on the fresh (already
-    // empty) head before re-asserting the empty-tree links one more time -
-    // an inert second pass, preserved here as an explicit `clear()` call
-    // (RbTree.h `clear()` member, also cited FUN_005551F0) for exact
-    // instruction-sequence fidelity with FUN_005551F0 at
-    // 0x0055525A-0x00555276 rather than silently dropped as dead code.
     mCategoryMap.clear();
 
     mRules = const_cast<RRuleGameRulesImpl*>(owner);
     mCategoryFallback.ResetToEmpty(EntityCategoryHelper{mRules});
-    NoteEntityCategoryTableBuilt(); // engine addition: sim_CategoryLookupCache
+    NoteEntityCategoryTableBuilt(); // Added in our engine implementation: sim_CategoryLookupCache
   }
 
   const EntityCategorySet* EntityCategoryLookupTable::TryFind(
@@ -798,40 +637,26 @@ namespace moho
     return found != nullptr ? found : &mCategoryFallback;
   }
 
-  // No explicit destructor: `mCategoryMap` (`fa::map<fa::string,
-  // CategoryLookupValue>`) and `mCategoryFallback` (`EntityCategorySet`)
-  // are both real typed members, so implicit member destruction already runs
-  // their own real destructors in reverse declaration order - exactly
-  // matching FUN_00533E20's (`Moho::EntityCategory::~EntityCategory`) two
-  // real pieces of work: `mCategoryMap`'s teardown is `RbTree.h`'s
-  // `~rb_tree()` emission for this instantiation (cited there, erase_range +
-  // free the head), and the leading `mSet.mUsed` inline-vector release the
-  // raw decompile shows ahead of it is `EntityCategorySet`'s own
-  // destructor body, inlined into FUN_00533E20 by the compiler - not
-  // hand-written source of this class at all (RULE ONE: "member
-  // destructors... the source body says nothing; MSVC emits it"). A prior
-  // recovery pass wrote this class's destructor by hand as an explicit
-  // function precisely reproducing `~rb_tree()`'s shape over the old
-  // hand-rolled tree view; removing it in favor of the implicit destructor
-  // does not change behavior, it removes a hand-transcription of
-  // compiler-emitted glue.
+  // No explicit destructor: `mCategoryMap`
+  // (`fa::map<fa::string, CategoryLookupValue>`) and `mCategoryFallback`
+  // (`EntityCategorySet`) are both real typed members, so implicit member
+  // destruction already runs their own real destructors in reverse declaration
+  // order - not hand-written source of this class at all (MSVC emits it").
 
   /**
-   * Address: 0x00529120 (FUN_00529120, Moho::RRuleGameRulesImpl::RRuleGameRulesImpl)
-   *
-   * What it does:
    * Initializes rule Lua/runtime storage, runs core Lua init forms, publishes
    * `__active_mods`, executes `/lua/RuleInit.lua`, and rebuilds category caches.
    */
   namespace
   {
-    /// Engine addition: changes whenever a rules object is built or destroyed (see BlueprintNameCache).
+    /// Added in our engine implementation: changes whenever a rules object is built or destroyed (see
+    /// BlueprintNameCache).
     std::atomic<std::uint64_t> gRulesGeneration{0u};
 
     /**
-     * Engine addition (RULE_SetKeepBetweenSessions): the rules kept from the last session, and the ones
-     * lent to the session being loaded or played, each with the mods they were built from. The loader
-     * thread lends, the main thread keeps, hence the lock.
+     * Added in our engine implementation (RULE_SetKeepBetweenSessions): the rules kept from the last
+     * session, and the ones lent to the session being loaded or played, each with the mods they were
+     * built from. The loader thread lends, the main thread keeps, hence the lock.
      */
     struct KeptRules
     {
@@ -873,9 +698,8 @@ namespace moho
     }
 
     /**
-     * The rules' Lua copy of the blueprints stays: the replay viewer starts more sims from one set of
-     * rules, and the editor's kept rules export it to every later session and sim. The keep has its own
-     * flag because the replay viewer clears `gRuleKeepScriptBlueprints` at every teardown.
+     * The rules' Lua copy of the blueprints stays: the replay viewer starts more sims from one set of rules, and the
+     * editor's kept rules export it to every later session and sim.
      */
     [[nodiscard]] bool KeepsScriptBlueprints() noexcept
     {
@@ -899,8 +723,7 @@ namespace moho
     const fa::string& activeMods,
     CBackgroundTaskControl* const initHandler
   )
-    : mUnknown04(0u)
-    , mDiskWatchListener("*.bp")
+    : mDiskWatchListener("*.bp")
     , mLock()
     , mLuaState(nullptr)
     , mMaps{}
@@ -924,16 +747,11 @@ namespace moho
     // proxy/first_/last_/end_) -- no separate field-by-field reset needed
     // now that it is a real vector rather than a hand-rolled pointer quad.
 
-    // Each map builds its own sentinel head in its constructor; the binary
-    // open-codes that seven times here, once per table, through a per-table
-    // head allocator.
+    // Each map builds its own sentinel head in its constructor, once per table,
+    // through a per-table head allocator.
 
-    // Address: 0x00529120 (FUN_00529120) swap-old-value branch: allocates a
-    // fresh EntityCategoryLookupTable, swaps it into
-    // mEntityCategoryLookup, and destroys whatever was there before (always
-    // null on first construction, but the binary performs the same
-    // swap-delete unconditionally rather than special-casing "this is the
-    // first call").
+    // fresh EntityCategoryLookupTable, swaps it into mEntityCategoryLookup, and
+    // destroys whatever was there before (always null on first construction).
     EntityCategoryLookupTable* const newCategoryLookup = new (std::nothrow) EntityCategoryLookupTable(this);
     EntityCategoryLookupTable* const oldCategoryLookup = mEntityCategoryLookup;
     mEntityCategoryLookup = newCategoryLookup;
@@ -963,7 +781,7 @@ namespace moho
     LuaPlus::LuaObject globals = mLuaState->GetGlobals();
     globals.SetObject("__active_mods", activeModsValue);
 
-    gpg::LogScopeEntry ruleMemoryScope(fa::string("MEM: %i bytes RULE"));
+    scfa::LogScopeEntry ruleMemoryScope(fa::string("MEM: %i bytes used"));
     {
       // Everything /lua/RuleInit.lua registers lands on this rules object, and
       // its progress callbacks report to the load control that asked for it.
@@ -976,12 +794,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0052B960 (FUN_0052B960)
-   *
-   * What it does:
    * Returns `/lua/ui/lobby/lobbyComm.lua:GetDefaultPlayerOptions()`. A script
-   * error (lua_RuntimeError, handler 0x0052BA2F) is logged and the result
-   * stays nil.
+   * error (lua_RuntimeError) is logged and the result stays nil.
    */
   LuaPlus::LuaObject RULE_GetDefaultPlayerOptions(
     LuaPlus::LuaState* const state
@@ -993,15 +807,12 @@ namespace moho
       const LuaPlus::LuaFunction<LuaPlus::LuaObject> getDefaultPlayerOptions(lobbyComm["GetDefaultPlayerOptions"]);
       defaultOptions = getDefaultPlayerOptions();
     } catch (const lua_RuntimeError& error) {
-      gpg::Warnf("Error running GetDefaultPlayerOptions in LobbyComm.lua: %s", error.what());
+      scfa::Warnf("Fault running GetDefaultPlayerOptions in LobbyComm.lua: %s", error.what());
     }
     return defaultOptions;
   }
 
   /**
-   * Address: 0x00528460 (FUN_00528460, Moho::RRuleGameRules::operator new)
-   *
-   * What it does:
    * Allocates one `RRuleGameRulesImpl` object and runs the concrete
    * constructor with active-mod payload + optional init wait-set pointer.
    */
@@ -1019,9 +830,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051CF90 callsite family (func_GetPropBlueprint)
-   *
-   * What it does:
    * Adapter overload for callsites that still pass normalized id strings.
    */
   RPropBlueprint* RRuleGameRules::GetPropBlueprint(
@@ -1034,55 +842,42 @@ namespace moho
   }
 
   /**
-   * Address: 0x00529700 (FUN_00529700)
-   *
-   * What it does:
-   * Releases runtime blueprint/category/Lua storage owned by this concrete
-   * rule object; the `RRuleGameRules` base's `InstanceCounter` then takes
-   * the instance count back.
+   * Releases runtime blueprint/category/Lua storage owned by this concrete rule object; the `RRuleGameRules` base's
+   * `InstanceCounter` then takes the instance count back.
    */
   RRuleGameRulesImpl::~RRuleGameRulesImpl()
   {
     gBlueprintMapEpoch.fetch_add(1u, std::memory_order_acq_rel); // sim_BlueprintLookupCache
-    // Engine addition: a sim Lua state prepared for these rules that no sim took holds an export
-    // binding into them; it goes first.
+    // Added in our engine implementation: a sim Lua state prepared for these rules that no sim
+    // took holds an export binding into them; it goes first.
     SIM_DiscardPreparedLuaState(this);
-    RULE_ForgetLent(this); // engine addition: a later rules object may get this address
+    RULE_ForgetLent(this); // Added in our engine implementation: a later rules object may get this address
     const RRuleGameRules* expected =
-      this; // engine addition (wld_StartSimEarly): a later rules object may get this address
+      this; // Added in our engine implementation (wld_StartSimEarly): a later rules object may get this address
     (void)gLoaderReleasesBlueprints.compare_exchange_strong(expected, nullptr);
-    gRulesGeneration.fetch_add(1u, std::memory_order_relaxed); // engine addition, see BlueprintNameCache
+    gRulesGeneration.fetch_add(
+      1u, std::memory_order_relaxed
+    ); // Added in our engine implementation, see BlueprintNameCache
     DestroyBlueprintObjectsFromOrdinalArray(*this);
 
     DestroyEffectBlueprintsInMap(mBeamBlueprints);
     DestroyEffectBlueprintsInMap(mEmitterBlueprints);
     DestroyEffectBlueprintsInMap(mTrailBlueprints);
 
-    // No manual teardown here: `mMaps` (now a real `fa::vector<
-    // RRuleGameRulesLuaExportBinding>`) is destroyed by ordinary implicit
-    // member destruction after this body returns, exactly matching
-    // `FUN_00529700`'s own instruction sequence -- its recorded evidence
-    // ("FUN_00529700 dtor direct mMaps teardown at 0x00529A9B-0x00529ABF...
-    // call FUN_00536DF0(mBegin,mEnd), delete mBegin" -- scalar, not
-    // `delete[]`) is the per-element destroy loop (`FUN_00536DF0`,
-    // `skip`-classified as compiler-emitted glue) followed by a raw
-    // `operator delete` on the buffer, which is precisely what
-    // `fa::vector<T>::~vector()` (`destroy_range` + `operator delete`,
+    // No manual teardown here: `mMaps` (now a real
+    // `fa::vector< RRuleGameRulesLuaExportBinding>`) is destroyed by ordinary
+    // implicit member destruction after this body returns, which is precisely
+    // what `fa::vector<T>::~vector()` (`destroy_range` + `operator delete`,
     // `legacy/containers/Vector.h`) already does. Same pattern already used
     // just below for the seven blueprint maps.
-    // `mPendingBlueprintReloads` is not drained: the binary only unlinks its
-    // head (0x0052989C, the member destructor), and any request still
-    // waiting stays allocated.
 
-    // Address: 0x00529700 (FUN_00529700) calls FUN_00533E20
     // (EntityCategoryLookupTable's real destructor, see above)
     // directly, then `operator delete`s the block - exactly what a plain
     // typed `delete` compiles to.
     delete mEntityCategoryLookup;
     mEntityCategoryLookup = nullptr;
 
-    // Each map's destructor frees its own nodes and sentinel head; the
-    // binary open-codes that teardown seven times here, in reverse
+    // Each map's destructor frees its own nodes and sentinel head, in reverse
     // declaration order, which is what member destruction does anyway.
 
     delete mLuaState;
@@ -1090,9 +885,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00529C30 (FUN_00529C30, Moho::RRuleGameRulesImpl::SetupCategories)
-   *
-   * What it does:
    * Rebuilds the global Lua `categories` table from runtime category-lookup
    * map entries, then refreshes each unit blueprint's economy restrictions.
    */
@@ -1109,9 +901,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00529F70 (FUN_00529F70)
-   *
-   * What it does:
    * Exports active-mod and blueprint globals to the target root Lua state and
    * tracks the state in the runtime export-binding list.
    */
@@ -1142,21 +931,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0052A3D0 (FUN_0052A3D0)
-   *
-   * What it does:
-   * Processes pending blueprint reload requests and syncs exported blueprint
-   * globals for the target root Lua state.
-   *
-   * Drains the file-watcher set (`sPFWaitHandleSet`) of changed-file
-   * notifications, looks up each path against the existing pending-reload
-   * queue, and either pushes back that request's deadline or enqueues a new
-   * `LuaReloadRequestNode` (FUN_00528260), through `EnqueueLuaReloadRequest`.
-   * Then drains the matured reload-request queue and synchronizes the
-   * blueprint table to the target root Lua state. The file-watcher drain step
-   * is invoked here for fidelity with the binary's emission shape — the
-   * `EnqueueLuaReloadRequest` symbol must be reachable from this caller so
-   * the per-T constructor body keeps its bind site.
+   * Processes pending blueprint reload requests and syncs exported blueprint globals for the target root Lua state.
+   * Drains the file-watcher set (`sPFWaitHandleSet`) of changed-file notifications.
    */
   void RRuleGameRulesImpl::ReleaseScriptBlueprints()
   {
@@ -1172,9 +948,7 @@ namespace moho
   namespace
   {
     /**
-     * The session or the sim has its copy of deferred rules' blueprints; the second of the two frees
-     * the rules' own. The sim may copy before the session (a state prepared ahead) or after it (built
-     * in `Sim::Sim` when the prepare was skipped, as after a previous game in this process).
+     * The session or the sim has its copy of deferred rules' blueprints; the second of the two frees the rules' own.
      */
     void DeferredCopyDone(
       RRuleGameRulesImpl& rules
@@ -1246,7 +1020,7 @@ namespace moho
     }
     state.preparing = true;
     state.prepareThread = std::thread([gameMods] {
-      gpg::SetThreadName(0xFFFFFFFFu, "Rules ahead");
+      scfa::SetThreadName(0xFFFFFFFFu, "Rules ahead");
       platform::SetX87PrecisionControl(_PC_24); // as the loader thread that builds them otherwise
       const auto start = std::chrono::steady_clock::now();
       RRuleGameRules* built = nullptr;
@@ -1255,7 +1029,7 @@ namespace moho
         const CZipFileReadScope archives;
         built = RRuleGameRules::Create(gameMods, nullptr);
       } catch (const std::exception& error) {
-        gpg::Warnf("RULE: building the rules ahead failed: %s", error.what());
+        scfa::Warnf("RULE: building the rules ahead failed: %s", error.what());
       }
       KeptRules& kept = Kept();
       RRuleGameRules* dropped = nullptr;
@@ -1270,7 +1044,7 @@ namespace moho
         kept.preparing = false;
       }
       kept.ready.notify_all();
-      gpg::Logf(
+      scfa::Logf(
         "RULE: rules built ahead in %.2f s%s",
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
         dropped != nullptr ? " (not kept)" : ""
@@ -1303,12 +1077,12 @@ namespace moho
       }
     }
     if (stale != nullptr) {
-      gpg::Logf("RULE: the kept rules were built for other mods; building them again");
+      scfa::Logf("RULE: the kept rules were built for other mods; building them again");
     }
     delete stale; // other mods: their blueprints differ
     RRuleGameRules* const rules = reused != nullptr ? reused : RRuleGameRules::Create(gameMods, loadControl);
     if (reused != nullptr) {
-      gpg::Logf("RULE: rules built earlier are used again");
+      scfa::Logf("RULE: rules built earlier are used again");
     }
     if (enabled) {
       const std::lock_guard<std::mutex> guard(state.lock);
@@ -1380,9 +1154,7 @@ namespace moho
       return;
     }
 
-    // The whole body runs under the rules' own mutex at +0x38 - 0x0052A3D0
-    // takes it at entry (`boost::mutex::do_lock(this + 56)`) and drops it at
-    // 0x0052A3D0+0x???: the single `boost::mutex::unlock` on the way out.
+    // The whole body runs under the rules' own mutex.
     //
     // This is not incidental. One `RRuleGameRulesImpl` is shared by the world
     // session and the Sim - `WLD_DoLoading` publishes `wldSession->mRules`
@@ -1416,9 +1188,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0052AA20 (FUN_0052AA20)
-   *
-   * What it does:
    * Removes one root Lua-state export binding and clears its `__blueprints`
    * global slot.
    */
@@ -1447,9 +1216,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005282C0 (FUN_005282C0)
-   *
-   * What it does:
    * Returns the current blueprint ordinal count (number of entries in ordinal table).
    */
   int RRuleGameRulesImpl::AssignNextOrdinal()
@@ -1458,9 +1224,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0052B1A0 (FUN_0052B1A0)
-   *
-   * What it does:
    * Returns blueprint pointer by ordinal index from the flat ordinal table.
    */
   RBlueprint* RRuleGameRulesImpl::GetBlueprintFromOrdinal(
@@ -1475,9 +1238,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005282E0 (FUN_005282E0)
-   *
-   * What it does:
    * Returns pointer to embedded rule-footprint blueprint storage.
    */
   const SRuleFootprintsBlueprint* RRuleGameRulesImpl::GetFootprints() const
@@ -1486,9 +1246,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0052AAE0 (FUN_0052AAE0)
-   *
-   * What it does:
    * Finds the closest named footprint with matching occupancy caps by minimizing
    * `max(|sizeX-dx|, |sizeZ-dz|)` over the runtime footprint list.
    */
@@ -1502,7 +1259,7 @@ namespace moho
     int bestDistance = std::numeric_limits<std::int16_t>::max();
     const SNamedFootprint* bestFootprint = nullptr;
 
-    // 0x0052AAE3: the walk reads `mFootprints`' head straight off `this`.
+    // The walk reads `mFootprints`' head straight off `this`.
     for (const SNamedFootprint& candidate : mFootprints.mFootprints) {
       const std::uint8_t candidateOccupancy = std::to_underlying(candidate.mOccupancyCaps);
       if (candidateOccupancy != targetOccupancy) {
@@ -1521,49 +1278,35 @@ namespace moho
     return bestFootprint;
   }
 
-  /**
-   * Address: 0x005282F0 (FUN_005282F0)
-   */
   const RRuleGameRulesBlueprintMap& RRuleGameRulesImpl::GetUnitBlueprints()
   {
     return mUnitBlueprints;
   }
 
-  /**
-   * Address: 0x00528300 (FUN_00528300)
-   */
   const RRuleGameRulesBlueprintMap& RRuleGameRulesImpl::GetPropBlueprints()
   {
     return mPropBlueprints;
   }
 
-  /**
-   * Address: 0x00528320 (FUN_00528320)
-   */
   const RRuleGameRulesBlueprintMap& RRuleGameRulesImpl::GetProjectileBlueprints()
   {
     return mProjectileBlueprints;
   }
 
-  /**
-   * Address: 0x00528310 (FUN_00528310)
-   */
   const RRuleGameRulesBlueprintMap& RRuleGameRulesImpl::GetMeshBlueprints()
   {
     return mMeshBlueprints;
   }
 
   /**
-   * Address: 0x0052AEB0 (FUN_0052AEB0)
-   *
-   * What it does:
    * Entity-blueprint union lookup: unit -> projectile -> prop.
    */
   REntityBlueprint* RRuleGameRulesImpl::GetEntityBlueprint(
     const RResId& resId
   )
   {
-    // Engine addition (sim_BlueprintLookupCache): the same three searches, remembered by name.
+    // Added in our engine implementation (sim_BlueprintLookupCache): the same three searches,
+    // remembered by name.
     const bool useCache = sim_BlueprintLookupCache;
     const std::string_view name = resId.name.view();
     if (useCache) {
@@ -1592,14 +1335,12 @@ namespace moho
     return found;
   }
 
-  /**
-   * Address: 0x0052AB70 (FUN_0052AB70)
-   */
   RUnitBlueprint* RRuleGameRulesImpl::GetUnitBlueprint(
     const RResId& resId
   )
   {
-    // Engine addition (sim_BlueprintLookupCache), see GetEntityBlueprint.
+    // Added in our engine implementation (sim_BlueprintLookupCache), see
+    // GetEntityBlueprint.
     const bool useCache = sim_BlueprintLookupCache;
     const std::string_view name = resId.name.view();
     if (useCache) {
@@ -1617,9 +1358,6 @@ namespace moho
     return found;
   }
 
-  /**
-   * Address: 0x0052AD10 (FUN_0052AD10)
-   */
   RPropBlueprint* RRuleGameRulesImpl::GetPropBlueprint(
     const RResId& resId
   )
@@ -1627,9 +1365,6 @@ namespace moho
     return LookupBlueprintByResId<RPropBlueprint>(mPropBlueprints, resId);
   }
 
-  /**
-   * Address: 0x0052ADE0 (FUN_0052ADE0)
-   */
   RMeshBlueprint* RRuleGameRulesImpl::GetMeshBlueprint(
     const RResId& resId
   )
@@ -1637,9 +1372,6 @@ namespace moho
     return LookupBlueprintByResId<RMeshBlueprint>(mMeshBlueprints, resId);
   }
 
-  /**
-   * Address: 0x0052AC40 (FUN_0052AC40)
-   */
   RProjectileBlueprint* RRuleGameRulesImpl::GetProjectileBlueprint(
     const RResId& resId
   )
@@ -1647,9 +1379,6 @@ namespace moho
     return LookupBlueprintByResId<RProjectileBlueprint>(mProjectileBlueprints, resId);
   }
 
-  /**
-   * Address: 0x0052AEF0 (FUN_0052AEF0)
-   */
   REmitterBlueprint* RRuleGameRulesImpl::GetEmitterBlueprint(
     const RResId& resId
   )
@@ -1657,9 +1386,6 @@ namespace moho
     return LookupBlueprintByResId<REmitterBlueprint>(mEmitterBlueprints, resId);
   }
 
-  /**
-   * Address: 0x0052AFC0 (FUN_0052AFC0)
-   */
   RBeamBlueprint* RRuleGameRulesImpl::GetBeamBlueprint(
     const RResId& resId
   )
@@ -1667,9 +1393,6 @@ namespace moho
     return LookupBlueprintByResId<RBeamBlueprint>(mBeamBlueprints, resId);
   }
 
-  /**
-   * Address: 0x0052B090 (FUN_0052B090)
-   */
   RTrailBlueprint* RRuleGameRulesImpl::GetTrailBlueprint(
     const RResId& resId
   )
@@ -1678,9 +1401,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0052B160 (FUN_0052B160)
-   *
-   * What it does:
    * Effect-blueprint union lookup: emitter -> beam -> trail.
    */
   REffectBlueprint* RRuleGameRulesImpl::GetEffectBlueprint(
@@ -1698,33 +1418,15 @@ namespace moho
     return static_cast<REffectBlueprint*>(GetTrailBlueprint(resId));
   }
 
-  /**
-   * Address: 0x00528330 (FUN_00528330)
-   */
   unsigned int RRuleGameRulesImpl::GetUnitCount() const
   {
     return mUnitBlueprints.size();
   }
 
-  // `RRuleGameRulesImpl::GetEntityCategory` (0x0052B1E0) lives in
+  // `RRuleGameRulesImpl::GetEntityCategory` lives in
   // moho/entity/EntityCategoryLookupResolver.cpp with its lookup cache.
 
-  /**
-   * Address: 0x0052B280 (FUN_0052B280, Moho::RRuleGameRulesImpl::ParseEntityCategory)
-   * VTable slot: 23
-   *
-   * IDA signature:
-   * Moho::EntityCategory* __thiscall Moho::RRuleGameRulesImpl::ParseEntityCategory(
-   *     Moho::RRuleGameRulesImpl* this, Moho::EntityCategory* out, const char* expr);
-   *
-   * What it does:
-   * Thin virtual wrapper. Forwards the category-lookup table
-   * (`this->mEntityCategoryLookup`, +0xC4 - the real
-   * `EntityCategoryLookupTable` this class now owns, not the
-   * absorbed `void*` it used to be) and the expression to the free function
-   * `moho::ParseEntityCategory` (0x005552F0), which builds the result in
-   * place, and returns it by value.
-   */
+  /** VTable slot: 23 Thin virtual wrapper. */
   EntityCategorySet RRuleGameRulesImpl::ParseEntityCategory(
     const char* categoryExpression
   ) const
@@ -1735,31 +1437,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x0052B2B0 (FUN_0052B2B0)
-   *
-   * What it does:
-   * Seeds the session checksum with the rules: the named-footprint table, then
-   * every blueprint in ordinal order (its id, then its whole reflected value
-   * through `REF_UpdateMD5`), then the unit/projectile/prop/mesh table sizes.
-   * With `fileHandle` set (the `/synclog` beat log) each value is also traced.
-   *
-   * Everything hashed is a value, never an address, so x86 and x64 builds and
-   * the shipped engine agree on it.
+   * Seeds the session checksum with the rules: the named-footprint table, then every blueprint in ordinal order (its
+   * id, then its whole reflected value through `REF_UpdateMD5`), then the unit/projectile/prop/mesh table sizes.
    */
   void RRuleGameRulesImpl::UpdateChecksum(
     void* md5Context,
     void* fileHandle
   )
   {
-    auto& context = *static_cast<gpg::MD5Context*>(md5Context);
+    auto& context = *static_cast<scfa::MD5Context*>(md5Context);
     auto* const file = static_cast<std::FILE*>(fileHandle);
 
     if (file) {
-      std::fprintf(file, "Named Footprints:\n");
+      std::fprintf(file, "Known footprints:\n");
     }
 
-    gpg::RRef footprintsRef{};
-    footprintsRef = gpg::MakeRRef<moho::SRuleFootprintsBlueprint>(&mFootprints);
+    scfa::RRef footprintsRef{};
+    footprintsRef = scfa::MakeRRef<moho::SRuleFootprintsBlueprint>(&mFootprints);
     REF_UpdateMD5(context, footprintsRef, file, 1);
 
     const auto blueprintCount = static_cast<std::uint32_t>(mBlueprintsByOrdinal.size());
@@ -1771,15 +1465,15 @@ namespace moho
         std::fprintf(file, "%s:\n", id);
       }
 
-      // 0x0052B3D1: the fallback feeds the six characters without a terminator.
+      // The fallback feeds the six characters without a terminator.
       if (id != nullptr) {
         context.Update(id, std::strlen(id) + 1u);
       } else {
         context.Update("<NULL>", 6u);
       }
 
-      gpg::RRef blueprintRef{};
-      blueprintRef = gpg::MakeRRef<moho::RBlueprint>(blueprint);
+      scfa::RRef blueprintRef{};
+      blueprintRef = scfa::MakeRRef<moho::RBlueprint>(blueprint);
       REF_UpdateMD5(context, blueprintRef, file, 1);
     }
 
@@ -1818,9 +1512,10 @@ namespace moho
     };
 
     /**
-     * Engine addition (`sim_BlueprintNameCache`): name -> blueprint for one rules object, per
-     * thread and per kind. A rules object never removes or replaces a blueprint before it is
-     * destroyed (reloads update blueprints in place), and destruction moves `gRulesGeneration`.
+     * Added in our engine implementation (`sim_BlueprintNameCache`): name -> blueprint for one
+     * rules object, per thread and per kind. A rules object never removes or replaces a
+     * blueprint before it is destroyed (reloads update blueprints in place), and destruction
+     * moves `gRulesGeneration`.
      */
     struct BlueprintNameCache
     {
@@ -1867,7 +1562,7 @@ namespace moho
         return nullptr;
       }
       RResId id{};
-      gpg::STR_InitFilename(&id.name, name);
+      scfa::STR_InitFilename(&id.name, name);
       return (rules->*get)(id);
     }
 

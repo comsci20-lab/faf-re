@@ -1,7 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // FAF FA-Binary-Patches (section/DrawFunc.cpp, hooks/HDraw.cpp, hooks/GetFPS.cpp).
-// Not in the shipped binary; see UiWorldShapes.h.
 
 #include "moho/ui/UiWorldShapes.h"
 
@@ -11,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -27,7 +26,7 @@
 namespace
 {
   constexpr const char* kGlobalLuaClassName = "<global>";
-  constexpr const char* kUnknownColorFmt = "Unknown color: %s";
+  constexpr const char* kUnknownColorFmt = "Invalid color: %s";
   constexpr lua_Number kDefaultThickness = 0.15f;
   /// The patch's lower bound on a shape's thickness, in LOD units (`std::max(thickness / lod, 2.f)`).
   constexpr float kMinimumThicknessLodUnits = 2.0f;
@@ -106,7 +105,7 @@ namespace
 
   LastParsedColor sLastParsedColor;
 
-  /** `Moho::TryConvertToColor` (0x004B2B90) on `text`, or the engine's "Unknown color" error. */
+  /** `moho::TryConvertToColor` on `text`, or the engine's "Unknown color" error. */
   [[nodiscard]] std::uint32_t ParseColorArgument(
     lua_State* const L,
     const char* const text
@@ -126,9 +125,8 @@ namespace
   }
 
   /**
-   * The patch's `GetLODMetric`: row 2 of the view camera's viewport matrix
-   * dotted with `point` (`camera[169..172]`, i.e. `GeomCamera3::viewport` at
-   * +0x284, row 2 at +0x2A4) - world units per pixel at that point.
+   * The patch's `GetLODMetric`: row 2 of the view camera's viewport matrix dotted with `point` (`camera[169..172]`,
+   * i.e. `GeomCamera3::viewport`, row 2) - world units per pixel at that point.
    */
   [[nodiscard]] float LodMetric(
     const moho::Vector3f& point
@@ -189,17 +187,7 @@ void moho::UI_SetRenderWorldFrameSeconds(
   sRenderWorldFrameSeconds = frameSeconds;
 }
 
-/**
- * FAF FA-Binary-Patches (section/DrawFunc.cpp, CustomDraw; hooks/HDraw.cpp
- * jumps there from 0x0086EF2B, the end of `CUIWorldView::Render`, 0x0086EE00).
- *
- * What it does:
- * When custom rendering is on and the view's script object has an
- * `OnRenderWorld` function, sets the batcher up for world-space solid shapes
- * (primbatcher TAlphaBlendLinearSampleNoDepth, the view camera's matrices, a
- * solid white texture), calls `OnRenderWorld(self, frameSeconds)` with the
- * UI_Draw* functions enabled, warns with the message if it fails, and flushes.
- */
+/** FAF FA-Binary-Patches (section/DrawFunc.cpp, CustomDraw, the end of `CUIWorldView::Render`). */
 void moho::CUIWorldView::RenderWorldShapes(
   CD3DPrimBatcher* const batcher
 )
@@ -225,10 +213,10 @@ void moho::CUIWorldView::RenderWorldShapes(
     return;
   }
 
-  const gpg::gal::RenderProfileScope profileShapes("WorldShapes"); // FAF instrumentation
+  const scfa::gal::RenderProfileScope profileShapes("WorldShapes"); // FAF instrumentation
 
-  // `CD3DPrimBatcher::Setup` (0x00438560), which the patch spells out as
-  // `SetupDevice` + `ResetBatcher`.
+  // `CD3DPrimBatcher::Setup`, which the patch spells out as `SetupDevice` +
+  // `ResetBatcher`.
   (void)batcher->Setup("TAlphaBlendLinearSampleNoDepth");
   const GeomCamera3& camera = mCamera->CameraGetView();
   batcher->SetViewProjMatrix(camera);
@@ -242,13 +230,13 @@ void moho::CUIWorldView::RenderWorldShapes(
   lua_pushvalue(L, -2);
   lua_pushnumber(L, static_cast<lua_Number>(sRenderWorldFrameSeconds));
   if (LuaCallProtected(L, 2, 0) != 0) {
-    gpg::Warnf("%s", lua_tostring(L, -1));
+    scfa::Warnf("%s", lua_tostring(L, -1));
   }
   lua_settop(L, savedTop);
   sPass.mInRenderWorld = false;
 
   {
-    const gpg::gal::RenderProfileScope profileDraw("WorldShapesDraw"); // FAF instrumentation
+    const scfa::gal::RenderProfileScope profileDraw("WorldShapesDraw"); // FAF instrumentation
     if (sPass.mGpu && !WorldShapeGpuRenderer::Get().Draw(*batcher, this, sPass.mRecords)) {
       for (const WorldShapeRecord& record : sPass.mRecords) {
         DrawWorldShape(*batcher, record);
@@ -263,18 +251,14 @@ void moho::CUIWorldView::RenderWorldShapes(
 }
 
 /**
- * FAF FA-Binary-Patches (section/DrawFunc.cpp, LuaDrawRect).
- *
- * What it does:
- * Draws a square outline through `DRAW_Rect` (0x00455480) without a height
- * field: corner `pos`, sides `size` along +Z and +X, border `thickness` world
- * units but at least two LOD units at `pos`.
+ * Draws a square outline through `DRAW_Rect` without a height field: corner `pos`, sides `size` along +Z and +X, border
+ * `thickness` world units but at least two LOD units at `pos`.
  */
 int moho::cfunc_UI_DrawRect(
   lua_State* const L
 )
 {
-  if (!EnterShapeCall(L, "Attempt to call DrawRect outside of OnRenderWorld")) {
+  if (!EnterShapeCall(L, "DrawRect was called outside of OnRenderWorld")) {
     return 0;
   }
 
@@ -315,18 +299,14 @@ moho::CScrLuaInitForm* moho::func_UI_DrawRect_LuaFuncDef()
 }
 
 /**
- * FAF FA-Binary-Patches (section/DrawFunc.cpp, LuaDrawCircle).
- *
- * What it does:
- * Draws a horizontal ring through `DRAW_Circle` (0x00456200, normal +Y),
- * `thickness` world units either side of `radius` but at least two LOD units
- * at `pos`.
+ * FAF FA-Binary-Patches (section/DrawFunc.cpp, LuaDrawCircle). Draws a horizontal ring through `DRAW_Circle` (normal
+ * +Y), `thickness` world units either side of `radius` but at least two LOD units at `pos`.
  */
 int moho::cfunc_UI_DrawCircle(
   lua_State* const L
 )
 {
-  if (!EnterShapeCall(L, "Attempt to call DrawCircle outside of OnRenderWorld")) {
+  if (!EnterShapeCall(L, "DrawCircle was called outside of OnRenderWorld")) {
     return 0;
   }
 
@@ -369,18 +349,14 @@ moho::CScrLuaInitForm* moho::func_UI_DrawCircle_LuaFuncDef()
 }
 
 /**
- * FAF FA-Binary-Patches (section/DrawFunc.cpp, LuaDrawLine).
- *
- * What it does:
- * Draws one `CD3DPrimBatcher::DrawQuad` (0x00438DA0) from `pos1` to `pos2`,
- * offset either way along the horizontal normal of the segment by half the
- * thickness; the thickness is at least two LOD units at the farther end.
+ * Draws one `CD3DPrimBatcher::DrawQuad` from `pos1` to `pos2`, offset either way along the horizontal normal of the
+ * segment by half the thickness; the thickness is at least two LOD units at the farther end.
  */
 int moho::cfunc_UI_DrawLine(
   lua_State* const L
 )
 {
-  if (!EnterShapeCall(L, "Attempt to call DrawLine outside of OnRenderWorld")) {
+  if (!EnterShapeCall(L, "DrawLine was called outside of OnRenderWorld")) {
     return 0;
   }
 
@@ -402,9 +378,6 @@ int moho::cfunc_UI_DrawLine(
   const Vector3f pos2Plus{pos2.x + offset.x, pos2.y + offset.y, pos2.z + offset.z};
   const Vector3f pos2Minus{pos2.x - offset.x, pos2.y - offset.y, pos2.z - offset.z};
 
-  // The patch's `_DrawQuad(color, edx=v1, ecx=v2, esi=v3, batcher, v4)` is
-  // `DrawQuad(v4, v2, v1, v3, color)`: 0x00438DA0 takes its top-left corner on
-  // the stack, top-right in ecx, bottom-right in edx and bottom-left in esi.
   WorldShapeRecord record{};
   record.mKind = WorldShapeKind::Line;
   record.mColor = color;

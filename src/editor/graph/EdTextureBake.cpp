@@ -3,7 +3,7 @@
 #include "editor/graph/EdTextureBake.h"
 
 #include "DirectXTex.h"
-#include "gpg/gal/backends/common/ImageCodec.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
 
 #include <algorithm>
 #include <cmath>
@@ -76,7 +76,7 @@ namespace scfa::editor
     const DXGI_FORMAT format = kind == DdsKind::Bgra ? DXGI_FORMAT_B8G8R8A8_UNORM
       : kind == DdsKind::Bc1                         ? DXGI_FORMAT_BC1_UNORM
                                                      : DXGI_FORMAT_BC3_UNORM;
-    gpg::gal::imaging::Image dds;
+    scfa::gal::imaging::Image dds;
     dds.Allocate(
       format,
       static_cast<std::uint32_t>(image.size),
@@ -137,7 +137,7 @@ namespace scfa::editor
       }
     }
     std::vector<std::uint8_t> out;
-    if (FAILED(gpg::gal::imaging::ImageCodec::WriteDds(dds, out))) {
+    if (FAILED(scfa::gal::imaging::ImageCodec::WriteDds(dds, out))) {
       return std::unexpected("writing the DDS failed");
     }
     return out;

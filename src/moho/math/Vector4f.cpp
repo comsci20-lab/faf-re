@@ -5,29 +5,23 @@
 
 #include <complex>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 
 namespace moho
 {
   /**
-   * Address: 0x004ECED0 (FUN_004ECED0, Moho::ToString)
-   *
-   * What it does:
    * Formats one `Vector4f` lane set as `x=%f,y=%f,z=%f,w=%f`.
    */
   fa::string ToString(
     const Vector4f& value
   )
   {
-    return gpg::STR_Printf("x=%f,y=%f,z=%f,w=%f", value.x, value.y, value.z, value.w);
+    return scfa::STR_Printf("x=%f,y=%f,z=%f,w=%f", value.x, value.y, value.z, value.w);
   }
 
   /**
-   * Address: 0x0046FAB0 (FUN_0046FAB0, Moho::Vector4f::Vector4f)
-   *
    * float,float,float,float
    *
-   * What it does:
    * Initializes all four scalar lanes in-order.
    */
   Vector4f::Vector4f(
@@ -43,9 +37,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0046FAE0 (FUN_0046FAE0, Moho::Vector4f::operator[])
-   *
-   * What it does:
    * Returns one scalar lane by unchecked index.
    */
   float Vector4f::operator[](
@@ -56,9 +47,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046FAF0 (FUN_0046FAF0, Moho::Vector4f::X)
-   *
-   * What it does:
    * Returns x lane.
    */
   float Vector4f::X() const noexcept
@@ -67,9 +55,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046FB00 (FUN_0046FB00, Moho::Vector4f::Y)
-   *
-   * What it does:
    * Returns y lane.
    */
   float Vector4f::Y() const noexcept
@@ -78,9 +63,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046FB10 (FUN_0046FB10, Moho::Vector4f::Z)
-   *
-   * What it does:
    * Returns z lane.
    */
   float Vector4f::Z() const noexcept
@@ -89,9 +71,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046FB20 (FUN_0046FB20, Moho::Vector4f::operator=)
-   *
-   * What it does:
    * Copies all four scalar lanes from rhs.
    */
   Vector4f& Vector4f::operator=(
@@ -106,9 +85,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046FB40 (FUN_0046FB40, Moho::Vector4f::operator*=)
-   *
-   * What it does:
    * Multiplies all scalar lanes by one uniform scalar.
    */
   Vector4f& Vector4f::operator*=(

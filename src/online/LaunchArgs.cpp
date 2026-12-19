@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP4): a FAF match's switches (src/online/LaunchArgs.h).
+// Added in our engine implementation (in-game launcher plan, WP4): a FAF match's switches
+// (src/online/LaunchArgs.h).
 
 #include "online/LaunchArgs.h"
 
@@ -146,6 +147,7 @@ namespace scfa::online
     launch.team = OptionalInt(message, "team");
     launch.expectedPlayers = OptionalInt(message, "expected_players");
     launch.mapPosition = OptionalInt(message, "map_position");
+    launch.mapName = message.String("mapname");
     if (
       const JsonNode* const options = message.Get("game_options");
       options != nullptr && options->kind == JsonNode::Kind::Object
@@ -252,8 +254,8 @@ namespace scfa::online
       );
     }
     // FAF's lobby script asks HasCommandLineArg("/gpgnet") to know it runs a FAF lobby (lua/ui/lobby/lobby.lua). The
-    // engine has no GPGNet: the in-game launcher is the link's other end in this process
-    // (moho::LAUNCHLINK_AttachInProcess), so the switch is only that script's marker.
+    // in-game launcher is the link's other end in this process (moho::LAUNCHLINK_AttachInProcess), so here the switch
+    // is only that script's marker; startup never takes it for the legacy launch's socket.
     args.push_back("/gpgnet");
     args.push_back("in-process");
     if (!local.logFile.empty()) {

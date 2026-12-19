@@ -21,7 +21,7 @@
 #include "moho/sim/SimDriver.h"
 #include "moho/unit/core/Unit.h"
 
-// Engine addition: see BotObservation.h.
+// Added in our engine implementation: see BotObservation.h.
 
 namespace scfa::headless
 {
@@ -311,8 +311,8 @@ namespace scfa::headless
 
     void SetCommandCells(
       const moho::CmdId id,
-      const gpg::core::FastVector<moho::SOCellPos>&,
-      const Wm3::Vector3<float>& target
+      const scfa::core::FastVector<moho::SOCellPos>&,
+      const moho::math::Vector3<float>& target
     ) override
     {
       if (Foreign(id)) {
@@ -359,8 +359,8 @@ namespace scfa::headless
 
     void ProcessInfoPair(
       const moho::EntId entityId,
-      const gpg::StrArg key,
-      const gpg::StrArg value
+      const scfa::StrArg key,
+      const scfa::StrArg value
     ) override
     {
       if (!Own(static_cast<std::uint32_t>(entityId))) {
@@ -378,7 +378,7 @@ namespace scfa::headless
     // Not a player's decision (the client manager's own, cheats, or the end of the stream).
     void OnCommandSourceTerminated() override {}
     void VerifyChecksum(
-      const gpg::MD5Digest&,
+      const scfa::MD5Digest&,
       moho::CSeqNo
     ) override
     {}
@@ -394,7 +394,7 @@ namespace scfa::headless
     {}
     void CreateProp(
       const char*,
-      const Wm3::Vec3f&
+      const moho::math::Vector3f&
     ) override
     {}
     void DestroyEntity(
@@ -413,7 +413,7 @@ namespace scfa::headless
     {}
     void ExecuteDebugCommand(
       const char*,
-      const Wm3::Vector3<float>&,
+      const moho::math::Vector3<float>&,
       uint32_t,
       const EntitySet&
     ) override
@@ -543,7 +543,6 @@ namespace scfa::headless
     const std::string& replayPath
   )
   {
-    // Binary: the same bytes, with "\n" line ends, on every platform.
     if (fopen_s(&mFile, path.c_str(), "wb") != 0) {
       mFile = nullptr;
       return false;
@@ -611,9 +610,7 @@ namespace scfa::headless
     }
   }
 
-  // Visibility modes: only MapPlayableRect and ReconGrid ever show a unit. Hidden doesn't, and for any other mode
-  // (0 before the entity's first update) the client keeps the mesh as it was; that is hidden here, so the view never
-  // shows more than the UI.
+  // Visibility modes: only MapPlayableRect and ReconGrid ever show a unit.
   bool CBotObservation::TypeKnown(
     const SEntity& entity
   ) const noexcept
@@ -627,7 +624,7 @@ namespace scfa::headless
     if (entity.visibilityMode != std::to_underlying(moho::EUserEntityVisibilityMode::ReconGrid)) {
       return false;
     }
-    // As `UserUnit::UpdateVisibility` (0x008C09B0) shows the mesh.
+    // As `UserUnit::UpdateVisibility` shows the mesh.
     const std::uint32_t needed =
       entity.mobile ? static_cast<std::uint32_t>(moho::RECON_LOSNow) : static_cast<std::uint32_t>(moho::RECON_LOSEver);
     return (entity.recon & needed) != 0u;
@@ -677,8 +674,8 @@ namespace scfa::headless
     const SEntity& entity
   ) noexcept
   {
-    // The generic icon (`PickGenericStrategicIconTexture`, 0x0085CBD9): structure by the blueprint's own IsMobile,
-    // else by the entity's layer.
+    // The generic icon (`PickGenericStrategicIconTexture`): structure by the
+    // blueprint's own IsMobile, else by the entity's layer.
     if (!entity.blueprintMobile) {
       return "structure";
     }
@@ -706,8 +703,8 @@ namespace scfa::headless
       entity.blip = IdKind(params.mEntityId) == kBlipKind;
       if (params.mBlueprint != nullptr) {
         entity.blueprint = params.mBlueprint->mBlueprintId.c_str();
-        // As `UserUnit::IsMobile` (0x008C04E0), which `UpdateVisibility` asks: motion types Land through
-        // AmphibiousFloating move; None and Special don't (`RUnitBlueprint::IsMobile` counts Special as mobile).
+        // As `UserUnit::IsMobile`, which `UpdateVisibility` asks: motion types Land through AmphibiousFloating
+        // move; None and Special don't (`RUnitBlueprint::IsMobile` counts Special as mobile).
         const moho::RUnitBlueprint* const unitBlueprint = params.mBlueprint->IsUnitBlueprint();
         const auto motionType =
           unitBlueprint != nullptr ? static_cast<std::uint32_t>(unitBlueprint->Physics.MotionType) : 0u;
@@ -777,7 +774,7 @@ namespace scfa::headless
     }
 
     if (!packet.mPlayableRectUpdates.empty()) {
-      const gpg::Rect2i& rect = packet.mPlayableRectUpdates.back();
+      const scfa::Rect2i& rect = packet.mPlayableRectUpdates.back();
       mPlayableRect = "[" + std::to_string(rect.x0) + ',' + std::to_string(rect.z0) + ',' + std::to_string(rect.x1) +
         ',' + std::to_string(rect.z1) + ']';
     }

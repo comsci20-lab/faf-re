@@ -31,8 +31,8 @@ namespace
   }
 } // namespace
 
-// SCR_AddBreakpoint (0x004B4A30) keeps one entry per (file, line); SCR_EnumerateBreakpoints (0x004B4D20) lists one
-// file's while any breakpoint is enabled.
+// SCR_AddBreakpoint keeps one entry per (file, line); SCR_EnumerateBreakpoints
+// lists one file's while any breakpoint is enabled.
 TEST(
   ScrDebugHooks,
   BreakpointsAreAddedOncePerLineAndListedPerFile
@@ -50,8 +50,9 @@ TEST(
   moho::SCR_RemoveAllBreakpoints();
 }
 
-// SCR_EnableBreakpoint (0x004B4AC0) and SCR_EnableAllBreakpoints (0x004B4B50): with none enabled the enumeration is
-// empty; enabling any brings the file's whole list back, disabled entries included.
+// SCR_EnableBreakpoint and SCR_EnableAllBreakpoints: with none enabled the
+// enumeration is empty; enabling any brings the file's whole list back, disabled
+// entries included.
 TEST(
   ScrDebugHooks,
   NothingIsListedWhileEveryBreakpointIsDisabled
@@ -82,8 +83,8 @@ TEST(
   EXPECT_TRUE(LinesOf("/lua/a.lua").empty());
 }
 
-// ScrBreakpoint::AsString (0x004B03A0) writes "enabled:line:name"; FromString (0x004B0240) reads exactly three
-// ':'-separated fields and leaves the breakpoint as it was otherwise.
+// ScrBreakpoint::AsString writes "enabled:line:name"; FromString reads exactly
+// three ':'-separated fields and leaves the breakpoint as it was otherwise.
 TEST(
   ScrDebugHooks,
   BreakpointTextRoundTrips
@@ -113,8 +114,9 @@ TEST(
   EXPECT_EQ(blank.line, -1);
 }
 
-// SCR_HookState (0x004B49B0) installs the debug hook; with no debug window open the hook removes itself
-// (DebugLuaHook, 0x004B5B10) and the script runs on. SCR_UnhookState (0x004B49D0) drops the state again.
+// SCR_HookState installs the debug hook; with no debug window open the hook
+// removes itself (DebugLuaHook) and the script runs on. SCR_UnhookState drops
+// the state again.
 using scfa_lua_tests::LuaFixture;
 
 TEST_F(

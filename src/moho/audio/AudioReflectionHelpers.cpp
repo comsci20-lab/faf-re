@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/audio/AudioReflectionHelpers.h"
 
 #include <typeinfo>
@@ -11,15 +11,15 @@
 
 namespace
 {
-  gpg::RType*& CachedISoundManagerType()
+  scfa::RType*& CachedISoundManagerType()
   {
-    static gpg::RType* sType = nullptr;
+    static scfa::RType* sType = nullptr;
     return sType;
   }
 
-  gpg::RType*& CachedCScriptEventType()
+  scfa::RType*& CachedCScriptEventType()
   {
-    static gpg::RType* sType = nullptr;
+    static scfa::RType* sType = nullptr;
     return sType;
   }
 
@@ -27,26 +27,26 @@ namespace
 
 namespace moho::audio_reflection
 {
-  gpg::RType* ResolveISoundManagerType()
+  scfa::RType* ResolveISoundManagerType()
   {
-    return gpg::CachedLookup(CachedISoundManagerType(), typeid(moho::ISoundManager));
+    return scfa::CachedLookup(CachedISoundManagerType(), typeid(moho::ISoundManager));
   }
 
-  gpg::RType* ResolveCScriptEventType()
+  scfa::RType* ResolveCScriptEventType()
   {
-    return gpg::CachedLookup(CachedCScriptEventType(), typeid(moho::CScriptEvent));
+    return scfa::CachedLookup(CachedCScriptEventType(), typeid(moho::CScriptEvent));
   }
 
   void AddBase(
-    gpg::RType* const ownerType,
-    gpg::RType* const baseType
+    scfa::RType* const ownerType,
+    scfa::RType* const baseType
   )
   {
     if (!ownerType || !baseType) {
       return;
     }
 
-    gpg::AddReflectedBaseType(ownerType, baseType);
+    scfa::AddReflectedBaseType(ownerType, baseType);
   }
 
 } // namespace moho::audio_reflection

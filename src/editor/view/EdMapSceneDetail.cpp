@@ -9,7 +9,7 @@
 #include "editor/doc/EdDocument.h"
 #include "editor/tools/EdMaskBrush.h"
 #include "editor/tools/EdScatter.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
 
@@ -166,7 +166,7 @@ namespace scfa::editor
       placedDecals,
       parts != 0 ? ", one undo step" : ""
     );
-    gpg::Logf("editor: %s%s", head, text.c_str());
+    scfa::Logf("editor: %s%s", head, text.c_str());
     return head + text;
   }
 

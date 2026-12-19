@@ -5,15 +5,12 @@
 #include <cstdlib>
 #include <new>
 #include <typeinfo>
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   bool gSBuildReserveInfoTypeInfoPreregistered = false;
 
-  /**
-   * Address: 0x00BF61D0 (FUN_00BF61D0, atexit destructor of the SBuildReserveInfoTypeInfo object)
-   */
   [[nodiscard]] moho::SBuildReserveInfoTypeInfo* AcquireSBuildReserveInfoTypeInfo()
   {
     static moho::SBuildReserveInfoTypeInfo sInstance;
@@ -33,40 +30,28 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x005799C0 (FUN_005799C0, scalar deleting dtor lane)
-   */
   SBuildReserveInfoTypeInfo::~SBuildReserveInfoTypeInfo() = default;
 
-  /**
-   * Address: 0x005799B0 (FUN_005799B0, Moho::SBuildReserveInfoTypeInfo::GetName)
-   */
   const char* SBuildReserveInfoTypeInfo::GetName() const
   {
     return "SBuildReserveInfo";
   }
 
-  /**
-   * Address: 0x00579990 (FUN_00579990, Moho::SBuildReserveInfoTypeInfo::Init)
-   */
   void SBuildReserveInfoTypeInfo::Init()
   {
     size_ = sizeof(SBuildReserveInfo);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
   /**
-   * Address: 0x00579930 (FUN_00579930, preregister_SBuildReserveInfoTypeInfo)
-   *
-   * What it does:
    * Constructs startup-owned `SBuildReserveInfoTypeInfo` storage and preregisters RTTI.
    */
-  gpg::RType* preregister_SBuildReserveInfoTypeInfo()
+  scfa::RType* preregister_SBuildReserveInfoTypeInfo()
   {
     auto* const typeInfo = AcquireSBuildReserveInfoTypeInfo();
     if (!gSBuildReserveInfoTypeInfoPreregistered) {
-      gpg::PreRegisterRType(typeid(SBuildReserveInfo), typeInfo);
+      scfa::PreRegisterRType(typeid(SBuildReserveInfo), typeInfo);
       gSBuildReserveInfoTypeInfoPreregistered = true;
     }
 
@@ -75,9 +60,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BCB370 (FUN_00BCB370, register_SBuildReserveInfoTypeInfoStartup)
-   *
-   * What it does:
    * Runs preregistration for `SBuildReserveInfoTypeInfo`.
    */
   void register_SBuildReserveInfoTypeInfoStartup()
@@ -87,13 +69,13 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_SBuildReserveInfoTypeInfoStartup_191cb6,
   moho::register_SBuildReserveInfoTypeInfoStartup
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_SBuildReserveInfoTypeInfo_191cb6,
   moho::preregister_SBuildReserveInfoTypeInfo
 )

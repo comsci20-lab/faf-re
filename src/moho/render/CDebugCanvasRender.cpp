@@ -1,13 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11): CDebugCanvas::Render,
-// which draws a sim debug canvas with the D3D primitive batcher and font, moved
-// unchanged out of Sim.cpp. The canvas and its Add* calls stay with the
-// simulation; drawing it is the client's.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11):
+// CDebugCanvas::Render, which draws a sim debug canvas with the D3D primitive
+// batcher and font, moved unchanged out of Sim.cpp. The canvas and its Add*
+// calls stay with the simulation; drawing it is the client's.
 #include "moho/sim/Sim.h"
 #include "legacy/math/X87Math.h"
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/algorithms/MD5.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/sim/CSimConCommand.h"
 #include "moho/sim/CSimConVarBase.h"
 #include "moho/sim/SimDriver.h"
@@ -41,14 +41,14 @@
 #include <Windows.h>
 #include <intrin.h>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/time/Timer.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Map.h"
 #include "legacy/containers/Vector.h"
 #include "moho/ai/CAiBrain.h"
@@ -139,7 +139,7 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CArmyStats.h"
 #include "moho/sim/CBackgroundTaskControl.h"
-#include "gpg/core/containers/BitArray2D.h"
+#include "scfa/core/containers/BitArray2D.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/path/SNavGoal.h"
 #include "moho/sim/COGrid.h"
@@ -158,9 +158,6 @@
 
 using namespace moho;
 
-/**
- * Address: 0x004516C0 (FUN_004516C0, ?Render@CDebugCanvas@Moho@@QBEXPAVCD3DPrimBatcher@2@ABVGeomCamera3@2@HH@Z)
- */
 void CDebugCanvas::Render(
   CD3DPrimBatcher* const primBatcher,
   const GeomCamera3& camera,
@@ -201,7 +198,7 @@ void CDebugCanvas::Render(
     primBatcher->DrawLine(start, end);
   }
 
-  const float kNoMaxAdvance = gpg::NaN;
+  const float kNoMaxAdvance = scfa::NaN;
   for (const SDebugScreenText& text : screenText) {
     moho::CountedPtr<CD3DFont> fontHandle = CD3DFont::Create(text.pointSize, "Ariel");
     CD3DFont* const font = fontHandle.tex;
@@ -268,8 +265,8 @@ void CDebugCanvas::Render(
   primBatcher->SetProjectionMatrix(projection);
   primBatcher->SetViewMatrix(VMatrix4::Identity());
 
-  constexpr Wm3::Vector3f kScreenTextXAxis{1.0f, 0.0f, 0.0f};
-  constexpr Wm3::Vector3f kScreenTextYAxis{0.0f, -1.0f, 0.0f};
+  constexpr moho::math::Vector3f kScreenTextXAxis{1.0f, 0.0f, 0.0f};
+  constexpr moho::math::Vector3f kScreenTextYAxis{0.0f, -1.0f, 0.0f};
   for (const SDebugWorldText& worldEntry : worldText) {
     const float clipX = (worldEntry.position.x * camera.viewProjection.r[0].x) +
       (worldEntry.position.y * camera.viewProjection.r[1].x) + (worldEntry.position.z * camera.viewProjection.r[2].x) +
@@ -286,7 +283,7 @@ void CDebugCanvas::Render(
     const float ndcY = clipY * inverseW;
     const float screenX = ((ndcX - -1.0f) * widthF) * 0.5f;
     const float screenY = (((ndcY - -1.0f) * (-heightF)) * 0.5f) + heightF;
-    const Wm3::Vector3f screenOrigin{
+    const moho::math::Vector3f screenOrigin{
       static_cast<float>(std::floor(screenX)),
       static_cast<float>(std::floor(screenY)),
       0.0f,

@@ -18,7 +18,7 @@
 #include "editor/doc/EdUnitWrecks.h"
 #include "editor/doc/EdUnits.h"
 #include "editor/ui/EdHelp.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -135,7 +135,7 @@ namespace scfa::editor
           if (!target.optionsWith.empty()) {
             mDocument.SetOptionsText(target.optionsWith);
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: /unitspawn %s: %zu unit(s) moved; %s%s",
             asked.c_str(),
             names.size(),
@@ -145,7 +145,7 @@ namespace scfa::editor
         }
       }
       if (!found) {
-        gpg::Warnf("editor: /unitspawn %s: not a group %s's units can spawn in", asked.c_str(), unit.owner.c_str());
+        scfa::Warnf("editor: /unitspawn %s: not a group %s's units can spawn in", asked.c_str(), unit.owner.c_str());
       }
     }
     if (never) {

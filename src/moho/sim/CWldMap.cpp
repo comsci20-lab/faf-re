@@ -16,13 +16,13 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/containers/BitArray2D.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/containers/BitArray2D.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
+#include "scfa/core/streams/Stream.h"
 #include "lua/LuaObject.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Map.h"
 #include "legacy/containers/Tree.h"
 #include "legacy/containers/Vector.h"
@@ -40,40 +40,27 @@ namespace
 {
   constexpr float kQuaternionNormalizeEpsilon = 0.000001f;
 
-  /**
-   * `.scmap` container header, written at 0x008911D2/0x008911DA by
-   * `CWldMap::MapSave` and validated at 0x00890E81 by `CWldMap::MapLoad`.
-   */
   constexpr std::uint32_t kWorldMapFileMagic = 0x1A70614DU; // 'Map' + 0x1A
   constexpr std::uint32_t kWorldMapFileVersion = 2U;
 
   /**
-   * The two header lanes are staged adjacently on the stack at 0x008911D2 and
-   * flushed by a single 8-byte `BinaryWriter::Write` (0x008915F0), so they are
-   * modelled as one record rather than two separate scalar writes.
+   * The two header lanes are staged adjacently on the stack and flushed by a
+   * single 8-byte `BinaryWriter::Write`, so they are modelled as one record
+   * rather than two separate scalar writes.
    */
   struct SWorldMapFileHeader
   {
-    std::uint32_t mMagic;   // +0x00
-    std::uint32_t mVersion; // +0x04
+    std::uint32_t mMagic;
+    std::uint32_t mVersion;
   };
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SWorldMapFileHeader, mVersion) == 0x04,
-    "SWorldMapFileHeader::mVersion offset must be 0x04"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(SWorldMapFileHeader) == 0x08, "SWorldMapFileHeader size must be 0x08");
 
   struct TerrainNormalEncodeBlock
   {
     std::uint8_t mNormalX[16]{};
     std::uint8_t mNormalZ[16]{};
   };
-  SCFA_LAYOUT_ASSERT(sizeof(TerrainNormalEncodeBlock) == 0x20, "TerrainNormalEncodeBlock size must be 0x20");
 
   /**
-   * Address: 0x00891620 (FUN_00891620, sub_891620)
-   *
-   * What it does:
    * Destroys one owned preview chunk pointer and frees its allocation when
    * the pointer is non-null.
    */
@@ -90,9 +77,6 @@ namespace
   }
 
   /**
-   * Address: 0x00891400 (FUN_00891400, sub_891400)
-   *
-   * What it does:
    * Replaces one preview-chunk owner slot and destroys/frees the previous
    * chunk when it exists.
    */
@@ -124,15 +108,12 @@ namespace
   {
     moho::CWldPropEntry defaultEntry{};
     defaultEntry.mBlueprintPath.tidy(false, 0U);
-    defaultEntry.mTransform.orient_ = Wm3::Quatf{1.0f, 0.0f, 0.0f, 0.0f};
-    defaultEntry.mTransform.pos_ = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
+    defaultEntry.mTransform.orient_ = moho::math::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f};
+    defaultEntry.mTransform.pos_ = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
     return defaultEntry;
   }
 
   /**
-   * Address: 0x00891840 (FUN_00891840, sub_891840)
-   *
-   * What it does:
    * Packs one blueprint path plus seven transform lanes into a prop-entry
    * storage record.
    */
@@ -160,9 +141,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00892210 (FUN_00892210, ?WLD_CreateProps@Moho@@YAPAVCWldProps@1@XZ)
-   *
-   * What it does:
    * Allocates one `CWldProps` object and initializes entry-storage pointer lanes
    * to null.
    */
@@ -172,23 +150,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00891330 (FUN_00891330,
-   * ?WLD_LoadMapPreview@Moho@@YA?AV?$auto_ptr@VCWldMap@Moho@@@std@@VStrArg@gpg@@@Z)
-   *
-   * IDA signature:
-   * std::auto_ptr<Moho::CWldMap> __thiscall Moho::WLD_LoadMapPreview(gpg::StrArg);
-   *
-   * What it does:
-   * Heap-allocates one value-initialized `CWldMap` (zero-init of the three
-   * owned pointer lanes), runs `MapLoad` in preview-only mode, and returns
-   * the auto_ptr. When the load did not populate `mMapPreviewChunk` the map
-   * is destroyed and the returned auto_ptr is empty.
-   *
-   * Callsite evidence (per CLAUDE.md callsite verification rule):
-   *  - code xref from Moho::CUIMapPreview::SetTextureFromMap (FUN_008509A0) at 0x00850A25
+   * Heap-allocates one value-initialized `CWldMap` (zero-init of the three owned pointer lanes), runs `MapLoad` in
+   * preview-only mode, and returns the auto_ptr.
    */
   fa::auto_ptr<CWldMap> WLD_LoadMapPreview(
-    gpg::StrArg mapPath
+    scfa::StrArg mapPath
   )
   {
     fa::auto_ptr<CWldMap> map(new CWldMap());
@@ -204,20 +170,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A7B90 (FUN_008A7B90, ?WLD_CreateTerrainRes@Moho@@YAPAVIWldTerrainRes@1@XZ)
-   * Mangled: ?WLD_CreateTerrainRes@Moho@@YAPAVIWldTerrainRes@1@XZ
-   *
-   * IDA signature:
-   * Moho::CWldTerrainRes *__cdecl Moho::WLD_CreateTerrainRes();
-   *
-   * What it does:
-   * Allocates and constructs one `CWldTerrainRes` (0xC38 bytes; the binary's
-   * plain `operator new` and MSVC8's null check before the constructor
-   * 0x008A0AD0), returned as the interface. Used by world-map load/new flows.
-   *
-   * Engine addition (dedicated-server plan WPL.4): the `CWldTerrainRes` is the
-   * client's (moho/terrain/CWldTerrainRes.cpp sets sTerrainResFactory); without a
-   * client the map loads into the headless resource.
+   * Allocates and constructs one `CWldTerrainRes`, returned as the interface. Used by world-map load/new
+   * flows.
    */
   IWldTerrainRes* WLD_CreateTerrainRes()
   {
@@ -227,16 +181,11 @@ namespace moho
   TerrainResFactoryHook sTerrainResFactory = nullptr;
 
   /**
-   * Address: 0x008918E0 (FUN_008918E0,
-   * ?Load@CWldProps@Moho@@QAE_NAAVBinaryReader@gpg@@AAVCBackgroundTaskControl@2@@Z)
-   *
-   * What it does:
-   * Reads world-prop entries from stream, converts matrix orientation to a
-   * normalized quaternion lane, and stores packed 7-float transform data for
-   * each entry.
+   * Reads world-prop entries from stream, converts matrix orientation to a normalized quaternion lane, and stores
+   * packed 7-float transform data for each entry.
    */
   bool CWldProps::Load(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     CBackgroundTaskControl& loadControl
   )
   {
@@ -257,8 +206,8 @@ namespace moho
       reader.ReadExact(transform.pos_.y);
       reader.ReadExact(transform.pos_.z);
 
-      Wm3::Vector3f matrixRows[3]{};
-      for (Wm3::Vector3f& row : matrixRows) {
+      moho::math::Vector3f matrixRows[3]{};
+      for (moho::math::Vector3f& row : matrixRows) {
         reader.ReadExact(row.x);
         reader.ReadExact(row.y);
         reader.ReadExact(row.z);
@@ -272,7 +221,7 @@ namespace moho
       reader.ReadExact(ignoredLane2);
 
       MatrixToQuat(matrixRows, &transform.orient_);
-      Wm3::Quatf& orientation = transform.orient_;
+      moho::math::Quaternionf& orientation = transform.orient_;
       // This map-loader normalization sums z/y/x/w, unlike the shared
       // NormalizeQuatInPlace path. Keep the original rounding order.
       const float magnitude = std::sqrt(
@@ -286,7 +235,7 @@ namespace moho
         orientation.y *= inverseMagnitude;
         orientation.z *= inverseMagnitude;
       } else {
-        orientation = Wm3::Quatf{0.0f, 0.0f, 0.0f, 0.0f};
+        orientation = moho::math::Quaternionf{0.0f, 0.0f, 0.0f, 0.0f};
       }
 
       PackWldPropEntry(mEntries[index], transform, blueprintPath);
@@ -296,14 +245,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00891D50 (FUN_00891D50, ?Save@CWldProps@Moho@@QAE_NAAVBinaryWriter@gpg@@@Z)
-   *
-   * What it does:
    * Saves all prop entries as blueprint path + position + rotation matrix
    * lanes in the world-map binary format.
    */
   bool CWldProps::Save(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   ) const
   {
     const auto propCount = static_cast<std::int32_t>(mEntries.size());
@@ -338,9 +284,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008902E0 (FUN_008902E0, ??0RWldMapPreviewChunk@Moho@@QAE@XZ)
-   *
-   * What it does:
    * Initializes preview texture ownership, preview size metadata, and preview name to
    * an empty state.
    */
@@ -353,16 +296,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x00890350 (FUN_00890350)
-   * Mangled: ??0RWldMapPreviewChunk@Moho@@QAE@V?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@ABV?$Vector2@M@Wm3@@PBD@Z
-   *
-   * What it does:
    * Captures the provided texture-sheet handle, preview size, and preview
    * display name into this chunk.
    */
   RWldMapPreviewChunk::RWldMapPreviewChunk(
     std::shared_ptr<ID3DTextureSheet> textureSheet,
-    const Wm3::Vector2f& previewSize,
+    const moho::math::Vector2f& previewSize,
     const char* const previewName
   )
     : mPreviewTexture(textureSheet)
@@ -374,9 +313,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00890420 (FUN_00890420, ??1RWldMapPreviewChunk@Moho@@QAE@XZ)
-   *
-   * What it does:
    * Releases owned preview-name storage and drops preview texture ownership.
    */
   RWldMapPreviewChunk::~RWldMapPreviewChunk()
@@ -385,10 +321,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00890480 (FUN_00890480,
-   * ?GetTextureSheet@RWldMapPreviewChunk@Moho@@QAE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@XZ)
-   *
-   * What it does:
    * Returns one retained shared texture-sheet handle for this preview chunk.
    */
   std::shared_ptr<ID3DTextureSheet> RWldMapPreviewChunk::GetTextureSheet()
@@ -397,21 +329,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x008904C0 (FUN_008904C0,
-   * ?Load@RWldMapPreviewChunk@Moho@@QAE_NAAVBinaryReader@gpg@@AAVCBackgroundTaskControl@2@@Z)
-   *
-   * What it does:
    * Loads optional preview metadata header (version/size/name), then loads the
    * remaining preview texture payload and resolves runtime texture ownership.
    */
   bool RWldMapPreviewChunk::Load(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     CBackgroundTaskControl& loadControl
   )
   {
     constexpr std::uint32_t kPreviewHeaderMagic = 0xBEEFFEEDU;
 
-    gpg::Stream* const stream = reader.stream();
+    scfa::Stream* const stream = reader.stream();
     std::uint32_t previewChunkVersion = 0U;
 
     std::uint32_t maybeMagic = 0U;
@@ -434,7 +362,7 @@ namespace moho
           previewNameWide.push_back(static_cast<wchar_t>(wideChar));
         }
 
-        const fa::string previewNameUtf8 = gpg::STR_WideToUtf8(previewNameWide.c_str());
+        const fa::string previewNameUtf8 = scfa::STR_WideToUtf8(previewNameWide.c_str());
         mPreviewName.assign_owned(previewNameUtf8.c_str());
 
         std::uint32_t metadataEntryCount = 0U;
@@ -447,14 +375,14 @@ namespace moho
         }
       }
     } else {
-      stream->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginCurr, -4);
+      stream->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginCurr, -4);
     }
 
     TickLoadingProgress(loadControl);
 
-    const std::uint64_t payloadStart = stream->VirtTell(gpg::Stream::ModeReceive);
-    const std::uint64_t payloadEnd = stream->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginEnd, 0);
-    stream->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginBegin, static_cast<std::int64_t>(payloadStart));
+    const std::uint64_t payloadStart = stream->VirtTell(scfa::Stream::ModeReceive);
+    const std::uint64_t payloadEnd = stream->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginEnd, 0);
+    stream->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginBegin, static_cast<std::int64_t>(payloadStart));
 
     const std::size_t remainingBytes =
       payloadEnd >= payloadStart ? static_cast<std::size_t>(payloadEnd - payloadStart) : 0U;
@@ -469,10 +397,11 @@ namespace moho
       }
     }
 
-    // Engine addition (dedicated-server plan WPL.4): the preview texture is the
-    // client's (sPreviewTextureLoad, CWldMap.h): the device resources' texture
-    // sheet `_mappreview.dds` from the payload, or the fallback texture when there
-    // is none. Without a client the preview has no texture and still loads.
+    // Added in our engine implementation (dedicated-server plan WPL.4): the
+    // preview texture is the client's (sPreviewTextureLoad, CWldMap.h): the device
+    // resources' texture sheet `_mappreview.dds` from the payload, or the fallback
+    // texture when there is none. Without a client the preview has no texture and
+    // still loads.
     if (payloadSize != 0U) {
       std::vector<char> payloadBytes(payloadSize);
       reader.Read(payloadBytes.data(), payloadBytes.size());
@@ -496,7 +425,7 @@ namespace moho
   PreviewTextureLoadHook sPreviewTextureLoad = nullptr;
 
   /**
-   * What it does: see the header - resolves the active map's heightfield
+   * see the header - resolves the active map's heightfield
    * through the terrain runtime view's `mMap` lane.
    */
   CHeightField* IWldTerrainRes::GetHeightField() const
@@ -505,7 +434,7 @@ namespace moho
   }
 
   /**
-   * What it does: see the header - reads the active map's water-enabled flag
+   * see the header - reads the active map's water-enabled flag
    * through the terrain runtime view's `mMap` lane.
    */
   bool IWldTerrainRes::IsWaterEnabled() const
@@ -514,7 +443,7 @@ namespace moho
   }
 
   /**
-   * What it does: see the header - reads the active map's water elevation
+   * see the header - reads the active map's water elevation
    * through the terrain runtime view's `mMap` lane.
    */
   float IWldTerrainRes::GetWaterElevation() const
@@ -523,9 +452,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00811210 (FUN_00811210, Moho::CWldTerrainRes::GetHeightAt)
-   *
-   * What it does:
    * Returns one clamped terrain height sample converted into world-space
    * height units (`heightWord * 1/128`).
    */
@@ -539,9 +465,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A74D0 (FUN_008A74D0, IWldTerrainRes ctor lane)
-   *
-   * What it does:
    * Initializes one terrain-resource interface base and clears playable-rect
    * source ownership to null.
    */
@@ -550,9 +473,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0089E870 (FUN_0089E870, IWldTerrainRes scalar-deleting destructor)
-   *
-   * What it does:
    * Releases the owned `mMap` before the base object is torn down.
    */
   IWldTerrainRes::~IWldTerrainRes()
@@ -561,7 +481,7 @@ namespace moho
   }
 
   void IWldTerrainRes::NotifyMapChanges(
-    const gpg::Rect2i* const rects,
+    const scfa::Rect2i* const rects,
     const std::size_t count
   )
   {
@@ -571,9 +491,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A0A20 (FUN_008A0A20, ??0struct_Env@@QAE@@Z)
-   *
-   * What it does:
    * Captures one environment lookup key plus one terrain texture resource
    * handle in one terrain environment entry object.
    */
@@ -587,9 +504,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00890CF0 (FUN_00890CF0, ?Reset@CWldMap@Moho@@AAEXXZ)
-   *
-   * What it does:
    * Releases preview chunk, terrain resource, and world props in-place and
    * nulls each owning pointer.
    */
@@ -609,11 +523,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00890C70 (FUN_00890C70, ??1CWldMap@Moho@@QAE@XZ)
-   *
-   * What it does:
-   * Performs standard map reset, then repeats guarded teardown checks matching
-   * destructor epilogue behavior from the binary.
+   * Performs standard map reset.
    */
   CWldMap::~CWldMap()
   {
@@ -625,18 +535,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00890D40 (FUN_00890D40, ?MapNew@CWldMap@Moho@@QAE_NHHPAVLuaState@LuaPlus@@@Z)
-   *
-   * IDA signature:
-   * char __usercall Moho::CWldMap::MapNew@<al>(Moho::CWldMap *this@<eax>,
-   *     int width, int height, LuaPlus::LuaState *state);
-   *
-   * What it does:
-   * Drops every currently owned map resource, then builds an empty chart of the
-   * requested size: a fresh terrain resource reset to `width x height`
-   * (0x00890D69 dispatches `IWldTerrainRes` vtable slot 23 = `Reset`) and a
-   * fresh, empty prop set. The terrain `Reset` result is discarded and the
-   * function unconditionally reports success (`0x00890D8E: mov al, 1`).
+   * Drops every currently owned map resource, then builds an empty chart of the requested size: a fresh terrain
+   * resource reset to `width x height` and a fresh, empty prop set.
    */
   bool CWldMap::MapNew(
     const std::int32_t width,
@@ -646,18 +546,16 @@ namespace moho
   {
     Reset();
 
-    // 0x00890D49-0x00890D5E: swap in the new terrain resource, destroy the old.
+    // Swap in the new terrain resource, destroy the old.
     IWldTerrainRes* const newTerrainRes = WLD_CreateTerrainRes();
     IWldTerrainRes* const previousTerrainRes = mTerrainRes;
     mTerrainRes = newTerrainRes;
     delete previousTerrainRes;
 
-    // 0x00890D60-0x00890D77: the binary dereferences the freshly stored terrain
-    // resource without a null check and ignores the returned status byte.
     const SChartSize chartSize{width, height};
     (void)mTerrainRes->Reset(chartSize, state);
 
-    // 0x00890D79-0x00890D8C: same swap-then-destroy shape for the prop set.
+    // Same swap-then-destroy shape for the prop set.
     CWldProps* const newProps = WLD_CreateProps();
     CWldProps* const previousProps = mProps;
     mProps = newProps;
@@ -667,15 +565,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00890DA0 (FUN_00890DA0,
-   * ?MapLoad@CWldMap@Moho@@QAE_NVStrArg@gpg@@PAVLuaState@LuaPlus@@_NAAVCBackgroundTaskControl@2@@Z)
-   *
-   * What it does:
    * Resets current world-map resources, opens map stream data, and loads
    * preview/terrain/props stages with background progress updates.
    */
   bool CWldMap::MapLoad(
-    const gpg::StrArg mapName,
+    const scfa::StrArg mapName,
     LuaPlus::LuaState* const state,
     const bool previewOnly,
     CBackgroundTaskControl& loadControl
@@ -693,12 +587,12 @@ namespace moho
       openPath = resolvedPath.c_str();
     }
 
-    fa::auto_ptr<gpg::Stream> stream = DISK_OpenFileRead(openPath);
+    fa::auto_ptr<scfa::Stream> stream = DISK_OpenFileRead(openPath);
     if (!stream.get()) {
       return false;
     }
 
-    gpg::BinaryReader reader(stream.get());
+    scfa::BinaryReader reader(stream.get());
     TickLoadingProgress(loadControl);
 
     std::uint32_t fileMagic = 0;

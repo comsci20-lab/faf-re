@@ -2,14 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/lua/CScrLuaBinder.h"
 
-#include "gpg/core/profiling/ProfileNames.h"
+#include "scfa/core/profiling/ProfileNames.h"
 
 namespace moho
 {
   /**
-   * Address: 0x10015970 (FUN_10015970)
-   *
-   * What it does:
    * Initializes a CScrLuaBinder instance and links it into the set via CScrLuaInitForm.
    */
   CScrLuaBinder::CScrLuaBinder(
@@ -26,14 +23,11 @@ namespace moho
   {
 #if defined(TRACY_ENABLE)
     // Profile builds: the Lua call path names its zone after the bound function.
-    gpg::profiling::NameLuaCFunction(reinterpret_cast<const void*>(function), groupName, name);
+    scfa::profiling::NameLuaCFunction(reinterpret_cast<const void*>(function), groupName, name);
 #endif
   }
 
   /**
-   * Address: 0x100159C0 (FUN_100159C0)
-   *
-   * What it does:
    * Copies base form metadata and all binder-local fields.
    */
   CScrLuaBinder::CScrLuaBinder(
@@ -42,14 +36,9 @@ namespace moho
     : CScrLuaInitForm(other)
     , mFunction(other.mFunction)
     , mOwnerFactory(other.mOwnerFactory)
-    , mUnknown1C(other.mUnknown1C)
-    , mUnknown20(other.mUnknown20)
   {}
 
   /**
-   * Address: 0x004CD3A0 (FUN_004CD3A0, Moho::CScrLuaBinder::Run)
-   *
-   * What it does:
    * Registers the bound function on either a factory-produced object table or Lua globals.
    */
   void CScrLuaBinder::Run(

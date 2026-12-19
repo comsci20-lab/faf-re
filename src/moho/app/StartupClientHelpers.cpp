@@ -1,12 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11): the client-only part of
-// moho/misc/StartupHelpers.cpp, moved unchanged: window and device options, the
-// movie manager and its volume, adapter, fidelity, shadow and anti-aliasing
-// setup, the user Lua state's command-line, texture, movie-volume, options and
-// preference functions, and the range/vision renderer init that follows sim
-// creation. Listed in sources.cmake right after StartupHelpers.cpp; its
-// bootstrap registers its user-set forms in the order StartupHelpers.cpp did.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): the
+// client-only part of moho/misc/StartupHelpers.cpp, moved unchanged: window and
+// device options, the movie manager and its volume, adapter, fidelity, shadow
+// and anti-aliasing setup, the user Lua state's command-line, texture,
+// movie-volume, options and preference functions, and the range/vision renderer
+// init that follows sim creation. Listed in sources.cmake right after
+// StartupHelpers.cpp; its bootstrap registers its user-set forms in the order
+// StartupHelpers.cpp did.
 
 #include "moho/lua/CScrLuaInitForm.h"
 #include "platform/EnvNames.h"
@@ -43,22 +44,23 @@
 #include <shellapi.h>
 #include <ShlObj.h>
 #include <Shlwapi.h>
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/diagnostics/CommandLineRedact.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #if SCFA_PLATFORM_WINDOWS // the Direct3D 10 backend: Windows only (issue #255)
-#include "gpg/gal/backends/d3d10/DeviceD3D10.hpp"
+#include "scfa/gal/backends/d3d10/DeviceD3D10.hpp"
 #endif
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
+#include "scfa/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
 #if SCFA_PLATFORM_POSIX
 #include "platform/posix/SdlMovieSink.h" // movie sound on SDL3 (issue #255)
 #endif
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/Error.hpp"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/Error.hpp"
+#include "scfa/core/reflection/Reflection.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/app/WinApp.h"
 #include "moho/app/AppRuntimeTypes.h"
@@ -86,17 +88,18 @@ extern char** __argv;
 
 using namespace moho;
 
-// Engine addition: helpers shared with the file these functions came from.
+// Added in our engine implementation: helpers shared with the file these
+// functions came from.
 namespace
 {
   constexpr char kApplyMethodName[] = "Apply";
   constexpr char kCreateProfileMethodName[] = "CreateProfile";
   constexpr char kGetCurrentProfileMethodName[] = "GetCurrentProfile";
   constexpr char kGetOptionMethodName[] = "GetOption";
-  constexpr char kOptionsApplyLuaRunErrorPrefix[] = "Error running '/lua/options/optionslogic.lua':Apply %s";
+  constexpr char kOptionsApplyLuaRunErrorPrefix[] = "Failure running '/lua/options/optionslogic.lua':Apply %s";
   constexpr char kOptionsLogicModulePath[] = "/lua/options/optionslogic.lua";
   constexpr char kOptionsSetCustomDataLuaRunErrorPrefix[] =
-    "Error running '/lua/options/optionslogic.lua':OPTIONS_SetCustomData %s";
+    "Failure running '/lua/options/optionslogic.lua':OPTIONS_SetCustomData %s";
   constexpr char kProfileCurrentIndexKey[] = "current";
   constexpr char kProfileNameFieldName[] = "Name";
   constexpr char kProfileNetNameFieldName[] = "NetName";
@@ -122,25 +125,8 @@ namespace
     return kScreenshotDir;
   }
   /**
-   * Address: 0x008CB600 (FUN_008CB600)
-   *
-   * IDA signature:
-   * _DWORD *__usercall sub_8CB600@<eax>(std::string *key@<ecx>, std::map *map@<ebx>);
-   *
-   * What it does:
-   * Out-of-line specialization of
-   * `std::map<std::string, std::vector<std::string>>::operator[]`. Calls
-   * `_Tree::lower_bound` on the key; when the lookup either returns the
-   * sentinel head or a node whose key compares greater than the requested key,
-   * it allocates a new node (default-constructed value), splices it into the
-   * tree, then returns a reference to the value slot at node offset +0x28.
-   *
-   * Wired here so the linker preserves the binary's per-type
-   * `vector_string::operator[]` symbol shape; the natural `map[key]` idiom
-   * the compiler would inline does not guarantee the out-of-line emission.
-   *
-   * Retyped to the legacy ABI containers so the template family is
-   * instantiated again.
+   * Out-of-line specialization of `std::map<std::string, std::vector<std::string>>::operator[]`. Calls
+   * `_Tree::lower_bound` on the key.
    */
   fa::vector<fa::string>& SubscriptStringToStringVectorMap(
     fa::map<fa::string, fa::vector<fa::string>>& map,
@@ -152,7 +138,7 @@ namespace
 
   /**
    * Ordering for the adapter-mode dedup tree: width, then height, then refresh
-   * rate. `0x008D6170` walks the tree with exactly this three-step compare.
+   * rate.
    */
   struct ResolutionLess
   {
@@ -171,15 +157,14 @@ namespace
     }
   };
 
-  // The shipped dedup is an RB-tree of `Resolution` (node 0x20: the 0x10
-  // element at +0x0C, colour and nil at +0x1C/+0x1D), built on the stack by
+  // The dedup is an RB-tree of `Resolution`, built on the stack by
   // `SetupPrimaryAdapterSettings` and `SetupSecondaryAdapterSettings` and torn
   // down when they return. The tree only suppresses repeats -- the option
   // states are published in the adapter's own order as the scan walks it.
   using AdapterModeDedup = fa::set<moho::Resolution, ResolutionLess>;
 
   [[nodiscard]] bool IsModeAboveWindowMinimum(
-    const gpg::gal::HeadAdapterMode& mode
+    const scfa::gal::HeadAdapterMode& mode
   )
   {
     return mode.width >= static_cast<std::uint32_t>(moho::wnd_DefaultCreateWidth) &&
@@ -223,20 +208,17 @@ namespace
     statesTable->SetObject(index, stateEntry);
   }
   [[nodiscard]] fa::string BuildModeKey(
-    const gpg::gal::HeadAdapterMode& mode
+    const scfa::gal::HeadAdapterMode& mode
   )
   {
-    return gpg::STR_Printf("%u,%u,%u", mode.width, mode.height, mode.refreshRate);
+    return scfa::STR_Printf("%u,%u,%u", mode.width, mode.height, mode.refreshRate);
   }
   /**
-   * Address: 0x008CD4F0 (FUN_008CD4F0)
-   *
-   * What it does:
    * Formats one adapter mode label as `"<width>x<height>(<refresh>)"` for
    * startup option state text.
    */
   [[nodiscard]] fa::string BuildModeLabel(
-    const gpg::gal::HeadAdapterMode& mode
+    const scfa::gal::HeadAdapterMode& mode
   )
   {
     std::ostringstream stream;
@@ -257,29 +239,25 @@ namespace
     return root;
   }
   /**
-   * The list both adapter option builders publish: the device's display modes
-   * for `adapterIndex` (gal::Device slot 5 - adapter 0 at 0x008D22F7, adapter 1
-   * at 0x008D2807), less the modes under the minimum window size and repeats.
-   * The recovered version read the head's own `adapterModes` copy instead and
-   * gave up when the context had no head at that index; the binary asks the
-   * device and has neither the head lookup nor the guards.
+   * The list both adapter option builders publish: the device's display modes for `adapterIndex` (gal::Device slot 5),
+   * less the modes under the minimum window size and repeats.
    */
-  [[nodiscard]] fa::vector<gpg::gal::HeadAdapterMode> CollectAdapterModes(
+  [[nodiscard]] fa::vector<scfa::gal::HeadAdapterMode> CollectAdapterModes(
     const int adapterIndex
   )
   {
-    fa::vector<gpg::gal::HeadAdapterMode> adapterModes;
-    // Engine change (issue #566): the first head's modes are the window system's for the display the game goes
-    // full screen on (the Display option, else the one the window is on), on every renderer. Vulkan lists no
-    // modes of its own, so its Primary Adapter list held only Windowed and full screen could not be chosen again;
-    // DXGI's list joined every output of the card. The device's own list stays for the second head, for Direct3D 9
-    // and 10, whose exclusive full screen takes only a mode (refresh rate included) its adapter lists, and for the
-    // first head when the window system knows no modes.
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+    fa::vector<scfa::gal::HeadAdapterMode> adapterModes;
+    // Changed in our engine implementation (issue #566): the first head's modes are the window system's for the
+    // display the game goes full screen on (the Display option, else the one the window is on), on every renderer.
+    // Vulkan lists no modes of its own, so its Primary Adapter list held only Windowed and full screen could not
+    // be chosen again; DXGI's list joined every output of the card. The device's own list stays for the second
+    // head, for Direct3D 9 and 10, whose exclusive full screen takes only a mode (refresh rate included) its
+    // adapter lists, and for the first head when the window system knows no modes.
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
     const bool exclusiveFullscreen = context != nullptr &&
-      (context->mDeviceType == gpg::gal::DeviceApi::Direct3D9 ||
-       context->mDeviceType == gpg::gal::DeviceApi::Direct3D10);
+      (context->mDeviceType == scfa::gal::DeviceApi::Direct3D9 ||
+       context->mDeviceType == scfa::gal::DeviceApi::Direct3D10);
     if (adapterIndex == 0 && !exclusiveFullscreen) {
       int display = moho::APP_ChosenDisplay();
       if (display == 0 && moho::sMainWindow != nullptr) {
@@ -287,7 +265,7 @@ namespace
       }
       for (const platform::window::DisplayMode& mode : platform::window::ListDisplayModes(display)) {
         adapterModes.push_back(
-          gpg::gal::HeadAdapterMode{
+          scfa::gal::HeadAdapterMode{
             static_cast<std::uint32_t>(mode.width),
             static_cast<std::uint32_t>(mode.height),
             static_cast<std::uint32_t>(std::max(0, mode.refreshHz))
@@ -299,9 +277,9 @@ namespace
       device->GetModesForAdapter(adapterModes, adapterIndex);
     }
 
-    fa::vector<gpg::gal::HeadAdapterMode> modes;
+    fa::vector<scfa::gal::HeadAdapterMode> modes;
     AdapterModeDedup published;
-    for (const gpg::gal::HeadAdapterMode& adapterMode : adapterModes) {
+    for (const scfa::gal::HeadAdapterMode& adapterMode : adapterModes) {
       if (!IsModeAboveWindowMinimum(adapterMode)) {
         continue;
       }
@@ -320,34 +298,18 @@ namespace
     return modes;
   }
   /**
-   * Address: 0x00874C10 (FUN_00874C10, `func_GpgSofDecError`)
-   *
-   * IDA signature:
-   * int __cdecl func_GpgSofDecError(char* ignored, const char* message);
-   *
-   * What it does:
-   * Routes Sofdec middleware errors into gpg warning logs.
+   * Routes Sofdec middleware errors into scfa warning logs.
    */
-  int __cdecl GpgSofDecError(
+  int __cdecl ScfaSofDecError(
     std::uint32_t /*ignored*/,
     const char* const message
   )
   {
-    gpg::Warnf("SofDec error: %s", message);
+    scfa::Warnf("SofDec failure: %s", message);
     return 0;
   }
 
-  /**
-   * The binary's ADX middleware raised the process timer resolution to 1 ms
-   * when the movie manager started it (0x00874B1F: call func_AdxmStart,
-   * 0x00B07C8A: jmp 0x00B06C10, 0x00B06CC2: call [timeBeginPeriod] with 1) and
-   * never lowered it. The independent movie backend's ADXM_SetupThrd does not,
-   * so the constructor below makes the call: without it Windows rounds the
-   * main loop's finite MsgWaitForMultipleObjectsEx timeout up to the ~15.6 ms
-   * system tick and sc_FrameTimeClamp (10 ms) cannot hold. Once per process,
-   * as the middleware's init-level guard made it. `/hrtimer 0` or
-   * SCFA_HRTIMER=0 keeps the system tick.
-   */
+  /** The independent movie backend's ADXM_SetupThrd does not. */
   void RaiseTimerResolution()
   {
     static const bool sRaised = [] {
@@ -364,7 +326,7 @@ namespace
       }
 
       const bool raised = enabled && ::timeBeginPeriod(1u) == TIMERR_NOERROR;
-      gpg::Logf("time: 1 ms timer resolution %s", raised ? "on" : (enabled ? "failed" : "off"));
+      scfa::Logf("time: 1 ms timer resolution %s", raised ? "on" : (enabled ? "failed" : "off"));
       return raised;
     }();
     (void)sRaised;
@@ -383,9 +345,9 @@ namespace
   constexpr char kGetPreferenceHelpText[] = "obj GetPreference(string, [default])";
   constexpr char kGetTextureDimensionsHelpText[] = "width, height GetTextureDimensions(filename, border = 1)";
   constexpr char kHasCommandLineArgHelpText[] = "HasCommandLineArg(option)";
-  constexpr char kLuaExpectedArgRangeWarning[] = "%s\n  expected between %d and %d args, but got %d";
+  constexpr char kLuaExpectedArgRangeWarning[] = "%s\n  accepts %d to %d arguments, but received %d";
   constexpr float kMovieSofdecVideoRefreshHz = 59.939999f;
-  /** The top of `SetMovieVolume`'s "0.0 - 2.0" range (0x00DFEB0C). */
+  /** The top of `SetMovieVolume`'s "0.0 - 2.0" range. */
   constexpr float kMovieVolumeScriptMax = 2.0f;
   constexpr char kPrimaryAdapterKey[] = "primary_adapter";
   constexpr char kSavePreferencesHelpText[] = "SavePreferences()";
@@ -396,7 +358,7 @@ namespace
   constexpr char kWindowedModeKey[] = "windowed";
   constexpr char kBorderlessModeKey[] = "borderless";
   void RefreshFidelitySupportLanes(
-    const gpg::gal::DeviceContext* const context
+    const scfa::gal::DeviceContext* const context
   )
   {
     if (context == nullptr) {
@@ -421,10 +383,9 @@ namespace
     return moho::USER_GetLuaState();
   }
   /**
-   * The one `CMovieManager` (0x010C4AF0). `SetupBasicMovieManager` is its
+   * The one `CMovieManager`. `SetupBasicMovieManager` is its
    * `reset(new CMovieManager)` and `DestroyMovieManagerSingleton` its
-   * `reset()`; the CRT destroys it at exit through the `atexit` destructor
-   * 0x00BE6C80 registers.
+   * `reset()`.
    */
   fa::auto_ptr<moho::CMovieManager> sMovieManager;
 } // namespace
@@ -437,7 +398,7 @@ std::int32_t moho::wnd_DefaultCreateWidth = 1024;
 std::int32_t moho::wnd_DefaultCreateHeight = 768;
 
 // graphics_Fidelity: moho/misc/StartupHelpers.cpp (CEffectManagerImpl reads it).
-// Shipped .data 0x00F58E8C..0x00F58E94; device caps and the options apply later.
+// Device caps and the options apply later.
 std::int32_t moho::graphics_FidelitySupported = 2;
 std::int32_t moho::shadow_Fidelity = 2;
 std::int32_t moho::shadow_FidelitySupported = 3;
@@ -450,12 +411,8 @@ std::uint32_t moho::sAdapterNotCLOverridden = 1;
 bool moho::sDeviceLock = false;
 
 /**
- * Address: 0x0041B810 (FUN_0041B810, cfunc_GetCommandLineArgL)
- *
- * What it does:
- * Resolves one command-line option with requested argument count. Returns a
- * Lua array table of copied argument strings when found, otherwise returns
- * boolean false.
+ * Resolves one command-line option with requested argument count. Returns a Lua array table of copied argument strings
+ * when found, otherwise returns boolean false.
  */
 int moho::cfunc_GetCommandLineArgL(
   LuaPlus::LuaState* const state
@@ -469,21 +426,21 @@ int moho::cfunc_GetCommandLineArgL(
 
   LuaPlus::LuaStackObject optionArg(state, 1);
   const char* const optionText = optionArg.GetString();
-  // Engine fix: the binary logs the option's text as the format. The text is Lua's, a mod's among it: a '%' in it read
-  // arguments that were never passed. "%n" wrote through one on POSIX; the Windows CRT refuses it (an empty line).
-  gpg::Logf("%s", optionText != nullptr ? optionText : "");
+  // The text is Lua's, a mod's among it: a '%' in it read arguments that were never passed. "%n" wrote through one
+  // on POSIX; the Windows CRT refuses it (an empty line).
+  scfa::Logf("%s", optionText != nullptr ? optionText : "");
 
   LuaPlus::LuaStackObject requestedCountArg(state, 2);
   const int requestedArgCount = requestedCountArg.GetInteger();
 
-  // Engine addition (issue #336): the launcher's per-game upload token is for this client's
-  // uploads alone. Lua, mods' included, gets `false` for it, as if it were not given, so no
-  // script can show it or send it to other players.
-  if (optionText != nullptr && _stricmp(optionText, "/telemetrytoken") == 0) {
+  // Added in our engine implementation (issue #336): the options that carry a secret (the upload token, the server
+  // token, the launcher's nonce) are for this client alone. Lua, mods' included, gets `false` for them, as if they
+  // were not given, so no script can log them, show them or send them to other players.
+  if (optionText != nullptr && scfa::diag::IsSecretOption(optionText)) {
     static bool sNoted = false;
     if (!sNoted) {
       sNoted = true;
-      gpg::Logf("GetCommandLineArg: /telemetrytoken is not given to Lua");
+      scfa::Logf("GetCommandLineArg: options that carry a secret are not given to Lua");
     }
     LuaPlus::LuaObject hidden(state);
     hidden.AssignBoolean(state, false);
@@ -501,13 +458,13 @@ int moho::cfunc_GetCommandLineArgL(
     if (requestedArgCount > 0) {
       const int cappedCount = std::min(requestedArgCount, static_cast<int>(optionValues.size()));
       for (int index = 0; index < cappedCount; ++index) {
-        // Issue #336: values run on into the next options; they end before the upload token.
-        if (_stricmp(optionValues[static_cast<std::size_t>(index)].c_str(), "/telemetrytoken") == 0) {
+        // Issue #336: values run on into the next options; they end before an option that carries a secret.
+        if (scfa::diag::IsSecretOption(optionValues[static_cast<std::size_t>(index)].c_str())) {
           break;
         }
         LuaPlus::LuaObject value(state);
         value.AssignString(state, optionValues[static_cast<std::size_t>(index)].c_str());
-        // 0x0041B998: `LuaObject::Insert(i, value)` (Lua `table.insert`), not a raw store.
+        // `LuaObject::Insert(i, value)` (Lua `table.insert`), not a raw store.
         result.Insert(index + 1, value);
       }
     }
@@ -520,9 +477,6 @@ int moho::cfunc_GetCommandLineArgL(
 }
 
 /**
- * Address: 0x0041B790 (FUN_0041B790, cfunc_GetCommandLineArg)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_GetCommandLineArgL`.
  */
@@ -534,9 +488,6 @@ int moho::cfunc_GetCommandLineArg(
 }
 
 /**
- * Address: 0x0041B7B0 (FUN_0041B7B0, func_GetCommandLineArg_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `GetCommandLineArg`.
  */
 moho::CScrLuaInitForm* moho::func_GetCommandLineArg_LuaFuncDef()
@@ -553,9 +504,6 @@ moho::CScrLuaInitForm* moho::func_GetCommandLineArg_LuaFuncDef()
 }
 
 /**
- * Address: 0x0041BAA0 (FUN_0041BAA0, cfunc_HasCommandLineArgL)
- *
- * What it does:
  * Resolves one command-line option and pushes whether it is present.
  */
 int moho::cfunc_HasCommandLineArgL(
@@ -579,9 +527,6 @@ int moho::cfunc_HasCommandLineArgL(
 }
 
 /**
- * Address: 0x0041BA20 (FUN_0041BA20, cfunc_HasCommandLineArg)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_HasCommandLineArgL`.
  */
@@ -593,9 +538,6 @@ int moho::cfunc_HasCommandLineArg(
 }
 
 /**
- * Address: 0x0041BA40 (FUN_0041BA40, func_HasCommandLineArg_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `HasCommandLineArg`.
  */
 moho::CScrLuaInitForm* moho::func_HasCommandLineArg_LuaFuncDef()
@@ -612,9 +554,6 @@ moho::CScrLuaInitForm* moho::func_HasCommandLineArg_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC3800 (FUN_00BC3800, register_GetCommandLineArg_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to
  * `func_GetCommandLineArg_LuaFuncDef`.
  */
@@ -624,9 +563,6 @@ moho::CScrLuaInitForm* moho::register_GetCommandLineArg_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC3810 (FUN_00BC3810, register_HasCommandLineArg_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to
  * `func_HasCommandLineArg_LuaFuncDef`.
  */
@@ -636,9 +572,6 @@ moho::CScrLuaInitForm* moho::register_HasCommandLineArg_LuaFuncDef()
 }
 
 /**
- * Address: 0x00780AF0 (FUN_00780AF0, cfunc_GetTextureDimensionsL)
- *
- * What it does:
  * Loads one texture by filename and optional border and returns
  * `(width, height)` on success, otherwise `nil`.
  */
@@ -690,9 +623,6 @@ int moho::cfunc_GetTextureDimensionsL(
 }
 
 /**
- * Address: 0x00780A70 (FUN_00780A70, cfunc_GetTextureDimensions)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_GetTextureDimensionsL`.
  */
@@ -704,9 +634,6 @@ int moho::cfunc_GetTextureDimensions(
 }
 
 /**
- * Address: 0x00780A90 (FUN_00780A90, func_GetTextureDimensions_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for
  * `GetTextureDimensions` in the user init set.
  */
@@ -724,9 +651,6 @@ moho::CScrLuaInitForm* moho::func_GetTextureDimensions_LuaFuncDef()
 }
 
 /**
- * Address: 0x00874FA0 (FUN_00874FA0, cfunc_SetMovieVolume)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_SetMovieVolumeL`.
  */
@@ -738,9 +662,6 @@ int moho::cfunc_SetMovieVolume(
 }
 
 /**
- * Address: 0x00874FC0 (FUN_00874FC0, func_SetMovieVolume_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `SetMovieVolume`.
  */
 moho::CScrLuaInitForm* moho::func_SetMovieVolume_LuaFuncDef()
@@ -757,11 +678,8 @@ moho::CScrLuaInitForm* moho::func_SetMovieVolume_LuaFuncDef()
 }
 
 /**
- * Address: 0x00875020 (FUN_00875020, cfunc_SetMovieVolumeL)
- *
- * What it does:
  * Reads one volume argument, validates numeric type, and hands it to
- * `MOV_SetVolume`, which the binary carries inline.
+ * `MOV_SetVolume`.
  */
 int moho::cfunc_SetMovieVolumeL(
   LuaPlus::LuaState* const state
@@ -780,9 +698,6 @@ int moho::cfunc_SetMovieVolumeL(
 }
 
 /**
- * Address: 0x00875100 (FUN_00875100, cfunc_GetMovieVolume)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_GetMovieVolumeL`.
  */
@@ -794,9 +709,6 @@ int moho::cfunc_GetMovieVolume(
 }
 
 /**
- * Address: 0x00875120 (FUN_00875120, func_GetMovieVolume_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `GetMovieVolume`.
  */
 moho::CScrLuaInitForm* moho::func_GetMovieVolume_LuaFuncDef()
@@ -813,11 +725,7 @@ moho::CScrLuaInitForm* moho::func_GetMovieVolume_LuaFuncDef()
 }
 
 /**
- * Address: 0x00875180 (FUN_00875180, cfunc_GetMovieVolumeL)
- *
- * What it does:
- * Validates zero-argument call shape and pushes `MOV_GetVolume()`, which the
- * binary carries inline.
+ * Validates zero-argument call shape and pushes `MOV_GetVolume()`.
  */
 int moho::cfunc_GetMovieVolumeL(
   LuaPlus::LuaState* const state
@@ -832,9 +740,6 @@ int moho::cfunc_GetMovieVolumeL(
 }
 
 /**
- * Address: 0x008C9660 (FUN_008C9660, cfunc_GetAntiAliasingOptions)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_GetAntiAliasingOptionsL`.
  */
@@ -846,9 +751,6 @@ int moho::cfunc_GetAntiAliasingOptions(
 }
 
 /**
- * Address: 0x008C9680 (FUN_008C9680, func_GetAntiAliasingOptions_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for
  * `GetAntiAliasingOptions` in the user init set.
  */
@@ -866,9 +768,6 @@ moho::CScrLuaInitForm* moho::func_GetAntiAliasingOptions_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C96E0 (FUN_008C96E0, cfunc_GetAntiAliasingOptionsL)
- *
- * What it does:
  * Builds and returns a Lua array-like table of anti-aliasing option keys from
  * active head sample modes (`0` disabled plus packed mode entries).
  */
@@ -886,18 +785,18 @@ int moho::cfunc_GetAntiAliasingOptionsL(
   optionsTable.AssignNewTable(state, 0, 0);
   optionsTable.SetInteger(1, 0);
 
-  gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-  gpg::gal::DeviceContext* const context = device ? device->GetDeviceContext() : nullptr;
-  const gpg::gal::Head* const head =
+  scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+  scfa::gal::DeviceContext* const context = device ? device->GetDeviceContext() : nullptr;
+  const scfa::gal::Head* const head =
     (context != nullptr && context->GetHeadCount() > 0) ? &context->GetHead(0) : nullptr;
 
   if (head != nullptr) {
-    const gpg::gal::HeadSampleOption* const begin = head->mStrs.begin();
-    const gpg::gal::HeadSampleOption* const end = head->mStrs.end();
+    const scfa::gal::HeadSampleOption* const begin = head->mStrs.begin();
+    const scfa::gal::HeadSampleOption* const end = head->mStrs.end();
     if (begin != nullptr && end != nullptr) {
       std::int32_t tableIndex = 2;
-      for (const gpg::gal::HeadSampleOption* it = begin; it != end; ++it) {
-        // Sample count above the quality (0x008C97DB-0x008C97E3: [+0] << 5 | [+4]), the order CScApp unpacks.
+      for (const scfa::gal::HeadSampleOption* it = begin; it != end; ++it) {
+        // Sample count above the quality, the order CScApp unpacks.
         const std::uint32_t packedMode =
           (static_cast<std::uint32_t>(it->sampleType) << 5u) | static_cast<std::uint32_t>(it->sampleQuality);
         optionsTable.SetInteger(tableIndex++, static_cast<std::int32_t>(packedMode));
@@ -910,9 +809,6 @@ int moho::cfunc_GetAntiAliasingOptionsL(
 }
 
 /**
- * Address: 0x008C9490 (FUN_008C9490, cfunc_GetOptions)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_GetOptionsL`.
  */
@@ -924,9 +820,6 @@ int moho::cfunc_GetOptions(
 }
 
 /**
- * Address: 0x008C94B0 (FUN_008C94B0, func_GetOptions_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `GetOptions` in the
  * user init set.
  */
@@ -939,9 +832,6 @@ moho::CScrLuaInitForm* moho::func_GetOptions_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C9510 (FUN_008C9510, cfunc_GetOptionsL)
- *
- * What it does:
  * Reads one options key string and pushes the current preference value.
  */
 int moho::cfunc_GetOptionsL(
@@ -965,9 +855,9 @@ int moho::cfunc_GetOptionsL(
   fa::string optionKey{};
   optionKey.assign_owned(keyText);
 
-  // 0x008C95BF..0x008C95DE: the option object lives on the preferences state;
-  // SCR_Copy rebuilds it on the caller's state so numbers stay numbers. The
-  // preferences lock covers the lookup and the copy (#247).
+  // The option object lives on the preferences state; SCR_Copy rebuilds it on
+  // the caller's state so numbers stay numbers. The preferences lock covers the
+  // lookup and the copy (#247).
   LuaPlus::LuaObject valueObject;
   {
     const std::lock_guard<std::recursive_mutex> lock(USER_PreferencesLock());
@@ -978,9 +868,6 @@ int moho::cfunc_GetOptionsL(
 }
 
 /**
- * Address: 0x008C9850 (FUN_008C9850, cfunc_GetPreference)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_GetPreferenceL`.
  */
@@ -992,9 +879,6 @@ int moho::cfunc_GetPreference(
 }
 
 /**
- * Address: 0x008C9870 (FUN_008C9870, func_GetPreference_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `GetPreference`
  * in the user init set.
  */
@@ -1007,9 +891,6 @@ moho::CScrLuaInitForm* moho::func_GetPreference_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C98D0 (FUN_008C98D0, cfunc_GetPreferenceL)
- *
- * What it does:
  * Resolves one preference key and returns its Lua object value, with optional
  * default object fallback from arg #2.
  */
@@ -1045,10 +926,7 @@ int moho::cfunc_GetPreferenceL(
   if (IUserPrefs* const preferences = USER_GetPreferences(); preferences != nullptr) {
     // The preferences table lives on the preferences LuaState, so the looked-up
     // value is bound to that state and cannot be pushed onto the caller's -
-    // PushStack rejects it on `state->l_G == m_state->m_state->l_G`, which is a
-    // check the binary has too. The binary copies across first: 0x008C9991
-    // dispatches vtable slot 16 (LookupKey), then 0x008C99AE calls
-    // SCR_Copy(&result, looked_up, callerState) before the push.
+    // PushStack rejects it on `state->l_G == m_state->m_state->l_G`.
     const std::lock_guard<std::recursive_mutex> lock(USER_PreferencesLock()); // #247
     preferenceObject = SCR_Copy(preferences->LookupKey(key), state);
   }
@@ -1062,9 +940,6 @@ int moho::cfunc_GetPreferenceL(
 }
 
 /**
- * Address: 0x008C9A50 (FUN_008C9A50, cfunc_SetPreference)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_SetPreferenceL`.
  */
@@ -1076,9 +951,6 @@ int moho::cfunc_SetPreference(
 }
 
 /**
- * Address: 0x008C9A70 (FUN_008C9A70, func_SetPreference_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `SetPreference`
  * in the user init set.
  */
@@ -1091,9 +963,6 @@ moho::CScrLuaInitForm* moho::func_SetPreference_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C9AD0 (FUN_008C9AD0, cfunc_SetPreferenceL)
- *
- * What it does:
  * Reads `(key, value)` from Lua and stores the preference object under `key`.
  */
 int moho::cfunc_SetPreferenceL(
@@ -1136,9 +1005,6 @@ int moho::cfunc_SetPreferenceL(
 }
 
 /**
- * Address: 0x008C9C30 (FUN_008C9C30, cfunc_SavePreferences)
- *
- * What it does:
  * Validates zero-argument call shape and persists current user preferences.
  */
 int moho::cfunc_SavePreferences(
@@ -1153,9 +1019,6 @@ int moho::cfunc_SavePreferences(
 }
 
 /**
- * Address: 0x008C9C70 (FUN_008C9C70, func_SavePreferences_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `SavePreferences`
  * in the user init set.
  */
@@ -1173,9 +1036,6 @@ moho::CScrLuaInitForm* moho::func_SavePreferences_LuaFuncDef()
 }
 
 /**
- * Address: 0x008CAEA0 (FUN_008CAEA0, cfunc_DebugFacilitiesEnabled)
- *
- * What it does:
  * Lua C callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_DebugFacilitiesEnabledL`.
  */
@@ -1187,9 +1047,6 @@ int moho::cfunc_DebugFacilitiesEnabled(
 }
 
 /**
- * Address: 0x008CAEC0 (FUN_008CAEC0, func_DebugFacilitiesEnabled_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for
  * `DebugFacilitiesEnabled` in the user init set.
  */
@@ -1207,9 +1064,6 @@ moho::CScrLuaInitForm* moho::func_DebugFacilitiesEnabled_LuaFuncDef()
 }
 
 /**
- * Address: 0x008CAF20 (FUN_008CAF20, cfunc_DebugFacilitiesEnabledL)
- *
- * What it does:
  * Validates zero-argument call shape and returns whether debug facilities
  * are enabled.
  */
@@ -1226,14 +1080,8 @@ int moho::cfunc_DebugFacilitiesEnabledL(
 }
 
 /**
- * Address: 0x00874AF0 (FUN_00874AF0, `Moho::CMovieManager::CMovieManager`)
- *
- * What it does:
- * Opens DirectSound, hands it to the ADX middleware along with the default
- * file system and thread setup, raises the process timer resolution to 1 ms
- * as that thread setup did, routes middleware errors to the log, and
- * initialises Sofdec for a 59.94 Hz display. The volume starts at 0: full
- * volume, in DirectSound's attenuation units.
+ * Opens DirectSound, hands it to the ADX middleware along with the default file system and thread setup, raises the
+ * process timer resolution to 1 ms as that thread setup did, routes middleware errors to the log.
  */
 moho::CMovieManager::CMovieManager()
   : mDirectSound(nullptr)
@@ -1252,19 +1100,14 @@ moho::CMovieManager::CMovieManager()
   initParams.disp_latency = 1;
   initParams.dec_svr = MWSFD_DEC_SVR_MAIN;
 
-  ::ADXM_SetCbErr(&GpgSofDecError, 0);
+  ::ADXM_SetCbErr(&ScfaSofDecError, 0);
   ::mwPlyInitSfdFx(&initParams);
   mVolume = 0.0f;
 }
 
 /**
- * Address: 0x00874990 (FUN_00874990, `func_CreateDirectSound`)
- *
- * What it does:
- * Unless `/nosound` is given, creates the DirectSound device at priority
- * level on the main window and a 48 kHz 16-bit stereo buffer with volume
- * control. Either later failure releases the device again, so the middleware
- * runs without sound.
+ * Unless `/nosound` is given, creates the DirectSound device at priority level on the main window and a 48 kHz 16-bit
+ * stereo buffer with volume control.
  */
 void moho::CMovieManager::CreateDirectSound()
 {
@@ -1278,13 +1121,13 @@ void moho::CMovieManager::CreateDirectSound()
   mDirectSound = platform::posix::MovieSoundDevice();
 #else
   if (FAILED(::DirectSoundCreate(nullptr, &mDirectSound, nullptr))) {
-    gpg::Logf("Failed to create DirectSound.");
+    scfa::Logf("Could not create DirectSound.");
     return;
   }
 
   const HWND mainWindow = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(sMainWindow->GetHandle()));
   if (FAILED(mDirectSound->SetCooperativeLevel(mainWindow, DSSCL_PRIORITY))) {
-    gpg::Warnf("Failed to set cooperative level.");
+    scfa::Warnf("Could not set the cooperative level.");
     mDirectSound->Release();
     mDirectSound = nullptr;
     return;
@@ -1304,7 +1147,7 @@ void moho::CMovieManager::CreateDirectSound()
   bufferDesc.dwBufferBytes = 576000;
   bufferDesc.lpwfxFormat = &waveFormat;
   if (FAILED(mDirectSound->CreateSoundBuffer(&bufferDesc, &mPrimaryBuffer, nullptr))) {
-    gpg::Warnf("Failed to create primary sound buffer.");
+    scfa::Warnf("Could not create the primary sound buffer.");
     mDirectSound->Release();
     mDirectSound = nullptr;
   }
@@ -1312,11 +1155,6 @@ void moho::CMovieManager::CreateDirectSound()
 }
 
 /**
- * Address: 0x00874B90 (FUN_00874B90, ??1CMovieManager@Moho@@QAE@XZ)
- * Address: 0x00875290 (FUN_00875290, the scalar deleting destructor: this
- * body inlined, then `operator delete`)
- *
- * What it does:
  * Shuts Sofdec and the ADX manager down, releases the sound buffer and the
  * DirectSound device, and runs the ADX PC shutdown hook last.
  */
@@ -1329,12 +1167,8 @@ moho::CMovieManager::~CMovieManager()
 }
 
 /**
- * Address: 0x00874AC0 (FUN_00874AC0)
- *
- * What it does:
  * Releases the sound buffer, then the DirectSound device, nulling each. The
- * destructor (0x00874B9A) and its deleting copy carry it inline; this is the
- * linker-retained out-of-line copy.
+ * destructor and its deleting copy carry it inline.
  */
 void moho::CMovieManager::ReleaseDirectSound()
 {
@@ -1354,12 +1188,8 @@ void moho::CMovieManager::ReleaseDirectSound()
 }
 
 /**
- * Address: 0x00874BD0 (FUN_00874BD0)
- *
- * What it does:
- * Stores a linear volume, capped at 1, as DirectSound attenuation in
- * hundredths of a decibel: `DSBVOLUME_MIN` (-100 dB) for 0 up to 0 for full
- * volume, truncated to a whole unit.
+ * Stores a linear volume, capped at 1, as DirectSound attenuation in hundredths of a decibel: `DSBVOLUME_MIN` (-100 dB)
+ * for 0 up to 0 for full volume, truncated to a whole unit.
  */
 void moho::CMovieManager::SetVolume(
   float volume
@@ -1371,9 +1201,6 @@ void moho::CMovieManager::SetVolume(
 }
 
 /**
- * Address: 0x008D21E0 (FUN_008D21E0)
- *
- * What it does:
  * Publishes primary-adapter option states and default selection data for the
  * startup options UI.
  */
@@ -1384,7 +1211,7 @@ void moho::SetupPrimaryAdapterSettings()
     return;
   }
 
-  if (gpg::gal::Device* const device = gpg::gal::Device::GetInstance()) {
+  if (scfa::gal::Device* const device = scfa::gal::Device::GetInstance()) {
     RefreshFidelitySupportLanes(device->GetDeviceContext());
   }
 
@@ -1393,15 +1220,16 @@ void moho::SetupPrimaryAdapterSettings()
 
   if (sAdapterNotCLOverridden != 0) {
     AddOptionStateString(state, &statesTable, 1, "<LOC OPTIONS_0070>Windowed", kWindowedModeKey);
-    // Engine addition (issue #566): full screen at the display's own mode, without a mode change.
+    // Added in our engine implementation (issue #566): full screen at the display's own mode,
+    // without a mode change.
     AddOptionStateString(state, &statesTable, 2, "Borderless window (desktop resolution)", kBorderlessModeKey);
 
-    fa::vector<gpg::gal::HeadAdapterMode> modes = CollectAdapterModes(0);
+    fa::vector<scfa::gal::HeadAdapterMode> modes = CollectAdapterModes(0);
     std::int32_t nextStateIndex = 3;
-    const gpg::gal::HeadAdapterMode* const begin = modes.begin();
-    const gpg::gal::HeadAdapterMode* const end = modes.end();
+    const scfa::gal::HeadAdapterMode* const begin = modes.begin();
+    const scfa::gal::HeadAdapterMode* const end = modes.end();
     if (begin != nullptr && end != nullptr) {
-      for (const gpg::gal::HeadAdapterMode* it = begin; it != end; ++it) {
+      for (const scfa::gal::HeadAdapterMode* it = begin; it != end; ++it) {
         const fa::string label = BuildModeLabel(*it);
         const fa::string value = BuildModeKey(*it);
         AddOptionStateString(state, &statesTable, nextStateIndex, label.c_str(), value.c_str());
@@ -1409,8 +1237,9 @@ void moho::SetupPrimaryAdapterSettings()
       }
     }
 
-    // Engine change (issue #566): a new profile starts borderless at the display's own resolution; retail's
-    // default, 1024x768 full screen, changes the display's mode.
+    // Changed in our engine implementation (issue #566): a new profile starts
+    // borderless at the display's own resolution, 1024x768 full screen, changes
+    // the display's mode.
     LuaPlus::LuaObject defaultValue(state);
     defaultValue.AssignString(state, kBorderlessModeKey);
     OPTIONS_SetCustomData(kPrimaryAdapterKey, optionRoot, defaultValue);
@@ -1425,9 +1254,8 @@ void moho::SetupPrimaryAdapterSettings()
 }
 
 /**
- * Engine addition (issue #566): the Display option's states (key `display_monitor`): Automatic (0, the display
- * the window is on) and each display by its number, name and size; and the Graphics card option's (key
- * `graphics_adapter`): Automatic and each card the running renderer can draw on, by name.
+ * Added in our engine implementation (issue #566): the Display option's states (key `display_monitor`): Automatic (0,
+ * the display the window is on) and each display by its number, name and size.
  */
 void moho::SetupDisplayAndCardSettings()
 {
@@ -1444,7 +1272,7 @@ void moho::SetupDisplayAndCardSettings()
     for (std::size_t index = 0; index < displays.size(); ++index) {
       const platform::window::DisplayInfo& display = displays[index];
       // What a bug report needs: the displays the game sees, and how many full-screen modes each lists.
-      gpg::Logf(
+      scfa::Logf(
         "display %u: %s, %dx%d at %d Hz, %u full-screen modes%s",
         static_cast<unsigned>(index + 1U),
         display.name.c_str(),
@@ -1454,7 +1282,7 @@ void moho::SetupDisplayAndCardSettings()
         static_cast<unsigned>(platform::window::ListDisplayModes(static_cast<int>(index + 1U)).size()),
         display.primary ? ", primary" : ""
       );
-      const fa::string text = gpg::STR_Printf(
+      const fa::string text = scfa::STR_Printf(
         "%u: %s (%dx%d)%s",
         static_cast<unsigned>(index + 1U),
         display.name.empty() ? "Display" : display.name.c_str(),
@@ -1476,7 +1304,7 @@ void moho::SetupDisplayAndCardSettings()
     LuaPlus::LuaObject statesTable = optionRoot.GetByName("states");
     AddOptionStateString(state, &statesTable, 1, "Automatic (the fastest)", "auto");
     std::vector<std::string> cards;
-    if (gpg::gal::Device* const device = gpg::gal::Device::GetInstance()) {
+    if (scfa::gal::Device* const device = scfa::gal::Device::GetInstance()) {
       device->GetAdapterNames(cards);
     }
     std::vector<std::string> listed; // two cards of one model are one choice: the first of them
@@ -1496,9 +1324,6 @@ void moho::SetupDisplayAndCardSettings()
 }
 
 /**
- * Address: 0x008D26D0 (FUN_008D26D0)
- *
- * What it does:
  * Publishes secondary-adapter option states. When command-line adapter
  * override is active, publishes only the override lane.
  */
@@ -1527,11 +1352,11 @@ void moho::SetupSecondaryAdapterSettings(
   std::int32_t nextStateIndex = 2;
 
   if (!adapterNotCommandLineOverridden) {
-    fa::vector<gpg::gal::HeadAdapterMode> modes = CollectAdapterModes(1);
-    const gpg::gal::HeadAdapterMode* const begin = modes.begin();
-    const gpg::gal::HeadAdapterMode* const end = modes.end();
+    fa::vector<scfa::gal::HeadAdapterMode> modes = CollectAdapterModes(1);
+    const scfa::gal::HeadAdapterMode* const begin = modes.begin();
+    const scfa::gal::HeadAdapterMode* const end = modes.end();
     if (begin != nullptr && end != nullptr) {
-      for (const gpg::gal::HeadAdapterMode* it = begin; it != end; ++it) {
+      for (const scfa::gal::HeadAdapterMode* it = begin; it != end; ++it) {
         const fa::string label = BuildModeLabel(*it);
         const fa::string value = BuildModeKey(*it);
         AddOptionStateString(state, &statesTable, nextStateIndex, label.c_str(), value.c_str());
@@ -1546,9 +1371,6 @@ void moho::SetupSecondaryAdapterSettings(
 }
 
 /**
- * Address: 0x008D2E20 (FUN_008D2E20)
- *
- * What it does:
  * Publishes fidelity option states and default selection.
  */
 void moho::SetupFidelitySettings()
@@ -1558,8 +1380,8 @@ void moho::SetupFidelitySettings()
     return;
   }
 
-  gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-  const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+  scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+  const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
   RefreshFidelitySupportLanes(context);
 
   LuaPlus::LuaObject optionRoot = BuildOptionRoot(state);
@@ -1578,9 +1400,6 @@ void moho::SetupFidelitySettings()
 }
 
 /**
- * Address: 0x008D3010 (FUN_008D3010)
- *
- * What it does:
  * Publishes shadow-quality option states and default selection.
  */
 void moho::SetupShadowQualitySettings()
@@ -1590,8 +1409,8 @@ void moho::SetupShadowQualitySettings()
     return;
   }
 
-  gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-  const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+  scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+  const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
   RefreshFidelitySupportLanes(context);
 
   LuaPlus::LuaObject optionRoot = BuildOptionRoot(state);
@@ -1611,9 +1430,6 @@ void moho::SetupShadowQualitySettings()
 }
 
 /**
- * Address: 0x008D3250 (FUN_008D3250)
- *
- * What it does:
  * Publishes anti-aliasing option states from active head sample-options list.
  */
 void moho::SetupAntiAliasingSettings()
@@ -1627,17 +1443,17 @@ void moho::SetupAntiAliasingSettings()
   LuaPlus::LuaObject statesTable = optionRoot.GetByName("states");
   AddOptionStateInteger(state, &statesTable, 1, "<LOC OPTIONS_0029>Off", 0);
 
-  gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-  const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+  scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+  const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
   if (context != nullptr && context->GetHeadCount() > 0) {
-    const gpg::gal::Head& head = context->GetHead(0);
-    const gpg::gal::HeadSampleOption* const begin = head.mStrs.begin();
-    const gpg::gal::HeadSampleOption* const end = head.mStrs.end();
+    const scfa::gal::Head& head = context->GetHead(0);
+    const scfa::gal::HeadSampleOption* const begin = head.mStrs.begin();
+    const scfa::gal::HeadSampleOption* const end = head.mStrs.end();
     if (begin != nullptr && end != nullptr) {
       std::int32_t nextStateIndex = 2;
-      for (const gpg::gal::HeadSampleOption* it = begin; it != end; ++it) {
-        // Sample count above the quality (0x008D33F5-0x008D33FB: [+0] << 5 | [+4]): 2 samples are 64, as retail
-        // saved them and as ApplyPackedAntiAliasing reads them back.
+      for (const scfa::gal::HeadSampleOption* it = begin; it != end; ++it) {
+        // Sample count above the quality: 2 samples are 64, as retail saved
+        // them and as ApplyPackedAntiAliasing reads them back.
         const std::uint32_t packedMode = (it->sampleType << 5) | it->sampleQuality;
         AddOptionStateInteger(
           state, &statesTable, nextStateIndex, it->label.c_str(), static_cast<std::int32_t>(packedMode)
@@ -1653,30 +1469,23 @@ void moho::SetupAntiAliasingSettings()
 }
 
 /**
- * Address: 0x008D3FF0 (FUN_008D3FF0, sub_8D3FF0)
- *
- * What it does:
  * Emits one executable build timestamp line to the in-game console.
  */
 namespace moho
 {
   // Declared in StartupHelpers.h. Derived by Sim::Create_exxt from the loaded
-  // heightmap's sample range and read by RangeRenderer::Init (0x007EE2B8 /
-  // 0x007EE336) and VisionRenderer::Init (0x0081C38A / 0x0081C3C1) when they
-  // build their ring geometry.
+  // heightmap's sample range and read by RangeRenderer::Init and
+  // VisionRenderer::Init when they build their ring geometry.
   float patch_maxMapHeight = 0.0f;
   float patch_minMapHeight = 0.0f;
 
   void PrintExecutableTimestampToConsole()
   {
-    CON_Printf("Exe timestamp : %s", "Mon Jun 22 14:06:14 2009");
+    CON_Printf("Executable timestamp: %s", "Mon Jun 22 14:06:14 2009");
   }
 } // namespace moho
 
 /**
- * Address: 0x00874C20 (FUN_00874C20, func_SetupBasicMovieManager)
- *
- * What it does:
  * Creates the movie manager, destroying any previous one first.
  */
 void moho::SetupBasicMovieManager()
@@ -1685,11 +1494,7 @@ void moho::SetupBasicMovieManager()
 }
 
 /**
- * Address: 0x00874CA0 (FUN_00874CA0)
- *
- * What it does:
- * Destroys the movie manager. `CScApp::Destroy` carries this inline
- * (0x008D0F9C).
+ * Destroys the movie manager. `CScApp::Destroy` carries this inline.
  */
 void moho::DestroyMovieManagerSingleton()
 {
@@ -1697,11 +1502,8 @@ void moho::DestroyMovieManagerSingleton()
 }
 
 /**
- * Address: 0x00874F20 (FUN_00874F20)
- *
- * What it does:
- * Clamps a script volume to [0, 2] and hands it to the movie manager, if
- * there is one. `cfunc_SetMovieVolumeL` (0x00875020) carries this inline.
+ * Clamps a script volume to [0, 2] and hands it to the movie manager, if there
+ * is one. `cfunc_SetMovieVolumeL` carries this inline.
  */
 void moho::MOV_SetVolume(
   float volume
@@ -1714,15 +1516,8 @@ void moho::MOV_SetVolume(
 }
 
 /**
- * Address: 0x00874F80 (FUN_00874F80)
- *
- * What it does:
- * Returns the movie manager's stored volume, or 1 without a manager.
- * `cfunc_GetMovieVolumeL` (0x00875180) carries this inline.
- *
- * The stored value is DirectSound attenuation (-10000..0), not the 0..2 that
- * `MOV_SetVolume` took, so `GetMovieVolume()` does not return what
- * `SetMovieVolume()` was given. That is the binary's behaviour.
+ * Returns the movie manager's stored volume, or 1 without a manager. `cfunc_GetMovieVolumeL` carries this inline. The
+ * stored value is DirectSound attenuation (-10000..0), not the 0..2 that `MOV_SetVolume` took.
  */
 float moho::MOV_GetVolume()
 {
@@ -1733,10 +1528,8 @@ float moho::MOV_GetVolume()
 namespace
 {
   /**
-   * The client half of Sim_Create_exxt (FUN_0128E4AC, StartupHelpers.cpp): scans
-   * the terrain heightfield for its extreme 16-bit samples, publishes the
-   * map-height lanes the range and vision renderers build their rings from,
-   * and initializes the active viewport's range and vision renderers.
+   * The client half of Sim_Create_exxt (StartupHelpers.cpp): scans the terrain heightfield for its extreme 16-bit
+   * samples, publishes the map-height lanes the range and vision renderers build their rings from.
    */
   void InitRenderersForMapHeights(
     const moho::CHeightField& heights
@@ -1797,9 +1590,10 @@ namespace
 namespace
 {
   /**
-   * Engine addition (dedicated-server plan WPL.4): this file's Lua binders, the
-   * calls StartupHelpers.cpp's StartupHelpersLuaFunctionBootstrap made for them,
-   * in the same order (see that object for why a bootstrap is needed).
+   * Added in our engine implementation (dedicated-server plan WPL.4): this
+   * file's Lua binders, the calls StartupHelpers.cpp's
+   * StartupHelpersLuaFunctionBootstrap made for them, in the same order (see
+   * that object for why a bootstrap is needed).
    */
   struct StartupClientHelpersLuaFunctionBootstrap
   {
@@ -1823,14 +1617,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x008C8760 (FUN_008C8760, USER_SetCurrentProfile)
- * Mangled:
- * ?USER_SetCurrentProfile@Moho@@YAXABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z
- *
- * What it does:
- * Selects one profile by name from `profile.profiles`, updates that profile's
- * `NetName`, and sets `profile.current`; when the profile name is missing,
- * imports `/lua/user/prefs.lua` and invokes `CreateProfile(profileName)`.
+ * Selects one profile by name from `profile.profiles`, updates that profile's `NetName`, and sets `profile.current`;
+ * when the profile name is missing, imports `/lua/user/prefs.lua` and invokes `CreateProfile(profileName)`.
  */
 void moho::USER_SetCurrentProfile(
   const fa::string& profileName
@@ -1880,14 +1668,11 @@ void moho::USER_SetCurrentProfile(
     LuaPlus::LuaObject profileRoot = rootPreferences[kProfileRootKey];
     profileRoot.SetInteger(kProfileCurrentIndexKey, selectedProfileIndex);
   } catch (const std::exception& exception) {
-    gpg::Warnf(kUserPrefsLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
+    scfa::Warnf(kUserPrefsLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
   }
 }
 
 /**
- * Address: 0x008CAF70 (FUN_008CAF70, func_OpenDocuments)
- *
- * What it does:
  * Ensures user documents directories exist for:
  * `<Documents>\\My Games\\<Company>\\<Product>`.
  */
@@ -1895,39 +1680,36 @@ void moho::USER_EnsureDocumentDirectories()
 {
   wchar_t documentsPath[MAX_PATH]{};
   if (::SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, documentsPath) < 0) {
-    gpg::Warnf("Unable to get My Documents root");
+    scfa::Warnf("Could not get the My Documents root");
     return;
   }
 
   std::wstring documentPath(documentsPath);
 
   const std::wstring myGamesName =
-    gpg::STR_Utf8ToWide(moho::Loc(moho::USER_GetLuaState(), "<LOC Engine0020>My Games").c_str());
+    scfa::STR_Utf8ToWide(moho::Loc(moho::USER_GetLuaState(), "<LOC Engine0020>My Games").c_str());
   documentPath.append(L"\\");
   documentPath.append(myGamesName);
   if (::CreateDirectoryW(documentPath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    gpg::Warnf("Unable to create document path: %s", reinterpret_cast<const char*>(documentPath.c_str()));
+    scfa::Warnf("Could not create document path: %s", reinterpret_cast<const char*>(documentPath.c_str()));
   }
 
-  const std::wstring companyNameWide = gpg::STR_Utf8ToWide(APP_GetCompanyName().c_str());
+  const std::wstring companyNameWide = scfa::STR_Utf8ToWide(APP_GetCompanyName().c_str());
   documentPath.append(L"\\");
   documentPath.append(companyNameWide);
   if (::CreateDirectoryW(documentPath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    gpg::Warnf("Unable to create document path: %s", reinterpret_cast<const char*>(documentPath.c_str()));
+    scfa::Warnf("Could not create document path: %s", reinterpret_cast<const char*>(documentPath.c_str()));
   }
 
-  const std::wstring productNameWide = gpg::STR_Utf8ToWide(APP_GetProductName().c_str());
+  const std::wstring productNameWide = scfa::STR_Utf8ToWide(APP_GetProductName().c_str());
   documentPath.append(L"\\");
   documentPath.append(productNameWide);
   if (::CreateDirectoryW(documentPath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    gpg::Warnf("Unable to create document path: %s", reinterpret_cast<const char*>(documentPath.c_str()));
+    scfa::Warnf("Could not create document path: %s", reinterpret_cast<const char*>(documentPath.c_str()));
   }
 }
 
 /**
- * Address: 0x008C9E20 (FUN_008C9E20)
- *
- * What it does:
  * Returns user documents path suffix:
  * `<Documents>\\My Games\\<Company>\\<Product>\\`.
  */
@@ -1940,7 +1722,7 @@ fa::string moho::USER_GetAppDocDir()
     return outDir;
   }
 
-  outDir = gpg::STR_WideToUtf8(documentsPath);
+  outDir = scfa::STR_WideToUtf8(documentsPath);
   outDir.push_back('\\');
   (void)outDir.append(moho::Loc(moho::USER_GetLuaState(), "<LOC Engine0020>My Games").view());
   outDir.push_back('\\');
@@ -1952,9 +1734,6 @@ fa::string moho::USER_GetAppDocDir()
 }
 
 /**
- * Address: 0x008CA2D0 (FUN_008CA2D0)
- *
- * What it does:
  * Returns `<USER_GetAppDocDir()> + "savegames\\"`.
  */
 fa::string moho::USER_GetSaveGameDir()
@@ -1963,9 +1742,6 @@ fa::string moho::USER_GetSaveGameDir()
 }
 
 /**
- * Address: 0x008CA3A0 (FUN_008CA3A0)
- *
- * What it does:
  * Returns `<USER_GetAppDocDir()> + "replays\\"`.
  */
 fa::string moho::USER_GetReplayDir()
@@ -1974,31 +1750,22 @@ fa::string moho::USER_GetReplayDir()
 }
 
 /**
- * Address: 0x008CA490 (FUN_008CA490)
- *
- * What it does:
  * Returns `<USER_GetAppDocDir()> + "screenshots\\"` and ensures the
  * screenshot directory exists.
  */
 fa::string moho::USER_GetScreenshotDir()
 {
   fa::string outDir = USER_GetAppDocDir() + ScreenshotDirName() + "\\";
-  const std::wstring widePath = gpg::STR_Utf8ToWide(outDir.c_str());
+  const std::wstring widePath = scfa::STR_Utf8ToWide(outDir.c_str());
   if (::CreateDirectoryW(widePath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    throw std::runtime_error(gpg::STR_Printf("Unable to create directory %s", outDir.c_str()).to_std());
+    throw std::runtime_error(scfa::STR_Printf("Could not create directory %s", outDir.c_str()).to_std());
   }
   return outDir;
 }
 
 /**
- * Address: 0x008CA650 (FUN_008CA650, USER_GetSpecialFiles)
- *
- * ESpecialFileType, std::string &, std::string &,
- * std::map<std::string,std::vector<std::string>> &
- *
- * What it does:
- * Resolves the special-file directory/extension pair, ensures the root
- * folder exists, then groups profile-scoped files by profile directory.
+ * ESpecialFileType, std::string &, std::string &, std::map<std::string,std::vector<std::string>> & Resolves the
+ * special-file directory/extension pair, ensures the root folder exists.
  */
 void moho::USER_GetSpecialFiles(
   const ESpecialFileType specialFileType,
@@ -2023,19 +1790,19 @@ void moho::USER_GetSpecialFiles(
   case ESpecialFileType::Screenshot:
   default: {
     ESpecialFileType reflectedType = specialFileType;
-    gpg::RRef enumRef{};
-    enumRef = gpg::MakeRRef<moho::ESpecialFileType>(&reflectedType);
+    scfa::RRef enumRef{};
+    enumRef = scfa::MakeRRef<moho::ESpecialFileType>(&reflectedType);
     const fa::string lexical = enumRef.GetLexical();
-    throw std::runtime_error(gpg::STR_Printf("Invalid special file type %s", lexical.c_str()).to_std());
+    throw std::runtime_error(scfa::STR_Printf("Unsupported special file type %s", lexical.c_str()).to_std());
   }
   }
 
-  const std::wstring wideDirectory = gpg::STR_Utf8ToWide(outDirectory.c_str());
+  const std::wstring wideDirectory = scfa::STR_Utf8ToWide(outDirectory.c_str());
   if (::CreateDirectoryW(wideDirectory.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    throw std::runtime_error(gpg::STR_Printf("Unable to create directory %s", outDirectory.c_str()).to_std());
+    throw std::runtime_error(scfa::STR_Printf("Could not create directory %s", outDirectory.c_str()).to_std());
   }
 
-  const std::wstring profilePattern = gpg::STR_Utf8ToWide((outDirectory + "*").c_str());
+  const std::wstring profilePattern = scfa::STR_Utf8ToWide((outDirectory + "*").c_str());
   WIN32_FIND_DATAW profileFindData{};
   const HANDLE profileFindHandle = ::FindFirstFileW(profilePattern.c_str(), &profileFindData);
   if (profileFindHandle == INVALID_HANDLE_VALUE) {
@@ -2047,9 +1814,9 @@ void moho::USER_GetSpecialFiles(
       continue;
     }
 
-    const std::string profileName = gpg::STR_WideToUtf8(profileFindData.cFileName).to_std();
+    const std::string profileName = scfa::STR_WideToUtf8(profileFindData.cFileName).to_std();
     const std::string filePattern = outDirectory + profileName + "\\*." + outExtension;
-    const std::wstring wideFilePattern = gpg::STR_Utf8ToWide(filePattern.c_str());
+    const std::wstring wideFilePattern = scfa::STR_Utf8ToWide(filePattern.c_str());
 
     WIN32_FIND_DATAW fileFindData{};
     const HANDLE fileFindHandle = ::FindFirstFileW(wideFilePattern.c_str(), &fileFindData);
@@ -2058,13 +1825,13 @@ void moho::USER_GetSpecialFiles(
     }
 
     do {
-      const std::string fileName = gpg::STR_WideToUtf8(fileFindData.cFileName).to_std();
+      const std::string fileName = scfa::STR_WideToUtf8(fileFindData.cFileName).to_std();
       SubscriptStringToStringVectorMap(outFilesByProfile, profileName.c_str()).push_back(fileName.c_str());
     } while (::FindNextFileW(fileFindHandle, &fileFindData) != FALSE);
 
     if (::GetLastError() != ERROR_NO_MORE_FILES) {
       ::FindClose(fileFindHandle);
-      throw std::runtime_error("Error finding files");
+      throw std::runtime_error("Failed while finding files");
     }
 
     ::FindClose(fileFindHandle);
@@ -2072,31 +1839,27 @@ void moho::USER_GetSpecialFiles(
 
   if (::GetLastError() != ERROR_NO_MORE_FILES) {
     ::FindClose(profileFindHandle);
-    throw std::runtime_error("Error finding prefs directories");
+    throw std::runtime_error("Failed while finding prefs directories");
   }
 
   ::FindClose(profileFindHandle);
 }
 
 /**
- * Address: 0x008C68A0 (FUN_008C68A0)
- * Mangled: ?OPTIONS_GetInt@Moho@@YAHVStrArg@gpg@@@Z
- *
- * What it does:
  * Reads one options value from `/lua/user/prefs.lua:GetOption` and returns it
  * as an integer lane.
  */
 std::int32_t moho::OPTIONS_GetInt(
-  const gpg::StrArg key
+  const scfa::StrArg key
 )
 {
-  // 0x008C68C1-0x008C6939: the option is resolved through the Lua helper, not
-  // read straight off the preference root - `GetOption` looks the key up
-  // inside the *current profile's* `options` table. A direct
-  // `IUserPrefs::GetInteger(key)` used to stand here, which searches the top
-  // level of `Game.prefs` where no option key exists at all, so every engine
-  // option read as 0 (and, in OPTIONS_GetString below, as "") for the whole
-  // session regardless of what the player had configured.
+  // The option is resolved through the Lua helper, not read straight off the
+  // preference root - `GetOption` looks the key up inside the *current
+  // profile's* `options` table. A direct `IUserPrefs::GetInteger(key)` used to
+  // stand here, which searches the top level of `Game.prefs` where no option
+  // key exists at all, so every engine option read as 0 (and, in
+  // OPTIONS_GetString below, as "") for the whole session regardless of what
+  // the player had configured.
   try {
     LuaPlus::LuaState* const state = USER_GetLuaState();
     LuaPlus::LuaObject prefsModule = SCR_Import(state, kUserPrefsModulePath);
@@ -2105,32 +1868,25 @@ std::int32_t moho::OPTIONS_GetInt(
     LuaPlus::LuaObject optionValue = getOptionFn(key);
     return optionValue.GetInteger();
   } catch (const std::exception& exception) {
-    gpg::Warnf(kUserPrefsGetOptionLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
+    scfa::Warnf(kUserPrefsGetOptionLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
     return 0;
   }
 }
 
 /**
- * Address: 0x008C6AB0 (FUN_008C6AB0)
- * Mangled:
- * ?OPTIONS_GetString@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@VStrArg@gpg@@@Z
- *
- * What it does:
  * Reads one options value from `/lua/user/prefs.lua:GetOption` and returns it
  * as an owned `fa::string`.
  */
 fa::string moho::OPTIONS_GetString(
-  const gpg::StrArg key
+  const scfa::StrArg key
 )
 {
-  // 0x008C6AD9-0x008C6B72: same `/lua/user/prefs.lua:GetOption` bridge as
-  // OPTIONS_GetInt above; the binary takes `LuaObject::GetString()` and builds
-  // the result with an inlined strlen. Reading the preference root directly
-  // instead (what used to be here) never finds an option key, so
-  // `primary_adapter` came back empty and `CScApp` could not tell windowed
-  // mode from a resolution triple - it fell through to the two-head branch
-  // and built the render head at the default size no matter what the player
-  // had chosen.
+  // Same `/lua/user/prefs.lua:GetOption` bridge as OPTIONS_GetInt above.
+  // Reading the preference root directly instead (what used to be here) never
+  // finds an option key, so `primary_adapter` came back empty and `CScApp`
+  // could not tell windowed mode from a resolution triple - it fell through to
+  // the two-head branch and built the render head at the default size no matter
+  // what the player had chosen.
   try {
     LuaPlus::LuaState* const state = USER_GetLuaState();
     LuaPlus::LuaObject prefsModule = SCR_Import(state, kUserPrefsModulePath);
@@ -2144,7 +1900,7 @@ fa::string moho::OPTIONS_GetString(
     result.assign_owned(optionText != nullptr ? optionText : "");
     return result;
   } catch (const std::exception& exception) {
-    gpg::Warnf(kUserPrefsGetOptionLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
+    scfa::Warnf(kUserPrefsGetOptionLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
     fa::string fallback;
     fallback.assign_owned("");
     return fallback;
@@ -2152,15 +1908,11 @@ fa::string moho::OPTIONS_GetString(
 }
 
 /**
- * Address: 0x008C6BF0 (FUN_008C6BF0)
- * Mangled: ?OPTIONS_GetBool@Moho@@YA_NVStrArg@gpg@@@Z
- *
- * What it does:
  * Invokes `/lua/user/prefs.lua:GetOption(key)` and returns the value as one
  * boolean lane; on Lua bridge failure logs a warning and returns `false`.
  */
 bool moho::OPTIONS_GetBool(
-  const gpg::StrArg key
+  const scfa::StrArg key
 )
 {
   try {
@@ -2171,16 +1923,12 @@ bool moho::OPTIONS_GetBool(
     LuaPlus::LuaObject optionValue = getOptionFn(key);
     return optionValue.GetBoolean();
   } catch (const std::exception& exception) {
-    gpg::Warnf(kUserPrefsGetOptionLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
+    scfa::Warnf(kUserPrefsGetOptionLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
     return false;
   }
 }
 
 /**
- * Address: 0x008C6CF0 (FUN_008C6CF0)
- * Mangled: ?OPTIONS_Apply@Moho@@YAXXZ
- *
- * What it does:
  * Invokes `/lua/options/optionslogic.lua:Apply(true)` and discards the return
  * object. Lua bridge failures are logged without aborting startup flow.
  */
@@ -2191,9 +1939,9 @@ void moho::OPTIONS_Apply()
     LuaPlus::LuaObject optionsModule = SCR_Import(state, kOptionsLogicModulePath);
     LuaPlus::LuaObject applyFnObject = optionsModule[kApplyMethodName];
     LuaPlus::LuaFunction<LuaPlus::LuaObject> applyFn(applyFnObject);
-    // 0x008C6D76 `call LuaPlus__LuaFunction__Call_True_Obj`: the single
-    // argument is the boolean `true` - Apply's `startup` flag. Calling it with
-    // no arguments (what used to be here) made `startup` false, and
+    // `call LuaPlus__LuaFunction__Call_True_Obj`: the single argument is the
+    // boolean `true` - Apply's `startup` flag. Calling it with no arguments
+    // (what used to be here) made `startup` false, and
     // `/lua/options/options.lua`'s primary_adapter handler is written as
     //
     //     set = function(key, value, startup)
@@ -2207,20 +1955,16 @@ void moho::OPTIONS_Apply()
     LuaPlus::LuaObject callResult = applyFn(true);
     (void)callResult;
   } catch (const std::exception& exception) {
-    gpg::Warnf(kOptionsApplyLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
+    scfa::Warnf(kOptionsApplyLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
   }
 }
 
 /**
- * Address: 0x008C6DC0 (FUN_008C6DC0)
- * Mangled: ?OPTIONS_SetCustomData@Moho@@YAXVStrArg@gpg@@ABVLuaObject@LuaPlus@@1@Z
- *
- * What it does:
  * Invokes `/lua/options/optionslogic.lua:SetCustomData` for one option key
  * using `(customData, defaultValue)` Lua object lanes.
  */
 void moho::OPTIONS_SetCustomData(
-  const gpg::StrArg key,
+  const scfa::StrArg key,
   const LuaPlus::LuaObject& customData,
   const LuaPlus::LuaObject& defaultValue
 )
@@ -2233,16 +1977,11 @@ void moho::OPTIONS_SetCustomData(
     LuaPlus::LuaObject callResult = setCustomDataFn(key, customData, defaultValue);
     (void)callResult;
   } catch (const std::exception& exception) {
-    gpg::Warnf(kOptionsSetCustomDataLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
+    scfa::Warnf(kOptionsSetCustomDataLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
   }
 }
 
 /**
- * Address: 0x008C7040 (FUN_008C7040)
- * Mangled:
- * ?OPTIONS_GetCurrentProfileName@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ
- *
- * What it does:
  * Invokes `/lua/user/prefs.lua:GetCurrentProfile()` and returns the profile
  * `Name` field.
  */
@@ -2262,21 +2001,18 @@ fa::string moho::OPTIONS_GetCurrentProfileName()
     const char* const profileNameText = profileNameObject.GetString();
     profileName.assign_owned(profileNameText != nullptr ? profileNameText : "");
   } catch (const std::exception& exception) {
-    gpg::Warnf(kUserPrefsLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
+    scfa::Warnf(kUserPrefsLuaRunErrorPrefix, exception.what() != nullptr ? exception.what() : "");
   }
 
   return profileName;
 }
 
 /**
- * Address: 0x008CE2A0 (FUN_008CE2A0, func_StartCommandLineSession)
- *
- * What it does:
  * Imports `/lua/SinglePlayerLaunch.lua` and invokes
  * `StartCommandLineSession(mapName, isPerfTest)`.
  */
 bool moho::StartCommandLineSession(
-  const gpg::StrArg mapName,
+  const scfa::StrArg mapName,
   const bool isPerfTest
 )
 {
@@ -2302,13 +2038,13 @@ bool moho::StartCommandLineSession(
     startCommandLineSession(effectiveMapName, isPerfTest);
     return true;
   } catch (const std::exception& exception) {
-    const fa::string message = gpg::STR_Printf(
-      "Unable to launch %s:\n%s", effectiveMapName, exception.what() != nullptr ? exception.what() : ""
+    const fa::string message = scfa::STR_Printf(
+      "Could not launch %s:\n%s", effectiveMapName, exception.what() != nullptr ? exception.what() : ""
     );
     WIN_OkBox("Ack!", message.c_str());
     return false;
   } catch (...) {
-    const fa::string message = gpg::STR_Printf("Unable to launch %s:\nunknown error", effectiveMapName);
+    const fa::string message = scfa::STR_Printf("Unable to launch %s:\nunknown error", effectiveMapName);
     WIN_OkBox("Ack!", message.c_str());
     return false;
   }

@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issues #256, #407): platform::window (src/platform/Window.h) on SDL3, for every
-// platform. Windows are SDL windows; their events become platform::window events. What one system
-// alone needs is behind platform/sdl/WindowSdlPlatform.h.
+// Added in our engine implementation (issues #256, #407): platform::window (src/platform/Window.h)
+// on SDL3, for every platform. Windows are SDL windows; their events become platform::window
+// events. What one system alone needs is behind platform/sdl/WindowSdlPlatform.h.
 
 #include "platform/Window.h"
 
@@ -19,9 +19,10 @@
 
 #include <Windows.h>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "platform/sdl/MouseButtonState.h"
 #include "platform/sdl/TestInput.h"
+#include "platform/sdl/TouchSdl.h"
 #include "platform/sdl/WindowSdlPlatform.h"
 
 namespace
@@ -43,6 +44,7 @@ namespace
     float anchorY = 0.0f;
     float deltaX = 0.0f;
     float deltaY = 0.0f;
+    bool finger = false; // a finger's motion (the touch host), with SDL's own mode off: no mouse to hold
   } gRelativeMouse;
 
   [[nodiscard]] SDL_Window* AsWindow(
@@ -50,6 +52,13 @@ namespace
   )
   {
     return static_cast<SDL_Window*>(handle);
+  }
+
+  // Where the player types on a keyboard on the screen (a phone's), starting text input shows it:
+  // there typed text waits for an edit box (SetTyping). Elsewhere every window takes it from the start.
+  [[nodiscard]] bool TypesOnScreenKeyboard()
+  {
+    return SDL_HasScreenKeyboardSupport();
   }
 
   // --- Keys: SDL's key codes (the layout's) to Windows virtual-key codes ----------------------
@@ -297,6 +306,24 @@ namespace
     return false;
   }
 
+  // The virtual keys of the mouse buttons, by the engine's button numbers (platform::window::MouseButton).
+  constexpr int kButtonKeys[] = {0, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
+
+  // Where the system half takes SDL's own mouse from the fingers (WindowSdlPlatform.h's OnInit), the
+  // touch host (src/platform/sdl/TouchSdl.h) and its layer make them the mouse or the touch scheme
+  // Griff. While a finger moved the pointer last, GetMousePosition reports none, so the edge scroll
+  // doesn't follow where a finger lifted.
+  bool gTranslateTouch = false;
+  bool gFingerPointer = false;
+
+  // Where the fingers last put the pointer (QueueFingerMove), in the window's pixels.
+  struct FingerPointer
+  {
+    SDL_Window* window = nullptr;
+    float x = 0.0f;
+    float y = 0.0f;
+  } gFinger;
+
   [[nodiscard]] bool Translate(
     const SDL_Event& source,
     platform::window::Event& out
@@ -376,6 +403,7 @@ namespace
       return true;
     case SDL_EVENT_MOUSE_MOTION: {
       SDL_Window* const window = SDL_GetWindowFromID(source.motion.windowID);
+      gFingerPointer = false;
       out.type = EventType::MouseMove;
       out.window = window;
       ToPixels(window, source.motion.x, source.motion.y, out.x, out.y);
@@ -412,9 +440,6 @@ namespace
         break;
       case SDL_BUTTON_X1:
       case SDL_BUTTON_X2: {
-        // FAF's patch to the retail viewport's window procedure (FA-Binary-Patches
-        // OnWindowMessage, at 0x00430C0E) hands the side buttons on as presses of VK_XBUTTON1 and
-        // VK_XBUTTON2, so key bindings can name them.
         const int virtualKey = source.button.button == SDL_BUTTON_X1 ? VK_XBUTTON1 : VK_XBUTTON2;
         system::OnKey(virtualKey, down);
         out.type = down ? EventType::KeyDown : EventType::KeyUp;
@@ -439,7 +464,6 @@ namespace
         )
       );
       out.modifiers = ModifiersOf(SDL_GetModState());
-      static constexpr int kButtonKeys[] = {0, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
       system::OnKey(kButtonKeys[button], down);
       return true;
     }
@@ -516,14 +540,24 @@ namespace
     }
   }
 
+  [[nodiscard]] bool PopQueued(
+    platform::window::Event& event
+  )
+  {
+    if (gQueued.empty()) {
+      return false;
+    }
+    event = gQueued.front();
+    gQueued.pop_front();
+    return true;
+  }
+
   // The next event for the engine, before the filter sees it.
   [[nodiscard]] bool NextEvent(
     platform::window::Event& event
   )
   {
-    if (!gQueued.empty()) {
-      event = gQueued.front();
-      gQueued.pop_front();
+    if (PopQueued(event)) {
       return true;
     }
     SDL_Event source{};
@@ -531,11 +565,15 @@ namespace
       if (gToolEventHook != nullptr && gToolEventHook(&source)) {
         continue;
       }
+      if (gTranslateTouch && platform::window::touch::OnEvent(&source)) {
+        if (PopQueued(event)) {
+          return true;
+        }
+        continue;
+      }
       if (source.type == SDL_EVENT_TEXT_INPUT) {
         QueueText(source.text);
-        if (!gQueued.empty()) {
-          event = gQueued.front();
-          gQueued.pop_front();
+        if (PopQueued(event)) {
           return true;
         }
         continue;
@@ -544,7 +582,7 @@ namespace
         return true;
       }
     }
-    return false;
+    return PopQueued(event);
   }
 } // namespace
 
@@ -562,6 +600,54 @@ namespace platform::window::sdl
   )
   {
     gQueued.push_back(event);
+  }
+
+  bool TouchHosted()
+  {
+    return gTranslateTouch;
+  }
+
+  void QueueFingerMove(
+    SDL_Window* const window,
+    const int x,
+    const int y,
+    const std::uint32_t buttonsDown,
+    const std::uint32_t modifiers
+  )
+  {
+    gFingerPointer = true;
+    Event event{};
+    event.type = EventType::MouseMove;
+    event.window = window;
+    event.buttonsDown = buttonsDown;
+    event.modifiers = modifiers;
+    const float density = window != nullptr ? SDL_GetWindowPixelDensity(window) : 1.0f;
+    const float scale = density > 0.0f ? density : 1.0f;
+    if (gRelativeMouse.finger && gRelativeMouse.window == window) {
+      // The engine drags the camera by the motion (SetRelativeMouseMode); hit testing stays on the dragged control,
+      // as for a mouse (Translate).
+      gRelativeMouse.deltaX += static_cast<float>(x) - gFinger.x;
+      gRelativeMouse.deltaY += static_cast<float>(y) - gFinger.y;
+      gFinger = {window, static_cast<float>(x), static_cast<float>(y)};
+      event.x = static_cast<int>(std::lround(gRelativeMouse.anchorX * scale));
+      event.y = static_cast<int>(std::lround(gRelativeMouse.anchorY * scale));
+      gQueued.push_back(event);
+      return;
+    }
+    gFinger = {window, static_cast<float>(x), static_cast<float>(y)};
+    event.x = x;
+    event.y = y;
+    gQueued.push_back(event);
+    // The cursor's screen position, as a mouse's motion sets it (Translate), in window units.
+    int windowX = 0;
+    int windowY = 0;
+    if (window != nullptr) {
+      (void)SDL_GetWindowPosition(window, &windowX, &windowY);
+    }
+    OnCursorMoved(
+      windowX + static_cast<int>(std::lround(static_cast<float>(x) / scale)),
+      windowY + static_cast<int>(std::lround(static_cast<float>(y) / scale))
+    );
   }
 
   bool CallCursorRequestHandler(
@@ -609,11 +695,11 @@ namespace platform::window
     // it isn't a request to quit.
     (void)SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
-      gpg::Warnf("Window system: %s", SDL_GetError());
+      scfa::Warnf("Window system: %s", SDL_GetError());
       return false;
     }
     gInitialized = true;
-    gpg::Logf(
+    scfa::Logf(
       "Window system: SDL %d.%d.%d on %s",
       SDL_MAJOR_VERSION,
       SDL_MINOR_VERSION,
@@ -621,6 +707,9 @@ namespace platform::window
       SDL_GetCurrentVideoDriver()
     );
     sdl::OnInit();
+    // No pointer hovers on a touch screen until a mouse moves.
+    gTranslateTouch = !SDL_GetHintBoolean(SDL_HINT_TOUCH_MOUSE_EVENTS, true);
+    gFingerPointer = gTranslateTouch;
     sdl::OnDisplaysChanged();
     return true;
   }
@@ -637,6 +726,7 @@ namespace platform::window
     }
     gWindows.clear();
     gQueued.clear();
+    gFinger = FingerPointer{};
     HideSplash();
     sdl::OnShutdown();
     SDL_Quit();
@@ -675,11 +765,13 @@ namespace platform::window
     SDL_Window* const window = SDL_CreateWindowWithProperties(properties);
     SDL_DestroyProperties(properties);
     if (window == nullptr) {
-      gpg::Warnf("Window system: can't create a window: %s", SDL_GetError());
+      scfa::Warnf("Window system: can't create a window: %s", SDL_GetError());
       return nullptr;
     }
     // Typed text for the chat, the console and the edit boxes, through the input method.
-    (void)SDL_StartTextInput(window);
+    if (!TypesOnScreenKeyboard()) {
+      (void)SDL_StartTextInput(window);
+    }
     gWindows.push_back(window);
     sdl::OnWindowCreated(window);
     if (x >= 0 && y >= 0) {
@@ -743,7 +835,9 @@ namespace platform::window
     if (window == nullptr) {
       return nullptr;
     }
-    (void)SDL_StartTextInput(window);
+    if (!TypesOnScreenKeyboard()) {
+      (void)SDL_StartTextInput(window);
+    }
     gWindows.push_back(window);
     sdl::OnWindowCreated(window);
     sdl::OnWindowRectChanged(window);
@@ -806,6 +900,10 @@ namespace platform::window
   )
   {
     if (!enabled) {
+      if (gRelativeMouse.finger) {
+        gRelativeMouse = {};
+        return true;
+      }
       if (gRelativeMouse.window != nullptr) {
         // SDL accepts a window-local warp in relative mode, including on Wayland.
         SDL_WarpMouseInWindow(gRelativeMouse.window, gRelativeMouse.anchorX, gRelativeMouse.anchorY);
@@ -818,6 +916,13 @@ namespace platform::window
     if (gRelativeMouse.window != nullptr) {
       return true;
     }
+    if (gFingerPointer && gFinger.window != nullptr) {
+      // A finger drags: no mouse to hold, the touch host hands on its motion (QueueFingerMove).
+      const float density = SDL_GetWindowPixelDensity(gFinger.window);
+      const float scale = density > 0.0f ? density : 1.0f;
+      gRelativeMouse = {gFinger.window, gFinger.x / scale, gFinger.y / scale, 0.0f, 0.0f, true};
+      return true;
+    }
     SDL_Window* const window = SDL_GetMouseFocus();
     if (window == nullptr || SDL_GetKeyboardFocus() != window) {
       return false;
@@ -826,7 +931,7 @@ namespace platform::window
     float y = 0.0f;
     (void)SDL_GetMouseState(&x, &y);
     if (!SDL_SetWindowRelativeMouseMode(window, true)) {
-      gpg::Warnf("Relative mouse mode: %s", SDL_GetError());
+      scfa::Warnf("Relative mouse mode: %s", SDL_GetError());
       return false;
     }
     gRelativeMouse = {window, x, y, 0.0f, 0.0f};
@@ -840,8 +945,9 @@ namespace platform::window
   {
     x = y = 0;
     if (
-      gRelativeMouse.window == nullptr || SDL_GetMouseFocus() != gRelativeMouse.window ||
-      SDL_GetKeyboardFocus() != gRelativeMouse.window
+      gRelativeMouse.window == nullptr ||
+      (!gRelativeMouse.finger &&
+       (SDL_GetMouseFocus() != gRelativeMouse.window || SDL_GetKeyboardFocus() != gRelativeMouse.window))
     ) {
       return false;
     }
@@ -859,7 +965,7 @@ namespace platform::window
   )
   {
     SDL_Window* const native = AsWindow(window);
-    if (native == nullptr || SDL_GetMouseFocus() != native || SDL_GetKeyboardFocus() != native) {
+    if (native == nullptr || gFingerPointer || SDL_GetMouseFocus() != native || SDL_GetKeyboardFocus() != native) {
       return false;
     }
     float mouseX = 0.0f;
@@ -1004,7 +1110,7 @@ namespace platform::window
     // as it is, so a refresh rate alone never costs the player a mode switch on every Alt+Tab.
     const bool ownMode = found && (mode.w != desktop->w || mode.h != desktop->h);
     if (width > 0 && height > 0 && !found) {
-      gpg::Warnf("display: no mode near %dx%d on the window's display (%s)", width, height, SDL_GetError());
+      scfa::Warnf("display: no mode near %dx%d on the window's display (%s)", width, height, SDL_GetError());
     }
 
     if (!ownMode) {
@@ -1012,7 +1118,7 @@ namespace platform::window
         (void)SDL_SetWindowFullscreen(sdlWindow, false);
         (void)SDL_SyncWindow(sdlWindow);
         sdl::OnWindowRectChanged(sdlWindow);
-        gpg::Logf(
+        scfa::Logf(
           "display: back to the desktop mode %dx%d",
           desktop != nullptr ? desktop->w : 0,
           desktop != nullptr ? desktop->h : 0
@@ -1022,13 +1128,13 @@ namespace platform::window
     }
 
     if (!SDL_SetWindowFullscreenMode(sdlWindow, &mode) || !SDL_SetWindowFullscreen(sdlWindow, true)) {
-      gpg::Warnf("display: switching to %dx%d failed (%s)", mode.w, mode.h, SDL_GetError());
+      scfa::Warnf("display: switching to %dx%d failed (%s)", mode.w, mode.h, SDL_GetError());
       return false;
     }
     (void)SDL_SyncWindow(sdlWindow);
     sdl::OnWindowRectChanged(sdlWindow);
     const bool holds = (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
-    gpg::Logf(
+    scfa::Logf(
       "display: %dx%d at %.0f Hz for %dx%d asked (desktop %dx%d)%s",
       mode.w,
       mode.h,
@@ -1199,7 +1305,7 @@ namespace platform::window
         pick.chosen = true;
         pick.path = fileList[0];
       } else if (fileList == nullptr) {
-        gpg::Warnf("Folder picker: %s", SDL_GetError());
+        scfa::Warnf("Folder picker: %s", SDL_GetError());
       }
       pick.done = true;
       pick.answered.notify_all();
@@ -1266,7 +1372,7 @@ namespace platform::window
       std::lock_guard<std::mutex> lock(gFolderPickAnswerMutex);
       if (gFolderPickAnswer.pending) {
         gFolderPickAnswer.pending = false;
-        gpg::Logf(
+        scfa::Logf(
           "Folder picker '%s' answered by the test script: %s",
           utf8Title != nullptr ? utf8Title : "",
           gFolderPickAnswer.chosen ? gFolderPickAnswer.path.c_str() : "cancel"
@@ -1295,8 +1401,7 @@ namespace platform::window
         SDL_Delay(10);
       }
     } else {
-      // The main thread opens it when it next reads events; this thread waits, as the binary's
-      // modal DirDialog held the thread that asked.
+      // The main thread opens it when it next reads events; this thread waits.
       if (!SDL_RunOnMainThread(&StartFolderPick, &pick, false)) {
         return false;
       }
@@ -1341,7 +1446,7 @@ namespace platform::window
     const char* const caption = utf8Caption != nullptr ? utf8Caption : "";
     const char* const text = utf8Text != nullptr ? utf8Text : "";
     if (test::IsActive()) {
-      gpg::Logf("Message box '%s' answered by the test script (%s): %s", caption, yesNo ? "No" : "OK", text);
+      scfa::Logf("Message box '%s' answered by the test script (%s): %s", caption, yesNo ? "No" : "OK", text);
       return false;
     }
     SDL_MessageBoxButtonData buttons[2]{};
@@ -1567,7 +1672,7 @@ namespace platform::window
     SDL_Window* const sdlWindow = AsWindow(window);
     // A null mode is SDL's borderless full screen at the desktop mode; it also gives back a mode of the game's own.
     if (!SDL_SetWindowFullscreenMode(sdlWindow, nullptr) || !SDL_SetWindowFullscreen(sdlWindow, true)) {
-      gpg::Warnf("display: borderless full screen refused (%s)", SDL_GetError());
+      scfa::Warnf("display: borderless full screen refused (%s)", SDL_GetError());
       return false;
     }
     (void)SDL_SyncWindow(sdlWindow);
@@ -1576,7 +1681,7 @@ namespace platform::window
     int pixelWidth = 0;
     int pixelHeight = 0;
     (void)SDL_GetWindowSizeInPixels(sdlWindow, &pixelWidth, &pixelHeight);
-    gpg::Logf(
+    scfa::Logf(
       "display: borderless full screen on display %d, %dx%d%s",
       NumberOfDisplay(SDL_GetDisplayForWindow(sdlWindow)),
       pixelWidth,
@@ -1669,6 +1774,32 @@ namespace platform::window
       sdl::PixelsToWindowUnits(sdlWindow, height)
     };
     (void)SDL_SetTextInputArea(sdlWindow, &area, 0);
-    (void)SDL_StartTextInput(AsWindow(window));
+    if (!TypesOnScreenKeyboard()) {
+      (void)SDL_StartTextInput(sdlWindow);
+    }
+  }
+
+  void SetTyping(
+    const Handle window,
+    const bool typing,
+    const bool picked
+  )
+  {
+    if (!gInitialized || window == nullptr || !TypesOnScreenKeyboard()) {
+      return;
+    }
+    SDL_Window* const sdlWindow = AsWindow(window);
+    if (!typing) {
+      if (SDL_TextInputActive(sdlWindow)) {
+        (void)SDL_StopTextInput(sdlWindow);
+      }
+    } else if (picked) {
+      (void)SDL_StartTextInput(sdlWindow);
+    } else if (!SDL_TextInputActive(sdlWindow)) {
+      // SDL shows the keyboard on the screen when text input starts, unless told otherwise.
+      (void)SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
+      (void)SDL_StartTextInput(sdlWindow);
+      (void)SDL_ResetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD);
+    }
   }
 } // namespace platform::window

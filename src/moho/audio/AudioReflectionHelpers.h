@@ -2,13 +2,13 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho::audio_reflection
 {
-  [[nodiscard]] gpg::RType* ResolveISoundManagerType();
-  [[nodiscard]] gpg::RType* ResolveCScriptEventType();
+  [[nodiscard]] scfa::RType* ResolveISoundManagerType();
+  [[nodiscard]] scfa::RType* ResolveCScriptEventType();
 
-  void AddBase(gpg::RType* ownerType, gpg::RType* baseType);
+  void AddBase(scfa::RType* ownerType, scfa::RType* baseType);
 
 } // namespace moho::audio_reflection

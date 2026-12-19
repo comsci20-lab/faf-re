@@ -58,10 +58,6 @@ namespace scfa::editor
     std::map<std::string, std::map<std::string, double>> edits;
     /** derived unit id -> what it is made from */
     std::map<std::string, ModDerived> derived;
-    /**
-     * The binary files the project wrote (icons), relative to its folder: they can't carry the generated mark, so this
-     * list says they are the project's to write over.
-     */
     std::set<std::string> files;
 
     [[nodiscard]] bool Empty() const noexcept
@@ -141,8 +137,7 @@ namespace scfa::editor
    */
   /**
    * Projectile changes (Studio's fxedit.lua) sit in `edits` under the projectile's blueprint id,
-   * `/projectiles/<name>/<name>_proj.bp`: ModProjectileId tells them from unit ids; each is written as
-   * `projectiles/<name>/<name>_proj.bp` (ModProjectileFile), a merge of the game's (ModMergeProjectile).
+   * `/projectiles/<name>/<name>_proj.bp`: ModProjectileId tells them from unit ids.
    */
   [[nodiscard]] bool ModProjectileId(const std::string& id);
   [[nodiscard]] std::string ModProjectileFile(const std::string& id);
@@ -190,8 +185,7 @@ namespace scfa::editor
 
   /**
    * Writes the project into `folder`: mod_info.lua, editor_project.json (+ .bak of the one before), the merge
-   * blueprints. A file that doesn't compile, or one the project didn't write (no mark), is left alone and named in
-   * the report. Merge blueprints of units without changes any more are removed if the project wrote them.
+   * blueprints.
    */
   ModWriteReport WriteModProject(
     const std::filesystem::path& folder,
@@ -230,10 +224,8 @@ namespace scfa::editor
     std::string text;
   };
   /**
-   * The open project's checks (FAF Studio's modcheck): its name and uid, mod_info.lua on disk, unit ids, units the
-   * game doesn't have, derived units' bases and ids, weapon changes whose label the unit doesn't have, keys that aren't
-   * blueprint paths, values that break a unit (no health, nothing to build it), derived units without a name or an
-   * icon, and changes not written yet.
+   * The open project's checks (FAF Studio's modcheck): its name and uid, mod_info.lua on disk, unit ids, units the game
+   * doesn't have, derived units' bases and ids, weapon changes whose label the unit doesn't have.
    */
   [[nodiscard]] std::vector<ModIssue> CheckModProject(const ModProject& project, const ModCheckFacts& facts);
 

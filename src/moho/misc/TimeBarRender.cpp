@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11): TIME_RenderTimeBars, the time-bar
-// panel drawn with the render device's font and batcher, moved unchanged out of TimeBar.cpp,
-// which keeps the time-bar sections and events the simulation records.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11):
+// TIME_RenderTimeBars, the time-bar panel drawn with the render device's font and batcher,
+// moved unchanged out of TimeBar.cpp, which keeps the time-bar sections and events the
+// simulation records.
 #include "legacy/containers/Map.h"
 #include "moho/misc/TimeBar.h"
 
@@ -19,18 +20,18 @@
 #include <vector>
 
 #include <memory>
-#include "gpg/core/containers/String.h"
-#include "gpg/core/time/Timer.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "legacy/containers/Vector.h"
 #include "moho/math/Vector3f.h"
 #include "moho/render/d3d/CD3DFont.h"
 #include "moho/render/d3d/CD3DPrimBatcher.h"
 
-// Engine addition: helpers shared with the file these functions came from.
+// Added in our engine implementation: helpers shared with the file these
+// functions came from.
 namespace moho
 {
-  // Address: 0x00F57E5C (ren_FrameTimeSeconds)
   extern float ren_FrameTimeSeconds;
 
   namespace
@@ -51,7 +52,7 @@ namespace moho
         if (!rhs) {
           return false;
         }
-        return gpg::STR_CompareNoCase(lhs, rhs) < 0;
+        return scfa::STR_CompareNoCase(lhs, rhs) < 0;
       }
     };
 
@@ -68,10 +69,7 @@ namespace moho
       float mRowY;
     };
     /**
-     * One row per distinct event name, ordered case-insensitively. Node 0x18
-     * with colour/nil at `+0x14`/`+0x15` and the `(name*, layout)` pair at
-     * `node+0x0C`, which is the ordinary 4-aligned shape for an 0x0C
-     * `pair<const char*, TimeBarTrackLayout>`.
+     * One row per distinct event name, ordered case-insensitively.
      */
     using TimeBarTrackMap = fa::map<const char*, TimeBarTrackLayout, CaseInsensitiveCStringLess>;
 
@@ -93,7 +91,7 @@ namespace moho
 
         const TimeBarTrackMap::iterator insertPos = outTracks.lower_bound(eventView.mRecord->mName);
         const bool alreadyPresent = insertPos != outTracks.end() && insertPos->first != nullptr &&
-          gpg::STR_CompareNoCase(insertPos->first, eventView.mRecord->mName) == 0;
+          scfa::STR_CompareNoCase(insertPos->first, eventView.mRecord->mName) == 0;
 
         if (!alreadyPresent) {
           (void)outTracks.insert(
@@ -214,7 +212,7 @@ namespace moho
     constexpr float kMinWindowSeconds = 0.000001f;
     [[nodiscard]] std::int64_t QueryCurrentCycles()
     {
-      const gpg::time::Timer& timer = gpg::time::GetSystemTimer();
+      const scfa::time::Timer& timer = scfa::time::GetSystemTimer();
       return timer.ElapsedCycles();
     }
   } // namespace
@@ -223,12 +221,6 @@ namespace moho
 namespace moho
 {
   /**
-   * Address: 0x004E83A0 (FUN_004E83A0)
-   * Mangled: ?TIME_RenderTimeBars@Moho@@YAXPAVCD3DPrimBatcher@1@MMMMM@Z
-   *
-   * Moho::CD3DPrimBatcher *,float,float,float,float
-   *
-   * What it does:
    * Renders the time-bar panel background, labels, and clipped event timeline segments.
    */
   void TIME_RenderTimeBars(
@@ -279,7 +271,7 @@ namespace moho
 
     const std::int64_t nowCycles = QueryCurrentCycles();
     const float windowSeconds = std::max(ren_FrameTimeSeconds, kMinWindowSeconds);
-    const std::int64_t windowCycles = std::max<std::int64_t>(1, gpg::time::SecondsToCycles(windowSeconds));
+    const std::int64_t windowCycles = std::max<std::int64_t>(1, scfa::time::SecondsToCycles(windowSeconds));
     const float timelineLeft = left + maxLabelWidth;
     const float timelineRight = right;
     const float timelineRightClamp = timelineRight - 1.0f;
@@ -312,8 +304,7 @@ namespace moho
       DrawPanelLine(*primBatcher, startX, rowY, endX, rowY, eventView.mRecord->mColorTag);
     }
 
-    // `tracks` goes out of scope here. `~map()` is what the binary runs at
-    // this point too, and MSVC emits it; naming it would be a second call.
+    // `tracks` goes out of scope here.
   }
 
 } // namespace moho

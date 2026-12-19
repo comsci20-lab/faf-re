@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP5/WP6): the launcher's Replays and Mods pages, engine side. Replays on this
-// computer (the game's own replay folder, FAF's client's, and the launcher's downloads) and what their heads say,
-// FAF's replays readied to play, and searches and downloads in FAF's replay and mod vaults on threads of their own,
-// which the pages ask after each frame (FafLibrary_Job). Nothing here runs until the launcher's Lua calls it.
+// Added in our engine implementation (in-game launcher plan, WP5/WP6): the launcher's Replays and Mods pages, engine
+// side. Replays on this computer (the game's own replay folder, FAF's client's, and the launcher's downloads) and what
+// their heads say, FAF's replays readied to play, and searches and downloads in FAF's replay and mod vaults on threads
+// of their own, which the pages ask after each frame (FafLibrary_Job). Nothing here runs until the launcher's Lua calls
+// it.
 
 #include <algorithm>
 #include "platform/EnvNames.h"
@@ -29,13 +30,15 @@
 #include <thread>
 #include <vector>
 
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/app/LauncherPaths.h"
+#include "moho/app/MapGenerator.h"
 #include "moho/app/OnlineLauncher.h"
-#include "moho/app/ResumableDownload.h"
-#include "moho/app/UpdateRules.h"
+#include "update/FafGameFiles.h"
+#include "update/ResumableDownload.h"
+#include "update/UpdateRules.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -45,6 +48,7 @@
 #include "online/Zip.h"
 #include "platform/Http.h"
 #include "platform/PlatformDefines.h"
+#include "platform/Process.h"
 
 namespace
 {
@@ -54,7 +58,7 @@ namespace
     const std::string& line
   )
   {
-    gpg::Logf("LIBRARY: %s", line.c_str());
+    scfa::Logf("LIBRARY: %s", line.c_str());
   }
 
   std::string Lower(
@@ -78,7 +82,7 @@ namespace
 
   std::string UserAgent()
   {
-    return std::string("scfa-re-client/") + gpg::diag::BuildVersion();
+    return std::string("scfa-re-client/") + scfa::diag::BuildVersion();
   }
 
   std::filesystem::path DownloadsFolder()
@@ -127,13 +131,13 @@ namespace
       std::ofstream out(part, std::ios::binary | std::ios::trunc);
       out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
       if (!out) {
-        return std::unexpected("can't write " + moho::PathToUtf8(part));
+        return std::unexpected("unwritable: " + moho::PathToUtf8(part));
       }
     }
     std::filesystem::rename(part, path, error);
     if (error) {
       std::filesystem::remove(part, error);
-      return std::unexpected("can't write " + moho::PathToUtf8(path));
+      return std::unexpected("unwritable: " + moho::PathToUtf8(path));
     }
     return {};
   }
@@ -248,6 +252,7 @@ namespace
     bool mounted = false; ///< a mod's folder is in the game's file system
     std::string name;     ///< a download's name for the player (the map's or mod's, the replay's game)
     std::string waitWhy;  ///< a download waiting for the network: why, and when it goes again
+    std::string step;     ///< a generated map's job: "java", "generator" (their downloads) or "making"
     std::chrono::steady_clock::time_point waitUntil;
     VaultPage page;
     std::vector<VaultReplay> replays;
@@ -327,9 +332,8 @@ namespace
   }
 
   /**
-   * A job's download of `call` into `body`. It goes through a part file in the launcher's data folder that survives
-   * the network (ResumableDownload.h): a dropped connection or a failed name lookup goes on from where it stopped, also
-   * in a later job for the same link once this one gave up.
+   * A job's download of `call` into `body`. It goes through a part file in the launcher's data folder that survives the
+   * network (ResumableDownload.h): a dropped connection or a failed name lookup goes on from where it stopped.
    */
   std::expected<void, std::string> JobDownload(
     Job& job,
@@ -544,8 +548,7 @@ namespace
 
   /**
    * table FafLibrary_LocalReplays(): the replays on this computer, each {path, file, source, size, time}: the game's
-   * own replay folder and its profiles' (source "game"), FAF's client's (FafDataFolders, "faf"), and what the
-   * launcher downloaded ("downloads").
+   * own replay folder and its profiles' (source "game"), FAF's client's (FafDataFolders, "faf").
    */
   int LocalReplaysBody(
     lua_State* const L
@@ -587,8 +590,7 @@ namespace
 
   /**
    * table|nil, why = FafLibrary_ReplayInfo(path): what a replay's head says: kind ("faf" or "game"), title, map (its
-   * folder), featuredMod, uid, launchedAt and gameEnd (seconds since 1970), complete, version, mods (names), and
-   * players, each {name, team} (team 0 when the file doesn't say).
+   * folder), featuredMod, uid, launchedAt and gameEnd (seconds since 1970), complete, version, mods (names).
    */
   int ReplayInfoBody(
     lua_State* const L
@@ -680,35 +682,9 @@ namespace
     lua_State* const L
   )
   {
-    const std::filesystem::path path = moho::PathFromUtf8(lua_isstring(L, 1) ? lua_tostring(L, 1) : "");
-    if (Lower(moho::PathToUtf8(path.extension())) != ".fafreplay") {
-      lua_pushboolean(L, 1);
-      lua_pushstring(L, moho::PathToUtf8(path).c_str());
-      return 2;
-    }
-    std::error_code error;
-    const auto size = std::filesystem::file_size(path, error);
-    if (error || size > 512u * 1024u * 1024u) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, ("can't read " + moho::PathToUtf8(path.filename())).c_str());
-      return 2;
-    }
-    const auto file = DecodeFafReplay(ReadFile(path, static_cast<std::size_t>(size)));
-    if (!file) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, file.error().c_str());
-      return 2;
-    }
-    const std::filesystem::path play =
-      DownloadsFolder() / "play" / moho::PathFromUtf8(moho::PathToUtf8(path.stem()) + ".SCFAReplay");
-    if (const auto written = WriteWhole(play, file->stream); !written) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, written.error().c_str());
-      return 2;
-    }
-    LogLine("ready to play " + moho::PathToUtf8(path.filename()) + " as " + moho::PathToUtf8(play));
-    lua_pushboolean(L, 1);
-    lua_pushstring(L, moho::PathToUtf8(play).c_str());
+    const auto play = moho::LIBRARY_PlayableReplay(lua_isstring(L, 1) ? lua_tostring(L, 1) : "");
+    lua_pushboolean(L, play ? 1 : 0);
+    lua_pushstring(L, play ? play->c_str() : play.error().c_str());
     return 2;
   }
 
@@ -773,10 +749,7 @@ namespace
 
   /**
    * id = FafLibrary_SearchReplays{player=, exact=, map=, mapAuthor=, title=, host=, id=, mod=, leaderboard=, faction=,
-   * victory=, rated=, rankedMap=, minRating=, maxRating=, minMinutes=, maxMinutes=, minReview=, mapMinPlayers=,
-   * mapMaxPlayers=, days=, after=, before=, sort=, page=, pageSize=}. `exact` false: the player is part of a name,
-   * looked up among FAF's players first (up to 100) and their games searched. `days`: games of the last that many
-   * days (unless `after` is given). A finished job's message says which names a part matched.
+   * victory=, rated=, rankedMap=, minRating=, maxRating=, minMinutes=, maxMinutes=, minReview=, mapMinPlayers=.
    */
   int SearchReplaysBody(
     lua_State* const L
@@ -933,8 +906,7 @@ namespace
 
   /**
    * The vault folder FAF's game files use (maps, mods): `custom_vault_path` in FAF's fa_path.lua beside the bin folder
-   * the game runs from, as its init file reads it; else the folder the game's replay folder is in (Documents\My
-   * Games\Gas Powered Games\Supreme Commander Forged Alliance).
+   * the game runs from, as its init file reads it; else the folder the game's replay folder is in.
    */
   std::filesystem::path VaultFolder()
   {
@@ -990,9 +962,7 @@ namespace
 
   /**
    * id = FafLibrary_News{page=, categories=}: one page of FAF's news posts (the website's WordPress API, with their
-   * authors, categories and pictures), as the job's data; with categories (the site's category ids, "23,245"), only
-   * posts in one of them. FafLibrary_News{list="categories"}: the site's categories (id, name, slug, count) instead.
-   * No sign-in needed.
+   * authors, categories and pictures), as the job's data; with categories (the site's category ids, "23,245").
    */
   int NewsBody(
     lua_State* const L
@@ -1168,8 +1138,7 @@ namespace
 
   /**
    * id, why = FafLibrary_SaveReview{kind=, subject=, review=, player=, score=, text=}: the player's review of a map,
-   * mod or game ("map", "mod", "game"): a new one on version or game `subject` by `player` (their FAF id), or review
-   * `review` changed. Score 1 to 5, text at most 2000 bytes.
+   * mod or game ("map", "mod", "game"): a new one on version or game `subject` by `player` (their FAF id).
    */
   int SaveReviewBody(
     lua_State* const L
@@ -1252,9 +1221,8 @@ namespace
   // Built here from those values only.
 
   /**
-   * id, why = FafLibrary_Report{reporter=, player=, text=, game=, time=}: a report on FAF player `player` by
-   * `reporter` (both FAF ids); text 10 to 4000 bytes; game (a replay id) optional, and then time ("12:30", the
-   * incident's time in the game) is needed.
+   * id, why = FafLibrary_Report{reporter=, player=, text=, game=, time=}: a report on FAF player `player` by `reporter`
+   * (both FAF ids); text 10 to 4000 bytes; game (a replay id) optional.
    */
   int ReportBody(
     lua_State* const L
@@ -1380,9 +1348,8 @@ namespace
   }
 
   /**
-   * id = FafLibrary_Events(): FAF's community events catalogue (the FAF Rust client's published calendar.json:
-   * events = {{id, title, summary, category, origin, host, startsAt, endsAt, allDay, recurrence, recursUntil, links}},
-   * submitUrl), as the job's data. SCFA_EVENTS_CATALOGUE_URL replaces the address, as in that client.
+   * id = FafLibrary_Events(): FAF's community events catalogue (the FAF Rust client's published calendar.json: events =
+   * {{id, title, summary, category, origin, host, startsAt, endsAt, allDay, recurrence, recursUntil, links}},.
    */
   int EventsBody(
     lua_State* const L
@@ -1431,9 +1398,8 @@ namespace
   }
 
   /**
-   * The mod archive's files written into `modsFolder/<its one top folder>`, replacing what an older version left
-   * there; the folder's name, or why not: not exactly one top folder, a path that would leave it, no mod_info.lua, or
-   * another uid than `uid` (when given).
+   * The mod archive's files written into `modsFolder/<its one top folder>`, replacing what an older version left there;
+   * the folder's name, or why not: not exactly one top folder, a path that would leave it, no mod_info.lua.
    */
   std::expected<std::string, std::string> InstallModZip(
     const std::string& zip,
@@ -1497,7 +1463,7 @@ namespace
       out.write(entry.data.data(), static_cast<std::streamsize>(entry.data.size()));
       if (!out) {
         std::filesystem::remove_all(part, error);
-        return std::unexpected("can't write " + moho::PathToUtf8(file));
+        return std::unexpected("unwritable: " + moho::PathToUtf8(file));
       }
     }
     const std::filesystem::path target = modsFolder / moho::PathFromUtf8(root);
@@ -1505,7 +1471,7 @@ namespace
     std::filesystem::rename(part, target, error);
     if (error) {
       std::filesystem::remove_all(part, error);
-      return std::unexpected("can't write " + moho::PathToUtf8(target));
+      return std::unexpected("unwritable: " + moho::PathToUtf8(target));
     }
     return root;
   }
@@ -1549,9 +1515,8 @@ namespace
   }
 
   /**
-   * FAF's userInit.lua keeps every DiskGetFileInfo answer for the session, "no such file" included, so a folder mounted
-   * or removed later would keep its old answer. The engine's hook on that file (scfa/lua/userInit.lua) keeps the
-   * same cache with DiskForgetFileInfo() to empty it; called after every mount change made here.
+   * The engine's hook on that file (scfa/lua/userInit.lua) keeps the same cache with DiskForgetFileInfo() to empty it;
+   * called after every mount change made here.
    */
   void ForgetFileInfo(
     lua_State* const L
@@ -1592,7 +1557,7 @@ namespace
     std::filesystem::remove_all(path, error);
     if (error) {
       lua_pushboolean(L, 0);
-      lua_pushstring(L, ("can't delete " + moho::PathToUtf8(path) + ": " + error.message()).c_str());
+      lua_pushstring(L, ("cannot remove " + moho::PathToUtf8(path) + ": " + error.message()).c_str());
       return 2;
     }
     LogLine("removed the mod " + moho::PathToUtf8(path));
@@ -1665,7 +1630,7 @@ namespace
       out.write(entry.data.data(), static_cast<std::streamsize>(entry.data.size()));
       if (!out) {
         std::filesystem::remove_all(part, error);
-        return std::unexpected("can't write " + moho::PathToUtf8(file));
+        return std::unexpected("unwritable: " + moho::PathToUtf8(file));
       }
     }
     const std::filesystem::path target = mapsFolder / moho::PathFromUtf8(root);
@@ -1673,25 +1638,19 @@ namespace
     std::filesystem::rename(part, target, error);
     if (error) {
       std::filesystem::remove_all(part, error);
-      return std::unexpected("can't write " + moho::PathToUtf8(target));
+      return std::unexpected("unwritable: " + moho::PathToUtf8(target));
     }
     return root;
   }
 
-  /** id = FafLibrary_InstallMap{url=}: a map from FAF's content server into the vault's maps folder, usable at once. */
-  int InstallMapBody(
-    lua_State* const L
+  /** A "map" job: the map archive at `url` (FAF's content server) unpacked into the vault's maps folder. */
+  int StartMapInstall(
+    const std::string& url,
+    const std::string& name
   )
   {
-    const std::string url = lua_istable(L, 1) ? TableString(L, 1, "url") : "";
-    if (!AllowedModUrl(url)) {
-      lua_pushnil(L);
-      lua_pushstring(L, "maps download only from FAF's content server");
-      return 2;
-    }
     const std::filesystem::path maps = MapsFolder();
-    const std::string name = TableString(L, 1, "name");
-    lua_pushnumber(L, static_cast<lua_Number>(StartJob("map", [url, maps](Job& job) {
+    return StartJob("map", [url, maps](Job& job) {
       platform::http::Call call;
       call.url = url;
       call.userAgent = UserAgent();
@@ -1711,7 +1670,426 @@ namespace
       std::lock_guard<std::mutex> guard(job.lock);
       job.path = moho::PathToUtf8(maps / moho::PathFromUtf8(*installed));
       job.message = *installed;
-    }, name.empty() ? LinkFileName(url) : name)));
+    }, name.empty() ? LinkFileName(url) : name);
+  }
+
+  /** id = FafLibrary_InstallMap{url=}: a map from FAF's content server into the vault's maps folder, usable at once. */
+  int InstallMapBody(
+    lua_State* const L
+  )
+  {
+    const std::string url = lua_istable(L, 1) ? TableString(L, 1, "url") : "";
+    if (!AllowedModUrl(url)) {
+      lua_pushnil(L);
+      lua_pushstring(L, "maps download only from FAF's content server");
+      return 2;
+    }
+    lua_pushnumber(L, static_cast<lua_Number>(StartMapInstall(url, TableString(L, 1, "name"))));
+    return 1;
+  }
+
+  // Added in our engine implementation (issue #650): a generated map (FAF's map generator, Neroxis) isn't in FAF's map
+  // vault. FAF's client makes it again from its name: the generator of the map's version, kept in FAF's map_generator
+  // folder (downloaded there once from its GitHub release), run with a Java runtime in the maps folder. This does the
+  // same.
+
+  /** The generator of `version`: one FAF's client or an earlier run left (`present`), else where a download goes. */
+  std::filesystem::path GeneratorFile(
+    const std::string& version,
+    bool& present
+  )
+  {
+    const std::string name = moho::mapgen::GeneratorFileName(version);
+    const std::vector<std::filesystem::path> roots = moho::FafDataFolders(moho::ONLINE_InitFiles());
+    std::error_code error;
+    for (const std::filesystem::path& root : roots) {
+      const std::filesystem::path file = root / "map_generator" / name;
+      if (std::filesystem::is_regular_file(file, error)) {
+        present = true;
+        return file;
+      }
+    }
+    present = false;
+    return (roots.empty() ? moho::ONLINE_DataFolder() : roots.front()) / "map_generator" / name;
+  }
+
+  /** The Java this game downloads for the generator when the system has none: the launcher's data folder, java/. */
+  std::filesystem::path OwnJavaFolder()
+  {
+    return moho::ONLINE_DataFolder() / "java";
+  }
+
+  /** The version of the Java program `java` (`java -version`), 0 when it doesn't start or say. */
+  int ProbeJava(
+    const std::filesystem::path& java
+  )
+  {
+    std::error_code error;
+    std::filesystem::create_directories(moho::ONLINE_DataFolder(), error);
+    const std::filesystem::path log = moho::ONLINE_DataFolder() / "java_version.log";
+    auto child = platform::process::Child::Spawn(
+      moho::PathToUtf8(java), {"-version"}, moho::PathToUtf8(moho::ONLINE_DataFolder()), moho::PathToUtf8(log)
+    );
+    if (!child) {
+      return 0;
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while ((*child)->Running()) {
+      if (gJobsStop || std::chrono::steady_clock::now() > deadline) {
+        (*child)->Stop(std::chrono::seconds(2));
+        return 0;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    std::ifstream in(log, std::ios::binary);
+    const std::string output{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return moho::mapgen::JavaVersionOf(output);
+  }
+
+  /** The Java version the generator archive `jar` is built for (its main class's), 0 when it can't be read. */
+  int GeneratorNeedsJava(
+    const std::filesystem::path& jar
+  )
+  {
+    std::ifstream in(jar, std::ios::binary);
+    const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto entries = ReadZip(bytes);
+    if (!entries) {
+      return 0;
+    }
+    int any = 0;
+    for (const ZipEntry& entry : *entries) {
+      if (entry.name == "com/faforever/neroxis/generator/MapGenerator.class") {
+        return moho::mapgen::ClassFileJava(entry.data);
+      }
+      if (any == 0 && entry.name.ends_with(".class")) {
+        any = moho::mapgen::ClassFileJava(entry.data);
+      }
+    }
+    return any;
+  }
+
+  /**
+   * A Java program to run the generator with, of version `required` or newer (0: any): FAF's client's own runtime,
+   * ours, JAVA_HOME's or one on PATH, each asked for its version.
+   */
+  std::expected<std::filesystem::path, std::string> FindJava(
+    const int required
+  )
+  {
+    moho::mapgen::JavaPlaces places;
+#if SCFA_PLATFORM_WINDOWS
+    places.windows = true;
+    // FAF's client installs for all users under Program Files, or for one under their local Programs folder.
+    for (const char* const variable : {"ProgramW6432", "ProgramFiles"}) {
+      if (const std::filesystem::path base = moho::PathFromEnv(variable); !base.empty()) {
+        places.fafClientFolders.push_back(base / "FAF Client");
+      }
+    }
+    if (const std::filesystem::path local = moho::PathFromEnv("LOCALAPPDATA"); !local.empty()) {
+      places.fafClientFolders.push_back(local / "Programs" / "FAF Client");
+    }
+#endif
+    places.ownJava = OwnJavaFolder();
+    places.javaHome = moho::PathToUtf8(moho::PathFromEnv("JAVA_HOME"));
+    places.path = moho::PathToUtf8(moho::PathFromEnv("PATH"));
+    std::error_code error;
+    for (const std::filesystem::path& candidate : moho::mapgen::JavaCandidates(places)) {
+      if (!std::filesystem::is_regular_file(candidate, error)) {
+        continue;
+      }
+      const int found = ProbeJava(candidate);
+      if (required == 0 || found >= required) {
+        return candidate;
+      }
+      LogLine(
+        "not using " + moho::PathToUtf8(candidate) + " for FAF's map generator: it is Java " +
+        (found == 0 ? std::string("of an unknown version") : std::to_string(found)) + ", the generator needs " +
+        std::to_string(required) + " or newer"
+      );
+    }
+    return std::unexpected(
+      std::string(
+        "no Java runtime to run FAF's map generator with: install FAF's client (it brings its own) or Java, or set "
+        "JAVA_HOME"
+      )
+    );
+  }
+
+  /**
+   * Added in our engine implementation: the Java FAF's client ships (Temurin 25), downloaded from Adoptium into
+   * OwnJavaFolder() when the system has none, its SHA-256 checked; the java program in it, or why not.
+   */
+  std::expected<std::filesystem::path, std::string> DownloadJava(
+    Job& job,
+    const int required
+  )
+  {
+#if SCFA_PLATFORM_WINDOWS
+    {
+      std::lock_guard<std::mutex> guard(job.lock);
+      job.step = "java";
+    }
+    // Temurin 25 has no 32-bit Windows build: the x86 game asks for the x64 one, which a 64-bit Windows runs.
+    const char* const arch = SCFA_ARCH_ARM64 ? "aarch64" : "x64";
+    platform::http::Call ask;
+    ask.url = moho::mapgen::JavaAssetsUrl("windows", arch);
+    ask.userAgent = UserAgent();
+    std::string answer;
+    if (const auto got = JobDownload(job, ask, answer); !got) {
+      return std::unexpected("Adoptium can't be asked for Java: " + got.error());
+    }
+    const auto parsed = ParseJson(answer);
+    if (!parsed) {
+      return std::unexpected("Adoptium's answer about Java isn't readable: " + parsed.error());
+    }
+    const auto package = moho::mapgen::ReadJavaPackage(*parsed);
+    if (!package) {
+      return std::unexpected(package.error());
+    }
+    LogLine("no Java on this computer that runs FAF's map generator; downloading " + package->release);
+    platform::http::Call call;
+    call.url = package->link;
+    call.userAgent = UserAgent();
+    std::string body;
+    if (const auto got = JobDownload(job, call, body); !got) {
+      return std::unexpected("Java " + package->release + " didn't download: " + got.error());
+    }
+    std::error_code error;
+    const std::filesystem::path folder = OwnJavaFolder();
+    const std::filesystem::path data = folder.parent_path();
+    std::filesystem::create_directories(data, error);
+    const std::filesystem::path archive = data / "java.zip.part";
+    {
+      std::ofstream out(archive, std::ios::binary | std::ios::trunc);
+      out.write(body.data(), static_cast<std::streamsize>(body.size()));
+      if (!out) {
+        return std::unexpected("unwritable: " + moho::PathToUtf8(archive));
+      }
+    }
+    const std::string sha = scfa::update::FileSha256(archive);
+    std::filesystem::remove(archive, error);
+    if (sha != package->sha256) {
+      return std::unexpected("Java " + package->release + " came down damaged (its SHA-256 doesn't match Adoptium's)");
+    }
+    const auto entries = ReadZip(body);
+    if (!entries) {
+      return std::unexpected("Java's archive isn't readable: " + entries.error());
+    }
+    // The archive holds one folder (jdk-25...-jre) with bin/ in it: that folder's content becomes java/.
+    std::string root;
+    for (const ZipEntry& entry : *entries) {
+      std::string name = entry.name;
+      std::replace(name.begin(), name.end(), '\\', '/');
+      const std::string top = name.substr(0, name.find('/'));
+      if (
+        top.empty() || top == name || (!root.empty() && top != root) || name.find("/../") != std::string::npos ||
+        name.ends_with("/..") || name.find(':') != std::string::npos
+      ) {
+        return std::unexpected("Java's archive isn't one folder (" + entry.name + ")");
+      }
+      root = top;
+    }
+    const std::filesystem::path part = data / "java.part";
+    std::filesystem::remove_all(part, error);
+    for (const ZipEntry& entry : *entries) {
+      std::string name = entry.name;
+      std::replace(name.begin(), name.end(), '\\', '/');
+      if (name.ends_with("/") || name.size() <= root.size() + 1) {
+        continue;
+      }
+      const std::filesystem::path file = part / moho::PathFromUtf8(name.substr(root.size() + 1));
+      std::filesystem::create_directories(file.parent_path(), error);
+      std::ofstream out(file, std::ios::binary | std::ios::trunc);
+      out.write(entry.data.data(), static_cast<std::streamsize>(entry.data.size()));
+      if (!out) {
+        std::filesystem::remove_all(part, error);
+        return std::unexpected("unwritable: " + moho::PathToUtf8(file));
+      }
+    }
+    const std::filesystem::path program = part / "bin" / "java.exe";
+    if (!std::filesystem::is_regular_file(program, error)) {
+      std::filesystem::remove_all(part, error);
+      return std::unexpected("Java's archive has no bin/java.exe");
+    }
+    std::filesystem::remove_all(folder, error);
+    std::filesystem::rename(part, folder, error);
+    if (error) {
+      std::filesystem::remove_all(part, error);
+      return std::unexpected("unwritable: " + moho::PathToUtf8(folder));
+    }
+    LogLine("Java " + package->release + " is in " + moho::PathToUtf8(folder));
+    const std::filesystem::path java = folder / "bin" / "java.exe";
+    if (const int version = ProbeJava(java); version == 0 || version < required) {
+      return std::unexpected(
+        "the Java downloaded into " + moho::PathToUtf8(folder) + " doesn't run here" +
+        (version == 0 ? std::string() : " (it is Java " + std::to_string(version) + ")")
+      );
+    }
+    return java;
+#else
+    (void)job;
+    (void)required;
+    return std::unexpected(
+      std::string(
+        "no Java runtime to run FAF's map generator with: install Java (your system's package, version 15 or newer) "
+        "or set JAVA_HOME"
+      )
+    );
+#endif
+  }
+
+  /**
+   * A "map" job making the generated map `name` in the maps folder: its id, or why not for a name that is no generated
+   * map's, a generator version this game can't run, or a system that runs no programs.
+   */
+  std::expected<int, std::string> StartMapGeneration(
+    const std::string& name
+  )
+  {
+    const std::optional<moho::mapgen::GeneratedMapName> map = moho::mapgen::ParseGeneratedMapName(name);
+    if (!map) {
+      return std::unexpected("not a generated map's name: " + name);
+    }
+    if (!moho::mapgen::SupportedGenerator(*map)) {
+      return std::unexpected(
+        "the map was made by FAF's map generator " + map->version + ", and this game runs only its 1.x versions"
+      );
+    }
+#if SCFA_PLATFORM_ANDROID // an app starts no programs (platform/Process.h)
+    return std::unexpected(std::string("generated maps can't be made here: Android runs no programs for the game"));
+#else
+    const std::filesystem::path maps = MapsFolder();
+    const std::string version = map->version;
+    return StartJob("map", [name, version, maps](Job& job) {
+      // A "map" job: once done, FafLibrary_Job mounts its folder at /maps/<folder> as for a vault download.
+      // One generation at a time: a second Watch, or a launcher started again meanwhile, waits here for the first and
+      // then finds the map made (each job keeps its own answer for its own caller).
+      static std::mutex sGenerating;
+      std::lock_guard<std::mutex> one(sGenerating);
+      const std::filesystem::path folder = maps / moho::PathFromUtf8(name);
+      const std::filesystem::path scenario = folder / moho::PathFromUtf8(name + "_scenario.lua");
+      std::error_code error;
+      if (std::filesystem::is_regular_file(scenario, error)) {
+        std::lock_guard<std::mutex> guard(job.lock);
+        job.path = moho::PathToUtf8(folder);
+        job.message = name;
+        return;
+      }
+      std::filesystem::create_directories(maps, error);
+      if (!std::filesystem::is_directory(maps, error)) {
+        job.Fail("can't make the maps folder " + moho::PathToUtf8(maps) + (error ? ": " + error.message() : ""));
+        return;
+      }
+      bool present = false;
+      const std::filesystem::path generator = GeneratorFile(version, present);
+      if (!present) {
+        {
+          std::lock_guard<std::mutex> guard(job.lock);
+          job.step = "generator";
+        }
+        platform::http::Call call;
+        call.url = moho::mapgen::GeneratorUrl(version);
+        call.userAgent = UserAgent();
+        std::string body;
+        if (const auto got = JobDownload(job, call, body); !got) {
+          job.Fail("FAF's map generator " + version + " didn't download: " + got.error());
+          return;
+        }
+        if (body.size() < 4 || body.compare(0, 2, "PK") != 0) {
+          job.Fail("FAF's map generator " + version + " came down as something other than a Java archive");
+          return;
+        }
+        std::filesystem::create_directories(generator.parent_path(), error);
+        std::filesystem::path part = generator;
+        part += ".part";
+        {
+          std::ofstream out(part, std::ios::binary | std::ios::trunc);
+          out.write(body.data(), static_cast<std::streamsize>(body.size()));
+          if (!out) {
+            job.Fail("unwritable: " + moho::PathToUtf8(part));
+            return;
+          }
+        }
+        std::filesystem::rename(part, generator, error);
+        if (error) {
+          std::filesystem::remove(part, error);
+          job.Fail("unwritable: " + moho::PathToUtf8(generator));
+          return;
+        }
+        LogLine("downloaded FAF's map generator " + version + " to " + moho::PathToUtf8(generator));
+      }
+      const int required = GeneratorNeedsJava(generator);
+      auto java = FindJava(required);
+      if (!java) {
+        java = DownloadJava(job, required);
+      }
+      if (!java) {
+        job.Fail(java.error());
+        return;
+      }
+      {
+        std::lock_guard<std::mutex> guard(job.lock);
+        job.step = "making";
+      }
+      std::filesystem::create_directories(moho::ONLINE_DataFolder(), error);
+      const std::string log = moho::PathToUtf8(moho::ONLINE_DataFolder() / "map_generator.log");
+      LogLine(
+        "generating the map " + name + " with " + moho::PathToUtf8(*java) + " -jar " + moho::PathToUtf8(generator) +
+        " in " + moho::PathToUtf8(maps)
+      );
+      // FAF's client runs 1.x versions just so: the map's name, the maps folder as the working folder.
+      auto child = platform::process::Child::Spawn(
+        moho::PathToUtf8(*java), {"-jar", moho::PathToUtf8(generator), "--map-name", name}, moho::PathToUtf8(maps), log
+      );
+      if (!child) {
+        job.Fail("FAF's map generator didn't start: " + child.error());
+        return;
+      }
+      // FAF's client gives it three minutes too.
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(3);
+      while ((*child)->Running()) {
+        if (gJobsStop || std::chrono::steady_clock::now() > deadline) {
+          (*child)->Stop(std::chrono::seconds(2));
+          job.Fail(
+            gJobsStop ? std::string("the game is closing")
+                      : "FAF's map generator took longer than 3 minutes (its output: " + log + ")"
+          );
+          return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+      }
+      // Its exit code says nothing: 1.21.2 ends with 0 after an exception. The map is there when its scenario is.
+      if (!std::filesystem::is_regular_file(scenario, error)) {
+        job.Fail(
+          "FAF's map generator made no map " + name + " (exit code " + std::to_string((*child)->ExitCode()) +
+          "; its output: " + log + ")"
+        );
+        return;
+      }
+      LogLine("generated the map " + name + " into " + moho::PathToUtf8(maps));
+      std::lock_guard<std::mutex> guard(job.lock);
+      job.path = moho::PathToUtf8(folder);
+      job.message = name;
+    }, name);
+#endif
+  }
+
+  /**
+   * id = FafLibrary_GenerateMap{name=}: the generated map `name` made in the maps folder, usable at once; nil and why
+   * for a name that is no generated map's, a generator version this game can't run, or a system that runs no programs.
+   */
+  int GenerateMapBody(
+    lua_State* const L
+  )
+  {
+    const auto started = StartMapGeneration(lua_istable(L, 1) ? TableString(L, 1, "name") : "");
+    if (!started) {
+      lua_pushnil(L);
+      lua_pushstring(L, started.error().c_str());
+      return 2;
+    }
+    lua_pushnumber(L, static_cast<lua_Number>(*started));
     return 1;
   }
 
@@ -1738,7 +2116,7 @@ namespace
     std::filesystem::remove_all(path, error);
     if (error) {
       lua_pushboolean(L, 0);
-      lua_pushstring(L, ("can't delete " + moho::PathToUtf8(path) + ": " + error.message()).c_str());
+      lua_pushstring(L, ("cannot remove " + moho::PathToUtf8(path) + ": " + error.message()).c_str());
       return 2;
     }
     LogLine("removed the map " + moho::PathToUtf8(path));
@@ -2002,8 +2380,7 @@ namespace
 
   /**
    * path, id = FafLibrary_Thumbnail(url): a picture from FAF's content server. path (a path of the game's files) when
-   * it can be shown now; else id, the download bringing it (FafLibrary_Job), or 0 when it is on disk and waits for
-   * FafLibrary_MountThumbnails. nil, nil for an address that isn't FAF's content server.
+   * it can be shown now; else id, the download bringing it (FafLibrary_Job).
    */
   int PushThumbnail(
     lua_State* const L,
@@ -2064,6 +2441,22 @@ namespace
     return PushThumbnail(L, lua_isstring(L, 1) ? lua_tostring(L, 1) : "");
   }
 
+  /** A map's file on the chosen server's content server (MapContentUrl); empty for a generated map or no name. */
+  std::string ContentMapUrl(
+    const std::string& folder,
+    const char* const subfolder,
+    const char* const extension
+  )
+  {
+    const char* const test = std::getenv(SCFA_ENV("ONLINE_CONTENT")); // a test hook, unset for players
+    return MapContentUrl(
+      (test != nullptr && test[0] != '\0') ? std::string(test) : moho::ONLINE_ContentBase(),
+      folder,
+      subfolder,
+      extension
+    );
+  }
+
   /**
    * The content server's small preview of a map by its folder name, the address FAF's own client shows for a game's
    * map (<content>/maps/previews/small/<folder, lower case>.png). Empty for a generated map, which has none there.
@@ -2072,23 +2465,7 @@ namespace
     const std::string& folder
   )
   {
-    const std::string name = Lower(folder);
-    if (name.empty() || name.size() > 200 || name.rfind("neroxis_map_generator", 0) == 0) {
-      return {};
-    }
-    const char* const test = std::getenv(SCFA_ENV("ONLINE_CONTENT")); // a test hook, unset for players
-    std::string url = (test != nullptr && test[0] != '\0') ? std::string(test) : moho::ONLINE_ContentBase();
-    url += "/maps/previews/small/";
-    for (const unsigned char c : name) {
-      if (std::isalnum(c) != 0 || c == '.' || c == '_' || c == '-') {
-        url += static_cast<char>(c);
-      } else {
-        char escaped[4];
-        (void)std::snprintf(escaped, sizeof(escaped), "%%%02X", static_cast<unsigned>(c));
-        url += escaped;
-      }
-    }
-    return url + ".png";
+    return ContentMapUrl(folder, "previews/small/", ".png");
   }
 
   /** path, id = FafLibrary_MapPreview(folder): FafLibrary_Thumbnail of the map's preview on the content server. */
@@ -2112,9 +2489,7 @@ namespace
 
   /**
    * id = FafLibrary_Api(path[, query]): GET <FAF's API><path>?<query> with the player's sign-in, the answer read as
-   * JSON; FafLibrary_Job gives it as `data` (objects as tables, arrays from 1, null as nil). query is a table of
-   * parameter -> text (filter, include, sort, page[size], ...), encoded here. Only FAF's data and the player's own
-   * record: the path starts with /data/ or is /me, and carries no query of its own.
+   * JSON.
    */
   int ApiBody(
     lua_State* const L
@@ -2320,6 +2695,30 @@ namespace
   }
 
   /**
+   * A finished map or mod job's folder into the game's file system (/maps/<folder>, /mods/<folder>), once; on the main
+   * thread, which owns the mounts. `L` (may be null) has its Lua file-info cache emptied after the change.
+   */
+  void MountFinishedJob(
+    Job& job,
+    lua_State* const L
+  )
+  {
+    if ((job.kind != "map" && job.kind != "mod") || job.failed || job.mounted) {
+      return;
+    }
+    job.mounted = true;
+    const std::string root = job.kind == "map" ? "/maps/" : "/mods/";
+    const std::string folder = job.message;
+    (void)moho::DISK_UnmountNow((root + folder).c_str()); // an older version's
+    if (!moho::DISK_MountDirectoryNow(moho::PathFromUtf8(job.path), (root + folder).c_str())) {
+      job.Fail("installed, but the game couldn't read it yet: it is there after a restart");
+    }
+    if (L != nullptr) {
+      ForgetFileInfo(L);
+    }
+  }
+
+  /**
    * table|nil FafLibrary_Job(id): {kind, state ("working", "done", "failed"), message, received, total, path, items,
    * totalPages, totalRecords}. A finished job is answered once, then forgotten; nil for one that isn't known.
    */
@@ -2346,6 +2745,10 @@ namespace
     if (!done) {
       SetField(L, "state", "working");
       PushWaiting(L, *job);
+      {
+        std::lock_guard<std::mutex> guard(job->lock);
+        SetField(L, "step", job->step);
+      }
       return 1;
     }
     if (job->thread.joinable()) {
@@ -2356,24 +2759,7 @@ namespace
       std::lock_guard<std::mutex> guard(job->lock);
       gThumbnailsNew.insert(job->path); // readable after the next FafLibrary_MountThumbnails
     }
-    if (job->kind == "map" && !job->failed && !job->mounted) {
-      job->mounted = true;
-      const std::string folder = job->message;
-      (void)moho::DISK_UnmountNow(("/maps/" + folder).c_str()); // an older version's
-      if (!moho::DISK_MountDirectoryNow(moho::PathFromUtf8(job->path), ("/maps/" + folder).c_str())) {
-        job->Fail("installed, but the game couldn't read it yet: it is there after a restart");
-      }
-      ForgetFileInfo(L);
-    }
-    if (job->kind == "mod" && !job->failed && !job->mounted) {
-      job->mounted = true;
-      const std::string folder = job->message;
-      (void)moho::DISK_UnmountNow(("/mods/" + folder).c_str()); // an older version's
-      if (!moho::DISK_MountDirectoryNow(moho::PathFromUtf8(job->path), ("/mods/" + folder).c_str())) {
-        job->Fail("installed, but the game couldn't read it yet: it is there after a restart");
-      }
-      ForgetFileInfo(L);
-    }
+    MountFinishedJob(*job, L);
     {
       std::lock_guard<std::mutex> guard(job->lock);
       SetField(L, "state", job->failed ? "failed" : "done");
@@ -2396,6 +2782,14 @@ namespace
     return 1;
   }
 
+  /** A map's, mod's or replay's download, until it is unpacked; the searches are none. */
+  [[nodiscard]] bool IsDownloadUnderWay(
+    const Job& job
+  )
+  {
+    return (job.kind == "map" || job.kind == "mod" || job.kind == "replay") && !job.done.load();
+  }
+
   /** table FafLibrary_Downloads(): the map, mod and replay downloads under way, oldest first. */
   int DownloadsBody(
     lua_State* const L
@@ -2405,7 +2799,7 @@ namespace
     {
       std::lock_guard<std::mutex> guard(gJobsLock);
       for (const auto& [id, job] : gJobs) {
-        if ((job->kind == "map" || job->kind == "mod" || job->kind == "replay") && !job->done.load()) {
+        if (IsDownloadUnderWay(*job)) {
           list.push_back(job);
         }
       }
@@ -2598,6 +2992,15 @@ namespace
       "number FafLibrary_InstallMap{url=, name=} - downloads a map from FAF's vault into the maps folder, mounted at "
       "once."
     );
+    static moho::CScrLuaBinder generateMap(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_GenerateMap",
+      &Binding<&GenerateMapBody>,
+      nullptr,
+      "<global>",
+      "number|nil, string FafLibrary_GenerateMap{name=} - makes a generated map (FAF's map generator) in the maps "
+      "folder; FafLibrary_Job(id) follows it."
+    );
     static moho::CScrLuaBinder removeMap(
       moho::SCR_UserLuaInitSet(),
       "FafLibrary_RemoveMap",
@@ -2700,4 +3103,118 @@ void moho::LIBRARY_Shutdown()
   }
   // A switch to another server shuts the library down too, and its downloads after it go on as usual.
   gJobsStop = false;
+}
+
+bool moho::LIBRARY_Downloading()
+{
+  std::lock_guard<std::mutex> guard(gJobsLock);
+  return std::ranges::any_of(gJobs, [](const auto& entry) {
+    return IsDownloadUnderWay(*entry.second);
+  });
+}
+
+std::expected<std::string, std::string> moho::LIBRARY_PlayableReplay(
+  const std::string& file
+)
+{
+  const std::filesystem::path path = moho::PathFromUtf8(file);
+  if (Lower(moho::PathToUtf8(path.extension())) != ".fafreplay") {
+    return moho::PathToUtf8(path);
+  }
+  std::error_code error;
+  const auto size = std::filesystem::file_size(path, error);
+  if (error || size > 512u * 1024u * 1024u) {
+    return std::unexpected("can't read " + moho::PathToUtf8(path.filename()));
+  }
+  const auto decoded = scfa::online::DecodeFafReplay(ReadFile(path, static_cast<std::size_t>(size)));
+  if (!decoded) {
+    return std::unexpected(decoded.error());
+  }
+  const std::filesystem::path play =
+    DownloadsFolder() / "play" / moho::PathFromUtf8(moho::PathToUtf8(path.stem()) + ".SCFAReplay");
+  if (const auto written = WriteWhole(play, decoded->stream); !written) {
+    return std::unexpected(written.error());
+  }
+  LogLine("ready to play " + moho::PathToUtf8(path.filename()) + " as " + moho::PathToUtf8(play));
+  return moho::PathToUtf8(play);
+}
+
+bool moho::LIBRARY_HasMap(
+  const std::string& folder
+)
+{
+  // FAF's client asks by folder name (MapService.isInstalled); here the game's file system says whether that folder
+  // holds a map: a vault map, an official one, or one made by the map generator, wherever it is mounted from.
+  if (!SafeFolderName(folder)) {
+    return false;
+  }
+  moho::FWaitHandleSet* const files = moho::FILE_GetWaitHandleSet();
+  if (files == nullptr || files->mHandle == nullptr) {
+    return false;
+  }
+  fa::vector<fa::string> scenarios;
+  // As DiskFindFiles asks it (FileWaitHandleSet.cpp), and on the main thread as it is.
+  files->mHandle->EnumerateFiles(("/maps/" + Lower(folder)).c_str(), "*_scenario.lua", true, &scenarios);
+  return !scenarios.empty();
+}
+
+std::expected<int, std::string> moho::LIBRARY_FetchMap(
+  const std::string& folder
+)
+{
+  if (!SafeFolderName(folder)) {
+    return std::unexpected("the map's name " + folder + " can't be a folder");
+  }
+  // As FAF's client (MapService.downloadAndInstallMap): a generated map is made again from its name, any other comes
+  // from the content server by its folder name.
+  if (Lower(folder).rfind("neroxis_map_generator_", 0) == 0) {
+    LogLine("the match's map " + folder + " isn't here; making it with FAF's map generator");
+    return StartMapGeneration(folder);
+  }
+  const std::string url = ContentMapUrl(folder, "", ".zip");
+  if (url.empty()) {
+    return std::unexpected("the map " + folder + " has no address on FAF's content server");
+  }
+  LogLine("the match's map " + folder + " isn't here; downloading " + url);
+  return StartMapInstall(url, folder);
+}
+
+moho::LibraryJobState moho::LIBRARY_PollJob(
+  const int id
+)
+{
+  LibraryJobState state;
+  std::shared_ptr<Job> job;
+  {
+    std::lock_guard<std::mutex> guard(gJobsLock);
+    const auto found = gJobs.find(id);
+    if (found == gJobs.end()) {
+      state.failed = true;
+      state.message = "the download is no longer known (the game's downloads were stopped)";
+      return state;
+    }
+    job = found->second;
+  }
+  state.received = job->received.load();
+  state.total = job->total.load();
+  if (!job->done.load()) {
+    std::lock_guard<std::mutex> guard(job->lock);
+    state.waiting = job->waitWhy;
+    state.step = job->step;
+    return state;
+  }
+  if (job->thread.joinable()) {
+    job->thread.join();
+  }
+  LuaPlus::LuaState* const lua = moho::USER_GetLuaState();
+  MountFinishedJob(*job, lua != nullptr ? lua->m_state : nullptr);
+  {
+    std::lock_guard<std::mutex> guard(job->lock);
+    state.done = true;
+    state.failed = job->failed;
+    state.message = job->message;
+  }
+  std::lock_guard<std::mutex> guard(gJobsLock);
+  gJobs.erase(id);
+  return state;
 }

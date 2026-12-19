@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.23): golden tests of the
-// simulation's parity-sensitive arithmetic.
+// Added in our engine implementation (dedicated-server plan WPL.23): golden tests
+// of the simulation's parity-sensitive arithmetic.
 //
 // Every src/legacy/math/X87Math* helper, and the other places
 // docs/RETAIL_REPLAY_PARITY.md ("Where divergences came from") names - the box
@@ -59,7 +59,7 @@
 // the cases whose code builds there run, and the check reports the golden
 // cases it skipped instead of failing on them.
 #if !defined(SCFA_SIM_MATH_SUBSET)
-#include "gpg/core/algorithms/Cluster.h"
+#include "scfa/core/algorithms/Cluster.h"
 #include "moho/sim/CRandomStream.h"
 #endif
 
@@ -529,20 +529,20 @@ namespace
 #if !defined(SCFA_SIM_MATH_SUBSET)
     // Pathfinder edge-cost bucket: ceil(ln(cost / distance) * 6), clamped.
     RunFloats(r, "QuantizeEdgeCost", 2, [](const float* a) {
-      return Hex(gpg::HaStar::Cluster::QuantizeEdgeCost(a[0], a[1]));
+      return Hex(scfa::HaStar::Cluster::QuantizeEdgeCost(a[0], a[1]));
     });
     {
       int index = 0;
       InputStream in("NodeCostTo", 5);
       for (int i = 0; i < kRandomCases * 2; ++i) {
-        const gpg::HaStar::Cluster::Node from{in.Byte(), in.Byte()};
-        const gpg::HaStar::Cluster::Node to{in.Byte(), in.Byte()};
+        const scfa::HaStar::Cluster::Node from{in.Byte(), in.Byte()};
+        const scfa::HaStar::Cluster::Node to{in.Byte(), in.Byte()};
         const float cost = (i & 1) ? in.Positive() : in.Float();
         r.Add(
           "NodeCostTo",
           index++,
           Join(static_cast<std::uint32_t>(from.x | (from.z << 8) | (to.x << 16) | (to.z << 24)), cost),
-          Hex(static_cast<std::int32_t>(gpg::HaStar::Cluster::Node::CostTo(from, to, cost)))
+          Hex(static_cast<std::int32_t>(scfa::HaStar::Cluster::Node::CostTo(from, to, cost)))
         );
       }
     }
@@ -660,10 +660,8 @@ namespace
     return true;
   }
   /**
-   * Engine addition (plan WPL.12): `--sweep <function>` runs one unary float function of the
-   * engine on every float bit pattern (NaNs included) and prints one FNV-1a hash of the
-   * (input, output) bit pairs per block of 2^20 inputs, "function block hash". The same sweep
-   * on another platform, diffed, finds every input whose result differs.
+   * Added in our engine implementation (plan WPL.12): `--sweep <function>` runs one unary float function of the engine
+   * on every float bit pattern (NaNs included) and prints one FNV-1a hash of the (input, output) bit pairs per block.
    */
   int RunSweep(
     const char* const name
@@ -763,7 +761,7 @@ namespace
   {
     ASSERT_NE(path, nullptr) << "Golden file path must be provided";
     std::map<std::string, std::string> golden;
-    ASSERT_TRUE(ReadCaseFile(path, golden)) << "cannot read " << path;
+    ASSERT_TRUE(ReadCaseFile(path, golden)) << "unreadable: " << path;
 
     // The simulation thread's floating-point environment.
 #if defined(_PC_24)
@@ -777,7 +775,7 @@ namespace
     int known = 0;
     if (knownPath != nullptr) {
       std::map<std::string, std::string> overlay;
-      ASSERT_TRUE(ReadCaseFile(knownPath, overlay)) << "cannot read " << knownPath;
+      ASSERT_TRUE(ReadCaseFile(knownPath, overlay)) << "unreadable: " << knownPath;
       for (const auto& [key, value] : overlay) {
         golden[key] = value;
         ++known;

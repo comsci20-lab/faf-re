@@ -12,9 +12,9 @@
 #include <thread>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/animation/CAniSkel.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/resource/CAniResourceSkel.h"
@@ -44,24 +44,20 @@ namespace
 
 namespace moho
 {
-  gpg::RType* RScmResource::sType = nullptr;
+  scfa::RType* RScmResource::sType = nullptr;
 
   /**
-   * Address: 0x00538BF0 (FUN_00538BF0,
-   * ??0RScmResource@Moho@@QAE@VStrArg@gpg@@ABV?$shared_ptr@$$CBUSScmFile@Moho@@@boost@@@Z)
-   *
-   * What it does:
    * Binds the SCM file and resource path, then caches the mesh's bounding
    * box (over every vertex position) and its size.
    */
   RScmResource::RScmResource(
-    const gpg::StrArg resourcePath,
+    const scfa::StrArg resourcePath,
     const std::shared_ptr<const SScmFile>& scmFile
   )
     : mName(resourcePath)
     , mFile(scmFile)
     , mSkeleton(nullptr)
-    , mBounds(Empty<Wm3::AxisAlignedBox3f>())
+    , mBounds(Empty<moho::math::AxisAlignedBox3f>())
     , mSize(0.0f)
   {
     const std::int32_t vertexCount = static_cast<std::int32_t>(mFile->mVertexCount);
@@ -91,7 +87,7 @@ namespace moho
       }
     }
 
-    Wm3::Vector3f axisExtents{};
+    moho::math::Vector3f axisExtents{};
     axisExtents.x = mBounds.Max.x - mBounds.Min.x;
     axisExtents.y = mBounds.Max.y - mBounds.Min.y;
     axisExtents.z = mBounds.Max.z - mBounds.Min.z;
@@ -152,9 +148,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00539FB0 (FUN_00539FB0)
-   *
-   * What it does:
    * Releases owned skeleton payload and tears down shared resource lanes.
    */
   RScmResource::~RScmResource()
@@ -164,9 +157,9 @@ namespace moho
 
   namespace
   {
-    /// Engine addition: the value `mSkeleton` holds while one thread parses the
-    /// skeleton, so another can tell "not built" from "being built". Never
-    /// dereferenced and never handed to a caller.
+    /// Added in our engine implementation: the value `mSkeleton` holds while
+    /// one thread parses the skeleton, so another can tell "not built" from
+    /// "being built". Never dereferenced and never handed to a caller.
     const char sSkeletonBuildInProgressStorage = 0;
 
     CAniSkel* const kSkeletonBuildInProgress =
@@ -174,20 +167,8 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x00538DB0 (FUN_00538DB0,
-   * ?GetSkeleton@RScmResource@Moho@@QAE?AV?$shared_ptr@$$CBVCAniSkel@Moho@@@boost@@XZ)
-   *
-   * What it does:
-   * Lazily constructs the owned skeleton on first request by parsing this
-   * resource's SCM file into a `CAniResourceSkel`, then returns one shared handle
-   * that keeps this resource, and so the skeleton, alive for as long as the
-   * handle lives.
-   *
-   * The build is claimed by one thread through `mSkeleton` itself: null means not
-   * built, the marker means a thread is parsing, anything else is the result. That
-   * keeps two threads from parsing the same file into two skeletons and losing
-   * one, and it publishes with release so a reader never sees a half-built one.
-   * Without it the plain `if (mSkeleton == nullptr)` had both races.
+   * Lazily constructs the owned skeleton on first request by parsing this resource's SCM file into a
+   * `CAniResourceSkel`, then returns one shared handle that keeps this resource, and so the skeleton.
    */
   std::shared_ptr<const CAniSkel> RScmResource::GetSkeleton()
   {
@@ -216,9 +197,6 @@ namespace moho
       }
 
       try {
-        // The binary allocates a 0x48-byte CAniResourceSkel and constructs it
-        // from this resource's name + SCM file, storing it through the CAniSkel*
-        // base pointer lane.
         skeleton = new CAniResourceSkel(mName, mFile);
         mSkeleton.store(skeleton, std::memory_order_release);
       } catch (...) {
@@ -245,34 +223,22 @@ namespace moho
   }
 
   /*
-   * Address: 0x00539EC0 (FUN_00539EC0)
-   * Mangled: ??4shared_ptr_RScmResource@boost@@QAE@@Z
-   * Address: 0x0053A100 (FUN_0053A100, boost::detail::shared_count_RScmResource::shared_count_RScmResource)
+   * Constructs one `shared_ptr<RScmResource>` from one raw resource lane, including
+   * `enable_shared_from_this` ownership binding.
    *
-   * What it does:
-   * Constructs one `shared_ptr<RScmResource>` from one raw resource lane,
-   * including `enable_shared_from_this` ownership binding. The binary splits
-   * the control-block allocation (0x0053A100, `shared_count(T*)`) from the
-   * outer assignment/ownership-binding wrapper that calls it (0x00539EC0);
-   * this single call to the real `boost::shared_ptr<RScmResource>` raw-pointer
-   * constructor covers both.
-   *
-   * Wired from `CScmResourceFactory::Load` (ResourceFactory.cpp), whose
-   * `outResource` is guaranteed null at this call site (explicitly reset at
-   * function entry), matching the binary's fresh-construction shape.
+   * Wired from `CScmResourceFactory::Load` (ResourceFactory.cpp), whose `outResource` is
+   * guaranteed null at this call site (explicitly reset at function entry).
    *
    * `CScmResourceFactory::LoadImpl` (ResourceFactory.cpp) constructs the shared_ptr itself.
    */
 
   /**
-   * Address: 0x00BC91A0 (FUN_00BC91A0)
-   *
-   * What it does:
    * Resolves `RScmResource` RTTI and registers the `"models"` prefetch lane.
    */
   void register_RScmResourceModelPrefetchType()
   {
-    // Engine change: by type_info, resolved at first use (static-init order, see RES_RegisterPrefetchType).
+    // Changed in our engine implementation: by type_info, resolved at first use (static-init order, see
+    // RES_RegisterPrefetchType).
     if (RScmResource::sType != nullptr) {
       RES_RegisterPrefetchType("models", RScmResource::sType);
     } else {
@@ -284,10 +250,10 @@ namespace moho
 namespace moho
 {
   void RScmResource::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     fa::string path;
@@ -295,14 +261,11 @@ namespace moho
     result.SetShared(GetModel(path.c_str(), nullptr), 1u);
   }
 
-  /**
-   * Address: 0x00538F70 (FUN_00538F70)
-   */
   void RScmResource::MemberSaveConstructArgs(
-    gpg::WriteArchive& archive,
+    scfa::WriteArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerSaveConstructArgsResult& result
+    const scfa::RRef&,
+    scfa::SerSaveConstructArgsResult& result
   )
   {
     fa::string mountedPath;
@@ -311,65 +274,34 @@ namespace moho
     result.SetShared(1u);
   }
 
-  /**
-   * `gpg::SerSaveConstructHelper<RScmResource>`, vtable 0x00E16390.
-   *
-   * Address: 0x00BC9110 (FUN_00BC9110 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF3C40 (FUN_00BF3C40 -- the global's destructor.)
-   * Address: 0x00539620 (FUN_00539620 -- `Init`.)
-   * Address: 0x00538EF0 (FUN_00538EF0 -- `SaveConstructArgs`, a forward to `MemberSaveConstructArgs`.)
-   */
-  struct RScmResourceSaveConstruct : gpg::SerSaveConstructHelper<RScmResource>
+  struct RScmResourceSaveConstruct : scfa::SerSaveConstructHelper<RScmResource>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<RScmResource>`, vtable 0x00E163A0.
-   *
-   * Address: 0x00BC9140 (FUN_00BC9140 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF3C70 (FUN_00BF3C70 -- the global's destructor.)
-   * Address: 0x005396A0 (FUN_005396A0 -- `Init`.)
-   * Address: 0x005390C0 (FUN_005390C0 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x00539D40 (FUN_00539D40 -- `Delete`.)
-   */
-  struct RScmResourceConstruct : gpg::SerConstructHelper<RScmResource>
+  struct RScmResourceConstruct : scfa::SerConstructHelper<RScmResource>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010ABB28 -- process-global `RScmResourceSaveConstruct` singleton.
   moho::RScmResourceSaveConstruct gRScmResourceSaveConstruct;
 
-  // Address: 0x010ABB38 -- process-global `RScmResourceConstruct` singleton.
   moho::RScmResourceConstruct gRScmResourceConstruct;
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x00539BA0 (FUN_00539BA0, func_GetModel)
-   *
-   * IDA signature:
-   * boost::shared_ptr<RScmResource> *__cdecl func_GetModel(
-   *     boost::shared_ptr<RScmResource> *out, const char *path, int resWatcher);
-   *
-   * What it does:
-   * Lazily resolves the `RScmResource` reflection descriptor (0x00539BC6
-   * caches it in `RScmResource::sType`), dispatches one model path through
-   * `RES_GetResource` (0x00539BF0), and retains the resolved object into the
-   * caller's handle (0x00539BFC) before releasing the manager's temporary.
-   * Yields an empty pointer when the lookup produced no live object -- the
-   * empty-path case lands there too, via the manager's own
-   * `GetResource: Invalid name` rejection.
+   * Lazily resolves the `RScmResource` reflection descriptor, dispatches one model path through `RES_GetResource`, and
+   * retains the resolved object into the caller's handle before releasing the manager's temporary.
    */
   std::shared_ptr<RScmResource> GetModel(
-    const gpg::StrArg path,
+    const scfa::StrArg path,
     CResourceWatcher* const resourceWatcher
   )
   {
-    gpg::RType* resourceType = RScmResource::sType;
+    scfa::RType* resourceType = RScmResource::sType;
     if (resourceType == nullptr) {
-      resourceType = gpg::LookupRType(typeid(RScmResource));
+      resourceType = scfa::LookupRType(typeid(RScmResource));
       RScmResource::sType = resourceType;
     }
 

@@ -12,8 +12,8 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiFormationDBImpl.h"
 #include "moho/ai/CAiFormationInstance.h"
 #include "moho/ai/IAiFormationDB.h"
@@ -35,14 +35,11 @@
 #include "moho/sim/SOCellPos.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/Sim.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
 
 /**
- * Address: 0x005E43A0 (FUN_005E43A0, Moho::STransportPickUpInfo::STransportPickUpInfo)
- *
- * What it does:
  * Initializes fallback position/orientation lanes and resets pickup-unit set
  * storage to an empty inline-backed state.
  */
@@ -50,7 +47,6 @@ STransportPickUpInfo::STransportPickUpInfo()
   : mFallbackPos{0.0f, 0.0f}
   , mOri(0.0f, 0.0f, 0.0f, 0.0f)
   , mPos(0.0f, 0.0f, 0.0f)
-  , mReserved24(0)
   , mUnits()
   , mHasSpace(0)
 {
@@ -59,18 +55,8 @@ STransportPickUpInfo::STransportPickUpInfo()
 }
 
 /**
- * Address: 0x005E44F0 (FUN_005E44F0, Moho::STransportPickUpInfo::HasInVec)
- *
- * IDA signature:
- * char __usercall Moho::STransportPickUpInfo::HasInVec@<al>(
- *     Moho::STransportPickUpInfo *this@<ecx>, Moho::Unit *unit@<esi>);
- *
- * What it does:
- * Linear-scans the pickup set's contiguous storage, converting each entry to
- * its owning unit, and reports whether `unit` is among them. This is a plain
- * pointer scan, not `EntitySetTemplate<Unit>::ContainsUnit`'s id-keyed binary
- * search — the binary emits a separate body here and calls it from both
- * `TransportIsUnitAssignedForPickup` and `TransportIsReadyForUnit`.
+ * Linear-scans the pickup set's contiguous storage, converting each entry to its owning unit, and reports whether
+ * `unit` is among them.
  */
 bool STransportPickUpInfo::HasUnit(
   const Unit* const unit
@@ -86,9 +72,6 @@ bool STransportPickUpInfo::HasUnit(
 }
 
 /**
- * Address: 0x005E4480 (FUN_005E4480, Moho::STransportPickUpInfo::AddUnit)
- *
- * What it does:
  * Finds the first pickup-entry matching `unit`, removes that slot from the
  * contiguous vector storage, and clears `mHasSpace` when the set is empty.
  */
@@ -111,27 +94,23 @@ void STransportPickUpInfo::RemoveUnit(
 }
 
 /**
- * Address: 0x005EBA40 (FUN_005EBA40, Moho::STransportPickUpInfo::MemberDeserialize)
- *
- * What it does:
- * Reads the fallback position (SCoordsVec2), orientation (Quaternionf),
- * world position (Vector3f), unit set (EntitySetTemplate<Unit>), and
- * has-space flag from the archive via cached RType lookups.
+ * Reads the fallback position (SCoordsVec2), orientation (Quaternionf), world position (Vector3f), unit set
+ * (EntitySetTemplate<Unit>), and has-space flag from the archive via cached RType lookups.
  */
 void STransportPickUpInfo::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  static gpg::RType* const coordsType = gpg::LookupRType(typeid(SCoordsVec2));
-  static gpg::RType* const quatType = gpg::LookupRType(typeid(Wm3::Quaternion<float>));
-  static gpg::RType* const vecType = gpg::LookupRType(typeid(Wm3::Vector3<float>));
-  static gpg::RType* const unitsType = gpg::LookupRType(typeid(EntitySetTemplate<Unit>));
+  static scfa::RType* const coordsType = scfa::LookupRType(typeid(SCoordsVec2));
+  static scfa::RType* const quatType = scfa::LookupRType(typeid(moho::math::Quaternion<float>));
+  static scfa::RType* const vecType = scfa::LookupRType(typeid(moho::math::Vector3<float>));
+  static scfa::RType* const unitsType = scfa::LookupRType(typeid(EntitySetTemplate<Unit>));
 
-  const gpg::RRef ownerRef{};
+  const scfa::RRef ownerRef{};
   archive->Read(coordsType, &mFallbackPos, ownerRef);
   archive->Read(quatType, &mOri, ownerRef);
   archive->Read(vecType, &mPos, ownerRef);
@@ -143,27 +122,23 @@ void STransportPickUpInfo::MemberDeserialize(
 }
 
 /**
- * Address: 0x005EBB30 (FUN_005EBB30, Moho::STransportPickUpInfo::MemberSerialize)
- *
- * What it does:
- * Writes fallback position (SCoordsVec2), orientation (Quaternionf),
- * world position (Vector3f), unit set (EntitySetTemplate<Unit>), and
- * has-space flag to the archive via cached RType lookups.
+ * Writes fallback position (SCoordsVec2), orientation (Quaternionf), world position (Vector3f), unit set
+ * (EntitySetTemplate<Unit>), and has-space flag to the archive via cached RType lookups.
  */
 void STransportPickUpInfo::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  static gpg::RType* const coordsType = gpg::LookupRType(typeid(SCoordsVec2));
-  static gpg::RType* const quatType = gpg::LookupRType(typeid(Wm3::Quaternion<float>));
-  static gpg::RType* const vecType = gpg::LookupRType(typeid(Wm3::Vector3<float>));
-  static gpg::RType* const unitsType = gpg::LookupRType(typeid(EntitySetTemplate<Unit>));
+  static scfa::RType* const coordsType = scfa::LookupRType(typeid(SCoordsVec2));
+  static scfa::RType* const quatType = scfa::LookupRType(typeid(moho::math::Quaternion<float>));
+  static scfa::RType* const vecType = scfa::LookupRType(typeid(moho::math::Vector3<float>));
+  static scfa::RType* const unitsType = scfa::LookupRType(typeid(EntitySetTemplate<Unit>));
 
-  const gpg::RRef ownerRef{};
+  const scfa::RRef ownerRef{};
   archive->Write(coordsType, &mFallbackPos, ownerRef);
   archive->Write(quatType, &mOri, ownerRef);
   archive->Write(vecType, &mPos, ownerRef);
@@ -173,12 +148,12 @@ void STransportPickUpInfo::MemberSerialize(
 
 namespace
 {
-  gpg::RType* gIAiTransportType = nullptr;
+  scfa::RType* gIAiTransportType = nullptr;
 
-  [[nodiscard]] gpg::RType* ResolveIAiTransportType()
+  [[nodiscard]] scfa::RType* ResolveIAiTransportType()
   {
     if (!IAiTransport::sType) {
-      IAiTransport::sType = gpg::CachedLookup<IAiTransport>(gIAiTransportType);
+      IAiTransport::sType = scfa::CachedLookup<IAiTransport>(gIAiTransportType);
     }
     return IAiTransport::sType;
   }
@@ -197,8 +172,8 @@ namespace
 
   template <class TObject>
   [[nodiscard]] TObject* DecodeTrackedPointer(
-    const gpg::TrackedPointerInfo& tracked,
-    gpg::RType* const expectedType
+    const scfa::TrackedPointerInfo& tracked,
+    scfa::RType* const expectedType
   )
   {
     if (!tracked.object) {
@@ -206,10 +181,10 @@ namespace
     }
 
     if (tracked.type && expectedType) {
-      gpg::RRef source{};
+      scfa::RRef source{};
       source.mObj = tracked.object;
       source.mType = tracked.type;
-      const gpg::RRef upcast = gpg::REF_UpcastPtr(source, expectedType);
+      const scfa::RRef upcast = scfa::REF_UpcastPtr(source, expectedType);
       return static_cast<TObject*>(upcast.mObj);
     }
 
@@ -218,32 +193,32 @@ namespace
 
   template <class TObject>
   [[nodiscard]] TObject* ReadPointerUnowned(
-    gpg::ReadArchive* const archive,
-    const gpg::RRef& ownerRef,
-    gpg::RType* const expectedType
+    scfa::ReadArchive* const archive,
+    const scfa::RRef& ownerRef,
+    scfa::RType* const expectedType
   )
   {
-    const gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     return DecodeTrackedPointer<TObject>(tracked, expectedType);
   }
 
   template <class TObject>
   void WritePointerUnowned(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const TObject* const object,
-    gpg::RType* const objectType,
-    const gpg::RRef& ownerRef
+    scfa::RType* const objectType,
+    const scfa::RRef& ownerRef
   )
   {
-    gpg::RRef objectRef{};
+    scfa::RRef objectRef{};
     objectRef.mObj = const_cast<TObject*>(object);
     objectRef.mType = object ? objectType : nullptr;
-    gpg::WriteRawPointer(archive, objectRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    scfa::WriteRawPointer(archive, objectRef, scfa::TrackedPointerState::Unowned, ownerRef);
   }
 
   [[nodiscard]] float DistSq(
-    const Wm3::Vec3f& lhs,
-    const Wm3::Vec3f& rhs
+    const moho::math::Vector3f& lhs,
+    const moho::math::Vector3f& rhs
   ) noexcept
   {
     const float dx = lhs.x - rhs.x;
@@ -253,9 +228,6 @@ namespace
   }
 
   /**
-   * Address: 0x00405050 (FUN_00405050, func_max)
-   *
-   * What it does:
    * Returns the greater integer value.
    */
   [[nodiscard]] int MaxInt(
@@ -269,19 +241,19 @@ namespace
     return lhs;
   }
 
-  [[nodiscard]] Wm3::Vec3f NormalizeXZ(
-    const Wm3::Vec3f& vec
+  [[nodiscard]] moho::math::Vector3f NormalizeXZ(
+    const moho::math::Vector3f& vec
   ) noexcept
   {
-    // 0x005E6361-0x005E63E9: `sqrtf(dz*dz + dx*dx)` (0x00452FC0) compared
-    // against 1e-6f with `jbe` -- the length, not the squared length, is
-    // tested -- then each lane scaled by `1.0f / len`.
+    // `sqrtf(dz*dz + dx*dx)` compared against 1e-6f with `jbe` -- the length,
+    // not the squared length, is tested -- then each lane scaled by
+    // `1.0f / len`.
     const float len = std::sqrt((vec.z * vec.z) + (vec.x * vec.x));
     if (!(len > 1.0e-6f)) {
-      return Wm3::Vec3f(0.0f, 0.0f, 0.0f);
+      return moho::math::Vector3f(0.0f, 0.0f, 0.0f);
     }
     const float invLen = 1.0f / len;
-    return Wm3::Vec3f(vec.x * invLen, 0.0f, vec.z * invLen);
+    return moho::math::Vector3f(vec.x * invLen, 0.0f, vec.z * invLen);
   }
 
   [[nodiscard]] SOCellPos InvalidCellPos() noexcept
@@ -293,7 +265,7 @@ namespace
   }
 
   [[nodiscard]] SOCellPos CellPosFromWorldForUnit(
-    const Wm3::Vec3f& worldPos,
+    const moho::math::Vector3f& worldPos,
     const Unit* const unit
   ) noexcept
   {
@@ -340,12 +312,8 @@ namespace
   }
 
   /**
-   * Address: 0x005E3ED0 (FUN_005E3ED0, sub_5E3ED0)
-   *
-   * What it does:
-   * Initializes one reserved-transport-bone payload from transport/attach
-   * indices, links the weak-unit lane, copies one reserved-bone vector payload,
-   * and returns the destination entry pointer.
+   * Initializes one reserved-transport-bone payload from transport/attach indices, links the weak-unit lane, copies one
+   * reserved-bone vector payload, and returns the destination entry pointer.
    */
   SAiReservedTransportBone* InitReservedTransportBoneEntry(
     const unsigned int transportBoneIndex,
@@ -364,15 +332,9 @@ namespace
 
 } // namespace
 
-gpg::RType* CAiTransportImpl::sType = nullptr;
+scfa::RType* CAiTransportImpl::sType = nullptr;
 
 /**
- * Address: 0x005E5300 (FUN_005E5300, Moho::CAiTransportImpl::CAiTransportImpl)
- * Address: 0x005E5670 (FUN_005E5670, Moho::CAiTransportImpl::CAiTransportImpl)
- * Mangled: ??0CAiTransportImpl@Moho@@AAE@XZ
- * Mangled: ??0CAiTransportImpl@Moho@@QAE@PAVUnit@1@@Z
- *
- * What it does:
  * Builds baseline transport state and, for unit-bound construction, resolves
  * staging/teleport category flags and links transport entity sets into the sim DB.
  */
@@ -384,12 +346,10 @@ CAiTransportImpl::CAiTransportImpl(
   , mTeleportBeacon()
   , mStagingPlatform(0)
   , mTeleportation(0)
-  , mUnknown1A{0, 0}
   , mAttachpoints(0)
   , mNextGeneric(0)
   , mLaunchAttachIndex(0)
   , mGenericOverflow(0)
-  , mUnknown2C{0, 0, 0, 0}
   , mUnitSet30()
   , mStoredUnits()
   , mUnitSet80()
@@ -437,9 +397,6 @@ CAiTransportImpl::CAiTransportImpl(
 }
 
 /**
- * Address: 0x005E5C10 (FUN_005E5C10, core dtor)
- *
- * What it does:
  * Releases runtime waiting-formation state and destroys any still-live units
  * currently tracked in transport storage before normal member/base teardown.
  */
@@ -460,45 +417,39 @@ CAiTransportImpl::~CAiTransportImpl()
 }
 
 /**
- * Address: 0x005E8500 (FUN_005E8500, Moho::CAiTransportImpl::MemberConstruct)
- *
- * What it does:
  * Allocates one `CAiTransportImpl` object and publishes it via
  * `SerConstructResult::SetUnowned`.
  */
 void CAiTransportImpl::MemberConstruct(
-  gpg::ReadArchive&,
+  scfa::ReadArchive&,
   const int,
-  const gpg::RRef&,
-  gpg::SerConstructResult& result
+  const scfa::RRef&,
+  scfa::SerConstructResult& result
 )
 {
-  result.SetUnowned(gpg::MakeRRef(new CAiTransportImpl()), 0u);
+  result.SetUnowned(scfa::MakeRRef(new CAiTransportImpl()), 0u);
 }
 
 /**
- * Address: 0x005EEE30 (FUN_005EEE30, Moho::CAiTransportImpl::MemberDeserialize)
- *
- * What it does:
  * Loads runtime transport state lanes from the read archive.
  */
 void CAiTransportImpl::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  gpg::RType* const aiTransportType = ResolveIAiTransportType();
-  GPG_ASSERT(aiTransportType != nullptr);
+  const scfa::RRef ownerRef{};
+  scfa::RType* const aiTransportType = ResolveIAiTransportType();
+  SCFA_ASSERT(aiTransportType != nullptr);
   archive->Read(aiTransportType, static_cast<IAiTransport*>(this), ownerRef);
 
-  mUnit = ReadPointerUnowned<Unit>(archive, ownerRef, gpg::RTypeOf<Unit>());
+  mUnit = ReadPointerUnowned<Unit>(archive, ownerRef, scfa::RTypeOf<Unit>());
 
-  gpg::RType* const weakUnitType = gpg::RTypeOf<WeakPtr<Unit>>();
-  GPG_ASSERT(weakUnitType != nullptr);
+  scfa::RType* const weakUnitType = scfa::RTypeOf<WeakPtr<Unit>>();
+  SCFA_ASSERT(weakUnitType != nullptr);
   archive->Read(weakUnitType, &mTeleportBeacon, ownerRef);
 
   bool boolValue = false;
@@ -512,28 +463,28 @@ void CAiTransportImpl::MemberDeserialize(
   archive->ReadInt(&mLaunchAttachIndex);
   archive->ReadInt(&mGenericOverflow);
 
-  gpg::RType* const entitySetType = gpg::RTypeOf<EntitySetTemplate<Unit>>();
-  GPG_ASSERT(entitySetType != nullptr);
+  scfa::RType* const entitySetType = scfa::RTypeOf<EntitySetTemplate<Unit>>();
+  SCFA_ASSERT(entitySetType != nullptr);
   archive->Read(entitySetType, &mUnitSet30, ownerRef);
   archive->Read(entitySetType, &mStoredUnits, ownerRef);
   archive->Read(entitySetType, &mUnitSet80, ownerRef);
 
-  gpg::RType* const reservedBoneVectorType = gpg::RTypeOf<fa::vector<SAiReservedTransportBone>>();
-  GPG_ASSERT(reservedBoneVectorType != nullptr);
+  scfa::RType* const reservedBoneVectorType = scfa::RTypeOf<fa::vector<SAiReservedTransportBone>>();
+  SCFA_ASSERT(reservedBoneVectorType != nullptr);
   archive->Read(reservedBoneVectorType, &mReservedBones, ownerRef);
 
-  gpg::RType* const pickupInfoType = gpg::RTypeOf<STransportPickUpInfo>();
-  GPG_ASSERT(pickupInfoType != nullptr);
+  scfa::RType* const pickupInfoType = scfa::RTypeOf<STransportPickUpInfo>();
+  SCFA_ASSERT(pickupInfoType != nullptr);
   archive->Read(pickupInfoType, &mPickupInfo, ownerRef);
 
-  mWaitingFormation = ReadPointerUnowned<IFormationInstance>(archive, ownerRef, gpg::RTypeOf<IFormationInstance>());
+  mWaitingFormation = ReadPointerUnowned<IFormationInstance>(archive, ownerRef, scfa::RTypeOf<IFormationInstance>());
 
-  gpg::RType* const vector3fType = gpg::RTypeOf<Wm3::Vector3<float>>();
-  GPG_ASSERT(vector3fType != nullptr);
+  scfa::RType* const vector3fType = scfa::RTypeOf<moho::math::Vector3<float>>();
+  SCFA_ASSERT(vector3fType != nullptr);
   archive->Read(vector3fType, &mPickupFacing, ownerRef);
 
-  gpg::RType* const attachPointVectorType = gpg::RTypeOf<fa::vector<SAttachPoint>>();
-  GPG_ASSERT(attachPointVectorType != nullptr);
+  scfa::RType* const attachPointVectorType = scfa::RTypeOf<fa::vector<SAttachPoint>>();
+  SCFA_ASSERT(attachPointVectorType != nullptr);
   archive->Read(attachPointVectorType, &mGenericAttachPoints, ownerRef);
   archive->Read(attachPointVectorType, &mClass1AttachPoints, ownerRef);
   archive->Read(attachPointVectorType, &mClass2AttachPoints, ownerRef);
@@ -544,28 +495,25 @@ void CAiTransportImpl::MemberDeserialize(
 }
 
 /**
- * Address: 0x005EF1F0 (FUN_005EF1F0, Moho::CAiTransportImpl::MemberSerialize)
- *
- * What it does:
  * Saves runtime transport state lanes into the write archive.
  */
 void CAiTransportImpl::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  gpg::RType* const aiTransportType = ResolveIAiTransportType();
-  GPG_ASSERT(aiTransportType != nullptr);
+  const scfa::RRef ownerRef{};
+  scfa::RType* const aiTransportType = ResolveIAiTransportType();
+  SCFA_ASSERT(aiTransportType != nullptr);
   archive->Write(aiTransportType, static_cast<const IAiTransport*>(this), ownerRef);
 
-  WritePointerUnowned(archive, mUnit, gpg::RTypeOf<Unit>(), ownerRef);
+  WritePointerUnowned(archive, mUnit, scfa::RTypeOf<Unit>(), ownerRef);
 
-  gpg::RType* const weakUnitType = gpg::RTypeOf<WeakPtr<Unit>>();
-  GPG_ASSERT(weakUnitType != nullptr);
+  scfa::RType* const weakUnitType = scfa::RTypeOf<WeakPtr<Unit>>();
+  SCFA_ASSERT(weakUnitType != nullptr);
   archive->Write(weakUnitType, &mTeleportBeacon, ownerRef);
 
   archive->WriteBool(mStagingPlatform != 0u);
@@ -575,28 +523,28 @@ void CAiTransportImpl::MemberSerialize(
   archive->WriteInt(mLaunchAttachIndex);
   archive->WriteInt(mGenericOverflow);
 
-  gpg::RType* const entitySetType = gpg::RTypeOf<EntitySetTemplate<Unit>>();
-  GPG_ASSERT(entitySetType != nullptr);
+  scfa::RType* const entitySetType = scfa::RTypeOf<EntitySetTemplate<Unit>>();
+  SCFA_ASSERT(entitySetType != nullptr);
   archive->Write(entitySetType, &mUnitSet30, ownerRef);
   archive->Write(entitySetType, &mStoredUnits, ownerRef);
   archive->Write(entitySetType, &mUnitSet80, ownerRef);
 
-  gpg::RType* const reservedBoneVectorType = gpg::RTypeOf<fa::vector<SAiReservedTransportBone>>();
-  GPG_ASSERT(reservedBoneVectorType != nullptr);
+  scfa::RType* const reservedBoneVectorType = scfa::RTypeOf<fa::vector<SAiReservedTransportBone>>();
+  SCFA_ASSERT(reservedBoneVectorType != nullptr);
   archive->Write(reservedBoneVectorType, &mReservedBones, ownerRef);
 
-  gpg::RType* const pickupInfoType = gpg::RTypeOf<STransportPickUpInfo>();
-  GPG_ASSERT(pickupInfoType != nullptr);
+  scfa::RType* const pickupInfoType = scfa::RTypeOf<STransportPickUpInfo>();
+  SCFA_ASSERT(pickupInfoType != nullptr);
   archive->Write(pickupInfoType, &mPickupInfo, ownerRef);
 
-  WritePointerUnowned(archive, mWaitingFormation, gpg::RTypeOf<IFormationInstance>(), ownerRef);
+  WritePointerUnowned(archive, mWaitingFormation, scfa::RTypeOf<IFormationInstance>(), ownerRef);
 
-  gpg::RType* const vector3fType = gpg::RTypeOf<Wm3::Vector3<float>>();
-  GPG_ASSERT(vector3fType != nullptr);
+  scfa::RType* const vector3fType = scfa::RTypeOf<moho::math::Vector3<float>>();
+  SCFA_ASSERT(vector3fType != nullptr);
   archive->Write(vector3fType, &mPickupFacing, ownerRef);
 
-  gpg::RType* const attachPointVectorType = gpg::RTypeOf<fa::vector<SAttachPoint>>();
-  GPG_ASSERT(attachPointVectorType != nullptr);
+  scfa::RType* const attachPointVectorType = scfa::RTypeOf<fa::vector<SAttachPoint>>();
+  SCFA_ASSERT(attachPointVectorType != nullptr);
   archive->Write(attachPointVectorType, &mGenericAttachPoints, ownerRef);
   archive->Write(attachPointVectorType, &mClass1AttachPoints, ownerRef);
   archive->Write(attachPointVectorType, &mClass2AttachPoints, ownerRef);
@@ -606,25 +554,16 @@ void CAiTransportImpl::MemberSerialize(
   archive->Write(attachPointVectorType, &mLaunchAttachPoints, ownerRef);
 }
 
-/**
- * Address: 0x005E60F0 (FUN_005E60F0)
- */
 bool CAiTransportImpl::TransportIsAirStagingPlatform() const
 {
   return mStagingPlatform != 0;
 }
 
-/**
- * Address: 0x005E6100 (FUN_005E6100)
- */
 bool CAiTransportImpl::TransportIsTeleporter() const
 {
   return mTeleportation != 0;
 }
 
-/**
- * Address: 0x005E6110 (FUN_005E6110)
- */
 EntitySetTemplate<Unit> CAiTransportImpl::TransportGetLoadedUnits(
   const bool includeFutureLoad
 ) const
@@ -636,7 +575,7 @@ EntitySetTemplate<Unit> CAiTransportImpl::TransportGetLoadedUnits(
 
   const fa::vector<Entity*>& attached = mUnit->GetAttachedEntities();
   for (Entity* const* it = attached.begin(); it != attached.end(); ++it) {
-    // 0x005E6180: non-unit attachments are filtered through IsUnit().
+    // Non-unit attachments are filtered through IsUnit().
     Unit* const attachedUnit = (*it)->IsUnit();
     if (!attachedUnit) {
       continue;
@@ -658,9 +597,6 @@ EntitySetTemplate<Unit> CAiTransportImpl::TransportGetLoadedUnits(
   return out;
 }
 
-/**
- * Address: 0x005E6260 (FUN_005E6260)
- */
 void CAiTransportImpl::TransportAddPickupUnits(
   const EntitySetTemplate<Unit>& units,
   const SCoordsVec2 fallbackPos
@@ -676,29 +612,27 @@ void CAiTransportImpl::TransportAddPickupUnits(
     return;
   }
 
-  Wm3::Vec3f pickupFacing{};
+  moho::math::Vector3f pickupFacing{};
   if (mAttachpoints == 1 && units.Size() == 1u) {
     Unit* const onlyUnit = *units.begin();
     if (onlyUnit) {
       pickupFacing = moho::QuatForwardAxis(onlyUnit->GetTransform().orient_);
     }
   } else {
-    const Wm3::Vec3f& transportPos = mUnit->GetPosition();
-    pickupFacing = NormalizeXZ(Wm3::Vec3f(fallbackPos.x - transportPos.x, 0.0f, fallbackPos.z - transportPos.z));
+    const moho::math::Vector3f& transportPos = mUnit->GetPosition();
+    pickupFacing =
+      NormalizeXZ(moho::math::Vector3f(fallbackPos.x - transportPos.x, 0.0f, fallbackPos.z - transportPos.z));
   }
 
   mPickupFacing = pickupFacing;
   mPickupInfo.mFallbackPos = fallbackPos;
-  mPickupInfo.mPos = Wm3::Vec3f(fallbackPos.x, mUnit->GetPosition().y, fallbackPos.z);
-  // 0x005E6446: COORDS_Orient (0x0050B480) on the facing, for both branches.
+  mPickupInfo.mPos = moho::math::Vector3f(fallbackPos.x, mUnit->GetPosition().y, fallbackPos.z);
+  // COORDS_Orient on the facing, for both branches.
   mPickupInfo.mOri = COORDS_Orient(pickupFacing);
   mPickupInfo.mUnits = units;
   mPickupInfo.mHasSpace = 0;
 }
 
-/**
- * Address: 0x005E64A0 (FUN_005E64A0)
- */
 void CAiTransportImpl::TransportRemovePickupUnit(
   Unit* const unit,
   const bool clearReservation
@@ -713,9 +647,6 @@ void CAiTransportImpl::TransportRemovePickupUnit(
 namespace
 {
   /**
-   * Address: 0x005E9670 (FUN_005E9670)
-   *
-   * What it does:
    * Erases one reservation slot from `mReservedBones` and returns the next
    * iterator lane for erase-while-iterating loops.
    */
@@ -728,9 +659,6 @@ namespace
   }
 } // namespace
 
-/**
- * Address: 0x005E64D0 (FUN_005E64D0)
- */
 void CAiTransportImpl::TransportRemoveUnitReservation(
   Unit* const unit
 )
@@ -745,9 +673,6 @@ void CAiTransportImpl::TransportRemoveUnitReservation(
   }
 }
 
-/**
- * Address: 0x005E6530 (FUN_005E6530)
- */
 void CAiTransportImpl::TransportUnreserveUnattachedSpots()
 {
   for (SAiReservedTransportBone* it = mReservedBones.begin(); it != mReservedBones.end();) {
@@ -767,9 +692,6 @@ void CAiTransportImpl::TransportUnreserveUnattachedSpots()
   }
 }
 
-/**
- * Address: 0x005E65A0 (FUN_005E65A0)
- */
 unsigned int CAiTransportImpl::TransportGetPickupUnitCount() const
 {
   unsigned int count = 0;
@@ -781,9 +703,6 @@ unsigned int CAiTransportImpl::TransportGetPickupUnitCount() const
   return count;
 }
 
-/**
- * Address: 0x005E65F0 (FUN_005E65F0)
- */
 EntitySetTemplate<Unit> CAiTransportImpl::TransportGetPickupUnits()
 {
   EntitySetTemplate<Unit> out(mPickupInfo.mUnits);
@@ -797,9 +716,6 @@ EntitySetTemplate<Unit> CAiTransportImpl::TransportGetPickupUnits()
   return out;
 }
 
-/**
- * Address: 0x005E6690 (FUN_005E6690)
- */
 bool CAiTransportImpl::TransportIsUnitAssignedForPickup(
   Unit* const unit
 ) const
@@ -807,14 +723,6 @@ bool CAiTransportImpl::TransportIsUnitAssignedForPickup(
   return mPickupInfo.HasUnit(unit);
 }
 
-/**
- * Address: 0x005E66B0 (FUN_005E66B0)
- *
- * Ground truth (`FUN_005E66B0.c`) rotates via `Moho::MultQuadVec(&v13, &v12,
- * &this->mRes.mOri)`, not the generic `Quaternion::Rotate` (upstream
- * WildMagic, `.w`-scalar `ToMat3()`) this replaces -- `mPickupInfo.mOri` is
- * always this engine's scalar-first convention.
- */
 SOCellPos CAiTransportImpl::TransportGetPickupUnitPos(
   Unit* const unit
 ) const
@@ -824,10 +732,10 @@ SOCellPos CAiTransportImpl::TransportGetPickupUnitPos(
     return InvalidCellPos();
   }
 
-  Wm3::Vec3f worldPos = mPickupInfo.mPos;
+  moho::math::Vector3f worldPos = mPickupInfo.mPos;
   if (mAttachpoints != 1) {
     const VTransform localTransform = mUnit->GetBoneLocalTransform(static_cast<int>(reservedBone->transportBoneIndex));
-    Wm3::Vec3f rotated{};
+    moho::math::Vector3f rotated{};
     MultQuadVec(&rotated, &localTransform.pos_, &mPickupInfo.mOri);
     worldPos.x += rotated.x * 2.0f;
     worldPos.z += rotated.z * 2.0f;
@@ -836,9 +744,6 @@ SOCellPos CAiTransportImpl::TransportGetPickupUnitPos(
   return CellPosFromWorldForUnit(worldPos, unit);
 }
 
-/**
- * Address: 0x005E6870 (FUN_005E6870)
- */
 bool CAiTransportImpl::TransportCanCarryUnit(
   Unit* const unit
 ) const
@@ -895,9 +800,6 @@ bool CAiTransportImpl::TransportCanCarryUnit(
   }
 }
 
-/**
- * Address: 0x005E5F10 (FUN_005E5F10)
- */
 void CAiTransportImpl::TransportRemoveFromWaitingList(
   Unit* const unit
 )
@@ -905,31 +807,22 @@ void CAiTransportImpl::TransportRemoveFromWaitingList(
   (void)mUnitSet30.Remove(unit);
 }
 
-/**
- * Address: 0x005E5EF0 (FUN_005E5EF0)
- */
 EntitySetTemplate<Unit> CAiTransportImpl::TransportGetUnitsWaitingForPickup() const
 {
   return mUnitSet30;
 }
 
-/**
- * Address: 0x005E5F30 (FUN_005E5F30)
- */
 IFormationInstance* CAiTransportImpl::TransportGetWaitingFormation() const
 {
   return mWaitingFormation;
 }
 
-/**
- * Address: 0x005E5F40 (FUN_005E5F40)
- */
 void CAiTransportImpl::TransportGenerateWaitingFormationForUnits(
   const EntitySetTemplate<Unit>& units
 )
 {
-  // 0x005E5F57: the set's vector takes `units`' contents (`AddAll`, a
-  // replace, not a merge).
+  // The set's vector takes `units`' contents (`AddAll`, a replace, not a
+  // merge).
   mUnitSet30 = units;
   if (!mUnit || !mUnit->SimulationRef || !mUnit->SimulationRef->mFormationDB) {
     return;
@@ -942,26 +835,23 @@ void CAiTransportImpl::TransportGenerateWaitingFormationForUnits(
   }
 
   SCoordsVec2 center{};
-  const Wm3::Vec3f& unitPos = mUnit->GetPosition();
+  const moho::math::Vector3f& unitPos = mUnit->GetPosition();
   center.x = unitPos.x;
   center.z = unitPos.z;
 
-  Wm3::Quatf orientation(0.0f, 0.0f, 0.0f, 0.0f);
+  moho::math::Quaternionf orientation(0.0f, 0.0f, 0.0f, 0.0f);
   if (mUnit->IsMobile()) {
     orientation = mUnit->GetTransform().orient_;
   }
 
   CAiFormationDBImpl* const formationDB = mUnit->SimulationRef->mFormationDB;
-  // 0x005E6087: the formation is built straight from `mUnitSet30`.
+  // The formation is built straight from `mUnitSet30`.
   auto* const formation = formationDB->NewFormation(
     &mUnitSet30, formationName, &center, orientation.x, orientation.y, orientation.z, orientation.w, 2
   );
   mWaitingFormation = formation;
 }
 
-/**
- * Address: 0x005E60A0 (FUN_005E60A0)
- */
 void CAiTransportImpl::TransportClearWaitingFormation()
 {
   if (mWaitingFormation) {
@@ -973,9 +863,6 @@ void CAiTransportImpl::TransportClearWaitingFormation()
 }
 
 /**
- * Address: 0x005E4930 (FUN_005E4930, Moho::CAiTransportImpl::SetUpAttachPoints)
- *
- * What it does:
  * Walks the transport skeleton and classifies attach bones by name token into
  * class-specific attach vectors used by transport slot assignment.
  */
@@ -1048,9 +935,6 @@ void CAiTransportImpl::SetUpAttachPoints()
   }
 }
 
-/**
- * Address: 0x005E5120 (FUN_005E5120)
- */
 const SAiReservedTransportBone* CAiTransportImpl::GetReservedBone(
   Unit* const unit
 ) const
@@ -1063,9 +947,6 @@ const SAiReservedTransportBone* CAiTransportImpl::GetReservedBone(
   return nullptr;
 }
 
-/**
- * Address: 0x005E50A0 (FUN_005E50A0)
- */
 int CAiTransportImpl::GetBestAttachPoint(
   Unit* const unit
 ) const
@@ -1074,22 +955,19 @@ int CAiTransportImpl::GetBestAttachPoint(
     return -1;
   }
 
-  // 0x005E50A0 reads `[edi+540h]` for the skeleton and dispatches
-  // `GetBlueprint` (`call [eax+1Ch]`) at 0x005E50FF on that *same* `edi` --
-  // and `edi` is the `Unit*` argument, not `this`. The bone this resolves is
-  // the one the carried unit hangs by (`SEntAttachInfo::mChildBoneIndex`), so
-  // it has to come out of the carried unit's own skeleton; reading the
-  // transport's returned a bone index that means nothing on the passenger.
+  // The bone this resolves is the one the carried unit hangs by
+  // (`SEntAttachInfo::mChildBoneIndex`), so it has to come out of the carried
+  // unit's own skeleton; reading the transport's returned a bone index that
+  // means nothing on the passenger.
   std::shared_ptr<const CAniSkel> holdSkel{};
   const CAniSkel* const skeleton = ResolveUnitSkeleton(unit, holdSkel);
   const int attachPointIndex = skeleton ? skeleton->FindBoneIndex("AttachPoint") : -1;
 
-  // 0x005E5101: `cmp byte ptr [eax+368h], 0` is `Air.CanFly`, not
-  // `Transport.AirClass` (+0x410). A flier with no "AttachPoint" bone hangs
-  // by its root (0); everything else keeps `-1`, which
-  // `Unit::GetBoneLocalTransform` resolves to the blueprint's centre-height
-  // anchor. Testing `Transport.AirClass` -- which land units set to say they
-  // are air-transportable -- forced those passengers onto bone 0 instead.
+  // A flier with no "AttachPoint" bone hangs by its root (0); everything else
+  // keeps `-1`, which `Unit::GetBoneLocalTransform` resolves to the blueprint's
+  // centre-height anchor. Testing `Transport.AirClass` -- which land units set
+  // to say they are air-transportable -- forced those passengers onto bone 0
+  // instead.
   if (attachPointIndex < 0) {
     const RUnitBlueprint* const blueprint = unit->GetBlueprint();
     if (blueprint && blueprint->Air.CanFly != 0) {
@@ -1100,9 +978,6 @@ int CAiTransportImpl::GetBestAttachPoint(
   return attachPointIndex;
 }
 
-/**
- * Address: 0x005E6AC0 (FUN_005E6AC0)
- */
 bool CAiTransportImpl::TransportValidateType(
   const RUnitBlueprint* const unitBlueprint
 ) const
@@ -1139,16 +1014,6 @@ bool CAiTransportImpl::TransportValidateType(
 }
 
 /**
- * Address: 0x005E9700 (FUN_005E9700, ??0vector_SAttachPoint@std@@QAE@@Z)
- * Mangled: ??0vector_SAttachPoint@std@@QAE@@Z
- * Address: 0x005EC510 (FUN_005EC510) / 0x005EE110 (FUN_005EE110) /
- *   0x005EF610 (FUN_005EF610) / 0x005EF660 (FUN_005EF660) — the VC8
- *   clear+resize+contiguous-copy emission family for the trivially copyable
- *   `SAttachPoint` element, all cited on the `fa::vector<T>` members in
- *   legacy/containers/Vector.h; the per-T lane helpers that stood in for
- *   them are removed.
- *
- * What it does:
  * Rebuilds one destination attach-point vector from the source vector —
  * the VC8 helper-constructor shape expressed as `operator=`.
  */
@@ -1161,9 +1026,6 @@ fa::vector<SAttachPoint>* CAiTransportImpl::CopyAttachPointVector(
   return &destination;
 }
 
-/**
- * Address: 0x005E6B30 (FUN_005E6B30)
- */
 void CAiTransportImpl::TransportFindAttachList(
   const int unitClass,
   fa::vector<SAttachPoint>& attachPoints,
@@ -1207,8 +1069,8 @@ void CAiTransportImpl::TransportFindAttachList(
     (void)CopyAttachPointVector(mGenericAttachPoints, attachPoints);
   }
 
-  // 0x005E6B99: the tail picks the *source of the hook list*, and it never
-  // touches the class attach list selected above:
+  // The tail picks the *source of the hook list*, and it never touches the
+  // class attach list selected above:
   //
   //   if ( *outAttachSize ) {
   //     src = &mClass1AttachPoints;
@@ -1234,9 +1096,6 @@ void CAiTransportImpl::TransportFindAttachList(
   (void)CopyAttachPointVector(*hookSource, outAttachPoints);
 }
 
-/**
- * Address: 0x005E4D40 (FUN_005E4D40)
- */
 fa::vector<int> CAiTransportImpl::GetClosestAttachPointsTo(
   fa::vector<SAttachPoint> attachPoints,
   const int hookIndex,
@@ -1264,8 +1123,7 @@ fa::vector<int> CAiTransportImpl::GetClosestAttachPointsTo(
   }
 
   // One `sort` call: the small-range insertion pass and the introsort above it
-  // are both inside `fa::sort`, which is why the binary emitted them as
-  // separate bodies for this element type.
+  // are both inside `fa::sort`.
   fa::sort(attachPoints.begin(), attachPoints.end(), [](const SAttachPoint& lhs, const SAttachPoint& rhs) {
     return lhs.distSq < rhs.distSq;
   });
@@ -1277,9 +1135,6 @@ fa::vector<int> CAiTransportImpl::GetClosestAttachPointsTo(
   return result;
 }
 
-/**
- * Address: 0x005E4F00 (FUN_005E4F00)
- */
 bool CAiTransportImpl::IsBoneReserved(
   fa::vector<int> boneIndices
 )
@@ -1299,9 +1154,6 @@ bool CAiTransportImpl::IsBoneReserved(
   return false;
 }
 
-/**
- * Address: 0x005E4FA0 (FUN_005E4FA0)
- */
 void CAiTransportImpl::ReserveBone(
   const unsigned int bestAttachBoneIndex,
   Unit* const unit,
@@ -1309,10 +1161,8 @@ void CAiTransportImpl::ReserveBone(
   fa::vector<int> boneIndices
 )
 {
-  // 0x005E4FC4/0x005E5073: one reservation per entry of `boneIndices` (the
-  // counter lives in the first argument slot), each inserted at
-  // `mReservedBones.begin()` -- `_Insert_n` (0x005EA590) with
-  // `where = [esi+0xAC]` (_Myfirst) and count 1.
+  // One reservation per entry of `boneIndices` (the counter lives in the first
+  // argument slot), each inserted at `mReservedBones.begin()`.
   for (int index = 0; index < static_cast<int>(boneIndices.size()); ++index) {
     SAiReservedTransportBone reservation{};
     (void)InitReservedTransportBoneEntry(transportBoneIndex, bestAttachBoneIndex, &reservation, unit, boneIndices);
@@ -1320,9 +1170,6 @@ void CAiTransportImpl::ReserveBone(
   }
 }
 
-/**
- * Address: 0x005E6C70 (FUN_005E6C70)
- */
 bool CAiTransportImpl::TransportHasSpaceFor(
   const RUnitBlueprint* const unitBlueprint
 )
@@ -1350,9 +1197,6 @@ bool CAiTransportImpl::TransportHasSpaceFor(
   return false;
 }
 
-/**
- * Address: 0x005E6E30 (FUN_005E6E30)
- */
 bool CAiTransportImpl::TransportAssignSlot(
   Unit* const unit,
   const int hookIndex
@@ -1362,9 +1206,8 @@ bool CAiTransportImpl::TransportAssignSlot(
     return false;
   }
 
-  // `GetBestAttachPoint` returns `-1` for "no attach bone"; the reservation
-  // stores it as the raw dword the binary stores, and `AttachUnitToBone`
-  // reads it back signed into `mChildBoneIndex`.
+  // `GetBestAttachPoint` returns `-1` for "no attach bone", and
+  // `AttachUnitToBone` reads it back signed into `mChildBoneIndex`.
   const auto bestAttachBoneIndex = static_cast<unsigned int>(GetBestAttachPoint(unit));
   fa::vector<SAttachPoint> attachVec{};
   fa::vector<SAttachPoint> hookVec{};
@@ -1399,9 +1242,6 @@ bool CAiTransportImpl::TransportAssignSlot(
   return false;
 }
 
-/**
- * Address: 0x005E5150 (FUN_005E5150)
- */
 void CAiTransportImpl::AttachUnitToBone(
   Unit* const unit,
   const unsigned int transportBoneIndex,
@@ -1431,9 +1271,6 @@ void CAiTransportImpl::AttachUnitToBone(
   BroadcastEvent(AITRANSPORTEVENT_Load);
 }
 
-/**
- * Address: 0x005E7100 (FUN_005E7100)
- */
 bool CAiTransportImpl::TransportAttachUnit(
   Unit* const unit
 )
@@ -1462,9 +1299,6 @@ bool CAiTransportImpl::TransportAttachUnit(
   return true;
 }
 
-/**
- * Address: 0x005E7170 (FUN_005E7170)
- */
 bool CAiTransportImpl::TransportDetachUnit(
   Unit* const unit
 )
@@ -1476,17 +1310,17 @@ bool CAiTransportImpl::TransportDetachUnit(
   Entity* const expectedParent = static_cast<Entity*>(mUnit);
   Entity* const actualParent = unit->mAttachInfo.GetAttachTargetEntity();
   if (actualParent != expectedParent) {
-    gpg::Logf("Transport attemping to detach unit that is not attached");
+    scfa::Logf("Transport tried to detach a unit which is not attached.");
 
     const RUnitBlueprint* const unitBlueprint = unit->GetBlueprint();
     const RUnitBlueprint* const transportBlueprint = mUnit->GetBlueprint();
     const char* const unitName = unitBlueprint ? unitBlueprint->mBlueprintId.c_str() : "<unknown-unit>";
     const char* const transportName =
       transportBlueprint ? transportBlueprint->mBlueprintId.c_str() : "<unknown-transport>";
-    gpg::Logf("Transport = %s, unit = %s", transportName, unitName);
+    scfa::Logf("Transport: %s, unit is %s", transportName, unitName);
 
     if (unit->IsDead()) {
-      gpg::Logf("Attempted to detach a dead unit");
+      scfa::Logf("Trying to detach a dead unit!!!");
     }
   }
 
@@ -1497,7 +1331,7 @@ bool CAiTransportImpl::TransportDetachUnit(
     }
 
     const SFootprint& footprint = unit->GetFootprint();
-    const Wm3::Vec3f& worldPos = unit->GetPosition();
+    const moho::math::Vector3f& worldPos = unit->GetPosition();
     const SCoordsVec2 worldPos2D{worldPos.x, worldPos.z};
     if (footprint.FitsAt(worldPos2D, *sim->mOGrid) == static_cast<EOccupancyCaps>(0u)) {
       return false;
@@ -1525,9 +1359,6 @@ bool CAiTransportImpl::TransportDetachUnit(
   return true;
 }
 
-/**
- * Address: 0x005E73E0 (FUN_005E73E0)
- */
 EntitySetTemplate<Unit> CAiTransportImpl::TransportDetachAllUnits(
   const bool clearReservations
 )
@@ -1544,8 +1375,8 @@ EntitySetTemplate<Unit> CAiTransportImpl::TransportDetachAllUnits(
 
   const fa::vector<Entity*>& attachedCopy = mUnit->GetAttachedEntities();
   for (Entity* const* it = attachedCopy.begin(); it != attachedCopy.end(); ++it) {
-    // 0x005E7483: attachments include non-unit entities (Lua Entity helpers,
-    // shields, effect dummies), so the binary filters through IsUnit().
+    // Attachments include non-unit entities (Lua Entity helpers, shields,
+    // effect dummies).
     Unit* const unit = (*it)->IsUnit();
     if (!unit || unit->IsDead()) {
       continue;
@@ -1556,7 +1387,7 @@ EntitySetTemplate<Unit> CAiTransportImpl::TransportDetachAllUnits(
         continue;
       }
 
-      const Wm3::Vec3f& worldPos = unit->GetPosition();
+      const moho::math::Vector3f& worldPos = unit->GetPosition();
       const SCoordsVec2 worldPos2D{worldPos.x, worldPos.z};
       const SFootprint& footprint = unit->GetFootprint();
       if (footprint.FitsAt(worldPos2D, *oGrid) == static_cast<EOccupancyCaps>(0u)) {
@@ -1578,14 +1409,12 @@ EntitySetTemplate<Unit> CAiTransportImpl::TransportDetachAllUnits(
     }
 
     if (clearReservations) {
-      // 0x005E75E6-0x005E7602: `fild` (+2^32 when negative), `fmul 2^-32`,
-      // `fcompi` against 0.99f, kill-check taken when 0.99f > roll. Under the
-      // engine's _PC_24 control word the fadd/fmul round to single, which is
-      // exactly ToUnitFloat's single rounding of the exact product.
+      // `fild` (+2^32 when negative), `fmul 2^-32`, `fcompi` against 0.99f,
+      // kill-check taken when 0.99f > roll. Under the engine's _PC_24 control
+      // word the fadd/fmul round to single, which is exactly ToUnitFloat's
+      // single rounding of the exact product.
       const float roll = random ? CMersenneTwister::ToUnitFloat(random->twister.NextUInt32()) : 1.0f;
       if (roll < 0.99f) {
-        // 0x005E7608 / 0x005E7697: both scripts receive `&[esp+0x18]`, the
-        // passenger itself, not the transport.
         if (unit->RunScriptUnitBool("CheckCanBeKilled", unit)) {
           unit->Kill(static_cast<Entity*>(mUnit), "Damage", 0.0f);
           continue;
@@ -1613,17 +1442,11 @@ EntitySetTemplate<Unit> CAiTransportImpl::TransportDetachAllUnits(
   return detached;
 }
 
-/**
- * Address: 0x005E77B0 (FUN_005E77B0)
- */
 void CAiTransportImpl::TransportAtPickupPosition()
 {
   mPickupInfo.mHasSpace = 1;
 }
 
-/**
- * Address: 0x005E77C0 (FUN_005E77C0)
- */
 bool CAiTransportImpl::TransportIsReadyForUnit(
   Unit* const unit
 ) const
@@ -1631,9 +1454,6 @@ bool CAiTransportImpl::TransportIsReadyForUnit(
   return mPickupInfo.mHasSpace != 0 && mPickupInfo.HasUnit(unit);
 }
 
-/**
- * Address: 0x005E7930 (FUN_005E7930)
- */
 int CAiTransportImpl::TransportGetAttachBone(
   Unit* const unit
 ) const
@@ -1642,13 +1462,6 @@ int CAiTransportImpl::TransportGetAttachBone(
   return reserved ? static_cast<int>(reserved->transportBoneIndex) : -1;
 }
 
-/**
- * Address: 0x005E77F0 (FUN_005E77F0)
- *
- * Ground truth (`FUN_005E77F0.c`) rotates via `Moho::MultQuadVec(&v17, &v16,
- * v7)`, not the generic `Quaternion::Rotate` (upstream WildMagic, `.w`-scalar
- * `ToMat3()`) this replaces.
- */
 SOCellPos CAiTransportImpl::TransportGetAttachPosition(
   Unit* const unit
 ) const
@@ -1659,42 +1472,32 @@ SOCellPos CAiTransportImpl::TransportGetAttachPosition(
   }
 
   const VTransform localTransform = mUnit->GetBoneLocalTransform(static_cast<int>(reserved->transportBoneIndex));
-  const Wm3::Quaternionf unitOrientation = mUnit->GetTransform().orient_;
-  Wm3::Vec3f rotated{};
+  const moho::math::Quaternionf unitOrientation = mUnit->GetTransform().orient_;
+  moho::math::Vector3f rotated{};
   MultQuadVec(&rotated, &localTransform.pos_, &unitOrientation);
-  Wm3::Vec3f world = mUnit->GetPosition();
+  moho::math::Vector3f world = mUnit->GetPosition();
   world.x += rotated.x;
   world.z += rotated.z;
   return CellPosFromWorldForUnit(world, unit);
 }
 
-/**
- * Address: 0x005E7950 (FUN_005E7950)
- *
- * Ground truth (`FUN_005E7950.c`) rotates via `Moho::MultQuadVec(&v14, &v13,
- * v7)`, not the generic `Quaternion::Rotate` (upstream WildMagic, `.w`-scalar
- * `ToMat3()`) this replaces.
- */
-Wm3::Vec3f CAiTransportImpl::TransportGetAttachBonePosition(
+moho::math::Vector3f CAiTransportImpl::TransportGetAttachBonePosition(
   Unit* const unit
 ) const
 {
   const SAiReservedTransportBone* const reserved = GetReservedBone(unit);
   if (!reserved || !mUnit) {
-    return Wm3::Vec3f(0.0f, 0.0f, 0.0f);
+    return moho::math::Vector3f(0.0f, 0.0f, 0.0f);
   }
 
   const VTransform localTransform = mUnit->GetBoneLocalTransform(static_cast<int>(reserved->transportBoneIndex));
-  const Wm3::Quaternionf unitOrientation = mUnit->GetTransform().orient_;
-  Wm3::Vec3f rotated{};
+  const moho::math::Quaternionf unitOrientation = mUnit->GetTransform().orient_;
+  moho::math::Vector3f rotated{};
   MultQuadVec(&rotated, &localTransform.pos_, &unitOrientation);
-  const Wm3::Vec3f base = mUnit->GetPosition();
-  return Wm3::Vec3f(base.x + rotated.x, base.y + rotated.y, base.z + rotated.z);
+  const moho::math::Vector3f base = mUnit->GetPosition();
+  return moho::math::Vector3f(base.x + rotated.x, base.y + rotated.y, base.z + rotated.z);
 }
 
-/**
- * Address: 0x005E7A60 (FUN_005E7A60)
- */
 VTransform CAiTransportImpl::TransportGetAttachBoneTransform(
   Unit* const unit
 ) const
@@ -1707,52 +1510,37 @@ VTransform CAiTransportImpl::TransportGetAttachBoneTransform(
 }
 
 /**
- * Address: 0x005E7AD0 (FUN_005E7AD0)
- *
- * Ground truth (`FUN_005E7AD0.c`) builds the local-bone forward via
- * `Moho::VAxes3::VAxes3(&result, &a2)` and reads its `vZ` member -- NOT the
- * generic `Quaternion::Rotate((0,0,1))` (upstream WildMagic, `.w`-scalar
- * `ToMat3()`). `VAxes3::vZ` is the scalar-first rotation matrix's row 0 (see
- * `VAxes3::VAxes3`'s doc comment in `MathReflection.cpp` for the constructor
- * fix this depends on) -- numerically the same as `Moho::MultQuadVec`
- * against `(0,0,1)` would give, once `VAxes3`'s own constructor is correct.
- * The second rotation (local-to-world) then genuinely does call
- * `Moho::MultQuadVec(&v10, &v9, v7)` against the unit's own transform.
+ * `VAxes3::vZ` is the scalar-first rotation matrix's row 0 (see `VAxes3::VAxes3`'s doc comment in `MathReflection.cpp`
+ * for the constructor fix this depends on) -- numerically the same as `moho::MultQuadVec` against `(0,0,1)` would give.
  */
-Wm3::Vec3f CAiTransportImpl::TransportGetAttachFacing(
+moho::math::Vector3f CAiTransportImpl::TransportGetAttachFacing(
   Unit* const unit
 ) const
 {
   const SAiReservedTransportBone* const reserved = GetReservedBone(unit);
   if (!reserved || !mUnit) {
-    return Wm3::Vec3f(0.0f, 0.0f, 0.0f);
+    return moho::math::Vector3f(0.0f, 0.0f, 0.0f);
   }
 
   const VTransform localBone = mUnit->GetBoneLocalTransform(static_cast<int>(reserved->transportBoneIndex));
   const moho::VAxes3 localBoneAxes(localBone.orient_);
-  Wm3::Vec3f localForward = localBoneAxes.vZ;
+  moho::math::Vector3f localForward = localBoneAxes.vZ;
   localForward.y = 0.0f;
-  const Wm3::Quaternionf unitOrientation = mUnit->GetTransform().orient_;
-  Wm3::Vec3f worldForward{};
+  const moho::math::Quaternionf unitOrientation = mUnit->GetTransform().orient_;
+  moho::math::Vector3f worldForward{};
   MultQuadVec(&worldForward, &localForward, &unitOrientation);
-  // 0x005E7B6C: NormalizeVectorInto (0x0044F7E0) into the return slot -- zero
-  // only when the length is not positive, no 1e-6 squared-length threshold.
-  Wm3::Vec3f facing{};
+  // NormalizeVectorInto into the return slot -- zero only when the length is
+  // not positive, no 1e-6 squared-length threshold.
+  moho::math::Vector3f facing{};
   (void)NormalizeVectorInto(&facing, worldForward);
   return facing;
 }
 
-/**
- * Address: 0x005E7BB0 (FUN_005E7BB0)
- */
-Wm3::Vec3f CAiTransportImpl::TransportGetPickupFacing() const
+moho::math::Vector3f CAiTransportImpl::TransportGetPickupFacing() const
 {
   return mPickupFacing;
 }
 
-/**
- * Address: 0x005E7BE0 (FUN_005E7BE0)
- */
 void CAiTransportImpl::TransportAddToStorage(
   Unit* const unit
 )
@@ -1770,9 +1558,6 @@ void CAiTransportImpl::TransportAddToStorage(
   (void)mStoredUnits.Add(unit);
 }
 
-/**
- * Address: 0x005E7CF0 (FUN_005E7CF0)
- */
 void CAiTransportImpl::TransportRemoveFromStorage(
   Unit* const unit,
   VTransform& outTransform
@@ -1811,17 +1596,11 @@ void CAiTransportImpl::TransportRemoveFromStorage(
   outTransform = mUnit->GetBoneWorldTransform(static_cast<int>(point.index));
 }
 
-/**
- * Address: 0x005E7E60 (FUN_005E7E60)
- */
 EntitySetTemplate<Unit> CAiTransportImpl::TransportGetStoredUnits() const
 {
   return mStoredUnits;
 }
 
-/**
- * Address: 0x005E8050 (FUN_005E8050)
- */
 bool CAiTransportImpl::TransportIsStoredUnit(
   Unit* const unit
 ) const
@@ -1829,9 +1608,6 @@ bool CAiTransportImpl::TransportIsStoredUnit(
   return mStoredUnits.Contains(unit);
 }
 
-/**
- * Address: 0x005E7E80 (FUN_005E7E80)
- */
 bool CAiTransportImpl::TransportHasAvailableStorage() const
 {
   if (!mUnit || !mUnit->GetBlueprint()) {
@@ -1843,20 +1619,17 @@ bool CAiTransportImpl::TransportHasAvailableStorage() const
   return (currentStoredCount + reservedCount) < mUnit->GetBlueprint()->Transport.StorageSlots;
 }
 
-/**
- * Address: 0x005E7EC0 (FUN_005E7EC0)
- */
 int CAiTransportImpl::TransportReserveStorage(
   Unit* const unit,
-  Wm3::Vec3f& outPos,
-  Wm3::Vec3f& outFacing,
+  moho::math::Vector3f& outPos,
+  moho::math::Vector3f& outFacing,
   float& outDropDist
 )
 {
   const int previousOverflow = mGenericOverflow;
   if (!unit || !mUnit || mGenericAttachPoints.empty()) {
-    outPos = Wm3::Vec3f(0.0f, 0.0f, 0.0f);
-    outFacing = Wm3::Vec3f(0.0f, 0.0f, 0.0f);
+    outPos = moho::math::Vector3f(0.0f, 0.0f, 0.0f);
+    outFacing = moho::math::Vector3f(0.0f, 0.0f, 0.0f);
     outDropDist = 0.0f;
     return previousOverflow;
   }
@@ -1880,9 +1653,6 @@ int CAiTransportImpl::TransportReserveStorage(
   return previousOverflow;
 }
 
-/**
- * Address: 0x005E8020 (FUN_005E8020)
- */
 void CAiTransportImpl::TransportClearReservation(
   Unit* const unit
 )
@@ -1890,9 +1660,6 @@ void CAiTransportImpl::TransportClearReservation(
   (void)mUnitSet80.Remove(unit);
 }
 
-/**
- * Address: 0x005E8040 (FUN_005E8040)
- */
 void CAiTransportImpl::TransportResetReservation()
 {
   mNextGeneric = 0;
@@ -1900,9 +1667,6 @@ void CAiTransportImpl::TransportResetReservation()
   mGenericOverflow = 0;
 }
 
-/**
- * Address: 0x005E8080 (FUN_005E8080)
- */
 void CAiTransportImpl::TranspotSetTeleportDest(
   Unit* const beaconUnit
 )
@@ -1910,7 +1674,8 @@ void CAiTransportImpl::TranspotSetTeleportDest(
   if (beaconUnit && mUnit) {
     LuaPlus::LuaState* const state = mUnit->mLuaObj.GetActiveState();
     if (state) {
-      const LuaPlus::LuaObject destination = moho::SCR_ToLua<Wm3::Vector3<float>>(state, beaconUnit->GetPosition());
+      const LuaPlus::LuaObject destination =
+        moho::SCR_ToLua<moho::math::Vector3<float>>(state, beaconUnit->GetPosition());
       (void)mUnit->RunScript("OnSetTeleportDest", destination);
     }
   }
@@ -1918,30 +1683,21 @@ void CAiTransportImpl::TranspotSetTeleportDest(
   mTeleportBeacon.ResetFromObject(beaconUnit);
 }
 
-/**
- * Address: 0x005E8120 (FUN_005E8120)
- */
-Wm3::Vec3f CAiTransportImpl::TransportGetTeleportDest() const
+moho::math::Vector3f CAiTransportImpl::TransportGetTeleportDest() const
 {
   Unit* const beacon = mTeleportBeacon.GetObjectPtr();
   if (!beacon || beacon->IsDead() || beacon->DestroyQueued()) {
-    return Wm3::Vec3f(0.0f, 0.0f, 0.0f);
+    return moho::math::Vector3f(0.0f, 0.0f, 0.0f);
   }
 
   return beacon->GetPosition();
 }
 
-/**
- * Address: 0x005E81C0 (FUN_005E81C0)
- */
 Unit* CAiTransportImpl::TransportGetTeleportBeacon() const
 {
   return mTeleportBeacon.GetObjectPtr();
 }
 
-/**
- * Address: 0x005E81D0 (FUN_005E81D0)
- */
 bool CAiTransportImpl::TransportIsTeleportBeaconReady() const
 {
   Unit* const beacon = mTeleportBeacon.GetObjectPtr();
@@ -1951,73 +1707,40 @@ bool CAiTransportImpl::TransportIsTeleportBeaconReady() const
   if (beacon->IsDead() || beacon->DestroyQueued()) {
     return false;
   }
-  // 0x005E821C: tail-jumps to Unit::IsIdleState (0x006A7D60), the
-  // command-queue test, not the navigator's.
+  // Tail-jumps to Unit::IsIdleState, the command-queue test, not the
+  // navigator's.
   return beacon->IsIdleState();
 }
 
 namespace moho
 {
-  /**
-   * `gpg::SerConstructHelper<CAiTransportImpl>`, vtable 0x00E1F4AC.
-   *
-   * Address: 0x00BCEF10 (FUN_00BCEF10 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF8C40 (FUN_00BF8C40 -- the global's destructor.)
-   * Address: 0x005E9BB0 (FUN_005E9BB0 -- `Init`.)
-   * Address: 0x005E84F0 (FUN_005E84F0 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x005EC380 (FUN_005EC380 -- `Delete`.)
-   */
-  struct CAiTransportImplConstruct : gpg::SerConstructHelper<CAiTransportImpl>
+  struct CAiTransportImplConstruct : scfa::SerConstructHelper<CAiTransportImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B087C -- process-global `CAiTransportImplConstruct` singleton.
   moho::CAiTransportImplConstruct gCAiTransportImplConstruct;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAiTransportImpl>`, vtable 0x00E1F4BC.
-   *
-   * Address: 0x00BCEF50 (FUN_00BCEF50 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF8C70 (FUN_00BF8C70 -- the global's destructor.)
-   * Address: 0x005E85B0 (FUN_005E85B0 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x005EC3F0 (FUN_005EC3F0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005EDCC0 (FUN_005EDCC0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005E9C30 (FUN_005E9C30 -- `Init`.)
-   * Address: 0x005E8590 (FUN_005E8590 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005E85A0 (FUN_005E85A0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAiTransportImplSerializer : gpg::SerSaveLoadHelper<CAiTransportImpl>
+  struct CAiTransportImplSerializer : scfa::SerSaveLoadHelper<CAiTransportImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B07D8 -- process-global `CAiTransportImplSerializer` singleton.
   moho::CAiTransportImplSerializer gCAiTransportImplSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<STransportPickUpInfo>`, vtable 0x00E1F378.
-   *
-   * Address: 0x00BCEE50 (FUN_00BCEE50 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF8B20 (FUN_00BF8B20 -- the global's destructor.)
-   * Address: 0x005E9490 (FUN_005E9490 -- `Init`.)
-   * Address: 0x005E4660 (FUN_005E4660 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005E4670 (FUN_005E4670 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct STransportPickUpInfoSerializer : gpg::SerSaveLoadHelper<STransportPickUpInfo>
+  struct STransportPickUpInfoSerializer : scfa::SerSaveLoadHelper<STransportPickUpInfo>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B07EC -- process-global `STransportPickUpInfoSerializer` singleton.
   moho::STransportPickUpInfoSerializer gSTransportPickUpInfoSerializer;
 } // namespace

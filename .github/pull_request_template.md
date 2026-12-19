@@ -4,7 +4,7 @@
 
 ## Evidence
 
-<!-- Required: a CI check fails the PR when this section is empty. For each change, what shows the problem and what shows the change fixes it, so a reviewer can check it without testing everything again: a replay ID and the beat it goes wrong at, log lines, a crash stack, the binary addresses you read for recovered code (`0x008581BB: ...`), before/after screenshots or a video for UI and rendering, the test that covers it. "Should work" or "not built" is not evidence: a PR that was not built and run is closed without review. -->
+<!-- Required: a CI check fails the PR when this section is empty. For each change, what shows the problem and what shows the change fixes it, so a reviewer can check it without testing everything again: a replay ID and the beat it goes wrong at, log lines, a crash stack, before/after screenshots or a video for UI and rendering, the test that covers it. "Should work" or "not built" is not evidence: a PR that was not built and run is closed without review. -->
 
 ## Sim impact
 
@@ -12,7 +12,7 @@
 
 - [ ] **None.** UI, rendering, audio, movies, tooling, docs or build only; nothing the sim reads or writes.
 - [ ] **Replay or network only.** Replay reading/writing, playback controls, lobby, connections; the sim gets the same commands on the same beats.
-- [ ] **Sim code touched, behaviour should stay identical.** Refactor, recovered function, crash fix, or a performance change behind a switch.
+- [ ] **Sim code touched, behaviour should stay identical.** Refactor, crash fix, or a performance change behind a switch.
 - [ ] **Sim behaviour changes on purpose.** Gameplay fix, ported FA-Binary-Patches change, new Lua sim function. Say below how it is gated.
 - [ ] **Not sure.**
 

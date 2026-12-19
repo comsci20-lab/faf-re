@@ -7,8 +7,8 @@
 
 #include "imgui.h"
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/CVirtualFileSystem.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/ScrBreakpoint.h"
@@ -16,9 +16,8 @@
 
 namespace
 {
-  // ScrFileLine::mMarkerState is the row's image, in the order the binary's constructor loaded
-  // the bitmaps (/coderes/engine/dbg_cursor.bmp, dbg_cursor_enabled, dbg_cursor_disabled,
-  // dbg_break_enabled, dbg_break_disabled); -1 shows none. Draw paints them as shapes.
+  // ScrFileLine::mMarkerState is the row's image; -1 shows none. Draw paints them as
+  // shapes.
   constexpr int kNoMarker = -1;
   constexpr int kCursorMarker = 0;
   constexpr int kCursorOnBreakpointMarker = 1;
@@ -60,28 +59,17 @@ namespace
   }
 } // namespace
 
-/**
- * Address: 0x004C1EE0 (FUN_004C1EE0)
- */
 moho::ScrFileCtrl::ScrFileCtrl()
   : mCursorLine(0)
   , mSourcePath()
   , mLines()
 {}
 
-/**
- * Address: 0x004C26A0 (FUN_004C26A0)
- * Deleting: 0x004C2680 (FUN_004C2680)
- */
 moho::ScrFileCtrl::~ScrFileCtrl() = default;
 
 /**
- * Address: 0x004C2730 (FUN_004C2730)
- *
- * Reads the script through the file system's memory map (see the engine change in the body) and lists one row
- * per line. The binary's getline loop dropped a last line with no newline, and this does too. Its loop also
- * never ended on a line of 1024 characters or more (failbit without badbit or eofbit); such a line is cut
- * here instead. An empty or unreadable file is not opened, so a pause in it resumes (OnScriptPause).
+ * Reads the script through the file system's memory map (see the changed in our engine implementation in the body) and
+ * lists one row per line.
  */
 bool moho::ScrFileCtrl::Load(
   const fa::string& fileName
@@ -98,13 +86,10 @@ bool moho::ScrFileCtrl::Load(
     return false;
   }
 
-  // Engine change: the binary opened the disk path with std::fstream, which reads neither a script inside a
-  // mounted archive (every FAF script, in lua.nx2) nor, on POSIX, the backslashed disk path the file system
-  // gives; a pause in such a file was resumed at once (OnScriptPause). The file is read the way the Lua loader
-  // reads it (DISK_MemoryMapFile). The lines are split as getline split them: no carriage return, and a last
-  // line without a newline dropped. A line of 1024 characters or more is cut there; the binary's getline loop
-  // never ended on one.
-  const gpg::MemBuffer<const char> file = DISK_MemoryMapFile(diskPath.c_str());
+  // The file is read the way the Lua loader reads it (DISK_MemoryMapFile). The lines are split as getline
+  // split them: no carriage return, and a last line without a newline dropped. A line of 1024 characters or
+  // more is cut there.
+  const scfa::MemBuffer<const char> file = DISK_MemoryMapFile(diskPath.c_str());
   if (file.mBegin == nullptr) {
     return false;
   }
@@ -130,9 +115,6 @@ bool moho::ScrFileCtrl::Load(
   return true;
 }
 
-/**
- * Address: 0x004C2DA0 (FUN_004C2DA0)
- */
 void moho::ScrFileCtrl::Clear()
 {
   mLines.clear();
@@ -149,9 +131,6 @@ void moho::ScrFileCtrl::SelectLine(
   mScrollToLine = index;
 }
 
-/**
- * Address: 0x004C2A40 (FUN_004C2A40)
- */
 void moho::ScrFileCtrl::FindFirst(
   const fa::string& text
 )
@@ -166,9 +145,6 @@ void moho::ScrFileCtrl::FindFirst(
   }
 }
 
-/**
- * Address: 0x004C2AE0 (FUN_004C2AE0)
- */
 void moho::ScrFileCtrl::FindNext(
   const fa::string& text
 )
@@ -188,9 +164,6 @@ void moho::ScrFileCtrl::FindNext(
   }
 }
 
-/**
- * Address: 0x004C2B90 (FUN_004C2B90)
- */
 void moho::ScrFileCtrl::FindPrevious(
   const fa::string& text
 )
@@ -209,9 +182,6 @@ void moho::ScrFileCtrl::FindPrevious(
   }
 }
 
-/**
- * Address: 0x004C2C20 (FUN_004C2C20)
- */
 void moho::ScrFileCtrl::GotoLine(
   const int line
 )
@@ -222,9 +192,6 @@ void moho::ScrFileCtrl::GotoLine(
   }
 }
 
-/**
- * Address: 0x004C2C60 (FUN_004C2C60)
- */
 void moho::ScrFileCtrl::EnableBreakpoints(
   const bool enable
 )
@@ -245,9 +212,6 @@ void moho::ScrFileCtrl::EnableBreakpoints(
   }
 }
 
-/**
- * Address: 0x004C2CF0 (FUN_004C2CF0)
- */
 void moho::ScrFileCtrl::RemoveBreakpoint(
   const int line
 )
@@ -270,9 +234,6 @@ void moho::ScrFileCtrl::RemoveBreakpoint(
   }
 }
 
-/**
- * Address: 0x004C2D60 (FUN_004C2D60)
- */
 void moho::ScrFileCtrl::RemoveAllBreakpoints()
 {
   const int lineCount = static_cast<int>(mLines.size());
@@ -281,9 +242,6 @@ void moho::ScrFileCtrl::RemoveAllBreakpoints()
   }
 }
 
-/**
- * Address: 0x004C2DE0 (FUN_004C2DE0)
- */
 bool moho::ScrFileCtrl::SetCursorLine(
   const int line
 )
@@ -307,13 +265,10 @@ bool moho::ScrFileCtrl::SetCursorLine(
     return true;
   }
 
-  gpg::Warnf("invalid cursor location: %s(%i)", mSourcePath.c_str(), line);
+  scfa::Warnf("bad cursor position: %s(%i)", mSourcePath.c_str(), line);
   return false;
 }
 
-/**
- * Address: 0x004C2EA0 (FUN_004C2EA0)
- */
 void moho::ScrFileCtrl::ClearCursor()
 {
   if (mCursorLine < 1) {
@@ -336,9 +291,6 @@ void moho::ScrFileCtrl::ClearCursor()
   }
 }
 
-/**
- * Address: 0x004C3270 (FUN_004C3270, OnLineActivated)
- */
 void moho::ScrFileCtrl::ToggleBreakpoint(
   const int item
 )
@@ -369,12 +321,6 @@ void moho::ScrFileCtrl::ToggleBreakpoint(
   }
 }
 
-/**
- * Address: 0x004C3400 (FUN_004C3400)
- *
- * A breakpoint on line 0 or below passed the check and wrote in front of mLines in the binary;
- * it is reported as invalid here, as one past the end is.
- */
 void moho::ScrFileCtrl::LoadBreakpoints()
 {
   fa::vector<ScrBreakpoint> breakpoints;
@@ -384,18 +330,13 @@ void moho::ScrFileCtrl::LoadBreakpoints()
     if (index >= 0 && index < static_cast<int>(mLines.size())) {
       mLines[index].mMarkerState = breakpoint.enabled ? kBreakpointMarker : kDisabledBreakpointMarker;
     } else {
-      gpg::Warnf("Invalid breakpoint: %s(%d)", breakpoint.name.c_str(), breakpoint.line);
+      scfa::Warnf("Bad breakpoint: %s(%d)", breakpoint.name.c_str(), breakpoint.line);
     }
   }
 }
 
 /**
- * Address: 0x004C2F10 (OnGetItemImage), 0x004C2F30 (OnGetItemText), 0x004C30B0 (OnGetItemAttr)
- *
- * What it does:
- * Draws the marker, the line number and the source of each row in view. The binary's rows were
- * striped (247, 247, 255 odd, 254, 254, 255 even) in 10-point Courier New; these follow the
- * window's dark style.
+ * Draws the marker, the line number and the source of each row in view.
  */
 void moho::ScrFileCtrl::Draw()
 {

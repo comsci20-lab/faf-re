@@ -2,18 +2,19 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition: a Lua `{x, y, z}` table as a vector; anything else is zero.
+// Added in our engine implementation: a Lua `{x, y, z}` table as a vector;
+// anything else is zero.
 
 #include "lua/LuaObject.h"
 #include "moho/math/Vector3f.h"
 
 namespace moho
 {
-  [[nodiscard]] inline Wm3::Vec3f ReadVector3FromLuaObject(
+  [[nodiscard]] inline moho::math::Vector3f ReadVector3FromLuaObject(
     const LuaPlus::LuaObject& object
   ) noexcept
   {
-    Wm3::Vec3f out = Wm3::Vec3f::Zero();
+    moho::math::Vector3f out = moho::math::Vector3f::Zero();
     if (!object.IsTable()) {
       return out;
     }

@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #255, #407): the shell's bitmap. The viewport kept a background image
-// until the renderer presented; the renderer owns the whole window surface now, so the bitmap
-// holds nothing. See defs.h.
+// Added in our engine implementation (issues #255, #407): the shell's bitmap. The viewport kept
+// a background image until the renderer presented; the renderer owns the whole window surface
+// now, so the bitmap holds nothing. See defs.h.
 
 #include "platform/shell/object.h"
 

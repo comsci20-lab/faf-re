@@ -61,8 +61,7 @@ namespace scfa::editor
 
   /**
    * An edit's change (the decals `before` and `after` it) made in another manager too, matched by content (DecalKey):
-   * the decals that went are destroyed there and those that came are added. The editor's view in front of a play
-   * sends its decal edits into the play's map this way (WPE.49); its indices needn't match the editor's.
+   * the decals that went are destroyed there and those that came are added.
    */
   DecalMirror
   MirrorDecals(moho::IDecalManager& live, const std::vector<DecalState>& before, const std::vector<DecalState>& after);

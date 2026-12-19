@@ -65,7 +65,7 @@ env:
 jobs:
   # The commit to test, and the matrix: every core replay times every build and flag set.
   plan:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'replay check'
+    if: github.repository == 'Draiget/scfa-re' && (github.event_name == 'workflow_dispatch' || github.event.label.name == 'replay check')
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
@@ -154,6 +154,7 @@ jobs:
   # archives, in one artifact: the caches are saved on Linux runners and do not restore on Windows
   # ones. Nothing in it is decrypted; the key stays with the play jobs.
   data:
+    if: github.repository == 'Draiget/scfa-re'
     needs: plan
     runs-on: ubuntu-24.04
     # For PARITY_RETAIL_ID, this environment's variable; the job runs no code of the pull request.
@@ -209,6 +210,7 @@ jobs:
 
   # The same for the replay-sets job: SETS_GAME_VERSION's core replays and game files.
   data-sets:
+    if: github.repository == 'Draiget/scfa-re'
     needs: plan
     runs-on: ubuntu-24.04
     # For PARITY_RETAIL_ID, this environment's variable; the job runs no code of the pull request.
@@ -262,7 +264,7 @@ jobs:
           retention-days: 1
   build-linux:
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.platforms), 'linux-x64')
+    if: github.repository == 'Draiget/scfa-re' && (contains(fromJSON(needs.plan.outputs.platforms), 'linux-x64'))
     runs-on: ubuntu-24.04
     # The pinned toolchain's system (cmake/toolchains/linux-clang-pins.cmake, tools/linux/toolchain.sh).
     container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
@@ -295,7 +297,7 @@ jobs:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
       - if: steps.built.outputs.cache-hit != 'true'
-        run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
+        run: cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3" -P cmake/ScfaDependencies.cmake
       - if: steps.built.outputs.cache-hit != 'true'
         run: cmake --preset linux-clang-x64-release
       - if: steps.built.outputs.cache-hit != 'true'
@@ -313,7 +315,7 @@ jobs:
   # only restore them, so its code never writes a cache other runs read.
   windows-downloads:
     needs: plan
-    if: contains(needs.plan.outputs.platforms, 'windows')
+    if: github.repository == 'Draiget/scfa-re' && (contains(needs.plan.outputs.platforms, 'windows'))
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
@@ -342,7 +344,7 @@ jobs:
 
   build-windows:
     needs: [plan, windows-downloads]
-    if: contains(needs.plan.outputs.platforms, 'windows')
+    if: github.repository == 'Draiget/scfa-re' && (contains(needs.plan.outputs.platforms, 'windows'))
     runs-on: windows-2022
     strategy:
       fail-fast: false
@@ -406,7 +408,7 @@ jobs:
   # secrets, like the other builds.
   build-call-hash:
     needs: [plan, windows-downloads]
-    if: contains(fromJSON(needs.plan.outputs.platforms), 'windows-x86')
+    if: github.repository == 'Draiget/scfa-re' && (contains(fromJSON(needs.plan.outputs.platforms), 'windows-x86'))
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
@@ -452,7 +454,9 @@ jobs:
   replay-sets:
     needs: [plan, data-sets, build-call-hash]
     if: >
+      github.repository == 'Draiget/scfa-re' && (
       !cancelled() && needs.data-sets.result == 'success' && needs.build-call-hash.result == 'success'
+      )
     runs-on: windows-2022
     timeout-minutes: 240
     environment:
@@ -522,8 +526,10 @@ jobs:
     # A build left out of `platforms` is skipped, not failed. A failed build stops every play job
     # (run 41294903846 started 48 that each failed on the missing download); the reports then fail.
     if: >
+      github.repository == 'Draiget/scfa-re' && (
       !cancelled() && needs.plan.result == 'success' && needs.data.result == 'success' &&
       needs.build-linux.result != 'failure' && needs.build-windows.result != 'failure'
+      )
     runs-on: ${{ startsWith(matrix.platform, 'windows') && 'windows-2022' || 'ubuntu-24.04' }}
     timeout-minutes: 120
     # PARITY_RETAIL_KEY is this environment's secret, given to master only (a pull_request_target
@@ -593,7 +599,7 @@ jobs:
   # One report per build and flag set; a desync, crash, early stop or error in any fails it.
   report:
     needs: [plan, play]
-    if: always() && needs.plan.result == 'success'
+    if: github.repository == 'Draiget/scfa-re' && (always() && needs.plan.result == 'success')
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false

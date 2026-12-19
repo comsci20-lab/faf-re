@@ -12,9 +12,9 @@
 
 #include "remote/client/BeatSynthesis.h"
 
-// Engine addition, server mode (docs/CLIENT_SERVER.md "Own units on the client"): the player's own units are shown
-// ahead of the rest of the picture, where the server will have them when an order given now takes effect, so a click
-// moves them at once instead of a round trip and the view buffer later.
+// Added in our engine implementation, server mode (docs/CLIENT_SERVER.md "Own units on the client"): the player's own
+// units are shown ahead of the rest of the picture, where the server will have them when an order given now takes
+// effect, so a click moves them at once instead of a round trip and the view buffer later.
 //
 // The display shows beat `D` (the view buffer holds the newest beats, InterpBuffer.h). An order sent now goes in at a
 // beat the server answers with (`CommandAnswer`); the driver measures how far past the newest view that lands, and
@@ -171,10 +171,8 @@ namespace scfa::remote::client
       return mNewest;
     }
     /**
-     * How many beats after a move order goes in the server's data shows the unit acting on it (the sim starts a move
-     * a few beats later: a path search, the steering's turn), the median of the last orders measured. The prediction
-     * starts an order's move that much after its beat, and the driver shows own units that much further ahead, so the
-     * move shows at the click and the server's start matches it.
+     * How many beats after a move order goes in the server's data shows the unit acting on it (the sim starts a move a
+     * few beats later: a path search, the steering's turn), the median of the last orders measured.
      */
     [[nodiscard]] std::int32_t ReactionBeats() const noexcept
     {

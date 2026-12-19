@@ -19,9 +19,10 @@ const (
 	LaunchHandoff = "handoff"
 )
 
-// handoffMark is our exe's version resource value for a build that takes a handoff and no GPGNet
-// (src/moho/app/MohoVersion.rc ScfaOutsideLaunch; docs/LAUNCHER_HANDOFF.md). Builds before it say "native-signed"
-// (GPGNet with /nativenet) or nothing.
+// handoffMark is our exe's version resource value for a build that takes a handoff (src/moho/app/MohoVersion.rc
+// ScfaOutsideLaunch; docs/LAUNCHER_HANDOFF.md). Builds before it say "native-signed" (GPGNet with /nativenet) or
+// nothing. Since the legacy launch, such a build also takes /gpgnet for the featured mods ScfaLegacyGpgNet lists
+// (docs/LEGACY_GPGNET.md): a scenario asks for that with launch: gpgnet.
 const handoffMark = "handoff-signed"
 
 // ExeLaunch reads from an exe's version resource how it is started, as a FAF client tells our exe from the original

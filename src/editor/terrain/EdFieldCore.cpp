@@ -1433,8 +1433,7 @@ namespace scfa::editor::field
 
     /**
      * Symmetry copies (exact sample copies): mode x (left | right), z, xz (four quadrants), rot2 (180 degrees), rot4
-     * (90 degrees, square), diag, adiag (square). side 0 keeps the first half / quadrant as the master, side 1 the
-     * other.
+     * (90 degrees, square), diag, adiag (square). side 0 keeps the first half / quadrant as the master.
      */
     std::expected<void, std::string> OpMirror(
       const OpArgs& a,
@@ -1723,12 +1722,7 @@ namespace scfa::editor::field
     // ---- analysis
     // --------------------------------------------------------------------------------------------------------------------------------
 
-    /**
-     * mode degrees (angle of the central-difference gradient), gradient (its rise per run), rating (the engine's rule
-     * for a mobile footprint of `window` samples: the steepest neighbouring difference inside the window, per world
-     * unit; 0.75 blocks every land unit) and variation (highest minus lowest sample over the window + 1 skirt: the rule
-     * for structures, MaxGroundVariation). `radius` widens the stencil of degrees / gradient (samples).
-     */
+    /** mode degrees (angle of the central-difference gradient), gradient (its rise per run). */
     std::expected<void, std::string> OpSlope(
       const OpArgs& a,
       Grid& out
@@ -1815,8 +1809,7 @@ namespace scfa::editor::field
 
     /**
      * Second derivative of the surface over `radius` samples: convex ground (hill tops, ridges) above 0.5, concave
-     * (gullies, basins) below, flat 0.5. `gain` scales it; raw = 1 returns the signed value (negative laplacian per
-     * unit squared) instead.
+     * (gullies, basins) below, flat 0.5.
      */
     std::expected<void, std::string> OpCurvature(
       const OpArgs& a,
@@ -1987,8 +1980,7 @@ namespace scfa::editor::field
 
     /**
      * Distance in world units to the nearest sample above `threshold` (outside, default), from every sample inside to
-     * the nearest below it (inside), or both (signed: positive outside). range > 0 divides and clamps to 0..1; `max`
-     * caps the distance.
+     * the nearest below it (inside), or both (signed: positive outside). range > 0 divides and clamps to 0..1.
      */
     std::expected<void, std::string> OpDistance(
       const OpArgs& a,
@@ -2049,9 +2041,7 @@ namespace scfa::editor::field
 
     /**
      * Material slides downhill wherever the drop to a neighbour (8 neighbours) exceeds talus * distance (talus = rise
-     * per run; 0.75 is the engine's land limit). Per iteration every cell gives its steepest excess times rate / 2 to
-     * its lower neighbours in proportion to their excess; everything is computed from the state at the start of the
-     * iteration, so it is order independent and conserves the total height. `mask` scales the rate per cell.
+     * per run; 0.75 is the engine's land limit).
      */
     std::expected<void, std::string> OpThermal(
       const OpArgs& a,
@@ -2149,9 +2139,7 @@ namespace scfa::editor::field
 
     /**
      * Which way the ground faces. mode facing (default): 1 where the ground descends toward `azimuth` (degrees; the
-     * direction (cos, sin) in x / z like `gradient`), 0 where it faces away, 0.5 on level ground (the weight fades in
-     * over a rise per run of `flat`, default 0.05); degrees: the downhill direction as an angle 0..360 in the same
-     * convention (0 where level). `radius` widens the stencil like slope.
+     * direction (cos, sin) in x / z like `gradient`), 0 where it faces away.
      */
     std::expected<void, std::string> OpAspect(
       const OpArgs& a,
@@ -2205,10 +2193,7 @@ namespace scfa::editor::field
 
     /**
      * Flow accumulation (D8): every cell passes what it collected (its own area plus everything upstream) to its
-     * steepest lower neighbour (8 neighbours, ties in neighbour order); cells without a lower neighbour keep it (no pit
-     * filling). Cells are visited from the highest down (equal heights by index), so the result is deterministic and
-     * does not depend on the thread count. mode cells (the count of cells draining through), area (world units squared)
-     * or log (default: clamp01(ln area / ln range), `range` = the catchment area that reads as 1, default 1e6).
+     * steepest lower neighbour (8 neighbours, ties in neighbour order).
      */
     std::expected<void, std::string> OpFlow(
       const OpArgs& a,
@@ -2610,11 +2595,7 @@ namespace scfa::editor::field
 
     /**
      * The height whose slopes are `dx` and `dz` (d height / d x and / d z, dimensionless; the result is in world units:
-     * slope * cell), the least squares fit: the Poisson equation laplace(h) = div(slopes) solved with the discrete
-     * Laplacian's own eigenvalues, so the result reproduces any integrable field exactly. periodic = 1: the field tiles
-     * (a texture: no seam); 0 (default): the field is mirrored about its edges first (the solution then has zero slope
-     * across the border, as a map's edge). The mean is 0. Costs a transform of (2 w) x (2 h) when mirrored: at most
-     * 2^25 samples there.
+     * slope * cell).
      */
     std::expected<void, std::string> OpHeightFromGradient(
       const OpArgs& a,
@@ -2900,7 +2881,7 @@ namespace scfa::editor::field
     try {
       return it != Registry().end() ? it->second(args, out) : ext->second(args, out);
     } catch (const std::bad_alloc&) {
-      return std::unexpected("out of memory");
+      return std::unexpected("memory is out");
     }
   }
 

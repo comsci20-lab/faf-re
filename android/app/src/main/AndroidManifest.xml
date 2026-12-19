@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    android:installLocation="auto">
+
+    <!-- Vulkan 1.1, the oldest the engine's renderer runs on (scfa/gal/backends/vulkan/Vulkan11.h). -->
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />
+    <!-- A mouse plays it as well. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- FAF's sign-in, its vaults and the games online. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- KeepRunning: what the player left behind goes on, with the screen off too. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Its notification, for players who allow the app's in Android's settings: the app works without, and doesn't ask. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Hearing a computer's share announce itself (PcShare.Finder): many phones drop multicast without this lock. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:appCategory="game"
+        android:isGame="true"
+        android:enableOnBackInvokedCallback="false"
+        android:hardwareAccelerated="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/Setup">
+
+        <!-- The phone's game modes, which the engine acts on itself (GameActivity.gameMode). -->
+        <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
+
+        <!-- The first start asks for the game files; every start after it goes on into the game, unless the icon's
+             menu asks for the page (GameFilesActivity). Landscape, as the game is. A computer's share is plain HTTP on
+             the local network, behind its PIN (usesCleartextTraffic above); its page's link opens this activity, in the
+             app's own task, so a second page never runs a second copy beside the first. -->
+        <activity
+            android:name=".SetupActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The link a computer's share page opens (PcShare.fromLink). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="scfare" android:host="share" />
+            </intent-filter>
+            <!-- The app icon's menu: Share log, for a game that doesn't start (ShareLogsActivity), Game files and Reset
+                 graphics. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- The share sheet over nothing, in a task of its own: the shortcut clears the task it starts in. -->
+        <activity
+            android:name=".ShareLogsActivity"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.logs"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- Reset graphics: a question over nothing, in a task of its own for the same reason. -->
+        <activity
+            android:name=".ResetGraphicsActivity"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.graphics"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- Back to the first page from the icon's menu, in a task of its own for the same reason. -->
+        <activity
+            android:name=".GameFilesActivity"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.files"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Android has no kind of service for a game: dataSync is for transfers and ends after six hours a day. -->
+        <service
+            android:name=".KeepRunning"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps what the player left behind in the game: a game played alone until they are back, loading and downloads until they are done, and a game with others, who wait for this phone." />
+        </service>
+
+        <!-- Share log's zips (Logs), read-only, for the app the share sheet hands one to. -->
+        <provider
+            android:name=".LogProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- SDL's activity, as SDL's own manifest has it (dependencies/SDL3/android-project), in the task the setup
+             page started it in: the app's icon brings a running game back. -->
+        <activity
+            android:name=".GameActivity"
+            android:exported="false"
+            android:theme="@style/Game"
+            android:alwaysRetainTaskState="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:resizeableActivity="false"
+            android:preferMinimalPostProcessing="true"
+            android:windowSoftInputMode="adjustPan"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+    </application>
+
+</manifest>

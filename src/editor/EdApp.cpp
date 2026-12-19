@@ -95,9 +95,9 @@
 #include "editor/ui/EdImGuiRenderer.h"
 #include "editor/view/EdLiveTerrain.h"
 #include "editor/view/EdMapScene.h"
-#include "gpg/core/diagnostics/CrashHooks.h"
-#include "gpg/core/diagnostics/CrashReport.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/diagnostics/CrashHooks.h"
+#include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/app/UserWorkerPool.h"
 #include "editor/doc/EdLookMoods.h"
 #include "editor/tools/EdMeshImport.h"
@@ -112,11 +112,11 @@
 #include "editor/tools/EdMarkers.h"
 #include "editor/ui/EdFramePacing.h"
 #include "editor/doc/EdUserFiles.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/backends/common/ImageCodec.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/Error.hpp"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/Error.hpp"
+#include "scfa/gal/RenderProfiler.h"
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_internal.h"
@@ -177,9 +177,8 @@ namespace scfa::editor
     }
 
     /**
-     * Whether the command line is a test run's: any of the editor's test options. A test run writes back the
-     * workspace, panels and settings it read, never what it showed (so it leaves the user's alone). `/open` alone is
-     * a user's (a map opened from outside).
+     * Whether the command line is a test run's: any of the editor's test options. A test run writes back the workspace,
+     * panels and settings it read, never what it showed (so it leaves the user's alone).
      */
     [[nodiscard]] bool IsTestRunCommandLine()
     {
@@ -491,7 +490,7 @@ namespace scfa::editor
     bool gComposite = true;
     HWND gViewWindow = nullptr;
     /** This frame's copy of the game's view (CopyGameView), for the panels' renderer; null when there is none. */
-    gpg::gal::RenderTarget* gViewSurface = nullptr;
+    scfa::gal::RenderTarget* gViewSurface = nullptr;
     /** The view's rectangle in the panels' window, and the panels' popups and floating windows over it. */
     RECT gViewRect{};
     std::vector<RECT> gOverView;
@@ -575,9 +574,8 @@ namespace scfa::editor
     }
 
     /**
-     * Mounts the vault's map folders the init file didn't (it mounts the FAF client's vault only, so maps
-     * downloaded into another one were gone after a restart: user report). A folder whose name the game
-     * already lists is left alone, as the init file does (two folders of one name would mix).
+     * Mounts the vault's map folders the init file didn't (it mounts the FAF client's vault only, so maps downloaded
+     * into another one were gone after a restart: user report).
      */
     void MountVaultMaps(
       const std::filesystem::path& vault
@@ -618,10 +616,10 @@ namespace scfa::editor
         return;
       }
       if (!moho::DISK_MountDirectoriesNow(folders)) {
-        gpg::Warnf("editor: the vault's %zu map folders not in the game's list couldn't be mounted", folders.size());
+        scfa::Warnf("editor: the vault's %zu map folders not in the game's list couldn't be mounted", folders.size());
         return;
       }
-      gpg::Logf(
+      scfa::Logf(
         "editor: mounted %zu map folders of the vault the init file doesn't mount (first: %s)",
         folders.size(),
         folders.front().first.string().c_str()
@@ -640,9 +638,8 @@ namespace scfa::editor
     [[nodiscard]] bool SessionActive();
 
     /**
-     * The game's viewport keeps its own input (mouse and keys reach the game as in the game); while a play has it,
-     * only the keys of the editor's Play/Stop and view switch (F5, F6 unless rebound) stop here, whatever a
-     * player's own key bindings say (EditorApp::HandleViewportMessage).
+     * The game's viewport keeps its own input (mouse and keys reach the game as in the game); while a play has it, only
+     * the keys of the editor's Play/Stop and view switch (F5, F6 unless rebound) stop here.
      */
     LRESULT CALLBACK EditorViewportProc(
       const HWND window,
@@ -732,7 +729,7 @@ namespace scfa::editor
 
     /** moho::gAppBeforeDeviceCreate: the panels' window, under the game's viewport, and its head. */
     void AddPanelHead(
-      gpg::gal::DeviceContext& context,
+      scfa::gal::DeviceContext& context,
       void* const frameWindow
     )
     {
@@ -767,7 +764,7 @@ namespace scfa::editor
       );
       ::SetWindowPos(gPanelWindow, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
-      gpg::gal::Head head{};
+      scfa::gal::Head head{};
       head.mWindowed = false; // a window (the flag is the full-screen one)
       head.mWidth = static_cast<std::uint32_t>(width);
       head.mHeight = static_cast<std::uint32_t>(height);
@@ -850,10 +847,7 @@ namespace scfa::editor
 
     /**
      * The editor's own title row (design §3, as Discord and VS Code): Windows draws no caption. The client area takes
-     * the caption's place (WM_NCCALCSIZE; a maximised window keeps its hidden border out of sight); the row's empty
-     * parts drag the window and its buttons are Windows' own (WM_NCHITTEST: HTCAPTION, HTMINBUTTON, HTMAXBUTTON so
-     * Windows 11 shows its snap layouts, HTCLOSE); the window keeps WS_OVERLAPPEDWINDOW, so Aero Snap, Win+arrows,
-     * the shadow and rounded corners stay. True when the message was handled, with `result`.
+     * the caption's place (WM_NCCALCSIZE; a maximised window keeps its hidden border out of sight).
      */
     bool HandleOwnCaption(
       const HWND window,
@@ -1087,9 +1081,7 @@ namespace scfa::editor
       }
       /**
        * The view switches and tool per map (doc/EdViewState): read when a map opens (a map not seen before keeps the
-       * switches as they are), written within a second of a change. Command-line test runs (`/open`, `/play`) don't
-       * write them, so they never change what the user's maps keep, unless `/viewsave` asks; a `/tool` given keeps its
-       * tool over the file's.
+       * switches as they are), written within a second of a change.
        */
       void KeepViewState()
       {
@@ -1114,7 +1106,7 @@ namespace scfa::editor
               state.tool = tools.GetViewState().tool;
             }
             tools.SetViewState(state);
-            gpg::Logf("editor: the map's view switches and tool from %s", file.string().c_str());
+            scfa::Logf("editor: the map's view switches and tool from %s", file.string().c_str());
           }
           mViewStateSaved = tools.GetViewState();
           return;
@@ -1138,7 +1130,7 @@ namespace scfa::editor
         std::filesystem::create_directories(file.parent_path(), error);
         if (std::ofstream out(file, std::ios::binary | std::ios::trunc); out) {
           out << WriteViewState(state);
-          gpg::Logf("editor: the map's view switches and tool kept in %s", file.string().c_str());
+          scfa::Logf("editor: the map's view switches and tool kept in %s", file.string().c_str());
         }
       }
       std::string mViewStateFor;
@@ -1166,7 +1158,7 @@ namespace scfa::editor
             std::stringstream text;
             text << in.rdbuf();
             tools.LoadToolState(text.str());
-            gpg::Logf("editor: the tools' state read from %s", mToolStateFile.string().c_str());
+            scfa::Logf("editor: the tools' state read from %s", mToolStateFile.string().c_str());
           }
           mToolStateSaved = tools.SaveToolState();
           mToolStateCheckAt = now + 2.0;
@@ -1183,7 +1175,7 @@ namespace scfa::editor
         mToolStateSaved = state;
         if (std::ofstream out(mToolStateFile, std::ios::binary | std::ios::trunc); out) {
           out << state;
-          gpg::Logf("editor: the tools' state kept in %s", mToolStateFile.string().c_str());
+          scfa::Logf("editor: the tools' state kept in %s", mToolStateFile.string().c_str());
         }
       }
       double mViewStateCheckAt = 0.0;
@@ -1200,8 +1192,7 @@ namespace scfa::editor
 
       /**
        * Sound only while the editor is the window in front (user ask 2026-11-11): its own windows and dialogs share its
-       * frame's root owner; any other window in front mutes it (moho::kSndMuteUnfocused, beside the game's own mute
-       * while minimized).
+       * frame's root owner.
        */
       void KeepSoundToFocus()
       {
@@ -1214,7 +1205,7 @@ namespace scfa::editor
         }
         mSoundFocused = focused;
         moho::SND_MuteFor(moho::kSndMuteUnfocused, !focused);
-        gpg::Logf(
+        scfa::Logf(
           "editor: sound %s (the editor's window %s)",
           focused ? "on" : "muted",
           focused ? "is in front" : "isn't in front"
@@ -1248,10 +1239,10 @@ namespace scfa::editor
         mThemeStamp = ThemeFolderStamp();
         for (const EdTheme& theme : mThemes) {
           for (const std::string& problem : theme.problems) {
-            gpg::Warnf("editor: theme %s: %s", theme.name.c_str(), problem.c_str());
+            scfa::Warnf("editor: theme %s: %s", theme.name.c_str(), problem.c_str());
           }
         }
-        gpg::Logf("editor: %zu themes (%s)", mThemes.size(), mThemeFolder.string().c_str());
+        scfa::Logf("editor: %zu themes (%s)", mThemes.size(), mThemeFolder.string().c_str());
       }
 
       /**
@@ -1274,7 +1265,7 @@ namespace scfa::editor
         }
         ImGuiStyle style; // ImGui's own sizes at 100 %, the mockup's frames over them (ApplyTheme)
         for (const std::string& unknown : ApplyTheme(*theme, style)) {
-          gpg::Warnf("editor: theme %s: ImGui has no colour %s", theme->name.c_str(), unknown.c_str());
+          scfa::Warnf("editor: theme %s: ImGui has no colour %s", theme->name.c_str(), unknown.c_str());
         }
         style.ScaleAllSizes(mDpiScale);
         style.FontScaleDpi = mDpiScale;
@@ -1289,7 +1280,7 @@ namespace scfa::editor
         }
         if (gThemeNow != theme->name) {
           gThemeNow = theme->name;
-          gpg::Logf(
+          scfa::Logf(
             "editor: theme %s%s",
             theme->name.c_str(),
             theme->file.empty() ? " (built-in)" : (" from " + theme->file).c_str()
@@ -1333,7 +1324,7 @@ namespace scfa::editor
         const std::string current = gThemeNow;
         gThemeNow.clear();
         SetTheme(current);
-        gpg::Logf("editor: themes reloaded");
+        scfa::Logf("editor: themes reloaded");
       }
 
       /** View > Theme: one command a theme (in the palette as "Theme: <name>"), reload, the folder. */
@@ -1414,7 +1405,7 @@ namespace scfa::editor
         if (gUiScaleRead > 0.0f) {
           scale = gUiScaleRead;
           gUiScaleRead = -1.0f;
-          gpg::Logf("editor: UI scale %.2f from layout.ini", static_cast<double>(scale));
+          scfa::Logf("editor: UI scale %.2f from layout.ini", static_cast<double>(scale));
         }
         // The test option once layout.ini has been read (ImGui reads it at the first frame), so it wins over the
         // file's.
@@ -1436,14 +1427,12 @@ namespace scfa::editor
         mUiScaleApplied = scale;
         gUiScaleNow = scale;
         ImGui::MarkIniSettingsDirty();
-        gpg::Logf("editor: UI scale %.2f", static_cast<double>(scale));
+        scfa::Logf("editor: UI scale %.2f", static_cast<double>(scale));
       }
 
       /**
-       * A key pressed in the panels or the view: runs the first command bound to `chord` that can run now (several
-       * can share a key, each for its own state). `overGame`: a play has the view, so only RunsOverGame's commands.
-       * `repeat`: the key held down; only undo and redo run again then. True when a command took the key (also one
-       * that can't run now, which says why in the log); false leaves it to the panel or the view.
+       * A key pressed in the panels or the view: runs the first command bound to `chord` that can run now (several can
+       * share a key, each for its own state). `overGame`: a play has the view, so only RunsOverGame's commands.
        */
       bool RunChord(
         const std::string& chord,
@@ -1468,14 +1457,14 @@ namespace scfa::editor
           }
           const std::string id = command->id;
           if (!repeat) {
-            gpg::Logf("editor: key %s: %s", chord.c_str(), id.c_str());
+            scfa::Logf("editor: key %s: %s", chord.c_str(), id.c_str());
           }
           (void)mCommands.Run(id);
           return true;
         }
         if (blocked != nullptr) {
           if (!repeat) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: key %s: %s can't run now: %s",
               chord.c_str(),
               blocked->id.c_str(),
@@ -1489,8 +1478,7 @@ namespace scfa::editor
 
       /**
        * The keys the user changed, from keys.ini in the settings folder (`/keysfile <path>`: that file instead, read
-       * and written, so a test run leaves the user's alone), over the registry's defaults; read once after the
-       * commands are registered.
+       * and written, so a test run leaves the user's alone), over the registry's defaults.
        */
       void LoadKeymap()
       {
@@ -1502,7 +1490,7 @@ namespace scfa::editor
         }
         std::ifstream in(mKeysFile, std::ios::binary);
         if (mKeysFile.empty() || !in) {
-          gpg::Logf("editor: keys: the defaults (no %s)", mKeysFile.string().c_str());
+          scfa::Logf("editor: keys: the defaults (no %s)", mKeysFile.string().c_str());
           UpdateToolKeys();
           return;
         }
@@ -1510,11 +1498,11 @@ namespace scfa::editor
         text << in.rdbuf();
         const std::vector<std::string> keyProblems = ReadKeymap(mCommands, text.str());
         for (const std::string& problem : keyProblems) {
-          gpg::Warnf("editor: %s: %s", mKeysFile.filename().string().c_str(), problem.c_str());
+          scfa::Warnf("editor: %s: %s", mKeysFile.filename().string().c_str(), problem.c_str());
         }
         if (!keyProblems.empty()) {
           if (const std::filesystem::path bad = KeepBadCopy(mKeysFile); !bad.empty()) {
-            gpg::Warnf("editor: keys: the file as it was is kept as %s", bad.string().c_str());
+            scfa::Warnf("editor: keys: the file as it was is kept as %s", bad.string().c_str());
           }
         }
         int changed = 0;
@@ -1522,9 +1510,9 @@ namespace scfa::editor
           const auto found = mKeyDefaults.find(command.id);
           changed += found != mKeyDefaults.end() && found->second != command.keys ? 1 : 0;
         }
-        gpg::Logf("editor: keys: %d changed in %s", changed, mKeysFile.string().c_str());
+        scfa::Logf("editor: keys: %d changed in %s", changed, mKeysFile.string().c_str());
         for (const auto& [a, b] : mCommands.Clashes()) {
-          gpg::Warnf("editor: keys: %s and %s share a key", a.c_str(), b.c_str());
+          scfa::Warnf("editor: keys: %s and %s share a key", a.c_str(), b.c_str());
         }
         UpdateToolKeys();
       }
@@ -1538,7 +1526,7 @@ namespace scfa::editor
         }
         std::ofstream out(mKeysFile, std::ios::binary | std::ios::trunc);
         out << WriteKeymap(mCommands, mKeyDefaults);
-        gpg::Logf("editor: keys written to %s", mKeysFile.string().c_str());
+        scfa::Logf("editor: keys written to %s", mKeysFile.string().c_str());
         PostStatusMessage("Keys saved");
       }
 
@@ -1596,7 +1584,7 @@ namespace scfa::editor
         }
         std::ofstream out(mSettingsFile, std::ios::binary | std::ios::trunc);
         out << mSettings.Write();
-        gpg::Logf("editor: settings written to %s", mSettingsFile.string().c_str());
+        scfa::Logf("editor: settings written to %s", mSettingsFile.string().c_str());
       }
 
       /**
@@ -1609,7 +1597,7 @@ namespace scfa::editor
         if (!applied) {
           applied = true;
           // What Init read, said now that the log is open.
-          gpg::Logf(
+          scfa::Logf(
             "editor: settings %s %s (title row %s, renderer %s)",
             mSettingsRead ? "from" : "are the defaults, no",
             mSettingsFile.string().c_str(),
@@ -1617,7 +1605,7 @@ namespace scfa::editor
             mStartRenderer.c_str()
           );
           for (const std::string& problem : mSettingsProblems) {
-            gpg::Warnf("editor: %s: %s", mSettingsFile.filename().string().c_str(), problem.c_str());
+            scfa::Warnf("editor: %s: %s", mSettingsFile.filename().string().c_str(), problem.c_str());
           }
           FullHelpText() = mSettings.GetBool(EdSettings::kFullHelp);
           mShell->PanelsWhilePlaying() = mSettings.GetBool(EdSettings::kPanelsWhilePlaying);
@@ -1631,7 +1619,7 @@ namespace scfa::editor
           }
           if (mShell->HomeAtStart() && !asked) {
             mShell->ShowHome(0);
-            gpg::Logf("editor: the start screen");
+            scfa::Logf("editor: the start screen");
           }
           return;
         }
@@ -1714,7 +1702,7 @@ namespace scfa::editor
           }
         }
         if (clicked) {
-          gpg::Logf("editor: settings: %s=%s", key, mSettings.Get(key).c_str());
+          scfa::Logf("editor: settings: %s=%s", key, mSettings.Get(key).c_str());
           SaveSettings();
           PostStatusMessage("Settings saved");
         }
@@ -1746,9 +1734,8 @@ namespace scfa::editor
       }
 
       /**
-       * Settings (File > Settings, View > Keyboard shortcuts, the palette's "Settings: ..."): pages listed on the
-       * left, the picked one on the right. General, Appearance (theme, panels' scale, title row), Keys, Viewport
-       * (renderer, background frame rate) and Performance (what runs now).
+       * Settings (File > Settings, View > Keyboard shortcuts, the palette's "Settings: ..."): pages listed on the left,
+       * the picked one on the right.
        */
       void DrawSettings()
       {
@@ -1905,8 +1892,8 @@ namespace scfa::editor
             (void)SettingChoice(
               EdSettings::kRenderer, {{"auto", "Automatic"}, {"d3d12", "Direct3D 12"}, {"vulkan", "Vulkan"}}
             );
-            gpg::gal::DeviceRuntimeInfo info;
-            if (gpg::gal::Device::IsReady() && gpg::gal::Device::GetInstance()->GetRuntimeInfo(info)) {
+            scfa::gal::DeviceRuntimeInfo info;
+            if (scfa::gal::Device::IsReady() && scfa::gal::Device::GetInstance()->GetRuntimeInfo(info)) {
               ImGui::TextDisabled("In use: %s on %s", info.api.c_str(), info.adapter.c_str());
             }
             if (mSettings.Get(EdSettings::kRenderer) != mStartRenderer) {
@@ -1943,8 +1930,8 @@ namespace scfa::editor
             break;
           }
           default: {
-            gpg::gal::DeviceRuntimeInfo info;
-            if (gpg::gal::Device::IsReady() && gpg::gal::Device::GetInstance()->GetRuntimeInfo(info)) {
+            scfa::gal::DeviceRuntimeInfo info;
+            if (scfa::gal::Device::IsReady() && scfa::gal::Device::GetInstance()->GetRuntimeInfo(info)) {
               SettingLabel("Renderer", nullptr);
               ImGui::TextDisabled("%s", info.api.c_str());
               SettingLabel("GPU", nullptr);
@@ -1968,9 +1955,8 @@ namespace scfa::editor
       }
 
       /**
-       * Autosave's and backups' folders and switches, after settings.ini is read: `%LOCALAPPDATA%\FAForever\Editor\
-       * autosave` and `backups`. A test run autosaves only with `/autosavefolder <path>` (and backs up into
-       * `/backupfolder <path>` if given), so it never touches the user's.
+       * Autosave's and backups' folders and switches, after settings.ini is read:
+       * `%LOCALAPPDATA%\FAForever\Editor\ autosave` and `backups`.
        */
       void SetUpAutosave()
       {
@@ -2006,7 +1992,7 @@ namespace scfa::editor
         });
         mRecoverable = mAutosaveRoot.empty() ? std::vector<EdAutosaveEntry>{} : ListAutosaves(mAutosaveRoot);
         mShowRecover = !mRecoverable.empty();
-        gpg::Logf(
+        scfa::Logf(
           "editor: autosave %s (every %.0f s into %s), %zu autosaved map%s to recover",
           mAutosaveOn ? "on" : "off",
           mAutosaveEvery,
@@ -2017,9 +2003,8 @@ namespace scfa::editor
       }
 
       /**
-       * Each frame: with unsaved changes, an autosave once the interval passed since the last one (or since the
-       * changes began) and nothing was pressed for 3 s; not during a play. Only maps with files of their own on disk
-       * (Recover puts the files back there).
+       * Each frame: with unsaved changes, an autosave once the interval passed since the last one (or since the changes
+       * began) and nothing was pressed for 3 s; not during a play.
        */
       void DriveAutosave()
       {
@@ -2048,7 +2033,7 @@ namespace scfa::editor
         const auto started = std::chrono::steady_clock::now();
         const std::filesystem::path folder = mAutosaveRoot / mDocument.FolderName();
         if (const auto written = mDocument.WriteSnapshot(folder); !written) {
-          gpg::Warnf("editor: autosave of %s failed: %s", mDocument.FolderName().c_str(), written.error().c_str());
+          scfa::Warnf("editor: autosave of %s failed: %s", mDocument.FolderName().c_str(), written.error().c_str());
           return;
         }
         EdAutosaveEntry entry;
@@ -2063,7 +2048,7 @@ namespace scfa::editor
         entry.time = static_cast<std::int64_t>(std::time(nullptr));
         std::ofstream(folder / "autosave.txt", std::ios::binary | std::ios::trunc) << AutosaveNote(entry);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-        gpg::Logf("editor: autosaved %s into %s in %.0f ms", entry.title.c_str(), folder.string().c_str(), ms);
+        scfa::Logf("editor: autosaved %s into %s in %.0f ms", entry.title.c_str(), folder.string().c_str(), ms);
         char clock[16];
         const std::time_t t = std::time(nullptr);
         std::tm local{};
@@ -2088,11 +2073,11 @@ namespace scfa::editor
         }
         const auto restored = RestoreAutosave(entry, mBackupRoot, std::max(3, mSettings.GetInt(EdSettings::kBackups)));
         if (!restored) {
-          gpg::Warnf("editor: recover %s: %s", entry.title.c_str(), restored.error().c_str());
+          scfa::Warnf("editor: recover %s: %s", entry.title.c_str(), restored.error().c_str());
           PostStatusMessage("Recover failed: " + restored.error());
           return;
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: recovered %s from %s (its files before are in %s)",
           entry.title.c_str(),
           entry.folder.string().c_str(),
@@ -2113,7 +2098,7 @@ namespace scfa::editor
       {
         if (mShowRecover && !ImGui::IsPopupOpen("Recover unsaved work")) {
           ImGui::OpenPopup("Recover unsaved work");
-          gpg::Logf("editor: the recovery offer opens (%zu maps)", mRecoverable.size());
+          scfa::Logf("editor: the recovery offer opens (%zu maps)", mRecoverable.size());
         }
         ImGui::SetNextWindowSize(ImVec2(Em(640.0f), 0.0f), ImGuiCond_Appearing);
         if (!ImGui::BeginPopupModal("Recover unsaved work", &mShowRecover)) {
@@ -2160,7 +2145,7 @@ namespace scfa::editor
         }
         ImGui::EndPopup();
         if (discard) {
-          gpg::Logf("editor: autosave discarded: %s", discard->string().c_str());
+          scfa::Logf("editor: autosave discarded: %s", discard->string().c_str());
           RemoveAutosave(*discard);
           mRecoverable = ListAutosaves(mAutosaveRoot);
         }
@@ -2271,7 +2256,7 @@ namespace scfa::editor
           }
           look = std::move(*read);
           look.name = MapDisplayName(id);
-          gpg::Logf(
+          scfa::Logf(
             "editor: look %s read: multiplier %.2f, water colour %.2f %.2f %.2f, %s (horizon %.2f %.2f %.2f, %zu "
             "planets, "
             "%s)",
@@ -2336,7 +2321,7 @@ namespace scfa::editor
             if (asked) {
               ++mLookThumbsForRows;
             } else if (mLookThumbsForRows > 0) {
-              gpg::Logf("editor: look pictures: %d made for the Looks rows on screen", mLookThumbsForRows);
+              scfa::Logf("editor: look pictures: %d made for the Looks rows on screen", mLookThumbsForRows);
               mLookThumbsForRows = 0;
             }
             return asked;
@@ -2378,7 +2363,7 @@ namespace scfa::editor
                 if (const auto wrote = WriteColourPng(out, kLookThumbSide, kLookThumbSide, pixels); !wrote) {
                   written = wrote.error();
                 }
-                gpg::Logf(
+                scfa::Logf(
                   "editor: look picture %s: %d x %d, mean colour %.0f %.0f %.0f, image %s, %s",
                   wanted.c_str(),
                   kLookThumbSide,
@@ -2393,7 +2378,7 @@ namespace scfa::editor
             }
           }
           if (image == 0U) {
-            gpg::Logf("editor: look %s has no picture: %s", wanted.c_str(), error.c_str());
+            scfa::Logf("editor: look %s has no picture: %s", wanted.c_str(), error.c_str());
           }
           mShell->SetLookThumb(wanted, image);
         }
@@ -2406,7 +2391,7 @@ namespace scfa::editor
           const auto loaded = LoadLook(ask.id);
           if (!loaded) {
             mShell->SetLookState(mShell->LookTrying() ? mLookTriedId : std::string(), loaded.error());
-            gpg::Warnf("editor: look: %s", loaded.error().c_str());
+            scfa::Warnf("editor: look: %s", loaded.error().c_str());
             return false;
           }
           const Look& look = *loaded;
@@ -2420,7 +2405,7 @@ namespace scfa::editor
           mShell->SetLookState(
             ask.id, "Trying " + look.name + ": Apply keeps it (one undo step), Revert takes it off."
           );
-          gpg::Logf(
+          scfa::Logf(
             "editor: trying look %s (blend %.2f, sections %u): multiplier %.2f",
             look.name.c_str(),
             static_cast<double>(ask.blend),
@@ -2440,14 +2425,14 @@ namespace scfa::editor
           mDocument.LookApplied(*mLookOriginal);
           mLookOriginal.reset();
           mShell->SetLookState({}, mLookTriedName + " applied: one undo step.");
-          gpg::Logf("editor: look %s applied", mLookTriedName.c_str());
+          scfa::Logf("editor: look %s applied", mLookTriedName.c_str());
           break;
         case What::Revert:
           if (mLookOriginal.has_value()) {
             mDocument.ApplyLookEnvironment(*mLookOriginal);
             mLookOriginal.reset();
             mShell->SetLookState({}, "Reverted: the map's own look again.");
-            gpg::Logf("editor: look %s reverted", mLookTriedName.c_str());
+            scfa::Logf("editor: look %s reverted", mLookTriedName.c_str());
           }
           break;
         case What::Save: {
@@ -2467,7 +2452,7 @@ namespace scfa::editor
             write(std::filesystem::path(base).replace_extension(".scmskybox"), SkyboxToScmskybox(now.sky));
           mLookCache.erase("mine:" + ask.name);
           mShell->SetLookState({}, saved ? "Saved as " + ask.name + "." : "Couldn't write to " + folder.string());
-          gpg::Logf(
+          scfa::Logf(
             "editor: look %s %s in %s", ask.name.c_str(), saved ? "saved" : "not saved", folder.string().c_str()
           );
           ListMyLooks();
@@ -2551,7 +2536,7 @@ namespace scfa::editor
             std::string scenario;
             const auto copied = mDocument.WritePlayCopy(scenario);
             if (!copied) {
-              gpg::Warnf(
+              scfa::Warnf(
                 "editor: play: the unsaved edits couldn't be copied (%s); playing the map as saved",
                 copied.error().c_str()
               );
@@ -2568,11 +2553,11 @@ namespace scfa::editor
                     mDocument.PlayCopyFolder(), ("/maps/" + mDocument.PlayCopy()).c_str()
                   )) {
                 mPlayCopyMounted.erase(mDocument.PlayCopy());
-                gpg::Warnf("editor: play: the copy couldn't be mounted; playing the map as saved");
+                scfa::Warnf("editor: play: the copy couldn't be mounted; playing the map as saved");
                 return selected;
               }
             }
-            gpg::Logf("editor: play: %s; starting %s", message.c_str(), scenario.c_str());
+            scfa::Logf("editor: play: %s; starting %s", message.c_str(), scenario.c_str());
             PostStatusMessage("Playing the map with its unsaved edits (a copy beside it, removed after the play).");
             return scenario;
           });
@@ -2585,8 +2570,7 @@ namespace scfa::editor
       }
       /**
        * `/missiontest` (test runs): a two-stage mission (a line, a wait, the next stage's line) made in the Mission
-       * workspace, checked, compiled into the script (it must load), then played from the play copy: its traces
-       * (EDMISSION) come back in the log; then Stop, undo.
+       * workspace, checked, compiled into the script (it must load).
        */
       void TestMission()
       {
@@ -2596,7 +2580,7 @@ namespace scfa::editor
         ) {
           return;
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: mission test stage %d: %zu stages, play %s, %zu undo steps; undo: %s",
           mMissionTestStage,
           mDocument.MissionNow().stages.size(),
@@ -2658,10 +2642,10 @@ namespace scfa::editor
           for (const MissionProblem& p : CheckMission(m, facts)) {
             if (p.text.starts_with("base ")) {
               ++baseProblems;
-              gpg::Logf("editor: mission test: check: %c %s", p.level, p.text.c_str());
+              scfa::Logf("editor: mission test: check: %c %s", p.level, p.text.c_str());
             }
           }
-          gpg::Logf("editor: mission test: base on %s, %zu base problems", army.c_str(), baseProblems);
+          scfa::Logf("editor: mission test: base on %s, %zu base problems", army.c_str(), baseProblems);
           break;
         }
         case 1: {
@@ -2669,7 +2653,7 @@ namespace scfa::editor
           MissionPatch patch = MissionPatch::None;
           const std::string script = mDocument.ScriptWithMission(false, patch);
           const CheckIssue compiled = mDocument.CheckLuaText(script, "_script.lua");
-          gpg::Logf(
+          scfa::Logf(
             "editor: mission test: the script with the mission: %s, %zu bytes, %s",
             patch == MissionPatch::Written      ? "written"
               : patch == MissionPatch::Detached ? "detached"
@@ -2693,13 +2677,15 @@ namespace scfa::editor
           break;
         }
         case 4:
-          gpg::Logf("editor: mission test: the Run panel holds %zu trace entries", mShell->MissionPanel().TraceCount());
+          scfa::Logf(
+            "editor: mission test: the Run panel holds %zu trace entries", mShell->MissionPanel().TraceCount()
+          );
           break;
         case 5:
           mPlay.Stop();
           break;
         case 6:
-          gpg::Logf("editor: mission test: undo %s", mScene.Undo() ? "took a step back" : "had nothing");
+          scfa::Logf("editor: mission test: undo %s", mScene.Undo() ? "took a step back" : "had nothing");
           break;
         default:
           break;
@@ -2708,8 +2694,7 @@ namespace scfa::editor
       }
       /**
        * `/modtest` (test runs): a mod project in the vault's mods folder (made, or opened when it is there), a unit
-       * with a weapon changed (mass cost, the first weapon's damage), written; the merge blueprint is logged and the
-       * project reopened.
+       * with a weapon changed (mass cost, the first weapon's damage), written.
        */
       void TestModProject()
       {
@@ -2733,7 +2718,7 @@ namespace scfa::editor
           opened = panel.Create("EditorModTest");
         }
         if (!opened) {
-          gpg::Warnf("editor: mod test: no project: %s", opened.error().c_str());
+          scfa::Warnf("editor: mod test: no project: %s", opened.error().c_str());
           return;
         }
         // The first unit (by id) with a labelled weapon that does damage.
@@ -2761,7 +2746,7 @@ namespace scfa::editor
           );
           panel.Touch();
           const ModWriteReport report = panel.Write();
-          gpg::Logf(
+          scfa::Logf(
             "editor: mod test: %s (mass %g, %s damage %g): %zu files written, %zu problems",
             id.c_str(),
             mass,
@@ -2773,12 +2758,12 @@ namespace scfa::editor
           std::ifstream in(panel.Folder() / "units" / id / (id + "_unit.bp"), std::ios::binary);
           std::string line;
           while (std::getline(in, line)) {
-            gpg::Logf("editor: mod test: bp | %s", line.c_str());
+            scfa::Logf("editor: mod test: bp | %s", line.c_str());
           }
           in.close(); // (Windows won't write over an open file)
           const auto reopened = OpenModProject(panel.Folder());
           const ModProject back = reopened.value_or(ModProject{});
-          gpg::Logf(
+          scfa::Logf(
             "editor: mod test: reopened %s, uid %s, %zu units changed",
             reopened ? "fine" : reopened.error().c_str(),
             back.uid == p.uid ? "kept" : "changed",
@@ -2792,20 +2777,20 @@ namespace scfa::editor
           });
           (void)SetModEdit(p, id, "Defense.MaxHealth", 0.0, 1.0);
           for (const ModIssue& issue : panel.Check()) {
-            gpg::Logf("editor: mod test: check %c %s", issue.level, issue.text.c_str());
+            scfa::Logf("editor: mod test: check %c %s", issue.level, issue.text.c_str());
           }
           const auto broken = panel.Release();
-          gpg::Logf(
+          scfa::Logf(
             "editor: mod test: release with a broken change: %s",
             !broken ? ("refused: " + broken.error()).c_str() : "made"
           );
           p.edits[id].erase("Defense.MaxHealth");
           p.derived.clear();
           const auto zip = panel.Release();
-          gpg::Logf("editor: mod test: release %s", !zip ? zip.error().c_str() : zip->string().c_str());
+          scfa::Logf("editor: mod test: release %s", !zip ? zip.error().c_str() : zip->string().c_str());
           return;
         }
-        gpg::Warnf("editor: mod test: no unit with a labelled weapon");
+        scfa::Warnf("editor: mod test: no unit with a labelled weapon");
       }
       /**
        * The unit lab's Test: the open mod project written, its folder mounted as /mods/<name> (once), its uid among
@@ -2820,7 +2805,7 @@ namespace scfa::editor
         }
         const ModWriteReport report = panel.Write();
         if (!report.problems.empty()) {
-          gpg::Warnf(
+          scfa::Warnf(
             "editor: unit lab: the project wrote with %zu problems; testing what was written", report.problems.size()
           );
         }
@@ -2830,7 +2815,7 @@ namespace scfa::editor
           moho::SIM_FinishPreparingLuaState();
           if (!moho::DISK_MountDirectoryNow(panel.Folder(), mount.c_str())) {
             mModMounted.erase(mount);
-            gpg::Warnf("editor: unit lab: couldn't mount %s as %s", panel.Folder().string().c_str(), mount.c_str());
+            scfa::Warnf("editor: unit lab: couldn't mount %s as %s", panel.Folder().string().c_str(), mount.c_str());
             return false;
           }
           mPlay.FindModsAgain();
@@ -2838,7 +2823,7 @@ namespace scfa::editor
         if (std::none_of(mPlay.Mods().begin(), mPlay.Mods().end(), [&](const PlayMod& mod) {
           return mod.uid == project->uid;
         })) {
-          gpg::Warnf("editor: unit lab: the game doesn't list the project's mod (uid %s)", project->uid.c_str());
+          scfa::Warnf("editor: unit lab: the game doesn't list the project's mod (uid %s)", project->uid.c_str());
           return false;
         }
         const std::vector<std::string>& maps = mPlay.Maps();
@@ -2846,7 +2831,7 @@ namespace scfa::editor
           return LowerPath(p) == LowerPath(mDocument.Path());
         });
         if (at == maps.end()) {
-          gpg::Warnf("editor: unit lab: the open map isn't one the play lists");
+          scfa::Warnf("editor: unit lab: the open map isn't one the play lists");
           return false;
         }
         // After Select: it puts the map's remembered setup in place.
@@ -2856,7 +2841,7 @@ namespace scfa::editor
           mods.push_back(project->uid);
         }
         mPlay.Play();
-        gpg::Logf(
+        scfa::Logf(
           "editor: unit lab: testing mod project %s (%s, %zu units changed) on %s",
           project->name.c_str(),
           project->uid.c_str(),
@@ -2926,7 +2911,7 @@ namespace scfa::editor
           "LOG('EDUNITTEST live ' .. T.id .. '|' .. s .. '|' .. th .. '|' .. math.floor(dealt) .. '|' .. built) end "
           "WaitSeconds(1) end end) end end"
         );
-        gpg::Logf("editor: test in game: %s and its targets asked for", id.c_str());
+        scfa::Logf("editor: test in game: %s and its targets asked for", id.c_str());
       }
 
       /** A quick order for the unit under test. */
@@ -2960,7 +2945,7 @@ namespace scfa::editor
             return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '/' || c == '.' || c == '-';
           });
           if (!ok) {
-            gpg::Warnf("editor: test in game: %s isn't a blueprint or template name", name.c_str());
+            scfa::Warnf("editor: test in game: %s isn't a blueprint or template name", name.c_str());
             return;
           }
           char speed[32];
@@ -3011,7 +2996,7 @@ namespace scfa::editor
             order + "' == 'end' then rawset(_G, 'EdTest', false) end end"
           );
         }
-        gpg::Logf("editor: test in game: %s", order.c_str());
+        scfa::Logf("editor: test in game: %s", order.c_str());
       }
 
       /**
@@ -3042,31 +3027,31 @@ namespace scfa::editor
             opened = panel.Create("EditorUnitTestGame");
           }
           if (!opened) {
-            gpg::Warnf("editor: /unittestgame: no project: %s", opened.error().c_str());
+            scfa::Warnf("editor: /unittestgame: no project: %s", opened.error().c_str());
             mUnitTestScript = 10;
             return;
           }
           lab.SelectUnit("uel0201");
           lab.AskTestInGame();
-          gpg::Logf("editor: /unittestgame: Test in game asked for uel0201");
+          scfa::Logf("editor: /unittestgame: Test in game asked for uel0201");
           mUnitTestScript = 1;
           frames = 0;
           return;
         }
         case 1:
           if (!lab.testStatus.empty()) {
-            gpg::Logf("editor: /unittestgame: first state: %s", lab.testStatus.c_str());
+            scfa::Logf("editor: /unittestgame: first state: %s", lab.testStatus.c_str());
             lab.AskTestOrder("attack");
             mUnitTestScript = 2;
             frames = 0;
           } else if (frames > 60 * 90) {
-            gpg::Warnf("editor: /unittestgame: no state from the sim after 90 s");
+            scfa::Warnf("editor: /unittestgame: no state from the sim after 90 s");
             mUnitTestScript = 9;
           }
           return;
         case 2:
           if (frames == 60 * 15) {
-            gpg::Logf("editor: /unittestgame: 15 s after Attack: %s", lab.testStatus.c_str());
+            scfa::Logf("editor: /unittestgame: 15 s after Attack: %s", lab.testStatus.c_str());
             lab.AskTestOrder("heal");
             mUnitTestScript = 3;
             frames = 0;
@@ -3074,7 +3059,7 @@ namespace scfa::editor
           return;
         case 3:
           if (frames == 60 * 2) {
-            gpg::Logf("editor: /unittestgame: after Heal: %s", lab.testStatus.c_str());
+            scfa::Logf("editor: /unittestgame: after Heal: %s", lab.testStatus.c_str());
             lab.AskTestOrder("build"); // a factory of the game builds another uel0201
             mUnitTestScript = 4;
             frames = 0;
@@ -3082,7 +3067,7 @@ namespace scfa::editor
           return;
         case 4:
           if (frames == 60 * 25) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: /unittestgame: 25 s after Build: %s; note: %s", lab.testStatus.c_str(), lab.testNote.c_str()
             );
             lab.AskTestOrder("respawn");
@@ -3099,7 +3084,7 @@ namespace scfa::editor
           return;
         case 6:
           if (frames == 60 * 2) {
-            gpg::Logf("editor: /unittestgame: after Fire: note: %s", lab.testNote.c_str());
+            scfa::Logf("editor: /unittestgame: after Fire: note: %s", lab.testNote.c_str());
             lab.AskTestOrder("effect:ConcussionRingMed01:2.0");
             mUnitTestScript = 7;
             frames = 0;
@@ -3107,7 +3092,7 @@ namespace scfa::editor
           return;
         case 7:
           if (frames == 60 * 2) {
-            gpg::Logf("editor: /unittestgame: after Play effect: note: %s", lab.testNote.c_str());
+            scfa::Logf("editor: /unittestgame: after Play effect: note: %s", lab.testNote.c_str());
             lab.AskTestOrder("restart");
             mUnitTestScript = 8;
             frames = 0;
@@ -3116,12 +3101,12 @@ namespace scfa::editor
         case 8:
           // Restarted: a new state from the new play (not the "Restarting..." placeholder).
           if (frames > 60 * 5 && !lab.testStatus.empty() && lab.testStatus != "Restarting..." && mPlay.Active()) {
-            gpg::Logf("editor: /unittestgame: after Restart: %s", lab.testStatus.c_str());
+            scfa::Logf("editor: /unittestgame: after Restart: %s", lab.testStatus.c_str());
             lab.AskTestOrder("end");
             mUnitTestScript = 9;
             frames = 0;
           } else if (frames > 60 * 120) {
-            gpg::Warnf("editor: /unittestgame: no state after Restart in 120 s");
+            scfa::Warnf("editor: /unittestgame: no state after Restart in 120 s");
             mUnitTestScript = 9;
             frames = 0;
           }
@@ -3129,7 +3114,7 @@ namespace scfa::editor
         case 9:
           if (frames == 60) {
             mPlay.Stop();
-            gpg::Logf("editor: /unittestgame: done");
+            scfa::Logf("editor: /unittestgame: done");
             mUnitTestScript = 10;
           }
           return;
@@ -3178,7 +3163,7 @@ namespace scfa::editor
               lab.testUnit.clear();
               PostStatusMessage("Test in game: the play couldn't start again");
             } else {
-              gpg::Logf("editor: test in game: restarted (the project written and played again)");
+              scfa::Logf("editor: test in game: restarted (the project written and played again)");
             }
           }
           return;
@@ -3228,9 +3213,8 @@ namespace scfa::editor
       }
 
       /**
-       * `/unitlabtest` (test runs): the unit lab on a project EditorUnitLabTest: a unit with a weapon (uel0201 when
-       * the rules have it) gets mass +25 and its first weapon's damage x3 (two steps; undo and redo checked), Test
-       * plays it, and the sim's own blueprint table is asked for both values during the play; then Stop.
+       * `/unitlabtest` (test runs): the unit lab on a project EditorUnitLabTest: a unit with a weapon (uel0201 when the
+       * rules have it) gets mass +25 and its first weapon's damage x3 (two steps; undo and redo checked).
        */
       void TestUnitLab()
       {
@@ -3252,7 +3236,7 @@ namespace scfa::editor
             opened = panel.Create("EditorUnitLabTest");
           }
           if (!opened) {
-            gpg::Warnf("editor: unit lab test: no project: %s", opened.error().c_str());
+            scfa::Warnf("editor: unit lab test: no project: %s", opened.error().c_str());
             mLabTestStage = 9;
             return;
           }
@@ -3280,7 +3264,7 @@ namespace scfa::editor
             }
           }
           if (mass == nullptr || damage == nullptr) {
-            gpg::Warnf("editor: unit lab test: %s has no mass cost or weapon damage", unit.c_str());
+            scfa::Warnf("editor: unit lab test: %s has no mass cost or weapon damage", unit.c_str());
             mLabTestStage = 9;
             return;
           }
@@ -3291,7 +3275,7 @@ namespace scfa::editor
           const bool undone = panel.History().Undo(p);
           const std::size_t afterUndo = p.edits.contains(unit) ? p.edits[unit].size() : 0;
           const bool redone = panel.History().Redo(p);
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit lab test: %s, %zu fields; mass %g -> %g, %s %g -> %g; undo %s (%zu changes left), redo %s, "
             "same as before: %s",
             unit.c_str(),
@@ -3329,16 +3313,18 @@ namespace scfa::editor
                       "f 2/1 3/2 7/3 6/4\n";
               cube.close();
               const auto model = ImportUnitModel("xel0201", obj);
-              gpg::Logf("editor: unit lab test: model from an OBJ: %s", model ? model->c_str() : model.error().c_str());
+              scfa::Logf(
+                "editor: unit lab test: model from an OBJ: %s", model ? model->c_str() : model.error().c_str()
+              );
             }
-            gpg::Logf(
+            scfa::Logf(
               "editor: unit lab test: derived xel0201 from %s, mass %g; %zu history steps",
               unit.c_str(),
               mass->base * 2.0 + 44.0,
               panel.History().Size()
             );
           } else {
-            gpg::Warnf("editor: unit lab test: no derived unit: %s", derived.error().c_str());
+            scfa::Warnf("editor: unit lab test: no derived unit: %s", derived.error().c_str());
           }
           lab.SelectUnit(unit);
           {
@@ -3351,7 +3337,7 @@ namespace scfa::editor
         }
         case 1:
           if (!PlayModProject()) {
-            gpg::Warnf("editor: unit lab test: Test didn't start a play");
+            scfa::Warnf("editor: unit lab test: Test didn't start a play");
             mLabTestStage = 9;
             return;
           }
@@ -3400,9 +3386,8 @@ namespace scfa::editor
         ++mLabTestStage;
       }
       /**
-       * `/effectmodtest` (test runs): a game emitter opened in the particle editor, a copy with a longer lifetime
-       * and a changed size curve written into a project EditorEffectTest (a merge), a copy with a curve cut to one key
-       * (a replacement), the merge played: the sim's blueprint table asked for the emitter's lifetime.
+       * `/effectmodtest` (test runs): a game emitter opened in the particle editor, a copy with a longer lifetime and a
+       * changed size curve written into a project EditorEffectTest (a merge).
        */
       void TestEffectMod()
       {
@@ -3424,13 +3409,13 @@ namespace scfa::editor
             opened = panel.Create("EditorEffectTest");
           }
           if (!opened) {
-            gpg::Warnf("editor: effect mod test: no project: %s", opened.error().c_str());
+            scfa::Warnf("editor: effect mod test: no project: %s", opened.error().c_str());
             mFxTestStage = 7;
             return;
           }
           fx.SetModProject(panel.Folder(), panel.Project()->name);
           if (!fx.OpenGameEmitter(kEmitter) || fx.Emitters().empty()) {
-            gpg::Warnf("editor: effect mod test: couldn't open %s: %s", kEmitter, fx.Status().c_str());
+            scfa::Warnf("editor: effect mod test: couldn't open %s: %s", kEmitter, fx.Status().c_str());
             mFxTestStage = 7;
             return;
           }
@@ -3475,7 +3460,7 @@ namespace scfa::editor
             base = base.substr(base.find_last_of('/') + 1);
             base = base.substr(0, base.size() - 3);
             (void)fx.SaveEmittersToMod({{base, cut}}, other);
-            gpg::Logf(
+            scfa::Logf(
               "editor: effect mod test: %s: %s cut from %zu keys to 1: %s",
               other,
               CurveInfo(static_cast<int>(many - cut.curves.begin())).name,
@@ -3485,7 +3470,7 @@ namespace scfa::editor
             std::ifstream replaced(panel.Folder() / EffectModFile(other), std::ios::binary);
             std::string head;
             for (int n = 0; n < 4 && std::getline(replaced, head); ++n) {
-              gpg::Logf("editor: effect mod test: replacement | %s", head.c_str());
+              scfa::Logf("editor: effect mod test: replacement | %s", head.c_str());
             }
             break;
           }
@@ -3494,17 +3479,17 @@ namespace scfa::editor
             e.curves[longest].keys.front().y += 1.0f;
           }
           (void)fx.SaveEmittersToMod(emitters, fx.OpenedPaths());
-          gpg::Logf("editor: effect mod test: lifetime %g -> %g: %s", lifetime, lifetime + 7.0f, fx.Status().c_str());
+          scfa::Logf("editor: effect mod test: lifetime %g -> %g: %s", lifetime, lifetime + 7.0f, fx.Status().c_str());
           std::ifstream in(panel.Folder() / EffectModFile(kEmitter), std::ios::binary);
           std::string line;
           while (std::getline(in, line)) {
-            gpg::Logf("editor: effect mod test: bp | %s", line.c_str());
+            scfa::Logf("editor: effect mod test: bp | %s", line.c_str());
           }
           break;
         }
         case 1:
           if (!PlayModProject()) {
-            gpg::Warnf("editor: effect mod test: no play");
+            scfa::Warnf("editor: effect mod test: no play");
             mFxTestStage = 7;
             return;
           }
@@ -3519,7 +3504,7 @@ namespace scfa::editor
             }
             const moho::REmitterBlueprint* const bp =
               rules != nullptr ? moho::RULE_FindEmitterBlueprintByName(rules, path.c_str()) : nullptr;
-            gpg::Logf(
+            scfa::Logf(
               "editor: effect mod test: the play's rules have %s: %s",
               path.c_str(),
               bp != nullptr ? ("lifetime " + std::to_string(bp->Lifetime)).c_str() : "no such emitter"
@@ -3560,7 +3545,7 @@ namespace scfa::editor
             for (const AssetFacet& facet : AssetFacets(kind)) {
               facets += std::string(" ") + facet.id + "=" + std::to_string(AssetFacetValues(entries, facet.id).size());
             }
-            gpg::Logf(
+            scfa::Logf(
               "editor: asset test: %s %zu entries, facets%s", AssetKindName(kind), entries.size(), facets.c_str()
             );
           }
@@ -3568,11 +3553,11 @@ namespace scfa::editor
           query.text = "pine";
           const std::vector<AssetEntry>& props = assets.Entries(AssetKind::Props);
           const std::vector<std::size_t> pines = FindAssets(props, query, assets.Marks());
-          gpg::Logf("editor: asset test: 'pine' finds %zu props", pines.size());
+          scfa::Logf("editor: asset test: 'pine' finds %zu props", pines.size());
           if (!pines.empty()) {
             assets.Pick(props[pines.front()]);
             assets.Marks().ToggleFavourite(props[pines.back()]);
-            gpg::Logf(
+            scfa::Logf(
               "editor: asset test: picked %s; the Props tool places %s; favourite %s",
               props[pines.front()].key.c_str(),
               mShell->Tools().PropBlueprint().c_str(),
@@ -3586,7 +3571,7 @@ namespace scfa::editor
           AssetQuery recent;
           recent.recent = true;
           const std::vector<AssetEntry>& props = assets.Entries(AssetKind::Props);
-          gpg::Logf(
+          scfa::Logf(
             "editor: asset test: recent %zu, favourites %zu; prop pictures from the cache %d, written to it %d",
             FindAssets(props, recent, assets.Marks()).size(),
             assets.Marks().FavouriteCount(),
@@ -3602,8 +3587,7 @@ namespace scfa::editor
       }
       /**
        * `/editormodtest` (test runs): the test vault's EditorModApiTest turned on (its commands registered), its hello
-       * command run through the registry (it logs the map's path and runs view.frame), then its failing command (the
-       * mod turned off, its commands saying why).
+       * command run through the registry (it logs the map's path and runs view.frame).
        */
       void TestEditorMods()
       {
@@ -3629,7 +3613,7 @@ namespace scfa::editor
           mEditorModTestDone = true;
           mEditorModTestDone = true;
           for (const EdModHost::ModPanel& panel : host.Panels()) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: editor mod test: panel %s (%s): %s, %s",
               panel.id.c_str(),
               panel.title.c_str(),
@@ -3638,7 +3622,7 @@ namespace scfa::editor
             );
           }
           for (const EdModHost::ModMenu& entry : host.MenuEntries()) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: editor mod test: menu entry %s (%s), command %s",
               entry.label.c_str(),
               entry.command.c_str(),
@@ -3650,21 +3634,21 @@ namespace scfa::editor
             for (const SaveEntry& marker : mDocument.SaveData().Markers()) {
               if (MarkerTypeOf(marker) == "Camera Info") {
                 mScene.SelectMarkers({marker.name}, false);
-                gpg::Logf("editor: editor mod test: selected %s", marker.name.c_str());
+                scfa::Logf("editor: editor mod test: selected %s", marker.name.c_str());
                 break;
               }
             }
             return;
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: editor mod test: run broken: %s", mCommands.Run(broken) ? "ran" : mCommands.WhyNot(broken).c_str()
           );
-          gpg::Logf(
+          scfa::Logf(
             "editor: editor mod test: hello now: %s",
             mCommands.WhyNot(hello).empty() ? "can run" : mCommands.WhyNot(hello).c_str()
           );
           const bool undone = mCommands.Run("edit.undo");
-          gpg::Logf(
+          scfa::Logf(
             "editor: editor mod test: undo the mod's marker: %s, markers %zu",
             undone ? "ran" : mCommands.WhyNot("edit.undo").c_str(),
             mDocument.SaveData().Markers().size()
@@ -3676,7 +3660,7 @@ namespace scfa::editor
         mShell->HideHome();
         mShell->ShowEditorMods();
         for (const auto& mod : host.Mods()) {
-          gpg::Logf(
+          scfa::Logf(
             "editor: editor mod test: found %s (%s), api %d, %s",
             mod->info.name.c_str(),
             mod->info.uid.c_str(),
@@ -3685,7 +3669,7 @@ namespace scfa::editor
           );
         }
         (void)host.SetEnabled(uid, true);
-        gpg::Logf(
+        scfa::Logf(
           "editor: editor mod test: %s in the registry: %s",
           hello.c_str(),
           mCommands.Find(hello) != nullptr ? "yes" : "no"
@@ -3695,18 +3679,20 @@ namespace scfa::editor
         if (
           const std::string probe3 = EditorModCommandId("EditorModApiTest", "probe3"); mCommands.Find(probe3) != nullptr
         ) {
-          gpg::Logf(
+          scfa::Logf(
             "editor: editor mod test: run probe3: %s", mCommands.Run(probe3) ? "ran" : mCommands.WhyNot(probe3).c_str()
           );
         }
-        gpg::Logf("editor: editor mod test: markers before %zu", mDocument.SaveData().Markers().size());
-        gpg::Logf(
+        scfa::Logf("editor: editor mod test: markers before %zu", mDocument.SaveData().Markers().size());
+        scfa::Logf(
           "editor: editor mod test: run hello: %s", mCommands.Run(hello) ? "ran" : mCommands.WhyNot(hello).c_str()
         );
         // The mod's tool: turned on by its command, then a click on the view at the map's middle (the view's own path
         // after the Win32 message), then off again with its command.
         const std::string bump = EditorModCommandId("EditorModApiTest", "tool.bump");
-        gpg::Logf("editor: editor mod test: tool on: %s", mCommands.Run(bump) ? "ran" : mCommands.WhyNot(bump).c_str());
+        scfa::Logf(
+          "editor: editor mod test: tool on: %s", mCommands.Run(bump) ? "ran" : mCommands.WhyNot(bump).c_str()
+        );
         const float middle = static_cast<float>(mDocument.Facts().fieldWidth - 1) * 0.5f;
         const auto heightThere = [this, middle] {
           const LayoutGround ground = LayoutGroundNow();
@@ -3716,7 +3702,7 @@ namespace scfa::editor
         const bool taken = mScene.viewClickHook && mScene.viewClickHook(middle, middle, true, false);
         const float bumped = heightThere();
         const bool undone = mCommands.Run("edit.undo");
-        gpg::Logf(
+        scfa::Logf(
           "editor: editor mod test: tool click %s; height there %.2f -> %.2f, undo %s -> %.2f",
           taken ? "taken" : "not taken",
           before,
@@ -3725,11 +3711,11 @@ namespace scfa::editor
           heightThere()
         );
         (void)mCommands.Run(bump);
-        gpg::Logf("editor: editor mod test: tool off: %s", mShell->ModHost().ActiveTool() == nullptr ? "yes" : "no");
+        scfa::Logf("editor: editor mod test: tool off: %s", mShell->ModHost().ActiveTool() == nullptr ? "yes" : "no");
         // Both panels shown through their commands; they draw over the next 60 frames.
         for (const char* const id : {"panel.probe", "panel.bad"}) {
           const std::string full = EditorModCommandId("EditorModApiTest", id);
-          gpg::Logf(
+          scfa::Logf(
             "editor: editor mod test: show %s: %s",
             full.c_str(),
             mCommands.Run(full) ? "ran" : mCommands.WhyNot(full).c_str()
@@ -3764,7 +3750,7 @@ namespace scfa::editor
             opened = panel.Create("EditorViewTest");
           }
           if (!opened) {
-            gpg::Warnf("editor: unit view test: no project: %s", opened.error().c_str());
+            scfa::Warnf("editor: unit view test: no project: %s", opened.error().c_str());
             mViewTestStage = 14;
             return;
           }
@@ -3774,13 +3760,13 @@ namespace scfa::editor
           const auto derived = mShell->UnitLab().Derive("xel0301", "Viewer Tank", "");
           viewer.SetAngles(35.0f, 15.0f);
           viewer.Focus();
-          gpg::Logf("editor: unit view test: derived xel0301: %s", derived ? "yes" : derived.error().c_str());
+          scfa::Logf("editor: unit view test: derived xel0301: %s", derived ? "yes" : derived.error().c_str());
           // `/iconrecipe heading,pitch,fov,fill,edge`: the icon's recipe for this run.
           if (fa::vector<fa::string> recipe; moho::CFG_GetArgOption("/iconrecipe", 1, &recipe) && !recipe.empty()) {
             float v[5] = {35.0f, 15.0f, 0.0f, 0.9f, 0.0f};
             (void)std::sscanf(recipe[0].c_str(), "%f,%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3], &v[4]);
             mShell->UnitViewer().SetIconRecipe(v[0], v[1], v[2], v[3], v[4]);
-            gpg::Logf(
+            scfa::Logf(
               "editor: unit view test: icon recipe heading %.0f pitch %.0f fov %.0f fill %.2f edge %.1f",
               v[0],
               v[1],
@@ -3795,16 +3781,16 @@ namespace scfa::editor
           viewer.Focus(); // again, after the workspace's layout is in place
           break;
         case 2: {
-          gpg::Logf("editor: unit view test: the viewer drew %d of %d pixels", viewer.DrawnPixels(), 384 * 384);
+          scfa::Logf("editor: unit view test: the viewer drew %d of %d pixels", viewer.DrawnPixels(), 384 * 384);
           const auto asked = viewer.AskIcon();
-          gpg::Logf("editor: unit view test: make icon: %s", asked ? "asked" : asked.error().c_str());
+          scfa::Logf("editor: unit view test: make icon: %s", asked ? "asked" : asked.error().c_str());
           break;
         }
         case 4: {
-          gpg::Logf("editor: unit view test: %s", viewer.Status().c_str());
+          scfa::Logf("editor: unit view test: %s", viewer.Status().c_str());
           std::error_code ec;
           const std::filesystem::path icon = panel.Folder() / ModUnitIconFile("xel0301");
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit view test: icon file %s, %llu bytes (a 64 px DXT5 with mips is %llu)",
             std::filesystem::exists(icon, ec) ? "there" : "missing",
             static_cast<unsigned long long>(
@@ -3816,7 +3802,7 @@ namespace scfa::editor
           std::ifstream hook(panel.Folder() / kModHookFile, std::ios::binary);
           std::ostringstream text;
           text << hook.rdbuf();
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit view test: derived icon flag %s; the hook %s; icon note %s",
             panel.Project()->derived.contains("xel0301") && panel.Project()->derived.at("xel0301").icon ? "set"
                                                                                                         : "not set",
@@ -3842,7 +3828,7 @@ namespace scfa::editor
               for (std::size_t i = 0; i < weapons.size(); ++i) {
                 if (!weapons[i].ProjectileId.name.empty()) {
                   viewer.ShowWeapon(static_cast<int>(i));
-                  gpg::Logf(
+                  scfa::Logf(
                     "editor: unit view test: dalk003's weapon %zu fires %s", i, weapons[i].ProjectileId.name.c_str()
                   );
                   break;
@@ -3853,19 +3839,19 @@ namespace scfa::editor
           break;
         }
         case 6:
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit view test: dalk003's projectile drew %d of %d pixels", viewer.DrawnPixels(), 384 * 384
           );
           viewer.ShowWeapon(-1);
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit view test: icon compared: %s",
             viewer.Comparison().empty() ? "(nothing)" : viewer.Comparison().c_str()
           );
-          gpg::Logf("editor: unit view test: icon pictures %d of 3", viewer.IconPictureCount());
+          scfa::Logf("editor: unit view test: icon pictures %d of 3", viewer.IconPictureCount());
           break;
         case 7:
           // The new-unit wizard: a UEF tank from its template into the project, then its checks.
-          gpg::Logf("editor: unit view test: wizard: %s", mShell->UnitWizard().Test("tank", "UEF").c_str());
+          scfa::Logf("editor: unit view test: wizard: %s", mShell->UnitWizard().Test("tank", "UEF").c_str());
           break;
         case 8: {
           // The unit in the view, animated (Unit viewer > In the view): uel0106 at the map's middle.
@@ -3877,7 +3863,7 @@ namespace scfa::editor
         }
         case 9: {
           UnitPreviewState& preview = viewer.Preview();
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit view test: preview of %s: %zu animations named; %s",
             preview.unit.c_str(),
             preview.animations.size(),
@@ -3895,7 +3881,7 @@ namespace scfa::editor
           break;
         case 11: {
           const UnitPreviewState& preview = viewer.Preview();
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit view test: animation %s: %s; duration %.2f s, the clock went %.2f -> %.2f",
             preview.animation.empty() ? "(none)" : preview.animation.c_str(),
             preview.status.c_str(),
@@ -3920,13 +3906,13 @@ namespace scfa::editor
         }
         case 12: {
           UnitPreviewState& p = viewer.Preview();
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit view test: %zu LODs; the sun's green %.2f -> %.2f (Evening's is 0.70)",
             p.lodCutoffs.size(),
             static_cast<double>(mPreviewLightBefore),
             static_cast<double>(mDocument.LightingNow().sunColor[1])
           );
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit view test: %zu bones, bone %d picked (%s), colour %s; fire: %s",
             p.boneNames.size(),
             p.bone,
@@ -3948,7 +3934,7 @@ namespace scfa::editor
           break;
         }
         case 13:
-          gpg::Logf(
+          scfa::Logf(
             "editor: unit view test: light back to the map's: the sun's green %.2f; dalk003 fire: %s",
             static_cast<double>(mDocument.LightingNow().sunColor[1]),
             viewer.Preview().fireStatus.c_str()
@@ -3975,12 +3961,12 @@ namespace scfa::editor
         const auto state = [](const char* when) {
           moho::CWldSession* const session = moho::WLD_GetActiveSession();
           if (session == nullptr) {
-            gpg::Logf("editor: pause test %s: no session", when);
+            scfa::Logf("editor: pause test %s: no session", when);
             return;
           }
           const bool paused =
             session->mRequestingPauseState != 0U ? session->mRequestingPause != 0 : session->mSessionPauseStateA != 0;
-          gpg::Logf("editor: pause test %s: paused %s, game tick %d", when, paused ? "yes" : "no", session->mGameTick);
+          scfa::Logf("editor: pause test %s: paused %s, game tick %d", when, paused ? "yes" : "no", session->mGameTick);
         };
         switch (mPauseTestStage) {
         case 0: {
@@ -3996,7 +3982,7 @@ namespace scfa::editor
         }
         case 2:
           state("before");
-          gpg::Logf(
+          scfa::Logf(
             "editor: pause test: play.pause %s",
             mCommands.Run("play.pause") ? "ran" : mCommands.WhyNot("play.pause").c_str()
           );
@@ -4035,7 +4021,7 @@ namespace scfa::editor
         const float c = static_cast<float>(std::max(mDocument.Facts().fieldWidth - 1, 2)) * 0.5f;
         for (const EdMapScene::ModObject& p : mScene.ModProps()) {
           if (std::fabs(p.x - (c + 20.0f)) < 1.0f && std::fabs(p.z - c) < 1.0f) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: /reseattest: the prop stands at %.2f, the ground there %.2f",
               static_cast<double>(p.y),
               static_cast<double>(mScene.GroundHeightAt(p.x, p.z))
@@ -4044,7 +4030,7 @@ namespace scfa::editor
         }
         for (const EdMapScene::ModObject& u : mScene.ModUnits()) {
           if (std::fabs(u.x - (c - 20.0f)) < 1.5f && std::fabs(u.z - c) < 1.5f) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: /reseattest: unit %s stands at %.2f, the ground there %.2f",
               u.name.c_str(),
               static_cast<double>(u.y),
@@ -4078,7 +4064,7 @@ namespace scfa::editor
         std::filesystem::create_directories(file.parent_path(), ec);
         std::ofstream out(file, std::ios::binary | std::ios::trunc);
         out.write(text, static_cast<std::streamsize>(size));
-        gpg::Logf("editor: layout saved to %s (%zu bytes)", file.string().c_str(), size);
+        scfa::Logf("editor: layout saved to %s (%zu bytes)", file.string().c_str(), size);
         return static_cast<bool>(out);
       }
       /** Window > Layouts...: save the panels as they are under a name, or load a saved one. */
@@ -4117,7 +4103,7 @@ namespace scfa::editor
         if (ImGui::Button("Save the panels as this")) {
           PostStatusMessage(
             SaveLayoutTo(folder / (name + ".ini")) ? "Layout " + name + " saved"
-                                                   : "Layout " + name + " couldn't be saved"
+                                                   : "Layout " + name + " could not be saved"
           );
         }
         ImGui::EndDisabled();
@@ -4182,7 +4168,7 @@ namespace scfa::editor
           return;
         }
         const std::string copy = mDocument.PlayCopy();
-        gpg::Logf(
+        scfa::Logf(
           "editor: play copy test stage %d: modified %s, play %s, copy %s",
           mPlayCopyTestStage,
           mDocument.Modified() ? "yes" : "no",
@@ -4196,7 +4182,7 @@ namespace scfa::editor
             float x = 0.0f, y = 0.0f, z = 0.0f;
             if (MarkerPosition(marker, x, y, z)) {
               marker.Set("position", Vector3Value(x + 8.0f, y, z));
-              gpg::Logf(
+              scfa::Logf(
                 "editor: play copy test: %s moved to %.1f, %.1f", marker.name.c_str(), x + 8.0, static_cast<double>(z)
               );
               break;
@@ -4211,7 +4197,7 @@ namespace scfa::editor
             return LowerPath(m) == LowerPath(mDocument.Path());
           });
           if (at == maps.end()) {
-            gpg::Warnf("editor: play copy test: %s isn't in the play list", mDocument.Path().c_str());
+            scfa::Warnf("editor: play copy test: %s isn't in the play list", mDocument.Path().c_str());
             mPlayCopyTestStage = 6;
             return;
           }
@@ -4230,11 +4216,7 @@ namespace scfa::editor
       int mPlayCopyTestStage = 0;
       int mPlayCopyTestFrames = 0;
 
-      /**
-       * The Layout workspace: strokes follow the editor's symmetry, a template's symmetry becomes the editor's, and
-       * Generate terrain builds the layers' heights at the map's resolution (made symmetric by the editor's symmetry,
-       * as Studio's generator does) and writes them with the water level as one undo step.
-       */
+      /** The Layout workspace: strokes follow the editor's symmetry, a template's symmetry becomes the editor's. */
       void DriveLayout()
       {
         EdLayoutPanel& panel = mShell->LayoutPanel();
@@ -4262,7 +4244,7 @@ namespace scfa::editor
           PlaceLayoutMarkers();
         } else if (planAsked) {
           const LayoutMarkerPlan plan = PlanLayoutNow();
-          gpg::Logf("editor: layout markers: plan: %s", plan.text.c_str());
+          scfa::Logf("editor: layout markers: plan: %s", plan.text.c_str());
           std::string text = "Plan: " + plan.text + ".";
           panel.SetPlan(plan, std::move(text));
         }
@@ -4277,7 +4259,7 @@ namespace scfa::editor
             "The symmetry's centre is the middle of the drawing (" + std::to_string(static_cast<int>(ox)) + ", " +
             std::to_string(static_cast<int>(oz)) + " from the map's middle)."
           );
-          gpg::Logf(
+          scfa::Logf(
             "editor: layout: symmetry centre offset %.1f, %.1f", static_cast<double>(ox), static_cast<double>(oz)
           );
         }
@@ -4332,7 +4314,7 @@ namespace scfa::editor
           }
         }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        gpg::Logf("editor: layout: generated in %.0f ms: %s", ms, status.c_str());
+        scfa::Logf("editor: layout: generated in %.0f ms: %s", ms, status.c_str());
         if (panel.PaintGroundToo()) {
           mShell->Tools().AskRecipeApply();
           status += " The ground is painted by the Stratum recipe next.";
@@ -4422,9 +4404,8 @@ namespace scfa::editor
       }
 
       /**
-       * Place markers: the generator's markers from last time removed (Remove the old ones), the starts moved, added
-       * or removed to match (Replace the start markers; armies follow), then the resources planned against the map
-       * as it is now and placed; one undo step.
+       * Place markers: the generator's markers from last time removed (Remove the old ones), the starts moved, added or
+       * removed to match (Replace the start markers; armies follow).
        */
       void PlaceLayoutMarkers()
       {
@@ -4558,7 +4539,7 @@ namespace scfa::editor
           startsRemoved,
           removed
         );
-        gpg::Logf("editor: layout markers: %s", text);
+        scfa::Logf("editor: layout markers: %s", text);
         panel.SetPlan(std::nullopt, text);
       }
 
@@ -4580,7 +4561,7 @@ namespace scfa::editor
           mLayoutTestStart = hash;
         }
         const MapLayout& layout = mDocument.Layout();
-        gpg::Logf(
+        scfa::Logf(
           "editor: layout test stage %d: heights %016llx%s, water %s %.1f, layout %s with %zu bases (%d x %d cells), "
           "%zu undo steps; undo: %s; markers: %d mass, %d hydrocarbon, %zu armies",
           mLayoutTestStage,
@@ -4625,7 +4606,7 @@ namespace scfa::editor
             ) {
               panel.SetPictureChannel(std::atoi(channel[0].c_str()));
             }
-            gpg::Logf("editor: layout test: %s", panel.ImportPicture(std::string(arg[0].c_str()).substr(8)).c_str());
+            scfa::Logf("editor: layout test: %s", panel.ImportPicture(std::string(arg[0].c_str()).substr(8)).c_str());
             mDocument.Layout().weather = 0.5f;
             break;
           case 1:
@@ -4633,7 +4614,7 @@ namespace scfa::editor
             break;
           case 2:
           case 3:
-            gpg::Logf("editor: layout test: undo %s", mScene.Undo() ? "took a step back" : "had nothing");
+            scfa::Logf("editor: layout test: undo %s", mScene.Undo() ? "took a step back" : "had nothing");
             break;
           default:
             break;
@@ -4646,7 +4627,7 @@ namespace scfa::editor
         if (std::string(arg[0].c_str()) == "graph") {
           EdGenerate& generate = mShell->Generate();
           for (const auto& [id, error] : generate.LastReport().errors) {
-            gpg::Logf("editor: layout test: node %d: %s", id, error.c_str());
+            scfa::Logf("editor: layout test: node %d: %s", id, error.c_str());
           }
           switch (mLayoutTestStage) {
           case 0:
@@ -4658,7 +4639,7 @@ namespace scfa::editor
           case 1:
             mShell->SwitchWorkspace(4);
             mShell->ShowGenerate();
-            gpg::Logf(
+            scfa::Logf(
               "editor: layout test: graph layout_terrain %s",
               generate.OpenShipped("layout_terrain") ? "opened" : "missing"
             );
@@ -4667,7 +4648,7 @@ namespace scfa::editor
             generate.AskBuild();
             break;
           case 3:
-            gpg::Logf(
+            scfa::Logf(
               "editor: layout test: %d nodes ran; undo %s",
               generate.LastReport().evaluated,
               mScene.Undo() ? "took a step back" : "had nothing"
@@ -4694,10 +4675,10 @@ namespace scfa::editor
             panel.AskPlace();
             break;
           case 2:
-            gpg::Logf("editor: layout test: undo %s", mScene.Undo() ? "took a step back" : "had nothing");
+            scfa::Logf("editor: layout test: undo %s", mScene.Undo() ? "took a step back" : "had nothing");
             break;
           case 3:
-            gpg::Logf("editor: layout test: redo %s", mScene.Redo() ? "did a step again" : "had nothing");
+            scfa::Logf("editor: layout test: redo %s", mScene.Redo() ? "did a step again" : "had nothing");
             break;
           default:
             break;
@@ -4710,7 +4691,7 @@ namespace scfa::editor
           mShell->SwitchWorkspace(3);
           mShell->HideHome();
           mShell->ShowLayout();
-          gpg::Logf(
+          scfa::Logf(
             "editor: layout test: template %s: %s",
             arg[0].c_str(),
             mShell->LayoutPanel().ApplyTemplate(arg[0].c_str()) ? "drawn" : "no such template"
@@ -4721,10 +4702,10 @@ namespace scfa::editor
           break;
         case 2:
         case 3:
-          gpg::Logf("editor: layout test: undo %s", mScene.Undo() ? "took a step back" : "had nothing");
+          scfa::Logf("editor: layout test: undo %s", mScene.Undo() ? "took a step back" : "had nothing");
           break;
         case 4:
-          gpg::Logf("editor: layout test: redo %s", mScene.Redo() ? "did a step again" : "had nothing");
+          scfa::Logf("editor: layout test: redo %s", mScene.Redo() ? "did a step again" : "had nothing");
           break;
         default:
           break;
@@ -4734,8 +4715,7 @@ namespace scfa::editor
 
       /**
        * A terrain graph's Output: roughness / height atlas: each layer's tile from its textures (read at 256 pixels)
-       * and its kind of ground, packed 2 x 2 into map_atlas.dds beside the map and put in the Upper layer (its own
-       * undo step, as the map-wide textures are); on the Terrain2xx shaders the splat softness / contrast too.
+       * and its kind of ground.
        */
       std::string MakeAtlasTexture(
         const TerrainBuildWrites& writes
@@ -4743,7 +4723,7 @@ namespace scfa::editor
       {
         const std::filesystem::path scmap = mDocument.MapDiskFile();
         const std::vector<EdTools::LayerSlot> slots = mScene.LayerSlots();
-        gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+        scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
         if (scmap.empty()) {
           return "The atlas wasn't made: the map has no folder of its own (save it as a new map first).";
         }
@@ -4757,12 +4737,12 @@ namespace scfa::editor
           if (path.empty() || !ReadGameFile(path, bytes)) {
             return false;
           }
-          gpg::gal::imaging::DecodeOptions options;
+          scfa::gal::imaging::DecodeOptions options;
           options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
           options.width = kAtlasTile;
           options.height = kAtlasTile;
           options.mipLevels = 1;
-          gpg::gal::imaging::Image image;
+          scfa::gal::imaging::Image image;
           if (
             FAILED(codec->Decode(bytes.data(), bytes.size(), options, image)) || image.subresources.empty() ||
             image.format != DXGI_FORMAT_B8G8R8A8_UNORM
@@ -4813,7 +4793,7 @@ namespace scfa::editor
             tiles[static_cast<std::size_t>(layer)] = &made[static_cast<std::size_t>(layer)];
             ++textured;
           } else {
-            gpg::Warnf("editor: atlas: layer %d: %s", layer, tile.error().c_str());
+            scfa::Warnf("editor: atlas: layer %d: %s", layer, tile.error().c_str());
           }
         }
         std::vector<float> rgba;
@@ -4833,7 +4813,7 @@ namespace scfa::editor
           std::ofstream out(folder / "map_atlas.dds", std::ios::binary | std::ios::trunc);
           out.write(reinterpret_cast<const char*>(dds.data()), static_cast<std::streamsize>(dds.size()));
           if (!out) {
-            return "Can't write " + (folder / "map_atlas.dds").string() + ".";
+            return "Failed to write " + (folder / "map_atlas.dds").string() + ".";
           }
         }
         const std::string game = "/maps/" + mDocument.FolderName() + "/env/layers/map_atlas.dds";
@@ -4863,7 +4843,7 @@ namespace scfa::editor
           splat = text;
         }
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-        gpg::Logf(
+        scfa::Logf(
           "editor: atlas %s made in %.1f s: %dx%d, %d of 8 layers from their textures (%s)",
           game.c_str(),
           seconds,
@@ -4889,7 +4869,7 @@ namespace scfa::editor
         const std::string shader = mScene.TerrainShader();
         const ShaderAlphaUse use = ShaderAlphaOf(shader);
         const ShaderProfile profile = ShaderProfileOf(shader);
-        gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+        scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
         const auto originOf = [&](const std::string& path) {
           const auto found = mAlphaOrigins.find(LowerPath(path));
           return found != mAlphaOrigins.end() ? found->second : path;
@@ -4932,10 +4912,10 @@ namespace scfa::editor
           if (origin.empty() || !ReadGameFile(origin, bytes)) {
             return;
           }
-          gpg::gal::imaging::DecodeOptions options;
+          scfa::gal::imaging::DecodeOptions options;
           options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
           options.mipLevels = 1;
-          gpg::gal::imaging::Image image;
+          scfa::gal::imaging::Image image;
           if (
             FAILED(codec->Decode(bytes.data(), bytes.size(), options, image)) || image.subresources.empty() ||
             image.format != DXGI_FORMAT_B8G8R8A8_UNORM
@@ -5007,7 +4987,7 @@ namespace scfa::editor
           made(0, true);
         }
         const int changed = mScene.ApplyLayerSettings({}, changes);
-        gpg::Logf(
+        scfa::Logf(
           "editor: texture alpha on %s: %d layers (%s)%s%s",
           shader.c_str(),
           changed,
@@ -5022,12 +5002,7 @@ namespace scfa::editor
       }
       std::map<std::string, std::string> mAlphaOrigins; // a texture alpha copy (lower case game path) -> its original
 
-      /**
-       * Convert layers' textures (FAF Studio's texconv.lua): after the masks moved to `shader`, the textures it reads
-       * made as new files beside the map: the layers' albedo copies with the alpha it wants (specularity, 1 -
-       * specularity, the base opacity), and for the 1xx / 2xx shaders the roughness / height atlas in the Upper layer.
-       * Lines go to `report`.
-       */
+      /** Convert layers' textures (FAF Studio's texconv.lua): after the masks moved to `shader`. */
       void ConvertTextures(
         const std::string& shader,
         std::vector<std::string>& report
@@ -5057,7 +5032,7 @@ namespace scfa::editor
             "Textures: " + shader + " reads nothing from the textures' alpha or an atlas; none were made."
           );
         }
-        gpg::Logf("editor: convert layers: textures for %s written", shader.c_str());
+        scfa::Logf("editor: convert layers: textures for %s written", shader.c_str());
       }
 
       void DriveGenerate()
@@ -5147,8 +5122,7 @@ namespace scfa::editor
 
       /**
        * `/gentest <graph>` (test runs): the shipped graph opened in the Generate workspace, its preview shown on the
-       * map, another seed (the preview replaced), Build, then undo; the heights' checksum and the undo steps at each
-       * stage, two and a half seconds apart.
+       * map, another seed (the preview replaced), Build, then undo.
        */
       void TestGenerate()
       {
@@ -5164,7 +5138,7 @@ namespace scfa::editor
         if (mGenTestStage == 0) {
           mGenTestStart = hash;
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: generate test stage %d: heights %016llx%s, masks %016llx, types %016llx, %d props, %zu undo steps; "
           "undo: %s; %d nodes ran, %zu errors",
           mGenTestStage,
@@ -5185,13 +5159,13 @@ namespace scfa::editor
           generate.LastReport().errors.size()
         );
         for (const auto& [id, error] : generate.LastReport().errors) {
-          gpg::Logf("editor: generate test: node %d: %s", id, error.c_str());
+          scfa::Logf("editor: generate test: node %d: %s", id, error.c_str());
         }
         switch (mGenTestStage) {
         case 0:
           mShell->SwitchWorkspace(4);
           mShell->ShowGenerate();
-          gpg::Logf(
+          scfa::Logf(
             "editor: generate test: open %s: %s",
             arg[0].c_str(),
             (std::string(arg[0].c_str()).starts_with("file:")
@@ -5211,7 +5185,7 @@ namespace scfa::editor
           generate.AskBuild();
           break;
         case 3:
-          gpg::Logf("editor: generate test: undo %s", mScene.Undo() ? "took the build back" : "had nothing");
+          scfa::Logf("editor: generate test: undo %s", mScene.Undo() ? "took the build back" : "had nothing");
           break;
         default:
           break;
@@ -5221,8 +5195,7 @@ namespace scfa::editor
 
       /**
        * `/interoptest <folder>` (test runs): the Import / Export window's buttons in turn, a second and a half apart,
-       * with another tool's saves played by writing the linked file here; the heights' checksum and the undo steps at
-       * each stage. The files go in `<folder>` only.
+       * with another tool's saves played by writing the linked file here.
        */
       void TestInterop()
       {
@@ -5240,7 +5213,7 @@ namespace scfa::editor
         if (mInteropTestStage == 0) {
           mInteropTestStart = hash;
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: interop test stage %d: heights %016llx%s, %zu undo steps; undo: %s",
           mInteropTestStage,
           static_cast<unsigned long long>(hash),
@@ -5252,7 +5225,7 @@ namespace scfa::editor
         const auto raiseInFile = [&] {
           auto read = ReadHeightImage(file, 0, 0);
           if (!read) {
-            gpg::Warnf("editor: interop test: can't read %s: %s", file.string().c_str(), read.error().c_str());
+            scfa::Warnf("editor: interop test: can't read %s: %s", file.string().c_str(), read.error().c_str());
             return;
           }
           HeightImage& image = *read;
@@ -5263,10 +5236,10 @@ namespace scfa::editor
             }
           }
           if (const auto wrote = WriteHeightImage(file, image); !wrote) {
-            gpg::Warnf("editor: interop test: can't write %s: %s", file.string().c_str(), wrote.error().c_str());
+            scfa::Warnf("editor: interop test: can't write %s: %s", file.string().c_str(), wrote.error().c_str());
             return;
           }
-          gpg::Logf("editor: interop test: raised a square of %s by 10 units", file.filename().string().c_str());
+          scfa::Logf("editor: interop test: raised a square of %s by 10 units", file.filename().string().c_str());
         };
         switch (mInteropTestStage) {
         case 0:
@@ -5276,7 +5249,7 @@ namespace scfa::editor
         case 1: {
           std::error_code error;
           const auto size = std::filesystem::file_size(file.string() + ".json", error);
-          gpg::Logf("editor: interop test: sidecar %s bytes", error ? "missing," : std::to_string(size).c_str());
+          scfa::Logf("editor: interop test: sidecar %s bytes", error ? "missing," : std::to_string(size).c_str());
           tools.AskInterop(Ask::SendAndWatch);
           break;
         }
@@ -5286,7 +5259,7 @@ namespace scfa::editor
           break;
         case 5:
           tools.SetInteropLive(false);
-          gpg::Logf("editor: interop test: undo %s", mScene.Undo() ? "took the link's import back" : "had nothing");
+          scfa::Logf("editor: interop test: undo %s", mScene.Undo() ? "took the link's import back" : "had nothing");
           break;
         case 6: {
           tools.SetInteropFile(false, file.string());
@@ -5328,7 +5301,7 @@ namespace scfa::editor
           for (const auto& [name, cube] : now.cubes) {
             cubes += (cubes.empty() ? "" : ", ") + name + " " + cube;
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: env test %s: cubes [%s]; sky horizon %.2f %.2f %.2f, %zu planets; undo: %s",
             when,
             cubes.c_str(),
@@ -5347,7 +5320,7 @@ namespace scfa::editor
           raised.elevation += 3.0f;
           mDocument.ApplyWater(raised);
           mDocument.WaterEdited(before);
-          gpg::Logf(
+          scfa::Logf(
             "editor: env test: the sea from %.2f to %.2f",
             static_cast<double>(before.elevation),
             static_cast<double>(raised.elevation)
@@ -5414,12 +5387,12 @@ namespace scfa::editor
           }
         }
         if (scenario.empty()) {
-          gpg::Logf("editor: look test: no map %s", parts[0].c_str());
+          scfa::Logf("editor: look test: no map %s", parts[0].c_str());
           return;
         }
         const auto state = [this](const char* const when) {
           const EdDocument::LookEnvironment now = mDocument.LookEnvironmentNow();
-          gpg::Logf(
+          scfa::Logf(
             "editor: look test %s: multiplier %.2f, sun colour %.2f %.2f %.2f, water colour %.2f %.2f %.2f, water "
             "level "
             "%.2f, sky horizon %.2f %.2f %.2f, %zu planets; undo: %s",
@@ -5508,7 +5481,7 @@ namespace scfa::editor
             (void)mSettings.ApplyGraphicsPreset(name);
             SaveSettings();
             ApplyGraphicsSettings();
-            gpg::Logf("editor: graphics preset %s", name);
+            scfa::Logf("editor: graphics preset %s", name);
           }
           ImGui::SameLine();
         }
@@ -5538,8 +5511,7 @@ namespace scfa::editor
 
       /**
        * Settings > GPU compute (FAF Studio's ed_gpu_compute, gpu_ab.lua): the terrain tools' field ops (blur, filters,
-       * generators, droplet / hydraulic / thermal erosion) on a compute-only Direct3D 11 device of their own, the CPU
-       * op on any problem; the smallest field it takes, the self test, and which ops ran where.
+       * generators, droplet / hydraulic / thermal erosion) on a compute-only Direct3D 11 device of their own.
        */
       void DrawGpuSettings()
       {
@@ -5602,7 +5574,7 @@ namespace scfa::editor
           installed = true;
           gpu::Install();
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: GPU compute %s (fields from %.0f samples, %zu GPU ops)",
           policy.enabled ? "on" : "off",
           static_cast<double>(policy.minCells),
@@ -5632,7 +5604,7 @@ namespace scfa::editor
               (part.detail.empty() ? "" : " (" + part.detail + ")");
           }
         }
-        gpg::Logf("editor: GPU self test: %s", text.c_str());
+        scfa::Logf("editor: GPU self test: %s", text.c_str());
         return text;
       }
 
@@ -5671,14 +5643,13 @@ namespace scfa::editor
       {
         for (const std::string& command : mSettings.GraphicsCommands()) {
           moho::CON_Execute(command.c_str());
-          gpg::Logf("editor: graphics: %s", command.c_str());
+          scfa::Logf("editor: graphics: %s", command.c_str());
         }
       }
 
       /**
        * Help > Save diagnostics for a bug report (FAF Studio's): one text file in the settings folder's `diagnostics`
-       * with the build, the renderer, the monitors, the open map, the editor mods, the settings file, the last 400
-       * lines of the log and the newest crash report beside the exe; its path goes to the clipboard.
+       * with the build, the renderer, the monitors, the open map, the editor mods, the settings file.
        */
       void SaveDiagnostics()
       {
@@ -5693,8 +5664,8 @@ namespace scfa::editor
         const std::filesystem::path settingsFolder =
           mSettingsFile.empty() ? EditorSettingsFolder() : mSettingsFile.parent_path();
         out << "settings folder: " << settingsFolder.string() << "\n";
-        gpg::gal::DeviceRuntimeInfo device;
-        if (gpg::gal::Device::IsReady() && gpg::gal::Device::GetInstance()->GetRuntimeInfo(device)) {
+        scfa::gal::DeviceRuntimeInfo device;
+        if (scfa::gal::Device::IsReady() && scfa::gal::Device::GetInstance()->GetRuntimeInfo(device)) {
           out << "renderer: " << device.api.c_str() << " on " << device.adapter.c_str() << "\n";
         }
         out << "UI scale: " << static_cast<int>(std::lround(Em(100.0f))) << "%\n";
@@ -5756,7 +5727,7 @@ namespace scfa::editor
         const std::string text = out.str();
         std::ofstream(file, std::ios::binary) << text;
         ImGui::SetClipboardText(file.string().c_str());
-        gpg::Logf("editor: diagnostics saved as %s (%zu bytes)", file.string().c_str(), text.size());
+        scfa::Logf("editor: diagnostics saved as %s (%zu bytes)", file.string().c_str(), text.size());
         PostStatusMessage("Diagnostics saved as " + file.string() + " (the path is on the clipboard)");
       }
 
@@ -5917,7 +5888,7 @@ namespace scfa::editor
           const std::string with =
             mFindReplace == 0 ? std::string() : others[static_cast<std::size_t>(mFindReplace - 1)];
           const std::string message = mScene.FindApply(chosen.kind, chosen.type, scope, action, with);
-          gpg::Logf("editor: find and replace: %s", message.c_str());
+          scfa::Logf("editor: find and replace: %s", message.c_str());
           PostStatusMessage(message);
           ImGui::CloseCurrentPopup();
         };
@@ -5945,7 +5916,7 @@ namespace scfa::editor
         constexpr const char* kTitle = "Save changes?";
         if (std::exchange(mGuardAsk, false)) {
           ImGui::OpenPopup(kTitle);
-          gpg::Logf("editor: unsaved changes in %s: asked before going on", mDocument.FolderName().c_str());
+          scfa::Logf("editor: unsaved changes in %s: asked before going on", mDocument.FolderName().c_str());
         }
         if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
           return;
@@ -5964,7 +5935,7 @@ namespace scfa::editor
         }
         ImGui::SameLine();
         if (ImGui::Button("Don't save")) {
-          gpg::Logf("editor: %s: changes dropped", mDocument.FolderName().c_str());
+          scfa::Logf("editor: %s: changes dropped", mDocument.FolderName().c_str());
           if (!mAutosaveRoot.empty()) {
             RemoveAutosave(mAutosaveRoot / mDocument.FolderName());
             mRecoverable = ListAutosaves(mAutosaveRoot);
@@ -6013,7 +5984,7 @@ namespace scfa::editor
       void ToggleEditorView()
       {
         mShell->EditorViewInPlay() = !mShell->EditorViewInPlay();
-        gpg::Logf("editor: F6: the %s view", mShell->EditorViewInPlay() ? "editor's" : "game's");
+        scfa::Logf("editor: F6: the %s view", mShell->EditorViewInPlay() ? "editor's" : "game's");
       }
       [[nodiscard]] bool EditorViewOverPlay() const
       {
@@ -6052,8 +6023,6 @@ namespace scfa::editor
       std::string mStartTitleBar;
       std::string mStartRenderer;
       std::chrono::steady_clock::time_point mLastBackgroundFrame = std::chrono::steady_clock::now();
-      // Autosave and recovery (doc/EdAutosave): where autosaves and backups go (`/autosavefolder`,
-      // `/backupfolder` for test runs), every how many seconds (`/autosaveevery`), the clock's marks.
       std::filesystem::path mAutosaveRoot;
       std::filesystem::path mBackupRoot;
       bool mAutosaveOn = false;
@@ -6256,9 +6225,9 @@ namespace scfa::editor
       void CopyGameView();
       /** The minimap's rectangle of the game's last frame into a target of its own, when it was drawn in that frame. */
       void CopyMiniMap(
-        gpg::gal::Device& device,
+        scfa::gal::Device& device,
         moho::CD3DDevice& d3d,
-        const std::shared_ptr<gpg::gal::RenderTarget>& output
+        const std::shared_ptr<scfa::gal::RenderTarget>& output
       );
       moho::ID3DDeviceResources::RenderTargetHandle mMiniCopy;
       moho::ID3DRenderTarget::SurfaceHandle mMiniSurface;
@@ -6406,7 +6375,7 @@ namespace scfa::editor
           }
           mDocument.SaveDataEdited(std::move(snapshot));
           mStressOn = true;
-          gpg::Logf("editor: self tests: the budget runs with 4000 more markers");
+          scfa::Logf("editor: self tests: the budget runs with 4000 more markers");
         };
         mSelfTests.stressOff = [this] {
           if (std::exchange(mStressOn, false)) {
@@ -6592,7 +6561,7 @@ namespace scfa::editor
         }
         // `/pathtest <mode>,x0,z0,x1,z1[,...]` (test runs): a terrain path applied (EdMapScene::TestPath).
         if (fa::vector<fa::string> path; moho::CFG_GetArgOption("/pathtest", 1, &path) && !path.empty()) {
-          gpg::Logf("editor: /pathtest: %s", mScene.TestPath(path[0].c_str()).c_str());
+          scfa::Logf("editor: /pathtest: %s", mScene.TestPath(path[0].c_str()).c_str());
         }
         // `/keptpathtest <mode>,x0,z0,x1,z1[,...]` (test runs): a kept path applied, re-applied, unapplied, undone.
         if (fa::vector<fa::string> path; moho::CFG_GetArgOption("/keptpathtest", 1, &path) && !path.empty()) {
@@ -6612,12 +6581,12 @@ namespace scfa::editor
           std::string unitName;
           const std::string prop = mScene.ModAddProp("/env/evergreen/props/rocks/rock01_prop.bp", c + 20.0f, c, 1.0f);
           const std::string unit = mScene.ModAddUnit("uel0201", "ARMY_1", c - 20.0f, c, unitName);
-          gpg::Logf(
+          scfa::Logf(
             "editor: /reseattest: prop %s, unit %s",
             prop.empty() ? "placed" : prop.c_str(),
             unit.empty() ? unitName.c_str() : unit.c_str()
           );
-          gpg::Logf(
+          scfa::Logf(
             "editor: /reseattest: the ground before: %.2f under the prop, %.2f under the unit; raising both by 10",
             static_cast<double>(mScene.GroundHeightAt(c + 20.0f, c)),
             static_cast<double>(mScene.GroundHeightAt(c - 20.0f, c))
@@ -6642,7 +6611,7 @@ namespace scfa::editor
           const std::vector<EdMapScene::ResourceFit> fits = mScene.ResourceFits("ueb1103", "ueb1102");
           for (const EdMapScene::ResourceFit& fit : fits) {
             blocked += fit.problem.empty() ? 0 : 1;
-            gpg::Logf(
+            scfa::Logf(
               "editor: /resourcecheck: %s at %.1f, %.1f: %s; %d props in the footprint",
               fit.marker.c_str(),
               static_cast<double>(fit.x),
@@ -6651,7 +6620,7 @@ namespace scfa::editor
               fit.props
             );
           }
-          gpg::Logf("editor: /resourcecheck: %zu resources, %d can't be built", fits.size(), blocked);
+          scfa::Logf("editor: /resourcecheck: %zu resources, %d can't be built", fits.size(), blocked);
         }
         // `/skeletontest <style>,<topology>` (test runs): the map skeleton generated, applied and undone.
         if (fa::vector<fa::string> spec; moho::CFG_GetArgOption("/skeletontest", 1, &spec) && !spec.empty()) {
@@ -6684,7 +6653,7 @@ namespace scfa::editor
             ask.folder = parts[4];
             StartResize(ask);
           } else {
-            gpg::Warnf("editor: /resizetest wants <width index>,<depth index>,<canvas|scale>,<anchor>,<folder>");
+            scfa::Warnf("editor: /resizetest wants <width index>,<depth index>,<canvas|scale>,<anchor>,<folder>");
           }
         }
         // `/exportpreview <file>` (test runs): the lobby preview written there.
@@ -6692,14 +6661,14 @@ namespace scfa::editor
           const auto exported = mDocument.ExportPreview(file[0].c_str());
           const bool ok = exported.has_value();
           const std::string& message = ok ? *exported : exported.error();
-          (ok ? gpg::Logf : gpg::Warnf)("editor: %s", message.c_str());
+          (ok ? scfa::Logf : scfa::Warnf)("editor: %s", message.c_str());
         }
         // `/exportpreview512 <file>` (test runs): the preview painted at 512 px (layers' colours, the map's sun).
         if (fa::vector<fa::string> file; moho::CFG_GetArgOption("/exportpreview512", 1, &file) && !file.empty()) {
           const auto exported = ExportPaintedPreview(file[0].c_str(), 512);
           const bool ok = exported.has_value();
           const std::string& message = ok ? *exported : exported.error();
-          (ok ? gpg::Logf : gpg::Warnf)("editor: %s", message.c_str());
+          (ok ? scfa::Logf : scfa::Warnf)("editor: %s", message.c_str());
         }
         // `/dropdefaultcube` (test runs): the map's <default> reflection cube taken away first (a save adds it back).
         if (moho::CFG_GetArgOption("/dropdefaultcube", 0, nullptr)) {
@@ -6715,7 +6684,7 @@ namespace scfa::editor
             cubes.end()
           );
           mDocument.ApplyCubes(cubes);
-          gpg::Logf("editor: test: the <default> reflection cube taken away (%zu cubes left)", cubes.size());
+          scfa::Logf("editor: test: the <default> reflection cube taken away (%zu cubes left)", cubes.size());
         }
         if (fa::vector<fa::string> value; moho::CFG_GetArgOption("/command", 1, &value) && !value.empty()) {
           std::string list = value[0].c_str();
@@ -6726,10 +6695,10 @@ namespace scfa::editor
             if (!id.empty()) {
               const std::string why = mCommands.WhyNot(id);
               if (why.empty()) {
-                gpg::Logf("editor: /command %s", id.c_str());
+                scfa::Logf("editor: /command %s", id.c_str());
                 (void)mCommands.Run(id);
               } else {
-                gpg::Logf("editor: /command %s can't run now: %s", id.c_str(), why.c_str());
+                scfa::Logf("editor: /command %s can't run now: %s", id.c_str(), why.c_str());
               }
             }
             if (comma == std::string::npos) {
@@ -6740,7 +6709,7 @@ namespace scfa::editor
         }
         if (fa::vector<fa::string> value; moho::CFG_GetArgOption("/palette", 1, &value) && !value.empty()) {
           OpenCommandPalette(value[0].c_str());
-          gpg::Logf("editor: /palette %s", value[0].c_str());
+          scfa::Logf("editor: /palette %s", value[0].c_str());
         }
       }
       // `/proptool <mode>,<blueprint>` and `/tool <index>` (test runs).
@@ -6779,11 +6748,7 @@ namespace scfa::editor
       bool mMarkerTemplatesRead = false;
       std::string mGraphMap;       // the map the Generate graph was built on (or came with): saved beside it
       std::string mGraphOpenedFor; // the map whose own graph was looked for
-      /**
-       * Map > Resize, in two steps: StartResize takes what the map has (heights and masks as images, resized; props,
-       * decals, markers, areas and units moved; the look, the layers and the scenario's fields) and makes the new
-       * folder; once the new map is open, FinishResize puts it all on it, saves it and opens it again.
-       */
+      /** Map > Resize. */
       void StartResize(const EdShell::ResizeRequest& request);
       /** The view menu's place-here, focus, snap, set-army and move-to-group entries, at its point. */
       void RunViewMenuAction(
@@ -6815,7 +6780,7 @@ namespace scfa::editor
           (void)mScene.SnapMarkerToGrid(action.arg);
           break;
         case Kind::SetArmy:
-          gpg::Logf("editor: view menu: %d units to %s", mScene.GiveSelectionTo(action.arg), action.arg.c_str());
+          scfa::Logf("editor: view menu: %d units to %s", mScene.GiveSelectionTo(action.arg), action.arg.c_str());
           break;
         case Kind::MoveToGroup:
           (void)mScene.MoveUnitsToGroup(action.arg, {at.unitName}, action.path);
@@ -6823,7 +6788,7 @@ namespace scfa::editor
         default:
           break;
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: view menu action %d at %.1f, %.1f%s%s",
           std::to_underlying(action.kind),
           static_cast<double>(at.x),
@@ -6999,7 +6964,7 @@ namespace scfa::editor
         const std::uint64_t image = made ? EdImGuiRenderer::CreateImage(kSide, kSide, pixels.data()) : 0U;
         mShell->SetImageThumb(what, image);
         if (moho::CFG_GetArgOption("/imagestest", 0, nullptr)) {
-          gpg::Logf("editor: images: preview of %s %s", what.c_str(), image != 0U ? "made" : "not made");
+          scfa::Logf("editor: images: preview of %s %s", what.c_str(), image != 0U ? "made" : "not made");
         }
       }
       /** Layers > Theme library: the shipped themes (read once) and the user's (themes.lua in the settings folder). */
@@ -7055,16 +7020,16 @@ namespace scfa::editor
                   mStrataThemes.push_back(std::move(theme));
                 }
               } else {
-                gpg::Warnf("editor: %s: %s", file.string().c_str(), read.error().c_str());
+                scfa::Warnf("editor: %s: %s", file.string().c_str(), read.error().c_str());
               }
             }
           }
           std::vector<StrataTheme> shipped;
           if (const auto read = ParseStrataThemes(EmbeddedEditorData("envlib_themes.lua"), "Themes", shipped); !read) {
-            gpg::Warnf("editor: the theme library: %s", read.error().c_str());
+            scfa::Warnf("editor: the theme library: %s", read.error().c_str());
           }
           mStrataThemes.insert(mStrataThemes.end(), shipped.begin(), shipped.end());
-          gpg::Logf("editor: theme library: %zu themes (%zu shipped)", mStrataThemes.size(), shipped.size());
+          scfa::Logf("editor: theme library: %zu themes (%zu shipped)", mStrataThemes.size(), shipped.size());
           publish();
         }
         EdTools::StrataThemeAsk ask;
@@ -7213,7 +7178,7 @@ namespace scfa::editor
         if (!status.empty()) {
           tools.SetStrataThemeStatus(status);
           PostStatusMessage(status);
-          gpg::Logf("editor: theme library: %s", status.c_str());
+          scfa::Logf("editor: theme library: %s", status.c_str());
         }
       }
       /**
@@ -7257,11 +7222,11 @@ namespace scfa::editor
               break;
             }
           }
-          gpg::Logf("editor: /r6test: %zu chains; selected the first marker of %s", chains.size(), mR6Marker.c_str());
+          scfa::Logf("editor: /r6test: %zu chains; selected the first marker of %s", chains.size(), mR6Marker.c_str());
           break;
         }
         case 1:
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r6test: the current chain is %s (wanted %s); %zu marker models drawn for %zu markers",
             tools.ChainName().c_str(),
             mR6Marker.c_str(),
@@ -7280,7 +7245,7 @@ namespace scfa::editor
           mScene.FramePoint(c * 0.5f, c * 0.5f, 90.0f);
           (void)mScene.LookThroughCamera(camera);
           const EdMapScene::CameraPose back = mScene.GetCameraPose();
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r6test: camera %s: set at %.1f, %.1f distance %.1f; looked through: %.1f, %.1f distance %.1f",
             camera.c_str(),
             static_cast<double>(set.targetX),
@@ -7305,7 +7270,7 @@ namespace scfa::editor
           action.kind = EdShell::ViewMenuAction::Kind::PlaceMarker;
           action.arg = "Blank Marker";
           RunViewMenuAction(point, action);
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r6test: view menu point %s %.1f, %.1f (%s); start positions %ld -> %ld",
             here.valid ? "at" : "missing",
             static_cast<double>(here.x),
@@ -7321,7 +7286,7 @@ namespace scfa::editor
           // A line of tanks 60 long (one undo step), then undone.
           tools.SetUnitTool("uel0201", "ARMY_1", false);
           mScene.PlaceUnitLineHere(c - 30.0f, c + 40.0f, c + 30.0f, c + 40.0f);
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r6test: the unit line's undo step: %s",
             mDocument.UndoStepName() != nullptr ? mDocument.UndoStepName() : "-"
           );
@@ -7351,7 +7316,7 @@ namespace scfa::editor
             int n = 0;
             for (const CheckIssue& issue : CheckMarkers(input)) {
               if (issue.fix == CheckIssue::Fix::ToGround && issue.marker == mR6Marker) {
-                gpg::Logf("editor: /r6test: check: %s %s", issue.marker.c_str(), issue.text.c_str());
+                scfa::Logf("editor: /r6test: check: %s %s", issue.marker.c_str(), issue.text.c_str());
                 ++n;
               }
             }
@@ -7376,7 +7341,7 @@ namespace scfa::editor
               break;
             }
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r6test: %s off the ground: %d notes before the fix, %d after", mR6Marker.c_str(), found, issues()
           );
           break;
@@ -7391,7 +7356,7 @@ namespace scfa::editor
               break;
             }
           }
-          gpg::Logf("editor: /r6test: ARMY_1 has %zu group paths", mScene.GroupPathsOf("ARMY_1").size());
+          scfa::Logf("editor: /r6test: ARMY_1 has %zu group paths", mScene.GroupPathsOf("ARMY_1").size());
           break;
         }
         case 7: {
@@ -7417,7 +7382,7 @@ namespace scfa::editor
           for (const float v : mask.v) {
             sum += v;
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r6test: imported mask slot 1: %s, mean %.3f over %zu samples%s%s",
             ok ? "read" : "failed",
             mask.v.empty() ? 0.0 : sum / static_cast<double>(mask.v.size()),
@@ -7442,7 +7407,7 @@ namespace scfa::editor
           }
           break;
         case 13:
-          gpg::Logf("editor: /r6test: done");
+          scfa::Logf("editor: /r6test: done");
           break;
         default:
           break;
@@ -7797,7 +7762,7 @@ namespace scfa::editor
         if (applyIt) {
           status += ". " + mScene.ApplyGraphBuild(*result, true, TerrainBuildWrites{});
         }
-        gpg::Logf("editor: fields: generate: %s", status.c_str());
+        scfa::Logf("editor: fields: generate: %s", status.c_str());
         fields.SetQuickGenResult(std::move(change), status);
       }
       /**
@@ -7840,7 +7805,7 @@ namespace scfa::editor
           const std::size_t unitsBefore = unitCount();
           const std::size_t areasBefore = mDocument.SaveData().Areas().size();
           const int made = mScene.MirrorHalf(o);
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r7test: mirror half from part 1 of %d (add, units mapped): %d copies; units %zu -> %zu; areas "
             "%zu "
             "-> %zu",
@@ -7875,7 +7840,7 @@ namespace scfa::editor
           break;
         case 6:
           (void)mScene.Undo();
-          gpg::Logf("editor: /r7test: generate undone");
+          scfa::Logf("editor: /r7test: generate undone");
           break;
         case 7: {
           // A base from an area put round the first unit of the first army that has units.
@@ -7901,7 +7866,7 @@ namespace scfa::editor
           mDocument.SaveData().Areas().push_back(area);
           mDocument.SaveDataEdited(std::move(before));
           const auto defined = mShell->MissionPanel().DefineBaseFromArea("R7Base", army, "AREA_R7");
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r7test: define base from AREA_R7 round %.0f, %.0f for %s: %s",
             static_cast<double>(ux),
             static_cast<double>(uz),
@@ -7919,7 +7884,7 @@ namespace scfa::editor
           const bool base = std::any_of(mission.bases.begin(), mission.bases.end(), [](const MissionBase& b) {
             return b.name == "R7Base";
           });
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r7test: base in the mission: %s, its marker on the map: %s",
             base ? "yes" : "no",
             marker ? "yes" : "no"
@@ -7928,7 +7893,7 @@ namespace scfa::editor
           break;
         }
         case 11:
-          gpg::Logf("editor: /r7test: done");
+          scfa::Logf("editor: /r7test: done");
           break;
         default:
           break;
@@ -7976,7 +7941,7 @@ namespace scfa::editor
             }
           }
           generate.SelectFirst(inspect[0].c_str());
-          gpg::Logf("editor: /r8inspect: %s selected (%zu nodes)", inspect[0].c_str(), graph.Nodes().size());
+          scfa::Logf("editor: /r8inspect: %s selected (%zu nodes)", inspect[0].c_str(), graph.Nodes().size());
           return;
         }
         if (
@@ -8006,7 +7971,7 @@ namespace scfa::editor
               mR8First = node.id;
             }
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r8test: graph hills %s, %zu nodes, first %d",
             opened ? "opened" : "missing",
             graph.Nodes().size(),
@@ -8018,7 +7983,7 @@ namespace scfa::editor
           // A frame round the first node takes it along; then the node removed (a step to undo).
           const GraphNode* first = graph.Find(mR8First);
           if (first == nullptr) {
-            gpg::Logf("editor: /r8test: no node to frame");
+            scfa::Logf("editor: /r8test: no node to frame");
             break;
           }
           const int frame = graph.AddNode("frame", first->x - 40.0f, first->y - 60.0f);
@@ -8032,7 +7997,7 @@ namespace scfa::editor
           const std::set<int> moving = generate.Canvas().MoveSetFor(graph, {frame});
           graph.SetName(mR8First, "R8 first");
           mR8Nodes = static_cast<int>(graph.Nodes().size());
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r8test: frame %d drags %zu nodes (the first in it: %s)",
             frame,
             moving.size(),
@@ -8042,12 +8007,12 @@ namespace scfa::editor
         }
         case 2:
           (void)graph.RemoveNode(mR8First);
-          gpg::Logf("editor: /r8test: removed node %d: %zu nodes", mR8First, graph.Nodes().size());
+          scfa::Logf("editor: /r8test: removed node %d: %zu nodes", mR8First, graph.Nodes().size());
           break;
         case 3: {
           generate.Undo();
           const GraphNode* back = graph.Find(mR8First);
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r8test: undo: %zu nodes (were %d), node %d back: %s, its name %s; %zu steps left",
             graph.Nodes().size(),
             mR8Nodes,
@@ -8060,7 +8025,7 @@ namespace scfa::editor
           const std::size_t afterRedo = graph.Nodes().size();
           generate.Undo();
           const auto pasted = graph.Paste(graph.SaveSome({mR8First}), 0.0f, 3000.0f);
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r8test: redo %zu nodes, undo again %zu; pasted %zu (%s)",
             afterRedo,
             graph.Nodes().size(),
@@ -8075,7 +8040,7 @@ namespace scfa::editor
           break;
         case 5: {
           const field::Grid& mask = mScene.OverlayMask();
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r8test: node %d as a mask on the map: %d x %d samples", generate.MaskNode(), mask.w, mask.h
           );
           generate.ShowAsMask(0);
@@ -8102,15 +8067,15 @@ namespace scfa::editor
           generate.SetSymmetry("mirror_x");
           mR8Props = mScene.PropCountNow();
           generate.AskBuild();
-          gpg::Logf("editor: /r8test: scatter build asked (mirror_x), props %zu", mR8Props);
+          scfa::Logf("editor: /r8test: scatter build asked (mirror_x), props %zu", mR8Props);
           break;
         }
         case 8: {
-          gpg::Logf("editor: /r8test: after the build: props %zu -> %zu", mR8Props, mScene.PropCountNow());
+          scfa::Logf("editor: /r8test: after the build: props %zu -> %zu", mR8Props, mScene.PropCountNow());
           for (int i = 0; i < 4 && mScene.PropCountNow() != mR8Props; ++i) {
             (void)mScene.Undo();
           }
-          gpg::Logf("editor: /r8test: undone: props %zu", mScene.PropCountNow());
+          scfa::Logf("editor: /r8test: undone: props %zu", mScene.PropCountNow());
           // Two mask files guessed by name: layer2 (grey 50 %) and one with no use in its name.
           const std::filesystem::path layer = folder / "layer2.png";
           const std::filesystem::path notes = folder / "notes.png";
@@ -8131,7 +8096,7 @@ namespace scfa::editor
           mi.files.push_back(MaskImportFile{layer.string()});
           mi.files.push_back(MaskImportFile{notes.string()});
           tools.AskMaskImport(1);
-          gpg::Logf("editor: /r8test: mask files %s (%s)", wrote ? "written" : "not written", error.c_str());
+          scfa::Logf("editor: /r8test: mask files %s (%s)", wrote ? "written" : "not written", error.c_str());
           break;
         }
         case 9: {
@@ -8144,7 +8109,7 @@ namespace scfa::editor
                                                             : std::string("other")) +
               " ";
           }
-          gpg::Logf("editor: /r8test: masks guessed: %s", guessed.c_str());
+          scfa::Logf("editor: /r8test: masks guessed: %s", guessed.c_str());
           tools.AskMaskImport(2);
           break;
         }
@@ -8179,7 +8144,7 @@ namespace scfa::editor
             left = terrain->heights[row];
             right = terrain->heights[row + static_cast<std::size_t>(width - 1)];
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r8test: raw import (big-endian, inverted, 10..60): %s; left %.1f right %.1f",
             status.c_str(),
             static_cast<double>(left),
@@ -8210,7 +8175,7 @@ namespace scfa::editor
           break;
         }
         case 12: {
-          gpg::Logf("editor: /r8test: fill count: %s; props %zu", tools.FillMessage().c_str(), mScene.PropCountNow());
+          scfa::Logf("editor: /r8test: fill count: %s; props %zu", tools.FillMessage().c_str(), mScene.PropCountNow());
           tools.GenTarget().toTypes = false;
           (void)mScene.Undo(); // the terrain types
           (void)mScene.Undo(); // the raw import
@@ -8227,7 +8192,7 @@ namespace scfa::editor
           for (const auto& entry : std::filesystem::directory_iterator(folder / "package", ec)) {
             files += entry.path().filename().string() + " ";
           }
-          gpg::Logf("editor: /r8test: package folder: %s", files.c_str());
+          scfa::Logf("editor: /r8test: package folder: %s", files.c_str());
           // A shader that reads map-wide textures, for Make.
           mScene.ChangeTerrainShader("Terrain301");
           break;
@@ -8235,7 +8200,7 @@ namespace scfa::editor
         case 14: {
           tools.SetMapTextureSize(128);
           const bool made = MakeMapTexture(static_cast<MapTextureKind>(0));
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r8test: map-wide normal map at 128 (shader %s): %s, preview %s",
             mScene.TerrainShader().c_str(),
             made ? "made" : "not made",
@@ -8252,27 +8217,27 @@ namespace scfa::editor
           if (mScene.MeshMapRef().Loaded()) {
             mShell->AskMeshMore(3);
           } else {
-            gpg::Logf("editor: /r8test: no mesh terrain (run with /meshtest for the manifest)");
+            scfa::Logf("editor: /r8test: no mesh terrain (run with /meshtest for the manifest)");
           }
           break;
         case 16:
           if (mScene.MeshMapRef().Loaded()) {
-            gpg::Logf("editor: /r8test: manifest read back:\n%s", mScene.MeshMapRef().ManifestText().c_str());
+            scfa::Logf("editor: /r8test: manifest read back:\n%s", mScene.MeshMapRef().ManifestText().c_str());
             mShell->AskMeshMore(4);
           } else {
-            gpg::Logf("editor: /r8test: the mesh terrain isn't loaded after the save");
+            scfa::Logf("editor: /r8test: the mesh terrain isn't loaded after the save");
           }
           break;
         case 17:
           if (mScene.MeshMapRef().Loaded()) {
             const bool heightfield = mDocument.Scenario().contains("heightfield");
-            gpg::Logf(
+            scfa::Logf(
               "editor: /r8test: after unset, the scenario names the height field: %s", heightfield ? "yes" : "no"
             );
           }
           break;
         case 19:
-          gpg::Logf("editor: /r8test: done");
+          scfa::Logf("editor: /r8test: done");
           break;
         default:
           break;
@@ -8311,11 +8276,11 @@ namespace scfa::editor
           mScene.FrameMap();
           break;
         case 1:
-          gpg::Logf("editor: /r9test: names far: %zu", mScene.ViewLabels().size());
-          gpg::Logf("editor: /r9test: resources: %s", states().c_str());
+          scfa::Logf("editor: /r9test: names far: %zu", mScene.ViewLabels().size());
+          scfa::Logf("editor: /r9test: resources: %s", states().c_str());
           break;
         case 2: {
-          gpg::Logf("editor: /r9test: areas: %s", mScene.TestAreaTools().c_str());
+          scfa::Logf("editor: /r9test: areas: %s", mScene.TestAreaTools().c_str());
           // Close to the first Mass marker: every name there; that marker nudged off the build grid.
           for (const SaveEntry& marker : mDocument.SaveData().Markers()) {
             if (MarkerTypeOf(marker) == "Mass") {
@@ -8337,19 +8302,19 @@ namespace scfa::editor
           break;
         }
         case 3:
-          gpg::Logf("editor: /r9test: names close to %s: %zu", mR9Marker.c_str(), mScene.ViewLabels().size());
-          gpg::Logf("editor: /r9test: resources with %s nudged 0.3: %s", mR9Marker.c_str(), states().c_str());
+          scfa::Logf("editor: /r9test: names close to %s: %zu", mR9Marker.c_str(), mScene.ViewLabels().size());
+          scfa::Logf("editor: /r9test: resources with %s nudged 0.3: %s", mR9Marker.c_str(), states().c_str());
           (void)mScene.Undo();
           break;
         case 4: {
-          gpg::Logf("editor: /r9test: resources after undo: %s", states().c_str());
+          scfa::Logf("editor: /r9test: resources after undo: %s", states().c_str());
           EdAssetBrowser& assets = mShell->Assets();
           assets.SetViewForTest(58.0f, true);
           std::ifstream in(assets.MarksFile(), std::ios::binary);
           std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
           const bool tile = text.contains("v:tile=58");
           const bool list = text.contains("v:list=1");
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r9test: asset view kept: tile 58 %s, list %s (%s)",
             tile ? "yes" : "no",
             list ? "yes" : "no",
@@ -8363,11 +8328,11 @@ namespace scfa::editor
           for (const BrushImage& image : ListBrushImages(tools.BrushFolder())) {
             names += image.name + " ";
           }
-          gpg::Logf("editor: /r9test: brush library %s: %s", tools.BrushFolder().string().c_str(), names.c_str());
+          scfa::Logf("editor: /r9test: brush library %s: %s", tools.BrushFolder().string().c_str(), names.c_str());
           break;
         }
         case 7:
-          gpg::Logf("editor: /r9test: done");
+          scfa::Logf("editor: /r9test: done");
           break;
         default:
           break;
@@ -8404,7 +8369,7 @@ namespace scfa::editor
           for (const std::string& path : tools.StarredTextures()) {
             stars += path + " ";
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r11test: read: %zu starred (%s), %zu recent, list view %s",
             tools.StarredTextures().size(),
             stars.c_str(),
@@ -8433,17 +8398,17 @@ namespace scfa::editor
           }
           tools.SetTool(6);
           cursors += "markers tool " + std::to_string(mScene.ViewCursorAt(middle));
-          gpg::Logf("editor: /r11test: cursors: %s", cursors.c_str());
+          scfa::Logf("editor: /r11test: cursors: %s", cursors.c_str());
           break;
         }
         case 2:
           tools.StarredTextures() = {"/env/evergreen/layers/SandLight_albedo.dds"};
           tools.RecentTextures() = {"/env/evergreen/layers/RockMed_albedo.dds"};
           tools.SetBrowseList(true);
-          gpg::Logf("editor: /r11test: starred SandLight, recent RockMed, list view on");
+          scfa::Logf("editor: /r11test: starred SandLight, recent RockMed, list view on");
           break;
         case 3:
-          gpg::Logf("editor: /r11test: done");
+          scfa::Logf("editor: /r11test: done");
           break;
         default:
           break;
@@ -8475,7 +8440,7 @@ namespace scfa::editor
         }
         case 1: {
           const POINT middle = mScene.ScreenOf(cx, cz);
-          gpg::Logf("editor: /r10test: cursor, Terrain tool raising: %d", mScene.ViewCursorAt(middle));
+          scfa::Logf("editor: /r10test: cursor, Terrain tool raising: %d", mScene.ViewCursorAt(middle));
           tools.SetTool(6); // the Markers tool
           // An area round the middle, picked: its corner and its outline.
           EdDocument::SaveSnapshot before = mDocument.SaveDataNow();
@@ -8487,7 +8452,7 @@ namespace scfa::editor
           break;
         }
         case 2: {
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r10test: cursor, Markers tool: corner %d, right edge %d, outline %d, open ground %d",
             mScene.ViewCursorAt(mScene.ScreenOf(cx + 60.0f, cz + 40.0f)),
             mScene.ViewCursorAt(mScene.ScreenOf(cx + 60.0f, cz)),
@@ -8507,7 +8472,7 @@ namespace scfa::editor
           mScene.SelectMarkers({first}, false);
           tools.AreaSelection() = {"AREA_R10"};
           mScene.CtrlKey('D');
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r10test: marker %s and AREA_R10 duplicated together: areas %zu -> %zu, markers %zu -> %zu",
             first.c_str(),
             areas,
@@ -8531,7 +8496,7 @@ namespace scfa::editor
               rect = text;
             }
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r10test: AREA_R10 after a marker drag of 12, 0: %s (was %.0f,%.0f,%.0f,%.0f)",
             rect.c_str(),
             cx - 60.0,
@@ -8547,7 +8512,7 @@ namespace scfa::editor
         case 4: {
           // The map's own textures in the browser's first section.
           const std::vector<LayerTexture>& own = tools.Library().MapTextures("/maps/" + mDocument.FolderName());
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r10test: this map's textures (/maps/%s): %zu, first %s",
             mDocument.FolderName().c_str(),
             own.size(),
@@ -8571,12 +8536,12 @@ namespace scfa::editor
         }
         case 11:
           (void)mScene.Undo();
-          gpg::Logf("editor: /r10test: generate undone");
+          scfa::Logf("editor: /r10test: generate undone");
           break;
         case 12: {
           // With /meshtest: the mesh as models; Mesh only hides the height field; the pointer on the mesh.
           if (!mScene.MeshMapRef().Loaded()) {
-            gpg::Logf("editor: /r10test: no mesh terrain (run with /meshtest)");
+            scfa::Logf("editor: /r10test: no mesh terrain (run with /meshtest)");
             break;
           }
           mShell->mMeshMode = 1;
@@ -8589,7 +8554,7 @@ namespace scfa::editor
           float gx = 0.0f, gz = 0.0f;
           const POINT middle = mScene.ScreenOf(256.0f, 256.0f);
           const bool hit = mScene.GroundAtForTest(static_cast<float>(middle.x), static_cast<float>(middle.y), gx, gz);
-          gpg::Logf(
+          scfa::Logf(
             "editor: /r10test: mesh only: %zu patch models, height field drawn %s; the pointer at the hill's "
             "middle (256, 256 on the height field) meets the mesh at %.1f, %.1f (%s); placement height there %.2f",
             mScene.MeshPatchModels(),
@@ -8604,12 +8569,14 @@ namespace scfa::editor
         }
         case 14:
           if (mScene.MeshMapRef().Loaded()) {
-            gpg::Logf("editor: /r10test: terrain only: height field drawn %s", moho::ren_TerrainSurface ? "yes" : "no");
+            scfa::Logf(
+              "editor: /r10test: terrain only: height field drawn %s", moho::ren_TerrainSurface ? "yes" : "no"
+            );
             mShell->mMeshMode = 1;
           }
           break;
         case 19:
-          gpg::Logf("editor: /r10test: done");
+          scfa::Logf("editor: /r10test: done");
           break;
         default:
           break;
@@ -8730,7 +8697,7 @@ namespace scfa::editor
         const std::string status = "Masks: " + report + message +
           (typeCells > 0 ? " Terrain types: " + std::to_string(typeCells) + " cells." : "");
         tools.SetInteropStatus(status);
-        gpg::Logf("editor: mask import: %s", status.c_str());
+        scfa::Logf("editor: mask import: %s", status.c_str());
       }
       /** Import / Export > Export package: the folder for Gaea / World Machine; the folder watch. */
       std::map<std::string, long long> mPackageStamps;
@@ -8760,13 +8727,13 @@ namespace scfa::editor
           for (const EdTools::PackageFile& file : EdTools::PackagePlan(p, tools.PackageStem())) {
             plan += (plan.empty() ? "" : ", ") + file.file;
           }
-          gpg::Logf("editor: export package plan: %s", plan.c_str());
+          scfa::Logf("editor: export package plan: %s", plan.c_str());
           tools.AskPackage();
         }
         if (tools.TakePackageAsk() && mScene.Attached()) {
           const std::string status = ExportPackageNow(p);
           tools.SetInteropStatus(status);
-          gpg::Logf("editor: export package: %s", status.c_str());
+          scfa::Logf("editor: export package: %s", status.c_str());
           mPackageStamps.clear();
         }
         // The watch: a file whose stamp changed comes in by its name.
@@ -8804,11 +8771,11 @@ namespace scfa::editor
           if (name.starts_with("height")) {
             tools.SetInteropFile(false, item.path().string());
             tools.SetInteropStatus(mScene.InteropImportNow(true));
-            gpg::Logf("editor: package watch: %s as the heights", name.c_str());
+            scfa::Logf("editor: package watch: %s as the heights", name.c_str());
           } else if (name.starts_with("layer") || name.starts_with("mask")) {
             const int n = std::atoi(name.c_str() + (name[0] == 'l' ? 5 : 4));
             if (n >= 1 && n <= 8 && mScene.ImportMaskLayer(n - 1, item.path())) {
-              gpg::Logf("editor: package watch: %s into layer %d", name.c_str(), n);
+              scfa::Logf("editor: package watch: %s into layer %d", name.c_str(), n);
             }
           }
         }
@@ -9190,7 +9157,7 @@ namespace scfa::editor
       LoadSettings();
       // Direct3D 12, then Vulkan; /d3d12 or /vulkan alone, else Settings > Viewport's renderer. Nothing older
       // (moho::gAppRenderers).
-      using gpg::gal::DeviceApi;
+      using scfa::gal::DeviceApi;
       const std::string renderer = mSettings.Get(EdSettings::kRenderer);
       if (moho::CFG_GetArgOption("/vulkan", 0, nullptr)) {
         moho::gAppRenderers = {DeviceApi::Vulkan};
@@ -9211,9 +9178,9 @@ namespace scfa::editor
       moho::gAppBeforeDeviceCreate = &AddPanelHead;
       // Plays have cheats on (the whole-map view during play needs them), Game.prefs untouched.
       moho::gSessionCheats = true;
-      // Textures saved into maps (the stratum masks) get the classic DDS header, which the retail game's
-      // D3D9 texture loader reads; D3DX11's saver would write the DX10 one.
-      gpg::gal::imaging::ImageCodec::PreferOwnDds(true);
+      // Textures saved into maps (the stratum masks) get the classic DDS
+      // header; D3DX11's saver would write the DX10 one.
+      scfa::gal::imaging::ImageCodec::PreferOwnDds(true);
       // `/memtrace`: every block's call stack, to find what a play leaves behind (slow).
       if (moho::CFG_GetArgOption("/memtrace", 0, nullptr)) {
         memtrace::Start();
@@ -9248,12 +9215,12 @@ namespace scfa::editor
 
       const HWND frame = HandleOf(mGame.supcomFrame);
       const HWND viewport = HandleOf(moho::ren_Viewport);
-      const gpg::gal::DeviceContext* const context = gpg::gal::Device::GetInstance()->GetDeviceContext();
+      const scfa::gal::DeviceContext* const context = scfa::gal::Device::GetInstance()->GetDeviceContext();
       if (
         frame == nullptr || viewport == nullptr || gPanelWindow == nullptr ||
         context->GetHeadCount() <= static_cast<int>(kPanelHead)
       ) {
-        gpg::Warnf("editor: the game window, its viewport or the panels' window is missing");
+        scfa::Warnf("editor: the game window, its viewport or the panels' window is missing");
         return false;
       }
       const char* const api = context->mDeviceType == DeviceApi::Vulkan ? "Vulkan" : "Direct3D 12";
@@ -9311,12 +9278,12 @@ namespace scfa::editor
         );
         ::CoTaskMemFree(documents);
         if (!clientVault.empty()) {
-          gpg::Logf(
+          scfa::Logf(
             "editor: the FAF client's vault %s isn't writable by this Windows user", clientVault.string().c_str()
           );
         }
       }
-      gpg::Logf("editor: the vault is %s", mDocument.VaultFolder().string().c_str());
+      scfa::Logf("editor: the vault is %s", mDocument.VaultFolder().string().c_str());
       MountVaultMaps(mDocument.VaultFolder());
       mPlay.FindMaps();
       mPlay.ReadCommandLine();
@@ -9330,7 +9297,7 @@ namespace scfa::editor
       if (!mRunMarker.empty()) {
         std::error_code ec;
         if (std::filesystem::exists(mRunMarker, ec)) {
-          gpg::Warnf(
+          scfa::Warnf(
             "editor: the last run didn't end normally (a crash, or it was stopped); its log is in the logs folder, and "
             "File > Recover offers an autosave when there is one"
           );
@@ -9358,16 +9325,16 @@ namespace scfa::editor
       mScene.SetUnitPreview(&mShell->UnitViewer().Preview());
       mShell->UnitViewer().loadGameIcon = [](const std::string& path, const int side, std::vector<std::uint8_t>& rgba) {
         std::string bytes;
-        gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+        scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
         if (codec == nullptr || !ReadGameFile(path, bytes)) {
           return false;
         }
-        gpg::gal::imaging::DecodeOptions options;
+        scfa::gal::imaging::DecodeOptions options;
         options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
         options.width = static_cast<std::uint32_t>(side);
         options.height = static_cast<std::uint32_t>(side);
         options.mipLevels = 1;
-        gpg::gal::imaging::Image image;
+        scfa::gal::imaging::Image image;
         if (
           FAILED(codec->Decode(bytes.data(), bytes.size(), options, image)) || image.subresources.empty() ||
           image.format != DXGI_FORMAT_B8G8R8A8_UNORM
@@ -9443,12 +9410,12 @@ namespace scfa::editor
         if (head != 0 || gEditorApp == nullptr || gEditorApp->mShell == nullptr) {
           return;
         }
-        gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-        const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+        scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+        const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
         if (context == nullptr || context->GetHeadCount() < 1) {
           return;
         }
-        const gpg::gal::Head& game = context->GetHead(0);
+        const scfa::gal::Head& game = context->GetHead(0);
         gEditorApp->mShell->ParticleEditor().Viewport().Render(
           static_cast<int>(game.mWidth),
           static_cast<int>(game.mHeight),
@@ -9556,7 +9523,7 @@ namespace scfa::editor
       // logged.
       if (fa::vector<fa::string> preset; moho::CFG_GetArgOption("/gfxpreset", 1, &preset) && !preset.empty()) {
         const bool known = mSettings.ApplyGraphicsPreset(preset[0].c_str());
-        gpg::Logf(
+        scfa::Logf(
           "editor: /gfxpreset %s: %s (the settings now match: %s)",
           preset[0].c_str(),
           known ? "applied" : "no such preset",
@@ -9568,7 +9535,7 @@ namespace scfa::editor
       // `/gputest` (test runs): the GPU self test, then a blur and a thermal erosion through the field ops, logged with
       // which backend ran them.
       if (moho::CFG_GetArgOption("/gputest", 0, nullptr)) {
-        gpg::Logf("editor: /gputest: %s", GpuSelfTestText().c_str());
+        scfa::Logf("editor: /gputest: %s", GpuSelfTestText().c_str());
         auto grid = std::make_shared<field::Grid>(1025, 1025, 1.0f, 0.0f, 0.0f);
         for (int z = 0; z < grid->h; ++z) {
           for (int x = 0; x < grid->w; ++x) {
@@ -9602,7 +9569,7 @@ namespace scfa::editor
               worst = std::max(worst, static_cast<double>(std::abs(gpuOut.v[k] - cpuOut.v[k])));
             }
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: /gputest: %s: RunOp %.1f ms, CPU op %.1f ms, largest difference %.6f%s",
             op,
             runMs,
@@ -9611,18 +9578,18 @@ namespace scfa::editor
             ran ? "" : (" (RunOp failed: " + error + ")").c_str()
           );
         }
-        gpg::Logf("editor: /gputest: %s", GpuStatsText(true).c_str());
+        scfa::Logf("editor: /gputest: %s", GpuStatsText(true).c_str());
       }
       // The game view's ambient occlusion makes its GPU programs on first use, which the editor's own view never
       // is: made now, so the first Play's first frame doesn't wait for them (WPE.15).
       const auto warmStart = std::chrono::steady_clock::now();
       if (moho::AmbientOcclusionRenderer::Get().IsActive()) {
-        gpg::Logf(
+        scfa::Logf(
           "editor: game view's ambient occlusion made ahead in %.2f s",
           std::chrono::duration<double>(std::chrono::steady_clock::now() - warmStart).count()
         );
       }
-      gpg::Logf("editor: ready on %s", api);
+      scfa::Logf("editor: ready on %s", api);
       return true;
     }
 
@@ -9789,7 +9756,7 @@ namespace scfa::editor
       add("file.samplemap", "New sample map (an island)", "File", "", [this] {
         mNewMapSpec = "sample_island,1,2,25,20";
         mSampleMapPending = true;
-        gpg::Logf("editor: sample map: making sample_island (5 km, 2 players, the island graph)");
+        scfa::Logf("editor: sample map: making sample_island (5 km, 2 players, the island graph)");
       }, [this]() -> std::string {
         return mPlay.Active() ? "a play is running" : std::string();
       }, {}, "A small map to try the tools on: a 5 km island for two, its ground built by the island graph");
@@ -9813,7 +9780,7 @@ namespace scfa::editor
           const auto exported = mDocument.ExportPreview(path);
           const bool ok = exported.has_value();
           const std::string& message = ok ? *exported : exported.error();
-          (ok ? gpg::Logf : gpg::Warnf)("editor: %s", message.c_str());
+          (ok ? scfa::Logf : scfa::Warnf)("editor: %s", message.c_str());
           PostStatusMessage(message);
         }
       }, mapOpen, {}, "The map's preview picture, as the lobby shows it, as a PNG");
@@ -9829,7 +9796,7 @@ namespace scfa::editor
           const auto exported = ExportPaintedPreview(path, 512);
           const bool ok = exported.has_value();
           const std::string& message = ok ? *exported : exported.error();
-          (ok ? gpg::Logf : gpg::Warnf)("editor: %s", message.c_str());
+          (ok ? scfa::Logf : scfa::Warnf)("editor: %s", message.c_str());
           PostStatusMessage(message);
         }
       }, mapOpen, {}, "The preview painted afresh at 512 x 512 (its layers' colours under the map's sun), as a PNG");
@@ -9845,7 +9812,7 @@ namespace scfa::editor
         const auto drawn = RegeneratePreview();
         const bool ok = drawn.has_value();
         const std::string& message = ok ? *drawn : drawn.error();
-        (ok ? gpg::Logf : gpg::Warnf)("editor: %s", message.c_str());
+        (ok ? scfa::Logf : scfa::Warnf)("editor: %s", message.c_str());
         PostStatusMessage(message);
       },
         mapOpen,
@@ -9895,7 +9862,7 @@ namespace scfa::editor
             if (maps[m] == scenario) {
               mPlay.Select(static_cast<int>(m));
               (void)mDocument.Open(scenario);
-              gpg::Logf("editor: File > Open Recent: %s", scenario.c_str());
+              scfa::Logf("editor: File > Open Recent: %s", scenario.c_str());
             }
           }
         },
@@ -10113,7 +10080,7 @@ namespace scfa::editor
         mSettingsWritable = false;
         mKeysFile.clear();
         const int moved = PutUserSettingsAside(folder);
-        gpg::Logf("editor: user settings reset: %d files put aside in %s", moved, folder.string().c_str());
+        scfa::Logf("editor: user settings reset: %d files put aside in %s", moved, folder.string().c_str());
         PostStatusMessage(
           "Settings put aside (" + std::to_string(moved) + " files): start the editor again for the defaults"
         );
@@ -10132,7 +10099,7 @@ namespace scfa::editor
           EdPerf::Get().On() ? "Performance timing on: each section of a frame, every 5 s in the log"
                              : "Performance timing off"
         );
-        gpg::Logf("editor: performance timing %s", EdPerf::Get().On() ? "on" : "off");
+        scfa::Logf("editor: performance timing %s", EdPerf::Get().On() ? "on" : "off");
       }, {}, {}, "The time each part of the editor's frame takes, every 5 seconds in the Log panel");
       add("view.names", "Names in the view", "View", "", [this] {
         mScene.SetNamesShown(!mScene.NamesShown());
@@ -10213,7 +10180,7 @@ namespace scfa::editor
         } else {
           session->RequestPause();
         }
-        gpg::Logf("editor: play %s", paused ? "resumed" : "paused");
+        scfa::Logf("editor: play %s", paused ? "resumed" : "paused");
       }, [this]() -> std::string {
         return mPlay.Active() && moho::WLD_GetActiveSession() != nullptr ? std::string() : "no play running";
       });
@@ -10255,7 +10222,7 @@ namespace scfa::editor
           );
           mScene.EditMarker(snap.name, "position", Vector3Value(snap.x, y, snap.z));
         }
-        gpg::Logf("editor: snap resources: %zu markers moved to their cells' middles", snaps.size());
+        scfa::Logf("editor: snap resources: %zu markers moved to their cells' middles", snaps.size());
         PostStatusMessage(std::to_string(snaps.size()) + " resource markers snapped to the grid");
       }, mapOpen, {}, "Every mass and hydrocarbon marker moved to the middle of its extractor's cell (x.5)");
       add("map.pullmarkers", "Move stray markers onto the map", "Map", "", [this] {
@@ -10269,7 +10236,7 @@ namespace scfa::editor
         if (!moved.empty()) {
           mDocument.SaveDataEdited(std::move(before));
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: stray markers: %zu moved onto the map%s%s",
           moved.size(),
           moved.empty() ? "" : ", the first ",
@@ -10715,9 +10682,9 @@ namespace scfa::editor
       };
       const auto clashes = c.Clashes();
       for (const auto& [a, b] : clashes) {
-        gpg::Warnf("editor: commands %s and %s share a key", a.c_str(), b.c_str());
+        scfa::Warnf("editor: commands %s and %s share a key", a.c_str(), b.c_str());
       }
-      gpg::Logf("editor: %zu commands, %zu menus", c.All().size(), mMenus.size());
+      scfa::Logf("editor: %zu commands, %zu menus", c.All().size(), mMenus.size());
     }
 
     void EditorApp::SetUpWindowChrome(
@@ -10732,7 +10699,7 @@ namespace scfa::editor
       (void)::DwmSetWindowAttribute(frame, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
       chrome.maximised = ::IsZoomed(frame) != FALSE;
       const LONG_PTR style = ::GetWindowLongPtrW(frame, GWL_STYLE);
-      gpg::Logf(
+      scfa::Logf(
         "editor: title row %s (window style 0x%08llx%s)",
         chrome.own ? "drawn by the editor" : "Windows'",
         static_cast<unsigned long long>(style),
@@ -10765,7 +10732,7 @@ namespace scfa::editor
       const int step = frame % kEach;
       if (click.key != 0) {
         if (step == 1) {
-          gpg::Logf("editor: test key Ctrl+%c", click.key);
+          scfa::Logf("editor: test key Ctrl+%c", click.key);
           mScene.CtrlKey(click.key);
         }
         return;
@@ -10779,13 +10746,13 @@ namespace scfa::editor
       io.AddMousePosEvent(origin.x + click.x, origin.y + click.y);
       if (click.hoverOnly) {
         if (step == 1) {
-          gpg::Logf("editor: test pointer at %.0f,%.0f", click.x, click.y);
+          scfa::Logf("editor: test pointer at %.0f,%.0f", click.x, click.y);
         }
         return;
       }
       if (step == 1 || (click.doubleClick && step == 3)) {
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-        gpg::Logf(
+        scfa::Logf(
           "editor: test click at %.0f,%.0f%s", click.x, click.y, click.doubleClick && step == 3 ? " (second)" : ""
         );
       } else if (step == 2 || (click.doubleClick && step == 4)) {
@@ -10845,7 +10812,7 @@ namespace scfa::editor
       }
       const std::string why = mCommands.WhyNot(id);
       if (!why.empty()) {
-        gpg::Logf("editor: %s can't run now: %s", id.c_str(), why.c_str());
+        scfa::Logf("editor: %s can't run now: %s", id.c_str(), why.c_str());
         return;
       }
       (void)mCommands.Run(id);
@@ -10927,7 +10894,7 @@ namespace scfa::editor
       const float frameSeconds = std::chrono::duration<float>(now - mLastFrame).count();
       // A stall: the lines before this one in the log say what the editor was doing.
       if (frameSeconds > 0.33f && mFramesRun > 120) {
-        gpg::Warnf(
+        scfa::Warnf(
           "editor: the editor stopped for %.2f s (frame %llu)",
           static_cast<double>(frameSeconds),
           static_cast<unsigned long long>(mFramesRun)
@@ -10961,8 +10928,8 @@ namespace scfa::editor
               if (
                 moho::CameraImpl* const camera = moho::CAM_GetManager()->GetCamera("WorldCamera"); camera != nullptr
               ) {
-                const Wm3::Vector3f at = camera->GetTargetPosition();
-                gpg::Logf(
+                const moho::math::Vector3f at = camera->GetTargetPosition();
+                scfa::Logf(
                   "editor: the game's camera %s: at %.1f,%.1f, zoom %.1f",
                   when,
                   static_cast<double>(at.x),
@@ -10998,9 +10965,9 @@ namespace scfa::editor
               try {
                 info = ReadLiveUnit(unitId);
               } catch (const std::exception& error) {
-                gpg::Warnf("editor: live test: reading unit %u threw: %s", unitId, error.what());
+                scfa::Warnf("editor: live test: reading unit %u threw: %s", unitId, error.what());
               } catch (...) {
-                gpg::Warnf("editor: live test: reading unit %u threw", unitId);
+                scfa::Warnf("editor: live test: reading unit %u threw", unitId);
               }
               std::string toggles;
               for (const LiveUnitInfo::Toggle& t : info.toggles) {
@@ -11017,7 +10984,7 @@ namespace scfa::editor
                   z = u.z;
                 }
               }
-              gpg::Logf(
+              scfa::Logf(
                 "editor: live test %s: %s %s army %d health %.0f/%.0f at %.1f,%.1f; %zu enhancements, has:%s; "
                 "toggles:%s",
                 when,
@@ -11038,7 +11005,7 @@ namespace scfa::editor
               static bool listed = false;
               if (!listed) {
                 listed = true;
-                gpg::Logf(
+                scfa::Logf(
                   "editor: live test: %zu units, the first %s",
                   mScene.LiveNow().size(),
                   mScene.LiveNow().empty() ? "-" : mScene.LiveNow().front().blueprint.c_str()
@@ -11058,7 +11025,7 @@ namespace scfa::editor
                 stepAt = now + 1.0;
               }
             } else if (step == 1 && now >= stepAt) {
-              gpg::Logf("editor: live test: reading unit %u", unitId);
+              scfa::Logf("editor: live test: reading unit %u", unitId);
               const LiveUnitInfo info = logInfo("before");
               for (const LiveUnitInfo::Enhancement& e : info.enhancements) {
                 if (!e.has && e.prerequisite.empty()) {
@@ -11106,10 +11073,10 @@ namespace scfa::editor
                   original = mDocument.DecalsNow();
                   if (original.empty()) {
                     step = 9;
-                    gpg::Warnf("editor: decal test: the map has no decals");
+                    scfa::Warnf("editor: decal test: the map has no decals");
                     break;
                   }
-                  gpg::Logf(
+                  scfa::Logf(
                     "editor: decal test: %zu decals in the editor, %d in the play",
                     original.size(),
                     play->GetDecalCount()
@@ -11121,7 +11088,7 @@ namespace scfa::editor
                   mDocument.DecalsEdited(original);
                   const EdDocument::DecalSnapshot now = mDocument.DecalsNow();
                   added = now.back();
-                  gpg::Logf(
+                  scfa::Logf(
                     "editor: decal test: one added at %.0f,%.0f: %d in the play, the new one there: %s",
                     static_cast<double>(added.position[0]),
                     static_cast<double>(added.position[2]),
@@ -11142,7 +11109,7 @@ namespace scfa::editor
               // play).
               RestoreDecals(*mDocument.Decals(), after);
               mDocument.DecalsEdited(before);
-              gpg::Logf(
+              scfa::Logf(
                 "editor: decal test: the map's decal %s moved 40: %d in the play, there at the old place: %s, at the "
                 "new: %s",
                 was.names[0].c_str(),
@@ -11153,7 +11120,7 @@ namespace scfa::editor
               step = 2;
             } else if (step == 2 && play != nullptr) {
               mDocument.RestoreDecals(original);
-              gpg::Logf(
+              scfa::Logf(
                 "editor: decal test: back to the map's own (undo's way): %d in the play, the added one there: %s, the "
                 "moved one at "
                 "its new place: %s",
@@ -11187,14 +11154,14 @@ namespace scfa::editor
                 }
               }
             } else if (step == 1 && now >= stepAt && play != nullptr) {
-              const Wm3::Vector3f sunBefore = play->GetSunColor();
+              const moho::math::Vector3f sunBefore = play->GetSunColor();
               LightingState lighting = mDocument.LightingNow();
               lighting.sunColor[0] = 2.0f;
               lighting.sunColor[1] = 0.4f;
               lighting.sunColor[2] = 0.3f;
               mDocument.ApplyLighting(lighting);
-              const Wm3::Vector3f sun = play->GetSunColor();
-              gpg::Logf(
+              const moho::math::Vector3f sun = play->GetSunColor();
+              scfa::Logf(
                 "editor: look test: the play's sun colour %.2f,%.2f,%.2f -> %.2f,%.2f,%.2f",
                 static_cast<double>(sunBefore.x),
                 static_cast<double>(sunBefore.y),
@@ -11209,7 +11176,7 @@ namespace scfa::editor
               water.deep += 6.0f;
               water.abyss += 6.0f;
               mDocument.ApplyWater(water);
-              gpg::Logf(
+              scfa::Logf(
                 "editor: look test: the play's drawn water level %.2f -> %.2f",
                 static_cast<double>(levelBefore),
                 static_cast<double>(play->mMap != nullptr ? play->mMap->mWaterElevation : 0.0f)
@@ -11253,7 +11220,7 @@ namespace scfa::editor
               for (int k = -4; k <= 4 && !moho::CFG_GetArgOption("/playridgeoff", 0, nullptr); ++k) {
                 (void)mScene.TestRaise(x + 35.0f, z + static_cast<float>(k) * 8.0f, 1.5f);
               }
-              gpg::Logf(
+              scfa::Logf(
                 "editor: ridge test: a ridge at x %.0f from z %.0f to %.0f (path clusters %s)",
                 static_cast<double>(x + 35.0f),
                 static_cast<double>(z - 32.0f),
@@ -11279,7 +11246,7 @@ namespace scfa::editor
             } else if (step >= 3 && step < 18 && now >= stepAt) {
               for (const LiveUnit& u : LiveUnits()) {
                 if (u.id == unitId) {
-                  gpg::Logf(
+                  scfa::Logf(
                     "editor: ridge test: %.0f s: the commander at %.1f,%.1f (%.1f east, %.1f off the line; target %.1f "
                     "east)",
                     static_cast<double>((step - 2) * 2),
@@ -11320,7 +11287,7 @@ namespace scfa::editor
                 mDocument.Map() != nullptr ? mDocument.Map()->mTerrainRes->GetHeightField() : nullptr;
               const float before = edited != nullptr ? edited->GetElevation(x, z) : 0.0f;
               const bool raised = mScene.TestRaise(x, z, 1.0f);
-              gpg::Logf(
+              scfa::Logf(
                 "editor: height test: raise at %.0f,%.0f %s; the editor's height %.2f -> %.2f",
                 static_cast<double>(x),
                 static_cast<double>(z),
@@ -11362,7 +11329,7 @@ namespace scfa::editor
       mScene.SetCursorInView(MouseOverView());
       {
         // SCFA_GPU_PROFILE=<frames> lists the editor's own frame stages beside the render passes.
-        const gpg::gal::RenderProfileScope profileScene("EdSceneUpdate");
+        const scfa::gal::RenderProfileScope profileScene("EdSceneUpdate");
         const EdPerf::Scope perfScene("scene update");
         mScene.Update(
           frameSeconds,
@@ -11417,7 +11384,7 @@ namespace scfa::editor
           } else {
             ImGui::LoadIniSettingsFromMemory(text.c_str(), text.size());
             mShell->ApplyShownPanels();
-            gpg::Logf("editor: layout loaded from %s (%zu bytes)", file.string().c_str(), text.size());
+            scfa::Logf("editor: layout loaded from %s (%zu bytes)", file.string().c_str(), text.size());
             PostStatusMessage("Layout " + file.stem().string() + " loaded");
           }
         }
@@ -11443,7 +11410,7 @@ namespace scfa::editor
             comma != std::string::npos &&
             mPropThumbnails.Save(mThumbDumpArg.substr(0, comma), mThumbDumpArg.substr(comma + 1), blueprint)
           ) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: thumbnail of %s saved to %s", blueprint.c_str(), mThumbDumpArg.substr(comma + 1).c_str()
             );
             mThumbDumpArg.clear();
@@ -11545,7 +11512,7 @@ namespace scfa::editor
           }
         }
         {
-          const gpg::gal::RenderProfileScope profileShell("EdPanels");
+          const scfa::gal::RenderProfileScope profileShell("EdPanels");
           const EdPerf::Scope perfShell("panels");
           mShell->Draw();
         }
@@ -11563,7 +11530,7 @@ namespace scfa::editor
             const bool saved = SaveLayoutTo(mLayoutSaveFile);
             std::error_code ec;
             mLayoutSavedPanels = mShell->ShownPanelIds();
-            gpg::Logf(
+            scfa::Logf(
               "editor: /layoutsave: saved %s (%llu bytes), %zu panels open",
               saved ? "yes" : "no",
               static_cast<unsigned long long>(std::filesystem::file_size(mLayoutSaveFile, ec)),
@@ -11575,10 +11542,10 @@ namespace scfa::editor
               }
             }
           } else if (mLayoutSaveFrames == 230) {
-            gpg::Logf("editor: /layoutsave: %zu panels open before the load", mShell->ShownPanelIds().size());
+            scfa::Logf("editor: /layoutsave: %zu panels open before the load", mShell->ShownPanelIds().size());
             mLayoutToLoad = mLayoutSaveFile;
           } else if (mLayoutSaveFrames == 260) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: /layoutsave: after the load %zu panels open, %s the saved ones",
               mShell->ShownPanelIds().size(),
               mShell->ShownPanelIds() == mLayoutSavedPanels ? "the same as" : "not"
@@ -11599,7 +11566,7 @@ namespace scfa::editor
             ++mFocusPanelFrames == 60 && moho::CFG_GetArgOption("/focuspanel", 1, &panel) && !panel.empty()
           ) {
             ImGui::SetWindowFocus(panel[0].c_str());
-            gpg::Logf("editor: /focuspanel %s", panel[0].c_str());
+            scfa::Logf("editor: /focuspanel %s", panel[0].c_str());
           }
           // `/materiallive <slot>` and `/materialapply <slot>` (test runs): the material editor's result into a slot.
           if (
@@ -11729,7 +11696,7 @@ namespace scfa::editor
           labels->PopClipRect();
         }
         {
-          const gpg::gal::RenderProfileScope profilePanels("EdPanelsRender");
+          const scfa::gal::RenderProfileScope profilePanels("EdPanelsRender");
           const EdPerf::Scope perfPanels("panels drawn");
           ImGui::Render();
           mTipCheck.AfterRender();
@@ -11775,12 +11742,12 @@ namespace scfa::editor
       }
 
       {
-        const gpg::gal::RenderProfileScope profileGame("GameMain");
+        const scfa::gal::RenderProfileScope profileGame("GameMain");
         const EdPerf::Scope perfGame("game frame (view, sound, sim)");
         mGame.Main();
       }
       if (std::string report; EdPerf::Get().EndFrame(frameSeconds, report)) {
-        gpg::Logf("editor: %s", report.c_str());
+        scfa::Logf("editor: %s", report.c_str());
       }
       CapBackgroundFrames();
 
@@ -11829,7 +11796,7 @@ namespace scfa::editor
       // `/perf`: the performance timing on from the start (FAF Studio's).
       if (moho::CFG_GetArgOption("/perf", 0, nullptr)) {
         EdPerf::Get().SetOn(true);
-        gpg::Logf("editor: performance timing on (/perf): a report every 5 s");
+        scfa::Logf("editor: performance timing on (/perf): a report every 5 s");
       }
       mLayoutCheckAsked = moho::CFG_GetArgOption("/layoutcheck", 0, nullptr);
       mSelfTestsAsked = moho::CFG_GetArgOption("/selftests", 0, nullptr);
@@ -11897,7 +11864,7 @@ namespace scfa::editor
       }
       if (moho::CFG_GetArgOption("/nocomposite", 0, nullptr)) {
         gComposite = false;
-        gpg::Logf("editor: /nocomposite: the 3D view shows through its own window");
+        scfa::Logf("editor: /nocomposite: the 3D view shows through its own window");
       }
       // Composited, the cursor is never over the viewport's own window: the keys stay the view's when the game
       // thinks the mouse left it (user report: WASD didn't move the camera).
@@ -12041,7 +12008,7 @@ namespace scfa::editor
       // `/openall` (test runs): every map opened in turn, then a summary, then the editor closes.
       if (moho::CFG_GetArgOption("/openall", 0, nullptr) || (!mRoundTripFolder.empty() && !mRoundTripShown)) {
         mOpenAll = true;
-        gpg::Logf("editor: opening all %zu maps", mPlay.Maps().size());
+        scfa::Logf("editor: opening all %zu maps", mPlay.Maps().size());
         return;
       }
       // `/open <map folder>`: that map opened at start.
@@ -12062,13 +12029,13 @@ namespace scfa::editor
         if (folder == wanted) {
           mPlay.Select(static_cast<int>(i));
           const bool started = mDocument.Open(maps[i]);
-          (started ? gpg::Logf : gpg::Warnf)(
+          (started ? scfa::Logf : scfa::Warnf)(
             "editor: /open %s: %s %s", args[0].c_str(), started ? "opening" : "can't open", maps[i].c_str()
           );
           return;
         }
       }
-      gpg::Warnf("editor: /open %s: no such map", args[0].c_str());
+      scfa::Warnf("editor: /open %s: no such map", args[0].c_str());
     }
 
     void EditorApp::DriveMaterialEditor()
@@ -12124,7 +12091,7 @@ namespace scfa::editor
           // `/mapwide <kind>,stale` (test runs): the ground raised after it, so the row goes out of date.
           if (tools.MapTextureRaiseAfter()) {
             const float middle = static_cast<float>(std::max(mDocument.Facts().sizeX, mDocument.Facts().sizeZ)) * 0.5f;
-            gpg::Logf(
+            scfa::Logf(
               "editor: /mapwide: the ground raised after Make: %s",
               mScene.TestRaise(middle, middle, 1.0f) ? "done" : "not done"
             );
@@ -12170,7 +12137,7 @@ namespace scfa::editor
           }
           row.stale = (fromPaint ? PaintChecksum(sum) : sum) != made->second;
           if (row.stale && !mMapTexturesStale[kind]) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: map-wide texture %s is out of date: the %s changed since it was made",
               path.c_str(),
               fromPaint ? "heights or the paint" : "heights"
@@ -12307,7 +12274,7 @@ namespace scfa::editor
       }
       if (!made) {
         PostStatusMessage("The map-wide texture wasn't made: " + made.error());
-        gpg::Warnf("editor: map-wide texture: %s", made.error().c_str());
+        scfa::Warnf("editor: map-wide texture: %s", made.error().c_str());
         return false;
       }
       std::vector<float>& rgba = *made;
@@ -12353,7 +12320,7 @@ namespace scfa::editor
         std::ofstream out(folder / file, std::ios::binary | std::ios::trunc);
         out.write(reinterpret_cast<const char*>(dds.data()), static_cast<std::streamsize>(dds.size()));
         if (!out) {
-          PostStatusMessage("Can't write " + (folder / file).string());
+          PostStatusMessage("Failed to write " + (folder / file).string());
           return false;
         }
       }
@@ -12372,7 +12339,7 @@ namespace scfa::editor
       std::string read;
       const bool seen = ReadGameFile(game, read) && read.size() == dds.size();
       const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-      gpg::Logf(
+      scfa::Logf(
         "editor: map-wide texture %s made in %.1f s: %dx%d, sun %.0f / %.0f, slot %d%s%s",
         game.c_str(),
         seconds,
@@ -12385,7 +12352,7 @@ namespace scfa::editor
         seen ? "" : "; the game's files don't see it yet"
       );
       if (fromPaint) {
-        gpg::Logf("editor: map-wide texture %s: the layers' kinds of ground: %s", game.c_str(), kinds.c_str());
+        scfa::Logf("editor: map-wide texture %s: the layers' kinds of ground: %s", game.c_str(), kinds.c_str());
       }
       PostStatusMessage(std::string("Made ") + file + (fromPaint ? " from the paint" : " from the heights"));
       return true;
@@ -12446,7 +12413,7 @@ namespace scfa::editor
           grid->v[k] = static_cast<float>(image.words[k]) / 65535.0f;
         }
         context.imported[slot] = grid;
-        gpg::Logf(
+        scfa::Logf(
           "editor: mask generator: imported mask %d is %s (%d x %d)",
           slot,
           imported[static_cast<std::size_t>(slot - 1)].c_str(),
@@ -12506,7 +12473,7 @@ namespace scfa::editor
         def.applied = !remove && changed >= 0;
         kept.level = mDocument.WaterNow().elevation;
         PostStatusMessage(message);
-        gpg::Logf(
+        scfa::Logf(
           "editor: water mask %s (L%d) at water level %.2f: %s",
           WaterMaskKindName(def.kind),
           def.layer,
@@ -12541,7 +12508,7 @@ namespace scfa::editor
             } else {
               def->cover = error;
             }
-            gpg::Logf("editor: water mask %s preview: %s", WaterMaskKindName(def->kind), def->cover.c_str());
+            scfa::Logf("editor: water mask %s preview: %s", WaterMaskKindName(def->kind), def->cover.c_str());
             break;
           }
           case Ask::Apply:
@@ -12606,7 +12573,7 @@ namespace scfa::editor
           water.elevation += 2.0f;
           mDocument.ApplyWater(water);
           mDocument.WaterEdited(before);
-          gpg::Logf("editor: /watermasks: the water raised to %.2f", static_cast<double>(water.elevation));
+          scfa::Logf("editor: /watermasks: the water raised to %.2f", static_cast<double>(water.elevation));
           break;
         }
         case 4:
@@ -12638,7 +12605,7 @@ namespace scfa::editor
       if (std::string id; tools.TakeGenPresetAsk(id) && terrain != nullptr && !terrain->heights.empty()) {
         const auto [low, high] = std::minmax_element(terrain->heights.begin(), terrain->heights.end());
         tools.SetGenRules(MaskPresetRules(id, *low, *high));
-        gpg::Logf("editor: mask generator: starting point %s, %zu rules", id.c_str(), tools.GenRules().size());
+        scfa::Logf("editor: mask generator: starting point %s, %zu rules", id.c_str(), tools.GenRules().size());
       }
       if (tools.TakeGenApply()) {
         const EdTools::MaskGenTarget target = tools.GenTarget();
@@ -12652,7 +12619,7 @@ namespace scfa::editor
         if (!made) {
           error = made.error();
           PostStatusMessage("The mask wasn't made: " + error);
-          gpg::Warnf("editor: mask generator: %s", error.c_str());
+          scfa::Warnf("editor: mask generator: %s", error.c_str());
         } else if (target.toTypes) {
           // A terrain type where the mask is above the threshold (FAF Studio's ApplyToTypes), one undo step.
           int width = 0;
@@ -12685,7 +12652,7 @@ namespace scfa::editor
             const std::string message =
               "Terrain type " + std::to_string(target.typeCode) + " on " + std::to_string(changed) + " cells";
             PostStatusMessage(message);
-            gpg::Logf("editor: mask generator: %s", message.c_str());
+            scfa::Logf("editor: mask generator: %s", message.c_str());
           }
         } else {
           if (target.water >= 0) {
@@ -12699,7 +12666,7 @@ namespace scfa::editor
               message
             );
             PostStatusMessage(message);
-            gpg::Logf("editor: mask generator: %s (%d cells)", message.c_str(), cells);
+            scfa::Logf("editor: mask generator: %s (%d cells)", message.c_str(), cells);
             return;
           }
           float before[8] = {};
@@ -12710,7 +12677,7 @@ namespace scfa::editor
           float after[8] = {};
           (void)mScene.MaskCoverage(after);
           PostStatusMessage(message);
-          gpg::Logf(
+          scfa::Logf(
             "editor: mask generator: %s in %.2f s; layer %d covers %.1f %% (was %.1f %%)",
             message.c_str(),
             std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
@@ -12904,7 +12871,7 @@ namespace scfa::editor
         for (std::size_t layer = 0; layer < types.size(); ++layer) {
           list += (layer == 0 ? "" : " ") + std::to_string(types[layer]);
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: terrain types from the textures (layer types %s%s): %s",
           list.c_str(),
           onlyDefault ? ", Default cells only" : "",
@@ -12918,7 +12885,7 @@ namespace scfa::editor
         const std::string item = comma == std::string::npos ? std::string() : mLayerOpArg.substr(comma + 1);
         float before[8] = {};
         (void)mScene.MaskCoverage(before);
-        gpg::Logf(
+        scfa::Logf(
           "editor: /layerop %s: %s (layer %d covered %.1f %%)",
           mLayerOpArg.c_str(),
           tools.RunLayerMenuItem(slot, item) ? "asked" : "refused",
@@ -12972,7 +12939,7 @@ namespace scfa::editor
         }
         // Apply keeps at once; Try keeps the layers before until Keep or Back.
         mThemeTrying = trying && changed > 0;
-        gpg::Logf("editor: texture set %s: %d layers changed (%zu given)", theme.id, changed, layers.size());
+        scfa::Logf("editor: texture set %s: %d layers changed (%zu given)", theme.id, changed, layers.size());
         PostStatusMessage(std::string("Texture set ") + theme.label + ": " + std::to_string(changed) + " layers");
         mThemePreviewFor = -1;
         break;
@@ -12980,13 +12947,13 @@ namespace scfa::editor
       case EdTools::ThemeOp::Keep:
         mThemeTrying = false;
         mThemeBefore.clear();
-        gpg::Logf("editor: texture set kept");
+        scfa::Logf("editor: texture set kept");
         break;
       case EdTools::ThemeOp::Back: {
         const int changed = mScene.ApplyLayerSettings({}, mThemeBefore);
         mThemeTrying = false;
         mThemeBefore.clear();
-        gpg::Logf("editor: texture set taken back: %d layers as before", changed);
+        scfa::Logf("editor: texture set taken back: %d layers as before", changed);
         PostStatusMessage("Back to the textures before");
         break;
       }
@@ -13035,7 +13002,7 @@ namespace scfa::editor
         const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - measured).count();
         took > 0.2
       ) {
-        gpg::Logf(
+        scfa::Logf(
           "editor: texture widths and the set's preview took %.2f s (%zu textures known)", took, mTexturePixels.size()
         );
       }
@@ -13159,7 +13126,7 @@ namespace scfa::editor
           std::string(set.label) + "): " + (what.empty() ? std::string("nothing to give") : what) + "; " +
           std::to_string(changed) + " layers changed";
         tools.SetRecipeResult(status);
-        gpg::Logf("editor: stratum recipe: %s", status.c_str());
+        scfa::Logf("editor: stratum recipe: %s", status.c_str());
         mRecipeFrame = 0;
         return;
       }
@@ -13185,7 +13152,7 @@ namespace scfa::editor
           status = "No paint masks to measure.";
         }
         tools.SetRecipeResult(status);
-        gpg::Logf("editor: stratum recipe: %s", status.c_str());
+        scfa::Logf("editor: stratum recipe: %s", status.c_str());
         return;
       }
       if (!apply && extra != EdTools::RecipeAsk::Show) {
@@ -13260,7 +13227,7 @@ namespace scfa::editor
           100.0 * sum / (kSide * kSide)
         );
         tools.SetRecipeShow(mRecipeShowImage, text);
-        gpg::Logf("editor: stratum recipe: show %s", text);
+        scfa::Logf("editor: stratum recipe: show %s", text);
         return;
       }
       auto madeRoles = RecipeRoles(context, plan, stats, tools.RecipeSettings(), tools.RecipeStyle());
@@ -13276,7 +13243,7 @@ namespace scfa::editor
       ) {
         const std::string why = error.empty() ? message : error;
         PostStatusMessage("The recipe wasn't painted: " + why);
-        gpg::Warnf("editor: stratum recipe: %s", why.c_str());
+        scfa::Warnf("editor: stratum recipe: %s", why.c_str());
         return;
       }
       // What each kind shows now.
@@ -13311,13 +13278,13 @@ namespace scfa::editor
         if (shader.starts_with("Terrain1") || shader.starts_with("Terrain2")) {
           TerrainBuildWrites writes;
           writes.atlas = true;
-          gpg::Logf("editor: stratum recipe: roughness: %s", MakeAtlasTexture(writes).c_str());
+          scfa::Logf("editor: stratum recipe: roughness: %s", MakeAtlasTexture(writes).c_str());
         } else {
-          gpg::Logf("editor: stratum recipe: roughness skipped: %s has no roughness atlas", shader.c_str());
+          scfa::Logf("editor: stratum recipe: roughness skipped: %s has no roughness atlas", shader.c_str());
         }
       }
       PostStatusMessage("Painted the map with the recipe: " + message);
-      gpg::Logf(
+      scfa::Logf(
         "editor: stratum recipe %s in %.2f s: %s; %s; layers outside the recipe %zu, beyond the shader %zu",
         style.c_str(),
         seconds,
@@ -13377,7 +13344,7 @@ namespace scfa::editor
       panel.Touch();
       std::string message = "Wrote " + ModUnitModelFile(unit) + " (" + std::to_string(mesh.triangles.size()) +
         " triangles, " + std::to_string(scm.size()) + " bytes)";
-      gpg::Logf("editor: %s", message.c_str());
+      scfa::Logf("editor: %s", message.c_str());
       return message;
     }
 
@@ -13410,7 +13377,7 @@ namespace scfa::editor
       const std::string text = std::string(exporting ? "Exported " : "Imported ") + std::to_string(done) +
         " of the 8 layer masks " + (exporting ? "to " : "from ") + MaskSetFile(file, 0).filename().string() + " .. " +
         MaskSetFile(file, 7).filename().string();
-      gpg::Logf("editor: %s", text.c_str());
+      scfa::Logf("editor: %s", text.c_str());
       PostStatusMessage(text);
     }
 
@@ -13424,7 +13391,7 @@ namespace scfa::editor
       const std::filesystem::path scmap = mDocument.MapDiskFile();
       if (!target.Valid() || scmap.empty()) {
         PostStatusMessage("No map-wide slot or no map folder");
-        gpg::Warnf("editor: map-wide texture: no slot for this shader or no map folder");
+        scfa::Warnf("editor: map-wide texture: no slot for this shader or no map folder");
         return;
       }
       EdTools::LayerSlot value = mScene.LayerSlots()[static_cast<std::size_t>(target.slot)];
@@ -13449,7 +13416,7 @@ namespace scfa::editor
         std::string bytes;
         if (current.empty() || !ReadGameFile(current, bytes)) {
           PostStatusMessage("The slot has no texture to export");
-          gpg::Warnf("editor: map-wide texture: slot %d has no texture to export", target.slot);
+          scfa::Warnf("editor: map-wide texture: slot %d has no texture to export", target.slot);
           return;
         }
         // A PNG: the DDS decoded at its own size (its alpha kept: some shaders pack data there).
@@ -13462,13 +13429,13 @@ namespace scfa::editor
           if (bytes.size() >= 20) {
             std::memcpy(size, bytes.data() + 12, sizeof(size)); // the header's height, then width
           }
-          gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
-          gpg::gal::imaging::DecodeOptions options;
+          scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
+          scfa::gal::imaging::DecodeOptions options;
           options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
           options.width = size[1];
           options.height = size[0];
           options.mipLevels = 1;
-          gpg::gal::imaging::Image image;
+          scfa::gal::imaging::Image image;
           std::string error;
           if (
             codec == nullptr || size[0] == 0 || FAILED(codec->Decode(bytes.data(), bytes.size(), options, image)) ||
@@ -13488,18 +13455,18 @@ namespace scfa::editor
           }
           const auto wrote =
             WriteColourPng(file, static_cast<int>(level.width), static_cast<int>(level.height), pixels);
-          gpg::Logf("editor: map-wide texture %s exported as PNG to %s", current.c_str(), file.string().c_str());
+          scfa::Logf("editor: map-wide texture %s exported as PNG to %s", current.c_str(), file.string().c_str());
           PostStatusMessage(
-            wrote ? "Exported " + file.filename().string() : "Can't write " + file.string() + ": " + wrote.error()
+            wrote ? "Exported " + file.filename().string() : "Failed to write " + file.string() + ": " + wrote.error()
           );
           return;
         }
         std::ofstream out(file, std::ios::binary | std::ios::trunc);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        gpg::Logf(
+        scfa::Logf(
           "editor: map-wide texture %s exported to %s (%zu bytes)", current.c_str(), file.string().c_str(), bytes.size()
         );
-        PostStatusMessage(out ? "Exported " + file.filename().string() : "Can't write " + file.string());
+        PostStatusMessage(out ? "Exported " + file.filename().string() : "Failed to write " + file.string());
         return;
       }
       // Import: a DDS as it is (its packing is the shader's), copied into the map's folder; another picture (PNG,
@@ -13509,19 +13476,19 @@ namespace scfa::editor
       std::string name = file.filename().string();
       if (bytes.size() < 128 || !bytes.starts_with("DDS ")) {
         constexpr int kSide = 1024;
-        gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
-        gpg::gal::imaging::DecodeOptions options;
+        scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
+        scfa::gal::imaging::DecodeOptions options;
         options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
         options.width = kSide;
         options.height = kSide;
         options.mipLevels = 1;
-        gpg::gal::imaging::Image image;
+        scfa::gal::imaging::Image image;
         if (
           codec == nullptr || bytes.empty() || FAILED(codec->Decode(bytes.data(), bytes.size(), options, image)) ||
           image.subresources.empty() || image.format != DXGI_FORMAT_B8G8R8A8_UNORM
         ) {
           PostStatusMessage("Can't read " + file.filename().string() + " as a picture");
-          gpg::Warnf("editor: map-wide texture: %s isn't a picture the editor reads", file.string().c_str());
+          scfa::Warnf("editor: map-wide texture: %s isn't a picture the editor reads", file.string().c_str());
           return;
         }
         const auto& level = image.subresources.front();
@@ -13545,7 +13512,7 @@ namespace scfa::editor
         }
         bytes.assign(dds->begin(), dds->end());
         name = file.stem().string() + ".dds";
-        gpg::Logf("editor: map-wide texture: %s converted to a %d px DDS", file.string().c_str(), picture.size);
+        scfa::Logf("editor: map-wide texture: %s converted to a %d px DDS", file.string().c_str(), picture.size);
       }
       const std::filesystem::path folder = scmap.parent_path() / "env" / "layers";
       std::error_code ec;
@@ -13554,7 +13521,7 @@ namespace scfa::editor
         std::ofstream out(folder / name, std::ios::binary | std::ios::trunc);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         if (!out) {
-          PostStatusMessage("Can't write " + (folder / name).string());
+          PostStatusMessage("Failed to write " + (folder / name).string());
           return;
         }
       }
@@ -13570,7 +13537,7 @@ namespace scfa::editor
       mScene.ChangeLayerSlot(target.slot, value);
       mMapTexturesMade.erase(LowerPath(game));
       mMapTextureFrame = 0;
-      gpg::Logf(
+      scfa::Logf(
         "editor: map-wide texture imported from %s as %s (slot %d)", file.string().c_str(), game.c_str(), target.slot
       );
       PostStatusMessage("Imported " + name);
@@ -13593,7 +13560,7 @@ namespace scfa::editor
       value.albedoSize = 4.0f;
       value.normalsSize = 4.0f;
       mScene.ChangeLayerSlot(target.slot, value);
-      gpg::Logf(
+      scfa::Logf(
         "editor: map-wide texture cleared from slot %d%s", target.slot, target.normalsPath ? " (its normal map)" : ""
       );
     }
@@ -13649,7 +13616,7 @@ namespace scfa::editor
       // The game's files must see the new file for the terrain (and Play) to load it.
       std::string read;
       const bool seen = ReadGameFile(value.albedo, read) && read.size() == bake.albedo.size();
-      gpg::Logf(
+      scfa::Logf(
         "editor: material %s applied to slot %d: %s (%zu bytes)%s",
         bake.name.c_str(),
         bake.slot,
@@ -13678,7 +13645,7 @@ namespace scfa::editor
       if (mUpdatePreviewOnSave || mPreviewOnFirstSave) {
         const auto drawn = RegeneratePreview();
         const bool ok = drawn.has_value();
-        (ok ? gpg::Logf : gpg::Warnf)(
+        (ok ? scfa::Logf : scfa::Warnf)(
           "editor: lobby picture for the save%s: %s",
           mPreviewOnFirstSave ? " (the first)" : "",
           (ok ? *drawn : drawn.error()).c_str()
@@ -13690,7 +13657,7 @@ namespace scfa::editor
       if (mLookOriginal.has_value()) {
         tried = mDocument.LookEnvironmentNow();
         mDocument.ApplyLookEnvironment(*mLookOriginal);
-        gpg::Logf("editor: saving without the look being tried (%s)", mLookTriedName.c_str());
+        scfa::Logf("editor: saving without the look being tried (%s)", mLookTriedName.c_str());
       }
       const auto result = mDocument.Save();
       const bool saved = result.has_value();
@@ -13700,14 +13667,14 @@ namespace scfa::editor
       }
       if (saved) {
         mPreviewOnFirstSave = false;
-        gpg::Logf("editor: %s", message.c_str());
+        scfa::Logf("editor: %s", message.c_str());
         PostStatusMessage("Saved " + mDocument.FolderName());
         mShell->ModHost().Notify("save", mDocument.Path());
         if (!mGraphMap.empty() && mGraphMap == mDocument.Path()) {
           if (const std::filesystem::path file = mDocument.TerrainGraphFile(); !file.empty()) {
             std::ofstream out(file, std::ios::binary | std::ios::trunc);
             out << mShell->Generate().GraphText();
-            (out ? gpg::Logf : gpg::Warnf)(
+            (out ? scfa::Logf : scfa::Warnf)(
               "editor: the terrain graph %s %s",
               out ? "saved with the map as" : "couldn't be written to",
               file.filename().string().c_str()
@@ -13720,7 +13687,7 @@ namespace scfa::editor
           mRecoverable = ListAutosaves(mAutosaveRoot);
         }
       } else {
-        gpg::Warnf("editor: %s", message.c_str());
+        scfa::Warnf("editor: %s", message.c_str());
       }
     }
 
@@ -13750,7 +13717,7 @@ namespace scfa::editor
           if (!mods.empty()) {
             mPlay.Setup().mods = mods;
             mPlay.PrepareRules();
-            gpg::Logf("editor: the map's %zu mods are on for editing and plays", mods.size());
+            scfa::Logf("editor: the map's %zu mods are on for editing and plays", mods.size());
           }
         }
       }
@@ -13760,7 +13727,7 @@ namespace scfa::editor
           mShell->Tools().SetUnitTypes({});
           mShell->Tools().SetUnitInfos({});
           mShell->Tools().SetPropBlueprints({});
-          gpg::Logf("editor: the rules changed (mods): units and props are listed again");
+          scfa::Logf("editor: the rules changed (mods): units and props are listed again");
         }
         mRulesSeen = rules;
       }
@@ -13826,7 +13793,7 @@ namespace scfa::editor
         if (at != std::string::npos && at < list.size()) {
           const int ask = std::atoi(list.c_str() + at);
           ++mMeshAskDone;
-          gpg::Logf("editor: /meshask: %d", ask);
+          scfa::Logf("editor: /meshask: %d", ask);
           mShell->AskMeshMore(ask);
         }
       }
@@ -13844,16 +13811,16 @@ namespace scfa::editor
       }()
       ) {
         mMeshImport2Done = true;
-        gpg::Logf("editor: /meshimport2: %s", second[0].c_str());
+        scfa::Logf("editor: /meshimport2: %s", second[0].c_str());
         mShell->AskMeshImport(second[0].c_str(), true);
       }
       if (const int more = mShell->TakeMeshMore(); more == 1) {
         mShell->SetMeshStatus(mScene.LoadMeshTerrain());
       } else if (more == 2) {
         std::vector<std::string> findings = mScene.CheckMeshTerrain();
-        gpg::Logf("editor: mesh terrain check: %zu findings", findings.size());
+        scfa::Logf("editor: mesh terrain check: %zu findings", findings.size());
         for (const std::string& line : findings) {
-          gpg::Logf("editor: mesh terrain check: %s", line.c_str());
+          scfa::Logf("editor: mesh terrain check: %s", line.c_str());
         }
         mShell->SetMeshFindings(std::move(findings));
       } else if (more == 3) {
@@ -13874,7 +13841,7 @@ namespace scfa::editor
           std::error_code ec;
           std::filesystem::create_directories(file.parent_path(), ec);
           std::ofstream(file, std::ios::binary | std::ios::trunc) << mesh.ManifestText();
-          gpg::Logf(
+          scfa::Logf(
             "editor: mesh terrain: manifest saved to %s (%zu materials, %zu patches)",
             file.string().c_str(),
             mesh.materials.size(),
@@ -14037,7 +14004,7 @@ namespace scfa::editor
           const std::string status =
             std::to_string(written) + " of " + std::to_string(all.size()) + " pictures written to " + folder.string();
           mShell->SetImageStatus(status);
-          gpg::Logf("editor: images: %s", status.c_str());
+          scfa::Logf("editor: images: %s", status.c_str());
           continue;
         }
         const std::filesystem::path file = AskHeightFile(owner, ask.exportIt);
@@ -14046,7 +14013,7 @@ namespace scfa::editor
         }
         const bool ok = one(ask.what, ask.exportIt, file);
         mShell->SetImageStatus(ask.what + ": " + message);
-        (ok ? gpg::Logf : gpg::Warnf)("editor: images: %s: %s", ask.what.c_str(), message.c_str());
+        (ok ? scfa::Logf : scfa::Warnf)("editor: images: %s: %s", ask.what.c_str(), message.c_str());
       }
       // The Detail pass panel: plan, run (one undo step) or measure; its environment defaults to the map's guess.
       if (mDocument.Map() != nullptr && mScene.Attached()) {
@@ -14192,7 +14159,7 @@ namespace scfa::editor
             std::ofstream manifest(folder / "terrain.lua", std::ios::binary | std::ios::trunc);
             manifest << next.ManifestText();
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: mesh terrain import: %zu patches in the manifest (%s), %zu materials",
             next.patches.size(),
             ask.options.replace ? "the ground patches replaced" : "added to the ones there",
@@ -14211,27 +14178,27 @@ namespace scfa::editor
           " tiles written to the map's mesh folder" + (failed > 0 ? " (" + std::to_string(failed) + " too big)" : "") +
           (map.empty() ? " (no map folder: shown only)" : "");
         mShell->SetMeshStatus(status);
-        gpg::Logf("editor: mesh terrain: %s", status.c_str());
+        scfa::Logf("editor: mesh terrain: %s", status.c_str());
       }
       // `/meshtest`: once the import is in, the checks and where props would stand.
       if (mMeshTestFrames > 0 && ++mMeshTestFrames == 30) {
         mMeshTestFrames = 0;
-        gpg::Logf(
+        scfa::Logf(
           "editor: /meshtest: the scenario %s TerrainSystem = 'mesh'",
           mDocument.Scenario().contains("TerrainSystem = 'mesh'") ||
               mDocument.Scenario().contains("TerrainSystem = \"mesh\"")
             ? "says"
             : "doesn't say"
         );
-        gpg::Logf("editor: /meshtest: load: %s", mScene.LoadMeshTerrain().c_str());
+        scfa::Logf("editor: /meshtest: load: %s", mScene.LoadMeshTerrain().c_str());
         const std::vector<std::string> findings = mScene.CheckMeshTerrain();
-        gpg::Logf("editor: /meshtest: %zu mesh check findings", findings.size());
+        scfa::Logf("editor: /meshtest: %zu mesh check findings", findings.size());
         for (std::size_t i = 0; i < findings.size() && i < 8; ++i) {
-          gpg::Logf("editor: /meshtest:   %s", findings[i].c_str());
+          scfa::Logf("editor: /meshtest:   %s", findings[i].c_str());
         }
         const float w = static_cast<float>(std::max(mDocument.Facts().fieldWidth - 1, 1));
         for (const float f : {0.25f, 0.5f, 0.75f}) {
-          gpg::Logf(
+          scfa::Logf(
             "editor: /meshtest: at %.0f, %.0f a prop stands at %.2f (the height field there: %.2f)",
             static_cast<double>(w * f),
             static_cast<double>(w * f),
@@ -14259,7 +14226,7 @@ namespace scfa::editor
       ImGui::TextUnformatted("Saving writes over its files there (they are backed up first).");
       if (ImGui::Button("Write over it", ImVec2(Em(140.0f), 0.0f))) {
         mDocument.AllowOverwrite();
-        gpg::Logf(
+        scfa::Logf(
           "editor: save: writing over %s (outside the vault) as asked", mDocument.MapDiskFile().string().c_str()
         );
         ImGui::CloseCurrentPopup();
@@ -14282,7 +14249,7 @@ namespace scfa::editor
     )
     {
       const auto fail = [this](const std::string& why) {
-        gpg::Warnf("editor: resize: %s", why.c_str());
+        scfa::Warnf("editor: resize: %s", why.c_str());
         PostStatusMessage("Resize: " + why);
         mResize.reset();
       };
@@ -14403,7 +14370,7 @@ namespace scfa::editor
         fail(created.error());
         return;
       }
-      gpg::Logf(
+      scfa::Logf(
         "editor: resize to %d x %d (%s) into %s: %s",
         o.newWidth,
         o.newDepth,
@@ -14435,7 +14402,7 @@ namespace scfa::editor
       // Each layer's albedo texture's average colour (8 x 8 decoded), base first: what the preview paints with.
       std::array<std::array<float, 3>, 9> out{};
       const std::vector<LayerSettings> layers = mScene.LayerSettingsNow();
-      gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+      scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
       for (std::size_t i = 0; i < out.size(); ++i) {
         out[i] = {128.0f, 128.0f, 128.0f};
         std::string bytes;
@@ -14444,12 +14411,12 @@ namespace scfa::editor
         ) {
           continue;
         }
-        gpg::gal::imaging::DecodeOptions options;
+        scfa::gal::imaging::DecodeOptions options;
         options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
         options.width = 8;
         options.height = 8;
         options.mipLevels = 1;
-        gpg::gal::imaging::Image image;
+        scfa::gal::imaging::Image image;
         if (
           FAILED(codec->Decode(bytes.data(), bytes.size(), options, image)) || image.subresources.empty() ||
           image.format != DXGI_FORMAT_B8G8R8A8_UNORM
@@ -14596,10 +14563,10 @@ namespace scfa::editor
       const std::string& line
     )
     {
-      gpg::Logf("> %s", line.c_str());
+      scfa::Logf("> %s", line.c_str());
       if (line.starts_with("sim ")) {
         if (!mPlay.Active()) {
-          gpg::Warnf("editor: sim: no game is running (Play first)");
+          scfa::Warnf("editor: sim: no game is running (Play first)");
           return;
         }
         moho::CON_Execute(("SimLua " + line.substr(4)).c_str());
@@ -14612,24 +14579,24 @@ namespace scfa::editor
       LuaPlus::LuaState* const state = moho::USER_GetLuaState();
       lua_State* const L = state != nullptr ? state->GetCState() : nullptr;
       if (L == nullptr) {
-        gpg::Warnf("editor: the interface's Lua isn't running yet");
+        scfa::Warnf("editor: the interface's Lua isn't running yet");
         return;
       }
       const bool print = !line.empty() && line.front() == '=';
       const std::string chunk = print ? "return " + line.substr(1) : line;
       const int top = lua_gettop(L);
       if (luaL_loadbuffer(L, chunk.data(), chunk.size(), "=console") != 0) {
-        gpg::Warnf("%s", lua_tostring(L, -1) != nullptr ? lua_tostring(L, -1) : "can't read it");
+        scfa::Warnf("%s", lua_tostring(L, -1) != nullptr ? lua_tostring(L, -1) : "can't read it");
       } else if (LuaCallProtected(L, 0, print ? 1 : 0) != 0) {
-        gpg::Warnf("%s", lua_tostring(L, -1) != nullptr ? lua_tostring(L, -1) : "error");
+        scfa::Warnf("%s", lua_tostring(L, -1) != nullptr ? lua_tostring(L, -1) : "error");
       } else if (print) {
         const int type = lua_type(L, -1);
         if (type == LUA_TSTRING || type == LUA_TNUMBER) {
-          gpg::Logf("= %s", lua_tostring(L, -1));
+          scfa::Logf("= %s", lua_tostring(L, -1));
         } else if (type == LUA_TBOOLEAN) {
-          gpg::Logf("= %s", lua_toboolean(L, -1) != 0 ? "true" : "false");
+          scfa::Logf("= %s", lua_toboolean(L, -1) != 0 ? "true" : "false");
         } else {
-          gpg::Logf("= (%s)", lua_typename(L, type));
+          scfa::Logf("= (%s)", lua_typename(L, type));
         }
       }
       lua_settop(L, top);
@@ -14639,7 +14606,7 @@ namespace scfa::editor
     {
       PendingResize& r = *mResize;
       if (const auto imported = mScene.ImportHeights(r.dir / "heights.png", 1.0f); !imported) {
-        gpg::Warnf("editor: resize: %s", imported.error().c_str());
+        scfa::Warnf("editor: resize: %s", imported.error().c_str());
       }
       for (int layer = 0; layer < 8; ++layer) {
         const std::filesystem::path mask = r.dir / ("mask" + std::to_string(layer) + ".png");
@@ -14648,7 +14615,7 @@ namespace scfa::editor
           continue;
         }
         if (const auto imported = mScene.ImportMaskLayer(layer, mask); !imported) {
-          gpg::Warnf("editor: resize: %s", imported.error().c_str());
+          scfa::Warnf("editor: resize: %s", imported.error().c_str());
         }
       }
       std::vector<std::pair<int, LayerSettings>> layers;
@@ -14676,7 +14643,7 @@ namespace scfa::editor
       }
       mDocument.SetModified(true);
       if (const auto drawn = RegeneratePreview(); !drawn) {
-        gpg::Warnf("editor: resize: %s", drawn.error().c_str());
+        scfa::Warnf("editor: resize: %s", drawn.error().c_str());
       }
       SaveDocument();
       // The moved markers, areas and units: the save file written over the new map's (its own start positions).
@@ -14686,7 +14653,7 @@ namespace scfa::editor
         std::ofstream out(file, std::ios::binary);
         out.write(r.save.data(), static_cast<std::streamsize>(r.save.size()));
         if (!out) {
-          gpg::Warnf("editor: resize: can't write %s", file.string().c_str());
+          scfa::Warnf("editor: resize: can't write %s", file.string().c_str());
         }
       }
       const std::string scenario = r.scenario;
@@ -14694,7 +14661,7 @@ namespace scfa::editor
       mResize.reset();
       // Opened again from its files: everything as the game will read it.
       (void)mDocument.Open(scenario);
-      gpg::Logf("editor: resized: %s", report.c_str());
+      scfa::Logf("editor: resized: %s", report.c_str());
       PostStatusMessage("Resized: " + report);
     }
 
@@ -14710,7 +14677,7 @@ namespace scfa::editor
       )
       {
         if (gNoFileDialogs) {
-          gpg::Logf("editor: a file dialog wasn't opened (a QA run is pressing buttons)");
+          scfa::Logf("editor: a file dialog wasn't opened (a QA run is pressing buttons)");
           return {};
         }
         wchar_t path[MAX_PATH] = L"";
@@ -14735,7 +14702,7 @@ namespace scfa::editor
       )
       {
         if (gNoFileDialogs) {
-          gpg::Logf("editor: a file dialog wasn't opened (a QA run is pressing buttons)");
+          scfa::Logf("editor: a file dialog wasn't opened (a QA run is pressing buttons)");
           return {};
         }
         wchar_t path[MAX_PATH] = L"";
@@ -14767,9 +14734,9 @@ namespace scfa::editor
       EdTools& tools = mShell->Tools();
       const auto report = [](const bool ok, const std::string& message) {
         if (ok) {
-          gpg::Logf("editor: %s", message.c_str());
+          scfa::Logf("editor: %s", message.c_str());
         } else {
-          gpg::Warnf("editor: %s", message.c_str());
+          scfa::Warnf("editor: %s", message.c_str());
         }
       };
       // The unit list, once the kept rules are built: id, and the name without its <LOC> tag.
@@ -14875,7 +14842,7 @@ namespace scfa::editor
           const std::string before = mDocument.Facts().name;
           const bool set = mDocument.SetScenarioField("name", name[0].c_str(), true);
           const bool added = mDocument.SetScenarioField("norushradius", "75", false);
-          gpg::Logf(
+          scfa::Logf(
             "editor: map info test: name %s -> %s (%s), no-rush added %s; undo step: %s",
             before.c_str(),
             mDocument.Facts().name.c_str(),
@@ -14885,18 +14852,18 @@ namespace scfa::editor
           );
           (void)mScene.Undo();
           std::string radius;
-          gpg::Logf(
+          scfa::Logf(
             "editor: map info test: undo: no-rush %s",
             ReadScenarioField(mDocument.Scenario(), "norushradius", radius) ? radius.c_str() : "gone"
           );
           (void)mScene.Undo();
-          gpg::Logf(
+          scfa::Logf(
             "editor: map info test: undo: name %s, modified %s",
             mDocument.Facts().name.c_str(),
             mDocument.Modified() ? "yes" : "no"
           );
           (void)mScene.Redo();
-          gpg::Logf("editor: map info test: redo: name %s", mDocument.Facts().name.c_str());
+          scfa::Logf("editor: map info test: redo: name %s", mDocument.Facts().name.c_str());
         }
         if (bool selection = false; mScene.TakeContextMenuAsk(selection)) {
           const EdMapScene::ContextPoint& here = mScene.ContextPointNow();
@@ -14916,7 +14883,7 @@ namespace scfa::editor
           }
           point.unitToPlace = mShell->Tools().UnitType();
           point.propToPlace = mShell->Tools().PropBlueprint();
-          gpg::Logf(
+          scfa::Logf(
             "editor: view menu at %.1f, %.1f (height %.2f)%s%s",
             static_cast<double>(point.x),
             static_cast<double>(point.z),
@@ -14940,7 +14907,7 @@ namespace scfa::editor
             mDocument.SaveDataEdited(std::move(before));
           }
           const bool grouped = !ask.units.empty() && mScene.MoveUnitsToGroup(ask.army, ask.units, {ask.name});
-          gpg::Logf(
+          scfa::Logf(
             "editor: base %s defined at %.1f, %.1f: marker %s, %zu of %s's units into its group%s",
             ask.name.c_str(),
             static_cast<double>(ask.x),
@@ -14988,11 +14955,11 @@ namespace scfa::editor
                 using TriggerFrames = void(__cdecl*)(std::uint32_t);
                 reinterpret_cast<TriggerFrames>(api[22])(3U);
                 mPropThumbnails.Clear();
-                gpg::Logf("editor: RenderDoc capture of 3 frames asked at frame %d", mRdFrames);
+                scfa::Logf("editor: RenderDoc capture of 3 frames asked at frame %d", mRdFrames);
               }
             }
           } else {
-            gpg::Warnf("editor: /rdcapture: not running under RenderDoc");
+            scfa::Warnf("editor: /rdcapture: not running under RenderDoc");
           }
         }
         tools.SetSelectionProperties(mScene.SelectionPropertiesNow());
@@ -15034,7 +15001,7 @@ namespace scfa::editor
               byArmy[static_cast<std::size_t>(army - 1)].push_back(marker);
             }
             mDocument.SetTablesText(WithAdaptiveTables(mDocument.TablesText(), tables));
-            gpg::Logf(
+            scfa::Logf(
               "editor: adaptive: %s spawns with ARMY_%d (tables %s)",
               marker.c_str(),
               army,
@@ -15092,7 +15059,7 @@ namespace scfa::editor
             }
             mDocument.ApplyWater(taken);
             mDocument.WaterEdited(before);
-            gpg::Logf(
+            scfa::Logf(
               "editor: the water's sun takes the lighting sun: %.3f %.3f %.3f",
               static_cast<double>(taken.shader.mSunDirection[0]),
               static_cast<double>(taken.shader.mSunDirection[1]),
@@ -15109,7 +15076,7 @@ namespace scfa::editor
               mWaterDragging = false;
               if (!(mWaterBefore == mDocument.WaterNow())) {
                 mDocument.WaterEdited(mWaterBefore);
-                gpg::Logf(
+                scfa::Logf(
                   "editor: water: %s, level %.2f, deep %.2f, abyss %.2f",
                   water.enabled ? "on" : "off",
                   static_cast<double>(water.elevation),
@@ -15133,7 +15100,7 @@ namespace scfa::editor
               mBodiesDragging = false;
               if (mBodiesBefore.scenario != mDocument.Scenario()) {
                 mDocument.SaveDataEdited(std::move(mBodiesBefore));
-                gpg::Logf("editor: water bodies: %zu", bodies.size());
+                scfa::Logf("editor: water bodies: %zu", bodies.size());
               }
             }
           }
@@ -15141,14 +15108,14 @@ namespace scfa::editor
         if (!mWaterBodyArg.empty() && mScene.Attached()) {
           const WaterBodiesRead asked = ReadWaterBodies("ScenarioInfo = { WaterBodies = { " + mWaterBodyArg + " } }");
           if (asked.bodies.empty()) {
-            gpg::Warnf("editor: /waterbody %s doesn't read", mWaterBodyArg.c_str());
+            scfa::Warnf("editor: /waterbody %s doesn't read", mWaterBodyArg.c_str());
           } else {
             std::vector<WaterBody> bodies = ReadWaterBodies(mDocument.Scenario()).bodies;
             bodies.insert(bodies.end(), asked.bodies.begin(), asked.bodies.end());
             EdDocument::SaveSnapshot before = mDocument.SaveDataNow();
             mDocument.ApplyWaterBodies(bodies);
             mDocument.SaveDataEdited(std::move(before));
-            gpg::Logf("editor: water bodies: %zu (added %s)", bodies.size(), mWaterBodyArg.c_str());
+            scfa::Logf("editor: water bodies: %zu (added %s)", bodies.size(), mWaterBodyArg.c_str());
           }
           mWaterBodyArg.clear();
         }
@@ -15168,7 +15135,7 @@ namespace scfa::editor
               : mode == "outline"                  ? EdTools::WaterPick::Outline
                                                    : EdTools::WaterPick::None;
           }
-          gpg::Logf("editor: /waterpick %s", mWaterPickArg.c_str());
+          scfa::Logf("editor: /waterpick %s", mWaterPickArg.c_str());
           mWaterPickArg.clear();
         }
         if (!mWaterSetArg.empty()) {
@@ -15187,7 +15154,7 @@ namespace scfa::editor
           water.abyss = values[3];
           mDocument.ApplyWater(water);
           mDocument.WaterEdited(before);
-          gpg::Logf(
+          scfa::Logf(
             "editor: water set: %s, level %.2f, deep %.2f, abyss %.2f",
             water.enabled ? "on" : "off",
             static_cast<double>(water.elevation),
@@ -15268,7 +15235,7 @@ namespace scfa::editor
               }
               if (!mReclaimLogged) {
                 mReclaimLogged = true;
-                gpg::Logf("editor: map reclaim: %s", summary);
+                scfa::Logf("editor: map reclaim: %s", summary);
               }
               tools.SetPropReclaim(summary, std::move(rows));
             }
@@ -15316,7 +15283,7 @@ namespace scfa::editor
               &paths
             );
             mShell->SetCheckSettings(settings, unitClass, validators != 0, symmetry != 0, paths != 0);
-            gpg::Logf(
+            scfa::Logf(
               "editor: check settings: base radius %.0f, blocked share %.2f, unit class %d, validators %d, symmetry "
               "%d, "
               "paths %d",
@@ -15338,15 +15305,15 @@ namespace scfa::editor
           if (moho::CFG_GetArgOption("/package", 0, nullptr)) {
             const PackagePlan plan = mDocument.PlanPackage();
             for (const std::string& error : plan.errors) {
-              gpg::Warnf("editor: package error: %s", error.c_str());
+              scfa::Warnf("editor: package error: %s", error.c_str());
             }
             for (const std::string& warning : plan.warnings) {
-              gpg::Logf("editor: package warning: %s", warning.c_str());
+              scfa::Logf("editor: package warning: %s", warning.c_str());
             }
             std::filesystem::path written;
             const auto packaged = mDocument.WritePackage(plan, written);
             const bool ok = packaged.has_value();
-            (ok ? gpg::Logf : gpg::Warnf)("editor: %s", (ok ? *packaged : packaged.error()).c_str());
+            (ok ? scfa::Logf : scfa::Warnf)("editor: %s", (ok ? *packaged : packaged.error()).c_str());
           }
           if (fa::vector<fa::string> layer; moho::CFG_GetArgOption("/pathing", 1, &layer)) {
             mShell->Tools().ShowPathing() = true;
@@ -15554,10 +15521,10 @@ namespace scfa::editor
           if (converted && options.textures) {
             ConvertTextures(shader, report);
             for (const std::string& line : report) {
-              gpg::Logf("editor: convert test: %s", line.c_str());
+              scfa::Logf("editor: convert test: %s", line.c_str());
             }
           }
-          gpg::Logf(
+          scfa::Logf(
             "editor: convert test: %s -> %s %s, masks %016llx -> %016llx",
             shaderBefore.c_str(),
             shader.c_str(),
@@ -15578,7 +15545,7 @@ namespace scfa::editor
               redone = mScene.Redo() && redone;
             }
             const bool forwardAgain = hash() == after && mScene.TerrainShader() == shader;
-            gpg::Logf(
+            scfa::Logf(
               "editor: convert test: undo %s (masks and shader as before: %s), redo %s (as converted: %s)",
               undone ? "done" : "refused",
               backAgain ? "yes" : "no",
@@ -15679,15 +15646,15 @@ namespace scfa::editor
         if (fa::vector<fa::string> value; moho::CFG_GetArgOption("/flattentest", 1, &value) && !value.empty()) {
           float low = 0.0f, high = 0.0f, mean = 0.0f;
           (void)mScene.HeightRange(low, high, mean);
-          gpg::Logf("editor: flatten test: before %.2f .. %.2f, mean %.2f", low, high, mean);
+          scfa::Logf("editor: flatten test: before %.2f .. %.2f, mean %.2f", low, high, mean);
           const auto flattened = mScene.FlattenWhole(static_cast<float>(std::atof(value[0].c_str())));
           (void)mScene.HeightRange(low, high, mean);
-          gpg::Logf(
+          scfa::Logf(
             "editor: flatten test: %s; now %.2f .. %.2f", flattened ? flattened->c_str() : "refused", low, high
           );
           const bool undone = mCommands.Run("edit.undo");
           (void)mScene.HeightRange(low, high, mean);
-          gpg::Logf(
+          scfa::Logf(
             "editor: flatten test: undo %s; now %.2f .. %.2f, mean %.2f", undone ? "ran" : "refused", low, high, mean
           );
         }
@@ -15758,7 +15725,7 @@ namespace scfa::editor
           stamp.words = std::move(image->words);
           tools.SetStamp(std::move(stamp), std::filesystem::path(mStampArg).filename().string());
         } else {
-          gpg::Warnf("editor: /stamp: %s", image.error().c_str());
+          scfa::Warnf("editor: /stamp: %s", image.error().c_str());
         }
         mStampArg.clear();
       }
@@ -15771,7 +15738,7 @@ namespace scfa::editor
           // FAF Studio's five ready-made images, the first time.
           std::string error;
           if (const int shipped = WriteShippedBrushImages(folder / "brushes", error); shipped > 0 || !error.empty()) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: brush library: %d ready-made images written%s%s",
               shipped,
               error.empty() ? "" : ": ",
@@ -15786,7 +15753,7 @@ namespace scfa::editor
           std::string error;
           const int copied = ImportBrushImages({file}, tools.BrushFolder(), error);
           tools.RescanBrushes();
-          gpg::Logf(
+          scfa::Logf(
             "editor: brush library: %d image%s imported%s%s",
             copied,
             copied == 1 ? "" : "s",
@@ -15800,7 +15767,7 @@ namespace scfa::editor
         mStampSourceDone = true;
         if (fa::vector<fa::string> source; moho::CFG_GetArgOption("/stampsource", 1, &source) && !source.empty()) {
           const bool chose = tools.ChooseStampSource(std::atoi(source[0].c_str()));
-          gpg::Logf("editor: stamp source %s: %s", source[0].c_str(), chose ? "chosen" : "not there");
+          scfa::Logf("editor: stamp source %s: %s", source[0].c_str(), chose ? "chosen" : "not there");
         }
         if (fa::vector<fa::string> stroke; moho::CFG_GetArgOption("/stampstroke", 1, &stroke) && !stroke.empty()) {
           float spacing = 0.0f;
@@ -15819,10 +15786,10 @@ namespace scfa::editor
             stamp.width = image->width;
             stamp.height = image->height;
             stamp.words = std::move(image->words);
-            gpg::Logf("editor: stamp image %s (%d x %d)", file.string().c_str(), stamp.width, stamp.height);
+            scfa::Logf("editor: stamp image %s (%d x %d)", file.string().c_str(), stamp.width, stamp.height);
             tools.SetStamp(std::move(stamp), file.filename().string());
           } else {
-            gpg::Warnf("editor: the stamp image didn't load: %s", image.error().c_str());
+            scfa::Warnf("editor: the stamp image didn't load: %s", image.error().c_str());
           }
         }
       }
@@ -15864,7 +15831,7 @@ namespace scfa::editor
           WaterState water = before;
           std::expected<void, std::string> read;
           if (!in || !(read = WaterFromScmwtr(text, water))) {
-            gpg::Warnf("editor: %s: %s", importFile.string().c_str(), in ? read.error().c_str() : "can't read it");
+            scfa::Warnf("editor: %s: %s", importFile.string().c_str(), in ? read.error().c_str() : "can't read it");
           } else {
             // The map keeps its own sea: on or off and its levels, as FAForeverMapEditor's import keeps them.
             water.enabled = before.enabled;
@@ -15873,14 +15840,14 @@ namespace scfa::editor
             water.abyss = before.abyss;
             for (int i = 0; i < 6; ++i) {
               if (water.textures[i] != before.textures[i]) {
-                gpg::Logf(
+                scfa::Logf(
                   "editor: water texture %d: %s (was %s)", i, water.textures[i].c_str(), before.textures[i].c_str()
                 );
               }
             }
             mDocument.ApplyWater(water);
             mDocument.WaterEdited(before);
-            gpg::Logf(
+            scfa::Logf(
               "editor: water settings imported from %s: colour %.3f %.3f %.3f, sun reflection %.2f",
               importFile.string().c_str(),
               static_cast<double>(water.shader.mWaterColor[0]),
@@ -15895,9 +15862,9 @@ namespace scfa::editor
           const std::string text = WaterToScmwtr(mDocument.WaterNow());
           out.write(text.data(), static_cast<std::streamsize>(text.size()));
           if (out) {
-            gpg::Logf("editor: water settings exported to %s", exportFile.string().c_str());
+            scfa::Logf("editor: water settings exported to %s", exportFile.string().c_str());
           } else {
-            gpg::Warnf("editor: can't write %s", exportFile.string().c_str());
+            scfa::Warnf("editor: can't write %s", exportFile.string().c_str());
           }
         }
       }
@@ -15944,7 +15911,7 @@ namespace scfa::editor
         mScene.Attached() && ++mScTestFrames % 60 == 0
       ) {
         using Ask = EdTools::ScAsk;
-        gpg::Logf(
+        scfa::Logf(
           "editor: sc test stage %d: heights %016llx; undo: %s",
           mScTestStage,
           static_cast<unsigned long long>(mScene.HeightsHash()),
@@ -15966,7 +15933,7 @@ namespace scfa::editor
           tools.AskSc(Ask::SlopeApply);
           break;
         case 5:
-          gpg::Logf("editor: sc test: undo %s", mScene.Undo() ? "took the slope limit back" : "had nothing");
+          scfa::Logf("editor: sc test: undo %s", mScene.Undo() ? "took the slope limit back" : "had nothing");
           break;
         case 6:
           mScene.TestRuler(780.0f, 380.0f, 830.0f, 420.0f);
@@ -15984,7 +15951,7 @@ namespace scfa::editor
       ) {
         using Ask = EdTools::ErosionAsk;
         const Ask asks[3] = {Ask::Preview, Ask::Revert, Ask::Apply};
-        gpg::Logf(
+        scfa::Logf(
           "editor: erosion test stage %d: heights %016llx, masks %016llx; undo: %s",
           mErosionTestStage,
           static_cast<unsigned long long>(mScene.HeightsHash()),
@@ -16004,7 +15971,7 @@ namespace scfa::editor
           const std::string preset = std::string(ero[0].c_str()).substr(0, std::string(ero[0].c_str()).find(','));
           mShell->Tools().AskErosion(preset, asks[mErosionTestStage]);
         } else if (mErosionTestStage == 3) {
-          gpg::Logf("editor: erosion test: undo %s", mScene.Undo() ? "took the apply back" : "had nothing");
+          scfa::Logf("editor: erosion test: undo %s", mScene.Undo() ? "took the apply back" : "had nothing");
         }
         ++mErosionTestStage;
       }
@@ -16016,7 +15983,7 @@ namespace scfa::editor
         float x = 0.0f, z = 0.0f, distance = 60.0f;
         (void)std::sscanf(at[0].c_str(), "%f,%f,%f", &x, &z, &distance);
         mScene.TestCameraAt(x, z, distance);
-        gpg::Logf(
+        scfa::Logf(
           "editor: /camat %.1f, %.1f, %.1f",
           static_cast<double>(x),
           static_cast<double>(z),
@@ -16057,9 +16024,9 @@ namespace scfa::editor
             !ReadGameFile(scenario, text) ||
             !std::regex_search(text, path, std::regex(R"(\bmap\s*=\s*['"]([^'"]+\.scmap)['"])"))
           ) {
-            gpg::Warnf("editor: %s names no map file", scenario.c_str());
+            scfa::Warnf("editor: %s names no map file", scenario.c_str());
           } else if (!ReadGameFile(path[1].str(), bytes) || !(lighting = LightingFromScmap(bytes))) {
-            gpg::Warnf(
+            scfa::Warnf(
               "editor: %s: %s",
               path[1].str().c_str(),
               lighting.error().empty() ? "can't read it" : lighting.error().c_str()
@@ -16068,7 +16035,7 @@ namespace scfa::editor
             const LightingState before = mDocument.LightingNow();
             mDocument.ApplyLighting(*lighting);
             mDocument.LightingEdited(before);
-            gpg::Logf(
+            scfa::Logf(
               "editor: lighting from %s: multiplier %.2f, sun colour %.2f %.2f %.2f, fog %.0f to %.0f",
               path[1].str().c_str(),
               static_cast<double>(lighting->multiplier),
@@ -16119,11 +16086,11 @@ namespace scfa::editor
           LightingState lighting = before;
           std::expected<void, std::string> read;
           if (!in || !(read = LightingFromScmlighting(text, lighting))) {
-            gpg::Warnf("editor: %s: %s", importFile.string().c_str(), in ? read.error().c_str() : "can't read it");
+            scfa::Warnf("editor: %s: %s", importFile.string().c_str(), in ? read.error().c_str() : "can't read it");
           } else {
             mDocument.ApplyLighting(lighting);
             mDocument.LightingEdited(before);
-            gpg::Logf(
+            scfa::Logf(
               "editor: lighting imported from %s: multiplier %.2f, sun colour %.2f %.2f %.2f, fog %.0f to %.0f",
               importFile.string().c_str(),
               static_cast<double>(lighting.multiplier),
@@ -16139,7 +16106,7 @@ namespace scfa::editor
           std::ofstream out(exportFile, std::ios::binary | std::ios::trunc);
           const std::string text = LightingToScmlighting(mDocument.LightingNow());
           out.write(text.data(), static_cast<std::streamsize>(text.size()));
-          (out ? gpg::Logf : gpg::Warnf)("editor: lighting exported to %s", exportFile.string().c_str());
+          (out ? scfa::Logf : scfa::Warnf)("editor: lighting exported to %s", exportFile.string().c_str());
         }
       }
       // The Markers tool's marker file, or `/markersimport <file>`, `/markersexport <file>` for test runs.
@@ -16183,7 +16150,7 @@ namespace scfa::editor
           std::ofstream out(exportFile, std::ios::binary | std::ios::trunc);
           out.write(text.data(), static_cast<std::streamsize>(text.size()));
           const std::size_t count = names.empty() ? mDocument.SaveData().Markers().size() : names.size();
-          (out ? gpg::Logf : gpg::Warnf)(
+          (out ? scfa::Logf : scfa::Warnf)(
             "editor: %zu markers (%s) exported to %s",
             count,
             names.empty() ? "all" : "the selected",
@@ -16196,9 +16163,9 @@ namespace scfa::editor
           const auto result = in ? mScene.ImportMarkerFile(text)
                                  : std::expected<MarkerImport, std::string>(std::unexpected("can't read it"));
           if (!result) {
-            gpg::Warnf("editor: %s: %s", importFile.string().c_str(), result.error().c_str());
+            scfa::Warnf("editor: %s: %s", importFile.string().c_str(), result.error().c_str());
           } else {
-            gpg::Logf(
+            scfa::Logf(
               "editor: %zu markers imported from %s (%s to %s), %d path links, %d of a type the editor doesn't place "
               "left out",
               result->names.size(),
@@ -16244,7 +16211,7 @@ namespace scfa::editor
           const std::string text = UnitsToScunits(units);
           std::ofstream out(exportFile, std::ios::binary | std::ios::trunc);
           out.write(text.data(), static_cast<std::streamsize>(text.size()));
-          (out ? gpg::Logf : gpg::Warnf)(
+          (out ? scfa::Logf : scfa::Warnf)(
             "editor: %zu units (%s) exported to %s",
             units.size(),
             mScene.UnitSelectionCount() > 0 ? "the selected" : tools.UnitArmy().c_str(),
@@ -16259,9 +16226,9 @@ namespace scfa::editor
           const auto imported = in ? mScene.ImportUnitFile(text, tools.UnitArmy(), names, moved)
                                    : std::expected<void, std::string>(std::unexpected("can't read it"));
           if (!imported) {
-            gpg::Warnf("editor: %s: %s", importFile.string().c_str(), imported.error().c_str());
+            scfa::Warnf("editor: %s: %s", importFile.string().c_str(), imported.error().c_str());
           } else {
-            gpg::Logf(
+            scfa::Logf(
               "editor: %zu units imported from %s into %s (%s to %s)%s",
               names.size(),
               importFile.string().c_str(),
@@ -16331,11 +16298,11 @@ namespace scfa::editor
             std::ofstream out(file, std::ios::binary | std::ios::trunc);
             out.write(text.data(), static_cast<std::streamsize>(text.size()));
             if (set) {
-              (out ? gpg::Logf : gpg::Warnf)(
+              (out ? scfa::Logf : scfa::Warnf)(
                 "editor: the layer set (%s) exported to %s", mScene.TerrainShader().c_str(), file.string().c_str()
               );
             } else {
-              (out ? gpg::Logf : gpg::Warnf)(
+              (out ? scfa::Logf : scfa::Warnf)(
                 "editor: layer %d (%s) exported to %s",
                 slot,
                 layers[static_cast<std::size_t>(slot)].albedo.c_str(),
@@ -16369,10 +16336,10 @@ namespace scfa::editor
               changes.emplace_back(slot, layer);
             }
             if (!read) {
-              gpg::Warnf("editor: %s: %s", file.string().c_str(), in ? error.c_str() : "can't read it");
+              scfa::Warnf("editor: %s: %s", file.string().c_str(), in ? error.c_str() : "can't read it");
             } else {
               const int changed = mScene.ApplyLayerSettings(shader, changes);
-              gpg::Logf(
+              scfa::Logf(
                 "editor: %s imported from %s: %d change%s (one undo step)",
                 set ? "a layer set" : "a layer",
                 file.string().c_str(),
@@ -16419,7 +16386,7 @@ namespace scfa::editor
           const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
           std::expected<std::vector<PropPaintEntry>, std::string> read = std::unexpected(std::string());
           if (!in || !(read = PaintSetFromProppaintset(text))) {
-            gpg::Warnf("editor: %s: %s", importFile.string().c_str(), in ? read.error().c_str() : "can't read it");
+            scfa::Warnf("editor: %s: %s", importFile.string().c_str(), in ? read.error().c_str() : "can't read it");
           } else {
             std::vector<PropPaintEntry>& entries = *read;
             int unknown = 0;
@@ -16427,7 +16394,7 @@ namespace scfa::editor
               if (const std::string known = tools.PropBlueprintNamed(entry.blueprint); !known.empty()) {
                 entry.blueprint = known;
               } else if (tools.HasPropBlueprints()) {
-                gpg::Warnf(
+                scfa::Warnf(
                   "editor: %s: no prop blueprint %s; Scatter skips it until it is there",
                   importFile.string().c_str(),
                   entry.blueprint.c_str()
@@ -16435,7 +16402,7 @@ namespace scfa::editor
                 ++unknown;
               }
             }
-            gpg::Logf(
+            scfa::Logf(
               "editor: paint list from %s: %zu props (%d unknown)", importFile.string().c_str(), entries.size(), unknown
             );
             tools.SetPaintList(std::move(entries));
@@ -16445,7 +16412,7 @@ namespace scfa::editor
           const std::string text = PaintSetToProppaintset(tools.PaintList());
           std::ofstream out(exportFile, std::ios::binary | std::ios::trunc);
           out.write(text.data(), static_cast<std::streamsize>(text.size()));
-          (out ? gpg::Logf : gpg::Warnf)(
+          (out ? scfa::Logf : scfa::Warnf)(
             "editor: paint list (%zu props) exported to %s", tools.PaintList().size(), exportFile.string().c_str()
           );
         }
@@ -16483,7 +16450,7 @@ namespace scfa::editor
           const std::string text = SkyboxToScmskybox(sky);
           std::ofstream out(exportFile, std::ios::binary | std::ios::trunc);
           out.write(text.data(), static_cast<std::streamsize>(text.size()));
-          (out ? gpg::Logf : gpg::Warnf)(
+          (out ? scfa::Logf : scfa::Warnf)(
             "editor: the sky (%zu planets, cirrus %s) exported to %s",
             sky.planets.size(),
             sky.cirrusTexture.c_str(),
@@ -16496,19 +16463,21 @@ namespace scfa::editor
           SkyboxState sky;
           std::expected<void, std::string> read;
           if (!in || !(read = SkyboxFromScmskybox(text, sky))) {
-            gpg::Warnf("editor: %s: %s", importFile.string().c_str(), in ? read.error().c_str() : "can't read it");
+            scfa::Warnf("editor: %s: %s", importFile.string().c_str(), in ? read.error().c_str() : "can't read it");
           } else {
             // Made for another map: fitted to this one's size.
             const float ratio = RescaleSkybox(
               sky, static_cast<float>(mDocument.Facts().sizeX), static_cast<float>(mDocument.Facts().sizeZ)
             );
             if (ratio != 1.0f) {
-              gpg::Logf("editor: the imported sky fitted to this map: %.2f times its size", static_cast<double>(ratio));
+              scfa::Logf(
+                "editor: the imported sky fitted to this map: %.2f times its size", static_cast<double>(ratio)
+              );
             }
             const SkyboxState before = mDocument.SkyboxNow();
             mDocument.ApplySkybox(sky);
             mDocument.SkyboxEdited(before);
-            gpg::Logf(
+            scfa::Logf(
               "editor: sky imported from %s: dome %.0f, %zu planets, zenith %.2f %.2f %.2f",
               importFile.string().c_str(),
               static_cast<double>(sky.scale),
@@ -16578,8 +16547,8 @@ namespace scfa::editor
               const std::string text = WavesToScmwaves(waves);
               std::ofstream out(path, std::ios::binary | std::ios::trunc);
               out.write(text.data(), static_cast<std::streamsize>(text.size()));
-              (out ? gpg::Logf
-                   : gpg::Warnf)("editor: %zu wave generators exported to %s", waves.size(), path.string().c_str());
+              (out ? scfa::Logf
+                   : scfa::Warnf)("editor: %zu wave generators exported to %s", waves.size(), path.string().c_str());
             }
           } else if (what == EdTools::WaveAsk::Import || what == EdTools::WaveAsk::LoadPatterns) {
             const bool patterns = what == EdTools::WaveAsk::LoadPatterns;
@@ -16605,23 +16574,23 @@ namespace scfa::editor
               const auto read =
                 in ? ParseWavePatterns(text) : std::expected<std::vector<WavePattern>, std::string>(std::unexpect);
               if (!read) {
-                gpg::Warnf("editor: %s: %s", path.string().c_str(), in ? read.error().c_str() : "can't read it");
+                scfa::Warnf("editor: %s: %s", path.string().c_str(), in ? read.error().c_str() : "can't read it");
               } else {
                 tools.AddWavePatterns(*read);
-                gpg::Logf("editor: %zu wave patterns from %s", read->size(), path.string().c_str());
+                scfa::Logf("editor: %zu wave patterns from %s", read->size(), path.string().c_str());
               }
               continue;
             }
             const auto waves =
               in ? WavesFromScmwaves(text) : std::expected<std::vector<WaveRecord>, std::string>(std::unexpect);
             if (!waves) {
-              gpg::Warnf("editor: %s: %s", path.string().c_str(), in ? waves.error().c_str() : "can't read it");
+              scfa::Warnf("editor: %s: %s", path.string().c_str(), in ? waves.error().c_str() : "can't read it");
               continue;
             }
             std::vector<WaveRecord> before = mDocument.WavesNow();
             mDocument.ApplyWaves(*waves);
             mDocument.WavesEdited(std::move(before));
-            gpg::Logf(
+            scfa::Logf(
               "editor: %zu wave generators imported from %s (in place of the map's)",
               waves->size(),
               path.string().c_str()
@@ -16632,13 +16601,13 @@ namespace scfa::editor
               mDocument.ApplyWaves({});
               const std::size_t count = before.size();
               mDocument.WavesEdited(std::move(before));
-              gpg::Logf("editor: %zu wave generators cleared", count);
+              scfa::Logf("editor: %zu wave generators cleared", count);
             }
           } else if (what == EdTools::WaveAsk::AddAlongShore) {
             const moho::CHeightField* const field = mDocument.Map()->mTerrainRes->GetHeightField();
             const WaterState water = mDocument.WaterNow();
             if (field == nullptr || !water.enabled) {
-              gpg::Warnf("editor: waves need a sea");
+              scfa::Warnf("editor: waves need a sea");
               continue;
             }
             const int width = field->width - 1;
@@ -16705,7 +16674,7 @@ namespace scfa::editor
               mDocument.ApplyWaves(after);
               mDocument.WavesEdited(std::move(before));
             }
-            gpg::Logf(
+            scfa::Logf(
               "editor: %zu %s waves added along the shore (%zu places at depth %.2f, %.0f%% of them, spacing %.1f), %d "
               "now",
               picked.size(),
@@ -16724,7 +16693,7 @@ namespace scfa::editor
         std::string lua;
         if (ReadGameFile("/lua/TerrainTypes.lua", lua)) {
           std::vector<TerrainTypeInfo> types = ParseTerrainTypes(lua);
-          gpg::Logf("editor: %zu terrain types from /lua/TerrainTypes.lua", types.size());
+          scfa::Logf("editor: %zu terrain types from /lua/TerrainTypes.lua", types.size());
           tools.SetTerrainTypes(std::move(types));
         }
       }
@@ -16834,7 +16803,7 @@ namespace scfa::editor
       const bool exportAsked = tools.TakeExportRequest();
       if (!mScene.Attached()) {
         if (importAsked || exportAsked) {
-          gpg::Warnf("editor: open a map first; its heights are imported and exported from the view");
+          scfa::Warnf("editor: open a map first; its heights are imported and exported from the view");
         }
         return;
       }
@@ -16851,7 +16820,7 @@ namespace scfa::editor
           tools.SetInteropFile(false, file.string());
           tools.OpenInterop();
           tools.AskInterop(EdTools::InteropAsk::Import);
-          gpg::Logf("editor: heights import of %s through Import / Export", file.string().c_str());
+          scfa::Logf("editor: heights import of %s through Import / Export", file.string().c_str());
         }
       }
       if (exportAsked) {
@@ -16903,7 +16872,7 @@ namespace scfa::editor
           settings.depthKm = parts.size() >= 6 && km(parts[5]) > 0.0f ? km(parts[5]) : settings.widthKm;
           settings.sizeZ = -1;
           if (const std::optional<std::array<int, 4>> area = NewMapPlayable(settings)) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: /newmap: %.1f x %.1f km: terrain %d x %d, playable area %d, %d to %d, %d",
               static_cast<double>(settings.widthKm),
               static_cast<double>(settings.depthKm),
@@ -16918,9 +16887,9 @@ namespace scfa::editor
         }
         mNewMapSpec.clear();
         if (const auto created = mDocument.CreateNew(settings)) {
-          gpg::Logf("editor: %s", created->c_str());
+          scfa::Logf("editor: %s", created->c_str());
         } else {
-          gpg::Warnf("editor: %s", created.error().c_str());
+          scfa::Warnf("editor: %s", created.error().c_str());
         }
       }
       const bool finished = mDocument.Poll();
@@ -16933,7 +16902,7 @@ namespace scfa::editor
           mSampleMapPending = false;
           mSampleBuildDue = true;
         }
-        // The game's file system is always a CVFSImpl (VFS_Create, 0x00467F90).
+        // The game's file system is always a CVFSImpl (VFS_Create).
         if (auto* const vfs = static_cast<moho::CVFSImpl*>(moho::DISK_GetVFS()); vfs != nullptr) {
           // The rules and the sim's Lua built ahead read the mounts on their threads, and the mounts
           // have no lock: a push that moves them under such a reader crashed it (EnumerateFiles).
@@ -16964,7 +16933,7 @@ namespace scfa::editor
           static_cast<std::int32_t>(std::lround(x)), static_cast<std::int32_t>(std::lround(z))
         );
         mScene.EditMarker(marker, "position", Vector3Value(x, y, z));
-        gpg::Logf(
+        scfa::Logf(
           "editor: check fix: %s moved to %.1f, %.1f", marker.c_str(), static_cast<double>(x), static_cast<double>(z)
         );
       }
@@ -17005,9 +16974,9 @@ namespace scfa::editor
                 }
               }
             } catch (const std::exception& error) {
-              gpg::Warnf("editor: effect templates: %s", error.what());
+              scfa::Warnf("editor: effect templates: %s", error.what());
             }
-            gpg::Logf("editor: effect templates: %zu from the module", out.size());
+            scfa::Logf("editor: effect templates: %zu from the module", out.size());
             return out;
           });
           // One pool (FAF Studio's library had its own beside the engine's): the field library's jobs started on the
@@ -17037,7 +17006,7 @@ namespace scfa::editor
         }
         if (field::Grid heights; fields.TakeCommit(heights) && mScene.Attached()) {
           const std::string status = mScene.ApplyGraphBuild(heights, true, TerrainBuildWrites{});
-          gpg::Logf("editor: fields: put on the map: %s", status.c_str());
+          scfa::Logf("editor: fields: put on the map: %s", status.c_str());
           PostStatusMessage("Fields: the result is on the map (one undo step)");
         }
         // Generate into the map (FAF Studio's fieldgen.lua): relief, mask, mix, water kept; Preview or Apply.
@@ -17070,7 +17039,7 @@ namespace scfa::editor
           if (fields.TakeLayerCommit(mask, layer)) {
             std::string message;
             const int changed = mScene.WriteGeneratedMask(mask, layer, MaskWriteMode::Replace, 1.0f, false, message);
-            gpg::Logf("editor: fields: commit to layer %d: %s (%d)", layer, message.c_str(), changed);
+            scfa::Logf("editor: fields: commit to layer %d: %s (%d)", layer, message.c_str(), changed);
             PostStatusMessage("Fields: " + message);
           }
         }
@@ -17087,7 +17056,7 @@ namespace scfa::editor
           }
           const auto status = fields.RunForTest(op, params);
           const bool ok = status.has_value();
-          (ok ? gpg::Logf : gpg::Warnf)("editor: fields test: %s", (ok ? *status : status.error()).c_str());
+          (ok ? scfa::Logf : scfa::Warnf)("editor: fields test: %s", (ok ? *status : status.error()).c_str());
           mFieldsTest.clear();
         }
       }
@@ -17103,11 +17072,11 @@ namespace scfa::editor
         ) {
           shimWritten = true;
           if (const auto shim = EdPlay::WriteCoopShim(mDocument.VaultFolder() / "mods"); shim) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: coop shim written to %s", (mDocument.VaultFolder() / "mods" / "EditorCoopShim").string().c_str()
             );
           } else {
-            gpg::Warnf("editor: coop shim: %s", shim.error().c_str());
+            scfa::Warnf("editor: coop shim: %s", shim.error().c_str());
           }
         }
       }
@@ -17122,16 +17091,16 @@ namespace scfa::editor
             }
           }
           mShell->Generate().AskBuild();
-          gpg::Logf("editor: sample map: the island graph builds the ground");
+          scfa::Logf("editor: sample map: the island graph builds the ground");
         } else {
-          gpg::Warnf("editor: sample map: the island graph isn't there");
+          scfa::Warnf("editor: sample map: the island graph isn't there");
         }
       }
       // The game's marker templates (FAF's /lua/MarkerTemplates.lua, mods' types too), once the files are there.
       if (!mMarkerTemplatesRead && mDocument.GetState() == EdDocument::State::Open) {
         mMarkerTemplatesRead = true;
         if (std::string text; ReadGameFile("/lua/MarkerTemplates.lua", text)) {
-          gpg::Logf("editor: %d marker types from the game's MarkerTemplates.lua", AddMarkerTemplates(text));
+          scfa::Logf("editor: %d marker types from the game's MarkerTemplates.lua", AddMarkerTemplates(text));
         }
       }
       // An asset dragged from the browser and let go over the map: it becomes the tool's, and the tool gets a click
@@ -17150,7 +17119,7 @@ namespace scfa::editor
           const LPARAM point = MAKELPARAM(at.x - gViewRect.left, at.y - gViewRect.top);
           (void)::SendMessageW(gViewWindow, WM_LBUTTONDOWN, MK_LBUTTON, point);
           (void)::SendMessageW(gViewWindow, WM_LBUTTONUP, 0, point);
-          gpg::Logf("editor: %s dropped on the map", drop.entry.name.c_str());
+          scfa::Logf("editor: %s dropped on the map", drop.entry.name.c_str());
         }
       }
       // A terrain graph built on the open map goes with it when it is saved.
@@ -17166,7 +17135,7 @@ namespace scfa::editor
           !file.empty() && std::filesystem::exists(file, ec) && mShell->Generate().OpenFile(file)
         ) {
           mGraphMap = mDocument.Path();
-          gpg::Logf("editor: the map's terrain graph opened in Generate (%s)", file.filename().string().c_str());
+          scfa::Logf("editor: the map's terrain graph opened in Generate (%s)", file.filename().string().c_str());
         }
       }
       if (
@@ -17191,15 +17160,15 @@ namespace scfa::editor
       }
       if (!mSaveAsFolder.empty() && mScene.Attached() && ++mRoundTripFrames == mRoundTripAfter) {
         if (const auto saved = mDocument.SaveAsNewFolder(mSaveAsFolder)) {
-          gpg::Logf("editor: %s", saved->c_str());
+          scfa::Logf("editor: %s", saved->c_str());
         } else {
-          gpg::Warnf("editor: %s", saved.error().c_str());
+          scfa::Warnf("editor: %s", saved.error().c_str());
         }
         mShell->RequestExit();
       }
       if (mRoundTripShown && mScene.Attached() && ++mRoundTripFrames == mRoundTripAfter) {
         const RoundTripResult trip = RoundTripMap(mDocument, mRoundTripFolder);
-        gpg::Logf(
+        scfa::Logf(
           "editor: round trip of the drawn %s: %s%s",
           MapDisplayName(mDocument.Path()).c_str(),
           trip.ok ? "same data, stable" : trip.differences.c_str(),
@@ -17218,7 +17187,7 @@ namespace scfa::editor
             mRoundTripOk += trip.ok ? 1 : 0;
             mRoundTripDiskFiles += trip.hasDiskFile ? 1 : 0;
             mRoundTripSameBytes += trip.sameAsOriginal ? 1 : 0;
-            gpg::Logf(
+            scfa::Logf(
               "editor: round trip %s: %s%s%s",
               MapDisplayName(mDocument.Path()).c_str(),
               trip.ok ? "same data" : trip.differences.c_str(),
@@ -17241,9 +17210,9 @@ namespace scfa::editor
         return;
       }
       mOpenAll = false;
-      gpg::Logf("editor: opened %d of %zu maps fully", mOpenAllOpened, maps.size());
+      scfa::Logf("editor: opened %d of %zu maps fully", mOpenAllOpened, maps.size());
       if (!mRoundTripFolder.empty()) {
-        gpg::Logf(
+        scfa::Logf(
           "editor: round trip: %d of %d maps read back with the same data; %d of the %d with a file of their own "
           "saved to the same bytes",
           mRoundTripOk,
@@ -17253,7 +17222,7 @@ namespace scfa::editor
         );
       }
       for (const std::string& failure : mOpenAllFailed) {
-        gpg::Warnf("editor:   %s", failure.c_str());
+        scfa::Warnf("editor:   %s", failure.c_str());
       }
       mDocument.Close();
       mShell->RequestExit();
@@ -17261,14 +17230,14 @@ namespace scfa::editor
 
     void EditorApp::RenderPanels()
     {
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-      const gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+      const scfa::gal::DeviceContext* const context = device->GetDeviceContext();
       if (context->GetHeadCount() <= static_cast<int>(kPanelHead) || ::IsIconic(HandleOf(mGame.supcomFrame)) != FALSE) {
         return;
       }
       // The panels' head, drawn now and presented with the game's head at the game's next paint
       // (CD3DDevice::Paint presents every head).
-      const gpg::gal::Head& head = context->GetHead(kPanelHead);
+      const scfa::gal::Head& head = context->GetHead(kPanelHead);
       CopyGameView();
       device->ClearTarget(device->GetHeadOutputContext(kPanelHead));
       device->BeginScene();
@@ -17289,16 +17258,16 @@ namespace scfa::editor
       // it).
       mViewImage = 0;
       gViewSurface = nullptr;
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       moho::CD3DDevice* const d3d = moho::D3D_GetDevice();
-      const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+      const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
       if (
         !gComposite || d3d == nullptr || context == nullptr || context->GetHeadCount() < 1 ||
         d3d->GetResources() == nullptr
       ) {
         return;
       }
-      const gpg::gal::Head& game = context->GetHead(0);
+      const scfa::gal::Head& game = context->GetHead(0);
       if (game.mWidth == 0 || game.mHeight == 0) {
         return;
       }
@@ -17318,9 +17287,9 @@ namespace scfa::editor
         mViewCopy = target;
         mViewCopyWidth = game.mWidth;
         mViewCopyHeight = game.mHeight;
-        gpg::Logf("editor: the 3D view composited into the panels (%ux%u)", game.mWidth, game.mHeight);
+        scfa::Logf("editor: the 3D view composited into the panels (%ux%u)", game.mWidth, game.mHeight);
       }
-      const gpg::gal::OutputContext* const output = device->GetHeadOutputContext(0);
+      const scfa::gal::OutputContext* const output = device->GetHeadOutputContext(0);
       if (!mViewCopy || output == nullptr || !output->surface) {
         return;
       }
@@ -17361,9 +17330,9 @@ namespace scfa::editor
     }
 
     void EditorApp::CopyMiniMap(
-      gpg::gal::Device& device,
+      scfa::gal::Device& device,
       moho::CD3DDevice& d3d,
-      const std::shared_ptr<gpg::gal::RenderTarget>& output
+      const std::shared_ptr<scfa::gal::RenderTarget>& output
     )
     {
       EdTools& tools = mShell->Tools();
@@ -17543,21 +17512,21 @@ namespace scfa::editor
 
       // The heads follow: the game's head 0 the viewport, the panels' head the client area. The game's own frame
       // handler sets head 0 to the whole client area when the window is resized; this puts it back.
-      const gpg::gal::DeviceContext* const active = gpg::gal::Device::GetInstance()->GetDeviceContext();
+      const scfa::gal::DeviceContext* const active = scfa::gal::Device::GetInstance()->GetDeviceContext();
       if (active->GetHeadCount() <= static_cast<int>(kPanelHead)) {
         return false;
       }
-      const gpg::gal::Head& gameHead = active->GetHead(0);
-      const gpg::gal::Head& panelHead = active->GetHead(kPanelHead);
+      const scfa::gal::Head& gameHead = active->GetHead(0);
+      const scfa::gal::Head& panelHead = active->GetHead(kPanelHead);
       // The pop-outs' heads follow their windows (a size taken once a drag ends).
-      gpg::gal::DeviceContext popoutSizes(*active);
+      scfa::gal::DeviceContext popoutSizes(*active);
       if (
         popouts::WantHeadSizes(popoutSizes) || gameHead.mWidth != static_cast<std::uint32_t>(width) ||
         gameHead.mHeight != static_cast<std::uint32_t>(height) ||
         panelHead.mWidth != static_cast<std::uint32_t>(clientWidth) ||
         panelHead.mHeight != static_cast<std::uint32_t>(clientHeight)
       ) {
-        gpg::gal::DeviceContext context(popoutSizes);
+        scfa::gal::DeviceContext context(popoutSizes);
         context.GetHead(0).mWidth = static_cast<std::uint32_t>(width);
         context.GetHead(0).mHeight = static_cast<std::uint32_t>(height);
         context.GetHead(kPanelHead).mWidth = static_cast<std::uint32_t>(clientWidth);
@@ -17621,14 +17590,14 @@ namespace scfa::editor
 
   namespace
   {
-    /** `gpg::Die` writes the crash report and ends the process, as the game's WinMain sets it up. */
+    /** `scfa::Die` writes the crash report and ends the process, as the game's WinMain sets it up. */
     void EditorDieHandler(
       const char* const message
     )
     {
-      gpg::diag::CrashReportContext reportContext{};
+      scfa::diag::CrashReportContext reportContext{};
       reportContext.reason = (message != nullptr) ? message : "engine Die()";
-      gpg::diag::HandleFatalPath(reportContext);
+      scfa::diag::HandleFatalPath(reportContext);
     }
 
     /**
@@ -17681,9 +17650,9 @@ namespace scfa::editor
   int RunEditor()
   {
     // What the game's WinMain does around its app, for the same app inside the editor.
-    gpg::SetThreadName(0xFFFFFFFFU, "Main");
-    gpg::diag::InstallCrtDiagnosticHooks({});
-    (void)gpg::SetDieHandler(&EditorDieHandler);
+    scfa::SetThreadName(0xFFFFFFFFU, "Main");
+    scfa::diag::InstallCrtDiagnosticHooks({});
+    (void)scfa::SetDieHandler(&EditorDieHandler);
     const AccessibilityKeys accessibilityKeys;
 
     // Started without arguments (a double click): FAF's game data is found as FAF Studio's start finds it, FAF's
@@ -17736,10 +17705,10 @@ namespace scfa::editor
       EditorApp app;
       moho::WIN_AppExecute(&app);
       exitCode = app.exitValue;
-    } catch (const gpg::gal::Error& galError) {
-      gpg::Die("GAL Exception: file : %s(%d)\nerror: %s", galError.GetFile(), galError.GetLine(), galError.what());
+    } catch (const scfa::gal::Error& galError) {
+      scfa::Die("GAL Exception: file : %s(%d)\nerror: %s", galError.GetFile(), galError.GetLine(), galError.what());
     } catch (const std::exception& error) {
-      gpg::Die("Unhandled exception:\n\n%s", error.what());
+      scfa::Die("Unhandled C++ error:\n\n%s", error.what());
     }
     return exitCode;
   }

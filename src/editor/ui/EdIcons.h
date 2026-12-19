@@ -43,9 +43,8 @@ namespace scfa::editor
   void DrawEdIcon(ImDrawList* draw, EdIcon icon, ImVec2 p, float s, ImU32 color);
 
   /**
-   * A toolbar button with `icon` and, when `label` isn't null, the label after it; returns true when clicked.
-   * A toggle (`toggle`) is lit while `on` (the toolbar's toggle colour) and its icon dimmed while off. The next
-   * button of a joined row goes after `ImGui::SameLine(0.0f, 1.0f)`.
+   * A toolbar button with `icon` and, when `label` isn't null, the label after it; returns true when clicked. A toggle
+   * (`toggle`) is lit while `on` (the toolbar's toggle colour) and its icon dimmed while off.
    */
   bool EdToolButton(
     const char* id,

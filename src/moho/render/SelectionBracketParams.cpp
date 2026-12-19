@@ -44,7 +44,7 @@ namespace
 
 namespace moho
 {
-  // Shipped .data 0x00F57E1C..0x00F57E30; renderselectparams.lua overrides the keys it defines.
+  // renderselectparams.lua overrides the keys it defines.
   float ren_SelectionSizeFudge = 1.85f;
   float ren_SelectionHeightFudge = 0.12f;
   float ren_UnitSelectionScale = 0.75f;
@@ -53,12 +53,8 @@ namespace moho
   float ren_SelectBracketSize = 0.2f;
 
   /**
-   * Address: 0x010BF644 (sSelectionParamsSentinel)
-   *
-   * What it does:
-   * Publishes the process-global selection-params import latch so
-   * `func_DrawSelectionBrackets` (moho/render/SelectionBracketRenderer.cpp)
-   * can read and republish the same object this translation unit owns.
+   * Publishes the process-global selection-params import latch so `func_DrawSelectionBrackets`
+   * (moho/render/SelectionBracketRenderer.cpp) can read and republish the same object this translation unit owns.
    */
   void*& SelectionParamsSentinel() noexcept
   {
@@ -66,9 +62,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007FC4B0 (FUN_007FC4B0, func_LoadLuaSelectionParams)
-   *
-   * What it does:
    * Imports `/lua/renderselectparams.lua`, reads `RenderSelectParams`, and
    * updates optional selection-bracket render tuning globals.
    */

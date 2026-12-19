@@ -1,20 +1,20 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ui/UiPrivate.h"
+#include "moho/ui/UiTransition.h"
 
 #include <unordered_map>
 
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 
 namespace
 {
   /*
-   * FAF instrumentation (SCFA_GPU_PROFILE), not in the binary: time spent in controls'
-   * Frame callbacks, totalled per Lua function prototype and engine control class, so
-   * every closure made by one line of script (one per map marker, say) adds to one entry
-   * named by its source line, and controls whose engine Frame does the work behind an
-   * empty script OnFrame (maui's default) are told apart by class. The 15 costliest are
-   * logged with each profile block.
+   * FAF instrumentation (SCFA_GPU_PROFILE), totalled per Lua function prototype and
+   * engine control class, so every closure made by one line of script (one per map
+   * marker, say) adds to one entry named by its source line, and controls whose engine
+   * Frame does the work behind an empty script OnFrame (maui's default) are told apart
+   * by class. The 15 costliest are logged with each profile block.
    */
   struct OnFrameSite
   {
@@ -63,11 +63,11 @@ namespace
     constexpr std::size_t kLogged = 15U;
     for (std::size_t index = 0; index < sorted.size() && index < kLogged; ++index) {
       const OnFrameSite& site = *sorted[index];
-      gpg::Logf(
+      scfa::Logf(
         "  onframe %-72s %7.2f calls %8.4f ms per frame",
         site.name.c_str(),
         static_cast<double>(site.calls) / frames,
-        gpg::gal::RenderProfiler::TicksToMilliseconds(site.ticks) / frames
+        scfa::gal::RenderProfiler::TicksToMilliseconds(site.ticks) / frames
       );
     }
     for (OnFrameSite* const site : sorted) {
@@ -129,7 +129,7 @@ namespace
     }
     site.name += " " + className;
     if (sites.empty()) {
-      gpg::gal::RenderProfiler::Get().AddReportHook(&LogOnFrameSites);
+      scfa::gal::RenderProfiler::Get().AddReportHook(&LogOnFrameSites);
     }
     return sites.emplace(key, std::move(site)).first->second;
   }
@@ -140,9 +140,9 @@ namespace
   )
   {
     OnFrameSite& site = FindOnFrameSite(control);
-    const std::int64_t start = gpg::gal::RenderProfiler::NowTicks();
+    const std::int64_t start = scfa::gal::RenderProfiler::NowTicks();
     control->Frame(deltaSeconds);
-    site.ticks += gpg::gal::RenderProfiler::NowTicks() - start;
+    site.ticks += scfa::gal::RenderProfiler::NowTicks() - start;
     ++site.calls;
   }
 
@@ -157,10 +157,10 @@ namespace
     LuaPlus::LuaState* state
   )
   {
-    constexpr const char* kExpectedGameObjectError = "Expected a game object. (Did you call with '.' instead of ':'?)";
-    constexpr const char* kDestroyedGameObjectError = "Game object has been destroyed";
+    constexpr const char* kExpectedGameObjectError = "A game object is required. (Did you use '.' where ':' belongs?)";
+    constexpr const char* kDestroyedGameObjectError = "Game object has been discarded";
     constexpr const char* kIncorrectGameObjectTypeError =
-      "Incorrect type of game object.  (Did you call with '.' instead of ':'?)";
+      "Wrong type of game object.  (Did you call it using '.' instead of ':'?)";
 
     moho::CScriptObject** const scriptObjectSlot = moho::SCR_ScriptObjectSlot(object);
     if (!scriptObjectSlot) {
@@ -174,8 +174,8 @@ namespace
       return nullptr;
     }
 
-    const gpg::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<moho::CMauiFrame>());
+    const scfa::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<moho::CMauiFrame>());
     if (!upcast.mObj) {
       luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
       return nullptr;
@@ -185,9 +185,6 @@ namespace
   }
 
   /**
-   * Address: 0x00796E50 (FUN_00796E50, sub_796E50)
-   *
-   * What it does:
    * Assigns one retained frame owner into one weak self-owner lane.
    */
   std::weak_ptr<moho::CMauiFrame>* AssignFrameWeakSelfFromSharedOwner(
@@ -204,12 +201,9 @@ namespace
   }
 } // namespace
 
-gpg::RType* moho::CMauiFrame::sType = nullptr;
+scfa::RType* moho::CMauiFrame::sType = nullptr;
 
 /**
- * Address: 0x00796900 (FUN_00796900, cfunc_CMauiFrameGetTopmostDepth)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiFrameGetTopmostDepthL`.
  */
@@ -221,9 +215,6 @@ int moho::cfunc_CMauiFrameGetTopmostDepth(
 }
 
 /**
- * Address: 0x00796920 (FUN_00796920, func_CMauiFrameGetTopmostDepth_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiFrame:GetTopmostDepth()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiFrameGetTopmostDepth_LuaFuncDef()
@@ -240,9 +231,6 @@ moho::CScrLuaInitForm* moho::func_CMauiFrameGetTopmostDepth_LuaFuncDef()
 }
 
 /**
- * Address: 0x00796980 (FUN_00796980, cfunc_CMauiFrameGetTopmostDepthL)
- *
- * What it does:
  * Reads one `CMauiFrame` and pushes the topmost depth lane.
  */
 int moho::cfunc_CMauiFrameGetTopmostDepthL(
@@ -259,9 +247,6 @@ int moho::cfunc_CMauiFrameGetTopmostDepthL(
 }
 
 /**
- * Address: 0x00796A50 (FUN_00796A50, cfunc_CMauiFrameGetTargetHead)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiFrameGetTargetHeadL`.
  */
@@ -273,9 +258,6 @@ int moho::cfunc_CMauiFrameGetTargetHead(
 }
 
 /**
- * Address: 0x00796A70 (FUN_00796A70, func_CMauiFrameGetTargetHead_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiFrame:GetTargetHead()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiFrameGetTargetHead_LuaFuncDef()
@@ -292,9 +274,6 @@ moho::CScrLuaInitForm* moho::func_CMauiFrameGetTargetHead_LuaFuncDef()
 }
 
 /**
- * Address: 0x00796AD0 (FUN_00796AD0, cfunc_CMauiFrameGetTargetHeadL)
- *
- * What it does:
  * Reads one `CMauiFrame` and pushes integer target-head lane.
  */
 int moho::cfunc_CMauiFrameGetTargetHeadL(
@@ -311,9 +290,6 @@ int moho::cfunc_CMauiFrameGetTargetHeadL(
 }
 
 /**
- * Address: 0x00796B90 (FUN_00796B90, cfunc_CMauiFrameSetTargetHead)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiFrameSetTargetHeadL`.
  */
@@ -325,9 +301,6 @@ int moho::cfunc_CMauiFrameSetTargetHead(
 }
 
 /**
- * Address: 0x00796BB0 (FUN_00796BB0, func_CMauiFrameSetTargetHead_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiFrame:SetTargetHead(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiFrameSetTargetHead_LuaFuncDef()
@@ -344,9 +317,6 @@ moho::CScrLuaInitForm* moho::func_CMauiFrameSetTargetHead_LuaFuncDef()
 }
 
 /**
- * Address: 0x00796C10 (FUN_00796C10, cfunc_CMauiFrameSetTargetHeadL)
- *
- * What it does:
  * Reads one `CMauiFrame` plus numeric target-head lane and stores it into the
  * frame runtime view.
  */
@@ -370,9 +340,6 @@ int moho::cfunc_CMauiFrameSetTargetHeadL(
 }
 
 /**
- * Address: 0x00796790 (FUN_00796790, cfunc_InternalCreateFrame)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateFrameL`.
  */
@@ -384,9 +351,6 @@ int moho::cfunc_InternalCreateFrame(
 }
 
 /**
- * Address: 0x007967B0 (FUN_007967B0, func_InternalCreateFrame_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateFrame(luaobj)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateFrame_LuaFuncDef()
@@ -403,9 +367,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateFrame_LuaFuncDef()
 }
 
 /**
- * Address: 0x00796810 (FUN_00796810, cfunc_InternalCreateFrameL)
- *
- * What it does:
  * Reads `(luaobj)`, constructs one root `CMauiFrame` (no parent), dispatches
  * `DoInit`, and pushes the created control's Lua object.
  */
@@ -416,7 +377,6 @@ int moho::cfunc_InternalCreateFrameL(
   moho::SCR_ExpectExactArgs(state, 1, kInternalCreateFrameHelpText);
 
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
-  // Binary: `operator new(0x134)`, i.e. `sizeof(CMauiFrame)`, then the
   // constructor in place.
   auto* const frame = AllocateZeroedUiObject<CMauiFrame>(0x134u);
   new (frame) CMauiFrame(&luaObject, nullptr);
@@ -426,9 +386,6 @@ int moho::cfunc_InternalCreateFrameL(
 }
 
 /**
- * Address: 0x007870F0 (FUN_007870F0, Moho::CMauiFrame::DoRender)
- *
- * What it does:
  * Walks the rendered-child lane and dispatches `DoRender` for each visible
  * child whose render-pass mask intersects the requested draw mask.
  */
@@ -440,6 +397,11 @@ void moho::CMauiFrame::RenderChildControls(
   if (mInvisible) {
     return;
   }
+
+  // Added in our engine implementation: with transitions running, each control is drawn with its own and its
+  // ancestors' effect, and a subtree whose hide transition runs is drawn though hidden (UiTransition.h).
+  const bool transitions = UI_TransitionsRunning();
+  UiEffectBatch effects(primBatcher);
 
   for (std::uint32_t childIndex = 0;; ++childIndex) {
     CMauiControl* const* const renderedBegin = mRenderedChildren.begin();
@@ -453,7 +415,7 @@ void moho::CMauiFrame::RenderChildControls(
     }
 
     CMauiControl* const childControl = renderedBegin[childIndex];
-    if (childControl == nullptr || childControl->IsHidden()) {
+    if (childControl == nullptr || (childControl->IsHidden() && !(transitions && childControl->mLeaving))) {
       continue;
     }
 
@@ -462,24 +424,16 @@ void moho::CMauiFrame::RenderChildControls(
     }
 
     SCFA_PROFILE_COUNT("ui.rendered", 1);
+    if (transitions && !effects.Use(UI_TransitionEffect(childControl))) {
+      continue; // faded out or scaled to nothing
+    }
     childControl->DoRender(primBatcher, drawMask);
   }
 }
 
 /**
- * Address: 0x00796360 (FUN_00796360, ??0CMauiFrame@Moho@@QAE@ABVLuaObject@LuaPlus@@PAVCMauiControl@1@@Z)
- * Mangled: ??0CMauiFrame@Moho@@QAE@ABVLuaObject@LuaPlus@@PAVCMauiControl@1@@Z
- *
- * LuaPlus::LuaObject* luaObject, CMauiControl* parent
- *
- * IDA signature:
- * Moho::CMauiFrame *__stdcall Moho::CMauiFrame::CMauiFrame(Moho::CMauiFrame *this, LuaPlus::LuaObject *luaObject,
- * Moho::CMauiControl *parent);
- *
- * What it does:
- * Builds one frame control lane, seeds weak-self + deleted-control sentinel
- * fields, creates one frame-owned wx event mapper, and marks this control as
- * requiring one frame update from itself as root owner.
+ * Builds one frame control lane, seeds weak-self + deleted-control sentinel fields, creates one frame-owned wx event
+ * mapper, and marks this control as requiring one frame update from itself as root owner.
  */
 moho::CMauiFrame::CMauiFrame(
   LuaPlus::LuaObject* const luaObject,
@@ -490,10 +444,8 @@ moho::CMauiFrame::CMauiFrame(
 
   // Construct the weak self-reference; do not assign to it. This is fresh
   // memory - CMauiControl's ctor does not touch these bytes - so
-  // weak_ptr::operator= would call weak_release() on whatever `pi_` happened
-  // to hold and write through it. The binary zeroes the two words outright
-  // (`this->mPtr.px = 0; this->mPtr.pn.pi_ = 0` at 0x00796360), which is the
-  // same thing a placement-construct emits.
+  // weak_ptr::operator= would call weak_release() on whatever `pi_` happened to
+  // hold and write through it.
   new (&mSelfWeak) std::weak_ptr<CMauiFrame>{};
 
   auto* const deletedListHead = static_cast<CMauiControlListNode*>(&mDeletedControlList);
@@ -508,13 +460,8 @@ moho::CMauiFrame::CMauiFrame(
 }
 
 /**
- * Address: 0x00796460 (FUN_00796460, ??1CMauiFrame@Moho@@UAE@XZ)
- * Deleting thunk: 0x00796440 (FUN_00796440, Moho::CMauiFrame::dtr)
- *
- * What it does:
- * Purges pending deleted controls, releases one frame-owned wx event mapper,
- * unlinks the deleted-control sentinel, and then tears down base control
- * state.
+ * Purges pending deleted controls, releases one frame-owned wx event mapper, unlinks the deleted-control sentinel, and
+ * then tears down base control state.
  */
 moho::CMauiFrame::~CMauiFrame()
 {
@@ -529,9 +476,6 @@ moho::CMauiFrame::~CMauiFrame()
 }
 
 /**
- * Address: 0x00796510 (FUN_00796510, Moho::CMauiFrame::PurgeDeleted)
- *
- * What it does:
  * Deletes all controls queued in this frame's deleted-control intrusive list
  * and restores the list to empty-sentinel state.
  */
@@ -557,14 +501,11 @@ void moho::CMauiFrame::PurgeDeleted()
 }
 
 /**
- * Address: 0x00796680 (FUN_00796680, Moho::CMauiFrame::GetTopmostDepth)
- *
- * What it does:
  * Scans descendants and returns maximum control depth lane.
  */
 float moho::CMauiFrame::GetTopmostDepth()
 {
-  float topmostDepth = gpg::nInf;
+  float topmostDepth = scfa::nInf;
   for (CMauiControl* controlCursor = DepthFirstSuccessor(this); controlCursor != nullptr;
        controlCursor = controlCursor->DepthFirstSuccessor(this)) {
     const float controlDepth = CScriptLazyVar_float::GetValue(&controlCursor->mDepthLV);
@@ -576,21 +517,15 @@ float moho::CMauiFrame::GetTopmostDepth()
 }
 
 /**
- * Address: 0x00796720 (FUN_00796720, Moho::CMauiFrame::Dump)
- *
- * What it does:
  * Logs base control debug state and this frame's event-handler address.
  */
 void moho::CMauiFrame::Dump()
 {
   CMauiControl::Dump();
-  gpg::Logf("Root Frame, head=%p\n", static_cast<const void*>(mEventHandler));
+  scfa::Logf("Root Frame, head=%p\n", static_cast<const void*>(mEventHandler));
 }
 
 /**
- * Address: 0x00796550 (FUN_00796550, Moho::CMauiFrame::SetBounds)
- *
- * What it does:
  * Resets frame origin to `(0,0)` and stores integer client-size bounds into
  * width/height lazy-var lanes.
  */
@@ -606,18 +541,8 @@ void moho::CMauiFrame::SetBounds(
 }
 
 /**
- * Address: 0x007965A0 (FUN_007965A0, Moho::CMauiFrame::Frame)
- *
- * IDA signature:
- * void __thiscall Moho::CMauiFrame::Frame(Moho::CMauiFrame *this, float deltaSeconds);
- *
- * What it does:
- * Pins this frame as a shared owner by upgrading `mSelfWeak` to a temporary
- * `shared_ptr` so the frame and its subtree survive re-entrant per-control
- * `Frame` callbacks. Walks descendants depth-first; for each visible control
- * whose `mNeedsFrameUpdate` is set, dispatches its virtual `Frame(deltaSeconds)`
- * override. Once the subtree finishes ticking, purges any controls queued for
- * deletion during this cycle (`PurgeDeleted`). Finally drops the pinning lock.
+ * Pins this frame as a shared owner by upgrading `mSelfWeak` to a temporary `shared_ptr` so the frame and its subtree
+ * survive re-entrant per-control `Frame` callbacks.
  */
 void moho::CMauiFrame::Frame(
   const float deltaSeconds
@@ -628,9 +553,8 @@ void moho::CMauiFrame::Frame(
   // cannot tear down the root while they're still iterating.
   std::shared_ptr<CMauiFrame> selfLock(mSelfWeak);
 
-  // FAF instrumentation (SCFA_GPU_PROFILE), not in the binary: the walk's size and
-  // each OnFrame callback's time by the source line that defines it.
-  const bool profiling = gpg::gal::RenderProfiler::Enabled();
+  // FAF instrumentation (SCFA_GPU_PROFILE).
+  const bool profiling = scfa::gal::RenderProfiler::Enabled();
   std::uint32_t visited = 0U;
   std::uint32_t invisible = 0U;
   std::uint32_t ticked = 0U;
@@ -659,13 +583,13 @@ void moho::CMauiFrame::Frame(
   SCFA_PROFILE_COUNT("ui.onframe.calls", ticked);
 
   PurgeDeleted();
+  // Added in our engine implementation (the Android client): an edit box destroyed with the focus took it
+  // without a word to the window, whose keyboard on the screen would stay up.
+  MAUI_UpdateTyping(false);
   // selfLock dtor releases the pin here.
 }
 
 /**
- * Address: 0x007961B0 (FUN_007961B0, Moho::CMauiFrame::Create)
- *
- * What it does:
  * Imports `/lua/maui/frame.lua`, calls `Frame()`, converts the return payload
  * to `CMauiFrame*`, and initializes the frame's weak self-owner lane.
  */
@@ -693,7 +617,7 @@ std::shared_ptr<moho::CMauiFrame> moho::CMauiFrame::Create(
       errorObject.TypeError("string");
       errorText = "<non-string>";
     }
-    gpg::Warnf("Error in CMauiFrame::Create(): %s", errorText);
+    scfa::Warnf("Failure inside CMauiFrame::Create(): %s", errorText);
     lua_settop(rawState, savedTop);
     return outFrame;
   }
@@ -710,9 +634,6 @@ std::shared_ptr<moho::CMauiFrame> moho::CMauiFrame::Create(
 }
 
 /**
- * Address: 0x00796740 (FUN_00796740, Moho::CMauiFrame::DumpControlsUnder)
- *
- * What it does:
  * Walks one frame subtree depth-first, hit-tests each control at `(x, y)`,
  * and calls `Dump()` on every control that matches.
  */
@@ -730,27 +651,21 @@ void moho::CMauiFrame::DumpControlsUnder(
 }
 
 /**
- * Address: 0x00796000 (FUN_00796000, Moho::CMauiFrame::GetClass)
- *
- * What it does:
  * Returns the cached reflection descriptor for `CMauiFrame`, resolved via
  * RTTI on first use.
  */
-gpg::RType* moho::CMauiFrame::GetClass() const
+scfa::RType* moho::CMauiFrame::GetClass() const
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CMauiFrame));
+    sType = scfa::LookupRType(typeid(CMauiFrame));
   }
   return sType;
 }
 
 /**
- * Address: 0x00796020 (FUN_00796020, Moho::CMauiFrame::GetDerivedObjectRef)
- *
- * What it does:
  * Packs `{this, GetClass()}` as a reflection reference handle.
  */
-gpg::RRef moho::CMauiFrame::GetDerivedObjectRef()
+scfa::RRef moho::CMauiFrame::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }

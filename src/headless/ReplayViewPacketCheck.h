@@ -8,9 +8,9 @@
 
 #include "remote/ViewPackets.h"
 
-// Engine addition, server mode (plan WP5.2): headless's `--view-packets <army> <file>`. Every
-// beat it writes one line with a digest per entity lane (creations, unit creations, entity
-// updates, unit updates, deletes, erases) of `army`'s packet:
+// Added in our engine implementation, server mode (plan WP5.2): headless's
+// `--view-packets <army> <file>`. Every beat it writes one line with a digest per entity lane
+// (creations, unit creations, entity updates, unit updates, deletes, erases) of `army`'s packet:
 //
 //   - unfocused (`--focus -1`, as the server runs): the packet rebuilt for `army` from the
 //     change set (remote/ViewPackets.h);

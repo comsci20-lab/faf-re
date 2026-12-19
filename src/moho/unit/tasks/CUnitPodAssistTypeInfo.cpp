@@ -10,65 +10,47 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitPodAssist.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::CUnitPodAssistTypeInfo;
 
-  /**
-   * Address: 0x00BFA200 (FUN_00BFA200, atexit destructor of the CUnitPodAssistTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireTypeInfo()
   {
     static TypeInfo sInstance;
     return sInstance;
   }
 
-  [[nodiscard]] gpg::RRef MakeCUnitPodAssistRef(
+  [[nodiscard]] scfa::RRef MakeCUnitPodAssistRef(
     moho::CUnitPodAssist* const object
   )
   {
-    return gpg::RRef{object, gpg::RTypeOf<moho::CUnitPodAssist>()};
+    return scfa::RRef{object, scfa::RTypeOf<moho::CUnitPodAssist>()};
   }
 } // namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0061D5A0 (FUN_0061D5A0, sub_61D5A0)
-   */
   CUnitPodAssistTypeInfo::CUnitPodAssistTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(moho::CUnitPodAssist), this);
+    scfa::PreRegisterRType(typeid(moho::CUnitPodAssist), this);
   }
 
-  /**
-   * Address: 0x0061D650 (FUN_0061D650, Moho::CUnitPodAssistTypeInfo::dtr)
-   */
   CUnitPodAssistTypeInfo::~CUnitPodAssistTypeInfo() = default;
 
-  /**
-   * Address: 0x0061D640 (FUN_0061D640, Moho::CUnitPodAssistTypeInfo::GetName: `mov eax, ... ; "CUnitPodAssist"`)
-   *
-   * Retail's name, without a namespace, so its saves load; saves from builds that said `moho::CUnitPodAssist` are read
-   * through `REF_CurrentTypeName`.
-   */
   const char* CUnitPodAssistTypeInfo::GetName() const
   {
     return "CUnitPodAssist";
   }
 
-  /**
-   * Address: 0x0061D600 (FUN_0061D600, Moho::CUnitPodAssistTypeInfo::Init)
-   */
   void CUnitPodAssistTypeInfo::Init()
   {
     size_ = sizeof(moho::CUnitPodAssist);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CCommandTask(this);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CUnitPodAssistTypeInfo::NewRef,
       &CUnitPodAssistTypeInfo::CtrRef,
@@ -78,40 +60,28 @@ namespace moho
     Finish();
   }
 
-  /**
-   * Address: 0x0061E6F0 (FUN_0061E6F0, Moho::CUnitPodAssistTypeInfo::AddBase_CCommandTask)
-   */
   void __stdcall CUnitPodAssistTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CCommandTask>(typeInfo);
+    scfa::AddReflectedBase<moho::CCommandTask>(typeInfo);
   }
 
-  /**
-   * Address: 0x0061E5B0 (FUN_0061E5B0, Moho::CUnitPodAssistTypeInfo::NewRef)
-   */
-  gpg::RRef CUnitPodAssistTypeInfo::NewRef()
+  scfa::RRef CUnitPodAssistTypeInfo::NewRef()
   {
     auto* const object = new (std::nothrow) moho::CUnitPodAssist();
     return MakeCUnitPodAssistRef(object);
   }
 
-  /**
-   * Address: 0x0061E660 (FUN_0061E660, Moho::CUnitPodAssistTypeInfo::CtrRef)
-   */
-  gpg::RRef CUnitPodAssistTypeInfo::CtrRef(
+  scfa::RRef CUnitPodAssistTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const object = gpg::ConstructInStorage<moho::CUnitPodAssist>(objectStorage);
+    auto* const object = scfa::ConstructInStorage<moho::CUnitPodAssist>(objectStorage);
 
     return MakeCUnitPodAssistRef(object);
   }
 
-  /**
-   * Address: 0x0061E640 (FUN_0061E640, Moho::CUnitPodAssistTypeInfo::Delete)
-   */
   void CUnitPodAssistTypeInfo::Delete(
     void* const objectStorage
   )
@@ -119,9 +89,6 @@ namespace moho
     delete static_cast<moho::CUnitPodAssist*>(objectStorage);
   }
 
-  /**
-   * Address: 0x0061E6E0 (FUN_0061E6E0, Moho::CUnitPodAssistTypeInfo::Destruct)
-   */
   void CUnitPodAssistTypeInfo::Destruct(
     void* const objectStorage
   )
@@ -134,9 +101,6 @@ namespace moho
     std::destroy_at(object);
   }
 
-  /**
-   * Address: 0x00BD1570 (FUN_00BD1570, sub_BD1570)
-   */
   void register_CUnitPodAssistTypeInfo()
   {
     (void)AcquireTypeInfo();
@@ -144,8 +108,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUnitPodAssistTypeInfo_77e443,
   moho::register_CUnitPodAssistTypeInfo
 )

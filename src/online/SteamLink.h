@@ -3,9 +3,9 @@
 #pragma once
 
 /**
- * Engine addition (issue #560): the game known to the Steam client running on the same computer, as Supreme Commander:
- * Forged Alliance (Steam app 9420). Steam then shows the player "In-Game", counts the time played, and its overlay
- * (Shift+Tab) draws over the game.
+ * Added in our engine implementation (issue #560): the game known to the Steam client running on the same computer, as
+ * Supreme Commander: Forged Alliance (Steam app 9420). Steam then shows the player "In-Game", counts the time played,
+ * and its overlay (Shift+Tab) draws over the game.
  *
  * No Steamworks library ships with the engine. It loads what the installed Steam client itself gives games: its
  * steamclient library, through the versioned ISteamClient interface (CreateInterface "SteamClient020"), and on Windows
@@ -42,8 +42,7 @@ namespace scfa::online
 
   /**
    * The Steam client running on this computer, from what it leaves for games: on Windows the registry
-   * (HKCU\Software\Valve\Steam\ActiveProcess, else the install's InstallPath and SteamPID), on Linux ~/.steam
-   * (steam.pid, sdk64 or sdk32), on macOS its application folder. Nothing when no Steam runs or its files are missing.
+   * (HKCU\Software\Valve\Steam\ActiveProcess, else the install's InstallPath and SteamPID).
    */
   [[nodiscard]] std::optional<SteamClientFiles> FindRunningSteam();
 

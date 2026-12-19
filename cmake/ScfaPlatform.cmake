@@ -1,6 +1,6 @@
-# Engine addition: the platform and processor a build targets, as CMake variables named like the
-# C macros of src/platform/PlatformDefines.h, each ON or OFF. CMake files test these, never
-# WIN32, UNIX, APPLE, CMAKE_SYSTEM_NAME or CMAKE_SYSTEM_PROCESSOR, which this file alone reads.
+# Added in our engine implementation: the platform and processor a build targets, as CMake variables
+# named like the C macros of src/platform/PlatformDefines.h, each ON or OFF. CMake files test these,
+# never WIN32, UNIX, APPLE, CMAKE_SYSTEM_NAME or CMAKE_SYSTEM_PROCESSOR, which this file alone reads.
 #
 #   SCFA_PLATFORM_WINDOWS  SCFA_PLATFORM_LINUX  SCFA_PLATFORM_MACOS  SCFA_PLATFORM_POSIX
 #   SCFA_PLATFORM_ANDROID  (Android, which is Linux to the others, as to the C macros)

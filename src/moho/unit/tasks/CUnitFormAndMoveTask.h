@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/EFormationdStatusTypeInfo.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/misc/Listener.h"
@@ -20,7 +20,7 @@ namespace moho
   class IAiCommandDispatchImpl;
 
   /**
-   * Recovered form-and-move command task.
+   * form-and-move command task.
    */
   class CUnitFormAndMoveTask :
     public CCommandTask,
@@ -31,40 +31,28 @@ namespace moho
   public:
     SCFA_TYPE_POOLED(
       CUnitFormAndMoveTask
-    ) // engine addition (sim_TypePools): its own dense pool
+    ) // Added in our engine implementation (sim_TypePools): its own dense pool
 
-    static gpg::RType* sType;
+    static scfa::RType* sType;
 
     /**
-     * Address: 0x006191F0 (FUN_006191F0, ctor helper lane)
-     *
-     * What it does:
      * Initializes one detached form-move task with self-linked listener lanes.
      */
     CUnitFormAndMoveTask();
 
     /**
-     * Address: 0x00619250 (FUN_00619250, ??0CUnitFormAndMoveTask@Moho@@QAE@@Z)
-     *
-     * What it does:
      * Initializes one form-move task from dispatch/formation context, seeds
      * the current formation-adjusted navigator goal, and links listener lanes.
      */
     CUnitFormAndMoveTask(CCommandTask* dispatchTask, CAiFormationInstance* formation);
 
     /**
-     * Address: 0x006194E0 (FUN_006194E0, ??1CUnitFormAndMoveTask@Moho@@QAE@@Z)
-     *
-     * What it does:
      * Unlinks all listener lanes, aborts navigator movement, clears unit
      * form-move state bit, and tears down command-task ownership.
      */
     ~CUnitFormAndMoveTask() override;
 
     /**
-     * Address: 0x00619A90 (FUN_00619A90, ??2CUnitFormAndMoveTask@Moho@@QAE@@Z)
-     *
-     * What it does:
      * Allocates one form-move task when formation and dispatch navigator lanes
      * are valid, then forwards into constructor logic.
      */
@@ -72,60 +60,36 @@ namespace moho
     Create(CAiFormationInstance* formation, IAiCommandDispatchImpl* dispatchTask);
 
     /**
-     * Address: 0x00619650 (FUN_00619650, Moho::CUnitFormAndMoveTask::TaskTick)
-     *
-     * What it does:
      * Returns active-task status when formation lane is valid and the unit has
      * not yet consumed cached formation-speed data.
      */
     int Execute() override;
 
     /**
-     * Address: 0x0061A9C0 (FUN_0061A9C0)
-     *
-     * What it does:
      * Deserializes base command-task state, weak formation pointer lane, and
      * the formation-arrival flag.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * Address: 0x0061AA30 (FUN_0061AA30)
-     *
-     * What it does:
      * Serializes base command-task state, weak formation pointer lane, and the
      * formation-arrival flag.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
     /**
-     * Address: 0x00619680 (FUN_00619680, Moho::CUnitFormAndMoveTask::OnEvent)
-     * Primary vtable: `Listener<EAiNavigatorEvent>` secondary slot 0
-     * (`??_7CUnitFormAndMoveTask@Moho@@6B?$Listener@W4EAiNavigatorEvent@Moho@@@Moho@@@`).
-     *
-     * What it does:
      * Applies navigator event state transitions and resumes owner thread
      * processing.
      */
     void OnEvent(EAiNavigatorEvent event) override;
 
     /**
-     * Address: 0x00619770 (FUN_00619770, Moho::CUnitFormAndMoveTask::OnEvent)
-     * Primary vtable: `Listener<EFormationdStatus>` secondary slot 0
-     * (`??_7CUnitFormAndMoveTask@Moho@@6B?$Listener@W4EFormationdStatus@Moho@@@Moho@@@`).
-     *
-     * What it does:
      * Handles formation status transitions by refreshing current formation goal
      * or marking form-move completion when the unit reaches valid formation lane.
      */
     void OnEvent(EFormationdStatus event) override;
 
     /**
-     * Address: 0x006196F0 (FUN_006196F0, Moho::CUnitFormAndMoveTask::OnEvent)
-     * Primary vtable: `Listener<ECommandEvent>` secondary slot 0
-     * (`??_7CUnitFormAndMoveTask@Moho@@6B?$Listener@W4ECommandEvent@Moho@@@Moho@@@`).
-     *
-     * What it does:
      * Re-applies current formation-adjusted navigator goal when command
      * dispatch payload changes.
      */
@@ -136,24 +100,12 @@ namespace moho
     void ResumeOwnerThreadNow();
 
   public:
-    CAiFormationInstance* mFormation;        // 0x60
-    std::uint8_t mFormationArrivalSatisfied; // 0x64
-    std::uint8_t mPad0065_0068[3];           // 0x65
+    CAiFormationInstance* mFormation;
+    std::uint8_t mFormationArrivalSatisfied;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(CUnitFormAndMoveTask) == 0x68, "CUnitFormAndMoveTask size must be 0x68");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitFormAndMoveTask, mFormation) == 0x60,
-    "CUnitFormAndMoveTask::mFormation offset must be 0x60"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitFormAndMoveTask, mFormationArrivalSatisfied) == 0x64,
-    "CUnitFormAndMoveTask::mFormationArrivalSatisfied offset must be 0x64"
-  );
-
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
 
-} // namespace gpg
+} // namespace scfa

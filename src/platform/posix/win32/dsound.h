@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (dedicated-server plan WPL.5): <dsound.h> for the Linux build. What the shared
-// code uses from it is declared in platform/posix/win32/Windows.h.
+// Added in our engine implementation (dedicated-server plan WPL.5): <dsound.h> for the Linux
+// build. What the shared code uses from it is declared in platform/posix/win32/Windows.h.
 
 #include <Windows.h>
 

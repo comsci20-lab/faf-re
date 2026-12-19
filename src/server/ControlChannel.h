@@ -9,8 +9,9 @@
 #include <string_view>
 #include <vector>
 
-// Engine addition, dedicated server (plan WP17.2, design research/WP17.2-control-api.md): the control API's channel,
-// without sockets. The control service (and only it) connects over TCP; both sides hold one 32-byte control key.
+// Added in our engine implementation, dedicated server (plan WP17.2, design research/WP17.2-control-api.md): the
+// control API's channel, without sockets. The control service (and only it) connects over TCP; both sides hold one
+// 32-byte control key.
 //
 // Handshake, each side the same: send a 24-byte random nonce; with the peer's, send a 32-byte proof,
 // BLAKE2b-keyed(key, label | server nonce | service nonce), the label "faf-control server" or "faf-control service"

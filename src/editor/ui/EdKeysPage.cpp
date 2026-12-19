@@ -11,7 +11,7 @@
 #include "editor/ui/EdCommands.h"
 #include "editor/ui/EdThemeColors.h"
 #include "editor/ui/EdUiScale.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 
 namespace scfa::editor
@@ -161,7 +161,7 @@ namespace scfa::editor
         } else {
           const std::string keys = WithKeySlot(command->keys, s.slot, chord == "Backspace" ? "" : chord);
           if (keys != command->keys) {
-            gpg::Logf(
+            scfa::Logf(
               "editor: keys: %s %s -> %s",
               s.id.c_str(),
               command->keys.empty() ? "(none)" : command->keys.c_str(),
@@ -190,7 +190,7 @@ namespace scfa::editor
           changed = true;
         }
       }
-      gpg::Logf("editor: keys: every command's keys reset");
+      scfa::Logf("editor: keys: every command's keys reset");
     }
     ImGui::SameLine();
     if (clashes.empty()) {
@@ -308,7 +308,7 @@ namespace scfa::editor
         ImGui::PushID(other->id.c_str());
         ImGui::PushID(chord.c_str());
         if (ImGui::SmallButton("Take it from there")) {
-          gpg::Logf("editor: keys: %s taken from %s for %s", chord.c_str(), other->id.c_str(), command.id.c_str());
+          scfa::Logf("editor: keys: %s taken from %s for %s", chord.c_str(), other->id.c_str(), command.id.c_str());
           TakeChord(commands, other->id, chord);
           changed = true;
         }
@@ -346,7 +346,7 @@ namespace scfa::editor
         }
       }
       if (!(chord == before)) {
-        gpg::Logf(
+        scfa::Logf(
           "editor: keys: %s %s -> %s",
           CameraGestureId(gesture),
           MouseChordText(before).empty() ? "(none)" : MouseChordText(before).c_str(),

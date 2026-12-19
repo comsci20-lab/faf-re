@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: scripted input for test runs (`/testinput <file>`, platform/sdl/TestInput.h).
+// Added in our engine implementation: scripted input for test runs (`/testinput <file>`,
+// platform/sdl/TestInput.h).
 //
 // One step per line; `#` starts a comment. Steps run in order, each logged as "TESTINPUT <n>: <line>".
 //
@@ -59,7 +60,7 @@
 #include <SDL3/SDL.h>
 #include <ranges>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "platform/sdl/WindowSdlPlatform.h"
 
 // SDL's internal input entry points (src/events/SDL_mouse_c.h, SDL_keyboard_c.h): SDL is linked
@@ -332,7 +333,7 @@ namespace
     if (words.size() > 1 && !words[1].empty() && words[1][0] == '@') {
       SDL_Window* const window = FindWindow(words[1].substr(1));
       if (window == nullptr) {
-        gpg::Warnf("TESTINPUT %s: no window '%s'", words[0].c_str(), words[1].c_str());
+        scfa::Warnf("TESTINPUT %s: no window '%s'", words[0].c_str(), words[1].c_str());
       }
       words.erase(words.begin() + 1);
       return window;
@@ -346,14 +347,14 @@ namespace
   {
     SDL_Window* const window = TargetWindow(words);
     if (words.size() < 2) {
-      gpg::Warnf("TESTINPUT key: no key");
+      scfa::Warnf("TESTINPUT key: no key");
       return;
     }
     const int virtualKey = VirtualKeyOfWord(words[1]);
     unsigned int keycode = 0;
     int scancode = 0;
     if (!platform::window::sdl::KeyOfVirtualKey(virtualKey, keycode, scancode)) {
-      gpg::Warnf("TESTINPUT key: no key gives virtual key 0x%X", virtualKey);
+      scfa::Warnf("TESTINPUT key: no key gives virtual key 0x%X", virtualKey);
       return;
     }
     struct Modifier
@@ -427,7 +428,7 @@ namespace
     const std::string& verb = words[0];
     SDL_Window* const window = words.size() > 1 ? FindWindow(words[1]) : nullptr;
     if (window == nullptr) {
-      gpg::Warnf("TESTINPUT %s: no window '%s'", verb.c_str(), words.size() > 1 ? words[1].c_str() : "");
+      scfa::Warnf("TESTINPUT %s: no window '%s'", verb.c_str(), words.size() > 1 ? words[1].c_str() : "");
       return;
     }
     const auto number = [&words](const std::size_t index, const float fallback) {
@@ -493,7 +494,7 @@ namespace
     float stateX = 0.0f;
     float stateY = 0.0f;
     const SDL_MouseButtonFlags buttons = SDL_GetMouseState(&stateX, &stateY);
-    gpg::Logf(
+    scfa::Logf(
       "TESTINPUT mouse: window %u, mouse focus %u, keyboard focus %u, SDL state %.0f %.0f buttons 0x%x",
       SDL_GetWindowID(window),
       SDL_GetMouseFocus() != nullptr ? SDL_GetWindowID(SDL_GetMouseFocus()) : 0u,
@@ -521,7 +522,7 @@ namespace
       const auto index = static_cast<std::size_t>(fraction * static_cast<double>(sorted.size() - 1));
       return sorted[index];
     };
-    gpg::Logf(
+    scfa::Logf(
       "TESTINPUT frames %s: n=%zu avg=%.3f p50=%.3f p95=%.3f p99=%.3f max=%.3f ms",
       script.framesLabel.c_str(),
       sorted.size(),
@@ -589,7 +590,7 @@ namespace
       (void)SDL_SetClipboardText(Rest(line).c_str());
     } else if (verb == "getclip") {
       char* const text = SDL_GetClipboardText();
-      gpg::Logf("TESTINPUT clip: %s", text != nullptr ? text : "");
+      scfa::Logf("TESTINPUT clip: %s", text != nullptr ? text : "");
       SDL_free(text);
     } else if (verb == "pick") {
       const std::string answer = Rest(line);
@@ -607,9 +608,9 @@ namespace
       event.window.windowID = window != nullptr ? SDL_GetWindowID(window) : 0;
       (void)SDL_PushEvent(&event);
     } else if (verb == "log") {
-      gpg::Logf("TESTINPUT note: %s", Rest(line).c_str());
+      scfa::Logf("TESTINPUT note: %s", Rest(line).c_str());
     } else {
-      gpg::Warnf("TESTINPUT: unknown step '%s'", verb.c_str());
+      scfa::Warnf("TESTINPUT: unknown step '%s'", verb.c_str());
     }
     return true;
   }
@@ -624,7 +625,7 @@ namespace platform::window::test
   {
     std::ifstream file(utf8Path, std::ios::binary);
     if (!file) {
-      gpg::Warnf("TESTINPUT: can't read %s", utf8Path);
+      scfa::Warnf("TESTINPUT: can't read %s", utf8Path);
       return false;
     }
     Script& script = TheScript();
@@ -641,7 +642,7 @@ namespace platform::window::test
     }
     script.runCommand = runCommand;
     script.active = true;
-    gpg::Logf("TESTINPUT: %zu steps from %s", script.lines.size(), utf8Path);
+    scfa::Logf("TESTINPUT: %zu steps from %s", script.lines.size(), utf8Path);
     return true;
   }
 
@@ -679,7 +680,7 @@ namespace platform::window::test
         if (script.waitSeen) {
           script.waitText.clear();
         } else if (now >= script.waitDeadlineMs) {
-          gpg::Warnf("TESTINPUT timeout waiting for '%s'", script.waitText.c_str());
+          scfa::Warnf("TESTINPUT timeout waiting for '%s'", script.waitText.c_str());
           script.waitText.clear();
         } else {
           return;
@@ -692,7 +693,7 @@ namespace platform::window::test
     while (script.next < script.lines.size()) {
       const std::string line = script.lines[script.next];
       ++script.next;
-      gpg::Logf("TESTINPUT %zu: %s", script.next, line.c_str());
+      scfa::Logf("TESTINPUT %zu: %s", script.next, line.c_str());
       if (!RunStep(script, line)) {
         return;
       }
@@ -714,7 +715,7 @@ namespace platform::window::test
         script.clipboardSaved = false;
       }
       RunRelease();
-      gpg::Logf("TESTINPUT: done");
+      scfa::Logf("TESTINPUT: done");
       script.active = false;
     }
   }

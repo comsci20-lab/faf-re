@@ -1,12 +1,9 @@
 # Code generation every object linked into the engine is built with: the
-# engine itself and each static library under cmake/deps (Wild Magic's math is
-# used by the simulation; zlib and the image codecs get the same rules so no
-# object differs by accident).
+# engine itself and each static library under cmake/deps (zlib and the image
+# codecs get the same rules so no object differs by accident).
 #
-# The simulation must compute bit for bit what the 2007 engine computed (replays
-# carry every player's per-beat checksum; any difference is a desync). The MSVC
-# build gets there with /fp:precise, /arch:SSE2 on x86 and the x87 helpers in
-# src/legacy/math. clang has to be held to the same code:
+# The MSVC build gets there with /fp:precise, /arch:SSE2 on x86 and the x87
+# helpers in src/legacy/math. clang has to be held to the same code:
 #
 #  - /fp:precise without contraction. clang's precise model contracts a*b+c
 #    into FMA where the target has it; MSVC's /fp:precise never does. No
@@ -42,10 +39,10 @@ set(_scfa_libm_calls
   acos asin atan atan2 cos cosh sin sinh tan tanh
   exp exp2 expm1 log log10 log1p log2 logb pow cbrt hypot erf erfc tgamma lgamma)
 
-# Engine addition (dedicated-server plan WPL.2): the same rules for the Linux
-# and macOS builds (clang with the GNU driver, cmake/toolchains/linux-clang-x64.cmake
-# and macos-clang-arm64.cmake), spelled for that driver, plus what the GNU
-# driver defaults differently from clang-cl:
+# Added in our engine implementation (dedicated-server plan WPL.2): the same rules for
+# the Linux and macOS builds (clang with the GNU driver,
+# cmake/toolchains/linux-clang-x64.cmake and macos-clang-arm64.cmake), spelled for
+# that driver, plus what the GNU driver defaults differently from clang-cl:
 #
 #  - -fmath-errno: libc++ spells the float overloads std::sin(float),
 #    std::pow(float, float), ... as __builtin_sinf, __builtin_powf, which

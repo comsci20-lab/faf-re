@@ -8,14 +8,14 @@
 #include <string>
 #include <utility>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SimDriver.h"
 #include "lua/LuaObject.h"
 #include "moho/net/CMessage.h"
 
-// Engine addition, server mode: see RemoteSimDriver.h.
+// Added in our engine implementation, server mode: see RemoteSimDriver.h.
 
 namespace scfa::remote::client
 {
@@ -37,7 +37,7 @@ namespace scfa::remote::client
     if (!mIntake.HaveCookie()) {
       ++mCommandsDropped; // the decoder refused it: the lockstep path would have sent it
       if (mCommandsDropped <= 10u) {
-        gpg::Logf(
+        scfa::Logf(
           "loopback: a command did not survive the round trip to the server (%llu so far)",
           static_cast<unsigned long long>(mCommandsDropped)
         );
@@ -66,7 +66,7 @@ namespace scfa::remote::client
     , mMarshaller(&mClientManager)
     , mOptions(options)
   {
-    gpg::Logf(
+    scfa::Logf(
       "loopback: remote driver on, %u blueprints, content hash %016llx, dead reckoning %s (%u steps, turns %u)",
       mLink.Tables().blueprints.Size(),
       static_cast<unsigned long long>(mLink.Tables().Hash()),
@@ -75,7 +75,7 @@ namespace scfa::remote::client
       options.orientationTolerance
     );
     if (!mLink.Refusal().empty()) {
-      gpg::Logf(
+      scfa::Logf(
         "loopback: the client refused the server's hello (%s); the session runs on the sim's packets",
         mLink.Refusal().c_str()
       );
@@ -93,11 +93,11 @@ namespace scfa::remote::client
   {
     const std::string summary = mLink.Summary(when);
     const std::size_t split = summary.find('\n');
-    gpg::Logf("%s", summary.substr(0, split).c_str());
+    scfa::Logf("%s", summary.substr(0, split).c_str());
     if (split != std::string::npos) {
-      gpg::Logf("%s", summary.substr(split + 1).c_str());
+      scfa::Logf("%s", summary.substr(split + 1).c_str());
     }
-    gpg::Logf(
+    scfa::Logf(
       "loopback %s commands: %llu sent through CMarshaller and CDecoder, %llu dropped, %llu unexpected messages; "
       "army requests %llu (refused %llu), cameras %llu of %llu sent",
       when,
@@ -202,7 +202,7 @@ namespace scfa::remote::client
     ++mArmyRequests;
     if (mOptions.lockedArmy != SLoopbackOptions::kNoArmyLock && armyIndex != mOptions.lockedArmy) {
       ++mArmyRefusals;
-      gpg::Logf(
+      scfa::Logf(
         "loopback: the server refused the view of army %d (the view is army %d)", armyIndex, mOptions.lockedArmy
       );
       return;
@@ -309,7 +309,7 @@ namespace scfa::remote::client
 
   moho::CmdId CRemoteSimDriver::CreateProp(
     const char* const id,
-    const Wm3::Vec3f& loc
+    const moho::math::Vector3f& loc
   )
   {
     return SendCommand([&] {
@@ -338,8 +338,8 @@ namespace scfa::remote::client
 
   moho::CmdId CRemoteSimDriver::ProcessInfoPair(
     const moho::EntId entityId,
-    const gpg::StrArg key,
-    const gpg::StrArg val
+    const scfa::StrArg key,
+    const scfa::StrArg val
   )
   {
     return SendCommand([&] {
@@ -411,8 +411,8 @@ namespace scfa::remote::client
 
   moho::CmdId CRemoteSimDriver::SetCommandCells(
     const moho::CmdId id,
-    const gpg::core::FastVector<moho::SOCellPos>& cells,
-    const Wm3::Vector3<float>& target
+    const scfa::core::FastVector<moho::SOCellPos>& cells,
+    const moho::math::Vector3<float>& target
   )
   {
     return SendCommand([&] {
@@ -453,7 +453,7 @@ namespace scfa::remote::client
 
   moho::CmdId CRemoteSimDriver::ExecuteDebugCommand(
     const char* const command,
-    const Wm3::Vector3<float>& worldPos,
+    const moho::math::Vector3<float>& worldPos,
     const uint32_t focusArmy,
     const moho::BVSet<moho::EntId, moho::EntIdUniverse>& entities
   )
@@ -494,7 +494,7 @@ namespace scfa::remote::client
   moho::ISTIDriver* WrapForLoopback(
     moho::ISTIDriver* const driver,
     moho::RRuleGameRules& rules,
-    const Wm3::AxisAlignedBox3f& mapBounds,
+    const moho::math::AxisAlignedBox3f& mapBounds,
     const bool multiplayer
   )
   {
@@ -502,7 +502,7 @@ namespace scfa::remote::client
       return driver;
     }
     if (multiplayer) {
-      gpg::Logf("loopback: refused, a multiplayer session runs the lockstep driver unchanged");
+      scfa::Logf("loopback: refused, a multiplayer session runs the lockstep driver unchanged");
       return driver;
     }
     SLoopbackOptions options;

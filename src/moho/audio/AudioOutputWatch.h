@@ -57,8 +57,8 @@ namespace moho
   [[nodiscard]] bool SND_OutputRecovering();
 
   /**
-   * Engine addition, not in the shipped binary: counts changes of Windows' default sound output
-   * (the default render endpoint for games and media changed, or the one in use was disabled or
+   * Added in our engine implementation: counts changes of Windows' default sound output (the
+   * default render endpoint for games and media changed, or the one in use was disabled or
    * removed), so `SND_RecoverOutput` can rebuild XACT on the new output. XACT 2 keeps playing
    * on the device it opened at startup; the original game kept doing that until it was
    * restarted, and went silent when that device was unplugged.

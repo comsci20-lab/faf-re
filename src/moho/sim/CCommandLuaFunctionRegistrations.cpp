@@ -14,9 +14,9 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/algorithms/Sort.h"
 #include "legacy/containers/Set.h"
 #include "lua/LuaTableIterator.h"
@@ -30,7 +30,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/console/CConFunc.h"
 #include "moho/sim/SOCellPos.h"
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "moho/entity/EntityCategoryReflection.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -53,9 +53,9 @@
 #include "moho/misc/StatItem.h"
 #include "moho/misc/WeakObject.h"
 #include "moho/sim/COGrid.h"
-#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
+#include "moho/math/AxisAlignedBounds.h"
 #include "moho/collision/CColPrimitiveBox3f.h"
-#include "Wm3Box3.h"
+#include "moho/math/Box3.h"
 
 namespace moho
 {
@@ -75,10 +75,10 @@ namespace moho
 
 namespace
 {
-  constexpr const char* kInvalidUnitSetError = "Invalid unit set in %s; expected a table but got a %s";
-  constexpr const char* kExpectedGameObjectError = "Expected a game object. (Did you call with '.' instead of ':'?)";
+  constexpr const char* kInvalidUnitSetError = "Invalid unit set in %s; wanted a table but found a %s";
+  constexpr const char* kExpectedGameObjectError = "A game object is required. (Did you use '.' where ':' belongs?)";
   constexpr const char* kIncorrectGameObjectTypeError =
-    "Incorrect type of game object.  (Did you call with '.' instead of ':'?)";
+    "Wrong type of game object.  (Did you call it using '.' instead of ':'?)";
   constexpr const char* kIsCommandDoneName = "IsCommandDone";
   constexpr const char* kIsCommandDoneHelpText = "IsCommandDone";
   constexpr const char* kIssueClearCommandsName = "IssueClearCommands";
@@ -127,32 +127,30 @@ namespace
   constexpr const char* kIssueUpgradeHelpText = "IssueUpgrade";
   constexpr const char* kIssueBuildFactoryHelpText = "IssueBuildFactory";
   // Used by the build-count argument parser shared by IssueBuildFactory (and
-  // sibling Lua build callbacks). Mirrors the static string lane at the
-  // 0x006EF580 "Invalid count" error site.
-  constexpr const char* kLuaInvalidCountWarning = "Invalid count in %s; expected a number but got a %s";
+  // sibling Lua build callbacks).
+  constexpr const char* kLuaInvalidCountWarning = "Invalid count in %s; wanted a number but found a %s";
   constexpr const char* kIssueMoveOffFactoryInvalidTargetError =
-    "IssueMoveOffFactory: Passed in an invalid target point.";
-  constexpr const char* kIssueMoveInvalidTargetError = "IssueMove: Passed in an invalid target point.";
-  constexpr const char* kIssueFormMoveInvalidTargetError = "IssueFormMove: Passed in an invalid target point.";
-  // Binary string lane for FUN_006F3140 uses the same text as move-off-factory.
-  constexpr const char* kIssueGuardInvalidTargetError = "IssueMoveOffFactory: Passed in an invalid target point.";
-  constexpr const char* kIssuePatrolInvalidTargetError = "IssuePatrol: Passed in an invalid target point.";
-  constexpr const char* kIssueFerryInvalidTargetError = "IssueFerry: Passed in an invalid target point.";
+    "IssueMoveOffFactory: The given target point is invalid.";
+  constexpr const char* kIssueMoveInvalidTargetError = "IssueMove: The given target point is invalid.";
+  constexpr const char* kIssueFormMoveInvalidTargetError = "IssueFormMove: The given target point is invalid.";
+  constexpr const char* kIssueGuardInvalidTargetError = "IssueMoveOffFactory: The given target point is invalid.";
+  constexpr const char* kIssuePatrolInvalidTargetError = "IssuePatrol: The given target point is invalid.";
+  constexpr const char* kIssueFerryInvalidTargetError = "IssueFerry: The given target point is invalid.";
   constexpr const char* kIssueAggressiveMoveInvalidTargetError =
-    "IssueAggressiveMove: Passed in an invalid target point.";
+    "IssueAggressiveMove: The given target point is invalid.";
   constexpr const char* kIssueFormAggressiveMoveInvalidTargetError =
-    "IssueFormAggressiveMove: Passed in an invalid target point.";
+    "IssueFormAggressiveMove: The given target point is invalid.";
   constexpr const char* kIssueFormAttackInvalidTargetError = "IssueFormAttack: Passed in an invalid target point.";
-  constexpr const char* kIssueFormPatrolInvalidTargetError = "IssueFormPatrol: Passed in an invalid target point.";
+  constexpr const char* kIssueFormPatrolInvalidTargetError = "IssueFormPatrol: The given target point is invalid.";
   constexpr const char* kIssueTransportLoadAttachedError =
-    "IssueTransportLoad: One or more units are already attached to something.";
-  constexpr const char* kIssueTransportLoadNoUnitsError = "IssueTransportLoad: Couldn't find any units to load.";
+    "IssueTransportLoad: Some of the units are already attached to something.";
+  constexpr const char* kIssueTransportLoadNoUnitsError = "IssueTransportLoad: Unable to find any units to load";
   constexpr float kDegreesToRadians = 0.017453292f;
   constexpr const char* kIssueTransportUnloadSpecificHelpText = "IssueTransportUnloadSpecific";
   constexpr std::int32_t kGroundTargetEntitySentinel = -0x10000000;
   constexpr const char* kIssueBuildMobileName = "IssueBuildMobile";
-  constexpr const char* kInvalidCellListError = "Invalid list of cells in %s; expected a table but got a %s";
-  constexpr const char* kInvalidCellError = "Invalid cell in %s; expected a two element table but got a %s";
+  constexpr const char* kInvalidCellListError = "Invalid list of cells in %s; wanted a table but found a %s";
+  constexpr const char* kInvalidCellError = "Invalid cell in %s; wanted a two element table but found a %s";
 
   [[nodiscard]] moho::Unit* GetUnitOptionalForIssue(
     const LuaPlus::LuaObject& unitObject,
@@ -170,8 +168,8 @@ namespace
       return nullptr;
     }
 
-    const gpg::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<moho::Unit>());
+    const scfa::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<moho::Unit>());
     if (!upcast.mObj) {
       luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
       return nullptr;
@@ -196,8 +194,8 @@ namespace
       return nullptr;
     }
 
-    const gpg::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<moho::CUnitCommand>());
+    const scfa::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<moho::CUnitCommand>());
     if (!upcast.mObj) {
       luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
       return nullptr;
@@ -207,9 +205,6 @@ namespace
   }
 
   /**
-   * Address: 0x006EEE40 (FUN_006EEE40, func_GetUnitList)
-   *
-   * What it does:
    * Reads one Lua unit-list table and collects only live `Unit*` entries into
    * the destination unit set.
    */
@@ -238,15 +233,7 @@ namespace
   }
 
   /**
-   * Address: 0x006EF580 (FUN_006EF580, sub_6EF580)
-   *
-   * What it does:
-   * Coerces one Lua stack argument to a non-negative integer count, raising
-   * the binary's `"Invalid count in %s; expected a number but got a %s"`
-   * Lua error (followed by the LuaStackObject typed-arg error) when the
-   * argument is not a number. Mirrors the inline body the IDA export
-   * surfaces as `sub_6EF580` and that the build-style Lua issue callbacks
-   * invoke on the count argument.
+   * Coerces one Lua stack argument to a non-negative integer count.
    */
   [[nodiscard]] int ResolveBuildCountArgument(
     LuaPlus::LuaState* const state,
@@ -272,20 +259,8 @@ namespace
   }
 
   /**
-   * Address: 0x006EEDB0 (FUN_006EEDB0, func_Filter_FactoryUnitsByCommandCap)
-   *
-   * IDA signature:
-   * BOOL __usercall sub_6EEDB0@<eax>(int edi0@<edi>, Moho::EntitySetTemplate_Unit *a1, int a3);
-   *
-   * What it does:
-   * Walks every live `Unit*` in `sourceUnits`, keeps only units whose blueprint
-   * command-caps intersect `requiredCaps` AND whose `AiBuilder` reports
-   * `BuilderIsFactory()`, and appends each survivor to `outFactoryUnits`.
-   * Returns true when the destination set ends up non-empty.
-   *
-   * Used by `cfunc_IssueFactoryRallyPointL` (mask=`RULEUCC_Move`) and
-   * `cfunc_IssueFactoryAssistL` (mask=`RULEUCC_Guard`) to pick only the
-   * factories from the script-supplied unit list.
+   * Walks every live `Unit*` in `sourceUnits`, keeps only units whose blueprint command-caps intersect `requiredCaps`
+   * AND whose `AiBuilder` reports `BuilderIsFactory()`, and appends each survivor to `outFactoryUnits`.
    */
   [[nodiscard]] bool FilterFactoryUnitsByCommandCap(
     const moho::UnitSet& sourceUnits,
@@ -314,9 +289,6 @@ namespace
   }
 
   /**
-   * Address: 0x006EECF0 (FUN_006EECF0, func_Validate_IssueCommand)
-   *
-   * What it does:
    * Filters one source unit set by required command-cap mask, and applies the
    * factory mobility gate used by move/guard/patrol/ferry command lanes.
    */
@@ -368,11 +340,10 @@ namespace
       return;
     }
 
-    // 0x006F1B4E..0x006F1B59 (IssueStop; same in IssuePause, IssueKillSelf and
-    // IssueDestroySelf): the unit list goes straight to `UNIT_IssueCommand`
-    // (0x006F12C0), not through `Sim::IssueCommand`. That path validates a
-    // player command id, which a sim-issued order never has (`nextCommandId`
-    // is -1), so routing through it dropped every one of these orders.
+    // The unit list goes straight to `UNIT_IssueCommand`, not through
+    // `Sim::IssueCommand`. That path validates a player command id, which a
+    // sim-issued order never has (`nextCommandId` is -1), so routing through it
+    // dropped every one of these orders.
     moho::EntitySetTemplate<moho::Unit> selectedUnits(units);
     moho::SSTICommandIssueData commandIssueData(commandType);
     (void)moho::IssueCommandToSelectedUnits(sim, selectedUnits, commandIssueData, false);
@@ -397,13 +368,11 @@ namespace
   void PackFormCommandOrientationLanes(
     moho::SSTICommandIssueData& commandIssueData,
     const std::int32_t formationScriptIndex,
-    const Wm3::Quatf& orientation
+    const moho::math::Quaternionf& orientation
   )
   {
-    // 0x006F2FE5..0x006F3016 (IssueFormMove; the same in IssueFormAttack,
-    // IssueFormPatrol and IssueFormAggressiveMove): the formation script index
-    // goes to +0x38, the whole orientation quaternion to +0x3C..+0x48 and 1.0f
-    // to +0x4C. `mTarget2` keeps its default.
+    // The formation script index, the whole orientation quaternion and 1.0f
+    // go in. `mTarget2` keeps its default.
     commandIssueData.unk38 = formationScriptIndex;
     commandIssueData.mOri = orientation;
     commandIssueData.unk4C = 1.0f;
@@ -428,10 +397,6 @@ namespace
     LuaPlus::LuaStackObject unitListArg(state, 1);
     CollectLiveUnitsFromLuaTable(sourceUnits, state, unitListArg, helpText);
 
-    // 0x006F2D9D keeps the validation result and acts on it only after the
-    // formation name, script index and roll argument have been read
-    // (0x006F2EE1), so a list with no eligible units still raises those
-    // argument errors.
     moho::UnitSet filteredUnits{};
     const bool hasEligibleUnits = ValidateIssueCommandUnits(sourceUnits, filteredUnits, requiredCaps);
 
@@ -459,8 +424,8 @@ namespace
     }
     const float rollRadians = static_cast<float>(lua_tonumber(rawState, 4)) * kDegreesToRadians;
 
-    constexpr Wm3::Vector3f kYawAxis{0.0f, 1.0f, 0.0f};
-    Wm3::Quatf orientation{};
+    constexpr moho::math::Vector3f kYawAxis{0.0f, 1.0f, 0.0f};
+    moho::math::Quaternionf orientation{};
     (void)moho::EulerRollToQuat(&kYawAxis, &orientation, rollRadians);
 
     if (!hasEligibleUnits) {
@@ -470,13 +435,12 @@ namespace
     }
 
     moho::CAiTarget target{};
-    // 0x006EEF60 `CAiTarget::SetTarget(state, "IssueFactoryRallyPoint", arg)` -- the
-    // binary's Lua target setter, which takes an entity userdata OR a bare
-    // three-element {x,y,z} table. `SCR_FromLuaCopy_CAiTarget` only reads a
-    // `{Type=..., Position=...}` table, so every shipped call that passes a
-    // plain position (e.g. AIBehaviors.lua's
-    // `IssueAttack({unit}, unit:GetPosition())`) died on GetString() of a nil
-    // `Type` field instead of issuing the order.
+    // `CAiTarget::SetTarget(state, "IssueFactoryRallyPoint", arg)`, which takes
+    // an entity userdata OR a bare three-element {x,y,z} table.
+    // `SCR_FromLuaCopy_CAiTarget` only reads a `{Type=..., Position=...}`
+    // table, so every shipped call that passes a plain position (e.g.
+    // AIBehaviors.lua's `IssueAttack({unit}, unit:GetPosition())`) died on
+    // GetString() of a nil `Type` field instead of issuing the order.
     target.SetTarget(state, helpText, LuaPlus::LuaStackObject(state, 2));
     if (!moho::IsValidVector3f(target.position) || target.targetType == moho::EAiTargetType::AITARGET_None) {
       LuaPlus::LuaState::Error(state, invalidTargetError);
@@ -547,8 +511,8 @@ namespace
     }
     const float rollRadians = static_cast<float>(lua_tonumber(rawState, 4)) * kDegreesToRadians;
 
-    constexpr Wm3::Vector3f kYawAxis{0.0f, 1.0f, 0.0f};
-    Wm3::Quatf orientation{};
+    constexpr moho::math::Vector3f kYawAxis{0.0f, 1.0f, 0.0f};
+    moho::math::Quaternionf orientation{};
     (void)moho::EulerRollToQuat(&kYawAxis, &orientation, rollRadians);
 
     if (!hasEligibleUnits) {
@@ -556,13 +520,12 @@ namespace
     }
 
     moho::CAiTarget target{};
-    // 0x006EEF60 `CAiTarget::SetTarget(state, "IssueGuard", arg)` -- the
-    // binary's Lua target setter, which takes an entity userdata OR a bare
-    // three-element {x,y,z} table. `SCR_FromLuaCopy_CAiTarget` only reads a
-    // `{Type=..., Position=...}` table, so every shipped call that passes a
-    // plain position (e.g. AIBehaviors.lua's
-    // `IssueAttack({unit}, unit:GetPosition())`) died on GetString() of a nil
-    // `Type` field instead of issuing the order.
+    // `CAiTarget::SetTarget(state, "IssueGuard", arg)`, which takes an entity
+    // userdata OR a bare three-element {x,y,z} table.
+    // `SCR_FromLuaCopy_CAiTarget` only reads a `{Type=..., Position=...}`
+    // table, so every shipped call that passes a plain position (e.g.
+    // AIBehaviors.lua's `IssueAttack({unit}, unit:GetPosition())`) died on
+    // GetString() of a nil `Type` field instead of issuing the order.
     target.SetTarget(state, helpText, LuaPlus::LuaStackObject(state, 2));
     if (
       requireValidTargetVector &&
@@ -593,16 +556,10 @@ namespace moho
   int cfunc_IssuePause(lua_State* luaContext);
   int cfunc_IssueMove(lua_State* luaContext);
   /**
-   * Address: 0x006F2960 (FUN_006F2960, cfunc_IssueMoveOffFactory)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueMoveOffFactoryL`.
    */
   int cfunc_IssueMoveOffFactory(lua_State* luaContext);
   /**
-   * Address: 0x006F2C70 (FUN_006F2C70, cfunc_IssueFormMove)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueFormMoveL`.
    */
   int cfunc_IssueFormMove(lua_State* luaContext);
@@ -617,16 +574,10 @@ namespace moho
   int cfunc_IssuePatrol(lua_State* luaContext);
   int cfunc_IssueFormPatrol(lua_State* luaContext);
   /**
-   * Address: 0x006F50B0 (FUN_006F50B0, cfunc_IssueAggressiveMove)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueAggressiveMoveL`.
    */
   int cfunc_IssueAggressiveMove(lua_State* luaContext);
   /**
-   * Address: 0x006F53C0 (FUN_006F53C0, cfunc_IssueFormAggressiveMove)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueFormAggressiveMoveL`.
    */
   int cfunc_IssueFormAggressiveMove(lua_State* luaContext);
@@ -645,18 +596,12 @@ namespace moho
   int cfunc_IssueKillSelf(lua_State* luaContext);
   int cfunc_IssueDestroySelf(lua_State* luaContext);
   /**
-   * Address: 0x006F71E0 (FUN_006F71E0, cfunc_IssueTransportLoad)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueTransportLoadL`.
    */
   int cfunc_IssueTransportLoad(lua_State* luaContext);
   int cfunc_IssueTransportUnload(lua_State* luaContext);
   int cfunc_IssueTeleportToBeacon(lua_State* luaContext);
   /**
-   * Address: 0x006F7A70 (FUN_006F7A70, cfunc_IssueTransportUnloadSpecific)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_IssueTransportUnloadSpecificL`.
    */
@@ -674,30 +619,18 @@ namespace moho
   int cfunc_IssueOverChargeL(LuaPlus::LuaState* state);
   int cfunc_IssueUpgradeL(LuaPlus::LuaState* state);
   /**
-   * Address: 0x006F7F10 (FUN_006F7F10, cfunc_IssueBuildFactoryL)
-   *
-   * What it does:
-   * Parses `(unitList, factoryBlueprintId, count)`, resolves the destination
-   * `RUnitBlueprint*` for the factory-build target, and issues one
-   * `UNITCOMMAND_BuildFactory` per loop iteration carrying the blueprint
-   * pointer through `SSTICommandIssueData::mBlueprint`.
+   * Parses `(unitList, factoryBlueprintId, count)`, resolves the destination `RUnitBlueprint*` for the factory-build
+   * target.
    */
   int cfunc_IssueBuildFactoryL(LuaPlus::LuaState* state);
   /**
-   * Address: 0x006F29D0 (FUN_006F29D0, cfunc_IssueMoveOffFactoryL)
-   *
-   * What it does:
    * Parses unit list + target args, issues a move command, and marks the
    * resulting command as the special move-off-factory lane.
    */
   int cfunc_IssueMoveOffFactoryL(LuaPlus::LuaState* state);
   /**
-   * Address: 0x006F2CE0 (FUN_006F2CE0, cfunc_IssueFormMoveL)
-   *
-   * What it does:
-   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves
-   * formation-script/orientation payload lanes, and issues one
-   * `UNITCOMMAND_FormMove`.
+   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves formation-script/orientation payload
+   * lanes, and issues one `UNITCOMMAND_FormMove`.
    */
   int cfunc_IssueFormMoveL(LuaPlus::LuaState* state);
   int cfunc_IssueTacticalL(LuaPlus::LuaState* state);
@@ -711,39 +644,26 @@ namespace moho
   int cfunc_IssuePatrolL(LuaPlus::LuaState* state);
   int cfunc_IssueFormPatrolL(LuaPlus::LuaState* state);
   /**
-   * Address: 0x006F5120 (FUN_006F5120, cfunc_IssueAggressiveMoveL)
-   *
-   * What it does:
    * Parses unit list + target args and issues one aggressive-move command.
    */
   int cfunc_IssueAggressiveMoveL(LuaPlus::LuaState* state);
   /**
-   * Address: 0x006F5430 (FUN_006F5430, cfunc_IssueFormAggressiveMoveL)
-   *
-   * What it does:
-   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves
-   * formation-script/orientation payload lanes, and issues one
-   * `UNITCOMMAND_FormAggressiveMove`.
+   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves formation-script/orientation payload
+   * lanes, and issues one `UNITCOMMAND_FormAggressiveMove`.
    */
   int cfunc_IssueFormAggressiveMoveL(LuaPlus::LuaState* state);
   /**
-   * Address: 0x006F7250 (FUN_006F7250, cfunc_IssueTransportLoadL)
-   *
-   * What it does:
    * Builds one transport-load command set from selected units + transport
    * carrier, then issues `UNITCOMMAND_TransportLoadUnits`.
    */
   int cfunc_IssueTransportLoadL(LuaPlus::LuaState* state);
   /**
-   * Address: 0x006F7AE0 (FUN_006F7AE0, cfunc_IssueTransportUnloadSpecificL)
-   *
-   * What it does:
    * Filters transport cargo by category and issues
    * `UNITCOMMAND_TransportUnloadSpecificUnits` toward one target point.
    */
   int cfunc_IssueTransportUnloadSpecificL(LuaPlus::LuaState* state);
 
-  // Shared Sim.cpp helper recovered as UNIT_IssueCommand (FUN_006F12C0).
+  // Shared Sim.cpp helper as UNIT_IssueCommand.
   [[nodiscard]] CUnitCommand* IssueCommandToSelectedUnits(
     Sim* sim,
     EntitySetTemplate<Unit>& selectedUnits,
@@ -752,9 +672,6 @@ namespace moho
   );
 
   /**
-   * Address: 0x00BD9360 (FUN_00BD9360, register_IssueClearCommands_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueClearCommands_LuaFuncDef` to `func_IssueClearCommands_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueClearCommands_LuaFuncDef()
@@ -763,9 +680,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9370 (FUN_00BD9370, register_IssueStop_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueStop_LuaFuncDef` to `func_IssueStop_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueStop_LuaFuncDef()
@@ -774,9 +688,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9390 (FUN_00BD9390, register_IssueOverCharge_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueOverCharge_LuaFuncDef` to `func_IssueOverCharge_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueOverCharge_LuaFuncDef()
@@ -785,9 +696,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD93A0 (FUN_00BD93A0, register_IssueDive_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueDive_LuaFuncDef` to `func_IssueDive_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueDive_LuaFuncDef()
@@ -796,9 +704,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD93B0 (FUN_00BD93B0, register_IssueFactoryRallyPoint_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueFactoryRallyPoint_LuaFuncDef` to `func_IssueFactoryRallyPoint_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueFactoryRallyPoint_LuaFuncDef()
@@ -807,9 +712,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD93C0 (FUN_00BD93C0, register_IssueClearFactoryCommands_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueClearFactoryCommands_LuaFuncDef` to `func_IssueClearFactoryCommands_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueClearFactoryCommands_LuaFuncDef()
@@ -818,9 +720,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD93F0 (FUN_00BD93F0, register_IssueFormMove_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueFormMove_LuaFuncDef` to `func_IssueFormMove_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueFormMove_LuaFuncDef()
@@ -829,9 +728,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9420 (FUN_00BD9420, register_IssueAttack_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueAttack_LuaFuncDef` to `func_IssueAttack_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueAttack_LuaFuncDef()
@@ -840,9 +736,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9440 (FUN_00BD9440, register_IssueFormAttack_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueFormAttack_LuaFuncDef` to `func_IssueFormAttack_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueFormAttack_LuaFuncDef()
@@ -851,9 +744,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9450 (FUN_00BD9450, register_IssueSiloBuildTactical_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueSiloBuildTactical_LuaFuncDef` to `func_IssueSiloBuildTactical_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueSiloBuildTactical_LuaFuncDef()
@@ -862,9 +752,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9460 (FUN_00BD9460, register_IssueSiloBuildNuke_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueSiloBuildNuke_LuaFuncDef` to `func_IssueSiloBuildNuke_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueSiloBuildNuke_LuaFuncDef()
@@ -873,9 +760,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9470 (FUN_00BD9470, register_IssueNuke_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueNuke_LuaFuncDef` to `func_IssueNuke_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueNuke_LuaFuncDef()
@@ -884,9 +768,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9480 (FUN_00BD9480, register_IssueTactical_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueTactical_LuaFuncDef` to `func_IssueTactical_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueTactical_LuaFuncDef()
@@ -895,9 +776,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD94A0 (FUN_00BD94A0, register_IssuePatrol_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssuePatrol_LuaFuncDef` to `func_IssuePatrol_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssuePatrol_LuaFuncDef()
@@ -906,9 +784,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD94B0 (FUN_00BD94B0, register_IssueFormPatrol_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueFormPatrol_LuaFuncDef` to `func_IssueFormPatrol_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueFormPatrol_LuaFuncDef()
@@ -917,9 +792,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD94D0 (FUN_00BD94D0, register_IssueFormAggressiveMove_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueFormAggressiveMove_LuaFuncDef` to `func_IssueFormAggressiveMove_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueFormAggressiveMove_LuaFuncDef()
@@ -928,9 +800,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD94E0 (FUN_00BD94E0, register_IssueFerry_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueFerry_LuaFuncDef` to `func_IssueFerry_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueFerry_LuaFuncDef()
@@ -939,9 +808,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9500 (FUN_00BD9500, register_IssueRepair_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueRepair_LuaFuncDef` to `func_IssueRepair_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueRepair_LuaFuncDef()
@@ -950,9 +816,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9510 (FUN_00BD9510, register_IssueSacrifice_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueSacrifice_LuaFuncDef` to `func_IssueSacrifice_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueSacrifice_LuaFuncDef()
@@ -961,9 +824,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9520 (FUN_00BD9520, register_IssueUpgrade_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueUpgrade_LuaFuncDef` to `func_IssueUpgrade_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueUpgrade_LuaFuncDef()
@@ -972,9 +832,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9530 (FUN_00BD9530, register_IssueScript_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueScript_LuaFuncDef` to `func_IssueScript_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueScript_LuaFuncDef()
@@ -983,9 +840,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9540 (FUN_00BD9540, register_IssueReclaim_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueReclaim_LuaFuncDef` to `func_IssueReclaim_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueReclaim_LuaFuncDef()
@@ -994,9 +848,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9560 (FUN_00BD9560, register_IssueKillSelf_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueKillSelf_LuaFuncDef` to `func_IssueKillSelf_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueKillSelf_LuaFuncDef()
@@ -1005,9 +856,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9570 (FUN_00BD9570, register_IssueDestroySelf_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueDestroySelf_LuaFuncDef` to `func_IssueDestroySelf_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueDestroySelf_LuaFuncDef()
@@ -1016,9 +864,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9590 (FUN_00BD9590, register_IssueTransportUnload_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueTransportUnload_LuaFuncDef` to `func_IssueTransportUnload_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueTransportUnload_LuaFuncDef()
@@ -1027,9 +872,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD95A0 (FUN_00BD95A0, register_IssueTeleportToBeacon_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueTeleportToBeacon_LuaFuncDef` to `func_IssueTeleportToBeacon_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueTeleportToBeacon_LuaFuncDef()
@@ -1038,9 +880,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD95C0 (FUN_00BD95C0, register_IssueBuildFactory_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IssueBuildFactory_LuaFuncDef` to `func_IssueBuildFactory_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IssueBuildFactory_LuaFuncDef()
@@ -1049,9 +888,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F17B0 (FUN_006F17B0, cfunc_IsCommandDone)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_IsCommandDoneL`.
    */
   int cfunc_IsCommandDone(
@@ -1062,9 +898,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1820 (FUN_006F1820, cfunc_IsCommandDoneL)
-   *
-   * What it does:
    * Checks one optional command handle and returns true when the command is
    * null/expired.
    */
@@ -1085,9 +918,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F18E0 (FUN_006F18E0, cfunc_IssueClearCommands)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_IssueClearCommandsL`.
    */
@@ -1099,9 +929,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1950 (FUN_006F1950, cfunc_IssueClearCommandsL)
-   *
-   * What it does:
    * Clears command queues for one unit-table argument and stops active attacker
    * state per unit.
    */
@@ -1137,9 +964,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1A40 (FUN_006F1A40, cfunc_IssueStop)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_IssueStopL`.
    */
   int cfunc_IssueStop(
@@ -1150,9 +974,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1BE0 (FUN_006F1BE0, cfunc_IssuePause)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_IssuePauseL`.
    */
   int cfunc_IssuePause(
@@ -1163,9 +984,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1AB0 (FUN_006F1AB0, cfunc_IssueStopL)
-   *
-   * What it does:
    * Resolves one unit-list argument and issues one `UNITCOMMAND_Stop` command
    * through the active sim command sink.
    */
@@ -1190,9 +1008,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1C50 (FUN_006F1C50, cfunc_IssuePauseL)
-   *
-   * What it does:
    * Resolves one unit-list argument and issues one `UNITCOMMAND_Pause`
    * command through the active sim command sink.
    */
@@ -1227,9 +1042,6 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x006F17D0 (FUN_006F17D0, func_IsCommandDone_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IsCommandDone`.
    */
   CScrLuaInitForm* func_IsCommandDone_LuaFuncDef()
@@ -1246,9 +1058,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1900 (FUN_006F1900, func_IssueClearCommands_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueClearCommands`.
    */
   CScrLuaInitForm* func_IssueClearCommands_LuaFuncDef()
@@ -1265,9 +1074,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1A60 (FUN_006F1A60, func_IssueStop_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueStop`.
    */
   CScrLuaInitForm* func_IssueStop_LuaFuncDef()
@@ -1279,9 +1085,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1C00 (FUN_006F1C00, func_IssuePause_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssuePause`.
    */
   CScrLuaInitForm* func_IssuePause_LuaFuncDef()
@@ -1293,9 +1096,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1DA0 (FUN_006F1DA0, func_IssueOverCharge_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueOverCharge`.
    */
   CScrLuaInitForm* func_IssueOverCharge_LuaFuncDef()
@@ -1312,9 +1112,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2050 (FUN_006F2050, func_IssueDive_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueDive`.
    */
   CScrLuaInitForm* func_IssueDive_LuaFuncDef()
@@ -1326,9 +1123,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2270 (FUN_006F2270, func_IssueFactoryRallyPoint_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueFactoryRallyPoint`.
    */
   CScrLuaInitForm* func_IssueFactoryRallyPoint_LuaFuncDef()
@@ -1345,9 +1139,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2530 (FUN_006F2530, func_IssueClearFactoryCommands_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueClearFactoryCommands`.
    */
   CScrLuaInitForm* func_IssueClearFactoryCommands_LuaFuncDef()
@@ -1364,9 +1155,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2680 (FUN_006F2680, func_IssueMove_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueMove`.
    */
   CScrLuaInitForm* func_IssueMove_LuaFuncDef()
@@ -1378,9 +1166,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2980 (FUN_006F2980, func_IssueMoveOffFactory_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueMoveOffFactory`.
    */
   CScrLuaInitForm* func_IssueMoveOffFactory_LuaFuncDef()
@@ -1397,9 +1182,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2C90 (FUN_006F2C90, func_IssueFormMove_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueFormMove`.
    */
   CScrLuaInitForm* func_IssueFormMove_LuaFuncDef()
@@ -1411,9 +1193,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F30F0 (FUN_006F30F0, func_IssueGuard_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueGuard`.
    */
   CScrLuaInitForm* func_IssueGuard_LuaFuncDef()
@@ -1425,9 +1204,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F33C0 (FUN_006F33C0, func_IssueFactoryAssist_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueFactoryAssist`.
    */
   CScrLuaInitForm* func_IssueFactoryAssist_LuaFuncDef()
@@ -1444,9 +1220,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3670 (FUN_006F3670, func_IssueAttack_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueAttack`.
    */
   CScrLuaInitForm* func_IssueAttack_LuaFuncDef()
@@ -1458,9 +1231,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3B80 (FUN_006F3B80, func_IssueFormAttack_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueFormAttack`.
    */
   CScrLuaInitForm* func_IssueFormAttack_LuaFuncDef()
@@ -1472,9 +1242,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3F60 (FUN_006F3F60, func_IssueSiloBuildTactical_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueSiloBuildTactical`.
    */
   CScrLuaInitForm* func_IssueSiloBuildTactical_LuaFuncDef()
@@ -1491,9 +1258,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F40C0 (FUN_006F40C0, func_IssueSiloBuildNuke_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueSiloBuildNuke`.
    */
   CScrLuaInitForm* func_IssueSiloBuildNuke_LuaFuncDef()
@@ -1510,9 +1274,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4220 (FUN_006F4220, func_IssueNuke_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueNuke`.
    */
   CScrLuaInitForm* func_IssueNuke_LuaFuncDef()
@@ -1524,9 +1285,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F44B0 (FUN_006F44B0, func_IssueTactical_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueTactical`.
    */
   CScrLuaInitForm* func_IssueTactical_LuaFuncDef()
@@ -1538,9 +1296,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4740 (FUN_006F4740, func_IssueTeleport_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueTeleport`.
    */
   CScrLuaInitForm* func_IssueTeleport_LuaFuncDef()
@@ -1552,9 +1307,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F49D0 (FUN_006F49D0, func_IssuePatrol_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssuePatrol`.
    */
   CScrLuaInitForm* func_IssuePatrol_LuaFuncDef()
@@ -1566,9 +1318,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4CA0 (FUN_006F4CA0, func_IssueFormPatrol_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueFormPatrol`.
    */
   CScrLuaInitForm* func_IssueFormPatrol_LuaFuncDef()
@@ -1580,9 +1329,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F50D0 (FUN_006F50D0, func_IssueAggressiveMove_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueAggressiveMove`.
    */
   CScrLuaInitForm* func_IssueAggressiveMove_LuaFuncDef()
@@ -1599,9 +1345,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F53E0 (FUN_006F53E0, func_IssueFormAggressiveMove_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueFormAggressiveMove`.
    */
   CScrLuaInitForm* func_IssueFormAggressiveMove_LuaFuncDef()
@@ -1618,9 +1361,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F5840 (FUN_006F5840, func_IssueFerry_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueFerry`.
    */
   CScrLuaInitForm* func_IssueFerry_LuaFuncDef()
@@ -1632,9 +1372,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F5B10 (FUN_006F5B10, func_IssueBuildMobile_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueBuildMobile`.
    */
   CScrLuaInitForm* func_IssueBuildMobile_LuaFuncDef()
@@ -1651,9 +1388,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6080 (FUN_006F6080, func_IssueRepair_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueRepair`.
    */
   CScrLuaInitForm* func_IssueRepair_LuaFuncDef()
@@ -1665,9 +1399,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6350 (FUN_006F6350, func_IssueSacrifice_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueSacrifice`.
    */
   CScrLuaInitForm* func_IssueSacrifice_LuaFuncDef()
@@ -1679,9 +1410,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6620 (FUN_006F6620, func_IssueUpgrade_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueUpgrade`.
    */
   CScrLuaInitForm* func_IssueUpgrade_LuaFuncDef()
@@ -1693,9 +1421,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F67C0 (FUN_006F67C0, func_IssueScript_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueScript`.
    */
   CScrLuaInitForm* func_IssueScript_LuaFuncDef()
@@ -1707,9 +1432,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6980 (FUN_006F6980, func_IssueReclaim_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueReclaim`.
    */
   CScrLuaInitForm* func_IssueReclaim_LuaFuncDef()
@@ -1721,9 +1443,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6C40 (FUN_006F6C40, func_IssueCapture_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueCapture`.
    */
   CScrLuaInitForm* func_IssueCapture_LuaFuncDef()
@@ -1735,9 +1454,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6F00 (FUN_006F6F00, func_IssueKillSelf_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueKillSelf`.
    */
   CScrLuaInitForm* func_IssueKillSelf_LuaFuncDef()
@@ -1749,9 +1465,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7080 (FUN_006F7080, func_IssueDestroySelf_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueDestroySelf`.
    */
   CScrLuaInitForm* func_IssueDestroySelf_LuaFuncDef()
@@ -1768,9 +1481,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7200 (FUN_006F7200, func_IssueTransportLoad_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueTransportLoad`.
    */
   CScrLuaInitForm* func_IssueTransportLoad_LuaFuncDef()
@@ -1787,9 +1497,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7550 (FUN_006F7550, func_IssueTransportUnload_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueTransportUnload`.
    */
   CScrLuaInitForm* func_IssueTransportUnload_LuaFuncDef()
@@ -1806,9 +1513,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7800 (FUN_006F7800, func_IssueTeleportToBeacon_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueTeleportToBeacon`.
    */
   CScrLuaInitForm* func_IssueTeleportToBeacon_LuaFuncDef()
@@ -1825,9 +1529,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7A90 (FUN_006F7A90, func_IssueTransportUnloadSpecific_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueTransportUnloadSpecific`.
    */
   CScrLuaInitForm* func_IssueTransportUnloadSpecific_LuaFuncDef()
@@ -1844,9 +1545,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7EC0 (FUN_006F7EC0, func_IssueBuildFactory_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `IssueBuildFactory`.
    */
   CScrLuaInitForm* func_IssueBuildFactory_LuaFuncDef()
@@ -1863,9 +1561,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2510 (FUN_006F2510, cfunc_IssueClearFactoryCommands)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_IssueClearFactoryCommandsL`.
    */
@@ -1877,9 +1572,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2580 (FUN_006F2580, cfunc_IssueClearFactoryCommandsL)
-   *
-   * What it does:
    * Parses one unit-list argument, filters dead/destroyed entries, and clears
    * each resolved unit's factory command queue.
    */
@@ -1904,9 +1596,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2960 (FUN_006F2960, cfunc_IssueMoveOffFactory)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueMoveOffFactoryL`.
    */
   int cfunc_IssueMoveOffFactory(
@@ -1917,9 +1606,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F29D0 (FUN_006F29D0, cfunc_IssueMoveOffFactoryL)
-   *
-   * What it does:
    * Parses one unit list and one target argument, issues a move command to the
    * filtered selection, and marks the command as move-off-factory when issued.
    */
@@ -1945,8 +1631,7 @@ namespace moho
       return 1;
     }
 
-    // `CAiTarget::SetTarget`, not `SCR_FromLuaCopy<CAiTarget>`: 0x006F29D0 calls
-    // the former at 0x006F2AE6, exactly as `cfunc_IssueMoveL` does. The two
+    // `CAiTarget::SetTarget`, exactly as `cfunc_IssueMoveL` does. The two
     // converters take different Lua shapes -- `SetTarget` accepts the bare
     // `{x,y,z}` vector every caller passes here, while `SCR_FromLuaCopy` wants a
     // `{Type=..., Position=...}` descriptor and leaves `targetType` at
@@ -1981,15 +1666,12 @@ namespace moho
       return 1;
     }
 
-    issuedCommand->mUnknownFlag142 = true;
+    issuedCommand->mFactoryIssued = true;
     issuedCommand->mLuaObj.PushStack(state);
     return 1;
   }
 
   /**
-   * Address: 0x006F2C70 (FUN_006F2C70, cfunc_IssueFormMove)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueFormMoveL`.
    */
   int cfunc_IssueFormMove(
@@ -2000,12 +1682,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2CE0 (FUN_006F2CE0, cfunc_IssueFormMoveL)
-   *
-   * What it does:
-   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves
-   * formation-script/orientation payload lanes, and issues one
-   * `UNITCOMMAND_FormMove`.
+   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves formation-script/orientation payload
+   * lanes, and issues one `UNITCOMMAND_FormMove`.
    */
   int cfunc_IssueFormMoveL(
     LuaPlus::LuaState* const state
@@ -2021,9 +1699,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3980 (FUN_006F3980, cfunc_CoordinateAttacksL)
-   *
-   * What it does:
    * Resolves command objects from arg#1 table and links every command pair for
    * coordinated execution.
    */
@@ -2060,9 +1735,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3910 (FUN_006F3910, cfunc_CoordinateAttacks)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CoordinateAttacksL`.
    */
   int cfunc_CoordinateAttacks(
@@ -2073,9 +1745,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3930 (FUN_006F3930, func_CoordinateAttacks_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder `CoordinateAttacks(commandList)`.
    */
   CScrLuaInitForm* func_CoordinateAttacks_LuaFuncDef()
@@ -2092,9 +1761,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3F40 (FUN_006F3F40, cfunc_IssueSiloBuildTactical)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueSiloBuildTacticalL`.
    */
   int cfunc_IssueSiloBuildTactical(
@@ -2105,9 +1771,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3FB0 (FUN_006F3FB0, cfunc_IssueSiloBuildTacticalL)
-   *
-   * What it does:
    * Parses one unit-list argument, filters dead/destroyed entries, and queues
    * tactical silo ammo build on each resolved unit with a silo-build lane.
    */
@@ -2132,9 +1795,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F40A0 (FUN_006F40A0, cfunc_IssueSiloBuildNuke)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueSiloBuildNukeL`.
    */
   int cfunc_IssueSiloBuildNuke(
@@ -2145,9 +1805,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4110 (FUN_006F4110, cfunc_IssueSiloBuildNukeL)
-   *
-   * What it does:
    * Parses one unit-list argument, filters dead/destroyed entries, and queues
    * nuke silo ammo build on each resolved unit with a silo-build lane.
    */
@@ -2172,9 +1829,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4490 (FUN_006F4490, cfunc_IssueTactical)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueTacticalL`.
    */
   int cfunc_IssueTactical(
@@ -2185,9 +1839,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4500 (FUN_006F4500, cfunc_IssueTacticalL)
-   *
-   * What it does:
    * Parses `(unitList, target)`, filters tactical-capable units, resolves the
    * target payload, and queues `UNITCOMMAND_Tactical` on the selection.
    */
@@ -2225,9 +1876,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4200 (FUN_006F4200, cfunc_IssueNuke)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueNukeL`.
    */
   int cfunc_IssueNuke(
@@ -2238,9 +1886,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4270 (FUN_006F4270, cfunc_IssueNukeL)
-   *
-   * What it does:
    * Parses `(unitList, target)`, filters nuke-capable units, resolves the
    * target payload, and queues `UNITCOMMAND_Nuke` on the selection.
    */
@@ -2278,9 +1923,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4720 (FUN_006F4720, cfunc_IssueTeleport)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueTeleportL`.
    */
   int cfunc_IssueTeleport(
@@ -2291,9 +1933,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4790 (FUN_006F4790, cfunc_IssueTeleportL)
-   *
-   * What it does:
    * Parses `(unitList, target)`, filters teleport-capable units, resolves the
    * target payload, and queues `UNITCOMMAND_Teleport` on the selection.
    */
@@ -2331,9 +1970,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2660 (FUN_006F2660, cfunc_IssueMove)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueMoveL`.
    */
   int cfunc_IssueMove(
@@ -2344,12 +1980,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F26D0 (FUN_006F26D0, cfunc_IssueMoveL)
-   *
-   * What it does:
-   * Parses `(unitList, target)`, filters move-capable units, validates the
-   * target point, issues `UNITCOMMAND_Move`, and returns the created Lua
-   * command object (or `nil` when no command is issued).
+   * Parses `(unitList, target)`, filters move-capable units, validates the target point, issues `UNITCOMMAND_Move`, and
+   * returns the created Lua command object (or `nil` when no command is issued).
    */
   int cfunc_IssueMoveL(
     LuaPlus::LuaState* const state
@@ -2398,9 +2030,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2030 (FUN_006F2030, cfunc_IssueDive)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueDiveL`.
    */
   int cfunc_IssueDive(
@@ -2411,12 +2040,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F20A0 (FUN_006F20A0, cfunc_IssueDiveL)
-   *
-   * What it does:
-   * Parses one `(unitList)` argument and queues `UNITCOMMAND_Dive` on the live
-   * units (no capability filter), returning the created Lua command object or
-   * `nil` when no command is issued.
+   * Parses one `(unitList)` argument and queues `UNITCOMMAND_Dive` on the live units (no capability filter), returning
+   * the created Lua command object or `nil` when no command is issued.
    */
   int cfunc_IssueDiveL(
     LuaPlus::LuaState* const state
@@ -2429,8 +2054,7 @@ namespace moho
     lua_State* const rawState = state->m_state;
     moho::SCR_ExpectExactArgs(state, 1, kIssueDiveHelpText);
 
-    // The dive command object is constructed before the unit list is parsed,
-    // mirroring the binary's ordering (FUN_006F20A0).
+    // The dive command object is constructed before the unit list is parsed.
     SSTICommandIssueData commandIssueData(EUnitCommandType::UNITCOMMAND_Dive);
 
     UnitSet units{};
@@ -2452,9 +2076,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F33A0 (FUN_006F33A0, cfunc_IssueFactoryAssist)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueFactoryAssistL`.
    */
   int cfunc_IssueFactoryAssist(
@@ -2465,12 +2086,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3410 (FUN_006F3410, cfunc_IssueFactoryAssistL)
-   *
-   * What it does:
-   * Parses `(unitList, targetEntity)`, keeps only the factories able to guard,
-   * resolves the assist target entity, and queues `UNITCOMMAND_Guard` on the
-   * filtered factories.
+   * Parses `(unitList, targetEntity)`, keeps only the factories able to guard, resolves the assist target entity, and
+   * queues `UNITCOMMAND_Guard` on the filtered factories.
    */
   int cfunc_IssueFactoryAssistL(
     LuaPlus::LuaState* const state
@@ -2506,9 +2123,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7530 (FUN_006F7530, cfunc_IssueTransportUnload)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueTransportUnloadL`.
    */
   int cfunc_IssueTransportUnload(
@@ -2519,12 +2133,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F75A0 (FUN_006F75A0, cfunc_IssueTransportUnloadL)
-   *
-   * What it does:
-   * Parses `(unitList, target)`, filters transport-capable units, resolves the
-   * target to a ground-gun position, and queues `UNITCOMMAND_TransportUnloadUnits`
-   * on the selection.
+   * Parses `(unitList, target)`, filters transport-capable units, resolves the target to a ground-gun position, and
+   * queues `UNITCOMMAND_TransportUnloadUnits` on the selection.
    */
   int cfunc_IssueTransportUnloadL(
     LuaPlus::LuaState* const state
@@ -2548,7 +2158,7 @@ namespace moho
 
     CAiTarget target{};
     target.SetTarget(state, kIssueTransportUnloadHelpText, LuaPlus::LuaStackObject(state, 2));
-    const Wm3::Vec3f groundPosition = target.GetTargetPosGun(false);
+    const moho::math::Vector3f groundPosition = target.GetTargetPosGun(false);
 
     Sim* const sim = lua_getglobaluserdata(rawState);
 
@@ -2563,9 +2173,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F77E0 (FUN_006F77E0, cfunc_IssueTeleportToBeacon)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueTeleportToBeaconL`.
    */
   int cfunc_IssueTeleportToBeacon(
@@ -2576,12 +2183,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7850 (FUN_006F7850, cfunc_IssueTeleportToBeaconL)
-   *
-   * What it does:
-   * Parses `(unitList, target)`, filters transport-capable units, resolves the
-   * target payload, and queues `UNITCOMMAND_TransportUnloadUnits` on the
-   * selection.
+   * Parses `(unitList, target)`, filters transport-capable units, resolves the target payload, and queues
+   * `UNITCOMMAND_TransportUnloadUnits` on the selection.
    */
   int cfunc_IssueTeleportToBeaconL(
     LuaPlus::LuaState* const state
@@ -2617,9 +2220,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F2250 (FUN_006F2250, cfunc_IssueFactoryRallyPoint)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_IssueFactoryRallyPointL`.
    */
@@ -2631,9 +2231,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F22C0 (FUN_006F22C0, cfunc_IssueFactoryRallyPointL)
-   *
-   * What it does:
    * Parses `(unitList, target)`, filters factory-rally-capable units, issues
    * one factory command, and returns the created Lua command object on success.
    */
@@ -2658,13 +2255,12 @@ namespace moho
     }
 
     CAiTarget target{};
-    // 0x006EEF60 `CAiTarget::SetTarget(state, "IssueAttack", arg)` -- the
-    // binary's Lua target setter, which takes an entity userdata OR a bare
-    // three-element {x,y,z} table. `SCR_FromLuaCopy_CAiTarget` only reads a
-    // `{Type=..., Position=...}` table, so every shipped call that passes a
-    // plain position (e.g. AIBehaviors.lua's
-    // `IssueAttack({unit}, unit:GetPosition())`) died on GetString() of a nil
-    // `Type` field instead of issuing the order.
+    // `CAiTarget::SetTarget(state, "IssueAttack", arg)`, which takes an entity
+    // userdata OR a bare three-element {x,y,z} table.
+    // `SCR_FromLuaCopy_CAiTarget` only reads a `{Type=..., Position=...}`
+    // table, so every shipped call that passes a plain position (e.g.
+    // AIBehaviors.lua's `IssueAttack({unit}, unit:GetPosition())`) died on
+    // GetString() of a nil `Type` field instead of issuing the order.
     target.SetTarget(state, "IssueAttack", LuaPlus::LuaStackObject(state, 2));
 
     Sim* const sim = lua_getglobaluserdata(rawState);
@@ -2683,9 +2279,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F30D0 (FUN_006F30D0, cfunc_IssueGuard)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueGuardL`.
    */
   int cfunc_IssueGuard(
@@ -2696,9 +2289,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3140 (FUN_006F3140, cfunc_IssueGuardL)
-   *
-   * What it does:
    * Parses `(unitList, target)`, validates guard-capable units, and queues
    * `UNITCOMMAND_Guard` on selected units.
    */
@@ -2714,13 +2304,12 @@ namespace moho
     moho::SCR_ExpectExactArgs(state, 2, kIssueGuardHelpText);
 
     CAiTarget target{};
-    // 0x006EEF60 `CAiTarget::SetTarget(state, "IssuePatrol", arg)` -- the
-    // binary's Lua target setter, which takes an entity userdata OR a bare
-    // three-element {x,y,z} table. `SCR_FromLuaCopy_CAiTarget` only reads a
-    // `{Type=..., Position=...}` table, so every shipped call that passes a
-    // plain position (e.g. AIBehaviors.lua's
-    // `IssueAttack({unit}, unit:GetPosition())`) died on GetString() of a nil
-    // `Type` field instead of issuing the order.
+    // `CAiTarget::SetTarget(state, "IssuePatrol", arg)`, which takes an entity
+    // userdata OR a bare three-element {x,y,z} table.
+    // `SCR_FromLuaCopy_CAiTarget` only reads a `{Type=..., Position=...}`
+    // table, so every shipped call that passes a plain position (e.g.
+    // AIBehaviors.lua's `IssueAttack({unit}, unit:GetPosition())`) died on
+    // GetString() of a nil `Type` field instead of issuing the order.
     target.SetTarget(state, "IssuePatrol", LuaPlus::LuaStackObject(state, 2));
     if (!IsValidVector3f(target.position) || target.targetType == EAiTargetType::AITARGET_None) {
       LuaPlus::LuaState::Error(state, kIssueGuardInvalidTargetError);
@@ -2746,9 +2335,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3650 (FUN_006F3650, cfunc_IssueAttack)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueAttackL`.
    */
   int cfunc_IssueAttack(
@@ -2759,9 +2345,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F36C0 (FUN_006F36C0, cfunc_IssueAttackL)
-   *
-   * What it does:
    * Parses `(unitList, target)`, filters attack-capable units, and returns the
    * issued command object or `nil` when command creation fails.
    */
@@ -2788,13 +2371,12 @@ namespace moho
     }
 
     CAiTarget target{};
-    // 0x006EEF60 `CAiTarget::SetTarget(state, "IssueFerry", arg)` -- the
-    // binary's Lua target setter, which takes an entity userdata OR a bare
-    // three-element {x,y,z} table. `SCR_FromLuaCopy_CAiTarget` only reads a
-    // `{Type=..., Position=...}` table, so every shipped call that passes a
-    // plain position (e.g. AIBehaviors.lua's
-    // `IssueAttack({unit}, unit:GetPosition())`) died on GetString() of a nil
-    // `Type` field instead of issuing the order.
+    // `CAiTarget::SetTarget(state, "IssueFerry", arg)`, which takes an entity
+    // userdata OR a bare three-element {x,y,z} table.
+    // `SCR_FromLuaCopy_CAiTarget` only reads a `{Type=..., Position=...}`
+    // table, so every shipped call that passes a plain position (e.g.
+    // AIBehaviors.lua's `IssueAttack({unit}, unit:GetPosition())`) died on
+    // GetString() of a nil `Type` field instead of issuing the order.
     target.SetTarget(state, "IssueFerry", LuaPlus::LuaStackObject(state, 2));
 
     Sim* const sim = lua_getglobaluserdata(rawState);
@@ -2816,9 +2398,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3B60 (FUN_006F3B60, cfunc_IssueFormAttack)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueFormAttackL`.
    */
   int cfunc_IssueFormAttack(
@@ -2829,12 +2408,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F3BD0 (FUN_006F3BD0, cfunc_IssueFormAttackL)
-   *
-   * What it does:
-   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves
-   * formation-script/orientation payload lanes, and issues one
-   * `UNITCOMMAND_FormAttack`.
+   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves formation-script/orientation payload
+   * lanes, and issues one `UNITCOMMAND_FormAttack`.
    */
   int cfunc_IssueFormAttackL(
     LuaPlus::LuaState* const state
@@ -2851,9 +2426,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F49B0 (FUN_006F49B0, cfunc_IssuePatrol)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssuePatrolL`.
    */
   int cfunc_IssuePatrol(
@@ -2864,9 +2436,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4A20 (FUN_006F4A20, cfunc_IssuePatrolL)
-   *
-   * What it does:
    * Parses `(unitList, target)`, validates patrol-capable units and target,
    * and queues `UNITCOMMAND_Patrol`.
    */
@@ -2882,13 +2451,12 @@ namespace moho
     moho::SCR_ExpectExactArgs(state, 2, kIssuePatrolHelpText);
 
     CAiTarget target{};
-    // 0x006EEF60 `CAiTarget::SetTarget(state, "IssueAggressiveMove", arg)` -- the
-    // binary's Lua target setter, which takes an entity userdata OR a bare
-    // three-element {x,y,z} table. `SCR_FromLuaCopy_CAiTarget` only reads a
-    // `{Type=..., Position=...}` table, so every shipped call that passes a
-    // plain position (e.g. AIBehaviors.lua's
-    // `IssueAttack({unit}, unit:GetPosition())`) died on GetString() of a nil
-    // `Type` field instead of issuing the order.
+    // `CAiTarget::SetTarget(state, "IssueAggressiveMove", arg)`, which takes an
+    // entity userdata OR a bare three-element {x,y,z} table.
+    // `SCR_FromLuaCopy_CAiTarget` only reads a `{Type=..., Position=...}`
+    // table, so every shipped call that passes a plain position (e.g.
+    // AIBehaviors.lua's `IssueAttack({unit}, unit:GetPosition())`) died on
+    // GetString() of a nil `Type` field instead of issuing the order.
     target.SetTarget(state, "IssueAggressiveMove", LuaPlus::LuaStackObject(state, 2));
     if (!IsValidVector3f(target.position) || target.targetType == EAiTargetType::AITARGET_None) {
       LuaPlus::LuaState::Error(state, kIssuePatrolInvalidTargetError);
@@ -2914,9 +2482,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4C80 (FUN_006F4C80, cfunc_IssueFormPatrol)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueFormPatrolL`.
    */
   int cfunc_IssueFormPatrol(
@@ -2927,12 +2492,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F4CF0 (FUN_006F4CF0, cfunc_IssueFormPatrolL)
-   *
-   * What it does:
-   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves
-   * formation-script/orientation payload lanes, and issues one
-   * `UNITCOMMAND_FormPatrol`.
+   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves formation-script/orientation payload
+   * lanes, and issues one `UNITCOMMAND_FormPatrol`.
    */
   int cfunc_IssueFormPatrolL(
     LuaPlus::LuaState* const state
@@ -2949,9 +2510,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F5820 (FUN_006F5820, cfunc_IssueFerry)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueFerryL`.
    */
   int cfunc_IssueFerry(
@@ -2962,9 +2520,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F5890 (FUN_006F5890, cfunc_IssueFerryL)
-   *
-   * What it does:
    * Parses `(unitList, target)`, validates ferry-capable units and target,
    * and queues `UNITCOMMAND_Ferry`.
    */
@@ -2980,13 +2535,12 @@ namespace moho
     moho::SCR_ExpectExactArgs(state, 2, kIssueFerryHelpText);
 
     CAiTarget target{};
-    // 0x006EEF60 `CAiTarget::SetTarget(state, <context>, arg)` -- the binary's
-    // Lua target setter, which takes an entity userdata OR a bare three-element
-    // {x,y,z} table. `SCR_FromLuaCopy_CAiTarget` only reads a
-    // `{Type=..., Position=...}` table, so every shipped call that passes a
-    // plain position (e.g. AIBehaviors.lua's
-    // `IssueAttack({unit}, unit:GetPosition())`) died on GetString() of a nil
-    // `Type` field instead of issuing the order.
+    // `CAiTarget::SetTarget(state, <context>, arg)`, which takes an entity
+    // userdata OR a bare three-element {x,y,z} table.
+    // `SCR_FromLuaCopy_CAiTarget` only reads a `{Type=..., Position=...}`
+    // table, so every shipped call that passes a plain position (e.g.
+    // AIBehaviors.lua's `IssueAttack({unit}, unit:GetPosition())`) died on
+    // GetString() of a nil `Type` field instead of issuing the order.
     target.SetTarget(state, "IssueFerry", LuaPlus::LuaStackObject(state, 2));
     if (!IsValidVector3f(target.position) || target.targetType == EAiTargetType::AITARGET_None) {
       LuaPlus::LuaState::Error(state, kIssueFerryInvalidTargetError);
@@ -3012,16 +2566,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006EF270 (FUN_006EF270, func_GetCells)
-   *
-   * IDA signature:
-   * std::vector *__cdecl func_GetCells(std::vector *ret, LuaPlus::LuaState *state,
-   *                                    LuaPlus::LuaStackObject obj);
-   *
-   * What it does:
-   * Parses a Lua `{ {x,z}, {x,z}, ... }` cell list into a vector of `SOCellPos`
-   * (x = element[1], z = element[2]). Raises the binary's Lua errors when the
-   * argument is not a table, or any element is not a two-element table.
+   * Parses a Lua `{ {x,z}, {x,z}, ... }` cell list into a vector of `SOCellPos` (x
+   * = element[1], z = element[2]).
    */
   [[nodiscard]] fa::vector<SOCellPos> func_GetCells(
     LuaPlus::LuaState* const state,
@@ -3043,7 +2589,7 @@ namespace moho
 
       if (!cellObject.IsTable() || cellObject.GetCount() != 2) {
         if (cellObject.IsTable()) {
-          const fa::string describe = gpg::STR_Printf("%d element table", cellObject.GetCount());
+          const fa::string describe = scfa::STR_Printf("table (%d items)", cellObject.GetCount());
           LuaPlus::LuaState::Error(state, kInvalidCellError, kIssueBuildMobileName, describe.c_str());
         } else {
           const LuaPlus::LuaObject listObject(cellListArg);
@@ -3061,25 +2607,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F5B60 (FUN_006F5B60, cfunc_IssueBuildMobileL)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueBuildMobileL(LuaPlus::LuaState *state);
-   *
-   * What it does:
-   * Lua `IssueBuildMobile(unitList, target, blueprintId, cellList, all)`. Resolves
-   * the build target world position and the blueprint to build, parses the cell
-   * list, then picks the single buildable unit from `unitList` whose position is
-   * closest to the target, and issues one `UNITCOMMAND_BuildMobile` at the target
-   * ground position carrying the blueprint and the cell list.
-   *
-   * The shipped build carries FAF's patch (FA-Binary-Patches #29): the call takes
-   * five arguments (`cmp eax, 5` at 0x006F5B98), and just before the issue the
-   * body jumps to the `.exxt` stub at 0x0128F6C1, which tests `lua_toboolean(5)`.
-   * When it is true the command goes to every unit in `unitList` (the same set
-   * func_GetUnitList filled) instead of the closest builder alone. FAF's
-   * SimHooks.lua wraps this as `IssueBuildMobile` (false) and
-   * `IssueBuildAllMobile` (true).
+   * Lua `IssueBuildMobile(unitList, target, blueprintId, cellList, all)`. Resolves the build target world position and
+   * the blueprint to build, parses the cell list.
    */
   int cfunc_IssueBuildMobileL(
     LuaPlus::LuaState* const state
@@ -3097,7 +2626,7 @@ namespace moho
     // its weak entity link at scope exit (the .c tail weak-list loop is that dtor).
     CAiTarget target{};
     (void)target.SetTarget(state, kIssueBuildMobileName, LuaPlus::LuaStackObject(state, 2));
-    const Wm3::Vec3f targetPos = target.GetTargetPosGun(false);
+    const moho::math::Vector3f targetPos = target.GetTargetPosGun(false);
 
     // arg3: blueprint to build.
     RUnitBlueprint* const blueprint =
@@ -3111,27 +2640,27 @@ namespace moho
     }
 
     // NaN sentinel: a real closest unit's squared distance always beats an
-    // invalid sentinel via IsValidVector3f. Matches the binary's invalid_vec.
-    static const Wm3::Vector3f kInvalidVec(gpg::NaN, gpg::NaN, gpg::NaN);
+    // invalid sentinel via IsValidVector3f.
+    static const moho::math::Vector3f kInvalidVec(scfa::NaN, scfa::NaN, scfa::NaN);
 
     Unit* closestUnit = nullptr;
-    Wm3::Vector3f closestDelta = kInvalidVec;
+    moho::math::Vector3f closestDelta = kInvalidVec;
     for (Unit* const candidate : candidateUnits) {
-      const Wm3::Vec3f& unitPos = candidate->GetPosition();
+      const moho::math::Vector3f& unitPos = candidate->GetPosition();
       const bool buildable = candidate->CanBuild(blueprint);
 
       const float dx = unitPos.x - targetPos.x;
       const float dy = unitPos.y - targetPos.y;
       const float dz = unitPos.z - targetPos.z;
       const float candidateDistSq = dx * dx + dy * dy + dz * dz;
-      // 0x006F5E41..0x006F5E6C: the stored delta is summed z, y, then x.
+      // The stored delta is summed z, y, then x.
       const float closestDistSq =
         (closestDelta.z * closestDelta.z + closestDelta.y * closestDelta.y) + closestDelta.x * closestDelta.x;
 
       if (
         buildable && IsValidVector3f(unitPos) && (!IsValidVector3f(closestDelta) || candidateDistSq < closestDistSq)
       ) {
-        closestDelta = Wm3::Vector3f(dx, dy, dz);
+        closestDelta = moho::math::Vector3f(dx, dy, dz);
         closestUnit = candidate;
       }
     }
@@ -3163,12 +2692,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F5AF0 (FUN_006F5AF0, cfunc_IssueBuildMobile)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueBuildMobile(lua_State *a1);
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueBuildMobileL`.
    */
   int cfunc_IssueBuildMobile(
@@ -3179,12 +2702,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1D80 (FUN_006F1D80, cfunc_IssueOverCharge)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueOverCharge(int a1);
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueOverChargeL`.
    */
   int cfunc_IssueOverCharge(
@@ -3195,20 +2712,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F1DF0 (FUN_006F1DF0, cfunc_IssueOverChargeL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueOverChargeL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Parses `(unitList, targetEntity)`, filters Overcharge-capable units, then
-   * (when any workers remain) resolves the target entity into a `CAiTarget`,
-   * encodes it into `SSTICommandIssueData::mTarget`, and queues one
-   * `UNITCOMMAND_OverCharge` through the shared `IssueCommandToSelectedUnits`
-   * (`UNIT_IssueCommand`) dispatch shape with `clearQueue=false`. Mirrors
-   * the binary's `func_GetUnitList` + `func_Validate_IssueCommand(...,
-   * RULEUCC_Overcharge)` + `SCR_FromLua_Entity` + `CAiTarget::UpdateTarget`
-   * + `SSTITarget::FromAiTarget` + `UNIT_IssueCommand` sequence.
+   * Parses `(unitList, targetEntity)`, filters Overcharge-capable units, then (when any workers remain) resolves the
+   * target entity into a `CAiTarget`, encodes it into `SSTICommandIssueData::mTarget`.
    */
   int cfunc_IssueOverChargeL(
     LuaPlus::LuaState* const state
@@ -3247,12 +2752,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6060 (FUN_006F6060, cfunc_IssueRepair)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueRepair(int a1);
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueRepairL`.
    */
   int cfunc_IssueRepair(
@@ -3263,16 +2762,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F60D0 (FUN_006F60D0, cfunc_IssueRepairL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueRepairL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Parses `(unitList, targetEntity)`, filters Repair-capable units, then
-   * removes the target entity from the worker selection (so a unit does not
-   * try to repair itself). If any workers remain, queues `UNITCOMMAND_Repair`
-   * targeting that entity through the shared dispatch shape.
+   * Parses `(unitList, targetEntity)`, filters Repair-capable units, then removes the target entity from the worker
+   * selection (so a unit does not try to repair itself).
    */
   int cfunc_IssueRepairL(
     LuaPlus::LuaState* const state
@@ -3319,12 +2810,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F67A0 (FUN_006F67A0, cfunc_IssueScript)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueScript(int a1);
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueScriptL`.
    */
   int cfunc_IssueScript(
@@ -3334,20 +2819,7 @@ namespace moho
     return cfunc_IssueScriptL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /**
-   * Address: 0x006F6810 (FUN_006F6810, cfunc_IssueScriptL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueScriptL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Parses `(unitList, scriptObject)`, gathers live units from the Lua
-   * table, and (when the selection is non-empty) issues one
-   * `UNITCOMMAND_Script` carrying the second Lua argument as the
-   * payload through the embedded `mObject` lane. Mirrors the binary
-   * dispatch shape used by `IssueCommandToSelectedUnits`
-   * (`UNIT_IssueCommand`) with `clearQueue=false`.
-   */
+  /** Parses `(unitList, scriptObject)`, gathers live units from the Lua table. */
   int cfunc_IssueScriptL(
     LuaPlus::LuaState* const state
   )
@@ -3378,16 +2850,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6960 (FUN_006F6960, cfunc_IssueReclaim)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueReclaim(int a1);
-   *
-   * What it does:
-   * Unwraps Lua callback context and forwards to `cfunc_IssueReclaimL`. The
-   * binary stub is a 3-instruction tail-jump (`mov eax,[esp+4]; mov ecx,
-   * [eax+0x44]; jmp cfunc_IssueReclaimL`) which the modern engine expresses
-   * through `SCR_ResolveBindingState`.
+   * Unwraps Lua callback context and forwards to `cfunc_IssueReclaimL`.
    */
   int cfunc_IssueReclaim(
     lua_State* const luaContext
@@ -3397,24 +2860,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F69D0 (FUN_006F69D0, cfunc_IssueReclaimL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueReclaimL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Parses `(unitList, targetEntity)`, filters Reclaim-capable units through
-   * `func_Validate_IssueCommand` with `RULEUCC_Reclaim` (0x100000), drops the
-   * target entity out of the worker selection (so a unit does not get tasked
-   * to reclaim itself when script passes the same unit as both worker and
-   * target), resolves the target entity into a `CAiTarget`, encodes it into
-   * `SSTICommandIssueData::mTarget`, and queues one `UNITCOMMAND_Reclaim`
-   * (0x13) through the shared `IssueCommandToSelectedUnits`
-   * (`UNIT_IssueCommand`) dispatch shape with `clearQueue=false`. Mirrors
-   * the binary's `func_GetUnitList` + `func_Validate_IssueCommand(...,
-   * RULEUCC_Reclaim)` + `SCR_FromLua_Entity` + `EntitySetTemplate_Unit::
-   * Remove` + `CAiTarget::UpdateTarget` + `SSTITarget::FromAiTarget` +
-   * `UNIT_IssueCommand` sequence.
+   * Parses `(unitList, targetEntity)`, filters Reclaim-capable units through `func_Validate_IssueCommand` with
+   * `RULEUCC_Reclaim` (0x100000).
    */
   int cfunc_IssueReclaimL(
     LuaPlus::LuaState* const state
@@ -3441,11 +2888,9 @@ namespace moho
 
     EntitySetTemplate<Unit> workerSelection(filteredUnits);
 
-    // Drop the reclaim target itself out of the worker selection so a unit
-    // does not get tasked to reclaim itself when the script passed the same
-    // unit as both worker and target. Unlike Repair, the binary keeps issuing
-    // even when the resulting worker set is empty (the per-unit dispatcher
-    // discards impossible commands at the unit level).
+    // Drop the reclaim target itself out of the worker selection so a unit does
+    // not get tasked to reclaim itself when the script passed the same unit as
+    // both worker and target.
     (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
 
     CAiTarget target{};
@@ -3460,16 +2905,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6C20 (FUN_006F6C20, cfunc_IssueCapture)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueCapture(int a1);
-   *
-   * What it does:
-   * Unwraps Lua callback context and forwards to `cfunc_IssueCaptureL`. The
-   * binary stub is a 3-instruction tail-jump (`mov eax,[esp+4]; mov ecx,
-   * [eax+0x44]; jmp cfunc_IssueCaptureL`) which the modern engine expresses
-   * through `SCR_ResolveBindingState`.
+   * Unwraps Lua callback context and forwards to `cfunc_IssueCaptureL`.
    */
   int cfunc_IssueCapture(
     lua_State* const luaContext
@@ -3479,25 +2915,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6C90 (FUN_006F6C90, cfunc_IssueCaptureL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueCaptureL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Parses `(unitList, targetEntity)`, filters Capture-capable units through
-   * `func_Validate_IssueCommand` with `RULEUCC_Capture` (0x80), drops the
-   * target entity out of the worker selection (so a unit does not get tasked
-   * to capture itself when the script passes the same unit as both worker
-   * and target), resolves the target entity into a `CAiTarget`, encodes it
-   * into `SSTICommandIssueData::mTarget`, and queues one `UNITCOMMAND_Capture`
-   * (0x15) through the shared `IssueCommandToSelectedUnits`
-   * (`UNIT_IssueCommand`) dispatch shape with `clearQueue=false`. Mirrors
-   * the binary's `func_GetUnitList` + `func_Validate_IssueCommand(...,
-   * RULEUCC_Capture)` + `SCR_FromLua_Entity` + `EntitySetTemplate_Unit::
-   * Remove` + `CAiTarget::UpdateTarget` + `SSTITarget::FromAiTarget` +
-   * `UNIT_IssueCommand` sequence shared with the sibling Reclaim callback
-   * at FUN_006F69D0.
+   * Parses `(unitList, targetEntity)`, filters Capture-capable units through `func_Validate_IssueCommand` with
+   * `RULEUCC_Capture` (0x80).
    */
   int cfunc_IssueCaptureL(
     LuaPlus::LuaState* const state
@@ -3526,8 +2945,8 @@ namespace moho
 
     // Drop the capture target itself out of the worker selection so a unit
     // does not get tasked to capture itself when the script passed the same
-    // unit as both worker and target. Like Reclaim (and unlike Repair), the
-    // binary keeps issuing even when the resulting worker set is empty (the
+    // unit as both worker and target. Like Reclaim (and unlike Repair), it
+    // keeps issuing even when the resulting worker set is empty (the
     // per-unit dispatcher discards impossible commands at the unit level).
     (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
 
@@ -3543,12 +2962,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6330 (FUN_006F6330, cfunc_IssueSacrifice)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueSacrifice(int a1);
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueSacrificeL`.
    */
   int cfunc_IssueSacrifice(
@@ -3559,25 +2972,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F63A0 (FUN_006F63A0, cfunc_IssueSacrificeL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueSacrificeL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Parses `(unitList, targetEntity)`, filters Sacrifice-capable units through
-   * `func_Validate_IssueCommand` with `RULEUCC_Sacrifice` (0x10000), drops the
-   * target entity out of the worker selection (a unit cannot sacrifice into
-   * itself), and — only when at least one worker unit remains — resolves the
-   * target into a `CAiTarget`, encodes it into `SSTICommandIssueData::mTarget`,
-   * and queues one `UNITCOMMAND_Sacrifice` (0x20) through the shared
-   * `IssueCommandToSelectedUnits` (`UNIT_IssueCommand`) dispatch shape with
-   * `clearQueue=false`. Mirrors the binary's `func_GetUnitList` +
-   * `func_Validate_IssueCommand(..., RULEUCC_Sacrifice)` + `SCR_FromLua_Entity`
-   * + `EntitySetTemplate_Unit::Remove` + `CAiTarget::UpdateTarget` +
-   * `SSTITarget::FromAiTarget` + `UNIT_IssueCommand` sequence. Unlike the
-   * sibling Capture/Reclaim callbacks (which issue unconditionally), Sacrifice
-   * gates the entire dispatch behind a non-empty post-removal worker set.
+   * Parses `(unitList, targetEntity)`, filters Sacrifice-capable units through `func_Validate_IssueCommand` with
+   * `RULEUCC_Sacrifice` (0x10000).
    */
   int cfunc_IssueSacrificeL(
     LuaPlus::LuaState* const state
@@ -3624,12 +3020,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6EE0 (FUN_006F6EE0, cfunc_IssueKillSelf)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueKillSelf(int a1);
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueKillSelfL`.
    */
   int cfunc_IssueKillSelf(
@@ -3640,15 +3030,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6F50 (FUN_006F6F50, cfunc_IssueKillSelfL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueKillSelfL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Resolves one unit-list argument and issues one `UNITCOMMAND_KillSelf`
-   * command through the active sim command sink, mirroring the shared
-   * `IssueSimpleUnitCommand` shape used by `IssueStop`/`IssuePause`.
+   * Resolves one unit-list argument and issues one `UNITCOMMAND_KillSelf` command through the active sim command sink,
+   * mirroring the shared `IssueSimpleUnitCommand` shape used by `IssueStop`/`IssuePause`.
    */
   int cfunc_IssueKillSelfL(
     LuaPlus::LuaState* const state
@@ -3671,12 +3054,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7060 (FUN_006F7060, cfunc_IssueDestroySelf)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueDestroySelf(int a1);
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueDestroySelfL`.
    */
   int cfunc_IssueDestroySelf(
@@ -3687,16 +3064,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F70D0 (FUN_006F70D0, cfunc_IssueDestroySelfL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueDestroySelfL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Resolves one unit-list argument and issues one `UNITCOMMAND_DestroySelf`
-   * command through the active sim command sink, mirroring the shared
-   * `IssueSimpleUnitCommand` shape used by `IssueStop` / `IssuePause` /
-   * `IssueKillSelf`.
+   * Resolves one unit-list argument and issues one `UNITCOMMAND_DestroySelf` command through the active sim command
+   * sink, mirroring the shared `IssueSimpleUnitCommand` shape used by `IssueStop` / `IssuePause` / `IssueKillSelf`.
    */
   int cfunc_IssueDestroySelfL(
     LuaPlus::LuaState* const state
@@ -3719,12 +3088,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F6600 (FUN_006F6600, cfunc_IssueUpgrade)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueUpgrade(int a1);
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueUpgradeL`.
    */
   int cfunc_IssueUpgrade(
@@ -3734,22 +3097,7 @@ namespace moho
     return cfunc_IssueUpgradeL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /**
-   * Address: 0x006F6670 (FUN_006F6670, cfunc_IssueUpgradeL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueUpgradeL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Parses `(unitList, upgradeBlueprintId)`, resolves the destination
-   * `RUnitBlueprint*` for the upgrade target, and (when both the unit
-   * selection and blueprint are valid) issues one `UNITCOMMAND_Upgrade`
-   * carrying the resolved blueprint pointer through the shared
-   * `IssueCommandToSelectedUnits` (`UNIT_IssueCommand`) dispatch shape.
-   * The blueprint pointer is stored in `SSTICommandIssueData::mBlueprint`
-   * (offset +0x50) — the offset the binary writes via
-   * `mov [eax+50h], esi` after `SSTICommandIssueData::SSTICommandIssueData`.
-   */
+  /** Parses `(unitList, upgradeBlueprintId)`, resolves the destination `RUnitBlueprint*` for the upgrade target. */
   int cfunc_IssueUpgradeL(
     LuaPlus::LuaState* const state
   )
@@ -3784,12 +3132,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7EA0 (FUN_006F7EA0, cfunc_IssueBuildFactory)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_IssueBuildFactory(int a1);
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueBuildFactoryL`.
    */
   int cfunc_IssueBuildFactory(
@@ -3800,23 +3142,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7F10 (FUN_006F7F10, cfunc_IssueBuildFactoryL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_IssueBuildFactoryL(LuaPlus::LuaState *this);
-   *
-   * What it does:
-   * Parses `(unitList, factoryBlueprintId, count)`, resolves the destination
-   * `RUnitBlueprint*` for the factory build target, and (when both the unit
-   * selection and blueprint are valid) issues `count` copies of
-   * `UNITCOMMAND_BuildFactory` carrying the resolved blueprint pointer
-   * through the shared `IssueCommandToSelectedUnits` (`UNIT_IssueCommand`)
-   * dispatch shape. Each iteration constructs a fresh `SSTICommandIssueData`
-   * and writes the blueprint into `mBlueprint` (offset +0x50) — the offset
-   * the binary writes via `mov [eax+50h], esi` after
-   * `SSTICommandIssueData::SSTICommandIssueData`. The build-count argument
-   * is coerced through `ResolveBuildCountArgument` (recovered shape of
-   * `sub_6EF580`).
+   * Parses `(unitList, factoryBlueprintId, count)`, resolves the destination `RUnitBlueprint*` for the factory build
+   * target.
    */
   int cfunc_IssueBuildFactoryL(
     LuaPlus::LuaState* const state
@@ -3860,9 +3187,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F50B0 (FUN_006F50B0, cfunc_IssueAggressiveMove)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueAggressiveMoveL`.
    */
   int cfunc_IssueAggressiveMove(
@@ -3873,9 +3197,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F5120 (FUN_006F5120, cfunc_IssueAggressiveMoveL)
-   *
-   * What it does:
    * Parses one unit list and one target argument, then issues one aggressive
    * move command to the filtered selection.
    */
@@ -3891,13 +3212,12 @@ namespace moho
     moho::SCR_ExpectExactArgs(state, 2, kIssueAggressiveMoveHelpText);
 
     CAiTarget target{};
-    // 0x006EEF60 `CAiTarget::SetTarget(state, <context>, arg)` -- the binary's
-    // Lua target setter, which takes an entity userdata OR a bare three-element
-    // {x,y,z} table. `SCR_FromLuaCopy_CAiTarget` only reads a
-    // `{Type=..., Position=...}` table, so every shipped call that passes a
-    // plain position (e.g. AIBehaviors.lua's
-    // `IssueAttack({unit}, unit:GetPosition())`) died on GetString() of a nil
-    // `Type` field instead of issuing the order.
+    // `CAiTarget::SetTarget(state, <context>, arg)`, which takes an entity
+    // userdata OR a bare three-element {x,y,z} table.
+    // `SCR_FromLuaCopy_CAiTarget` only reads a `{Type=..., Position=...}`
+    // table, so every shipped call that passes a plain position (e.g.
+    // AIBehaviors.lua's `IssueAttack({unit}, unit:GetPosition())`) died on
+    // GetString() of a nil `Type` field instead of issuing the order.
     target.SetTarget(state, "IssueAggressiveMove", LuaPlus::LuaStackObject(state, 2));
     if (!IsValidVector3f(target.position) || target.targetType == EAiTargetType::AITARGET_None) {
       LuaPlus::LuaState::Error(state, kIssueAggressiveMoveInvalidTargetError);
@@ -3938,9 +3258,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F53C0 (FUN_006F53C0, cfunc_IssueFormAggressiveMove)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_IssueFormAggressiveMoveL`.
    */
@@ -3952,12 +3269,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F5430 (FUN_006F5430, cfunc_IssueFormAggressiveMoveL)
-   *
-   * What it does:
-   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves
-   * formation-script/orientation payload lanes, and issues one
-   * `UNITCOMMAND_FormAggressiveMove`.
+   * Parses `(unitList, target, formationName, orientationDegrees)`, resolves formation-script/orientation payload
+   * lanes, and issues one `UNITCOMMAND_FormAggressiveMove`.
    */
   int cfunc_IssueFormAggressiveMoveL(
     LuaPlus::LuaState* const state
@@ -3973,9 +3286,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F71E0 (FUN_006F71E0, cfunc_IssueTransportLoad)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IssueTransportLoadL`.
    */
   int cfunc_IssueTransportLoad(
@@ -3986,9 +3296,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7250 (FUN_006F7250, cfunc_IssueTransportLoadL)
-   *
-   * What it does:
    * Builds one transport-load command set from selected units + transport
    * carrier, then issues `UNITCOMMAND_TransportLoadUnits`.
    */
@@ -4010,10 +3317,10 @@ namespace moho
     LuaPlus::LuaStackObject unitListArg(state, 1);
     CollectLiveUnitsFromLuaTable(sourceUnits, state, unitListArg, kIssueTransportLoadHelpText);
 
-    // 0x006F7350..0x006F73A0: every listed unit is taken as-is -- there is no
-    // command-cap validation here. A unit that is attached to something
-    // (`mAttachInfo.mAttachTargetWeak`, 0x006F735D) or already carried
-    // (`TransportedByRef`, 0x006F736C) raises the Lua error instead.
+    // Every listed unit is taken as-is -- there is no command-cap validation
+    // here. A unit that is attached to something
+    // (`mAttachInfo.mAttachTargetWeak`) or already carried (`TransportedByRef`)
+    // raises the Lua error instead.
     EntitySetTemplate<Unit> commandUnits{};
     for (Unit* const unit : sourceUnits) {
       if (
@@ -4044,9 +3351,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7A70 (FUN_006F7A70, cfunc_IssueTransportUnloadSpecific)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_IssueTransportUnloadSpecificL`.
    */
@@ -4058,9 +3362,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006F7AE0 (FUN_006F7AE0, cfunc_IssueTransportUnloadSpecificL)
-   *
-   * What it does:
    * Filters transport cargo by category and issues
    * `UNITCOMMAND_TransportUnloadSpecificUnits` toward one target point.
    */
@@ -4094,21 +3395,16 @@ namespace moho
     //    `UNITCOMMAND_TransportUnloadSpecificUnits` through the RECEIVING
     //    unit's `AiTransport`, so a transport has to receive the order for
     //    `CUnitUnloadUnits` to be created at all;
-    //  - `UNIT_IssueCommand` (0x006F12C0) copies the whole issued set into the
-    //    command's own unit set -- 0x006F1358 `fastvector_Entity::AddAll` into
-    //    the `SSTICommandIssueData` local, which `CommandDatabase::AddIssueData`
-    //    then stores -- so the cargo has to be in the issued set for
-    //    `command->mUnitSet` to carry the chosen subset. `CUnitUnloadUnits`'
-    //    constructor filters that shared set down to its own passengers with
-    //    `transportOwner == mUnit`.
+    // - `UNIT_IssueCommand` copies the whole issued set into the command's own
+    //   unit set, which `CommandDatabase::AddIssueData` then stores -- so the
+    //   cargo has to be in the issued set for `command->mUnitSet` to carry the
+    //   chosen subset. `CUnitUnloadUnits`' constructor filters that shared set
+    //   down to its own passengers with `transportOwner == mUnit`.
     //
-    // The binary builds exactly this union: `func_Validate_IssueCommand` fills
-    // the set with the transports, then 0x006F7D0E
-    // `sub_6F8F10(thatSet, cargo.begin, cargo.end)` adds the cargo into it and
-    // 0x006F7DE3 issues that set. Issuing the cargo alone (what this did) meant
-    // no transport ever saw the order and `mUnitSet` never carried the subset,
-    // so a queued "unload these units here" did nothing and the transport was
-    // left to unload everything on whatever generic unload order ran next.
+    // Issuing the cargo alone (what this did) meant no transport ever saw the
+    // order and `mUnitSet` never carried the subset, so a queued "unload these
+    // units here" did nothing and the transport was left to unload everything on
+    // whatever generic unload order ran next.
     EntitySetTemplate<Unit> orderRecipients(transportUnits);
 
     EntitySetTemplate<Unit> cargoUnits{};
@@ -4117,26 +3413,16 @@ namespace moho
         continue;
       }
 
-      // 0x006F7C63 `lea ecx,[eax+8]` / `mov eax,[ecx]` / `mov edx,[eax+0x58]` /
-      // `call edx` -- Entity vtable slot 22 = GetAttachedEntities, reached
-      // through the Unit's Entity base at +0x08, then iterated over
-      // `[result+4]`..`[result+8]`. The binary reads the attachment list
-      // directly and never consults AiTransport here, so it has no
-      // "AiTransport is null" escape: a transport whose transport lane is
-      // momentarily absent still contributes its cargo, and the order still
-      // gets issued. Going through TransportGetLoadedUnits added that escape,
-      // and an empty result silently turned "unload these units" into an order
-      // carrying no cargo at all -- which CUnitUnloadUnits then reads as its
-      // documented "empty means detach everything" case (0x0062655C).
+      // Going through TransportGetLoadedUnits added that escape, and an empty
+      // result silently turned "unload these units" into an order carrying no
+      // cargo at all -- which CUnitUnloadUnits then reads as its documented
+      // "empty means detach everything" case.
       for (Entity* const attachedEntity : transportUnit->GetAttachedEntities()) {
         if (attachedEntity == nullptr) {
           continue;
         }
 
-        // 0x006F7C84 `mov eax,[ecx]` / `mov edx,[eax+0x10]` / `call edx` --
-        // Entity vtable slot 4 = IsUnit(); `85 DB / 74 44` skips a non-unit
-        // attachment. (The binary does not null-check the list entry itself;
-        // the guard above is defensive only and cannot change behaviour for a
+        // (the guard above is defensive only and cannot change behaviour for a
         // well-formed attachment list.)
         Unit* const loadedUnit = attachedEntity->IsUnit();
         if (loadedUnit == nullptr) {
@@ -4156,24 +3442,20 @@ namespace moho
       }
     }
 
-    // 0x006F7CFF `cmp eax, ecx` / `je` -- the binary skips the range add and
-    // the issue entirely when no cargo matched the category; otherwise
-    // 0x006F7D0E adds the collected cargo to the transports (0x006F8F10).
     if (cargoUnits.Empty()) {
       return 0;
     }
     orderRecipients.AddRange(cargoUnits.mVec.begin(), cargoUnits.mVec.end());
 
     CAiTarget unloadTarget{};
-    // 0x006EEF60 `CAiTarget::SetTarget(state, "IssueTransportUnloadSpecific", arg)` -- the
-    // binary's Lua target setter, which takes an entity userdata OR a bare
-    // three-element {x,y,z} table. `SCR_FromLuaCopy_CAiTarget` only reads a
-    // `{Type=..., Position=...}` table, so every shipped call that passes a
-    // plain position (e.g. AIBehaviors.lua's
-    // `IssueAttack({unit}, unit:GetPosition())`) died on GetString() of a nil
-    // `Type` field instead of issuing the order.
+    // `CAiTarget::SetTarget(state, "IssueTransportUnloadSpecific", arg)`, which
+    // takes an entity userdata OR a bare three-element {x,y,z} table.
+    // `SCR_FromLuaCopy_CAiTarget` only reads a `{Type=..., Position=...}`
+    // table, so every shipped call that passes a plain position (e.g.
+    // AIBehaviors.lua's `IssueAttack({unit}, unit:GetPosition())`) died on
+    // GetString() of a nil `Type` field instead of issuing the order.
     unloadTarget.SetTarget(state, "IssueTransportUnloadSpecific", LuaPlus::LuaStackObject(state, 3));
-    const Wm3::Vec3f targetPosition = unloadTarget.GetTargetPosGun(false);
+    const moho::math::Vector3f targetPosition = unloadTarget.GetTargetPosGun(false);
 
     SSTICommandIssueData commandIssueData(EUnitCommandType::UNITCOMMAND_TransportUnloadSpecificUnits);
     commandIssueData.mTarget.mType = EAiTargetType::AITARGET_Ground;
@@ -4191,13 +3473,11 @@ namespace
   /**
    * Drives this file's Lua binder registrations.
    *
-   * In the shipped binary each `register_*_LuaFuncDef` thunk is a
-   * compiler-generated dynamic initializer, so the CRT's static-init array
-   * calls every one of them before `main`. Nothing in this tree reproduces
-   * that array, so a recovered thunk that no source line names is simply
-   * never run - the binder is never constructed, the form never joins its
-   * init-form set, and the global it publishes is missing at runtime with no
-   * diagnostic beyond FAF's own "access to nonexistent global variable".
+   * Nothing in this tree reproduces that array, so a thunk that no source line
+   * names is simply never run - the binder is never constructed, the form never
+   * joins its init-form set, and the global it publishes is missing at runtime
+   * with no diagnostic beyond FAF's own "access to nonexistent global
+   * variable".
    *
    * This object is that call, and it is also the source-level invocation
    * that keeps the thunks out of the linker's dead-strip.
@@ -4244,14 +3524,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

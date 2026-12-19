@@ -17,8 +17,9 @@
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
 
-// Engine addition, server mode: see VisibilityOracle.h. Each step cites the function it
-// reproduces; every write those functions make to the entity is a local value here.
+// Added in our engine implementation, server mode: see VisibilityOracle.h. Each step
+// cites the function it reproduces; every write those functions make to the entity is a
+// local value here.
 
 namespace scfa::remote
 {
@@ -37,8 +38,8 @@ namespace scfa::remote
     }
 
     /**
-     * `Entity::UpdateVisibility` (0x00678A70) with `viewArmy` as the sync focus: the viz channel
-     * for the view's relation to the entity's army, and whether that channel publishes.
+     * `Entity::UpdateVisibility` with `viewArmy` as the sync focus: the viz channel for
+     * the view's relation to the entity's army, and whether that channel publishes.
      */
     [[nodiscard]] SViewVisibility ResolveEntityChannel(
       const moho::Sim& sim,
@@ -48,7 +49,7 @@ namespace scfa::remote
     {
       SViewVisibility result;
 
-      // 0x00678A7D..0x00678A89: no owning army, the neutral channel, published whatever it is.
+      // No owning army, the neutral channel, published whatever it is.
       if (facts.army == nullptr) {
         result.mode = static_cast<moho::EUserEntityVisibilityMode>(facts.vizToNeutrals);
         result.published = true;
@@ -57,11 +58,10 @@ namespace scfa::remote
 
       std::int32_t viz = 0;
       if (viewArmy == facts.armyIndex || viewArmy == -1) {
-        // 0x00678AA4..0x00678AAF -> 0x00678B4A: the view's own entity, or no focus.
         viz = facts.vizToFocusPlayer;
       } else {
-        // 0x00678AB5..0x00678AF2: by the alliance of the entity's army with the view's army
-        // (null when the index is outside the army list, as the binary passes it).
+        // By the alliance of the entity's army with the view's army (null when
+        // the index is outside the army list).
         switch (facts.army->GetAllianceWith(ArmyAt(sim, viewArmy))) {
         case moho::ALLIANCE_Neutral:
           viz = facts.vizToNeutrals;
@@ -89,8 +89,8 @@ namespace scfa::remote
       return facts.kind == SEntityFacts::EKind::Unit || facts.kind == SEntityFacts::EKind::Blip;
     }
 
-    constexpr std::uint32_t kReconSeenNow = 0x08u;  // `UserUnit::mIntelStateFlags`, 0x008C09ED
-    constexpr std::uint32_t kReconSeenEver = 0x10u; // 0x008C0A02
+    constexpr std::uint32_t kReconSeenNow = 0x08u;
+    constexpr std::uint32_t kReconSeenEver = 0x10u;
     constexpr std::uint32_t kUnitReconFlags = 28u;  // `Unit::SyncInterface`: every unit update
 
     /** The recon flags the client's `UserUnit` holds: the unit's fixed word, or the blip's record. */
@@ -110,9 +110,8 @@ namespace scfa::remote
     }
 
     /**
-     * `UserUnit::IsMobile` (0x008C04E0) on the blueprint the client unit was created with (the
-     * entity's own, `ReconBlip::CreateInterface` / `Unit::CreateInterface`): motion types Land
-     * through AmphibiousFloating.
+     * `UserUnit::IsMobile` on the blueprint the client unit was created with (the entity's own,
+     * `ReconBlip::CreateInterface` / `Unit::CreateInterface`): motion types Land through AmphibiousFloating.
      */
     [[nodiscard]] bool IsClientMobile(
       const moho::Entity& entity
@@ -128,9 +127,8 @@ namespace scfa::remote
   } // namespace
 
   /**
-   * `UserArmy::CanSeeCell` (0x008B17F0) on the sim's grids: the view's own vision (or water)
-   * grid, then every other army that counts the view as an ally, where an ally without the
-   * grid counts as seeing.
+   * `UserArmy::CanSeeCell` on the sim's grids: the view's own vision (or water) grid, then every other army that counts
+   * the view as an ally, where an ally without the grid counts as seeing.
    */
   [[nodiscard]] bool ViewCanSeeCell(
     const moho::Sim& sim,
@@ -146,8 +144,7 @@ namespace scfa::remote
       return true;
     }
 
-    // 0x008B186E..0x008B18B6: every army of the list but the view itself, kept when it lists
-    // the view among its allies (`ally->IsAlly(view index)`, 0x008B18AB).
+    // Every army of the list but the view itself.
     const std::uint32_t viewIndex = static_cast<std::uint32_t>(own.mArmyIndex);
     for (const moho::CArmyImpl* const ally : sim.mArmiesList) {
       if (ally == nullptr || ally == &view || !ally->mVarDat.mAllies.Contains(viewIndex)) {
@@ -212,17 +209,17 @@ namespace scfa::remote
     SViewVisibility result = ResolveEntityChannel(sim, viewArmy, facts);
 
     if (facts.kind == SEntityFacts::EKind::Prop) {
-      // `Prop::Sync` (0x006FA2A0) keeps a prop's interface until its destroy pass, whatever its
-      // visibility flag says.
+      // `Prop::Sync` keeps a prop's interface until its destroy pass, whatever
+      // its visibility flag says.
       result.published = !facts.destroyed;
       return result;
     }
 
     if (facts.kind == SEntityFacts::EKind::Unit) {
-      // `Unit::UpdateVisibility` (0x006ABC30): published to its own army, or with no focus.
+      // `Unit::UpdateVisibility`: published to its own army, or with no focus.
       result.published = viewArmy == -1 || viewArmy == facts.armyIndex;
     } else if (facts.kind == SEntityFacts::EKind::Blip) {
-      // `ReconBlip::UpdateVisibility` (0x005BEE40): published while the view's recon record
+      // `ReconBlip::UpdateVisibility`: published while the view's recon record
       // needs a flush, never with no focus.
       result.published = false;
       if (viewArmy >= 0 && viewArmy < 64) {
@@ -232,7 +229,7 @@ namespace scfa::remote
       }
     }
 
-    // `Entity::Sync` (0x0067A0A0): an entity in its destroy pass loses its interface.
+    // `Entity::Sync`: an entity in its destroy pass loses its interface.
     if (facts.destroyed) {
       result.published = false;
     }
@@ -242,23 +239,23 @@ namespace scfa::remote
   bool ViewCanSeePoint(
     const moho::Sim& sim,
     const std::int32_t viewArmy,
-    const Wm3::Vec3f& pos,
+    const moho::math::Vector3f& pos,
     const bool underwater
   )
   {
-    // `UserEntity::UpdateVisibility` (0x008B9580): no focus army, nothing is fogged.
+    // `UserEntity::UpdateVisibility`: no focus army, nothing is fogged.
     const moho::CArmyImpl* const view = ArmyAt(sim, viewArmy);
     if (view == nullptr) {
       return true;
     }
 
-    // `UserArmy::CanSeePoint` (0x008B22B0): no vision grid sees everything; the cell comes from
-    // the vision grid's size whichever grid is then tested.
+    // `UserArmy::CanSeePoint`: no vision grid sees everything; the cell comes
+    // from the vision grid's size whichever grid is then tested.
     const moho::CIntelGrid* const visionGrid = view->mConstDat.mVisionReconGrid.get();
     if (visionGrid == nullptr) {
       return true;
     }
-    Wm3::Vec3f cellPos = pos;
+    moho::math::Vector3f cellPos = pos;
     const moho::GridPos cell(&cellPos, static_cast<int>(visionGrid->mGridSize));
     return ViewCanSeeCell(sim, *view, cell.x, cell.z, underwater);
   }
@@ -397,12 +394,13 @@ namespace scfa::remote
       return false;
 
     case moho::EUserEntityVisibilityMode::MapPlayableRect: {
-      // `UserUnit::UpdateVisibility` 0x008C0A24: shown. `UserEntity::UpdateVisibility`: the
-      // cell of the truncated position inside the playable rect, `[min, max)`.
+      // `UserUnit::UpdateVisibility`: shown. `UserEntity::UpdateVisibility`:
+      // the cell of the truncated position inside the playable rect,
+      // `[min, max)`.
       if (clientUnit) {
         return true;
       }
-      const gpg::Rect2i& rect = sim.mMapData->mPlayableRect;
+      const scfa::Rect2i& rect = sim.mMapData->mPlayableRect;
       const auto cellX = static_cast<std::int32_t>(entity.mVarDat.mCurTransform.pos_.x);
       const auto cellZ = static_cast<std::int32_t>(entity.mVarDat.mCurTransform.pos_.z);
       return cellX >= rect.x0 && cellX < rect.x1 && cellZ >= rect.z0 && cellZ < rect.z1;
@@ -414,7 +412,7 @@ namespace scfa::remote
           sim, viewArmy, entity.mVarDat.mCurTransform.pos_, entity.mVarDat.UsesUnderwaterReconGrid()
         );
       }
-      // 0x008C09CF..0x008C0A0A: a mobile unit shows on "seen now", a structure on "seen ever".
+      // A mobile unit shows on "seen now", a structure on "seen ever".
       const std::uint32_t flags = ClientReconFlags(viewArmy, entity);
       return IsClientMobile(entity) ? (flags & kReconSeenNow) != 0u : (flags & kReconSeenEver) != 0u;
     }

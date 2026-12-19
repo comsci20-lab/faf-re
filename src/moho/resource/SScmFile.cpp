@@ -7,13 +7,8 @@
 namespace moho::scm_file
 {
   /**
-   * Address: 0x005379D0 (FUN_005379D0)
-   *
-   * What it does:
-   * Fills one scratch vector with a pointer per bone into the SCM bone-name
-   * string block at file offset 0x40. The names sit back-to-back as
-   * null-terminated strings, so each entry starts one past the previous
-   * terminator.
+   * Fills one scratch vector with a pointer per bone into the SCM bone-name string block at file offset 0x40. The names
+   * sit back-to-back as null-terminated strings, so each entry starts one past the previous terminator.
    */
   void FillBoneNamePointers(
     const SScmFile& file,

@@ -8,215 +8,188 @@
 #include <typeinfo>
 
 #include "CTaskThread.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/SerializationError.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/SerializationError.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
 
-gpg::RType* CTaskEvent::sType = nullptr;
+scfa::RType* CTaskEvent::sType = nullptr;
 
 namespace
 {
 
-  /**
-   * Address: 0x00BEE0E0 (FUN_00BEE0E0, atexit destructor of the STaskEventLinkageTypeInfo object)
-   */
-  [[nodiscard]] gpg::RType* InitializeSTaskEventLinkageTypeInfoStorage()
+  [[nodiscard]] scfa::RType* InitializeSTaskEventLinkageTypeInfoStorage()
   {
     static moho::STaskEventLinkageTypeInfo sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BEE170 (FUN_00BEE170, atexit destructor of the CTaskEventTypeInfo object)
-   */
-  [[nodiscard]] gpg::RType* InitializeCTaskEventTypeInfoStorage()
+  [[nodiscard]] scfa::RType* InitializeCTaskEventTypeInfoStorage()
   {
     static moho::CTaskEventTypeInfo sInstance;
     return &sInstance;
   }
 
   /**
-   * Address: 0x00408000 (FUN_00408000, gpg::RRef::Upcast_STaskEventLinkage)
-   *
-   * What it does:
    * Upcasts a reflected object lane to `STaskEventLinkage` when compatible.
    */
   [[nodiscard]] STaskEventLinkage* UpcastSTaskEventLinkage(
-    const gpg::RRef& source
+    const scfa::RRef& source
   )
   {
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, gpg::RTypeOf<STaskEventLinkage>());
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, scfa::RTypeOf<STaskEventLinkage>());
     return static_cast<STaskEventLinkage*>(upcast.mObj);
   }
 
   /**
-   * Address: 0x00408040 (FUN_00408040, gpg::RRef_STaskEventLinkage)
-   *
-   * What it does:
    * Builds reflected object reference for `STaskEventLinkage` and preserves
    * most-derived complete-object pointer semantics.
    */
-  gpg::RRef MakeSTaskEventLinkageRef(
+  scfa::RRef MakeSTaskEventLinkageRef(
     STaskEventLinkage* linkage
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = nullptr;
-    out.mType = gpg::RTypeOf<STaskEventLinkage>();
+    out.mType = scfa::RTypeOf<STaskEventLinkage>();
     if (!linkage) {
       return out;
     }
 
-    gpg::RType* dynamicType = gpg::RTypeOf<STaskEventLinkage>();
+    scfa::RType* dynamicType = scfa::RTypeOf<STaskEventLinkage>();
     try {
-      dynamicType = gpg::LookupRType(typeid(*linkage));
+      dynamicType = scfa::LookupRType(typeid(*linkage));
     } catch (...) {
-      dynamicType = gpg::RTypeOf<STaskEventLinkage>();
+      dynamicType = scfa::RTypeOf<STaskEventLinkage>();
     }
 
     std::int32_t baseOffset = 0;
-    const bool derived = dynamicType->IsDerivedFrom(gpg::RTypeOf<STaskEventLinkage>(), &baseOffset);
-    GPG_ASSERT(derived);
+    const bool derived = dynamicType->IsDerivedFrom(scfa::RTypeOf<STaskEventLinkage>(), &baseOffset);
+    SCFA_ASSERT(derived);
     if (!derived) {
       out.mObj = linkage;
       out.mType = dynamicType;
       return out;
     }
 
-    out.mObj = gpg::CompleteObject(linkage, baseOffset);
+    out.mObj = scfa::CompleteObject(linkage, baseOffset);
     out.mType = dynamicType;
     return out;
   }
 
   /**
-   * Alias of FUN_004081E0 (non-canonical helper lane).
-   *
-   * What it does:
    * Reads one tracked pointer lane and upcasts it to `STaskEventLinkage`
    * without changing ownership state.
    */
   [[nodiscard]] STaskEventLinkage* ReadPointerSTaskEventLinkage(
-    gpg::ReadArchive* archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* archive,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::TrackedPointerInfo tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
     if (STaskEventLinkage* const linkage = UpcastSTaskEventLinkage(source)) {
       return linkage;
     }
 
-    const char* const expected = gpg::RTypeOf<STaskEventLinkage>()->GetName();
+    const char* const expected = scfa::RTypeOf<STaskEventLinkage>()->GetName();
     const char* const actual = source.GetTypeName();
-    const fa::string msg = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string msg = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expected ? expected : "STaskEventLinkage",
       actual ? actual : "null"
     );
-    throw gpg::SerializationError(msg.c_str());
+    throw scfa::SerializationError(msg.c_str());
   }
 
   /**
-   * Alias of FUN_00407A50 (non-canonical helper lane).
-   *
-   * What it does:
    * Reads one pointer lane, enforces owned-pointer transition
    * (`Unowned -> Owned`), and upcasts to `STaskEventLinkage`.
    */
   STaskEventLinkage* ReadOwnedSTaskEventLinkagePointer(
-    gpg::ReadArchive* archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* archive,
+    const scfa::RRef& ownerRef
   )
   {
-    gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    if (tracked.state != gpg::TrackedPointerState::Unowned) {
-      throw gpg::SerializationError("Ownership conflict while loading archive");
+    if (tracked.state != scfa::TrackedPointerState::Unowned) {
+      throw scfa::SerializationError("Ownership clash while loading an archive");
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
     if (STaskEventLinkage* const linkage = UpcastSTaskEventLinkage(source)) {
-      tracked.state = gpg::TrackedPointerState::Owned;
+      tracked.state = scfa::TrackedPointerState::Owned;
       return linkage;
     }
 
-    const char* const expected = gpg::RTypeOf<STaskEventLinkage>()->GetName();
+    const char* const expected = scfa::RTypeOf<STaskEventLinkage>()->GetName();
     const char* const actual = source.GetTypeName();
-    const fa::string msg = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string msg = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expected ? expected : "STaskEventLinkage",
       actual ? actual : "null"
     );
-    throw gpg::SerializationError(msg.c_str());
+    throw scfa::SerializationError(msg.c_str());
   }
 
   /**
-   * Address: 0x00407710 (FUN_00407710)
-   *
-   * What it does:
    * Loads one weak pointer lane targeting `STaskEventLinkage` and binds this
    * weak-link node to the decoded owner object.
    */
   void LoadWeakPtrSTaskEventLinkage(
-    gpg::ReadArchive* archive,
+    scfa::ReadArchive* archive,
     void* objectPtr,
     int /*version*/,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
     auto* const weak = static_cast<WeakPtr<STaskEventLinkage>*>(objectPtr);
-    GPG_ASSERT(weak != nullptr);
+    SCFA_ASSERT(weak != nullptr);
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     weak->ResetFromObject(ReadPointerSTaskEventLinkage(archive, owner));
   }
 
   /**
-   * Address: 0x00407740 (FUN_00407740)
-   *
-   * What it does:
    * Saves one weak pointer lane targeting `STaskEventLinkage` as an unowned
    * tracked pointer entry.
    */
   void SaveWeakPtrSTaskEventLinkage(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     void* objectPtr,
     int /*version*/,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
     auto* const weak = static_cast<WeakPtr<STaskEventLinkage>*>(objectPtr);
-    GPG_ASSERT(weak != nullptr);
+    SCFA_ASSERT(weak != nullptr);
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
-    const gpg::RRef objectRef = MakeSTaskEventLinkageRef(weak ? weak->GetObjectPtr() : nullptr);
-    gpg::WriteRawPointer(archive, objectRef, gpg::TrackedPointerState::Unowned, owner);
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
+    const scfa::RRef objectRef = MakeSTaskEventLinkageRef(weak ? weak->GetObjectPtr() : nullptr);
+    scfa::WriteRawPointer(archive, objectRef, scfa::TrackedPointerState::Unowned, owner);
   }
 
   RWeakPtrType<STaskEventLinkage> gRWeakPtrTypeSTaskEventLinkage{};
 
   /**
-   * Address: 0x00BC2F90 (FUN_00BC2F90, register_RWeakPtrType_STaskEventLinkage)
-   *
-   * What it does:
    * Materializes the global weak-pointer reflection type for
    * `WeakPtr<STaskEventLinkage>`.
    */
@@ -227,33 +200,21 @@ namespace
 
 } // namespace
 
-gpg::RType* WeakPtr_STaskEventLinkage::sType = nullptr;
+scfa::RType* WeakPtr_STaskEventLinkage::sType = nullptr;
 
-/**
- * Address: 0x00406840 (FUN_00406840, Moho::STaskEventLinkageTypeInfo::STaskEventLinkageTypeInfo)
- */
 STaskEventLinkageTypeInfo::STaskEventLinkageTypeInfo()
-  : gpg::RType()
+  : scfa::RType()
 {
-  gpg::PreRegisterRType(typeid(STaskEventLinkage), this);
+  scfa::PreRegisterRType(typeid(STaskEventLinkage), this);
 }
 
-/**
- * Address: 0x004068F0 (FUN_004068F0, Moho::STaskEventLinkageTypeInfo::dtr)
- */
 STaskEventLinkageTypeInfo::~STaskEventLinkageTypeInfo() = default;
 
-/**
- * Address: 0x004068E0 (FUN_004068E0, Moho::STaskEventLinkageTypeInfo::GetName)
- */
 const char* STaskEventLinkageTypeInfo::GetName() const
 {
   return "STaskEventLinkage";
 }
 
-/**
- * Address: 0x004068A0 (FUN_004068A0, Moho::STaskEventLinkageTypeInfo::Init)
- */
 void STaskEventLinkageTypeInfo::Init()
 {
   size_ = sizeof(STaskEventLinkage);
@@ -261,23 +222,17 @@ void STaskEventLinkageTypeInfo::Init()
   ctorRefFunc_ = &STaskEventLinkageTypeInfo::CtrRef;
   deleteFunc_ = &STaskEventLinkageTypeInfo::Delete;
   dtrFunc_ = &STaskEventLinkageTypeInfo::Destruct;
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
-/**
- * Address: 0x004077F0 (FUN_004077F0)
- */
-gpg::RRef STaskEventLinkageTypeInfo::NewRef()
+scfa::RRef STaskEventLinkageTypeInfo::NewRef()
 {
   auto* const linkage = new (std::nothrow) STaskEventLinkage();
   return MakeSTaskEventLinkageRef(linkage);
 }
 
-/**
- * Address: 0x00407860 (FUN_00407860)
- */
-gpg::RRef STaskEventLinkageTypeInfo::CtrRef(
+scfa::RRef STaskEventLinkageTypeInfo::CtrRef(
   void* const objectStorage
 )
 {
@@ -288,9 +243,6 @@ gpg::RRef STaskEventLinkageTypeInfo::CtrRef(
   return MakeSTaskEventLinkageRef(linkage);
 }
 
-/**
- * Address: 0x00407840 (FUN_00407840)
- */
 void STaskEventLinkageTypeInfo::Delete(
   void* const objectStorage
 )
@@ -304,9 +256,6 @@ void STaskEventLinkageTypeInfo::Delete(
   ::operator delete(linkage);
 }
 
-/**
- * Address: 0x004078A0 (FUN_004078A0)
- */
 void STaskEventLinkageTypeInfo::Destruct(
   void* const objectStorage
 )
@@ -320,53 +269,28 @@ void STaskEventLinkageTypeInfo::Destruct(
 }
 
 /**
- * Address: 0x00407E10 (FUN_00407E10,
- *          Moho::RWeakPtrType_STaskEventLinkage::RWeakPtrType_STaskEventLinkage)
- *
- * IDA signature:
- * void __cdecl Moho::RWeakPtrType_STaskEventLinkage::RWeakPtrType_STaskEventLinkage();
- *
- * What it does:
- * Runs the `gpg::RType` base construction, installs both vftable lanes
- * (`gpg::RType` and `gpg::RIndexed` - this type inherits from both), then
- * pre-registers itself as the reflected type for
- * `WeakPtr<STaskEventLinkage>`.
- *
- * The vftable stores the binary makes are what the C++ base initialisers
- * emit, so the only behaviour to express here is the registration call -
- * exactly as `STaskEventLinkageTypeInfo` does for the non-weak type.
+ * Runs the `scfa::RType` base construction, then pre-registers itself as the
+ * reflected type for `WeakPtr<STaskEventLinkage>`.
  */
 RWeakPtrType<STaskEventLinkage>::RWeakPtrType()
-  : gpg::RType()
-  , gpg::RIndexed()
+  : scfa::RType()
+  , scfa::RIndexed()
 {
-  // Binary 0x00407E44 registers type descriptor 0x00F5C2F8, the one
-  // `WeakPtr_STaskEventLinkage::ResolveType` (0x004CC819) looks up: the weak pointer itself.
   // `WeakPtr_STaskEventLinkage` is only the holder of its statics, so registering that left
   // the weak pointer without a type and failed every save of a task waiting on an event.
-  gpg::PreRegisterRType(typeid(WeakPtr<STaskEventLinkage>), this);
+  scfa::PreRegisterRType(typeid(WeakPtr<STaskEventLinkage>), this);
 }
 
-/**
- * Address: 0x00407EC0 (FUN_00407EC0, Moho::RWeakPtrType_STaskEventLinkage::dtr)
- */
 RWeakPtrType<STaskEventLinkage>::~RWeakPtrType() = default;
 
-/**
- * Address: 0x004072B0 (FUN_004072B0, Moho::RWeakPtrType_STaskEventLinkage::GetName)
- * Address: 0x00BEE200 (FUN_00BEE200, atexit destructor of GetName's cached name)
- */
 const char* RWeakPtrType<STaskEventLinkage>::GetName() const
 {
-  static const fa::string sName = gpg::STR_Printf("WeakPtr<%s>", gpg::RTypeOf<STaskEventLinkage>()->GetName());
+  static const fa::string sName = scfa::STR_Printf("WeakPtr<%s>", scfa::RTypeOf<STaskEventLinkage>()->GetName());
   return sName.c_str();
 }
 
-/**
- * Address: 0x00407370 (FUN_00407370, Moho::RWeakPtrType_STaskEventLinkage::GetLexical)
- */
 fa::string RWeakPtrType<STaskEventLinkage>::GetLexical(
-  const gpg::RRef& ref
+  const scfa::RRef& ref
 ) const
 {
   auto* const weak = static_cast<const WeakPtr<STaskEventLinkage>*>(ref.mObj);
@@ -374,55 +298,39 @@ fa::string RWeakPtrType<STaskEventLinkage>::GetLexical(
     return fa::string("NULL");
   }
 
-  const gpg::RRef linkageRef = MakeSTaskEventLinkageRef(weak->GetObjectPtr());
+  const scfa::RRef linkageRef = MakeSTaskEventLinkageRef(weak->GetObjectPtr());
   if (!linkageRef.mObj) {
     return fa::string("NULL");
   }
 
   const fa::string inner = linkageRef.GetLexical();
-  return gpg::STR_Printf("[%s]", inner.c_str());
+  return scfa::STR_Printf("[%s]", inner.c_str());
 }
 
-/**
- * Address: 0x00407500 (FUN_00407500, Moho::RWeakPtrType_STaskEventLinkage::IsIndexed)
- */
-const gpg::RIndexed* RWeakPtrType<STaskEventLinkage>::IsIndexed() const
+const scfa::RIndexed* RWeakPtrType<STaskEventLinkage>::IsIndexed() const
 {
   return this;
 }
 
-/**
- * Address: 0x00407510 (FUN_00407510, Moho::RWeakPtrType_STaskEventLinkage::IsPointer)
- */
-const gpg::RIndexed* RWeakPtrType<STaskEventLinkage>::IsPointer() const
+const scfa::RIndexed* RWeakPtrType<STaskEventLinkage>::IsPointer() const
 {
   return this;
 }
 
-/**
- * Address: 0x00407350 (FUN_00407350, Moho::RWeakPtrType_STaskEventLinkage::Init)
- */
 void RWeakPtrType<STaskEventLinkage>::Init()
 {
-  SCFA_LAYOUT_ASSERT(
-    sizeof(moho::WeakPtr<moho::STaskEventLinkage>) == 0x08,
-    "moho::WeakPtr<moho::STaskEventLinkage> is 0x08 bytes on x86"
-  );
   size_ = sizeof(moho::WeakPtr<moho::STaskEventLinkage>);
   version_ = 1;
   serLoadFunc_ = &LoadWeakPtrSTaskEventLinkage;
   serSaveFunc_ = &SaveWeakPtrSTaskEventLinkage;
 }
 
-/**
- * Address: 0x00407550 (FUN_00407550, Moho::RWeakPtrType_STaskEventLinkage::SubscriptIndex)
- */
-gpg::RRef RWeakPtrType<STaskEventLinkage>::SubscriptIndex(
+scfa::RRef RWeakPtrType<STaskEventLinkage>::SubscriptIndex(
   void* const obj,
   const int ind
 ) const
 {
-  GPG_ASSERT(ind == 0);
+  SCFA_ASSERT(ind == 0);
   if (ind != 0) {
     return MakeSTaskEventLinkageRef(nullptr);
   }
@@ -435,9 +343,6 @@ gpg::RRef RWeakPtrType<STaskEventLinkage>::SubscriptIndex(
   return MakeSTaskEventLinkageRef(weak->GetObjectPtr());
 }
 
-/**
- * Address: 0x00407520 (FUN_00407520, Moho::RWeakPtrType_STaskEventLinkage::GetCount)
- */
 size_t RWeakPtrType<STaskEventLinkage>::GetCount(
   void* const obj
 ) const
@@ -449,40 +354,30 @@ size_t RWeakPtrType<STaskEventLinkage>::GetCount(
   return weak->HasValue() ? 1u : 0u;
 }
 
-/**
- * Address: 0x00406C10 (FUN_00406C10, ??0CTaskEvent@Moho@@QAE@XZ)
- */
 CTaskEvent::CTaskEvent()
   : mTriggered(false)
-  , mAlignmentPad05{}
   , mWaitLinks()
 {}
 
 /**
- * Address: 0x00406D30 (FUN_00406D30, ??1STaskEventLinkage@Moho@@QAE@XZ)
- *
- * What it does:
  * Unbinds weak references from both directions and unlinks this node from the
  * parent event wait-list.
  */
 STaskEventLinkage::~STaskEventLinkage()
 {
   mThreadRef.ResetFromObject(nullptr);
-  // The `WeakObject` base then drops the weak references (0x00406D59), and the
+  // The `WeakObject` base then drops the weak references, and the
   // `TDatListItem` base unlinks from the wait list.
 }
 
 /**
- * Address: 0x004CC810 (FUN_004CC810)
- *
- * What it does:
  * Resolves/caches reflected RTTI metadata for `WeakPtr<STaskEventLinkage>`.
  */
-gpg::RType* WeakPtr_STaskEventLinkage::ResolveType()
+scfa::RType* WeakPtr_STaskEventLinkage::ResolveType()
 {
-  gpg::RType* type = sType;
+  scfa::RType* type = sType;
   if (!type) {
-    type = gpg::LookupRType(typeid(WeakPtr<STaskEventLinkage>));
+    type = scfa::LookupRType(typeid(WeakPtr<STaskEventLinkage>));
     sType = type;
   }
 
@@ -490,44 +385,32 @@ gpg::RType* WeakPtr_STaskEventLinkage::ResolveType()
 }
 
 /**
- * Address: 0x004CC7B0 (FUN_004CC7B0)
- *
- * What it does:
  * Loads one `WeakPtr<STaskEventLinkage>` lane through reflected type metadata.
  */
 void WeakPtr_STaskEventLinkage::Read(
-  gpg::ReadArchive* const archive,
+  scfa::ReadArchive* const archive,
   void* const object,
-  const gpg::RRef& ownerRef
+  const scfa::RRef& ownerRef
 )
 {
   archive->Read(ResolveType(), object, ownerRef);
 }
 
 /**
- * Address: 0x004CC7E0 (FUN_004CC7E0)
- *
- * What it does:
  * Saves one `WeakPtr<STaskEventLinkage>` lane through reflected type metadata.
  */
 void WeakPtr_STaskEventLinkage::Write(
-  gpg::WriteArchive* const archive,
+  scfa::WriteArchive* const archive,
   const void* const object,
-  const gpg::RRef& ownerRef
+  const scfa::RRef& ownerRef
 )
 {
   archive->Write(ResolveType(), object, ownerRef);
 }
 
 /**
- * Address: 0x004078B0 (FUN_004078B0, Moho::WeakPtr_STaskEventLinkage::SetObject)
- * Address: 0x00873690 (FUN_00873690)
- *
- * What it does:
- * Atomically rebinds an intrusive `WeakPtr<STaskEventLinkage>` slot to a new
- * linkage. Walks the prior owner's weak chain to remove `slot`, then inserts
- * at the new owner's chain head. No-op when `slot->ownerLinkSlot` already
- * matches the new target.
+ * Atomically rebinds an intrusive `WeakPtr<STaskEventLinkage>` slot to a new linkage. Walks the prior owner's weak
+ * chain to remove `slot`, then inserts at the new owner's chain head.
  */
 WeakPtr<STaskEventLinkage>* WeakPtr_STaskEventLinkage::SetObject(
   WeakPtr<STaskEventLinkage>* const slot,
@@ -541,9 +424,6 @@ WeakPtr<STaskEventLinkage>* WeakPtr_STaskEventLinkage::SetObject(
 }
 
 /**
- * Address: 0x00406C70 (FUN_00406C70, ??1CTaskEvent@Moho@@UAE@XZ)
- *
- * What it does:
  * Destroys all wait-link nodes, destroys their waiting threads when still
  * valid, then unlinks this event from its owner list.
  */
@@ -564,9 +444,6 @@ void (*moho::gTaskEventWaitAdded)(moho::CTaskEvent* event) = nullptr;
 #endif
 
 /**
- * Address: 0x00406E20 (FUN_00406E20, ?EventWait@CTaskEvent@Moho@@QAEPAUSTaskEventLinkage@2@PAVCTaskThread@2@@Z)
- *
- * What it does:
  * Stages the provided thread when needed, allocates a new wait-link node,
  * binds its thread weak-link, then appends it to this event wait-list.
  */
@@ -587,16 +464,15 @@ STaskEventLinkage* CTaskEvent::EventWait(
   linkage->ListLinkBefore(&mWaitLinks);
 #if SCFA_ARCH_64BIT
   if (gTaskEventWaitAdded != nullptr) {
-    gTaskEventWaitAdded(this); // engine addition (sim_PoseSleep): a manipulator's steady test reads its waiters
+    gTaskEventWaitAdded(
+      this
+    ); // Added in our engine implementation (sim_PoseSleep): a manipulator's steady test reads its waiters
   }
 #endif
   return linkage;
 }
 
 /**
- * Address: 0x00406D90 (FUN_00406D90, ?EventSetSignaled@CTaskEvent@Moho@@QAEX_N@Z)
- *
- * What it does:
  * Applies signaled state; when set to true, drains all wait links, clears
  * pending-frame throttles, and unstages waiting threads.
  */
@@ -623,14 +499,11 @@ void CTaskEvent::EventSetSignaled(
   mTriggered = signaled;
 }
 
-/**
- * Address: 0x00407020 (FUN_00407020, ?SerThreads@CTaskEvent@Moho@@AAEXAAVReadArchive@gpg@@H@Z)
- */
 void CTaskEvent::DeserializeWaitLinks(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
-  const gpg::RRef owner{};
+  const scfa::RRef owner{};
   while (true) {
     STaskEventLinkage* const linkage = ReadOwnedSTaskEventLinkagePointer(archive, owner);
     if (!linkage) {
@@ -640,61 +513,43 @@ void CTaskEvent::DeserializeWaitLinks(
   }
 }
 
-/**
- * Address: 0x00406FB0 (FUN_00406FB0, ?SerThreads@CTaskEvent@Moho@@ABEXAAVWriteArchive@gpg@@H@Z)
- */
 void CTaskEvent::SerializeWaitLinks(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
-  const gpg::RRef owner{};
+  const scfa::RRef owner{};
   for (STaskEventLinkage* const node : mWaitLinks.owners()) {
-    const gpg::RRef objectRef = MakeSTaskEventLinkageRef(node);
-    gpg::WriteRawPointer(archive, objectRef, gpg::TrackedPointerState::Owned, owner);
+    const scfa::RRef objectRef = MakeSTaskEventLinkageRef(node);
+    scfa::WriteRawPointer(archive, objectRef, scfa::TrackedPointerState::Owned, owner);
   }
 
-  const gpg::RRef nullRef = MakeSTaskEventLinkageRef(nullptr);
-  gpg::WriteRawPointer(archive, nullRef, gpg::TrackedPointerState::Unowned, owner);
+  const scfa::RRef nullRef = MakeSTaskEventLinkageRef(nullptr);
+  scfa::WriteRawPointer(archive, nullRef, scfa::TrackedPointerState::Unowned, owner);
 }
 
-/**
- * Address: 0x00406AD0 (FUN_00406AD0, Moho::CTaskEventTypeInfo::CTaskEventTypeInfo)
- */
 CTaskEventTypeInfo::CTaskEventTypeInfo()
-  : gpg::RType()
+  : scfa::RType()
 {
-  gpg::PreRegisterRType(typeid(CTaskEvent), this);
+  scfa::PreRegisterRType(typeid(CTaskEvent), this);
 }
 
-/**
- * Address: 0x00406B60 (FUN_00406B60, scalar deleting destructor thunk)
- */
 CTaskEventTypeInfo::~CTaskEventTypeInfo() = default;
 
-/**
- * Address: 0x00406B50 (FUN_00406B50, ?GetName@CTaskEventTypeInfo@Moho@@UBEPBDXZ)
- */
 const char* CTaskEventTypeInfo::GetName() const
 {
   return "CTaskEvent";
 }
 
-/**
- * Address: 0x00406B30 (FUN_00406B30, ?Init@CTaskEventTypeInfo@Moho@@UAEXXZ)
- */
 void CTaskEventTypeInfo::Init()
 {
   size_ = sizeof(CTaskEvent);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
 namespace moho
 {
   /**
-   * Address: 0x00BC2ED0 (FUN_00BC2ED0, register_STaskEventLinkageTypeInfo)
-   *
-   * What it does:
    * Materializes the startup `STaskEventLinkageTypeInfo` object.
    */
   void register_STaskEventLinkageTypeInfo()
@@ -703,9 +558,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BC2F30 (FUN_00BC2F30, register_CTaskEventTypeInfo)
-   *
-   * What it does:
    * Materializes the startup `CTaskEventTypeInfo` object.
    */
   void register_CTaskEventTypeInfo()
@@ -730,12 +582,12 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_STaskEventLinkageTypeInfo_7aa7c0,
   moho::register_STaskEventLinkageTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_CTaskEventTypeInfo_7aa7c0,
   moho::register_CTaskEventTypeInfo
 )
@@ -743,10 +595,10 @@ GPG_PREREGISTER_INIT(
 namespace moho
 {
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<CTaskEvent>::Deserialize` 0x00406EC0.
+   * Inlined into `scfa::SerSaveLoadHelper<CTaskEvent>::Deserialize`.
    */
   void CTaskEvent::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     archive->ReadBool(&mTriggered);
@@ -754,10 +606,10 @@ namespace moho
   }
 
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<CTaskEvent>::Serialize` 0x00406EF0.
+   * Inlined into `scfa::SerSaveLoadHelper<CTaskEvent>::Serialize`.
    */
   void CTaskEvent::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
     archive->WriteBool(mTriggered);
@@ -767,71 +619,47 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CTaskEvent>`, vtable 0x00E0020C.
-   *
-   * Address: 0x00BC2F50 (FUN_00BC2F50 -- constructs the global and registers its destructor.)
-   * Address: 0x00BEE1D0 (FUN_00BEE1D0 -- the global's destructor.)
-   * Address: 0x00407620 (FUN_00407620 -- `Init`.)
-   * Address: 0x00406EC0 (FUN_00406EC0 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x00406EF0 (FUN_00406EF0 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct CTaskEventSerializer : gpg::SerSaveLoadHelper<CTaskEvent>
+  struct CTaskEventSerializer : scfa::SerSaveLoadHelper<CTaskEvent>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A6638 -- process-global `CTaskEventSerializer` singleton.
   moho::CTaskEventSerializer gCTaskEventSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * What it does:
    * Loads the weak thread reference. Inlined into
-   * `gpg::SerSaveLoadHelper<STaskEventLinkage>::Deserialize` 0x004069A0.
+   * `scfa::SerSaveLoadHelper<STaskEventLinkage>::Deserialize`.
    */
   void STaskEventLinkage::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    archive->Read(gpg::RTypeOf<WeakPtr<CTaskThread>>(), &mThreadRef, gpg::RRef{});
+    archive->Read(scfa::RTypeOf<WeakPtr<CTaskThread>>(), &mThreadRef, scfa::RRef{});
   }
 
   /**
-   * What it does:
    * Saves the weak thread reference. Inlined into
-   * `gpg::SerSaveLoadHelper<STaskEventLinkage>::Serialize` 0x004069F0.
+   * `scfa::SerSaveLoadHelper<STaskEventLinkage>::Serialize`.
    */
   void STaskEventLinkage::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    archive->Write(gpg::RTypeOf<WeakPtr<CTaskThread>>(), &mThreadRef, gpg::RRef{});
+    archive->Write(scfa::RTypeOf<WeakPtr<CTaskThread>>(), &mThreadRef, scfa::RRef{});
   }
 } // namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<STaskEventLinkage>`, vtable 0x00E00188.
-   *
-   * Address: 0x00BC2EF0 (FUN_00BC2EF0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BEE140 (FUN_00BEE140 -- the global's destructor.)
-   * Address: 0x00407900 (FUN_00407900 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x00407950 (FUN_00407950 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x00407240 (FUN_00407240 -- `Init`.)
-   * Address: 0x004069A0 (FUN_004069A0 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x004069F0 (FUN_004069F0 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct STaskEventLinkageSerializer : gpg::SerSaveLoadHelper<STaskEventLinkage>
+  struct STaskEventLinkageSerializer : scfa::SerSaveLoadHelper<STaskEventLinkage>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A664C -- process-global `STaskEventLinkageSerializer` singleton.
   moho::STaskEventLinkageSerializer gSTaskEventLinkageSerializer;
 } // namespace

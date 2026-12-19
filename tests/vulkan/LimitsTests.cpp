@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// FAF addition: what DeviceVulkan checks against a device's limits (src/gpg/gal/backends/vulkan/VulkanLimits.h),
-// with limits made up here: Vulkan 1.3's required minimums (the specification's "Required Limits" table), which
-// a phone's GPU may report, and a desktop GPU's.
-#include "gpg/gal/backends/vulkan/VulkanLimits.h"
+// Added in our engine implementation: what DeviceVulkan checks against a device's limits
+// (src/scfa/gal/backends/vulkan/VulkanLimits.h), with limits made up here: Vulkan 1.3's required minimums (the
+// specification's "Required Limits" table), which a phone's GPU may report, and a desktop GPU's.
+#include "scfa/gal/backends/vulkan/VulkanLimits.h"
 
 #include <cstdint>
 #include <string>
@@ -11,10 +11,10 @@
 
 #include <gtest/gtest.h>
 
-using gpg::gal::vulkan::CountDescriptors;
-using gpg::gal::vulkan::DescriptorCounts;
-using gpg::gal::vulkan::LayoutBeyondLimits;
-using gpg::gal::vulkan::SetBindings;
+using scfa::gal::vulkan::CountDescriptors;
+using scfa::gal::vulkan::DescriptorCounts;
+using scfa::gal::vulkan::LayoutBeyondLimits;
+using scfa::gal::vulkan::SetBindings;
 
 namespace
 {
@@ -236,16 +236,16 @@ TEST(
 )
 {
   const VkPhysicalDeviceLimits minimum = MinimumLimits();
-  EXPECT_FALSE(gpg::gal::vulkan::WorkGroupFits(minimum, {1024U, 1U, 1U})) << "CompactIconsCS";
-  EXPECT_TRUE(gpg::gal::vulkan::WorkGroupFits(DesktopLimits(), {1024U, 1U, 1U}));
-  EXPECT_TRUE(gpg::gal::vulkan::WorkGroupFits(minimum, {128U, 1U, 1U}));
-  EXPECT_TRUE(gpg::gal::vulkan::WorkGroupFits(minimum, {8U, 8U, 2U}));
-  EXPECT_FALSE(gpg::gal::vulkan::WorkGroupFits(minimum, {8U, 8U, 4U})) << "256 threads";
-  EXPECT_FALSE(gpg::gal::vulkan::WorkGroupFits(minimum, {1U, 1U, 65U})) << "z beyond 64";
+  EXPECT_FALSE(scfa::gal::vulkan::WorkGroupFits(minimum, {1024U, 1U, 1U})) << "CompactIconsCS";
+  EXPECT_TRUE(scfa::gal::vulkan::WorkGroupFits(DesktopLimits(), {1024U, 1U, 1U}));
+  EXPECT_TRUE(scfa::gal::vulkan::WorkGroupFits(minimum, {128U, 1U, 1U}));
+  EXPECT_TRUE(scfa::gal::vulkan::WorkGroupFits(minimum, {8U, 8U, 2U}));
+  EXPECT_FALSE(scfa::gal::vulkan::WorkGroupFits(minimum, {8U, 8U, 4U})) << "256 threads";
+  EXPECT_FALSE(scfa::gal::vulkan::WorkGroupFits(minimum, {1U, 1U, 65U})) << "z beyond 64";
   VkPhysicalDeviceLimits wide = DesktopLimits();
   wide.maxComputeWorkGroupSize[0] = 0xFFFFFFFFU;
   wide.maxComputeWorkGroupSize[1] = 0xFFFFFFFFU;
-  EXPECT_FALSE(gpg::gal::vulkan::WorkGroupFits(wide, {0x10000U, 0x10000U, 1U})) << "a product past 32 bits";
+  EXPECT_FALSE(scfa::gal::vulkan::WorkGroupFits(wide, {0x10000U, 0x10000U, 1U})) << "a product past 32 bits";
 }
 
 TEST(
@@ -254,15 +254,15 @@ TEST(
 )
 {
   VkPhysicalDeviceLimits limits = MinimumLimits();
-  EXPECT_EQ(gpg::gal::vulkan::LastFragmentInputLocation(limits), 15U);
+  EXPECT_EQ(scfa::gal::vulkan::LastFragmentInputLocation(limits), 15U);
   limits.maxFragmentInputComponents = 128U;
-  EXPECT_EQ(gpg::gal::vulkan::LastFragmentInputLocation(limits), 31U);
+  EXPECT_EQ(scfa::gal::vulkan::LastFragmentInputLocation(limits), 31U);
   limits.maxFragmentInputComponents = 32U;
-  EXPECT_EQ(gpg::gal::vulkan::LastFragmentInputLocation(limits), 7U) << "below Vulkan's promise: the device's own";
+  EXPECT_EQ(scfa::gal::vulkan::LastFragmentInputLocation(limits), 7U) << "below Vulkan's promise: the device's own";
   limits.maxFragmentInputComponents = 2U;
-  EXPECT_EQ(gpg::gal::vulkan::LastFragmentInputLocation(limits), 0U) << "less than a location: location 0";
+  EXPECT_EQ(scfa::gal::vulkan::LastFragmentInputLocation(limits), 0U) << "less than a location: location 0";
   limits.maxFragmentInputComponents = 0U;
-  EXPECT_EQ(gpg::gal::vulkan::LastFragmentInputLocation(limits), 0U);
+  EXPECT_EQ(scfa::gal::vulkan::LastFragmentInputLocation(limits), 0U);
 }
 
 TEST(
@@ -270,6 +270,6 @@ TEST(
   DepthBiasClampNeedsTheFeature
 )
 {
-  EXPECT_EQ(gpg::gal::vulkan::PipelineDepthBiasClamp(true, 0.25f), 0.25f);
-  EXPECT_EQ(gpg::gal::vulkan::PipelineDepthBiasClamp(false, 0.25f), 0.0f);
+  EXPECT_EQ(scfa::gal::vulkan::PipelineDepthBiasClamp(true, 0.25f), 0.25f);
+  EXPECT_EQ(scfa::gal::vulkan::PipelineDepthBiasClamp(false, 0.25f), 0.0f);
 }

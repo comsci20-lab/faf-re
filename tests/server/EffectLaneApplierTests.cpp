@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WP9.3): remote/client/EffectLaneApplier.h, the client's end of the effects
-// lane. Lanes are made as the server makes them (server/EffectOpEncoder.h and its per-view names), then applied to a
-// target that records every call: each op kind reaches it with its arguments and names, under the server's effect id;
-// a repeated create replaces; an effect goes with its entity; what can't be applied is skipped and counted by reason.
+// Added in our engine implementation (dedicated-server plan WP9.3): remote/client/EffectLaneApplier.h, the client's
+// end of the effects lane. Lanes are made as the server makes them (server/EffectOpEncoder.h and its per-view names),
+// then applied to a target that records every call: each op kind reaches it with its arguments and names, under the
+// server's effect id; a repeated create replaces; an effect goes with its entity; what can't be applied is skipped
+// and counted by reason.
 
 #include <utility>
 #include <gtest/gtest.h>

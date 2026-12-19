@@ -10,15 +10,15 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/EffectVariable.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/OutputContext.hpp"
-#include "gpg/gal/RenderProfiler.h"
-#include "gpg/gal/RenderTarget.hpp"
-#include "gpg/gal/RenderTargetContext.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/EffectVariable.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -76,7 +76,7 @@ namespace moho::water
 
   namespace
   {
-    using namespace gpg::gal;
+    using namespace scfa::gal;
 
     constexpr std::uint32_t kN = 256; // samples per side of a cascade
     constexpr std::uint32_t kCascades = 3;
@@ -300,8 +300,7 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
     }
 
     // The wind sea as a directional JONSWAP spectrum, a Gaussian draw per wave number, scaled so that the significant
-    // height (four standard deviations of the surface) is the one asked for. Each cascade holds the wave numbers of its
-    // own band, so no wave is counted twice. Per element: h0(k), conj(h0(-k)).
+    // height (four standard deviations of the surface) is the one asked for.
     std::vector<float> BuildSpectrum(
       const float seed,
       const float windAngle,
@@ -415,7 +414,7 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
         copy.sampler = GpuSampler::PointClamp;
         o.copy = device.CreateGpuProgram(copy);
         if (o.rows == nullptr || o.columns == nullptr || o.copy == nullptr) {
-          gpg::Warnf("Water ocean disabled: its GPU programs did not compile");
+          scfa::Warnf("Water ocean disabled: its GPU programs did not compile");
           o.failed = true;
           return false;
         }
@@ -435,7 +434,7 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
         work.name = "WaterOceanResult";
         o.result = device.CreateGpuBuffer(work);
         if (o.spectrum == nullptr || o.transformed == nullptr || o.result == nullptr) {
-          gpg::Warnf("Water ocean disabled: its GPU buffers could not be created");
+          scfa::Warnf("Water ocean disabled: its GPU buffers could not be created");
           o.failed = true;
           return false;
         }
@@ -447,11 +446,11 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
         const RenderTargetContext context(kAtlasW, kAtlasH, kFormat);
         o.atlas = device.CreateRenderTarget(&context);
         if (o.atlas == nullptr) {
-          gpg::Warnf("Water ocean disabled: no %ux%u RGBA16F render target", kAtlasW, kAtlasH);
+          scfa::Warnf("Water ocean disabled: no %ux%u RGBA16F render target", kAtlasW, kAtlasH);
           o.failed = true;
           return false;
         }
-        gpg::Logf("Water ocean: %u cascades of %ux%u, atlas %ux%u RGBA16F", kCascades, kN, kN, kAtlasW, kAtlasH);
+        scfa::Logf("Water ocean: %u cascades of %ux%u, atlas %ux%u RGBA16F", kCascades, kN, kN, kAtlasW, kAtlasH);
       }
       return true;
     }
@@ -478,7 +477,7 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
       std::uint32_t pitch = 0U;
       void* bits = nullptr;
       if (!sheet || !sheet->Lock(&pitch, &bits) || bits == nullptr) {
-        gpg::Warnf("Water ocean: the open-water field texture could not be made");
+        scfa::Warnf("Water ocean: the open-water field texture could not be made");
         o.fieldTextureRevision = o.fieldRevision; // not again every frame
         return false;
       }
@@ -518,7 +517,7 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
     }
     o.builtWanted = wanted; // first: a failed rebuild must not repeat every frame
     const bool rebuilt = static_cast<CD3DDeviceResources*>(resources)->ReloadEffectNamed("water2");
-    gpg::Logf(
+    scfa::Logf(
       "Water ocean: water2.fx rebuilt %s the ocean (%s)",
       wanted ? "with" : "without",
       rebuilt ? "ok" : "the effect could not be rebuilt"
@@ -608,7 +607,7 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
     o.fieldW = w;
     o.fieldH = h;
     ++o.fieldRevision;
-    gpg::Logf("Water ocean: open-water field of %ux%u blocks made", w, h);
+    scfa::Logf("Water ocean: open-water field of %ux%u blocks made", w, h);
   }
 
   void OceanOff()
@@ -653,7 +652,7 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
       o.spectrumWind = windAngle;
       o.spectrumHeight = height;
       o.spectrumLength = length;
-      gpg::Logf(
+      scfa::Logf(
         "Water ocean: spectrum made (significant height %.2f, peak length %d, wind %.2f rad)",
         0.01f * static_cast<float>(height),
         length,
@@ -765,7 +764,7 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
     }
     if (!o.loggedOn) {
       o.loggedOn = true;
-      gpg::Logf("Water ocean: on (%u hull slots)", static_cast<unsigned>(kMaxHulls));
+      scfa::Logf("Water ocean: on (%u hull slots)", static_cast<unsigned>(kMaxHulls));
     }
   }
 

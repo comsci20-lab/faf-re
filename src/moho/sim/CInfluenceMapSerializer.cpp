@@ -4,17 +4,17 @@
 #include <cstddef>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
 #include "moho/sim/CInfluenceMap.h"
 #include "moho/sim/CArmyImpl.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
 
-  gpg::RType* gCArmyImplType = nullptr;
-  gpg::RType* gBlipCellMapType = nullptr;
-  gpg::RType* gInfluenceGridVectorType = nullptr;
+  scfa::RType* gCArmyImplType = nullptr;
+  scfa::RType* gBlipCellMapType = nullptr;
+  scfa::RType* gInfluenceGridVectorType = nullptr;
 
 } // namespace
 
@@ -28,30 +28,26 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0071F330 (FUN_0071F330, sub_71F330)
-   * Address: 0x0071E2F0 (FUN_0071E2F0)
-   */
   void CInfluenceMap::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     const int,
-    const gpg::RRef& /*ownerRef*/
+    const scfa::RRef& /*ownerRef*/
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
 
-    const gpg::TrackedPointerInfo tracked = gpg::ReadRawPointer(archive, owner);
+    const scfa::TrackedPointerInfo tracked = scfa::ReadRawPointer(archive, owner);
     mArmy = nullptr;
     if (tracked.object) {
-      gpg::RRef source{};
+      scfa::RRef source{};
       source.mObj = tracked.object;
       source.mType = tracked.type;
-      const gpg::RRef upcast = gpg::REF_UpcastPtr(source, gpg::CachedLookup<moho::CArmyImpl>(gCArmyImplType));
+      const scfa::RRef upcast = scfa::REF_UpcastPtr(source, scfa::CachedLookup<moho::CArmyImpl>(gCArmyImplType));
       mArmy = static_cast<moho::CArmyImpl*>(upcast.mObj);
     }
 
@@ -59,61 +55,47 @@ namespace moho
     archive->ReadInt(&mWidth);
     archive->ReadInt(&mHeight);
     archive->ReadInt(&mGridSize);
-    archive->Read(gpg::CachedLookup<fa::map<std::uint32_t, std::int32_t>>(gBlipCellMapType), &mBlipCells, owner);
-    archive->Read(gpg::CachedLookup<fa::vector<moho::InfluenceGrid>>(gInfluenceGridVectorType), &mMapEntries, owner);
+    archive->Read(scfa::CachedLookup<fa::map<std::uint32_t, std::int32_t>>(gBlipCellMapType), &mBlipCells, owner);
+    archive->Read(scfa::CachedLookup<fa::vector<moho::InfluenceGrid>>(gInfluenceGridVectorType), &mMapEntries, owner);
 #if SCFA_ARCH_64BIT
     mBlipIndexValid = false;  // sim_ThreatBlipIndex: rebuilt from the loaded trees
     mCellThreatsZero.clear(); // sim_ThreatZeroCells: the loaded rows are unknown
 #endif
   }
 
-  /**
-   * Address: 0x0071F400 (FUN_0071F400, sub_71F400)
-   * Address: 0x0071E300 (FUN_0071E300)
-   */
   void CInfluenceMap::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const int,
-    const gpg::RRef& /*ownerRef*/
+    const scfa::RRef& /*ownerRef*/
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
-    gpg::RRef armyRef{};
+    const scfa::RRef owner{};
+    scfa::RRef armyRef{};
     armyRef.mObj = mArmy;
-    armyRef.mType = mArmy ? gpg::CachedLookup<moho::CArmyImpl>(gCArmyImplType) : nullptr;
-    gpg::WriteRawPointer(archive, armyRef, gpg::TrackedPointerState::Unowned, owner);
+    armyRef.mType = mArmy ? scfa::CachedLookup<moho::CArmyImpl>(gCArmyImplType) : nullptr;
+    scfa::WriteRawPointer(archive, armyRef, scfa::TrackedPointerState::Unowned, owner);
 
     archive->WriteInt(mTotal);
     archive->WriteInt(mWidth);
     archive->WriteInt(mHeight);
     archive->WriteInt(mGridSize);
-    archive->Write(gpg::CachedLookup<fa::map<std::uint32_t, std::int32_t>>(gBlipCellMapType), &mBlipCells, owner);
-    archive->Write(gpg::CachedLookup<fa::vector<moho::InfluenceGrid>>(gInfluenceGridVectorType), &mMapEntries, owner);
+    archive->Write(scfa::CachedLookup<fa::map<std::uint32_t, std::int32_t>>(gBlipCellMapType), &mBlipCells, owner);
+    archive->Write(scfa::CachedLookup<fa::vector<moho::InfluenceGrid>>(gInfluenceGridVectorType), &mMapEntries, owner);
   }
 } // namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CInfluenceMap>`, vtable 0x00E3176C.
-   *
-   * Address: 0x00BDA6C0 (FUN_00BDA6C0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFFF40 (FUN_00BFFF40 -- the global's destructor.)
-   * Address: 0x00718B60 (FUN_00718B60 -- `Init`.)
-   * Address: 0x00717700 (FUN_00717700 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00717710 (FUN_00717710 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CInfluenceMapSerializer : gpg::SerSaveLoadHelper<CInfluenceMap>
+  struct CInfluenceMapSerializer : scfa::SerSaveLoadHelper<CInfluenceMap>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B9434 -- process-global `CInfluenceMapSerializer` singleton.
   moho::CInfluenceMapSerializer gCInfluenceMapSerializer;
 } // namespace

@@ -220,10 +220,10 @@ namespace
     if (endBytes <= gCommittedBytes) {
       return true;
     }
-    // Engine addition (lua_ArenaHugePages): 2 MB steps, so every step is whole huge pages (the range
-    // starts on a 16 MB boundary).
-    // Read once, so the step and the advice agree. The end is rounded to a whole step from the range's
-    // start, so 2 MB steps stay on 2 MB frames after 1 MB ones (the same end as before for 1 MB steps).
+    // Added in our engine implementation (lua_ArenaHugePages): 2 MB steps, so every step is whole huge
+    // pages (the range starts on a 16 MB boundary). Read once, so the step and the advice agree. The
+    // end is rounded to a whole step from the range's start, so 2 MB steps stay on 2 MB frames after 1
+    // MB ones (the same end as before for 1 MB steps).
     const bool hugePages = HugePagesWanted();
     const std::size_t chunk = hugePages ? kHugePageCommitBytes : kCommitChunkBytes;
     const std::size_t want = (endBytes + chunk - 1u) / chunk * chunk - gCommittedBytes;
@@ -586,7 +586,7 @@ namespace lua
     }
     lists.head[sizeClass] = block->next;
     if (gArenaPrefetch && block->next != nullptr) {
-      __builtin_prefetch(block->next); // engine addition (lua_ArenaPrefetch)
+      __builtin_prefetch(block->next); // Added in our engine implementation (lua_ArenaPrefetch)
     }
     --lists.count[sizeClass];
     if (lists.retired) {

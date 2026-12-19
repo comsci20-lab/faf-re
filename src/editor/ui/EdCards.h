@@ -25,8 +25,7 @@ namespace scfa::editor
 
   /**
    * The start screen's card (the mockup's .hm-vc): the picture edge to edge at its top (its middle when the picture is
-   * squarer than the space), the kind as a pill on it in the kind's colour, then the words. `picked` outlines it in the
-   * accent. The card's button is the last item, so a context menu can follow it.
+   * squarer than the space), the kind as a pill on it in the kind's colour, then the words.
    */
   EdCardResult KindCard(
     const char* id,

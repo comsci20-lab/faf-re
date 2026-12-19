@@ -228,12 +228,12 @@ do
             title = "Transport Cargo Pre-orders",
             key = 'transport_preorders',
             type = 'toggle',
-            default = 1,
+            default = 0,
             tip = "Allow issuing pre-orders and previewing drop ghosts for units inside transports.",
             set = function(key, value, startup)
-                -- A missing or malformed preference takes the default (on).
-                if value ~= 0 and value ~= 1 then
-                    value = 1
+                -- A missing or malformed preference takes the default (off).
+                if value ~= 1 then
+                    value = 0
                 end
                 ConExecute("ui_TransportPreOrders " .. tostring(value))
             end,
@@ -313,6 +313,7 @@ end
 
 -- Queue editing from the game view (ui_QueueReorder, ui_QueueTakeFirstKeepsRest): client-only,
 -- sent as ordinary orders. Older executables have neither command, so neither option is shown.
+-- Queue editing is off unless the player turns it on, so the game plays like the original by default.
 do
     local function Supported(command)
         local kind = type(ConTextMatches)
@@ -331,17 +332,17 @@ do
         return false
     end
 
-    local function Toggle(command, key, title, tip)
+    local function Toggle(command, key, title, tip, default)
         return {
             title = title,
             key = key,
             type = 'toggle',
-            default = 1,
+            default = default,
             tip = tip,
             set = function(key, value, startup)
-                -- A missing or malformed preference takes the default (on).
+                -- A missing or malformed preference takes the default.
                 if value ~= 0 and value ~= 1 then
-                    value = 1
+                    value = default
                 end
                 ConExecute(command .. " " .. tostring(value))
             end,
@@ -361,13 +362,13 @@ do
             table.insert(entries, Toggle('ui_QueueReorder', 'queue_reorder', "Queue Editing",
                 "Hold Shift and Alt and right-click a queued order to make the selected units do it first. " ..
                 "Hold Alt when you drop a dragged order on another one to move it there in the queue. " ..
-                "Off while Alt forces attack-move."))
+                "Off while Alt forces attack-move.", 0))
         end
         if Supported('ui_QueueTakeFirstKeepsRest') and not HasOptionKey(gameplay.items, 'queue_take_first_keeps_rest') then
             table.insert(entries, Toggle('ui_QueueTakeFirstKeepsRest', 'queue_take_first_keeps_rest',
                 "Queue Editing: Keep Earlier Orders",
                 "On: an order done first goes to the front and the units keep the orders that were before it. " ..
-                "Off: those units drop the orders that were before it."))
+                "Off: those units drop the orders that were before it.", 1))
         end
 
         local position = table.getn(gameplay.items) + 1
@@ -641,8 +642,8 @@ do
     end
 end
 
--- Computed sky and clouds (ren_SkySim, ren_Clouds), and weather (ren_Weather), on Direct3D 12 and Vulkan: off until
--- the player turns them on.
+-- Computed sky and clouds (ren_SkySim, ren_Clouds) on Direct3D 12 and Vulkan, and weather (ren_Weather) on
+-- Direct3D 9, 12 and Vulkan: off until the player turns them on.
 do
     local function Supported(command)
         -- The engine's Lua reports C functions as 'cfunction'.
@@ -700,8 +701,8 @@ do
                 follows = 'sky_sim',
                 type = 'toggle',
                 default = 0,
-                tip = 'Direct3D 12 and Vulkan: rain, snow or a storm on any map, seen only by you. Wet ground and snow '
-                    .. 'build up over a minute. Fades out when zoomed far out so units stay easy to see.',
+                tip = 'Direct3D 9, 12 and Vulkan: rain, snow or a storm on any map, seen only by you. Wet ground and '
+                    .. 'snow build up over a minute. Fades out when zoomed far out so units stay easy to see.',
                 set = function(key, value, startup)
                     ConExecute('ren_Weather ' .. tostring(tonumber(value) or 0))
                 end,
@@ -791,12 +792,21 @@ do
     end
 end
 
--- The interface scale without a restart, and following the display (/scfa/modules/lua/ui/uiscale.lua). FAF's UI
--- Scale entry asked for a restart; here it applies at once. "Match display scale" after it sets UI Scale from the scale
--- of the display the game window is on. Only on an engine that reports that scale (GetDisplayScale).
+-- FAF's UI Scale controls the HUD. The launcher and lobby have their own layout
+-- and text choices. Only the HUD can follow the display after initial setup.
 do
     if rawget(_G, 'GetDisplayScale') then
         local UiScale = import('/scfa/modules/lua/ui/uiscale.lua')
+
+        -- A touch screen's steps above 200 %, where FAF's and the text sizes below end.
+        local function AddTouchSteps(states)
+            for _, step in UiScale.Steps do
+                if step > 2 then
+                    table.insert(states, { text = step * 100 .. "%", key = step })
+                end
+            end
+        end
+
         for _, tab in options do
             local items = type(tab) == 'table' and tab.items
             if items then
@@ -804,6 +814,7 @@ do
                     if item.key == 'ui_scale' then
                         item.title = "In-game UI scale"
                         item.restart = nil
+                        AddTouchSteps(item.custom.states)
                         item.set = function(key, value, startup)
                             if not startup and type(value) == 'number' then
                                 UiScale.OnChosen(value)
@@ -835,9 +846,9 @@ do
                             for _, percent in ipairs({80, 90, 100, 110, 125, 150, 175, 200}) do
                                 table.insert(textSizes, { text = percent .. "%", key = percent / 100 })
                             end
+                            AddTouchSteps(textSizes)
                             table.insert(items, index, {
                                 title = "Pre-game menu scale",
-                                tip = "Resize the launcher and lobby. The layout shrinks if needed to fit the window.",
                                 key = 'menu_scale',
                                 type = 'toggle',
                                 default = 1,
@@ -846,7 +857,6 @@ do
                             })
                             table.insert(items, index + 1, {
                                 title = "Pre-game text size",
-                                tip = "Match the menu scale or choose a separate text size for the launcher and lobby.",
                                 key = 'menu_text_scale',
                                 type = 'toggle',
                                 default = 0,
@@ -880,6 +890,81 @@ do
                     key = 'scfa_reduce_motion',
                     type = 'toggle',
                     default = false,
+                    custom = {
+                        states = {
+                            { text = "<LOC _Off>", key = false },
+                            { text = "<LOC _On>", key = true },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- Updated UI visuals (/scfa/modules/lua/ui/remaster/remaster.lua): the in-game interface in the remastered look.
+-- Off, In replays (the default) or On; switched during a game or a replay, the interface is laid out again at once.
+-- After "Use Factional UI Skin", which also changes how the interface looks.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_ui_remaster') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'skin_change_on_start' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Updated UI visuals",
+                    key = 'scfa_ui_remaster',
+                    type = 'toggle',
+                    default = 'replay',
+                    set = function(key, value, startup)
+                        import('/scfa/modules/lua/ui/remaster/remaster.lua').OnChosen(value, startup)
+                    end,
+                    custom = {
+                        states = {
+                            { text = "<LOC _Off>", key = false },
+                            { text = "In replays", key = 'replay' },
+                            { text = "<LOC _On>", key = true },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- Target priority (/scfa/modules/lua/ui/game/prioglass.lua): the Advanced target priorities mod's panel built in, beside
+-- the fire-state choices, with the selection's priority on the orders panel. On by default; after Updated UI visuals.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_target_priority') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'scfa_ui_remaster' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Target priority panel",
+                    key = 'scfa_target_priority',
+                    type = 'toggle',
+                    default = true,
+                    set = function(key, value, startup)
+                        if not startup then
+                            local Orders = import('/lua/ui/game/orders.lua')
+                            if Orders.ScfaRefreshPriority then
+                                Orders.ScfaRefreshPriority()
+                            end
+                        end
+                    end,
                     custom = {
                         states = {
                             { text = "<LOC _Off>", key = false },
@@ -1032,6 +1117,8 @@ do
             custom = { states = sizes },
         })
     end
+    Toggle('scfa_lobby_rotate_invitations', 'Invite players in my game title',
+        'While you host in the classic lobby, add a short invitation after your title in the game list, a different one every three seconds. Your own title comes back before the game starts.', false)
 end
 
 -- Discord (issue #561, the engine's Discord status, moho/app/OnlineLauncher.cpp UpdateDiscord): the FAF game the
@@ -1169,5 +1256,100 @@ do
                 inc = 5,
             },
         })
+    end
+end
+
+-- Touch screens (issue #480, docs/TOUCH_CONTROLS.md): how the fingers play where the game takes a touch screen's fingers
+-- itself (Touch_Screen), first on the Gameplay tab: the touch scheme Griff, a finger as the mouse, or SDL's own mouse of
+-- the first finger. A change holds at once; Griff's pieces in FAF's UI come with the next game.
+do
+    local items = options.gameplay and options.gameplay.items
+    if items and not HasOptionKey(items, 'touch_scheme') and rawget(_G, 'Touch_Screen') and Touch_Screen() then
+        table.insert(items, 1, {
+            title = "Touch controls",
+            key = 'touch_scheme',
+            type = 'toggle',
+            default = 'griff',
+            tip = "How the fingers play. Griff: a drag from the handle beside the selection gives it a route, a tap "
+                .. "selects or orders, and the rail at the top left has Box and Plus. A finger as the mouse: a tap "
+                .. "clicks, a held finger is the right button, two fingers move the camera. Off: the first finger is a "
+                .. "plain mouse.",
+            set = function(key, value, startup)
+                Touch_SetScheme(value)
+            end,
+            custom = {
+                states = {
+                    { text = "Griff", key = 'griff' },
+                    { text = "A finger as the mouse", key = 'mouse' },
+                    { text = "<LOC _Off>", key = 'off' },
+                },
+            },
+        })
+    end
+end
+
+-- Windowed Menu & Lobby: switches to windowed mode in the launcher, main menu, and lobby,
+-- restoring Primary Adapter when a real match starts.
+do
+    local video = options and options.video
+    if video and video.items then
+        local adapter
+        for _, item in video.items do
+            if item.key == 'primary_adapter' and item.set then
+                adapter = item
+                break
+            end
+        end
+        -- Wrapped after the loop: older builds didn't close a local captured inside a loop at `break`, so oldSet, taken
+        -- inside the loop, became whatever the next loop put in its place.
+        if adapter then
+            local oldSet = adapter.set
+            adapter.set = function(key, value, startup)
+                oldSet(key, value, startup)
+                if not startup then
+                    import('/scfa/modules/lua/ui/windowedmenu.lua').OnPrimaryAdapterChanged(value)
+                end
+            end
+        end
+
+        if not HasOptionKey(video.items, 'windowed_menu') then
+            local position = table.getn(video.items) + 1
+            for index, item in video.items do
+                if item.key == 'lock_fullscreen_cursor_to_window' then
+                    position = index + 1
+                    break
+                end
+            end
+            table.insert(video.items, position, {
+                title = "Windowed Menu & Lobby",
+                key = 'windowed_menu',
+                type = 'toggle',
+                default = 0,
+                tip = "Automatically switches to windowed mode in the menu and lobby, restoring your Primary Adapter display mode when a match starts.",
+                set = function(key, value, startup)
+                    import('/scfa/modules/lua/ui/windowedmenu.lua').OnOptionSet(value, startup)
+                end,
+                custom = {
+                    states = {
+                        { text = "<LOC _Off>", key = 0 },
+                        { text = "<LOC _On>", key = 1 },
+                    },
+                },
+            })
+        end
+    end
+end
+
+-- A phone's browser gets the engine's releases (ScfaUpdate_System's `app`): nothing downloads by itself there. Last, as
+-- the Discord and Steam options above find their place behind this one.
+do
+    local system = rawget(_G, 'ScfaUpdate_System') and ScfaUpdate_System()
+    for _, tab in system and system.app and options or {} do
+        local items = type(tab) == 'table' and tab.items or {}
+        for index = table.getn(items), 1, -1 do
+            if items[index].key == 'scfa_auto_update' then
+                table.remove(items, index)
+            end
+        end
     end
 end

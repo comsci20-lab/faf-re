@@ -15,8 +15,8 @@
 namespace moho
 {
   /**
-   * Engine addition: what exists only on this client must never enter the command stream. Every other client
-   * plays the same stream, retail ones included, and none of them knows these ids. Two kinds:
+   * Added in our engine implementation: what exists only on this client must never enter the command stream. Every
+   * other client plays the same stream, and none of them knows these ids. Two kinds:
    *
    * - unit ids in the client-only range (`IsClientOnlyUnitId`: the planned factories of `ui_FactoryPreOrders`);
    * - command ids registered here (the helpers that draw a planned factory's rally lines, which are never sent).

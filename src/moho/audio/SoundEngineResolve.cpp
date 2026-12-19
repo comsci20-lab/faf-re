@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11): resolving sound parameters and
-// variables against the client's audio engines (banks, cues, global variables) and a
-// sound handle's loop-cue state, moved unchanged out of CSndParams.cpp, CSndVar.cpp and
-// HSound.cpp: only the client's sound manager plays sounds. The simulation keeps the
-// parameters, variables and handles themselves.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): resolving
+// sound parameters and variables against the client's audio engines (banks, cues,
+// global variables) and a sound handle's loop-cue state, moved unchanged out of
+// CSndParams.cpp, CSndVar.cpp and HSound.cpp: only the client's sound manager plays
+// sounds. The simulation keeps the parameters, variables and handles themselves.
 #include "moho/audio/CSndParams.h"
 #include "moho/audio/CSndVar.h"
 #include "moho/audio/HSound.h"
@@ -13,12 +13,13 @@
 #include <memory>
 #include <string>
 
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/audio/AudioEngine.h"
 #include "moho/audio/AudioOutputWatch.h"
 
-// Engine addition: helpers shared with the file these functions came from.
+// Added in our engine implementation: helpers shared with the file these
+// functions came from.
 namespace
 {
   constexpr std::uint32_t kResolvePolicyMissingBank = 4u;
@@ -26,12 +27,9 @@ namespace
   constexpr std::uint32_t kResolvePolicyMissingEngine = 2u;
   constexpr std::uint32_t kResolvePolicyResolved = 1u;
   constexpr std::uint32_t kResolvePolicyUnresolved = 0u;
-  constexpr const char* kSndParamsSourcePath = "c:\\work\\rts\\main\\code\\src\\core\\SndParams.cpp";
+  constexpr const char* kSndParamsSourcePath = __FILE__;
   constexpr int kSndParamsUnreachableLine = 387;
   /*
-   * Address: 0x004E14C0 (FUN_004E14C0)
-   *
-   * What it does:
    * Promotes one weak `AudioEngine` handle to a shared handle when the engine
    * is still alive.
    *
@@ -42,9 +40,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x004E0820 (FUN_004E0820)
-   *
-   * What it does:
    * Returns a resolved engine handle according to cached resolve state and
    * current sound-configuration availability.
    */
@@ -97,7 +92,9 @@ namespace moho
       break;
 
     default:
-      gpg::HandleAssertFailure("Reached the supposably unreachable.", kSndParamsUnreachableLine, kSndParamsSourcePath);
+      scfa::HandleAssertFailure(
+        "invariant broken: Reached the supposably unreachable.", kSndParamsUnreachableLine, kSndParamsSourcePath
+      );
       *outEngine = {};
       break;
     }
@@ -106,10 +103,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E0930 (FUN_004E0930)
-   * Mangled: ?DoResolve@CSndParams@Moho@@ABE?AV?$shared_ptr@VAudioEngine@Moho@@@boost@@XZ
-   *
-   * What it does:
    * Resolves one engine/bank/cue tuple and caches ids/resolve policy for
    * subsequent cue playback requests.
    */
@@ -121,20 +114,20 @@ namespace moho
       mEngine = resolvedEngine;
 
       if (resolvedEngine.get() == nullptr) {
-        gpg::Warnf("Error resolving bank '%s' to audio engine", mBank.c_str());
+        scfa::Warnf("Failed to resolve bank '%s' to audio engine", mBank.c_str());
         mResolvePolicy = kResolvePolicyMissingEngine;
         return {};
       }
     }
 
     if (!resolvedEngine->GetBankIndex(mBank.c_str(), &mBankId)) {
-      gpg::Warnf("Error resolving bank '%s'", mBank.c_str());
+      scfa::Warnf("Failed to resolve bank '%s'", mBank.c_str());
       mResolvePolicy = kResolvePolicyMissingBank;
       return {};
     }
 
     if (!resolvedEngine->GetCueIndex(mCue.c_str(), mBankId, &mCueId)) {
-      gpg::Warnf("Error resolving cue '%s' in bank '%s'", mCue.c_str(), mBank.c_str());
+      scfa::Warnf("Failed to resolve cue '%s' in bank '%s'", mCue.c_str(), mBank.c_str());
       mResolvePolicy = kResolvePolicyMissingCue;
       return {};
     }
@@ -156,9 +149,6 @@ namespace moho
 namespace moho
 {
   /**
-   * Address: 0x004E0390 (FUN_004E0390)
-   *
-   * What it does:
    * Resolves one global XACT variable index by name and caches the result.
    */
   bool CSndVar::DoResolve() const
@@ -175,7 +165,7 @@ namespace moho
 
     const SoundConfiguration* const configuration = sSoundConfiguration.get();
     if (configuration != nullptr && !configuration->mEngines.empty() && configuration->mNoSound == 0u) {
-      gpg::Warnf("SND: Couldn't find variable %s", mName.c_str());
+      scfa::Warnf("SND: Variable %s was not found", mName.c_str());
     }
 
     return false;
@@ -186,9 +176,6 @@ namespace moho
 namespace moho
 {
   /**
-   * Address: 0x004E1260 (FUN_004E1260, sub_4E1260)
-   *
-   * What it does:
    * Resolves loop-engine state and signals completion when the cue has stopped
    * or no longer has a valid engine/cue context.
    */

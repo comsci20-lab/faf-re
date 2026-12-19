@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CD3DFont.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 
 #include <array>
 #include <algorithm>
@@ -20,13 +20,13 @@
 #include <unordered_map>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/LocalCache.h"
-#include "gpg/gal/effects/EffectRuntime.h"
-#include "gpg/gal/Effect.hpp"
-#include "gpg/gal/EffectTechnique.hpp"
-#include "gpg/gal/EffectVariable.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/LocalCache.h"
+#include "scfa/gal/effects/EffectRuntime.h"
+#include "scfa/gal/Effect.hpp"
+#include "scfa/gal/EffectTechnique.hpp"
+#include "scfa/gal/EffectVariable.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -43,9 +43,9 @@ namespace moho
   namespace
   {
     /**
-     * Engine addition: `ren_GlyphBitmapRead`. A new character's glyph is read from the
-     * scratch bitmap with one GetBitmapBits call instead of one GetPixel per pixel; the pixels
-     * are the same (checked on the session's first glyph, see GetCharInfo).
+     * Added in our engine implementation: `ren_GlyphBitmapRead`. A new character's glyph is
+     * read from the scratch bitmap with one GetBitmapBits call instead of one GetPixel per
+     * pixel; the pixels are the same (checked on the session's first glyph, see GetCharInfo).
      */
     bool ren_GlyphBitmapRead = true;
 
@@ -57,14 +57,15 @@ namespace moho
     );
 
     /**
-     * Engine addition: `ren_GlyphCache`. A character's glyph (its DXT5 blocks and metrics), once
-     * rasterized through GDI, is kept in glyph-cache.bin in the local cache directory, so later
-     * launches take it from there instead of rasterizing it again. An entry is keyed by the font
-     * (the face GDI selected, its text metrics and its 'head' table: revision, checksum, dates), the
-     * character, and what else decides GDI's output (the Windows build and its font smoothing
-     * settings) and this executable. The session's first glyph from the cache is rasterized too and
-     * compared; any difference drops the cache for good. (Not one per font: a font's first glyph
-     * makes GDI realize the font, most of a lobby's glyph time when each of ~30 fonts did it.)
+     * Added in our engine implementation: `ren_GlyphCache`. A character's glyph (its DXT5 blocks and
+     * metrics), once rasterized through GDI, is kept in glyph-cache.bin in the local cache
+     * directory, so later launches take it from there instead of rasterizing it again. An entry is
+     * keyed by the font (the face GDI selected, its text metrics and its 'head' table: revision,
+     * checksum, dates), the character, and what else decides GDI's output (the Windows build and its
+     * font smoothing settings) and this executable. The session's first glyph from the cache is
+     * rasterized too and compared; any difference drops the cache for good. (Not one per font: a
+     * font's first glyph makes GDI realize the font, most of a lobby's glyph time when each of ~30
+     * fonts did it.)
      */
     bool ren_GlyphCache = true;
 
@@ -75,7 +76,7 @@ namespace moho
       &ren_GlyphCache
     );
 
-    using gpg::gal::effects::Fnv1a64;
+    using scfa::gal::effects::Fnv1a64;
 
     template <class T>
     void AddValue(
@@ -91,7 +92,7 @@ namespace moho
     {
       static const std::uint64_t sEnvironment = [] {
         Fnv1a64 hash;
-        AddValue(hash, gpg::ExecutableIdentity());
+        AddValue(hash, scfa::ExecutableIdentity());
         using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
         OSVERSIONINFOW version{};
         version.dwOSVersionInfoSize = sizeof(version);
@@ -129,8 +130,8 @@ namespace moho
       float mAdvance = 0.0f;
       std::vector<std::uint64_t> mBlocks;
 
-      /// Engine addition (ren_GlyphAdvanceOnly): only the advance was measured (0 by 0, no blocks); GetCharInfo
-      /// rasterizes such a character as if it weren't cached, and its glyph then takes the entry's place.
+      /// Added in our engine implementation (ren_GlyphAdvanceOnly): only the advance was measured (0 by 0, no blocks);
+      /// GetCharInfo rasterizes such a character as if it weren't cached, and its glyph then takes the entry's place.
       [[nodiscard]] bool IsAdvanceOnly() const noexcept
       {
         return mBlocks.empty();
@@ -164,8 +165,8 @@ namespace moho
         return found != mGlyphs.end() ? &found->second : nullptr;
       }
 
-      /// Engine addition (ren_GlyphAdvanceOnly): copies an entry's advance and whether it is advance-only under the
-      /// lock, as the caller measures before using them and another thread may drop the cache meanwhile.
+      /// Added in our engine implementation (ren_GlyphAdvanceOnly): copies an entry's advance and whether it is
+      /// advance-only under the lock.
       [[nodiscard]] bool FindAdvance(
         const std::uint64_t key,
         float& outAdvance,
@@ -248,7 +249,7 @@ namespace moho
     private:
       [[nodiscard]] std::string PathLocked() const
       {
-        const std::string& directory = gpg::LocalCacheDirectory();
+        const std::string& directory = scfa::LocalCacheDirectory();
         return directory.empty() ? std::string{} : directory + "glyph-cache.bin";
       }
 
@@ -281,8 +282,7 @@ namespace moho
       }
 
       /// Adds the file's glyphs that `glyphs` does not hold yet, and those it holds only the advance of (engine
-      /// addition, ren_GlyphAdvanceOnly: another process may have built the glyph since); stops at the first
-      /// damaged entry.
+      /// addition, ren_GlyphAdvanceOnly: another process may have built the glyph since).
       static void ReadFileLocked(
         const std::string& path,
         std::unordered_map<std::uint64_t, SCachedGlyph>& glyphs
@@ -345,7 +345,8 @@ namespace moho
     }
 
     std::atomic<bool> gGlyphCacheVerified{false}; // the session's first cached glyph matched its rasterization
-    // Engine addition (ren_GlyphAdvanceOnly): the session's first cached advance-only entry matched GDI's measurement.
+    // Added in our engine implementation (ren_GlyphAdvanceOnly): the session's first cached advance-only entry matched
+    // GDI's measurement.
     std::atomic<bool> gGlyphAdvanceVerified{false};
 
     /// Each live font's identity for the glyph cache (0: not cached).
@@ -395,9 +396,10 @@ namespace moho
     }
 
     /**
-     * Engine addition: `ren_MsdfText` (issue #307). Screen-space text at `ren_MsdfTextMinSize` pixels or
-     * more draws from an MSDF atlas (a texture of distances to each glyph's outline) when one is ready.
-     * Advances still come from the GDI font, so Lua's layout and word wrapping don't move.
+     * Added in our engine implementation: `ren_MsdfText` (issue #307). Screen-space text at
+     * `ren_MsdfTextMinSize` pixels or more draws from an MSDF atlas (a texture of distances to each
+     * glyph's outline) when one is ready. Advances still come from the GDI font, so Lua's layout and
+     * word wrapping don't move.
      */
     bool ren_MsdfText = true;
     int ren_MsdfTextMinSize = 1;
@@ -416,11 +418,11 @@ namespace moho
     );
 
     /**
-     * Engine addition: `ren_MsdfAdvances`. Text MSDF draws is spaced by its outline's own advances (GDI's measured at
-     * kPreciseAdvanceScale times the size, so the hinting's rounding to whole pixels is gone), as the atlas draws the
-     * unhinted outline: GDI's rounded advances are up to a pixel narrower per character at small sizes, which
-     * squeezed small bold capitals together. Layout (string widths) takes the same advances, so it matches the
-     * drawing; text GDI draws (ren_MsdfText 0, sizes under ren_MsdfTextMinSize) keeps GDI's.
+     * Added in our engine implementation: `ren_MsdfAdvances`. Text MSDF draws is spaced by its outline's own advances
+     * (GDI's measured at kPreciseAdvanceScale times the size, so the hinting's rounding to whole pixels is gone), as
+     * the atlas draws the unhinted outline: GDI's rounded advances are up to a pixel narrower per character at small
+     * sizes, which squeezed small bold capitals together. Layout (string widths) takes the same advances, so it
+     * matches the drawing; text GDI draws (ren_MsdfText 0, sizes under ren_MsdfTextMinSize) keeps GDI's.
      */
     bool ren_MsdfAdvances = true;
     constexpr int kPreciseAdvanceScale = 8;
@@ -434,9 +436,9 @@ namespace moho
     );
 
     /**
-     * Engine change: `ren_MsdfGlyphReuse`. MSDF text looked each character's glyph up twice, a binary search
-     * in the check that every character has one and again while drawing; the drawing loop now takes the
-     * glyphs the check found, in the same order.
+     * Changed in our engine implementation: `ren_MsdfGlyphReuse`. MSDF text looked each character's glyph up
+     * twice, a binary search in the check that every character has one and again while drawing; the drawing
+     * loop now takes the glyphs the check found, in the same order.
      */
     bool ren_MsdfGlyphReuse = true;
     TConVar<bool> gTConVar_ren_MsdfGlyphReuse(
@@ -446,10 +448,11 @@ namespace moho
     );
 
     /**
-     * Engine change: `ren_GlyphAdvanceOnly`. What needs only a character's advance (MSDF text, which draws from
-     * its atlas, and string widths for layout and the caret) asked GetCharInfo, which builds the whole GDI glyph
-     * the first time: a GDI draw, the scratch bitmap read, DXT5 blocks and a texture that MSDF text never draws.
-     * CD3DFont::GetCharAdvance measures the advance the same way and leaves the glyph to whatever draws it.
+     * Changed in our engine implementation: `ren_GlyphAdvanceOnly`. What needs only a character's advance (MSDF
+     * text, which draws from its atlas, and string widths for layout and the caret) asked GetCharInfo, which
+     * builds the whole GDI glyph the first time: a GDI draw, the scratch bitmap read, DXT5 blocks and a texture
+     * that MSDF text never draws. CD3DFont::GetCharAdvance measures the advance the same way and leaves the
+     * glyph to whatever draws it.
      */
     bool ren_GlyphAdvanceOnly = true;
     TConVar<bool> gTConVar_ren_GlyphAdvanceOnly(
@@ -464,7 +467,7 @@ namespace moho
     constexpr const char* kScreenTextTechnique = "TAlphaBlendLinearSampleNoDepth";
     constexpr std::uint32_t kAtlasTextureFormat = 2u; // 32-bit; byte order doesn't matter to the median
 
-    /** What a `CD3DFont` needs for MSDF text. Kept beside it: the class's layout is the binary's. */
+    /** What a `CD3DFont` needs for MSDF text. */
     struct MsdfBinding
     {
       std::string mFace;
@@ -478,8 +481,9 @@ namespace moho
       // The atlas page had no room for this mod font's atlas: it draws in the default font, with that font's
       // advances too, rather than GDI's glyphs at the mod font's spacing. Its bitmaps of small sizes still apply.
       bool mNoPage = false;
-      // Engine addition (ren_MsdfAdvances): the face at kPreciseAdvanceScale times the size, made on first use, and
-      // whether the advances measured so far are its (1) or GDI's at the size (0); -1 before the first.
+      // Added in our engine implementation (ren_MsdfAdvances): the face at kPreciseAdvanceScale times the size,
+      // made on first use, and whether the advances measured so far are its (1) or GDI's at the size (0); -1 before
+      // the first.
       HFONT mPreciseFont = nullptr;
       int mAdvanceMode = -1;
     };
@@ -657,10 +661,8 @@ namespace moho
     void DestroyGlyphPageCache(CD3DFont::SCharInfoPages& pages);
 
     /**
-     * Draws a string from its font's MSDF atlas, at any uniform scale of the screen plane (the axes' length), so
-     * text that grows or shrinks stays sharp and costs no new font. Returns false, having drawn nothing, when the
-     * old path has to: no atlas yet, small text, text not on the screen plane, a character no atlas has, or a
-     * caller drawing with a technique other than the UI's.
+     * Draws a string from its font's MSDF atlas, at any uniform scale of the screen plane (the axes' length), so text
+     * that grows or shrinks stays sharp and costs no new font.
      */
     [[nodiscard]] bool RenderMsdfText(
       CD3DFont& font,
@@ -706,8 +708,8 @@ namespace moho
       const SMsdfFontAtlas* const fallback = binding.mIsMod ? binding.mFallbackAtlas.get() : nullptr;
 
       // A character a mod's font lacks comes from the default font's atlas, on the same page and in the same draw.
-      // Engine change (ren_MsdfGlyphReuse): the glyphs found here, in order, for the drawing loop below, which
-      // looked each one up again.
+      // Changed in our engine implementation (ren_MsdfGlyphReuse): the glyphs found here, in order, for the
+      // drawing loop below, which looked each one up again.
       struct FoundGlyph
       {
         const SMsdfGlyph* glyph;
@@ -719,8 +721,8 @@ namespace moho
       sFound.clear();
       bool usesFallback = false;
       wchar_t codepoint = 0;
-      for (const char* encoded = gpg::STR_DecodeUtf8Char(text, codepoint); codepoint != 0;
-           encoded = gpg::STR_DecodeUtf8Char(encoded, codepoint)) {
+      for (const char* encoded = scfa::STR_DecodeUtf8Char(text, codepoint); codepoint != 0;
+           encoded = scfa::STR_DecodeUtf8Char(encoded, codepoint)) {
         const SMsdfGlyph* found = FindMsdfGlyph(atlas, static_cast<std::uint32_t>(codepoint));
         bool fromFallback = false;
         if (found == nullptr) {
@@ -751,7 +753,7 @@ namespace moho
       MsdfAtlasPage& page = binding.mIsMod ? sMsdfModPage : sMsdfGamePage;
       if (!AcquireMsdfPlacement(page, atlas, pageX, pageY, pageFull)) {
         if (pageFull && binding.mIsMod && !binding.mNoPage) {
-          gpg::Warnf(
+          scfa::Warnf(
             "MSDF: the atlas page is full; %s at %d px draws in the default font",
             binding.mFace.c_str(),
             binding.mPointSize
@@ -776,7 +778,7 @@ namespace moho
       MsdfTextGpuRenderer& instancedText = MsdfTextGpuRenderer::Get();
       const bool instanced = instancedText.IsActive() && instancedText.BeginString(primBatcher, sheet);
       CD3DPrimBatcher::TextureBinding previousTexture{};
-      std::shared_ptr<gpg::gal::EffectTechnique> previousTechnique;
+      std::shared_ptr<scfa::gal::EffectTechnique> previousTechnique;
       if (!instanced) {
         if (!shaderVarPrimBatcherMsdfPixelRange.Exists()) {
           return false;
@@ -852,8 +854,8 @@ namespace moho
           }
         }
       } else {
-        for (const char* encoded = gpg::STR_DecodeUtf8Char(text, codepoint); codepoint != 0;
-             encoded = gpg::STR_DecodeUtf8Char(encoded, codepoint)) {
+        for (const char* encoded = scfa::STR_DecodeUtf8Char(text, codepoint); codepoint != 0;
+             encoded = scfa::STR_DecodeUtf8Char(encoded, codepoint)) {
           const SMsdfGlyph* found = FindMsdfGlyph(atlas, static_cast<std::uint32_t>(codepoint));
           const bool fromFallback = found == nullptr;
           if (fromFallback) {
@@ -926,9 +928,6 @@ namespace moho
     struct FontLookupLess
     {
       /**
-       * Address: 0x004271D0 (FUN_004271D0, Moho::FontInfo::cmp)
-       *
-       * What it does:
        * Orders font-cache lookup keys by point-size first, then face-name bytes.
        */
       [[nodiscard]] bool operator()(
@@ -957,9 +956,6 @@ namespace moho
     [[noreturn]] void ThrowVectorTooLong();
 
     /**
-     * Address: 0x004251C0 (FUN_004251C0)
-     *
-     * What it does:
      * Builds one font-cache lookup key from point-size and face-name text.
      */
     [[nodiscard]] FontLookup MakeFontLookup(
@@ -974,9 +970,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426A50 (FUN_00426A50)
-     *
-     * What it does:
      * Releases one intrusive `CD3DFont` owner lane and clears on last-owner.
      */
     void ReleaseIntrusiveFont(
@@ -994,9 +987,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00425490 (FUN_00425490)
-     *
-     * What it does:
      * Releases one font-cache entry payload (intrusive CD3DFont reference) and
      * resets the stored pointer lane.
      */
@@ -1009,12 +999,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00427C20 (FUN_00427C20)
-     * Address: 0x00428780 (FUN_00428780)
-     * Address: 0x00428C00 (FUN_00428C00)
-     * Address: 0x00428CC0 (FUN_00428CC0)
-     *
-     * What it does:
      * Returns the process-static D3D font-cache map singleton.
      */
     [[nodiscard]] FontCacheMap& GetFontCache() noexcept
@@ -1024,9 +1008,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004268F0 (FUN_004268F0)
-     *
-     * What it does:
      * Returns the end/sentinel iterator for the static font-cache map.
      */
     [[nodiscard]] FontCacheMap::iterator GetFontCacheEnd() noexcept
@@ -1035,9 +1016,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00427AD0 (FUN_00427AD0)
-     *
-     * What it does:
      * Returns the map head/sentinel lane represented as `end()`.
      */
     [[nodiscard]] FontCacheMap::iterator GetFontCacheHead() noexcept
@@ -1046,9 +1024,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426F60 (FUN_00426F60)
-     *
-     * What it does:
      * Returns the begin/leftmost iterator for the static font-cache map.
      */
     [[nodiscard]] FontCacheMap::iterator GetFontCacheBegin() noexcept
@@ -1057,9 +1032,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00427A70 (FUN_00427A70, std::map_FontLookup_CD3DFont::_Lbound)
-     *
-     * What it does:
      * Returns lower-bound iterator for one font-cache lookup key.
      */
     [[nodiscard]] FontCacheMap::iterator LowerBoundCachedFont(
@@ -1070,9 +1042,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004269E0 (FUN_004269E0, std::map_FontLookup_CD3DFont::find)
-     *
-     * What it does:
      * Performs key lookup in the static font-cache map.
      */
     [[nodiscard]] FontCacheMap::iterator FindCachedFont(
@@ -1094,9 +1063,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426900 (FUN_00426900)
-     *
-     * What it does:
      * Inserts one key/value record in the static font-cache map when missing and
      * reports iterator + insertion status.
      */
@@ -1110,9 +1076,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426F80 (FUN_00426F80)
-     *
-     * What it does:
      * Inserts one cache record with map-size guard semantics.
      */
     [[nodiscard]] std::pair<FontCacheMap::iterator, bool> InsertFontCacheEntryChecked(
@@ -1123,18 +1086,13 @@ namespace moho
     {
       constexpr std::size_t kMaxMapSize = 0x071C71C6u;
       if (cache.size() >= kMaxMapSize) {
-        throw std::length_error("map/set<T> too long");
+        throw std::length_error("map/set<T> overlong");
       }
 
       return cache.emplace(lookup, font);
     }
 
     /**
-     * Address: 0x00426CE0 (FUN_00426CE0)
-     * Address: 0x00429140 (FUN_00429140)
-     * Address: 0x00429500 (FUN_00429500)
-     *
-     * What it does:
      * Initializes glyph-page storage with 256 page slots.
      */
     void InitializeGlyphPageCache(
@@ -1145,12 +1103,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426D70 (FUN_00426D70)
-     * Address: 0x004294B0 (FUN_004294B0)
-     * Address: 0x004298C0 (FUN_004298C0)
-     * Address: 0x00429A20 (FUN_00429A20)
-     *
-     * What it does:
      * Clears glyph-page storage and releases owned page vectors.
      */
     void DestroyGlyphPageCache(
@@ -1161,9 +1113,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426C60 (FUN_00426C60)
-     *
-     * What it does:
      * Returns begin pointer for one kerning-pair vector storage lane.
      */
     [[nodiscard]] CD3DFont::SKerningPair* GetKerningPairsBegin(
@@ -1174,9 +1123,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426810 (FUN_00426810)
-     *
-     * What it does:
      * Returns end pointer for one kerning-pair vector storage lane.
      */
     [[nodiscard]] CD3DFont::SKerningPair* GetKerningPairsEnd(
@@ -1187,10 +1133,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426860 (FUN_00426860)
-     * Address: 0x00426B50 (FUN_00426B50)
-     *
-     * What it does:
      * Computes element pointer for one indexed kerning-pair slot.
      */
     [[nodiscard]] CD3DFont::SKerningPair* GetKerningPairAt(
@@ -1202,18 +1144,7 @@ namespace moho
     }
 
     /**
-     * Address: 0x00427270 (FUN_00427270)
-     * Address: 0x00427C90 (FUN_00427C90)
-     * Address: 0x00429210 (FUN_00429210)
-     * Address: 0x00429670 (FUN_00429670)
-     * Address: 0x004298A0 (FUN_004298A0)
-     * Address: 0x0042A6F0 (FUN_0042A6F0)
-     *
-     * What it does:
      * Initializes one kerning-pair buffer to requested count + fill value.
-     * The two `resize` addresses (FUN_00426DD0 fill form, FUN_00426820
-     * default-fill form) are the `KerningPairVector::resize(n, v)` emission
-     * at its two call shapes, cited on `resize` in legacy/containers/Vector.h.
      */
     [[nodiscard]] bool InitKerningPairBuffer(
       const std::size_t count,
@@ -1235,9 +1166,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426B00 (FUN_00426B00)
-     *
-     * What it does:
      * Initializes one kerning-pair buffer to requested count with zero fill.
      */
     void InitKerningPairBufferZeroFill(
@@ -1250,9 +1178,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00427490 (FUN_00427490)
-     *
-     * What it does:
      * Returns current glyph-entry count for one glyph page.
      */
     [[nodiscard]] std::size_t GetGlyphPageEntryCount(
@@ -1263,12 +1188,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00427980 (FUN_00427980)
-     * Address: 0x00428790 (FUN_00428790)
-     * Address: 0x00428900 (FUN_00428900)
-     * Address: 0x00428C70 (FUN_00428C70)
-     *
-     * What it does:
      * Returns the allocator max-count constant for 0x24-byte glyph entries.
      */
     [[nodiscard]] constexpr std::size_t GetGlyphPageMaxCount() noexcept
@@ -1277,19 +1196,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004273A0 (FUN_004273A0)
-     * Address: 0x00427D80 (FUN_00427D80)
-     * Address: 0x00427E70 (FUN_00427E70)
-     * Address: 0x00428930 (FUN_00428930)
-     * Address: 0x004292A0 (FUN_004292A0)
-     * Address: 0x004296B0 (FUN_004296B0)
-     * Address: 0x00429780 (FUN_00429780)
-     * Address: 0x00429910 (FUN_00429910)
-     * Address: 0x00429E90 (FUN_00429E90)
-     * Address: 0x0042A710 (FUN_0042A710)
-     * Address: 0x0042A960 (FUN_0042A960)
-     *
-     * What it does:
      * Normalizes one glyph page to exactly 256 entries, appending fill records
      * or trimming trailing records as needed.
      */
@@ -1300,7 +1206,7 @@ namespace moho
     {
       constexpr std::size_t kGlyphEntriesPerPage = 256u;
       if (kGlyphEntriesPerPage > GetGlyphPageMaxCount()) {
-        throw std::length_error("vector<T> too long");
+        throw std::length_error("vector<T> overlong");
       }
 
       const std::size_t count = GetGlyphPageEntryCount(page);
@@ -1312,9 +1218,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00426B60 (FUN_00426B60)
-     *
-     * What it does:
      * Normalizes one glyph page to 256 entries using zero/default glyph fill.
      */
     void NormalizeGlyphPageTo256ZeroFill(
@@ -1326,14 +1229,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004275F0 (FUN_004275F0)
-     * Address: 0x00428C80 (FUN_00428C80)
-     * Address: 0x00428430 (FUN_00428430)
-     * Address: 0x00428820 (FUN_00428820)
-     * Address: 0x00428A10 (FUN_00428A10)
-     * Address: 0x00428C40 (FUN_00428C40)
-     *
-     * What it does:
      * Returns the allocator max-count constant for 8-byte word-pair lanes.
      */
     [[nodiscard]] constexpr std::size_t GetDxtWordPairMaxCount() noexcept
@@ -1342,29 +1237,14 @@ namespace moho
     }
 
     /**
-     * Address: 0x004278A0 (FUN_004278A0)
-     * Address: 0x00428370 (FUN_00428370)
-     * Address: 0x00428830 (FUN_00428830)
-     * Address: 0x00428960 (FUN_00428960)
-     * Address: 0x00428A20 (FUN_00428A20)
-     *
-     * What it does:
      * Throws the legacy vector length_error used by DXT scratch growth paths.
      */
     [[noreturn]] void ThrowVectorTooLong()
     {
-      throw std::length_error("vector<T> too long");
+      throw std::length_error("vector<T> overlong");
     }
 
     /**
-     * Address: 0x00427990 (FUN_00427990)
-     * Address: 0x00428440 (FUN_00428440)
-     * Address: 0x00428700 (FUN_00428700)
-     * Address: 0x00428B80 (FUN_00428B80)
-     * Address: 0x00428BC0 (FUN_00428BC0)
-     * Address: 0x00428BE0 (FUN_00428BE0)
-     *
-     * What it does:
      * Releases intrusive font ownership payload for one map iterator range and
      * erases matching cache nodes.
      */
@@ -1390,9 +1270,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00425240 (FUN_00425240)
-     *
-     * What it does:
      * Clears and tears down the static D3D font-cache map at process shutdown.
      */
     void ShutdownFontCache()
@@ -1411,8 +1288,7 @@ namespace moho
     }
 
     /**
-     * The returned handle adopts the reference `Create` has already counted, as 0x00425290 stores the font straight
-     * into the caller's `CountedPtr` slot after its `add [font+4], 1` (0x00425311..0x00425315, 0x00425408..0x0042540C).
+     * The returned handle adopts the reference `Create` has already counted.
      */
     [[nodiscard]] CountedPtr<CD3DFont> MakeFontHandle(
       CD3DFont* const font
@@ -1433,18 +1309,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004293B0 (FUN_004293B0)
-     * Address: 0x00429AF0 (FUN_00429AF0)
-     * Address: 0x00429DA0 (FUN_00429DA0)
-     * Address: 0x0042A2A0 (FUN_0042A2A0)
-     * Address: 0x0042A3A0 (FUN_0042A3A0)
-     * Address: 0x0042A3F0 (FUN_0042A3F0)
-     * Address: 0x0042A520 (FUN_0042A520)
-     * Address: 0x0042A5E0 (FUN_0042A5E0)
-     * Address: 0x0042A7C0 (FUN_0042A7C0)
-     * Address: 0x0042A860 (FUN_0042A860)
-     *
-     * What it does:
      * Orders one kerning-pair lane by packed (left,right) key.
      */
     void SortKerningPairsByPackedKey(
@@ -1479,7 +1343,7 @@ namespace moho
       const SMsdfFontAtlas& atlas = *binding.mAtlas;
       const float size = static_cast<float>(binding.mPointSize);
       binding.mStrike = FindMsdfStrike(atlas, binding.mPointSize);
-      gpg::Logf(
+      scfa::Logf(
         "MSDF: %s at %d px drawn from %s",
         binding.mFace.c_str(),
         binding.mPointSize,
@@ -1496,10 +1360,8 @@ namespace moho
     }
 
     /**
-     * Engine addition (ren_GlyphAdvanceOnly): whether screen text in this font draws through GDI glyphs, as
-     * RenderMsdfText leaves it there: ren_MsdfText off or the size under ren_MsdfTextMinSize for a game font, a
-     * size with its own bitmaps for a mod font, or no MSDF binding at all. Its glyphs get built when drawn anyway,
-     * so measuring the advance first would measure each character twice.
+     * Added in our engine implementation (ren_GlyphAdvanceOnly): whether screen text in this font draws through GDI
+     * glyphs.
      */
     [[nodiscard]] bool DrawsThroughGdiGlyphs(
       const CD3DFont& font
@@ -1517,8 +1379,8 @@ namespace moho
     }
 
     /**
-     * Engine addition (ren_MsdfAdvances): whether `font`'s advances are its outline's own: a game font MSDF draws,
-     * with the switch on. A mod's font has its atlas's advances already.
+     * Added in our engine implementation (ren_MsdfAdvances): whether `font`'s advances are its outline's own: a
+     * game font MSDF draws, with the switch on. A mod's font has its atlas's advances already.
      */
     [[nodiscard]] bool TakesPreciseAdvances(
       const CD3DFont& font
@@ -1531,7 +1393,10 @@ namespace moho
       return bound != sMsdfBindings.end() && !bound->second.mIsMod && !DrawsThroughGdiGlyphs(font);
     }
 
-    /** Engine addition (ren_MsdfAdvances): which advances a game font of `pointSize` takes now (1 its outline's). */
+    /**
+     * Added in our engine implementation (ren_MsdfAdvances): which advances a game font of `pointSize` takes now
+     * (1 its outline's).
+     */
     [[nodiscard]] int AdvanceModeFor(
       const std::int32_t pointSize
     )
@@ -1539,11 +1404,7 @@ namespace moho
       return ren_MsdfAdvances && ren_MsdfText && pointSize >= ren_MsdfTextMinSize ? 1 : 0;
     }
 
-    /**
-     * Engine addition (ren_MsdfAdvances): when the switches change which advances fonts take, the characters'
-     * entries of each font whose advances change (their advances, and the glyphs built at them) are dropped, to be
-     * measured again. One comparison per call while the switches stay as they are: this runs for every character.
-     */
+    /** Added in our engine implementation (ren_MsdfAdvances): when the switches change which advances fonts take. */
     void SyncAdvanceMode(
       CD3DFont& /*font*/
     )
@@ -1571,8 +1432,8 @@ namespace moho
       }
     }
 
-    /// Engine addition (ren_GlyphCache): the glyph cache's key for one of the font's characters, 0 when the font has
-    /// no identity.
+    /// Added in our engine implementation (ren_GlyphCache): the glyph cache's key for one of the font's characters,
+    /// 0 when the font has no identity.
     [[nodiscard]] std::uint64_t CachedGlyphKey(
       const CD3DFont& font,
       const wchar_t chText
@@ -1589,18 +1450,14 @@ namespace moho
       if (fontIdentity == 0) {
         return 0;
       }
-      // Engine addition (ren_MsdfAdvances): an outline's own advance under a key of its own.
+      // Added in our engine implementation (ren_MsdfAdvances): an outline's own advance
+      // under a key of its own.
       return GlyphKey(TakesPreciseAdvances(font) ? (fontIdentity ^ kPreciseAdvanceKeySalt) : fontIdentity, chText);
     }
 
     /**
-     * A character's advance as GetCharInfo (0x00425940) takes it: the width GDI measures for it (DrawTextW with
-     * flags 0xC20, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX, at 0x00425A7D), or, engine addition (issue #304), a
-     * bound mod font's own once its atlas is here. The caller has set the text alignment to 0x18 (TA_BASELINE,
-     * 0x004259F2) as the binary does before measuring. `outStrike` and `outStrikeGlyph` are the mod font's bitmap
-     * strike and this character's glyph in it, null for others. Engine addition (ren_GlyphAdvanceOnly): a
-     * non-zero `knownAdvance` is the advance this function gave the character earlier, kept in its entry; it is
-     * returned as is, without measuring again, and only the strike lookups run.
+     * A character's advance as GetCharInfo takes it: the width GDI measures for it (DrawTextW with flags 0xC20,
+     * DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX), or, added in our engine implementation (issue #304).
      */
     [[nodiscard]] float MeasureCharAdvance(
       CD3DFont& font,
@@ -1613,8 +1470,8 @@ namespace moho
       float advance = knownAdvance;
       if (knownAdvance == 0.0f) {
         RECT textRect{};
-        // Engine addition (ren_MsdfAdvances): the outline's own advance, measured at kPreciseAdvanceScale times the
-        // size, where the hinting's rounding is under a pixel's eighth.
+        // Added in our engine implementation (ren_MsdfAdvances): the outline's own advance, measured at
+        // kPreciseAdvanceScale times the size, where the hinting's rounding is under a pixel's eighth.
         const auto bound = TakesPreciseAdvances(font) ? sMsdfBindings.find(&font) : sMsdfBindings.end();
         if (bound != sMsdfBindings.end()) {
           MsdfBinding& binding = bound->second;
@@ -1681,14 +1538,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00425290 (FUN_00425290, ?Create@CD3DFont@Moho@@SA?AV?$CountedPtr@VCD3DFont@Moho@@@2@HVStrArg@gpg@@@Z)
-   *
-   * What it does:
    * Looks up or creates one cached D3D font object for point-size + face-name.
    */
   CountedPtr<CD3DFont> CD3DFont::Create(
     const std::int32_t pointSize,
-    const gpg::StrArg faceName
+    const scfa::StrArg faceName
   )
   {
     RegisterFontCacheTeardown();
@@ -1722,7 +1576,8 @@ namespace moho
     binding.mFace = lookup.mFace;
     binding.mPointSize = pointSize;
     binding.mIsMod = isModFace;
-    binding.mAdvanceMode = isModFace ? -1 : AdvanceModeFor(pointSize); // engine addition (ren_MsdfAdvances)
+    binding.mAdvanceMode =
+      isModFace ? -1 : AdvanceModeFor(pointSize); // Added in our engine implementation (ren_MsdfAdvances)
     sHasModFonts = sHasModFonts || isModFace;
     sMsdfBindings[createdFont] = std::move(binding);
 
@@ -1742,9 +1597,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00425500 (FUN_00425500, ??0CD3DFont@Moho@@AAE@PAX@Z)
-   *
-   * What it does:
    * Initializes D3D font metrics, glyph-page cache lanes, and kerning pairs
    * from one Win32 font handle.
    */
@@ -1754,7 +1606,6 @@ namespace moho
     : CountedObject()
     , mFont(font)
     , mIsTruetype(false)
-    , mPad0D{}
     , mHeight(0.0f)
     , mAscent(0.0f)
     , mDescent(0.0f)
@@ -1790,7 +1641,8 @@ namespace moho
     mOverhang = static_cast<float>(metrics.tmOverhang);
     mIsTruetype = (metrics.tmPitchAndFamily & TMPF_TRUETYPE) != 0;
 
-    // Engine addition (ren_GlyphCache): which font this is, for the cached glyphs.
+    // Added in our engine implementation (ren_GlyphCache): which font this is, for
+    // the cached glyphs.
     if (ren_GlyphCache) {
       const std::uint64_t identity = ComputeFontIdentity(mDeviceContext);
       const std::lock_guard<std::mutex> lock(gFontIdentityLock);
@@ -1819,9 +1671,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00425840 (FUN_00425840, Moho::CD3DFont::dtr)
-   *
-   * What it does:
    * Executes the scalar-deleting-dtor thunk path used by intrusive release
    * callsites.
    */
@@ -1837,9 +1686,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00425860 (FUN_00425860, ??1CD3DFont@Moho@@UAE@XZ)
-   *
-   * What it does:
    * Releases Win32 font/DC/bitmap resources and tears down glyph + kerning
    * container ownership lanes.
    */
@@ -1851,12 +1697,11 @@ namespace moho
     }
     if (const auto bound = sMsdfBindings.find(this); bound != sMsdfBindings.end()) {
       if (bound->second.mPreciseFont != nullptr) {
-        DeleteObject(bound->second.mPreciseFont); // engine addition (ren_MsdfAdvances)
+        DeleteObject(bound->second.mPreciseFont); // Added in our engine implementation (ren_MsdfAdvances)
       }
       sMsdfBindings.erase(bound);
     }
 
-    // FUN_004272F0: the member-empty `operator=` release of the kerning vector.
     mKerningPairs = CD3DFont::KerningPairVector{};
     DestroyGlyphPageCache(mCharInfo);
 
@@ -1877,9 +1722,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00425940 (FUN_00425940, ?GetCharInfo@CD3DFont@Moho@@QAEABUSCharInfo@12@_W@Z)
-   *
-   * What it does:
    * Returns cached glyph metrics/texture info for one UTF-16 codepoint,
    * building the glyph page/atlas data on first use.
    */
@@ -1891,7 +1733,7 @@ namespace moho
     constexpr int kGlyphScratchHeight = 128;
     constexpr std::uint32_t kDxtOpaqueColorBlock = 0x000000000000FFFFull;
 
-    SyncAdvanceMode(*this); // engine addition (ren_MsdfAdvances)
+    SyncAdvanceMode(*this); // Added in our engine implementation (ren_MsdfAdvances)
     const std::uint8_t pageIndex = static_cast<std::uint8_t>((static_cast<std::uint16_t>(chText) >> 8u) & 0xFFu);
     SCharInfoPage& page = mCharInfo[pageIndex];
     if (page.size() != 256u) {
@@ -1904,11 +1746,11 @@ namespace moho
     }
 
     // SCFA_GPU_PROFILE: a glyph built now, from the persistent cache or rasterised through GDI.
-    gpg::gal::CpuProfileScope profileBuild("FontGlyphBuild");
+    scfa::gal::CpuProfileScope profileBuild("FontGlyphBuild");
     SCFA_PROFILE_COUNT("font.glyphbuilds", 1);
 
-    // Engine addition (ren_GlyphCache): the glyph an earlier launch rasterized; the session's first
-    // one is rasterized below as well and compared.
+    // Added in our engine implementation (ren_GlyphCache): the glyph an earlier launch rasterized;
+    // the session's first one is rasterized below as well and compared.
     std::uint64_t glyphKey = 0;
     bool verifyCached = false;
     SCachedGlyph cachedGlyph;
@@ -1939,11 +1781,13 @@ namespace moho
     const int baselineAscent = static_cast<int>(std::ceil(mAscent + 1.0f));
     const int baselineDescent = static_cast<int>(std::ceil(mDescent));
 
-    // Engine addition (issue #304): a mod's font, once its atlas is here, has its own advances and small bitmaps.
+    // Added in our engine implementation (issue #304): a mod's font, once its atlas is here, has its own advances
+    // and small bitmaps.
     const SMsdfStrike* modStrike = nullptr;
     const SMsdfStrikeGlyph* modStrikeGlyph = nullptr;
-    // Engine addition (ren_GlyphAdvanceOnly): an advance GetCharAdvance measured is in the entry already (the only
-    // way an entry without a texture has one, as pages start zeroed and are reset whenever advances change).
+    // Added in our engine implementation (ren_GlyphAdvanceOnly): an advance GetCharAdvance measured is in the
+    // entry already (the only way an entry without a texture has one, as pages start zeroed and are reset whenever
+    // advances change).
     const float advance = MeasureCharAdvance(*this, chText, modStrike, modStrikeGlyph, charInfo.mAdvance);
 
     int glyphWidth = (static_cast<int>((mAveCharWidth * 2.0f) + advance) + 3) & ~3;
@@ -1951,11 +1795,11 @@ namespace moho
     const int baselineX = static_cast<int>(mAveCharWidth);
 
     if (glyphWidth > kGlyphScratchWidth) {
-      gpg::Warnf("Clamping character u+%04x to MAX_CHAR_WIDTH", static_cast<unsigned int>(chText));
+      scfa::Warnf("Limiting character u+%04x to MAX_CHAR_WIDTH", static_cast<unsigned int>(chText));
       glyphWidth = kGlyphScratchWidth;
     }
     if (glyphHeight > kGlyphScratchHeight) {
-      gpg::Warnf("Clamping character u+%04x to MAX_CHAR_HEIGHT", static_cast<unsigned int>(chText));
+      scfa::Warnf("Limiting character u+%04x to MAX_CHAR_HEIGHT", static_cast<unsigned int>(chText));
       glyphHeight = kGlyphScratchHeight;
     }
 
@@ -1988,17 +1832,18 @@ namespace moho
       ren_GlyphBitmapRead &&
       ReadGlyphBitmap(mBitmap, kGlyphScratchWidth, kGlyphScratchHeight, sampleWidth, sampleHeight, pixels)
     ) {
-      // Engine addition (ren_GlyphBitmapRead): the whole 128x128 scratch bitmap in one call, instead
-      // of the binary's GetPixel per pixel (0x00425BC7), one kernel call each: 70 ms in a zoom frame
-      // that met new characters. The first glyph of the session is read both ways; any difference
-      // turns the fast read off for good.
+      // Added in our engine implementation (ren_GlyphBitmapRead): the whole 128x128 scratch bitmap
+      // in one call, one kernel call each: 70 ms in a zoom frame that met new characters. The first
+      // glyph of the session is read both ways; any difference turns the fast read off for good.
       static bool sChecked = false;
       if (!sChecked) {
         sChecked = true;
         std::array<COLORREF, static_cast<std::size_t>(kGlyphScratchWidth * kGlyphScratchHeight)> reference{};
         readWithGetPixel(reference);
         if (reference != pixels) {
-          gpg::Warnf("CD3DFont: the glyph bitmap read differs from GetPixel; reading glyphs with GetPixel from now on");
+          scfa::Warnf(
+            "CD3DFont: the glyph bitmap read differs from GetPixel; reading glyphs with GetPixel from now on"
+          );
           ren_GlyphBitmapRead = false;
           pixels = reference;
         }
@@ -2044,21 +1889,21 @@ namespace moho
     };
 
     if (!isRowBlack(0, 0, glyphWidth)) {
-      gpg::Warnf("Top edge of character u+%04x is not black!", static_cast<unsigned int>(chText));
+      scfa::Warnf("Upper edge of character u+%04x is not black!", static_cast<unsigned int>(chText));
     }
     if (!isColumnBlack(0, 0, glyphHeight)) {
-      gpg::Warnf("Left edge of character u+%04x is not black!", static_cast<unsigned int>(chText));
+      scfa::Warnf("Left side of character u+%04x is not black!", static_cast<unsigned int>(chText));
     }
     {
       const int rightEdgeX = (std::min)(glyphWidth + 1, kGlyphScratchWidth - 1);
       if (!isColumnBlack(rightEdgeX, 0, glyphHeight)) {
-        gpg::Warnf("Right edge of character u+%04x is not black!", static_cast<unsigned int>(chText));
+        scfa::Warnf("Right side of character u+%04x is not black!", static_cast<unsigned int>(chText));
       }
     }
     {
       const int bottomEdgeY = (std::min)(glyphHeight, kGlyphScratchHeight - 1);
       if (!isRowBlack(bottomEdgeY, 0, glyphWidth)) {
-        gpg::Warnf("Bottom edge of character u+%04x is not black!", static_cast<unsigned int>(chText));
+        scfa::Warnf("Lower edge of character u+%04x is not black!", static_cast<unsigned int>(chText));
       }
     }
 
@@ -2071,12 +1916,8 @@ namespace moho
       }
     }
 
-    // The scanned column trails the running bound by two. Ground truth seats
-    // the column pointer at `base + 4*(glyphWidth - 2)` (0x00425D32, against
-    // the pixel base `var_10014` established at 0x00425BA1) while the bound
-    // itself starts at `glyphWidth` (0x00425B8F, `var_10050 = ebx`), and
-    // 0x00425D63..0x00425D69 decrements the two in lockstep. So the bound
-    // settles at `lastInkColumn + 2`, not at `lastInkColumn`.
+    // The scanned column trails the running bound by two. So the bound settles
+    // at `lastInkColumn + 2`, not at `lastInkColumn`.
     //
     // Scanning at the bound instead - what this did before - burns two extra
     // iterations on the black padding and lands two columns short. After the
@@ -2108,10 +1949,6 @@ namespace moho
       }
     }
 
-    // Same trailing-by-two shape as the column trim above: 0x00425DD5 seats the
-    // row at `glyphHeight - 2` (`lea esi, [ecx-2]`) while the bound starts at
-    // `glyphHeight` (0x00425B97, `var_10048 = edi`), and they decrement
-    // together at 0x00425E14..0x00425E1A.
     int yMin = 0;
     int yMaxExclusive = glyphHeight;
     while (yMaxExclusive > 1) {
@@ -2183,7 +2020,7 @@ namespace moho
         if (rasterized == cachedGlyph) {
           gGlyphCacheVerified = true;
         } else {
-          gpg::Warnf(
+          scfa::Warnf(
             "CD3DFont: a cached glyph (u+%04x) differs from its rasterization; glyphs are rasterized from now on",
             static_cast<unsigned int>(chText)
           );
@@ -2198,9 +2035,8 @@ namespace moho
   }
 
   /**
-   * Engine addition (ren_GlyphAdvanceOnly): the advance GetCharInfo gives a character, without building its glyph
-   * when it isn't built yet. The advance is kept in the character's entry; the glyph's texture stays empty, so the
-   * first GetCharInfo that draws it still builds it, with the same advance.
+   * Added in our engine implementation (ren_GlyphAdvanceOnly): the advance GetCharInfo gives a character, without
+   * building its glyph when it isn't built yet.
    */
   float CD3DFont::GetCharAdvance(
     const wchar_t chText
@@ -2209,7 +2045,7 @@ namespace moho
     if (!ren_GlyphAdvanceOnly) {
       return GetCharInfo(chText).mAdvance;
     }
-    SyncAdvanceMode(*this); // engine addition (ren_MsdfAdvances)
+    SyncAdvanceMode(*this); // Added in our engine implementation (ren_MsdfAdvances)
     const std::uint8_t pageIndex = static_cast<std::uint8_t>((static_cast<std::uint16_t>(chText) >> 8u) & 0xFFu);
     SCharInfoPage& page = mCharInfo[pageIndex];
     if (page.size() != 256u) {
@@ -2256,7 +2092,7 @@ namespace moho
       if (advance == cachedAdvance) {
         gGlyphAdvanceVerified = true;
       } else {
-        gpg::Warnf(
+        scfa::Warnf(
           "CD3DFont: a cached advance (u+%04x) differs from GDI's; glyphs are rasterized from now on",
           static_cast<unsigned int>(chText)
         );
@@ -2277,15 +2113,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00426470 (FUN_00426470,
-   * ?Render@CD3DFont@Moho@@QAE?AV?$Vector3@M@Wm3@@VStrArg@gpg@@PAVCD3DPrimBatcher@2@ABV34@22IMM@Z)
-   *
-   * What it does:
    * Draws one UTF-8 string along caller-provided axis vectors and returns the
    * final pen position.
    */
   Vector3f CD3DFont::Render(
-    const gpg::StrArg text,
+    const scfa::StrArg text,
     CD3DPrimBatcher* const primBatcher,
     const Vector3f& origin,
     const Vector3f& xAxis,
@@ -2295,7 +2127,7 @@ namespace moho
     const float maxAdvance
   )
   {
-    gpg::gal::CpuProfileScope profileText("FontRender");
+    scfa::gal::CpuProfileScope profileText("FontRender");
     PollModFont();
     Vector3f cursor = origin;
     if (
@@ -2308,7 +2140,7 @@ namespace moho
     float totalAdvance = 0.0f;
 
     wchar_t codepoint = 0;
-    const char* encoded = gpg::STR_DecodeUtf8Char(text, codepoint);
+    const char* encoded = scfa::STR_DecodeUtf8Char(text, codepoint);
     while (codepoint != 0) {
       const SCharInfo& charInfo = GetCharInfo(codepoint);
       totalAdvance += charInfo.mAdvance;
@@ -2322,7 +2154,7 @@ namespace moho
       cursor.y += xAxis.y * charInfo.mAdvance;
       cursor.z += xAxis.z * charInfo.mAdvance;
 
-      encoded = gpg::STR_DecodeUtf8Char(encoded, codepoint);
+      encoded = scfa::STR_DecodeUtf8Char(encoded, codepoint);
     }
 
     (void)glyphScale;
@@ -2330,17 +2162,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x00426580 (FUN_00426580,
-   * ?Render2D@CD3DFont@Moho@@QAEXVStrArg@gpg@@PAVCD3DPrimBatcher@2@ABV?$Vector2@M@Wm3@@IMM@Z)
-   *
-   * What it does:
    * Projects one 2D text draw into 3D render space and dispatches to
    * `Render(...)` with screen-space axes.
    */
   void CD3DFont::Render2D(
-    const gpg::StrArg text,
+    const scfa::StrArg text,
     CD3DPrimBatcher* const primBatcher,
-    const Wm3::Vector2f& origin,
+    const moho::math::Vector2f& origin,
     const std::uint32_t color,
     const float glyphScale,
     const float /*maxAdvance*/
@@ -2349,39 +2177,34 @@ namespace moho
     const Vector3f origin3D{origin.x, origin.y, 0.0f};
     const Vector3f xAxis{1.0f, 0.0f, 0.0f};
     const Vector3f yAxis{0.0f, -1.0f, 0.0f};
-    (void)Render(text, primBatcher, origin3D, xAxis, yAxis, color, glyphScale, gpg::NaN);
+    (void)Render(text, primBatcher, origin3D, xAxis, yAxis, color, glyphScale, scfa::NaN);
   }
 
   /**
-   * Address: 0x00426610 (FUN_00426610, ?GetAdvance@CD3DFont@Moho@@QAEMVStrArg@gpg@@H@Z)
-   *
-   * What it does:
    * Returns cumulative glyph advance for one UTF-8 string.
    */
   float CD3DFont::GetAdvance(
-    const gpg::StrArg text,
+    const scfa::StrArg text,
     const std::int32_t /*flags*/
   )
   {
     PollModFont();
     float advance = 0.0f;
     wchar_t codepoint = 0;
-    const char* encoded = gpg::STR_DecodeUtf8Char(text, codepoint);
+    const char* encoded = scfa::STR_DecodeUtf8Char(text, codepoint);
     while (codepoint != 0) {
-      advance += GetCharAdvance(codepoint); // engine change (ren_GlyphAdvanceOnly): was GetCharInfo's
-      encoded = gpg::STR_DecodeUtf8Char(encoded, codepoint);
+      advance +=
+        GetCharAdvance(codepoint); // Changed in our engine implementation (ren_GlyphAdvanceOnly): was GetCharInfo's
+      encoded = scfa::STR_DecodeUtf8Char(encoded, codepoint);
     }
     return advance;
   }
 
   /**
-   * Address: 0x00426680 (FUN_00426680, ?GetNearestCharacterIndex@CD3DFont@Moho@@QAEHVStrArg@gpg@@M@Z)
-   *
-   * What it does:
    * Returns the UTF-8 character index closest to the caller-provided advance.
    */
   std::int32_t CD3DFont::GetNearestCharacterIndex(
-    const gpg::StrArg text,
+    const scfa::StrArg text,
     const float targetAdvance
   )
   {
@@ -2389,15 +2212,16 @@ namespace moho
     float cumulativeAdvance = 0.0f;
 
     wchar_t codepoint = 0;
-    const char* encoded = gpg::STR_DecodeUtf8Char(text, codepoint);
+    const char* encoded = scfa::STR_DecodeUtf8Char(text, codepoint);
     while (codepoint != 0) {
-      cumulativeAdvance += GetCharAdvance(codepoint); // engine change (ren_GlyphAdvanceOnly): was GetCharInfo's
+      cumulativeAdvance +=
+        GetCharAdvance(codepoint); // Changed in our engine implementation (ren_GlyphAdvanceOnly): was GetCharInfo's
       if (cumulativeAdvance > targetAdvance) {
         break;
       }
 
       ++index;
-      encoded = gpg::STR_DecodeUtf8Char(encoded, codepoint);
+      encoded = scfa::STR_DecodeUtf8Char(encoded, codepoint);
     }
     return index;
   }
@@ -2412,9 +2236,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BC3C50 (FUN_00BC3C50, register_sD3DFontMap)
-   *
-   * What it does:
    * Materializes the process D3D font-cache map during startup.
    */
   void RegisterD3DFontCacheMapStartup()

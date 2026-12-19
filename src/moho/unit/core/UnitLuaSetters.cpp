@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/unit/core/UnitLuaPrivate.h"
 #include "moho/entity/EntityDb.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -22,7 +23,7 @@ namespace
   constexpr const char* kToggleFireStateGlobalBindHelpText = "Set the right fire state for the units passed in";
   constexpr const char* kUnitAddUnitToStorageName = "AddUnitToStorage";
   constexpr const char* kUnitAddUnitToStorageHelpText = "Unit:AddUnitToStorage( storedUnit )";
-  constexpr const char* kUnitAddUnitToStorageNoRoomWarning = "No more room available in carrier for unit to be stored";
+  constexpr const char* kUnitAddUnitToStorageNoRoomWarning = "The carrier has no room left for the unit to be stored.";
   constexpr const char* kUnitRemoveNukeSiloAmmoName = "RemoveNukeSiloAmmo";
   constexpr const char* kUnitRemoveNukeSiloAmmoHelpText = "Unit:RemoveNukeSiloAmmo(num)";
   constexpr const char* kUnitRemoveTacticalSiloAmmoName = "RemoveTacticalSiloAmmo";
@@ -163,21 +164,21 @@ namespace
       return false;
     }
 
-    static gpg::RType* sFireStateType = nullptr;
+    static scfa::RType* sFireStateType = nullptr;
     static bool sTypeLookupDone = false;
     if (!sTypeLookupDone) {
       sTypeLookupDone = true;
-      sFireStateType = gpg::REF_FindTypeNamed("EFireState");
+      sFireStateType = scfa::REF_FindTypeNamed("EFireState");
       if (sFireStateType == nullptr) {
-        sFireStateType = gpg::REF_FindTypeNamed("Moho::EFireState");
+        sFireStateType = scfa::REF_FindTypeNamed("Moho::EFireState");
       }
       if (sFireStateType == nullptr) {
-        sFireStateType = gpg::REF_FindTypeNamed("moho::EFireState");
+        sFireStateType = scfa::REF_FindTypeNamed("moho::EFireState");
       }
     }
 
     if (sFireStateType != nullptr) {
-      gpg::RRef fireStateRef{};
+      scfa::RRef fireStateRef{};
       fireStateRef.mObj = &outFireState;
       fireStateRef.mType = sFireStateType;
       if (fireStateRef.SetLexical(lexical)) {
@@ -198,21 +199,11 @@ namespace
   /**
    * `Unit::ArmorMultipliers`'s red-black tree mechanics (lower-bound descent,
    * hinted/unique insert, node buy/link/rebalance, subtree teardown) are no
-   * longer hand-rolled here (RULE ONE: container/template internals are
-   * recovered once, generically, on the container template itself, never as
-   * a per-type free-function reimplementation).
+   * longer hand-rolled here (generically, on the container template itself,
+   * never as a per-type free-function reimplementation).
    *
-   * `ArmorMultipliers` is now a real `fa::map<fa::string, float>` (see
-   * the field's doc comment in `Unit.h`). Real callers use its API directly:
-   * `.find()` (`Unit::ProcessArmorOnDamage`, `Unit::GetArmorMult`) and
-   * `operator[]` (`Unit::InitializeArmor`, `cfunc_UnitAlterArmorL`, below).
-   * The generic tree internals those calls compile down to
-   * (`find`/`operator[]` in `legacy/containers/Map.h`; `lower_bound_node`/
-   * `insert_hint`/`insert_unique`/`insert_at`/`buy_head`/`buy_node` in
-   * `legacy/containers/RbTree.h`) carry this instantiation's own `Address:`
-   * citations (0x006ADD30/0x006ADBF0/0x006AEDD0/0x006AF840/0x006AFA40/
-   * 0x006AFBF0/0x006B01C0/0x006B0200) alongside every other `fa::map`
-   * instantiation already documented there.
+   * `ArmorMultipliers` is now a real `fa::map<fa::string, float>` (see the
+   * field's doc comment in `Unit.h`).
    */
 
   [[nodiscard]] BVIntSet& AsCategoryWordBitset(
@@ -224,9 +215,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x006C3C00 (FUN_006C3C00, cfunc_UnitSetCreator)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetCreatorL`.
  */
 int moho::cfunc_UnitSetCreator(
@@ -237,9 +225,6 @@ int moho::cfunc_UnitSetCreator(
 }
 
 /**
- * Address: 0x006C3C20 (FUN_006C3C20, func_UnitSetCreator_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetCreator(creator)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetCreator_LuaFuncDef()
@@ -256,9 +241,6 @@ CScrLuaInitForm* moho::func_UnitSetCreator_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C3C80 (FUN_006C3C80, cfunc_UnitSetCreatorL)
- *
- * What it does:
  * Writes arg #2 into arg #1 unit creator weak lane and marks sync dirty.
  */
 int moho::cfunc_UnitSetCreatorL(
@@ -281,9 +263,6 @@ int moho::cfunc_UnitSetCreatorL(
 }
 
 /**
- * Address: 0x006C4370 (FUN_006C4370, cfunc_UnitClearFocusEntity)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitClearFocusEntityL`.
  */
@@ -295,9 +274,6 @@ int moho::cfunc_UnitClearFocusEntity(
 }
 
 /**
- * Address: 0x006C4390 (FUN_006C4390, func_UnitClearFocusEntity_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:ClearFocusEntity(self)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitClearFocusEntity_LuaFuncDef()
@@ -314,9 +290,6 @@ CScrLuaInitForm* moho::func_UnitClearFocusEntity_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C43F0 (FUN_006C43F0, cfunc_UnitClearFocusEntityL)
- *
- * What it does:
  * Clears the focused-entity weak lane and marks focus state as assigned for
  * script-side follow-up.
  */
@@ -338,9 +311,6 @@ int moho::cfunc_UnitClearFocusEntityL(
 }
 
 /**
- * Address: 0x006C44E0 (FUN_006C44E0, cfunc_UnitSetFocusEntity)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetFocusEntityL`.
  */
 int moho::cfunc_UnitSetFocusEntity(
@@ -351,9 +321,6 @@ int moho::cfunc_UnitSetFocusEntity(
 }
 
 /**
- * Address: 0x006C4500 (FUN_006C4500, func_UnitSetFocusEntity_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetFocusEntity(self, focus)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetFocusEntity_LuaFuncDef()
@@ -370,9 +337,6 @@ CScrLuaInitForm* moho::func_UnitSetFocusEntity_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C4560 (FUN_006C4560, cfunc_UnitSetFocusEntityL)
- *
- * What it does:
  * Resolves optional focus entity from Lua arg #2, writes it into unit focus
  * weak lane, dispatches `OnAssignedFocusEntity`, and marks focus assigned.
  */
@@ -399,9 +363,6 @@ int moho::cfunc_UnitSetFocusEntityL(
 }
 
 /**
- * Address: 0x006C4FE0 (FUN_006C4FE0, cfunc_UnitEnableManipulatorsL)
- *
- * What it does:
  * Enables/disables one manipulator lane on a unit by bone index or bone name.
  */
 int moho::cfunc_UnitEnableManipulatorsL(
@@ -440,9 +401,6 @@ int moho::cfunc_UnitEnableManipulatorsL(
 }
 
 /**
- * Address: 0x006C4F60 (FUN_006C4F60, cfunc_UnitEnableManipulators)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitEnableManipulatorsL`.
  */
 int moho::cfunc_UnitEnableManipulators(
@@ -453,9 +411,6 @@ int moho::cfunc_UnitEnableManipulators(
 }
 
 /**
- * Address: 0x006C4F80 (FUN_006C4F80, func_UnitEnableManipulators_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:EnableManipulators(...)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitEnableManipulators_LuaFuncDef()
@@ -472,9 +427,6 @@ CScrLuaInitForm* moho::func_UnitEnableManipulators_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C5800 (FUN_006C5800, cfunc_UnitSetStrategicUnderlayL)
- *
- * What it does:
  * Resolves `(self, icon)` and applies one strategic underlay icon id on the
  * unit entity.
  */
@@ -496,15 +448,12 @@ int moho::cfunc_UnitSetStrategicUnderlayL(
   }
 
   RResId underlayId{};
-  gpg::STR_InitFilename(&underlayId.name, iconName);
+  scfa::STR_InitFilename(&underlayId.name, iconName);
   unit->SetStrategicUnderlay(underlayId);
   return 0;
 }
 
 /**
- * Address: 0x006C5780 (FUN_006C5780, cfunc_UnitSetStrategicUnderlay)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetStrategicUnderlayL`.
  */
@@ -516,9 +465,6 @@ int moho::cfunc_UnitSetStrategicUnderlay(
 }
 
 /**
- * Address: 0x006C57A0 (FUN_006C57A0, func_UnitSetStrategicUnderlay_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetStrategicUnderlay(icon)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetStrategicUnderlay_LuaFuncDef()
@@ -535,9 +481,6 @@ CScrLuaInitForm* moho::func_UnitSetStrategicUnderlay_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BBA10 (FUN_008BBA10, cfunc_SetFireStateL)
- *
- * What it does:
  * Applies one fire-state string command to each live unit in the input table.
  */
 int moho::cfunc_SetFireStateL(
@@ -560,7 +503,6 @@ int moho::cfunc_SetFireStateL(
       continue;
     }
 
-    // 0x008BBAEB: the driver is loaded without a null test.
     ISTIDriver* const activeDriver = WLD_GetDriver();
     const LuaPlus::LuaStackObject fireStateArg(state, 2);
     const char* const fireStateValue = lua_tostring(rawState, 2);
@@ -568,7 +510,7 @@ int moho::cfunc_SetFireStateL(
       fireStateArg.TypeError("string");
     }
 
-    // 0x008BBB30: entity id straight from `mParams.mEntityId` (+0x44).
+    // Entity id straight from `mParams.mEntityId`.
     activeDriver->ProcessInfoPair(userUnit->mParams.mEntityId, kSetFireStateName, fireStateValue);
   }
 
@@ -576,9 +518,6 @@ int moho::cfunc_SetFireStateL(
 }
 
 /**
- * Address: 0x008BB990 (FUN_008BB990, cfunc_SetFireState)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_SetFireStateL`.
  */
 int moho::cfunc_SetFireState(
@@ -589,9 +528,6 @@ int moho::cfunc_SetFireState(
 }
 
 /**
- * Address: 0x008BB9B0 (FUN_008BB9B0, func_SetFireState_LuaFuncDef)
- *
- * What it does:
  * Publishes global user-Lua binder for `SetFireState(units, newFireState)`.
  */
 CScrLuaInitForm* moho::func_SetFireState_LuaFuncDef()
@@ -608,9 +544,6 @@ CScrLuaInitForm* moho::func_SetFireState_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BB6E0 (FUN_008BB6E0, cfunc_ToggleFireState)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_ToggleFireStateL`.
  */
 int moho::cfunc_ToggleFireState(
@@ -621,9 +554,6 @@ int moho::cfunc_ToggleFireState(
 }
 
 /**
- * Address: 0x008BB700 (FUN_008BB700, func_ToggleFireState_LuaFuncDef)
- *
- * What it does:
  * Publishes global user-Lua binder for `ToggleFireState(units, currentFireState)`.
  */
 CScrLuaInitForm* moho::func_ToggleFireState_LuaFuncDef()
@@ -640,9 +570,6 @@ CScrLuaInitForm* moho::func_ToggleFireState_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BB760 (FUN_008BB760, cfunc_ToggleFireStateL)
- *
- * What it does:
  * Rotates one global fire-state lane and dispatches `SetFireState` info pairs
  * for each live unit in the input table.
  */
@@ -672,11 +599,11 @@ int moho::cfunc_ToggleFireStateL(
         continue;
       }
 
-      // 0x008BB8A4..0x008BB916: per unit, the driver is loaded without a null
-      // test, the state's lexical name is rebuilt into a temporary, and the
-      // entity id comes straight from `mParams.mEntityId` (+0x44).
+      // Per unit, the driver is loaded without a null test, the state's lexical
+      // name is rebuilt into a temporary, and the entity id comes straight from
+      // `mParams.mEntityId`.
       ISTIDriver* const activeDriver = WLD_GetDriver();
-      const gpg::RRef nextFireStateRef = gpg::MakeRRef<moho::EFireState>(&nextFireState);
+      const scfa::RRef nextFireStateRef = scfa::MakeRRef<moho::EFireState>(&nextFireState);
       activeDriver->ProcessInfoPair(
         userUnit->mParams.mEntityId, kSetFireStateName, nextFireStateRef.GetLexical().c_str()
       );
@@ -687,9 +614,6 @@ int moho::cfunc_ToggleFireStateL(
 }
 
 /**
- * Address: 0x006CD9D0 (FUN_006CD9D0, cfunc_UnitAddUnitToStorageL)
- *
- * What it does:
  * Adds one unit argument into a carrier's storage lane when capacity is available.
  */
 int moho::cfunc_UnitAddUnitToStorageL(
@@ -710,7 +634,7 @@ int moho::cfunc_UnitAddUnitToStorageL(
         return 0;
       }
 
-      gpg::Warnf(kUnitAddUnitToStorageNoRoomWarning);
+      scfa::Warnf(kUnitAddUnitToStorageNoRoomWarning);
     }
   }
 
@@ -718,9 +642,6 @@ int moho::cfunc_UnitAddUnitToStorageL(
 }
 
 /**
- * Address: 0x006CD950 (FUN_006CD950, cfunc_UnitAddUnitToStorage)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitAddUnitToStorageL`.
  */
 int moho::cfunc_UnitAddUnitToStorage(
@@ -731,9 +652,6 @@ int moho::cfunc_UnitAddUnitToStorage(
 }
 
 /**
- * Address: 0x006CD970 (FUN_006CD970, func_UnitAddUnitToStorage_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:AddUnitToStorage(storedUnit)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitAddUnitToStorage_LuaFuncDef()
@@ -750,9 +668,6 @@ CScrLuaInitForm* moho::func_UnitAddUnitToStorage_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CEE90 (FUN_006CEE90, cfunc_UnitRemoveNukeSiloAmmoL)
- *
- * What it does:
  * Removes a requested nuke ammo count from the unit silo lane.
  */
 int moho::cfunc_UnitRemoveNukeSiloAmmoL(
@@ -776,9 +691,6 @@ int moho::cfunc_UnitRemoveNukeSiloAmmoL(
 }
 
 /**
- * Address: 0x006CEE10 (FUN_006CEE10, cfunc_UnitRemoveNukeSiloAmmo)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitRemoveNukeSiloAmmoL`.
  */
@@ -790,9 +702,6 @@ int moho::cfunc_UnitRemoveNukeSiloAmmo(
 }
 
 /**
- * Address: 0x006CEE30 (FUN_006CEE30, func_UnitRemoveNukeSiloAmmo_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:RemoveNukeSiloAmmo(num)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitRemoveNukeSiloAmmo_LuaFuncDef()
@@ -809,9 +718,6 @@ CScrLuaInitForm* moho::func_UnitRemoveNukeSiloAmmo_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CF2A0 (FUN_006CF2A0, cfunc_UnitRemoveTacticalSiloAmmoL)
- *
- * What it does:
  * Removes requested tactical missile ammo amount from unit silo storage.
  */
 int moho::cfunc_UnitRemoveTacticalSiloAmmoL(
@@ -835,9 +741,6 @@ int moho::cfunc_UnitRemoveTacticalSiloAmmoL(
 }
 
 /**
- * Address: 0x006CF220 (FUN_006CF220, cfunc_UnitRemoveTacticalSiloAmmo)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitRemoveTacticalSiloAmmoL`.
  */
@@ -849,9 +752,6 @@ int moho::cfunc_UnitRemoveTacticalSiloAmmo(
 }
 
 /**
- * Address: 0x006CF240 (FUN_006CF240, func_UnitRemoveTacticalSiloAmmo_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:RemoveTacticalSiloAmmo(num)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitRemoveTacticalSiloAmmo_LuaFuncDef()
@@ -868,9 +768,6 @@ CScrLuaInitForm* moho::func_UnitRemoveTacticalSiloAmmo_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C6080 (FUN_006C6080, cfunc_UnitSetPausedL)
- *
- * What it does:
  * Applies paused state from arg#2 to the unit resolved from arg#1.
  */
 int moho::cfunc_UnitSetPausedL(
@@ -890,9 +787,6 @@ int moho::cfunc_UnitSetPausedL(
 }
 
 /**
- * Address: 0x006C6000 (FUN_006C6000, cfunc_UnitSetPaused)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetPausedL`.
  */
 int moho::cfunc_UnitSetPaused(
@@ -903,9 +797,6 @@ int moho::cfunc_UnitSetPaused(
 }
 
 /**
- * Address: 0x006C6020 (FUN_006C6020, func_UnitSetPaused_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetPaused()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetPaused_LuaFuncDef()
@@ -922,9 +813,6 @@ CScrLuaInitForm* moho::func_UnitSetPaused_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C61C0 (FUN_006C61C0, cfunc_UnitSetConsumptionActiveL)
- *
- * What it does:
  * Applies consumption-active flag from arg#2 to the unit resolved from arg#1.
  */
 int moho::cfunc_UnitSetConsumptionActiveL(
@@ -944,9 +832,6 @@ int moho::cfunc_UnitSetConsumptionActiveL(
 }
 
 /**
- * Address: 0x006C6140 (FUN_006C6140, cfunc_UnitSetConsumptionActive)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetConsumptionActiveL`.
  */
 int moho::cfunc_UnitSetConsumptionActive(
@@ -957,9 +842,6 @@ int moho::cfunc_UnitSetConsumptionActive(
 }
 
 /**
- * Address: 0x006C6160 (FUN_006C6160, func_UnitSetConsumptionActive_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetConsumptionActive(flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetConsumptionActive_LuaFuncDef()
@@ -976,12 +858,8 @@ CScrLuaInitForm* moho::func_UnitSetConsumptionActive_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C9E20 (FUN_006C9E20, cfunc_UnitSetConsumptionPerSecondEnergyL)
- *
- * What it does:
- * Writes a clamped non-negative energy consumption-per-second value from arg#2
- * into the unit attributes resolved from arg#1, then refreshes active
- * consumption bookkeeping if needed.
+ * Writes a clamped non-negative energy consumption-per-second value from arg#2 into the unit attributes resolved from
+ * arg#1, then refreshes active consumption bookkeeping if needed.
  */
 int moho::cfunc_UnitSetConsumptionPerSecondEnergyL(
   LuaPlus::LuaState* const state
@@ -1012,9 +890,6 @@ int moho::cfunc_UnitSetConsumptionPerSecondEnergyL(
 }
 
 /**
- * Address: 0x006C9DA0 (FUN_006C9DA0, cfunc_UnitSetConsumptionPerSecondEnergy)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetConsumptionPerSecondEnergyL`.
  */
@@ -1026,9 +901,6 @@ int moho::cfunc_UnitSetConsumptionPerSecondEnergy(
 }
 
 /**
- * Address: 0x006C9DC0 (FUN_006C9DC0, func_UnitSetConsumptionPerSecondEnergy_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetConsumptionPerSecondEnergy(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetConsumptionPerSecondEnergy_LuaFuncDef()
@@ -1045,12 +917,8 @@ CScrLuaInitForm* moho::func_UnitSetConsumptionPerSecondEnergy_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C9FC0 (FUN_006C9FC0, cfunc_UnitSetConsumptionPerSecondMassL)
- *
- * What it does:
- * Writes a clamped non-negative mass consumption-per-second value from arg#2
- * into the unit attributes resolved from arg#1, then refreshes active
- * consumption bookkeeping if needed.
+ * Writes a clamped non-negative mass consumption-per-second value from arg#2 into the unit attributes resolved from
+ * arg#1, then refreshes active consumption bookkeeping if needed.
  */
 int moho::cfunc_UnitSetConsumptionPerSecondMassL(
   LuaPlus::LuaState* const state
@@ -1081,9 +949,6 @@ int moho::cfunc_UnitSetConsumptionPerSecondMassL(
 }
 
 /**
- * Address: 0x006C9F40 (FUN_006C9F40, cfunc_UnitSetConsumptionPerSecondMass)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetConsumptionPerSecondMassL`.
  */
@@ -1095,9 +960,6 @@ int moho::cfunc_UnitSetConsumptionPerSecondMass(
 }
 
 /**
- * Address: 0x006C9F60 (FUN_006C9F60, func_UnitSetConsumptionPerSecondMass_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetConsumptionPerSecondMass(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetConsumptionPerSecondMass_LuaFuncDef()
@@ -1114,9 +976,6 @@ CScrLuaInitForm* moho::func_UnitSetConsumptionPerSecondMass_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C91A0 (FUN_006C91A0, cfunc_UnitSetRegenRate)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetRegenRateL`.
  */
 int moho::cfunc_UnitSetRegenRate(
@@ -1127,9 +986,6 @@ int moho::cfunc_UnitSetRegenRate(
 }
 
 /**
- * Address: 0x006C91C0 (FUN_006C91C0, func_UnitSetRegenRate_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetRegenRate(rate)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetRegenRate_LuaFuncDef()
@@ -1146,9 +1002,6 @@ CScrLuaInitForm* moho::func_UnitSetRegenRate_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C9220 (FUN_006C9220, cfunc_UnitSetRegenRateL)
- *
- * What it does:
  * Writes a clamped non-negative regen-rate scalar from arg #2 into arg #1 unit
  * attributes.
  */
@@ -1177,9 +1030,6 @@ int moho::cfunc_UnitSetRegenRateL(
 }
 
 /**
- * Address: 0x006C9AC0 (FUN_006C9AC0, cfunc_UnitSetBuildRate)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetBuildRateL`.
  */
 int moho::cfunc_UnitSetBuildRate(
@@ -1190,9 +1040,6 @@ int moho::cfunc_UnitSetBuildRate(
 }
 
 /**
- * Address: 0x006C9AE0 (FUN_006C9AE0, func_UnitSetBuildRate_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetBuildRate(frac)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetBuildRate_LuaFuncDef()
@@ -1209,9 +1056,6 @@ CScrLuaInitForm* moho::func_UnitSetBuildRate_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C9B40 (FUN_006C9B40, cfunc_UnitSetBuildRateL)
- *
- * What it does:
  * Writes a clamped non-negative build-rate scalar from arg #2 into arg #1 unit
  * attributes.
  */
@@ -1240,9 +1084,6 @@ int moho::cfunc_UnitSetBuildRateL(
 }
 
 /**
- * Address: 0x006CA0E0 (FUN_006CA0E0, cfunc_UnitSetProductionPerSecondEnergy)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetProductionPerSecondEnergyL`.
  */
@@ -1254,9 +1095,6 @@ int moho::cfunc_UnitSetProductionPerSecondEnergy(
 }
 
 /**
- * Address: 0x006CA100 (FUN_006CA100, func_UnitSetProductionPerSecondEnergy_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetProductionPerSecondEnergy(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetProductionPerSecondEnergy_LuaFuncDef()
@@ -1273,9 +1111,6 @@ CScrLuaInitForm* moho::func_UnitSetProductionPerSecondEnergy_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CA160 (FUN_006CA160, cfunc_UnitSetProductionPerSecondEnergyL)
- *
- * What it does:
  * Writes a clamped non-negative energy production-per-second scalar from arg #2
  * into arg #1 unit attributes.
  */
@@ -1304,9 +1139,6 @@ int moho::cfunc_UnitSetProductionPerSecondEnergyL(
 }
 
 /**
- * Address: 0x006CA270 (FUN_006CA270, cfunc_UnitSetProductionPerSecondMass)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetProductionPerSecondMassL`.
  */
@@ -1318,9 +1150,6 @@ int moho::cfunc_UnitSetProductionPerSecondMass(
 }
 
 /**
- * Address: 0x006CA290 (FUN_006CA290, func_UnitSetProductionPerSecondMass_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetProductionPerSecondMass(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetProductionPerSecondMass_LuaFuncDef()
@@ -1337,9 +1166,6 @@ CScrLuaInitForm* moho::func_UnitSetProductionPerSecondMass_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CA2F0 (FUN_006CA2F0, cfunc_UnitSetProductionPerSecondMassL)
- *
- * What it does:
  * Writes a clamped non-negative mass production-per-second scalar from arg #2
  * into arg #1 unit attributes.
  */
@@ -1368,9 +1194,6 @@ int moho::cfunc_UnitSetProductionPerSecondMassL(
 }
 
 /**
- * Address: 0x006CAA80 (FUN_006CAA80, cfunc_UnitSetElevation)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetElevationL`.
  */
 int moho::cfunc_UnitSetElevation(
@@ -1381,9 +1204,6 @@ int moho::cfunc_UnitSetElevation(
 }
 
 /**
- * Address: 0x006CAAA0 (FUN_006CAAA0, func_UnitSetElevation_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetElevation(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetElevation_LuaFuncDef()
@@ -1400,9 +1220,6 @@ CScrLuaInitForm* moho::func_UnitSetElevation_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CAB00 (FUN_006CAB00, cfunc_UnitSetElevationL)
- *
- * What it does:
  * Writes arg #2 into arg #1 unit elevation offset attribute.
  */
 int moho::cfunc_UnitSetElevationL(
@@ -1425,9 +1242,6 @@ int moho::cfunc_UnitSetElevationL(
 }
 
 /**
- * Address: 0x006CAD20 (FUN_006CAD20, cfunc_UnitSetSpeedMult)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetSpeedMultL`.
  */
 int moho::cfunc_UnitSetSpeedMult(
@@ -1438,9 +1252,6 @@ int moho::cfunc_UnitSetSpeedMult(
 }
 
 /**
- * Address: 0x006CAD40 (FUN_006CAD40, func_UnitSetSpeedMult_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetSpeedMult(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetSpeedMult_LuaFuncDef()
@@ -1457,9 +1268,6 @@ CScrLuaInitForm* moho::func_UnitSetSpeedMult_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CADA0 (FUN_006CADA0, cfunc_UnitSetSpeedMultL)
- *
- * What it does:
  * Writes arg #2 into arg #1 unit speed-multiplier attribute.
  */
 int moho::cfunc_UnitSetSpeedMultL(
@@ -1482,9 +1290,6 @@ int moho::cfunc_UnitSetSpeedMultL(
 }
 
 /**
- * Address: 0x006CAE90 (FUN_006CAE90, cfunc_UnitSetAccMult)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetAccMultL`.
  */
 int moho::cfunc_UnitSetAccMult(
@@ -1495,9 +1300,6 @@ int moho::cfunc_UnitSetAccMult(
 }
 
 /**
- * Address: 0x006CAEB0 (FUN_006CAEB0, func_UnitSetAccMult_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetAccMult(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetAccMult_LuaFuncDef()
@@ -1514,9 +1316,6 @@ CScrLuaInitForm* moho::func_UnitSetAccMult_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CAF10 (FUN_006CAF10, cfunc_UnitSetAccMultL)
- *
- * What it does:
  * Writes arg #2 into arg #1 unit acceleration-multiplier attribute.
  */
 int moho::cfunc_UnitSetAccMultL(
@@ -1539,9 +1338,6 @@ int moho::cfunc_UnitSetAccMultL(
 }
 
 /**
- * Address: 0x006CB000 (FUN_006CB000, cfunc_UnitSetTurnMult)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetTurnMultL`.
  */
 int moho::cfunc_UnitSetTurnMult(
@@ -1552,9 +1348,6 @@ int moho::cfunc_UnitSetTurnMult(
 }
 
 /**
- * Address: 0x006CB020 (FUN_006CB020, func_UnitSetTurnMult_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetTurnMult(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetTurnMult_LuaFuncDef()
@@ -1571,9 +1364,6 @@ CScrLuaInitForm* moho::func_UnitSetTurnMult_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CB080 (FUN_006CB080, cfunc_UnitSetTurnMultL)
- *
- * What it does:
  * Writes arg #2 into arg #1 unit turn-multiplier attribute.
  */
 int moho::cfunc_UnitSetTurnMultL(
@@ -1596,9 +1386,6 @@ int moho::cfunc_UnitSetTurnMultL(
 }
 
 /**
- * Address: 0x006CB170 (FUN_006CB170, cfunc_UnitSetBreakOffTriggerMult)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetBreakOffTriggerMultL`.
  */
@@ -1610,9 +1397,6 @@ int moho::cfunc_UnitSetBreakOffTriggerMult(
 }
 
 /**
- * Address: 0x006CB190 (FUN_006CB190, func_UnitSetBreakOffTriggerMult_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetBreakOffTriggerMult(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetBreakOffTriggerMult_LuaFuncDef()
@@ -1629,9 +1413,6 @@ CScrLuaInitForm* moho::func_UnitSetBreakOffTriggerMult_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CB1F0 (FUN_006CB1F0, cfunc_UnitSetBreakOffTriggerMultL)
- *
- * What it does:
  * Writes arg #2 into arg #1 unit break-off-trigger multiplier attribute.
  */
 int moho::cfunc_UnitSetBreakOffTriggerMultL(
@@ -1654,9 +1435,6 @@ int moho::cfunc_UnitSetBreakOffTriggerMultL(
 }
 
 /**
- * Address: 0x006CB2E0 (FUN_006CB2E0, cfunc_UnitSetBreakOffDistanceMult)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetBreakOffDistanceMultL`.
  */
@@ -1668,9 +1446,6 @@ int moho::cfunc_UnitSetBreakOffDistanceMult(
 }
 
 /**
- * Address: 0x006CB300 (FUN_006CB300, func_UnitSetBreakOffDistanceMult_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetBreakOffDistanceMult(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetBreakOffDistanceMult_LuaFuncDef()
@@ -1687,9 +1462,6 @@ CScrLuaInitForm* moho::func_UnitSetBreakOffDistanceMult_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CB360 (FUN_006CB360, cfunc_UnitSetBreakOffDistanceMultL)
- *
- * What it does:
  * Writes arg #2 into arg #1 unit break-off-distance multiplier attribute.
  */
 int moho::cfunc_UnitSetBreakOffDistanceMultL(
@@ -1712,9 +1484,6 @@ int moho::cfunc_UnitSetBreakOffDistanceMultL(
 }
 
 /**
- * Address: 0x006CC8E0 (FUN_006CC8E0, cfunc_UnitSetStat)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetStatL`.
  */
 int moho::cfunc_UnitSetStat(
@@ -1725,9 +1494,6 @@ int moho::cfunc_UnitSetStat(
 }
 
 /**
- * Address: 0x006CC900 (FUN_006CC900, func_UnitSetStat_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetStat(name, value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetStat_LuaFuncDef()
@@ -1744,9 +1510,6 @@ CScrLuaInitForm* moho::func_UnitSetStat_LuaFuncDef()
 }
 
 /**
- * Address: 0x006D24F0 (FUN_006D24F0)
- *
- * What it does:
  * Atomically stores one primary stat-value lane and returns the previously
  * observed lane.
  */
@@ -1759,9 +1522,6 @@ std::int32_t StorePrimaryStatBitsAtomic(
 }
 
 /**
- * Address: 0x006CC960 (FUN_006CC960, cfunc_UnitSetStatL)
- *
- * What it does:
  * Resolves one unit stat lane and stores arg #3 payload bits into that stat.
  */
 int moho::cfunc_UnitSetStatL(
@@ -1781,9 +1541,6 @@ int moho::cfunc_UnitSetStatL(
   }
 
   StatItem* const statItem = unit->GetStat(statName);
-  // FAF hot-patch: 0x006CCA2A jumps to 0x0129153C in .exxt, which returns
-  // `true` (via 0x0128CC1D -> lua_pushboolean) when GetStat yields no item,
-  // instead of falling into the store with a null stat.
   if (statItem == nullptr) {
     lua_pushboolean(rawState, 1);
     return 1;
@@ -1821,9 +1578,6 @@ int moho::cfunc_UnitSetStatL(
 }
 
 /**
- * Address: 0x006CCB40 (FUN_006CCB40, cfunc_UnitSetWorkProgress)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetWorkProgressL`.
  */
 int moho::cfunc_UnitSetWorkProgress(
@@ -1834,9 +1588,6 @@ int moho::cfunc_UnitSetWorkProgress(
 }
 
 /**
- * Address: 0x006CCB60 (FUN_006CCB60, func_UnitSetWorkProgress_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetWorkProgress(progress)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetWorkProgress_LuaFuncDef()
@@ -1853,9 +1604,6 @@ CScrLuaInitForm* moho::func_UnitSetWorkProgress_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CCBC0 (FUN_006CCBC0, cfunc_UnitSetWorkProgressL)
- *
- * What it does:
  * Writes arg #2 into arg #1 unit work-progress runtime lane.
  */
 int moho::cfunc_UnitSetWorkProgressL(
@@ -1878,9 +1626,6 @@ int moho::cfunc_UnitSetWorkProgressL(
 }
 
 /**
- * Address: 0x006C6310 (FUN_006C6310, cfunc_UnitSetProductionActiveL)
- *
- * What it does:
  * Writes `Unit::ProductionActive` from arg #2 and dispatches
  * `OnProductionActive` / `OnProductionInActive` script callbacks.
  */
@@ -1890,7 +1635,7 @@ int moho::cfunc_UnitSetProductionActiveL(
 {
   moho::SCR_ExpectExactArgs(state, 2, kUnitSetProductionActiveHelpText);
 
-  // 0x006C6381: the unit comes from the non-raising optional conversion.
+  // The unit comes from the non-raising optional conversion.
   const LuaPlus::LuaObject unitObject(LuaPlus::LuaStackObject(state, 1));
   Unit* const unit = GetUnitOptional(unitObject);
 
@@ -1901,9 +1646,6 @@ int moho::cfunc_UnitSetProductionActiveL(
 }
 
 /**
- * Address: 0x006C6290 (FUN_006C6290, cfunc_UnitSetProductionActive)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetProductionActiveL`.
  */
@@ -1915,9 +1657,6 @@ int moho::cfunc_UnitSetProductionActive(
 }
 
 /**
- * Address: 0x006C62B0 (FUN_006C62B0, func_UnitSetProductionActive_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetProductionActive(flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetProductionActive_LuaFuncDef()
@@ -1934,9 +1673,6 @@ CScrLuaInitForm* moho::func_UnitSetProductionActive_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C6470 (FUN_006C6470, cfunc_UnitSetBusyL)
- *
- * What it does:
  * Sets or clears `UNITSTATE_Busy` bit from arg#2 on unit arg#1.
  */
 int moho::cfunc_UnitSetBusyL(
@@ -1953,18 +1689,15 @@ int moho::cfunc_UnitSetBusyL(
 
   constexpr std::uint64_t kBusyStateMask = 0x0000000000002000ull;
   if (shouldBeBusy) {
-    unit->mUnitVarDat.mUnitStates |= kBusyStateMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | kBusyStateMask);
   } else {
-    unit->mUnitVarDat.mUnitStates &= ~kBusyStateMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kBusyStateMask);
   }
 
   return 0;
 }
 
 /**
- * Address: 0x006C63F0 (FUN_006C63F0, cfunc_UnitSetBusy)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetBusyL`.
  */
 int moho::cfunc_UnitSetBusy(
@@ -1975,9 +1708,6 @@ int moho::cfunc_UnitSetBusy(
 }
 
 /**
- * Address: 0x006C6410 (FUN_006C6410, func_UnitSetBusy_LuaFuncDef)
- *
- * What it does:
  * Publishes `SetBusy(unit, flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetBusy_LuaFuncDef()
@@ -1994,9 +1724,6 @@ CScrLuaInitForm* moho::func_UnitSetBusy_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C65F0 (FUN_006C65F0, cfunc_UnitSetBlockCommandQueueL)
- *
- * What it does:
  * Sets or clears `UNITSTATE_BlockCommandQueue` bit from arg#2 on unit arg#1.
  */
 int moho::cfunc_UnitSetBlockCommandQueueL(
@@ -2013,18 +1740,15 @@ int moho::cfunc_UnitSetBlockCommandQueueL(
 
   constexpr std::uint64_t kBlockCommandQueueMask = 0x0000040000000000ull;
   if (shouldBlock) {
-    unit->mUnitVarDat.mUnitStates |= kBlockCommandQueueMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | kBlockCommandQueueMask);
   } else {
-    unit->mUnitVarDat.mUnitStates &= ~kBlockCommandQueueMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kBlockCommandQueueMask);
   }
 
   return 0;
 }
 
 /**
- * Address: 0x006C6570 (FUN_006C6570, cfunc_UnitSetBlockCommandQueue)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetBlockCommandQueueL`.
  */
@@ -2036,9 +1760,6 @@ int moho::cfunc_UnitSetBlockCommandQueue(
 }
 
 /**
- * Address: 0x006C6590 (FUN_006C6590, func_UnitSetBlockCommandQueue_LuaFuncDef)
- *
- * What it does:
  * Publishes the `SetBlockCommandQueue(unit, flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetBlockCommandQueue_LuaFuncDef()
@@ -2055,9 +1776,6 @@ CScrLuaInitForm* moho::func_UnitSetBlockCommandQueue_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C6770 (FUN_006C6770, cfunc_UnitSetImmobileL)
- *
- * What it does:
  * Sets or clears `UNITSTATE_Immobile` bit from arg#2 on unit arg#1.
  */
 int moho::cfunc_UnitSetImmobileL(
@@ -2074,18 +1792,15 @@ int moho::cfunc_UnitSetImmobileL(
 
   constexpr std::uint64_t kImmobileMask = 0x0000000000000002ull;
   if (shouldSetImmobile) {
-    unit->mUnitVarDat.mUnitStates |= kImmobileMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | kImmobileMask);
   } else {
-    unit->mUnitVarDat.mUnitStates &= ~kImmobileMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kImmobileMask);
   }
 
   return 0;
 }
 
 /**
- * Address: 0x006C66F0 (FUN_006C66F0, cfunc_UnitSetImmobile)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetImmobileL`.
  */
 int moho::cfunc_UnitSetImmobile(
@@ -2096,9 +1811,6 @@ int moho::cfunc_UnitSetImmobile(
 }
 
 /**
- * Address: 0x006C6710 (FUN_006C6710, func_UnitSetImmobile_LuaFuncDef)
- *
- * What it does:
  * Publishes the `SetImmobile(unit, flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetImmobile_LuaFuncDef()
@@ -2115,9 +1827,6 @@ CScrLuaInitForm* moho::func_UnitSetImmobile_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C6A50 (FUN_006C6A50, cfunc_UnitSetUnSelectableL)
- *
- * What it does:
  * Sets or clears `UNITSTATE_UnSelectable` bit from arg#2 on unit arg#1.
  */
 int moho::cfunc_UnitSetUnSelectableL(
@@ -2134,18 +1843,15 @@ int moho::cfunc_UnitSetUnSelectableL(
 
   constexpr std::uint64_t kUnSelectableMask = 0x0000000200000000ull;
   if (shouldSetUnSelectable) {
-    unit->mUnitVarDat.mUnitStates |= kUnSelectableMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | kUnSelectableMask);
   } else {
-    unit->mUnitVarDat.mUnitStates &= ~kUnSelectableMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kUnSelectableMask);
   }
 
   return 0;
 }
 
 /**
- * Address: 0x006C69D0 (FUN_006C69D0, cfunc_UnitSetUnSelectable)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetUnSelectableL`.
  */
@@ -2157,9 +1863,6 @@ int moho::cfunc_UnitSetUnSelectable(
 }
 
 /**
- * Address: 0x006C69F0 (FUN_006C69F0, func_UnitSetUnSelectable_LuaFuncDef)
- *
- * What it does:
  * Publishes the `SetUnSelectable(unit, flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetUnSelectable_LuaFuncDef()
@@ -2176,9 +1879,6 @@ CScrLuaInitForm* moho::func_UnitSetUnSelectable_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C6BC0 (FUN_006C6BC0, cfunc_UnitSetDoNotTargetL)
- *
- * What it does:
  * Sets or clears `UNITSTATE_DoNotTarget` bit from arg#2 on unit arg#1.
  */
 int moho::cfunc_UnitSetDoNotTargetL(
@@ -2195,18 +1895,15 @@ int moho::cfunc_UnitSetDoNotTargetL(
 
   constexpr std::uint64_t kDoNotTargetMask = 0x0000000400000000ull;
   if (shouldSetDoNotTarget) {
-    unit->mUnitVarDat.mUnitStates |= kDoNotTargetMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | kDoNotTargetMask);
   } else {
-    unit->mUnitVarDat.mUnitStates &= ~kDoNotTargetMask;
+    moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kDoNotTargetMask);
   }
 
   return 0;
 }
 
 /**
- * Address: 0x006C6B40 (FUN_006C6B40, cfunc_UnitSetDoNotTarget)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetDoNotTargetL`.
  */
@@ -2218,9 +1915,6 @@ int moho::cfunc_UnitSetDoNotTarget(
 }
 
 /**
- * Address: 0x006C6B60 (FUN_006C6B60, func_UnitSetDoNotTarget_LuaFuncDef)
- *
- * What it does:
  * Publishes the `SetDoNotTarget(unit, flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetDoNotTarget_LuaFuncDef()
@@ -2237,9 +1931,6 @@ CScrLuaInitForm* moho::func_UnitSetDoNotTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C7030 (FUN_006C7030, cfunc_UnitSetIsValidTargetL)
- *
- * What it does:
  * Writes one boolean into `Unit::IsValidTarget`.
  */
 int moho::cfunc_UnitSetIsValidTargetL(
@@ -2257,9 +1948,6 @@ int moho::cfunc_UnitSetIsValidTargetL(
 }
 
 /**
- * Address: 0x006C6FB0 (FUN_006C6FB0, cfunc_UnitSetIsValidTarget)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetIsValidTargetL`.
  */
@@ -2271,9 +1959,6 @@ int moho::cfunc_UnitSetIsValidTarget(
 }
 
 /**
- * Address: 0x006C6FD0 (FUN_006C6FD0, func_UnitSetIsValidTarget_LuaFuncDef)
- *
- * What it does:
  * Publishes the `SetIsValidTarget(self,bool)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetIsValidTarget_LuaFuncDef()
@@ -2290,9 +1975,6 @@ CScrLuaInitForm* moho::func_UnitSetIsValidTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C68E0 (FUN_006C68E0, cfunc_UnitSetStunnedL)
- *
- * What it does:
  * Sets unit stunned ticks from arg #2 seconds, scaled by 10 simulation ticks.
  */
 int moho::cfunc_UnitSetStunnedL(
@@ -2310,17 +1992,13 @@ int moho::cfunc_UnitSetStunnedL(
     timeArg.TypeError("number");
   }
 
-  // 0x006C69A0-0x006C69AE: `fmul dword [10.0f]` on the float lua_Number,
-  // rounded to single precision by the sim's `_PC_24` control word, then
-  // truncated by `_ftol2`.
+  // `fmul dword [10.0f]` on the float lua_Number, rounded to single precision
+  // by the sim's `_PC_24` control word, then truncated by `_ftol2`.
   unit->mUnitVarDat.mStunTicks = static_cast<std::int32_t>(static_cast<float>(lua_tonumber(rawState, 2)) * 10.0f);
   return 0;
 }
 
 /**
- * Address: 0x006C6860 (FUN_006C6860, cfunc_UnitSetStunned)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetStunnedL`.
  */
 int moho::cfunc_UnitSetStunned(
@@ -2331,9 +2009,6 @@ int moho::cfunc_UnitSetStunned(
 }
 
 /**
- * Address: 0x006C6880 (FUN_006C6880, func_UnitSetStunned_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetStunned(unit, time)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetStunned_LuaFuncDef()
@@ -2350,9 +2025,6 @@ CScrLuaInitForm* moho::func_UnitSetStunned_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C6D30 (FUN_006C6D30, cfunc_UnitSetUnitStateL)
- *
- * What it does:
  * Resolves `(unit, stateName, enabled)` and sets/clears the corresponding
  * state bit in `Unit::UnitStateMask` when lexical enum parsing succeeds.
  */
@@ -2373,7 +2045,7 @@ int moho::cfunc_UnitSetUnitStateL(
   }
 
   EUnitState unitState = UNITSTATE_Immobile;
-  gpg::RRef enumRef = MakeUnitStateRef(&unitState);
+  scfa::RRef enumRef = MakeUnitStateRef(&unitState);
   if (enumRef.SetLexical(stateName)) {
     const LuaPlus::LuaStackObject enabledArg(state, 3);
     const bool enabled = enabledArg.GetBoolean();
@@ -2381,13 +2053,13 @@ int moho::cfunc_UnitSetUnitStateL(
     if (bit >= 0 && bit < 64) {
       const std::uint64_t mask = 1ull << static_cast<std::uint32_t>(bit);
       if (enabled) {
-        unit->mUnitVarDat.mUnitStates |= mask;
+        moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | mask);
       } else {
-        unit->mUnitVarDat.mUnitStates &= ~mask;
+        moho::SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~mask);
       }
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+#if SCFA_ARCH_64BIT
       if (unitState == UNITSTATE_NoCost) {
-        SIM_NoteUnitCostState(unit); // engine addition (sim_SubsetUnitCap)
+        SIM_NoteUnitCostState(unit); // Added in our engine implementation (sim_SubsetUnitCap)
       }
 #endif
     }
@@ -2397,9 +2069,6 @@ int moho::cfunc_UnitSetUnitStateL(
 }
 
 /**
- * Address: 0x006C6CB0 (FUN_006C6CB0, cfunc_UnitSetUnitState)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetUnitStateL`.
  */
 int moho::cfunc_UnitSetUnitState(
@@ -2410,9 +2079,6 @@ int moho::cfunc_UnitSetUnitState(
 }
 
 /**
- * Address: 0x006C6CD0 (FUN_006C6CD0, func_UnitSetUnitState_LuaFuncDef)
- *
- * What it does:
  * Publishes the `SetUnitState(name, bool)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetUnitState_LuaFuncDef()
@@ -2429,9 +2095,6 @@ CScrLuaInitForm* moho::func_UnitSetUnitState_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C78F0 (FUN_006C78F0, cfunc_UnitSetScriptBitL)
- *
- * What it does:
  * Resolves `(unit, toggleCapName, enabled)` and toggles the matching script
  * bit lane through `Unit::ToggleScriptBit` when desired/current states differ.
  */
@@ -2446,7 +2109,7 @@ int moho::cfunc_UnitSetScriptBitL(
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
   ERuleBPUnitToggleCaps toggleCap = static_cast<ERuleBPUnitToggleCaps>(0);
-  gpg::RRef enumRef = MakeRuleUnitToggleCapsRef(&toggleCap);
+  scfa::RRef enumRef = MakeRuleUnitToggleCapsRef(&toggleCap);
   const LuaPlus::LuaStackObject toggleCapArg(state, 2);
   const char* const toggleCapName = lua_tostring(rawState, 2);
   if (toggleCapName == nullptr) {
@@ -2471,9 +2134,6 @@ int moho::cfunc_UnitSetScriptBitL(
 }
 
 /**
- * Address: 0x006C7870 (FUN_006C7870, cfunc_UnitSetScriptBit)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetScriptBitL`.
  */
 int moho::cfunc_UnitSetScriptBit(
@@ -2484,9 +2144,6 @@ int moho::cfunc_UnitSetScriptBit(
 }
 
 /**
- * Address: 0x006C7890 (FUN_006C7890, func_UnitSetScriptBit_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetScriptBit(...)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetScriptBit_LuaFuncDef()
@@ -2503,9 +2160,6 @@ CScrLuaInitForm* moho::func_UnitSetScriptBit_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C7AB0 (FUN_006C7AB0, cfunc_UnitToggleScriptBitL)
- *
- * What it does:
  * Resolves one toggle-cap lexical name and toggles the matching script bit.
  */
 int moho::cfunc_UnitToggleScriptBitL(
@@ -2519,7 +2173,7 @@ int moho::cfunc_UnitToggleScriptBitL(
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
   ERuleBPUnitToggleCaps toggleCap = static_cast<ERuleBPUnitToggleCaps>(0);
-  gpg::RRef enumRef = MakeRuleUnitToggleCapsRef(&toggleCap);
+  scfa::RRef enumRef = MakeRuleUnitToggleCapsRef(&toggleCap);
   const LuaPlus::LuaStackObject toggleCapArg(state, 2);
   const char* const toggleCapName = lua_tostring(rawState, 2);
   if (toggleCapName == nullptr) {
@@ -2538,9 +2192,6 @@ int moho::cfunc_UnitToggleScriptBitL(
 }
 
 /**
- * Address: 0x006C7A30 (FUN_006C7A30, cfunc_UnitToggleScriptBit)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitToggleScriptBitL`.
  */
@@ -2552,9 +2203,6 @@ int moho::cfunc_UnitToggleScriptBit(
 }
 
 /**
- * Address: 0x006C7A50 (FUN_006C7A50, func_UnitToggleScriptBit_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:ToggleScriptBit(toggleName)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitToggleScriptBit_LuaFuncDef()
@@ -2571,9 +2219,6 @@ CScrLuaInitForm* moho::func_UnitToggleScriptBit_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C7C50 (FUN_006C7C50, cfunc_UnitToggleFireStateL)
- *
- * What it does:
  * Rotates one unit fire-state lane through `[0, 1, 2]`.
  */
 int moho::cfunc_UnitToggleFireStateL(
@@ -2591,9 +2236,6 @@ int moho::cfunc_UnitToggleFireStateL(
 }
 
 /**
- * Address: 0x006C7BD0 (FUN_006C7BD0, cfunc_UnitToggleFireState)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitToggleFireStateL`.
  */
 int moho::cfunc_UnitToggleFireState(
@@ -2604,9 +2246,6 @@ int moho::cfunc_UnitToggleFireState(
 }
 
 /**
- * Address: 0x006C7BF0 (FUN_006C7BF0, func_UnitToggleFireState_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:ToggleFireState()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitToggleFireState_LuaFuncDef()
@@ -2623,9 +2262,6 @@ CScrLuaInitForm* moho::func_UnitToggleFireState_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C7D90 (FUN_006C7D90, cfunc_UnitSetFireStateL)
- *
- * What it does:
  * Parses arg #2 lexical fire-state and applies it to one unit when changed.
  */
 int moho::cfunc_UnitSetFireStateL(
@@ -2654,9 +2290,6 @@ int moho::cfunc_UnitSetFireStateL(
 }
 
 /**
- * Address: 0x006C7D10 (FUN_006C7D10, cfunc_UnitSetFireState)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetFireStateL`.
  */
 int moho::cfunc_UnitSetFireState(
@@ -2667,9 +2300,6 @@ int moho::cfunc_UnitSetFireState(
 }
 
 /**
- * Address: 0x006C7D30 (FUN_006C7D30, func_UnitSetFireState_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetFireState(stateName)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetFireState_LuaFuncDef()
@@ -2686,9 +2316,6 @@ CScrLuaInitForm* moho::func_UnitSetFireState_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C7FE0 (FUN_006C7FE0, cfunc_UnitSetAutoMode)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetAutoModeL`.
  */
 int moho::cfunc_UnitSetAutoMode(
@@ -2699,9 +2326,6 @@ int moho::cfunc_UnitSetAutoMode(
 }
 
 /**
- * Address: 0x006C8000 (FUN_006C8000, func_UnitSetAutoMode_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:SetAutoMode(enabled)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetAutoMode_LuaFuncDef()
@@ -2718,9 +2342,6 @@ CScrLuaInitForm* moho::func_UnitSetAutoMode_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C8060 (FUN_006C8060, cfunc_UnitSetAutoModeL)
- *
- * What it does:
  * Resolves `(unit, enabled)` and dispatches to `Unit::SetAutoMode`.
  */
 int moho::cfunc_UnitSetAutoModeL(
@@ -2738,9 +2359,6 @@ int moho::cfunc_UnitSetAutoModeL(
 }
 
 /**
- * Address: 0x006C8120 (FUN_006C8120, cfunc_UnitAddBuildRestriction)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitAddBuildRestrictionL`.
  */
@@ -2752,9 +2370,6 @@ int moho::cfunc_UnitAddBuildRestriction(
 }
 
 /**
- * Address: 0x006C8140 (FUN_006C8140, func_UnitAddBuildRestriction_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:AddBuildRestriction(categorySet)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitAddBuildRestriction_LuaFuncDef()
@@ -2771,9 +2386,6 @@ CScrLuaInitForm* moho::func_UnitAddBuildRestriction_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C81A0 (FUN_006C81A0, cfunc_UnitAddBuildRestrictionL)
- *
- * What it does:
  * Merges category bits into one unit build-restriction set and marks sync dirty.
  */
 int moho::cfunc_UnitAddBuildRestrictionL(
@@ -2795,9 +2407,6 @@ int moho::cfunc_UnitAddBuildRestrictionL(
 }
 
 /**
- * Address: 0x006C8290 (FUN_006C8290, cfunc_UnitRemoveBuildRestriction)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitRemoveBuildRestrictionL`.
  */
@@ -2809,9 +2418,6 @@ int moho::cfunc_UnitRemoveBuildRestriction(
 }
 
 /**
- * Address: 0x006C82B0 (FUN_006C82B0, func_UnitRemoveBuildRestriction_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:RemoveBuildRestriction(categorySet)` Lua binder
  * definition.
  */
@@ -2829,9 +2435,6 @@ CScrLuaInitForm* moho::func_UnitRemoveBuildRestriction_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C8310 (FUN_006C8310, cfunc_UnitRemoveBuildRestrictionL)
- *
- * What it does:
  * Clears category bits from one unit build-restriction set and marks sync dirty.
  */
 int moho::cfunc_UnitRemoveBuildRestrictionL(
@@ -2853,9 +2456,6 @@ int moho::cfunc_UnitRemoveBuildRestrictionL(
 }
 
 /**
- * Address: 0x006C85E0 (FUN_006C85E0, cfunc_UnitAddCommandCapL)
- *
- * What it does:
  * Resolves one command-cap lexical arg and ORs it into unit command-cap mask.
  */
 int moho::cfunc_UnitAddCommandCapL(
@@ -2869,7 +2469,7 @@ int moho::cfunc_UnitAddCommandCapL(
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
   ERuleBPUnitCommandCaps commandCap = RULEUCC_None;
-  gpg::RRef enumRef = MakeRuleUnitCommandCapsRef(&commandCap);
+  scfa::RRef enumRef = MakeRuleUnitCommandCapsRef(&commandCap);
   const LuaPlus::LuaStackObject capArg(state, 2);
   const char* const capName = lua_tostring(rawState, 2);
   if (capName == nullptr) {
@@ -2883,9 +2483,6 @@ int moho::cfunc_UnitAddCommandCapL(
 }
 
 /**
- * Address: 0x006C8560 (FUN_006C8560, cfunc_UnitAddCommandCap)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitAddCommandCapL`.
  */
 int moho::cfunc_UnitAddCommandCap(
@@ -2896,9 +2493,6 @@ int moho::cfunc_UnitAddCommandCap(
 }
 
 /**
- * Address: 0x006C8580 (FUN_006C8580, func_UnitAddCommandCap_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:AddCommandCap(capName)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitAddCommandCap_LuaFuncDef()
@@ -2915,9 +2509,6 @@ CScrLuaInitForm* moho::func_UnitAddCommandCap_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C8780 (FUN_006C8780, cfunc_UnitRemoveCommandCapL)
- *
- * What it does:
  * Resolves one command-cap lexical arg and clears it from unit command-cap
  * mask.
  */
@@ -2932,7 +2523,7 @@ int moho::cfunc_UnitRemoveCommandCapL(
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
   ERuleBPUnitCommandCaps commandCap = RULEUCC_None;
-  gpg::RRef enumRef = MakeRuleUnitCommandCapsRef(&commandCap);
+  scfa::RRef enumRef = MakeRuleUnitCommandCapsRef(&commandCap);
   const LuaPlus::LuaStackObject capArg(state, 2);
   const char* const capName = lua_tostring(rawState, 2);
   if (capName == nullptr) {
@@ -2946,9 +2537,6 @@ int moho::cfunc_UnitRemoveCommandCapL(
 }
 
 /**
- * Address: 0x006C8700 (FUN_006C8700, cfunc_UnitRemoveCommandCap)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitRemoveCommandCapL`.
  */
@@ -2960,9 +2548,6 @@ int moho::cfunc_UnitRemoveCommandCap(
 }
 
 /**
- * Address: 0x006C8720 (FUN_006C8720, func_UnitRemoveCommandCap_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:RemoveCommandCap(capName)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitRemoveCommandCap_LuaFuncDef()
@@ -2979,9 +2564,6 @@ CScrLuaInitForm* moho::func_UnitRemoveCommandCap_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C8C00 (FUN_006C8C00, cfunc_UnitAddToggleCapL)
- *
- * What it does:
  * Resolves one toggle-cap lexical arg and ORs it into unit toggle-cap mask.
  */
 int moho::cfunc_UnitAddToggleCapL(
@@ -2995,7 +2577,7 @@ int moho::cfunc_UnitAddToggleCapL(
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
   ERuleBPUnitToggleCaps toggleCap = static_cast<ERuleBPUnitToggleCaps>(0);
-  gpg::RRef enumRef = MakeRuleUnitToggleCapsRef(&toggleCap);
+  scfa::RRef enumRef = MakeRuleUnitToggleCapsRef(&toggleCap);
   const LuaPlus::LuaStackObject capArg(state, 2);
   const char* const capName = lua_tostring(rawState, 2);
   if (capName == nullptr) {
@@ -3009,9 +2591,6 @@ int moho::cfunc_UnitAddToggleCapL(
 }
 
 /**
- * Address: 0x006C8B80 (FUN_006C8B80, cfunc_UnitAddToggleCap)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitAddToggleCapL`.
  */
 int moho::cfunc_UnitAddToggleCap(
@@ -3022,9 +2601,6 @@ int moho::cfunc_UnitAddToggleCap(
 }
 
 /**
- * Address: 0x006C8BA0 (FUN_006C8BA0, func_UnitAddToggleCap_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:AddToggleCap(capName)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitAddToggleCap_LuaFuncDef()
@@ -3041,9 +2617,6 @@ CScrLuaInitForm* moho::func_UnitAddToggleCap_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C8DA0 (FUN_006C8DA0, cfunc_UnitRemoveToggleCapL)
- *
- * What it does:
  * Resolves one toggle-cap lexical arg and clears it from unit toggle-cap mask.
  */
 int moho::cfunc_UnitRemoveToggleCapL(
@@ -3057,7 +2630,7 @@ int moho::cfunc_UnitRemoveToggleCapL(
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
   ERuleBPUnitToggleCaps toggleCap = static_cast<ERuleBPUnitToggleCaps>(0);
-  gpg::RRef enumRef = MakeRuleUnitToggleCapsRef(&toggleCap);
+  scfa::RRef enumRef = MakeRuleUnitToggleCapsRef(&toggleCap);
   const LuaPlus::LuaStackObject capArg(state, 2);
   const char* const capName = lua_tostring(rawState, 2);
   if (capName == nullptr) {
@@ -3071,9 +2644,6 @@ int moho::cfunc_UnitRemoveToggleCapL(
 }
 
 /**
- * Address: 0x006C8D20 (FUN_006C8D20, cfunc_UnitRemoveToggleCap)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitRemoveToggleCapL`.
  */
@@ -3085,9 +2655,6 @@ int moho::cfunc_UnitRemoveToggleCap(
 }
 
 /**
- * Address: 0x006C8D40 (FUN_006C8D40, func_UnitRemoveToggleCap_LuaFuncDef)
- *
- * What it does:
  * Publishes the `Unit:RemoveToggleCap(capName)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitRemoveToggleCap_LuaFuncDef()
@@ -3104,9 +2671,6 @@ CScrLuaInitForm* moho::func_UnitRemoveToggleCap_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C9460 (FUN_006C9460, cfunc_UnitSetReclaimable)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetReclaimableL`.
  */
 int moho::cfunc_UnitSetReclaimable(
@@ -3117,9 +2681,6 @@ int moho::cfunc_UnitSetReclaimable(
 }
 
 /**
- * Address: 0x006C9480 (FUN_006C9480, func_UnitSetReclaimable_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetReclaimable(flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetReclaimable_LuaFuncDef()
@@ -3136,9 +2697,6 @@ CScrLuaInitForm* moho::func_UnitSetReclaimable_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C94E0 (FUN_006C94E0, cfunc_UnitSetReclaimableL)
- *
- * What it does:
  * Resolves `(self, flag)` and updates `UnitAttributes::mReclaimable`.
  */
 int moho::cfunc_UnitSetReclaimableL(
@@ -3156,9 +2714,6 @@ int moho::cfunc_UnitSetReclaimableL(
 }
 
 /**
- * Address: 0x006C95B0 (FUN_006C95B0, cfunc_UnitSetCapturable)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetCapturableL`.
  */
 int moho::cfunc_UnitSetCapturable(
@@ -3169,9 +2724,6 @@ int moho::cfunc_UnitSetCapturable(
 }
 
 /**
- * Address: 0x006C95D0 (FUN_006C95D0, func_UnitSetCapturable_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetCapturable(flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetCapturable_LuaFuncDef()
@@ -3188,9 +2740,6 @@ CScrLuaInitForm* moho::func_UnitSetCapturable_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C9630 (FUN_006C9630, cfunc_UnitSetCapturableL)
- *
- * What it does:
  * Resolves `(self, flag)` and updates `UnitAttributes::mCapturable`.
  */
 int moho::cfunc_UnitSetCapturableL(
@@ -3208,9 +2757,6 @@ int moho::cfunc_UnitSetCapturableL(
 }
 
 /**
- * Address: 0x006C9840 (FUN_006C9840, cfunc_UnitSetOverchargePaused)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UnitSetOverchargePausedL`.
  */
@@ -3222,9 +2768,6 @@ int moho::cfunc_UnitSetOverchargePaused(
 }
 
 /**
- * Address: 0x006C9860 (FUN_006C9860, func_UnitSetOverchargePaused_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetOverchargePaused(flag)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetOverchargePaused_LuaFuncDef()
@@ -3241,9 +2784,6 @@ CScrLuaInitForm* moho::func_UnitSetOverchargePaused_LuaFuncDef()
 }
 
 /**
- * Address: 0x006C98C0 (FUN_006C98C0, cfunc_UnitSetOverchargePausedL)
- *
- * What it does:
  * Resolves `(self, flag)` and updates `Unit::OverchargePaused`.
  */
 int moho::cfunc_UnitSetOverchargePausedL(
@@ -3261,9 +2801,6 @@ int moho::cfunc_UnitSetOverchargePausedL(
 }
 
 /**
- * Address: 0x006D08D0 (FUN_006D08D0, cfunc_UnitSetFuelUseTime)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetFuelUseTimeL`.
  */
 int moho::cfunc_UnitSetFuelUseTime(
@@ -3274,9 +2811,6 @@ int moho::cfunc_UnitSetFuelUseTime(
 }
 
 /**
- * Address: 0x006D08F0 (FUN_006D08F0, func_UnitSetFuelUseTime_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetFuelUseTime(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetFuelUseTime_LuaFuncDef()
@@ -3293,9 +2827,6 @@ CScrLuaInitForm* moho::func_UnitSetFuelUseTime_LuaFuncDef()
 }
 
 /**
- * Address: 0x006D0950 (FUN_006D0950, cfunc_UnitSetFuelUseTimeL)
- *
- * What it does:
  * Validates `(self, fuelUseTime)` and writes the unit motion fuel-use-time
  * lane; throws a Lua error when the unit has no motion object.
  */
@@ -3309,7 +2840,7 @@ int moho::cfunc_UnitSetFuelUseTimeL(
   const LuaPlus::LuaObject unitObject(LuaPlus::LuaStackObject(state, 1));
   Unit* const unit = SCR_FromLua_Unit(unitObject);
   if (!unit->UnitMotion) {
-    LuaPlus::LuaState::Error(state, "Unit has not motion object");
+    LuaPlus::LuaState::Error(state, "Unit lacks a motion object");
   }
 
   const LuaPlus::LuaStackObject fuelUseTimeArg(state, 2);
@@ -3322,9 +2853,6 @@ int moho::cfunc_UnitSetFuelUseTimeL(
 }
 
 /**
- * Address: 0x006D0BB0 (FUN_006D0BB0, cfunc_UnitSetFuelRatio)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetFuelRatioL`.
  */
 int moho::cfunc_UnitSetFuelRatio(
@@ -3335,9 +2863,6 @@ int moho::cfunc_UnitSetFuelRatio(
 }
 
 /**
- * Address: 0x006D0BD0 (FUN_006D0BD0, func_UnitSetFuelRatio_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetFuelRatio(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetFuelRatio_LuaFuncDef()
@@ -3354,9 +2879,6 @@ CScrLuaInitForm* moho::func_UnitSetFuelRatio_LuaFuncDef()
 }
 
 /**
- * Address: 0x006D0C30 (FUN_006D0C30, cfunc_UnitSetFuelRatioL)
- *
- * What it does:
  * Validates `(self, fuelRatio)` and writes the unit fuel-ratio runtime lane;
  * throws a Lua error when the unit has no motion object.
  */
@@ -3370,7 +2892,7 @@ int moho::cfunc_UnitSetFuelRatioL(
   const LuaPlus::LuaObject unitObject(LuaPlus::LuaStackObject(state, 1));
   Unit* const unit = SCR_FromLua_Unit(unitObject);
   if (!unit->UnitMotion) {
-    LuaPlus::LuaState::Error(state, "Unit has not motion object");
+    LuaPlus::LuaState::Error(state, "Unit lacks a motion object");
   }
 
   const LuaPlus::LuaStackObject fuelRatioArg(state, 2);
@@ -3383,9 +2905,6 @@ int moho::cfunc_UnitSetFuelRatioL(
 }
 
 /**
- * Address: 0x006D1470 (FUN_006D1470, cfunc_UnitShowBone)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitShowBoneL`.
  */
 int moho::cfunc_UnitShowBone(
@@ -3396,9 +2915,6 @@ int moho::cfunc_UnitShowBone(
 }
 
 /**
- * Address: 0x006D1490 (FUN_006D1490, func_UnitShowBone_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:ShowBone(self,bone,affectChildren)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitShowBone_LuaFuncDef()
@@ -3415,9 +2931,6 @@ CScrLuaInitForm* moho::func_UnitShowBone_LuaFuncDef()
 }
 
 /**
- * Address: 0x006D14F0 (FUN_006D14F0, cfunc_UnitShowBoneL)
- *
- * What it does:
  * Resolves a target bone and marks it visible; when `affectChildren` is true,
  * applies visibility recursively to descendant bones in the active pose lane.
  */
@@ -3443,7 +2956,7 @@ int moho::cfunc_UnitShowBoneL(
       } else {
         poseBone->mVisible = 1u;
         if (poseBone->mPose != nullptr) {
-          poseBone->mPose->NoteBoneShown(); // engine addition (sim_PoseVisibilityToken)
+          poseBone->mPose->NoteBoneShown(); // Added in our engine implementation (sim_PoseVisibilityToken)
         }
       }
     }
@@ -3453,9 +2966,6 @@ int moho::cfunc_UnitShowBoneL(
 }
 
 /**
- * Address: 0x006D1610 (FUN_006D1610, cfunc_UnitHideBone)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitHideBoneL`.
  */
 int moho::cfunc_UnitHideBone(
@@ -3466,9 +2976,6 @@ int moho::cfunc_UnitHideBone(
 }
 
 /**
- * Address: 0x006D1630 (FUN_006D1630, func_UnitHideBone_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:HideBone(self,bone,affectChildren)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitHideBone_LuaFuncDef()
@@ -3485,9 +2992,6 @@ CScrLuaInitForm* moho::func_UnitHideBone_LuaFuncDef()
 }
 
 /**
- * Address: 0x006D1690 (FUN_006D1690, cfunc_UnitHideBoneL)
- *
- * What it does:
  * Resolves a target bone and marks it hidden; when `affectChildren` is true,
  * applies visibility recursively to descendant bones in the active pose lane.
  */
@@ -3523,9 +3027,6 @@ int moho::cfunc_UnitHideBoneL(
 }
 
 /**
- * Address: 0x006CDB00 (FUN_006CDB00, cfunc_UnitSetCustomName)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetCustomNameL`.
  */
 int moho::cfunc_UnitSetCustomName(
@@ -3536,9 +3037,6 @@ int moho::cfunc_UnitSetCustomName(
 }
 
 /**
- * Address: 0x006CDB20 (FUN_006CDB20, func_UnitSetCustomName_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetCustomName(name)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetCustomName_LuaFuncDef()
@@ -3555,9 +3053,6 @@ CScrLuaInitForm* moho::func_UnitSetCustomName_LuaFuncDef()
 }
 
 /**
- * Address: 0x006CDB80 (FUN_006CDB80, cfunc_UnitSetCustomNameL)
- *
- * What it does:
  * Resolves `(self, name)` and dispatches `Unit::SetCustomName`.
  */
 int moho::cfunc_UnitSetCustomNameL(
@@ -3582,9 +3077,6 @@ int moho::cfunc_UnitSetCustomNameL(
 }
 
 /**
- * Address: 0x006D0D30 (FUN_006D0D30, cfunc_UnitSetShieldRatio)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UnitSetShieldRatioL`.
  */
 int moho::cfunc_UnitSetShieldRatio(
@@ -3595,9 +3087,6 @@ int moho::cfunc_UnitSetShieldRatio(
 }
 
 /**
- * Address: 0x006D0D50 (FUN_006D0D50, func_UnitSetShieldRatio_LuaFuncDef)
- *
- * What it does:
  * Publishes `Unit:SetShieldRatio(value)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UnitSetShieldRatio_LuaFuncDef()
@@ -3614,9 +3103,6 @@ CScrLuaInitForm* moho::func_UnitSetShieldRatio_LuaFuncDef()
 }
 
 /**
- * Address: 0x006D0DB0 (FUN_006D0DB0, cfunc_UnitSetShieldRatioL)
- *
- * What it does:
  * Resolves `(self, value)` and writes `Unit::ShieldRatio`.
  */
 int moho::cfunc_UnitSetShieldRatioL(

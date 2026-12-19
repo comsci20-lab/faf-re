@@ -15,6 +15,12 @@
 
 #include "LuaTestSupport.h"
 #include "lua/LuaTableIterator.h"
+#include "moho/lua/CScrLuaObjectFactory.h"
+
+namespace moho
+{
+  extern bool lua_FastFactoryLookup;
+} // namespace moho
 
 namespace
 {
@@ -286,9 +292,6 @@ namespace
     Conversions
   )
   {
-    // ToNumber / ToInteger of a numeric string are not asserted: retail (0x009073B0, 0x00907380)
-    // checks luaV_tonumber's answer but then reads the object's own payload (`fld [esi+10h]`,
-    // `cvttss2si [esi+10h]`), the string pointer's bits, not the parsed number.
     LuaObject numericString = Run("return ' 12.5 '");
     EXPECT_TRUE(numericString.IsConvertibleToNumber());
     EXPECT_TRUE(numericString.IsConvertibleToInteger());
@@ -352,7 +355,7 @@ namespace
     EXPECT_TRUE(Contains(Str("local ok, e = pcall(probe_boolean, 1) return e"), "get as boolean"));
     EXPECT_TRUE(Contains(Str("local ok, e = pcall(probe_function, {}) return e"), "call"));
     EXPECT_FALSE(Bool("return pcall(probe_function, 3)"));
-    EXPECT_EQ(Num("return 1"), 1.0); // the state recovered
+    EXPECT_EQ(Num("return 1"), 1.0);
   }
 
   TEST_F(
@@ -661,5 +664,70 @@ namespace
     ASSERT_EQ(LuaCallProtected(T, 0, 1), 0);
     lua_settop(T, 0);
     EXPECT_EQ(Num("return shared_from_thread"), 77.0);
+  }
+
+  struct TestTableFactory : moho::CScrLuaObjectFactory
+  {
+    LuaPlus::LuaObject Create(
+      LuaPlus::LuaState* const target
+    ) override
+    {
+      LuaPlus::LuaObject table;
+      table.AssignNewTable(target, 0, 0);
+      return table;
+    }
+  };
+
+  // lua_FastFactoryLookup: Get hands out the same table with the raw reads as with GetGlobal/GetByIndex, and after
+  // `__factory_objects` is replaced (as a load does) both paths see the replacement's entry.
+  TEST_F(
+    LuaObjectApi,
+    FactoryGetSameTableFastAndOriginal
+  )
+  {
+    TestTableFactory factory;
+    const bool saved = moho::lua_FastFactoryLookup;
+    moho::lua_FastFactoryLookup = false;
+    const LuaPlus::LuaObject created = factory.Get(&state);
+    moho::lua_FastFactoryLookup = true;
+    const LuaPlus::LuaObject fast = factory.Get(&state);
+    moho::lua_FastFactoryLookup = false;
+    const LuaPlus::LuaObject original = factory.Get(&state);
+    EXPECT_TRUE(created.IsTable());
+    EXPECT_EQ(fast.m_object.value.p, created.m_object.value.p);
+    EXPECT_EQ(original.m_object.value.p, created.m_object.value.p);
+
+    (void)Run("__factory_objects = {}");
+    moho::lua_FastFactoryLookup = true;
+    const LuaPlus::LuaObject recreated = factory.Get(&state); // missing entry: the original path makes a new one
+    const LuaPlus::LuaObject fastAgain = factory.Get(&state);
+    moho::lua_FastFactoryLookup = false;
+    const LuaPlus::LuaObject originalAgain = factory.Get(&state);
+    moho::lua_FastFactoryLookup = saved;
+    EXPECT_NE(recreated.m_object.value.p, created.m_object.value.p);
+    EXPECT_EQ(fastAgain.m_object.value.p, recreated.m_object.value.p);
+    EXPECT_EQ(originalAgain.m_object.value.p, recreated.m_object.value.p);
+  }
+
+  // RawGlobalIndexSlot (lua_FastFactoryLookup): the slot GetGlobal(name).GetByIndex(i) reads when both are there, null
+  // when the name, the table or the entry is missing.
+  TEST_F(
+    LuaObjectApi,
+    RawGlobalIndexSlotMatchesGetGlobalGetByIndex
+  )
+  {
+    (void)Run("raw_slot_table = {[3] = 'three', [5] = {} } raw_slot_number = 4");
+    const LuaPlus::TObject* const three = state.RawGlobalIndexSlot("raw_slot_table", 3);
+    ASSERT_NE(three, nullptr);
+    EXPECT_EQ(
+      LuaPlus::LuaObject(&state, const_cast<LuaPlus::TObject*>(three)).GetString(),
+      std::string(state.GetGlobal("raw_slot_table").GetByIndex(3).GetString())
+    );
+    const LuaPlus::TObject* const five = state.RawGlobalIndexSlot("raw_slot_table", 5);
+    ASSERT_NE(five, nullptr);
+    EXPECT_EQ(five->value.p, state.GetGlobal("raw_slot_table").GetByIndex(5).m_object.value.p);
+    EXPECT_EQ(state.RawGlobalIndexSlot("raw_slot_table", 4), nullptr);
+    EXPECT_EQ(state.RawGlobalIndexSlot("raw_slot_number", 1), nullptr);
+    EXPECT_EQ(state.RawGlobalIndexSlot("raw_slot_name_never_interned_anywhere", 1), nullptr);
   }
 } // namespace

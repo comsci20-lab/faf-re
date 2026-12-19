@@ -6,9 +6,9 @@
 #include <cstddef>
 #include <cstdint>
 
-// Engine addition, net channel (plan WP10.6, issue #145): authenticated encryption of every
-// datagram once the handshake (WP10.5) has given the channel its keys. XChaCha20-Poly1305
-// from Monocypher 4.0.2 (BSD-2-Clause or CC0, cmake/deps/monocypher).
+// Added in our engine implementation, net channel (plan WP10.6, issue #145): authenticated
+// encryption of every datagram once the handshake (WP10.5) has given the channel its keys.
+// XChaCha20-Poly1305 from Monocypher 4.0.2 (BSD-2-Clause or CC0, cmake/deps/monocypher).
 //
 // The 16-byte header stays readable and is the associated data, so the tag covers it too;
 // the payload is encrypted in place and the 16-byte tag follows it. The nonce is the
@@ -31,17 +31,15 @@ namespace scfa::remote::net
   };
 
   /**
-   * Encrypts `datagram[kHeaderSize, kHeaderSize + payloadSize)` in place and writes the tag
-   * after it; `datagram` holds kHeaderSize + payloadSize + kTagSize bytes and its header is
-   * already written (with kFlagEncrypted).
+   * Encrypts `datagram[kHeaderSize, kHeaderSize + payloadSize)` in place and writes the tag after it; `datagram` holds
+   * kHeaderSize + payloadSize + kTagSize bytes and its header is already written (with kFlagEncrypted).
    */
   void
   SealDatagram(const ChannelKey& key, std::uint32_t sequence, std::uint8_t* datagram, std::size_t payloadSize) noexcept;
 
   /**
-   * Checks the tag of a `size`-byte sealed datagram and decrypts its payload into `plain`
-   * (size - kHeaderSize - kTagSize bytes). False, with `plain` untouched, when the datagram
-   * is too short or was not sealed with `key` and `sequence` exactly as received.
+   * Checks the tag of a `size`-byte sealed datagram and decrypts its payload into `plain` (size - kHeaderSize -
+   * kTagSize bytes).
    */
   [[nodiscard]] bool OpenDatagram(
     const ChannelKey& key,

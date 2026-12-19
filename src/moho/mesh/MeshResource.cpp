@@ -4,21 +4,12 @@
 
 namespace moho
 {
-  float ren_MeshDissolve = 20.0f;      // 0x00F57F00 (shipped .data)
-  float ren_MeshDissolveCutoff = 0.2f; // 0x00F57F04
+  float ren_MeshDissolve = 20.0f;
+  float ren_MeshDissolveCutoff = 0.2f;
 
   /**
-   * Address: 0x007E6D20 (FUN_007E6D20, sub_7E6D20)
-   *
-   * IDA signature:
-   * float *__usercall sub_7E6D20@<eax>(float *result@<eax>, float *a2@<ecx>);
-   *
-   * What it does:
-   * Copies one whole 4x4 transform, element by element, and returns the
-   * destination. MSVC emitted the `VMatrix4` copy assignment out of line for the
-   * two batch-fill call sites (`HardwareMeshBatch::FillBatch`, 0x007E7EA0), which
-   * stage a per-instance transform into an unaligned vertex record; the sixteen
-   * scalar stores are what that emission looks like.
+   * Copies one whole 4x4 transform, element by element, and returns the destination. MSVC emitted the `VMatrix4` copy
+   * assignment out of line for the two batch-fill call sites (`HardwareMeshBatch::FillBatch`).
    */
   VMatrix4* CopyTransform4x4(
     VMatrix4* const destination,
@@ -35,21 +26,16 @@ namespace moho
     return destination;
   }
 
-  // Two dead reach-in lanes and their view structs used to live here.
-  // 0x0086AF80 and 0x0086AFC0 both read the owning object through a
-  // a deleted overlay whose only member sat at +0x34 -- which is
-  // exactly `CUIWorldMesh::mMeshInstance`. They are `CUIWorldMesh` accessors,
-  // not free functions over an offset struct, and they now live there as
-  // `GetWorldSphere` / `GetWorldBounds` against real `Wm3::Sphere3f` and
-  // `Wm3::AxisAlignedBox3f` (spatial locality agrees: both predict
-  // `moho/ui/CUIWorldMesh.cpp`). The sphere/bounds view structs they copied
-  // into were stand-ins for those same Wm3 types.
+  // Two dead reach-in lanes and their view structs used to live here. They are
+  // `CUIWorldMesh` accessors, not free functions over an offset struct, and they now
+  // live there as `GetWorldSphere` / `GetWorldBounds` against real
+  // `moho::math::Sphere3f` and `moho::math::AxisAlignedBox3f` (spatial locality
+  // agrees: both predict `moho/ui/CUIWorldMesh.cpp`). The sphere/bounds view structs
+  // they copied into were stand-ins for those same moho::math types.
   //
-  // 0x004FE260 went with them: it expanded one of those sphere views into one
-  // of those bounds views, so it has no reason to exist once both are real Wm3
-  // types. Nothing in the tree referenced any of the three -- each was counted
-  // with `grep -rc` across `src`, and all three report `xrefs_total: 0`
-  // with no code, data, vtable or RTTI reference in the binary either.
+  // Nothing in the tree referenced any of the three -- each was counted with
+  // `grep -rc` across `src`, and all three report `xrefs_total: 0` with no code,
+  // data.
 
   // The shard/map/database types that used to be defined here now live in
   // moho/mesh/SpatialDb.h, so the owners that embed a SpatialDB<T> by value
@@ -72,10 +58,8 @@ namespace
     moho::CResourceWatcher* const resourceWatcher
   )
   {
-    // 0x007DC280: an empty path skips the lookup entirely -- the field keeps
-    // whatever it already held. 0x007DC2AE dispatches vtable slot 10 on the
-    // device's resource set, with the fallback flag set (`push 1`, 0x007DC292),
-    // so a missing texture resolves to the fallback rather than to null.
+    // An empty path skips the lookup entirely -- the field keeps whatever it
+    // already held.
     if (textureName.empty()) {
       return;
     }
@@ -99,9 +83,6 @@ namespace
 namespace moho
 {
 
-  /**
-   * Address: 0x007DBEE0 (FUN_007DBEE0, ??0MeshMaterial@Moho@@QAE@XZ)
-   */
   MeshMaterial::MeshMaterial()
     : mShaderAnnotation()
     , mAlbedoSheet()
@@ -115,13 +96,8 @@ namespace moho
     , mDepthTechnique()
     , mCartographicTechniqueResolved(false)
     , mDepthTechniqueResolved(false)
-    , mPad8E_8F{}
   {}
 
-  /**
-   * Address: 0x007DBFC0 (FUN_007DBFC0, ??1MeshMaterial@Moho@@UAE@XZ)
-   * Deleting thunk: 0x007DBFA0 (FUN_007DBFA0)
-   */
   MeshMaterial::~MeshMaterial()
   {
     mDepthTechnique.tidy(true, 0U);
@@ -136,9 +112,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DCBF0 (FUN_007DCBF0, ??4MeshMaterial@Moho@@QAEAAV01@ABV01@@Z)
-   *
-   * What it does:
    * Copies annotation/texture-sheet handles and runtime tags from one material.
    */
   MeshMaterial& MeshMaterial::operator=(
@@ -165,10 +138,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DC760 (FUN_007DC760,
-   * ?Create@MeshMaterial@Moho@@SA?AV?$shared_ptr@VMeshMaterial@Moho@@@boost@@ABVRMeshBlueprintLOD@2@PAVCResourceWatcher@2@@Z)
-   *
-   * What it does:
    * Builds one material from one mesh LOD blueprint descriptor.
    */
   std::shared_ptr<MeshMaterial> MeshMaterial::Create(
@@ -188,10 +157,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DC1B0 (FUN_007DC1B0,
-   * ?Create@MeshMaterial@Moho@@SA?AV?$shared_ptr@VMeshMaterial@Moho@@@boost@@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@00000PAVCResourceWatcher@2@@Z)
-   *
-   * What it does:
    * Creates one mesh material and resolves per-texture sheet handles from paths.
    */
   std::shared_ptr<MeshMaterial> MeshMaterial::Create(
@@ -214,21 +179,15 @@ namespace moho
     AssignMaterialTextureSheet(material->mSecondarySheet, secondaryName, resourceWatcher);
 
     // Pump the sound engine after the texture loads above, so a long material
-    // build cannot starve audio. MSVC inlined this at 0x007DC71E: gate on
-    // `snd_ExtraDoWorkCalls`, then `sSoundConfiguration->mTime
-    // .ElapsedMilliseconds()` against flt_E4F744 (0000c842 = 100.0f, verified
-    // from the PE) with `fcomip`/`jbe`, i.e. fire only when elapsed > 100ms.
-    // That is exactly SND_FrameExtraDoWorkTick (0x004D8F90), so the source line
-    // is the call to it.
+    // build cannot starve audio. MSVC inlined this: gate on
+    // `snd_ExtraDoWorkCalls`, i.e. fire only when elapsed > 100ms. That is
+    // exactly SND_FrameExtraDoWorkTick, so the source line is the call to it.
     SND_FrameExtraDoWorkTick();
 
     return material;
   }
 
   /**
-   * Address: 0x007DC7A0 (FUN_007DC7A0, ??0MeshLOD@Moho@@IAE@XZ)
-   *
-   * What it does:
    * Initializes one empty runtime LOD lane with default cutoff/material state
    * and null shared-resource handles.
    */
@@ -241,17 +200,12 @@ namespace moho
     , scrolling(0)
     , occlude(0)
     , silhouette(0)
-    , pad_AF(0)
     , lodBlueprintCopy()
     , staticBatch()
     , dynamicBatch()
   {}
 
   /**
-   * Address: 0x007DC8C0 (FUN_007DC8C0,
-   * ??0MeshLOD@Moho@@QAE@V?$shared_ptr@VRScmResource@Moho@@@boost@@ABVRMeshBlueprintLOD@1@V?$shared_ptr@VMeshMaterial@Moho@@@3@PAVCResourceWatcher@1@@Z)
-   *
-   * What it does:
    * Initializes one runtime LOD from blueprint/material/resource fallback state.
    */
   MeshLOD::MeshLOD(
@@ -268,7 +222,6 @@ namespace moho
     , scrolling(0)
     , occlude(0)
     , silhouette(0)
-    , pad_AF(0)
     , lodBlueprintCopy()
     , staticBatch()
     , dynamicBatch()
@@ -277,10 +230,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DCA40 (FUN_007DCA40,
-   * ??0MeshLOD@Moho@@QAE@V?$shared_ptr@VRScmResource@Moho@@@boost@@V?$shared_ptr@VMeshMaterial@Moho@@@3@@Z)
-   *
-   * What it does:
    * Initializes one runtime LOD from already-resolved resource/material
    * pointers and clears batch/runtime flag lanes.
    */
@@ -296,7 +245,6 @@ namespace moho
     , scrolling(0)
     , occlude(0)
     , silhouette(0)
-    , pad_AF(0)
     , lodBlueprintCopy()
     , staticBatch()
     , dynamicBatch()
@@ -311,9 +259,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DD4D0 (FUN_007DD4D0)
-   *
-   * What it does:
    * Releases loaded resource/material state for this LOD.
    */
   void MeshLOD::Clear()
@@ -326,9 +271,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DD190 (FUN_007DD190)
-   *
-   * What it does:
    * Clears cached batch handles for this LOD.
    */
   void MeshLOD::ResetBatches()
@@ -339,22 +281,8 @@ namespace moho
   namespace
   {
     /**
-     * Address: 0x007E8C70 (FUN_007E8C70, sub_7E8C70)
-     *
-     * IDA signature:
-     * Moho::HardwareMeshBatch* __usercall sub_7E8C70@<eax>(
-     *   char remap@<bl>, int lod@<edi>,
-     *   boost::shared_ptr<RScmResource> referenceResource,
-     *   boost::shared_ptr<RScmResource> currentResource);
-     *
-     * What it does:
-     * Shared lazy-init factory behind MeshLOD::GetStaticBatch/GetSkinnedBatch.
-     * Allocates and initializes one GPU-instanced HardwareMeshBatch for a LOD,
-     * but only when the LOD has a current mesh resource, the batch is either
-     * non-remapped or has a reference resource, and runtime mesh instancing is
-     * enabled for the active device. Returns the batch, or nullptr when the
-     * batch cannot be built. The `boost::shared_ptr` reference/current arguments
-     * are consumed (released) exactly once, so the caller passes retained copies.
+     * Shared lazy-init factory behind MeshLOD::GetStaticBatch/GetSkinnedBatch. Allocates and initializes one
+     * GPU-instanced HardwareMeshBatch for a LOD, but only when the LOD has a current mesh resource.
      */
     MeshBatch* BuildHardwareMeshBatchForLod(
       const bool remapToReferenceResource,
@@ -363,7 +291,7 @@ namespace moho
       std::shared_ptr<RScmResource> currentResource
     )
     {
-      // Gate (binary: `a2 && a4.res && (!a1 || result.res)`): need a LOD, a
+      // Gate: need a LOD, a
       // current resource, and — for remapped batches — a reference resource.
       if (lod == nullptr || !currentResource || (remapToReferenceResource && !referenceResource)) {
         return nullptr;
@@ -371,7 +299,7 @@ namespace moho
 
       // Instancing capability gate: with no hardware instancing the LOD keeps a
       // null cached batch and falls back to the non-batched draw path.
-      if (!gpg::gal::MeshInstancingEnabled()) {
+      if (!scfa::gal::MeshInstancingEnabled()) {
         return nullptr;
       }
 
@@ -380,17 +308,8 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x007DD220 (FUN_007DD220,
-   * ?GetStaticBatch@MeshLOD@Moho@@QAE?AV?$shared_ptr@VMeshBatch@Moho@@@boost@@XZ)
-   *
-   * IDA signature:
-   * boost::shared_ptr<MeshBatch>* __stdcall Moho::MeshLOD::GetStaticBatch(
-   *   MeshLOD* this, boost::shared_ptr<MeshBatch>* out);
-   *
-   * What it does:
-   * Lazily builds and caches this LOD's static (non-remapped) hardware mesh
-   * batch, then returns a retained copy in `outBatch`. The reference resource is
-   * the LOD's `previousResource`, the current resource is `res`.
+   * Lazily builds and caches this LOD's static (non-remapped) hardware mesh batch, then returns a retained copy in
+   * `outBatch`. The reference resource is the LOD's `previousResource`, the current resource is `res`.
    */
   std::shared_ptr<MeshBatch>& MeshLOD::GetStaticBatch(
     std::shared_ptr<MeshBatch>& outBatch
@@ -405,17 +324,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DD420 (FUN_007DD420,
-   * ?GetSkinnedBatch@MeshLOD@Moho@@QAE?AV?$shared_ptr@VMeshBatch@Moho@@@boost@@XZ)
-   *
-   * IDA signature:
-   * boost::shared_ptr<MeshBatch>* __userpurge Moho::MeshLOD::GetSkinnedBatch(
-   *   MeshLOD* this, boost::shared_ptr<MeshBatch>* out);
-   *
-   * What it does:
-   * Lazily builds and caches this LOD's skinned (bone-remapped) hardware mesh
-   * batch, then returns a retained copy in `outBatch`. Identical to
-   * GetStaticBatch except the reference-resource bone remap is enabled.
+   * Lazily builds and caches this LOD's skinned (bone-remapped) hardware mesh batch, then returns a retained copy in
+   * `outBatch`. Identical to GetStaticBatch except the reference-resource bone remap is enabled.
    */
   std::shared_ptr<MeshBatch>& MeshLOD::GetSkinnedBatch(
     std::shared_ptr<MeshBatch>& outBatch
@@ -430,9 +340,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DD5D0 (FUN_007DD5D0, ?SetCutoff@MeshLOD@Moho@@QAEXM@Z)
-   *
-   * What it does:
    * Stores one LOD cutoff distance threshold.
    */
   void MeshLOD::SetCutoff(
@@ -443,9 +350,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DCED0 (FUN_007DCED0)
-   *
-   * What it does:
    * Reloads model/material resources from one blueprint LOD entry.
    */
   void MeshLOD::Load(
@@ -458,8 +362,8 @@ namespace moho
     Clear();
 
     lodBlueprintCopy.reset(new RMeshBlueprintLOD(blueprintLod));
-    // 0x007DCF58: the LOD's model path goes straight through the shared
-    // `GetModel` resource lane; there is no local caching or empty-path guard.
+    // The LOD's model path goes straight through the shared `GetModel` resource
+    // lane; there is no local caching or empty-path guard.
     res = GetModel(blueprintLod.mMeshName.c_str(), ownerWatcher);
     previousResource = previousResourceArg ? previousResourceArg : res;
     cutoff = blueprintLod.mLodCutoff;
@@ -477,18 +381,12 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x007DCD60 (FUN_007DCD60, ??1MeshLOD@Moho@@UAE@XZ)
-   */
   MeshLOD::~MeshLOD()
   {
     Clear();
   }
 
   /**
-   * Address: 0x007DD5E0 (FUN_007DD5E0, ??0Mesh@Moho@@IAE@XZ)
-   *
-   * What it does:
    * Initializes base mesh lanes and clears resource/material/LOD ownership.
    */
   Mesh::Mesh()
@@ -499,10 +397,6 @@ namespace moho
     , unk3C(0)
   {}
 
-  /**
-   * Address: 0x007DD680 (FUN_007DD680,
-   * ??0Mesh@Moho@@QAE@PBVRMeshBlueprint@1@V?$shared_ptr@VMeshMaterial@Moho@@@boost@@@Z)
-   */
   Mesh::Mesh(
     const RMeshBlueprint* const blueprint,
     const std::shared_ptr<MeshMaterial> materialArg
@@ -513,10 +407,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DD750 (FUN_007DD750,
-   * ??0Mesh@Moho@@QAE@V?$shared_ptr@VRScmResource@Moho@@@boost@@V?$shared_ptr@VMeshMaterial@Moho@@@3@@Z)
-   *
-   * What it does:
    * Initializes one mesh with a pre-resolved resource/material LOD lane.
    */
   Mesh::Mesh(
@@ -528,12 +418,6 @@ namespace moho
     (void)CreateLOD(resourceArg, materialArg);
   }
 
-  /**
-   * Address: 0x007DDAC0 (FUN_007DDAC0)
-   * Address: 0x007E5250/0x0087CFF0/0x0087D020/0x0087D050 (FUN_007E5250,
-   * FUN_0087CFF0, FUN_0087D020, FUN_0087D050 -- the out-of-line bodies emitted
-   * for this owned-LOD delete loop at its Clear/dtor/clone sites)
-   */
   void Mesh::Clear()
   {
     for (MeshLOD* lod : lods) {
@@ -545,9 +429,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DE030 (FUN_007DE030)
-   *
-   * What it does:
    * Resets cached batch handles for every loaded LOD.
    */
   void Mesh::ResetBatches()
@@ -559,18 +440,11 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x007DD880 (FUN_007DD880, ??1Mesh@Moho@@UAE@XZ)
-   */
   Mesh::~Mesh()
   {
     Clear();
   }
 
-  /**
-   * Address: 0x007DDB50 (FUN_007DDB50,
-   * ?Load@Mesh@Moho@@AAEXPBVRMeshBlueprint@2@V?$shared_ptr@VMeshMaterial@Moho@@@boost@@@Z)
-   */
   void Mesh::Load(
     const RMeshBlueprint* const blueprint,
     const std::shared_ptr<MeshMaterial> materialArg
@@ -598,10 +472,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x007DDC50 (FUN_007DDC50,
-   * ?CreateLOD@Mesh@Moho@@AAEPAVMeshLOD@2@ABVRMeshBlueprintLOD@2@V?$shared_ptr@VMeshMaterial@Moho@@@boost@@@Z)
-   */
   MeshLOD* Mesh::CreateLOD(
     const RMeshBlueprintLOD& blueprintLod,
     const std::shared_ptr<MeshMaterial> materialArg
@@ -618,10 +488,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DDE50 (FUN_007DDE50,
-   * ?CreateLOD@Mesh@Moho@@AAEPAVMeshLOD@2@V?$shared_ptr@VRScmResource@Moho@@@boost@@V?$shared_ptr@VMeshMaterial@Moho@@@5@@Z)
-   *
-   * What it does:
    * Adds one direct resource/material-backed mesh LOD entry.
    */
   MeshLOD* Mesh::CreateLOD(
@@ -635,9 +501,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DD930 (FUN_007DD930, Moho::Mesh::GetSortOrder)
-   *
-   * What it does:
    * Returns the mesh blueprint sort-order lane when present, else `0.0f`.
    */
   float Mesh::GetSortOrder() const
@@ -645,9 +508,6 @@ namespace moho
     return bp != nullptr ? bp->mSortOrder : 0.0f;
   }
 
-  /**
-   * Address: 0x007DD950 (FUN_007DD950, ?GetResource@Mesh@Moho@@QBE?AV?$shared_ptr@VRScmResource@Moho@@@boost@@H@Z)
-   */
   std::shared_ptr<RScmResource> Mesh::GetResource(
     const std::int32_t /*lodIndex*/
   ) const
@@ -661,9 +521,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DDA50 (FUN_007DDA50, ?ComputeLOD@Mesh@Moho@@QBEPBVMeshLOD@2@M@Z)
-   *
-   * What it does:
    * Walks mesh LODs in order and returns the first lane accepted by cutoff
    * and dissolve rules for the supplied distance.
    */
@@ -708,9 +565,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DDA20 (FUN_007DDA20, ?GetMaxCutoff@Mesh@Moho@@QBEMXZ)
-   *
-   * What it does:
    * Returns the cutoff value from the last loaded mesh LOD, or zero when no
    * LODs are available.
    */
@@ -730,21 +584,14 @@ namespace moho
     return lastLod != nullptr ? lastLod->cutoff : 0.0f;
   }
 
-  /**
-   * Address: 0x007DDFC0 (FUN_007DDFC0, ?OnResourceChanged@Mesh@Moho@@EAEXVStrArg@gpg@@@Z)
-   */
   void Mesh::OnResourceChanged(
-    const gpg::StrArg /*resourcePath*/
+    const scfa::StrArg /*resourcePath*/
   )
   {
     // Binary path may resync global resource manager before reloading watched assets.
     Load(bp, material);
   }
 
-  /**
-   * Address: 0x007DAF00 (FUN_007DAF00,
-   * ??0MeshKey@Moho@@QAE@PBVRMeshBlueprint@1@V?$shared_ptr@VMeshMaterial@Moho@@@boost@@@Z)
-   */
   MeshKey::MeshKey(
     const RMeshBlueprint* const blueprint,
     const std::shared_ptr<MeshMaterial> meshMaterial
@@ -753,9 +600,6 @@ namespace moho
     , meshMaterial(meshMaterial)
   {}
 
-  /**
-   * Address: 0x007DF6E0 (FUN_007DF6E0, copy ctor)
-   */
   MeshKey::MeshKey(
     const MeshKey& rhs
   )
@@ -763,10 +607,6 @@ namespace moho
     , meshMaterial(rhs.meshMaterial)
   {}
 
-  /**
-   * Address: 0x007DAF60 (FUN_007DAF60, ??1MeshKey@Moho@@QAE@XZ)
-   * Deleting thunk: 0x007DAFC0 (FUN_007DAFC0, sub_7DAFC0)
-   */
   MeshKey::~MeshKey() = default;
 
   bool MeshKey::Equals(
@@ -777,16 +617,8 @@ namespace moho
   }
 
   /**
-   * No standalone binary address: this trivial two-field comparison is
-   * compiler-inlined at every call site. `0x007E5B20` (FUN_007E5B20) was
-   * previously cited here in error -- that address is actually an RB-tree
-   * lower-bound/insertion-point traversal (distinct from the already-typed
-   * `MeshCacheTreeLowerBound` at 0x007E6050) that happens to inline this
-   * same two-field comparison internally; see the by-source reconstruction
-   * report for the traced evidence.
-   *
-   * What it does:
-   * Orders keys lexicographically by (blueprint pointer, material object pointer).
+   * No standalone binary address: this trivial two-field comparison is compiler-inlined at every call site. Orders keys
+   * lexicographically by (blueprint pointer, material object pointer).
    */
   bool MeshKey::LessThan(
     const MeshKey& rhs
@@ -806,12 +638,12 @@ namespace moho
   namespace
   {
     /**
-     * `Moho::RefCountedCache<MeshKey,Mesh>::Deleter` (address block on
-     * `ConstructSharedMeshWithCacheEvictingDeleter`, Mesh.h). Erases the
-     * mesh's cache-tree entry the moment its last strong reference drops,
-     * then destroys the mesh itself through its own virtual destructor --
-     * matching `dispose()`'s real two-step body (`sub_7E69E0`): `erase_node`
-     * on the tree, then `Mesh`'s own scalar deleting destructor.
+     * `moho::RefCountedCache<MeshKey,Mesh>::Deleter` (address block on
+     * `ConstructSharedMeshWithCacheEvictingDeleter`, Mesh.h). Erases the mesh's
+     * cache-tree entry the moment its last strong reference drops, then
+     * destroys the mesh itself through its own virtual destructor -- matching
+     * `dispose()`'s real two-step body: `erase_node` on the tree, then `Mesh`'s
+     * own scalar deleting destructor.
      */
     struct MeshCacheEvictingDeleter
     {

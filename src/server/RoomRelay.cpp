@@ -8,7 +8,7 @@
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 
-// Engine addition, dedicated server: see RoomRelay.h.
+// Added in our engine implementation, dedicated server: see RoomRelay.h.
 
 namespace scfa::server
 {

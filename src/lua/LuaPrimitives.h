@@ -43,11 +43,10 @@ extern "C" {
 #define lua_upvalueindex(i) (LUA_GLOBALSINDEX - (i))
 #endif
 
-// `lua_getn` is a real function in this fork (0x0090AD30), not vanilla Lua's
-// alias for luaL_getn (0x0090E870). The two differ: luaL_getn consults the
-// "sizes" weak table and then counts up from 1, whereas lua_getn goes straight
-// at the table's array and hash parts. Aliasing them made every lua_getn call
-// site reach the wrong body.
+// `lua_getn` is a real function in this fork, not vanilla Lua's alias for
+// luaL_getn. The two differ: luaL_getn consults the "sizes" weak table and then
+// counts up from 1, whereas lua_getn goes straight at the table's array and
+// hash parts. Aliasing them made every lua_getn call site reach the wrong body.
 #ifdef lua_getn
 #undef lua_getn
 #endif
@@ -118,7 +117,7 @@ int lua_getn(lua_State* L, int index);
 #define LUA_NOREF (-2)
 #define LUA_REFNIL (-1)
 
-namespace gpg
+namespace scfa
 {
   class Stream;
   class BinaryReader;
@@ -128,7 +127,7 @@ namespace gpg
   class ReadArchive;
   class SerConstructResult;
   class SerSaveConstructArgsResult;
-} // namespace gpg
+} // namespace scfa
 
 struct global_State;
 union GCObject;
@@ -145,18 +144,12 @@ namespace moho
 void* lua_getglobaluserdata(lua_State* state);
 
 /**
- * Address: 0x0090DD40 (FUN_0090DD40, luaL_getmetafield)
- *
- * What it does:
  * Looks up one named metafield on the object's metatable, leaving the
  * metatable stack slot consumed on success and restoring the stack on miss.
  */
 int luaL_getmetafield(lua_State* L, int obj, const char* event);
 
 /**
- * Address: 0x0091A8D0 (FUN_0091A8D0, luaO_pushfstring)
- *
- * What it does:
  * Starts one varargs lane for `format`, forwards to `luaO_pushvfstring`, and
  * returns the pushed string pointer from that worker.
  */
@@ -179,37 +172,22 @@ inline moho::Sim* lua_getglobaluserdata_typed(
 #define lua_getglobaluserdata lua_getglobaluserdata_typed
 
 /**
- * Address: 0x0090D430 (FUN_0090D430, lua_call)
+ * This fork contains no lua_pcall, no luaD_pcall and no luaD_rawrunprotected -
+ * the setjmp machinery was removed and this overload took over the job. It
+ * wraps luaD_call in a C++ try with two handlers: the one returns the caught
+ * lua::lua_Error's `code`, and the one returns 1 for anything
+ * else.
  *
- * This fork contains no lua_pcall, no luaD_pcall and no
- * luaD_rawrunprotected - the setjmp machinery was removed and this overload
- * took over the job. It wraps luaD_call in a C++ try with two handlers: the one
- * at 0x0090D48D returns the caught lua::lua_Error's `code` (read at +0x28,
- * which the constructor at 0x0090DA40 pins with `mov [esi+28h], edx`), and the
- * one at 0x0090D4B0 returns 1 for anything else.
- *
- * The binary calls it from exactly 16 places, all of which read the status:
- * lua_dofile, lua_dobuffer and their shared tail, luaB_pcall, SCR_LuaDoString,
- * SCR_LuaDoFile, CScriptObject::CreateLuaObject and RunScriptMultiRet, the
- * three FORMATION_* script calls, CScriptLazyVar_float's constructor,
- * GetValue and SetValue, and CMauiFrame::Create. Those name it directly.
+ * Those name it directly.
  */
 /**
- * Address: 0x0090D400 (FUN_0090D400, lua_call)
- * Mangled: ?lua_call@@YAXPAUlua_State@@HH@Z
- *
- * IDA signature:
- * void __cdecl lua_call(lua_State *L, int nargs, int nresults);
- *
- * What it does:
  * The other half of the pair, and the one the LuaPlus surface exports: a bare
  * luaD_call with no handler at all, so an error keeps unwinding to whatever
- * protected boundary the caller sits inside. The binary calls it from 114
- * places, including every LuaFunction call operator, so it is what `lua_call`
- * means. Routing those through the protected form instead swallowed script
- * errors and left the message where the result belongs: CScriptObject::TaskTick
- * read that string as TASKSTATUS 0 ("run again now") and spun the sim forever
- * on the first error in a script task's TaskTick.
+ * protected boundary the caller sits inside. Routing those through the
+ * protected form instead swallowed script errors and left the message where the
+ * result belongs: CScriptObject::TaskTick read that string as TASKSTATUS 0
+ * ("run again now") and spun the sim forever on the first error in a script
+ * task's TaskTick.
  */
 #ifdef __cplusplus
 extern "C" {
@@ -232,9 +210,7 @@ namespace LuaPlus
 #if INTPTR_MAX == INT32_MAX
   using ValuePointer = void*;
 #else
-  // Engine change on 64-bit targets: a Lua object's pointer in the 4 bytes the binary gives it, as
-  // every Lua object lives in one range of at most 4 GB (LuaArena.h). It reads and assigns as the
-  // pointer it holds.
+  // It reads and assigns as the pointer it holds.
   class ValuePointer
   {
   public:
@@ -382,22 +358,16 @@ namespace LuaPlus
     }
 
     /**
-     * Address: 0x009216D0 (FUN_009216D0, TObject::MemberSerialize)
-     *
-     * What it does:
      * Serializes one tagged Lua value lane into write-archive format,
      * including named-object indirection and type-specific payload dispatch.
      */
-    void MemberSerialize(gpg::WriteArchive* archive, int version, const gpg::RRef& ownerRef);
+    void MemberSerialize(scfa::WriteArchive* archive, int version, const scfa::RRef& ownerRef);
 
     /**
-     * Address: 0x009226F0 (FUN_009226F0, TObject::MemberDeserialize)
-     *
-     * What it does:
      * Deserializes one tagged Lua value lane from read-archive format,
      * including named-object lookup and type-specific payload dispatch.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive, int version, const gpg::RRef& ownerRef);
+    void MemberDeserialize(scfa::ReadArchive* archive, int version, const scfa::RRef& ownerRef);
   };
 
   /// The 32 bits `luaH_mainposition` hashes for a pointer key.
@@ -435,13 +405,7 @@ namespace LuaPlus
 #endif
   }
 
-  // `traverseproto` (0x009154A0) walks a Proto's constant array as
-  // `[ecx+eax*8]`, so a TObject is 8 bytes; `newkey` (0x00927970) reads the
-  // tag as `*(_DWORD *)&mp->i_val.tt` at the start of the object, so `tt`
-  // leads. Both are load-bearing for Node's 20-byte stride.
-  SCFA_LAYOUT_ASSERT(offsetof(TObject, tt) == 0x00, "TObject::tt must be at +0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(TObject, value) == 0x04, "TObject::value must be at +0x04");
-  SCFA_LAYOUT_ASSERT(sizeof(TObject) == 0x08, "TObject size must be 0x08");
+  // Both are load-bearing for Node's 20-byte stride.
 
   using StkId = TObject*;
 #pragma pack(pop)

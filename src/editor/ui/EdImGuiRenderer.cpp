@@ -7,22 +7,22 @@
 #include <algorithm>
 #include <cstring>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/Texture.hpp"
-#include "gpg/gal/TextureContext.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/Texture.hpp"
+#include "scfa/gal/TextureContext.h"
 #include "imgui.h"
 
 namespace scfa::editor
 {
   namespace
   {
-    gpg::gal::RenderTarget* (*sGameViewSource)() = nullptr;
+    scfa::gal::RenderTarget* (*sGameViewSource)() = nullptr;
   } // namespace
 
   void EdImGuiRenderer::SetGameViewSource(
-    gpg::gal::RenderTarget* (*source)()
+    scfa::gal::RenderTarget* (*source)()
   )
   {
     sGameViewSource = source;
@@ -33,7 +33,7 @@ namespace scfa::editor
     // gal's 32-bit BGRA texture format (DXGI_FORMAT_B8G8R8A8_UNORM, backends/dxgi/DxgiFormats.cpp).
     constexpr std::uint32_t kTextureFormatBgra8 = 2U;
 
-    // Bindings follow gpg/gal/GpuDriven.h (b0, t0..t1, t4, s0), so DXC builds the same source
+    // Bindings follow scfa/gal/GpuDriven.h (b0, t0..t1, t4, s0), so DXC builds the same source
     // for Direct3D 12 (DXIL) and Vulkan (SPIR-V).
     constexpr char kImGuiShaderSource[] = R"hlsl(
 cbuffer ImGuiConstants : register(b0)
@@ -107,17 +107,17 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     /** One texture ImGui asked for, kept in `ImTextureData::BackendUserData`. */
     struct TextureEntry
     {
-      std::shared_ptr<gpg::gal::Texture> texture;
+      std::shared_ptr<scfa::gal::Texture> texture;
     };
 
     /** Copies ImGui's RGBA pixels into the BGRA texture, the whole level. */
     void Upload(
-      gpg::gal::Texture& texture,
+      scfa::gal::Texture& texture,
       ImTextureData& source
     )
     {
       const RECT whole{};
-      const gpg::gal::TextureLockRect lock = texture.Lock(0, whole, 0);
+      const scfa::gal::TextureLockRect lock = texture.Lock(0, whole, 0);
       for (int y = 0; y < source.Height; ++y) {
         const auto* const from = static_cast<const std::uint8_t*>(source.GetPixelsAt(0, y));
         auto* const to = static_cast<std::uint8_t*>(lock.bits) + static_cast<std::ptrdiff_t>(y) * lock.pitch;
@@ -131,9 +131,9 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
       (void)texture.Unlock(0);
     }
     /** The editor's own images (CreateImage), by their ImTextureID. */
-    std::unordered_map<std::uint64_t, std::shared_ptr<gpg::gal::Texture>>& OwnImages()
+    std::unordered_map<std::uint64_t, std::shared_ptr<scfa::gal::Texture>>& OwnImages()
     {
-      static std::unordered_map<std::uint64_t, std::shared_ptr<gpg::gal::Texture>> images;
+      static std::unordered_map<std::uint64_t, std::shared_ptr<scfa::gal::Texture>> images;
       return images;
     }
   } // namespace
@@ -144,11 +144,11 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     const std::uint32_t* const bgra
   )
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr || width < 1 || height < 1 || bgra == nullptr) {
       return 0U;
     }
-    gpg::gal::TextureContext context{};
+    scfa::gal::TextureContext context{};
     context.source_ = 2U;
     context.type_ = 1U;
     context.usage_ = 0U; // written once
@@ -156,12 +156,12 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     context.mipmapLevels_ = 1U;
     context.width_ = static_cast<std::uint32_t>(width);
     context.height_ = static_cast<std::uint32_t>(height);
-    std::shared_ptr<gpg::gal::Texture> texture = device->CreateTexture(&context);
+    std::shared_ptr<scfa::gal::Texture> texture = device->CreateTexture(&context);
     if (texture.get() == nullptr) {
       return 0U;
     }
     const RECT whole{};
-    const gpg::gal::TextureLockRect lock = texture->Lock(0, whole, 0);
+    const scfa::gal::TextureLockRect lock = texture->Lock(0, whole, 0);
     for (int y = 0; y < height; ++y) {
       std::memcpy(
         static_cast<std::uint8_t*>(lock.bits) + static_cast<std::ptrdiff_t>(y) * lock.pitch,
@@ -184,26 +184,26 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
 
   bool EdImGuiRenderer::Init()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    if ((device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) == 0U) {
-      gpg::Warnf("editor UI: the device has no GPU programs");
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    if ((device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) == 0U) {
+      scfa::Warnf("editor UI: the device has no GPU programs");
       return false;
     }
-    gpg::gal::GpuProgramDesc desc{};
+    scfa::gal::GpuProgramDesc desc{};
     desc.name = "EditorImGui";
     desc.source = kImGuiShaderSource;
     desc.sourceBytes = sizeof(kImGuiShaderSource) - 1U;
     desc.vertexEntry = "ImGuiVS";
     desc.pixelEntry = "ImGuiPS";
-    desc.blend = gpg::gal::GpuBlend::AlphaBlend;
+    desc.blend = scfa::gal::GpuBlend::AlphaBlend;
     desc.colorWriteMask = 0x07U;
     desc.depthTest = false;
     desc.depthWrite = false;
     desc.cullBackFaces = false;
-    desc.sampler = gpg::gal::GpuSampler::LinearClamp;
+    desc.sampler = scfa::gal::GpuSampler::LinearClamp;
     mProgram = device->CreateGpuProgram(desc);
     if (mProgram == nullptr) {
-      gpg::Warnf("editor UI: the ImGui program did not compile");
+      scfa::Warnf("editor UI: the ImGui program did not compile");
       return false;
     }
 
@@ -239,7 +239,7 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
   {
     if (texture->Status == ImTextureStatus_WantCreate) {
       IM_ASSERT(texture->Format == ImTextureFormat_RGBA32);
-      gpg::gal::TextureContext context{};
+      scfa::gal::TextureContext context{};
       context.source_ = 2U; // no file data: the engine fills it
       context.type_ = 1U;   // 2D
       context.usage_ = 2U;  // dynamic: ImGui updates its font atlas as glyphs are needed
@@ -247,7 +247,7 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
       context.mipmapLevels_ = 1U;
       context.width_ = static_cast<std::uint32_t>(texture->Width);
       context.height_ = static_cast<std::uint32_t>(texture->Height);
-      auto* const entry = new TextureEntry{gpg::gal::Device::GetInstance()->CreateTexture(&context)};
+      auto* const entry = new TextureEntry{scfa::gal::Device::GetInstance()->CreateTexture(&context)};
       Upload(*entry->texture, *texture);
       texture->BackendUserData = entry;
       texture->SetTexID(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(entry->texture.get())));
@@ -269,10 +269,10 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     const std::uint32_t indexCount
   )
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (vertexCount > mVertexCapacity) {
       mVertexCapacity = std::max(vertexCount + vertexCount / 2U, 16384U);
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = "EditorImGuiVertices";
       desc.stride = sizeof(ImDrawVert);
       desc.capacity = mVertexCapacity;
@@ -280,7 +280,7 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     }
     if (indexCount > mIndexCapacity) {
       mIndexCapacity = std::max(indexCount + indexCount / 2U, 32768U);
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = "EditorImGuiIndices";
       desc.stride = sizeof(std::uint32_t);
       desc.capacity = mIndexCapacity;
@@ -325,7 +325,7 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
       indexAt += static_cast<std::size_t>(list->IdxBuffer.Size);
     }
     EnsureCapacity(vertexCount, indexCount);
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     device->UpdateGpuBuffer(*mVertices, 0U, vertexCount, mVertexStage.data());
     device->UpdateGpuBuffer(*mIndices, 0U, indexCount, mIndexStage.data());
 
@@ -342,7 +342,7 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     constants.scaleTranslate[2] = (right + left) / (left - right);
     constants.scaleTranslate[3] = (top + bottom) / (bottom - top);
 
-    gpg::gal::GpuDrawCall call{};
+    scfa::gal::GpuDrawCall call{};
     call.program = mProgram.get();
     call.bindings.constants = &constants;
     call.bindings.constantBytes = sizeof(constants);
@@ -375,9 +375,9 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
         // A render target (TargetImage, the low bit set) is read through the targets slot; anything else is a texture.
         // The game's view is looked up now; without one this frame its image is left out.
         const std::uintptr_t id = static_cast<std::uintptr_t>(command.GetTexID());
-        call.bindings.textures[0] = (id & 1U) == 0U ? reinterpret_cast<gpg::gal::Texture*>(id) : nullptr;
+        call.bindings.textures[0] = (id & 1U) == 0U ? reinterpret_cast<scfa::gal::Texture*>(id) : nullptr;
         call.bindings.targets[0] =
-          (id & 1U) != 0U ? reinterpret_cast<gpg::gal::RenderTarget*>(id & ~static_cast<std::uintptr_t>(1U)) : nullptr;
+          (id & 1U) != 0U ? reinterpret_cast<scfa::gal::RenderTarget*>(id & ~static_cast<std::uintptr_t>(1U)) : nullptr;
         if (id == kGameViewImage) {
           call.bindings.targets[0] = sGameViewSource != nullptr ? sGameViewSource() : nullptr;
           if (call.bindings.targets[0] == nullptr) {

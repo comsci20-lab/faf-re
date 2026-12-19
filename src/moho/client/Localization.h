@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "legacy/containers/String.h"
 
 namespace LuaPlus
@@ -18,26 +18,14 @@ namespace LuaPlus
 namespace moho
 {
   /**
-   * Address: 0x004797B0 (FUN_004797B0)
-   * Mangled:
-   * ?Loc@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PAVLuaState@LuaPlus@@VStrArg@gpg@@@Z
-   *
-   * LuaPlus::LuaState *, gpg::StrArg
-   *
-   * What it does:
-   * Calls global Lua `LOC(key)` and returns the localized string.
-   * If Lua call/type handling throws, logs warning and falls back to `key`.
+   * LuaPlus::LuaState *, scfa::StrArg Calls global Lua `LOC(key)` and returns the localized string. If Lua call/type
+   * handling throws, logs warning and falls back to `key`.
    */
-  fa::string Loc(LuaPlus::LuaState* state, gpg::StrArg key);
+  fa::string Loc(LuaPlus::LuaState* state, scfa::StrArg key);
 
   /**
-   * Engine addition.
-   *
-   * What it does:
-   * Returns `text` with each "%s" replaced by the next of `args` (nothing once they run out) and each "%%" by one
-   * '%'; any other '%' stays as it is. For a localized message that takes a player name: the binary passed the
-   * localized text to printf as the format, and the text comes from loc files a mod can replace, so a '%' in a
-   * translation read arguments that were never passed. Every shipped translation of these messages has one "%s".
+   * Returns `text` with each "%s" replaced by the next of `args` (nothing once they run out) and each "%%" by one '%';
+   * any other '%' stays as it is. Every shipped translation of these messages has one "%s".
    */
   [[nodiscard]] inline std::string LocFormat(
     const std::string_view text,

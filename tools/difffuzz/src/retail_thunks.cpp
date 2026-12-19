@@ -2368,7 +2368,7 @@ namespace retail
     }
   }
 
-  // 0x00476BB0 CHeightField::UpdateBounds(gpg::Rect2i): __stdcall, this then
+  // 0x00476BB0 CHeightField::UpdateBounds(scfa::Rect2i): __stdcall, this then
   // the rect by value (x0 z0 x1 z1), ret 14h.
   __declspec(naked) void __cdecl HeightFieldUpdateBounds(
     void*,
@@ -3373,7 +3373,7 @@ namespace retail
     }
   }
 
-  // 0x008D82F0 gpg::BitArray2D::BitArray2D(width, height): ecx = this, ret 8.
+  // 0x008D82F0 scfa::BitArray2D::BitArray2D(width, height): ecx = this, ret 8.
   __declspec(naked) void __cdecl BitArrayConstruct(
     void*,
     unsigned,
@@ -3398,7 +3398,7 @@ namespace retail
     }
   }
 
-  // 0x008D8370 gpg::BitArray2D::FillRect(x0, z0, w, h, fill): ecx = this,
+  // 0x008D8370 scfa::BitArray2D::FillRect(x0, z0, w, h, fill): ecx = this,
   // ret 14h.
   __declspec(naked) void __cdecl BitArrayFillRect(
     void*,
@@ -3430,7 +3430,7 @@ namespace retail
     }
   }
 
-  // 0x008D8460 gpg::BitArray2D::GetRectOr(x0, z0, w, h, disallowNegative):
+  // 0x008D8460 scfa::BitArray2D::GetRectOr(x0, z0, w, h, disallowNegative):
   // ecx = this, ret 14h, bool in al.
   __declspec(naked) int __cdecl BitArrayGetRectOr(
     const void*,
@@ -3463,7 +3463,7 @@ namespace retail
     }
   }
 
-  // 0x00720580 gpg::BitArray2D::GetRectNeg(rect): eax = rect, [this], ret 4,
+  // 0x00720580 scfa::BitArray2D::GetRectNeg(rect): eax = rect, [this], ret 4,
   // bool in al.
   __declspec(naked) int __cdecl BitArrayGetRectNeg(
     const void*,

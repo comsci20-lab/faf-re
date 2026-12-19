@@ -1,25 +1,27 @@
 name: Release checks
 
-# Tests of what makes a release and installs it, on every change to it: the version a build reports
-# (cmake/ScfaBuildInfo.cmake), the release scripts (tools/release) and setup with its signature check. Before this job
-# setup's tests ran only while a release was being made, and on Linux only. The updater inside the game is tested by
-# the Linux client job (scfa_online_tests, scfa_lua_tests).
+# Tests of what makes a release, on every change to it: the version a build reports (cmake/ScfaBuildInfo.cmake) and
+# the release scripts (tools/release). scfa-re-setup, the release signing tool and the updater inside the game are the
+# engine's own C++ since issue #648 (tools/setup, tools/release-sign, src/update). The setup job builds and runs
+# scfa_setup_tests on Windows (DPAPI, shortcuts, the registry, files swapped in); the Linux client job runs them on
+# Linux, with scfa_online_tests and scfa_lua_tests.
 on:
   push:
     branches: [master]
     paths: &paths
       - "cmake/ScfaBuildInfo.cmake"
       - "cmake/ScfaLuaArchive.cmake"
+      - "cmake/ScfaDataArchive.cmake"
       - "tests/release/**"
+      - "tests/setup/**"
       - "tools/release/**"
+      - "tools/setup/**"
+      - "tools/release-sign/**"
       - "tools/fa-lua/**"
       - "data/fa-lua/**"
-      - "tools/releasesig/**"
-      - "tools/cmd/scfa-re-setup/**"
-      - "tools/cmd/release-sign/**"
-      - "tools/go.mod"
-      - "tools/go.sum"
-      - "src/moho/app/ReleaseSigning.h"
+      - "src/update/**"
+      - "src/online/**"
+      - "src/platform/**"
       - ".github/workflows/nightly-release.yml"
       - ".github/workflows/release-checks.yml"
   pull_request:
@@ -35,6 +37,7 @@ concurrency:
 
 jobs:
   test:
+    if: github.repository == 'Draiget/scfa-re'
     strategy:
       fail-fast: false
       matrix:
@@ -48,16 +51,56 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: tools/go.mod
-          cache: false
       - name: The version a build reports
         run: cmake "-DSCFA_ROOT=${{ github.workspace }}" "-DWORK=${{ runner.temp }}/build-info" -P tests/release/BuildInfoTests.cmake
       - name: The release scripts
         run: python -m unittest discover -s tools/release -p "test_*.py"
       - name: The FAF Lua fix refresh (scfa-lua.nx2)
         run: python -m unittest discover -s tools/fa-lua -p "test_*.py"
-      - name: Setup and its signature check
-        working-directory: tools
-        run: go test ./cmd/scfa-re-setup ./releasesig
+
+  # scfa-re-setup's tests on Windows, built as the nightly builds setup (clang-cl, the same pin as the Network links
+  # and Replay check workflows). They don't link the engine, so a runner without the game's DLLs runs them.
+  setup-windows:
+    if: github.repository == 'Draiget/scfa-re'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      PYTHON_VERSION: "3.14"
+      LLVM_VERSION: "22.1.7"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            dependencies/.downloads
+            llvm-installer
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+          restore-keys: windows-downloads-${{ env.LLVM_VERSION }}-
+      # Puts its Scripts folder on PATH, for the ninja pip install.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: |
+          $exe = "llvm-installer/LLVM-$env:LLVM_VERSION-win64.exe"
+          if (-not (Test-Path $exe)) {
+            New-Item -ItemType Directory -Force llvm-installer | Out-Null
+            Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe" -OutFile $exe
+          }
+          Start-Process -FilePath $exe -ArgumentList "/S", "/D=C:\llvm-$env:LLVM_VERSION" -Wait
+          "LLVM_ROOT=C:\llvm-$env:LLVM_VERSION" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          python -m pip install --disable-pip-version-check ninja
+      - run: |
+          cmake --preset clang-x64-release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build --preset clang-x64-release --target scfa_setup_tests scfa_re_setup scfa_release_sign
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: setup tests
+        run: |
+          & "build/clang-x64-release/tests/setup/scfa_setup_tests.exe"
+          Write-Host "scfa_setup_tests: exit $LASTEXITCODE"
+          exit $LASTEXITCODE

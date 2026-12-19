@@ -29,10 +29,10 @@
 #include <memory>
 #include <vector>
 
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/algorithms/MD5.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/net/SessionSave.h"
@@ -135,18 +135,18 @@ namespace scfa::headless
 
     // The game logs every recorded checksum that differs from the sim's as
     // "Checksum for beat N mismatched: <sim> (sim) != <recorded> (<player>)." (Sim::VerifyChecksum).
-    class ChecksumLogWatch final : public gpg::LogTarget
+    class ChecksumLogWatch final : public scfa::LogTarget
     {
     public:
       explicit ChecksumLogWatch(
         std::string label
       )
-        : gpg::LogTarget(true)
+        : scfa::LogTarget(true)
         , mLabel(std::move(label))
       {}
 
       void OnMessage(
-        const gpg::LogSeverity level,
+        const scfa::LogSeverity level,
         const fa::string& message,
         const fa::vector<fa::string>& context,
         const int previousDepth
@@ -185,7 +185,7 @@ namespace scfa::headless
     ReplayClientEvents gReplayClientEvents;
 
     [[nodiscard]] bool IsZero(
-      const gpg::MD5Digest& digest
+      const scfa::MD5Digest& digest
     ) noexcept
     {
       return (digest.vals[0] | digest.vals[1] | digest.vals[2] | digest.vals[3]) == 0u;
@@ -245,9 +245,8 @@ namespace scfa::headless
     /** Whether this beat's Lua `Sync` bytes contain `text` (read whole and rewound). */
 
     /**
-     * Decodes this beat's Lua `Sync` table as the UI's `DoBeat` does, and reports whether it
-     * says the game ended. With `keys` set, every top-level key is counted. A table that cannot
-     * name the key is not decoded: the garbage of a whole game's decoding is tens of megabytes.
+     * Decodes this beat's Lua `Sync` table as the UI's `DoBeat` does, and reports whether it says the game ended. With
+     * `keys` set, every top-level key is counted.
      */
     [[nodiscard]] bool InspectSync(
       moho::SSyncData& packet,
@@ -261,7 +260,7 @@ namespace scfa::headless
       if (keys == nullptr && !SyncBytesContain(packet, "GameEnded")) {
         return false;
       }
-      gpg::BinaryReader syncReader(packet.mStream);
+      scfa::BinaryReader syncReader(packet.mStream);
       LuaPlus::LuaObject currentSync;
       currentSync.SCR_FromByteStream(currentSync, state, &syncReader);
       if (currentSync.IsNil()) {
@@ -291,8 +290,8 @@ namespace scfa::headless
       if (packet.mStream == nullptr) {
         return 0;
       }
-      const std::uint64_t end = packet.mStream->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginEnd, 0);
-      (void)packet.mStream->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginBegin, 0);
+      const std::uint64_t end = packet.mStream->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginEnd, 0);
+      (void)packet.mStream->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginBegin, 0);
       return end;
     }
 
@@ -389,7 +388,7 @@ namespace scfa::headless
     } else if (!options.resumeFrom.empty()) {
       std::FILE* rawFile = nullptr;
       if (fopen_s(&rawFile, options.resumeFrom.c_str(), "rb") != 0 || rawFile == nullptr) {
-        result.error = "cannot read " + options.resumeFrom;
+        result.error = "unreadable: " + options.resumeFrom;
         return result;
       }
       keyframeFile = std::shared_ptr<std::FILE>(rawFile, moho::SFileStarCloser{});
@@ -407,7 +406,7 @@ namespace scfa::headless
     const bool rejoinRehearsal = options.rejoinSource >= 0 && !liveRejoin;
     // Issue #529: one player of a live lockstep game, from the server's match file (LiveLockstep.h).
     const bool liveLockstep = !options.live.matchPath.empty();
-    std::unique_ptr<gpg::Stream> rejoinRecording;
+    std::unique_ptr<scfa::Stream> rejoinRecording;
     fa::auto_ptr<moho::SWldSessionInfo> sessionInfo;
     if (liveLockstep) {
       auto setup = LIVE_Setup(options.live);
@@ -584,7 +583,7 @@ namespace scfa::headless
 
     // The launch info, completed as `WLD_DoLoading` completes it from the world session.
     moho::STIMap* const launchMap = CompleteSessionLaunchInfo(*sessionInfo, *rules, *wldMap, *sessionState);
-    [[maybe_unused]] const Wm3::AxisAlignedBox3f mapBounds = launchMap->GetBounds3D(); // the sim takes the map
+    [[maybe_unused]] const moho::math::AxisAlignedBox3f mapBounds = launchMap->GetBounds3D(); // the sim takes the map
 
     // The focus army: the sim and the driver both start from the launch info's original
     // source, which a lockstep client sets to its own army (CMatchLobby::LaunchGame) and a replay
@@ -612,7 +611,7 @@ namespace scfa::headless
       loadInfo->mCommandSources = launchInfo->mCommandSources;
       loadInfo->mLanguage = launchInfo->mLanguage;
       loadInfo->mCheatsEnabled = launchInfo->mCheatsEnabled;
-      loadInfo->mReadArchive = gpg::CreateBinaryReadArchive(keyframeFile);
+      loadInfo->mReadArchive = scfa::CreateBinaryReadArchive(keyframeFile);
       std::println("[{}] resuming from beat {}, tick {}", label, keyframeHeader.beat, keyframeHeader.tick);
       std::fflush(stdout);
       moho::SIM_BeginKeyframeRestore(keyframeHeader);
@@ -941,7 +940,7 @@ namespace scfa::headless
     }
     // Issue #608: a live player records its replay as the game client does; a restored game's goes on from the
     // saved game's replay, so it plays from the start of the game.
-    std::unique_ptr<gpg::Stream> recording;
+    std::unique_ptr<scfa::Stream> recording;
     if (liveLockstep && !options.live.recordPath.empty()) {
       recording = moho::SESSIONSAVE_BeginRecording(
         moho::VCR_OpenLinkStreamURI(options.live.recordPath.c_str(), moho::ELinkStreamMode::Write), *sessionInfo, true
@@ -1214,7 +1213,7 @@ namespace scfa::headless
         if (digestFile != nullptr) {
           const moho::Sim* const sim = simDriver->GetSimForReplayCheck();
           if (sim != nullptr && packet->mCurBeat >= 0) {
-            const gpg::MD5Digest& digest = sim->mSimHashes[static_cast<std::uint32_t>(packet->mCurBeat) & 0x7Fu];
+            const scfa::MD5Digest& digest = sim->mSimHashes[static_cast<std::uint32_t>(packet->mCurBeat) & 0x7Fu];
             if (!IsZero(digest)) {
               std::println(digestFile, "{} {}", packet->mCurBeat, digest.ToString().c_str());
               ++result.digestsWritten;
@@ -1255,7 +1254,7 @@ namespace scfa::headless
                  read = packet->mStream->Read(buffer, sizeof(buffer))) {
               bytes.append(buffer, read);
             }
-            (void)packet->mStream->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginBegin, 0);
+            (void)packet->mStream->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginBegin, 0);
             const std::uint32_t head[2] = {
               static_cast<std::uint32_t>(packet->mCurBeat), static_cast<std::uint32_t>(bytes.size())
             };

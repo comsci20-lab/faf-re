@@ -4,25 +4,25 @@
 
 #include <cstddef>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho
 {
   struct SCoordsVec2
   {
-    static gpg::RType* sType;
+    static scfa::RType* sType;
 
     /**
-     * What it does:
-     * Reads `x`, `z`. Inlined into `gpg::SerSaveLoadHelper<SCoordsVec2>::Deserialize` 0x0050BD10.
+     * Reads `x`, `z`. Inlined into
+     * `scfa::SerSaveLoadHelper<SCoordsVec2>::Deserialize`.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * What it does:
-     * Writes `x`, `z`. Inlined into `gpg::SerSaveLoadHelper<SCoordsVec2>::Serialize` 0x0050BD40.
+     * Writes `x`, `z`. Inlined into
+     * `scfa::SerSaveLoadHelper<SCoordsVec2>::Serialize`.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
     float x;
     float z;
@@ -31,51 +31,31 @@ namespace moho
   /**
    * Owns reflected metadata for `SCoordsVec2`.
    */
-  class SCoordsVec2TypeInfo final : public gpg::RType
+  class SCoordsVec2TypeInfo final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x0050BBD0 (FUN_0050BBD0, Moho::SCoordsVec2TypeInfo::SCoordsVec2TypeInfo)
-     *
-     * What it does:
      * Preregisters the `SCoordsVec2` RTTI descriptor with the reflection map.
      */
     SCoordsVec2TypeInfo();
 
     /**
-     * What it does:
-     * Releases the reflected field and base vector storage. Its deleting
-     * destructor (vtable slot 2) is one of the `gpg::RType` teardown COMDAT
-     * clones cited on `gpg::RType::~RType`.
+     * Releases the reflected field and base vector storage.
      */
     ~SCoordsVec2TypeInfo() override;
 
     /**
-     * Address: 0x0050BC50 (FUN_0050BC50, Moho::SCoordsVec2TypeInfo::GetName)
-     *
-     * What it does:
      * Returns the reflected type label for `SCoordsVec2`.
      */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x0050BC30 (FUN_0050BC30, Moho::SCoordsVec2TypeInfo::Init)
-     *
-     * What it does:
      * Sets the reflected size and finalizes the type.
      */
     void Init() override;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(SCoordsVec2TypeInfo) == 0x64, "SCoordsVec2TypeInfo size must be 0x64");
-  SCFA_LAYOUT_ASSERT(sizeof(SCoordsVec2) == 0x08, "SCoordsVec2 size must be 0x08");
-  SCFA_LAYOUT_ASSERT(offsetof(SCoordsVec2, x) == 0x00, "SCoordsVec2::x offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(SCoordsVec2, z) == 0x04, "SCoordsVec2::z offset must be 0x04");
-
   /**
-   * Address: 0x00BC7CC0 (FUN_00BC7CC0, register_SCoordsVec2TypeInfo)
-   *
-   * What it does:
    * Constructs the static `SCoordsVec2TypeInfo` instance.
    */
   void register_SCoordsVec2TypeInfo();

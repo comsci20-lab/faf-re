@@ -8,8 +8,8 @@
  * The engine reaches a con-var's value in three hops - resolve the registered
  * console command by name, narrow it to a variable, then ask the `Sim` for that
  * variable's per-simulation instance - because the same variable object carries
- * a distinct value per running simulation. Every recovered call site does the
- * same walk, so it lives here rather than being open-coded per translation unit.
+ * a distinct value per running simulation. Every call site does the same walk,
+ * so it lives here rather than being open-coded per translation unit.
  */
 
 #include <string>
@@ -22,9 +22,8 @@
 namespace moho
 {
   /**
-   * Resolves one registered console command by name and narrows it to a
-   * variable. Returns null when the name is unknown or names a command that is
-   * not a variable.
+   * Resolves one registered console command by name and narrows it to a variable. Returns null when the name is unknown
+   * or names a command that is not a variable.
    */
   [[nodiscard]] inline CSimConVarBase* FindSimConVarByName(
     const char* const name
@@ -73,10 +72,8 @@ namespace moho
   }
 
   /**
-   * Reads one con-var's value for `sim` straight through its registered
-   * global, the way engine code does: `Sim::GetSimVar` creates the
-   * per-simulation instance on first use, so no hop can come up empty and no
-   * by-name registry search is involved.
+   * Reads one con-var's value for `sim` straight through its registered global, the way engine code does:
+   * `Sim::GetSimVar` creates the per-simulation instance on first use.
    */
   template <typename TValue>
   [[nodiscard]] TValue ReadSimConVar(

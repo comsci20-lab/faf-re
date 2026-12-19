@@ -4,12 +4,12 @@
 // WPR.21). moho/collision/CColPrimitiveBase.cpp is compiled whole for the
 // collision rows; its box SetTransform (VAxes3), CColPrimitiveBase::Collide
 // (the assert) and Vector4f.cpp's ToString (STR_Printf) reach TUs that pull in
-// reflection, the renderer's math and gpg's strings. No target calls those
+// reflection, the renderer's math and scfa's strings. No target calls those
 // paths: reaching one aborts. scfa_math_dump links the engine and does not use
 // this file.
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/math/MathReflection.h"
 
 #include <cstdio>
@@ -26,7 +26,7 @@ namespace
   }
 } // namespace
 
-namespace gpg
+namespace scfa
 {
   void HandleAssertFailure(
     const char*,
@@ -34,21 +34,21 @@ namespace gpg
     const char*
   )
   {
-    NoEngineDefinition("gpg::HandleAssertFailure");
+    NoEngineDefinition("scfa::HandleAssertFailure");
   }
   fa::string STR_Printf(
     const char*,
     ...
   )
   {
-    NoEngineDefinition("gpg::STR_Printf");
+    NoEngineDefinition("scfa::STR_Printf");
   }
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
   VAxes3::VAxes3(
-    const Wm3::Quaternionf&
+    const moho::math::Quaternionf&
   )
   {
     NoEngineDefinition("moho::VAxes3::VAxes3(quat) (MathReflection.cpp)");

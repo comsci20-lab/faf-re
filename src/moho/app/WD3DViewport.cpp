@@ -24,21 +24,16 @@ EVT_ERASE_BACKGROUND(
 END_EVENT_TABLE()
 
 /**
- * Address: 0x00430980 (FUN_00430980)
- * Mangled: ??0WD3DViewport@Moho@@QAE@PAVwxWindow@@VStrArg@gpg@@ABVwxPoint@@ABVwxSize@@@Z
- *
- * What it does:
- * Creates the native window over `parent` - the name is the title widened
- * from UTF-8 (gpg::STR_Utf8ToWide, 0x00938720) - and starts without a
- * background image. The binary passes wxDefaultPosition, not `position`.
+ * Creates the native window over `parent` - the name is the title widened from
+ * UTF-8 (scfa::STR_Utf8ToWide) - and starts without a background image.
  */
 moho::WD3DViewport::WD3DViewport(
   ShellWindow* const parent,
-  const gpg::StrArg title,
+  const scfa::StrArg title,
   const ShellPoint& position,
   const ShellSize& size
 )
-  : ShellWindow(parent, -1, kShellDefaultPosition, size, 0, gpg::STR_Utf8ToWide(title).c_str())
+  : ShellWindow(parent, -1, kShellDefaultPosition, size, 0, scfa::STR_Utf8ToWide(title).c_str())
   , mBackgroundImage(nullptr)
 {
   (void)position;
@@ -46,20 +41,13 @@ moho::WD3DViewport::WD3DViewport(
 }
 
 /**
- * Address: 0x0042BA90 (FUN_0042BA90)
- * Mangled: ??1WD3DViewport@Moho@@UAE@XZ
- *
- * What it does:
- * Deletes the background image, then ~wxWindow (0x0096BF40).
+ * Deletes the background image, then ~wxWindow.
  */
 moho::WD3DViewport::~WD3DViewport()
 {
   delete mBackgroundImage;
 }
 
-/**
- * Address: 0x0042BAF0 (FUN_0042BAF0)
- */
 void moho::WD3DViewport::D3DWindowOnDeviceInit(
   const bool createBatchers
 )
@@ -67,14 +55,8 @@ void moho::WD3DViewport::D3DWindowOnDeviceInit(
   (void)createBatchers;
 }
 
-/**
- * Address: 0x0042BB00 (FUN_0042BB00)
- */
 void moho::WD3DViewport::D3DWindowOnDeviceRender() {}
 
-/**
- * Address: 0x0042BB10 (FUN_0042BB10)
- */
 void moho::WD3DViewport::D3DWindowOnDeviceExit(
   const bool fullShutdown
 )
@@ -82,9 +64,6 @@ void moho::WD3DViewport::D3DWindowOnDeviceExit(
   (void)fullShutdown;
 }
 
-/**
- * Address: 0x0042BB20 (FUN_0042BB20)
- */
 void moho::WD3DViewport::RenderPreviewImage(
   const bool forceRegenerate
 )
@@ -92,27 +71,17 @@ void moho::WD3DViewport::RenderPreviewImage(
   (void)forceRegenerate;
 }
 
-/**
- * Address: 0x0042BB30 (FUN_0042BB30)
- */
 std::shared_ptr<moho::ID3DTextureSheet> moho::WD3DViewport::GetPreviewImage()
 {
   return {};
 }
 
-/**
- * Address: 0x0042BB50 (FUN_0042BB50)
- */
 moho::CD3DPrimBatcher* moho::WD3DViewport::GetPrimBatcher() const
 {
   return nullptr;
 }
 
 /**
- * Address: 0x00430A60 (FUN_00430A60)
- * Mangled: ?DrawBackgroundImage@WD3DViewport@Moho@@AAEXAAVwxDC@@@Z
- *
- * What it does:
  * SetBrush(wxBLACK_BRUSH), fill the DC's extent, SetBrush(wxNullBrush).
  */
 void moho::WD3DViewport::DrawBackgroundImage(
@@ -128,9 +97,6 @@ void moho::WD3DViewport::DrawBackgroundImage(
 }
 
 /**
- * Address: 0x00430B70 (FUN_00430B70)
- *
- * What it does:
  * Paints the background on WM_ERASEBKGND while there is no device, or while
  * the device asks for it; once it presents, erasing would only flicker.
  */
@@ -147,13 +113,8 @@ void moho::WD3DViewport::OnEraseBackground(
 }
 
 /**
- * Address: 0x00430AC0 (FUN_00430AC0)
- * Mangled: ?OnPaint@WD3DViewport@Moho@@QAEXAAVwxPaintEvent@@@Z
- *
- * What it does:
- * The wxPaintDC validates the update region whatever happens next; then the
- * device presents - the background image is no longer needed - or, without
- * one, the background is painted by hand.
+ * The wxPaintDC validates the update region whatever happens next; then the device presents - the background image is
+ * no longer needed - or, without one, the background is painted by hand.
  */
 void moho::WD3DViewport::OnPaint(
   ShellPaintEvent& event
@@ -163,7 +124,7 @@ void moho::WD3DViewport::OnPaint(
   ShellPaintDC dc(this);
 
   CD3DDevice* const device = D3D_GetDevice();
-  if (gpg::gal::Device::IsReady() && device != nullptr) {
+  if (scfa::gal::Device::IsReady() && device != nullptr) {
     ShellBitmap* const image = mBackgroundImage;
     mBackgroundImage = nullptr;
     delete image;
@@ -185,12 +146,8 @@ void moho::WD3DViewport::PaintWithoutMessage()
 namespace
 {
   /**
-   * Address: 0x00430B90 (FUN_00430B90, WD3DViewport::MSWWindowProc), its WM_SETCURSOR half.
-   *
-   * The window system asks for the cursor over the client area (WindowSdlWindows.cpp passes
-   * WM_SETCURSOR with HTCLIENT here): with d3d_WindowsCursor the device shows its own cursor once
-   * its pixels are ready; otherwise the system cursor is cleared first, for Direct3D 9's
-   * hardware cursor.
+   * The window system asks for the cursor over the client area (WindowSdlWindows.cpp passes WM_SETCURSOR with HTCLIENT
+   * here): with d3d_WindowsCursor the device shows its own cursor once its pixels are ready.
    */
   bool ViewportCursorRequest(
     platform::window::Handle const window
@@ -257,9 +214,8 @@ namespace
     }
   }
 
-  // The game window's events: the main frame's, or its native child's, the viewport on Windows,
-  // where the window system names the child for the mouse over it (and, since the frame hands
-  // it on, for the wheel).
+  // The game window's events: the main frame's, or its native child's, the viewport on Windows, where the window system
+  // names the child for the mouse over it (and, since the frame hands it on, for the wheel).
   [[nodiscard]] bool IsGameWindowEvent(
     const platform::window::Event& event
   )
@@ -279,7 +235,7 @@ namespace
   }
 
   /**
-   * The rest of WD3DViewport::MSWWindowProc (0x00430B90): what the game window's events meet
+   * The rest of WD3DViewport::MSWWindowProc: what the game window's events meet
    * before the UI does.
    */
   bool ViewportEventFilter(
@@ -291,9 +247,10 @@ namespace
       return false;
     }
 
-    // Engine addition (issue #322): Ctrl+Shift+F11 flips the network panel, here so it works
-    // in the lobby, in a game and in fullscreen without the Lua key map. F11 alone is FAF's
-    // connectivity screen. Only the first press of a held key counts.
+    // Added in our engine implementation (issue #322): Ctrl+Shift+F11 flips the network
+    // panel, here so it works in the lobby, in a game and in fullscreen without the Lua key
+    // map. F11 alone is FAF's connectivity screen. Only the first press of a held key
+    // counts.
     if (
       event.type == EventType::KeyDown && event.virtualKey == VK_F11 && !event.repeat &&
       (event.modifiers & platform::window::kModifierControl) != 0 &&
@@ -303,8 +260,9 @@ namespace
       return true;
     }
 
-    // Engine addition (issue #566): Alt+Enter goes between a window and full screen, as in most games; on every
-    // renderer and system, so a player who chose Windowed can always get back. The first press of a held key.
+    // Added in our engine implementation (issue #566): Alt+Enter goes between a window and full screen, as in
+    // most games; on every renderer and system, so a player who chose Windowed can always get back. The first
+    // press of a held key.
     if (
       event.type == EventType::KeyDown && event.virtualKey == VK_RETURN && !event.repeat &&
       (event.modifiers & platform::window::kModifierAlt) != 0 &&
@@ -314,11 +272,9 @@ namespace
       return true;
     }
 
-    // Engine addition (issue #322): presses on the open network panel go to the panel, with
-    // the release that ends them; the game never sees them. Moves still reach the game.
-    if (event.type == EventType::FocusLost || event.type == EventType::MouseLeave) {
-      moho::NETPANEL_CancelMouse();
-    }
+    // Added in our engine implementation (issue #322): presses on the open network panel go
+    // to the panel, with the release that ends them; the game never sees them. Moves still
+    // reach the game.
     if (const unsigned message = MouseMessageOf(event); message != 0) {
       int clientWidth = 0;
       int clientHeight = 0;
@@ -332,10 +288,6 @@ namespace
   }
 } // namespace
 
-/**
- * Engine addition (issue #407): the viewport's share of the retail window procedure goes to the
- * window system's cursor request and event filter (platform/Window.h), on every platform.
- */
 void moho::WD3DViewport::InstallWindowHooks()
 {
   platform::window::SetCursorRequestHandler(&ViewportCursorRequest);

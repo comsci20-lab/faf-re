@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The Vulkan pipeline cache file (gpg/gal/backends/vulkan/PipelineCacheVulkan.h): a saved cache is handed to the
+// The Vulkan pipeline cache file (scfa/gal/backends/vulkan/PipelineCacheVulkan.h): a saved cache is handed to the
 // driver only when its header names this device and driver, and temporary files a process left mid-write are removed
 // once they are old, never while another process may still be writing them.
 
@@ -14,8 +14,8 @@
 #include <string>
 #include <vector>
 
-#include "gpg/gal/PipelineDiskCache.h"
-#include "gpg/gal/backends/vulkan/PipelineCacheVulkan.h"
+#include "scfa/gal/PipelineDiskCache.h"
+#include "scfa/gal/backends/vulkan/PipelineCacheVulkan.h"
 
 namespace
 {
@@ -27,7 +27,7 @@ namespace
       mFolder = std::filesystem::temp_directory_path() /
         ("scfa_vulkan_cache_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
       std::filesystem::create_directories(mFolder);
-      gpg::gal::gPipelineDiskCache = true;
+      scfa::gal::gPipelineDiskCache = true;
       mProperties.vendorID = 0x10DEU;
       mProperties.deviceID = 0x1E02U;
       for (std::uint32_t index = 0U; index < VK_UUID_SIZE; ++index) {
@@ -75,7 +75,7 @@ TEST_F(
 )
 {
   WriteCache(mProperties, 100U);
-  gpg::gal::vulkan::PipelineCacheFile cache;
+  scfa::gal::vulkan::PipelineCacheFile cache;
   EXPECT_EQ(cache.Open(mProperties, Directory()).size(), sizeof(VkPipelineCacheHeaderVersionOne) + 100U);
 }
 
@@ -87,7 +87,7 @@ TEST_F(
   VkPhysicalDeviceProperties other = mProperties;
   other.deviceID += 1U;
   WriteCache(other, 100U);
-  gpg::gal::vulkan::PipelineCacheFile cache;
+  scfa::gal::vulkan::PipelineCacheFile cache;
   EXPECT_TRUE(cache.Open(mProperties, Directory()).empty());
 
   other = mProperties;
@@ -101,7 +101,7 @@ TEST_F(
   ADamagedOrMissingFileGivesNothing
 )
 {
-  gpg::gal::vulkan::PipelineCacheFile cache;
+  scfa::gal::vulkan::PipelineCacheFile cache;
   EXPECT_TRUE(cache.Open(mProperties, Directory()).empty()); // no file yet
   {
     std::ofstream file(mFolder / "pipelines-vulkan.bin", std::ios::binary);
@@ -125,7 +125,7 @@ TEST_F(
   std::filesystem::last_write_time(old, hourAgo);
   std::filesystem::last_write_time(other, hourAgo);
 
-  gpg::gal::vulkan::PipelineCacheFile cache;
+  scfa::gal::vulkan::PipelineCacheFile cache;
   (void)cache.Open(mProperties, Directory());
 
   EXPECT_FALSE(std::filesystem::exists(old));
@@ -139,8 +139,8 @@ TEST_F(
 )
 {
   WriteCache(mProperties, 100U);
-  gpg::gal::gPipelineDiskCache = false;
-  gpg::gal::vulkan::PipelineCacheFile cache;
+  scfa::gal::gPipelineDiskCache = false;
+  scfa::gal::vulkan::PipelineCacheFile cache;
   EXPECT_TRUE(cache.Open(mProperties, Directory()).empty());
-  gpg::gal::gPipelineDiskCache = true;
+  scfa::gal::gPipelineDiskCache = true;
 }

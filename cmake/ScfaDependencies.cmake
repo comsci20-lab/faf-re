@@ -3,7 +3,7 @@
 # Runs at configure time (the top-level CMakeLists.txt includes it) and on its own:
 #   cmake -P cmake/ScfaDependencies.cmake
 #
-#   * Git submodules (WildMagic3p8, zlib-1.2.3, FX11, vulkan, ffmpeg): initialised when
+#   * Git submodules (zlib-1.2.3, FX11, vulkan, ffmpeg): initialised when
 #     missing and moved when their pin changes, always with core.autocrlf=false.
 #     Git for Windows turns autocrlf on system-wide, and converted line endings
 #     break the CR-exact patches.
@@ -20,8 +20,8 @@
 #     extracted from Microsoft's installer (see scfa_dependency_dxsdk).
 #
 # SCFA_DEPENDENCIES_ONLY, a list of names (dxsdk for the DirectX SDK), limits a run to those;
-# the Linux build (cmake/ScfaPosix.cmake) needs three:
-#   cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
+# the Linux build (cmake/ScfaPosix.cmake) names its own list. For example:
+#   cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3;monocypher" -P cmake/ScfaDependencies.cmake
 #
 # FFmpeg (dependencies/ffmpeg, Draiget/ffmpeg-mirror) is the unmodified 7.1.3 source
 # with a faf/ CMake build; src/CMakeLists.txt compiles it into static libraries
@@ -77,10 +77,30 @@ function(_scfa_patch_stamp_text out)
 endfunction()
 
 # Re-creates a tree from its baseline: a fresh extraction for a download, a
-# hard reset and clean for a submodule.
+# hard reset and clean for a submodule. What a submodule holds besides its
+# patch stamp (edits and new files, its patches' changes among them) goes into
+# its own stash first, so a reset never deletes anyone's work (issue #644);
+# configure stops if it can't be kept.
 function(_scfa_rebaseline name kind)
   set(_dir "${SCFA_DEPENDENCIES_DIR}/${name}")
   if(kind STREQUAL "submodule")
+    _scfa_git("${_dir}" _rc status --porcelain --untracked-files=all)
+    if(NOT _rc EQUAL 0)
+      message(FATAL_ERROR "Dependencies: could not read the state of dependencies/${name}, so it is left as it is:\n"
+                          "${_scfa_git_output}")
+    endif()
+    string(REGEX REPLACE "\\?\\? \\.(scfa|faf)-patches\n?" "" _changes "${_scfa_git_output}")
+    string(STRIP "${_changes}" _changes)
+    if(NOT _changes STREQUAL "")
+      _scfa_git("${_dir}" _rc stash push --include-untracked -q
+                -m "scfa-re configure: dependencies/${name} as it was before configure reset it")
+      if(NOT _rc EQUAL 0)
+        message(FATAL_ERROR "Dependencies: dependencies/${name} has changes a reset would delete, and they could not "
+                            "be kept in its stash:\n${_scfa_git_output}\nCommit or stash them, then configure again.")
+      endif()
+      message(WARNING "Dependencies: dependencies/${name} held changes of its own or of its patches; they are in its "
+                      "stash before the reset (git -C dependencies/${name} stash show -p --include-untracked)")
+    endif()
     _scfa_git("${_dir}" _rc reset --hard -q)
     _scfa_git("${_dir}" _rc2 clean -fdxq)
     if(_rc OR _rc2)
@@ -239,6 +259,18 @@ set(_scfa_download_zstd
     "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz"
     "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
     "zstd-1.5.7")
+# libarchive 3.8.11 (BSD-2-Clause): reads the zip, rar, 7z or tar a player imports Forged Alliance's files from on
+# Android (src/update/FaArchiveAndroid.cpp). The release archive; cmake/deps/libarchive builds its readers.
+set(_scfa_download_libarchive
+    "https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.gz"
+    "900fe9fc7237c2b04f090f3c3648de8fe597525771f5035016537ce2d667d12b"
+    "libarchive-3.8.11")
+# XZ Utils 5.8.5 (liblzma 0BSD): the LZMA decoders libarchive reads 7z archives with, on Android. The release archive;
+# cmake/deps/xz builds liblzma's decoders.
+set(_scfa_download_xz
+    "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz"
+    "7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789"
+    "xz-5.8.5")
 
 # FreeType 2.15.0 (FTL): reads font outlines for MSDF text (moho/render/font, issue #306). The
 # release archive, checksum from the release announcement; cmake/deps/freetype builds it as a
@@ -259,6 +291,21 @@ set(_scfa_download_msdfgen
     "93cd1ad8918c1a78c5c96e82d4f4c77f0eb86c2e7e8579a0967e54196c4b7167"
     "msdfgen-1.13"
     "msdfgen-1.13.tar.gz")
+# lunasvg 3.5.0 with the plutovg 1.3.1 it carries (both MIT): draws the interface's vector panels
+# (moho/ui/UiArt.cpp, ScfaUi_Svg). The tag's source archive; cmake/deps/lunasvg builds one static library.
+set(_scfa_download_lunasvg
+    "https://github.com/sammycage/lunasvg/archive/refs/tags/v3.5.0.tar.gz"
+    "1abf1472ee6c4d19797916e8cc3c2e4b628e0d81178ffac60bdb0d457e32c690"
+    "lunasvg-3.5.0"
+    "lunasvg-3.5.0.tar.gz")
+# Exo 2 by Natanael Gama (SIL Open Font License 1.1, OFL.txt in the tree): the design's face for the interface's
+# labels and titles, packed into scfa-ui.nx2 (tools/ui-textures/build.py --font). The repository at 182060cd, whose
+# fonts/ttf holds the static weights.
+set(_scfa_download_exo2
+    "https://github.com/NDISCOVER/Exo-2.0/archive/182060cd38adf3cde0d22add3f8009d30bd48cde.tar.gz"
+    "d0204b85ea9d93f2cc382b79c9074dfe2d45091e74d893b3d8053a23dd2f63a5"
+    "Exo-2.0-182060cd38adf3cde0d22add3f8009d30bd48cde"
+    "exo2-182060cd.tar.gz")
 # GoogleTest 1.15.2 (BSD-3-Clause): the tests' framework (tests/README.md). The tag's source
 # archive; cmake/deps/googletest builds gtest and gtest_main without gmock.
 set(_scfa_download_googletest
@@ -268,7 +315,7 @@ set(_scfa_download_googletest
     "googletest-1.15.2.tar.gz")
 
 # DirectXTex may2026 (MIT): decodes textures when d3dx11_43.dll is missing
-# (gpg/gal/backends/common/ImageCodecDirectXTex.cpp, issue #318). The tag's source archive;
+# (scfa/gal/backends/common/ImageCodecDirectXTex.cpp, issue #318). The tag's source archive;
 # cmake/deps/directxtex builds its CPU code.
 set(_scfa_download_DirectXTex
     "https://github.com/microsoft/DirectXTex/archive/refs/tags/may2026.tar.gz"
@@ -319,7 +366,7 @@ set(_scfa_download_DirectXMath
     "DirectXMath-jun2026"
     "DirectXMath-jun2026.tar.gz")
 # stb at 003501f6 (public domain or MIT): stb_image and stb_image_write read and write the PNG, BMP
-# and JPG files WIC handles on Windows, for the Linux client (gpg/gal/backends/common/
+# and JPG files WIC handles on Windows, for the Linux client (scfa/gal/backends/common/
 # ImageCodecDirectXTex.cpp). stb has no releases; a commit's archive. Linux only.
 set(_scfa_download_stb
     "https://github.com/nothings/stb/archive/003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5.tar.gz"
@@ -337,7 +384,7 @@ set(_scfa_download_imgui
 
 # MoltenVK 1.4.2 (Apache-2.0): Vulkan over Metal for the macOS client (issue #263), the release's
 # prebuilt macOS dylib (MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib), copied next to
-# scfa_client and loaded directly, with no Vulkan loader (gpg/gal/backends/vulkan/VulkanLoader.cpp).
+# scfa_client and loaded directly, with no Vulkan loader (scfa/gal/backends/vulkan/VulkanLoader.cpp).
 # macOS only.
 set(_scfa_download_MoltenVK
     "https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar"
@@ -532,7 +579,6 @@ endfunction()
 
 # --- The dependencies -------------------------------------------------------------------
 scfa_dependency_dxsdk()
-scfa_dependency_submodule(WildMagic3p8)
 scfa_dependency_submodule(zlib-1.2.3)
 scfa_dependency_submodule(FX11)
 scfa_dependency_submodule(vulkan)
@@ -560,6 +606,9 @@ if(SCFA_DEPENDENCIES_ONLY)
   scfa_dependency_download(dxc-spirv-headers)
   scfa_dependency_download(dxc-spirv-tools)
   scfa_dependency_download(dxc-directx-headers)
+  # Android only.
+  scfa_dependency_download(libarchive)
+  scfa_dependency_download(xz)
 endif()
 if(NOT SCFA_FREETYPE_DIR AND NOT DEFINED ENV{SCFA_FREETYPE_DIR})
   scfa_dependency_download(freetype)
@@ -567,6 +616,8 @@ endif()
 if(NOT SCFA_MSDFGEN_DIR AND NOT DEFINED ENV{SCFA_MSDFGEN_DIR})
   scfa_dependency_download(msdfgen)
 endif()
+scfa_dependency_download(lunasvg)
+scfa_dependency_download(exo2)
 if(NOT SCFA_ZSTD_DIR)
   scfa_dependency_download(zstd)
 endif()
@@ -574,19 +625,20 @@ if(NOT DEFINED ENV{SCFA_GTEST_DIR} AND NOT (SCFA_GTEST_DIR AND EXISTS "${SCFA_GT
   scfa_dependency_download(googletest)
 endif()
 
-scfa_dependency_patches(WildMagic3p8 submodule
-  wildmagic3p8_scfa_required.patch
-  wildmagic3p8_scfa_apple_endian.patch)
 scfa_dependency_patches(zlib-1.2.3 submodule
   zlib_1_2_3_scfa_required.patch)
 scfa_dependency_patches(libjuice download
   libjuice_1_7_6_scfa_turn_release.patch
   libjuice_1_7_6_scfa_consent_requests.patch
-  libjuice_1_7_6_scfa_prefer_direct.patch)
+  libjuice_1_7_6_scfa_prefer_direct.patch
+  libjuice_1_7_6_scfa_skip_private_relay_pairs.patch)
 scfa_dependency_patches(libdatachannel download
   libdatachannel_0_24_6_scfa_algorithm_include.patch)
 scfa_dependency_patches(SDL3 download
-  sdl3_3_4_18_scfa_clipboard_window.patch)
+  sdl3_3_4_18_scfa_clipboard_window.patch
+  sdl3_3_4_18_scfa_android_background.patch)
+scfa_dependency_patches(lunasvg download
+  lunasvg_3_5_0_scfa_blur.patch)
 if(NOT SCFA_FREETYPE_DIR AND NOT DEFINED ENV{SCFA_FREETYPE_DIR})
   scfa_dependency_patches(freetype download
     freetype_2_15_0_scfa_oom.patch)

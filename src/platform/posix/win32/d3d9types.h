@@ -2,10 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #255): the two Direct3D 9 structures the render interface keeps as
-// parameter types on Linux, which has no Windows SDK and no D3D9 backend. gpg::gal::Device takes a
-// D3DVIEWPORT9 (SetViewport/GetViewport, as the original's interface did) and the texture sheets
-// hand out a D3DLOCKED_RECT. Fields have their Windows types and order (d3d9types.h).
+// Added in our engine implementation (issue #255): the two Direct3D 9 structures the render
+// interface keeps as parameter types on Linux, which has no Windows SDK and no D3D9 backend.
+// scfa::gal::Device takes a D3DVIEWPORT9 (SetViewport/GetViewport, as the original's interface did)
+// and the texture sheets hand out a D3DLOCKED_RECT. Fields have their Windows types and order
+// (d3d9types.h).
 
 #if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/d3d9types.h is for builds without the Windows SDK"

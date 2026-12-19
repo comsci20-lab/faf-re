@@ -10,63 +10,39 @@
 
 #include "moho/entity/Entity.h"
 #include "moho/sim/Sim.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   bool gEImpactTypeTypeInfoPreregistered = false;
 
   /**
-   * Address: 0x00BC7A90 (FUN_00BC7A90, dynamic initializer for the global
-   * `PrimitiveSerHelper<EImpactType,int>` singleton)
-   *
-   * What it does:
-   * Default-constructs the `gpg::SerHelperBase` base and binds the
+   * Default-constructs the `scfa::SerHelperBase` base and binds the
    * load/save callback fields (vtable slot 0 `Init()` dispatched later by
-   * `gpg::SerHelperBase::InitNewHelpers`). The previous raw-struct stand-in
+   * `scfa::SerHelperBase::InitNewHelpers`). The previous raw-struct stand-in
    * for this helper required an explicit
    * `register_EImpactTypePrimitiveSerializer()` call from a bootstrap
    * struct to run its equivalent logic; the real binary never does that --
    * the global's own dynamic initializer is the entire registration.
    *
-   * Demangled: gpg::PrimitiveSerHelper<enum Moho::EImpactType,int>
-   * VFTABLE: never constructed prior to this recovery -- see the ctor
-   * Doxygen block on `gpg::PrimitiveSerHelper` in Reflection.h.
+   * Doxygen block on `scfa::PrimitiveSerHelper` in Reflection.h.
    *
-   * Real ctor confirmed via the callgraph index's `vtable_writers` table
-   * (`class_name='?$PrimitiveSerHelper@W4EImpactType@Moho@@H@gpg'`):
-   * `FUN_00BC7A90` (real, `__xc_a`-reachable) vs. a dead zero-xref duplicate
-   * at 0x0050A6A0 (compiler/linker artifact, no source line -- see the
-   * class-level Doxygen block on `gpg::PrimitiveSerHelper` in Reflection.h).
-   *
-   * The previous raw-struct recovery of this instantiation also modeled a
-   * "secondary" startup thunk at 0x0050A9D0 as if it were a duplicate
-   * emission of this same ctor. It is not: per `vtable_writers`, 0x0050A9D0
-   * is the (itself dead, zero-xref) ctor of the unrelated template
-   * instantiation `gpg::SerSaveLoadHelper<Moho::EImpactType>`
-   * (`class_name='?$SerSaveLoadHelper@W4EImpactType@Moho@@@gpg'`), the same
-   * distinct ~50-instantiation template family flagged on `EAlliance`'s
-   * conversion, out of scope here.
+   * It is not: per `vtable_writers`, the same distinct ~50-instantiation
+   * template family flagged on `EAlliance`'s conversion, out of scope here.
    */
-  gpg::PrimitiveSerHelper<moho::EImpactType, int> gEImpactTypePrimitiveSerializer;
+  scfa::PrimitiveSerHelper<moho::EImpactType, int> gEImpactTypePrimitiveSerializer;
 
-  /**
-   * Address: 0x00BF1F50 (FUN_00BF1F50, atexit destructor of the EImpactTypeTypeInfo object)
-   */
   [[nodiscard]] moho::EImpactTypeTypeInfo* AcquireEImpactTypeTypeInfo()
   {
     static moho::EImpactTypeTypeInfo sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00509ED0 (FUN_00509ED0, preregister_EImpactTypeTypeInfo)
-   */
-  [[nodiscard]] gpg::REnumType* ConstructEImpactTypeTypeInfoInternal()
+  [[nodiscard]] scfa::REnumType* ConstructEImpactTypeTypeInfoInternal()
   {
     auto* const typeInfo = AcquireEImpactTypeTypeInfo();
     if (!gEImpactTypeTypeInfoPreregistered) {
-      gpg::PreRegisterRType(typeid(moho::EImpactType), typeInfo);
+      scfa::PreRegisterRType(typeid(moho::EImpactType), typeInfo);
       gEImpactTypeTypeInfoPreregistered = true;
     }
 
@@ -76,13 +52,10 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0067B240 (FUN_0067B240, Moho::ENT_GetImpactType)
-   */
   EImpactType ENT_GetImpactType(
     Sim* const sim,
     Entity* const entity,
-    const Wm3::Vector3f& hitPosition
+    const moho::math::Vector3f& hitPosition
   )
   {
     static constexpr std::uint32_t kShieldEntityMask = 0xF0000000u;
@@ -90,7 +63,7 @@ namespace moho
 
     const STIMap* const mapData = sim->mMapData;
     const float waterElevation =
-      mapData->GetWaterElevationAt(hitPosition.x, hitPosition.z); // engine addition: per position
+      mapData->GetWaterElevationAt(hitPosition.x, hitPosition.z); // Added in our engine implementation: per position
 
     if (waterElevation > hitPosition.y) {
       if (entity == nullptr) {
@@ -135,9 +108,6 @@ namespace moho
     return IMPACT_Air;
   }
 
-  /**
-   * Address: 0x0067B320 (FUN_0067B320, Moho::ENT_GetImpactTypeString)
-   */
   const char* ENT_GetImpactTypeString(
     const EImpactType impactType
   )
@@ -170,48 +140,21 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00509F60 (FUN_00509F60, Moho::EImpactTypeTypeInfo::dtr, scalar
-   * deleting destructor -- calls `gpg::REnumType::~REnumType()` then
-   * conditionally `operator delete`s `this`)
-   * Also emitted at: 0x00509F80 (FUN_00509F80, complete-object destructor --
-   * `EImpactTypeTypeInfo` adds no members of its own beyond `REnumType`, so
-   * this non-deleting variant is a bare 5-byte `jmp gpg::REnumType::~REnumType`
-   * tail-call, not a distinct body. It has zero callsite evidence anywhere
-   * in the binary (no code caller, no data/vtable xref, unreachable per the
-   * enriched callgraph index): the one plausible caller, the atexit
-   * destructor of the `EImpactTypeTypeInfo` object (0x00BF1F50), was
-   * independently verified to itself `jmp` directly into
-   * `gpg::REnumType::~REnumType`
-   * (`mov ecx, offset <object>; jmp ??1REnumType@gpg@@QAE@@Z`),
-   * bypassing this address entirely. Compiler-emitted glue for the
-   * `= default` destructor below, corresponding to no source line of its
-   * own -- RULE ONE.
-   */
   EImpactTypeTypeInfo::~EImpactTypeTypeInfo() = default;
 
-  /**
-   * Address: 0x00509F50 (FUN_00509F50, Moho::EImpactTypeTypeInfo::GetName)
-   */
   const char* EImpactTypeTypeInfo::GetName() const
   {
     return "EImpactType";
   }
 
-  /**
-   * Address: 0x00509F30 (FUN_00509F30, Moho::EImpactTypeTypeInfo::Init)
-   */
   void EImpactTypeTypeInfo::Init()
   {
     size_ = sizeof(EImpactType);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddEnums();
     Finish();
   }
 
-  /**
-   * Address: 0x00509F90 (FUN_00509F90, Moho::EImpactTypeTypeInfo::AddEnums)
-   */
   void EImpactTypeTypeInfo::AddEnums()
   {
     mPrefix = "IMPACT_";
@@ -229,9 +172,6 @@ namespace moho
     AddEnum(StripPrefix("IMPACT_UnitUnderwater"), std::to_underlying(IMPACT_UnitUnderwater));
   }
 
-  /**
-   * Address: 0x00BC7A70 (FUN_00BC7A70, register_EImpactTypeTypeInfo)
-   */
   void register_EImpactTypeTypeInfo()
   {
     (void)ConstructEImpactTypeTypeInfoInternal();
@@ -252,13 +192,13 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_EImpactTypeTypeInfo_c2a1f9,
   moho::register_EImpactTypeTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   ConstructEImpactTypeTypeInfoInternal_c2a1f9,
   ConstructEImpactTypeTypeInfoInternal
 )

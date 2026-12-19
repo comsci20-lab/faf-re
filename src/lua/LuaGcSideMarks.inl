@@ -3,9 +3,9 @@
 // Part of LuaObject.cpp, included at the end of LuaObjectLoadGc.inl: `lua_GcSideMarks`.
 
 /**
- * Engine addition (`lua_GcSideMarks`, x64): a serial sim collection keeps its mark bits in a bitmap
- * beside the heap, one bit per 16 bytes of the Lua range (LuaArena.h), instead of bit 0 of each
- * object's `marked` byte.
+ * Added in our engine implementation (`lua_GcSideMarks`, x64): a serial sim collection keeps its
+ * mark bits in a bitmap beside the heap, one bit per 16 bytes of the Lua range (LuaArena.h), instead
+ * of bit 0 of each object's `marked` byte.
  *
  * What the shipped collector computes stays the same: the same objects are marked, through the same
  * traversal (the same gray order, weak lists, stack trims and removed-key nodes), the same objects
@@ -213,14 +213,14 @@ namespace side_marks
   }
 
   /**
-   * Engine addition (`lua_GcLeafSkip`, with lua_GcCleanLists): tables whose traversal does nothing
-   * but test their metatable's mark. A table nobody wrote since its last traversal, whose list was
-   * empty (no collectable slot, no removed key) and whose metatable is the one most such tables share
-   * (the vector metatable in a game), gets a bit in this bitmap beside the heap. When a list replay
-   * reaches such a child for the first time and that metatable is already marked, the child's own
-   * traversal would only find the metatable marked: so its bit is set and it is not grayed at all,
-   * which spares reading it. The gray order is the same as without the skip, as the skipped
-   * traversal pushes nothing.
+   * Added in our engine implementation (`lua_GcLeafSkip`, with lua_GcCleanLists): tables whose
+   * traversal does nothing but test their metatable's mark. A table nobody wrote since its last
+   * traversal, whose list was empty (no collectable slot, no removed key) and whose metatable is the
+   * one most such tables share (the vector metatable in a game), gets a bit in this bitmap beside the
+   * heap. When a list replay reaches such a child for the first time and that metatable is already
+   * marked, the child's own traversal would only find the metatable marked: so its bit is set and it
+   * is not grayed at all, which spares reading it. The gray order is the same as without the skip, as
+   * the skipped traversal pushes nothing.
    *
    * A table's first store after a collection clears its bit (LuaTableFirstWrite), a side-marks sweep
    * clears the bit of every table it frees, and anything else that frees tables (a sweep without the
@@ -410,9 +410,9 @@ namespace side_marks
   } // namespace leaf
 
   /**
-   * Engine addition (`lua_GcCleanLists`, with the side marks): what a table's traversal does with its
-   * slots, kept as a list beside the heap, so that a table nobody wrote since its last traversal is
-   * traversed from the list instead of from its array and hash nodes.
+   * Added in our engine implementation (`lua_GcCleanLists`, with the side marks): what a table's
+   * traversal does with its slots, kept as a list beside the heap, so that a table nobody wrote since
+   * its last traversal is traversed from the list instead of from its array and hash nodes.
    *
    * The list holds, in the order the slot walk performs them, every operation of that walk: mark a
    * string, mark (and maybe gray) another object, note a node whose key was removed. Replaying it
@@ -466,6 +466,7 @@ namespace side_marks
     inline bool sActive = false; // this collection replays and records (sim thread, with the side marks)
     inline bool sCheck = false;
     inline bool sPrefetchGray = true; // lua_GcCleanListsPrefetch, read at Begin
+    inline bool sLookAhead = false;   // lua_GcReplayLookAhead, read at Begin
     inline lu_byte sGeneration = 0; // of sCurrent; 0: no buffer yet
     inline lu_byte sNextGeneration = 0;
     using Buffer = std::vector<std::uint32_t, lua::LargeBufferAllocator<std::uint32_t>>;
@@ -564,7 +565,7 @@ namespace side_marks
       }
       ++sCounts.mismatches;
       if (++sReported <= 100) {
-        gpg::Warnf(
+        scfa::Warnf(
           "[GCLISTS] collection %ld: table %p skipped as a leaf but written %d, metatable %s, %zu operations",
           sCollection,
           static_cast<void*>(h),
@@ -638,11 +639,8 @@ namespace side_marks
     }
 
     /**
-     * Engine addition (`lua_GcReplayKernel`): `Run` for one entry with the bitmap in locals and the mark
-     * tested and set here, so the common entries (strings, tables, closures, threads) cost no call, no
-     * jump table and no reload of the bitmap's fields. Removed keys, userdata and anything outside the
-     * bitmap go to `Run`, which then does exactly what it does for them. The same marks and the same
-     * gray pushes in the same order as `Run`.
+     * Added in our engine implementation (`lua_GcReplayKernel`): `Run` for one entry with the bitmap in locals and the
+     * mark tested and set here, so the common entries (strings, tables, closures, threads) cost no call.
      */
     [[gnu::always_inline]] inline void RunFast(
       GCState* const st,
@@ -703,6 +701,7 @@ namespace side_marks
       }
       sCheck = moho::lua_GcCleanListsCheck;
       sPrefetchGray = moho::lua_GcCleanListsPrefetch;
+      sLookAhead = moho::lua_GcReplayLookAhead;
       sCompacting = sGeneration == 0u || sCurrent.size() > 2u * sLiveLast + 65536u;
       if (sCompacting) {
         sNextGeneration = static_cast<lu_byte>(sGeneration % 127u + 1u);
@@ -748,11 +747,11 @@ namespace side_marks
             byCount[index].second == sDefaultMetatable ? "(default)" : ""
           );
         }
-        gpg::Logf("%s (of %zu metatables)", line, byCount.size());
+        scfa::Logf("%s (of %zu metatables)", line, byCount.size());
       }
       sLeafMetatables.clear();
       if (lua::GcTimer::Current() != nullptr) { // SCFA_LUAGC_TIMING: what the replay did this collection
-        gpg::Logf(
+        scfa::Logf(
           "[LUAGC-L] replayed=%llu recorded=%llu empty=%llu entries=%llu leafskipped=%llu kernel=%d",
           static_cast<unsigned long long>(sCounts.replayed),
           static_cast<unsigned long long>(sCounts.recorded),
@@ -763,7 +762,7 @@ namespace side_marks
         );
       }
       if (sCheck && (sCounts.mismatches != 0u || sCollection % 25 == 1)) {
-        gpg::Logf(
+        scfa::Logf(
           "[GCLISTS] collection %ld: replayed %llu, recorded %llu, empty %llu, entries %llu, mismatches %llu, "
           "changed unmarked %llu, leaf skipped %llu",
           sCollection,
@@ -836,7 +835,7 @@ namespace side_marks
       if (clean && found != sContent.end() && found->second != hash) {
         ++sContentChanged;
         if (++sReported <= 100) {
-          gpg::Warnf(
+          scfa::Warnf(
             "[GCLISTS] collection %ld: table %p (array %d, nodes %d) changed without LuaTableWritten",
             sCollection,
             static_cast<const void*>(h),
@@ -870,7 +869,7 @@ namespace side_marks
       }
       ++sCounts.mismatches;
       if (++sReported <= 100) {
-        gpg::Warnf(
+        scfa::Warnf(
           "[GCLISTS] collection %ld: table %p written without LuaTableWritten: list %zu operations, slots %zu",
           sCollection,
           static_cast<void*>(h),
@@ -917,36 +916,73 @@ namespace side_marks
           std::uint32_t kept = 0;
           constexpr std::uint32_t kAhead = 8u;
           const bool kernel = moho::lua_GcReplayKernel;
+          // Read once per table: the loop's stores (mark words, gray links, entries) may alias these globals,
+          // so the compiler reloaded them for every entry.
+          const bool compacting = sCompacting;
+          const bool prefetchGray = sPrefetchGray;
           const Marks marks = CurrentMarks();
-          for (std::uint32_t index = 0; index < count; ++index) {
-            if (index + kAhead < count) {
-              // The bit of the entry kAhead further on, and, for a child this replay will gray, its
-              // header (the gray link is stored there and the pop reads it soon after).
-              const std::uint32_t ahead = entries[index + kAhead];
-              const std::uint32_t kind = ahead & 7u;
-              if (kind != kRemoved) {
-                const auto* const object = static_cast<const GCObject*>(lua::PointerFromBits(ahead & ~7u));
-                PrefetchBit(object);
-                if (sPrefetchGray && kind >= kTable && kind <= kThread && !MarkedInRange(object)) {
-                  __builtin_prefetch(object, 1);
-                }
+          const auto lookAhead = [&marks, prefetchGray](const std::uint32_t ahead) {
+            // The bit of the entry kAhead further on, and, for a child this replay will gray, its
+            // header (the gray link is stored there and the pop reads it soon after).
+            const std::uint32_t kind = ahead & 7u;
+            if (kind == kRemoved) {
+              return;
+            }
+            const std::uint32_t bits = ahead & ~7u;
+            if (bits == 0u) {
+              return;
+            }
+            const std::uintptr_t address = marks.bias + bits;
+            const std::size_t bit = (address - marks.base) >> 4;
+            const bool grayKind = prefetchGray && kind >= kTable && kind <= kThread;
+            if (bit < marks.count) {
+              const std::uint64_t* const word = &marks.words[bit >> 6];
+              __builtin_prefetch(word);
+              if (grayKind && (*word & (std::uint64_t{1} << (bit & 63u))) == 0u) {
+                __builtin_prefetch(reinterpret_cast<const void*>(address), 1);
               }
+            } else if (grayKind) {
+              __builtin_prefetch(reinterpret_cast<const void*>(address), 1);
             }
-            const std::uint32_t entry = entries[index];
-            if ((entry & 7u) == kRemoved && !StillRemoved(entry)) {
-              continue;
-            }
-            if (kernel) {
+          };
+          const std::uint32_t lookEnd = sLookAhead && count > kAhead ? count - kAhead : 0u;
+          if (kernel && !compacting) {
+            // The common case: the list is rewritten in place only after a removed key was dropped.
+            for (std::uint32_t index = 0; index < count; ++index) {
+              if (index < lookEnd) {
+                lookAhead(entries[index + kAhead]);
+              }
+              const std::uint32_t entry = entries[index];
+              if ((entry & 7u) == kRemoved && !StillRemoved(entry)) {
+                continue;
+              }
               RunFast(st, entry, marks);
-            } else {
-              Run(st, entry);
+              if (kept != index) {
+                entries[kept] = entry;
+              }
+              ++kept;
             }
-            if (sCompacting) {
-              out.push_back(entry);
-            } else if (kept != index) {
-              entries[kept] = entry;
+          } else {
+            for (std::uint32_t index = 0; index < count; ++index) {
+              if (index < lookEnd) {
+                lookAhead(entries[index + kAhead]);
+              }
+              const std::uint32_t entry = entries[index];
+              if ((entry & 7u) == kRemoved && !StillRemoved(entry)) {
+                continue;
+              }
+              if (kernel) {
+                RunFast(st, entry, marks);
+              } else {
+                Run(st, entry);
+              }
+              if (compacting) {
+                out.push_back(entry);
+              } else if (kept != index) {
+                entries[kept] = entry;
+              }
+              ++kept;
             }
-            ++kept;
           }
           if (kept == 0u) {
             if (sCompacting) {
@@ -1177,11 +1213,11 @@ namespace side_marks
   }
 
   /**
-   * Engine addition (`lua_GcRootPrefetch`): the walk over the root LuaState's LuaObjects reads each
-   * node, then the object it holds (its mark, and its header when it is not a string). A second pointer
-   * runs `kAhead` nodes in front along the same list and asks for the object held there, so those reads
-   * overlap instead of following one another. The walk itself is the list's own, in its order: the same
-   * marks in the same order.
+   * Added in our engine implementation (`lua_GcRootPrefetch`): the walk over the root LuaState's
+   * LuaObjects reads each node, then the object it holds (its mark, and its header when it is not a
+   * string). A second pointer runs `kAhead` nodes in front along the same list and asks for the object
+   * held there, so those reads overlap instead of following one another. The walk itself is the list's
+   * own, in its order: the same marks in the same order.
    *
    * (A copy of the last walk's nodes to ask for nodes ahead was tried and dropped: about 375,000 links
    * per 70-tick interval for a list of about 75,000 nodes leave the copy out of step.)
@@ -1244,7 +1280,7 @@ namespace side_marks
         return;
       }
       tFresh = false;
-      gpg::Logf(
+      scfa::Logf(
         "[LUAGC-R] prefetch=%d walked=%zu walk=%.3f",
         moho::lua_GcRootPrefetch ? 1 : 0,
         tWalked,

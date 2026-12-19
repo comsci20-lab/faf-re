@@ -324,11 +324,7 @@ namespace scfa::editor
       return !shape.limitSlope || slope <= shape.limitMaxSlope;
     }
 
-    /**
-     * The brush's weight for a texel's group: round, its falloff at the nearest copy (WeightAt); shaped, the cursor
-     * copy's shape read at whichever member it reaches most strongly (each copy shows the mirror or turned image of
-     * the cursor's dab); then the scatter, hashed on the group's first texel `(x, z)`.
-     */
+    /** The brush's weight for a texel's group: round, its falloff at the nearest copy (WeightAt); shaped. */
     [[nodiscard]] float GroupWeight(
       const Shape& shape,
       const int x,

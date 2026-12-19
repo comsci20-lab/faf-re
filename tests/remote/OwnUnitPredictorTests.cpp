@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, server mode (docs/CLIENT_SERVER.md "Own units on the client"): the server-mode client's prediction
-// of its own units (src/remote/client/OwnUnitPredictor.h) against a scripted server: an order given at a click moves
-// the unit at once, the server's data then takes over without a jump, a wrong guess fades out, a refused order puts
-// the unit back, and units that must not lead are left alone.
+// Added in our engine implementation, server mode (docs/CLIENT_SERVER.md "Own units on the client"): the server-mode
+// client's prediction of its own units (src/remote/client/OwnUnitPredictor.h) against a scripted server: an order
+// given at a click moves the unit at once, the server's data then takes over without a jump, a wrong guess fades out,
+// a refused order puts the unit back, and units that must not lead are left alone.
 
 #include <algorithm>
 #include <cmath>
@@ -743,9 +743,7 @@ namespace
 {
   /**
    * A commander walking along +x at full speed is given a new order to (`goalX`, `goalZ`): the server slows it hard for
-   * a few beats (the steps a game's trace showed: 0.175 down to 0.015 and back up over ten beats) while the prediction,
-   * a beat or two ahead of the newest view, first runs on past where the server has it and then lags its start again.
-   * Returns the drawn steps; the server's own have no stall and none goes back.
+   * a few beats (the steps a game's trace showed: 0.175 down to 0.015 and back up over ten beats) while the prediction.
    */
   [[nodiscard]] std::vector<float> StepsOfACommanderSlowedByANewOrder(
     const float goalX,

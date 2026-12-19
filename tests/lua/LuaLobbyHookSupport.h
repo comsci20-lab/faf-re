@@ -78,9 +78,16 @@ namespace scfa_lua_tests
   class LuaLobbyHookFixture : public LuaFixture
   {
   protected:
+    /** Lua run after the prelude and before the hook: stand-ins for FAF's names the hook wraps as it loads. */
+    virtual const char* BeforeHook() const
+    {
+      return "";
+    }
+
     void SetUp() override
     {
       Run(kLobbyHookPrelude);
+      Run(BeforeHook());
       const std::string path = std::string(SCFA_HOOK_LUA_DIR) + "/ui/lobby/lobby.lua";
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;

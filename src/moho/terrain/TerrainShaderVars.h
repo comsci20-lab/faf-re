@@ -5,7 +5,7 @@
 #include <cstdint>
 
 #include <memory>
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "moho/render/d3d/ShaderVar.h"
 
 namespace moho
@@ -84,16 +84,10 @@ namespace moho
     ShaderVar shadowTexture;
 
     /**
-     * Address: 0x00BE26D0 (FUN_00BE26D0, register_ShaderVarTerrainShadowTexture_1)
-     *
-     * What it does:
      * A second, independently-bound `ShaderVar` for the exact same HLSL name
-     * ("ShadowTexture") and effect scope ("terrain") as `shadowTexture`
-     * above. The two are genuinely distinct binary globals -- this thunk's
-     * target storage differs from `shadowTexture`'s (0x00BE2020's target)
-     * -- so this is a real duplicate registration in the original source,
-     * not an ICF twin: two separate C++ `ShaderVar` instances that both
-     * happen to bind the same named effect variable.
+     * ("ShadowTexture") and effect scope ("terrain") as `shadowTexture` above.
+     * The two are genuinely distinct binary globals -- this thunk's target
+     * storage differs from `shadowTexture`'s.
      */
     ShaderVar shadowTexture2;
 
@@ -101,9 +95,6 @@ namespace moho
     ShaderVar noiseTexture;
 
     /**
-     * Address: 0x00BE2710 (FUN_00BE2710, register_ShaderVarTerrainVizTexture)
-     *
-     * What it does:
      * Registers the `VizTexture` terrain effect variable (visualization
      * overlay texture), installed alongside the rest of this lane's
      * shadow/decal shader-vars.
@@ -114,20 +105,15 @@ namespace moho
     ShaderVar biCubicLookup;
     ShaderVar overlayTexture;
 
-    // Terrain height + normal-visualization lane (bound by
-    // LowFidelityTerrain::LoadShaderVars @0x008079B0 / ::DrawNormals @0x00809120 and
-    // by MediumFidelityTerrain::DrawTerrainNormals @0x00806F50).
+    // Terrain height + normal-visualization lane.
     ShaderVar heightScale;           // "HeightScale"
     ShaderVar normalMapScale;        // "NormalMapScale"
     ShaderVar normalMapOffset;       // "NormalMapOffset"
-    ShaderVar normalBasisEX;         // "e_x"         (0x00BE27D0, string 0x00E411D0)
-    ShaderVar normalBasisEY;         // "e_y"         (0x00BE27F0, string 0x00E411D4)
-    ShaderVar normalBasisSizeSource; // "size_source" (0x00BE2810, string 0x00E411D8)
+    ShaderVar normalBasisEX;         // "e_x"
+    ShaderVar normalBasisEY;         // "e_y"
+    ShaderVar normalBasisSizeSource; // "size_source"
 
-    // Terrain normal/decal draw lane (bound by MediumFidelityTerrain::DrawNormals
-    // and its decal/splat draw helpers at 0x008065E0 / 0x00806860 / 0x00806A50 /
-    // 0x00806C60). HLSL names verified as exact null-terminated strings in
-    // bin/2025.7.1/ForgedAlliance.exe.
+    // Terrain normal/decal draw lane.
     ShaderVar waterRamp;           // "WaterRamp"
     ShaderVar waterElevation;      // "WaterElevation"
     ShaderVar waterElevationDeep;  // "WaterElevationDeep"

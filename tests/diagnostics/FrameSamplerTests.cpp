@@ -1,14 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/core/diagnostics/FrameSampler (Windows only): with SCFA_FRAME_SAMPLER=<ms> the first FrameSamplerMark starts a
+// scfa/core/diagnostics/FrameSampler (Windows only): with SCFA_FRAME_SAMPLER=<ms> the first FrameSamplerMark starts a
 // thread that samples the marking thread's stack once a millisecond, and every frame of at least <ms> is reported as
 // [FRAMESAMPLE] log lines; with SCFA_FRAME_SAMPLER_DUMP=<path> each non-zero dbg_FrameSamplerPhase's whole stacks are
 // appended to <path>.<phase>.folded when the phase changes. ctest sets both variables for this program
 // (tests/diagnostics/CMakeLists.txt), since the threshold is read once per process.
 
-#include "gpg/core/diagnostics/FrameSampler.h"
+#include "scfa/core/diagnostics/FrameSampler.h"
 #include "platform/EnvNames.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 #include <gtest/gtest.h>
 
@@ -25,15 +25,15 @@
 namespace
 {
   /** Collects [FRAMESAMPLE] lines; the sampler logs from its own thread. */
-  class SampleLines final : public gpg::LogTarget
+  class SampleLines final : public scfa::LogTarget
   {
   public:
     SampleLines()
-      : gpg::LogTarget(true)
+      : scfa::LogTarget(true)
     {}
 
     void OnMessage(
-      gpg::LogSeverity,
+      scfa::LogSeverity,
       const fa::string& message,
       const fa::vector<fa::string>&,
       int
@@ -95,16 +95,16 @@ TEST(
   std::filesystem::remove(folded);
 
   SampleLines lines;
-  gpg::diag::FrameSamplerMark(); // starts the sampler
+  scfa::diag::FrameSamplerMark(); // starts the sampler
   ASSERT_TRUE(Contains(lines.Lines(), "sampling this thread"));
 
-  gpg::diag::dbg_FrameSamplerPhase = 1;
+  scfa::diag::dbg_FrameSamplerPhase = 1;
   for (int frame = 0; frame < 3; ++frame) {
     BusyFrame(40);
-    gpg::diag::FrameSamplerMark();
+    scfa::diag::FrameSamplerMark();
   }
-  gpg::diag::FrameSamplerMark(); // a short frame: not reported
-  gpg::diag::dbg_FrameSamplerPhase = 0;
+  scfa::diag::FrameSamplerMark(); // a short frame: not reported
+  scfa::diag::dbg_FrameSamplerPhase = 0;
 
   // The sampler thread reports and flushes on its own schedule; give it up to 5 s.
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);

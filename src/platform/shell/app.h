@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #255, #407): the shell's application: the global application object,
-// its start hook, its event pump (the window system's events, platform/Window.h) and the
-// keep-going flag the main loop reads. See defs.h.
+// Added in our engine implementation (issues #255, #407): the shell's application: the global
+// application object, its start hook, its event pump (the window system's events,
+// platform/Window.h) and the keep-going flag the main loop reads. See defs.h.
 
 #include "platform/shell/event.h"
 

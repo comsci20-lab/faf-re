@@ -18,7 +18,7 @@ namespace
 
   void ReadEntityVelocity(
     Entity* entity,
-    Wm3::Vec3f* outVelocity
+    moho::math::Vector3f* outVelocity
   )
   {
     if (!entity || !outVelocity) {
@@ -67,8 +67,8 @@ namespace
     return *static_cast<const int*>(valuePtr);
   }
 
-  // `CUnitIterAllArmies` (0x006B6AA0 ctor, 0x005C87A0 step): the unit-family
-  // range of `EntityDB::mAllUnits`, every army.
+  // `CUnitIterAllArmies`: the unit-family range of `EntityDB::mAllUnits`, every
+  // army.
   template <typename Fn>
   void ForEachAllArmyUnit(
     Sim* const sim,

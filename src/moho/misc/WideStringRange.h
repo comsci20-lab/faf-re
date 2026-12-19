@@ -2,7 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition: wide-string range helpers `WinApp.cpp` and `WinPlatform.cpp` each had a copy of.
+// Added in our engine implementation: wide-string range helpers `WinApp.cpp` and `WinPlatform.cpp`
+// each had a copy of.
 
 #include <cstddef>
 #include <cstring>
@@ -12,10 +13,6 @@
 namespace moho
 {
   /**
-   * Address: 0x004A1AE0 (FUN_004A1AE0)
-   * Mangled: ?append@wstring@std@@QAEAAV12@ABV12@II@Z
-   *
-   * What it does:
    * Appends a clamped substring range from `source` into `destination`.
    */
   inline std::wstring* AppendWideSubstringRangeClamped(
@@ -42,10 +39,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004A19E0 (FUN_004A19E0)
-   * Mangled: ??Ywstring@std@@VQAEAAV01@PB_W@Z
-   *
-   * What it does:
    * Appends one wide source range into destination while preserving overlapping
    * source semantics.
    */
@@ -71,10 +64,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004A1950 (FUN_004A1950)
-   * Mangled: ?compare@?$basic_string@_WU?$char_traits@_W@std@@V?$allocator@_W@2@@std@@QBEHPB_W@Z
-   *
-   * What it does:
    * Lexicographically compares up to `lhsRequestedLength` characters from one
    * wide string against one raw wide range and returns `-1/0/1`.
    */
@@ -114,9 +103,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004A1880 (FUN_004A1880, sub_4A1880)
-   *
-   * What it does:
    * Compares one wide string against one zero-terminated wide source.
    */
   inline int CompareWideStringWithNullTerminatedInput(
@@ -129,9 +115,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004A1920 (FUN_004A1920, sub_4A1920)
-   *
-   * What it does:
    * Assigns one zero-terminated wide string into the destination string.
    */
   inline std::wstring* AssignWideStringFromNullTerminatedInput(

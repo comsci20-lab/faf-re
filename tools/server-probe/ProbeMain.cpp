@@ -37,7 +37,7 @@
 #include <vector>
 
 #include "ProbeRebuild.h"
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "lua/LuaObject.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -353,7 +353,7 @@ namespace
     message.SetBoolean("Chat", true);
     message.SetString("to", "all");
     message.SetString("text", text.c_str());
-    gpg::MemBufferStream stream(256u);
+    scfa::MemBufferStream stream(256u);
     (void)message.ToByteStream(stream);
     const auto* const bytes = reinterpret_cast<const std::uint8_t*>(stream.mWriteStart);
     return std::vector<std::uint8_t>(bytes, bytes + stream.BytesWritten());

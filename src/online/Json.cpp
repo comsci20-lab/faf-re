@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP1): the reader, moved from src/editor/doc/EdFafApi.cpp unchanged but for
-// keeping a number's digits (WP2). The builders and the writer are WP2's.
+// Added in our engine implementation (in-game launcher plan, WP1): the reader, moved from
+// src/editor/doc/EdFafApi.cpp unchanged but for keeping a number's digits (WP2). The builders and the writer are
+// WP2's.
 
 #include "online/Json.h"
 
@@ -33,9 +34,8 @@ namespace scfa::online
     }
 
     /**
-     * The value of a number's digits, in the "C" locale whatever the process's is: strtod would read "2.5" as 2
-     * under a comma locale. Past a double's range: infinity for a large one, 0 for a tiny one (1e-400), as strtod
-     * gives; the C++ libraries differ on what the stream itself stores then.
+     * The value of a number's digits, in the "C" locale whatever the process's is: strtod would read "2.5" as 2 under a
+     * comma locale.
      */
     double NumberValue(
       const std::string& digits

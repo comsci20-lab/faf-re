@@ -1,18 +1,19 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11): the terrain resource a map
-// loads into when there is no client (no renderer): the game server, headless and
-// the Linux build. CWldTerrainRes (moho/terrain/CWldTerrainRes.cpp) is the client's.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): the
+// terrain resource a map loads into when there is no client (no renderer): the game
+// server, headless and the Linux build. CWldTerrainRes
+// (moho/terrain/CWldTerrainRes.cpp) is the client's.
 //
-// Load reads the terrain payload of a `.scmap` exactly as CWldTerrainRes::Load
-// (0x008A1700) does, in the same order and with the same reads, so the stream ends
-// where the props start (CWldMap::MapLoad reads them next). It builds the map data
-// the simulation copies (STIMap: heightfield, terrain types, water) with the same
-// calls, and reads past everything that only the renderer uses: the stratum shader,
-// background, skycube and environment lookups, lighting and fog, water shading, wave
-// generators, topographic colours, strata texturing and terrain decals, the utility
-// and water-map sheets, the water masks, the sky dome and the cartographic decals.
-// Each skip below names the loader whose reads it mirrors.
+// Load reads the terrain payload of a `.scmap` exactly as CWldTerrainRes::Load does,
+// in the same order and with the same reads, so the stream ends where the props
+// start (CWldMap::MapLoad reads them next). It builds the map data the simulation
+// copies (STIMap: heightfield, terrain types, water) with the same calls, and reads
+// past everything that only the renderer uses: the stratum shader, background,
+// skycube and environment lookups, lighting and fog, water shading, wave generators,
+// topographic colours, strata texturing and terrain decals, the utility and
+// water-map sheets, the water masks, the sky dome and the cartographic decals. Each
+// skip below names the loader whose reads it mirrors.
 //
 // The rest of IWldTerrainRes is the renderer's and the editor's; nothing reaches it
 // without a client. The getters return the defaults CWldTerrainRes starts with, and
@@ -25,11 +26,11 @@
 #include <new>
 #include <vector>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/Stream.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/Stream.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/math/Vector4f.h"
 #include "moho/sim/CBackgroundTaskControl.h"
 #include "moho/sim/STIMap.h"
@@ -49,7 +50,7 @@ namespace
   }
 
   void SkipString(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     fa::string scratch;
@@ -57,7 +58,7 @@ namespace
   }
 
   void SkipBytes(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::size_t byteCount
   )
   {
@@ -69,7 +70,7 @@ namespace
 
   template <class T>
   void SkipValue(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     T scratch{};
@@ -78,7 +79,7 @@ namespace
 
   /// One `payloadSize` + payload sheet, as the utility-mask and water-map loops read it.
   void SkipSizedPayload(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     std::uint32_t payloadSize = 0;
@@ -86,10 +87,10 @@ namespace
     SkipBytes(reader, payloadSize);
   }
 
-  /// CWaterShaderProperties::Load (0x008A03C0): 20 floats, the cubemap and ramp
-  /// paths, 4 floats, then 4 x { 2 floats, wave texture path }.
+  /// CWaterShaderProperties::Load: 20 floats, the cubemap and ramp paths, 4
+  /// floats, then 4 x { 2 floats, wave texture path }.
   void SkipWaterShaderProperties(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     SkipBytes(reader, 20u * sizeof(float));
@@ -102,12 +103,10 @@ namespace
     }
   }
 
-  /// WaveSystem::Load (0x008899E0): a generator count, then per generator
-  /// WaveGenerator::LoadSerializedState: two texture paths, 13 floats (position,
-  /// angle, direction, lifetime, update interval and size ranges) and, after
-  /// format 51, 4 more (ramp scale, framerate range, texture selection).
+  /// WaveSystem::Load: a generator count, then per generator WaveGenerator::LoadSerializedState: two texture paths, 13
+  /// floats (position, angle, direction, lifetime, update interval and size ranges) and, after format 51.
   void SkipWaveSystem(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::uint32_t version
   )
   {
@@ -123,20 +122,19 @@ namespace
     }
   }
 
-  /// CWldTerrainRes::LoadLayer (0x008A3FC0): a texture path and its size.
+  /// CWldTerrainRes::LoadLayer: a texture path and its size.
   void SkipStratumLayer(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     SkipString(reader);
     SkipValue<float>(reader);
   }
 
-  /// CDecalManager::Load (0x00877CD0): two counters, the decals
-  /// (CWldTerrainDecal::DecalLoad), then the decal groups
+  /// CDecalManager::Load: two counters, the decals (CWldTerrainDecal::DecalLoad), then the decal groups
   /// (CDecalGroup::ReadFromStream).
   void SkipTerrainDecals(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     SkipValue<std::uint32_t>(reader); // mDecalCount
@@ -174,10 +172,10 @@ namespace
     }
   }
 
-  /// CWldTerrainRes::LoadTexturing (0x008A4040): the strata layers (a flat layout
-  /// before version 54, 19 LoadLayer records since), then the terrain decals.
+  /// CWldTerrainRes::LoadTexturing: the strata layers (a flat layout before
+  /// version 54, 19 LoadLayer records since), then the terrain decals.
   void SkipTexturing(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::uint32_t version
   )
   {
@@ -203,13 +201,10 @@ namespace
     SkipTerrainDecals(reader);
   }
 
-  /// SkyDome::Load (0x00815FA0, read from version 0x3A): dome origin and shape, size,
-  /// horizon and sky colours and blend (64 bytes), the two atmosphere paths, the
-  /// decal-upload records (0x28 bytes each), three cloud paths, the cirrus
-  /// multiplier and colour, the cirrus path, a discarded layer count and the four
-  /// 20-byte cirrus layer records.
+  /// SkyDome::Load (read from version 0x3A): dome origin and shape, size, horizon and sky colours and blend (64 bytes),
+  /// the two atmosphere paths, the decal-upload records, three cloud paths.
   void SkipSkyDome(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     SkipBytes(reader, 64u);
@@ -229,11 +224,10 @@ namespace
     SkipBytes(reader, 4u * 20u);
   }
 
-  /// Cartographic::ReadDecals (0x007D1D30): a batch count, then per batch
-  /// (CartographicDecalBatch::Read, 0x007D5400) the technique name (from 0x3C),
-  /// the texture path, a decal count and 36 bytes per decal.
+  /// Cartographic::ReadDecals: a batch count, then per batch (CartographicDecalBatch::Read) the technique name (from
+  /// 0x3C), the texture path, a decal count and 36 bytes per decal.
   void SkipCartographicDecals(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::uint32_t version
   )
   {
@@ -257,7 +251,7 @@ namespace
     const char* const call
   )
   {
-    gpg::Die("IWldTerrainRes::%s: this terrain resource has no renderer (no client in this process)", call);
+    scfa::Die("IWldTerrainRes::%s: this terrain resource has no renderer (no client in this process)", call);
   }
 
   class CWldTerrainResHeadless final : public moho::IWldTerrainRes
@@ -368,7 +362,7 @@ namespace
     {
       DieNoRenderer("Reset");
     }
-    Wm3::AxisAlignedBox3f GetWorldBounds() const override
+    moho::math::AxisAlignedBox3f GetWorldBounds() const override
     {
       DieNoRenderer("GetWorldBounds");
     }
@@ -391,23 +385,23 @@ namespace
       return {};
     }
     void UpdateWaterMap(
-      const gpg::Rect2i&
+      const scfa::Rect2i&
     ) override
     {}
     void UpdateWaterMap() override {}
-    Wm3::Vector2f GetWaterMapSize() const override
+    moho::math::Vector2f GetWaterMapSize() const override
     {
-      return Wm3::Vector2f{0.0f, 0.0f};
+      return moho::math::Vector2f{0.0f, 0.0f};
     }
     void UpdateNormalMap(
-      const gpg::Rect2i&
+      const scfa::Rect2i&
     ) override
     {}
     void NotifyMapChange(
-      const gpg::Rect2i&
+      const scfa::Rect2i&
     ) override
     {}
-    gpg::BitArray2D* GetDebugDirtyTerrain() override
+    scfa::BitArray2D* GetDebugDirtyTerrain() override
     {
       return nullptr;
     }
@@ -454,36 +448,36 @@ namespace
       const float&
     ) override
     {}
-    Wm3::Vector3f GetSunDirection() const override
+    moho::math::Vector3f GetSunDirection() const override
     {
-      return Wm3::Vector3f{0.70700002f, 0.70700002f, 0.0f};
+      return moho::math::Vector3f{0.70700002f, 0.70700002f, 0.0f};
     }
     void SetSunDirection(
-      const Wm3::Vector3f&
+      const moho::math::Vector3f&
     ) override
     {}
-    Wm3::Vector3f GetSunAmbience() const override
+    moho::math::Vector3f GetSunAmbience() const override
     {
-      return Wm3::Vector3f{0.2f, 0.2f, 0.2f};
+      return moho::math::Vector3f{0.2f, 0.2f, 0.2f};
     }
     void SetSunAmbience(
-      const Wm3::Vector3f&
+      const moho::math::Vector3f&
     ) override
     {}
-    Wm3::Vector3f GetSunColor() const override
+    moho::math::Vector3f GetSunColor() const override
     {
-      return Wm3::Vector3f{1.0f, 1.0f, 1.0f};
+      return moho::math::Vector3f{1.0f, 1.0f, 1.0f};
     }
     void SetSunColor(
-      const Wm3::Vector3f&
+      const moho::math::Vector3f&
     ) override
     {}
-    Wm3::Vector3f GetShadowFillColor() const override
+    moho::math::Vector3f GetShadowFillColor() const override
     {
-      return Wm3::Vector3f{0.69999999f, 0.69999999f, 0.75f};
+      return moho::math::Vector3f{0.69999999f, 0.69999999f, 0.75f};
     }
     void SetShadowFillColor(
-      const Wm3::Vector3f&
+      const moho::math::Vector3f&
     ) override
     {}
     moho::Vector4f GetSpecularColor() const override
@@ -536,9 +530,9 @@ namespace
       mMap->mWaterElevationAbyss = elevation;
     }
 
-    /// CWldTerrainRes::SetPlayableMapRect (0x008A6DA0).
+    /// CWldTerrainRes::SetPlayableMapRect.
     bool SetPlayableMapRect(
-      const gpg::Rect2i& rect
+      const scfa::Rect2i& rect
     ) override
     {
       moho::STIMap* const map = mMap;
@@ -546,27 +540,27 @@ namespace
         return false;
       }
       if (!map->SetPlayableMapRect(rect)) {
-        gpg::Warnf("Attempting to set an invalid playable rect");
+        scfa::Warnf("Attempting to set an invalid playable area");
         return false;
       }
       return true;
     }
 
     /// CWldTerrainRes::GetPlayableMapRect.
-    const gpg::Rect2i* GetPlayableMapRect(
-      gpg::Rect2i& outRect
+    const scfa::Rect2i* GetPlayableMapRect(
+      scfa::Rect2i& outRect
     ) const override
     {
       outRect = mMap->mPlayableRect;
       return &outRect;
     }
 
-    /// CWldTerrainRes::IsInPlayableRect (0x008A6DD0).
+    /// CWldTerrainRes::IsInPlayableRect.
     bool IsInPlayableRect(
-      const Wm3::Vec3f& worldPos
+      const moho::math::Vector3f& worldPos
     ) override
     {
-      const gpg::Rect2i& playableRect = mMap->mPlayableRect;
+      const scfa::Rect2i& playableRect = mMap->mPlayableRect;
       return static_cast<float>(playableRect.x0) <= worldPos.x && static_cast<float>(playableRect.z0) <= worldPos.z &&
         worldPos.x <= static_cast<float>(playableRect.x1) && worldPos.z <= static_cast<float>(playableRect.z1);
     }
@@ -606,9 +600,9 @@ namespace
       const moho::CHeightField*
     ) override
     {}
-    bool Load(gpg::BinaryReader& reader, LuaPlus::LuaState* state, CBackgroundTaskControl& loadControl) override;
+    bool Load(scfa::BinaryReader& reader, LuaPlus::LuaState* state, CBackgroundTaskControl& loadControl) override;
     bool Save(
-      gpg::BinaryWriter&
+      scfa::BinaryWriter&
     ) override
     {
       DieNoRenderer("Save");
@@ -629,11 +623,11 @@ namespace
   };
 
   /**
-   * The reads of CWldTerrainRes::Load (0x008A1700), in its order; see the file
-   * comment. The map data is built with the same calls.
+   * The reads of CWldTerrainRes::Load, in its order; see the file comment. The
+   * map data is built with the same calls.
    */
   bool CWldTerrainResHeadless::Load(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     LuaPlus::LuaState* const state,
     CBackgroundTaskControl& loadControl
   )
@@ -673,7 +667,7 @@ namespace
     mMap->LoadTerrainTypes(state);
     TickLoadingProgress(loadControl);
 
-    gpg::Rect2i fullRect{};
+    scfa::Rect2i fullRect{};
     fullRect.x0 = 0;
     fullRect.z0 = 0;
     fullRect.x1 = 0x7FFFFFFF;
@@ -744,7 +738,7 @@ namespace
       for (; skipCount > 0; --skipCount) {
         std::int32_t recordSize = 0;
         reader.ReadExact(recordSize);
-        reader.stream()->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginCurr, recordSize);
+        reader.stream()->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginCurr, recordSize);
       }
     }
     TickLoadingProgress(loadControl);

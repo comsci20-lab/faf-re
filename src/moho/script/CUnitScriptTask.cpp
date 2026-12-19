@@ -9,12 +9,12 @@
 #include <new>
 #include <typeinfo>
 
-#include "Wm3Vector3.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/SerializationError.h"
-#include "gpg/core/utils/Logging.h"
+#include "moho/math/Vector3.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/SerializationError.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/math/X87Math.h"
 #include "lua/LuaPrimitives.h"
 #include "moho/ai/CAiTarget.h"
@@ -34,7 +34,7 @@
 #include "moho/unit/tasks/CUnitMoveTask.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/render/camera/VTransform.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
 
@@ -48,33 +48,27 @@ namespace
   constexpr const char* kLUnitMoveName = "LUnitMove";
   constexpr const char* kLUnitMoveHelpText = "ScriptTask.LUnitMove(self,target)";
   constexpr const char* kLUnitMoveGroupName = "<global>";
-  constexpr const char* kLUnitMoveCannotDeduceTarget = "Could not deduce target from lua object.";
+  constexpr const char* kLUnitMoveCannotDeduceTarget = "Unable to find a target from lua object.";
   constexpr const char* kLUnitMoveNearName = "LUnitMoveNear";
   constexpr const char* kLUnitMoveNearHelpText = "ScriptTask.LUnitMoveNear(self,target,range)";
 
   /**
-   * Address: 0x00623B10 (FUN_00623B10)
-   *
-   * What it does:
    * Resolves and caches the reflected runtime type for `CUnitScriptTask`.
    */
-  [[nodiscard]] gpg::RType* CachedCUnitScriptTaskType()
+  [[nodiscard]] scfa::RType* CachedCUnitScriptTaskType()
   {
     if (!CUnitScriptTask::sType) {
-      CUnitScriptTask::sType = gpg::LookupRType(typeid(CUnitScriptTask));
+      CUnitScriptTask::sType = scfa::LookupRType(typeid(CUnitScriptTask));
     }
     return CUnitScriptTask::sType;
   }
 
-  [[nodiscard]] gpg::RType* CachedCScriptObjectType()
+  [[nodiscard]] scfa::RType* CachedCScriptObjectType()
   {
     return CScriptObject::StaticGetClass();
   }
 
   /**
-   * Address: 0x00622A60 (FUN_00622A60, CUnitScriptTask class-resolve helper)
-   *
-   * What it does:
    * Resolves task class name from `sourceArgs["TaskName"]`, writes script
    * path, imports task module, and falls back to `ScriptTask` class lane.
    */
@@ -95,7 +89,7 @@ namespace
       taskName = "ScriptTask";
     }
 
-    task->mTaskScriptPath = gpg::STR_Printf("/lua/sim/tasks/%s.lua", taskName);
+    task->mTaskScriptPath = scfa::STR_Printf("/lua/sim/tasks/%s.lua", taskName);
 
     taskClass.AssignNil(state);
     const LuaPlus::LuaObject importedTaskModule = SCR_Import(state, task->mTaskScriptPath.c_str());
@@ -104,7 +98,7 @@ namespace
     }
 
     if (taskClass.IsNil()) {
-      gpg::Logf("Can't find task %s, using ScriptTask directly", taskName);
+      scfa::Logf("Task %s is missing, using ScriptTask directly", taskName);
       const LuaPlus::LuaObject scriptTaskModule = SCR_Import(state, "/lua/sim/ScriptTask.lua");
       taskClass = scriptTaskModule.GetByName("ScriptTask");
     }
@@ -112,30 +106,30 @@ namespace
     return taskClass;
   }
 
-  [[nodiscard]] gpg::RRef MakeCUnitScriptTaskRef(
+  [[nodiscard]] scfa::RRef MakeCUnitScriptTaskRef(
     CUnitScriptTask* object
   )
   {
-    gpg::RRef ref{};
+    scfa::RRef ref{};
     ref.mObj = object;
     ref.mType = CachedCUnitScriptTaskType();
     return ref;
   }
 
-  [[nodiscard]] gpg::RRef MakeCUnitCommandRef(
+  [[nodiscard]] scfa::RRef MakeCUnitCommandRef(
     CUnitCommand* command
   )
   {
-    gpg::RRef ref{};
+    scfa::RRef ref{};
     ref.mObj = nullptr;
-    ref.mType = gpg::RTypeOf<CUnitCommand>();
+    ref.mType = scfa::RTypeOf<CUnitCommand>();
     if (!command) {
       return ref;
     }
 
-    gpg::RType* dynamicType = ref.mType;
+    scfa::RType* dynamicType = ref.mType;
     try {
-      dynamicType = gpg::LookupRType(typeid(*command));
+      dynamicType = scfa::LookupRType(typeid(*command));
     } catch (...) {
       dynamicType = ref.mType;
     }
@@ -149,51 +143,48 @@ namespace
       return ref;
     }
 
-    ref.mObj = gpg::CompleteObject(command, baseOffset);
+    ref.mObj = scfa::CompleteObject(command, baseOffset);
     ref.mType = dynamicType;
     return ref;
   }
 
   [[nodiscard]] CUnitCommand* ReadTrackedCUnitCommandPointer(
-    gpg::ReadArchive* archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* archive,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
 
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, gpg::RTypeOf<CUnitCommand>());
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, scfa::RTypeOf<CUnitCommand>());
     if (upcast.mObj) {
       return static_cast<CUnitCommand*>(upcast.mObj);
     }
 
     const char* const expected =
-      gpg::RTypeOf<CUnitCommand>() ? gpg::RTypeOf<CUnitCommand>()->GetName() : "CUnitCommand";
+      scfa::RTypeOf<CUnitCommand>() ? scfa::RTypeOf<CUnitCommand>()->GetName() : "CUnitCommand";
     const char* const actual = source.GetTypeName();
-    const fa::string msg = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string msg = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expected ? expected : "CUnitCommand",
       actual ? actual : "null"
     );
-    throw gpg::SerializationError(msg.c_str());
+    throw scfa::SerializationError(msg.c_str());
   }
 
 } // namespace
 
-gpg::RType* CUnitScriptTask::sType = nullptr;
+scfa::RType* CUnitScriptTask::sType = nullptr;
 CScrLuaMetatableFactory<CUnitScriptTask> CScrLuaMetatableFactory<CUnitScriptTask>::sInstance{};
 
 /**
- * Alias of FUN_10015880 (non-canonical helper lane).
- *
- * What it does:
  * Stores one metatable-factory index used by `CScrLuaObjectFactory::Get`.
  */
 moho::CScrLuaMetatableFactory<moho::CUnitScriptTask>::CScrLuaMetatableFactory()
@@ -206,10 +197,6 @@ moho::CScrLuaMetatableFactory<moho::CUnitScriptTask>& moho::CScrLuaMetatableFact
 }
 
 /**
- * Address: 0x00623B50 (FUN_00623B50,
- * ?Create@?$CScrLuaMetatableFactory@VCUnitScriptTask@Moho@@@Moho@@MAE?AVLuaObject@LuaPlus@@PAVLuaState@4@@Z)
- *
- * What it does:
  * Creates the default metatable used by `CUnitScriptTask` Lua userdata.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CUnitScriptTask>::Create(
@@ -219,9 +206,6 @@ LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::CUnitScriptTask>::Create(
   return SCR_CreateSimpleMetatable(state);
 }
 
-/**
- * Address: 0x00622810 (FUN_00622810, default ctor)
- */
 CUnitScriptTask::CUnitScriptTask()
   : CCommandTask()
   , CScriptObject()
@@ -232,9 +216,6 @@ CUnitScriptTask::CUnitScriptTask()
   , mTaskScriptPath()
 {}
 
-/**
- * Address: 0x006228B0 (FUN_006228B0, dispatch ctor lane)
- */
 CUnitScriptTask::CUnitScriptTask(
   IAiCommandDispatchImpl* const dispatchTask,
   const LuaPlus::LuaObject& sourceArgs
@@ -271,9 +252,6 @@ CUnitScriptTask::CUnitScriptTask(
   LuaCall("OnCreate", &mSourceLuaObj);
 }
 
-/**
- * Address: 0x00622F70 (FUN_00622F70, Moho::CUnitScriptTask::operator new)
- */
 CUnitScriptTask* CUnitScriptTask::Create(
   IAiCommandDispatchImpl* const dispatchTask,
   LuaPlus::LuaObject* const sourceArgs
@@ -287,35 +265,23 @@ CUnitScriptTask* CUnitScriptTask::Create(
   return new (std::nothrow) CUnitScriptTask(dispatchTask, emptyArgs);
 }
 
-/**
- * Address: 0x00623140 (FUN_00623140, non-deleting body)
- */
 CUnitScriptTask::~CUnitScriptTask()
 {
   CallbackStr("OnDestroy");
   ListUnlink();
 }
 
-/**
- * Address: 0x006227D0 (FUN_006227D0, ?GetClass@CUnitScriptTask@Moho@@UBEPAVRType@gpg@@XZ)
- */
-gpg::RType* CUnitScriptTask::GetClass() const
+scfa::RType* CUnitScriptTask::GetClass() const
 {
   return CachedCUnitScriptTaskType();
 }
 
-/**
- * Address: 0x006227F0 (FUN_006227F0, ?GetDerivedObjectRef@CUnitScriptTask@Moho@@UAE?AVRRef@gpg@@XZ)
- */
-gpg::RRef CUnitScriptTask::GetDerivedObjectRef()
+scfa::RRef CUnitScriptTask::GetDerivedObjectRef()
 {
   return MakeCUnitScriptTaskRef(this);
 }
 
 /**
- * Address: 0x006233C0 (FUN_006233C0, cfunc_CUnitScriptTaskGetUnit)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUnitScriptTaskGetUnitL`.
  */
@@ -327,9 +293,6 @@ int moho::cfunc_CUnitScriptTaskGetUnit(
 }
 
 /**
- * Address: 0x006233E0 (FUN_006233E0, func_CUnitScriptTaskGetUnit_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUnitScriptTask:GetUnit()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUnitScriptTaskGetUnit_LuaFuncDef()
@@ -346,9 +309,6 @@ moho::CScrLuaInitForm* moho::func_CUnitScriptTaskGetUnit_LuaFuncDef()
 }
 
 /**
- * Address: 0x00623440 (FUN_00623440, cfunc_CUnitScriptTaskGetUnitL)
- *
- * What it does:
  * Resolves one `CUnitScriptTask` and pushes owner-unit Lua userdata.
  */
 int moho::cfunc_CUnitScriptTaskGetUnitL(
@@ -364,9 +324,6 @@ int moho::cfunc_CUnitScriptTaskGetUnitL(
 }
 
 /**
- * Address: 0x006234F0 (FUN_006234F0, cfunc_CUnitScriptTaskSetAIResult)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CUnitScriptTaskSetAIResultL`.
  */
@@ -378,9 +335,6 @@ int moho::cfunc_CUnitScriptTaskSetAIResult(
 }
 
 /**
- * Address: 0x00623510 (FUN_00623510, func_CUnitScriptTaskSetAIResult_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CUnitScriptTask:SetAIResult(result)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CUnitScriptTaskSetAIResult_LuaFuncDef()
@@ -397,9 +351,6 @@ moho::CScrLuaInitForm* moho::func_CUnitScriptTaskSetAIResult_LuaFuncDef()
 }
 
 /**
- * Address: 0x00623570 (FUN_00623570, cfunc_CUnitScriptTaskSetAIResultL)
- *
- * What it does:
  * Resolves one `CUnitScriptTask` and writes one integer AI-result lane.
  */
 int moho::cfunc_CUnitScriptTaskSetAIResultL(
@@ -423,19 +374,8 @@ int moho::cfunc_CUnitScriptTaskSetAIResultL(
 }
 
 /**
- * Address: 0x006236E0 (FUN_006236E0, cfunc_LUnitMoveL)
- * Mangled: <anonymous-ns>::cfunc_LUnitMoveL@<eax>(LuaPlus::LuaState* this@<ecx>)
- *
- * IDA signature:
- * int __thiscall cfunc_LUnitMoveL(LuaPlus::LuaState* this);
- *
- * What it does:
- * Lua-bound `ScriptTask.LUnitMove(self, target)` body. Resolves the bound
- * `CUnitScriptTask` from argument 1, parses argument 2 as a Lua AI-target
- * payload, then asks the navigator to move the task's unit to a one-cell
- * `SNavGoal` at the target's gun-aim position adjusted by the unit's
- * footprint origin offset. Raises a Lua error when the target argument
- * does not resolve to a usable entity/ground target.
+ * Lua-bound `ScriptTask.LUnitMove(self, target)` body. Resolves the bound `CUnitScriptTask` from argument 1, parses
+ * argument 2 as a Lua AI-target payload.
  */
 int moho::cfunc_LUnitMoveL(
   LuaPlus::LuaState* const state
@@ -454,28 +394,27 @@ int moho::cfunc_LUnitMoveL(
   (void)target.GetLuaTarget(sim, targetObject);
 
   if (target.targetType == EAiTargetType::AITARGET_None) {
-    // `LuaState::Error` raises `lua_error`, which longjmps out of this
-    // frame; control never returns. Match the binary by falling through.
+    // `LuaState::Error` raises `lua_error`, which longjmps out of this frame;
+    // control never returns.
     LuaPlus::LuaState::Error(state, kLUnitMoveCannotDeduceTarget);
     return 0;
   }
 
   const SFootprint& footprint = task->mUnit->GetFootprint();
-  const Wm3::Vec3f targetPos = target.GetTargetPosGun(false);
+  const moho::math::Vector3f targetPos = target.GetTargetPosGun(false);
 
-  // 0x00623822/0x00623847: each `pos - size * 0.5` is stored as a float and
-  // converted with a bare x87 `fld`/`fistp` (round to nearest, ties to even
-  // -- not `__ftol` truncation). The low 16 bits are then written as a `word`
-  // and sign-extended back when the Rect2i field is read, so out-of-range
-  // targets fold the same way as in the shipped engine.
+  // Each `pos - size * 0.5` is stored as a float and converted with a bare x87
+  // `fld`/`fistp` (round to nearest, ties to even -- not `__ftol` truncation).
+  // The low 16 bits are then written as a `word` and sign-extended back when
+  // the Rect2i field is read.
   const float halfFootprintX = static_cast<float>(footprint.mSizeX) * 0.5f;
   const float halfFootprintZ = static_cast<float>(footprint.mSizeZ) * 0.5f;
   const int originX = static_cast<int>(static_cast<std::int16_t>(fa::RoundToInt(targetPos.x - halfFootprintX)));
   const int originZ = static_cast<int>(static_cast<std::int16_t>(fa::RoundToInt(targetPos.z - halfFootprintZ)));
 
   SNavGoal goal{};
-  goal.mPos1 = gpg::Rect2i{originX, originZ, originX + 1, originZ + 1};
-  goal.mPos2 = gpg::Rect2i{0, 0, 0, 0};
+  goal.mPos1 = scfa::Rect2i{originX, originZ, originX + 1, originZ + 1};
+  goal.mPos2 = scfa::Rect2i{0, 0, 0, 0};
   goal.mLayer = LAYER_None;
 
   NewMoveTask(goal, task, 0, nullptr, 0);
@@ -483,13 +422,6 @@ int moho::cfunc_LUnitMoveL(
 }
 
 /**
- * Address: 0x00623660 (FUN_00623660, cfunc_LUnitMove)
- * Mangled: <anonymous-ns>::cfunc_LUnitMove(lua_State* luaContext)
- *
- * IDA signature:
- * int __cdecl cfunc_LUnitMove(int luaContext);
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_LUnitMoveL`.
  */
 int moho::cfunc_LUnitMove(
@@ -499,19 +431,7 @@ int moho::cfunc_LUnitMove(
   return cfunc_LUnitMoveL(moho::SCR_ResolveBindingState(luaContext));
 }
 
-/**
- * Address: 0x00623680 (FUN_00623680, func_LUnitMove_LuaFuncDef)
- * Mangled: <anonymous-ns>::func_LUnitMove_LuaFuncDef()
- *
- * IDA signature:
- * Moho::CScrLuaInitForm* func_LUnitMove_LuaFuncDef();
- *
- * What it does:
- * Publishes the global Lua binder for `ScriptTask.LUnitMove(self,target)`.
- * Registers `cfunc_LUnitMove` against the `"sim"` init-form set under the
- * `<global>` group with no owner factory (script-task helper invoked off
- * the Lua-side `self` argument rather than a userdata metatable).
- */
+/** Publishes the global Lua binder for `ScriptTask.LUnitMove(self,target)`. */
 moho::CScrLuaInitForm* moho::func_LUnitMove_LuaFuncDef()
 {
   static CScrLuaBinder binder(
@@ -523,20 +443,12 @@ moho::CScrLuaInitForm* moho::func_LUnitMove_LuaFuncDef()
 namespace
 {
   /**
-   * Address: 0x005E2C00 (FUN_005E2C00, sub_5E2C00)
-   *
-   * IDA signature:
-   * gpg::Rect2i* __usercall sub_5E2C00@<eax>(Moho::CAiTarget* target@<eax>, gpg::Rect2i* out@<esi>);
-   *
-   * What it does:
-   * Computes the target grid-cell rectangle for one AI target. For an entity
-   * target it uses the entity's world origin-bone position + footprint; for a
-   * ground target it makes a one-cell rect at floor(pos - 0.5) (int16-truncated,
-   * matching the binary's word store); otherwise a zero rect.
+   * Computes the target grid-cell rectangle for one AI target. For an entity target it uses the entity's world
+   * origin-bone position + footprint.
    */
-  [[nodiscard]] gpg::Rect2i* ComputeTargetGridRect(
+  [[nodiscard]] scfa::Rect2i* ComputeTargetGridRect(
     const moho::CAiTarget* const target,
-    gpg::Rect2i* const out
+    scfa::Rect2i* const out
   )
   {
     if (target->targetType == moho::EAiTargetType::AITARGET_Entity) {
@@ -547,10 +459,10 @@ namespace
         return moho::COORDS_ToGridRect(out, centerXZ, entity->GetFootprint());
       }
     } else if (target->targetType == moho::EAiTargetType::AITARGET_Ground) {
-      // 0x005E2C35/0x005E2C4B: each `pos - 0.5` is converted with a bare x87
-      // `fld`/`fistp` (round to nearest, ties to even -- not `__ftol`
-      // truncation), then read back through `movsx word` so out-of-range
-      // ground targets fold to int16 the same way.
+      // Each `pos - 0.5` is converted with a bare x87 `fld`/`fistp` (round to
+      // nearest, ties to even -- not `__ftol` truncation), then read back
+      // through `movsx word` so out-of-range ground targets fold to int16 the
+      // same way.
       const auto originX = static_cast<std::int16_t>(fa::RoundToInt(target->position.x - 0.5f));
       const auto originZ = static_cast<std::int16_t>(fa::RoundToInt(target->position.z - 0.5f));
       out->x0 = originX;
@@ -568,20 +480,13 @@ namespace
   }
 
   /**
-   * Address: 0x00619110 (FUN_00619110, sub_619110)
-   *
-   * IDA signature:
-   * void __usercall sub_619110(int range@<eax>, Moho::CCommandTask* task@<edx>, const gpg::Rect2i* cellRect@<ecx>);
-   *
-   * What it does:
-   * Builds one `SNavGoal` whose inner rect (`mPos2`) is the footprint-origin-
-   * adjusted target cell rect and whose outer rect (`mPos1`) is that rect
-   * expanded by `range`, then issues a move via `NewMoveTask`.
+   * Builds one `SNavGoal` whose inner rect (`mPos2`) is the footprint-origin- adjusted target cell rect and whose outer
+   * rect (`mPos1`) is that rect expanded by `range`, then issues a move via `NewMoveTask`.
    */
   void IssueMoveToGridRect(
     const int range,
     moho::CCommandTask* const task,
-    const gpg::Rect2i* const cellRect
+    const scfa::Rect2i* const cellRect
   )
   {
     const moho::SFootprint& footprint = task->mUnit->GetFootprint();
@@ -602,17 +507,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00623980 (FUN_00623980, cfunc_LUnitMoveNearL)
- *
- * IDA signature:
- * int __thiscall cfunc_LUnitMoveNearL(LuaPlus::LuaState* this);
- *
- * What it does:
- * Lua-bound `ScriptTask.LUnitMoveNear(self,target,range)` body. Resolves the
- * bound `CUnitScriptTask` (arg 1), parses arg 2 as a Lua AI-target, requires
- * arg 3 to be a number range, then moves the task's unit toward the target
- * cell rect expanded by `range`. Raises a Lua error when the target argument
- * does not resolve to a usable entity/ground target.
+ * Lua-bound `ScriptTask.LUnitMoveNear(self,target,range)` body. Resolves the bound `CUnitScriptTask` (arg 1), parses
+ * arg 2 as a Lua AI-target, requires arg 3 to be a number range.
  */
 int moho::cfunc_LUnitMoveNearL(
   LuaPlus::LuaState* const state
@@ -637,28 +533,21 @@ int moho::cfunc_LUnitMoveNearL(
     }
     const int range = static_cast<int>(lua_tonumber(rawState, 3));
 
-    gpg::Rect2i cellRect{};
+    scfa::Rect2i cellRect{};
     (void)ComputeTargetGridRect(&target, &cellRect);
     IssueMoveToGridRect(range, task, &cellRect);
   } else {
     // `LuaState::Error` raises `lua_error`, which longjmps out of this frame;
-    // control never returns. Match the binary by falling through.
+    // control never returns.
     LuaPlus::LuaState::Error(state, kLUnitMoveCannotDeduceTarget);
   }
 
   // The `CAiTarget target` local's destructor unlinks `target.targetEntity` from
-  // its owner weak-link chain at scope exit, matching the inlined weak-list
-  // unlink loop the compiler emitted at the tail of the binary.
+  // its owner weak-link chain at scope exit.
   return 0;
 }
 
 /**
- * Address: 0x00623900 (FUN_00623900, cfunc_LUnitMoveNear)
- *
- * IDA signature:
- * int __cdecl cfunc_LUnitMoveNear(lua_State* a1);
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_LUnitMoveNearL`.
  */
 int moho::cfunc_LUnitMoveNear(
@@ -669,9 +558,6 @@ int moho::cfunc_LUnitMoveNear(
 }
 
 /**
- * Address: 0x00623920 (FUN_00623920, func_LUnitMoveNear_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `ScriptTask.LUnitMoveNear(self,target,range)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_LUnitMoveNear_LuaFuncDef()
@@ -688,9 +574,6 @@ moho::CScrLuaInitForm* moho::func_LUnitMoveNear_LuaFuncDef()
 }
 
 /**
- * Address: 0x00623EF0 (FUN_00623EF0, serializer load thunk alias)
- *
- * What it does:
  * Tail-forwards one CUnitScriptTask serializer-load thunk alias into
  * `CUnitScriptTask::MemberDeserialize`.
  */
@@ -698,61 +581,52 @@ namespace moho
 {
 } // namespace moho
 
-/**
- * Address: 0x00624450 (FUN_00624450, Moho::CUnitScriptTask::MemberDeserialize)
- */
 void CUnitScriptTask::MemberDeserialize(
-  gpg::ReadArchive* const archive,
+  scfa::ReadArchive* const archive,
   const int version
 )
 {
   if (version < 1) {
-    throw gpg::SerializationError("unsupported version of CUnitScriptTask");
+    throw scfa::SerializationError("unsupported release of CUnitScriptTask");
   }
 
-  gpg::RRef owner{};
-  archive->Read(gpg::RTypeOf<CCommandTask>(), this, owner);
+  scfa::RRef owner{};
+  archive->Read(scfa::RTypeOf<CCommandTask>(), this, owner);
 
   CScriptObject* const scriptObject = static_cast<CScriptObject*>(this);
-  gpg::RRef scriptOwner{};
+  scfa::RRef scriptOwner{};
   archive->Read(CachedCScriptObjectType(), scriptObject, scriptOwner);
 
-  gpg::RRef pointerOwner{};
+  scfa::RRef pointerOwner{};
   mSourceCommand = ReadTrackedCUnitCommandPointer(archive, pointerOwner);
 
-  gpg::RRef luaOwner{};
-  archive->Read(gpg::RTypeOf<LuaPlus::LuaObject>(), &mSourceLuaObj, luaOwner);
+  scfa::RRef luaOwner{};
+  archive->Read(scfa::RTypeOf<LuaPlus::LuaObject>(), &mSourceLuaObj, luaOwner);
 }
 
-/**
- * Address: 0x00624550 (FUN_00624550, Moho::CUnitScriptTask::MemberSerialize)
- */
 void CUnitScriptTask::MemberSerialize(
-  gpg::WriteArchive* const archive,
+  scfa::WriteArchive* const archive,
   const int version
 )
 {
   if (version < 1) {
-    throw gpg::SerializationError("unsupported version of CUnitScriptTask");
+    throw scfa::SerializationError("unsupported release of CUnitScriptTask");
   }
 
-  gpg::RRef owner{};
-  archive->Write(gpg::RTypeOf<CCommandTask>(), this, owner);
+  scfa::RRef owner{};
+  archive->Write(scfa::RTypeOf<CCommandTask>(), this, owner);
 
   CScriptObject* const scriptObject = static_cast<CScriptObject*>(this);
-  gpg::RRef scriptOwner{};
+  scfa::RRef scriptOwner{};
   archive->Write(CachedCScriptObjectType(), scriptObject, scriptOwner);
 
-  const gpg::RRef sourceCommandRef = MakeCUnitCommandRef(mSourceCommand);
-  gpg::WriteRawPointer(archive, sourceCommandRef, gpg::TrackedPointerState::Unowned, scriptOwner);
+  const scfa::RRef sourceCommandRef = MakeCUnitCommandRef(mSourceCommand);
+  scfa::WriteRawPointer(archive, sourceCommandRef, scfa::TrackedPointerState::Unowned, scriptOwner);
 
-  gpg::RRef luaOwner{};
-  archive->Write(gpg::RTypeOf<LuaPlus::LuaObject>(), &mSourceLuaObj, luaOwner);
+  scfa::RRef luaOwner{};
+  archive->Write(scfa::RTypeOf<LuaPlus::LuaObject>(), &mSourceLuaObj, luaOwner);
 }
 
-/**
- * Address: 0x00622FC0 (FUN_00622FC0, CUnitScriptTask primary-slot update)
- */
 int CUnitScriptTask::Execute()
 {
   const WeakPtr<CScriptObject> weakGuard(this);
@@ -769,14 +643,8 @@ int CUnitScriptTask::Execute()
 }
 
 /**
- * Address: 0x006230F0 (FUN_006230F0, slot 0 of the `Listener<ECommandEvent>`
- *   vtable, `this` = the listener at +0x64)
- *
- * What it does:
- * Any change to the command sends the task back to its first state and wakes
- * its thread for an immediate tick: `mTaskState` (+0x24) is cleared, then the
- * owner thread's pending frames and staged flag. The tree used to run
- * `Execute()` (the Lua `TaskTick`) here, inside the command's broadcast.
+ * Any change to the command sends the task back to its first state and wakes its thread for an immediate tick:
+ * `mTaskState` is cleared, then the owner thread's pending frames and staged flag.
  */
 void CUnitScriptTask::OnEvent(
   const ECommandEvent
@@ -791,24 +659,18 @@ void CUnitScriptTask::OnEvent(
   }
 }
 
-namespace gpg
+namespace scfa
 {
 
-} // namespace gpg
+} // namespace scfa
 
 namespace
 {
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -828,24 +690,11 @@ namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitScriptTask>`, vtable 0x00E20C98.
-   *
-   * Address: 0x00BD19A0 (FUN_00BD19A0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFA470 (FUN_00BFA470 -- the global's destructor.)
-   * Address: 0x00624190 (FUN_00624190 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x00623F00 (FUN_00623F00 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x006241A0 (FUN_006241A0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x00623BB0 (FUN_00623BB0 -- `Init`.)
-   * Address: 0x00622EA0 (FUN_00622EA0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00622EC0 (FUN_00622EC0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitScriptTaskSerializer : gpg::SerSaveLoadHelper<CUnitScriptTask>
+  struct CUnitScriptTaskSerializer : scfa::SerSaveLoadHelper<CUnitScriptTask>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B1D30 -- process-global `CUnitScriptTaskSerializer` singleton.
   moho::CUnitScriptTaskSerializer gCUnitScriptTaskSerializer;
 } // namespace

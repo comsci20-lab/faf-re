@@ -11,7 +11,7 @@
 
 #include "remote/SaveVoteMessages.h"
 
-// Engine addition (issue #577), not in the binary: the multiplayer save vote of a game on the server. A player asks;
+// Added in our engine implementation (issue #577): the multiplayer save vote of a game on the server. A player asks;
 // every active player (a connected human whose army is still in the game) has to agree within kVoteSeconds; then the
 // server saves (ServerMain's serverSave) and tells everyone how it went. The rules are a lockstep game's
 // (moho/net/SessionSave.cpp): one no, a voter leaving or the time running out ends the vote, and a player who asked

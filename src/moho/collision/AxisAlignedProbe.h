@@ -2,19 +2,20 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition: a collision box with no rotation, for units and their weapons.
+// Added in our engine implementation: a collision box with no rotation, for units
+// and their weapons.
 
-#include "Wm3Box3.h"
+#include "moho/math/Box3.h"
 #include "moho/math/Vector3f.h"
 
 namespace moho
 {
-  [[nodiscard]] inline Wm3::Box3f BuildAxisAlignedCollisionProbe(
-    const Wm3::Vec3f& center,
-    const Wm3::Vec3f& extents
+  [[nodiscard]] inline moho::math::Box3f BuildAxisAlignedCollisionProbe(
+    const moho::math::Vector3f& center,
+    const moho::math::Vector3f& extents
   ) noexcept
   {
-    Wm3::Box3f probe{};
+    moho::math::Box3f probe{};
     probe.Center[0] = center.x;
     probe.Center[1] = center.y;
     probe.Center[2] = center.z;

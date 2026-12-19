@@ -3,7 +3,7 @@
 #include "moho/render/Clutter.h"
 
 #include "legacy/containers/Vector.h"
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/mesh/Mesh.h"
@@ -91,7 +91,7 @@ namespace
     return static_cast<float>(heightField.data[sampleIndex]) * kHeightWordScale;
   }
 
-  [[nodiscard]] Wm3::AxisAlignedBox3f BuildRegionBoundsFromHeightField(
+  [[nodiscard]] moho::math::AxisAlignedBox3f BuildRegionBoundsFromHeightField(
     const moho::CHeightField& heightField,
     const int x,
     const int z
@@ -105,7 +105,7 @@ namespace
     const float minHeight = std::min(std::min(h00, h01), std::min(h10, h11));
     const float maxHeight = std::max(std::max(h00, h01), std::max(h10, h11));
 
-    Wm3::AxisAlignedBox3f regionBounds{};
+    moho::math::AxisAlignedBox3f regionBounds{};
     regionBounds.Min.x = static_cast<float>(x);
     regionBounds.Min.y = minHeight;
     regionBounds.Min.z = static_cast<float>(z);
@@ -137,19 +137,8 @@ namespace
   }
 
   /**
-   * Address: 0x007D78B0 (FUN_007D78B0)
-   *
-   * What it does:
-   * Appends one seed to a surface's seed vector, growing capacity 1.5x when
-   * full. `Moho::Clutter::Surface::mSeeds` is `fa::vector<
-   * ClutterSurfaceElement>` (`Clutter.h`) -- this call is the natural
-   * source-level `insert(pos, value)` the compiler folded to `count=1` at
-   * `FUN_007D8620`/`FUN_007D9620` (cited on the canonical
-   * `insert(pos,count,value)` member, `Vector.h`). Previously hand-rolled
-   * here via `CopyClutterSeedRange`/`CopyClutterSeedValueRange`
-   * (0x007D9970/0x007D7F00) reaching directly into the raw begin/end/
-   * capacity triple -- collapsed into the canonical template per RULE ONE;
-   * those two addresses are now cited on `uninit_fill_n` (`Vector.h`).
+   * Appends one seed to a surface's seed vector, growing capacity 1.5x when full. `moho::Clutter::Surface::mSeeds` is
+   * `fa::vector< ClutterSurfaceElement>` (`Clutter.h`).
    */
   std::uint32_t AppendSurfaceSeed(
     moho::ClutterSurfaceEntry* const surface,
@@ -163,7 +152,7 @@ namespace
 
 namespace moho
 {
-  float ren_ClutterRadius = 50.0f; // 0x00F57F34 (shipped .data)
+  float ren_ClutterRadius = 50.0f;
 
   ClutterSurfaceElement::ClutterSurfaceElement(
     const float selectionWeight,
@@ -177,7 +166,7 @@ namespace moho
     }
 
     fa::string normalizedPath{};
-    gpg::STR_CopyFilename(&normalizedPath, &meshBlueprintId);
+    scfa::STR_CopyFilename(&normalizedPath, &meshBlueprintId);
     RPropBlueprint* const propBlueprint = rules->GetPropBlueprint(normalizedPath);
     if (!propBlueprint) {
       return;
@@ -188,9 +177,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D5EE0 (FUN_007D5EE0, ??0Region@Clutter@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Clears the region links and marks the key coordinates unset.
    */
   ClutterRegion::ClutterRegion()
@@ -200,50 +186,31 @@ namespace moho
     , mZ(-1)
   {}
 
-  /**
-   * Address: 0x007D5F20 (FUN_007D5F20, ??1Region@Clutter@Moho@@QAE@@Z)
-   */
   ClutterRegion::~ClutterRegion()
   {
     ResetState();
   }
 
-  /**
-   * Address: 0x007D60D0 (FUN_007D60D0, ??0Clutter@Moho@@QAE@XZ)
-   */
   Clutter::Clutter()
   {
 
     // mSurfaces[256] (moho::ClutterSurfaceEntry, real ctor above) is
-    // default-constructed automatically here, matching the real binary's
-    // `` `eh vector constructor iterator' `` call in this constructor.
+    // default-constructed automatically here.
 
     mCurRegion = nullptr;
 
     std::memset(mBuffer, 0, sizeof(mBuffer));
   }
 
-  /**
-   * Address: 0x007D61E0 (FUN_007D61E0, ??1Clutter@Moho@@UAE@XZ)
-   * Address: 0x007D6190 (FUN_007D6190, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   */
   Clutter::~Clutter()
   {
     Shutdown();
 
-    // mSurfaces[256] (moho::ClutterSurfaceEntry, real dtor above) is
-    // destroyed automatically as part of this destructor's implicit member
-    // teardown, matching the real binary's `` `eh vector destructor
-    // iterator' `` call in `~Clutter`.
+    // mSurfaces[256] (moho::ClutterSurfaceEntry, real dtor above) is destroyed
+    // automatically as part of this destructor's implicit member teardown.
   }
 
   /**
-   * Address: 0x007D6380 (FUN_007D6380, ?Update@Clutter@Moho@@QAEXPBVGeomCamera3@2@@Z)
-   *
-   * What it does:
    * Runs one clutter update frame by culling stale regions first, then
    * generating new visible region clutter from terrain data.
    */
@@ -256,15 +223,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D6410 (FUN_007D6410, ?IsVisible@Clutter@Moho@@AAE_NPBVGeomCamera3@2@ABV?$AxisAlignedBox3@M@Wm3@@@Z)
-   *
-   * What it does:
    * Returns whether one region AABB is close enough to the camera and inside
    * the camera frustum-solid lane.
    */
   bool Clutter::IsVisible(
     const GeomCamera3* const camera,
-    const Wm3::AxisAlignedBox3f& regionBox
+    const moho::math::AxisAlignedBox3f& regionBox
   )
   {
     const float centerX = (regionBox.Min.x + regionBox.Max.x) * 0.5f;
@@ -283,9 +247,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D64C0 (FUN_007D64C0, ?IsVisible@Clutter@Moho@@AAE_NPBVGeomCamera3@2@PBVRegion@12@@Z)
-   *
-   * What it does:
    * Returns visibility state for one clutter region by delegating to AABB
    * visibility test using the region's box lane.
    */
@@ -298,9 +259,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D6510 (FUN_007D6510, ?UpdateCurrent@Clutter@Moho@@AAEXPBVGeomCamera3@2@@Z)
-   *
-   * What it does:
    * Walks the active-region chain and destroys regions that are outside clutter
    * distance radius or no longer intersect the camera frustum solid.
    */
@@ -320,9 +278,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D6640 (FUN_007D6640, ?GenerateNew@Clutter@Moho@@AAEXPBVGeomCamera3@2@@Z)
-   *
-   * What it does:
    * Scans 2x2 terrain tiles around the camera clutter radius, creates missing
    * visible regions, and populates each region from four sampled terrain types.
    */
@@ -369,7 +324,7 @@ namespace moho
           continue;
         }
 
-        const Wm3::AxisAlignedBox3f regionBounds = BuildRegionBoundsFromHeightField(*heightField, x, z);
+        const moho::math::AxisAlignedBox3f regionBounds = BuildRegionBoundsFromHeightField(*heightField, x, z);
         if (!IsVisible(camera, regionBounds)) {
           continue;
         }
@@ -406,9 +361,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D64D0 (FUN_007D64D0, ?IsCluttered@Clutter@Moho@@AAE_NHH@Z)
-   *
-   * What it does:
    * Probes the region-key RB-tree for one exact `(x,z)` key match.
    */
   bool Clutter::IsCluttered(
@@ -420,8 +372,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D5F80 (FUN_007D5F80)
-   * Address: 0x007D9390 (FUN_007D9390) - the delete loop over `mMap`, each
    *   instance through its virtual scalar deleting destructor (slot 0, flag 1).
    */
   void ClutterRegion::ResetState()
@@ -431,8 +381,6 @@ namespace moho
     mZ = -1;
     mX = -1;
 
-    // The binary fetches the mesh renderer here (it creates the singleton on
-    // first use) before deleting the instances it made.
     (void)MeshRenderer::GetInstance();
     for (MeshInstance* const instance : mMap) {
       delete instance;
@@ -440,9 +388,6 @@ namespace moho
     mMap.clear();
   }
 
-  /**
-   * Address: 0x007D7150 (FUN_007D7150, ?GetSurface@Clutter@Moho@@AAEABVSurface@12@E@Z)
-   */
   const ClutterSurfaceEntry& Clutter::GetSurface(
     const std::uint8_t terrainType
   )
@@ -488,10 +433,6 @@ namespace moho
     return surface;
   }
 
-  /**
-   * Address: 0x007D7430 (FUN_007D7430,
-   * ?ClutterRegion@Clutter@Moho@@AAEXPBVGeomCamera3@2@ABVCHeightField@2@PAVRegion@12@MABVSurface@12@@Z)
-   */
   void Clutter::PopulateRegionClutter(
     const GeomCamera3* const camera,
     const CHeightField& heightField,
@@ -539,7 +480,7 @@ namespace moho
           continue;
         }
 
-        const Wm3::Vec3f scale(seed.uniformScale, seed.uniformScale, seed.uniformScale);
+        const moho::math::Vector3f scale(seed.uniformScale, seed.uniformScale, seed.uniformScale);
         MeshInstance* const meshInstance =
           meshRenderer->CreateMeshInstance(0, -1, seed.meshBlueprint, scale, false, {});
         if (!meshInstance) {
@@ -561,9 +502,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D6E10 (FUN_007D6E10, ?UnlinkRegion@Clutter@Moho@@AAEXPAVRegion@12@@Z)
-   *
-   * What it does:
    * Detaches one region node from the active doubly-linked chain and updates
    * `mCurRegion` when it points at the removed node.
    */
@@ -585,18 +523,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D6E40
-   * (FUN_007D6E40, ?CreateRegion@Clutter@Moho@@AAEPAVRegion@12@HHABV?$AxisAlignedBox3@M@Wm3@@@Z)
-   *
-   * What it does:
-   * Expands the recycle pool in 128-region blocks when needed, takes one
-   * recycled region, links it as current, writes coordinates/bounds, and
-   * inserts the corresponding key into the region-key tree.
+   * Expands the recycle pool in 128-region blocks when needed, takes one recycled region, links it as current, writes
+   * coordinates/bounds, and inserts the corresponding key into the region-key tree.
    */
   ClutterRegion* Clutter::CreateRegion(
     const int x,
     const int z,
-    const Wm3::AxisAlignedBox3f& box
+    const moho::math::AxisAlignedBox3f& box
   )
   {
     constexpr std::uint32_t kRegionPoolCount = 128u;
@@ -633,9 +566,6 @@ namespace moho
     return region;
   }
 
-  /**
-   * Address: 0x007D7080 (FUN_007D7080, ?DestroyRegion@Clutter@Moho@@AAEXPAVRegion@12@@Z)
-   */
   void Clutter::DestroyRegion(
     ClutterRegion* const region
   )
@@ -649,9 +579,6 @@ namespace moho
     mList2.push_back(region);
   }
 
-  /**
-   * Address: 0x007D63A0 (FUN_007D63A0, ?Clear@Clutter@Moho@@QAEXXZ)
-   */
   void Clutter::Clear()
   {
     ClutterRegion* currentRegion = mCurRegion;
@@ -666,41 +593,26 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D62B0 (FUN_007D62B0, ?Initialize@Clutter@Moho@@QAEXXZ)
-   *
-   * What it does:
-   * Forwards to `Shutdown()` (thunk lane in the original binary).
+   * Forwards to `Shutdown()`.
    */
   void Clutter::Initialize()
   {
     Shutdown();
   }
 
-  /**
-   * Address: 0x007D62C0 (FUN_007D62C0, ?Shutdown@Clutter@Moho@@QAEXXZ)
-   */
   void Clutter::Shutdown()
   {
     Clear();
     std::memset(mBuffer, 0, sizeof(mBuffer));
 
     for (ClutterSurfaceEntry& surface : mSurfaces) {
-      // Address: 0x007D7E00 (FUN_007D7E00, called at 0x007D6300 as
-      // `sub_7D7E00(&mSeeds, &scratchOut, mSeeds.first_, mSeeds.last_)` once
-      // per loop iteration -- i.e. `erase(begin(),end())`, exactly `clear()`.
-      // `fa::vector<ClutterSurfaceElement>::erase(first,last)`
-      // (`Vector.h`) already models this byte-for-byte; see that member's
-      // Doxygen citation for the full shape/evidence, including the second,
-      // unnamed call site and why `ClutterSurfaceElement` needed its own
-      // destructor/`operator=` (`Clutter.h`) rather than any change here.
       surface.mSeeds.clear();
     }
 
     mList2.clear();
 
-    // Each entry is a 128-region pool block (0x007D9400: `delete[]` through
-    // vtable slot 0 with flag 3); free the blocks before the nodes that
-    // point at them.
+    // Each entry is a 128-region pool block; free the blocks before the nodes
+    // that point at them.
     for (ClutterRegion* const block : mList1) {
       delete[] block;
     }
@@ -711,9 +623,6 @@ namespace moho
 namespace moho
 {
   /**
-   * Address: 0x007D5CA0 (FUN_007D5CA0)
-   *
-   * What it does:
    * Builds one region key from a live region's grid coordinates.
    */
   ClutterRegionKey::ClutterRegionKey(

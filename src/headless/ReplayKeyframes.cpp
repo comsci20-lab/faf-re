@@ -14,8 +14,8 @@
 #include <zstd.h>
 
 #include <memory>
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/containers/WriteArchive.h"
+#include "scfa/core/algorithms/MD5.h"
+#include "scfa/core/containers/WriteArchive.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/CSaveGameRequestImpl.h"
 #include "moho/misc/ISaveRequest.h"
@@ -31,7 +31,10 @@ namespace scfa::headless
   {
     using Clock = std::chrono::steady_clock;
 
-    /** Engine addition: see `gpg::CreateFastBinaryWriteArchive`. The file's format is the same. */
+    /**
+     * Added in our engine implementation: see `scfa::CreateFastBinaryWriteArchive`. The file's
+     * format is the same.
+     */
     bool save_FastKeyframeArchive = true;
     moho::TConVar<bool> gTConVar_save_FastKeyframeArchive(
       "save_FastKeyframeArchive",
@@ -47,7 +50,7 @@ namespace scfa::headless
      * `CSaveGameRequestImpl::Save` does.
      */
     /** A keyframe for the viewer, compressed as it is saved, so only the small file ever reaches the disk. */
-    class CKeyframeZstdSink final : public gpg::WriteArchiveSink
+    class CKeyframeZstdSink final : public scfa::WriteArchiveSink
     {
     public:
       explicit CKeyframeZstdSink(
@@ -122,11 +125,10 @@ namespace scfa::headless
         , mSim(sim)
       {}
 
-      gpg::WriteArchive* GetArchive() override
+      scfa::WriteArchive* GetArchive() override
       {
         mStart = Clock::now();
         mBeat = mSim != nullptr ? mSim->mCurBeat : 0u;
-        // A retail-format save changes the sim (see gSimExactArchive); a keyframe must not.
         moho::gSimExactSaveCount.fetch_add(1u);
         moho::gSimExactArchive.store(true);
         std::FILE* file = nullptr;
@@ -149,10 +151,10 @@ namespace scfa::headless
           }
         }
         if (compress) {
-          mArchive = gpg::CreateFastBinaryWriteArchive(*mSink);
+          mArchive = scfa::CreateFastBinaryWriteArchive(*mSink);
         } else {
-          mArchive =
-            save_FastKeyframeArchive ? gpg::CreateFastBinaryWriteArchive(mFile) : gpg::CreateBinaryWriteArchive(mFile);
+          mArchive = save_FastKeyframeArchive ? scfa::CreateFastBinaryWriteArchive(mFile)
+                                              : scfa::CreateBinaryWriteArchive(mFile);
         }
         return mArchive;
       }
@@ -223,7 +225,7 @@ namespace scfa::headless
       std::shared_ptr<std::FILE> mFile;
       std::unique_ptr<CKeyframeZstdSink> mSink;
       std::uint32_t mTick = 0;
-      gpg::WriteArchive* mArchive = nullptr;
+      scfa::WriteArchive* mArchive = nullptr;
     };
 
     [[nodiscard]] bool ReadWholeFile(
@@ -296,7 +298,7 @@ namespace scfa::headless
       return;
     }
 
-    gpg::MD5Context md5{};
+    scfa::MD5Context md5{};
     md5.Reset();
     md5.Update(bytes.data(), bytes.size());
 

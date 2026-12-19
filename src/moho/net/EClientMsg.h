@@ -8,10 +8,6 @@ namespace moho
 {
   /**
    * Client-control/replay control message ids on the shared CMessage byte channel.
-   *
-   * Binary evidence:
-   * - FA 0x0053BF30, MohoEngine 0x101297E0 (CClientBase::Process switch)
-   * - FA 0x0053D900 (CReplayClient::Process)
    */
   enum class EClientMsg : uint8_t
   {
@@ -40,8 +36,9 @@ namespace moho
     CLIMSG_IntParam = 57,
 
     /**
-     * Engine addition (issue #285): what this client's engine supports, and any
-     * feature's own traffic. docs/PEER_FEATURES.md. Type 59 stays free.
+     * Added in our engine implementation (issue #285): what this client's
+     * engine supports, and any feature's own traffic. docs/PEER_FEATURES.md.
+     * Type 59 stays free.
      */
     CLIMSG_PeerFeatures = 58,
   };

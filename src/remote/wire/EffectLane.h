@@ -11,10 +11,10 @@
 
 #include "moho/effects/rendering/EffectOps.h"
 
-// Engine addition, server mode (plan WP9.1 step 3): the effects lane, the seventh lane of a `View` message
-// (remote/net/GameLinks.h), after the pose lane. It carries the beat's effect operations as the server's sim performed
-// them (moho/effects/rendering/EffectOps.h), for a client that hosts the same emitter classes to draw the same effects.
-// The server writes it (server/EffectOpEncoder.h); this reads it.
+// Added in our engine implementation, server mode (plan WP9.1 step 3): the effects lane, the seventh lane of a `View`
+// message (remote/net/GameLinks.h), after the pose lane. It carries the beat's effect operations as the server's sim
+// performed them (moho/effects/rendering/EffectOps.h), for a client that hosts the same emitter classes to draw the
+// same effects. The server writes it (server/EffectOpEncoder.h); this reads it.
 //
 // An empty lane: no op this beat. Otherwise, all varints unsigned LEB128:
 //

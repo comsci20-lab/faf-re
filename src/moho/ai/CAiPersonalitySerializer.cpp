@@ -8,7 +8,7 @@
 #include <typeinfo>
 
 #include "moho/ai/CAiPersonality.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
@@ -16,133 +16,70 @@ namespace
 {
   using SValuePair = moho::SAiPersonalityRange;
 
-  /**
-   * VFTABLE: 0x00E1CA88
-   * COL:  0x00E72A48
-   */
-  class SValuePairTypeInfo final : public gpg::RType
+  class SValuePairTypeInfo final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x005B6670 (FUN_005B6670, Moho::SValuePairTypeInfo::dtr)
-     *
-     * What it does:
      * Tears down one `SValuePair` reflection type-info object and releases
-     * inherited `gpg::RType` field/base vector storage.
+     * inherited `scfa::RType` field/base vector storage.
      */
     ~SValuePairTypeInfo() override;
 
-    /**
-     * Address: 0x005B6660 (FUN_005B6660, Moho::SValuePairTypeInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override
     {
       return "SValuePair";
     }
 
-    /**
-     * Address: 0x005B6640 (FUN_005B6640, Moho::SValuePairTypeInfo::Init)
-     */
     void Init() override
     {
       size_ = sizeof(SValuePair);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
-  SCFA_LAYOUT_ASSERT(sizeof(SValuePairTypeInfo) == 0x64, "SValuePairTypeInfo size must be 0x64");
 
   /**
-   * Address: 0x005B6670 (FUN_005B6670, Moho::SValuePairTypeInfo::dtr)
-   *
-   * What it does:
    * Tears down one `SValuePair` reflection type-info object and releases
-   * inherited `gpg::RType` field/base vector storage.
+   * inherited `scfa::RType` field/base vector storage.
    */
   SValuePairTypeInfo::~SValuePairTypeInfo() = default;
 
-  /**
-   * VFTABLE: 0x00E1CA80
-   * COL:  0x00E729FC
-   *
-   * Same `gpg::SerHelperBase` defect family as `CAiPersonalitySerializer`
-   * (see that class's own doc comments): raw disassembly for FUN_00BCD5C0
-   * (register_SValuePairSerializer) calls
-   * `gpg::SerHelperBase::SerHelperBase()` directly, sets the load/save
-   * callback fields, installs `??_7SValuePairSerializer@Moho@@6B@`, and
-   * pushes the real `~SValuePairSerializer` (0x00BF7640) as the `atexit`
-   * target -- no eager `Init()` call exists in the real body.
-   */
-  class SValuePairSerializer final : public gpg::SerHelperBase
+  class SValuePairSerializer final : public scfa::SerHelperBase
   {
   public:
     /**
-     * Address: 0x00BCD5C0 (FUN_00BCD5C0, dynamic initializer for the global
-     * `SValuePairSerializer` singleton)
-     *
-     * What it does:
-     * Default-constructs the `gpg::SerHelperBase` base (self-links `this` and
-     * splices it into the process-global `sNewHelpers` pending list), then
-     * binds the load/save callback fields.
+     * Default-constructs the `scfa::SerHelperBase` base (self-links `this` and splices it into the process-global
+     * `sNewHelpers` pending list), then binds the load/save callback fields.
      */
     SValuePairSerializer();
 
     /**
-     * Address: 0x00BF7680 (FUN_00BF7680, dynamic atexit destructor for
-     *   `gSValuePairSerializer`, pushed by 0x00BCD5C0)
-     * Address: 0x005B67B0 (FUN_005B67B0), Address: 0x005B67E0 (FUN_005B67E0)
-     * -- unreferenced out-of-line copies of the same body.
-     *
-     * What it does:
-     * Unlinks this helper node from the serializer-helper list (the
-     * `DListItem` base destructor). The tree cited 0x00BF7640, which is inside
-     * `cleanup_SValuePairTypeInfo` (0x00BF7620), and unlinked twice.
+     * -- unreferenced out-of-line copies of the same body. Unlinks this helper node from the serializer-helper list
+     * (the `DListItem` base destructor).
      */
     ~SValuePairSerializer() = default;
 
     /**
-     * Address: 0x005B6720 (FUN_005B6720, Moho::SValuePairSerializer::Deserialize)
-     *
-     * What it does:
      * Loads both `float` lanes of one `SValuePair`.
      */
-    static void Deserialize(gpg::ReadArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void Deserialize(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
     /**
-     * Address: 0x005B6750 (FUN_005B6750, Moho::SValuePairSerializer::Serialize)
-     *
-     * What it does:
      * Saves both `float` lanes of one `SValuePair`.
      */
-    static void Serialize(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void Serialize(scfa::WriteArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
     /**
-     * Address: 0x005B6770 (FUN_005B6770, serializer callback binder lane)
-     *
-     * What it does:
-     * Binds `SValuePair` load/save callbacks into the reflected type
-     * descriptor. Dispatched by `gpg::SerHelperBase::InitNewHelpers` when
-     * this helper is drained from the pending list (vtable slot 0).
+     * Binds `SValuePair` load/save callbacks into the reflected type descriptor. Dispatched by
+     * `scfa::SerHelperBase::InitNewHelpers` when this helper is drained from the pending list (vtable slot 0).
      */
     void Init() override;
 
   public:
-    gpg::RType::load_func_t mDeserialize;
-    gpg::RType::save_func_t mSerialize;
+    scfa::RType::load_func_t mDeserialize;
+    scfa::RType::save_func_t mSerialize;
   };
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SValuePairSerializer, mDeserialize) == 0x0C,
-    "SValuePairSerializer::mDeserialize offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SValuePairSerializer, mSerialize) == 0x10,
-    "SValuePairSerializer::mSerialize offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(SValuePairSerializer) == 0x14, "SValuePairSerializer size must be 0x14");
 
-  /**
-   * Address: 0x00BF7620 (FUN_00BF7620, atexit destructor of the SValuePairTypeInfo object)
-   */
   [[nodiscard]] SValuePairTypeInfo* AcquireSValuePairTypeInfo()
   {
     static SValuePairTypeInfo sInstance;
@@ -150,38 +87,28 @@ namespace
   }
 
   /**
-   * Address: 0x005B65E0 (FUN_005B65E0, preregister_SValuePairTypeInfo)
-   *
-   * What it does:
    * Constructs and preregisters startup RTTI for `SValuePair`.
    */
-  [[nodiscard]] gpg::RType* preregister_SValuePairTypeInfo()
+  [[nodiscard]] scfa::RType* preregister_SValuePairTypeInfo()
   {
     SValuePairTypeInfo* const typeInfo = AcquireSValuePairTypeInfo();
-    gpg::PreRegisterRType(typeid(SValuePair), typeInfo);
+    scfa::PreRegisterRType(typeid(SValuePair), typeInfo);
     return typeInfo;
   }
 
-  // Address: 0x010AF168 -- process-global `SValuePairSerializer` singleton.
-  // Constructing it runs SValuePairSerializer::SValuePairSerializer()
-  // (0x00BCD5C0), which splices this helper into
-  // gpg::SerHelperBase::sNewHelpers; gpg::SerHelperBase::InitNewHelpers()
-  // later dispatches Init() on it from within the first ReadArchive/
-  // WriteArchive construction. Its destructor (~SValuePairSerializer,
-  // 0x00BF7640) runs at normal static-duration teardown, matching the real
-  // binary's atexit registration.
+  // Registration splices this helper into scfa::SerHelperBase::sNewHelpers;
+  // scfa::SerHelperBase::InitNewHelpers() later dispatches Init() on it from
+  // within the first ReadArchive/ WriteArchive construction. Its destructor
+  // (~SValuePairSerializer) runs at normal static-duration teardown.
   SValuePairSerializer gSValuePairSerializer;
 
 } // namespace
 
-/**
- * Address: 0x005B6720 (FUN_005B6720, Moho::SValuePairSerializer::Deserialize)
- */
 void SValuePairSerializer::Deserialize(
-  gpg::ReadArchive* const archive,
+  scfa::ReadArchive* const archive,
   void* const objectPtr,
   const int,
-  gpg::RRef* const
+  scfa::RRef* const
 )
 {
   if (!archive || objectPtr == 0) {
@@ -193,14 +120,11 @@ void SValuePairSerializer::Deserialize(
   archive->ReadFloat(&valuePair->mMaxValue);
 }
 
-/**
- * Address: 0x005B6750 (FUN_005B6750, Moho::SValuePairSerializer::Serialize)
- */
 void SValuePairSerializer::Serialize(
-  gpg::WriteArchive* const archive,
+  scfa::WriteArchive* const archive,
   void* const objectPtr,
   const int,
-  gpg::RRef* const
+  scfa::RRef* const
 )
 {
   if (!archive || objectPtr == 0) {
@@ -213,11 +137,7 @@ void SValuePairSerializer::Serialize(
 }
 
 /**
- * Address: 0x00BCD5C0 (FUN_00BCD5C0, dynamic initializer for the global
- * `SValuePairSerializer` singleton)
- *
- * What it does:
- * Default-constructs the `gpg::SerHelperBase` base (self-links and splices
+ * Default-constructs the `scfa::SerHelperBase` base (self-links and splices
  * into `sNewHelpers`) and binds the load/save callback fields.
  */
 SValuePairSerializer::SValuePairSerializer()
@@ -227,18 +147,15 @@ SValuePairSerializer::SValuePairSerializer()
 
 void SValuePairSerializer::Init()
 {
-  gpg::RType* const type = gpg::RTypeOf<SValuePair>();
-  GPG_ASSERT(type != nullptr);
-  GPG_ASSERT(type->serLoadFunc_ == nullptr || type->serLoadFunc_ == mDeserialize);
-  GPG_ASSERT(type->serSaveFunc_ == nullptr || type->serSaveFunc_ == mSerialize);
+  scfa::RType* const type = scfa::RTypeOf<SValuePair>();
+  SCFA_ASSERT(type != nullptr);
+  SCFA_ASSERT(type->serLoadFunc_ == nullptr || type->serLoadFunc_ == mDeserialize);
+  SCFA_ASSERT(type->serSaveFunc_ == nullptr || type->serSaveFunc_ == mSerialize);
   type->serLoadFunc_ = mDeserialize;
   type->serSaveFunc_ = mSerialize;
 }
 
 /**
- * Address: 0x00BCD5A0 (FUN_00BCD5A0)
- *
- * What it does:
  * Preregisters startup RTTI for the legacy AI `SValuePair` lane and installs
  * process-exit cleanup.
  */
@@ -248,13 +165,13 @@ void moho::register_SValuePairTypeInfo()
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_SValuePairTypeInfo_95b24f,
   moho::register_SValuePairTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_SValuePairTypeInfo_95b24f,
   preregister_SValuePairTypeInfo
 )

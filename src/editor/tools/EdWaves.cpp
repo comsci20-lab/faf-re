@@ -628,7 +628,7 @@ namespace scfa::editor
     wave.position[0] = point.x;
     wave.position[1] = waterLevel;
     wave.position[2] = point.z;
-    // Travelling to the shore, the texture turned a quarter from it (every retail shore wave: angle = heading + 90).
+    // Travelling to the shore, the texture turned a quarter from it.
     const float speed = std::max(0.0f, pattern.speed + (Roll(seed) * 2.0f - 1.0f) * pattern.speedVariance);
     wave.angle = point.heading + kPi * 0.5f;
     wave.velocity[0] = std::cos(point.heading) * speed;

@@ -9,9 +9,9 @@
 #include <cstdint>
 #include <vector>
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/animation/CAnimTexture.h"
 #include "moho/resource/IResources.h"
 #include "moho/sim/CWldMap.h"
@@ -23,7 +23,7 @@ namespace
 
   struct PlaneEquation
   {
-    Wm3::Vec3f mNormal;
+    moho::math::Vector3f mNormal;
     float mDistance;
   };
 
@@ -62,18 +62,18 @@ namespace
   }
 
   [[nodiscard]] PlaneEquation BuildPlaneFromAnchor(
-    const Wm3::Vec3f& anchor,
-    const Wm3::Vec3f& edgePointA,
-    const Wm3::Vec3f& edgePointB
+    const moho::math::Vector3f& anchor,
+    const moho::math::Vector3f& edgePointA,
+    const moho::math::Vector3f& edgePointB
   ) noexcept
   {
-    const Wm3::Vec3f edgeA = Wm3::Vec3f::Sub(edgePointA, anchor);
-    const Wm3::Vec3f edgeB = Wm3::Vec3f::Sub(edgePointB, anchor);
+    const moho::math::Vector3f edgeA = moho::math::Vector3f::Sub(edgePointA, anchor);
+    const moho::math::Vector3f edgeB = moho::math::Vector3f::Sub(edgePointB, anchor);
 
-    Wm3::Vec3f normal = Wm3::Vec3f::Cross(edgeA, edgeB);
-    (void)Wm3::Vec3f::Normalize(normal);
+    moho::math::Vector3f normal = moho::math::Vector3f::Cross(edgeA, edgeB);
+    (void)moho::math::Vector3f::Normalize(normal);
 
-    return {normal, Wm3::Vec3f::Dot(normal, anchor)};
+    return {normal, moho::math::Vector3f::Dot(normal, anchor)};
   }
 
   [[nodiscard]] float SignedPlaneDistance(
@@ -87,9 +87,6 @@ namespace
   }
 
   /**
-   * Address: 0x0089D970 (FUN_0089D970, sub_89D970)
-   *
-   * What it does:
    * Copies one 12-float terrain-decal quad lane (`4 x Vec3`) into the
    * destination slot and returns the destination pointer.
    */
@@ -146,10 +143,8 @@ namespace
     return out;
   }
 
-  // gpg::gal::Math::rotationAxisY (0x009406F0) is D3DXMatrixRotationY: _13 = -sin, _31 = +sin.
-  // X/Z below already follow D3DXMatrixRotationX/Z; Y must match, otherwise the decal texture
-  // frame is mirrored against the XZ bounds ProjectDecalBoundsXZ (0x00778730) builds with a
-  // (cos, +sin) u-axis.
+  // scfa::gal::Math::rotationAxisY is D3DXMatrixRotationY: _13 = -sin, _31 = +sin. X/Z below already follow
+  // D3DXMatrixRotationX/Z; Y must match.
   [[nodiscard]] moho::VMatrix4 RotationAxisY(
     const float angle
   ) noexcept
@@ -181,9 +176,9 @@ namespace
   }
 
   void ProjectDecalBoundsXZ(
-    const Wm3::Vec3f& position,
-    const Wm3::Vec3f& scale,
-    const Wm3::Vec3f& orientation,
+    const moho::math::Vector3f& position,
+    const moho::math::Vector3f& scale,
+    const moho::math::Vector3f& orientation,
     float& outMaxX,
     float& outMaxZ,
     float& outMinX,
@@ -210,15 +205,12 @@ namespace
   }
 
   /**
-   * Address: 0x0089C770 (FUN_0089C770)
-   *
-   * What it does:
    * Multiplies each XYZ axis lane in a 4x4 texture matrix by the provided
    * axis-scale vector.
    */
   void ApplyAxisScaleToTextureMatrix(
     moho::VMatrix4& matrix,
-    const Wm3::Vec3f& axisScale
+    const moho::math::Vector3f& axisScale
   ) noexcept
   {
     matrix.r[0].x *= axisScale.x;
@@ -237,10 +229,10 @@ namespace
 
   void ApplyInverseScaleToTextureMatrix(
     moho::VMatrix4& matrix,
-    const Wm3::Vec3f& scale
+    const moho::math::Vector3f& scale
   ) noexcept
   {
-    Wm3::Vec3f inverseScale{};
+    moho::math::Vector3f inverseScale{};
     inverseScale.x = 1.0f / scale.x;
     inverseScale.y = 1.0f / scale.y;
     inverseScale.z = 1.0f / scale.z;
@@ -269,9 +261,6 @@ namespace moho
   };
 
   /**
-   * Address: 0x0089CA60 (FUN_0089CA60, Moho::CWldTerrainDecal::CWldTerrainDecal)
-   *
-   * What it does:
    * Seeds the terrain-decal defaults, registers the decal into the spatial
    * database, and initializes the default scale/position/orientation lanes.
    */
@@ -295,11 +284,8 @@ namespace moho
     , mRemoveTick(0)
     , mCurrentAlpha(1.0f)
     , mFadeDistance(5.0f)
-    , mUnknown94(0.0f)
     , mDecalHandle(0)
     , mArmy(-1)
-    , mUnknownA0(0)
-    , mPadA1_A3{0, 0, 0}
     , mResourceRefs{}
     , mTexMatrix{}
     , mTangentMatrix{}
@@ -310,17 +296,12 @@ namespace moho
     , mFlatOptimizationEnabled(1)
     , mFlatnessCacheValid(0)
     , mCachedFlatResult(0)
-    , mPad13F(0)
     , mCachedFlatQuad{}
   {
     mEntry.Register(spatialDbOwner, this, 0x800);
   }
 
   /**
-   * Address: 0x0089CBB0 (FUN_0089CBB0, Moho::CWldTerrainDecal::dtr)
-   * Address: 0x0089CBF0 (FUN_0089CBF0, Moho::CWldTerrainDecal::~CWldTerrainDecal body)
-   *
-   * What it does:
    * Releases the counted runtime reference lanes, clears spatial-db
    * registration, and drops every weak observer still aimed at this decal.
    */
@@ -330,20 +311,14 @@ namespace moho
       ReleaseTrackedCountedObjectPtr(mResourceRefs[index - 1]);
     }
 
-    // `mEntry` unregisters itself as a member: 0x0089CC52 is its inlined
-    // destructor, the `mDb != nullptr` guard and the call into `Unregister`
-    // 0x00501BC0. No source line writes that call.
+    // No source line writes that call.
 
-    // 0x0089CC5C..0x0089CC7B is the `WeakObject` base's destructor over its
-    // head at +0x04. It is what leaves `ScriptedDecal`/`SelectionDragger3D`'s
-    // decal lanes empty rather than dangling when the manager destroys a decal.
+    // It is what leaves `ScriptedDecal`/`SelectionDragger3D`'s decal lanes
+    // empty rather than dangling when the manager destroys a decal.
   }
 
   /**
-   * Address: 0x0089C890 (FUN_0089C890, Moho::CWldTerrainDecal::EnableFlatOptimization)
-   *
-   * What it does:
-   * Stores one per-decal flat-optimization enable flag at +0x13C.
+   * Stores one per-decal flat-optimization enable flag.
    */
   void CWldTerrainDecal::EnableFlatOptimization(
     const bool enabled
@@ -353,16 +328,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089CF30 (FUN_0089CF30, ?DecalSave@CWldTerrainDecal@Moho@@QAEXAAVBinaryWriter@gpg@@@Z)
-   * Mangled: ?DecalSave@CWldTerrainDecal@Moho@@QAEXAAVBinaryWriter@gpg@@@Z
-   *
-   * What it does:
-   * Writes decal persistence payload in binary order:
-   * index, type, name-slot count + per-slot `(byteLen, bytes)`, then
+   * Writes decal persistence payload in binary order: index, type, name-slot count + per-slot `(byteLen, bytes)`, then
    * scale/position/orientation, cutoff lanes, and terminal runtime token.
    */
   void CWldTerrainDecal::DecalSave(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   )
   {
     writer.Write(mIndex);
@@ -389,17 +359,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089CC90 (FUN_0089CC90, ?DecalLoad@CWldTerrainDecal@Moho@@QAEXAAVBinaryReader@gpg@@I@Z)
-   * Mangled: ?DecalLoad@CWldTerrainDecal@Moho@@QAEXAAVBinaryReader@gpg@@I@Z
-   *
-   * What it does:
-   * Reads decal persistence payload in binary order (inverse of DecalSave):
-   * index, type, a per-slot name count with each name deserialized and applied
-   * via SetName, then scale/position/orientation vectors, cutoff lanes, and the
-   * terminal runtime token; refreshes derived state via Update().
+   * Reads decal persistence payload in binary order (inverse of DecalSave): index, type, a per-slot name count with
+   * each name deserialized and applied via SetName, then scale/position/orientation vectors, cutoff lanes.
    */
   void CWldTerrainDecal::DecalLoad(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     mFlatOptimizationEnabled = 1;
@@ -434,15 +398,15 @@ namespace moho
       SetName(name, slot);
     }
 
-    Wm3::Vec3f scale{};
+    moho::math::Vector3f scale{};
     reader.Read(&scale, sizeof(scale));
     mScale = scale;
 
-    Wm3::Vec3f position{};
+    moho::math::Vector3f position{};
     reader.Read(&position, sizeof(position));
     mPosition = position;
 
-    Wm3::Vec3f orientation{};
+    moho::math::Vector3f orientation{};
     reader.Read(&orientation, sizeof(orientation));
     mOrientation = orientation;
 
@@ -462,12 +426,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089D190 (FUN_0089D190,
-   * ?LookupDecalType@CWldTerrainDecal@Moho@@SA?AW4TYPE@12@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z)
-   * Mangled:
-   * ?LookupDecalType@CWldTerrainDecal@Moho@@SA?AW4TYPE@12@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z
-   *
-   * What it does:
    * Resolves one decal type enum from static descriptor text and warns when
    * caller input does not match any known descriptor lane.
    */
@@ -482,14 +440,11 @@ namespace moho
       return static_cast<EWldTerrainDecalType>(found - begin);
     }
 
-    gpg::Warnf("unknown decal type: %s", typeDescription.c_str());
+    scfa::Warnf("unrecognized decal type: %s", typeDescription.c_str());
     return WldTerrainDecalType_Undefined;
   }
 
   /**
-   * Address: 0x0089D1F0 (FUN_0089D1F0, Moho::CWldTerrainDecal::SetName)
-   *
-   * What it does:
    * Writes one name lane and refreshes the matching counted texture reference.
    */
   void CWldTerrainDecal::SetName(
@@ -512,14 +467,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089D320 (FUN_0089D320, ?SetScale@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z)
-   * Mangled: ?SetScale@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z
-   *
-   * What it does:
    * Stores scale lanes and tail-calls `Update` via the vtable slot.
    */
   void CWldTerrainDecal::SetScale(
-    const Wm3::Vec3f& scale
+    const moho::math::Vector3f& scale
   )
   {
     mScale = scale;
@@ -527,14 +478,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089D340 (FUN_0089D340, ?SetPosition@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z)
-   * Mangled: ?SetPosition@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z
-   *
-   * What it does:
    * Stores world-position lanes and tail-calls `Update` via the vtable slot.
    */
   void CWldTerrainDecal::SetPosition(
-    const Wm3::Vec3f& position
+    const moho::math::Vector3f& position
   )
   {
     mPosition = position;
@@ -542,14 +489,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089D360 (FUN_0089D360, ?SetOrientation@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z)
-   * Mangled: ?SetOrientation@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@@Z
-   *
-   * What it does:
    * Stores orientation lanes and tail-calls `Update` via the vtable slot.
    */
   void CWldTerrainDecal::SetOrientation(
-    const Wm3::Vec3f& orientation
+    const moho::math::Vector3f& orientation
   )
   {
     mOrientation = orientation;
@@ -557,16 +500,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089D380 (FUN_0089D380, ?SetParameters@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@00@Z)
-   * Mangled: ?SetParameters@CWldTerrainDecal@Moho@@QAEXABV?$Vector3@M@Wm3@@00@Z
-   *
-   * What it does:
    * Stores all transform lanes (scale/position/orientation) and tail-calls `Update`.
    */
   void CWldTerrainDecal::SetParameters(
-    const Wm3::Vec3f& orientation,
-    const Wm3::Vec3f& position,
-    const Wm3::Vec3f& scale
+    const moho::math::Vector3f& orientation,
+    const moho::math::Vector3f& position,
+    const moho::math::Vector3f& scale
   )
   {
     mScale = scale;
@@ -576,9 +515,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089DB50 (FUN_0089DB50, Moho::CWldTerrainDecal::GetTexture)
-   *
-   * What it does:
    * Samples one animated decal texture for `slot` using binary-equivalent frame
    * phase math and returns one retained texture-sheet handle.
    */
@@ -594,36 +530,30 @@ namespace moho
     }
 
     CAnimTexture::FrameRef frame{};
-    const float framePhase = ((static_cast<float>(frameSeed) + phaseOffset) * mFadeDistance * 0.1f) + mUnknown94;
+    const float framePhase = (static_cast<float>(frameSeed) + phaseOffset) * mFadeDistance * 0.1f;
     static_cast<const CAnimTexture*>(resource)->GetFrameAt(frame, framePhase);
-    // GetFrameAt's copy is the one reference the result owns (0x0089DB50 hands it straight back).
+    // GetFrameAt's copy is the one reference the result owns.
     return frame;
   }
 
   /**
-   * Address: 0x0089D9C0 (FUN_0089D9C0, Moho::CWldTerrainDecal::ComputeCorner)
-   *
-   * What it does:
    * Projects one local corner into XZ world space using current yaw/scale.
    */
-  Wm3::Vec2f CWldTerrainDecal::ComputeCorner(
-    const Wm3::Vec2f& corner
+  moho::math::Vector2f CWldTerrainDecal::ComputeCorner(
+    const moho::math::Vector2f& corner
   ) const
   {
     const float angle = mOrientation.y;
     const float cosAngle = static_cast<float>(std::cos(angle));
     const float sinAngle = static_cast<float>(std::sin(angle));
 
-    Wm3::Vec2f out{};
+    moho::math::Vector2f out{};
     out.x = (mPosition.x + (corner.y * (-mScale.z * sinAngle))) + (corner.x * (mScale.x * cosAngle));
     out.y = (mPosition.z + (corner.y * (mScale.z * cosAngle))) + (corner.x * (mScale.x * sinAngle));
     return out;
   }
 
   /**
-   * Address: 0x0089D560 (FUN_0089D560, Moho::CWldTerrainDecal::ComputeFlatness)
-   *
-   * What it does:
    * Reuses or rebuilds one cached terrain-sampled corner quad and tests all
    * covered heightfield samples against the fitted plane tolerance.
    */
@@ -692,9 +622,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089DA80 (FUN_0089DA80, Moho::CWldTerrainDecal::ComputeCutoffLOD)
-   *
-   * What it does:
    * Returns one distance-scaled cutoff metric using decal extents and type lane.
    */
   float CWldTerrainDecal::ComputeCutoffLOD(
@@ -720,9 +647,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089D400 (FUN_0089D400, Moho::CWldTerrainDecal::GetLODAlpha)
-   *
-   * What it does:
    * Computes one normalized alpha in `[0,1]` from either near-cutoff or
    * far-cutoff fade lanes.
    */
@@ -742,9 +666,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089D3C0 (FUN_0089D3C0, Moho::CWldTerrainDecal::SetCutoffLOD)
-   *
-   * What it does:
    * Stores one explicit cutoff-lod scalar and updates spatial-db dissolve sort key.
    */
   void CWldTerrainDecal::SetCutoffLOD(
@@ -756,9 +677,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089DC70 (FUN_0089DC70, Moho::CWldTerrainDecal::Update)
-   *
-   * What it does:
    * Recomputes texture/tangent transforms, refreshes projected world bounds, and
    * updates spatial-db dissolve/bounds lanes for this decal frame.
    */
@@ -779,7 +697,7 @@ namespace moho
 
     mTangentMatrix = RotationAxisY(mOrientation.y);
 
-    Wm3::AxisAlignedBox3f bounds{};
+    moho::math::AxisAlignedBox3f bounds{};
     bounds.Min.x = mBoundsMinX;
     bounds.Max.x = mBoundsMaxX;
     bounds.Min.y = 0.0f;

@@ -64,7 +64,7 @@ After the handshake (WP10.5) gives the channel one key per direction, `SetKeys` 
 
 Without keys the channel trusts its path. Anyone who can put a datagram on it can ack data that never arrived, or inject stream bytes. A channel between players has keys before game data flows over it.
 
-The primitive is Monocypher 4.0.2 ([monocypher.org](https://monocypher.org)), dual-licensed BSD-2-Clause or CC0 at the user's choice. It is one C file, pinned by SHA256 in `cmake/ScfaDependencies.cmake`, built by `cmake/deps/monocypher`. The same file has X25519 for the handshake. A tree without the download (configured with `SCFA_FETCH_DEPENDENCIES=OFF`, or fetched before this dependency existed) builds without the channel and says so at configure time.
+The primitive is Monocypher 4.0.2 ([monocypher.org](https://monocypher.org)), dual-licensed BSD-2-Clause or CC0 at the user's choice. It is one C file, pinned by SHA256 in `cmake/ScfaDependencies.cmake`, built by `cmake/deps/monocypher`. The same file has X25519 for the handshake. Every build links it, so configure stops when the download is missing (configured with `SCFA_FETCH_DEPENDENCIES=OFF`, or fetched before this dependency existed) and names the command that fetches it.
 
 ## Tests
 

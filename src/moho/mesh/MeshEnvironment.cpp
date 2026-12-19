@@ -10,9 +10,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DB0D0 (FUN_007DB0D0)
-   *
-   * What it does:
    * Initializes default cube-map path and fallback mesh-lighting shader parameters.
    */
   MeshEnvironment::MeshEnvironment()
@@ -29,9 +26,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DB1D0 (FUN_007DB1D0)
-   *
-   * What it does:
    * Resets cube-map path storage to an empty SSO string state.
    */
   MeshEnvironment::~MeshEnvironment()
@@ -40,9 +34,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007DB190 (FUN_007DB190)
-   *
-   * What it does:
    * Clears and frees cube-map path storage while keeping the object alive.
    */
   void MeshEnvironment::ResetCubeMapPathStorage()

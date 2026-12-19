@@ -14,9 +14,7 @@ namespace moho::water
   constexpr float kLandMargin = 0.1f;
 
   /// The water level at (x, z) and whether there is any. A map without water bodies has the one level `seaLevel`
-  /// everywhere (as before water bodies existed); with them `mapLevelAt(x, z)` is the level of the lake, the polder or
-  /// the sea that owns the place, `kNoWaterLevel` for none (a dry body, or the outside of the bodies on a map without a
-  /// sea).
+  /// everywhere (as before water bodies existed); with them `mapLevelAt(x, z)` is the level of the lake.
   template <class MapLevelAt>
   bool LevelAtPlace(
     const bool hasBodies,
@@ -39,10 +37,7 @@ namespace moho::water
     return true;
   }
 
-  /// Whether a source at (x, z) is over water: the place has a level and its ground is below it. The CPU mirror of the
-  /// shader's land test (a flash, a glow or a unit ashore, at the height of the sea on a low beach, must not move the
-  /// sea; neither must one over a dry polder). `levelAt(x, z, level)` is LevelAtPlace's answer, `groundAt(x, z)` the
-  /// height of the ground in world units.
+  /// Whether a source at (x, z) is over water: the place has a level and its ground is below it.
   template <class LevelAt, class GroundAt>
   bool SourceOverWater(
     const float x,

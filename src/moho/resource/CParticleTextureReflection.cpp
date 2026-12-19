@@ -6,27 +6,24 @@
 #include <cstdint>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/resource/CParticleTexture.h"
 #include "moho/resource/ResourceReflectionHelpers.h"
 
 namespace
 {
-  [[nodiscard]] gpg::RType* ResolveCParticleTextureType()
+  [[nodiscard]] scfa::RType* ResolveCParticleTextureType()
   {
     return moho::resource_reflection::ResolveCParticleTextureType();
   }
 } // namespace
 
 /**
- * Address: 0x00490A60 (FUN_00490A60, gpg::RRef_CParticleTexture)
- *
- * What it does:
  * Builds one typed reflection reference for a `CParticleTexture*` lane,
  * resolving derived runtime type + base adjustment when needed.
  */
-gpg::RRef* gpg::RRef_CParticleTexture(
-  gpg::RRef* const outRef,
+scfa::RRef* scfa::RRef_CParticleTexture(
+  scfa::RRef* const outRef,
   moho::CParticleTexture* const value
 )
 {
@@ -34,7 +31,7 @@ gpg::RRef* gpg::RRef_CParticleTexture(
     return nullptr;
   }
 
-  gpg::RType* const staticType = ResolveCParticleTextureType();
+  scfa::RType* const staticType = ResolveCParticleTextureType();
   outRef->mType = staticType;
   outRef->mObj = value;
   if (value == nullptr || staticType == nullptr) {
@@ -46,19 +43,19 @@ gpg::RRef* gpg::RRef_CParticleTexture(
     return outRef;
   }
 
-  gpg::RType* const dynamicType = gpg::LookupRType(dynamicTypeInfo);
+  scfa::RType* const dynamicType = scfa::LookupRType(dynamicTypeInfo);
   if (dynamicType == nullptr) {
     return outRef;
   }
 
   std::int32_t baseOffset = 0;
   const bool isDerived = dynamicType->IsDerivedFrom(staticType, &baseOffset);
-  GPG_ASSERT(isDerived);
+  SCFA_ASSERT(isDerived);
   if (!isDerived) {
     return outRef;
   }
 
   outRef->mType = dynamicType;
-  outRef->mObj = gpg::CompleteObject(value, baseOffset);
+  outRef->mObj = scfa::CompleteObject(value, baseOffset);
   return outRef;
 }

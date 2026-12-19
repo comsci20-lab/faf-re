@@ -8,11 +8,11 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/containers/Rect2.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/containers/Rect2.h"
 #include "moho/ai/CAiAttackerImpl.h"
 #include "moho/ai/CAiFormationInstance.h"
 #include "moho/ai/CAiTarget.h"
@@ -28,12 +28,13 @@
 #include "moho/unit/CUnitCommandQueue.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitCallTransport.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
 
   void ReadBoolIntoByteLane(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     std::uint8_t& laneValue
   )
   {
@@ -54,25 +55,15 @@ namespace
   }
 
   [[nodiscard]] bool IsZeroVector(
-    const Wm3::Vector3f& value
+    const moho::math::Vector3f& value
   ) noexcept
   {
     return value.x == 0.0f && value.y == 0.0f && value.z == 0.0f;
   }
 
   /**
-   * Address: 0x006183BA..0x0061846B (inline lane inside FUN_006180E0)
-   *
-   * What it does:
-   * Second gate on re-deriving a fresh destination in the `CUnitMoveTask`
-   * constructor, taken only when the command-target gate above declined.
-   * It is an air-only lane: the blueprint must be able to fly
-   * (`0x006183C4 cmp [bp+368h], 0`), the goal handed to the task must carry
-   * `LAYER_Land` (`0x006183D5 cmp [ebp+84h], 1` - the goal's `mLayer`), and
-   * the unit must not be mid-pickup. A transport gets its own shorter test
-   * (`0x00618402` "TRANSPORTATION", then states 23h/1Eh); everything else
-   * falls through to the plain "not loading, not refuelling" pair at
-   * `0x0061842B..0x00618449`.
+   * Second gate on re-deriving a fresh destination in the `CUnitMoveTask` constructor, taken only when the
+   * command-target gate above declined.
    */
   [[nodiscard]] bool ShouldRecentreOnGoalCell(
     moho::Unit& unit,
@@ -99,14 +90,8 @@ namespace
   }
 
   /**
-   * Address: 0x00618700 (FUN_00618700, inline switch/short-circuit lane)
-   *
-   * What it does:
-   * Re-derives the move-task "next command is instant" decision used during
-   * teardown. When the queue head command family is itself instant the flag is
-   * set; otherwise the queue must hold at least two live commands and the second
-   * (next) command must be a known, instant command family. Lifts the binary's
-   * raw `mCommandVec` triplet walk into typed size/index accessors.
+   * Re-derives the move-task "next command is instant" decision used during teardown. When the queue head command
+   * family is itself instant the flag is set.
    */
   [[nodiscard]] bool ComputeNextCommandIsInstant(
     moho::CUnitCommandQueue* const commandQueue
@@ -140,12 +125,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitMoveTask::sType = nullptr;
+  scfa::RType* CUnitMoveTask::sType = nullptr;
 
   /**
-   * Address: 0x006189C0 (FUN_006189C0, Moho::CommandIsInstant)
-   *
-   * What it does:
    * Returns whether one command type is considered instant for move-task
    * chain decisions (no queued motion duration lane).
    */
@@ -194,9 +176,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00618030 (FUN_00618030, Moho::CUnitMoveTask::CUnitMoveTask)
-   *
-   * What it does:
    * Initializes one detached move-task with self-linked listener nodes and
    * empty dispatch/goal/command lanes.
    */
@@ -214,39 +193,11 @@ namespace moho
     , mTransportDispatchIssued(0)
     , mMoveVariant(0)
     , mHasPreparedDynamicGoal(0)
-    , mPad_0096_0098{0, 0}
   {}
 
   /**
-   * Address: 0x00618700 (FUN_00618700, Moho::CUnitMoveTask::~CUnitMoveTask)
-   * Address: 0x00618E20 (FUN_00618E20, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   * Mangled: ??1CUnitMoveTask@Moho@@QAE@XZ
-   *
-   * IDA signature:
-   * void __thiscall Moho::CUnitMoveTask::~CUnitMoveTask(Moho::CUnitMoveTask *this);
-   *
-   * What it does:
-   * Complete-object destructor. In binary order: (1) if the command weak
-   * reference still resolves, unlink the command-event listener lane; (2) if
-   * this task established a ferry-transport weak link
-   * (`mRequiresTransportCategoryCheck`), splice the owner unit's assigned
-   * transport weak reference out of its transport's owner chain; (3) clear the
-   * owner unit's move-in-progress state bit (bit 2 of `UnitStateMask`); (4)
-   * trace; (5) re-derive the next-command instant flag from the queue head/next
-   * command; (6) unlink the navigator listener lane and abort the active move
-   * when instant; (7) free the reserved occupancy rectangle when occupying; (8)
-   * when the source command's formation still contains this unit, unlink the
-   * formation-status listener lane; (9) splice the command weak reference out of
-   * its owner chain; (10) relink all three listener lanes to self. Base
-   * `CCommandTask` teardown runs implicitly after this body.
-   *
-   * The MSVC per-sub-object vtable restores at the binary head/tail are dead
-   * stores to the dying object's own memory and carry no observable side
-   * effect; they are expressed implicitly by the C++ destructor and are not
-   * reproduced as raw vtable-address writes.
+   * Complete-object destructor. In order: (1) if the command weak reference still resolves, unlink the
+   * command-event listener lane.
    */
   CUnitMoveTask::~CUnitMoveTask()
   {
@@ -266,7 +217,9 @@ namespace moho
 
     // (4) Clear the unit's move-in-progress state bit (bit 2 of UnitStateMask).
     if (mUnit != nullptr) {
-      mUnit->mUnitVarDat.mUnitStates &= ~static_cast<std::uint64_t>(0x4u);
+      SIM_SharedWrite(
+        mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~static_cast<std::uint64_t>(0x4u)
+      );
     }
 
     // (5) Trace teardown for the owning unit.
@@ -277,7 +230,7 @@ namespace moho
     }
 
     // (6) Re-derive the "next command is instant" flag from the queue head/next
-    // command, matching the exact switch/short-circuit chain from the binary.
+    // command.
     if (mUnit != nullptr) {
       if (CUnitCommandQueue* const commandQueue = mUnit->CommandQueue; commandQueue != nullptr) {
         mNextCmdIsInstant = ComputeNextCommandIsInstant(commandQueue) ? 1u : 0u;
@@ -315,39 +268,32 @@ namespace moho
     // (10) Splice the command weak reference out of its owner chain.
     mCommandRef.UnlinkFromOwnerChain();
 
-    // (11) Final unconditional relink of all three listener lanes to self. The
-    // binary also rewrites each sub-object's vtable pointer to the base
-    // `Listener<E>` vftable; those are dead stores on the dying object and are
-    // handled implicitly by the C++ destructor.
+    // (11) Final unconditional relink of all three listener lanes to self.
   }
 
   /**
-   * Address: 0x0061A750 (FUN_0061A750)
-   *
-   * What it does:
-   * Deserializes move-task runtime state in binary read order: base command
-   * task payload, dispatch pointer, move goal, command weak link, and
-   * command-lane state bytes read as booleans.
+   * Deserializes move-task runtime state in binary read order: base command task payload, dispatch pointer, move goal,
+   * command weak link, and command-lane state bytes read as booleans.
    */
   void CUnitMoveTask::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
 
-    gpg::RRef dispatchTaskRef{};
+    scfa::RRef dispatchTaskRef{};
     archive->ReadPointer(&mDispatchTask, &dispatchTaskRef);
 
-    const gpg::RRef moveGoalOwnerRef{};
-    archive->Read(gpg::RTypeOf<moho::SNavGoal>(), &mMoveGoal, moveGoalOwnerRef);
+    const scfa::RRef moveGoalOwnerRef{};
+    archive->Read(scfa::RTypeOf<moho::SNavGoal>(), &mMoveGoal, moveGoalOwnerRef);
 
-    const gpg::RRef commandOwnerRef{};
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::CUnitCommand>>(), &mCommandRef, commandOwnerRef);
+    const scfa::RRef commandOwnerRef{};
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::CUnitCommand>>(), &mCommandRef, commandOwnerRef);
 
     ReadBoolIntoByteLane(archive, mNextCmdIsInstant);
     ReadBoolIntoByteLane(archive, mRequiresTransportCategoryCheck);
@@ -358,30 +304,26 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061A880 (FUN_0061A880)
-   *
-   * What it does:
-   * Serializes move-task runtime state in binary write order: base command
-   * task payload, dispatch pointer, move goal, command weak link, and
-   * command-lane state bytes emitted as booleans.
+   * Serializes move-task runtime state in binary write order: base command task payload, dispatch pointer, move goal,
+   * command weak link, and command-lane state bytes emitted as booleans.
    */
   void CUnitMoveTask::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
 
-    gpg::RRef dispatchTaskRef{};
-    (void)gpg::RRef_CCommandTask(&dispatchTaskRef, mDispatchTask);
-    gpg::WriteRawPointer(archive, dispatchTaskRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    scfa::RRef dispatchTaskRef{};
+    (void)scfa::RRef_CCommandTask(&dispatchTaskRef, mDispatchTask);
+    scfa::WriteRawPointer(archive, dispatchTaskRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    archive->Write(gpg::RTypeOf<moho::SNavGoal>(), &mMoveGoal, ownerRef);
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::CUnitCommand>>(), &mCommandRef, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::SNavGoal>(), &mMoveGoal, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::CUnitCommand>>(), &mCommandRef, ownerRef);
 
     archive->WriteBool(mNextCmdIsInstant != 0u);
     archive->WriteBool(mRequiresTransportCategoryCheck != 0u);
@@ -392,9 +334,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00618A00 (FUN_00618A00, sub_618A00)
-   *
-   * What it does:
    * Returns true when this move task is the unit's only active command and
    * the command lane allows target-position derived movement.
    */
@@ -404,8 +343,7 @@ namespace moho
       return false;
     }
 
-    // 0x00618A0B / 0x00618A1B / 0x00618A2B push 8, 13h and 4 into
-    // `Unit::IsUnitState` (vtable slot 15, `[vt+3Ch]`) - `TransportLoading`,
+    // `Unit::IsUnitState` - `TransportLoading`,
     // `Teleporting` and `Guarding`. A unit in any of those three is moving
     // under someone else's control, so its goal must not be re-derived from
     // the command it happens to be carrying.
@@ -429,7 +367,7 @@ namespace moho
       return false;
     }
 
-    if (!currentCommand->mUnknownFlag142) {
+    if (!currentCommand->mFactoryIssued) {
       return false;
     }
 
@@ -437,11 +375,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00618BB0 (FUN_00618BB0, Moho::CUnitMoveTask::OnEvent)
-   * Primary vtable: `Listener<EAiNavigatorEvent>` secondary slot 0
-   * (`??_7CUnitMoveTask@Moho@@6B?$Listener@W4EAiNavigatorEvent@Moho@@@Moho@@@`).
-   *
-   * What it does:
    * Applies navigator-event result transitions, clears instant-command lane,
    * and resumes owner-thread execution immediately.
    */
@@ -464,12 +397,9 @@ namespace moho
       break;
 
     case AINAVEVENT_ResumeTask:
-      // 0x00618BCD `cmp byte ptr [ecx+0x5d], dl` / `je 0x618C15`. This entry
-      // is reached through the `Listener<EAiNavigatorEvent>` subobject, so
-      // `ecx` is `this + 0x34`: the store at 0x00618BDE, `mov [ecx+0x5c], dl`,
-      // is `mNextCmdIsInstant` (+0x90, static_assert-backed below), which
-      // pins the guard byte at +0x91 -- `mRequiresTransportCategoryCheck`,
-      // not `mTransportDispatchIssued` at +0x93.
+      // This entry is reached through the `Listener<EAiNavigatorEvent>`
+      // subobject. The guard byte is `mRequiresTransportCategoryCheck`, not
+      // `mTransportDispatchIssued`.
       if (mRequiresTransportCategoryCheck == 0u) {
         return;
       }
@@ -495,11 +425,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00618C30 (FUN_00618C30, nullsub_54)
-   * Primary vtable: `Listener<EFormationdStatus>` secondary slot 0
-   * (`??_7CUnitMoveTask@Moho@@6B?$Listener@W4EFormationdStatus@Moho@@@Moho@@@`).
-   *
-   * What it does:
    * Intentional no-op; `CUnitMoveTask` does not react to formation-status
    * events (unlike sibling command tasks such as `CUnitPatrolTask`).
    */
@@ -509,9 +434,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x006180E0 (FUN_006180E0, Moho::CUnitMoveTask::CUnitMoveTask)
-   *
-   * What it does:
    * Initializes move-task listener/dispatch lanes, seeds command weak-link
    * ownership, and derives an initial move goal from command target context.
    */
@@ -535,16 +457,10 @@ namespace moho
     , mTransportDispatchIssued(0)
     , mMoveVariant(moveVariant)
     , mHasPreparedDynamicGoal(0)
-    , mPad_0096_0098{0, 0}
   {
-    // No `if (!mUnit) return;` here: the binary loads `[ebp+0x1c]` at
-    // 0x006181A7 and immediately runs `or [eax+0x4a0], 4` at 0x006181CF with
-    // no null test, so `mUnit` is an invariant of this constructor (the only
-    // caller, `NewMoveTask`, has already dereferenced it to reach the
-    // navigator). An early return here is worse than a crash: it silently
-    // skips the tail `Stage()` below, which is the one thing that suspends
-    // the owning task thread while the move runs.
-    mUnit->mUnitVarDat.mUnitStates |= 0x0000000000000004ull;
+    // An early return here is worse than a crash: it silently skips the tail `Stage()` below, which is the one thing
+    // that suspends the owning task thread while the move runs.
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | 0x0000000000000004ull);
 
     if (IAiNavigator* const navigator = mUnit->AiNavigator; navigator != nullptr) {
       navigator->AddListener(this);
@@ -559,31 +475,8 @@ namespace moho
     }
 
     if (command) {
-      // 0x0061827C `lea ecx, [eax + 0x34]` (eax = the bound command) /
-      // 0x0061827F `lea eax, [ebp + 0x54]` -> `add eax, 4`: splice this task's
-      // `Listener<ECommandEvent>` node (+0x54, link at +0x58) into the bound
-      // command's broadcaster ring. `CUnitCommand` derives
-      // `Broadcaster<ECommandEvent>` after `CScriptObject`, and
-      // `sizeof(CScriptObject) == 0x34`, so the ring head the binary
-      // computes is exactly that base subobject.
-      //
-      // Without this link `CUnitMoveTask::OnEvent(ECommandEvent)` is dead
-      // code and the move never learns that the command it is serving was
-      // retargeted, cancelled or completed. Every sibling command task
-      // (`CUnitPatrolTask`, `CUnitGuardTask`, `CUnitFormAndMoveTask`) makes
-      // the same link; `~CUnitMoveTask` already unlinks both nodes below,
-      // which is what makes the omission visible.
       command->AddListener(this);
 
-      // 0x006182BC `mov ecx, [esi + 0x118]` = `command->mFormationInstance`
-      // (`mUnitSet` ends at +0x118), guarded by the virtual at
-      // 0x006182D2 `mov eax, [edx + 0x40]` / `call eax` with `push 1` /
-      // `push unit` -- `IFormationInstance` slot 16, `Contains(unit, true)`.
-      // On success 0x006182E5 `lea ecx, [eax + 8]` / 0x006182E8
-      // `lea eax, [ebp + 0x44]` splices the `Listener<EFormationdStatus>`
-      // node (+0x44) into the formation's `Broadcaster<EFormationdStatus>`
-      // base, which `IFormationInstance`'s RTTI puts at mdisp 8 -- so the
-      // `+ 8` is the base upcast, exactly like the `+ 0x34` above.
       if (
         CAiFormationInstance* const formation = command->mFormationInstance;
         formation != nullptr && formation->Contains(mUnit, true)
@@ -591,10 +484,9 @@ namespace moho
         formation->AddListener(this);
       }
 
-      // 0x00618318 seeds one candidate destination with the zero vector and
-      // only two lanes below ever write it. If neither fires, the compare at
-      // 0x006184C5 finds it still zero and the whole tail is skipped - which
-      // is how the goal our caller just published on the navigator survives.
+      // If neither fires, the compare finds it still zero and the whole tail is
+      // skipped - which is how the goal our caller just published on the
+      // navigator survives.
       //
       // That "leave the caller's goal alone" case is the common one, and it
       // matters: `CUnitMobileBuildTask` hands `NewMoveTask` a cell it picked
@@ -602,21 +494,20 @@ namespace moho
       // structure's skirt. Re-deriving the goal from the build order's own
       // target here walks the engineer into the middle of its own footprint
       // instead.
-      Wm3::Vector3f destination = Wm3::Vector3f::Zero();
+      moho::math::Vector3f destination = moho::math::Vector3f::Zero();
 
       if (ShouldUseCurrentCommandTargetPosition()) {
-        // 0x0061834D..0x006183B5: the command's live gun-target position with
-        // X and Z snapped to whole world units (two `fld`/`fistp` round-trips
-        // through the x87 rounding mode, i.e. round-to-nearest, not truncate).
-        // Y is carried through untouched.
-        const Wm3::Vector3f targetPosition = command->mTarget.GetTargetPosGun(false);
+        // The command's live gun-target position with X and Z snapped to whole
+        // world units (two `fld`/`fistp` round-trips through the x87 rounding
+        // mode, i.e. round-to-nearest, not truncate). Y is carried through
+        // untouched.
+        const moho::math::Vector3f targetPosition = command->mTarget.GetTargetPosGun(false);
         destination.x = static_cast<float>(std::lrintf(targetPosition.x));
         destination.y = targetPosition.y;
         destination.z = static_cast<float>(std::lrintf(targetPosition.z));
       } else if (ShouldRecentreOnGoalCell(*mUnit, moveGoal)) {
-        // 0x0061846D..0x006184BF: re-centre on the goal cell this task was
-        // constructed with (`[ebp+64h]`/`[ebp+68h]` = the goal's minX/minZ),
-        // so a flier settles on the middle of the cell it was sent to.
+        // Re-centre on the goal cell this task was constructed with, so a flier
+        // settles on the middle of the cell it was sent to.
         const SOCellPos goalCell{
           static_cast<std::int16_t>(mMoveGoal.minX),
           static_cast<std::int16_t>(mMoveGoal.minZ),
@@ -627,10 +518,9 @@ namespace moho
       if (!IsZeroVector(destination)) {
         mHasPreparedDynamicGoal = 1;
 
-        // 0x006184F6..0x00618521: coerce the destination onto a reachable
-        // cell with an empty exclusion rect, then rebuild the goal from where
-        // it actually landed.
-        gpg::Rect2f skirtRect{};
+        // Coerce the destination onto a reachable cell with an empty exclusion
+        // rect, then rebuild the goal from where it actually landed.
+        scfa::Rect2f skirtRect{};
         (void)mUnit->PrepareMove(/*moveFlags=*/0, &destination, &skirtRect, mUnit->ArmyRef->UseWholeMap());
 
         const ELayer preservedLayer = moveGoal.mLayer;
@@ -642,7 +532,7 @@ namespace moho
         }
 
         const SCoordsVec2 destinationXZ{destination.x, destination.z};
-        gpg::Rect2i ogridRect{};
+        scfa::Rect2i ogridRect{};
         (void)COORDS_ToGridRect(&ogridRect, destinationXZ, mUnit->GetFootprint());
         mUnit->ReserveOgridRect(ogridRect);
         mIsOccupying = 1;
@@ -667,9 +557,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00618A70 (FUN_00618A70, Moho::CUnitMoveTask::OnEvent)
-   *
-   * What it does:
    * Issues one transport-call command for the assigned ferry transport when
    * transport-category gating passes, then marks dispatch complete.
    */
@@ -702,20 +589,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00618C40 (FUN_00618C40, Moho::CUnitMoveTask::OnEvent)
-   * Primary vtable: `Listener<ECommandEvent>` secondary slot 0
-   * (`??_7CUnitMoveTask@Moho@@6B?$Listener@W4ECommandEvent@Moho@@@Moho@@@`).
-   *
-   * What it does:
-   * Rebuilds `mMoveGoal` from the bound command whenever this task is not
-   * itself a ferry-transport move variant, the unit still has a navigator,
-   * and the command weak reference still resolves. On the dynamic
-   * (target-tracking) path, re-derives the goal from the command's live
-   * world position, coerces it through `Unit::PrepareMove`, re-samples the
-   * footprint-relative cell from the adjusted position, and - while this
-   * task still holds an O-grid reservation - re-reserves it. The static path
-   * simply re-derives the goal from the command's cell position. Both paths
-   * push the rebuilt goal to the navigator.
+   * Rebuilds `mMoveGoal` from the bound command whenever this task is not itself a ferry-transport move variant, the
+   * unit still has a navigator, and the command weak reference still resolves.
    */
   void CUnitMoveTask::OnEvent(
     const ECommandEvent /*event*/
@@ -748,9 +623,9 @@ namespace moho
 
     SOCellPos commandCell{};
     (void)CUnitCommand::GetPosition(command, mUnit, &commandCell);
-    Wm3::Vector3f worldPos = COORDS_ToWorldPos(mapData, commandCell, footprint);
+    moho::math::Vector3f worldPos = COORDS_ToWorldPos(mapData, commandCell, footprint);
 
-    gpg::Rect2f skirtRect{};
+    scfa::Rect2f skirtRect{};
     (void)mUnit->PrepareMove(/*moveFlags=*/0, &worldPos, &skirtRect, mUnit->ArmyRef->UseWholeMap());
 
     const ELayer preservedLayer = mMoveGoal.mLayer;
@@ -761,16 +636,13 @@ namespace moho
     if (mIsOccupying != 0u) {
       mUnit->FreeOgridRect();
       const SCoordsVec2 worldPosXZ{worldPos.x, worldPos.z};
-      gpg::Rect2i ogridRect{};
+      scfa::Rect2i ogridRect{};
       (void)COORDS_ToGridRect(&ogridRect, worldPosXZ, mUnit->GetFootprint());
       mUnit->ReserveOgridRect(ogridRect);
     }
   }
 
   /**
-   * Address: 0x006190A0 (FUN_006190A0, Moho::NewMoveTask)
-   *
-   * What it does:
    * Sets one navigator goal for the dispatch unit and allocates one
    * `CUnitMoveTask` child command task when navigator state is present.
    */
@@ -791,103 +663,69 @@ namespace moho
       return;
     }
 
-    // 0x006190C3 `mov eax, [ecx]` / `mov edx, [eax+8]` / `push edi` /
-    // `call edx`: the goal reaches the navigator before the task exists, so a
-    // task that dies early still leaves the unit walking to the goal.
     navigator->SetGoal(goal);
 
-    // 0x006190CB `push 0x98` / `call operator new` then 0x006190FA
-    // `call 0x6180e0`. The constructor pushes itself onto the dispatch's task
-    // thread and stages that thread, which is what suspends the caller until
-    // the move finishes.
+    // The constructor pushes itself onto the dispatch's task thread and stages
+    // that thread, which is what suspends the caller until the move finishes.
     (void)new (std::nothrow)
       CUnitMoveTask(dispatchTask, goal, requiresTransportCategoryCheck, sourceCommand, moveVariant);
   }
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
 
-} // namespace gpg
+} // namespace scfa
 
 namespace
 {
   /**
-   * VFTABLE: 0x00E20694 (`??_7CUnitMoveTaskSerializer@Moho@@6B@`)
-   * Also installed as: 0x00E2069C (`??_7?$SerSaveLoadHelper@VCUnitMoveTask@Moho@@@gpg@@6B@`)
-   *
-   * Demangled: gpg::SerSaveLoadHelper<class Moho::CUnitMoveTask>
-   *
-   * Binary layout: vtable@0x00 (`gpg::SerHelperBase`), intrusive link pair
-   * @0x04-0x0B (`moho::TDatListItem`, inherited via `SerHelperBase`),
-   * load/save callback lanes@0x0C-0x13. Total 0x14 bytes.
+   * A `scfa::SerHelperBase` serializer: the inherited `TDatListItem` link
+   * pair, then the load/save callbacks.
    */
-  class CUnitMoveTaskSerializerHelper : public gpg::SerHelperBase
+  class CUnitMoveTaskSerializerHelper : public scfa::SerHelperBase
   {
   public:
     /**
-     * Address: 0x00BD1050 (FUN_00BD1050, dynamic initializer for the global
-     * `CUnitMoveTaskSerializer` singleton)
-     *
-     * What it does:
-     * Default-constructs the `gpg::SerHelperBase` base (self-links `this` and
-     * splices it into the process-global `sNewHelpers` pending list), then
-     * binds the load/save callback fields.
+     * Default-constructs the `scfa::SerHelperBase` base (self-links `this` and splices it into the process-global
+     * `sNewHelpers` pending list), then binds the load/save callback fields.
      */
     CUnitMoveTaskSerializerHelper();
 
     /**
-     * Address: 0x00BFA040 (FUN_00BFA040, dynamic atexit destructor for `gCUnitMoveTaskSerializer`)
-     *
-     * What it does:
-     * Unlinks this helper node from the serializer-helper list (the
-     * `TDatListItem` base destructor). The compiler registers it with
-     * `atexit` from the global's dynamic initializer (0x00BD1050).
-     * `FUN_00619040` and `FUN_00619070` are
-     * unreferenced out-of-line copies of the same body.
+     * Unlinks this helper node from the serializer-helper list (the `TDatListItem` base destructor). The compiler
+     * registers it with `atexit` from the global's dynamic initializer.
      */
     ~CUnitMoveTaskSerializerHelper() = default;
 
     /**
-     * Address: 0x00619C20 (FUN_00619C20, gpg::SerSaveLoadHelper<Moho::CUnitMoveTask>::Init)
-     *
-     * What it does:
      * Resolves `CUnitMoveTask` RTTI and installs this helper's load/save
      * callbacks into the reflected type descriptor.
      */
     void Init() override;
 
   public:
-    gpg::RType::load_func_t mLoadCallback;
-    gpg::RType::save_func_t mSaveCallback;
+    scfa::RType::load_func_t mLoadCallback;
+    scfa::RType::save_func_t mSaveCallback;
   };
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitMoveTaskSerializerHelper, mLoadCallback) == 0x0C,
-    "CUnitMoveTaskSerializerHelper::mLoadCallback offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitMoveTaskSerializerHelper, mSaveCallback) == 0x10,
-    "CUnitMoveTaskSerializerHelper::mSaveCallback offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(CUnitMoveTaskSerializerHelper) == 0x14, "CUnitMoveTaskSerializerHelper size must be 0x14");
 
   CUnitMoveTaskSerializerHelper gCUnitMoveTaskSerializer;
 
   void DeserializeCUnitMoveTaskSerializerCallback(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef*
+    scfa::RRef*
   )
   {
     static_cast<moho::CUnitMoveTask*>(objectPtr)->MemberDeserialize(archive);
   }
 
   void SerializeCUnitMoveTaskSerializerCallback(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef*
+    scfa::RRef*
   )
   {
     static_cast<const moho::CUnitMoveTask*>(objectPtr)->MemberSerialize(archive);
@@ -900,10 +738,10 @@ namespace
 
   void CUnitMoveTaskSerializerHelper::Init()
   {
-    gpg::RType* const type = gpg::RTypeOf<moho::CUnitMoveTask>();
-    GPG_ASSERT(type->serLoadFunc_ == nullptr);
+    scfa::RType* const type = scfa::RTypeOf<moho::CUnitMoveTask>();
+    SCFA_ASSERT(type->serLoadFunc_ == nullptr);
     type->serLoadFunc_ = mLoadCallback;
-    GPG_ASSERT(type->serSaveFunc_ == nullptr);
+    SCFA_ASSERT(type->serSaveFunc_ == nullptr);
     type->serSaveFunc_ = mSaveCallback;
   }
 } // namespace

@@ -13,11 +13,11 @@
 #include <string_view>
 #include <tuple>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/backends/common/ImageCodec.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CVarAccess.h"
 #include "moho/math/VMatrix4.h"
@@ -36,7 +36,8 @@
 
 namespace moho
 {
-  // Engine addition (ren_DynamicLights): see DynamicLights.h.
+  // Added in our engine implementation (ren_DynamicLights): see
+  // DynamicLights.h.
   int ren_DynamicLights = 0;
   float ren_DynamicLightIntensity = 1.0f;
   float ren_DynamicLightRadius = 1.0f;
@@ -82,7 +83,7 @@ namespace moho
       "LightConstants matches the shader's cbuffer"
     );
     static_assert(
-      sizeof(LightConstants) <= gpg::gal::kGpuMaxConstantBytes,
+      sizeof(LightConstants) <= scfa::gal::kGpuMaxConstantBytes,
       "LightConstants fits the GPU program's constants"
     );
 
@@ -118,11 +119,11 @@ namespace moho
       if (FWaitHandleSet* const files = FILE_GetWaitHandleSet(); files != nullptr && files->mHandle != nullptr) {
         files->mHandle->FindFile(&diskPath, key.c_str(), nullptr);
       }
-      const gpg::MemBuffer<char> file = diskPath.empty() ? gpg::MemBuffer<char>{} : DISK_ReadFile(diskPath.c_str());
-      gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
-      gpg::gal::imaging::DecodeOptions options{};
+      const scfa::MemBuffer<char> file = diskPath.empty() ? scfa::MemBuffer<char>{} : DISK_ReadFile(diskPath.c_str());
+      scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
+      scfa::gal::imaging::DecodeOptions options{};
       options.format = DXGI_FORMAT_R8G8B8A8_UNORM;
-      gpg::gal::imaging::Image image;
+      scfa::gal::imaging::Image image;
       if (
         file.mBegin != nullptr && file.Size() != 0U && codec != nullptr &&
         SUCCEEDED(codec->Decode(file.mBegin, file.Size(), options, image)) && !image.subresources.empty() &&
@@ -130,7 +131,7 @@ namespace moho
       ) {
         // A ramp runs over the particle's life left to right (one row per ramp selection): the light is its
         // alpha-weighted colour over the first 60 %, where effects are brightest.
-        const gpg::gal::imaging::Image::Subresource& top = image.subresources.front();
+        const scfa::gal::imaging::Image::Subresource& top = image.subresources.front();
         const std::uint32_t columns = std::max<std::uint32_t>(1U, (top.width * 3U) / 5U);
         double sum[3]{};
         double samples = 0.0;
@@ -318,7 +319,7 @@ namespace moho
     if (ren_DynamicLights <= 0 || lights::Enabled()) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
@@ -329,22 +330,22 @@ namespace moho
       mComposite.reset();
       mTerms.reset();
       mTermCapacity = 0U;
-      constexpr std::uint32_t kNeeded = gpg::gal::kGpuFeatureVertexPulling | gpg::gal::kGpuFeatureCompute;
+      constexpr std::uint32_t kNeeded = scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute;
       if (BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
-        gpg::gal::GpuProgramDesc compute{};
+        scfa::gal::GpuProgramDesc compute{};
         compute.name = "DynamicLights";
         compute.source = kDynamicLightsShaderSource;
         compute.sourceBytes = sizeof(kDynamicLightsShaderSource) - 1U;
         compute.computeEntry = "LightsCS";
         mCompute = device->CreateGpuProgram(compute);
 
-        gpg::gal::GpuProgramDesc composite{};
+        scfa::gal::GpuProgramDesc composite{};
         composite.name = "DynamicLightsComposite";
         composite.source = kDynamicLightsShaderSource;
         composite.sourceBytes = sizeof(kDynamicLightsShaderSource) - 1U;
         composite.vertexEntry = "LightsCompositeVS";
         composite.pixelEntry = "LightsCompositePS";
-        composite.blend = gpg::gal::GpuBlend::Brighten; // colour * (1 + light): lit ground keeps its hue
+        composite.blend = scfa::gal::GpuBlend::Brighten; // colour * (1 + light): lit ground keeps its hue
         composite.colorWriteMask = 0x07U;               // alpha is the glow amount and the water mask
         composite.depthTest = false;
         composite.depthWrite = false;
@@ -353,7 +354,7 @@ namespace moho
       }
       mSupported = mCompute != nullptr && mComposite != nullptr;
       if (mSupported) {
-        gpg::Logf("Dynamic lights: on this renderer (ren_DynamicLights)");
+        scfa::Logf("Dynamic lights: on this renderer (ren_DynamicLights)");
       }
     }
     return mSupported;
@@ -371,7 +372,7 @@ namespace moho
     if (visionGrid == nullptr) {
       return true;
     }
-    const Wm3::Vector3f place(position[0], position[1], position[2]);
+    const moho::math::Vector3f place(position[0], position[1], position[2]);
     const auto sees = [&place](const CIntelGrid* const grid) {
       return grid != nullptr && grid->IsVisible(place);
     };
@@ -465,7 +466,7 @@ namespace moho
     const auto samplesDown = static_cast<std::uint32_t>(height + 1) / 2U;
     const std::uint32_t needed = samplesAcross * samplesDown;
     if (mTerms == nullptr || needed > mTermCapacity) {
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = "DynamicLightTerms";
       desc.stride = 4U * sizeof(float);
       desc.capacity = needed;
@@ -505,7 +506,7 @@ namespace moho
       color[2] = lit[index].color[2];
     }
 
-    gpg::gal::GpuDispatch dispatch{};
+    scfa::gal::GpuDispatch dispatch{};
     dispatch.program = mCompute.get();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
@@ -515,7 +516,7 @@ namespace moho
     dispatch.groupsY = (samplesDown + 7U) / 8U;
     mDevice->DispatchGpuProgram(dispatch);
 
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mComposite.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);

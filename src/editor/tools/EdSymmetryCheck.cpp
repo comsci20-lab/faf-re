@@ -379,8 +379,7 @@ namespace scfa::editor
       if (ruledOut) {
         return false;
       }
-      // Heights that match their copies closely settle it (GPG's own maps place resources only roughly: SCMP_009's
-      // half turn pairs every start but leaves a third of its resource markers without a partner).
+      // Heights that match their copies closely settle it.
       if (ev.compared > 0 && share >= 0.97f) {
         return true;
       }

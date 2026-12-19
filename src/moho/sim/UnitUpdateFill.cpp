@@ -12,7 +12,7 @@
 #include <cstring>
 #include <unordered_map>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 namespace moho
 {
@@ -552,7 +552,7 @@ namespace moho
     if (difference != nullptr) {
       ++sDeltaMismatches;
       if (sDeltaMismatches <= 200u) {
-        gpg::Warnf(
+        scfa::Warnf(
           "SYNCDELTA mismatch: unit 0x%08x %s (%llu of %llu short records)",
           static_cast<unsigned>(entityId),
           difference,
@@ -562,7 +562,7 @@ namespace moho
       }
     }
     if ((sDeltaChecked & 0xFFFFFu) == 0u) {
-      gpg::Logf(
+      scfa::Logf(
         "SYNCDELTA checked %llu short records, %llu mismatches",
         static_cast<unsigned long long>(sDeltaChecked),
         static_cast<unsigned long long>(sDeltaMismatches)
@@ -653,7 +653,7 @@ namespace moho
     if (difference != nullptr) {
       ++sEntityDeltaMismatches;
       if (sEntityDeltaMismatches <= 200u) {
-        gpg::Warnf(
+        scfa::Warnf(
           "SYNCDELTA mismatch: entity 0x%08x %s (%llu of %llu short entity records)",
           static_cast<unsigned>(entityId),
           difference,
@@ -663,7 +663,7 @@ namespace moho
       }
     }
     if ((sEntityDeltaChecked & 0xFFFFFu) == 0u) {
-      gpg::Logf(
+      scfa::Logf(
         "SYNCDELTA checked %llu short entity records, %llu mismatches",
         static_cast<unsigned long long>(sEntityDeltaChecked),
         static_cast<unsigned long long>(sEntityDeltaMismatches)

@@ -7,8 +7,8 @@
 #include <cstring>
 #include <new>
 
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/misc/StatItem.h"
@@ -44,7 +44,6 @@ namespace
   constexpr float kNoWaterElevation = -10000.0f;
   constexpr float kHeightfieldSampleScale = 0.0078125f;
   constexpr std::uint32_t kShorelineVertexSheetUsageToken = 1U;
-  // Retail 0x3000 (4096 triangles): a long coast overflows that and the cells past the cap are dropped in blocks.
   constexpr std::int32_t kShorelineVertexSheetVertexCount = 0x30000;
   constexpr std::int32_t kShorelineVertexFormatToken = 0;
 
@@ -76,20 +75,16 @@ namespace
   }
 
   /**
-   * One raw shoreline mesh record, recovered from `Shoreline::Update`
-   * (0x00812E80). Vertex format token 0 (`kShorelineVertexFormatToken`) is
-   * an external GPU vertex-format declaration this recovery does not
-   * resolve; the confirmed binary behavior is a 24-byte record built from
-   * three `ShoreCellPoint2` values (6 consecutive floats), so the record is
-   * kept as an opaque byte blob rather than guessed field names.
+   * One raw shoreline mesh record, from `Shoreline::Update`.
    */
   struct ShorelineMeshRecord
   {
-    std::uint8_t bytes[0x18]; // +0x00 opaque 24-byte shoreline mesh record
+    std::uint8_t bytes[0x18]; // opaque 24-byte shoreline mesh record
   };
-  SCFA_LAYOUT_ASSERT(sizeof(ShorelineMeshRecord) == 0x18, "ShorelineMeshRecord size must be 0x18");
+  static_assert(sizeof(ShorelineMeshRecord) == 0x18, "ShorelineMeshRecord size must be 0x18");
 
-  // Retail 4094. Room for three triangles of the last cell past the cap check stays inside the sheet.
+  // Room for three triangles of the last cell past the cap check stays inside
+  // the sheet.
   constexpr std::int32_t kMaxShorelineTriangles = 65000;
 
   void WriteShorelineMeshRecord(
@@ -158,7 +153,6 @@ namespace
   )
   {
     cell.mType = 0;
-    cell.mPad06 = 0;
     cell.mCenterX = 0.0f;
     cell.mCenterZ = 0.0f;
 
@@ -176,13 +170,8 @@ namespace
   }
 
   /**
-   * Not in the shipped binary. The cutout of the water pass only needs the polygon to COVER the part of the cell whose
-   * terrain is below the water: the depth test against the terrain does the exact cut. The shipped marching-squares
-   * polygons left the saddle cells (masks 6 and 9) without any polygon and only knew the four corners of a cell two
-   * height samples wide, so a 2x2 patch of coast stayed "land" and the water showed a rectangular hole. This builder
-   * covers the whole cell (plus the point bias) and is used for every cell with both dry and wet samples. It does not
-   * depend on the water level: the cell is the whole block, whatever level (the sea's or a water body's) made it a
-   * shore cell.
+   * The cutout of the water pass only needs the polygon to COVER the part of the cell whose terrain is below the water:
+   * the depth test against the terrain does the exact cut.
    */
   void BuildShoreCellFullQuad(
     moho::ShoreCell& cell,
@@ -202,9 +191,6 @@ namespace
   }
 
   /**
-   * Address: 0x00812790 (FUN_00812790, sub_812790)
-   *
-   * What it does:
    * Registers one generated shoreline cell in shoreline spatial-db lanes and
    * updates its spatial bounds from centroid + water elevation.
    */
@@ -217,8 +203,6 @@ namespace
     cell.mSpatialDbEntry.Register(&shorelineSpatialDb, &cell, kSpatialRoutingMask);
     cell.mSpatialDbEntry.UpdateDissolveCutoff(moho::ren_ShorelineCutoff);
 
-    // The binary reads the map's level here; `Generate` passes that same level, or with water
-    // bodies the level of the cell's own water (engine addition), which the bounds then centre on.
     cell.mBounds.Min.x = cell.mCenterX - kSpatialPadding;
     cell.mBounds.Min.y = waterElevation - kSpatialWaterPadding;
     cell.mBounds.Min.z = cell.mCenterZ - kSpatialPadding;
@@ -229,9 +213,6 @@ namespace
   }
 
   /**
-   * Address: 0x008135A0 (FUN_008135A0, sub_8135A0)
-   *
-   * What it does:
    * Appends one shoreline-cell shared pointer at vector tail, using the
    * in-place lane when capacity is available and growing storage otherwise.
    */
@@ -244,9 +225,6 @@ namespace
   }
 
   /**
-   * Address: 0x00813300 (FUN_00813300, func_CreateShoreCell)
-   *
-   * What it does:
    * Builds one shoreline cell for the mask type, registers it in spatial-db,
    * and appends it to shoreline cell storage.
    */
@@ -276,7 +254,6 @@ namespace
 
     ResetShoreCell(*cell);
     if (maskType >= 0) {
-      // The retail per-mask polygons (0x00811350 and 15 more) stay in the exe; see BuildShoreCellFullQuad.
       BuildShoreCellFullQuad(*cell, waterElevation, corner00, corner10, corner01, corner11);
     }
 
@@ -291,9 +268,8 @@ namespace
 namespace moho
 {
   bool ren_Shoreline = false;
-  // Retail 1000: shoreline cells further than 1000 units (view depth) were skipped, so the land cutout of the water
   // pass vanished in blocks along far coasts. 0 = never fade (SpatialEntryLess: mFadeOut <= 0 entries do not fade).
-  float ren_ShorelineCutoff = 0.0f; // 0x00F57D64 (shipped .data: 1000)
+  float ren_ShorelineCutoff = 0.0f; // stock default: 1000
 
   bool ren_ShorelineMemo = true;
   namespace
@@ -311,12 +287,13 @@ namespace moho
     {
       const Shoreline* owner = nullptr;
       VTransform transform{};
-      gpg::gal::Matrix projection{};
+      scfa::gal::Matrix projection{};
     };
     ShorelineView sShorelineView;
     bool sShorelineGpuSheet = false;
 
-    /// Engine addition (water bodies): the last `Update`'s vertices by water level.
+    /// Added in our engine implementation (water bodies): the last `Update`'s
+    /// vertices by water level.
     struct ShorelineRuns
     {
       /// `WaterBodiesGeneration` of the map the cells were generated for; 0 without bodies.
@@ -339,12 +316,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008126E0 (FUN_008126E0, ??0ShoreCell@Moho@@QAE@XZ)
-   *
-   * What it does:
-   * Initializes one shoreline-cell object by setting `mType` to zero and
-   * zeroing all five shoreline point pairs; the embedded spatial-db entry
-   * zeroes itself as a member (`SpatialDBEntry()`).
+   * Initializes one shoreline-cell object by setting `mType` to zero and zeroing all five shoreline point pairs; the
+   * embedded spatial-db entry zeroes itself as a member (`SpatialDBEntry()`).
    */
   ShoreCell::ShoreCell()
   {
@@ -357,22 +330,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x00812770 (FUN_00812770, sub_812770)
-   * Address: 0x00812720 (FUN_00812720, vtable-slot-2 scalar deleting
-   * destructor: the full compiler-emitted picture -- restores this object's
-   * own vftable, conditionally tears down the embedded `SpatialDB_MeshInstance`
-   * member (`mDB`), then conditionally frees the object)
-   *
-   * What it does:
    * Runs one shoreline-cell teardown lane; the embedded `SpatialDB_MeshInstance`
    * member handles conditional unbind/release during default destruction.
    */
   ShoreCell::~ShoreCell() = default;
 
   /**
-   * Address: 0x00812840 (FUN_00812840, Moho::Shoreline::Shoreline)
-   *
-   * What it does:
    * Initializes shoreline runtime lanes, including spatial-db entry wrapper,
    * shoreline-cell vector storage, vertex-sheet shared owner, and triangle count.
    */
@@ -384,16 +347,8 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00812E00 (FUN_00812E00, Moho::Shoreline::Destroy)
-   * Address: 0x00813750 (FUN_00813750, sub_813750) with its inline steps
-   * FUN_00814040 (tail copy-assign) and FUN_008140F0 (vacated-tail release):
-   * the `vector<ShoreCellRef>::erase(begin, end)` family — this full-range
-   * erase is `clear()`, which releases every cell's shared reference exactly
-   * once through element destruction.
-   *
-   * What it does:
-   * Releases vertex-sheet ownership, erases shoreline-cell shared-pointer lanes,
-   * and clears shoreline triangle-count state.
+   * the `vector<ShoreCellRef>::erase(begin, end)` family — this full-range erase is `clear()`, which releases every
+   * cell's shared reference exactly once through element destruction.
    */
   void Shoreline::Destroy()
   {
@@ -406,9 +361,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008129B0 (FUN_008129B0, Moho::Shoreline::Generate)
-   *
-   * What it does:
    * Rebuilds shoreline cells from terrain-water heightfield masks, recreates
    * shoreline vertex-sheet ownership, and updates shoreline-cell stats.
    */
@@ -424,7 +376,8 @@ namespace moho
     sShorelineRuns.generation = 0u;
     sShorelineRuns.runs.clear();
     STIMap* const map = (terrainResource != nullptr) ? terrainResource->mMap : nullptr;
-    // Engine addition: a map with water bodies has shorelines without a sea too.
+    // Added in our engine implementation: a map with water bodies has shorelines
+    // without a sea too.
     if (map == nullptr || (map->mWaterEnabled == 0u && !map->HasWaterBodies())) {
       return;
     }
@@ -432,11 +385,12 @@ namespace moho
 
     ID3DDeviceResources* const resources = D3D_GetDevice()->GetResources();
     CD3DVertexFormat* const vertexFormat = resources->GetVertexFormat(kShorelineVertexFormatToken);
-    // Engine change (ren_ShorelineMemo): upload memory is recycled, so a dynamic sheet is copied again each
-    // frame though a still camera sees the same shoreline. In GPU memory it uploads only when rewritten.
-    const gpg::gal::DeviceApi deviceApi = gpg::gal::Device::GetInstance()->GetDeviceContext()->mDeviceType;
+    // Changed in our engine implementation (ren_ShorelineMemo): upload memory is recycled, so a dynamic
+    // sheet is copied again each frame though a still camera sees the same shoreline. In GPU memory it
+    // uploads only when rewritten.
+    const scfa::gal::DeviceApi deviceApi = scfa::gal::Device::GetInstance()->GetDeviceContext()->mDeviceType;
     sShorelineGpuSheet =
-      ren_ShorelineMemo && (deviceApi == gpg::gal::DeviceApi::Direct3D12 || deviceApi == gpg::gal::DeviceApi::Vulkan);
+      ren_ShorelineMemo && (deviceApi == scfa::gal::DeviceApi::Direct3D12 || deviceApi == scfa::gal::DeviceApi::Vulkan);
     CD3DVertexSheet* const vertexSheet = resources->NewVertexSheet(
       sShorelineGpuSheet ? 0U : kShorelineVertexSheetUsageToken, kShorelineVertexSheetVertexCount, vertexFormat
     );
@@ -451,7 +405,8 @@ namespace moho
 
       for (std::int32_t x = 0; x < width; x += 2) {
         for (std::int32_t z = 0; z < height; z += 2) {
-          // Engine addition (water bodies): each block's shore is cut at its own water's level.
+          // Added in our engine implementation (water bodies): each block's shore is cut at its
+          // own water's level.
           const SWaterOfBlock block = map->HasWaterBodies() ? WaterOfBlock(*map, x, z) : SWaterOfBlock{};
           const float waterElevation = map->HasWaterBodies() ? block.level : seaElevation;
           if (waterElevation == kNoWaterElevation) {
@@ -521,9 +476,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00812E80 (FUN_00812E80, Moho::Shoreline::Update)
-   *
-   * What it does:
    * Refreshes shoreline mesh geometry for the current camera view; see the
    * header declaration for the full behavioral summary.
    */
@@ -537,8 +489,9 @@ namespace moho
     EnsureNamedStat(sEngineStatShorelineTriangles, "Shoreline_Triangles");
     StoreStatCounter(sEngineStatShorelineTriangles, 0);
 
-    // Engine change (ren_ShorelineMemo): the cells only change in Generate, so the same view gives the same
-    // vertices. Collecting the visible cells alone was over 2 % of a near-zoom frame.
+    // Changed in our engine implementation (ren_ShorelineMemo): the cells only change in Generate, so the
+    // same view gives the same vertices. Collecting the visible cells alone was over 2 % of a near-zoom
+    // frame.
     const bool keepVertices = ren_ShorelineMemo && sShorelineGpuSheet && sShorelineView.owner == this &&
       std::memcmp(
         static_cast<const void*>(&sShorelineView.transform),
@@ -548,7 +501,7 @@ namespace moho
       std::memcmp(
         static_cast<const void*>(&sShorelineView.projection),
         static_cast<const void*>(&camera.projection),
-        sizeof(gpg::gal::Matrix)
+        sizeof(scfa::gal::Matrix)
       ) == 0;
     if (keepVertices) {
       StoreStatCounter(sEngineStatShorelineVertices, mShorelineTris * 3);
@@ -563,7 +516,7 @@ namespace moho
       return;
     }
 
-    gpg::fastvector<ShoreCell*> visibleCells;
+    scfa::fastvector<ShoreCell*> visibleCells;
     (void)mSpatialDb.CollectInView(
       const_cast<GeomCamera3*>(&camera), visibleCells, static_cast<EEntityType>(kSpatialRoutingMask)
     );
@@ -579,8 +532,9 @@ namespace moho
       return;
     }
 
-    // Engine addition (water bodies): the shader puts every vertex at one level, so cells are
-    // written grouped by their water's level and drawn one group at a time.
+    // Added in our engine implementation (water bodies): the shader puts every vertex at one
+    // level, so cells are written grouped by their water's level and drawn one group at a
+    // time.
     if (sShorelineRuns.generation != 0u) {
       std::stable_sort(
         visibleCells.begin(), visibleCells.end(), [](const ShoreCell* const a, const ShoreCell* const b) {
@@ -651,9 +605,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008128D0 (FUN_008128D0, Moho::Shoreline::~Shoreline)
-   *
-   * What it does:
    * Destroys shoreline runtime state by calling `Destroy`, releasing shoreline
    * cell storage, and tearing down the spatial-db entry wrapper subobject.
    */
@@ -663,9 +614,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008128B0 (FUN_008128B0, Moho::Shoreline::dtr)
-   *
-   * What it does:
    * Runs the non-deleting destructor and conditionally frees `this` when the
    * low delete-flag bit is set.
    */

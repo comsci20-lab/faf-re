@@ -14,7 +14,7 @@
 #include "editor/ui/EdThemeColors.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -94,7 +94,7 @@ namespace scfa::editor
         }
         ++done;
       }
-      gpg::Logf("editor: history: %s x%d to step %d (%d asked)", command, done, target, steps < 0 ? -steps : steps);
+      scfa::Logf("editor: history: %s x%d to step %d (%d asked)", command, done, target, steps < 0 ? -steps : steps);
     }
   }
 } // namespace scfa::editor

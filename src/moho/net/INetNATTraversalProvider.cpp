@@ -4,16 +4,16 @@
 
 #include <typeinfo>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho
 {
-  gpg::RType* INetNATTraversalProvider::sType = nullptr;
+  scfa::RType* INetNATTraversalProvider::sType = nullptr;
 
-  gpg::RType* INetNATTraversalProvider::StaticGetClass()
+  scfa::RType* INetNATTraversalProvider::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(INetNATTraversalProvider));
+      sType = scfa::LookupRType(typeid(INetNATTraversalProvider));
     }
     return sType;
   }

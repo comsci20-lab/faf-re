@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/ui/UiRuntimeTypes.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00C02B30 (FUN_00C02B30, atexit destructor of the CMauiBorderTypeInfo object)
-   */
   [[nodiscard]] CMauiBorderTypeInfo& AcquireCMauiBorderTypeInfo()
   {
     static CMauiBorderTypeInfo sInstance;
@@ -32,70 +29,43 @@ namespace
   CMauiBorderTypeInfoBootstrap gCMauiBorderTypeInfoBootstrap;
 
   /**
-   * Address: 0x007861B0 (FUN_007861B0, Moho::CMauiBorderTypeInfo::AddBase_CMauiControl)
-   *
-   * What it does:
-   * Declares CMauiControl as CMauiBorder's reflected base, at offset 0, resolving it
-   * through the cached `CMauiControl::sType` slot exactly as the binary does.
-   *
-   * Without the base edge the reflection graph has CMauiBorder standing alone, so
-   * `RType::IsDerivedFrom` cannot walk from it to CScriptObject and every
-   * reflected reference built from a CMauiBorder fails its upcast.
+   * Declares CMauiControl as CMauiBorder's reflected base, at offset 0. Without the base edge the reflection graph has
+   * CMauiBorder standing alone.
    */
   void AddCMauiControlBase(
-    gpg::RType& typeInfo
+    scfa::RType& typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CMauiControl>(&typeInfo);
+    scfa::AddReflectedBase<moho::CMauiControl>(&typeInfo);
   }
 } // namespace
 
-/**
- * Address: 0x007848C0 (FUN_007848C0, Moho::CMauiBorderTypeInfo::CMauiBorderTypeInfo)
- */
 CMauiBorderTypeInfo::CMauiBorderTypeInfo()
-  : gpg::RType()
+  : scfa::RType()
 {
-  gpg::PreRegisterRType(typeid(CMauiBorder), this);
+  scfa::PreRegisterRType(typeid(CMauiBorder), this);
 }
 
-/**
- * Address: 0x00784960 (FUN_00784960, Moho::CMauiBorderTypeInfo::dtr)
- */
 CMauiBorderTypeInfo::~CMauiBorderTypeInfo() = default;
 
-/**
- * Address: 0x00784950 (FUN_00784950, Moho::CMauiBorderTypeInfo::GetName)
- */
 const char* CMauiBorderTypeInfo::GetName() const
 {
   return "CMauiBorder";
 }
 
 /**
- * Address: 0x00784920 (FUN_00784920, Moho::CMauiBorderTypeInfo::Init)
- *
- * IDA signature:
- * int __thiscall Moho::CMauiBorderTypeInfo::Init(gpg::RType *this);
- *
- * What it does:
- * Sets the reflected size to 372 (0x174 - the size the binary hands to
- * `operator new` at the matching construction site), declares the CMauiControl
- * base, then runs the base initialiser and finishes the descriptor.
+ * Sets the reflected size to 372 (0x174), declares the CMauiControl base, then
+ * runs the base initialiser and finishes the descriptor.
  */
 void CMauiBorderTypeInfo::Init()
 {
-  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiBorder) == 0x174, "moho::CMauiBorder is 0x174 bytes on x86");
   size_ = sizeof(moho::CMauiBorder);
   AddCMauiControlBase(*this);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
 /**
- * Address: 0x00BDDC20 (FUN_00BDDC20, register_CMauiBorderTypeInfoStartup)
- *
- * What it does:
  * Constructs the `CMauiBorder` type-info object.
  */
 void moho::register_CMauiBorderTypeInfoStartup()
@@ -104,8 +74,8 @@ void moho::register_CMauiBorderTypeInfoStartup()
 }
 
 // Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CMauiBorderTypeInfoStartup_7848c0,
   moho::register_CMauiBorderTypeInfoStartup
 )

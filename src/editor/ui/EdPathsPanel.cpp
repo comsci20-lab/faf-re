@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "editor/ui/EdPathsPanel.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 #include "editor/ui/EdControls.h"
 #include "editor/ui/EdHelp.h"
@@ -599,7 +599,7 @@ namespace scfa::editor
       KeptPathSet one;
       one.paths.push_back(path);
       ImGui::SetClipboardText(KeptPathsText(one).c_str());
-      gpg::Logf("editor: paths: %s copied", path.name.c_str());
+      scfa::Logf("editor: paths: %s copied", path.name.c_str());
     }
     ImGui::SameLine();
     if (ImGui::Button("Paste")) {
@@ -620,10 +620,10 @@ namespace scfa::editor
         }
         mDocument.PathsEdited(std::move(before));
         mFrameStart = mDocument.PathsNow();
-        gpg::Logf("editor: paths: %zu pasted", pasted->paths.size());
+        scfa::Logf("editor: paths: %zu pasted", pasted->paths.size());
         return;
       }
-      gpg::Warnf("editor: paths: the clipboard holds no path%s%s", error.empty() ? "" : ": ", error.c_str());
+      scfa::Warnf("editor: paths: the clipboard holds no path%s%s", error.empty() ? "" : ": ", error.c_str());
     }
     ImGui::SameLine();
     if (ImGui::Button("Select all points")) {

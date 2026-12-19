@@ -9,32 +9,32 @@
 
 namespace moho
 {
-  extern bool net_DebugCrash;            // 0x010A6380
-  extern bool net_LogPackets;            // 0x010A6381
-  extern int32_t net_DebugLevel;         // 0x010A6384
-  extern int32_t net_PeerFeatures;       // engine addition (issue #285), off by default
-  extern int32_t net_LobbyPeerFeatures;  // engine addition, on by default
-  extern int32_t net_RejoinAccept;       // engine addition (issue #275), off by default
-  extern int32_t net_SessionSave;        // engine addition (issue #575), on by default
+  extern bool net_DebugCrash;
+  extern bool net_LogPackets;
+  extern int32_t net_DebugLevel;
+  extern int32_t net_PeerFeatures;       // Added in our engine implementation (issue #285), off by default
+  extern int32_t net_LobbyPeerFeatures;  // Added in our engine implementation, on by default
+  extern int32_t net_RejoinAccept;       // Added in our engine implementation (issue #275), off by default
+  extern int32_t net_SessionSave;        // Added in our engine implementation (issue #575), on by default
   extern int32_t net_SessionSaveTestAsk; // test switch (issue #575): ask for a save at this beat
   extern int32_t net_SessionSaveTestAnswer; // test switch (issue #575): -1 none, 0 no, 1 yes
   extern int32_t net_SessionSaveTestRehost; // test switch (issue #580): 1 asks to save and rehost once a player drops
-  extern int32_t net_RejoinSendRate;     // engine addition (issue #275)
-  extern int32_t net_RejoinKeyframes;    // engine addition (issue #275)
-  extern int32_t net_RejoinWindow;       // engine addition (issue #275)
-  extern int32_t net_RejoinZstd;         // engine addition (issue #275)
-  extern int32_t net_RejoinFastSave;     // engine addition (issue #275)
-  extern int32_t net_AckDelay;           // 0x00F58DE0
-  extern int32_t net_SendDelay;          // 0x00F58DE4
-  extern int32_t net_MinResendDelay;     // 0x00F58DE8
-  extern int32_t net_MaxResendDelay;     // 0x00F58DEC
-  extern int32_t net_MaxSendRate;        // 0x00F58DF0
-  extern int32_t net_MaxBacklog;         // 0x00F58DF4
-  extern int32_t net_CompressionMethod;  // 0x00F58DF8
-  extern float net_ResendPingMultiplier; // 0x00F58DFC
-  extern int32_t net_ResendDelayBias;    // 0x00F58E00
+  extern int32_t net_RejoinSendRate;        // Added in our engine implementation (issue #275)
+  extern int32_t net_RejoinKeyframes;       // Added in our engine implementation (issue #275)
+  extern int32_t net_RejoinWindow;          // Added in our engine implementation (issue #275)
+  extern int32_t net_RejoinZstd;            // Added in our engine implementation (issue #275)
+  extern int32_t net_RejoinFastSave;        // Added in our engine implementation (issue #275)
+  extern int32_t net_AckDelay;
+  extern int32_t net_SendDelay;
+  extern int32_t net_MinResendDelay;
+  extern int32_t net_MaxResendDelay;
+  extern int32_t net_MaxSendRate;
+  extern int32_t net_MaxBacklog;
+  extern int32_t net_CompressionMethod;
+  extern float net_ResendPingMultiplier;
+  extern int32_t net_ResendDelayBias;
 
-  // Engine additions, not in the binary (see NetConVars.cpp).
+  // Additions made in our engine implementation (see NetConVars.cpp).
   extern int32_t net_CheckOrderStreams;
   extern int32_t net_DebugAlterOrdersTo;
   extern int32_t net_SocketRecvBuffer;
@@ -110,22 +110,26 @@ namespace moho
   void NET_CountFastRetransmits(int count);
 
   /**
-   * Engine addition (wld_PreciseSharedStart): when this client's ready message (`CLIMSG_Ready`)
-   * left on the wire (the latest over all UDP connections), in microseconds on the steady clock;
-   * 0 before it did. It leaves up to `net_SendDelay` after it was queued, and the peers time that
-   * departure too, from its arrival, so both sides time the same moment.
+   * Added in our engine implementation (wld_PreciseSharedStart): when this client's ready message (`CLIMSG_Ready`) left
+   * on the wire (the latest over all UDP connections), in microseconds on the steady clock; 0 before it did.
    */
   [[nodiscard]] std::int64_t NET_GetReadyDepartureUs() noexcept;
 
-  /** Engine addition (wld_PreciseSharedStart): this client's ready message left just now. */
+  /**
+   * Added in our engine implementation (wld_PreciseSharedStart): this client's ready
+   * message left just now.
+   */
   void NET_NoteReadyLeftNow() noexcept;
 
-  /** Engine addition (wld_PreciseSharedStart): forget the last session's ready departure. */
+  /**
+   * Added in our engine implementation (wld_PreciseSharedStart): forget the last
+   * session's ready departure.
+   */
   void NET_ResetReadyDeparture() noexcept;
 
   /**
-   * Engine addition (wld_PreciseSharedStart, wld_SkewCorrection): `std::chrono::steady_clock` in
-   * microseconds, which every process on the PC reads alike.
+   * Added in our engine implementation (wld_PreciseSharedStart, wld_SkewCorrection):
+   * `std::chrono::steady_clock` in microseconds, which every process on the PC reads alike.
    */
   [[nodiscard]] std::int64_t NET_SteadyClockMicroseconds() noexcept;
 } // namespace moho

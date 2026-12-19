@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The base library as the game opens it (luaopen_base 0x0090FD90, registration array in
-// LuaObjectAuxLib.inl): type, tonumber, tostring, assert, error, pcall, unpack, the raw
-// functions, next/pairs/ipairs, environments, loadstring, gcinfo, _G and _VERSION.
+// The base library as the game opens it (registration array in LuaObjectAuxLib.inl):
+// type, tonumber, tostring, assert, error, pcall, unpack, the raw functions,
+// next/pairs/ipairs, environments, loadstring, gcinfo, _G and _VERSION.
 
 #include <filesystem>
 #include <fstream>
@@ -23,8 +23,8 @@ namespace
   class LuaBaseLib : public scfa_lua_tests::LuaFixture
   {};
 
-  // Fork: C functions have their own tag and type name. type() reads global_State::typenames
-  // (luaB_type 0x0090F270), and retail luaT_typenames (0x00D474D8) has "cfunction" at tag 6.
+  // Fork: C functions have their own tag and type name. type() reads
+  // global_State::typenames.
   TEST_F(
     LuaBaseLib,
     TypeNames
@@ -296,10 +296,9 @@ namespace
   }
 
 #if SCFA_PLATFORM_POSIX
-  // Engine addition (issue #255): scripts join the engine's folders, which SHGetFolderPath ends with
-  // '\', with their own names, and Windows finds a file whatever the case of its name. FAF's start-up
-  // script deletes old compiled shaders as `SHGetFolderPath('LOCAL_APPDATA') .. 'Gas Powered
-  // Games/.../cache' .. '/' .. file`. On POSIX the io and os calls take such a path as Windows would.
+  // Added in our engine implementation (issue #255): scripts join the engine's folders, which
+  // SHGetFolderPath ends with '\', with their own names, and Windows finds a file whatever the case
+  // of its name. On POSIX the io and os calls take such a path as Windows would.
   TEST_F(
     LuaBaseLibOsio,
     FilePathsWithBackslashesAndAnotherCase

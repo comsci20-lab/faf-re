@@ -9,9 +9,9 @@
 namespace moho
 {
   /**
-   * Engine addition (`ren_ShadowCascades`): where one tile of the shadow atlas sits and what part of the
-   * whole-view map it answers for. Pure maths, so `tests/render/ShadowStableFitTests.cpp` can run it
-   * without a device.
+   * Added in our engine implementation (`ren_ShadowCascades`): where one tile of the shadow atlas sits
+   * and what part of the whole-view map it answers for. Pure maths, so
+   * `tests/render/ShadowStableFitTests.cpp` can run it without a device.
    *
    * Every tile shares the whole-view map's light view and depth range; only the light-space box differs.
    * The effects compute the whole-view map's texture coordinate, u = (x - base.minX) / base width and
@@ -27,10 +27,8 @@ namespace moho
   };
 
   /**
-   * The lookup for a tile drawn with light-space box `tile` into the square viewport at (`originX`,
-   * `originY`), `content` texels across, of an atlas `atlas` texels across. The box shrinks by `margin`
-   * of the tile's texels, so the blur, which spreads a few texels into the gutter around the viewport,
-   * never reaches a lookup; it is also cut to the whole-view map, past which nothing was drawn.
+   * The lookup for a tile drawn with light-space box `tile` into the square viewport at (`originX`, `originY`),
+   * `content` texels across, of an atlas `atlas` texels across.
    */
   [[nodiscard]] inline ShadowCascadeLookup FitShadowCascadeLookup(
     const ShadowStableBox& base,

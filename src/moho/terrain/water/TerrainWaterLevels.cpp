@@ -5,8 +5,8 @@
 
 #include <cstdlib>
 #include <memory>
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/EffectVariable.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/EffectVariable.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/ID3DTextureSheet.h"
 #include "moho/render/WRenViewport.h"
@@ -88,7 +88,7 @@ namespace moho::water
     gBuiltForWanted = wanted;
     gWanted = wanted;
     const bool rebuilt = static_cast<CD3DDeviceResources*>(resources)->ReloadEffectNamed("terrain");
-    gpg::Logf(
+    scfa::Logf(
       "Water: terrain.fx rebuilt %s the water level patch (%s)",
       wanted ? "with" : "without",
       rebuilt ? "ok" : "the effect could not be rebuilt"

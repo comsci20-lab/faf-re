@@ -10,15 +10,15 @@
 namespace scfa::editor
 {
   /**
-   * A wave generator as the `.scmap` keeps it (WaveGenerator::Save 0x00888250, FAForeverMapEditor's WaveGenerator):
-   * two texture paths, then 17 floats.
+   * A wave generator as the `.scmap` keeps it (FAForeverMapEditor's
+   * WaveGenerator): two texture paths, then 17 floats.
    */
   struct WaveRecord
   {
     std::string texture;
     std::string ramp;
     float position[3] = {0.0f, 0.0f, 0.0f};
-    /** The texture's turn; the waves travel at angle - 90 degrees (every retail shore wave, SCMP_001's 1408). */
+    /** The texture's turn; the waves travel at angle - 90 degrees (SCMP_001's 1408). */
     float angle = 0.0f;
     float velocity[3] = {0.0f, 0.0f, 0.0f};
     float lifetime[2] = {0.0f, 0.0f};
@@ -34,7 +34,7 @@ namespace scfa::editor
     bool operator==(const WaveRecord& other) const;
   };
 
-  /** The wave system's section of a `.scmap` (WaveSystem::Save 0x00889AD0): a count, then each generator. */
+  /** The wave system's section of a `.scmap`: a count, then each generator. */
   std::string WaveRecordsToBytes(const std::vector<WaveRecord>& waves);
   bool WaveRecordsFromBytes(const std::string& bytes, std::vector<WaveRecord>& waves);
 
@@ -42,7 +42,7 @@ namespace scfa::editor
   std::string WavesToScmwaves(const std::vector<WaveRecord>& waves);
   [[nodiscard]] std::expected<std::vector<WaveRecord>, std::string> WavesFromScmwaves(const std::string& text);
 
-  /** What a generator of a kind gets (the GPG editor's wave pattern, first parameter set): ranges are min, max. */
+  /** What a generator of a kind gets (first parameter set): ranges are min, max. */
   struct WavePattern
   {
     std::string name;
@@ -61,11 +61,6 @@ namespace scfa::editor
 
   /** The editor's own patterns, measured from the retail maps' generators (SCMP_001). */
   const std::vector<WavePattern>& BuiltInWavePatterns();
-  /**
-   * A `wavepatterns.lua` (`patterns = { { name, preview, parameters = { { texture, ramp, period, periodVariance, speed,
-   * speedVariance, lifetime, lifetimeVariance, scale = { a, b }, scaleVariance, frameCount, frameRate,
-   * frameRateVariance, stripCount } } } }`, as FAForeverMapEditor ships one): each pattern's first parameter set.
-   */
   [[nodiscard]] std::expected<std::vector<WavePattern>, std::string> ParseWavePatterns(const std::string& lua);
 
   /** A place on the shore: where a wave starts and the way to the shore (radians, game x/z: 0 is +x, pi/2 is +z). */

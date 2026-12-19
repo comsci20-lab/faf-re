@@ -7,8 +7,8 @@
 #include <set>
 #include <string>
 
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Logging.h"
 
 lua::ProfiledAllocations lua::gProfiledAllocations{};
 
@@ -37,7 +37,7 @@ namespace
 
   // Read by 64-bit builds only (sizeudata's payload).
   [[nodiscard, maybe_unused]] lu_mem LookupX86PayloadSize(
-    const gpg::RType* const type
+    const scfa::RType* const type
   ) noexcept
   {
     if (type->IsPointer() != nullptr) {
@@ -65,7 +65,7 @@ namespace
     {
       const std::lock_guard<std::mutex> lock(reported->lock);
       if (reported->names.insert(name != nullptr ? name : "<unnamed>").second) {
-        gpg::Warnf(
+        scfa::Warnf(
           "[LUAGC] userdata payload %s has no x86 size entry; accounting its %d-byte native size",
           name != nullptr ? name : "<unnamed>",
           type->size_
@@ -77,7 +77,7 @@ namespace
 } // namespace
 
 lu_mem LuaX86PayloadSize(
-  const gpg::RType* const type
+  const scfa::RType* const type
 ) noexcept
 {
   if (type == nullptr) {
@@ -91,7 +91,7 @@ lu_mem LuaX86PayloadSize(
 }
 
 LuaBlockSize sizeudata(
-  const gpg::RType* const type
+  const scfa::RType* const type
 ) noexcept
 {
   const lu_mem payload = (type != nullptr) ? static_cast<lu_mem>(type->size_) : 0u;

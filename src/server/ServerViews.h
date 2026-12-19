@@ -26,9 +26,9 @@ namespace moho
   class RRuleGameRules;
 }
 
-// Engine addition, dedicated server (plan WP5, WP10.4): each player's view of the game, every beat,
-// on its way to them. Views are built only for armies with a player, with ids of their own, on threads
-// of their own so the sim goes on to its next beat meanwhile.
+// Added in our engine implementation, dedicated server (plan WP5, WP10.4): each player's view of the
+// game, every beat, on its way to them. Views are built only for armies with a player, with ids of their
+// own, on threads of their own so the sim goes on to its next beat meanwhile.
 //
 // A frame is encoded against the one before it, so the player must have received that one: they go on
 // the reliable stream. A lost datagram then costs a resend's wait, never a wrong picture. Sending frames
@@ -98,8 +98,7 @@ namespace scfa::server
     void Install();
     /**
      * Plan WP13.6, before `Install`, with team views: a player whose command source leaves every army (defeated, the
-     * whole team out, observers allowed) watches everything from then on, as the original client's `SetFocusArmy(-1)`
-     * does.
+     * whole team out, observers allowed) watches everything from then on.
      */
     void EnableObserverViews()
     {
@@ -108,10 +107,7 @@ namespace scfa::server
     }
     /**
      * Plan WP9.1 step 3, before `Install`: the sim's effect operations (moho/effects/rendering/EffectOps.h) are
-     * recorded from now on (this sets `gEffectOpHook`), and each beat's go in every player's view as its effects lane
-     * (remote/wire/EffectLane.h), after the pose lane. Each view's client gets a name's text the first time its ops
-     * need it, again after it comes back holding nothing. Plan WP9.2: with `route` each view gets only the effects its
-     * client can place (server/EffectOpRouter.h); without, every view gets every op (`--effect-ops-all`).
+     * recorded from now on (this sets `gEffectOpHook`).
      */
     void EnableEffectOps(bool route = true);
     /** Call with the sim stopped. */
@@ -149,7 +145,6 @@ namespace scfa::server
     /**
      * Issue #538, from any thread: the next beat's `Sync` ends the game for every player
      * (`CSyncRouter::RequestGameEnd`: `GameResult` with these `{army, result}` pairs, armies from 1, and `GameEnded`).
-     * False without Lua routing, when no request reaches the players.
      */
     [[nodiscard]] bool EndGame(std::vector<std::pair<std::int32_t, std::string>> results);
 

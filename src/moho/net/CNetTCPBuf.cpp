@@ -6,16 +6,11 @@
 #include <stdexcept>
 
 #include "Common.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 using namespace moho;
 
 /**
- * Address: 0x004827C0 (FUN_004827C0)
- * Address: 0x00482820 (FUN_00482820, deleting destructor thunk)
- * Address: 0x1007C610 (sub_1007C610)
- *
- * What it does:
  * Closes active stream directions and tears down the socket stream.
  */
 CNetTCPBuf::~CNetTCPBuf()
@@ -24,10 +19,6 @@ CNetTCPBuf::~CNetTCPBuf()
 }
 
 /**
- * Address: 0x00482880 (FUN_00482880)
- * Address: 0x1007C690 (sub_1007C690)
- *
- * What it does:
  * Returns local socket port.
  */
 u_short CNetTCPBuf::GetPort()
@@ -42,10 +33,6 @@ u_short CNetTCPBuf::GetPort()
 }
 
 /**
- * Address: 0x00482930 (FUN_00482930)
- * Address: 0x1007C720 (sub_1007C720)
- *
- * What it does:
  * Returns connected peer IPv4 address in host byte order.
  */
 u_long CNetTCPBuf::GetPeerAddr()
@@ -60,10 +47,6 @@ u_long CNetTCPBuf::GetPeerAddr()
 }
 
 /**
- * Address: 0x004829E0 (FUN_004829E0)
- * Address: 0x1007C7B0 (sub_1007C7B0)
- *
- * What it does:
  * Returns connected peer port in host byte order.
  */
 u_short CNetTCPBuf::GetPeerPort()
@@ -78,10 +61,6 @@ u_short CNetTCPBuf::GetPeerPort()
 }
 
 /**
- * Address: 0x00482A90 (FUN_00482A90)
- * Address: 0x1007C840 (sub_1007C840)
- *
- * What it does:
  * Reads bytes using blocking socket behavior.
  */
 size_t CNetTCPBuf::VirtRead(
@@ -93,10 +72,6 @@ size_t CNetTCPBuf::VirtRead(
 }
 
 /**
- * Address: 0x00482AB0 (FUN_00482AB0)
- * Address: 0x1007C860 (sub_1007C860)
- *
- * What it does:
  * Reads bytes without blocking.
  */
 size_t CNetTCPBuf::VirtReadNonBlocking(
@@ -108,10 +83,6 @@ size_t CNetTCPBuf::VirtReadNonBlocking(
 }
 
 /**
- * Address: 0x00482AD0 (FUN_00482AD0)
- * Address: 0x1007C880 (sub_1007C880)
- *
- * What it does:
  * Reports read-end-of-stream/failure state.
  */
 bool CNetTCPBuf::VirtAtEnd()
@@ -123,10 +94,6 @@ bool CNetTCPBuf::VirtAtEnd()
 }
 
 /**
- * Address: 0x00482B50 (FUN_00482B50)
- * Address: 0x1007C8F0 (sub_1007C8F0)
- *
- * What it does:
  * Writes bytes into the pending send window or directly to socket.
  */
 void CNetTCPBuf::VirtWrite(
@@ -139,7 +106,7 @@ void CNetTCPBuf::VirtWrite(
   }
 
   if ((mMode & static_cast<std::uint32_t>(ModeSend)) == 0) {
-    throw std::runtime_error("output shutdown");
+    throw std::runtime_error("outgoing closed");
   }
 
   if (size == 0) {
@@ -164,7 +131,7 @@ void CNetTCPBuf::VirtWrite(
       std::copy_n(data, size, mBuffer + kChunkSize);
       mWriteHead = mBuffer + kChunkSize + size;
     } else if (platform::net::Send(mSocket, data, static_cast<int>(size)) == platform::net::kSocketError) {
-      gpg::Logf("CNetTCPBuf::Write(): send() failed: %s", NET_GetWinsockErrorString());
+      scfa::Logf("CNetTCPBuf::Write(): send() errors: %s", NET_GetWinsockErrorString());
     }
   } else {
     // Raw TCP send-buffer blob copy.
@@ -174,10 +141,6 @@ void CNetTCPBuf::VirtWrite(
 }
 
 /**
- * Address: 0x00482CE0 (FUN_00482CE0)
- * Address: 0x1007CA70 (sub_1007CA70)
- *
- * What it does:
  * Flushes pending write-buffer bytes to socket.
  */
 void CNetTCPBuf::VirtFlush()
@@ -192,16 +155,12 @@ void CNetTCPBuf::VirtFlush()
   }
 
   if (platform::net::Send(mSocket, mBuffer + kChunkSize, pendingSize) == platform::net::kSocketError) {
-    gpg::Logf("CNetTCPBuf::Flush(): send() failed: %s", NET_GetWinsockErrorString());
+    scfa::Logf("CNetTCPBuf::Flush(): send() errors: %s", NET_GetWinsockErrorString());
   }
   mWriteHead = mBuffer + kChunkSize;
 }
 
 /**
- * Address: 0x00482DA0 (FUN_00482DA0)
- * Address: 0x1007CB20 (sub_1007CB20)
- *
- * What it does:
  * Shuts down selected socket directions and closes when both are off.
  */
 void CNetTCPBuf::VirtClose(
@@ -236,10 +195,6 @@ void CNetTCPBuf::VirtClose(
 }
 
 /**
- * Address: 0x00482770 (FUN_00482770)
- * Address: 0x1007C5C0 (sub_1007C5C0)
- *
- * What it does:
  * Initializes stream pointers/mode around an already-connected socket.
  */
 CNetTCPBuf::CNetTCPBuf(
@@ -260,10 +215,6 @@ CNetTCPBuf::CNetTCPBuf(
 }
 
 /**
- * Address: 0x00482E20 (FUN_00482E20)
- * Address: 0x1007CBA0 (sub_1007CBA0)
- *
- * What it does:
  * Shared buffered read routine used by blocking/non-blocking variants.
  */
 size_t CNetTCPBuf::Read(
@@ -281,11 +232,11 @@ size_t CNetTCPBuf::Read(
   }
 
   size_t bufferedSize = static_cast<size_t>(mReadEnd - mReadHead);
-  // What reaches `buf`: the buffer's bytes and those received straight into it. Engine addition, not in the binary,
-  // whose count is the buffer's alone (0x00482F63 moves `buf` past a direct receive, not the count): there a read
-  // with 2 KB or more left after the buffer's bytes comes back short though all of them have arrived, and its
-  // readers trust the count. BinaryReader::Read throws PrematureEOF (a launcher link argument), and CMessage::Read
-  // reads the stream's next bytes over the uncounted ones (a live replay's message).
+  // What reaches `buf`: the buffer's bytes and those received straight into it. Added in our engine
+  // implementation, whose count is the buffer's alone (not the count): there a read with 2 KB or more left after
+  // the buffer's bytes comes back short though all of them have arrived, and its readers trust the count.
+  // BinaryReader::Read throws PrematureEOF (a launcher link argument), and CMessage::Read reads the stream's next
+  // bytes over the uncounted ones (a live replay's message).
   size_t delivered = 0;
 
   if (len > bufferedSize) {
@@ -312,7 +263,7 @@ size_t CNetTCPBuf::Read(
 
           const int received = platform::net::Recv(mSocket, buf, static_cast<int>(len));
           if (received == platform::net::kSocketError) {
-            gpg::Logf("CNetTCPBuf::Read(): recv() failed: %s", NET_GetWinsockErrorString());
+            scfa::Logf("CNetTCPBuf::Read(): recv() errors: %s", NET_GetWinsockErrorString());
             mFailed = 1;
             return delivered;
           }
@@ -340,7 +291,7 @@ size_t CNetTCPBuf::Read(
 
       const int received = platform::net::Recv(mSocket, mBuffer, static_cast<int>(kChunkSize));
       if (received < 0) {
-        gpg::Logf("CNetTCPBuf::Read(): recv() failed: %s", NET_GetWinsockErrorString());
+        scfa::Logf("CNetTCPBuf::Read(): recv() errors: %s", NET_GetWinsockErrorString());
         mFailed = 1;
         return delivered;
       }
@@ -367,10 +318,6 @@ size_t CNetTCPBuf::Read(
 }
 
 /**
- * Address: 0x00483040 (FUN_00483040)
- * Address: 0x1007CDA0 (sub_1007CDA0)
- *
- * What it does:
  * Polls the socket with zero-timeout select for readability.
  */
 bool CNetTCPBuf::Select() const
@@ -380,12 +327,9 @@ bool CNetTCPBuf::Select() const
 }
 
 /**
- * Address: <synthetic host-build helper>
- *
- * What it does:
  * Throws `std::runtime_error("socket closed")`.
  */
 void CNetTCPBuf::ThrowSocketClosed() const
 {
-  throw std::runtime_error("socket closed");
+  throw std::runtime_error("socket ended.");
 }

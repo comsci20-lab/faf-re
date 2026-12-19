@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #255, #407): the top-level window, which lives in frame.h. See defs.h.
+// Added in our engine implementation (issues #255, #407): the top-level window, which lives in
+// frame.h. See defs.h.
 
 #include "platform/shell/frame.h"

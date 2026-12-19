@@ -9,7 +9,7 @@
 
 #include "editor/ui/EdCommands.h"
 #include "editor/ui/EdUiScale.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 
 namespace scfa::editor
@@ -190,11 +190,11 @@ namespace scfa::editor
         ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
         s.open = false;
-        gpg::Logf("editor: palette: %s", id.c_str());
+        scfa::Logf("editor: palette: %s", id.c_str());
         (void)commands.Run(id);
         return;
       }
-      gpg::Logf("editor: palette: %s can't run now: %s", id.c_str(), why.c_str());
+      scfa::Logf("editor: palette: %s can't run now: %s", id.c_str(), why.c_str());
     }
     if (close) {
       ImGui::CloseCurrentPopup();

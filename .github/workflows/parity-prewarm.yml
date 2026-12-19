@@ -44,6 +44,7 @@ env:
 
 jobs:
   corpus:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     outputs:
       buckets: ${{ steps.buckets.outputs.buckets }}
@@ -62,6 +63,7 @@ jobs:
 
   # FAF's packages and init file for the version, stripped. Built once per version.
   game:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     steps:
       - id: have
@@ -87,6 +89,7 @@ jobs:
   # The retail archives (make_pack.py retail, encrypted), kept in the cache as downloaded: a
   # fork's workflow can read master's caches, and gets nothing it can open.
   retail:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     # PARITY_RETAIL_URL and PARITY_RETAIL_KEY are this environment's secrets, given to master only.
     # No deployment: the secrets come without one, and nothing is deployed.
@@ -134,6 +137,7 @@ jobs:
 
   # One bucket of 10,000 replay ids per job, `parallel` jobs at a time, each one request a second.
   replays:
+    if: github.repository == 'Draiget/scfa-re'
     needs: corpus
     runs-on: ubuntu-24.04
     strategy:
@@ -180,7 +184,7 @@ jobs:
   # bucket's index in one file for plan.py.
   assets:
     needs: replays
-    if: always() && needs.replays.result != 'cancelled'
+    if: github.repository == 'Draiget/scfa-re' && (always() && needs.replays.result != 'cancelled')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

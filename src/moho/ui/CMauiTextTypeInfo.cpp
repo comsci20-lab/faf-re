@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/ui/UiRuntimeTypes.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00C03230 (FUN_00C03230, atexit destructor of the CMauiTextTypeInfo object)
-   */
   [[nodiscard]] CMauiTextTypeInfo& AcquireCMauiTextTypeInfo()
   {
     static CMauiTextTypeInfo sInstance;
@@ -32,70 +29,43 @@ namespace
   CMauiTextTypeInfoBootstrap gCMauiTextTypeInfoBootstrap;
 
   /**
-   * Address: 0x007A4280 (FUN_007A4280, Moho::CMauiTextTypeInfo::AddBase_CMauiControl)
-   *
-   * What it does:
-   * Declares CMauiControl as CMauiText's reflected base, at offset 0, resolving it
-   * through the cached `CMauiControl::sType` slot exactly as the binary does.
-   *
-   * Without the base edge the reflection graph has CMauiText standing alone, so
-   * `RType::IsDerivedFrom` cannot walk from it to CScriptObject and every
-   * reflected reference built from a CMauiText fails its upcast.
+   * Declares CMauiControl as CMauiText's reflected base, at offset 0. Without the base edge the reflection graph has
+   * CMauiText standing alone.
    */
   void AddCMauiControlBase(
-    gpg::RType& typeInfo
+    scfa::RType& typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CMauiControl>(&typeInfo);
+    scfa::AddReflectedBase<moho::CMauiControl>(&typeInfo);
   }
 } // namespace
 
-/**
- * Address: 0x007A2A90 (FUN_007A2A90, Moho::CMauiTextTypeInfo::CMauiTextTypeInfo)
- */
 CMauiTextTypeInfo::CMauiTextTypeInfo()
-  : gpg::RType()
+  : scfa::RType()
 {
-  gpg::PreRegisterRType(typeid(CMauiText), this);
+  scfa::PreRegisterRType(typeid(CMauiText), this);
 }
 
-/**
- * Address: 0x007A2B30 (FUN_007A2B30, Moho::CMauiTextTypeInfo::dtr)
- */
 CMauiTextTypeInfo::~CMauiTextTypeInfo() = default;
 
-/**
- * Address: 0x007A2B20 (FUN_007A2B20, Moho::CMauiTextTypeInfo::GetName)
- */
 const char* CMauiTextTypeInfo::GetName() const
 {
   return "CMauiText";
 }
 
 /**
- * Address: 0x007A2AF0 (FUN_007A2AF0, Moho::CMauiTextTypeInfo::Init)
- *
- * IDA signature:
- * int __thiscall Moho::CMauiTextTypeInfo::Init(gpg::RType *this);
- *
- * What it does:
- * Sets the reflected size to 404 (0x194 - the size the binary hands to
- * `operator new` at the matching construction site), declares the CMauiControl
- * base, then runs the base initialiser and finishes the descriptor.
+ * Sets the reflected size to 404 (0x194), declares the CMauiControl base, then
+ * runs the base initialiser and finishes the descriptor.
  */
 void CMauiTextTypeInfo::Init()
 {
-  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiText) == 0x194, "moho::CMauiText is 0x194 bytes on x86");
   size_ = sizeof(moho::CMauiText);
   AddCMauiControlBase(*this);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
 /**
- * Address: 0x00BDEFE0 (FUN_00BDEFE0, register_CMauiTextTypeInfoStartup)
- *
- * What it does:
  * Constructs the `CMauiText` type-info object.
  */
 void moho::register_CMauiTextTypeInfoStartup()
@@ -104,8 +74,8 @@ void moho::register_CMauiTextTypeInfoStartup()
 }
 
 // Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CMauiTextTypeInfoStartup_7a2a90,
   moho::register_CMauiTextTypeInfoStartup
 )

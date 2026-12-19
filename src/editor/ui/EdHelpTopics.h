@@ -23,9 +23,8 @@ namespace scfa::editor
   [[nodiscard]] const EdHelpTopic* FindHelpTopic(std::string_view id);
 
   /**
-   * F1's topic: the panel under the mouse (its window name, as Begin got it: "Tools", "Tools###Tools@objects",
-   * "Script Editor###ScriptEditor@mission"), the Tools panel's topic being the tool in use (`tool` 0 Select ... 7
-   * Units); "view" when the mouse is over no panel (an empty name).
+   * F1's topic: the panel under the mouse (its window name, as Begin got it: "Tools", "Tools###Tools@objects", "Script
+   * Editor###ScriptEditor@mission"), the Tools panel's topic being the tool in use (`tool` 0 Select ...
    */
   [[nodiscard]] std::string HelpTopicForWindow(std::string_view windowName, int tool);
 

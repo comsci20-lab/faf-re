@@ -26,6 +26,8 @@ install -m 0755 "$build/scfa_client" "$stage/ForgedAlliance"
 install -m 0755 "$root/dependencies/dxc-linux/lib/libdxcompiler.so" "$root/dependencies/dxc-linux/lib/libdxil.so" "$stage/"
 cp -r "$root/data/scfa" "$stage/"
 install -m 0644 "$build/scfa-lua.nx2" "$stage/"
+# The interface textures, when the build could draw them (it needs Chrome, which the container lacks).
+if [ -f "$build/scfa-ui.nx2" ]; then install -m 0644 "$build/scfa-ui.nx2" "$stage/"; fi
 install -m 0755 "$here/scfa-launch" "$stage/scfa-launch"
 { echo "FAF engine $tag (Linux x64), built $(date +%F)"; echo; cat "$root/tools/release/INSTALL_linux-x64.txt"; } > "$stage/INSTALL.txt"
 

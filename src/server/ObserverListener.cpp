@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <utility>
 
-// Engine addition, dedicated server: see ObserverListener.h.
+// Added in our engine implementation, dedicated server: see ObserverListener.h.
 
 namespace scfa::server
 {

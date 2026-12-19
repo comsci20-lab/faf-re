@@ -5,9 +5,9 @@
 #include <gtest/gtest.h>
 #include <cstring>
 #include <type_traits>
-#include "gpg/gal/backends/vulkan/VulkanMemoryAllocator.h"
-#include "gpg/gal/backends/vulkan/VulkanLoader.h"
-#include "gpg/gal/backends/common/BackendErrors.h"
+#include "scfa/gal/backends/vulkan/VulkanMemoryAllocator.h"
+#include "scfa/gal/backends/vulkan/VulkanLoader.h"
+#include "scfa/gal/backends/common/BackendErrors.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -126,7 +126,7 @@ struct VkFailure
 };
 struct BackendFailure
 {};
-namespace gpg::gal::backend
+namespace scfa::gal::backend
 {
   [[noreturn]] void ThrowError(
     const char*,
@@ -136,7 +136,7 @@ namespace gpg::gal::backend
   {
     throw BackendFailure{};
   }
-} // namespace gpg::gal::backend
+} // namespace scfa::gal::backend
 
 template <class T>
 T Handle(
@@ -275,7 +275,7 @@ namespace Native
     liveBytes -= records[HandleIndex(memory)].bytes;
   }
 } // namespace Native
-namespace gpg::gal::vulkan
+namespace scfa::gal::vulkan
 {
   Functions& Vk()
   {
@@ -301,9 +301,9 @@ namespace gpg::gal::vulkan
       throw std::bad_alloc();
     throw VkFailure{result};
   }
-} // namespace gpg::gal::vulkan
+} // namespace scfa::gal::vulkan
 
-namespace gpg::gal::vulkan
+namespace scfa::gal::vulkan
 {
   struct MemoryAllocatorTestAccess
   {
@@ -320,8 +320,8 @@ namespace gpg::gal::vulkan
       return allocator.mBlocks;
     }
   };
-} // namespace gpg::gal::vulkan
-using namespace gpg::gal::vulkan;
+} // namespace scfa::gal::vulkan
+using namespace scfa::gal::vulkan;
 namespace
 {
   struct TestAllocator : MemoryAllocator

@@ -14,11 +14,11 @@
 namespace moho
 {
   /**
-   * Engine addition, not in the shipped binary: the cue `AudioEngine::Play` hands out on Windows,
-   * so the engine can rebuild XACT when the sound output changes (AudioEngine.cpp, "output
-   * recovery"). Every holder (`HSound`, the loop and handle lists of `CUserSoundManager`) keeps
-   * this object; the XACT cue behind it is destroyed with the old engine (`Detach`) and prepared
-   * again from the rebuilt sound bank (`Restore`), played again when the game had played it.
+   * Added in our engine implementation: the cue `AudioEngine::Play` hands out on Windows, so the
+   * engine can rebuild XACT when the sound output changes (AudioEngine.cpp). Every holder
+   * (`HSound`, the loop and handle lists of `CUserSoundManager`) keeps this object; the XACT cue
+   * behind it is destroyed with the old engine (`Detach`) and prepared again from the rebuilt
+   * sound bank (`Restore`), played again when the game had played it.
    *
    * While it has no XACT cue it answers as the cue would: playing when the game played it and
    * didn't stop it, so the game neither reaps it nor starts it twice. `Abandon` reports it
@@ -37,9 +37,8 @@ namespace moho
     static constexpr std::int32_t kStopped = 0x20;
 
     /**
-     * Wraps `cue`, made from cue `cueIndex` of sound bank `bankId`; `played` is false for a cue
-     * from `Prepare`. The cue adds itself to `registry` and leaves it in `Destroy`, both under
-     * `registryLock` when there is one.
+     * Wraps `cue`, made from cue `cueIndex` of sound bank `bankId`; `played` is false for a cue from `Prepare`. The cue
+     * adds itself to `registry` and leaves it in `Destroy`, both under `registryLock` when there is one.
      */
     RecoverableCue(
       std::set<RecoverableCue*>& registry,
@@ -202,9 +201,8 @@ namespace moho
     }
 
     /**
-     * Destroys the XACT cue, before its engine goes. A cue that had stopped, or was stopping,
-     * stays stopped. With `final` (its engine is destroyed for good) it also leaves the registry,
-     * which dies with that engine, and reports stopped from then on.
+     * Destroys the XACT cue, before its engine goes. A cue that had stopped, or was stopping, stays stopped. With
+     * `final` (its engine is destroyed for good) it also leaves the registry, which dies with that engine.
      */
     void Detach(
       const bool final = false
@@ -222,10 +220,8 @@ namespace moho
     }
 
     /**
-     * Makes the cue again from `bank`, the rebuilt sound bank of `BankId()`, sets its variables
-     * and plays it when the game had played it. Returns false while it can't (no bank yet, or a
-     * streaming wave bank still being prepared), to be tried again on a later frame; true when
-     * there is nothing to restore.
+     * Makes the cue again from `bank`, the rebuilt sound bank of `BankId()`, sets its variables and plays it when the
+     * game had played it.
      */
     bool Restore(
       IXACTSoundBank* const bank

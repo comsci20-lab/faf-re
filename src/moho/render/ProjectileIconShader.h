@@ -16,7 +16,7 @@
 // multiplier, D3D9's alpha test (AlphaFunc Greater, AlphaRef 0) on the 8-bit
 // alpha, src-alpha / inv-src-alpha blend into RGB, no depth, no culling.
 //
-// Bindings follow gpg/gal/GpuDriven.h (b0, t0..t1, t4, s0), so DXC builds the
+// Bindings follow scfa/gal/GpuDriven.h (b0, t0..t1, t4, s0), so DXC builds the
 // same source for D3D12 (DXIL) and Vulkan (SPIR-V).
 
 #include <cstdint>

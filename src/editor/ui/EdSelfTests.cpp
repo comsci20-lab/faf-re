@@ -5,7 +5,7 @@
 #include "editor/ui/EdControls.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -36,7 +36,7 @@ namespace scfa::editor
     mFrameMs.clear();
     mBudgetResult.clear();
     mFinished = false;
-    gpg::Logf("editor: self tests: %zu tests and a %d-frame budget", mTests.size(), budgetFrames);
+    scfa::Logf("editor: self tests: %zu tests and a %d-frame budget", mTests.size(), budgetFrames);
   }
 
   int EdSelfTests::Failed() const noexcept
@@ -65,7 +65,7 @@ namespace scfa::editor
         t.result = "threw";
       }
       t.ran = true;
-      gpg::Logf("editor: self test %s: %s", t.name.c_str(), t.result.empty() ? "passed" : t.result.c_str());
+      scfa::Logf("editor: self test %s: %s", t.name.c_str(), t.result.empty() ? "passed" : t.result.c_str());
       ++mNext;
       if (static_cast<std::size_t>(mNext) == mTests.size()) {
         mBudgetLeft = mBudgetFrames + 10; // the first frames after the tests settle
@@ -117,7 +117,7 @@ namespace scfa::editor
       passed += t.ran && t.result.empty() ? 1 : 0;
       skipped += t.ran && t.result.starts_with("skip:") ? 1 : 0;
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor: self tests: %d passed, %d failed, %d skipped; %s", passed, Failed(), skipped, mBudgetResult.c_str()
     );
   }

@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, server mode (docs/SWITCHES.md, "headless"): the entry point of
-// `headless`, a console program that plays one replay with no window, render device or
+// Added in our engine implementation, server mode (docs/SWITCHES.md, "headless"): the entry
+// point of `headless`, a console program that plays one replay with no window, render device or
 // audio engine and reports whether every checksum the players recorded matches.
 //
 // It brings up the parts of the game's startup the sim depends on, in the game's order
@@ -25,7 +25,7 @@
 #include <print>
 #include <string>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/app/IWinApp.h"
 #include "moho/app/WinApp.h"
 #include "moho/console/CConCommand.h"
@@ -38,6 +38,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/resource/RScmResource.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
+#include "platform/FpControl.h"
 #include "platform/X87Precision.h"
 #include "headless/ReplayLaunchCheck.h"
 #include "headless/HeadlessMain.h"
@@ -352,7 +353,7 @@ int HEADLESS_Main(
     }
   }
 #endif
-  gpg::SetDieHandler(&ReplayDieHandler);
+  scfa::SetDieHandler(&ReplayDieHandler);
 
   scfa::headless::SReplayOptions options{};
   bool bad = false;
@@ -684,6 +685,7 @@ int HEADLESS_Main(
 
   // `CScApp::Init`, without the splash, fonts, UI manager and device.
   (void)SetSse2Mode(moho::CFG_GetArgOption("/sse2", 0, nullptr) ? 1 : 0);
+  platform::UseBaselineCrtMath(); // the same C runtime math results on every processor
   ReplayApp app;
   if (!app.Init()) {
     std::println("[{}] VERDICT ended=False mismatches=0 crash=True", gLabel);

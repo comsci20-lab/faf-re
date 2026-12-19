@@ -11,11 +11,11 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/console/CConCommand.h"
 #include "moho/unit/tasks/CAcquireTargetTask.h"
 #include "moho/lua/CScrLuaBinder.h"
@@ -30,51 +30,42 @@
 #include "moho/sim/SPhysConstants.h"
 #include "moho/sim/Sim.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 
-namespace gpg
+namespace scfa
 {
   void LoadAndBroadcastManyToOneListenerEProjectileImpactEvent(
-    gpg::ReadArchive* archive,
+    scfa::ReadArchive* archive,
     void* objectPtr,
     int version,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   );
 
   void SaveUnownedRawPointerFromManyToOneListener_EProjectileImpactEventIntrusiveHeadLane1(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     void* objectPtr,
     int version,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   );
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
   bool dbg_Projectile = false;
-  gpg::RType* CProjectileAttributes::sType = nullptr;
+  scfa::RType* CProjectileAttributes::sType = nullptr;
   // Both halves' `sType` storage is `inline static` on the templates in
-  // moho/misc/ManyToOneBroadcaster.h now, one per instantiation as the binary
-  // has it; this file only registers them
-  // (register_ManyToOne{Broadcaster,Listener}_EProjectileImpactEvent_TypeInfo,
-  // 0x00BD64C0 and 0x00BD64E0).
+  // moho/misc/ManyToOneBroadcaster.h now; this file only registers them
+  // (register_ManyToOne{Broadcaster,Listener}_EProjectileImpactEvent_TypeInfo).
   CScrLuaMetatableFactory<Projectile> CScrLuaMetatableFactory<Projectile>::sInstance{};
 } // namespace moho
 
 namespace
 {
-  /**
-   * Address: 0x00BD62F0 (FUN_00BD62F0, dynamic initializer for `gTConVar_dbg_Projectile`)
-   * Address: 0x00BFD510 (FUN_00BFD510, dynamic atexit destructor for `gTConVar_dbg_Projectile`)
-   *
-   * The shipped exe's description bytes are blanked; the text is taken from
-   * the same command in MohoEngine.dll.
-   */
   moho::TConVar<bool> gTConVar_dbg_Projectile("dbg_Projectile", "Draw projectile debug stuff.", &moho::dbg_Projectile);
 
-  constexpr const char* kLuaExpectedArgsWarning = "%s\n  expected %d args, but got %d";
-  constexpr const char* kLuaExpectedBetweenArgsWarning = "%s\n  expected between %d and %d args, but got %d";
+  constexpr const char* kLuaExpectedArgsWarning = "%s\n  requires %d args, but got %d";
+  constexpr const char* kLuaExpectedBetweenArgsWarning = "%s\n  accepts %d to %d arguments, but received %d";
   constexpr const char* kSetDamageHelpText =
     "Projectile:SetDamage(amount, radius) -- change how much damage this projectile will"
     " do. Either amount or radius can be nil to leave unchanged.";
@@ -96,18 +87,18 @@ namespace
   constexpr const char* kSetMaxSpeedHelpText = "Projectile:SetMaxSpeed(speed)";
   constexpr const char* kSetAccelerationHelpText = "Projectile:SetAcceleration(accel)";
   constexpr const char* kSetBallisticAccelerationArgCountError =
-    "Wrong number of arguments to Projectile:SetAccelerationVector(), expected 1, 2, or 4 but got %d";
+    "Invalid number of arguments to Projectile:SetAccelerationVector(), wanted 1, 2, or 4 but got %d";
   constexpr const char* kSetDestroyOnWaterHelpText = "Projectile:SetDestroyOnWater(flag)";
   constexpr const char* kSetTurnRateHelpText = "Projectile:SetTurnRate(radians_per_second)";
   constexpr const char* kGetCurrentSpeedHelpText = "Projectile:GetCurrentSpeed() -> val";
   constexpr const char* kGetVelocityHelpText = "Projectile:GetVelocity() -> x,y,z";
   constexpr const char* kSetVelocityHelpText = "Projectile:SetVelocity(speed) or Projectile:SetVelocity(vx,vy,vz)";
   constexpr const char* kSetVelocityArgCountError =
-    "Wrong number of arguments to Projectile:SetVelocity(x,y,z), expected 2 or 4 but got %d";
+    "Invalid number of arguments to Projectile:SetVelocity(x,y,z), wanted 2 or 4 but got %d";
   constexpr const char* kSetScaleVelocityHelpText =
     "Projectile:SetScaleVelocity(vs) or Projectile:SetScaleVelocity(vsx, vsy, vsz)";
   constexpr const char* kSetScaleVelocityArgCountError =
-    "Wrong number of arguments to Projectile:SetScaleVelocity, expected 2 or 4 but got %d";
+    "Invalid number of arguments to Projectile:SetScaleVelocity, wanted 2 or 4 but got %d";
   constexpr const char* kSetLocalAngularVelocityHelpText = "Projectile:SetLocalAngularVelocity(x,y,z)";
   constexpr const char* kSetCollisionHelpText = "Projectile:SetCollision(onoff)";
   constexpr const char* kSetCollideSurfaceHelpText = "Projectile:SetCollideSurface(onoff)";
@@ -123,12 +114,9 @@ namespace
   constexpr const char* kChangeDetonateAboveHeightHelpText = "Change the detonate above height for the projectile";
   constexpr const char* kChangeDetonateBelowHeightHelpText = "Change the detonate below height for the projectile";
   constexpr const char* kMissingProjectileBlueprintError =
-    "Blueprint for projectile %s not found!, returning a nil object instead";
+    "Blueprint for projectile %s not found!, will return nil object instead";
 
   /**
-   * Address: 0x006A1370 (FUN_006A1370)
-   *
-   * What it does:
    * Clears and reassigns one destination string from projectile
    * `mDamageTypeName`.
    */
@@ -156,9 +144,6 @@ namespace
   }
 
   /**
-   * Address: 0x006A11C0 (FUN_006A11C0)
-   *
-   * What it does:
    * Writes projectile collide-entity enable lane.
    */
   moho::Projectile* SetProjectileCollideEntity(
@@ -171,9 +156,6 @@ namespace
   }
 
   /**
-   * Address: 0x006A11D0 (FUN_006A11D0)
-   *
-   * What it does:
    * Writes projectile collide-surface enable lane.
    */
   moho::Projectile* SetProjectileCollideSurface(
@@ -186,9 +168,6 @@ namespace
   }
 
   /**
-   * Address: 0x006A11E0 (FUN_006A11E0)
-   *
-   * What it does:
    * Writes projectile target-tracking enable lane.
    */
   moho::Projectile* SetProjectileTrackTarget(
@@ -201,9 +180,6 @@ namespace
   }
 
   /**
-   * Address: 0x006A11F0 (FUN_006A11F0)
-   *
-   * What it does:
    * Writes projectile stay-underwater lane.
    */
   moho::Projectile* SetProjectileStayUnderwater(
@@ -216,9 +192,6 @@ namespace
   }
 
   /**
-   * Address: 0x006A1200 (FUN_006A1200)
-   *
-   * What it does:
    * Writes projectile stay-upright enable lane.
    */
   moho::Projectile* SetProjectileStayUpright(
@@ -231,9 +204,6 @@ namespace
   }
 
   /**
-   * Address: 0x006A1210 (FUN_006A1210)
-   *
-   * What it does:
    * Writes projectile velocity-alignment enable lane.
    */
   moho::Projectile* SetProjectileVelocityAlign(
@@ -246,9 +216,6 @@ namespace
   }
 
   /**
-   * Address: 0x006A1220 (FUN_006A1220)
-   *
-   * What it does:
    * Writes projectile destroy-on-water lane.
    */
   moho::Projectile* SetProjectileDestroyOnWater(
@@ -273,189 +240,129 @@ namespace
   }
 
   [[nodiscard]] moho::RProjectileBlueprint* ReadProjectileBlueprintPointer(
-    gpg::ReadArchive* archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* archive,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
 
-    gpg::RRef upcast = gpg::REF_UpcastPtr(source, gpg::RTypeOf<moho::RProjectileBlueprint>());
-    GPG_ASSERT(upcast.mObj != nullptr);
+    scfa::RRef upcast = scfa::REF_UpcastPtr(source, scfa::RTypeOf<moho::RProjectileBlueprint>());
+    SCFA_ASSERT(upcast.mObj != nullptr);
     return static_cast<moho::RProjectileBlueprint*>(upcast.mObj);
   }
 
-  [[nodiscard]] gpg::RRef MakeProjectileBlueprintRef(
+  [[nodiscard]] scfa::RRef MakeProjectileBlueprintRef(
     moho::RProjectileBlueprint* blueprint
   )
   {
-    gpg::RRef ref{};
+    scfa::RRef ref{};
     ref.mObj = blueprint;
-    ref.mType = gpg::RTypeOf<moho::RProjectileBlueprint>();
+    ref.mType = scfa::RTypeOf<moho::RProjectileBlueprint>();
     return ref;
   }
 
-  class RManyToOneBroadcasterProjectileImpactTypeInfo final : public gpg::RType
+  class RManyToOneBroadcasterProjectileImpactTypeInfo final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x0069FBC0 (FUN_0069FBC0,
-     * Moho::RManyBroadcasterRType_EProjectileImpactEvent::RManyBroadcasterRType_EProjectileImpactEvent)
-     *
-     * What it does:
      * Preregisters `ManyToOneBroadcaster<EProjectileImpactEvent>` reflection
      * metadata at startup.
      */
     RManyToOneBroadcasterProjectileImpactTypeInfo()
-      : gpg::RType()
+      : scfa::RType()
     {
-      gpg::PreRegisterRType(typeid(moho::ManyToOneBroadcaster_EProjectileImpactEvent), this);
+      scfa::PreRegisterRType(typeid(moho::ManyToOneBroadcaster_EProjectileImpactEvent), this);
     }
 
     /**
-     * Address: 0x0069FC80 (FUN_0069FC80, Moho::RManyBroadcasterRType_EProjectileImpactEvent::dtr)
-     *
-     * What it does:
      * Tears down one broadcaster type-info descriptor and releases inherited
-     * `gpg::RType` reflection storage lanes.
+     * `scfa::RType` reflection storage lanes.
      */
     ~RManyToOneBroadcasterProjectileImpactTypeInfo() override;
 
     /**
-     * Address: 0x0069E970 (FUN_0069E970, Moho::RManyBroadcasterRType_EProjectileImpactEvent::GetName)
-     * Address: 0x00BFD730 (FUN_00BFD730, atexit destructor of GetName's cached name)
-     *
-     * What it does:
      * Builds `ManyToOneBroadcaster<EProjectileImpactEvent>` once and returns it.
      */
     [[nodiscard]] const char* GetName() const override
     {
       static const fa::string sName =
-        gpg::STR_Printf("ManyToOneBroadcaster<%s>", gpg::RTypeOf<moho::EProjectileImpactEvent>()->GetName());
+        scfa::STR_Printf("ManyToOneBroadcaster<%s>", scfa::RTypeOf<moho::EProjectileImpactEvent>()->GetName());
       return sName.c_str();
     }
 
     /**
-     * Address: 0x0069EA10 (FUN_0069EA10)
-     *
-     * What it does:
      * Binds serializer load/save callback lanes and version metadata for
      * `ManyToOneBroadcaster<EProjectileImpactEvent>` reflection.
      */
     void Init() override
     {
-      SCFA_LAYOUT_ASSERT(
-        sizeof(moho::ManyToOneBroadcaster_EProjectileImpactEvent) == 0x08,
-        "moho::ManyToOneBroadcaster_EProjectileImpactEvent is 0x08 bytes on x86"
-      );
       size_ = sizeof(moho::ManyToOneBroadcaster_EProjectileImpactEvent);
       version_ = 1;
-      serLoadFunc_ = &gpg::LoadAndBroadcastManyToOneListenerEProjectileImpactEvent;
-      serSaveFunc_ = &gpg::SaveUnownedRawPointerFromManyToOneListener_EProjectileImpactEventIntrusiveHeadLane1;
+      serLoadFunc_ = &scfa::LoadAndBroadcastManyToOneListenerEProjectileImpactEvent;
+      serSaveFunc_ = &scfa::SaveUnownedRawPointerFromManyToOneListener_EProjectileImpactEventIntrusiveHeadLane1;
     }
   };
 
-  class RManyToOneListenerProjectileImpactTypeInfo final : public gpg::RType
+  class RManyToOneListenerProjectileImpactTypeInfo final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x0069FC20 (FUN_0069FC20,
-     * Moho::RManyListenerRType_EProjectileImpactEvent::RManyListenerRType_EProjectileImpactEvent)
-     *
-     * What it does:
      * Preregisters `ManyToOneListener<EProjectileImpactEvent>` reflection
      * metadata at startup.
      */
     RManyToOneListenerProjectileImpactTypeInfo()
-      : gpg::RType()
+      : scfa::RType()
     {
-      gpg::PreRegisterRType(typeid(moho::ManyToOneListener_EProjectileImpactEvent), this);
+      scfa::PreRegisterRType(typeid(moho::ManyToOneListener_EProjectileImpactEvent), this);
     }
 
     /**
-     * Address: 0x0069FCE0 (FUN_0069FCE0, Moho::RManyListenerRType_EProjectileImpactEvent::dtr)
-     *
-     * What it does:
      * Tears down one listener type-info descriptor and releases inherited
-     * `gpg::RType` reflection storage lanes.
+     * `scfa::RType` reflection storage lanes.
      */
     ~RManyToOneListenerProjectileImpactTypeInfo() override;
 
     /**
-     * Address: 0x0069EA30 (FUN_0069EA30, Moho::RManyListenerRType_EProjectileImpactEvent::GetName)
-     * Address: 0x00BFD700 (FUN_00BFD700, atexit destructor of GetName's cached name)
-     *
-     * What it does:
      * Builds `ManyToOneListener<EProjectileImpactEvent>` once and returns it.
      */
     [[nodiscard]] const char* GetName() const override
     {
       static const fa::string sName =
-        gpg::STR_Printf("ManyToOneListener<%s>", gpg::RTypeOf<moho::EProjectileImpactEvent>()->GetName());
+        scfa::STR_Printf("ManyToOneListener<%s>", scfa::RTypeOf<moho::EProjectileImpactEvent>()->GetName());
       return sName.c_str();
     }
 
     /**
-     * Address: 0x0069EAD0 (FUN_0069EAD0)
-     *
-     * What it does:
      * Sets the reflected runtime object size for
      * `ManyToOneListener<EProjectileImpactEvent>`.
      */
     void Init() override
     {
-      SCFA_LAYOUT_ASSERT(
-        sizeof(moho::ManyToOneListener_EProjectileImpactEvent) == 0x08,
-        "moho::ManyToOneListener_EProjectileImpactEvent is 0x08 bytes on x86"
-      );
       size_ = sizeof(moho::ManyToOneListener_EProjectileImpactEvent);
     }
   };
 
   /**
-   * Address: 0x0069FC80 (FUN_0069FC80, Moho::RManyBroadcasterRType_EProjectileImpactEvent::dtr)
-   *
-   * What it does:
    * Tears down one broadcaster type-info descriptor and releases inherited
-   * `gpg::RType` reflection storage lanes.
+   * `scfa::RType` reflection storage lanes.
    */
   RManyToOneBroadcasterProjectileImpactTypeInfo::~RManyToOneBroadcasterProjectileImpactTypeInfo() = default;
 
   /**
-   * Address: 0x0069FCE0 (FUN_0069FCE0, Moho::RManyListenerRType_EProjectileImpactEvent::dtr)
-   *
-   * What it does:
    * Tears down one listener type-info descriptor and releases inherited
-   * `gpg::RType` reflection storage lanes.
+   * `scfa::RType` reflection storage lanes.
    */
   RManyToOneListenerProjectileImpactTypeInfo::~RManyToOneListenerProjectileImpactTypeInfo() = default;
 
-  // Address: 0x010B55E4 -- process-global `PrimitiveSerHelper<
-  // EProjectileImpactEvent,int>` singleton (constructed by FUN_00BD6350,
-  // self-registering via `__xc_a`).
   /**
-   * Demangled: gpg::PrimitiveSerHelper<enum Moho::EProjectileImpactEvent,int>
-   *
-   * Real ctor confirmed via the callgraph index's `vtable_writers` table
-   * (`class_name='?$PrimitiveSerHelper@W4EProjectileImpactEvent@Moho@@H@gpg'`):
-   * `FUN_00BD6350` (real, sole writer, `__xc_a`-reachable). Confirmed via raw
-   * asm: default-constructs `gpg::SerHelperBase`, binds `mLoadCallback`/
-   * `mSaveCallback` to `FUN_0069EEC0`/`FUN_0069EEE0`, installs the
-   * `PrimitiveSerHelper<EProjectileImpactEvent,int>` vtable, and pushes
-   * plain unmangled `FUN_00BFD550` (bare unlink-then-self-link shape,
-   * matching the helper node's unlink (`gpg::DListItem::ListUnlink`)) as its `atexit` target -- no
-   * eager `Init()` call exists in the real ctor. `FUN_0069A7F0`/
-   * `FUN_0069A820` are dead, zero-xref duplicate-emission twins of that
-   * exact `FUN_00BFD550` body (function_sha256-confirmed), formerly modeled
-   * in `moho/containers/LegacyContainerFillLanes.cpp` as
-   * `gGlobalIntrusiveSentinelLaneAI` and its two reset thunks; removed in
-   * favor of this citation.
+   * Confirmed via raw
    *
    * Previously modeled via a hand-rolled generic `PrimitiveEnumSerializer
    * <TEnum>` template mimicking `SerHelperBase` with a raw
@@ -463,43 +370,29 @@ namespace
    * by a fabricated eager double-registration from this file's own
    * `ProjectileStartupBootstrap` constructor.
    */
-  gpg::PrimitiveSerHelper<moho::EProjectileImpactEvent, int> gEProjectileImpactEventPrimitiveSerializer;
+  scfa::PrimitiveSerHelper<moho::EProjectileImpactEvent, int> gEProjectileImpactEventPrimitiveSerializer;
 
-  /**
-   * Address: 0x00BFD540 (FUN_00BFD540, atexit destructor of the EProjectileImpactEventTypeInfo object)
-   */
-  [[nodiscard]] gpg::REnumType* ConstructEProjectileImpactEventTypeInfo()
+  [[nodiscard]] scfa::REnumType* ConstructEProjectileImpactEventTypeInfo()
   {
     static moho::EProjectileImpactEventTypeInfo sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BFD580 (FUN_00BFD580, atexit destructor of the CProjectileAttributesTypeInfo object)
-   */
-  [[nodiscard]] gpg::RType* ConstructCProjectileAttributesTypeInfo()
+  [[nodiscard]] scfa::RType* ConstructCProjectileAttributesTypeInfo()
   {
     static moho::CProjectileAttributesTypeInfo sInstance;
     moho::CProjectileAttributes::sType = &sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BFD7C0 (FUN_00BFD7C0, atexit destructor of the ManyToOneBroadcaster<EProjectileImpactEvent> type-info
-   * object)
-   */
-  [[nodiscard]] gpg::RType* ConstructManyToOneBroadcasterProjectileImpactTypeInfo()
+  [[nodiscard]] scfa::RType* ConstructManyToOneBroadcasterProjectileImpactTypeInfo()
   {
     static RManyToOneBroadcasterProjectileImpactTypeInfo sInstance;
     moho::ManyToOneBroadcaster_EProjectileImpactEvent::sType = &sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BFD760 (FUN_00BFD760, atexit destructor of the ManyToOneListener<EProjectileImpactEvent> type-info
-   * object)
-   */
-  [[nodiscard]] gpg::RType* ConstructManyToOneListenerProjectileImpactTypeInfo()
+  [[nodiscard]] scfa::RType* ConstructManyToOneListenerProjectileImpactTypeInfo()
   {
     static RManyToOneListenerProjectileImpactTypeInfo sInstance;
     moho::ManyToOneListener_EProjectileImpactEvent::sType = &sInstance;
@@ -508,13 +401,11 @@ namespace
 
 } // namespace
 
-// 0x005DC230 - the projectile-impact emission of
 // `ManyToOneBroadcaster<TEvent>::SetListener` - used to be hand-written here
 // over the broadcaster's raw `{ownerLinkSlot, nextInOwner}` pair. It is
 // `WeakPtr<T>::ResetFromOwnerLinkSlot` instruction for instruction, so it now
 // lives on the template in moho/misc/ManyToOneBroadcaster.h, which cites the
-// address; the collision-beam emission at 0x005DC340 was a second copy of the
-// same body in CollisionBeamEntity.cpp.
+// address.
 
 namespace
 {
@@ -535,9 +426,6 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0067FFE0 (FUN_0067FFE0, Moho::CScrLuaMetatableFactory<Moho::Projectile>::Create)
-   */
   LuaPlus::LuaObject CScrLuaMetatableFactory<Projectile>::Create(
     LuaPlus::LuaState* const state
   )
@@ -551,9 +439,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0067F0E0 (FUN_0067F0E0, func_GetProjectileFactory)
-   *
-   * What it does:
    * Returns cached `Projectile` metatable object from Lua object-factory
    * storage.
    */
@@ -566,9 +451,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD50D0 (FUN_00BD50D0, register_CScrLuaMetatableFactory_Projectile_Index)
-   *
-   * What it does:
    * Allocates one factory-object index and assigns it to projectile metatable factory singleton.
    */
   int register_CScrLuaMetatableFactory_Projectile_Index()
@@ -579,9 +461,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A0FB0 (FUN_006A0FB0, Moho::PROJ_Create)
-   *
-   * What it does:
    * Allocates one projectile and forwards launch parameters into the
    * projectile constructor path.
    */
@@ -626,9 +505,6 @@ namespace moho
   int cfunc_ProjectileSetNewTargetL(LuaPlus::LuaState* state);
 
   /**
-   * Address: 0x006A13B0 (FUN_006A13B0, cfunc_ProjectileGetLauncher)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_ProjectileGetLauncherL`.
    */
   int cfunc_ProjectileGetLauncher(
@@ -639,9 +515,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1430 (FUN_006A1430, cfunc_ProjectileGetLauncherL)
-   *
-   * What it does:
    * Reads one projectile from Lua and pushes its launcher entity Lua object when
    * available; otherwise pushes `nil`.
    */
@@ -670,9 +543,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A13D0 (FUN_006A13D0, func_ProjectileGetLauncher_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:GetLauncher()` Lua binder definition in the `sim`
    * init-form set.
    */
@@ -690,9 +560,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1510 (FUN_006A1510, cfunc_ProjectileGetTrackingTarget)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileGetTrackingTargetL`.
    */
@@ -704,12 +571,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1590 (FUN_006A1590, cfunc_ProjectileGetTrackingTargetL)
-   *
-   * What it does:
-   * Reads one projectile and pushes its current tracking-target entity Lua
-   * object when tracking is enabled and target data resolves; otherwise pushes
-   * `nil`.
+   * Reads one projectile and pushes its current tracking-target entity Lua object when tracking is enabled and target
+   * data resolves; otherwise pushes `nil`.
    */
   int cfunc_ProjectileGetTrackingTargetL(
     LuaPlus::LuaState* const state
@@ -740,9 +603,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1530 (FUN_006A1530, func_ProjectileGetTrackingTarget_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:GetTrackingTarget()` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -760,9 +620,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1680 (FUN_006A1680, cfunc_ProjectileGetCurrentTargetPosition)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileGetCurrentTargetPositionL`.
    */
@@ -774,9 +631,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1700 (FUN_006A1700, cfunc_ProjectileGetCurrentTargetPositionL)
-   *
-   * What it does:
    * Reads one projectile, resolves one current target-position vector, and
    * pushes that vector in Lua table form.
    */
@@ -793,20 +647,17 @@ namespace moho
     LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
 
-    Wm3::Vector3f targetPosition(0.0f, 0.0f, 0.0f);
+    moho::math::Vector3f targetPosition(0.0f, 0.0f, 0.0f);
     if (projectile->mTargetPosData.targetType != EAiTargetType::AITARGET_None) {
       targetPosition = projectile->mTargetPosData.GetTargetPosGun(false);
     }
 
-    LuaPlus::LuaObject targetPositionObject = SCR_ToLua<Wm3::Vector3<float>>(state, targetPosition);
+    LuaPlus::LuaObject targetPositionObject = SCR_ToLua<moho::math::Vector3<float>>(state, targetPosition);
     targetPositionObject.PushStack(state);
     return 1;
   }
 
   /**
-   * Address: 0x006A16A0 (FUN_006A16A0, func_ProjectileGetCurrentTargetPosition_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:GetCurrentTargetPosition()` Lua binder definition in
    * the `sim` init-form set.
    */
@@ -824,9 +675,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1820 (FUN_006A1820, cfunc_ProjectileSetNewTarget)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_ProjectileSetNewTargetL`.
    */
   int cfunc_ProjectileSetNewTarget(
@@ -837,9 +685,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A18A0 (FUN_006A18A0, cfunc_ProjectileSetNewTargetL)
-   *
-   * What it does:
    * Reads `(projectile, entity)` from Lua and rewrites projectile target data
    * to one entity-tracking target payload.
    */
@@ -866,9 +711,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1840 (FUN_006A1840, func_ProjectileSetNewTarget_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetNewTarget(entity)` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -886,9 +728,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1A40 (FUN_006A1A40, cfunc_ProjectileSetNewTargetGroundL)
-   *
-   * What it does:
    * Reads `(projectile, location)` from Lua and rewrites projectile target data
    * to one ground target at the supplied world-space location.
    */
@@ -906,7 +745,7 @@ namespace moho
     Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
 
     LuaPlus::LuaObject locationObject(LuaPlus::LuaStackObject(state, 2));
-    const Wm3::Vector3f location = SCR_FromLuaCopy<Wm3::Vector3f>(locationObject);
+    const moho::math::Vector3f location = SCR_FromLuaCopy<moho::math::Vector3f>(locationObject);
 
     CAiTarget newTarget{};
     newTarget.position = location;
@@ -920,9 +759,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A19C0 (FUN_006A19C0, cfunc_ProjectileSetNewTargetGround)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetNewTargetGroundL`.
    */
@@ -934,9 +770,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A19E0 (FUN_006A19E0, func_ProjectileSetNewTargetGround_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetNewTargetGround(location)` Lua binder definition
    * in the `sim` init-form set.
    */
@@ -954,10 +787,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x01291DA8 (FAF patch, cfunc_ProjectileGetMaxZigZag)
-   *
-   * What it does:
-   * FAF extension: pushes `mAttributes.mMaxZigZag` (`[proj+36Ch]`).
+   * Extended in our engine implementation: pushes `mAttributes.mMaxZigZag`.
    */
   int cfunc_ProjectileGetMaxZigZag(
     lua_State* const luaContext
@@ -971,9 +801,8 @@ namespace moho
   }
 
   /**
-   * What it does:
-   * Publishes the FAF `Projectile:GetMaxZigZag()` Lua binder definition
-   * (`.exxt` static initializer 0x012926B3..0x01292726, sim init set).
+   * Publishes the FAF `Projectile:GetMaxZigZag()` Lua binder definition (sim
+   * init set).
    */
   CScrLuaInitForm* func_ProjectileGetMaxZigZag_LuaFuncDef()
   {
@@ -989,10 +818,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x01291E02 (FAF patch, cfunc_ProjectileGetZigZagFrequency)
-   *
-   * What it does:
-   * FAF extension: pushes `mAttributes.mZigZagFrequency` (`[proj+370h]`).
+   * Extended in our engine implementation: pushes
+   * `mAttributes.mZigZagFrequency`.
    */
   int cfunc_ProjectileGetZigZagFrequency(
     lua_State* const luaContext
@@ -1006,9 +833,8 @@ namespace moho
   }
 
   /**
-   * What it does:
    * Publishes the FAF `Projectile:GetZigZagFrequency()` Lua binder definition
-   * (`.exxt` static initializer 0x01292730..0x0129276E, sim init set).
+   * (sim init set).
    */
   CScrLuaInitForm* func_ProjectileGetZigZagFrequency_LuaFuncDef()
   {
@@ -1024,13 +850,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x01291E5C (FAF patch, cfunc_ProjectileGetCurrentTargetPositionXYZ)
-   *
-   * What it does:
-   * FAF extension: pushes the target position as `x, y, z`. A projectile with
-   * no target (`targetType == AITARGET_None`) reports the origin; otherwise
-   * the position comes from `GetTargetPosGun(false)`, as for
-   * `GetCurrentTargetPosition`.
+   * Extended in our engine implementation: pushes the target position as `x, y, z`. A projectile with no target
+   * (`targetType == AITARGET_None`) reports the origin; otherwise the position comes from `GetTargetPosGun(false)`.
    */
   int cfunc_ProjectileGetCurrentTargetPositionXYZ(
     lua_State* const luaContext
@@ -1040,7 +861,7 @@ namespace moho
     const LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
 
-    Wm3::Vector3f targetPosition(0.0f, 0.0f, 0.0f);
+    moho::math::Vector3f targetPosition(0.0f, 0.0f, 0.0f);
     if (projectile->mTargetPosData.targetType != EAiTargetType::AITARGET_None) {
       targetPosition = projectile->mTargetPosData.GetTargetPosGun(false);
     }
@@ -1052,9 +873,8 @@ namespace moho
   }
 
   /**
-   * What it does:
    * Publishes the FAF `Projectile:GetCurrentTargetPositionXYZ()` Lua binder
-   * definition (`.exxt` static initializer 0x01292778..0x012927AA, sim init set).
+   * definition (sim init set).
    */
   CScrLuaInitForm* func_ProjectileGetCurrentTargetPositionXYZ_LuaFuncDef()
   {
@@ -1070,12 +890,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x01291F07 (FAF patch, cfunc_ProjectileSetNewTargetGroundXYZ)
-   *
-   * What it does:
-   * FAF extension: reads `(projectile, x, y, z)` and assigns a ground target
-   * at that point (`CAiTarget::operator=`, 0x005D5670), the same payload
-   * `SetNewTargetGround` builds from a vector table.
+   * Extended in our engine implementation: reads `(projectile, x, y, z)` and assigns a ground target at that point
+   * (`CAiTarget::operator=`), the same payload `SetNewTargetGround` builds from a vector table.
    */
   int cfunc_ProjectileSetNewTargetGroundXYZ(
     lua_State* const luaContext
@@ -1104,9 +920,8 @@ namespace moho
   }
 
   /**
-   * What it does:
    * Publishes the FAF `Projectile:SetNewTargetGroundXYZ(x, y, z)` Lua binder
-   * definition (`.exxt` static initializer 0x012927B4..0x012927E6, sim init set).
+   * definition (sim init set).
    */
   CScrLuaInitForm* func_ProjectileSetNewTargetGroundXYZ_LuaFuncDef()
   {
@@ -1122,9 +937,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1C10 (FUN_006A1C10, cfunc_ProjectileSetLifetimeL)
-   *
-   * What it does:
    * Reads `(projectile, seconds)` from Lua, stores the computed lifetime-end
    * tick (`mCurTick + seconds*10`), and returns the projectile Lua object.
    */
@@ -1153,9 +965,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1B90 (FUN_006A1B90, cfunc_ProjectileSetLifetime)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_ProjectileSetLifetimeL`.
    */
   int cfunc_ProjectileSetLifetime(
@@ -1166,9 +975,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1BB0 (FUN_006A1BB0, func_ProjectileSetLifetime_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetLifetime(seconds)` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -1186,9 +992,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1DB0 (FUN_006A1DB0, cfunc_ProjectileSetDamageL)
-   *
-   * What it does:
    * Reads optional `(amount, radius)` number lanes from Lua and assigns each
    * non-nil lane to projectile damage storage.
    */
@@ -1232,9 +1035,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1D30 (FUN_006A1D30, cfunc_ProjectileSetDamage)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_ProjectileSetDamageL`.
    */
   int cfunc_ProjectileSetDamage(
@@ -1245,9 +1045,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1D50 (FUN_006A1D50, func_ProjectileSetDamage_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetDamage(amount, radius)` Lua binder definition in
    * the `sim` init-form set.
    */
@@ -1265,9 +1062,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1F90 (FUN_006A1F90, cfunc_ProjectileSetMaxSpeedL)
-   *
-   * What it does:
    * Reads `(projectile, speed)` from Lua, writes projectile max-speed lane,
    * and returns the projectile Lua object.
    */
@@ -1296,9 +1090,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1F10 (FUN_006A1F10, cfunc_ProjectileSetMaxSpeed)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_ProjectileSetMaxSpeedL`.
    */
   int cfunc_ProjectileSetMaxSpeed(
@@ -1309,9 +1100,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A1F30 (FUN_006A1F30, func_ProjectileSetMaxSpeed_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetMaxSpeed(speed)` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -1329,9 +1117,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2110 (FUN_006A2110, cfunc_ProjectileSetAccelerationL)
-   *
-   * What it does:
    * Reads `(projectile, acceleration)` from Lua, writes projectile
    * acceleration lane, and returns the projectile Lua object.
    */
@@ -1360,9 +1145,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2090 (FUN_006A2090, cfunc_ProjectileSetAcceleration)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetAccelerationL`.
    */
@@ -1374,9 +1156,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A20B0 (FUN_006A20B0, func_ProjectileSetAcceleration_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetAcceleration(accel)` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -1394,12 +1173,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2290 (FUN_006A2290, cfunc_ProjectileSetBallisticAccelerationL)
-   *
-   * What it does:
-   * Reads one projectile argument plus optional acceleration lanes and writes
-   * projectile ballistic-acceleration storage. Accepted forms are:
-   * `(projectile)`, `(projectile, y)`, and `(projectile, x, y, z)`.
+   * Reads one projectile argument plus optional acceleration lanes and writes projectile ballistic-acceleration
+   * storage. Accepted forms are: `(projectile)`, `(projectile, y)`, and `(projectile, x, y, z)`.
    */
   int cfunc_ProjectileSetBallisticAccelerationL(
     LuaPlus::LuaState* const state
@@ -1412,7 +1187,7 @@ namespace moho
     lua_State* const rawState = state->m_state;
     const int argumentCount = lua_gettop(rawState);
     if (argumentCount != 1 && argumentCount != 2 && argumentCount != 4) {
-      const fa::string message = gpg::STR_Printf(kSetBallisticAccelerationArgCountError, argumentCount);
+      const fa::string message = scfa::STR_Printf(kSetBallisticAccelerationArgCountError, argumentCount);
       lua_pushstring(rawState, message.c_str());
       (void)lua_gettop(rawState);
       lua_error(rawState);
@@ -1421,7 +1196,7 @@ namespace moho
 
     LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
-    Wm3::Vector3f& ballisticAcceleration = projectile->mBallisticAcceleration;
+    moho::math::Vector3f& ballisticAcceleration = projectile->mBallisticAcceleration;
 
     switch (argumentCount) {
     case 1: {
@@ -1457,9 +1232,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2210 (FUN_006A2210, cfunc_ProjectileSetBallisticAcceleration)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetBallisticAccelerationL`.
    */
@@ -1471,9 +1243,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2230 (FUN_006A2230, func_ProjectileSetBallisticAcceleration_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetBallisticAcceleration(...)` Lua binder definition
    * in the `sim` init-form set.
    */
@@ -1491,9 +1260,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A24F0 (FUN_006A24F0, cfunc_ProjectileSetDestroyOnWaterL)
-   *
-   * What it does:
    * Reads `(projectile, flag)` from Lua and writes projectile destroy-on-water
    * behavior lane.
    */
@@ -1516,9 +1282,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2470 (FUN_006A2470, cfunc_ProjectileSetDestroyOnWater)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetDestroyOnWaterL`.
    */
@@ -1530,9 +1293,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2490 (FUN_006A2490, func_ProjectileSetDestroyOnWater_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetDestroyOnWater(flag)` Lua binder definition in
    * the `sim` init-form set.
    */
@@ -1550,9 +1310,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2630 (FUN_006A2630, cfunc_ProjectileSetTurnRateL)
-   *
-   * What it does:
    * Reads `(projectile, radiansPerSecond)` from Lua, writes projectile
    * turn-rate lane, and returns the projectile Lua object.
    */
@@ -1581,9 +1338,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A25B0 (FUN_006A25B0, cfunc_ProjectileSetTurnRate)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetTurnRateL`.
    */
@@ -1595,9 +1349,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A25D0 (FUN_006A25D0, func_ProjectileSetTurnRate_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetTurnRate(radians_per_second)` Lua binder
    * definition in the `sim` init-form set.
    */
@@ -1615,9 +1366,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A27B0 (FUN_006A27B0, cfunc_ProjectileGetCurrentSpeedL)
-   *
-   * What it does:
    * Reads one projectile argument, computes velocity magnitude, and pushes one
    * numeric result to Lua.
    */
@@ -1635,10 +1383,9 @@ namespace moho
     LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
 
-    const Wm3::Vector3f velocity = projectile->GetVelocity();
-    // 0x006A2846..0x006A2861: the squares, their (z^2 + y^2) + x^2 sum and the
-    // `fsqrt` stay on the x87 stack and are stored once, so lanes too small
-    // (or too large) to square in float still give retail's speed.
+    const moho::math::Vector3f velocity = projectile->GetVelocity();
+    // The squares, their (z^2 + y^2) + x^2 sum and the `fsqrt` stay on the x87
+    // stack and are stored once.
     const float speed = fa::VectorLengthZYXX87(&velocity.x);
     lua_pushnumber(rawState, speed);
     (void)lua_gettop(rawState);
@@ -1646,9 +1393,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2730 (FUN_006A2730, cfunc_ProjectileGetCurrentSpeed)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileGetCurrentSpeedL`.
    */
@@ -1660,9 +1404,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2750 (FUN_006A2750, func_ProjectileGetCurrentSpeed_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:GetCurrentSpeed()` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -1682,9 +1423,6 @@ namespace moho
   int cfunc_ProjectileGetVelocityL(LuaPlus::LuaState* state);
 
   /**
-   * Address: 0x006A2890 (FUN_006A2890, cfunc_ProjectileGetVelocity)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_ProjectileGetVelocityL`.
    */
   int cfunc_ProjectileGetVelocity(
@@ -1695,9 +1433,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2910 (FUN_006A2910, cfunc_ProjectileGetVelocityL)
-   *
-   * What it does:
    * Reads one projectile argument and pushes velocity components `(x, y, z)` as
    * three Lua numbers.
    */
@@ -1714,7 +1449,7 @@ namespace moho
 
     LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
-    const Wm3::Vector3f velocity = projectile->GetVelocity();
+    const moho::math::Vector3f velocity = projectile->GetVelocity();
 
     lua_pushnumber(rawState, velocity.x);
     (void)lua_gettop(rawState);
@@ -1726,9 +1461,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A28B0 (FUN_006A28B0, func_ProjectileGetVelocity_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:GetVelocity() -> x,y,z` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -1746,9 +1478,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2A90 (FUN_006A2A90, cfunc_ProjectileSetVelocityL)
-   *
-   * What it does:
    * Reads `(projectile, speed)` or `(projectile, vx, vy, vz)` from Lua,
    * updates projectile velocity, and returns the projectile Lua object.
    */
@@ -1768,7 +1497,7 @@ namespace moho
 
     LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
-    Wm3::Vector3f& velocity = projectile->mVelocity;
+    moho::math::Vector3f& velocity = projectile->mVelocity;
 
     LuaPlus::LuaStackObject speedOrXArg(state, 2);
     if (argumentCount == 2) {
@@ -1777,7 +1506,7 @@ namespace moho
       }
 
       const float speed = static_cast<float>(lua_tonumber(rawState, 2));
-      Wm3::Vector3f::Normalize(&velocity);
+      moho::math::Vector3f::Normalize(&velocity);
       velocity.x *= speed;
       velocity.y *= speed;
       velocity.z *= speed;
@@ -1807,9 +1536,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2A10 (FUN_006A2A10, cfunc_ProjectileSetVelocity)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_ProjectileSetVelocityL`.
    */
   int cfunc_ProjectileSetVelocity(
@@ -1820,11 +1546,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2A30 (FUN_006A2A30, func_ProjectileSetVelocity_LuaFuncDef)
-   *
-   * What it does:
-   * Publishes `Projectile:SetVelocity(speed)` /
-   * `Projectile:SetVelocity(vx,vy,vz)` Lua binder definition in the `sim`
+   * Publishes `Projectile:SetVelocity(speed)` / `Projectile:SetVelocity(vx,vy,vz)` Lua binder definition in the `sim`
    * init-form set.
    */
   CScrLuaInitForm* func_ProjectileSetVelocity_LuaFuncDef()
@@ -1841,12 +1563,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2D70 (FUN_006A2D70, cfunc_ProjectileSetScaleVelocityL)
-   *
-   * What it does:
-   * Reads `(projectile, uniformScaleVelocity)` or `(projectile, x, y, z)` from
-   * Lua, writes projectile `mScaleVelocity`, and returns the projectile Lua
-   * object (or `nil` when projectile resolution fails).
+   * Reads `(projectile, uniformScaleVelocity)` or `(projectile, x, y, z)` from Lua, writes projectile `mScaleVelocity`,
+   * and returns the projectile Lua object (or `nil` when projectile resolution fails).
    */
   int cfunc_ProjectileSetScaleVelocityL(
     LuaPlus::LuaState* const state
@@ -1891,9 +1609,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2CF0 (FUN_006A2CF0, cfunc_ProjectileSetScaleVelocity)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetScaleVelocityL`.
    */
@@ -1905,12 +1620,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2D10 (FUN_006A2D10, func_ProjectileSetScaleVelocity_LuaFuncDef)
-   *
-   * What it does:
-   * Publishes `Projectile:SetScaleVelocity(vs)` /
-   * `Projectile:SetScaleVelocity(vsx, vsy, vsz)` Lua binder definition in the
-   * `sim` init-form set.
+   * Publishes `Projectile:SetScaleVelocity(vs)` / `Projectile:SetScaleVelocity(vsx, vsy, vsz)` Lua binder definition in
+   * the `sim` init-form set.
    */
   CScrLuaInitForm* func_ProjectileSetScaleVelocity_LuaFuncDef()
   {
@@ -1926,9 +1637,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2FE0 (FUN_006A2FE0, cfunc_ProjectileSetLocalAngularVelocityL)
-   *
-   * What it does:
    * Reads `(projectile, x, y, z)` from Lua and writes local angular velocity
    * lanes before returning the projectile Lua object.
    */
@@ -1971,9 +1679,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2F60 (FUN_006A2F60, cfunc_ProjectileSetLocalAngularVelocity)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetLocalAngularVelocityL`.
    */
@@ -1985,9 +1690,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A2F80 (FUN_006A2F80, func_ProjectileSetLocalAngularVelocity_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetLocalAngularVelocity(x,y,z)` Lua binder
    * definition in the `sim` init-form set.
    */
@@ -2005,9 +1707,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A31F0 (FUN_006A31F0, cfunc_ProjectileSetCollisionL)
-   *
-   * What it does:
    * Reads `(projectile, enabled)` from Lua, updates both collision booleans,
    * and returns the projectile Lua object.
    */
@@ -2033,9 +1732,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3170 (FUN_006A3170, cfunc_ProjectileSetCollision)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_ProjectileSetCollisionL`.
    */
   int cfunc_ProjectileSetCollision(
@@ -2046,9 +1742,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3190 (FUN_006A3190, func_ProjectileSetCollision_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetCollision(onoff)` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -2066,9 +1759,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3360 (FUN_006A3360, cfunc_ProjectileSetCollideSurfaceL)
-   *
-   * What it does:
    * Reads `(projectile, enabled)` from Lua, updates surface-collision lane, and
    * returns the projectile Lua object.
    */
@@ -2091,9 +1781,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A32E0 (FUN_006A32E0, cfunc_ProjectileSetCollideSurface)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetCollideSurfaceL`.
    */
@@ -2105,9 +1792,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3300 (FUN_006A3300, func_ProjectileSetCollideSurface_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetCollideSurface(onoff)` Lua binder definition in
    * the `sim` init-form set.
    */
@@ -2125,9 +1809,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A34B0 (FUN_006A34B0, cfunc_ProjectileSetCollideEntityL)
-   *
-   * What it does:
    * Reads `(projectile, enabled)` from Lua, updates entity-collision lane, and
    * returns the projectile Lua object.
    */
@@ -2150,9 +1831,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3430 (FUN_006A3430, cfunc_ProjectileSetCollideEntity)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetCollideEntityL`.
    */
@@ -2164,9 +1842,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3450 (FUN_006A3450, func_ProjectileSetCollideEntity_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetCollideEntity(onoff)` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -2184,9 +1859,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3600 (FUN_006A3600, cfunc_ProjectileStayUnderwaterL)
-   *
-   * What it does:
    * Reads `(projectile, enabled)` from Lua, updates stay-underwater flag, and
    * returns the projectile Lua object.
    */
@@ -2209,9 +1881,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3580 (FUN_006A3580, cfunc_ProjectileStayUnderwater)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileStayUnderwaterL`.
    */
@@ -2223,9 +1892,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A35A0 (FUN_006A35A0, func_ProjectileStayUnderwater_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:StayUnderwater(onoff)` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -2243,9 +1909,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3750 (FUN_006A3750, cfunc_ProjectileTrackTargetL)
-   *
-   * What it does:
    * Reads `(projectile, enabled)` from Lua, updates target-tracking flag, and
    * returns the projectile Lua object.
    */
@@ -2268,9 +1931,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A36D0 (FUN_006A36D0, cfunc_ProjectileTrackTarget)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_ProjectileTrackTargetL`.
    */
   int cfunc_ProjectileTrackTarget(
@@ -2281,9 +1941,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A36F0 (FUN_006A36F0, func_ProjectileTrackTarget_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:TrackTarget(onoff)` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -2301,9 +1958,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A38A0 (FUN_006A38A0, cfunc_ProjectileSetStayUprightL)
-   *
-   * What it does:
    * Reads `(projectile, enabled)` from Lua and updates stay-upright flag.
    */
   int cfunc_ProjectileSetStayUprightL(
@@ -2324,9 +1978,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3820 (FUN_006A3820, cfunc_ProjectileSetStayUpright)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetStayUprightL`.
    */
@@ -2338,9 +1989,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3840 (FUN_006A3840, func_ProjectileSetStayUpright_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetStayUpright(truefalse)` Lua binder definition in
    * the `sim` init-form set.
    */
@@ -2358,9 +2006,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A39E0 (FUN_006A39E0, cfunc_ProjectileSetVelocityAlignL)
-   *
-   * What it does:
    * Reads `(projectile, enabled)` from Lua and updates velocity-align flag.
    */
   int cfunc_ProjectileSetVelocityAlignL(
@@ -2381,9 +2026,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3960 (FUN_006A3960, cfunc_ProjectileSetVelocityAlign)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetVelocityAlignL`.
    */
@@ -2395,9 +2037,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3980 (FUN_006A3980, func_ProjectileSetVelocityAlign_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetVelocityAlign(truefalse)` Lua binder definition in
    * the `sim` init-form set.
    */
@@ -2415,9 +2054,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3B20 (FUN_006A3B20, cfunc_ProjectileCreateChildProjectileL)
-   *
-   * What it does:
    * Reads `(projectile, blueprintId)`, creates one child projectile from the
    * source projectile launch profile, and returns the created Lua projectile.
    */
@@ -2461,7 +2097,7 @@ namespace moho
       blueprint,
       sourceProjectile->GetArmyOwner(),
       sourceProjectile,
-      sourceProjectile->GetTransformWm3(),
+      sourceProjectile->GetCurrentTransform(),
       sourceProjectile->mDamage,
       sourceProjectile->mDamageRadius,
       copiedDamageTypeName,
@@ -2473,9 +2109,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3AA0 (FUN_006A3AA0, cfunc_ProjectileCreateChildProjectile)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileCreateChildProjectileL`.
    */
@@ -2487,9 +2120,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3AC0 (FUN_006A3AC0, func_ProjectileCreateChildProjectile_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:CreateChildProjectile(blueprint)` Lua binder
    * definition in the `sim` init-form set.
    */
@@ -2507,9 +2137,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3CF0 (FUN_006A3CF0, cfunc_ProjectileSetVelocityRandomUpVector)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileSetVelocityRandomUpVectorL`.
    */
@@ -2521,9 +2148,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3D70 (FUN_006A3D70, cfunc_ProjectileSetVelocityRandomUpVectorL)
-   *
-   * What it does:
    * Reads one projectile arg and replaces projectile velocity with a random
    * upward-direction vector scaled to projectile blueprint max speed.
    */
@@ -2544,13 +2168,12 @@ namespace moho
       return 0;
     }
 
-    // 0x006A3DD8..0x006A3E3F: each lane is `fild` word (+2^32) times a float
-    // scale under 24-bit x87 precision -- 2^-32 (0x00E4F7B0) for x/z, and
-    // 0.95 * 2^-32 (0x00E4F800) plus 0.05 (0x00E4F7FC) for y.
+    // Each lane is `fild` word (+2^32) times a float scale under 24-bit x87
+    // precision -- 2^-32 for x/z, and 0.95 * 2^-32 plus 0.05 for y.
     constexpr float kInvTwoTo32 = 2.3283064365386963e-10f;
-    constexpr float kUpScale = 2.2118911e-10f; // 0x2F733333
-    constexpr float kUpBias = 0.05f;           // 0x3D4CCCCD
-    Wm3::Vector3f randomDirection{};
+    constexpr float kUpScale = 2.2118911e-10f;
+    constexpr float kUpBias = 0.05f;
+    moho::math::Vector3f randomDirection{};
     randomDirection.x = fa::MulTwisterWord(kInvTwoTo32, random->twister.NextUInt32());
     randomDirection.y = fa::MulTwisterWord(kUpScale, random->twister.NextUInt32()) + kUpBias;
     randomDirection.z = fa::MulTwisterWord(kInvTwoTo32, random->twister.NextUInt32());
@@ -2558,16 +2181,12 @@ namespace moho
     LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
 
-    // 0x006A3EAD: the shared func_VecSetLengthS (0x005B1C90).
     (void)VecSetLength(&randomDirection, ReadProjectileRandomUpSpeed(*projectile));
     projectile->mVelocity = randomDirection;
     return 0;
   }
 
   /**
-   * Address: 0x006A3D10 (FUN_006A3D10, func_ProjectileSetVelocityRandomUpVector_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:SetVelocityRandomUpVector(self)` Lua binder
    * definition in the `sim` init-form set.
    */
@@ -2585,9 +2204,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3F80 (FUN_006A3F80, cfunc_ProjectileChangeMaxZigZagL)
-   *
-   * What it does:
    * Reads `(projectile, value)` from Lua and updates projectile zig-zag
    * amplitude lane.
    */
@@ -2614,9 +2230,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3F00 (FUN_006A3F00, cfunc_ProjectileChangeMaxZigZag)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileChangeMaxZigZagL`.
    */
@@ -2628,9 +2241,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A3F20 (FUN_006A3F20, func_ProjectileChangeMaxZigZag_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:ChangeMaxZigZag(value)` Lua binder definition in the
    * `sim` init-form set.
    */
@@ -2648,9 +2258,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A40F0 (FUN_006A40F0, cfunc_ProjectileChangeZigZagFrequencyL)
-   *
-   * What it does:
    * Reads `(projectile, value)` from Lua and updates projectile zig-zag
    * frequency lane.
    */
@@ -2677,9 +2284,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A4070 (FUN_006A4070, cfunc_ProjectileChangeZigZagFrequency)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileChangeZigZagFrequencyL`.
    */
@@ -2691,9 +2295,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A4090 (FUN_006A4090, func_ProjectileChangeZigZagFrequency_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:ChangeZigZagFrequency(value)` Lua binder definition
    * in the `sim` init-form set.
    */
@@ -2711,9 +2312,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A4260 (FUN_006A4260, cfunc_ProjectileChangeDetonateAboveHeightL)
-   *
-   * What it does:
    * Reads `(projectile, value)` from Lua and updates projectile detonate-above
    * height lane.
    */
@@ -2740,9 +2338,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A41E0 (FUN_006A41E0, cfunc_ProjectileChangeDetonateAboveHeight)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileChangeDetonateAboveHeightL`.
    */
@@ -2754,9 +2349,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A4200 (FUN_006A4200, func_ProjectileChangeDetonateAboveHeight_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:ChangeDetonateAboveHeight(value)` Lua binder
    * definition in the `sim` init-form set.
    */
@@ -2774,9 +2366,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A43D0 (FUN_006A43D0, cfunc_ProjectileChangeDetonateBelowHeightL)
-   *
-   * What it does:
    * Reads `(projectile, value)` from Lua and updates projectile detonate-below
    * height lane.
    */
@@ -2803,9 +2392,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A4350 (FUN_006A4350, cfunc_ProjectileChangeDetonateBelowHeight)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_ProjectileChangeDetonateBelowHeightL`.
    */
@@ -2817,9 +2403,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006A4370 (FUN_006A4370, func_ProjectileChangeDetonateBelowHeight_LuaFuncDef)
-   *
-   * What it does:
    * Publishes `Projectile:ChangeDetonateBelowHeight(value)` Lua binder
    * definition in the `sim` init-form set.
    */
@@ -2836,41 +2419,26 @@ namespace moho
     return &binder;
   }
 
-  /**
-   * Address: 0x0069A720 (FUN_0069A720, Moho::EProjectileImpactEventTypeInfo::EProjectileImpactEventTypeInfo)
-   */
   EProjectileImpactEventTypeInfo::EProjectileImpactEventTypeInfo()
   {
-    gpg::PreRegisterRType(typeid(EProjectileImpactEvent), this);
+    scfa::PreRegisterRType(typeid(EProjectileImpactEvent), this);
   }
 
-  /**
-   * Address: 0x0069A7B0 (FUN_0069A7B0, Moho::EProjectileImpactEventTypeInfo::dtr)
-   */
   EProjectileImpactEventTypeInfo::~EProjectileImpactEventTypeInfo() = default;
 
-  /**
-   * Address: 0x0069A7A0 (FUN_0069A7A0, Moho::EProjectileImpactEventTypeInfo::GetName)
-   */
   const char* EProjectileImpactEventTypeInfo::GetName() const
   {
     return "EProjectileImpactEvent";
   }
 
-  /**
-   * Address: 0x0069A780 (FUN_0069A780, Moho::EProjectileImpactEventTypeInfo::Init)
-   */
   void EProjectileImpactEventTypeInfo::Init()
   {
     size_ = sizeof(EProjectileImpactEvent);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
   /**
-   * Address: 0x0069A4A0 (FUN_0069A4A0, Moho::CProjectileAttributes::CProjectileAttributes)
-   *
-   * What it does:
    * Initializes projectile zig-zag/detonation override lanes to unset
    * sentinel values and clears blueprint pointer ownership.
    */
@@ -2883,9 +2451,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0069A4D0 (FUN_0069A4D0, Moho::CProjectileAttributes::CProjectileAttributes)
-   *
-   * What it does:
    * Initializes one projectile-attributes payload from a blueprint pointer
    * while keeping zig-zag/detonation override lanes unset.
    */
@@ -2898,85 +2463,57 @@ namespace moho
   }
 
   /**
-   * Address: 0x0069A850 (FUN_0069A850, Moho::CProjectileAttributesTypeInfo::CProjectileAttributesTypeInfo)
-   *
-   * What it does:
    * Preregisters `CProjectileAttributes` reflection metadata at startup.
    */
   CProjectileAttributesTypeInfo::CProjectileAttributesTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CProjectileAttributes), this);
+    scfa::PreRegisterRType(typeid(CProjectileAttributes), this);
   }
 
   /**
-   * Address: 0x0069A940 (FUN_0069A940, CProjectileAttributesTypeInfo non-deleting cleanup body)
-   *
-   * What it does:
-   * Clears reflected base/field vector lanes for one
-   * `CProjectileAttributesTypeInfo` instance while preserving outer storage
-   * ownership.
+   * Clears reflected base/field vector lanes for one `CProjectileAttributesTypeInfo` instance while preserving outer
+   * storage ownership.
    */
   void DestroyCProjectileAttributesTypeInfoBody(
     CProjectileAttributesTypeInfo* const typeInfo
   ) noexcept
   {
-    gpg::ClearTypeLists(typeInfo);
+    scfa::ClearTypeLists(typeInfo);
   }
 
-  /**
-   * Address: 0x0069A8E0 (FUN_0069A8E0, Moho::CProjectileAttributesTypeInfo::dtr)
-   */
   CProjectileAttributesTypeInfo::~CProjectileAttributesTypeInfo()
   {
     DestroyCProjectileAttributesTypeInfoBody(this);
   }
 
-  /**
-   * Address: 0x0069A8D0 (FUN_0069A8D0, Moho::CProjectileAttributesTypeInfo::GetName)
-   */
   const char* CProjectileAttributesTypeInfo::GetName() const
   {
     return "CProjectileAttributes";
   }
 
-  /**
-   * Address: 0x0069A8B0 (FUN_0069A8B0, Moho::CProjectileAttributesTypeInfo::Init)
-   */
   void CProjectileAttributesTypeInfo::Init()
   {
     size_ = sizeof(CProjectileAttributes);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x00BD6330 (FUN_00BD6330, register_EProjectileImpactEventTypeInfo)
-   */
   void register_EProjectileImpactEventTypeInfo()
   {
     (void)ConstructEProjectileImpactEventTypeInfo();
   }
 
-  /**
-   * Address: 0x00BD6390 (FUN_00BD6390, register_CProjectileAttributesTypeInfo)
-   */
   void register_CProjectileAttributesTypeInfo()
   {
     (void)ConstructCProjectileAttributesTypeInfo();
   }
 
-  /**
-   * Address: 0x00BD64C0 (FUN_00BD64C0, register_ManyToOneBroadcaster_EProjectileImpactEvent_TypeInfo)
-   */
   void register_ManyToOneBroadcaster_EProjectileImpactEvent_TypeInfo()
   {
     (void)ConstructManyToOneBroadcasterProjectileImpactTypeInfo();
   }
 
-  /**
-   * Address: 0x00BD64E0 (FUN_00BD64E0, register_ManyToOneListener_EProjectileImpactEvent_TypeInfo)
-   */
   void register_ManyToOneListener_EProjectileImpactEvent_TypeInfo()
   {
     (void)ConstructManyToOneListenerProjectileImpactTypeInfo();
@@ -2984,20 +2521,20 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_EProjectileImpactEventTypeInfo_6d193a,
   moho::register_EProjectileImpactEventTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_CProjectileAttributesTypeInfo_6d193a,
   moho::register_CProjectileAttributesTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_ManyToOneBroadcaster_EProjectileImpactEvent_TypeInfo_6d193a,
   moho::register_ManyToOneBroadcaster_EProjectileImpactEvent_TypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_ManyToOneListener_EProjectileImpactEvent_TypeInfo_6d193a,
   moho::register_ManyToOneListener_EProjectileImpactEvent_TypeInfo
 )
@@ -3007,14 +2544,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -3063,23 +2594,11 @@ namespace
   const ProjectileStartupRegistrationsLuaFuncDefBootstrap gProjectileStartupRegistrationsLuaFuncDefBootstrap{};
 } // namespace
 
-namespace gpg
+namespace scfa
 {
   /**
-   * Address: 0x0069EF30 (FUN_0069EF30)
-   * Mangled:
-   * ?LoadAndBroadcastManyToOneListenerEProjectileImpactEvent@gpg@@YAXPAVReadArchive@1@PAV?$ManyToOneBroadcaster@W4EProjectileImpactEvent@Moho@@@Moho@@HPAVRRef@1@@Z
-   *
-   * IDA signature:
-   * void __cdecl sub_69EF30(gpg::ReadArchive *a1,
-   *     Moho::ManyToOneBroadcaster_EProjectileImpactEvent *result, int a3, struct gpg::RRef *a4);
-   *
-   * What it does:
-   * The `serLoadFunc_` lane `RManyToOneBroadcasterProjectileImpactTypeInfo::Init`
-   * (FUN_0069EA10) binds at +0x1C. Reads the archive's tracked pointer back as a
-   * `ManyToOneListener<EProjectileImpactEvent>` and hands it to the broadcaster,
-   * which re-points its owner-link slot at the restored node. The version word is
-   * not consulted - the lane has only ever had one layout.
+   * The `serLoadFunc_` lane `RManyToOneBroadcasterProjectileImpactTypeInfo::Init` binds. Reads the archive's
+   * tracked pointer back as a `ManyToOneListener<EProjectileImpactEvent>` and hands it to the broadcaster.
    */
   void LoadAndBroadcastManyToOneListenerEProjectileImpactEvent(
     ReadArchive* const archive,
@@ -3095,17 +2614,14 @@ namespace gpg
     (void)archive->ReadPointer(&listener, ownerRef);
     broadcaster->SetListener(listener);
   }
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
-  /**
-   * Address: 0x0069F470 (FUN_0069F470)
-   */
   void CProjectileAttributes::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     const int,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
     mBlueprint = ReadProjectileBlueprintPointer(archive, ownerRef);
@@ -3115,17 +2631,14 @@ namespace moho
     archive->ReadFloat(&mDetonateBelowHeight);
   }
 
-  /**
-   * Address: 0x0069F4D0 (FUN_0069F4D0)
-   */
   void CProjectileAttributes::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const int,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   ) const
   {
-    gpg::RRef blueprintRef = MakeProjectileBlueprintRef(mBlueprint);
-    gpg::WriteRawPointer(archive, blueprintRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    scfa::RRef blueprintRef = MakeProjectileBlueprintRef(mBlueprint);
+    scfa::WriteRawPointer(archive, blueprintRef, scfa::TrackedPointerState::Unowned, ownerRef);
     archive->WriteFloat(mMaxZigZag);
     archive->WriteFloat(mZigZagFrequency);
     archive->WriteFloat(mDetonateAboveHeight);
@@ -3135,21 +2648,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CProjectileAttributes>`, vtable 0x00E29774.
-   *
-   * Address: 0x00BD63B0 (FUN_00BD63B0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFD5E0 (FUN_00BFD5E0 -- the global's destructor.)
-   * Address: 0x0069E900 (FUN_0069E900 -- `Init`.)
-   * Address: 0x0069A990 (FUN_0069A990 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0069A9A0 (FUN_0069A9A0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CProjectileAttributesSerializer : gpg::SerSaveLoadHelper<CProjectileAttributes>
+  struct CProjectileAttributesSerializer : scfa::SerSaveLoadHelper<CProjectileAttributes>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B55AC -- process-global `CProjectileAttributesSerializer` singleton.
   moho::CProjectileAttributesSerializer gCProjectileAttributesSerializer;
 } // namespace

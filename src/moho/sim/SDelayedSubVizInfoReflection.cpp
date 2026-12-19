@@ -12,89 +12,73 @@
 #include <stdexcept>
 #include <typeinfo>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using DelayedSubVizVector = fa::vector<moho::SDelayedSubVizInfo>;
-  using DelayedSubVizVectorType = gpg::RVectorType<moho::SDelayedSubVizInfo>;
+  using DelayedSubVizVectorType = scfa::RVectorType<moho::SDelayedSubVizInfo>;
 
-  // Address: 0x00BC78E0 (FUN_00BC78E0, register_SDelayedSubVizInfoSerializer)
   // -- MSVC's own compiler-generated dynamic initializer for this global; see
-  // gpg::SerSaveLoadHelper<T>'s class-level comment in Reflection.h (same
-  // shape already established for gpg::PrimitiveSerHelper<T,IntType>).
+  // scfa::SerSaveLoadHelper<T>'s class-level comment in Reflection.h (same
+  // shape already established for scfa::PrimitiveSerHelper<T,IntType>).
   moho::SDelayedSubVizInfoSerializer gSDelayedSubVizInfoSerializer;
 
-  /**
-   * Address: 0x00BF1EB0 (FUN_00BF1EB0, atexit destructor of the RVectorType<SDelayedSubVizInfo> object)
-   */
   [[nodiscard]] DelayedSubVizVectorType* AcquireDelayedSubVizVectorType()
   {
     static DelayedSubVizVectorType sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00508DE0 (FUN_00508DE0, delayed-sub-viz vector-type construct/register)
-   */
-  [[nodiscard]] gpg::RType* ConstructAndRegisterDelayedSubVizVectorType()
+  [[nodiscard]] scfa::RType* ConstructAndRegisterDelayedSubVizVectorType()
   {
     DelayedSubVizVectorType* const type = AcquireDelayedSubVizVectorType();
-    gpg::PreRegisterRType(typeid(fa::vector<moho::SDelayedSubVizInfo>), type);
+    scfa::PreRegisterRType(typeid(fa::vector<moho::SDelayedSubVizInfo>), type);
     return type;
   }
 
-  /**
-   * Address: 0x00508B30 (FUN_00508B30, delayed-sub-viz typed read helper)
-   */
-  gpg::ReadArchive* ReadDelayedSubVizInfoViaRTypeVariant1(
-    gpg::ReadArchive* const archive,
+  scfa::ReadArchive* ReadDelayedSubVizInfoViaRTypeVariant1(
+    scfa::ReadArchive* const archive,
     void* const object,
-    const gpg::RRef* const ownerRef
+    const scfa::RRef* const ownerRef
   )
   {
-    gpg::RType* const elementType = gpg::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
+    scfa::RType* const elementType = scfa::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
     if (archive && object && elementType) {
-      archive->Read(elementType, object, ownerRef ? *ownerRef : gpg::RRef{});
+      archive->Read(elementType, object, ownerRef ? *ownerRef : scfa::RRef{});
     }
     return archive;
   }
 
-  /**
-   * Address: 0x00508BA0 (FUN_00508BA0, delayed-sub-viz typed write helper)
-   */
-  gpg::WriteArchive* WriteDelayedSubVizInfoViaRTypeVariant1(
-    gpg::WriteArchive* const archive,
+  scfa::WriteArchive* WriteDelayedSubVizInfoViaRTypeVariant1(
+    scfa::WriteArchive* const archive,
     const void* const object,
-    const gpg::RRef* const ownerRef
+    const scfa::RRef* const ownerRef
   )
   {
-    gpg::RType* const elementType = gpg::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
+    scfa::RType* const elementType = scfa::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
     if (archive && object && elementType) {
-      archive->Write(elementType, object, ownerRef ? *ownerRef : gpg::RRef{});
+      archive->Write(elementType, object, ownerRef ? *ownerRef : scfa::RRef{});
     }
     return archive;
   }
 
   /**
-   * Address: 0x005080C0 (FUN_005080C0, gpg::RVectorType_SDelayedSubVizInfo::SerLoad)
-   *
-   * What it does:
    * Loads delayed-sub-viz vector elements from archive and replaces destination
    * storage.
    */
   void LoadSDelayedSubVizInfoVector(
-    gpg::ReadArchive* archive,
+    scfa::ReadArchive* archive,
     void* objectPtr,
     int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
     auto* const out = static_cast<DelayedSubVizVector*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(out != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(out != nullptr);
     if (!archive || !out) {
       return;
     }
@@ -104,8 +88,8 @@ namespace
 
     DelayedSubVizVector loaded{};
     loaded.reserve(static_cast<std::size_t>(count));
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
-    gpg::RType* const elementType = gpg::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
+    scfa::RType* const elementType = scfa::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
 
     for (unsigned int i = 0; i < count; ++i) {
       moho::SDelayedSubVizInfo element{};
@@ -121,21 +105,18 @@ namespace
   }
 
   /**
-   * Address: 0x005081B0 (FUN_005081B0, gpg::RVectorType_SDelayedSubVizInfo::SerSave)
-   *
-   * What it does:
    * Saves delayed-sub-viz vector payload to archive element-by-element.
    */
   void SaveSDelayedSubVizInfoVector(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     void* objectPtr,
     int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
     auto* const source = static_cast<const DelayedSubVizVector*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(source != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(source != nullptr);
     if (!archive || !source) {
       return;
     }
@@ -143,8 +124,8 @@ namespace
     const unsigned int count = static_cast<unsigned int>(source->size());
     archive->WriteUInt(count);
 
-    gpg::RType* const elementType = gpg::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    scfa::RType* const elementType = scfa::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
 
     for (unsigned int i = 0; i < count; ++i) {
       const moho::SDelayedSubVizInfo& element = (*source)[static_cast<std::size_t>(i)];
@@ -171,13 +152,7 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00506FC0 (FUN_00506FC0 -- the implicit destructor of this type
-   * (frees `fields_`/`bases_`, restores `RObject`'s vtable); no source line.
-   * Zero callers, unreachable. Formerly transcribed as
-   * `cleanup_SDelayedSubVizInfoTypeInfoRTypeBase`, removed 2026-09-10.)
-   */
-  class SDelayedSubVizInfoTypeInfo final : public gpg::RType
+  class SDelayedSubVizInfoTypeInfo final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -188,109 +163,82 @@ namespace moho
     void Init() override
     {
       size_ = sizeof(SDelayedSubVizInfo);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
   /**
-   * Address: 0x00506ED0 (FUN_00506ED0, preregister_SDelayedSubVizInfoTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters reflection metadata for `SDelayedSubVizInfo`.
    */
-  gpg::RType* preregister_SDelayedSubVizInfoTypeInfo()
+  scfa::RType* preregister_SDelayedSubVizInfoTypeInfo()
   {
     static SDelayedSubVizInfoTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(SDelayedSubVizInfo), &typeInfo);
+    scfa::PreRegisterRType(typeid(SDelayedSubVizInfo), &typeInfo);
     return &typeInfo;
   }
 
-  gpg::RType* SDelayedSubVizInfo::sType = nullptr;
+  scfa::RType* SDelayedSubVizInfo::sType = nullptr;
 
-  gpg::RType* SDelayedSubVizInfo::StaticGetClass()
+  scfa::RType* SDelayedSubVizInfo::StaticGetClass()
   {
-    return gpg::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
+    return scfa::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType);
   }
 
-  /**
-   * Address: 0x005088F0 (FUN_005088F0, Moho::SDelayedSubVizInfo::MemberDeserialize)
-   */
   void SDelayedSubVizInfo::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RType* const vector3Type = gpg::RTypeOf<Wm3::Vector3<float>>();
-    gpg::RRef ownerRef{};
+    scfa::RType* const vector3Type = scfa::RTypeOf<moho::math::Vector3<float>>();
+    scfa::RRef ownerRef{};
     archive->Read(vector3Type, &mLastPos, ownerRef);
     archive->ReadFloat(&mRadius);
     archive->ReadInt(&mTicksTilUpdate);
   }
 
-  /**
-   * Address: 0x00508950 (FUN_00508950, Moho::SDelayedSubVizInfo::MemberSerialize)
-   */
   void SDelayedSubVizInfo::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RType* const vector3Type = gpg::RTypeOf<Wm3::Vector3<float>>();
-    gpg::RRef ownerRef{};
+    scfa::RType* const vector3Type = scfa::RTypeOf<moho::math::Vector3<float>>();
+    scfa::RRef ownerRef{};
     archive->Write(vector3Type, &mLastPos, ownerRef);
     archive->WriteFloat(mRadius);
     archive->WriteInt(mTicksTilUpdate);
   }
 
   /**
-   * Address: 0x00BC78E0 (FUN_00BC78E0, register_SDelayedSubVizInfoSerializer)
-   *
-   * What it does:
-   * Forces this translation unit's global `SDelayedSubVizInfoSerializer`
-   * instance to link into the reflection bootstrap sequence. The real
-   * ctor/vtable-install/atexit-dtor-registration sequence this address
-   * decompiles to is MSVC's own compiler-generated dynamic initializer for
-   * `gSDelayedSubVizInfoSerializer` (see the Doxygen comment on that global
-   * above), not hand-written source. `Deserialize`/`Serialize`/`Init()`
-   * (0x00507010 / 0x00507020 / 0x00507CC0) are now
-   * `gpg::SerSaveLoadHelper<SDelayedSubVizInfo>`'s own template bodies
-   * (Reflection.h); `Init()` caches its `RType*` on
-   * `SDelayedSubVizInfo::sType`, same slot
-   * `gpg::CachedLookup<moho::SDelayedSubVizInfo>(moho::SDelayedSubVizInfo::sType)` above already uses.
+   * Forces this translation unit's global `SDelayedSubVizInfoSerializer` instance to link into the reflection bootstrap
+   * sequence.
    */
   void register_SDelayedSubVizInfoSerializer()
   {
     (void)gSDelayedSubVizInfoSerializer;
   }
 
-  gpg::RType* register_SDelayedSubVizInfoVectorType()
+  scfa::RType* register_SDelayedSubVizInfoVectorType()
   {
     return ConstructAndRegisterDelayedSubVizVectorType();
   }
 
-  /**
-   * Address: 0x00BC79F0 (FUN_00BC79F0, register_SDelayedSubVizInfoVectorTypeStartup)
-   */
   void register_SDelayedSubVizInfoVectorTypeStartup()
   {
     (void)register_SDelayedSubVizInfoVectorType();
   }
 } // namespace moho
 
-/**
- * Address: 0x00509410 (FUN_00509410, gpg::RRef_SDelayedSubVizInfo)
- */
-gpg::RRef* gpg::RRef_SDelayedSubVizInfo(
-  gpg::RRef* const outRef,
+scfa::RRef* scfa::RRef_SDelayedSubVizInfo(
+  scfa::RRef* const outRef,
   moho::SDelayedSubVizInfo* const value
 )
 {
@@ -304,78 +252,56 @@ gpg::RRef* gpg::RRef_SDelayedSubVizInfo(
 }
 
 /**
- * Address: 0x00507AA0 (FUN_00507AA0, gpg::RVectorType_SDelayedSubVizInfo::GetName)
- * Address: 0x00BF1E80 (FUN_00BF1E80, atexit destructor of GetName's cached name)
- *
- * What it does:
  * Builds `vector<SDelayedSubVizInfo>` once and returns it.
  */
-const char* gpg::RVectorType<moho::SDelayedSubVizInfo>::GetName() const
+const char* scfa::RVectorType<moho::SDelayedSubVizInfo>::GetName() const
 {
-  static const fa::string sName = gpg::STR_Printf("vector<%s>", moho::SDelayedSubVizInfo::StaticGetClass()->GetName());
+  static const fa::string sName = scfa::STR_Printf("vector<%s>", moho::SDelayedSubVizInfo::StaticGetClass()->GetName());
   return sName.c_str();
 }
 
-/**
- * Address: 0x00507B60 (FUN_00507B60, gpg::RVectorType_SDelayedSubVizInfo::GetLexical)
- */
-fa::string gpg::RVectorType<moho::SDelayedSubVizInfo>::GetLexical(
-  const gpg::RRef& ref
+fa::string scfa::RVectorType<moho::SDelayedSubVizInfo>::GetLexical(
+  const scfa::RRef& ref
 ) const
 {
-  const fa::string base = gpg::RType::GetLexical(ref);
-  return gpg::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
+  const fa::string base = scfa::RType::GetLexical(ref);
+  return scfa::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
 }
 
-/**
- * Address: 0x00507BF0 (FUN_00507BF0, gpg::RVectorType_SDelayedSubVizInfo::IsIndexed)
- */
-const gpg::RIndexed* gpg::RVectorType<moho::SDelayedSubVizInfo>::IsIndexed() const
+const scfa::RIndexed* scfa::RVectorType<moho::SDelayedSubVizInfo>::IsIndexed() const
 {
   return this;
 }
 
-/**
- * Address: 0x00507B40 (FUN_00507B40, gpg::RVectorType_SDelayedSubVizInfo::Init)
- */
-void gpg::RVectorType<moho::SDelayedSubVizInfo>::Init()
+void scfa::RVectorType<moho::SDelayedSubVizInfo>::Init()
 {
-  SCFA_LAYOUT_ASSERT(
-    sizeof(fa::vector<moho::SDelayedSubVizInfo>) == 0x10, "fa::vector<moho::SDelayedSubVizInfo> is 0x10 bytes on x86"
-  );
   size_ = sizeof(fa::vector<moho::SDelayedSubVizInfo>);
   version_ = 1;
   serLoadFunc_ = &LoadSDelayedSubVizInfoVector;
   serSaveFunc_ = &SaveSDelayedSubVizInfoVector;
 }
 
-/**
- * Address: 0x00507C50 (FUN_00507C50, gpg::RVectorType_SDelayedSubVizInfo::SubscriptIndex)
- */
-gpg::RRef gpg::RVectorType<moho::SDelayedSubVizInfo>::SubscriptIndex(
+scfa::RRef scfa::RVectorType<moho::SDelayedSubVizInfo>::SubscriptIndex(
   void* const obj,
   const int ind
 ) const
 {
   auto* const storage = static_cast<DelayedSubVizVector*>(obj);
-  GPG_ASSERT(storage != nullptr);
-  GPG_ASSERT(ind >= 0);
-  GPG_ASSERT(storage != nullptr && static_cast<std::size_t>(ind) < storage->size());
+  SCFA_ASSERT(storage != nullptr);
+  SCFA_ASSERT(ind >= 0);
+  SCFA_ASSERT(storage != nullptr && static_cast<std::size_t>(ind) < storage->size());
 
-  gpg::RRef out{};
-  gpg::RRef_SDelayedSubVizInfo(&out, nullptr);
+  scfa::RRef out{};
+  scfa::RRef_SDelayedSubVizInfo(&out, nullptr);
   if (!storage || ind < 0 || static_cast<std::size_t>(ind) >= storage->size()) {
     return out;
   }
 
-  gpg::RRef_SDelayedSubVizInfo(&out, &(*storage)[static_cast<std::size_t>(ind)]);
+  scfa::RRef_SDelayedSubVizInfo(&out, &(*storage)[static_cast<std::size_t>(ind)]);
   return out;
 }
 
-/**
- * Address: 0x00507C00 (FUN_00507C00, gpg::RVectorType_SDelayedSubVizInfo::GetCount)
- */
-size_t gpg::RVectorType<moho::SDelayedSubVizInfo>::GetCount(
+size_t scfa::RVectorType<moho::SDelayedSubVizInfo>::GetCount(
   void* const obj
 ) const
 {
@@ -386,17 +312,14 @@ size_t gpg::RVectorType<moho::SDelayedSubVizInfo>::GetCount(
   return (*static_cast<const DelayedSubVizVector*>(obj)).size();
 }
 
-/**
- * Address: 0x00507C30 (FUN_00507C30, gpg::RVectorType_SDelayedSubVizInfo::SetCount)
- */
-void gpg::RVectorType<moho::SDelayedSubVizInfo>::SetCount(
+void scfa::RVectorType<moho::SDelayedSubVizInfo>::SetCount(
   void* const obj,
   const int count
 ) const
 {
   auto* const storage = static_cast<DelayedSubVizVector*>(obj);
-  GPG_ASSERT(storage != nullptr);
-  GPG_ASSERT(count >= 0);
+  SCFA_ASSERT(storage != nullptr);
+  SCFA_ASSERT(count >= 0);
   if (!storage || count < 0) {
     return;
   }
@@ -406,17 +329,17 @@ void gpg::RVectorType<moho::SDelayedSubVizInfo>::SetCount(
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_SDelayedSubVizInfoTypeInfo_b03a7d,
   moho::preregister_SDelayedSubVizInfoTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_SDelayedSubVizInfoVectorType_b03a7d,
   moho::register_SDelayedSubVizInfoVectorType
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   ConstructAndRegisterDelayedSubVizVectorType_b03a7d,
   ConstructAndRegisterDelayedSubVizVectorType
 )

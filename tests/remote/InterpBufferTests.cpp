@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, server mode (plan WP10.9, WPR.14): the server-mode client's interpolation buffer
+// Added in our engine implementation, server mode (plan WP10.9, WPR.14): the server-mode client's interpolation buffer
 // (src/remote/client/InterpBuffer.h), its beat synthesis (BeatSynthesis.h) and the display model both run under
 // (DisplayModel.h), on scripted view arrivals: steady, jittery, bursts behind a lost datagram, a lone late view, a cut.
 // No engine and no game: the model plays the session's clock as `CWldSession::SessionFrame` runs it.
@@ -60,9 +60,7 @@ namespace
   };
 
   /**
-   * `beats` views, beat b built at b * 0.1 s on the server's clock and arriving `kTransit` plus `lateness(b)` later,
-   * in beat order as the reliable stream delivers them: a view never arrives before the one ahead of it (a lost
-   * datagram holds up every view behind it).
+   * `beats` views, beat b built at b * 0.1 s on the server's clock and arriving `kTransit` plus `lateness(b)` later.
    */
   std::vector<SViewArrival> Schedule(
     const int beats,
@@ -303,7 +301,7 @@ namespace
     }
   }
 
-  // ---- loss: made-up beats, and the recovery after them -----------------------------------------------------------
+  // ---- loss: made-up beats -----------------------------------------------------------
 
   TEST(
     InterpBuffer,

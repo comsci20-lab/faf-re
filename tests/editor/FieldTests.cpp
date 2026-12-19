@@ -647,7 +647,7 @@ namespace
   )
   {
     gDefaultThreads = Threads();
-    ASSERT_TRUE(LoadCases(SCFA_FIELD_CASES)) << "cannot read " << SCFA_FIELD_CASES;
+    ASSERT_TRUE(LoadCases(SCFA_FIELD_CASES)) << "unreadable: " << SCFA_FIELD_CASES;
     int skipped = 0;
     KeepKnownCases(skipped);
     std::println("field goldens: {} cases, {} skipped (op not built)", gCases.size(), skipped);

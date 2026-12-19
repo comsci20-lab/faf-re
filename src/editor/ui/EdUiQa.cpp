@@ -9,7 +9,7 @@
 #include "editor/ui/EdUiScale.h"
 
 #include "scfa_imgui_hooks.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -219,7 +219,7 @@ namespace scfa::editor
     gFrame.clear();
     gFrameAt.clear();
     Hooks(true);
-    gpg::Logf(
+    scfa::Logf(
       "editor: %s starts (%zu panels)", kind == Kind::ClickSweep ? "click sweep" : "layout check", mPanels.size() - 1
     );
   }
@@ -381,7 +381,7 @@ namespace scfa::editor
         mTargets[mNext].label = label;
         mTargets[mNext].flags = flags;
         // Before the press: a press that never comes back (a hang) is named by the last line.
-        gpg::Logf("editor: click sweep: pressing %s / %s", mTargets[mNext].window.c_str(), label.c_str());
+        scfa::Logf("editor: click sweep: pressing %s / %s", mTargets[mNext].window.c_str(), label.c_str());
       }
       if (++mPhase > 3) {
         mPressed.push_back(mTargets[mNext].window + " / " + mTargets[mNext].label);
@@ -465,7 +465,7 @@ namespace scfa::editor
       }
     }
     for (const std::string& line : mReport) {
-      gpg::Logf("editor: %s", line.c_str());
+      scfa::Logf("editor: %s", line.c_str());
     }
   }
 } // namespace scfa::editor

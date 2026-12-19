@@ -4,7 +4,7 @@
 
 #include "editor/graph/EdTextureBake.h"
 
-#include "gpg/gal/backends/common/ImageCodec.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
 
 #include <gtest/gtest.h>
 
@@ -44,20 +44,20 @@ namespace
     std::uint32_t& width
   )
   {
-    gpg::gal::imaging::ImageCodec* codec = gpg::gal::imaging::ImageCodec::Instance();
+    scfa::gal::imaging::ImageCodec* codec = scfa::gal::imaging::ImageCodec::Instance();
     EXPECT_NE(codec, nullptr);
     if (codec == nullptr) {
       return 1.0f;
     }
     // The file's own shape first (its mip chain), then its top level as 32-bit pixels.
-    gpg::gal::imaging::Image asFile;
-    EXPECT_TRUE(SUCCEEDED(codec->Decode(dds.data(), dds.size(), gpg::gal::imaging::DecodeOptions{}, asFile)));
+    scfa::gal::imaging::Image asFile;
+    EXPECT_TRUE(SUCCEEDED(codec->Decode(dds.data(), dds.size(), scfa::gal::imaging::DecodeOptions{}, asFile)));
     mips = asFile.mipLevels;
     width = asFile.width;
-    gpg::gal::imaging::DecodeOptions options;
+    scfa::gal::imaging::DecodeOptions options;
     options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
     options.mipLevels = 1;
-    gpg::gal::imaging::Image decoded;
+    scfa::gal::imaging::Image decoded;
     EXPECT_TRUE(SUCCEEDED(codec->Decode(dds.data(), dds.size(), options, decoded)));
     if (decoded.subresources.empty()) {
       return 1.0f;

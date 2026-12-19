@@ -23,14 +23,14 @@
 #include <vector>
 
 #include <memory>
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/client/Localization.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -58,7 +58,8 @@
 #include "lua/LuaTableIterator.h"
 #include "platform/EnvNames.h"
 
-// Engine addition: helpers shared with the file these functions came from.
+// Added in our engine implementation: helpers shared with the file these
+// functions came from.
 namespace
 {
   [[nodiscard]] moho::SSavedGameHeader BuildSavedGameHeader(
@@ -96,9 +97,9 @@ namespace
 
 namespace
 {
-  [[nodiscard]] const gpg::RRef& NullOwnerRef()
+  [[nodiscard]] const scfa::RRef& NullOwnerRef()
   {
-    static const gpg::RRef kNullOwner{nullptr, nullptr};
+    static const scfa::RRef kNullOwner{nullptr, nullptr};
     return kNullOwner;
   }
 
@@ -118,20 +119,21 @@ namespace
     "bool LaunchReplaySession(filename) - starts a replay of a given file, returns false if unable to launch";
   constexpr const char* kLaunchSinglePlayerSessionHelpText = "LaunchSinglePlayerSession(launchData)";
   constexpr const char* kLaunchSinglePlayerSessionBusyMessage =
-    "Can't launch a session while one is already launching or running.";
-  constexpr const char* kNoActiveGameMessage = "GameSendChatMessage(): No active game.";
+    "Can't start a session while another one is starting or running.";
+  constexpr const char* kNoActiveGameMessage = "GameSendChatMessage(): There is no active game.";
   constexpr const char* kInvalidClientIndexMessage =
-    "Invalid client index.  Must be between 1 and %d inclusive, not %d.";
+    "Bad client index.  It must lie between 1 and %d inclusive, not %d.";
   constexpr const char* kInvalidClientSelectorMessage =
-    "Invalid value for client-or-clients.  Must be either a single integer or a table of integers.";
-  constexpr const char* kChatEncodeFailureMessage = "Can't encode message.";
-  constexpr const char* kChatMessageTooLongMessage = "Message too long.";
+    "Bad value for client-or-clients.  It must be one integer or a table of integers.";
+  constexpr const char* kChatEncodeFailureMessage = "Can't encode the message.";
+  constexpr const char* kChatMessageTooLongMessage = "Message is too long.";
   constexpr const char* kInternalSaveGameHelpText = "InternalSaveGame";
   constexpr const char* kSessionGetCommandSourceNamesHelpText = "Return a table of  command sources.";
   constexpr const char* kLoadSavedGameHelpText = "bool LoadSavedGame(filename)";
   constexpr const char* kPrefetchSessionHelpText =
-    "PrefetchSession(mapname, mods, hipri) -- start a background load with the given map and mods. If hipri is true, "
-    "this will interrupt any previous loads in progress.";
+    "PrefetchSession(mapname, mods, hipri) -- start a background load with the given map and mods. "
+    "If hipri is true, this will interrupt any previous loads in "
+    "progress.";
   constexpr const char* kGetSessionClientsHelpText =
     "GetSessionClients() -- return a table of the various clients in the current session.";
 
@@ -146,54 +148,48 @@ namespace
     const fa::string& directoryPath
   )
   {
-    const std::wstring widePath = gpg::STR_Utf8ToWide(directoryPath.c_str());
+    const std::wstring widePath = scfa::STR_Utf8ToWide(directoryPath.c_str());
     if (::CreateDirectoryW(widePath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-      throw std::runtime_error(gpg::STR_Printf("Unable to create directory %s", directoryPath.c_str()).c_str());
+      throw std::runtime_error(scfa::STR_Printf("Could not create directory %s", directoryPath.c_str()).c_str());
     }
   }
 
-  [[nodiscard]] gpg::RRef MakeSessionSaveDataRef(
+  [[nodiscard]] scfa::RRef MakeSessionSaveDataRef(
     moho::SSessionSaveData* const saveData
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = saveData;
-    out.mType = gpg::RTypeOf<moho::SSessionSaveData>();
+    out.mType = scfa::RTypeOf<moho::SSessionSaveData>();
     return out;
   }
 
   /**
-   * Address: 0x00883380 (FUN_00883380)
-   *
-   * What it does:
    * Reads one reflected `SSavedGameHeader` payload from a read archive lane
    * using the provided owner ref (or null-owner fallback).
    */
-  [[nodiscard]] gpg::ReadArchive* ReadSavedGameHeaderPayload(
-    gpg::ReadArchive* const archive,
+  [[nodiscard]] scfa::ReadArchive* ReadSavedGameHeaderPayload(
+    scfa::ReadArchive* const archive,
     moho::SSavedGameHeader* const header,
-    const gpg::RRef* const ownerRef
+    const scfa::RRef* const ownerRef
   )
   {
     if (archive == nullptr || header == nullptr) {
       return archive;
     }
 
-    const gpg::RRef& effectiveOwner = ownerRef != nullptr ? *ownerRef : NullOwnerRef();
+    const scfa::RRef& effectiveOwner = ownerRef != nullptr ? *ownerRef : NullOwnerRef();
     archive->Read(moho::SSavedGameHeader::StaticGetClass(), header, effectiveOwner);
     return archive;
   }
 
   /**
-   * Address: 0x00882040 (FUN_00882040, sub_882040)
-   *
-   * What it does:
    * Replaces one owned read-archive lane and destroys the previous instance
    * when the incoming pointer differs.
    */
-  [[nodiscard]] gpg::ReadArchive* ReplaceReadArchiveLane(
-    gpg::ReadArchive*& current,
-    gpg::ReadArchive* const replacement
+  [[nodiscard]] scfa::ReadArchive* ReplaceReadArchiveLane(
+    scfa::ReadArchive*& current,
+    scfa::ReadArchive* const replacement
   )
   {
     if (current != replacement && current != nullptr) {
@@ -209,55 +205,27 @@ namespace moho
 {
   namespace
   {
-    /// Header magic the replay reader checks; written verbatim, without the
-    /// terminator the string overloads would add.
-    // The build in the replay header is the FAF game version (0xEFB / 3835 in the target binary,
-    // stamped there by the FAF client; FUN_00875B60 writer, FUN_008765E0 reader). The writer now
-    // records the version the session runs as, and the reader accepts every version
-    // `FafGameVersion.h` models -- see `SCFA_SetReplayGameVersion`.
-    /// Terminates one army's unit-source list; no source index can reach it.
+    /// Header magic the replay reader checks; written verbatim, without the terminator the
+    /// string overloads would add. The build in the replay header is the FAF game version (0xEFB
+    /// / 3835 in the target binary, stamped there by the FAF client). The writer now records the
+    /// version the session runs as, and the reader accepts every version `FafGameVersion.h`
+    /// models -- see `SCFA_SetReplayGameVersion`. Terminates one army's unit-source list; no
+    /// source index can reach it.
   } // namespace
 
   /**
-   * Address: 0x00875B60 (FUN_00875B60)
-   * Mangled:
-   * ?VCR_CreateReplay@Moho@@YA?AV?$auto_ptr@VStream@gpg@@@std@@PBUSWldSessionInfo@1@VStrArg@gpg@@@Z
-   *
-   * IDA signature:
-   * gpg::Stream **__cdecl Moho::VCR_CreateReplay(gpg::Stream **arg0,
-   *                                              Moho::SWldSessionInfo *arg4,
-   *                                              char *Str1);
-   *
-   * What it does:
-   * Opens the replay sink for one session and writes the replay header, then
-   * hands the stream to the caller, which passes it into `SIM_CreateDriver` so
-   * every dispatched command is mirrored into it.
-   *
-   * The destination is either the explicit `/savereplay <path>` argument or
-   * `<replay dir>/<profile>/<name>`, with the replay extension applied by
-   * `FILE_SuggestedExt` in both cases. Only the derived path creates
-   * directories, and only when `name` carries no separator of its own.
-   *
-   * Header layout, in write order:
-   *   "Supreme Commander v1.50.3835" NUL, "\r\n" NUL, "Replay v1.9\r\n" (raw),
-   *   map name NUL, "\r\n\x1a" NUL,
-   *   u32 game-mods length + those bytes,
-   *   u32 scenario-info length + those bytes,
-   *   u8 command-source count, then per source its name (with NUL) and u32 lane,
-   *   u8 cheats-enabled,
-   *   u8 army count, then per army a u32-prefixed name, every set unit-source
-   *   index as one byte, and 0xFF to close the list,
-   *   u32 init seed.
+   * Opens the replay sink for one session and writes the replay header, then hands the stream to the caller, which
+   * passes it into `SIM_CreateDriver` so every dispatched command is mirrored into it.
    */
-  fa::auto_ptr<gpg::Stream> VCR_CreateReplay(
+  fa::auto_ptr<scfa::Stream> VCR_CreateReplay(
     const SWldSessionInfo* const sessionInfo,
-    const gpg::StrArg name
+    const scfa::StrArg name
   )
   {
     LaunchInfoBase* const launchInfoBase = sessionInfo != nullptr ? sessionInfo->mLaunchInfo.get() : nullptr;
     LaunchInfoNew* const launchInfo = launchInfoBase != nullptr ? launchInfoBase->GetNew() : nullptr;
     if (launchInfo == nullptr) {
-      return fa::auto_ptr<gpg::Stream>(nullptr);
+      return fa::auto_ptr<scfa::Stream>(nullptr);
     }
 
     fa::string replayPath{};
@@ -277,31 +245,28 @@ namespace moho
       replayPath = FILE_SuggestedExt((replayDirectory + name).c_str(), USER_GetReplayExt().c_str());
     }
 
-    std::unique_ptr<gpg::Stream> replayStream = moho::VCR_OpenLinkStreamURI(replayPath.c_str(), ELinkStreamMode::Write);
+    std::unique_ptr<scfa::Stream> replayStream =
+      moho::VCR_OpenLinkStreamURI(replayPath.c_str(), ELinkStreamMode::Write);
     if (replayStream == nullptr) {
       // Two clients sharing one profile both target LastGame; the second open
       // fails and that client simply does not record.
-      gpg::Logf("Can't create replay file \"%s\"", replayPath.c_str());
-      return fa::auto_ptr<gpg::Stream>(nullptr);
+      scfa::Logf("Can\'t create the replay file \"%s\"", replayPath.c_str());
+      return fa::auto_ptr<scfa::Stream>(nullptr);
     }
 
-    gpg::Logf("Saving replay to \"%s\"", replayPath.c_str());
+    scfa::Logf("Writing replay to \"%s\"", replayPath.c_str());
 
-    // Engine addition (issues #275, #608): the header, or a restored game's saved replay so far; a game that can be
-    // saved or rejoined keeps a copy of its recording.
+    // Added in our engine implementation (issues #275, #608): the header, or a restored game's saved replay so far;
+    // a game that can be saved or rejoined keeps a copy of its recording.
     replayStream = SESSIONSAVE_BeginRecording(
       std::move(replayStream), *sessionInfo, sessionInfo->mIsMultiplayer && net_SessionSave != 0
     );
-    return fa::auto_ptr<gpg::Stream>(replayStream.release());
+    return fa::auto_ptr<scfa::Stream>(replayStream.release());
   }
 
   /**
-   * Address: 0x0088BBB0 (FUN_0088BBB0, sub_88BBB0)
-   *
-   * What it does:
-   * Seeds one local command source, applies it to all army launch source sets,
-   * and binds a one-client local client-manager lane for single-player startup.
-   * `WLD_SetupSessionInfo` and the session restart (0x0088C9D0) both use it.
+   * Seeds one local command source, applies it to all army launch source sets, and binds a one-client local
+   * client-manager lane for single-player startup. `WLD_SetupSessionInfo` and the session restart both use it.
    */
   void SetupSinglePlayerCommandSourceLane(
     SWldSessionInfo& sessionInfo,
@@ -340,14 +305,9 @@ namespace moho
     }
   }
 
-  bool gSessionCheats = false; // engine addition, SessionStartup.h
+  bool gSessionCheats = false; // Added in our engine implementation, SessionStartup.h
 
   /**
-   * Address: 0x0088CBC0 (FUN_0088CBC0)
-   * Mangled:
-   * ?WLD_SetupSessionInfo@Moho@@YA?AV?$auto_ptr@USWldSessionInfo@Moho@@@std@@ABVLuaObject@LuaPlus@@@Z
-   *
-   * What it does:
    * Builds one single-player session bootstrap payload from Lua launch data.
    */
   fa::auto_ptr<SWldSessionInfo> WLD_SetupSessionInfo(
@@ -359,8 +319,9 @@ namespace moho
     launchInfo->mCheatsEnabled = gSessionCheats || USER_DebugFacilitiesEnabled();
 
     const LuaPlus::LuaObject scenarioInfo = launchData["scenarioInfo"];
-    // Engine addition (experimental flow-field pathing): a single-player game plays with the player's choice,
-    // and its options say so, as a lobby's do (CMatchLobby::LaunchGame), so its replay plays with it too.
+    // Added in our engine implementation (experimental flow-field pathing): a single-player game plays with
+    // the player's choice, and its options say so, as a lobby's do (CMatchLobby::LaunchGame), so its replay
+    // plays with it too.
     if (SCFA_FlowFieldWanted()) {
       LuaPlus::LuaObject options = scenarioInfo["Options"];
       if (options.IsTable()) {
@@ -383,7 +344,7 @@ namespace moho
     {
       const LuaPlus::LuaObject randomSeed = launchData["RandomSeed"];
       if (randomSeed.IsNil()) {
-        launchInfo->mInitSeed = static_cast<std::int32_t>(gpg::time::GetSystemTimer().ElapsedCycles());
+        launchInfo->mInitSeed = static_cast<std::int32_t>(scfa::time::GetSystemTimer().ElapsedCycles());
       } else {
         launchInfo->mInitSeed = randomSeed.GetInteger();
       }
@@ -405,9 +366,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00876DD0 (FUN_00876DD0, cfunc_LaunchReplaySession)
-   *
-   * What it does:
    * Lua C callback thunk that unwraps `lua_State*` and forwards to
    * `cfunc_LaunchReplaySessionL`.
    */
@@ -419,9 +377,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00876DF0 (FUN_00876DF0, func_LaunchReplaySession_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `LaunchReplaySession`.
    */
   CScrLuaInitForm* func_LaunchReplaySession_LuaFuncDef()
@@ -438,9 +393,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00876E50 (FUN_00876E50, cfunc_LaunchReplaySessionL)
-   *
-   * What it does:
    * Validates one replay filename arg, builds replay session info, starts
    * world-session begin flow on success, and returns one boolean status.
    */
@@ -468,9 +420,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0088D340 (FUN_0088D340, cfunc_LaunchSinglePlayerSession)
-   *
-   * What it does:
    * Lua C callback thunk that unwraps `lua_State*` and forwards to
    * `cfunc_LaunchSinglePlayerSessionL`.
    */
@@ -482,9 +431,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0088D360 (FUN_0088D360, func_LaunchSinglePlayerSession_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `LaunchSinglePlayerSession`.
    */
   CScrLuaInitForm* func_LaunchSinglePlayerSession_LuaFuncDef()
@@ -501,12 +447,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0088D3C0 (FUN_0088D3C0, cfunc_LaunchSinglePlayerSessionL)
-   *
-   * What it does:
-   * Validates one launch payload from Lua, rejects launches while world-frame
-   * startup/runtime is active, builds single-player session info, and starts
-   * world-session begin flow.
+   * Validates one launch payload from Lua, rejects launches while world-frame startup/runtime is active, builds
+   * single-player session info, and starts world-session begin flow.
    */
   int cfunc_LaunchSinglePlayerSessionL(
     LuaPlus::LuaState* const state
@@ -525,9 +467,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0088DA80 (FUN_0088DA80, cfunc_SessionSendChatMessage)
-   *
-   * What it does:
    * Lua C callback thunk that unwraps `lua_State*` and forwards to
    * `cfunc_SessionSendChatMessageL`.
    */
@@ -539,9 +478,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0088DAA0 (FUN_0088DAA0, func_SessionSendChatMessage_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `SessionSendChatMessage`.
    */
   CScrLuaInitForm* func_SessionSendChatMessage_LuaFuncDef()
@@ -558,12 +494,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0088DB00 (FUN_0088DB00, cfunc_SessionSendChatMessageL)
-   *
-   * What it does:
-   * Validates optional chat recipient selector(s), serializes one Lua message
-   * payload to byte-stream form, enforces length cap, and broadcasts to the
-   * selected network clients.
+   * Validates optional chat recipient selector(s), serializes one Lua message payload to byte-stream form, enforces
+   * length cap, and broadcasts to the selected network clients.
    */
   int cfunc_SessionSendChatMessageL(
     LuaPlus::LuaState* const state
@@ -577,7 +509,7 @@ namespace moho
     const int argumentCount = lua_gettop(rawState);
     if (argumentCount < 1 || argumentCount > 2) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kSessionSendChatMessageHelpText, 1, 2, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kSessionSendChatMessageHelpText, 1, 2, argumentCount
       );
     }
 
@@ -630,7 +562,7 @@ namespace moho
       }
     }
 
-    gpg::MemBufferStream messageStream(256u);
+    scfa::MemBufferStream messageStream(256u);
     const LuaPlus::LuaStackObject messageArg(state, lua_gettop(rawState));
     LuaPlus::LuaObject messageObject(messageArg);
     if (!const_cast<LuaPlus::LuaObject&>(messageObject).ToByteStream(messageStream)) {
@@ -642,7 +574,7 @@ namespace moho
       LuaPlus::LuaState::Error(state, kChatMessageTooLongMessage);
     }
 
-    const gpg::MemBuffer<const char> encodedMessage = gpg::CopyMemBuffer(messageStream.mWriteStart, encodedSize);
+    const scfa::MemBuffer<const char> encodedMessage = scfa::CopyMemBuffer(messageStream.mWriteStart, encodedSize);
     for (int clientIndex = 0; clientIndex < clientCount; ++clientIndex) {
       if ((selectedClientMask & (1 << clientIndex)) == 0) {
         continue;
@@ -658,9 +590,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00897AF0 (FUN_00897AF0, cfunc_SessionGetCommandSourceNames)
-   *
-   * What it does:
    * Lua C callback thunk that unwraps `lua_State*` and forwards to
    * `cfunc_SessionGetCommandSourceNamesL`.
    */
@@ -672,9 +601,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00897B10 (FUN_00897B10, func_SessionGetCommandSourceNames_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for
    * `SessionGetCommandSourceNames`.
    */
@@ -692,9 +618,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00897B70 (FUN_00897B70, cfunc_SessionGetCommandSourceNamesL)
-   *
-   * What it does:
    * Builds and returns a Lua table of active session command-source names.
    */
   int cfunc_SessionGetCommandSourceNamesL(
@@ -709,7 +632,7 @@ namespace moho
 
     CWldSession* const session = WLD_GetActiveSession();
     if (session == nullptr) {
-      LuaPlus::LuaState::Error(state, "SessionGetCommandSourceNames(): no active session.");
+      LuaPlus::LuaState::Error(state, "SessionGetCommandSourceNames(): there is no active session.");
     }
 
     LuaPlus::LuaObject commandSources{};
@@ -724,9 +647,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00880C40 (FUN_00880C40, cfunc_LoadSavedGame)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_LoadSavedGameL`.
    */
   int cfunc_LoadSavedGame(
@@ -737,9 +657,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00880CC0 (FUN_00880CC0, cfunc_LoadSavedGameL)
-   *
-   * What it does:
    * Parses one `(filename)` argument, builds a `CSavedGame`, and creates the
    * single-player session info, schedules loading, and returns status/error results.
    */
@@ -766,12 +683,12 @@ namespace moho
       lua_pushboolean(rawState, 1);
       return 1;
     } catch (const SaveLoadError& error) {
-      gpg::Warnf("Loading save game \"%s\" failed: %s", filename, error.what());
+      scfa::Warnf("Loading savegame \"%s\" errors: %s", filename, error.what());
       lua_pushboolean(rawState, 0);
       lua_pushstring(rawState, error.GetRawMessage().c_str());
       return 2;
     } catch (const std::exception& error) {
-      gpg::Warnf("Loading save game \"%s\" failed: %s", filename, error.what());
+      scfa::Warnf("Loading savegame \"%s\" errors: %s", filename, error.what());
       lua_pushboolean(rawState, 0);
       lua_pushstring(rawState, "InternalError");
       lua_pushstring(rawState, error.what());
@@ -780,9 +697,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00880C60 (FUN_00880C60, func_LoadSavedGame_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `LoadSavedGame`.
    */
   CScrLuaInitForm* func_LoadSavedGame_LuaFuncDef()
@@ -799,9 +713,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00886350 (FUN_00886350, cfunc_PrefetchSession)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_PrefetchSessionL`.
    */
   int cfunc_PrefetchSession(
@@ -812,16 +723,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008863D0 (FUN_008863D0, cfunc_PrefetchSessionL)
-   *
-   * What it does:
-   * Parses `(mapname, mods, hipri)` and starts a background scenario load by
-   * resolving the world-session loader and requesting its scenario info for
-   * the given map and mods. `hipri` is forwarded as the loader's
-   * set-game-data / high-priority flag; the returned scenario info is
-   * discarded. The loader method dispatched is the vtable slot-1 entry
-   * `CWldSessionLoaderImpl::GetScenarioInfo` (confirmed from the
-   * `??_7CWldSessionLoaderImpl@Moho@@6B@` vtable at 0x00E49FC4).
+   * Parses `(mapname, mods, hipri)` and starts a background scenario load by resolving the world-session loader and
+   * requesting its scenario info for the given map and mods.
    */
   int cfunc_PrefetchSessionL(
     LuaPlus::LuaState* const state
@@ -848,9 +751,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00886370 (FUN_00886370, func_PrefetchSession_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `PrefetchSession`.
    */
   CScrLuaInitForm* func_PrefetchSession_LuaFuncDef()
@@ -910,9 +810,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0088D4E0 (FUN_0088D4E0, func_GetSessionClients_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `GetSessionClients`.
    */
   CScrLuaInitForm* func_GetSessionClients_LuaFuncDef()
@@ -929,9 +826,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0088D4C0 (FUN_0088D4C0, cfunc_GetSessionClients)
-   *
-   * What it does:
    * Lua C callback thunk that unwraps `lua_State*` and forwards to
    * `cfunc_GetSessionClientsL`.
    */
@@ -943,16 +837,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0088D540 (FUN_0088D540, cfunc_GetSessionClientsL)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_GetSessionClientsL(LuaPlus::LuaState* state, ...);
-   *
-   * What it does:
-   * Enumerates every client in the active session and returns a Lua table of
-   * per-client records (name, uid, connected, ping, quiet, local, maxSP,
-   * authorizedCommandSources, ejectedBy). Returns nil when no simulation
-   * driver is active.
+   * Enumerates every client in the active session and returns a Lua table of per-client records (name, uid, connected,
+   * ping, quiet, local, maxSP, authorizedCommandSources, ejectedBy). Returns nil when no simulation driver is active.
    */
   int cfunc_GetSessionClientsL(
     LuaPlus::LuaState* const state
@@ -979,7 +865,7 @@ namespace moho
     for (std::size_t clientIndex = 0; clientIndex < clientCount; ++clientIndex) {
       auto* const client = static_cast<CClientBase*>(clientManager->GetClient(static_cast<int>(clientIndex)));
       if (client == nullptr) {
-        continue; // engine addition: a server session's roster has no client in a slot nobody holds
+        continue; // Added in our engine implementation: a server session's roster has no client in a slot nobody holds
       }
 
       LuaPlus::LuaObject clientEntry{};
@@ -987,7 +873,7 @@ namespace moho
 
       clientEntry.SetInteger("maxSP", client->mSimRate);
       clientEntry.SetString("name", client->GetNickname().c_str());
-      clientEntry.SetString("uid", gpg::STR_Printf("%u", client->GetOwnerId()).c_str());
+      clientEntry.SetString("uid", scfa::STR_Printf("%u", client->GetOwnerId()).c_str());
       clientEntry.SetBoolean("connected", client->NoEjectionPending());
       clientEntry.SetNumber("ping", client->GetStatusMetricA());
       clientEntry.SetNumber("quiet", client->GetStatusMetricB());
@@ -1110,9 +996,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00881AB0 (FUN_00881AB0, cfunc_InternalSaveGame)
-   *
-   * What it does:
    * Lua C callback thunk that unwraps `lua_State*` and forwards to
    * `cfunc_InternalSaveGameL`.
    */
@@ -1124,9 +1007,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00881AD0 (FUN_00881AD0, func_InternalSaveGame_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `InternalSaveGame`.
    */
   CScrLuaInitForm* func_InternalSaveGame_LuaFuncDef()
@@ -1143,12 +1023,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00881B30 (FUN_00881B30, cfunc_InternalSaveGameL)
-   *
-   * What it does:
-   * Validates one save request payload from Lua, seeds `CSaveGameRequestImpl`
-   * archive lanes with shared `SSessionSaveData`, and queues request dispatch
-   * on the active sim driver.
+   * Validates one save request payload from Lua, seeds `CSaveGameRequestImpl` archive lanes with shared
+   * `SSessionSaveData`, and queues request dispatch on the active sim driver.
    */
   int cfunc_InternalSaveGameL(
     LuaPlus::LuaState* const state
@@ -1175,7 +1051,7 @@ namespace moho
 
     ISTIDriver* const driver = WLD_GetDriver();
     if (driver == nullptr) {
-      LuaPlus::LuaState::Error(state, "No session to save!");
+      LuaPlus::LuaState::Error(state, "There is no session to save!");
     }
 
     const LuaPlus::LuaStackObject sessionNameArg(state, 2);
@@ -1193,9 +1069,9 @@ namespace moho
     const std::shared_ptr<SSessionSaveData> saveData =
       session != nullptr ? session->GetSaveData() : std::shared_ptr<SSessionSaveData>{};
 
-    gpg::WriteArchive* const archive = request->GetArchive();
-    gpg::WriteRawPointer(
-      archive, MakeSessionSaveDataRef(saveData.get()), gpg::TrackedPointerState::Shared, NullOwnerRef()
+    scfa::WriteArchive* const archive = request->GetArchive();
+    scfa::WriteRawPointer(
+      archive, MakeSessionSaveDataRef(saveData.get()), scfa::TrackedPointerState::Shared, NullOwnerRef()
     );
     archive->EndSection(false);
 
@@ -1204,19 +1080,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x00880330 (FUN_00880330)
-   *
-   * What it does:
    * Opens and validates one saved-game file and loads its header archive lane.
    */
   CSavedGame::CSavedGame(
-    const gpg::StrArg filename
+    const scfa::StrArg filename
   )
     : mFilename(filename != nullptr ? filename : "")
     , mReader(nullptr)
     , mHeader()
   {
-    const std::wstring widePath = gpg::STR_Utf8ToWide(mFilename.c_str());
+    const std::wstring widePath = scfa::STR_Utf8ToWide(mFilename.c_str());
     std::FILE* rawFile = nullptr;
     if (_wfopen_s(&rawFile, widePath.c_str(), L"rb") != 0) {
       rawFile = nullptr;
@@ -1235,7 +1108,7 @@ namespace moho
       throw SaveLoadError("InvalidFormat");
     }
 
-    (void)ReplaceReadArchiveLane(mReader, gpg::CreateBinaryReadArchive(file));
+    (void)ReplaceReadArchiveLane(mReader, scfa::CreateBinaryReadArchive(file));
     (void)ReadSavedGameHeaderPayload(mReader, &mHeader, nullptr);
     mReader->EndSection(false);
     if (mHeader.mVersion != 20) {
@@ -1244,9 +1117,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00880770 (FUN_00880770)
-   *
-   * What it does:
    * Releases the loaded read-archive lane and header-owned fields.
    */
   CSavedGame::~CSavedGame()
@@ -1256,15 +1126,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x008807F0 (FUN_008807F0)
-   *
-   * What it does:
    * Builds one single-player `SWldSessionInfo` from loaded save payload.
    */
   fa::auto_ptr<SWldSessionInfo> CSavedGame::CreateSinglePlayerSessionInfo()
   {
-    // Address: 0x00883F60 (FUN_00883F60 -- `boost::shared_ptr<LaunchInfoLoad>(LaunchInfoLoad*)`, emitted out of line by
-    // MSVC8; formerly `boost::ConstructSharedLaunchInfoLoadFromRaw` in BoostWrappers.)
     std::shared_ptr<LaunchInfoLoad> launchInfo(new LaunchInfoLoad());
     mReader->ReadPointerShared(&launchInfo->mLoadSessionData, &NullOwnerRef());
     mReader->EndSection(false);
@@ -1273,8 +1138,6 @@ namespace moho
     if (focusArmyIndex < 0) {
       focusArmyIndex = 0;
     }
-    // Engine addition: the focus army comes from the file and indexes the
-    // army list unchecked in the binary.
     if (static_cast<std::size_t>(focusArmyIndex) >= mHeader.mArmyInfo.size()) {
       throw SaveLoadError("InvalidFormat");
     }
@@ -1298,7 +1161,7 @@ namespace moho
 
     launchInfo->mCommandSources.mOriginalSource = mHeader.mFocusArmy;
 
-    gpg::ReadArchive* const loadedArchive = mReader;
+    scfa::ReadArchive* const loadedArchive = mReader;
     mReader = nullptr;
     delete launchInfo->mReadArchive;
     launchInfo->mReadArchive = loadedArchive;
@@ -1308,8 +1171,9 @@ namespace moho
     launchInfo->mScenarioInfo = mHeader.mScenarioInfoText;
     launchInfo->mCheatsEnabled = USER_DebugFacilitiesEnabled();
 
-    // Engine addition: refused here, where the load reports failure, rather
-    // than when the session starts and nothing catches the decode.
+    // Added in our engine implementation: refused here, where the load reports
+    // failure, rather than when the session starts and nothing catches the
+    // decode.
     if (!LaunchInfoStringsDecode(*launchInfo, {})) {
       throw SaveLoadError("InvalidFormat");
     }
@@ -1334,8 +1198,8 @@ namespace moho
 
 namespace
 {
-  /// Engine addition (plan WPL.4): the localised local-client name
-  /// VCR_SetupReplaySession (moho/misc/ReplaySessionSetup.cpp) asks for.
+  /// Added in our engine implementation (plan WPL.4): the localised local-client name VCR_SetupReplaySession
+  /// (moho/misc/ReplaySessionSetup.cpp) asks for.
   [[nodiscard]] fa::string LocalizedReplayLocalClientName()
   {
     return moho::Loc(moho::USER_GetLuaState(), "<LOC Engine0031>Local");
@@ -1354,14 +1218,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -1438,11 +1296,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00880F00 (FUN_00880F00)
-   *
-   * gpg::StrArg,gpg::StrArg,LuaPlus::LuaObject const &
-   *
-   * What it does:
    * Initializes one save request object, opens `<savePath>.NEW`, writes the
    * placeholder file header block, and serializes `SSavedGameHeader`.
    */
@@ -1455,7 +1308,8 @@ namespace moho
 
   namespace
   {
-    // Engine addition (issue #575): the save module is linked by headless and the server too, which have neither.
+    // Added in our engine implementation (issue #575): the save module is linked by headless and the server too,
+    // which have neither.
     struct SSessionSaveHooks
     {
       SSessionSaveHooks()
@@ -1480,7 +1334,8 @@ namespace moho
           }
           out.driver = dynamic_cast<CSimDriver*>(driver);
           out.manager = driver->GetClientManager();
-          // A multiplayer session keeps no launch info of its own (CWldSession 0x008931B4); the driver has it.
+          // A multiplayer session keeps no launch info of its own; the driver
+          // has it.
           std::shared_ptr<LaunchInfoBase> launch = session->mLaunchInfo;
           if (launch == nullptr && out.driver != nullptr) {
             launch = out.driver->GetLaunchInfo();
@@ -1514,8 +1369,8 @@ namespace moho
   } // namespace
 
   CSaveGameRequestImpl::CSaveGameRequestImpl(
-    const gpg::StrArg savePath,
-    const gpg::StrArg sessionName,
+    const scfa::StrArg savePath,
+    const scfa::StrArg sessionName,
     const LuaPlus::LuaObject& completionCallback
   )
     : mSavePath(savePath != nullptr ? savePath : "")
@@ -1526,7 +1381,7 @@ namespace moho
   {
     const SSavedGameHeader header = BuildSavedGameHeader(WLD_GetActiveSession());
     const fa::string tempPath = MakeTempSavePath(mSavePath);
-    const std::wstring wideTempPath = gpg::STR_Utf8ToWide(tempPath.c_str());
+    const std::wstring wideTempPath = scfa::STR_Utf8ToWide(tempPath.c_str());
     std::FILE* file = nullptr;
     if (_wfopen_s(&file, wideTempPath.c_str(), L"wb") != 0) {
       file = nullptr;
@@ -1534,17 +1389,17 @@ namespace moho
     mFile.reset(file, moho::SFileStarCloser{});
 
     if (!file) {
-      const fa::string message = gpg::STR_Printf("Error opening %s for write", tempPath.c_str());
-      throw gpg::SerializationError(message.c_str());
+      const fa::string message = scfa::STR_Printf("Failure opening %s for writing", tempPath.c_str());
+      throw scfa::SerializationError(message.c_str());
     }
 
     std::array<std::uint8_t, moho::kSaveGameFileHeaderSize> blankHeader{};
     if (!WriteExact(file, blankHeader.data(), blankHeader.size())) {
-      throw gpg::SerializationError("Error writing savegame header.");
+      throw scfa::SerializationError("Failure writing savegame header.");
     }
 
-    std::unique_ptr<gpg::WriteArchive> archive(gpg::CreateBinaryWriteArchive(mFile));
-    const gpg::RRef ownerRef{nullptr, nullptr};
+    std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(mFile));
+    const scfa::RRef ownerRef{nullptr, nullptr};
     archive->Write(SSavedGameHeader::StaticGetClass(), &header, ownerRef);
     archive->EndSection(false);
     mArchive = archive.release();

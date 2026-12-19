@@ -23,14 +23,8 @@ namespace
   };
 
   /**
-   * Applies a plan the way the retail sim does. A removal takes one order off one unit
-   * (`Sim::RemoveCommandFromUnitQueue`, 0x00749970); an insert adds one new order to its units
-   * before `mBefore`, or at the end for `kAppend`, and leaves a unit alone whose queue lacks
-   * `mBefore` (`IssueCommandToSelectedUnits`, 0x006F12C0). Each insert takes the next id from
-   * `nextId`, as each `CMDST_IssueCommand` carries a fresh command id. The unit's dispatch keeps
-   * carrying out its order unless the head is removed (UCQS_NeedsRefresh interrupts it,
-   * IAiCommandDispatchImpl::OnEvent 0x00599030); then it starts whatever is the head after the
-   * beat's commands. `copies` gets the id each insert gave its copy, by the order copied.
+   * A removal takes one order off one unit (`Sim::RemoveCommandFromUnitQueue`); an insert adds one new order to its
+   * units before `mBefore`, or at the end for `kAppend`.
    */
   std::map<std::int32_t, UnitAfter> Apply(
     const std::vector<UnitQueue>& units,

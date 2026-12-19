@@ -7,26 +7,23 @@
 #include "moho/entity/Entity.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::UnitTypeInfo;
 
-  gpg::RType* gEntityType = nullptr;
-  gpg::RType* gIUnitType = nullptr;
+  scfa::RType* gEntityType = nullptr;
+  scfa::RType* gIUnitType = nullptr;
 
   void ResetTypeInfoVectors(
     TypeInfo& typeInfo
   ) noexcept
   {
-    typeInfo.fields_ = fa::vector<gpg::RField>{};
-    typeInfo.bases_ = fa::vector<gpg::RField>{};
+    typeInfo.fields_ = fa::vector<scfa::RField>{};
+    typeInfo.bases_ = fa::vector<scfa::RField>{};
   }
 
-  /**
-   * Address: 0x00BFD970 (FUN_00BFD970, atexit destructor of the UnitTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireUnitTypeInfo()
   {
     static TypeInfo sInstance;
@@ -47,22 +44,16 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x006AD090 (FUN_006AD090, Moho::UnitTypeInfo::UnitTypeInfo)
-   *
-   * What it does:
    * Preregisters RTTI metadata for `Unit` and prepares the reflected type
    * descriptor for later startup initialization.
    */
   UnitTypeInfo::UnitTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(Unit), this);
+    scfa::PreRegisterRType(typeid(Unit), this);
   }
 
   /**
-   * Address: 0x006AD130 (FUN_006AD130, Moho::UnitTypeInfo::dtr)
-   *
-   * What it does:
    * Releases reflected base/field vectors for this descriptor.
    */
   UnitTypeInfo::~UnitTypeInfo()
@@ -71,9 +62,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006AD120 (FUN_006AD120, Moho::UnitTypeInfo::GetName)
-   *
-   * What it does:
    * Returns the reflected type name for `Unit`.
    */
   const char* UnitTypeInfo::GetName() const
@@ -82,9 +70,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006AD0F0 (FUN_006AD0F0, Moho::UnitTypeInfo::Init)
-   *
-   * What it does:
    * Sets reflected size/version metadata, adds `Entity` and `IUnit` bases,
    * and finalizes the RTTI descriptor.
    */
@@ -92,54 +77,45 @@ namespace moho
   {
     size_ = sizeof(Unit);
     AddBase_Entity(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Version(1);
     AddBase_IUnit(this);
     Finish();
   }
 
   /**
-   * Address: 0x006B0F50 (FUN_006B0F50, Moho::UnitTypeInfo::AddBase_Entity)
-   *
-   * What it does:
    * Adds `Entity` as a reflected base at offset `8`.
    */
   void UnitTypeInfo::AddBase_Entity(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* baseType = gEntityType;
+    scfa::RType* baseType = gEntityType;
     if (!baseType) {
-      baseType = gpg::LookupRType(typeid(Entity));
+      baseType = scfa::LookupRType(typeid(Entity));
       gEntityType = baseType;
     }
 
-    gpg::AddReflectedBaseType(typeInfo, baseType, gpg::BaseSubobjectOffset<Unit, Entity>());
+    scfa::AddReflectedBaseType(typeInfo, baseType, scfa::BaseSubobjectOffset<Unit, Entity>());
   }
 
   /**
-   * Address: 0x006B0FB0 (FUN_006B0FB0, Moho::UnitTypeInfo::AddBase_IUnit)
-   *
-   * What it does:
    * Adds `IUnit` as a reflected base at offset `0`.
    */
   void UnitTypeInfo::AddBase_IUnit(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* baseType = gIUnitType;
+    scfa::RType* baseType = gIUnitType;
     if (!baseType) {
-      baseType = gpg::LookupRType(typeid(IUnit));
+      baseType = scfa::LookupRType(typeid(IUnit));
       gIUnitType = baseType;
     }
 
-    gpg::AddReflectedBaseType(typeInfo, baseType);
+    scfa::AddReflectedBaseType(typeInfo, baseType);
   }
 
   /**
-   * Address: 0x00BD6AD0 (FUN_00BD6AD0, register_UnitTypeInfo)
-   *
-   * What it does:
    * Constructs the global `UnitTypeInfo` object.
    */
   void register_UnitTypeInfo()
@@ -149,8 +125,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_UnitTypeInfo_fd4ea3,
   moho::register_UnitTypeInfo
 )

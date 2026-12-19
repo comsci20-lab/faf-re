@@ -3,12 +3,15 @@
 // The UI's own pictures (moho/ui/UiArt.h): icons from SVG elements, rounded boxes, PNG bytes, the memory table.
 
 #include <cstdint>
+#include <limits>
+#include <span>
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
 #include <zlib.h>
 
+#include "moho/render/UiBackdrop.h"
 #include "moho/ui/UiArt.h"
 
 namespace
@@ -85,6 +88,66 @@ TEST(
   EXPECT_EQ(color.r, 0xA1);
   EXPECT_FALSE(ParseColor("12345", color));
   EXPECT_FALSE(ParseColor("ff1020zz", color));
+}
+
+TEST(
+  UiArt,
+  ADataUrlHoldsThePngOfTheImage
+)
+{
+  Image image;
+  image.width = 2;
+  image.height = 2;
+  image.rgba = {255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 0, 9, 9, 9, 9};
+  const std::string url = PngDataUrl(image);
+  const std::string prefix = "data:image/png;base64,";
+  ASSERT_EQ(url.compare(0, prefix.size(), prefix), 0);
+  const std::string digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::vector<std::uint8_t> bytes;
+  std::uint32_t bits = 0;
+  int count = 0;
+  for (std::size_t i = prefix.size(); i < url.size() && url[i] != '='; ++i) {
+    const std::size_t value = digits.find(url[i]);
+    ASSERT_NE(value, std::string::npos) << url[i];
+    bits = (bits << 6) | static_cast<std::uint32_t>(value);
+    count += 6;
+    if (count >= 8) {
+      count -= 8;
+      bytes.push_back(static_cast<std::uint8_t>(bits >> count));
+    }
+  }
+  EXPECT_EQ(url.size() % 4, prefix.size() % 4);
+  EXPECT_EQ(bytes, EncodePng(image));
+}
+
+TEST(
+  UiArt,
+  AnSvgImageMasksAColourToItsShape
+)
+{
+  // a picture whose left half is opaque: the red rect masked by its alpha keeps only that half
+  Image shape;
+  shape.width = 8;
+  shape.height = 8;
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 8; ++x) {
+      shape.rgba.insert(shape.rgba.end(), {40, 90, 200, std::uint8_t(x < 4 ? 255 : 0)});
+    }
+  }
+  SvgLayer layer;
+  layer.document =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><mask id=\"m\" mask-type=\"alpha\">"
+    "<image href=\"" +
+    PngDataUrl(shape) +
+    "\" width=\"8\" height=\"8\"/></mask><rect width=\"8\" height=\"8\" fill=\"#ff0000\" mask=\"url(#m)\"/></svg>";
+  const auto drawn = DrawSvgLayers(8, 8, std::span<const SvgLayer>(&layer, 1));
+  ASSERT_TRUE(drawn.has_value()) << drawn.error();
+  const std::uint8_t* const left = &drawn->rgba[(4 * 8 + 1) * 4];
+  const std::uint8_t* const right = &drawn->rgba[(4 * 8 + 6) * 4];
+  EXPECT_EQ(left[3], 255);
+  EXPECT_EQ(left[0], 255);
+  EXPECT_EQ(left[2], 0);
+  EXPECT_EQ(right[3], 0);
 }
 
 TEST(
@@ -217,4 +280,166 @@ TEST(
   const auto kept = FindImage("/Scfa-Mem/Test/A.png");
   ASSERT_NE(kept, nullptr);
   EXPECT_EQ(*kept, (std::vector<std::uint8_t>{1, 2, 3}));
+}
+
+TEST(
+  UiArt,
+  DrawsAnSvgDocumentAtThePixelSizeAsked
+)
+{
+  const std::vector<SvgLayer> layers{
+    {R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><rect x="0" y="0" width="10" height="5" fill="#336699"/></svg>)"}
+  };
+  const auto image = DrawSvgLayers(40, 20, layers);
+  ASSERT_TRUE(image.has_value()) << image.error();
+  ASSERT_EQ(image->width, 40);
+  ASSERT_EQ(image->height, 20);
+  const std::uint8_t* const middle = &image->rgba[(10 * 40 + 20) * 4];
+  EXPECT_EQ(middle[0], 0x33);
+  EXPECT_EQ(middle[1], 0x66);
+  EXPECT_EQ(middle[2], 0x99);
+  EXPECT_EQ(middle[3], 255);
+}
+
+TEST(
+  UiArt,
+  DrawsAPictureOnePixelTallAtItsOwnSize
+)
+{
+  // only the first of six pixels is covered: drawn at another size or shifted, its neighbour would be too
+  const std::vector<SvgLayer> layers{
+    {R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 6 1"><rect width="1" height="1" fill="#ffffff"/></svg>)"}
+  };
+  const auto image = DrawSvgLayers(6, 1, layers);
+  ASSERT_TRUE(image.has_value()) << image.error();
+  ASSERT_EQ(image->rgba.size(), 6U * 4U);
+  EXPECT_EQ(Alpha(*image, 0, 0), 255);
+  EXPECT_EQ(Alpha(*image, 1, 0), 0);
+}
+
+TEST(
+  UiArt,
+  BlursAnElementWithTheBlurFilter
+)
+{
+  // a 2 pixel line across the middle; pixels 5 rows away are clear unless the blur spread it there
+  const auto line = [](const char* filter) {
+    return std::string(R"(<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">)") +
+      R"(<rect x="0" y="19" width="40" height="2" fill="#ffffff" )" + filter + "/></svg>";
+  };
+  const std::vector<SvgLayer> sharp{{line("")}};
+  const std::vector<SvgLayer> soft{{line(R"x(filter="blur(3)")x")}};
+  const auto a = DrawSvgLayers(40, 40, sharp);
+  const auto b = DrawSvgLayers(40, 40, soft);
+  ASSERT_TRUE(a.has_value() && b.has_value());
+  EXPECT_EQ(Alpha(*a, 20, 14), 0);
+  EXPECT_GT(Alpha(*b, 20, 14), 0);                 // spread 5 rows out
+  EXPECT_LT(Alpha(*b, 20, 20), Alpha(*a, 20, 20)); // and thinner in the middle
+}
+
+TEST(
+  UiArt,
+  LaysSvgLayersOverEachOtherWithTheirOpacity
+)
+{
+  const std::string red =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="#ff0000"/></svg>)";
+  const std::string blue =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="#0000ff"/></svg>)";
+  const std::vector<SvgLayer> layers{{red}, {blue, 0.0f, 0.5f}};
+  const auto image = DrawSvgLayers(4, 4, layers);
+  ASSERT_TRUE(image.has_value());
+  const std::uint8_t* const p = &image->rgba[0];
+  EXPECT_NEAR(p[0], 128, 1); // half the red shows through the half blue
+  EXPECT_NEAR(p[2], 128, 1);
+  EXPECT_EQ(p[3], 255);
+  EXPECT_FALSE(DrawSvgLayers(4, 4, std::vector<SvgLayer>{{"not svg"}}).has_value());
+}
+
+// The blurred world behind a glass panel covers the panel's cut shape: whole in the middle, narrowed along the cuts.
+TEST(
+  UiArt,
+  BackdropCoversACutPanelAndNothingOutside
+)
+{
+  moho::UiBackdropArea area;
+  area.left = 10.0f;
+  area.top = 20.0f;
+  area.right = 110.0f;
+  area.bottom = 70.0f;
+  area.cut[0] = 10.0f; // top left only
+  const std::vector<moho::UiBackdropRect> rects = moho::UI_BackdropRects(area, 200, 100, 2);
+  ASSERT_FALSE(rects.empty());
+  int covered = 0;
+  for (const moho::UiBackdropRect& rect : rects) {
+    EXPECT_GE(rect.left, 10);
+    EXPECT_LE(rect.right, 110);
+    EXPECT_GE(rect.top, 20);
+    EXPECT_LE(rect.bottom, 70);
+    covered += (rect.right - rect.left) * (rect.bottom - rect.top);
+    if (rect.top < 30) {
+      EXPECT_EQ(rect.left, 10 + 10 - (rect.top - 20) - 1); // the cut at the band's middle
+    } else {
+      EXPECT_EQ(rect.left, 10);
+    }
+  }
+  EXPECT_NEAR(covered, 100 * 50 - 50, 10); // the panel less the 10 x 10 corner triangle
+  EXPECT_EQ(rects.back().top, 30);         // one piece below the cut
+  EXPECT_EQ(rects.back().bottom, 70);
+
+  // Clipped to the head, and nothing for an empty or off-screen panel.
+  area.left = -50.0f;
+  for (const moho::UiBackdropRect& rect : moho::UI_BackdropRects(area, 200, 100, 2)) {
+    EXPECT_GE(rect.left, 0);
+  }
+  area.right = area.left;
+  EXPECT_TRUE(moho::UI_BackdropRects(area, 200, 100, 2).empty());
+  moho::UiBackdropArea away;
+  away.left = 300.0f;
+  away.top = 10.0f;
+  away.right = 400.0f;
+  away.bottom = 50.0f;
+  EXPECT_TRUE(moho::UI_BackdropRects(away, 200, 100, 2).empty());
+
+  // An area reaching far past the head (a mod's numbers) walks only the head's rows.
+  moho::UiBackdropArea huge;
+  huge.left = -1.0e9f;
+  huge.top = -1.0e9f;
+  huge.right = 1.0e9f;
+  huge.bottom = 1.0e9f;
+  huge.cut[0] = 1.0e9f;
+  const std::vector<moho::UiBackdropRect> clipped = moho::UI_BackdropRects(huge, 200, 100, 2);
+  EXPECT_LE(clipped.size(), 51U);
+  for (const moho::UiBackdropRect& rect : clipped) {
+    EXPECT_GE(rect.top, 0);
+    EXPECT_LE(rect.bottom, 100);
+  }
+  moho::UiBackdropArea broken;
+  broken.right = std::numeric_limits<float>::infinity();
+  broken.bottom = 10.0f;
+  EXPECT_TRUE(moho::UI_BackdropRects(broken, 200, 100, 2).empty());
+}
+
+// Kept pictures stay within their budget: the least recently used go first, one read keeps a picture.
+TEST(
+  UiArt,
+  KeptPicturesStayWithinTheirBudget
+)
+{
+  SetPictureBudget(1000);
+  const auto keep = [](const std::string& path) {
+    Image image;
+    image.width = 10;
+    image.height = 10;
+    image.rgba.assign(400, 0x7f);
+    RegisterPixels(path, std::move(image));
+  };
+  keep("/scfa-mem/test/a.png");
+  keep("/scfa-mem/test/b.png");
+  EXPECT_NE(FindPixels("/scfa-mem/test/a.png"), nullptr); // read: b is now the oldest
+  keep("/scfa-mem/test/c.png");
+  EXPECT_NE(FindPixels("/scfa-mem/test/a.png"), nullptr);
+  EXPECT_EQ(FindPixels("/scfa-mem/test/b.png"), nullptr);
+  EXPECT_NE(FindPixels("/scfa-mem/test/c.png"), nullptr);
+  SetPictureBudget(std::size_t{384} << 20);
 }

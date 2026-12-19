@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (standalone install): FAF game files staged by the launcher go into place at the next start
-// (moho/app/GameFilesUpdate.h).
+// Added in our engine implementation (standalone install): FAF game files staged by the launcher go into
+// place at the next start (moho/app/GameFilesUpdate.h).
 
 #include <gtest/gtest.h>
 

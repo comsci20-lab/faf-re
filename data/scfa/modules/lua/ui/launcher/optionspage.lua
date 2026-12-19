@@ -13,7 +13,14 @@ local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
-local kRowHeight = 58 -- a title and a line of help under it
+-- An option's line, in units: a title and a line of help under it on the left, its control on the right. In a low
+-- window (Theme.Low) the lines are closer and an option is half a line, and a header's line is only its text's.
+local kRoomy = { line = 58, header = 58, heading = 26, title = 6, titleSize = 14, about = 28, left = 12, right = 16,
+    controls = 420, button = 10, choice = 300, use = 160, track = 25, trackWidth = 226, trackRight = 90, grip = 12,
+    value = 18, valueSize = 14 }
+local kLow = { line = 40, header = 26, heading = 6, title = 3, titleSize = 13, about = 19, left = 8, right = 12,
+    controls = 174, button = 3, choice = 150, use = 130, track = 18, trackWidth = 112, trackRight = 56, grip = 16,
+    value = 11, valueSize = 13 }
 
 local function Logic()
     return import('/lua/options/optionsLogic.lua')
@@ -33,7 +40,7 @@ end
 
 --- An option's help in the player's language: FAF's tooltip (options_<key>, translated by the game's own LOC), else
 --- its tip, else the launcher's own text for options FAF has none for (optionhelp.lua, per language).
-local function Help(item)
+function Help(item)
     -- The launcher's own translation of the engine's options (FAF's are translated by FAF, through LOC below).
     local helpOk, own = pcall(import, '/scfa/modules/lua/ui/launcher/optionhelp.lua')
     local translated = helpOk and own.Translated(item.key)
@@ -51,10 +58,10 @@ local function Help(item)
     return helpOk and own.Help(item.key) or ''
 end
 
---- `text` cut to fit `control`'s width, whole characters (UTF-8) and "..." when cut: the row's one line of help; the
---- whole text shows under the list while the mouse is on the row.
-local function FitLine(control, text)
-    local width = control.Right() - control.Left()
+--- `text` cut to fit `control`'s width (or `width` pixels), whole characters (UTF-8) and "..." when cut: the row's one
+--- line of help; the whole text shows under the list while the mouse is on the row.
+function FitLine(control, text, width)
+    width = width or control.Right() - control.Left()
     if width <= 0 or control:GetStringAdvance(text) <= width then
         return text
     end
@@ -117,6 +124,7 @@ function LauncherSections(data)
     local groups = {
         { 'Menu and lobby size', 'menu_scale', 'menu_text_scale' },
         { 'Network diagnostics', 'scfa_menu_ice_debug', 'scfa_menu_ice_scale' },
+        { 'Hosting', 'scfa_lobby_rotate_invitations' },
         { 'Notifications', 'scfa_menu_toasts', 'scfa_menu_desktop', 'scfa_menu_match_sound',
             'scfa_menu_message_notices', 'scfa_menu_party_notices', 'scfa_menu_friend_notices' },
         { 'Appearance and sound', 'scfa_reduce_motion', 'scfa_menu_battle', 'scfa_menu_battle_sound' },
@@ -155,141 +163,9 @@ function LauncherSections(data)
     return sections
 end
 
--- The page is built again (a profile switch, a new text size) while open; it comes back on the same tab.
-local lastTab
-
-function Build(launcher, page)
-    local view = { tab = nil, rows = {}, top = 1, entries = {} }
-    launcher.optionsView = view
-
-    local title = Theme.Title(page, 'Options', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
-    view.sections = {}
-    local tabs = {}
-    local ok, data = pcall(Logic().GetOptionsData)
-    view.data = LauncherSections(ok and data or {})
-    local ordered = import('/lua/options/options.lua').optionsOrder or {}
-    for _, key in ordered do
-        if view.data[key] then
-            table.insert(tabs, { key, Text(view.data[key].title) })
-            table.insert(view.sections, key)
-            if key == 'ui' and view.data.menu then
-                table.insert(tabs, { 'menu', view.data.menu.title })
-                table.insert(view.sections, 'menu')
-            end
-        end
-    end
-    table.insert(tabs, { 'keys', 'Key bindings' })
-    table.insert(tabs, { 'profile', 'Profile' })
-    -- The tab last shown, while it still exists (Menu Settings is there only when its options are).
-    local known = lastTab == 'keys' or lastTab == 'profile' or (lastTab and view.data[lastTab] ~= nil)
-    view.tab = known and lastTab or view.sections[1] or 'profile'
-    view.tabs = Widgets.Tabs(page, tabs, function(key)
-        lastTab = key
-        view.tab = key
-        view.top = 1
-        view.search.edit:SetText('')
-        view:Refresh()
-    end)
-    view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtTopIn(view.tabs, page, 0)
-    view.tabs.Right:Set(page.Right)
-    -- Keep every tab reachable with a large text scale or a narrow window. Give the
-    -- tabs the title's space first, then reduce only their font if still necessary.
-    local function FitTabs()
-        local width = page.Width()
-        if view.tabWidth == width then return end
-        view.tabWidth = width
-        local items = view.tabs.items
-        local last = items[table.getn(items)]
-        view.tabs.Left:Set(page.Left)
-        for size = 13, 8, -1 do
-            for _, tab in items do
-                tab.label:SetFont(Theme.Fonts.bold, size)
-            end
-            if last.Right() <= page.Right() then break end
-        end
-        local room = last.Right() + title.Width() + Scale(40) <= page.Right()
-        Theme.SetVisible(title, room)
-        if room then
-            view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-        end
-    end
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
-
-    view.search = Theme.TextField(page, 320, 'Search all options', 'search', 60)
-    LayoutHelpers.AtLeftIn(view.search, page, 0)
-    view.search.Top:Set(function() return divider.Bottom() + Scale(16) end)
-    view.search:OnChange(function()
-        view.top = 1
-        view:Refresh()
-    end)
-
-    -- Apply, Revert and Defaults at the top right; what changed beside them.
-    view.apply = Theme.Button(page, 'Apply', function() view:Apply() end, 'primary', { width = 140, icon = 'check' })
-    view.apply.Right:Set(page.Right)
-    view.apply.Top:Set(view.search.Top)
-    view.revert = Theme.Button(page, 'Revert', function() view:Revert() end, 'secondary', { width = 120 })
-    view.revert.Right:Set(function() return view.apply.Left() - Scale(10) end)
-    view.revert.Top:Set(view.search.Top)
-    view.defaults = Theme.Button(page, 'Defaults', function() view:Defaults() end, 'ghost', { width = 120 })
-    view.defaults.Right:Set(function() return view.revert.Left() - Scale(10) end)
-    view.defaults.Top:Set(view.search.Top)
-    view.changes = Theme.Text(page, '', 12, C.accent)
-    view.changes.Right:Set(function() return view.defaults.Left() - Scale(16) end)
-    LayoutHelpers.AtVerticalCenterIn(view.changes, view.apply)
-
-    -- The rows, and the help of the one under the mouse below them.
-    local panel = Theme.Panel(page, C.panel, C.line)
-    Theme.Brackets(panel, C.accent)
-    panel.Left:Set(page.Left)
-    panel.Right:Set(page.Right)
-    panel.Top:Set(function() return view.search.Bottom() + Scale(16) end)
-    panel.Bottom:Set(function() return page.Bottom() - Scale(70) end)
-    view.panel = panel
-    local area = Group(panel)
-    area.Left:Set(function() return panel.Left() + Scale(24) end)
-    area.Right:Set(function() return panel.Right() - Scale(20) end)
-    area.Top:Set(function() return panel.Top() + Scale(10) end)
-    area.Bottom:Set(function() return panel.Bottom() - Scale(10) end)
-    area.Width:Set(function() return area.Right() - area.Left() end)
-    area.Height:Set(function() return area.Bottom() - area.Top() end)
-    view.area = area
-    view.mark = Widgets.ScrollMark(area, view)
-    Theme.WheelArea(area, function(up)
-        local step = up and -3 or 3
-        view.top = math.max(1, math.min(view.top + step, math.max(1, table.getn(view.entries) - view:Shown() + 1)))
-        view:Paint()
-    end)
-    view.help = Theme.Paragraph(page, 13, C.muted)
-    view.help.Left:Set(page.Left)
-    view.help.Right:Set(page.Right)
-    view.help.Top:Set(function() return panel.Bottom() + Scale(12) end)
-
-    -- The Key bindings tab (keyspage.lua): its own list and presets where the options' rows are.
-    local keysBuilt, keysWhy = pcall(function()
-        import('/scfa/modules/lua/ui/launcher/keyspage.lua').Build(launcher, page, view)
-    end)
-    if not keysBuilt then
-        WARN('LAUNCHER: the key bindings tab failed to build: ' .. tostring(keysWhy))
-    end
-
-    -- -------------------------------------------------------------------------------------------------------------
-
-    function view:Shown()
-        return math.max(1, math.floor((self.area.Bottom() - self.area.Top()) / Scale(kRowHeight)))
-    end
-
-    function view:Scrolled()
-        return self.top, self:Shown(), table.getn(self.entries)
-    end
-
+--- The option values of `view` (its data, tab and Paint): load, change, apply, revert and defaults. The launcher's
+--- options page and the game's compact options window share it; `view.Hush` is called before a change.
+function Model(view)
     --- The values as they are saved, and the ones being edited.
     function view:Load()
         local ok, current = pcall(Logic().GetCurrent)
@@ -323,6 +199,9 @@ function Build(launcher, page)
     end
 
     function view:Set(item, value)
+        if self.Hush then
+            self:Hush()
+        end
         self.pending[item.key] = value
         if item.presetKeys then
             pcall(item.update, nil, value, self.pending)
@@ -335,8 +214,10 @@ function Build(launcher, page)
     function view:Apply()
         local logic = Logic()
         logic.SetSummonRestartDialogCallback(function(proceed, cancel)
+            -- Added in our engine implementation (issue #729): outside a match the game starts again by itself.
+            local label, button = import('/scfa/modules/lua/ui/restart.lua').Button(proceed)
             UIUtil.QuickDialog(GetFrame(0), 'Some of these changes take effect only after the game starts again.',
-                'Quit the game now', proceed, 'Keep playing', cancel, nil, nil, true,
+                label, button, 'Keep playing', cancel, nil, nil, true,
                 { worldCover = true, enterButton = 1, escapeButton = 2 })
         end)
         logic.SetSummonVerifyDialogCallback(function(undo)
@@ -392,6 +273,231 @@ function Build(launcher, page)
             end
         end
     end
+end
+
+-- The page is built again (a profile switch, a new text size) while open; it comes back on the same tab.
+local lastTab
+
+function Build(launcher, page)
+    local view = { tab = nil, rows = {}, top = 1, entries = {}, lines = {} }
+    launcher.optionsView = view
+    local low = Theme.Low()
+    local size = low and kLow or kRoomy
+
+    view.sections = {}
+    local tabs = {}
+    local ok, data = pcall(Logic().GetOptionsData)
+    view.data = LauncherSections(ok and data or {})
+    local ordered = import('/lua/options/options.lua').optionsOrder or {}
+    for _, key in ordered do
+        if view.data[key] then
+            table.insert(tabs, { key, Text(view.data[key].title) })
+            table.insert(view.sections, key)
+            if key == 'ui' and view.data.menu then
+                table.insert(tabs, { 'menu', view.data.menu.title })
+                table.insert(view.sections, 'menu')
+            end
+        end
+    end
+    table.insert(tabs, { 'keys', 'Key bindings' })
+    local PhonePage = import('/scfa/modules/lua/ui/launcher/phonepage.lua')
+    local sharing = PhonePage.Available()
+    if sharing then
+        table.insert(tabs, { 'phone', 'Share to phone' })
+    end
+    table.insert(tabs, { 'profile', 'Profile' })
+    -- The tab last shown, while it still exists (Menu Settings is there only when its options are).
+    local known = lastTab == 'keys' or lastTab == 'profile' or (lastTab == 'phone' and sharing) or
+        (lastTab and view.data[lastTab] ~= nil)
+    view.tab = known and lastTab or view.sections[1] or 'profile'
+    view.tabs = Widgets.Tabs(page, tabs, function(key)
+        lastTab = key
+        view.tab = key
+        view.top = 1
+        view.search.edit:SetText('')
+        view:Refresh()
+    end)
+    local top, title = Widgets.Heading(page, 'Options', view.tabs)
+    -- A host with its own title over the page (the in-game dialog with Updated UI visuals) drops the page's heading.
+    if launcher.ownTitle and title then
+        title:Destroy()
+        title = nil
+        view.tabs.Left:Set(page.Left)
+    end
+    -- Keep every tab reachable with a large text scale or a narrow window. Give the
+    -- tabs the title's space first, then reduce only their font if still necessary.
+    local function FitTabs()
+        local width = page.Width()
+        if view.tabWidth == width then return end
+        view.tabWidth = width
+        local items = view.tabs.items
+        local last = items[table.getn(items)]
+        view.tabs.Left:Set(page.Left)
+        for size = 13, 8, -1 do
+            for _, tab in items do
+                tab.label:SetFont(Theme.Fonts.bold, size)
+            end
+            if last.Right() <= page.Right() then break end
+        end
+        if title then
+            local room = last.Right() + title.Width() + Scale(40) <= page.Right()
+            Theme.SetVisible(title, room)
+            if room then
+                view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
+            end
+        end
+    end
+
+    view.search = Theme.TextField(page, low and 200 or 320, 'Search all options', 'search', 60)
+    LayoutHelpers.AtLeftIn(view.search, page, 0)
+    view.search.Top:Set(top)
+    view.search:OnChange(function()
+        view.top = 1
+        view:Refresh()
+    end)
+
+    -- Apply, Revert and Defaults at the top right; what changed beside them.
+    view.apply = Theme.Button(page, 'Apply', function() view:Apply() end, 'primary', { width = 140, icon = 'check' })
+    view.apply.Right:Set(page.Right)
+    view.apply.Top:Set(view.search.Top)
+    view.revert = Theme.Button(page, 'Revert', function() view:Revert() end, 'secondary', { width = low and 90 or 120 })
+    view.revert.Right:Set(function() return view.apply.Left() - Scale(10) end)
+    view.revert.Top:Set(view.search.Top)
+    view.defaults = Theme.Button(page, 'Defaults', function() view:Defaults() end, 'ghost', { width = low and 90 or 120 })
+    view.defaults.Right:Set(function() return view.revert.Left() - Scale(10) end)
+    view.defaults.Top:Set(view.search.Top)
+    view.changes = Theme.Text(page, '', 12, C.accent)
+    view.changes.Right:Set(function() return view.defaults.Left() - Scale(16) end)
+    LayoutHelpers.AtVerticalCenterIn(view.changes, view.apply)
+
+    -- The rows, and the help of the one under the mouse below them; in a low window the rows take that room too, and
+    -- the help shows beside its row.
+    local panel = Theme.Panel(page, C.panel, C.line)
+    Theme.Brackets(panel, C.accent)
+    panel.Left:Set(page.Left)
+    panel.Right:Set(page.Right)
+    panel.Top:Set(function() return view.search.Bottom() + Scale(low and 8 or 16) end)
+    panel.Bottom:Set(function() return page.Bottom() - Scale(low and 0 or 70) end)
+    view.panel = panel
+    local area = Group(panel)
+    area.Left:Set(function() return panel.Left() + Scale(low and 8 or 24) end)
+    area.Right:Set(function() return panel.Right() - Scale(low and 4 or 20) end)
+    area.Top:Set(function() return panel.Top() + Scale(low and 4 or 10) end)
+    area.Bottom:Set(function() return panel.Bottom() - Scale(low and 4 or 10) end)
+    area.Width:Set(function() return area.Right() - area.Left() end)
+    area.Height:Set(function() return area.Bottom() - area.Top() end)
+    view.area = area
+    view.mark = Widgets.ScrollMark(area, view)
+    Theme.WheelArea(area, function(up)
+        local step = up and -3 or 3
+        view.top = math.max(1, math.min(view.top + step, math.max(1, table.getn(view.lines) - view:Shown() + 1)))
+        view:Paint()
+    end)
+    view.help = Theme.Paragraph(page, 13, C.muted)
+    view.help.Left:Set(page.Left)
+    view.help.Right:Set(page.Right)
+    view.help.Top:Set(function() return panel.Bottom() + Scale(12) end)
+    local tip = low and Theme.Tip(page, 380) or nil
+    local taps = low and Theme.Touch()
+    --- The whole help of the option in `row`; nil: none any more (under the rows the last one stays to be read).
+    local function ShowHelp(row)
+        local item = row and row.entry and row.entry.item
+        if not tip then
+            if item then
+                view.help:SetText(Help(item), C.muted)
+            end
+        elseif item and Help(item) ~= '' then
+            tip.row, tip.item = row, item
+            tip:Say(Text(item.title) .. ': ' .. Help(item), C.text, row.back) -- the row may have cut the title
+        else
+            tip:Quiet()
+        end
+    end
+
+    view.Hush = function() ShowHelp(nil) end
+
+    -- The Key bindings tab (keyspage.lua): its own list and presets where the options' rows are.
+    local keysBuilt, keysWhy = pcall(function()
+        import('/scfa/modules/lua/ui/launcher/keyspage.lua').Build(launcher, page, view)
+    end)
+    if not keysBuilt then
+        WARN('LAUNCHER: the key bindings tab failed to build: ' .. tostring(keysWhy))
+    end
+    -- The Share to phone tab (phonepage.lua), on builds that share.
+    if sharing then
+        local phoneBuilt, phoneWhy = pcall(function() PhonePage.Build(launcher, page, view) end)
+        if not phoneBuilt then
+            WARN('LAUNCHER: the share to phone tab failed to build: ' .. tostring(phoneWhy))
+        end
+    end
+
+    -- -------------------------------------------------------------------------------------------------------------
+
+    -- In a game with Updated UI visuals on (Options > Interface), a wide options window shows two columns, as the
+    -- remastered design's does.
+    local wide = not low and SessionIsActive() and import('/scfa/modules/lua/ui/remaster/remaster.lua').Enabled()
+
+    --- The entries in lines of `height` units: a header has one to itself, and in a low window that is wide enough (or a
+    --- wide one in a game with the updated visuals) the options stand two to a line.
+    local function Lines(entries)
+        local columns = ((low and area.Width() >= Scale(680)) or (wide and area.Width() >= Scale(1400))) and 2 or 1
+        local lines = {}
+        local open = nil -- the line that has room for another option
+        for _, entry in entries do
+            if entry.kind == 'header' then
+                table.insert(lines, { entry, columns = 1, height = size.header })
+                open = nil
+            elseif open then
+                table.insert(open, entry)
+                open = nil
+            else
+                local line = { entry, columns = columns, height = size.line }
+                table.insert(lines, line)
+                open = columns > 1 and line or nil
+            end
+        end
+        return lines
+    end
+
+    --- How many lines the list shows at its end, which is where it stops.
+    function view:Shown()
+        local room = self.area.Bottom() - self.area.Top()
+        local shown = 0
+        for i = table.getn(self.lines), 1, -1 do
+            room = room - Scale(self.lines[i].height)
+            if room < 0 then
+                break
+            end
+            shown = shown + 1
+        end
+        return math.max(1, shown)
+    end
+
+    --- The entries on screen from the first line on, each with its place: its column of `columns`, and how many units
+    --- `down` the list its line is.
+    local function OnScreen()
+        local cells = {}
+        local room = view.area.Bottom() - view.area.Top()
+        local down = 0
+        for i = view.top, table.getn(view.lines) do
+            local line = view.lines[i]
+            room = room - Scale(line.height)
+            if room < 0 and i > view.top then
+                break
+            end
+            for column, entry in ipairs(line) do
+                table.insert(cells, { entry = entry, column = column, columns = line.columns, down = down })
+            end
+            down = down + line.height
+        end
+        return cells
+    end
+
+    function view:Scrolled()
+        return self.top, self:Shown(), table.getn(self.lines)
+    end
+
+    Model(view)
 
     --- The rows: the tab's items, or every item whose title matches the search (with its tab's name).
     function view:Entries()
@@ -432,30 +538,40 @@ function Build(launcher, page)
         return entries
     end
 
+    --- Puts a row's controls, which all go by row.back, where its entry stands.
+    local function Place(row, cell)
+        local function Edge(column)
+            return area.Left() + math.floor(area.Width() * column / cell.columns)
+        end
+        row.back.Left:Set(function() return Edge(cell.column - 1) end)
+        row.back.Right:Set(function() return Edge(cell.column) - Scale(8) end)
+        row.back.Top:Set(function() return area.Top() + Scale(cell.down) end)
+    end
+
     local function Row(index)
         local row = view.rows[index]
         if row then
             return row
         end
         row = {}
-        local top = function() return area.Top() + Scale((index - 1) * kRowHeight) end
         row.back = Theme.Rect(area, C.clear)
-        row.back.Left:Set(area.Left)
-        row.back.Right:Set(function() return area.Right() - Scale(8) end)
-        row.back.Top:Set(top)
-        row.back.Height:Set(Scale(kRowHeight - 4))
+        row.back.Height:Set(Scale(size.line - 4))
         row.back.Width:Set(function() return row.back.Right() - row.back.Left() end)
-        row.title = Theme.Cell(area, 14, C.text)
-        row.title.Left:Set(function() return area.Left() + Scale(12) end)
-        row.title.Right:Set(function() return area.Right() - Scale(420) end)
-        row.title.Top:Set(function() return top() + Scale(6) end)
+        local top = row.back.Top
+        local function Right()
+            return row.back.Right() + Scale(8)
+        end
+        row.title = Theme.Cell(area, size.titleSize, C.text)
+        row.title.Left:Set(function() return row.back.Left() + Scale(size.left) end)
+        row.title.Right:Set(function() return Right() - Scale(size.controls) end)
+        row.title.Top:Set(function() return top() + Scale(size.title) end)
         row.about = Theme.Cell(area, 11, C.subtle)
         row.about.Left:Set(row.title.Left)
         row.about.Right:Set(row.title.Right)
-        row.about.Top:Set(function() return top() + Scale(28) end)
+        row.about.Top:Set(function() return top() + Scale(size.about) end)
         row.heading = Theme.Text(area, '', 12, C.accent, true)
-        row.heading.Left:Set(area.Left)
-        row.heading.Top:Set(function() return top() + Scale(26) end)
+        row.heading.Left:Set(row.back.Left)
+        row.heading.Top:Set(function() return top() + Scale(size.heading) end)
         -- A toggle: a dropdown of its states.
         -- Made with a label: a button made without one has no text to change later.
         row.choice = Theme.Button(area, 'Off', function()
@@ -471,15 +587,15 @@ function Build(launcher, page)
             Widgets.Dropdown(row.choice, items, function(picked)
                 view:Set(item, picked.key)
             end, { width = 300, maxRows = 14 })
-        end, 'secondary', { width = 300, icon = 'chevronDown', caps = false })
-        row.choice.Right:Set(function() return area.Right() - Scale(16) end)
-        row.choice.Top:Set(function() return top() + Scale(10) end)
+        end, 'secondary', { width = size.choice, icon = 'chevronDown', caps = false })
+        row.choice.Right:Set(function() return Right() - Scale(size.right) end)
+        row.choice.Top:Set(function() return top() + Scale(size.button) end)
         -- A slider: its track (a click sets the value), its fill and its value; the wheel over it steps.
         row.track = Theme.Rect(area, C.line)
-        row.track.Right:Set(function() return area.Right() - Scale(90) end)
-        row.track.Width:Set(Scale(226))
+        row.track.Right:Set(function() return Right() - Scale(size.trackRight) end)
+        row.track.Width:Set(Scale(size.trackWidth))
         row.track.Left:Set(function() return row.track.Right() - row.track.Width() end)
-        row.track.Top:Set(function() return top() + Scale(25) end)
+        row.track.Top:Set(function() return top() + Scale(size.track) end)
         row.track.Height:Set(Scale(4))
         row.fill = Theme.Rect(area, C.accent)
         row.fill.Left:Set(row.track.Left)
@@ -527,14 +643,14 @@ function Build(launcher, page)
                 PaintHover(from + (level - from) * t)
             end)
         end
-        row.value = Theme.Text(area, '', 14, C.gold)
-        row.value.Right:Set(function() return area.Right() - Scale(16) end)
-        row.value.Top:Set(function() return top() + Scale(18) end)
+        row.value = Theme.Text(area, '', size.valueSize, C.gold)
+        row.value.Right:Set(function() return Right() - Scale(size.right) end)
+        row.value.Top:Set(function() return top() + Scale(size.value) end)
         local sliderArea = Theme.Rect(area, C.clear)
         sliderArea.Left:Set(function() return row.track.Left() - Scale(6) end)
         sliderArea.Right:Set(function() return row.track.Right() + Scale(6) end)
-        sliderArea.Top:Set(function() return row.track.Top() - Scale(12) end)
-        sliderArea.Bottom:Set(function() return row.track.Bottom() + Scale(12) end)
+        sliderArea.Top:Set(function() return row.track.Top() - Scale(size.grip) end)
+        sliderArea.Bottom:Set(function() return row.track.Bottom() + Scale(size.grip) end)
         Theme.SizeFromEdges(sliderArea)
         -- Above the row's hover area (row.back + 1, below), which takes every press it is over and passes it only to
         -- its own parents: under it the slider never got a click, a drag or the wheel.
@@ -558,7 +674,9 @@ function Build(launcher, page)
                 return false
             end
             if event.Type == 'MouseEnter' then
-                view.help:SetText(Help(item), C.muted) -- the row's hover area is under the slider
+                if not low then
+                    ShowHelp(row) -- the row's hover area is under the slider
+                end
                 if not row.dragging then
                     row.SetHover(1)
                 end
@@ -619,13 +737,15 @@ function Build(launcher, page)
                     end)
                 end)
             end
-        end, 'secondary', { width = 160 })
-        row.use.Right:Set(function() return area.Right() - Scale(16) end)
-        row.use.Top:Set(function() return top() + Scale(10) end)
-        -- The mouse over the row: its help below.
+        end, 'secondary', { width = size.use })
+        row.use.Right:Set(function() return Right() - Scale(size.right) end)
+        row.use.Top:Set(function() return top() + Scale(size.button) end)
+        -- The mouse over the row: its help. A finger leaves no mouse there: a tap shows the tip, another takes it away.
         Theme.HitArea(row.back, function(self, event)
-            if event.Type == 'MouseEnter' and row.entry and row.entry.item then
-                view.help:SetText(Help(row.entry.item), C.muted)
+            if event.Type == (taps and 'ButtonPress' or 'MouseEnter') then
+                ShowHelp(not (taps and tip.saying and tip.row == row) and row or nil)
+            elseif event.Type == 'MouseExit' and not taps then
+                ShowHelp(nil)
             end
             return false
         end).Depth:Set(function() return row.back.Depth() + 1 end)
@@ -637,10 +757,12 @@ function Build(launcher, page)
         if not self.pending then
             return
         end
-        local shown = self:Shown()
+        local cells = OnScreen()
+        local shown = table.getn(cells)
         for i = 1, shown do
             local row = Row(i)
-            local entry = self.entries[self.top + i - 1]
+            local entry = cells[i].entry
+            Place(row, cells[i])
             if row.entry ~= entry then
                 row.wheelHeld = false -- a click armed the wheel for the option shown then, not this one
             end
@@ -676,7 +798,7 @@ function Build(launcher, page)
                 Theme.SetColor(row.title, changed and C.accent or C.text)
                 row.back:SetSolidColor(changed and Theme.WithAlpha(C.accent, 0.06) or C.clear)
                 if isToggle then
-                    row.choice:SetLabel(StateText(item, value))
+                    row.choice:SetLabel(FitLine(row.choice.text, StateText(item, value), Scale(size.choice - 32)))
                 elseif isSlider then
                     local custom = item.custom or { min = 0, max = 1 }
                     local share = (custom.max > custom.min) and ((value or custom.min) - custom.min) / (custom.max - custom.min) or 0
@@ -716,6 +838,9 @@ function Build(launcher, page)
         self.revert:SetEnabled(changed > 0)
         self.defaults:SetEnabled(self.data[self.tab] ~= nil)
         self.mark:Update()
+        if tip and tip.saying and not (tip.row.entry and tip.row.entry.item == tip.item) then
+            tip:Quiet() -- its row shows another option now
+        end
     end
 
     function view:Refresh()
@@ -725,20 +850,31 @@ function Build(launcher, page)
         FitTabs()
         self.tabs:Set(self.tab, {})
         self.search:Refresh()
-        -- Key bindings: their own view in place of the options' rows and Apply, Revert and Defaults.
+        -- Key bindings: their own view in place of the options' rows and Apply, Revert and Defaults. Share to phone
+        -- takes the search field's place too.
         local keys = self.tab == 'keys' and self.keysView
+        local phone = self.tab == 'phone' and self.phoneView
         for _, control in { self.panel, self.help, self.apply, self.revert, self.defaults, self.changes } do
-            Theme.SetVisible(control, not keys)
+            Theme.SetVisible(control, not keys and not phone)
         end
+        Theme.SetVisible(self.search, not phone)
         if self.keysView then
             Theme.SetVisible(self.keysView.root, keys and true or false)
+        end
+        if self.phoneView then
+            Theme.SetVisible(self.phoneView.root, phone and true or false)
         end
         if keys then
             self.keysView:Refresh()
             return
         end
+        if phone then
+            self.phoneView:Refresh()
+            return
+        end
         self.entries = self:Entries()
-        self.top = math.min(self.top, math.max(1, table.getn(self.entries) - self:Shown() + 1))
+        self.lines = Lines(self.entries)
+        self.top = math.min(self.top, math.max(1, table.getn(self.lines) - self:Shown() + 1))
         self:Paint()
     end
 

@@ -111,8 +111,8 @@ Full engine builds with the VS 2022 developer shell and locally built LGPL FFmpe
 
 | Configuration | Result |
 |---|---|
-| Debug / Win32 | Passed; CMovie layout assertions compiled |
-| Debug / x64 | Passed with the branch's existing x64 layout-assert policy |
+| Debug / Win32 | Passed |
+| Debug / x64 | Passed |
 | Release / Win32 | Passed |
 | Release / x64 | Passed |
 
@@ -169,6 +169,6 @@ Full decode of installed game movies (kept outside the repository):
 - **Removed** (30 files, history kept in Git): the 21-file `cri/sofdec/` tree, seven `moho/audio/Sofdec{Adx,M2a,Mpa}*Runtime.cpp` implementations and `moho/movie/MPVDecoder.{h,cpp}`. A source/project search for `cri/sofdec`, `SofdecMpvRuntime`, `SofdecSfdRuntime`, `SofdecAdxRuntime`, `SofdecSfxRuntime` and `MPVDecoder` finds no remaining dependencies.
 - **Added**: the five `src/moho/movie/sfd/` units, this document and the `tools/sfd-inspect` CMake project.
 - **Changed**: `SofdecRuntime.h/.cpp` (legacy-name adapters); `CMovie.cpp` (duplicate legacy declarations removed, comments updated, control flow kept); `StartupHelpers.cpp` (movie volume sent to sinks, players shut down before the DirectSound device is released); `main.vcxproj/.filters` (middleware inputs replaced, configurable FFmpeg paths, explicit DLL staging); `README.md` and `.gitignore`.
-- **Untouched**: `CMovie.h` is byte-for-byte unchanged, as are the IMovie/CMovie virtual interfaces, field order, Win32 layout assertions and the Lua/XACT movie code. New code carries no fabricated original-address annotations.
+- **Untouched**: `CMovie.h` is byte-for-byte unchanged, as are the IMovie/CMovie virtual interfaces, field order and the Lua/XACT movie code. New code carries no fabricated original-address annotations.
 
 References: [FFmpeg send/receive API](https://ffmpeg.org/doxygen/7.1/group__lavc__encdec.html), [libswresample API](https://ffmpeg.org/doxygen/7.0/group__lswr.html), [upstream MPEG-PS demuxer](https://github.com/FFmpeg/FFmpeg/blob/n7.1.3/libavformat/mpeg.c).

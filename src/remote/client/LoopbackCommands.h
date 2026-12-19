@@ -6,10 +6,11 @@
 
 #include "moho/command/ICommandSink.h"
 
-// Engine addition, server mode (plan WP11.1): the server end of the loopback command path. The
-// remote driver sends each command as the `CMarshaller` message a networked client sends; the
-// engine's `CDecoder` decodes it into this sink, which hands it to the session's lockstep driver
-// (the stand-in server), as the server's per-client intake will hand it to the sim (WP3).
+// Added in our engine implementation, server mode (plan WP11.1): the server end of the loopback
+// command path. The remote driver sends each command as the `CMarshaller` message a networked
+// client sends; the engine's `CDecoder` decodes it into this sink, which hands it to the
+// session's lockstep driver (the stand-in server), as the server's per-client intake will hand
+// it to the sim (WP3).
 
 namespace moho
 {
@@ -49,15 +50,15 @@ namespace scfa::remote::client
 
     void SetCommandSource(moho::CommandSourceId sourceId) override;
     void OnCommandSourceTerminated() override;
-    void VerifyChecksum(const gpg::MD5Digest& digest, moho::CSeqNo seqNo) override;
+    void VerifyChecksum(const scfa::MD5Digest& digest, moho::CSeqNo seqNo) override;
     void RequestPause() override;
     void Resume() override;
     void SingleStep() override;
     void CreateUnit(uint32_t armyIndex, const moho::RResId& id, const moho::SCoordsVec2& pos, float heading) override;
-    void CreateProp(const char* id, const Wm3::Vec3f& loc) override;
+    void CreateProp(const char* id, const moho::math::Vector3f& loc) override;
     void DestroyEntity(moho::EntId entityId) override;
     void WarpEntity(moho::EntId entityId, const moho::VTransform& transform) override;
-    void ProcessInfoPair(moho::EntId entityId, gpg::StrArg key, gpg::StrArg value) override;
+    void ProcessInfoPair(moho::EntId entityId, scfa::StrArg key, scfa::StrArg value) override;
     void IssueCommand(
       const moho::BVSet<moho::EntId, moho::EntIdUniverse>& entities,
       const moho::SSTICommandIssueData& data,
@@ -74,8 +75,8 @@ namespace scfa::remote::client
     void SetCommandType(moho::CmdId id, moho::EUnitCommandType type) override;
     void SetCommandCells(
       moho::CmdId id,
-      const gpg::core::FastVector<moho::SOCellPos>& cells,
-      const Wm3::Vector3<float>& target
+      const scfa::core::FastVector<moho::SOCellPos>& cells,
+      const moho::math::Vector3<float>& target
     ) override;
     void RemoveCommandFromUnitQueue(moho::CmdId id, moho::EntId unitId) override;
     void ExecuteLuaInSim(const char* lua, const LuaPlus::LuaObject& args) override;
@@ -86,7 +87,7 @@ namespace scfa::remote::client
     ) override;
     void ExecuteDebugCommand(
       const char* command,
-      const Wm3::Vector3<float>& worldPos,
+      const moho::math::Vector3<float>& worldPos,
       uint32_t focusArmy,
       const moho::BVSet<moho::EntId, moho::EntIdUniverse>& entities
     ) override;

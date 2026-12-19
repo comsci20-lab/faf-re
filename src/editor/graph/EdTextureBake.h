@@ -21,15 +21,13 @@ namespace scfa::editor
 
   /**
    * An image as a DDS file with a full mip chain (each level the box average of the one above, wrapping, as the image
-   * tiles), with the classic header the game's Direct3D 9 decoder reads (ImageCodec::WriteDds). Grey images are
-   * written as grey RGB. The error when the encoder fails.
+   * tiles), with the classic header the game's Direct3D 9 decoder reads (ImageCodec::WriteDds).
    */
   [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> EncodeDds(const TexImage& image, DdsKind kind);
 
   /**
-   * The size in bytes of the file EncodeDds writes for a `size` x `size` image: the 128-byte header and every mip
-   * level down to 1 x 1 (blocks of 4 x 4: 8 bytes for BC1, 16 for BC3, at least one block a level; 4 bytes a pixel
-   * for BGRA). 1024 px: 1,398,256 bytes as BC3, 699,192 as BC1.
+   * The size in bytes of the file EncodeDds writes for a `size` x `size` image: the 128-byte header and every mip level
+   * down to 1 x 1 (blocks of 4 x 4: 8 bytes for BC1, 16 for BC3, at least one block a level; 4 bytes a pixel for BGRA).
    */
   [[nodiscard]] inline std::uint64_t DdsFileSize(
     const int size,

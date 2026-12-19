@@ -21,7 +21,7 @@ namespace scfa::editor
   }
 
   EdLog::EdLog()
-    : gpg::LogTarget(true)
+    : scfa::LogTarget(true)
   {}
 
   EdLog::~EdLog()
@@ -49,7 +49,7 @@ namespace scfa::editor
     const std::lock_guard<std::mutex> lock(mMutex);
     std::vector<std::string> out;
     for (const Line& line : mLines) {
-      if (line.level == gpg::LogSeverity::Warn) {
+      if (line.level == scfa::LogSeverity::Warn) {
         out.push_back(line.text);
       }
     }
@@ -65,9 +65,9 @@ namespace scfa::editor
     const std::size_t first = mLines.size() > count ? mLines.size() - count : 0;
     for (std::size_t i = first; i < mLines.size(); ++i) {
       const Line& line = mLines[i];
-      const char* const level = line.level == gpg::LogSeverity::Warn ? "warning"
-        : line.level == gpg::LogSeverity::Info                       ? "info"
-                                                                     : "debug";
+      const char* const level = line.level == scfa::LogSeverity::Warn ? "warning"
+        : line.level == scfa::LogSeverity::Info                       ? "info"
+                                                                      : "debug";
       char head[48];
       (void)std::snprintf(head, sizeof(head), "%9.2f %s: ", line.seconds, level);
       out.push_back(head + line.text);
@@ -83,7 +83,7 @@ namespace scfa::editor
   }
 
   void EdLog::OnMessage(
-    const gpg::LogSeverity level,
+    const scfa::LogSeverity level,
     const fa::string& message,
     const fa::vector<fa::string>& context,
     const int previousDepth
@@ -122,7 +122,7 @@ namespace scfa::editor
     if (std::strncmp(message.c_str(), kTrace, sizeof(kTrace) - 1) == 0 && mMissionTrace.size() < 5000) {
       mMissionTrace.emplace_back(message.c_str() + sizeof(kTrace) - 1);
     }
-    if (level == gpg::LogSeverity::Warn) {
+    if (level == scfa::LogSeverity::Warn) {
       ++mWarnings;
       if (mCapturing && mCaptured.size() < 500) {
         mCaptured.emplace_back(message.c_str());
@@ -206,9 +206,9 @@ namespace scfa::editor
           ImGui::TextDisabled("%9.3f", line.seconds);
           ImGui::SameLine();
         }
-        if (line.level == gpg::LogSeverity::Warn) {
+        if (line.level == scfa::LogSeverity::Warn) {
           ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.30f, 1.0f), "%s", line.text.c_str());
-        } else if (line.level == gpg::LogSeverity::Debug) {
+        } else if (line.level == scfa::LogSeverity::Debug) {
           ImGui::TextDisabled("%s", line.text.c_str());
         } else {
           ImGui::TextUnformatted(line.text.c_str());
@@ -276,9 +276,9 @@ namespace scfa::editor
       return false;
     }
     switch (line.level) {
-    case gpg::LogSeverity::Warn:
+    case scfa::LogSeverity::Warn:
       return mShowWarnings;
-    case gpg::LogSeverity::Debug:
+    case scfa::LogSeverity::Debug:
       return mShowDebug;
     default:
       return mShowInfo;

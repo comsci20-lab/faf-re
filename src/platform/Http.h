@@ -3,8 +3,8 @@
 #pragma once
 
 /**
- * Engine addition (in-game launcher plan, WP1): HTTPS requests and WebSocket connections, one interface with one
- * implementation per platform, for the map editor's FAF vault and the game's launcher.
+ * Added in our engine implementation (in-game launcher plan, WP1): HTTPS requests and WebSocket connections, one
+ * interface with one implementation per platform, for the map editor's FAF vault and the game's launcher.
  *
  * - Windows (src/platform/windows/HttpWindows.cpp): WinHTTP, so the system's proxy settings and certificate store
  *   apply. The request code is the map editor's (src/editor/doc/EdHttp.cpp before WP1), unchanged.
@@ -46,8 +46,7 @@ namespace platform::http
 
   /**
    * Runs `call`; the response's status and body come back whatever the status. The error when there was no answer at
-   * all (no network, a broken link). `received`, when given, follows the body's bytes as they come, and `total` gets
-   * the body's size when the server says it.
+   * all (no network, a broken link).
    */
   [[nodiscard]] std::expected<void, std::string> Request(
     const Call& call,

@@ -10,9 +10,10 @@
 
 #include "headless/LiveLockstep.h"
 
-// Engine addition, server mode (docs/SWITCHES.md, "headless"): the headless replay runner.
-// It plays one `.scfareplay` through the same sim, driver and replay client the game uses,
-// with no world session, window, render device or audio engine.
+// Added in our engine implementation, server mode (docs/SWITCHES.md, "headless"): the
+// headless replay runner. It plays one `.scfareplay` through the same sim, driver and
+// replay client the game uses, with no world session, window, render device or audio
+// engine.
 
 namespace scfa::headless
 {
@@ -162,10 +163,8 @@ namespace scfa::headless
   [[nodiscard]] SReplayResult RunReplay(const SReplayOptions& options);
 
   /**
-   * Plays the replay and moves to each beat of `plan` in turn, inside this process, as the replay
-   * viewer's timeline would: a beat behind the sim, or ahead of it past a keyframe, ends the session
-   * and starts a new one from the newest keyframe at or before that beat (or from the replay's start).
-   * After the last entry it plays to the end. Each session writes its own numbered digest and lane files.
+   * Plays the replay and moves to each beat of `plan` in turn, inside this process, as the replay viewer's timeline
+   * would: a beat behind the sim, or ahead of it past a keyframe.
    */
   [[nodiscard]] SReplayResult RunSeekPlan(const SReplayOptions& options, const std::vector<int>& plan);
 

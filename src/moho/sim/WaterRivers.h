@@ -97,19 +97,15 @@ namespace moho
   [[nodiscard]] std::string ValidateRiver(const SRiverDesc& desc);
 
   /**
-   * The centreline as a polyline: an open uniform Catmull-Rom spline through the points (end points
-   * duplicated), `desc.steps` segments per span, as `WaterBodyOutlinePolygon` does for outlines: float
-   * only, no library maths, so every machine gets the same segments. A fall point is a break: the span
-   * before it ends at its `level`, the span after it starts at its `below`, and no segment joins them.
-   * Level and half width are linear in the span parameter. `falls`, when given, receives the falls.
-   * The description must be valid (`ValidateRiver`).
+   * The centreline as a polyline: an open uniform Catmull-Rom spline through the points (end points duplicated),
+   * `desc.steps` segments per span, as `WaterBodyOutlinePolygon` does for outlines: float only, no library maths.
    */
   [[nodiscard]] std::vector<SRiverSegment> RiverSegments(const SRiverDesc& desc, std::vector<SRiverFall>* falls);
 
   /**
-   * Engine addition, not in the binary: the water of one river over its map, derived once at load from the
-   * centreline and the height field with `+ - * / sqrt` only (no pow, sin, cos or atan2), so every client
-   * and every replay gets the same bytes. Immutable after `Build`.
+   * Added in our engine implementation: the water of one river over its map, derived once at load from the centreline
+   * and the height field with `+ - * / sqrt` only (no pow, sin, cos or atan2), so every client and every replay gets
+   * the same bytes. Immutable after `Build`.
    *
    * Per vertex of the river's rectangle: the level of the nearest centreline segment whose channel holds it, or of
    * the nearest one whose margin does (ties: the lower segment), in 1/128 unit steps; the unit flow direction as two
@@ -120,9 +116,8 @@ namespace moho
   {
   public:
     /**
-     * Derives the river over `heights` (`width * height` vertex samples, row by row, each times
-     * `heightScale` in world units). The error says why not: the description is invalid, the river is too
-     * large for the limits, or no vertex of it is wet.
+     * Derives the river over `heights` (`width * height` vertex samples, row by row, each times `heightScale` in world
+     * units).
      */
     [[nodiscard]] static std::expected<std::shared_ptr<const CWaterRiver>, std::string> Build(
       const SRiverDesc& desc,
@@ -172,9 +167,8 @@ namespace moho
     [[nodiscard]] bool IsWetVertex(std::int32_t x, std::int32_t z) const noexcept;
 
     /**
-     * The surface level at world `(x, z)`: bilinear over the four corners of its cell (clamped to the
-     * map), a corner outside the support taking the mean of the others. Nothing when the cell has no corner
-     * in the support.
+     * The surface level at world `(x, z)`: bilinear over the four corners of its cell (clamped to the map), a corner
+     * outside the support taking the mean of the others. Nothing when the cell has no corner in the support.
      */
     [[nodiscard]] std::optional<float> LevelAt(float x, float z) const noexcept;
 

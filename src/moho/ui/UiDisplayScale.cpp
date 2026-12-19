@@ -5,7 +5,7 @@
 #include <cmath>
 #include <exception>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/app/AppRuntimeTypes.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -48,7 +48,7 @@ void moho::UI_NoteDisplayScale(
   if (std::fabs(scale - sReportedScale) < 0.001f) {
     return;
   }
-  gpg::Logf(
+  scfa::Logf(
     "UI: the display scale is now %.2f (was %.2f)", static_cast<double>(scale), static_cast<double>(sReportedScale)
   );
   sReportedScale = scale;
@@ -64,7 +64,7 @@ void moho::UI_NoteDisplayScale(
     LuaPlus::LuaFunction<void> function(callback);
     function(static_cast<double>(scale));
   } catch (const std::exception& exception) {
-    gpg::Warnf(
+    scfa::Warnf(
       "Error running '/lua/ui/uimain.lua:OnDisplayScaleChanged': %s",
       exception.what() != nullptr ? exception.what() : ""
     );

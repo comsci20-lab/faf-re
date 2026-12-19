@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   commit-titles:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -130,7 +130,7 @@ namespace scfa::editor
     bool twiceFound = false;
     for (const CheckIssue& issue : issues) {
       shortFound = shortFound || (issue.marker == "Short" && issue.text.contains("needs two"));
-      twiceFound = twiceFound || (issue.marker == "Twice" && issue.text.contains("more than once"));
+      twiceFound = twiceFound || (issue.marker == "Twice" && issue.text.contains("twice or more"));
     }
     EXPECT_TRUE(shortFound);
     EXPECT_TRUE(twiceFound);

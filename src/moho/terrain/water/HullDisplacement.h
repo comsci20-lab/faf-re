@@ -29,9 +29,7 @@ namespace moho::water
   };
 
   // The volume of a body in the bins of the world: every column of its footprint (HullFoot.h) is put where the pose of
-  // the body (`rotate(x, y, z, wx, wy, wz)` turns a model offset, already scaled, into a world offset) takes it, as
-  // much of it as is under `waterY`, and shared between the four bins around it. A body well under the surface is felt
-  // less.
+  // the body (`rotate(x, y, z, wx, wy, wz)` turns a model offset, already scaled, into a world offset) takes it.
   template <class Rotate>
   void BodyBins(
     const HullFoot& foot,
@@ -113,9 +111,7 @@ namespace moho::water
     }
 
     // True when `id` was updated before and `pose` is exactly the pose of that update: its bins are what they were, so
-    // every delta an Update would find is zero and nothing is emitted; the body counts as seen this frame (EndFrame
-    // keeps it). False: the caller works the bins out, calls Update and then Remember. The still bodies of a map (trees
-    // in a river, buildings on a shore) cost a lookup a frame instead of their columns, a sort and a merge.
+    // every delta an Update would find is zero and nothing is emitted.
     bool Hold(
       const void* const id,
       const BodyPose& pose
@@ -133,7 +129,6 @@ namespace moho::water
 
     // True when `id` was not seen last frame, or with another shape (it came into view, or changed its level of
     // detail): nothing to emit, so only its pose is remembered and its bins are worked out when it moves (EarlierPose).
-    // A zoom brings hundreds of bodies into one frame, and most of them never move.
     bool SeeFirst(
       const void* const id,
       const BodyPose& pose
@@ -173,9 +168,7 @@ namespace moho::water
       }
     }
 
-    // `now` is the volume of the body in the bins it touches now (any order, bins may repeat). `emit(x, z, delta)` is
-    // called for every bin whose volume changed since the last frame this body was seen: the world position of the
-    // middle of the bin and the change of volume. `first` forgets the bins of before (nothing is emitted).
+    // `now` is the volume of the body in the bins it touches now (any order, bins may repeat).
     template <class Emit>
     void Update(
       const void* const id,

@@ -4,11 +4,12 @@
 
 #include "../PlatformDefines.h"
 
-// Engine addition (Android port): the calling thread's return addresses, for the crash
-// diagnostics and moho::PLAT_GetCallStack on POSIX. Linux and macOS take backtrace(3) and
-// backtrace_symbols_fd(3) from their C library; bionic declares them only from Android 13
-// (API level 33), so Android walks the stack with the unwinder's _Unwind_Backtrace
-// (platform/posix/Backtrace.cpp), which every C++ runtime with exceptions has.
+// Added in our engine implementation (Android port): the calling thread's return
+// addresses, for the crash diagnostics and moho::PLAT_GetCallStack on POSIX. Linux and
+// macOS take backtrace(3) and backtrace_symbols_fd(3) from their C library; bionic
+// declares them only from Android 13 (API level 33), so Android walks the stack with the
+// unwinder's _Unwind_Backtrace (platform/posix/Backtrace.cpp), which every C++ runtime
+// with exceptions has.
 
 #if SCFA_PLATFORM_POSIX
 

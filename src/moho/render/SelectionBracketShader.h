@@ -22,7 +22,7 @@
 // culling, and the technique's begin depth state (LESS_EQUAL with writes, no
 // stencil), since its pass sets none.
 //
-// Bindings follow gpg/gal/GpuDriven.h (b0, t0..t1, t4, s0), so DXC builds the
+// Bindings follow scfa/gal/GpuDriven.h (b0, t0..t1, t4, s0), so DXC builds the
 // same source for D3D12 (DXIL) and Vulkan (SPIR-V).
 
 #include <cstdint>

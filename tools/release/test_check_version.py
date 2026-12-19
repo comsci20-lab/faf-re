@@ -101,6 +101,14 @@ class Packages(unittest.TestCase):
         self.assertEqual(failures, [])
         self.assertEqual(len(good), 3)
 
+    def test_the_android_app_is_read(self):
+        apk = self.zip("android.apk", {"lib/arm64-v8a/libscfa_client.so": program(TAG),
+                                       "lib/arm64-v8a/libdxcompiler.so": b"x", "classes.dex": b"x"})
+        self.assertEqual(check_version.check([apk], TAG), ([], ["android.apk: lib/arm64-v8a/libscfa_client.so reports " + TAG]))
+        dirty = self.zip("dirty.apk", {"lib/arm64-v8a/libscfa_client.so": program(TAG + "-51b37d2-dirty")})
+        self.assertTrue(check_version.check([dirty], TAG)[0])
+        self.assertTrue(check_version.check([self.zip("empty.apk", {"classes.dex": b"x"})], TAG)[0])
+
     def test_one_dirty_package_fails_the_release(self):
         paths = [self.zip("x64.zip", {"main_x64.exe": program(TAG)}),
                  self.tar("linux.tar.gz", {"./ForgedAlliance": program(TAG + "-51b37d2-dirty")})]

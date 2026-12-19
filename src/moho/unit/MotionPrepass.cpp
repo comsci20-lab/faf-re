@@ -6,7 +6,7 @@
 #include <deque>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/sim/Sim.h"
@@ -39,9 +39,9 @@ namespace moho
     struct SSlot
     {
       const CUnitMotion* mMotion = nullptr;
-      Wm3::Box3f mBox{};
+      moho::math::Box3f mBox{};
       EEntityType mFlags = ENTITYTYPE_Unit;
-      gpg::core::FastVectorN<CollisionResult, 10> mHits;
+      scfa::core::FastVectorN<CollisionResult, 10> mHits;
     };
 
     std::deque<SSlot> sSlots;            // slot i: the unit of sPrepare[i]
@@ -74,7 +74,7 @@ namespace moho
         return;
       }
       // CUnitMotion::MotionTick's gate in front of ProcessSurfaceCollisionFromLastMove.
-      if (!(Wm3::Vector3f::LengthSq(motion->mVelocity) > 0.000001f || motion->mProcessSurfaceCollision)) {
+      if (!(moho::math::Vector3f::LengthSq(motion->mVelocity) > 0.000001f || motion->mProcessSurfaceCollision)) {
         return;
       }
       if (!motion->SurfaceCollisionQuery(slot.mBox, slot.mFlags)) {
@@ -86,8 +86,8 @@ namespace moho
     }
 
     [[nodiscard]] bool SameHits(
-      const gpg::core::FastVectorN<CollisionResult, 10>& a,
-      const gpg::core::FastVectorN<CollisionResult, 10>& b
+      const scfa::core::FastVectorN<CollisionResult, 10>& a,
+      const scfa::core::FastVectorN<CollisionResult, 10>& b
     ) noexcept
     {
       const std::size_t count = static_cast<std::size_t>(a.end() - a.begin());
@@ -128,7 +128,7 @@ namespace moho
     });
     sCount = count;
     if (sim.mCurTick % 5000u == 0u && sTaken + sStale + sMissed != 0u) {
-      gpg::Logf(
+      scfa::Logf(
         "sim_MotionPrepass: %llu gathers taken, %llu out of date, %llu not prepared, %llu mismatched",
         static_cast<unsigned long long>(sTaken),
         static_cast<unsigned long long>(sStale),
@@ -155,8 +155,8 @@ namespace moho
   bool MOTION_TakeSurfaceHits(
     const CUnitMotion& motion,
     const EEntityType flags,
-    const Wm3::Box3f& box,
-    gpg::core::FastVectorN<CollisionResult, 10>& out
+    const moho::math::Box3f& box,
+    scfa::core::FastVectorN<CollisionResult, 10>& out
   )
   {
     if (sCount == 0u) {
@@ -183,7 +183,7 @@ namespace moho
       sGrid->CollectEntitiesInBox(out, flags, box);
       if (!SameHits(out, slot.mHits)) {
         ++sMismatch;
-        gpg::Logf(
+        scfa::Logf(
           "MOTIONPREP mismatch tick %u unit %d: %d prepared, %d now",
           sTick,
           motion.mUnit->GetEntityId(),
@@ -215,8 +215,8 @@ namespace moho
   bool MOTION_TakeSurfaceHits(
     const CUnitMotion&,
     const EEntityType,
-    const Wm3::Box3f&,
-    gpg::core::FastVectorN<CollisionResult, 10>&
+    const moho::math::Box3f&,
+    scfa::core::FastVectorN<CollisionResult, 10>&
   )
   {
     return false;

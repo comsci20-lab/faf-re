@@ -28,9 +28,9 @@
 #include <unordered_map>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/audio/CSimSoundManager.h"
 #include "moho/audio/CSndParams.h"
@@ -91,8 +91,8 @@
 #include "moho/sim/STIMap.h"
 #include "moho/unit/core/Unit.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/console/CConCommand.h"
 
 namespace moho
@@ -117,12 +117,10 @@ namespace
   }
 
   /**
-   * The `Sound{}` userdata holds a `CSndParams*`, so what the reflection
-   * upcast yields is the *slot*, not the object - `func_GetCObj_CSndParams`
-   * (0x004E4B40) is typed `CSndParams**` for exactly that reason, and every
-   * ground-truth caller dereferences it (`v8 = *CObj_CSndParams` in
-   * cfunc_EntityPlaySoundL 0x0068CCB0, cfunc_EntitySetAmbientSoundL
-   * 0x0068CE40, cfunc_UnitWeaponPlaySoundL 0x006D7C50).
+   * The `Sound{}` userdata holds a `CSndParams*`, so what the reflection upcast
+   * yields is the *slot*, not the object - `func_GetCObj_CSndParams` is typed
+   * `CSndParams**` for exactly that reason, and every ground-truth caller
+   * dereferences it.
    *
    * A local resolver here used to upcast to the *object* type and hand back
    * `upcast.mObj` undereferenced, so callers received the address of the
@@ -131,23 +129,20 @@ namespace
    */
 
   /**
-   * Address: 0x0067F100 (FUN_0067F100, func_CastRPropBlueprint)
-   *
-   * What it does:
    * Upcasts one reflected object reference to `RPropBlueprint` and returns
    * the typed pointer when compatible.
    */
   [[maybe_unused]] [[nodiscard]] moho::RPropBlueprint* func_CastRPropBlueprint(
-    const gpg::RRef& source
+    const scfa::RRef& source
   )
   {
-    gpg::RType* type = moho::RPropBlueprint::sType;
+    scfa::RType* type = moho::RPropBlueprint::sType;
     if (!type) {
-      type = gpg::LookupRType(typeid(moho::RPropBlueprint));
+      type = scfa::LookupRType(typeid(moho::RPropBlueprint));
       moho::RPropBlueprint::sType = type;
     }
 
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, type);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, type);
     return static_cast<moho::RPropBlueprint*>(upcast.mObj);
   }
 } // namespace
@@ -164,9 +159,10 @@ namespace moho
 
 namespace moho
 {
-  Wm3::Vector3f* CopyEntityDrawScaleToVector(Wm3::Vector3f* const outScale, const Entity* const entity) noexcept;
+  moho::math::Vector3f*
+  CopyEntityDrawScaleToVector(moho::math::Vector3f* const outScale, const Entity* const entity) noexcept;
   TDatListItem<Entity, EntityDirtyList>*
-  SetEntityDrawScaleAndRelinkCoordNode(Entity* const entity, const Wm3::Vector3f* const drawScale) noexcept;
+  SetEntityDrawScaleAndRelinkCoordNode(Entity* const entity, const moho::math::Vector3f* const drawScale) noexcept;
   CScrLuaInitForm* func__c_CreateEntity_LuaFuncDef();
   CScrLuaInitForm* func_EntityFallDown_LuaFuncDef();
   CScrLuaInitForm* func_EntitySinkAway_LuaFuncDef();

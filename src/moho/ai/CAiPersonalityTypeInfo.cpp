@@ -8,15 +8,12 @@
 
 #include "moho/ai/CAiPersonality.h"
 #include "moho/script/CScriptObject.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00BF76B0 (FUN_00BF76B0, atexit destructor of the CAiPersonalityTypeInfo object)
-   */
   [[nodiscard]] CAiPersonalityTypeInfo* AcquireCAiPersonalityTypeInfo()
   {
     static CAiPersonalityTypeInfo sInstance;
@@ -24,61 +21,43 @@ namespace
   }
 
   /**
-   * Address: 0x005B6810 (FUN_005B6810, preregister_CAiPersonalityTypeInfo)
-   *
-   * What it does:
    * Constructs static CAiPersonality RTTI storage and preregisters it.
    */
-  [[nodiscard]] gpg::RType* preregister_CAiPersonalityTypeInfo()
+  [[nodiscard]] scfa::RType* preregister_CAiPersonalityTypeInfo()
   {
     CAiPersonalityTypeInfo* const typeInfo = AcquireCAiPersonalityTypeInfo();
-    gpg::PreRegisterRType(typeid(CAiPersonality), typeInfo);
+    scfa::PreRegisterRType(typeid(CAiPersonality), typeInfo);
     return typeInfo;
   }
 
   /**
-   * Address: 0x005B9520 (FUN_005B9520)
-   *
-   * What it does:
    * Registers `CScriptObject` as one reflected base lane for
-   * `CAiPersonality` at offset `+0x00`.
+   * `CAiPersonality`.
    */
   void AddCScriptObjectBaseToCAiPersonalityType(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<CScriptObject>(typeInfo);
+    scfa::AddReflectedBase<CScriptObject>(typeInfo);
   }
 } // namespace
 
-/**
- * Address: 0x005B68A0 (FUN_005B68A0, scalar deleting thunk)
- */
 CAiPersonalityTypeInfo::~CAiPersonalityTypeInfo() = default;
 
-/**
- * Address: 0x005B6890 (FUN_005B6890, ?GetName@CAiPersonalityTypeInfo@Moho@@UBEPBDXZ)
- */
 const char* CAiPersonalityTypeInfo::GetName() const
 {
   return "CAiPersonality";
 }
 
-/**
- * Address: 0x005B6870 (FUN_005B6870, ?Init@CAiPersonalityTypeInfo@Moho@@UAEXXZ)
- */
 void CAiPersonalityTypeInfo::Init()
 {
   size_ = sizeof(CAiPersonality);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddCScriptObjectBaseToCAiPersonalityType(this);
   Finish();
 }
 
 /**
- * Address: 0x00BCD600 (FUN_00BCD600, register_CAiPersonalityTypeInfo)
- *
- * What it does:
  * Constructs/preregisters static CAiPersonality RTTI storage.
  */
 void moho::register_CAiPersonalityTypeInfo()
@@ -100,13 +79,13 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CAiPersonalityTypeInfo_7b34c0,
   moho::register_CAiPersonalityTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   AcquireCAiPersonalityTypeInfo_7b34c0,
   AcquireCAiPersonalityTypeInfo
 )

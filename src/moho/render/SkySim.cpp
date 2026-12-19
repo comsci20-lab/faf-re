@@ -7,11 +7,11 @@
 #include <cstdint>
 #include <cstring>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/HdrRenderer.h"
@@ -132,7 +132,7 @@ namespace moho
     constexpr float kSunRadius = 0.0175f;
   } // namespace
 
-  // Defined in moho/app/WxRuntimeTypes.cpp (0x007FA170).
+  // Defined in moho/app/WxRuntimeTypes.cpp.
   [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
 
   SkySim& SkySim::Get()
@@ -143,20 +143,20 @@ namespace moho
 
   bool SkySim::IsSupported()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
     if (device != mDevice) {
       *this = SkySim();
       mDevice = device;
-      gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+      scfa::gal::DeviceContext* const context = device->GetDeviceContext();
       const bool modern = context != nullptr &&
-        (context->mDeviceType == gpg::gal::DeviceApi::Direct3D12 ||
-         context->mDeviceType == gpg::gal::DeviceApi::Vulkan);
-      constexpr std::uint32_t kNeeded = gpg::gal::kGpuFeatureVertexPulling | gpg::gal::kGpuFeatureCompute;
+        (context->mDeviceType == scfa::gal::DeviceApi::Direct3D12 ||
+         context->mDeviceType == scfa::gal::DeviceApi::Vulkan);
+      constexpr std::uint32_t kNeeded = scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute;
       if (modern && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
-        gpg::gal::GpuProgramDesc compute{};
+        scfa::gal::GpuProgramDesc compute{};
         compute.name = "SkySimTransmittance";
         compute.source = kSkySimShaderSource;
         compute.sourceBytes = sizeof(kSkySimShaderSource) - 1U;
@@ -172,13 +172,13 @@ namespace moho
         compute.computeEntry = "NoiseCS";
         mNoiseProgram = device->CreateGpuProgram(compute);
 
-        gpg::gal::GpuProgramDesc draw{};
+        scfa::gal::GpuProgramDesc draw{};
         draw.name = "SkySim";
         draw.source = kSkySimShaderSource;
         draw.sourceBytes = sizeof(kSkySimShaderSource) - 1U;
         draw.vertexEntry = "SkyVS";
         draw.pixelEntry = "SkyPS";
-        draw.blend = gpg::gal::GpuBlend::Opaque;
+        draw.blend = scfa::gal::GpuBlend::Opaque;
         draw.colorWriteMask = 0x0FU; // alpha is the glow amount: the sun's disc glows, the sky is 0 as the clear
         draw.depthTest = false;
         draw.depthWrite = false;
@@ -186,7 +186,7 @@ namespace moho
         mSkyProgram = device->CreateGpuProgram(draw);
         draw.name = "SkySimClouds";
         draw.pixelEntry = "CloudsPS";
-        draw.blend = gpg::gal::GpuBlend::AlphaBlend;
+        draw.blend = scfa::gal::GpuBlend::AlphaBlend;
         draw.colorWriteMask = 0x07U; // the glow under a cloud stays: the bloom of a sun behind thin cloud
         mCloudsProgram = device->CreateGpuProgram(draw);
         draw.name = "SkySimCloudsUp";
@@ -197,7 +197,7 @@ namespace moho
         mShadowProgram = device->CreateGpuProgram(compute);
         draw.name = "SkySimCloudShadowBlend";
         draw.pixelEntry = "CloudShadowPS";
-        draw.blend = gpg::gal::GpuBlend::AlphaBlend;
+        draw.blend = scfa::gal::GpuBlend::AlphaBlend;
         draw.colorWriteMask = 0x07U;
         mShadowBlendProgram = device->CreateGpuProgram(draw);
         compute.name = "SkySimCloudsHalf";
@@ -205,7 +205,7 @@ namespace moho
         mCloudsHalfProgram = device->CreateGpuProgram(compute);
 
         const auto table = [&](const char* name, const std::uint32_t elements) {
-          gpg::gal::GpuBufferDesc desc{};
+          scfa::gal::GpuBufferDesc desc{};
           desc.name = name;
           desc.stride = 4U * sizeof(float);
           desc.capacity = elements;
@@ -221,7 +221,7 @@ namespace moho
         mSkyProgram != nullptr && mNoiseProgram != nullptr && mCloudsProgram != nullptr && mTransmittance != nullptr &&
         mMultiScatter != nullptr && mSkyView != nullptr && mNoise != nullptr;
       if (mSupported) {
-        gpg::Logf("SkySim: computed sky available on this renderer (ren_SkySim %d)", ren_SkySim);
+        scfa::Logf("SkySim: computed sky available on this renderer (ren_SkySim %d)", ren_SkySim);
       }
     }
     return mSupported;
@@ -244,11 +244,11 @@ namespace moho
     if (terrain == nullptr) {
       return false;
     }
-    Wm3::Vector3f sunVector = terrain->GetSunDirection();
+    moho::math::Vector3f sunVector = terrain->GetSunDirection();
     sunVector.Normalize();
     const float sun[3] = {sunVector.X(), sunVector.Y(), sunVector.Z()};
 
-    const gpg::gal::RenderProfileScope profile("SkySim"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
+    const scfa::gal::RenderProfileScope profile("SkySim"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
     SkySimConstants constants{};
     constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
     constants.viewRect[0] = static_cast<float>(x);
@@ -280,14 +280,14 @@ namespace moho
     constants.world[1] = camera.inverseView.r[3].z * kKilometresPerUnit;
     constants.world[2] = camera.inverseView.r[3].y;
     constants.world[3] = std::clamp(ren_CloudShadows, 0.0f, 1.0f);
-    const Wm3::Vector3f sunColor = terrain->GetSunColor();
+    const moho::math::Vector3f sunColor = terrain->GetSunColor();
     const float brightest = std::max({sunColor.X(), sunColor.Y(), sunColor.Z(), 1.0e-4f});
     constants.sunTint[0] = std::max(sunColor.X(), 0.0f) / brightest;
     constants.sunTint[1] = std::max(sunColor.Y(), 0.0f) / brightest;
     constants.sunTint[2] = std::max(sunColor.Z(), 0.0f) / brightest;
 
     if (!mTablesBuilt) {
-      gpg::gal::GpuDispatch transmittance{};
+      scfa::gal::GpuDispatch transmittance{};
       transmittance.program = mTransmittanceProgram.get();
       transmittance.bindings.constants = &constants;
       transmittance.bindings.constantBytes = sizeof(constants);
@@ -296,7 +296,7 @@ namespace moho
       transmittance.groupsY = (kTransmittanceHeight + 7U) / 8U;
       mDevice->DispatchGpuProgram(transmittance);
 
-      gpg::gal::GpuDispatch multiScatter{};
+      scfa::gal::GpuDispatch multiScatter{};
       multiScatter.program = mMultiScatterProgram.get();
       multiScatter.bindings.constants = &constants;
       multiScatter.bindings.constantBytes = sizeof(constants);
@@ -306,7 +306,7 @@ namespace moho
       multiScatter.groupsY = (kMultiScatterHeight + 7U) / 8U;
       mDevice->DispatchGpuProgram(multiScatter);
 
-      gpg::gal::GpuDispatch noise{};
+      scfa::gal::GpuDispatch noise{};
       noise.program = mNoiseProgram.get();
       noise.bindings.constants = &constants;
       noise.bindings.constantBytes = sizeof(constants);
@@ -316,10 +316,10 @@ namespace moho
       noise.groupsZ = kNoiseSize / 4U;
       mDevice->DispatchGpuProgram(noise);
       mTablesBuilt = true;
-      gpg::Logf("SkySim: transmittance, multiple-scattering and cloud noise tables built (ren_SkySim)");
+      scfa::Logf("SkySim: transmittance, multiple-scattering and cloud noise tables built (ren_SkySim)");
     }
     if (sun[0] != mSkyViewSun[0] || sun[1] != mSkyViewSun[1] || sun[2] != mSkyViewSun[2]) {
-      gpg::gal::GpuDispatch skyView{};
+      scfa::gal::GpuDispatch skyView{};
       skyView.program = mSkyViewProgram.get();
       skyView.bindings.constants = &constants;
       skyView.bindings.constantBytes = sizeof(constants);
@@ -330,7 +330,7 @@ namespace moho
       skyView.groupsY = (kSkyViewHeight + 7U) / 8U;
       mDevice->DispatchGpuProgram(skyView);
       std::copy(sun, sun + 3, mSkyViewSun);
-      gpg::Logf(
+      scfa::Logf(
         "SkySim: sky-view table built for the sun at (%.3f, %.3f, %.3f); map sky (%.3f, %.3f, %.3f), horizon (%.3f, "
         "%.3f, %.3f) (ren_SkySim)",
         sun[0],
@@ -348,7 +348,7 @@ namespace moho
     const auto* const bytes = reinterpret_cast<const std::uint8_t*>(&constants);
     mLastConstants.assign(bytes, bytes + sizeof(constants));
 
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mSkyProgram.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
@@ -382,7 +382,7 @@ namespace moho
     }
     const std::uint32_t needed = halfWidth * halfHeight;
     if (mShadowTerms == nullptr || needed > mShadowTermsCapacity) {
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = "SkySimCloudShadows";
       desc.stride = 4U * sizeof(float);
       desc.capacity = needed;
@@ -393,8 +393,8 @@ namespace moho
         return;
       }
     }
-    const gpg::gal::RenderProfileScope profile("SkySimCloudShadows"); // FAF instrumentation
-    gpg::gal::GpuDispatch dispatch{};
+    const scfa::gal::RenderProfileScope profile("SkySimCloudShadows"); // FAF instrumentation
+    scfa::gal::GpuDispatch dispatch{};
     dispatch.program = mShadowProgram.get();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
@@ -405,7 +405,7 @@ namespace moho
     dispatch.groupsY = (halfHeight + 7U) / 8U;
     mDevice->DispatchGpuProgram(dispatch);
 
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mShadowBlendProgram.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
@@ -420,7 +420,7 @@ namespace moho
     if (ren_Clouds == 0 || !mSupported || mLastConstants.size() != sizeof(SkySimConstants)) {
       return false;
     }
-    const gpg::gal::RenderProfileScope profile("SkySimClouds"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
+    const scfa::gal::RenderProfileScope profile("SkySimClouds"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
     SkySimConstants constants{};
     std::memcpy(static_cast<void*>(&constants), mLastConstants.data(), sizeof(constants));
     const auto halfWidth = static_cast<std::uint32_t>(std::ceil(constants.viewRect[2] * 0.5f));
@@ -431,7 +431,7 @@ namespace moho
     ) {
       const std::uint32_t needed = halfWidth * halfHeight;
       if (mCloudTerms == nullptr || needed > mCloudTermsCapacity) {
-        gpg::gal::GpuBufferDesc desc{};
+        scfa::gal::GpuBufferDesc desc{};
         desc.name = "SkySimCloudTerms";
         desc.stride = 4U * sizeof(float);
         desc.capacity = needed;
@@ -440,7 +440,7 @@ namespace moho
         mCloudTermsCapacity = mCloudTerms != nullptr ? needed : 0U;
       }
       if (mCloudTerms != nullptr) {
-        gpg::gal::GpuDispatch march{};
+        scfa::gal::GpuDispatch march{};
         march.program = mCloudsHalfProgram.get();
         march.bindings.constants = mLastConstants.data();
         march.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
@@ -452,7 +452,7 @@ namespace moho
         march.groupsY = (halfHeight + 7U) / 8U;
         mDevice->DispatchGpuProgram(march);
 
-        gpg::gal::GpuDrawCall up{};
+        scfa::gal::GpuDrawCall up{};
         up.program = mCloudsUpProgram.get();
         up.bindings.constants = mLastConstants.data();
         up.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
@@ -465,7 +465,7 @@ namespace moho
         return true;
       }
     }
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mCloudsProgram.get();
     draw.bindings.constants = mLastConstants.data();
     draw.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());

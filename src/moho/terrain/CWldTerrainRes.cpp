@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11): CWldTerrainRes, the terrain
-// resource the client loads, draws and edits (sky, lighting, strata, water, normal maps,
-// decals), and the map preview's save, moved unchanged out of moho/sim/CWldMap.cpp. The
-// simulation keeps CWldMap, its props and preview, and IWldTerrainRes; without a client
-// it loads maps into moho/sim/WldTerrainResHeadless.cpp's resource.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11):
+// CWldTerrainRes, the terrain resource the client loads, draws and edits (sky, lighting,
+// strata, water, normal maps, decals), and the map preview's save, moved unchanged out
+// of moho/sim/CWldMap.cpp. The simulation keeps CWldMap, its props and preview, and
+// IWldTerrainRes; without a client it loads maps into
+// moho/sim/WldTerrainResHeadless.cpp's resource.
 #include "moho/terrain/CWldTerrainRes.h"
 #include "platform/EnvNames.h"
 #include "legacy/math/X87Math.h"
@@ -27,16 +28,16 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/containers/BitArray2D.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
-#include "gpg/core/streams/Stream.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/Error.hpp"
-#include "gpg/gal/DeviceContext.hpp"
+#include "scfa/core/containers/BitArray2D.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
+#include "scfa/core/streams/Stream.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/Error.hpp"
+#include "scfa/gal/DeviceContext.hpp"
 #include "lua/LuaObject.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Map.h"
 #include "legacy/containers/Tree.h"
 #include "legacy/containers/Vector.h"
@@ -72,24 +73,21 @@
 #include "moho/terrain/water/WaveSystem.h"
 #include "platform/X87Precision.h"
 
-// Engine addition: helpers shared with the file these functions came from.
+// Added in our engine implementation: helpers shared with the file these
+// functions came from.
 namespace
 {
-  /**
-   * `.scmap` container header, written at 0x008911D2/0x008911DA by
-   * `CWldMap::MapSave` and validated at 0x00890E81 by `CWldMap::MapLoad`.
-   */
   [[maybe_unused]] constexpr std::uint32_t kWorldMapFileMagic = 0x1A70614DU; // 'Map' + 0x1A
   [[maybe_unused]] constexpr std::uint32_t kWorldMapFileVersion = 2U;
   /**
-   * The two header lanes are staged adjacently on the stack at 0x008911D2 and
-   * flushed by a single 8-byte `BinaryWriter::Write` (0x008915F0), so they are
-   * modelled as one record rather than two separate scalar writes.
+   * The two header lanes are staged adjacently on the stack and flushed by a
+   * single 8-byte `BinaryWriter::Write`, so they are modelled as one record
+   * rather than two separate scalar writes.
    */
   struct SWorldMapFileHeader
   {
-    std::uint32_t mMagic;   // +0x00
-    std::uint32_t mVersion; // +0x04
+    std::uint32_t mMagic;
+    std::uint32_t mVersion;
   };
 
   [[nodiscard]] std::int32_t ClampWaterMapSampleCoordinate(
@@ -122,7 +120,7 @@ namespace
   }
   [[nodiscard]] bool IntelRectVisibleOrGridMissing(
     const moho::CIntelGrid* const grid,
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   )
   {
     return grid == nullptr || grid->IsVisible(rect, false);
@@ -141,26 +139,17 @@ namespace
     return static_cast<float>(field.data[index]) * kHeightWordScale;
   }
   /**
-   * Address family: inlined four times inside `CWldTerrainRes::Save`
-   * (0x008A3A79 normal-map planes, 0x008A3B55 stratum mask 0, 0x008A3C67
-   * stratum mask 1, 0x008A3DA0 water map).
-   *
-   * What it does:
-   * Re-encodes one retained texture sheet through
-   * `CD3DDevice::CreateDynamicTextureSheetFromSource` in archive mode and
-   * streams the resulting sheet with `ID3DTextureSheet::SaveToArchive`, which
-   * writes a byte-count header followed by the encoded texture bytes.
+   * Re-encodes one retained texture sheet through `CD3DDevice::CreateDynamicTextureSheetFromSource` in archive mode and
+   * streams the resulting sheet with `ID3DTextureSheet::SaveToArchive`.
    */
   void SaveTerrainSheetToArchive(
-    gpg::BinaryWriter& writer,
+    scfa::BinaryWriter& writer,
     const std::shared_ptr<moho::ID3DTextureSheet>& sourceSheet,
     const int formatToken
   )
   {
     moho::CD3DDevice* const device = moho::D3D_GetDevice();
 
-    // The binary copies the source handle into the by-value parameter (an interlocked add on its control block) and
-    // the callee releases it again.
     std::shared_ptr<moho::CD3DDynamicTextureSheet> archiveSheet;
     (void)device->CreateDynamicTextureSheetFromSource(archiveSheet, sourceSheet, formatToken, true);
 
@@ -181,13 +170,8 @@ namespace
     mask = sheet;
   }
   /**
-   * Adopt a device-resources texture-sheet handle into the water-map slot.
-   *
-   * The binary (FUN_008A1700, water-map block) copies the returned handle's
-   * `(sheet, count.pi_)` pair straight into `mWaterMapTexture`, reinterpreting
-   * the `RD3DTextureResource*` payload as the same `CD3DDynamicTextureSheet`
-   * object (they are the one DDS sheet, only modelled under two names). This
-   * helper makes that same shared copy, cast through the common `ID3DTextureSheet` base.
+   * Adopt a device-resources texture-sheet handle into the water-map slot. This helper makes that same shared copy,
+   * cast through the common `ID3DTextureSheet` base.
    */
   void AdoptWaterMapSheetFromResource(
     std::shared_ptr<moho::CD3DDynamicTextureSheet>& waterMap,
@@ -211,8 +195,7 @@ namespace
   }
   /**
    * `StratumMaterial` declares the two stratum masks as `ID3DTextureSheet`s, and this file drives them as dynamic
-   * texture sheets, the same handoff `AdoptWaterMapSheetFromResource` performs for the water map. These keep that
-   * cast in one place.
+   * texture sheets, the same handoff `AdoptWaterMapSheetFromResource` performs for the water map.
    */
   [[nodiscard]] moho::CD3DDynamicTextureSheet* AsDynamicSheet(
     const std::shared_ptr<moho::ID3DTextureSheet>& mask
@@ -231,7 +214,7 @@ namespace
     width = 0;
     height = 0;
     if (loaded != nullptr) {
-      Wm3::Vector3f dimensions{};
+      moho::math::Vector3f dimensions{};
       (void)loaded->GetDimensions(&dimensions);
       width = static_cast<std::int32_t>(dimensions.x);
       height = static_cast<std::int32_t>(dimensions.y);
@@ -239,10 +222,7 @@ namespace
   }
 
   // Debug only (SCFA_STRATUM_MASK_TEST): writes a fine pattern into a stratum mask sheet, standing in for a mapper's
-  // high-resolution mask. The map is cut into 64-texel tiles; each tile is one of four patterns, so there are hard
-  // edges between them and detail down to a single texel: vertical one-texel stripes (blue channel), horizontal
-  // one-texel stripes (green), a four-texel checker (red), a one-texel diagonal hatch (blue). `variant` 1 (the second
-  // mask) shifts the tiles by one.
+  // high-resolution mask.
   void FillStratumMaskTestPattern(
     moho::CD3DDynamicTextureSheet* const sheet,
     const int variant
@@ -257,7 +237,7 @@ namespace
     std::uint32_t pitchBytes = 0;
     void* mappedBits = nullptr;
     if (!sheet->Lock(&pitchBytes, &mappedBits) || mappedBits == nullptr) {
-      gpg::Logf("Terrain: the stratum mask test pattern cannot be written (the sheet is not lockable)");
+      scfa::Logf("Terrain: the stratum mask test pattern cannot be written (the sheet is not lockable)");
       return;
     }
     for (std::int32_t y = 0; y < height; ++y) {
@@ -287,16 +267,13 @@ namespace
       }
     }
     (void)sheet->Unlock();
-    gpg::Logf("Terrain: stratum mask test pattern written into a %dx%d mask", width, height);
+    scfa::Logf("Terrain: stratum mask test pattern written into a %dx%d mask", width, height);
   }
   /**
-   * Address: 0x0089E790 (FUN_0089E790)
-   *
-   * What it does:
    * Builds one terrain tier AABB directly from heightfield min/max words and
    * per-tier world-space step sizes.
    */
-  [[nodiscard]] Wm3::AxisAlignedBox3f BuildTerrainTierBoundsFromHeightfield(
+  [[nodiscard]] moho::math::AxisAlignedBox3f BuildTerrainTierBoundsFromHeightfield(
     const moho::CHeightField& field,
     const std::int32_t tier,
     const std::int32_t tierX,
@@ -319,7 +296,7 @@ namespace
     const float stepX = static_cast<float>(stepXWord);
     const double stepZ = static_cast<double>(stepZWord);
 
-    Wm3::AxisAlignedBox3f out{};
+    moho::math::AxisAlignedBox3f out{};
     out.Min.x = static_cast<float>(tierX) * stepX;
     out.Max.x = static_cast<float>(tierX + 1) * stepX;
     out.Min.z = static_cast<float>(static_cast<double>(tierZ) * stepZ);
@@ -363,7 +340,7 @@ namespace
   )
   {
     auto throwTooLong = []() {
-      throw std::length_error("vector<bool> too long");
+      throw std::length_error("vector<bool> overlong");
     };
 
     auto allocateWords = [](const unsigned int wordCount) -> void* {
@@ -402,30 +379,31 @@ namespace
     return static_cast<std::int32_t>(std::floor(static_cast<float>(coordinate) * 0.5f));
   }
   /**
-   * Elevation lane written for all three water planes when the map has no water
-   * (0x008A3722 selects this constant over `STIMap::mWaterElevation*`).
+   * Elevation lane written for all three water planes when the map has no
+   * water.
    */
   constexpr float kNoWaterElevationSentinel = -10000.0f;
   constexpr float kTerrainHeightSampleScale = 0.0078125f; // 1/128
   constexpr int kTerrainMaskSheetFormat = 2;
   /**
    * `CD3DDevice::CreateDynamicTextureSheetFromSource` format tokens used by the
-   * terrain save path: 12 for the raw normal-map/water-map planes (0x008A3A87,
-   * 0x008A3DAC), 2 for the two stratum masks (0x008A3B5D, 0x008A3C6F).
+   * terrain save path: 12 for the raw normal-map/water-map planes, 2 for the
+   * two stratum masks.
    */
   constexpr int kTerrainRawSheetFormat = 12;
   /**
    * Header of the terrain payload that `CWldTerrainRes::Save` appends after the
-   * preview chunk (0x008A30D8 writes the version, 0x008A3176 the sample scale).
+   * preview chunk.
    */
   constexpr std::int32_t kTerrainSaveVersion = 60;
   /**
-   * Engine addition (water bodies, .plans/water-levels/PLAN.md): `RebuildWaterMapRect` for a map
-   * with bodies. Each texel takes the level and abyss of its own water (`WaterOfBlock`), so a
-   * lake gets its depth and shoreline as the sea does, and a dry body none. Only the texels
-   * `RebuildWaterMapRect` would write are written, with the same packing.
+   * Added in our engine implementation (water bodies, .plans/water-levels/PLAN.md):
+   * `RebuildWaterMapRect` for a map with bodies. Each texel takes the level and abyss of its own
+   * water (`WaterOfBlock`), so a lake gets its depth and shoreline as the sea does, and a dry
+   * body none. Only the texels `RebuildWaterMapRect` would write are written, with the same
+   * packing.
    */
-  // ---- Engine addition: the water map at a finer resolution, for rendering only ----
+  // ---- Added in our engine implementation: the water map at a finer resolution, for rendering only ----
   // The water map has a texel for every 2 x 2 cells, and its shore flag is "a corner of the four is land": a lake's
   // edge is a staircase of 2-unit steps, a texel out from the real shore. With `ren_WaterHiRes` texels a cell (0, the
   // default, keeps the map's own; the map editor turns it on) the renderers get a second water map whose every texel
@@ -443,7 +421,7 @@ namespace
     bool dirtyAll = true;
     /// Dirty cells, inclusive, apart: a stroke and its mirrored copies are far from each other, and one box around
     /// them would rebuild half the map. Past 16 the nearest two merge.
-    std::vector<gpg::Rect2i> dirty;
+    std::vector<scfa::Rect2i> dirty;
     /// When it was last refreshed: an edit's refreshes come at most every 100 ms (the hand-over to the GPU is the
     /// whole texture each time); the last change always lands.
     std::chrono::steady_clock::time_point refreshed{};
@@ -471,13 +449,13 @@ namespace
     WaterHiRes& st = found->second;
     // UpdateWaterMap() marks the whole map with x1 = z1 = 0x7FFFFFFF: kept in range, so a cell's margin can't wrap.
     constexpr std::int32_t kMost = 1 << 20;
-    gpg::Rect2i rect{};
+    scfa::Rect2i rect{};
     rect.x0 = std::clamp(x0, 0, kMost);
     rect.z0 = std::clamp(z0, 0, kMost);
     rect.x1 = std::clamp(x1, 0, kMost);
     rect.z1 = std::clamp(z1, 0, kMost);
     // One that overlaps (or touches) a kept rect grows it; else it is kept apart.
-    for (gpg::Rect2i& kept : st.dirty) {
+    for (scfa::Rect2i& kept : st.dirty) {
       if (rect.x0 <= kept.x1 + 1 && kept.x0 <= rect.x1 + 1 && rect.z0 <= kept.z1 + 1 && kept.z0 <= rect.z1 + 1) {
         kept.x0 = std::min(kept.x0, rect.x0);
         kept.z0 = std::min(kept.z0, rect.z0);
@@ -488,8 +466,8 @@ namespace
     }
     st.dirty.push_back(rect);
     if (st.dirty.size() > 16u) {
-      gpg::Rect2i& a = st.dirty[st.dirty.size() - 2];
-      const gpg::Rect2i& b = st.dirty.back();
+      scfa::Rect2i& a = st.dirty[st.dirty.size() - 2];
+      const scfa::Rect2i& b = st.dirty.back();
       a.x0 = std::min(a.x0, b.x0);
       a.z0 = std::min(a.z0, b.z0);
       a.x1 = std::max(a.x1, b.x1);
@@ -518,7 +496,7 @@ namespace
   WaterHiResTimes FillWaterHiRes(
     const moho::CWldTerrainRes& res,
     WaterHiRes& st,
-    const std::vector<gpg::Rect2i>& rects
+    const std::vector<scfa::Rect2i>& rects
   )
   {
     WaterHiResTimes times;
@@ -541,7 +519,7 @@ namespace
     }
     auto* const bits = static_cast<std::uint8_t*>(mappedBits);
     const float inv = 1.0f / static_cast<float>(k);
-    for (const gpg::Rect2i& rect : rects) {
+    for (const scfa::Rect2i& rect : rects) {
       const std::int32_t cx0 = std::max(0, rect.x0 - 1);
       const std::int32_t cz0 = std::max(0, rect.z0 - 1);
       const std::int32_t cx1 = std::min(cellsX - 1, rect.x1 + 1);
@@ -652,7 +630,7 @@ namespace
       st.dirtyAll = true;
     }
     if (st.dirtyAll) {
-      gpg::Rect2i all{};
+      scfa::Rect2i all{};
       all.x0 = 0;
       all.z0 = 0;
       all.x1 = cellsX - 1;
@@ -660,7 +638,7 @@ namespace
       const WaterHiResTimes times = FillWaterHiRes(res, st, {all});
       st.dirtyAll = false;
       st.dirty.clear();
-      gpg::Logf(
+      scfa::Logf(
         "Water map for rendering: %d x %d (%d texels a cell), built in %.0f ms and handed over in %.0f ms",
         cellsX * k,
         cellsZ * k,
@@ -674,12 +652,12 @@ namespace
       // An edit's refresh is a frame's work: one that takes long is worth knowing about.
       if (times.fillMs + times.uploadMs >= 4.0) {
         std::int64_t cells = 0;
-        for (const gpg::Rect2i& rect : st.dirty) {
+        for (const scfa::Rect2i& rect : st.dirty) {
           const std::int64_t w = std::min(rect.x1, cellsX - 1) - rect.x0 + 1;
           const std::int64_t h = std::min(rect.z1, cellsZ - 1) - rect.z0 + 1;
           cells += std::max<std::int64_t>(0, w) * std::max<std::int64_t>(0, h);
         }
-        gpg::Logf(
+        scfa::Logf(
           "Water map for rendering: %zu rects, %lld cells refreshed in %.1f ms and handed over in %.1f ms",
           st.dirty.size(),
           static_cast<long long>(cells),
@@ -694,7 +672,7 @@ namespace
 
   void RebuildWaterMapRectWithBodies(
     moho::CWldTerrainRes& terrainRes,
-    const gpg::Rect2i& updateRect
+    const scfa::Rect2i& updateRect
   )
   {
     const moho::STIMap& map = *terrainRes.mMap;
@@ -712,7 +690,7 @@ namespace
       terrainRes.mWaterFlatness == nullptr ||
       static_cast<std::size_t>(terrainRes.mEditWordBuffer.capacityEnd - terrainRes.mEditWordBuffer.begin) < texelCount
     ) {
-      gpg::Warnf("Water bodies: the water map has no pixel buffer to rebuild");
+      scfa::Warnf("Water bodies: the water map has no pixel buffer to rebuild");
       return;
     }
 
@@ -754,7 +732,7 @@ namespace
 
   void RebuildWaterMapRect(
     moho::CWldTerrainRes& terrainRes,
-    const gpg::Rect2i& updateRect
+    const scfa::Rect2i& updateRect
   )
   {
     // The finer water map (ren_WaterHiRes) follows, rebuilt there when a renderer next asks for it.
@@ -845,21 +823,7 @@ namespace
 
     terrainRes.UpdateTexture(terrainRes.mWaterMapTexture, terrainRes.mEditWordBuffer.begin);
   }
-  /**
-   * Address: 0x0089F350 (FUN_0089F350, sub_89F350)
-   *
-   * IDA signature:
-   * void __stdcall sub_89F350(Moho::StratumMaterial *strata);
-   *
-   * What it does:
-   * One-shot resolve of the terrain stratum shader's "composite" capability.
-   * The first time it runs for a stratum set (`mResolvedShaderUsage` still
-   * clear) it looks up the `terrain` effect and reads its `usage` string
-   * annotation for the configured shader name, defaulting to `undefined`. If
-   * the annotation is not exactly `composite` it warns, clears the composite
-   * flag that gets serialized into the map, and falls the shader name back to
-   * `TTerrain`. The resolved flag is then latched so later calls are no-ops.
-   */
+  /** One-shot resolve of the terrain stratum shader's "composite" capability. */
   void ResolveTerrainCompositeShaderUsage(
     moho::StratumMaterial& strata
   )
@@ -876,18 +840,15 @@ namespace
     const fa::string usageAnnotationName{"usage", 5U};
     const fa::string usage = terrainEffect->GetStringAnnotation(strata.mShaderName, usageAnnotationName, defaultUsage);
 
-    // 0x0089F401-0x0089F420: compare(0, size(), "composite", 9) != 0 -> the
-    // shader did not declare itself composite.
+    // compare(0, size(), "composite", 9) != 0 -> the shader did not declare
+    // itself composite.
     const bool notComposite = usage.compare(0U, usage.size(), "composite", 9U) != 0;
 
     if (notComposite) {
-      gpg::Warnf(
-        "terrain shader '%s' is not specified as 'composite,' defaulting to TTerrain", strata.mShaderName.c_str()
+      scfa::Warnf(
+        "terrain shader '%s' is not marked as 'composite,' falling back to TTerrain", strata.mShaderName.c_str()
       );
       strata.byte1 = 0;
-      // 0x0089F4BE re-runs basic_string(const char*, size_type) over the live
-      // member, which retidies to the SSO state without releasing the previous
-      // heap block before assigning - reproduced exactly.
       strata.mShaderName.tidy(false, 0U);
       (void)strata.mShaderName.assign("TTerrain", 8U);
     }
@@ -895,7 +856,7 @@ namespace
     strata.byte0 = 1;
   }
   void SaveStratumLayer(
-    gpg::BinaryWriter& writer,
+    scfa::BinaryWriter& writer,
     const moho::CStratumMaterial& layer
   )
   {
@@ -903,8 +864,8 @@ namespace
     writer.Write(layer.mSize);
   }
   [[nodiscard]] bool ShouldSyncDirtyRectInCameraBounds(
-    const gpg::Rect2i& dirtyRect,
-    const gpg::Rect2i& cameraRect
+    const scfa::Rect2i& dirtyRect,
+    const scfa::Rect2i& cameraRect
   ) noexcept
   {
     const bool fullyContained = dirtyRect.x0 >= cameraRect.x0 && dirtyRect.x1 <= cameraRect.x1 &&
@@ -921,48 +882,11 @@ namespace
     std::uint8_t mNormalZ[16]{};
   };
   /**
-   * Address: 0x008B1E80 (FUN_008B1E80, sub_8B1E80)
-   * Address: 0x008B19A0 (FUN_008B19A0, sub_8B19A0)
-   *
-   * What it does:
-   * The real binary splits this into two functions. `FUN_008B1E80(rect,
-   * focusArmy)` early-outs true when `focusArmy`'s vision-recon grid is
-   * missing or fog-of-war rendering is disabled, then converts `rect`
-   * into TWO grid-space rects (one divided by the vision grid's cell
-   * size, one by the water grid's) and calls `FUN_008B19A0` with both
-   * rects and two enable flags (checkVision=1, checkWater=1) always set.
-   * `FUN_008B19A0` first checks the focus army's OWN grids directly by
-   * offset -- `mVisionReconGrid`(+0x40) against the vision-space rect and
-   * `mWaterReconGrid`(+0x48) against the water-space rect (raw offsets
-   * `a1[16]`/`a1[18]`). It then iterates every ally (bitset membership
-   * test against `focusArmy`'s ally mask), checking that ally's vision
-   * grid against the vision-space rect and its water grid against the
-   * water-space rect, through `Moho::UserArmy::GetVisionReconGrid` and
-   * `GetWaterReconGrid`. Both halves use the same two lanes; there is no
-   * third grid in this function.
-   *
-   * The lane names here were once skewed by one slot -- a phantom "Fog"
-   * lane sat at +0x48 and pushed water, radar, sonar, omni, RCI and SCI
-   * each one slot up, leaving VCI unnamed. That skew is why an earlier
-   * pass "fixed" this ally loop from the +0x48 lane to the +0x50 one and
-   * moved it from right to wrong. The lanes are now named for the grids
-   * they actually hold; see `CopyReconGridsFromDatabase`.
-   *
-   * The recovered `TerrainRectVisibleForFocusArmy`/
-   * `IntelRectVisibleOrGridMissing` below is a faithful-BEHAVIOR
-   * simplification, not a byte-exact re-expression: it checks a single
-   * rect against both grids directly rather than converting to two
-   * separate grid-space rects first (the two source grids are assumed
-   * to share cell size in practice at every real call site), and always
-   * checks both grids rather than taking independent enable flags (this
-   * call site's only caller, `SyncTerrain` below, always wants both). It
-   * also adds a `focusArmy == nullptr` guard the binary does not have --
-   * kept as a defensive simplification since `FUN_008B1E80` dereferences
-   * `focusArmy` unconditionally and no evidence was found either way on
-   * whether `SyncTerrain`'s `GetFocusArmy()` can return null in practice.
+   * The real binary splits this into two functions. It then iterates every ally (bitset membership test against
+   * `focusArmy`'s ally mask).
    */
   [[nodiscard]] bool TerrainRectVisibleForFocusArmy(
-    const gpg::Rect2i& rect,
+    const scfa::Rect2i& rect,
     const moho::UserArmy* const focusArmy
   )
   {
@@ -1014,7 +938,7 @@ namespace
    * Reads one length-prefixed payload (u32 size, then that many bytes) from the map stream.
    */
   [[nodiscard]] std::vector<char> ReadSizedPayload(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     std::uint32_t payloadSize = 0;
@@ -1027,9 +951,9 @@ namespace
   }
 
   // Legacy skip-list: two discarded dwords + a finite skip countdown, each
-  // seeking one record forward (asm 0x8A2164 `sub;jnz` proves finite).
+  // seeking one record forward.
   void SkipLegacyRecordList(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     std::uint32_t discardedA = 0;
@@ -1041,7 +965,7 @@ namespace
     for (; skipCount > 0; --skipCount) {
       std::int32_t recordSize = 0;
       reader.ReadExact(recordSize);
-      reader.stream()->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginCurr, recordSize);
+      reader.stream()->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginCurr, recordSize);
     }
   }
 
@@ -1062,7 +986,7 @@ namespace
       for (std::int32_t sampleCol = 0; sampleCol < 4; ++sampleCol) {
         const float worldX = static_cast<float>(x + sampleCol) + 0.5f;
         const float worldZ = static_cast<float>(z + sampleRow) + 0.5f;
-        const Wm3::Vec3f normal = field.GetNormal(worldX, worldZ);
+        const moho::math::Vector3f normal = field.GetNormal(worldX, worldZ);
         const std::int32_t sampleIndex = rowOffset + sampleCol;
         block.mNormalX[sampleIndex] = EncodeNormalLaneByte(normal.x);
         block.mNormalZ[sampleIndex] = EncodeNormalLaneByte(normal.z);
@@ -1097,8 +1021,9 @@ namespace moho
 namespace moho
 {
   /**
-   * Engine addition: the map loader encodes the normal map, so that `Finalize` on the render
-   * thread only copies it. Encoding there held the loading screen still for 6.7 s on an 81 km map.
+   * Added in our engine implementation: the map loader encodes the normal map, so that `Finalize`
+   * on the render thread only copies it. Encoding there held the loading screen still for 6.7 s on
+   * an 81 km map.
    */
   bool ren_NormalMapOnLoader = true;
 
@@ -1133,7 +1058,7 @@ namespace moho
 
 namespace
 {
-  // Beside the terrain object, whose size is the binary's.
+  // Beside the terrain object.
   struct PrebuiltNormalMap
   {
     std::int32_t blocksWide = 0;
@@ -1180,9 +1105,8 @@ namespace
   }
 
   /**
-   * The whole map's normal blocks, encoded by the calling thread and a few helpers. Rows go to
-   * whichever thread is free; only the calling thread reports progress, as that is where an
-   * abort throws. Each block is `EncodeNormalBlock`'s, so the result is the one-thread result.
+   * The whole map's normal blocks, encoded by the calling thread and a few helpers. Rows go to whichever thread is
+   * free; only the calling thread reports progress, as that is where an abort throws.
    */
   [[nodiscard]] PrebuiltNormalMap EncodeNormalMapInParallel(
     const moho::CHeightField& field,
@@ -1255,7 +1179,7 @@ namespace
     PrebuiltNormalMap built = EncodeNormalMapInParallel(field, loadControl);
     const std::uint32_t threadCount = std::clamp(std::thread::hardware_concurrency() / 2u, 1u, 4u);
 
-    gpg::Logf(
+    scfa::Logf(
       "Terrain: normal map encoded on the loader in %.2f s, %u threads",
       std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
       threadCount
@@ -1271,9 +1195,6 @@ namespace moho
   extern float ren_SyncTerrainLOD;
 
   /**
-   * Address: 0x008A8310 (FUN_008A8310)
-   *
-   * What it does:
    * Appends one `{key,name}` environment-lookup pair into the destination
    * vector and returns the inserted slot.
    */
@@ -1287,20 +1208,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A0AD0 (FUN_008A0AD0, ??0CWldTerrainRes@Moho@@QAE@XZ)
-   * Mangled: ??0CWldTerrainRes@Moho@@QAE@XZ
-   *
-   * IDA signature:
-   * Moho::CWldTerrainRes *__thiscall Moho::CWldTerrainRes::CWldTerrainRes(Moho::CWldTerrainRes *this);
-   *
-   * What it does:
-   * Fills the terrain-resource object's scalar lighting/fog/hypsometric
-   * defaults and nulls its raw owning-pointer lanes.
-   *
-   * The members with constructors (Cartographic, SkyDome,
-   * CWaterShaderProperties, StratumMaterial, WaveSystem, the two strings, the
-   * texture handles, the env-lookup map and the debug dirty-rect list) build
-   * themselves, after `IWldTerrainRes()` has set the vtable and nulled `mMap`.
+   * Fills the terrain-resource object's scalar lighting/fog/hypsometric defaults and nulls its raw owning-pointer
+   * lanes.
    */
   CWldTerrainRes::CWldTerrainRes()
   {
@@ -1347,35 +1256,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A0D60 (FUN_008A0D60, ??1CWldTerrainRes@Moho@@UAE@XZ)
-   * Mangled: ??1CWldTerrainRes@Moho@@UAE@XZ
-   *
-   * IDA signature:
-   * void __thiscall Moho::CWldTerrainRes::~CWldTerrainRes(Moho::CWldTerrainRes *this);
-   *
-   * What it does:
-   * Releases the terrain-resource object's raw owning-pointer lanes: the decal
-   * manager's virtual delete, the debug dirty-terrain bitmap, the three water
-   * mask buffers and the edit-word buffer's block. None of those is a member
-   * with a destructor, so none of them is emitted for us.
-   *
-   * Every *member* teardown the binary's `~CWldTerrainRes` performs -
-   * WaveSystem, the debug dirty-rect list, the water-map/skycube/background
-   * texture handles, the env-lookup map, the two strings, the normal-map handle
-   * array, and the strata/water-shader/skydome/cartographic sub-objects - is
-   * emitted by MSVC as part of `~IWldTerrainRes`, which `DestroyTerrainRes`'s
-   * `delete` runs immediately after this. Writing them out here as well
-   * destroyed each of them twice: `~rb_tree()` nulls `head_` on its first run,
-   * so the second `std::destroy_at(&view.mEnvLookup)` reached
-   * `erase_range(leftmost(), header())` with a null header and faulted
-   * (0xC0000005 reading 0x00000000 in `rb_tree::leftmost`) on every exit from a
-   * loaded map. The owned `STIMap` is likewise `~IWldTerrainRes`'s own body
-   * (`delete mMap`), not this function's.
+   * Releases the terrain-resource object's raw owning-pointer lanes: the decal manager's virtual delete, the debug
+   * dirty-terrain bitmap, the three water mask buffers and the edit-word buffer's block.
    */
   CWldTerrainRes::~CWldTerrainRes()
   {
-    DropPrebuiltNormalMap(this); // engine addition, for a map loaded and never drawn
-    ForgetWaterHiRes(this);      // engine addition: the finer water map (ren_WaterHiRes)
+    DropPrebuiltNormalMap(this); // Added in our engine implementation, for a map loaded and never drawn
+    ForgetWaterHiRes(this);      // Added in our engine implementation: the finer water map (ren_WaterHiRes)
 
     // mDecalManager: virtual scalar-deleting dtor dispatch (delete p).
     if (mDecalManager != nullptr) {
@@ -1401,30 +1288,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x008908F0 (FUN_008908F0,
-   * ?Save@RWldMapPreviewChunk@Moho@@QAE_NAAVBinaryWriter@gpg@@@Z)
-   *
-   * IDA signature:
-   * bool __thiscall Moho::RWldMapPreviewChunk::Save(
-   *     Moho::RWldMapPreviewChunk *this, gpg::BinaryWriter &writer);
-   *
-   * What it does:
-   * Emits the version-2 preview chunk that `RWldMapPreviewChunk::Load` reads
-   * back: magic, version, preview width/height, the preview name as UTF-16
-   * including its terminator, and an empty metadata table. It then re-encodes
-   * the retained preview texture through the GAL backend into a memory buffer
-   * and appends it as a `uint32` byte count followed by the encoded bytes.
-   * Returns false (leaving the payload unwritten) when the chunk holds no
-   * runtime texture.
+   * Emits the version-2 preview chunk that `RWldMapPreviewChunk::Load` reads back: magic, version, preview
+   * width/height, the preview name as UTF-16 including its terminator, and an empty metadata table.
    */
   bool RWldMapPreviewChunk::Save(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   )
   {
     constexpr std::uint32_t kPreviewHeaderMagic = 0xBEEFFEEDU;
     constexpr std::uint32_t kPreviewChunkVersion = 2U;
     constexpr std::uint32_t kPreviewMetadataEntryCount = 0U;
-    // 0x00890B48: image-format token handed to the GAL texture-save lane.
+    // Image-format token handed to the GAL texture-save lane.
     constexpr int kPreviewImageFormatToken = 4;
 
     writer.Write(kPreviewHeaderMagic);
@@ -1432,15 +1306,15 @@ namespace moho
     writer.Write(mPreviewSize.x);
     writer.Write(mPreviewSize.y);
 
-    // 0x008909DD-0x00890A2C: the name goes out as UTF-16 with its NUL, sized
-    // `2 * length + 2` straight from the converted wide string.
-    const std::wstring previewNameWide = gpg::STR_Utf8ToWide(mPreviewName.c_str());
+    // The name goes out as UTF-16 with its NUL, sized `2 * length + 2` straight
+    // from the converted wide string.
+    const std::wstring previewNameWide = scfa::STR_Utf8ToWide(mPreviewName.c_str());
     writer.Write(previewNameWide.c_str(), (previewNameWide.size() + 1U) * sizeof(wchar_t));
 
     writer.Write(kPreviewMetadataEntryCount);
 
-    // 0x00890A58-0x00890AB7: probe the sheet for a live runtime texture. The
-    // probed handle is released before the branch is taken, so it is scoped.
+    // Probe the sheet for a live runtime texture. The probed handle is released
+    // before the branch is taken, so it is scoped.
     bool hasRuntimeTexture = false;
     if (mPreviewTexture.get() != nullptr) {
       ID3DTextureSheet::TextureHandle probedTexture{};
@@ -1450,14 +1324,14 @@ namespace moho
       return false;
     }
 
-    gpg::MemBuffer<char> encodedTexture{};
+    scfa::MemBuffer<char> encodedTexture{};
     fa::string imageFormatName{"", 0uz};
 
-    // 0x00890B21: the return value is discarded - the call only forces the D3D
-    // device online before the GAL singleton is queried.
+    // The return value is discarded - the call only forces the D3D device
+    // online before the GAL singleton is queried.
     (void)D3D_GetDevice();
 
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
     if (device != nullptr) {
       ID3DTextureSheet::TextureHandle texture{};
       mPreviewTexture->GetTexture(texture);
@@ -1471,14 +1345,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089E710 (FUN_0089E710, ?GetPlayableMapRect@IWldTerrainRes@Moho@@UBE?AV?$Rect2@H@gpg@@XZ)
-   *
-   * What it does:
    * Copies playable map bounds from terrain-res internal storage into `outRect`
    * and returns `&outRect`.
    */
-  const gpg::Rect2i* CWldTerrainRes::GetPlayableMapRect(
-    gpg::Rect2i& outRect
+  const scfa::Rect2i* CWldTerrainRes::GetPlayableMapRect(
+    scfa::Rect2i& outRect
   ) const
   {
     outRect = mMap->mPlayableRect;
@@ -1486,14 +1357,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6DA0 (FUN_008A6DA0, ?SetPlayableMapRect@CWldTerrainRes@Moho@@EAEXABV?$Rect2@H@gpg@@@Z)
-   *
-   * What it does:
    * Writes one playable-map rectangle through the owned terrain map and emits
    * warning text when bounds are invalid.
    */
   bool CWldTerrainRes::SetPlayableMapRect(
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   )
   {
     STIMap* const map = mMap;
@@ -1503,7 +1371,7 @@ namespace moho
 
     const bool setOk = map->SetPlayableMapRect(rect);
     if (!setOk) {
-      gpg::Warnf("Attempting to set an invalid playable rect");
+      scfa::Warnf("Attempting to set an invalid playable area");
       return false;
     }
 
@@ -1511,27 +1379,20 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6DD0 (FUN_008A6DD0, ?IsInPlayableRect@CWldTerrainRes@Moho@@EAE_NABV?$Vector3@M@Wm3@@@Z)
-   *
-   * What it does:
    * Returns true when `worldPos` lies within the terrain playable rectangle.
    */
   bool CWldTerrainRes::IsInPlayableRect(
-    const Wm3::Vec3f& worldPos
+    const moho::math::Vector3f& worldPos
   )
   {
     const STIMap* const map = mMap;
-    const gpg::Rect2i& playableRect = map->mPlayableRect;
+    const scfa::Rect2i& playableRect = map->mPlayableRect;
 
     return static_cast<float>(playableRect.x0) <= worldPos.x && static_cast<float>(playableRect.z0) <= worldPos.z &&
       worldPos.x <= static_cast<float>(playableRect.x1) && worldPos.z <= static_cast<float>(playableRect.z1);
   }
 
   /**
-   * Address: 0x008A1080 (FUN_008A1080,
-   * ?SetBackground@CWldTerrainRes@Moho@@UAEXABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z)
-   *
-   * What it does:
    * Stores terrain background texture path and resolves the corresponding D3D
    * texture resource handle.
    */
@@ -1552,10 +1413,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A11C0 (FUN_008A11C0,
-   * ?SetSkycube@CWldTerrainRes@Moho@@UAEXABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z)
-   *
-   * What it does:
    * Stores terrain skycube texture path and resolves the corresponding D3D
    * texture resource handle.
    */
@@ -1576,10 +1433,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1190 (FUN_008A1190,
-   * ?GetBackground@CWldTerrainRes@Moho@@UBE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@XZ)
-   *
-   * What it does:
    * Returns one retained shared texture handle for terrain background.
    */
   std::shared_ptr<ID3DTextureSheet> CWldTerrainRes::GetBackground() const
@@ -1588,10 +1441,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A12D0 (FUN_008A12D0,
-   * ?GetSkycube@CWldTerrainRes@Moho@@UBE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@XZ)
-   *
-   * What it does:
    * Returns one retained shared texture handle for terrain skycube.
    */
   std::shared_ptr<ID3DTextureSheet> CWldTerrainRes::GetSkycube() const
@@ -1600,9 +1449,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1180 (FUN_008A1180, ?GetBackgroundFile@CWldTerrainRes@Moho@@UBEABV?$basic_string@...@XZ)
-   *
-   * What it does: see the header -- returns the stored path by reference.
+   * see the header -- returns the stored path by reference.
    */
   const fa::string& CWldTerrainRes::GetBackgroundFile() const
   {
@@ -1610,9 +1457,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A12C0 (FUN_008A12C0, ?GetSkycubeFile@CWldTerrainRes@Moho@@UBEABV?$basic_string@...@XZ)
-   *
-   * What it does: see the header -- returns the stored path by reference.
+   * see the header -- returns the stored path by reference.
    */
   const fa::string& CWldTerrainRes::GetSkycubeFile() const
   {
@@ -1620,28 +1465,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1300 (FUN_008A1300)
-   * (FUN_008A1300,
-   * ?AddEnvLookup@CWldTerrainRes@Moho@@UAEXABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@0@Z)
-   *
-   * What it does:
-   * Resolves one environment texture path, then upserts it into terrain
-   * environment-lookup storage under the provided environment key: the
-   * real binary always resolves the D3D texture handle first (0x008A1323-
-   * 0x008A1331), then reaches the map slot for `environmentKey` through
-   * `fa::map<fa::string, TerrainEnvironmentLookupEntry>::operator[]`
-   * (0x008A1380, FUN_008A7C80, cited on that member in `Map.h` -- IDA's own
-   * inferred name for this address is `find`, which is wrong the same way
-   * it is for the sibling `Unit::ArmorMultipliers`/`operator[]` emission:
-   * `find()` never mutates, but this emission's lower-bound-miss path
-   * default-constructs a fresh `TerrainEnvironmentLookupEntry` and calls
-   * `insert_hint` -- FUN_008A8590, cited on `insert_hint` in `RbTree.h` --
-   * before returning a reference to the (possibly just-inserted) slot),
-   * then unconditionally overwrites both fields of that slot
-   * (0x008A138E-0x008A13BD: `std::string::assign` for the name, a
-   * shared_ptr ref-count swap for the texture) -- exactly a plain
-   * `map[key] = value` assignment, on both the cache-hit and cache-miss
-   * paths alike.
+   * Resolves one environment texture path, then upserts it into terrain environment-lookup storage under the provided
+   * environment key: the real binary always resolves the D3D texture handle first.
    */
   void CWldTerrainRes::AddEnvLookup(
     const fa::string& environmentKey,
@@ -1660,11 +1485,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A13F0 (FUN_008A13F0)
-   * (FUN_008A13F0,
-   * ?RemoveEnvLookup@CWldTerrainRes@Moho@@UAEXABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z)
-   *
-   * What it does:
    * Removes one environment-lookup entry by key when the key exists.
    */
   void CWldTerrainRes::RemoveEnvLookup(
@@ -1676,11 +1496,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1430 (FUN_008A1430)
-   * (FUN_008A1430,
-   * ?GetEnvLookup@CWldTerrainRes@Moho@@UBE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z)
-   *
-   * What it does:
    * Returns one environment texture by key, with `<default>` fallback.
    */
   std::shared_ptr<ID3DTextureSheet> CWldTerrainRes::GetEnvLookup(
@@ -1701,11 +1516,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1500 (FUN_008A1500)
-   * (FUN_008A1500,
-   * ?EnumerateEnvLookup@CWldTerrainRes@Moho@@UBEXAAV?$vector@U?$pair@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@V12@@std@@V?$allocator@U?$pair@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@V12@@std@@@2@@std@@@Z)
-   *
-   * What it does:
    * Clears and rebuilds one destination list with all environment map
    * key/name pairs in RB-tree iteration order.
    */
@@ -1722,10 +1532,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1640 (FUN_008A1640)
-   * (FUN_008A1640, ?ClearEnvLookup@CWldTerrainRes@Moho@@UAEXXZ)
-   *
-   * What it does:
    * Clears all nodes rooted at the environment-lookup tree root and resets
    * head links/size to the empty-map sentinel state.
    */
@@ -1735,10 +1541,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1030 (FUN_008A1030, Moho::CWldTerrainRes::GetBool)
-   *
-   * What it does:
-   * Returns the terrain runtime boolean lane at `+0x08`.
+   * Returns the terrain runtime boolean lane.
    */
   bool CWldTerrainRes::GetBool() const
   {
@@ -1746,9 +1549,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1040 (FUN_008A1040, ?GetCartographic@CWldTerrainRes@Moho@@UAEAAVCartographic@2@XZ)
-   *
-   * What it does:
    * Returns mutable access to terrain cartographic runtime state.
    */
   Cartographic& CWldTerrainRes::GetCartographic()
@@ -1757,9 +1557,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1050 (FUN_008A1050, ?GetCartographic@CWldTerrainRes@Moho@@UBEABVCartographic@2@XZ)
-   *
-   * What it does:
    * Returns read-only access to terrain cartographic runtime state.
    */
   const Cartographic& CWldTerrainRes::GetCartographic() const
@@ -1768,9 +1565,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1060 (FUN_008A1060, ?GetSkyDome@CWldTerrainRes@Moho@@UAEAAVSkyDome@2@XZ)
-   *
-   * What it does:
    * Returns mutable access to terrain skydome runtime state.
    */
   SkyDome& CWldTerrainRes::GetSkyDome()
@@ -1779,9 +1573,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1070 (FUN_008A1070, ?GetSkyDome@CWldTerrainRes@Moho@@UBEABVSkyDome@2@XZ)
-   *
-   * What it does:
    * Returns read-only access to terrain skydome runtime state.
    */
   const SkyDome& CWldTerrainRes::GetSkyDome() const
@@ -1790,9 +1581,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1680 (FUN_008A1680, ?SetTopographicSamples@CWldTerrainRes@Moho@@UAEXH@Z)
-   *
-   * What it does:
    * Sets the active topographic sample-count lane.
    */
   void CWldTerrainRes::SetTopographicSamples(
@@ -1803,9 +1591,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1690 (FUN_008A1690, ?GetTopographicSamples@CWldTerrainRes@Moho@@UBEHXZ)
-   *
-   * What it does:
    * Returns the active topographic sample-count lane.
    */
   std::int32_t CWldTerrainRes::GetTopographicSamples() const
@@ -1814,10 +1599,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A16A0 (FUN_008A16A0)
-   * (FUN_008A16A0, ?SetHypsometricColor@CWldTerrainRes@Moho@@UAEXW4HYPSOMETRIC_COLOR@IWldTerrainRes@2@I@Z)
-   *
-   * What it does:
    * Writes one indexed hypsometric color lane.
    */
   void CWldTerrainRes::SetHypsometricColor(
@@ -1829,10 +1610,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A16C0 (FUN_008A16C0)
-   * (FUN_008A16C0, ?GetHypsometricColor@CWldTerrainRes@Moho@@UBEIW4HYPSOMETRIC_COLOR@IWldTerrainRes@2@@Z)
-   *
-   * What it does:
    * Returns one indexed hypsometric color lane.
    */
   std::uint32_t CWldTerrainRes::GetHypsometricColor(
@@ -1843,9 +1620,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A16D0 (FUN_008A16D0, ?SetImagerElevationOffset@CWldTerrainRes@Moho@@UAEXM@Z)
-   *
-   * What it does:
    * Sets the terrain imager elevation offset lane.
    */
   void CWldTerrainRes::SetImagerElevationOffset(
@@ -1856,9 +1630,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A16F0 (FUN_008A16F0, ?GetImagerElevationOffset@CWldTerrainRes@Moho@@UBEMXZ)
-   *
-   * What it does:
    * Returns the terrain imager elevation offset lane.
    */
   float CWldTerrainRes::GetImagerElevationOffset() const
@@ -1867,9 +1638,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A5010 (FUN_008A5010, ?GetWaveSystem@CWldTerrainRes@Moho@@EAEPAVWaveSystem@2@XZ)
-   *
-   * What it does:
    * Returns the owned terrain wave-system object.
    */
   WaveSystem* CWldTerrainRes::GetWaveSystem()
@@ -1878,15 +1646,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A5040 (FUN_008A5040,
-   * ?GetWaterMap@CWldTerrainRes@Moho@@UBE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@XZ)
-   *
-   * What it does:
    * Returns one retained shared texture handle for the terrain water map.
    */
   std::shared_ptr<ID3DTextureSheet> CWldTerrainRes::GetWaterMap() const
   {
-    // Engine addition: the finer water map for rendering when `ren_WaterHiRes` asks for one.
+    // Added in our engine implementation: the finer water map for rendering when
+    // `ren_WaterHiRes` asks for one.
     if (const std::shared_ptr<CD3DDynamicTextureSheet> fine = WaterHiResSheet(*this); fine.get() != nullptr) {
       return std::static_pointer_cast<ID3DTextureSheet>(fine);
     }
@@ -1894,13 +1659,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A5070 (FUN_008A5070, ?GetWaterMapSize@CWldTerrainRes@Moho@@UBE?AV?$Vector2@M@Wm3@@XZ)
-   *
-   * What it does:
    * Returns half-resolution terrain water-map dimensions derived from current
    * heightfield extents.
    */
-  Wm3::Vector2f CWldTerrainRes::GetWaterMapSize() const
+  moho::math::Vector2f CWldTerrainRes::GetWaterMapSize() const
   {
     const CHeightField* const field = mMap->mHeightField.get();
     const std::int32_t waterMapWidth = (field->width - 1) >> 1;
@@ -1909,9 +1671,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A5020 (FUN_008A5020, ?UpdateWaveSystem@CWldTerrainRes@Moho@@UAEXABVGeomCamera3@2@MH@Z)
-   *
-   * What it does:
    * Forwards one camera/timestep update into terrain wave simulation.
    */
   void CWldTerrainRes::UpdateWaveSystem(
@@ -1924,21 +1683,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A54B0 (FUN_008A54B0, ?GetDebugDirtyTerrain@CWldTerrainRes@Moho@@EAEPAVBitArray2D@gpg@@XZ)
-   *
-   * What it does:
    * Returns debug dirty-region bitmask storage.
    */
-  gpg::BitArray2D* CWldTerrainRes::GetDebugDirtyTerrain()
+  scfa::BitArray2D* CWldTerrainRes::GetDebugDirtyTerrain()
   {
     return mDebugDirtyTerrain;
   }
 
   /**
-   * Address: 0x008A54C0 (FUN_008A54C0,
-   * ?GetDebugDirtyRects@CWldTerrainRes@Moho@@UBEABV?$list@V?$Rect2@H@gpg@@V?$allocator@V?$Rect2@H@gpg@@@std@@@std@@XZ)
-   *
-   * What it does:
    * Returns the debug dirty-rectangle list lane.
    */
   const TerrainDirtyRectList& CWldTerrainRes::GetDebugDirtyRects() const
@@ -1947,9 +1699,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A5FB0 (FUN_008A5FB0, ?GetNormalMapCount@CWldTerrainRes@Moho@@EAEHXZ)
-   *
-   * What it does:
    * Returns number of active normal-map tile handles.
    */
   std::int32_t CWldTerrainRes::GetNormalMapCount()
@@ -1961,26 +1710,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6220 (FUN_008A6220)
-   * Mangled: ?Reset@CWldTerrainRes@Moho@@EAE_NUSChartSize@2@PAVLuaState@LuaPlus@@@Z
-   * Slot: 23 (`??_7CWldTerrainRes@Moho@@6B@` at 0x00E4BD54, entry 0x00E4BDB0);
-   * dispatched by `CWldMap::MapNew` at 0x00890D69 (`mov eax, [eax+5Ch]`).
-   *
-   * IDA signature:
-   * char __thiscall Moho::CWldTerrainRes::Reset(Moho::CWldTerrainRes *this,
-   *     int chartWidth, int chartHeight, LuaPlus::LuaState *state);
-   *
-   * What it does:
-   * Rebuilds every terrain-resource lane for a brand-new chart: replaces the
-   * owned `STIMap`, reloads terrain types from Lua, refreshes the whole
-   * heightfield bound/error hierarchy, reallocates the half-resolution debug
-   * dirty mask, restores the default background/skycube/`<default>` env-cube
-   * lookup, rebuilds the normal map and stratum defaults, allocates and clears
-   * both stratum-mask textures plus the water map, restores the fixed
-   * lighting/sun/fog constants, recreates the water masks at water-map
-   * resolution, cycles edit mode once, replaces the decal manager, and
-   * reconfigures the sky dome from the fresh world bounds. Always returns true
-   * (`0x008A6A46: mov al, 1`).
+   * dispatched by `CWldMap::MapNew`. Rebuilds every terrain-resource lane for a brand-new chart: replaces the owned
+   * `STIMap`, reloads terrain types from Lua, refreshes the whole heightfield bound/error hierarchy.
    */
   bool CWldTerrainRes::Reset(
     const SChartSize chartSize,
@@ -1988,33 +1719,31 @@ namespace moho
   )
   {
 
-    // 0x008A625F: the single stack-resident progress handle is zeroed at entry
-    // and reused for both `InitNormalMap` (0x008A658E) and `EnterEditMode`
-    // (0x008A694B) - both `lea` the same frame slot.
+    // The single stack-resident progress handle is zeroed at entry and reused
+    // for both `InitNormalMap` and `EnterEditMode` - both `lea` the same frame
+    // slot.
     CBackgroundTaskControl loadControl{};
     loadControl.mHandle = nullptr;
 
-    DropPrebuiltNormalMap(this); // engine addition: the map it was encoded from goes below
+    DropPrebuiltNormalMap(this); // Added in our engine implementation: the map it was encoded from goes below
 
-    // 0x008A6246-0x008A6252: the device-resource lane is captured once up front
-    // and reused for every texture allocation below. The binary performs no null
-    // check on either the device or the resources pointer here.
+    // The device-resource lane is captured once up front and reused for every
+    // texture allocation below.
     ID3DDeviceResources* const resources = D3D_GetDevice()->GetResources();
 
-    // 0x008A6256-0x008A62AC: a fresh sim map for the requested chart replaces the
-    // previously owned one, which is destroyed only after the swap.
+    // A fresh sim map for the requested chart replaces the previously owned
+    // one, which is destroyed only after the swap.
     auto* const newMap =
       new STIMap(static_cast<std::uint32_t>(chartSize.mWidth), static_cast<std::uint32_t>(chartSize.mHeight));
     STIMap* const previousMap = mMap;
     mMap = newMap;
     delete previousMap;
 
-    // 0x008A62AF-0x008A62BA
     mMap->LoadTerrainTypes(state);
 
-    // 0x008A62BB-0x008A630E: refresh the full bound/error hierarchy. Both calls
-    // re-chase `mMap->mHeightField` and pass an unbounded rectangle.
-    gpg::Rect2i wholeField{};
+    // Refresh the full bound/error hierarchy. Both calls re-chase
+    // `mMap->mHeightField` and pass an unbounded rectangle.
+    scfa::Rect2i wholeField{};
     wholeField.x0 = 0;
     wholeField.z0 = 0;
     wholeField.x1 = 0x7FFFFFFF;
@@ -2022,28 +1751,25 @@ namespace moho
     mMap->mHeightField.get()->UpdateBounds(wholeField);
     mMap->mHeightField.get()->UpdateError(wholeField);
 
-    // 0x008A630F-0x008A6372: half-resolution debug dirty mask, swapped then freed.
+    // Half-resolution debug dirty mask, swapped then freed.
     const std::int32_t halfWidth = chartSize.mWidth / 2;
     const std::int32_t halfHeight = chartSize.mHeight / 2;
     auto* const newDirtyTerrain =
-      new gpg::BitArray2D(static_cast<unsigned int>(halfWidth), static_cast<unsigned int>(halfHeight));
-    gpg::BitArray2D* const previousDirtyTerrain = mDebugDirtyTerrain;
+      new scfa::BitArray2D(static_cast<unsigned int>(halfWidth), static_cast<unsigned int>(halfHeight));
+    scfa::BitArray2D* const previousDirtyTerrain = mDebugDirtyTerrain;
     mDebugDirtyTerrain = newDirtyTerrain;
     delete previousDirtyTerrain;
 
-    // 0x008A6373-0x008A6421: default sky/background art, each built as a
-    // transient `std::string` from a literal + explicit length.
+    // Default sky/background art, each built as a transient `std::string` from
+    // a literal + explicit length.
     SetBackground(fa::string("/textures/environment/defaultbackground.dds", 43u));
     SetSkycube(fa::string("/textures/environment/defaultskycube.dds", 40u));
 
-    // 0x008A6422-0x008A6449: the binary inlines `CWldTerrainRes::ClearEnvLookup`
-    // (0x008A1640) here - same subtree sweep plus sentinel rebind - so the call is
-    // made statically to keep the non-virtual shape the compiler emitted.
     CWldTerrainRes::ClearEnvLookup();
 
-    // 0x008A644C-0x008A6588: reinstate the single `<default>` environment entry.
-    // Note the texture request at 0x008A64B7 passes the string literal directly,
-    // not the `std::string` that is handed to the entry constructor.
+    // Reinstate the single `<default>` environment entry. Note the texture
+    // request passes the string literal directly, not the `std::string` that is
+    // handed to the entry constructor.
     {
       const fa::string defaultEnvironmentName("/textures/environment/defaultenvcube.dds", 40u);
       const fa::string defaultEnvironmentKey("<default>", 9u);
@@ -2055,17 +1781,16 @@ namespace moho
       mEnvLookup[defaultEnvironmentKey] = defaultEnvironment;
     }
 
-    // 0x008A6589-0x008A6598
     InitNormalMap(loadControl);
     SetStratumDefaults();
 
-    // 0x008A659A-0x008A65BF: stratum masks live at half chart resolution; both
-    // lanes are recomputed from the arguments rather than reused.
+    // Stratum masks live at half chart resolution; both lanes are recomputed
+    // from the arguments rather than reused.
     mStrata.mStratumMaskWidth = static_cast<std::uint32_t>(halfWidth);
     mStrata.mStratumMaskHeight = static_cast<std::uint32_t>(halfHeight);
 
-    // 0x008A65BF-0x008A667E: stratum mask 0 - the returned handle is assigned into
-    // the member, the temporary released, and only then is the member cleared.
+    // Stratum mask 0 - the returned handle is assigned into the member, the
+    // temporary released, and only then is the member cleared.
     {
       ID3DDeviceResources::DynamicTextureSheetHandle sheet;
       AdoptDynamicSheetAsStratumMask(
@@ -2074,7 +1799,7 @@ namespace moho
     }
     ClearTexture(ShareAsDynamicSheet(mStrata.mStratumMask0));
 
-    // 0x008A667F-0x008A6748: stratum mask 1 - sized from the lanes just written.
+    // Stratum mask 1 - sized from the lanes just written.
     {
       ID3DDeviceResources::DynamicTextureSheetHandle sheet;
       AdoptDynamicSheetAsStratumMask(
@@ -2086,19 +1811,18 @@ namespace moho
     }
     ClearTexture(ShareAsDynamicSheet(mStrata.mStratumMask1));
 
-    // 0x008A674E-0x008A6814: water map, same half resolution.
     {
       ID3DDeviceResources::DynamicTextureSheetHandle sheet;
       mWaterMapTexture = resources->NewDynamicTextureSheet(sheet, halfWidth, halfHeight, 2);
     }
     ClearTexture(mWaterMapTexture);
 
-    // 0x008A6815-0x008A6825: the water masks are sized from the sheet the driver
-    // actually handed back, not from the requested extent.
-    Wm3::Vector3f waterMapDimensions{};
+    // The water masks are sized from the sheet the driver actually handed back,
+    // not from the requested extent.
+    moho::math::Vector3f waterMapDimensions{};
     mWaterMapTexture->GetDimensions(&waterMapDimensions);
 
-    // 0x008A6827-0x008A691F: fixed lighting / sun / shadow / fog defaults.
+    // Fixed lighting / sun / shadow / fog defaults.
     mLightingMultiplier = 1.5f;
     mSunDirection.x = 0.70700002f;
     mSunDirection.y = 0.70700002f;
@@ -2123,27 +1847,26 @@ namespace moho
     mFogInfo.mStart = 0.0f;
     mFogInfo.mEnd = 1000.0f;
 
-    // 0x008A691A-0x008A693B
     SetWaterDefaults();
     CreateWaterMasks(static_cast<std::int32_t>(waterMapDimensions.x), static_cast<std::int32_t>(waterMapDimensions.y));
 
-    // 0x008A693C-0x008A6958: one edit-mode cycle republishes the freshly created
-    // dynamic textures into the runtime instances the renderer samples.
+    // One edit-mode cycle republishes the freshly created dynamic textures into
+    // the runtime instances the renderer samples.
     EnterEditMode(loadControl);
     ExitEditMode();
 
-    // 0x008A6959-0x008A6979: swap in a decal manager bound to this terrain, then
-    // destroy the previous one through its virtual destructor.
+    // Swap in a decal manager bound to this terrain, then destroy the previous
+    // one through its virtual destructor.
     CDecalManager* const newDecalManager = CDecalManager::Create(this);
     CDecalManager* const previousDecalManager = mDecalManager;
     mDecalManager = newDecalManager;
     delete previousDecalManager;
 
-    // 0x008A697A-0x008A6A3C: the sky dome is centred on the XZ midpoint of the
-    // fresh world bounds with a zero Y origin, its radius being the XZ half-
-    // diagonal divided by cos(72 degrees), and its elevation taken from the map's
-    // water plane when water is enabled (otherwise the terrain floor).
-    const Wm3::AxisAlignedBox3f bounds = GetWorldBounds();
+    // The sky dome is centred on the XZ midpoint of the fresh world bounds with a
+    // zero Y origin, its radius being the XZ half- diagonal divided by cos(72
+    // degrees), and its elevation taken from the map's water plane when water is
+    // enabled (otherwise the terrain floor).
+    const moho::math::AxisAlignedBox3f bounds = GetWorldBounds();
     const float centerZ = (bounds.Min.z + bounds.Max.z) * 0.5f;
     const float centerX = (bounds.Min.x + bounds.Max.x) * 0.5f;
     const float halfExtentZ = bounds.Max.z - centerZ;
@@ -2151,31 +1874,26 @@ namespace moho
 
     const double halfExtentZSquared = static_cast<double>(halfExtentZ) * static_cast<double>(halfExtentZ);
     const double halfExtentXSquared = static_cast<double>(halfExtentX) * static_cast<double>(halfExtentX);
-    // 0x008A69FE: `fld qword ptr [0x00E4FA18]` loads 72 degrees as the float
-    // 1.2566370f widened to double (0x3FF41B2F60000000), not the double 0.4*pi.
     const float domeRadius =
       static_cast<float>(std::sqrt(halfExtentZSquared + halfExtentXSquared) / std::cos(0x1.41b2f6p+0));
 
     const STIMap* const map = mMap;
     const float domeElevation = map->mWaterEnabled != 0 ? map->mWaterElevation : bounds.Min.y;
 
-    const Wm3::Vector3f domeOrigin{centerX, 0.0f, centerZ};
+    const moho::math::Vector3f domeOrigin{centerX, 0.0f, centerZ};
     mSkyDome.SetupHorizonAndCirrus(domeOrigin, domeElevation, domeRadius);
 
     return true;
   }
 
   /**
-   * Address: 0x008A6A60 (FUN_008A6A60, ?GetWorldBounds@CWldTerrainRes@Moho@@EBE?AV?$AxisAlignedBox3@M@Wm3@@XZ)
-   *
-   * What it does:
    * Returns world bounds computed from the terrain heightfield hierarchy.
    */
-  Wm3::AxisAlignedBox3f CWldTerrainRes::GetWorldBounds() const
+  moho::math::AxisAlignedBox3f CWldTerrainRes::GetWorldBounds() const
   {
     const CHeightField* const field = mMap->mHeightField.get();
     if (field == nullptr) {
-      return Wm3::AxisAlignedBox3f{};
+      return moho::math::AxisAlignedBox3f{};
     }
 
     const CHeightFieldTier* const firstTier = field->mGrids.begin();
@@ -2185,9 +1903,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6AB0 (FUN_008A6AB0, ?GetLightingMultiplier@CWldTerrainRes@Moho@@UBEMXZ)
-   *
-   * What it does:
    * Returns terrain lighting multiplier.
    */
   float CWldTerrainRes::GetLightingMultiplier() const
@@ -2196,9 +1911,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6AC0 (FUN_008A6AC0, ?SetLightingMultiplier@CWldTerrainRes@Moho@@EAEXABM@Z)
-   *
-   * What it does:
    * Sets terrain lighting multiplier.
    */
   void CWldTerrainRes::SetLightingMultiplier(
@@ -2209,18 +1921,15 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6AD0 (FUN_008A6AD0, ?GetSunDirection@CWldTerrainRes@Moho@@EBE?AV?$Vector3@M@Wm3@@XZ)
-   *
-   * What it does:
    * Returns sun direction vector.
    */
-  Wm3::Vector3f CWldTerrainRes::GetSunDirection() const
+  moho::math::Vector3f CWldTerrainRes::GetSunDirection() const
   {
     // Test aid (ren_SunTestElevation): a sun at a chosen height and compass heading, whatever the map says.
     if (ren_SunTestElevation > 0.0f) {
       const float elevation = ren_SunTestElevation * 0.0174532925f;
       const float azimuth = ren_SunTestAzimuth * 0.0174532925f;
-      Wm3::Vector3f sun;
+      moho::math::Vector3f sun;
       sun.x = std::cos(elevation) * std::sin(azimuth);
       sun.y = std::sin(elevation);
       sun.z = std::cos(elevation) * std::cos(azimuth);
@@ -2230,46 +1939,34 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6B00 (FUN_008A6B00, ?SetSunDirection@CWldTerrainRes@Moho@@EAEXABV?$Vector3@M@Wm3@@@Z)
-   *
-   * What it does:
    * Sets sun direction vector.
    */
   void CWldTerrainRes::SetSunDirection(
-    const Wm3::Vector3f& direction
+    const moho::math::Vector3f& direction
   )
   {
     mSunDirection = direction;
   }
 
   /**
-   * Address: 0x008A6B30 (FUN_008A6B30, ?GetSunAmbience@CWldTerrainRes@Moho@@EBE?AV?$Vector3@M@Wm3@@XZ)
-   *
-   * What it does:
    * Returns sun ambience vector.
    */
-  Wm3::Vector3f CWldTerrainRes::GetSunAmbience() const
+  moho::math::Vector3f CWldTerrainRes::GetSunAmbience() const
   {
     return mSunAmbience;
   }
 
   /**
-   * Address: 0x008A6B60 (FUN_008A6B60, ?SetSunAmbience@CWldTerrainRes@Moho@@EAEXABV?$Vector3@M@Wm3@@@Z)
-   *
-   * What it does:
    * Sets sun ambience vector.
    */
   void CWldTerrainRes::SetSunAmbience(
-    const Wm3::Vector3f& ambience
+    const moho::math::Vector3f& ambience
   )
   {
     mSunAmbience = ambience;
   }
 
   /**
-   * Address: 0x008A6B90 (FUN_008A6B90, ?GetSpecularColor@CWldTerrainRes@Moho@@EBE?AVVector4f@2@XZ)
-   *
-   * What it does:
    * Returns terrain specular color vector.
    */
   Vector4f CWldTerrainRes::GetSpecularColor() const
@@ -2278,9 +1975,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6BC0 (FUN_008A6BC0, ?SetSpecularColor@CWldTerrainRes@Moho@@EAEXABVVector4f@2@@Z)
-   *
-   * What it does:
    * Sets terrain specular color vector.
    */
   void CWldTerrainRes::SetSpecularColor(
@@ -2291,9 +1985,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6BF0 (FUN_008A6BF0, ?GetBloom@CWldTerrainRes@Moho@@UBEMXZ)
-   *
-   * What it does:
    * Returns terrain bloom strength lane.
    */
   float CWldTerrainRes::GetBloom() const
@@ -2302,9 +1993,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6C00 (FUN_008A6C00, ?SetBloom@CWldTerrainRes@Moho@@EAEXM@Z)
-   *
-   * What it does:
    * Sets terrain bloom strength lane.
    */
   void CWldTerrainRes::SetBloom(
@@ -2315,9 +2003,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6C20 (FUN_008A6C20, ?GetFogInfo@CWldTerrainRes@Moho@@EBEABUSFogInfo@2@XZ)
-   *
-   * What it does:
    * Returns read-only terrain fog parameter block.
    */
   const SFogInfo& CWldTerrainRes::GetFogInfo() const
@@ -2326,9 +2011,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6C30 (FUN_008A6C30, ?SetFogInfo@CWldTerrainRes@Moho@@EAEXABUSFogInfo@2@@Z)
-   *
-   * What it does:
    * Updates primary terrain fog parameter lanes.
    */
   void CWldTerrainRes::SetFogInfo(
@@ -2343,57 +2025,42 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6C70 (FUN_008A6C70, ?GetSunColor@CWldTerrainRes@Moho@@EBE?AV?$Vector3@M@Wm3@@XZ)
-   *
-   * What it does:
    * Returns sun color vector.
    */
-  Wm3::Vector3f CWldTerrainRes::GetSunColor() const
+  moho::math::Vector3f CWldTerrainRes::GetSunColor() const
   {
     return mSunColor;
   }
 
   /**
-   * Address: 0x008A6CA0 (FUN_008A6CA0, ?SetSunColor@CWldTerrainRes@Moho@@EAEXABV?$Vector3@M@Wm3@@@Z)
-   *
-   * What it does:
    * Sets sun color vector.
    */
   void CWldTerrainRes::SetSunColor(
-    const Wm3::Vector3f& color
+    const moho::math::Vector3f& color
   )
   {
     mSunColor = color;
   }
 
   /**
-   * Address: 0x008A6CD0 (FUN_008A6CD0, ?GetShadowFillColor@CWldTerrainRes@Moho@@EBE?AV?$Vector3@M@Wm3@@XZ)
-   *
-   * What it does:
    * Returns shadow-fill color vector.
    */
-  Wm3::Vector3f CWldTerrainRes::GetShadowFillColor() const
+  moho::math::Vector3f CWldTerrainRes::GetShadowFillColor() const
   {
     return mShadowFillColor;
   }
 
   /**
-   * Address: 0x008A6D00 (FUN_008A6D00, ?SetShadowFillColor@CWldTerrainRes@Moho@@EAEXABV?$Vector3@M@Wm3@@@Z)
-   *
-   * What it does:
    * Sets shadow-fill color vector.
    */
   void CWldTerrainRes::SetShadowFillColor(
-    const Wm3::Vector3f& color
+    const moho::math::Vector3f& color
   )
   {
     mShadowFillColor = color;
   }
 
   /**
-   * Address: 0x008A6D30 (FUN_008A6D30, ?WaterEnabled@CWldTerrainRes@Moho@@EAEX_N@Z)
-   *
-   * What it does:
    * Toggles world-map water rendering/logic enabled flag.
    */
   void CWldTerrainRes::WaterEnabled(
@@ -2404,9 +2071,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6D40 (FUN_008A6D40, ?SetWaterElevation@CWldTerrainRes@Moho@@EAEXM@Z)
-   *
-   * What it does:
    * Sets world-map surface water elevation.
    */
   void CWldTerrainRes::SetWaterElevation(
@@ -2417,9 +2081,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6D60 (FUN_008A6D60, ?SetWaterElevationDeep@CWldTerrainRes@Moho@@EAEXM@Z)
-   *
-   * What it does:
    * Sets world-map deep-water threshold elevation.
    */
   void CWldTerrainRes::SetWaterElevationDeep(
@@ -2430,9 +2091,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6D80 (FUN_008A6D80, ?SetWaterElevationAbyss@CWldTerrainRes@Moho@@EAEXM@Z)
-   *
-   * What it does:
    * Sets world-map abyss-water threshold elevation.
    */
   void CWldTerrainRes::SetWaterElevationAbyss(
@@ -2443,10 +2101,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6E20 (FUN_008A6E20,
-   * ?SetWaterShaderProperties@CWldTerrainRes@Moho@@EAEXABVCWaterShaderProperties@2@@Z)
-   *
-   * What it does:
    * Copies one water-shader property block into terrain state.
    */
   void CWldTerrainRes::SetWaterShaderProperties(
@@ -2460,10 +2114,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6E40 (FUN_008A6E40,
-   * ?GetWaterShaderProperties@CWldTerrainRes@Moho@@EAEPAVCWaterShaderProperties@2@XZ)
-   *
-   * What it does:
    * Returns mutable pointer to the owned water-shader property block.
    */
   CWaterShaderProperties* CWldTerrainRes::GetWaterShaderProperties()
@@ -2472,9 +2122,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6E50 (FUN_008A6E50, ?GetWaterFoam@CWldTerrainRes@Moho@@EAEPAEZX)
-   *
-   * What it does:
    * Returns terrain water-foam mask buffer.
    */
   std::uint8_t* CWldTerrainRes::GetWaterFoam()
@@ -2483,9 +2130,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6E60 (FUN_008A6E60, ?GetWaterFlatness@CWldTerrainRes@Moho@@EAEPAEZX)
-   *
-   * What it does:
    * Returns terrain water-flatness mask buffer.
    */
   std::uint8_t* CWldTerrainRes::GetWaterFlatness()
@@ -2494,9 +2138,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6E70 (FUN_008A6E70, ?GetWaterDepthBias@CWldTerrainRes@Moho@@EAEPAEXZ)
-   *
-   * What it does: see the header -- the third water mask, alongside the foam
+   * see the header -- the third water mask, alongside the foam
    * and flatness masks either side of it.
    */
   std::uint8_t* CWldTerrainRes::GetWaterDepthBias()
@@ -2505,9 +2147,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6E80 (FUN_008A6E80, ?IsInEditMode@CWldTerrainRes@Moho@@EBE_NXZ)
-   *
-   * What it does:
    * Returns true when terrain-resource edit mode is enabled.
    */
   bool CWldTerrainRes::IsInEditMode() const
@@ -2516,9 +2155,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6E90 (FUN_008A6E90, ?EnterEditMode@CWldTerrainRes@Moho@@EAEXAAVCBackgroundTaskControl@2@@Z)
-   *
-   * What it does:
    * Enables terrain edit mode, prepares packed edit-word storage, clones
    * editable stratum/water textures, then rebuilds full water-map contents.
    */
@@ -2540,16 +2176,13 @@ namespace moho
     CloneStratumMaskForEdit(mStrata.mStratumMask1, false);
     CloneTerrainDynamicTextureForEdit(mWaterMapTexture, false);
 
-    gpg::Rect2i fullRect{
+    scfa::Rect2i fullRect{
       static_cast<std::int32_t>(0x80000000u), static_cast<std::int32_t>(0x80000000u), 0x7FFFFFFF, 0x7FFFFFFF
     };
     UpdateWaterMap(fullRect);
   }
 
   /**
-   * Address: 0x008A7130 (FUN_008A7130, ?ExitEditMode@CWldTerrainRes@Moho@@EAEXXZ)
-   *
-   * What it does:
    * Flushes packed edit-word pixels into water-map texture, clears edit-mode
    * flag, and restores runtime texture instances.
    */
@@ -2569,9 +2202,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A7400 (FUN_008A7400, ?GetDecalManager@CWldTerrainRes@Moho@@EAEPAVIDecalManager@2@XZ)
-   *
-   * What it does:
    * Returns terrain decal-manager lane.
    */
   IDecalManager* CWldTerrainRes::GetDecalManager()
@@ -2580,9 +2210,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A7410 (FUN_008A7410, ?CreateWaterMasks@CWldTerrainRes@Moho@@AAEXHH@Z)
-   *
-   * What it does:
    * Reallocates water foam/flatness/depth-bias mask lanes and initializes each
    * lane to binary default fill values (0x00/0xFF/0x7F).
    */
@@ -2613,15 +2240,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A50C0 (FUN_008A50C0, ?UpdateWaterMap@CWldTerrainRes@Moho@@UAEXXZ)
-   *
-   * What it does:
    * Rebuilds the full water-map texture area by forwarding sentinel bounds to
    * the rectangle lane.
    */
   void CWldTerrainRes::UpdateWaterMap()
   {
-    gpg::Rect2i fullRect{};
+    scfa::Rect2i fullRect{};
     fullRect.x0 = static_cast<std::int32_t>(0x80000000u);
     fullRect.z0 = static_cast<std::int32_t>(0x80000000u);
     fullRect.x1 = 0x7FFFFFFF;
@@ -2630,29 +2254,22 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A50F0 (FUN_008A50F0, ?UpdateWaterMap@CWldTerrainRes@Moho@@UAEXABV?$Rect2@H@gpg@@@Z)
-   *
-   * What it does:
    * Rebuilds one caller-provided rectangle of the water-map texture.
    */
   void CWldTerrainRes::UpdateWaterMap(
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   )
   {
     RebuildWaterMapRect(*this, rect);
   }
 
   /**
-   * Address: 0x008A5130 (FUN_008A5130,
-   * ?UpdateWaterMap@CWldTerrainRes@Moho@@QAEXAAVCBackgroundTaskControl@2@ABV?$Rect2@H@gpg@@@Z)
-   *
-   * What it does:
    * Rebuilds one caller-provided rectangle of the water-map texture while
    * preserving the original (unused) background-task-control signature lane.
    */
   void CWldTerrainRes::UpdateWaterMap(
     CBackgroundTaskControl& loadControl,
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   )
   {
     (void)loadControl;
@@ -2660,9 +2277,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A54D0 (FUN_008A54D0, ?InitNormalMap@CWldTerrainRes@Moho@@AAEXAAVCBackgroundTaskControl@2@@Z)
-   *
-   * What it does:
    * Computes normal-map tile dimensions/count, allocates one dynamic texture
    * per tile, then rebuilds full normal-map coverage.
    */
@@ -2703,13 +2317,11 @@ namespace moho
 
       mNormalMap[i] = texture;
       if (mNormalMap[i].get() == nullptr) {
-        // Original binary at 0x008A5715 constructs one default-shaped
-        // gpg::gal::Error via the 0x00940560 ctor then `_CxxThrowException`s it.
-        throw gpg::gal::Error{};
+        throw scfa::gal::Error{};
       }
     }
 
-    gpg::Rect2i fullRect{};
+    scfa::Rect2i fullRect{};
     fullRect.x0 = 0;
     fullRect.z0 = 0;
     fullRect.x1 = widthMinusOne;
@@ -2718,9 +2330,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A5890 (FUN_008A5890, ?SyncTerrain@CWldTerrainRes@Moho@@EAEXPBVCHeightField@2@@Z)
-   *
-   * What it does:
    * Syncs queued dirty terrain rectangles from a source heightfield into the
    * active map field for camera-visible regions and updates dirty/error lanes.
    */
@@ -2735,9 +2344,9 @@ namespace moho
     }
 
     CHeightField* const field = mMap->mHeightField.get();
-    const Wm3::AxisAlignedBox3f cameraAabb = field->ConvexIntersection(camera->CameraGetView().solid2);
+    const moho::math::AxisAlignedBox3f cameraAabb = field->ConvexIntersection(camera->CameraGetView().solid2);
 
-    gpg::Rect2i cameraRect{};
+    scfa::Rect2i cameraRect{};
     cameraRect.x0 = static_cast<std::int32_t>(std::floor(cameraAabb.Min.x));
     cameraRect.z0 = static_cast<std::int32_t>(std::floor(cameraAabb.Min.z));
     cameraRect.x1 = static_cast<std::int32_t>(std::ceil(cameraAabb.Max.x));
@@ -2747,13 +2356,14 @@ namespace moho
 
     moho::TerrainDirtyRectList& dirtyList = mDebugDirtyRects;
     auto current = dirtyList.begin();
-    auto kept = dirtyList.begin(); // engine change: what stays is moved up, so the rest goes in one step at the end
+    auto kept = dirtyList.begin(); // Changed in our engine implementation: what stays is moved up, so the rest goes in
+                                   // one step at the end
 
     bool syncedAnyRect = false;
-    gpg::Rect2i syncedBounds{};
+    scfa::Rect2i syncedBounds{};
 
     while (current != dirtyList.end()) {
-      const gpg::Rect2i dirtyRect = *current;
+      const scfa::Rect2i dirtyRect = *current;
 
       if (
         ShouldSyncDirtyRectInCameraBounds(dirtyRect, cameraRect) && TerrainRectVisibleForFocusArmy(dirtyRect, focusArmy)
@@ -2806,13 +2416,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A5BC0 (FUN_008A5BC0, ?UpdateNormalMap@CWldTerrainRes@Moho@@EAEXABV?$Rect2@H@gpg@@@Z)
-   *
-   * What it does:
    * Rebuilds one caller-provided normal-map rectangle with a null progress lane.
    */
   void CWldTerrainRes::UpdateNormalMap(
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   )
   {
     CBackgroundTaskControl loadControl{};
@@ -2821,16 +2428,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A5BE0 (FUN_008A5BE0,
-   * ?UpdateNormalMap@CWldTerrainRes@Moho@@AAEXAAVCBackgroundTaskControl@2@ABV?$Rect2@H@gpg@@@Z)
-   *
-   * What it does:
    * Rebuilds one clipped normal-map rectangle across all normal-map tiles and
    * encodes each 4x4 block to DXT payload lanes.
    */
   void CWldTerrainRes::UpdateNormalMap(
     CBackgroundTaskControl& loadControl,
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   )
   {
     const std::int32_t tileWidth = mNormalMapWidth;
@@ -2844,7 +2447,8 @@ namespace moho
       return;
     }
 
-    // Engine addition (ren_NormalMapOnLoader): a whole-map rebuild takes what the loader encoded.
+    // Added in our engine implementation (ren_NormalMapOnLoader): a whole-map rebuild takes what
+    // the loader encoded.
     PrebuiltNormalMap prebuilt{};
     if (rect.x0 <= 0 && rect.z0 <= 0 && rect.x1 >= field->width - 1 && rect.z1 >= field->height - 1) {
       prebuilt = TakePrebuiltNormalMap(this);
@@ -2859,7 +2463,7 @@ namespace moho
       if (prebuilt.words.empty() && NormalMapOnLoaderOn()) {
         const auto start = std::chrono::steady_clock::now();
         prebuilt = EncodeNormalMapInParallel(*field, loadControl);
-        gpg::Logf(
+        scfa::Logf(
           "Terrain: normal map encoded in %.2f s (whole map, in parallel)",
           std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()
         );
@@ -2906,7 +2510,7 @@ namespace moho
           continue;
         }
 
-        gpg::Rect2i lockRect{};
+        scfa::Rect2i lockRect{};
         lockRect.x0 = AlignDownTo4(clippedX0 - tileXBase);
         lockRect.z0 = AlignDownTo4(clippedZ0 - tileZBase);
         lockRect.x1 = AlignUpTo4(clippedX1 - tileXBase);
@@ -2948,31 +2552,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A5730 (FUN_008A5730, ?NotifyMapChange@CWldTerrainRes@Moho@@EAEXABV?$Rect2@H@gpg@@@Z)
-   *
-   * What it does:
-   * For one terrain map-change rectangle, updates normal-map content,
-   * appends the rect into the debug dirty-rect list, and marks the
-   * half-resolution dirty area in the debug terrain bit-array.
-   *
-   * The guard is the *ready* flag, not edit mode: 0x008A573E dispatches
-   * vtable slot 1, which the RTTI dump gives as 0x008A1030
-   * (`CWldTerrainRes::GetBool`, `return this->mBool` at `+0x08`) -- the lane
-   * `Finalize` clears on entry and sets on success. So the terrain is
-   * finalized once, and every later map change takes the cheap
-   * `UpdateNormalMap(rect)` path.
-   *
-   * This used to call `IsInEditMode()` (0x008A6E80, a different virtual on a
-   * different field). `mEditMode` is 0 throughout normal play, and
-   * `Finalize` cycles `EnterEditMode`/`ExitEditMode` internally, so it never
-   * latched: every playable-rect update from the sim re-ran the whole
-   * finalize -- three fresh dynamic texture sheets, a 1025x1025
-   * `InitNormalMap`, and a full water-map rebuild. Placing a building while
-   * one was already under construction stalled the render thread for around
-   * a minute inside `CWldSession::DoBeat`.
+   * For one terrain map-change rectangle, updates normal-map content, appends the rect into the debug dirty-rect list,
+   * and marks the half-resolution dirty area in the debug terrain bit-array.
    */
   void CWldTerrainRes::NotifyMapChange(
-    const gpg::Rect2i& rect
+    const scfa::Rect2i& rect
   )
   {
     if (!GetBool()) {
@@ -2985,9 +2569,6 @@ namespace moho
 
     UpdateNormalMap(rect);
 
-    // 0x008A576D..0x008A5793 is `mDebugDirtyRects.push_back(rect)`: the node
-    // purchase (0x005AB710) and the size bump with its 0x0FFFFFFF length check
-    // (0x005AB760) are what VC8 emits for that one line.
     mDebugDirtyRects.push_back(rect);
 
     const std::int32_t halfX0 = FloorHalfCoordinate(rect.x0);
@@ -2999,7 +2580,7 @@ namespace moho
   }
 
   void CWldTerrainRes::NotifyMapChanges(
-    const gpg::Rect2i* const rects,
+    const scfa::Rect2i* const rects,
     const std::size_t count
   )
   {
@@ -3018,10 +2599,10 @@ namespace moho
 
     // A whole-map rectangle keeps UpdateNormalMap's own path, which can take the loader's encoding.
     const CHeightField* const field = mMap->mHeightField.get();
-    std::vector<gpg::Rect2i> batch;
+    std::vector<scfa::Rect2i> batch;
     batch.reserve(count - next);
     for (std::size_t i = next; i < count; ++i) {
-      const gpg::Rect2i& rect = rects[i];
+      const scfa::Rect2i& rect = rects[i];
       if (
         field != nullptr && rect.x0 <= 0 && rect.z0 <= 0 && rect.x1 >= field->width - 1 && rect.z1 >= field->height - 1
       ) {
@@ -3033,7 +2614,7 @@ namespace moho
     UpdateNormalMapRects(batch.data(), batch.size());
 
     for (std::size_t i = next; i < count; ++i) {
-      const gpg::Rect2i& rect = rects[i];
+      const scfa::Rect2i& rect = rects[i];
       mDebugDirtyRects.push_back(rect);
       const std::int32_t halfX0 = FloorHalfCoordinate(rect.x0);
       const std::int32_t halfX1 = CeilHalfCoordinate(rect.x1);
@@ -3044,7 +2625,7 @@ namespace moho
   }
 
   void CWldTerrainRes::UpdateNormalMapRects(
-    const gpg::Rect2i* const rects,
+    const scfa::Rect2i* const rects,
     const std::size_t count
   )
   {
@@ -3058,7 +2639,7 @@ namespace moho
     }
 
     // As UpdateNormalMap: the same tiles, clips and 4x4 alignment, per rectangle.
-    std::vector<gpg::Rect2i> local; // a tile's rectangles, in its own block-aligned coordinates
+    std::vector<scfa::Rect2i> local; // a tile's rectangles, in its own block-aligned coordinates
     const std::size_t tileCount = mNormalMap.size();
     std::size_t tileIndex = 0u;
     for (std::int32_t tileZBase = 0; tileZBase < field->height - 1; tileZBase += tileHeight) {
@@ -3070,9 +2651,9 @@ namespace moho
         const std::int32_t tileXEnd = tileXBase + tileWidth;
 
         local.clear();
-        gpg::Rect2i lockRect{};
+        scfa::Rect2i lockRect{};
         for (std::size_t i = 0; i < count; ++i) {
-          const gpg::Rect2i& rect = rects[i];
+          const scfa::Rect2i& rect = rects[i];
           const std::int32_t clippedX0 = std::max(tileXBase, rect.x0);
           const std::int32_t clippedX1 = std::min(tileXEnd, rect.x1);
           const std::int32_t clippedZ0 = std::max(tileZBase, rect.z0);
@@ -3080,7 +2661,7 @@ namespace moho
           if (clippedX0 >= clippedX1 || clippedZ0 >= clippedZ1) {
             continue;
           }
-          gpg::Rect2i blocks{};
+          scfa::Rect2i blocks{};
           blocks.x0 = AlignDownTo4(clippedX0 - tileXBase);
           blocks.z0 = AlignDownTo4(clippedZ0 - tileZBase);
           blocks.x1 = AlignUpTo4(clippedX1 - tileXBase);
@@ -3110,7 +2691,7 @@ namespace moho
           continue;
         }
         auto* const lockBase = static_cast<std::uint8_t*>(mappedBits);
-        for (const gpg::Rect2i& blocks : local) {
+        for (const scfa::Rect2i& blocks : local) {
           for (std::int32_t localZ = blocks.z0; localZ < blocks.z1; localZ += 4) {
             auto* blockOutput = reinterpret_cast<std::uint64_t*>(
                                   lockBase + static_cast<std::size_t>((localZ - lockRect.z0) / 4) * pitchBytes
@@ -3128,10 +2709,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A4CB0 (FUN_008A4CB0,
-   * ?UpdateTexture@CWldTerrainRes@Moho@@QAEXV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@PAI@Z)
-   *
-   * What it does:
    * Locks one dynamic texture sheet and copies packed RGBA source rows into
    * each destination pitch row before unlocking.
    */
@@ -3145,7 +2722,7 @@ namespace moho
       return;
     }
 
-    Wm3::Vector3f dimensions{};
+    moho::math::Vector3f dimensions{};
     (void)sheet->GetDimensions(&dimensions);
 
     const std::int32_t height = static_cast<std::int32_t>(dimensions.y);
@@ -3176,10 +2753,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A4DA0 (FUN_008A4DA0,
-   * ?ClearTexture@CWldTerrainRes@Moho@@QAEXV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@@Z)
-   *
-   * What it does:
    * Clears one lockable texture-sheet payload to zero over every mapped row.
    */
   void CWldTerrainRes::ClearTexture(
@@ -3197,7 +2770,7 @@ namespace moho
       return;
     }
 
-    Wm3::Vector3f dimensions{};
+    moho::math::Vector3f dimensions{};
     (void)sheet->GetDimensions(&dimensions);
     const std::int32_t height = static_cast<std::int32_t>(dimensions.y);
 
@@ -3211,10 +2784,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A4B90 (FUN_008A4B90,
-   * ?UpdateTextureChannel@CWldTerrainRes@Moho@@QAEXV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@HHHHIIPBE@Z)
-   *
-   * What it does:
    * Updates one channel lane in a locked terrain RGBA texture from
    * caller-supplied byte-mask rows over `[rowStart,rowEnd) x [columnStart,columnEnd)`.
    */
@@ -3234,7 +2803,7 @@ namespace moho
       return;
     }
 
-    Wm3::Vector3f dimensions{};
+    moho::math::Vector3f dimensions{};
     (void)sheet->GetDimensions(&dimensions);
     const std::int32_t textureWidth = static_cast<std::int32_t>(dimensions.x);
 
@@ -3265,10 +2834,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A4A60 (FUN_008A4A60,
-   * ?GetTextureChannel@CWldTerrainRes@Moho@@QAEXV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@IIPAE@Z)
-   *
-   * What it does:
    * Locks one packed RGBA texture, extracts one caller-selected channel lane
    * from each texel, writes unpacked bytes row-by-row, then unlocks.
    */
@@ -3281,7 +2846,7 @@ namespace moho
   {
     CD3DDynamicTextureSheet* const sheet = textureSheet.get();
 
-    Wm3::Vector3f dimensions{};
+    moho::math::Vector3f dimensions{};
     (void)sheet->GetDimensions(&dimensions);
     const std::int32_t width = static_cast<std::int32_t>(dimensions.x);
     const std::int32_t height = static_cast<std::int32_t>(dimensions.y);
@@ -3314,9 +2879,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A4ED0 (FUN_008A4ED0, ?UpdateStratumMask@CWldTerrainRes@Moho@@UAEXHPBEHHHH@Z)
-   *
-   * What it does:
    * Selects one packed channel lane from stratum texture 0/1 and forwards one
    * byte-mask rectangle update through `UpdateTextureChannel`.
    */
@@ -3349,9 +2911,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A4EA0 (FUN_008A4EA0, ?UpdateStratumMask@CWldTerrainRes@Moho@@UAEXHPBE@Z)
-   *
-   * What it does: see the header -- the whole-mask form of the overload above.
+   * see the header -- the whole-mask form of the overload above.
    */
   void CWldTerrainRes::UpdateStratumMask(
     const std::int32_t stratumIndex,
@@ -3362,9 +2922,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A4F90 (FUN_008A4F90, ?GetStratumMask@CWldTerrainRes@Moho@@UAEXHPAE@Z)
-   *
-   * What it does:
    * Selects one stratum-mask texture/channel lane and forwards unpacking to
    * `GetTextureChannel`.
    */
@@ -3373,7 +2930,7 @@ namespace moho
     std::uint8_t* const outMask
   )
   {
-    // The channel itself (0x00E4BB68), not UpdateStratumMask's keep-the-others masks (0x00E4BB48): with
+    // The channel itself, not UpdateStratumMask's keep-the-others masks: with
     // those every read came back 0.
     static constexpr std::uint32_t kChannelMask[4] = {
       0x00FF0000u,
@@ -3392,9 +2949,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A6020 (FUN_008A6020, ?GetNormalMapInfo@CWldTerrainRes@Moho@@EAE?AUSNormalMapInfo@2@H@Z)
-   *
-   * What it does:
    * Builds shader-ready UV scale/offset lanes and texture ownership for one
    * normal-map tile index.
    */
@@ -3435,12 +2989,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A61B0 (FUN_008A61B0, ?SetWaterDefaults@CWldTerrainRes@Moho@@AAEXXZ)
-   *
-   * What it does:
-   * Reinitializes terrain water-shader parameters to their default property
-   * payload by constructing one default property block and replacing the
-   * currently owned instance.
+   * Reinitializes terrain water-shader parameters to their default property payload by constructing one default
+   * property block and replacing the currently owned instance.
    */
   void CWldTerrainRes::SetWaterDefaults()
   {
@@ -3449,9 +2999,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A49D0 (FUN_008A49D0, ?GetStratumMaterial@CWldTerrainRes@Moho@@UAEAAVStratumMaterial@2@XZ)
-   *
-   * What it does:
    * Returns mutable access to the owned terrain stratum-material set.
    */
   StratumMaterial& CWldTerrainRes::GetStratumMaterial()
@@ -3460,9 +3007,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A49E0 (FUN_008A49E0, ?SetStratumDefaults@CWldTerrainRes@Moho@@QAEXXZ)
-   *
-   * What it does:
    * Replaces current terrain strata with default descriptors, then reapplies
    * map-size scaling to each configured layer.
    */
@@ -3473,33 +3017,18 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A30B0 (FUN_008A30B0, ?Save@CWldTerrainRes@Moho@@UAE_NAAVBinaryWriter@gpg@@@Z)
-   * Slot: 74 (`??_7CWldTerrainRes@Moho@@6B@` at 0x00E4BD54, entry 0x00E4BE7C)
-   *
-   * IDA signature:
-   * bool __thiscall Moho::CWldTerrainRes::Save(
-   *     Moho::CWldTerrainRes *this, gpg::BinaryWriter &writer);
-   *
-   * What it does:
-   * Writes the whole terrain payload of a `.scmap`, mirroring the read order of
-   * `IWldTerrainRes::Load`: format version, heightfield extents/scale/samples,
-   * the resolved composite-shader flag plus shader/background/skycube names,
-   * environment-lookup pairs, the lighting/fog/specular scalars, the water
-   * enable + three elevation planes, water-shader and wave-system payloads, the
-   * hypsometric/imager lanes, stratum texturing (which also writes the decal
-   * manager), the normal-map sheet array, both stratum masks, the water map,
-   * the three water byte planes, the terrain-type grid, the sky dome and the
-   * cartographic decals. Always reports success.
+   * Writes the whole terrain payload of a `.scmap`, mirroring the read order of `IWldTerrainRes::Load`: format version,
+   * heightfield extents/scale/samples, the resolved composite-shader flag plus shader/background/skycube names.
    */
   bool CWldTerrainRes::Save(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   )
   {
     STIMap& map = *mMap;
     const CHeightField& heightField = *map.mHeightField.get();
 
-    // 0x008A30D8-0x008A31DF: version, cell extents (samples - 1), the fixed
-    // 1/128 sample scale, then the raw 16-bit height grid.
+    // Version, cell extents (samples - 1), the fixed 1/128 sample scale, then
+    // the raw 16-bit height grid.
     writer.Write(kTerrainSaveVersion);
     writer.Write(heightField.width - 1);
     writer.Write(heightField.height - 1);
@@ -3509,15 +3038,14 @@ namespace moho
       static_cast<std::size_t>(heightField.width) * static_cast<std::size_t>(heightField.height) * sizeof(std::uint16_t)
     );
 
-    // 0x008A31FA: latch the shader's composite capability before persisting it.
+    // Latch the shader's composite capability before persisting it.
     ResolveTerrainCompositeShaderUsage(mStrata);
     writer.Write(mStrata.byte1);
     writer.WriteString(mStrata.mShaderName);
     writer.WriteString(mBackgroundFile);
     writer.WriteString(mSkycubeFile);
 
-    // 0x008A324C-0x008A3344: entry count, then key/environment-name pairs in
-    // in-order tree traversal.
+    // Entry count, then key/environment-name pairs in in-order tree traversal.
     writer.Write(static_cast<std::uint32_t>(mEnvLookup.size()));
     for (const auto& [key, value] : mEnvLookup) {
       writer.WriteString(key);
@@ -3555,8 +3083,8 @@ namespace moho
     writer.Write(mFogMaxClamp);
     writer.Write(mFogCurveExponent);
 
-    // 0x008A3722-0x008A3836: the three water planes fall back to the
-    // -10000 sentinel whenever the map has water disabled.
+    // The three water planes fall back to the -10000 sentinel whenever the map
+    // has water disabled.
     writer.Write(map.mWaterEnabled);
     writer.Write(map.mWaterEnabled != 0 ? map.mWaterElevation : kNoWaterElevationSentinel);
     writer.Write(map.mWaterEnabled != 0 ? map.mWaterElevationDeep : kNoWaterElevationSentinel);
@@ -3575,8 +3103,7 @@ namespace moho
 
     SaveTexturing(writer);
 
-    // 0x008A398A-0x008A3B17: normal-map tile grid, then one archived sheet per
-    // tile.
+    // Normal-map tile grid, then one archived sheet per tile.
     writer.Write(mNormalMapWidth);
     writer.Write(mNormalMapHeight);
 
@@ -3590,14 +3117,14 @@ namespace moho
     SaveTerrainSheetToArchive(writer, mStrata.mStratumMask0, kTerrainMaskSheetFormat);
     SaveTerrainSheetToArchive(writer, mStrata.mStratumMask1, kTerrainMaskSheetFormat);
 
-    // 0x008A3D49: the water map is stored as a one-element sheet array.
+    // The water map is stored as a one-element sheet array.
     constexpr std::int32_t kWaterMapSheetCount = 1;
     writer.Write(kWaterMapSheetCount);
     SaveTerrainSheetToArchive(writer, mWaterMapTexture, kTerrainRawSheetFormat);
 
-    // 0x008A3E90-0x008A3F2C: the three per-texel water byte planes are sized
-    // from the water map's own dimensions.
-    Wm3::Vector3f waterMapDimensions{};
+    // The three per-texel water byte planes are sized from the water map's own
+    // dimensions.
+    moho::math::Vector3f waterMapDimensions{};
     (void)mWaterMapTexture->GetDimensions(&waterMapDimensions);
     const std::size_t waterPlaneBytes =
       static_cast<std::size_t>(static_cast<std::int32_t>(waterMapDimensions.y * waterMapDimensions.x));
@@ -3618,14 +3145,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A4600 (FUN_008A4600, ?SaveTexturing@CWldTerrainRes@Moho@@QAEXAAVBinaryWriter@gpg@@@Z)
-   *
-   * What it does:
    * Serializes stratum-layer texture path/size lanes in save-order, then
    * delegates decal-manager persistence.
    */
   void CWldTerrainRes::SaveTexturing(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   )
   {
     const StratumMaterial& strata = mStrata;
@@ -3654,22 +3178,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A3FC0 (FUN_008A3FC0)
-   * Mangled: ?LoadLayer@CWldTerrainRes@Moho@@QAEXAAULayer@StratumMaterial@2@AAVBinaryReader@gpg@@@Z
-   *
-   * IDA signature:
-   * void __thiscall Moho::CWldTerrainRes::LoadLayer(
-   *     StratumMaterial::Layer& outLayer, gpg::BinaryReader& reader);
-   *
-   * What it does:
-   * Deserializes one terrain stratum layer descriptor: reads a NUL-terminated
-   * string from the stream into a temporary, assigns it into the layer's path
-   * (outLayer.mPath), then reads a 4-byte value straight into the layer's
-   * float size (outLayer.mSize @ +0x34).
+   * Deserializes one terrain stratum layer descriptor: reads a NUL-terminated string from the stream into a temporary,
+   * assigns it into the layer's path (outLayer.mPath).
    */
   void CWldTerrainRes::LoadLayer(
     CStratumMaterial& outLayer,
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     // Binary reads the string into a temporary, then assign()s the full range
@@ -3679,27 +3193,15 @@ namespace moho
     reader.ReadString(&scratch);
     outLayer.mPath.assign(scratch, 0u, 0xFFFFFFFFu);
 
-    // asm stores the 4 raw stream bytes via `movss [ebx+0x34], xmm0` into the
-    // float mSize; ReadExact reads the same 4 bytes directly into the float.
     reader.ReadExact(outLayer.mSize);
   }
 
   /**
-   * Address: 0x008A4040 (FUN_008A4040)
-   * Mangled: ?LoadTexturing@CWldTerrainRes@Moho@@QAEXAAVBinaryReader@gpg@@I@Z
-   *
-   * IDA signature:
-   * void __thiscall Moho::CWldTerrainRes::LoadTexturing(
-   *     gpg::BinaryReader& reader, unsigned int vers);
-   *
-   * What it does:
-   * Loads the terrain strata/texturing state from the map stream. For map
-   * versions >= 54 it delegates to LoadLayer for each of the twenty stratum
-   * layers (albedo-first / normal-second). For legacy versions (< 54) it reads
-   * the historical flat layout, then forwards to the decal manager's Load.
+   * Loads the terrain strata/texturing state from the map stream. For map versions >= 54 it delegates to LoadLayer for
+   * each of the twenty stratum layers (albedo-first / normal-second).
    */
   void CWldTerrainRes::LoadTexturing(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::uint32_t version
   )
   {
@@ -3793,27 +3295,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A1700 (FUN_008A1700)
-   * Mangled: ?Load@CWldTerrainRes@Moho@@UAE_NAAVBinaryReader@gpg@@PAVLuaState@LuaPlus@@AAVCBackgroundTaskControl@2@@Z
-   *
-   * IDA signature:
-   * char __thiscall Moho::CWldTerrainRes::Load(
-   *     gpg::BinaryReader* reader, LuaPlus::LuaState* state,
-   *     Moho::CBackgroundTaskControl* loadControl);
-   *
-   * What it does:
-   * The terrain-resource load keystone. Reads the versioned map payload: header
-   * (version/width/height/heightScale), builds the STIMap + heightfield samples,
-   * a fresh decal manager, optional rescale, terrain types, bounds/error;
-   * version-gated stratum shader/background/skycube/env-lookup; 24 streamed
-   * lighting/fog floats; water enable + elevations + water-shader + wave system;
-   * topographic/hypsometric + imager offset; texturing (LoadTexturing); a legacy
-   * skip-list; the utility mask sheets and water-map + water masks; terrain-type
-   * grid; legacy album/normal strings; skydome (loaded or derived); and
-   * cartographic decals. Returns true on success.
+   * The terrain-resource load keystone. Reads the versioned map payload: header (version/width/height/heightScale),
+   * builds the STIMap + heightfield samples, a fresh decal manager, optional rescale, terrain types, bounds/error.
    */
   bool CWldTerrainRes::Load(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     LuaPlus::LuaState* const state,
     CBackgroundTaskControl& loadControl
   )
@@ -3821,8 +3307,7 @@ namespace moho
 
     // The stratum-mask utility sheets are resolved through the device-resources
     // object captured at entry (mirrors the SetBackground/SetSkycube idiom), not
-    // the water-map block's D3D_GetDevice() static singleton (asm 0x8A222A reads
-    // the entry-bound resources lane, distinct from the 0x8A282C static guard).
+    // the water-map block's D3D_GetDevice() static singleton.
     CD3DDevice* const entryDevice = D3D_GetDevice();
     ID3DDeviceResources* const maskResources = entryDevice != nullptr ? entryDevice->GetResources() : nullptr;
 
@@ -3872,9 +3357,9 @@ namespace moho
     mMap->LoadTerrainTypes(state);
     TickLoadingProgress(loadControl);
 
-    // Full-rect bounds + error refresh (asm passes 0..0x7FFFFFFF, which the
+    // Full-rect bounds + error refresh (the call passes 0..0x7FFFFFFF, which the
     // error pass clamps to the valid heightfield extent).
-    gpg::Rect2i fullRect{};
+    scfa::Rect2i fullRect{};
     fullRect.x0 = 0;
     fullRect.z0 = 0;
     fullRect.x1 = 0x7FFFFFFF;
@@ -3886,9 +3371,9 @@ namespace moho
 
     // Debug dirty-terrain bitmap sized to half resolution.
     {
-      gpg::BitArray2D* const oldDirty = mDebugDirtyTerrain;
+      scfa::BitArray2D* const oldDirty = mDebugDirtyTerrain;
       mDebugDirtyTerrain =
-        new gpg::BitArray2D(static_cast<std::int32_t>(mapWidth) / 2, static_cast<std::int32_t>(mapHeight) / 2);
+        new scfa::BitArray2D(static_cast<std::int32_t>(mapWidth) / 2, static_cast<std::int32_t>(mapHeight) / 2);
       if (oldDirty != nullptr) {
         oldDirty->~BitArray2D();
         ::operator delete(oldDirty);
@@ -3984,15 +3469,15 @@ namespace moho
       mCartographic.ReadDecals(version, reader);
     }
 
-    PrebuildNormalMap(this, *mMap->mHeightField.get(), loadControl); // engine addition
+    PrebuildNormalMap(this, *mMap->mHeightField.get(), loadControl); // Added in our engine implementation
 
     return true;
   }
 
-  // Part of Load (0x008A1700).
+  // Part of Load.
   // Environment lookups: single <default> pair before 0x37, else counted loop.
   void CWldTerrainRes::LoadEnvironmentLookups(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::uint32_t version
   )
   {
@@ -4015,8 +3500,8 @@ namespace moho
     PrefilterEnvLookups();
   }
 
-  // Engine addition (ren_EnvPrefilter, EnvPrefilter.h): every distinct cube of the lookup, pre-filtered once, and
-  // each entry pointed at the in-memory result (a resource of its own, so the cached file resource is untouched).
+  // Added in our engine implementation (ren_EnvPrefilter, EnvPrefilter.h): every distinct cube of the lookup,
+  // pre-filtered once.
   void CWldTerrainRes::PrefilterEnvLookups()
   {
     if (ren_EnvPrefilter == 0) {
@@ -4037,7 +3522,7 @@ namespace moho
           const fa::string location = path + "#prefiltered";
           resources->GetTextureSheet(texture, location.c_str(), dds.data(), dds.size());
         } else {
-          gpg::Logf("EnvPrefilter: %s kept as shipped (not a readable cube) (ren_EnvPrefilter)", path.c_str());
+          scfa::Logf("EnvPrefilter: %s kept as shipped (not a readable cube) (ren_EnvPrefilter)", path.c_str());
         }
         built[path] = texture;
       }
@@ -4048,10 +3533,10 @@ namespace moho
     }
   }
 
-  // Part of Load (0x008A1700).
-  // 24 streamed lighting/sun/ambience/color/shadow/specular/bloom/fog floats.
+  // Part of Load. 24 streamed
+  // lighting/sun/ambience/color/shadow/specular/bloom/fog floats.
   void CWldTerrainRes::LoadLightingAndFog(
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     reader.ReadExact(mLightingMultiplier);
@@ -4079,10 +3564,9 @@ namespace moho
     reader.ReadExact(mFogCurveExponent);
   }
 
-  // Part of Load (0x008A1700).
-  // Topographic samples + hypsometric palette + imager offset.
+  // Part of Load. Topographic samples + hypsometric palette + imager offset.
   void CWldTerrainRes::LoadMapPalette(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::uint32_t version
   )
   {
@@ -4106,11 +3590,10 @@ namespace moho
     }
   }
 
-  // Part of Load (0x008A1700).
-  // Stratum mask sheets. Since 0x36 the two utility masks are named sheets;
-  // legacy maps carry a per-index mask loop (only index 0 is adopted).
+  // Part of Load. Stratum mask sheets. Since 0x36 the two utility masks are named sheets; legacy maps carry a per-index
+  // mask loop (only index 0 is adopted).
   void CWldTerrainRes::LoadStratumMasks(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::uint32_t version,
     ID3DDeviceResources* const maskResources,
     CBackgroundTaskControl& loadControl
@@ -4155,11 +3638,10 @@ namespace moho
     }
   }
 
-  // Part of Load (0x008A1700).
-  // Water-map utility sheets, indexed `_utilityc%d.dds`. Index 0 becomes the
-  // live water-map texture (resolved through the D3D_GetDevice() singleton).
+  // Part of Load. Water-map utility sheets, indexed `_utilityc%d.dds`. Index 0 becomes the live water-map texture
+  // (resolved through the D3D_GetDevice() singleton).
   void CWldTerrainRes::LoadWaterMapSheets(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     CBackgroundTaskControl& loadControl
   )
   {
@@ -4168,7 +3650,7 @@ namespace moho
     for (std::int32_t waterMapIndex = 0; waterMapIndex < waterMapCount; ++waterMapIndex) {
       std::vector<char> payload = ReadSizedPayload(reader);
 
-      const fa::string sheetLocation = gpg::STR_Printf("_utilityc%d.dds", waterMapIndex);
+      const fa::string sheetLocation = scfa::STR_Printf("_utilityc%d.dds", waterMapIndex);
       if (waterMapIndex == 0) {
         CD3DDevice* const device = D3D_GetDevice();
         ID3DDeviceResources* const resources = device != nullptr ? device->GetResources() : nullptr;
@@ -4182,46 +3664,34 @@ namespace moho
     }
   }
 
-  // Part of Load (0x008A1700).
+  // Part of Load.
   // Skydome: loaded directly from 0x3A onward, else derived from world bounds.
   void CWldTerrainRes::LoadOrDeriveSkyDome(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::uint32_t version
   )
   {
     if (version >= 0x3Au) {
       mSkyDome.Load(version, reader);
     } else {
-      const Wm3::AxisAlignedBox3f bounds = GetWorldBounds();
+      const moho::math::AxisAlignedBox3f bounds = GetWorldBounds();
       const float centerX = (bounds.Max.x + bounds.Min.x) * 0.5f;
       const float centerY = (bounds.Min.y + bounds.Max.y) * 0.5f;
       const float centerZ = (bounds.Max.z + bounds.Min.z) * 0.5f;
       const float halfX = bounds.Max.x - centerX;
       const float halfY = bounds.Min.y - centerY;
-      // 0x008A2D4C: the same widened-float 72 degrees from 0x00E4FA18.
+      // The same widened-float 72 degrees.
       const float domeRadius = static_cast<float>(std::sqrt(halfX * halfX + halfY * halfY) / std::cos(0x1.41b2f6p+0));
       const float sunElevation = mMap->mWaterEnabled ? mMap->mWaterElevation : bounds.Min.y;
 
-      const Wm3::Vector3f domeOrigin{centerX, centerY, centerZ};
+      const moho::math::Vector3f domeOrigin{centerX, centerY, centerZ};
       mSkyDome.SetupHorizonAndCirrus(domeOrigin, sunElevation, domeRadius);
     }
   }
 
   /**
-   * Address: 0x008A2DD0 (FUN_008A2DD0)
-   * Mangled: ?Finalize@CWldTerrainRes@Moho@@UAE_NXZ
-   *
-   * IDA signature:
-   * bool __thiscall Moho::CWldTerrainRes::Finalize(Moho::CWldTerrainRes *this@<ecx>);
-   *
-   * What it does:
-   * Second IWldTerrainRes virtual. Marks the resource not-ready, derives the
-   * half-resolution stratum-mask tile size from the heightfield, allocates the
-   * two dynamic stratum-mask sheets and the water-map sheet, copies the previous
-   * surfaces into the fresh sheets, then rebuilds the normal map and cycles
-   * edit-mode once so all runtime textures are primed. Returns the ready flag
-   * (mBool) it sets to 1 on success; each null-sheet allocation throws
-   * gpg::gal::Error (matching sub_940560 + _CxxThrowException).
+   * Second IWldTerrainRes virtual. Marks the resource not-ready, derives the half-resolution stratum-mask tile size
+   * from the heightfield, allocates the two dynamic stratum-mask sheets and the water-map sheet.
    */
   bool CWldTerrainRes::Finalize()
   {
@@ -4237,12 +3707,11 @@ namespace moho
     const std::int32_t maskTileX = (field->width - 1) >> 1;
     const std::int32_t maskTileY = (field->height - 1) >> 1;
 
-    // Engine addition (StratumMaskSize.h): a stratum mask keeps the resolution it was saved with. The shipped code
-    // copied both masks into sheets of half the map's size, which resampled every mask a mapper made at a higher
-    // resolution down to that preset (and the copy of a mask of another size is a resample on every API). A mask below
-    // half the map's size is still raised to it, as before; above it the sheet takes the mask's own size, but at most
-    // StratumMaskExtent allows for the map's size (ren_StratumMaskMax). Both masks get one size, the larger of the two:
-    // mStratumMaskWidth/Height describe both, and the readers and writers of the masks (the editor's too) rely on it.
+    // Added in our engine implementation (StratumMaskSize.h): a stratum mask keeps the resolution it was saved with. A
+    // mask below half the map's size is still raised to it, as before; above it the sheet takes the mask's own size,
+    // but at most StratumMaskExtent allows for the map's size (ren_StratumMaskMax). Both masks get one size, the larger
+    // of the two: mStratumMaskWidth/Height describe both, and the readers and writers of the masks (the editor's too)
+    // rely on it.
     const std::int32_t mapCellsX = field->width - 1;
     const std::int32_t mapCellsY = field->height - 1;
     std::int32_t saved0Width = 0;
@@ -4285,7 +3754,7 @@ namespace moho
       StratumMaskExtent(std::max(saved0Width, saved1Width), maskTileX, mapCellsX, ren_StratumMaskMax);
     const std::int32_t maskHeight =
       StratumMaskExtent(std::max(saved0Height, saved1Height), maskTileY, mapCellsY, ren_StratumMaskMax);
-    gpg::Logf(
+    scfa::Logf(
       "Terrain: stratum masks %dx%d (saved in the map as %dx%d and %dx%d; half the map is %dx%d, the most %dx%d)",
       maskWidth,
       maskHeight,
@@ -4307,7 +3776,7 @@ namespace moho
     std::shared_ptr<CD3DDynamicTextureSheet> newSheet;
     resources->NewDynamicTextureSheet(newSheet, maskWidth, maskHeight, 2);
     if (newSheet.get() == nullptr) {
-      throw gpg::gal::Error{};
+      throw scfa::gal::Error{};
     }
     D3D_GetDevice()->UpdateSurface(AsDynamicSheet(mStrata.mStratumMask0), newSheet.get(), nullptr, nullptr);
     AdoptDynamicSheetAsStratumMask(mStrata.mStratumMask0, newSheet);
@@ -4318,7 +3787,7 @@ namespace moho
     newSheet = spareSheet;
     spareSheet.reset();
     if (newSheet.get() == nullptr) {
-      throw gpg::gal::Error{};
+      throw scfa::gal::Error{};
     }
     D3D_GetDevice()->UpdateSurface(AsDynamicSheet(mStrata.mStratumMask1), newSheet.get(), nullptr, nullptr);
     AdoptDynamicSheetAsStratumMask(mStrata.mStratumMask1, newSheet);
@@ -4328,7 +3797,7 @@ namespace moho
     // water surface into it, then adopt it.
     resources->NewDynamicTextureSheet(spareSheet, maskTileX, maskTileY, 12);
     if (spareSheet.get() == nullptr) {
-      throw gpg::gal::Error{};
+      throw scfa::gal::Error{};
     }
     D3D_GetDevice()->UpdateSurface(mWaterMapTexture.get(), spareSheet.get(), nullptr, nullptr);
     mWaterMapTexture = spareSheet;
@@ -4346,8 +3815,8 @@ namespace moho
 
 namespace
 {
-  // Engine addition (dedicated-server plan WPL.4): WLD_CreateTerrainRes's resource
-  // (moho/sim/CWldMap.cpp, 0x008A7B90), what it allocated before the move.
+  // Added in our engine implementation (dedicated-server plan WPL.4): WLD_CreateTerrainRes's resource
+  // (moho/sim/CWldMap.cpp), what it allocated before the move.
   moho::IWldTerrainRes* CreateClientTerrainRes()
   {
     return new (std::nothrow) moho::CWldTerrainRes();
@@ -4355,9 +3824,8 @@ namespace
 
   [[maybe_unused]] const bool gTerrainResFactorySet = (moho::sTerrainResFactory = &CreateClientTerrainRes, true);
 
-  // Engine addition (dedicated-server plan WPL.4): RWldMapPreviewChunk::Load's preview
-  // texture (moho/sim/CWldMap.cpp, 0x008904C0), the device-resources calls it made
-  // before the move.
+  // Added in our engine implementation (dedicated-server plan WPL.4): RWldMapPreviewChunk::Load's preview texture
+  // (moho/sim/CWldMap.cpp), the device-resources calls it made before the move.
   std::shared_ptr<moho::ID3DTextureSheet> LoadMapPreviewTexture(
     char* const payload,
     const std::size_t payloadSize

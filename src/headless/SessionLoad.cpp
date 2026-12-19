@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-#include "gpg/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryReader.h"
 #include "lua/LuaObject.h"
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/net/CClientManagerImpl.h"
@@ -18,7 +18,7 @@
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/WldSessionInfo.h"
 
-// Engine addition, server mode: see SessionLoad.h.
+// Added in our engine implementation, server mode: see SessionLoad.h.
 
 namespace scfa::headless
 {
@@ -48,7 +48,7 @@ namespace scfa::headless
 
     (void)loader->LoadGameData(&gameData);
     if (gameData.mGameRules == nullptr || gameData.mWldMap == nullptr || gameData.mState == nullptr) {
-      return std::unexpected("map " + std::string(sessionInfo.mMapName.c_str()) + " failed to load");
+      return std::unexpected("map " + std::string(sessionInfo.mMapName.c_str()) + " could not load");
     }
     return {};
   }
@@ -89,7 +89,7 @@ namespace scfa::headless
         }
         bytes.append(buffer, read);
       }
-      (void)packet.mStream->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginBegin, 0);
+      (void)packet.mStream->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginBegin, 0);
       return bytes;
     }
   } // namespace
@@ -119,7 +119,7 @@ namespace scfa::headless
     if (!named) {
       return false;
     }
-    gpg::BinaryReader syncReader(packet.mStream);
+    scfa::BinaryReader syncReader(packet.mStream);
     sync.SCR_FromByteStream(sync, state, &syncReader);
     return !sync.IsNil();
   }

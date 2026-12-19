@@ -9,14 +9,15 @@
 
 #include "remote/wire/EntityFrame.h"
 
-// Engine addition, server mode (plan WP5.3, §7.1): which frame a view's next frame is encoded
-// against. Snapshots travel unreliably, so the server encodes each frame against the newest frame
-// the client acknowledged; creations and removals ride inside the delta, so a lost frame costs
-// freshness, never consistency. The server keeps the frames it sent from that acknowledged one
-// on, at most `kMaxFrames` of them; when the acknowledged frame falls out (or none was
-// acknowledged yet) the next frame goes in full. The client keeps the frames it decoded, as many,
-// and decodes each new one against the frame its header names; a whole frame drops the older ones
-// only when its id restarts, as acknowledgements arrive late and can name a frame before it.
+// Added in our engine implementation, server mode (plan WP5.3, §7.1): which frame a view's next
+// frame is encoded against. Snapshots travel unreliably, so the server encodes each frame against
+// the newest frame the client acknowledged; creations and removals ride inside the delta, so a
+// lost frame costs freshness, never consistency. The server keeps the frames it sent from that
+// acknowledged one on, at most `kMaxFrames` of them; when the acknowledged frame falls out (or
+// none was acknowledged yet) the next frame goes in full. The client keeps the frames it decoded,
+// as many, and decodes each new one against the frame its header names; a whole frame drops the
+// older ones only when its id restarts, as acknowledgements arrive late and can name a frame
+// before it.
 
 namespace scfa::remote
 {

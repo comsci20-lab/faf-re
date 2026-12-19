@@ -7,15 +7,11 @@
 #include <cstdint>
 
 /**
- * The x87 instruction sequences legacy/math/X87Math.cpp runs on 64-bit targets, which have no
- * inline x87 assembly: each is a retail code block at the x87 precision it sets itself (most at
- * _PC_24), with the caller's arguments in and the stored result out. 32-bit x86 inlines the same
- * blocks in X87Math.cpp.
+ * The x87 instruction sequences legacy/math/X87Math.cpp runs on 64-bit targets, with the
+ * caller's arguments in and the stored result out. 32-bit x86 inlines the same blocks in
+ * X87Math.cpp.
  *
- *   x86-64 Windows   legacy/math/X87Math64.asm (MASM, Windows x64 calling convention)
- *   x86-64 Linux     legacy/math/X87Math64.S (System V)
- *   ARM64            legacy/math/X87Soft.cpp: software, bit for bit what the x87 unit stores
- *                    (#262). SCFA_SOFT_X87 builds it on x86-64 in their place, to compare.
+ * SCFA_SOFT_X87 builds it on x86-64 in their place, to compare.
  */
 #if SCFA_ARCH_64BIT
 extern "C" float __cdecl msvc8_x87_sinf(float x);

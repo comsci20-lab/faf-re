@@ -12,8 +12,7 @@ namespace scfa::editor
 {
   /**
    * FAForeverMapEditor's units file (`.scunits`, JsonUtility's dump of its UnitsStorage): each unit's blueprint id,
-   * position in FAFME's world units, rotation as a Unity quaternion (UnitInstance.RotationFromScmapRotation: the
-   * Orientation with its second value negated, as Euler angles), orders and platoon, and the units' centre.
+   * position in FAFME's world units.
    */
   std::string UnitsToScunits(const std::vector<SaveUnit>& units);
   /** A `.scunits` file's units (no names; game positions and Orientation) and their centre; the error otherwise. */

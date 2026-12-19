@@ -16,7 +16,7 @@ namespace scfa::editor
     /** The turn about the vertical, in whole degrees, picked between these. */
     int rotationMin = 0;
     int rotationMax = 360;
-    /** The scale written to the map for it (the game reads it and ignores it: CWldProps::Load, 0x008918E0). */
+    /** The scale written to the map for it (the game reads it and ignores it: CWldProps::Load). */
     float scaleMin = 1.0f;
     float scaleMax = 1.0f;
     /** Its weight among the list's: picked with chance / sum of chances. */
@@ -33,8 +33,7 @@ namespace scfa::editor
 
   /**
    * FAForeverMapEditor's paint set (`.proppaintset`, JsonUtility's dump of its PaintButtonsSet): each prop's blueprint,
-   * scale and rotation ranges and chance. Written with each entry's own values (FAFME's export writes one entry's
-   * values for all, and its scale minimum as the maximum).
+   * scale and rotation ranges and chance.
    */
   std::string PaintSetToProppaintset(const std::vector<PropPaintEntry>& entries);
   [[nodiscard]] std::expected<std::vector<PropPaintEntry>, std::string>

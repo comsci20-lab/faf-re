@@ -1,6 +1,3 @@
-# zlib 1.2.3, the version the shipped binary carries. x64 and x86 both link it (x86 linked
-# the window library's zlib 1.1.4 until issue #406).
-#
 # dependencies/zlib-1.2.3 is the madler/zlib submodule at v1.2.3 with
 # dependencies/patches/zlib_1_2_3_scfa_required.patch applied (the FAF
 # HAVE_UNISTD_H change in zconf.h plus provenance comments); see
@@ -20,7 +17,8 @@ add_library(zlib123 STATIC
 target_include_directories(zlib123 PUBLIC "${_zlib_src}")
 target_compile_definitions(zlib123 PRIVATE _CRT_SECURE_NO_DEPRECATE _CRT_NONSTDC_NO_DEPRECATE)
 if(SCFA_PLATFORM_POSIX)
-  # Engine addition (dedicated-server plan WPL.3): the Linux build's spelling.
+  # Added in our engine implementation (dedicated-server plan WPL.3): the Linux
+  # build's spelling.
   target_compile_options(zlib123 PRIVATE -w)
 else()
   target_compile_options(zlib123 PRIVATE /W0)

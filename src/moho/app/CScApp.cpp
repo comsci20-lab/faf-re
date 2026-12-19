@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CScApp.h"
 #include "moho/sim/ReplayTimeline.h"
-#include "gpg/core/profiling/Profiler.h"
+#include "scfa/core/profiling/Profiler.h"
 
 #include <Windows.h>
 
@@ -20,15 +20,15 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/diagnostics/FrameSampler.h"
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/Error.hpp"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/diagnostics/FrameSampler.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/Error.hpp"
 #if SCFA_PLATFORM_WINDOWS // the Direct3D 12 backend: Windows only (issue #255)
-#include "gpg/gal/backends/d3d12/DeviceD3D12.h"
+#include "scfa/gal/backends/d3d12/DeviceD3D12.h"
 #endif
 #include "moho/audio/AudioEngine.h"
 #include "moho/lua/ScriptChunkCache.h"
@@ -39,6 +39,7 @@
 #include "lua/LuaIncrementalGc.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/misc/ScrDebugHooks.h"
+#include "platform/FpControl.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/misc/StatItem.h"
@@ -50,6 +51,7 @@
 #include "moho/net/CRejoinFeed.h"
 #include "moho/net/LauncherLink.h"
 #include "moho/net/Common.h"
+#include "moho/app/BackgroundRule.h"
 #include "moho/app/CWaitHandleSet.h"
 #include "moho/app/OnlineLauncher.h"
 #include "moho/app/SteamStatus.h"
@@ -62,6 +64,7 @@
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/render/Backdrop.h"
 #include "moho/render/FrameLimiter.h"
 #include "moho/render/RenderFeatures.h"
 #include "moho/task/CTaskThread.h"
@@ -74,15 +77,15 @@
 #include "moho/app/ServerRoomUi.h"
 #endif
 
-namespace gpg
+namespace scfa
 {
   void Logf(const char* fmt, ...);
   void Warnf(const char* fmt, ...);
-} // namespace gpg
+} // namespace scfa
 
 namespace
 {
-  void PrepareDeviceEarly(); // engine addition (ren_PrepareDeviceEarly), below
+  void PrepareDeviceEarly(); // Added in our engine implementation (ren_PrepareDeviceEarly), below
 
   constexpr std::uintptr_t kAddressSpaceQueryLimit = 0x80000000u;
   constexpr double kAddressSpaceQueryIntervalSeconds = 3.0;
@@ -102,7 +105,10 @@ namespace
 
   bool sAddressSpaceMonitorInitialized = false;
   bool sAddressSpaceMonitorEnabled = false;
-  gpg::time::Timer sAddressSpaceMonitorTimer{};
+
+  // Added in our engine implementation: why no graphics device could be made, a line for each renderer tried.
+  std::string sDeviceFailures;
+  scfa::time::Timer sAddressSpaceMonitorTimer{};
 
   void AccumulateClamped(
     std::uint32_t& counter,
@@ -156,21 +162,15 @@ namespace
   }
 
   /**
-   * Address: 0x008D1040 (FUN_008D1040, func_FmtByteSize)
-   *
-   * What it does:
    * Formats byte counts as `B/K/M/G` with precision rules based on magnitude.
    */
   [[nodiscard]] fa::string FormatByteSize(
     const std::size_t valueBytes
   )
   {
-    // x86: `std::size_t`/`std::intptr_t` are the binary's `unsigned int`/`int`,
-    // including its signed view of counts above 2 GB. x64 keeps 64 bits, so a
-    // heap past 4 GB still prints as gigabytes.
     const std::intptr_t scaled = static_cast<std::intptr_t>(valueBytes);
     if (valueBytes + 0x400u <= 0x800u) {
-      return gpg::STR_Printf("%dB", static_cast<int>(scaled));
+      return scfa::STR_Printf("%dB", static_cast<int>(scaled));
     }
 
     const char* suffix = "KMG";
@@ -183,12 +183,12 @@ namespace
     const double normalizedValue = static_cast<double>(shifted) * (1.0 / 1024.0);
     const double absValue = std::fabs(normalizedValue);
     if (absValue < 10.0) {
-      return gpg::STR_Printf("%.3f%c", normalizedValue, *suffix);
+      return scfa::STR_Printf("%.3f%c", normalizedValue, *suffix);
     }
     if (absValue < 100.0) {
-      return gpg::STR_Printf("%.2f%c", normalizedValue, *suffix);
+      return scfa::STR_Printf("%.2f%c", normalizedValue, *suffix);
     }
-    return gpg::STR_Printf("%.1f%c", normalizedValue, *suffix);
+    return scfa::STR_Printf("%.1f%c", normalizedValue, *suffix);
   }
 
   void PublishEngineStringStat(
@@ -220,9 +220,6 @@ namespace
   }
 
   /**
-   * Address: 0x008D1130 (FUN_008D1130, func_QueryHeap)
-   *
-   * What it does:
    * Scans user-space virtual-memory regions and publishes address-space stats.
    */
   void QueryHeapAddressSpace()
@@ -275,15 +272,12 @@ namespace
   }
 
   /**
-   * Alias of FUN_008D1470 (non-canonical helper lane).
-   *
-   * What it does:
    * Pulls allocator counters and publishes the six heap stat strings used by UI stats.
    */
   void PublishAllocatorHeapStats()
   {
-    gpg::HeapStats heapStats{};
-    gpg::GetHeapInfo(&heapStats);
+    scfa::HeapStats heapStats{};
+    scfa::GetHeapInfo(&heapStats);
 
     PublishEngineStringStat(sEngineStatHeapReserved, "Heap_Reserved", heapStats.reserved);
     PublishEngineStringStat(sEngineStatHeapCommitted, "Heap_Committed", heapStats.committed);
@@ -297,7 +291,6 @@ namespace
   {
     if (!sAddressSpaceMonitorInitialized) {
       sAddressSpaceMonitorInitialized = true;
-      // Inference for source-only runtime: use command-line switch when dbg cvar lane is not yet recovered.
       sAddressSpaceMonitorEnabled = moho::CFG_GetArgOption("/monitoraddressspace", 0, nullptr);
       sAddressSpaceMonitorTimer.Reset();
     }
@@ -332,29 +325,6 @@ namespace
     return 1.0f / rate;
   }
 
-  void SetFrontEndReplayFilename(
-    const fa::string& replayPath
-  )
-  {
-    LuaPlus::LuaState* const state = moho::USER_GetLuaState();
-    if (state == nullptr) {
-      return;
-    }
-
-    LuaPlus::LuaObject globals = state->GetGlobals();
-    if (globals.IsNil()) {
-      return;
-    }
-
-    LuaPlus::LuaObject frontEndData = globals.GetByName("FrontEndData");
-    if (frontEndData.IsNil() || !frontEndData.IsTable()) {
-      frontEndData.AssignNewTable(state, 0, 0);
-      globals.SetObject("FrontEndData", frontEndData);
-    }
-
-    frontEndData.SetString("replay_filename", replayPath.c_str());
-  }
-
   /// Case-insensitive console command name comparison, matching the console's
   /// own command lookup.
   [[nodiscard]] bool IsCommandName(
@@ -383,7 +353,7 @@ namespace
   }
 
   [[nodiscard]] fa::string ResolveLoadPath(
-    gpg::StrArg requestedPath
+    scfa::StrArg requestedPath
   )
   {
     fa::string loadPath;
@@ -400,12 +370,8 @@ namespace
   }
 
   /**
-   * Engine addition: what the command-line bootstrap does before it picks a session - the
-   * telemetry flags and switch defaults (issue #218), before `/con name=value;name2=value2` runs
-   * its console commands (so a launcher can set user-side console variables, e.g.
-   * `/con sim_ReplayLead=0`), then `sys_ThreadPlacement` (`/threadplacement N`) for the main
-   * thread; the sim, issue and worker threads place themselves as they start. Once, from
-   * whichever of `StartCommandLineSessionEarly` and `InitializeSessionFromCommandLine` runs first.
+   * Added in our engine implementation: what the command-line bootstrap does before it picks a session - the telemetry
+   * flags and switch defaults (issue #218).
    */
   void RunCommandLinePrologue()
   {
@@ -435,19 +401,8 @@ namespace
   }
 
   /**
-   * Engine addition: applies the startup-only `lua_IncrementalGC` convar from
-   * `/con` before the UI VMs are created.
-   *
-   * `RunCommandLinePrologue` already runs every `/con` command, but only later:
-   * the front-end UI root is built by `USER_GetLuaState()` in `CScApp::Init`,
-   * which runs before either caller of the prologue. The collector role of a
-   * Lua VM is fixed when the VM is created, so the `lua_IncrementalGC` segment
-   * is executed here as well, ahead of that root. The later prologue pass runs
-   * it again, which is harmless: the convar just takes the same value.
-   *
-   * The parsing mirrors the prologue: `=` becomes a space, `;` separates the
-   * segments. Only a segment whose first token is the convar name is executed
-   * (compared case-insensitively, like the console command lookup itself).
+   * Added in our engine implementation: applies the startup-only `lua_IncrementalGC` convar from `/con` before the UI
+   * VMs are created.
    */
   void ApplyEarlyLuaIncrementalGcCommand()
   {
@@ -501,15 +456,25 @@ namespace
 
   bool gEarlyCommandLineSession = false; // the /map session began in CScApp::Init
 
+  /// Added in our engine implementation: `/replay` with FAF's .fafreplay plays the replay stream inside it (decoded as
+  /// the launcher's Replays page decodes it; its map and mods must already be installed).
+  [[nodiscard]] fa::auto_ptr<moho::SWldSessionInfo> SetupCommandLineReplay(
+    const fa::string& given,
+    fa::string* const failureReason
+  )
+  {
+    const auto play = moho::LIBRARY_PlayableReplay(given.c_str());
+    moho::USER_SetFrontEndData("replay_filename", play ? play->c_str() : given.c_str());
+    if (!play) {
+      *failureReason = play.error().c_str();
+      return fa::auto_ptr<moho::SWldSessionInfo>();
+    }
+    return moho::REPLAY_SetupViewerSession(play->c_str(), failureReason);
+  }
+
   /**
-   * Engine addition (`wld_EarlyCommandLineSession`): the `/map` (or else `/replay`) branch of the
-   * command-line bootstrap, run from `CScApp::Init` once userInit.lua and the profile are in place, and the
-   * session's load requested at once (`WLD_StartPendingSessionLoad`), so the rules and the map load
-   * while the app creates its window, device and user interface instead of after its first frame.
-   * `/con` is applied first, as it is before the `/map` branch otherwise. Not with `/debug`, whose
-   * hook goes on before the session's scripts run, nor with `/interlocked`, whose load would run on
-   * this thread and wait for UI frames only this thread can make, nor in a server-mode build, where
-   * `/connectserver` decides first. A failed setup is left to the first frame, which tries again.
+   * Added in our engine implementation (`wld_EarlyCommandLineSession`): the `/map` (or else `/replay`) branch of the
+   * command-line bootstrap, run from `CScApp::Init` once userInit.lua and the profile are in place.
    */
   void StartCommandLineSessionEarly()
   {
@@ -538,10 +503,8 @@ namespace
       }
     } else {
       // The /replay branch of InitializeSessionFromCommandLine; a replay it refuses is left to it.
-      SetFrontEndReplayFilename(replayArgs[0]);
       fa::string failureReason;
-      fa::auto_ptr<moho::SWldSessionInfo> sessionInfo =
-        moho::REPLAY_SetupViewerSession(replayArgs[0].c_str(), &failureReason);
+      fa::auto_ptr<moho::SWldSessionInfo> sessionInfo = SetupCommandLineReplay(replayArgs[0], &failureReason);
       if (sessionInfo.get() == nullptr) {
         return;
       }
@@ -553,8 +516,8 @@ namespace
   }
 
   /**
-   * Part of InitializeSessionFromCommandLine (0x008CE3D0), `/rejoin <host> <port> <seat>`: take a seat back in a
-   * running game (engine addition, issue #275). Every path ends startup handling; the caller returns after it.
+   * Part of InitializeSessionFromCommandLine, `/rejoin <host> <port> <seat>`: take a seat back in a running game (added
+   * in our engine implementation, issue #275). Every path ends startup handling; the caller returns after it.
    */
   void StartRejoinFromCommandLine(
     fa::vector<fa::string>& args
@@ -568,46 +531,45 @@ namespace
       return;
     }
     const fa::string& failureReason = begun.error();
-    gpg::Warnf("REJOIN: refused: %s", failureReason.c_str());
-    moho::WIN_OkBox("Ack!", gpg::STR_Printf("Unable to rejoin the game.\n\n%s", failureReason.c_str()).c_str());
+    scfa::Warnf("REJOIN: refused: %s", failureReason.c_str());
+    moho::WIN_OkBox("Ack!", scfa::STR_Printf("Unable to rejoin the game.\n\n%s", failureReason.c_str()).c_str());
     (void)moho::UI_StartSplashScreens();
   }
 
   /**
-   * Part of InitializeSessionFromCommandLine (0x008CE3D0), `/replay <file>`: open the replay viewer, or say why the
-   * replay was refused. Every path ends startup handling; the caller returns after it.
+   * Part of InitializeSessionFromCommandLine, `/replay <file>`: open the replay viewer, or say why the replay was
+   * refused. Every path ends startup handling; the caller returns after it.
    */
   void StartReplayFromCommandLine(
     fa::vector<fa::string>& args
   )
   {
     if (gEarlyCommandLineSession) {
-      return; // engine addition (wld_EarlyCommandLineSession): begun in CScApp::Init
+      return; // Added in our engine implementation (wld_EarlyCommandLineSession): begun in CScApp::Init
     }
     if (!args.empty()) {
-      SetFrontEndReplayFilename(args[0]);
       fa::string failureReason;
-      fa::auto_ptr<moho::SWldSessionInfo> sessionInfo =
-        moho::REPLAY_SetupViewerSession(args[0].c_str(), &failureReason);
+      fa::auto_ptr<moho::SWldSessionInfo> sessionInfo = SetupCommandLineReplay(args[0], &failureReason);
       if (sessionInfo.get() != nullptr) {
         moho::WLD_BeginSession(sessionInfo);
         return;
       }
 
-      // Engine addition: the second line says why the replay was refused.
+      // Added in our engine implementation: the second line says why the replay
+      // was refused.
       const fa::string message = failureReason.empty()
-        ? gpg::STR_Printf("Unable to load game replay from %s", args[0].c_str())
-        : gpg::STR_Printf("Unable to load game replay from %s\n\n%s", args[0].c_str(), failureReason.c_str());
+        ? scfa::STR_Printf("Could not load the replay from %s", args[0].c_str())
+        : scfa::STR_Printf("Unable to load game replay from %s\n\n%s", args[0].c_str(), failureReason.c_str());
       moho::WIN_OkBox("Ack!", message.c_str());
     } else {
-      gpg::Warnf("InitializeSession: /replay specified without a replay path.");
+      scfa::Warnf("InitializeSession: /replay specified without a replay path.");
     }
     (void)moho::UI_StartSplashScreens();
   }
 
   /**
-   * Part of InitializeSessionFromCommandLine (0x008CE3D0), `/load <save>`: start a single-player session from a saved
-   * game. Every path ends startup handling; the caller returns after it.
+   * Part of InitializeSessionFromCommandLine, `/load <save>`: start a single-player session from a saved game. Every
+   * path ends startup handling; the caller returns after it.
    */
   void LoadSavedGameFromCommandLine(
     fa::vector<fa::string>& args
@@ -623,28 +585,88 @@ namespace
           return;
         }
 
-        const fa::string message = gpg::STR_Printf("Unable to load saved game from %s", loadPath.c_str());
+        const fa::string message = scfa::STR_Printf("Could not load the saved game from %s", loadPath.c_str());
         moho::WIN_OkBox("Ack!", message.c_str());
       } catch (const std::exception& exception) {
         const fa::string message =
-          gpg::STR_Printf("Failed to load saved game from \"%s\":\n%s", loadPath.c_str(), exception.what());
+          scfa::STR_Printf("Could not load the saved game from \"%s\":\n%s", loadPath.c_str(), exception.what());
         moho::WIN_OkBox("Ack!", message.c_str());
       } catch (...) {
-        const fa::string message = gpg::STR_Printf("Failed to load saved game from \"%s\".", loadPath.c_str());
+        const fa::string message = scfa::STR_Printf("Failed to load saved game from \"%s\".", loadPath.c_str());
         moho::WIN_OkBox("Ack!", message.c_str());
       }
     } else {
-      gpg::Warnf("InitializeSession: /load specified without a save path.");
+      scfa::Warnf("InitializeSession: /load specified without a save path.");
     }
     (void)moho::UI_StartSplashScreens();
   }
 
   /**
-   * Address: 0x008CE3D0 (FUN_008CE3D0, func_InitializeSession)
-   *
-   * What it does:
+   * Part of InitializeSessionFromCommandLine, `/gpgnet <host:port>`: the legacy launch (docs/LEGACY_GPGNET.md).
+   * Attaches the launcher link to the FAF client's ICE adapter and starts FAF's lobby screen for it. Every path ends
+   * startup handling; the caller returns after it.
+   */
+  void StartLegacyGpgNetFromCommandLine(
+    fa::vector<fa::string>& args
+  )
+  {
+    const auto fail = [](const fa::string& message) {
+      moho::WIN_OkBox("Ack!", message.c_str());
+      if (gShellApp != nullptr) {
+        gShellApp->ExitMainLoop();
+      }
+    };
+
+    const fa::string endpoint = args[0];
+    u_long address = 0;
+    u_short port = 0;
+    if (!moho::NET_GetAddrInfo(endpoint.c_str(), 0, true, address, port) || port == 0) {
+      fail(scfa::STR_Printf("The FAF client gave the game an address it can't use: \"%s\".", endpoint.c_str()));
+      return;
+    }
+
+    try {
+      moho::LAUNCHLINK_AttachSocket(address, port);
+    } catch (const std::exception& exception) {
+      fail(
+        scfa::STR_Printf("Can't reach the FAF client's ICE adapter at \"%s\":\n%s", endpoint.c_str(), exception.what())
+      );
+      return;
+    }
+    scfa::Logf(
+      "GPGNET: legacy launch, the FAF client's ICE adapter at %s runs the lobby; the game's own network is off",
+      endpoint.c_str()
+    );
+
+    LuaPlus::LuaState* const state = moho::USER_GetLuaState();
+    moho::IUIManager* const uiManager = moho::UI_GetManager();
+    if (state == nullptr || uiManager == nullptr || !uiManager->SetNewLuaState(state)) {
+      fail("UI_GetManager()->SetNewLuaState(state) failed!");
+      return;
+    }
+
+    // The lobby hooks (data/scfa/lua/ui/lobby) show the legacy launch's notice when they find this.
+    state->GetGlobals().SetBoolean("ScfaLegacyAdapterLink", true);
+
+    try {
+      const LuaPlus::LuaObject gpgNetModule = moho::SCR_ImportLuaModule(state, "/lua/multiplayer/gpgnet.lua");
+      const LuaPlus::LuaObject createUi = moho::SCR_GetLuaTableField(state, gpgNetModule, "CreateUI");
+      if (createUi.IsNil()) {
+        throw std::runtime_error("Missing CreateUI entrypoint in /lua/multiplayer/gpgnet.lua");
+      }
+
+      LuaPlus::LuaFunction<void> createUiFn(createUi);
+      createUiFn();
+    } catch (const std::exception& exception) {
+      fail(scfa::STR_Printf("Unable to start the FAF lobby screen:\n%s", exception.what()));
+    } catch (...) {
+      fail("Unable to start the FAF lobby screen.");
+    }
+  }
+
+  /**
    * Runs first-frame command-line session bootstrap and chooses one UI/session
-   * startup path (`scenario/map`, lobby host/join, perf, a launcher's handoff, or splash).
+   * startup path (`scenario/map`, lobby host/join, perf, the legacy launch, a launcher's handoff, or splash).
    */
   void InitializeSessionFromCommandLine()
   {
@@ -665,13 +687,13 @@ namespace
     RunCommandLinePrologue();
 
 #if SCFA_SERVER_MODE
-    // Engine addition, server mode: `/oraclegolden <file>`, the visibility oracle's golden test
-    // (remote/client/OracleGolden.h), for whatever session starts below.
+    // Added in our engine implementation, server mode: `/oraclegolden <file>`, the visibility
+    // oracle's golden test (remote/client/OracleGolden.h), for whatever session starts below.
     (void)scfa::remote::client::InstallOracleGoldenFromCommandLine();
 
-    // Engine addition, server mode: `/connectserver` takes over startup. Without it, every
-    // path below runs as before.
-    // The server's lobby signals make the lobby, as launcher link's commands would (lobby Lua unchanged).
+    // Added in our engine implementation, server mode: `/connectserver` takes over startup. Without it,
+    // every path below runs as before. The server's lobby signals make the lobby, as launcher link's
+    // commands would (lobby Lua unchanged).
     switch (scfa::remote::StartServerSessionFromCommandLine(&moho::SERVERROOM_Start)) {
     case scfa::remote::EServerSessionStart::NotRequested:
       break;
@@ -687,7 +709,7 @@ namespace
 
     if (moho::CFG_GetArgOption("/scenario", 1, &args) || moho::CFG_GetArgOption("/map", 1, &args)) {
       if (gEarlyCommandLineSession) {
-        return; // engine addition (wld_EarlyCommandLineSession): begun in CScApp::Init
+        return; // Added in our engine implementation (wld_EarlyCommandLineSession): begun in CScApp::Init
       }
       if (!args.empty()) {
         const fa::string mapScenario = moho::FindMapScenario(args[0].c_str());
@@ -700,8 +722,8 @@ namespace
       return;
     }
 
-    // Engine addition (issue #275): take a seat back in a running game. Without
-    // the option, every path below runs as before.
+    // Added in our engine implementation (issue #275): take a seat back in a
+    // running game. Without the option, every path below runs as before.
     if (moho::CFG_GetArgOption("/rejoin", 3, &args) && args.size() >= 3) {
       StartRejoinFromCommandLine(args);
       return;
@@ -739,9 +761,17 @@ namespace
       return;
     }
 
-    // Engine change: retail's `/gpgnet <host:port>` (the FAF client's lobby over a socket) is gone. A launcher hands
-    // the game its sign-in and the game to play instead (`/scfahandoff`, online/LauncherHandoff.h); the in-game
-    // launcher runs that from the front end (ONLINE_Frame), so no intro movies first.
+    // The legacy launch: FAF's Java client and its ICE adapter run the lobby over GPGNet, allowed by the startup check
+    // (moho/app/OutsideLaunch.h). The in-game launcher's match switches carry `/gpgnet in-process` as FAF's lobby
+    // script's marker; that one never starts this.
+    if (moho::CFG_LegacyGpgNetAllowed() && moho::CFG_GetArgOption("/gpgnet", 1, &args) && !args.empty()) {
+      StartLegacyGpgNetFromCommandLine(args);
+      return;
+    }
+
+    // A launcher hands the game its sign-in and the game to play instead (`/scfahandoff`,
+    // online/LauncherHandoff.h); the in-game launcher runs that from the front end (ONLINE_Frame), so no intro
+    // movies first.
     if (moho::CFG_GetArgOption("/scfahandoff", 2, &args) && args.size() >= 2) {
       (void)moho::UI_StartFrontEnd();
       return;
@@ -801,12 +831,8 @@ namespace
   }
 
   /**
-   * Address: 0x008D0160 (FUN_008D0160, func_ValidWindowOption)
-   *
-   * What it does:
-   * Validates composed dual-head command-line options by accepting either
-   * two positive integers (`width,height`) or four positive integers
-   * (`w0,h0,w1,h1`).
+   * Validates composed dual-head command-line options by accepting either two positive integers (`width,height`) or
+   * four positive integers (`w0,h0,w1,h1`).
    */
   [[nodiscard]] bool TryGetWindowOptionArgs(
     fa::vector<fa::string>* const outArgs
@@ -833,9 +859,6 @@ namespace
   }
 
   /**
-   * Address: 0x008D0260 (FUN_008D0260, func_ValidFullscreenArg)
-   *
-   * What it does:
    * Validates fullscreen command-line option arguments as two positive
    * integer dimensions.
    */
@@ -851,9 +874,6 @@ namespace
   }
 
   /**
-   * Address: 0x008D02D0 (FUN_008D02D0, func_ValidWindowedOption)
-   *
-   * What it does:
    * Validates windowed command-line option arguments as two positive
    * integer dimensions.
    */
@@ -861,26 +881,23 @@ namespace
     fa::vector<fa::string>* const outArgs
   )
   {
-    // 0x008D02DB-0x008D0331: `/windowed` has to be present with two positive
-    // integer dimensions, and there is no fallback of any kind - every other
-    // path returns false and lets the caller fall through to the adapter
-    // preferences. A development default used to sit here, substituting a
-    // hard-coded 1024x768 whenever no explicit mode was on the command line.
-    // That short-circuited the `primary_adapter` branch below, so a normal
-    // launch built a 1024x768 head no matter what `Windows.Main.width`/
-    // `.height` said, while the frame itself came up at the saved window
-    // size - the whole presented image was then stretched from 1024x768 to
-    // the real client area, which is what made the UI look magnified and
-    // blurry next to an unscaled mouse cursor.
+    // `/windowed` has to be present with two positive integer dimensions, and
+    // there is no fallback of any kind - every other path returns false and
+    // lets the caller fall through to the adapter preferences. A development
+    // default used to sit here, substituting a hard-coded 1024x768 whenever no
+    // explicit mode was on the command line. That short-circuited the
+    // `primary_adapter` branch below, so a normal launch built a 1024x768 head
+    // no matter what `Windows.Main.width`/ `.height` said, while the frame
+    // itself came up at the saved window size - the whole presented image was
+    // then stretched from 1024x768 to the real client area, which is what made
+    // the UI look magnified and blurry next to an unscaled mouse cursor.
     return moho::CFG_GetArgOptionAliases(moho::CFG_GetWindowedOptionAliases(), 2, outArgs) && outArgs->size() == 2 &&
       IsPositiveIntegerArg((*outArgs)[0]) && IsPositiveIntegerArg((*outArgs)[1]);
   }
 
   /**
-   * Engine addition: the size of the game's window before the player has one saved (Windows.Main.width/height).
-   * Retail opens 1024x768; the launcher's screens are laid out for 1600x900 and larger, so that is the first window
-   * when the primary display has room for it with its frame, else retail's size. A size the player saved, or one on
-   * the command line (/windowed), stays as it is.
+   * Added in our engine implementation: the size of the game's window before the player has one saved
+   * (Windows.Main.width/height). A size the player saved, or one on the command line (/windowed), stays as it is.
    */
   void FirstWindowSize(
     int* const width,
@@ -918,7 +935,10 @@ namespace
     return value.equals_no_case("windowed");
   }
 
-  /** Engine addition (issue #566): the `primary_adapter` value for borderless full screen. */
+  /**
+   * Added in our engine implementation (issue #566): the `primary_adapter` value for
+   * borderless full screen.
+   */
   [[nodiscard]] bool IsBorderlessAdapterToken(
     const fa::string& value
   )
@@ -958,11 +978,11 @@ namespace
   }
 
   /**
-   * Engine addition (issue #566): borderless full screen (`primary_adapter` `borderless`, `/borderless`): a
-   * full-screen head at the chosen display's own size and refresh rate, so the display keeps its mode.
+   * Added in our engine implementation (issue #566): borderless full screen (`primary_adapter` `borderless`,
+   * `/borderless`): a full-screen head at the chosen display's own size and refresh rate.
    */
   void SetUpBorderlessHead(
-    gpg::gal::Head& head
+    scfa::gal::Head& head
   )
   {
     head.mWindowed = true;
@@ -976,7 +996,7 @@ namespace
   }
 
   void ApplyPackedAntiAliasing(
-    gpg::gal::Head& head,
+    scfa::gal::Head& head,
     const std::int32_t packedAntiAliasing
   )
   {
@@ -997,11 +1017,7 @@ namespace
   }
 
   /**
-   * Address: 0x008CED90 (FUN_008CED90, func_CreateFileMapping)
-   *
-   * What it does:
-   * Publishes the current primary-window bounds into
-   * `Local\\FullScreenPresentationModeInfo` shared memory for
+   * Publishes the current primary-window bounds into `Local\\FullScreenPresentationModeInfo` shared memory for
    * fullscreen-presentation compatibility paths.
    */
   void PublishWindowedPresentationBounds(
@@ -1030,9 +1046,6 @@ namespace
   }
 
   /**
-   * Address: 0x008D42E0 (FUN_008D42E0, func_AppendMenuLuaDebugger)
-   *
-   * What it does:
    * Appends one Lua debugger lane to the main window system menu:
    * separator, one placeholder entry, and one `Open Lua Debugger` command.
    */
@@ -1057,12 +1070,8 @@ namespace
   }
 
   /**
-   * Address: 0x008D0340 (FUN_008D0340)
-   *
-   * What it does:
-   * Executes one startup graphics-options setup chain:
-   * primary/secondary adapter settings, fidelity settings, shadow quality,
-   * and anti-aliasing.
+   * Executes one startup graphics-options setup chain: primary/secondary adapter settings, fidelity settings, shadow
+   * quality, and anti-aliasing.
    */
   void ConfigureStartupGraphicsOptionGroups(
     const bool secondarySetupMode
@@ -1072,10 +1081,10 @@ namespace
     moho::SetupSecondaryAdapterSettings(secondarySetupMode);
     moho::SetupDisplayAndCardSettings();
     // FAF hot-patch (FA-Binary-Patches UnlockUltraPreset.cpp): the stock chain
-    // called `CreateFidelityPresets` (0x008D2B90) here; the PE has five NOPs at
-    // 0x008D0E93 in its place. That call rewrote the `fidelity_presets` option
-    // states and dropped Ultra unless the pixel-shader profile was above 8, so
-    // options.lua's own preset list (Ultra always present) now stays.
+    // called `CreateFidelityPresets` here; the PE has five NOPs in its place.
+    // That call rewrote the `fidelity_presets` option states and dropped Ultra
+    // unless the pixel-shader profile was above 8, so options.lua's own preset
+    // list (Ultra always present) now stays.
     moho::SetupFidelitySettings();
     moho::SetupShadowQualitySettings();
     moho::SetupAntiAliasingSettings();
@@ -1109,14 +1118,8 @@ namespace moho
   }
 
   /**
-   * Pulls a saved window origin back onto the monitor nearest to it.
-   *
-   * The bound is the far edge minus the window extent, not the far edge
-   * itself. Clamping the origin to rcMonitor.right/bottom is the degenerate
-   * case: it places the top-left corner exactly on the edge the window is
-   * meant to stay inside, so the whole frame ends up past it. A saved
-   * y of 5978 came back as 1440 on a 2560x1440 monitor - technically clamped,
-   * entirely invisible - which read as the engine having drawn nothing.
+   * Pulls a saved window origin back onto the monitor nearest to it. The bound is the far edge minus the window extent,
+   * not the far edge itself.
    */
   void ClampPositionToMonitor(
     ShellPoint* const inOutPosition,
@@ -1152,10 +1155,6 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x008D5280 (FUN_008D5280, sub_8D5280)
- * Address: 0x008D4B90 (FUN_008D4B90)
- *
- * What it does:
  * Flushes the ring and resets start/end indexes to zero.
  */
 void CScApp::RollingFrameRates::Reset()
@@ -1171,9 +1170,6 @@ void CScApp::RollingFrameRates::Reset()
 }
 
 /**
- * Address: 0x008D4AE0 (FUN_008D4AE0)
- *
- * What it does:
  * Writes one frame-time sample to the ring, advances start when full,
  * advances end, and returns the div carry from old_end+1.
  */
@@ -1194,9 +1190,6 @@ std::int32_t CScApp::RollingFrameRates::Push(
 }
 
 /**
- * Address: 0x008D4B20 (FUN_008D4B20, struct_RollingFrameRates::median)
- *
- * What it does:
  * Copies the active ring window to a scratch buffer, sorts it,
  * and returns the middle sample.
  */
@@ -1234,11 +1227,11 @@ float CScApp::RollingFrameRates::Mean() const
 namespace
 {
   /**
-   * Engine addition: which frame time advances the session clock in replays and single-player
-   * sessions, and in network sessions when `wld_FrameClockNetwork` is set.
-   * - 0: the median of the last frames, as the binary does. When one frame per beat is long (the
-   *   one that applies the beat) and the rest are short, the median is a short frame, so the game
-   *   runs slower than real time even though both threads keep up.
+   * Added in our engine implementation: which frame time advances the session clock in replays
+   * and single-player sessions, and in network sessions when `wld_FrameClockNetwork` is set.
+   * - 0: the median of the last frames. When one frame per beat is long (the one that applies
+   *   the beat) and the rest are short, the median is a short frame, so the game runs slower
+   *   than real time even though both threads keep up.
    * - 1: the mean of the same frames, which adds up to real time.
    * - 2: the frame's own wall time.
    */
@@ -1252,9 +1245,10 @@ namespace
   );
 
   /**
-   * Engine addition: lets `wld_FrameClock` apply in network sessions too, where the clock also sets
-   * when this client issues beats to the other clients. Off by default: with a retail client in the
-   * session the mean gave no reliable gain and more frames with no beat ready (docs/SWITCHES.md).
+   * Added in our engine implementation: lets `wld_FrameClock` apply in network sessions too, where
+   * the clock also sets when this client issues beats to the other clients. Off by default: with a
+   * retail client in the session the mean gave no reliable gain and more frames with no beat ready
+   * (docs/SWITCHES.md).
    */
   int wld_FrameClockNetwork = 0;
 
@@ -1265,9 +1259,9 @@ namespace
   );
 
   /**
-   * Engine addition: when the clock follows real time, it starts its window afresh once the
-   * session's first tick is on screen. Otherwise the long first frame of play stays in the mean and
-   * the clock repays it by rushing the next ticks out a few milliseconds apart.
+   * Added in our engine implementation: when the clock follows real time, it starts its window
+   * afresh once the session's first tick is on screen. Otherwise the long first frame of play stays
+   * in the mean and the clock repays it by rushing the next ticks out a few milliseconds apart.
    */
   int wld_FrameClockOpening = 1;
 
@@ -1278,21 +1272,18 @@ namespace
     &wld_FrameClockOpening
   );
 
-  // Engine addition, debugging aid: tags the frame sampler's stack dump (FrameSampler.h).
+  // Added in our engine implementation, debugging aid: tags the frame sampler's stack
+  // dump (FrameSampler.h).
   moho::TConVar<int> gTConVar_dbg_FrameSamplerPhase(
     "dbg_FrameSamplerPhase",
     "With SCFA_FRAME_SAMPLER and SCFA_FRAME_SAMPLER_DUMP set: samples taken while this is not 0 are counted by whole "
     "call "
     "stack and written to <dump>.<phase>.folded when it changes.",
-    &gpg::diag::dbg_FrameSamplerPhase
+    &scfa::diag::dbg_FrameSamplerPhase
   );
 } // namespace
 
 /**
- * Address: 0x008CE0A0 (FUN_008CE0A0)
- * Mangled context: constructor prologue used by app bootstrap.
- *
- * What it does:
  * Initializes core CScApp runtime fields after IWinApp base construction.
  */
 CScApp::CScApp()
@@ -1308,7 +1299,7 @@ CScApp::CScApp()
   , curTime()
   , framerates{}
 {
-  // FA ctor calls gpg::time::Timer::Timer/Reset at +0x58 and zeroes ring indexes.
+  // FA ctor calls scfa::time::Timer::Timer/Reset and zeroes ring indexes.
   curTime.Reset();
   framerates.start = 0;
   framerates.end = 0;
@@ -1316,9 +1307,6 @@ CScApp::CScApp()
 }
 
 /**
- * Address: 0x008D1CB0 (FUN_008D1CB0, CScApp::Dtr scalar deleting dtor)
- *
- * What it does:
  * Clears rolling framerate state, then tears down IWinApp base state.
  */
 CScApp::~CScApp()
@@ -1327,13 +1315,8 @@ CScApp::~CScApp()
 }
 
 /**
- * Address: 0x008CEDE0 (FUN_008CEDE0)
- * Mangled: ?Init@CScApp@@UAE_NXZ
- *
- * What it does:
- * Performs app startup bootstrap. This first-pass lift keeps the recovered
- * ordering around common-service init, timing/ring reset, and screensaver
- * suppression used by the render loop path.
+ * Performs app startup bootstrap. This first-pass lift keeps the ordering around common-service init, timing/ring
+ * reset, and screensaver suppression used by the render loop path.
  */
 bool CScApp::Init()
 {
@@ -1344,10 +1327,12 @@ bool CScApp::Init()
   initialized = 0;
   isMinimized = 0;
 
-  // First statement in the binary. Note the sense: the argument is the
-  // *presence* of "/sse2", so a default launch passes false and the SSE2 lane
-  // starts disabled.
+  // Note the sense: the argument is the *presence* of "/sse2", so a default
+  // launch passes false and the SSE2 lane starts disabled.
   (void)SetSse2Mode(moho::CFG_GetArgOption("/sse2", 0, nullptr) ? 1 : 0);
+  // Added in our engine implementation: the same C runtime math results on every processor
+  // (platform/FpControl.h).
+  platform::UseBaselineCrtMath();
 
   if (moho::CFG_GetArgOption("/splash", 0, nullptr)) {
     const fa::string splashImagePath = BuildSplashImagePath();
@@ -1358,10 +1343,11 @@ bool CScApp::Init()
     return false;
   }
 
-  // Engine addition: `lua_IncrementalGC` is a startup-only switch - the
-  // collector role of a Lua VM is fixed when the VM is created. Apply the
-  // `/con lua_IncrementalGC=...` value here, before USER_GetLuaState() builds
-  // the front-end UI root, and copy it into the live runtime flag.
+  // Added in our engine implementation: `lua_IncrementalGC` is a startup-only
+  // switch - the collector role of a Lua VM is fixed when the VM is created.
+  // Apply the `/con lua_IncrementalGC=...` value here, before
+  // USER_GetLuaState() builds the front-end UI root, and copy it into the live
+  // runtime flag.
   ApplyEarlyLuaIncrementalGcCommand();
 
   fa::vector<fa::string> preferenceArgs;
@@ -1371,16 +1357,15 @@ bool CScApp::Init()
     moho::USER_LoadPreferences(fa::string("Game.prefs"));
   }
 
-  // Engine addition (res_UiScriptChunkCache): the user interface's scripts from compiled chunks.
+  // Added in our engine implementation (res_UiScriptChunkCache): the user interface's scripts
+  // from compiled chunks.
   moho::SCR_BeginUiScriptChunkCache();
-  // Engine addition (snd_CreateEarly): the audio engine comes up alongside the device below.
+  // Added in our engine implementation (snd_CreateEarly): the audio engine comes up
+  // alongside the device below.
   moho::USER_StartSoundEarly();
 
-  // The user-side Lua bootstrap, which the binary runs here: after
-  // USER_LoadPreferences ("SCMain AppInit 2") and before OpenDocuments and
-  // UI_Init ("AppInit 4" and "AppInit 6"). It must precede UI_Init, because
-  // that pulls in key mappings and options, and those reach back into Lua
-  // through SCR_Import.
+  // The user-side Lua bootstrap. It must precede UI_Init, because that pulls in
+  // key mappings and options, and those reach back into Lua through SCR_Import.
   //
   // userInit.lua sets __language and then doscripts globalInit.lua, which is
   // what replaces the `import` C stub (LS_import, which just pushes false)
@@ -1396,32 +1381,30 @@ bool CScApp::Init()
     moho::USER_SetCurrentProfile(profileArgs[0]);
   }
 
-  // Engine addition (issue #560): the game known to Steam, its overlay in the process before any device.
+  // Added in our engine implementation (issue #560): the game known to Steam, its overlay in the process
+  // before any device.
   moho::STEAM_Start();
-  PrepareDeviceEarly(); // engine addition (ren_PrepareDeviceEarly): the graphics_api option needs userInit.lua
-  StartCommandLineSessionEarly(); // engine addition (wld_EarlyCommandLineSession)
+  PrepareDeviceEarly(); // Added in our engine implementation (ren_PrepareDeviceEarly): the graphics_api option needs
+                        // userInit.lua
+  StartCommandLineSessionEarly(); // Added in our engine implementation (wld_EarlyCommandLineSession)
 
-  // The binary calls this and discards the result, then guards a single-
-  // instance check on it: CreateMutexA("SupComMutex") and, on
-  // ERROR_ALREADY_EXISTS, an "already running" message box and a false return.
-  // FAF patches that out - at 0x008CF0D2 the `jnz` past the check is an
-  // unconditional `jmp` (E9), so the shipped binary always skips it and
-  // multiple instances are allowed. Kept as a plain call to match, with no
-  // mutex: reinstating one would change shipped behaviour.
+  // FAF patches that out - the `jnz` past the check is an unconditional `jmp`
+  // (E9). Kept as a plain call to match, with no mutex: reinstating one would
+  // change shipped behaviour.
   [[maybe_unused]] const bool debugFacilitiesEnabled = moho::USER_DebugFacilitiesEnabled();
 
   // "SCMain AppInit 5". Enumerates /fonts/*.ttf and registers each with
-  // AddFontMemResourceEx. Dropping this was why the recovered engine logged
-  // zero "adding font file" lines where the shipped binary logs 14 - no
-  // registered font faces means no UI text can render.
+  // AddFontMemResourceEx.
   moho::REN_Init();
 
   moho::UI_Init();
   const bool deviceCreated = CreateDevice();
-  // Engine addition (wld_EarlyCommandLineSession): an early load's unit icons may use the device now,
-  // or find there is none, as a load that starts after this does.
+  // Added in our engine implementation (wld_EarlyCommandLineSession): an early load's unit icons may
+  // use the device now, or find there is none, as a load that starts after this does.
   moho::WLD_HoldDeviceUse(false);
   if (!deviceCreated) {
+    // Added in our engine implementation: the original game ended here without a word.
+    moho::WIN_OkBox("Forged Alliance", ("The game can't start its graphics.\n" + sDeviceFailures).c_str());
     return false;
   }
 
@@ -1432,13 +1415,13 @@ bool CScApp::Init()
   }
 
   if (!::SystemParametersInfoW(SPI_SETSCREENSAVEACTIVE, 0, nullptr, 0)) {
-    gpg::Warnf("unable to suppress screensaver");
+    scfa::Warnf("could not disable the screensaver");
   }
 
-  gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-  gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+  scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+  scfa::gal::DeviceContext* const context = device->GetDeviceContext();
   if (context->GetHeadCount() > 0) {
-    const gpg::gal::Head& primaryHead = context->GetHead(0);
+    const scfa::gal::Head& primaryHead = context->GetHead(0);
     if (primaryHead.mWindowed && primaryHead.mHandle != nullptr) {
       PublishWindowedPresentationBounds(static_cast<HWND>(primaryHead.mHandle));
     } else if (!primaryHead.mWindowed && primaryHead.mHandle != nullptr && moho::USER_DebugFacilitiesEnabled()) {
@@ -1446,9 +1429,7 @@ bool CScApp::Init()
     }
   }
 
-  // The binary applies the option set here, after the heads are up - not at
-  // the tail of CreateDevice, where this tree used to call it. CreateDevice
-  // (0x008D0370) ends at func_SetupBasicMovieManager and never calls this.
+  // CreateDevice ends at func_SetupBasicMovieManager and never calls this.
   moho::OPTIONS_Apply();
   moho::USER_FinishSoundEarly();
 
@@ -1467,10 +1448,6 @@ bool CScApp::Init()
 }
 
 /**
- * Address: 0x008D1470 (FUN_008D1470)
- * Mangled: ?Main@CScApp@@UAEXXZ
- *
- * What it does:
  * Drives per-frame app timing state, including heap stat publishing,
  * scoped timebar instrumentation, command-line fixed framerate override
  * handling, audio/task/sofdec frame dispatch, camera manager/render
@@ -1488,6 +1465,33 @@ namespace
     "cap is held on average, or doesn't (0). Read each frame.",
     &sc_FrameTimeCarry
   );
+
+#if SCFA_PLATFORM_ANDROID // a phone stops an app the player leaves (platform/Background.h)
+  /** Added in our engine implementation: says what would have to go on if the player left the app now. */
+  void TellWhatGoesOn()
+  {
+    using moho::EWldFrameAction;
+    const EWldFrameAction action = moho::WLD_GetFrameAction();
+    const bool playing = action == EWldFrameAction::Playing && !moho::REN_BackdropActive();
+    const moho::CWldSession* const game = playing ? moho::WLD_GetActiveSession() : nullptr;
+
+    moho::UnderWay underWay;
+    underWay.here = platform::background::PlayerIsHere();
+    underWay.playing = playing;
+    underWay.loading =
+      action != EWldFrameAction::Playing && action != EWldFrameAction::Inactive && action != EWldFrameAction::Exit;
+    bool withOthers = moho::NET_UDPConnectorOpen() || moho::NET_TCPConnectorOpen();
+#if SCFA_SERVER_MODE
+    withOthers = withOthers || scfa::remote::ServerSessionUp(); // a lobby or game on our servers
+#endif
+    underWay.network = withOthers && (game == nullptr || game->IsGameOver == 0);
+    underWay.asking = moho::ONLINE_Asking();
+    underWay.downloading = moho::LIBRARY_Downloading() || moho::UPDATES_Downloading();
+
+    static moho::BackgroundRule rule;
+    platform::background::Set(rule.NeedOf(underWay, moho::BackgroundRule::Clock::now()));
+  }
+#endif
 } // namespace
 
 void CScApp::Main()
@@ -1516,10 +1520,11 @@ void CScApp::Main()
       frameSeconds = fixedFrameSeconds;
     } else {
       float elapsed = curTime.ElapsedMilliseconds();
-      // Engine change (sc_FrameTimeCarry): a wait ends late, as it sleeps in whole milliseconds, and
-      // each frame's clock starts over. The next frame gets that time back, or a 4 ms cap holds 215 FPS
-      // with frames to spare. At most half the cap, so a long frame isn't followed by a burst.
-      // Engine addition (ren_FpsLimit, ren_MaxFps, /maxfps): the clamp is the limit's frame time while one is set.
+      // Changed in our engine implementation (sc_FrameTimeCarry): a wait ends late, as it sleeps in whole
+      // milliseconds, and each frame's clock starts over. The next frame gets that time back, or a 4 ms cap holds
+      // 215 FPS with frames to spare. At most half the cap, so a long frame isn't followed by a burst. Added in
+      // our engine implementation (ren_FpsLimit, ren_MaxFps, /maxfps): the clamp is the limit's frame time while
+      // one is set.
       const float frameClamp = moho::FrameLimiterShortestFrameMs();
       const float shortestFrame = frameClamp - sFrameCapCarryMs;
       if (shortestFrame > elapsed) {
@@ -1533,11 +1538,11 @@ void CScApp::Main()
     curTime.Reset();
   }
 
-  gpg::diag::FrameSamplerMark(); // debugging aid, off unless SCFA_FRAME_SAMPLER is set
-  // Engine addition (wld_FrameClock): the clock may follow real time, in network sessions only with
-  // wld_FrameClockNetwork. With wld_FrameClockOpening it then drops the session's opening frames (its
-  // long first frame of play) from the window once its first tick is on screen; the median ignores
-  // one long frame, so the original clock keeps its window.
+  scfa::diag::FrameSamplerMark(); // debugging aid, off unless SCFA_FRAME_SAMPLER is set
+  // Added in our engine implementation (wld_FrameClock): the clock may follow real time, in network
+  // sessions only with wld_FrameClockNetwork. With wld_FrameClockOpening it then drops the session's
+  // opening frames (its long first frame of play) from the window once its first tick is on screen;
+  // the median ignores one long frame, so the original clock keeps its window.
   const bool realTimeClock = fixedFrameSeconds <= 0.0f && wld_FrameClock != 0 &&
     (moho::SIM_GetSessionPacing() != moho::ESimSessionPacing::Network || wld_FrameClockNetwork != 0);
   if (moho::WLD_TakeFrameClockReset() && realTimeClock && wld_FrameClockOpening != 0) {
@@ -1545,25 +1550,27 @@ void CScApp::Main()
   }
   (void)framerates.Push(frameSeconds);
   // FAF FA-Binary-Patches (hooks/GetFPS.cpp): StoreFPS keeps the frame time it
-  // finds being pushed here (0x008D1A85) as OnRenderWorld's `delta`.
+  // finds being pushed here as OnRenderWorld's `delta`.
   moho::UI_SetRenderWorldFrameSeconds(frameSeconds);
-  // Engine addition (replay timeline): a fast-forward spends its frames on the sim, with the world neither drawn nor
-  // heard.
+  // Added in our engine implementation (replay timeline): a fast-forward spends its frames on the sim, with the
+  // world neither drawn nor heard.
   const bool fastForwarding = moho::gReplayFastForward.load(std::memory_order_relaxed);
   if (!fastForwarding) {
-    // Engine addition: back on the new output when Windows' default sound output changed.
+    // Added in our engine implementation: back on the new output when Windows' default
+    // sound output changed.
     moho::SND_RecoverOutput();
     moho::SND_Frame();
   }
   moho::DISK_UpdateWatcher();
-  moho::ONLINE_Frame(); // engine addition (in-game launcher): nothing until its Lua is used
-  moho::STEAM_Frame();  // engine addition (issue #560)
+  moho::ONLINE_Frame(); // Added in our engine implementation (in-game launcher): nothing until its Lua is used
+  moho::STEAM_Frame();  // Added in our engine implementation (issue #560)
 
   float smoothedFrameSeconds = fixedFrameSeconds > 0.0f ? fixedFrameSeconds : framerates.Median();
   if (realTimeClock) {
     smoothedFrameSeconds = wld_FrameClock == 2 ? frameSeconds : framerates.Mean();
   }
-  // Engine addition (issue #275): false outside a client started with /rejoin.
+  // Added in our engine implementation (issue #275): false outside a client
+  // started with /rejoin.
   if (moho::REJOIN_SetupPending()) {
     fa::string failureReason;
     bool failed = false;
@@ -1572,9 +1579,9 @@ void CScApp::Main()
       moho::UI_UpdateRejoinScreen("", -1.0f);
       moho::WLD_BeginSession(sessionInfo);
     } else if (failed) {
-      gpg::Warnf("REJOIN: refused: %s", failureReason.c_str());
+      scfa::Warnf("REJOIN: refused: %s", failureReason.c_str());
       moho::UI_UpdateRejoinScreen("", -1.0f);
-      moho::WIN_OkBox("Ack!", gpg::STR_Printf("Unable to rejoin the game.\n\n%s", failureReason.c_str()).c_str());
+      moho::WIN_OkBox("Ack!", scfa::STR_Printf("Unable to rejoin the game.\n\n%s", failureReason.c_str()).c_str());
       (void)moho::UI_StartSplashScreens();
     } else {
       const float progress = moho::REJOIN_SetupProgress();
@@ -1582,6 +1589,12 @@ void CScApp::Main()
     }
   }
 
+#if SCFA_PLATFORM_ANDROID // a phone stops an app the player leaves (platform/Background.h)
+  TellWhatGoesOn(); // before the session's step, which loads for seconds with the window system's events read in it
+  if (platform::background::TakeGraphicsReset()) {
+    moho::CON_Execute("UI_Lua import('/lua/options/optionslogic.lua').ScfaResetGraphics()");
+  }
+#endif
   if (!moho::WLD_Frame(smoothedFrameSeconds) && gShellApp != nullptr) {
     gShellApp->ExitMainLoop();
   }
@@ -1589,7 +1602,8 @@ void CScApp::Main()
   moho::CWldSession* const activeSession = moho::WLD_GetActiveSession();
   std::int32_t gameTick = activeSession != nullptr ? activeSession->mGameTick : 0;
   float simDeltaSeconds = activeSession != nullptr ? activeSession->mTimeSinceLastTick : 0.0f;
-  // Engine addition (moho::gAppIdleClock): the editor's clock between sessions, in ticks and the fraction of one.
+  // Added in our engine implementation (moho::gAppIdleClock): the editor's clock between sessions, in ticks and
+  // the fraction of one.
   static double idleTicks = 0.0;
   if (activeSession == nullptr && moho::gAppIdleClock) {
     idleTicks += static_cast<double>(frameSeconds) * 10.0;
@@ -1635,13 +1649,14 @@ void CScApp::Main()
       const moho::EWldFrameAction action = moho::WLD_GetFrameAction(); action != moho::EWldFrameAction::Inactive &&
       action != moho::EWldFrameAction::Playing && action != moho::EWldFrameAction::Exit
     ) {
-      // Engine fix: a game being loaded while minimized has no active session yet, so nothing above woke the loop
-      // and each loading step waited for the next window message (an 8,000-unit replay took 362.7 s to its first
-      // tick minimized, 3.7 s shown; the original exe 25.7 s minimized). Keep stepping the load every 10 ms.
+      // Fixed in our engine implementation: a game being loaded while minimized has no active session yet, so
+      // nothing above woke the loop and each loading step waited for the next window message (an 8,000-unit
+      // replay took 362.7 s to its first tick minimized, 3.7 s shown). Keep stepping the load every 10 ms.
       moho::WIN_SetWakeupTimer(10.0f);
     } else if (moho::ONLINE_Running()) {
-      // Engine addition (issue #556): the in-game launcher, minimized, keeps running ten times a second (nothing is
-      // drawn) instead of waiting for a window message: a match found is answered and its alert plays.
+      // Added in our engine implementation (issue #556): the in-game launcher, minimized, keeps running ten times a
+      // second (nothing is drawn) instead of waiting for a window message: a match found is answered and its alert
+      // plays.
       moho::WIN_SetWakeupTimer(100.0f);
     }
   } else if (moho::CD3DDevice* const device = moho::D3D_GetDevice(); device != nullptr) {
@@ -1649,11 +1664,13 @@ void CScApp::Main()
   }
 
   moho::UI_ProcessIdleGC();
-  moho::REN_SaveGlyphCache(false);          // engine addition (ren_GlyphCache)
-  moho::SCR_FlushUiScriptChunkCache(false); // engine addition (res_UiScriptChunkCache)
+  moho::REN_SaveGlyphCache(false);          // Added in our engine implementation (ren_GlyphCache)
+  moho::SCR_FlushUiScriptChunkCache(false); // Added in our engine implementation (res_UiScriptChunkCache)
 
   if (initialized == 0) {
-    moho::gSimDefaultWorkers = 4; // engine addition, see its declaration
+    moho::gSimDefaultWorkers = 4; // Added in our engine implementation, see its declaration
+    // Added in our engine implementation: the 70-tick Lua collection on up to 8 threads (lua_GcWorkers).
+    moho::gLuaGcDefaultWorkers = 8;
     InitializeSessionFromCommandLine();
     initialized = 1;
   }
@@ -1663,41 +1680,28 @@ void CScApp::Main()
     if (moho::IUIManager* const uiManager = moho::UI_GetManager()) {
       uiManager->SetMinimized(minimizedNow);
     }
-    gpg::Logf("Minimized %s", minimizedNow ? "true" : "false");
+    scfa::Logf("Minimized %s", minimizedNow ? "true" : "false");
   }
 
   isMinimized = minimizedNow ? 1 : 0;
 }
 
 /**
- * Address: 0x008D0F20 (FUN_008D0F20)
- * Mangled: ?Destroy@CScApp@@UAEXXZ
- *
- * What it does:
- * App shutdown teardown, in the binary's order: restores the screensaver
- * setting, tears down the world session, launcher link and the UI, finalizes the
- * session loader (vtable slot 6), destroys the movie manager, shuts D3D down
- * and drops the main-window and viewport pointers, shuts sound down, destroys
- * the Lua debug window, saves the preferences, destroys both frames and
- * releases the cursor clip.
- *
- * `UI_Exit`, `DestroyMovieManagerSingleton` and `SND_Shutdown` are inlined
- * into the binary's body (0x008D0F6E, 0x008D0F9C, 0x008D0FCA); the main
- * window and `ren_Viewport` are the two stores at 0x008D0FB6/0x008D0FBC. The
- * frame pointers are left as they are.
+ * App shutdown teardown, tears down the world session, launcher link and the UI, finalizes the session loader (vtable
+ * slot 6), destroys the movie manager, shuts D3D down and drops the main-window and viewport pointers.
  */
 void CScApp::Destroy()
 {
   if (!::SystemParametersInfoW(SPI_SETSCREENSAVEACTIVE, usingScreensaver, nullptr, 0)) {
-    gpg::Warnf("unable to reset screensaver");
+    scfa::Warnf("could not restore the screensaver");
   }
 
-  moho::REN_SaveGlyphCache(true);          // engine addition (ren_GlyphCache)
-  moho::SCR_FlushUiScriptChunkCache(true); // engine addition (res_UiScriptChunkCache)
+  moho::REN_SaveGlyphCache(true);          // Added in our engine implementation (ren_GlyphCache)
+  moho::SCR_FlushUiScriptChunkCache(true); // Added in our engine implementation (res_UiScriptChunkCache)
   moho::WLD_Teardown();
-  moho::ONLINE_Shutdown(); // engine addition (in-game launcher), before launcher link goes
+  moho::ONLINE_Shutdown(); // Added in our engine implementation (in-game launcher), before launcher link goes
   moho::LAUNCHLINK_Shutdown();
-  moho::STEAM_Stop(); // engine addition (issue #560)
+  moho::STEAM_Stop(); // Added in our engine implementation (issue #560)
   moho::UI_Exit();
   moho::GetWldSessionLoader()->Finalize();
   moho::DestroyMovieManagerSingleton();
@@ -1721,40 +1725,40 @@ void CScApp::Destroy()
 namespace
 {
   /**
-   * Engine addition: short name of a gal device API for the window title, or null for the
-   * original Direct3D 9 path (whose title stays the retail one).
+   * Added in our engine implementation: short name of a gal device API for the window
+   * title, or null for the original Direct3D 9 path.
    */
   [[nodiscard]] const char* DeviceApiTitleName(
-    const gpg::gal::DeviceApi api
+    const scfa::gal::DeviceApi api
   ) noexcept
   {
     switch (api) {
-    case gpg::gal::DeviceApi::Direct3D10:
+    case scfa::gal::DeviceApi::Direct3D10:
       return "D3D10";
-    case gpg::gal::DeviceApi::Direct3D11:
+    case scfa::gal::DeviceApi::Direct3D11:
       return "D3D11";
-    case gpg::gal::DeviceApi::Direct3D12:
+    case scfa::gal::DeviceApi::Direct3D12:
       return "D3D12";
-    case gpg::gal::DeviceApi::Vulkan:
+    case scfa::gal::DeviceApi::Vulkan:
       return "Vulkan";
     default:
       return nullptr;
     }
   }
 
-  /** FAF addition: a gal device API's name for the log. */
+  /** Added in our engine implementation: a gal device API's name for the log. */
   [[nodiscard]] const char* DeviceApiLogName(
-    const gpg::gal::DeviceApi api
+    const scfa::gal::DeviceApi api
   ) noexcept
   {
     switch (api) {
-    case gpg::gal::DeviceApi::Direct3D10:
+    case scfa::gal::DeviceApi::Direct3D10:
       return "Direct3D 10";
-    case gpg::gal::DeviceApi::Direct3D11:
+    case scfa::gal::DeviceApi::Direct3D11:
       return "Direct3D 11";
-    case gpg::gal::DeviceApi::Direct3D12:
+    case scfa::gal::DeviceApi::Direct3D12:
       return "Direct3D 12";
-    case gpg::gal::DeviceApi::Vulkan:
+    case scfa::gal::DeviceApi::Vulkan:
       return "Vulkan";
     default:
       return "Direct3D 9";
@@ -1762,22 +1766,16 @@ namespace
   }
 
   /**
-   * FAF addition: the renderers CScApp::CreateDevice tries, in order.
-   *
-   * A command-line switch wins (/D3D10 as shipped; /d3d9, /d3d11, /d3d12,
-   * /vulkan), then the `graphics_api` option (the Video tab's Graphics API
-   * entry, from data/scfa). An explicit renderer is tried alone, with
-   * Direct3D 9 after it. `auto` - the default, and what an unset or unknown
-   * value means - takes the newest renderer that starts: Direct3D 12, then
-   * Vulkan, then Direct3D 11, then Direct3D 9 (the 32-bit build: Direct3D 11
-   * first).
+   * Added in our engine implementation: the renderers CScApp::CreateDevice tries, in order. A command-line switch wins
+   * (/D3D10 as shipped; /d3d9, /d3d11, /d3d12, /vulkan).
    */
-  [[nodiscard]] std::vector<gpg::gal::DeviceApi> RendererAttemptOrder(
+  [[nodiscard]] std::vector<scfa::gal::DeviceApi> RendererAttemptOrder(
     const bool logChoice = true
   )
   {
-    using gpg::gal::DeviceApi;
-    // Engine addition (the map editor, moho::gAppRenderers): its own renderers, and only those.
+    using scfa::gal::DeviceApi;
+    // Added in our engine implementation (the map editor, moho::gAppRenderers): its own
+    // renderers, and only those.
     if (!moho::gAppRenderers.empty()) {
       return moho::gAppRenderers;
     }
@@ -1802,7 +1800,7 @@ namespace
     for (const auto& [name, api] : kSwitches) {
       if (moho::CFG_GetArgOption(name, 0, nullptr)) {
         if (logChoice) {
-          gpg::Logf("renderer: %s from the command line", DeviceApiLogName(api));
+          scfa::Logf("renderer: %s from the command line", DeviceApiLogName(api));
         }
         return explicitApi(api);
       }
@@ -1810,7 +1808,7 @@ namespace
 
     const fa::string option = moho::OPTIONS_GetString("graphics_api");
     if (logChoice) {
-      gpg::Logf("graphics_api option: %s", option.empty() ? "(unset)" : option.c_str());
+      scfa::Logf("graphics_api option: %s", option.empty() ? "(unset)" : option.c_str());
     }
     static constexpr std::pair<const char*, DeviceApi> kOptions[] = {
       {"d3d9", DeviceApi::Direct3D9},
@@ -1847,8 +1845,8 @@ namespace
   );
 
   /**
-   * Engine addition (`ren_PrepareDeviceEarly`): when Direct3D 12 is the first renderer CreateDevice
-   * will try, its device starts being created now (`gpg::gal::D3D12_PrepareDeviceEarly`).
+   * Added in our engine implementation (`ren_PrepareDeviceEarly`): when Direct3D 12 is the first renderer CreateDevice
+   * will try, its device starts being created now (`scfa::gal::D3D12_PrepareDeviceEarly`).
    */
   void PrepareDeviceEarly()
   {
@@ -1856,21 +1854,19 @@ namespace
       ren_PrepareDeviceEarly = false;
     }
 #if SCFA_PLATFORM_WINDOWS
-    if (ren_PrepareDeviceEarly && RendererAttemptOrder(false).front() == gpg::gal::DeviceApi::Direct3D12) {
-      gpg::gal::D3D12_PrepareDeviceEarly();
+    if (ren_PrepareDeviceEarly && RendererAttemptOrder(false).front() == scfa::gal::DeviceApi::Direct3D12) {
+      scfa::gal::D3D12_PrepareDeviceEarly();
     }
 #endif
   }
 
   /**
-   * Engine addition: appends the renderer actually created (when it isn't Direct3D 9) and the
-   * `/title <label>` command-line label to the top-level window's title, e.g.
-   * "Forged Alliance [D3D11] Build a48d131 (Nov 10 2026) replay-26935800".
-   * The build metadata identifies the executable; the optional label distinguishes test windows.
+   * Added in our engine implementation: appends the renderer actually created (when it isn't Direct3D 9) and the
+   * `/title <label>` command-line label to the top-level window's title.
    */
   void ApplyWindowTitleDetails(
     const fa::string& baseTitle,
-    const gpg::gal::DeviceContext& context
+    const scfa::gal::DeviceContext& context
   )
   {
     fa::vector<fa::string> labelArgs;
@@ -1887,9 +1883,9 @@ namespace
       title += "]";
     }
     title += " Build ";
-    title += gpg::diag::BuildVersion();
+    title += scfa::diag::BuildVersion();
     title += " (";
-    title += gpg::diag::BuildDate();
+    title += scfa::diag::BuildDate();
     title += ")";
     if (hasLabel) {
       title += " ";
@@ -1902,11 +1898,11 @@ namespace
     }
   }
   /**
-   * Part of CScApp::CreateDevice (0x008D0370): the heads and their sizes, from `/window`,
+   * Part of CScApp::CreateDevice: the heads and their sizes, from `/window`,
    * `/fullscreen` or `/windowed` on the command line, else from the adapter options.
    */
   void SetUpHeads(
-    gpg::gal::DeviceContext& context,
+    scfa::gal::DeviceContext& context,
     fa::vector<fa::string>& options,
     moho::IUserPrefs* const preferences,
     bool& windowedByCommandLine,
@@ -1914,12 +1910,18 @@ namespace
   )
   {
     // Head 0 through a pointer: adding the second monitor's head can move the head list, so it is fetched
-    // again after AddHead (the binary kept the primary size in locals, 0x008D08D9, and wrote it at 0x008D0A7A).
-    gpg::gal::Head* primaryHead = &context.GetHead(0);
+    // again after AddHead.
+    scfa::gal::Head* primaryHead = &context.GetHead(0);
+#if SCFA_PLATFORM_ANDROID // an app's one window is the whole screen of one display
+    // Added in our engine implementation (the Android client): borderless full screen, whatever `primary_adapter`
+    // holds (a desktop's resolution, `windowed`): an app changes no display mode.
+    SetUpBorderlessHead(*primaryHead);
+    return;
+#endif
     if (TryGetWindowOptionArgs(&options)) {
-      context.AddHead(gpg::gal::Head{});
+      context.AddHead(scfa::gal::Head{});
       primaryHead = &context.GetHead(0); // AddHead may move the heads
-      gpg::gal::Head& secondaryHead = context.GetHead(1);
+      scfa::gal::Head& secondaryHead = context.GetHead(1);
 
       primaryHead->mWindowed = true;
       secondaryHead.mWindowed = true;
@@ -1948,22 +1950,37 @@ namespace
       windowedByCommandLine = true;
       secondarySetupMode = true;
     } else if (moho::CFG_GetArgOption("/borderless", 0, nullptr)) {
-      // Engine addition (issue #566): borderless full screen from the command line, as /fullscreen is.
+      // Added in our engine implementation (issue #566): borderless full screen from the command line,
+      // as /fullscreen is.
       SetUpBorderlessHead(*primaryHead);
       moho::sAdapterNotCLOverridden = 0;
     } else {
       secondarySetupMode = true;
 
       const fa::string secondaryAdapter = moho::OPTIONS_GetString("secondary_adapter");
-      const fa::string primaryAdapter = moho::OPTIONS_GetString("primary_adapter");
+      const fa::string configuredPrimaryAdapter = moho::OPTIONS_GetString("primary_adapter");
+      // Added in our engine implementation: Windowed Menu & Lobby starts in a window. Not with a second monitor's
+      // head, which SC_PrimaryAdapter can't add back when the match starts.
+      const bool secondHead =
+        !IsBorderlessAdapterToken(configuredPrimaryAdapter) && !IsDisabledAdapterToken(secondaryAdapter);
+      const bool startWindowedForMenu = configuredPrimaryAdapter != "overridden" &&
+        !IsWindowedAdapterToken(configuredPrimaryAdapter) && !secondHead &&
+        !moho::CFG_GetArgOption("/load", 0, nullptr) && !moho::CFG_GetArgOption("/replay", 0, nullptr) &&
+        moho::OPTIONS_GetInt("windowed_menu") == 1;
+      const fa::string primaryAdapter = startWindowedForMenu ? fa::string("windowed") : configuredPrimaryAdapter;
+      if (preferences != nullptr) {
+        // Tells windowedmenu.lua whether the window is in the menu's window already, so it doesn't switch again.
+        preferences->SetBoolean(fa::string("scfa_windowed_menu_active"), startWindowedForMenu);
+      }
 
       if (IsBorderlessAdapterToken(primaryAdapter)) {
-        // Engine addition (issue #566): one head; the second adapter needs a full-screen mode of its own.
+        // Added in our engine implementation (issue #566): one head; the second adapter needs a
+        // full-screen mode of its own.
         SetUpBorderlessHead(*primaryHead);
       } else if (!IsDisabledAdapterToken(secondaryAdapter) && !IsWindowedAdapterToken(primaryAdapter)) {
-        context.AddHead(gpg::gal::Head{});
+        context.AddHead(scfa::gal::Head{});
         primaryHead = &context.GetHead(0); // AddHead may move the heads
-        gpg::gal::Head& secondaryHead = context.GetHead(1);
+        scfa::gal::Head& secondaryHead = context.GetHead(1);
         primaryHead->mWindowed = true;
         secondaryHead.mWindowed = true;
 
@@ -2007,10 +2024,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x008D0370 (FUN_008D0370)
- * Mangled: ?CreateDevice@CScApp@@AAE_NXZ
- *
- * What it does:
  * Builds gal::DeviceContext heads from command-line/preferences and
  * drives startup adapter/fidelity initialization.
  */
@@ -2031,19 +2044,19 @@ bool CScApp::CreateDevice()
   fa::vector<fa::string> options;
   moho::IUserPrefs* const preferences = moho::USER_GetPreferences();
 
-  // FAF addition: the renderers to try, in order (RendererAttemptOrder). The
-  // context is built for the first; the loop below swaps the API on failure.
-  // Only Direct3D 9 has a hardware cursor; the others take the Windows cursor
-  // as /D3D10 does.
-  const std::vector<gpg::gal::DeviceApi> rendererAttempts = RendererAttemptOrder();
-  const bool useD3D10 = rendererAttempts.front() == gpg::gal::DeviceApi::Direct3D10;
-  moho::d3d_WindowsCursor = rendererAttempts.front() != gpg::gal::DeviceApi::Direct3D9;
-  gpg::gal::DeviceContext context(rendererAttempts.front());
+  // Added in our engine implementation: the renderers to try, in order
+  // (RendererAttemptOrder). The context is built for the first; the loop below
+  // swaps the API on failure. Only Direct3D 9 has a hardware cursor; the others
+  // take the Windows cursor as /D3D10 does.
+  const std::vector<scfa::gal::DeviceApi> rendererAttempts = RendererAttemptOrder();
+  const bool useD3D10 = rendererAttempts.front() == scfa::gal::DeviceApi::Direct3D10;
+  moho::d3d_WindowsCursor = rendererAttempts.front() != scfa::gal::DeviceApi::Direct3D9;
+  scfa::gal::DeviceContext context(rendererAttempts.front());
   context.mVSync = moho::OPTIONS_GetInt("vsync") == 1;
-  context.AddHead(gpg::gal::Head{});
+  context.AddHead(scfa::gal::Head{});
 
   {
-    gpg::gal::Head& defaults = context.GetHead(0);
+    scfa::gal::Head& defaults = context.GetHead(0);
     defaults.mWindowed = true;
     defaults.mWidth = static_cast<std::uint32_t>(moho::wnd_DefaultCreateWidth);
     defaults.mHeight = static_cast<std::uint32_t>(moho::wnd_DefaultCreateHeight);
@@ -2054,10 +2067,11 @@ bool CScApp::CreateDevice()
   bool windowedByCommandLine = false;
   bool secondarySetupMode = false;
 
-  // Engine addition (moho::gAppWindowed): the map editor is always one window. `mWindowed` is the
-  // full-screen flag (CreateAppFrame picks the frame style from it), so false makes a window.
+  // Added in our engine implementation (moho::gAppWindowed): the map editor is always one window.
+  // `mWindowed` is the full-screen flag (CreateAppFrame picks the frame style from it), so false
+  // makes a window.
   if (moho::gAppWindowed) {
-    gpg::gal::Head& editorHead = context.GetHead(0);
+    scfa::gal::Head& editorHead = context.GetHead(0);
     editorHead.mWindowed = false;
     editorHead.mWidth = static_cast<std::uint32_t>(std::max(moho::wnd_DefaultCreateWidth, 1600));
     editorHead.mHeight = static_cast<std::uint32_t>(std::max(moho::wnd_DefaultCreateHeight, 1000));
@@ -2065,12 +2079,12 @@ bool CScApp::CreateDevice()
     SetUpHeads(context, options, preferences, windowedByCommandLine, secondarySetupMode);
   }
   // Fetched after SetUpHeads: the second monitor's head moves the head list.
-  gpg::gal::Head& primaryHead = context.GetHead(0);
+  scfa::gal::Head& primaryHead = context.GetHead(0);
 
-  // Engine change (issue #566): DeviceContext::mAdapter is 0 when `/adapter` is not given, so the backends are told
-  // whether it chose (AdapterChoice::byIndex); else the Graphics card option names the card, by name, so that one
-  // choice holds for every renderer.
-  gpg::gal::AdapterChoice adapterChoice;
+  // Changed in our engine implementation (issue #566): DeviceContext::mAdapter is 0 when `/adapter` is not given,
+  // so the backends are told whether it chose (AdapterChoice::byIndex); else the Graphics card option names the
+  // card, by name, so that one choice holds for every renderer.
+  scfa::gal::AdapterChoice adapterChoice;
   if (
     context.GetHeadCount() == 1 && moho::CFG_GetArgOptionAliases(moho::CFG_GetAdapterOptionAliases(), 1, &options) &&
     !options.empty()
@@ -2083,7 +2097,7 @@ bool CScApp::CreateDevice()
       adapterChoice.name = chosenCard.c_str();
     }
   }
-  gpg::gal::SetAdapterChoice(adapterChoice);
+  scfa::gal::SetAdapterChoice(adapterChoice);
 
   const bool hasMaximizeOption = moho::CFG_HasMaximizeOption();
   if (hasMaximizeOption) {
@@ -2101,7 +2115,8 @@ bool CScApp::CreateDevice()
       position.x = ParseIntegerArg(options[0]);
       position.y = ParseIntegerArg(options[1]);
     } else if (CommandLineDisplay() != 0 && ChosenDisplayInfo(&chosenDisplay)) {
-      // Engine addition (issue #566): `/monitor N` without `/position` centres the window on display N.
+      // Added in our engine implementation (issue #566): `/monitor N` without `/position` centres the
+      // window on display N.
       position.x = chosenDisplay.x + (chosenDisplay.width - static_cast<int>(primaryHead.mWidth)) / 2;
       position.y = chosenDisplay.y + (chosenDisplay.height - static_cast<int>(primaryHead.mHeight)) / 2;
     } else if (preferences != nullptr) {
@@ -2111,8 +2126,8 @@ bool CScApp::CreateDevice()
 
     moho::ClampPositionToMonitor(&position, primaryHead.mWidth, primaryHead.mHeight);
   } else if (context.GetHeadCount() == 1) {
-    // Engine addition (issue #566): full screen goes on the chosen display (`/monitor`, the Display option), else
-    // on the display `/position` points into; the retail frame always opened on the primary display.
+    // Added in our engine implementation (issue #566): full screen goes on the chosen display (`/monitor`, the
+    // Display option), else on the display `/position` points into.
     int display = moho::APP_ChosenDisplay();
     if (display == 0 && moho::CFG_GetArgOption("/position", 2, &options) && options.size() >= 2) {
       display = platform::window::DisplayAtPoint(ParseIntegerArg(options[0]), ParseIntegerArg(options[1]));
@@ -2131,25 +2146,25 @@ bool CScApp::CreateDevice()
     ApplyPackedAntiAliasing(context.GetHead(1), packedAntiAliasing);
   }
 
-  // FAF addition: the renderers are tried in order with the same window
-  // settings. One whose device cannot be created and set up (CreateAppFrame
-  // logs the GAL error) hands over to the next, before the binary's own
-  // default-window fallback below, which runs only when all of them failed.
-  const gpg::gal::DeviceContext requestedContext = context;
+  // Added in our engine implementation: the renderers are tried in order with
+  // the same window settings. One whose device cannot be created and set up
+  // (CreateAppFrame logs the GAL error) hands over to the next, which runs only
+  // when all of them failed.
+  const scfa::gal::DeviceContext requestedContext = context;
   bool created = false;
   for (std::size_t attempt = 0U; attempt < rendererAttempts.size() && !created; ++attempt) {
-    const gpg::gal::DeviceApi api = rendererAttempts[attempt];
+    const scfa::gal::DeviceApi api = rendererAttempts[attempt];
     if (attempt != 0U) {
       context = requestedContext;
       context.mDeviceType = api;
-      moho::d3d_WindowsCursor = api != gpg::gal::DeviceApi::Direct3D9;
+      moho::d3d_WindowsCursor = api != scfa::gal::DeviceApi::Direct3D9;
     }
     if (rendererAttempts.size() > 1U) {
-      gpg::Logf("renderer: trying %s", DeviceApiLogName(api));
+      scfa::Logf("renderer: trying %s", DeviceApiLogName(api));
     }
     created = CreateAppFrame(title, maximized, position, context);
     if (!created && attempt + 1U < rendererAttempts.size()) {
-      gpg::Warnf(
+      scfa::Warnf(
         "%s is unavailable; falling back to %s", DeviceApiLogName(api), DeviceApiLogName(rendererAttempts[attempt + 1U])
       );
     }
@@ -2158,18 +2173,19 @@ bool CScApp::CreateDevice()
     moho::d3d_WindowsCursor = useD3D10;
   }
 
-  // Engine addition (moho::gAppRenderers): the map editor has no Direct3D 9 or 10 fallback.
-  if (!created && !moho::gAppRenderers.empty()) {
+  // Added in our engine implementation (moho::gAppRenderers): the map editor has no
+  // Direct3D 9 or 10 fallback, and neither has another system than Windows.
+  if (!created && (!moho::gAppRenderers.empty() || !SCFA_PLATFORM_WINDOWS)) {
     return false;
   }
 
   if (!created) {
-    gpg::gal::DeviceContext fallbackContext(
-      useD3D10 ? gpg::gal::DeviceApi::Direct3D10 : gpg::gal::DeviceApi::Direct3D9
+    scfa::gal::DeviceContext fallbackContext(
+      useD3D10 ? scfa::gal::DeviceApi::Direct3D10 : scfa::gal::DeviceApi::Direct3D9
     );
     context = fallbackContext;
 
-    gpg::gal::Head fallbackHead{};
+    scfa::gal::Head fallbackHead{};
     fallbackHead.mWindowed = true;
     fallbackHead.mWidth = static_cast<std::uint32_t>(moho::wnd_DefaultCreateWidth);
     fallbackHead.mHeight = static_cast<std::uint32_t>(moho::wnd_DefaultCreateHeight);
@@ -2180,17 +2196,17 @@ bool CScApp::CreateDevice()
     }
   }
 
-  (void)gpg::gal::Device::GetInstance();
+  (void)scfa::gal::Device::GetInstance();
   // The startup option groups below import the options module, whose Video tab is built from the render features of the
   // running API.
-  if (const gpg::gal::DeviceContext* const earlyContext = gpg::gal::Device::GetInstance()->GetDeviceContext()) {
+  if (const scfa::gal::DeviceContext* const earlyContext = scfa::gal::Device::GetInstance()->GetDeviceContext()) {
     moho::render::SetActiveApi(earlyContext->mDeviceType);
   }
   ConfigureStartupGraphicsOptionGroups(secondarySetupMode);
   moho::SetupBasicMovieManager();
 
-  gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-  if (const gpg::gal::DeviceContext* const createdContext = device->GetDeviceContext()) {
+  scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+  if (const scfa::gal::DeviceContext* const createdContext = device->GetDeviceContext()) {
     ApplyWindowTitleDetails(title, *createdContext);
     // The renderer features (docs/RENDERER_BACKENDS.md, "Render features"): the registry learns which API runs and
     // hands every supported feature the level the player chose.
@@ -2201,11 +2217,6 @@ bool CScApp::CreateDevice()
 }
 
 /**
- * Address: 0x008CF8C0 (FUN_008CF8C0)
- * Mangled:
- * ?CreateAppFrame@CScApp@@AAE_NABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@_NABVwxPoint@@AAVDeviceContext@gal@gpg@@@Z
- *
- * What it does:
  * Creates primary/secondary frame windows, viewport bindings, and D3D
  * bootstrap handoff for the startup render path.
  */
@@ -2213,26 +2224,26 @@ bool CScApp::CreateAppFrame(
   const fa::string& title,
   const bool maximized,
   const ShellPoint& position,
-  gpg::gal::DeviceContext& context
+  scfa::gal::DeviceContext& context
 )
 {
-  auto handleFailure = [this](const char* const reason) -> bool {
+  auto handleFailure = [this, &context](const char* const reason, const char* const forPlayer) -> bool {
     moho::WINX_ExitSplash();
     DestroyFrameWindow(frame);
     DestroyFrameWindow(supcomFrame);
     moho::WIN_SetMainWindow(nullptr);
 
-    // 0x008CFD00: idle until wx has nothing left to delete.
     while (gShellApp->ProcessIdle()) {}
 
     if (reason != nullptr && reason[0] != '\0') {
-      gpg::Warnf("GAL Exception: %s", reason);
+      scfa::Warnf("GAL failure: %s", reason);
     }
+    sDeviceFailures.append("\n").append(DeviceApiLogName(context.mDeviceType)).append(": ").append(forPlayer);
     return false;
   };
 
   try {
-    gpg::gal::Head& primaryHead = context.GetHead(0);
+    scfa::gal::Head& primaryHead = context.GetHead(0);
     const std::int32_t frameStyle = primaryHead.mWindowed ? kFullscreenFrameStyle : kWindowedFrameStyle;
 
     const ShellSize primarySize{
@@ -2255,7 +2266,9 @@ bool CScApp::CreateAppFrame(
         int appliedHeight = 0;
         supcomFrame->GetClientSize(&appliedWidth, &appliedHeight);
         if (appliedWidth != primarySize.x || appliedHeight != primarySize.y) {
-          gpg::Warnf("Unable to set requested size %i,%i. Results are undefined.", primarySize.x, primarySize.y);
+          scfa::Warnf(
+            "Could not apply the requested size %i,%i. The outcome is undefined.", primarySize.x, primarySize.y
+          );
         }
       }
 
@@ -2279,7 +2292,7 @@ bool CScApp::CreateAppFrame(
     int clientHeight = 0;
     moho::sMainWindow->GetClientSize(&clientWidth, &clientHeight);
 
-    const Wm3::Vector2i viewportSize{clientWidth, clientHeight};
+    const moho::math::Vector2i viewportSize{clientWidth, clientHeight};
     const bool hasSecondHead = context.GetHeadCount() > 1;
     moho::WD3DViewport* const viewport =
       moho::REN_CreateGameViewport(moho::sMainWindow, title.c_str(), viewportSize, hasSecondHead);
@@ -2288,16 +2301,13 @@ bool CScApp::CreateAppFrame(
     primaryHead.mWindow = reinterpret_cast<void*>(static_cast<std::uintptr_t>(viewport->GetHandle()));
 
     if (hasSecondHead) {
-      gpg::gal::Head& secondaryHead = context.GetHead(1);
+      scfa::gal::Head& secondaryHead = context.GetHead(1);
       const ShellSize secondarySize{
         static_cast<std::int32_t>(secondaryHead.mWidth),
         static_cast<std::int32_t>(secondaryHead.mHeight),
       };
 
-      // Engine change: the second head's frame opens on the second display. The binary's Direct3D 9 put
-      // the second head on the adapter group's second adapter whatever its frame's place; a DXGI or Vulkan
-      // full-screen swap chain takes the display its window is on, so both heads claimed the first display
-      // and presenting failed (DXGI_ERROR_INVALID_CALL).
+      // Changed in our engine implementation: the second head's frame opens on the second display.
       ShellPoint secondaryPosition = position;
       int displayX = 0;
       int displayY = 0;
@@ -2312,7 +2322,7 @@ bool CScApp::CreateAppFrame(
       secondaryHead.mWindow = reinterpret_cast<void*>(static_cast<std::uintptr_t>(frame->GetHandle()));
     }
 
-    // A stack wxPaintEvent handed straight to the handler (0x008CFB95).
+    // A stack wxPaintEvent handed straight to the handler.
     ShellPaintEvent paintEvent;
     viewport->OnPaint(paintEvent);
 
@@ -2320,12 +2330,13 @@ bool CScApp::CreateAppFrame(
     device->Clear2(true);
 
     context.mValidate = !moho::CFG_GetArgOption("/novalidate", 0, nullptr);
-    // Engine addition (moho::gAppBeforeDeviceCreate): the map editor adds its panels' head here. The game's
-    // viewport already has its head count, so it draws head 0 alone.
+    // Added in our engine implementation (moho::gAppBeforeDeviceCreate): the map editor adds its panels'
+    // head here. The game's viewport already has its head count, so it draws head 0 alone.
     if (moho::gAppBeforeDeviceCreate != nullptr) {
       moho::gAppBeforeDeviceCreate(context, primaryHead.mHandle);
     }
-    gpg::gal::Device::Create(&context);
+    moho::render::DecideRayTracing();
+    scfa::gal::Device::Create(&context);
 
     device->SetRenViewport(static_cast<moho::WRenViewport*>(viewport));
     device->Clear2(false);
@@ -2335,12 +2346,12 @@ bool CScApp::CreateAppFrame(
     if (frame != nullptr) {
       frame->Show(true);
     }
-    // Engine change (issue #505): full screen below the display's own resolution switches the display to it,
-    // as the binary's Direct3D 9 device did, so that the frame covers the display (SC_PrimaryAdapter does the
-    // same on a switch). Two heads keep their borderless frames.
-    // Engine change (issue #566): without a mode of its own (borderless, or the display's own size) the frame
-    // goes borderless full screen through the window system, which covers the display on Wayland too, where a
-    // program can't place its windows. Direct3D 9 keeps its exclusive full screen.
+    // Changed in our engine implementation (issue #505): full screen below the display's own resolution
+    // switches the display to it, so that the frame covers the display (SC_PrimaryAdapter does the same on a
+    // switch). Two heads keep their borderless frames. Changed in our engine implementation (issue #566):
+    // without a mode of its own (borderless, or the display's own size) the frame goes borderless full screen
+    // through the window system, which covers the display on Wayland too, where a program can't place its
+    // windows. Direct3D 9 keeps its exclusive full screen.
     bool borderless = false;
     if (primaryHead.mWindowed && !hasSecondHead) {
       const bool ownMode = !sStartBorderless &&
@@ -2350,7 +2361,7 @@ bool CScApp::CreateAppFrame(
           static_cast<int>(primaryHead.mHeight),
           static_cast<int>(primaryHead.framesPerSecond)
         );
-      borderless = !ownMode && context.mDeviceType != gpg::gal::DeviceApi::Direct3D9 &&
+      borderless = !ownMode && context.mDeviceType != scfa::gal::DeviceApi::Direct3D9 &&
         platform::window::SetDesktopFullscreen(supcomFrame->GetPlatformWindow());
     }
 
@@ -2369,39 +2380,32 @@ bool CScApp::CreateAppFrame(
     }
 
     return true;
-  } catch (const gpg::gal::Error& error) {
+  } catch (const scfa::gal::Error& error) {
     std::ostringstream formatted;
     formatted << "file : " << error.GetFile() << "(" << error.GetLine() << ")\n";
     formatted << "error: " << error.what();
     const std::string text = formatted.str();
-    return handleFailure(text.c_str());
+    return handleFailure(text.c_str(), error.what());
   } catch (const std::exception& exception) {
-    return handleFailure(exception.what());
+    return handleFailure(exception.what(), exception.what());
   } catch (...) {
-    return handleFailure("unknown exception");
+    return handleFailure("unknown exception", "unknown exception");
   }
 }
 
 /**
- * Address: 0x008CE1D0 (FUN_008CE1D0, CScApp::HasFrame)
- * Mangled: ?AppDoSuppressWindowsKeys@CScApp@@UBE_NXZ
- *
- * What it does:
  * Returns whether low-level keyboard suppression should be active.
  */
 bool CScApp::AppDoSuppressWindowsKeys() const
 {
-  // 0x008CE1D3 is the only guard the binary has: `Device::IsReady` gates the
-  // singleton, and the singleton pointer it tests is the one `GetInstance`
-  // returns, so a second null check on it would be dead. The device context
-  // (slot 2, dispatched at 0x008CE1EA) and `GetHead(0)` (0x008CE1F0) are both
-  // taken unguarded -- an out-of-range head throws out of `GetHead` rather
-  // than reading past the vector.
-  if (!gpg::gal::Device::IsReady()) {
+  // The device context (slot 2) and `GetHead(0)` are both taken unguarded -- an
+  // out-of-range head throws out of `GetHead` rather than reading past the
+  // vector.
+  if (!scfa::gal::Device::IsReady()) {
     return false;
   }
 
-  if (!gpg::gal::Device::GetInstance()->GetDeviceContext()->GetHead(0u).mWindowed) {
+  if (!scfa::gal::Device::GetInstance()->GetDeviceContext()->GetHead(0u).mWindowed) {
     return false;
   }
 
@@ -2412,12 +2416,15 @@ bool CScApp::AppDoSuppressWindowsKeys() const
   return supcomFrame->IsApplicationActive();
 }
 
-// Engine addition (the map editor, src/editor): empty in the game. CScApp.h says what it does.
-std::vector<gpg::gal::DeviceApi> moho::gAppRenderers;
+// Added in our engine implementation (the map editor, src/editor): empty in the game. CScApp.h
+// says what it does.
+std::vector<scfa::gal::DeviceApi> moho::gAppRenderers;
 
-// Engine addition (the map editor, src/editor): false in the game. CScApp.h says what it does.
+// Added in our engine implementation (the map editor, src/editor): false in the game. CScApp.h
+// says what it does.
 bool moho::gAppWindowed = false;
 bool moho::gAppIdleClock = false;
 
-// Engine addition (the map editor, src/editor): null in the game. CScApp.h says what it does.
-void (*moho::gAppBeforeDeviceCreate)(gpg::gal::DeviceContext& context, void* frameWindow) = nullptr;
+// Added in our engine implementation (the map editor, src/editor): null in the game. CScApp.h
+// says what it does.
+void (*moho::gAppBeforeDeviceCreate)(scfa::gal::DeviceContext& context, void* frameWindow) = nullptr;

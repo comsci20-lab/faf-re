@@ -11,10 +11,10 @@
 
 #include "remote/wire/CommandLane.h"
 
-// Engine addition, server mode (plan WP5.14): headless's `--command-dump <file>` with `--view-bench --view-commands`.
-// Per beat and unit, the command queues a client of one army holds: each id of the unit's command queue and build queue
-// (`SSTIUnitVariableData::mCommands`, `mBuildQueue`) with the record of its helper, as `UserUnit:GetCommandQueue()` and
-// the other user-side readers find it. Run twice on one replay:
+// Added in our engine implementation, server mode (plan WP5.14): headless's `--command-dump <file>` with
+// `--view-bench --view-commands`. Per beat and unit, the command queues a client of one army holds: each id of the
+// unit's command queue and build queue (`SSTIUnitVariableData::mCommands`, `mBuildQueue`) with the record of its
+// helper, as `UserUnit:GetCommandQueue()` and the other user-side readers find it. Run twice on one replay:
 //
 // - lockstep (`--focus <army>`): the session's helpers kept from the sim's own beat packets, a lockstep client's;
 // - the server-mode client (unfocused, as the server runs, `--command-dump-army <army>`): the helpers kept from that

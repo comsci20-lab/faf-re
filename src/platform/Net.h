@@ -3,13 +3,15 @@
 #pragma once
 
 /**
- * Engine addition (issue #259): the socket calls of the lockstep transport (moho/net) and the
- * events that report socket readiness, one interface with one implementation per platform.
+ * Added in our engine implementation (issue #259): the socket calls of the lockstep transport
+ * (moho/net) and the events that report socket readiness, one interface with one implementation
+ * per platform.
  *
- * - Windows (src/platform/windows/NetWindows.cpp) makes exactly the Winsock calls the recovered
- *   functions made before this interface existed, with the same arguments and in the same order.
- * - POSIX (src/platform/posix/NetPosix.cpp) runs BSD sockets and gives them Winsock's behaviour
- *   where the recovered code depends on it: error numbers (LastError), WSAEventSelect's
+ * - Windows (src/platform/windows/NetWindows.cpp) makes exactly the Winsock calls the
+ *   functions made before this interface existed, with the same arguments and in the same
+ *   order.
+ * - POSIX (src/platform/posix/NetPosix.cpp) runs BSD sockets and gives them Winsock's
+ *   behaviour where the code depends on it: error numbers (LastError), WSAEventSelect's
  *   readiness events (SelectSocketEvents) and non-blocking mode inherited by accepted sockets.
  *
  * A socket event is a Win32 event HANDLE on every platform (on POSIX, one of the Win32 shim's,
@@ -177,10 +179,8 @@ namespace platform::net
   bool SignalSocketEvent(EventHandle event) noexcept;
   bool ResetSocketEvent(EventHandle event) noexcept;
   /**
-   * Signals `event` when one of the `interest` conditions (kEvent*) holds on `socket`
-   * (WSAEventSelect); this makes the socket non-blocking. The same event may serve many
-   * sockets. On POSIX the conditions are re-enabled as Winsock re-enables them: read by Recv
-   * and RecvFrom, accept by Accept, write by a Send or SendTo that would block.
+   * Signals `event` when one of the `interest` conditions (kEvent*) holds on `socket` (WSAEventSelect); this makes the
+   * socket non-blocking. The same event may serve many sockets.
    */
   int SelectSocketEvents(Socket socket, EventHandle event, long interest) noexcept;
   /// Waits for `event` (WSAWaitForMultipleEvents with one event, alertable); 0xFFFFFFFF waits

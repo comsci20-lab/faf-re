@@ -14,16 +14,11 @@ namespace moho
   {
     namespace
     {
-      // Two adjacent bytes at 0x010A63EC/0x010A63ED, both .bss so both start
-      // false in the shipped image.
       bool gSimDebugCheats = false;
       bool gSimReportCheats = false;
     } // namespace
 
-    // 0x010A63EC and 0x010A63ED are two adjacent single bytes, so they are
-    // plain global flags rather than convar objects (a `TSimConVar` is 0x14
-    // bytes). Both live in .bss, so the image's initial value for each is
-    // false.
+    // Both start false.
     bool SimDebugCheatsEnabled()
     {
       return gSimDebugCheats;
@@ -65,9 +60,8 @@ namespace moho
       outText->assign_owned(formatted.c_str());
     }
 
-    // 0x00F57DC3 is the one `ren_FogOfWar` byte: `CWldSession::DoBeat` writes
-    // it every beat, and the renderer, `UserUnit::Tick` (0x008C0B9C) and
-    // `UserArmy::CanSeePoint` (0x008B22BA) all read that same byte.
+    // There is one `ren_FogOfWar` byte: `CWldSession::DoBeat` writes it every beat, and the renderer,
+    // `UserUnit::Tick` and `UserArmy::CanSeePoint` all read that same byte.
     bool RenderFogOfWarEnabled()
     {
       return moho::ren_FogOfWar;

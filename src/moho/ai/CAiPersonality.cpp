@@ -9,9 +9,9 @@
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaRuntimeTypes.h"
 #include "moho/lua/CScrLuaBinder.h"
@@ -20,7 +20,7 @@
 #include "moho/misc/Stats.h"
 #include "moho/script/CScriptEvent.h"
 #include "moho/sim/Sim.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/math/X87Math.h"
 
 using namespace moho;
@@ -145,36 +145,36 @@ namespace
   constexpr std::int32_t kTemplateFieldCount = 33;
   constexpr float kDefaultDifficulty = 0.5f;
 
-  gpg::RType* gCScriptObjectType = nullptr;
-  gpg::RType* gSimType = nullptr;
+  scfa::RType* gCScriptObjectType = nullptr;
+  scfa::RType* gSimType = nullptr;
 
-  [[nodiscard]] gpg::RType* CachedCScriptObjectType()
+  [[nodiscard]] scfa::RType* CachedCScriptObjectType()
   {
     if (!CScriptObject::sType) {
-      CScriptObject::sType = gpg::CachedLookup<CScriptObject>(gCScriptObjectType);
+      CScriptObject::sType = scfa::CachedLookup<CScriptObject>(gCScriptObjectType);
     }
     return CScriptObject::sType;
   }
 
-  [[nodiscard]] gpg::RType* CachedSimType()
+  [[nodiscard]] scfa::RType* CachedSimType()
   {
     if (!Sim::sType) {
-      Sim::sType = gpg::CachedLookup<Sim>(gSimType);
+      Sim::sType = scfa::CachedLookup<Sim>(gSimType);
     }
     return Sim::sType;
   }
 
   template <typename TObject>
   void WritePointerWithType(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     TObject* const object,
-    gpg::RType* const staticType,
-    const gpg::TrackedPointerState state,
-    const gpg::RRef& owner
+    scfa::RType* const staticType,
+    const scfa::TrackedPointerState state,
+    const scfa::RRef& owner
   )
   {
-    const gpg::RRef objectRef = gpg::MakeDerivedRef(object, staticType);
-    gpg::WriteRawPointer(archive, objectRef, state, owner);
+    const scfa::RRef objectRef = scfa::MakeDerivedRef(object, staticType);
+    scfa::WriteRawPointer(archive, objectRef, state, owner);
   }
 
   [[nodiscard]] const char* SafeCString(
@@ -185,10 +185,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B7220 (FUN_005B7220, func_LuaAiPersonality)
-   * Address: 0x005B9600 (FUN_005B9600, func_CreateCAiPersonalityLuaObject)
-   *
-   * What it does:
    * Loads `/lua/aipersonality.lua` and returns `AIPersonality` metatable,
    * falling back to `CScrLuaMetatableFactory<CAiPersonality>::sInstance`.
    */
@@ -204,7 +200,7 @@ namespace
     }
 
     if (metatable.IsNil()) {
-      gpg::Logf("Can't find AIPersonality, using CAiPersonality directly");
+      scfa::Logf("No AIPersonality found, falling back to CAiPersonality.");
       metatable = CScrLuaMetatableFactory<CAiPersonality>::Instance().Get(state);
     }
     return metatable;
@@ -223,7 +219,7 @@ namespace
       }
 
       LuaPlus::LuaObject rowNameValue = row.GetByIndex(1);
-      if (gpg::STR_EqualsNoCase(SafeCString(rowNameValue.GetString()), rowName)) {
+      if (scfa::STR_EqualsNoCase(SafeCString(rowNameValue.GetString()), rowName)) {
         return row;
       }
     }
@@ -271,13 +267,10 @@ namespace
 
 } // namespace
 
-gpg::RType* CAiPersonality::sType = nullptr;
+scfa::RType* CAiPersonality::sType = nullptr;
 CScrLuaMetatableFactory<CAiPersonality> CScrLuaMetatableFactory<CAiPersonality>::sInstance{};
 
 /**
- * Address: 0x005BA9F0 (FUN_005BA9F0, cfunc_CAiPersonalityAdjustDelayL)
- *
- * What it does:
  * Reads one personality and two integer delay parameters, applies
  * difficulty-scaled adjustment, and returns one integer delay result.
  */
@@ -301,17 +294,14 @@ int moho::cfunc_CAiPersonalityAdjustDelayL(
   const int spread = static_cast<int>(lua_tonumber(state->m_state, 3));
 
   const float scaledAdjustment = (1.0f - personality->mDifficulty) * static_cast<float>(delay * spread);
-  // 0x005BAAFB-0x005BAAFF: the adjustment goes through a bare `fld`/`fistp`
-  // (round to nearest, ties to even), not the `__ftol` truncation a cast gives.
+  // The adjustment goes through a bare `fld`/`fistp` (round to nearest, ties to
+  // even), not the `__ftol` truncation a cast gives.
   const int adjustedDelay = delay + fa::RoundToInt(scaledAdjustment);
   lua_pushnumber(state->m_state, static_cast<float>(adjustedDelay));
   return 1;
 }
 
 /**
- * Address: 0x005BA970 (FUN_005BA970, cfunc_CAiPersonalityAdjustDelay)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiPersonalityAdjustDelayL`.
  */
@@ -323,9 +313,6 @@ int moho::cfunc_CAiPersonalityAdjustDelay(
 }
 
 /**
- * Address: 0x005BA990 (FUN_005BA990, func_CAiPersonalityAdjustDelay_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:AdjustDelay()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityAdjustDelay_LuaFuncDef()
@@ -375,11 +362,11 @@ namespace
     LuaPlus::LuaObject resultTable;
     resultTable.AssignNewTable(state, static_cast<int>(values.size()), 0);
 
-    // 0x005BBF68/0x005BBF7A (and 0x005BCB4A): each entry is a temporary
-    // `LuaObject::AssignString` handed to `LuaObject::Insert(i, obj)`, i.e. the
-    // Lua-level `table.insert(t, i, v)`, which records the length through
-    // `luaL_setn` (the weak sizes table) -- a raw indexed store does not, and
-    // `table.getn` then disagrees once script code appends by index.
+    // Each entry is a temporary `LuaObject::AssignString` handed to
+    // `LuaObject::Insert(i, obj)`, i.e. the Lua-level `table.insert(t, i, v)`,
+    // which records the length through `luaL_setn` (the weak sizes table) -- a
+    // raw indexed store does not, and `table.getn` then disagrees once script
+    // code appends by index.
     int luaIndex = 1;
     for (const fa::string& value : values) {
       LuaPlus::LuaObject entry;
@@ -590,9 +577,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x005BA690 (FUN_005BA690, cfunc_CAiPersonalityGetPersonalityNameL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the personality-name string.
  */
 int moho::cfunc_CAiPersonalityGetPersonalityNameL(
@@ -609,9 +593,6 @@ int moho::cfunc_CAiPersonalityGetPersonalityNameL(
 }
 
 /**
- * Address: 0x005BA7B0 (FUN_005BA7B0, cfunc_CAiPersonalityGetChatPersonalityL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the chat-personality string.
  */
 int moho::cfunc_CAiPersonalityGetChatPersonalityL(
@@ -628,9 +609,6 @@ int moho::cfunc_CAiPersonalityGetChatPersonalityL(
 }
 
 /**
- * Address: 0x005BA8D0 (FUN_005BA8D0, cfunc_CAiPersonalityGetDifficultyL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the current difficulty value.
  */
 int moho::cfunc_CAiPersonalityGetDifficultyL(
@@ -647,9 +625,6 @@ int moho::cfunc_CAiPersonalityGetDifficultyL(
 }
 
 /**
- * Address: 0x005BABC0 (FUN_005BABC0, cfunc_CAiPersonalityGetArmySizeL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * army-size value.
  */
@@ -661,9 +636,6 @@ int moho::cfunc_CAiPersonalityGetArmySizeL(
 }
 
 /**
- * Address: 0x005BAD00 (FUN_005BAD00, cfunc_CAiPersonalityGetPlatoonSizeL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * platoon-size value.
  */
@@ -675,9 +647,6 @@ int moho::cfunc_CAiPersonalityGetPlatoonSizeL(
 }
 
 /**
- * Address: 0x005BAE40 (FUN_005BAE40, cfunc_CAiPersonalityGetAttackFrequencyL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * attack-frequency value.
  */
@@ -689,9 +658,6 @@ int moho::cfunc_CAiPersonalityGetAttackFrequencyL(
 }
 
 /**
- * Address: 0x005BAB40 (FUN_005BAB40, cfunc_CAiPersonalityGetArmySize)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiPersonalityGetArmySizeL`.
  */
@@ -703,9 +669,6 @@ int moho::cfunc_CAiPersonalityGetArmySize(
 }
 
 /**
- * Address: 0x005BAC80 (FUN_005BAC80, cfunc_CAiPersonalityGetPlatoonSize)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiPersonalityGetPlatoonSizeL`.
  */
@@ -717,9 +680,6 @@ int moho::cfunc_CAiPersonalityGetPlatoonSize(
 }
 
 /**
- * Address: 0x005BADC0 (FUN_005BADC0, cfunc_CAiPersonalityGetAttackFrequency)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiPersonalityGetAttackFrequencyL`.
  */
@@ -731,9 +691,6 @@ int moho::cfunc_CAiPersonalityGetAttackFrequency(
 }
 
 /**
- * Address: 0x005BAF80 (FUN_005BAF80, cfunc_CAiPersonalityGetRepeatAttackFrequencyL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * repeat-attack frequency.
  */
@@ -745,9 +702,6 @@ int moho::cfunc_CAiPersonalityGetRepeatAttackFrequencyL(
 }
 
 /**
- * Address: 0x005BB0C0 (FUN_005BB0C0, cfunc_CAiPersonalityGetCounterForcesL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * counter-forces value.
  */
@@ -759,9 +713,6 @@ int moho::cfunc_CAiPersonalityGetCounterForcesL(
 }
 
 /**
- * Address: 0x005BB200 (FUN_005BB200, cfunc_CAiPersonalityGetIntelGatheringL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * intel-gathering value.
  */
@@ -773,9 +724,6 @@ int moho::cfunc_CAiPersonalityGetIntelGatheringL(
 }
 
 /**
- * Address: 0x005BB340 (FUN_005BB340, cfunc_CAiPersonalityGetCoordinatedAttacksL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * coordinated-attacks value.
  */
@@ -787,9 +735,6 @@ int moho::cfunc_CAiPersonalityGetCoordinatedAttacksL(
 }
 
 /**
- * Address: 0x005BB480 (FUN_005BB480, cfunc_CAiPersonalityGetExpansionDrivenL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * expansion-driven value.
  */
@@ -801,9 +746,6 @@ int moho::cfunc_CAiPersonalityGetExpansionDrivenL(
 }
 
 /**
- * Address: 0x005BB5C0 (FUN_005BB5C0, cfunc_CAiPersonalityGetTechAdvancementL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * tech-advancement value.
  */
@@ -815,9 +757,6 @@ int moho::cfunc_CAiPersonalityGetTechAdvancementL(
 }
 
 /**
- * Address: 0x005BB700 (FUN_005BB700, cfunc_CAiPersonalityGetUpgradesDrivenL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * upgrades-driven value.
  */
@@ -829,9 +768,6 @@ int moho::cfunc_CAiPersonalityGetUpgradesDrivenL(
 }
 
 /**
- * Address: 0x005BB840 (FUN_005BB840, cfunc_CAiPersonalityGetDefenseDrivenL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * defense-driven value.
  */
@@ -843,9 +779,6 @@ int moho::cfunc_CAiPersonalityGetDefenseDrivenL(
 }
 
 /**
- * Address: 0x005BB980 (FUN_005BB980, cfunc_CAiPersonalityGetEconomyDrivenL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * economy-driven value.
  */
@@ -857,9 +790,6 @@ int moho::cfunc_CAiPersonalityGetEconomyDrivenL(
 }
 
 /**
- * Address: 0x005BBAC0 (FUN_005BBAC0, cfunc_CAiPersonalityGetFactoryTycoonL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * factory-tycoon value.
  */
@@ -871,9 +801,6 @@ int moho::cfunc_CAiPersonalityGetFactoryTycoonL(
 }
 
 /**
- * Address: 0x005BBC00 (FUN_005BBC00, cfunc_CAiPersonalityGetIntelBuildingTycoonL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * intel-building-tycoon value.
  */
@@ -885,9 +812,6 @@ int moho::cfunc_CAiPersonalityGetIntelBuildingTycoonL(
 }
 
 /**
- * Address: 0x005BBD40 (FUN_005BBD40, cfunc_CAiPersonalityGetSuperWeaponTendencyL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * super-weapon-tendency value.
  */
@@ -899,9 +823,6 @@ int moho::cfunc_CAiPersonalityGetSuperWeaponTendencyL(
 }
 
 /**
- * Address: 0x005BC050 (FUN_005BC050, cfunc_CAiPersonalityGetAirUnitsEmphasisL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * air-units-emphasis value.
  */
@@ -913,9 +834,6 @@ int moho::cfunc_CAiPersonalityGetAirUnitsEmphasisL(
 }
 
 /**
- * Address: 0x005BC190 (FUN_005BC190, cfunc_CAiPersonalityGetTankUnitsEmphasisL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * tank-units-emphasis value.
  */
@@ -927,9 +845,6 @@ int moho::cfunc_CAiPersonalityGetTankUnitsEmphasisL(
 }
 
 /**
- * Address: 0x005BC2D0 (FUN_005BC2D0, cfunc_CAiPersonalityGetBotUnitsEmphasisL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * bot-units-emphasis value.
  */
@@ -941,9 +856,6 @@ int moho::cfunc_CAiPersonalityGetBotUnitsEmphasisL(
 }
 
 /**
- * Address: 0x005BC410 (FUN_005BC410, cfunc_CAiPersonalityGetSeaUnitsEmphasisL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted sea
  * units emphasis value.
  */
@@ -955,9 +867,6 @@ int moho::cfunc_CAiPersonalityGetSeaUnitsEmphasisL(
 }
 
 /**
- * Address: 0x005BC550 (FUN_005BC550, cfunc_CAiPersonalityGetSpecialtyForcesEmphasisL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * specialty-forces emphasis value.
  */
@@ -969,9 +878,6 @@ int moho::cfunc_CAiPersonalityGetSpecialtyForcesEmphasisL(
 }
 
 /**
- * Address: 0x005BC690 (FUN_005BC690, cfunc_CAiPersonalityGetSupportUnitsEmphasisL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * support-units emphasis value.
  */
@@ -983,9 +889,6 @@ int moho::cfunc_CAiPersonalityGetSupportUnitsEmphasisL(
 }
 
 /**
- * Address: 0x005BC7D0 (FUN_005BC7D0, cfunc_CAiPersonalityGetDirectDamageEmphasisL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * direct-damage-emphasis value.
  */
@@ -997,9 +900,6 @@ int moho::cfunc_CAiPersonalityGetDirectDamageEmphasisL(
 }
 
 /**
- * Address: 0x005BC910 (FUN_005BC910, cfunc_CAiPersonalityGetInDirectDamageEmphasisL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * indirect-damage-emphasis value.
  */
@@ -1011,9 +911,6 @@ int moho::cfunc_CAiPersonalityGetInDirectDamageEmphasisL(
 }
 
 /**
- * Address: 0x005BCC20 (FUN_005BCC20, cfunc_CAiPersonalityGetSurvivalEmphasisL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * survival-emphasis value.
  */
@@ -1025,9 +922,6 @@ int moho::cfunc_CAiPersonalityGetSurvivalEmphasisL(
 }
 
 /**
- * Address: 0x005BCD60 (FUN_005BCD60, cfunc_CAiPersonalityGetTeamSupportL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * team-support value.
  */
@@ -1039,9 +933,6 @@ int moho::cfunc_CAiPersonalityGetTeamSupportL(
 }
 
 /**
- * Address: 0x005BCEA0 (FUN_005BCEA0, cfunc_CAiPersonalityGetFormationUseL)
- *
- * What it does:
  * Reads one `CAiPersonality` from Lua and pushes the difficulty-weighted
  * formation-use value.
  */
@@ -1053,9 +944,6 @@ int moho::cfunc_CAiPersonalityGetFormationUseL(
 }
 
 /**
- * Address: 0x005BA630 (FUN_005BA630, func_CAiPersonalityGetPersonalityName_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetPersonalityName()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetPersonalityName_LuaFuncDef()
@@ -1072,9 +960,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetPersonalityName_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BA750 (FUN_005BA750, func_CAiPersonalityGetChatPersonality_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetChatPersonality()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetChatPersonality_LuaFuncDef()
@@ -1091,9 +976,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetChatPersonality_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BA870 (FUN_005BA870, func_CAiPersonalityGetDifficulty_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetDifficulty()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetDifficulty_LuaFuncDef()
@@ -1110,9 +992,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetDifficulty_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BAB60 (FUN_005BAB60, func_CAiPersonalityGetArmySize_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetArmySize()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetArmySize_LuaFuncDef()
@@ -1129,9 +1008,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetArmySize_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BACA0 (FUN_005BACA0, func_CAiPersonalityGetPlatoonSize_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetPlatoonSize()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetPlatoonSize_LuaFuncDef()
@@ -1148,9 +1024,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetPlatoonSize_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BADE0 (FUN_005BADE0, func_CAiPersonalityGetAttackFrequency_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetAttackFrequency()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetAttackFrequency_LuaFuncDef()
@@ -1167,9 +1040,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetAttackFrequency_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BAF20 (FUN_005BAF20, func_CAiPersonalityGetRepeatAttackFrequency_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetRepeatAttackFrequency()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetRepeatAttackFrequency_LuaFuncDef()
@@ -1186,9 +1056,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetRepeatAttackFrequency_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BB060 (FUN_005BB060, func_CAiPersonalityGetCounterForces_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetCounterForces()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetCounterForces_LuaFuncDef()
@@ -1205,9 +1072,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetCounterForces_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BB1A0 (FUN_005BB1A0, func_CAiPersonalityGetIntelGathering_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetIntelGathering()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetIntelGathering_LuaFuncDef()
@@ -1224,9 +1088,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetIntelGathering_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BB2E0 (FUN_005BB2E0, func_CAiPersonalityGetCoordinatedAttacks_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetCoordinatedAttacks()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetCoordinatedAttacks_LuaFuncDef()
@@ -1243,9 +1104,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetCoordinatedAttacks_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BB420 (FUN_005BB420, func_CAiPersonalityGetExpansionDriven_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetExpansionDriven()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetExpansionDriven_LuaFuncDef()
@@ -1262,9 +1120,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetExpansionDriven_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BB560 (FUN_005BB560, func_CAiPersonalityGetTechAdvancement_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetTechAdvancement()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetTechAdvancement_LuaFuncDef()
@@ -1281,9 +1136,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetTechAdvancement_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BB6A0 (FUN_005BB6A0, func_CAiPersonalityGetUpgradesDriven_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetUpgradesDriven()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetUpgradesDriven_LuaFuncDef()
@@ -1300,9 +1152,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetUpgradesDriven_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BB7E0 (FUN_005BB7E0, func_CAiPersonalityGetDefenseDriven_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetDefenseDriven()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetDefenseDriven_LuaFuncDef()
@@ -1319,9 +1168,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetDefenseDriven_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BB920 (FUN_005BB920, func_CAiPersonalityGetEconomyDriven_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetEconomyDriven()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetEconomyDriven_LuaFuncDef()
@@ -1338,9 +1184,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetEconomyDriven_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BBA60 (FUN_005BBA60, func_CAiPersonalityGetFactoryTycoon_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetFactoryTycoon()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetFactoryTycoon_LuaFuncDef()
@@ -1357,9 +1200,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetFactoryTycoon_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BBBA0 (FUN_005BBBA0, func_CAiPersonalityGetIntelBuildingTycoon_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetIntelBuildingTycoon()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetIntelBuildingTycoon_LuaFuncDef()
@@ -1376,9 +1216,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetIntelBuildingTycoon_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BBCE0 (FUN_005BBCE0, func_CAiPersonalityGetSuperWeaponTendency_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetSuperWeaponTendency()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetSuperWeaponTendency_LuaFuncDef()
@@ -1395,9 +1232,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetSuperWeaponTendency_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BBE20 (FUN_005BBE20, func_CAiPersonalityGetFavouriteStructures_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetFavouriteStructures()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetFavouriteStructures_LuaFuncDef()
@@ -1414,9 +1248,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetFavouriteStructures_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BBFF0 (FUN_005BBFF0, func_CAiPersonalityGetAirUnitsEmphasis_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetAirUnitsEmphasis()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetAirUnitsEmphasis_LuaFuncDef()
@@ -1433,9 +1264,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetAirUnitsEmphasis_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BC130 (FUN_005BC130, func_CAiPersonalityGetTankUnitsEmphasis_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetTankUnitsEmphasis()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetTankUnitsEmphasis_LuaFuncDef()
@@ -1452,9 +1280,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetTankUnitsEmphasis_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BC270 (FUN_005BC270, func_CAiPersonalityGetBotUnitsEmphasis_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetBotUnitsEmphasis()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetBotUnitsEmphasis_LuaFuncDef()
@@ -1471,9 +1296,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetBotUnitsEmphasis_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BC3B0 (FUN_005BC3B0, func_CAiPersonalityGetSeaUnitsEmphasis_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetSeaUnitsEmphasis()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetSeaUnitsEmphasis_LuaFuncDef()
@@ -1490,9 +1312,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetSeaUnitsEmphasis_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BC4F0 (FUN_005BC4F0, func_CAiPersonalityGetSpecialtyForcesEmphasis_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetSpecialtyForcesEmphasis()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetSpecialtyForcesEmphasis_LuaFuncDef()
@@ -1509,9 +1328,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetSpecialtyForcesEmphasis_LuaFuncDef(
 }
 
 /**
- * Address: 0x005BC630 (FUN_005BC630, func_CAiPersonalityGetSupportUnitsEmphasis_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetSupportUnitsEmphasis()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetSupportUnitsEmphasis_LuaFuncDef()
@@ -1528,9 +1344,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetSupportUnitsEmphasis_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BC770 (FUN_005BC770, func_CAiPersonalityGetDirectDamageEmphasis_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetDirectDamageEmphasis()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetDirectDamageEmphasis_LuaFuncDef()
@@ -1547,9 +1360,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetDirectDamageEmphasis_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BC8B0 (FUN_005BC8B0, func_CAiPersonalityGetInDirectDamageEmphasis_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetInDirectDamageEmphasis()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetInDirectDamageEmphasis_LuaFuncDef()
@@ -1566,9 +1376,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetInDirectDamageEmphasis_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BC9F0 (FUN_005BC9F0, func_CAiPersonalityGetFavouriteUnits_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetFavouriteUnits()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetFavouriteUnits_LuaFuncDef()
@@ -1585,9 +1392,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetFavouriteUnits_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BCBC0 (FUN_005BCBC0, func_CAiPersonalityGetSurvivalEmphasis_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetSurvivalEmphasis()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetSurvivalEmphasis_LuaFuncDef()
@@ -1604,9 +1408,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetSurvivalEmphasis_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BCD00 (FUN_005BCD00, func_CAiPersonalityGetTeamSupport_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetTeamSupport()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetTeamSupport_LuaFuncDef()
@@ -1623,9 +1424,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetTeamSupport_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BCE40 (FUN_005BCE40, func_CAiPersonalityGetFormationUse_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetFormationUse()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetFormationUse_LuaFuncDef()
@@ -1642,9 +1440,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetFormationUse_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BBE80 (FUN_005BBE80, cfunc_CAiPersonalityGetFavouriteStructuresL)
- *
- * What it does:
  * Reads one `CAiPersonality` and pushes `mFavouriteStructures` as Lua array
  * elements.
  */
@@ -1666,9 +1461,6 @@ int moho::cfunc_CAiPersonalityGetFavouriteStructuresL(
 }
 
 /**
- * Address: 0x005BBE00 (FUN_005BBE00, cfunc_CAiPersonalityGetFavouriteStructures)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiPersonalityGetFavouriteStructuresL`.
  */
@@ -1680,9 +1472,6 @@ int moho::cfunc_CAiPersonalityGetFavouriteStructures(
 }
 
 /**
- * Address: 0x005BCA50 (FUN_005BCA50, cfunc_CAiPersonalityGetFavouriteUnitsL)
- *
- * What it does:
  * Reads one `CAiPersonality` and pushes `mFavouriteUnits` as Lua array
  * elements.
  */
@@ -1704,9 +1493,6 @@ int moho::cfunc_CAiPersonalityGetFavouriteUnitsL(
 }
 
 /**
- * Address: 0x005BC9D0 (FUN_005BC9D0, cfunc_CAiPersonalityGetFavouriteUnits)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiPersonalityGetFavouriteUnitsL`.
  */
@@ -1718,9 +1504,6 @@ int moho::cfunc_CAiPersonalityGetFavouriteUnits(
 }
 
 /**
- * Address: 0x005BCFE0 (FUN_005BCFE0, cfunc_CAiPersonalityGetTargetSpreadL)
- *
- * What it does:
  * Reads one `CAiPersonality` and pushes difficulty-scaled target spread.
  */
 int moho::cfunc_CAiPersonalityGetTargetSpreadL(
@@ -1737,9 +1520,6 @@ int moho::cfunc_CAiPersonalityGetTargetSpreadL(
 }
 
 /**
- * Address: 0x005BCF60 (FUN_005BCF60, cfunc_CAiPersonalityGetTargetSpread)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiPersonalityGetTargetSpreadL`.
  */
@@ -1751,9 +1531,6 @@ int moho::cfunc_CAiPersonalityGetTargetSpread(
 }
 
 /**
- * Address: 0x005BCF80 (FUN_005BCF80, func_CAiPersonalityGetTargetSpread_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetTargetSpread()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetTargetSpread_LuaFuncDef()
@@ -1770,9 +1547,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetTargetSpread_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BD120 (FUN_005BD120, cfunc_CAiPersonalityGetQuittingTendencyL)
- *
- * What it does:
  * Reads one `CAiPersonality` and pushes difficulty-scaled quitting tendency.
  */
 int moho::cfunc_CAiPersonalityGetQuittingTendencyL(
@@ -1789,9 +1563,6 @@ int moho::cfunc_CAiPersonalityGetQuittingTendencyL(
 }
 
 /**
- * Address: 0x005BD0A0 (FUN_005BD0A0, cfunc_CAiPersonalityGetQuittingTendency)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiPersonalityGetQuittingTendencyL`.
  */
@@ -1803,9 +1574,6 @@ int moho::cfunc_CAiPersonalityGetQuittingTendency(
 }
 
 /**
- * Address: 0x005BD0C0 (FUN_005BD0C0, func_CAiPersonalityGetQuittingTendency_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetQuittingTendency()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetQuittingTendency_LuaFuncDef()
@@ -1822,9 +1590,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetQuittingTendency_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BD260 (FUN_005BD260, cfunc_CAiPersonalityGetChatFrequencyL)
- *
- * What it does:
  * Reads one `CAiPersonality` and pushes difficulty-scaled chat frequency.
  */
 int moho::cfunc_CAiPersonalityGetChatFrequencyL(
@@ -1841,9 +1606,6 @@ int moho::cfunc_CAiPersonalityGetChatFrequencyL(
 }
 
 /**
- * Address: 0x005BD1E0 (FUN_005BD1E0, cfunc_CAiPersonalityGetChatFrequency)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiPersonalityGetChatFrequencyL`.
  */
@@ -1855,9 +1617,6 @@ int moho::cfunc_CAiPersonalityGetChatFrequency(
 }
 
 /**
- * Address: 0x005BD200 (FUN_005BD200, func_CAiPersonalityGetChatFrequency_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiPersonality:GetChatFrequency()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiPersonalityGetChatFrequency_LuaFuncDef()
@@ -1874,9 +1633,6 @@ CScrLuaInitForm* moho::func_CAiPersonalityGetChatFrequency_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCD6A0 (FUN_00BCD6A0)
- *
- * What it does:
  * Allocates and stores the startup Lua metatable-factory index for
  * `CAiPersonality`.
  */
@@ -1906,10 +1662,6 @@ namespace
 
 } // namespace
 
-/**
- * Address: 0x005B9620 (FUN_005B9620,
- * ?Create@?$CScrLuaMetatableFactory@VCAiPersonality@Moho@@@Moho@@MAE?AVLuaObject@LuaPlus@@PAVLuaState@4@@Z)
- */
 LuaPlus::LuaObject CScrLuaMetatableFactory<CAiPersonality>::Create(
   LuaPlus::LuaState* const state
 )
@@ -1918,17 +1670,8 @@ LuaPlus::LuaObject CScrLuaMetatableFactory<CAiPersonality>::Create(
 }
 
 /**
- * Address: 0x005B6B40 (FUN_005B6B40, default ctor body)
- *
- * IDA signature:
- * int __stdcall sub_5B6B40(int a1);
- *
- * What it does:
- * Parameterless CAiPersonality constructor taken by the reflection construct
- * callback. Chains the default `CScriptObject()` base ctor (no Lua metatable),
- * then empty/zero-initializes every member: both name strings default to empty
- * SSO, every `SAiPersonalityRange` is {0, 0}, and both favourite lists are
- * empty. The instance-count +1 is the `InstanceCounter<CAiPersonality>` base.
+ * Parameterless CAiPersonality constructor taken by the reflection construct callback. Chains the default
+ * `CScriptObject()` base ctor (no Lua metatable).
  */
 CAiPersonality::CAiPersonality()
   : mSim(nullptr)
@@ -1967,9 +1710,6 @@ CAiPersonality::CAiPersonality()
   , mChatFrequency{}
 {}
 
-/**
- * Address: 0x005B6DC0 (FUN_005B6DC0, ctor body)
- */
 CAiPersonality::CAiPersonality(
   Sim* const sim
 )
@@ -2021,39 +1761,26 @@ CAiPersonality::CAiPersonality(
   mChatPersonality.assign_owned("None");
 }
 
-/**
- * Address: 0x005B6DA0 (FUN_005B6DA0, scalar deleting thunk)
- * Address: 0x005B7120 (FUN_005B7120, core dtor)
- */
 CAiPersonality::~CAiPersonality()
 {
   // Member and base teardown only, including InstanceCounter<CAiPersonality>'s -1.
 }
 
-/**
- * Address: 0x005B65A0 (FUN_005B65A0, ?GetClass@CAiPersonality@Moho@@UBEPAVRType@gpg@@XZ)
- */
-gpg::RType* CAiPersonality::GetClass() const
+scfa::RType* CAiPersonality::GetClass() const
 {
-  gpg::RType* type = sType;
+  scfa::RType* type = sType;
   if (!type) {
-    type = gpg::LookupRType(typeid(CAiPersonality));
+    type = scfa::LookupRType(typeid(CAiPersonality));
     sType = type;
   }
   return type;
 }
 
-/**
- * Address: 0x005B65C0 (FUN_005B65C0, ?GetDerivedObjectRef@CAiPersonality@Moho@@UAE?AVRRef@gpg@@XZ)
- */
-gpg::RRef CAiPersonality::GetDerivedObjectRef()
+scfa::RRef CAiPersonality::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }
 
-/**
- * Address: 0x005B7340 (FUN_005B7340, Moho::CAiPersonality::ReadData)
- */
 void CAiPersonality::ReadData()
 {
   if (!mSim || !mSim->mLuaState) {
@@ -2063,13 +1790,13 @@ void CAiPersonality::ReadData()
   LuaPlus::LuaObject moduleObj = SCR_ImportLuaModule(mSim->mLuaState, kAiPersonalityModulePath);
   LuaPlus::LuaObject templateTable = SCR_GetLuaTableField(mSim->mLuaState, moduleObj, kAiPersonalityTemplateName);
   if (templateTable.IsNil()) {
-    gpg::Logf("Can't find AIPersonalityTemplate");
+    scfa::Logf("AIPersonalityTemplate not found.");
     return;
   }
 
   LuaPlus::LuaObject personalityTemplateRow = FindTemplateRow(templateTable, kDefaultPersonalityName);
   if (personalityTemplateRow.IsNil()) {
-    gpg::Logf("Can't find the template for personality %s", kDefaultPersonalityName);
+    scfa::Logf("Can't find the template for personality %s", kDefaultPersonalityName);
     return;
   }
 
@@ -2109,27 +1836,24 @@ void CAiPersonality::ReadData()
   LoadRangeField(personalityTemplateRow, 33, mChatFrequency);
 }
 
-/**
- * Address: 0x005B96A0 (FUN_005B96A0, Moho::CAiPersonality::MemberDeserialize)
- */
 void CAiPersonality::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef owner{};
+  const scfa::RRef owner{};
   archive->Read(CachedCScriptObjectType(), this, owner);
-  mSim = gpg::ReadPointerAs<Sim>(archive, owner, CachedSimType());
+  mSim = scfa::ReadPointerAs<Sim>(archive, owner, CachedSimType());
   archive->ReadString(&mPersonalityName);
   archive->ReadString(&mChatPersonality);
 
-  gpg::RType* const rangeType = gpg::RTypeOf<SAiPersonalityRange>();
-  GPG_ASSERT(rangeType != nullptr);
-  gpg::RType* const stringVectorType = gpg::RTypeOf<fa::vector<fa::string>>();
-  GPG_ASSERT(stringVectorType != nullptr);
+  scfa::RType* const rangeType = scfa::RTypeOf<SAiPersonalityRange>();
+  SCFA_ASSERT(rangeType != nullptr);
+  scfa::RType* const stringVectorType = scfa::RTypeOf<fa::vector<fa::string>>();
+  SCFA_ASSERT(stringVectorType != nullptr);
 
   archive->Read(rangeType, &mArmySize, owner);
   archive->Read(rangeType, &mPlatoonSize, owner);
@@ -2165,27 +1889,24 @@ void CAiPersonality::MemberDeserialize(
   archive->ReadFloat(&mDifficulty);
 }
 
-/**
- * Address: 0x005B9DD0 (FUN_005B9DD0, Moho::CAiPersonality::MemberSerialize)
- */
 void CAiPersonality::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef owner{};
+  const scfa::RRef owner{};
   archive->Write(CachedCScriptObjectType(), const_cast<CAiPersonality*>(this), owner);
-  WritePointerWithType(archive, mSim, CachedSimType(), gpg::TrackedPointerState::Unowned, owner);
+  WritePointerWithType(archive, mSim, CachedSimType(), scfa::TrackedPointerState::Unowned, owner);
   archive->WriteString(const_cast<fa::string*>(&mPersonalityName));
   archive->WriteString(const_cast<fa::string*>(&mChatPersonality));
 
-  gpg::RType* const rangeType = gpg::RTypeOf<SAiPersonalityRange>();
-  GPG_ASSERT(rangeType != nullptr);
-  gpg::RType* const stringVectorType = gpg::RTypeOf<fa::vector<fa::string>>();
-  GPG_ASSERT(stringVectorType != nullptr);
+  scfa::RType* const rangeType = scfa::RTypeOf<SAiPersonalityRange>();
+  SCFA_ASSERT(rangeType != nullptr);
+  scfa::RType* const stringVectorType = scfa::RTypeOf<fa::vector<fa::string>>();
+  SCFA_ASSERT(stringVectorType != nullptr);
 
   archive->Write(rangeType, const_cast<SAiPersonalityRange*>(&mArmySize), owner);
   archive->Write(rangeType, const_cast<SAiPersonalityRange*>(&mPlatoonSize), owner);
@@ -2226,14 +1947,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -2285,59 +2000,32 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x005B69F0 (FUN_005B69F0)
-   */
   void CAiPersonality::MemberConstruct(
-    gpg::ReadArchive&,
+    scfa::ReadArchive&,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    result.SetUnowned(gpg::MakeRRef(new CAiPersonality()), 0u);
+    result.SetUnowned(scfa::MakeRRef(new CAiPersonality()), 0u);
   }
 
-  /**
-   * `gpg::SerConstructHelper<CAiPersonality>`, vtable 0x00E1CA98.
-   *
-   * Address: 0x00BCD620 (FUN_00BCD620 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF7710 (FUN_00BF7710 -- the global's destructor.)
-   * Address: 0x005B92D0 (FUN_005B92D0 -- `Init`.)
-   * Address: 0x005B69E0 (FUN_005B69E0 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x005B9580 (FUN_005B9580 -- `Delete`.)
-   */
-  struct CAiPersonalityConstruct : gpg::SerConstructHelper<CAiPersonality>
+  struct CAiPersonalityConstruct : scfa::SerConstructHelper<CAiPersonality>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AF130 -- process-global `CAiPersonalityConstruct` singleton.
   moho::CAiPersonalityConstruct gCAiPersonalityConstruct;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAiPersonality>`, vtable 0x00E1CAA8.
-   *
-   * Address: 0x00BCD660 (FUN_00BCD660 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF7740 (FUN_00BF7740 -- the global's destructor.)
-   * Address: 0x005B6AE0 (FUN_005B6AE0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005B6B10 (FUN_005B6B10 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005B95F0 (FUN_005B95F0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005B9660 (FUN_005B9660 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005B9350 (FUN_005B9350 -- `Init`.)
-   * Address: 0x005B6A80 (FUN_005B6A80 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005B6A90 (FUN_005B6A90 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAiPersonalitySerializer : gpg::SerSaveLoadHelper<CAiPersonality>
+  struct CAiPersonalitySerializer : scfa::SerSaveLoadHelper<CAiPersonality>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AF154 -- process-global `CAiPersonalitySerializer` singleton.
   moho::CAiPersonalitySerializer gCAiPersonalitySerializer;
 } // namespace

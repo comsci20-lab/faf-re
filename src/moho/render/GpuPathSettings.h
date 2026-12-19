@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary: how the GPU-driven render paths
-// are switched on.
+// Added in our engine implementation: how the GPU-driven render paths are
+// switched on.
 //
 // Each path has a console variable: -1 (auto, the default) turns it on where
 // the active backend reports both the features it needs
@@ -24,11 +24,8 @@ namespace moho
   [[nodiscard]] std::string DescribeGpuPaths();
 
   /**
-   * Builds every GPU-driven path's programs and resources now, as each path otherwise does on
-   * the first frame that draws it: strategic icons and their classification, projectile icons,
-   * selection brackets, world shapes, range rings and the fog of war's vision caster. They need
-   * only the device, and building them took some 100 ms of the first frame of play; the session
-   * calls this while the loading screen waits for the sim. Returns how many paths are active.
+   * Builds every GPU-driven path's programs and resources now, as each path otherwise does on the first frame that
+   * draws it: strategic icons and their classification, projectile icons, selection brackets, world shapes.
    */
   int REN_PrepareGpuPaths();
 

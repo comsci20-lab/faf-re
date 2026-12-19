@@ -227,10 +227,7 @@ namespace scfa::editor
 
     /**
      * A table of rows (an army's mexes, an option's groups) written into its text as it is (user ask 2026-11-11: the
-     * FAF Map Editor generated these files; replace only what changed): a row whose entries are the same keeps its
-     * text, a changed one is written, and what lies between the rows (commas, line breaks, the template's alignment,
-     * comments) stays; a new row takes the separator before the last one, a dropped row goes with the separator before
-     * it. `fresh` is the whole table written anew, for a value that isn't a table of tables.
+     * FAF Map Editor generated these files; replace only what changed): a row whose entries are the same keeps its.
      */
     std::string RowsWithin(
       const std::string& text,

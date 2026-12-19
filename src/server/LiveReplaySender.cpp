@@ -9,7 +9,7 @@
 #include <string_view>
 #include <utility>
 
-// Engine addition, dedicated server: see LiveReplaySender.h.
+// Added in our engine implementation, dedicated server: see LiveReplaySender.h.
 
 namespace scfa::server
 {

@@ -8,245 +8,128 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/BadRefCast.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/BadRefCast.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/entity/PositionHistory.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/script/CScriptObject.h"
 #include "moho/sim/Sim.h"
 #include "moho/task/CTask.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho
 {
-  /**
-   * VFTABLE: 0x00E27654
-   * COL: 0x00E871A4
-   */
-  class SEntAttachInfoTypeInfo final : public gpg::RType
+  class SEntAttachInfoTypeInfo final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x00676D50 (FUN_00676D50, sub_676D50)
-     *
-     * What it does:
      * Constructs and preregisters RTTI ownership for `SEntAttachInfo`.
      */
     SEntAttachInfoTypeInfo();
 
     /**
-     * Address: 0x00676DE0 (FUN_00676DE0, Moho::SEntAttachInfoTypeInfo::dtr)
-     *
-     * What it does:
      * Releases reflected base/field vectors for `SEntAttachInfoTypeInfo`.
      */
     ~SEntAttachInfoTypeInfo() override;
 
-    /**
-     * Address: 0x00676DD0 (FUN_00676DD0, Moho::SEntAttachInfoTypeInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x00676DB0 (FUN_00676DB0, Moho::SEntAttachInfoTypeInfo::Init)
-     */
     void Init() override;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(SEntAttachInfoTypeInfo) == 0x64, "SEntAttachInfoTypeInfo size must be 0x64");
-
-  /**
-   * VFTABLE: 0x00E27694
-   * COL: 0x00E8714C
-   */
-  class PositionHistoryTypeInfo final : public gpg::RType
+  class PositionHistoryTypeInfo final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x00676F40 (FUN_00676F40, Moho::PositionHistoryTypeInfo::PositionHistoryTypeInfo)
-     *
-     * What it does:
      * Constructs and preregisters RTTI ownership for `PositionHistory`.
      */
     PositionHistoryTypeInfo();
 
     /**
-     * Address: 0x00677000 (FUN_00677000, Moho::PositionHistoryTypeInfo::dtr)
-     *
-     * What it does:
      * Releases reflected base/field vectors for `PositionHistoryTypeInfo`.
      */
     ~PositionHistoryTypeInfo() override;
 
-    /**
-     * Address: 0x00676FF0 (FUN_00676FF0, Moho::PositionHistoryTypeInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x00676FA0 (FUN_00676FA0, Moho::PositionHistoryTypeInfo::Init)
-     */
     void Init() override;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(PositionHistoryTypeInfo) == 0x64, "PositionHistoryTypeInfo size must be 0x64");
-
-  /**
-   * VFTABLE: 0x00E2759C
-   * COL: 0x00E871F8
-   */
-  class EntityTypeInfo final : public gpg::RType
+  class EntityTypeInfo final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x006771F0 (FUN_006771F0, Moho::EntityTypeInfo::EntityTypeInfo)
-     *
-     * What it does:
      * Constructs and preregisters RTTI ownership for `Entity`.
      */
     EntityTypeInfo();
 
     /**
-     * Address: 0x006772A0 (FUN_006772A0, Moho::EntityTypeInfo::dtr)
-     *
-     * What it does:
      * Releases reflected base/field vectors for `EntityTypeInfo`.
      */
     ~EntityTypeInfo() override;
 
-    /**
-     * Address: 0x00677270 (FUN_00677270, Moho::EntityTypeInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x00677250 (FUN_00677250, Moho::EntityTypeInfo::Init)
-     */
     void Init() override;
 
   private:
-    static void AddBase_CScriptObjectVariant1(gpg::RType* typeInfo);
-    static void AddBase_CTaskVariant1(gpg::RType* typeInfo);
+    static void AddBase_CScriptObjectVariant1(scfa::RType* typeInfo);
+    static void AddBase_CTaskVariant1(scfa::RType* typeInfo);
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(EntityTypeInfo) == 0x64, "EntityTypeInfo size must be 0x64");
-
-  /**
-   * `gpg::SerSaveConstructHelper<Entity>`, vtable 0x00E276D4.
-   *
-   * Address: 0x00BD4FE0 (FUN_00BD4FE0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFC810 (FUN_00BFC810 -- the global's destructor.)
-   * Address: 0x0067C500 (FUN_0067C500 -- `Init`.)
-   * Address: 0x0067B3E0 (FUN_0067B3E0 -- `SaveConstructArgs`, a forward to `MemberSaveConstructArgs`.)
-   */
-  struct EntitySaveConstruct : gpg::SerSaveConstructHelper<Entity>
+  struct EntitySaveConstruct : scfa::SerSaveConstructHelper<Entity>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<Entity>`, vtable 0x00E276E4.
-   *
-   * Address: 0x00BD5010 (FUN_00BD5010 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFC840 (FUN_00BFC840 -- the global's destructor.)
-   * Address: 0x0067C580 (FUN_0067C580 -- `Init`.)
-   * Address: 0x0067B550 (FUN_0067B550 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x0067F5D0 (FUN_0067F5D0 -- `Delete`.)
-   */
-  struct EntityConstruct : gpg::SerConstructHelper<Entity>
+  struct EntityConstruct : scfa::SerConstructHelper<Entity>
   {};
 } // namespace moho
 
 namespace
 {
 
-  // Address: 0x010B4398 -- process-global `EntitySaveConstruct` singleton.
   moho::EntitySaveConstruct gEntitySaveConstruct;
 
-  // Address: 0x010B43D0 -- process-global `EntityConstruct` singleton.
   moho::EntityConstruct gEntityConstruct;
 
-  gpg::RType* gCScriptObjectType = nullptr;
-  gpg::RType* gCTaskType = nullptr;
-
-  struct ScaledDirectionLane
-  {
-    Wm3::Vector3f base;      // +0x00
-    Wm3::Vector3f direction; // +0x0C
-    float scale;             // +0x18
-  };
-
-  SCFA_LAYOUT_ASSERT(sizeof(ScaledDirectionLane) == 0x1C, "ScaledDirectionLane size must be 0x1C");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(ScaledDirectionLane, direction) == 0x0C,
-    "ScaledDirectionLane::direction offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(ScaledDirectionLane, scale) == 0x18, "ScaledDirectionLane::scale offset must be 0x18");
-
-  struct ByteLaneFlagAt18
-  {
-    std::uint8_t pad_00_18[0x18];
-    std::uint8_t flagValue; // +0x18
-  };
-
-  SCFA_LAYOUT_ASSERT(offsetof(ByteLaneFlagAt18, flagValue) == 0x18, "ByteLaneFlagAt18::flagValue offset must be 0x18");
-
-  struct PackedHistoryIndexWord
-  {
-    std::uint32_t packedWord;
-  };
-
-  SCFA_LAYOUT_ASSERT(
-    offsetof(PackedHistoryIndexWord, packedWord) == 0x00,
-    "PackedHistoryIndexWord::packedWord offset must be 0x00"
-  );
+  scfa::RType* gCScriptObjectType = nullptr;
+  scfa::RType* gCTaskType = nullptr;
 
   /**
-   * Address: 0x0067F000 (FUN_0067F000, gpg::RType::AddField_VTransform_0x150PendingCoords)
-   *
-   * What it does:
    * Adds the reflected `VTransform` field named `PendingCoords` at offset `0x150`.
    */
-  gpg::RField* AddPendingCoordsField(
-    gpg::RType* const owner
+  scfa::RField* AddPendingCoordsField(
+    scfa::RType* const owner
   )
   {
-    GPG_ASSERT(owner != nullptr);
+    SCFA_ASSERT(owner != nullptr);
     if (owner == nullptr) {
       return nullptr;
     }
 
-    GPG_ASSERT(!owner->initFinished_);
-    gpg::RField field{};
+    SCFA_ASSERT(!owner->initFinished_);
+    scfa::RField field{};
     field.mName = "PendingCoords";
-    field.mType = gpg::RTypeOf<moho::VTransform>();
+    field.mType = scfa::RTypeOf<moho::VTransform>();
     field.mOffset = offsetof(moho::Entity, mPendingTransform);
     owner->fields_.push_back(field);
     return &owner->fields_.back();
   }
 
-  /**
-   * Address: 0x00BFC690 (FUN_00BFC690, atexit destructor of the moho::SEntAttachInfoTypeInfo object)
-   */
   [[nodiscard]] moho::SEntAttachInfoTypeInfo& AcquireSEntAttachInfoTypeInfo()
   {
     static moho::SEntAttachInfoTypeInfo sInstance;
     return sInstance;
   }
 
-  /**
-   * Address: 0x00BFC720 (FUN_00BFC720, atexit destructor of the moho::PositionHistoryTypeInfo object)
-   */
   [[nodiscard]] moho::PositionHistoryTypeInfo& AcquirePositionHistoryTypeInfo()
   {
     static moho::PositionHistoryTypeInfo sInstance;
     return sInstance;
   }
 
-  /**
-   * Address: 0x00BFC7B0 (FUN_00BFC7B0, atexit destructor of the moho::EntityTypeInfo object)
-   */
   [[nodiscard]] moho::EntityTypeInfo& AcquireEntityTypeInfo()
   {
     static moho::EntityTypeInfo sInstance;
@@ -254,9 +137,6 @@ namespace
   }
 
   /**
-   * Address: 0x0067E150 (FUN_0067E150, nullsub_1733)
-   *
-   * What it does:
    * Preserves one legacy no-op callback lane installed by PositionHistory RTTI init.
    */
   void PositionHistoryTypeInfoNoOpCallback(
@@ -265,97 +145,74 @@ namespace
   {}
 
   /**
-   * Address: 0x0067E020 (FUN_0067E020)
-   *
-   * What it does:
    * Default-constructs one `PositionHistory` in caller-owned storage and
    * returns typed reflection reference lanes for that storage.
    */
-  [[nodiscard]] gpg::RRef ConstructPositionHistoryRefInPlace(
+  [[nodiscard]] scfa::RRef ConstructPositionHistoryRefInPlace(
     void* const objectStorage
   )
   {
     auto* const history = objectStorage ? new (objectStorage) moho::PositionHistory : nullptr;
 
-    gpg::RRef out{};
-    out = gpg::MakeRRef<moho::PositionHistory>(history);
+    scfa::RRef out{};
+    out = scfa::MakeRRef<moho::PositionHistory>(history);
     return out;
   }
 
-  // Dispatches to the reflection layer's own `PositionHistory` upcast
-  // (0x0067FBA0) rather than repeating the lookup-and-throw. That also restores
-  // the binary's diagnostic: it reports the source and target type names, where
-  // the local copy raised a bare "type error".
+  // Dispatches to the reflection layer's own `PositionHistory` upcast rather
+  // than repeating the lookup-and-throw.
   [[nodiscard]] moho::PositionHistory* UpcastPositionHistoryOrThrow(
-    const gpg::RRef& source
+    const scfa::RRef& source
   )
   {
     return source.TryUpcastPositionHistory();
   }
 
   /**
-   * Address: 0x0067DEE0 (FUN_0067DEE0)
-   *
-   * What it does:
-   * Heap-allocates and default-constructs one `PositionHistory` (identity
-   * samples, cursor 0) and returns a typed `gpg::RRef` payload. Installed as
-   * `newRefFunc_` on `PositionHistoryTypeInfo`.
+   * Heap-allocates and default-constructs one `PositionHistory` (identity samples, cursor 0) and returns a typed
+   * `scfa::RRef` payload. Installed as `newRefFunc_` on `PositionHistoryTypeInfo`.
    */
-  [[nodiscard]] gpg::RRef NewPositionHistoryRef()
+  [[nodiscard]] scfa::RRef NewPositionHistoryRef()
   {
     moho::PositionHistory* const history = new (std::nothrow) moho::PositionHistory;
 
-    gpg::RRef out{};
-    out = gpg::MakeRRef<moho::PositionHistory>(history);
+    scfa::RRef out{};
+    out = scfa::MakeRRef<moho::PositionHistory>(history);
     return out;
   }
 
   /**
-   * Address: 0x0067DF70 (FUN_0067DF70)
-   *
-   * What it does:
-   * Heap-allocates one `PositionHistory`, copies each `VTransform` lane and
-   * the `mCurrent` cursor from the source-RRef payload, and returns a typed
-   * reflection reference. Installed as `cpyRefFunc_` on
-   * `PositionHistoryTypeInfo`.
+   * Heap-allocates one `PositionHistory`, copies each `VTransform` lane and the `mCurrent` cursor from the source-RRef
+   * payload, and returns a typed reflection reference. Installed as `cpyRefFunc_` on `PositionHistoryTypeInfo`.
    */
-  [[nodiscard]] gpg::RRef CopyPositionHistoryRef(
-    gpg::RRef* const sourceRef
+  [[nodiscard]] scfa::RRef CopyPositionHistoryRef(
+    scfa::RRef* const sourceRef
   )
   {
-    GPG_ASSERT(sourceRef != nullptr);
+    SCFA_ASSERT(sourceRef != nullptr);
     if (sourceRef == nullptr) {
-      gpg::RRef out{};
-      out = gpg::MakeRRef<moho::PositionHistory>(nullptr);
+      scfa::RRef out{};
+      out = scfa::MakeRRef<moho::PositionHistory>(nullptr);
       return out;
     }
 
     const moho::PositionHistory* const sourceHistory = UpcastPositionHistoryOrThrow(*sourceRef);
-    // Address: 0x004FFE40 (FUN_004FFE40) -- compiler-emitted implicit
     // PositionHistory(const PositionHistory&) copy ctor invoked here and by
     // ConstructPositionHistoryRefFromSource below.
     auto* const copiedHistory = new (std::nothrow) moho::PositionHistory(*sourceHistory);
 
-    gpg::RRef out{};
-    out = gpg::MakeRRef<moho::PositionHistory>(copiedHistory);
+    scfa::RRef out{};
+    out = scfa::MakeRRef<moho::PositionHistory>(copiedHistory);
     return out;
   }
 
   /**
-   * Address: 0x0067E0B0 (FUN_0067E0B0)
-   *
-   * What it does:
-   * Copy-constructs one `PositionHistory` over caller-provided storage from
-   * the upcast source payload and returns a typed `gpg::RRef` to the storage.
-   * Installed as `movRefFunc_` on `PositionHistoryTypeInfo`.
-   *
-   * The binary has no default-construct path here: with storage it upcasts
-   * `sourceRef` unconditionally (0x0067E0E2) and runs the implicit copy
-   * constructor (0x004FFE40 over `VTransform`'s 0x0046FC90, then `cursor`).
+   * Copy-constructs one `PositionHistory` over caller-provided storage from the upcast source payload and returns a
+   * typed `scfa::RRef` to the storage. Installed as `movRefFunc_` on `PositionHistoryTypeInfo`.
    */
-  [[nodiscard]] gpg::RRef ConstructPositionHistoryRefFromSource(
+  [[nodiscard]] scfa::RRef ConstructPositionHistoryRefFromSource(
     void* const objectStorage,
-    gpg::RRef* const sourceRef
+    scfa::RRef* const sourceRef
   )
   {
     moho::PositionHistory* history = nullptr;
@@ -363,8 +220,8 @@ namespace
       history = new (objectStorage) moho::PositionHistory(*UpcastPositionHistoryOrThrow(*sourceRef));
     }
 
-    gpg::RRef out{};
-    out = gpg::MakeRRef<moho::PositionHistory>(history);
+    scfa::RRef out{};
+    out = scfa::MakeRRef<moho::PositionHistory>(history);
     return out;
   }
 
@@ -379,64 +236,55 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0067ED40 (FUN_0067ED40, Moho::SEntAttachInfo::MemberDeserialize)
-   */
   void SEntAttachInfo::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mAttachTargetWeak, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mAttachTargetWeak, nullOwner);
     archive->ReadInt(&mParentBoneIndex);
     archive->ReadInt(&mChildBoneIndex);
 
     // Binary stores this 0x1C region through `VTransform` RTTI lanes.
-    archive->Read(gpg::RTypeOf<moho::VTransform>(), &mRelativeTransform, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::VTransform>(), &mRelativeTransform, nullOwner);
   }
 
-  /**
-   * Address: 0x0067EDD0 (FUN_0067EDD0, Moho::SEntAttachInfo::MemberSerialize)
-   */
   void SEntAttachInfo::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mAttachTargetWeak, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mAttachTargetWeak, nullOwner);
     archive->WriteInt(mParentBoneIndex);
     archive->WriteInt(mChildBoneIndex);
 
     // Binary stores this 0x1C region through `VTransform` RTTI lanes.
-    archive->Write(gpg::RTypeOf<moho::VTransform>(), &mRelativeTransform, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::VTransform>(), &mRelativeTransform, nullOwner);
   }
 
-  /**
-   * Address: 0x0067EE60 (FUN_0067EE60, Moho::PositionHistory::MemberDeserialize)
-   */
   void PositionHistory::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    gpg::RType* const transformType = gpg::RTypeOf<moho::VTransform>();
+    const scfa::RRef nullOwner{};
+    scfa::RType* const transformType = scfa::RTypeOf<moho::VTransform>();
 
     for (VTransform& sample : samples) {
       archive->Read(transformType, &sample, nullOwner);
@@ -444,20 +292,17 @@ namespace moho
     archive->ReadInt(&cursor);
   }
 
-  /**
-   * Address: 0x0067EED0 (FUN_0067EED0, Moho::PositionHistory::MemberSerialize)
-   */
   void PositionHistory::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    gpg::RType* const transformType = gpg::RTypeOf<moho::VTransform>();
+    const scfa::RRef nullOwner{};
+    scfa::RType* const transformType = scfa::RTypeOf<moho::VTransform>();
 
     for (const VTransform& sample : samples) {
       archive->Write(transformType, &sample, nullOwner);
@@ -465,55 +310,37 @@ namespace moho
     archive->WriteInt(cursor);
   }
 
-  /**
-   * Address: 0x00676D50 (FUN_00676D50, sub_676D50)
-   */
   SEntAttachInfoTypeInfo::SEntAttachInfoTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(SEntAttachInfo), this);
+    scfa::PreRegisterRType(typeid(SEntAttachInfo), this);
   }
 
-  /**
-   * Address: 0x00676DE0 (FUN_00676DE0, Moho::SEntAttachInfoTypeInfo::dtr)
-   */
   SEntAttachInfoTypeInfo::~SEntAttachInfoTypeInfo()
   {
     fields_ = {};
     bases_ = {};
   }
 
-  /**
-   * Address: 0x00676DD0 (FUN_00676DD0, Moho::SEntAttachInfoTypeInfo::GetName)
-   */
   const char* SEntAttachInfoTypeInfo::GetName() const
   {
     return "SEntAttachInfo";
   }
 
-  /**
-   * Address: 0x00676DB0 (FUN_00676DB0, Moho::SEntAttachInfoTypeInfo::Init)
-   */
   void SEntAttachInfoTypeInfo::Init()
   {
     size_ = sizeof(SEntAttachInfo);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x00676F40 (FUN_00676F40, Moho::PositionHistoryTypeInfo::PositionHistoryTypeInfo)
-   */
   PositionHistoryTypeInfo::PositionHistoryTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(PositionHistory), this);
+    scfa::PreRegisterRType(typeid(PositionHistory), this);
   }
 
   /**
-   * Address: 0x00677060 (FUN_00677060, PositionHistoryTypeInfo non-deleting cleanup body)
-   *
-   * What it does:
    * Clears reflected field/base vector lanes and restores base `RObject`
    * teardown state for one `PositionHistoryTypeInfo` instance.
    */
@@ -521,33 +348,24 @@ namespace moho
     PositionHistoryTypeInfo* const typeInfo
   ) noexcept
   {
-    gpg::ClearTypeLists(typeInfo);
+    scfa::ClearTypeLists(typeInfo);
   }
 
-  /**
-   * Address: 0x00677000 (FUN_00677000, Moho::PositionHistoryTypeInfo::dtr)
-   */
   PositionHistoryTypeInfo::~PositionHistoryTypeInfo()
   {
     DestroyPositionHistoryTypeInfoBody(this);
   }
 
-  /**
-   * Address: 0x00676FF0 (FUN_00676FF0, Moho::PositionHistoryTypeInfo::GetName)
-   */
   const char* PositionHistoryTypeInfo::GetName() const
   {
     return "PositionHistory";
   }
 
-  /**
-   * Address: 0x00676FA0 (FUN_00676FA0, Moho::PositionHistoryTypeInfo::Init)
-   */
   void PositionHistoryTypeInfo::Init()
   {
     size_ = sizeof(PositionHistory);
-    gpg::RType::Init();
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    scfa::RType::Init();
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &NewPositionHistoryRef,
       &ConstructPositionHistoryRefInPlace,
@@ -559,83 +377,62 @@ namespace moho
     Finish();
   }
 
-  /**
-   * Address: 0x006771F0 (FUN_006771F0, Moho::EntityTypeInfo::EntityTypeInfo)
-   */
   EntityTypeInfo::EntityTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(Entity), this);
+    scfa::PreRegisterRType(typeid(Entity), this);
   }
 
-  /**
-   * Address: 0x006772A0 (FUN_006772A0, Moho::EntityTypeInfo::dtr)
-   */
   EntityTypeInfo::~EntityTypeInfo()
   {
     fields_ = {};
     bases_ = {};
   }
 
-  /**
-   * Address: 0x00677270 (FUN_00677270, Moho::EntityTypeInfo::GetName)
-   */
   const char* EntityTypeInfo::GetName() const
   {
     return "Entity";
   }
 
-  /**
-   * Address: 0x0067EF40 (FUN_0067EF40, Moho::EntityTypeInfo::AddBase_CScriptObject)
-   */
   void EntityTypeInfo::AddBase_CScriptObjectVariant1(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* const baseType = gpg::CachedLookup<CScriptObject>(gCScriptObjectType);
-    GPG_ASSERT(typeInfo != nullptr);
-    GPG_ASSERT(baseType != nullptr);
+    scfa::RType* const baseType = scfa::CachedLookup<CScriptObject>(gCScriptObjectType);
+    SCFA_ASSERT(typeInfo != nullptr);
+    SCFA_ASSERT(baseType != nullptr);
     if (!typeInfo || !baseType) {
       return;
     }
 
-    typeInfo->AddBase(gpg::RField{baseType->GetName(), baseType, 0});
+    typeInfo->AddBase(scfa::RField{baseType->GetName(), baseType, 0});
   }
 
-  /**
-   * Address: 0x0067EFA0 (FUN_0067EFA0, Moho::EntityTypeInfo::AddBase_CTask)
-   */
   void EntityTypeInfo::AddBase_CTaskVariant1(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* const baseType = gpg::CachedLookup<CTask>(gCTaskType);
-    GPG_ASSERT(typeInfo != nullptr);
-    GPG_ASSERT(baseType != nullptr);
+    scfa::RType* const baseType = scfa::CachedLookup<CTask>(gCTaskType);
+    SCFA_ASSERT(typeInfo != nullptr);
+    SCFA_ASSERT(baseType != nullptr);
     if (!typeInfo || !baseType) {
       return;
     }
 
-    typeInfo->AddBase(gpg::RField{baseType->GetName(), baseType, gpg::BaseSubobjectOffset<Entity, CTask>()});
+    typeInfo->AddBase(scfa::RField{baseType->GetName(), baseType, scfa::BaseSubobjectOffset<Entity, CTask>()});
   }
 
-  /**
-   * Address: 0x00677250 (FUN_00677250, Moho::EntityTypeInfo::Init)
-   */
   void EntityTypeInfo::Init()
   {
     size_ = sizeof(Entity);
     AddBase_CScriptObjectVariant1(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CTaskVariant1(this);
     (void)AddPendingCoordsField(this);
     Finish();
   }
 
   /**
-   * Address: 0x00BD4F00 (FUN_00BD4F00, register_SEntAttachInfoTypeInfo)
-   *
-   * What it does:
    * Constructs global `SEntAttachInfoTypeInfo` and registers exit cleanup.
    */
   void register_SEntAttachInfoTypeInfo()
@@ -644,9 +441,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD4F60 (FUN_00BD4F60, register_PositionHistoryTypeInfo)
-   *
-   * What it does:
    * Constructs global `PositionHistoryTypeInfo` and registers exit cleanup.
    */
   void register_PositionHistoryTypeInfo()
@@ -655,9 +449,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD4FC0 (FUN_00BD4FC0, register_EntityTypeInfo)
-   *
-   * What it does:
    * Constructs global `EntityTypeInfo` and registers exit cleanup.
    */
   void register_EntityTypeInfo()
@@ -682,58 +473,38 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_SEntAttachInfoTypeInfo_b8ac72,
   moho::register_SEntAttachInfoTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_PositionHistoryTypeInfo_b8ac72,
   moho::register_PositionHistoryTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_EntityTypeInfo_b8ac72,
   moho::register_EntityTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<PositionHistory>`, vtable 0x00E276C4.
-   *
-   * Address: 0x00BD4F80 (FUN_00BD4F80 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFC780 (FUN_00BFC780 -- the global's destructor.)
-   * Address: 0x0067C3B0 (FUN_0067C3B0 -- `Init`.)
-   * Address: 0x00677120 (FUN_00677120 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00677140 (FUN_00677140 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct PositionHistorySerializer : gpg::SerSaveLoadHelper<PositionHistory>
+  struct PositionHistorySerializer : scfa::SerSaveLoadHelper<PositionHistory>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B4474 -- process-global `PositionHistorySerializer` singleton.
   moho::PositionHistorySerializer gPositionHistorySerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SEntAttachInfo>`, vtable 0x00E27684.
-   *
-   * Address: 0x00BD4F20 (FUN_00BD4F20 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFC6F0 (FUN_00BFC6F0 -- the global's destructor.)
-   * Address: 0x0067C2D0 (FUN_0067C2D0 -- `Init`.)
-   * Address: 0x00676E90 (FUN_00676E90 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00676EA0 (FUN_00676EA0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SEntAttachInfoSerializer : gpg::SerSaveLoadHelper<SEntAttachInfo>
+  struct SEntAttachInfoSerializer : scfa::SerSaveLoadHelper<SEntAttachInfo>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B4384 -- process-global `SEntAttachInfoSerializer` singleton.
   moho::SEntAttachInfoSerializer gSEntAttachInfoSerializer;
 } // namespace

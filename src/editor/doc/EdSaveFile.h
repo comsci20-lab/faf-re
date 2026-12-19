@@ -137,8 +137,7 @@ namespace scfa::editor
     };
     /**
      * A changed block's new text: unchanged entries as they were read (with the space and banners before them), a
-     * changed entry with the same keys as its old text with only the changed values replaced, other entries written
-     * in the game's layout with the file's line ends.
+     * changed entry with the same keys as its old text with only the changed values replaced.
      */
     std::string
     Rebuild(const Block& block, const std::vector<SaveEntry>& now, const std::vector<SaveEntry>& read) const;
@@ -210,8 +209,7 @@ namespace scfa::editor
 
   /**
    * The scenario's `reclaim = { mass, energy }` (FAForeverMapEditor writes the map's reclaim there) with these numbers,
-   * the rest of its text as it was; a scenario without one comes back unchanged (nothing in FAF's game code or client
-   * reads it, so none is added).
+   * the rest of its text as it was.
    */
   std::string WithScenarioReclaim(const std::string& scenario, double mass, double energy);
 
@@ -237,8 +235,7 @@ namespace scfa::editor
 
   /**
    * The script with the map editor's effect decorations on (`on`: the MapEditorEffects function, which plays each
-   * `Effect` marker's effect on an entity of its own, and its call in OnPopulate after
-   * `ScenarioUtils.InitializeArmies()`) or off (both removed). The same text for a script that already has it as asked.
+   * `Effect` marker's effect on an entity of its own, and its call in OnPopulate after.
    */
   std::string WithScriptEffects(const std::string& script, bool on);
 } // namespace scfa::editor

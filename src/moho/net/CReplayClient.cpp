@@ -10,9 +10,9 @@
 #include "CClientManagerImpl.h"
 #include "EClientMsg.h"
 #include "ECmdStreamOp.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/Stream.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/Stream.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/thread/Mutex.h"
 #include "legacy/thread/Thread.h"
 
@@ -21,9 +21,6 @@ using namespace moho;
 namespace
 {
   /**
-   * Address: 0x004134A0 (FUN_004134A0)
-   *
-   * What it does:
    * Replaces replay worker thread pointer and destroys the previous thread object.
    */
   void ReplaceReplayThread(
@@ -53,28 +50,8 @@ namespace
   }
 
   /**
-   * Address: 0x00540A90 (FUN_00540A90) - callback construction
-   *          0x00540AA0 (FUN_00540AA0) - boost::function0<void> converting ctor
-   *          0x00540D60 (FUN_00540D60) - bind_t construction from the bound arg
-   *          0x00540D70 (FUN_00540D70) - member-pointer capture
-   *          0x00540DB0 (FUN_00540DB0) - boost::function0<void>::assign_to
-   *
-   * What it does:
-   * Builds the callable handed to the replay worker thread.
-   *
-   * The stored functor's exact type is not inferred: the functor manager at
-   * 0x005412A0 publishes `stru_F65DC8` as its `type_info`, and the name bytes
-   * at 0x00F65DC8 read
-   *   ".?AV?$bind_t@XV?$mf0@XVCReplayClient@Moho@@@_mfi@boost@@
-   *     V?$list1@V?$value@PAVCReplayClient@Moho@@@_bi@boost@@@_bi@3@@_bi@boost@@"
-   * i.e. `boost::_bi::bind_t<void, boost::_mfi::mf0<void, Moho::CReplayClient>,
-   * boost::_bi::list1<boost::_bi::value<Moho::CReplayClient*>>>` - a bound
-   * *member* pointer, 8 bytes of payload `{ &CReplayClient::ReplayThread, this }`.
-   * The invoker at 0x00541290 loads +0x04 into ECX and tail-jumps +0x00, which is
-   * why the worker entry is a nullary __thiscall member and not a free function.
-   *
-   * An earlier reconstruction modelled this as a `void (*)(CReplayClient*)` /
-   * self-pointer pair, which has the same size but the wrong call shape.
+   * Builds the callable handed to the replay worker thread. An earlier reconstruction modelled this as a
+   * `void (*)(CReplayClient*)` / self-pointer pair, which has the same size but the wrong call shape.
    */
   [[nodiscard]] auto MakeReplayThreadCallback(
     CReplayClient* const self
@@ -86,13 +63,10 @@ namespace
   }
 } // namespace
 
-/**
- * Address: 0x0053BA50 (FUN_0053BA50)
- */
 CReplayClient::CReplayClient(
   CClientManagerImpl* const manager,
   BVIntSet& commandSources,
-  gpg::Stream*& replayStream
+  scfa::Stream*& replayStream
 )
   : CClientBase(0, manager, "Replay", -1, commandSources, 0xFFu)
   , mReplayStream(replayStream)
@@ -100,17 +74,11 @@ CReplayClient::CReplayClient(
   replayStream = nullptr;
 }
 
-/**
- * Address: 0x0053BB40 (FUN_0053BB40)
- */
 CReplayClient::~CReplayClient()
 {
   DestroyNonDeleting();
 }
 
-/**
- * Address: 0x0053D240 (FUN_0053D240)
- */
 void CReplayClient::DestroyNonDeleting()
 {
   if (mReplayThread != nullptr) {
@@ -132,25 +100,16 @@ void CReplayClient::DestroyNonDeleting()
   mReplayStream = nullptr;
 }
 
-/**
- * Address: 0x0053BB20 (FUN_0053BB20)
- */
 float CReplayClient::GetStatusMetricA()
 {
   return 0.0f;
 }
 
-/**
- * Address: 0x0053BB30 (FUN_0053BB30)
- */
 float CReplayClient::GetStatusMetricB()
 {
   return 0.0f;
 }
 
-/**
- * Address: 0x0053D900 (FUN_0053D900)
- */
 void CReplayClient::Process(
   CMessage& msg
 )
@@ -158,7 +117,7 @@ void CReplayClient::Process(
   std::scoped_lock lock(mManager->mLock);
 
   CMessageStream input(msg, CMessageStream::Access::kReadOnly);
-  gpg::BinaryReader reader(&input);
+  scfa::BinaryReader reader(&input);
 
   switch (msg.GetType().raw()) {
   case std::to_underlying(ECmdStreamOp::CMDST_Advance): {
@@ -168,12 +127,10 @@ void CReplayClient::Process(
     CMessage ackMessage(EClientMsg::CLIMSG_Ack);
     CMessageStream ackStream(ackMessage);
 
-    // Binary 0x0053D9F0..0x0053DA5E: the ack index byte comes from the
-    // manager's *local* client (`GetLocalClient()->mIndex`), not this replay
-    // client's own index. The replay client credits the local client's beat
-    // progress on its own ack ledger; with the replay client's own index the
-    // lane for the local peer never advances, `EveryoneResponsiveSince`
-    // never unlocks `mAvailableBeat`, and replay playback deadlocks on beat 0.
+    // The replay client credits the local client's beat progress on its own ack
+    // ledger; with the replay client's own index the lane for the local peer
+    // never advances, `EveryoneResponsiveSince` never unlocks `mAvailableBeat`,
+    // and replay playback deadlocks on beat 0.
     const IClient* const localClient = mManager->GetLocalClient();
     const auto localClientIndex = static_cast<std::uint8_t>(localClient != nullptr ? localClient->GetIndex() : mIndex);
     ackStream.Write(localClientIndex);
@@ -217,9 +174,6 @@ void CReplayClient::Process(
   SignalCurrentEventIfManagerIdle(mManager);
 }
 
-/**
- * Address: 0x0053D360 (FUN_0053D360)
- */
 void CReplayClient::Start()
 {
   if (
@@ -231,14 +185,14 @@ void CReplayClient::Start()
   while (mReplayMessage.Read(mReplayStream)) {
     const std::uint8_t replayType = mReplayMessage.GetType().raw();
     if (replayType == 1u) {
-      // Engine addition, not in the binary: a `CMDST_SetCommandSource` with no
+      // Added in our engine implementation: a `CMDST_SetCommandSource` with no
       // source byte (a damaged replay file or live replay stream) threw
       // `PrematureEOF` out of `DoBeat` on the issue thread. It allows nothing.
       if (mReplayMessage.GetMessageSize() < 1) {
         mCurrentSourceAllowed = false;
       } else {
         CMessageStream stream(mReplayMessage, CMessageStream::Access::kReadOnly);
-        gpg::BinaryReader reader(&stream);
+        scfa::BinaryReader reader(&stream);
 
         std::uint8_t sourceId = 0;
         reader.ReadExact(sourceId);
@@ -308,7 +262,7 @@ void CReplayClient::SkipBeats(
   std::int32_t skipped = 0;
   while (skipped < beats && mReplayMessage.Read(mReplayStream)) {
     CMessageStream stream(mReplayMessage, CMessageStream::Access::kReadOnly);
-    gpg::BinaryReader reader(&stream);
+    scfa::BinaryReader reader(&stream);
 
     const std::uint8_t replayType = mReplayMessage.GetType().raw();
     if (replayType == std::to_underlying(ECmdStreamOp::CMDST_SetCommandSource)) {
@@ -341,9 +295,6 @@ void CReplayClient::SkipBeats(
   }
 }
 
-/**
- * Address: 0x0053D7A0 (FUN_0053D7A0, func_ReplayThread)
- */
 void CReplayClient::ReplayThread()
 {
   if (mManager == nullptr) {
@@ -354,7 +305,7 @@ void CReplayClient::ReplayThread()
 
   while (!mReplayThreadStopRequested) {
     if (mReplayPollRequested) {
-      gpg::Stream* const stream = mReplayStream;
+      scfa::Stream* const stream = mReplayStream;
       if (stream == nullptr) {
         mReplayPollRequested = false;
         SignalCurrentEventIfManagerIdle(mManager);
@@ -365,12 +316,12 @@ void CReplayClient::ReplayThread()
       if (stream->mReadHead != stream->mReadEnd) {
         const int byteValue = static_cast<signed char>(*stream->mReadHead);
         ++stream->mReadHead;
-        gpg::UnGetByteChecked(*stream, byteValue);
+        scfa::UnGetByteChecked(*stream, byteValue);
         hasReplayData = true;
       } else {
         char byteValue = 0;
         if (stream->ReadNonBlocking(&byteValue, 1u) == 1u) {
-          gpg::UnGetByteChecked(*stream, static_cast<signed char>(byteValue));
+          scfa::UnGetByteChecked(*stream, static_cast<signed char>(byteValue));
           hasReplayData = true;
         } else if (stream->mReadHead == stream->mReadEnd && stream->VirtAtEnd()) {
           hasReplayData = true;
@@ -392,12 +343,9 @@ void CReplayClient::ReplayThread()
   }
 }
 
-/**
- * Address: 0x0053DC00 (FUN_0053DC00)
- */
 void CReplayClient::Debug()
 {
-  gpg::Logf("    CReplayClient %p:", static_cast<const void*>(this));
+  scfa::Logf("    CReplayClient %p:", static_cast<const void*>(this));
   CClientBase::Debug();
-  gpg::Logf("      mReplayBeat=%d", mReplayBeat);
+  scfa::Logf("      mReplayBeat=%d", mReplayBeat);
 }

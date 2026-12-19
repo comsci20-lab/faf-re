@@ -11,9 +11,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x0079E590 (FUN_0079E590, cfunc_InternalCreateMesh)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateMeshL`.
  */
@@ -25,9 +22,6 @@ int moho::cfunc_InternalCreateMesh(
 }
 
 /**
- * Address: 0x0079E5B0 (FUN_0079E5B0, func_InternalCreateMesh_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateMesh(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateMesh_LuaFuncDef()
@@ -44,9 +38,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateMesh_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079E610 (FUN_0079E610, cfunc_InternalCreateMeshL)
- *
- * What it does:
  * Reads `(luaobj,parent)`, constructs one `CMauiMesh`, dispatches `OnInit`,
  * and pushes the created control object.
  */
@@ -60,7 +51,6 @@ int moho::cfunc_InternalCreateMeshL(
   CMauiControl* const parentControl = SCR_FromLua_CMauiControl(parentObject, state);
 
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
-  // Binary: `operator new(0x140)`.
   auto* const mesh = AllocateZeroedUiObject<CMauiMesh>(0x140u);
   new (mesh) CMauiMesh(&luaObject, parentControl);
   mesh->DoInit();
@@ -69,9 +59,6 @@ int moho::cfunc_InternalCreateMeshL(
 }
 
 /**
- * Address: 0x0079E740 (FUN_0079E740, cfunc_CMauiMeshSetMesh)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiMeshSetMeshL`.
  */
 int moho::cfunc_CMauiMeshSetMesh(
@@ -82,9 +69,6 @@ int moho::cfunc_CMauiMeshSetMesh(
 }
 
 /**
- * Address: 0x0079E760 (FUN_0079E760, func_CMauiMeshSetMesh_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiMesh:SetMesh(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiMeshSetMesh_LuaFuncDef()
@@ -101,9 +85,6 @@ moho::CScrLuaInitForm* moho::func_CMauiMeshSetMesh_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079E7C0 (FUN_0079E7C0, cfunc_CMauiMeshSetMeshL)
- *
- * What it does:
  * Reads one `CMauiMesh` plus mesh-path string and calls `SetMesh`.
  */
 int moho::cfunc_CMauiMeshSetMeshL(
@@ -128,9 +109,6 @@ int moho::cfunc_CMauiMeshSetMeshL(
 }
 
 /**
- * Address: 0x0079E8B0 (FUN_0079E8B0, cfunc_CMauiMeshSetOrientation)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiMeshSetOrientationL`.
  */
@@ -142,9 +120,6 @@ int moho::cfunc_CMauiMeshSetOrientation(
 }
 
 /**
- * Address: 0x0079E8D0 (FUN_0079E8D0, func_CMauiMeshSetOrientation_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiMesh:SetOrientation(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiMeshSetOrientation_LuaFuncDef()
@@ -161,11 +136,8 @@ moho::CScrLuaInitForm* moho::func_CMauiMeshSetOrientation_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079E930 (FUN_0079E930, cfunc_CMauiMeshSetOrientationL)
- *
- * What it does:
  * Reads one `CMauiMesh` plus quaternion arg and stores mesh orientation
- * (`CMauiMesh::SetOrientation`, inlined here in the binary).
+ * (`CMauiMesh::SetOrientation`).
  */
 int moho::cfunc_CMauiMeshSetOrientationL(
   LuaPlus::LuaState* const state
@@ -177,7 +149,7 @@ int moho::cfunc_CMauiMeshSetOrientationL(
   CMauiMesh* const mesh = SCR_FromLua_CMauiMesh(meshObject, state);
 
   const LuaPlus::LuaObject orientationObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Quaternionf orientation = SCR_FromLuaCopy<Wm3::Quaternionf>(orientationObject);
+  const moho::math::Quaternionf orientation = SCR_FromLuaCopy<moho::math::Quaternionf>(orientationObject);
   mesh->SetOrientation(orientation);
 
   lua_settop(state->m_state, 1);

@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP5/WP6, the launcher's Replays and Mods pages): FAF's replay vault and mod
-// vault as its clients search them (the Rust client's infra/replay/vault.rs and infra/mods.rs; notes in the plan's
-// working folder): the JSON:API query for a page of games or mods, and that page read into plain rows.
+// Added in our engine implementation (in-game launcher plan, WP5/WP6, the launcher's Replays and Mods pages): FAF's
+// replay vault and mod vault as its clients search them (the Rust client's infra/replay/vault.rs and infra/mods.rs;
+// notes in the plan's working folder): the JSON:API query for a page of games or mods, and that page read into plain
+// rows.
 
 #include <expected>
 #include <optional>
@@ -120,6 +121,17 @@ namespace scfa::online
 
   /** Where a replay downloads from: the replay host follows on to the file (no sign-in). */
   [[nodiscard]] std::string ReplayDownloadUrl(const std::string& replayBase, const std::string& id);
+
+  /**
+   * A map's file on FAF's content server by its folder name: <contentBase>/maps/<subfolder><folder, lower case,
+   * escaped><extension>.
+   */
+  [[nodiscard]] std::string MapContentUrl(
+    const std::string& contentBase,
+    const std::string& folder,
+    const std::string& subfolder,
+    const std::string& extension
+  );
 
   /** What a mod search asks for. */
   struct ModQuery

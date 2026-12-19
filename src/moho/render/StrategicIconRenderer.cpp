@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the shipped binary (see StrategicIconRenderer.h).
+// Added in our engine implementation (see StrategicIconRenderer.h).
 
 #include "StrategicIconRenderer.h"
 
@@ -9,11 +9,11 @@
 #include <cstring>
 #include <optional>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/RenderProfiler.h"
-#include "gpg/gal/Texture.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/Texture.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/ID3DTextureSheet.h"
@@ -122,7 +122,7 @@ namespace moho
     };
     static_assert(sizeof(DrawConstants) % 16 == 0, "constant blocks are whole float4s");
 
-    gpg::gal::Device* sDeviceOfResources = nullptr;
+    scfa::gal::Device* sDeviceOfResources = nullptr;
   } // namespace
 
   void StrategicIconInstance::SetPosition(
@@ -157,10 +157,10 @@ namespace moho
 
   bool StrategicIconRenderer::IsActive()
   {
-    if (!GpuPathEnabled(ren_GpuIcons, gpg::gal::kGpuPathStrategicIcons, gpg::gal::kGpuFeatureVertexPulling)) {
+    if (!GpuPathEnabled(ren_GpuIcons, scfa::gal::kGpuPathStrategicIcons, scfa::gal::kGpuFeatureVertexPulling)) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
@@ -171,9 +171,9 @@ namespace moho
     if (!mInitialized) {
       mInitialized = true;
       sDeviceOfResources = device;
-      mSupported = (device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0U && CreateResources();
+      mSupported = (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U && CreateResources();
       if (mSupported) {
-        gpg::Logf("Strategic icons: GPU-driven path (ren_GpuIcons)");
+        scfa::Logf("Strategic icons: GPU-driven path (ren_GpuIcons)");
       }
     }
     return mSupported;
@@ -181,8 +181,8 @@ namespace moho
 
   bool StrategicIconRenderer::CreateResources()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    gpg::gal::GpuProgramDesc desc{};
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    scfa::gal::GpuProgramDesc desc{};
     desc.name = "StrategicIcon";
     desc.source = kStrategicIconShaderSource;
     desc.sourceBytes = sizeof(kStrategicIconShaderSource) - 1U;
@@ -190,12 +190,12 @@ namespace moho
     desc.pixelEntry = "StrategicIconPS";
     // TStrategicIcon: AlphaBlend_SrcAlpha_InvSrcAlpha_Write_RGB, Depth_Disable,
     // Rasterizer_Cull_None, PointSampler (clamp).
-    desc.blend = gpg::gal::GpuBlend::AlphaBlend;
+    desc.blend = scfa::gal::GpuBlend::AlphaBlend;
     desc.colorWriteMask = 0x07U;
     desc.depthTest = false;
     desc.depthWrite = false;
     desc.cullBackFaces = false;
-    desc.sampler = gpg::gal::GpuSampler::PointClamp;
+    desc.sampler = scfa::gal::GpuSampler::PointClamp;
     mProgram = device->CreateGpuProgram(desc);
     return mProgram != nullptr;
   }
@@ -245,7 +245,7 @@ namespace moho
         if (slot.mTexture->mWidth >= atlasHalfWidth || slot.mTexture->mHeight >= atlasHalfHeight) {
           return false;
         }
-        const gpg::Rect2f* const rect = atlas.AddTexture(slot.mTexture);
+        const scfa::Rect2f* const rect = atlas.AddTexture(slot.mTexture);
         if (rect == nullptr) {
           return false;
         }
@@ -272,11 +272,11 @@ namespace moho
 
   void StrategicIconRenderer::UploadSlots()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     const auto count = static_cast<std::uint32_t>(mSlots.size());
     if (count > mSlotCapacity || mSlotBuffer == nullptr) {
       mSlotCapacity = std::max<std::uint32_t>(256U, count * 2U);
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = "StrategicIconSlots";
       desc.stride = sizeof(SlotRecord);
       desc.capacity = mSlotCapacity;
@@ -320,7 +320,7 @@ namespace moho
     return stream;
   }
 
-  gpg::gal::Texture* StrategicIconRenderer::PrepareDraw(
+  scfa::gal::Texture* StrategicIconRenderer::PrepareDraw(
     CD3DPrimBatcher& batcher
   )
   {
@@ -356,13 +356,13 @@ namespace moho
     if (instances.empty()) {
       return RefreshAtlasSlots(batcher);
     }
-    gpg::gal::Texture* const atlasTexture = PrepareDraw(batcher);
+    scfa::gal::Texture* const atlasTexture = PrepareDraw(batcher);
     if (atlasTexture == nullptr) {
       return false;
     }
 
     ViewStream& stream = StreamFor(viewKey);
-    gpg::gal::GpuBuffer* const records = stream.mRecords.Update(instances.data(), instances.size());
+    scfa::gal::GpuBuffer* const records = stream.mRecords.Update(instances.data(), instances.size());
     if (records == nullptr || mSlotBuffer == nullptr) {
       return false;
     }
@@ -371,7 +371,7 @@ namespace moho
     DrawConstants constants{};
     constants.composite = VMatrix4::Multiply(batcher.mViewMatrix, batcher.mProjectionMatrix);
 
-    gpg::gal::GpuDrawCall call{};
+    scfa::gal::GpuDrawCall call{};
     call.program = mProgram.get();
     call.bindings.constants = &constants;
     call.bindings.constantBytes = sizeof(constants);
@@ -380,24 +380,24 @@ namespace moho
     call.bindings.textures[0] = atlasTexture;
     call.vertexCountPerInstance = kVerticesPerIcon;
     call.instanceCount = static_cast<std::uint32_t>(instances.size());
-    gpg::gal::Device::GetInstance()->DrawGpuProgram(call);
+    scfa::gal::Device::GetInstance()->DrawGpuProgram(call);
     return true;
   }
 
   bool StrategicIconRenderer::IsClassifyActive()
   {
     constexpr std::uint32_t kClassifyFeatures =
-      gpg::gal::kGpuFeatureVertexPulling | gpg::gal::kGpuFeatureCompute | gpg::gal::kGpuFeatureIndirectDraw;
-    if (!GpuPathEnabled(ren_GpuIconClassify, gpg::gal::kGpuPathIconClassify, kClassifyFeatures) || !IsActive()) {
+      scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute | scfa::gal::kGpuFeatureIndirectDraw;
+    if (!GpuPathEnabled(ren_GpuIconClassify, scfa::gal::kGpuPathIconClassify, kClassifyFeatures) || !IsActive()) {
       return false;
     }
     if (!mClassifyInitialized) {
       mClassifyInitialized = true;
-      constexpr std::uint32_t kNeeded = gpg::gal::kGpuFeatureCompute | gpg::gal::kGpuFeatureIndirectDraw;
+      constexpr std::uint32_t kNeeded = scfa::gal::kGpuFeatureCompute | scfa::gal::kGpuFeatureIndirectDraw;
       mClassifySupported =
-        (gpg::gal::Device::GetInstance()->GetGpuDrivenFeatures() & kNeeded) == kNeeded && CreateClassifyResources();
+        (scfa::gal::Device::GetInstance()->GetGpuDrivenFeatures() & kNeeded) == kNeeded && CreateClassifyResources();
       if (mClassifySupported) {
-        gpg::Logf("Strategic icons: GPU classification (ren_GpuIconClassify)");
+        scfa::Logf("Strategic icons: GPU classification (ren_GpuIconClassify)");
       }
     }
     return mClassifySupported;
@@ -405,8 +405,8 @@ namespace moho
 
   bool StrategicIconRenderer::CreateClassifyResources()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    gpg::gal::GpuProgramDesc desc{};
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    scfa::gal::GpuProgramDesc desc{};
     desc.source = kStrategicIconClassifyShaderSource;
     desc.sourceBytes = sizeof(kStrategicIconClassifyShaderSource) - 1U;
     desc.name = "StrategicIconClassify";
@@ -416,9 +416,9 @@ namespace moho
     desc.computeEntry = "CompactIconsCS";
     mCompactProgram = device->CreateGpuProgram(desc);
 
-    gpg::gal::GpuBufferDesc argsDesc{};
+    scfa::gal::GpuBufferDesc argsDesc{};
     argsDesc.name = "StrategicIconDrawArgs";
-    argsDesc.kind = gpg::gal::GpuBufferKind::IndirectArgs;
+    argsDesc.kind = scfa::gal::GpuBufferKind::IndirectArgs;
     argsDesc.stride = 16U;
     argsDesc.capacity = 1U;
     argsDesc.shaderWrite = true;
@@ -433,10 +433,10 @@ namespace moho
     if (count <= mClassifyCapacity && mStaged != nullptr) {
       return true;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     const std::uint32_t capacity = std::max<std::uint32_t>(4096U, count + count / 2U);
     const auto create = [&](const char* const name, const std::uint32_t stride) {
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = name;
       desc.stride = stride;
       desc.capacity = capacity;
@@ -474,7 +474,7 @@ namespace moho
     if (count == 0U) {
       return RefreshAtlasSlots(batcher);
     }
-    gpg::gal::Texture* const atlasTexture = PrepareDraw(batcher);
+    scfa::gal::Texture* const atlasTexture = PrepareDraw(batcher);
     if (atlasTexture == nullptr || mSlotBuffer == nullptr || !EnsureClassifyCapacity(count)) {
       return false;
     }
@@ -499,12 +499,12 @@ namespace moho
       stream.mSelectionVersion = selectionVersion;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     StrategicIconClassifyConstants frame = constants;
     frame.mCount = count;
 
-    std::optional<gpg::gal::RenderProfileScope> profileCompute(std::in_place, "IconCompute"); // FAF instrumentation
-    gpg::gal::GpuDispatch classify{};
+    std::optional<scfa::gal::RenderProfileScope> profileCompute(std::in_place, "IconCompute"); // FAF instrumentation
+    scfa::gal::GpuDispatch classify{};
     classify.program = mClassifyProgram.get();
     classify.bindings.constants = &frame;
     classify.bindings.constantBytes = sizeof(frame);
@@ -515,7 +515,7 @@ namespace moho
     classify.groupsX = (count + kIconClassifyGroupSize - 1U) / kIconClassifyGroupSize;
     device->DispatchGpuProgram(classify);
 
-    gpg::gal::GpuDispatch compact{};
+    scfa::gal::GpuDispatch compact{};
     compact.program = mCompactProgram.get();
     compact.bindings.constants = &frame;
     compact.bindings.constantBytes = sizeof(frame);
@@ -529,7 +529,7 @@ namespace moho
 
     DrawConstants drawConstants{};
     drawConstants.composite = VMatrix4::Multiply(batcher.mViewMatrix, batcher.mProjectionMatrix);
-    gpg::gal::GpuDrawCall call{};
+    scfa::gal::GpuDrawCall call{};
     call.program = mProgram.get();
     call.bindings.constants = &drawConstants;
     call.bindings.constantBytes = sizeof(drawConstants);
@@ -550,7 +550,7 @@ namespace moho
     if (!mClassifySupported || mLastClassifiedSources == 0U) {
       return mClassifySupported;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     std::uint32_t args[4] = {};
     if (!device->ReadGpuBuffer(*mDrawArgs, 0U, 1U, args)) {
       return false;

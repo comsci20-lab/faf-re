@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/core/utils/Global: the engine allocator's public edges. The memory hook sees every allocation and free that
+// scfa/core/utils/Global: the engine allocator's public edges. The memory hook sees every allocation and free that
 // goes through the engine's operator new / delete, GetHeapInfo reports the live heap, and Die hands its formatted
 // message to the die handler. The hook records only on the test's own thread while a test arms it, into a fixed
 // array, so it never allocates itself.
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 
 #include <gtest/gtest.h>
 
@@ -50,13 +50,13 @@ namespace
     ArmedHook()
     {
       tCount = 0;
-      gpg::SetMemHook(&RecordingHook);
+      scfa::SetMemHook(&RecordingHook);
       tArmed = true;
     }
     ~ArmedHook()
     {
       tArmed = false;
-      gpg::SetMemHook(nullptr);
+      scfa::SetMemHook(nullptr);
     }
   };
 
@@ -120,10 +120,10 @@ TEST(
   HeapInfoCountsALiveMegabyte
 )
 {
-  gpg::GetHeapInfo(nullptr); // ignored
+  scfa::GetHeapInfo(nullptr); // ignored
 
-  gpg::HeapStats before{};
-  gpg::GetHeapInfo(&before);
+  scfa::HeapStats before{};
+  scfa::GetHeapInfo(&before);
   EXPECT_GE(before.committed, before.inUse);
   EXPECT_GE(before.reserved, before.committed);
 
@@ -131,14 +131,14 @@ TEST(
   constexpr std::size_t kBytes = 4u << 20;
   auto* const block = static_cast<char*>(::operator new(kBytes));
   block[kBytes - 1] = 1;
-  gpg::HeapStats during{};
-  gpg::GetHeapInfo(&during);
+  scfa::HeapStats during{};
+  scfa::GetHeapInfo(&during);
   EXPECT_GE(during.inUse + during.inSmallBlocks, before.inUse + before.inSmallBlocks + kBytes / 2)
     << "a live 4 MB block shows in the counters";
   ::operator delete(block);
 
-  gpg::HeapStats after{};
-  gpg::GetHeapInfo(&after);
+  scfa::HeapStats after{};
+  scfa::GetHeapInfo(&after);
   EXPECT_LT(after.inUse + after.inSmallBlocks, during.inUse + during.inSmallBlocks);
 }
 
@@ -147,12 +147,12 @@ TEST(
   DieFormatsItsMessageForTheDieHandler
 )
 {
-  const gpg::die_handler_t previous = gpg::SetDieHandler(&ThrowingDieHandler);
+  const scfa::die_handler_t previous = scfa::SetDieHandler(&ThrowingDieHandler);
   try {
-    gpg::Die("fatal %s %d", "code", 7);
+    scfa::Die("fatal %s %d", "code", 7);
     ADD_FAILURE() << "Die returned";
   } catch (const std::runtime_error& error) {
     EXPECT_STREQ(error.what(), "fatal code 7");
   }
-  EXPECT_EQ(gpg::SetDieHandler(previous), &ThrowingDieHandler) << "SetDieHandler returns the handler it replaces";
+  EXPECT_EQ(scfa::SetDieHandler(previous), &ThrowingDieHandler) << "SetDieHandler returns the handler it replaces";
 }

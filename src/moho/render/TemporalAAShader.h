@@ -2,16 +2,16 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// FAF addition, not in the shipped binary.
+// Added in our engine implementation.
 //
-// Engine addition (`ren_Taa`, TemporalAA.h): temporal anti-aliasing. The world is drawn with its projection moved by
-// a sub-pixel offset that changes every frame (8 steps of a Halton (2, 3) sequence); `TaaCS` rebuilds each pixel's
-// world point from the depth and this frame's camera, finds where it was in the last frame's (unshifted) view, reads
-// the history there (bilinear), clips it to the colour range of the pixel's 3x3 neighbourhood this frame (mean +-
-// 1.25 standard deviations, in YCoCg) so a unit that moved doesn't leave a trail, and blends it in. The result is the
-// new history and, through `TaaCompositeVS`/`PS`, the frame. Alpha (the glow amount and the water mask) is left,
-// except with `ren_RenderScale` under 1: the world is then drawn into a smaller area and this pass rebuilds the full
-// view from it (temporal upscaling), alpha taken from the nearest drawn sample.
+// Added in our engine implementation (`ren_Taa`, TemporalAA.h): temporal anti-aliasing. The world is drawn with its
+// projection moved by a sub-pixel offset that changes every frame (8 steps of a Halton (2, 3) sequence); `TaaCS`
+// rebuilds each pixel's world point from the depth and this frame's camera, finds where it was in the last frame's
+// (unshifted) view, reads the history there (bilinear), clips it to the colour range of the pixel's 3x3 neighbourhood
+// this frame (mean +- 1.25 standard deviations, in YCoCg) so a unit that moved doesn't leave a trail, and blends it
+// in. The result is the new history and, through `TaaCompositeVS`/`PS`, the frame. Alpha (the glow amount and the
+// water mask) is left, except with `ren_RenderScale` under 1: the world is then drawn into a smaller area and this
+// pass rebuilds the full view from it (temporal upscaling), alpha taken from the nearest drawn sample.
 //
 // The history follows the camera only (no per-unit motion), so it also keeps each pixel's distance along the view
 // (clip w). Where the point a pixel shows now was at another distance in the last frame - a unit moved away from it,

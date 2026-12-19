@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the binary: the flow texture and the shader variables of the rivers of a map, see
-// RiverFlow.h.
+// Added in our engine implementation: the flow texture and the shader variables
+// of the rivers of a map, see RiverFlow.h.
 #include "moho/terrain/water/RiverFlow.h"
 #include "moho/terrain/water/RiverFlowBind.h"
 
@@ -14,8 +14,8 @@
 #include <optional>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/EffectVariable.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/EffectVariable.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -195,7 +195,7 @@ namespace moho::water
     std::uint32_t pitch = 0U;
     void* bits = nullptr;
     if (!sheet || !sheet->Lock(&pitch, &bits) || bits == nullptr) {
-      gpg::Warnf("Rivers: the flow texture could not be made; the rivers do not flow");
+      scfa::Warnf("Rivers: the flow texture could not be made; the rivers do not flow");
       return {};
     }
     std::size_t riverTexels = 0;
@@ -239,7 +239,7 @@ namespace moho::water
         const float mz = 0.5f * (seg.z0 + seg.z1);
         const SRiverFlowTexel texel =
           BlockTexel(*map, bodies, static_cast<std::int32_t>(mx) & ~1, static_cast<std::int32_t>(mz) & ~1);
-        gpg::Logf(
+        scfa::Logf(
           "Rivers: body %zu at (%.0f, %.0f) level %.2f, bed %.2f: flow (%.2f, %.2f) speed %.2f white %.2f",
           number,
           static_cast<double>(mx),
@@ -256,7 +256,7 @@ namespace moho::water
       }
     }
     s.texture = sheet;
-    gpg::Logf(
+    scfa::Logf(
       "Rivers: flow texture %dx%d, %zu river blocks, speed %.2f units/s on average and %.2f at most, %zu blocks white",
       texelsX,
       texelsZ,

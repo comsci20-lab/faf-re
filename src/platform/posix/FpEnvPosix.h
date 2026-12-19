@@ -4,8 +4,9 @@
 
 #include "../PlatformDefines.h"
 
-// Engine addition (dedicated-server plan WPL.9): the POSIX threads' floating-point
-// environment, pinned to the Windows x64 build's (platform/posix/FpEnvPosix.cpp).
+// Added in our engine implementation (dedicated-server plan WPL.9): the POSIX
+// threads' floating-point environment, pinned to the Windows x64 build's
+// (platform/posix/FpEnvPosix.cpp).
 
 #if !SCFA_PLATFORM_WINDOWS
 

@@ -13,8 +13,8 @@
 #include "remote/wire/Quantize.h"
 #include "remote/wire/SharedValue.h"
 
-// Engine addition, server mode: the entities lane of a view frame (plan §7.1, WP7.3, WP7.4,
-// WPR.38).
+// Added in our engine implementation, server mode: the entities lane of a view frame (plan
+// §7.1, WP7.3, WP7.4, WPR.38).
 //
 // A view frame is plain data: the quantised state of every entity one view knows in one
 // tick. The server sends a frame as its difference from a baseline frame the client has
@@ -186,13 +186,13 @@ namespace scfa::remote::wire
     std::array<float, 3> farValue{};
     /**
      * Issue #529: the sim's beat did not start where the entity stood at its last update: it was moved without a step
-     * of motion (`Entity::Warp`, 0x00679210, advances its coordinates twice, so its last transform is the new spot;
-     * build effects warp their beam ends, and a UEF build drone is warped and then given a speed in the same tick).
-     * Lockstep draws the beat from the sim's last transform, so it never slides across the jump; the client does the
-     * same instead of sliding from the old spot. `jumpStart` is that last position when it is not the current one
-     * (the drone's warp point), sent only with a position in the quantiser's range. Travels with a changed position
-     * only and is not part of the record's state: `operator==`, `ChangedFields` and the hashes leave it out, and a
-     * change without the position reads it as false.
+     * of motion (`Entity::Warp`, advances its coordinates twice, so its last transform is the new spot; build effects
+     * warp their beam ends, and a UEF build drone is warped and then given a speed in the same tick). Lockstep draws
+     * the beat from the sim's last transform, so it never slides across the jump; the client does the same instead of
+     * sliding from the old spot. `jumpStart` is that last position when it is not the current one (the drone's warp
+     * point), sent only with a position in the quantiser's range. Travels with a changed position only and is not
+     * part of the record's state: `operator==`, `ChangedFields` and the hashes leave it out, and a change without the
+     * position reads it as false.
      */
     bool jumped = false;
     bool jumpStarts = false;
@@ -394,12 +394,8 @@ namespace scfa::remote::wire
   PredictPosition(const SEntityRecord& record, std::uint32_t beat, const SFrameCodec& codec) noexcept;
 
   /**
-   * The server side of dead reckoning for one view and entity: `sent` is the record the view
-   * holds and `history` the sim's quantised positions on consecutive beats, oldest first, the
-   * last one this beat's. When the prediction is more than the scheme's tolerance off on any
-   * axis, re-anchors `sent` at this beat's position with the motion `scheme` fits to the
-   * history (none with one position; a new record is anchored where it is created, at rest,
-   * by its builder); otherwise leaves the position fields alone. Returns whether it re-anchored.
+   * The server side of dead reckoning for one view and entity: `sent` is the record the view holds and `history` the
+   * sim's quantised positions on consecutive beats, oldest first, the last one this beat's.
    */
   bool ApplyDeadReckoning(
     SEntityRecord& sent,
@@ -414,12 +410,8 @@ namespace scfa::remote::wire
   PredictYaw(const SEntityRecord& record, std::uint32_t beat, const SFrameCodec& codec) noexcept;
 
   /**
-   * The server side of orientation reckoning for one view and entity: `sent` is the record the
-   * view holds, `actual` this beat's record and `yawHistory` its yaws on consecutive beats,
-   * oldest first, while it was yaw-only (this beat's last). A yaw-only orientation is
-   * predicted with its turn rate; a quaternion is held. When what the view shows is more than
-   * the scheme's tolerance off, re-anchors (a yaw with the rate fitted to the history).
-   * Returns whether it re-anchored.
+   * The server side of orientation reckoning for one view and entity: `sent` is the record the view holds, `actual`
+   * this beat's record and `yawHistory` its yaws on consecutive beats, oldest first.
    */
   bool ApplyOrientationReckoning(
     SEntityRecord& sent,
@@ -469,9 +461,8 @@ namespace scfa::remote::wire
   [[nodiscard]] bool EncodeFrameChanges(const SFrameChanges& changes, const SFrameCodec& codec, BitWriter& writer);
 
   /**
-   * The bits the encoder writes for a record's position (its far bit included, dead reckoning's fields not) and
-   * for its orientation (the yaw bit included, orientation reckoning's not). `before`: the baseline's record,
-   * null for a creation. For `--wire-stats`, so its classes add up to what is sent.
+   * The bits the encoder writes for a record's position (its far bit included, dead reckoning's fields not) and for its
+   * orientation (the yaw bit included, orientation reckoning's not).
    */
   [[nodiscard]] int
   PositionFieldBits(const SEntityRecord& record, const SEntityRecord* before, const SFrameCodec& codec) noexcept;
@@ -509,9 +500,8 @@ namespace scfa::remote::wire
   [[nodiscard]] std::uint32_t PeekFrameBaseline(std::span<const std::uint8_t> bytes) noexcept;
 
   /**
-   * Reads one frame. `baseline` must be the frame the encoder used (same id), or null for a
-   * full frame. False for anything malformed or inconsistent with the baseline; never reads
-   * out of bounds and never allocates more than the codec's entity limit allows.
+   * Reads one frame. `baseline` must be the frame the encoder used (same id), or null for a full frame. False for
+   * anything malformed or inconsistent with the baseline.
    */
   [[nodiscard]] bool
   DecodeFrame(BitReader& reader, const SViewFrame* baseline, const SFrameCodec& codec, SViewFrame& out);

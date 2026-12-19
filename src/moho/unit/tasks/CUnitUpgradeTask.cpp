@@ -9,11 +9,11 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/entity/EntityId.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
@@ -24,6 +24,7 @@
 #include "moho/unit/core/SUnitConstructionParams.h"
 #include "moho/sim/SimDebugCommandRegistrations.h"
 #include "moho/sim/SimConVarAccess.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -50,78 +51,69 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x005FEBC0 (FUN_005FEBC0)
-   *
-   * What it does:
    * Deserializes upgrade-task runtime state (base command-task lane, target
    * blueprint pointer, build-helper lane, and upgraded-unit weak pointer).
    */
   void CUnitUpgradeTask::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    if (gpg::RType* const commandTaskType = gpg::RTypeOf<CCommandTask>()) {
+    const scfa::RRef ownerRef{};
+    if (scfa::RType* const commandTaskType = scfa::RTypeOf<CCommandTask>()) {
       archive->Read(commandTaskType, this, ownerRef);
     }
 
-    gpg::RRef blueprintRef{};
+    scfa::RRef blueprintRef{};
     RUnitBlueprint* toBlueprint = const_cast<RUnitBlueprint*>(mToBlueprint);
     archive->ReadPointer(&toBlueprint, &blueprintRef);
     mToBlueprint = toBlueprint;
 
-    if (gpg::RType* const buildHelperType = gpg::RTypeOf<CBuildTaskHelper>()) {
-      const gpg::RRef buildHelperRef{};
+    if (scfa::RType* const buildHelperType = scfa::RTypeOf<CBuildTaskHelper>()) {
+      const scfa::RRef buildHelperRef{};
       archive->Read(buildHelperType, &mBuildHelper, buildHelperRef);
     }
 
-    if (gpg::RType* const weakUnitType = gpg::RTypeOf<WeakPtr<Unit>>()) {
-      const gpg::RRef upgradedUnitRef{};
+    if (scfa::RType* const weakUnitType = scfa::RTypeOf<WeakPtr<Unit>>()) {
+      const scfa::RRef upgradedUnitRef{};
       archive->Read(weakUnitType, &mUpgradedUnit, upgradedUnitRef);
     }
   }
 
   /**
-   * Address: 0x005FEC90 (FUN_005FEC90)
-   *
-   * What it does:
    * Serializes upgrade-task runtime state (base command-task lane, target
    * blueprint pointer, build-helper lane, and upgraded-unit weak pointer).
    */
   void CUnitUpgradeTask::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    if (gpg::RType* const commandTaskType = gpg::RTypeOf<CCommandTask>()) {
+    if (scfa::RType* const commandTaskType = scfa::RTypeOf<CCommandTask>()) {
       archive->Write(commandTaskType, this, ownerRef);
     }
 
     archive->WritePointer<moho::RUnitBlueprint>(
-      const_cast<RUnitBlueprint*>(mToBlueprint), gpg::TrackedPointerState::Unowned, ownerRef
+      const_cast<RUnitBlueprint*>(mToBlueprint), scfa::TrackedPointerState::Unowned, ownerRef
     );
 
-    if (gpg::RType* const buildHelperType = gpg::RTypeOf<CBuildTaskHelper>()) {
+    if (scfa::RType* const buildHelperType = scfa::RTypeOf<CBuildTaskHelper>()) {
       archive->Write(buildHelperType, &mBuildHelper, ownerRef);
     }
 
-    if (gpg::RType* const weakUnitType = gpg::RTypeOf<WeakPtr<Unit>>()) {
+    if (scfa::RType* const weakUnitType = scfa::RTypeOf<WeakPtr<Unit>>()) {
       archive->Write(weakUnitType, &mUpgradedUnit, ownerRef);
     }
   }
 
-  /**
-   * Address: 0x005F83D0 (FUN_005F83D0, ??0CUnitUpgradeTask@Moho@@QAE@@Z)
-   */
   CUnitUpgradeTask::CUnitUpgradeTask()
     : CCommandTask()
     , mToBlueprint(nullptr)
@@ -129,9 +121,6 @@ namespace moho
     , mUpgradedUnit{}
   {}
 
-  /**
-   * Address: 0x005F8420 (FUN_005F8420, ??0CUnitUpgradeTask@Moho@@QAE@@Z_0)
-   */
   CUnitUpgradeTask::CUnitUpgradeTask(
     CCommandTask* const dispatchTask,
     const RUnitBlueprint* const toBlueprint
@@ -142,19 +131,14 @@ namespace moho
     , mUpgradedUnit{}
   {
     if (mUnit != nullptr) {
-      mUnit->mUnitVarDat.mUnitStates |= kUpgradeOwnerLowMask;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUpgradeOwnerLowMask);
       mUnit->mUnitVarDat.mWorkProgress = 0.0f;
     }
   }
 
   /**
-   * Address: 0x005F84C0 (FUN_005F84C0, ??1CUnitUpgradeTask@Moho@@QAE@@Z)
-   * Address: 0x005F8660 (FUN_005F8660, scalar-deleting destructor,
-   * VTABLE_CONFIRMED via `??_7CUnitUpgradeTask@Moho@@6B@`)
-   *
-   * The scalar-deleting wrapper is ordinary C++ `delete` semantics
-   * (`~CUnitUpgradeTask(); if (deleteFlag & 1) operator delete(this);`), not
-   * modeled as a separate function.
+   * The scalar-deleting wrapper is ordinary C++ `delete` semantics (`~CUnitUpgradeTask(); if (deleteFlag & 1) operator
+   * delete(this);`), not modeled as a separate function.
    */
   CUnitUpgradeTask::~CUnitUpgradeTask()
   {
@@ -165,10 +149,10 @@ namespace moho
       }
       mUnit->NeedSyncGameData = true;
 
-      mUnit->mUnitVarDat.mUnitStates &= ~kUpgradeOwnerLowMask;
-      mUnit->mUnitVarDat.mUnitStates &= ~kUpgradeOwnerHighMask;
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
-      SIM_NoteUnitCostState(mUnit); // engine addition (sim_SubsetUnitCap)
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUpgradeOwnerLowMask);
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUpgradeOwnerHighMask);
+#if SCFA_ARCH_64BIT
+      SIM_NoteUnitCostState(mUnit); // Added in our engine implementation (sim_SubsetUnitCap)
 #endif
       mUnit->mUnitVarDat.mWorkProgress = 0.0f;
     }
@@ -179,7 +163,9 @@ namespace moho
         mUnit->FootprintDown = false;
       }
       if (upgradedUnit != nullptr) {
-        upgradedUnit->mUnitVarDat.mUnitStates &= ~kUpgradeTargetHighMask;
+        SIM_SharedWrite(
+          upgradedUnit->mUnitVarDat.mUnitStates, upgradedUnit->mUnitVarDat.mUnitStates & ~kUpgradeTargetHighMask
+        );
       }
       mBuildHelper.OnStopBuild(true);
       if (mDispatchResult != nullptr) {
@@ -187,10 +173,9 @@ namespace moho
       }
     } else {
       if (upgradedUnit != nullptr) {
-        // 0x005F85D5 releases the cancelled unit's ground occupancy right here,
-        // before the owner re-occupies the same cells below. Leaving it to the
-        // unit's destructor (run at the next entity purge) cleared those cells
-        // after the owner had marked them, so the owner vanished from the grid.
+        // Leaving it to the unit's destructor (run at the next entity purge)
+        // cleared those cells after the owner had marked them, so the owner
+        // vanished from the grid.
         upgradedUnit->ReleaseOccupyGround();
         upgradedUnit->Destroy();
       }
@@ -199,8 +184,6 @@ namespace moho
         mUnit->ExecuteOccupyGround();
       }
 
-      // 0x005F85FE OnStopBuild(false) runs before 0x005F8606 resets the
-      // selection inheritor to 0xF0000000.
       mBuildHelper.OnStopBuild(false);
       if (mUnit != nullptr) {
         mUnit->mUnitVarDat.mSelectionInheritorId = static_cast<EntId>(ToRaw(EEntityIdSentinel::Invalid));
@@ -213,19 +196,13 @@ namespace moho
     mUpgradedUnit.UnlinkFromOwnerChain();
   }
 
-  /**
-   * Address: 0x005F8890 (FUN_005F8890, Moho::CUnitUpgradeTask::TaskTick)
-   */
   int CUnitUpgradeTask::TaskTick()
   {
     auto finishOrContinueBuild = [this]() -> int {
       Unit* const focusUnit = mBuildHelper.mFocus.GetObjectPtr();
 
-      // FAF Binary Patch (non-1:1 with original binary):
-      // Retail code reaches 0x005F8B20 and reads a vtable through a decoded
-      // weak-focus pointer without guarding sentinel/cleared lanes. Under the
-      // restricted-upgrade path (notably restricted mex tier-up), this can
-      // become a null-vtable dereference and CTD.
+      // Under the restricted-upgrade path (notably restricted mex tier-up),
+      // this can become a null-vtable dereference and CTD.
       // Fixed behavior: resolve `WeakPtr<Unit>` first and bail out on null.
       // Related: https://github.com/FAForever/FA-Binary-Patches/issues/125
       if (focusUnit == nullptr || focusUnit->IsDead()) {
@@ -262,9 +239,7 @@ namespace moho
       return finishOrContinueBuild();
 
     default:
-      gpg::HandleAssertFailure(
-        "Reached the supposably unreachable.", 1032, "c:\\work\\rts\\main\\code\\src\\sim\\AiUnitBuild.cpp"
-      );
+      scfa::HandleAssertFailure("invariant broken: Reached the supposably unreachable.", 1032, __FILE__);
       return finishOrContinueBuild();
     }
 
@@ -273,26 +248,15 @@ namespace moho
     }
 
     // The upgraded unit is constructed at the upgrading unit's own position,
-    // unshifted. 0x005F89EF..0x005F8A11 calls `GetPosition` (vtable slot 5) a
-    // second time and hands that pointer straight to
-    // `SUnitConstructionParams` as `pos`:
+    // unshifted.
     //
-    //   0x005F89FE  mov   edx, [eax+14h]   ; Entity::GetPosition
-    //   0x005F8A02  call  edx
-    //   0x005F8A08  mov   ecx, eax         ; -> the ctor's `pos` argument
-    //
-    // The half-footprint subtraction at 0x005F8977..0x005F89B6 belongs to two
-    // `fistp` conversions into stack slots at `esp+0x10` and `esp+0x18` - the
-    // footprint-origin cell of the *old* unit. `params` starts at `esp+0x2C`
-    // (0x005F8A33, `lea edx, [esp+2Ch]`), so neither slot is part of it, and
-    // nothing in the function ever reads either one back: they are dead
-    // stores. Feeding that shifted vector to the constructor instead spawned
-    // every upgrade half its own footprint toward -X/-Z - up and to the left
-    // on screen - so the upgrade's placement mesh sat beside the structure it
-    // was replacing and read as a second, duplicated building.
-    mUnit->mUnitVarDat.mUnitStates |= kUpgradeOwnerHighMask;
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
-    SIM_NoteUnitCostState(mUnit); // engine addition (sim_SubsetUnitCap)
+    // Feeding that shifted vector to the constructor instead spawned every
+    // upgrade half its own footprint toward -X/-Z - up and to the left on
+    // screen - so the upgrade's placement mesh sat beside the structure it was
+    // replacing and read as a second, duplicated building.
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUpgradeOwnerHighMask);
+#if SCFA_ARCH_64BIT
+    SIM_NoteUnitCostState(mUnit); // Added in our engine implementation (sim_SubsetUnitCap)
 #endif
 
     SUnitConstructionParams params(
@@ -303,13 +267,13 @@ namespace moho
       mUnit,
       ReadInstaBuildFlag(mSim)
     );
-    // 0x005F8A11-0x005F8A39: nothing touches `params` between the ctor
-    // (mUseLayerOverride = 0, mFixElevation = layer != 0, mComplete = insta
-    // build) and Unit::Unit, so the ctor's own values stand.
+    // Nothing touches `params` between the ctor (mUseLayerOverride = 0,
+    // mFixElevation = layer != 0, mComplete = insta build) and Unit::Unit, so
+    // the ctor's own values stand.
 
-    // 0x005F8A16..0x005F8A39: `operator new(0x6A8)` + `Unit::Unit(params)`
-    // (0x006A53F0) directly -- no `Sim::CreateUnit` unit-cap gate, so an
-    // upgrade always proceeds even when the army is at its cap.
+    // `operator new` + `Unit::Unit(params)` directly -- no
+    // `Sim::CreateUnit` unit-cap gate, so an upgrade always proceeds even when
+    // the army is at its cap.
     Unit* const upgradedUnit = new Unit(params);
 
     mUpgradedUnit.ResetFromObject(upgradedUnit);
@@ -326,20 +290,18 @@ namespace moho
 
     if (upgradedUnit->mUnitVarDat.mFireState != mUnit->mUnitVarDat.mFireState) {
       upgradedUnit->mUnitVarDat.mFireState = mUnit->mUnitVarDat.mFireState;
-      // 0x005F8AC0: `mov byte [unit+0xA2], 1` = Entity(+8).mVarDat(+0x78).mRequestRefreshUI(+0x22).
       upgradedUnit->mVarDat.mRequestRefreshUI = 1;
     }
 
-    upgradedUnit->mUnitVarDat.mUnitStates |= kUpgradeTargetHighMask;
+    SIM_SharedWrite(
+      upgradedUnit->mUnitVarDat.mUnitStates, upgradedUnit->mUnitVarDat.mUnitStates | kUpgradeTargetHighMask
+    );
     mBuildHelper.SetFocus(upgradedUnit);
     mTaskState = AdvanceTaskState(mTaskState);
 
     return finishOrContinueBuild();
   }
 
-  /**
-   * Address: 0x005F8B80 (FUN_005F8B80, ??2CUnitUpgradeTask@Moho@@QAE@@Z_0)
-   */
   CUnitUpgradeTask* CUnitUpgradeTask::Create(
     CCommandTask* const dispatchTask,
     const RUnitBlueprint* const toBlueprint
@@ -357,21 +319,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitUpgradeTask>`, vtable 0x00E1FA78.
-   *
-   * Address: 0x00BCF8F0 (FUN_00BCF8F0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF93C0 (FUN_00BF93C0 -- the global's destructor.)
-   * Address: 0x005FBC90 (FUN_005FBC90 -- `Init`.)
-   * Address: 0x005F87E0 (FUN_005F87E0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005F87F0 (FUN_005F87F0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitUpgradeTaskSerializer : gpg::SerSaveLoadHelper<CUnitUpgradeTask>
+  struct CUnitUpgradeTaskSerializer : scfa::SerSaveLoadHelper<CUnitUpgradeTask>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B0CEC -- process-global `CUnitUpgradeTaskSerializer` singleton.
   moho::CUnitUpgradeTaskSerializer gCUnitUpgradeTaskSerializer;
 } // namespace

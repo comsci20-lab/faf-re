@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, dedicated server (plan WP1.1, WP0.7, WP1.5): the `server` program. The sim and
-// what a game needs of the engine, with no CScApp, window-library, D3D, XACT or Win32.
+// Added in our engine implementation, dedicated server (plan WP1.1, WP0.7, WP1.5): the `server`
+// program. The sim and what a game needs of the engine, with no CScApp, window-library, D3D, XACT or
+// Win32.
 //
 // This is the first slice of it: a match with no players connected, the server being the one client,
 // an observer with no army. It plays the match in `--match` to its end and leaves the replay, a result
@@ -53,18 +54,18 @@
 
 #include <memory>
 #include <ranges>
-#include "gpg/core/containers/String.h"
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/core/algorithms/MD5.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/core/algorithms/MD5.h"
 #include "headless/ReplayLuaState.h"
 #include "headless/SessionLoad.h"
 #include "headless/StateDigest.h"
 #include "moho/sim/SimDebugCommandRegistrations.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
-#include "gpg/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryReader.h"
 #include "moho/audio/CSimSoundManager.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/NetConVars.h"
@@ -96,6 +97,7 @@
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/sim/WldSessionInfo.h"
+#include "platform/FpControl.h"
 #include "platform/X87Precision.h"
 #include "remote/net/UdpSocket.h"
 #include "remote/ContentTables.h"
@@ -107,7 +109,7 @@
 #include "server/RoomSignaller.h"
 #include "server/Nftables.h"
 #include "server/ServerNet.h"
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "moho/sim/SimKeyframe.h"
 #include "server/RecoveryFeed.h"
 #include "server/ServerRecovery.h"
@@ -173,7 +175,7 @@ namespace
 
   /** Plan WP16.1: a beat the sim wrote no checksum digest for (`--digests` skips it, as headless does). */
   [[nodiscard]] bool IsZeroDigest(
-    const gpg::MD5Digest& digest
+    const scfa::MD5Digest& digest
   ) noexcept
   {
     return (digest.vals[0] | digest.vals[1] | digest.vals[2] | digest.vals[3]) == 0u;
@@ -228,7 +230,7 @@ namespace
     (void)std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);
     // As C strings: std::format prints a char array whole, its NULs and the bytes past the text included.
     std::println("[{}] {}", static_cast<const char*>(stamp), static_cast<const char*>(text));
-    gpg::Logf("server: %s", text);
+    scfa::Logf("server: %s", text);
     if (gControl != nullptr) {
       gControl->Event("log", "\"text\":" + scfa::server::JsonString(text));
     }
@@ -292,6 +294,8 @@ namespace
     std::_Exit(kExitCrash);
   }
 
+#if SCFA_PLATFORM_POSIX
+  // SIGUSR1 and SIGUSR2; Windows has neither and uses the control channel instead.
   void PauseSignal(
     const int
   )
@@ -305,6 +309,7 @@ namespace
   {
     gForceStartRequests = gForceStartRequests + 1;
   }
+#endif
 
   void StopSignal(
     const int signalNumber
@@ -314,21 +319,21 @@ namespace
   }
 
   /** Counts the engine's warnings, as the console shows a number and leaves the text to the log. */
-  class CLogWarningCounter final : public gpg::LogTarget
+  class CLogWarningCounter final : public scfa::LogTarget
   {
   public:
     CLogWarningCounter()
-      : gpg::LogTarget(true)
+      : scfa::LogTarget(true)
     {}
 
     void OnMessage(
-      const gpg::LogSeverity level,
+      const scfa::LogSeverity level,
       const fa::string&,
       const fa::vector<fa::string>&,
       int
     ) override
     {
-      if (level == gpg::LogSeverity::Warn) {
+      if (level == scfa::LogSeverity::Warn) {
         mWarnings.fetch_add(1, std::memory_order_relaxed);
       }
     }
@@ -379,7 +384,7 @@ namespace
   {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
-      return std::unexpected("cannot read " + path);
+      return std::unexpected("unreadable: " + path);
     }
     std::stringstream text;
     text << file.rdbuf();
@@ -429,8 +434,7 @@ namespace
 
   /**
    * Plan WPR.45: `MatchAddresses`, by `OwnerID`, each an IPv4 or IPv6 address or a list of them, outside `MatchConfig`
-   * as the tokens are. The addresses FAF knows its players by; an IPv6 one lists its /64 (`AddressPrefix`). The error
-   * for one that doesn't parse.
+   * as the tokens are. The addresses FAF knows its players by; an IPv6 one lists its /64 (`AddressPrefix`).
    */
   [[nodiscard]] std::expected<void, std::string> ReadAddresses(
     LuaPlus::LuaState* const state,
@@ -565,7 +569,7 @@ namespace
       moho::CMessage message(moho::EMatchLobbyMsg::LOBMSG_DirectScriptData);
       (void)message.Append(reinterpret_cast<const char*>(bytes.data()), bytes.size());
       moho::CMessageStream stream(&message, moho::CMessageStream::Access::kReadOnly);
-      const gpg::BinaryReader reader{&stream};
+      const scfa::BinaryReader reader{&stream};
       codec.SCR_FromByteStream(out, state, &reader);
     } catch (const std::exception&) {
       return false;
@@ -623,8 +627,7 @@ namespace
 
   /**
    * Plan WPR.49: the game options no participant's lobby may change, with the match's values. The match file's
-   * `MatchPinnedOptions`, a list of `GameOptions` keys, outside `MatchConfig` as the tokens are; without one, every
-   * option `MatchConfig.GameOptions` sets (the game is launched with those whatever the host's lobby shows).
+   * `MatchPinnedOptions`, a list of `GameOptions` keys, outside `MatchConfig` as the tokens are; without one.
    */
   [[nodiscard]] scfa::server::SPinnedOptions ReadPinnedOptions(
     LuaPlus::LuaState* const state,
@@ -894,9 +897,7 @@ namespace
 
   /**
    * Plan WP17.1: a player-hosted lobby's launch, already checked against the match (`CheckLaunch`: map, human seats, no
-   * sim mods): the host's game options go over the match's `GameOptions`, but for those the server set up before the
-   * lobby: `ScenarioFile` (the map), `GameSpeed` (the client manager's speed) and `TeamLock` (team views). Returns each
-   * option changed, with its value before, so it can be put back.
+   * sim mods): the host's game options go over the match's `GameOptions`.
    */
   [[nodiscard]] std::vector<STakenOption> TakeHostOptions(
     LuaPlus::LuaObject& config,
@@ -1083,9 +1084,8 @@ namespace
   };
 
   /**
-   * Plan WP15.2: a Lua value as JSON, as FAF's UserSync.lua encodes `Sync.StatsToSend` for `JsonStats` (dkson): a
-   * table whose keys are 1..n is an array, any other an object with its keys as strings; a number that isn't finite,
-   * a function or anything else is null. At most 32 tables deep.
+   * Plan WP15.2: a Lua value as JSON, as FAF's UserSync.lua encodes `Sync.StatsToSend` for `JsonStats` (dkson): a table
+   * whose keys are 1..n is an array, any other an object with its keys as strings; a number that isn't finite.
    */
   void LuaToJson(
     const LuaPlus::LuaObject& value,
@@ -1165,10 +1165,7 @@ namespace
 
   /**
    * Plan WP17.20: the settings a lobby can set, as FAF's own Lua defines them (they are computed: loops, functions),
-   * run through the engine's import on the game's mounted data, as JSON: `lobby` the tables of
-   * `/lua/ui/lobby/lobbyOptions.lua` (`globalOpts`, `teamOptions`, `AIOpts`), `ai` what
-   * `/lua/ui/lobby/aitypes.lua`'s `GetAItypes()` answers (mod AIs included), and `map` the `options` of the map's
-   * `<map>_options.lua` when `mapScenario` names a map that has one (adaptive maps). Exit 0 when written.
+   * run through the engine's import on the game's mounted data.
    */
   [[nodiscard]] int DescribeSettings(
     const std::string& outPath,
@@ -1177,9 +1174,7 @@ namespace
   )
   {
     // A Lua state with the engine's "Core" bindings (doscript, the disk access `import` uses) and FAF's `import`
-    // (/lua/system/import.lua) with the string and table helpers (/lua/system/utils.lua), as /lua/RuleInit.lua sets up
-    // the rules state. Not /lua/globalInit.lua: its localization and audio setup reach for user-side bindings
-    // (AudioSetLanguage) a server doesn't have, and the option files need none of it.
+    // (/lua/system/import.lua) with the string and table helpers (/lua/system/utils.lua).
     static LuaPlus::LuaState sState(LuaPlus::LuaState::LIB_BASE);
     LuaPlus::LuaState* const state = &sState;
     if (moho::CScrLuaInitFormSet* const core = moho::SCR_FindLuaInitFormSet("Core"); core != nullptr) {
@@ -1446,7 +1441,7 @@ namespace
       if (!path.empty()) {
         file.reset(std::fopen(path.c_str(), "w"));
         if (!file) {
-          end.error = "can't write " + path;
+          end.error = "unwritable: " + path;
         }
       }
       return file;
@@ -1798,7 +1793,7 @@ namespace
           token.pop_back();
         }
         if (!tokenFile) {
-          restError = "--rest-token-file " + tokenPath + " can't be read";
+          restError = "--rest-token-file " + tokenPath + " is unreadable";
         }
       }
       std::string corsOrigin;
@@ -2536,7 +2531,7 @@ namespace
     gameData = moho::SWldGameData{};
     moho::STIMap* const launchMap =
       scfa::headless::CompleteSessionLaunchInfo(*sessionInfo, *rules, *wldMap, *sessionState);
-    const Wm3::AxisAlignedBox3f mapBounds = launchMap->GetBounds3D();
+    const moho::math::AxisAlignedBox3f mapBounds = launchMap->GetBounds3D();
     const float mapSizeX = mapBounds.Max.x - mapBounds.Min.x;
     const float mapSizeZ = mapBounds.Max.z - mapBounds.Min.z;
 
@@ -2578,7 +2573,8 @@ namespace
       }
       std::map<std::size_t, std::int32_t> viewPlayers;
       const auto& armies = sessionInfo->mLaunchInfo->mArmyLaunchInfo;
-      // As each army decides it (CArmyImpl, 0x006FECF6): fog unless the game option FogOfWar is "none".
+      // As each army decides it (CArmyImpl): fog unless the game option
+      // FogOfWar is "none".
       const LuaPlus::LuaObject fogOption = config["GameOptions"]["FogOfWar"];
       const bool fogOfWar = !(fogOption.IsString() && std::strcmp(fogOption.GetString(), "none") == 0);
       for (const moho::SLaunchClient& client : roster.Remotes()) {
@@ -2678,8 +2674,6 @@ namespace
     const bool restoring = ReadOption("--restore", restoreGiven) ||
       (ReadOption("--restore-folder", restoreFolder) && config["GameOptions"].IsTable() &&
        config["GameOptions"]["ScfaRestoreSave"].IsString());
-    // Issue #196: the game being recovered, read before this game's replay is opened (the same file when --out is the
-    // same folder): its replay as it was when its server stopped, and its newest autosave that opens.
     std::string recoverSave;
     moho::SSimKeyframeHeader recoverKeyframe{};
     if (recovering) {
@@ -2707,7 +2701,8 @@ namespace
     // Issue #608: a restored game is recorded too; its replay starts with the saved game's (SESSIONSAVE_BeginRecording
     // below), so it plays from the start of the game.
     const std::string replayPath = outDir + "/game.scfareplay";
-    std::unique_ptr<gpg::Stream> replay = moho::VCR_OpenLinkStreamURI(replayPath.c_str(), moho::ELinkStreamMode::Write);
+    std::unique_ptr<scfa::Stream> replay =
+      moho::VCR_OpenLinkStreamURI(replayPath.c_str(), moho::ELinkStreamMode::Write);
     if (replay == nullptr) {
       end.error = "cannot write " + replayPath;
       Say("Can't host: %s", end.error.c_str());
@@ -2793,13 +2788,13 @@ namespace
     // Issue #196: outlives the driver, whose seats' beat hooks call it.
     std::unique_ptr<scfa::server::CRecoveryFeed> recoveryFeed;
     if (replay && recovering) {
-      // The recovered game's replay goes on in this one: its header has to be the one this match writes (the same
-      // match and build), and it keeps the old replay up to the save's beat; the beats after are played again below
-      // and recorded as they go.
-      gpg::MemBufferStream header{4096u};
+      // The game's replay goes on in this one: its header has to be the one this match writes (the same match and
+      // build), and it keeps the old replay up to the save's beat; the beats after are played again below and
+      // recorded as they go.
+      scfa::MemBufferStream header{4096u};
       moho::VCR_WriteReplayHeader(header, *sessionInfo);
       const std::size_t headerBytes = header.GetLength();
-      const gpg::MemBuffer<const char> written = header.GetConstBuffer();
+      const scfa::MemBuffer<const char> written = header.GetConstBuffer();
       if (
         recoverReplay.size() < headerBytes ||
         !std::equal(written.data(), written.data() + headerBytes, reinterpret_cast<const char*>(recoverReplay.data()))
@@ -2893,7 +2888,7 @@ namespace
     }
 
     // Issue #608: the replay header, or a restored game's saved replay so far; the recording keeps a copy that this
-    // server's vote saves take. A recovered game (issue #196) has written its own above.
+    // server's vote saves take. A game (issue #196) has written its own above.
     if (replay && !recovering) {
       replay = moho::SESSIONSAVE_BeginRecording(std::move(replay), *sessionInfo, true);
       if (replay == nullptr) {
@@ -3611,8 +3606,9 @@ namespace
         Say("Every player left: the game ends");
         break;
       }
-      // Issue #196: while a recovered game catches up, the recording's pauses are the ones that count; an operator's
-      // request waits, and nobody is paused for being away.
+      // Issue #196: while a game catches up, the recording's pauses are the
+      // ones that count; an operator's request waits, and nobody is paused for
+      // being away.
       const bool catchingUp = recoveryFeed && !recoveryDone;
       if (const int requests = gPauseRequests; started && !catchingUp && requests != pauseRequestsDone) {
         pauseRequestsDone = requests;
@@ -3735,7 +3731,7 @@ namespace
         // Plan WP16.1: as headless writes them (ReplayRunner), line for line.
         if ((digestFile || checksumEvents) && packet->mCurBeat >= 0) {
           if (const moho::Sim* const sim = simDriver->GetSimForReplayCheck(); sim != nullptr) {
-            const gpg::MD5Digest& digest = sim->mSimHashes[static_cast<std::uint32_t>(packet->mCurBeat) & 0x7Fu];
+            const scfa::MD5Digest& digest = sim->mSimHashes[static_cast<std::uint32_t>(packet->mCurBeat) & 0x7Fu];
             if (!IsZeroDigest(digest)) {
               if (digestFile) {
                 std::println(digestFile.get(), "{} {}", packet->mCurBeat, digest.ToString().c_str());
@@ -3918,7 +3914,7 @@ namespace
       // Each player is told the link closes for good, after what is queued to them, so their game doesn't try to
       // connect again and report a lost link (`ESeatMessage::Closing`).
       {
-        const std::string why = end.ended ? std::string("the game is over")
+        const std::string why = end.ended ? std::string("the game is done")
           : !end.error.empty()            ? end.error
           : !end.stoppedBy.empty()        ? "stopped by " + end.stoppedBy
                                           : std::string("the game stopped");
@@ -4095,6 +4091,7 @@ int main(
   moho::APP_InitializeIdentity();
   moho::PLAT_Init();
   (void)SetSse2Mode(0);
+  platform::UseBaselineCrtMath(); // the same C runtime math results on every processor
 
   std::string matchPath;
   std::string outDir;
@@ -4175,11 +4172,11 @@ int main(
   if (!ReadOption("/log", logOption)) {
     static std::ofstream logFile(outDir + "/server.log", std::ios::out | std::ios::trunc);
     if (logFile) {
-      static gpg::StreamLogTarget logTarget(logFile, 3U);
+      static scfa::StreamLogTarget logTarget(logFile, 3U);
     }
   }
 
-  Say("scfa-re dedicated server, build %s", gpg::diag::BuildIdentity());
+  Say("scfa-re dedicated server, build %s", scfa::diag::BuildIdentity());
   CServerApp app;
   if (!app.Init()) {
     Say("ERROR: the engine's services didn't start");

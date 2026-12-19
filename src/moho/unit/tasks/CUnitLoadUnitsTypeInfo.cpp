@@ -8,11 +8,11 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitLoadUnits.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -20,13 +20,12 @@ namespace
   struct CachedDerivedTypeEntry
   {
     const std::type_info* typeInfo;
-    gpg::RType* rType;
+    scfa::RType* rType;
   };
 
-  // Mirrors the binary's small per-thread dynamic type cache used by RRef helpers.
   thread_local std::array<CachedDerivedTypeEntry, 3> gDerivedTypeCache{};
 
-  [[nodiscard]] gpg::RType* LookupCachedDerivedType(
+  [[nodiscard]] scfa::RType* LookupCachedDerivedType(
     const std::type_info& dynamicTypeInfo
   )
   {
@@ -37,7 +36,7 @@ namespace
       }
 
       if (entry.typeInfo == &dynamicTypeInfo || (*entry.typeInfo == dynamicTypeInfo)) {
-        gpg::RType* const cachedType = entry.rType;
+        scfa::RType* const cachedType = entry.rType;
         for (std::size_t shift = index; shift > 0; --shift) {
           gDerivedTypeCache[shift] = gDerivedTypeCache[shift - 1];
         }
@@ -46,7 +45,7 @@ namespace
       }
     }
 
-    gpg::RType* const resolvedType = gpg::LookupRType(dynamicTypeInfo);
+    scfa::RType* const resolvedType = scfa::LookupRType(dynamicTypeInfo);
     for (std::size_t shift = gDerivedTypeCache.size() - 1; shift > 0; --shift) {
       gDerivedTypeCache[shift] = gDerivedTypeCache[shift - 1];
     }
@@ -58,102 +57,71 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00624E90 (FUN_00624E90, preregister lane, inlined ctor part)
-   *
-   * What it does:
-   * Chains `gpg::RType()` and preregisters the `CUnitLoadUnits` descriptor,
-   * mirroring the binary's `RType::RType` + `PreRegisterRType` pair.
+   * Chains `scfa::RType()` and preregisters the `CUnitLoadUnits` descriptor.
    */
   CUnitLoadUnitsTypeInfo::CUnitLoadUnitsTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CUnitLoadUnits), this);
+    scfa::PreRegisterRType(typeid(CUnitLoadUnits), this);
   }
 
   /**
-   * Address: 0x00624E90 (FUN_00624E90, sub_624E90)
-   * Address: 0x00BFA550 (FUN_00BFA550, atexit destructor of the CUnitLoadUnitsTypeInfo object; registered by
-   * 0x00BD1C90)
-   *
-   * What it does:
-   * Constructs the static descriptor in place on first call and returns it,
-   * exactly as the binary's static-init lane does for `stru_10B1EB8`.
+   * Constructs the static descriptor in place on first call and returns it.
    */
-  gpg::RType* preregister_CUnitLoadUnitsTypeInfo()
+  scfa::RType* preregister_CUnitLoadUnitsTypeInfo()
   {
     static moho::CUnitLoadUnitsTypeInfo sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00624F40 (FUN_00624F40, scalar deleting destructor thunk)
-   */
   CUnitLoadUnitsTypeInfo::~CUnitLoadUnitsTypeInfo() = default;
 
-  /**
-   * Address: 0x00624F30 (FUN_00624F30, Moho::CUnitLoadUnitsTypeInfo::GetName)
-   */
   const char* CUnitLoadUnitsTypeInfo::GetName() const
   {
     return "CUnitLoadUnits";
   }
 
-  /**
-   * Address: 0x00624EF0 (FUN_00624EF0, Moho::CUnitLoadUnitsTypeInfo::Init)
-   */
   void CUnitLoadUnitsTypeInfo::Init()
   {
     size_ = sizeof(CUnitLoadUnits);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CUnitLoadUnitsTypeInfo::NewRef,
       &CUnitLoadUnitsTypeInfo::CtrRef,
       &CUnitLoadUnitsTypeInfo::Delete,
       &CUnitLoadUnitsTypeInfo::Destruct
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CCommandTask(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00627F50 (FUN_00627F50, Moho::CUnitLoadUnitsTypeInfo::AddBase_CCommandTask)
-   */
   void __stdcall CUnitLoadUnitsTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CCommandTask>(typeInfo);
+    scfa::AddReflectedBase<moho::CCommandTask>(typeInfo);
   }
 
-  /**
-   * Address: 0x00627C20 (FUN_00627C20, Moho::CUnitLoadUnitsTypeInfo::NewRef)
-   */
-  gpg::RRef CUnitLoadUnitsTypeInfo::NewRef()
+  scfa::RRef CUnitLoadUnitsTypeInfo::NewRef()
   {
     auto* const task = new (std::nothrow) CUnitLoadUnits();
-    gpg::RRef out{};
-    (void)gpg::RRef_CUnitLoadUnits(&out, task);
+    scfa::RRef out{};
+    (void)scfa::RRef_CUnitLoadUnits(&out, task);
     return out;
   }
 
-  /**
-   * Address: 0x00627CC0 (FUN_00627CC0, Moho::CUnitLoadUnitsTypeInfo::CtrRef)
-   */
-  gpg::RRef CUnitLoadUnitsTypeInfo::CtrRef(
+  scfa::RRef CUnitLoadUnitsTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const task = gpg::ConstructInStorage<CUnitLoadUnits>(objectStorage);
+    auto* const task = scfa::ConstructInStorage<CUnitLoadUnits>(objectStorage);
 
-    gpg::RRef out{};
-    (void)gpg::RRef_CUnitLoadUnits(&out, task);
+    scfa::RRef out{};
+    (void)scfa::RRef_CUnitLoadUnits(&out, task);
     return out;
   }
 
-  /**
-   * Address: 0x00627CA0 (FUN_00627CA0, Moho::CUnitLoadUnitsTypeInfo::Delete)
-   */
   void CUnitLoadUnitsTypeInfo::Delete(
     void* const objectStorage
   )
@@ -161,9 +129,6 @@ namespace moho
     delete static_cast<CUnitLoadUnits*>(objectStorage);
   }
 
-  /**
-   * Address: 0x00627D30 (FUN_00627D30, Moho::CUnitLoadUnitsTypeInfo::Destruct)
-   */
   void CUnitLoadUnitsTypeInfo::Destruct(
     void* const objectStorage
   )
@@ -172,13 +137,10 @@ namespace moho
   }
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
-  /**
-   * Address: 0x00628C00 (FUN_00628C00, gpg::RRef_CUnitLoadUnits)
-   */
-  gpg::RRef* RRef_CUnitLoadUnits(
-    gpg::RRef* const outRef,
+  scfa::RRef* RRef_CUnitLoadUnits(
+    scfa::RRef* const outRef,
     moho::CUnitLoadUnits* const value
   )
   {
@@ -186,7 +148,7 @@ namespace gpg
       return nullptr;
     }
 
-    gpg::RType* const staticType = gpg::RTypeOf<moho::CUnitLoadUnits>();
+    scfa::RType* const staticType = scfa::RTypeOf<moho::CUnitLoadUnits>();
     outRef->mType = staticType;
     outRef->mObj = value;
 
@@ -199,21 +161,21 @@ namespace gpg
       return outRef;
     }
 
-    gpg::RType* const dynamicType = LookupCachedDerivedType(dynamicTypeInfo);
+    scfa::RType* const dynamicType = LookupCachedDerivedType(dynamicTypeInfo);
     std::int32_t baseOffset = 0;
     const bool isDerived = dynamicType != nullptr && dynamicType->IsDerivedFrom(staticType, &baseOffset);
-    GPG_ASSERT(isDerived);
+    SCFA_ASSERT(isDerived);
 
     outRef->mType = dynamicType;
-    outRef->mObj = gpg::CompleteObject(value, baseOffset);
+    outRef->mObj = scfa::CompleteObject(value, baseOffset);
     return outRef;
   }
 
-} // namespace gpg
+} // namespace scfa
 
 // Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_CUnitLoadUnitsTypeInfo_624e90,
   moho::preregister_CUnitLoadUnitsTypeInfo
 )

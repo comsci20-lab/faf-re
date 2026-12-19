@@ -1,6 +1,6 @@
 -- What the launcher downloads, in its top bar: the file, how far it is (percent and a thin bar), and, while the
 -- network is down, that it waits and when it tries again (the download goes on from where it stopped; the engine
--- side is src/moho/app/ResumableDownload.cpp). A tip on hover lists every download under way. From: FAF's game files
+-- side is src/update/ResumableDownload.cpp). A tip on hover lists every download under way. From: FAF's game files
 -- kept current (FafGameFiles_UpdateState), the game files of a replay's version (FafGameFiles_State), this engine's
 -- update (ScfaUpdate_State), and the maps, mods and replays from FAF's vault (FafLibrary_Downloads). Hidden while
 -- nothing downloads.

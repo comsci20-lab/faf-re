@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/core/utils/Logging: log targets and their dispatch, scoped thread contexts, the stream target's text layout,
+// scfa/core/utils/Logging: log targets and their dispatch, scoped thread contexts, the stream target's text layout,
 // the in-memory history, the log-scope depth padding and the microsecond time stamp text. Every message a test
 // sends carries a marker, and the capturing target keeps only those, so engine logging in the same process can't
 // change a result.
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 #include <gtest/gtest.h>
 
@@ -21,22 +21,22 @@ namespace
 
   struct Seen
   {
-    gpg::LogSeverity level;
+    scfa::LogSeverity level;
     std::string message;
     std::vector<std::string> context;
     int previousDepth;
   };
 
   /** Registered on construction (LogTarget(true)); keeps the messages that carry the marker. */
-  class CapturingTarget final : public gpg::LogTarget
+  class CapturingTarget final : public scfa::LogTarget
   {
   public:
     CapturingTarget()
-      : gpg::LogTarget(true)
+      : scfa::LogTarget(true)
     {}
 
     void OnMessage(
-      const gpg::LogSeverity level,
+      const scfa::LogSeverity level,
       const fa::string& message,
       const fa::vector<fa::string>& context,
       const int previousDepth
@@ -64,14 +64,14 @@ namespace
   }
 
   std::string Format(
-    const gpg::LogSeverity level,
+    const scfa::LogSeverity level,
     const char* message,
     const std::vector<std::string>& context,
     const int previousDepth
   )
   {
     std::ostringstream out;
-    gpg::StreamLogTarget target(out, 0u); // not registered
+    scfa::StreamLogTarget target(out, 0u); // not registered
     fa::vector<fa::string> ctx;
     for (const std::string& entry : context) {
       ctx.push_back(fa::string(entry.c_str()));
@@ -89,23 +89,23 @@ TEST(
   std::vector<Seen> seen;
   {
     CapturingTarget target;
-    gpg::Debugf("%s debug %d", kMarker, 1);
-    gpg::Logf("%s info %s", kMarker, "two");
-    gpg::Warnf("%s warn", kMarker);
-    gpg::LogMessage(gpg::LogSeverity::Info, fa::string(Marked("direct").c_str()));
+    scfa::Debugf("%s debug %d", kMarker, 1);
+    scfa::Logf("%s info %s", kMarker, "two");
+    scfa::Warnf("%s warn", kMarker);
+    scfa::LogMessage(scfa::LogSeverity::Info, fa::string(Marked("direct").c_str()));
     seen = target.mSeen;
   }
   ASSERT_EQ(seen.size(), 4u);
-  EXPECT_EQ(seen[0].level, gpg::LogSeverity::Debug);
+  EXPECT_EQ(seen[0].level, scfa::LogSeverity::Debug);
   EXPECT_EQ(seen[0].message, Marked("debug 1"));
-  EXPECT_EQ(seen[1].level, gpg::LogSeverity::Info);
+  EXPECT_EQ(seen[1].level, scfa::LogSeverity::Info);
   EXPECT_EQ(seen[1].message, Marked("info two"));
-  EXPECT_EQ(seen[2].level, gpg::LogSeverity::Warn);
+  EXPECT_EQ(seen[2].level, scfa::LogSeverity::Warn);
   EXPECT_EQ(seen[3].message, Marked("direct"));
   EXPECT_EQ(seen[0].previousDepth, 0) << "a new target's first message starts at depth 0";
 
   // The target is gone: logging again must not reach it (it would crash if it did).
-  gpg::Logf("%s after", kMarker);
+  scfa::Logf("%s after", kMarker);
 }
 
 TEST(
@@ -115,22 +115,22 @@ TEST(
 {
   CapturingTarget target;
   {
-    gpg::ScopedLogContext outer("loading map");
+    scfa::ScopedLogContext outer("loading map");
     {
-      gpg::ScopedLogContext inner(fa::string("units"));
-      gpg::Logf("%s inside both", kMarker);
+      scfa::ScopedLogContext inner(fa::string("units"));
+      scfa::Logf("%s inside both", kMarker);
     }
-    gpg::Logf("%s inside outer", kMarker);
+    scfa::Logf("%s inside outer", kMarker);
   }
-  gpg::Logf("%s outside", kMarker);
+  scfa::Logf("%s outside", kMarker);
 
   ASSERT_EQ(target.mSeen.size(), 3u);
   EXPECT_EQ(target.mSeen[0].context, (std::vector<std::string>{"loading map", "units"}));
   EXPECT_EQ(target.mSeen[1].context, (std::vector<std::string>{"loading map"}));
   EXPECT_TRUE(target.mSeen[2].context.empty());
 
-  const gpg::ScopedLogContext nullText(static_cast<const char*>(nullptr));
-  gpg::Logf("%s null label", kMarker);
+  const scfa::ScopedLogContext nullText(static_cast<const char*>(nullptr));
+  scfa::Logf("%s null label", kMarker);
   ASSERT_EQ(target.mSeen.size(), 4u);
   EXPECT_EQ(target.mSeen[3].context, (std::vector<std::string>{""}));
 }
@@ -142,25 +142,25 @@ TEST(
   StreamTargetIndentsContextsAndContinuationLines
 )
 {
-  EXPECT_EQ(Format(gpg::LogSeverity::Info, "plain", {}, 0), "info: plain\n");
-  EXPECT_EQ(Format(gpg::LogSeverity::Debug, "d", {}, 0), "debug: d\n");
-  EXPECT_EQ(Format(gpg::LogSeverity::Warn, "w", {}, 0), "warning: w\n");
-  EXPECT_EQ(Format(static_cast<gpg::LogSeverity>(7), "x", {}, 0), "info: x\n") << "unknown levels print as info";
+  EXPECT_EQ(Format(scfa::LogSeverity::Info, "plain", {}, 0), "info: plain\n");
+  EXPECT_EQ(Format(scfa::LogSeverity::Debug, "d", {}, 0), "debug: d\n");
+  EXPECT_EQ(Format(scfa::LogSeverity::Warn, "w", {}, 0), "warning: w\n");
+  EXPECT_EQ(Format(static_cast<scfa::LogSeverity>(7), "x", {}, 0), "info: x\n") << "invalid levels print as info";
 
   EXPECT_EQ(
-    Format(gpg::LogSeverity::Info, "line1\nline2", {"a", "b"}, 0),
+    Format(scfa::LogSeverity::Info, "line1\nline2", {"a", "b"}, 0),
     "a:\n"
     "    b:\n"
     "        info: line1\n"
     "              line2\n"
   );
   // Labels already shown (previous depth 1) are not written again; the depth is clamped to the context's size.
-  EXPECT_EQ(Format(gpg::LogSeverity::Warn, "m", {"a", "b"}, 1), "    b:\n        warning: m\n");
-  EXPECT_EQ(Format(gpg::LogSeverity::Info, "m", {"a"}, 5), "    info: m\n");
-  EXPECT_EQ(Format(gpg::LogSeverity::Info, "m", {"a"}, -3), "a:\n    info: m\n");
+  EXPECT_EQ(Format(scfa::LogSeverity::Warn, "m", {"a", "b"}, 1), "    b:\n        warning: m\n");
+  EXPECT_EQ(Format(scfa::LogSeverity::Info, "m", {"a"}, 5), "    info: m\n");
+  EXPECT_EQ(Format(scfa::LogSeverity::Info, "m", {"a"}, -3), "a:\n    info: m\n");
   // A message ending in a newline gets no extra line.
-  EXPECT_EQ(Format(gpg::LogSeverity::Info, "end\n", {}, 0), "info: end\n");
-  EXPECT_EQ(Format(gpg::LogSeverity::Info, "a\nb\nc", {}, 0), "info: a\n      b\n      c\n");
+  EXPECT_EQ(Format(scfa::LogSeverity::Info, "end\n", {}, 0), "info: end\n");
+  EXPECT_EQ(Format(scfa::LogSeverity::Info, "a\nb\nc", {}, 0), "info: a\n      b\n      c\n");
 }
 
 TEST(
@@ -170,10 +170,10 @@ TEST(
 {
   std::ostringstream out;
   {
-    gpg::StreamLogTarget target(out, 1u);
-    gpg::Logf("%s to the stream", kMarker);
+    scfa::StreamLogTarget target(out, 1u);
+    scfa::Logf("%s to the stream", kMarker);
   }
-  gpg::Logf("%s not any more", kMarker);
+  scfa::Logf("%s not any more", kMarker);
   const std::string text = out.str();
   EXPECT_NE(text.find(Marked("to the stream")), std::string::npos);
   EXPECT_EQ(text.find("not any more"), std::string::npos);
@@ -181,7 +181,7 @@ TEST(
   // Flag 2: the target deletes the stream it was given (a leak checker would see it otherwise).
   auto* owned = new std::ostringstream;
   {
-    gpg::StreamLogTarget target(*owned, 2u);
+    scfa::StreamLogTarget target(*owned, 2u);
   }
 }
 
@@ -190,28 +190,28 @@ TEST(
   HistoryKeepsTheNewestMessagesWithTheirContexts
 )
 {
-  EXPECT_FALSE(gpg::ReplayLogHistory(nullptr));
+  EXPECT_FALSE(scfa::ReplayLogHistory(nullptr));
 
-  gpg::EnableLogHistory(2);
+  scfa::EnableLogHistory(2);
   {
-    gpg::ScopedLogContext scope("history scope");
-    gpg::Logf("%s h1", kMarker);
-    gpg::Logf("%s h2", kMarker);
+    scfa::ScopedLogContext scope("history scope");
+    scfa::Logf("%s h1", kMarker);
+    scfa::Logf("%s h2", kMarker);
   }
-  gpg::Warnf("%s h3", kMarker);
+  scfa::Warnf("%s h3", kMarker);
 
-  const std::string lines = gpg::GetRecentLogLines().c_str();
+  const std::string lines = scfa::GetRecentLogLines().c_str();
   EXPECT_EQ(lines.find("h1"), std::string::npos) << lines;
   EXPECT_NE(lines.find("history scope:\n    info: " + Marked("h2")), std::string::npos) << lines;
   EXPECT_NE(lines.find("warning: " + Marked("h3")), std::string::npos) << lines;
 
   std::ostringstream sink;
-  gpg::StreamLogTarget streamSink(sink, 0u);
-  EXPECT_TRUE(gpg::ReplayLogHistory(&streamSink));
+  scfa::StreamLogTarget streamSink(sink, 0u);
+  EXPECT_TRUE(scfa::ReplayLogHistory(&streamSink));
   EXPECT_EQ(sink.str(), lines);
 
-  gpg::EnableLogHistory(0); // keep nothing for the tests after this one
-  EXPECT_EQ(std::string(gpg::GetRecentLogLines().c_str()), "");
+  scfa::EnableLogHistory(0); // keep nothing for the tests after this one
+  EXPECT_EQ(std::string(scfa::GetRecentLogLines().c_str()), "");
 }
 
 TEST(
@@ -219,19 +219,19 @@ TEST(
   ScopeDepthPaddingFollowsDepthTimesScale
 )
 {
-  const int savedDepth = gpg::g_LogScopeDepth;
-  const int savedScale = gpg::g_LogScopeDepthScale;
-  gpg::g_LogScopeDepth = 0;
-  gpg::g_LogScopeDepthScale = 3;
+  const int savedDepth = scfa::g_LogScopeDepth;
+  const int savedScale = scfa::g_LogScopeDepthScale;
+  scfa::g_LogScopeDepth = 0;
+  scfa::g_LogScopeDepthScale = 3;
 
-  EXPECT_EQ(std::string(gpg::IncreaseLogScopeDepth()->c_str()), "   ");
-  EXPECT_EQ(std::string(gpg::IncreaseLogScopeDepth()->c_str()), "      ");
-  EXPECT_EQ(gpg::g_LogScopeDepth, 2);
-  EXPECT_EQ(std::string(gpg::DecreaseLogScopeDepth()->c_str()), "   ");
-  EXPECT_EQ(std::string(gpg::DecreaseLogScopeDepth()->c_str()), "");
+  EXPECT_EQ(std::string(scfa::IncreaseLogScopeDepth()->c_str()), "   ");
+  EXPECT_EQ(std::string(scfa::IncreaseLogScopeDepth()->c_str()), "      ");
+  EXPECT_EQ(scfa::g_LogScopeDepth, 2);
+  EXPECT_EQ(std::string(scfa::DecreaseLogScopeDepth()->c_str()), "   ");
+  EXPECT_EQ(std::string(scfa::DecreaseLogScopeDepth()->c_str()), "");
 
-  gpg::g_LogScopeDepth = savedDepth;
-  gpg::g_LogScopeDepthScale = savedScale;
+  scfa::g_LogScopeDepth = savedDepth;
+  scfa::g_LogScopeDepthScale = savedScale;
 }
 
 // Microseconds since 1601 to local "HH:MM:SS.mmm". Time zones move whole minutes, so seconds and milliseconds are
@@ -242,6 +242,6 @@ TEST(
 )
 {
   constexpr long long kUnixEpochUs = 11644473600LL * 1000000LL;
-  const std::string text = gpg::FileTimeToString(kUnixEpochUs + 45678900LL).c_str();
+  const std::string text = scfa::FileTimeToString(kUnixEpochUs + 45678900LL).c_str();
   EXPECT_TRUE(std::regex_match(text, std::regex(R"(\d\d:\d\d:45\.678)"))) << text;
 }

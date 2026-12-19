@@ -8,7 +8,7 @@
 #include "editor/ui/EdImGuiRenderer.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -199,7 +199,7 @@ namespace scfa::editor
     });
     mCanvas.FrameAll();
     mRefreshAsked = true;
-    gpg::Logf(
+    scfa::Logf(
       "editor: generate: opened %s (%zu nodes)%s%s",
       mName.c_str(),
       mGraph->Nodes().size(),
@@ -275,8 +275,8 @@ namespace scfa::editor
     const std::filesystem::path path = OwnFolder() / (file + kExtension);
     std::ofstream out(path, std::ios::binary);
     out << SaveTerrainGraph(*mGraph, mSeed, mName, mSymmetry);
-    mStatus = out ? "Saved " + path.string() : "Can't write " + path.string();
-    gpg::Logf("editor: generate: %s", mStatus.c_str());
+    mStatus = out ? "Saved " + path.string() : "Failed to write " + path.string();
+    scfa::Logf("editor: generate: %s", mStatus.c_str());
   }
 
   void EdGenerate::Evaluate()
@@ -309,7 +309,7 @@ namespace scfa::editor
     );
     mStatus = text;
     if (mReport.evaluated > 0) {
-      gpg::Logf("editor: generate: %s", text);
+      scfa::Logf("editor: generate: %s", text);
     }
     if (mShowOnMap) {
       field::Grid heights;
@@ -435,7 +435,7 @@ namespace scfa::editor
         for (const std::string& note : writes.notes) {
           mStatus += " " + note + ".";
         }
-        gpg::Logf("editor: generate: %s", mStatus.c_str());
+        scfa::Logf("editor: generate: %s", mStatus.c_str());
       } else {
         mAsk = HeightsAsk{
           .kind = HeightsAsk::Kind::Build,
@@ -455,7 +455,7 @@ namespace scfa::editor
           text, sizeof(text), "Built at full resolution: %d nodes in %.0f ms.", report.evaluated, report.ms
         );
         mStatus = text;
-        gpg::Logf("editor: generate: %s", text);
+        scfa::Logf("editor: generate: %s", text);
       }
     }
   }
@@ -742,7 +742,7 @@ namespace scfa::editor
     mUndo.pop_back();
     (void)mGraph->Restore(mUndoTop);
     mUndoChanges = mGraph->Changes();
-    gpg::Logf("editor: generate: undo (%zu left)", mUndo.size());
+    scfa::Logf("editor: generate: undo (%zu left)", mUndo.size());
   }
 
   void EdGenerate::Redo()
@@ -755,7 +755,7 @@ namespace scfa::editor
     mRedo.pop_back();
     (void)mGraph->Restore(mUndoTop);
     mUndoChanges = mGraph->Changes();
-    gpg::Logf("editor: generate: redo (%zu left)", mRedo.size());
+    scfa::Logf("editor: generate: redo (%zu left)", mRedo.size());
   }
 
   bool EdGenerate::GraphKeepsChord(
@@ -834,7 +834,7 @@ namespace scfa::editor
       }
     }
     mMaskAsked = true;
-    gpg::Logf(
+    scfa::Logf(
       "editor: generate: node %d shown as a mask (%d x %d, range %.2f..%.2f)",
       mMaskNode,
       mMaskGrid.w,
@@ -1078,7 +1078,7 @@ namespace scfa::editor
               mGraph->SetParam(id, p, value);
             }
           }
-          gpg::Logf("editor: generate: erosion preset %s on node %d", preset.id, id);
+          scfa::Logf("editor: generate: erosion preset %s on node %d", preset.id, id);
         }
       }
     }
@@ -1358,7 +1358,7 @@ namespace scfa::editor
       }
       mGallery.push_back(item);
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor: generate: variations for seeds %d to %d: %d pictures in %.0f ms",
       mSeed,
       mSeed + 5,

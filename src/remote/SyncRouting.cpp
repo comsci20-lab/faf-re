@@ -10,8 +10,8 @@
 #include <optional>
 #include <utility>
 
-#include "gpg/core/streams/Stream.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/streams/Stream.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaRuntimeTypes.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/entity/Entity.h"
@@ -26,7 +26,7 @@
 #include "remote/VisibilityOracle.h"
 #include "moho/sim/Sim.h"
 
-// Engine addition, server mode: see SyncRouting.h.
+// Added in our engine implementation, server mode: see SyncRouting.h.
 
 namespace scfa::remote
 {
@@ -155,7 +155,7 @@ namespace scfa::remote
     };
 
     /** A stream that appends to a vector, for `LuaObject::ToByteStream`. */
-    class CByteVectorStream final : public gpg::Stream
+    class CByteVectorStream final : public scfa::Stream
     {
     public:
       explicit CByteVectorStream(
@@ -250,10 +250,8 @@ namespace scfa::remote
     };
 
     /**
-     * Whether an engine function reads only, as a function run once per player must (plan WPR.26):
-     * more than one run of a write would change the sim. `Get`, `Is` and `Can` name the sim's
-     * readers; the rest are the Lua library's and the log's, which touch no sim state, and
-     * `SyncRecallStatus`, whose wrapper here only notes a due tick.
+     * Whether an engine function reads only, as a function run once per player must (plan WPR.26): more than one run of
+     * a write would change the sim.
      */
     [[nodiscard]] bool ReadsOnly(
       const char* const name
@@ -311,9 +309,7 @@ namespace scfa::remote
 
     /**
      * Known by what it is, not by a name: a category set's `+`, `-` and `*`, which make a new set, and
-     * `ResyncRecallVoting`'s wrapper, a call of this file's own. A metamethod or a call from C has no name, and game
-     * version 3841's `lua/system/categories.lua` caches the set operators and calls the C ones through locals named
-     * `add`, `sub` and `mul`, so the name says nothing about them either way.
+     * `ResyncRecallVoting`'s wrapper, a call of this file's own.
      */
     [[nodiscard]] bool IsKnownFunction(
       lua_State* const state,
@@ -377,10 +373,8 @@ namespace scfa::remote
     }
 
     /**
-     * A function that writes only `Sync`, and writes per-player data only under a real focus: once
-     * under each view's focus and once as it stands, for observers (WP6.5). `SendData`,
-     * `FloatingEntityText`, `StartCountdown`, `CancelCountdown`: `lua/SimPing.lua:171`,
-     * `lua/SimSync.lua:160-193`.
+     * A function that writes only `Sync`, and writes per-player data only under a real focus: once under each view's
+     * focus and once as it stands, for observers (WP6.5).
      */
     int FanOutThunk(
       lua_State* const state
@@ -404,10 +398,8 @@ namespace scfa::remote
     }
 
     /**
-     * `DoCallback(name, data, units)` (`lua/SimCallbacks.lua:58`), for the callbacks whose writes
-     * aren't for their source alone. `SharePaintingBrushStroke` (`:860`) tests a focus read when the
-     * file loaded, -1 here, so it would reach everyone; a lockstep client gets it from allies. It
-     * writes only `Sync`. `GiveResourcesToPlayer` and the like keep the source's focus.
+     * `DoCallback(name, data, units)` (`lua/SimCallbacks.lua:58`), for the callbacks whose writes aren't for their
+     * source alone.
      */
     int DoCallbackThunk(
       lua_State* const state
@@ -451,12 +443,8 @@ namespace scfa::remote
     }
 
     /**
-     * A function whose write every client makes, or that filters by the focus itself, run once with the sim's own
-     * table and focus -1, also inside a player's command. `SendChatToReplay(data)` (3835's `lua/SimUtils.lua:1453`)
-     * writes for every client, whoever sent it. 3840's `ChatUtils.RelayChatMessage(msg)` (`lua/ChatUtils.lua:53`)
-     * writes `Sync.ChatMessages` on each client its `IsLocalRecipient` lets the message reach; a player's
-     * `SendChatMessage` callback calls it under that player's focus, which would keep the line from everyone else. At
-     * focus -1 every message passes, and `RouteChat` gives each view what its focus lets through.
+     * A function whose write every client makes, or that filters by the focus itself, run once with the sim's own table
+     * and focus -1, also inside a player's command.
      */
     int SimOwnThunk(
       lua_State* const state
@@ -556,10 +544,8 @@ namespace scfa::remote
     }
 
     /**
-     * `DiplomacyHandler(action)` (`lua/SimDiplomacy.lua:6`) writes the action for its target only
-     * under the target's focus, and changes alliances: once, under the first view on `action.To`.
-     * Its announcement of an alliance made or broken, for everyone but the two sides (`:52`), then
-     * goes to each of those.
+     * `DiplomacyHandler(action)` (`lua/SimDiplomacy.lua:6`) writes the action for its target only under the target's
+     * focus, and changes alliances: once, under the first view on `action.To`.
      */
     int ActionTargetThunk(
       lua_State* const state
@@ -612,9 +598,8 @@ namespace scfa::remote
     }
 
     /**
-     * `lua/sim/Recall.lua`'s writers, called when the code that runs once found that its focus is on
-     * the voting team: once under each view of that team. `SyncRecallVote` and `SyncOpenRecallVote`
-     * (which reads the view's own focus), `SyncCancelRecallVote`.
+     * `lua/sim/Recall.lua`'s writers, called when the code that runs once found that its focus is on the voting team:
+     * once under each view of that team.
      */
     int RecallTeamThunk(
       lua_State* const state
@@ -639,9 +624,8 @@ namespace scfa::remote
     }
 
     /**
-     * `SyncCloseRecallVote(passed)`: the team's writer, and what the voting thread does for a client
-     * off the team when the vote passes (`lua/sim/Recall.lua:195`), which under the requester's focus
-     * it doesn't reach.
+     * `SyncCloseRecallVote(passed)`: the team's writer, and what the voting thread does for a client off the team when
+     * the vote passes (`lua/sim/Recall.lua:195`), which under the requester's focus it doesn't reach.
      */
     int RecallCloseThunk(
       lua_State* const state
@@ -730,9 +714,8 @@ namespace scfa::remote
     }
 
     /**
-     * `AIBrain:SetDefeatStatus(status)` (`lua/aibrain.lua:435`) tells `lua/sim/Recall.lua:45` of a
-     * defeat through a function it took before there was a router: what that does, for each view on
-     * the army's team, after it has run as it is.
+     * `AIBrain:SetDefeatStatus(status)` (`lua/aibrain.lua:435`) tells `lua/sim/Recall.lua:45` of a defeat through a
+     * function it took before there was a router: what that does, for each view on the army's team.
      */
     int RecallDefeatThunk(
       lua_State* const state
@@ -1166,7 +1149,7 @@ namespace scfa::remote
         const LuaPlus::LuaFunction<> note(sim.mLuaState->GetGlobal("NoteFocusArmyChanged"));
         note.Call_Int2(toLuaArmy(army), toLuaArmy(previous));
       } catch (const std::exception& error) {
-        gpg::Warnf("sync routing: NoteFocusArmyChanged failed: %s", error.what());
+        scfa::Warnf("sync routing: NoteFocusArmyChanged failed: %s", error.what());
       }
     }
     mMoves.clear();
@@ -1196,7 +1179,7 @@ namespace scfa::remote
               "if Sync.GameHasAIs == nil then Sync.GameHasAIs = info.GameHasAIs end\n",
               sim.mLuaState
             )) {
-          gpg::Warnf("sync routing: a view's resync could not send the game's start keys");
+          scfa::Warnf("sync routing: a view's resync could not send the game's start keys");
         }
         // `simInit` also imports `/lua/simsync.lua`, a second copy of what `doscript` already ran
         // (`:5`), whose `UnitData` and `Sync` are empty and its own. The live ones are the globals, and
@@ -1221,7 +1204,7 @@ namespace scfa::remote
           }
         }
       } catch (const std::exception& error) {
-        gpg::Warnf("sync routing: a view's resync failed: %s", error.what());
+        scfa::Warnf("sync routing: a view's resync failed: %s", error.what());
       }
     }
     mResyncs.clear();
@@ -1319,7 +1302,7 @@ namespace scfa::remote
     ++mFanOutViolations;
     if (std::find(mLoggedKeys.begin(), mLoggedKeys.end(), name) == mLoggedKeys.end()) {
       mLoggedKeys.emplace_back(name);
-      gpg::Warnf("sync routing: a function run for each player called '%s', which isn't known to only read", name);
+      scfa::Warnf("sync routing: a function run for each player called '%s', which isn't known to only read", name);
     }
   }
 
@@ -1412,13 +1395,13 @@ namespace scfa::remote
       }
       for (const SWrappedFunction& wrapped : kWrapped) {
         if (closure->f == wrapped.thunk) {
-          out = closure->upvalue_m1[1];
+          out = closure->upvalue[0];
           return true;
         }
       }
       for (const SWrappedFunction& wrapped : kWrappedIfLoaded) {
         if (closure->f == wrapped.thunk) {
-          out = closure->upvalue_m1[1];
+          out = closure->upvalue[0];
           return true;
         }
       }
@@ -1445,7 +1428,7 @@ namespace scfa::remote
       if (function.IsFunction()) {
         mOwnedThreadFunctions.push_back(function.m_object.value.p);
       } else {
-        gpg::Warnf("sync routing: no %s.%s for its thread to follow", owned.className, owned.function);
+        scfa::Warnf("sync routing: no %s.%s for its thread to follow", owned.className, owned.function);
       }
     }
     // Before the wrappers go on: these two are called as they are. A session starts with every
@@ -1487,7 +1470,7 @@ namespace scfa::remote
       lua_call(state, 0, 1);
       const char* const version = lua_isstring(state, -1) ? lua_tostring(state, -1) : nullptr;
       if (version == nullptr || !ActiveSyncPolicyCovers(std::atoi(version))) {
-        gpg::Warnf(
+        scfa::Warnf(
           "sync routing: the policy was validated on FAF game versions %s, not %s: keys new since then go to observers "
           "only",
           SyncPolicyGameVersionsText().c_str(),
@@ -1515,7 +1498,7 @@ namespace scfa::remote
         owner = owner[wrapped.className];
       }
       if (!owner.IsTable()) {
-        gpg::Warnf(
+        scfa::Warnf(
           "sync routing: no %s to wrap %s in",
           wrapped.className != nullptr ? wrapped.className : wrapped.module,
           wrapped.name
@@ -1524,7 +1507,7 @@ namespace scfa::remote
       }
       LuaPlus::LuaObject original = owner[wrapped.name];
       if (!original.IsFunction()) {
-        gpg::Warnf("sync routing: %s is not a function here, so it isn't wrapped", wrapped.name);
+        scfa::Warnf("sync routing: %s is not a function here, so it isn't wrapped", wrapped.name);
         continue;
       }
       const int top = lua_gettop(state);
@@ -1597,9 +1580,8 @@ namespace scfa::remote
       }
       // `SyncRecallStatusThread` (`lua/sim/Recall.lua:471`): the status, and when to look again. Its
       // `WaitTicks(math.max(1, cooldown))` yields the count, which the thread step keeps as the count less one
-      // (`RunThreadUserFrameStep`, 0x004091F0: `mPendingFrames = result - 1`, then one less each tick before it runs),
-      // so the thread looks again max(1, cooldown - 1) ticks later: a beat before the cooldown ends, and once more
-      // when it has.
+      // (`RunThreadUserFrameStep`, then one less each tick before it runs), so the thread looks again max(1,
+      // cooldown - 1) ticks later: a beat before the cooldown ends, and once more when it has.
       SViewScope scope(*this, sim, static_cast<std::int32_t>(view));
       const int top = lua_gettop(state);
       try {
@@ -1614,7 +1596,7 @@ namespace scfa::remote
         lua_pushvalue(state, top + 1);
         lua_call(state, 1, 0);
       } catch (const std::exception& error) {
-        gpg::Warnf("sync routing: a view's recall status failed: %s", error.what());
+        scfa::Warnf("sync routing: a view's recall status failed: %s", error.what());
       }
       lua_settop(state, top);
     }
@@ -1689,7 +1671,7 @@ namespace scfa::remote
       const std::uint32_t id = mReclaimPending[i];
       SReclaimLabel& label = mReclaim[id];
       if (label.fresh || ((id + beat) & 3u) == 0u) {
-        const Wm3::Vec3f position{label.x, label.y, label.z};
+        const moho::math::Vector3f position{label.x, label.y, label.z};
         for (std::size_t view = 0; view < mPlayers.size() && view < 32u; ++view) {
           const std::uint32_t bit = std::uint32_t{1} << view;
           if (
@@ -2128,7 +2110,7 @@ namespace scfa::remote
       ++mUnknownKeyWrites;
       if (std::find(mLoggedKeys.begin(), mLoggedKeys.end(), name) == mLoggedKeys.end()) {
         mLoggedKeys.emplace_back(name);
-        gpg::Warnf("sync routing: Sync key '%s' has no route: observers only", mLoggedKeys.back().c_str());
+        scfa::Warnf("sync routing: Sync key '%s' has no route: observers only", mLoggedKeys.back().c_str());
       }
     }
     if (value.IsTable()) {
@@ -2234,7 +2216,7 @@ namespace scfa::remote
           mScoreHistories.push_back(view);
         }
       }
-      gpg::Logf("sync routing: the server ends the game in this beat's Sync (%zu results)", mGameEndResults.size());
+      scfa::Logf("sync routing: the server ends the game in this beat's Sync (%zu results)", mGameEndResults.size());
       mGameEndResults.clear();
     }
     for (SPlayerSync& view : mPlayers) {
@@ -2260,7 +2242,7 @@ namespace scfa::remote
         scoreData = modules["/lua/sim/score.lua"]["scoreData"];
       }
       if (!scoreData.IsTable()) {
-        gpg::Warnf("sync routing: the game has no score history (/lua/sim/score.lua scoreData) to send");
+        scfa::Warnf("sync routing: the game has no score history (/lua/sim/score.lua scoreData) to send");
       }
     }
     for (const std::size_t index : mScoreHistories) {

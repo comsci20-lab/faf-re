@@ -4,7 +4,7 @@
 
 #include <new>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/entity/CollisionBeamEntity.h"
 #include "moho/entity/Prop.h"
@@ -24,7 +24,7 @@ namespace moho
   EntityPool::EntityPool()
     : mPool{6}
   {
-    // One pool per size: on x86 Shield and Entity are both 0x270 bytes and share one.
+    // One pool per size: types of the same size share one.
     const auto add = [this](const std::size_t size, const std::size_t chunk) {
       if (!mPool.Has(size)) {
         mPool.AddPool(size, chunk);
@@ -41,7 +41,7 @@ namespace moho
   bool EntityPool::Active() noexcept
   {
     static const bool active = [] {
-      gpg::Logf("sim_EntityPool: %s (read at the first entity allocation)", sim_EntityPool ? "on" : "off");
+      scfa::Logf("sim_EntityPool: %s (read at the first entity allocation)", sim_EntityPool ? "on" : "off");
       return sim_EntityPool;
     }();
     return active;

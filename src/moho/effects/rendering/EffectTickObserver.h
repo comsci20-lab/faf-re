@@ -12,11 +12,11 @@ namespace moho
   struct SParticleBuffer;
 
   /**
-   * Engine addition (dedicated-server plan WPR.10): what each effect does in each tick, for a per-effect comparison of
-   * two runtimes (a lockstep sim's effects against the effects a server-mode client hosts from the server's lane).
-   * The observer is null in the game: every call below is then one load and a branch, and nothing the effects or the
-   * sim compute changes. Set, it is called from whichever thread ticks the effect (a sim worker in the parallel effect
-   * tick), so it serialises itself.
+   * Added in our engine implementation (dedicated-server plan WPR.10): what each effect does in each tick, for a
+   * per-effect comparison of two runtimes (a lockstep sim's effects against the effects a server-mode client hosts
+   * from the server's lane). The observer is null in the game: every call below is then one load and a branch, and
+   * nothing the effects or the sim compute changes. Set, it is called from whichever thread ticks the effect (a sim
+   * worker in the parallel effect tick), so it serialises itself.
    */
   enum class EEffectEnd : std::uint8_t
   {

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher's primary button (theme.lua's Button): deep cyan, a cyan line and two white corner brackets; plain
+     raised navy without them while it can't be pressed. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <shape>
+            <solid android:color="@color/raised" />
+            <stroke android:width="1dp" android:color="@color/line" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <layer-list>
+            <item>
+                <shape>
+                    <solid android:color="@color/accent_hover" />
+                    <stroke android:width="1dp" android:color="@color/accent" />
+                </shape>
+            </item>
+            <item android:drawable="@color/text" android:gravity="top|start" android:width="8dp" android:height="2dp" />
+            <item android:drawable="@color/text" android:gravity="top|start" android:width="2dp" android:height="8dp" />
+            <item android:drawable="@color/text" android:gravity="bottom|end" android:width="8dp" android:height="2dp" />
+            <item android:drawable="@color/text" android:gravity="bottom|end" android:width="2dp" android:height="8dp" />
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item>
+                <shape>
+                    <solid android:color="@color/accent_deep" />
+                    <stroke android:width="1dp" android:color="@color/accent" />
+                </shape>
+            </item>
+            <item android:drawable="@color/text" android:gravity="top|start" android:width="8dp" android:height="2dp" />
+            <item android:drawable="@color/text" android:gravity="top|start" android:width="2dp" android:height="8dp" />
+            <item android:drawable="@color/text" android:gravity="bottom|end" android:width="8dp" android:height="2dp" />
+            <item android:drawable="@color/text" android:gravity="bottom|end" android:width="2dp" android:height="8dp" />
+        </layer-list>
+    </item>
+</selector>

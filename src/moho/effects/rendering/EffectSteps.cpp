@@ -286,6 +286,7 @@ namespace moho
     }
     if (type == typeid(CEfxBeam)) {
       const auto* const beam = static_cast<const CEfxBeam*>(effect);
+      step.mFidelities = beam->mFidelities;
       if (beam->mIsNew) {
         // sim_EffectStepsAttached: a new beam on an entity re-reads its endpoints every step (CEfxBeam::Update).
         step.mKind = sim_EffectStepsAttached && beam->mNewAttachment != 0u ? kBeamFollow : kOther;
@@ -315,6 +316,9 @@ namespace moho
     const std::uint32_t curTick
   ) noexcept
   {
+    // A beam this graphics level leaves out steps as one no camera sees: its own OnTick only draws nothing then. An
+    // emitter it leaves out takes its full steps (CEfxEmitter::OnTick).
+    const bool unseen = noCameras || !EFFECT_DrawnAt(step.mFidelities);
     switch (step.mKind) {
     case kEmitter: {
       // CEfxEmitter::ProcessLifetime's first test: the emitter ends this step.
@@ -341,7 +345,7 @@ namespace moho
     case kBeam: {
       // sim_EffectStepsBeamsLifetimeOnly: the lifetime-only mode (headless, the server) changes nothing in a beam's own
       // step, so with no camera the record step is the same there.
-      if ((lifetimeOnly && !sim_EffectStepsBeamsLifetimeOnly) || !noCameras) {
+      if ((lifetimeOnly && !sim_EffectStepsBeamsLifetimeOnly) || !unseen) {
         return false;
       }
       if ((step.mFlags & kBeamAttached) == 0u && step.mLifetime > 0.0f) {
@@ -376,7 +380,7 @@ namespace moho
       return true;
     }
     case kBeamFollow: {
-      if ((lifetimeOnly && !sim_EffectStepsBeamsLifetimeOnly) || !noCameras) {
+      if ((lifetimeOnly && !sim_EffectStepsBeamsLifetimeOnly) || !unseen) {
         return false;
       }
       // CEfxBeam::Update's tests: an invalid source ends the beam, and a source that does not update beams makes it

@@ -33,9 +33,8 @@ namespace scfa::editor
   [[nodiscard]] std::vector<EdAutosaveEntry> ListAutosaves(const std::filesystem::path& root);
 
   /**
-   * Whether an autosave is due now: the map has unsaved changes, `interval` seconds passed since the last autosave
-   * (or the edit that started this run of changes), and `idle` seconds since the last input (so a stroke isn't cut
-   * in the middle and the pause isn't felt). Times in seconds on one clock.
+   * Whether an autosave is due now: the map has unsaved changes, `interval` seconds passed since the last autosave (or
+   * the edit that started this run of changes).
    */
   [[nodiscard]] bool
   AutosaveDue(double now, bool modified, double lastAutosave, double lastInput, double interval, double idle);

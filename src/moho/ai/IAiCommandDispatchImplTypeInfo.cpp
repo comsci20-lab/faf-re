@@ -11,15 +11,12 @@
 #include "moho/misc/Listener.h"
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/EUnitCommandQueueStatus.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00BF6660 (FUN_00BF6660, atexit destructor of the IAiCommandDispatchImplTypeInfo object)
-   */
   [[nodiscard]] IAiCommandDispatchImplTypeInfo* AcquireIAiCommandDispatchImplTypeInfo()
   {
     static IAiCommandDispatchImplTypeInfo sInstance;
@@ -27,29 +24,20 @@ namespace
   }
 
   /**
-   * Address: 0x00599130 (FUN_00599130, constructor lane for IAiCommandDispatchImplTypeInfo)
-   *
-   * What it does:
    * Constructs the startup-owned `IAiCommandDispatchImplTypeInfo` object and
    * preregisters RTTI for `IAiCommandDispatchImpl`.
    */
-  [[nodiscard]] gpg::RType* construct_IAiCommandDispatchImplTypeInfo()
+  [[nodiscard]] scfa::RType* construct_IAiCommandDispatchImplTypeInfo()
   {
     IAiCommandDispatchImplTypeInfo* const typeInfo = AcquireIAiCommandDispatchImplTypeInfo();
-    gpg::PreRegisterRType(typeid(IAiCommandDispatchImpl), typeInfo);
+    scfa::PreRegisterRType(typeid(IAiCommandDispatchImpl), typeInfo);
     return typeInfo;
   }
 
 } // namespace
 
-/**
- * Address: 0x005991D0 (FUN_005991D0, scalar deleting thunk)
- */
 IAiCommandDispatchImplTypeInfo::~IAiCommandDispatchImplTypeInfo() = default;
 
-/**
- * Address: 0x005991C0 (FUN_005991C0, ?GetName@IAiCommandDispatchImplTypeInfo@Moho@@UBEPBDXZ)
- */
 const char* IAiCommandDispatchImplTypeInfo::GetName() const
 {
   return "IAiCommandDispatchImpl";
@@ -58,67 +46,50 @@ const char* IAiCommandDispatchImplTypeInfo::GetName() const
 namespace
 {
   /**
-   * Address: 0x005998B0 (FUN_005998B0,
-   *   Moho::IAiCommandDispatchImplTypeInfo::AddBase_CCommandTask)
-   *
-   * What it does:
-   * Registers `Moho::CCommandTask` as a reflected base of `typeInfo`
-   * at subobject offset 0x00.
+   * Registers `moho::CCommandTask` as a reflected base of `typeInfo`.
    */
   void AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    AddBaseIfPresent(typeInfo, gpg::RTypeOf<CCommandTask>(), 0x00);
+    AddBaseIfPresent(typeInfo, scfa::RTypeOf<CCommandTask>(), 0x00);
   }
 
   /**
-   * Address: 0x00599910 (FUN_00599910,
-   *   Moho::IAiCommandDispatchImplTypeInfo::AddBase_IAiCommandDispatch)
-   *
-   * What it does:
-   * Registers `Moho::IAiCommandDispatch` as a reflected base of `typeInfo`
-   * at subobject offset 0x30.
+   * Registers `moho::IAiCommandDispatch` as a reflected base of `typeInfo`.
    */
   void AddBase_IAiCommandDispatch(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     AddBaseIfPresent(
       typeInfo,
-      gpg::RTypeOf<IAiCommandDispatch>(),
-      gpg::BaseSubobjectOffset<IAiCommandDispatchImpl, IAiCommandDispatch>()
+      scfa::RTypeOf<IAiCommandDispatch>(),
+      scfa::BaseSubobjectOffset<IAiCommandDispatchImpl, IAiCommandDispatch>()
     );
   }
 
   /**
-   * Address: 0x00599970 (FUN_00599970,
-   *   Moho::IAiCommandDispatchImplTypeInfo::AddBase_Listener_EUnitCommandQueueStatus)
-   *
-   * What it does:
-   * Registers `Moho::Listener<EUnitCommandQueueStatus>` as a reflected base of `typeInfo`
-   * at subobject offset 0x34.
+   * Registers `moho::Listener<EUnitCommandQueueStatus>` as a reflected base of
+   * `typeInfo`.
    */
   void AddBase_Listener_EUnitCommandQueueStatus(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     AddBaseIfPresent(
       typeInfo,
-      gpg::RTypeOf<Listener<EUnitCommandQueueStatus>>(),
-      gpg::BaseSubobjectOffset<IAiCommandDispatchImpl, Listener<EUnitCommandQueueStatus>>()
+      scfa::RTypeOf<Listener<EUnitCommandQueueStatus>>(),
+      scfa::BaseSubobjectOffset<IAiCommandDispatchImpl, Listener<EUnitCommandQueueStatus>>()
     );
   }
 
 } // namespace
 
-/**
- * Address: 0x00599190 (FUN_00599190, ?Init@IAiCommandDispatchImplTypeInfo@Moho@@UAEXXZ)
- */
 void IAiCommandDispatchImplTypeInfo::Init()
 {
   size_ = sizeof(IAiCommandDispatchImpl);
-  gpg::RType::Init();
+  scfa::RType::Init();
 
   AddBase_CCommandTask(this);
   AddBase_IAiCommandDispatch(this);
@@ -128,9 +99,6 @@ void IAiCommandDispatchImplTypeInfo::Init()
 }
 
 /**
- * Address: 0x00BCBEA0 (FUN_00BCBEA0, register_IAiCommandDispatchImplTypeInfo)
- *
- * What it does:
  * Constructs/preregisters startup RTTI storage for `IAiCommandDispatchImpl`.
  */
 void moho::register_IAiCommandDispatchImplTypeInfo()
@@ -152,13 +120,13 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_IAiCommandDispatchImplTypeInfo_aaf8a9,
   moho::register_IAiCommandDispatchImplTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   construct_IAiCommandDispatchImplTypeInfo_aaf8a9,
   construct_IAiCommandDispatchImplTypeInfo
 )

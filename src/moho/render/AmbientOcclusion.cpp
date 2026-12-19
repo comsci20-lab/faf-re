@@ -6,9 +6,9 @@
 #include <cmath>
 #include <string>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/AmbientOcclusionPass.h"
-#include "gpg/gal/Device.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/AmbientOcclusionPass.h"
+#include "scfa/gal/Device.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/RenderFeatures.h"
@@ -148,7 +148,7 @@ namespace moho
       } else if (value == "high" || value == "4") {
         ren_AmbientOcclusion = 4;
       } else {
-        gpg::Warnf(
+        scfa::Warnf(
           "/ao %s is not off, standard, low, medium or high; ambient occlusion stays at %d",
           value.c_str(),
           ren_AmbientOcclusion
@@ -171,11 +171,11 @@ namespace moho
     if (level >= 2) {
       return level > 4 ? 3 : level - 1;
     }
-    return (level == 1 && !legacyAvailable) ? gpg::gal::kAmbientOcclusionLow : gpg::gal::kAmbientOcclusionOff;
+    return (level == 1 && !legacyAvailable) ? scfa::gal::kAmbientOcclusionLow : scfa::gal::kAmbientOcclusionOff;
   }
 
   bool REN_ApplyAmbientOcclusion(
-    gpg::gal::Device* const device,
+    scfa::gal::Device* const device,
     const GeomCamera3& camera,
     const int x,
     const int y,
@@ -194,7 +194,7 @@ namespace moho
       static bool sLoggedSkip = false;
       if (!sLoggedSkip) {
         sLoggedSkip = true;
-        gpg::Logf(
+        scfa::Logf(
           "Ambient occlusion skips a view with a non-perspective projection (rows: %.3f %.3f %.3f %.3f / %.3f %.3f "
           "%.3f %.3f / %.3f %.3f %.3f %.3f / %.3f %.3f %.3f %.3f)",
           projection.r[0].x,
@@ -217,7 +217,7 @@ namespace moho
       }
       return false;
     }
-    gpg::gal::AmbientOcclusionParams params;
+    scfa::gal::AmbientOcclusionParams params;
     params.level = quality > 3 ? 3 : quality;
     params.projectionXScale = projection.r[0].x;
     params.projectionYScale = projection.r[1].y;
@@ -237,15 +237,15 @@ namespace moho
     params.smoothReach = ren_AOSmoothReach;
     params.interpolateTaps = ren_AOTapInterp != 0;
     static int sLoggedQuality = -1;
-    const bool applied = gpg::gal::AmbientOcclusionPass::Instance().Apply(*device, params);
+    const bool applied = scfa::gal::AmbientOcclusionPass::Instance().Apply(*device, params);
     if (sLoggedQuality != quality) {
       sLoggedQuality = quality;
       if (applied) {
-        gpg::Logf(
+        scfa::Logf(
           "Ambient occlusion (GTAO) quality %d active (%s resolution, view %dx%d at %d,%d, projection %.3f %.3f %.3f "
           "%.3f)",
           quality,
-          gpg::gal::AmbientOcclusionHalfRes(params) ? "half" : "full",
+          scfa::gal::AmbientOcclusionHalfRes(params) ? "half" : "full",
           width,
           height,
           x,

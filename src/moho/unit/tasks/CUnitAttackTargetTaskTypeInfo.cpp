@@ -12,15 +12,12 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/ECommandEvent.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::CUnitAttackTargetTaskTypeInfo;
 
-  /**
-   * Address: 0x00BF9040 (FUN_00BF9040, atexit destructor of the CUnitAttackTargetTaskTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireTypeInfo()
   {
     static TypeInfo sInstance;
@@ -32,48 +29,35 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x005F2510 (FUN_005F2510, ??0CUnitAttackTargetTaskTypeInfo@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Preregisters `CUnitAttackTargetTask` RTTI into the reflection lookup table.
    */
   CUnitAttackTargetTaskTypeInfo::CUnitAttackTargetTaskTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CUnitAttackTargetTask), this);
+    scfa::PreRegisterRType(typeid(CUnitAttackTargetTask), this);
   }
 
-  /**
-   * Address: 0x005F25D0 (FUN_005F25D0, scalar deleting thunk)
-   */
   CUnitAttackTargetTaskTypeInfo::~CUnitAttackTargetTaskTypeInfo() = default;
 
-  /**
-   * Address: 0x005F25C0 (FUN_005F25C0)
-   */
   const char* CUnitAttackTargetTaskTypeInfo::GetName() const
   {
     return "CUnitAttackTargetTask";
   }
 
   /**
-   * Address: 0x005F2570 (FUN_005F2570)
-   *
-   * What it does:
    * Sets the reflected size (0x90) and wires base/allocator callbacks.
    */
   void CUnitAttackTargetTaskTypeInfo::Init()
   {
-    SCFA_LAYOUT_ASSERT(sizeof(moho::CUnitAttackTargetTask) == 0x90, "moho::CUnitAttackTargetTask is 0x90 bytes on x86");
     size_ = sizeof(moho::CUnitAttackTargetTask);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CUnitAttackTargetTaskTypeInfo::NewRef,
       &CUnitAttackTargetTaskTypeInfo::CtrRef,
       &CUnitAttackTargetTaskTypeInfo::Delete,
       &CUnitAttackTargetTaskTypeInfo::Destruct
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CCommandTask(this);
     AddBase_Listener_EAiAttackerEvent(this);
     AddBase_Listener_ECommandEvent(this);
@@ -81,82 +65,64 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F4760 (FUN_005F4760, Moho::CUnitAttackTargetTaskTypeInfo::AddBase_CCommandTask)
-   *
-   * What it does:
    * Registers `CCommandTask` as the primary reflection base.
    */
   void CUnitAttackTargetTaskTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CCommandTask>(typeInfo);
+    scfa::AddReflectedBase<moho::CCommandTask>(typeInfo);
   }
 
   /**
-   * Address: 0x005F47C0 (FUN_005F47C0, Moho::CUnitAttackTargetTaskTypeInfo::AddBase_Listener_EAiAttackerEvent)
-   *
-   * What it does:
    * Registers `Listener<EAiAttackerEvent>` as the secondary reflection base at
    * offset `0x34`.
    */
   void CUnitAttackTargetTaskTypeInfo::AddBase_Listener_EAiAttackerEvent(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::Listener<moho::EAiAttackerEvent>>(
-      typeInfo, gpg::BaseSubobjectOffset<CUnitAttackTargetTask, Listener<EAiAttackerEvent>>()
+    scfa::AddReflectedBase<moho::Listener<moho::EAiAttackerEvent>>(
+      typeInfo, scfa::BaseSubobjectOffset<CUnitAttackTargetTask, Listener<EAiAttackerEvent>>()
     );
   }
 
   /**
-   * Address: 0x005F4820 (FUN_005F4820, Moho::CUnitAttackTargetTaskTypeInfo::AddBase_Listener_ECommandEvent)
-   *
-   * What it does:
    * Registers `Listener<ECommandEvent>` as the secondary reflection base at
    * offset `0x44`.
    */
   void CUnitAttackTargetTaskTypeInfo::AddBase_Listener_ECommandEvent(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::Listener<moho::ECommandEvent>>(
-      typeInfo, gpg::BaseSubobjectOffset<CUnitAttackTargetTask, Listener<ECommandEvent>>()
+    scfa::AddReflectedBase<moho::Listener<moho::ECommandEvent>>(
+      typeInfo, scfa::BaseSubobjectOffset<CUnitAttackTargetTask, Listener<ECommandEvent>>()
     );
   }
 
   /**
-   * Address: 0x005F4640 (FUN_005F4640, Moho::CUnitAttackTargetTaskTypeInfo::NewRef)
-   *
-   * What it does:
    * Allocates one `CUnitAttackTargetTask` and returns typed reflection
    * reference for it.
    */
-  gpg::RRef CUnitAttackTargetTaskTypeInfo::NewRef()
+  scfa::RRef CUnitAttackTargetTaskTypeInfo::NewRef()
   {
     auto* const task = new (std::nothrow) CUnitAttackTargetTask();
-    return gpg::RRef{task, gpg::RTypeOf<moho::CUnitAttackTargetTask>()};
+    return scfa::RRef{task, scfa::RTypeOf<moho::CUnitAttackTargetTask>()};
   }
 
   /**
-   * Address: 0x005F46E0 (FUN_005F46E0, Moho::CUnitAttackTargetTaskTypeInfo::CtrRef)
-   *
-   * What it does:
    * Placement-constructs one `CUnitAttackTargetTask` in caller-provided
    * storage and returns typed reflection reference for it.
    */
-  gpg::RRef CUnitAttackTargetTaskTypeInfo::CtrRef(
+  scfa::RRef CUnitAttackTargetTaskTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const task = gpg::ConstructInStorage<CUnitAttackTargetTask>(objectStorage);
-    return gpg::RRef{task, gpg::RTypeOf<moho::CUnitAttackTargetTask>()};
+    auto* const task = scfa::ConstructInStorage<CUnitAttackTargetTask>(objectStorage);
+    return scfa::RRef{task, scfa::RTypeOf<moho::CUnitAttackTargetTask>()};
   }
 
   /**
-   * Address: 0x005F46C0 (FUN_005F46C0, Moho::CUnitAttackTargetTaskTypeInfo::Delete)
-   *
-   * What it does:
    * Deletes one heap-owned `CUnitAttackTargetTask`.
    */
   void CUnitAttackTargetTaskTypeInfo::Delete(
@@ -167,9 +133,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F4750 (FUN_005F4750, Moho::CUnitAttackTargetTaskTypeInfo::Destruct)
-   *
-   * What it does:
    * Runs in-place destructor for one `CUnitAttackTargetTask` without
    * deallocating storage.
    */
@@ -185,9 +148,6 @@ namespace moho
     task->~CUnitAttackTargetTask();
   }
 
-  /**
-   * Address: 0x00BCF4A0 (FUN_00BCF4A0, register_CUnitAttackTargetTaskTypeInfo)
-   */
   void register_CUnitAttackTargetTaskTypeInfo()
   {
     (void)AcquireTypeInfo();
@@ -195,8 +155,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUnitAttackTargetTaskTypeInfo_83cf44,
   moho::register_CUnitAttackTargetTaskTypeInfo
 )

@@ -25,7 +25,16 @@ local GameCards = import('/scfa/modules/lua/ui/launcher/gamecards.lua')
 local FeaturedMods = GameCards.FeaturedMods
 
 local kRailWidth = 214
-local kStatusHeight = 28
+-- The launcher's own lines, in units, in a window with room and in a low one (Theme.Low): the bar at the top, the strip
+-- of pages under it, the status bar, and the margins of the page between them. The sides keep clear of a phone's
+-- camera hole, which lies in the middle of a short edge of the glass, some 6 mm deep; the bars have nothing there.
+local kRoomy = { bar = 64, strip = 40, overStrip = 10, underStrip = 14, underBar = 22, sides = 36, overStatus = 18,
+    status = 28 }
+local kLowMetrics = { bar = 44, strip = 36, overStrip = 0, underStrip = 8, underBar = 0, sides = 36, overStatus = 6,
+    status = 22 }
+local function Metrics()
+    return Theme.Low() and kLowMetrics or kRoomy
+end
 -- The pages under Play (the top bar's Play tab and its strip of modes).
 local kPlayPages = { online = true, matchmaking = true, coop = true, training = true, lan = true }
 local kVaultPages = { maps = true, mods = true } -- FAF's vault: Maps and Mods, a strip under the top bar like Play's
@@ -143,6 +152,7 @@ local function EnsureProfile()
     local name = 'Player'
     if Prefs.CreateProfile(name) then
         Prefs.SetToCurrentProfile('scfa_profile_auto', true)
+        import('/scfa/modules/lua/ui/uiscale.lua').Seed()
         SavePreferences()
         LOG('LAUNCHER: made the profile ' .. name .. ' (named after the FAF login once signed in)')
     end
@@ -230,34 +240,40 @@ local VirtualList = Widgets.VirtualList
 
 --- One game as a tile: its map, title, players, average rating, tags and host.
 local function MakeTile(grid, launcher)
+    -- In a low window three lines beside a small map: the title, the figures without their captions, and the map's name
+    -- with the host.
+    local low = Theme.Low()
+    local edge = low and 6 or 10
     local tile = Theme.Panel(grid, C.panel, C.line)
     local frame = Theme.Panel(tile, C.field, C.line)
-    LayoutHelpers.AtLeftTopIn(frame, tile, 10, 10)
-    frame.Bottom:Set(function() return tile.Bottom() - Scale(10) end)
+    LayoutHelpers.AtLeftTopIn(frame, tile, edge, edge)
+    frame.Bottom:Set(function() return tile.Bottom() - Scale(edge) end)
     frame.Width:Set(function() return frame.Bottom() - frame.Top() end)
     MapPicture(frame)
     tile.frame = frame
-    local strip = Theme.Rect(frame, 'c0000000')
-    strip.Left:Set(function() return frame.Left() + 1 end)
-    strip.Right:Set(function() return frame.Right() - 1 end)
-    strip.Bottom:Set(function() return frame.Bottom() - 1 end)
-    strip.Height:Set(Scale(20))
-    strip.Width:Set(function() return strip.Right() - strip.Left() end)
-    strip:DisableHitTest()
-    strip.Depth:Set(function() return frame.Depth() + 3 end)
-    tile.mapName = Theme.Cell(frame, 11, C.text)
-    tile.mapName.Left:Set(function() return frame.Left() + Scale(6) end)
-    tile.mapName.Right:Set(function() return frame.Right() - Scale(4) end)
-    LayoutHelpers.AtVerticalCenterIn(tile.mapName, strip)
-    tile.mapName.Depth:Set(function() return strip.Depth() + 1 end)
+    if not low then
+        local strip = Theme.Rect(frame, 'c0000000')
+        strip.Left:Set(function() return frame.Left() + 1 end)
+        strip.Right:Set(function() return frame.Right() - 1 end)
+        strip.Bottom:Set(function() return frame.Bottom() - 1 end)
+        strip.Height:Set(Scale(20))
+        strip.Width:Set(function() return strip.Right() - strip.Left() end)
+        strip:DisableHitTest()
+        strip.Depth:Set(function() return frame.Depth() + 3 end)
+        tile.mapName = Theme.Cell(frame, 11, C.text)
+        tile.mapName.Left:Set(function() return frame.Left() + Scale(6) end)
+        tile.mapName.Right:Set(function() return frame.Right() - Scale(4) end)
+        LayoutHelpers.AtVerticalCenterIn(tile.mapName, strip)
+        tile.mapName.Depth:Set(function() return strip.Depth() + 1 end)
+    end
     tile.lock = Theme.Icon(frame, 'lock', 14, C.text)
     LayoutHelpers.AtRightTopIn(tile.lock, frame, 6, 6)
     tile.lock.Depth:Set(function() return frame.Depth() + 4 end)
 
-    local left = function() return frame.Right() + Scale(14) end
+    local left = function() return frame.Right() + Scale(low and 10 or 14) end
     -- P2P or server, at the top right: an icon per kind (an icon's colour is fixed) and the word.
     tile.kindText = Theme.Text(tile, '', 10, C.subtle, true)
-    tile.kindText.Right:Set(function() return tile.Right() - Scale(12) end)
+    tile.kindText.Right:Set(function() return tile.Right() - Scale(low and 8 or 12) end)
     LayoutHelpers.AtTopIn(tile.kindText, tile, 13)
     tile.kindIcons = {}
     for _, name in { 'server', 'p2p' } do
@@ -266,24 +282,33 @@ local function MakeTile(grid, launcher)
         LayoutHelpers.AtTopIn(icon, tile, 11)
         tile.kindIcons[name] = icon
     end
-    tile.title = Theme.Cell(tile, 15, C.text, true)
+    tile.title = Theme.Cell(tile, low and 14 or 15, C.text, true)
     tile.title.Left:Set(left)
     tile.title.Right:Set(function() return tile.kindText.Left() - Scale(26) end)
-    LayoutHelpers.AtTopIn(tile.title, tile, 10)
-    tile.players = StatBlock(tile, 'Players')
+    LayoutHelpers.AtTopIn(tile.title, tile, low and 6 or 10)
+    tile.players = StatBlock(tile, low and '' or 'Players')
     tile.players.Left:Set(left)
-    LayoutHelpers.AtTopIn(tile.players, tile, 34)
-    tile.rating = StatBlock(tile, 'Avg. rating')
-    tile.rating.Left:Set(function() return tile.players.Left() + Scale(86) end)
-    LayoutHelpers.AtTopIn(tile.rating, tile, 34)
+    tile.rating = StatBlock(tile, low and '' or 'Avg. rating')
+    tile.rating.Left:Set(function() return tile.players.Left() + Scale(low and 52 or 86) end)
     tile.tags = TagRow(tile, 3)
-    tile.tags.Left:Set(left)
-    tile.tags.Right:Set(function() return tile.Right() - Scale(12) end)
-    LayoutHelpers.AtTopIn(tile.tags, tile, 76)
+    tile.tags.Right:Set(function() return tile.Right() - Scale(low and 6 or 12) end)
+    if low then
+        for _, block in { tile.players, tile.rating } do
+            LayoutHelpers.AtVerticalCenterIn(block, tile)
+            block.Height:Set(block.value.Height)
+        end
+        tile.tags.Left:Set(function() return tile.rating.Left() + Scale(48) end)
+        LayoutHelpers.AtVerticalCenterIn(tile.tags, tile)
+    else
+        LayoutHelpers.AtTopIn(tile.players, tile, 34)
+        LayoutHelpers.AtTopIn(tile.rating, tile, 34)
+        tile.tags.Left:Set(left)
+        LayoutHelpers.AtTopIn(tile.tags, tile, 76)
+    end
     tile.host = Theme.Cell(tile, 12, C.muted)
     tile.host.Left:Set(left)
-    tile.host.Right:Set(function() return tile.Right() - Scale(12) end)
-    tile.host.Bottom:Set(function() return tile.Bottom() - Scale(10) end)
+    tile.host.Right:Set(function() return tile.Right() - Scale(low and 6 or 12) end)
+    tile.host.Bottom:Set(function() return tile.Bottom() - Scale(low and 7 or 10) end)
     tile.brackets = Theme.Brackets(tile, C.accent, false, 10)
 
     tile.Bind = function(self, item, selected, hover)
@@ -295,12 +320,11 @@ local function MakeTile(grid, launcher)
         local status = launcher.lastStatus or {}
         local dim = item.color ~= nil
         frame:SetMap(item.map)
-        Theme.SetText(self.mapName, GameCards.MapName(item.map))
         Theme.SetVisible(self.lock, item.password and true or false)
         Theme.SetText(self.title, item.title)
         Theme.SetColor(self.title, selected and C.accent or (dim and C.muted or C.text))
         local kindWord, kindIcon, kindColor = NetworkKind(item)
-        Theme.SetText(self.kindText, kindWord)
+        Theme.SetText(self.kindText, low and '' or kindWord)
         Theme.SetColor(self.kindText, kindColor)
         for name, icon in self.kindIcons do
             Theme.SetVisible(icon, name == kindIcon)
@@ -310,7 +334,13 @@ local function MakeTile(grid, launcher)
         Theme.SetText(self.rating.value, average and tostring(average) or '-')
         Theme.SetColor(self.rating.value, average and C.gold or C.subtle)
         self.tags:SetTags(GameTags(item, status))
-        Theme.SetText(self.host, (item.source == 'server' and 'Server: ' or 'Host: ') .. (item.host or ''))
+        local mapName = GameCards.MapName(item.map)
+        if low then
+            Theme.SetText(self.host, mapName .. '  -  ' .. (item.host or ''))
+        else
+            Theme.SetText(self.mapName, mapName)
+            Theme.SetText(self.host, (item.source == 'server' and 'Server: ' or 'Host: ') .. (item.host or ''))
+        end
         self:SetColors(selected and C.selected or (hover and C.raised or C.panel),
             selected and C.accent or (hover and C.lineStrong or C.line))
         for _, bracket in self.brackets do
@@ -391,7 +421,8 @@ local function GameGrid(parent, launcher)
     header.Left:Set(grid.Left)
     header.Right:Set(function() return grid.Right() - Scale(10) end)
     header.Top:Set(grid.Top)
-    LayoutHelpers.SetHeight(header, 22)
+    local headHeight = Theme.Touch() and 30 or 22
+    LayoutHelpers.SetHeight(header, headHeight)
     header.Width:Set(function() return header.Right() - header.Left() end)
     local sortPaints = {}
     for _, loopColumn in kListColumns do
@@ -411,16 +442,22 @@ local function GameGrid(parent, launcher)
     end
     -- Where the rows start, under the titles.
     local function HeadRoom()
-        return grid.mode == 'list' and Scale(26) or 0
+        return grid.mode == 'list' and Scale(headHeight + 4) or 0
     end
 
     function grid:Geometry()
         if self.mode == 'list' then
             return 1, Scale(38), Scale(4)
         end
-        local gap = Scale(12)
-        local cols = math.max(1, math.floor((self.Width() + gap) / (Scale(300) + gap)))
-        return cols, Scale(132), gap
+        local low = Theme.Low()
+        local gap = Scale(low and 8 or 12)
+        local cols = math.max(1, math.floor((self.Width() + gap) / (Scale(low and 230 or 300) + gap)))
+        if not low then
+            return cols, Scale(132), gap
+        end
+        -- The rows of a low window take its whole height.
+        local rows = math.max(1, math.floor((self.Height() + gap) / (Scale(70) + gap)))
+        return cols, math.floor((self.Height() + gap) / rows) - gap, gap
     end
 
     function grid:Rebuild()
@@ -596,13 +633,20 @@ local function BuildOnlinePage(launcher, page)
 
     -- The account is in the launcher's top bar.
 
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local low = Theme.Low()
+    local top = page.Top
+    if low then
+        Theme.SetVisible(view.tabs, false) -- the line under the games counts them
+    else
+        local divider = Theme.Rect(page, C.line)
+        divider.Left:Set(page.Left)
+        divider.Right:Set(page.Right)
+        divider.Top:Set(function() return view.tabs.Bottom() end)
+        divider.Height:Set(1)
+        divider.Width:Set(function() return divider.Right() - divider.Left() end)
+        divider:DisableHitTest()
+        top = function() return divider.Bottom() + Scale(16) end
+    end
 
     if not Online() then
         local card = Theme.Panel(page, C.panel, C.line)
@@ -615,32 +659,36 @@ local function BuildOnlinePage(launcher, page)
         return
     end
 
-    -- Signed out or signing in: one card in the middle.
+    -- Signed out or signing in: one card in the middle, as high as a low window lets it.
     local signIn = Theme.Panel(page, C.panel, C.line)
-    LayoutHelpers.SetDimensions(signIn, 560, 420)
-    LayoutHelpers.AtCenterIn(signIn, page, 20)
+    LayoutHelpers.SetDimensions(signIn, 560, low and 286 or 420)
+    LayoutHelpers.AtCenterIn(signIn, page, low and 0 or 20)
     Theme.Brackets(signIn, C.accent, true)
     view.signIn = signIn
-    local signIcon = Theme.Icon(signIn, 'user', 30, C.accent, 1.6)
-    LayoutHelpers.AtHorizontalCenterIn(signIcon, signIn)
-    LayoutHelpers.AtTopIn(signIcon, signIn, 26)
+    local at = low and { head = 16, text = 44, code = 66, url = 108, note = 126, page = 148, server = 192, button = 14 } or
+        { head = 70, text = 106, code = 134, url = 186, note = 208, page = 240, server = 292, button = 26 }
+    if not low then
+        local signIcon = Theme.Icon(signIn, 'user', 30, C.accent, 1.6)
+        LayoutHelpers.AtHorizontalCenterIn(signIcon, signIn)
+        LayoutHelpers.AtTopIn(signIcon, signIn, 26)
+    end
     view.signHead = Theme.Title(signIn, 'Sign in to FAF', 18)
     LayoutHelpers.AtHorizontalCenterIn(view.signHead, signIn)
-    LayoutHelpers.AtTopIn(view.signHead, signIn, 70)
+    LayoutHelpers.AtTopIn(view.signHead, signIn, at.head)
     view.signText = Theme.Text(signIn, '', 13, C.muted)
     LayoutHelpers.AtHorizontalCenterIn(view.signText, signIn)
-    LayoutHelpers.AtTopIn(view.signText, signIn, 106)
+    LayoutHelpers.AtTopIn(view.signText, signIn, at.text)
     view.signCode = Theme.Title(signIn, '', 30, C.accent)
     LayoutHelpers.AtHorizontalCenterIn(view.signCode, signIn)
-    LayoutHelpers.AtTopIn(view.signCode, signIn, 134)
+    LayoutHelpers.AtTopIn(view.signCode, signIn, at.code)
     -- The page's address, cut to the panel (it is long; Copy link takes all of it), and how the hand-off went.
     view.signUrl = Theme.Cell(signIn, 12, C.subtle)
     view.signUrl.Width:Set(function() return signIn.Width() - Scale(60) end)
     LayoutHelpers.AtLeftIn(view.signUrl, signIn, 30)
-    LayoutHelpers.AtTopIn(view.signUrl, signIn, 186)
+    LayoutHelpers.AtTopIn(view.signUrl, signIn, at.url)
     view.pageNote = Theme.Text(signIn, '', 12, C.muted)
     LayoutHelpers.AtHorizontalCenterIn(view.pageNote, signIn)
-    LayoutHelpers.AtTopIn(view.pageNote, signIn, 208)
+    LayoutHelpers.AtTopIn(view.pageNote, signIn, at.note)
     view.signButton = Theme.Button(signIn, 'Sign in with FAF', function()
         local status = FafOnline_Status()
         if status.signIn == 'waiting' or status.signIn == 'working' then
@@ -651,7 +699,7 @@ local function BuildOnlinePage(launcher, page)
         launcher:Refresh()
     end, 'primary', { width = 220, icon = 'external' })
     LayoutHelpers.AtHorizontalCenterIn(view.signButton, signIn)
-    LayoutHelpers.AtBottomIn(view.signButton, signIn, 26)
+    LayoutHelpers.AtBottomIn(view.signButton, signIn, at.button)
     -- Which FAF server: the main one or FAF's test server, each with a sign-in of its own (FafOnline_SetServer). A
     -- button names the account the server keeps a sign-in for: picking it signs in at once.
     view.serverChoices = {}
@@ -667,7 +715,7 @@ local function BuildOnlinePage(launcher, page)
             choice.Left:Set(function()
                 return signIn.Left() + math.floor(signIn.Width() / 2) - Scale(count * 115) + Scale(index * 230)
             end)
-            LayoutHelpers.AtTopIn(choice, signIn, 292)
+            LayoutHelpers.AtTopIn(choice, signIn, at.server)
             choice.server = name
             table.insert(view.serverChoices, choice)
         end
@@ -678,7 +726,7 @@ local function BuildOnlinePage(launcher, page)
         launcher:Refresh()
     end, 'secondary', { width = 210, icon = 'external' })
     view.openPage.Right:Set(function() return signIn.Left() + signIn.Width() / 2 - Scale(6) end)
-    LayoutHelpers.AtTopIn(view.openPage, signIn, 240)
+    LayoutHelpers.AtTopIn(view.openPage, signIn, at.page)
     view.copyLink = Theme.Button(signIn, 'Copy link', function()
         local status = FafOnline_Status()
         if status.url ~= '' and CopyToClipboard(status.url) then
@@ -687,13 +735,13 @@ local function BuildOnlinePage(launcher, page)
         end
     end, 'secondary', { width = 210, icon = 'copy' })
     view.copyLink.Left:Set(function() return signIn.Left() + signIn.Width() / 2 + Scale(6) end)
-    LayoutHelpers.AtTopIn(view.copyLink, signIn, 240)
+    LayoutHelpers.AtTopIn(view.copyLink, signIn, at.page)
 
     -- Signed in: the toolbar, the games, the details.
     local games = Group(page, 'online games')
     games.Left:Set(page.Left)
     games.Right:Set(page.Right)
-    games.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    games.Top:Set(top)
     games.Bottom:Set(page.Bottom)
     view.games = games
 
@@ -702,8 +750,9 @@ local function BuildOnlinePage(launcher, page)
     end, 'primary', { icon = 'plus' })
     LayoutHelpers.AtLeftTopIn(view.hostButton, games, 0, 0)
 
-    view.search = Theme.TextField(games, 260, 'Search games, maps, hosts', 'search', 40)
-    view.search.Left:Set(function() return view.hostButton.Right() + Scale(12) end)
+    view.search = Theme.TextField(games, low and 150 or 260, low and 'Search games' or 'Search games, maps, hosts', 'search',
+        40)
+    view.search.Left:Set(function() return view.hostButton.Right() + Scale(low and 8 or 12) end)
     LayoutHelpers.AtTopIn(view.search, games, 0)
     view.search:OnChange(function()
         view.grid.top = 1
@@ -770,6 +819,24 @@ local function BuildOnlinePage(launcher, page)
         table.insert(view.filterList, box)
         lastFilter = box
     end
+    if low then
+        -- The toolbar stands over the list alone, beside the details: the filters open from one button.
+        for _, box in view.filterList do
+            Theme.SetVisible(box, false)
+        end
+        view.filterButton = Theme.Button(games, 'Filters', function()
+            local items = {}
+            for _, box in view.filterList do
+                table.insert(items, { box.label, box = box, ticked = box.on })
+            end
+            Widgets.Dropdown(view.filterButton, items, function(item)
+                item.box:SetOn(not item.box.on)
+                item.box.onToggle(item.box)
+            end, { width = 190 })
+        end, 'secondary', { width = 110, icon = 'chevronDown', caps = false })
+        view.filterButton.Left:Set(function() return view.search.Right() + Scale(8) end)
+        LayoutHelpers.AtTopIn(view.filterButton, games, 0)
+    end
 
     -- Grid or list.
     view.listButton = Theme.Button(games, '', function()
@@ -786,19 +853,24 @@ local function BuildOnlinePage(launcher, page)
     -- The details panel when there is room for it beside two tiles; else Join goes into the footer.
     local listArea = Group(games)
     listArea.Left:Set(games.Left)
-    listArea.Top:Set(function() return view.sortBy.Bottom() + Scale(16) end)
-    listArea.Bottom:Set(function() return games.Bottom() - Scale(30) end)
-    local wide = function() return LayoutHelpers.InvScaleNumber(games.Width()) >= 940 end
+    listArea.Top:Set(function()
+        if low then
+            return view.hostButton.Bottom() + Scale(8)
+        end
+        return view.sortBy.Bottom() + Scale(16)
+    end)
+    listArea.Bottom:Set(function() return games.Bottom() - Scale(low and 20 or 30) end)
+    local wide = function() return low or LayoutHelpers.InvScaleNumber(games.Width()) >= 940 end
     view.details = DetailsPanel(games, launcher)
     view.details.Right:Set(games.Right)
-    view.details.Top:Set(listArea.Top)
+    view.details.Top:Set(low and games.Top or listArea.Top)
     view.details.Bottom:Set(games.Bottom)
-    view.details.Width:Set(Scale(320))
+    view.details.Width:Set(Scale(low and 270 or 320))
     view.details.Left:Set(function() return view.details.Right() - view.details.Width() end)
     listArea.Right:Set(function()
-        return wide() and view.details.Left() - Scale(16) or games.Right()
+        return wide() and view.details.Left() - Scale(low and 12 or 16) or games.Right()
     end)
-    view.gridButton.Right:Set(games.Right)
+    view.gridButton.Right:Set(low and listArea.Right or games.Right)
     view.listButton.Right:Set(function() return view.gridButton.Left() - Scale(4) end)
     view.sortDirection.Right:Set(function()
         return OneRow() and view.listButton.Left() - Scale(12) or games.Right()
@@ -809,10 +881,12 @@ local function BuildOnlinePage(launcher, page)
     LayoutHelpers.FillParent(view.grid, listArea)
     view.grid.Width:Set(function() return view.grid.Right() - view.grid.Left() end)
     view.grid.Height:Set(function() return view.grid.Bottom() - view.grid.Top() end)
-    -- The teams of the game under the mouse, over the list.
+    -- The teams of the game under the mouse, over the list; a finger is over nothing, the details show them.
     view.hover = HoverCard(games, launcher)
-    view.grid.onHover = function(item, cell)
-        view.hover:Want(item, cell)
+    if not Theme.Touch() then
+        view.grid.onHover = function(item, cell)
+            view.hover:Want(item, cell)
+        end
     end
 
     -- What the list says when it has no games (loading, a failure and why): wrapped and centred, at most 640 wide.
@@ -845,7 +919,7 @@ local function BuildOnlinePage(launcher, page)
     view.footer = Theme.Cell(games, 12, C.subtle)
     view.footer.Left:Set(games.Left)
     view.footer.Right:Set(function() return listArea.Right() - Scale(150) end)
-    view.footer.Bottom:Set(function() return games.Bottom() - Scale(6) end)
+    view.footer.Bottom:Set(function() return games.Bottom() - Scale(low and 1 or 6) end)
     view.footerJoin = Theme.Button(games, 'Join', function()
         if view.footerAction == 'cancel' then
             launcher:CancelServerRequest()
@@ -854,9 +928,17 @@ local function BuildOnlinePage(launcher, page)
         else
             launcher:JoinSelected()
         end
-    end, 'primary', { width = 120, height = 26 })
+    end, 'primary', { width = 120, height = low and 34 or 26 })
     view.footerJoin.Right:Set(listArea.Right)
     view.footerJoin.Bottom:Set(games.Bottom)
+    --- The footer's button, shown or not. In a low window the games make room for it only then.
+    view.ShowFooterJoin = function(self, shown)
+        Theme.SetVisible(self.footerJoin, shown)
+        if low and self.footerJoinShown ~= shown then
+            self.footerJoinShown = shown
+            listArea.Bottom:Set(function() return games.Bottom() - Scale(shown and 42 or 20) end)
+        end
+    end
 end
 
 --- One lobby of FafOnline_ServerGames() as the games list's item, or nil when it isn't listed (ended, failed or
@@ -1106,12 +1188,12 @@ local function RefreshOnline(launcher)
         footer = 'Joining starts the game again on ' .. ModName(selected.featuredMod) .. '\'s files.'
         footerColor = C.accent
     else
-        footer = string.format('Showing %d of %d games. Click a game for details, double-click to join.',
+        footer = string.format(Theme.Clicks('Showing %d of %d games. Click a game for details, double-click to join.'),
             table.getn(items), shownTotal)
     end
     Theme.SetText(view.footer, footer)
     Theme.SetColor(view.footer, footerColor)
-    Theme.SetVisible(view.footerJoin, view.footerAction ~= nil or not wide)
+    view:ShowFooterJoin(view.footerAction ~= nil or not wide)
     view.footerJoin:SetLabel((view.footerAction == 'cancel' and 'Cancel') or (view.footerAction == 'rejoin' and 'Rejoin') or
         'Join')
     if view.footerAction then
@@ -1206,7 +1288,6 @@ function OpenWaitingBox(launcher, summary)
             launcher.waitingBox = false
         end
         cover:Destroy()
-        launcher:SetHomeEscape()
     end
     local hide = Theme.Button(panel, 'Hide', Close, 'secondary', { width = 110 })
     LayoutHelpers.AtRightIn(hide, panel, 26)
@@ -1348,7 +1429,7 @@ function OpenWaitingBox(launcher, summary)
         end
     end
     Update()
-    import('/lua/ui/uimain.lua').SetEscapeHandler(Close)
+    cover.Close = Close
     return cover
 end
 
@@ -1392,17 +1473,31 @@ local function MapFolder(scenarioPath)
     return folder and string.lower(folder) or nil
 end
 
+-- Where the pieces of Create game stand, in units from its panel's corner: `edge` the margin at the sides, the captions
+-- of the fields as {left, top} with each field 16 under its own, `side` the right end of the fields and `maps` the left
+-- one of the maps. In one column, or in a low window in two, with the buttons under them and the maps down the whole
+-- right side.
+local kHostRoomy = { edge = 26, head = 22, note = 52, places = 14, title = { 26, 84 }, second = { 26, 144 },
+    seatsNote = { 204, 168 }, mods = { 26, 204 }, modNote = 92, sees = { 26, 322 }, rating = { 26, 382 }, side = 366,
+    maps = 400, mapTop = 100, field = 340, choice = 166, limit = 100, picture = 124, bottom = 22 }
+local kHostLow = { edge = 22, head = 14, note = 42, places = 10, title = { 22, 64 }, second = { 214, 64 },
+    seatsNote = { 214, 118 }, mods = { 22, 124 }, modNote = 52, sees = { 22, 200 }, rating = { 214, 200 }, side = 398,
+    maps = 428, mapTop = 64, field = 184, choice = 88, limit = 52, picture = 84, bottom = 14 }
+
 local function OpenHostDialog(launcher)
     local status = FafOnline_Status()
     local frameWidth, frameHeight = FrameUnits()
-    local cover = Modal(launcher.root, math.min(820, frameWidth - 24), math.max(452, math.min(580, frameHeight - 24)))
+    local low = Theme.Low()
+    local at = low and kHostLow or kHostRoomy
+    local cover = Modal(launcher.root, math.min(low and 940 or 820, frameWidth - (low and 16 or 24)),
+        low and frameHeight - 16 or math.max(452, math.min(580, frameHeight - 24)))
     local panel = cover.panel
     launcher.hostDialog = cover
 
-    local head = Theme.Title(panel, 'Create game', 20)
-    LayoutHelpers.AtLeftTopIn(head, panel, 26, 22)
+    local head = Theme.Title(panel, 'Create game', low and 18 or 20)
+    LayoutHelpers.AtLeftTopIn(head, panel, at.edge, at.head)
     local note = Theme.Text(panel, 'Hosted on FAF: players on FAF\'s own client see it and can join.', 12, C.muted)
-    LayoutHelpers.AtLeftTopIn(note, panel, 26, 52)
+    LayoutHelpers.AtLeftTopIn(note, panel, at.edge, at.note)
     -- Where it runs: on FAF (the players' games link to each other), or on one of our servers, which runs the game and
     -- sends each player what their army sees. Our servers only when a control service of ours is set up.
     local where = 'faf'
@@ -1429,37 +1524,41 @@ local function OpenHostDialog(launcher)
             choice.value = value
             choice.selected = value == where
             choice:Paint(false)
-            -- Above the description's line (it starts at 52), so a long one never runs under them.
-            LayoutHelpers.AtRightTopIn(choice, panel, 26 + (count - i) * 158, 14)
+            -- Above the description's line, so a long one never runs under them.
+            LayoutHelpers.AtRightTopIn(choice, panel, at.edge + (count - i) * 158, at.places)
             whereChoices[i] = choice
         end
     end
     cover.whereChoices = whereChoices -- for the test walk
 
-    local function Label(text, top)
+    --- Places `control` right and down of the caption that stands at `spot`.
+    local function Place(control, spot, right, down)
+        LayoutHelpers.AtLeftTopIn(control, panel, spot[1] + right, spot[2] + down)
+    end
+    local function Label(text, spot)
         local caption = Theme.Caption(panel, text)
-        LayoutHelpers.AtLeftTopIn(caption, panel, 26, top)
+        Place(caption, spot, 0, 0)
         return caption
     end
 
-    Label('Title', 84)
-    local titleField = Theme.TextField(panel, 340, 'The game\'s name', nil, 60)
+    Label('Title', at.title)
+    local titleField = Theme.TextField(panel, at.field, 'The game\'s name', nil, 60)
     titleField.edit:SetText(Prefs.GetFromCurrentProfile('scfa_host_title') or
         ((status.login ~= '' and status.login or 'My') .. '\'s game'))
     titleField:Refresh()
-    LayoutHelpers.AtLeftTopIn(titleField, panel, 26, 100)
+    Place(titleField, at.title, 0, 16)
 
-    local passwordLabel = Label('Password', 144)
-    local passwordField = Theme.TextField(panel, 340, 'None: anyone can join', 'lock', 40)
-    LayoutHelpers.AtLeftTopIn(passwordField, panel, 26, 160)
+    local passwordLabel = Label('Password', at.second)
+    local passwordField = Theme.TextField(panel, at.field, 'None: anyone can join', 'lock', 40)
+    Place(passwordField, at.second, 0, 16)
 
-    Label('Featured mod', 204)
+    Label('Featured mod', at.mods)
     local modChoices = {}
     local modNoteRefresh = nil -- set once the note exists
     local chosenMod = status.loadedMod ~= '' and status.loadedMod or 'faf'
     for i, mod in FeaturedMods do
         local id = mod.id
-        local choice = Theme.Choice(panel, mod.name, 166, function(self)
+        local choice = Theme.Choice(panel, mod.name, at.choice, function(self)
             chosenMod = id
             for _, other in modChoices do
                 other.selected = other.id == id
@@ -1475,12 +1574,13 @@ local function OpenHostDialog(launcher)
         choice.why = why
         choice.selected = id == chosenMod
         choice:Paint(false)
-        LayoutHelpers.AtLeftTopIn(choice, panel, 26 + math.mod(i - 1, 2) * 174, 220 + math.floor((i - 1) / 2) * 38)
+        local perRow = low and 4 or 2
+        Place(choice, at.mods, math.mod(i - 1, perRow) * (at.choice + 8), 16 + math.floor((i - 1) / perRow) * 38)
         modChoices[i] = choice
     end
     local modNote = Theme.Cell(panel, 11, C.subtle)
-    LayoutHelpers.AtLeftTopIn(modNote, panel, 26, 296)
-    modNote.Right:Set(function() return panel.Left() + Scale(366) end)
+    Place(modNote, at.mods, 0, at.modNote)
+    modNote.Right:Set(function() return panel.Left() + Scale(at.side) end)
     local tip = Theme.Tip(panel, 340)
     -- What the pick means (a restart on another featured mod's files) under the choices; why a greyed one can't be
     -- picked in a tip by it.
@@ -1507,12 +1607,12 @@ local function OpenHostDialog(launcher)
     ModNote()
     cover.modChoices = modChoices -- for the test walk
 
-    local visLabel = Label('Who sees it', 322)
+    local visLabel = Label('Who sees it', at.sees)
     local visibility = 'public'
     local visChoices = {}
     for i, entry in { { 'public', 'Everyone' }, { 'friends', 'Friends only' } } do
         local value = entry[1]
-        local choice = Theme.Choice(panel, entry[2], 166, function(self)
+        local choice = Theme.Choice(panel, entry[2], at.choice, function(self)
             visibility = value
             for _, other in visChoices do
                 other.selected = other.value == value
@@ -1522,13 +1622,13 @@ local function OpenHostDialog(launcher)
         choice.value = value
         choice.selected = value == visibility
         choice:Paint(false)
-        LayoutHelpers.AtLeftTopIn(choice, panel, 26 + (i - 1) * 174, 338)
+        Place(choice, at.sees, (i - 1) * (at.choice + 8), 16)
         visChoices[i] = choice
     end
 
     -- On our server: how many of the map's start spots are players. Our servers host players against players, so 2
     -- or more; the AI (Rush) takes the spots left. Remembered between dialogs (0: every spot a player).
-    local seatsLabel = Label('Players', 144)
+    local seatsLabel = Label('Players', at.second)
     local wantedPlayers = Prefs.GetFromCurrentProfile('scfa_server_players') or 0
     local shownSpots = 0 -- the picked map's start spots (ShowMap, below)
     local function PlayersOn(spots)
@@ -1539,9 +1639,9 @@ local function OpenHostDialog(launcher)
     end
     local playersButton
     local playersNote = Theme.Cell(panel, 11, C.subtle)
-    playersNote.Left:Set(function() return panel.Left() + Scale(204) end)
-    playersNote.Right:Set(function() return panel.Left() + Scale(366) end)
-    LayoutHelpers.AtTopIn(playersNote, panel, 168)
+    playersNote.Left:Set(function() return panel.Left() + Scale(at.seatsNote[1]) end)
+    playersNote.Right:Set(function() return panel.Left() + Scale(at.side) end)
+    LayoutHelpers.AtTopIn(playersNote, panel, at.seatsNote[2])
     local function RefreshPlayers()
         if shownSpots < kMinServerPlayers then
             playersButton:SetLabel('Players')
@@ -1574,18 +1674,18 @@ local function OpenHostDialog(launcher)
             SetPlayers(item.key)
         end, { width = 166 })
     end, 'secondary', { width = 166, icon = 'chevronDown', size = 12 })
-    LayoutHelpers.AtLeftTopIn(playersButton, panel, 26, 160)
+    Place(playersButton, at.second, 0, 16)
     cover.SetPlayers = SetPlayers -- for the test walk
 
-    local ratingLabel = Label('Rating range', 382)
-    local minField = Theme.TextField(panel, 100, 'Any', nil, 5)
-    LayoutHelpers.AtLeftTopIn(minField, panel, 26, 398)
+    local ratingLabel = Label('Rating range', at.rating)
+    local minField = Theme.TextField(panel, at.limit, 'Any', nil, 5)
+    Place(minField, at.rating, 0, 16)
     local dash = Theme.Text(panel, '-', 14, C.subtle)
-    LayoutHelpers.AtLeftTopIn(dash, panel, 134, 405)
-    local maxField = Theme.TextField(panel, 100, 'Any', nil, 5)
-    LayoutHelpers.AtLeftTopIn(maxField, panel, 148, 398)
+    Place(dash, at.rating, at.limit + (low and 4 or 8), 23)
+    local maxField = Theme.TextField(panel, at.limit, 'Any', nil, 5)
+    Place(maxField, at.rating, at.limit + (low and 14 or 22), 16)
     local enforce = Theme.Checkbox(panel, 'Enforce', function() end)
-    LayoutHelpers.AtLeftTopIn(enforce, panel, 262, 398)
+    Place(enforce, at.rating, 2 * at.limit + (low and 22 or 36), 16)
 
     -- What each place takes: FAF's own settings, or the seats on our server (its game runs FAF's files, open to all).
     local fafOnly = { passwordLabel, passwordField, minField, dash, maxField, enforce, visLabel, ratingLabel }
@@ -1594,9 +1694,9 @@ local function OpenHostDialog(launcher)
     end
     local serverOnly = { seatsLabel, playersButton, playersNote }
     -- On the player's own computer: the join code others need (the master server hands out seats only with it).
-    local codeLabel = Label('Join code', 322)
-    local codeField = Theme.TextField(panel, 340, 'None: anyone signed in can join', 'lock', 40)
-    LayoutHelpers.AtLeftTopIn(codeField, panel, 26, 338)
+    local codeLabel = Label('Join code', at.sees)
+    local codeField = Theme.TextField(panel, at.side - at.edge, 'None: anyone signed in can join', 'lock', 40)
+    Place(codeField, at.sees, 0, 16)
     local ownOnly = { codeLabel, codeField }
     ApplyWhere = function()
         local onServer = where == 'server' or where == 'own'
@@ -1635,16 +1735,18 @@ local function OpenHostDialog(launcher)
     ApplyWhere()
 
     -- The map: its picture, a search and the maps on this computer, by name.
-    local right = function() return panel.Right() - Scale(26) end
-    local mapLeft = function() return panel.Left() + Scale(400) end
-    local mapCaption = Theme.Caption(panel, 'Map')
-    mapCaption.Left:Set(mapLeft)
-    LayoutHelpers.AtTopIn(mapCaption, panel, 84)
+    local right = function() return panel.Right() - Scale(at.edge) end
+    local mapLeft = function() return panel.Left() + Scale(at.maps) end
+    if not low then
+        local mapCaption = Theme.Caption(panel, 'Map')
+        mapCaption.Left:Set(mapLeft)
+        LayoutHelpers.AtTopIn(mapCaption, panel, 84)
+    end
     local frame = Theme.Panel(panel, C.field, C.line)
     frame.Left:Set(mapLeft)
-    LayoutHelpers.AtTopIn(frame, panel, 100)
-    frame.Height:Set(Scale(124))
-    frame.Width:Set(Scale(124))
+    LayoutHelpers.AtTopIn(frame, panel, at.mapTop)
+    frame.Height:Set(Scale(at.picture))
+    frame.Width:Set(Scale(at.picture))
     MapPicture(frame)
     local mapTitle = Theme.Cell(panel, 15, C.text, true)
     mapTitle.Left:Set(function() return frame.Right() + Scale(14) end)
@@ -1654,11 +1756,12 @@ local function OpenHostDialog(launcher)
     mapInfo.Left:Set(mapTitle.Left)
     mapInfo.Right:Set(right)
     mapInfo.Top:Set(function() return mapTitle.Bottom() + Scale(4) end)
+    -- Under the picture, or beside it under the map's name.
     local mapSearch = Theme.TextField(panel, 300, 'Search maps', 'search', 40)
-    mapSearch.Left:Set(mapLeft)
+    mapSearch.Left:Set(low and mapTitle.Left or mapLeft)
     mapSearch.Right:Set(right)
     mapSearch.Width:Set(function() return mapSearch.Right() - mapSearch.Left() end)
-    mapSearch.Top:Set(function() return frame.Bottom() + Scale(12) end)
+    mapSearch.Top:Set(function() return frame.Bottom() + (low and -mapSearch.Height() or Scale(12)) end)
     -- Under the search: how many players, how big, in which order (remembered between dialogs).
     local mapPlayers = Prefs.GetFromCurrentProfile('scfa_host_map_players') or 0
     local mapSize = Prefs.GetFromCurrentProfile('scfa_host_map_size') or 0
@@ -1765,7 +1868,7 @@ local function OpenHostDialog(launcher)
     mapList.Left:Set(mapLeft)
     mapList.Right:Set(right)
     mapList.Top:Set(function() return mapSearch.Bottom() + Scale(8 + 34 + 10) end)
-    mapList.Bottom:Set(function() return panel.Bottom() - Scale(76) end)
+    mapList.Bottom:Set(function() return panel.Bottom() - Scale(low and at.bottom or 76) end)
     mapList.selectedKey = last
     FillMaps = function()
         local filter = string.lower(mapSearch.edit:GetText())
@@ -1811,20 +1914,23 @@ local function OpenHostDialog(launcher)
         end
     end
 
-    -- Why Create game didn't go: wrapped onto lines left of the buttons.
+    -- Why Create game didn't go: wrapped onto lines left of the buttons, or over them.
     local errorText = Theme.Paragraph(panel, 12, C.bad)
-    errorText.Left:Set(function() return panel.Left() + Scale(26) end)
-    errorText.Right:Set(function() return panel.Right() - Scale(340) end)
-    errorText.Top:Set(function() return panel.Bottom() - Scale(62) end)
+    errorText.Left:Set(function() return panel.Left() + Scale(at.edge) end)
+    errorText.Right:Set(function() return low and panel.Left() + Scale(at.side) or panel.Right() - Scale(340) end)
+    errorText.Top:Set(function() return panel.Bottom() - Scale(low and 88 or 62) end)
 
     local function Close()
         launcher.hostDialog = false
         cover:Destroy()
-        launcher:SetHomeEscape()
     end
+    cover.Close = Close
     local cancel = Theme.Button(panel, 'Cancel', Close, 'secondary', { width = 120 })
-    LayoutHelpers.AtRightIn(cancel, panel, 26)
-    LayoutHelpers.AtBottomIn(cancel, panel, 22)
+    LayoutHelpers.AtRightIn(cancel, panel, at.edge)
+    if low then
+        cancel.Right:Set(function() return panel.Left() + Scale(at.side) end)
+    end
+    LayoutHelpers.AtBottomIn(cancel, panel, at.bottom)
     local host = Theme.Button(panel, 'Create game', function()
         local map = mapList:Selected()
         if not map then
@@ -1900,7 +2006,7 @@ local function OpenHostDialog(launcher)
         launcher:Refresh()
     end, 'primary', { width = 170 })
     host.Right:Set(function() return cancel.Left() - Scale(12) end)
-    LayoutHelpers.AtBottomIn(host, panel, 22)
+    LayoutHelpers.AtBottomIn(host, panel, at.bottom)
     cover.createButton = host -- for the test walk
     cover.PickMap = function(folder) -- for the test walk
         for _, item in mapList.items do
@@ -1914,7 +2020,6 @@ local function OpenHostDialog(launcher)
         return false
     end
 
-    import('/lua/ui/uimain.lua').SetEscapeHandler(Close)
     return cover
 end
 
@@ -1965,6 +2070,17 @@ function Launcher:SetHomeEscape()
 end
 
 function Launcher:Refresh()
+    if self.low ~= Theme.Low() and not self.resume then
+        -- The window became low, or stopped being it: every page is laid out for the one or the other.
+        self.low = Theme.Low()
+        LOG('LAUNCHER: built again for a ' .. (self.low and 'low' or 'high') .. ' window')
+        ForkThread(function()
+            if current == self then
+                CreateUI(self.buildFafMenu)
+            end
+        end)
+        return
+    end
     -- FAF's sign-in and connection, taken on every page: the front end is built again after a game, on the page it was
     -- on, and the top bar, the status bar and every page read them from here.
     if Online() then
@@ -2793,8 +2909,16 @@ function Launcher:WatchReplay(path, onStatus)
     local wanted = rawget(_G, 'FafGameFiles_ReplayVersion') and FafGameFiles_ReplayVersion(path)
     local loaded = import('/scfa/modules/lua/ui/launcher/updates.lua').FafGameVersion()
     self.ownFilesTried = self.ownFilesTried or {}
-    -- The replay's map first, from FAF's map vault when it isn't on this computer (as FAF's client does).
+    -- The replay's map first, from FAF's map vault when it isn't on this computer (as FAF's client does). While it is
+    -- being downloaded or made, another Watch waits for it instead of starting the replay without it (issue #650).
     self.mapTried = self.mapTried or {}
+    self.mapPending = self.mapPending or {}
+    if self.mapPending[path] then
+        if onStatus then
+            pcall(onStatus, 'Still getting the replay\'s map; it starts once the map is here.')
+        end
+        return true
+    end
     if wanted and (wanted.map or '') ~= '' and (wanted.mapPath or '') ~= '' and not DiskGetFileInfo(wanted.mapPath) and
         not self.mapTried[path] and rawget(_G, 'FafLibrary_Api') and rawget(_G, 'FafLibrary_InstallMap') then
         self.mapTried[path] = true
@@ -2917,6 +3041,57 @@ function Launcher:WatchLiveReplay(uid)
     end
 end
 
+--- A replay's map made by FAF's map generator (neroxis_map_generator_<version>_...): no vault has it, so it is made
+--- again from its name, as FAF's client makes it (FafLibrary_GenerateMap); then Watch goes on.
+function Launcher:GenerateReplayMap(path, folder, onStatus)
+    local function Say(text, bad)
+        if onStatus then
+            pcall(onStatus, text, bad)
+        end
+    end
+    local id, why = FafLibrary_GenerateMap({ name = folder })
+    if not id then
+        return false, 'the map ' .. folder .. ' isn\'t here and can\'t be made: ' .. tostring(why)
+    end
+    LOG('LAUNCHER: the replay ' .. tostring(path) .. ' needs the generated map ' .. folder .. '; making it')
+    Say('Making the generated map ' .. folder .. ' (FAF\'s map generator, up to a few minutes)...')
+    self.mapPending = self.mapPending or {}
+    self.mapPending[path] = true
+    ForkThread(function()
+        local state = FafLibrary_Job(id)
+        while state and state.state == 'working' do
+            -- The job's step: the generator's download, Java's (once, when this computer has none), the making.
+            local downloading = state.step ~= 'making' and state.total and state.total > 0 and
+                state.received < state.total
+            if downloading and state.step == 'java' then
+                Say(string.format('Downloading Java for FAF\'s map generator (once)... %d %%',
+                    math.floor(state.received * 100 / state.total)))
+            elseif downloading then
+                Say(string.format('Downloading FAF\'s map generator... %d %%',
+                    math.floor(state.received * 100 / state.total)))
+            else
+                Say('Making the generated map ' .. folder .. ' (FAF\'s map generator, up to a few minutes)...')
+            end
+            WaitSeconds(0.25)
+            state = FafLibrary_Job(id)
+        end
+        self.mapPending[path] = nil
+        if not state or state.state ~= 'done' then
+            local failure = 'the map ' .. folder .. ' wasn\'t made: ' .. tostring(state and state.message)
+            WARN('LAUNCHER: ' .. failure)
+            Say('Can\'t watch it yet: ' .. failure .. '. Watch again tries it without the map.', true)
+            return
+        end
+        LOG('LAUNCHER: made the generated map ' .. folder .. ' for the replay')
+        Widgets.ForgetScenario(folder)
+        local ok, err = self:WatchReplay(path, onStatus)
+        if not ok then
+            Say('Can\'t watch it: ' .. tostring(err), true)
+        end
+    end)
+    return true
+end
+
 --- A replay's map from FAF's map vault (its version by folder name), installed where the game sees it at once; then
 --- Watch goes on. A map the vault doesn't have: it says so, and Watch again tries the replay without it.
 function Launcher:FetchReplayMap(path, folder, onStatus, resumeLive, active)
@@ -2936,12 +3111,18 @@ function Launcher:FetchReplayMap(path, folder, onStatus, resumeLive, active)
         end
         return state
     end
+    -- Generated maps are never in the vault (issue #650): FAF's map generator makes them again from their name.
+    if string.find(string.lower(folder), '^neroxis_map_generator_') and rawget(_G, 'FafLibrary_GenerateMap') then
+        return self:GenerateReplayMap(path, folder, onStatus)
+    end
     local id, why = FafLibrary_Api('/data/mapVersion', { filter = 'folderName=="' .. folder .. '"', ['page[size]'] = '1' })
     if not id then
         return false, 'the map ' .. folder .. ' isn\'t here, and FAF\'s map vault can\'t be asked: ' .. tostring(why)
     end
     LOG('LAUNCHER: the replay ' .. tostring(path) .. ' needs the map ' .. folder .. '; asking FAF\'s map vault')
     Say('Looking for the map ' .. folder .. ' in FAF\'s map vault...')
+    self.mapPending = self.mapPending or {}
+    self.mapPending[path] = true
     ForkThread(function()
         local state = Wait(id)
         if active and not active() then return end
@@ -2955,6 +3136,7 @@ function Launcher:FetchReplayMap(path, folder, onStatus, resumeLive, active)
                 failure = 'the map ' .. folder .. ' didn\'t download: ' .. tostring(err or (state and state.message))
             end
         end
+        self.mapPending[path] = nil
         if failure then
             WARN('LAUNCHER: ' .. failure)
             Say('Can\'t watch it yet: ' .. failure .. (resumeLive and '.' or '. Watch again tries it without the map.'), true)
@@ -3222,6 +3404,7 @@ function Launcher:WatchBattle(on, unit)
         return
     end
     self.watching = on
+    self.watchingUnit = on and unit or nil -- for a launcher built again while watching (battle.lua RebuildLauncher)
     -- Watched: the battle drawn in full; behind the launcher again: backdrop mode (battle.lua Backdrop).
     import('/scfa/modules/lua/ui/launcher/battle.lua').Backdrop(not on)
     local body, root = self.body, self.root
@@ -3273,9 +3456,15 @@ function Launcher:WatchBattle(on, unit)
         -- don't reach the world either (MAUI_KeyIsDown answers no while a control blocks them).
         Theme.ReleaseTextFields()
         back:AcquireKeyboardFocus(true)
-        local hint = Theme.Text(back, unit and
-            'Click a unit to follow it  -  drag to turn  -  wheel to zoom  -  Esc or Back to come back' or
-            'Watching the battle  -  click or press Esc to come back', 13, C.muted)
+        local how
+        if Theme.Touch() then -- a finger moved sideways is a mouse's drag there, up and down the wheel
+            how = unit and 'Tap a unit to follow it  -  drag sideways to turn, up or down to zoom  -  Back to come back' or
+                'Watching the battle  -  tap to come back'
+        else
+            how = unit and 'Click a unit to follow it  -  drag to turn  -  wheel to zoom  -  Esc or Back to come back' or
+                'Watching the battle  -  click or press Esc to come back'
+        end
+        local hint = Theme.Text(back, how, 13, C.muted)
         LayoutHelpers.AtHorizontalCenterIn(hint, back)
         LayoutHelpers.AtBottomIn(hint, back, 28)
         if unit then
@@ -3397,10 +3586,11 @@ function Launcher:PlaceContent()
     if kNewsPages[self.page or ''] then
         self.lastNewsPage = self.page
     end
+    local metrics = Metrics()
     if shown then
-        content.Top:Set(function() return shown.Bottom() + Scale(14) end)
+        content.Top:Set(function() return shown.Bottom() + Scale(metrics.underStrip) end)
     else
-        content.Top:Set(function() return bar.Bottom() + Scale(22) end)
+        content.Top:Set(function() return bar.Bottom() + Scale(metrics.underBar) end)
     end
 end
 
@@ -3448,11 +3638,11 @@ end
 -- The bar along the top: the game's name, one tab per part of the launcher (always there, in the same places), and
 -- the player's account with Exit at its right. Play's own modes are a strip under it on Play's pages.
 
-local kBarHeight = 64
+local kTabWidth = 38 -- a tab as its icon alone
 
 local function TopTab(launcher, bar, iconName, label, action, pages)
     local item = Group(bar)
-    LayoutHelpers.SetHeight(item, kBarHeight)
+    LayoutHelpers.SetHeight(item, Metrics().bar)
     item.Top:Set(bar.Top)
     local back = Theme.Fill(item, C.clear)
     back.Depth:Set(function() return item.Depth() end)
@@ -3474,7 +3664,7 @@ local function TopTab(launcher, bar, iconName, label, action, pages)
         self.compact = compact and true or false
         LayoutHelpers.AtLeftIn(icon, self, self.compact and 10 or 14)
         if self.compact then
-            self.Width:Set(function() return Scale(10 + 18 + 10) end) -- margins and the icon: placed from either edge
+            self.Width:Set(function() return Scale(kTabWidth) end) -- margins and the icon: placed from either edge
             underline.Right:Set(function() return icon.Right() + Scale(6) end)
         else
             self.Width:Set(function() return self:FullWidth() end)
@@ -3487,8 +3677,11 @@ local function TopTab(launcher, bar, iconName, label, action, pages)
         return text.Width() + Scale(14 + 18 + 8 + 14)
     end
     item.label = label
+    item.Chosen = function(self)
+        return pages and pages[launcher.page or ''] or false
+    end
     item.Paint = function(self, over)
-        local chosen = pages and pages[launcher.page or ''] or false
+        local chosen = self:Chosen()
         back:SetSolidColor(chosen and Theme.WithAlpha(C.accent, 0.08) or (over and C.raised or C.clear))
         Theme.SetVisible(underline, chosen)
         Theme.SetVisible(text, not self.compact)
@@ -3521,11 +3714,12 @@ local function TopTab(launcher, bar, iconName, label, action, pages)
 end
 
 local function BuildTopBar(launcher, body)
+    local low, metrics = Theme.Low(), Metrics()
     local bar = Theme.Rect(body, C.rail)
     bar.Left:Set(body.Left)
     bar.Right:Set(body.Right)
     bar.Top:Set(body.Top)
-    bar.Height:Set(Scale(kBarHeight))
+    bar.Height:Set(Scale(metrics.bar))
     bar.Width:Set(function() return bar.Right() - bar.Left() end)
     bar:DisableHitTest()
     local line = Theme.Rect(body, C.line)
@@ -3536,17 +3730,26 @@ local function BuildTopBar(launcher, body)
     line.Width:Set(function() return line.Right() - line.Left() end)
     line:DisableHitTest()
 
-    -- The game's name: the emblem, "Forged Alliance" in the title font, what this is under it.
-    local brand = Theme.Emblem(bar, 36, C.accent)
-    LayoutHelpers.AtLeftIn(brand, bar, 24)
+    -- The game's name: the emblem, "Forged Alliance" in the title font, what this is under it. In a low window, whose
+    -- tabs are icons, the part of the launcher on screen instead (bar.Update), in the room the longest name takes.
+    local brand = Theme.Emblem(bar, low and 28 or 36, C.accent)
+    LayoutHelpers.AtLeftIn(brand, bar, low and 16 or 24)
     LayoutHelpers.AtVerticalCenterIn(brand, bar)
-    local name = Theme.Title(bar, 'Forged Alliance', 13, C.text)
-    name.Left:Set(function() return brand.Right() + Scale(12) end)
-    name.Top:Set(function() return bar.Top() + Scale(16) end)
-    local version = import('/scfa/modules/lua/ui/launcher/updates.lua').FafGameVersionText()
-    local subtitle = Theme.Text(bar, 'Reconstructed Engine  -  ' .. (version or '?'), 11, C.subtle)
-    subtitle.Left:Set(name.Left)
-    subtitle.Top:Set(function() return name.Bottom() + Scale(4) end)
+    local name = Theme.Title(bar, low and 'Leaderboards' or 'Forged Alliance', low and 14 or 13, C.text)
+    name.Left:Set(function() return brand.Right() + Scale(low and 8 or 12) end)
+    local TabsStart
+    if low then
+        LayoutHelpers.AtVerticalCenterIn(name, bar)
+        local longest = LayoutHelpers.InvScaleNumber(name.Width())
+        TabsStart = function() return name.Left() + Scale(longest + 10) end
+    else
+        name.Top:Set(function() return bar.Top() + Scale(16) end)
+        local version = import('/scfa/modules/lua/ui/launcher/updates.lua').FafGameVersionText()
+        local subtitle = Theme.Text(bar, 'Reconstructed Engine  -  ' .. (version or '?'), 11, C.subtle)
+        subtitle.Left:Set(name.Left)
+        subtitle.Top:Set(function() return name.Bottom() + Scale(4) end)
+        TabsStart = function() return math.max(subtitle.Right(), name.Right()) + Scale(28) end
+    end
 
     local entries = {
         { 'play', 'Play', function() launcher:ShowPage('online') end, kPlayPages },
@@ -3575,6 +3778,13 @@ local function BuildTopBar(launcher, body)
             launcher:ShowPage(last and launcher.pages[last] and last or (launcher.pages.news and 'news' or 'links'))
         end, kNewsPages, true },
         { 'changelog', 'Changelog', function() launcher:ShowPage('changelog') end, { changelog = true }, true },
+        -- The logs for a bug report where the game has no log folder to open (Android's engine has ScfaLogs_Share).
+        rawget(_G, 'ScfaLogs_Share') and { 'upload', 'Share log', function()
+            local ok, why = ScfaLogs_Share()
+            if not ok then
+                WARN('LAUNCHER: the logs weren\'t shared: ' .. tostring(why))
+            end
+        end, {}, true } or false,
         { 'settings', 'Settings', function() launcher:Options() end, { options = true }, true },
     }
     launcher.navItems = {}
@@ -3590,9 +3800,7 @@ local function BuildTopBar(launcher, body)
                 table.insert(launcher.utilityItems, item)
             else
                 local after = before
-                item.Left:Set(function()
-                    return after and after.Right() or math.max(subtitle.Right(), name.Right()) + Scale(28)
-                end)
+                item.Left:Set(function() return after and after.Right() or TabsStart() end)
                 table.insert(launcher.navItems, item)
                 before = item
             end
@@ -3615,9 +3823,8 @@ local function BuildTopBar(launcher, body)
     LayoutHelpers.AtVerticalCenterIn(exit, bar)
     local account = Group(bar)
     LayoutHelpers.SetHeight(account, 44)
-    account.Right:Set(function() return exit.Left() - Scale(14) end)
+    account.Right:Set(function() return exit.Left() - Scale(low and 8 or 14) end)
     LayoutHelpers.AtVerticalCenterIn(account, bar)
-    account.Width:Set(Scale(260))
     local avatar = Theme.Avatar(account, '', 32)
     avatar.Right:Set(account.Right)
     LayoutHelpers.AtVerticalCenterIn(avatar, account)
@@ -3631,7 +3838,17 @@ local function BuildTopBar(launcher, body)
     local note = Theme.Text(account, '', 11, C.muted)
     note.Right:Set(who.Right)
     LayoutHelpers.AtTopIn(note, account, 24)
-    -- The utilities right of the tabs, left of the account's name (which grows with the login).
+    -- Where the account starts: at its name, which grows with the login, or without it (bar.Update) at the chevron.
+    local function AccountLeft(named)
+        return named and math.min(who.Left(), note.Left()) or menuMark.Left()
+    end
+    local function PlaceAccount(named)
+        Theme.SetVisible(who, named)
+        Theme.SetVisible(note, named)
+        account.Width:Set(function() return account.Right() - AccountLeft(named) + Scale(6) end)
+    end
+    PlaceAccount(true)
+    -- The utilities right of the tabs, left of the account.
     local utilities = launcher.utilityItems
     for _, item in utilities do
         if item.label == 'Notifications' and launcher.notify then
@@ -3641,22 +3858,23 @@ local function BuildTopBar(launcher, body)
     for i = table.getn(utilities), 1, -1 do
         local item = utilities[i]
         local after = utilities[i + 1]
-        item.Right:Set(function()
-            return after and after.Left() or (math.min(who.Left(), note.Left()) - Scale(12))
-        end)
+        item.Right:Set(function() return after and after.Left() or account.Left() - Scale(6) end)
         item.Left:Set(function() return item.Right() - item.Width() end)
     end
     -- What downloads, left of the utilities: hidden while nothing does, and then the tabs have its room.
     local downloads = Downloads.Create(launcher, bar)
     downloads.Right:Set(function()
-        return (utilities[1] and utilities[1].Left() or math.min(who.Left(), note.Left())) - Scale(16)
+        return (utilities[1] and utilities[1].Left() or account.Left()) - Scale(low and 8 or 16)
     end)
-    -- As wide as the room right of the tabs as icons (38 units each) allows, up to 236 units; with less than 120 the
-    -- icon and its bar alone (downloads.lua compact), its words in the tip.
-    downloads.Width:Set(function()
+    -- The tabs' end when they are icons.
+    local function IconsEnd()
         local items = launcher.navItems or {}
-        local tabsEnd = items[1] and (items[1].Left() + table.getn(items) * Scale(38) + Scale(16)) or 0
-        local room = downloads.Right() - tabsEnd
+        return items[1] and items[1].Left() + table.getn(items) * Scale(kTabWidth) or 0
+    end
+    -- As wide as the room right of the tabs as icons allows, up to 236 units; with less than 120 the icon and its bar
+    -- alone (downloads.lua compact), its words in the tip.
+    downloads.Width:Set(function()
+        local room = downloads.Right() - IconsEnd() - Scale(16)
         return room >= Scale(120) and math.min(Scale(236), room) or Scale(30)
     end)
     downloads.Left:Set(function() return downloads.Right() - downloads.Width() end)
@@ -3666,7 +3884,7 @@ local function BuildTopBar(launcher, body)
         if not downloads:IsHidden() then
             return downloads.Left() - Scale(8)
         end
-        return utilities[1] and utilities[1].Left() or math.min(who.Left(), note.Left())
+        return utilities[1] and utilities[1].Left() or account.Left()
     end
     Theme.HitArea(account, function(self, event)
         if event.Type == 'ButtonPress' and event.Modifiers.Left then
@@ -3688,10 +3906,26 @@ local function BuildTopBar(launcher, body)
         local server = status and status.server == 'test' and 'FAF test server' or 'FAF'
         Theme.SetText(note, signedIn and (server .. ' ' .. lobby) or 'Sign in on Play')
         Theme.SetColor(note, status and status.lobby == 'failed' and C.bad or C.muted)
+        -- The account's name when the tabs and the utilities, as icons all of them, leave it the room.
+        local icons = table.getn(utilities) * Scale(kTabWidth) + (downloads:IsHidden() and 0 or Scale(30 + 16))
+        local named = IconsEnd() + Scale(16) + icons <= AccountLeft(true) - Scale(12)
+        if named ~= self.named then
+            self.named = named
+            PlaceAccount(named)
+        end
+        if low then
+            for _, list in { launcher.navItems, utilities } do
+                for _, item in list do
+                    if item:Chosen() then
+                        Theme.SetText(name, Theme.Spaced(item.label))
+                    end
+                end
+            end
+        end
         -- Every tab's name when they fit between the game's name and the account (whose width follows the login),
         -- else icons only.
         local items = launcher.navItems or {}
-        if items[1] then
+        if items[1] and not low then
             local need = 0
             for _, item in items do
                 need = need + item:FullWidth()
@@ -3699,7 +3933,7 @@ local function BuildTopBar(launcher, body)
             local room = TabsEnd() - Scale(24) - items[1].Left()
             local compact = need > room
             launcher.topFit = { need = need, room = room, ends = TabsEnd(), first = items[1].Left(),
-                who = math.min(who.Left(), note.Left()) }
+                who = account.Left() }
             if compact ~= launcher.compactTabs then
                 launcher.compactTabs = compact
                 for _, item in items do
@@ -3710,17 +3944,42 @@ local function BuildTopBar(launcher, body)
             end
         end
     end
+    if low then
+        launcher.compactTabs = true
+        for _, item in launcher.navItems do
+            item:SetCompact(true)
+        end
+    end
     launcher.topTip = Theme.Tip(bar, 140)
     bar.Update(bar, nil)
 
+    --- A strip under the bar with the pages of one of its tabs: entries and onPick as Widgets.Tabs'.
+    local function Strip(entries, onPick)
+        local strip = Group(body)
+        strip.Left:Set(function() return body.Left() + Scale(metrics.sides) end)
+        strip.Right:Set(function() return body.Right() - Scale(metrics.sides) end)
+        strip.Top:Set(function() return bar.Bottom() + Scale(metrics.overStrip) end)
+        LayoutHelpers.SetHeight(strip, metrics.strip)
+        strip.Width:Set(function() return strip.Right() - strip.Left() end)
+        strip.tabs = Widgets.Tabs(strip, entries, onPick)
+        strip.tabs.Left:Set(strip.Left)
+        strip.tabs.Top:Set(strip.Top)
+        strip.tabs.Right:Set(strip.Right)
+        if low then
+            local line = Theme.Rect(strip, C.line)
+            line.Left:Set(strip.Left)
+            line.Right:Set(strip.Right)
+            line.Top:Set(strip.Bottom)
+            line.Height:Set(1)
+            line.Width:Set(function() return line.Right() - line.Left() end)
+            line:DisableHitTest()
+        end
+        Theme.SetVisible(strip, false) -- Launcher:PlaceContent shows the one of the page on screen
+        return strip
+    end
+
     -- Play's modes: custom games (FAF's and our servers'), skirmish, campaign, LAN.
-    local strip = Group(body)
-    strip.Left:Set(function() return body.Left() + Scale(36) end)
-    strip.Right:Set(function() return body.Right() - Scale(36) end)
-    strip.Top:Set(function() return bar.Bottom() + Scale(10) end)
-    LayoutHelpers.SetHeight(strip, 40)
-    strip.Width:Set(function() return strip.Right() - strip.Left() end)
-    strip.tabs = Widgets.Tabs(strip, {
+    launcher.playStrip = Strip({
         { 'online', 'Custom games' }, { 'matchmaking', 'Matchmaking' }, { 'coop', 'Co-op' }, { 'training', 'Training' },
         { 'skirmish', 'Skirmish' }, { 'campaign', 'Campaign' }, { 'lan', 'LAN' },
     }, function(key)
@@ -3736,60 +3995,28 @@ local function BuildTopBar(launcher, body)
             launcher:ShowPage('online')
         end
     end)
-    strip.tabs.Left:Set(strip.Left)
-    strip.tabs.Top:Set(strip.Top)
-    strip.tabs.Right:Set(strip.Right)
-    launcher.playStrip = strip
-    bar.strip = strip
 
     -- The vault's parts: maps and mods.
-    local vault = Group(body)
-    vault.Left:Set(strip.Left)
-    vault.Right:Set(strip.Right)
-    vault.Top:Set(strip.Top)
-    LayoutHelpers.SetHeight(vault, 40)
-    vault.Width:Set(function() return vault.Right() - vault.Left() end)
     local vaultEntries = {}
     if rawget(_G, 'FafLibrary_InstallMap') then -- the maps page needs the engine's map installs
         table.insert(vaultEntries, { 'maps', 'Maps' })
     end
     table.insert(vaultEntries, { 'mods', 'Mods' })
-    vault.tabs = Widgets.Tabs(vault, vaultEntries, function(key)
+    launcher.vaultStrip = Strip(vaultEntries, function(key)
         if key == 'maps' then
             launcher:ShowPage('maps')
         else
             launcher:Mods()
         end
     end)
-    vault.tabs.Left:Set(vault.Left)
-    vault.tabs.Top:Set(vault.Top)
-    vault.tabs.Right:Set(vault.Right)
-    Theme.SetVisible(vault, false)
-    launcher.vaultStrip = vault
 
-    -- Rankings: the ladders and FAF's tournaments.
-    local rank = Group(body)
-    rank.Left:Set(strip.Left)
-    rank.Right:Set(strip.Right)
-    rank.Top:Set(strip.Top)
-    LayoutHelpers.SetHeight(rank, 40)
-    rank.Width:Set(function() return rank.Right() - rank.Left() end)
-    rank.tabs = Widgets.Tabs(rank, { { 'leaderboards', 'Leaderboards' }, { 'tournaments', 'Tournaments' } }, function(key)
+    local function ShowPicked(key)
         launcher:ShowPage(key)
-    end)
-    rank.tabs.Left:Set(rank.Left)
-    rank.tabs.Top:Set(rank.Top)
-    rank.tabs.Right:Set(rank.Right)
-    Theme.SetVisible(rank, false)
-    launcher.rankStrip = rank
+    end
+    -- Rankings: the ladders and FAF's tournaments.
+    launcher.rankStrip = Strip({ { 'leaderboards', 'Leaderboards' }, { 'tournaments', 'Tournaments' } }, ShowPicked)
 
-    -- News, FAF's events and its sites. ShowPage drops a tab whose page didn't build (RefreshNewsTabs).
-    local newsStrip = Group(body)
-    newsStrip.Left:Set(strip.Left)
-    newsStrip.Right:Set(strip.Right)
-    newsStrip.Top:Set(strip.Top)
-    LayoutHelpers.SetHeight(newsStrip, 40)
-    newsStrip.Width:Set(function() return newsStrip.Right() - newsStrip.Left() end)
+    -- News, FAF's events and its sites.
     local newsEntries = {}
     if rawget(_G, 'FafLibrary_News') then
         table.insert(newsEntries, { 'news', 'News' })
@@ -3798,34 +4025,14 @@ local function BuildTopBar(launcher, body)
         table.insert(newsEntries, { 'events', 'Events' })
     end
     table.insert(newsEntries, { 'links', 'Links' })
-    newsStrip.tabs = Widgets.Tabs(newsStrip, newsEntries, function(key)
-        launcher:ShowPage(key)
-    end)
-    newsStrip.tabs.Left:Set(newsStrip.Left)
-    newsStrip.tabs.Top:Set(newsStrip.Top)
-    newsStrip.tabs.Right:Set(newsStrip.Right)
-    Theme.SetVisible(newsStrip, false)
-    launcher.newsStrip = newsStrip
+    launcher.newsStrip = Strip(newsEntries, ShowPicked)
 
     -- Chat and contacts (friends, foes, players online).
-    local chatStrip = Group(body)
-    chatStrip.Left:Set(strip.Left)
-    chatStrip.Right:Set(strip.Right)
-    chatStrip.Top:Set(strip.Top)
-    LayoutHelpers.SetHeight(chatStrip, 40)
-    chatStrip.Width:Set(function() return chatStrip.Right() - chatStrip.Left() end)
     local chatEntries = { { 'chat', 'Chat' } }
     if rawget(_G, 'FafOnline_Contacts') then
         table.insert(chatEntries, { 'contacts', 'Contacts' })
     end
-    chatStrip.tabs = Widgets.Tabs(chatStrip, chatEntries, function(key)
-        launcher:ShowPage(key)
-    end)
-    chatStrip.tabs.Left:Set(chatStrip.Left)
-    chatStrip.tabs.Top:Set(chatStrip.Top)
-    chatStrip.tabs.Right:Set(chatStrip.Right)
-    Theme.SetVisible(chatStrip, false)
-    launcher.chatStrip = chatStrip
+    launcher.chatStrip = Strip(chatEntries, ShowPicked)
     return bar
 end
 
@@ -3877,7 +4084,7 @@ local function BuildRail(launcher, body)
     local rail = Theme.Rect(body, C.rail)
     rail.Left:Set(body.Left)
     rail.Top:Set(body.Top)
-    rail.Bottom:Set(function() return body.Bottom() - Scale(kStatusHeight) end)
+    rail.Bottom:Set(function() return body.Bottom() - Scale(Metrics().status) end)
     rail.Width:Set(Scale(kRailWidth))
     rail.Height:Set(function() return rail.Bottom() - rail.Top() end)
     rail:DisableHitTest()
@@ -4045,7 +4252,7 @@ local function BuildStatusBar(launcher, body)
     bar.Left:Set(body.Left)
     bar.Right:Set(body.Right)
     bar.Bottom:Set(body.Bottom)
-    bar.Height:Set(Scale(kStatusHeight))
+    bar.Height:Set(Scale(Metrics().status))
     bar.Width:Set(function() return bar.Right() - bar.Left() end)
     bar:DisableHitTest()
     local line = Theme.Rect(body, C.line)
@@ -4222,8 +4429,9 @@ local function Build(launcher)
         LayoutHelpers.AtCenterIn(movie, root)
         movie:Loop(true)
         movie:Play()
-        movie.Height:Set(root.Height)
-        movie.Width:Set(function() return 1824 * root.Height() / 1024 end)
+        -- The film is 1824 by 1024. It covers the window, also one wider than that, as a phone's is.
+        movie.Width:Set(function() return math.max(1824 * root.Height() / 1024, root.Width()) end)
+        movie.Height:Set(function() return 1024 * movie.Width() / 1824 end)
         movie:DisableHitTest()
         launcher.movie = movie
         -- The game's own space behind the panels, dimmed so the panels read.
@@ -4248,12 +4456,13 @@ local function Build(launcher)
     launcher.status = BuildStatusBar(launcher, body)
 
     -- The pages, the full width under the bar (under Play's strip on Play's pages: Launcher:PlaceContent).
+    local metrics = Metrics()
     local content = Group(body, 'launcher content')
-    content.Left:Set(function() return body.Left() + Scale(36) end)
-    content.Right:Set(function() return body.Right() - Scale(36) end)
-    content.Top:Set(function() return bar.Bottom() + Scale(22) end)
+    content.Left:Set(function() return body.Left() + Scale(metrics.sides) end)
+    content.Right:Set(function() return body.Right() - Scale(metrics.sides) end)
+    content.Top:Set(function() return bar.Bottom() + Scale(metrics.underBar) end)
     launcher.content = content
-    content.Bottom:Set(function() return body.Bottom() - Scale(kStatusHeight + 18) end)
+    content.Bottom:Set(function() return body.Bottom() - Scale(metrics.status + metrics.overStatus) end)
 
     local onlinePage = Group(content, 'launcher online')
     LayoutHelpers.FillParent(onlinePage, content)
@@ -4536,6 +4745,14 @@ local function Build(launcher)
             end
         end
     end
+
+    -- A game the engine gave up because its map didn't load (WldSessionControl.cpp) ends here: say why.
+    local failedMap = GetFrontEndData('scfa_failed_map')
+    if failedMap then
+        SetFrontEndData('scfa_failed_map', false)
+        launcher.notify:Add('map', 'Map not loaded',
+            string.gsub(failedMap, '^/maps/([^/]+)/.*$', '%1') .. ': files missing or damaged')
+    end
 end
 
 --- Reuse the launcher's pages, navigation and refresh loop without starting another front end.
@@ -4566,6 +4783,7 @@ function OpenHostedMenu(root, back, switch)
     menu:ShowPage('online')
     return menu
 end
+local battleLanguageTested = false -- /battlelanguagetest ran in this Lua state
 
 --- Builds the launcher. `buildFafMenu` builds FAF's own main menu (the hook passes it); the launcher no longer opens
 --- it, and main.lua falls back to it only when the launcher fails to load.
@@ -4588,8 +4806,9 @@ function CreateUI(buildFafMenu)
     import('/lua/ui/game/gamemain.lua').supressExitDialog = false
     -- No profile yet: one made at once (FAF's main menu asked for a name first), named after the FAF login later.
     EnsureProfile()
+    import('/scfa/modules/lua/ui/windowedmenu.lua').ApplyIfInMenu()
     Cleanup()
-    local launcher = setmetatable({ buildFafMenu = buildFafMenu, page = 'online' }, Launcher)
+    local launcher = setmetatable({ buildFafMenu = buildFafMenu, page = 'online', low = Theme.Low() }, Launcher)
     current = launcher
     -- Built again for the battle (over its load, then over the game): what was on screen comes back as it was, with
     -- no page or rows coming in.
@@ -4684,6 +4903,39 @@ function CreateUI(buildFafMenu)
     if launcher.battle then
         -- Esc over the battle: the launcher's Exit, not the game's menu.
         import('/lua/ui/uimain.lua').SetEscapeHandler(function() launcher:Exit() end)
+        -- /battlelanguagetest <language>: Options > Interface's Language over the battle (issue #729), picked and
+        -- applied, then the first one back; the launcher is built again in it (once per Lua state, so not again by the
+        -- rebuilt launcher). Each step logs __language, a title as the strings give it now and the restart mark.
+        local battleLanguage = GetCommandLineArg('/battlelanguagetest', 1)
+        if battleLanguage and battleLanguage[1] and not battleLanguageTested then
+            battleLanguageTested = true
+            ForkThread(function()
+                WaitSeconds(3)
+                local logic = import('/lua/options/optionsLogic.lua')
+                local item = logic.FindOptionItem('selectedlanguage')
+                local first = rawget(_G, '__language')
+                local function State(what)
+                    LOG('BATTLE TEST: language ' .. what .. ': __language ' .. tostring(rawget(_G, '__language')) ..
+                        ', title "' .. LOC('<LOC OPTIONS_0006>Language') .. '", restart ' ..
+                        tostring(item and item.restart) .. ', in battle ' .. tostring(Battle.InBattle()))
+                end
+                State('before')
+                for _, code in { battleLanguage[1], first } do
+                    Current():ShowPage('options')
+                    WaitSeconds(1)
+                    local options = Current() and Current().optionsView
+                    if not (item and options) then
+                        LOG('BATTLE TEST: language: no Options page')
+                        break
+                    end
+                    options:Set(item, code)
+                    options:Apply()
+                    WaitSeconds(4)
+                    State('applied ' .. code .. ', page ' .. tostring(Current() and Current().page))
+                end
+                LOG('BATTLE TEST: language done')
+            end)
+        end
         -- /menubattletest: the battle runs a while under the launcher, then Skirmish ends it and opens the lobby.
         if GetCommandLineArg('/menubattletest', 0) then
             ForkThread(function()
@@ -5313,6 +5565,151 @@ function TestWalk()
                 Step('preset: reverted, pending ' .. Pending())
             end
             Step('preset: done')
+            return
+        end
+        -- /launcherlanguagetest <language>: Options > Interface's Language on the real page (issue #729): the language
+        -- picked and applied, then the first one back, each without a restart asked. The front end is built again in
+        -- the new language and its launcher opens on Options, so the page is taken again after each. Each step logs
+        -- __language, a title as the strings give it now, the restart mark and the saved choice.
+        local languageTest = GetCommandLineArg('/launcherlanguagetest', 1)
+        if languageTest and languageTest[1] and current and current.optionsView then
+            current:ShowPage('options')
+            Wait(2)
+            local logic = import('/lua/options/optionsLogic.lua')
+            local item = logic.FindOptionItem('selectedlanguage')
+            local first = rawget(_G, '__language')
+            local function State(what)
+                Step('language: ' .. what .. ' at ' .. string.format('%.1f', GetSystemTimeSeconds()) .. ' s: __language '
+                    .. tostring(rawget(_G, '__language')) .. ', title "'
+                    .. LOC('<LOC OPTIONS_0006>Language') .. '", restart ' .. tostring(item and item.restart)
+                    .. ', saved ' .. tostring(GetPreference('options_overrides.language')))
+                local help = import('/scfa/modules/lua/ui/launcher/optionhelp.lua')
+                for _, key in { 'selectedlanguage', 'graphics_api', 'graphics_adapter', 'secondary_adapter' } do
+                    Step('language: ' .. what .. ': help ' .. key .. ': ' .. tostring(help.Translated(key) or help.Help(key)))
+                end
+            end
+            State('before')
+            if item then
+                for _, code in { languageTest[1], first } do
+                    local launcher = Current()
+                    local options = launcher and launcher.optionsView
+                    if not options then
+                        Step('language: no Options page after the rebuild')
+                        break
+                    end
+                    options:Set(item, code)
+                    options:Apply()
+                    Wait(3)
+                    State('applied ' .. code .. ', page ' .. tostring(Current() and Current().page))
+                    -- A voice through the voice engines the switch made again (the lobby's cue).
+                    local played, why = pcall(PlayVoice, Sound({ Bank = 'XGG', Cue = 'XGG_Computer__04716' }), false)
+                    Step('language: voice after ' .. code .. ': ' .. (played and 'played' or tostring(why)))
+                    Wait(2)
+                end
+                -- A choice saved during a match (its options ask for a restart there and call no set), then the menus
+                -- built again as after the match: they take it up. Then the first one back the same way.
+                local Prefs = import('/lua/user/prefs.lua')
+                for _, code in { languageTest[1], first } do
+                    local saved = Prefs.GetFromCurrentProfile('options') or {}
+                    saved.selectedlanguage = code
+                    Prefs.SetToCurrentProfile('options', saved)
+                    EngineStartFrontEndUI()
+                    Wait(3)
+                    State('saved in a match ' .. code .. ', menus built')
+                end
+            end
+            Step('language: done')
+            return
+        end
+        -- /launcherrestarttest <api>: Options > Video's Graphics API set to <api> and applied, and the restart dialog's
+        -- first button pressed: the game starts again by itself (issue #729). The new start, which has the same
+        -- switches, finds the option already set, logs the renderer it runs and quits.
+        local restartTest = GetCommandLineArg('/launcherrestarttest', 1)
+        if restartTest and restartTest[1] and current and current.optionsView then
+            local logic = import('/lua/options/optionsLogic.lua')
+            local item = logic.FindOptionItem('graphics_api')
+            local now = logic.GetCurrent().graphics_api
+            if now == restartTest[1] then
+                Step('restart: started again with graphics_api ' .. tostring(now) .. ', renderer '
+                    .. tostring(rawget(_G, 'GetRenderFeatures') and GetRenderFeatures().api))
+                ExitApplication()
+                return
+            end
+            current:ShowPage('options')
+            Wait(2)
+            local dialogs = {}
+            local baseQuickDialog = UIUtil.QuickDialog
+            UIUtil.QuickDialog = function(parent, text, label1, button1, ...)
+                table.insert(dialogs, { text = text, label = label1, button = button1 })
+                return baseQuickDialog(parent, text, label1, button1, unpack(arg))
+            end
+            current.optionsView:Set(item, restartTest[1])
+            current.optionsView:Apply()
+            Wait(1)
+            UIUtil.QuickDialog = baseQuickDialog
+            local dialog = dialogs[1]
+            Step('restart: dialog ' .. tostring(dialog and dialog.text) .. ' [' .. tostring(dialog and dialog.label) .. ']')
+            if dialog and dialog.button then
+                dialog.button()
+                Step('restart: pressed')
+            end
+            return
+        end
+        -- /launcherphonesharetest <seconds>: Options > Share to phone (phonepage.lua) on the real page: sharing started
+        -- with its button, its state and QR code logged, then every 10 s while it shares for <seconds> (a phone may
+        -- take the files meanwhile, docs/PHONE_SHARE.md), stopped with its button. Then the game quits.
+        local phoneShareTest = GetCommandLineArg('/launcherphonesharetest', 1)
+        if phoneShareTest and phoneShareTest[1] and current and current.optionsView then
+            -- FAF's lobby sign-in rebuilds the launcher's pages: the page is taken once it is in.
+            for i = 1, 90 do
+                local status = rawget(_G, 'FafOnline_Status') and FafOnline_Status()
+                if status and status.lobby == 'signedin' then
+                    break
+                end
+                Wait(1)
+            end
+            Wait(3)
+            current:ShowPage('options')
+            Wait(2)
+            local options = current.optionsView
+            local phone = options.phoneView
+            if not phone then
+                Step('phone share: this build has no Share to phone tab')
+                ExitApplication()
+                return
+            end
+            -- The launcher made anew over the menu battle destroys this page: the walk then starts again in the new Lua
+            -- state, and a share already started (it lives in the engine) goes on without a second start.
+            options.tab = 'phone'
+            if not pcall(function() options:Refresh() end) then
+                return
+            end
+            if not ScfaPhoneShare_State().running then
+                phone:Toggle()
+            end
+            Wait(2)
+            local function Log()
+                local state = ScfaPhoneShare_State()
+                Step(string.format('phone share: running %s, port %s, %s files, %.0f bytes, announcing %s, ' ..
+                    'addresses [%s], phone %s, sent %.0f bytes, %s files whole%s', tostring(state.running),
+                    tostring(state.port), tostring(state.files), state.total, tostring(state.announcing),
+                    table.concat(state.addresses, ' '), state.phone ~= '' and state.phone or 'none', state.sent,
+                    tostring(state.filesSent), phone.problem and ('; problem: ' .. phone.problem) or ''))
+            end
+            Log()
+            Step('phone share: QR code of ' .. tostring(phone.qrText) .. ' in ' .. table.getn(phone.modules) .. ' runs')
+            local seconds = tonumber(phoneShareTest[1]) or 0
+            while seconds > 0 and ScfaPhoneShare_State().running do
+                Wait(math.min(10, seconds))
+                seconds = seconds - 10
+                Log()
+            end
+            if ScfaPhoneShare_State().running then
+                phone:Update()
+                phone:Toggle()
+            end
+            Step('phone share: stopped, running ' .. tostring(ScfaPhoneShare_State().running))
+            ExitApplication()
             return
         end
         -- /launcherservercardtest: the first listed lobby of our control services (FafOnline_ServerGames(), waited for
@@ -6104,6 +6501,56 @@ function TestWalk()
                     '), ' .. table.getn(coop.chosen and coop.results[coop.chosen.id] or {}) .. ' completions' ..
                     (coop.failure and (', failure ' .. coop.failure) or ''))
                 Wait(2)
+                -- Hosting a mission whose map isn't here: the map comes first, then the host; a map with no download
+                -- says why. Only the stand-in API's missions, and the host is recorded here, not sent.
+                local hostNow, hosted = coop.HostNow, {}
+                coop.HostNow = function(self, mission)
+                    table.insert(hosted, mission.folder)
+                end
+                local function HostAndWait(mission)
+                    local seen, said = {}, {}
+                    coop:Choose(mission)
+                    coop:Host()
+                    for i = 1, 40 do
+                        local text = tostring(coop.statusText)
+                        if not seen[text] then
+                            seen[text] = true
+                            table.insert(said, text)
+                        end
+                        if not coop.mapFetch then
+                            break
+                        end
+                        Wait(0.25)
+                    end
+                    return table.concat(said, ' / ')
+                end
+                local fetched = {}
+                for _, mission in coop.missions or {} do
+                    if string.find(mission.folder, '^standin_coop_') then
+                        local had = Widgets.LocalScenario(mission.folder) and true or false
+                        local before = table.getn(hosted)
+                        local said = HostAndWait(mission)
+                        local here = Widgets.LocalScenario(mission.folder) and true or false
+                        Step('co-op: host ' .. mission.name .. ' (' .. mission.folder .. '): map here before ' ..
+                            tostring(had) .. ', after ' .. tostring(here) .. ', hosted ' ..
+                            tostring(table.getn(hosted) > before) .. ', said: ' .. said)
+                        if here and not had then
+                            table.insert(fetched, mission)
+                        end
+                    end
+                end
+                for _, mission in fetched do
+                    local before = table.getn(hosted)
+                    coop:Choose(mission)
+                    coop:Host()
+                    Step('co-op: host ' .. mission.name .. ' again: downloading ' .. tostring(coop.mapFetch ~= nil) ..
+                        ', hosted at once ' .. tostring(table.getn(hosted) > before))
+                    if rawget(_G, 'FafLibrary_RemoveMap') then
+                        FafLibrary_RemoveMap(mission.folder)
+                        Widgets.ForgetScenario(mission.folder)
+                    end
+                end
+                coop.HostNow = hostNow
                 -- The open games: in the order the titles say, the card under the mouse, one chosen, its mission again.
                 local function Order()
                     local titles = {}

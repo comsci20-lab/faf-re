@@ -17,9 +17,9 @@
 
 #include <mutex>
 #include <memory>
-#include "gpg/core/containers/String.h"
-#include "gpg/core/time/Timer.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "legacy/containers/Vector.h"
 #include "moho/math/Vector3f.h"
 
@@ -83,15 +83,11 @@ namespace moho
 
     [[nodiscard]] std::int64_t QueryCurrentCycles()
     {
-      const gpg::time::Timer& timer = gpg::time::GetSystemTimer();
+      const scfa::time::Timer& timer = scfa::time::GetSystemTimer();
       return timer.ElapsedCycles();
     }
 
     /**
-     * Address: 0x004E6D00 (FUN_004E6D00)
-     * Address: 0x00BF11A0 (FUN_00BF11A0, atexit destructor of InitializeTimeBarState's static state)
-     *
-     * What it does:
      * Constructs the process-wide time-bar state once and publishes it through
      * `gTimeBarState`.
      */
@@ -141,22 +137,12 @@ namespace moho
     }
 
     /**
-     * Address: 0x004E7130 (FUN_004E7130, boost::thread_specific_ptr<
-     * Moho::STimeBarThreadInfo>::ctor)
-     *
-     * What it does:
-     * The binary constructs a `boost::thread_specific_ptr<STimeBarThreadInfo>`
-     * whose cleanup callback is bound through the `tss_adapter<STimeBarThreadInfo>`
-     * boost::function1 manage/clear chain documented in moho/app/WinApp.cpp
-     * (FUN_004E7B40/FUN_004E7BA0/FUN_004E7C50/FUN_004E7D30/FUN_004E7DF0/
-     * FUN_004E8010/FUN_004E80B0). This `thread_local TimeBarThreadSlot`
-     * declaration is the source-level equivalent -- both mechanisms bind a
-     * per-thread `STimeBarThreadInfo*` slot to an automatic teardown callback
-     * (`ReleaseThreadInfo`), just via VC8-era boost TLS emulation on the
-     * binary side versus C++11 `thread_local` storage here. The whole
-     * boost::detail::tss/tss_adapter machinery this ctor would otherwise
-     * require is intentionally not replicated; `thread_local` reproduces the
-     * same per-thread lifetime/cleanup behavior directly.
+     * This `thread_local TimeBarThreadSlot` declaration is the source-level
+     * equivalent -- both mechanisms bind a per-thread `STimeBarThreadInfo*` slot to
+     * an automatic teardown callback (`ReleaseThreadInfo`). The whole
+     * boost::detail::tss/tss_adapter machinery this ctor would otherwise require is
+     * intentionally not replicated; `thread_local` reproduces the same per-thread
+     * lifetime/cleanup behavior directly.
      */
     struct TimeBarThreadSlot
     {
@@ -202,9 +188,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004E70A0 (FUN_004E70A0)
-     *
-     * What it does:
      * Writes one event record into the current history write slot and advances
      * the ring write index modulo history capacity.
      */
@@ -222,9 +205,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004E6A20 (FUN_004E6A20)
-     *
-     * What it does:
      * Pushes one event record into the fixed-size history ring while holding
      * the time-bar mutex and advancing oldest/newest indices on wrap.
      */
@@ -258,12 +238,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E6DF0 (FUN_004E6DF0)
-   * Mangled: ??0CTimeBarSection@Moho@@QAE@PBD@Z
-   *
-   * char const *
-   *
-   * What it does:
    * Opens a scoped time-bar section on the current thread and snapshots the parent segment.
    */
   CTimeBarSection::CTimeBarSection(
@@ -291,12 +265,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E6E90 (FUN_004E6E90)
-   * Mangled: ??1CTimeBarSection@Moho@@QAE@XZ
-   *
    * void
    *
-   * What it does:
    * Closes the current scope, records its elapsed cycle range, and restores the parent section.
    */
   CTimeBarSection::~CTimeBarSection()
@@ -322,11 +292,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E6FD0 (FUN_004E6FD0)
-   *
    * int
    *
-   * What it does:
    * Updates the current thread's time-bar color tag used for subsequent samples.
    */
   void TIME_SetTimeBarColor(
@@ -339,12 +306,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E6FA0 (FUN_004E6FA0)
-   * Address: 0x004E6AE0 (FUN_004E6AE0)
-   *
-   * fa::vector<moho::STimeBarEventRecord> &,float
-   *
-   * What it does:
    * Captures active sections plus recent history events into `outEvents`, newest-first.
    */
   void TIME_CollectTimeBarEvents(
@@ -383,7 +344,7 @@ namespace moho
       const STimeBarEventRecord& record = state.mHistory[historyIndex];
       if (maxAgeSeconds >= 0.0f) {
         const std::int64_t startCycles = CombineCycles(record.mStartCycleLo, record.mStartCycleHi);
-        const float ageSeconds = gpg::time::CyclesToSeconds(nowCycles - startCycles);
+        const float ageSeconds = scfa::time::CyclesToSeconds(nowCycles - startCycles);
         if (ageSeconds > maxAgeSeconds) {
           break;
         }

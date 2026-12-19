@@ -18,11 +18,11 @@
 #include "remote/wire/EntityFrame.h"
 #include "remote/wire/OrdinalTable.h"
 
-// Engine addition, server mode (plan WP11): the wire between a sim and a client, in one process.
-// Each sync packet goes through the server side of the entities lane (frame builder, optional
-// dead reckoning, encoder against the last frame sent) and the client side (decoder,
-// `CSyncRebuilder`), which rewrites the packet's entity lanes from the frames. The GUI client's
-// `/loopback` (`CRemoteSimDriver`) and headless's `--loopback` both run it.
+// Added in our engine implementation, server mode (plan WP11): the wire between a sim and a
+// client, in one process. Each sync packet goes through the server side of the entities lane
+// (frame builder, optional dead reckoning, encoder against the last frame sent) and the client
+// side (decoder, `CSyncRebuilder`), which rewrites the packet's entity lanes from the frames.
+// The GUI client's `/loopback` (`CRemoteSimDriver`) and headless's `--loopback` both run it.
 
 namespace moho
 {
@@ -64,10 +64,8 @@ namespace scfa::remote::client
     void Pass(moho::SSyncData& packet);
 
     /**
-     * The roster (WP11.4): the stand-in's clients as the server reads them, sent through the
-     * wire whenever they change (a ping or quiet time at most once a second) into `facade`,
-     * which then answers the roster questions; chat for a client is relayed to the stand-in's.
-     * Once per beat, after `Pass`.
+     * The roster (WP11.4): the stand-in's clients as the server reads them, sent through the wire whenever they change
+     * (a ping or quiet time at most once a second) into `facade`, which then answers the roster questions.
      */
     void PassRoster(moho::IClientManager& standIn, CRemoteClientManager& facade);
 

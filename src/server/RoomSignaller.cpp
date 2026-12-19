@@ -6,7 +6,7 @@
 #include <cctype>
 #include <utility>
 
-// Engine addition, dedicated server: see RoomSignaller.h.
+// Added in our engine implementation, dedicated server: see RoomSignaller.h.
 
 namespace scfa::server
 {

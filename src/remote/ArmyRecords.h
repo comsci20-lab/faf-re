@@ -4,9 +4,9 @@
 
 #include "remote/wire/ArmyLane.h"
 
-// Engine addition, server mode (plan WP5.13): an army's variable data as the army lane carries it
-// (remote/wire/ArmyLane.h) and back. The path preview's cells and footprint pointer are not
-// carried; `FromWire` leaves them empty.
+// Added in our engine implementation, server mode (plan WP5.13): an army's variable data as the
+// army lane carries it (remote/wire/ArmyLane.h) and back. The path preview's cells and footprint
+// pointer are not carried; `FromWire` leaves them empty.
 
 namespace moho
 {

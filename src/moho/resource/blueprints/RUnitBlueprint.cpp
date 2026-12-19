@@ -21,26 +21,26 @@
 #include "moho/resource/RResId.h"
 #include "moho/sim/CRandomStream.h"
 #include "moho/sim/RRuleGameRules.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
 
 namespace moho
 {
-  gpg::RType* RUnitBlueprint::sPointerType = nullptr;
-  // 0x010C6E0C -- this class's own reflection-descriptor cache, distinct from
-  // REntityBlueprint's at 0x010C6DE8. See the declaration for what sharing one
-  // slot between the two did.
-  gpg::RType* RUnitBlueprint::sType = nullptr;
+  scfa::RType* RUnitBlueprint::sPointerType = nullptr;
+  // - this class's own reflection-descriptor cache, distinct from
+  //   REntityBlueprint's. See the declaration for what sharing one slot
+  //   between the two did.
+  scfa::RType* RUnitBlueprint::sType = nullptr;
 
   namespace
   {
     constexpr std::uint8_t kGroundOccupancyMask = 0x0F;
     constexpr float kBlueprintExtentMultiplier = 3.0f;
-    // The per-motion-type flag table (0x010A63C4) sits in .bss and nothing
-    // writes it, so every motion type derives FPFLAG_None.
+    // The per-motion-type flag table sits in .bss and nothing writes it, so
+    // every motion type derives FPFLAG_None.
     constexpr std::int8_t kDefaultFootprintFlags = 0;
 
     constexpr EOccupancyCaps OccupancyMask(
@@ -108,17 +108,13 @@ namespace moho
     )
     {
       std::string normalized{filename};
-      gpg::STR_NormalizeFilenameLowerSlash(normalized);
+      scfa::STR_NormalizeFilenameLowerSlash(normalized);
       destination.assign_owned(normalized);
     }
 
   } // namespace
 
   /**
-   * Address: 0x0051EE10 (FUN_0051EE10)
-   * Mangled: ??0RUnitBlueprintGeneral@Moho@@QAE@XZ
-   *
-   * What it does:
    * Initializes capability bitmasks, upgrade-id defaults, and command-priority
    * lanes for general unit-blueprint metadata.
    */
@@ -129,35 +125,24 @@ namespace moho
     , CapCost(1.0f)
     , SelectionPriority(1)
   {
-    gpg::STR_InitFilename(&UpgradesTo.name, "");
-    gpg::STR_InitFilename(&UpgradesFrom.name, "none");
-    gpg::STR_InitFilename(&UpgradesFromBase.name, "none");
-    gpg::STR_InitFilename(&SeedUnit.name, "");
+    scfa::STR_InitFilename(&UpgradesTo.name, "");
+    scfa::STR_InitFilename(&UpgradesFrom.name, "none");
+    scfa::STR_InitFilename(&UpgradesFromBase.name, "none");
+    scfa::STR_InitFilename(&SeedUnit.name, "");
   }
 
   /**
-   * Address: 0x0051E6F0 (FUN_0051E6F0, Moho::RUnitBlueprintGeneral::~RUnitBlueprintGeneral)
-   * Mangled: ??1RUnitBlueprintGeneral@Moho@@QAE@XZ
-   *
-   * What it does:
    * Tears down all general-lane string-id members (`UpgradesTo`,
    * `UpgradesFrom`, `UpgradesFromBase`, `SeedUnit`).
    */
   RUnitBlueprintGeneral::~RUnitBlueprintGeneral() = default;
 
   /**
-   * Address: 0x0051E770 (FUN_0051E770, Moho::RUnitBlueprintDisplay::~RUnitBlueprintDisplay)
-   * Mangled: ??1RUnitBlueprintDisplay@Moho@@QAE@XZ
-   *
-   * What it does:
    * Tears down display-lane string and string-id members.
    */
   RUnitBlueprintDisplay::~RUnitBlueprintDisplay() = default;
 
   /**
-   * Address: 0x0051EF00 (FUN_0051EF00, Moho::RUnitBlueprintAir::RUnitBlueprintAir)
-   *
-   * What it does:
    * Seeds air blueprint defaults for turn/bank control, circling behavior,
    * and combat-state randomization lanes.
    */
@@ -165,7 +150,6 @@ namespace moho
     : CanFly(0)
     , Winged(0)
     , FlyInWater(0)
-    , pad_0003_0004{0}
     , AutoLandTime(0.0f)
     , MaxAirspeed(0.0f)
     , MinAirspeed(0.0f)
@@ -177,12 +161,10 @@ namespace moho
     , LiftFactor(5.0f)
     , BankFactor(0.5f)
     , BankForward(0)
-    , pad_002D_0030{0, 0, 0}
     , EngageDistance(0.0f)
     , BreakOffTrigger(0.0f)
     , BreakOffDistance(0.0f)
     , BreakOffIfNearNewTarget(0)
-    , pad_003D_0040{0, 0, 0}
     , KMove(1.0f)
     , KMoveDamping(1.0f)
     , KLift(1.0f)
@@ -199,7 +181,6 @@ namespace moho
     , CirclingFlightChangeFrequency(2.0f)
     , CirclingDirChange(1)
     , HoverOverAttack(0)
-    , pad_007A_007C{0, 0}
     , RandomBreakOffDistanceMult(1.5f)
     , RandomMinChangeCombatStateTime(3.0f)
     , RandomMaxChangeCombatStateTime(6.0f)
@@ -208,15 +189,11 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0051F090 (FUN_0051F090, Moho::RUnitBlueprintPhysics::RUnitBlueprintPhysics)
-   *
-   * What it does:
    * Seeds movement/skirt defaults, clears runtime footprint pointers, and
    * starts occupancy/raised-platform vectors empty.
    */
   RUnitBlueprintPhysics::RUnitBlueprintPhysics()
     : FlattenSkirt(0)
-    , pad_0001_0004{0, 0, 0}
     , SkirtOffsetX(0.0f)
     , SkirtOffsetZ(0.0f)
     , SkirtSizeX(0.0f)
@@ -227,7 +204,6 @@ namespace moho
     , StandUpright(0)
     , SinkLower(0)
     , RotateBodyWhileMoving(0)
-    , pad_0023_0024{0}
     , DiveSurfaceSpeed(1.0f)
     , MaxSpeed(0.0f)
     , MaxSpeedReverse(-1.0f)
@@ -243,7 +219,6 @@ namespace moho
     , TurnRate(0.0f)
     , TurnFacingRate(0.0f)
     , RotateOnSpot(0)
-    , pad_005D_0060{0, 0, 0}
     , RotateOnSpotThreshold(0.5f)
     , Elevation(0.0f)
     , AttackElevation(0.0f)
@@ -263,18 +238,11 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0051E7F0 (FUN_0051E7F0, Moho::RUnitBlueprintPhysics::~RUnitBlueprintPhysics)
-   * Mangled: ??1RUnitBlueprintPhysics@Moho@@QAE@XZ
-   *
-   * What it does:
    * Tears down occupancy and raised-platform vector storage.
    */
   RUnitBlueprintPhysics::~RUnitBlueprintPhysics() = default;
 
   /**
-   * Address: 0x0051F7D0 (FUN_0051F7D0, ??0RUnitBlueprintAI@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Initializes AI blueprint defaults for guard behavior, beacon metadata,
    * and refueling/repair tuning lanes.
    */
@@ -297,9 +265,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0051E870 (FUN_0051E870, ??1RUnitBlueprintAI@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Destroys target-bone strings, releases heap-backed bone storage, and
    * resets beacon/guard formation names to their legacy empty-state layout.
    */
@@ -325,10 +290,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051F990 (FUN_0051F990, Moho::RUnitBlueprintEconomy::RUnitBlueprintEconomy)
-   * Mangled: ??0RUnitBlueprintEconomy@Moho@@QAE@PAVRRuleGameRules@1@@Z
-   *
-   * What it does:
    * Seeds economy defaults, clears category-string vectors, and initializes
    * runtime category-cache inline storage using one rules-owner lane.
    */
@@ -342,39 +303,28 @@ namespace moho
     , StorageEnergy(0.0f)
     , StorageMass(0.0f)
     , NaturalProducer(0)
-    , pad_0019_001C{0, 0, 0}
     , BuildableCategories()
     , RebuildBonusIds()
-    , UnresolvedWord3C(0)
     , CategoryCache{}
     , InitialRallyX(0.0f)
     , InitialRallyZ(5.0f)
     , NeedToFaceTargetToBuild(0)
-    , pad_0071_0074{0, 0, 0}
     , SacrificeMassMult(0.0f)
     , SacrificeEnergyMult(0.0f)
     , MaxBuildDistance(5.0f)
   {
     // The set's own construction leaves its word vector on the inline buffer;
-    // the universe word is the owning rules object, as the binary stores it.
+    // the universe word is the owning rules object.
     CategoryCache.mUniverse.mRules = rules;
   }
 
   /**
-   * Address: 0x0051E8F0 (FUN_0051E8F0, Moho::RUnitBlueprintEconomy::~RUnitBlueprintEconomy)
-   * Mangled: ??1RUnitBlueprintEconomy@Moho@@QAE@@Z
-   *
-   * What it does:
    * Frees dynamic category-cache storage when detached from inline lanes and
    * restores inline start/end pointers before member vector destruction.
    */
   RUnitBlueprintEconomy::~RUnitBlueprintEconomy() = default; // CategoryCache releases its own words
 
   /**
-   * Address: 0x0051E480 (FUN_0051E480, Moho::RUnitBlueprint::RUnitBlueprint)
-   * Mangled: ??0RUnitBlueprint@Moho@@QAE@@Z
-   *
-   * What it does:
    * Constructs unit-blueprint subsection lanes on top of `REntityBlueprint`,
    * seeds gameplay defaults, and enables life-bar rendering.
    */
@@ -433,20 +383,12 @@ namespace moho
     Defense.Shield.ShieldSize = 0.0f;
     Defense.Shield.RegenAssistMult = 1.0f;
 
-    // NOTE: the binary nulls these three lanes WITHOUT freeing the block --
-    // this is an ownership abandon, not a _Tidy(). Assigning an empty vector
-    // here would add a free the binary does not perform, so the raw lane
-    // write stays until the ownership transfer is traced.
     Weapons.WeaponBlueprints.release_storage_without_free();
 
     mLifeBarRender = 1;
   }
 
   /**
-   * Address: 0x0051F260 (FUN_0051F260)
-   * Mangled: ?ComputeDerivedQuantities@RUnitBlueprintPhysics@Moho@@QAEXPAVRRuleGameRules@2@PBDAAVREntityBlueprint@2@@Z
-   *
-   * What it does:
    * Computes derived movement/footprint/skirt values and resolves runtime
    * footprint pointers using rule-game tables.
    */
@@ -532,27 +474,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051E980 (FUN_0051E980)
-   * Address: 0x0051E6D0 (FUN_0051E6D0, vtable-slot-2 scalar deleting
-   * destructor: tail-calls `Moho::RUnitBlueprint::~RUnitBlueprint(this)` then
-   * conditionally frees the object -- ordinary C++ `delete` semantics, not
-   * modeled as a separate function here)
-   * Address: 0x00523A40 (FUN_00523A40, the `Weapons.WeaponBlueprints`
-   * teardown lane this destructor reaches directly at offset +0x4D4 --
-   * `fa::vector<RUnitBlueprintWeapon>::~vector`, modeled once in
-   * legacy/containers/Vector.h and not duplicated here)
-   * Mangled: ??1RUnitBlueprint@Moho@@QAE@@Z
-   *
-   * What it does:
    * Destroys unit-blueprint subsection lanes in reverse order, then
    * tears down the `REntityBlueprint` base.
    */
   RUnitBlueprint::~RUnitBlueprint() = default;
 
   /**
-   * Address: 0x0051EA40 (FUN_0051EA40)
-   *
-   * What it does:
    * Runs base entity-blueprint initialization, computes derived unit physics,
    * applies air/display defaults, and post-initializes weapon records.
    */
@@ -577,7 +504,7 @@ namespace moho
 
     if (!Display.MeshBlueprint.name.empty()) {
       fa::string meshPath = RES_CompletePath(Display.MeshBlueprint.name.c_str(), mSource.c_str());
-      gpg::STR_NormalizeFilenameLowerSlash(meshPath);
+      scfa::STR_NormalizeFilenameLowerSlash(meshPath);
       Display.MeshBlueprint.name.assign_owned(meshPath.view());
     }
 
@@ -592,9 +519,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00529E90 (FUN_00529E90, Moho::RUnitBlueprint::AddEconomyRestrictions)
-   *
-   * What it does:
    * Parses each buildable-category expression and unions the resulting
    * category bits into the runtime economy category cache.
    */
@@ -605,8 +529,6 @@ namespace moho
     EntityCategorySet* const economyCategoryCache = &Economy.CategoryCache;
 
     for (fa::string* it = Economy.BuildableCategories.begin(); it != Economy.BuildableCategories.end(); ++it) {
-      // The binary parses through the free function directly (a1 =
-      // rules->mEntityCategoryLookup at +0xC4), not the virtual dispatch.
       EntityCategorySet parsedCategory;
       (void)moho::ParseEntityCategory(rules->mEntityCategoryLookup, &parsedCategory, it->c_str());
 
@@ -617,84 +539,55 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051E400 (FUN_0051E400, ?StaticGetClass@RUnitBlueprint@Moho@@SAPAVRType@gpg@@XZ)
-   *
-   * What it does:
    * Lazily resolves and caches the reflection descriptor for
    * `RUnitBlueprint`.
    */
-  gpg::RType* RUnitBlueprint::StaticGetClass()
+  scfa::RType* RUnitBlueprint::StaticGetClass()
   {
-    gpg::RType* cached = RUnitBlueprint::sType;
+    scfa::RType* cached = RUnitBlueprint::sType;
     if (!cached) {
-      cached = gpg::LookupRType(typeid(RUnitBlueprint));
+      cached = scfa::LookupRType(typeid(RUnitBlueprint));
       RUnitBlueprint::sType = cached;
     }
     return cached;
   }
 
   /**
-   * Address: 0x0051E420 (FUN_0051E420, ?GetClass@RUnitBlueprint@Moho@@UBEPAVRType@gpg@@XZ)
-   *
-   * What it does:
    * Returns the reflected runtime type descriptor for this
    * `RUnitBlueprint` instance.
    */
-  gpg::RType* RUnitBlueprint::GetClass() const
+  scfa::RType* RUnitBlueprint::GetClass() const
   {
     return StaticGetClass();
   }
 
   /**
-   * Address: 0x0051E440 (FUN_0051E440, ?GetDerivedObjectRef@RUnitBlueprint@Moho@@UAE?AVRRef@gpg@@XZ)
-   *
-   * What it does:
    * Packs `{this, GetClass()}` as a reflected object reference handle.
    */
-  gpg::RRef RUnitBlueprint::GetDerivedObjectRef()
+  scfa::RRef RUnitBlueprint::GetDerivedObjectRef()
   {
-    return gpg::MakeSelfRef(this);
+    return scfa::MakeSelfRef(this);
   }
 
   namespace
   {
-    /**
-     * Address: 0x00BF6B50 (FUN_00BF6B50, atexit destructor of the RPointerType<RUnitBlueprint> object)
-     *
-     * Static `RPointerType<RUnitBlueprint>` descriptor that the binary exposes
-     * as `Moho::RUnitBlueprint::PointerType`. Default static-init runs the
-     * RPointerTypeBase → RType → RObject ctor chain and installs the most-
-     * derived vftable lane. In the binary this object is a function-local
-     * static of `GetPointerType`, built by 0x005A15E0 (the specialization's
-     * constructor, which also preregisters it); that constructor is not yet
-     * modelled on `gpg::RPointerType<moho::RUnitBlueprint>`.
-     */
-    gpg::RPointerType<moho::RUnitBlueprint> sRUnitBlueprintPointerTypeStorage{};
+    scfa::RPointerType<moho::RUnitBlueprint> sRUnitBlueprintPointerTypeStorage{};
 
     /**
-     * Address: 0x005A15E0 (FUN_005A15E0)
-     *
-     * What it does:
-     * Pre-registers the static `RPointerType<RUnitBlueprint>` descriptor under
-     * the `RUnitBlueprint*` type-info key so subsequent `LookupRType` queries
-     * from the lazy `GetPointerType` lane resolve to this descriptor.
+     * Pre-registers the static `RPointerType<RUnitBlueprint>` descriptor under the `RUnitBlueprint*` type-info key so
+     * subsequent `LookupRType` queries from the lazy `GetPointerType` lane resolve to this descriptor.
      */
     void PreregisterRUnitBlueprintPointerType()
     {
-      gpg::PreRegisterRType(typeid(moho::RUnitBlueprint*), &sRUnitBlueprintPointerTypeStorage);
+      scfa::PreRegisterRType(typeid(moho::RUnitBlueprint*), &sRUnitBlueprintPointerTypeStorage);
     }
   } // namespace
 
   /**
-   * Address: 0x005A1330 (FUN_005A1330, Moho::RUnitBlueprint::GetPointerType)
-   *
-   * What it does:
-   * On first call, pre-registers the static `RPointerType<RUnitBlueprint>`
-   * descriptor. After that, lazily caches the
-   * `LookupRType(typeid(RUnitBlueprint*))` result in `sPointerType` and
-   * returns it.
+   * On first call, pre-registers the static `RPointerType<RUnitBlueprint>` descriptor. After that, lazily caches the
+   * `LookupRType(typeid(RUnitBlueprint*))` result in `sPointerType` and returns it.
    */
-  gpg::RType* RUnitBlueprint::GetPointerType()
+  scfa::RType* RUnitBlueprint::GetPointerType()
   {
     static const bool sOnceInit = []() {
       PreregisterRUnitBlueprintPointerType();
@@ -702,19 +595,15 @@ namespace moho
     }();
     (void)sOnceInit;
 
-    gpg::RType* cached = sPointerType;
+    scfa::RType* cached = sPointerType;
     if (!cached) {
-      cached = gpg::LookupRType(typeid(RUnitBlueprint*));
+      cached = scfa::LookupRType(typeid(RUnitBlueprint*));
       sPointerType = cached;
     }
     return cached;
   }
 
   /**
-   * Address: 0x0051E460 (FUN_0051E460)
-   * Mangled: ?IsMobile@RUnitBlueprint@Moho@@UBE_NXZ
-   *
-   * What it does:
    * Returns true when unit physics motion type is not `RULEUMT_None`.
    */
   bool RUnitBlueprint::IsMobile() const
@@ -723,10 +612,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051E470 (FUN_0051E470)
-   * Mangled: ?IsUnitBlueprint@RUnitBlueprint@Moho@@UBEPBV12@XZ
-   *
-   * What it does:
    * Returns `this` to mark the entity blueprint as a unit blueprint.
    */
   const RUnitBlueprint* RUnitBlueprint::IsUnitBlueprint() const
@@ -735,30 +620,25 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051ED80 (FUN_0051ED80)
-   * Mangled: ?GetFootprintRect@RUnitBlueprint@Moho@@QBE?AV?$Rect2@H@gpg@@ABUSCoordsVec2@2@@Z
-   *
-   * What it does:
    * Builds the integer occupancy footprint rectangle centered around
    * `position`.
    */
-  gpg::Rect2i RUnitBlueprint::GetFootprintRect(
+  scfa::Rect2i RUnitBlueprint::GetFootprintRect(
     const SCoordsVec2& position
   ) const
   {
     const std::int32_t footprintSizeX = static_cast<std::int32_t>(mFootprint.mSizeX);
     const std::int32_t footprintSizeZ = static_cast<std::int32_t>(mFootprint.mSizeZ);
 
-    // 0x0051EDAB / 0x0051EDD4: `fld; fistp` (round to nearest, ties to even),
-    // and only the low word is kept (`movsx r32, word`) -- not a truncating
-    // cast. A Fatboy's external factory at x 582.998 owns cell 583, not 582
-    // (replay 26935800 beat 22637).
+    // `fld; fistp` (round to nearest, ties to even), and only the low word is
+    // kept (`movsx r32, word`) -- not a truncating cast. A Fatboy's external
+    // factory at x 582.998 owns cell 583, not 582 (replay 26935800 beat 22637).
     const std::int32_t x0 =
       static_cast<std::int16_t>(std::lrintf(position.x - (static_cast<float>(footprintSizeX) * 0.5f)));
     const std::int32_t z0 =
       static_cast<std::int16_t>(std::lrintf(position.z - (static_cast<float>(footprintSizeZ) * 0.5f)));
 
-    gpg::Rect2i footprintRect{};
+    scfa::Rect2i footprintRect{};
     footprintRect.x0 = x0;
     footprintRect.z0 = z0;
     footprintRect.x1 = x0 + footprintSizeX;
@@ -767,15 +647,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051EC50 (FUN_0051EC50)
-   * Mangled: ?GetSkirtRect@RUnitBlueprint@Moho@@QBE?AV?$Rect2@M@gpg@@ABUSCoordsVec2@2@@Z
-   *
-   * What it does:
-   * Builds world-space XZ skirt occupancy bounds around `position`, using
-   * explicit skirt offsets/sizes when present and falling back to footprint
-   * extents otherwise.
+   * Builds world-space XZ skirt occupancy bounds around `position`, using explicit skirt offsets/sizes when present and
+   * falling back to footprint extents otherwise.
    */
-  gpg::Rect2f RUnitBlueprint::GetSkirtRect(
+  scfa::Rect2f RUnitBlueprint::GetSkirtRect(
     const SCoordsVec2& position
   ) const
   {
@@ -786,7 +661,7 @@ namespace moho
       static_cast<std::int32_t>(std::lrintf(position.z - (static_cast<float>(mFootprint.mSizeZ) * 0.5f)))
     );
 
-    gpg::Rect2f skirtRect{};
+    scfa::Rect2f skirtRect{};
 
     const float skirtSizeX = Physics.SkirtSizeX;
     if (skirtSizeX == 0.0f) {
@@ -810,9 +685,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051F4C0 (FUN_0051F4C0)
-   *
-   * What it does:
    * Restores default weapon-blueprint runtime state, including canonical
    * range, ballistic, and damage-profile defaults.
    */
@@ -828,10 +700,8 @@ namespace moho
     , SlavedToBody(0)
     , SlavedToBodyArcRange(1.0f)
     , AutoInitiateAttackCommand(0)
-    , pad_004D_0050{}
     , TargetCheckInterval(3.0f)
     , AlwaysRecheckTarget(1)
-    , pad_0055_0058{}
     , MinRadius(0.0f)
     , MaxRadius(0.0f)
     , MaximumBeamLength(0.0f)
@@ -848,7 +718,6 @@ namespace moho
     , MuzzleVelocityRandom(0.0f)
     , MuzzleVelocityReduceDistance(0.0f)
     , LeadTarget(1)
-    , pad_0095_0098{}
     , ProjectileLifetime(0.0f)
     , ProjectileLifetimeUsesMultiplier(0.0f)
     , Damage(0.0f)
@@ -864,12 +733,10 @@ namespace moho
     , OverChargeWeapon(0)
     , NeedPrep(0)
     , CountedProjectile(0)
-    , pad_0125_0128{}
     , MaxProjectileStorage(0)
     , IgnoresAlly(1)
-    , pad_012D_0130{}
     ,
-    // 0x0051F672 / 0x0051F6C7: TargetType +0x130 = 0 (RULEWTT_Unit), AttackGroundTries +0x134 = 3.
+    // TargetType = 0 (RULEWTT_Unit), AttackGroundTries = 3.
     TargetType(RULEWTT_Unit)
     , AttackGroundTries(3)
     , AimsStraightOnDisable(0)
@@ -881,37 +748,26 @@ namespace moho
     , BelowWaterTargetsOnly(0)
     , ReTargetOnMiss(0)
     , NeedToComputeBombDrop(0)
-    , pad_0141_0144{}
     , BombDropThreshold(1.5f)
     , UseFiringSolutionInsteadOfAimBone(0)
     , IgnoreIfDisabled(0)
     , CannotAttackGround(0)
-    , pad_014B_014C{}
     , UIMinRangeVisualId()
     , UIMaxRangeVisualId()
   {}
 
   /**
-   * Address: 0x00524E50 (FUN_00524E50, Moho::RUnitBlueprintWeapon::RUnitBlueprintWeapon)
-   *
-   * What it does:
    * Copy-constructs one weapon blueprint lane, preserving complete field
    * payload across ids, strings, and scalar gameplay properties.
    */
   RUnitBlueprintWeapon::RUnitBlueprintWeapon(const RUnitBlueprintWeapon& other) = default;
 
   /**
-   * Address: 0x00523F90 (FUN_00523F90, Moho::RUnitBlueprintWeapon::~RUnitBlueprintWeapon)
-   *
-   * What it does:
    * Releases owned string lanes in reverse declaration order.
    */
   RUnitBlueprintWeapon::~RUnitBlueprintWeapon() = default;
 
   /**
-   * Address: 0x1010E1C0 (FUN_1010E1C0)
-   *
-   * What it does:
    * Stores runtime owner/index metadata after a weapon record is materialized.
    */
   void RUnitBlueprintWeapon::PostInit(
@@ -924,10 +780,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051F710 (FUN_0051F710, Moho::RUnitBlueprintWeapon::GetMuzzleVelocity)
-   * Mangled: ?GetMuzzleVelocity@RUnitBlueprintWeapon@Moho@@QBEMMPAVCRandomStream@2@@Z
-   *
-   * What it does:
    * Returns muzzle velocity with optional gaussian jitter and
    * short-range attenuation against `MuzzleVelocityReduceDistance`.
    */
@@ -950,8 +802,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   PreregisterRUnitBlueprintPointerType_5e07bb,
   moho::PreregisterRUnitBlueprintPointerType
 )
@@ -959,131 +811,87 @@ GPG_PREREGISTER_INIT(
 namespace moho
 {
   void RUnitBlueprint::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     RRuleGameRules* rules = nullptr;
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive.ReadPointer(&rules, &owner);
     fa::string id;
     archive.ReadString(&id);
     RResId resId{};
-    gpg::STR_CopyFilename(&resId.name, &id);
-    result.SetOwned(gpg::MakeRRef(rules->GetUnitBlueprint(resId)), 1u);
+    scfa::STR_CopyFilename(&resId.name, &id);
+    result.SetOwned(scfa::MakeRRef(rules->GetUnitBlueprint(resId)), 1u);
   }
 
-  /**
-   * Address: 0x00522BE0 (FUN_00522BE0)
-   */
   void RUnitBlueprint::MemberSaveConstructArgs(
-    gpg::WriteArchive& archive,
+    scfa::WriteArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerSaveConstructArgsResult& result
+    const scfa::RRef&,
+    scfa::SerSaveConstructArgsResult& result
   )
   {
-    archive.WritePointer(mOwner, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+    archive.WritePointer(mOwner, scfa::TrackedPointerState::Unowned, scfa::RRef{});
     archive.WriteString(&mBlueprintId);
     result.SetOwned(1u);
   }
 
-  /**
-   * `gpg::SerSaveConstructHelper<RUnitBlueprint>`, vtable 0x00E15A9C.
-   *
-   * Address: 0x00BC8C30 (FUN_00BC8C30 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF3750 (FUN_00BF3750 -- the global's destructor.)
-   * Address: 0x005236C0 (FUN_005236C0 -- `Init`.)
-   * Address: 0x00522B60 (FUN_00522B60 -- `SaveConstructArgs`, a forward to `MemberSaveConstructArgs`.)
-   */
-  struct RUnitBlueprintSaveConstruct : gpg::SerSaveConstructHelper<RUnitBlueprint>
+  struct RUnitBlueprintSaveConstruct : scfa::SerSaveConstructHelper<RUnitBlueprint>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<RUnitBlueprint>`, vtable 0x00E15AAC.
-   *
-   * Address: 0x00BC8C60 (FUN_00BC8C60 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF3780 (FUN_00BF3780 -- the global's destructor.)
-   * Address: 0x00523740 (FUN_00523740 -- `Init`.)
-   * Address: 0x00522CC0 (FUN_00522CC0 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x00525D80 (FUN_00525D80 -- `Delete`.)
-   */
-  struct RUnitBlueprintConstruct : gpg::SerConstructHelper<RUnitBlueprint>
+  struct RUnitBlueprintConstruct : scfa::SerConstructHelper<RUnitBlueprint>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AB3A8 -- process-global `RUnitBlueprintSaveConstruct` singleton.
   moho::RUnitBlueprintSaveConstruct gRUnitBlueprintSaveConstruct;
 
-  // Address: 0x010AAFE4 -- process-global `RUnitBlueprintConstruct` singleton.
   moho::RUnitBlueprintConstruct gRUnitBlueprintConstruct;
 } // namespace
 
 namespace moho
 {
   void RUnitBlueprintWeapon::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     RUnitBlueprint* owner = nullptr;
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
     archive.ReadPointer(&owner, &ownerRef);
     std::uint32_t index = 0;
     archive.ReadUInt(&index);
-    result.SetOwned(gpg::MakeRRef(&owner->Weapons.WeaponBlueprints[index]), 1u);
+    result.SetOwned(scfa::MakeRRef(&owner->Weapons.WeaponBlueprints[index]), 1u);
   }
 
-  /**
-   * Address: 0x00522E60 (FUN_00522E60)
-   */
   void RUnitBlueprintWeapon::MemberSaveConstructArgs(
-    gpg::WriteArchive& archive,
+    scfa::WriteArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerSaveConstructArgsResult& result
+    const scfa::RRef&,
+    scfa::SerSaveConstructArgsResult& result
   )
   {
-    archive.WritePointer(OwnerBlueprint, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+    archive.WritePointer(OwnerBlueprint, scfa::TrackedPointerState::Unowned, scfa::RRef{});
     archive.WriteUInt(WeaponIndex);
     result.SetOwned(1u);
   }
 
-  /**
-   * `gpg::SerSaveConstructHelper<RUnitBlueprintWeapon>`, vtable 0x00E15ABC.
-   *
-   * Address: 0x00BC8CA0 (FUN_00BC8CA0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF37B0 (FUN_00BF37B0 -- the global's destructor.)
-   * Address: 0x005237C0 (FUN_005237C0 -- `Init`.)
-   * Address: 0x00522DE0 (FUN_00522DE0 -- `SaveConstructArgs`, a forward to `MemberSaveConstructArgs`.)
-   */
-  struct RUnitBlueprintWeaponSaveConstruct : gpg::SerSaveConstructHelper<RUnitBlueprintWeapon>
+  struct RUnitBlueprintWeaponSaveConstruct : scfa::SerSaveConstructHelper<RUnitBlueprintWeapon>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<RUnitBlueprintWeapon>`, vtable 0x00E15ACC.
-   *
-   * Address: 0x00BC8CD0 (FUN_00BC8CD0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF37E0 (FUN_00BF37E0 -- the global's destructor.)
-   * Address: 0x00523840 (FUN_00523840 -- `Init`.)
-   * Address: 0x00522F40 (FUN_00522F40 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x00525E00 (FUN_00525E00 -- `Delete`.)
-   */
-  struct RUnitBlueprintWeaponConstruct : gpg::SerConstructHelper<RUnitBlueprintWeapon>
+  struct RUnitBlueprintWeaponConstruct : scfa::SerConstructHelper<RUnitBlueprintWeapon>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AB4A8 -- process-global `RUnitBlueprintWeaponSaveConstruct` singleton.
   moho::RUnitBlueprintWeaponSaveConstruct gRUnitBlueprintWeaponSaveConstruct;
 
-  // Address: 0x010AB0D4 -- process-global `RUnitBlueprintWeaponConstruct` singleton.
   moho::RUnitBlueprintWeaponConstruct gRUnitBlueprintWeaponConstruct;
 } // namespace

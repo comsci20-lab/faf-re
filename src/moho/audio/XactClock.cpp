@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// FAF addition, not in the shipped binary: see XactClock.h.
+// Added in our engine implementation: see XactClock.h.
 
 #include "moho/audio/XactClock.h"
 #include "platform/EnvNames.h"
@@ -16,7 +16,7 @@
 #include <objbase.h>
 #endif
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/audio/AudioEngine.h"
 #include "moho/misc/StartupHelpers.h"
 
@@ -27,7 +27,7 @@
 namespace
 {
   /// The process clock starts here, not at 0: XACT treats a zero timestamp as
-  /// "never set" (its cue elapsed-time helper at x86 0x00413495).
+  /// "never set".
   constexpr LONGLONG kClockBaseSeconds = 60;
 
   struct XactClockOrigin
@@ -187,7 +187,7 @@ namespace moho
   {
 #if !SCFA_PLATFORM_WINDOWS
     (void)engineClass;
-    gpg::Logf("SND: FAudio keeps its own clock; nothing to patch");
+    scfa::Logf("SND: FAudio keeps its own clock; nothing to patch");
 #else
     // COM loaded the DLL registered for the engine's class; find it by the
     // file name registered under CLSID\{class}\InprocServer32.
@@ -216,7 +216,7 @@ namespace moho
       }
     }
     if (module == nullptr) {
-      gpg::Warnf("SND: could not find the XACT engine module; its clock stays on system uptime");
+      scfa::Warnf("SND: could not find the XACT engine module; its clock stays on system uptime");
       return;
     }
 
@@ -229,7 +229,7 @@ namespace moho
 
     const bool systemClock = CFG_GetArgOption("/realtickcount", 0, nullptr);
     if (systemClock && sOrigin.mTestOffsetDays == 0.0) {
-      gpg::Logf("SND: /realtickcount: %s times itself with the system uptime clock", moduleName);
+      scfa::Logf("SND: /realtickcount: %s times itself with the system uptime clock", moduleName);
       return;
     }
 
@@ -246,7 +246,7 @@ namespace moho
     const int patched = PatchKernel32Imports(module, replacements);
 
     if (systemClock) {
-      gpg::Logf(
+      scfa::Logf(
         "SND: /realtickcount: %s times itself with the system uptime clock, shifted %.2f days by "
         "SCFA_TEST_TICK_OFFSET_DAYS (%d imports)",
         moduleName,
@@ -256,7 +256,7 @@ namespace moho
       return;
     }
 
-    gpg::Logf(
+    scfa::Logf(
       "SND: %s clock imports patched to count from process start (QueryPerformanceCounter %s, GetTickCount %s%s); "
       "/realtickcount disables",
       moduleName,

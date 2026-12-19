@@ -1,5 +1,5 @@
-# Engine addition (dedicated-server plan WPL.1): the Linux toolchain the
-# simulation's cross-platform parity is checked with.
+# Added in our engine implementation (dedicated-server plan WPL.1): the Linux toolchain
+# the simulation's cross-platform parity is checked with.
 #
 # The Linux build (linux-clang-x64.cmake, the linux-clang-x64-release preset)
 # compiles the simulation for the headless server and the client. Its results

@@ -7,7 +7,7 @@
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/ai/CAiAttackerImpl.h"
 #include "moho/effects/rendering/IEffect.h"
 #include "moho/effects/rendering/CEffectManagerImpl.h"
@@ -28,8 +28,8 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/core/UnitWeapon.h"
 #include "moho/unit/tasks/CAcquireTargetTask.h"
-#include "Wm3Box3.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "moho/math/Box3.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
@@ -38,17 +38,17 @@ namespace
   constexpr std::uint32_t kEntityIdFamilySourceShift = 20u;
   constexpr std::uint32_t kCollisionBeamDebugColorDisabled = 0xFF00FF00u;
   constexpr std::uint32_t kCollisionBeamDebugColorEnabled = 0xFFFF0000u;
-  gpg::RType* gCollisionBeamEntityBaseTypeCache = nullptr;
+  scfa::RType* gCollisionBeamEntityBaseTypeCache = nullptr;
 
   template <typename T>
-  [[nodiscard]] gpg::RType* ResolveSerializerType(
-    gpg::RType*& cache
+  [[nodiscard]] scfa::RType* ResolveSerializerType(
+    scfa::RType*& cache
   )
   {
     if (cache == nullptr) {
-      cache = gpg::LookupRType(typeid(T));
+      cache = scfa::LookupRType(typeid(T));
     }
-    GPG_ASSERT(cache != nullptr);
+    SCFA_ASSERT(cache != nullptr);
     return cache;
   }
 
@@ -59,30 +59,19 @@ namespace
     return enabled ? kCollisionBeamDebugColorEnabled : kCollisionBeamDebugColorDisabled;
   }
 
-  // The entity's orientation is the quaternion this rotates by, used as it is
-  // stored. It used to be spelled out as a four-argument `Quaternion` init,
-  // because `Entity::Orientation` was a `moho::Vector4f` naming (x,y,z,w) over
-  // the quaternion's (w,x,y,z) words, and only a lane-for-lane init kept the
-  // scalar in lane 0. The lane is a `Wm3::Quatf` now.
-  //
-  // An earlier note here described that init as a deliberate scalar-first ->
-  // native-`.w`-scalar conversion. That convention does not exist in this
-  // binary: `QuatToMatrix` at 0x00452FD0 and `VMatrix4::Set` at 0x004EE980
-  // compute no `ww` term at all.
-  //
-  // `orientation.Rotate()` below is WildMagic's own scalar-first rotate, so it
-  // agrees with `Moho::MultQuadVec` on the same input; either spelling works.
-  [[nodiscard]] Wm3::Box3f BuildCollisionBeamDebugBox(
+  // The entity's orientation is the quaternion this rotates by, used as it is stored. It used to be spelled out as a
+  // four-argument `Quaternion` init.
+  [[nodiscard]] moho::math::Box3f BuildCollisionBeamDebugBox(
     const moho::CollisionBeamEntity& entity
   )
   {
-    const Wm3::Quaternionf& orientation = entity.mVarDat.mCurTransform.orient_;
+    const moho::math::Quaternionf& orientation = entity.mVarDat.mCurTransform.orient_;
 
-    const Wm3::Vector3f axisX = orientation.Rotate(Wm3::Vector3f{1.0f, 0.0f, 0.0f});
-    const Wm3::Vector3f axisY = orientation.Rotate(Wm3::Vector3f{0.0f, 1.0f, 0.0f});
-    const Wm3::Vector3f axisZ = orientation.Rotate(Wm3::Vector3f{0.0f, 0.0f, 1.0f});
-    const Wm3::Vector3f extents{1.0f, 1.0f, 1.0f};
-    return Wm3::Box3f(entity.mVarDat.mCurTransform.pos_, axisX, axisY, axisZ, extents);
+    const moho::math::Vector3f axisX = orientation.Rotate(moho::math::Vector3f{1.0f, 0.0f, 0.0f});
+    const moho::math::Vector3f axisY = orientation.Rotate(moho::math::Vector3f{0.0f, 1.0f, 0.0f});
+    const moho::math::Vector3f axisZ = orientation.Rotate(moho::math::Vector3f{0.0f, 0.0f, 1.0f});
+    const moho::math::Vector3f extents{1.0f, 1.0f, 1.0f};
+    return moho::math::Box3f(entity.mVarDat.mCurTransform.pos_, axisX, axisY, axisZ, extents);
   }
 
   [[nodiscard]] std::uint32_t BuildCollisionBeamFamilySourceBits(
@@ -117,37 +106,29 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CollisionBeamEntity::sType = nullptr;
+  scfa::RType* CollisionBeamEntity::sType = nullptr;
 
   /**
-   * Address: 0x006746F0 (FUN_006746F0)
-   *
-   * What it does:
    * Returns cached reflected type metadata for `CollisionBeamEntity`,
    * resolving it through RTTI lookup on first use.
    */
-  gpg::RType* CollisionBeamEntity::StaticGetClass()
+  scfa::RType* CollisionBeamEntity::StaticGetClass()
   {
-    gpg::RType* type = sType;
+    scfa::RType* type = sType;
     if (!type) {
-      type = gpg::LookupRType(typeid(CollisionBeamEntity));
+      type = scfa::LookupRType(typeid(CollisionBeamEntity));
       sType = type;
     }
 
     return type;
   }
 
-  // 0x005DC340 - the collision-beam emission of
   // `ManyToOneBroadcaster<TEvent>::SetListener` - used to be hand-written here
   // over the broadcaster's raw `{ownerLinkSlot, nextInOwner}` pair. It is
   // `WeakPtr<T>::ResetFromOwnerLinkSlot` instruction for instruction, so it now
   // lives on the template in moho/misc/ManyToOneBroadcaster.h, which cites the
-  // address; the projectile-impact emission at 0x005DC230 is the same body at a
-  // different event type and was likewise a separate hand-written copy.
+  // address.
 
-  /**
-   * Address: 0x00672F80 (FUN_00672F80, Moho::CollisionBeamEntity::CollisionBeamEntity)
-   */
   CollisionBeamEntity::CollisionBeamEntity(
     const LuaPlus::LuaObject& specObject,
     UnitWeapon* const launcherWeapon
@@ -161,9 +142,7 @@ namespace moho
     , mLauncher{}
     , mEnabled(1u)
     , mCollisionListenerBound(0u)
-    , mPad296_297{0u, 0u}
     , mCollisionCheckTickCounter(0)
-    , mPad29C_29F{0u, 0u, 0u, 0u}
   {
     ListUnlink();
     StandardInit(
@@ -176,9 +155,6 @@ namespace moho
     LuaCall("OnCreate", const_cast<LuaPlus::LuaObject*>(&specObject));
   }
 
-  /**
-   * Address: 0x00672DD0 (FUN_00672DD0, Moho::CollisionBeamEntity::CollisionBeamEntity)
-   */
   CollisionBeamEntity::CollisionBeamEntity(
     Sim* const ownerSim
   )
@@ -191,52 +167,35 @@ namespace moho
     , mLauncher{}
     , mEnabled(0u)
     , mCollisionListenerBound(0u)
-    , mPad296_297{0u, 0u}
     , mCollisionCheckTickCounter(0)
-    , mPad29C_29F{0u, 0u, 0u, 0u}
   {}
 
-  /**
-   * Address: 0x00672EC0 (FUN_00672EC0, Moho::CollisionBeamEntity destructor body)
-   */
   CollisionBeamEntity::~CollisionBeamEntity()
   {
     mLauncher.UnlinkFromOwnerChain();
     mEffect.UnlinkFromOwnerChain();
     // `mListener` detaches itself: it is a `WeakPtr` node now, so MSVC emits
-    // its unlink after this body, last in reverse declaration order - which is
-    // where the binary puts it. The hand-written call that used to close this
-    // body restated that glue as source.
+    // its unlink after this body, last in reverse declaration order. The
+    // hand-written call that used to close this body restated that glue as
+    // source.
   }
 
-  /**
-   * Address: 0x00672C00 (FUN_00672C00, Moho::CollisionBeamEntity::GetDerivedObjectRef)
-   */
-  gpg::RRef CollisionBeamEntity::GetDerivedObjectRef()
+  scfa::RRef CollisionBeamEntity::GetDerivedObjectRef()
   {
-    return gpg::MakeSelfRef(this);
+    return scfa::MakeSelfRef(this);
   }
 
-  /**
-   * Address: 0x00672C20 (FUN_00672C20, Moho::CollisionBeamEntity::IsCollisionBeam)
-   */
   CollisionBeamEntity* CollisionBeamEntity::IsCollisionBeam()
   {
     return this;
   }
 
-  /**
-   * Address: 0x00672CB0 (FUN_00672CB0, Moho::CollisionBeamEntity::GetBoneCount)
-   */
   int CollisionBeamEntity::GetBoneCount() const
   {
     return 3;
   }
 
   /**
-   * Address: 0x006730B0 (FUN_006730B0, Moho::CollisionBeamEntity::GetBoneWorldTransform)
-   *
-   * What it does:
    * Returns the current entity world transform and, for non-zero bone indices,
    * offsets translation by `mLastBeamLength` along the transform's local +Z axis.
    */
@@ -246,7 +205,7 @@ namespace moho
   {
     // The whole transform, word for word. The orientation used to be copied
     // lane by lane against `moho::Vector4f`'s (x,y,z,w) names over the
-    // quaternion's (w,x,y,z) words; both sides are `Wm3::Quatf` now.
+    // quaternion's (w,x,y,z) words; both sides are `moho::math::Quaternionf` now.
     VTransform result = mVarDat.mCurTransform;
 
     if (boneIndex != 0) {
@@ -267,9 +226,6 @@ namespace moho
     return result;
   }
 
-  /**
-   * Address: 0x006731A0 (FUN_006731A0, Moho::CollisionBeamEntity::GetBoneLocalTransform)
-   */
   VTransform CollisionBeamEntity::GetBoneLocalTransform(
     const int boneIndex
   ) const
@@ -290,9 +246,6 @@ namespace moho
     return result;
   }
 
-  /**
-   * Address: 0x006731F0 (FUN_006731F0, Moho::CollisionBeamEntity::EnableCollisionCheck)
-   */
   void CollisionBeamEntity::EnableCollisionCheck(
     const bool enabled
   )
@@ -327,15 +280,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006732D0 (FUN_006732D0, Moho::CollisionBeamEntity::CheckCollision)
-   * Mangled: ?CheckCollision@CollisionBeamEntity@Moho@@IAEXXZ
-   *
-   * What it does:
-   * Runs one beam collision pass: resolves the launcher weapon's beam-impact
-   * result for the attach bone, broadcasts the corresponding hit/miss/irrelevant
-   * event to the bound listener, optionally draws a debug line, pushes the beam
-   * length into the active effect, and fires `OnImpact(type, target)` for any
-   * valid impact, passing the hit entity's script object (or nil).
+   * Runs one beam collision pass: resolves the launcher weapon's beam-impact result for the attach bone, broadcasts the
+   * corresponding hit/miss/irrelevant event to the bound listener, optionally draws a debug line.
    */
   void CollisionBeamEntity::CheckCollision()
   {
@@ -349,8 +295,7 @@ namespace moho
     // Notify the bound listener of the collision outcome. `mListener` stores the
     // address of the listener node's weak-link field, so the listener itself is
     // that slot minus 0x04; the bare offset value is the empty-chain sentinel and
-    // decays to null under the same subtraction (0x006733F0: `lea ecx,[eax-4]`
-    // followed by `test ecx,ecx / jz`).
+    // decays to null under the same subtraction.
     if (ManyToOneListener_ECollisionBeamEvent* const listener = mListener.GetListener(); listener != nullptr) {
       Entity* const hitEntity = beam.mEntity.GetObjectPtr();
       ECollisionBeamEvent eventCode;
@@ -365,18 +310,18 @@ namespace moho
     }
 
     if (dbg_CollisionBeam) {
-      const Wm3::Vec3f forwardOffset{
+      const moho::math::Vector3f forwardOffset{
         beam.mLine.Direction.x * beam.mLineScale,
         beam.mLine.Direction.y * beam.mLineScale,
         beam.mLine.Direction.z * beam.mLineScale,
       };
       SDebugLine line{};
-      line.p0 = Wm3::Vec3f{
+      line.p0 = moho::math::Vector3f{
         beam.mLine.Origin.x - forwardOffset.x,
         beam.mLine.Origin.y - forwardOffset.y,
         beam.mLine.Origin.z - forwardOffset.z,
       };
-      line.p1 = Wm3::Vec3f{
+      line.p1 = moho::math::Vector3f{
         beam.mLine.Origin.x + forwardOffset.x,
         beam.mLine.Origin.y + forwardOffset.y,
         beam.mLine.Origin.z + forwardOffset.z,
@@ -398,9 +343,8 @@ namespace moho
     }
 
     if (beam.mImpactType != IMPACT_Invalid) {
-      // 0x006734F2..0x00673523: the target argument is the hit entity's own
-      // script object (`lea ecx,[eax+20h]` = `mLuaObj`), or a nil LuaObject
-      // built on this beam's Lua state (0x00908970) when nothing was hit.
+      // The target argument is the hit entity's own script object, or a nil
+      // LuaObject built on this beam's Lua state when nothing was hit.
       LuaPlus::LuaObject targetObject;
       if (Entity* const hitEntity = beam.mEntity.GetObjectPtr(); hitEntity != nullptr) {
         targetObject = hitEntity->mLuaObj;
@@ -408,16 +352,13 @@ namespace moho
         targetObject = LuaPlus::LuaObject(scriptState);
       }
 
-      // 0x0067352C..0x0067353D: `LuaPCall("OnImpact", {typeString}, &target)`
-      // so the script receives (self, impactType, target).
+      // `LuaPCall("OnImpact", {typeString}, &target)` so the script receives
+      // (self, impactType, target).
       const char* impactArgs[] = {ENT_GetImpactTypeString(beam.mImpactType)};
       this->LuaPCall("OnImpact", impactArgs, &targetObject);
     }
   }
 
-  /**
-   * Address: 0x006735C0 (FUN_006735C0, Moho::CollisionBeamEntity::MotionTick)
-   */
   int CollisionBeamEntity::MotionTick()
   {
     if (mLauncher.GetObjectPtr() == nullptr) {
@@ -439,7 +380,7 @@ namespace moho
     }
 
     if (dbg_CollisionBeam) {
-      const Wm3::Box3f debugBox = BuildCollisionBeamDebugBox(*this);
+      const moho::math::Box3f debugBox = BuildCollisionBeamDebugBox(*this);
       const std::uint32_t debugColor = ResolveCollisionBeamDebugColor(mEnabled != 0u);
       CDebugCanvas* const debugCanvas = SimulationRef->GetDebugCanvas();
       debugCanvas->AddWireBox(debugBox, debugColor);
@@ -449,9 +390,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006736B0 (FUN_006736B0, Moho::CollisionBeamEntity::OnDestroy)
-   *
-   * What it does:
    * Forwards base destroy flow, tears down active beam effect ownership, and
    * unlinks the effect weak-pointer lane from its owner chain.
    */
@@ -465,35 +403,29 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00673A50 (FUN_00673A50, Moho::CollisionBeamEntity::MemberConstruct)
-   */
   void CollisionBeamEntity::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     Sim* sim = nullptr;
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive.ReadPointer(&sim, &owner);
-    result.SetUnowned(gpg::MakeRRef(new CollisionBeamEntity(sim)), 0u);
+    result.SetUnowned(scfa::MakeRRef(new CollisionBeamEntity(sim)), 0u);
   }
 
-  /**
-   * Address: 0x006762F0 (FUN_006762F0, Moho::CollisionBeamEntity::MemberDeserialize)
-   */
   void CollisionBeamEntity::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    gpg::RType* const entityType = ResolveSerializerType<moho::Entity>(gCollisionBeamEntityBaseTypeCache);
+    scfa::RType* const entityType = ResolveSerializerType<moho::Entity>(gCollisionBeamEntityBaseTypeCache);
     archive->Read(entityType, this, ownerRef);
 
-    gpg::RType* const listenerType =
+    scfa::RType* const listenerType =
       ResolveSerializerType<ManyToOneBroadcaster_ECollisionBeamEvent>(ManyToOneBroadcaster_ECollisionBeamEvent::sType);
     archive->Read(listenerType, &mListener, ownerRef);
 
@@ -501,10 +433,10 @@ namespace moho
     archive->ReadInt(&mCollisionCheckInterval);
     archive->ReadFloat(&mLastBeamLength);
 
-    gpg::RType* const effectWeakType = ResolveSerializerType<WeakPtr<IEffect>>(WeakPtr<IEffect>::sType);
+    scfa::RType* const effectWeakType = ResolveSerializerType<WeakPtr<IEffect>>(WeakPtr<IEffect>::sType);
     archive->Read(effectWeakType, &mEffect, ownerRef);
 
-    gpg::RType* const launcherWeakType = ResolveSerializerType<WeakPtr<UnitWeapon>>(WeakPtr<UnitWeapon>::sType);
+    scfa::RType* const launcherWeakType = ResolveSerializerType<WeakPtr<UnitWeapon>>(WeakPtr<UnitWeapon>::sType);
     archive->Read(launcherWeakType, &mLauncher, ownerRef);
 
     bool enabled = false;
@@ -518,19 +450,16 @@ namespace moho
     archive->ReadInt(&mCollisionCheckTickCounter);
   }
 
-  /**
-   * Address: 0x00676450 (FUN_00676450, Moho::CollisionBeamEntity::MemberSerialize)
-   */
   void CollisionBeamEntity::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    gpg::RType* const entityType = ResolveSerializerType<moho::Entity>(gCollisionBeamEntityBaseTypeCache);
+    scfa::RType* const entityType = ResolveSerializerType<moho::Entity>(gCollisionBeamEntityBaseTypeCache);
     archive->Write(entityType, this, ownerRef);
 
-    gpg::RType* const listenerType =
+    scfa::RType* const listenerType =
       ResolveSerializerType<ManyToOneBroadcaster_ECollisionBeamEvent>(ManyToOneBroadcaster_ECollisionBeamEvent::sType);
     archive->Write(listenerType, &mListener, ownerRef);
 
@@ -538,10 +467,10 @@ namespace moho
     archive->WriteInt(mCollisionCheckInterval);
     archive->WriteFloat(mLastBeamLength);
 
-    gpg::RType* const effectWeakType = ResolveSerializerType<WeakPtr<IEffect>>(WeakPtr<IEffect>::sType);
+    scfa::RType* const effectWeakType = ResolveSerializerType<WeakPtr<IEffect>>(WeakPtr<IEffect>::sType);
     archive->Write(effectWeakType, &mEffect, ownerRef);
 
-    gpg::RType* const launcherWeakType = ResolveSerializerType<WeakPtr<UnitWeapon>>(WeakPtr<UnitWeapon>::sType);
+    scfa::RType* const launcherWeakType = ResolveSerializerType<WeakPtr<UnitWeapon>>(WeakPtr<UnitWeapon>::sType);
     archive->Write(launcherWeakType, &mLauncher, ownerRef);
 
     archive->WriteBool(mEnabled != 0u);
@@ -552,56 +481,27 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerConstructHelper<CollisionBeamEntity>`, vtable 0x00E26F84.
-   *
-   * Address: 0x00BD4C90 (FUN_00BD4C90 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFC370 (FUN_00BFC370 -- the global's destructor.)
-   * Address: 0x00674F60 (FUN_00674F60 -- `Init`.)
-   * Address: 0x00673A30 (FUN_00673A30 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x00675570 (FUN_00675570 -- `Delete`.)
-   */
-  struct CollisionBeamEntityConstruct : gpg::SerConstructHelper<CollisionBeamEntity>
+  struct CollisionBeamEntityConstruct : scfa::SerConstructHelper<CollisionBeamEntity>
   {};
 
-  /**
-   * `gpg::SerSaveConstructHelper<CollisionBeamEntity>`, vtable 0x00E26F74.
-   *
-   * Address: 0x00BD4C60 (FUN_00BD4C60 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFC340 (FUN_00BFC340 -- the global's destructor.)
-   * Address: 0x00674EE0 (FUN_00674EE0 -- `Init`.)
-   * Address: 0x006738A0 (FUN_006738A0 -- `SaveConstructArgs`, `MemberSaveConstructArgs` inlined.)
-   */
-  struct CollisionBeamEntitySaveConstruct : gpg::SerSaveConstructHelper<CollisionBeamEntity>
+  struct CollisionBeamEntitySaveConstruct : scfa::SerSaveConstructHelper<CollisionBeamEntity>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B41A4 -- process-global `CollisionBeamEntityConstruct` singleton.
   moho::CollisionBeamEntityConstruct gCollisionBeamEntityConstruct;
 
-  // Address: 0x010B4240 -- process-global `CollisionBeamEntitySaveConstruct` singleton.
   moho::CollisionBeamEntitySaveConstruct gCollisionBeamEntitySaveConstruct;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CollisionBeamEntity>`, vtable 0x00E26F94.
-   *
-   * Address: 0x00BD4CD0 (FUN_00BD4CD0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFC3A0 (FUN_00BFC3A0 -- the global's destructor.)
-   * Address: 0x00674FE0 (FUN_00674FE0 -- `Init`.)
-   * Address: 0x00673B00 (FUN_00673B00 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00673B10 (FUN_00673B10 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CollisionBeamEntitySerializer : gpg::SerSaveLoadHelper<CollisionBeamEntity>
+  struct CollisionBeamEntitySerializer : scfa::SerSaveLoadHelper<CollisionBeamEntity>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B421C -- process-global `CollisionBeamEntitySerializer` singleton.
   moho::CollisionBeamEntitySerializer gCollisionBeamEntitySerializer;
 } // namespace

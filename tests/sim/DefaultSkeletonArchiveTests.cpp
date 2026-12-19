@@ -6,10 +6,10 @@
 
 #include <gtest/gtest.h>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/animation/CAniDefaultSkel.h"
 #include "moho/animation/CAniSkel.h"
 
@@ -25,8 +25,7 @@ namespace
   }
 } // namespace
 
-// Retail's save hook marks the default skeleton owned (0x0054AAA0), so writing it through a shared_ptr, as a pose
-// holds it, stopped the save with "Shared/owned conflict while writing archive". Two poses on it, then a load.
+// Two poses on it, then a load.
 TEST(
   DefaultSkeletonArchive,
   SavedThroughSharedPointersAndLoadedAsTheSameSkeleton
@@ -37,20 +36,20 @@ TEST(
   const std::shared_ptr<std::FILE> file = TempFile();
   ASSERT_NE(file, nullptr);
   {
-    std::unique_ptr<gpg::WriteArchive> archive(gpg::CreateBinaryWriteArchive(file));
-    // As CAniPose::MemberSerialize (0x0054F4F0) writes its skeleton.
-    const gpg::RRef ref =
-      gpg::MakeDerivedRef(const_cast<moho::CAniSkel*>(skeleton.get()), gpg::RTypeOf<moho::CAniSkel>());
-    EXPECT_NO_THROW(gpg::WriteRawPointer(archive.get(), ref, gpg::TrackedPointerState::Shared, gpg::RRef{}));
-    EXPECT_NO_THROW(gpg::WriteRawPointer(archive.get(), ref, gpg::TrackedPointerState::Shared, gpg::RRef{}));
+    std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
+    // As CAniPose::MemberSerialize writes its skeleton.
+    const scfa::RRef ref =
+      scfa::MakeDerivedRef(const_cast<moho::CAniSkel*>(skeleton.get()), scfa::RTypeOf<moho::CAniSkel>());
+    EXPECT_NO_THROW(scfa::WriteRawPointer(archive.get(), ref, scfa::TrackedPointerState::Shared, scfa::RRef{}));
+    EXPECT_NO_THROW(scfa::WriteRawPointer(archive.get(), ref, scfa::TrackedPointerState::Shared, scfa::RRef{}));
     archive->Close();
   }
   std::rewind(file.get());
   std::shared_ptr<const moho::CAniSkel> first;
   std::shared_ptr<const moho::CAniSkel> second;
   {
-    std::unique_ptr<gpg::ReadArchive> archive(gpg::CreateBinaryReadArchive(file));
-    const gpg::RRef owner{};
+    std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateBinaryReadArchive(file));
+    const scfa::RRef owner{};
     archive->ReadPointerShared(&first, &owner);
     archive->ReadPointerShared(&second, &owner);
   }

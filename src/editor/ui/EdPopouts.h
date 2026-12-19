@@ -8,7 +8,7 @@
 
 struct ImGuiViewport;
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class DeviceContext;
 }
@@ -34,7 +34,7 @@ namespace scfa::editor
      * Before the device exists: `count` hidden windows owned by `frame`, each a head of `context` (the heads after
      * the game's and the panels'). `firstHead` is the index the first one gets.
      */
-    void AddHeads(gpg::gal::DeviceContext& context, void* frame, int count, std::uint32_t firstHead);
+    void AddHeads(scfa::gal::DeviceContext& context, void* frame, int count, std::uint32_t firstHead);
 
     /** After ImGui_ImplWin32_Init: multi-viewport on, the pool behind ImGui's platform windows. */
     void Install();
@@ -47,10 +47,9 @@ namespace scfa::editor
 
     /**
      * The heads' sizes the pop-outs need now; true when one differs from `context` (and `context` was changed to them).
-     * A size is taken once it stayed the same for a moment and no mouse button is down, so a drag re-makes the
-     * heads once at its end.
+     * A size is taken once it stayed the same for a moment and no mouse button is down.
      */
-    [[nodiscard]] bool WantHeadSizes(gpg::gal::DeviceContext& context);
+    [[nodiscard]] bool WantHeadSizes(scfa::gal::DeviceContext& context);
 
     /** After ImGui::Render: ImGui's platform windows updated and each pop-out drawn into its head. */
     void Render(EdImGuiRenderer& renderer, bool draw);

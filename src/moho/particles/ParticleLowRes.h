@@ -69,27 +69,15 @@ namespace moho
 
   namespace particlelowres
   {
-    /**
-     * Whether particle.fx should be built with the patch (ParticleEffectPatch.h): soft particles are on, or the
-     * low-resolution path is on and a viewport that can ever take it exists (ren_ParticleLowResMinViewport million
-     * pixels; the back buffer's size until the first particle pass has measured the viewport it really draws into, then
-     * the viewports of the last 600 passes). False with every particle option off, or on a small viewport with the soft
-     * particles off: the effect is then upstream's text, and costs what it costs. The effect loader asks, and the
-     * answer is what the effect in use was built with (ApplyLive compares it to the answer of the day).
-     */
+    /** Whether particle.fx should be built with the patch (ParticleEffectPatch.h): soft particles are on. */
     [[nodiscard]] bool PatchWanted();
 
-    /**
-     * Each frame, before anything is drawn: when what the effect should be (PatchWanted) differs from what it was built
-     * as (a soft-particle or large-particle option switched on or off, a window resized to or from a viewport the
-     * low-resolution path can use), builds it again. True when the effect was replaced.
-     */
+    /** Each frame. */
     bool ApplyLive();
 
     /**
      * Starts one RenderEffects call (the output target and viewport are the scene's). False: neither the low-resolution
-     * path nor the soft particles are on or usable right now, and nothing in the other calls may be used. True: draw
-     * the buckets with RenderBucket, then call End.
+     * path nor the soft particles are on or usable right now, and nothing in the other calls may be used.
      */
     [[nodiscard]] bool Begin(const GeomCamera3& camera);
 
@@ -101,8 +89,7 @@ namespace moho
 
     /**
      * Draws one bucket of a successful Begin: binds the scene depth for the soft particles before the first bucket that
-     * can use it, and takes a bucket with enough large quads through the low-resolution target. False, with nothing
-     * drawn, when the bucket is to be drawn as ever (RenderParticleBucket).
+     * can use it, and takes a bucket with enough large quads through the low-resolution target.
      */
     [[nodiscard]] bool RenderBucket(SParticleRenderBucket& bucket, float frameValue, float frameAlpha);
 

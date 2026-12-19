@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/containers/FastVector.h"
+#include "scfa/core/containers/FastVector.h"
 #include "moho/entity/EntityId.h"
 #include "moho/math/Vector3f.h"
 
@@ -27,8 +27,8 @@ namespace moho
   enum class EAiTargetType : std::int32_t;
 
   /**
-   * Engine addition (`ui_FactoryPreOrders`): one rally order given to a planned factory, sent to the real
-   * factory once its construction starts.
+   * Added in our engine implementation (`ui_FactoryPreOrders`): one rally order given to a planned
+   * factory, sent to the real factory once its construction starts.
    */
   struct RallyPointOrder
   {
@@ -41,11 +41,11 @@ namespace moho
   };
 
   /**
-   * Engine addition (`ui_FactoryPreOrders`): a factory an engineer of the focus army has been ordered to
-   * build and has not started. It is shown and selected through a client-only `UserUnit` (`mUserUnit`) whose
-   * id lies in the client-only unit range (`IsClientOnlyUnitId`), so the construction panel, the queue
-   * display and the rally lines work on it like on a factory. Its orders are kept here and sent to the
-   * real factory when that appears; nothing about it reaches the sim before.
+   * Added in our engine implementation (`ui_FactoryPreOrders`): a factory an engineer of the focus army has
+   * been ordered to build and has not started. It is shown and selected through a client-only `UserUnit`
+   * (`mUserUnit`) whose id lies in the client-only unit range (`IsClientOnlyUnitId`), so the construction
+   * panel, the queue display and the rally lines work on it like on a factory. Its orders are kept here and
+   * sent to the real factory when that appears; nothing about it reaches the sim before.
    */
   struct PlannedUnitProxy
   {
@@ -108,7 +108,8 @@ namespace moho
   }
 
   /**
-   * Engine addition (`ui_FactoryPreOrders`): the planned factories of the focus army and their orders.
+   * Added in our engine implementation (`ui_FactoryPreOrders`): the planned factories of the focus army and
+   * their orders.
    *
    * Lifetime: proxies are created from `ISSUE_Command`, and destroyed only in `Update` (once per beat, after
    * the units' ticks) or dropped by `ForgetAll` when the session ends. `Update` sends a proxy's orders to the
@@ -128,17 +129,15 @@ namespace moho
     [[nodiscard]] static bool IsPlannedProxyUnit(const UserUnit* unit) noexcept;
 
     /// Whether any unit in `units` is a planned factory's client-only unit.
-    [[nodiscard]] static bool AnyPlannedProxyUnit(const gpg::fastvector<UserUnit*>& units) noexcept;
+    [[nodiscard]] static bool AnyPlannedProxyUnit(const scfa::fastvector<UserUnit*>& units) noexcept;
 
     /**
-     * Called by `ISSUE_Command` after an engineer's build order: registers a planned factory for each
-     * builder of the focus army when `bp` is a factory, or adds the builders to the one already planned at
-     * that spot. Does nothing in a replay, without a focus army, or when a unit with that blueprint already
-     * stands there (it is being built, and takes orders itself).
+     * Called by `ISSUE_Command` after an engineer's build order: registers a planned factory for each builder of the
+     * focus army when `bp` is a factory, or adds the builders to the one already planned at that spot.
      */
     void OnBuildOrderIssued(
       CWldSession& session,
-      const gpg::fastvector<UserUnit*>& builders,
+      const scfa::fastvector<UserUnit*>& builders,
       std::int32_t commandId,
       const REntityBlueprint* bp,
       const Vector3f& pos
@@ -150,15 +149,14 @@ namespace moho
      */
     bool OnProxyCommand(
       CWldSession& session,
-      const gpg::fastvector<UserUnit*>& proxyUnits,
+      const scfa::fastvector<UserUnit*>& proxyUnits,
       const SSTICommandIssueData& data,
       bool clearQueue
     );
 
     /**
-     * An order aimed at a planned factory's client-only unit, re-aimed: an assist (guard, repair) at an
-     * engineer that will build it, a move at its spot. Returns false for any other order (attack, reclaim,
-     * capture...), which then is not issued.
+     * An order aimed at a planned factory's client-only unit, re-aimed: an assist (guard, repair) at an engineer that
+     * will build it, a move at its spot.
      */
     bool RetargetFromPlannedFactory(CWldSession& session, SSTICommandIssueData& data);
 
@@ -166,9 +164,8 @@ namespace moho
     void OnRallyHelperRetargeted(std::int32_t helperId, const SSTITarget& target, const Vector3f& position);
 
     /**
-     * An engineer's build order dragged to `position` (`ISSUE_SetCommandTarget` on a BuildMobile command):
-     * the planned factories of that command follow it (`MoveBuildCommand`), and their client-only units go
-     * to the new spot or are made for a new plan there.
+     * An engineer's build order dragged to `position` (`ISSUE_SetCommandTarget` on a BuildMobile command): the planned
+     * factories of that command follow it (`MoveBuildCommand`).
      */
     void OnBuildOrderMoved(CWldSession& session, std::int32_t commandId, const Vector3f& position);
 
@@ -185,7 +182,7 @@ namespace moho
     /// The proxy half of `ISSUE_FactoryCommand`: records the rally order and draws its line.
     void OnProxyFactoryCommand(
       CWldSession& session,
-      const gpg::fastvector<UserUnit*>& proxyUnits,
+      const scfa::fastvector<UserUnit*>& proxyUnits,
       const SSTICommandIssueData& data,
       bool clearQueue
     );
@@ -240,11 +237,8 @@ namespace moho
     void RemoveBuilder(std::uint32_t builderId);
 
     /**
-     * Build order `commandId` now builds at `pos`. A proxy every builder of which has that command moves
-     * there with its orders. From a proxy shared with other commands, the builders of this one go to the
-     * proxy planned for the same blueprint at `pos`, or to a new one (`AddProxy`); the shared proxy keeps
-     * its orders for the engineers that still build there. A proxy within `kSameSiteDistance` of `pos`
-     * stays. Returns the proxies that moved or were made, each once.
+     * Build order `commandId` now builds at `pos`. A proxy every builder of which has that command moves there with its
+     * orders.
      */
     std::vector<PlannedUnitProxy*> MoveBuildCommand(std::int32_t commandId, const Vector3f& pos);
 

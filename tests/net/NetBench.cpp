@@ -556,8 +556,7 @@ namespace
   };
 
   // One beat as a player's stream carries it (CClientManagerImpl): each order its own message, then the beat's
-  // checksum, then the end of the beat, which says which beat it was. Orders hold a type byte, unit ids and a target,
-  // so deflate finds in them what it finds in a game.
+  // checksum, then the end of the beat, which says which beat it was.
   std::vector<CMessage> MakeBeat(
     const int beat,
     std::mt19937& rng,
@@ -830,13 +829,7 @@ namespace
   }
 
   // carrier=server: the dedicated server's link to one player. Two real NetChannels with the settings CServerNet and
-  // CClientLink give theirs (the defaults: encrypted, every message reliable, no congestion window), polled every
-  // millisecond as their loops poll them. Tick k is at start + k * 100 ms; the server sends that tick's view then, one
-  // message of about `view` bytes (incompressible: what the zstd stream carries). The player sends each order the
-  // moment it is given (Poisson at `apm`, each at a random moment). An order is in the first tick after it reached the
-  // server, and on screen when the client's display (RunDisplayModel with the client's defaults, net_ClientInterp and
-  // two made-up beats) starts showing that tick. Simulation time on the server is left out. `bandwidth` limits the
-  // player's uplink only; `burstat`/`burstbytes` is a large order from the player.
+  // CClientLink give theirs (the defaults: encrypted, every message reliable, no congestion window).
   int RunServer(
     const Options& o
   )

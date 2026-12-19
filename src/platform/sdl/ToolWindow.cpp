@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #412): see ToolWindow.h.
+// Added in our engine implementation (issue #412): see ToolWindow.h.
 
 #include "platform/sdl/ToolWindow.h"
 
@@ -14,7 +14,7 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "platform/Window.h"
 #include "platform/sdl/ToolWindowOwner.h"
 #include "platform/sdl/WindowSdlPlatform.h"
@@ -104,14 +104,14 @@ namespace platform::tools
     mWindow =
       SDL_CreateWindow(utf8Title != nullptr ? utf8Title : "", width, height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
     if (mWindow == nullptr) {
-      gpg::Warnf("Tool window \"%s\": %s", utf8Title != nullptr ? utf8Title : "", SDL_GetError());
+      scfa::Warnf("Tool window \"%s\": %s", utf8Title != nullptr ? utf8Title : "", SDL_GetError());
       return;
     }
     // SDL's software renderer, not its default GPU one: a GPU renderer opens a second graphics device
     // (Direct3D 11 on Windows) next to the game's, and an injected overlay can crash creating it (#418).
     mRenderer = SDL_CreateRenderer(mWindow, SDL_SOFTWARE_RENDERER);
     if (mRenderer == nullptr) {
-      gpg::Warnf("Tool window \"%s\": no renderer: %s", utf8Title != nullptr ? utf8Title : "", SDL_GetError());
+      scfa::Warnf("Tool window \"%s\": no renderer: %s", utf8Title != nullptr ? utf8Title : "", SDL_GetError());
       SDL_DestroyWindow(mWindow);
       mWindow = nullptr;
       return;
@@ -130,6 +130,11 @@ namespace platform::tools
     // An idle window isn't drawn, so a blinking caret would stop in whichever phase it was.
     io.ConfigInputTextCursorBlink = false;
     ImGui::StyleColorsDark();
+    // SDL_SOFTWARE_RENDERER samples SDL_RenderGeometry with nearest-neighbor filtering,
+    // whereas ImGui's baked line textures require bilinear filtering (otherwise 1px lines
+    // such as InputText carets get a stray pixel hook at one end).
+    io.Fonts->Flags |= ImFontAtlasFlags_NoBakedLines;
+    ImGui::GetStyle().AntiAliasedLinesUseTex = false;
     AddSystemFont(io);
     (void)ImGui_ImplSDL3_InitForSDLRenderer(mWindow, mRenderer);
     (void)ImGui_ImplSDLRenderer3_Init(mRenderer);
@@ -214,7 +219,7 @@ namespace platform::tools
     SDL_Window* const current = SDL_GetWindowParent(mWindow);
     SDL_Window* const owner = OwnerNow(shown, given, current);
     if (owner != current && !SDL_SetWindowParent(mWindow, owner)) {
-      gpg::Warnf("Tool window \"%s\": no owner: %s", SDL_GetWindowTitle(mWindow), SDL_GetError());
+      scfa::Warnf("Tool window \"%s\": no owner: %s", SDL_GetWindowTitle(mWindow), SDL_GetError());
     }
   }
 

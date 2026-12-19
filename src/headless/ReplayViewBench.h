@@ -30,14 +30,14 @@ namespace moho
   class RRuleGameRules;
 }
 
-// Engine addition, server mode (plan WP16.5, WPR.35): headless's `--view-bench <file>`. Run
-// unfocused, every beat it does the work a dedicated server does for its players and nothing a
-// check adds: every army's view but a civilian army's (no client receives one) is built with its
-// own ids (remote/ViewFrames.h, plan WP5.9), and
-// for every view the entity frame, the army lane and the grid lane (the vision and water grids of
-// the view's army and of every army that counts it as an ally) are encoded against what that
-// view's client received the beat before, as the server does with no loss. Nothing is decoded
-// again. With `--parallel-views` the views are built and encoded on the sim's workers.
+// Added in our engine implementation, server mode (plan WP16.5, WPR.35): headless's
+// `--view-bench <file>`. Run unfocused, every beat it does the work a dedicated server does for
+// its players and nothing a check adds: every army's view but a civilian army's (no client
+// receives one) is built with its own ids (remote/ViewFrames.h, plan WP5.9), and for every view
+// the entity frame, the army lane and the grid lane (the vision and water grids of the view's
+// army and of every army that counts it as an ally) are encoded against what that view's client
+// received the beat before, as the server does with no loss. Nothing is decoded again. With
+// `--parallel-views` the views are built and encoded on the sim's workers.
 //
 // One CSV line per beat: the time the views took to build (from the beat's sync walk to the
 // frames), the time the lanes took to encode, the time since the previous beat's frames (the
@@ -100,23 +100,12 @@ namespace scfa::headless
     }
     /**
      * Plan WP9.2, `--view-effects`, before the first beat: the sim's effect ops are recorded (this sets
-     * `gEffectOpHook`) and each view's effects lane is written both ways, routed (server/EffectOpRouter.h) and with
-     * every op, and counted; each routed lane is read back as its client would, counting ops on effects it doesn't
-     * hold.
+     * `gEffectOpHook`) and each view's effects lane is written both ways.
      */
     void EnableEffects();
-    /**
-     * Plan WP9.5, WPR.10, `--effect-dump <prefix>` (after `EnableEffects`, with poses, serial views, and the sim
-     * focused on `army`): each effect of that army's lockstep sim against the same effect hosted by that army's view's
-     * client (ReplayEffectDump.h). The comparison goes into `Summary`.
-     */
+    /** Plan WP9.5, WPR.10. */
     void EnableEffectDump(const std::string& prefix, std::int32_t army);
-    /**
-     * Plan WP8.4, `--pose-dump <prefix>` (with poses, serial views, and the sim focused on `army`): what that army's
-     * lockstep client draws of its units' bodies against its server-mode client applying its view's pose lane
-     * (ReplayPoseDump.h). The runner hands the dump lockstep's packets (`PoseDump`); the comparison goes into
-     * `Summary`.
-     */
+    /** Plan WP8.4. */
     void EnablePoseDump(const std::string& prefix, std::int32_t army);
     [[nodiscard]] CReplayPoseDump* PoseDump() const noexcept
     {
@@ -127,11 +116,7 @@ namespace scfa::headless
      * (remote/CommandRecords.h), read back as its client does (`CCommandLaneReceiver`), and counted.
      */
     void EnableCommands();
-    /**
-     * Plan WP5.14, `--command-dump <file>` (after `EnableCommands`, serial views): per beat and unit, `army`'s command
-     * queues as its client holds them (ReplayCommandDump.h): `lockstep` (the sim focused on `army`) from the sim's own
-     * packets, else from that army's view's lane. False when the file can't be written.
-     */
+    /** Plan WP5.14, `--command-dump <file>` (after `EnableCommands`, serial views): per beat and unit. */
     [[nodiscard]] bool EnableCommandDump(const std::string& path, std::int32_t army, bool lockstep);
     [[nodiscard]] std::string Summary() const;
     /** Lanes that did not encode, and what the check found (should stay 0). */

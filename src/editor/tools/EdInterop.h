@@ -109,16 +109,14 @@ namespace scfa::editor
   [[nodiscard]] std::string ExportSidecar(const ExportFacts& facts);
 
   /**
-   * The sheet `<file>.txt` for people setting up Gaea or World Machine (FAF Studio's interop README): the map's size
-   * in kilometres and the height range in metres as those tools ask for them (a map unit is 1/51.2 km: 20 km maps are
-   * 1024 units), and the export's size and range.
+   * The sheet `<file>.txt` for people setting up Gaea or World Machine (FAF Studio's interop README): the map's size in
+   * kilometres and the height range in metres as those tools ask for them (a map unit is 1/51.2 km: 20 km maps are.
    */
   [[nodiscard]] std::string ExportSheet(const ExportFacts& facts);
 
   /**
    * A named mask another tool exported beside the heightmap (FAF Studio adopts them by name: flow, wear, deposit...):
-   * the first of `files` whose name without its extension is `name` or ends in `_name` / `-name` / ` name`, case
-   * ignored, with a height image's extension. Empty when none.
+   * the first of `files` whose name without its extension is `name` or ends in `_name` / `-name` / ` name`.
    */
   [[nodiscard]] std::string FindNamedMask(const std::vector<std::string>& files, const std::string& name);
   /**
@@ -147,8 +145,7 @@ namespace scfa::editor
   };
   /**
    * What a file is for by its name (FAF Studio's interop name rules): layer<n> / mask<n> / stratum<n> -> layer n;
-   * "splat" -> the splat into layers 1-4; "type" -> a terrain type; a kind of ground in the name (grass, rock, sand,
-   * dirt, wet, snow ...) -> the layer whose kind it is (`layerKinds[1..8]`, lower case names, "" for none); else Skip.
+   * "splat" -> the splat into layers 1-4; "type" -> a terrain type.
    */
   [[nodiscard]] MaskImportFile GuessMaskImport(const std::string& path, const std::array<std::string, 9>& layerKinds);
 

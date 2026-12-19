@@ -6,8 +6,8 @@
 #include <string_view>
 #include <utility>
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "moho/net/CMessageStream.h"
 #include "moho/net/ECmdStreamOp.h"
 
@@ -18,12 +18,12 @@ namespace scfa::server
     const std::size_t size
   )
   {
-    gpg::MemBufferStream input{static_cast<unsigned int>(std::max<std::size_t>(size, 1u))};
+    scfa::MemBufferStream input{static_cast<unsigned int>(std::max<std::size_t>(size, 1u))};
     input.Write(reinterpret_cast<const char*>(replay), size);
     SRecordedOptions options;
     try {
       // As `VCR_SetupReplaySessionFromStream` reads it.
-      gpg::BinaryReader reader(&input);
+      scfa::BinaryReader reader(&input);
       fa::string text;
       reader.ReadString(&text); // the build
       reader.ReadString(&text); // "\r\n"
@@ -68,7 +68,7 @@ namespace scfa::server
     feed->mNext.resize(seatSources.size(), 0u);
     feed->mDone.resize(seatSources.size(), false);
 
-    gpg::MemBufferStream input{static_cast<unsigned int>(std::max<std::size_t>(size, 1u))};
+    scfa::MemBufferStream input{static_cast<unsigned int>(std::max<std::size_t>(size, 1u))};
     input.Write(reinterpret_cast<const char*>(stream), size);
 
     // As `CReplayClient::Start` reads a recording: a source is named when it changes.
@@ -87,7 +87,7 @@ namespace scfa::server
       }
       offset += wireSize;
       moho::CMessageStream body(message, moho::CMessageStream::Access::kReadOnly);
-      gpg::BinaryReader reader(&body);
+      scfa::BinaryReader reader(&body);
       const std::uint8_t type = message.GetType().raw();
       if (type == static_cast<std::uint8_t>(moho::ECmdStreamOp::CMDST_Advance)) {
         std::int32_t beats = 0;

@@ -13,13 +13,8 @@ namespace
   }
 
   /**
-   * Address: 0x00799A10 (FUN_00799A10, Moho::CMauiItemList row-selection helper)
-   *
-   * What it does:
-   * Writes one row index into the item-list current-selection lane when the
-   * requested row is in `[0, count)`, otherwise clears the selection to `-1`.
-   * Returns the current item count, matching the binary helper's return
-   * shape so callers can use it as a clamped item count.
+   * Writes one row index into the item-list current-selection lane when the requested row is in `[0, count)`, otherwise
+   * clears the selection to `-1`. Returns the current item count.
    */
   std::uint32_t SetItemListSelectionByRow(
     moho::CMauiItemList& itemList,
@@ -68,9 +63,6 @@ namespace
     "number ItemList:GetAdvance(string) - get the advance of a string using the same font as the control";
 
   /**
-   * Address: 0x0079C8A0 (FUN_0079C8A0)
-   *
-   * What it does:
    * Removes one item-list entry, compacts the tail left by one slot, and keeps
    * the selection lane consistent with the post-delete vector size.
    */
@@ -103,12 +95,9 @@ namespace
   }
 } // namespace
 
-gpg::RType* moho::CMauiItemList::sType = nullptr;
+scfa::RType* moho::CMauiItemList::sType = nullptr;
 
 /**
- * Address: 0x00799340 (FUN_00799340, Moho::CMauiItemList::CMauiItemList)
- *
- * What it does:
  * Constructs one item-list control from Lua object + parent lanes and
  * initializes palette, selection, and default font runtime state.
  */
@@ -137,9 +126,6 @@ moho::CMauiItemList::CMauiItemList(
 }
 
 /**
- * Address: 0x0079A960 (FUN_0079A960, cfunc_InternalCreateItemList)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateItemListL`.
  */
@@ -151,9 +137,6 @@ int moho::cfunc_InternalCreateItemList(
 }
 
 /**
- * Address: 0x0079A980 (FUN_0079A980, func_InternalCreateItemList_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateItemList(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateItemList_LuaFuncDef()
@@ -170,9 +153,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateItemList_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079A9E0 (FUN_0079A9E0, cfunc_InternalCreateItemListL)
- *
- * What it does:
  * Reads `(luaobj,parent)`, constructs one `CMauiItemList`, dispatches
  * `OnInit`, and pushes the created control object.
  */
@@ -186,7 +166,6 @@ int moho::cfunc_InternalCreateItemListL(
   CMauiControl* const parentControl = SCR_FromLua_CMauiControl(parentObject, state);
 
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
-  // Binary: `operator new(0x158)`.
   auto* const itemList = AllocateZeroedUiObject<CMauiItemList>(0x158u);
   new (itemList) CMauiItemList(&luaObject, parentControl);
   itemList->DoInit();
@@ -195,9 +174,6 @@ int moho::cfunc_InternalCreateItemListL(
 }
 
 /**
- * Address: 0x0079AB10 (FUN_0079AB10, cfunc_CMauiItemListSetNewFont)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListSetNewFontL`.
  */
@@ -209,9 +185,6 @@ int moho::cfunc_CMauiItemListSetNewFont(
 }
 
 /**
- * Address: 0x0079AB30 (FUN_0079AB30, func_CMauiItemListSetNewFont_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:SetNewFont(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListSetNewFont_LuaFuncDef()
@@ -228,9 +201,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListSetNewFont_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079AB90 (FUN_0079AB90, cfunc_CMauiItemListSetNewFontL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus `(family, pointsize)`, creates one font, and
  * applies it to item-list runtime state.
  */
@@ -268,9 +238,6 @@ int moho::cfunc_CMauiItemListSetNewFontL(
 }
 
 /**
- * Address: 0x0079AD30 (FUN_0079AD30, cfunc_CMauiItemListSetNewColors)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListSetNewColorsL`.
  */
@@ -282,9 +249,6 @@ int moho::cfunc_CMauiItemListSetNewColors(
 }
 
 /**
- * Address: 0x0079AD50 (FUN_0079AD50, func_CMauiItemListSetNewColors_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:SetNewColors(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListSetNewColors_LuaFuncDef()
@@ -301,9 +265,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListSetNewColors_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079ADB0 (FUN_0079ADB0, cfunc_CMauiItemListSetNewColorsL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus optional color lanes and updates the
  * item-list color palette runtime fields.
  */
@@ -346,9 +307,6 @@ int moho::cfunc_CMauiItemListSetNewColorsL(
 }
 
 /**
- * Address: 0x0079B980 (FUN_0079B980, cfunc_CMauiItemListSetSelection)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListSetSelectionL`.
  */
@@ -360,9 +318,6 @@ int moho::cfunc_CMauiItemListSetSelection(
 }
 
 /**
- * Address: 0x0079B9A0 (FUN_0079B9A0, func_CMauiItemListSetSelection_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:SetSelection(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListSetSelection_LuaFuncDef()
@@ -379,9 +334,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListSetSelection_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079BA00 (FUN_0079BA00, cfunc_CMauiItemListSetSelectionL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus integer index and updates the current
  * selection lane when the index is in range.
  */
@@ -409,9 +361,6 @@ int moho::cfunc_CMauiItemListSetSelectionL(
 }
 
 /**
- * Address: 0x0079B040 (FUN_0079B040, cfunc_CMauiItemListGetItem)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListGetItemL`.
  */
@@ -423,9 +372,6 @@ int moho::cfunc_CMauiItemListGetItem(
 }
 
 /**
- * Address: 0x0079B060 (FUN_0079B060, func_CMauiItemListGetItem_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:GetItem(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListGetItem_LuaFuncDef()
@@ -442,9 +388,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListGetItem_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079B0C0 (FUN_0079B0C0, cfunc_CMauiItemListGetItemL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus integer index and returns the selected item
  * string lane to Lua.
  */
@@ -471,9 +414,6 @@ int moho::cfunc_CMauiItemListGetItemL(
 }
 
 /**
- * Address: 0x0079BB40 (FUN_0079BB40, cfunc_CMauiItemListGetItemCount)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListGetItemCountL`.
  */
@@ -485,9 +425,6 @@ int moho::cfunc_CMauiItemListGetItemCount(
 }
 
 /**
- * Address: 0x0079BB60 (FUN_0079BB60, func_CMauiItemListGetItemCount_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:GetItemCount()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListGetItemCount_LuaFuncDef()
@@ -504,9 +441,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListGetItemCount_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079BBC0 (FUN_0079BBC0, cfunc_CMauiItemListGetItemCountL)
- *
- * What it does:
  * Reads one `CMauiItemList` and returns its current item count.
  */
 int moho::cfunc_CMauiItemListGetItemCountL(
@@ -525,9 +459,6 @@ int moho::cfunc_CMauiItemListGetItemCountL(
 }
 
 /**
- * Address: 0x0079BCB0 (FUN_0079BCB0, cfunc_CMauiItemListEmpty)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiItemListEmptyL`.
  */
 int moho::cfunc_CMauiItemListEmpty(
@@ -538,9 +469,6 @@ int moho::cfunc_CMauiItemListEmpty(
 }
 
 /**
- * Address: 0x0079BCD0 (FUN_0079BCD0, func_CMauiItemListEmpty_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:Empty()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListEmpty_LuaFuncDef()
@@ -557,9 +485,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListEmpty_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079BD30 (FUN_0079BD30, cfunc_CMauiItemListEmptyL)
- *
- * What it does:
  * Reads one `CMauiItemList` and returns whether the item storage is empty.
  */
 int moho::cfunc_CMauiItemListEmptyL(
@@ -578,9 +503,6 @@ int moho::cfunc_CMauiItemListEmptyL(
 }
 
 /**
- * Address: 0x0079BE10 (FUN_0079BE10, cfunc_CMauiItemListScrollToTop)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListScrollToTopL`.
  */
@@ -592,9 +514,6 @@ int moho::cfunc_CMauiItemListScrollToTop(
 }
 
 /**
- * Address: 0x0079BE30 (FUN_0079BE30, func_CMauiItemListScrollToTop_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:ScrollToTop()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListScrollToTop_LuaFuncDef()
@@ -611,9 +530,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListScrollToTop_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079BE90 (FUN_0079BE90, cfunc_CMauiItemListScrollToTopL)
- *
- * What it does:
  * Reads one `CMauiItemList` and scrolls to top.
  */
 int moho::cfunc_CMauiItemListScrollToTopL(
@@ -629,9 +545,6 @@ int moho::cfunc_CMauiItemListScrollToTopL(
 }
 
 /**
- * Address: 0x0079C070 (FUN_0079C070, cfunc_CMauiItemListShowItem)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListShowItemL`.
  */
@@ -643,9 +556,6 @@ int moho::cfunc_CMauiItemListShowItem(
 }
 
 /**
- * Address: 0x0079C090 (FUN_0079C090, func_CMauiItemListShowItem_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:ShowItem(index)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListShowItem_LuaFuncDef()
@@ -662,9 +572,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListShowItem_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079C0F0 (FUN_0079C0F0, cfunc_CMauiItemListShowItemL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus integer index and scrolls when that row is
  * outside the current visible range.
  */
@@ -690,9 +597,6 @@ int moho::cfunc_CMauiItemListShowItemL(
 }
 
 /**
- * Address: 0x0079C200 (FUN_0079C200, cfunc_CMauiItemListGetRowHeight)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListGetRowHeightL`.
  */
@@ -704,9 +608,6 @@ int moho::cfunc_CMauiItemListGetRowHeight(
 }
 
 /**
- * Address: 0x0079C220 (FUN_0079C220, func_CMauiItemListGetRowHeight_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:GetRowHeight()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListGetRowHeight_LuaFuncDef()
@@ -723,9 +624,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListGetRowHeight_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079C280 (FUN_0079C280, cfunc_CMauiItemListGetRowHeightL)
- *
- * What it does:
  * Reads one `CMauiItemList` and returns line height from font metrics.
  */
 int moho::cfunc_CMauiItemListGetRowHeightL(
@@ -744,9 +642,6 @@ int moho::cfunc_CMauiItemListGetRowHeightL(
 }
 
 /**
- * Address: 0x0079C4E0 (FUN_0079C4E0, cfunc_CMauiItemListShowMouseoverItem)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListShowMouseoverItemL`.
  */
@@ -758,9 +653,6 @@ int moho::cfunc_CMauiItemListShowMouseoverItem(
 }
 
 /**
- * Address: 0x0079C500 (FUN_0079C500, func_CMauiItemListShowMouseoverItem_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:ShowMouseoverItem(bool)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListShowMouseoverItem_LuaFuncDef()
@@ -777,9 +669,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListShowMouseoverItem_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079C560 (FUN_0079C560, cfunc_CMauiItemListShowMouseoverItemL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus boolean and toggles hover-item highlight.
  */
 int moho::cfunc_CMauiItemListShowMouseoverItemL(
@@ -797,9 +686,6 @@ int moho::cfunc_CMauiItemListShowMouseoverItemL(
 }
 
 /**
- * Address: 0x0079C620 (FUN_0079C620, cfunc_CMauiItemListShowSelection)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListShowSelectionL`.
  */
@@ -811,9 +697,6 @@ int moho::cfunc_CMauiItemListShowSelection(
 }
 
 /**
- * Address: 0x0079C640 (FUN_0079C640, func_CMauiItemListShowSelection_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:ShowSelection(bool)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListShowSelection_LuaFuncDef()
@@ -830,9 +713,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListShowSelection_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079C6A0 (FUN_0079C6A0, cfunc_CMauiItemListShowSelectionL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus boolean and toggles selection highlight.
  */
 int moho::cfunc_CMauiItemListShowSelectionL(
@@ -850,9 +730,6 @@ int moho::cfunc_CMauiItemListShowSelectionL(
 }
 
 /**
- * Address: 0x0079C760 (FUN_0079C760, cfunc_CMauiItemListNeedsScrollBar)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListNeedsScrollBarL`.
  */
@@ -864,9 +741,6 @@ int moho::cfunc_CMauiItemListNeedsScrollBar(
 }
 
 /**
- * Address: 0x0079C780 (FUN_0079C780, func_CMauiItemListNeedsScrollBar_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:NeedsScrollBar()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListNeedsScrollBar_LuaFuncDef()
@@ -883,9 +757,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListNeedsScrollBar_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079C7E0 (FUN_0079C7E0, cfunc_CMauiItemListNeedsScrollBarL)
- *
- * What it does:
  * Reads one `CMauiItemList` and returns whether visible rows are fewer than
  * total item count.
  */
@@ -904,9 +775,6 @@ int moho::cfunc_CMauiItemListNeedsScrollBarL(
 }
 
 /**
- * Address: 0x007994C0 (FUN_007994C0, sub_7994C0)
- *
- * What it does:
  * Releases list-item string storage and one intrusive font reference, then
  * continues base `CMauiControl` teardown.
  */
@@ -917,9 +785,6 @@ moho::CMauiItemList::~CMauiItemList()
 }
 
 /**
- * Address: 0x00799610 (FUN_00799610, Moho::CMauiItemList::SetFont)
- *
- * What it does:
  * Rebinds item-list font lane, falling back to default face/size when nil is
  * requested.
  */
@@ -937,16 +802,8 @@ void moho::CMauiItemList::SetFont(
 }
 
 /**
- * Address: 0x00799A50 (FUN_00799A50, Moho::CMauiItemList::Draw)
- *
- * IDA signature:
- * void __thiscall Moho::CMauiItemList::Draw(
- *     CMauiItemList* this, CD3DPrimBatcher* primBatcher, int drawMask);
- *
- * What it does:
- * Draws the item-list background quad, optional hover/selection highlight row
- * quads, then renders each visible item's text with the resolved foreground
- * color. All work is skipped when no font is bound.
+ * Draws the item-list background quad, optional hover/selection highlight row quads, then renders each visible item's
+ * text with the resolved foreground color. All work is skipped when no font is bound.
  */
 void moho::CMauiItemList::DoRender(
   CD3DPrimBatcher* const primBatcher,
@@ -1047,17 +904,14 @@ void moho::CMauiItemList::DoRender(
       rowHeight * static_cast<float>(static_cast<std::uint32_t>(visibleRow)) + font->mAscent + top;
 
     const fa::string& itemText = itemStorage[itemIndex];
-    const Wm3::Vector3f origin{left, baselineY, 0.0f};
-    const Wm3::Vector3f xAxis{1.0f, 0.0f, 0.0f};
-    const Wm3::Vector3f yAxis{0.0f, -1.0f, 0.0f};
+    const moho::math::Vector3f origin{left, baselineY, 0.0f};
+    const moho::math::Vector3f xAxis{1.0f, 0.0f, 0.0f};
+    const moho::math::Vector3f yAxis{0.0f, -1.0f, 0.0f};
     (void)mFont->Render(itemText.c_str(), primBatcher, origin, xAxis, yAxis, textColor, 1.0f, maxAdvance);
   }
 }
 
 /**
- * Address: 0x00799780 (FUN_00799780, Moho::CMauiItemList::ModifyItem)
- *
- * What it does:
  * Replaces one existing item string lane by index and throws when index is
  * out of range.
  */
@@ -1071,7 +925,7 @@ void moho::CMauiItemList::ModifyItem(
 
   if (itemBase == nullptr || index >= itemCount) {
     throw std::runtime_error(
-      gpg::STR_Printf("ModifyItem: index %u out of range; must be < %u", index, itemCount).c_str()
+      scfa::STR_Printf("ModifyItem: slot %u is out of bounds; it must be below %u", index, itemCount).c_str()
     );
   }
 
@@ -1079,9 +933,6 @@ void moho::CMauiItemList::ModifyItem(
 }
 
 /**
- * Address: 0x00799940 (FUN_00799940, Moho::CMauiItemList::DeleteItem)
- *
- * What it does:
  * Removes one item lane by index and adjusts current selection to preserve
  * post-delete selection semantics.
  */
@@ -1102,9 +953,6 @@ void moho::CMauiItemList::DeleteItem(
 }
 
 /**
- * Address: 0x00799870 (FUN_00799870, Moho::CMauiItemList::AddItem)
- *
- * What it does:
  * Appends one item string lane to the item-list storage vector.
  */
 void moho::CMauiItemList::AddItem(
@@ -1115,9 +963,6 @@ void moho::CMauiItemList::AddItem(
 }
 
 /**
- * Address: 0x0079A0B0 (FUN_0079A0B0, Moho::CMauiItemList::GetItem)
- *
- * What it does:
  * Converts one Y-coordinate lane to an item index lane using top/scroll/font
  * metrics and returns `-1` when no item row is hit.
  */
@@ -1134,7 +979,7 @@ std::int32_t moho::CMauiItemList::GetItem(
   const std::int32_t rowIndex = mScrollPosition + static_cast<std::int32_t>(localY / rowHeight);
   if (
     itemBase != nullptr && rowIndex >= 0 && static_cast<std::size_t>(rowIndex) < mItems.size() &&
-    font->mHeight > static_cast<float>(fa::fmod(localY, rowHeight)) // 0x0079A126: _CIfmod
+    font->mHeight > static_cast<float>(fa::fmod(localY, rowHeight))
   ) {
     return rowIndex;
   }
@@ -1143,18 +988,15 @@ std::int32_t moho::CMauiItemList::GetItem(
 }
 
 /**
- * Address: 0x00799560 (FUN_00799560, Moho::CMauiItemList::Dump)
- *
- * What it does:
  * Logs item-list palette lanes and current-selection text state.
  */
 void moho::CMauiItemList::Dump()
 {
   CMauiControl::Dump();
 
-  gpg::Logf("CMauiItemList");
-  gpg::Logf(
-    "FG Color = %#08X BG Color = %#08X HLFG Color = %#08X HLBG Color = %#08X MOFG Color = %#08X MOBG Color = %#08X",
+  scfa::Logf("CMauiItemList");
+  scfa::Logf(
+    "Colors: FG = %#08X BG = %#08X HLFG = %#08X HLBG = %#08X MOFG = %#08X MOBG = %#08X",
     mForegroundColor,
     mBackgroundColor,
     mSelectedForegroundColor,
@@ -1165,19 +1007,16 @@ void moho::CMauiItemList::Dump()
 
   const std::int32_t curSelection = mCurSelection;
   if (curSelection == -1) {
-    gpg::Logf("Current Selection = %d Text = %s", curSelection, "");
+    scfa::Logf("Selected index = %d Text = %s", curSelection, "");
     return;
   }
 
   const fa::string* const itemStorage = mItems.data();
   const fa::string& selectedItem = itemStorage[curSelection];
-  gpg::Logf("Current Selection = %d Text = %s", curSelection, selectedItem.c_str());
+  scfa::Logf("Selected index = %d Text = %s", curSelection, selectedItem.c_str());
 }
 
 /**
- * Address: 0x0079A560 (FUN_0079A560, Moho::CMauiItemList::GetScrollValues)
- *
- * What it does:
  * Computes current item-list scroll extents and visible-range window.
  */
 moho::SMauiScrollValues moho::CMauiItemList::GetScrollValues(
@@ -1195,9 +1034,6 @@ moho::SMauiScrollValues moho::CMauiItemList::GetScrollValues(
 }
 
 /**
- * Address: 0x0079A5F0 (FUN_0079A5F0, Moho::CMauiItemList::ScrollLines)
- *
- * What it does:
  * Applies line-scroll delta and clamps top-scroll lane to valid item-list
  * bounds.
  */
@@ -1223,9 +1059,6 @@ void moho::CMauiItemList::ScrollLines(
 }
 
 /**
- * Address: 0x0079A6D0 (FUN_0079A6D0, Moho::CMauiItemList::ScrollSetTop)
- *
- * What it does:
  * Sets top-scroll lane from one absolute row index and clamps it to valid
  * item-list bounds.
  */
@@ -1250,9 +1083,6 @@ void moho::CMauiItemList::ScrollSetTop(
 }
 
 /**
- * Address: 0x0079A650 (FUN_0079A650, Moho::CMauiItemList::ScrollLines2)
- *
- * What it does:
  * Applies page-scroll delta (`amount * visible-row-count`) and clamps
  * top-scroll lane to `[0, itemCount - visibleLineCount]`.
  */
@@ -1280,9 +1110,6 @@ void moho::CMauiItemList::ScrollPages(
 }
 
 /**
- * Address: 0x0079A730 (FUN_0079A730, Moho::CMauiItemList::LinesVisible)
- *
- * What it does:
  * Computes one visible-row count from current control/font metrics and
  * clamps scroll-position lane against available item count.
  */
@@ -1312,9 +1139,6 @@ std::int32_t moho::CMauiItemList::LinesVisible()
 }
 
 /**
- * Address: 0x0079A870 (FUN_0079A870, Moho::CMauiItemList::ScrollToBottom)
- *
- * What it does:
  * Scrolls to the bottommost list row by setting top-scroll to current
  * item count.
  */
@@ -1325,9 +1149,6 @@ void moho::CMauiItemList::ScrollToBottom()
 }
 
 /**
- * Address: 0x0079A8C0 (FUN_0079A8C0, Moho::CMauiItemList::ShowItem)
- *
- * What it does:
  * Scrolls the item list so index is visible inside the current viewport.
  */
 void moho::CMauiItemList::ShowItem(
@@ -1342,29 +1163,8 @@ void moho::CMauiItemList::ShowItem(
 }
 
 /**
- * Address: 0x0079A160 (FUN_0079A160, Moho::CMauiItemList::HandleEvent)
- * Mangled: ?HandleEvent@CMauiItemList@Moho@@UAE_NABUSMauiEventData@2@@Z
- *
- * IDA signature:
- *   char __thiscall Moho::CMauiItemList::HandleEvent(
- *     Moho::CMauiItemList* this, Moho::SMauiEventData* eventData);
- *
- * What it does:
- * Dispatches the incoming MAUI event into list-control behavior. Defers first
- * to the base `CMauiControl::HandleEvent` Lua hook (which can fully consume
- * the event); otherwise switches on the event type:
- *   - MET_MouseMotion: when mouse-over highlighting is enabled, recompute the
- *     hover row from the cursor Y and emit `OnMouseoverItem(self,row)` when
- *     the hover row changes.
- *   - MET_MouseExit: clear any active hover row and emit
- *     `OnMouseoverItem(self,-1)` once.
- *   - MET_ButtonPress / MET_ButtonDClick: resolve the clicked row and emit
- *     `OnClick(self,row,event)` (or `OnDoubleClick`) when a row is hit.
- *   - MET_WheelRotation: scroll vertically by one line in the wheel direction.
- *   - MET_Char: route navigation keys (PRIOR/PAGEUP, NEXT/PAGEDOWN, HOME, END,
- *     UP, DOWN) into selection movement and emit `OnKeySelect(self,row)`;
- *     other character codes fall through to the same row-click path used by
- *     button events.
+ * Dispatches the incoming MAUI event into list-control behavior. Defers first to the base `CMauiControl::HandleEvent`
+ * Lua hook (which can fully consume the event); otherwise switches on the event type:.
  */
 bool moho::CMauiItemList::HandleEvent(
   const SMauiEventData& eventData
@@ -1510,9 +1310,6 @@ bool moho::CMauiItemList::HandleEvent(
 }
 
 /**
- * Address: 0x0079A8F0 (FUN_0079A8F0, Moho::CMauiItemList::NeedsScrollBar)
- *
- * What it does:
  * Returns whether visible-row capacity is smaller than item count.
  */
 bool moho::CMauiItemList::NeedsScrollBar()
@@ -1522,9 +1319,6 @@ bool moho::CMauiItemList::NeedsScrollBar()
 }
 
 /**
- * Address: 0x0079B1E0 (FUN_0079B1E0, cfunc_CMauiItemListAddItem)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListAddItemL`.
  */
@@ -1536,9 +1330,6 @@ int moho::cfunc_CMauiItemListAddItem(
 }
 
 /**
- * Address: 0x0079B200 (FUN_0079B200, func_CMauiItemListAddItem_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:AddItem(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListAddItem_LuaFuncDef()
@@ -1555,9 +1346,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListAddItem_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079B260 (FUN_0079B260, cfunc_CMauiItemListAddItemL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus string arg and appends one item.
  */
 int moho::cfunc_CMauiItemListAddItemL(
@@ -1582,9 +1370,6 @@ int moho::cfunc_CMauiItemListAddItemL(
 }
 
 /**
- * Address: 0x0079B370 (FUN_0079B370, cfunc_CMauiItemListModifyItem)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListModifyItemL`.
  */
@@ -1596,9 +1381,6 @@ int moho::cfunc_CMauiItemListModifyItem(
 }
 
 /**
- * Address: 0x0079B390 (FUN_0079B390, func_CMauiItemListModifyItem_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:ModifyItem(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListModifyItem_LuaFuncDef()
@@ -1615,9 +1397,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListModifyItem_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079B560 (FUN_0079B560, cfunc_CMauiItemListDeleteItem)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListDeleteItemL`.
  */
@@ -1629,9 +1408,6 @@ int moho::cfunc_CMauiItemListDeleteItem(
 }
 
 /**
- * Address: 0x0079B580 (FUN_0079B580, func_CMauiItemListDeleteItem_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:DeleteItem(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListDeleteItem_LuaFuncDef()
@@ -1648,9 +1424,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListDeleteItem_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079B6E0 (FUN_0079B6E0, cfunc_CMauiItemListDeleteAllItems)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListDeleteAllItemsL`.
  */
@@ -1662,9 +1435,6 @@ int moho::cfunc_CMauiItemListDeleteAllItems(
 }
 
 /**
- * Address: 0x0079B700 (FUN_0079B700, func_CMauiItemListDeleteAllItems_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:DeleteAllItems()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListDeleteAllItems_LuaFuncDef()
@@ -1681,9 +1451,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListDeleteAllItems_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079B840 (FUN_0079B840, cfunc_CMauiItemListGetSelection)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListGetSelectionL`.
  */
@@ -1695,9 +1462,6 @@ int moho::cfunc_CMauiItemListGetSelection(
 }
 
 /**
- * Address: 0x0079B860 (FUN_0079B860, func_CMauiItemListGetSelection_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:GetSelection()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListGetSelection_LuaFuncDef()
@@ -1714,9 +1478,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListGetSelection_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079B3F0 (FUN_0079B3F0, cfunc_CMauiItemListModifyItemL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus `(index,text)` and updates one list item
  * when the provided index is non-negative.
  */
@@ -1750,9 +1511,6 @@ int moho::cfunc_CMauiItemListModifyItemL(
 }
 
 /**
- * Address: 0x0079B5E0 (FUN_0079B5E0, cfunc_CMauiItemListDeleteItemL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus one index and deletes that item when index
  * is non-negative.
  */
@@ -1779,9 +1537,6 @@ int moho::cfunc_CMauiItemListDeleteItemL(
 }
 
 /**
- * Address: 0x0079B760 (FUN_0079B760, cfunc_CMauiItemListDeleteAllItemsL)
- *
- * What it does:
  * Clears all item lanes and resets current selection to no-selection.
  */
 int moho::cfunc_CMauiItemListDeleteAllItemsL(
@@ -1801,9 +1556,6 @@ int moho::cfunc_CMauiItemListDeleteAllItemsL(
 }
 
 /**
- * Address: 0x0079B8C0 (FUN_0079B8C0, cfunc_CMauiItemListGetSelectionL)
- *
- * What it does:
  * Reads one `CMauiItemList` and pushes current selected-index lane.
  */
 int moho::cfunc_CMauiItemListGetSelectionL(
@@ -1821,9 +1573,6 @@ int moho::cfunc_CMauiItemListGetSelectionL(
 }
 
 /**
- * Address: 0x0079C350 (FUN_0079C350, cfunc_CMauiItemListGetStringAdvance)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiItemListGetStringAdvanceL`.
  */
@@ -1835,9 +1584,6 @@ int moho::cfunc_CMauiItemListGetStringAdvance(
 }
 
 /**
- * Address: 0x0079C370 (FUN_0079C370, func_CMauiItemListGetStringAdvance_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiItemList:GetStringAdvance(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiItemListGetStringAdvance_LuaFuncDef()
@@ -1854,9 +1600,6 @@ moho::CScrLuaInitForm* moho::func_CMauiItemListGetStringAdvance_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079C3D0 (FUN_0079C3D0, cfunc_CMauiItemListGetStringAdvanceL)
- *
- * What it does:
  * Reads one `CMauiItemList` plus string arg and returns measured text
  * advance from the item-list font lane.
  */
@@ -1883,27 +1626,21 @@ int moho::cfunc_CMauiItemListGetStringAdvanceL(
 }
 
 /**
- * Address: 0x00799050 (FUN_00799050, Moho::CMauiItemList::GetClass)
- *
- * What it does:
  * Returns the cached reflection descriptor for `CMauiItemList`, resolved via
  * RTTI on first use.
  */
-gpg::RType* moho::CMauiItemList::GetClass() const
+scfa::RType* moho::CMauiItemList::GetClass() const
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CMauiItemList));
+    sType = scfa::LookupRType(typeid(CMauiItemList));
   }
   return sType;
 }
 
 /**
- * Address: 0x00799070 (FUN_00799070, Moho::CMauiItemList::GetDerivedObjectRef)
- *
- * What it does:
  * Packs `{this, GetClass()}` as a reflection reference handle.
  */
-gpg::RRef moho::CMauiItemList::GetDerivedObjectRef()
+scfa::RRef moho::CMauiItemList::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }

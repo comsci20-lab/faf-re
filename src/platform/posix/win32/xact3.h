@@ -2,10 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #258): <xact3.h> for the Linux client, from FAudio's FACT (FAudio 26.10,
-// cmake/ScfaDependencies.cmake), the XACT reimplementation Wine's XACT engines use. FACT keeps
-// XACT's structures field for field, so the XACT names are aliases of FACT's; the engine object
-// itself is platform/posix/XactOverFact.cpp, created where Windows calls CoCreateInstance.
+// Added in our engine implementation (issue #258): <xact3.h> for the Linux client, from FAudio's
+// FACT (FAudio 26.10, cmake/ScfaDependencies.cmake), the XACT reimplementation Wine's XACT
+// engines use. FACT keeps XACT's structures field for field, so the XACT names are aliases of
+// FACT's; the engine object itself is platform/posix/XactOverFact.cpp, created where Windows
+// calls CoCreateInstance.
 //
 // Only the Linux client puts FAudio's headers on its include path; the simulation never includes
 // this header.

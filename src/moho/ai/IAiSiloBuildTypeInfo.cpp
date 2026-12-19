@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/ai/IAiSiloBuild.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00BF7DA0 (FUN_00BF7DA0, atexit destructor of the IAiSiloBuildTypeInfo object)
-   */
   [[nodiscard]] IAiSiloBuildTypeInfo* AcquireIAiSiloBuildTypeInfo()
   {
     static IAiSiloBuildTypeInfo sInstance;
@@ -23,46 +20,31 @@ namespace
   }
 
   /**
-   * Address: 0x005CE8B0 (FUN_005CE8B0, sub_5CE8B0)
-   *
-   * What it does:
    * Constructs and preregisters the static `IAiSiloBuildTypeInfo` instance.
    */
-  [[nodiscard]] gpg::RType* preregister_IAiSiloBuildTypeInfo()
+  [[nodiscard]] scfa::RType* preregister_IAiSiloBuildTypeInfo()
   {
     IAiSiloBuildTypeInfo* const typeInfo = AcquireIAiSiloBuildTypeInfo();
-    gpg::PreRegisterRType(typeid(IAiSiloBuild), typeInfo);
+    scfa::PreRegisterRType(typeid(IAiSiloBuild), typeInfo);
     return typeInfo;
   }
 } // namespace
 
-/**
- * Address: 0x005CE940 (FUN_005CE940, scalar deleting thunk)
- */
 IAiSiloBuildTypeInfo::~IAiSiloBuildTypeInfo() = default;
 
-/**
- * Address: 0x005CE930 (FUN_005CE930, ?GetName@IAiSiloBuildTypeInfo@Moho@@UBEPBDXZ)
- */
 const char* IAiSiloBuildTypeInfo::GetName() const
 {
   return "IAiSiloBuild";
 }
 
-/**
- * Address: 0x005CE910 (FUN_005CE910, ?Init@IAiSiloBuildTypeInfo@Moho@@UAEXXZ)
- */
 void IAiSiloBuildTypeInfo::Init()
 {
   size_ = sizeof(IAiSiloBuild);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
 /**
- * Address: 0x00BCE010 (FUN_00BCE010, register_IAiSiloBuildTypeInfo)
- *
- * What it does:
  * Constructs and preregisters `IAiSiloBuildTypeInfo`.
  */
 void moho::register_IAiSiloBuildTypeInfo()
@@ -84,13 +66,13 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_IAiSiloBuildTypeInfo_64276a,
   moho::register_IAiSiloBuildTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   AcquireIAiSiloBuildTypeInfo_64276a,
   AcquireIAiSiloBuildTypeInfo
 )

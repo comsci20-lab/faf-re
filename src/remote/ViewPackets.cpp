@@ -10,7 +10,7 @@
 #include "moho/entity/EntityId.h"
 #include "moho/entity/Prop.h"
 #include "moho/sim/ReconBlip.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CSimArmyEconomyInfo.h"
 #include "moho/sim/SSTIArmyVariableData.h"
@@ -19,13 +19,14 @@
 #include "moho/unit/core/Unit.h"
 #include "remote/wire/ArmyLane.h"
 
-// Engine addition, server mode: see ViewPackets.h. Each step names the function it replays.
+// Added in our engine implementation, server mode: see ViewPackets.h. Each step names the
+// function it replays.
 
 namespace scfa::remote
 {
   namespace
   {
-    constexpr std::int32_t kUnitReconFlags = 28; // `Unit::SyncInterface`, 0x006AC4DC..0x006AC500
+    constexpr std::int32_t kUnitReconFlags = 28;
     constexpr std::size_t kMaxViews =
       wire::kMaxArmyRecords; // no frame names more armies; `SEntityViews` has a bit per view
     static_assert(kMaxViews <= 32u);
@@ -48,7 +49,7 @@ namespace scfa::remote
       [[nodiscard]] bool operator==(const SBlipKey&) const = default;
     };
 
-    /** The block `Entity::SyncInterface` (0x0067A290) copies, for one view. */
+    /** The block `Entity::SyncInterface` copies, for one view. */
     [[nodiscard]] moho::SSTIEntityVariableData EntityBlockForView(
       moho::Entity& entity,
       const SViewVisibility& visibility,
@@ -62,14 +63,8 @@ namespace scfa::remote
   } // namespace
 
   /**
-   * Plan WP5.4: army `index`'s record as view `viewArmy` gets it. Every army's public fields go to
-   * every view; the fields the client reads for the focus army alone go to their own view only,
-   * zeroed for the others: economy totals (`GetEconomyTotals`, UserLuaFunctions.cpp:3954),
-   * resource sharing (:4093), use-whole-map (the focus army's camera bounds and command checks,
-   * CameraImpl.cpp:1286/1487, UserCommandIssue.cpp:418/746), the path-preview scratch (CWldSession.cpp:4734), start
-   * position and no-rush ring (RangeRenderer.cpp:1934-1954, CWldSession.cpp:9164, UserCommandIssue.cpp:422/750).
-   * `mIsAlly` is the one focus-dependent field the sim writes (`CArmyImpl::SetCanSee` 0x006FDEE0): 1 with no focus,
-   * else whether the army lists the view's army among its allies.
+   * Plan WP5.4: army `index`'s record as view `viewArmy` gets it. Every army's public fields go to every view; the
+   * fields the client reads for the focus army alone go to their own view only.
    */
   moho::SSTIArmyVariableData ArmyRecordForView(
     const moho::SSTIArmyVariableData& source,
@@ -91,10 +86,10 @@ namespace scfa::remote
       record.mIsResourceSharingEnabled = 0u;
       record.mUseWholeMap = 0u;
       record.mPathPreview = moho::SArmyPathPreview{};
-      record.mArmyStart = Wm3::Vector2f{0.0f, 0.0f};
+      record.mArmyStart = moho::math::Vector2f{0.0f, 0.0f};
       record.mNoRushTimer = 0;
       record.mNoRushRadius = 0.0f;
-      record.mNoRushOffset = Wm3::Vector2f{0.0f, 0.0f};
+      record.mNoRushOffset = moho::math::Vector2f{0.0f, 0.0f};
     }
     return record;
   }
@@ -308,7 +303,7 @@ namespace scfa::remote
         mObserverTeam = static_cast<std::int32_t>(mTeams.size());
         mTeams.push_back(std::move(observer));
       } else {
-        gpg::Warnf(
+        scfa::Warnf(
           "views: %zu armies and %zu teams leave no room for an observer view; a defeated player keeps their team's",
           armies,
           mTeams.size()
@@ -317,7 +312,7 @@ namespace scfa::remote
     }
     if (armies + mTeams.size() > kMaxViews) {
       mObserverTeam = -1;
-      gpg::Warnf(
+      scfa::Warnf(
         "views: %zu armies and %zu teams don't fit %zu views; each player gets a view of their own",
         armies,
         mTeams.size(),
@@ -373,7 +368,7 @@ namespace scfa::remote
         }
         team.mask &= ~(std::uint32_t{1} << leaving);
         mCutArmies |= std::uint32_t{1} << leaving;
-        gpg::Warnf(
+        scfa::Warnf(
           "views: army index %d is no longer allied with the rest of its team; from now on its player gets only a view "
           "of their own units",
           leaving
@@ -390,7 +385,7 @@ namespace scfa::remote
           !CutFromTeam(b) && !WatchesEverything(a) && !WatchesEverything(b) && mutual(a, b)
         ) {
           mTeamsJoined = true;
-          gpg::Warnf(
+          scfa::Warnf(
             "views: army indices %zu and %zu became allies across teams; their teams' views stay apart, so neither "
             "sees what the other does",
             a,
@@ -635,7 +630,7 @@ namespace scfa::remote
             changed.mayAct |= static_cast<std::uint32_t>(changed.facts.blipNeedsFlush);
           }
           if (moho::Unit* const creator = target.blip->mCreator.GetObjectPtr(); creator != nullptr) {
-            // 0x005BF00A..0x005BF027: the creator's vision range, written into the blip itself.
+            // The creator's vision range, written into the blip itself.
             changed.creatorVision =
               static_cast<moho::Entity*>(creator)->mVarDat.mIntelAttributes.GetRange(moho::ENTATTR_Vision);
             changed.hasCreator = true;
@@ -786,7 +781,6 @@ namespace scfa::remote
     const bool wasCreated = (changed.before.created & bit) != 0u;
 
     if (!visibility.published) {
-      // `Entity::Sync` 0x0067A0EA..0x0067A102 / `Prop::Sync` 0x006FA2B8..0x006FA2F1.
       if (wasCreated) {
         if (prop != nullptr && prop->mReclaimTerminated) {
           out.mEraseIds.push_back(entity.id_);
@@ -804,7 +798,7 @@ namespace scfa::remote
     const bool shared = changed.target.shared != nullptr;
     if (!wasCreated && !shared) {
       if (unit != nullptr || blip != nullptr) {
-        // `Unit::CreateInterface` 0x006AC2C0 / `ReconBlip::CreateInterface` 0x005BEE90.
+        // `Unit::CreateInterface` / `ReconBlip::CreateInterface`.
         moho::SCreateUnitParams params{};
         params.mEntityId = entity.id_;
         params.mBlueprint = entity.BluePrint;
@@ -820,7 +814,7 @@ namespace scfa::remote
         }
         out.mNewUnits.push_back(params);
       } else {
-        // `Entity::CreateInterface` 0x0067A220.
+        // `Entity::CreateInterface`.
         moho::SCreateEntityParams params{};
         params.mEntityId = entity.id_;
         params.mBlueprint = entity.BluePrint;
@@ -900,7 +894,7 @@ namespace scfa::remote
       }
       update.mReconFlags = static_cast<std::int32_t>(recon.mReconFlags);
 
-      // 0x005BF168..0x005BF1C4: the entity block from the recon record.
+      // The entity block from the recon record.
       block.mMeshBlueprint = recon.mStiMesh;
       block.mScmResource = recon.mMesh;
       block.mHealth = recon.mHealth;

@@ -135,8 +135,7 @@ namespace scfa::editor
 
   /**
    * The visible weight of every layer of the plan (layer -> field on the heights' grid): each kind takes its selection
-   * of what the kinds above it left; a kind with more layers gives the second and later ones soft noise patches of
-   * its region. Kinds that are off get an empty weight, so their layers are cleared.
+   * of what the kinds above it left.
    */
   bool ResolveRecipe(
     MaskGenContext& context,
@@ -159,10 +158,8 @@ namespace scfa::editor
    * and fills `variants[{kind, n}]`: the share of the kind's region its (n + 1)th layer takes.
    */
   /**
-   * ResolveRecipe's two halves. The first: each kind's selection on the heights' grid (a kind with layers, not off,
-   * not the base; on a B shader's side layers only steep ground) and, for erosion paint, the bands of the second
-   * layers (`variants[{kind, n}]`). The second: the priority cascade (each kind takes its selection of what the kinds
-   * above it left, the base the rest), every layer of a kind, the layers of `cleared` kinds emptied, the soft blend.
+   * ResolveRecipe's two halves. The first: each kind's selection on the heights' grid (a kind with layers, not off, not
+   * the base; on a B shader's side layers only steep ground) and, for erosion paint.
    */
   [[nodiscard]] std::expected<void, std::string> RecipeSelections(
     MaskGenContext& context,
@@ -197,9 +194,7 @@ namespace scfa::editor
 
   /**
    * Writes the visible weights into the masks: from the top layer down each gets the opacity that shows its weight (the
-   * weight over what the layers above leave free), in the shader's range; a textured layer outside the recipe keeps its
-   * mask and covers what lies under it. `shares[layer]` (0 = the base) is what each layer shows over the map. Returns
-   * the texels changed.
+   * weight over what the layers above leave free), in the shader's range.
    */
   std::size_t WriteRecipe(
     std::uint64_t* texels,

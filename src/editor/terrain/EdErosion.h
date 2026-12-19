@@ -177,9 +177,10 @@ namespace scfa::editor::field::erosion
   };
   void BuildOpFactors(const OpArgs& a, const Grid& src, OpFactors& out);
 
-  /** erode_hydraulic after the solve: cell noise filter, edge consistency, PostProcess (conserve / keep_range /
-   * max_change) and the outputs, exactly as the CPU op. `st` holds t (the new height) and, when the caller has them, d
-   * s wear dep flow (empty arrays are emitted as zeros). */
+  /**
+   * erode_hydraulic after the solve: cell noise filter, edge consistency, PostProcess (conserve / keep_range /
+   * max_change) and the outputs, exactly as the CPU op.
+   */
   [[nodiscard]] std::expected<void, std::string>
   FinishHydroOp(const OpArgs& a, const Grid& src, const HydroParams& p, HydroState& st, Grid& out);
   /** erode_droplet after the solve and the filters: PostProcess and the outputs. `height` is the new height (src

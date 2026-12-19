@@ -6,7 +6,7 @@
 #include <exception>
 #include <memory>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/lua/SCR_String.h"
@@ -14,7 +14,7 @@
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 
-// Engine addition, server mode: see ContentCheck.h.
+// Added in our engine implementation, server mode: see ContentCheck.h.
 
 namespace scfa::remote
 {

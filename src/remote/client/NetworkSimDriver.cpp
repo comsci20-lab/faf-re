@@ -18,8 +18,8 @@
 #include <unordered_set>
 #include <utility>
 
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/ai/EAiTargetType.h"
 #include "moho/command/SSTICommandIssueData.h"
@@ -56,7 +56,7 @@
 #include "remote/wire/BitStream.h"
 #include "remote/wire/LuaSyncLane.h"
 
-// Engine addition, server mode: see NetworkSimDriver.h.
+// Added in our engine implementation, server mode: see NetworkSimDriver.h.
 
 namespace scfa::remote::client
 {
@@ -292,14 +292,14 @@ namespace scfa::remote::client
     std::unordered_map<std::uint32_t, moho::SSTIUnitVariableData> unitData;
     std::unordered_map<std::uint32_t, std::shared_ptr<moho::CAniPose>> shownPose;
     // Each own unit's place as the data last gave it (`units` holds the led place the session was given).
-    std::unordered_map<std::uint32_t, Wm3::Vec3f> dataPlace;
+    std::unordered_map<std::uint32_t, moho::math::Vector3f> dataPlace;
     // The walk clip of each led unit that walks (docs/CLIENT_SERVER.md "Own units on the client"): its time on the
     // screen, and the data's as read from the views whose bones it was shown with.
     struct SWalkLead
     {
       CWalkPhase phase;
       std::int32_t dataBeat = -1; // the view whose bones were read last
-      Wm3::Vec3f dataPos{};       // the unit's place in that view
+      moho::math::Vector3f dataPos{}; // the unit's place in that view
       bool dataWalking = false;
       float dataTime = 0.0f; // the data's clip time there, from the distance it walked
     };
@@ -341,8 +341,8 @@ namespace scfa::remote::client
     mEmptySync = EmptyTableBytes(*mEmptySyncLua);
     mResources.reset(new moho::CSimResources());
     mSeedHeights = heights;
-    // The armies, as `CArmyImpl`'s constructor names them from each army's setup (0x006FE690: `ArmyName`,
-    // `PlayerName`, `Civilian`); their intel grids stay null, which user code reads as unknown (research WP11.3).
+    // The armies, as `CArmyImpl`'s constructor names them from each army's setup (`PlayerName`, `Civilian`);
+    // their intel grids stay null, which user code reads as unknown (research WP11.3).
     if (const auto* const launchNew = dynamic_cast<const moho::LaunchInfoNew*>(&launch); launchNew != nullptr) {
       for (std::size_t index = 0; index < launchNew->mStrVec.size(); ++index) {
         moho::SSTIArmyConstantData army{};
@@ -359,7 +359,7 @@ namespace scfa::remote::client
             army.mIsCivilian = static_cast<std::uint8_t>(civilian.IsBoolean() && civilian.GetBoolean() ? 1u : 0u);
           }
         } catch (const std::exception& error) {
-          gpg::Warnf("server driver: army %zu's setup doesn't read: %s", index, error.what());
+          scfa::Warnf("server driver: army %zu's setup doesn't read: %s", index, error.what());
         }
         mArmyConstants.push_back(army);
       }
@@ -380,9 +380,9 @@ namespace scfa::remote::client
     mClientManager.SetLoadedHandler([] {
       const std::uint8_t loaded = static_cast<std::uint8_t>(net::ESeatMessage::Loaded);
       (void)SendServerGameMessage(std::span<const std::uint8_t>(&loaded, 1u));
-      gpg::Logf("server driver: loaded; told the server");
+      scfa::Logf("server driver: loaded; told the server");
     });
-    gpg::Logf(
+    scfa::Logf(
       "server driver: on, as client %d (uid %d, source %u), %zu armies",
       clientIndex,
       static_cast<int>(uid),
@@ -408,7 +408,7 @@ namespace scfa::remote::client
   {
     const SServerViewStats noStats{};
     const SServerViewStats& views = mViews ? mViews->Stats() : noStats;
-    gpg::Logf(
+    scfa::Logf(
       "server driver %s: %llu views (%llu applied, %llu bad, %llu frame failures), beat %d, %llu commands sent, "
       "answers %llu applied / "
       "%llu refused / %llu dropped (issue lead %d beats, largest %d, %llu applied past their beat), %llu Lua lanes "
@@ -458,7 +458,7 @@ namespace scfa::remote::client
       static_cast<double>(mLaneBytes[5]) / 1024.0
     );
     // The decals and sounds lanes as this client applied them.
-    gpg::Logf(
+    scfa::Logf(
       "server driver %s: decals %llu added (%llu splats), %llu removed; sounds %llu one-shots, %llu loops started; "
       "%llu "
       "bad lanes or unknown names",
@@ -473,7 +473,7 @@ namespace scfa::remote::client
     // Plan WP5.14: the command-records lanes as this client applied them.
     if (mViews) {
       const wire::SCommandLaneCounts& commands = mViews->Commands().Counts();
-      gpg::Logf(
+      scfa::Logf(
         "server driver %s: command records %.1f KB in %llu lanes (%llu bad, %llu whole): %llu descriptors, %llu "
         "updates, %llu removals, %llu releases, %llu forgotten at a whole lane; dropped %llu updates and %llu removals "
         "of commands not sent; %llu unknown blueprints; %zu commands held",
@@ -496,7 +496,7 @@ namespace scfa::remote::client
     // Plan WP10.9, WPR.14: the view buffer: its depth, the views' lateness, and what late views cost the display.
     const SInterpStats& buffer = mInterp.Stats();
     const SSynthStats& made = mSynth.Stats();
-    gpg::Logf(
+    scfa::Logf(
       "server driver %s: view buffer %s, target %d beats (floor %d, most %d; raised %llu, lowered %llu), views late "
       "95%% %.0f ms, median %.0f ms; %llu late views, %llu underruns: %llu made up, %llu stalled (%.2f s, longest "
       "%.2f s), %llu caught up, %llu outages; made-up beats moved %llu entities, %llu eased back (%llu added), made-up "
@@ -533,7 +533,7 @@ namespace scfa::remote::client
       LogEffects(when, mViews->Effects().Total());
       // Issue #529: entities shown jumping (a warp in the sim, drawn at once) and steps a screen would draw sliding.
       const SRebuildStats& rebuild = mViews->Rebuilder().Stats();
-      gpg::Logf(
+      scfa::Logf(
         "server driver %s: %llu jumps shown at once (%llu on units); %llu steps over 8 units in one beat (longest "
         "%.1f)",
         when,
@@ -544,7 +544,7 @@ namespace scfa::remote::client
       );
       // The pose lane as this client took it: poses made, beats with new bones, bones from the lane and from its own
       // playback, the animation lists taken and those it couldn't load or play.
-      gpg::Logf(
+      scfa::Logf(
         "server driver %s: poses: %llu made, %llu new from the lane (%llu bones), %llu bones from own playback, %llu "
         "track lists (%llu animations unplayable), %llu bones bad, %llu without a mesh, %llu unknown names",
         when,
@@ -576,7 +576,7 @@ namespace scfa::remote::client
     mBufferSwitches = config;
     mInterp.Configure(config);
     const SInterpConfig& used = mInterp.Config();
-    gpg::Logf(
+    scfa::Logf(
       "server driver: view buffer %s, %d to %d beats, up to %d made up",
       !used.enabled ? "off" : (used.adaptive ? "adaptive" : "fixed"),
       static_cast<int>(used.floorBeats),
@@ -596,7 +596,7 @@ namespace scfa::remote::client
     }
     mPredict.SetConfig(config);
     mPredictLogged = std::max<std::uint64_t>(mPredictLogged, 1u);
-    gpg::Logf(
+    scfa::Logf(
       "server driver: own units %s, up to %d beats ahead, corrections fade over %d ms",
       config.enabled ? "predicted" : "not predicted",
       static_cast<int>(config.maxLeadBeats),
@@ -725,7 +725,7 @@ namespace scfa::remote::client
       SSynthTransform last;
       SSynthTransform cur;
       if (mPredict.Display(id, last, cur)) {
-        const Wm3::Vec3f dataPos = entry.mVariableData.mCurTransform.pos_;
+        const moho::math::Vector3f dataPos = entry.mVariableData.mCurTransform.pos_;
         FromSynth(last, entry.mVariableData.mLastTransform);
         FromSynth(cur, entry.mVariableData.mCurTransform);
         led.insert_or_assign(id, std::pair{entry.mVariableData.mLastTransform, entry.mVariableData.mCurTransform});
@@ -748,7 +748,7 @@ namespace scfa::remote::client
         return; // the session holds this already
       }
       const auto data = mOwnDelivered->dataPlace.find(id);
-      const Wm3::Vec3f dataPos =
+      const moho::math::Vector3f dataPos =
         data != mOwnDelivered->dataPlace.end() ? data->second : held->second.mCurTransform.pos_;
       FromSynth(last, held->second.mLastTransform);
       FromSynth(cur, held->second.mCurTransform);
@@ -769,7 +769,7 @@ namespace scfa::remote::client
       float gz = 0.0f;
       const bool hasGoal = mPredict.NewestGoal(id, gx, gz);
       if (hasData || shown != led.end()) {
-        gpg::Logf(
+        scfa::Logf(
           "PREDLOG %.4f display %d led %d newest %d adv %d data %.3f %.3f raw %.3f %.3f shown %.3f %.3f goal %.3f %.3f "
           "react %d",
           std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(),
@@ -794,7 +794,7 @@ namespace scfa::remote::client
     if (mViewsTaken >= mPredictLogged + kSummaryEveryViews) {
       mPredictLogged = mViewsTaken;
       const SPredictStats& stats = mPredict.Stats();
-      gpg::Logf(
+      scfa::Logf(
         "server driver: own units: %llu moves predicted of %llu commands (%llu refused), lead %d beats (orders start "
         "%d beats after they go in, %llu measured), %llu of "
         "%llu places ahead (%llu past the newest view), %llu corrections (mean %.3f, most %.3f), %llu snapped, "
@@ -971,7 +971,7 @@ namespace scfa::remote::client
 
   void CNetworkSimDriver::LeadWalk(
     const std::uint32_t id,
-    const Wm3::Vec3f& dataPos,
+    const moho::math::Vector3f& dataPos,
     const std::int32_t dataBeat,
     const std::pair<moho::VTransform, moho::VTransform>& at,
     moho::CAniPose& pose
@@ -993,7 +993,7 @@ namespace scfa::remote::client
       return;
     }
     SOwnDelivered::SWalkLead& lead = mOwnDelivered->walk[id];
-    const auto flat = [](const Wm3::Vec3f& a, const Wm3::Vec3f& b) {
+    const auto flat = [](const moho::math::Vector3f& a, const moho::math::Vector3f& b) {
       const float dx = a.x - b.x;
       const float dz = a.z - b.z;
       return std::sqrt(dx * dx + dz * dz);
@@ -1061,7 +1061,7 @@ namespace scfa::remote::client
       }
       if (!table.IsTable()) {
         if (++mWalkLookupsEarly == 1u) {
-          gpg::Logf(
+          scfa::Logf(
             "server driver: walk lead: blueprint %s not in the UI's __blueprints yet (%s); asking again later",
             blueprint->mBlueprintId.c_str(),
             all.IsTable() ? "no entry" : "no table"
@@ -1091,7 +1091,7 @@ namespace scfa::remote::client
       clip.binding = BindAnimation(moho::GetScaResource(clip.path.c_str()), *skeleton);
       clip.skeleton = skeleton;
       if (!clip.binding.Plays()) {
-        gpg::Warnf(
+        scfa::Warnf(
           "server driver: walk clip %s doesn't play; own units of its kind walk as the data shows", clip.path.c_str()
         );
         clip.walks = false;
@@ -1174,7 +1174,7 @@ namespace scfa::remote::client
 
     if (const std::int32_t target = mInterp.TargetDepth(); target != mTargetLogged && mTargetChangesLogged < 20u) {
       ++mTargetChangesLogged;
-      gpg::Logf(
+      scfa::Logf(
         "server driver: view buffer target %d beats at beat %u (views late 95%% %.0f ms, median %.0f ms)",
         static_cast<int>(target),
         view.beat,
@@ -1229,11 +1229,11 @@ namespace scfa::remote::client
     }
     rebuilder.HeldPoseUpdates(packet->mEntityUpdates, packet->mUnitUpdates);
 
-    auto* const stream = new gpg::MemBufferStream(static_cast<unsigned int>(mEmptySync.size() + 16u));
+    auto* const stream = new scfa::MemBufferStream(static_cast<unsigned int>(mEmptySync.size() + 16u));
     stream->Write(mEmptySync.data(), mEmptySync.size());
     packet->mStream = stream;
     if (mInterp.Stats().synthesized <= 5u) {
-      gpg::Logf(
+      scfa::Logf(
         "server driver: beat made up at display tick %d, %d past view %d: %zu entities moved, %zu poses held",
         static_cast<int>(stamp.tick),
         static_cast<int>(stamp.ahead),
@@ -1254,7 +1254,7 @@ namespace scfa::remote::client
   {
     // Plan WP9.3: the effects lane as this client applied it (`when`: a beat, or "so far" / "end" for every lane).
     const CEffectLaneApplier& effects = mViews->Effects();
-    gpg::Logf(
+    scfa::Logf(
       "server driver effects %s: %llu ops in %llu lanes (most %llu in one), %llu applied: %llu created (%llu replacing "
       "one held), %llu setters, %llu lights, %llu destroyed by script; dropped %llu with their entity, %llu at a whole "
       "view, %llu aged out; skipped %llu (entity not held %llu, unknown effect %llu, name not sent %llu, blueprint "
@@ -1283,7 +1283,7 @@ namespace scfa::remote::client
     // Plan WP9.3: what the hosted effects drew, over the session (the per-beat lines carry the same totals so far).
     if (const CClientEffects* const hosted = mViews->Hosted(); hosted != nullptr) {
       const SHostedEffectCounts& drawn = hosted->Counts();
-      gpg::Logf(
+      scfa::Logf(
         "server driver hosted effects %s: %llu beats, %llu made (%llu not: blueprint or entity), %llu ended by "
         "themselves, %zu alive now (most %llu), %zu entities followed (most %llu); to the session: %llu particles, "
         "%llu trail segments, %llu beams, %llu lights; %zu cameras",
@@ -1307,7 +1307,7 @@ namespace scfa::remote::client
 
   void CNetworkSimDriver::SendChat(
     const int clientIndex,
-    const gpg::MemBuffer<const char>& data
+    const scfa::MemBuffer<const char>& data
   )
   {
     const moho::IClient* const local = mClientManager.GetLocalClient();
@@ -1341,7 +1341,7 @@ namespace scfa::remote::client
       return;
     }
     ++mChatReceived;
-    mClientManager.mInterface->ReceiveChat(sender, gpg::CopyMemBuffer(payload.data(), payload.size()));
+    mClientManager.mInterface->ReceiveChat(sender, scfa::CopyMemBuffer(payload.data(), payload.size()));
   }
 
   void CNetworkSimDriver::Take(
@@ -1355,12 +1355,12 @@ namespace scfa::remote::client
     case net::ESeatMessage::GameInfo: {
       SServerGameInfo info;
       if (!ReadGameInfo(message, info)) {
-        gpg::Warnf("server driver: a malformed GameInfo");
+        scfa::Warnf("server driver: a malformed GameInfo");
         return;
       }
       // Again after a reconnect: the client keeps what it holds; the next view comes whole.
       if (!mViews) {
-        gpg::Logf(
+        scfa::Logf(
           "server driver: army %d, command source %u, map %.0f x %.0f, fog of war %s",
           static_cast<int>(info.army),
           static_cast<unsigned>(info.source),
@@ -1388,7 +1388,7 @@ namespace scfa::remote::client
             *mSeedHeights
           ); // no edit has reached the session's field yet: none is applied before a view
         }
-        gpg::Logf(
+        scfa::Logf(
           "server driver: map %.0f x %.0f, army %d, source %u, %llu blueprints known",
           info.mapSizeX,
           info.mapSizeZ,
@@ -1496,11 +1496,11 @@ namespace scfa::remote::client
         return;
       }
       ++mRosters;
-      mClientManager.ApplyRoster(*roster, [this](const int index, const gpg::MemBuffer<const char> data) {
+      mClientManager.ApplyRoster(*roster, [this](const int index, const scfa::MemBuffer<const char> data) {
         SendChat(index, data);
       });
       if (mRosters == 1u) {
-        gpg::Logf(
+        scfa::Logf(
           "server driver: roster from the server, %zu clients, this one %d",
           roster->entries.size(),
           static_cast<int>(roster->localIndex)
@@ -1539,7 +1539,7 @@ namespace scfa::remote::client
           moho::SRemoteSaveVoter{voter.name, kAnswers[static_cast<std::size_t>(voter.answer)], voter.uid == mUid}
         );
       }
-      gpg::Logf("SAVE: server vote %u %s: %s", vote.id, vote.phase.c_str(), vote.text.c_str());
+      scfa::Logf("SAVE: server vote %u %s: %s", vote.id, vote.phase.c_str(), vote.text.c_str());
       moho::SESSIONSAVE_SetRemoteVote(std::move(vote));
       return;
     }
@@ -1547,7 +1547,7 @@ namespace scfa::remote::client
       // Plan WP11.1: the army the server grants; the client shows it from the next view on.
       if (const std::optional<int> granted = DecodeFocusArmy(message); granted) {
         mFocusGranted.store(*granted, std::memory_order_relaxed);
-        gpg::Logf("server driver: the server grants focus on army %d", *granted);
+        scfa::Logf("server driver: the server grants focus on army %d", *granted);
       }
       return;
     }
@@ -1610,7 +1610,7 @@ namespace scfa::remote::client
     packet->mPausedBy = view.pausedBy;
     if (view.pausedBy != mPausedByLogged) {
       mPausedByLogged = view.pausedBy;
-      gpg::Logf("server driver: beat %u %s", view.beat, view.pausedBy < 0 ? "runs" : "is paused");
+      scfa::Logf("server driver: beat %u %s", view.beat, view.pausedBy < 0 ? "runs" : "is paused");
     }
     packet->mFocusArmy = mFocusGranted.load(std::memory_order_relaxed) == kNoFocusGranted
       ? mViews->Info().army
@@ -1647,7 +1647,7 @@ namespace scfa::remote::client
     mSpeedMeter.Add(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - applyStart).count());
     if (const std::optional<int> limit = mSpeedMeter.Settled(); limit) {
       const bool sent = SendServerGameMessage(EncodeSpeedLimit(*limit));
-      gpg::Logf(
+      scfa::Logf(
         "server driver: this game keeps up with speed %+d%s", *limit, sent ? "" : " (not sent: no server link)"
       );
     }
@@ -1683,7 +1683,7 @@ namespace scfa::remote::client
       const bool playableArea =
         std::search(table.begin(), table.end(), std::begin(kPlayableArea), std::end(kPlayableArea) - 1) != table.end();
       mLuaTablesLogged += table.empty() ? 0u : 1u;
-      gpg::Logf(
+      scfa::Logf(
         "server driver: beat %u Lua lane %zu bytes, Sync table %zu bytes%s, %zu prints",
         view.beat,
         lua.size(),
@@ -1692,7 +1692,7 @@ namespace scfa::remote::client
         prints.size()
       );
     }
-    auto* const stream = new gpg::MemBufferStream(static_cast<unsigned int>(sync.size() + 16u));
+    auto* const stream = new scfa::MemBufferStream(static_cast<unsigned int>(sync.size() + 16u));
     stream->Write(sync.data(), sync.size());
     packet->mStream = stream;
     FeedPredictor(*packet);   // before the buffer eases its transforms: the server's own
@@ -1785,14 +1785,14 @@ namespace scfa::remote::client
     mClientManager.SetServerQuietMs(quietUs >= kQuietUs ? static_cast<float>(quietUs / 1000u) : 0.0f);
     if (quietUs < kQuietUs) {
       if (std::exchange(mServerQuietSaid, false) && !mGameLeft) {
-        gpg::Logf("Server session: the game server is heard from again.");
+        scfa::Logf("Server session: the game server is heard from again.");
         moho::UI_NoteServerGameQuiet(false);
       }
       return;
     }
     if (quietUs >= kQuietToldUs && !mServerQuietSaid) {
       mServerQuietSaid = true;
-      gpg::Logf(
+      scfa::Logf(
         "Server session: nothing from the game server for %.1f s (%s).",
         static_cast<double>(quietUs) / 1e6,
         ServerSessionUp() ? "the link waits" : "the link is lost"
@@ -1875,7 +1875,9 @@ namespace scfa::remote::client
       return;
     }
     const bool sent = SendServerGameMessage(EncodeFocusArmy(army));
-    gpg::Logf("server driver: focus on army %d asked of the server%s", army, sent ? "" : " (not sent: no server link)");
+    scfa::Logf(
+      "server driver: focus on army %d asked of the server%s", army, sent ? "" : " (not sent: no server link)"
+    );
   }
 
   void CNetworkSimDriver::SetGeomCams(
@@ -1966,7 +1968,7 @@ namespace scfa::remote::client
 
   moho::CmdId CNetworkSimDriver::CreateProp(
     const char* const id,
-    const Wm3::Vec3f& loc
+    const moho::math::Vector3f& loc
   )
   {
     mMarshaller.CreateProp(id, loc);
@@ -1992,8 +1994,8 @@ namespace scfa::remote::client
 
   moho::CmdId CNetworkSimDriver::ProcessInfoPair(
     const moho::EntId entityId,
-    const gpg::StrArg key,
-    const gpg::StrArg val
+    const scfa::StrArg key,
+    const scfa::StrArg val
   )
   {
     mMarshaller.ProcessInfoPair(entityId, key, val);
@@ -2078,8 +2080,8 @@ namespace scfa::remote::client
 
   moho::CmdId CNetworkSimDriver::SetCommandCells(
     const moho::CmdId id,
-    const gpg::core::FastVector<moho::SOCellPos>& cells,
-    const Wm3::Vector3<float>& target
+    const scfa::core::FastVector<moho::SOCellPos>& cells,
+    const moho::math::Vector3<float>& target
   )
   {
     mMarshaller.SetCommandCells(id, cells, target);
@@ -2116,7 +2118,7 @@ namespace scfa::remote::client
 
   moho::CmdId CNetworkSimDriver::ExecuteDebugCommand(
     const char* const command,
-    const Wm3::Vector3<float>& worldPos,
+    const moho::math::Vector3<float>& worldPos,
     const uint32_t focusArmy,
     const moho::BVSet<moho::EntId, moho::EntIdUniverse>& entities
   )
@@ -2138,7 +2140,7 @@ namespace scfa::remote::client
   {
     // A client with no sim has nothing to save; the server keeps the game (and its replay).
     (void)request;
-    gpg::Warnf("server driver: a save was asked for; a server game can't be saved by a player");
+    scfa::Warnf("server driver: a save was asked for; a server game can't be saved by a player");
   }
 
   void CNetworkSimDriver::DrawNetworkStats(

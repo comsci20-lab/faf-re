@@ -5,21 +5,18 @@
 #include <cstdint>
 #include <typeinfo>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "lua/LuaObject.h"
 #include "moho/audio/CSndParams.h"
 
 namespace moho
 {
-  gpg::RType* HSound::sType = nullptr;
+  scfa::RType* HSound::sType = nullptr;
 
   CScrLuaMetatableFactory<HSound> CScrLuaMetatableFactory<HSound>::sInstance{};
 } // namespace moho
 
 /**
- * Alias of FUN_10015880 (non-canonical helper lane).
- *
- * What it does:
  * Stores one metatable-factory index used by `CScrLuaObjectFactory::Get`.
  */
 moho::CScrLuaMetatableFactory<moho::HSound>::CScrLuaMetatableFactory()
@@ -32,9 +29,6 @@ moho::CScrLuaMetatableFactory<moho::HSound>& moho::CScrLuaMetatableFactory<moho:
 }
 
 /**
- * Address: 0x004E1F20 (FUN_004E1F20, Moho::CScrLuaMetatableFactory<Moho::HSound>::Create)
- *
- * What it does:
  * Builds one simple metatable table for `HSound` userdata lanes.
  */
 LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::HSound>::Create(
@@ -47,9 +41,6 @@ LuaPlus::LuaObject moho::CScrLuaMetatableFactory<moho::HSound>::Create(
 namespace moho
 {
   /**
-   * Address: 0x004E10F0 (FUN_004E10F0, ??0HSound@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Initializes one script-visible sound-handle object and binds the
    * owner `CSndParams` context used for loop-state checks.
    */
@@ -65,9 +56,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x004E1120 (FUN_004E1120, sub_4E1120)
-   *
-   * What it does:
    * Unlinks the handle from active loop-lists, tears down base script/event
    * state, and optionally releases object storage.
    */
@@ -86,9 +74,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E4E60 (FUN_004E4E60, func_CreateLuaHSound)
-   *
-   * What it does:
    * Obtains cached `HSound` metatable object from Lua object-factory storage.
    */
   LuaPlus::LuaObject* func_CreateLuaHSound(
@@ -101,9 +86,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004E1190 (FUN_004E1190, func_CreateLuaHSoundObject)
-   *
-   * What it does:
    * Constructs Lua object lanes and binds this `HSound` instance into script
    * userdata/object state.
    */

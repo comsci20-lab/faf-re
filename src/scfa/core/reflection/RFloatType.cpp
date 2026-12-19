@@ -1,0 +1,124 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+#include "scfa/core/reflection/RFloatType.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <typeinfo>
+
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/Reflection.h"
+
+#include "scfa/core/reflection/StaticInitPhase.h"
+
+/**
+ * Parses the incoming null-terminated string using the CRT `atof` lane and
+ * returns the parsed value.
+ */
+extern "C" double __cdecl EngineAtofForward(
+  const char* text
+)
+{
+  return std::atof(text != nullptr ? text : "0");
+}
+
+// ---------------------------------------------------------------------------
+// RFloatType
+// ---------------------------------------------------------------------------
+
+/**
+ * Pre-allocates a 30-character buffer in the result string, formats the float value at `ref.mObj` using
+ * `sprintf("%f", ...)` into the buffer, then trims the string to the actual printed character count before returning.
+ */
+fa::string RFloatType::GetLexical(
+  const scfa::RRef& ref
+) const
+{
+  const float value = *static_cast<const float*>(ref.mObj);
+
+  // "%f" of a large float runs past 30 characters (3.4e38 is 46): measure, then format.
+  const int n = std::snprintf(nullptr, 0, "%f", value);
+  fa::string result;
+  result.resize(static_cast<std::size_t>(n) + 1u, '\0');
+  (void)std::snprintf(result.raw_data_mut_unsafe(), static_cast<std::size_t>(n) + 1u, "%f", value);
+  result.resize(static_cast<std::size_t>(n));
+  return result;
+}
+
+/**
+ * Parses the null-terminated string `str` as a double via `atof`, stores the
+ * result as a `float` at `*static_cast<float*>(ref.mObj)`, and returns `true`.
+ */
+bool RFloatType::SetLexical(
+  const scfa::RRef& ref,
+  const char* const str
+) const
+{
+  *static_cast<float*>(ref.mObj) = static_cast<float>(EngineAtofForward(str));
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// floatTypeInfo
+// ---------------------------------------------------------------------------
+
+/**
+ * Initialises the `scfa::RType` base, then registers `this` instance under `typeid(float)` in the scfa pre-registration
+ * map so that `LookupRType` can resolve it later.
+ */
+floatTypeInfo::floatTypeInfo()
+{
+  scfa::PreRegisterRType(typeid(float), this);
+}
+
+/**
+ * Returns the reflection type label string `"float"`.
+ */
+const char* floatTypeInfo::GetName() const
+{
+  return "float";
+}
+
+/**
+ * Sets the primitive size (`mSize = 4`) and calls `Finish()` to complete
+ * descriptor initialisation.
+ */
+void floatTypeInfo::Init()
+{
+  size_ = static_cast<int>(sizeof(float));
+  Finish();
+}
+
+namespace
+{
+  [[nodiscard]] floatTypeInfo& Acquire()
+  {
+    static floatTypeInfo sInstance;
+    return sInstance;
+  }
+
+  struct Bootstrap
+  {
+    Bootstrap()
+    {
+      register_floatTypeInfoStartup();
+    }
+  };
+  Bootstrap gBootstrap;
+} // namespace
+
+/**
+ * Brings the `floatTypeInfo` singleton into existence so its constructor can pre-register `typeid(float)`. Without this
+ * the descriptor is never constructed and every reflected `float` field resolves to a null `RType`.
+ */
+void register_floatTypeInfoStartup()
+{
+  (void)Acquire();
+}
+
+// Phase-1 pre-registration: run these descriptor registrations ahead of
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
+  register_floatTypeInfoStartup_f1479a,
+  register_floatTypeInfoStartup
+)

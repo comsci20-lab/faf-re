@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #258): the XACT engine the Linux client's audio code talks to
-// (moho::IXACTEngine, IXACTSoundBank, IXACTCue, IXACTWaveBank in moho/audio/AudioEngine.h), on
-// FAudio's FACT, which reimplements XACT call for call (Wine's XACT engines are built the same
-// way).
+// Added in our engine implementation (issue #258): the XACT engine the Linux client's audio code
+// talks to (moho::IXACTEngine, IXACTSoundBank, IXACTCue, IXACTWaveBank in
+// moho/audio/AudioEngine.h), on FAudio's FACT, which reimplements XACT call for call (Wine's XACT
+// engines are built the same way).
 //
 // Four things differ from passing calls straight through:
 //  - XACT hands the engine its own interface pointers, in notifications too. Each FACT object the
@@ -120,10 +120,8 @@ namespace
       (void)FACTCue_Stop(mCue, static_cast<std::uint32_t>(stopFlags));
     }
 
-    // A stopped cue reports XACT_CUESTATE_STOPPED alone. FACT keeps FACT_STATE_PREPARED set on a
-    // cue it stops before it played (a play the instance limit refused, a Stop on a preloaded cue),
-    // and the engine reaps cues that compare equal to stopped (0x20): CUserSoundManager's pending
-    // destroys and entity loops. Stopped is final, so nothing else of the state matters then.
+    // A stopped cue reports XACT_CUESTATE_STOPPED alone. FACT keeps FACT_STATE_PREPARED set on a cue it stops before it
+    // played (a play the instance limit refused, a Stop on a preloaded cue).
     std::int32_t __stdcall GetState(
       std::int32_t* const outState
     ) override
@@ -182,9 +180,8 @@ namespace
     FACTCue* const mCue;
   };
 
-  // A play that went through clears FACT's prepared state; one refused by an instance limit is
-  // stopped while still prepared (FACTCue_Play returns before clearing it). A cue that played and
-  // already ended is stopped without it, so it doesn't count as refused.
+  // A play that went through clears FACT's prepared state; one refused by an instance limit is stopped while still
+  // prepared (FACTCue_Play returns before clearing it).
   bool WasRefused(
     FACTCue* const cue
   )
@@ -251,12 +248,7 @@ namespace
       return WrapCue(result, cue, outCue);
     }
 
-    // XACT fails a play its instance limit refuses (XACTENGINE_E_INSTANCELIMITFAILTOPLAY) and hands
-    // back no cue; the engine counts on that (AudioEngine::Play, 0x004D9B30, and the one-shot
-    // requests, which keep every cue they get until it reports stopped). FACTSoundBank_Play returns
-    // success either way, with the refused cue left prepared and stopped, a state XACT never reports.
-    // Such a cue is destroyed here and the play fails, as on XACT. A play without an out pointer
-    // stays FACT's to clean up: FACT destroys its own stopped cues.
+    // XACT fails a play its instance limit refuses (XACTENGINE_E_INSTANCELIMITFAILTOPLAY) and hands back no cue.
     std::int32_t __stdcall Play(
       const std::uint16_t cueIndex,
       const std::uint32_t flags,

@@ -19,9 +19,10 @@ namespace moho
   class RRuleGameRules;
 } // namespace moho
 
-// Engine addition, server mode (docs/SWITCHES.md, "Server mode"): the client's entry into a
-// server-authoritative session. Built only with SCFA_SERVER_MODE; without `/connectserver` on
-// the command line, the client takes every lockstep startup path exactly as before.
+// Added in our engine implementation, server mode (docs/SWITCHES.md, "Server mode"): the
+// client's entry into a server-authoritative session. Built only with SCFA_SERVER_MODE;
+// without `/connectserver` on the command line, the client takes every lockstep startup path
+// exactly as before.
 
 namespace scfa::remote
 {
@@ -43,18 +44,14 @@ namespace scfa::remote
   };
 
   /**
-   * Reads `/connectserver` and `/servertoken` from the command line. `/servertoken` without
-   * `/connectserver` counts as absent. `/connectserver` together with a lockstep startup flag
-   * (`/hostgame`, `/joingame`, `/replay`, `/load`, `/scenario`, `/map`, `/perf`) is invalid. `/gpgnet` is allowed:
-   * it is the launcher's channel (states, results), and its lobby commands are ignored (`IsPeerLinkCommand`).
+   * Reads `/connectserver` and `/servertoken` from the command line. `/servertoken` without `/connectserver` counts as
+   * absent.
    */
   [[nodiscard]] EServerConnectArgs ReadServerConnectArgs(SServerConnectRequest& request, std::string& error);
 
   /**
    * Plan WP12.2: one connection string's parts, as a launcher hands them over (the switches, or launcher link's
-   * `JoinServer address token uid`), checked as the switches are: an IPv4 `a.b.c.d:port`, an IPv6 `[address]:port` or
-   * a host name `name:port` (looked up when the session's channel opens), a token of 1 to 1024 printable characters
-   * without spaces, a uid above 0. The error says what is wrong; the token never appears in it.
+   * `JoinServer address token uid`), checked as the switches are: an IPv4 `a.b.c.d:port`.
    */
   [[nodiscard]] std::expected<void, std::string> MakeServerConnectRequest(
     std::string_view endpoint,
@@ -63,12 +60,7 @@ namespace scfa::remote
     SServerConnectRequest& request
   );
 
-  /**
-   * Plan WP12.2: a launcher command that makes, joins or links a peer-to-peer lobby (`CreateLobby`, `HostGame`,
-   * `JoinGame`, `ConnectToPeer`, `DisconnectFromPeer`, `SendNatPacket`, `EjectPlayer`, the adapter's and the native
-   * links' own). A game on a game server has no such lobby or links: it ignores them, so an unchanged ICE adapter
-   * (which answers the game's `Idle` with `CreateLobby`) does no harm.
-   */
+  /** Plan WP12.2: a launcher command that makes. */
   [[nodiscard]] bool IsPeerLinkCommand(std::string_view command);
 
   /** The launcher link command a launcher sends in place of `CreateLobby` to put this game on a game server (plan
@@ -85,27 +77,21 @@ namespace scfa::remote
   };
 
   /**
-   * Called first by the startup session selection (`InitializeSessionFromCommandLine`). Once
-   * `/connectserver` is given, startup never falls back to a lockstep path. With the channel up it calls
-   * `startLobbyUi`: the client shows its waiting front end and starts the task that takes the server's lobby signals
-   * (this file stays out of the UI, which headless lacks).
+   * Called first by the startup session selection (`InitializeSessionFromCommandLine`). Once `/connectserver` is given,
+   * startup never falls back to a lockstep path.
    */
   [[nodiscard]] EServerSessionStart StartServerSessionFromCommandLine(bool (*startLobbyUi)());
 
   /**
    * Plan WP12.2: the same from a checked request (`MakeServerConnectRequest`), for a launcher's `JoinServer`: the
-   * channel to the server (waiting up to 15 s for its answer), then `startLobbyUi`. On a failure the player is told
-   * why and `error` says it for the launcher.
+   * channel to the server (waiting up to 15 s for its answer), then `startLobbyUi`.
    */
   [[nodiscard]] EServerSessionStart
   StartServerSession(const SServerConnectRequest& request, bool (*startLobbyUi)(), std::string& error);
 
   /**
-   * Engine addition (in-game launcher): the same start in steps, so the game's frames go on while the server answers.
-   * `BeginServerSession` starts it (false and `error` when one already runs); `PollServerSession`, called each frame,
-   * moves it: `NotRequested` while a host name is looked up on a thread of its own (up to 15 s) and while it waits
-   * for the server's answer (up to 15 s more), then `Started` (the lobby UI is up) or `Failed` with `error`. No message
-   * box: the caller shows why. `EndServerSession` gives up a start still looking up its name.
+   * Added in our engine implementation (in-game launcher): the same start in steps, so the game's frames go on while
+   * the server answers.
    */
   [[nodiscard]] bool BeginServerSession(const SServerConnectRequest& request, std::string& error);
   [[nodiscard]] EServerSessionStart PollServerSession(bool (*startLobbyUi)(), std::string& error);
@@ -114,10 +100,8 @@ namespace scfa::remote
   [[nodiscard]] bool ServerSessionStarted();
 
   /**
-   * Engine addition (in-game launcher): the session ends without the process: what the game still has for the server
-   * (the driver's `Leaving`) goes out for up to `flushMs`, the channel closes, and the next session is a lockstep one
-   * again (`client::ClearServerLaunch`). Call it once no world session runs and the lobby task is gone. Does nothing
-   * outside a server session.
+   * Added in our engine implementation (in-game launcher): the session ends without the process: what the game still
+   * has for the server (the driver's `Leaving`) goes out for up to `flushMs`, the channel closes.
    */
   void EndServerSession(int flushMs = 300);
 
@@ -135,8 +119,7 @@ namespace scfa::remote
   bool SendServerLaunchRequest(std::span<const std::uint8_t> configuration);
   /**
    * Plan WP11: the next message from the server for the game's session (`LaunchInfo`, `GameInfo`, `View`, `Beat`,
-   * `CommandAnswer`, `ViewCheck`; not a lobby frame), in arrival order. False when none is waiting or outside a
-   * session.
+   * `CommandAnswer`, `ViewCheck`; not a lobby frame), in arrival order.
    */
   [[nodiscard]] bool TakeServerGameMessage(std::vector<std::uint8_t>& message);
   /**
@@ -183,9 +166,7 @@ namespace scfa::remote
 
   /**
    * Plan WP2.13, WP12.1: once a server session has its channel, the connector the lobby is made with
-   * (`InternalCreateLobby`): every participant a virtual connection over that channel
-   * (ServerRelayConnector.h). Null outside a server session, and while the last one handed out is alive: one lobby
-   * at a time, which may be started again once the last is destroyed (a new logical host, plan WPR.50).
+   * (`InternalCreateLobby`): every participant a virtual connection over that channel (ServerRelayConnector.h).
    */
   [[nodiscard]] moho::INetConnector* TakeServerLobbyConnector();
 

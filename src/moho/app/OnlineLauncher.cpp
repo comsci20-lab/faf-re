@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, .plans/ingame-launcher, WP4-WP5): the in-game launcher's online service
-// (src/moho/app/OnlineLauncher.h).
+// Added in our engine implementation (in-game launcher plan, .plans/ingame-launcher, WP4-WP5): the in-game
+// launcher's online service (src/moho/app/OnlineLauncher.h).
 
 #include "moho/app/OnlineLauncher.h"
 #include "platform/EnvNames.h"
@@ -29,8 +29,8 @@
 #include <thread>
 #include <vector>
 
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/app/LauncherPaths.h"
 #include "moho/app/NetworkTray.h"
@@ -64,6 +64,7 @@
 #include "platform/Process.h"
 #include "platform/SecretStore.h"
 #include "platform/shell/app.h"
+#include "update/FafServers.h"
 
 namespace
 {
@@ -73,44 +74,18 @@ namespace
     const char* const line
   )
   {
-    gpg::Logf("ONLINE: %s", line);
+    scfa::Logf("ONLINE: %s", line);
   }
 
-  /**
-   * Where the launcher keeps its sign-in: %LOCALAPPDATA%, $XDG_DATA_HOME or ~/.local/share, then scfa-re/online.
-   * A build before 2026-12-08 kept it in faf-re/online: that folder is moved over the first time, so the player stays
-   * signed in; when it can't be moved (another copy of the game has it open) it is used where it is.
-   */
+  /** Where the launcher keeps its sign-in (scfa::update::GameDataFolder, where scfa-re-setup hands one over too). */
   std::filesystem::path DataFolder()
   {
-    std::filesystem::path base;
-    for (const char* name : {"LOCALAPPDATA", "XDG_DATA_HOME"}) {
-      if (std::filesystem::path folder = moho::PathFromEnv(name); !folder.empty()) {
-        base = std::move(folder);
-        break;
-      }
-    }
-    if (base.empty()) {
-      const std::filesystem::path home = moho::PathFromEnv("HOME");
-      base = (home.empty() ? std::filesystem::path(".") : home) / ".local" / "share";
-    }
-    const std::filesystem::path folder = base / "scfa-re" / "online";
-    const std::filesystem::path old = base / "faf-re" / "online";
-    std::error_code error;
-    if (!std::filesystem::exists(folder, error) && std::filesystem::is_directory(old, error)) {
-      std::filesystem::create_directories(folder.parent_path(), error);
-      std::filesystem::rename(old, folder, error);
-      if (error) {
-        return old;
-      }
-    }
-    return folder;
+    return scfa::update::GameDataFolder();
   }
 
   /**
    * FAF's faf-uid program, for a build without FAF's key (the game makes the unique_id itself otherwise, FafUid.h) or
-   * when SCFA_UID names one: SCFA_UID, else in the working folder or next to the exe, else the official client's copy
-   * (Windows).
+   * when SCFA_UID names one: SCFA_UID, else in the working folder or next to the exe.
    */
   std::string UidProgram()
   {
@@ -152,10 +127,8 @@ namespace
   constexpr const char* kBuiltInControlService = "https://scfare-master.draiget.dev";
 
   /**
-   * Our control services (docs/CONTROL_SERVICE.md) whose lobbies the launcher lists beside FAF's games: one address
-   * per line in control-services.txt in DataFolder() ('#' starts a comment), else kBuiltInControlService; then
-   * SCFA_ONLINE_CONTROL (a test hook, comma-separated). An empty file lists none. The player's FAF access token goes
-   * to each of them, so the list is a file Lua can't write: a UI mod can't send the token elsewhere.
+   * Our control services (docs/CONTROL_SERVICE.md) whose lobbies the launcher lists beside FAF's games: one address per
+   * line in control-services.txt in DataFolder() ('#' starts a comment), else kBuiltInControlService.
    */
   std::vector<std::string> ControlServiceAddresses()
   {
@@ -242,13 +215,7 @@ namespace
 
   /**
    * Test hooks, unset for players: SCFA_ONLINE_OAUTH, SCFA_ONLINE_API, SCFA_ONLINE_USER_SERVICE and SCFA_ONLINE_WS
-   * point the launcher at another FAF stack (a local one); SCFA_ONLINE_ACCESS_TOKEN_FILE uses that access token instead
-   * of a sign-in; SCFA_ONLINE_TEST_UNIQUE_ID replaces faf-uid there (FafServerSession refuses it for faforever.com);
-   * SCFA_ONLINE_AUTOTEST=host:<map>:<seconds> hosts a game once in the lobby and presses Exit after that long in FAF's
-   * lobby; with :game after it, presses Launch there and leaves the game after that long as the score screen does.
-   * server:<map>:<seconds> and pc:<map>:<seconds> create the game through the Create game window instead, on our
-   * server or On my PC; join:<seconds> joins the first open game listed. Either way it quits for real once back in the
-   * launcher.
+   * point the launcher at another FAF stack (a local one).
    */
   std::string TestSetting(
     const char* const name
@@ -258,51 +225,8 @@ namespace
     return value != nullptr ? value : "";
   }
 
-  /**
-   * One FAF server: the main one players use, or FAF's test server, with the addresses FAF's client config lists for
-   * them (content.faforever.com/dfc-config.json). Each keeps its own sign-in (token file): an account and its tokens
-   * on one are not the other's. Beside it, the account's name (account file, plain text), so the launcher can show
-   * whose sign-in each server keeps while the other one is in use.
-   */
-  struct FafServer
-  {
-    const char* name; ///< "main" or "test", as FafOnline_SetServer takes it
-    const char* title;
-    const char* oauth;
-    const char* api;
-    const char* user;
-    const char* content;
-    const char* replay;
-    const char* website; ///< FAF's website (its news posts)
-    const char* chat;
-    const char* tokenFile;
-    const char* accountFile;
-  };
-
-  constexpr FafServer kServers[] = {
-    {"main",
-     "FAF",
-     "https://hydra.faforever.com",
-     "https://api.faforever.com",
-     "https://user.faforever.com",
-     "https://content.faforever.com",
-     "https://replay.faforever.com",
-     "https://direct.faforever.com",
-     "wss://chat.faforever.com",
-     "game.token",
-     "game.account"},
-    {"test",
-     "FAF test server",
-     "https://hydra.faforever.xyz",
-     "https://api.faforever.xyz",
-     "https://user.faforever.xyz",
-     "https://content.faforever.xyz",
-     "https://replay.faforever.xyz",
-     "https://direct.faforever.xyz",
-     "wss://chat.faforever.xyz",
-     "game-test.token",
-     "game-test.account"},
-  };
+  /** FAF's servers (scfa::update::FafServers, shared with scfa-re-setup). */
+  using scfa::update::FafServer;
 
   std::string gServerName; ///< the chosen server's name, read from server.txt on first use (main thread)
 
@@ -310,21 +234,9 @@ namespace
   const FafServer& CurrentServer()
   {
     if (gServerName.empty()) {
-      std::ifstream in(DataFolder() / "server.txt", std::ios::binary);
-      std::getline(in, gServerName);
-      while (!gServerName.empty() && (gServerName.back() == '\r' || gServerName.back() == ' ')) {
-        gServerName.pop_back();
-      }
-      if (gServerName.empty()) {
-        gServerName = "main";
-      }
+      gServerName = scfa::update::ReadServerChoice(DataFolder());
     }
-    for (const FafServer& server : kServers) {
-      if (gServerName == server.name) {
-        return server;
-      }
-    }
-    return kServers[0];
+    return scfa::update::FafServerNamed(gServerName);
   }
 
   /** The account a server's kept sign-in is for; empty when it keeps none (never signed in, signed out, refused). */
@@ -351,26 +263,14 @@ namespace
 
   FafEndpoints GameEndpoints()
   {
-    FafEndpoints endpoints;
-    endpoints.oauthUrl = CurrentServer().oauth;
-    endpoints.apiUrl = CurrentServer().api;
-    if (const std::string oauth = TestSetting(SCFA_ENV("ONLINE_OAUTH")); !oauth.empty()) {
-      endpoints.oauthUrl = oauth;
-    }
-    if (const std::string api = TestSetting(SCFA_ENV("ONLINE_API")); !api.empty()) {
-      endpoints.apiUrl = api;
-    }
-    endpoints.scopes = "openid offline public_profile lobby";
-    endpoints.tokenDescription = "scfa-re game login";
-    endpoints.approveWho = "the game";
-    return endpoints;
+    return scfa::update::GameEndpoints(CurrentServer());
   }
 
   FafServerSessionSettings GameLobbySettings()
   {
     FafServerSessionSettings settings;
     settings.userAgent = "scfa-re-client";
-    settings.version = gpg::diag::BuildVersion();
+    settings.version = scfa::diag::BuildVersion();
     // The unique_id is the game's own (FafUid.h) when this build holds FAF's key; SCFA_UID still names a faf-uid
     // program to run instead, and a build without the key looks for one (UidProgram).
     if (scfa::online::FafUid_KeyBuiltIn() && moho::PathFromEnv(SCFA_ENV("UID")).empty()) {
@@ -407,7 +307,7 @@ namespace
     if (const std::string chat = TestSetting(SCFA_ENV("ONLINE_CHAT")); !chat.empty()) {
       settings.webSocketUrl = chat;
     }
-    settings.userAgent = "scfa-re-client/" + std::string(gpg::diag::BuildVersion());
+    settings.userAgent = "scfa-re-client/" + std::string(scfa::diag::BuildVersion());
     return settings;
   }
 
@@ -444,9 +344,7 @@ namespace
   /** The service: made on the first FafOnline_* call, ended by ONLINE_Shutdown. */
   /**
    * The FAF init file a start without /init ran. The game then runs its default data-path script, SupComDataPath.lua;
-   * FAF's copy of it only runs init_faf.lua from its own folder, so the game is on FAF's files as with
-   * /init init_faf.lua. The script itself when it is an init file, else the first init_<name>.lua it names that sits
-   * next to it; empty when there is none (the game is not on FAF's files).
+   * FAF's copy of it only runs init_faf.lua from its own folder.
    */
   std::string InitFromDataPathScript()
   {
@@ -479,9 +377,9 @@ namespace
   }
 
   /**
-   * Engine addition: the game the player asked one of our control services to make (FafOnline_RequestServerGame), as
-   * a thread of its own follows it: sent, then its host's state every 2 s until its lobby has the player's join line
-   * (which stays here) or it is over.
+   * Added in our engine implementation: the game the player asked one of our control services to make
+   * (FafOnline_RequestServerGame), as a thread of its own follows it: sent, then its host's state every 2 s until
+   * its lobby has the player's join line (which stays here) or it is over.
    */
   struct ServerRequestJob
   {
@@ -511,9 +409,9 @@ namespace
   std::shared_ptr<ServerRequestJob> gServerRequest;
 
   /**
-   * Engine addition (docs/CLIENT_SERVER.md "The master server"): the server game this player's game hosts
-   * (FafOnline_HostServerGame), its server a child of this process; and whether the host still waits to join it (the
-   * server loads the game's files first).
+   * Added in our engine implementation (docs/CLIENT_SERVER.md "The master server"): the server game this player's
+   * game hosts (FafOnline_HostServerGame), its server a child of this process; and whether the host still waits to
+   * join it (the server loads the game's files first).
    */
 #if SCFA_SERVER_MODE
   std::unique_ptr<scfa::online::HostedGame> gHostedGame;
@@ -576,7 +474,7 @@ namespace
     std::vector<PartyMember> partyMembers;
     /// Invitations to other players' parties: the inviter's FAF id and when it came (the lobby keeps one for a day).
     std::map<std::string, std::chrono::steady_clock::time_point> partyInvites;
-    std::string partyNote; ///< the last thing that happened to the party, for the player ("You were removed ...")
+    std::string partyNote;     ///< the last thing that happened to the party, for the player ("You were removed ...")
     bool battleEnding = false; ///< a match waits for the launcher's background battle to end (asked once)
     bool lobbyStarted = false;
     /// A failed lobby connection is tried again at this time (unset: no try planned).
@@ -599,7 +497,7 @@ namespace
       std::string state;
     };
     std::shared_ptr<PageOpen> pageOpen = std::make_shared<PageOpen>();
-    std::string realInit; ///< the init file the game loaded (/init's, resolved): the game files it has mounted
+    std::string realInit;   ///< the init file the game loaded (/init's, resolved): the game files it has mounted
     std::string returnInit; ///< on a replay's own game files, the init file the game goes back to (kReturnInitArg)
 
     MatchState match = MatchState::Idle;
@@ -609,6 +507,19 @@ namespace
     std::atomic<bool> iceReady{false};
     std::string iceJson = "[]";
     bool forceRelay = false;
+    /// The match's map, its folder (empty: not known), and the library job getting it while it isn't on this computer
+    /// (0: none). The game starts once it is here, as FAF's client starts it (GameRunner.startOnlineGame).
+    std::string matchMap;
+    int mapJob = 0;
+    /// The map of the game this player last asked FAF to host, for its game_launch, which may name no map while FAF's
+    /// game list doesn't have the new game yet. Cleared by a join and once a launch takes it.
+    std::string hostedMap;
+    /// Map jobs of earlier matches still running when the next match began: polled until they end, so a map that
+    /// comes is mounted for the games after (and the library forgets the job).
+    std::vector<int> oldMapJobs;
+    /// Why the match's game couldn't start, as its lobby said it (FafOnline_MatchProblem): the launcher shows it once
+    /// the match is over, as a failed match.
+    std::string matchProblem;
     /// Shared: the game's launcher link holds it weakly, from the native links' thread too
     /// (LAUNCHLINK_AttachInProcess).
     std::shared_ptr<GameLink> link;
@@ -655,9 +566,12 @@ namespace
 
     // SCFA_ONLINE_AUTOTEST (a test hook): host on <map> (host:<map>:<seconds>[:game]), or join the first open game the
     // launcher lists through its Join (join:<seconds>); leave after <seconds> in the lobby or the game, quit after.
-    std::string autotestMap; ///< the map to host; "join" for the join test
+    std::string autotestMap;       ///< the map to host; "join" for the join test, "map" for the map test
+    std::string autotestMapFolder; ///< map:<folder>: the map a match would get first
+    bool autotestMapShown = false; ///< map:<folder>:shown: as a match being prepared
+    std::string autotestShown;     ///< the last match message it logged
     bool autotestJoin = false;
-    bool autotestServer = false;      ///< server:<map>:<seconds>[:game]: Create game on our server, through the dialog
+    bool autotestServer = false; ///< server:<map>:<seconds>[:game]: Create game on our server, through the dialog
     /// The dialog's place for it: "server" (Client-Server), or "own" (pc:<map>:<seconds>[:game], On my PC)
     std::string autotestPlace = "server";
     bool autotestThenPreview = false; ///< ...:then-preview: a single-player session (the unit preview) after it
@@ -720,6 +634,17 @@ namespace
                  ", leave the " + (autotestGame ? "game" : "lobby") + " after " + std::to_string(autotestSeconds) +
                  " s")
                   .c_str());
+      } else if (test.starts_with("map:")) {
+        // map:<folder>[:shown]: what a match does with its map before the game starts (BeginMatchMap), then quit;
+        // with :shown as a match being prepared, logging what the launcher shows meanwhile (a map that comes only: a
+        // failure would end that match and tell FAF's lobby).
+        autotestMap = "map";
+        autotestMapFolder = test.substr(4);
+        autotestMapShown = autotestMapFolder.ends_with(":shown");
+        if (autotestMapShown) {
+          autotestMapFolder.resize(autotestMapFolder.size() - 6);
+        }
+        LogLine(("autotest: get the map " + autotestMapFolder + " as a match does, then quit").c_str());
       } else if (test.starts_with("join:")) {
         autotestMap = "join";
         autotestJoin = true;
@@ -749,7 +674,7 @@ namespace
         return std::unexpected(port.error());
       }
       auto taken = std::make_unique<LauncherHandoff>();
-      const auto intent = taken->Start(*port, args[1].c_str(), gpg::diag::BuildVersion(), std::chrono::seconds(15));
+      const auto intent = taken->Start(*port, args[1].c_str(), scfa::diag::BuildVersion(), std::chrono::seconds(15));
       if (!intent) {
         return std::unexpected(intent.error());
       }
@@ -911,6 +836,186 @@ namespace
     Fail(s, std::move(why));
   }
 
+  /** A size for the player: 820 KB, 12.4 MB. */
+  std::string MapBytes(
+    const std::uint64_t bytes
+  )
+  {
+    char text[32];
+    if (bytes >= 1024u * 1024u) {
+      (void)std::snprintf(text, sizeof(text), "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+    } else {
+      (void)std::snprintf(text, sizeof(text), "%llu KB", static_cast<unsigned long long>(bytes / 1024u));
+    }
+    return text;
+  }
+
+  /**
+   * The match's map couldn't be had (`why`). A matchmaker game ends with the reason: it can't start without the map,
+   * and its other players wait for this one.
+   */
+  bool MapNotHad(
+    Service& s,
+    const std::string& why
+  )
+  {
+    if (s.match != MatchState::Preparing || s.serverGame) {
+      LogLine(why.c_str()); // the match is over already (or none: the map test)
+      return false;
+    }
+    if (s.launch.gameType == "matchmaker") {
+      AbortMatch(s, why);
+      return false;
+    }
+    LogLine((why + " The game starts without it; its lobby shows the map as missing.").c_str());
+    s.matchMessage = "Preparing the game";
+    return true;
+  }
+
+  /** Asks FAF to host `request`, keeping its map for the game_launch that follows. */
+  std::expected<void, std::string> HostOnFaf(
+    Service& s,
+    const FafHostRequest& request
+  )
+  {
+    auto sent = s.lobby.HostGame(request);
+    s.hostedMap = sent ? request.mapname : std::string();
+    return sent;
+  }
+
+  /** Asks FAF to join game `uid`: the launch that follows is that game's, not one this player hosted. */
+  std::expected<void, std::string> JoinOnFaf(
+    Service& s,
+    const std::string& uid,
+    const std::string& password
+  )
+  {
+    s.hostedMap.clear();
+    return s.lobby.JoinGame(uid, password);
+  }
+
+  /**
+   * game_launch, its map: the game starts only once the map is on this computer, as FAF's client starts it
+   * (GameRunner.startOnlineGame, MapService.downloadIfNecessary).
+   */
+  bool BeginMatchMap(
+    Service& s
+  )
+  {
+    s.matchMap = s.launch.mapName;
+    if (s.matchMap.empty()) {
+      for (const FafGame& game : s.lobby.Games()) {
+        if (game.uid == s.launch.uid) {
+          s.matchMap = game.mapname;
+          break;
+        }
+      }
+    }
+    // Added in our engine implementation: a game this player just hosted is often not in FAF's list yet; its map is
+    // the one the host asked for.
+    if (s.matchMap.empty()) {
+      s.matchMap = s.hostedMap;
+    }
+    s.hostedMap.clear();
+    if (s.mapJob != 0) {
+      s.oldMapJobs.push_back(s.mapJob); // a cancelled match's map, still coming
+    }
+    s.mapJob = 0;
+    if (s.matchMap.empty()) {
+      LogLine(("match " + s.launch.uid + ": its map isn't named; the game's lobby gets it from the host").c_str());
+      return true;
+    }
+    if (moho::LIBRARY_HasMap(s.matchMap)) {
+      LogLine(("match " + s.launch.uid + ": the map " + s.matchMap + " is on this computer").c_str());
+      return true;
+    }
+    const auto job = moho::LIBRARY_FetchMap(s.matchMap);
+    if (!job) {
+      return MapNotHad(
+        s, "The map " + s.matchMap + " isn't on this computer and can't be downloaded: " + job.error() + "."
+      );
+    }
+    s.mapJob = *job;
+    s.matchMessage = "Getting the map " + s.matchMap;
+    LogLine(
+      ("match " + s.launch.uid + ": the map " + s.matchMap + " isn't on this computer; getting it first").c_str()
+    );
+    return true;
+  }
+
+  /**
+   * On the main thread, each frame: the match map's download or making. True once the map is here (or nothing waits for
+   * it). While the match prepares its message says how far it is; a map that doesn't come goes to MapNotHad.
+   */
+  bool PollMatchMap(
+    Service& s
+  )
+  {
+    std::erase_if(s.oldMapJobs, [](const int id) {
+      const moho::LibraryJobState old = moho::LIBRARY_PollJob(id);
+      return old.done || old.failed;
+    });
+    if (s.mapJob == 0) {
+      return true;
+    }
+    const moho::LibraryJobState job = moho::LIBRARY_PollJob(s.mapJob);
+    const bool preparing = s.match == MatchState::Preparing && !s.serverGame;
+    const bool generated = Lower(s.matchMap).rfind("neroxis_map_generator_", 0) == 0;
+    if (job.failed) {
+      s.mapJob = 0;
+      return MapNotHad(
+        s,
+        "The map " + s.matchMap + " was not " + (generated ? "made" : "downloaded") + ": " +
+          (job.message.empty() ? std::string("no reason given") : job.message) + "."
+      );
+    }
+    if (!job.done) {
+      if (preparing) {
+        std::string text;
+        // A generated map's job says its step: the generator's download, Java's (once, when the computer has none),
+        // then the making.
+        if (
+          generated && (job.step == "making" || (job.step.empty() && (job.total == 0 || job.received >= job.total)))
+        ) {
+          text = "Making the generated map " + s.matchMap + " with FAF's map generator (up to a few minutes)";
+        } else if (generated && job.step == "java") {
+          text = "Downloading Java for FAF's map generator (once)";
+          if (job.total > 0) {
+            text += ": " + std::to_string(std::min<std::uint64_t>(99u, job.received * 100u / job.total)) + " % (" +
+              MapBytes(job.received) + " of " + MapBytes(job.total) + ")";
+          }
+        } else {
+          text = (generated ? "Downloading FAF's map generator for " : "Downloading the map ") + s.matchMap;
+          if (job.total > 0) {
+            text += ": " + std::to_string(std::min<std::uint64_t>(99u, job.received * 100u / job.total)) + " % (" +
+              MapBytes(job.received) + " of " + MapBytes(job.total) + ")";
+          } else if (job.received > 0) {
+            text += ": " + MapBytes(job.received);
+          }
+        }
+        if (!job.waiting.empty()) {
+          text += "; waiting: " + job.waiting;
+        }
+        s.matchMessage = std::move(text);
+      }
+      return false;
+    }
+    s.mapJob = 0;
+    if (!moho::LIBRARY_HasMap(s.matchMap)) {
+      // The vault's archive held another folder than the one the game asks for: the game would still miss it.
+      return MapNotHad(
+        s,
+        "The map " + s.matchMap + " was " + (generated ? "made" : "downloaded") + " as " + job.message +
+          ", and the game still has no " + s.matchMap + "."
+      );
+    }
+    LogLine(("the map " + s.matchMap + " is here").c_str());
+    if (preparing) {
+      s.matchMessage = "Preparing the game";
+    }
+    return true;
+  }
+
   /** game_launch: the game's files must be the ones this process has mounted; then its ICE servers, off this thread. */
   void BeginLaunch(
     Service& s,
@@ -934,6 +1039,10 @@ namespace
     }
     s.match = MatchState::Preparing;
     s.matchMessage = "Preparing the game";
+    s.matchProblem.clear();
+    if (!BeginMatchMap(s)) {
+      return;
+    }
     s.iceReady = false;
     if (s.iceThread.joinable()) {
       s.iceThread.join();
@@ -1096,6 +1205,12 @@ namespace
     }
     s.match = MatchState::Idle;
     s.matchMessage.clear();
+    if (!s.matchProblem.empty()) {
+      // The game didn't start (its lobby said why): the launcher says so instead of nothing.
+      s.match = MatchState::Failed;
+      s.matchMessage = std::move(s.matchProblem);
+      s.matchProblem.clear();
+    }
     LogLine(("match " + s.launch.uid + " ended; back to the launcher").c_str());
     if (s.endedFromLobby) {
       (void)moho::UI_StartFrontEnd(); // after a game the session's end opened the front end already
@@ -1308,9 +1423,10 @@ namespace
     }).detach();
   }
 
-  /** table FafOnline_Status(): signIn, message, code, url, pageOpen, secondsLeft, login; lobby, lobbyMessage, notice;
-   * match, matchMessage; loadedMod; servers, serversMessage, serverCount (our control services); serviceList,
-   * serverHosts, serverHostsReachable (each service with its game hosts, for the status bar); discord, discordUser. */
+  /**
+   * table FafOnline_Status(): signIn, message, code, url, pageOpen, secondsLeft, login; lobby, lobbyMessage, notice;
+   * match, matchMessage; loadedMod; servers, serversMessage, serverCount (our control services); serviceList.
+   */
   int StatusBody(
     lua_State* const L
   )
@@ -1427,10 +1543,7 @@ namespace
 
   /**
    * ok, why = FafOnline_SignOut([forgetBrowser]): forgets this server's kept sign-in and starts the online service
-   * again, signed out (as a server switch does: FAF's lobby, the chat, our control services, a hosted game and the
-   * library's searches all held the old account). With forgetBrowser, FAF's sign-out page opens in the browser too:
-   * the device-code page otherwise approves the account the browser is still signed in to, so another account can't
-   * be picked (#596). False and why during a match, and when the sign-in came from outside the game.
+   * again.
    */
   int SignOutBody(
     lua_State* const L
@@ -1484,8 +1597,7 @@ namespace
 
   /**
    * table|nil FafOnline_Player(login): what FAF's lobby told us about that player (its player_info, or the signed-in
-   * player's welcome): id, login, country (ISO code, lower case), clan (tag), ratings = {[type] = {mean, deviation,
-   * rating, games}}. nil for a player the lobby didn't mention.
+   * player's welcome): id, login, country (ISO code, lower case), clan (tag), ratings = {[type] = {mean, deviation.
    */
   int PlayerBody(
     lua_State* const L
@@ -1704,6 +1816,24 @@ namespace
     }
     lua_pushboolean(L, retry ? 1 : 0);
     return 1;
+  }
+
+  /**
+   * FafOnline_MatchProblem(text): the match's lobby couldn't start the game, and why (scfa/lua hook on FAF's autolobby
+   * controller). Logged now; shown in the launcher once the player is back there. Nothing outside a launcher match.
+   */
+  int MatchProblemBody(
+    lua_State* const L
+  )
+  {
+    Service& s = TheService();
+    const std::string text = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
+    if (text.empty() || (s.match != MatchState::Running && s.match != MatchState::Ending) || s.serverGame) {
+      return 0;
+    }
+    LogLine(("match " + s.launch.uid + ": the game couldn't start: " + text).c_str());
+    s.matchProblem = "The game couldn't start: " + text;
+    return 0;
   }
 
   // --- FAF's chat (online/FafChat): started by the launcher's Chat page, not before
@@ -2060,8 +2190,7 @@ namespace
 
   /**
    * ok, why = FafOnline_PartyInvite(id): invites that player into this player's party (making one); only its owner
-   * invites. FafOnline_PartyAccept(id): joins the party of the player who invited this one. FafOnline_PartyDecline(id):
-   * forgets that invite. FafOnline_PartyKick(id): the owner removes a member. FafOnline_PartyLeave(): leaves the party.
+   * invites. FafOnline_PartyAccept(id): joins the party of the player who invited this one.
    */
   int PartyInviteBody(
     lua_State* const L
@@ -2212,7 +2341,7 @@ namespace
     lua_pushstring(L, "servers");
     lua_newtable(L);
     int index = 1;
-    for (const FafServer& server : kServers) {
+    for (const FafServer& server : scfa::update::FafServers()) {
       lua_newtable(L);
       SetField(L, "name", server.name);
       SetField(L, "title", server.title);
@@ -2225,8 +2354,7 @@ namespace
 
   /**
    * ok, why = FafOnline_SetServer(name): plays on that FAF server from now on (kept for the next start). The online
-   * service starts again on it: signed out of the old one's lobby, signed in with the new one's own saved sign-in
-   * when there is one. Refused while a game runs.
+   * service starts again on it: signed out of the old one's lobby.
    */
   int SetServerBody(
     lua_State* const L
@@ -2234,7 +2362,7 @@ namespace
   {
     const std::string name = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
     const FafServer* wanted = nullptr;
-    for (const FafServer& server : kServers) {
+    for (const FafServer& server : scfa::update::FafServers()) {
       if (name == server.name) {
         wanted = &server;
       }
@@ -2435,9 +2563,7 @@ namespace
 
   /**
    * ok, why = FafOnline_RestartOn(mod, action): starts the game again on `mod`'s files, with what the launcher does
-   * next (`action`: its string, number and boolean fields, such as a host request) kept for the new start; the
-   * launcher then quits this one. Until the game swaps its files while running (plan WP8), this is how it changes
-   * featured mod.
+   * next (`action`: its string, number and boolean fields, such as a host request) kept for the new start.
    */
   int RestartOnBody(
     lua_State* const L
@@ -2488,7 +2614,7 @@ namespace
       std::ofstream out(ResumeFile(), std::ios::binary | std::ios::trunc);
       out << text;
       if (!out) {
-        PushResult(L, std::unexpected("can't write " + moho::PathToUtf8(ResumeFile())));
+        PushResult(L, std::unexpected("unwritable: " + moho::PathToUtf8(ResumeFile())));
         return 2;
       }
     }
@@ -2506,9 +2632,7 @@ namespace
 
   /**
    * Starts this program again with the same switches on another init file (`init`), with `extra` after them. Dropped
-   * from the current ones: /init, /replay, /replayid and the switches a restart adds (/scfa_resume,
-   * /scfa_return_init), each with its value. /log gets its own file beside this one's (game.log ->
-   * game.<tag>.log), as the same file would be emptied while this process still writes it.
+   * from the current ones: /init, /replay, /replayid and the switches a restart adds (/scfa_resume, /scfa_return_init).
    */
   std::expected<void, std::string> RestartOnInit(
     const std::string& init,
@@ -2550,9 +2674,7 @@ namespace
 
   /**
    * ok, why = FafOnline_PlayReplayOn(init, replay): starts the game again on the game files of `init` (a replay's own
-   * FAF game version, readied by FafGameFiles_Prepare) playing `replay` at once, as FAF's client does with /replay;
-   * the launcher then quits this one. Once that replay is over, the launcher goes back to the files this game runs
-   * on now (FafOnline_ReturnFromReplayFiles). Only an init file under the game files folder.
+   * FAF game version, readied by FafGameFiles_Prepare) playing `replay` at once, as FAF's client does with /replay.
    */
   int PlayReplayOnBody(
     lua_State* const L
@@ -2594,7 +2716,7 @@ namespace
         {"action", JsonObject({{"kind", JsonString("watch")}, {"path", JsonString(replay)}})},
       }));
       if (!out) {
-        PushResult(L, std::unexpected("can't write " + moho::PathToUtf8(ResumeFile())));
+        PushResult(L, std::unexpected("unwritable: " + moho::PathToUtf8(ResumeFile())));
         return 2;
       }
     }
@@ -2614,9 +2736,8 @@ namespace
   }
 
   /**
-   * ok, why = FafOnline_ReturnFromReplayFiles(): in a game started on a replay's own game files, starts the game
-   * again on the files it was first started on (the launcher calls it once that replay is over); false and why
-   * elsewhere.
+   * ok, why = FafOnline_ReturnFromReplayFiles(): in a game started on a replay's own game files, starts the game again
+   * on the files it was first started on (the launcher calls it once that replay is over); false and why elsewhere.
    */
   int ReturnFromReplayFilesBody(
     lua_State* const L
@@ -2633,15 +2754,44 @@ namespace
     return 2;
   }
 
+  /**
+   * Added in our engine implementation (issue #729). ok, why = FafOnline_RestartGame([check]): starts the game again on
+   * the files it was started on, for options that take effect only at a start; quit this one after. With check true it
+   * only says whether it could.
+   */
+  int RestartGameBody(
+    lua_State* const L
+  )
+  {
+    const Service& s = TheService();
+    const std::string init = ReturnInit().empty() ? s.realInit : ReturnInit();
+    if (init.empty()) {
+      PushResult(L, std::unexpected(std::string("the game was started without an init file")));
+      return 2;
+    }
+    if (lua_toboolean(L, 1) != 0) {
+      if (!platform::process::CanStartPrograms()) {
+        PushResult(L, std::unexpected(std::string("this system starts no programs for the game")));
+      } else if (const auto program = platform::process::CurrentProgram(); !program) {
+        PushResult(L, std::unexpected(program.error()));
+      } else {
+        PushResult(L, {});
+      }
+      return 2;
+    }
+    LogLine(("starting the game again on " + init + " for the options").c_str());
+    PushResult(L, RestartOnInit(init, "restart", {}));
+    return 2;
+  }
+
   /// This start took a resume of kind "watch" (a replay on its own game files, FafOnline_PlayReplayOn).
   bool gWatchTaken = false;
   /// A game session has run in this process (ONLINE_Frame): the replay of a "watch" start has begun.
   bool gSessionSeen = false;
 
   /**
-   * bool FafOnline_ReplayFilesDone(): on a replay's own game files, whether the game should go back to the files it
-   * was first started on: the replay has been played (a session ran, none runs or loads now), or this start has no
-   * replay to play. False while the replay loads or runs: the front end is built again then too, and must not leave.
+   * bool FafOnline_ReplayFilesDone(): on a replay's own game files, whether the game should go back to the files it was
+   * first started on: the replay has been played (a session ran, none runs or loads now).
    */
   int ReplayFilesDoneBody(
     lua_State* const L
@@ -2668,9 +2818,8 @@ namespace
   }
 
   /**
-   * table|nil FafOnline_TakeResume(): what the launcher was doing when it started this game again on its featured
-   * mod (RestartOn), once: the file goes. Nothing on a start without /scfa_resume, for another featured mod, or
-   * from more than 5 minutes ago.
+   * table|nil FafOnline_TakeResume(): what the launcher was doing when it started this game again on its featured mod
+   * (RestartOn), once: the file goes.
    */
   int TakeResumeBody(
     lua_State* const L
@@ -2921,11 +3070,7 @@ namespace
   }
 #endif
 
-  /**
-   * Starts the game on our server whose lobby is `key`, with the player's own join line from its control service. A
-   * player-hosted game's key is `player/<id>`: its seat is claimed from the master server first (with `code`, the join
-   * code its host gave out). The join line (the player's credential) never reaches Lua.
-   */
+  /** Starts the game on our server whose lobby is `key`, with the player's own join line from its control service. */
   std::expected<void, std::string> JoinServerGame(
     Service& s,
     const std::string& key,
@@ -3024,8 +3169,7 @@ namespace
 #if SCFA_SERVER_MODE
   /**
    * The hosted game (FafOnline_HostServerGame), once a frame: the host joins its own server once the server's lobby is
-   * open (its log says "Lobby open"), and the listing says "playing" once the game runs. A server that ends or doesn't
-   * open its lobby in 2 minutes fails the start.
+   * open (its log says "Lobby open"), and the listing says "playing" once the game runs.
    */
   void PollHostedGame(
     Service& s
@@ -3099,9 +3243,7 @@ namespace
 
   /**
    * table FafOnline_ServerGames(): the lobbies of our control services, each a table: key, host, name, state, kind,
-   * origin, tournament, map, service, humans, humanSeats, aiSeats, openSeats, minConnectionKBps (the download each
-   * player needs, 0: none given), seated (the player has a seat), stale, joinable, why. Join and watch lines are the
-   * player's credentials and stay here.
+   * origin, tournament, map, service, humans, humanSeats, aiSeats, openSeats.
    */
   int ServerGamesBody(
     lua_State* const L
@@ -3181,7 +3323,7 @@ namespace
           why = "This game has started.";
         } else if (why.empty() && game.openSeats <= 0) {
           why = "This game is full.";
-        } else if (why.empty() && !game.version.empty() && game.version != gpg::diag::BuildVersion()) {
+        } else if (why.empty() && !game.version.empty() && game.version != scfa::diag::BuildVersion()) {
           why = "Its host plays build " + game.version + "; you need the same build.";
         }
         SetBool(L, "joinable", why.empty());
@@ -3252,9 +3394,8 @@ namespace
   }
 
   /**
-   * ok, why = FafOnline_RequestServerGame{map, seats = {"human" | an AI's name ...} (after the player's own),
-   * options = {key = value}, host, region, byPing}: asks the first of our control services for a game the player
-   * hosts, followed by FafOnline_ServerRequest. One at a time.
+   * ok, why = FafOnline_RequestServerGame{map, seats = {"human" | an AI's name ...} (after the player's own), options =
+   * {key = value}, host, region, byPing}: asks the first of our control services for a game the player hosts.
    */
   int RequestServerGameBody(
     lua_State* const L
@@ -3331,7 +3472,7 @@ namespace
     job->service = target->Address();
     const std::string myUid = s.haveMe ? s.me.id : std::string();
     auto client =
-      std::make_shared<ControlServiceClient>(job->service, std::string("scfa-re-client/") + gpg::diag::BuildVersion());
+      std::make_shared<ControlServiceClient>(job->service, std::string("scfa-re-client/") + scfa::diag::BuildVersion());
     client->SetTokens(s.Tokens());
     job->worker = std::thread([job, client, request, myUid] {
       const auto finish = [&job](const char* state, std::string why) {
@@ -3424,8 +3565,7 @@ namespace
 
   /**
    * table FafOnline_ServerRequest(): the player's request (state, message, position, waitingFor, downloadDone and
-   * downloadTotal in bytes while the host downloads its map, ref, lobbyKey, ready: its lobby has the player's seat to
-   * join, service), or nil without one.
+   * downloadTotal in bytes while the host downloads its map, ref, lobbyKey, ready: its lobby has the player's seat to.
    */
   int ServerRequestBody(
     lua_State* const L
@@ -3499,10 +3639,7 @@ namespace
 
   /**
    * ok, why = FafOnline_HostServerGame{name, map, scenario, seats, code, port}: starts the server program beside the
-   * game with a game this player hosts (seat 1, a host's powers in the lobby), lists it on the master server with its
-   * open seats and joins it. `map` is the map's folder name (the list shows it), `scenario` its _scenario.lua path,
-   * `seats` the human seats with the host's (2 to 16), `code` the join code others need (empty: anyone), `port` the
-   * port others connect to (default 27300; forward it on a router). FafOnline_HostedGame says how it goes.
+   * game with a game this player hosts (seat 1, a host's powers in the lobby).
    */
   int HostServerGameBody(
     lua_State* const L
@@ -3561,7 +3698,7 @@ namespace
     if (moho::gSessionSaveFolder != nullptr) {
       spec.saveFolder = moho::gSessionSaveFolder(); // issue #577: the host's lobby may restore one of these saves
     }
-    spec.version = gpg::diag::BuildVersion();
+    spec.version = scfa::diag::BuildVersion();
     // The master fills in the address the listing comes from (a game behind a router doesn't know its own).
     spec.publicHost.clear();
     ControlServiceClient* control = nullptr;
@@ -3738,7 +3875,7 @@ namespace
       if (const auto usable = CheckFeaturedMod(s, featuredMod); !usable) {
         PushResult(L, usable);
       } else {
-        PushResult(L, s.lobby.JoinGame(uid, password != nullptr ? password : ""));
+        PushResult(L, JoinOnFaf(s, uid, password != nullptr ? password : ""));
       }
     }
     return 2;
@@ -3776,7 +3913,7 @@ namespace
     } else if (const auto usable = CheckFeaturedMod(s, request.featuredMod); !usable) {
       PushResult(L, usable);
     } else {
-      PushResult(L, s.lobby.HostGame(request));
+      PushResult(L, HostOnFaf(s, request));
     }
     return 2;
   }
@@ -3871,6 +4008,15 @@ namespace
       "<global>",
       "bool, string FafOnline_ReturnFromReplayFiles() - on a replay's own game files: starts the game again on "
       "the files it was first started on; quit this one after."
+    );
+    static CScrLuaBinder restartGame(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_RestartGame",
+      &Binding<&RestartGameBody>,
+      nullptr,
+      "<global>",
+      "bool, string FafOnline_RestartGame([check]) - starts the game again on the files it was started on (options "
+      "that take effect at a start), or with check only says whether it could; quit this one after."
     );
     static CScrLuaBinder replayFilesDone(
       moho::SCR_UserLuaInitSet(),
@@ -4116,6 +4262,14 @@ namespace
       "<global>",
       "bool FafOnline_RetryLobby() - connects to FAF's lobby again now, when the connection failed."
     );
+    static CScrLuaBinder matchProblem(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_MatchProblem",
+      &Binding<&MatchProblemBody>,
+      nullptr,
+      "<global>",
+      "FafOnline_MatchProblem(text) - the match's lobby couldn't start the game: logged, and the launcher shows it."
+    );
     static CScrLuaBinder games(
       moho::SCR_UserLuaInitSet(),
       "FafOnline_Games",
@@ -4259,8 +4413,7 @@ namespace
 
   /**
    * Each frame with a launcher's handoff: once in FAF's lobby, the game it asked for (a join, a game to host, a
-   * matchmaker search), as the launcher's own Join, Create game and Search do; then what happens to it, to the
-   * launcher; at its end, or when it can't start, the game quits.
+   * matchmaker search), as the launcher's own Join, Create game and Search do; then what happens to it.
    */
   void RunHandoff(
     Service& s
@@ -4299,7 +4452,7 @@ namespace
         }
         asked = CheckFeaturedMod(s, featuredMod);
         if (asked) {
-          asked = s.lobby.JoinGame(intent.game, intent.password);
+          asked = JoinOnFaf(s, intent.game, intent.password);
         }
       } else if (intent.kind == HandoffIntent::Kind::Host) {
         FafHostRequest request;
@@ -4315,7 +4468,7 @@ namespace
         request.enforceRatingRange = intent.enforceRating;
         asked = CheckFeaturedMod(s, request.featuredMod);
         if (asked) {
-          asked = s.lobby.HostGame(request);
+          asked = HostOnFaf(s, request);
         }
       } else {
         const auto known = [&s](const std::string& queue) {
@@ -4414,9 +4567,7 @@ namespace
 
   /**
    * What Discord shows for the player now (issue #561), as FAF's Java client shows it under the same Discord
-   * application (DiscordRichPresenceService): "Hosting" or "Waiting" in a game's lobby, "Playing" once it runs; the
-   * featured mod and title; the players and seats; the time since the game started. A Join button while the lobby is
-   * open, not for a matchmaker game. Nothing outside a match.
+   * application (DiscordRichPresenceService): "Hosting" or "Waiting" in a game's lobby, "Playing" once it runs.
    */
   std::optional<DiscordActivity> DiscordActivityNow(
     Service& s
@@ -4491,8 +4642,6 @@ namespace
   /**
    * The Discord status's step, once a second from ONLINE_Frame: the player's options (scfa_discord_status,
    * scfa_discord_join, both on unless turned off), the activity, and friends' Join clicks into discordJoinGames.
-   * Test runs (an autotest or a fixed token) leave Discord alone, unless SCFA_ONLINE_DISCORD_ADDRESS points it at a
-   * stand-in; SCFA_ONLINE_DISCORD_APP names another Discord application (test hooks).
    */
   void UpdateDiscord(
     Service& s
@@ -4567,6 +4716,17 @@ bool moho::ONLINE_Running()
   return static_cast<bool>(gService);
 }
 
+bool moho::ONLINE_Asking()
+{
+  if (!gService) {
+    return false;
+  }
+  const FafAuth::State signIn = gService->auth.GetState();
+  return signIn == FafAuth::State::Working || signIn == FafAuth::State::WaitingForApproval ||
+    gService->matchmaking == "searching" || gService->matchmaking == "found" ||
+    gService->match == MatchState::Preparing || (gServerRequest && !gServerRequest->done.load());
+}
+
 void moho::ONLINE_Frame()
 {
   // SCFA_ONLINE_AUTOTEST=screens (a test hook): the launcher walks through every screen it opens and back, then quits
@@ -4592,6 +4752,7 @@ void moho::ONLINE_Frame()
     // An autotest (a test hook) starts the service on its own, as the launcher's screen would.
     static const bool autotest = TestSetting(SCFA_ENV("ONLINE_AUTOTEST")).starts_with("host:") ||
       TestSetting(SCFA_ENV("ONLINE_AUTOTEST")).starts_with("join:") ||
+      TestSetting(SCFA_ENV("ONLINE_AUTOTEST")).starts_with("map:") ||
       TestSetting(SCFA_ENV("ONLINE_AUTOTEST")).starts_with("server:");
     // A launcher's handoff (`/scfahandoff`, answered only when the startup check allowed it) starts it too.
     static const bool handoff = moho::CFG_GetArgOption("/scfahandoff", 0, nullptr);
@@ -4626,7 +4787,7 @@ void moho::ONLINE_Frame()
     s.lobbyStarted = true;
     for (const std::string& address : ControlServiceAddresses()) {
       auto control =
-        std::make_unique<ControlServiceClient>(address, std::string("scfa-re-client/") + gpg::diag::BuildVersion());
+        std::make_unique<ControlServiceClient>(address, std::string("scfa-re-client/") + scfa::diag::BuildVersion());
       control->SetLog(LogLine);
       control->SetTokens(s.Tokens());
       control->SetQuietUntilLive(address == kBuiltInControlService);
@@ -4778,6 +4939,15 @@ void moho::ONLINE_Frame()
       ) {
         EndHandoff(s, "failed", "the matchmaker cancelled the search");
       }
+      // The server gave up on the game while this player still prepared it (getting its map, say): it gives the host
+      // a minute to open the game's lobby and every player a minute and some to join it (ladder_service.py
+      // launch_match). Started later, the game would wait for players who left.
+      if (
+        const JsonNode* const id = message.Get("game_id");
+        s.match == MatchState::Preparing && !s.serverGame && id != nullptr && id->text == s.launch.uid
+      ) {
+        AbortMatch(s, "FAF cancelled the match before this game was ready (a player didn't get into it in time).");
+      }
     } else if (command == "update_party") {
       // The whole party each time: its owner and members with their factions; one member or none when it broke up.
       s.partyMembers.clear();
@@ -4835,7 +5005,9 @@ void moho::ONLINE_Frame()
   PollHostedGame(s);
 #endif
   PollServerGame(s);
-  if (s.match == MatchState::Preparing && !s.serverGame && s.iceReady.load()) {
+  // The match's map first (it may end the match when it can't be had), polled while a download runs even after.
+  const bool mapReady = PollMatchMap(s);
+  if (s.match == MatchState::Preparing && !s.serverGame && mapReady && s.iceReady.load()) {
     if (moho::WLD_GetActiveSession() != nullptr || moho::WLD_GetFrameAction() != moho::EWldFrameAction::Inactive) {
       // The launcher's background battle (a sandbox game behind it, battle.lua) ends first, also while it is still
       // loading; FAF's lobby takes the UI once no game runs or loads. Asked once; the next polls wait for it to go.
@@ -4864,7 +5036,41 @@ void moho::ONLINE_Frame()
   RunHandoff(s);
   if (!s.autotestMap.empty()) {
     const auto now = std::chrono::steady_clock::now();
-    if (s.autotestStep == 0 && s.autotestJoin) {
+    if (!s.autotestMapFolder.empty()) {
+      // map:<folder>: the match's map step on its own (no lobby, no game), then whether the game sees the map.
+      if (s.autotestStep == 0) {
+        s.launch = GameLaunch{};
+        s.launch.uid = "autotest";
+        s.launch.mapName = s.autotestMapFolder;
+        if (s.autotestMapShown) {
+          // As BeginLaunch has it; no ICE servers are asked for, so the game never starts.
+          s.match = MatchState::Preparing;
+          s.matchMessage = "Preparing the game";
+          s.iceReady = false;
+        }
+        (void)BeginMatchMap(s);
+        s.autotestStep = 1;
+      } else if (s.autotestStep == 1 && s.mapJob != 0 && s.autotestMapShown) {
+        if (s.matchMessage != s.autotestShown && now - s.autotestSince > std::chrono::milliseconds(500)) {
+          s.autotestSince = now;
+          s.autotestShown = s.matchMessage;
+          LogLine(("autotest: the launcher shows: " + s.matchMessage).c_str());
+        }
+      } else if (s.autotestStep == 1 && s.mapJob == 0) {
+        LogLine(("autotest: map " + s.autotestMapFolder + ": " +
+                 (moho::LIBRARY_HasMap(s.autotestMapFolder) ? "the game has it" : "the game still lacks it") +
+                 "; the launcher shows: " + s.matchMessage)
+                  .c_str());
+        if (s.match == MatchState::Preparing) {
+          s.match = MatchState::Idle;
+          s.matchMessage.clear();
+        }
+        s.autotestStep = 4;
+        if (LuaPlus::LuaState* const state = moho::USER_GetLuaState()) {
+          (void)moho::SCR_LuaDoString("ExitApplication()", state);
+        }
+      }
+    } else if (s.autotestStep == 0 && s.autotestJoin) {
       // The launcher's own Join on the first open game it lists (launcher.lua TestJoin), tried every 2 s.
       if (s.match != MatchState::Idle) {
         s.autotestStep = 1;
@@ -4904,7 +5110,7 @@ void moho::ONLINE_Frame()
       if (const std::string loaded = LoadedFeaturedMod(s); !loaded.empty()) {
         request.featuredMod = loaded; // on the featured mod this test client runs
       }
-      const auto sent = s.lobby.HostGame(request);
+      const auto sent = HostOnFaf(s, request);
       LogLine(sent ? "autotest: game_host sent" : ("autotest: game_host failed: " + sent.error()).c_str());
       s.autotestStep = 1;
     } else if (s.autotestStep == 1 && s.match == MatchState::Running) {

@@ -6,9 +6,9 @@
 
 #include "remote/client/OwnUnitPredictor.h"
 
-// Engine addition, server mode (docs/CLIENT_SERVER.md "Own units on the client"): how an own unit moves and whether it
-// may be shown ahead, from its blueprint and its data as the client holds them. One rule for the game's driver and the
-// probe that measures the prediction.
+// Added in our engine implementation, server mode (docs/CLIENT_SERVER.md "Own units on the client"): how an own unit
+// moves and whether it may be shown ahead, from its blueprint and its data as the client holds them. One rule for the
+// game's driver and the probe that measures the prediction.
 
 namespace moho
 {

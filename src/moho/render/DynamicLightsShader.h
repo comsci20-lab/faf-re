@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_DynamicLights` (DynamicLights.cpp). `LightsCS` runs at half resolution: each sample rebuilds its
 // world position from the bound depth (`SceneDepth`, as AmbientOcclusionShader.h does) and its normal from the

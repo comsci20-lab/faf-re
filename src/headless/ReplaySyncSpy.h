@@ -11,9 +11,9 @@
 
 #include "remote/SyncRouting.h"
 
-// Engine addition, server mode (plan WP16.3 and WP6.10), `--spy` with `--lua-routing`: what a spy
-// client finds in the Lua lane. Every view's table goes through the wire's encode and decode each
-// beat, and then every key and every id in it is checked against the sim:
+// Added in our engine implementation, server mode (plan WP16.3 and WP6.10), `--spy` with
+// `--lua-routing`: what a spy client finds in the Lua lane. Every view's table goes through the wire's
+// encode and decode each beat, and then every key and every id in it is checked against the sim:
 //
 //   - a key the routing policy doesn't list, or an observers-only key not written under the view's
 //     own focus, must not arrive;

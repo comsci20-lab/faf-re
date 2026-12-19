@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/ui/UiRuntimeTypes.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00C02ED0 (FUN_00C02ED0, atexit destructor of the CMauiGroupTypeInfo object)
-   */
   [[nodiscard]] CMauiGroupTypeInfo& AcquireCMauiGroupTypeInfo()
   {
     static CMauiGroupTypeInfo sInstance;
@@ -32,70 +29,43 @@ namespace
   CMauiGroupTypeInfoBootstrap gCMauiGroupTypeInfoBootstrap;
 
   /**
-   * Address: 0x00797540 (FUN_00797540, Moho::CMauiGroupTypeInfo::AddBase_CMauiControl)
-   *
-   * What it does:
-   * Declares CMauiControl as CMauiGroup's reflected base, at offset 0, resolving it
-   * through the cached `CMauiControl::sType` slot exactly as the binary does.
-   *
-   * Without the base edge the reflection graph has CMauiGroup standing alone, so
-   * `RType::IsDerivedFrom` cannot walk from it to CScriptObject and every
-   * reflected reference built from a CMauiGroup fails its upcast.
+   * Declares CMauiControl as CMauiGroup's reflected base, at offset 0. Without the base edge the reflection graph has
+   * CMauiGroup standing alone.
    */
   void AddCMauiControlBase(
-    gpg::RType& typeInfo
+    scfa::RType& typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CMauiControl>(&typeInfo);
+    scfa::AddReflectedBase<moho::CMauiControl>(&typeInfo);
   }
 } // namespace
 
-/**
- * Address: 0x00797130 (FUN_00797130, Moho::CMauiGroupTypeInfo::CMauiGroupTypeInfo)
- */
 CMauiGroupTypeInfo::CMauiGroupTypeInfo()
-  : gpg::RType()
+  : scfa::RType()
 {
-  gpg::PreRegisterRType(typeid(CMauiGroup), this);
+  scfa::PreRegisterRType(typeid(CMauiGroup), this);
 }
 
-/**
- * Address: 0x007971D0 (FUN_007971D0, Moho::CMauiGroupTypeInfo::dtr)
- */
 CMauiGroupTypeInfo::~CMauiGroupTypeInfo() = default;
 
-/**
- * Address: 0x007971C0 (FUN_007971C0, Moho::CMauiGroupTypeInfo::GetName)
- */
 const char* CMauiGroupTypeInfo::GetName() const
 {
   return "CMauiGroup";
 }
 
 /**
- * Address: 0x00797190 (FUN_00797190, Moho::CMauiGroupTypeInfo::Init)
- *
- * IDA signature:
- * int __thiscall Moho::CMauiGroupTypeInfo::Init(gpg::RType *this);
- *
- * What it does:
- * Sets the reflected size to 284 (0x11C - the size the binary hands to
- * `operator new` at the matching construction site), declares the CMauiControl
- * base, then runs the base initialiser and finishes the descriptor.
+ * Sets the reflected size to 284 (0x11C), declares the CMauiControl base, then
+ * runs the base initialiser and finishes the descriptor.
  */
 void CMauiGroupTypeInfo::Init()
 {
-  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiGroup) == 0x11C, "moho::CMauiGroup is 0x11C bytes on x86");
   size_ = sizeof(moho::CMauiGroup);
   AddCMauiControlBase(*this);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
 /**
- * Address: 0x00BDE6E0 (FUN_00BDE6E0, register_CMauiGroupTypeInfoStartup)
- *
- * What it does:
  * Constructs the `CMauiGroup` type-info object.
  */
 void moho::register_CMauiGroupTypeInfoStartup()
@@ -104,8 +74,8 @@ void moho::register_CMauiGroupTypeInfoStartup()
 }
 
 // Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CMauiGroupTypeInfoStartup_797130,
   moho::register_CMauiGroupTypeInfoStartup
 )

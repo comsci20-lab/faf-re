@@ -49,9 +49,7 @@ namespace moho::lights
   };
 
   // Takes the white out of a colour: subtracts `amount` x the smallest channel from every channel and scales the result
-  // so the largest channel keeps its old value. A glow texture is white-hot in the middle and coloured at the edge; its
-  // mean colour is pale, the light should have the colour of the edge. amount 0 returns the colour unchanged, 1 removes
-  // all the white. White stays white.
+  // so the largest channel keeps its old value.
   void ReduceWhite(float (&rgb)[3], float amount);
 
   TextureColour Summarise(const Rgba8Image& image);

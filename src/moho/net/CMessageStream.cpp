@@ -15,19 +15,11 @@ namespace
 }
 
 /**
- * Address: 0x0047C030 (FUN_0047C030)
- * Address: 0x10076630 (sub_10076630)
- *
- * What it does:
  * Destroys stream wrapper; backing message remains owned externally.
  */
 CMessageStream::~CMessageStream() = default;
 
 /**
- * Address: 0x0047C0F0 (FUN_0047C0F0)
- * Address: 0x100766F0 (sub_100766F0)
- *
- * What it does:
  * Copies at most `len` bytes from read window and advances `mReadHead`.
  */
 size_t CMessageStream::VirtRead(
@@ -47,10 +39,6 @@ size_t CMessageStream::VirtRead(
 }
 
 /**
- * Address: 0x0047C120 (FUN_0047C120)
- * Address: 0x10076720 (sub_10076720)
- *
- * What it does:
  * Returns whether stream read cursor reached payload end.
  */
 bool CMessageStream::VirtAtEnd()
@@ -59,10 +47,6 @@ bool CMessageStream::VirtAtEnd()
 }
 
 /**
- * Address: 0x0047C130 (FUN_0047C130)
- * Address: 0x10076730 (sub_10076730)
- *
- * What it does:
  * Writes into payload window, appends overflow into message buffer, then rebinds pointers.
  */
 void CMessageStream::VirtWrite(
@@ -71,7 +55,7 @@ void CMessageStream::VirtWrite(
 )
 {
   if (mWriteStart == nullptr) {
-    throw std::logic_error("Can't write to a read-only message.");
+    throw std::logic_error("Can't write on a read-only message.");
   }
 
   size_t writeSize = static_cast<size_t>(mWriteEnd - mWriteHead);
@@ -98,10 +82,6 @@ void CMessageStream::VirtWrite(
 }
 
 /**
- * Address: 0x0047BFE0 (FUN_0047BFE0)
- * Address: 0x100765E0 (sub_100765E0)
- *
- * What it does:
  * Constructs a read/write stream over message payload bytes.
  */
 CMessageStream::CMessageStream(
@@ -121,10 +101,6 @@ CMessageStream::CMessageStream(
 }
 
 /**
- * Address: 0x0047C060 (FUN_0047C060)
- * Address: 0x10076660 (sub_10076660)
- *
- * What it does:
  * Constructs a read-only stream over message payload bytes.
  */
 CMessageStream::CMessageStream(
@@ -143,12 +119,6 @@ CMessageStream::CMessageStream(
   mWriteEnd = nullptr;
 }
 
-/**
- * Address: <synthetic host-build helper>
- *
- * What it does:
- * Optional access-mode wrapper over the binary read/write ctor.
- */
 CMessageStream::CMessageStream(
   CMessage& msg,
   const Access access
@@ -162,12 +132,6 @@ CMessageStream::CMessageStream(
   }
 }
 
-/**
- * Address: <synthetic host-build helper>
- *
- * What it does:
- * Optional access-mode wrapper over the binary read-only ctor.
- */
 CMessageStream::CMessageStream(
   CMessage* msg,
   const Access access

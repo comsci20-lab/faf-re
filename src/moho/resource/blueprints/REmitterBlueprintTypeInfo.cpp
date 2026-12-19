@@ -11,7 +11,7 @@
 #include "moho/resource/blueprints/REffectBlueprint.h"
 #include "moho/resource/blueprints/REmitterBlueprint.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -23,24 +23,21 @@ namespace
     return sInstance;
   }
 
-  [[nodiscard]] gpg::RRef MakeEmitterBlueprintRef(
+  [[nodiscard]] scfa::RRef MakeEmitterBlueprintRef(
     moho::REmitterBlueprint* object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
-    out.mType = gpg::RTypeOf<moho::REmitterBlueprint>();
+    out.mType = scfa::RTypeOf<moho::REmitterBlueprint>();
     return out;
   }
 
   /**
-   * Address: 0x00510B10 (FUN_00510B10, Moho::REmitterBlueprintTypeInfo::NewRef)
-   *
-   * What it does:
    * Allocates one `REmitterBlueprint`, runs constructor initialization, and
    * returns a typed reflection reference.
    */
-  [[nodiscard]] gpg::RRef NewEmitterBlueprintRef()
+  [[nodiscard]] scfa::RRef NewEmitterBlueprintRef()
   {
     return MakeEmitterBlueprintRef(new moho::REmitterBlueprint());
   }
@@ -64,9 +61,6 @@ namespace
   }
 
   /**
-   * Address: 0x00510510 (FUN_00510510)
-   *
-   * What it does:
    * Binds the callback lanes used by `REmitterBlueprintTypeInfo` for object
    * allocation, placement construction, deletion, and destruction.
    */
@@ -94,60 +88,42 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0050F460 (FUN_0050F460, Moho::REmitterBlueprintTypeInfo::REmitterBlueprintTypeInfo)
-   */
   REmitterBlueprintTypeInfo::REmitterBlueprintTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(REmitterBlueprint), this);
+    scfa::PreRegisterRType(typeid(REmitterBlueprint), this);
   }
 
-  /**
-   * Address: 0x0050F520 (FUN_0050F520, Moho::REmitterBlueprintTypeInfo::dtr)
-   */
   REmitterBlueprintTypeInfo::~REmitterBlueprintTypeInfo() = default;
 
-  /**
-   * Address: 0x0050F510 (FUN_0050F510, Moho::REmitterBlueprintTypeInfo::GetName)
-   */
   const char* REmitterBlueprintTypeInfo::GetName() const
   {
     return "REmitterBlueprint";
   }
 
   /**
-   * Address: 0x00510EB0 (FUN_00510EB0, Moho::REmitterBlueprintTypeInfo::AddBase_REffectBlueprint)
-   *
-   * What it does:
    * Registers `REffectBlueprint` as this type's reflected base at offset 0 - single
    * inheritance, so the sub-object starts where the object does.
    */
   void REmitterBlueprintTypeInfo::AddBase_REffectBlueprint(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::REffectBlueprint>(typeInfo);
+    scfa::AddReflectedBase<moho::REffectBlueprint>(typeInfo);
   }
 
-  /**
-   * Address: 0x0050F4C0 (FUN_0050F4C0, Moho::REmitterBlueprintTypeInfo::Init)
-   */
   void REmitterBlueprintTypeInfo::Init()
   {
     size_ = sizeof(REmitterBlueprint);
     (void)BindEmitterBlueprintTypeInfoHookLanes(this);
     AddBase_REffectBlueprint(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x0050F5C0 (FUN_0050F5C0, Moho::REmitterBlueprintTypeInfo::AddFields)
-   */
   void REmitterBlueprintTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->AddField<moho::RResId>("BlueprintId", offsetof(REmitterBlueprint, BlueprintId), 3, "Blueprint ID");
@@ -291,12 +267,12 @@ namespace moho
       "Blendmode", offsetof(REmitterBlueprint, BlendMode), 3, "Blendmode for this emitter."
     );
 
-    gpg::RField* const textureNameField = typeInfo->AddField<fa::string>(
+    scfa::RField* const textureNameField = typeInfo->AddField<fa::string>(
       "TextureName", offsetof(REmitterBlueprint, TextureName), 3, "Name of texture we are using for this particle"
     );
     textureNameField->mName = "Texture";
 
-    gpg::RField* const rampTextureNameField = typeInfo->AddField<fa::string>(
+    scfa::RField* const rampTextureNameField = typeInfo->AddField<fa::string>(
       "RampTextureName",
       offsetof(REmitterBlueprint, RampTextureName),
       3,
@@ -306,13 +282,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x00510BB0 (FUN_00510BB0, Moho::REmitterBlueprintTypeInfo::CtrRef)
-   *
-   * What it does:
    * Placement-constructs one `REmitterBlueprint` in caller storage and
    * returns a typed reflection ref.
    */
-  gpg::RRef REmitterBlueprintTypeInfo::CtrRef(
+  scfa::RRef REmitterBlueprintTypeInfo::CtrRef(
     void* const objectMemory
   )
   {
@@ -324,9 +297,6 @@ namespace moho
     return MakeEmitterBlueprintRef(object);
   }
 
-  /**
-   * Address: 0x00BC8090 (FUN_00BC8090, register_REmitterBlueprintTypeInfo)
-   */
   void register_REmitterBlueprintTypeInfo()
   {
     (void)AcquireREmitterBlueprintTypeInfo();
@@ -334,8 +304,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_REmitterBlueprintTypeInfo_df6130,
   moho::register_REmitterBlueprintTypeInfo
 )

@@ -12,7 +12,7 @@
 #include "monocypher.h"
 #include "remote/net/Handshake.h"
 
-// Engine addition, dedicated server: see ControlListener.h.
+// Added in our engine implementation, dedicated server: see ControlListener.h.
 
 namespace scfa::server
 {

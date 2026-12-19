@@ -13,7 +13,7 @@
 #include "moho/sim/SOCellPos.h"
 #include "moho/sim/SimDriver.h"
 
-// Engine addition, server mode: see CommandRecords.h.
+// Added in our engine implementation, server mode: see CommandRecords.h.
 
 namespace scfa::remote
 {

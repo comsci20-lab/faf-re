@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   retry:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: ubuntu-24.04
     steps:
       - env:

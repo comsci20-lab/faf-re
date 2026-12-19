@@ -17,7 +17,7 @@
 #include "editor/tools/EdArmySlots.h"
 #include "editor/tools/EdMarkers.h"
 #include "editor/ui/EdHelp.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -527,7 +527,7 @@ namespace scfa::editor
         }
         if (!(before.armies == mDocument.SaveData().Armies())) {
           mDocument.SaveDataEdited(std::move(before));
-          gpg::Logf(
+          scfa::Logf(
             "editor: army %s: mass %.0f, energy %.0f, faction %s, colour %d, %zu alliances",
             mArmySelected.c_str(),
             edit.mass,

@@ -23,6 +23,7 @@ concurrency:
 
 jobs:
   clang-format:
+    if: github.repository == 'Draiget/scfa-re'
     name: clang-format
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -91,6 +92,7 @@ jobs:
   # The script is the base branch's (.github/scripts/platform_macros.py); the PR's commits are only read.
   # Check locally: python .github/scripts/platform_macros.py --diff origin/master HEAD
   platform-macros:
+    if: github.repository == 'Draiget/scfa-re'
     name: platform-macros
     runs-on: ubuntu-latest
     timeout-minutes: 5

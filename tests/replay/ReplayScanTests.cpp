@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (replay timeline): reading a replay's length without disturbing the stream.
+// Added in our engine implementation (replay timeline): reading a replay's length without disturbing the stream.
 //
 // The viewer's timeline gets its length from `VCR_ScanReplayBeats`, in the middle of setting up the session: the
 // replay then plays from where the scan began, so a scan that doesn't come back would lose the replay's first
@@ -14,7 +14,7 @@
 #include <string>
 #include <gtest/gtest.h>
 
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CMessageStream.h"
@@ -23,7 +23,7 @@
 namespace
 {
   void WriteAdvance(
-    gpg::Stream& stream,
+    scfa::Stream& stream,
     const std::int32_t beats
   )
   {
@@ -36,7 +36,7 @@ namespace
   }
 
   void WriteOther(
-    gpg::Stream& stream
+    scfa::Stream& stream
   )
   {
     const moho::CMessage message(moho::ECmdStreamOp::CMDST_SetCommandSource, 1u);
@@ -44,10 +44,10 @@ namespace
   }
 
   [[nodiscard]] std::uint64_t Position(
-    gpg::Stream& stream
+    scfa::Stream& stream
   )
   {
-    return stream.VirtTell(gpg::Stream::ModeReceive);
+    return stream.VirtTell(scfa::Stream::ModeReceive);
   }
 
   TEST(
@@ -55,7 +55,7 @@ namespace
     EmptyStream
   )
   {
-    gpg::MemBufferStream stream(256);
+    scfa::MemBufferStream stream(256);
     EXPECT_EQ(moho::VCR_ScanReplayBeats(stream), 0);
     EXPECT_EQ(Position(stream), 0u);
   }
@@ -65,7 +65,7 @@ namespace
     OnlyAdvanceMessagesCount
   )
   {
-    gpg::MemBufferStream stream(1024);
+    scfa::MemBufferStream stream(1024);
     WriteOther(stream);
     WriteAdvance(stream, 10);
     WriteOther(stream);
@@ -85,7 +85,7 @@ namespace
     ComesBackToWhereItBegan
   )
   {
-    gpg::MemBufferStream stream(1024);
+    scfa::MemBufferStream stream(1024);
     const std::string header = "the replay's header";
     stream.Write(header.data(), header.size());
     char read[32];
@@ -101,7 +101,7 @@ namespace
     TruncatedLastMessage
   )
   {
-    gpg::MemBufferStream stream(256);
+    scfa::MemBufferStream stream(256);
     WriteAdvance(stream, 50);
     const char partial[] = {'\x00', '\x07'};
     stream.Write(partial, sizeof(partial));
@@ -114,7 +114,7 @@ namespace
     NegativeBeatsCountAsNone
   )
   {
-    gpg::MemBufferStream stream(256);
+    scfa::MemBufferStream stream(256);
     WriteAdvance(stream, 20);
     WriteAdvance(stream, -5);
     WriteAdvance(stream, 1);

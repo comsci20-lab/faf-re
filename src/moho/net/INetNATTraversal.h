@@ -7,5 +7,5 @@
 
 namespace moho
 {
-  // Compatibility aggregate for the recovered NAT traversal interfaces.
+  // Compatibility aggregate for the NAT traversal interfaces.
 } // namespace moho

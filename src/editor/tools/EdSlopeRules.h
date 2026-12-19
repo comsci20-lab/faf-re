@@ -2,19 +2,16 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The sim's terrain rules behind the slope view, engine independent so they can be tested on their own
 // (tests/editor/SlopeRulesTests.cpp). Ported from FAF Studio's EdOverlaySlope.h (its tile cache left out: the view
-// rates the whole map when the heights or the rule change), with the ring rule's pivot taken from the retail binary.
+// rates the whole map when the heights or the rule change).
 //
-//   kind 0 "path": a mobile footprint of `n` x `n` cells (OCCUPY_MobileCheck 0x00564AB0, src/moho/sim/STIMap.cpp): the
-//          largest height difference between neighbouring samples inside the window (x in [cx, cx + n], z in [cz, cz +
-//          n]), in height words (128 per world unit), against the footprint's MaxSlope.
-//   kind 1 "area": a structure without a flattened skirt (OCCUPY_CheckAreaFlatness 0x005651F0): highest minus lowest
-//          sample over the same window, against the blueprint's Physics.MaxGroundVariation.
-//   kind 2 "ring": a structure with Physics.FlattenSkirt (OCCUPY_CheckEdgeFlatness 0x00564F80, nearly every building):
-//          only the 1-cell ring around the skirt rect (x0 = cx .. x1 = cx + n, z likewise) is read: the rows z0 - 1 and
-//          z1 + 1 over x0 - 1 .. x1 + 1, then the columns x0 - 1 and x1 + 1 over z0 .. z1. The pivot is ceil(lowest
-//          ring sample): 0x00565173 spills the running minimum (xmm3) to [esp+0x24], 0x00565179 loads it for the ceil
-//          at 0x00565183 (FAF Studio's header took the last sample read instead). The rating is max(highest - pivot,
-//          pivot - lowest), exact in words (a word is 2^-7 units), against MaxGroundVariation (blueprint +0x28c).
+// kind 0 "path": a mobile footprint of `n` x `n` cells (src/moho/sim/STIMap.cpp): the largest height difference between
+// neighbouring samples inside the window (x in [cx, cx + n], z in [cz, cz + n]), in height words (128 per world unit),
+// against the footprint's MaxSlope. kind 1 "area": a structure without a flattened skirt: highest minus lowest sample
+// over the same window, against the blueprint's Physics.MaxGroundVariation. kind 2 "ring": a structure with
+// Physics.FlattenSkirt (nearly every building): only the 1-cell ring around the skirt rect (x0 = cx .. x1 = cx + n, z
+// likewise) is read: the rows z0 - 1 and z1 + 1 over x0 - 1 .. x1 + 1, then the columns x0 - 1 and x1 + 1 over z0 ..
+// z1. The rating is max(highest - pivot, pivot - lowest), exact in words (a word is 2^-7 units), against
+// MaxGroundVariation.
 //
 // Heights are given by a callback `int h(int x, int z)` (the height word of a sample; outside the field, the edge
 // sample).
@@ -66,7 +63,9 @@ namespace scfa::editor::sloperules
     return q * kWordsPerUnit;
   }
 
-  /** The ring rule's deviation (words) from the extremes over the ring: the pivot is ceil(lowest), as the binary does.
+  /**
+   * The ring rule's deviation (words) from the extremes over the ring: the
+   * pivot is ceil(lowest).
    */
   [[nodiscard]] constexpr int RingDeviation(
     const int lo,
@@ -135,8 +134,7 @@ namespace scfa::editor::sloperules
 
   /**
    * Sliding window extreme in O(count) (van Herk / Gil-Werman): out[i * outStride] = max (or min) of in[(i .. i + w -
-   * 1) * inStride] for the first `outCount` (at most count - w + 1) positions i. `scratch` is two arrays of `count`
-   * ints.
+   * 1) * inStride] for the first `outCount` (at most count - w + 1) positions i.
    */
   template <bool Max>
   inline void SlidingExtreme(
@@ -180,10 +178,7 @@ namespace scfa::editor::sloperules
 
   /**
    * Kind 2 (ring) for the kTile x kTile cells whose first cell is (cx0, cz0). Needs the samples [cx0 - 1, cx0 + kTile +
-   * n + 1] x [cz0 - 1, cz0 + kTile + n + 1]. Tile-local sample (u, v) = (x - (cx0 - 1), z - (cz0 - 1)); the cell (i, j)
-   * looks at: the rows v = j and v = j + n + 2 over u in [i, i + n + 2], the columns u = i and u = i + n + 2 over v in
-   * [j + 1, j + n + 1]; the pivot is ceil of their lowest. The four extremes come from sliding windows along the rows
-   * (n + 3 wide) and along the columns (n + 1 wide), so the cost per cell does not grow with the skirt.
+   * n + 1] x [cz0 - 1, cz0 + kTile + n + 1].
    */
   template <class Sampler>
   inline void RateRingTile(
@@ -246,8 +241,7 @@ namespace scfa::editor::sloperules
 
   /**
    * The ratings of the kTile x kTile cells whose first cell is (cx0, cz0), written to `out` (row major, x fastest),
-   * with the separable sliding window passes: cost ~ cells * a few operations whatever the window. Needs the samples
-   * [cx0, cx0 + kTile + n] x [cz0, cz0 + kTile + n] (kind 2: one more on every side).
+   * with the separable sliding window passes: cost ~ cells * a few operations whatever the window.
    */
   template <class Sampler>
   inline void RateTile(

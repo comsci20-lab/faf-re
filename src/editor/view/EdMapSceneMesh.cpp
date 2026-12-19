@@ -10,11 +10,11 @@
 #include "editor/doc/EdMapFile.h"
 #include "editor/graph/EdTextureBake.h"
 #include "editor/graph/EdTextureGraph.h"
-#include "gpg/gal/backends/common/ImageCodec.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
 #include "editor/doc/EdScenarioInfo.h"
 #include "editor/tools/EdMeshScan.h"
 #include "editor/tools/EdScm.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
 #include "moho/mesh/Mesh.h"
@@ -93,15 +93,15 @@ namespace scfa::editor
       MeshTexture& out
     )
     {
-      gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+      scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
       std::string bytes;
       if (path.empty() || codec == nullptr || !ReadGameFile(path, bytes)) {
         return false;
       }
-      gpg::gal::imaging::DecodeOptions options;
+      scfa::gal::imaging::DecodeOptions options;
       options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
       options.mipLevels = 1;
-      gpg::gal::imaging::Image image;
+      scfa::gal::imaging::Image image;
       if (
         FAILED(codec->Decode(bytes.data(), bytes.size(), options, image)) || image.subresources.empty() ||
         image.format != DXGI_FORMAT_B8G8R8A8_UNORM
@@ -417,7 +417,7 @@ namespace scfa::editor
     // Each ground patch again about its own middle, the instance placed there: the renderer culls a model by a sphere
     // round the instance's place (half the model's size: MeshInstance::UpdateInterpolatedFields), so a patch kept in
     // world coordinates at the origin was culled by any view that doesn't hold the origin, the shadow map's above all.
-    std::map<std::size_t, std::pair<std::string, Wm3::Vec3f>> centred;
+    std::map<std::size_t, std::pair<std::string, moho::math::Vector3f>> centred;
     if (!mMeshViewCache.empty()) {
       for (std::size_t i = 0; i < mMeshMap.patches.size(); ++i) {
         const edmesh::Patch& patch = mMeshMap.patches[i];
@@ -452,7 +452,7 @@ namespace scfa::editor
         const std::string file = "patch" + std::to_string(i) + ".scm";
         std::ofstream(folder / file, std::ios::binary | std::ios::trunc)
           .write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        centred[i] = {vfs + "/" + file, Wm3::Vec3f{middle[0], middle[1], middle[2]}};
+        centred[i] = {vfs + "/" + file, moho::math::Vector3f{middle[0], middle[1], middle[2]}};
       }
     }
     // The fill to the horizon past the mesh: at the water (its deep colour) or below the mesh (the void's colour).
@@ -518,11 +518,11 @@ namespace scfa::editor
       }
     }
     if (!mMeshViewCache.empty() && !moho::DISK_MountDirectoryNow(folder, vfs.c_str())) {
-      gpg::Warnf("editor: mesh terrain: the cache folder couldn't be mounted");
+      scfa::Warnf("editor: mesh terrain: the cache folder couldn't be mounted");
       views.clear();
       fillMesh.clear();
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor: mesh terrain: %zu materials made ready (%d with light masks) in %.2f s%s%s",
       views.size(),
       masked,
@@ -538,7 +538,7 @@ namespace scfa::editor
                        const MeshMaterialView& view,
                        const std::string& shader,
                        const int kind,
-                       const Wm3::Vec3f& place
+                       const moho::math::Vector3f& place
                      ) {
       moho::RResId rid{};
       rid.name.assign(id.c_str());
@@ -555,13 +555,13 @@ namespace scfa::editor
       blueprint->mLods.push_back(lod);
       mMeshPatchBlueprints.push_back(blueprint);
       moho::MeshInstance* const instance = renderer->CreateMeshInstance(
-        0, -1, blueprint, Wm3::Vec3f{1.0f, 1.0f, 1.0f}, false, std::shared_ptr<moho::MeshMaterial>()
+        0, -1, blueprint, moho::math::Vector3f{1.0f, 1.0f, 1.0f}, false, std::shared_ptr<moho::MeshMaterial>()
       );
       if (instance == nullptr) {
         return false;
       }
       moho::VTransform at{};
-      at.orient_ = Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f);
+      at.orient_ = moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f);
       at.pos_ = place;
       instance->SetStance(at, at);
       instance->isHidden = mMeshMode == 0 ? 1 : 0;
@@ -595,7 +595,7 @@ namespace scfa::editor
           view,
           shader,
           patch.sky ? 1 : 0,
-          own != centred.end() ? own->second.second : Wm3::Vec3f{0.0f, 0.0f, 0.0f}
+          own != centred.end() ? own->second.second : moho::math::Vector3f{0.0f, 0.0f, 0.0f}
         )
       ) {
         ++made;
@@ -606,9 +606,11 @@ namespace scfa::editor
       MeshMaterialView fill;
       fill.albedo = fill.secondary = fillTexture;
       fill.normals = fill.specular = fill.lookup = fillTexture;
-      (void)add("/editor/meshterrain/fill_mesh", fillMesh, fill, "EditorMeshFill", 2, Wm3::Vec3f{0.0f, 0.0f, 0.0f});
+      (void)add(
+        "/editor/meshterrain/fill_mesh", fillMesh, fill, "EditorMeshFill", 2, moho::math::Vector3f{0.0f, 0.0f, 0.0f}
+      );
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor: mesh terrain: %d of %zu patches drawn by the mesh technique (%d sky)%s",
       made,
       mMeshMap.patches.size(),
@@ -632,8 +634,8 @@ namespace scfa::editor
     // to publish yet; without bounds the renderer's spatial database never hands the instance over, and it isn't drawn.
     // A nudge and back is a change each time.
     const float middle = mMeshMap.settings.size * 0.5f;
-    const Wm3::Vec3f eye =
-      mCamera != nullptr ? mCamera->CameraGetView().tranform.pos_ : Wm3::Vec3f{middle, 0.0f, middle};
+    const moho::math::Vector3f eye =
+      mCamera != nullptr ? mCamera->CameraGetView().tranform.pos_ : moho::math::Vector3f{middle, 0.0f, middle};
     for (std::size_t i = 0; i < mMeshPatchInstances.size(); ++i) {
       moho::MeshInstance* const instance = mMeshPatchInstances[i];
       const int kind = i < mMeshPatchKinds.size() ? mMeshPatchKinds[i] : 0;
@@ -641,7 +643,7 @@ namespace scfa::editor
       moho::VTransform at = instance->endTransform;
       if (kind == 1) {
         // Studio's sky: its pieces about the map's middle, carried along with the camera.
-        at.pos_ = Wm3::Vec3f{eye.x - middle, eye.y, eye.z - middle};
+        at.pos_ = moho::math::Vector3f{eye.x - middle, eye.y, eye.z - middle};
       }
       moho::VTransform nudged = at;
       nudged.pos_.y += 0.001f;
@@ -693,7 +695,7 @@ namespace scfa::editor
         (void)mMeshMap.Load(own);
         mMeshMap.manifestPath = own;
         mMeshViewOff = true;
-        gpg::Logf(
+        scfa::Logf(
           "editor: mesh terrain: %s read into the panel (%zu patches, %zu materials); the scenario doesn't name it",
           own.c_str(),
           mMeshMap.patches.size(),
@@ -709,7 +711,7 @@ namespace scfa::editor
       manifest = "/maps/" + mDocument.FolderName() + "/terrain/terrain.lua";
     }
     if (!mMeshMap.Load(manifest)) {
-      gpg::Warnf("editor: mesh terrain: %s", mMeshMap.error.c_str());
+      scfa::Warnf("editor: mesh terrain: %s", mMeshMap.error.c_str());
       return "The mesh terrain didn't load: " + mMeshMap.error;
     }
     const std::size_t drawn = BuildMeshLines();
@@ -723,10 +725,10 @@ namespace scfa::editor
       mMeshMap.TotalTriangles(),
       drawn < mMeshMap.TotalTriangles() ? " (the view draws the first 1.5 million)" : ""
     );
-    gpg::Logf("editor: %s", text);
+    scfa::Logf("editor: %s", text);
     if (!mMeshMap.error.empty()) {
       // Patches whose files are missing or broken: their entries stay (Save writes them back), they aren't drawn.
-      gpg::Warnf("editor: mesh terrain: patches not read: %s", mMeshMap.error.c_str());
+      scfa::Warnf("editor: mesh terrain: patches not read: %s", mMeshMap.error.c_str());
       return std::string(text) + "; not read (kept in the manifest, Check names them): " + mMeshMap.error;
     }
     return text;
@@ -808,7 +810,7 @@ namespace scfa::editor
       mMeshMap.patches.size(),
       drawn
     );
-    gpg::Logf("editor: mesh terrain: %s", text);
+    scfa::Logf("editor: mesh terrain: %s", text);
     return text;
   }
 
@@ -916,7 +918,7 @@ namespace scfa::editor
       give("sun_y", lighting.sunDirection[1] / length);
       give("sun_z", lighting.sunDirection[2] / length);
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor: mesh terrain: %s: size %.0f, playable %.0f,%.0f - %.0f,%.0f, water %s, ground %.2f .. %.2f",
       fresh ? "new manifest from the map" : "synced from the map",
       static_cast<double>(s.size),

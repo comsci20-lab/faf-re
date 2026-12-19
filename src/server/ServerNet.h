@@ -21,9 +21,9 @@
 #include "server/RoomRelay.h"
 #include "server/SeatIntake.h"
 
-// Engine addition, dedicated server (plan WP1.1, WP3.5, WP10.1, WP10.5): the players' network. Its own
-// thread takes what arrives on the socket and hands each player's commands to their seat, so a slow
-// sim beat delays nobody's connection and a burst of datagrams delays no beat.
+// Added in our engine implementation, dedicated server (plan WP1.1, WP3.5, WP10.1, WP10.5): the players'
+// network. Its own thread takes what arrives on the socket and hands each player's commands to their seat,
+// so a slow sim beat delays nobody's connection and a burst of datagrams delays no beat.
 //
 // A player who hasn't joined when the wait is over, or who stays away past the reconnect window, is
 // ejected as a lockstep game would eject them. A game whose seats nobody ever sat in has no reason to run.
@@ -144,8 +144,7 @@ namespace scfa::server
     /** Binds the socket and starts the thread. */
     /**
      * Issue #196: this server goes on with a game another one ran (`--recover`). Every player was in it and loaded the
-     * map long ago: each seat counts as lost from the start (the reconnect window applies), and a player's first join
-     * is a return, with the view sent whole. Before Start.
+     * map long ago: each seat counts as lost from the start (the reconnect window applies).
      */
     void PrepareRecovery();
     [[nodiscard]] std::expected<void, std::string> Start();
@@ -294,9 +293,8 @@ namespace scfa::server
     /** Plan WP17.2: lobby ready states that changed since the last call (uid, ready), in order. */
     [[nodiscard]] std::vector<std::pair<std::int32_t, bool>> TakeReadyChanges();
     /**
-     * Plan WP17.2: a participant out of the match (the organiser's eject, or a defeat with `DefeatedPlayerView =
-     * "disconnect"`), as one who leaves is; done on the network thread. `reason` goes to the log whole. False: no such
-     * seat.
+     * Plan WP17.2: a participant out of the match (the organiser's eject, or a defeat with
+     * `DefeatedPlayerView = "disconnect"`), as one who leaves is; done on the network thread.
      */
     bool RequestEject(std::int32_t uid, std::string reason);
     /** Plan WP17.2: the organiser adds an address to the handshake allowlist or takes it off; done on the network
@@ -304,8 +302,7 @@ namespace scfa::server
     void RequestAddress(const remote::net::IpAddress& address, bool allow);
     /**
      * Plan WP15.4 (#200): another person takes a seat during the game. The seat keeps its uid; its admission token and
-     * name become `token` and `name`, the old player's channel goes, and the substitute joins as a player coming back
-     * (launch info and a whole view again, the reconnect window running). False: no such seat, or it's out of the game.
+     * name become `token` and `name`, the old player's channel goes.
      */
     bool RequestSubstitute(std::int32_t uid, const std::string& token, std::string name);
     /** Plan WP17.1: the current logical host (0: none), from the lobby's succession; its ejects go through in a
@@ -331,8 +328,7 @@ namespace scfa::server
 
     /**
      * Plan WP2.6: the server's own content, once its rules are loaded, and what the match says to do with a player
-     * whose report differs. Reports that came before are judged then; a player who loaded with no report counts as
-     * one whose content differs. From any thread.
+     * whose report differs.
      */
     void SetContentCheck(remote::EContentCheck mode, const remote::SContentReport& expected);
 

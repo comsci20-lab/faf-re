@@ -2,23 +2,19 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Part of LuaObject.cpp, included there: bytecode checks, runtime errors and calls (ldebug, ldo).
 
-[[nodiscard]] gpg::RRef BuildRefFromUserdata(
+[[nodiscard]] scfa::RRef BuildRefFromUserdata(
   Udata* const userdata
 )
 {
-  gpg::RRef out{};
+  scfa::RRef out{};
   out.mObj = userdata->Payload();
   out.mType = userdata->type;
   return out;
 }
 
 /**
- * Address: 0x00912D30 (FUN_00912D30, kname)
- *
- * What it does:
- * Resolves one proto constant-table slot name from a stack/register index
- * by subtracting `MAXSTACK`; returns `"?"` when slot is out of range or not
- * a Lua string constant.
+ * Resolves one proto constant-table slot name from a stack/register index by subtracting `MAXSTACK`; returns `"?"` when
+ * slot is out of range or not a Lua string constant.
  */
 const char* kname(
   const int stackSlotIndex,
@@ -42,9 +38,6 @@ const char* kname(
 }
 
 /**
- * Address: 0x009127F0 (FUN_009127F0, travglobals)
- *
- * What it does:
  * Scans the global table hash nodes for a value equal to `object` and
  * returns the associated string-key name when found.
  */
@@ -73,12 +66,8 @@ const char* travglobals(
 }
 
 /**
- * Address: 0x009128D0 (FUN_009128D0, checkopenop)
- *
- * What it does:
- * Checks whether instruction `pc + 1` is an "open" opcode lane for
- * symbolic execution (`OP_CALL`..`OP_RETURN` with open-result flag cleared,
- * or `OP_SETLIST`).
+ * Checks whether instruction `pc + 1` is an "open" opcode lane for symbolic execution (`OP_CALL`..`OP_RETURN` with
+ * open-result flag cleared, or `OP_SETLIST`).
  */
 bool checkopenop(
   const Proto* const proto,
@@ -107,12 +96,8 @@ bool checkopenop(
 }
 
 /**
- * Address: 0x00912530 (FUN_00912530, currentline)
- *
- * What it does:
- * Returns one active source line for the current frame when `savedpc` maps
- * into Lua bytecode; returns `-1` for non-Lua frames and `0` when lineinfo
- * is absent.
+ * Returns one active source line for the current frame when `savedpc` maps into Lua bytecode; returns `-1` for non-Lua
+ * frames and `0` when lineinfo is absent.
  */
 int currentline(
   CallInfo* const ci
@@ -139,9 +124,6 @@ int currentline(
 }
 
 /**
- * Address: 0x00912910 (FUN_00912910, checkRK)
- *
- * What it does:
  * Validates one RK operand lane against either register space
  * (`< maxstacksize`) or constant-table space (`MAXSTACK + k`).
  */
@@ -156,9 +138,6 @@ bool checkRK(
 }
 
 /**
- * Address: 0x00912E90 (FUN_00912E90, getfuncname)
- *
- * What it does:
  * Resolves callee object-name metadata for call/tailcall opcodes in the
  * previous Lua frame and returns the object-class string from `getobjname`.
  */
@@ -225,8 +204,7 @@ enum LuaOpMode : unsigned char
   kLuaIAsBx = 2
 };
 
-// luaP_opmodes[op] for LuaPlus 1081 — byte-verified from ForgedAlliance.exe
-// .rdata at VA 0x00D466F4. Do NOT edit; matches the shipped binary exactly.
+// luaP_opmodes[op] for LuaPlus 1081.
 constexpr unsigned char kLuaOpModes[39] = {
   0x24, 0x61, 0x20, 0x24, 0x20, 0x61, 0x34, 0x41, 0x00, 0x18, 0x20, 0x34, 0x38,
   0x38, 0x38, 0x38, 0x38, 0x38, 0x38, 0x38, 0x38, 0x24, 0x24, 0x34, 0x02, 0x98,
@@ -234,21 +212,8 @@ constexpr unsigned char kLuaOpModes[39] = {
 };
 
 /**
- * Address: 0x00912680 (FUN_00912680, lua_getlocal)
- *
- * IDA signature:
- * const char *__cdecl lua_getlocal(lua_State *L, const lua_Debug *ar, int n);
- *
- * What it does:
- * Names local `n` of the frame `ar` refers to and, when it exists, pushes
- * its current value. Returns null for C frames and out-of-range indices.
- *
- * The frame is `L->base_ci[ar->i_ci]`; 0x0091268C computes the index as
- * `i_ci * 5` scaled by eight, which is the 0x28-byte CallInfo stride.
- * `ci->state >= 3` is the C-frame test (0x00912698) and returns null
- * immediately - a C frame has no Proto to name locals from. Otherwise the
- * closure comes from `ci->base[-1]`, read as `[base - 4]` because the value
- * word sits at +4 of an eight-byte TObject.
+ * Names local `n` of the frame `ar` refers to and, when it exists, pushes its current value. Returns null for C frames
+ * and out-of-range indices. The frame is `L->base_ci[ar->i_ci]`, which is the CallInfo stride.
  */
 extern "C" const char* lua_getlocal(
   lua_State* const state,
@@ -279,22 +244,8 @@ extern "C" const char* lua_getlocal(
 }
 
 /**
- * Address: 0x009126F0 (FUN_009126F0, lua_setlocal)
- *
- * IDA signature:
- * const char *__cdecl lua_setlocal(lua_State *L, const lua_Debug *ar, int n);
- *
- * What it does:
- * Pops the stack top into local `n` of the frame `ar` refers to and returns
- * its name; returns null without storing when the local does not exist or is
- * compiler-internal.
- *
- * Two details this fork gets right that a naive port would not. The pop at
- * 0x0091271E happens **unconditionally**, before the name is even known, so
- * the value is consumed whether or not the store lands - unlike
- * `lua_setupvalue`, which pops only on success. And a name beginning with
- * '(' (0x28, tested at 0x00912755) marks a compiler-internal local, which is
- * reported as absent.
+ * Pops the stack top into local `n` of the frame `ar` refers to and returns its name; returns null without storing when
+ * the local does not exist or is compiler-internal. Two details this fork gets right that a naive port would not.
  */
 extern "C" const char* lua_setlocal(
   lua_State* const state,
@@ -327,21 +278,8 @@ extern "C" const char* lua_setlocal(
 }
 
 /**
- * Address: 0x00912940 (FUN_00912940, luaG_symbexec)
- *
- * IDA signature:
- * Instruction __usercall luaG_symbexec@<eax>(const Proto *pt, int lastpc, int reg);
- *
- * What it does:
- * Symbolically executes proto bytecode from pc 0 up to `lastpc`, validating
- * every instruction's operands against the register window, constant table,
- * upvalue count and nested-proto lanes, and returns the last instruction that
- * assigned register `reg` (or 0 when `reg` is never written or the bytecode is
- * malformed). File-local in the original ldebug.c; used by `getobjname` (name
- * resolution) and `luaG_checkcode` (load-time verification).
- *
- * The exact early-return lattice and forward-jump tracking are preserved 1:1
- * from the binary; a fully structured rewrite would obscure that lattice.
+ * Symbolically executes proto bytecode from pc 0 up to `lastpc`, validating every instruction's operands against the
+ * register window, constant table, upvalue count and nested-proto lanes.
  */
 Instruction luaG_symbexec(
   const Proto* const pt,
@@ -537,19 +475,8 @@ Instruction luaG_symbexec(
 }
 
 /**
- * Address: 0x00912D10 (FUN_00912D10, luaG_checkcode)
- *
- * IDA signature:
- * int __cdecl luaG_checkcode(const Proto *pt);
- *
- * What it does:
- * Validates a prototype's whole bytecode by symbolically executing it to the
- * last instruction with no register of interest. Non-zero means the code
- * verified.
- *
- * `pt->sizecode` is read from +0x2C and `NO_REG` is the literal 0xFF pushed
- * at 0x00912D17 - the widest value a register operand can hold, so no real
- * register ever matches it.
+ * Validates a prototype's whole bytecode by symbolically executing it to the last instruction with no register of
+ * interest. Non-zero means the code verified.
  */
 extern "C" int luaG_checkcode(
   const Proto* const prototype
@@ -559,18 +486,8 @@ extern "C" int luaG_checkcode(
 }
 
 /**
- * Address: 0x00912D50 (FUN_00912D50, getobjname)
- *
- * IDA signature:
- * const char* __usercall getobjname@<eax>(Instruction stackpos@<eax>, CallInfo *ci, const char **name);
- *
- * What it does:
- * Resolves a human-readable name (and its kind: "local"/"upval"/"global"/
- * "field"/"method") for the value in register `stackPos`, to enrich runtime
- * error messages. First tries an active local name via `luaF_getlocalname`
- * (skipping compiler-internal "(...)" names); otherwise symbolically executes
- * the proto bytecode (`luaG_symbexec`) up to the current pc to find the
- * producing opcode, following OP_MOVE chains to their source register.
+ * Resolves a human-readable name (and its kind: "local"/"upval"/"global"/ "field"/"method") for the value in register
+ * `stackPos`, to enrich runtime error messages.
  */
 extern "C" const char* getobjname(
   int stackPos,
@@ -630,9 +547,6 @@ extern "C" const char* getobjname(
 }
 
 /**
- * Address: 0x00912F30 (FUN_00912F30, addinfo)
- *
- * What it does:
  * Prefixes one Lua error message with `chunk(line): ` when the active call
  * frame is a Lua function and returns the formatted string lane.
  */
@@ -655,9 +569,6 @@ const char* addinfo(
 }
 
 /**
- * Address: 0x009133A0 (FUN_009133A0, luaG_typeerror)
- *
- * What it does:
  * Resolves Lua operand provenance/name when possible and raises a typed
  * operation error matching Lua's runtime wording.
  */
@@ -689,9 +600,6 @@ const char* addinfo(
 }
 
 /**
- * Address: 0x00913420 (FUN_00913420, luaV_concat type-error helper)
- *
- * What it does:
  * Selects the non-string operand lane from two concat candidates and raises
  * `luaG_typeerror(..., "concatenate")`.
  */
@@ -711,9 +619,6 @@ const char* addinfo(
 }
 
 /**
- * Address: 0x00913440 (FUN_00913440, luaG_aritherror)
- *
- * What it does:
  * Selects the non-numeric arithmetic operand (when present) and raises
  * `luaG_typeerror(..., "perform arithmetic on")`.
  */
@@ -733,9 +638,6 @@ const char* addinfo(
 }
 
 /**
- * Address: 0x00914240 (FUN_00914240, luaD_growCI)
- *
- * What it does:
  * Doubles call-info capacity and raises runtime overflow errors for
  * recursive error handling and post-growth stack-limit overrun.
  */
@@ -755,12 +657,8 @@ void luaD_growCI(
 }
 
 /**
- * Address: 0x00914080 (FUN_00914080)
- *
- * What it does:
- * Refreshes `stack_last` from the current stack allocation and clamps an
- * oversized call-info arena back to `kLuaMaxCallInfoFrames` when active
- * frames fit below that threshold.
+ * Refreshes `stack_last` from the current stack allocation and clamps an oversized call-info arena back to
+ * `kLuaMaxCallInfoFrames` when active frames fit below that threshold.
  */
 extern "C" TObject* luaD_refreshstacklimit(
   lua_State* const state
@@ -780,9 +678,6 @@ extern "C" TObject* luaD_refreshstacklimit(
 }
 
 /**
- * Address: 0x00913850 (FUN_00913850, correctstack)
- *
- * What it does:
  * Rebases stack-relative `top/base/callinfo/open-upvalue` pointers after one
  * Lua stack reallocation from `oldStackBase` to `state->stack`.
  */
@@ -808,9 +703,6 @@ extern "C" void correctstack(
 }
 
 /**
- * Address: 0x00913990 (FUN_00913990, luaD_growstack)
- *
- * What it does:
  * Reallocates Lua stack storage, grows by either `2x` or `n + EXTRA_STACK`,
  * then rewrites stack-relative pointers through `correctstack`.
  */
@@ -834,9 +726,6 @@ extern "C" void luaD_growstack(
 }
 
 /**
- * Address: 0x009292F0 (FUN_009292F0, callTM)
- *
- * What it does:
  * Pushes one metamethod + three operands, performs a no-result Lua call,
  * and preserves stack-growth behavior.
  */
@@ -863,9 +752,6 @@ void callTM(
 }
 
 /**
- * Address: 0x009295A0 (FUN_009295A0, get_compTM)
- *
- * What it does:
  * Resolves one comparison metamethod from both metatables and returns it
  * only when both sides expose the same metamethod function.
  */
@@ -903,9 +789,6 @@ const TObject* get_compTM(
 }
 
 /**
- * Address: 0x00929280 (FUN_00929280, callTMres)
- *
- * What it does:
  * Pushes one metamethod function + two operands, executes one Lua call with
  * a single expected result, then pops that result slot from the Lua stack.
  */
@@ -932,9 +815,6 @@ int callTMres(
 }
 
 /**
- * Address: 0x00929530 (FUN_00929530)
- *
- * What it does:
  * Resolves one binary-operation metamethod across both operands, executes it
  * when callable, and writes the result back to caller-selected stack slot.
  */
@@ -962,9 +842,6 @@ int call_binTM(
 }
 
 /**
- * Address: 0x00929B90 (FUN_00929B90)
- *
- * What it does:
  * Attempts one binary-arithmetic metamethod dispatch, then raises one
  * arithmetic type error when no metamethod resolves.
  */
@@ -984,9 +861,6 @@ int CallBinTmOrRaiseArithmeticTypeError(
 }
 
 /**
- * Address: 0x00929610 (FUN_00929610, call_orderTM)
- *
- * What it does:
  * Resolves order metamethod on both operands, executes one shared metamethod
  * call when both sides match, and returns Lua-truthiness of result.
  */
@@ -1013,9 +887,6 @@ int call_orderTM(
 }
 
 /**
- * Address: 0x00913AD0 (FUN_00913AD0, adjust_varargs)
- *
- * What it does:
  * Pads missing fixed args with nil, collects extra args into one vararg
  * table (`1..n` plus string key `"n"`), and pushes that table.
  */
@@ -1097,9 +968,6 @@ void Ensure(
 }
 
 /**
- * Address: 0x00924020 (FUN_00924020, defaultFatalErrorFunc)
- *
- * What it does:
  * Handles unrecoverable Lua VM fatal-error fallback by terminating the
  * process with exit code `1`.
  */
@@ -1109,18 +977,18 @@ void Ensure(
 }
 
 template <class TObjectType>
-[[nodiscard]] gpg::RType* CachedType(
-  gpg::RType*& slot
+[[nodiscard]] scfa::RType* CachedType(
+  scfa::RType*& slot
 )
 {
   if (slot == nullptr) {
-    slot = gpg::LookupRType(typeid(TObjectType));
+    slot = scfa::LookupRType(typeid(TObjectType));
   }
   return slot;
 }
 
-gpg::RType* gLuaTObjectType = nullptr;
-gpg::RType* gWrapFileType = nullptr;
+scfa::RType* gLuaTObjectType = nullptr;
+scfa::RType* gWrapFileType = nullptr;
 
 struct WrapFile
 {
@@ -1128,17 +996,15 @@ struct WrapFile
   std::uint8_t closeEnabled;
   std::uint8_t reserved[3];
 };
-SCFA_LAYOUT_ASSERT(sizeof(WrapFile) == 0x8, "WrapFile size must be 0x8");
-SCFA_LAYOUT_ASSERT(offsetof(WrapFile, stream) == 0x0, "WrapFile::stream offset must be 0x0");
-SCFA_LAYOUT_ASSERT(offsetof(WrapFile, closeEnabled) == 0x4, "WrapFile::closeEnabled offset must be 0x4");
+#if SCFA_ARCH_X86
+// Lua memory accounting charges this payload at this size on every build (LuaMemAccounting.cpp).
+static_assert(sizeof(WrapFile) == 0x8);
+#endif
 
-class WrapFileTypeInfo final : public gpg::RType
+class WrapFileTypeInfo final : public scfa::RType
 {
 public:
   /**
-   * Address: 0x00917F80 (FUN_00917F80, WrapFileTypeInfo::WrapFileTypeInfo)
-   *
-   * What it does:
    * Constructs the WrapFile runtime type descriptor and preregisters it
    * with reflection registry using `typeid(WrapFile)`.
    */
@@ -1147,22 +1013,16 @@ public:
   [[nodiscard]] const char* GetName() const override;
 
   /**
-   * Address: 0x00917FE0 (FUN_00917FE0, WrapFileTypeInfo::Init)
-   *
-   * What it does:
    * Initializes WrapFile reflection size/callback lanes and finalizes the
    * descriptor.
    */
   void Init() override;
 };
 
-class TObjectTypeInfo final : public gpg::RType
+class TObjectTypeInfo final : public scfa::RType
 {
 public:
   /**
-   * Address: 0x00921EF0 (FUN_00921EF0, TObjectTypeInfo::TObjectTypeInfo)
-   *
-   * What it does:
    * Constructs the TObject runtime type descriptor and preregisters it with
    * reflection registry using `typeid(LuaPlus::TObject)`.
    */
@@ -1171,9 +1031,6 @@ public:
   [[nodiscard]] const char* GetName() const override;
 
   /**
-   * Address: 0x00921F50 (FUN_00921F50, TObjectTypeInfo::Init)
-   *
-   * What it does:
    * Initializes TObject reflection size lane and finalizes the descriptor.
    */
   void Init() override;
@@ -1205,14 +1062,11 @@ static_assert(
 );
 
 /**
- * Address: 0x0090CBB0 (FUN_0090CBB0, func_GetRRefFromUserdata)
- *
- * What it does:
  * Reads one userdata stack lane, then materializes `{payload, rtype}` into
- * a reflected `gpg::RRef`; non-userdata/out-of-range lanes return null ref.
+ * a reflected `scfa::RRef`; non-userdata/out-of-range lanes return null ref.
  */
 void GetRRefFromUserdata(
-  gpg::RRef* const out,
+  scfa::RRef* const out,
   lua_State* const state,
   const int index
 )
@@ -1221,14 +1075,11 @@ void GetRRefFromUserdata(
     return;
   }
 
-  // The binary reads the slot itself rather than going through
-  // lua_touserdata - `dest->mType = p->u.rtype` at +0x0C and
-  // `dest->mObj = &p->th.l_G` at +0x10, which is the payload. Routing it
-  // through lua_touserdata was worse than a detour: that function is not
-  // defined anywhere in this tree, so it resolved to the prebuilt
-  // LuaPlus copy, whose tag test is stock's LUA_TUSERDATA of 7 while this
-  // fork numbers full userdata 8. It answered null for every reflected
-  // object, and `handle:lines()` threw BadRefCast on the first call.
+  // Routing it through lua_touserdata was worse than a detour: that function is
+  // not defined anywhere in this tree, so it resolved to the prebuilt LuaPlus
+  // copy, whose tag test is stock's LUA_TUSERDATA of 7 while this fork numbers
+  // full userdata 8. It answered null for every reflected object, and
+  // `handle:lines()` threw BadRefCast on the first call.
   const TObject* const object = luaA_indexAcceptable(state, index);
   if (object == nullptr || object->tt != kLuaRefUserdataTypeTag) {
     out->mObj = nullptr;
@@ -1249,15 +1100,11 @@ bool IsWrapFileTypeName(
 }
 
 /**
- * Address: 0x00917060 (FUN_00917060, gpg::RRef::TryUpcast_WrapFile)
- *
- * What it does:
- * Validates reflected userdata carries one WrapFile-compatible type lane,
- * then returns the wrapped file payload pointer; throws `BadRefCast` on
- * mismatch to match runtime cast-failure behavior.
+ * Validates reflected userdata carries one WrapFile-compatible type lane, then returns the wrapped file payload
+ * pointer; throws `BadRefCast` on mismatch to match runtime cast-failure behavior.
  */
 WrapFile* TryUpcastWrapFile(
-  gpg::RRef* const reference
+  scfa::RRef* const reference
 )
 {
   const char* sourceTypeName = "null";
@@ -1267,25 +1114,21 @@ WrapFile* TryUpcastWrapFile(
   }
 
   if (reference == nullptr || reference->mObj == nullptr || !IsWrapFileTypeName(sourceTypeName)) {
-    throw gpg::BadRefCast(nullptr, sourceTypeName, "WrapFile");
+    throw scfa::BadRefCast(nullptr, sourceTypeName, "WrapFile");
   }
 
   return static_cast<WrapFile*>(reference->mObj);
 }
 
 /**
- * Address: 0x00917240 (FUN_00917240, aux_close)
- *
- * What it does:
- * Closes one wrapped FILE lane only when close-enabled; prefers `_pclose`
- * and falls back through `fclose` error path exactly as original control
- * flow, then nulls the stored stream pointer.
+ * Closes one wrapped FILE lane only when close-enabled; prefers `_pclose` and falls back through `fclose` error path
+ * exactly as original control flow, then nulls the stored stream pointer.
  */
 int AuxClose(
   lua_State* const state
 )
 {
-  gpg::RRef reference{};
+  scfa::RRef reference{};
   GetRRefFromUserdata(&reference, state, 1);
   WrapFile* const wrapFile = TryUpcastWrapFile(&reference);
 
@@ -1303,12 +1146,8 @@ int AuxClose(
 }
 
 /**
- * Address: 0x009172B0 (FUN_009172B0, lua::io_close)
- *
- * What it does:
- * Resolves default `_output` file handle from io upvalue when arg-1 is
- * missing, attempts wrapped close, and pushes Lua `(true)` or
- * `(nil, strerror(errno), errno-number)` result lanes.
+ * Resolves default `_output` file handle from io upvalue when arg-1 is missing, attempts wrapped close, and pushes Lua
+ * `(true)` or `(nil, strerror(errno), errno-number)` result lanes.
  */
 int LuaIoClose(
   lua_State* const state

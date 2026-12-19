@@ -3,11 +3,9 @@
 // net_FastRetransmit (issue #237): how long a lost DATA packet keeps the
 // receiver waiting, with the switch off and on.
 //
-// Two real CNetUDPConnectors in this process, joined by peer transports
-// (NetPeerTransport.h) that drop the first send of one DATA packet and pass
-// everything else, the resend of that packet included. One side sends a stream
-// of messages; the other records when each arrives. The longest wait is the
-// lost packet's recovery: every message behind it waits for it, in order.
+// Two real CNetUDPConnectors in this process, joined by peer transports (NetPeerTransport.h)
+// that drop the first send of one DATA packet and pass everything else, the resend of that
+// packet included. One side sends a stream of messages; the other records when each arrives.
 //
 //   1. A fast sender (a message every 5 ms): with the switch on, the peer's
 //      early mask shows 3 later packets soon after the loss, so the packet goes
@@ -208,10 +206,7 @@ namespace
     std::int64_t pingSamples = 0; // ping samples both sides took during the run
   };
 
-  // A sends `count` messages to B, one every `intervalMs`; the first new
-  // packet after message kArmAt is lost once. Returns the longest time a
-  // message written from kArmAt on waited from its send to its arrival (the
-  // earlier ones include the connection handshake).
+  // A sends `count` messages to B, one every `intervalMs`; the first new packet after message kArmAt is lost once.
   Result RunRetransmit(
     const int intervalMs,
     const int count,
@@ -432,9 +427,7 @@ namespace
   };
 
   // Both sides connect to each other, as the game's peers do. b's datagrams are lost at first, so a keeps sending
-  // CONNECTs while b answers the first; one of them is kept back, b's ANSWER is let through, a comes up and its first
-  // message brings b up, and only then does the kept CONNECT arrive: the late copy that jitter delivers after the DATA
-  // the peer sent a few ms after it (issue #529, a 16 % loss lab game that never started).
+  // CONNECTs while b answers the first; one of them is kept back, b's ANSWER is let through.
   LateConnectResult RunLateConnect(
     const bool guard
   )

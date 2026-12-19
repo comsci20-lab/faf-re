@@ -15,7 +15,7 @@
 #include "remote/ViewLanes.h"
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode: see ReplayPoseDump.h.
+// Added in our engine implementation, server mode: see ReplayPoseDump.h.
 
 namespace scfa::headless
 {
@@ -47,8 +47,8 @@ namespace scfa::headless
     }
 
     [[nodiscard]] double Distance(
-      const Wm3::Vec3f& a,
-      const Wm3::Vec3f& b
+      const moho::math::Vector3f& a,
+      const moho::math::Vector3f& b
     ) noexcept
     {
       const float pa[3] = {a.x, a.y, a.z};

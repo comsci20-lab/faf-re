@@ -3,12 +3,8 @@
 // Part of Unit.cpp, included there: collision and bomb drops.
 
 /**
- * Address: 0x006AB520 (FUN_006AB520, Moho::Unit::UpdateCollision)
- *
- * What it does:
- * Pushes the current transform into the collision primitive. Uses a widened
- * temporary box for skirt bucket membership and preserves the primitive
- * shape when refreshing the cached collision bounds.
+ * Pushes the current transform into the collision primitive. Uses a widened temporary box for skirt bucket membership
+ * and preserves the primitive shape when refreshing the cached collision bounds.
  */
 void Unit::UpdateCollision()
 {
@@ -18,7 +14,7 @@ void Unit::UpdateCollision()
 
   CollisionExtents->SetTransform(mVarDat.mCurTransform);
   if (CollisionExtents->GetBox() != nullptr) {
-    Wm3::Box3f expandedBox(*CollisionExtents->GetBox());
+    moho::math::Box3f expandedBox(*CollisionExtents->GetBox());
     const RUnitBlueprint* const blueprint = GetBlueprint();
     if (blueprint != nullptr) {
       const float skirtExtentX = std::fabs(blueprint->Physics.SkirtOffsetX) + blueprint->Physics.SkirtSizeX;
@@ -36,9 +32,6 @@ void Unit::UpdateCollision()
 }
 
 /**
- * Address: 0x006ABC30 (FUN_006ABC30, Moho::Unit::UpdateVisibility)
- *
- * What it does:
  * Recomputes base entity visibility lanes, then keeps unit visibility enabled
  * only for the focused army or when no army is focused.
  */
@@ -50,9 +43,6 @@ void Unit::UpdateVisibility()
 }
 
 /**
- * Address: 0x006AB410 (FUN_006AB410, ?AttachTo@Unit@Moho@@UAE_NABUSEntAttachInfo@2@@Z)
- *
- * What it does:
  * Attaches through `Entity::AttachTo`, then (for mobile units) notifies unit
  * motion and sets attached-state bit; resets cached transport load factor.
  */
@@ -66,7 +56,9 @@ bool Unit::AttachTo(
 
   if (IsMobile()) {
     UnitMotion->NotifyAttached(attachInfo);
-    mUnitVarDat.mUnitStates |= (1ull << static_cast<std::uint32_t>(UNITSTATE_Attached));
+    SIM_SharedWrite(
+      mUnitVarDat.mUnitStates, mUnitVarDat.mUnitStates | (1ull << static_cast<std::uint32_t>(UNITSTATE_Attached))
+    );
   }
 
   TransportLoadFactor = -1.0f;
@@ -74,12 +66,8 @@ bool Unit::AttachTo(
 }
 
 /**
- * Address: 0x006AB480 (FUN_006AB480, ?DetachFrom@Unit@Moho@@UAE_NPAVEntity@2@_N@Z)
- *
- * What it does:
- * Detaches through `Entity::DetachFrom`, then (for mobile units) notifies unit
- * motion and clears attached-state bit; resets cached transport load factor
- * and unlinks the transport weak-pointer chain.
+ * Detaches through `Entity::DetachFrom`, then (for mobile units) notifies unit motion and clears attached-state bit;
+ * resets cached transport load factor and unlinks the transport weak-pointer chain.
  */
 bool Unit::DetachFrom(
   Entity* const parent,
@@ -92,7 +80,9 @@ bool Unit::DetachFrom(
 
   if (IsMobile()) {
     UnitMotion->NotifyDetached(parent, skipBallistic);
-    mUnitVarDat.mUnitStates &= ~(1ull << static_cast<std::uint32_t>(UNITSTATE_Attached));
+    SIM_SharedWrite(
+      mUnitVarDat.mUnitStates, mUnitVarDat.mUnitStates & ~(1ull << static_cast<std::uint32_t>(UNITSTATE_Attached))
+    );
   }
 
   TransportLoadFactor = -1.0f;
@@ -101,22 +91,11 @@ bool Unit::DetachFrom(
 }
 
 /**
- * Address: 0x0062CD40 (FUN_0062CD40, Moho::Unit::PredictAheadBomb)
- *
- * What it does:
  * Predicts near-future XZ stop position by repeatedly rotating velocity with
  * impulse-derived roll and integrating over `precision * 10` ticks.
- *
- * Ground truth (`FUN_0062CD40.c`) builds `rollRotation` via
- * `Moho::EulerRollToQuat(&v15, &v17.x, a2a.y * 0.1)`, not
- * `Wm3::Quaternionf::MakeFromAxisAngle` (numerically identical for this
- * axis+angle, but not the function the binary actually calls), and rotates
- * via `Moho::MultQuadVec(&a2a, &v14, &v17)` each iteration, not the generic
- * `Wm3::MultiplyQuaternionVector` -- same quaternion-convention
- * mismatch as the other `MultQuadVec` consumers in this bug class.
  */
-Wm3::Vec3f* Unit::PredictAheadBomb(
-  Wm3::Vec3f* const out,
+moho::math::Vector3f* Unit::PredictAheadBomb(
+  moho::math::Vector3f* const out,
   const float precision
 ) const
 {
@@ -124,7 +103,7 @@ Wm3::Vec3f* Unit::PredictAheadBomb(
     return nullptr;
   }
 
-  Wm3::Vec3f predicted = GetPosition();
+  moho::math::Vector3f predicted = GetPosition();
   if (UnitMotion == nullptr) {
     *out = predicted;
     return out;
@@ -136,19 +115,19 @@ Wm3::Vec3f* Unit::PredictAheadBomb(
     return out;
   }
 
-  Wm3::Vec3f impulse = Wm3::Vec3f::Zero();
+  moho::math::Vector3f impulse = moho::math::Vector3f::Zero();
   physBody->GetImpulse(&impulse);
 
-  // 0x0062CDDE: a virtual call through the entity vtable (+0x3C), so a unit
-  // off the air layer predicts from its motion velocity (Unit::GetVelocity).
-  Wm3::Vec3f velocity = GetVelocity();
-  const Wm3::Vec3f upAxis(0.0f, 1.0f, 0.0f);
-  Wm3::Quaternionf rollRotation{};
+  // A virtual call through the entity vtable, so a unit off the air
+  // layer predicts from its motion velocity (Unit::GetVelocity).
+  moho::math::Vector3f velocity = GetVelocity();
+  const moho::math::Vector3f upAxis(0.0f, 1.0f, 0.0f);
+  moho::math::Quaternionf rollRotation{};
   (void)EulerRollToQuat(&upAxis, &rollRotation, impulse.y * 0.1f);
 
   float stepsRemaining = precision * 10.0f;
   while (stepsRemaining > 0.0f) {
-    Wm3::Vec3f rotatedVelocity = Wm3::Vec3f::Zero();
+    moho::math::Vector3f rotatedVelocity = moho::math::Vector3f::Zero();
     MultQuadVec(&rotatedVelocity, &velocity, &rollRotation);
     velocity = rotatedVelocity;
 
@@ -169,19 +148,15 @@ Wm3::Vec3f* Unit::PredictAheadBomb(
 }
 
 /**
- * Address: 0x006D3A40 (FUN_006D3A40, Moho::Unit::CalcBombDrop)
- *
- * What it does:
  * Scales current world velocity by ten ticks and resolves one ballistic
  * drop-point lane against `targetPosition` using sim gravity.
  */
-Wm3::Vec3f* Unit::CalcBombDrop(
-  Wm3::Vec3f* const out,
-  const Wm3::Vec3f& targetPosition
+moho::math::Vector3f* Unit::CalcBombDrop(
+  moho::math::Vector3f* const out,
+  const moho::math::Vector3f& targetPosition
 ) const
 {
-  // 0x006D3A67: virtual, like PredictAheadBomb.
-  Wm3::Vec3f velocity = GetVelocity();
+  moho::math::Vector3f velocity = GetVelocity();
   velocity.x *= 10.0f;
   velocity.y *= 10.0f;
   velocity.z *= 10.0f;
@@ -190,9 +165,6 @@ Wm3::Vec3f* Unit::CalcBombDrop(
 }
 
 /**
- * Address: 0x006A7B90 (FUN_006A7B90, ?InitializeArmor@Unit@Moho@@AAEXXZ)
- *
- * What it does:
  * Loads armor-definition rows for the blueprint armor type and seeds
  * `ArmorMultipliers` map entries from parsed `<damageType multiplier>` pairs.
  */
@@ -207,7 +179,7 @@ void Unit::InitializeArmor()
   for (const fa::string& armorDefinition : armorDefinitions) {
     const char* definitionCursor = armorDefinition.c_str();
     fa::string damageTypeName{};
-    if (!gpg::STR_GetToken(definitionCursor, " ", damageTypeName)) {
+    if (!scfa::STR_GetToken(definitionCursor, " ", damageTypeName)) {
       continue;
     }
 
@@ -217,10 +189,6 @@ void Unit::InitializeArmor()
 }
 
 /**
- * Address: 0x006A9D60 (FUN_006A9D60,
- * ?ProcessArmorOnDamage@Unit@Moho@@QBEMMV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z)
- *
- * What it does:
  * Applies one armor multiplier lane to incoming damage when the incoming
  * damage-type token exists in `ArmorMultipliers`.
  */
@@ -238,9 +206,6 @@ float Unit::ProcessArmorOnDamage(
 }
 
 /**
- * Address: 0x006A9E10 (FUN_006A9E10, Moho::Unit::GetArmorMult)
- *
- * What it does:
  * Returns this unit's armor multiplier for one damage type. A damage type the
  * blueprint never listed returns 1.0, so it passes through unmodified.
  */
@@ -256,16 +221,7 @@ float Unit::GetArmorMult(
 }
 
 /**
- * Address: 0x006A9F40 (FUN_006A9F40, Moho::Unit::Materialize)
- * Slot: 29 of ??_7Unit@Moho@@6BEntity@Moho@@@ (0x00E2A5EC)
- *
- * What it does:
- * Advances construction by `delta` and scales health to match. See the header
- * for the completion side effects.
- *
- * Returns the change actually applied to the build fraction: 0x006AA03E..
- * 0x006AA042 stores (new fraction - old fraction) into the frame slot the
- * epilogue at 0x006AA2F2 loads, on every path past the zero-delta exit.
+ * Advances construction by `delta` and scales health to match. See the header for the completion side effects.
  * CUnitReclaimTask credits reclaimed resources in proportion to it.
  */
 float Unit::Materialize(
@@ -311,7 +267,7 @@ float Unit::Materialize(
     return appliedFraction;
   }
 
-  VarDat().mUnitStates &= ~(1ull << UNITSTATE_BeingBuilt);
+  SIM_SharedWrite(VarDat().mUnitStates, VarDat().mUnitStates & ~(1ull << UNITSTATE_BeingBuilt));
   mVarDat.mIsBeingBuilt = 0u;
 
   const char* const layerName =

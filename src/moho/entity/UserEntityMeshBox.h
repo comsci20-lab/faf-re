@@ -4,7 +4,7 @@
 
 // The box a selection command uses for a user entity: its mesh's, or the invalid box.
 
-#include "Wm3Box3.h"
+#include "moho/math/Box3.h"
 #include "moho/collision/CColPrimitiveBox3f.h"
 #include "moho/entity/UserEntity.h"
 #include "moho/math/Vector3f.h"
@@ -12,7 +12,7 @@
 
 namespace moho
 {
-  [[nodiscard]] inline const Wm3::Box3f* SelectionEntityMeshBox(
+  [[nodiscard]] inline const moho::math::Box3f* SelectionEntityMeshBox(
     moho::UserEntity* const entity
   )
   {
@@ -21,6 +21,6 @@ namespace moho
       meshInstance->UpdateInterpolatedFields();
       return &meshInstance->box;
     }
-    return &moho::Invalid<Wm3::Box3f>();
+    return &moho::Invalid<moho::math::Box3f>();
   }
 } // namespace moho

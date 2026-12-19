@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/audio/HSound.h"
 #include "moho/audio/SAudioRequest.h"
 #include "moho/render/CDecalBuffer.h"
@@ -413,7 +413,7 @@ namespace scfa::server
         }
         mEffectRoutes->TakeBeat(mEffectBeat, mPlayerViews, watching, [this, &sim](const std::array<float, 3>& at) {
           std::uint32_t views = 0u;
-          const Wm3::Vec3f point(at[0], at[1], at[2]);
+          const moho::math::Vector3f point(at[0], at[1], at[2]);
           for (const auto& [army, uid] : mPlayers) {
             if (army < 32u && remote::ViewCanSeePoint(sim, static_cast<std::int32_t>(army), point, false)) {
               views |= std::uint32_t{1} << army;
@@ -462,7 +462,7 @@ namespace scfa::server
     }
 
     // Decals: the ones each player's army may see, by the sim's own per-army flags (`CDecalBuffer::CleanupTick`,
-    // 0x00779710, keeps them; a lockstep client gets those of its focus army).
+    // keeps them; a lockstep client gets those of its focus army).
     mLiveDecals.clear();
     if (moho::CDecalBuffer* const buffer = sim.mDecalBuffer; buffer != nullptr) {
       moho::CDecalHandleListNode* const head = &buffer->mHandleListHead;
@@ -599,7 +599,7 @@ namespace scfa::server
       if (view < router.ViewCount()) {
         router.RequestResync(view);
         if (const auto player = mPlayers.find(view); player != mPlayers.end()) {
-          gpg::Logf("views: uid %d is back; the UI's state goes to them again (army index %zu)", player->second, view);
+          scfa::Logf("views: uid %d is back; the UI's state goes to them again (army index %zu)", player->second, view);
         }
       }
     }
@@ -618,7 +618,7 @@ namespace scfa::server
       for (const auto& [view, player] : mPlayers) {
         if (player == uid && view < router.ViewCount()) {
           router.SendScoreHistory(view);
-          gpg::Logf("views: uid %d gets the game's score history (army index %zu)", uid, view);
+          scfa::Logf("views: uid %d gets the game's score history (army index %zu)", uid, view);
         }
       }
     }
@@ -655,7 +655,7 @@ namespace scfa::server
         if (WatchEverything(view)) {
           router.MoveView(view, -1); // its `Sync` as focus -1's, with `NoteFocusArmyChanged`
           if (const auto player = mPlayers.find(view); player != mPlayers.end()) {
-            gpg::Logf(
+            scfa::Logf(
               "views: the player of army index %zu (uid %d) has left every army; they watch everything from now on",
               view,
               player->second
@@ -680,7 +680,7 @@ namespace scfa::server
           if (granted && *granted >= 0) {
             mPauseShown = std::max(*granted - seen, 0);
           }
-          gpg::Logf(
+          scfa::Logf(
             "server views: beat %d paused by source %d: granted %d, seen %d, shown %d",
             static_cast<int>(sim.mCurBeat),
             static_cast<int>(pausedBy),

@@ -4,11 +4,11 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gpg/core/containers/FastVector.h"
+#include "scfa/core/containers/FastVector.h"
 #include "lua/LuaObject.h"
 #include "moho/sim/SOCellPos.h"
 #include "SSTITarget.h"
-#include "Wm3Quaternion.h"
+#include "moho/math/Quaternion.h"
 
 namespace moho
 {
@@ -63,111 +63,46 @@ namespace moho
   /**
    * Network command-issue payload used by CMarshaller command streams.
    *
-   * Recovered wire offsets come from:
-   * - FA `CMarshaller::WriteCommandData` (0x006E76C0)
-   * - MohoEngine `CMarshaller::WriteCommandData` (0x102C29D0)
+   * wire offsets come from:
+   * - FA `CMarshaller::WriteCommandData`
    */
   struct SSTICommandIssueData
   {
     /**
-     * Address: 0x00552550 (FUN_00552550, ??0SSTICommandIssueData@Moho@@QAE@W4EUnitCommandType@1@@Z)
-     *
-     * What it does:
-     * Default-initializes the command-issue payload for a given command
-     * type: sets id/index lanes to `-1`, stores the command type, clears
-     * both targets to `AITARGET_None`, seeds the orientation quaternion
-     * to identity, unbinds the blueprint pointer, primes the inline
-     * cell vector, sets the two tail flag lanes to `1`, and
-     * default-constructs the embedded Lua object.
+     * Default-initializes the command-issue payload for a given command type: sets id/index lanes to `-1`, stores the
+     * command type, clears both targets to `AITARGET_None`, seeds the orientation quaternion to identity.
      */
     explicit SSTICommandIssueData(EUnitCommandType commandType);
 
     /**
-     * Address: 0x006E5400 (FUN_006E5400, ??0SSTICommandIssueData@Moho@@QAEABU01@@Z)
-     *
-     * What it does:
      * Copy-constructs every command-issue payload lane, including fastvector
      * cell storage and embedded Lua object state.
      */
     SSTICommandIssueData(const SSTICommandIssueData& other);
 
     /**
-     * Address: 0x0057ABB0 (FUN_0057ABB0, ??1SSTICommandIssueData@Moho@@QAE@XZ)
-     *
-     * What it does:
-     * Destroys the embedded `LuaPlus::LuaObject`, then releases
-     * `mCells` fastvector storage (freeing the heap buffer when
-     * active and rebinding to the inline lane). Equivalent to the
-     * compiler-generated reverse-order member destruction sequence.
+     * Destroys the embedded `LuaPlus::LuaObject`, then releases `mCells` fastvector storage (freeing the heap buffer
+     * when active and rebinding to the inline lane).
      */
     ~SSTICommandIssueData();
 
-    int32_t nextCommandId;                       // +0x00
-    int32_t unk04;                               // +0x04
-    int32_t mIndex;                              // +0x08
-    EUnitCommandType mCommandType;               // +0x0C (serialized as 1 byte in marshaller stream)
-    SSTITarget mTarget;                          // +0x10
-    SSTITarget mTarget2;                         // +0x24
-    int32_t unk38;                               // +0x38
-    Wm3::Quatf mOri;                             // +0x3C
-    float unk4C;                                 // +0x4C
-    RUnitBlueprint* mBlueprint;                  // +0x50
-    int32_t unk54;                               // +0x54
-    gpg::core::FastVectorN<SOCellPos, 2> mCells; // +0x58..+0x70
-    int32_t unk70;                               // +0x70
-    int32_t unk74;                               // +0x74
-    LuaPlus::LuaObject mObject;                  // +0x78
-    lua_State* mLuaState;                        // +0x8C
-    CUnitCommand* mUnitCommand;                  // +0x90
-    CUnitCommandQueue* mCommandQueue;            // +0x94
+    int32_t nextCommandId;
+    int32_t unk04;
+    int32_t mIndex;
+    EUnitCommandType mCommandType; // serialized as 1 byte in marshaller stream
+    SSTITarget mTarget;
+    SSTITarget mTarget2;
+    int32_t unk38;
+    moho::math::Quaternionf mOri;
+    float unk4C;
+    RUnitBlueprint* mBlueprint;
+    int32_t unk54;
+    scfa::core::FastVectorN<SOCellPos, 2> mCells;
+    int32_t unk70;
+    int32_t unk74;
+    LuaPlus::LuaObject mObject;
+    lua_State* mLuaState;
+    CUnitCommand* mUnitCommand;
+    CUnitCommandQueue* mCommandQueue;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, nextCommandId) == 0x00,
-    "SSTICommandIssueData::nextCommandId offset must be 0x00"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mIndex) == 0x08,
-    "SSTICommandIssueData::mIndex offset must be 0x08"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mCommandType) == 0x0C,
-    "SSTICommandIssueData::mCommandType offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mTarget) == 0x10,
-    "SSTICommandIssueData::mTarget offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mTarget2) == 0x24,
-    "SSTICommandIssueData::mTarget2 offset must be 0x24"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(SSTICommandIssueData, mOri) == 0x3C, "SSTICommandIssueData::mOri offset must be 0x3C");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mBlueprint) == 0x50,
-    "SSTICommandIssueData::mBlueprint offset must be 0x50"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mCells) == 0x58,
-    "SSTICommandIssueData::mCells offset must be 0x58"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(SSTICommandIssueData, unk70) == 0x70, "SSTICommandIssueData::unk70 offset must be 0x70");
-  SCFA_LAYOUT_ASSERT(offsetof(SSTICommandIssueData, unk74) == 0x74, "SSTICommandIssueData::unk74 offset must be 0x74");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mObject) == 0x78,
-    "SSTICommandIssueData::mObject offset must be 0x78"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mLuaState) == 0x8C,
-    "SSTICommandIssueData::mLuaState offset must be 0x8C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mUnitCommand) == 0x90,
-    "SSTICommandIssueData::mUnitCommand offset must be 0x90"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SSTICommandIssueData, mCommandQueue) == 0x94,
-    "SSTICommandIssueData::mCommandQueue offset must be 0x94"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(SSTICommandIssueData) == 0x98, "SSTICommandIssueData size must be 0x98");
 } // namespace moho

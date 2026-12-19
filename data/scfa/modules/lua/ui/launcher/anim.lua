@@ -167,15 +167,25 @@ function PageIn(page, parent, from)
 end
 
 --- A dialog opening: its cover darkens in and its panel rises a little into place while it fades in.
-function DialogIn(cover, panel, root)
+--- `place(panel, rise)`, when given, puts the panel where it rests, `rise` pixels lower while it comes in; else it
+--- rests in the middle of `root`.
+function DialogIn(cover, panel, root, place)
     local Scale = LayoutHelpers.ScaleNumber
     Run(cover, 0.2, function(t)
         cover:SetAlpha(t, true)
         local rise = math.floor(Scale(16) * (1 - t))
-        panel.Top:Set(function() return root.Top() + math.floor((root.Height() - panel.Height()) / 2) + rise end)
+        if place then
+            place(panel, rise)
+        else
+            panel.Top:Set(function() return root.Top() + math.floor((root.Height() - panel.Height()) / 2) + rise end)
+        end
     end, function()
         cover:SetAlpha(1, true)
-        LayoutHelpers.AtCenterIn(panel, root)
+        if place then
+            place(panel, 0)
+        else
+            LayoutHelpers.AtCenterIn(panel, root)
+        end
     end)
 end
 

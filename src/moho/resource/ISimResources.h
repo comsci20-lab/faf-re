@@ -2,12 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include <type_traits>
 
 #include "IResources.h"
 
-namespace gpg
+namespace scfa
 {
   class RType;
 }
@@ -20,13 +20,10 @@ namespace moho
   class ISimResources : public IResources
   {
   public:
-    static gpg::RType* sType;
+    static scfa::RType* sType;
 
   protected:
     /**
-     * Address: 0x00546E70 (FUN_00546E70)
-     *
-     * What it does:
      * Initializes one `ISimResources` interface subobject vtable lane.
      */
     ISimResources();
@@ -38,7 +35,6 @@ namespace moho
 
   } // namespace detail
 
-  SCFA_LAYOUT_ASSERT(sizeof(ISimResources) == 0x4, "ISimResources size must be 0x4");
   static_assert(std::is_polymorphic<ISimResources>::value, "ISimResources must remain polymorphic");
   static_assert(std::is_abstract<ISimResources>::value, "ISimResources must remain abstract");
 } // namespace moho

@@ -12,49 +12,38 @@
 #include <stdexcept>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiNavigatorAir.h"
 #include "moho/ai/CAiNavigatorImpl.h"
 #include "moho/ai/CAiNavigatorLand.h"
 #include "moho/misc/Listener.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace moho
 {
-  class RBroadcasterRType_EAiNavigatorEvent final : public gpg::RType
+  class RBroadcasterRType_EAiNavigatorEvent final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x005A7790 (FUN_005A7790)
-     *
-     * What it does:
      * Deserializes listener pointer lanes and relinks them into the target
      * broadcaster ring.
      */
-    static void SerLoad(gpg::ReadArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void SerLoad(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
     /**
-     * Address: 0x005A7800 (FUN_005A7800)
-     *
-     * What it does:
      * Serializes broadcaster listener pointers as `UNOWNED` and appends a null
      * pointer sentinel.
      */
-    static void SerSave(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void SerSave(scfa::WriteArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x005A70A0 (FUN_005A70A0, ?Init@RBroadcasterRType_EAiNavigatorEvent@Moho@@UAEXXZ)
-     *
-     * What it does:
      * Sizes the reflected broadcaster lane and installs its serializer pair.
-     * The version stamp is part of the emission, not decoration - the archive
-     * reads it back to pick a load path.
      */
     void Init() override
     {
@@ -66,18 +55,14 @@ namespace moho
     }
   };
 
-  class RListenerRType_EAiNavigatorEvent final : public gpg::RType
+  class RListenerRType_EAiNavigatorEvent final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x005A7160 (?Init@RListenerRType_EAiNavigatorEvent@Moho@@UAEXXZ)
-     *
-     * What it does:
-     * Sizes the reflected listener lane. Unlike the broadcaster side this
-     * type carries no serializers and no version stamp - the emission sets
-     * size only.
+     * Sizes the reflected listener lane. Unlike the broadcaster side this type
+     * carries no serializers and no version stamp.
      */
     void Init() override
     {
@@ -104,141 +89,87 @@ namespace
     return &sInstance;
   }
 
-  [[nodiscard]] gpg::RType* ResolveEAiNavigatorEventType()
+  [[nodiscard]] scfa::RType* ResolveEAiNavigatorEventType()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::LookupRType(typeid(moho::EAiNavigatorEvent));
+      cached = scfa::LookupRType(typeid(moho::EAiNavigatorEvent));
       if (!cached) {
-        cached = gpg::REF_FindTypeNamed("EAiNavigatorEvent");
+        cached = scfa::REF_FindTypeNamed("EAiNavigatorEvent");
       }
     }
     return cached;
   }
 
-  struct NavigatorGlueTailWord
-  {
-    std::uint8_t pad00[0xA8];
-    std::uint32_t tailWord0;
-    std::uint32_t tailWord1;
-    std::uint32_t tailWord2;
-  };
-  SCFA_LAYOUT_ASSERT(offsetof(NavigatorGlueTailWord, tailWord0) == 0xA8, "tailWord0 offset must be 0xA8");
-  SCFA_LAYOUT_ASSERT(offsetof(NavigatorGlueTailWord, tailWord1) == 0xAC, "tailWord1 offset must be 0xAC");
-  SCFA_LAYOUT_ASSERT(offsetof(NavigatorGlueTailWord, tailWord2) == 0xB0, "tailWord2 offset must be 0xB0");
-
-  struct NavigatorGlueLateWord
-  {
-    std::uint8_t pad00[0x118];
-    std::uint32_t lateWord;
-  };
-  SCFA_LAYOUT_ASSERT(offsetof(NavigatorGlueLateWord, lateWord) == 0x118, "lateWord offset must be 0x118");
-
   /**
-   * Address: 0x005A8240 (FUN_005A8240)
-   *
-   * What it does:
    * Writes one `Listener<EAiNavigatorEvent>` pointer lane as `UNOWNED` to the
    * target archive.
    */
-  [[nodiscard]] gpg::WriteArchive* WriteUnownedListenerEAiNavigatorEvent(
+  [[nodiscard]] scfa::WriteArchive* WriteUnownedListenerEAiNavigatorEvent(
     moho::Listener<moho::EAiNavigatorEvent>* const listener,
-    gpg::WriteArchive* const archive,
-    const gpg::RRef* const ownerRef
+    scfa::WriteArchive* const archive,
+    const scfa::RRef* const ownerRef
   )
   {
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     archive->WritePointer<moho::Listener<moho::EAiNavigatorEvent>>(
-      listener, gpg::TrackedPointerState::Unowned, ownerRef ? *ownerRef : nullOwner
+      listener, scfa::TrackedPointerState::Unowned, ownerRef ? *ownerRef : nullOwner
     );
     return archive;
   }
 
   /**
-   * Address: 0x005A8370 (FUN_005A8370)
-   *
-   * What it does:
    * Constructs/registers the broadcaster reflection type for
    * `EAiNavigatorEvent`.
    */
-  [[nodiscard]] gpg::RType* RegisterBroadcasterEAiNavigatorEventType()
+  [[nodiscard]] scfa::RType* RegisterBroadcasterEAiNavigatorEventType()
   {
-    gpg::RType* const type = AcquireBroadcasterNavigatorType();
-    gpg::PreRegisterRType(typeid(moho::Broadcaster<moho::EAiNavigatorEvent>), type);
+    scfa::RType* const type = AcquireBroadcasterNavigatorType();
+    scfa::PreRegisterRType(typeid(moho::Broadcaster<moho::EAiNavigatorEvent>), type);
     return type;
   }
 
   /**
-   * Address: 0x005A83D0 (FUN_005A83D0)
-   *
-   * What it does:
    * Constructs/registers the listener reflection type for
    * `EAiNavigatorEvent`.
    */
-  [[nodiscard]] gpg::RType* RegisterListenerEAiNavigatorEventType()
+  [[nodiscard]] scfa::RType* RegisterListenerEAiNavigatorEventType()
   {
-    gpg::RType* const type = AcquireListenerNavigatorType();
-    gpg::PreRegisterRType(typeid(moho::Listener<moho::EAiNavigatorEvent>), type);
+    scfa::RType* const type = AcquireListenerNavigatorType();
+    scfa::PreRegisterRType(typeid(moho::Listener<moho::EAiNavigatorEvent>), type);
     return type;
   }
 
-  // Address: 0x005A8470 (FUN_005A8470, sub_5A8470) -- vtable-slot-2 scalar
-  // deleting destructor for `Moho::RBroadcasterRType<Moho::EAiNavigatorEvent>`
-  // (VTABLE_CONFIRMED: data xref from
-  // `??_7?$RBroadcasterRType@W4EAiNavigatorEvent@Moho@@@Moho@@6B@` +0x8, the
-  // dtor slot inherited from `gpg::RObject`'s vtable shape). The body frees
-  // `gpg::RType`'s own `bases_`/`fields_` vector storage (`_Myfirst` @ +0x2C
-  // / +0x3C) and resets the vftable lane to `gpg::RObject`'s -- byte-identical
-  // to `gpg::RType::~RType()`'s own teardown, because
-  // `RBroadcasterRType_EAiNavigatorEvent` adds no data members of its own, so
-  // the compiler emitted a fresh COMDAT clone of the base teardown for this
-  // class's vtable slot instead of sharing one out-of-line symbol. This is
-  // the same "RType teardown COMDAT clone" family already cataloged on
-  // `gpg::RType::~RType()` (Reflection.h/.cpp), which already cites the
-  // sibling `RListenerRType_EAiNavigatorEvent` clone (FUN_005A84D0) from this
-  // same file. Cited FUN_005A8470 there too instead of keeping a second,
-  // a deleted overlay-shaped raw-offset reach-in copy of
-  // the same logic around (RULE ONE / no-orphan-helper rule): no
-  // registration or dispatch site anywhere in `src/**` needs a dedicated
-  // named function here, since `RBroadcasterRType_EAiNavigatorEvent`'s
-  // implicit (compiler-generated) destructor already delegates to
-  // `gpg::RType::~RType()`, which already frees `bases_`/`fields_` in typed
-  // form.
+  // deleting destructor for `moho::RBroadcasterRType<moho::EAiNavigatorEvent>`
+  // (the dtor slot inherited from `scfa::RObject`'s vtable shape).
 
 } // namespace
 
 /**
- * Address: 0x005A7000 (FUN_005A7000, Moho::RBroadcasterRType_EAiNavigatorEvent::GetName)
- * Address: 0x00BF6FD0 (FUN_00BF6FD0, atexit destructor of GetName's cached name)
- *
- * What it does:
  * Builds the runtime type name `Broadcaster<EAiNavigatorEvent>` once from the
  * registered enum reflection type name and returns it.
  */
 const char* moho::RBroadcasterRType_EAiNavigatorEvent::GetName() const
 {
-  static const fa::string sName = gpg::STR_Printf("Broadcaster<%s>", ResolveEAiNavigatorEventType()->GetName());
+  static const fa::string sName = scfa::STR_Printf("Broadcaster<%s>", ResolveEAiNavigatorEventType()->GetName());
   return sName.c_str();
 }
 
 /**
- * Address: 0x005A7790 (FUN_005A7790)
- *
- * What it does:
  * Deserializes listener pointer lanes and relinks each listener node into the
  * destination broadcaster ring.
  */
 void moho::RBroadcasterRType_EAiNavigatorEvent::SerLoad(
-  gpg::ReadArchive* const archive,
+  scfa::ReadArchive* const archive,
   void* const objectPtr,
   const int,
-  gpg::RRef* const ownerRef
+  scfa::RRef* const ownerRef
 )
 {
   auto* const broadcaster = static_cast<moho::Broadcaster<moho::EAiNavigatorEvent>*>(objectPtr);
-  GPG_ASSERT(archive != nullptr);
-  GPG_ASSERT(broadcaster != nullptr);
+  SCFA_ASSERT(archive != nullptr);
+  SCFA_ASSERT(broadcaster != nullptr);
   if (!archive || !broadcaster) {
     return;
   }
@@ -252,22 +183,19 @@ void moho::RBroadcasterRType_EAiNavigatorEvent::SerLoad(
 }
 
 /**
- * Address: 0x005A7800 (FUN_005A7800)
- *
- * What it does:
  * Serializes listener pointers from one broadcaster ring as `UNOWNED` and
  * writes one null sentinel pointer terminator.
  */
 void moho::RBroadcasterRType_EAiNavigatorEvent::SerSave(
-  gpg::WriteArchive* const archive,
+  scfa::WriteArchive* const archive,
   void* const objectPtr,
   const int,
-  gpg::RRef* const ownerRef
+  scfa::RRef* const ownerRef
 )
 {
   auto* const broadcaster = static_cast<moho::Broadcaster<moho::EAiNavigatorEvent>*>(objectPtr);
-  GPG_ASSERT(archive != nullptr);
-  GPG_ASSERT(broadcaster != nullptr);
+  SCFA_ASSERT(archive != nullptr);
+  SCFA_ASSERT(broadcaster != nullptr);
   if (!archive || !broadcaster) {
     return;
   }
@@ -279,16 +207,12 @@ void moho::RBroadcasterRType_EAiNavigatorEvent::SerSave(
 }
 
 /**
- * Address: 0x005A70C0 (FUN_005A70C0, Moho::RListenerRType_EAiNavigatorEvent::GetName)
- * Address: 0x00BF6FA0 (FUN_00BF6FA0, atexit destructor of GetName's cached name)
- *
- * What it does:
  * Builds the runtime type name `Listener<EAiNavigatorEvent>` once from the
  * registered enum reflection type name and returns it.
  */
 const char* moho::RListenerRType_EAiNavigatorEvent::GetName() const
 {
-  static const fa::string sName = gpg::STR_Printf("Listener<%s>", ResolveEAiNavigatorEventType()->GetName());
+  static const fa::string sName = scfa::STR_Printf("Listener<%s>", ResolveEAiNavigatorEventType()->GetName());
   return sName.c_str();
 }
 
@@ -297,21 +221,15 @@ namespace
   constexpr std::uint32_t kMaxPathCellCount = 0x3FFFFFFFu;
 
   /**
-   * Address: 0x005B0650 (FUN_005B0650)
-   *
-   * What it does:
    * Throws the legacy MSVC vector length exception used when a nav-path cell
    * span would exceed the 32-bit allocator bound.
    */
   [[noreturn]] void ThrowPathCellVectorTooLong()
   {
-    throw std::length_error("vector<T> too long");
+    throw std::length_error("vector<T> overlong");
   }
 
   /**
-   * Address: 0x005B0A90 (FUN_005B0A90)
-   *
-   * What it does:
    * Allocates one contiguous SOCellPos span after validating the 32-bit byte
    * multiplication bound used by the original allocator lane.
    */
@@ -327,9 +245,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B0210 (FUN_005B0210)
-   *
-   * What it does:
    * Initializes one empty path span with exact capacity `count` and keeps the
    * start/finish pointers aligned to the allocated base.
    */
@@ -351,9 +266,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B09B0 (FUN_005B09B0)
-   *
-   * What it does:
    * Copies one `[sourceBegin, sourceEnd)` cell range into `destination` and
    * returns the advanced destination pointer.
    */
@@ -372,10 +284,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B0A70 (FUN_005B0A70)
-   * Address: 0x008D6EF0 (FUN_008D6EF0)
-   *
-   * What it does:
    * Performs one backward copy over overlapping ranges and returns the updated
    * destination start pointer.
    */
@@ -389,9 +297,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B0E00 (FUN_005B0E00)
-   *
-   * What it does:
    * Writes `count` copies of one SOCellPos value into destination storage and
    * returns the remaining write count (always zero when finished).
    */
@@ -413,9 +318,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B0EF0 (FUN_005B0EF0)
-   *
-   * What it does:
    * Stack-call bridge variant of forward range copy for SOCellPos spans.
    */
   [[nodiscard]] SOCellPos* CopyCellsForwardUncheckedStackBridge(
@@ -443,9 +345,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B03C0 (FUN_005B03C0)
-   *
-   * What it does:
    * Returns the legacy maximum nav-path cell count accepted by the vector-like
    * path storage lane.
    */
@@ -455,9 +354,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B0860 (FUN_005B0860)
-   *
-   * What it does:
    * Alias lane for the same legacy nav-path cell count limit.
    */
   [[nodiscard]] constexpr std::uint32_t GetPathCellLimitAlias() noexcept
@@ -466,9 +362,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B0870 (FUN_005B0870)
-   *
-   * What it does:
    * Computes the cell-span distance between two raw stored dword addresses.
    */
   [[nodiscard]] std::int32_t CountPathCellSpan(
@@ -484,9 +377,6 @@ namespace
   }
 
   /**
-   * Address: 0x005B03D0 (FUN_005B03D0)
-   *
-   * What it does:
    * Inserts `insertCount` copies of `value` at `insertPos` within one nav-path
    * span while preserving vector-style growth and overlap behavior.
    */
@@ -627,9 +517,6 @@ void SNavPath::EnsureCapacity(
 }
 
 /**
- * Address: 0x005AFCC0 (FUN_005AFCC0)
- *
- * What it does:
  * Assigns one source span into this path storage and clears content when the
  * source is empty.
  */
@@ -656,13 +543,6 @@ void SNavPath::AssignCopy(
 }
 
 /**
- * Address: 0x005B0B60 (FUN_005B0B60)
- * Address: 0x005B0900 (FUN_005B0900 -- a four-instruction forwarder into the
- * body above: it loads the four stack arguments, pushes the last one twice and
- * tail-calls 0x005B0B60 with `this` in ecx, `retn 10h`. No branches, no work
- * of its own.)
- *
- * What it does:
  * Prepends one cell range at path front, preserving existing ordering while
  * growing capacity when required.
  */
@@ -733,12 +613,9 @@ void SNavPath::AppendCell(
   ++finish;
 }
 
-gpg::RType* IAiNavigator::sType = nullptr;
+scfa::RType* IAiNavigator::sType = nullptr;
 
 /**
- * Address: 0x005A5790 (FUN_005A5790, ?AI_CreatePathingNavigator@Moho@@YAPAVIAiNavigator@1@PAVUnit@1@@Z)
- *
- * What it does:
  * Allocates one `CAiNavigatorLand` instance bound to `unit` and returns it as
  * the `IAiNavigator` interface pointer.
  */
@@ -751,9 +628,6 @@ IAiNavigator* moho::AI_CreatePathingNavigator(
 }
 
 /**
- * Address: 0x005A5800 (FUN_005A5800, ?AI_CreateAirNavigator@Moho@@YAPAVIAiNavigator@1@PAVUnit@1@@Z)
- *
- * What it does:
  * Allocates one `CAiNavigatorAir` instance bound to `unit` and returns it as
  * the `IAiNavigator` interface pointer.
  */
@@ -765,59 +639,45 @@ IAiNavigator* moho::AI_CreateAirNavigator(
   return navigator;
 }
 
-/**
- * Address: 0x005A2CF0 (FUN_005A2CF0, the body; the `Broadcaster` base's
- *   destructor unlinks the listener ring)
- * Address: 0x005A2D30 (FUN_005A2D30, scalar deleting thunk)
- */
 IAiNavigator::~IAiNavigator() = default;
 
 /**
- * Address: 0x005A7B60 (FUN_005A7B60, Moho::IAiNavigator::MemberDeserialize)
- *
- * What it does:
  * Loads IAiNavigator broadcaster listener payload through reflected
  * `Broadcaster<EAiNavigatorEvent>` metadata.
  */
 void IAiNavigator::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
+  const scfa::RRef ownerRef{};
   archive->Read(
-    gpg::RTypeOf<Broadcaster<EAiNavigatorEvent>>(), static_cast<Broadcaster<EAiNavigatorEvent>*>(this), ownerRef
+    scfa::RTypeOf<Broadcaster<EAiNavigatorEvent>>(), static_cast<Broadcaster<EAiNavigatorEvent>*>(this), ownerRef
   );
 }
 
 /**
- * Address: 0x005A7BB0 (FUN_005A7BB0, Moho::IAiNavigator::MemberSerialize)
- *
- * What it does:
  * Saves IAiNavigator broadcaster listener payload through reflected
  * `Broadcaster<EAiNavigatorEvent>` metadata.
  */
 void IAiNavigator::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
+  const scfa::RRef ownerRef{};
   archive->Write(
-    gpg::RTypeOf<Broadcaster<EAiNavigatorEvent>>(), static_cast<const Broadcaster<EAiNavigatorEvent>*>(this), ownerRef
+    scfa::RTypeOf<Broadcaster<EAiNavigatorEvent>>(), static_cast<const Broadcaster<EAiNavigatorEvent>*>(this), ownerRef
   );
 }
 
 /**
- * Address: 0x00BCC9A0 (FUN_00BCC9A0)
- *
- * What it does:
  * Registers the broadcaster reflection lane for `EAiNavigatorEvent` and
  * installs process-exit cleanup.
  */
@@ -827,9 +687,6 @@ void moho::register_RBroadcasterRType_EAiNavigatorEvent()
 }
 
 /**
- * Address: 0x00BCC9C0 (FUN_00BCC9C0)
- *
- * What it does:
  * Registers the listener reflection lane for `EAiNavigatorEvent` and installs
  * process-exit cleanup.
  */
@@ -853,33 +710,23 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   RegisterBroadcasterEAiNavigatorEventType_2f6ef0,
   RegisterBroadcasterEAiNavigatorEventType
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   RegisterListenerEAiNavigatorEventType_2f6ef0,
   RegisterListenerEAiNavigatorEventType
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<IAiNavigator>`, vtable 0x00E1C068.
-   *
-   * Address: 0x00BCC6C0 (FUN_00BCC6C0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF6D60 (FUN_00BF6D60 -- the global's destructor.)
-   * Address: 0x005A71A0 (FUN_005A71A0 -- `Init`.)
-   * Address: 0x005A32D0 (FUN_005A32D0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005A32E0 (FUN_005A32E0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct IAiNavigatorSerializer : gpg::SerSaveLoadHelper<IAiNavigator>
+  struct IAiNavigatorSerializer : scfa::SerSaveLoadHelper<IAiNavigator>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AE788 -- process-global `IAiNavigatorSerializer` singleton.
   moho::IAiNavigatorSerializer gIAiNavigatorSerializer;
 } // namespace

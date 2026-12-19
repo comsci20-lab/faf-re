@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ai/CAiNavigatorImpl.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include <cmath>
 
 #include <cstring>
@@ -11,8 +11,8 @@
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/reflection/SerializationError.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "lua/LuaObject.h"
 #include "moho/ai/CAiBrain.h"
 #include "moho/lua/CScrLuaBinder.h"
@@ -28,7 +28,7 @@
 #include "moho/sim/SFootprint.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
 
@@ -80,7 +80,7 @@ namespace moho
 
 namespace
 {
-  constexpr const char* kLuaExpectedArgsWarning = "%s\n  expected %d args, but got %d";
+  constexpr const char* kLuaExpectedArgsWarning = "%s\n  requires %d args, but got %d";
   constexpr const char* kNavigatorLuaModulePath = "/lua/sim/Navigator.lua";
   constexpr const char* kNavigatorLuaClassName = "Navigator";
   constexpr const char* kNavigatorImplLuaClassName = "CAiNavigatorImpl";
@@ -116,38 +116,35 @@ namespace
 
   template <typename TObject>
   [[nodiscard]] TObject* ReadPointerWithType(
-    gpg::ReadArchive* const archive,
-    const gpg::RRef& ownerRef,
-    gpg::RType* const expectedType
+    scfa::ReadArchive* const archive,
+    const scfa::RRef& ownerRef,
+    scfa::RType* const expectedType
   )
   {
-    const gpg::TrackedPointerInfo tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    const gpg::RRef source{tracked.object, tracked.type};
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, expectedType);
+    const scfa::RRef source{tracked.object, tracked.type};
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, expectedType);
     return static_cast<TObject*>(upcast.mObj);
   }
 
   template <typename TObject>
   void WritePointerWithType(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     TObject* const object,
-    gpg::RType* const staticType,
-    const gpg::TrackedPointerState state,
-    const gpg::RRef& ownerRef
+    scfa::RType* const staticType,
+    const scfa::TrackedPointerState state,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::RRef objectRef = gpg::MakeDerivedRef(object, staticType);
-    gpg::WriteRawPointer(archive, objectRef, state, ownerRef);
+    const scfa::RRef objectRef = scfa::MakeDerivedRef(object, staticType);
+    scfa::WriteRawPointer(archive, objectRef, state, ownerRef);
   }
 
   /**
-   * Address: 0x005A7C00 (FUN_005A7C00)
-   *
-   * What it does:
    * Returns `CScrLuaMetatableFactory<CAiNavigatorImpl>::sInstance.Get(state)`.
    */
   [[nodiscard]] LuaPlus::LuaObject GetNavigatorImplFactoryMetatable(
@@ -168,7 +165,7 @@ namespace
   }
 
   [[nodiscard]] SAiNavigatorGoal BuildSingleCellGoalFromWorldPos(
-    const Wm3::Vector3f& worldPos,
+    const moho::math::Vector3f& worldPos,
     const SFootprint& footprint
   ) noexcept
   {
@@ -201,13 +198,10 @@ namespace
 
 } // namespace
 
-gpg::RType* CAiNavigatorImpl::sType = nullptr;
+scfa::RType* CAiNavigatorImpl::sType = nullptr;
 CScrLuaMetatableFactory<CAiNavigatorImpl> CScrLuaMetatableFactory<CAiNavigatorImpl>::sInstance{};
 
 /**
- * Address: 0x005A58E0 (FUN_005A58E0, cfunc_CAiNavigatorImplSetGoalL)
- *
- * What it does:
  * Resolves one navigator and one world-space target position, then builds a
  * one-cell goal rectangle and forwards it to `IAiNavigator::SetGoal`.
  */
@@ -221,7 +215,7 @@ int moho::cfunc_CAiNavigatorImplSetGoalL(
   CAiNavigatorImpl* const navigator = SCR_FromLua_CAiNavigatorImpl(navigatorObject, state);
 
   const LuaPlus::LuaObject targetPosObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vector3f targetPos = SCR_FromLuaCopy<Wm3::Vector3<float>>(targetPosObject);
+  const moho::math::Vector3f targetPos = SCR_FromLuaCopy<moho::math::Vector3<float>>(targetPosObject);
 
   const SAiNavigatorGoal goal = BuildSingleCellGoalFromWorldPos(targetPos, navigator->GetUnit()->GetFootprint());
   navigator->SetGoal(goal);
@@ -229,9 +223,6 @@ int moho::cfunc_CAiNavigatorImplSetGoalL(
 }
 
 /**
- * Address: 0x005A5860 (FUN_005A5860, cfunc_CAiNavigatorImplSetGoal)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplSetGoalL`.
  */
@@ -243,9 +234,6 @@ int moho::cfunc_CAiNavigatorImplSetGoal(
 }
 
 /**
- * Address: 0x005A5880 (FUN_005A5880, func_CAiNavigatorImplSetGoal_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:SetGoal(position)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplSetGoal_LuaFuncDef()
@@ -262,9 +250,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplSetGoal_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A5B10 (FUN_005A5B10, cfunc_CAiNavigatorImplSetDestUnitL)
- *
- * What it does:
  * Resolves one navigator and one destination entity object, then forwards the
  * destination lane to `IAiNavigator::SetDestUnit`.
  */
@@ -284,9 +269,6 @@ int moho::cfunc_CAiNavigatorImplSetDestUnitL(
 }
 
 /**
- * Address: 0x005A5A90 (FUN_005A5A90, cfunc_CAiNavigatorImplSetDestUnit)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplSetDestUnitL`.
  */
@@ -298,9 +280,6 @@ int moho::cfunc_CAiNavigatorImplSetDestUnit(
 }
 
 /**
- * Address: 0x005A5AB0 (FUN_005A5AB0, func_CAiNavigatorImplSetDestUnit_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:SetDestUnit(entity)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplSetDestUnit_LuaFuncDef()
@@ -317,9 +296,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplSetDestUnit_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A5C70 (FUN_005A5C70, cfunc_CAiNavigatorImplAbortMoveL)
- *
- * What it does:
  * Resolves one navigator and dispatches its abort-move path.
  */
 int moho::cfunc_CAiNavigatorImplAbortMoveL(
@@ -335,9 +311,6 @@ int moho::cfunc_CAiNavigatorImplAbortMoveL(
 }
 
 /**
- * Address: 0x005A5BF0 (FUN_005A5BF0, cfunc_CAiNavigatorImplAbortMove)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplAbortMoveL`.
  */
@@ -349,9 +322,6 @@ int moho::cfunc_CAiNavigatorImplAbortMove(
 }
 
 /**
- * Address: 0x005A5C10 (FUN_005A5C10, func_CAiNavigatorImplAbortMove_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:AbortMove()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplAbortMove_LuaFuncDef()
@@ -368,9 +338,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplAbortMove_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A5DA0 (FUN_005A5DA0, cfunc_CAiNavigatorImplBroadcastResumeTaskEventL)
- *
- * What it does:
  * Resolves one navigator and broadcasts the resume-task event to listeners.
  */
 int moho::cfunc_CAiNavigatorImplBroadcastResumeTaskEventL(
@@ -386,9 +353,6 @@ int moho::cfunc_CAiNavigatorImplBroadcastResumeTaskEventL(
 }
 
 /**
- * Address: 0x005A5D20 (FUN_005A5D20, cfunc_CAiNavigatorImplBroadcastResumeTaskEvent)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplBroadcastResumeTaskEventL`.
  */
@@ -400,9 +364,6 @@ int moho::cfunc_CAiNavigatorImplBroadcastResumeTaskEvent(
 }
 
 /**
- * Address: 0x005A5D40 (FUN_005A5D40, func_CAiNavigatorImplBroadcastResumeTaskEvent_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:BroadcastResumeTaskEvent()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplBroadcastResumeTaskEvent_LuaFuncDef()
@@ -419,9 +380,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplBroadcastResumeTaskEvent_LuaFuncDef(
 }
 
 /**
- * Address: 0x005A5ED0 (FUN_005A5ED0, cfunc_CAiNavigatorImplSetSpeedThroughGoalL)
- *
- * What it does:
  * Resolves one navigator and one boolean lane, then forwards it to
  * `IAiNavigator::SetSpeedThroughGoal`.
  */
@@ -440,9 +398,6 @@ int moho::cfunc_CAiNavigatorImplSetSpeedThroughGoalL(
 }
 
 /**
- * Address: 0x005A5E50 (FUN_005A5E50, cfunc_CAiNavigatorImplSetSpeedThroughGoal)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplSetSpeedThroughGoalL`.
  */
@@ -454,9 +409,6 @@ int moho::cfunc_CAiNavigatorImplSetSpeedThroughGoal(
 }
 
 /**
- * Address: 0x005A5E70 (FUN_005A5E70, func_CAiNavigatorImplSetSpeedThroughGoal_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:SetSpeedThroughGoal(enabled)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplSetSpeedThroughGoal_LuaFuncDef()
@@ -473,9 +425,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplSetSpeedThroughGoal_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A6010 (FUN_005A6010, cfunc_CAiNavigatorImplGetCurrentTargetPosL)
- *
- * What it does:
  * Resolves one navigator and returns current target world position to Lua.
  */
 int moho::cfunc_CAiNavigatorImplGetCurrentTargetPosL(
@@ -487,16 +436,13 @@ int moho::cfunc_CAiNavigatorImplGetCurrentTargetPosL(
   const LuaPlus::LuaObject navigatorObject(LuaPlus::LuaStackObject(state, 1));
   CAiNavigatorImpl* const navigator = SCR_FromLua_CAiNavigatorImpl(navigatorObject, state);
 
-  const Wm3::Vector3f currentTargetPos = navigator->GetCurrentTargetPos();
-  const LuaPlus::LuaObject currentTargetPosObject = SCR_ToLua<Wm3::Vector3<float>>(state, currentTargetPos);
+  const moho::math::Vector3f currentTargetPos = navigator->GetCurrentTargetPos();
+  const LuaPlus::LuaObject currentTargetPosObject = SCR_ToLua<moho::math::Vector3<float>>(state, currentTargetPos);
   currentTargetPosObject.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x005A5F90 (FUN_005A5F90, cfunc_CAiNavigatorImplGetCurrentTargetPos)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplGetCurrentTargetPosL`.
  */
@@ -508,9 +454,6 @@ int moho::cfunc_CAiNavigatorImplGetCurrentTargetPos(
 }
 
 /**
- * Address: 0x005A5FB0 (FUN_005A5FB0, func_CAiNavigatorImplGetCurrentTargetPos_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:GetCurrentTargetPos()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplGetCurrentTargetPos_LuaFuncDef()
@@ -527,9 +470,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplGetCurrentTargetPos_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A6180 (FUN_005A6180, cfunc_CAiNavigatorImplGetGoalPosL)
- *
- * What it does:
  * Resolves one navigator and returns current goal world position to Lua.
  */
 int moho::cfunc_CAiNavigatorImplGetGoalPosL(
@@ -541,16 +481,13 @@ int moho::cfunc_CAiNavigatorImplGetGoalPosL(
   const LuaPlus::LuaObject navigatorObject(LuaPlus::LuaStackObject(state, 1));
   CAiNavigatorImpl* const navigator = SCR_FromLua_CAiNavigatorImpl(navigatorObject, state);
 
-  const Wm3::Vector3f goalPos = navigator->GetGoalPos();
-  const LuaPlus::LuaObject goalPosObject = SCR_ToLua<Wm3::Vector3<float>>(state, goalPos);
+  const moho::math::Vector3f goalPos = navigator->GetGoalPos();
+  const LuaPlus::LuaObject goalPosObject = SCR_ToLua<moho::math::Vector3<float>>(state, goalPos);
   goalPosObject.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x005A6100 (FUN_005A6100, cfunc_CAiNavigatorImplGetGoalPos)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplGetGoalPosL`.
  */
@@ -562,9 +499,6 @@ int moho::cfunc_CAiNavigatorImplGetGoalPos(
 }
 
 /**
- * Address: 0x005A6120 (FUN_005A6120, func_CAiNavigatorImplGetGoalPos_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:GetGoalPos()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplGetGoalPos_LuaFuncDef()
@@ -581,9 +515,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplGetGoalPos_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A62F0 (FUN_005A62F0, cfunc_CAiNavigatorImplGetStatusL)
- *
- * What it does:
  * Resolves one navigator and pushes its status enum as a Lua number.
  */
 int moho::cfunc_CAiNavigatorImplGetStatusL(
@@ -602,9 +533,6 @@ int moho::cfunc_CAiNavigatorImplGetStatusL(
 }
 
 /**
- * Address: 0x005A6270 (FUN_005A6270, cfunc_CAiNavigatorImplGetStatus)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplGetStatusL`.
  */
@@ -616,9 +544,6 @@ int moho::cfunc_CAiNavigatorImplGetStatus(
 }
 
 /**
- * Address: 0x005A6290 (FUN_005A6290, func_CAiNavigatorImplGetStatus_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:GetStatus()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplGetStatus_LuaFuncDef()
@@ -635,9 +560,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplGetStatus_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A6440 (FUN_005A6440, cfunc_CAiNavigatorImplHasGoodPathL)
- *
- * What it does:
  * Resolves one navigator and returns whether its current path is considered
  * valid.
  */
@@ -657,9 +579,6 @@ int moho::cfunc_CAiNavigatorImplHasGoodPathL(
 }
 
 /**
- * Address: 0x005A63C0 (FUN_005A63C0, cfunc_CAiNavigatorImplHasGoodPath)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplHasGoodPathL`.
  */
@@ -671,9 +590,6 @@ int moho::cfunc_CAiNavigatorImplHasGoodPath(
 }
 
 /**
- * Address: 0x005A63E0 (FUN_005A63E0, func_CAiNavigatorImplHasGoodPath_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:HasGoodPath()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplHasGoodPath_LuaFuncDef()
@@ -690,9 +606,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplHasGoodPath_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A6580 (FUN_005A6580, cfunc_CAiNavigatorImplFollowingLeaderL)
- *
- * What it does:
  * Resolves one navigator and returns whether it is currently following a
  * formation leader.
  */
@@ -712,9 +625,6 @@ int moho::cfunc_CAiNavigatorImplFollowingLeaderL(
 }
 
 /**
- * Address: 0x005A6500 (FUN_005A6500, cfunc_CAiNavigatorImplFollowingLeader)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplFollowingLeaderL`.
  */
@@ -726,9 +636,6 @@ int moho::cfunc_CAiNavigatorImplFollowingLeader(
 }
 
 /**
- * Address: 0x005A6520 (FUN_005A6520, func_CAiNavigatorImplFollowingLeader_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:FollowingLeader()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplFollowingLeader_LuaFuncDef()
@@ -745,9 +652,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplFollowingLeader_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A66C0 (FUN_005A66C0, cfunc_CAiNavigatorImplIgnoreFormationL)
- *
- * What it does:
  * Resolves one navigator and applies one boolean ignore-formation flag.
  */
 int moho::cfunc_CAiNavigatorImplIgnoreFormationL(
@@ -765,9 +669,6 @@ int moho::cfunc_CAiNavigatorImplIgnoreFormationL(
 }
 
 /**
- * Address: 0x005A6640 (FUN_005A6640, cfunc_CAiNavigatorImplIgnoreFormation)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplIgnoreFormationL`.
  */
@@ -779,9 +680,6 @@ int moho::cfunc_CAiNavigatorImplIgnoreFormation(
 }
 
 /**
- * Address: 0x005A6660 (FUN_005A6660, func_CAiNavigatorImplIgnoreFormation_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:IgnoreFormation(ignore)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplIgnoreFormation_LuaFuncDef()
@@ -798,9 +696,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplIgnoreFormation_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A6800 (FUN_005A6800, cfunc_CAiNavigatorImplIsIgnorningFormationL)
- *
- * What it does:
  * Resolves one navigator and returns whether formation constraints are ignored.
  */
 int moho::cfunc_CAiNavigatorImplIsIgnorningFormationL(
@@ -819,9 +714,6 @@ int moho::cfunc_CAiNavigatorImplIsIgnorningFormationL(
 }
 
 /**
- * Address: 0x005A6780 (FUN_005A6780, cfunc_CAiNavigatorImplIsIgnorningFormation)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplIsIgnorningFormationL`.
  */
@@ -833,9 +725,6 @@ int moho::cfunc_CAiNavigatorImplIsIgnorningFormation(
 }
 
 /**
- * Address: 0x005A67A0 (FUN_005A67A0, func_CAiNavigatorImplIsIgnorningFormation_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:IsIgnorningFormation()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplIsIgnorningFormation_LuaFuncDef()
@@ -852,9 +741,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplIsIgnorningFormation_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A6940 (FUN_005A6940, cfunc_CAiNavigatorImplAtgoalL)
- *
- * What it does:
  * Resolves one navigator and returns whether it has reached its goal area.
  */
 int moho::cfunc_CAiNavigatorImplAtgoalL(
@@ -873,9 +759,6 @@ int moho::cfunc_CAiNavigatorImplAtgoalL(
 }
 
 /**
- * Address: 0x005A68C0 (FUN_005A68C0, cfunc_CAiNavigatorImplAtgoal)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplAtgoalL`.
  */
@@ -887,9 +770,6 @@ int moho::cfunc_CAiNavigatorImplAtgoal(
 }
 
 /**
- * Address: 0x005A68E0 (FUN_005A68E0, func_CAiNavigatorImplAtgoal_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:AtGoal()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplAtgoal_LuaFuncDef()
@@ -906,9 +786,6 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplAtgoal_LuaFuncDef()
 }
 
 /**
- * Address: 0x005A6A80 (FUN_005A6A80, cfunc_CAiNavigatorImplCanPathToGoalL)
- *
- * What it does:
  * Resolves one navigator plus goal-position lane, builds one-cell goal rect,
  * and returns `CanPathTo(...)` as Lua boolean.
  */
@@ -918,8 +795,8 @@ int moho::cfunc_CAiNavigatorImplCanPathToGoalL(
 {
   lua_State* const rawState = state->m_state;
   const int argumentCount = lua_gettop(rawState);
-  // Keep recovered binary shape: this lane checks for one arg but still reads
-  // stack slot #2 as goal-position payload.
+  // Keep binary shape: this lane checks for one arg but still reads stack slot
+  // #2 as goal-position payload.
   if (argumentCount != 1) {
     LuaPlus::LuaState::Error(state, kLuaExpectedArgsWarning, kNavigatorEmptyHelpText, 1, argumentCount);
   }
@@ -928,7 +805,7 @@ int moho::cfunc_CAiNavigatorImplCanPathToGoalL(
   CAiNavigatorImpl* const navigator = SCR_FromLua_CAiNavigatorImpl(navigatorObject, state);
 
   const LuaPlus::LuaObject goalPosObject(LuaPlus::LuaStackObject(state, 2));
-  Wm3::Vector3f goalPos = SCR_FromLuaCopy<Wm3::Vector3<float>>(goalPosObject);
+  moho::math::Vector3f goalPos = SCR_FromLuaCopy<moho::math::Vector3<float>>(goalPosObject);
   const SAiNavigatorGoal goal = BuildSingleCellGoalFromWorldPos(goalPos, navigator->GetUnit()->GetFootprint());
 
   // Slot-15 lane writes its target-lane probe back into the goal-position
@@ -939,9 +816,6 @@ int moho::cfunc_CAiNavigatorImplCanPathToGoalL(
 }
 
 /**
- * Address: 0x005A6A00 (FUN_005A6A00, cfunc_CAiNavigatorImplCanPathToGoal)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CAiNavigatorImplCanPathToGoalL`.
  */
@@ -953,9 +827,6 @@ int moho::cfunc_CAiNavigatorImplCanPathToGoal(
 }
 
 /**
- * Address: 0x005A6A20 (FUN_005A6A20, func_CAiNavigatorImplCanPathToGoal_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiNavigatorImpl:CanPathToGoal(...)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiNavigatorImplCanPathToGoal_LuaFuncDef()
@@ -972,11 +843,7 @@ CScrLuaInitForm* moho::func_CAiNavigatorImplCanPathToGoal_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC760 (FUN_00BCC760)
- *
- * What it does:
  * Publishes CAiNavigatorImpl's method table as `moho.navigator_methods`.
- * The record it links lives at 0x00F59960 in .data.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplLuaInitFormAnchor()
 {
@@ -991,9 +858,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplLuaInitFormAnchor()
 }
 
 /**
- * Address: 0x00BCC8C0 (FUN_00BCC8C0, register_CAiNavigatorImplSetGoal_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplSetGoal_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplSetGoal_LuaFuncDef()
@@ -1002,9 +866,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplSetGoal_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC8D0 (FUN_00BCC8D0, register_CAiNavigatorImplSetDestUnit_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplSetDestUnit_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplSetDestUnit_LuaFuncDef()
@@ -1013,9 +874,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplSetDestUnit_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC8E0 (FUN_00BCC8E0, register_CAiNavigatorImplAbortMove_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplAbortMove_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplAbortMove_LuaFuncDef()
@@ -1024,9 +882,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplAbortMove_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC8F0 (FUN_00BCC8F0, register_CAiNavigatorImplBroadcastResumeTaskEvent_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplBroadcastResumeTaskEvent_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplBroadcastResumeTaskEvent_LuaFuncDef()
@@ -1035,9 +890,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplBroadcastResumeTaskEvent_LuaFunc
 }
 
 /**
- * Address: 0x00BCC900 (FUN_00BCC900, register_CAiNavigatorImplSetSpeedThroughGoal_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplSetSpeedThroughGoal_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplSetSpeedThroughGoal_LuaFuncDef()
@@ -1046,9 +898,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplSetSpeedThroughGoal_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC910 (FUN_00BCC910, register_CAiNavigatorImplGetCurrentTargetPos_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplGetCurrentTargetPos_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplGetCurrentTargetPos_LuaFuncDef()
@@ -1057,9 +906,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplGetCurrentTargetPos_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC920 (FUN_00BCC920, register_CAiNavigatorImplGetGoalPos_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplGetGoalPos_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplGetGoalPos_LuaFuncDef()
@@ -1068,9 +914,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplGetGoalPos_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC930 (FUN_00BCC930, register_CAiNavigatorImplGetStatus_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplGetStatus_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplGetStatus_LuaFuncDef()
@@ -1079,9 +922,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplGetStatus_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC940 (FUN_00BCC940, register_CAiNavigatorImplHasGoodPath_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplHasGoodPath_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplHasGoodPath_LuaFuncDef()
@@ -1090,9 +930,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplHasGoodPath_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC950 (FUN_00BCC950, register_CAiNavigatorImplFollowingLeader_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplFollowingLeader_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplFollowingLeader_LuaFuncDef()
@@ -1101,9 +938,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplFollowingLeader_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC960 (FUN_00BCC960, register_CAiNavigatorImplIgnoreFormation_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplIgnoreFormation_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplIgnoreFormation_LuaFuncDef()
@@ -1112,9 +946,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplIgnoreFormation_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC970 (FUN_00BCC970, register_CAiNavigatorImplIsIgnorningFormation_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplIsIgnorningFormation_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplIsIgnorningFormation_LuaFuncDef()
@@ -1123,9 +954,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplIsIgnorningFormation_LuaFuncDef(
 }
 
 /**
- * Address: 0x00BCC980 (FUN_00BCC980, register_CAiNavigatorImplAtGoal_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplAtgoal_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplAtGoal_LuaFuncDef()
@@ -1134,9 +962,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplAtGoal_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC990 (FUN_00BCC990, j_func_CAiNavigatorImplCanPathToGoal_LuaFuncDef)
- *
- * What it does:
  * Forwards startup thunk to `func_CAiNavigatorImplCanPathToGoal_LuaFuncDef`.
  */
 CScrLuaInitForm* moho::register_CAiNavigatorImplCanPathToGoal_LuaFuncDef()
@@ -1145,9 +970,6 @@ CScrLuaInitForm* moho::register_CAiNavigatorImplCanPathToGoal_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BCC9E0 (FUN_00BCC9E0)
- *
- * What it does:
  * Allocates and stores the startup Lua metatable-factory index for
  * `CScrLuaMetatableFactory<CAiNavigatorImpl>`.
  */
@@ -1187,9 +1009,6 @@ namespace
 
 } // namespace
 
-/**
- * Address: 0x1001FDE0 (MohoEngine.dll constructor shape)
- */
 CScrLuaMetatableFactory<CAiNavigatorImpl>::CScrLuaMetatableFactory()
   : CScrLuaObjectFactory(CScrLuaObjectFactory::AllocateFactoryObjectIndex())
 {}
@@ -1199,10 +1018,6 @@ CScrLuaMetatableFactory<CAiNavigatorImpl>& CScrLuaMetatableFactory<CAiNavigatorI
   return sInstance;
 }
 
-/**
- * Address: 0x005A7310 (FUN_005A7310,
- * ?Create@?$CScrLuaMetatableFactory@VCAiNavigatorImpl@Moho@@@Moho@@MAE?AVLuaObject@LuaPlus@@PAVLuaState@4@@Z)
- */
 LuaPlus::LuaObject CScrLuaMetatableFactory<CAiNavigatorImpl>::Create(
   LuaPlus::LuaState* const state
 )
@@ -1210,26 +1025,19 @@ LuaPlus::LuaObject CScrLuaMetatableFactory<CAiNavigatorImpl>::Create(
   return SCR_CreateSimpleMetatable(state);
 }
 
-/**
- * Address: 0x005A3550 (FUN_005A3550, default ctor)
- */
 CAiNavigatorImpl::CAiNavigatorImpl()
   : CTask(nullptr, false)
   , mUnit(nullptr)
   , mIgnoreFormation(0)
-  , mPad61{0, 0, 0}
   , mStatus(AINAVSTATUS_Idle)
 {}
 
-/**
- * Address: 0x005A33E0 (FUN_005A33E0, unit ctor)
- */
 CAiNavigatorImpl::CAiNavigatorImpl(
   Unit* const unit
 )
   : CAiNavigatorImpl()
 {
-  GPG_ASSERT(unit != nullptr);
+  SCFA_ASSERT(unit != nullptr);
   LuaPlus::LuaState* const luaState = unit->SimulationRef ? unit->SimulationRef->mLuaState : nullptr;
 
   LuaPlus::LuaObject arg1;
@@ -1242,16 +1050,12 @@ CAiNavigatorImpl::CAiNavigatorImpl(
   mIgnoreFormation = 0u;
   mStatus = AINAVSTATUS_Idle;
 
-  GPG_ASSERT(unit->ArmyRef != nullptr);
+  SCFA_ASSERT(unit->ArmyRef != nullptr);
   CAiBrain* const brain = unit->ArmyRef->GetArmyBrain();
-  GPG_ASSERT(brain != nullptr);
+  SCFA_ASSERT(brain != nullptr);
   CTask::CreateTaskThread(static_cast<CTask*>(this), brain->mAiThreadStage, false);
 }
 
-/**
- * Address: 0x005A37B0 (FUN_005A37B0, scalar deleting thunk)
- * Address: 0x005A37E0 (FUN_005A37E0, core dtor)
- */
 CAiNavigatorImpl::~CAiNavigatorImpl()
 {
   // Everything here is base teardown: InstanceCounter<CAiNavigatorImpl>'s -1,
@@ -1260,14 +1064,11 @@ CAiNavigatorImpl::~CAiNavigatorImpl()
 }
 
 /**
- * Address: 0x005A8C70 (FUN_005A8C70, Moho::CAiNavigatorImpl::MemberDeserialize)
- *
- * What it does:
  * Loads reflected base lanes (`IAiNavigator`, `CScriptObject`, `CTask`)
  * followed by unit pointer, ignore-formation flag, and navigator status.
  */
 void CAiNavigatorImpl::MemberDeserialize(
-  gpg::ReadArchive* const archive,
+  scfa::ReadArchive* const archive,
   const int version
 )
 {
@@ -1276,21 +1077,21 @@ void CAiNavigatorImpl::MemberDeserialize(
   }
 
   if (version < 1) {
-    throw gpg::SerializationError("obsolete version.");
+    throw scfa::SerializationError("version is stale.");
   }
 
-  const gpg::RRef ownerRef{};
-  archive->Read(gpg::RTypeOf<IAiNavigator>(), this, ownerRef);
-  archive->Read(gpg::RTypeOf<CScriptObject>(), static_cast<CScriptObject*>(this), ownerRef);
-  archive->Read(gpg::CachedLookup<CTask>(CTask::sType), static_cast<CTask*>(this), ownerRef);
+  const scfa::RRef ownerRef{};
+  archive->Read(scfa::RTypeOf<IAiNavigator>(), this, ownerRef);
+  archive->Read(scfa::RTypeOf<CScriptObject>(), static_cast<CScriptObject*>(this), ownerRef);
+  archive->Read(scfa::CachedLookup<CTask>(CTask::sType), static_cast<CTask*>(this), ownerRef);
 
-  Unit* const loadedUnit = ReadPointerWithType<Unit>(archive, ownerRef, gpg::RTypeOf<Unit>());
+  Unit* const loadedUnit = ReadPointerWithType<Unit>(archive, ownerRef, scfa::RTypeOf<Unit>());
 
   bool ignoreFormation = false;
   archive->ReadBool(&ignoreFormation);
 
   EAiNavigatorStatus status = AINAVSTATUS_Idle;
-  archive->Read(gpg::RTypeOf<EAiNavigatorStatus>(), &status, ownerRef);
+  archive->Read(scfa::RTypeOf<EAiNavigatorStatus>(), &status, ownerRef);
 
   mUnit = loadedUnit;
   mIgnoreFormation = ignoreFormation ? 1u : 0u;
@@ -1298,14 +1099,11 @@ void CAiNavigatorImpl::MemberDeserialize(
 }
 
 /**
- * Address: 0x005A8DD0 (FUN_005A8DD0, Moho::CAiNavigatorImpl::MemberSerialize)
- *
- * What it does:
  * Saves reflected base lanes (`IAiNavigator`, `CScriptObject`, `CTask`)
  * followed by unit pointer, ignore-formation flag, and navigator status.
  */
 void CAiNavigatorImpl::MemberSerialize(
-  gpg::WriteArchive* const archive,
+  scfa::WriteArchive* const archive,
   const int version
 ) const
 {
@@ -1314,44 +1112,35 @@ void CAiNavigatorImpl::MemberSerialize(
   }
 
   if (version < 1) {
-    throw gpg::SerializationError("obsolete version.");
+    throw scfa::SerializationError("version is stale.");
   }
 
-  const gpg::RRef ownerRef{};
-  archive->Write(gpg::RTypeOf<IAiNavigator>(), this, ownerRef);
-  archive->Write(gpg::RTypeOf<CScriptObject>(), static_cast<const CScriptObject*>(this), ownerRef);
-  archive->Write(gpg::CachedLookup<CTask>(CTask::sType), static_cast<const CTask*>(this), ownerRef);
+  const scfa::RRef ownerRef{};
+  archive->Write(scfa::RTypeOf<IAiNavigator>(), this, ownerRef);
+  archive->Write(scfa::RTypeOf<CScriptObject>(), static_cast<const CScriptObject*>(this), ownerRef);
+  archive->Write(scfa::CachedLookup<CTask>(CTask::sType), static_cast<const CTask*>(this), ownerRef);
 
-  WritePointerWithType(archive, mUnit, gpg::RTypeOf<Unit>(), gpg::TrackedPointerState::Unowned, ownerRef);
+  WritePointerWithType(archive, mUnit, scfa::RTypeOf<Unit>(), scfa::TrackedPointerState::Unowned, ownerRef);
 
   archive->WriteBool(mIgnoreFormation != 0u);
-  archive->Write(gpg::RTypeOf<EAiNavigatorStatus>(), &mStatus, ownerRef);
+  archive->Write(scfa::RTypeOf<EAiNavigatorStatus>(), &mStatus, ownerRef);
 }
 
-/**
- * Address: 0x005A33A0 (FUN_005A33A0, ?GetClass@CAiNavigatorImpl@Moho@@UBEPAVRType@gpg@@XZ)
- */
-gpg::RType* CAiNavigatorImpl::GetClass() const
+scfa::RType* CAiNavigatorImpl::GetClass() const
 {
-  gpg::RType* type = CAiNavigatorImpl::sType;
+  scfa::RType* type = CAiNavigatorImpl::sType;
   if (!type) {
-    type = gpg::LookupRType(typeid(CAiNavigatorImpl));
+    type = scfa::LookupRType(typeid(CAiNavigatorImpl));
     CAiNavigatorImpl::sType = type;
   }
   return type;
 }
 
-/**
- * Address: 0x005A33C0 (FUN_005A33C0, ?GetDerivedObjectRef@CAiNavigatorImpl@Moho@@UAE?AVRRef@gpg@@XZ)
- */
-gpg::RRef CAiNavigatorImpl::GetDerivedObjectRef()
+scfa::RRef CAiNavigatorImpl::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }
 
-/**
- * Address: 0x005A3610 (FUN_005A3610, ?GetMetatable@CAiNavigatorImpl@Moho@@QAE?AVLuaObject@LuaPlus@@PAVLuaState@4@@Z)
- */
 LuaPlus::LuaObject CAiNavigatorImpl::GetMetatable(
   LuaPlus::LuaState* const luaState
 )
@@ -1373,23 +1162,13 @@ LuaPlus::LuaObject CAiNavigatorImpl::GetMetatable(
   return metatable;
 }
 
-/**
- * Address: 0x005A3600 (FUN_005A3600)
- */
 Unit* CAiNavigatorImpl::GetUnit()
 {
   return mUnit;
 }
 
-/**
- * Address: 0x005A3750 (FUN_005A3750)
- */
 void CAiNavigatorImpl::AbortMove()
 {
-  // 0x005A3750 logs the entry trace before touching state: the sim log line
-  // replay parity diffs against (`"  0x%08x->CAiNavigatorImpl::NavigatorAbortMove()\n"`),
-  // resolved through mUnit's SimulationRef (mUnit+0x150) and entity id
-  // (mUnit+0x70 in the binary's Unit layout).
   if (mUnit != nullptr && mUnit->SimulationRef != nullptr) {
     mUnit->SimulationRef->Logf(
       "  0x%08x->CAiNavigatorImpl::NavigatorAbortMove()\n", static_cast<std::uint32_t>(mUnit->GetEntityId())
@@ -1401,38 +1180,23 @@ void CAiNavigatorImpl::AbortMove()
   }
 }
 
-/**
- * Address: 0x005A3730 (FUN_005A3730)
- */
 void CAiNavigatorImpl::BroadcastResumeTaskEvent()
 {
   BroadcastEvent(AINAVEVENT_ResumeTask);
 }
 
-/**
- * Address: 0x005A37A0 (FUN_005A37A0)
- */
 EAiNavigatorStatus CAiNavigatorImpl::GetStatus() const
 {
   return mStatus;
 }
 
-/**
- * Address: 0x005A2D10 (FUN_005A2D10)
- */
 void CAiNavigatorImpl::Func1() {}
 
-/**
- * Address: 0x005A2D20 (FUN_005A2D20)
- */
 SNavPath* CAiNavigatorImpl::GetNavPath() const
 {
   return nullptr;
 }
 
-/**
- * Address: 0x005A36F0 (FUN_005A36F0)
- */
 void CAiNavigatorImpl::PushStack(
   LuaPlus::LuaState* const luaState
 )
@@ -1440,9 +1204,6 @@ void CAiNavigatorImpl::PushStack(
   mLuaObj.PushStack(luaState);
 }
 
-/**
- * Address: 0x005A3710 (FUN_005A3710)
- */
 bool CAiNavigatorImpl::NavigatorMakeIdle()
 {
   if (mStatus == AINAVSTATUS_Idle) {
@@ -1458,14 +1219,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -1496,24 +1251,11 @@ namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAiNavigatorImpl>`, vtable 0x00E1C0A8.
-   *
-   * Address: 0x00BCC720 (FUN_00BCC720 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF6DF0 (FUN_00BF6DF0 -- the global's destructor.)
-   * Address: 0x005A3A30 (FUN_005A3A30 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x005A3A60 (FUN_005A3A60 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005A3A90 (FUN_005A3A90 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005A72A0 (FUN_005A72A0 -- `Init`.)
-   * Address: 0x005A39F0 (FUN_005A39F0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005A3A10 (FUN_005A3A10 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAiNavigatorImplSerializer : gpg::SerSaveLoadHelper<CAiNavigatorImpl>
+  struct CAiNavigatorImplSerializer : scfa::SerSaveLoadHelper<CAiNavigatorImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AE79C -- process-global `CAiNavigatorImplSerializer` singleton.
   moho::CAiNavigatorImplSerializer gCAiNavigatorImplSerializer;
 } // namespace

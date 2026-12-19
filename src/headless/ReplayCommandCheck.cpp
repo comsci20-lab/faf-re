@@ -6,12 +6,12 @@
 #include <cstdio>
 #include <print>
 
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/streams/Stream.h"
 #include "lua/LuaObject.h"
 #include "moho/misc/CDecoder.h"
 #include "moho/net/CMessage.h"
 
-// Engine addition, server mode: see ReplayCommandCheck.h.
+// Added in our engine implementation, server mode: see ReplayCommandCheck.h.
 
 namespace scfa::headless
 {
@@ -42,9 +42,8 @@ namespace scfa::headless
       return text;
     }
     /**
-     * One Lua value of a command payload (`LuaObject::ToByteStream`: 0 number as a float, 1
-     * string, 2 nil, 3 boolean, 4 table of key/value pairs up to 5) in a form that does not
-     * depend on the order a table's pairs were written in. False when `bytes` does not hold one.
+     * One Lua value of a command payload (`LuaObject::ToByteStream`: 0 number as a float, 1 string, 2 nil, 3 boolean, 4
+     * table of key/value pairs up to 5) in a form that does not depend on the order a table's pairs were written in.
      */
     [[nodiscard]] bool CanonicalLua(
       const std::vector<char>& bytes,

@@ -8,8 +8,8 @@
 #include <mutex>
 #include <utility>
 
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/collision/CColPrimitiveBase.h"
 #include "moho/math/MathReflection.h"
 #include "moho/path/PathTables.h"
@@ -28,7 +28,7 @@ namespace scfa::editor
     /** One rectangle's samples for the sim (row by row, its own width). */
     struct Patch
     {
-      gpg::Rect2i rect{};
+      scfa::Rect2i rect{};
       int width = 0;
       std::vector<std::uint16_t> samples;
     };
@@ -73,7 +73,7 @@ namespace scfa::editor
       map.mWaterElevation = water.elevation;
       map.mWaterElevationDeep = water.deep;
       map.mWaterElevationAbyss = water.abyss;
-      gpg::Logf(
+      scfa::Logf(
         "editor: water into the play's sim: %s, level %.2f -> %.2f (deep %.2f, abyss %.2f)",
         water.enabled ? "on" : "off",
         static_cast<double>(before),
@@ -121,8 +121,8 @@ namespace scfa::editor
         samples += patch.samples.size();
       }
       // The changed area as one rectangle: its path clusters worked out again from the new heights, and the land and
-      // seabed units on it put back on the ground, as `Sim::FlattenMapRect` (0x0074B120) does after its write.
-      gpg::Rect2i area = patches.front().rect;
+      // seabed units on it put back on the ground, as `Sim::FlattenMapRect` does after its write.
+      scfa::Rect2i area = patches.front().rect;
       for (const Patch& patch : patches) {
         area.x0 = std::min(area.x0, patch.rect.x0);
         area.z0 = std::min(area.z0, patch.rect.z0);
@@ -133,7 +133,7 @@ namespace scfa::editor
         // A footprint's slope check reaches a few cells past the cell it stands on.
         constexpr int kPad = 4;
         sim.mPathTables->DirtyClusters(
-          gpg::Rect2i{
+          scfa::Rect2i{
             std::max(0, area.x0 - kPad),
             std::max(0, area.z0 - kPad),
             std::min(field->width - 1, area.x1 + kPad),
@@ -143,15 +143,15 @@ namespace scfa::editor
       }
       int reseated = 0;
       if (sim.mOGrid != nullptr && !gNoReseat) {
-        const Wm3::Vector3f centre{
+        const moho::math::Vector3f centre{
           static_cast<float>(area.x0 + area.x1) * 0.5f, 0.0f, static_cast<float>(area.z0 + area.z1) * 0.5f
         };
-        const Wm3::Vector3f extents{
+        const moho::math::Vector3f extents{
           static_cast<float>(area.x1 - area.x0), 100.0f, static_cast<float>(area.z1 - area.z0)
         };
-        const moho::VAxes3 axes{Wm3::Quaternionf(0.0f, 0.0f, 0.0f, 0.0f)};
-        const Wm3::Box3f box{centre, &axes.vX, &extents.x};
-        gpg::core::FastVectorN<moho::CollisionResult, 10> hits{};
+        const moho::VAxes3 axes{moho::math::Quaternionf(0.0f, 0.0f, 0.0f, 0.0f)};
+        const moho::math::Box3f box{centre, &axes.vX, &extents.x};
+        scfa::core::FastVectorN<moho::CollisionResult, 10> hits{};
         sim.mOGrid->CollectEntitiesInBox(hits, moho::ENTITYTYPE_Unit, box);
         for (const moho::CollisionResult& hit : hits) {
           moho::Unit* const unit = hit.sourceEntity->IsUnit();
@@ -169,7 +169,7 @@ namespace scfa::editor
           ++reseated;
         }
       }
-      gpg::Logf(
+      scfa::Logf(
         "editor: %zu height rectangles (%zu samples) into the play's sim; its height at %.0f,%.0f %.2f -> %.2f; %d "
         "units re-seated, "
         "path clusters in %d,%d..%d,%d %s",
@@ -200,19 +200,19 @@ namespace scfa::editor
     }
     moho::CHeightField* const shown = sessionMap.mTerrainRes->GetHeightField();
     if (shown == nullptr || shown->width != edited.width || shown->height != edited.height) {
-      gpg::Warnf("editor: the play's map isn't this map's size: height edits stay in the editor");
+      scfa::Warnf("editor: the play's map isn't this map's size: height edits stay in the editor");
       return;
     }
     // The rendered terrain: copied in at once, the normals redrawn one sample wider.
-    std::vector<gpg::Rect2i> changed;
+    std::vector<scfa::Rect2i> changed;
     std::vector<Patch> patches;
     for (const HeightRect& r : rects) {
-      const gpg::Rect2i rect{r.x0, r.z0, r.x1, r.z1};
+      const scfa::Rect2i rect{r.x0, r.z0, r.x1, r.z1};
       shown->SetElevationRectRaw(
         rect, edited.data + r.x0 + static_cast<std::ptrdiff_t>(r.z0) * edited.width, edited.width
       );
       changed.push_back(
-        gpg::Rect2i{
+        scfa::Rect2i{
           std::max(0, r.x0 - 1),
           std::max(0, r.z0 - 1),
           std::min(edited.width - 1, r.x1 + 1),
@@ -232,7 +232,7 @@ namespace scfa::editor
     sessionMap.mTerrainRes->NotifyMapChanges(changed.data(), changed.size());
     const float cx = static_cast<float>(rects.front().x0 + rects.front().x1) * 0.5f;
     const float cz = static_cast<float>(rects.front().z0 + rects.front().z1) * 0.5f;
-    gpg::Debugf(
+    scfa::Debugf(
       "editor: the play's drawn terrain at %.0f,%.0f is now %.2f",
       static_cast<double>(cx),
       static_cast<double>(cz),

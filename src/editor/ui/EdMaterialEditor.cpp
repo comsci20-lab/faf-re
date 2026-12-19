@@ -8,7 +8,7 @@
 #include "editor/doc/EdMapFile.h"
 #include "editor/graph/EdTextureBake.h"
 #include "editor/ui/EdImGuiRenderer.h"
-#include "gpg/gal/backends/common/ImageCodec.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -47,15 +47,15 @@ namespace scfa::editor
       TexImage& out
     )
     {
-      gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+      scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
       std::string bytes;
       if (codec == nullptr || !ReadGameFile(path, bytes)) {
         return false;
       }
-      gpg::gal::imaging::DecodeOptions options;
+      scfa::gal::imaging::DecodeOptions options;
       options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
       options.mipLevels = 1;
-      gpg::gal::imaging::Image image;
+      scfa::gal::imaging::Image image;
       if (
         FAILED(codec->Decode(bytes.data(), bytes.size(), options, image)) || image.subresources.empty() ||
         image.format != DXGI_FORMAT_B8G8R8A8_UNORM
@@ -479,7 +479,7 @@ namespace scfa::editor
     std::filesystem::create_directories(doc.path.parent_path(), ec);
     std::ofstream out(doc.path, std::ios::binary | std::ios::trunc);
     if (!out) {
-      mStatus = "Can't write " + doc.path.string();
+      mStatus = "Failed to write " + doc.path.string();
       return false;
     }
     out << doc.graph->Save();

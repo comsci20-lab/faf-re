@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Host test of the render scale (src/gpg/gal/backends/common/RenderScale.h): the arithmetic around the pass, and the
+// Host test of the render scale (src/scfa/gal/backends/common/RenderScale.h): the arithmetic around the pass, and the
 // upscale and sharpen shaders themselves, run on a software Direct3D 11 device (WARP) over synthetic images whose
 // answer is known: flat areas stay flat, nothing leaves the range of its neighbourhood (no ringing), a diagonal edge
 // and a thin line are reconstructed closer to the full-resolution truth than bilinear filtering does, a view rectangle
@@ -21,12 +21,12 @@
 
 #include <gtest/gtest.h>
 
-#include "gpg/gal/backends/common/RenderScale.h"
+#include "scfa/gal/backends/common/RenderScale.h"
 #include "moho/app/NetworkPanel.h"
 #include "moho/render/Backdrop.h"
 
 using Microsoft::WRL::ComPtr;
-using namespace gpg::gal;
+using namespace scfa::gal;
 
 namespace
 {
@@ -680,6 +680,28 @@ TEST(
 )
 {
   TestArithmetic();
+}
+
+// ren_RenderScale 0, Automatic: the world keeps to about 1.5 million pixels on any screen.
+TEST(
+  RenderScale,
+  AutomaticCapsThePixelsNotTheShare
+)
+{
+  // A Galaxy S22 Ultra's three screen modes: its smallest is drawn whole, the others at the same size as each other.
+  EXPECT_FLOAT_EQ(AutomaticRenderScale(1544.0f, 720.0f), 1.0f);
+  EXPECT_NEAR(AutomaticRenderScale(2316.0f, 1080.0f), 0.774f, 0.001f);
+  EXPECT_NEAR(AutomaticRenderScale(3088.0f, 1440.0f), 0.581f, 0.001f);
+  for (const float height : {1080.0f, 1440.0f}) {
+    const float width = height * 3088.0f / 1440.0f;
+    const float scale = RenderScaleFactorFor(AutomaticRenderScale(width, height));
+    EXPECT_NEAR(width * scale * height * scale, kAutomaticRenderPixels, 1.0e4f);
+  }
+  EXPECT_FLOAT_EQ(AutomaticRenderScale(1366.0f, 768.0f), 1.0f); // a small laptop
+  EXPECT_NEAR(AutomaticRenderScale(1920.0f, 1080.0f), 0.851f, 0.001f);
+  // At 4K and more the render scale's own floor decides.
+  EXPECT_FLOAT_EQ(RenderScaleFactorFor(AutomaticRenderScale(3840.0f, 2160.0f)), 0.5f);
+  EXPECT_FLOAT_EQ(AutomaticRenderScale(0.0f, 0.0f), 1.0f); // a window that isn't there yet
 }
 
 // Backdrop mode (src/moho/render/Backdrop.h): the launcher's battle behind its pages is drawn at fewer frames and a

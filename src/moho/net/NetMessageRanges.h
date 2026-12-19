@@ -11,10 +11,6 @@ namespace moho
   // Dispatcher ranges are half-open [lower, upper), per CMessageDispatcher::PushReceiver.
   //
   // Binary evidence for these exact bounds:
-  // - FA 0x0053BB60 / Moho 0x10129420 (CNetClient ctor PushReceiver setup)
-  //   - [0,50), [50,60), [200,210)
-  // - FA 0x007C5CA0 (CMatchLobby::ConnectionMade)
-  //   - [100,120)
 
   // Sim command stream: 0..49
   constexpr unsigned MSGTYPE_SimBase = static_cast<unsigned>(ECmdStreamOp::CMDST_Advance);

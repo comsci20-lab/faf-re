@@ -12,13 +12,13 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
 #include "legacy/containers/Vector.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/reflection/SerializationError.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/containers/BVSet.h"
 #include "moho/entity/Entity.h"
@@ -40,13 +40,13 @@ namespace
   using RebuildMapStorage = std::map<unsigned int, const RUnitBlueprint*>;
   using FactoryCommandQueueStorage = fa::vector<WeakPtr<CUnitCommand>>;
 
-  [[nodiscard]] gpg::RType* CachedRebuildMapType()
+  [[nodiscard]] scfa::RType* CachedRebuildMapType()
   {
-    static gpg::RType* type = nullptr;
+    static scfa::RType* type = nullptr;
     if (!type) {
-      type = gpg::LookupRType(typeid(RebuildMapStorage));
+      type = scfa::LookupRType(typeid(RebuildMapStorage));
       if (!type) {
-        type = gpg::REF_FindFirstTypeNamed(
+        type = scfa::REF_FindFirstTypeNamed(
           {"std::map<unsigned int,Moho::RUnitBlueprint const *>", "map<unsigned int,Moho::RUnitBlueprint const *>"}
         );
       }
@@ -54,13 +54,13 @@ namespace
     return type;
   }
 
-  [[nodiscard]] gpg::RType* CachedFactoryCommandQueueType()
+  [[nodiscard]] scfa::RType* CachedFactoryCommandQueueType()
   {
-    static gpg::RType* type = nullptr;
+    static scfa::RType* type = nullptr;
     if (!type) {
-      type = gpg::LookupRType(typeid(FactoryCommandQueueStorage));
+      type = scfa::LookupRType(typeid(FactoryCommandQueueStorage));
       if (!type) {
-        type = gpg::REF_FindFirstTypeNamed(
+        type = scfa::REF_FindFirstTypeNamed(
           {"std::vector<Moho::WeakPtr<Moho::CUnitCommand>>", "vector<WeakPtr<CUnitCommand>>"}
         );
       }
@@ -68,12 +68,12 @@ namespace
     return type;
   }
 
-  [[nodiscard]] gpg::RRef MakeUnitRef(
+  [[nodiscard]] scfa::RRef MakeUnitRef(
     Unit* unit
   )
   {
-    gpg::RRef out{};
-    gpg::RType* const staticType = gpg::RTypeOf<Unit>();
+    scfa::RRef out{};
+    scfa::RType* const staticType = scfa::RTypeOf<Unit>();
     out.mObj = nullptr;
     out.mType = staticType;
     if (!unit || !staticType) {
@@ -81,9 +81,9 @@ namespace
       return out;
     }
 
-    gpg::RType* dynamicType = staticType;
+    scfa::RType* dynamicType = staticType;
     try {
-      dynamicType = gpg::LookupRType(typeid(*unit));
+      dynamicType = scfa::LookupRType(typeid(*unit));
     } catch (...) {
       dynamicType = staticType;
     }
@@ -96,62 +96,62 @@ namespace
       return out;
     }
 
-    out.mObj = gpg::CompleteObject(unit, baseOffset);
+    out.mObj = scfa::CompleteObject(unit, baseOffset);
     out.mType = dynamicType;
     return out;
   }
 
   [[nodiscard]] Unit* ReadPointerUnit(
-    gpg::ReadArchive* const archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* const archive,
+    const scfa::RRef& ownerRef
   )
   {
     if (!archive) {
       return nullptr;
     }
 
-    const gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RType* const expectedType = gpg::RTypeOf<Unit>();
+    scfa::RType* const expectedType = scfa::RTypeOf<Unit>();
     if (!expectedType || !tracked.type) {
       return static_cast<Unit*>(tracked.object);
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
 
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, expectedType);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, expectedType);
     if (upcast.mObj) {
       return static_cast<Unit*>(upcast.mObj);
     }
 
     const char* const expected = expectedType->GetName();
     const char* const actual = source.GetTypeName();
-    const fa::string message = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string message = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expected ? expected : "Unit",
       actual ? actual : "null"
     );
-    throw gpg::SerializationError(message.c_str());
+    throw scfa::SerializationError(message.c_str());
   }
 
   void WritePointerUnit(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     Unit* const unit,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef objectRef = MakeUnitRef(unit);
-    gpg::WriteRawPointer(archive, objectRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    const scfa::RRef objectRef = MakeUnitRef(unit);
+    scfa::WriteRawPointer(archive, objectRef, scfa::TrackedPointerState::Unowned, ownerRef);
   }
 
   [[nodiscard]] std::uint32_t EncodeRebuildKey(
@@ -196,25 +196,18 @@ namespace
 
 } // namespace
 
-gpg::RType* CAiBuilderImpl::sType = nullptr;
+scfa::RType* CAiBuilderImpl::sType = nullptr;
 
-/**
- * Address: 0x0059FAB0 (FUN_0059FAB0, default ctor)
- */
 CAiBuilderImpl::CAiBuilderImpl()
   : mOwnerUnit(nullptr)
   , mIsFactory(0)
   , mIsOnTarget(1)
   , mFactoryQueueDirty(1)
-  , mPad0B(0)
-  , mAimTarget(Wm3::Vector3f::Zero())
+  , mAimTarget(moho::math::Vector3f::Zero())
   , mRebuildStructures{}
   , mFactoryCommands()
 {}
 
-/**
- * Address: 0x0059F920 (FUN_0059F920, unit ctor)
- */
 CAiBuilderImpl::CAiBuilderImpl(
   Unit* const unit
 )
@@ -222,16 +215,11 @@ CAiBuilderImpl::CAiBuilderImpl(
   , mIsFactory(0)
   , mIsOnTarget(1)
   , mFactoryQueueDirty(0)
-  , mPad0B(0)
-  , mAimTarget(Wm3::Vector3f::Zero())
+  , mAimTarget(moho::math::Vector3f::Zero())
   , mRebuildStructures{}
   , mFactoryCommands()
 {}
 
-/**
- * Address: 0x0059FB50 (FUN_0059FB50, scalar deleting thunk)
- * Address: 0x0059F9C0 (FUN_0059F9C0, core dtor)
- */
 CAiBuilderImpl::~CAiBuilderImpl()
 {
   BuilderClearFactoryCommandQueue();
@@ -239,21 +227,18 @@ CAiBuilderImpl::~CAiBuilderImpl()
 }
 
 /**
- * Address: 0x005A2460 (FUN_005A2460, Moho::CAiBuilderImpl::MemberDeserialize)
- *
- * What it does:
  * Reads builder runtime state from archive lanes and marks the command queue
  * dirty for post-load revalidation.
  */
 void CAiBuilderImpl::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef owner{};
+  const scfa::RRef owner{};
   mOwnerUnit = ReadPointerUnit(archive, owner);
 
   bool value = false;
@@ -262,71 +247,59 @@ void CAiBuilderImpl::MemberDeserialize(
   archive->ReadBool(&value);
   mIsOnTarget = value ? 1u : 0u;
 
-  if (gpg::RType* const vector3Type = gpg::RTypeOf<Wm3::Vector3f>()) {
+  if (scfa::RType* const vector3Type = scfa::RTypeOf<moho::math::Vector3f>()) {
     archive->Read(vector3Type, &mAimTarget, owner);
   }
 
-  if (gpg::RType* const rebuildMapType = CachedRebuildMapType()) {
+  if (scfa::RType* const rebuildMapType = CachedRebuildMapType()) {
     archive->Read(rebuildMapType, &mRebuildStructures, owner);
   }
 
-  if (gpg::RType* const commandQueueType = CachedFactoryCommandQueueType()) {
+  if (scfa::RType* const commandQueueType = CachedFactoryCommandQueueType()) {
     archive->Read(commandQueueType, &mFactoryCommands, owner);
   }
 
   MarkFactoryQueueDirty();
 }
 
-// Addresses 0x005A1CE0/0x005A21E0 (the "ThunkA"/"ThunkB" serializer-load
-// duplicates formerly modeled here) are dead: zero data_refs/call_edges for
-// both, and no source-level caller anywhere in src/**.
-// `CAiBuilderImplSerializer::Deserialize` (CAiBuilderImplSerializer.cpp,
-// wired via that class's ctor) already calls
-// `CAiBuilderImpl::MemberDeserialize` directly.
+// `CAiBuilderImplSerializer::Deserialize` (CAiBuilderImplSerializer.cpp, wired
+// via that class's ctor) already calls `CAiBuilderImpl::MemberDeserialize`
+// directly.
 
 /**
- * Address: 0x005A2550 (FUN_005A2550, Moho::CAiBuilderImpl::MemberSerialize)
- *
- * What it does:
  * Writes builder runtime state to archive lanes.
  */
 void CAiBuilderImpl::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef owner{};
+  const scfa::RRef owner{};
   WritePointerUnit(archive, mOwnerUnit, owner);
   archive->WriteBool(mIsFactory != 0u);
   archive->WriteBool(mIsOnTarget != 0u);
 
-  if (gpg::RType* const vector3Type = gpg::RTypeOf<Wm3::Vector3f>()) {
+  if (scfa::RType* const vector3Type = scfa::RTypeOf<moho::math::Vector3f>()) {
     archive->Write(vector3Type, &mAimTarget, owner);
   }
 
-  if (gpg::RType* const rebuildMapType = CachedRebuildMapType()) {
+  if (scfa::RType* const rebuildMapType = CachedRebuildMapType()) {
     archive->Write(rebuildMapType, &mRebuildStructures, owner);
   }
 
-  if (gpg::RType* const commandQueueType = CachedFactoryCommandQueueType()) {
+  if (scfa::RType* const commandQueueType = CachedFactoryCommandQueueType()) {
     archive->Write(commandQueueType, &mFactoryCommands, owner);
   }
 }
 
-/**
- * Address: 0x0059FAA0 (FUN_0059FAA0)
- */
 bool CAiBuilderImpl::BuilderIsFactory() const
 {
   return mIsFactory != 0;
 }
 
-/**
- * Address: 0x0059FA90 (FUN_0059FA90)
- */
 void CAiBuilderImpl::BuilderSetIsFactory(
   const bool isFactory
 )
@@ -335,14 +308,8 @@ void CAiBuilderImpl::BuilderSetIsFactory(
 }
 
 /**
- * Address: 0x0059EEF0 (FUN_0059EEF0)
- *
- * The rally offset is rotated inline at 0x0059EF1F..0x0059F0D2, not through
- * `MultQuadVec` (0x00452D40): only the forward (+Z) and right (+X) axes are
- * expanded, each pair of products summed before the `*2`, and the offset is
- * `forward*RallyZ + right*RallyX` with no y lane. `QuatToMatrix` pre-doubles
- * one factor of each product instead, which rounds differently once a
- * product is denormal.
+ * `QuatToMatrix` pre-doubles one factor of each product instead, which rounds
+ * differently once a product is denormal.
  */
 void CAiBuilderImpl::BuilderSetUpInitialRally()
 {
@@ -356,26 +323,23 @@ void CAiBuilderImpl::BuilderSetUpInitialRally()
   }
 
   const VTransform& transform = mOwnerUnit->GetTransform();
-  const Wm3::Quaternionf& q = transform.orient_;
-  const Wm3::Vector3f forward = QuatForwardAxis(q);
-  const Wm3::Vector3f right{
+  const moho::math::Quaternionf& q = transform.orient_;
+  const moho::math::Vector3f forward = QuatForwardAxis(q);
+  const moho::math::Vector3f right{
     1.0f - (((q.z * q.z) + (q.y * q.y)) * 2.0f),
     ((q.y * q.x) + (q.z * q.w)) * 2.0f,
     ((q.z * q.x) - (q.y * q.w)) * 2.0f,
   };
-  const Wm3::Vector3f rotatedRally =
+  const moho::math::Vector3f rotatedRally =
     (forward * blueprint->Economy.InitialRallyZ) + (right * blueprint->Economy.InitialRallyX);
-  const Wm3::Vector3f rallyWorldPos = transform.pos_ + rotatedRally;
+  const moho::math::Vector3f rallyWorldPos = transform.pos_ + rotatedRally;
 
-  // Sim-internal issue, not the ICommandSink one. 0x0059F1D6 calls
-  // `UNIT_IssueFactoryCommand(issueData, mUnit->mSim, entitySet, 1)` -
-  // `IssueFactoryCommandToSelectedUnits` here - over a locally built
-  // `EntitySetTemplate_Unit` holding just this factory. Routing it through
+  // Sim-internal issue, not the ICommandSink one. Routing it through
   // `Sim::IssueFactoryCommand` instead put it behind `ValidateNewCommandId`,
   // which reads the network command id this payload never carries: the rally
-  // point was rejected every time with "ignoring issue of cmd id 0xffffffff
-  // ... the id's source (255) is wrong (should be 0)", so a new factory came
-  // up with no rally point at all.
+  // point was rejected every time with "ignoring issue of cmd id 0xffffffff ...
+  // the id's source (255) is wrong (should be 0)", so a new factory came up
+  // with no rally point at all.
   EntitySetTemplate<Unit> factorySet{};
   (void)factorySet.Add(mOwnerUnit);
 
@@ -389,20 +353,8 @@ void CAiBuilderImpl::BuilderSetUpInitialRally()
 }
 
 /**
- * Address: 0x0059F220 (FUN_0059F220)
- *
- * What it does:
- * Drops queued transport-load orders whose target is no longer something a
- * factory can ferry to (a ferry beacon, a transport or an air staging
- * platform), then re-rallies when the queue is left empty.
- *
- * The target is the order's own weak target (`mTarget.targetEntity`,
- * command +0x120, 0x0059F282), not an entity-id lookup. Each dropped order
- * releases the owner (0x0059F3D4) and is erased in place (0x0059F3E6). An
- * order slot that has gone empty is re-tested without advancing
- * (0x0059F264/0x0059F26F jump back to the loop test at 0x0059F402), exactly
- * as the binary does. The empty-queue test is inline (0x0059F411..0x0059F420)
- * before the rally virtual (slot 3, `+0x0C`).
+ * Drops queued transport-load orders whose target is no longer something a factory can ferry to (a ferry beacon, a
+ * transport or an air staging platform), then re-rallies when the queue is left empty.
  */
 void CAiBuilderImpl::BuilderValidateFactoryCommandQueue()
 {
@@ -434,25 +386,16 @@ void CAiBuilderImpl::BuilderValidateFactoryCommandQueue()
   }
 }
 
-/**
- * Address: 0x0059F440 (FUN_0059F440)
- */
 bool CAiBuilderImpl::BuilderIsFactoryQueueEmpty() const
 {
   return mFactoryCommands.empty();
 }
 
-/**
- * Address: 0x0059EED0 (FUN_0059EED0)
- */
 bool CAiBuilderImpl::BuilderIsFactoryQueueDirty() const
 {
   return mFactoryQueueDirty != 0;
 }
 
-/**
- * Address: 0x0059EEE0 (FUN_0059EEE0)
- */
 void CAiBuilderImpl::BuilderSetFactoryQueueDirty(
   const bool dirty
 )
@@ -474,17 +417,11 @@ void CAiBuilderImpl::MarkFactoryQueueDirty() noexcept
 #endif
 }
 
-/**
- * Address: 0x0059F470 (FUN_0059F470)
- */
 fa::vector<WeakPtr<CUnitCommand>>& CAiBuilderImpl::BuilderGetFactoryCommandQueue()
 {
   return mFactoryCommands;
 }
 
-/**
- * Address: 0x0059F480 (FUN_0059F480)
- */
 bool CAiBuilderImpl::BuilderIsBusy() const
 {
   if (!mOwnerUnit || !mOwnerUnit->CommandQueue) {
@@ -512,9 +449,6 @@ bool CAiBuilderImpl::BuilderIsBusy() const
   }
 }
 
-/**
- * Address: 0x0059F4D0 (FUN_0059F4D0)
- */
 void CAiBuilderImpl::BuilderAddFactoryCommand(
   CUnitCommand* const command,
   const int index
@@ -528,9 +462,6 @@ void CAiBuilderImpl::BuilderAddFactoryCommand(
   MarkFactoryQueueDirty();
 }
 
-/**
- * Address: 0x0059F500 (FUN_0059F500)
- */
 bool CAiBuilderImpl::BuilderContainsCommand(
   CUnitCommand* const command
 )
@@ -547,9 +478,6 @@ bool CAiBuilderImpl::BuilderContainsCommand(
   return false;
 }
 
-/**
- * Address: 0x0059F540 (FUN_0059F540)
- */
 CUnitCommand* CAiBuilderImpl::BuilderGetFactoryCommand(
   const int index
 )
@@ -566,9 +494,6 @@ CUnitCommand* CAiBuilderImpl::BuilderGetFactoryCommand(
   return mFactoryCommands[idx].GetObjectPtr();
 }
 
-/**
- * Address: 0x0059F580 (FUN_0059F580)
- */
 void CAiBuilderImpl::BuilderRemoveFactoryCommand(
   CUnitCommand* const command
 )
@@ -581,9 +506,6 @@ void CAiBuilderImpl::BuilderRemoveFactoryCommand(
   MarkFactoryQueueDirty();
 }
 
-/**
- * Address: 0x0059F5A0 (FUN_0059F5A0)
- */
 void CAiBuilderImpl::BuilderClearFactoryCommandQueue()
 {
   while (!mFactoryCommands.empty()) {
@@ -599,32 +521,23 @@ void CAiBuilderImpl::BuilderClearFactoryCommandQueue()
   MarkFactoryQueueDirty();
 }
 
-/**
- * Address: 0x0059F600 (FUN_0059F600)
- */
 void CAiBuilderImpl::BuilderSetAimTarget(
-  const Wm3::Vector3f target
+  const moho::math::Vector3f target
 )
 {
   mAimTarget = target;
-  // 0x0059F62D: `Vector3::CompareArrays` (0x004F0A50, a memcmp) against the
-  // zero vector -- a bitwise "differs from zero" test, not a length test.
-  if (mOwnerUnit && target != Wm3::Vector3f::Zero()) {
+  // `Vector3::CompareArrays` (a memcmp) against the zero vector -- a bitwise
+  // "differs from zero" test, not a length test.
+  if (mOwnerUnit && target != moho::math::Vector3f::Zero()) {
     mOwnerUnit->RunScript("OnPrepareArmToBuild");
   }
 }
 
-/**
- * Address: 0x0059F650 (FUN_0059F650)
- */
-Wm3::Vector3f CAiBuilderImpl::BuilderGetAimTarget() const
+moho::math::Vector3f CAiBuilderImpl::BuilderGetAimTarget() const
 {
   return mAimTarget;
 }
 
-/**
- * Address: 0x0059F670 (FUN_0059F670)
- */
 void CAiBuilderImpl::BuilderSetOnTarget(
   const bool onTarget
 )
@@ -632,17 +545,11 @@ void CAiBuilderImpl::BuilderSetOnTarget(
   mIsOnTarget = static_cast<std::uint8_t>(onTarget);
 }
 
-/**
- * Address: 0x0059F680 (FUN_0059F680)
- */
 bool CAiBuilderImpl::BuilderGetOnTarget() const
 {
   return mIsOnTarget != 0;
 }
 
-/**
- * Address: 0x0059F690 (FUN_0059F690)
- */
 void CAiBuilderImpl::BuilderAddRebuildStructure(
   const SOCellPos& cellPos,
   const RUnitBlueprint* const blueprint
@@ -651,9 +558,6 @@ void CAiBuilderImpl::BuilderAddRebuildStructure(
   mRebuildStructures[EncodeRebuildKey(cellPos)] = blueprint;
 }
 
-/**
- * Address: 0x0059F6C0 (FUN_0059F6C0)
- */
 void CAiBuilderImpl::BuilderRemoveRebuildStructure(
   const SOCellPos& cellPos
 )
@@ -661,17 +565,11 @@ void CAiBuilderImpl::BuilderRemoveRebuildStructure(
   (void)mRebuildStructures.erase(EncodeRebuildKey(cellPos));
 }
 
-/**
- * Address: 0x0059F710 (FUN_0059F710)
- */
 void CAiBuilderImpl::BuilderClearRebuildStructure()
 {
   mRebuildStructures.clear();
 }
 
-/**
- * Address: 0x0059F740 (FUN_0059F740)
- */
 const RUnitBlueprint* CAiBuilderImpl::BuilderGetNextRebuildStructure(
   SOCellPos& outCellPos
 )
@@ -685,11 +583,11 @@ const RUnitBlueprint* CAiBuilderImpl::BuilderGetNextRebuildStructure(
   const Sim* const sim = mOwnerUnit->SimulationRef;
   const STIMap* const mapData = sim ? sim->mMapData : nullptr;
   const CHeightField* const heightField = (mapData && mapData->mHeightField) ? mapData->mHeightField.get() : nullptr;
-  const Wm3::Vector3f unitPos = mOwnerUnit->GetPosition();
+  const moho::math::Vector3f unitPos = mOwnerUnit->GetPosition();
 
   const RUnitBlueprint* bestBlueprint = nullptr;
   SOCellPos bestCell{0, 0};
-  float bestDist = gpg::pInf;
+  float bestDist = scfa::pInf;
 
   for (const auto& [encodedCell, blueprint] : mRebuildStructures) {
     if (!blueprint) {
@@ -703,7 +601,8 @@ const RUnitBlueprint* CAiBuilderImpl::BuilderGetNextRebuildStructure(
     float centerY = 0.0f;
     if (heightField) {
       centerY = heightField->GetElevation(centerX, centerZ);
-      // Engine addition (water bodies): the level at the centre; -10000 without water.
+      // Added in our engine implementation (water bodies): the level at the centre;
+      // -10000 without water.
       const float waterElevation = mapData ? mapData->GetWaterElevationAt(centerX, centerZ) : -10000.0f;
       if (!HasSeabedOccupancy(blueprint->mFootprint) && mapData && waterElevation > centerY) {
         centerY = waterElevation;
@@ -713,8 +612,8 @@ const RUnitBlueprint* CAiBuilderImpl::BuilderGetNextRebuildStructure(
     const float dx = centerX - unitPos.x;
     const float dy = centerY - unitPos.y;
     const float dz = centerZ - unitPos.z;
-    // 0x0059F87C-0x0059F8A5: summed `(dz*dz + dy*dy) + dx*dx`; `comiss best,
-    // dist` / `jbe` also skips an unordered distance.
+    // Summed `(dz*dz + dy*dy) + dx*dx`; `comiss best, dist` / `jbe` also skips
+    // an unordered distance.
     const float distSq = ((dz * dz) + (dy * dy)) + (dx * dx);
 
     if (!(bestDist > distSq)) {
@@ -743,59 +642,32 @@ const RUnitBlueprint* CAiBuilderImpl::BuilderGetNextRebuildStructure(
 
 namespace moho
 {
-  /**
-   * Address: 0x0059FD90 (FUN_0059FD90)
-   */
   void CAiBuilderImpl::MemberConstruct(
-    gpg::ReadArchive&,
+    scfa::ReadArchive&,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    result.SetUnowned(gpg::MakeRRef(new CAiBuilderImpl()), 0u);
+    result.SetUnowned(scfa::MakeRRef(new CAiBuilderImpl()), 0u);
   }
 
-  /**
-   * `gpg::SerConstructHelper<CAiBuilderImpl>`, vtable 0x00E1B7FC.
-   *
-   * Address: 0x00BCC2E0 (FUN_00BCC2E0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF6AC0 (FUN_00BF6AC0 -- the global's destructor.)
-   * Address: 0x005A0650 (FUN_005A0650 -- `Init`.)
-   * Address: 0x0059FD80 (FUN_0059FD80 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x005A1C80 (FUN_005A1C80 -- `Delete`.)
-   */
-  struct CAiBuilderImplConstruct : gpg::SerConstructHelper<CAiBuilderImpl>
+  struct CAiBuilderImplConstruct : scfa::SerConstructHelper<CAiBuilderImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AE644 -- process-global `CAiBuilderImplConstruct` singleton.
   moho::CAiBuilderImplConstruct gCAiBuilderImplConstruct;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAiBuilderImpl>`, vtable 0x00E1B80C.
-   *
-   * Address: 0x00BCC320 (FUN_00BCC320 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF6AF0 (FUN_00BF6AF0 -- the global's destructor.)
-   * Address: 0x0059FE70 (FUN_0059FE70 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x0059FEA0 (FUN_0059FEA0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005A1CF0 (FUN_005A1CF0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005A21F0 (FUN_005A21F0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005A06D0 (FUN_005A06D0 -- `Init`.)
-   * Address: 0x0059FE20 (FUN_0059FE20 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0059FE30 (FUN_0059FE30 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAiBuilderImplSerializer : gpg::SerSaveLoadHelper<CAiBuilderImpl>
+  struct CAiBuilderImplSerializer : scfa::SerSaveLoadHelper<CAiBuilderImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AE5CC -- process-global `CAiBuilderImplSerializer` singleton.
   moho::CAiBuilderImplSerializer gCAiBuilderImplSerializer;
 } // namespace

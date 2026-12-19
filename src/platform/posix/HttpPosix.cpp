@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP1-WP4): platform::http on POSIX (src/platform/Http.h): BSD sockets with
-// Mbed TLS (the build's scfa_mbedtls) for https and wss, HTTP/1.1 written here. Certificates come from the system's
-// CA bundle. No proxy support yet.
+// Added in our engine implementation (in-game launcher plan, WP1-WP4): platform::http on POSIX
+// (src/platform/Http.h): BSD sockets with Mbed TLS (the build's scfa_mbedtls) for https and wss, HTTP/1.1 written
+// here. Certificates come from the system's CA bundle. No proxy support yet.
 //
 // One connection is never used by two threads at once: Mbed TLS keeps one state for both directions. The WebSocket
 // and the stream run their socket non-blocking and wait in poll() without holding the connection's lock, so a send
@@ -88,6 +88,14 @@ namespace platform::http
         if (roots.loaded == 0 && mbedtls_x509_crt_parse_path(&roots.chain, "/etc/ssl/certs") >= 0) {
           ++roots.loaded;
         }
+#if SCFA_PLATFORM_ANDROID // Android keeps the system's roots one file each, in a folder of its own
+        // The updatable store from Android 14 on, else the system image's.
+        for (const char* folder : {"/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"}) {
+          if (roots.loaded == 0 && mbedtls_x509_crt_parse_path(&roots.chain, folder) >= 0) {
+            ++roots.loaded;
+          }
+        }
+#endif
       });
       return roots;
     }
@@ -1146,7 +1154,7 @@ namespace platform::http
       connection = mState->connection;
     }
     if (!connection) {
-      return std::unexpected("not connected");
+      return std::unexpected("no connection");
     }
     std::string frame;
     frame += static_cast<char>(0x80 | (utf8 ? 0x1 : 0x2));
@@ -1207,7 +1215,7 @@ namespace platform::http
       connection = mState->connection;
     }
     if (!connection) {
-      return std::unexpected("not connected");
+      return std::unexpected("no connection");
     }
     std::string& buffer = mState->buffer;
     for (;;) {

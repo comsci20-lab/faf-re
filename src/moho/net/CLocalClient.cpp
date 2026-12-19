@@ -6,13 +6,10 @@
 
 #include "CClientManagerImpl.h"
 #include "CMessage.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 using namespace moho;
 
 /**
- * Address: 0x0053B9D0 (FUN_0053B9D0)
- *
- * What it does:
  * Runs the local-client derived constructor lane by forwarding to
  * `CClientBase` initialization and binding the `CLocalClient` vtable.
  */
@@ -28,18 +25,8 @@ CLocalClient::CLocalClient(
 {}
 
 /**
- * Address: 0x0053BA00 (FUN_0053BA00)
- * Address: 0x10129280 (sub_10129280)
- *
  * float ()
  *
- * IDA signature (FA):
- * double sub_53BA00();
- *
- * IDA signature (MohoEngine):
- * double sub_10129280();
- *
- * What it does:
  * Returns constant `0.0f` for local clients.
  */
 float CLocalClient::GetStatusMetricA()
@@ -48,18 +35,8 @@ float CLocalClient::GetStatusMetricA()
 }
 
 /**
- * Address: 0x0053BA10 (FUN_0053BA10)
- * Address: 0x10129290 (sub_10129290)
- *
  * float ()
  *
- * IDA signature (FA):
- * double Moho::CLocalClient::Func3();
- *
- * IDA signature (MohoEngine):
- * double sub_10129290();
- *
- * What it does:
  * Returns constant `0.0f` for local clients.
  */
 float CLocalClient::GetStatusMetricB()
@@ -68,18 +45,6 @@ float CLocalClient::GetStatusMetricB()
 }
 
 /**
- * Address: 0x0053D190 (FUN_0053D190)
- * Address: 0x1012A920 (sub_1012A920)
- *
- * CMessage &
- *
- * IDA signature (FA):
- * void __thiscall Moho::CLocalClient::Process(Moho::CLocalClient *this, CMessage *msg);
- *
- * IDA signature (MohoEngine):
- * void __thiscall sub_1012A920(_DWORD *this, int a2);
- *
- * What it does:
  * Takes manager lock, runs shared base incoming-message processing, and
  * signals the manager's current event unless the manager is inside `DoBeat`.
  */
@@ -95,22 +60,12 @@ void CLocalClient::Process(
 }
 
 /**
- * Address: 0x0053D220 (FUN_0053D220)
- * Address: 0x1012A9B0 (sub_1012A9B0)
- *
  * void ()
  *
- * IDA signature (FA):
- * int __thiscall sub_53D220(void *this, int a2);
- *
- * IDA signature (MohoEngine):
- * int __thiscall sub_1012A9B0(const char *this, int a2);
- *
- * What it does:
  * Logs local client banner then forwards to `CClientBase::Debug()`.
  */
 void CLocalClient::Debug()
 {
-  gpg::Logf("    CLocalClient %p:", static_cast<const void*>(this));
+  scfa::Logf("    CLocalClient %p:", static_cast<const void*>(this));
   CClientBase::Debug();
 }

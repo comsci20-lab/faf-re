@@ -7,7 +7,7 @@
 #include <cstring>
 #include <new>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/console/CConAlias.h"
 #include "moho/entity/EntityCategoryReflection.h"
@@ -46,9 +46,6 @@ namespace
   constexpr const char* kUnidentifiedColorFieldName = "UnidentifiedColor";
 
   /**
-   * Address: 0x00506850 (FUN_00506850, Moho::GetColorLuaState)
-   *
-   * What it does:
    * Returns process-static Lua state used for game-color table loading.
    */
   [[nodiscard]] LuaPlus::LuaState* GetColorLuaState()
@@ -132,17 +129,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00506760 (FUN_00506760, ?GetColors@Moho@@YA?AVLuaObject@LuaPlus@@AAVLuaState@3@@Z)
-   *
-   * What it does:
-   * Lazily creates and loads the static `sGameColorsObj` table by executing
-   * `/lua/gameColors.lua`; throws `XDataError` when script load fails.
-   *
-   * Declared in `CArmyLuaFunctionRegistrations.h` (rather than kept
-   * file-private) so other TUs that need the cached game-colors table -
-   * `StrategicIconAuxView`'s constructor in `CWldSession.cpp` (0x0085B2A0)
-   * reads `GameColors.TeamColorMode` from it - reuse this one static load
-   * instead of duplicating it.
+   * Lazily creates and loads the static `sGameColorsObj` table by executing `/lua/gameColors.lua`; throws `XDataError`
+   * when script load fails.
    */
   [[nodiscard]] LuaPlus::LuaObject* GetColors()
   {
@@ -154,7 +142,7 @@ namespace moho
       LuaPlus::LuaState* const colorState = GetColorLuaState();
       sGameColorsObject.AssignNewTable(colorState, 0, 0);
       if (!moho::SCR_LuaDoScript(colorState, kGameColorsScriptPath, &sGameColorsObject)) {
-        throw moho::XDataError("Error reading gameColors");
+        throw moho::XDataError("Fault reading gameColors");
       }
       sLoadOnce = false;
     }
@@ -162,15 +150,7 @@ namespace moho
     return &sGameColorsObject;
   }
 
-  /**
-   * Address: 0x005068B0 (FUN_005068B0, ?GetPlayerColor@Moho@@YAIH@Z)
-   *
-   * int idx
-   *
-   * What it does:
-   * Resolves one configured player color entry by index and decodes it into
-   * packed ARGB.
-   */
+  /** int idx Resolves one configured player color entry by index and decodes it into packed ARGB. */
   std::uint32_t GetPlayerColor(
     const int idx
   )
@@ -180,15 +160,7 @@ namespace moho
     return ResolvePlayerColorByIndex(colorState, idx);
   }
 
-  /**
-   * Address: 0x00506970 (FUN_00506970, ?GetArmyColor@Moho@@YAIH@Z)
-   *
-   * int idx
-   *
-   * What it does:
-   * Resolves one configured army color entry by index and decodes it into
-   * packed ARGB.
-   */
+  /** int idx Resolves one configured army color entry by index and decodes it into packed ARGB. */
   std::uint32_t GetArmyColor(
     const int idx
   )
@@ -199,9 +171,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00506B20 (FUN_00506B20, ?GetPlayerColorCount@Moho@@YAIXZ)
-   *
-   * What it does:
    * Returns the number of configured player colors.
    */
   std::uint32_t GetPlayerColorCount()
@@ -212,9 +181,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00506BB0 (FUN_00506BB0, ?GetCivilianArmyColor@Moho@@YAIXZ)
-   *
-   * What it does:
    * Decodes the configured civilian army color token into packed ARGB.
    */
   std::uint32_t GetCivilianArmyColor()
@@ -225,9 +191,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00506C40 (FUN_00506C40, ?GetUnidentifiedColor@Moho@@YAIXZ)
-   *
-   * What it does:
    * Decodes the configured unidentified color token into packed ARGB.
    */
   std::uint32_t GetUnidentifiedColor()
@@ -238,13 +201,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00506CD0 (FUN_00506CD0, func_GetColorIndex)
-   *
-   * int packedColor
-   *
-   * What it does:
-   * Scans the configured army-color table and returns the first index whose
-   * decoded color matches `packedColor`; defaults to `3` when not found.
+   * int packedColor Scans the configured army-color table and returns the first index whose decoded color matches
+   * `packedColor`; defaults to `3` when not found.
    */
   int func_GetColorIndex(
     const int packedColor
@@ -274,9 +232,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007092E0 (FUN_007092E0, func_CreateInitialArmyUnit_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `CreateInitialArmyUnit`.
    */
   CScrLuaInitForm* func_CreateInitialArmyUnit_LuaFuncDef()
@@ -293,9 +248,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00709E70 (FUN_00709E70, func_SetArmyColorIndex_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `SetArmyColorIndex`.
    */
   CScrLuaInitForm* func_SetArmyColorIndex_LuaFuncDef()
@@ -312,9 +264,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0070A700 (FUN_0070A700, func_AddBuildRestriction_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `AddBuildRestriction`.
    */
   CScrLuaInitForm* func_AddBuildRestriction_LuaFuncDef()
@@ -331,9 +280,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0070A820 (FUN_0070A820, func_RemoveBuildRestriction_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `RemoveBuildRestriction`.
    */
   CScrLuaInitForm* func_RemoveBuildRestriction_LuaFuncDef()
@@ -350,9 +296,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007092C0 (FUN_007092C0, cfunc_CreateInitialArmyUnit)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CreateInitialArmyUnitL`.
    */
@@ -364,9 +307,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00709E50 (FUN_00709E50, cfunc_SetArmyColorIndex)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_SetArmyColorIndexL`.
    */
   int cfunc_SetArmyColorIndex(
@@ -377,9 +317,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00709ED0 (FUN_00709ED0, cfunc_SetArmyColorIndexL)
-   *
-   * What it does:
    * Reads `(army, colorIndex)`, resolves one configured player color by index,
    * and writes both army color lanes.
    */
@@ -410,9 +347,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0070A6E0 (FUN_0070A6E0, cfunc_AddBuildRestriction)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_AddBuildRestrictionL`.
    */
   int cfunc_AddBuildRestriction(
@@ -423,9 +357,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0070A800 (FUN_0070A800, cfunc_RemoveBuildRestriction)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_RemoveBuildRestrictionL`.
    */
@@ -437,9 +368,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00709340 (FUN_00709340, cfunc_CreateInitialArmyUnitL)
-   *
-   * What it does:
    * Reads `(army, initialUnitName)`, resolves one unit blueprint from rules,
    * and creates one initial unit at that army start position.
    */
@@ -466,26 +394,26 @@ namespace moho
       initialUnitName = "";
     }
 
-    // 0x00709431/0x00709449: the name is copied into a string and canonized
-    // through `STR_CopyFilename` (lowercase, `/` -> `\`) into the `RResId`
-    // before the rules lookup; the error reports the raw, uncanonized name.
+    // The name is copied into a string and canonized through `STR_CopyFilename`
+    // (lowercase, `/` -> `\`) into the `RResId` before the rules lookup; the
+    // error reports the raw, uncanonized name.
     const fa::string initialUnitBlueprintName(initialUnitName);
     RResId blueprintId{};
-    (void)gpg::STR_CopyFilename(&blueprintId.name, &initialUnitBlueprintName);
+    (void)scfa::STR_CopyFilename(&blueprintId.name, &initialUnitBlueprintName);
 
     RUnitBlueprint* blueprint = nullptr;
     if (sim && sim->mRules) {
       blueprint = sim->mRules->GetUnitBlueprint(blueprintId);
     }
     if (!blueprint) {
-      LuaPlus::LuaState::Error(state, "Unknown initial unit: %s", initialUnitBlueprintName.c_str());
+      LuaPlus::LuaState::Error(state, "No such initial unit: %s", initialUnitBlueprintName.c_str());
     }
 
-    Wm3::Vector2f startPosition{};
+    moho::math::Vector2f startPosition{};
     army->GetArmyStartPos(startPosition);
 
     SUnitConstructionParams constructionParams{
-      0, Wm3::Vector3f{startPosition.x, 0.0f, startPosition.y}, army, blueprint, nullptr, true
+      0, moho::math::Vector3f{startPosition.x, 0.0f, startPosition.y}, army, blueprint, nullptr, true
     };
     constructionParams.mTransform.orient_.w = 1.0f;
     constructionParams.mTransform.orient_.x = 0.0f;
@@ -493,12 +421,6 @@ namespace moho
     constructionParams.mTransform.orient_.z = 0.0f;
     constructionParams.mUseLayerOverride = 1;
 
-    // 0x0070950D `call ??2@YAPAXI@Z` then 0x0070952B
-    // `call ??0Unit@Moho@@QAE@ABUSUnitConstructionParams@1@@Z`: the initial
-    // army unit is constructed directly, with nothing between the
-    // unknown-blueprint `Error` at 0x0070949C and that `operator new` -- no
-    // `IgnoreUnitCap`, no `GetUnitCap`, no `GetArmyUnitCostTotal`.
-    //
     // Routing this through `Sim::CreateUnitForScript` added `Sim::CreateUnit`'s
     // unit-cap gate, which returns nullptr (and fires the army brain's
     // `OnUnitCapLimitReached`) whenever
@@ -512,7 +434,7 @@ namespace moho
 
     Unit* const unit = sim ? sim->CreateInitialArmyUnit(constructionParams) : nullptr;
     if (!unit) {
-      LuaPlus::LuaState::Error(state, "SetArmyStart() failed");
+      LuaPlus::LuaState::Error(state, "SetArmyStart() errors");
     }
 
     unit->mLuaObj.PushStack(state);
@@ -520,9 +442,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0070A760 (FUN_0070A760, cfunc_AddBuildRestrictionL)
-   *
-   * What it does:
    * Reads `(army, categorySet)` and applies one build restriction to that army.
    */
   int cfunc_AddBuildRestrictionL(
@@ -545,9 +464,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0070A880 (FUN_0070A880, cfunc_RemoveBuildRestrictionL)
-   *
-   * What it does:
    * Reads `(army, categorySet)` and removes one build restriction from that
    * army.
    */
@@ -571,9 +487,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9D10 (FUN_00BD9D10, register_GetArmyBrain_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_GetArmyBrain_LuaFuncDef` to `func_GetArmyBrain_LuaFuncDef`.
    */
   CScrLuaInitForm* register_GetArmyBrain_LuaFuncDef()
@@ -582,9 +495,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9D30 (FUN_00BD9D30, register_GenerateArmyStart_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_GenerateArmyStart_LuaFuncDef` to `func_GenerateArmyStart_LuaFuncDef`.
    */
   CScrLuaInitForm* register_GenerateArmyStart_LuaFuncDef()
@@ -593,9 +503,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9D40 (FUN_00BD9D40, register_SetArmyPlans_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_SetArmyPlans_LuaFuncDef` to `func_SetArmyPlans_LuaFuncDef`.
    */
   CScrLuaInitForm* register_SetArmyPlans_LuaFuncDef()
@@ -604,9 +511,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9D50 (FUN_00BD9D50, register_InitializeArmyAI_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_InitializeArmyAI_LuaFuncDef` to `func_InitializeArmyAI_LuaFuncDef`.
    */
   CScrLuaInitForm* register_InitializeArmyAI_LuaFuncDef()
@@ -615,9 +519,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9D60 (FUN_00BD9D60, register_ArmyInitializePrebuiltUnits_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_ArmyInitializePrebuiltUnits_LuaFuncDef` to `func_ArmyInitializePrebuiltUnits_LuaFuncDef`.
    */
   CScrLuaInitForm* register_ArmyInitializePrebuiltUnits_LuaFuncDef()
@@ -626,9 +527,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9D70 (FUN_00BD9D70, register_ArmyGetHandicap_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_ArmyGetHandicap_LuaFuncDef` to `func_ArmyGetHandicap_LuaFuncDef`.
    */
   CScrLuaInitForm* register_ArmyGetHandicap_LuaFuncDef()
@@ -637,9 +535,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9DA0 (FUN_00BD9DA0, register_GetArmyUnitCap_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_GetArmyUnitCap_LuaFuncDef` to `func_GetArmyUnitCap_LuaFuncDef`.
    */
   CScrLuaInitForm* register_GetArmyUnitCap_LuaFuncDef()
@@ -648,9 +543,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9DB0 (FUN_00BD9DB0, register_SetArmyUnitCap_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_SetArmyUnitCap_LuaFuncDef` to `func_SetArmyUnitCap_LuaFuncDef`.
    */
   CScrLuaInitForm* register_SetArmyUnitCap_LuaFuncDef()
@@ -659,9 +551,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9DC0 (FUN_00BD9DC0, register_SetIgnoreArmyUnitCap_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_SetIgnoreArmyUnitCap_LuaFuncDef` to `func_SetIgnoreArmyUnitCap_LuaFuncDef`.
    */
   CScrLuaInitForm* register_SetIgnoreArmyUnitCap_LuaFuncDef()
@@ -670,9 +559,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9DE0 (FUN_00BD9DE0, register_CreateInitialArmyUnit_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_CreateInitialArmyUnit_LuaFuncDef` to `func_CreateInitialArmyUnit_LuaFuncDef`.
    */
   CScrLuaInitForm* register_CreateInitialArmyUnit_LuaFuncDef()
@@ -681,9 +567,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9DF0 (FUN_00BD9DF0, register_SetAlliance_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_SetAlliance_LuaFuncDef` to `func_SetAlliance_LuaFuncDef`.
    */
   CScrLuaInitForm* register_SetAlliance_LuaFuncDef()
@@ -692,9 +575,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9E00 (FUN_00BD9E00, register_SetAllianceOneWay_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_SetAllianceOneWay_LuaFuncDef` to `func_SetAllianceOneWay_LuaFuncDef`.
    */
   CScrLuaInitForm* register_SetAllianceOneWay_LuaFuncDef()
@@ -703,9 +583,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9E30 (FUN_00BD9E30, register_IsEnemySim_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IsEnemySim_LuaFuncDef` to `func_IsEnemySim_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IsEnemySim_LuaFuncDef()
@@ -714,9 +591,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9E40 (FUN_00BD9E40, register_IsNeutralSim_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_IsNeutralSim_LuaFuncDef` to `func_IsNeutralSim_LuaFuncDef`.
    */
   CScrLuaInitForm* register_IsNeutralSim_LuaFuncDef()
@@ -725,9 +599,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9E70 (FUN_00BD9E70, register_SetArmyFactionIndex_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_SetArmyFactionIndex_LuaFuncDef` to `func_SetArmyFactionIndex_LuaFuncDef`.
    */
   CScrLuaInitForm* register_SetArmyFactionIndex_LuaFuncDef()
@@ -736,9 +607,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9E90 (FUN_00BD9E90, register_SetArmyColor_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_SetArmyColor_LuaFuncDef` to `func_SetArmyColor_LuaFuncDef`.
    */
   CScrLuaInitForm* register_SetArmyColor_LuaFuncDef()
@@ -746,22 +614,11 @@ namespace moho
     return ForwardArmyLuaRegistrationThunk<&func_SetArmyColor_LuaFuncDef>();
   }
 
-  /**
-   * Address: 0x00BD9EA0 (FUN_00BD9EA0, dynamic initializer for `gConAlias_SetArmyColor`)
-   * Address: 0x00BFF4F0 (FUN_00BFF4F0, dynamic atexit destructor for `gConAlias_SetArmyColor`)
-   */
   moho::CConAlias gConAlias_SetArmyColor("SetArmyColor", "SetArmyColor(army,r,g,b)", "DoSimCommand SetArmyColor");
 
-  /**
-   * Address: 0x00BD9ED0 (FUN_00BD9ED0, dynamic initializer for `gSimConFunc_SetArmyColor`)
-   * Address: 0x00BFF540 (FUN_00BFF540, dynamic atexit destructor for `gSimConFunc_SetArmyColor`)
-   */
   CSimConFunc gSimConFunc_SetArmyColor(false, "SetArmyColor", &Sim::SetArmyColor);
 
   /**
-   * Address: 0x00BD9F20 (FUN_00BD9F20, register_AddBuildRestriction_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_AddBuildRestriction_LuaFuncDef` to `func_AddBuildRestriction_LuaFuncDef`.
    */
   CScrLuaInitForm* register_AddBuildRestriction_LuaFuncDef()
@@ -770,9 +627,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9F30 (FUN_00BD9F30, register_RemoveBuildRestriction_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_RemoveBuildRestriction_LuaFuncDef` to `func_RemoveBuildRestriction_LuaFuncDef`.
    */
   CScrLuaInitForm* register_RemoveBuildRestriction_LuaFuncDef()
@@ -781,9 +635,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9F50 (FUN_00BD9F50, register_ArmyIsOutOfGame_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_ArmyIsOutOfGame_LuaFuncDef` to `func_ArmyIsOutOfGame_LuaFuncDef`.
    */
   CScrLuaInitForm* register_ArmyIsOutOfGame_LuaFuncDef()
@@ -792,9 +643,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD9F60 (FUN_00BD9F60, register_SetArmyOutOfGame_LuaFuncDef)
-   *
-   * What it does:
    * Forwards `register_SetArmyOutOfGame_LuaFuncDef` to `func_SetArmyOutOfGame_LuaFuncDef`.
    */
   CScrLuaInitForm* register_SetArmyOutOfGame_LuaFuncDef()
@@ -809,13 +657,11 @@ namespace
   /**
    * Drives this file's Lua binder registrations.
    *
-   * In the shipped binary each `register_*_LuaFuncDef` thunk is a
-   * compiler-generated dynamic initializer, so the CRT's static-init array
-   * calls every one of them before `main`. Nothing in this tree reproduces
-   * that array, so a recovered thunk that no source line names is simply
-   * never run - the binder is never constructed, the form never joins its
-   * init-form set, and the global it publishes is missing at runtime with no
-   * diagnostic beyond FAF's own "access to nonexistent global variable".
+   * Nothing in this tree reproduces that array, so a thunk that no source line
+   * names is simply never run - the binder is never constructed, the form never
+   * joins its init-form set, and the global it publishes is missing at runtime
+   * with no diagnostic beyond FAF's own "access to nonexistent global
+   * variable".
    *
    * This object is that call, and it is also the source-level invocation
    * that keeps the thunks out of the linker's dead-strip.
@@ -855,14 +701,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

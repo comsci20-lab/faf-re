@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, dedicated server (plan WPR.45): the nftables ruleset the server writes for its port.
+// Added in our engine implementation, dedicated server (plan WPR.45): the nftables ruleset the server
+// writes for its port.
 //
 // Build: cmake --build --preset linux-clang-x64-release-plain --target scfa_server_tests
 // Run:   build/linux-clang-x64-release-plain/scfa_server_tests   (exit code = failures)

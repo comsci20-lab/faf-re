@@ -8,7 +8,7 @@
 
 #include "moho/render/EBeamParam.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
@@ -19,15 +19,10 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00770AC0 (FUN_00770AC0, static-init lane)
-   * Address: 0x00C02000 (FUN_00C02000, atexit destructor of the EBeamParamTypeInfo object; registered by 0x00BDCE80)
-   *
-   * What it does:
-   * Constructs the static descriptor on first call; the constructor is what
-   * performs the `PreRegisterRType`, so one construction is the whole
-   * registration.
+   * Constructs the static descriptor on first call; the constructor is what performs the `PreRegisterRType`, so one
+   * construction is the whole registration.
    */
-  gpg::REnumType* preregister_EBeamParamTypeInfo()
+  scfa::REnumType* preregister_EBeamParamTypeInfo()
   {
     static moho::EBeamParamTypeInfo sInstance;
     return &sInstance;
@@ -35,25 +30,16 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x00770AC0 (FUN_00770AC0)
- *
- * What it does:
  * Preregisters the reflected `EBeamParam` enum metadata.
  */
 EBeamParamTypeInfo::EBeamParamTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(EBeamParam), this);
+  scfa::PreRegisterRType(typeid(EBeamParam), this);
 }
 
-/**
- * Address: 0x00770B50 (FUN_00770B50, scalar deleting thunk)
- */
 EBeamParamTypeInfo::~EBeamParamTypeInfo() = default;
 
 /**
- * Address: 0x00770B40 (FUN_00770B40)
- *
- * What it does:
  * Returns the reflection type name literal for EBeamParam.
  */
 const char* EBeamParamTypeInfo::GetName() const
@@ -62,9 +48,6 @@ const char* EBeamParamTypeInfo::GetName() const
 }
 
 /**
- * Address: 0x00770B80 (FUN_00770B80)
- *
- * What it does:
  * Registers EBeamParam enum option names/values.
  */
 void EBeamParamTypeInfo::AddEnums()
@@ -99,23 +82,20 @@ void EBeamParamTypeInfo::AddEnums()
 }
 
 /**
- * Address: 0x00770B20 (FUN_00770B20)
- *
- * What it does:
  * Writes enum width, registers enum values, then finalizes metadata.
  */
 void EBeamParamTypeInfo::Init()
 {
   size_ = sizeof(EBeamParam);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddEnums();
   Finish();
 }
 
 // Phase-1 pre-registration: the beam Lua bindings resolve EBeamParam through
-// gpg::LookupRType (ResolveEBeamParamType) to translate parameter names, so
+// scfa::LookupRType (ResolveEBeamParamType) to translate parameter names, so
 // the descriptor must exist before that consumer runs. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_EBeamParamTypeInfo_770ac0,
   moho::preregister_EBeamParamTypeInfo
 )

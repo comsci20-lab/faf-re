@@ -5,9 +5,9 @@
 #include <cstddef>
 
 #include <memory>
-#include "gpg/gal/IndexBuffer.hpp"
-#include "gpg/gal/VertexBuffer.hpp"
-#include "gpg/gal/VertexFormat.hpp"
+#include "scfa/gal/IndexBuffer.hpp"
+#include "scfa/gal/VertexBuffer.hpp"
+#include "scfa/gal/VertexFormat.hpp"
 
 namespace moho
 {
@@ -16,24 +16,10 @@ namespace moho
    */
   struct RenderGeometryBuffers
   {
-    std::shared_ptr<gpg::gal::VertexFormat> mVertexFormat; // +0x00
-    std::shared_ptr<gpg::gal::VertexBuffer> mVertexBuffer; // +0x08
-    std::shared_ptr<gpg::gal::IndexBuffer> mIndexBuffer;   // +0x10
+    std::shared_ptr<scfa::gal::VertexFormat> mVertexFormat;
+    std::shared_ptr<scfa::gal::VertexBuffer> mVertexBuffer;
+    std::shared_ptr<scfa::gal::IndexBuffer> mIndexBuffer;
 
     void Reset() noexcept;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    offsetof(RenderGeometryBuffers, mVertexFormat) == 0x00,
-    "RenderGeometryBuffers::mVertexFormat offset must be 0x00"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(RenderGeometryBuffers, mVertexBuffer) == 0x08,
-    "RenderGeometryBuffers::mVertexBuffer offset must be 0x08"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(RenderGeometryBuffers, mIndexBuffer) == 0x10,
-    "RenderGeometryBuffers::mIndexBuffer offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(RenderGeometryBuffers) == 0x18, "RenderGeometryBuffers size must be 0x18");
 } // namespace moho

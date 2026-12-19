@@ -6,39 +6,26 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
-  using SBlackListInfoVectorType = gpg::RVectorType<moho::SBlackListInfo>;
+  using SBlackListInfoVectorType = scfa::RVectorType<moho::SBlackListInfo>;
 
-  /**
-   * Address: 0x00BFE860 (FUN_00BFE860, atexit destructor of the RVectorType<SBlackListInfo> object)
-   */
   [[nodiscard]] SBlackListInfoVectorType* AcquireSBlackListInfoVectorType()
   {
     static SBlackListInfoVectorType sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x006DC070 (FUN_006DC070, sub_6DC070)
-   *
-   * What it does:
-   * `vector<SBlackListInfo>`'s load callback. Reads the count, `reserve`s a
-   * staging vector (0x006DC9F0), then per element reads one `SBlackListInfo`
-   * into a temporary under an empty owner and `push_back`s it (0x006DB150);
-   * the temporary's `WeakPtr<Entity>` unlinks itself at 0x006DC123. The
-   * staging vector is swapped into the destination and the old elements die
-   * with it. Nothing is null-tested.
-   */
+  /** `vector<SBlackListInfo>`'s load callback. */
   void LoadSBlackListInfoVector(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     int,
-    gpg::RRef*
+    scfa::RRef*
   )
   {
     auto& storage = *static_cast<fa::vector<moho::SBlackListInfo>*>(objectPtr);
@@ -50,7 +37,7 @@ namespace
     loaded.reserve(count);
     for (unsigned int i = 0; i < count; ++i) {
       moho::SBlackListInfo element;
-      archive->Read(gpg::RTypeOf<moho::SBlackListInfo>(), &element, gpg::RRef{});
+      archive->Read(scfa::RTypeOf<moho::SBlackListInfo>(), &element, scfa::RRef{});
       loaded.push_back(element);
     }
 
@@ -58,25 +45,21 @@ namespace
   }
 
   /**
-   * Address: 0x006DC1C0 (FUN_006DC1C0, sub_6DC1C0)
-   *
-   * What it does:
-   * `vector<SBlackListInfo>`'s save callback: the count, then each element
-   * through the reflected `SBlackListInfo` type with the caller's owner.
-   * Nothing is null-tested.
+   * `vector<SBlackListInfo>`'s save callback: the count, then each element through the reflected `SBlackListInfo` type
+   * with the caller's owner. Nothing is null-tested.
    */
   void SaveSBlackListInfoVector(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     const auto& storage = *static_cast<const fa::vector<moho::SBlackListInfo>*>(objectPtr);
     const unsigned int count = static_cast<unsigned int>(storage.size());
     archive->WriteUInt(count);
     for (unsigned int i = 0; i < count; ++i) {
-      archive->Write(gpg::RTypeOf<moho::SBlackListInfo>(), &storage[i], *ownerRef);
+      archive->Write(scfa::RTypeOf<moho::SBlackListInfo>(), &storage[i], *ownerRef);
     }
   }
 
@@ -93,19 +76,16 @@ namespace
 
 namespace moho
 {
-  gpg::RType* SBlackListInfo::sType = nullptr;
+  scfa::RType* SBlackListInfo::sType = nullptr;
 
-  gpg::RType* SBlackListInfo::StaticGetClass()
+  scfa::RType* SBlackListInfo::StaticGetClass()
   {
-    return gpg::RTypeOf<moho::SBlackListInfo>();
+    return scfa::RTypeOf<moho::SBlackListInfo>();
   }
 } // namespace moho
 
-/**
- * Address: 0x006DE830 (FUN_006DE830, gpg::RRef_SBlackListInfo)
- */
-gpg::RRef* gpg::RRef_SBlackListInfo(
-  gpg::RRef* const outRef,
+scfa::RRef* scfa::RRef_SBlackListInfo(
+  scfa::RRef* const outRef,
   moho::SBlackListInfo* const value
 )
 {
@@ -114,85 +94,63 @@ gpg::RRef* gpg::RRef_SBlackListInfo(
   }
 
   outRef->mObj = value;
-  outRef->mType = gpg::RTypeOf<moho::SBlackListInfo>();
+  outRef->mType = scfa::RTypeOf<moho::SBlackListInfo>();
   return outRef;
 }
 
-gpg::RVectorType<moho::SBlackListInfo>::~RVectorType() = default;
+scfa::RVectorType<moho::SBlackListInfo>::~RVectorType() = default;
 
 /**
- * Address: 0x006DB5D0 (FUN_006DB5D0, gpg::RVectorType_SBlackListInfo::GetName)
- * Address: 0x00BFE800 (FUN_00BFE800, atexit destructor of GetName's cached name)
- *
- * What it does:
  * Builds `vector<SBlackListInfo>` once and returns it.
  */
-const char* gpg::RVectorType<moho::SBlackListInfo>::GetName() const
+const char* scfa::RVectorType<moho::SBlackListInfo>::GetName() const
 {
-  static const fa::string sName = gpg::STR_Printf("vector<%s>", gpg::RTypeOf<moho::SBlackListInfo>()->GetName());
+  static const fa::string sName = scfa::STR_Printf("vector<%s>", scfa::RTypeOf<moho::SBlackListInfo>()->GetName());
   return sName.c_str();
 }
 
-/**
- * Address: 0x006DB690 (FUN_006DB690, gpg::RVectorType_SBlackListInfo::GetLexical)
- */
-fa::string gpg::RVectorType<moho::SBlackListInfo>::GetLexical(
-  const gpg::RRef& ref
+fa::string scfa::RVectorType<moho::SBlackListInfo>::GetLexical(
+  const scfa::RRef& ref
 ) const
 {
-  const fa::string base = gpg::RType::GetLexical(ref);
-  return gpg::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
+  const fa::string base = scfa::RType::GetLexical(ref);
+  return scfa::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
 }
 
-/**
- * Address: 0x006DB720 (FUN_006DB720, gpg::RVectorType_SBlackListInfo::IsIndexed)
- */
-const gpg::RIndexed* gpg::RVectorType<moho::SBlackListInfo>::IsIndexed() const
+const scfa::RIndexed* scfa::RVectorType<moho::SBlackListInfo>::IsIndexed() const
 {
   return this;
 }
 
-/**
- * Address: 0x006DB670 (FUN_006DB670, gpg::RVectorType_SBlackListInfo::Init)
- */
-void gpg::RVectorType<moho::SBlackListInfo>::Init()
+void scfa::RVectorType<moho::SBlackListInfo>::Init()
 {
-  SCFA_LAYOUT_ASSERT(
-    sizeof(fa::vector<moho::SBlackListInfo>) == 0x10, "fa::vector<moho::SBlackListInfo> is 0x10 bytes on x86"
-  );
   size_ = sizeof(fa::vector<moho::SBlackListInfo>);
   version_ = 1;
   serLoadFunc_ = &LoadSBlackListInfoVector;
   serSaveFunc_ = &SaveSBlackListInfoVector;
 }
 
-/**
- * Address: 0x006DB790 (FUN_006DB790, gpg::RVectorType_SBlackListInfo::SubscriptIndex)
- */
-gpg::RRef gpg::RVectorType<moho::SBlackListInfo>::SubscriptIndex(
+scfa::RRef scfa::RVectorType<moho::SBlackListInfo>::SubscriptIndex(
   void* const obj,
   const int ind
 ) const
 {
   auto* const storage = static_cast<fa::vector<moho::SBlackListInfo>*>(obj);
-  GPG_ASSERT(storage != nullptr);
-  GPG_ASSERT(ind >= 0);
-  GPG_ASSERT(storage != nullptr && static_cast<std::size_t>(ind) < storage->size());
+  SCFA_ASSERT(storage != nullptr);
+  SCFA_ASSERT(ind >= 0);
+  SCFA_ASSERT(storage != nullptr && static_cast<std::size_t>(ind) < storage->size());
 
-  gpg::RRef out{};
-  gpg::RRef_SBlackListInfo(&out, nullptr);
+  scfa::RRef out{};
+  scfa::RRef_SBlackListInfo(&out, nullptr);
   if (!storage || ind < 0 || static_cast<std::size_t>(ind) >= storage->size()) {
     return out;
   }
 
-  gpg::RRef_SBlackListInfo(&out, &(*storage)[static_cast<std::size_t>(ind)]);
+  scfa::RRef_SBlackListInfo(&out, &(*storage)[static_cast<std::size_t>(ind)]);
   return out;
 }
 
-/**
- * Address: 0x006DB730 (FUN_006DB730, gpg::RVectorType_SBlackListInfo::GetCount)
- */
-size_t gpg::RVectorType<moho::SBlackListInfo>::GetCount(
+size_t scfa::RVectorType<moho::SBlackListInfo>::GetCount(
   void* const obj
 ) const
 {
@@ -204,15 +162,10 @@ size_t gpg::RVectorType<moho::SBlackListInfo>::GetCount(
 }
 
 /**
- * Address: 0x006DB760 (FUN_006DB760, gpg::RVectorType_SBlackListInfo::SetCount)
- *
- * What it does:
- * `resize(count, SBlackListInfo())` (0x006DCB10), the default entry built on
- * the stack as the by-value fill argument. The binary zeroes only its weak
- * pointer (MSVC8's `T()` left `mValue` as it found it); value-initialisation
- * here zeroes `mValue` too. Nothing is null-tested.
+ * `resize(count, SBlackListInfo())`, the default entry built on the stack as
+ * the by-value fill argument. Nothing is null-tested.
  */
-void gpg::RVectorType<moho::SBlackListInfo>::SetCount(
+void scfa::RVectorType<moho::SBlackListInfo>::SetCount(
   void* const obj,
   const int count
 ) const
@@ -221,22 +174,16 @@ void gpg::RVectorType<moho::SBlackListInfo>::SetCount(
 }
 
 /**
- * Address: 0x006DDF70 (FUN_006DDF70, sub_6DDF70)
- *
- * What it does:
  * Constructs/preregisters RTTI for `vector<SBlackListInfo>`.
  */
-gpg::RType* moho::register_SBlackListInfoVectorType_00()
+scfa::RType* moho::register_SBlackListInfoVectorType_00()
 {
   SBlackListInfoVectorType* const type = AcquireSBlackListInfoVectorType();
-  gpg::PreRegisterRType(typeid(fa::vector<moho::SBlackListInfo>), type);
+  scfa::PreRegisterRType(typeid(fa::vector<moho::SBlackListInfo>), type);
   return type;
 }
 
 /**
- * Address: 0x00BD8BB0 (FUN_00BD8BB0, sub_BD8BB0)
- *
- * What it does:
  * Registers `vector<SBlackListInfo>` reflection.
  */
 void moho::register_SBlackListInfoVectorType()
@@ -245,8 +192,8 @@ void moho::register_SBlackListInfoVectorType()
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_SBlackListInfoVectorType_00_ca9d53,
   moho::register_SBlackListInfoVectorType_00
 )

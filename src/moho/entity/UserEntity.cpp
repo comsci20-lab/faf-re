@@ -15,7 +15,7 @@
 #include "moho/entity/EntityCategoryLookupResolver.h"
 #include "moho/entity/EntityId.h"
 #include "moho/entity/REntityBlueprint.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/math/MathReflection.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/mesh/Mesh.h"
@@ -56,9 +56,8 @@ namespace
     }
   }
 
-  // 0x00416F60
   [[nodiscard]] bool ContainsCell(
-    const gpg::Rect2i& rect,
+    const scfa::Rect2i& rect,
     const std::int32_t x,
     const std::int32_t z
   )
@@ -67,15 +66,12 @@ namespace
   }
 
   /*
-   * Address: 0x0063CA40 (FUN_0063CA40, boost::shared_ptr<Moho::CAniPose> helper)
-   *
    * A second call site reaches this same `shared_ptr<CAniPose>::operator=`/
    * `reset` instantiation directly (not through this helper):
-   * `cfunc_TryCopyPoseL` (Sim.cpp, 0x0075D0E0) calls
-   * `pendingCopy.mPose.reset(clonedPose)` when rebinding a cloned pose onto
-   * the Sim's pending pose-copy entry before re-anchoring its transform.
+   * `cfunc_TryCopyPoseL` (Sim.cpp) calls `pendingCopy.mPose.reset(clonedPose)`
+   * when rebinding a cloned pose onto the Sim's pending pose-copy entry before
+   * re-anchoring its transform.
    *
-   * What it does:
    * Rebinds one `boost::shared_ptr<CAniPose>` to the supplied pose pointer.
    *
    * Callers call `pose.reset(raw)`.
@@ -178,9 +174,6 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x008B85E0 (FUN_008B85E0, ??0UserEntity@Moho@@QAE@AAVCWldSession@1@ABUSCreateEntityParams@1@@Z)
-   */
   UserEntity::UserEntity(
     CWldSession& session,
     const SCreateEntityParams& createParams
@@ -204,7 +197,6 @@ namespace moho
     , mLastInterpAmt(-1.0f)
     , mHasInitialUpdate(0)
     , mMarkedForDeletion(0)
-    , pad_0146_0147{0, 0}
   {
     mTransform.orient_.w = 1.0f;
     mTransform.orient_.x = 0.0f;
@@ -222,116 +214,72 @@ namespace moho
       }
     }
 
-    // 0x008B8721: `lea ebp, [edi+0x10]` addresses this member, `esi` carries
-    // `CWldSession + 0x50` as the storage root, and `eax` the routing mask.
     const std::int32_t spatialDbMask = BuildSpatialDbRoutingMaskFromEntityId(mParams.mEntityId, sourceIndex);
     mSpatialDbEntry.Register(mSession->GetEntitySpatialDbStorage(), this, spatialDbMask);
 
     mRumbleLoopHandle = SND_GetSharedAmbientHandle(nullptr);
   }
 
-  /**
-   * Address: 0x008B87A0 (FUN_008B87A0, ??1UserEntity@Moho@@UAE@XZ)
-   * Also emitted at: 0x008B8760 -- the scalar deleting destructor MSVC
-   * generates for any polymorphic class with a virtual destructor
-   * (`UserEntity : public WeakObject` declares `virtual ~UserEntity()`,
-   * single inheritance, so no adjustor complexity). No source line maps to
-   * that emission; a standalone `UserEntityDeletingDestructorThunk` free
-   * function previously modelled it as if it needed its own source-level
-   * caller, but nothing ever called it (removed).
-   */
   UserEntity::~UserEntity()
   {
     DestroyMeshInstance();
     // Member teardown invokes SSTIEntityVariableData::~SSTIEntityVariableData
-    // (0x00560310) during standard C++ member destruction.
+    // during standard C++ member destruction.
 
-    // The members then run in reverse: `mVariableData` (0x00560310),
-    // `mAmbientLoop`'s `WeakObject` drain (0x008B87E2), the two poses,
-    // `mSpatialDbEntry`, and last the `WeakObject` at +0x08 (0x008B8892).
+    // The members then run in reverse: `mVariableData`, `mAmbientLoop`'s
+    // `WeakObject` drain, the two poses, `mSpatialDbEntry`, and last the
+    // `WeakObject`.
 
     if (mVisionHandle) {
       delete mVisionHandle;
       mVisionHandle = nullptr;
     }
 
-    // `mSpatialDbEntry` unregisters itself: 0x008B888D calls
-    // `~SpatialDB_MeshInstance` (0x00501BC0) on `this + 0x10` under the
-    // `db != nullptr` guard the compiler hoists to every call site. No source
-    // line writes that call -- it is ordinary member destruction -- so the
-    // former `DestroySpatialDbMeshInstanceStorage` wrapper is gone. It cited
-    // 0x008B8790, which is not a function at all (no progress-db entry, no
-    // callers, unreachable); that address is the constructor's unwind funclet.
+    // No source line writes that call -- it is ordinary member destruction --
+    // so the former `DestroySpatialDbMeshInstanceStorage` wrapper is gone.
   }
 
-  /**
-   * Address: 0x008B8CD0 (FUN_008B8CD0, ?Tick@UserEntity@Moho@@UAEXVCSeqNo@2@@Z)
-   */
   void UserEntity::Tick(
     const std::int32_t /*seqNo*/
   )
   {}
 
-  /**
-   * Address: 0x008B84D0 (FUN_008B84D0, ?IsUserUnit@UserEntity@Moho@@UBEPBVUserUnit@2@XZ)
-   */
   const UserUnit* UserEntity::IsUserUnit() const
   {
     return nullptr;
   }
 
-  /**
-   * Address: 0x008B84C0 (FUN_008B84C0, ?IsUserUnit@UserEntity@Moho@@UAEPAVUserUnit@2@XZ)
-   */
   UserUnit* UserEntity::IsUserUnit()
   {
     return nullptr;
   }
 
-  /**
-   * Address: 0x008B84E0 (FUN_008B84E0, ?GetUniformScale@UserEntity@Moho@@UBEMXZ)
-   */
   float UserEntity::GetUniformScale() const
   {
     return 1.0f;
   }
 
-  /**
-   * Address: 0x008B8510 (FUN_008B8510, ?GetCommandQueue@UserEntity@Moho@@UBEPBVUserCommandQueue@2@XZ)
-   */
   const UserCommandQueue* UserEntity::GetCommandQueue() const
   {
     return nullptr;
   }
 
-  /**
-   * Address: 0x008B84F0 (FUN_008B84F0, ?GetCommandQueue@UserEntity@Moho@@UAEPAVUserCommandQueue@2@XZ)
-   */
   UserCommandQueue* UserEntity::GetCommandQueue()
   {
     return nullptr;
   }
 
-  /**
-   * Address: 0x008B8520 (FUN_008B8520, ?GetFactoryCommandQueue@UserEntity@Moho@@UBEPBVUserCommandQueue@2@XZ)
-   */
   const UserCommandQueue* UserEntity::GetFactoryCommandQueue() const
   {
     return nullptr;
   }
 
-  /**
-   * Address: 0x008B8500 (FUN_008B8500, ?GetFactoryCommandQueue@UserEntity@Moho@@UAEPAVUserCommandQueue@2@XZ)
-   */
   UserCommandQueue* UserEntity::GetFactoryCommandQueue()
   {
     return nullptr;
   }
 
   /**
-   * Address: 0x008B8EB0 (FUN_008B8EB0, ?UpdateEntityData@UserEntity@Moho@@UAEXABUSSTIEntityVariableData@2@@Z)
-   *
-   * What it does:
    * Applies one replicated variable-data snapshot, refreshes mesh/pose and
    * spatial-db state, then updates fog-of-war vision handle tracking.
    */
@@ -367,20 +315,16 @@ namespace moho
     update.mScaleChanged =
       mMeshInstance != nullptr && mMeshInstance->isStaticPose == 0u && mMeshInstance->scale != variableData.mScale;
 
-    // 0x008B8F46..0x008B8F98: exact tests throughout -- `CompareArrays` on each
-    // position (0x004F0A50) and orientation (0x004F0B40), then `ucomiss` on the
-    // impact value, so a NaN or any bit change counts as changed.
+    // Exact tests throughout -- `CompareArrays` on each position and
+    // orientation, then `ucomiss` on the impact value, so a NaN or any bit
+    // change counts as changed.
     const bool transformChanged = variableData.mCurTransform.pos_ != mVariableData.mCurTransform.pos_ ||
       variableData.mCurTransform.orient_ != mVariableData.mCurTransform.orient_ ||
       variableData.mLastTransform.pos_ != mVariableData.mLastTransform.pos_ ||
       variableData.mLastTransform.orient_ != mVariableData.mLastTransform.orient_ ||
       variableData.mCurImpactValue != mVariableData.mCurImpactValue;
 
-    // 0x008B9351/0x008B9358 test two byte slots: esp+0x13, written only by the
-    // transform comparison at 0x008B8F9A/0x008B8FA4, and esp+0x18, written only
-    // by the mesh-rebuild test at 0x008B8EFF/0x008B8F0D -- the same slot read at
-    // 0x008B9066 to gate the rebuild block itself. The scale flag (esp+0x12) is
-    // not in this gate; it only guards the `mesh->scale` copy at 0x008B9268.
+    // The scale flag is not in this gate; it only guards the `mesh->scale` copy.
     //
     // This matters for structures. A building never moves, so `transformChanged`
     // is false for every sync after its first, and the mesh instance is created
@@ -455,7 +399,7 @@ namespace moho
       mMeshInstance->scroll2 = variableData.mScrollBeatEnd;
 
       // `SetStance` minus its bounds republish, which `FinishEntityDataUpdate`
-      // runs first - the next step in the binary's order either way.
+      // runs first.
       if (mMeshInstance->isStaticPose != 0u) {
         update.mMeshBoundsDirty = mMeshInstance->ApplyStance(
           variableData.mCurTransform,
@@ -483,12 +427,11 @@ namespace moho
 
     if (update.mStanceOrSpatialUpdateNeeded) {
       mLastInterpAmt = -1.0f;
-      // 0x008B92A0..0x008B92E5: the entity spatial entry takes the mesh's swept
-      // stance box (start/end stance OBBs over the scaled resource bounds), so
-      // it is finite from the very first sync; the lazily-refreshed xMin..zMax
-      // interpolation lanes are not what the binary reads here. Without a mesh
-      // the entry collapses to the current position.
-      Wm3::AxisAlignedBox3f spatialBounds{};
+      // The entity spatial entry takes the mesh's swept stance box (start/end
+      // stance OBBs over the scaled resource bounds), so it is finite from the
+      // very first sync. Without a mesh the entry collapses to the current
+      // position.
+      moho::math::AxisAlignedBox3f spatialBounds{};
       if (mMeshInstance != nullptr) {
         spatialBounds = mMeshInstance->GetSweptAlignedBox();
       } else {
@@ -510,7 +453,7 @@ namespace moho
 
     const std::uint32_t visionRange = GetVisionRange(mVariableData);
     if (visionRange != 0u && mVisionHandle == nullptr) {
-      const Wm3::Vector2f zero(0.0f, 0.0f);
+      const moho::math::Vector2f zero(0.0f, 0.0f);
       mVisionHandle = mSession->mVisionDb.NewHandle(zero, zero);
     }
 
@@ -523,8 +466,10 @@ namespace moho
       alliedVisibility = IsVisionEnabled(mVariableData) && focusArmy->IsAlly(mArmy->mArmyIndex);
     }
 
-    const Wm3::Vector2f currentPosition(mVariableData.mCurTransform.pos_.x, mVariableData.mCurTransform.pos_.z);
-    const Wm3::Vector2f previousPosition(mVariableData.mLastTransform.pos_.x, mVariableData.mLastTransform.pos_.z);
+    const moho::math::Vector2f currentPosition(mVariableData.mCurTransform.pos_.x, mVariableData.mCurTransform.pos_.z);
+    const moho::math::Vector2f previousPosition(
+      mVariableData.mLastTransform.pos_.x, mVariableData.mLastTransform.pos_.z
+    );
     mVisionHandle->Update(currentPosition, previousPosition, static_cast<float>(visionRange), alliedVisibility);
   }
 
@@ -566,9 +511,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B8CF0 (FUN_008B8CF0, ?GetInterpolatedTransform@UserEntity@Moho@@QBE?AVVTransform@2@M@Z)
-   *
-   * What it does:
    * Updates the cached transform when interpolation input changes by blending
    * current/last replicated transforms, then returns cached transform by value.
    */
@@ -585,8 +527,8 @@ namespace moho
       mutableThis->mTransform.pos_.x = previous.pos_.x + (current.pos_.x - previous.pos_.x) * clampedAlpha;
       mutableThis->mTransform.pos_.y = previous.pos_.y + (current.pos_.y - previous.pos_.y) * clampedAlpha;
       mutableThis->mTransform.pos_.z = previous.pos_.z + (current.pos_.z - previous.pos_.z) * clampedAlpha;
-      // 0x008B8DBC: QuatLERP(current, previous, &blend, alpha) (0x004EBA80).
-      Wm3::Quatf blendedOrientation{};
+      // QuatLERP(current, previous, &blend, alpha).
+      moho::math::Quaternionf blendedOrientation{};
       (void)QuatLERP(&current.orient_, &previous.orient_, &blendedOrientation, clampedAlpha);
       mutableThis->mTransform.orient_ = blendedOrientation;
       mutableThis->mLastInterpAmt = clampedAlpha;
@@ -596,13 +538,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x007EC2F0 (FUN_007EC2F0, ?GetInterpolatedPosition@UserEntity@Moho@@QBE?AV?$Vector3@M@Wm3@@M@Z)
-   *
-   * What it does:
    * Returns interpolated world-position lanes extracted from
    * `GetInterpolatedTransform(interpolationAlpha)`.
    */
-  Wm3::Vec3f UserEntity::GetInterpolatedPosition(
+  moho::math::Vector3f UserEntity::GetInterpolatedPosition(
     const float interpolationAlpha
   ) const
   {
@@ -610,40 +549,25 @@ namespace moho
     return interpolated.pos_;
   }
 
-  /**
-   * Address: 0x008B8530 (FUN_008B8530, ?RequiresUIRefresh@UserEntity@Moho@@UBE_NXZ)
-   */
   bool UserEntity::RequiresUIRefresh() const
   {
     return mVariableData.mRequestRefreshUI != 0;
   }
 
-  /**
-   * Address: 0x008B8540 (FUN_008B8540, ?IsSelectable@UserEntity@Moho@@UBE_NXZ)
-   */
   bool UserEntity::IsSelectable() const
   {
     const fa::string selectableCategory("SELECTABLE", 10u);
     return IsInCategory(selectableCategory);
   }
 
-  /**
-   * Address: 0x008B85C0 (FUN_008B85C0, ?IsBeingBuilt@UserEntity@Moho@@UBE_NXZ)
-   */
   bool UserEntity::IsBeingBuilt() const
   {
     return mVariableData.mIsBeingBuilt != 0;
   }
 
-  /**
-   * Address: 0x008B85D0 (FUN_008B85D0, ?NotifyFocusArmyUnitDamaged@UserEntity@Moho@@UAEXXZ)
-   */
   void UserEntity::NotifyFocusArmyUnitDamaged() {}
 
   /**
-   * Address: 0x008B88D0 (FUN_008B88D0, ?CreateMeshInstance@UserEntity@Moho@@MAEX_N@Z)
-   *
-   * What it does:
    * Builds mesh instance from current mesh blueprint/scale and, for unit-pose
    * paths, creates primary/secondary CAniPose instances from the mesh skeleton.
    */
@@ -679,9 +603,6 @@ namespace moho
     mPoseSecondary.reset(secondaryPose);
   }
 
-  /**
-   * Address: 0x008B8B10 (FUN_008B8B10, ?DestroyMeshInstance@UserEntity@Moho@@MAEXXZ)
-   */
   void UserEntity::DestroyMeshInstance()
   {
     delete mMeshInstance;
@@ -706,10 +627,10 @@ namespace moho
       return false;
     }
 
-    // Retail copies here unconditionally. A unit's new mesh can take the poses the sync shares with the
-    // sim's animation actor (UserUnit::CreateMeshInstance). The sim reads them on its own thread and copies its
-    // next frame from the current one, so a write here would let client timing change the simulation. Such a pose
-    // already holds the sim's current frame; only a pose this entity owns alone is restored.
+    // A unit's new mesh can take the poses the sync shares with the sim's animation actor
+    // (UserUnit::CreateMeshInstance). The sim reads them on its own thread and copies its next frame from the
+    // current one, so a write here would let client timing change the simulation. Such a pose already holds the
+    // sim's current frame; only a pose this entity owns alone is restored.
     if (destination.use_count() == 1) {
       CopyPoseState(*destination, *source);
     }
@@ -717,9 +638,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B8BB0 (FUN_008B8BB0, ?GetMeshInstance@UserEntity@Moho@@QBEPAVMeshInstance@2@XZ)
-   *
-   * What it does:
    * Returns the current mesh-instance pointer lane.
    */
   MeshInstance* UserEntity::GetMeshInstance() const
@@ -728,12 +646,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B8BC0 (FUN_008B8BC0, ?SetPose@UserEntity@Moho@@QAEXABV?$shared_ptr@VCAniPose@Moho@@@boost@@@Z)
-   *
-   * What it does:
-   * Rebinds primary/secondary pose handles from one shared pose, upgrades
-   * dynamic meshes to static-pose mode when required, then updates mesh stance
-   * and spatial-db swept bounds.
+   * Rebinds primary/secondary pose handles from one shared pose, upgrades dynamic meshes to static-pose mode when
+   * required, then updates mesh stance and spatial-db swept bounds.
    */
   void UserEntity::SetPose(
     const std::shared_ptr<CAniPose>& pose
@@ -757,15 +671,11 @@ namespace moho
       mVariableData.mCurTransform, mVariableData.mLastTransform, forceRefresh, mPosePrimary, mPoseSecondary
     );
 
-    const Wm3::AxisAlignedBox3f sweptBounds = mMeshInstance->GetSweptAlignedBox();
+    const moho::math::AxisAlignedBox3f sweptBounds = mMeshInstance->GetSweptAlignedBox();
     mSpatialDbEntry.UpdateBounds(sweptBounds);
   }
 
   /**
-   * Address: 0x00838030 (FUN_00838030, ?GetAttachmentParent@UserEntity@Moho@@QAEPAV12@XZ)
-   * Mangled: ?GetAttachmentParent@UserEntity@Moho@@QAEPAV12@XZ
-   *
-   * What it does:
    * Resolves one attachment-parent entity id against the owning session
    * entity-map tree and returns the live parent entity pointer when present.
    */
@@ -775,25 +685,15 @@ namespace moho
       return nullptr;
     }
 
-    // Not in the binary: an unattached entity carries the invalid-id sentinel, which no entity in
-    // the session map has, so the map lookup below would return null anyway. Skipping it saves a
-    // tree walk per unit per frame in the strategic-icon pass.
+    // Skipping it saves a tree walk per unit per frame in the strategic-icon pass.
     if (mVariableData.mAttachmentParentRef == ToRaw(EEntityIdSentinel::Invalid)) {
       return nullptr;
     }
 
-    // 0x00838042..0x0083805D: `find` on the session's entity map (0x00898DC0),
-    // compare against `end()`, return the mapped `UserEntity*` -- which is what
-    // `CWldSession::LookupEntityId` is. This used to walk the tree itself
-    // through a private copy of the map's node layout cast onto
-    // `CWldSession::mUnknownOwner44`.
     return mSession->LookupEntityId(static_cast<EntId>(mVariableData.mAttachmentParentRef));
   }
 
   /**
-   * Address: 0x007FD3F0 (FUN_007FD3F0, Moho::UserEntity::GetSelectionBracketTexture)
-   *
-   * What it does:
    * Selects one selection-bracket texture from alliance relation, and suppresses
    * enemy brackets when the user-unit intel-state visibility bit is clear.
    */
@@ -821,17 +721,12 @@ namespace moho
 
   bool ed_HideUserUnits = false;
 
-  /**
-   * Address: 0x008B9580 (FUN_008B9580, ?UpdateVisibility@UserEntity@Moho@@UAEXXZ)
-   */
   void UserEntity::UpdateVisibility()
   {
     auto* const meshInstance = mMeshInstance;
     if (!meshInstance) {
       return;
     }
-    // Not in the binary: the map editor's "Game units" off keeps units hidden here too, or this update shows them
-    // again between the editor's frames and they flicker (ed_HideUserUnits; drawing only).
     if (ed_HideUserUnits && IsUserUnit() != nullptr) {
       meshInstance->isHidden = 1;
       return;
@@ -845,7 +740,7 @@ namespace moho
     case EUserEntityVisibilityMode::MapPlayableRect: {
       const auto cellX = static_cast<std::int32_t>(mVariableData.mCurTransform.pos_.x);
       const auto cellZ = static_cast<std::int32_t>(mVariableData.mCurTransform.pos_.z);
-      gpg::Rect2i visibleRect{};
+      scfa::Rect2i visibleRect{};
       (void)mSession->TryGetPlayableMapRect(visibleRect);
       meshInstance->isHidden = ContainsCell(visibleRect, cellX, cellZ) ? 0 : 1;
       return;
@@ -871,9 +766,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B9670 (FUN_008B9670, ?OrphanUpdate@UserEntity@Moho@@QAEXXZ)
-   *
-   * What it does:
    * Deletes this orphan entity when focus-army visibility conditions are met.
    */
   void UserEntity::OrphanUpdate()
@@ -897,10 +789,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x008B97C0 (FUN_008B97C0,
-   * ?IsInCategory@UserEntity@Moho@@QBE_NABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z)
-   */
   bool UserEntity::IsInCategory(
     const fa::string& category
   ) const
@@ -909,8 +797,7 @@ namespace moho
       return false;
     }
 
-    // 0x008B97C3-0x008B97E7: `mSession->mRules` (+0x0C, +0x18), then its
-    // vtable slot 22 (`[edx+58h]`, `RRuleGameRules::GetEntityCategory`).
+    // `mSession->mRules`, then `RRuleGameRules::GetEntityCategory`.
     const RRuleGameRules* const rules = mSession->mRules;
     if (!rules) {
       return false;

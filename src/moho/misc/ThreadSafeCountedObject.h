@@ -11,10 +11,6 @@ namespace moho
   {
   public:
     /**
-     * Address: 0x0048EC40 (FUN_0048EC40, scalar deleting destructor thunk)
-     * Mangled: ??_GThreadSafeCountedObject@Moho@@UAEPAXI@Z
-     *
-     * What it does:
      * Resets this object's vtable to `ThreadSafeCountedObject` and optionally
      * deletes `this`.
      */
@@ -25,12 +21,6 @@ namespace moho
 
   public:
     // Intrusive reference counter lane (thread-safe owners use interlocked ops).
-    std::int32_t mRefCount; // +0x04
+    std::int32_t mRefCount;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    offsetof(ThreadSafeCountedObject, mRefCount) == 0x04,
-    "ThreadSafeCountedObject::mRefCount offset must be 0x04"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(ThreadSafeCountedObject) == 0x08, "ThreadSafeCountedObject size must be 0x08");
 } // namespace moho

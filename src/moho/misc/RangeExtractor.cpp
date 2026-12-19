@@ -25,14 +25,10 @@
 
 namespace
 {
-  // The shipped registry is `Moho::sBlueprintExtractors`, an RB-tree whose node
-  // is 0x30 bytes: the key string's `_Bx` lands at node+0x10 and its `_Myres`
-  // at node+0x24 (0x007F2FA0 frees exactly those), the extractor pointer sits
-  // at node+0x28 (0x007ED9A0 reads it and runs the scalar deleting destructor
-  // through it), and the colour/nil pair follows at +0x2C/+0x2D. That is
+  // The registry is `moho::sBlueprintExtractors`, a map of
   // `pair<const fa::string, RangeExtractor*>` -- a raw pointer, so the
-  // `unique_ptr` this file used to hold was not a container substitution
-  // forced by the value type, it was an invented ownership model.
+  // `unique_ptr` this file used to hold was not a container substitution forced
+  // by the value type, it was an invented ownership model.
   using BlueprintExtractorRegistry = fa::map<fa::string, moho::RangeExtractor*>;
 
   [[nodiscard]] BlueprintExtractorRegistry& GetBlueprintExtractorRegistry()
@@ -84,54 +80,22 @@ namespace
   }
 
   /**
-   * Address: 0x007EC590 (FUN_007EC590)
-   *
-   * What it does:
    * Rebinds one runtime lane to the base `RangeExtractor` vtable tag.
    */
   /**
-   * The sibling emissions of this same vptr fixup, one per class whose
-   * constructor or destructor writes a vtable into the lane. They were
-   * recovered as seventeen separate free functions, every one of them
-   * referenced by nothing (several were literally `return LaneA(view);`).
-   *
    * No source line produces these: MSVC writes the vptr as part of ctor/dtor
    * codegen, so there is nothing to call and nothing to invent a caller for.
    * The addresses are kept here so they stay traceable.
    *
-   * Address: 0x007EC380  base, void-adapter shape
-   * Address: 0x007EC580  base, LaneD secondary
-   * Address: 0x007EC860  base
-   * Address: 0x007ECBF0  base
-   * Address: 0x007EDBD0  base
-   * Address: 0x007EDBE0  base
-   * Address: 0x007EDBF0  base
-   * Address: 0x007EDC00  base
-   * Address: 0x007EDC10  base
-   * Address: 0x007EDC20  base
-   * Address: 0x007EC390  Moho::CombinedMilitaryExtractor
-   * Address: 0x007EC870  Moho::CountermeasureExtractor
-   * Address: 0x007EDAB0  Moho::MiscellaneousExtractor
-   * Address: 0x007EDAC0  Moho::IntelExtractor
-   * Address: 0x007EDAD0  Moho::RadarExtractor
-   * Address: 0x007EDAE0  Moho::SonarExtractor
-   * Address: 0x007EDAF0  Moho::OmniExtractor
-   * Address: 0x007EDB00  Moho::CounterIntelExtractor
-   * Address: 0x007EC590  base, the lane the two stand-in structs served
-   * Address: 0x007EC5A0  Moho::WeaponExtractor, which also stores its
-   *                      range category at +0x04
+   *                      range category
    *
-   * The a deleted overlay / a deleted overlay
-   * stand-ins these were written over are gone with them (RULE ONE):
-   * a vptr fixup has no source line to model an object for.
+   * The a deleted overlay / a deleted overlay stand-ins these were written over
+   * are gone with them: a vptr fixup has no source line to model an object for.
    */
 } // namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00A82547 (_purecall slot in abstract base)
-   */
   RangeExtractor::~RangeExtractor() = default;
 
   float RangeExtractor::ResolvePositiveRadius(
@@ -144,7 +108,7 @@ namespace moho
 
   bool RangeExtractor::StoreRangeAtCenter(
     SRangeExtractionPayload* const outRange,
-    const Wm3::Vec3f& center,
+    const moho::math::Vector3f& center,
     const float outerRadius,
     const float innerRadius
   ) noexcept
@@ -199,9 +163,9 @@ namespace moho
       return false;
     }
 
-    // `CombinedMilitaryExtractor::Extract` (0x007EC3E1..0x007EC419) builds the
-    // literal "OVERLAYMISC" and asks the entity, not the blueprint, whether it
-    // is in that category; only then does it read the radius.
+    // `CombinedMilitaryExtractor::Extract` builds the literal "OVERLAYMISC" and
+    // asks the entity, not the blueprint, whether it is in that category; only
+    // then does it read the radius.
     if (!userEntity->IsInCategory(fa::string("OVERLAYMISC"))) {
       return false;
     }
@@ -243,20 +207,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007ED4B0 (FUN_007ED4B0, Moho::sBlueprintExtractors::sBlueprintExtractors)
-   *
-   * What it does:
-   * Rebuilds the global blueprint range-extractor registry and installs
-   * all known extractor instances by blueprint key.
-   *
-   * Container substitution note: the real binary's tree-erase/clear core
-   * for `sBlueprintExtractors` (FUN_007F1990, a `fa::map`-shaped
-   * `erase(first,last)`/`clear()` walk) is deliberately NOT cited on
-   * `registry.clear()` above. `BlueprintExtractorRegistry` holds
-   * `std::unique_ptr<moho::RangeExtractor>` values -- a move-only owning
-   * smart pointer this project's binary-layout-focused `fa::map` has no
-   * way to model or store -- so the real `std::map` here is an intentional
-   * substitution, not a fidelity gap to migrate away.
+   * Rebuilds the global blueprint range-extractor registry and installs all known extractor instances by blueprint key.
+   * `BlueprintExtractorRegistry` holds `std::unique_ptr<moho::RangeExtractor>` values.
    */
   void InitializeBlueprintExtractors()
   {
@@ -267,11 +219,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007EDA40 (FUN_007EDA40)
-   *
-   * fa::string const &
-   *
-   * What it does:
    * Looks up a registered extractor by blueprint range key and returns
    * the associated instance, or `nullptr` when no mapping exists.
    */

@@ -10,8 +10,8 @@
 #include <cstdio>
 #include <cstring>
 
-#include "gpg/core/diagnostics/CrashReport.h"
-#include "gpg/core/diagnostics/CrashHooks.h"
+#include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/diagnostics/CrashHooks.h"
 #include "lua/LuaPrimitives.h"
 #include "lua/LuaRuntimeTypes.h"
 
@@ -249,11 +249,8 @@ namespace
     }
   }
 
-  // Is this frame executing inside the table code family? The report uses it
-  // to decide whether to dump the table operands sitting in the frame's
-  // registers. Exact opcode ranges are not needed: the crash handler only
-  // sees the faulting native address, so the trigger is the table value
-  // present in the frame's top slots (dumped below when found).
+  // Is this frame executing inside the table code family? The report uses it to decide whether to dump the table
+  // operands sitting in the frame's registers.
   void DumpTableOperandsInFrame(
     std::FILE* const sink,
     const lua_State* const state,
@@ -322,9 +319,8 @@ namespace
     DumpLine(sink, "%s", line);
   }
 
-  // Suspended coroutines do not appear in the registry (only the root VMs
-  // register) nor in lstate (only the running one). Walk both GC root
-  // lanes for LUA_TTHREAD objects and dump each live coroutine's frames.
+  // Suspended coroutines do not appear in the registry (only the root VMs register) nor in lstate (only the running
+  // one). Walk both GC root lanes for LUA_TTHREAD objects and dump each live coroutine's frames.
   void DescribeVmInternal(std::FILE* sink, lua_State* state, int index, bool followLstate);
 
   void DumpCoroutines(
@@ -408,8 +404,7 @@ namespace
           lastActive ? "yes" : "no - see coroutine below"
         );
         if (IsPlausiblePointer(state->l_G)) {
-          // Engine addition (#534): which VM held the heap. Counted in the x86 binary's sizes, the
-          // ones its collector paces by (LuaMemAccounting.h), so x64 holds more than this.
+          // Added in our engine implementation (#534): which VM held the heap.
           DumpLine(
             sink,
             "  %s: Lua bytes counted %llu, next collection at %llu",
@@ -583,18 +578,17 @@ namespace lua
   namespace
   {
 
-    // Registers the Lua section with the crash reporter at load time, so any
-    // fatal path after static init includes the Lua dump without an explicit
-    // startup call in engine code.
+    // Registers the Lua section with the crash reporter at load time, so any fatal path after static init includes the
+    // Lua dump without an explicit startup call in engine code.
     void WriteLuaCrashSectionAdapter(
       std::FILE* const sink,
-      const gpg::diag::CrashSectionInfo& info
+      const scfa::diag::CrashSectionInfo& info
     )
     {
       WriteLuaCrashSection(sink, info.faultAddress, info.accessTarget);
     }
 
-    const bool sLuaCrashSectionRegistered = (gpg::diag::AddCrashSection("Lua", &WriteLuaCrashSectionAdapter), true);
+    const bool sLuaCrashSectionRegistered = (scfa::diag::AddCrashSection("Lua", &WriteLuaCrashSectionAdapter), true);
 
   } // namespace
 
@@ -621,7 +615,7 @@ namespace lua
     // Field-useful: a crash report with "registered VMs: 0" then becomes
     // checkable against this line - either no VM ever opened on this run
     // (early crash) or the registry is broken.
-    gpg::diag::DiagLine(
+    scfa::diag::DiagLine(
       "[LUA] VM opened: %p (tid %lu, total %d)",
       static_cast<const void*>(state),
       static_cast<unsigned long>(::GetCurrentThreadId()),

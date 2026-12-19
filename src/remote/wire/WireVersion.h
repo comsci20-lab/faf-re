@@ -9,10 +9,11 @@
 
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode (plan WP7.1): every lane of the server-mode wire format has
-// its own schema version, and the handshake carries the protocol version, every lane's
-// version and the content-table hash (WP7.2). A client and server that differ in any of
-// them do not play together; there is no negotiation down to an older lane version.
+// Added in our engine implementation, server mode (plan WP7.1): every lane of the
+// server-mode wire format has its own schema version, and the handshake carries the
+// protocol version, every lane's version and the content-table hash (WP7.2). A client and
+// server that differ in any of them do not play together; there is no negotiation down to
+// an older lane version.
 
 namespace scfa::remote::wire
 {

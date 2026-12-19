@@ -9,15 +9,12 @@
 #include "moho/ai/LAiAttackerImpl.h"
 #include "moho/task/CTask.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00BF8370 (FUN_00BF8370, atexit destructor of the LAiAttackerImplTypeInfo object)
-   */
   [[nodiscard]] LAiAttackerImplTypeInfo* AcquireLAiAttackerImplTypeInfo()
   {
     static LAiAttackerImplTypeInfo sInstance;
@@ -25,9 +22,6 @@ namespace
   }
 
   /**
-   * Address: 0x005DBF30 (FUN_005DBF30)
-   *
-   * What it does:
    * Assigns all lifecycle callback slots (`NewRef`, `CtrRef`, `Delete`,
    * `Destruct`) on one `LAiAttackerImplTypeInfo` descriptor.
    */
@@ -44,77 +38,56 @@ namespace
 } // namespace
 
 /**
- * Address: 0x005D6040 (FUN_005D6040, Moho::LAiAttackerImplTypeInfo::LAiAttackerImplTypeInfo)
- *
- * What it does:
  * Preregisters `LAiAttackerImpl` RTTI so the reflection table resolves to the
- * recovered helper.
+ * helper.
  */
 LAiAttackerImplTypeInfo::LAiAttackerImplTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(LAiAttackerImpl), this);
+  scfa::PreRegisterRType(typeid(LAiAttackerImpl), this);
 }
 
-/**
- * Address: 0x005D60F0 (FUN_005D60F0, scalar deleting thunk)
- */
 LAiAttackerImplTypeInfo::~LAiAttackerImplTypeInfo() = default;
 
-/**
- * Address: 0x005D60E0 (FUN_005D60E0, Moho::LAiAttackerImplTypeInfo::GetName)
- */
 const char* LAiAttackerImplTypeInfo::GetName() const
 {
   return "LAiAttackerImpl";
 }
 
-/**
- * Address: 0x005D60A0 (FUN_005D60A0, Moho::LAiAttackerImplTypeInfo::Init)
- */
 void LAiAttackerImplTypeInfo::Init()
 {
   size_ = sizeof(LAiAttackerImpl);
   (void)AssignLAiAttackerImplLifecycleCallbacks(this);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddBase_CTask(this);
   Finish();
 }
 
-/**
- * Address: 0x005DEA30 (FUN_005DEA30, Moho::LAiAttackerImplTypeInfo::AddBase_CTask)
- */
 void __stdcall LAiAttackerImplTypeInfo::AddBase_CTask(
-  gpg::RType* const typeInfo
+  scfa::RType* const typeInfo
 )
 {
-  gpg::RType* const baseType = gpg::CachedLookup<CTask>(CTask::sType);
+  scfa::RType* const baseType = scfa::CachedLookup<CTask>(CTask::sType);
 
-  gpg::AddReflectedBaseType(typeInfo, baseType);
+  scfa::AddReflectedBaseType(typeInfo, baseType);
 }
 
 /**
- * Address: 0x005DD850 (FUN_005DD850, Moho::LAiAttackerImplTypeInfo::NewRef)
- *
- * What it does:
  * Allocates one `LAiAttackerImpl` with null owner lane and returns a typed
  * reflection reference.
  */
-gpg::RRef LAiAttackerImplTypeInfo::NewRef()
+scfa::RRef LAiAttackerImplTypeInfo::NewRef()
 {
   auto* const task = new (std::nothrow) LAiAttackerImpl(nullptr);
-  gpg::RRef out{};
-  out = gpg::MakeRRef<moho::LAiAttackerImpl>(task);
+  scfa::RRef out{};
+  out = scfa::MakeRRef<moho::LAiAttackerImpl>(task);
   return out;
 }
 
 /**
- * Address: 0x005DD8E0 (FUN_005DD8E0, Moho::LAiAttackerImplTypeInfo::CtrRef)
- *
- * What it does:
  * Constructs one `LAiAttackerImpl` with null owner lane in caller-provided
  * storage and returns a typed reflection reference.
  */
-gpg::RRef LAiAttackerImplTypeInfo::CtrRef(
+scfa::RRef LAiAttackerImplTypeInfo::CtrRef(
   void* const objectStorage
 )
 {
@@ -123,14 +96,11 @@ gpg::RRef LAiAttackerImplTypeInfo::CtrRef(
     new (task) LAiAttackerImpl(nullptr);
   }
 
-  gpg::RRef out{};
-  out = gpg::MakeRRef<moho::LAiAttackerImpl>(task);
+  scfa::RRef out{};
+  out = scfa::MakeRRef<moho::LAiAttackerImpl>(task);
   return out;
 }
 
-/**
- * Address: 0x005DD8C0 (FUN_005DD8C0, Moho::LAiAttackerImplTypeInfo::Delete)
- */
 void LAiAttackerImplTypeInfo::Delete(
   void* const objectStorage
 )
@@ -138,9 +108,6 @@ void LAiAttackerImplTypeInfo::Delete(
   delete static_cast<LAiAttackerImpl*>(objectStorage);
 }
 
-/**
- * Address: 0x005DD950 (FUN_005DD950, Moho::LAiAttackerImplTypeInfo::Destruct)
- */
 void LAiAttackerImplTypeInfo::Destruct(
   void* const objectStorage
 )
@@ -149,9 +116,6 @@ void LAiAttackerImplTypeInfo::Destruct(
 }
 
 /**
- * Address: 0x00BCE830 (FUN_00BCE830, register_LAiAttackerImplTypeInfo)
- *
- * What it does:
  * Registers `LAiAttackerImpl` type-info object and installs process-exit
  * cleanup.
  */
@@ -161,8 +125,8 @@ void moho::register_LAiAttackerImplTypeInfo()
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_LAiAttackerImplTypeInfo_f0cee0,
   moho::register_LAiAttackerImplTypeInfo
 )

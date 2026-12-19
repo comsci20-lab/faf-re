@@ -9,7 +9,7 @@
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/script/CScriptObject.h"
-#include "Wm3Vector3.h"
+#include "moho/math/Vector3.h"
 
 namespace moho
 {
@@ -26,111 +26,64 @@ namespace moho
   class CDamage : public CScriptObject, public InstanceCounter<CDamage>
   {
   public:
-    static gpg::RType* sType;
+    static scfa::RType* sType;
 
     /**
-     * Address: 0x00736C00 (FUN_00736C00, Moho::CDamage::GetClass)
-     * Slot: 0
-     *
-     * What it does:
      * Returns cached reflection descriptor for `CDamage`.
      */
-    [[nodiscard]] gpg::RType* GetClass() const override;
+    [[nodiscard]] scfa::RType* GetClass() const override;
 
     /**
-     * Address: 0x00736C20 (FUN_00736C20, Moho::CDamage::GetDerivedObjectRef)
-     * Slot: 1
-     *
-     * What it does:
      * Packs `{this, GetClass()}` as a reflection reference handle.
      */
-    gpg::RRef GetDerivedObjectRef() override;
+    scfa::RRef GetDerivedObjectRef() override;
 
     /**
-     * Address: 0x00736C40 (FUN_00736C40, ??0CDamage@Moho@@QAE@CDamage@Z)
-     *
-     * What it does:
      * Copy-constructs one detached damage payload and re-links its weak
      * instigator/target nodes into owner intrusive weak chains.
      */
     CDamage(const CDamage& other);
 
     /**
-     * Address: 0x007384C0 (FUN_007384C0, ??0CDamage@Moho@@QAE@@Z)
-     *
-     * What it does:
      * Constructs one script-backed damage payload for the owning Sim Lua state.
      */
     explicit CDamage(Sim* sim);
 
     /**
-     * Address: 0x0064BAD0 (FUN_0064BAD0, ??1CDamage@Moho@@QAE@@Z)
-     * Deleting destructor thunk: 0x00736D50 (FUN_00736D50, Moho::CDamage::dtr)
-     * Slot: 2
-     *
-     * What it does:
      * Unlinks weak links and releases string storage, then runs base
      * teardown (`InstanceCounter<CDamage>`, `CScriptObject`).
      */
     ~CDamage() override;
 
   public:
-    CDamageMethod mMethod;        // +0x34
-    WeakPtr<Entity> mInstigator;  // +0x38
-    WeakPtr<Entity> mTarget;      // +0x40
-    float mRadius;                // +0x48
-    float mMaxRadius;             // +0x4C
-    Wm3::Vec3f mOrigin;           // +0x50
-    float mAmount;                // +0x5C
-    fa::string mType;             // +0x60
-    std::uint8_t mDamageFriendly; // +0x7C
-    std::uint8_t mDamageNeutral;  // +0x7D
-    std::uint8_t mDamageSelf;     // +0x7E
-    std::uint8_t pad_7F;          // +0x7F
-    Wm3::Vec3f mVector;           // +0x80
+    CDamageMethod mMethod;
+    WeakPtr<Entity> mInstigator;
+    WeakPtr<Entity> mTarget;
+    float mRadius;
+    float mMaxRadius;
+    moho::math::Vector3f mOrigin;
+    float mAmount;
+    fa::string mType;
+    std::uint8_t mDamageFriendly;
+    std::uint8_t mDamageNeutral;
+    std::uint8_t mDamageSelf;
+    moho::math::Vector3f mVector;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(CDamage) == 0x8C, "CDamage size must be 0x8C");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mMethod) == 0x34, "CDamage::mMethod offset must be 0x34");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mInstigator) == 0x38, "CDamage::mInstigator offset must be 0x38");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mTarget) == 0x40, "CDamage::mTarget offset must be 0x40");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mRadius) == 0x48, "CDamage::mRadius offset must be 0x48");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mMaxRadius) == 0x4C, "CDamage::mMaxRadius offset must be 0x4C");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mOrigin) == 0x50, "CDamage::mOrigin offset must be 0x50");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mAmount) == 0x5C, "CDamage::mAmount offset must be 0x5C");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mType) == 0x60, "CDamage::mType offset must be 0x60");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mDamageFriendly) == 0x7C, "CDamage::mDamageFriendly offset must be 0x7C");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mDamageNeutral) == 0x7D, "CDamage::mDamageNeutral offset must be 0x7D");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mDamageSelf) == 0x7E, "CDamage::mDamageSelf offset must be 0x7E");
-  SCFA_LAYOUT_ASSERT(offsetof(CDamage, mVector) == 0x80, "CDamage::mVector offset must be 0x80");
-
-  /**
-   * VFTABLE: 0x00E33034
-   * COL: 0x00E743A8
-   */
-  class CDamageTypeInfo final : public gpg::RType
+  class CDamageTypeInfo final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x007382A0 (FUN_007382A0, Moho::CDamageTypeInfo::dtr)
-     *
-     * What it does:
      * Releases reflected base/field vectors for `CDamage` type metadata.
      */
     ~CDamageTypeInfo() override;
 
     /**
-     * Address: 0x00738290 (FUN_00738290, Moho::CDamageTypeInfo::GetName)
-     *
-     * What it does:
      * Returns reflected type label `"CDamage"`.
      */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x00738260 (FUN_00738260, Moho::CDamageTypeInfo::Init)
-     *
-     * What it does:
      * Sets reflected `CDamage` size, wires `CScriptObject` base metadata, and
      * publishes `CDamage` field descriptors.
      */
@@ -138,106 +91,56 @@ namespace moho
 
   private:
     /**
-     * Address: 0x0073A6B0 (FUN_0073A6B0, Moho::CDamageTypeInfo::AddBase_CScriptObject)
-     *
-     * What it does:
      * Adds reflected `CScriptObject` base lane at offset zero.
      */
-    static void AddBaseScriptObject(gpg::RType* typeInfo);
+    static void AddBaseScriptObject(scfa::RType* typeInfo);
 
     /**
-     * Address: 0x00738340 (FUN_00738340, Moho::CDamageTypeInfo::AddFields)
-     *
-     * What it does:
      * Publishes `CDamage` reflected field lanes in binary order.
      */
-    static void AddFields(gpg::RType* typeInfo);
+    static void AddFields(scfa::RType* typeInfo);
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(CDamageTypeInfo) == 0x64, "CDamageTypeInfo size must be 0x64");
-
   /**
-   * Address: 0x00738200 (FUN_00738200, preregister_CDamageTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters process-global `CDamageTypeInfo` descriptor.
    */
-  [[nodiscard]] gpg::RType* preregister_CDamageTypeInfo();
+  [[nodiscard]] scfa::RType* preregister_CDamageTypeInfo();
 
   /**
-   * Address: 0x00BDB6F0 (FUN_00BDB6F0, register_CDamageTypeInfo)
-   *
-   * What it does:
    * Runs preregistration for `CDamageTypeInfo`.
    */
   void register_CDamageTypeInfo();
 
   /**
-   * Address: 0x00737140 (FUN_00737140, Moho::SIM_DoDamagePoint)
-   * Mangled: ?SIM_DoDamagePoint@Moho@@YAXPAVSim@1@ABVCDamage@1@@Z
-   *
-   * What it does:
-   * Applies one point-damage payload to a single target unit: optionally
-   * draws debug geometry, filters self-damage / projectile-launcher loops,
-   * applies armor scaling and per-army handicap, accumulates per-army
-   * `DamageStats_TotalDamage{Dealt,Received}` and per-unit
-   * `Units_TotalDamageDealt`/`Units_TotalDamageReceive` lanes, and
-   * invokes script callbacks `OnDamageBy`, `OnExtraDamageDealt` and the
-   * target's `OnDamage` callback.
+   * Applies one point-damage payload to a single target unit: optionally draws debug geometry, filters self-damage /
+   * projectile-launcher loops, applies armor scaling and per-army handicap.
    */
   void SIM_DoDamagePoint(Sim* sim, const CDamage& damage);
 
   /**
-   * Address: 0x00737680 (FUN_00737680, Moho::SIM_DoDamageArea)
-   * Mangled: ?SIM_DoDamageArea@Moho@@YAXPAVSim@1@ABVCDamage@1@@Z
-   *
-   * What it does:
-   * Applies one area-radius damage payload around `damage.mOrigin` to
-   * all in-range entities filtered by alliance, friendly-fire, and the
-   * `NOSPLASHDAMAGE` category. Body still blocked; declared here so the
-   * `SIM_Damage` dispatcher links its `mMethod==CDamage_AREA_EFFECT`
-   * branch against the real free function once recovered.
+   * Applies one area-radius damage payload around `damage.mOrigin` to all in-range entities filtered by alliance,
+   * friendly-fire, and the `NOSPLASHDAMAGE` category.
    */
   void SIM_DoDamageArea(Sim* sim, const CDamage& damage);
 
   /**
-   * Address: 0x00737B30 (FUN_00737B30, Moho::func_DoDamageRing)
-   *
-   * What it does:
-   * Applies one ring-radius damage payload around `damage.mOrigin` to
-   * all in-range entities, scaled by per-entity distance from the
-   * outer ring radius. Body still blocked; declared here so the
-   * `SIM_Damage` dispatcher links its `mMethod==CDamage_RING_EFFECT`
-   * branch against the real free function once recovered.
+   * Applies one ring-radius damage payload around `damage.mOrigin` to all in-range entities, scaled by per-entity
+   * distance from the outer ring radius.
    */
   void func_DoDamageRing(Sim* sim, const CDamage& damage);
 
   /**
-   * Address: 0x00737E60 (FUN_00737E60, Moho::SIM_Damage)
-   * Mangled: ?SIM_Damage@Moho@@YAXPAVSim@1@ABVCDamage@1@@Z
-   *
-   * What it does:
-   * Applies one typed `CDamage` payload through the core Sim damage
-   * pipeline: dispatches by `damage.mMethod` to `SIM_DoDamagePoint`,
-   * `SIM_DoDamageArea`, or `func_DoDamageRing`. Single-target dispatch
-   * additionally skips the call when the target entity is dead.
+   * Applies one typed `CDamage` payload through the core Sim damage pipeline: dispatches by `damage.mMethod` to
+   * `SIM_DoDamagePoint`, `SIM_DoDamageArea`, or `func_DoDamageRing`.
    */
   void SIM_Damage(Sim* sim, const CDamage& damage);
 
   /**
-   * Address: 0x00737ED0 (FUN_00737ED0, Moho::SIM_MetaImpactArea)
-   * Mangled: ?SIM_MetaImpactArea@Moho@@YAXPAVSim@1@ABVCDamage@1@@Z
-   *
-   * What it does:
    * Applies one area-impact pulse against entities matching the category lane
    * encoded in `damage`.
    */
   void SIM_MetaImpactArea(Sim* sim, const CDamage& damage);
 
-  /**
-   * VFTABLE: 0x00E130BC
-   * COL: 0x00E743C0
-   */
   template <>
   class CScrLuaMetatableFactory<CDamage> final : public CScrLuaObjectFactory
   {
@@ -246,9 +149,6 @@ namespace moho
 
   protected:
     /**
-     * Address: 0x00739CF0 (FUN_00739CF0, Moho::CScrLuaMetatableFactory<Moho::CDamage>::Create)
-     *
-     * What it does:
      * Builds the metatable object used for `CDamage` Lua userdata.
      */
     LuaPlus::LuaObject Create(LuaPlus::LuaState* state) override;
@@ -257,10 +157,4 @@ namespace moho
     CScrLuaMetatableFactory();
     static CScrLuaMetatableFactory sInstance;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    sizeof(CScrLuaMetatableFactory<CDamage>) == 0x8,
-    "CScrLuaMetatableFactory<CDamage> size must be 0x8"
-  );
-
 } // namespace moho

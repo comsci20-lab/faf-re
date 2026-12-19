@@ -12,7 +12,7 @@
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 
-// Engine addition, net channel: see StreamCompression.h.
+// Added in our engine implementation, net channel: see StreamCompression.h.
 
 namespace scfa::remote::net
 {

@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/render/Cartographic.h"
 
-#include "gpg/gal/HalfFloat.h"
+#include "scfa/gal/HalfFloat.h"
 
 #include <algorithm>
 #include <array>
@@ -21,36 +21,36 @@
 
 #include "legacy/containers/Vector.h"
 #include "platform/BinaryObjectBytes.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DrawIndexedContext.hpp"
-#include "gpg/gal/IndexBufferContext.hpp"
-#include "gpg/gal/VertexBufferContext.hpp"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DrawIndexedContext.hpp"
+#include "scfa/gal/IndexBufferContext.hpp"
+#include "scfa/gal/VertexBufferContext.hpp"
 #include "legacy/containers/String.h"
-#include "gpg/gal/Effect.hpp"
-#include "gpg/gal/EffectTechnique.hpp"
-#include "gpg/gal/EffectVariable.hpp"
-#include "gpg/gal/IndexBuffer.hpp"
+#include "scfa/gal/Effect.hpp"
+#include "scfa/gal/EffectTechnique.hpp"
+#include "scfa/gal/EffectVariable.hpp"
+#include "scfa/gal/IndexBuffer.hpp"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/TextureD3D9.hpp"
+#include "scfa/gal/backends/d3d9/TextureD3D9.hpp"
 #endif
-#include "gpg/gal/VertexBuffer.hpp"
-#include "gpg/gal/VertexFormat.hpp"
+#include "scfa/gal/VertexBuffer.hpp"
+#include "scfa/gal/VertexFormat.hpp"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
+#include "scfa/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/Head.hpp"
-#include "gpg/gal/OutputContext.hpp"
-#include "gpg/gal/RenderTargetContext.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/Head.hpp"
+#include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/mesh/Mesh.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/particles/CWorldParticles.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/render/BoundaryRenderer.h"
 #include "moho/render/IRenderWorldView.h"
 #include "moho/terrain/water/WaterBodySurfaces.h"
@@ -68,7 +68,6 @@
 
 namespace moho
 {
-  // Address: 0x00F57A88 (?cam_DefaultMiniLOD@Moho@@3MA), defined in UiRuntimeTypes.cpp.
   extern float cam_DefaultMiniLOD;
 } // namespace moho
 
@@ -78,9 +77,6 @@ namespace
   constexpr std::size_t kCartographicDecalNodeStorageSize = platform::BinaryObjectBytes(0x30);
 
   /**
-   * Address: 0x007D4000 (FUN_007D4000, sub_7D4000)
-   *
-   * What it does:
    * Allocates one or more fixed-size cartographic runtime nodes and raises
    * `std::bad_alloc` when multiplication overflows the 32-bit lane.
    */
@@ -96,9 +92,6 @@ namespace
   }
 
   /**
-   * Address: 0x007D3C90 (FUN_007D3C90, sub_7D3C90)
-   *
-   * What it does:
    * Allocates one cartographic node and resets its intrusive prev/next lanes
    * to a self-linked singleton.
    */
@@ -133,14 +126,10 @@ namespace
   constexpr std::uint32_t kCartographicInstanceFloatCount = 9U;
 
   /**
-   * Address: 0x007D5B50 (FUN_007D5B50, sub_7D5B50)
-   *
-   * What it does:
-   * Resolves the `"cartographic"` effect from the device resources and returns
-   * its gal effect -- the same body as `Cartographic::GetEffect` (0x007D1E50),
-   * emitted a second time for the decal renderer (called at 0x007D5126).
+   * Resolves the `"cartographic"` effect from the device resources and returns its gal effect -- the same body as
+   * `Cartographic::GetEffect`, emitted a second time for the decal renderer.
    */
-  [[nodiscard]] std::shared_ptr<gpg::gal::Effect> GetCartographicEffect()
+  [[nodiscard]] std::shared_ptr<scfa::gal::Effect> GetCartographicEffect()
   {
     moho::CD3DDevice* const device = moho::D3D_GetDevice();
     moho::ID3DDeviceResources* const resources = device->GetResources();
@@ -149,9 +138,6 @@ namespace
   }
 
   /**
-   * Address: 0x007D4380 (FUN_007D4380)
-   *
-   * What it does:
    * Clears one cartographic decal intrusive-list payload lane, relinks the
    * sentinel to itself, and deletes all detached nodes.
    */
@@ -190,12 +176,8 @@ namespace
   }
 
   /**
-   * Address: 0x007D4300 (FUN_007D4300, sub_7D4300)
-   *
-   * What it does:
-   * Allocates one 48-byte `CartographicDecalNode` lane through the shared
-   * checked-array allocator and self-links it (`mNext = mPrev = this`) so it
-   * can serve as an empty intrusive-list sentinel.
+   * Allocates one 48-byte `CartographicDecalNode` lane through the shared checked-array allocator and self-links it
+   * (`mNext = mPrev = this`) so it can serve as an empty intrusive-list sentinel.
    */
   [[nodiscard]] moho::CartographicDecalNode* CreateCartographicDecalSentinelNode()
   {
@@ -206,27 +188,8 @@ namespace
   }
 
   /**
-   * Address: 0x007D46B0 (FUN_007D46B0, sub_7D46B0)
-   *
-   * IDA signature:
-   * int __userpurge sub_7D46B0@<eax>(Moho::CartographicDecal *a1@<esi>, int next, int prev);
-   *
-   * What it does:
-   * Allocates a fresh CartographicDecalNode (48 bytes via the legacy
-   * checked operator new[] lane), wires its `mNext`/`mPrev` link
-   * fields, and copy-constructs the embedded CartographicDecal payload
-   * from `decal`. The binary writes the embedded decal's vtable
-   * pointer + 36-byte mVertexData buffer field-by-field; this modern
-   * form delegates to CartographicDecal's implicit copy ctor through
-   * placement-new which emits the same byte image with proper RAII
-   * (operator-delete-on-throw rollback) the binary did not need
-   * because the embedded ctor cannot fault.
-   *
-   * The IDA decomp's `result != -4`/`result != -8` guards are MSVC's
-   * spurious null-deref defenses around the +4/+8 field writes — they
-   * never trigger for valid pointers, so the modern code skips them
-   * and relies on the operator-new guarantee that the returned buffer
-   * is either non-null or threw.
+   * Allocates a fresh CartographicDecalNode (48 bytes via the legacy checked operator new[] lane), wires its
+   * `mNext`/`mPrev` link fields, and copy-constructs the embedded CartographicDecal payload from `decal`.
    */
   [[nodiscard]] moho::CartographicDecalNode* CreateCartographicDecalNodeBefore(
     moho::CartographicDecalNode* const next,
@@ -248,23 +211,8 @@ namespace
   }
 
   /**
-   * Per-iteration "append one decal before the sentinel" step of the
-   * cartographic decal list copy loop. Allocates one node via
-   * `CreateCartographicDecalNodeBefore`, patches the sentinel's
-   * intrusive `mPrev` lane and the new node's predecessor `mNext`
-   * lane to close the circular-list invariant, and increments the
-   * destination's `mDecalCount`.
-   *
-   * Note: the binary emits a discrete symbol (FUN_007D45F0,
-   * `sub_7D45F0`) that combines this step with the legacy VC8
-   * `std::list<T>::_Incsize`-style overflow check at count ==
-   * 107374182 (=UINT32_MAX/40) which forwards into
-   * `FUN_007D4720` to throw `length_error("list<T> too long")`.
-   * The overflow throw is currently elided here — modern
-   * std::list-equivalent ABI relies on `::operator new` exhaustion
-   * to surface allocation failure. Restoring the explicit check
-   * would require a typed `RuntimeIncrementListCountWithOverflowCheck`
-   * helper that pairs with that throw.
+   * Per-iteration "append one decal before the sentinel" step of the cartographic decal list copy loop. Allocates one
+   * node via `CreateCartographicDecalNodeBefore`.
    */
   void AppendCartographicDecalListNodeBeforeSentinel(
     moho::CartographicDecalList& destination,
@@ -279,19 +227,8 @@ namespace
   }
 
   /**
-   * Address: 0x007D4620 (FUN_007D4620, sub_7D4620)
-   *
-   * IDA signature:
-   * _DWORD *__userpurge sub_7D4620@<eax>(_DWORD *a1@<edi>, int a2@<esi>, _DWORD **a3)
-   *
-   * What it does:
-   * Legacy VC8 `std::list<CartographicDecal>::erase(iterator)` lane: unlinks one
-   * non-sentinel decal node, destroys the embedded decal, frees the node and
-   * decrements the count, returning the successor. Erasing the sentinel is a
-   * no-op that still returns its successor, matching the binary's guard.
-   *
-   * Structural twin of the batch-list lane `EraseCartographicDecalBatchNode`
-   * (FUN_007D1740); the binary emits one copy per element type.
+   * Legacy VC8 `std::list<CartographicDecal>::erase(iterator)` lane: unlinks one non-sentinel decal node, destroys the
+   * embedded decal, frees the node and decrements the count, returning the successor.
    */
   moho::CartographicDecalNode* EraseCartographicDecalNode(
     moho::CartographicDecalList& list,
@@ -311,18 +248,8 @@ namespace
   }
 
   /**
-   * Address: 0x007D4550 (FUN_007D4550, sub_7D4550)
-   *
-   * What it does:
-   * Inner copy-loop body that the binary emitted as a separate symbol.
-   * Walks the source `[first, sentinel)` range and, for each source decal
-   * node, creates a new decal node before the destination sentinel's
-   * `mPrev` lane using the shared `CreateCartographicDecalNodeBefore`
-   * helper, then patches the sentinel/new-node link pair and increments
-   * the destination count.
-   *
-   * Wired into `CopyCartographicDecalList` to preserve the binary's per-T
-   * symbol shape even when the modern compiler would inline the loop.
+   * Walks the source `[first, sentinel)` range and, for each source decal node, creates a new decal node before the
+   * destination sentinel's `mPrev` lane using the shared `CreateCartographicDecalNodeBefore` helper.
    */
   void CopyCartographicDecalNodesIntoSentinel(
     moho::CartographicDecalList& destination,
@@ -330,11 +257,7 @@ namespace
     const moho::CartographicDecalNode* const sourceSentinel
   )
   {
-    // The binary brackets this loop in a C++ EH scope (SEH_7D4550): on throw the
-    // funclet at 0x007D45AC erases exactly as many nodes off the destination
-    // tail as source elements were consumed, then rethrows. `_Where` there is
-    // the destination sentinel, because the destination is freshly self-linked
-    // and empty when FUN_007D4230 evaluates it.
+    // `_Where` there is the destination sentinel.
     std::size_t appended = 0;
     try {
       for (const moho::CartographicDecalNode* sourceNode = sourceFirst; sourceNode != sourceSentinel;
@@ -351,14 +274,8 @@ namespace
   }
 
   /**
-   * Address: 0x007D4230 (FUN_007D4230, sub_7D4230)
-   *
-   * What it does:
-   * Initializes a destination cartographic decal list with a fresh sentinel
-   * and deep-copies every source decal node in list order. Routes the inner
-   * per-element copy loop through the canonical helper
-   * `CopyCartographicDecalNodesIntoSentinel` (FUN_007D4550) to preserve the
-   * binary's symbol shape.
+   * Initializes a destination cartographic decal list with a fresh sentinel and
+   * deep-copies every source decal node in list order.
    */
   void CopyCartographicDecalList(
     moho::CartographicDecalList& destination,
@@ -383,9 +300,6 @@ namespace
   }
 
   /**
-   * Address: 0x007D3BC0 (FUN_007D3BC0, sub_7D3BC0)
-   *
-   * What it does:
    * Clears the cartographic decal-batch intrusive list, relinks the sentinel
    * to itself, destroys every batch node, and resets the owner count.
    */
@@ -413,9 +327,6 @@ namespace
   }
 
   /**
-   * Address: 0x007D3D70 (FUN_007D3D70, sub_7D3D70)
-   *
-   * What it does:
    * Allocates one cartographic batch-list node, installs caller-provided
    * intrusive links, and copy-constructs the embedded decal batch.
    */
@@ -440,14 +351,11 @@ namespace
   }
 
   /**
-   * Address: 0x007D4A70 (FUN_007D4A70, sub_7D4A70)
-   *
-   * What it does:
    * Serializes one decal payload lane as five fixed write segments
    * (`8 + 4 + 8 + 8 + 8` bytes) into the writer stream.
    */
   void WriteCartographicDecalPayload(
-    gpg::BinaryWriter& writer,
+    scfa::BinaryWriter& writer,
     const moho::CartographicDecal& decal
   )
   {
@@ -457,11 +365,6 @@ namespace
   }
 
   // --- Cartographic terrain / frame initialization constants ---------------
-  //
-  // Every float below was byte-verified against the shipped image
-  // (bin/2025.7.1/ForgedAlliance.exe) at the .rdata address named in its
-  // trailing comment; the integers come from the immediates in the
-  // corresponding `.asm` exports.
 
   constexpr std::uint32_t kCartographicFrameVertexFormatToken = 7U;
   constexpr std::uint32_t kCartographicTerrainVertexFormatToken = 10U;
@@ -498,34 +401,25 @@ namespace
   constexpr std::int32_t kCartographicMinTopographicBands = 1;
   constexpr std::int32_t kCartographicMaxTopographicBands = 100;
 
-  // Raw uint16 height word <-> world elevation. flt_E4F6DC = 0x3C000000.
   constexpr float kCartographicHeightWordScale = 1.0f / 128.0f;
-  constexpr float kCartographicHeightWordsPerUnit = 128.0f; // dword_DFE8B4
+  constexpr float kCartographicHeightWordsPerUnit = 128.0f;
 
   // Sentinel written into the elevation lanes when the map has no water.
-  constexpr float kCartographicNoWaterElevation = -10000.0f; // dword_E4F6E4
+  constexpr float kCartographicNoWaterElevation = -10000.0f;
 
-  // Ramp texel index -> normalized height. dword_E41914 = 1/255.
   constexpr float kCartographicInverseRampRange = 1.0f / 255.0f;
 
   // Topographic contour shading maps a band ceiling onto [16, 255].
-  constexpr float kCartographicContourShadeScale = 239.0f; // dword_E4F93C
-  constexpr float kCartographicContourShadeBias = 16.0f;   // dword_E4F938
+  constexpr float kCartographicContourShadeScale = 239.0f;
+  constexpr float kCartographicContourShadeBias = 16.0f;
   constexpr std::int32_t kCartographicContourShadeMinimum = 16;
   constexpr std::int32_t kCartographicContourShadeMaximum = 255;
 
   /**
-   * Leading layout of `Moho::CWldTerrainRes` as the cartographic init path
-   * walks it: `InitializeTerrain` reads the owning `STIMap` straight out of
-   * `IWldTerrainRes+0x04` (0x007D2119 `mov eax, [eax+4]`) and then chases
-   * `STIMap+0x00` for the heightfield (0x007D211C `mov ebp, [eax]`).
-   *
-   * `IWldTerrainRes` already publishes `GetHeightField()`, `IsWaterEnabled()`
-   * and `GetWaterElevation()` for exactly this chase, but not the deep-water
-   * lane this function also needs, so the view is spelled out here the same
-   * way the sibling consumers do it (`MapImager.cpp`, `Clutter.cpp`,
-   * `CWldSplat.cpp`). It is deliberately identical to theirs so a later
-   * consolidation pass can lift all four into one owning accessor.
+   * The terrain's `STIMap`, which the cartographic init path reads the
+   * heightfield from. `IWldTerrainRes` publishes `GetHeightField()`,
+   * `IsWaterEnabled()` and `GetWaterElevation()`, but not the deep-water lane
+   * this path also needs.
    */
 
   [[nodiscard]] moho::STIMap& CartographicTerrainMap(
@@ -536,16 +430,8 @@ namespace
   }
 
   /**
-   * Address: 0x007D0E60 (FUN_007D0E60, sub_7D0E60)
-   *
-   * IDA signature:
-   * int __usercall sub_7D0E60@<eax>(unsigned int to@<eax>, int from@<ecx>, float t@<xmm0>);
-   *
-   * What it does:
-   * Blends two packed 8-bit-per-channel colors channel by channel with
-   * `from + (to - from) * t`, truncating each channel back to a byte. Used
-   * once, by the cartographic hypsometric ramp fill, to fade the fourth
-   * palette entry into the fifth across the above-water band.
+   * Blends two packed 8-bit-per-channel colors channel by channel with `from + (to - from) * t`, truncating each
+   * channel back to a byte.
    */
   [[nodiscard]] std::int32_t BlendPackedColor(
     const std::int32_t fromColor,
@@ -569,26 +455,8 @@ namespace
   }
 
   /**
-   * Address: 0x007D0F70 (FUN_007D0F70)
-   *
-   * IDA signature:
-   * float __usercall sub_7D0F70@<xmm0>(int *field@<eax>, int x@<edx>, int z@<ecx>,
-   *                                    float baseline@<xmm3>, float scale@<xmm4>);
-   *
-   * What it does:
-   * Applies the legacy 3x3 cartographic elevation kernel to one clamped
-   * heightfield sample and normalizes the weighted sum by `1/7`. The weight
-   * table at 0x00DFEA1C is byte-verified as `{0,1,0, 1,3,1, 0,1,0}`.
-   *
-   * The shipped body evaluates all nine weighted terms against the *same*
-   * texel: its unrolled loop advances only the weight cursor and never the
-   * clamped `(x-1, z-1)` sample coordinates, so the kernel collapses to
-   * `((word / 128) - baseline) * scale`. That is what the game computes, so
-   * the summation shape is preserved verbatim rather than "fixed".
-   *
-   * The `int*` first parameter is the leading `{data, width, height}` triple
-   * of `Moho::CHeightField` - the caller passes the heightfield itself
-   * (0x007D2720 `mov eax, [esp+arg_0]`).
+   * Applies the legacy 3x3 cartographic elevation kernel to one clamped heightfield sample and normalizes the weighted
+   * sum by `1/7`. The weight table is byte-verified as `{0,1,0, 1,3,1, 0,1,0}`.
    */
   [[nodiscard]] float SampleCartographicHeightKernel(
     const moho::CHeightField& field,
@@ -609,7 +477,7 @@ namespace
       1.0f,
       0.0f,
     };
-    constexpr float kKernelNormalize = 0.142857149f; // dword_E4F8B4
+    constexpr float kKernelNormalize = 0.142857149f;
 
     const std::int32_t clampedX = std::max(0, std::min(x - 1, field.width - 1));
     const std::int32_t clampedZ = std::max(0, std::min(z - 1, field.height - 1));
@@ -626,14 +494,9 @@ namespace
 
   /**
    * Locks the whole of texture level 0 and hands back the mapped bytes.
-   *
-   * The three cartographic lookup textures are each filled through the same
-   * `Lock(0, wholeSurface, 0)` / `Unlock(0)` pair the binary emits at
-   * 0x007D26C1, 0x007D28BE and 0x007D2B5A; lifting it keeps the zeroed
-   * whole-surface RECT out of the three fill loops.
    */
   [[nodiscard]] void* LockWholeCartographicTexture(
-    gpg::gal::Texture& texture
+    scfa::gal::Texture& texture
   )
   {
     const RECT wholeSurface{};
@@ -641,7 +504,7 @@ namespace
   }
 
   void FillCartographicTextureContext(
-    gpg::gal::TextureContext& context,
+    scfa::gal::TextureContext& context,
     const std::uint32_t format,
     const std::uint32_t width,
     const std::uint32_t height
@@ -657,39 +520,32 @@ namespace
   }
 
   // ---------------------------------------------------------------------
-  // Render-arm constants. Every float below is byte-verified out of
-  // `bin/2025.7.1/ForgedAlliance.exe` rather than trusted from the IDA
-  // listing.
-  // ---------------------------------------------------------------------
+  // Render-arm constants.
 
   // Opaque black, the colour `RenderTerrainStage0` clears the offscreen
-  // cartographic frame to (0x007D2ED0 pushes the immediate directly).
+  // cartographic frame to.
   constexpr std::uint32_t kCartographicFrameClearColor = 0xFF000000u;
 
   // Opaque white, the colour `Cartographic::Render` clears the head to just
-  // before the UI pass (0x007D1B84 pushes 0FFFFFFFFh).
+  // before the UI pass.
   constexpr std::uint32_t kCartographicHeadClearColor = 0xFFFFFFFFu;
 
   constexpr float kCartographicClearDepth = 1.0f;
   constexpr std::int32_t kCartographicClearStencil = 0;
 
-  // Half-texel correction applied to both screen-quad extents so the
-  // composite samples texel centres. flt_E4F724, byte-verified 0x3F000000.
   constexpr float kCartographicHalfTexel = 0.5f;
 
-  // Top-left corner of the composite quad in screen space, i.e. the same
-  // half-texel shifted to the negative side. dword_E4F8D0, byte-verified
+  // Top-left corner of the composite quad in screen space, byte-verified
   // 0xBF000000.
   constexpr float kCartographicScreenQuadOrigin = -0.5f;
 
   // The `1.0f` the composite quad uses for `z`, `rhw` and the far texture
-  // coordinates. Held at 0x00DFEC20, byte-verified 0x3F800000.
+  // coordinates. Held, byte-verified 0x3F800000.
   constexpr float kCartographicScreenQuadUnit = 1.0f;
 
   constexpr float kCartographicScreenQuadZero = 0.0f;
 
-  // Four `(x, y, z, rhw, u, v)` corners, 24 bytes each - the 0x60 bytes the
-  // shipped body locks and memcpys at 0x007D3702..0x007D3705.
+  // Four `(x, y, z, rhw, u, v)` corners, 24 bytes each.
   constexpr std::size_t kCartographicFrameVertexFloatCount = 24U;
   constexpr std::uint32_t kCartographicFrameVertexByteSize = 96U;
 
@@ -698,13 +554,8 @@ namespace
   constexpr float kCartographicViewportMaxDepth = 1.0f;
 
   /**
-   * Builds the screen-space quad `RenderTerrainStage1` composites the
-   * offscreen cartographic frame with: four `(x, y, z, rhw, u, v)` corners
-   * spanning the whole head, shifted by half a texel on both axes so the
-   * sampler lands on texel centres.
-   *
-   * Corner order and constants come straight from the shipped stores at
-   * 0x007D3648..0x007D36F9.
+   * Builds the screen-space quad `RenderTerrainStage1` composites the offscreen cartographic frame with: four
+   * `(x, y, z, rhw, u, v)` corners spanning the whole head.
    */
   [[nodiscard]] std::array<float, kCartographicFrameVertexFloatCount> BuildCartographicFrameQuad(
     const float frameWidth,
@@ -726,11 +577,8 @@ namespace
   }
 
   /**
-   * Fills one D3D9 viewport payload. `gpg::gal::Device::SetViewport` (slot 34,
-   * +0x88) forwards its opaque argument straight to
-   * `IDirect3DDevice9::SetViewport`, so the payload is a plain
-   * `D3DVIEWPORT9`; the shipped body builds the identical 24-byte block on its
-   * own stack at 0x007D190A..0x007D1954.
+   * Fills one D3D9 viewport payload. `scfa::gal::Device::SetViewport` (slot 34) forwards its opaque argument
+   * straight to `IDirect3DDevice9::SetViewport`, so the payload is a plain `D3DVIEWPORT9`.
    */
   [[nodiscard]] D3DVIEWPORT9 MakeCartographicViewport(
     const std::int32_t left,
@@ -753,9 +601,9 @@ namespace
 namespace moho
 {
   /**
-   * The active world session (`Moho::sWldSession`, 0x010A6470).
-   * `Cartographic::Render` caches it at 0x007D1832 and gates the range-ring,
-   * fog-of-war, boundary and UI passes on it being non-null.
+   * The active world session (`moho::sWldSession`). `Cartographic::Render`
+   * caches it and gates the range-ring, fog-of-war, boundary and UI passes on
+   * it being non-null.
    *
    * This storage is `gActiveWldSession` in CWldSession.cpp - a `moho`-scoped
    * anonymous-namespace static, so it has internal linkage and no other TU
@@ -767,31 +615,18 @@ namespace moho
    */
 
   /**
-   * Address: 0x007FA730 (FUN_007FA730, Moho::REN_DebugStuff)
-   * Mangled: ?REN_DebugStuff@Moho@@YAXV?$shared_ptr@VCD3DPrimBatcher@Moho@@@boost@@H@Z
-   *
    * Defined in `moho/app/WxRuntimeTypes.cpp`, which declares it locally too -
-   * there is no owning header for it yet. Called by `Cartographic::Render` at
-   * 0x007D1BE0 with the head index in `ecx`.
+   * there is no owning header for it yet.
    */
   void REN_DebugStuff(std::shared_ptr<CD3DPrimBatcher> batcher, int head);
 
   /**
-   * Address: 0x007D4A00 (FUN_007D4A00, sub_7D4A00)
-   *
-   * What it does:
    * Initializes one cartographic decal payload object and installs the
    * decal runtime vtable lane.
    */
   CartographicDecal::CartographicDecal() = default;
 
   /**
-   * Address: 0x007D40E0 (FUN_007D40E0, ??0CartographicDecalBatch@Moho@@QAE@@Z)
-   *
-   * IDA signature:
-   * int __thiscall Moho::CartographicDecalBatch::CartographicDecalBatch(int source, int destination);
-   *
-   * What it does:
    * Copy-constructs one cartographic decal batch, retaining shared render
    * handles and deep-copying the intrusive decal payload list.
    */
@@ -806,7 +641,6 @@ namespace moho
     , mInstanceVertexBuffer(other.mInstanceVertexBuffer)
     , mIndexBuffer(other.mIndexBuffer)
     , mNeedsVertexUpload(other.mNeedsVertexUpload)
-    , mPadding65_67{}
     , mDecals{}
   {
     mTechniqueName.reset_and_assign(other.mTechniqueName);
@@ -815,39 +649,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D4BE0 (FUN_007D4BE0, ??0CartographicDecalBatch@Moho@@QAE@IAAVBinaryReader@gpg@@@Z)
-   *
-   * IDA signature:
-   * Moho::CartographicDecalBatch* __stdcall Moho::CartographicDecalBatch::CartographicDecalBatch(
-   *   Moho::CartographicDecalBatch* a1, unsigned int a2, gpg::BinaryReader* a3);
-   *
-   * What it does:
-   * Default-initializes the batch's empty SSO string lanes, null
-   * render-resource shared-pointers, dirty vertex-upload flag, and a
-   * fresh self-linked decal-list sentinel; then forwards into
-   * `Read(version, reader)` to deserialize the actual batch payload
-   * from the binary reader.
-   *
-   * Mirrors the binary's `??0CartographicDecalBatch@Moho@@QAE@IAAVBinaryReader@gpg@@@Z`
-   * (mangled symbol suffix `_0` — second ctor overload alongside the
-   * copy ctor at FUN_007D40E0). Called from `Cartographic::ReadDecals`
-   * to construct each archived batch in turn.
-   *
-   * Address: 0x007D4B50 (FUN_007D4B50) is the compiler's out-of-line
-   * emission of this constructor's member-initializer-list prologue
-   * (`: mTechniqueName(), mTexturePath(), mDecalTexture(), ...,
-   * mDecals{}` below) -- sets the vtable, resets both `fa::string`
-   * lanes to empty SSO state, nulls the five `shared_ptr` resource
-   * handles, sets `mNeedsVertexUpload = true`, and self-links the decal
-   * list sentinel via `sub_7D4300` (already-recovered list-init helper),
-   * all before this constructor's own body forwards into `Read`. No
-   * separate call corresponds to it; it is produced directly by the
-   * member-initializer list, the same "compiler-emitted glue" case as
-   * an implicit copy constructor.
+   * Default-initializes the batch's empty SSO string lanes, null render-resource shared-pointers, dirty vertex-upload
+   * flag, and a fresh self-linked decal-list sentinel.
    */
   CartographicDecalBatch::CartographicDecalBatch(
     const std::uint32_t version,
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
     : mTechniqueName()
     , mTexturePath()
@@ -857,16 +664,13 @@ namespace moho
     , mInstanceVertexBuffer()
     , mIndexBuffer()
     , mNeedsVertexUpload(true)
-    , mPadding65_67{}
     , mDecals{}
   {
-    // The member-init list above already places both fa::string
-    // lanes in empty-SSO state (mySize=0, myRes=15, bx.buf[0]='\0'),
-    // matching the binary's explicit field writes. Initialize the
-    // intrusive decal-list sentinel before forwarding into Read; the
-    // first thing Read does is Shutdown() which is null-safe on the
-    // list lane but the subsequent decal-append loop expects a valid
-    // sentinel.
+    // The member-init list above already places both fa::string lanes in
+    // empty-SSO state (mySize=0, myRes=15, bx.buf[0]='\0'). Initialize the
+    // intrusive decal-list sentinel before forwarding into Read; the first
+    // thing Read does is Shutdown() which is null-safe on the list lane but the
+    // subsequent decal-append loop expects a valid sentinel.
     mDecals.mAllocatorCookie = nullptr;
     mDecals.mDecalSentinel = CreateCartographicDecalSentinelNode();
     mDecals.mDecalCount = 0;
@@ -875,9 +679,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D4E60 (FUN_007D4E60, ?Shutdown@CartographicDecalBatch@Moho@@QAEXXZ)
-   *
-   * What it does:
    * Clears both batch name/string lanes, releases retained shared resource
    * handles, clears intrusive decal nodes, and marks the vertex upload lane dirty.
    */
@@ -897,13 +698,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D4C80 (FUN_007D4C80, ??1CartographicDecalBatch@Moho@@UAE@XZ)
-   * Address: 0x007D4210 (FUN_007D4210, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Runs the shutdown lane, clears/deletes the intrusive decal sentinel, and
    * tidies both embedded legacy string lanes back to inline-empty form.
    */
@@ -928,9 +722,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D10C0 (FUN_007D10C0, ??0Cartographic@Moho@@QAE@XZ)
-   *
-   * What it does:
    * Initializes cartographic render-state defaults, color lanes, and one
    * self-linked list sentinel used by cartographic runtime storage.
    */
@@ -959,9 +750,6 @@ namespace moho
       color = kOpaqueBlack;
     }
 
-    // mUnknownLane58 is deliberately left uninitialized to match the binary
-    // constructor, which skips this lane (0x54 -> 0x5C).
-
     mListSentinel = CreateCartographicListSentinel();
     mBatchCount = 0;
 
@@ -979,16 +767,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D11B0 (FUN_007D11B0, ??1Cartographic@Moho@@UAE@XZ)
-   * Address: 0x007D1190 (FUN_007D1190, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * IDA signature:
-   * void __thiscall Moho::Cartographic::~Cartographic(Moho::Cartographic* this);
-   *
-   * What it does:
    * Shuts down all cartographic render resources, releases retained handles,
    * clears decal-batch storage, and deletes the list sentinel.
    */
@@ -1001,12 +779,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D14B0 (FUN_007D14B0, ?Shutdown@Cartographic@Moho@@QAEXXZ)
-   *
-   * IDA signature:
-   * void __stdcall Moho::Cartographic::Shutdown(Moho::Cartographic* this);
-   *
-   * What it does:
    * Clears cartographic decal batches, releases render/runtime handles, resets
    * projection state, and marks the runtime uninitialized.
    */
@@ -1014,8 +786,6 @@ namespace moho
   {
     ClearCartographicBatchList(*this);
 
-    // Release order matches the binary exactly (FUN_007D14B0):
-    // 0x6C, 0x64, 0x74, 0x94, 0x8C, 0x84, 0x7C, 0x9C.
     mHypsometricTexture.reset();
     mTopographicTexture.reset();
     mElevTexture.reset();
@@ -1032,9 +802,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D1700 (FUN_007D1700, ?IsInitialized@Cartographic@Moho@@QBE_NXZ)
-   *
-   * What it does:
    * Returns whether the cartographic runtime lane has been initialized.
    */
   bool Cartographic::IsInitialized() const
@@ -1043,9 +810,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D1710 (FUN_007D1710)
-   *
-   * What it does:
    * Builds one copied decal-batch node from source storage, then increments
    * owner count with legacy list overflow guard before relinking list heads.
    */
@@ -1061,7 +825,7 @@ namespace moho
     if (owner.mBatchCount == kMaxNodeCountBeforeOverflow) {
       node->mBatch.~CartographicDecalBatch();
       ::operator delete(node);
-      throw std::length_error("list<T> too long");
+      throw std::length_error("list<T> overlong");
     }
 
     const std::int32_t newCount = owner.mBatchCount + 1;
@@ -1073,15 +837,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D1DF0 (FUN_007D1DF0, ?WriteDecals@Cartographic@Moho@@QAEXAAVBinaryWriter@gpg@@@Z)
-   * Mangled: ?WriteDecals@Cartographic@Moho@@QAEXAAVBinaryWriter@gpg@@@Z
-   *
-   * What it does:
    * Writes the batch-count lane first, then serializes each intrusive
    * cartographic decal-batch node through its runtime payload view.
    */
   void Cartographic::WriteDecals(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   )
   {
     writer.Write(mBatchCount);
@@ -1093,43 +853,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D1D30 (FUN_007D1D30, ?ReadDecals@Cartographic@Moho@@QAEXIAAVBinaryReader@gpg@@@Z)
-   * Mangled: ?ReadDecals@Cartographic@Moho@@QAEXIAAVBinaryReader@gpg@@@Z
-   *
-   * IDA signature:
-   * void __thiscall Moho::Cartographic::ReadDecals(
-   *   Moho::Cartographic* this, unsigned int a2, struct gpg::BinaryReader* a3);
-   *
-   * What it does:
-   * Drops every existing cartographic decal-batch node, reads a fresh
-   * batch count lane from the stream, and then deserializes each
-   * archived batch through the
-   * `CartographicDecalBatch(version, reader)` constructor. Each newly
-   * constructed batch is inserted into the intrusive batch list via
-   * `InsertCartographicDecalBatchCopy`, which handles the legacy VC8
-   * `std::list<T>` overflow check at 0x0234F72C nodes and re-links the
-   * sentinel/predecessor pair.
-   *
-   * The deserialize ctor allocates list-internal storage (decal
-   * sentinel, copy-constructed decals from the reader) on the
-   * stack-local `localBatch`; `InsertCartographicDecalBatchCopy` then
-   * copy-constructs the persistent list node from `localBatch`, which
-   * means the stack-local batch's storage is freed by its destructor
-   * at the end of each iteration. Matches the binary's
-   * `CartographicDecalBatch(&v9, a2, a3); ... ; ~CartographicDecalBatch(&v9)`
-   * SEH-bracketed scope.
-   *
-   * Invocation chain (per caller-chain audit hook):
-   *   Cartographic::ReadDecals (FUN_007D1D30)
-   *     <- CWldTerrainRes::Load (FUN_008A1700, modern body not yet
-   *        in src; the virtual is declared pure in CWldMap.h:311
-   *        but the concrete CWldTerrainRes override is still
-   *        pending). This recovery commit lands ReadDecals as the
-   *        nearest-reachable layer in the chain.
+   * Drops every existing cartographic decal-batch node, reads a fresh batch count lane from the stream, and then
+   * deserializes each archived batch through the `CartographicDecalBatch(version, reader)` constructor.
    */
   void Cartographic::ReadDecals(
     const std::uint32_t version,
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     ClearCartographicBatchList(*this);
@@ -1145,15 +874,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D5650 (FUN_007D5650, ?Write@CartographicDecalBatch@Moho@@QAEXAAVBinaryWriter@gpg@@@Z)
-   * Mangled: ?Write@CartographicDecalBatch@Moho@@QAEXAAVBinaryWriter@gpg@@@Z
-   *
-   * What it does:
    * Writes batch header lanes, emits one decal-count dword, then serializes
    * each decal payload from the intrusive entry list.
    */
   void CartographicDecalBatch::Write(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   )
   {
     writer.WriteString(mTechniqueName);
@@ -1166,49 +891,10 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x007D5400 (FUN_007D5400, ?Read@CartographicDecalBatch@Moho@@QAEXIAAVBinaryReader@gpg@@@Z)
-   * Mangled: ?Read@CartographicDecalBatch@Moho@@QAEXIAAVBinaryReader@gpg@@@Z
-   *
-   * IDA signature:
-   * void __thiscall Moho::CartographicDecalBatch::Read(
-   *   Moho::CartographicDecalBatch* this, unsigned int a2, gpg::BinaryReader* a3);
-   *
-   * What it does:
-   * Deserializes one batch payload from `reader` at the given map
-   * version. The wire format is:
-   *
-   *   - fa::string mTechniqueName  (NUL-terminated; absent in
-   *     legacy versions below 0x3C where the field defaults to "Decal")
-   *   - fa::string mTexturePath    (NUL-terminated)
-   *   - int32         decalCount
-   *   - for each decal:
-   *       - 8 bytes: mVertexData[0..1]
-   *       - 4 bytes (via stack temp): mVertexData[2]
-   *       - 8 bytes: mVertexData[3..4]
-   *       - 8 bytes: mVertexData[5..6]
-   *       - 8 bytes: mVertexData[7..8]
-   *
-   * Each decoded decal is appended to `mDecals` via
-   * `AppendCartographicDecalListNodeBeforeSentinel`, which creates a
-   * new `CartographicDecalNode` linked before the list sentinel and
-   * bumps `mDecalCount`. `Shutdown()` is invoked first to release any
-   * prior batch state — matching the binary's leading
-   * `CartographicDecalBatch::Shutdown(this)` call.
-   *
-   * Invocation chain (per caller-chain audit hook):
-   *   CartographicDecalBatch::Read (FUN_007D5400)
-   *     <- CartographicDecalBatch(version, reader) deserialize ctor
-   *        (FUN_007D4BE0, this commit)
-   *     <- Cartographic::ReadDecals (FUN_007D1D30, this commit)
-   *     <- CWldTerrainRes::Load (FUN_008A1700, still pending modern
-   *        body — the virtual is declared in CWldMap.h:311 but the
-   *        concrete override body is not yet recovered, so this
-   *        chain's top remains orphan until that lands).
-   */
+  /** Deserializes one batch payload from `reader` at the given map version. The wire format is:. */
   void CartographicDecalBatch::Read(
     const std::uint32_t version,
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     Shutdown();
@@ -1231,12 +917,7 @@ namespace moho
     std::int32_t decalCount = 0;
     reader.Read(&decalCount, sizeof(decalCount));
 
-    // 4. Per-decal nine-float instance payload. The binary splits the
-    //    36 bytes into 8 + 4 + 8 + 8 + 8 byte reads with the middle
-    //    lane (mVertexData[2]) routed through a stack temporary — that
-    //    split mirrors the original named field layout (we don't have
-    //    decompiled names for them yet) so we keep the same read shape
-    //    for byte-faithful stream consumption.
+    // 4. Per-decal nine-float instance payload.
     for (std::int32_t remaining = decalCount; remaining > 0; --remaining) {
       CartographicDecal decal{};
 
@@ -1255,9 +936,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D56C0 (FUN_007D56C0, sub_7D56C0)
-   *
-   * What it does:
    * Lazily creates the cartographic decal vertex declaration, quad vertex
    * buffer, dynamic decal-instance buffer, and quad index buffer.
    */
@@ -1267,57 +945,54 @@ namespace moho
       return;
     }
 
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
 
-    std::shared_ptr<gpg::gal::VertexFormat> vertexFormat;
+    std::shared_ptr<scfa::gal::VertexFormat> vertexFormat;
     vertexFormat = device->CreateVertexFormat(kCartographicVertexFormatToken);
     mVertexFormat = vertexFormat;
 
-    gpg::gal::VertexBufferContext quadVertexContext{};
+    scfa::gal::VertexBufferContext quadVertexContext{};
     quadVertexContext.type_ = 2U;
     quadVertexContext.usage_ = 1U;
     quadVertexContext.vertexCount_ = kCartographicQuadVertexCount;
     quadVertexContext.stride_ = static_cast<std::uint32_t>(sizeof(float) * 2U);
 
-    std::shared_ptr<gpg::gal::VertexBuffer> quadVertexBuffer;
+    std::shared_ptr<scfa::gal::VertexBuffer> quadVertexBuffer;
     quadVertexBuffer = device->CreateVertexBuffer(&quadVertexContext);
     mQuadVertexBuffer = quadVertexBuffer;
 
-    void* const quadVertexData = mQuadVertexBuffer->Lock(0U, 0U, gpg::gal::MohoD3DLockFlags::None);
+    void* const quadVertexData = mQuadVertexBuffer->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::None);
     // Raw GPU upload: static quad vertex blob into the locked buffer.
     std::copy(kCartographicQuadVertices.begin(), kCartographicQuadVertices.end(), static_cast<float*>(quadVertexData));
     (void)mQuadVertexBuffer->Unlock();
 
-    gpg::gal::VertexBufferContext instanceVertexContext{};
+    scfa::gal::VertexBufferContext instanceVertexContext{};
     instanceVertexContext.type_ = 3U;
     instanceVertexContext.usage_ = 2U;
     instanceVertexContext.vertexCount_ = kCartographicMaxDecalInstances;
     instanceVertexContext.stride_ = static_cast<std::uint32_t>(sizeof(float) * kCartographicInstanceFloatCount);
 
-    std::shared_ptr<gpg::gal::VertexBuffer> instanceVertexBuffer;
+    std::shared_ptr<scfa::gal::VertexBuffer> instanceVertexBuffer;
     instanceVertexBuffer = device->CreateVertexBuffer(&instanceVertexContext);
     mInstanceVertexBuffer = instanceVertexBuffer;
 
-    gpg::gal::IndexBufferContext indexContext{};
+    scfa::gal::IndexBufferContext indexContext{};
     indexContext.type_ = 1U;
     indexContext.format_ = 1U;
     indexContext.size_ = kCartographicQuadIndexCount;
 
-    std::shared_ptr<gpg::gal::IndexBuffer> indexBuffer;
+    std::shared_ptr<scfa::gal::IndexBuffer> indexBuffer;
     indexBuffer = device->CreateIndexBuffer(&indexContext);
     mIndexBuffer = indexBuffer;
 
     auto* const indexWords =
-      reinterpret_cast<std::uint32_t*>(mIndexBuffer->Lock(0U, 0U, gpg::gal::MohoD3DLockFlags::None));
+      reinterpret_cast<std::uint32_t*>(mIndexBuffer->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::None));
     // Raw GPU upload: static quad index blob into the locked buffer.
     std::copy(kCartographicQuadIndexWords.begin(), kCartographicQuadIndexWords.end(), indexWords);
     (void)mIndexBuffer->Unlock();
   }
 
   /**
-   * Address: 0x007D59C0 (FUN_007D59C0, sub_7D59C0)
-   *
-   * What it does:
    * Lazily resolves the decal texture resource named by the texture-path
    * string lane and retains its base GAL texture handle.
    */
@@ -1338,9 +1013,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D5AD0 (FUN_007D5AD0, sub_7D5AD0)
-   *
-   * What it does:
    * Uploads each decal node's nine-float instance payload into the dynamic
    * decal vertex buffer when the dirty flag is set.
    */
@@ -1350,7 +1022,7 @@ namespace moho
       return;
     }
 
-    float* writeCursor = static_cast<float*>(mInstanceVertexBuffer->Lock(0U, 0U, gpg::gal::MohoD3DLockFlags::None));
+    float* writeCursor = static_cast<float*>(mInstanceVertexBuffer->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::None));
     CartographicDecalNode* const sentinel = mDecals.mDecalSentinel;
     for (CartographicDecalNode* node = sentinel->mNext; node != sentinel; node = node->mNext) {
       // Raw GPU upload: per-decal vertex blob into the locked instance buffer.
@@ -1363,12 +1035,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D50D0 (FUN_007D50D0, sub_7D50D0)
-   *
-   * What it does:
-   * Ensures cartographic decal GPU resources and texture state exist, uploads
-   * dirty decal instance vertices, binds the cartographic effect, and draws
-   * one instanced quad pass for each technique pass.
+   * Ensures cartographic decal GPU resources and texture state exist, uploads dirty decal instance vertices, binds the
+   * cartographic effect, and draws one instanced quad pass for each technique pass.
    */
   void CartographicDecalBatch::Render(
     const GeomCamera3& camera
@@ -1384,9 +1052,9 @@ namespace moho
 
     UploadDecalVerticesIfDirty();
 
-    auto* const device = gpg::gal::Device::GetInstance();
-    std::shared_ptr<gpg::gal::Effect> effect = GetCartographicEffect();
-    std::shared_ptr<gpg::gal::EffectTechnique> technique = effect->GetTechnique(mTechniqueName.c_str());
+    auto* const device = scfa::gal::Device::GetInstance();
+    std::shared_ptr<scfa::gal::Effect> effect = GetCartographicEffect();
+    std::shared_ptr<scfa::gal::EffectTechnique> technique = effect->GetTechnique(mTechniqueName.c_str());
 
     device->SetVertexDeclaration(mVertexFormat);
     device->SetVertexBuffer(0U, mQuadVertexBuffer, decalCount, 0);
@@ -1400,8 +1068,8 @@ namespace moho
     const unsigned int passCount = static_cast<unsigned int>(technique->BeginTechnique());
     for (unsigned int passIndex = 0; passIndex < passCount; ++passIndex) {
       technique->BeginPass(static_cast<int>(passIndex));
-      gpg::gal::DrawIndexedContext drawContext(
-        gpg::gal::DrawContext::TOPOLOGY_TRIANGLELIST, kCartographicQuadVertexCount, kCartographicQuadIndexCount, 0, 0
+      scfa::gal::DrawIndexedContext drawContext(
+        scfa::gal::DrawContext::TOPOLOGY_TRIANGLELIST, kCartographicQuadVertexCount, kCartographicQuadIndexCount, 0, 0
       );
       (void)device->DrawIndexedPrimitive(&drawContext);
       technique->EndPass();
@@ -1410,21 +1078,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D1E50 (FUN_007D1E50, ?GetEffect@Cartographic@Moho@@AAE?AV?$shared_ptr@VEffect@gal@gpg@@@boost@@XZ)
-   *
-   * What it does:
    * Returns the gal effect of the device resources' `"cartographic"` effect.
    */
-  std::shared_ptr<gpg::gal::Effect> Cartographic::GetEffect()
+  std::shared_ptr<scfa::gal::Effect> Cartographic::GetEffect()
   {
     return D3D_GetDevice()->GetResources()->FindEffect("cartographic")->GetBaseEffect();
   }
 
   /**
-   * Address: 0x007D2E40 (FUN_007D2E40, ?RenderParticles@Cartographic@Moho@@AAEXHMABVGeomCamera3@2@@Z)
-   * Mangled: ?RenderParticles@Cartographic@Moho@@AAEXHMABVGeomCamera3@2@@Z
-   *
-   * What it does:
    * Forwards one cartographic particle pass to `sWorldParticles::RenderEffects`
    * with fixed flags `(renderWaterSurface=0, suppressTLight=1)`.
    */
@@ -1437,47 +1098,38 @@ namespace moho
     (void)moho::sWorldParticles.RenderEffects(const_cast<GeomCamera3*>(&camera), 0, 1, tick, frameAlpha);
   }
   /**
-   * Address: 0x007D1E90 (FUN_007D1E90)
-   * Mangled: ?InitializeFrame@Cartographic@Moho@@AAEXXZ
-   *
-   * IDA signature:
-   * void __usercall Moho::Cartographic::InitializeFrame(Moho::Cartographic *this@<esi>);
-   *
-   * What it does:
-   * Creates the cartographic frame vertex declaration (format token 7), the
-   * four-vertex / 24-byte-stride frame vertex buffer, and the shared quad
-   * index buffer, then uploads the same two-triangle index list the decal
-   * batches use.
+   * Creates the cartographic frame vertex declaration (format token 7), the four-vertex / 24-byte-stride frame vertex
+   * buffer, and the shared quad index buffer, then uploads the same two-triangle index list the decal batches use.
    */
   void Cartographic::InitializeFrame()
   {
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
 
-    std::shared_ptr<gpg::gal::VertexFormat> frameVertexFormat;
+    std::shared_ptr<scfa::gal::VertexFormat> frameVertexFormat;
     frameVertexFormat = device->CreateVertexFormat(kCartographicFrameVertexFormatToken);
     mFrameVertexFormat = frameVertexFormat;
 
-    gpg::gal::VertexBufferContext frameVertexContext(
+    scfa::gal::VertexBufferContext frameVertexContext(
       kCartographicFrameVertexCount,
       kCartographicFrameVertexStride,
       kCartographicBufferTypeManaged,
       kCartographicBufferUsageDynamic
     );
 
-    std::shared_ptr<gpg::gal::VertexBuffer> frameVertexBuffer;
+    std::shared_ptr<scfa::gal::VertexBuffer> frameVertexBuffer;
     frameVertexBuffer = device->CreateVertexBuffer(&frameVertexContext);
     mFrameVertexBuffer = frameVertexBuffer;
 
-    gpg::gal::IndexBufferContext quadIndexContext(
+    scfa::gal::IndexBufferContext quadIndexContext(
       kCartographicQuadIndexCount, kCartographicIndexFormat16Bit, kCartographicBufferUsageStatic
     );
 
-    std::shared_ptr<gpg::gal::IndexBuffer> quadIndexBuffer;
+    std::shared_ptr<scfa::gal::IndexBuffer> quadIndexBuffer;
     quadIndexBuffer = device->CreateIndexBuffer(&quadIndexContext);
     mQuadIndexBuffer = quadIndexBuffer;
 
     auto* const indexWords = reinterpret_cast<std::uint32_t*>(
-      mQuadIndexBuffer->Lock(0U, sizeof(kCartographicQuadIndexWords), gpg::gal::MohoD3DLockFlags::None)
+      mQuadIndexBuffer->Lock(0U, sizeof(kCartographicQuadIndexWords), scfa::gal::MohoD3DLockFlags::None)
     );
     // Raw GPU upload: static quad index blob into the locked buffer.
     std::copy(kCartographicQuadIndexWords.begin(), kCartographicQuadIndexWords.end(), indexWords);
@@ -1485,27 +1137,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D24F0 (FUN_007D24F0)
-   * Mangled: ?InitializeTerrainTextures@Cartographic@Moho@@AAEXABVCHeightField@2@HHH@Z
-   *
-   * IDA signature:
-   * void __thiscall Moho::Cartographic::InitializeTerrainTextures(
-   *   Moho::Cartographic *this, const struct Moho::CHeightField *a2, int a3, int a4, int a5);
-   *
-   * What it does:
-   * Builds the three cartographic lookup textures from the elevation band
-   * that `InitializeTerrain` just derived:
-   *
-   *   - `mElevTexture`: a `gridWidth x gridHeight` half-float surface holding
-   *     the heightfield sampled through the 3x3 cartographic kernel and
-   *     normalized into the tier-0 elevation band;
-   *   - `mHypsometricTexture`: a 256x1 ARGB ramp that assigns the abyss, deep
-   *     and shore palette entries to everything at or below the corresponding
-   *     normalized water elevation and fades palette entry 3 into entry 4
-   *     across the land band;
-   *   - `mTopographicTexture`: a 256x1 8-bit ramp quantized into
-   *     `clamp(topographicSamples, 1, 100)` equal contour bands over the land
-   *     range, shaded into [16, 255] and zeroed below the water line.
+   * Builds the three cartographic lookup textures from the elevation band that `InitializeTerrain` just derived: -
+   * `mElevTexture`: a `gridWidth x gridHeight` half-float surface holding.
    */
   void Cartographic::InitializeTerrainTextures(
     const CHeightField& heightField,
@@ -1517,7 +1150,7 @@ namespace moho
     const std::int32_t bandCount =
       std::clamp(topographicSamples, kCartographicMinTopographicBands, kCartographicMaxTopographicBands);
 
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
 
     // Everything below works in "normalized elevation": 0 at the tier box
     // floor, 1 at its ceiling. A degenerate band keeps a unit scale so the
@@ -1534,7 +1167,7 @@ namespace moho
 
     // 1. Half-float elevation map at cartographic grid resolution.
     {
-      gpg::gal::TextureContext elevationContext;
+      scfa::gal::TextureContext elevationContext;
       FillCartographicTextureContext(
         elevationContext,
         kCartographicElevationTextureFormat,
@@ -1552,8 +1185,7 @@ namespace moho
           const auto sampleX = static_cast<std::int32_t>(static_cast<float>(x) * sampleStepX);
           const float elevation =
             SampleCartographicHeightKernel(heightField, sampleX, sampleZ, mElevMinimum, inverseElevationSpan);
-          // The binary converts with D3DXFloat32To16Array (direct call at 0x007D2759).
-          *texel = gpg::gal::FloatToHalf(elevation);
+          *texel = scfa::gal::FloatToHalf(elevation);
           texel += kCartographicElevationTexelWordStride;
         }
         rowCursor += kCartographicElevationTexelWordStride * gridWidth;
@@ -1563,7 +1195,7 @@ namespace moho
 
     // 2. Hypsometric colour ramp.
     {
-      gpg::gal::TextureContext hypsometricContext;
+      scfa::gal::TextureContext hypsometricContext;
       FillCartographicTextureContext(
         hypsometricContext,
         kCartographicHypsometricTextureFormat,
@@ -1609,7 +1241,7 @@ namespace moho
     }
 
     {
-      gpg::gal::TextureContext topographicContext;
+      scfa::gal::TextureContext topographicContext;
       FillCartographicTextureContext(
         topographicContext,
         kCartographicTopographicTextureFormat,
@@ -1646,7 +1278,8 @@ namespace moho
 
   namespace
   {
-    /// Engine addition: `WaterBodiesGeneration` of the map the textures were last built for.
+    /// Added in our engine implementation: `WaterBodiesGeneration` of the map the textures
+    /// were last built for.
     std::uint32_t sCartographicWaterBodies = 0;
   } // namespace
 
@@ -1658,27 +1291,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D20F0 (FUN_007D20F0)
-   * Mangled: ?InitializeTerrain@Cartographic@Moho@@AAEXPAVIWldTerrainRes@2@HIIIII@Z
-   *
-   * IDA signature:
-   * int __thiscall Moho::Cartographic::InitializeTerrain(
-   *   int this, int a2, int a3, int a4, int a5, int a6, int a7, int a8);
-   *
-   * What it does:
-   * Derives every cartographic shader constant from the terrain resource's
-   * heightfield and its owning map:
-   *
-   *   - `mGridSizeCoeff` / `mTerrainSizeCoeff` from the half-resolution
-   *     cartographic grid versus the full heightfield sample span;
-   *   - `mElevMinimum` / `mElevMaximum` from the tier-0 bounding box;
-   *   - the three elevation lanes from the map's water configuration, falling
-   *     back to the tier-box floor when the map has no water at all;
-   *   - the five hypsometric palette entries straight from the caller.
-   *
-   * It then builds the three lookup textures and uploads the ground quad -
-   * four `int16` (x, elevation, z, 1) corners spanning the whole heightfield
-   * at the water-surface elevation, expressed back in raw height words.
+   * Derives every cartographic shader constant from the terrain resource's heightfield and its owning map: -
+   * `mGridSizeCoeff` / `mTerrainSizeCoeff` from the half-resolution.
    */
   void Cartographic::InitializeTerrain(
     IWldTerrainRes* const terrain,
@@ -1690,7 +1304,7 @@ namespace moho
     const std::uint32_t hypsometricColor4
   )
   {
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
 
     STIMap& map = CartographicTerrainMap(*terrain);
     const CHeightField& heightField = *map.GetHeightField();
@@ -1702,9 +1316,9 @@ namespace moho
     const std::int32_t gridWidth = sampleSpanX >> 1;
     const std::int32_t gridHeight = sampleSpanZ >> 1;
 
-    // Inlined `CHeightField::GetBounds3D()` (0x00577660): tier count from
-    // `mGrids`, then `GetTierBox(0, 0, tierCount)` at 0x007D215D.
-    const Wm3::AxisAlignedBox3f tierBox = heightField.GetBounds3D();
+    // Inlined `CHeightField::GetBounds3D()`: tier count from `mGrids`, then
+    // `GetTierBox(0, 0, tierCount)`.
+    const moho::math::AxisAlignedBox3f tierBox = heightField.GetBounds3D();
 
     mGridSizeCoeff[0] = 1.0f / static_cast<float>(gridWidth);
     mGridSizeCoeff[1] = 1.0f / static_cast<float>(gridHeight);
@@ -1720,11 +1334,8 @@ namespace moho
     mElevMaximum = tierBox.Max.y;
     mElevMinimum = tierBox.Min.y;
 
-    // The binary re-tests `mWaterEnabled` inside each of the three branches:
-    // the inlined STIMap water accessors carry their own guard and MSVC could
-    // not fold it against the outer test. The inner test can never fail once
-    // the outer one has passed, so the sentinel is unreachable in practice -
-    // it is spelled out here because the shipped code does select it.
+    // The inner test can never fail once the outer one has passed, so the
+    // sentinel is unreachable in practice.
     mHasElevationBounds = map.mWaterEnabled != 0U;
     const float waterSurfaceElevation = map.mWaterEnabled != 0U ? map.mWaterElevation : kCartographicNoWaterElevation;
     const float waterDeepElevation = map.mWaterEnabled != 0U ? map.mWaterElevationDeep : kCartographicNoWaterElevation;
@@ -1741,10 +1352,11 @@ namespace moho
 
     InitializeTerrainTextures(heightField, gridWidth, gridHeight, topographicSamples);
 
-    // Engine addition (water bodies, .plans/water-levels/PLAN.md): the ramp colours water by
-    // elevation below the sea, so a vertex of a body shows the depth below its own level as that
-    // depth below the sea (scaled from the body's deep range to the sea's), and a vertex of a dry
-    // body shows as the lowest land. Needs a sea, which gives the ramp its water colours.
+    // Added in our engine implementation (water bodies, .plans/water-levels/PLAN.md): the ramp
+    // colours water by elevation below the sea, so a vertex of a body shows the depth below its
+    // own level as that depth below the sea (scaled from the body's deep range to the sea's), and
+    // a vertex of a dry body shows as the lowest land. Needs a sea, which gives the ramp its
+    // water colours.
     if (map.HasWaterBodies() && mHasElevationBounds && mElevTexture) {
       const float elevationSpan = mElevMaximum - mElevMinimum;
       const float inverseSpan = elevationSpan > 0.0f ? 1.0f / elevationSpan : 1.0f;
@@ -1779,7 +1391,7 @@ namespace moho
             const float bodyRange = body.elevation - body.deep;
             shown = mSurfaceElevation - ((bodyRange > 0.0f && seaRange > 0.0f) ? below * seaRange / bodyRange : below);
           }
-          *texel = gpg::gal::FloatToHalf((shown - mElevMinimum) * inverseSpan);
+          *texel = scfa::gal::FloatToHalf((shown - mElevMinimum) * inverseSpan);
         }
         rowCursor += kCartographicElevationTexelWordStride * gridWidth;
       }
@@ -1787,7 +1399,7 @@ namespace moho
     }
     sCartographicWaterBodies = WaterBodiesGeneration(map);
 
-    std::shared_ptr<gpg::gal::VertexFormat> terrainVertexFormat;
+    std::shared_ptr<scfa::gal::VertexFormat> terrainVertexFormat;
     terrainVertexFormat = device->CreateVertexFormat(kCartographicTerrainVertexFormatToken);
     mTerrainVertexFormat = terrainVertexFormat;
 
@@ -1817,45 +1429,27 @@ namespace moho
       1,
     };
 
-    gpg::gal::VertexBufferContext terrainVertexContext(
+    scfa::gal::VertexBufferContext terrainVertexContext(
       kCartographicTerrainVertexCount,
       kCartographicTerrainVertexStride,
       kCartographicBufferTypeManaged,
       kCartographicBufferUsageStatic
     );
 
-    std::shared_ptr<gpg::gal::VertexBuffer> terrainVertexBuffer;
+    std::shared_ptr<scfa::gal::VertexBuffer> terrainVertexBuffer;
     terrainVertexBuffer = device->CreateVertexBuffer(&terrainVertexContext);
     mTerrainVertexBuffer = terrainVertexBuffer;
 
     void* const vertexData =
-      mTerrainVertexBuffer->Lock(0U, sizeof(terrainQuadVertices), gpg::gal::MohoD3DLockFlags::None);
+      mTerrainVertexBuffer->Lock(0U, sizeof(terrainQuadVertices), scfa::gal::MohoD3DLockFlags::None);
     // Raw GPU upload: terrain quad vertex blob into the locked buffer.
     std::copy(terrainQuadVertices.begin(), terrainQuadVertices.end(), static_cast<std::int16_t*>(vertexData));
     (void)mTerrainVertexBuffer->Unlock();
   }
 
   /**
-   * Address: 0x007D13E0 (FUN_007D13E0)
-   * Mangled: ?Initialize@Cartographic@Moho@@QAEXPAVIWldTerrainRes@2@IIIII@Z
-   *
-   * IDA signature:
-   * int __thiscall Moho::Cartographic::Initialize(Moho::CWldTerrainRes *this, Moho::Cartographic *a2);
-   *
-   * What it does:
-   * Brings the cartographic view up: frame resources first, then the terrain
-   * pass fed with the terrain resource's own topographic sample count and
-   * hypsometric palette, then the initialized flag. The whole sequence sits
-   * in an EH scope whose funclet (0x007D1490) calls `Shutdown()` and rethrows,
-   * so a half-built cartographic view never survives a failed initialization.
-   *
-   * The five `hypsometricColor*` parameters are declared by the mangled symbol
-   * but the shipped body never reads them - it fetches the same five lanes
-   * from `terrain` itself, after `InitializeFrame()`. Whole-program
-   * optimization consequently removed them from the single call site
-   * (0x007F8C45 pushes only `this` and passes the terrain resource in `ecx`).
-   * Keeping the declared arity preserves the symbol; keeping the binary's own
-   * reads preserves the behavior no matter what a future caller passes.
+   * Brings the cartographic view up: frame resources first, then the terrain pass fed with the terrain resource's own
+   * topographic sample count and hypsometric palette, then the initialized flag.
    */
   void Cartographic::Initialize(
     IWldTerrainRes* const terrain,
@@ -1869,9 +1463,7 @@ namespace moho
     try {
       InitializeFrame();
 
-      // MSVC evaluates the argument list right to left, which is the order the
-      // shipped code queries these lanes in: colour 4 down to colour 0, then
-      // the sample count.
+      // MSVC evaluates the argument list right to left, then the sample count.
       InitializeTerrain(
         terrain,
         terrain->GetTopographicSamples(),
@@ -1890,24 +1482,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D2CB0 (FUN_007D2CB0)
-   * Mangled: ?RenderMeshes@Cartographic@Moho@@AAEXHMABVGeomCamera3@2@@Z
-   *
-   * IDA signature:
-   * void __usercall Moho::Cartographic::RenderMeshes(
-   *   Moho::Cartographic *this@<edi>, int gameTick, float deltaFrame,
-   *   const Moho::GeomCamera3 *camera);
-   *
-   * What it does:
-   * Binds this view's hypsometric ramp into the shared `"mesh"` effect
-   * (`ID3DDeviceResources::FindEffect`, dispatched at +0x4C, 0x007D2CEF) and
-   * makes that effect current, then rebuilds the global mesh batch map for the
-   * frame and draws it through the mesh renderer's cartographic pass fed with
-   * the water-surface elevation and the tier elevation band.
-   *
-   * The batch fade plane is row 1 of the camera's viewport matrix
-   * (`camera + 0x294` = `viewport@0x284 + 0x10`, 0x007D2D70), the same lane
-   * `WRenViewport::Render` passes.
+   * Binds this view's hypsometric ramp into the shared `"mesh"` effect (`ID3DDeviceResources::FindEffect`) and makes
+   * that effect current.
    */
   void Cartographic::RenderMeshes(
     const std::int32_t gameTick,
@@ -1919,8 +1495,8 @@ namespace moho
     ID3DDeviceResources* const resources = device->GetResources();
     CD3DEffect* const meshEffect = resources->FindEffect("mesh");
 
-    const std::shared_ptr<gpg::gal::Effect> meshBaseEffect = meshEffect->GetBaseEffect();
-    const std::shared_ptr<gpg::gal::EffectVariable> hypsometricTextureVar =
+    const std::shared_ptr<scfa::gal::Effect> meshBaseEffect = meshEffect->GetBaseEffect();
+    const std::shared_ptr<scfa::gal::EffectVariable> hypsometricTextureVar =
       meshBaseEffect->GetVariable("hypsometricTexture");
     hypsometricTextureVar->SetTexture(mHypsometricTexture);
 
@@ -1932,56 +1508,40 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D2EA0 (FUN_007D2EA0)
-   * Mangled: ?RenderTerrainStage0@Cartographic@Moho@@AAEXABVGeomCamera3@2@_N@Z
-   *
-   * IDA signature:
-   * void __usercall Moho::Cartographic::RenderTerrainStage0(
-   *   Moho::Cartographic *this@<edx>, const Moho::GeomCamera3 *camera@<ecx>, bool mirrored);
-   *
-   * What it does:
-   * Paints the cartographic terrain into whatever offscreen frame is currently
-   * bound. Clears it to opaque black, resolves the `"cartographic"` effect,
-   * binds the `"Terrain_Stage0"` technique together with the camera matrices,
-   * the four shader coefficient / elevation scalars, the two `float4`
-   * coefficient lanes and the three lookup textures, then draws the terrain
-   * ground quad once per technique pass.
-   *
-   * `mirrored` is declared by the mangled symbol but neither passed by the
-   * shipped call site (0x007D19E6..0x007D19EF pushes nothing; the body is a
-   * bare `retn`) nor read by the shipped body, so it stays unread here too.
+   * Paints the cartographic terrain into whatever offscreen frame is currently bound. Clears it to opaque black,
+   * resolves the `"cartographic"` effect, binds the `"Terrain_Stage0"` technique together with the camera matrices.
    */
   void Cartographic::RenderTerrainStage0(
     const GeomCamera3& camera,
     [[maybe_unused]] const bool mirrored
   )
   {
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
     device->Clear(true, true, true, kCartographicFrameClearColor, kCartographicClearDepth, kCartographicClearStencil);
 
-    const std::shared_ptr<gpg::gal::Effect> effect = GetEffect();
-    gpg::gal::Effect& cartographicEffect = *effect;
+    const std::shared_ptr<scfa::gal::Effect> effect = GetEffect();
+    scfa::gal::Effect& cartographicEffect = *effect;
 
-    const std::shared_ptr<gpg::gal::EffectTechnique> technique = cartographicEffect.GetTechnique("Terrain_Stage0");
+    const std::shared_ptr<scfa::gal::EffectTechnique> technique = cartographicEffect.GetTechnique("Terrain_Stage0");
 
-    const std::shared_ptr<gpg::gal::EffectVariable> viewMatrixVar = cartographicEffect.GetVariable("viewMatrix");
-    const std::shared_ptr<gpg::gal::EffectVariable> projMatrixVar = cartographicEffect.GetVariable("projMatrix");
-    const std::shared_ptr<gpg::gal::EffectVariable> gridSizeCoeffVar = cartographicEffect.GetVariable("gridSizeCoeff");
-    const std::shared_ptr<gpg::gal::EffectVariable> terrainSizeCoeffVar =
+    const std::shared_ptr<scfa::gal::EffectVariable> viewMatrixVar = cartographicEffect.GetVariable("viewMatrix");
+    const std::shared_ptr<scfa::gal::EffectVariable> projMatrixVar = cartographicEffect.GetVariable("projMatrix");
+    const std::shared_ptr<scfa::gal::EffectVariable> gridSizeCoeffVar = cartographicEffect.GetVariable("gridSizeCoeff");
+    const std::shared_ptr<scfa::gal::EffectVariable> terrainSizeCoeffVar =
       cartographicEffect.GetVariable("terrainSizeCoeff");
-    const std::shared_ptr<gpg::gal::EffectVariable> terrainHeightScaleVar =
+    const std::shared_ptr<scfa::gal::EffectVariable> terrainHeightScaleVar =
       cartographicEffect.GetVariable("terrainHeightScale");
-    const std::shared_ptr<gpg::gal::EffectVariable> elevMaximumVar = cartographicEffect.GetVariable("elevMaximum");
-    const std::shared_ptr<gpg::gal::EffectVariable> elevMinimumVar = cartographicEffect.GetVariable("elevMinimum");
-    const std::shared_ptr<gpg::gal::EffectVariable> elevTextureVar = cartographicEffect.GetVariable("elevTexture");
-    const std::shared_ptr<gpg::gal::EffectVariable> hypsometricTextureVar =
+    const std::shared_ptr<scfa::gal::EffectVariable> elevMaximumVar = cartographicEffect.GetVariable("elevMaximum");
+    const std::shared_ptr<scfa::gal::EffectVariable> elevMinimumVar = cartographicEffect.GetVariable("elevMinimum");
+    const std::shared_ptr<scfa::gal::EffectVariable> elevTextureVar = cartographicEffect.GetVariable("elevTexture");
+    const std::shared_ptr<scfa::gal::EffectVariable> hypsometricTextureVar =
       cartographicEffect.GetVariable("hypsometricTexture");
-    const std::shared_ptr<gpg::gal::EffectVariable> topographicTextureVar =
+    const std::shared_ptr<scfa::gal::EffectVariable> topographicTextureVar =
       cartographicEffect.GetVariable("topographicTexture");
 
     viewMatrixVar->SetMatrix4x4(&camera.view);
     projMatrixVar->SetMatrix4x4(&camera.projection);
-    // Slot 7 (+0x1C) binds a `float4`; both coefficient lanes are four floats.
+    // Slot 7 binds a `float4`; both coefficient lanes are four floats.
     gridSizeCoeffVar->SetVector(mGridSizeCoeff);
     terrainSizeCoeffVar->SetVector(mTerrainSizeCoeff);
     terrainHeightScaleVar->SetFloat(mTerrainHeightScale);
@@ -1998,8 +1558,8 @@ namespace moho
     const auto passCount = static_cast<unsigned int>(technique->BeginTechnique());
     for (unsigned int passIndex = 0; passIndex < passCount; ++passIndex) {
       technique->BeginPass(static_cast<int>(passIndex));
-      gpg::gal::DrawIndexedContext drawContext(
-        gpg::gal::DrawContext::TOPOLOGY_TRIANGLELIST, kCartographicQuadVertexCount, kCartographicQuadIndexCount, 0, 0
+      scfa::gal::DrawIndexedContext drawContext(
+        scfa::gal::DrawContext::TOPOLOGY_TRIANGLELIST, kCartographicQuadVertexCount, kCartographicQuadIndexCount, 0, 0
       );
       (void)device->DrawIndexedPrimitive(&drawContext);
       technique->EndPass();
@@ -2008,35 +1568,18 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D3580 (FUN_007D3580)
-   * Mangled: ?RenderTerrainStage1@Cartographic@Moho@@AAEXH
-   *          V?$shared_ptr@VRenderTarget@gal@gpg@@@boost@@@Z
-   *
-   * IDA signature:
-   * void __usercall Moho::Cartographic::RenderTerrainStage1(
-   *   Moho::Cartographic *this, int headIndex,
-   *   boost::shared_ptr<gpg::gal::RenderTarget> colorTarget);
-   *
-   * What it does:
-   * Composites the offscreen cartographic frame back onto the head. Clears the
-   * head to opaque black, rewrites the four-corner screen quad in the frame
-   * vertex buffer to cover the head's render target, then draws it once per
-   * pass of the `"Terrain_Stage1"` technique with the head dimensions bound as
-   * `frameWidth` / `frameHeight` and the offscreen colour target bound as
-   * `frameTexture` (`EffectVariableD3D9` slot 3, +0x0C, at 0x007D38BC).
-   *
-   * The quad is half-texel corrected on both axes and carries `z = rhw = 1`, so
-   * it is a pre-transformed full-target blit.
+   * Composites the offscreen cartographic frame back onto the head. Clears the head to opaque black, rewrites the
+   * four-corner screen quad in the frame vertex buffer to cover the head's render target.
    */
   void Cartographic::RenderTerrainStage1(
     const std::int32_t headIndex,
-    const std::shared_ptr<gpg::gal::RenderTarget> colorTarget
+    const std::shared_ptr<scfa::gal::RenderTarget> colorTarget
   )
   {
-    auto* const device = gpg::gal::Device::GetInstance();
-    // 0x007D35C9..0x007D35D1: the head's output context, its colour target, and
-    // that target's creation descriptor (`RenderTarget` slot 1).
-    const gpg::gal::RenderTargetContext& headTarget =
+    auto* const device = scfa::gal::Device::GetInstance();
+    // The head's output context, its colour target, and that target's creation
+    // descriptor (`RenderTarget` slot 1).
+    const scfa::gal::RenderTargetContext& headTarget =
       *device->GetHeadOutputContext(static_cast<unsigned int>(headIndex))->surface->GetContext();
 
     device->Clear(true, true, true, kCartographicFrameClearColor, kCartographicClearDepth, kCartographicClearStencil);
@@ -2048,18 +1591,18 @@ namespace moho
       BuildCartographicFrameQuad(frameWidth, frameHeight);
 
     void* const vertexData =
-      mFrameVertexBuffer->Lock(0U, kCartographicFrameVertexByteSize, gpg::gal::MohoD3DLockFlags::Discard);
+      mFrameVertexBuffer->Lock(0U, kCartographicFrameVertexByteSize, scfa::gal::MohoD3DLockFlags::Discard);
     // Raw GPU upload: frame quad vertex blob into the locked buffer.
     std::copy(frameQuad.begin(), frameQuad.end(), static_cast<float*>(vertexData));
     (void)mFrameVertexBuffer->Unlock();
 
-    const std::shared_ptr<gpg::gal::Effect> effect = GetEffect();
-    gpg::gal::Effect& cartographicEffect = *effect;
+    const std::shared_ptr<scfa::gal::Effect> effect = GetEffect();
+    scfa::gal::Effect& cartographicEffect = *effect;
 
-    const std::shared_ptr<gpg::gal::EffectTechnique> technique = cartographicEffect.GetTechnique("Terrain_Stage1");
-    const std::shared_ptr<gpg::gal::EffectVariable> frameWidthVar = cartographicEffect.GetVariable("frameWidth");
-    const std::shared_ptr<gpg::gal::EffectVariable> frameHeightVar = cartographicEffect.GetVariable("frameHeight");
-    const std::shared_ptr<gpg::gal::EffectVariable> frameTextureVar = cartographicEffect.GetVariable("frameTexture");
+    const std::shared_ptr<scfa::gal::EffectTechnique> technique = cartographicEffect.GetTechnique("Terrain_Stage1");
+    const std::shared_ptr<scfa::gal::EffectVariable> frameWidthVar = cartographicEffect.GetVariable("frameWidth");
+    const std::shared_ptr<scfa::gal::EffectVariable> frameHeightVar = cartographicEffect.GetVariable("frameHeight");
+    const std::shared_ptr<scfa::gal::EffectVariable> frameTextureVar = cartographicEffect.GetVariable("frameTexture");
 
     device->SetVertexDeclaration(mFrameVertexFormat);
     device->SetVertexBuffer(0U, mFrameVertexBuffer, 1, 0);
@@ -2072,8 +1615,8 @@ namespace moho
     const auto passCount = static_cast<unsigned int>(technique->BeginTechnique());
     for (unsigned int passIndex = 0; passIndex < passCount; ++passIndex) {
       technique->BeginPass(static_cast<int>(passIndex));
-      gpg::gal::DrawIndexedContext drawContext(
-        gpg::gal::DrawContext::TOPOLOGY_TRIANGLELIST, kCartographicQuadVertexCount, kCartographicQuadIndexCount, 0, 0
+      scfa::gal::DrawIndexedContext drawContext(
+        scfa::gal::DrawContext::TOPOLOGY_TRIANGLELIST, kCartographicQuadVertexCount, kCartographicQuadIndexCount, 0, 0
       );
       (void)device->DrawIndexedPrimitive(&drawContext);
       technique->EndPass();
@@ -2101,45 +1644,8 @@ namespace moho
   );
 
   /**
-   * Address: 0x007D17C0 (FUN_007D17C0)
-   * Mangled: ?Render@Cartographic@Moho@@QAEXV?$shared_ptr@VRenderTarget@gal@gpg@@@boost@@
-   *          V?$shared_ptr@VDepthStencilTarget@gal@gpg@@@4@HHM
-   *          V?$shared_ptr@VCD3DPrimBatcher@Moho@@@4@PAVIRenderWorldView@2@_N@Z
-   *
-   * IDA signature:
-   * void __usercall Moho::Cartographic::Render(
-   *   Moho::Cartographic *this, unsigned int headIndex, int gameTick, float deltaFrame,
-   *   Moho::IRenderWorldView *worldView, Moho::RangeRenderer *rangeRenderer,
-   *   Moho::VisionRenderer *visionRenderer, Moho::BoundaryRenderer *boundaryRenderer,
-   *   boost::shared_ptr<gpg::gal::RenderTarget> colorTarget,
-   *   boost::shared_ptr<gpg::gal::DepthStencilTarget> depthStencilTarget,
-   *   boost::shared_ptr<Moho::CD3DPrimBatcher> primBatcher);
-   *
-   * What it does:
-   * Draws one whole cartographic ("strategic") frame for one device head.
-   *
-   *   - forces `ui_AlwaysRenderStrategicIcons` on for the duration and restores
-   *     the caller's value on the way out (0x007D17E7 / 0x007D1C0E);
-   *   - clears the caller-supplied colour+depth pair and switches the device to
-   *     the world view's viewport rectangle, which the camera carries as row 3
-   *     of its viewport matrix, truncated to integers;
-   *   - paints the terrain through `RenderTerrainStage0`, then - only while a
-   *     world session exists - the weapon range rings, the fog of war and the
-   *     playable boundary on top of it;
-   *   - rebinds the head's own output context and viewport and composites that
-   *     offscreen frame back onto it through `RenderTerrainStage1`;
-   *   - draws the meshes, the world particles and every cartographic decal
-   *     batch, then the UI, over the composite;
-   *   - clears the head to opaque white with depth+stencil only, runs the world
-   *     view's own render callback and the debug overlay, and finally restores
-   *     the head's full viewport.
-   *
-   * FAF FA-Binary-Patches #158 made the range rings optional (`ren_MinimapRanges`)
-   * and dropped the debug overlay (`ren_MinimapDebugOverlays` brings it back).
-   *
-   * See the declaration for the shipped stack layout: link-time code generation
-   * moved `this` onto the stack, hoisted the three renderer lanes out of the
-   * caller and pushed the three by-value handles to the tail (`retn 38h`).
+   * Draws one whole cartographic ("strategic") frame for one device head. - forces `ui_AlwaysRenderStrategicIcons` on
+   * for the duration and restores the caller's value on the way out.
    */
   void Cartographic::Render(
     const unsigned int headIndex,
@@ -2149,17 +1655,17 @@ namespace moho
     RangeRenderer* const rangeRenderer,
     VisionRenderer* const visionRenderer,
     BoundaryRenderer* const boundaryRenderer,
-    const std::shared_ptr<gpg::gal::RenderTarget> colorTarget,
-    const std::shared_ptr<gpg::gal::DepthStencilTarget> depthStencilTarget,
+    const std::shared_ptr<scfa::gal::RenderTarget> colorTarget,
+    const std::shared_ptr<scfa::gal::DepthStencilTarget> depthStencilTarget,
     const std::shared_ptr<CD3DPrimBatcher> primBatcher
   )
   {
     const bool previousAlwaysRenderStrategicIcons = ui_AlwaysRenderStrategicIcons;
     ui_AlwaysRenderStrategicIcons = true;
 
-    auto* const device = gpg::gal::Device::GetInstance();
-    const gpg::gal::Head& head = device->GetDeviceContext()->GetHead(headIndex);
-    gpg::gal::OutputContext& headOutputContext = *device->GetHeadOutputContext(headIndex);
+    auto* const device = scfa::gal::Device::GetInstance();
+    const scfa::gal::Head& head = device->GetDeviceContext()->GetHead(headIndex);
+    scfa::gal::OutputContext& headOutputContext = *device->GetHeadOutputContext(headIndex);
     (void)device->ClearTextures();
 
     CWldSession* const session = WLD_GetActiveSession();
@@ -2167,9 +1673,7 @@ namespace moho
     const GeomCamera3& cameraView = *worldView->GetCameraView();
 
     // The world view publishes its screen rectangle as row 3 of the camera's
-    // viewport matrix. The shipped body converts all four lanes with the FPU
-    // rounding mode forced to truncate (0x007D1876 `or eax, 0C00h`), which is
-    // what a C++ float-to-int conversion already does.
+    // viewport matrix.
     const D3DVIEWPORT9 worldViewViewport = MakeCartographicViewport(
       static_cast<std::int32_t>(cameraView.viewport.r[3].x),
       static_cast<std::int32_t>(cameraView.viewport.r[3].y),
@@ -2180,22 +1684,19 @@ namespace moho
     const D3DVIEWPORT9 fullHeadViewport =
       MakeCartographicViewport(0, 0, static_cast<std::int32_t>(head.mWidth), static_cast<std::int32_t>(head.mHeight));
 
-    // The shipped body destroys this output context as soon as ClearTarget
-    // returns (EH state 3 -> 2 at 0x007D19C8), so it is a full-expression
-    // temporary rather than a function-scope local.
     {
-      const gpg::gal::OutputContext cartographicTarget(colorTarget, depthStencilTarget);
+      const scfa::gal::OutputContext cartographicTarget(colorTarget, depthStencilTarget);
       device->ClearTarget(&cartographicTarget);
     }
 
     device->SetViewport(&worldViewViewport);
 
-    std::optional<gpg::gal::RenderProfileScope> profileStep(std::in_place, "CartoTerrain0"); // FAF instrumentation
+    std::optional<scfa::gal::RenderProfileScope> profileStep(std::in_place, "CartoTerrain0"); // FAF instrumentation
     RenderTerrainStage0(cameraView, false);
 
     if (session != nullptr) {
       // FAF FA-Binary-Patches #158 (Minimap performance improvements): the range rings can be turned
-      // off (`ren_MinimapRanges`, 0x007D19FF), with their cost, which grows with the overlaid units.
+      // off (`ren_MinimapRanges`), with their cost, which grows with the overlaid units.
       if (ren_MinimapRanges && rangeRenderer != nullptr && camera != nullptr) {
         profileStep.reset();
         profileStep.emplace("CartoRanges");
@@ -2221,19 +1722,14 @@ namespace moho
     profileStep.reset();
     profileStep.emplace("CartoTerrain1");
     RenderTerrainStage1(static_cast<std::int32_t>(headIndex), colorTarget);
-    // FAF hot-patch (FA-Binary-Patches MinimapMesh): 0x007D1AE9 jumps to 0x0128F877, which
-    // skips the mesh pass when `cam_DefaultMiniLOD` is 0 (`cmp dword ptr [0x00F57A88], 0`, a
-    // bitwise test, so -0.0 still draws). FAF's minimap sets it to 0 after creating the view.
+    // FAF's minimap sets it to 0 after creating the view.
     if (std::bit_cast<std::uint32_t>(cam_DefaultMiniLOD) != 0u) {
       profileStep.reset();
       profileStep.emplace("CartoMeshes");
       RenderMeshes(gameTick, deltaFrame, cameraView);
     }
 
-    // The shipped body inlines this one-line forwarder at 0x007D1AFB..
-    // 0x007D1B20 (`sWorldParticles.RenderEffects(camera, 0, 1, tick, alpha)`),
-    // which is why the out-of-line copy at 0x007D2E40 carries no xrefs of its
-    // own. Calling it by name keeps both the behaviour and the symbol.
+    // Calling it by name keeps both the behaviour and the symbol.
     profileStep.reset();
     profileStep.emplace("CartoParticles");
     RenderParticles(gameTick, deltaFrame, cameraView);
@@ -2246,19 +1742,6 @@ namespace moho
     }
 
     if (session != nullptr) {
-      // 0x007D1B6C, __cdecl with five dword arguments and `add esp, 14h` at
-      // 0x007D1B71. Argument roles decoded from the shipped pushes at
-      // 0x007D1B56..0x007D1B6B:
-      //   [esp+0x00] the active `CWldSession*` (the same `sWldSession` this
-      //              branch is gated on),
-      //   [esp+0x04] the world view's `GeomCamera3*` (ebp, from
-      //              `IRenderWorldView::GetCameraView`),
-      //   [esp+0x08] the raw `CD3DPrimBatcher*` out of `primBatcher` (edi,
-      //              loaded at 0x007D1B4D, not an owning handle),
-      //   [esp+0x0C] `deltaFrame`, forwarded unchanged,
-      //   [esp+0x10] a literal `0.0f` (`fldz` at 0x007D1B56) - the cartographic
-      //              pass freezes the blinky-box cycle rather than advancing
-      //              it, so the world view's own pass stays the only ticker.
       profileStep.reset();
       profileStep.emplace("CartoRenUI");
       RenUI(session, &cameraView, primBatcher.get(), deltaFrame, 0.0f);
@@ -2266,34 +1749,20 @@ namespace moho
 
     device->Clear(false, true, true, kCartographicHeadClearColor, kCartographicClearDepth, kCartographicClearStencil);
 
-    // 0x007D1BB2 dispatches `IRenderWorldView` slot 0 (`mov ecx, ebx` /
-    // `call edx` off `[[ebx]]`). The four argument dwords are laid down at
-    // 0x007D1B90..0x007D1BB1, in this order:
-    //   [esp+0x00] `edi`, the raw `CD3DPrimBatcher*` (`push edi`, 0x007D1BB1),
-    //   [esp+0x04] `eax` from `[esp+0A0h]` (`push eax`, 0x007D1BB0) -- the same
-    //              parameter slot `DeviceContext::GetHead` is called with at
-    //              0x007D1811, i.e. the head index,
-    //   [esp+0x08] this function's float parameter, moved through the x87 stack
-    //              (`fld` 0x007D1BA6 / `fstp` 0x007D1BAD),
-    //   [esp+0x0C] a literal `0.0f` (`fldz` at 0x007D1B90, stored 0x007D1BA0).
-    // The mangled name confirms the float: `...@@QAEX <shared_ptr> <shared_ptr>
-    // H H M <shared_ptr> PAVIRenderWorldView@2@ _N @Z` -- `M`, between the two
-    // `H`s and the batcher handle. It is slot 0's `tickFraction`, the sub-tick
-    // interpolation fraction the frame loop passes as `sDeltaFrame`. Nothing
-    // else drives slot 0 for a cartographic view, so leaving this call out
-    // left every world-space overlay the view owns unpainted: resource splats,
-    // strategic icons, projectile icons and arcs, mesh previews, command
-    // splats, the economy readout and the command graph.
+    // It is slot 0's `tickFraction`, the sub-tick interpolation fraction the
+    // frame loop passes as `sDeltaFrame`. Nothing else drives slot 0 for a
+    // cartographic view, so leaving this call out left every world-space
+    // overlay the view owns unpainted: resource splats, strategic icons,
+    // projectile icons and arcs, mesh previews, command splats, the economy
+    // readout and the command graph.
     profileStep.reset();
     profileStep.emplace("CartoWorldView");
     worldView->Render(primBatcher.get(), static_cast<int>(headIndex), deltaFrame, 0.0f);
     profileStep.reset();
 
     // FAF FA-Binary-Patches #158 (Minimap performance improvements): the debug overlays (frame times,
-    // network stats, bandwidth, control under mouse) are not drawn into the minimap any more
-    // (0x007D1BD9); they belong on the screen, where WRenViewport::RenderUI draws them anyway. The
-    // binary patch NOPs the call after the batcher handle was copied for it, leaking one reference
-    // per minimap frame; here the call is simply not made.
+    // network stats, bandwidth, control under mouse) are not drawn into the minimap any more; they
+    // belong on the screen, where WRenViewport::RenderUI draws them anyway.
     if (ren_MinimapDebugOverlays) {
       REN_DebugStuff(primBatcher, static_cast<int>(headIndex));
     }

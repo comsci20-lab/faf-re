@@ -1,5 +1,5 @@
 # DirectXTex may2026 (MIT, LICENSE in the tree): decodes and encodes textures when d3dx11_43.dll
-# is missing (gpg/gal/backends/common/ImageCodecDirectXTex.cpp, issue #318). dependencies/DirectXTex
+# is missing (scfa/gal/backends/common/ImageCodecDirectXTex.cpp, issue #318). dependencies/DirectXTex
 # is the tag's source archive, pinned by SHA256 in cmake/ScfaDependencies.cmake. A static library of
 # its CPU code: no Direct3D 11/12 helpers, no GPU compressor (its shaders aren't built here), no
 # OpenMP. SCFA_DIRECTXTEX_DIR is for a tree that can't write to its dependencies folder.

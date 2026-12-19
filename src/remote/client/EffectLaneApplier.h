@@ -13,9 +13,9 @@
 
 #include "remote/wire/EffectLane.h"
 
-// Engine addition, server mode (plan WP9.3): the client's end of the server's effects lane (remote/wire/EffectLane.h).
-// Each view's lane is read after the view's frames are applied (an op names entities the same message may create),
-// and its ops are applied in order to the client's effects through `IEffectLaneTarget`:
+// Added in our engine implementation, server mode (plan WP9.3): the client's end of the server's effects lane
+// (remote/wire/EffectLane.h). Each view's lane is read after the view's frames are applied (an op names entities the
+// same message may create), and its ops are applied in order to the client's effects through `IEffectLaneTarget`:
 //
 // - A create makes the effect under the server's id. A create for an id the client holds replaces that effect (the
 //   server sends an effect whole again, with the same id, when its entity comes back or after a whole view). One whose
@@ -43,8 +43,7 @@ namespace scfa::remote::client
 {
   /**
    * Whether `rules` have the blueprint a create op names: an emitter's, a trail's, or a beam's (beam creates,
-   * `CreateBeamEntityToEntity`, `AttachBeamEntityToEntity`), looked up as the sim's effect manager and bindings do
-   * (EffectBlueprint.cpp; needs the engine, unlike the rest of this header).
+   * `CreateBeamEntityToEntity`, `AttachBeamEntityToEntity`).
    */
   [[nodiscard]] bool HasEffectBlueprint(moho::RRuleGameRules& rules, moho::EEffectOp op, const std::string& name);
 
@@ -130,9 +129,8 @@ namespace scfa::remote::client
     {}
 
     /**
-     * One view's effects lane, after its frames are applied. `whole`: the view came whole (its frame against
-     * nothing), so the server takes this client to hold no effect: every one is dropped first. False when the lane
-     * doesn't decode (the ops before the fault are applied).
+     * One view's effects lane, after its frames are applied. `whole`: the view came whole (its frame against nothing),
+     * so the server takes this client to hold no effect: every one is dropped first.
      */
     bool Apply(std::span<const std::uint8_t> lane, bool whole);
 

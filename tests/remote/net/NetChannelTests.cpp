@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: tests for the net channel (src/remote/net; plan WP10.2, WP10.3, WP10.6,
-// WP10.8; issues #141, #142, #145, #147). Two channels talk over a simulated link with
-// latency, jitter, loss, duplication, reordering and partitions, all from one seeded random
-// stream, so every run is the same. Exit code = failures.
+// Added in our engine implementation: tests for the net channel (src/remote/net; plan
+// WP10.2, WP10.3, WP10.6, WP10.8; issues #141, #142, #145, #147). Two channels talk over a
+// simulated link with latency, jitter, loss, duplication, reordering and partitions, all
+// from one seeded random stream, so every run is the same. Exit code = failures.
 //
 // Build: cmake --build --preset clang-x64-release --target scfa_netchannel_tests
 // Run:   build\clang-x64-release\tests\remote\scfa_netchannel_tests.exe
@@ -533,8 +533,7 @@ namespace
   }
 
   // Plan WP10.7: the congestion window. Every case of the reliable matrix still delivers everything in order with it
-  // on; on a clean link it grows from its start towards maxReliableInFlight; on a lossy one it is cut, never under its
-  // floor, and the transfer still completes.
+  // on; on a clean link it grows from its start towards maxReliableInFlight; on a lossy one it is cut.
   void TestCongestionWindow()
   {
     struct Case
@@ -690,9 +689,8 @@ namespace
     EXPECT_TRUE(share > 0.7 && share < 0.9);
   }
 
-  // Issue #240: the redundant lane. Messages every 33 ms (the game's datagram
-  // rate) over 20 % loss each way: with redundancy 2 nearly all arrive, each
-  // once and intact; with redundancy 0 only the lucky 80 %.
+  // Issue #240: the redundant lane. Messages every 33 ms (the game's datagram rate) over 20 % loss each way: with
+  // redundancy 2 nearly all arrive, each once and intact; with redundancy 0 only the lucky 80 %.
   double LaneDelivery(
     const std::uint32_t redundancy,
     std::uint64_t* repeats
@@ -750,9 +748,7 @@ namespace
   }
 
   // Reliable repeats (ChannelConfig::reliableRepeats, game links between players): a game beat every 100 ms over 5 %
-  // loss each way at 50 ms one way. Without repeats a lost beat waits for loss detection; with 2 it usually comes in
-  // the next datagram, at most 30 ms later. Every message arrives once, intact and in order either way. Returns the
-  // 99th percentile of the delivery times (ms) and the bytes A sent.
+  // loss each way at 50 ms one way.
   std::pair<double, std::uint64_t> ReliableRepeatDelivery(
     const std::uint32_t repeats
   )
@@ -1045,9 +1041,7 @@ namespace
   }
 
   // After an outage (resendAfterSilenceUs): beats every 100 ms over a 25 ms link cut for 3 s. Without the option the
-  // beats written during the cut wait for a timeout that doubled through it; with it the peer's first datagram after
-  // the cut sends them again at once. Returns the longest delivery time (ms) of a beat written during the cut,
-  // counted from the end of the cut.
+  // beats written during the cut wait for a timeout that doubled through it.
   double AfterOutage(
     const std::uint64_t resendAfterSilenceUs
   )
@@ -1153,11 +1147,8 @@ namespace
     return bytes;
   }
 
-  // Known answers from an independent implementation, so the tests do not only show the
-  // code agrees with itself. (1) draft-irtf-cfrg-xchacha-03 A.3.1 through Monocypher's
-  // crypto_aead_lock. (2) The channel's layout (header as associated data, sequence as
-  // nonce) through SealDatagram, the expected bytes made with libsodium 1.0 via PyNaCl 1.6.2
-  // crypto_aead_xchacha20poly1305_ietf_encrypt(payload, header, seq LE + 20 zeros, key).
+  // Known answers from an independent implementation, so the tests do not only show the code agrees with itself. (1)
+  // draft-irtf-cfrg-xchacha-03 A.3.1 through Monocypher's crypto_aead_lock.
   void TestCipherKnownAnswers()
   {
     const char* const sunscreen =
@@ -1212,9 +1203,8 @@ namespace
     );
   }
 
-  // The handshake runs in plaintext, then each end calls SetKeys when it has the keys; the
-  // two ends do that at different moments, with plaintext data and acks still in flight.
-  // Whatever one end drops in between comes back sealed, and every message arrives once.
+  // The handshake runs in plaintext, then each end calls SetKeys when it has the keys; the two ends do that at
+  // different moments, with plaintext data and acks still in flight.
   void TestKeysMidSession()
   {
     LinkConfig link;

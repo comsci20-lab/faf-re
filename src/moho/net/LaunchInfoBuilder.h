@@ -3,17 +3,19 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <memory>
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
 
-// Engine addition (plan WP2.7): the launch-info half of `CMatchLobby::LaunchGame` (0x007C38C0),
-// factored out so the lobby and a game server build a session's launch info, army order,
-// command sources and seed with one piece of code. Who the participants are, and how each is
-// given a client index and a command source, is the caller's (`ILaunchParticipants`): the
-// lobby answers with its peers exactly as before, a server with its match roster.
+// Added in our engine implementation (plan WP2.7): the launch-info half of
+// `CMatchLobby::LaunchGame`, factored out so the lobby and a game server build a session's
+// launch info, army order, command sources and seed with one piece of code. Who the
+// participants are, and how each is given a client index and a command source, is the
+// caller's (`ILaunchParticipants`): the lobby answers with its peers exactly as before, a
+// server with its match roster.
 
 namespace LuaPlus
 {
@@ -71,12 +73,8 @@ namespace moho
   };
 
   /**
-   * Builds a session's launch info from a lobby game config (`CMatchLobby.LaunchGame(gameConfig)`'s
-   * table) as `CMatchLobby::LaunchGame` does: scenario info with the options, army order by slot,
-   * civilian armies, client indices and command sources in the order players then observers
-   * are named, seed and cheats. `state` is the user Lua state. Throws `std::runtime_error`
-   * when the local participant is not in the launch or there are too many participants (and
-   * whatever a malformed entry throws), possibly after some assignments were made.
+   * Builds a session's launch info from a lobby game config (`CMatchLobby.LaunchGame(gameConfig)`'s table) as
+   * `CMatchLobby::LaunchGame` does: scenario info with the options, army order by slot, civilian armies.
    */
   [[nodiscard]] SLaunchBuild BuildLaunchInfo(
     const LuaPlus::LuaObject& gameConfig,
@@ -143,5 +141,11 @@ namespace moho
   };
 
   [[nodiscard]] SLaunchSpeed ReadLaunchSpeed(const LuaPlus::LuaObject& gameOptions);
+
+  /**
+   * Added in our engine implementation: a launch failure in words, for the log and the player. `failure` is
+   * `SLaunchBuild::failure`.
+   */
+  [[nodiscard]] std::string LaunchFailureText(const char* failure, const std::string& scenarioFile, bool keysAsText);
 
 } // namespace moho

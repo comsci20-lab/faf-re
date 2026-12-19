@@ -3,8 +3,9 @@
 #pragma once
 
 /**
- * Engine addition: the platform the engine is compiled for, as macros that are always defined, to
- * 0 or 1. Use them in place of the compilers' own (_WIN32, __linux__, __ANDROID__, __APPLE__):
+ * Added in our engine implementation: the platform the engine is compiled for, as macros that are always
+ * defined, to 0 or 1. Use them in place of the compilers' own (_WIN32, __linux__, __ANDROID__,
+ * __APPLE__):
  *
  *   #if SCFA_PLATFORM_WINDOWS        Windows (x86 and x64)
  *   #if SCFA_PLATFORM_LINUX          Linux
@@ -54,14 +55,6 @@
 /**
  * The processor the engine is compiled for, the same way: always defined, to 0 or 1, in place of
  * the compilers' own (_M_IX86, __i386__, _M_X64, __x86_64__, _M_ARM64, __aarch64__).
- *
- *   #if SCFA_ARCH_X86                32-bit x86: the retail binary's layout and calling conventions
- *   #if SCFA_ARCH_X64                x86-64
- *   #if SCFA_ARCH_ARM64              64-bit ARM (Apple silicon)
- *   #if SCFA_ARCH_64BIT              x86-64 or ARM64: 8-byte pointers, the 64-bit containers, the
- *                                     sim block list - what the two 64-bit targets share
- *   #if SCFA_ARCH_X87                an x87 unit runs legacy/math's x87 routines (x86 and x86-64);
- *                                     elsewhere they are software (legacy/math/X87Soft.cpp)
  *
  * Most code that names a 64-bit target means the layout, not the instruction set: test
  * SCFA_ARCH_64BIT there, and SCFA_ARCH_X64 only for x86-64 instructions (MMX, a CONTEXT's
@@ -116,9 +109,8 @@
 #define FAFRE_ARCH_X87 SCFA_ARCH_X87
 
 /**
- * The Windows calling conventions the recovered code spells (`static void __stdcall AddBase_CTask(...)`, the
- * binary's): only Windows has them (x86 uses them, x64 ignores them). Elsewhere clang ignored each one with a
- * warning ("calling convention is not supported for this target"), so they are defined to nothing there.
+ * Elsewhere clang ignored each one with a warning ("calling convention is not supported for this
+ * target"), so they are defined to nothing there.
  */
 #if !SCFA_PLATFORM_WINDOWS
 #ifndef __stdcall
@@ -136,8 +128,8 @@
 #endif
 
 /**
- * The Microsoft keyword spellings the recovered code uses, as standard C++, for builds compiled as
- * plain native C++ without clang's Microsoft extensions (SCFA_NATIVE_DIALECT: the macOS build,
+ * The Microsoft keyword spellings the code uses, as standard C++, for builds compiled as plain
+ * native C++ without clang's Microsoft extensions (SCFA_NATIVE_DIALECT: the macOS build,
  * cmake/ScfaPosix.cmake). The sized integers are MSVC's: __int8 is char, __int64 is long long.
  */
 #if !SCFA_PLATFORM_WINDOWS && defined(SCFA_NATIVE_DIALECT)

@@ -75,10 +75,7 @@ namespace scfa::editor
 
   /**
    * Checks the start positions and the mass and hydrocarbon points: off the playable area or the map (error), a start
-   * under water (warning), a resource under water (note: naval maps have them), without a marker of its type at each
-   * of its symmetric copies within 2 units (warning), and two resources whose 2 x 2 extractors would overlap (error).
-   * Every marker on the map whose stored height is more than 3 above or below the ground (FAF Studio's markercheck:
-   * the AI and the game read that height) gets a note with the To ground fix.
+   * under water (warning), a resource under water (note: naval maps have them).
    */
   std::vector<CheckIssue> CheckMarkers(const MarkerCheckInput& input);
 
@@ -96,11 +93,8 @@ namespace scfa::editor
   };
 
   /**
-   * The map-wide checks: no start position (error) or one (warning); a start the army list hasn't got (warning) and
-   * an army without its start (error); no mass point (warning) or fewer than four for each start (note); a resource
-   * off the build grid (its extractor's cell middle, x.5: warning); a marker with a broken position (error); a chain
-   * naming a marker the map hasn't got (warning); a prop blueprint the game hasn't got (warning, one per blueprint);
-   * no name (warning) or description (note).
+   * The map-wide checks: no start position (error) or one (warning); a start the army list hasn't got (warning) and an
+   * army without its start (error); no mass point (warning) or fewer than four for each start (note).
    */
   std::vector<CheckIssue> CheckMapBasics(const MapBasicsInput& input);
 
@@ -115,8 +109,7 @@ namespace scfa::editor
 
   /**
    * The props' symmetry: a prop with no prop of its blueprint within `reach` of one of its symmetric copies is
-   * unmatched (its reclaim isn't the same for every player). Returns a summary (a warning when unmatched props hold
-   * mass, else a note; none when all match) and the first `listed` unmatched props, each at its place.
+   * unmatched (its reclaim isn't the same for every player).
    */
   std::vector<CheckIssue> CheckPropSymmetry(
     const std::vector<PropPoint>& props,

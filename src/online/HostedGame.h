@@ -14,11 +14,11 @@
 
 #include "platform/Process.h"
 
-// Engine addition (docs/CLIENT_SERVER.md "The master server"): a server game the player's own game hosts. The game
-// starts the `server` program beside itself with a match of its own making (the host in seat 1 with a host's powers in
-// the lobby, the other seats open), joins it over the loopback address like any player, and lists it on the master
-// server with the open seats' join lines, which the master hands out one per player who claims a seat. The listing is
-// renewed every heartbeat and taken off when the server ends or the player stops hosting.
+// Added in our engine implementation (docs/CLIENT_SERVER.md "The master server"): a server game the player's own game
+// hosts. The game starts the `server` program beside itself with a match of its own making (the host in seat 1 with a
+// host's powers in the lobby, the other seats open), joins it over the loopback address like any player, and lists it
+// on the master server with the open seats' join lines, which the master hands out one per player who claims a seat.
+// The listing is renewed every heartbeat and taken off when the server ends or the player stops hosting.
 
 namespace scfa::online
 {

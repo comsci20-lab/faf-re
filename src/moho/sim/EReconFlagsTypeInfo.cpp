@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/ai/IAiReconDB.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
 namespace
 {
-  /**
-   * Address: 0x00BF5780 (FUN_00BF5780, atexit destructor of the EReconFlagsTypeInfo object)
-   */
   [[nodiscard]] EReconFlagsTypeInfo& Acquire()
   {
     static EReconFlagsTypeInfo sInstance;
@@ -32,42 +29,33 @@ namespace
   Bootstrap gBootstrap;
 } // namespace
 
-/** Address: 0x00564490 (FUN_00564490, sub_564490) */
 EReconFlagsTypeInfo::EReconFlagsTypeInfo()
-  : gpg::REnumType()
+  : scfa::REnumType()
 {
-  gpg::PreRegisterRType(typeid(EReconFlags), this);
+  scfa::PreRegisterRType(typeid(EReconFlags), this);
 }
 
 EReconFlagsTypeInfo::~EReconFlagsTypeInfo() = default;
 
-/** Address: 0x00564510 (FUN_00564510) */
 const char* EReconFlagsTypeInfo::GetName() const
 {
   return "EReconFlags";
 }
 
-/**
- * Address: 0x005644F0 (FUN_005644F0, Init)
- */
 void EReconFlagsTypeInfo::Init()
 {
   size_ = sizeof(EReconFlags);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddEnums(this);
   Finish();
 }
 
 /**
- * Address: 0x00564550 (FUN_00564550, AddEnums)
- *
- * What it does:
- * Sets prefix `RECON_` and registers all 12 EReconFlags bitmask values:
- * None, Radar, Sonar, Omni, LOSNow, LOSEver, KnownFake, MaybeDead, plus
- * combinations Exposed (28), AnyPing (7), RadarSonar (3), AnySense (15).
+ * Sets prefix `RECON_` and registers all 12 EReconFlags bitmask values: None, Radar, Sonar, Omni, LOSNow, LOSEver,
+ * KnownFake, MaybeDead, plus combinations Exposed (28), AnyPing (7), RadarSonar (3), AnySense (15).
  */
 void EReconFlagsTypeInfo::AddEnums(
-  gpg::REnumType* const enumType
+  scfa::REnumType* const enumType
 )
 {
   enumType->mPrefix = "RECON_";
@@ -85,17 +73,14 @@ void EReconFlagsTypeInfo::AddEnums(
   enumType->AddEnum(enumType->StripPrefix("RECON_AnySense"), RECON_AnySense);
 }
 
-/**
- * Address: 0x00BCA910 (FUN_00BCA910, register_EReconFlagsTypeInfo)
- */
 void moho::register_EReconFlagsTypeInfoStartup()
 {
   (void)Acquire();
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_EReconFlagsTypeInfoStartup_dc2936,
   moho::register_EReconFlagsTypeInfoStartup
 )

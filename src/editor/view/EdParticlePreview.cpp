@@ -9,7 +9,7 @@
 #include "moho/particles/SWorldTrail.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/resource/CParticleTexture.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 #include <algorithm>
 #include <cmath>
@@ -115,13 +115,13 @@ namespace scfa::editor
       return;
     }
     moho::SWorldBeam beam;
-    beam.mCurStart.pos_ = Wm3::Vec3f(mX, mY, mZ);
+    beam.mCurStart.pos_ = moho::math::Vector3f(mX, mY, mZ);
     beam.mLastStart.pos_ = beam.mCurStart.pos_;
     beam.mFromStart = false;
     // Long beams (a weapon's 5000) shown 60 long, so the preview stays in view.
     const float length = std::clamp(mFlat.Number("Length", 10.0f), 1.0f, 60.0f);
-    beam.mStart = Wm3::Vector3<float>(0.0f, 2.0f, 0.0f);
-    beam.mEnd = Wm3::Vector3<float>(length * 0.8f, 2.0f + length * 0.6f, 0.0f);
+    beam.mStart = moho::math::Vector3<float>(0.0f, 2.0f, 0.0f);
+    beam.mEnd = moho::math::Vector3<float>(length * 0.8f, 2.0f + length * 0.6f, 0.0f);
     beam.mWidth = mFlat.Number("Thickness", 1.0f);
     const std::array<float, 4> start = mFlat.Color("StartColor", {1.0f, 1.0f, 1.0f, 0.0f});
     const std::array<float, 4> end = mFlat.Color("EndColor", {1.0f, 1.0f, 1.0f, 0.0f});
@@ -143,7 +143,7 @@ namespace scfa::editor
     // The point a trail emitter rides on: a circle 15 units out, 5 up, a turn every 40 ticks.
     const auto point = [&](const float age) {
       const float angle = age * (6.2831853f / 40.0f);
-      return Wm3::Vec3f(mX + std::cos(angle) * 15.0f, mY + 5.0f, mZ + std::sin(angle) * 15.0f);
+      return moho::math::Vector3f(mX + std::cos(angle) * 15.0f, mY + 5.0f, mZ + std::sin(angle) * 15.0f);
     };
     const float lifetime = mFlat.Number("Lifetime", 0.0f);
     for (int tick = std::max(mLastTick + 1, now - 20); tick <= now; ++tick) {
@@ -154,12 +154,12 @@ namespace scfa::editor
         mAge = 0.0f;
         mTrailLength = 0.0f;
       }
-      const Wm3::Vec3f from = point(mAge);
-      const Wm3::Vec3f to = point(mAge + 1.0f);
-      Wm3::Vec3f direction(to.x - from.x, to.y - from.y, to.z - from.z);
+      const moho::math::Vector3f from = point(mAge);
+      const moho::math::Vector3f to = point(mAge + 1.0f);
+      moho::math::Vector3f direction(to.x - from.x, to.y - from.y, to.z - from.z);
       const float length = std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
       if (length > 1e-6f) {
-        direction = Wm3::Vec3f(direction.x / length, direction.y / length, direction.z / length);
+        direction = moho::math::Vector3f(direction.x / length, direction.y / length, direction.z / length);
       }
       // CEfxTrailEmitter::Tick: the segment's two ends, their tangents, texture coordinates along the running length,
       // ages relative to the tick the renderer uploads it at.
@@ -167,9 +167,9 @@ namespace scfa::editor
       trail.mSortOrder = mFlat.Number("SortOrder", 0.0f);
       (void)moho::AssignCountedParticleTexturePtr(&trail.mTexture, mTexture);
       (void)moho::AssignCountedParticleTexturePtr(&trail.mRampTexture, mRamp);
-      trail.mStartPos = Wm3::Vector3<float>(from.x, from.y, from.z);
-      trail.mEndPos = Wm3::Vector3<float>(to.x, to.y, to.z);
-      trail.mStartTangent = Wm3::Vector3<float>(direction.x, direction.y, direction.z);
+      trail.mStartPos = moho::math::Vector3<float>(from.x, from.y, from.z);
+      trail.mEndPos = moho::math::Vector3<float>(to.x, to.y, to.z);
+      trail.mStartTangent = moho::math::Vector3<float>(direction.x, direction.y, direction.z);
       trail.mEndTangent = trail.mStartTangent;
       const float repeat = mFlat.Number("TextureRepeatRate", 0.0f);
       trail.mTexCoordStart = repeat * mTrailLength;
@@ -264,7 +264,7 @@ namespace scfa::editor
         particle.mEndSize = p.endSize;
         particle.mAngle = p.angle;
         particle.mRotationCurve = p.rotationRate;
-        particle.mReserved54 = mEmitter.sortOrder;
+        particle.mSortOrder = mEmitter.sortOrder;
         (void)moho::AssignCountedParticleTexturePtr(&particle.mTexture, mTexture);
         (void)moho::AssignCountedParticleTexturePtr(&particle.mRampTexture, mRamp);
         particle.mTypeTag = mTypeTag.c_str();
@@ -273,7 +273,7 @@ namespace scfa::editor
         moho::sWorldParticles.AddWorldParticle(particle, nullptr);
         // The first particle and every 1000th: a line in the log: what the renderer was given (test runs read it).
         if (mEmitted % 1000 == 0) {
-          gpg::Logf(
+          scfa::Logf(
             "editor: particle preview tick %d (age %.0f): at %.1f %.1f %.1f, born %+.2f, life %.1f, size %.2f-%.2f, "
             "dir %.3f %.3f %.3f, %s",
             now,

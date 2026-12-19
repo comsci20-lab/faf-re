@@ -179,10 +179,7 @@ namespace scfa::editor
     }
 
     /**
-     * During play: the view shows the whole map as an observer does (focus army -1), or the player's army
-     * with its fog. The sim's fog itself is fixed at the start (each army's vision grids are made from the
-     * FogOfWar option, CArmyImpl), so this is the switch that works mid-game; editor plays have cheats on,
-     * which the engine requires for it (CWldSession::ValidateFocusArmyRequest).
+     * During play: the view shows the whole map as an observer does (focus army -1), or the player's army with its fog.
      */
     [[nodiscard]] bool SeesWholeMap() const;
     void SetSeesWholeMap(bool wholeMap);
@@ -218,20 +215,14 @@ namespace scfa::editor
     void BeforeGameFrame();
 
     /**
-     * Test runs from the command line: `/play <map>` plays that map (its folder or scenario name) once the
-     * editor is up; `/playseconds <s>` stops it after s seconds of play, `/playcycles <n>` repeats that n
-     * times, and `/playquit` closes the editor after the last one. `/playai <key>` plays against that AI
-     * (solo without it), and `/playwholemap` switches the view to the whole map once play starts
-     * and back to the player's army halfway through. `/playafter <s>` waits s seconds after the editor is
-     * up before the first play.
+     * Test runs from the command line: `/play <map>` plays that map (its folder or scenario name) once the editor is
+     * up; `/playseconds <s>` stops it after s seconds of play, `/playcycles <n>` repeats that n times.
      */
     void ReadCommandLine();
 
     /**
      * The coop shim (FAF Studio's coopshim.lua): a small sim mod in the vault's mods folder, played with coop maps in
-     * place of FAF's coop mod. It hooks ScenarioFramework (shared unit cap, restrictions for all humans, an on-screen
-     * announcement, a commander's spawn) and fills ScenarioInfo.HumanPlayers before the armies are made. Written (or
-     * rewritten) by the editor; the error when the folder can't be written.
+     * place of FAF's coop mod.
      */
     [[nodiscard]] static std::expected<void, std::string> WriteCoopShim(const std::filesystem::path& modsFolder);
     /** The command line's runs are over and asked for the editor to close. */

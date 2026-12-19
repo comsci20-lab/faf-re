@@ -11,7 +11,7 @@ namespace moho
   class Sim;
 
   /**
-   * Engine addition, not in the binary (`sim_ParallelPath`, 64-bit, with sim workers): the armies' path searches run
+   * Added in our engine implementation (`sim_ParallelPath`, 64-bit, with sim workers): the armies' path searches run
    * ahead on the sim workers while their army's task stages go on.
    *
    * A navigator queues its path finder on its army's path queue during the army's tick (CAiPathFinder::QueueSearch),
@@ -57,8 +57,7 @@ namespace moho
   void PATH_AheadQueued(CAiPathFinder& finder);
 
   /// The sim thread is about to write `finder`: a search of it running ahead finishes first and is not taken.
-  /// `structural`: a list or unit the search walks changes, so a running search finishes first; otherwise (plain
-  /// fields) the search is only marked not to be taken.
+  /// `structural`: a list or unit the search walks changes, so a running search finishes first.
   void PATH_AheadFinderWrite(const CAiPathFinder& finder, bool structural = false);
 
   /// True while jobs may be running (sim thread writes it, any thread reads it).

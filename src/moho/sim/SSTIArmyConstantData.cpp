@@ -7,23 +7,23 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
 #include "moho/sim/CIntelGrid.h"
 #include "moho/command/SSTITarget.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
   // Resolve the distinct class RTTI key used by the original helper;
   // integer aliases at other callsites must not redirect it to int's type.
-  [[nodiscard]] gpg::RType* CachedEntIdType()
+  [[nodiscard]] scfa::RType* CachedEntIdType()
   {
-    static gpg::RType* sCachedType = nullptr;
+    static scfa::RType* sCachedType = nullptr;
     if (!sCachedType) {
-      sCachedType = gpg::RTypeOf<moho::EntIdValue>();
+      sCachedType = scfa::RTypeOf<moho::EntIdValue>();
     }
     return sCachedType;
   }
@@ -32,12 +32,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* SSTIArmyConstantData::sType = nullptr;
+  scfa::RType* SSTIArmyConstantData::sType = nullptr;
 
   /**
-   * Address: 0x006FD330 (FUN_006FD330, Moho::SSTIArmyConstantData::SSTIArmyConstantData)
-   *
-   * What it does:
    * Initializes fixed army identity lanes, clears civilian flag padding, and
    * nulls all tracked intel-grid shared pointers.
    */
@@ -46,7 +43,6 @@ namespace moho
     , mArmyName()
     , mPlayerName()
     , mIsCivilian(0)
-    , mPad3D{0, 0, 0}
     , mVisionReconGrid()
     , mWaterReconGrid()
     , mRadarReconGrid()
@@ -58,15 +54,8 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00742FA0 (FUN_00742FA0, Moho::SSTIArmyConstantData::SSTIArmyConstantData copy-ctor)
-   *
-   * What it does:
    * Clones fixed identity/string lanes and all eight tracked shared
    * `CIntelGrid` pointer lanes from one source payload.
-   * Address: 0x00754B00 (FUN_00754B00 -- a second emission of this copy constructor, guarded on a null source; zero
-   * callers, unreachable; formerly `CopyConstructSSTIArmyConstantDataIfPresentPrimary`, removed 2026-09-11.) Address:
-   * 0x00755E30 (FUN_00755E30 -- a third emission of it; zero callers, unreachable; formerly
-   * `CopyConstructSSTIArmyConstantDataIfPresentSecondary`, removed 2026-09-11.)
    */
   SSTIArmyConstantData::SSTIArmyConstantData(
     const SSTIArmyConstantData& other
@@ -75,7 +64,6 @@ namespace moho
     , mArmyName(other.mArmyName)
     , mPlayerName(other.mPlayerName)
     , mIsCivilian(other.mIsCivilian)
-    , mPad3D{other.mPad3D[0], other.mPad3D[1], other.mPad3D[2]}
     , mVisionReconGrid(other.mVisionReconGrid)
     , mWaterReconGrid(other.mWaterReconGrid)
     , mRadarReconGrid(other.mRadarReconGrid)
@@ -87,39 +75,33 @@ namespace moho
   {}
 
   /**
-   * Address: 0x006FD570 (FUN_006FD570, Moho::SSTIArmyConstantData::~SSTIArmyConstantData)
-   *
-   * What it does:
    * Runs reverse-order member teardown for intel-grid shared pointers and army
    * identity strings.
    */
   SSTIArmyConstantData::~SSTIArmyConstantData() = default;
 
   /**
-   * Address: 0x005510C0 (FUN_005510C0, Moho::SSTIArmyConstantData::MemberSerialize)
-   *
-   * What it does:
    * Serializes fixed army identity lanes and all eight tracked shared
    * `CIntelGrid` pointer lanes to a write archive.
    */
   void SSTIArmyConstantData::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
     archive->WriteUInt(static_cast<std::uint32_t>(mArmyIndex));
     archive->WriteString(const_cast<fa::string*>(&mArmyName));
     archive->WriteString(const_cast<fa::string*>(&mPlayerName));
     archive->WriteBool(mIsCivilian != 0u);
 
     const auto writeSharedGridPointer = [archive, &ownerRef](const std::shared_ptr<CIntelGrid>& gridPointer) {
-      gpg::RRef gridRef{};
-      (void)gpg::RRef_CIntelGrid(&gridRef, const_cast<CIntelGrid*>(gridPointer.get()));
-      gpg::WriteRawPointer(archive, gridRef, gpg::TrackedPointerState::Shared, ownerRef);
+      scfa::RRef gridRef{};
+      (void)scfa::RRef_CIntelGrid(&gridRef, const_cast<CIntelGrid*>(gridPointer.get()));
+      scfa::WriteRawPointer(archive, gridRef, scfa::TrackedPointerState::Shared, ownerRef);
     };
 
     writeSharedGridPointer(mVisionReconGrid);
@@ -133,15 +115,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00550FC0 (FUN_00550FC0, Moho::SSTIArmyConstantData::MemberDeserialize)
-   *
-   * What it does:
-   * Reads army identity lanes (`mArmyIndex` as uint, `mArmyName`, `mPlayerName`,
-   * `mIsCivilian` as bool) followed by eight tracked-shared `CIntelGrid`
-   * pointers in declaration order via `ReadPointerShared<CIntelGrid>`.
+   * Reads army identity lanes (`mArmyIndex` as uint, `mArmyName`, `mPlayerName`, `mIsCivilian` as bool) followed by
+   * eight tracked-shared `CIntelGrid` pointers in declaration order via `ReadPointerShared<CIntelGrid>`.
    */
   void SSTIArmyConstantData::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
@@ -161,7 +139,7 @@ namespace moho
 
     // Eight tracked-shared grid pointers, in the same order MemberSerialize
     // writes them, each owned by nothing.
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
     archive->ReadPointerShared(&mVisionReconGrid, &ownerRef);
     archive->ReadPointerShared(&mWaterReconGrid, &ownerRef);
     archive->ReadPointerShared(&mRadarReconGrid, &ownerRef);
@@ -173,16 +151,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007000A0 (FUN_007000A0)
-   *
-   * IDA signature:
-   * Moho::SSTIArmyConstantData *callcnv_F3 sub_7000A0@<eax>(
-   *     Moho::SSTIArmyConstantData *a1@<eax>, Moho::SSTIArmyConstantData *a2@<esi>);
-   *
-   * What it does:
-   * Assigns one `SSTIArmyConstantData` payload from `source` into
-   * `destination` — index, both names, the civilian flag and all eight tracked
-   * intel-grid shared lanes — and returns the destination pointer.
+   * Assigns one `SSTIArmyConstantData` payload from `source` into `destination` — index, both names, the civilian flag
+   * and all eight tracked intel-grid shared lanes — and returns the destination pointer.
    */
   SSTIArmyConstantData* AssignArmyConstantData(
     const SSTIArmyConstantData& source,
@@ -198,11 +168,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BC9F80 (FUN_00BC9F80, dynamic initializer for the global
-   * `EntIdSerializer` singleton)
-   *
-   * What it does:
-   * Default-constructs the `gpg::SerHelperBase` base and binds the
+   * Default-constructs the `scfa::SerHelperBase` base and binds the
    * load/save callback fields.
    */
   EntIdSerializer::EntIdSerializer()
@@ -213,18 +179,14 @@ namespace moho
   EntIdSerializer::~EntIdSerializer() = default;
 
   /**
-   * Address: 0x00557EF0 (FUN_00557EF0, Moho::EntIdSerializer::Deserialize)
-   *
-   * What it does:
    * Reflection load-callback facade for `EntId`. Reads the raw id value
-   * directly through the archive (matches the binary's `ReadUInt` call on
-   * the raw 4-byte id storage).
+   * directly through the archive.
    */
   void EntIdSerializer::Deserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef*
+    scfa::RRef*
   )
   {
     auto* const object = static_cast<std::uint32_t*>(objectPtr);
@@ -232,33 +194,26 @@ namespace moho
   }
 
   /**
-   * Address: 0x00557F10 (FUN_00557F10, Moho::EntIdSerializer::Serialize)
-   *
-   * What it does:
    * Reflection save-callback facade for `EntId`. Writes the raw id value
-   * directly through the archive (matches the binary's `WriteUInt` call on
-   * the raw 4-byte id storage).
+   * directly through the archive.
    */
   void EntIdSerializer::Serialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef*
+    scfa::RRef*
   )
   {
     const auto* const object = static_cast<const std::uint32_t*>(objectPtr);
     archive->WriteUInt(*object);
   }
 
-  /**
-   * Address: 0x005589E0 (FUN_005589E0, shared Init() body)
-   */
   void EntIdSerializer::Init()
   {
-    gpg::RType* const type = CachedEntIdType();
-    GPG_ASSERT(type->serLoadFunc_ == nullptr);
+    scfa::RType* const type = CachedEntIdType();
+    SCFA_ASSERT(type->serLoadFunc_ == nullptr);
     type->serLoadFunc_ = mLoadCallback;
-    GPG_ASSERT(type->serSaveFunc_ == nullptr);
+    SCFA_ASSERT(type->serSaveFunc_ == nullptr);
     type->serSaveFunc_ = mSaveCallback;
   }
 } // namespace moho
@@ -266,27 +221,16 @@ namespace moho
 namespace
 {
 
-  // Address: 0x010AC890 -- process-global `EntIdSerializer` singleton.
   moho::EntIdSerializer gEntIdSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SSTIArmyConstantData>`, vtable 0x00E17534.
-   *
-   * Address: 0x00BC9AB0 (FUN_00BC9AB0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF47E0 (FUN_00BF47E0 -- the global's destructor.)
-   * Address: 0x00550CF0 (FUN_00550CF0 -- `Init`.)
-   * Address: 0x005507F0 (FUN_005507F0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00550810 (FUN_00550810 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SSTIArmyConstantDataSerializer : gpg::SerSaveLoadHelper<SSTIArmyConstantData>
+  struct SSTIArmyConstantDataSerializer : scfa::SerSaveLoadHelper<SSTIArmyConstantData>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AC3DC -- process-global `SSTIArmyConstantDataSerializer` singleton.
   moho::SSTIArmyConstantDataSerializer gSSTIArmyConstantDataSerializer;
 } // namespace

@@ -11,7 +11,7 @@
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 
-// Engine addition, server mode: see ServerRelayConnector.h.
+// Added in our engine implementation, server mode: see ServerRelayConnector.h.
 
 namespace scfa::remote
 {

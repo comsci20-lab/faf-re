@@ -1,34 +1,31 @@
 <div align="center">
 
+<img src="docs/images/logo.png" alt="scfa-re logo" width="160">
+
 # scfa-re
 
-**The *Supreme Commander: Forged Alliance* engine, rebuilt as C++23**
+**A modern C++23 engine for *Supreme Commander: Forged Alliance***
 
 [![Replay parity](https://img.shields.io/badge/replay%20parity-0%20desyncs%20on%203840-brightgreen)](#same-game-as-retail)
-[![x64 vs retail](https://img.shields.io/badge/x64%20vs%20retail-2.16%C3%97%20in%2012--player%20games-blue)](#performance)
+[![x64 vs retail](https://img.shields.io/badge/x64%20vs%20retail-1.77%C3%97%20one%20thread%2C%202.01%C3%97%204%20threads-blue)](#performance)
 [![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20x86-0078D6?logo=windows&logoColor=white)](#build)
 [![Linux](https://img.shields.io/badge/Linux-x64-FCC624?logo=linux&logoColor=black)](#linux)
 [![macOS](https://img.shields.io/badge/macOS-Apple%20silicon-000000?logo=apple&logoColor=white)](#macos-apple-silicon)
 [![Line coverage](https://img.shields.io/badge/line%20coverage-73.2%25-yellowgreen)](tests/README.md#coverage)
+[![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/fFfH6ybKn)
 
-[About](#about) · [Features](#features) · [Install](#install-a-release) · [Build](#build) · [Contributing](CONTRIBUTING.md)
+[About](#about) · [Features](#features) · [Install](#install-a-release) · [Build](#build) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Discord](https://discord.gg/fFfH6ybKn)
 
 </div>
 
 > [!IMPORTANT]
-> **scfa-re is a personal project. It has left the FAF community because the community didn't want it.**
->
-> **Why it left.** This reverse-engineering project has been running since September 2025, longer than the engine projects the community talks about now. Out of a big community, only a few people ever tested it, while many tested and discussed other engine rewrites, and no caster or streamer has ever mentioned it. When I tried to tell people about it myself, the only feedback I got was that the engine was too buggy to be worth trying, and FAF's own developers didn't take part at all. The work didn't get through FAF either: the pull request to FAF's client for the engine's own network got no review from FAF's maintainers in five weeks, the second one got one round of comments and nothing after the answers to them, and both were closed when I left the community. FAF is run by a few independent developers, each working on their own part at their own pace. Integrating something as complex as a new engine, where the client, the servers and the game code have to change together, needs them to coordinate, or at least to let others make those changes. Instead, the pull requests never got a decision: not a plan, not a date, not even a yes or a no, only silence. Offers to coordinate from outside weren't welcome either: to me it felt more like "please don't touch our things" than an invitation to work together. There is no sense in going on for FAF. From now on, using the engine and any work to bring it to FAF are up to the community, not me.
->
-> **What goes on here.** I keep optimizing the simulation to make it faster than the original retail binary, to see how far this old architecture can go. Every change keeps parity with retail: real games from FAF's replay vault must match retail's checksum at every recorded beat ([how](docs/RETAIL_REPLAY_PARITY.md)), and the rebuilt exe plays in the same multiplayer games as retail's `ForgedAlliance.exe`, side by side, without desyncs ([Same game as retail](#same-game-as-retail)).
->
-> **No support for FAF, until FAF really wants this engine.** Until then I don't support FAF or its part of the community: no integration work for FAF's client, servers or repositories, no fixes for copies or forks, no help in FAF's channels. FAF may only run the official releases and offer them to players from this repository's Releases page; shipping its own builds, re-uploading the releases or keeping a separate version of the engine is not permitted ([LICENSE](LICENSE)). If FAF does want it, the work would need FAF's active involvement: people who take part, reviews and decisions in reasonable time, and letting players know the engine exists, for example with a news post and a place in the client that shows the new engine and lets players switch to it. For about two months the engine was ready to play, and hardly anyone knew about it or tried it. The work would happen in this repository only, with no separate copies held by FAF.
+> **What goes on here.** I keep optimizing the simulation to make it faster than the original retail binary, to see how far this old architecture can go. Every change keeps parity with retail: real recorded games must match retail's checksum at every recorded beat ([how](docs/RETAIL_REPLAY_PARITY.md)), and the rebuilt exe plays in the same multiplayer games as retail's `ForgedAlliance.exe`, side by side, without desyncs ([Same game as retail](#same-game-as-retail)).
 >
 > **Build it for yourself; hand out only the releases.** Anyone may build the engine from source and run their build on their own computer, to play, to test or to prepare a pull request; that includes the macOS client, which has no release yet. Only the signed releases from the [Releases](https://github.com/Draiget/scfa-re/releases) page may be offered to others, unmodified and from that page, as is, without warranty or support ([LICENSE](LICENSE)).
 
 ## About
 
-The Moho engine behind *Supreme Commander: Forged Alliance* (2007), rebuilt as readable C++23 that builds for x86 and x64 on Windows, and for Linux and macOS. Every engine function the game uses is source now (40,617 of them, none left), with FAF's own fixes to the exe ported. It plays real games bit for bit like FAF's patched `ForgedAlliance.exe`, so it can sit in the same multiplayer game as retail players, and it runs the game faster, over a better network, with modern renderers.
+The Moho engine behind *Supreme Commander: Forged Alliance* (2007), as readable C++23 that builds for x86 and x64 on Windows, and for Linux and macOS, with FAF's own fixes to the exe ported. Its renderers, network, dedicated server, editor and tools are new, and the remaining code that follows the original engine is being replaced with the project's own implementations. It plays real games bit for bit like FAF's patched `ForgedAlliance.exe`, so it can sit in the same multiplayer game as retail players, and it runs the game faster, over a better network, with modern renderers.
 
 > An independent preservation and interoperability effort. Not affiliated with, endorsed by, or supported by the original publisher or developer. See [LEGAL.md](LEGAL.md).
 
@@ -36,35 +33,28 @@ The Moho engine behind *Supreme Commander: Forged Alliance* (2007), rebuilt as r
 
 ### Performance
 
-> [!IMPORTANT]
-> Run the engine with FAF's game files, which setup installs, to get the speeds below. Every figure here was measured with FAF's game files, retail's runs included. A test that runs the engine on other game files, or compares it with retail running Forged Alliance's original files, measures something else, and its numbers can't be set against these.
-
-The x64 build simulates a 12-player game **2.16 times as fast as retail** with 4 sim worker threads, and 1.65 times on one thread.
+**1.77× retail's speed on one sim thread, 2.01× with 4 sim worker threads**: the median of six vault replays played in the game client, 17/12/2026. Same games as retail: every run matched every recorded checksum.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-vs-retail-dark.svg">
-  <img alt="Game seconds simulated per real second over the game, retail against our x64 on one sim thread and with 4 sim worker threads. 12-player game: 1.65x and 2.16x retail's speed. 6-player AI game: 1.40x and 1.62x." src="docs/images/speed-vs-retail-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-vs-retail-2026-12-17-dark.svg">
+  <img alt="Our x64 against retail on six vault replays, 17/12/2026. Speed as a multiple of retail's: median 1.77x on one sim thread, 2.01x with 4 sim worker threads. Slowest 1 % of beats: median 1.76x and 2.23x shorter than retail's." src="docs/images/speed-vs-retail-2026-12-17-light.svg">
 </picture>
 
-Measured on 11/12/2026: two vault replays played flat out in the game client, one game at a time on the same Windows PC, our build twice in each mode and retail once. Every finished run matched every recorded checksum.
-
-| Replay | Retail | x64, one sim thread | x64, 4 sim worker threads |
-|---|---|---|---|
-| 26885749, 12 players, 54 min | 1803 s | 1090 s (1.65×) | 836 s (2.16×) |
-| 26943656, 6 players with M28AI, 15 min | 291 s | 208 s (1.40×) | 180 s (1.62×) |
-
-- **Where the speed comes from:** sim work that can run in parallel without changing the result runs on worker threads (recon, entity updates, sync packets, the Lua garbage collector), work whose result is already known isn't redone, and loading is faster (a 7-AI map from process start to the game UI in about 3.2 s instead of 5.1 s).
-- **Exact:** a step runs in parallel only when the result is provably the same as serial, and every change has a switch that brings back the original code ([docs/SWITCHES.md](docs/SWITCHES.md)).
-- **Scale:** x86 runs out of address space at about 60,000 units; x64 was still running at 90,000.
-
-**8,000 units at once:** a synthetic replay spawns 8,000 land units in one tick, then they march across the map on attack-move for 400 ticks. Our x64 finishes in 31 s with 4 sim worker threads and 33 s on one thread, retail in 71 s: about 2.2 times as fast, and the game is running after 3.5 s instead of 23 s.
+**8,000 units at once: 2.2× retail's speed**, and the game is running after 3.5 s instead of 23 s.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/spawn-fight-8k-dark.svg">
   <img alt="Game ticks done against real seconds from process start, for 8,000 units spawned at once and then 400 ticks of them marching and firing. Ours with 4 sim worker threads: 31 s. Ours on one thread: 33 s. Retail: 71 s." src="docs/images/spawn-fight-8k-light.svg">
 </picture>
 
-Method and details: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+**Headless, against our own build of 10/12: 1.12× faster, slowest beats 1.63× shorter** (68 replays, one sim thread, GitHub's Linux runners).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/gh-speed-vs-baseline-dark.svg">
+  <img alt="Headless, 68 vault replays on GitHub's Linux runners, one sim thread: master's speed as a multiple of the 10/12 build's per replay, median 1.12x; and the 10/12 build's p99 beat time divided by master's, median 1.63x." src="docs/images/gh-speed-vs-baseline-light.svg">
+</picture>
+
+Measured with FAF's game files, retail included; numbers taken with other game files can't be set against these. Every speed-up has a switch that restores the original code ([docs/SWITCHES.md](docs/SWITCHES.md)). Tables and method: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ### Client-server games
 
@@ -88,7 +78,7 @@ How it works: [docs/LAUNCHER_NATIVE_NETWORK.md](docs/LAUNCHER_NATIVE_NETWORK.md)
 
 ### Same game as retail
 
-Real games from the FAF replay vault (stock and community maps, 1–12 human players, games against the built-in AI and M28AI) play back on the rebuilt engine with the same checksum as retail at every recorded beat. A replay that passes is the same game, bit for bit; a checksum mismatch is a desync. Live games mix too: retail, the rebuilt x86 and the rebuilt x64 played 21 minutes of AI-driven fighting in one game without a desync.
+Real games from the FAF replay vault (stock and community maps, 1–12 human players, games against the built-in AI and M28AI) play back on this engine with the same checksum as retail at every recorded beat. A replay that passes is the same game, bit for bit; a checksum mismatch is a desync. Live games mix too: retail, the rebuilt x86 and the rebuilt x64 played 21 minutes of AI-driven fighting in one game without a desync.
 
 **On game version 3840, no replay has desynced.**
 
@@ -106,7 +96,7 @@ Method, per-replay results, earlier runs and the causes of past divergences: [do
 
 ### Renderers and graphics
 
-Direct3D 9 and 10 as the original shipped, plus Direct3D 11, Direct3D 12 and Vulkan 1.3; by default the game takes the newest one that starts ([docs/RENDERER_BACKENDS.md](docs/RENDERER_BACKENDS.md)). The display, borderless or exclusive full screen (Alt+Enter switches) and the graphics card are options and command-line switches ([docs/DISPLAY.md](docs/DISPLAY.md)). On top of the original look, each with its own setting:
+Direct3D 9 and 10 as the original shipped, plus Direct3D 11, Direct3D 12 and Vulkan; by default the game takes the newest one that starts ([docs/RENDERER_BACKENDS.md](docs/RENDERER_BACKENDS.md)). The display, borderless or exclusive full screen (Alt+Enter switches) and the graphics card are options and command-line switches ([docs/DISPLAY.md](docs/DISPLAY.md)). On top of the original look, each with its own setting:
 
 - **Shadow filtering:** softer, filtered shadows, a larger shadow map and optional contact hardening ([docs/SHADOW_FILTERING.md](docs/SHADOW_FILTERING.md)).
 - **Ambient occlusion:** darkens the feet of buildings, the gaps between units and the creases of their parts ([docs/AMBIENT_OCCLUSION.md](docs/AMBIENT_OCCLUSION.md)).
@@ -121,6 +111,18 @@ All of it is drawing only: the simulation, replays and desync checks are unaffec
 ### In-game launcher
 
 The game starts into its own launcher. It signs in to FAF, lists FAF's games next to the dedicated servers' games and joins either, and keeps the engine and FAF's game files up to date ([Install a release](#install-a-release), [docs/LAUNCHER_HANDOFF.md](docs/LAUNCHER_HANDOFF.md)).
+
+#### Sizing the menus and the game interface
+
+In the launcher's **Options**, **Menu Settings** holds the two pre-game sizes and **Interface** the in-game UI scale (FAF's classic options dialog keeps all three under **Interface**). To make player names and chat easier to read, increase **Pre-game text size** and click **Apply**. Choose **Match menu scale** to make text follow the size of the controls again.
+
+| Setting | What it changes |
+|---|---|
+| **Pre-game menu scale** | The game browser, lobby and other menus. Existing profiles start with their saved UI scale. |
+| **Pre-game text size** | Text in those menus. Percentages use the original font size. To fit the rows, text is capped at 1.5 times the active menu scale. |
+| **In-game UI scale** | The HUD in matches and replays. **Match in-game UI to display scale** lets this setting follow the monitor. |
+
+For example, set the menu to **125%**, text to **150%** and the in-game UI to **100%**. A 14-point label then uses 21 points in the lobby and 14 points in a match. Applying a menu size change during a background battle ends that battle and returns you to Options.
 
 ### Map editor
 
@@ -181,7 +183,7 @@ A new release downloads while you're in the launcher and installs when you close
 <details>
 <summary><b>Install by hand</b></summary>
 
-- **Windows x64:** unzip `scfa-engine-<version>-x64.zip` into `C:\ProgramData\FAForever\bin_x64` (create the folder; it sits next to FAF's `bin` folder), keeping the `scfa` folder as it is, and start it from there:
+- **Windows x64:** unzip `scfa-engine-<version>-x64.zip` into `C:\ProgramData\FAForever\bin_x64` (create the folder; it sits next to FAF's `bin` folder) and start it from there. The engine's own Lua, effects and interface textures are inside the exe; a `scfa` folder or `scfa-ui.nx2` an older package left there is no longer used and can be deleted:
 
   ```
   main_x64.exe /init init_faf.lua /nobugreport /log C:\ProgramData\FAForever\logs\main_x64.log
@@ -216,11 +218,11 @@ Windows, with CMake and clang-cl, for x64 and x86. The C/C++ runtime is linked s
 ### Requirements
 
 - **[LLVM](https://github.com/llvm/llvm-project/releases)** in `C:\Program Files\LLVM`, or set `LLVM_ROOT`. CI uses 22.1.7.
-- **Visual Studio 2022** with the C++ workload. The build uses its MSVC headers and static libraries and the Windows SDK, not the IDE. Visual Studio Build Tools 2022 with the C++ workload should work too, but has not been tested.
+- **Visual Studio 2022 or Visual Studio 2026** with the C++ workload; Visual Studio Build Tools work too. The build uses its MSVC headers and static libraries and the Windows SDK, not the IDE. With Visual Studio 2026, also install Visual Studio 2022's toolset (below).
 - **CMake 3.25+ and Ninja**, on `PATH` or from Visual Studio's "C++ CMake tools for Windows" component.
 - **Git**.
 
-Visual Studio 18 does not work: its static runtime imports a DLL that the `headless` import check refuses, which fails the build. If both versions are installed, build from a Visual Studio 2022 developer prompt; otherwise the build picks the newest one.
+CI and the releases build with MSVC 14.44, Visual Studio 2022's toolset. Visual Studio 2026 installs it as the component "MSVC v143 - VS 2022 C++ x64/x86 build tools"; its own default toolset, 14.50 or later, is not the one the releases are built with. The build takes the toolset of the developer prompt it runs in, else the default toolset of the newest Visual Studio installed. So with Visual Studio 2026, build from a prompt set up for 14.44 (`"<Visual Studio>\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44`), or configure with `-DSCFA_MSVC_TOOLS_DIR=<Visual Studio>\VC\Tools\MSVC\14.44.<build>`. A build folder keeps the toolset it was first configured with; `.\build.ps1 -Rebuild` configures it again.
 
 ### Building
 
@@ -249,7 +251,7 @@ cmake --build --preset clang-x64-release   # build/clang-x64-release/src/main_x6
 
 ### Dependencies
 
-Configuring brings `dependencies/` up to date: it clones missing submodules, fetches missing downloads pinned by commit or SHA256, and applies the FAF patches in `dependencies/patches/`. The full list is in [Libraries the engine uses](#libraries-the-engine-uses). `cmake -P cmake/ScfaDependencies.cmake` does the same without configuring.
+Configuring brings `dependencies/` up to date: it clones missing submodules, fetches missing downloads pinned by commit or SHA256, and applies the FAF patches in `dependencies/patches/`. A submodule that isn't on its pinned commit, or whose patches changed, is reset first; anything changed or added in it goes into that submodule's own stash before the reset (`git -C dependencies/<name> stash list`), and configure says so. The full list is in [Libraries the engine uses](#libraries-the-engine-uses). `cmake -P cmake/ScfaDependencies.cmake` does the same without configuring.
 
 ### Linux
 
@@ -281,6 +283,22 @@ The client runs on the game's files (Forged Alliance's `gamedata`, `fonts`, `sou
 
 Apple silicon has no x87 unit, so the simulation's x87 routines run in software there (`src/legacy/math/X87Soft.cpp`), checked against the x87 unit on x86-64 by `tools/x87-oracle`. A NaN made by an invalid operation has a positive sign on ARM and a negative one on x86; `tests/sim_math/known_macos-arm64.txt` lists the golden cases where that is the only difference.
 
+### Android
+
+An arm64 app for Android 13 or later and a GPU with Vulkan 1.3, or 1.1 with timeline semaphores and scalar block layout, built on a Linux or macOS host with the pinned NDK (`cmake/toolchains/android-pins.cmake`, looked for under `$ANDROID_HOME/ndk`), CMake 3.25+ and Ninja, and for the app JDK 17 and the Android SDK. The client is a shared library, `libscfa_client.so`, which the app's SDL activity starts (`android/`); DXC and FFmpeg are cross-built from their sources. The same presets build the headless simulation and its tests.
+
+```sh
+cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON
+cmake --build --preset android-arm64-release --target scfa_client
+cd android && ./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
+```
+
+The app's first start asks for Forged Alliance's folder, which it copies onto the phone, and downloads FAF's game files from FAF's update server (about 700 MB); every start after that goes straight to the game's menu. The fingers play by the touch scheme Griff, which gives the selection a route from a handle beside it, or as the mouse (Options → Gameplay → Touch controls; see [docs/TOUCH_CONTROLS.md](docs/TOUCH_CONTROLS.md)). Back is Escape. A player who leaves the app finds a game played alone, a replay or the campaign as they left it, for two hours; loading and downloads go on until they are done, and a lobby or a game with others for half an hour (`KeepRunning.java`, `src/moho/app/BackgroundRule.h`). Share log, in the game menu, on the launcher's bar and on the app icon's menu, hands the game's logs to the system's share sheet for a bug report. The launcher says when a newer release is out and opens its APK in the phone's browser; opening the download installs it over the app, whose files and settings stay. At the sign-in to FAF's lobby the app makes the unique_id from what Android tells an app about the phone: its id for this app, the maker, model, board and processor, and Android's version.
+
+To import the files again, for example when a copy lacks a language's voices, hold the app's icon and choose Game files: the same page opens. An import replaces the files it brings once all of them are in, and settings, saved games and replays stay.
+
+The game mode a player gives the game on the phone counts: *battery saver* holds it to 30 frames a second, *standard* and *performance* play by the game's own settings. `adb shell cmd game mode battery dev.draiget.scfare` sets one without the phone's panel.
+
 ### IDEs
 
 - **Visual Studio 2022:** File → Open → Folder, then pick a preset.
@@ -297,14 +315,12 @@ A profile build adds [Tracy](https://github.com/wolfpld/tracy) 0.14.1 instrument
 
 A profile build is copied as `main_x64_profile.exe` (x86: `main_profile.exe`), so it never replaces the `main_x64.exe` you play with; `-Name` picks another name. Without `build.ps1`: `cmake --preset clang-x64-profile; cmake --build --preset clang-x64-profile` (also `clang-x86-profile`). The preset sets `SCFA_ENABLE_TRACY=ON`, and configuring fetches Tracy from GitHub.
 
-The client collects only while a profiler is connected (`TRACY_ON_DEMAND`): start the game, then connect from the profiler; it listens on port 8086. Engine code uses the `FAF_PROFILE_*` macros from `src/gpg/core/profiling/Profiler.h`. In every other build they compile to nothing, so release builds are unchanged.
+The client collects only while a profiler is connected (`TRACY_ON_DEMAND`): start the game, then connect from the profiler; it listens on port 8086. Engine code uses the `FAF_PROFILE_*` macros from `src/scfa/core/profiling/Profiler.h`. In every other build they compile to nothing, so release builds are unchanged.
 
 ## What is and isn't here
 
-- **Here:** C++ source, build files, and the tooling used to check behaviour against the original.
-- **Not here:** any game binary, executable, asset, map, script or other copyrighted content, and nothing derived from them. `bin/`, `dumps/`, `decomp/`, `output/` and `gamedata/` are excluded by design. **You need your own legitimately obtained copy of the game.** Nothing here distributes, circumvents or replaces it.
-
-The rest of the shipped exe is library code (its window library, the MSVC runtime, libpng, Wild Magic, ...) or unreferenced fragments. The window library is replaced by SDL3 and Dear ImGui on every platform (#416). Most symbols in the retail engine were never hand-written: they are template instantiations, folded aliases, unwind glue and static-init thunks the 2007 compiler emitted from a single source line. Those are rebuilt as that one line, so the function count understates how much is covered.
+- **Here:** the engine's C++ source with the project's changes, build files, tests, and the tooling used to check behaviour against the original.
+- **Not here:** the game itself: no game binary or executable, and no assets, maps, sounds, movies or game scripts. **You need your own legitimately obtained copy of the game.** Nothing here distributes, circumvents or replaces it.
 
 ## Libraries the engine uses
 
@@ -312,14 +328,13 @@ CMake configure fetches all of them at the exact version below and applies the p
 
 | Library | Version | Source | FAF patch |
 |---|---|---|---|
-| Wild Magic | 3.8 (original 2006 release) | [Draiget/wild-magic-3-8](https://github.com/Draiget/wild-magic-3-8) (submodule) | `wildmagic3p8_scfa_required` |
-| SDL | 3.4.18 (zlib) | [release archive](https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz) | none; built static by `cmake/deps/sdl3` (Windows) and `cmake/ScfaPosixClient.cmake`: the client's windows, input, clipboard, message boxes, pickers and the developer windows' renderer |
+| SDL | 3.4.18 (zlib) | [release archive](https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz) | `sdl3_3_4_18_scfa_clipboard_window`, `sdl3_3_4_18_scfa_android_background`; built static by `cmake/deps/sdl3` (Windows) and `cmake/ScfaPosixClient.cmake`: the client's windows, input, clipboard, message boxes, pickers and the developer windows' renderer |
 | Dear ImGui | 1.92.4, docking branch (MIT) | [v1.92.4-docking source archive](https://github.com/ocornut/imgui/archive/refs/tags/v1.92.4-docking.tar.gz) | none; the map editor's panels and the developer windows (log window, Lua debugger, emitter and reference editors) |
-| zlib | 1.2.3 | [madler/zlib](https://github.com/madler/zlib/tree/v1.2.3) (submodule) | `zlib_1_2_3_scfa_required` |
+| zlib | 1.2.3 (zlib) | [madler/zlib](https://github.com/madler/zlib/tree/v1.2.3) (submodule) | `zlib_1_2_3_scfa_required` |
 | FFmpeg | 7.1.3 (LGPL) | [Draiget/ffmpeg-mirror](https://github.com/Draiget/ffmpeg-mirror) (submodule) | none; linked statically, for SFD movies in place of CRI Sofdec/ADX. Configuration and licence: [SFD compatibility](docs/SCFA_SFD_COMPATIBILITY.md#ffmpeg-dependency-and-build) |
-| FX11 | bec3b8fc | [microsoft/FX11](https://github.com/microsoft/FX11) (submodule) | none |
-| Vulkan headers | 1.4.304 | [KhronosGroup/Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) (submodule) | none |
-| libjuice | 1.7.6 (MPL-2.0) | [v1.7.6 source archive](https://github.com/paullouisageneau/libjuice/archive/refs/tags/v1.7.6.tar.gz) | two patches (`dependencies/patches/libjuice_1_7_6_scfa_*`); built by `cmake/deps/libjuice` as the ICE agent of `src/netlink` |
+| FX11 | bec3b8fc (MIT) | [microsoft/FX11](https://github.com/microsoft/FX11) (submodule) | none |
+| Vulkan headers | 1.4.304 (Apache-2.0 or MIT) | [KhronosGroup/Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) (submodule) | none |
+| libjuice | 1.7.6 (MPL-2.0) | [v1.7.6 source archive](https://github.com/paullouisageneau/libjuice/archive/refs/tags/v1.7.6.tar.gz) | three patches (`dependencies/patches/libjuice_1_7_6_scfa_*`); built by `cmake/deps/libjuice` as the ICE agent of `src/netlink` |
 | libdatachannel | 0.24.6 (MPL-2.0) | [v0.24.6 source archive](https://github.com/paullouisageneau/libdatachannel/archive/refs/tags/v0.24.6.tar.gz) | `libdatachannel_0_24_6_scfa_algorithm_include`; built by `cmake/deps/libdatachannel` without media and WebSocket, on `scfa_juice`, for WebRTC data channels (#238) |
 | usrsctp | commit fec583d5, the one libdatachannel 0.24.6 pins (BSD-3-Clause) | [commit archive](https://github.com/sctplab/usrsctp/archive/fec583d54493f879d2ae44a743423bf8a04371ab.tar.gz) | none; SCTP for libdatachannel, without IPv4/IPv6 sockets |
 | plog | commit 94899e0b, the one libdatachannel 0.24.6 pins (MIT) | [commit archive](https://github.com/SergiusTheBest/plog/archive/94899e0b926ac1b0f4750bfbd495167b4a6ae9ef.tar.gz) | none; headers only, libdatachannel's log |
@@ -327,10 +342,18 @@ CMake configure fetches all of them at the exact version below and applies the p
 | Monocypher | 4.0.2 (BSD-2-Clause or CC0, at the user's choice) | [4.0.2 source archive](https://github.com/LoupVaillant/Monocypher/archive/refs/tags/4.0.2.tar.gz) | none; encrypts and authenticates the [net channel](docs/NET_CHANNEL.md)'s datagrams |
 | FreeType | 2.15.0 (FTL) | [freetype-2.15.0.tar.gz](https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.gz) | none; built by `cmake/deps/freetype` as a static library, TrueType and CFF only, no bytecode interpreter. Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved. |
 | msdfgen | 1.13 (MIT) | [v1.13 source archive](https://github.com/Chlumsky/msdfgen/archive/refs/tags/v1.13.tar.gz) | none; built by `cmake/deps/msdfgen` as a static library, for MSDF text |
-| DirectX Shader Compiler | 1.9.2609 | [DXC release](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.9.2609) | none |
-| DirectX SDK | June 2010 | an installed SDK, else extracted from [Microsoft's installer](https://download.microsoft.com/download/A/E/7/AE743F1F-632B-4809-87A9-AA1BB3458E31/DXSDK_Jun10.exe) | none |
+| lunasvg | 3.5.0, with the plutovg 1.3.1 it carries (MIT) | [v3.5.0 source archive](https://github.com/sammycage/lunasvg/archive/refs/tags/v3.5.0.tar.gz) | `lunasvg_3_5_0_scfa_blur`; built by `cmake/deps/lunasvg` as one static library, draws the interface's vector pictures (Updated UI visuals) |
+| Exo 2 | commit 182060cd (SIL Open Font License 1.1) | [commit archive](https://github.com/NDISCOVER/Exo-2.0/archive/182060cd38adf3cde0d22add3f8009d30bd48cde.tar.gz) | none; the interface's face for labels and titles (Updated UI visuals), packed with its `OFL.txt` into `scfa-ui.nx2` |
+| Zstandard | 1.5.7 (BSD-3-Clause) | [release archive](https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz) | none; built by `cmake/deps/zstd`, packs a returning player's save (#275) |
+| libarchive | 3.8.11 (BSD-2-Clause) | [release archive](https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.gz) | none; Android app only, built by `cmake/deps/libarchive` with its zip, RAR, 7z and tar readers, for the first start's import of Forged Alliance's files from an archive |
+| XZ Utils (liblzma) | 5.8.5 (0BSD) | [release archive](https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz) | none; Android app only, built by `cmake/deps/xz`, decoders only, for libarchive's 7z and tar.xz |
+| DirectXTex | may2026 (MIT) | [tag source archive](https://github.com/microsoft/DirectXTex/archive/refs/tags/may2026.tar.gz) | none; built by `cmake/deps/directxtex`, CPU code only, decodes textures when `d3dx11_43.dll` is missing (#318) |
+| FAudio | 26.10 (zlib) | [tag source archive](https://github.com/FNA-XNA/FAudio/archive/refs/tags/26.10.tar.gz) | none; Linux client only, built static over SDL3 by `cmake/ScfaPosixClient.cmake`, for XACT3 and X3DAudio sound (#258) |
+| GoogleTest | 1.15.2 (BSD-3-Clause) | [tag source archive](https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz) | none; tests only, gtest and gtest_main without gmock |
+| DirectX Shader Compiler | 1.9.2609 (University of Illinois/NCSA and MIT; Microsoft's license for its own parts) | [DXC release](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.9.2609) | none |
+| DirectX SDK | June 2010 (Microsoft's license) | an installed SDK, else extracted from [Microsoft's installer](https://download.microsoft.com/download/A/E/7/AE743F1F-632B-4809-87A9-AA1BB3458E31/DXSDK_Jun10.exe) | none; D3DX9, XACT3 and X3DAudio |
 
-Lua is part of the engine source: it carries the Lua 5.0 C API headers of LuaPlus build 1081 (`src/lua/luaplus/`), not the LuaPlus library. The original's BugSplat crash reporter is not used. Graphics: Direct3D 9 and 10 as shipped, plus Direct3D 11, Direct3D 12 and Vulkan added here.
+Lua is part of the engine source: it carries the Lua 5.0 C API headers of LuaPlus build 1081 (`src/lua/luaplus/`, MIT; notices in `src/lua/luaplus/LICENSE`), not the LuaPlus library. The original's BugSplat crash reporter is not used. Graphics: Direct3D 9 and 10 as shipped, plus Direct3D 11, Direct3D 12 and Vulkan added here.
 
 ## SFD movie playback
 
@@ -344,4 +367,8 @@ This rebuild took a lot of time and paid AI compute. If it is useful to you, don
 
 Built on years of engine study by [Hdt80bro](https://github.com/Hdt80bro), [4z0t](https://github.com/4z0t) and others.
 
-The map editor's terrain, texturing, generator, mission and unit tools are largely Marlo's work from his FAF Studio editor; [docs/MAP_EDITOR.md](docs/MAP_EDITOR.md#credits) lists what came from it.
+The map editor's terrain, texturing, generator, mission and unit tools are largely [Marlo](https://github.com/UnsilentMarLo)'s work from his FAF Studio editor; [docs/MAP_EDITOR.md](docs/MAP_EDITOR.md#credits) lists what came from it.
+
+### Contributors
+
+Thanks to everyone whose code is part of the engine: [zhanghm18GIT](https://github.com/zhanghm18GIT), [M3RT1N99](https://github.com/M3RT1N99), [lL1l1](https://github.com/lL1l1), [SergiusDu](https://github.com/SergiusDu), [4z0t](https://github.com/4z0t), [GodFuper](https://github.com/GodFuper), [comsci20-lab](https://github.com/comsci20-lab), [UnsilentMarLo](https://github.com/UnsilentMarLo), [p4block](https://github.com/p4block), [WinoGarcia](https://github.com/WinoGarcia), [yajiedesign](https://github.com/yajiedesign), [Jaredl-Dev](https://github.com/Jaredl-Dev), [Juliansgith](https://github.com/Juliansgith), [Lightningbulb2](https://github.com/Lightningbulb2) and [ScottiDoes](https://github.com/ScottiDoes). The full record is the repository's [contributor list](https://github.com/Draiget/scfa-re/graphs/contributors) and its history.

@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The debugger's rules (EdLuaDebugger.h) apart from the Lua hook, so tests reach them without the engine.
 
-#include "gpg/core/utils/Unreachable.h"
+#include "scfa/core/utils/Unreachable.h"
 
 #include <algorithm>
 #include <cctype>

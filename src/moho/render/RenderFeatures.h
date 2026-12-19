@@ -5,10 +5,10 @@
 #include <string>
 #include <vector>
 
-#include "gpg/gal/DeviceContext.hpp"
+#include "scfa/gal/DeviceContext.hpp"
 #include "moho/render/VisualPreset.h"
 
-// FAF addition: the registry of renderer features (docs/RENDERER_BACKENDS.md, "Render features").
+// Added in our engine implementation: the registry of renderer features (docs/RENDERER_BACKENDS.md, "Render features").
 //
 // Every visual feature the engine adds on top of the shipped renderer (dynamic lights, post-process anti-aliasing,
 // ambient occlusion, large-particle quality, ...) is registered here once, with what each render API can do with it.
@@ -36,7 +36,7 @@ namespace moho::render
     Count
   };
 
-  [[nodiscard]] Api ApiFromDevice(gpg::gal::DeviceApi api) noexcept;
+  [[nodiscard]] Api ApiFromDevice(scfa::gal::DeviceApi api) noexcept;
   [[nodiscard]] const char* ApiName(Api api) noexcept; // "d3d11", "d3d12", ... (the values of the graphics_api option)
 
   struct FeatureState
@@ -87,7 +87,7 @@ namespace moho::render
   [[nodiscard]] const Feature* FindFeature(const std::string& key);
 
   // The API the running device uses; set by the application when it creates the device.
-  void SetActiveApi(gpg::gal::DeviceApi api) noexcept;
+  void SetActiveApi(scfa::gal::DeviceApi api) noexcept;
   [[nodiscard]] Api ActiveApi() noexcept;
   [[nodiscard]] bool
   ActiveApiKnown() noexcept; // false until the device exists (the options module may load before that)
@@ -95,13 +95,16 @@ namespace moho::render
   [[nodiscard]] bool Supported(const Feature& feature, Api api) noexcept;
 
   // The level the player chose for the feature (profile option, else the API's default), limited to what the API
-  // offers; -1 when the feature does not exist or the API does not support it. `fromOption` reads the profile; without
-  // it only the default is returned (the profile is not available that early).
+  // offers; -1 when the feature does not exist or the API does not support it.
   [[nodiscard]] int FeatureLevel(const std::string& key, Api api, bool fromOption = true);
 
   // The level the Visual preset `preset` gives the feature on `api` (VisualPreset.h): its entry in the presets' table,
   // or the default the feature registers (Enhanced, and any feature the table doesn't list).
   [[nodiscard]] int FeaturePresetLevel(const Feature& feature, Api api, VisualPreset preset);
+
+  // Before the device is created: ren_RayTracedShadows -1 where SetsUpRayTracing says no (a phone, a tablet or
+  // /deviceclass), unless it is 1 or -1 already; 0, the default, counts as unset.
+  void DecideRayTracing();
 
   // Calls every supported feature's `apply` with its level. Called once after the device has been created.
   void ApplyStartupSettings();

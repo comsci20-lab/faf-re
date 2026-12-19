@@ -2,16 +2,15 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
-namespace gpg
+namespace scfa
 {
   class ReadArchive;
   class WriteArchive;
   class RType;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
@@ -72,8 +71,6 @@ namespace moho
     ENTATTR_SonarStealth = 12,
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(EEntityAttribute) == 0x04, "EEntityAttribute size must be 0x04");
-
   /**
    * The eight intel lanes an entity publishes to the recon grid. Each word is a
    * radius in the low 31 bits and an enable flag in the sign bit, which is what
@@ -81,42 +78,30 @@ namespace moho
    */
   struct SSTIIntelAttributes
   {
-    SCFA_PACKED_PLACE(std::uint32_t vision);
-    SCFA_PACKED_PLACE(std::uint32_t waterVision);
-    SCFA_PACKED_PLACE(std::uint32_t omni);
-    SCFA_PACKED_PLACE(std::uint32_t radarStealth);
-    SCFA_PACKED_PLACE(std::uint32_t cloak);
-    SCFA_RETAIL_PLACE(std::uint32_t vision);
-    SCFA_RETAIL_PLACE(std::uint32_t waterVision);
+    std::uint32_t vision;
+    std::uint32_t waterVision;
+    std::uint32_t omni;
+    std::uint32_t radarStealth;
+    std::uint32_t cloak;
     std::uint32_t radar;
     std::uint32_t sonar;
-    SCFA_RETAIL_PLACE(std::uint32_t omni);
-    SCFA_RETAIL_PLACE(std::uint32_t radarStealth);
     std::uint32_t sonarStealth;
-    SCFA_RETAIL_PLACE(std::uint32_t cloak);
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(SSTIIntelAttributes) == 0x20, "SSTIIntelAttributes size must be 0x20");
 
   /**
    * Reflected payload wrapper for the engine's entity-intel attribute lanes.
    *
-   * The binary exposes this shape through RTTI as `Moho::EntityAttributes`
-   * while the project currently stores the fields in `SSTIIntelAttributes`.
-   * The wrapper keeps the recovered behavior typed without reintroducing any
-   * raw offset access.
+   * The wrapper keeps the behavior typed without reintroducing any raw offset
+   * access.
    */
 
   struct EntityAttributes : SSTIIntelAttributes
 
   {
 
-    inline static gpg::RType* sType = nullptr;
+    inline static scfa::RType* sType = nullptr;
 
     /**
-     * Address: 0x005BD530 (FUN_005BD530, Moho::EntityAttributes::GetRange)
-     *
-     * What it does:
      * Returns the masked intel range magnitude for a stored attribute lane,
      * or zero for the field/jammer/spoof lanes that do not carry a range.
      */
@@ -124,9 +109,6 @@ namespace moho
     [[nodiscard]] std::uint32_t GetRange(EEntityAttribute attribute) const noexcept;
 
     /**
-     * Address: 0x005BD470 (FUN_005BD470, Moho::EntityAttributes::SetIntelRadius)
-     *
-     * What it does:
      * Stores a new intel radius magnitude in the selected lane while preserving
      * the lane's sign bit. The field/jammer/spoof lanes are ignored.
      */
@@ -134,17 +116,11 @@ namespace moho
     void SetIntelRadius(EEntityAttribute attribute, int radius) noexcept;
 
     /**
-     * Address: 0x008B8330 (FUN_008B8330, Moho::EntityAttributes::IsEnabled)
-     *
-     * What it does:
      * Returns the sign-bit enable flag for intel-bearing attributes; field and
      * jammer/spoof lanes always report disabled.
      */
 
     /**
-     * Address: 0x00689DC0 (FUN_00689DC0, Moho::EntityAttributes::SetEnabled)
-     *
-     * What it does:
      * Writes the sign-bit enable flag for one intel-bearing lane while
      * preserving the stored radius payload.
      */
@@ -152,27 +128,18 @@ namespace moho
     void SetEnabled(EEntityAttribute attribute, bool enabled) noexcept;
 
     /**
-     * Address: 0x00559350 (FUN_00559350, Moho::EntityAttributes::MemberDeserialize)
-     *
-     * What it does:
      * Loads all eight intel payload lanes from archive storage in field order.
      */
 
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * Address: 0x005593D0 (FUN_005593D0, Moho::EntityAttributes::MemberSerialize)
-     *
-     * What it does:
      * Stores all eight intel payload lanes to archive storage in field order.
      */
 
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
     /**
-     * Address: 0x006A46A0 (FUN_006A46A0, Moho::EntityAttributes::Initialize)
-     *
-     * What it does:
      * Seeds intel lanes from unit-blueprint intel radii, setting the enable
      * sign bit for non-zero ranges.
      */

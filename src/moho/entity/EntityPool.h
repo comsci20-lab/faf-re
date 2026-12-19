@@ -8,14 +8,15 @@
 
 namespace moho
 {
-  /// Engine addition (sim_EntityPool, startup only): the switch's value when the first entity is allocated.
+  /// Added in our engine implementation (sim_EntityPool, startup only): the switch's value when the first
+  /// entity is allocated.
   extern bool sim_EntityPool;
 
   /**
-   * Engine addition: Entity and its subclasses come from one free list per object size, so entities of a type sit
-   * together in memory. `sim_EntityPool` is read once, at the first allocation, so every block is freed the way it was
-   * allocated. A size with no pool, and every size with the switch off, uses the global allocator. Projectiles never
-   * come here: they keep their own allocator (see Projectile::operator new).
+   * Added in our engine implementation: Entity and its subclasses come from one free list per object size, so entities
+   * of a type sit together in memory. `sim_EntityPool` is read once, at the first allocation, so every block is freed
+   * the way it was allocated. A size with no pool, and every size with the switch off, uses the global allocator.
+   * Projectiles never come here: they keep their own allocator (see Projectile::operator new).
    */
   class EntityPool
   {

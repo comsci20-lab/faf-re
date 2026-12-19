@@ -21,31 +21,31 @@ namespace
   constexpr float kFar = 1000.0f;
 
   float Dot(
-    const Wm3::Vector3f& a,
-    const Wm3::Vector3f& b
+    const moho::math::Vector3f& a,
+    const moho::math::Vector3f& b
   )
   {
     return (a.x * b.x) + (a.y * b.y) + (a.z * b.z);
   }
 
-  Wm3::Vector3f Sub(
-    const Wm3::Vector3f& a,
-    const Wm3::Vector3f& b
+  moho::math::Vector3f Sub(
+    const moho::math::Vector3f& a,
+    const moho::math::Vector3f& b
   )
   {
     return {a.x - b.x, a.y - b.y, a.z - b.z};
   }
 
-  Wm3::Vector3f Add(
-    const Wm3::Vector3f& a,
-    const Wm3::Vector3f& b
+  moho::math::Vector3f Add(
+    const moho::math::Vector3f& a,
+    const moho::math::Vector3f& b
   )
   {
     return {a.x + b.x, a.y + b.y, a.z + b.z};
   }
 
-  Wm3::Vector3f Scale(
-    const Wm3::Vector3f& a,
+  moho::math::Vector3f Scale(
+    const moho::math::Vector3f& a,
     const float s
   )
   {
@@ -53,49 +53,49 @@ namespace
   }
 
   float Length(
-    const Wm3::Vector3f& v
+    const moho::math::Vector3f& v
   )
   {
     return std::sqrt(Dot(v, v));
   }
 
-  Wm3::Vector3f Rotated(
-    const Wm3::Quaternionf& q,
-    const Wm3::Vector3f& v
+  moho::math::Vector3f Rotated(
+    const moho::math::Quaternionf& q,
+    const moho::math::Vector3f& v
   )
   {
-    Wm3::Vector3f out{};
+    moho::math::Vector3f out{};
     moho::MultQuadVec(&out, &v, &q);
     return out;
   }
 
-  Wm3::Quaternionf AxisAngle(
-    const Wm3::Vector3f& axis,
+  moho::math::Quaternionf AxisAngle(
+    const moho::math::Vector3f& axis,
     const float angle
   )
   {
     const float s = std::sin(angle * 0.5f);
-    return Wm3::Quaternionf{std::cos(angle * 0.5f), axis.x * s, axis.y * s, axis.z * s};
+    return moho::math::Quaternionf{std::cos(angle * 0.5f), axis.x * s, axis.y * s, axis.z * s};
   }
 
   // Distance from `p` to the infinite line through `line.pos` along the unit `line.dir`.
   float DistanceToLine(
     const moho::GeomLine3& line,
-    const Wm3::Vector3f& p
+    const moho::math::Vector3f& p
   )
   {
-    const Wm3::Vector3f offset = Sub(p, line.pos);
-    const Wm3::Vector3f along = Scale(line.dir, Dot(offset, line.dir));
+    const moho::math::Vector3f offset = Sub(p, line.pos);
+    const moho::math::Vector3f along = Scale(line.dir, Dot(offset, line.dir));
     return Length(Sub(offset, along));
   }
 
   bool Inside(
     const moho::CGeomSolid3& solid,
-    const Wm3::Vector3f& p,
+    const moho::math::Vector3f& p,
     const float slack = 0.0f
   )
   {
-    for (const Wm3::Plane3f& plane : solid.planes_) {
+    for (const moho::math::Plane3f& plane : solid.planes_) {
       if (Dot(plane.Normal, p) - plane.Constant > slack) {
         return false;
       }
@@ -105,8 +105,8 @@ namespace
 
   // A camera at `eye` turned by `orient`, looking down its own -z (the D3D projection's w = -z).
   moho::GeomCamera3 MakeCamera(
-    const Wm3::Vector3f& eye,
-    const Wm3::Quaternionf& orient,
+    const moho::math::Vector3f& eye,
+    const moho::math::Quaternionf& orient,
     const float aspect = 1.0f
   )
   {
@@ -120,8 +120,8 @@ namespace
   }
 
   void ExpectNear3(
-    const Wm3::Vector3f& actual,
-    const Wm3::Vector3f& expected,
+    const moho::math::Vector3f& actual,
+    const moho::math::Vector3f& expected,
     const float tolerance
   )
   {
@@ -161,22 +161,22 @@ TEST(
   ProjectHitsTheFrustumEdgesAndCentre
 )
 {
-  const moho::GeomCamera3 camera = MakeCamera({0.0f, 0.0f, 0.0f}, Wm3::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f});
+  const moho::GeomCamera3 camera = MakeCamera({0.0f, 0.0f, 0.0f}, moho::math::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f});
   const float t = std::tan(kFov * 0.5f);
   const float d = 50.0f;
 
-  const Wm3::Vector2f centre = camera.Project({0.0f, 0.0f, -d});
+  const moho::math::Vector2f centre = camera.Project({0.0f, 0.0f, -d});
   EXPECT_NEAR(centre.x, 400.0f, 1.0e-3f);
   EXPECT_NEAR(centre.y, 400.0f, 1.0e-3f);
 
   // The one-argument form flips y: up in the world is up on the screen (smaller y).
-  const Wm3::Vector2f rightEdge = camera.Project({d * t, 0.0f, -d});
-  const Wm3::Vector2f topEdge = camera.Project({0.0f, d * t, -d});
+  const moho::math::Vector2f rightEdge = camera.Project({d * t, 0.0f, -d});
+  const moho::math::Vector2f topEdge = camera.Project({0.0f, d * t, -d});
   EXPECT_NEAR(rightEdge.x, 800.0f, 1.0e-2f);
   EXPECT_NEAR(topEdge.y, 0.0f, 1.0e-2f);
 
   // The bounds form maps NDC onto any rectangle.
-  const Wm3::Vector2f unit = camera.Project({d * t * 0.5f, -d * t * 0.5f, -d}, 0.0f, 1.0f, 0.0f, 1.0f);
+  const moho::math::Vector2f unit = camera.Project({d * t * 0.5f, -d * t * 0.5f, -d}, 0.0f, 1.0f, 0.0f, 1.0f);
   EXPECT_NEAR(unit.x, 0.75f, 1.0e-5f);
   EXPECT_NEAR(unit.y, 0.25f, 1.0e-5f);
 }
@@ -192,24 +192,24 @@ TEST(
   std::uniform_real_distribution<float> depth(5.0f, 500.0f);
 
   for (int i = 0; i < 100; ++i) {
-    Wm3::Vector3f axis{lane(rng), lane(rng), lane(rng)};
+    moho::math::Vector3f axis{lane(rng), lane(rng), lane(rng)};
     const float axisLength = Length(axis);
     if (axisLength < 0.1f) {
       continue;
     }
     axis = Scale(axis, 1.0f / axisLength);
-    const Wm3::Quaternionf orient = AxisAngle(axis, angle(rng));
-    const Wm3::Vector3f eye{lane(rng) * 300.0f, lane(rng) * 300.0f, lane(rng) * 300.0f};
+    const moho::math::Quaternionf orient = AxisAngle(axis, angle(rng));
+    const moho::math::Vector3f eye{lane(rng) * 300.0f, lane(rng) * 300.0f, lane(rng) * 300.0f};
     const moho::GeomCamera3 camera = MakeCamera(eye, orient);
 
     // A point inside the frustum, built in view space and moved to the world.
     const float d = depth(rng);
     const float t = std::tan(kFov * 0.5f) * 0.9f;
-    const Wm3::Vector3f local{lane(rng) * d * t, lane(rng) * d * t, -d};
-    const Wm3::Vector3f world = Add(eye, Rotated(orient, local));
+    const moho::math::Vector3f local{lane(rng) * d * t, lane(rng) * d * t, -d};
+    const moho::math::Vector3f world = Add(eye, Rotated(orient, local));
     SCOPED_TRACE(testing::Message() << "i=" << i << " depth " << d);
 
-    const Wm3::Vector2f screen = camera.Project(world);
+    const moho::math::Vector2f screen = camera.Project(world);
     EXPECT_GE(screen.x, 0.0f);
     EXPECT_LE(screen.x, 800.0f);
     EXPECT_GE(screen.y, 0.0f);
@@ -225,7 +225,7 @@ TEST(
     EXPECT_LT(DistanceToLine(ray, eye), 2.0e-3f * d);
     EXPECT_GT(Dot(ray.dir, Sub(world, eye)), 0.0f);
     // The ray starts on the near plane.
-    const Wm3::Vector3f forward = Rotated(orient, {0.0f, 0.0f, -1.0f});
+    const moho::math::Vector3f forward = Rotated(orient, {0.0f, 0.0f, -1.0f});
     EXPECT_NEAR(Dot(Sub(ray.pos, eye), forward), kNear, 1.0e-2f);
 
     // Both frustum solids agree with the projection: the point is in, a point behind the eye is out.
@@ -240,14 +240,14 @@ TEST(
   CentreRayIsTheViewDirection
 )
 {
-  const Wm3::Quaternionf orient = AxisAngle({0.0f, 1.0f, 0.0f}, 0.8f);
-  const Wm3::Vector3f eye{100.0f, 40.0f, -20.0f};
+  const moho::math::Quaternionf orient = AxisAngle({0.0f, 1.0f, 0.0f}, 0.8f);
+  const moho::math::Vector3f eye{100.0f, 40.0f, -20.0f};
   const moho::GeomCamera3 camera = MakeCamera(eye, orient);
-  const moho::GeomLine3 centre = camera.Unproject(Wm3::Vector2f{400.0f, 400.0f});
+  const moho::GeomLine3 centre = camera.Unproject(moho::math::Vector2f{400.0f, 400.0f});
   ExpectNear3(centre.dir, Rotated(orient, {0.0f, 0.0f, -1.0f}), 1.0e-4f);
 
   // The inverse view's rows are the camera's axes and position (row-vector convention).
-  const Wm3::Vector3f xAxis = Rotated(orient, {1.0f, 0.0f, 0.0f});
+  const moho::math::Vector3f xAxis = Rotated(orient, {1.0f, 0.0f, 0.0f});
   ExpectNear3({camera.inverseView.r[0].x, camera.inverseView.r[0].y, camera.inverseView.r[0].z}, xAxis, 1.0e-5f);
   ExpectNear3({camera.inverseView.r[3].x, camera.inverseView.r[3].y, camera.inverseView.r[3].z}, eye, 1.0e-4f);
 
@@ -266,9 +266,9 @@ TEST(
   FrustumPlanesBoundTheView
 )
 {
-  const moho::GeomCamera3 camera = MakeCamera({0.0f, 0.0f, 0.0f}, Wm3::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f});
+  const moho::GeomCamera3 camera = MakeCamera({0.0f, 0.0f, 0.0f}, moho::math::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f});
   ASSERT_EQ(camera.solid2.planes_.Size(), 6u);
-  for (const Wm3::Plane3f& plane : camera.solid2.planes_) {
+  for (const moho::math::Plane3f& plane : camera.solid2.planes_) {
     EXPECT_NEAR(Length(plane.Normal), 1.0f, 1.0e-5f);
   }
 
@@ -283,10 +283,10 @@ TEST(
   EXPECT_FALSE(Inside(camera.solid2, {0.0f, -20.0f * t * 1.05f, -20.0f}));
 
   // The solid's box tests use the same planes.
-  EXPECT_TRUE(camera.solid2.Intersects(Wm3::AxisAlignedBox3f({-1.0f, -1.0f, -12.0f}, {1.0f, 1.0f, -10.0f})));
-  EXPECT_FALSE(camera.solid2.Intersects(Wm3::AxisAlignedBox3f({-1.0f, -1.0f, 5.0f}, {1.0f, 1.0f, 8.0f})));
-  EXPECT_TRUE(camera.solid2.Intersects(Wm3::Sphere3f({0.0f, 0.0f, -50.0f}, 2.0f)));
-  EXPECT_FALSE(camera.solid2.Intersects(Wm3::Sphere3f({500.0f, 0.0f, -50.0f}, 2.0f)));
+  EXPECT_TRUE(camera.solid2.Intersects(moho::math::AxisAlignedBox3f({-1.0f, -1.0f, -12.0f}, {1.0f, 1.0f, -10.0f})));
+  EXPECT_FALSE(camera.solid2.Intersects(moho::math::AxisAlignedBox3f({-1.0f, -1.0f, 5.0f}, {1.0f, 1.0f, 8.0f})));
+  EXPECT_TRUE(camera.solid2.Intersects(moho::math::Sphere3f({0.0f, 0.0f, -50.0f}, 2.0f)));
+  EXPECT_FALSE(camera.solid2.Intersects(moho::math::Sphere3f({500.0f, 0.0f, -50.0f}, 2.0f)));
 }
 
 TEST(
@@ -295,7 +295,7 @@ TEST(
 )
 {
   const moho::GeomCamera3 camera = MakeCamera({10.0f, 20.0f, 30.0f}, AxisAngle({1.0f, 0.0f, 0.0f}, -0.4f));
-  gpg::Rect2f rect{};
+  scfa::Rect2f rect{};
   rect.x0 = 200.0f;
   rect.x1 = 500.0f;
   rect.z0 = 100.0f;
@@ -309,12 +309,13 @@ TEST(
   std::uniform_real_distribution<float> lane(-1.0f, 1.0f);
   int inside = 0;
   int outside = 0;
-  const Wm3::Quaternionf orient = AxisAngle({1.0f, 0.0f, 0.0f}, -0.4f);
+  const moho::math::Quaternionf orient = AxisAngle({1.0f, 0.0f, 0.0f}, -0.4f);
   for (int i = 0; i < 400; ++i) {
     const float d = 20.0f + (lane(rng) + 1.0f) * 200.0f;
     const float t = std::tan(kFov * 0.5f);
-    const Wm3::Vector3f world = Add({10.0f, 20.0f, 30.0f}, Rotated(orient, {lane(rng) * d * t, lane(rng) * d * t, -d}));
-    const Wm3::Vector2f s = camera.Project(world);
+    const moho::math::Vector3f world =
+      Add({10.0f, 20.0f, 30.0f}, Rotated(orient, {lane(rng) * d * t, lane(rng) * d * t, -d}));
+    const moho::math::Vector2f s = camera.Project(world);
     const bool margin = std::fabs(s.x - rect.x0) < 2.0f || std::fabs(s.x - rect.x1) < 2.0f ||
       std::fabs(s.y - rect.z0) < 2.0f || std::fabs(s.y - rect.z1) < 2.0f;
     if (margin) {
@@ -334,10 +335,10 @@ TEST(
 )
 {
   moho::GeomCamera3 camera = MakeCamera({0.0f, 50.0f, 0.0f}, AxisAngle({0.0f, 1.0f, 0.0f}, 1.0f));
-  const Wm3::Quaternionf orient = AxisAngle({0.0f, 1.0f, 0.0f}, 1.0f);
+  const moho::math::Quaternionf orient = AxisAngle({0.0f, 1.0f, 0.0f}, 1.0f);
   const float t = std::tan(kFov * 0.5f);
   for (const float d : {5.0f, 50.0f, 400.0f}) {
-    const Wm3::Vector3f p = Add({0.0f, 50.0f, 0.0f}, Rotated(orient, {3.0f, -2.0f, -d}));
+    const moho::math::Vector3f p = Add({0.0f, 50.0f, 0.0f}, Rotated(orient, {3.0f, -2.0f, -d}));
     const moho::Vector4f& row = camera.viewport.r[0];
     const float width = (row.x * p.x) + (row.y * p.y) + (row.z * p.z) + row.w;
     EXPECT_NEAR(width, 2.0f * d * t, 2.0e-3f * d) << "depth " << d;
@@ -347,7 +348,6 @@ TEST(
   EXPECT_FLOAT_EQ(camera.lodScale, 0.5f);
   EXPECT_FLOAT_EQ(camera.viewport.r[1].z, camera.viewport.r[0].z * 0.5f);
   EXPECT_FLOAT_EQ(camera.viewport.r[1].w, camera.viewport.r[0].w * 0.5f);
-  // 0x00470B90 folds the scale into r[2] too, then divides by the viewport width.
   EXPECT_NEAR(camera.viewport.r[2].w, camera.viewport.r[0].w * 0.5f / camera.viewport.r[3].z, 1.0e-6f);
 }
 
@@ -356,7 +356,7 @@ TEST(
   MoveAndSetProjectionKeepTheOtherHalf
 )
 {
-  moho::GeomCamera3 camera = MakeCamera({0.0f, 0.0f, 0.0f}, Wm3::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f});
+  moho::GeomCamera3 camera = MakeCamera({0.0f, 0.0f, 0.0f}, moho::math::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f});
   moho::VTransform moved{};
   moved.pos_ = {5.0f, 6.0f, 7.0f};
   camera.Move(moved);
@@ -368,7 +368,6 @@ TEST(
   EXPECT_FLOAT_EQ(camera.projection.r[0].x, other.r[0].x);
   EXPECT_NEAR(camera.inverseView.r[3].z, 7.0f, 1.0e-6f);
 
-  // 0x00471770 ignores its arguments and always builds a 90-degree, near -10 / far -10000 projection.
   camera.ViewInitPerspective(0.1f, 0.2f, -3.0f, -4.0f);
   const moho::VMatrix4 fixed = moho::VEC_D3DProjectionMatrixFOV(1.5707964f, 1.5707964f, -10.0f, -10000.0f, 1.0f);
   for (int r = 0; r < 4; ++r) {
@@ -391,11 +390,11 @@ TEST(
   moho::GeomCamera3 camera{};
   camera.ViewInitOrtho(600, 800, -1.0f, -100.0f);
   camera.viewport.r[3] = moho::Vector4f{0.0f, 0.0f, 800.0f, 600.0f};
-  // 0x00471610: the view spans the viewport in world units, shifted by half a pixel.
-  const Wm3::Vector2f origin = camera.Project({0.0f, 0.0f, -10.0f});
+  // The view spans the viewport in world units, shifted by half a pixel.
+  const moho::math::Vector2f origin = camera.Project({0.0f, 0.0f, -10.0f});
   EXPECT_NEAR(origin.x, 400.0f - 0.5f, 1.0e-3f);
   EXPECT_NEAR(origin.y, 300.0f - 0.5f, 1.0e-3f);
-  const Wm3::Vector2f moved = camera.Project({100.0f, 50.0f, -60.0f});
+  const moho::math::Vector2f moved = camera.Project({100.0f, 50.0f, -60.0f});
   EXPECT_NEAR(moved.x - origin.x, 100.0f, 1.0e-3f);
   EXPECT_NEAR(moved.y - origin.y, -50.0f, 1.0e-3f);
 }
@@ -406,18 +405,16 @@ TEST(
 )
 {
   moho::GeomCamera3 camera{};
-  const Wm3::Vector3f eye{10.0f, 30.0f, -40.0f};
-  const Wm3::Vector3f target{50.0f, 0.0f, 20.0f};
+  const moho::math::Vector3f eye{10.0f, 30.0f, -40.0f};
+  const moho::math::Vector3f target{50.0f, 0.0f, 20.0f};
   camera.LookAt(eye, target, {0.0f, 1.0f, 0.0f});
-  // The look-at builder 0x004EF6E0 computes `[ecx] - [eax]` (0x004EF6E3..0x004EF6ED) with the eye in ECX: the camera's
-  // Z axis runs from the target back to the eye, so what it looks at lies along -Z.
-  Wm3::Vector3f forward = Sub(eye, target);
+  moho::math::Vector3f forward = Sub(eye, target);
   forward = Scale(forward, 1.0f / Length(forward));
   const moho::VMatrix4& m = camera.inverseView;
   ExpectNear3({m.r[3].x, m.r[3].y, m.r[3].z}, eye, 1.0e-4f);
   ExpectNear3({m.r[2].x, m.r[2].y, m.r[2].z}, forward, 1.0e-4f);
-  const Wm3::Vector3f right{m.r[0].x, m.r[0].y, m.r[0].z};
-  const Wm3::Vector3f up{m.r[1].x, m.r[1].y, m.r[1].z};
+  const moho::math::Vector3f right{m.r[0].x, m.r[0].y, m.r[0].z};
+  const moho::math::Vector3f up{m.r[1].x, m.r[1].y, m.r[1].z};
   EXPECT_NEAR(Dot(right, forward), 0.0f, 1.0e-5f);
   EXPECT_NEAR(Dot(up, forward), 0.0f, 1.0e-5f);
   EXPECT_NEAR(right.y, 0.0f, 1.0e-5f); // no roll
@@ -426,9 +423,9 @@ TEST(
   // Straight down with +y up: the collinear fallback still gives an orthonormal basis.
   moho::VMatrix4 basis{};
   moho::VEC_LookAtMatrix({0.0f, 10.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, &basis, {0.0f, 1.0f, 0.0f});
-  const Wm3::Vector3f r0{basis.r[0].x, basis.r[0].y, basis.r[0].z};
-  const Wm3::Vector3f r1{basis.r[1].x, basis.r[1].y, basis.r[1].z};
-  const Wm3::Vector3f r2{basis.r[2].x, basis.r[2].y, basis.r[2].z};
+  const moho::math::Vector3f r0{basis.r[0].x, basis.r[0].y, basis.r[0].z};
+  const moho::math::Vector3f r1{basis.r[1].x, basis.r[1].y, basis.r[1].z};
+  const moho::math::Vector3f r2{basis.r[2].x, basis.r[2].y, basis.r[2].z};
   EXPECT_NEAR(Length(r0), 1.0f, 1.0e-5f);
   EXPECT_NEAR(Length(r1), 1.0f, 1.0e-5f);
   EXPECT_NEAR(Dot(r0, r2), 0.0f, 1.0e-5f);
@@ -454,7 +451,7 @@ TEST(
   BoxProjectionEnclosesEveryCorner
 )
 {
-  const Wm3::Vector3f corners[8] = {
+  const moho::math::Vector3f corners[8] = {
     {1.0f, 2.0f, 3.0f},
     {-4.0f, 0.0f, 1.0f},
     {0.0f, 9.0f, 0.0f},
@@ -464,22 +461,22 @@ TEST(
     {0.0f, 0.0f, 0.0f},
     {1.0f, 1.0f, 8.0f},
   };
-  Wm3::AxisAlignedBox3f enclosed{};
+  moho::math::AxisAlignedBox3f enclosed{};
   moho::EncloseCornerSet(&enclosed, corners);
   ExpectNear3(enclosed.Min, {-4.0f, -1.0f, -7.0f}, 0.0f);
   ExpectNear3(enclosed.Max, {3.0f, 9.0f, 8.0f}, 0.0f);
 
-  const Wm3::AxisAlignedBox3f box({-1.0f, -2.0f, -30.0f}, {1.0f, 2.0f, -10.0f});
+  const moho::math::AxisAlignedBox3f box({-1.0f, -2.0f, -30.0f}, {1.0f, 2.0f, -10.0f});
   moho::VMatrix4 translate = moho::VMatrix4::Identity();
   translate.r[3] = moho::Vector4f{5.0f, 0.0f, 1.0f, 1.0f};
-  Wm3::AxisAlignedBox3f moved{};
+  moho::math::AxisAlignedBox3f moved{};
   moho::ProjectBoxByMatrix(&translate, &box, &moved);
   ExpectNear3(moved.Min, {4.0f, -2.0f, -29.0f}, 1.0e-6f);
   ExpectNear3(moved.Max, {6.0f, 2.0f, -9.0f}, 1.0e-6f);
 
   // Through a perspective view-projection every corner, divided by its own w, lands inside the box.
-  const moho::GeomCamera3 camera = MakeCamera({0.0f, 0.0f, 0.0f}, Wm3::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f});
-  Wm3::AxisAlignedBox3f projected{};
+  const moho::GeomCamera3 camera = MakeCamera({0.0f, 0.0f, 0.0f}, moho::math::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f});
+  moho::math::AxisAlignedBox3f projected{};
   moho::ProjectBoxByMatrix(&camera.viewProjection, &box, &projected);
   for (int i = 0; i < 8; ++i) {
     const float x = (i & 1) ? box.Max.x : box.Min.x;
@@ -504,11 +501,11 @@ TEST(
   camera.viewport.r[3] = moho::Vector4f{0.0f, 0.0f, 640.7f, 480.2f}; // truncated to whole pixels
   const moho::VMatrix4 m = moho::MakeViewportPixelProjection(camera);
   const auto ndc = [&m](const float x, const float y) {
-    return Wm3::Vector2f{(x * m.r[0].x) + m.r[3].x, (y * m.r[1].y) + m.r[3].y};
+    return moho::math::Vector2f{(x * m.r[0].x) + m.r[3].x, (y * m.r[1].y) + m.r[3].y};
   };
-  // 0x00858EA1: the half-texel shift moves the pixel grid by half a pixel.
-  const Wm3::Vector2f topLeft = ndc(0.5f, 0.5f);
-  const Wm3::Vector2f bottomRight = ndc(640.5f, 480.5f);
+  // The half-texel shift moves the pixel grid by half a pixel.
+  const moho::math::Vector2f topLeft = ndc(0.5f, 0.5f);
+  const moho::math::Vector2f bottomRight = ndc(640.5f, 480.5f);
   EXPECT_NEAR(topLeft.x, -1.0f, 1.0e-5f);
   EXPECT_NEAR(topLeft.y, 1.0f, 1.0e-5f);
   EXPECT_NEAR(bottomRight.x, 1.0f, 1.0e-5f);

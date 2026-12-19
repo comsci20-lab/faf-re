@@ -53,8 +53,6 @@ set_target_properties(scfa_tcp_stream_tests PROPERTIES FOLDER "Tests/Net")
 add_test(NAME net_tcp_stream COMMAND scfa_tcp_stream_tests)
 set_tests_properties(net_tcp_stream PROPERTIES LABELS "Net")
 
-# net_FastRetransmit (issue #237): a lost DATA packet's recovery with the
-# switch off and on, at a fast rate and at the game's rate.
 add_executable(scfa_fast_retransmit_tests EXCLUDE_FROM_ALL net/FastRetransmitTests.cpp)
 target_link_libraries(scfa_fast_retransmit_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_fast_retransmit_tests PROPERTIES FOLDER "Tests/Existing")
@@ -89,8 +87,14 @@ add_executable(scfa_juice_gather EXCLUDE_FROM_ALL netlink/JuiceGatherTest.cpp)
 target_link_libraries(scfa_juice_gather PRIVATE scfa_juice scfa_codegen)
 
 # netlink (issue #229): JSON, signalling and SDP checks, then two links in one
-# process. --bind <address> where inbound UDP to 0.0.0.0 is dropped.
-add_executable(scfa_netlink_tests EXCLUDE_FROM_ALL netlink/NetlinkTests.cpp)
+# process. --bind <address> where inbound UDP to 0.0.0.0 is dropped. Also our
+# relayed-candidate pairing rule (RelayPairingTests.cpp); its probe reads
+# libjuice's internal headers, which only that C file sees.
+add_executable(scfa_netlink_tests EXCLUDE_FROM_ALL netlink/NetlinkTests.cpp netlink/RelayPairingTests.cpp
+  netlink/RelayPairingProbe.c)
+set_source_files_properties(netlink/RelayPairingProbe.c PROPERTIES
+  INCLUDE_DIRECTORIES "${SCFA_DEPENDENCIES_DIR}/libjuice/src;${SCFA_DEPENDENCIES_DIR}/libjuice/include/juice"
+  COMPILE_DEFINITIONS "WIN32_LEAN_AND_MEAN;NOMINMAX;_CRT_SECURE_NO_WARNINGS")
 target_link_libraries(scfa_netlink_tests PRIVATE scfa_netlink scfa_codegen gtest)
 set_target_properties(scfa_netlink_tests PROPERTIES FOLDER "Tests/Existing")
 add_test(NAME netlink COMMAND scfa_netlink_tests)
@@ -127,7 +131,7 @@ set_target_properties(scfa_postprocess_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME post_process_shaders COMMAND scfa_postprocess_tests)
 set_tests_properties(post_process_shaders PROPERTIES LABELS "Render")
 
-# Render scale (src/gpg/gal/backends/common/RenderScale.h): the arithmetic, and the upscale / sharpen shaders run on a software
+# Render scale (src/scfa/gal/backends/common/RenderScale.h): the arithmetic, and the upscale / sharpen shaders run on a software
 # Direct3D 11 device (WARP).
 #
 #   cmake --build --preset clang-x64-release --target scfa_renderscale_tests
@@ -142,7 +146,8 @@ set_target_properties(scfa_renderscale_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME render_scale COMMAND scfa_renderscale_tests)
 set_tests_properties(render_scale PROPERTIES LABELS "Render")
 
-# Engine addition (issue #566): which graphics card a renderer draws on (src/gpg/gal/backends/common/AdapterPick.h).
+# Added in our engine implementation (issue #566): which graphics card a renderer draws on
+# (src/scfa/gal/backends/common/AdapterPick.h).
 add_executable(scfa_adapter_pick_tests EXCLUDE_FROM_ALL gal/AdapterPickTests.cpp)
 target_include_directories(scfa_adapter_pick_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_adapter_pick_tests PRIVATE gtest_main)
@@ -150,16 +155,17 @@ set_target_properties(scfa_adapter_pick_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME adapter_pick COMMAND scfa_adapter_pick_tests)
 set_tests_properties(adapter_pick PROPERTIES LABELS "Render")
 
-# Engine addition: the stable shadow box (ren_ShadowStable), pure maths with no device.
-add_executable(scfa_shadow_fit_tests EXCLUDE_FROM_ALL render/ShadowStableFitTests.cpp)
+# Added in our engine implementation: the stable shadow box (ren_ShadowStable) and the ground outside the view
+# that shades it (ren_ShadowGround), pure maths with no device.
+add_executable(scfa_shadow_fit_tests EXCLUDE_FROM_ALL render/ShadowStableFitTests.cpp render/ShadowCasterRegionTests.cpp)
 target_include_directories(scfa_shadow_fit_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_shadow_fit_tests PRIVATE gtest_main)
 set_target_properties(scfa_shadow_fit_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME shadow_stable_fit COMMAND scfa_shadow_fit_tests)
 set_tests_properties(shadow_stable_fit PROPERTIES LABELS "Render")
 
-# Engine addition (issue #553): the Visual preset's decisions (src/moho/render/VisualPreset.cpp): weak graphics cards,
-# the preset table and the preset a profile matches. No device, no Lua.
+# Added in our engine implementation (issue #553): the Visual preset's decisions (src/moho/render/VisualPreset.cpp):
+# weak graphics cards, the preset table and the preset a profile matches. No device, no Lua.
 add_executable(scfa_visual_preset_tests EXCLUDE_FROM_ALL render/VisualPresetTests.cpp
   ${CMAKE_SOURCE_DIR}/src/moho/render/VisualPreset.cpp)
 target_include_directories(scfa_visual_preset_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -167,15 +173,25 @@ target_link_libraries(scfa_visual_preset_tests PRIVATE gtest_main)
 set_target_properties(scfa_visual_preset_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME visual_preset COMMAND scfa_visual_preset_tests)
 set_tests_properties(visual_preset PROPERTIES LABELS "Render")
-# The same against the registry the engine builds (every table entry a registered feature with those states).
+# The class of a device and what its new profiles start on (src/moho/render/DeviceClass.cpp, issue #666). No device, no
+# Lua.
+add_executable(scfa_device_class_tests EXCLUDE_FROM_ALL render/DeviceClassTests.cpp
+  ${CMAKE_SOURCE_DIR}/src/moho/render/DeviceClass.cpp ${CMAKE_SOURCE_DIR}/src/moho/render/VisualPreset.cpp)
+target_include_directories(scfa_device_class_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_device_class_tests PRIVATE gtest_main)
+set_target_properties(scfa_device_class_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME device_class COMMAND scfa_device_class_tests)
+set_tests_properties(device_class PROPERTIES LABELS "Render")
+# Both against the registry the engine builds (every table entry a registered feature with those states).
 add_executable(scfa_visual_preset_registry_tests EXCLUDE_FROM_ALL render/VisualPresetRegistryTests.cpp)
 target_link_libraries(scfa_visual_preset_registry_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_visual_preset_registry_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME visual_preset_registry COMMAND scfa_visual_preset_registry_tests)
 set_tests_properties(visual_preset_registry PROPERTIES LABELS "Render")
 
-# Engine addition: EffectScan.h against the std::regex patterns it replaced, on generated text.
-# The SFD movie header parser on synthetic headers (moved from tools/sfd-inspect); no engine needed.
+# Added in our engine implementation: EffectScan.h against the std::regex patterns it replaced, on
+# generated text. The SFD movie header parser on synthetic headers (moved from tools/sfd-inspect); no
+# engine needed.
 add_executable(scfa_sfd_parser_tests EXCLUDE_FROM_ALL movie/SfdHeaderParserTests.cpp
   ${CMAKE_SOURCE_DIR}/src/moho/movie/sfd/SfdHeaderParser.cpp)
 target_include_directories(scfa_sfd_parser_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -191,8 +207,8 @@ set_target_properties(scfa_effect_scan_tests PROPERTIES FOLDER "Tests/Existing")
 add_test(NAME effect_scan COMMAND scfa_effect_scan_tests)
 set_tests_properties(effect_scan PROPERTIES LABELS "Existing")
 
-# Engine addition (dedicated-server plan WP9.1): the server's encoder of the sim's effect operations, its per-view
-# effects lane and the lane's reader; plan WP9.3: the client's applier of the lane.
+# Added in our engine implementation (dedicated-server plan WP9.1): the server's encoder of the sim's effect
+# operations, its per-view effects lane and the lane's reader; plan WP9.3: the client's applier of the lane.
 add_executable(scfa_effect_op_encoder_tests EXCLUDE_FROM_ALL server/EffectOpEncoderTests.cpp server/EffectOpRouterTests.cpp
   server/EffectLaneApplierTests.cpp
   ${CMAKE_SOURCE_DIR}/src/server/EffectOpEncoder.cpp ${CMAKE_SOURCE_DIR}/src/server/EffectOpRouter.cpp
@@ -203,8 +219,9 @@ set_target_properties(scfa_effect_op_encoder_tests PROPERTIES FOLDER "Tests/Head
 add_test(NAME effect_op_encoder COMMAND scfa_effect_op_encoder_tests)
 set_tests_properties(effect_op_encoder PROPERTIES LABELS "Headless")
 
-# Engine addition (dedicated-server plan WP10.9, WPR.14): the server-mode client's interpolation buffer, its beat
-# synthesis and the display model they run under, on scripted view arrivals; no engine needed.
+# Added in our engine implementation (dedicated-server plan WP10.9, WPR.14): the server-mode client's
+# interpolation buffer, its beat synthesis and the display model they run under, on scripted view arrivals; no
+# engine needed.
 add_executable(scfa_interp_buffer_tests EXCLUDE_FROM_ALL remote/InterpBufferTests.cpp
   ${CMAKE_SOURCE_DIR}/src/remote/client/InterpBuffer.cpp ${CMAKE_SOURCE_DIR}/src/remote/client/BeatSynthesis.cpp
   ${CMAKE_SOURCE_DIR}/src/remote/client/DisplayModel.cpp ${CMAKE_SOURCE_DIR}/src/remote/client/BeatClock.cpp)
@@ -214,8 +231,8 @@ set_target_properties(scfa_interp_buffer_tests PROPERTIES FOLDER "Tests/Headless
 add_test(NAME interp_buffer COMMAND scfa_interp_buffer_tests)
 set_tests_properties(interp_buffer PROPERTIES LABELS "Headless")
 
-# Engine addition (docs/CLIENT_SERVER.md "Own units on the client"): the server-mode client's prediction of its own
-# units against a scripted server; no engine needed.
+# Added in our engine implementation (docs/CLIENT_SERVER.md "Own units on the client"): the server-mode client's
+# prediction of its own units against a scripted server; no engine needed.
 add_executable(scfa_own_unit_predictor_tests EXCLUDE_FROM_ALL remote/OwnUnitPredictorTests.cpp remote/WalkPhaseTests.cpp
   ${CMAKE_SOURCE_DIR}/src/remote/client/OwnUnitPredictor.cpp ${CMAKE_SOURCE_DIR}/src/remote/client/BeatSynthesis.cpp)
 target_include_directories(scfa_own_unit_predictor_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -224,7 +241,28 @@ set_target_properties(scfa_own_unit_predictor_tests PROPERTIES FOLDER "Tests/Hea
 add_test(NAME own_unit_predictor COMMAND scfa_own_unit_predictor_tests)
 set_tests_properties(own_unit_predictor PROPERTIES LABELS "Headless")
 
-# Engine addition: where UserDecal:SetOrientation puts a decal's corner so it stays centred.
+# Added in our engine implementation (issue #480, docs/TOUCH_CONTROLS.md): the touch controls' gestures
+# (src/platform/touch) and the rules of the touch scheme Griff (src/moho/ui/Griff*.h), on scripted fingers; no engine,
+# SDL or system needed. scfa_codegen holds the floating point to the engine's rules: the gestures' numbers are compared
+# exactly.
+add_executable(scfa_touch_tests EXCLUDE_FROM_ALL
+  touch/TouchInputTests.cpp touch/TouchStrokeTests.cpp touch/TouchRailTests.cpp touch/TouchDraftTests.cpp
+  touch/TouchUndoTests.cpp touch/TouchGriffHandleTests.cpp touch/TouchCoversTests.cpp touch/TouchPageInputTests.cpp
+  touch/TapTargetTests.cpp touch/ListDragTests.cpp touch/GriffDraftTests.cpp touch/GriffUndoTests.cpp
+  touch/GriffGroupsTests.cpp touch/GriffPlaceTests.cpp touch/GriffTapTests.cpp touch/GriffCameraTests.cpp
+  touch/GriffSkirtsTests.cpp touch/GriffCameraClearTests.cpp touch/HostQueueTests.cpp touch/ScreenSizeTests.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/touch/TouchInput.cpp ${CMAKE_SOURCE_DIR}/src/platform/touch/Stroke.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/touch/Rail.cpp ${CMAKE_SOURCE_DIR}/src/platform/touch/Draft.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/touch/PageInput.cpp)
+target_include_directories(scfa_touch_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(scfa_touch_tests PRIVATE cxx_std_20)
+target_link_libraries(scfa_touch_tests PRIVATE scfa_codegen gtest_main)
+set_target_properties(scfa_touch_tests PROPERTIES FOLDER "Tests/Touch")
+add_test(NAME touch_controls COMMAND scfa_touch_tests)
+set_tests_properties(touch_controls PROPERTIES LABELS "Touch")
+
+# Added in our engine implementation: where UserDecal:SetOrientation puts a decal's corner so
+# it stays centred.
 add_executable(scfa_scripted_decal_tests EXCLUDE_FROM_ALL scripted_decal/PlacementTests.cpp)
 target_include_directories(scfa_scripted_decal_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_scripted_decal_tests PRIVATE gtest_main)
@@ -232,10 +270,10 @@ set_target_properties(scfa_scripted_decal_tests PROPERTIES FOLDER "Tests/Render"
 add_test(NAME scripted_decal_placement COMMAND scfa_scripted_decal_tests)
 set_tests_properties(scripted_decal_placement PROPERTIES LABELS "Render")
 
-# Engine addition: ImageCodec's DDS writer against the d3dx11_43.dll the process loads, so the
-# same exe checks Microsoft's on Windows and Wine's under Wine; and BC1 to BC3 on the CPU, as the
-# Vulkan backend decodes them for a device without BC textures, against DirectXTex and WARP, and
-# the formats it holds them in (VulkanCore.h, hence the Vulkan headers).
+# Added in our engine implementation: ImageCodec's DDS writer against the d3dx11_43.dll the
+# process loads, so the same exe checks Microsoft's on Windows and Wine's under Wine; and BC1 to
+# BC3 on the CPU, as the Vulkan backend decodes them for a device without BC textures, against
+# DirectXTex and WARP, and the formats it holds them in (VulkanCore.h, hence the Vulkan headers).
 add_executable(scfa_image_codec_tests EXCLUDE_FROM_ALL image_codec/ImageCodecTests.cpp
   image_codec/BlockCompressionTests.cpp image_codec/BlockCompressionCodecTests.cpp
   image_codec/BlockCompressionWarpTests.cpp)
@@ -253,12 +291,12 @@ set_target_properties(scfa_texture_quality_tests PROPERTIES FOLDER "Tests/Existi
 add_test(NAME texture_quality COMMAND scfa_texture_quality_tests)
 set_tests_properties(texture_quality PROPERTIES LABELS "Existing")
 
-# Engine addition (dedicated-server plan WPL.23): golden sim-math tests
-# (tests/sim_math). Built with every build, and run right after it: a change
-# that moves one result of the simulation's parity-sensitive arithmetic fails
-# the build. `scfa_sim_math_tests --generate <file>` rewrites the golden file
-# (only on Windows x64, see the source).
-add_executable(scfa_sim_math_tests sim_math/SimMathTests.cpp sim_math/SimKernelTests.cpp)
+# Added in our engine implementation (dedicated-server plan WPL.23): golden
+# sim-math tests (tests/sim_math). Built with every build, and run right after
+# it: a change that moves one result of the simulation's parity-sensitive
+# arithmetic fails the build. `scfa_sim_math_tests --generate <file>` rewrites
+# the golden file (only on Windows x64, see the source).
+add_executable(scfa_sim_math_tests sim_math/SimMathTests.cpp sim_math/SimKernelTests.cpp sim_math/CrtMathPathTests.cpp)
 target_link_libraries(scfa_sim_math_tests PRIVATE scfa_engine gtest)
 set_target_properties(scfa_sim_math_tests PROPERTIES FOLDER "Tests/Existing")
 set(_scfa_sim_math_golden "${CMAKE_CURRENT_SOURCE_DIR}/sim_math/golden.txt")
@@ -286,8 +324,25 @@ if(EXISTS "${_scfa_sim_math_golden}")
   set_tests_properties(sim_math PROPERTIES LABELS "Existing")
 endif()
 
-# Engine addition (replay timeline): reading a replay's length leaves the stream as it was
-# (tests/replay).
+# Golden tests of the engine's geometry types (tests/math_types): every vector,
+# quaternion, which the engine used until December 2026. Built with every build
+# and run right after it, like sim_math. `scfa_math_types_tests --generate <file>`
+# rewrites the golden file (Windows x64 only).
+add_executable(scfa_math_types_tests math_types/MathTypesTests.cpp)
+target_link_libraries(scfa_math_types_tests PRIVATE scfa_engine gtest)
+set_target_properties(scfa_math_types_tests PROPERTIES FOLDER "Tests/Existing")
+set(_scfa_math_types_golden "${CMAKE_CURRENT_SOURCE_DIR}/math_types/golden.txt")
+if(EXISTS "${_scfa_math_types_golden}")
+  add_custom_command(TARGET scfa_math_types_tests POST_BUILD
+    COMMAND "$<TARGET_FILE:scfa_math_types_tests>" "${_scfa_math_types_golden}"
+    COMMENT "Checking the geometry types against tests/math_types/golden.txt"
+    VERBATIM)
+  add_test(NAME math_types COMMAND "$<TARGET_FILE:scfa_math_types_tests>" "${_scfa_math_types_golden}")
+  set_tests_properties(math_types PROPERTIES LABELS "Existing")
+endif()
+
+# Added in our engine implementation (replay timeline): reading a replay's length leaves
+# the stream as it was (tests/replay).
 add_executable(scfa_replay_scan_tests EXCLUDE_FROM_ALL replay/ReplayScanTests.cpp)
 target_link_libraries(scfa_replay_scan_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_replay_scan_tests PROPERTIES FOLDER "Tests/Existing")
@@ -332,15 +387,15 @@ if(SCFA_SERVER_MODE)
   set_tests_properties(server_seat PROPERTIES LABELS "Server")
 endif()
 
-# CZipFile reads entries whose data starts at or past 2 GiB, as the binary does (tests/zip, PR #291).
+# CZipFile reads entries whose data starts at or past 2 GiB.
 add_executable(scfa_zip_offset_tests EXCLUDE_FROM_ALL zip/ZipOffsetTests.cpp)
 target_link_libraries(scfa_zip_offset_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_zip_offset_tests PROPERTIES FOLDER "Tests/Existing")
 add_test(NAME zip_offset COMMAND scfa_zip_offset_tests)
 set_tests_properties(zip_offset PROPERTIES LABELS "Existing")
 
-# Engine addition: scfa-lua.nx2, FAF UI Lua that scfa-re ships, is used only for the FAF files it
-# was made from (moho/misc/ScfaLuaOverrides.h).
+# Added in our engine implementation: scfa-lua.nx2, FAF UI Lua that scfa-re ships, is used only
+# for the FAF files it was made from (moho/misc/ScfaLuaOverrides.h).
 add_executable(scfa_fa_lua_tests EXCLUDE_FROM_ALL zip/ScfaLuaOverridesTests.cpp)
 target_link_libraries(scfa_fa_lua_tests PRIVATE scfa_engine gtest_main)
 # The archive the build ships, which the engine's zip reader must be able to read whole.
@@ -352,38 +407,38 @@ set_target_properties(scfa_fa_lua_tests PROPERTIES FOLDER "Tests/Zip")
 add_test(NAME fa_lua_overrides COMMAND scfa_fa_lua_tests)
 set_tests_properties(fa_lua_overrides PROPERTIES LABELS "Zip")
 
-# Engine addition (#247): the user preferences from several threads at once
-# (tests/prefs); fails without USER_PreferencesLock.
+# Added in our engine implementation (#247): the user preferences from several
+# threads at once (tests/prefs); fails without USER_PreferencesLock.
 add_executable(scfa_prefs_thread_tests EXCLUDE_FROM_ALL prefs/PrefsThreadTests.cpp)
 target_link_libraries(scfa_prefs_thread_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_prefs_thread_tests PROPERTIES FOLDER "Tests/Existing")
 add_test(NAME prefs_threads COMMAND scfa_prefs_thread_tests)
 set_tests_properties(prefs_threads PROPERTIES LABELS "Existing")
 
-# Engine addition (#396): RScmResource::GetSkeleton from several threads at once
-# (tests/resource); every thread must get the one skeleton built for the resource.
+# Added in our engine implementation (#396): RScmResource::GetSkeleton from several
+# threads at once (tests/resource); every thread must get the one skeleton built
+# for the resource.
 add_executable(scfa_skeleton_build_thread_tests EXCLUDE_FROM_ALL resource/SkeletonBuildThreadTests.cpp)
 target_link_libraries(scfa_skeleton_build_thread_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_skeleton_build_thread_tests PROPERTIES FOLDER "Tests/Existing")
 add_test(NAME skeleton_build_threads COMMAND scfa_skeleton_build_thread_tests)
 set_tests_properties(skeleton_build_threads PROPERTIES LABELS "Existing")
 
-# Engine addition (dedicated-server plan WPL.4, WPR.11): what the static
-# initialisers of scfa_main's objects registered (tests/registry).
+# Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): what
+# the static initialisers of scfa_main's objects registered (tests/registry).
 add_executable(scfa_registration_dump EXCLUDE_FROM_ALL registry/RegistrationDump.cpp)
 target_link_libraries(scfa_registration_dump PRIVATE scfa_engine)
 
-# Engine addition (dedicated-server plan WPL.4, WPR.11): every map in a list
-# loaded with the client's and the headless terrain resource, compared
-# (tests/terrain). Needs the game data: run it from a folder staged like the
-# game's bin folder with --maps <list> /init <init.lua>; without them its test is skipped.
+# Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): every map in a
+# list loaded with the client's and the headless terrain resource, compared
+# (tests/terrain). Needs the game data: run it from a folder staged like the game's bin
+# folder with --maps <list> /init <init.lua>; without them its test is skipped.
 add_executable(scfa_terrain_check EXCLUDE_FROM_ALL terrain/TerrainCheck.cpp)
 target_link_libraries(scfa_terrain_check PRIVATE scfa_engine gtest)
 set_target_properties(scfa_terrain_check PROPERTIES FOLDER "Tests/Terrain")
 
-# Engine addition (dedicated-server plan WPR.21): the difffuzz targets on the
-# engine's objects, checked against retail's outputs (tests/math_dump/golden.txt)
-# after every build (tools/difffuzz/dump.cmake).
+# Added in our engine implementation (dedicated-server plan WPR.21): the
+# difffuzz targets on the engine's objects.
 set(SCFA_MATH_DUMP_ENGINE scfa_engine)
 include("${CMAKE_SOURCE_DIR}/tools/difffuzz/dump.cmake")
 add_subdirectory(remote)
@@ -407,28 +462,47 @@ set_target_properties(scfa_recon_scroll_packet_tests PROPERTIES FOLDER "Tests/Ex
 add_test(NAME recon_scroll_packet COMMAND scfa_recon_scroll_packet_tests)
 set_tests_properties(recon_scroll_packet PROPERTIES TIMEOUT 120 LABELS "Existing")
 
-# Engine addition: the default animation skeleton saved through a pose's shared_ptr (issue #578).
+# The /NUMA node search with the processor counts the POSIX shim reports on large hosts (issue #639).
+add_executable(scfa_numa_node_search_tests EXCLUDE_FROM_ALL sim/NumaNodeSearchTests.cpp)
+target_include_directories(scfa_numa_node_search_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_numa_node_search_tests PRIVATE gtest_main)
+set_target_properties(scfa_numa_node_search_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME numa_node_search COMMAND scfa_numa_node_search_tests)
+set_tests_properties(numa_node_search PROPERTIES TIMEOUT 60 LABELS "Sim")
+
+# Added in our engine implementation: the default animation skeleton saved through a pose's
+# shared_ptr (issue #578).
 add_executable(scfa_default_skeleton_archive_tests EXCLUDE_FROM_ALL sim/DefaultSkeletonArchiveTests.cpp)
 target_link_libraries(scfa_default_skeleton_archive_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_default_skeleton_archive_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME default_skeleton_archive COMMAND scfa_default_skeleton_archive_tests)
 set_tests_properties(default_skeleton_archive PROPERTIES LABELS "Sim")
 
-# Engine addition: client-side transport cargo drop pre-orders.
+# Added in our engine implementation: client-side transport cargo drop
+# pre-orders.
 add_executable(scfa_transport_preorder_tests EXCLUDE_FROM_ALL sim/TransportPreOrdersTests.cpp)
 target_link_libraries(scfa_transport_preorder_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_transport_preorder_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME transport_preorders COMMAND scfa_transport_preorder_tests)
 set_tests_properties(transport_preorders PROPERTIES LABELS "Sim")
 
-# Engine addition: the sim job stream's FinishAll with the pool's one worker held by an older job.
+# Added in our engine implementation: the sim job stream's FinishAll with the pool's one worker
+# held by an older job.
 add_executable(scfa_jobstream_tests EXCLUDE_FROM_ALL sim/JobStreamTests.cpp)
 target_link_libraries(scfa_jobstream_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_jobstream_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME jobstream COMMAND scfa_jobstream_tests)
 set_tests_properties(jobstream PROPERTIES LABELS "Sim")
 
-# Engine addition: queue reorder plans (doing a queued order first, dropping an order on another).
+# Added in our engine implementation: the Lua collections' own worker pool (lua_GcWorkers).
+add_executable(scfa_collector_pool_tests EXCLUDE_FROM_ALL sim/CollectorPoolTests.cpp)
+target_link_libraries(scfa_collector_pool_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_collector_pool_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME collector_pool COMMAND scfa_collector_pool_tests)
+set_tests_properties(collector_pool PROPERTIES TIMEOUT 60 LABELS "Sim")
+
+# Added in our engine implementation: queue reorder plans (doing a queued order first, dropping an
+# order on another).
 add_executable(scfa_queue_reorder_tests EXCLUDE_FROM_ALL sim/QueueReorderPlanTests.cpp ${CMAKE_SOURCE_DIR}/src/moho/ui/QueueReorderPlan.cpp)
 target_include_directories(scfa_queue_reorder_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_queue_reorder_tests PRIVATE gtest_main)
@@ -436,7 +510,17 @@ set_target_properties(scfa_queue_reorder_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME queue_reorder COMMAND scfa_queue_reorder_tests)
 set_tests_properties(queue_reorder PROPERTIES LABELS "Sim")
 
-# Engine addition: water bodies filled over a height field (.plans/water-levels/PLAN.md).
+# Added in our engine implementation: an attack-move of factories alone is their rally point, any other script order
+# goes to every unit.
+add_executable(scfa_script_order_route_tests EXCLUDE_FROM_ALL sim/ScriptOrderRouteTests.cpp)
+target_include_directories(scfa_script_order_route_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_script_order_route_tests PRIVATE gtest_main)
+set_target_properties(scfa_script_order_route_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME script_order_route COMMAND scfa_script_order_route_tests)
+set_tests_properties(script_order_route PROPERTIES LABELS "Sim")
+
+# Added in our engine implementation: water bodies filled over a height field
+# (.plans/water-levels/PLAN.md).
 add_executable(scfa_water_bodies_tests EXCLUDE_FROM_ALL sim/WaterBodiesTests.cpp ${CMAKE_SOURCE_DIR}/src/moho/sim/WaterBodies.cpp ${CMAKE_SOURCE_DIR}/src/moho/sim/WaterRivers.cpp)
 target_include_directories(scfa_water_bodies_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_water_bodies_tests PRIVATE gtest_main)
@@ -444,7 +528,8 @@ set_target_properties(scfa_water_bodies_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME water_bodies COMMAND scfa_water_bodies_tests)
 set_tests_properties(water_bodies PROPERTIES LABELS "Sim")
 
-# Engine addition: the derivation of a river's level field, flow and falls (docs/projects/RIVERS.md).
+# Added in our engine implementation: the derivation of a river's level field, flow and falls
+# (docs/projects/RIVERS.md).
 add_executable(scfa_water_rivers_tests EXCLUDE_FROM_ALL sim/WaterRiversTests.cpp ${CMAKE_SOURCE_DIR}/src/moho/sim/WaterBodies.cpp ${CMAKE_SOURCE_DIR}/src/moho/sim/WaterRivers.cpp)
 target_include_directories(scfa_water_rivers_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_water_rivers_tests PRIVATE gtest_main)
@@ -452,12 +537,41 @@ set_target_properties(scfa_water_rivers_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME water_rivers COMMAND scfa_water_rivers_tests)
 set_tests_properties(water_rivers PROPERTIES LABELS "Sim")
 
-# Engine addition: the map's water queries with water bodies.
+# Added in our engine implementation: the map's water queries with water bodies.
 add_executable(scfa_water_bodies_map_tests EXCLUDE_FROM_ALL sim/WaterBodiesMapTests.cpp)
 target_link_libraries(scfa_water_bodies_map_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_water_bodies_map_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME water_bodies_map COMMAND scfa_water_bodies_map_tests)
 set_tests_properties(water_bodies_map PROPERTIES TIMEOUT 120 LABELS "Sim")
+
+# Added in our engine implementation: path cluster builds whose boundary contacts outgrow the node list's inline
+# storage.
+add_executable(scfa_cluster_build_tests EXCLUDE_FROM_ALL sim/ClusterBuildTests.cpp)
+target_link_libraries(scfa_cluster_build_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_cluster_build_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME cluster_build COMMAND scfa_cluster_build_tests)
+set_tests_properties(cluster_build PROPERTIES TIMEOUT 30 LABELS "Sim")
+
+# Added in our engine implementation: intel grid writes held on worker threads and made later, grouped by grid.
+add_executable(scfa_intel_grid_deferred_tests EXCLUDE_FROM_ALL sim/IntelGridDeferredTests.cpp)
+target_link_libraries(scfa_intel_grid_deferred_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_intel_grid_deferred_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME intel_grid_deferred COMMAND scfa_intel_grid_deferred_tests)
+set_tests_properties(intel_grid_deferred PROPERTIES TIMEOUT 60 LABELS "Sim")
+
+# Same-walk retries for attached entities.
+add_executable(scfa_task_stage_tests EXCLUDE_FROM_ALL sim/TaskStageTests.cpp)
+target_link_libraries(scfa_task_stage_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_task_stage_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME task_stage COMMAND scfa_task_stage_tests)
+set_tests_properties(task_stage PROPERTIES TIMEOUT 30 LABELS "Sim")
+
+# A scenario whose map didn't load is loaded again on the next request.
+add_executable(scfa_wld_session_loader_tests EXCLUDE_FROM_ALL sim/WldSessionLoaderTests.cpp)
+target_link_libraries(scfa_wld_session_loader_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_wld_session_loader_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME wld_session_loader COMMAND scfa_wld_session_loader_tests)
+set_tests_properties(wld_session_loader PROPERTIES TIMEOUT 30 LABELS "Sim")
 
 # Lua coroutine tests (coroutine.create / resume / yield / status / wrap).
 add_executable(scfa_coroutine_tests EXCLUDE_FROM_ALL lua/CoroutineTests.cpp)
@@ -466,7 +580,8 @@ set_target_properties(scfa_coroutine_tests PROPERTIES FOLDER "Tests/Existing")
 add_test(NAME lua_coroutine COMMAND scfa_coroutine_tests)
 set_tests_properties(lua_coroutine PROPERTIES LABELS "Existing")
 
-# Engine addition: the MSDF font cook (issue #306), with FreeType and msdfgen linked statically.
+# Added in our engine implementation: the MSDF font cook (issue #306), with FreeType and msdfgen
+# linked statically.
 add_executable(scfa_msdf_cook_tests EXCLUDE_FROM_ALL font/MsdfFontCookTests.cpp ${CMAKE_SOURCE_DIR}/src/moho/render/font/MsdfFontCook.cpp)
 target_include_directories(scfa_msdf_cook_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_msdf_cook_tests PRIVATE scfa_freetype scfa_msdfgen scfa_zstd gtest)
@@ -474,8 +589,9 @@ set_target_properties(scfa_msdf_cook_tests PROPERTIES FOLDER "Tests/Existing")
 add_test(NAME msdf_font_cook COMMAND scfa_msdf_cook_tests)
 set_tests_properties(msdf_font_cook PROPERTIES LABELS "Existing")
 
-# Engine addition: fuzzes what a mod's font goes through (issue #305). SCFA_FONTFUZZ_SANITIZE adds
-# AddressSanitizer to it and to the two font libraries, so build it in a folder of its own.
+# Added in our engine implementation: fuzzes what a mod's font goes through (issue #305).
+# SCFA_FONTFUZZ_SANITIZE adds AddressSanitizer to it and to the two font libraries, so build it in
+# a folder of its own.
 option(SCFA_FONTFUZZ_SANITIZE "Build scfa_fontfuzz and the font libraries with AddressSanitizer" OFF)
 add_executable(scfa_fontfuzz EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tools/fontfuzz/FontFuzz.cpp
   ${CMAKE_SOURCE_DIR}/src/moho/render/font/MsdfFontCheck.cpp
@@ -489,7 +605,8 @@ if(SCFA_FONTFUZZ_SANITIZE)
   target_link_options(scfa_fontfuzz PRIVATE -fsanitize=address)
 endif()
 
-# Engine addition: the checks and limits on a mod's font (issue #305). Without a folder it reads Windows' Arial.
+# Added in our engine implementation: the checks and limits on a mod's font (issue #305). Without a folder it
+# reads Windows' Arial.
 if(WIN32)
   add_executable(scfa_msdf_safety_tests EXCLUDE_FROM_ALL font/MsdfFontSafetyTests.cpp
     ${CMAKE_SOURCE_DIR}/src/moho/render/font/MsdfFontCheck.cpp
@@ -513,6 +630,7 @@ set(_scfa_existing_test_targets
   scfa_image_codec_tests
   scfa_texture_quality_tests
   scfa_sim_math_tests
+  scfa_math_types_tests
   scfa_replay_scan_tests
   scfa_prefs_thread_tests
   scfa_zip_offset_tests
@@ -582,6 +700,18 @@ set_target_properties(scfa_water_bank_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME water_banks COMMAND scfa_water_bank_tests)
 set_tests_properties(water_banks PROPERTIES LABELS "Render")
 
+# The wave simulation's patch of the detailed water (PatchWaterDetail, WaterSimulation.cpp) on the shipped water_hd.fx:
+# the relief's share of the bend (issue #658) and the ocean patch after it. The engine's objects; the Linux client's in
+# cmake/ScfaPosixClient.cmake, so CI's Linux job runs it.
+#
+#   cmake --build --preset clang-x64-release --target scfa_water_detail_patch_tests
+add_executable(scfa_water_detail_patch_tests EXCLUDE_FROM_ALL water/WaterDetailPatchTests.cpp)
+target_compile_definitions(scfa_water_detail_patch_tests PRIVATE SCFA_WATER_HD_FX="${CMAKE_SOURCE_DIR}/data/scfa/effects/water_hd.fx")
+target_link_libraries(scfa_water_detail_patch_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_water_detail_patch_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME water_detail_patch COMMAND scfa_water_detail_patch_tests)
+set_tests_properties(water_detail_patch PROPERTIES LABELS "Render")
+
 # Dynamic light pool (src/moho/render/lights): pure C++, compiled on its own, no engine objects.
 #
 #   cmake --build --preset clang-x64-release --target scfa_light_tests
@@ -608,7 +738,7 @@ target_compile_features(scfa_shadow_tests PRIVATE cxx_std_20)
 
 add_test(NAME shadow_filter_patch COMMAND scfa_shadow_tests)
 
-# Ambient occlusion (src/gpg/gal/backends/common/AmbientOcclusion.h): the arithmetic, and the shaders run on a software Direct3D 11 device (WARP).
+# Ambient occlusion (src/scfa/gal/backends/common/AmbientOcclusion.h): the arithmetic, and the shaders run on a software Direct3D 11 device (WARP).
 #
 #   cmake --build --preset clang-x64-release --target scfa_ao_tests
 add_executable(scfa_ao_tests EXCLUDE_FROM_ALL ao/AmbientOcclusionTests.cpp)
@@ -652,8 +782,9 @@ target_compile_features(scfa_water_domain_tests PRIVATE cxx_std_20)
 target_link_libraries(scfa_water_domain_tests PRIVATE gtest_main)
 
 add_test(NAME water_domains COMMAND scfa_water_domain_tests)
-# Engine addition: the waterfalls and rapids of a river (src/moho/terrain/water/WaterfallPlan, docs/projects/RIVERS.md): the emitters a river gives,
-# the curtain strips, rates, budget, frustum test, game clock. Pure C++, no engine objects.
+# Added in our engine implementation: the waterfalls and rapids of a river (src/moho/terrain/water/WaterfallPlan,
+# docs/projects/RIVERS.md): the emitters a river gives, the curtain strips, rates, budget, frustum test, game clock.
+# Pure C++, no engine objects.
 #
 #   cmake --build --preset clang-x64-release --target scfa_waterfall_tests
 add_executable(scfa_waterfall_tests EXCLUDE_FROM_ALL water/WaterfallTests.cpp
@@ -847,10 +978,11 @@ set_target_properties(scfa_editor_bake_tests PROPERTIES FOLDER "Tests/Editor")
 add_test(NAME editor_texture_bake COMMAND scfa_editor_bake_tests)
 set_tests_properties(editor_texture_bake PROPERTIES LABELS "Editor")
 
-# Engine addition: the cue AudioEngine::Play hands out, which outlives a rebuild of the XACT engine
-# on a new sound output (src/moho/audio/RecoverableCue.h). Fake XACT cues and banks; no audio device.
+# Added in our engine implementation: the cue AudioEngine::Play hands out, which outlives a rebuild of
+# the XACT engine on a new sound output (src/moho/audio/RecoverableCue.h). Fake XACT cues and banks;
+# no audio device.
 add_executable(scfa_audio_tests EXCLUDE_FROM_ALL audio/AudioCueRecoveryTests.cpp audio/DistantSoundsTests.cpp
-  audio/ScriptSoundReapTests.cpp)
+  audio/MissingVoicesTests.cpp audio/ScriptSoundReapTests.cpp)
 target_include_directories(scfa_audio_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_audio_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_audio_tests PROPERTIES FOLDER "Tests/Audio")
@@ -888,7 +1020,7 @@ set_target_properties(scfa_slab_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME slab_tests COMMAND scfa_slab_tests)
 set_tests_properties(slab_tests PROPERTIES LABELS "Sim")
 
-# Swap-chain decisions (src/gpg/gal/backends/dxgi/DxgiSwapChainPolicy.h): header-only, no device.
+# Swap-chain decisions (src/scfa/gal/backends/dxgi/DxgiSwapChainPolicy.h): header-only, no device.
 # Windows only: the header uses DXGI's own headers, which the Linux builds of scfa_tests don't have.
 if(SCFA_PLATFORM_WINDOWS)
   add_executable(scfa_dxgi_tests EXCLUDE_FROM_ALL dxgi/SwapChainPolicyTests.cpp)
@@ -907,12 +1039,13 @@ if(SCFA_PLATFORM_WINDOWS)
   # With the launcher's paths as text (issue #522); Linux and macOS: scfa_win32_shim_tests.
   add_executable(scfa_online_tests EXCLUDE_FROM_ALL online/OnlineTests.cpp online/LauncherPathTextTests.cpp
     online/LauncherHandoffTests.cpp online/DiscordPresenceTests.cpp online/HostedGameTests.cpp online/UpdateRulesTests.cpp
+    online/MapGeneratorTests.cpp ${CMAKE_SOURCE_DIR}/src/moho/app/MapGenerator.cpp
     online/GameFilesUpdateTests.cpp online/ResumableDownloadTests.cpp online/SteamLinkTests.cpp
-    ${CMAKE_SOURCE_DIR}/src/moho/app/LauncherPaths.cpp ${CMAKE_SOURCE_DIR}/src/moho/app/UpdateRules.cpp
-    ${CMAKE_SOURCE_DIR}/src/moho/misc/GameFilesUpdate.cpp ${CMAKE_SOURCE_DIR}/src/moho/app/ResumableDownload.cpp)
+    online/PhoneShareTests.cpp online/QrCodeTests.cpp
+    ${CMAKE_SOURCE_DIR}/src/moho/app/LauncherPaths.cpp ${CMAKE_SOURCE_DIR}/src/moho/misc/GameFilesUpdate.cpp)
   target_compile_options(scfa_online_tests PRIVATE /EHsc)
   target_compile_definitions(scfa_online_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
-  target_link_libraries(scfa_online_tests PRIVATE scfa_online scfa_mbedtls gtest_main zlib123 scfa_zstd)
+  target_link_libraries(scfa_online_tests PRIVATE scfa_online scfa_update scfa_mbedtls gtest_main zlib123 scfa_zstd)
   # The Steam client's library and overlay, as stand-ins the Steam status loads (issue #560, SteamLinkTests.cpp).
   add_library(scfa_fake_steamclient MODULE EXCLUDE_FROM_ALL online/FakeSteamClient.cpp)
   add_library(scfa_fake_steamoverlay MODULE EXCLUDE_FROM_ALL online/FakeSteamOverlay.cpp)
@@ -927,6 +1060,8 @@ if(SCFA_PLATFORM_WINDOWS)
   set_target_properties(scfa_online_tests PROPERTIES FOLDER "Tests/Online")
   add_test(NAME online COMMAND scfa_online_tests)
   set_tests_properties(online PROPERTIES LABELS "Online")
+  # scfa-re-setup and scfa_update (issue #648).
+  add_subdirectory(setup)
 endif()
 
 # The UI's own pictures (moho/ui/UiArt.cpp, the in-game launcher): icons from SVG elements, rounded boxes, the PNG
@@ -936,6 +1071,14 @@ target_link_libraries(scfa_ui_art_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_ui_art_tests PROPERTIES FOLDER "Tests/UI")
 add_test(NAME ui_art COMMAND scfa_ui_art_tests)
 set_tests_properties(ui_art PROPERTIES LABELS "UI")
+
+# The interface's vector shapes (moho/ui/UiShape.h): signed distances, layers and quads the GPU draws them from;
+# and its transitions' easing (moho/ui/UiTransition.h).
+add_executable(scfa_ui_shape_tests EXCLUDE_FROM_ALL ui/UiShapeTests.cpp ui/UiShapeLuaTests.cpp ui/UiTransitionTests.cpp)
+target_link_libraries(scfa_ui_shape_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_ui_shape_tests PROPERTIES FOLDER "Tests/UI")
+add_test(NAME ui_shape COMMAND scfa_ui_shape_tests)
+set_tests_properties(ui_shape PROPERTIES LABELS "UI")
 
 # The cell under the cursor that the `Camera_Cursor_OCell` engine stat shows (moho/ui/CursorCell.h).
 add_executable(scfa_ui_cursor_tests EXCLUDE_FROM_ALL ui/CursorCellTests.cpp)
@@ -959,16 +1102,17 @@ set_target_properties(scfa_planned_factory_preorders_tests PROPERTIES FOLDER "Te
 add_test(NAME planned_factory_preorders COMMAND scfa_planned_factory_preorders_tests)
 set_tests_properties(planned_factory_preorders PROPERTIES LABELS "Sim")
 
-# Engine addition: a released command issue helper on a unit's command queue (server mode). Linux and macOS build the
-# same file in cmake/ScfaPosixClient.cmake.
+# Added in our engine implementation: a released command issue helper on a unit's command queue (server mode). Linux
+# and macOS build the same file in cmake/ScfaPosixClient.cmake.
 add_executable(scfa_user_command_queue_tests EXCLUDE_FROM_ALL sim/UserCommandQueueTests.cpp)
 target_link_libraries(scfa_user_command_queue_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_user_command_queue_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME user_command_queue COMMAND scfa_user_command_queue_tests)
 set_tests_properties(user_command_queue PROPERTIES LABELS "Sim")
 
-# Engine addition: the particle.fx source patch of the low-resolution and soft particles (src/moho/particles/ParticleEffectPatch): pure text,
-# no engine objects. SCFA_STOCK_FX_DIR (a folder with FAF's particle.fx) switches on the check of the real file.
+# Added in our engine implementation: the particle.fx source patch of the low-resolution and soft particles
+# (src/moho/particles/ParticleEffectPatch): pure text, no engine objects. SCFA_STOCK_FX_DIR (a folder with FAF's
+# particle.fx) switches on the check of the real file.
 add_executable(scfa_particle_tests EXCLUDE_FROM_ALL particles/ParticleEffectPatchTests.cpp
   ${CMAKE_SOURCE_DIR}/src/moho/particles/ParticleEffectPatch.cpp)
 target_include_directories(scfa_particle_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -978,7 +1122,8 @@ set_target_properties(scfa_particle_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME particle_effect_patch COMMAND scfa_particle_tests)
 set_tests_properties(particle_effect_patch PROPERTIES LABELS "Render")
 
-# Engine addition: the stratum mask size rules (src/moho/terrain/StratumMaskSize.h), header-only.
+# Added in our engine implementation: the stratum mask size rules
+# (src/moho/terrain/StratumMaskSize.h), header-only.
 add_executable(scfa_stratum_mask_tests EXCLUDE_FROM_ALL terrain/StratumMaskSizeTests.cpp)
 target_include_directories(scfa_stratum_mask_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(scfa_stratum_mask_tests PRIVATE cxx_std_20)
@@ -993,6 +1138,14 @@ target_link_libraries(scfa_formation_iunit_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_formation_iunit_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME formation_iunit COMMAND scfa_formation_iunit_tests)
 set_tests_properties(formation_iunit PROPERTIES LABELS "Sim")
+
+# Pure text selection, wrapping, and severity-block helpers for Moho Log (F9) (`src/moho/app/LogViewModel.h`).
+add_executable(scfa_log_view_model_tests EXCLUDE_FROM_ALL app/LogViewModelTests.cpp)
+target_include_directories(scfa_log_view_model_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_log_view_model_tests PRIVATE gtest_main)
+set_target_properties(scfa_log_view_model_tests PROPERTIES FOLDER "Tests/UI")
+add_test(NAME log_view_model COMMAND scfa_log_view_model_tests)
+set_tests_properties(log_view_model PROPERTIES LABELS "UI")
 
 # Every GoogleTest executable above and in the subdirectories. Keep this last: it sees only the
 # targets defined before it, so a test added below it is never built by scfa_tests and ctest

@@ -58,8 +58,6 @@ namespace moho::water
   {
   public:
     // One frame of a hull that is under way. `emit(x, z, radius, push, foam)` takes a source of the simulation.
-    // `weight` is the game time of the frame in steps of the simulation (what a hull pushes per second must not depend
-    // on the frame rate), `wakeScale` the user's factor.
     template <class Emit>
     void Move(
       const HullState& hull,
@@ -198,8 +196,7 @@ namespace moho::water
     }
 
     // Puts the points of the arms into the water for this frame (the simulation takes sources per frame, so the points
-    // are stamped every frame while they live). A hull that has stopped only does this: the arms it left go on
-    // spreading and fading. They are waves: no foam.
+    // are stamped every frame while they live).
     template <class Emit>
     void Stamp(
       const float time,

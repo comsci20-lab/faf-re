@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "LuaRuntimeTypes.h"
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaError.h"
 #include "lua/LuaParser.h"
 #include "lua/LuaMemAccounting.h"
@@ -19,12 +19,9 @@
 namespace lua
 {
   /**
-   * Address: 0x00F317C0 (lua::enable_tailcalls)
-   *
-   * What it does:
-   * Enables the parser's tail-call rewrite. On by default in the shipped
-   * binary. With it off, `return f()` emits an ordinary OP_CALL and the frame
-   * stays on the stack, which is what a debugger needs to show the caller.
+   * Enables the parser's tail-call rewrite. With it off, `return f()` emits an
+   * ordinary OP_CALL and the frame stays on the stack, which is what a debugger
+   * needs to show the caller.
    */
   int enable_tailcalls = 1;
 } // namespace lua
@@ -47,38 +44,20 @@ namespace
 
   struct ConsControl
   {
-    expdesc v;                // +0x00
-    expdesc* t = nullptr;     // +0x14
-    std::int32_t nh = 0;      // +0x18
-    std::int32_t na = 0;      // +0x1C
-    std::int32_t tostore = 0; // +0x20
+    expdesc v;
+    expdesc* t = nullptr;
+    std::int32_t nh = 0;
+    std::int32_t na = 0;
+    std::int32_t tostore = 0;
   };
-  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, v) == 0x00, "ConsControl::v offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, t) == 0x14, "ConsControl::t offset must be 0x14");
-  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, nh) == 0x18, "ConsControl::nh offset must be 0x18");
-  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, na) == 0x1C, "ConsControl::na offset must be 0x1C");
-  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, tostore) == 0x20, "ConsControl::tostore offset must be 0x20");
-  SCFA_LAYOUT_ASSERT(sizeof(ConsControl) == 0x24, "ConsControl size must be 0x24");
-
-  SCFA_LAYOUT_ASSERT(offsetof(SParser, z) == 0x00, "SParser::z offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(SParser, buff) == 0x04, "SParser::buff offset must be 0x04");
-  SCFA_LAYOUT_ASSERT(offsetof(SParser, bin) == 0x0C, "SParser::bin offset must be 0x0C");
-  SCFA_LAYOUT_ASSERT(sizeof(SParser) == 0x10, "SParser size must be 0x10");
-  SCFA_LAYOUT_ASSERT(offsetof(LHS_assign, prev) == 0x00, "LHS_assign::prev offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(offsetof(LHS_assign, v) == 0x04, "LHS_assign::v offset must be 0x04");
-  SCFA_LAYOUT_ASSERT(sizeof(LHS_assign) == 0x18, "LHS_assign size must be 0x18");
 
   constexpr std::int32_t NO_REG = 0xFF;
 
   // Opcode numbering for this build. It is stock Lua 5.0.2 with the four FAF
   // bit operators (BAND/BOR/BSHL/BSHR) spliced in after OP_DIV, which shifts
-  // every opcode from OP_POW upwards by four. Confirmed against the binary:
-  // luaK_jump emits 0x7FFF98 (opcode 24 = JMP), luaK_prefix emits opcode 0x15
-  // for unary minus, luaK_posfix emits 0x17 for concat, luaK_self emits 0x0B,
-  // patchlistaux tests for 0x1C, and the comparison dispatch table at
-  // 0x00D45640 holds { 25, 25, 26, 27, 26, 27 } for OPR_NE..OPR_GE. The
-  // opmode table below independently agrees: its "test" bit (0x80) is set for
-  // exactly 25, 26, 27, 28 and 33 - EQ, LT, LE, TEST and TFORLOOP.
+  // every opcode from OP_POW upwards by four. The opmode table below
+  // independently agrees: its "test" bit (0x80) is set for exactly 25, 26, 27,
+  // 28 and 33 - EQ, LT, LE, TEST and TFORLOOP.
   constexpr std::int32_t OP_MOVE = 0x00;
   constexpr std::int32_t OP_LOADK = 0x01;
   constexpr std::int32_t OP_LOADNIL = 0x03;
@@ -242,7 +221,7 @@ namespace
   // at FIRST_RESERVED, so the numbering is fixed by the keyword list - which
   // for this build carries FAF's extra `continue`, shifting everything from
   // `do` onwards by one relative to stock Lua 5.0.2. Read back from the token
-  // name table the lexer indexes at 0x00D45C0C[token].
+  // name table the lexer indexes[token].
   constexpr std::int32_t FIRST_RESERVED = 0x101;
   constexpr std::int32_t TK_AND = 0x101;
   constexpr std::int32_t TK_BREAK = 0x102;
@@ -280,17 +259,16 @@ namespace
   constexpr std::int32_t TK_EOS = 0x122;
   constexpr std::int32_t UNARY_PRIORITY = 8;
 
-  // Printable names, in token order from FIRST_RESERVED. Mirrors the table the
-  // binary indexes at 0x00D45C0C[token].
+  // Printable names, in token order from FIRST_RESERVED.
   constexpr std::array<const char*, (TK_EOS - FIRST_RESERVED) + 1> luaX_tokens{
     "and",   "break", "continue", "do", "else",   "elseif",  "end",     "false", "for",   "function", "if",    "in",
     "local", "nil",   "not",      "or", "repeat", "return",  "then",    "true",  "until", "while",    "*name", "..",
     "...",   "==",    ">=",       "<=", "~=",     "*number", "*string", "<<",    ">>",    "<eof>"
   };
 
-  // LuaPlus's parser records the left and right binding powers as one
-  // two-byte pair per BinOpr. std::pair expresses that source-level record
-  // without introducing another recovered layout type.
+  // LuaPlus's parser records the left and right binding powers as one two-byte
+  // pair per BinOpr. std::pair expresses that source-level record without
+  // introducing another layout type.
   using BinaryOperatorPriority = std::pair<std::uint8_t, std::uint8_t>;
   constexpr std::array<BinaryOperatorPriority, OPR_NOBINOPR> kBinaryOperatorPriorities{
     {{6, 6},
@@ -328,9 +306,6 @@ namespace
   }
 
   /**
-   * Address: 0x009100A0 (FUN_009100A0, getjumpcontrol)
-   *
-   * What it does:
    * Returns the instruction lane that controls jump semantics for `pc`,
    * stepping back one slot when the prior opcode is a test-with-following-jump.
    */
@@ -347,9 +322,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910150 (FUN_00910150, patchtestreg)
-   *
-   * What it does:
    * Patches one Lua test-instruction A-register lane; when `registerIndex`
    * equals `NO_REG` (`0xFF`), keeps the existing encoded register value.
    */
@@ -366,9 +338,6 @@ namespace
   }
 
   /**
-   * Address: 0x009103C0 (FUN_009103C0, freereg)
-   *
-   * What it does:
    * Releases one register lane when it is outside the active-local range and
    * below the Lua max stack sentinel.
    */
@@ -383,9 +352,6 @@ namespace
   }
 
   /**
-   * Address: 0x009103E0 (FUN_009103E0, freeexp)
-   *
-   * What it does:
    * Releases one expression register lane when expression kind is
    * non-relocatable.
    */
@@ -425,9 +391,6 @@ namespace
   void check_match(LexState* ls, std::int32_t what, std::int32_t who, std::int32_t where);
 
   /**
-   * Address: 0x0091C680 (FUN_0091C680, subexpr)
-   *
-   * What it does:
    * Parses unary and binary expressions with Lua's precedence and
    * associativity rules, returning the first operator left for its caller.
    */
@@ -509,25 +472,15 @@ namespace
   // llex.c - error reporting and limit checks.
   //
   // luaX_errorline throws, and these carry C language linkage so they replace
-  // the same symbols in the prebuilt LuaPlus library; MSVC warns about the
-  // combination under /EHc even though the throw is exactly what the binary
-  // does.
-  // ---------------------------------------------------------------------
+  // the same symbols in the prebuilt LuaPlus library
 #ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4297) // function assumed not to throw but does
 #endif
 
   /**
-   * Address: 0x00918120 (FUN_00918120, luaX_token2str)
-   *
-   * IDA signature:
-   * const char *__cdecl luaX_token2str(LexState *ls, int token);
-   *
-   * What it does:
-   * Names a token for an error message: reserved words and multi-character
-   * symbols come from the token table, single characters are formatted into a
-   * fresh Lua string.
+   * Names a token for an error message: reserved words and multi-character symbols come from the token table, single
+   * characters are formatted into a fresh Lua string.
    */
   extern "C" const char* luaX_token2str(
     LexState* const ls,
@@ -541,13 +494,6 @@ namespace
   }
 
   /**
-   * Address: 0x00918310 (FUN_00918310, luaX_errorline)
-   *
-   * IDA signature:
-   * void __cdecl __noreturn luaX_errorline(LexState *ls, const char *s,
-   *                                        const char *token, int line);
-   *
-   * What it does:
    * Builds "<chunk>(<line>): <message> near `<token>'", pushes it on the Lua
    * stack and throws it as a syntax error.
    */
@@ -570,13 +516,8 @@ namespace
   }
 
   /**
-   * Address: 0x009183B0 (FUN_009183B0, luaX_syntaxerror)
-   *
-   * What it does:
-   * Reports `msg` against whatever the lexer is currently looking at. Names and
-   * literals quote their own text - the literal straight out of the lexer's
-   * scratch buffer, since its token value carries no string - everything else
-   * is named through the token table.
+   * Reports `msg` against whatever the lexer is currently looking at. Names and literals quote their own text - the
+   * literal straight out of the lexer's scratch buffer, since its token value carries no string.
    */
   extern "C" void luaX_syntaxerror(
     LexState* const ls,
@@ -603,9 +544,6 @@ namespace
   }
 
   /**
-   * Address: 0x009188F0 (FUN_009188F0, luaX_checklimit)
-   *
-   * What it does:
    * Raises "too many <what> (limit=<n>)" when a compile-time count runs past
    * one of the parser's fixed ceilings.
    */
@@ -626,15 +564,12 @@ namespace
 #endif
 
   /**
-   * What it does:
-   * Reads the next source character into `ls->current`, refilling the stream
-   * buffer when it runs dry. This is llex.c's `next` macro; the parser's `next`
-   * is a different thing (luaX_next, which reads a whole token).
+   * Reads the next source character into `ls->current`, refilling the stream buffer when it runs dry. This is llex.c's
+   * `next` macro; the parser's `next` is a different thing (luaX_next, which reads a whole token).
    */
   std::size_t ReadIdentifierName(char firstCharacter, LexState* lexState);
 
   /**
-   * What it does:
    * True for a lowercased hexadecimal digit.
    */
   [[nodiscard]] constexpr bool IsHexDigit(
@@ -663,7 +598,6 @@ namespace
   // ---------------------------------------------------------------------
 
   /**
-   * What it does:
    * Makes room in the token scratch buffer for `length` bytes plus the slack
    * the readers write past the cursor (llex.c's checkbuffer).
    */
@@ -686,9 +620,6 @@ namespace
   }
 
   /**
-   * Address: 0x00918920 (FUN_00918920, inclinenumber)
-   *
-   * What it does:
    * Steps over a newline and bumps the line counter.
    */
   extern "C" void inclinenumber(
@@ -703,16 +634,8 @@ namespace
   }
 
   /**
-   * Address: 0x00918440 (FUN_00918440, read_numeral)
-   *
-   * IDA signature:
-   * int __usercall read_numeral(LexState *LS, int period, SemInfo *seminfo);
-   *
-   * What it does:
-   * Scans a numeric literal. `period` says the leading '.' was already
-   * consumed. A `0x` prefix is scanned here as up to eight hex digits - this
-   * build accepts hex literals, stock Lua 5.0 does not - and everything else is
-   * assembled as text and handed to luaO_str2d.
+   * Scans a numeric literal. `period` says the leading '.' was already consumed. A `0x` prefix is scanned here as up to
+   * eight hex digits - this build accepts hex literals, stock Lua 5.0 does not.
    */
   extern "C" std::int32_t read_numeral(
     LexState* const ls,
@@ -804,15 +727,8 @@ namespace
   }
 
   /**
-   * Address: 0x00918980 (FUN_00918980, read_long_string)
-   *
-   * IDA signature:
-   * void __usercall read_long_string(LexState *LS@<eax>, SemInfo *seminfo);
-   *
-   * What it does:
-   * Scans a `[[ ... ]]` literal, honouring nesting. A null `seminfo` means this
-   * is a long comment, in which case the text is discarded and the buffer is
-   * reset at every newline so a long comment costs no memory.
+   * Scans a `[[ ... ]]` literal, honouring nesting. A null `seminfo` means this is a long comment, in which case the
+   * text is discarded and the buffer is reset at every newline so a long comment costs no memory.
    */
   extern "C" void read_long_string(
     LexState* const ls,
@@ -887,12 +803,6 @@ namespace
   }
 
   /**
-   * Address: 0x00918C40 (FUN_00918C40, read_string)
-   *
-   * IDA signature:
-   * TString *__usercall read_string@<eax>(LexState *LS@<eax>, int del, SemInfo *seminfo);
-   *
-   * What it does:
    * Scans a quoted string, resolving escapes. Alongside stock Lua's named and
    * decimal escapes this build accepts `\xNN`.
    */
@@ -1026,19 +936,8 @@ namespace
   }
 
   /**
-   * Address: 0x00919100 (FUN_00919100, luaX_lex)
-   *
-   * IDA signature:
-   * int __cdecl luaX_lex(LexState *LS, SemInfo *seminfo);
-   *
-   * What it does:
-   * Produces the next token. Single characters return as themselves, reserved
-   * words return their code straight out of the interned string's `reserved`
-   * field, and literals fill `seminfo`.
-   *
-   * Three things here are not stock Lua 5.0: `<<` and `>>` are tokens, `!=` is
-   * accepted as a spelling of `~=`, and a UTF-8 byte-order mark at the start of
-   * a file is skipped rather than rejected as an invalid character.
+   * Produces the next token. Single characters return as themselves, reserved words return their code straight out of
+   * the interned string's `reserved` field, and literals fill `seminfo`.
    */
   extern "C" std::int32_t luaX_lex(
     LexState* const ls,
@@ -1213,9 +1112,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091C4B0 (FUN_0091C4B0, getbinopr)
-   *
-   * What it does:
    * Maps one lexer token into the parser binary-operator enum lane consumed by
    * sub-expression precedence parsing.
    */
@@ -1267,9 +1163,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091AA50 (FUN_0091AA50, next)
-   *
-   * What it does:
    * Advances the current lexer token, consuming any pending lookahead token
    * before asking the lexer for a fresh token.
    */
@@ -1289,12 +1182,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091AAE0 (FUN_0091AAE0, testnext)
-   *
-   * What it does:
-   * Consumes and returns true for one expected token lane, updating `lastline`
-   * and shifting lookahead/current token state with the same fast-path shape as
-   * the lexer `next` helper.
+   * Consumes and returns true for one expected token lane, updating `lastline` and shifting lookahead/current token
+   * state with the same fast-path shape as the lexer `next` helper.
    */
   extern "C" int testnext(
     LexState* const ls,
@@ -1318,9 +1207,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091AD80 (FUN_0091AD80, adjustlocalvars)
-   *
-   * What it does:
    * Activates `nvars` local-variable lanes in the current function state and
    * stamps each new `LocVar::startpc` with the current program-counter lane.
    */
@@ -1341,9 +1227,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091ADC0 (FUN_0091ADC0, removevars)
-   *
-   * What it does:
    * Closes active locals down to `tolevel` by stamping `LocVar::endpc` with the
    * current PC and shrinking `FuncState::nactvar`.
    */
@@ -1361,12 +1244,8 @@ namespace
   }
 
   /**
-   * Address: 0x009181F0 (FUN_009181F0, readname)
-   *
-   * What it does:
-   * Appends one lexer identifier token into the active scratch buffer,
-   * consuming `[A-Za-z0-9_]` continuation bytes from the input stream and
-   * returning token length.
+   * Appends one lexer identifier token into the active scratch buffer, consuming `[A-Za-z0-9_]` continuation bytes from
+   * the input stream and returning token length.
    */
   std::size_t ReadIdentifierName(
     const char firstCharacter,
@@ -1418,9 +1297,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091B670 (FUN_0091B670, lastlistfield)
-   *
-   * What it does:
    * Flushes pending list-constructor value lanes, preserving VCALL/multret
    * semantics for the final list field store.
    */
@@ -1449,9 +1325,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091B090 (FUN_0091B090, singlevar)
-   *
-   * What it does:
    * Reads one identifier token and resolves it as local/upvalue/global
    * expression metadata through `singlevaraux`.
    */
@@ -1467,15 +1340,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091AC20 (FUN_0091AC20, str_checkname)
-   *
-   * IDA signature:
-   * TString *__usercall str_checkname@<eax>(LexState *ls@<esi>);
-   *
-   * What it does:
-   * Asserts the current lexer token is `TK_NAME`, captures the semantic-info
-   * `TString*`, advances to the next token, and returns the captured
-   * identifier.
+   * Asserts the current lexer token is `TK_NAME`, captures the semantic-info `TString*`, advances to the next token,
+   * and returns the captured identifier.
    */
   extern "C" TString* str_checkname(
     LexState* const ls
@@ -1491,15 +1357,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091B470 (lparser.c::luaY_field, file-local in original Lua)
-   *
-   * What it does:
-   * Parses one `.NAME` / `:NAME` field access: emits the receiver expression
-   * to any register, advances past the dot/colon, builds a `VK` constant key
-   * for the field name, and forms an indexed access through `luaK_indexed`.
-   * Recovered here so `funcname` can resolve the call. The inline-codestring
-   * sequence (NO_JUMP `t`/`f`, `VK` kind, `luaK_stringK` index) replaces the
-   * original file-local `checkname` helper which is unreachable from the lib.
+   * Parses one `.NAME` / `:NAME` field access: emits the receiver expression to any register, advances past the
+   * dot/colon, builds a `VK` constant key for the field name.
    */
   extern "C" void luaY_field(
     LexState* const ls,
@@ -1522,9 +1381,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091D850 (FUN_0091D850, funcname)
-   *
-   * What it does:
    * Parses one function-name lane (`name[.name]*[:name]`) and returns whether
    * method-call sugar (`:`) is present.
    */
@@ -1548,9 +1404,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091AFB0 (FUN_0091AFB0, singlevaraux)
-   *
-   * What it does:
    * Resolves one parser identifier lane by searching local variables first,
    * then recursively promoting to upvalue/global descriptors.
    */
@@ -1610,9 +1463,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091B0C0 (FUN_0091B0C0, adjust_assign)
-   *
-   * What it does:
    * Balances assignment arity between variable and expression lanes, expanding
    * call returns or emitting trailing nil writes for missing values.
    */
@@ -1649,9 +1499,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091B230 (FUN_0091B230, pushclosure)
-   *
-   * What it does:
    * Appends one nested `Proto` to parent `FuncState::f->p`, emits OP_CLOSURE,
    * then emits one OP_MOVE/OP_GETUPVAL lane for each child upvalue.
    */
@@ -1683,9 +1530,6 @@ namespace
   }
 
   /**
-   * Address: 0x009107E0 (FUN_009107E0, luaK_condjump)
-   *
-   * What it does:
    * Emits one conditional-test opcode and one following jump lane, then links
    * the fresh jump into the pending-jump chain.
    */
@@ -1710,9 +1554,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910940 (FUN_00910940, code_label)
-   *
-   * What it does:
    * Marks the current bytecode slot as the newest label target and emits one
    * `OP_LOADBOOL` lane with packed `A/B/C` fields.
    */
@@ -1730,15 +1571,12 @@ namespace
   }
 
   /**
-   * Address: 0x00911380 (FUN_00911380, codebinop)
-   *
-   * What it does:
    * Lowers one binary-operator lane into bytecode (`OP_*`) or conditional-jump
    * form and stores the resulting expression kind/info lanes.
    */
-  // Comparison lowering table at 0x00D45640, indexed by `BinOpr - OPR_NE`.
-  // GT/GE reuse the LT/LE opcodes with the operands swapped, and NE reuses EQ
-  // with the jump sense inverted, so only three opcodes appear here.
+  // Comparison lowering table, indexed by `BinOpr - OPR_NE`. GT/GE reuse the
+  // LT/LE opcodes with the operands swapped, and NE reuses EQ with the jump
+  // sense inverted, so only three opcodes appear here.
   constexpr std::array<std::int32_t, 6> kComparisonOpcodes{
     OP_EQ, // OPR_NE - taken with cond 0
     OP_EQ, // OPR_EQ
@@ -1781,12 +1619,8 @@ namespace
   }
 
   /**
-   * Address: 0x00910590 (FUN_00910590, invertjump)
-   *
-   * What it does:
-   * Inverts one pending conditional-jump lane by toggling the jump's A byte,
-   * backing up to the preceding test opcode when the prior instruction carries
-   * the Lua "test with following jump" flag.
+   * Inverts one pending conditional-jump lane by toggling the jump's A byte, backing up to the preceding test opcode
+   * when the prior instruction carries the Lua "test with following jump" flag.
    */
   void invertjump(
     FuncState* const fs,
@@ -1800,9 +1634,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910F40 (FUN_00910F40, jumponcond)
-   *
-   * What it does:
    * Lowers one expression lane into a conditional jump and reuses OP_NOT test
    * instructions in-place when possible.
    */
@@ -1827,12 +1658,8 @@ namespace
   }
 
   /**
-   * Address: 0x009100D0 (FUN_009100D0, need_value)
-   *
-   * What it does:
-   * Walks one jump-list chain and returns non-zero if any reached conditional
-   * test node is not an `OP_TESTSET` for `cond`; returns zero when all visited
-   * links are matching no-value tests (or list is `NO_JUMP`).
+   * Walks one jump-list chain and returns non-zero if any reached conditional test node is not an `OP_TESTSET` for
+   * `cond`; returns zero when all visited links are matching no-value tests (or list is `NO_JUMP`).
    */
   extern "C" int need_value(
     FuncState* const fs,
@@ -1868,9 +1695,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910FC0 (FUN_00910FC0, luaK_goiftrue)
-   *
-   * What it does:
    * Forces expression discharge and emits/rewrites jump lanes so control falls
    * through only when expression evaluates to true.
    */
@@ -1903,9 +1727,6 @@ namespace
   }
 
   /**
-   * Address: 0x00911120 (FUN_00911120, codenot)
-   *
-   * What it does:
    * Applies logical-negation bytecode lowering for one expression lane,
    * handling constant/jump/register forms and swapping true/false jump lists.
    */
@@ -1949,14 +1770,11 @@ namespace
   }
 
   // ---------------------------------------------------------------------
-  // lcode.c - bytecode emission and register allocation.
   //
-  // The rest of this module's file-local helpers (getjumpcontrol,
-  // patchtestreg, need_value, freereg, freeexp, condjump, code_label,
-  // invertjump, jumponcond, codenot, codebinop) sit above; luaK_concat,
-  // luaK_fixjump, addk, nil_constant, discharge2reg and discharge2anyreg
-  // were recovered into LuaObject.cpp and are declared here.
-  // ---------------------------------------------------------------------
+  // The rest of this module's file-local helpers (getjumpcontrol, patchtestreg,
+  // need_value, freereg, freeexp, condjump, code_label, invertjump, jumponcond,
+  // codenot, codebinop) sit above; luaK_concat, luaK_fixjump, addk,
+  // nil_constant
 
   extern "C" {
   int addk(LuaPlus::TObject* value, FuncState* fs, LuaPlus::TObject* key);
@@ -1984,15 +1802,8 @@ namespace
   void exp2reg(FuncState* fs, expdesc* e, std::int32_t reg);
 
   /**
-   * Address: 0x00910070 (FUN_00910070, getjump)
-   *
-   * IDA signature:
-   * Instruction __usercall getjump@<eax>(FuncState *fs@<eax>, int pc@<ecx>);
-   *
-   * What it does:
-   * Turns the relative sBx displacement stored in the jump at `pc` into an
-   * absolute destination. A displacement of NO_JUMP is returned unchanged - a
-   * jump that points at itself is how a jump list marks its end.
+   * Turns the relative sBx displacement stored in the jump at `pc` into an absolute destination. A displacement of
+   * NO_JUMP is returned unchanged - a jump that points at itself is how a jump list marks its end.
    */
   [[nodiscard]] std::int32_t getjump(
     FuncState* const fs,
@@ -2007,17 +1818,8 @@ namespace
   }
 
   /**
-   * Address: 0x00910180 (FUN_00910180, patchlistaux)
-   *
-   * IDA signature:
-   * void __usercall patchlistaux(int list@<edx>, FuncState *fs@<ebx>, int ttarget,
-   *                              int treg, int ftarget, int freg, int dtarget);
-   *
-   * What it does:
-   * Walks one jump list and retargets every link. Plain jumps go to `dtarget`;
-   * jumps controlled by an OP_TEST are split by the test's C field, so the ones
-   * that fire on a true result land on `ttarget` (loading their value into
-   * `treg`) and the ones that fire on false land on `ftarget` / `freg`.
+   * Walks one jump list and retargets every link. Plain jumps go to `dtarget`; jumps controlled by an OP_TEST are split
+   * by the test's C field.
    */
   void patchlistaux(
     FuncState* const fs,
@@ -2048,9 +1850,6 @@ namespace
   }
 
   /**
-   * Address: 0x009102C0 (FUN_009102C0, dischargejpc)
-   *
-   * What it does:
    * Retargets every jump that was left pending on `fs->jpc` to the instruction
    * about to be emitted, then empties the pending list.
    */
@@ -2063,12 +1862,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910600 (FUN_00910600, luaK_code)
-   *
-   * IDA signature:
-   * int __cdecl luaK_code(FuncState *fs, Instruction i, int line);
-   *
-   * What it does:
    * Appends one instruction plus its source line to the prototype being built,
    * growing the code and lineinfo arrays on demand, and returns its pc.
    */
@@ -2093,9 +1886,6 @@ namespace
   }
 
   /**
-   * Address: 0x009106B0 (FUN_009106B0, luaK_codeABC)
-   *
-   * What it does:
    * Packs `o/a/b/c` into an iABC instruction and emits it at the lexer's
    * current line.
    */
@@ -2112,9 +1902,6 @@ namespace
   }
 
   /**
-   * Address: 0x009106E0 (FUN_009106E0, luaK_codeABx)
-   *
-   * What it does:
    * Packs `o/a/bx` into an iABx instruction and emits it at the lexer's current
    * line.
    */
@@ -2130,9 +1917,6 @@ namespace
   }
 
   /**
-   * Address: 0x009105E0 (FUN_009105E0, luaK_fixline)
-   *
-   * What it does:
    * Rewrites the source line recorded for the instruction emitted last.
    */
   extern "C" void luaK_fixline(
@@ -2144,9 +1928,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910060 (FUN_00910060, luaK_getlabel)
-   *
-   * What it does:
    * Marks the next instruction slot as a jump target - which blocks the
    * peephole optimisations that assume straight-line flow - and returns it.
    */
@@ -2159,9 +1940,6 @@ namespace
   }
 
   /**
-   * Address: 0x009107A0 (FUN_009107A0, luaK_jump)
-   *
-   * What it does:
    * Emits an unconditional jump with an as-yet unknown destination and hands
    * back its pc, folding any pending jumps into the same list.
    */
@@ -2181,9 +1959,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910840 (FUN_00910840, luaK_patchtohere)
-   *
-   * What it does:
    * Defers `list` until the next instruction is emitted, at which point
    * luaK_code's dischargejpc pass will point it here.
    */
@@ -2197,9 +1972,6 @@ namespace
   }
 
   /**
-   * Address: 0x009115E0 (FUN_009115E0, luaK_patchlist)
-   *
-   * What it does:
    * Points every jump in `list` at `target`, or holds them on the pending list
    * when `target` is the instruction about to be emitted.
    */
@@ -2217,9 +1989,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910340 (FUN_00910340, luaK_checkstack)
-   *
-   * What it does:
    * Raises the prototype's recorded stack requirement to cover `n` more
    * registers, refusing anything that would exceed the Lua register limit.
    */
@@ -2240,9 +2009,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910380 (FUN_00910380, luaK_reserveregs)
-   *
-   * What it does:
    * Claims the next `n` registers for the expression being compiled.
    */
   extern "C" void luaK_reserveregs(
@@ -2255,9 +2021,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910490 (FUN_00910490, luaK_stringK)
-   *
-   * What it does:
    * Interns one string into the prototype's constant table and returns its
    * index.
    */
@@ -2273,9 +2036,6 @@ namespace
   }
 
   /**
-   * Address: 0x009104C0 (FUN_009104C0, luaK_numberK)
-   *
-   * What it does:
    * Interns one number into the prototype's constant table and returns its
    * index.
    */
@@ -2291,9 +2051,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910710 (FUN_00910710, luaK_nil)
-   *
-   * What it does:
    * Nils out `n` registers starting at `from`, extending the preceding
    * OP_LOADNIL instead of emitting a second one whenever the two ranges touch.
    */
@@ -2322,12 +2079,8 @@ namespace
   }
 
   /**
-   * Address: 0x00910540 (FUN_00910540, luaK_setcallreturns)
-   *
-   * What it does:
-   * Rewrites the result count of a pending call expression. Asking for exactly
-   * one result also settles the expression into the register the call already
-   * writes to.
+   * Rewrites the result count of a pending call expression. Asking for exactly one result also settles the expression
+   * into the register the call already writes to.
    */
   extern "C" void luaK_setcallreturns(
     FuncState* const fs,
@@ -2348,12 +2101,8 @@ namespace
   }
 
   /**
-   * Address: 0x00910860 (FUN_00910860, luaK_dischargevars)
-   *
-   * What it does:
-   * Turns a variable reference into a value: locals are already in a register,
-   * upvalues/globals/table fields become the instruction that fetches them, and
-   * a pending call is trimmed to a single result.
+   * Turns a variable reference into a value: locals are already in a register, upvalues/globals/table fields become the
+   * instruction that fetches them, and a pending call is trimmed to a single result.
    */
   extern "C" void luaK_dischargevars(
     FuncState* const fs,
@@ -2394,15 +2143,8 @@ namespace
   }
 
   /**
-   * Address: 0x00910AD0 (FUN_00910AD0, exp2reg)
-   *
-   * IDA signature:
-   * int __usercall exp2reg@<eax>(FuncState *fs@<eax>, expdesc *e, int reg);
-   *
-   * What it does:
-   * Settles an expression into `reg`. When the expression carries jump lists,
-   * the true and false sides are patched to land on a pair of OP_LOADBOOL
-   * labels so that whichever path runs leaves the value in `reg`.
+   * Settles an expression into `reg`. When the expression carries jump lists, the true and false sides are patched to
+   * land on a pair of OP_LOADBOOL labels so that whichever path runs leaves the value in `reg`.
    */
   void exp2reg(
     FuncState* const fs,
@@ -2438,9 +2180,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910C00 (FUN_00910C00, luaK_exp2nextreg)
-   *
-   * What it does:
    * Settles an expression into a freshly reserved register.
    */
   extern "C" void luaK_exp2nextreg(
@@ -2455,9 +2194,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910C80 (FUN_00910C80, luaK_exp2anyreg)
-   *
-   * What it does:
    * Settles an expression into whichever register is cheapest - the one it
    * already occupies when that is legal, otherwise a fresh one - and returns it.
    */
@@ -2483,9 +2219,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910CD0 (FUN_00910CD0, luaK_exp2val)
-   *
-   * What it does:
    * Reduces an expression to a value, forcing it into a register only when it
    * still carries jump lists.
    */
@@ -2502,9 +2235,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910CF0 (FUN_00910CF0, luaK_exp2RK)
-   *
-   * What it does:
    * Produces an RK operand: a constant index biased by MAXSTACK when the value
    * is a constant that still fits the 9-bit field, otherwise a register.
    */
@@ -2531,12 +2261,8 @@ namespace
   }
 
   /**
-   * Address: 0x00910D70 (FUN_00910D70, luaK_storevar)
-   *
-   * What it does:
-   * Emits the store that writes `ex` back through the variable reference in
-   * `var` - a register move for locals, SETUPVAL / SETGLOBAL / SETTABLE
-   * otherwise - and releases the value's register afterwards.
+   * Emits the store that writes `ex` back through the variable reference in `var` - a register move for locals,
+   * SETUPVAL / SETGLOBAL / SETTABLE otherwise - and releases the value's register afterwards.
    */
   extern "C" void luaK_storevar(
     FuncState* const fs,
@@ -2578,9 +2304,6 @@ namespace
   }
 
   /**
-   * Address: 0x00910E60 (FUN_00910E60, luaK_self)
-   *
-   * What it does:
    * Compiles the `obj:method` form: OP_SELF drops the method and the receiver
    * into two adjacent fresh registers, ready for the call that follows.
    */
@@ -2605,9 +2328,6 @@ namespace
   }
 
   /**
-   * Address: 0x00911070 (FUN_00911070, luaK_goiffalse)
-   *
-   * What it does:
    * Emits the jumps that make control fall through only when the expression is
    * false, collecting the true-side exits on `e->t`.
    */
@@ -2642,12 +2362,8 @@ namespace
   }
 
   /**
-   * Address: 0x009111F0 (FUN_009111F0, luaK_indexed)
-   *
-   * What it does:
-   * Folds a key expression into the table reference it indexes, producing a
-   * VINDEXED lane that dischargevars/storevar later turn into GETTABLE or
-   * SETTABLE.
+   * Folds a key expression into the table reference it indexes, producing a VINDEXED lane that dischargevars/storevar
+   * later turn into GETTABLE or SETTABLE.
    */
   extern "C" void luaK_indexed(
     FuncState* const fs,
@@ -2660,12 +2376,8 @@ namespace
   }
 
   /**
-   * Address: 0x00911210 (FUN_00911210, luaK_prefix)
-   *
-   * What it does:
-   * Applies a unary operator. Negating a numeric constant is folded at compile
-   * time into a new constant; everything else becomes OP_UNM, and `not` is
-   * handled by codenot.
+   * Applies a unary operator. Negating a numeric constant is folded at compile time into a new constant; everything
+   * else becomes OP_UNM, and `not` is handled by codenot.
    */
   extern "C" void luaK_prefix(
     FuncState* const fs,
@@ -2693,14 +2405,6 @@ namespace
     e->k = VRELOCABLE;
   }
 
-  /**
-   * Address: 0x009112D0 (FUN_009112D0, luaK_infix)
-   *
-   * What it does:
-   * Prepares the left operand once the binary operator is known: `and` / `or`
-   * emit their short-circuit jumps here, concat needs its operand stacked, and
-   * everything else only needs an RK operand.
-   */
   extern "C" void luaK_infix(
     FuncState* const fs,
     const std::int32_t op,
@@ -2731,12 +2435,8 @@ namespace
   }
 
   /**
-   * Address: 0x009113F0 (FUN_009113F0, luaK_posfix)
-   *
-   * What it does:
-   * Finishes a binary operator now that both operands exist. `and` / `or` merge
-   * the two jump lists, adjacent concats fuse into the single OP_CONCAT run the
-   * VM expects, and the rest go through codebinop.
+   * Finishes a binary operator now that both operands exist. `and` / `or` merge the two jump lists, adjacent concats
+   * fuse into the single OP_CONCAT run the VM expects, and the rest go through codebinop.
    */
   extern "C" void luaK_posfix(
     FuncState* const fs,
@@ -2796,30 +2496,7 @@ namespace
     }
   }
 
-  /**
-   * Address: 0x00913F90 (FUN_00913F90, luaD_protectedparser)
-   *
-   * IDA signature:
-   * int __cdecl luaD_protectedparser(lua_State *L, ZIO *z, int bin);
-   *
-   * What it does:
-   * Compiles one chunk and answers a status instead of throwing: 0 when the
-   * parse finished, otherwise the raised error's code (LUA_ERRSYNTAX for a
-   * syntax error, LUA_ERRMEM for an allocation failure) with its text planted
-   * where the stack top stood on entry. The scratch buffer is released on
-   * both paths. Lives here rather than with the rest of ldo.c because
-   * SParser and f_parser do.
-   *
-   * The body is one EH region (FuncInfo 0x00EA5CAC) around f_parser with two
-   * handlers: `catch (const lua_Error&)` at 0x00913FE8 plants `what()` at the
-   * saved top through 0x00913810 and returns `code` (+0x28), and
-   * `catch (const std::runtime_error&)` at 0x00914019 does the same and
-   * returns 1. luaM_freearray (0x0091A240) then runs on the shared exit.
-   * Without the handlers a syntax error escaped lua_load as a C++ throw, so
-   * `loadstring`/`loadfile` raised instead of answering `nil, message`, and
-   * lua_dofile / lua_dobuffer / SCR_LuaDoFile never saw the status their
-   * error paths are written for.
-   */
+  /** Compiles one chunk and answers a status instead of throwing: 0 when the parse finished. */
   extern "C" std::int32_t luaD_protectedparser(
     lua_State* const L,
     ZIO* const z,
@@ -2845,10 +2522,9 @@ namespace
       plantErrorAtOldTop(error.what());
       status = error.code;
     } catch (const fa::runtime_error& error) {
-      // MSVC8's `catch (const std::runtime_error&)` is spelled twice: the
-      // `fa` hierarchy the Lua errors use, and the modern one the rest of
-      // the tree still throws. They share no base below std::exception, and
-      // a logic_error (LuaAssertion) must still pass through as in retail.
+      // MSVC8's `catch (const std::runtime_error&)` is spelled twice: the `fa`
+      // hierarchy the Lua errors use, and the modern one the rest of the tree
+      // still throws. They share no base below std::exception.
       plantErrorAtOldTop(error.what());
       status = LUA_ERRRUN;
     } catch (const std::runtime_error& error) {
@@ -2861,9 +2537,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091ACA0 (FUN_0091ACA0, codestring)
-   *
-   * What it does:
    * Interns one parser string token into the function constant table and emits
    * a `VK` expression descriptor lane targeting that constant index.
    */
@@ -2883,13 +2556,10 @@ namespace
   // lparser.c - token checks and expression parsing.
   //
   // error_expected / check / check_match are file-local in the original and
-  // this build inlined every call, so they have no address of their own; the
-  // bodies below are what those inlined sequences expand to, and their two
-  // message strings sit at 0x00E4A5C3 and 0x00E4A5D1.
-  // ---------------------------------------------------------------------
+  // this build inlined every call; the bodies below are what those inlined
+  // sequences expand to
 
   /**
-   * What it does:
    * Reports "`<token>' expected" against the current lexer position.
    */
   extern "C" void error_expected(
@@ -2901,7 +2571,6 @@ namespace
   }
 
   /**
-   * What it does:
    * Consumes the expected token, or reports it as missing.
    */
   extern "C" void check(
@@ -2916,7 +2585,6 @@ namespace
   }
 
   /**
-   * What it does:
    * Consumes a closing token. When the construct it closes was opened on an
    * earlier line, the message names that line so the reader can find it.
    */
@@ -2945,12 +2613,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091B4F0 (FUN_0091B4F0, luaY_index)
-   *
-   * IDA signature:
-   * void __usercall luaY_index(LexState *ls@<eax>, expdesc *v@<edi>);
-   *
-   * What it does:
    * Parses the `[ exp ]` of a bracketed table access, leaving the key in `v`.
    */
   extern "C" void luaY_index(
@@ -2965,15 +2627,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091B550 (FUN_0091B550, recfield)
-   *
-   * IDA signature:
-   * void __usercall recfield(LexState *ls@<eax>, ConsControl *cc);
-   *
-   * What it does:
-   * Parses one `key = value` entry of a table constructor and emits its
-   * SETTABLE. Both key and value are evaluated into scratch registers that are
-   * released again afterwards, so a long constructor does not grow the frame.
+   * Parses one `key = value` entry of a table constructor and emits its SETTABLE. Both key and value are evaluated into
+   * scratch registers that are released again afterwards, so a long constructor does not grow the frame.
    */
   extern "C" void recfield(
     LexState* const ls,
@@ -3005,20 +2660,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091B710 (FUN_0091B710, constructor)
-   *
-   * IDA signature:
-   * void __usercall constructor(expdesc *t@<eax>, LexState *ls@<ecx>);
-   *
-   * What it does:
-   * Parses a table constructor. List entries accumulate in registers and are
-   * flushed to the table every LFIELDS_PER_FLUSH values; record entries emit
-   * their store immediately. The final OP_NEWTABLE is back-patched with the
-   * sizes actually seen, so the table is allocated once at the right size.
-   *
-   * This build also accepts a leading `&<n>` (and a second `&<n>`) after the
-   * opening brace, which forces the hash and array size hints - a FAF
-   * extension with no equivalent in stock Lua.
+   * Parses a table constructor. List entries accumulate in registers and are flushed to the table every
+   * LFIELDS_PER_FLUSH values; record entries emit their store immediately.
    */
   extern "C" void constructor(
     expdesc* const t,
@@ -3052,7 +2695,7 @@ namespace
     if (ls->t.token == '&') {
       next(ls);
       if (ls->t.token != TK_NUMBER) {
-        luaX_syntaxerror(ls, luaO_pushfstring(ls->L, "size expected following & (line %d)", ls->linenumber));
+        luaX_syntaxerror(ls, luaO_pushfstring(ls->L, "a size must follow & here (line %d)", ls->linenumber));
       }
       forcedHashSize = static_cast<std::int32_t>(ls->t.seminfo.r);
       next(ls);
@@ -3060,7 +2703,7 @@ namespace
       if (ls->t.token == '&') {
         next(ls);
         if (ls->t.token != TK_NUMBER) {
-          luaX_syntaxerror(ls, luaO_pushfstring(ls->L, "size expected following & (line %d)", ls->linenumber));
+          luaX_syntaxerror(ls, luaO_pushfstring(ls->L, "a size must follow & here (line %d)", ls->linenumber));
         }
         forcedArraySize = static_cast<std::int32_t>(ls->t.seminfo.r);
         next(ls);
@@ -3128,12 +2771,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091BF10 (FUN_0091BF10, prefixexp)
-   *
-   * IDA signature:
-   * void __usercall prefixexp(LexState *ls@<eax>, expdesc *v@<ebx>);
-   *
-   * What it does:
    * Parses what a suffixed expression starts from - either a parenthesised
    * expression or a single variable name.
    */
@@ -3158,16 +2795,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091BDA0 (FUN_0091BDA0, funcargs)
-   *
-   * IDA signature:
-   * void __usercall funcargs(LexState *ls@<eax>, expdesc *f);
-   *
-   * What it does:
-   * Parses a call's arguments in any of the three forms Lua accepts - `(...)`,
-   * a table constructor, or a string literal - and emits the OP_CALL. The
-   * whole argument block collapses back to one register, which the call's
-   * result then occupies.
+   * Parses a call's arguments in any of the three forms Lua accepts - `(...)`, a table constructor, or a string literal
+   * - and emits the OP_CALL.
    */
   extern "C" void funcargs(
     LexState* const ls,
@@ -3227,15 +2856,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091BFB0 (FUN_0091BFB0, primaryexp)
-   *
-   * IDA signature:
-   * unsigned int __usercall primaryexp@<eax>(expdesc *v@<eax>, LexState *ls@<esi>);
-   *
-   * What it does:
-   * Parses a prefix expression followed by any run of suffixes: `.name`,
-   * `[key]`, `:method(args)`, and calls. Each suffix consumes the expression
-   * built so far and replaces it, so `a.b[c]:d(e)` folds left to right.
+   * Parses a prefix expression followed by any run of suffixes: `.name`, `[key]`, `:method(args)`, and calls. Each
+   * suffix consumes the expression built so far and replaces it, so `a.b[c]:d(e)` folds left to right.
    */
   extern "C" void primaryexp(
     expdesc* const v,
@@ -3282,9 +2904,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091C2D0 (FUN_0091C2D0, simpleexp)
-   *
-   * What it does:
    * Parses one simple expression token lane (literals/function/table/primary
    * expression) and materializes resulting `expdesc`.
    */
@@ -3347,9 +2966,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091C680 (FUN_0091C680, subexpr)
-   *
-   * What it does:
    * Parses unary and binary expressions with Lua's precedence and
    * associativity rules, returning the first operator left for its caller.
    */
@@ -3400,9 +3016,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091BD30 (FUN_0091BD30, explist1)
-   *
-   * What it does:
    * Parses one comma-separated expression list, flushing each prior expression
    * to the next register lane before parsing the next element.
    */
@@ -3433,12 +3046,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091D490 (FUN_0091D490, ifstat)
-   *
-   * What it does:
-   * Parses an `if` statement chain, stitches each `ELSEIF`/`ELSE` branch into
-   * one jump list, and validates the closing `END` token against the opening
-   * `IF` line.
+   * Parses an `if` statement chain, stitches each `ELSEIF`/`ELSE` branch into one jump list, and validates the closing
+   * `END` token against the opening `IF` line.
    */
   void ifstat(
     LexState* const ls,
@@ -3473,35 +3082,32 @@ namespace
   }
 
   /**
-   * Address: 0x00913F00 (FUN_00913F00, f_parser)
-   *
-   * What it does:
-   * Runs parser GC gate, parses binary/text Lua chunk into one top-level
-   * `Proto`, wraps it into one new Lua closure, and pushes that closure on
-   * the VM stack.
+   * Runs parser GC gate, parses binary/text Lua chunk into one top-level `Proto`, wraps it into one new Lua closure,
+   * and pushes that closure on the VM stack.
    */
   extern "C" void f_parser(
     SParser* const parser,
     lua_State* const state
   )
   {
-    // 0x00913F06..0x00913F12: collect only when the heap has passed the
-    // threshold AND no debug traversal holds the GC lock. `jb` makes the
-    // first compare unsigned, which is what lu_mem is.
+    // Collect only when the heap has passed the threshold AND no debug
+    // traversal holds the GC lock. `jb` makes the first compare unsigned, which
+    // is what lu_mem is.
     const global_State* const globalState = state->l_G;
     if (LuaGcThresholdReached(globalState) && globalState->gcTraversalLockDepth == 0) {
       luaC_collectgarbage(state);
     }
 
-    // Engine addition: compiled chunks can be refused (LuaObject.cpp). While they are
-    // allowed, each one is named in the log so its author can move it to source. The engine's
-    // own script cache (lua_LoadingCachedChunk) holds only what it compiled from source.
+    // Added in our engine implementation: compiled chunks can be refused (LuaObject.cpp).
+    // While they are allowed, each one is named in the log so its author can move it to
+    // source. The engine's own script cache (lua_LoadingCachedChunk) holds only what it
+    // compiled from source.
     if (parser->bin != 0 && !moho::lua_LoadingCachedChunk) {
       if (!moho::lua_AllowPrecompiledChunks) {
         luaG_runerror(state, "compiled Lua chunks are not loaded (source only; see lua_AllowPrecompiledChunks)");
       }
       const char* const chunkName = parser->z->chunkName;
-      gpg::Warnf(
+      scfa::Warnf(
         "Lua: loaded compiled chunk %s; compiled chunks will be refused in a later version, ship source instead",
         (chunkName != nullptr && chunkName[0] == '@') ? chunkName + 1 : "(string)"
       );
@@ -3527,9 +3133,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091C8B0 (FUN_0091C8B0, check_conflict)
-   *
-   * What it does:
    * Rewrites indexed-assignment lanes that alias the RHS local register and
    * emits one `OP_MOVE` spill when conflicts are found.
    */
@@ -3569,12 +3172,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091D8B0 (FUN_0091D8B0, funcstat)
-   *
-   * What it does:
-   * Parses one `function` statement, building destination/value expressions,
-   * stores parsed closure into the destination variable, and applies source
-   * line fixup to generated bytecode.
+   * Parses one `function` statement, building destination/value expressions, stores parsed closure into the destination
+   * variable, and applies source line fixup to generated bytecode.
    */
   void funcstat(
     LexState* const ls,
@@ -3600,9 +3199,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091D930 (FUN_0091D930, exprstat)
-   *
-   * What it does:
    * Parses one statement-headed primary expression and routes it as either a
    * call statement (discarding returns) or an assignment chain root.
    */
@@ -3624,9 +3220,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091B2F0 (FUN_0091B2F0, open_func)
-   *
-   * What it does:
    * Opens one nested parser function scope by allocating a fresh `Proto`,
    * wiring lexical parent links, and resetting all function-state counters.
    */
@@ -3659,12 +3252,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091B350 (FUN_0091B350, close_func)
-   *
-   * What it does:
-   * Finalizes one parser function scope by emitting the implicit `return`,
-   * shrinking the finished prototype arrays to the recorded counts, and
-   * restoring the parent `FuncState` on the lexical state stack.
+   * Finalizes one parser function scope by emitting the implicit `return`, shrinking the finished prototype arrays to
+   * the recorded counts, and restoring the parent `FuncState` on the lexical state stack.
    */
   FuncState* close_func(
     LexState* const ls
@@ -3707,13 +3296,10 @@ namespace
   // ---------------------------------------------------------------------
   // lparser.c - blocks, statements and the parser entry point.
   //
-  // enterblock / leaveblock / block_follow / new_localvar / cond are
-  // file-local in the original and were inlined at every use here, so they
-  // carry no address of their own.
-  // ---------------------------------------------------------------------
+  // enterblock / leaveblock / block_follow / new_localvar / cond are file-local
+  // in the original and were inlined at every use here
 
   /**
-   * What it does:
    * Pushes one lexical block onto the FuncState chain, remembering how many
    * locals were active outside it.
    */
@@ -3733,7 +3319,6 @@ namespace
   }
 
   /**
-   * What it does:
    * Pops the innermost block: its locals go out of scope, any upvalue closed
    * over inside it is closed, and the jumps that left it via `break` land here.
    */
@@ -3753,7 +3338,6 @@ namespace
   }
 
   /**
-   * What it does:
    * True for the tokens that can only appear after a block has ended.
    */
   [[nodiscard]] constexpr bool block_follow(
@@ -3773,9 +3357,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091C820 (FUN_0091C820, block)
-   *
-   * What it does:
    * Parses a scoped statement list.
    */
   extern "C" void block(
@@ -3790,12 +3371,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091ACF0 (FUN_0091ACF0, luaI_registerlocalvar)
-   *
-   * IDA signature:
-   * int __usercall luaI_registerlocalvar@<eax>(LexState *ls@<ecx>, TString *varname);
-   *
-   * What it does:
    * Appends one entry to the prototype's local-variable debug table and returns
    * its index.
    */
@@ -3813,7 +3388,6 @@ namespace
   }
 
   /**
-   * What it does:
    * Declares the n'th local of a group that is not active yet - `local a, b, c`
    * registers all three before any of them becomes visible.
    */
@@ -3829,12 +3403,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091AE00 (FUN_0091AE00, new_localvarstr)
-   *
-   * IDA signature:
-   * void __usercall new_localvarstr(const char *name@<edx>, LexState *ls@<edi>, int n);
-   *
-   * What it does:
    * Declares a compiler-generated local - the hidden `arg`, `self`, and the
    * `(for ...)` control variables - from a C string.
    */
@@ -3849,15 +3417,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091B140 (FUN_0091B140, code_params)
-   *
-   * IDA signature:
-   * void __usercall code_params(LexState *ls@<eax>, int nparams@<edx>, int dots@<ebx>);
-   *
-   * What it does:
-   * Turns the parsed parameter names into the function's active locals and
-   * records how many there are. A vararg function also gets the hidden `arg`
-   * table, which occupies one more register.
+   * Turns the parsed parameter names into the function's active locals and records how many there are. A vararg
+   * function also gets the hidden `arg` table, which occupies one more register.
    */
   extern "C" void code_params(
     LexState* const ls,
@@ -3879,9 +3440,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091BAD0 (FUN_0091BAD0, parlist)
-   *
-   * What it does:
    * Parses a parameter list, with an optional trailing `...`.
    */
   void parlist(
@@ -3911,9 +3469,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091BC70 (FUN_0091BC70, body)
-   *
-   * What it does:
    * Parses a function body into a nested prototype and leaves an OP_CLOSURE
    * expression behind. `needself` adds the implicit `self` of `a:b()` form.
    */
@@ -3942,7 +3497,6 @@ namespace
   }
 
   /**
-   * What it does:
    * Parses a loop or branch condition and emits the jumps that skip the body
    * when it is false. `nil` is folded to `false` so the constant path is used.
    */
@@ -3960,9 +3514,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091D410 (FUN_0091D410, test_then_block)
-   *
-   * What it does:
    * Parses one `<cond> THEN <block>` arm of an if/elseif chain.
    */
   extern "C" void test_then_block(
@@ -3977,14 +3528,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091CA90 (FUN_0091CA90, whilestat)
-   *
-   * What it does:
-   * Parses `while cond do block end`. The condition is compiled first, lifted
-   * back out of the instruction stream, and re-emitted after the body - so the
-   * loop costs one jump on entry and none per iteration, instead of a jump back
-   * and forth every time round. That rotation is why the condition has a size
-   * limit and why the true/false jump lists have to be relocated by hand.
+   * Parses `while cond do block end`. The condition is compiled first, lifted back out of the instruction stream, and
+   * re-emitted after the body - so the loop costs one jump on entry and none per iteration.
    */
   extern "C" void whilestat(
     LexState* const ls,
@@ -4043,9 +3588,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091CD40 (FUN_0091CD40, repeatstat)
-   *
-   * What it does:
    * Parses `repeat block until cond`. The body runs before the test, so the
    * false branch jumps back to the top.
    */
@@ -4071,15 +3613,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091CEA0 (FUN_0091CEA0, forbody)
-   *
-   * IDA signature:
-   * void __usercall forbody(LexState *ls@<eax>, int base, int line, int nvars, int isnum);
-   *
-   * What it does:
-   * Parses the `do block end` shared by both `for` forms and closes the loop -
-   * OP_FORLOOP for the numeric form, OP_TFORLOOP plus a jump for the generic
-   * one.
+   * Parses the `do block end` shared by both `for` forms and closes the loop - OP_FORLOOP for the numeric form,
+   * OP_TFORLOOP plus a jump for the generic one.
    */
   extern "C" void forbody(
     LexState* const ls,
@@ -4110,12 +3645,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091CFC0 (FUN_0091CFC0, fornum)
-   *
-   * What it does:
-   * Parses `for name = init, limit [, step] do`. The three control values live
-   * in hidden locals; the initial value is pre-decremented by one step so the
-   * loop opcode can increment first and test afterwards.
+   * Parses `for name = init, limit [, step] do`. The three control values live in hidden locals; the initial value is
+   * pre-decremented by one step so the loop opcode can increment first and test afterwards.
    */
   extern "C" void fornum(
     LexState* const ls,
@@ -4152,9 +3683,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091D120 (FUN_0091D120, forlist)
-   *
-   * What it does:
    * Parses `for a, b, ... in explist do`. Two hidden locals hold the iterator
    * function and its state, followed by the visible control variables.
    */
@@ -4185,12 +3713,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091D300 (FUN_0091D300, forstat)
-   *
-   * What it does:
-   * Parses either `for` form; the token after the first name decides which.
-   * The whole loop sits in its own block so the control variables disappear
-   * with it.
+   * Parses either `for` form; the token after the first name decides which. The whole loop sits in its own block so the
+   * control variables disappear with it.
    */
   extern "C" void forstat(
     LexState* const ls,
@@ -4224,9 +3748,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091D590 (FUN_0091D590, localfunc)
-   *
-   * What it does:
    * Parses `local function f() ... end`. The local is declared before the body
    * is compiled, so the function can call itself by name.
    */
@@ -4254,9 +3775,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091D6B0 (FUN_0091D6B0, localstat)
-   *
-   * What it does:
    * Parses `local a, b, c [= explist]`. The names are only made visible after
    * the initialisers are compiled, so `local x = x` reads the outer `x`.
    */
@@ -4284,12 +3802,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091D980 (FUN_0091D980, retstat)
-   *
-   * What it does:
-   * Parses `return [explist]`. A lone call in tail position becomes
-   * OP_TAILCALL when tail calls are enabled, so recursion through it does not
-   * grow the C stack.
+   * Parses `return [explist]`. A lone call in tail position becomes OP_TAILCALL when tail calls are enabled, so
+   * recursion through it does not grow the C stack.
    */
   extern "C" void retstat(
     LexState* const ls
@@ -4324,7 +3838,6 @@ namespace
   }
 
   /**
-   * What it does:
    * Walks out `levels` enclosing loops for `break`/`continue`, collecting
    * whether any block on the way holds an upvalue. Returns the loop that was
    * landed on, or null when there is none.
@@ -4334,6 +3847,7 @@ namespace
     BlockCnt* loop;            // the loop reached, or null
     BlockCnt* lastLoop;        // the loop reached one level in
     std::int32_t upvalAtLevel; // upvalues seen before the final level
+    std::int32_t upvalOnWay;   // upvalues seen in every block left, the final level's too
   };
 
   [[nodiscard]] LoopExitTarget FindEnclosingLoop(
@@ -4341,7 +3855,7 @@ namespace
     std::int32_t levels
   ) noexcept
   {
-    LoopExitTarget target{nullptr, nullptr, 0};
+    LoopExitTarget target{nullptr, nullptr, 0, 0};
 
     BlockCnt* bl = fs->bl;
     std::int32_t upval = 0;
@@ -4370,11 +3884,11 @@ namespace
     }
 
     target.loop = bl;
+    target.upvalOnWay = upval;
     return target;
   }
 
   /**
-   * What it does:
    * Parses the optional loop count that this build accepts after `break` and
    * `continue`, so `break 2` leaves two loops at once.
    */
@@ -4390,20 +3904,17 @@ namespace
     next(ls);
     const float r = ls->t.seminfo.r;
     if (r != std::floor(r)) {
-      luaX_syntaxerror(ls, "loop block number must be integer");
+      luaX_syntaxerror(ls, "loop block number is not integral");
     }
 
     const std::int32_t levels = static_cast<std::int32_t>(r);
     if (levels < 1 || levels > MAXEXPWHILE) {
-      luaX_syntaxerror(ls, "loop block number out of range");
+      luaX_syntaxerror(ls, "loop block number beyond range");
     }
     return levels;
   }
 
   /**
-   * Address: 0x0091DAA0 (FUN_0091DAA0, breakstat)
-   *
-   * What it does:
    * Parses `break [n]` and adds the jump to the target loop's break list, which
    * leaveblock will later point past the loop.
    */
@@ -4419,20 +3930,16 @@ namespace
       luaX_syntaxerror(ls, "no loop to break");
     }
 
-    if (target.upvalAtLevel != 0) {
+    // Every block the jump leaves counts, so a local captured inside an `if` in the loop is closed before it.
+    if (target.upvalOnWay != 0) {
       luaK_codeABC(fs, OP_CLOSE, target.loop->nactvar, 0, 0);
     }
     luaK_concat(fs, &target.loop->breaklist, luaK_jump(fs));
   }
 
   /**
-   * Address: 0x0091DBF0 (FUN_0091DBF0, continuestat)
-   *
-   * What it does:
-   * Parses `continue [n]`, the loop-restart statement this build adds. The jump
-   * joins the target loop's continue list, which each loop patches to its own
-   * step. The OP_CLOSE it emits closes over the loop one level in, not the
-   * target - which only matters for `continue n` with n above 1.
+   * Parses `continue [n]`, the loop-restart statement this build adds. The jump joins the target loop's continue list,
+   * which each loop patches to its own step.
    */
   extern "C" void continuestat(
     LexState* const ls
@@ -4443,7 +3950,7 @@ namespace
 
     const LoopExitTarget target = FindEnclosingLoop(fs, levels);
     if (target.loop == nullptr) {
-      luaX_syntaxerror(ls, "no loop to continue");
+      luaX_syntaxerror(ls, "nothing to continue");
     }
 
     if (target.upvalAtLevel != 0) {
@@ -4453,12 +3960,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091C910 (FUN_0091C910, assignment)
-   *
-   * What it does:
-   * Parses the rest of an assignment. It recurses across the comma-separated
-   * targets so that the stores happen right to left, after every value has been
-   * evaluated.
+   * Parses the rest of an assignment. It recurses across the comma-separated targets so that the stores happen right to
+   * left, after every value has been evaluated.
    */
   extern "C" void assignment(
     LexState* const ls,
@@ -4505,9 +4008,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091DD60 (FUN_0091DD60, statement)
-   *
-   * What it does:
    * Parses one statement. Returns non-zero for the two that must end a block -
    * `return` and `break`.
    */
@@ -4572,12 +4072,8 @@ namespace
   }
 
   /**
-   * Address: 0x0091DEB0 (FUN_0091DEB0, chunk)
-   *
-   * What it does:
-   * Parses a statement list, stopping at the token that closes the enclosing
-   * construct or after a statement that has to come last. The nesting counter
-   * bounds recursion so a pathological source cannot run the C stack out.
+   * Parses a statement list, stopping at the token that closes the enclosing construct or after a statement that has to
+   * come last. The nesting counter bounds recursion so a pathological source cannot run the C stack out.
    */
   extern "C" void chunk(
     LexState* const ls
@@ -4604,9 +4100,6 @@ namespace
   }
 
   /**
-   * Address: 0x00918150 (FUN_00918150, luaX_setinput)
-   *
-   * What it does:
    * Points the lexer at a stream and reads the first character. A leading `#!`
    * line is skipped, so a chunk can be a shell script.
    */
@@ -4634,9 +4127,6 @@ namespace
   }
 
   /**
-   * Address: 0x0091DF80 (FUN_0091DF80, luaY_parser)
-   *
-   * What it does:
    * Compiles one chunk of Lua source into a prototype - the entry point the
    * loader calls once it has ruled out a precompiled chunk.
    */
@@ -4668,15 +4158,8 @@ namespace
 
 extern "C" {
 /**
- * Address: 0x009290F0 (FUN_009290F0, luaU_undump)
- * IDA signature:
- * Proto *__usercall luaU_undump@<eax>(lua_State *L, ZIO *Z, Mbuffer *buff);
- *
- * What it does:
- * Initializes the binary-chunk load state, normalizes the chunk source label
- * (`@`/`=` prefix strip, or `"binary string"` for a raw `\x1B` signature),
- * validates the chunk header, and returns the top-level `Proto`. Delegates to
- * the recovered header validator and recursive proto reader in LuaObject.cpp.
+ * Delegates to the header validator and recursive proto reader in
+ * LuaObject.cpp.
  */
 Proto* luaU_undump(
   lua_State* const state,

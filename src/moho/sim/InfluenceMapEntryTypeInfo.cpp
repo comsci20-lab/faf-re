@@ -5,7 +5,7 @@
 #include <typeinfo>
 
 #include "moho/sim/CInfluenceMap.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -14,19 +14,13 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x007177B0 (FUN_007177B0, sub_7177B0)
-   */
   InfluenceMapEntryTypeInfo::InfluenceMapEntryTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(InfluenceMapEntry), this);
+    scfa::PreRegisterRType(typeid(InfluenceMapEntry), this);
   }
 
   /**
-   * Address: 0x00BDA700 (FUN_00BDA700, sub_BDA700)
-   *
-   * What it does:
    * Forces InfluenceMapEntry RTTI preregistration bootstrap.
    */
   void register_InfluenceMapEntryTypeInfo()
@@ -34,29 +28,17 @@ namespace moho
     (void)gInfluenceMapEntryTypeInfo;
   }
 
-  /**
-   * Address: 0x00717840 (FUN_00717840, Moho::InfluenceMapEntryTypeInfo::dtr)
-   */
   InfluenceMapEntryTypeInfo::~InfluenceMapEntryTypeInfo() = default;
 
-  /**
-   * Address: 0x00717830 (FUN_00717830, Moho::InfluenceMapEntryTypeInfo::GetName)
-   */
   const char* InfluenceMapEntryTypeInfo::GetName() const
   {
     return "InfluenceMapEntry";
   }
 
-  /**
-   * Address: 0x00717810 (FUN_00717810, Moho::InfluenceMapEntryTypeInfo::Init)
-   *
-   * IDA signature:
-   * void __thiscall Moho::InfluenceMapEntryTypeInfo::Init(gpg::RType *this);
-   */
   void InfluenceMapEntryTypeInfo::Init()
   {
     size_ = sizeof(InfluenceMapEntry);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 } // namespace moho
@@ -75,8 +57,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_InfluenceMapEntryTypeInfo_c13fe8,
   moho::register_InfluenceMapEntryTypeInfo
 )

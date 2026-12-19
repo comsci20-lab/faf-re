@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #255): <objbase.h> for the Linux client. The client starts COM on the
-// threads that use XACT and the texture codec; on Linux neither is COM (FAudio, DirectXTex's CPU
-// code), so there is nothing to start or stop.
+// Added in our engine implementation (issue #255): <objbase.h> for the Linux client. The client
+// starts COM on the threads that use XACT and the texture codec; on Linux neither is COM
+// (FAudio, DirectXTex's CPU code), so there is nothing to start or stop.
 
 #if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/objbase.h is for builds without the Windows SDK"

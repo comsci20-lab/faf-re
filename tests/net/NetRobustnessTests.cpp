@@ -13,22 +13,27 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <limits>
+#include <new>
 #include <random>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/algorithms/MD5.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/PipeStream.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaParser.h"
 #include "lua/LuaPrimitives.h"
@@ -49,7 +54,7 @@
 #include "moho/net/EClientMsg.h"
 #include "moho/net/ECmdStreamOp.h"
 #include "moho/net/MatchLobbyMsg.h"
-#include "gpg/core/algorithms/SHA256.h"
+#include "scfa/core/algorithms/SHA256.h"
 #include "moho/net/CommandStreamCheck.h"
 #include "moho/net/IClientMgrUIInterface.h"
 #include "moho/net/NetConVars.h"
@@ -196,9 +201,9 @@ namespace
     LuaPlus::LuaState& state = TestLuaState();
     const int top = lua_gettop(state.GetCState());
 
-    const gpg::MemBuffer<const char> buffer = gpg::CopyMemBuffer(bytes.data(), bytes.size());
-    gpg::MemBufferStream stream(buffer);
-    gpg::BinaryReader reader(&stream);
+    const scfa::MemBuffer<const char> buffer = scfa::CopyMemBuffer(bytes.data(), bytes.size());
+    scfa::MemBufferStream stream(buffer);
+    scfa::BinaryReader reader(&stream);
 
     bool decoded = true;
     try {
@@ -234,7 +239,7 @@ namespace
     EXPECT_TRUE(out["Type"].IsString() && std::strcmp(out["Type"].GetString(), "Chat") == 0);
     EXPECT_TRUE(out[1].IsNumber() && out[1].GetNumber() == 7.0);
 
-    // Top-level nil, stray end tag and unknown tag decode to nil, as in the binary.
+    // Top-level nil, stray end tag and unknown tag decode to nil.
     EXPECT_TRUE(Decode(LuaNil(), out) && out.IsNil());
     EXPECT_TRUE(Decode(std::string(1, '\x05'), out) && out.IsNil());
     EXPECT_TRUE(Decode(std::string(1, '\x09'), out) && out.IsNil());
@@ -345,7 +350,7 @@ namespace
     bool& encoded
   )
   {
-    gpg::MemBufferStream stream(256u);
+    scfa::MemBufferStream stream(256u);
     encoded = value.ToByteStream(stream);
     return std::string(stream.mWriteStart, stream.BytesWritten());
   }
@@ -357,7 +362,6 @@ namespace
       Encode(LuaGlobal("scfa_test_t = { a = 1, f = print, b = 'x', [print] = 2 }", "scfa_test_t"), encoded);
     EXPECT_FALSE(encoded);
 
-    // The binary wrote nil for the function, which no decoder accepts.
     LuaPlus::LuaObject out;
     EXPECT_TRUE(Decode(bytes, out) && out.IsTable());
     EXPECT_TRUE(out["a"].IsNumber() && out["a"].GetNumber() == 1.0);
@@ -420,16 +424,16 @@ namespace
     {
       // A header whose size is below the 3-byte header itself never frames.
       const std::string wire = Bytes{}.U8(106).U8(2).U8(0).Raw("xyz").data;
-      const gpg::MemBuffer<const char> buffer = gpg::CopyMemBuffer(wire.data(), wire.size());
-      gpg::MemBufferStream stream(buffer);
+      const scfa::MemBuffer<const char> buffer = scfa::CopyMemBuffer(wire.data(), wire.size());
+      scfa::MemBufferStream stream(buffer);
       CMessage msg;
       EXPECT_FALSE(msg.Read(&stream));
       EXPECT_TRUE(msg.HasInvalidLength());
     }
     {
       const std::string wire = Bytes{}.U8(106).U8(5).U8(0).Raw("ab").data;
-      const gpg::MemBuffer<const char> buffer = gpg::CopyMemBuffer(wire.data(), wire.size());
-      gpg::MemBufferStream stream(buffer);
+      const scfa::MemBuffer<const char> buffer = scfa::CopyMemBuffer(wire.data(), wire.size());
+      scfa::MemBufferStream stream(buffer);
       CMessage msg;
       EXPECT_TRUE(msg.Read(&stream));
       EXPECT_FALSE(msg.HasInvalidLength());
@@ -465,7 +469,7 @@ namespace
       Note(ECmdStreamOp::CMDST_CommandSourceTerminated);
     }
     void VerifyChecksum(
-      gpg::MD5Digest const&,
+      scfa::MD5Digest const&,
       CSeqNo
     ) override
     {
@@ -494,7 +498,7 @@ namespace
     }
     void CreateProp(
       const char*,
-      Wm3::Vec3f const&
+      moho::math::Vector3f const&
     ) override
     {
       Note(ECmdStreamOp::CMDST_CreateProp);
@@ -515,8 +519,8 @@ namespace
     }
     void ProcessInfoPair(
       EntId,
-      gpg::StrArg,
-      gpg::StrArg
+      scfa::StrArg,
+      scfa::StrArg
     ) override
     {
       Note(ECmdStreamOp::CMDST_ProcessInfoPair);
@@ -567,8 +571,8 @@ namespace
     }
     void SetCommandCells(
       CmdId,
-      gpg::core::FastVector<SOCellPos> const&,
-      Wm3::Vector3<float> const&
+      scfa::core::FastVector<SOCellPos> const&,
+      moho::math::Vector3<float> const&
     ) override
     {
       Note(ECmdStreamOp::CMDST_SetCommandCells);
@@ -597,7 +601,7 @@ namespace
     }
     void ExecuteDebugCommand(
       const char*,
-      Wm3::Vector3<float> const&,
+      moho::math::Vector3<float> const&,
       uint32_t,
       BVSet<EntId, EntIdUniverse> const&
     ) override
@@ -619,7 +623,7 @@ namespace
   struct DecoderFixture
   {
     CountingSink sink;
-    fa::auto_ptr<gpg::Stream> recording;
+    fa::auto_ptr<scfa::Stream> recording;
     CDecoder decoder{&sink, recording, nullptr, &TestLuaState()};
 
     void Feed(
@@ -682,7 +686,7 @@ namespace
     // An entity count far beyond the message.
     f.Feed(ECmdStreamOp::CMDST_LuaSimCallback, Bytes{}.Str("cb").Raw(args).U32(0xFFFFFFFFu).data);
     f.Feed(ECmdStreamOp::CMDST_LuaSimCallback, Bytes{}.Str("cb").Raw(args).U32(1000).I32(1).data);
-    // Ids of two types (the last one is the one the binary never checks).
+    // Ids of two types.
     f.Feed(
       ECmdStreamOp::CMDST_LuaSimCallback, Bytes{}.Str("cb").Raw(args).U32(2).U32(0x00000001u).U32(0xF0000001u).data
     );
@@ -769,7 +773,7 @@ namespace
     void Close() override {}
     fa::string ToString() override
     {
-      return gpg::STR_Printf("fake:%u", static_cast<unsigned>(port));
+      return scfa::STR_Printf("fake:%u", static_cast<unsigned>(port));
     }
     void ScheduleDestroy() override
     {
@@ -841,7 +845,14 @@ namespace
     {}
     // Addresses that are trying to connect, for FindNextAddress.
     std::vector<std::pair<u_long, u_short>> incoming;
-    void Pull() override {}
+    // What the messages of the next Pull do.
+    std::function<void()> onPull;
+    void Pull() override
+    {
+      if (onPull) {
+        std::exchange(onPull, nullptr)();
+      }
+    }
     void Push() override {}
     void SelectEvent(
       HANDLE
@@ -1235,9 +1246,48 @@ namespace
     EXPECT_TRUE(f->remote->mPipe.GetLength() > before);
   }
 
-  // A rejoin candidate holds its manager, the seat it asks for and a link of the manager's connector. It goes with
-  // the manager, and lets go of the link before the connector's Destroy, after which the connector's thread deletes
-  // the link (REJOIN_ForgetManager). Left behind, a later manager made at the same address took it for its own.
+  // A replay's viewer has no command source (0xFF): of what its UI sends only leaving the game (`SessionEndGame`, the
+  // manager's Disconnect) reaches the sim, so the sim ends the game and the score screen can show (issue #651).
+  void TestViewerEndGameReachesTheSim()
+  {
+    constexpr std::uint8_t kNoSource = 0xFFu;
+    QuietUi ui;
+    // Left alive on purpose, as in the client fixture.
+    CClientManagerImpl* const manager = CLIENT_CreateClientManager(2, nullptr, 0, true);
+    manager->mInterface = &ui;
+    auto* const viewer = static_cast<CClientBase*>(manager->CreateLocalClient("viewer", 1, 1, kNoSource));
+
+    // The driver's claim at construction, a command from the viewer's UI, leaving, and the beat that carries them.
+    CMessage claim = MakeMessage(ECmdStreamOp::CMDST_SetCommandSource, Bytes{}.U8(kNoSource).data);
+    viewer->Process(claim);
+    CMessage command = MakeMessage(ECmdStreamOp::CMDST_DestroyEntity, Bytes{}.I32(1).data);
+    viewer->Process(command);
+    manager->Disconnect();
+    CMessage advance = MakeMessage(ECmdStreamOp::CMDST_Advance, Bytes{}.I32(1).data);
+    viewer->Process(advance);
+
+    CommandSourceId lastEmitted = 0u;
+    scfa::PipeStream merged;
+    viewer->UpdateState(1, &lastEmitted, &merged);
+    merged.VirtFlush();
+    (void)merged.Close(scfa::Stream::ModeSend); // the reads below stop at the end instead of waiting for more
+
+    bool endGame = false;
+    bool destroyEntity = false;
+    CMessage message{};
+    while (message.ReadMessage(&merged)) {
+      const auto op = static_cast<ECmdStreamOp>(message.GetType().raw());
+      endGame = endGame || op == ECmdStreamOp::CMDST_EndGame;
+      destroyEntity = destroyEntity || op == ECmdStreamOp::CMDST_DestroyEntity;
+      message.Clear();
+    }
+    EXPECT_TRUE(endGame);
+    EXPECT_FALSE(destroyEntity);
+    EXPECT_EQ(lastEmitted, static_cast<CommandSourceId>(kNoSource));
+  }
+
+  // A rejoin candidate holds its manager, the seat it asks for and a link of the manager's connector. It goes with the
+  // manager, and lets go of the link before the connector's Destroy.
   void TestRejoinCandidateGoesWithItsManager()
   {
     constexpr u_long kSeatAddress = 0x0A000002u;
@@ -1438,8 +1488,7 @@ namespace
   }
 
   // From the connector's Destroy on, its thread deletes the connections and their receiver linkages
-  // (CNetUDPConnector::Entry), while the lobby's own destructor goes on on this thread: the lobby has let go of
-  // every connection before Destroy (CMatchLobby::~CMatchLobby).
+  // (CNetUDPConnector::Entry).
   void TestLobbyLetsGoOfItsConnectionsBeforeDestroyingTheConnector()
   {
     MatchLobbyFixture* const f = new MatchLobbyFixture();
@@ -1454,10 +1503,30 @@ namespace
     EXPECT_EQ(f->connector.linkedAtDestroy, 0);
   }
 
+  // A message of the lobby's own pull can end it: FAF's script destroys the lobby in `Ejected` and `ConnectionFailed`.
+  // The lobby lives in memory of the test, which is cleared with its end, so a pull that goes on with it stops here.
+  void TestLobbyCanEndInItsOwnPull()
+  {
+    LuaPlus::LuaObject lobbyClass;
+    lobbyClass.AssignNewTable(&TestLuaState(), 0, 0);
+    FakeConnector connector;
+    alignas(CMatchLobby) std::byte memory[sizeof(CMatchLobby)];
+    auto* const lobby =
+      ::new (static_cast<void*>(memory)) CMatchLobby(lobbyClass, &connector, 16, false, "local", kLocalUid);
+    bool ended = false;
+    connector.onPull = [&] {
+      lobby->~CMatchLobby();
+      std::memset(memory, 0, sizeof(memory));
+      ended = true;
+    };
+    WIN_GetBeforeEventsStage().UserFrame();
+    EXPECT_TRUE(ended);
+  }
+
   // --- Order stream check ------------------------------------------------------------------
 
   std::string HexOf(
-    const gpg::SHA256::Digest& digest
+    const scfa::SHA256::Digest& digest
   )
   {
     static const char* const kHex = "0123456789abcdef";
@@ -1472,7 +1541,7 @@ namespace
   void TestSha256Vectors()
   {
     const auto hashOf = [](const std::string& text) {
-      gpg::SHA256 hash;
+      scfa::SHA256 hash;
       hash.Update(text.data(), text.size());
       return HexOf(hash.Snapshot());
     };
@@ -1482,7 +1551,7 @@ namespace
     EXPECT_EQ(hashOf(twoBlocks), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
 
     // In pieces, and with a snapshot in between, it is the same hash.
-    gpg::SHA256 pieces;
+    scfa::SHA256 pieces;
     for (const char c : twoBlocks) {
       pieces.Update(&c, 1);
       (void)pieces.Snapshot();
@@ -1596,7 +1665,7 @@ namespace
       for (int m = 0; m < kPlayers; ++m) {
         managers[m] = CLIENT_CreateClientManager(kPlayers, nullptr, 0, false);
         managers[m]->mInterface = &ui;
-        managers[m]->CreateLocalClient(gpg::STR_Printf("p%d", m).c_str(), m, m + 1, static_cast<unsigned>(m));
+        managers[m]->CreateLocalClient(scfa::STR_Printf("p%d", m).c_str(), m, m + 1, static_cast<unsigned>(m));
         for (int p = 0; p < kPlayers; ++p) {
           if (p == m) {
             continue;
@@ -1606,7 +1675,7 @@ namespace
           connection.toManager = p;
           connection.fromIndex = m;
           managers[m]->CreateNetClient(
-            gpg::STR_Printf("p%d", p).c_str(), p, p + 1, static_cast<unsigned>(p), &connection
+            scfa::STR_Printf("p%d", p).c_str(), p, p + 1, static_cast<unsigned>(p), &connection
           );
         }
       }
@@ -1941,8 +2010,8 @@ namespace
     EXPECT_EQ(SCFA_GetGameDataVersion(), 3835);
   }
 
-  // Engine addition (experimental flow-field pathing): a launch's serialized ScenarioInfo says whether the game
-  // plays with flow fields, in Options.FafFlowFieldPathing, and only `true` there turns it on.
+  // Added in our engine implementation (experimental flow-field pathing): a launch's serialized ScenarioInfo says
+  // whether the game plays with flow fields, in Options.FafFlowFieldPathing, and only `true` there turns it on.
   void TestFlowFieldLaunchStamp()
   {
     LuaPlus::LuaState& state = TestLuaState();
@@ -1972,6 +2041,58 @@ namespace
     EXPECT_FALSE(SCFA_LaunchHasFlowField(""));
     // The key's bytes outside Options (a map named after it) turn nothing on.
     EXPECT_FALSE(SCFA_LaunchHasFlowField(std::string("garbage ") + kScfaFlowFieldOption + " garbage"));
+  }
+
+  // Added in our engine implementation (instant assist): the lobby option's value key ('On') or true in
+  // Options.FafInstantAssist turns it on; 'Off', false, a missing key or the key outside Options leave it off.
+  void TestInstantAssistLaunchOption()
+  {
+    LuaPlus::LuaState& state = TestLuaState();
+    const auto scenarioText = [&state](const auto& set) {
+      LuaPlus::LuaObject scenario;
+      scenario.AssignNewTable(&state, 0, 0);
+      LuaPlus::LuaObject options;
+      options.AssignNewTable(&state, 0, 0);
+      options.SetString("Victory", "demoralization");
+      set(options);
+      scenario.SetObject("Options", options);
+      const fa::string text = SCR_ToString(scenario);
+      return std::string(text.c_str(), text.size());
+    };
+    const char* const key = kScfaInstantAssistOption;
+    EXPECT_TRUE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetString(key, "On");
+    }),
+      key
+    ));
+    EXPECT_TRUE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetString(key, "true");
+    }),
+      key
+    ));
+    EXPECT_TRUE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetBoolean(key, true);
+    }),
+      key
+    ));
+    EXPECT_FALSE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetString(key, "Off");
+    }),
+      key
+    ));
+    EXPECT_FALSE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetBoolean(key, false);
+    }),
+      key
+    ));
+    EXPECT_FALSE(SCFA_LaunchOptionOn(scenarioText([](auto&) {}), key));
+    EXPECT_FALSE(SCFA_LaunchOptionOn("", key));
+    EXPECT_FALSE(SCFA_LaunchOptionOn(std::string("garbage ") + key + " On garbage", key));
   }
 
   void TestLuaCompiledChunksRefused()
@@ -2105,7 +2226,7 @@ namespace
     const auto refusal = [](const std::string& bytes, const char* name) {
       fa::string reason;
       const fa::auto_ptr<SWldSessionInfo> session = VCR_SetupReplaySessionFromStream(
-        std::make_unique<gpg::MemBufferStream>(gpg::CopyMemBuffer(bytes.data(), bytes.size())), name, &reason, nullptr
+        std::make_unique<scfa::MemBufferStream>(scfa::CopyMemBuffer(bytes.data(), bytes.size())), name, &reason, nullptr
       );
       return session.get() == nullptr ? std::string(reason.c_str()) : std::string{};
     };
@@ -2129,6 +2250,32 @@ namespace
     CON_Execute("rep_PlayAnyVersion true");
     EXPECT_TRUE(refusedForData(refusal(newer, "gpgnet://127.0.0.1:27051/watch-token")));
     CON_Execute("rep_PlayAnyVersion false");
+
+    // A FAF release newer than this engine's patches, as the FAF client runs it after a release that changes only Lua:
+    // its replay files, and its live games watched on that release's data, are not refused for the version.
+    const std::string versionRefusal = "this game plays replays of FAF game versions";
+    const int beyondLatest = kFafGameVersionLatest + 1;
+    const std::string beyond = header("Supreme Commander v1.50." + std::to_string(beyondLatest));
+    EXPECT_EQ(refusal(beyond, "game.scfareplay").find(versionRefusal), std::string::npos);
+    EXPECT_NE(
+      refusal(header("Supreme Commander v1.50.3834"), "game.scfareplay").find(versionRefusal), std::string::npos
+    );
+
+    // FAF's .fafreplay (a JSON header line, then the compressed replay) isn't quoted whole as the version it names.
+    const std::string fafFile =
+      std::string(R"({"featured_mod":"faf","uid":28279669,"compression":"zstd","version":2})") + "\n\x28\xb5\x2f\xfd" +
+      std::string(1, '\0');
+    const std::string notReplay = refusal(fafFile, "28279669.fafreplay");
+    EXPECT_NE(notReplay.find("names no game version"), std::string::npos);
+    EXPECT_EQ(notReplay.find("featured_mod"), std::string::npos);
+    MountedFolder::WriteText(
+      folder.root / "game" / "lua" / "version.lua", "local Version = \"" + std::to_string(beyondLatest) + "\"\n"
+    );
+    DISK_InvalidateFileLookups();
+    ASSERT_EQ(SCFA_GetGameDataVersion(), beyondLatest);
+    const std::string liveBeyond = refusal(beyond, "gpgnet://127.0.0.1:27051/watch-token");
+    EXPECT_FALSE(refusedForData(liveBeyond));
+    EXPECT_EQ(liveBeyond.find(versionRefusal), std::string::npos);
     SCFA_SetReplayGameVersion(0);
   }
 
@@ -2175,6 +2322,13 @@ TEST(
 )
 {
   TestFlowFieldLaunchStamp();
+}
+TEST(
+  Existing_NetRobustness,
+  InstantAssistLaunchOption
+)
+{
+  TestInstantAssistLaunchOption();
 }
 TEST(
   Existing_NetRobustness,
@@ -2303,6 +2457,13 @@ TEST(
   TestClientEndGameFromPeerIgnored();
 }
 TEST(
+  Existing_NetRobustness,
+  ViewerEndGameReachesTheSim
+)
+{
+  TestViewerEndGameReachesTheSim();
+}
+TEST(
   Rejoin,
   CandidateGoesWithItsManager
 )
@@ -2350,6 +2511,13 @@ TEST(
 )
 {
   TestLobbyLetsGoOfItsConnectionsBeforeDestroyingTheConnector();
+}
+TEST(
+  Lobby,
+  CanEndInItsOwnPull
+)
+{
+  TestLobbyCanEndInItsOwnPull();
 }
 TEST(
   Existing_NetRobustness,

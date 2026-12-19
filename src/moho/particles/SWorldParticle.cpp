@@ -4,36 +4,32 @@
 
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
 
-  [[nodiscard]] gpg::RType* ResolveSWorldParticleBlendModeType()
+  [[nodiscard]] scfa::RType* ResolveSWorldParticleBlendModeType()
   {
-    return gpg::CachedLookup<moho::SWorldParticle::BlendMode>(moho::SWorldParticle::sBlendModeType);
+    return scfa::CachedLookup<moho::SWorldParticle::BlendMode>(moho::SWorldParticle::sBlendModeType);
   }
 
-  [[nodiscard]] gpg::RType* ResolveSWorldParticleZModeType()
+  [[nodiscard]] scfa::RType* ResolveSWorldParticleZModeType()
   {
-    return gpg::CachedLookup<moho::SWorldParticle::ZMode>(moho::SWorldParticle::sZModeType);
+    return scfa::CachedLookup<moho::SWorldParticle::ZMode>(moho::SWorldParticle::sZModeType);
   }
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x0065B7F0 (FUN_0065B7F0, ??0SParticle@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Initializes one world-particle payload with default resistance, size,
    * blend/z modes, texture lanes, and army-index sentinel.
    */
   SWorldParticle::SWorldParticle()
     : mDragEnabled(false)
-    , mPadding01{}
     , mResistance(0.07f)
     , mPos{0.0f, 0.0f, 0.0f}
     , mDir{0.0f, 0.0f, 0.0f}
@@ -49,7 +45,7 @@ namespace moho
     , mEndSize(1.0f)
     , mAngle(0.0f)
     , mRotationCurve(0.0f)
-    , mReserved54(0.0f)
+    , mSortOrder(0.0f)
     , mTexture{}
     , mRampTexture{}
     , mTypeTag()
@@ -58,23 +54,20 @@ namespace moho
     , mZMode(ZMode::Mode0)
   {}
 
-  /**
-   * Address: 0x00490570 (FUN_00490570, Moho::SWorldParticle::MemberDeserialize)
-   */
   void SWorldParticle::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     archive->ReadBool(&mDragEnabled);
     archive->ReadFloat(&mResistance);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3<float>>(), &mPos, nullOwner);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3<float>>(), &mDir, nullOwner);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3<float>>(), &mAccel, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3<float>>(), &mPos, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3<float>>(), &mDir, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3<float>>(), &mAccel, nullOwner);
     archive->ReadFloat(&mInterop);
     archive->ReadFloat(&mLifetime);
     archive->ReadFloat(&mFramerate);
@@ -86,32 +79,29 @@ namespace moho
     archive->ReadFloat(&mEndSize);
     archive->ReadFloat(&mAngle);
     archive->ReadFloat(&mRotationCurve);
-    archive->ReadFloat(&mReserved54);
-    archive->Read(gpg::RTypeOf<moho::CountedPtr_CParticleTexture>(), &mTexture, nullOwner);
-    archive->Read(gpg::RTypeOf<moho::CountedPtr_CParticleTexture>(), &mRampTexture, nullOwner);
+    archive->ReadFloat(&mSortOrder);
+    archive->Read(scfa::RTypeOf<moho::CountedPtr_CParticleTexture>(), &mTexture, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::CountedPtr_CParticleTexture>(), &mRampTexture, nullOwner);
     archive->ReadString(&mTypeTag);
     archive->ReadInt(&mArmyIndex);
     archive->Read(ResolveSWorldParticleBlendModeType(), &mBlendMode, nullOwner);
     archive->Read(ResolveSWorldParticleZModeType(), &mZMode, nullOwner);
   }
 
-  /**
-   * Address: 0x004907D0 (FUN_004907D0, Moho::SWorldParticle::MemberSerialize)
-   */
   void SWorldParticle::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     archive->WriteBool(mDragEnabled);
     archive->WriteFloat(mResistance);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3<float>>(), &mPos, nullOwner);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3<float>>(), &mDir, nullOwner);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3<float>>(), &mAccel, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3<float>>(), &mPos, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3<float>>(), &mDir, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3<float>>(), &mAccel, nullOwner);
     archive->WriteFloat(mInterop);
     archive->WriteFloat(mLifetime);
     archive->WriteFloat(mFramerate);
@@ -123,9 +113,9 @@ namespace moho
     archive->WriteFloat(mEndSize);
     archive->WriteFloat(mAngle);
     archive->WriteFloat(mRotationCurve);
-    archive->WriteFloat(mReserved54);
-    archive->Write(gpg::RTypeOf<moho::CountedPtr_CParticleTexture>(), &mTexture, nullOwner);
-    archive->Write(gpg::RTypeOf<moho::CountedPtr_CParticleTexture>(), &mRampTexture, nullOwner);
+    archive->WriteFloat(mSortOrder);
+    archive->Write(scfa::RTypeOf<moho::CountedPtr_CParticleTexture>(), &mTexture, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::CountedPtr_CParticleTexture>(), &mRampTexture, nullOwner);
     archive->WriteString(const_cast<fa::string*>(&mTypeTag));
     archive->WriteInt(mArmyIndex);
     archive->Write(ResolveSWorldParticleBlendModeType(), &mBlendMode, nullOwner);
@@ -135,21 +125,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SWorldParticle>`, vtable 0x00E063B0.
-   *
-   * Address: 0x00BC5480 (FUN_00BC5480 -- constructs the global and registers its destructor.)
-   * Address: 0x00BEFFE0 (FUN_00BEFFE0 -- the global's destructor.)
-   * Address: 0x0048FD30 (FUN_0048FD30 -- `Init`.)
-   * Address: 0x0048F8D0 (FUN_0048F8D0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0048F8E0 (FUN_0048F8E0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SWorldParticleSerializer : gpg::SerSaveLoadHelper<SWorldParticle>
+  struct SWorldParticleSerializer : scfa::SerSaveLoadHelper<SWorldParticle>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A8104 -- process-global `SWorldParticleSerializer` singleton.
   moho::SWorldParticleSerializer gSWorldParticleSerializer;
 } // namespace

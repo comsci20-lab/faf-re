@@ -2,8 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP1): the JSON reader the map editor used for FAF's API answers
-// (src/editor/doc/EdFafApi before WP1), shared with the game's launcher. Unchanged in behaviour.
+// Added in our engine implementation (in-game launcher plan, WP1): the JSON reader the map editor used
+// for FAF's API answers (src/editor/doc/EdFafApi before WP1), shared with the game's launcher. Unchanged
+// in behaviour.
 
 #include <expected>
 #include <string>
@@ -42,7 +43,8 @@ namespace scfa::online
   /** `text` read as JSON (strings with their \u escapes as UTF-8); the error otherwise. */
   [[nodiscard]] std::expected<JsonNode, std::string> ParseJson(const std::string& text);
 
-  // Engine addition (in-game launcher plan, WP2): building and writing the messages the lobby client sends.
+  // Added in our engine implementation (in-game launcher plan, WP2): building and writing the messages the
+  // lobby client sends.
   [[nodiscard]] JsonNode JsonString(std::string text);
   [[nodiscard]] JsonNode JsonNumber(double number);
   /** A number written exactly as `digits`, such as an id the lobby sent (JsonNode::text of a number it read). */

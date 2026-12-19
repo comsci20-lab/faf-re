@@ -7,12 +7,13 @@
 namespace moho
 {
   /**
-   * Engine addition (dedicated-server plan WPL.4): the world session's
-   * process-global state that simulation code reads through WLD_GetActiveSession,
-   * WLD_GetSession, WLD_GetFrameAction and WLD_GetDriver. The globals were
-   * CWldSession.cpp's file-local `gActiveWldSession` and `gWldFrameAction`; they
-   * are defined in WldSessionState.cpp (sim side) so the simulation's objects
-   * link without the user world, which writes them from CWldSession.cpp.
+   * Added in our engine implementation (dedicated-server plan WPL.4): the world
+   * session's process-global state that simulation code reads through
+   * WLD_GetActiveSession, WLD_GetSession, WLD_GetFrameAction and WLD_GetDriver.
+   * The globals were CWldSession.cpp's file-local `gActiveWldSession` and
+   * `gWldFrameAction`; they are defined in WldSessionState.cpp (sim side) so the
+   * simulation's objects link without the user world, which writes them from
+   * CWldSession.cpp.
    */
   extern CWldSession* gActiveWldSession;
   extern EWldFrameAction gWldFrameAction;

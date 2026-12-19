@@ -291,15 +291,13 @@ namespace scfa::editor
   /**
    * Builds a path's result on `ground` with its earlier result `old` (null: none) taken off first: the shape ops of the
    * path and its images, the blend, the bank erosion, quantised to words. `wantMasks` also makes the strata masks.
-   * The error when the path lies off the map or an op fails.
    */
   [[nodiscard]] std::expected<KeptPathPlan, std::string>
   BuildKeptPath(const KeptPath& path, const KeptPathGround& ground, const KeptPathResult* old, bool wantMasks);
 
   /**
    * Strata into the mask texels (`width` x `height` over a map `mapSize` units): the earlier result's weights taken
-   * off, then each mask laid over the layer (weight += (255 - weight) * mask * strength). `remapped`: RemappedStrata's
-   * bits. Returns the new deltas (per layer, whole grid) and how many texels changed.
+   * off, then each mask laid over the layer (weight += (255 - weight) * mask * strength).
    */
   std::map<int, std::vector<float>> ApplyKeptPathMasks(
     std::uint64_t* texels,

@@ -82,10 +82,8 @@ namespace moho::queue_reorder
     constexpr int kRemoveMoved = 3;
 
     /**
-     * `moved` (at `index` in `queue`, or not in it at all for -1) is carried out now: the current
-     * order comes off, the moved order (or its copy) is the new head, and the current order's copy
-     * goes right behind it. When the current order can't be copied, the moved order only goes
-     * right behind it.
+     * `moved` (at `index` in `queue`, or not in it at all for -1) is carried out now: the current order comes off, the
+     * moved order (or its copy) is the new head, and the current order's copy goes right behind it.
      */
     void BringToFront(
       PhasedPlan& plan,

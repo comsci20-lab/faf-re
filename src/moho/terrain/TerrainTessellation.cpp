@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the shipped binary: see TerrainTessellation.h.
+// Added in our engine implementation: see TerrainTessellation.h.
 
 #include "moho/terrain/TerrainTessellation.h"
 
@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/terrain/StratumMaterial.h"
 #include "moho/terrain/TerrainShaderVars.h"
@@ -130,7 +130,7 @@ namespace moho
     }
     if (summary != logged) {
       logged = summary;
-      gpg::Logf("terrain: tessellation relief per layer:%s", summary.c_str());
+      scfa::Logf("terrain: tessellation relief per layer:%s", summary.c_str());
     }
   }
 } // namespace moho

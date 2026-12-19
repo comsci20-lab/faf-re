@@ -11,7 +11,7 @@
 #include "moho/core/Thread.h"
 #include "moho/misc/IConOutputHandler.h"
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 #include <gtest/gtest.h>
 
@@ -52,15 +52,15 @@ namespace
   }
 
   /** Keeps every log line, to read what a variable printed. */
-  class LogLines final : public gpg::LogTarget
+  class LogLines final : public scfa::LogTarget
   {
   public:
     LogLines()
-      : gpg::LogTarget(true)
+      : scfa::LogTarget(true)
     {}
 
     void OnMessage(
-      gpg::LogSeverity,
+      scfa::LogSeverity,
       const fa::string& message,
       const fa::vector<fa::string>&,
       int
@@ -84,7 +84,7 @@ namespace
     std::vector<std::string> mLines;
   };
 
-  /** Keeps every console line, to read what a variable printed (CON_Printf, as the binary). */
+  /** Keeps every console line, to read what a variable printed (CON_Printf). */
   class ConsoleLines final : public moho::IConOutputHandler
   {
   public:
@@ -231,7 +231,6 @@ TEST(
   LineBreaksStayInsideTheirToken
 )
 {
-  // Retail splits on spaces and tabs only (0x0041C0E3, 0x0041C0F8), so SimLua code keeps its lines.
   EXPECT_EQ(
     Parse("SimLua local a = 1\n-- comment\r\nLOG('J1')"),
     (std::vector<std::string>{"SimLua", "local", "a", "=", "1\n--", "comment\r\nLOG('J1')"})
@@ -344,9 +343,9 @@ TEST_F(
   moho::con_TestVarBool = false;
   moho::CON_Execute("con_TestVarBool");
   EXPECT_TRUE(moho::con_TestVarBool) << "no argument toggles";
-  EXPECT_TRUE(console.Has("toggled con_TestVarBool is now on"));
+  EXPECT_TRUE(console.Has("toggled con_TestVarBool equals on"));
   moho::CON_Execute("con_TestVarBool show");
-  EXPECT_TRUE(console.Has("bool con_TestVarBool is on"));
+  EXPECT_TRUE(console.Has("flag con_TestVarBool is on"));
   EXPECT_FALSE(log.Has("con_TestVarBool is")) << "the binary prints these to the console only";
 
   moho::CON_Execute("con_TestVarBool = 0");
@@ -413,7 +412,7 @@ TEST_F(
   moho::CON_Execute("con_TestVar 1; no_such_command x ; test_ConsoleFails; con_TestVar += 2;con_TestVar *= 5");
   EXPECT_EQ(moho::con_TestVar, 15);
   EXPECT_EQ(failing.mCalls, 1);
-  EXPECT_TRUE(log.Has("Error running console command")) << "a failing command is logged";
+  EXPECT_TRUE(log.Has("Failed to run console command")) << "a failing command is logged";
   EXPECT_TRUE(log.Has("refused on purpose"));
 
   moho::CON_Executef("con_TestVar = %d", 9);
@@ -468,7 +467,7 @@ TEST(
   moho::CON_GetCommandList(list, true);
   const std::string withDescriptions = list.c_str();
   EXPECT_EQ(withDescriptions.rfind("before\n", 0), 0u) << "the list is appended";
-  EXPECT_NE(withDescriptions.find("console commands available:"), std::string::npos);
+  EXPECT_NE(withDescriptions.find("console commands installed:"), std::string::npos);
   EXPECT_NE(withDescriptions.find("  test_ConsoleU32 - uint32 console test variable\n"), std::string::npos);
 
   fa::string names2;
@@ -489,13 +488,13 @@ TEST(
     EXPECT_EQ(value, 4);
 
     moho::TConVar<int> duplicate("test_ConsoleScoped", "second definition", &value);
-    EXPECT_TRUE(log.Has("Duplicate definition of console command \"test_ConsoleScoped\""));
+    EXPECT_TRUE(log.Has("Redundant definition of console command \"test_ConsoleScoped\""));
     EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), &scoped) << "the first definition stays";
   }
   // The duplicate, destroyed first, removes the name both share; the original's destructor then finds no entry and
   // warns.
   EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), nullptr);
-  EXPECT_TRUE(log.Has("Deregistering an unknown console command: \"test_ConsoleScoped\""));
+  EXPECT_TRUE(log.Has("Removing an unrecognised console command: \"test_ConsoleScoped\""));
   moho::CON_Execute("test_ConsoleScoped 9");
   EXPECT_EQ(value, 4);
 }

@@ -8,7 +8,7 @@
 #include "editor/doc/EdMapFile.h"
 #include "editor/ui/EdImGuiRenderer.h"
 #include "editor/view/EdParticleViewport.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
@@ -45,7 +45,7 @@ namespace scfa::editor
                               : std::filesystem::path("effects");
     }
 
-    /** The file's name without `.bp` (and the `_emit` the game's files end in, as retail's editor names the id). */
+    /** The file's name without `.bp` (and the `_emit` the game's files end in). */
     std::string BaseName(
       const std::string& path
     )
@@ -98,7 +98,7 @@ namespace scfa::editor
   {
     if (std::exchange(mAskUnsaved, false)) {
       ImGui::OpenPopup("Unsaved changes");
-      gpg::Logf(
+      scfa::Logf(
         "editor: particle editor: unsaved changes in %s, asked before opening another",
         (mFlatMode ? mName : mEffectName).c_str()
       );
@@ -299,7 +299,7 @@ namespace scfa::editor
     std::filesystem::create_directories(file.parent_path(), ec);
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     if (!out) {
-      mStatus = "Can't write " + file.string();
+      mStatus = "Failed to write " + file.string();
       return false;
     }
     const std::string text = mFlatMode ? WriteFlatBlueprint(mFlat) : WriteEmitter(mEmitter);

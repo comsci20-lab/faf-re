@@ -4,11 +4,12 @@
 
 #include "PlatformDefines.h"
 
-// Engine addition (dedicated-server plan WPL.5, WPL.6): the operand type of the MSVC
-// interlocked intrinsics (_InterlockedExchangeAdd, _InterlockedIncrement, ...). They work
-// on Windows' 32-bit `long`. clang provides the same intrinsics on Linux (-fms-extensions)
-// on a 32-bit `int` there, since `long` is 64-bit (LP64). Code that casts a 32-bit field
-// for them casts to this type. New code uses the helpers below, which need no cast.
+// Added in our engine implementation (dedicated-server plan WPL.5, WPL.6): the operand
+// type of the MSVC interlocked intrinsics (_InterlockedExchangeAdd, _InterlockedIncrement,
+// ...). They work on Windows' 32-bit `long`. clang provides the same intrinsics on Linux
+// (-fms-extensions) on a 32-bit `int` there, since `long` is 64-bit (LP64). Code that
+// casts a 32-bit field for them casts to this type. New code uses the helpers below, which
+// need no cast.
 
 #include <atomic>
 #include <bit>
@@ -23,8 +24,8 @@ namespace platform
 #endif
   static_assert(sizeof(InterlockedLong) == 4, "the interlocked intrinsics operate on 32-bit values");
 
-  // Atomic operations on a 32-bit field that isn't a std::atomic, because a recovered layout or
-  // lock-free counter fixes its type. All sequentially consistent, as the intrinsics' full barriers.
+  // Atomic operations on a 32-bit field that isn't a std::atomic, because a layout or lock-free
+  // counter fixes its type. All sequentially consistent, as the intrinsics' full barriers.
   [[nodiscard]] inline std::atomic_ref<std::int32_t> AtomicField(
     volatile std::int32_t* const slot
   ) noexcept

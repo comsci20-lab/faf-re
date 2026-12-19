@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/containers/Vector.h"
 #include "moho/misc/WeakPtr.h"
 
@@ -14,69 +14,40 @@ namespace moho
   struct WeakPtr_Entity
   {
     /**
-     * Alias of FUN_0067CD30 (non-canonical helper lane).
-     *
-     * What it does:
      * Deserializes one `WeakPtr<Entity>` payload from tracked pointer lanes.
      */
-    static void Deserialize(gpg::ReadArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void Deserialize(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
     /**
-     * Alias of FUN_0067CD60 (non-canonical helper lane).
-     *
-     * What it does:
      * Serializes one `WeakPtr<Entity>` payload as an unowned tracked pointer.
      */
-    static void Serialize(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void Serialize(scfa::WriteArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
   };
 
   template <class T>
   class RWeakPtrType;
 
   template <>
-  class RWeakPtrType<Entity> final : public gpg::RType, public gpg::RIndexed
+  class RWeakPtrType<Entity> final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x0067BDF0 (FUN_0067BDF0, Moho::RWeakPtrType_Entity::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x0067BEB0 (FUN_0067BEB0, Moho::RWeakPtrType_Entity::GetLexical)
-     */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
-    /**
-     * Address: 0x0067C040 (FUN_0067C040, Moho::RWeakPtrType_Entity::IsIndexed)
-     */
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
-    /**
-     * Address: 0x0067C050 (FUN_0067C050, Moho::RWeakPtrType_Entity::IsPointer)
-     */
-    [[nodiscard]] const gpg::RIndexed* IsPointer() const override;
+    [[nodiscard]] const scfa::RIndexed* IsPointer() const override;
 
-    /**
-     * Address: 0x0067BE90 (FUN_0067BE90, Moho::RWeakPtrType_Entity::Init)
-     */
     void Init() override;
 
-    /**
-     * Address: 0x0067C090 (FUN_0067C090, Moho::RWeakPtrType_Entity::SubscriptIndex)
-     */
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
 
-    /**
-     * Address: 0x0067C060 (FUN_0067C060, Moho::RWeakPtrType_Entity::GetCount)
-     */
     size_t GetCount(void* obj) const override;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(RWeakPtrType<Entity>) == 0x68, "RWeakPtrType<Entity> size must be 0x68");
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
   template <class T>
   class RFastVectorType;
@@ -85,154 +56,79 @@ namespace gpg
   class RVectorType;
 
   template <>
-  class RVectorType<moho::Entity*> final : public gpg::RType, public gpg::RIndexed
+  class RVectorType<moho::Entity*> final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x006800E0 (FUN_006800E0, gpg::RVectorType_EntityP::dtr)
-     */
     ~RVectorType() override;
 
-    /**
-     * Address: 0x0067C0F0 (FUN_0067C0F0, gpg::RVectorType_Entity_P::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x0067C190 (FUN_0067C190, gpg::RVectorType_Entity_P::GetLexical)
-     */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
-    /**
-     * Address: 0x0067C220 (FUN_0067C220, gpg::RVectorType_Entity_P::IsIndexed)
-     */
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
-    /**
-     * Address: 0x0067C170 (FUN_0067C170, gpg::RVectorType_Entity_P::Init)
-     */
     void Init() override;
 
-    /**
-     * Address: 0x0067C260 (FUN_0067C260, gpg::RVectorType_Entity_P::SubscriptIndex)
-     */
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
 
-    /**
-     * Address: 0x0067C230 (FUN_0067C230, gpg::RVectorType_Entity_P::GetCount)
-     */
     size_t GetCount(void* obj) const override;
 
-    /**
-     * Address: 0x0067C250 (FUN_0067C250, gpg::RVectorType_Entity_P::SetCount)
-     */
     void SetCount(void* obj, int count) const override;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(RVectorType<moho::Entity*>) == 0x68, "RVectorType<Entity*> size must be 0x68");
 
   /**
-   * Address owner: 0x00694380 (FUN_00694380)
-   *
-   * What it is:
-   * Reflection/indexing adapter for `gpg::fastvector<moho::Entity*>`.
+   * Reflection/indexing adapter for `scfa::fastvector<moho::Entity*>`.
    */
   template <>
-  class RFastVectorType<moho::Entity*> final : public gpg::RType, public gpg::RIndexed
+  class RFastVectorType<moho::Entity*> final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x006943F0 (FUN_006943F0, gpg::RFastVectorType_EntityP::dtr)
-     * Address: 0x00694340 (FUN_00694340, RFastVectorType_EntityP non-deleting
-     * destructor body; zero callers)
-     */
     ~RFastVectorType() override;
 
-    /**
-     * Address: 0x00693C00 (FUN_00693C00, gpg::RFastVectorType_EntityP::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Alias of FUN_00694380 (non-canonical helper lane).
-     */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
-    /**
-     * Alias of FUN_00694380 (non-canonical helper lane).
-     */
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
-    /**
-     * Alias of FUN_00694380 (non-canonical helper lane).
-     */
     void Init() override;
 
-    /**
-     * Alias of FUN_00694380 (non-canonical helper lane).
-     */
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
 
-    /**
-     * Alias of FUN_00694380 (non-canonical helper lane).
-     */
     size_t GetCount(void* obj) const override;
 
-    /**
-     * Alias of FUN_00694380 (non-canonical helper lane).
-     */
     void SetCount(void* obj, int count) const override;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(RFastVectorType<moho::Entity*>) == 0x68, "RFastVectorType<Entity*> size must be 0x68");
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
   /**
-   * Address: 0x0067FF00 (FUN_0067FF00, register_WeakPtr_Entity_Type_00)
-   *
-   * What it does:
    * Constructs and preregisters RTTI for `WeakPtr<Entity>`.
    */
-  [[nodiscard]] gpg::RType* register_WeakPtr_Entity_Type_00();
+  [[nodiscard]] scfa::RType* register_WeakPtr_Entity_Type_00();
 
   /**
-   * Address: 0x00BD5090 (FUN_00BD5090, register_WeakPtr_Entity_Type)
-   *
-   * What it does:
    * Registers `WeakPtr<Entity>` reflection.
    */
   void register_WeakPtr_Entity_Type();
 
   /**
-   * Address: 0x0067FF70 (FUN_0067FF70, register_VectorEntityPtr_Type_00)
-   *
-   * What it does:
    * Constructs and preregisters RTTI for `vector<Entity*>`.
    */
-  [[nodiscard]] gpg::RType* register_VectorEntityPtr_Type_00();
+  [[nodiscard]] scfa::RType* register_VectorEntityPtr_Type_00();
 
   /**
-   * Address: 0x00BD50B0 (FUN_00BD50B0, register_VectorEntityPtr_Type)
-   *
-   * What it does:
    * Registers `vector<Entity*>` reflection.
    */
   void register_VectorEntityPtr_Type();
 
   /**
-   * Alias of FUN_00694380 (non-canonical helper lane).
-   *
-   * What it does:
    * Constructs and preregisters RTTI for `fastvector<Entity*>`.
    */
-  [[nodiscard]] gpg::RType* register_FastVectorEntityPtrType_00();
+  [[nodiscard]] scfa::RType* register_FastVectorEntityPtrType_00();
 
   /**
-   * Address: 0x00BD5890 (FUN_00BD5890, register_FastVectorEntityPtrType)
-   *
-   * What it does:
    * Registers `fastvector<Entity*>` reflection.
    */
   void register_FastVectorEntityPtrType();

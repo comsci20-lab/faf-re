@@ -7,10 +7,10 @@
 namespace moho
 {
   /**
-   * Engine addition (`ren_ShadowStable`): the light-space box of one frame's shadow map, fitted so
-   * that shadow texels stay on the same world positions while the camera pans. Without it the box
-   * follows the view exactly, each frame rasterises casters on a different grid, and shadow edges
-   * crawl.
+   * Added in our engine implementation (`ren_ShadowStable`): the light-space box of one frame's
+   * shadow map, fitted so that shadow texels stay on the same world positions while the camera
+   * pans. Without it the box follows the view exactly, each frame rasterises casters on a
+   * different grid, and shadow edges crawl.
    *
    * Depth is left to the caller on purpose: `ren_ShadowBias` is a fraction of the depth range, so
    * widening the range lifts shadows off their casters.
@@ -26,10 +26,8 @@ namespace moho
   };
 
   /**
-   * Picks the box length for one axis. `held` is the length used last frame; it stays while it
-   * fits and isn't more than 12% too big, so panning over hills doesn't change the texel size.
-   * Otherwise the length rounds up to a step of 1/16 of its octave. Every bit of length is shadow
-   * resolution lost, so both limits stay small.
+   * Picks the box length for one axis. `held` is the length used last frame; it stays while it fits and isn't more than
+   * 12% too big, so panning over hills doesn't change the texel size.
    */
   [[nodiscard]] inline float FitShadowStableExtent(
     const float needed,
@@ -44,9 +42,8 @@ namespace moho
   }
 
   /**
-   * Fits one axis: returns the box's low edge on a whole number of texels and updates `held`.
-   * The draw viewport is inset one pixel on each side, so a texel is length / (size - 2). A corner
-   * snapped down moves by under one texel, so the length carries one texel of margin.
+   * Fits one axis: returns the box's low edge on a whole number of texels and updates `held`. The draw viewport is
+   * inset one pixel on each side, so a texel is length / (size - 2).
    */
   [[nodiscard]] inline float FitShadowStableAxis(
     const float rawMin,

@@ -9,7 +9,7 @@
 #include <cstring>
 #include <map>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/misc/XDataError.h"
@@ -179,8 +179,8 @@ namespace
 
   using ColorNameMap = std::map<fa::string, std::uint32_t, Msvc8StringLess>;
 
-  constexpr const char* kUnknownColorFmt = "Unknown color: %s";
-  constexpr const char* kInvalidColorTypeText = "Invalid color, must be a string.";
+  constexpr const char* kUnknownColorFmt = "Invalid color: %s";
+  constexpr const char* kInvalidColorTypeText = "Illegal color, must be a string.";
   constexpr const char* kEnumColorNamesHelpText =
     "table EnumColorNames() - returns a table containing strings of all the color names";
 
@@ -189,7 +189,7 @@ namespace
     static const ColorNameMap sColorMap = [] {
       ColorNameMap colorMap{};
       for (const NamedColorEntry& entry : kNamedColors) {
-        colorMap[gpg::STR_ToLower(entry.name)] = entry.argb;
+        colorMap[scfa::STR_ToLower(entry.name)] = entry.argb;
       }
       return colorMap;
     }();
@@ -219,9 +219,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x004B2B90 (FUN_004B2B90, func_ParseColor)
- *
- * What it does:
  * Resolves one color token as named-color lookup or 6/8-digit hex payload.
  */
 bool moho::SCR_ParseColor(
@@ -229,7 +226,7 @@ bool moho::SCR_ParseColor(
   std::uint32_t* const outColor
 )
 {
-  const fa::string loweredColor = gpg::STR_ToLower(colorText);
+  const fa::string loweredColor = scfa::STR_ToLower(colorText);
   const ColorNameMap& colorMap = GetColorNameMap();
   const auto foundIt = colorMap.find(loweredColor);
   if (foundIt != colorMap.end()) {
@@ -260,9 +257,6 @@ bool moho::SCR_ParseColor(
 }
 
 /**
- * Address: 0x004B2D20 (FUN_004B2D20, Moho::SCR_DecodeColor)
- *
- * What it does:
  * Decodes one Lua string color token into packed ARGB, reporting Lua errors
  * on type mismatch or unknown names.
  */
@@ -287,9 +281,6 @@ std::uint32_t moho::SCR_DecodeColor(
 }
 
 /**
- * Address: 0x004B2D80 (FUN_004B2D80, Moho::SCR_DecodeColor)
- *
- * What it does:
  * Decodes one color string into packed ARGB and throws `XDataError` on
  * unknown color names/hex payloads.
  */
@@ -299,7 +290,7 @@ std::uint32_t moho::SCR_DecodeColor(
 {
   std::uint32_t decodedColor = 0;
   if (!SCR_ParseColor(colorText.c_str(), &decodedColor)) {
-    const fa::string errorMessage = gpg::STR_Printf(kUnknownColorFmt, colorText.c_str());
+    const fa::string errorMessage = scfa::STR_Printf(kUnknownColorFmt, colorText.c_str());
     throw XDataError(errorMessage.c_str());
   }
 
@@ -307,9 +298,6 @@ std::uint32_t moho::SCR_DecodeColor(
 }
 
 /**
- * Address: 0x004B2E60 (FUN_004B2E60, Moho::SCR_EncodeColor)
- *
- * What it does:
  * Encodes one packed ARGB value as lowercase 8-digit hex Lua string object.
  */
 LuaPlus::LuaObject moho::SCR_EncodeColor(
@@ -325,9 +313,6 @@ LuaPlus::LuaObject moho::SCR_EncodeColor(
 }
 
 /**
- * Address: 0x004B2EE0 (FUN_004B2EE0, cfunc_EnumColorNames)
- *
- * What it does:
  * Unwraps raw Lua callback state and forwards to `cfunc_EnumColorNamesL`.
  */
 int moho::cfunc_EnumColorNames(
@@ -338,9 +323,6 @@ int moho::cfunc_EnumColorNames(
 }
 
 /**
- * Address: 0x004B2F60 (FUN_004B2F60, cfunc_EnumColorNamesL)
- *
- * What it does:
  * Returns a Lua table listing every registered named color.
  */
 int moho::cfunc_EnumColorNamesL(
@@ -362,9 +344,6 @@ int moho::cfunc_EnumColorNamesL(
 }
 
 /**
- * Address: 0x004B2F00 (FUN_004B2F00, func_EnumColorNames_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `EnumColorNames`.
  */
 moho::CScrLuaInitForm* moho::func_EnumColorNames_LuaFuncDef()
@@ -381,9 +360,6 @@ moho::CScrLuaInitForm* moho::func_EnumColorNames_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC5CD0 (FUN_00BC5CD0, register_EnumColorNames_LuaFuncDef)
- *
- * What it does:
  * Startup thunk forwarding to `func_EnumColorNames_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_EnumColorNames_LuaFuncDef()
@@ -396,13 +372,11 @@ namespace
   /**
    * Drives this file's Lua binder registrations.
    *
-   * In the shipped binary each `register_*_LuaFuncDef` thunk is a
-   * compiler-generated dynamic initializer, so the CRT's static-init array
-   * calls every one of them before `main`. Nothing in this tree reproduces
-   * that array, so a recovered thunk that no source line names is simply
-   * never run - the binder is never constructed, the form never joins its
-   * init-form set, and the global it publishes is missing at runtime with no
-   * diagnostic beyond FAF's own "access to nonexistent global variable".
+   * Nothing in this tree reproduces that array, so a thunk that no source line
+   * names is simply never run - the binder is never constructed, the form never
+   * joins its init-form set, and the global it publishes is missing at runtime
+   * with no diagnostic beyond FAF's own "access to nonexistent global
+   * variable".
    *
    * This object is that call, and it is also the source-level invocation
    * that keeps the thunks out of the linker's dead-strip.

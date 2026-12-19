@@ -38,8 +38,8 @@ namespace moho
 #include <thread>
 #include <vector>
 
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/app/NetworkPanel.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/NetlinkPeers.h"
@@ -178,8 +178,8 @@ namespace moho
     )
     {
       std::string out;
-      out += std::string("scfa-re ") + gpg::diag::BuildDescribe() + " (" + gpg::diag::BuildCommitShort() + ", " +
-        gpg::diag::BuildArch() + ")\r\n";
+      out += std::string("scfa-re ") + scfa::diag::BuildDescribe() + " (" + scfa::diag::BuildCommitShort() + ", " +
+        scfa::diag::BuildArch() + ")\r\n";
       char when[64] = {};
       const std::time_t now = std::time(nullptr);
       std::tm local{};
@@ -248,10 +248,8 @@ namespace moho
       return ok;
     }
 
-    // Explorer with the log file selected (without /log, the game's own folder). The
-    // shell can refuse: a game run as another user than the desktop's gets "access
-    // denied". Then the path goes on the clipboard instead. Returns what happened,
-    // for the panel and the log.
+    // Explorer with the log file selected (without /log, the game's own folder). The shell can refuse: a game run as
+    // another user than the desktop's gets "access denied". Then the path goes on the clipboard instead.
     std::string OpenLogFolder(
       const HWND owner
     )
@@ -280,7 +278,7 @@ namespace moho
         result = std::string("Explorer refused (") + code + ")" +
           (copied ? "; the log file's path is on the clipboard" : "; the log file is " + Narrow(target));
       }
-      gpg::Logf("NETLINK: log folder: %s (%s)", result.c_str(), Narrow(target).c_str());
+      scfa::Logf("NETLINK: log folder: %s (%s)", result.c_str(), Narrow(target).c_str());
       return result;
     }
 
@@ -426,7 +424,7 @@ namespace moho
         const HWND hwnd =
           ::CreateWindowExW(0, kClass, L"scfa-re network", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, this);
         if (hwnd == nullptr) {
-          gpg::Logf("NETLINK: no tray icon, CreateWindowEx failed (%lu)", ::GetLastError());
+          scfa::Logf("NETLINK: no tray icon, CreateWindowEx failed (%lu)", ::GetLastError());
           return;
         }
         {
@@ -479,7 +477,7 @@ namespace moho
         if (!mShown) {
           mShown = ::Shell_NotifyIconW(NIM_ADD, &nid) != FALSE;
           if (mShown) {
-            gpg::Logf("NETLINK: tray icon shown");
+            scfa::Logf("NETLINK: tray icon shown");
           }
         } else {
           ::Shell_NotifyIconW(NIM_MODIFY, &nid);
@@ -522,7 +520,7 @@ namespace moho
         ::Shell_NotifyIconW(NIM_DELETE, &nid);
         mShown = false;
         mTip.clear();
-        gpg::Logf("NETLINK: tray icon removed");
+        scfa::Logf("NETLINK: tray icon removed");
       }
 
       void ShowMenu(
@@ -576,7 +574,7 @@ namespace moho
         }
         if (cmd == kCmdPanel) {
           NETPANEL_Toggle();
-          gpg::Logf("NETLINK: tray: network panel %s", net_ShowPanel ? "shown" : "hidden");
+          scfa::Logf("NETLINK: tray: network panel %s", net_ShowPanel ? "shown" : "hidden");
         } else if (cmd == kCmdLogFolder) {
           const std::string result = OpenLogFolder(hwnd);
           if (!result.starts_with("Log folder opened")) {
@@ -585,7 +583,7 @@ namespace moho
         } else if (cmd == kCmdDiagnostics) {
           const std::string text = DiagnosticsText(NETLINK_GetSnapshot());
           const bool ok = CopyToClipboard(hwnd, text);
-          gpg::Logf(
+          scfa::Logf(
             "NETLINK: tray: diagnostics %s (%d bytes)",
             ok ? "copied to the clipboard" : "not copied",
             static_cast<int>(text.size())
@@ -593,7 +591,7 @@ namespace moho
         } else if (cmd >= kCmdReconnectFirst && cmd - kCmdReconnectFirst < ids.size()) {
           const std::int64_t id = ids[cmd - kCmdReconnectFirst];
           if (!NETLINK_ReconnectPeer(id)) {
-            gpg::Logf("NETLINK: tray: no link to peer %lld any more", static_cast<long long>(id));
+            scfa::Logf("NETLINK: tray: no link to peer %lld any more", static_cast<long long>(id));
           }
         }
       }
@@ -667,6 +665,14 @@ namespace moho
 
 #else
 
+#if SCFA_PLATFORM_ANDROID // a phone's log folder is the share sheet (platform::process::ShareLogs)
+#include "lua/LuaObject.h"
+#include "moho/lua/CScrLuaBinder.h"
+#include "moho/lua/CScrLuaInitForm.h"
+#include "moho/misc/StartupHelpers.h"
+#include "platform/Process.h"
+#endif
+
 namespace moho
 {
   void NETTRAY_LauncherNotice(
@@ -680,11 +686,25 @@ namespace moho
     void*
   )
   {
+#if SCFA_PLATFORM_ANDROID // a phone has no log folder to open: the app shares the logs
+    const auto shared = platform::process::ShareLogs();
+    return shared ? std::string("The logs went to the share sheet") : "The logs weren't shared: " + shared.error();
+#else
     return {};
+#endif
   }
   std::string NETDIAG_LogFilePath()
   {
+#if SCFA_PLATFORM_ANDROID // the app names it (android/app's GameActivity), as the Windows tray reads it
+    fa::vector<fa::string> args;
+    if (!CFG_GetArgOption("/log", 1, &args) || args.empty()) {
+      return {};
+    }
+    const fa::string file = FILE_SuggestedExt(args[0].c_str(), "sclog");
+    return std::string(file.c_str(), file.size());
+#else
     return {};
+#endif
   }
   std::string NETDIAG_Text()
   {
@@ -698,5 +718,59 @@ namespace moho
     return false;
   }
 } // namespace moho
+
+#if SCFA_PLATFORM_ANDROID // the share sheet is the app's
+namespace
+{
+  /**
+   * ok, why = ScfaLogs_Share(): the game's logs to the system's share sheet for a bug report, the network panel's Log
+   * folder for the UI Lua; the game menu and the launcher's bar offer it where it exists (data/scfa).
+   */
+  int ShareLogsBody(
+    lua_State* const L
+  )
+  {
+    const auto shared = platform::process::ShareLogs();
+    lua_pushboolean(L, shared ? 1 : 0);
+    if (shared) {
+      lua_pushnil(L);
+    } else {
+      lua_pushstring(L, shared.error().c_str());
+    }
+    return 2;
+  }
+
+  template <int (*Body)(lua_State*)>
+  int Binding(
+    lua_State* const luaContext
+  )
+  {
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(luaContext);
+    return state != nullptr && state->m_state != nullptr ? Body(state->m_state) : 0;
+  }
+
+  void RegisterLogsBindings()
+  {
+    static moho::CScrLuaBinder share(
+      moho::SCR_UserLuaInitSet(),
+      "ScfaLogs_Share",
+      &Binding<&ShareLogsBody>,
+      nullptr,
+      "<global>",
+      "bool, string ScfaLogs_Share() - the game's logs to the system's share sheet (Android), for a bug report."
+    );
+  }
+
+  struct LogsLuaFuncDefBootstrap
+  {
+    LogsLuaFuncDefBootstrap()
+    {
+      RegisterLogsBindings();
+    }
+  };
+
+  LogsLuaFuncDefBootstrap gLogsLuaFuncDefBootstrap;
+} // namespace
+#endif
 
 #endif

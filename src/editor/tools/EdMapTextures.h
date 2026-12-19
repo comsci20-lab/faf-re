@@ -69,8 +69,7 @@ namespace scfa::editor
 
   /**
    * Makes the texture a target packs from the map's heights (`width` x `height` samples in game units, rows along z),
-   * `size` pixels square over the whole map: size * size * 4 values 0..1 (RGBA), rows along z. The error when an op
-   * fails.
+   * `size` pixels square over the whole map: size * size * 4 values 0..1 (RGBA), rows along z.
    */
   [[nodiscard]] std::expected<std::vector<float>, std::string> MakeMapTexture(
     const std::vector<float>& heights,
@@ -102,9 +101,7 @@ namespace scfa::editor
 
   /**
    * Fills `paint.layers[*].visible` from the masks (`texels`: the map's mask grid, byte k the weight of layer k + 1):
-   * from the top painted layer down, each shows its weight times what the layers above leave free; the base layer shows
-   * the rest. `painted`: the layers the shader blends (4, 7 or 8); `remapped`: RemappedStrata's bits. Layers that
-   * aren't `textured` show nothing (their paint draws nothing).
+   * from the top painted layer down, each shows its weight times what the layers above leave free.
    */
   void VisibleWeights(
     const std::uint64_t* texels,
@@ -129,10 +126,7 @@ namespace scfa::editor
 
   /**
    * Makes a paint-based texture (Specular or Macro packing) over the whole map, `size` pixels square, as MakeMapTexture
-   * does. Macro: each pixel the colour the paint shows (each layer's average colour by what it shows), lighter and
-   * darker in broad patches (a fractal noise) and darker in cavities, alpha the opacity. Specular: wet ground (1), snow
-   * (0.6), plain rock (0.12) and the waterline (0.9) shine; rgb = 0.08 + shine * strength, alpha = 0.3 + 0.45 *
-   * sharpness * shine.
+   * does.
    */
   [[nodiscard]] std::expected<std::vector<float>, std::string> MakePaintTexture(
     const std::vector<float>& heights,

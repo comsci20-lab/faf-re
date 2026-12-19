@@ -24,7 +24,7 @@
 #include "editor/doc/EdSaveFile.h"
 #include "editor/EdShell.h"
 #include "editor/ui/EdHelp.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 
 namespace scfa::editor
@@ -791,7 +791,7 @@ namespace scfa::editor
             chosen = blueprint;
           }
         }
-        gpg::Logf("editor: /propswap: the browser's first tile for \"%s\" is %s", mPropBrowserFilter, chosen.c_str());
+        scfa::Logf("editor: /propswap: the browser's first tile for \"%s\" is %s", mPropBrowserFilter, chosen.c_str());
       }
     }
     ImGui::EndChild();

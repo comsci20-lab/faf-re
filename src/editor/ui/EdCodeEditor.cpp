@@ -6,7 +6,7 @@
 #include "editor/doc/EdLuaApi.h"
 #include "editor/doc/EdLuaSyntax.h"
 #include "editor/ui/EdFonts.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 

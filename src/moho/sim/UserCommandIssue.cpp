@@ -1,14 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11): the user world's
-// command issuing (ISSUE_Command, ISSUE_SetCommandTarget,
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11): the
+// user world's command issuing (ISSUE_Command, ISSUE_SetCommandTarget,
 // ISSUE_DecreaseCommandCount, the session's CommandManager and its
 // UserCommandIssueHelper bookkeeping), moved unchanged out of Sim.cpp. It runs
 // on the client: the selection, the focus army and the local command echo.
 #include "moho/sim/Sim.h"
 #include "legacy/math/X87Math.h"
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/algorithms/MD5.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/sim/CSimConCommand.h"
 #include "moho/sim/CSimConVarBase.h"
 #include "moho/sim/SimDriver.h"
@@ -44,14 +44,14 @@
 #include <Windows.h>
 #include <intrin.h>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/time/Timer.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Map.h"
 #include "legacy/containers/Vector.h"
 #include "moho/ai/CAiBrain.h"
@@ -142,7 +142,7 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CArmyStats.h"
 #include "moho/sim/CBackgroundTaskControl.h"
-#include "gpg/core/containers/BitArray2D.h"
+#include "scfa/core/containers/BitArray2D.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/path/SNavGoal.h"
 #include "moho/sim/COGrid.h"
@@ -174,7 +174,7 @@
 #include "moho/unit/CUnitMotion.h"
 #include "moho/sim/SimDebugCommandRegistrations.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 #include "lua/LuaCrashDump.h"
 
 using namespace moho;
@@ -182,46 +182,37 @@ using namespace moho;
 namespace moho
 {
   /**
-   * Address: 0x008B00A0 (FUN_008B00A0, func_DecodeEntIdSet)
-   *
-   * IDA signature:
-   * Moho::EntIdSet *__cdecl func_DecodeEntIdSet(Moho::EntIdSet *a1, gpg::fastvector_UserUnit *a2);
-   *
-   * What it does:
-   * Builds an `EntIdSet` (BVSet<EntId,EntIdUniverse>) from a list of selected
-   * user units: resets `out`'s bit-set to empty, then walks `units` and inserts
-   * each unit's entity id into the set. Every entity id must share the same
-   * high-nibble type (`id >> 28`) as the first unit; a mismatch is a fatal
-   * `gpg::Die`, matching CDecoder::DecodeEntIdSet's wire-decode guard.
+   * Builds an `EntIdSet` (BVSet<EntId,EntIdUniverse>) from a list of selected user units: resets `out`'s bit-set to
+   * empty, then walks `units` and inserts each unit's entity id into the set.
    */
   void func_DecodeEntIdSet(
     moho::BVSet<moho::EntId, moho::EntIdUniverse>& out,
-    const gpg::fastvector<moho::UserUnit*>& units
+    const scfa::fastvector<moho::UserUnit*>& units
   )
   {
     // out->mSet default-empty: mFirstWordIndex/reserved cleared, SBO words
-    // self-referential and empty (asm 0x8B00D0..0x8B00E1).
+    // self-referential and empty.
     out.Bits() = moho::BVIntSet{};
 
     if (units.begin() == units.end()) {
       return;
     }
 
-    // The packed entity id is `UserEntity::mParams.mEntityId` ([unit+0x44]).
+    // The packed entity id is `UserEntity::mParams.mEntityId`.
     const auto entityIdOf = [](const moho::UserUnit* const unit) noexcept -> std::uint32_t {
       return static_cast<std::uint32_t>(unit->mParams.mEntityId);
     };
 
     // The shared id type is taken from the first unit and compared against
-    // every element (asm reloads v5 from v7 == first nibble each iteration).
+    // every element on each iteration.
     const std::uint32_t firstType = entityIdOf(units.front()) >> 28u;
 
     for (moho::UserUnit* const unit : units) {
       const std::uint32_t entityId = entityIdOf(unit);
       const std::uint32_t entityType = entityId >> 28u;
       if (firstType != entityType) {
-        gpg::Die(
-          "Attempt to construct EntIdSet with different types of IDs (%d and %d) in DecodeEntIdSet",
+        scfa::Die(
+          "Attempt to construct EntIdSet from different kinds of IDs (%d and %d) in DecodeEntIdSet",
           firstType,
           entityType
         );
@@ -232,16 +223,13 @@ namespace moho
   }
 } // namespace moho
 
-// Engine addition: helpers shared with the file these functions came from.
+// Added in our engine implementation: helpers shared with the file these
+// functions came from.
 namespace
 {
   /**
-   * The shared body of `QueueCommandIssueSelectUnitEvent` (0x008B4720) and
-   * `QueueCommandIssueDeselectUnitEvent` (0x008B4880), which differ only in
-   * the event kind. Adds `unit` to the newest local edit when that edit is already a
-   * `kind` edit for `cmdId` (the back of the deque, index `off + size - 1`
-   * wrapped once at 0x008B474D..0x008B4762); otherwise queues a fresh empty
-   * one first. The unit goes in through `WeakSet<UserUnit>::Add` (0x00822270).
+   * The shared body of `QueueCommandIssueSelectUnitEvent` and `QueueCommandIssueDeselectUnitEvent`, which differ only
+   * in the event kind.
    */
   void QueueCommandIssueUnitEvent(
     UserCommandIssueHelper& helper,
@@ -260,19 +248,8 @@ namespace
   }
 
   /**
-   * Address: 0x008BECD0 (FUN_008BECD0, sub_8BECD0)
-   *
-   * What it does:
-   * Converts one UI-side command target (`moho::UserTarget`,
-   * moho/command/UserTarget.h) into the sim-side network payload
-   * `SSTITarget`. `Entity` targets resolve the owning `UserEntity`'s stable
-   * id (`SCreateEntityParams::mEntityId` at `UserEntity::mParams`, decoded
-   * through the same `ownerLinkSlot - 8` weak-owner convention used
-   * throughout UserUnit.cpp) or the sentinel id `0xF0000000` when the link
-   * slot is null or still the empty-slot tombstone (`== 8`); `Position`
-   * targets copy the inline position; any other target type maps to
-   * `AITARGET_None` with the sentinel id. Sole caller is
-   * `Moho::ISSUE_SetCommandTarget` (0x008B0EE0).
+   * Converts one UI-side command target (`moho::UserTarget`, moho/command/UserTarget.h) into the sim-side network
+   * payload `SSTITarget`.
    */
   [[nodiscard]] SSTITarget ConvertUserCommandTargetToSSTITarget(
     const UserTarget& source
@@ -298,14 +275,7 @@ namespace
     return result;
   }
   /**
-   * Address: 0x008B49D0 (FUN_008B49D0, sub_8B49D0)
-   *
-   * What it does:
    * Queues one local "decrease count" edit of `deltaCount`.
-   *
-   * Address: 0x008B4960 (FUN_008B4960 -- the "increase count" sibling, the same
-   * body with kind 1; zero callers and no references in the image, a
-   * linker-retained copy nothing runs.)
    */
   void QueueCommandIssueDecreaseCountEvent(
     UserCommandIssueHelper& helper,
@@ -318,13 +288,8 @@ namespace
     helper.mLocalQueue.push_back(event);
   }
   /**
-   * Address: 0x008B4A40 (FUN_008B4A40, sub_8B4A40)
-   *
-   * What it does:
-   * Queues one local "set target" edit on the helper: the event is built
-   * (0x008B3DC0), its target assigned from `target` (`UserTarget`'s implicit
-   * copy assignment, 0x008B3E50), pushed (0x008B4E80) and destroyed
-   * (0x008B4800). Sole caller is `Moho::ISSUE_SetCommandTarget` (0x008B0EE0).
+   * Queues one local "set target" edit on the helper: the event is built, its target assigned from `target`
+   * (`UserTarget`'s implicit copy assignment), pushed and destroyed. Sole caller is `moho::ISSUE_SetCommandTarget`.
    */
   void QueueCommandIssueSetTargetEvent(
     UserCommandIssueHelper& helper,
@@ -337,14 +302,8 @@ namespace
     helper.mLocalQueue.push_back(event);
   }
   /**
-   * Address: 0x008B4AC0 (FUN_008B4AC0, sub_8B4AC0)
-   *
-   * IDA signature:
-   * void __stdcall sub_8B4AC0(int arg0, int a2, int a3);
-   *
-   * What it does:
-   * Queues one local "set command type" edit (`mCommandType` at event+0x30,
-   * 0x008B4AF8). Sole caller is `Moho::ReissueCommandIssueEntryAsType`.
+   * Queues one local "set command type" edit (`mCommandType`).
+   * Sole caller is `moho::ReissueCommandIssueEntryAsType`.
    */
   void QueueCommandIssueSetTypeEvent(
     UserCommandIssueHelper& helper,
@@ -363,12 +322,8 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x008B5B50 (FUN_008B5B50, struct_CommandManager::NextCmdId)
-   *
-   * What it does:
-   * Allocates one next command low-id from the manager id-pool (released set
-   * first, then sequential cursor), packs the active source byte into high bits,
-   * and writes the resulting command id to `outCommandId`.
+   * Allocates one next command low-id from the manager id-pool (released set first, then sequential cursor), packs the
+   * active source byte into high bits, and writes the resulting command id to `outCommandId`.
    */
   [[nodiscard]] std::uint32_t* AllocatePackedCommandIdFromManager(
     CommandManager* const commandManager,
@@ -399,27 +354,8 @@ namespace moho
 namespace moho
 {
   /**
-   * Address: 0x008B0EE0 (FUN_008B0EE0, ?ISSUE_SetCommandTarget@Moho@@YAXPAVUserCommand@1@ABVUserTarget@1@@Z)
-   *
-   * IDA signature:
-   * void __cdecl Moho::ISSUE_SetCommandTarget(Moho::UserCommand* helper, Moho::UserTarget const& target);
-   *
-   * What it does:
-   * Client/UI-side command-target keystone, the `ISSUE_Command` family's
-   * counterpart for redirecting a command already in flight. Resolves the
-   * target's world position and gates it against the same no-rush timer/
-   * radius rule `ISSUE_Command` applies (skipped outright when the target is
-   * `None`, or when the resolved position is invalid/no focus army is set);
-   * once past the gate (or bypassed via an invalid position/focus army),
-   * further gates on the helper's own command type: when it is not the
-   * pickup-style type (raw ordinal `22`; no named `EUnitCommandType`
-   * enumerator has been recovered for it yet), the retarget always proceeds.
-   * When it is that type, the retarget proceeds only if the target resolves
-   * to a live entity in one of `FERRYBEACON`/`TRANSPORTATION`/
-   * `AIRSTAGINGPLATFORM` - any other entity (or a non-entity target) is
-   * silently rejected. On proceed: converts the target to `SSTITarget` and
-   * publishes it through the active sim driver, then queues the matching
-   * local "set-target" update event via `QueueCommandIssueSetTargetEvent`.
+   * Client/UI-side command-target keystone, the `ISSUE_Command` family's counterpart for redirecting a command already
+   * in flight.
    */
   void ISSUE_SetCommandTarget(
     UserCommandIssueHelper* const helper,
@@ -434,7 +370,7 @@ namespace moho
 
     bool shouldRetarget = (target.targetType == UserTargetType::None);
     if (!shouldRetarget) {
-      const Wm3::Vector3<float> targetPosition = ResolvePositionFromTarget(target);
+      const moho::math::Vector3<float> targetPosition = ResolvePositionFromTarget(target);
       if (!IsValidVector3f(targetPosition)) {
         shouldRetarget = true;
       } else if (session->FocusArmy >= 0) {
@@ -479,35 +415,23 @@ namespace moho
           return;
         }
       }
-      // Entity link is null/tombstone, or the target isn't an Entity at all:
-      // the binary falls out of the `if (*a2 == 1)`/`if (v8)`/`if (v8)` chain
-      // without ever reaching the category checks or the reject, i.e. it
-      // reaches the end of the function without dispatching either.
+      // Entity link is null/tombstone, i.e. it reaches the end of the function
+      // without dispatching either.
       else {
         return;
       }
     }
 
-    // The local "set-target" event is keyed by the cookie the driver hands
-    // back - `CSimDriver::SetCommandTarget` returns `mNextIssueBeat`, the beat
-    // the retarget takes effect on - not by the helper's own command id. The
-    // binary threads it through a hidden return buffer and feeds that same
-    // dword straight into the event:
+    // The local "set-target" event is keyed by the cookie the driver hands back -
+    // `CSimDriver::SetCommandTarget` returns `mNextIssueBeat`, the beat the retarget takes effect on - not by
+    // the helper's own command id.
     //
-    //   0x008B118C  lea   eax, [esp+9Ch+var_78]   ; return buffer
-    //   0x008B1190  push  eax
-    //   0x008B1191  call  edx                     ; ISTIDriver::SetCommandTarget
-    //   0x008B1193  mov   eax, [esp+94h+var_78]   ; the returned cookie
-    //   0x008B1199  push  esi                     ; helper
-    //   0x008B119A  call  sub_8B4A40              ; queue the local event
-    //
-    // which is the same shape `ISSUE_DecreaseCommandCount` already uses for
-    // its own `resultCookie`. Passing the command id instead put a command id
-    // where the drain expects a beat.
-    // Engine addition (`ui_FactoryPreOrders`): a planned factory's rally line keeps its order here; the
-    // driver call below is dropped before the stream (ClientOnlyIds.h), the local event still moves the line.
+    // which is the same shape `ISSUE_DecreaseCommandCount` already uses for its own `resultCookie`. Passing
+    // the command id instead put a command id where the drain expects a beat. Added in our engine
+    // implementation (`ui_FactoryPreOrders`): a planned factory's rally line keeps its order here; the driver
+    // call below is dropped before the stream (ClientOnlyIds.h), the local event still moves the line.
     if (IsClientOnlyCommand(static_cast<std::int32_t>(helper->mConstantData.cmd))) {
-      const Wm3::Vector3<float> position = ResolvePositionFromTarget(target);
+      const moho::math::Vector3<float> position = ResolvePositionFromTarget(target);
       const SSTITarget newTarget = ConvertUserCommandTargetToSSTITarget(target);
       PlannedFactoryManager::Get().OnRallyHelperRetargeted(
         static_cast<std::int32_t>(helper->mConstantData.cmd), newTarget, Vector3f{position.x, position.y, position.z}
@@ -520,8 +444,9 @@ namespace moho
       IsFactoryPreOrdersEnabled() && target.targetType == UserTargetType::Position &&
       ResolveCommandIssueHelperCommandType(*helper) == EUnitCommandType::UNITCOMMAND_BuildMobile
     ) {
-      // Engine addition (`ui_FactoryPreOrders`): a planned factory follows its engineer's build order.
-      const Wm3::Vector3<float> position = ResolvePositionFromTarget(target);
+      // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory follows its
+      // engineer's build order.
+      const moho::math::Vector3<float> position = ResolvePositionFromTarget(target);
       PlannedFactoryManager::Get().OnBuildOrderMoved(
         *session, static_cast<std::int32_t>(helper->mConstantData.cmd), Vector3f{position.x, position.y, position.z}
       );
@@ -538,17 +463,8 @@ namespace moho
 namespace moho
 {
   /**
-   * Address: 0x008B4AC0 (FUN_008B4AC0, sub_8B4AC0)
-   *
-   * What it does:
-   * Bridge for the recovered Sim.cpp-local `QueueCommandIssueSetTypeEvent`
-   * worker (see that function's own doc comment for the full binary
-   * evidence): reissues one already-queued command-issue entry's command
-   * id/type in place. Exposed (declared in CWldSession.h) so
-   * `UserUnit.h`'s `RestartQueuedCommandsFromHelper` - and through it the
-   * mouse-drag "restart as Patrol/FormPatrol" keystone
-   * (`RestartMoveCommandAsPatrol`, CWldSession.cpp) - can reissue an
-   * in-flight order without owning the local ring-queue event mechanics.
+   * Exposed (declared in CWldSession.h) so `UserUnit.h`'s `RestartQueuedCommandsFromHelper` - and through it the
+   * mouse-drag "restart as Patrol/FormPatrol" keystone (`RestartMoveCommandAsPatrol`, CWldSession.cpp).
    */
   void ReissueCommandIssueEntryAsType(
     UserCommandIssueHelper& helper,
@@ -560,38 +476,20 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B58A0 (FUN_008B58A0, struct_CommandManager::struct_CommandManager)
-   *
-   * What it does:
-   * Stands up an empty manager for one command source. Both sub-objects build
-   * themselves: `IdPool` seeds its recycle history and the command map stands
-   * up its own head sentinel.
+   * Stands up an empty manager for one command source. Both sub-objects build themselves: `IdPool` seeds its recycle
+   * history and the command map stands up its own head sentinel.
    */
   CommandManager::CommandManager(
     const std::uint32_t sourceId
   )
     : mIdPool()
     , mSourceId(static_cast<std::uint8_t>(sourceId))
-    , pad_0CB1_0CB4{}
     , mCommands()
   {}
 
   /**
-   * Address: 0x008B5A70 (FUN_008B5A70, struct_CommandManager::FindDataFor /
-   * struct_CommandManager::NewCommand)
-   *
-   * What it does:
-   * Finds an existing helper for one command id or constructs and inserts a
-   * new command-issue helper, then marks reused helper variable data dirty.
-   *
-   * Real disassembly calls `std::map_CmdId_CommandIssueHelper::find`
-   * (FUN_008B6160) then, on a miss, `sub_8B5DF0` (`insert(const value_type&)`)
-   * -- both cited on `rb_tree::find_node`/`insert_unique` in `RbTree.h` for
-   * this `fa::map<CmdId, UserCommandIssueHelper*>` instantiation
-   * (`CommandManager::mCommands`, `CommandManager.h`). This used to reach in
-   * through a bespoke `CommandDbMapStorageView`/`CommandDbMapNodeView` pair
-   * (`CommandIssueMapOf` + `FindCommandNode`/`InsertCommandNode`) that
-   * hand-walked the same real member instead of calling it.
+   * Finds an existing helper for one command id or constructs and inserts a new command-issue helper, then marks reused
+   * helper variable data dirty.
    */
   [[nodiscard]] UserCommandIssueHelper* FindOrCreateCommandIssueHelper(
     CommandManager& commandManager,
@@ -615,19 +513,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B5C20 (FUN_008B5C20, struct_CommandManager::DeleteCommands)
-   *
-   * What it does:
    * Deletes command-issue helpers for each supplied command id and recycles
    * ids that belong to the manager's active source byte.
-   *
-   * Real disassembly calls `std::map_CmdId_CommandIssueHelper::find`
-   * (FUN_008B6160, cited on `rb_tree::find_node` in `RbTree.h`) then deletes
-   * the mapped helper directly -- it does not erase the node from
-   * `mCommands` afterward, leaving a dangling entry behind; that is the
-   * binary's own behaviour (every id passed here also gets queued for id-pool
-   * recycling below, so a stale map entry never resolves to a live helper
-   * again), preserved exactly rather than "fixed" with an added `.erase()`.
    */
   void DeleteCommandIssueHelpers(
     CommandManager& commandManager,
@@ -648,23 +535,7 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x008B5CF0 (FUN_008B5CF0)
-   *
-   * What it does:
-   * Advances every command-issue helper to the current beat and then ticks
-   * the manager id-pool recycle history.
-   *
-   * Real disassembly walks `mCommands` in ascending-key order via an inlined
-   * successor step (the same walk `fa::map`'s iterator performs through
-   * `rb_increment`), calling `AdvanceLocalEventsToBeat` on each mapped helper.
-   *
-   * It reads the mapped helper *before* that successor step (0x008B5D08 loads
-   * it, and only 0x008B5D48 calls 0x008B4C20) because a helper whose due
-   * sequence has arrived destroys itself, and `~UserCommandIssueHelper`
-   * (0x008B3F80) erases its own node from this map. A range-for increments
-   * after the body, so it walked a freed node the moment any helper retired.
-   */
+  /** Advances every command-issue helper to the current beat and then ticks the manager id-pool recycle history. */
   void AdvanceCommandIssueHelpersToBeat(
     CommandManager& commandManager,
     const std::int32_t beat
@@ -682,14 +553,6 @@ namespace moho
 namespace moho
 {
   /**
-   * Address: 0x008B4720 (FUN_008B4720, sub_8B4720)
-   *
-   * What it does:
-   * IDA signature:
-   * int __userpurge sub_8B4720@<eax>(_DWORD *ebx0@<ebx>, int a2, unsigned int a3);
-   *   ebx = UserCommandIssueHelper*, a2 = CmdId, a3 = UserUnit*
-   *
-   * What it does:
    * Adds `unit` to the helper's newest "select unit" edit for `cmdId`,
    * queueing a fresh one first when the newest edit is anything else.
    */
@@ -703,9 +566,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B4880 (FUN_008B4880, sub_8B4880)
-   *
-   * What it does:
    * The "deselect unit" twin of `QueueCommandIssueSelectUnitEvent`.
    */
   void QueueCommandIssueDeselectUnitEvent(
@@ -721,24 +581,8 @@ namespace moho
 namespace moho
 {
   /**
-   * Address: 0x008B0EB0 (FUN_008B0EB0)
-   * Mangled: ?ISSUE_DecreaseCommandCount@Moho@@YAXPAVUserCommand@1@H@Z
-   *
-   * IDA signature:
-   * void __usercall Moho::ISSUE_DecreaseCommandCount(
-   *     int a1@<ecx>, Moho::UserCommand *a2@<edi>, int a3@<esi>);
-   *
-   * What it does:
-   * Marshals a `DecreaseCommandCount` for `helper`'s own command id through the
-   * active sim driver (`sSimDriver`, vtable +0x70 at 0x008B0EBC), then records
-   * the matching local decrease-count update event against the *cookie the
-   * driver returned* - not the input command id - exactly as
-   * `cfunc_DeleteCommandL` (0x00843FA0) does for the Lua-facing path. The
-   * binary dereferences the driver global without a null test.
-   *
-   * `Moho::UserCommand*` is the mangled parameter type; the object is the
-   * command-issue helper (`[helper+0x04]` is `mConstantData.cmd`, and the
-   * update event is appended to the helper's own local ring queue).
+   * Marshals a `DecreaseCommandCount` for `helper`'s own command id through the active sim driver (`sSimDriver`), then
+   * records the matching local decrease-count update event against the *cookie the driver returned*.
    */
   void ISSUE_DecreaseCommandCount(
     UserCommandIssueHelper* const helper,
@@ -751,25 +595,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B0180 (FUN_008B0180)
-   * Mangled: ?ISSUE_Command@Moho@@YAXABV?$fastvector@PAVUserUnit@Moho@@@gpg@@USSTICommandIssueData@1@_N@Z
-   *
-   * IDA signature:
-   * void __cdecl Moho::ISSUE_Command(gpg::fastvector<UserUnit*> const& units,
-   *                                 Moho::SSTICommandIssueData data, bool clearQueue);
-   *
-   * What it does:
-   * Client/UI-side command-issue keystone. Allocates a packed command id from
-   * the active session command manager, early-outs when the id's source byte is
-   * the 0xFF overflow marker, gates the issue against the focus army's no-rush
-   * rules (map-playable test + no-rush radius on the XZ plane), then dispatches
-   * the command to the sim driver, publishes the command-issue helper (constant
-   * + variable payload), enqueues it into each selected unit's command-queue
-   * manager (respecting the 500-entry depth cap and the clear flag), and finally
-   * notifies the UI script layer and dirties the command graph.
+   * Client/UI-side command-issue keystone. Allocates a packed command id from the active session command manager,
+   * early-outs when the id's source byte is the 0xFF overflow marker.
    */
   void ISSUE_Command(
-    const gpg::fastvector<UserUnit*>& units,
+    const scfa::fastvector<UserUnit*>& units,
     SSTICommandIssueData data,
     const bool clearQueue,
     const bool notifyUi
@@ -780,11 +610,12 @@ namespace moho
       return;
     }
 
-    // Engine addition (`ui_FactoryPreOrders`): a planned factory is a client-only unit. Its part of the
-    // order waits on it for the real factory, and the rest of the selection gets the order without it.
+    // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory is a client-only
+    // unit. Its part of the order waits on it for the real factory, and the rest of the selection gets
+    // the order without it.
     if (PlannedFactoryManager::AnyPlannedProxyUnit(units)) {
-      gpg::fastvector<UserUnit*> proxyUnits{};
-      gpg::fastvector<UserUnit*> realUnits{};
+      scfa::fastvector<UserUnit*> proxyUnits{};
+      scfa::fastvector<UserUnit*> realUnits{};
       for (UserUnit* const unit : units) {
         (PlannedFactoryManager::IsPlannedProxyUnit(unit) ? proxyUnits : realUnits).push_back(unit);
       }
@@ -798,8 +629,9 @@ namespace moho
       return;
     }
 
-    // Engine addition (`ui_FactoryPreOrders`): an order aimed at a planned factory. An assist goes to an
-    // engineer that will build it, a move to its spot; anything else has nothing to aim at.
+    // Added in our engine implementation (`ui_FactoryPreOrders`): an order aimed at a planned factory.
+    // An assist goes to an engineer that will build it, a move to its spot; anything else has nothing to
+    // aim at.
     if (
       data.mTarget.mType == EAiTargetType::AITARGET_Entity &&
       IsClientOnlyUnitId(static_cast<std::uint32_t>(data.mTarget.mEnt)) &&
@@ -808,11 +640,10 @@ namespace moho
       return;
     }
 
-    // mManager == sWldSession->mSessionRes1 in the binary (0x008B01AD/+0x3FC).
     CommandManager* const commandManager = session->mCommandManager;
 
-    // The playable-rect source at terrain-res +0x04 is the live STIMap in this
-    // build; STIMap::IsPlayable is the concrete method dispatched at 0x008B030F.
+    // The playable-rect source behind the terrain resource is the live STIMap in this
+    // build; STIMap::IsPlayable is the concrete method dispatched.
     STIMap* const playableMap = session->mWldMap->mTerrainRes->mMap;
 
     // Allocate the next command id and stamp it into the issue payload.
@@ -827,8 +658,8 @@ namespace moho
     // concrete, valid point that violates the focus army's no-rush constraints.
     bool shouldIssue = true;
     if (data.mTarget.mType != EAiTargetType::AITARGET_None) {
-      const float kInvalidLane = gpg::NaN;
-      Wm3::Vec3f targetPoint{kInvalidLane, kInvalidLane, kInvalidLane};
+      const float kInvalidLane = scfa::NaN;
+      moho::math::Vector3f targetPoint{kInvalidLane, kInvalidLane, kInvalidLane};
 
       if (data.mTarget.mType == EAiTargetType::AITARGET_Entity) {
         if (UserEntity* const targetEntity = session->LookupEntityId(static_cast<EntId>(data.mTarget.mEnt))) {
@@ -870,14 +701,15 @@ namespace moho
       (data.mCommandType != EUnitCommandType::UNITCOMMAND_TransportUnloadSpecificUnits) &&
       (data.mCommandType != EUnitCommandType::UNITCOMMAND_DetachFromTransport);
 
-    gpg::fastvector<UserUnit*> simUnits{};
-    const gpg::fastvector<UserUnit*>* commandUnits = &units;
+    scfa::fastvector<UserUnit*> simUnits{};
+    const scfa::fastvector<UserUnit*>* commandUnits = &units;
 
     if (routePreOrders) {
-      // Engine addition: If any units are currently attached to a transport (and not PODs/Carriers),
-      // in vanilla SupCom lockstep sim (SimPrivate.h) carried units cannot receive commands.
-      // We route transport passengers into client-side pre-orders that dispatch on disembark.
-      gpg::fastvector<UserUnit*> attachedUnits{};
+      // Added in our engine implementation: If any units are currently attached to a transport (and
+      // not PODs/Carriers), in vanilla SupCom lockstep sim (SimPrivate.h) carried units cannot
+      // receive commands. We route transport passengers into client-side pre-orders that dispatch on
+      // disembark.
+      scfa::fastvector<UserUnit*> attachedUnits{};
       static const fa::string kTransportCategory("TRANSPORTATION");
       static const fa::string kCarrierCategory("CARRIER");
       static const fa::string kPodCategory("POD");
@@ -898,7 +730,7 @@ namespace moho
       }
 
       if (!attachedUnits.empty()) {
-        gpg::Logf(
+        scfa::Logf(
           "[TransportPreOrders] Queuing cmd=%d for %zu attached unit(s) at (%.1f, %.1f, %.1f) clear=%d",
           static_cast<int>(data.mCommandType),
           attachedUnits.size(),
@@ -928,9 +760,9 @@ namespace moho
       commandUnits = &simUnits;
     }
 
-    // The driver returns the beat that acknowledges this issue. Queue edits
-    // and the helper's retirement use that beat (0x008B0405/0x008B0451),
-    // while the published command keeps its packed source/id identity.
+    // The driver returns the beat that acknowledges this issue. Queue edits and
+    // the helper's retirement use that beat, while the published command keeps
+    // its packed source/id identity.
     BVSet<EntId, EntIdUniverse> issuedEntitySet{};
     func_DecodeEntIdSet(issuedEntitySet, *commandUnits);
 
@@ -948,28 +780,12 @@ namespace moho
     commandHelper->mVariableDataDirty = 1u;
 
     // Enqueue the published command into each selected unit's command manager.
-    // FUN_008B0180 asm 0x008B0540-0x008B0577: the binary gates the per-unit
-    // 0x008B0540-0x008B0577 gates the per-unit lane on `clearQueue`, and the
-    // two queue-size branches are not the same:
     //
-    //   cmp  ecx, 1F4h          ; queue size
-    //   jbe  loc_8B0553
-    //   cmp  [flag], 0          ; > 500 entries
-    //   jz   loc_8B057C         ;   appending -> drop this unit entirely
-    //   jmp  loc_8B055C         ;   replacing -> reset, then add
-    //   loc_8B0553:             ; <= 500 entries
-    //   cmp  [flag], 0
-    //   jz   loc_8B0566         ;   appending -> add without resetting
-    //   loc_8B055C: reset
-    //   loc_8B0566: add
+    // The ~500-order queue cap: a command that replaces the queue always goes
+    // through because it wipes it first, one that appends is refused. Read as a
+    // constant "a command was issued" the >500 branch becomes the same as the
+    // other one and the cap does nothing.
     //
-    // That is the ~500-order queue cap: a command that replaces the queue
-    // always goes through because it wipes it first, one that appends is
-    // refused. Read as a constant "a command was issued" the >500 branch
-    // becomes byte-identical to the other one and the cap does nothing, so
-    // the flag the binary tests here is `clearQueue`.
-    //
-    // The same flag is what 0x008B058A hands to `UI_OnCommandIssued`, and the
     // UI contract needs it: `commandmode.lua:OnCommandIssued` ends command
     // mode on exactly `command.Clear` (identically in all three shipped
     // variants - lua.nx2, lua.nx5 and faforever.faf). Notifying `true`
@@ -991,13 +807,13 @@ namespace moho
       if (clearQueue) {
         ResetUserUnitManagerState(unitManager, issueBeat);
       }
-      // The add's last argument is `data.mIndex` (`[esp+0x148]`, i.e. data+0x08
-      // once LTCG's `units, clearQueue, data` stack order is accounted for),
-      // not the clear flag; -1 appends.
+      // The add's last argument is `data.mIndex`, not the clear
+      // flag; -1 appends.
       UserUnitManagerAdd(unitManager, commandHelper, issueBeat, data.mIndex);
     }
 
-    // Engine addition (`ui_FactoryPreOrders`): an engineer's factory order makes a planned factory.
+    // Added in our engine implementation (`ui_FactoryPreOrders`): an engineer's factory order makes
+    // a planned factory.
     if (data.mCommandType == EUnitCommandType::UNITCOMMAND_BuildMobile && IsFactoryPreOrdersEnabled()) {
       PlannedFactoryManager::Get().OnBuildOrderIssued(
         *session,

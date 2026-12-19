@@ -2,7 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, server mode (plan WP11): which lockstep driver a session runs on.
+// Added in our engine implementation, server mode (plan WP11): which lockstep driver
+// a session runs on.
 
 namespace moho
 {
@@ -12,9 +13,8 @@ namespace moho
 namespace scfa::remote::client
 {
   /**
-   * `driver` itself, or the lockstep driver a loopback remote driver stands in for the server
-   * with: for engine code that reaches into `CSimDriver` itself (cfunc_SetFocusArmySim), which
-   * under /loopback means the stand-in.
+   * `driver` itself, or the lockstep driver a loopback remote driver stands in for the server with: for engine code
+   * that reaches into `CSimDriver` itself (cfunc_SetFocusArmySim), which under /loopback means the stand-in.
    */
   [[nodiscard]] moho::ISTIDriver* LockstepDriverOf(moho::ISTIDriver* driver) noexcept;
 } // namespace scfa::remote::client

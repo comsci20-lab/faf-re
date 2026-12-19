@@ -4,7 +4,7 @@
 
 #include <cstdio>
 
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/streams/Stream.h"
 #include "lua/LuaObject.h"
 #include "moho/misc/CDecoder.h"
 #include "moho/net/CMessage.h"
@@ -12,7 +12,8 @@
 #include "moho/sim/Sim.h"
 #include "remote/ViewFrames.h"
 
-// Engine addition, dedicated server: see ReplayTargetAudit.h.
+// Added in our engine implementation, dedicated server: see
+// ReplayTargetAudit.h.
 
 namespace scfa::headless
 {

@@ -13,15 +13,15 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/effects/RayTracedShadows.h"
-#include "gpg/gal/effects/ShadowCascades.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/effects/RayTracedShadows.h"
+#include "scfa/gal/effects/ShadowCascades.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
-#include "gpg/gal/AmbientOcclusionPass.h"
+#include "scfa/gal/AmbientOcclusionPass.h"
 #include "moho/render/AmbientOcclusion.h"
 #include "moho/render/AmbientOcclusionShader.h"
 #include "moho/render/lights/LightField.h"
@@ -93,8 +93,8 @@ namespace moho
     &ren_AoContactThickness
   );
 
-  // Engine addition (ren_RayAo): ambient occlusion by rays against the ray-traced scene (RayScene.h) while
-  // ray-traced shadows are on.
+  // Added in our engine implementation (ren_RayAo): ambient occlusion by rays against the ray-traced scene
+  // (RayScene.h) while ray-traced shadows are on.
   int ren_RayAo = 0;
   int ren_RayAoRays = 6;
   TConVar<int> gTConVar_ren_RayAo(
@@ -132,7 +132,7 @@ namespace moho
     &ren_TerrainShadowBakeMs
   );
 
-  // Defined in moho/app/WxRuntimeTypes.cpp (0x007FA170).
+  // Defined in moho/app/WxRuntimeTypes.cpp.
   [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
 
   namespace
@@ -158,7 +158,7 @@ namespace moho
       float terrainShadowSize[4];
       VMatrix4 shadowMatrix;
       float shadowParams[4];
-      float shadowCascades[gpg::gal::effects::kShadowCascadeVectors][4];
+      float shadowCascades[scfa::gal::effects::kShadowCascadeVectors][4];
       float rayParams[4];
     };
     static_assert(sizeof(AoConstants) == 512, "AoConstants matches the shader's cbuffer");
@@ -179,38 +179,39 @@ namespace moho
     if (REN_GetAmbientOcclusionLevel() <= 0) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
     if (device != mDevice) {
       *this = AmbientOcclusionRenderer();
       mDevice = device;
-      constexpr std::uint32_t kNeeded = gpg::gal::kGpuFeatureVertexPulling | gpg::gal::kGpuFeatureCompute;
+      constexpr std::uint32_t kNeeded = scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute;
       if (BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
-        gpg::gal::GpuProgramDesc compute{};
+        scfa::gal::GpuProgramDesc compute{};
         compute.name = "AmbientOcclusion";
-        // Engine addition (ren_RayAo): with ray queries the source also traces (SCFA_RAY_QUERY).
+        // Added in our engine implementation (ren_RayAo): with ray queries the source also
+        // traces (SCFA_RAY_QUERY).
         mRaySource =
-          ((device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureRayQuery) != 0U) ? "#define SCFA_RAY_QUERY 1\n" : "";
+          ((device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U) ? "#define SCFA_RAY_QUERY 1\n" : "";
         mRaySource += kAmbientOcclusionShaderSource;
         compute.source = mRaySource.c_str();
         compute.sourceBytes = mRaySource.size();
         compute.computeEntry = "AoCS";
         mCompute = device->CreateGpuProgram(compute);
 
-        gpg::gal::GpuProgramDesc bake = compute;
+        scfa::gal::GpuProgramDesc bake = compute;
         bake.name = "TerrainShadowBake";
         bake.computeEntry = "TerrainShadowCS";
         mBake = device->CreateGpuProgram(bake);
 
-        gpg::gal::GpuProgramDesc composite{};
+        scfa::gal::GpuProgramDesc composite{};
         composite.name = "AmbientOcclusionComposite";
         composite.source = kAmbientOcclusionShaderSource;
         composite.sourceBytes = sizeof(kAmbientOcclusionShaderSource) - 1U;
         composite.vertexEntry = "AoCompositeVS";
         composite.pixelEntry = "AoCompositePS";
-        composite.blend = gpg::gal::GpuBlend::Multiply;
+        composite.blend = scfa::gal::GpuBlend::Multiply;
         composite.colorWriteMask = 0x07U; // alpha is the glow amount and the water mask
         composite.depthTest = false;
         composite.depthWrite = false;
@@ -219,10 +220,10 @@ namespace moho
       }
       mSupported = mCompute != nullptr && mComposite != nullptr;
       if (mSupported) {
-        gpg::Logf("Ambient occlusion: the compute kernel is available on this renderer (ren_Ao)");
+        scfa::Logf("Ambient occlusion: the compute kernel is available on this renderer (ren_Ao)");
       }
       // GTAO draws with pixel shaders and needs only the GPU programs (Direct3D 11 too).
-      mGtaoPossible = (device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0U;
+      mGtaoPossible = (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U;
     }
     return mSupported || mGtaoPossible;
   }
@@ -281,7 +282,7 @@ namespace moho
     for (std::size_t index = 0; index < samples; ++index) {
       packed[index >> 1U] |= static_cast<std::uint32_t>(heights[index]) << ((index & 1U) * 16U);
     }
-    gpg::gal::GpuBufferDesc heightDesc{};
+    scfa::gal::GpuBufferDesc heightDesc{};
     heightDesc.name = "TerrainShadowHeights";
     heightDesc.stride = sizeof(std::uint32_t);
     heightDesc.capacity = static_cast<std::uint32_t>(packed.size());
@@ -298,7 +299,7 @@ namespace moho
     mShadowCellSize = static_cast<std::uint32_t>((larger + kTerrainShadowCells - 1) / kTerrainShadowCells);
     mShadowAcross = (static_cast<std::uint32_t>(mFieldWidth) + mShadowCellSize - 1U) / mShadowCellSize;
     mShadowDown = (static_cast<std::uint32_t>(mFieldHeight) + mShadowCellSize - 1U) / mShadowCellSize;
-    gpg::gal::GpuBufferDesc shadowDesc{};
+    scfa::gal::GpuBufferDesc shadowDesc{};
     shadowDesc.name = "TerrainShadow";
     shadowDesc.stride = sizeof(float);
     shadowDesc.capacity = mShadowAcross * mShadowDown;
@@ -319,7 +320,7 @@ namespace moho
     constants.terrainGrid[2] = static_cast<float>(mShadowCellSize);
     constants.terrainShadowSize[0] = static_cast<float>(mShadowAcross);
     constants.terrainShadowSize[1] = static_cast<float>(mShadowDown);
-    gpg::gal::GpuDispatch bake{};
+    scfa::gal::GpuDispatch bake{};
     bake.program = mBake.get();
     bake.bindings.constants = &constants;
     bake.bindings.constantBytes = sizeof(constants);
@@ -328,7 +329,7 @@ namespace moho
     bake.groupsX = (mShadowAcross + 7U) / 8U;
     bake.groupsY = (mShadowDown + 7U) / 8U;
     mDevice->DispatchGpuProgram(bake);
-    gpg::Logf(
+    scfa::Logf(
       "Terrain shadows: baked %ux%u cells over a %dx%d heightfield, sun (%.3f, %.3f, %.3f) (ren_TerrainShadows)",
       mShadowAcross,
       mShadowDown,
@@ -372,7 +373,7 @@ namespace moho
           );
           std::fclose(out);
         }
-        gpg::Logf("Terrain shadows: dumped to %s", folder);
+        scfa::Logf("Terrain shadows: dumped to %s", folder);
       }
     }
     return true;
@@ -396,9 +397,9 @@ namespace moho
     // occlusion are then traced against the same scene); otherwise Standard is this file's kernel and Low to High are
     // GTAO, which this file's compute pass then only completes with the contact and terrain shadows (the kernel is
     // switched off in it).
-    const bool rayTraced = gpg::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
+    const bool rayTraced = scfa::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
     const bool rayAo = mSupported && rayTraced && ren_RayAo > 0 && ren_Ao != 0 &&
-      (mDevice->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureRayQuery) != 0U;
+      (mDevice->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U;
     int gtaoQuality = rayAo ? 0 : REN_GtaoQualityFor(level, mSupported);
     if (level == 1 && mSupported && ren_Ao == 0) {
       return; // ren_Ao 0 switches the standard kernel off
@@ -421,7 +422,7 @@ namespace moho
     const auto samplesDown = static_cast<std::uint32_t>(height + 1) / 2U;
     const std::uint32_t needed = samplesAcross * samplesDown;
     if (mTerms == nullptr || needed > mTermCapacity) {
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = "AmbientOcclusionTerms";
       desc.stride = 2U * sizeof(float);
       desc.capacity = needed;
@@ -455,7 +456,7 @@ namespace moho
     constants.fadeEnd = std::max(ren_AoFadeEnd, ren_AoFadeStart + 1.0f);
     constants.viewProjection = camera.viewProjection;
     if (IWldTerrainRes* const terrain = REN_GetTerrainRes(); terrain != nullptr) {
-      Wm3::Vector3f sun = terrain->GetSunDirection();
+      moho::math::Vector3f sun = terrain->GetSunDirection();
       sun.Normalize();
       constants.sun[0] = sun.X();
       constants.sun[1] = sun.Y();
@@ -491,25 +492,25 @@ namespace moho
         constants.shadowMatrix = shadow->mCamera.viewProjection;
         constants.shadowParams[0] = 1.0f;
         std::memcpy(
-          constants.shadowCascades, gpg::gal::effects::gShadowCascades.vectors, sizeof(constants.shadowCascades)
+          constants.shadowCascades, scfa::gal::effects::gShadowCascades.vectors, sizeof(constants.shadowCascades)
         );
       }
     }
 
-    // Engine addition (ren_RayTracedShadows / ren_RayAo): while the frame's shadows are traced (RayScene published
-    // its constants this frame), the sun's terms are the lit passes' own: no contact shadows (they read a shadow map
-    // that no longer holds the ground and opaque meshes) and no terrain-shadow bake (the rays shade hills), with or
-    // without ren_RayAo. With it, occlusion is traced too.
-    if (gpg::gal::effects::gRayShadows.vectors[4][0] > 0.0f) {
+    // Added in our engine implementation (ren_RayTracedShadows / ren_RayAo): while the frame's shadows are traced
+    // (RayScene published its constants this frame), the sun's terms are the lit passes' own: no contact shadows
+    // (they read a shadow map that no longer holds the ground and opaque meshes) and no terrain-shadow bake (the
+    // rays shade hills), with or without ren_RayAo. With it, occlusion is traced too.
+    if (scfa::gal::effects::gRayShadows.vectors[4][0] > 0.0f) {
       constants.sun[3] = 0.0f;
       constants.terrainGrid[3] = 0.0f;
       constants.shadowParams[0] = 0.0f;
       shadowSurface = {};
-      if (ren_RayAo > 0 && (mDevice->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureRayQuery) != 0U) {
+      if (ren_RayAo > 0 && (mDevice->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U) {
         constants.rayParams[0] = 1.0f;
         constants.rayParams[1] = static_cast<float>(std::clamp(ren_RayAoRays, 1, 16));
         constants.rayParams[2] = std::max(ren_RayAoLift, 0.0f);
-        constants.rayParams[3] = gpg::gal::effects::gRayShadows.vectors[7][1];
+        constants.rayParams[3] = scfa::gal::effects::gRayShadows.vectors[7][1];
       }
     }
 
@@ -521,7 +522,7 @@ namespace moho
       }
     }
 
-    gpg::gal::GpuDispatch dispatch{};
+    scfa::gal::GpuDispatch dispatch{};
     dispatch.program = mCompute.get();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
@@ -538,7 +539,7 @@ namespace moho
     dispatch.groupsY = (samplesDown + 7U) / 8U;
     mDevice->DispatchGpuProgram(dispatch);
 
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mComposite.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);

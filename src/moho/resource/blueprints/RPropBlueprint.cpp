@@ -9,13 +9,13 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/resource/RResId.h"
 #include "moho/sim/RRuleGameRules.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
 
 namespace
 {
@@ -24,13 +24,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* RPropBlueprint::sType = nullptr;
+  scfa::RType* RPropBlueprint::sType = nullptr;
 
   /**
-   * Address: 0x0051D250 (FUN_0051D250)
-   * Mangled: ??0RPropBlueprint@Moho@@QAE@PAVRRuleGameRules@1@ABVRResId@1@@Z
-   *
-   * What it does:
    * Runs base entity-blueprint construction with `(owner, resId)` and
    * restores prop blueprint display/defense/economy defaults.
    */
@@ -59,12 +55,8 @@ namespace moho
   {}
 
   /**
-   * Address: 0x0051D2B0 (FUN_0051D2B0, Moho::RPropBlueprint::dtr)
-   *
-   * What it does:
-   * Releases `Display.MeshBlueprint.name` storage -- the only lane
-   * `RPropBlueprint` owns beyond its `REntityBlueprint` base -- then chains
-   * into base destruction.
+   * Releases `Display.MeshBlueprint.name` storage -- the only lane `RPropBlueprint` owns beyond its `REntityBlueprint`
+   * base -- then chains into base destruction.
    */
   RPropBlueprint::~RPropBlueprint()
   {
@@ -72,37 +64,25 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051D210 (FUN_0051D210)
-   * Mangled: ?GetClass@RPropBlueprint@Moho@@UBEPAVRType@gpg@@XZ
-   *
-   * What it does:
    * Returns cached reflection descriptor for `RPropBlueprint`.
    */
-  gpg::RType* RPropBlueprint::GetClass() const
+  scfa::RType* RPropBlueprint::GetClass() const
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(RPropBlueprint));
+      sType = scfa::LookupRType(typeid(RPropBlueprint));
     }
     return sType;
   }
 
   /**
-   * Address: 0x0051D230 (FUN_0051D230)
-   * Mangled: ?GetDerivedObjectRef@RPropBlueprint@Moho@@UAE?AVRRef@gpg@@XZ
-   *
-   * What it does:
    * Packs `{this, GetClass()}` as a reflection reference handle.
    */
-  gpg::RRef RPropBlueprint::GetDerivedObjectRef()
+  scfa::RRef RPropBlueprint::GetDerivedObjectRef()
   {
-    return gpg::MakeSelfRef(this);
+    return scfa::MakeSelfRef(this);
   }
 
   /**
-   * Address: 0x0051D370 (FUN_0051D370)
-   * Mangled: ?OnInitBlueprint@RPropBlueprint@Moho@@MAEXXZ
-   *
-   * What it does:
    * Runs base entity-blueprint init and canonicalizes `Display.MeshBlueprint`
    * to a completed, lowercase, slash-normalized resource path.
    */
@@ -111,7 +91,7 @@ namespace moho
     REntityBlueprint::OnInitBlueprint();
 
     fa::string completedMeshPath = RES_CompletePath(Display.MeshBlueprint.name.c_str(), mSource.c_str());
-    gpg::STR_NormalizeFilenameLowerSlash(completedMeshPath);
+    scfa::STR_NormalizeFilenameLowerSlash(completedMeshPath);
     Display.MeshBlueprint.name.assign_owned(completedMeshPath.view());
   }
 } // namespace moho
@@ -119,66 +99,44 @@ namespace moho
 namespace moho
 {
   void RPropBlueprint::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     RRuleGameRules* rules = nullptr;
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive.ReadPointer(&rules, &owner);
     fa::string id;
     archive.ReadString(&id);
     RResId resId{};
-    gpg::STR_CopyFilename(&resId.name, &id);
-    result.SetOwned(gpg::MakeRRef(rules->GetPropBlueprint(resId)), 1u);
+    scfa::STR_CopyFilename(&resId.name, &id);
+    result.SetOwned(scfa::MakeRRef(rules->GetPropBlueprint(resId)), 1u);
   }
 
-  /**
-   * Address: 0x0051DBB0 (FUN_0051DBB0)
-   */
   void RPropBlueprint::MemberSaveConstructArgs(
-    gpg::WriteArchive& archive,
+    scfa::WriteArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerSaveConstructArgsResult& result
+    const scfa::RRef&,
+    scfa::SerSaveConstructArgsResult& result
   )
   {
-    archive.WritePointer(mOwner, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+    archive.WritePointer(mOwner, scfa::TrackedPointerState::Unowned, scfa::RRef{});
     archive.WriteString(&mBlueprintId);
     result.SetOwned(1u);
   }
 
-  /**
-   * `gpg::SerSaveConstructHelper<RPropBlueprint>`, vtable 0x00E11078.
-   *
-   * Address: 0x00BC8830 (FUN_00BC8830 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF3150 (FUN_00BF3150 -- the global's destructor.)
-   * Address: 0x0051DDD0 (FUN_0051DDD0 -- `Init`.)
-   * Address: 0x0051DB30 (FUN_0051DB30 -- `SaveConstructArgs`, a forward to `MemberSaveConstructArgs`.)
-   */
-  struct RPropBlueprintSaveConstruct : gpg::SerSaveConstructHelper<RPropBlueprint>
+  struct RPropBlueprintSaveConstruct : scfa::SerSaveConstructHelper<RPropBlueprint>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<RPropBlueprint>`, vtable 0x00E11088.
-   *
-   * Address: 0x00BC8860 (FUN_00BC8860 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF3180 (FUN_00BF3180 -- the global's destructor.)
-   * Address: 0x0051DE50 (FUN_0051DE50 -- `Init`.)
-   * Address: 0x0051DC90 (FUN_0051DC90 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x0051E080 (FUN_0051E080 -- `Delete`.)
-   */
-  struct RPropBlueprintConstruct : gpg::SerConstructHelper<RPropBlueprint>
+  struct RPropBlueprintConstruct : scfa::SerConstructHelper<RPropBlueprint>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AAFCC -- process-global `RPropBlueprintSaveConstruct` singleton.
   moho::RPropBlueprintSaveConstruct gRPropBlueprintSaveConstruct;
 
-  // Address: 0x010AAEEC -- process-global `RPropBlueprintConstruct` singleton.
   moho::RPropBlueprintConstruct gRPropBlueprintConstruct;
 } // namespace

@@ -1,8 +1,8 @@
-# Engine addition (dedicated-server plan WPR.12): headless's imports, checked after every
-# link. headless links only the simulation, which must not reach for UI, graphics or audio
-# code; a DLL outside the list below (USER32, GDI32, D3D*, DSOUND, XAudio, the window library's comctl32,
-# ...) or a COM call beyond starting COM (XACT is created through COM, which the linker
-# cannot show) fails the build and names what was imported.
+# Added in our engine implementation (dedicated-server plan WPR.12): headless's imports, checked after
+# every link. headless links only the simulation, which must not reach for UI, graphics or audio code; a
+# DLL outside the list below (USER32, GDI32, D3D*, DSOUND, XAudio, the window library's comctl32, ...) or
+# a COM call beyond starting COM (XACT is created through COM, which the linker cannot show) fails the
+# build and names what was imported.
 #
 # Debug builds keep every function of every object they link, so they show what a release
 # build's dead-code elimination hides.

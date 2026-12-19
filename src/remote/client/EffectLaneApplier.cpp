@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-// Engine addition, server mode: see EffectLaneApplier.h.
+// Added in our engine implementation, server mode: see EffectLaneApplier.h.
 
 namespace scfa::remote::client
 {

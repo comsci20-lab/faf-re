@@ -21,10 +21,6 @@ namespace moho
     SolidTextureMap sSolidTextureMap;
 
     /**
-     * Address: 0x0044DA80 (FUN_0044DA80)
-     * Address: 0x0044DD50 (FUN_0044DD50, clone lane)
-     *
-     * What it does:
      * Returns the global solid-texture cache map.
      */
     [[nodiscard]] SolidTextureMap& GetSolidTextureMap()
@@ -33,11 +29,7 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044B030 (FUN_0044B030)
-     *
-     * What it does:
      * Initializes solid-texture map storage/sentinel state.
-     * In recovered C++, static storage construction already performs this once.
      */
     [[nodiscard]] SolidTextureMap& InitializeSolidTextureMapStorage()
     {
@@ -45,9 +37,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044B1D0 (FUN_0044B1D0)
-     *
-     * What it does:
      * Returns the map sentinel/end iterator lane.
      */
     template <class Map>
@@ -64,9 +53,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044B1A0 (FUN_0044B1A0)
-     *
-     * What it does:
      * Returns the first map entry whose key is not less than `color`.
      */
     template <class Map>
@@ -79,10 +65,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044D920 (FUN_0044D920)
-     * Address: 0x0044DC20 (FUN_0044DC20, clone lane)
-     *
-     * What it does:
      * Returns an iterator/cursor result unchanged.
      */
     template <class Iterator>
@@ -94,10 +76,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044DD80 (FUN_0044DD80)
-     * Address: 0x00581500 (FUN_00581500)
-     *
-     * What it does:
      * Advances one solid-texture iterator to the next in-order entry. End
      * iterators stay at end.
      */
@@ -113,9 +91,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044DB40 (FUN_0044DB40)
-     *
-     * What it does:
      * Moves one solid-texture iterator to the previous in-order entry.
      * `end()` maps to the rightmost entry and `begin()` wraps to `end()`.
      */
@@ -145,9 +120,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044D9D0 (FUN_0044D9D0)
-     *
-     * What it does:
      * Returns the rightmost (maximum-key) solid-texture cache entry.
      */
     template <class Map>
@@ -165,9 +137,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044D9F0 (FUN_0044D9F0)
-     *
-     * What it does:
      * Returns the leftmost (minimum-key) solid-texture cache entry.
      */
     template <class Map>
@@ -182,10 +151,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044D950 (FUN_0044D950)
-     * Address: 0x0044D960 (FUN_0044D960, clone lane)
-     *
-     * What it does:
      * Copies one `(iterator,inserted)` result lane used by map insert/find
      * helpers.
      */
@@ -220,9 +185,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044A280 (FUN_0044A280)
-     *
-     * What it does:
      * Locks one weak cached solid-texture handle into a shared handle only when
      * the control block still has live owners.
      */
@@ -236,11 +198,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044DE00 (FUN_0044DE00, shared_ptr-from-raw helper lane)
-     * Address: 0x0044EAD0 (FUN_0044EAD0, shared_ptr enable_shared_from_this lane)
-     * Address: 0x0044F300 (FUN_0044F300, shared_count<CD3DSolidBatchTexture> ctor lane)
-     *
-     * What it does:
      * Builds one owning shared handle from a raw solid-texture pointer.
      */
     [[nodiscard]] SolidTextureHandle BuildSolidTextureSharedHandle(
@@ -252,20 +209,14 @@ namespace moho
 
   } // namespace
 
-  /**
-   * Address: 0x00BC4360 (FUN_00BC4360, register_sSolidTextureMap)
-   */
   void register_sSolidTextureMap()
   {
     (void)InitializeSolidTextureMapStorage();
   }
 
   /**
-   * Address: 0x00447720 (FUN_00447720)
-   *
    * std::uint32_t rgba
    *
-   * What it does:
    * Initializes one 2x2 border-1 batch texture that stores one solid RGBA color.
    */
   CD3DSolidBatchTexture::CD3DSolidBatchTexture(
@@ -276,10 +227,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x004478A0 (FUN_004478A0, deleting thunk)
-   * Address: 0x00447760 (FUN_00447760, non-deleting body)
-   *
-   * What it does:
    * Removes this solid-color texture from the global color cache and then
    * releases base batch-texture ownership/list links.
    */
@@ -295,11 +242,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00447820 (FUN_00447820, Moho::CD3DSolidBatchTexture::Func1)
-   *
-   * void *,std::uint32_t
-   *
-   * What it does:
    * Writes one constant-color DXT-compatible 4x4 block into destination memory.
    */
   void CD3DSolidBatchTexture::BuildTextureData(
@@ -337,11 +279,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00447890 (FUN_00447890, Moho::CD3DSolidBatchTexture::GetAlphaAt)
-   *
    * std::uint32_t,std::uint32_t
    *
-   * What it does:
    * Returns the alpha byte from this solid RGBA color.
    */
   std::uint8_t CD3DSolidBatchTexture::GetAlphaAt(
@@ -355,9 +294,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004478C0 (FUN_004478C0, Moho::CD3DBatchTexture::FromSolidColor)
-   *
-   * What it does:
    * Returns one cached shared batch-texture handle for a solid RGBA color,
    * creating/inserting a `CD3DSolidBatchTexture` instance on cache miss.
    */
@@ -378,16 +314,6 @@ namespace moho
     if (!outTexture) {
       const SolidTextureHandle createdTexture = BuildSolidTextureSharedHandle(new CD3DSolidBatchTexture(rgba));
 
-      /**
-       * Address: 0x004496E0 (FUN_004496E0, SolidTextureMap::operator[] --
-       * what `solidTextureMap[rgba] = createdTexture` compiles to below)
-       */
-      // Subscripting is what the binary does here: one call to the map's
-      // operator[] (0x004496E0), which lower-bounds the key (0x0044B1A0) and
-      // default-constructs the slot through _Insert (0x0044B070) on a miss,
-      // then the weak handle is assigned into whichever slot came back. An
-      // open-coded find-then-insert would leave all three emissions with no
-      // source origin.
       solidTextureMap[rgba] = createdTexture;
       outTexture = createdTexture;
     }

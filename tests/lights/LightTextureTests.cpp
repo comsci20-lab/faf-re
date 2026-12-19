@@ -216,7 +216,7 @@ namespace
     }
     TCHECK(DecodeDds(dds.data(), dds.size(), 256, img));
 
-    // bad magic, bad header size, absurd dimensions, cube map, volume, unknown format
+    // bad magic, bad header size, absurd dimensions, cube map, volume, invalid format
     std::vector<std::uint8_t> bad = dds;
     Put32(bad, 0, 0x12345678u);
     TCHECK(!DecodeDds(bad.data(), bad.size(), 256, img));

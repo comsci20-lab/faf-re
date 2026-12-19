@@ -5,7 +5,7 @@
 #include "moho/sim/CSimArmyEconomyInfo.h"
 #include "moho/sim/SSTIArmyVariableData.h"
 
-// Engine addition, server mode: see ArmyRecords.h.
+// Added in our engine implementation, server mode: see ArmyRecords.h.
 
 namespace scfa::remote
 {
@@ -120,10 +120,10 @@ namespace scfa::remote
       army.mCategoryFilterSet.mBits.mWords.push_back(word);
     }
     army.mIsOutOfGame = record.isOutOfGame;
-    army.mArmyStart = Wm3::Vector2f{record.armyStart[0], record.armyStart[1]};
+    army.mArmyStart = moho::math::Vector2f{record.armyStart[0], record.armyStart[1]};
     army.mNoRushTimer = record.noRushTimer;
     army.mNoRushRadius = record.noRushRadius;
-    army.mNoRushOffset = Wm3::Vector2f{record.noRushOffset[0], record.noRushOffset[1]};
+    army.mNoRushOffset = moho::math::Vector2f{record.noRushOffset[0], record.noRushOffset[1]};
     army.mHandicapValue = record.handicapValue;
     army.mHandicapExtra = record.handicapExtra;
   }

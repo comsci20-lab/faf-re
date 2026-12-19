@@ -17,7 +17,7 @@
 #endif
 #include <Windows.h>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/core/CpuBudget.h"
 #include "moho/misc/StartupHelpers.h"
@@ -163,7 +163,7 @@ namespace moho
       });
 
       if (cores.size() < 4u) {
-        gpg::Logf(
+        scfa::Logf(
           "ThreadPlacement: %zu physical cores / %d logical processors: too few to give the main, sim and issue "
           "threads a core each, threads stay where the OS puts them",
           cores.size(),
@@ -189,7 +189,7 @@ namespace moho
           workers += "/" + FormatCpu(core.mLogical[i], multiGroup);
         }
       }
-      gpg::Logf(
+      scfa::Logf(
         "ThreadPlacement: mode %d, %zu physical cores / %d logical processors; main cpu %s, sim cpu %s, issue cpu %s "
         "(their SMT siblings left idle); worker cores (sim workers from the left, user workers from the right, "
         "siblings after '/'): %s",
@@ -334,14 +334,14 @@ namespace moho
       affinity.Group = cpu.mGroup;
       affinity.Mask = KAFFINITY{1} << cpu.mNumber;
       if (!::SetThreadGroupAffinity(::GetCurrentThread(), &affinity, nullptr)) {
-        gpg::Warnf("ThreadPlacement: SetThreadGroupAffinity failed (%lu)", ::GetLastError());
+        scfa::Warnf("ThreadPlacement: SetThreadGroupAffinity failed (%lu)", ::GetLastError());
       }
     } else {
       PROCESSOR_NUMBER ideal{};
       ideal.Group = cpu.mGroup;
       ideal.Number = cpu.mNumber;
       if (!::SetThreadIdealProcessorEx(::GetCurrentThread(), &ideal, nullptr)) {
-        gpg::Warnf("ThreadPlacement: SetThreadIdealProcessorEx failed (%lu)", ::GetLastError());
+        scfa::Warnf("ThreadPlacement: SetThreadIdealProcessorEx failed (%lu)", ::GetLastError());
       }
     }
   }

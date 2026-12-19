@@ -3,7 +3,6 @@
 #pragma once
 
 #include "moho/core/TypePool.h"
-#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -14,69 +13,46 @@ namespace moho
   class CAiAttackerImpl;
 
   /**
-   * VFTABLE: 0x00E1EA88
-   * COL:  0x00E759EC
-   *
-   * RTTI hierarchy evidence:
-   * - Base `CTask` at +0x00.
-   * - Size: 0x20 bytes.
-   * - `CAiAttackerImpl*` lane at +0x1C (serializer/runtime evidence).
+   * A `CTask` that holds its `CAiAttackerImpl*`.
    */
-  class MOHO_CLANG_EMPTY_BASE_LAYOUT LAiAttackerImpl : public CTask, public InstanceCounter<LAiAttackerImpl>
+  class LAiAttackerImpl : public CTask, public InstanceCounter<LAiAttackerImpl>
   {
   public:
     SCFA_TYPE_POOLED(
       LAiAttackerImpl
-    ) // engine addition (sim_TypePools): its own dense pool
+    ) // Added in our engine implementation (sim_TypePools): its own dense pool
 
     /**
-     * What it does:
-     * Saves this object's members. Inlined into `gpg::SerSaveLoadHelper<LAiAttackerImpl>::Serialize` 0x005D61D0.
+     * Saves this object's members. Inlined into
+     * `scfa::SerSaveLoadHelper<LAiAttackerImpl>::Serialize`.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
     /**
-     * What it does:
-     * Loads this object's members. Inlined into `gpg::SerSaveLoadHelper<LAiAttackerImpl>::Deserialize` 0x005D61A0.
+     * Loads this object's members. Inlined into
+     * `scfa::SerSaveLoadHelper<LAiAttackerImpl>::Deserialize`.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * Address: 0x005D5F30 (FUN_005D5F30, Moho::LAiAttackerImpl::LAiAttackerImpl)
-     *
-     * What it does:
      * Initializes one detached AI attacker task shell and binds the owning
      * `CAiAttackerImpl` lane.
      */
     explicit LAiAttackerImpl(CAiAttackerImpl* owner);
 
     /**
-     * Address: 0x005D5FD0 (FUN_005D5FD0, Moho::LAiAttackerImpl::dtr)
-     * Address: 0x005D5FF0 (FUN_005D5FF0, destructor body helper)
-     * Slot: 0
-     *
-     * What it does:
      * Base teardown only: `InstanceCounter<LAiAttackerImpl>`'s -1, then the
      * base `CTask`.
      */
     ~LAiAttackerImpl() override;
 
     /**
-     * Address: 0x005D5FB0 (FUN_005D5FB0, Moho::LAiAttackerImpl::TaskTick)
-     * Slot: 1
-     *
-     * What it does:
      * Advances one frame on the owning attacker task-stage and returns
      * completion code `1`.
      */
     int Execute() override;
 
   public:
-    SCFA_PACKED_PLACE(CAiAttackerImpl* cImpl); // +0x1C
-    std::uint32_t mReserved18; // +0x18
-    SCFA_RETAIL_PLACE(CAiAttackerImpl* cImpl); // +0x1C
+    CAiAttackerImpl* cImpl;
   };
-
-  SCFA_LAYOUT_ASSERT(offsetof(LAiAttackerImpl, cImpl) == 0x1C, "LAiAttackerImpl::cImpl offset must be 0x1C");
-  SCFA_LAYOUT_ASSERT(sizeof(LAiAttackerImpl) == 0x20, "LAiAttackerImpl size must be 0x20");
 } // namespace moho

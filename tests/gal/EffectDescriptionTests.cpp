@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/gal/effects/EffectDescription.h: the effect parser of the Direct3D 12 and Vulkan backends. The
+// scfa/gal/effects/EffectDescription.h: the effect parser of the Direct3D 12 and Vulkan backends. The
 // sources are small effects in the D3D10 dialect the D3D11 override layer hands on, with the
 // constructs the game's effects use (state objects, sampler_state blocks, annotations, typedef'd
 // structs, `compile` and `CompileShader` shader references). Expected state values are the
@@ -19,9 +19,9 @@
 #include <string>
 #include <vector>
 
-#include "gpg/gal/effects/EffectDescription.h"
+#include "scfa/gal/effects/EffectDescription.h"
 
-using namespace gpg::gal::effects;
+using namespace scfa::gal::effects;
 
 namespace
 {

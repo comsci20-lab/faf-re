@@ -20,11 +20,11 @@
 #include "remote/wire/DecalSoundLanes.h"
 #include "remote/wire/EntityFrame.h"
 
-// Engine addition, server mode (plan WP11, WP12.1; research/WP11-network-client-map.md): the client half of a server's
-// views, with no sim behind it. It reads the server's `GameInfo` and `View` messages (net/GameLinks.h), merges each
-// view's own and team frames, rebuilds the beat's entity lanes into a fresh `SSyncData` (`CSyncRebuilder`) and keeps
-// the army and grid lanes as this client holds them. The game client's network driver and the probe's `--rebuild`
-// share it.
+// Added in our engine implementation, server mode (plan WP11, WP12.1; research/WP11-network-client-map.md): the client
+// half of a server's views, with no sim behind it. It reads the server's `GameInfo` and `View` messages
+// (net/GameLinks.h), merges each view's own and team frames, rebuilds the beat's entity lanes into a fresh `SSyncData`
+// (`CSyncRebuilder`) and keeps the army and grid lanes as this client holds them. The game client's network driver and
+// the probe's `--rebuild` share it.
 
 namespace moho
 {
@@ -187,9 +187,8 @@ namespace scfa::remote::client
       return mMerger.BlipsLeftOut();
     }
     /**
-     * Plan WP9.3: each view's effects lane, applied after its frames: entities checked against the frame shown (or
-     * the one before, for an emitter placed at an entity the view removed), blueprints against the client's rules.
-     * Until effects run outside the sim (WP9.3's hosting), nothing is drawn: the effects are kept and counted.
+     * Plan WP9.3: each view's effects lane, applied after its frames: entities checked against the frame shown (or the
+     * one before, for an emitter placed at an entity the view removed), blueprints against the client's rules.
      */
     [[nodiscard]] const CEffectLaneApplier& Effects() const noexcept
     {
@@ -206,9 +205,7 @@ namespace scfa::remote::client
 
     /**
      * Plan WP9.3 (hosting): from now on the effects lane makes real effects (EffectHosting.h): the sim's effect classes
-     * run on this client over `world`'s cameras and map, tick once each view, and their particles, trails and beams
-     * go into that view's packet (`SSyncData::mParticleBuffer`) for the session to draw, as a sim's go in lockstep.
-     * Before the first view; without it effects are only counted. `rules` must outlive this.
+     * run on this client over `world`'s cameras and map, tick once each view, and their particles.
      */
     void HostEffects(moho::RRuleGameRules& rules, SEffectHostWorld world);
     /** The hosted effects (`HostEffects`), or null. */

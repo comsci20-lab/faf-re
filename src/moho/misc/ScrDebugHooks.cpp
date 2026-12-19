@@ -37,7 +37,7 @@ namespace
 
   struct ScrDebugState
   {
-    moho::ScrDebugWindow* debugWindow = nullptr; // 0x010A63A4
+    moho::ScrDebugWindow* debugWindow = nullptr;
     std::uint32_t debugWindowOwnerThreadId = 0;
 
     std::mutex hookBindingMutex;
@@ -124,9 +124,6 @@ namespace
   }
 
   /**
-   * Address: 0x004B49F0 (FUN_004B49F0)
-   *
-   * What it does:
    * Rebuilds the cached "has enabled breakpoints" flag from global breakpoint
    * entries.
    */
@@ -303,11 +300,6 @@ namespace
   }
 
   /**
-   * Address: 0x004B5B10 (FUN_004B5B10)
-   *
-   * LuaPlus::LuaState *,fa::string const &,int,lua_Debug *
-   *
-   * What it does:
    * Posts one pause event to the debug window, enqueues one paused-thread
    * bridge object, then blocks until resumed.
    */
@@ -324,8 +316,9 @@ namespace
     {
       std::lock_guard<std::recursive_mutex> lock(runtime.pausedQueueMutex);
 
-      // Engine addition (plan WPL.4): the pause event goes to the client's
-      // window through sScrDebugWindowPostPause (ScrDebugHooks.h).
+      // Added in our engine implementation (plan WPL.4): the pause event goes
+      // to the client's window through sScrDebugWindowPostPause
+      // (ScrDebugHooks.h).
       if (moho::sScrDebugWindowPostPause != nullptr) {
         moho::sScrDebugWindowPostPause(*runtime.debugWindow, mountedSource, sourceLine);
       }
@@ -352,17 +345,13 @@ namespace
   }
 } // namespace
 
-// Engine addition (dedicated-server plan WPL.4), declared in ScrDebugHooks.h.
+// Added in our engine implementation (dedicated-server plan WPL.4), declared in
+// ScrDebugHooks.h.
 moho::ScrDebugWindowOpenHook moho::sScrDebugWindowOpen = nullptr;
 moho::ScrDebugWindowDestroyHook moho::sScrDebugWindowDestroy = nullptr;
 moho::ScrDebugWindowPostPauseHook moho::sScrDebugWindowPostPause = nullptr;
 
 /**
- * Address: 0x004B49B0 (FUN_004B49B0, Moho::SCR_HookState)
- *
- * LuaPlus::LuaState *
- *
- * What it does:
  * Binds one Lua state to the script debug hook callback when a debug window
  * runtime is active.
  */
@@ -386,11 +375,6 @@ void moho::SCR_HookState(
 }
 
 /**
- * Address: 0x004B49D0 (FUN_004B49D0, Moho::SCR_UnhookState)
- *
- * LuaPlus::LuaState *
- *
- * What it does:
  * Removes one Lua state from script debug hook dispatch and clears the Lua
  * hook callback.
  */
@@ -412,11 +396,6 @@ void moho::SCR_UnhookState(
 }
 
 /**
- * Address: 0x004B4A30 (FUN_004B4A30, Moho::SCR_AddBreakpoint)
- *
- * Moho::ScrBreakpoint const &
- *
- * What it does:
  * Inserts one breakpoint in sorted unique order and persists preferences
  * after successful insertion.
  */
@@ -434,11 +413,6 @@ void moho::SCR_AddBreakpoint(
 }
 
 /**
- * Address: 0x004B4AC0 (FUN_004B4AC0, Moho::SCR_EnableBreakpoint)
- *
- * Moho::ScrBreakpoint const &,bool
- *
- * What it does:
  * Updates one existing breakpoint enabled lane and persists preferences.
  */
 void moho::SCR_EnableBreakpoint(
@@ -457,15 +431,7 @@ void moho::SCR_EnableBreakpoint(
   }
 }
 
-/**
- * Address: 0x004B4B50 (FUN_004B4B50, Moho::SCR_EnableAllBreakpoints)
- *
- * bool
- *
- * What it does:
- * Applies one enabled lane to every global breakpoint and persists
- * preferences.
- */
+/** bool Applies one enabled lane to every global breakpoint and persists preferences. */
 void moho::SCR_EnableAllBreakpoints(
   const bool enabled
 )
@@ -481,11 +447,6 @@ void moho::SCR_EnableAllBreakpoints(
 }
 
 /**
- * Address: 0x004B4BF0 (FUN_004B4BF0, Moho::SCR_RemoveBreakpoint)
- *
- * Moho::ScrBreakpoint const &
- *
- * What it does:
  * Removes one matching global breakpoint and persists preferences.
  */
 void moho::SCR_RemoveBreakpoint(
@@ -504,9 +465,6 @@ void moho::SCR_RemoveBreakpoint(
 }
 
 /**
- * Address: 0x004B4C80 (FUN_004B4C80, Moho::SCR_RemoveAllBreakpoints)
- *
- * What it does:
  * Clears all global breakpoints, refreshes enabled-state cache, and persists
  * preferences.
  */
@@ -521,11 +479,8 @@ void moho::SCR_RemoveAllBreakpoints()
 }
 
 /**
- * Address: 0x004B4D20 (FUN_004B4D20, Moho::SCR_EnumerateBreakpoints)
+ * std::string const &,std::vector<moho::ScrBreakpoint> &
  *
- * std::string const &,std::vector<Moho::ScrBreakpoint> &
- *
- * What it does:
  * Enumerates breakpoints matching one mounted source path into output storage.
  */
 void moho::SCR_EnumerateBreakpoints(
@@ -550,11 +505,6 @@ void moho::SCR_EnumerateBreakpoints(
 }
 
 /**
- * Address: 0x004B4DF0 (FUN_004B4DF0, Moho::SCR_EnumerateCallStack)
- *
- * std::vector<Moho::ScrActivation> &
- *
- * What it does:
  * Enumerates call-stack activation frames for the currently paused script state.
  */
 void moho::SCR_EnumerateCallStack(
@@ -587,11 +537,6 @@ void moho::SCR_EnumerateCallStack(
 }
 
 /**
- * Address: 0x004B5140 (FUN_004B5140, Moho::SCR_EnumerateLocals)
- *
- * int,std::vector<Moho::ScrWatch> &
- *
- * What it does:
  * Enumerates locals and closure upvalues from one Lua stack level.
  */
 void moho::SCR_EnumerateLocals(
@@ -642,11 +587,6 @@ void moho::SCR_EnumerateLocals(
 }
 
 /**
- * Address: 0x004B5470 (FUN_004B5470, Moho::SCR_EnumerateGlobals)
- *
- * std::vector<Moho::ScrWatch> &
- *
- * What it does:
  * Enumerates global Lua table entries for the currently paused script state.
  */
 void moho::SCR_EnumerateGlobals(
@@ -678,9 +618,6 @@ void moho::SCR_EnumerateGlobals(
 }
 
 /**
- * Address: 0x004B5690 (FUN_004B5690, Moho::SCR_DebugStep)
- *
- * What it does:
  * Resumes the oldest paused script thread and schedules one single-step stop
  * for that thread root state.
  */
@@ -703,9 +640,6 @@ void moho::SCR_DebugStep()
 }
 
 /**
- * Address: 0x004B5790 (FUN_004B5790, Moho::SCR_DebugResume)
- *
- * What it does:
  * Resumes the oldest paused script thread without scheduling a step stop.
  */
 void moho::SCR_DebugResume()
@@ -722,9 +656,6 @@ void moho::SCR_DebugResume()
 }
 
 /**
- * Address: 0x004B5840 (FUN_004B5840, Moho::SCR_LoadBreakpoints)
- *
- * What it does:
  * Loads persisted breakpoint entries from user preferences and rebuilds the
  * in-memory sorted breakpoint list.
  */
@@ -757,11 +688,6 @@ void moho::SCR_LoadBreakpoints()
 }
 
 /**
- * Address: 0x004B5C70 (FUN_004B5C70, Moho::DebugLuaHook)
- *
- * lua_State *,lua_Debug *
- *
- * What it does:
  * Handles Lua line-hook notifications, checking queued single-step roots and
  * explicit file/line breakpoints before pausing the current script thread.
  */
@@ -825,20 +751,8 @@ void moho::DebugLuaHook(
 }
 
 /**
- * Address: 0x004B4800 (FUN_004B4800, ?SCR_CreateDebugWindow@Moho@@YAXXZ)
- *
- * IDA signature:
- * void __cdecl Moho::SCR_CreateDebugWindow(void)
- *
- * What it does:
- * No-op when a script-debug window is already active. Otherwise captures the
- * current thread id as the debug runtime owner, loads persisted breakpoints,
- * allocates one `ScrDebugWindow` instance, publishes it to the runtime, and
- * shows the window via the wx top-level virtual `Show(true)`. Matches the
- * binary's `if (!sSrcDebugWindow) { cur_thread_id = GetCurrentThreadId();
- * SCR_LoadBreakpoints(); window = new ScrDebugWindow(); sSrcDebugWindow =
- * window; window->Show(1); }` shape, including the SEH-protected
- * "delete on Show throw" cleanup path.
+ * No-op when a script-debug window is already active. Otherwise captures the current thread id as the debug runtime
+ * owner, loads persisted breakpoints, allocates one `ScrDebugWindow` instance, publishes it to the runtime.
  */
 void moho::SCR_CreateDebugWindow()
 {
@@ -850,24 +764,16 @@ void moho::SCR_CreateDebugWindow()
   runtime.debugWindowOwnerThreadId = ::GetCurrentThreadId();
   SCR_LoadBreakpoints();
 
-  // Engine addition (plan WPL.4): the window is the client's (ScrDebugHooks.h).
+  // Added in our engine implementation (plan WPL.4): the window is the client's
+  // (ScrDebugHooks.h).
   if (sScrDebugWindowOpen != nullptr) {
     sScrDebugWindowOpen(runtime.debugWindow);
   }
 }
 
 /**
- * Address: 0x004B4890 (FUN_004B4890, ?SCR_DestroyDebugWindow@Moho@@YAXXZ)
- *
- * IDA signature:
- * void __cdecl Moho::SCR_DestroyDebugWindow(void)
- *
- * What it does:
- * When a script-debug window is active, requests its destruction through the
- * runtime, clears the runtime window pointer, persists current breakpoints,
- * empties the in-memory breakpoint list, clears the cached has-enabled-
- * breakpoints flag, drops queued paused script threads, and clears the
- * cached has-pending-paused-threads flag.
+ * When a script-debug window is active, requests its destruction through the runtime, clears the runtime window
+ * pointer, persists current breakpoints, empties the in-memory breakpoint list.
  */
 void moho::SCR_DestroyDebugWindow()
 {
@@ -876,7 +782,8 @@ void moho::SCR_DestroyDebugWindow()
     return;
   }
 
-  // Engine addition (plan WPL.4): an open window means the client set the hook.
+  // Added in our engine implementation (plan WPL.4): an open window means the
+  // client set the hook.
   if (sScrDebugWindowDestroy != nullptr) {
     sScrDebugWindowDestroy(*runtime.debugWindow);
   }

@@ -7,14 +7,15 @@
 
 #include "moho/sim/Sim.h"
 
-// Engine addition, server mode (plan WP5.1): the beat's change set, captured from the canonical
-// sync walk. The server's sim runs unfocused, so its packet is the focus -1 packet: it carries
-// no blips and no entity whose channel for "no focus" is Never. The views need those too, so
-// they are built from the entities the walk synced, not from the packet's records. The walk is
-// `Sim::Sync`'s: the dirty run (`Sim::mCoordEntities`: everything whose state changed this beat,
-// blips whose recon record changed, units pinned there for life), or every entity on a focus
-// change. An entity the walk did not sync kept its data; a view may still admit or drop it
-// (visibility is the oracle's, every beat), but its packed data is the previous frame's.
+// Added in our engine implementation, server mode (plan WP5.1): the beat's change set, captured
+// from the canonical sync walk. The server's sim runs unfocused, so its packet is the focus -1
+// packet: it carries no blips and no entity whose channel for "no focus" is Never. The views
+// need those too, so they are built from the entities the walk synced, not from the packet's
+// records. The walk is `Sim::Sync`'s: the dirty run (`Sim::mCoordEntities`: everything whose
+// state changed this beat, blips whose recon record changed, units pinned there for life), or
+// every entity on a focus change. An entity the walk did not sync kept its data; a view may
+// still admit or drop it (visibility is the oracle's, every beat), but its packed data is the
+// previous frame's.
 
 namespace scfa::remote
 {

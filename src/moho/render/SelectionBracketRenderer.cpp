@@ -28,20 +28,15 @@
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UserUnit.h"
 
-#include "Wm3Box3.h"
+#include "moho/math/Box3.h"
 
 namespace moho
 {
   TDatListItem<BlinkyBox, void> sBlinkyBoxes{};
 
   /**
-   * Address: 0x00F57DE5 (ren_SelectBoxes)
-   *
    * Console toggle for the whole world-view selection pass; `func_RenUI` tests
-   * it once at 0x007FD4B8 and returns immediately when it is clear. The image
-   * byte at 0x00F57DE5 is 0x01, so the shipped default is on. Only two things
-   * in the binary touch it: this read and the convar registration at
-   * 0x00BE1E66, so its definition lives with its reader.
+   * it once and returns immediately when it is clear. On by default.
    */
   bool ren_SelectBoxes = true;
 } // namespace moho
@@ -49,30 +44,29 @@ namespace moho
 namespace
 {
   /**
-   * 0x00E4F8C4, the epsilon `func_DrawSelectionBrackets` compares
-   * `|mSelectionThickness|` against before preferring the blueprint's value
-   * over `ren_SelectBracketSize`.
+   * The epsilon `func_DrawSelectionBrackets` compares `|mSelectionThickness|`
+   * against before preferring the blueprint's value over
+   * `ren_SelectBracketSize`.
    */
   constexpr float kSelectionThicknessEpsilon = 1.0e-5f;
 
-  /** 0x00E3E410, the shared bracket atlas every selected entity is drawn with. */
+  /** , the shared bracket atlas every selected entity is drawn with. */
   constexpr const char* kSelectionBracketTexturePath =
     "/textures/ui/common/game/selection/selection_brackets_player.dds";
 
-  /** 0x00E3F370 / 0x00E02320, the prim-batcher effect + technique the pass runs under. */
+  /** , the prim-batcher effect + technique the pass runs under. */
   constexpr const char* kSelectionBracketTechnique = "TAlphaBlendLinearSample";
   constexpr const char* kSelectionBracketEffectFile = "primbatcher";
 
   /**
-   * One of the four selection-bracket corners: which `Wm3::Box3f` ground-plane
+   * One of the four selection-bracket corners: which `moho::math::Box3f` ground-plane
    * vertex it sits on, and the top-left corner of its quarter of the 2x2
    * bracket atlas.
    *
-   * `Wm3::Box3f::ComputeVertices` writes `-X-Y-Z, +X-Y-Z, +X+Y-Z, -X+Y-Z,
-   * -X-Y+Z, +X-Y+Z, +X+Y+Z, -X+Y+Z`; the pass flattens the Y extent to zero
-   * first, so indices 0/1/5/4 are the four ground corners in counter-clockwise
-   * order. That is exactly the order the binary draws them in, one `DrawQuad`
-   * each at 0x007FCF54, 0x007FD0C7, 0x007FD244 and 0x007FD3C7.
+   * `moho::math::Box3f::ComputeVertices` writes
+   * `-X-Y-Z, +X-Y-Z, +X+Y-Z, -X+Y-Z, -X-Y+Z, +X-Y+Z, +X+Y+Z, -X+Y+Z`; the pass
+   * flattens the Y extent to zero first, so indices 0/1/5/4 are the four ground
+   * corners in counter-clockwise order.
    */
   struct SelectionBracketCorner
   {
@@ -92,27 +86,18 @@ namespace
   constexpr float kSelectionBracketAtlasHalf = 0.5f;
 
   /**
-   * Projects one world point through a camera's viewport row 2 - the lane the
-   * renderer keeps its world-units-per-pixel denominator in, the sibling of
-   * `VMatrix4::ProjectViewportDepthRow1`. `func_DrawSelectionBrackets` builds
-   * it inline at 0x007FCBB5..0x007FCBFB out of `[camera+0x2A4 .. +0x2B0]`,
-   * which is `GeomCamera3::viewport` (+0x284) row 2.
+   * Projects one world point through a camera's viewport row 2 - the lane the renderer keeps its world-units-per-pixel
+   * denominator in, the sibling of `VMatrix4::ProjectViewportDepthRow1`.
    */
   [[nodiscard]] float ProjectViewportPixelScaleRow(
     const moho::VMatrix4& viewport,
-    const Wm3::Vector3f& point
+    const moho::math::Vector3f& point
   ) noexcept
   {
     const moho::Vector4f& row = viewport.r[2];
     return (row.x * point.x) + (row.y * point.y) + (row.z * point.z) + row.w;
   }
 
-  /**
-   * Draws the shared player brackets over every live entry of one selection
-   * set: both copies of the loop the binary emits back to back at
-   * 0x007FD545..0x007FD596 (session selection) and 0x007FD5B3..0x007FD62F
-   * (`sSelectionBrackets`).
-   */
   void DrawSelectionSetBrackets(
     const moho::WeakSet<moho::UserEntity>& selection,
     moho::CD3DPrimBatcher& batcher,
@@ -121,7 +106,8 @@ namespace
   )
   {
     for (moho::UserEntity* const entity : selection) {
-      // Engine addition (`ui_FactoryPreOrders`): a planned factory has no mesh; RenUI draws its brackets.
+      // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory has no mesh; RenUI
+      // draws its brackets.
       if (entity != nullptr && moho::PlannedFactoryManager::IsPlannedProxyUnit(entity->IsUserUnit())) {
         continue;
       }
@@ -130,9 +116,8 @@ namespace
   }
 
   /**
-   * Engine addition (`ren_GpuSelectBrackets`): both sets' brackets - the session selection, then
-   * `sSelectionBrackets`, the order the batcher draws them in - built on workers and drawn with one
-   * instanced draw. Returns false, having drawn nothing, when the GPU path is off or declines.
+   * Added in our engine implementation (`ren_GpuSelectBrackets`): both sets' brackets - the session selection, then
+   * `sSelectionBrackets`, the order the batcher draws them in - built on workers and drawn with one instanced draw.
    */
   bool DrawSelectionSetBracketsOnGpu(
     moho::CWldSession& session,
@@ -200,10 +185,8 @@ namespace
   }
 
   /**
-   * Draws one entity's brackets with its own per-army bracket texture, the
-   * shape shared by the hover pass (0x007FD74A..0x007FD7BC) and the blinky-box
-   * pass (0x007FD91D..0x007FD95C). A blueprint without a bracket texture draws
-   * nothing.
+   * Draws one entity's brackets with its own per-army bracket texture, the shape shared by the hover pass and the
+   * blinky-box pass. A blueprint without a bracket texture draws nothing.
    */
   void DrawArmyColouredBrackets(
     moho::UserEntity* const entity,
@@ -227,10 +210,8 @@ namespace
   }
 
   /**
-   * Advances one blinky box by `elapsedSeconds` and reports whether it is in
-   * its visible half-cycle afterwards (0x007FD8B7..0x007FD8FE). The flag flips
-   * whenever the running cycle time passes the current phase's length, and the
-   * overshoot is carried into the next phase rather than discarded.
+   * Advances one blinky box by `elapsedSeconds` and reports whether it is in its visible half-cycle afterwards. The
+   * flag flips whenever the running cycle time passes the current phase's length.
    */
   [[nodiscard]] bool AdvanceBlinkyBoxCycle(
     moho::BlinkyBox& box,
@@ -253,9 +234,8 @@ namespace
   }
 
   /**
-   * Whether the hovered entity already has a blinky box of its own
-   * (0x007FD679..0x007FD6BC). When it does, the hover pass is skipped so the
-   * two bracket layers do not stack.
+   * Whether the hovered entity already has a blinky box of its own. When it
+   * does, the hover pass is skipped so the two bracket layers do not stack.
    */
   [[nodiscard]] bool IsEntityBlinking(
     const moho::UserEntity* const entity
@@ -274,19 +254,7 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x007FC820 (FUN_007FC820, func_DrawSelectionBrackets)
-   *
-   * IDA signature:
-   * void __usercall func_DrawSelectionBrackets(
-   *   Moho::UserEntity *entity@<ecx>, Moho::CD3DPrimBatcher *batcher,
-   *   Moho::GeomCamera3 *camera, float interpolationAlpha);
-   *
-   * What it does:
-   * See the declaration. The three stack arguments sit at frame `+0x04`
-   * (batcher, read into `esi` at 0x007FCE15 as `DrawQuad`'s `this`), `+0x08`
-   * (camera, read into `eax` at 0x007FCBAE) and `+0x0C` (the interpolation
-   * alpha, read at 0x007FC998 and 0x007FCC31); the entity arrives in `ecx`
-   * and the caller cleans the stack (`add esp, 0Ch`).
+   * See the declaration.
    */
   bool BuildSelectionBracketGeometry(
     UserEntity* const entity,
@@ -299,10 +267,10 @@ namespace moho
       return false;
     }
 
-    // 0x007FC849..0x007FC899: one-shot latch. The first bracket drawn in the
-    // process imports the Lua tuning table; the 1-byte token it hands back
-    // becomes the "already imported" sentinel, and whatever was published
-    // before (null on the first pass) is released.
+    // One-shot latch. The first bracket drawn in the process imports the Lua
+    // tuning table; the 1-byte token it hands back becomes the "already
+    // imported" sentinel, and whatever was published before (null on the first
+    // pass) is released.
     if (SelectionParamsSentinel() == nullptr) {
       void* const importedToken = LoadLuaSelectionParams(::operator new(1u));
       void* const previousToken = SelectionParamsSentinel();
@@ -315,17 +283,17 @@ namespace moho
       meshInstance->UpdateInterpolatedFields();
     }
 
-    Wm3::Box3f selectionBox = meshInstance != nullptr ? meshInstance->box : Invalid<Wm3::Box3f>();
+    moho::math::Box3f selectionBox = meshInstance != nullptr ? meshInstance->box : Invalid<moho::math::Box3f>();
 
     float selectionSizeX = ren_SelectionSizeFudge * selectionBox.Extent[0];
     float selectionSizeZ = ren_SelectionSizeFudge * selectionBox.Extent[2];
-    Wm3::Vector3f selectionCenterOffset{0.0f, 0.0f, 0.0f};
+    moho::math::Vector3f selectionCenterOffset{0.0f, 0.0f, 0.0f};
 
-    // 0x007FC8CE: dispatched through vtable slot 2, the *const* `IsUserUnit`
-    // overload, so the lookup goes through a const view of the entity.
+    // Dispatched through vtable slot 2, the *const* `IsUserUnit` overload, so
+    // the lookup goes through a const view of the entity.
     const UserEntity& constEntity = *entity;
     bool hasPositionOverride = false;
-    Wm3::Vector3f overridePosition{0.0f, 0.0f, 0.0f};
+    moho::math::Vector3f overridePosition{0.0f, 0.0f, 0.0f};
     if (const UserUnit* const unit = constEntity.IsUserUnit(); unit != nullptr) {
       if (unit->HasSelectionBracketPositionOverride()) {
         hasPositionOverride = true;
@@ -344,12 +312,8 @@ namespace moho
         blueprint->mSelectionCenterOffsetX != 0.0f || blueprint->mSelectionCenterOffsetY != 0.0f ||
         blueprint->mSelectionCenterOffsetZ != 0.0f
       ) {
-        // 0x007FC998..0x007FCB3C: the binary inlines the quaternion-to-matrix
-        // expansion here instead of calling the shared helper it uses four
-        // times below, but the algebra is the same `MultQuadVec` rotation of
-        // the blueprint offset into the entity's interpolated orientation.
         const VTransform interpolated = constEntity.GetInterpolatedTransform(interpolationAlpha);
-        const Wm3::Vector3f blueprintOffset{
+        const moho::math::Vector3f blueprintOffset{
           blueprint->mSelectionCenterOffsetX, blueprint->mSelectionCenterOffsetY, blueprint->mSelectionCenterOffsetZ
         };
         (void)MultQuadVec(&selectionCenterOffset, &blueprintOffset, &interpolated.orient_);
@@ -358,17 +322,16 @@ namespace moho
 
     const float maxSelectionSize = selectionSizeZ > selectionSizeX ? selectionSizeZ : selectionSizeX;
 
-    // 0x007FCB5F..0x007FCBA8: `fabs` on both sides, so a negative blueprint
-    // thickness is honoured - only a near-zero one falls back to the console
-    // default.
+    // `fabs` on both sides, so a negative blueprint thickness is honoured -
+    // only a near-zero one falls back to the console default.
     const REntityBlueprint* const entityBlueprint = entity->mParams.mBlueprint;
     float bracketThickness = ren_SelectBracketSize;
     if (std::fabs(entityBlueprint->mSelectionThickness) >= kSelectionThicknessEpsilon) {
       bracketThickness = entityBlueprint->mSelectionThickness;
     }
 
-    // 0x007FCBB5..0x007FCC25: the on-screen size floor. The denominator is
-    // built from the entity's *current* transform, not the interpolated one.
+    // The on-screen size floor. The denominator is built from the entity's
+    // *current* transform, not the interpolated one.
     const float viewportPixelScale = ProjectViewportPixelScaleRow(
       camera->viewport, hasPositionOverride ? overridePosition : entity->mVariableData.mCurTransform.pos_
     );
@@ -385,15 +348,15 @@ namespace moho
       }
     }
 
-    // 0x007FCC2B..0x007FCCC7: flatten the box onto the ground plane at the
-    // entity's interpolated height, offset by the rotated blueprint centre.
+    // Flatten the box onto the ground plane at the entity's interpolated
+    // height, offset by the rotated blueprint centre.
     selectionBox.Extent[0] = selectionSizeX;
     selectionBox.Extent[1] = 0.0f;
     selectionBox.Extent[2] = selectionSizeZ;
     if (hasPositionOverride) {
-      selectionBox.Axis[0] = Wm3::Vector3f{1.0f, 0.0f, 0.0f};
-      selectionBox.Axis[1] = Wm3::Vector3f{0.0f, 1.0f, 0.0f};
-      selectionBox.Axis[2] = Wm3::Vector3f{0.0f, 0.0f, 1.0f};
+      selectionBox.Axis[0] = moho::math::Vector3f{1.0f, 0.0f, 0.0f};
+      selectionBox.Axis[1] = moho::math::Vector3f{0.0f, 1.0f, 0.0f};
+      selectionBox.Axis[2] = moho::math::Vector3f{0.0f, 0.0f, 1.0f};
       selectionBox.Center = overridePosition;
       selectionBox.Center.y += ren_SelectionHeightFudge;
     } else {
@@ -403,33 +366,32 @@ namespace moho
       selectionBox.Center.z = selectionBox.Center.z + selectionCenterOffset.z;
     }
 
-    Wm3::Vector3f boxVertices[8]{};
+    moho::math::Vector3f boxVertices[8]{};
     selectionBox.ComputeVertices(boxVertices);
 
-    // 0x007FCCCC..0x007FCDE4: the four corners of one bracket tile, sized by
-    // the bracket thickness and rotated into the entity's current orientation.
-    // The negative lane really is spelled `-0.0f - thickness` in the binary.
+    // The four corners of one bracket tile, sized by the bracket thickness and
+    // rotated into the entity's current orientation.
     const float positiveExtent = maxSelectionSize * bracketThickness;
     const float negativeExtent = (-0.0f - bracketThickness) * maxSelectionSize;
     const float flatExtent = maxSelectionSize * 0.0f;
 
-    const Wm3::Vector3f localTileCorners[4] = {
+    const moho::math::Vector3f localTileCorners[4] = {
       {negativeExtent, flatExtent, negativeExtent},
       {positiveExtent, flatExtent, negativeExtent},
       {positiveExtent, flatExtent, positiveExtent},
       {negativeExtent, flatExtent, positiveExtent},
     };
 
-    static const Wm3::Quaternionf sIdentityQuaternion = Wm3::Quaternionf::Identity();
-    const Wm3::Quaternionf& orientation =
+    static const moho::math::Quaternionf sIdentityQuaternion = moho::math::Quaternionf::Identity();
+    const moho::math::Quaternionf& orientation =
       hasPositionOverride ? sIdentityQuaternion : entity->mVariableData.mCurTransform.orient_;
-    Wm3::Vector3f tileCornerOffsets[4]{};
+    moho::math::Vector3f tileCornerOffsets[4]{};
     for (std::size_t corner = 0; corner < 4u; ++corner) {
       (void)MultQuadVec(&tileCornerOffsets[corner], &localTileCorners[corner], &orientation);
     }
 
     for (std::size_t bracket = 0; bracket < 4u; ++bracket) {
-      const Wm3::Vector3f& boxCorner = boxVertices[kSelectionBracketCorners[bracket].boxVertexIndex];
+      const moho::math::Vector3f& boxCorner = boxVertices[kSelectionBracketCorners[bracket].boxVertexIndex];
       out.mGroundCorners[bracket][0] = boxCorner.x;
       out.mGroundCorners[bracket][1] = boxCorner.y;
       out.mGroundCorners[bracket][2] = boxCorner.z;
@@ -443,8 +405,8 @@ namespace moho
   namespace
   {
     /**
-     * Engine addition (`ui_FactoryPreOrders`): the bracket geometry of a planned factory, which has no mesh:
-     * the blueprint's selection size around the planned spot, sized like `BuildSelectionBracketGeometry`.
+     * Added in our engine implementation (`ui_FactoryPreOrders`): the bracket geometry of a planned factory, which has
+     * no mesh: the blueprint's selection size around the planned spot, sized like `BuildSelectionBracketGeometry`.
      */
     void BuildPlannedFactoryBracketGeometry(
       const PlannedUnitProxy& proxy,
@@ -468,7 +430,7 @@ namespace moho
       }
       const float maxSelectionSize = std::max(selectionSizeX, selectionSizeZ);
 
-      const Wm3::Vector3f pos{proxy.mPosition.x, proxy.mPosition.y, proxy.mPosition.z};
+      const moho::math::Vector3f pos{proxy.mPosition.x, proxy.mPosition.y, proxy.mPosition.z};
       const float viewportPixelScale = ProjectViewportPixelScaleRow(camera.viewport, pos);
       if (
         viewportPixelScale > 0.0f &&
@@ -477,28 +439,28 @@ namespace moho
         bracketThickness = (ren_SelectBracketMinPixelSize * viewportPixelScale) / maxSelectionSize;
       }
 
-      Wm3::Box3f selectionBox;
-      selectionBox.Axis[0] = Wm3::Vector3f(1.0f, 0.0f, 0.0f);
-      selectionBox.Axis[1] = Wm3::Vector3f(0.0f, 1.0f, 0.0f);
-      selectionBox.Axis[2] = Wm3::Vector3f(0.0f, 0.0f, 1.0f);
+      moho::math::Box3f selectionBox;
+      selectionBox.Axis[0] = moho::math::Vector3f(1.0f, 0.0f, 0.0f);
+      selectionBox.Axis[1] = moho::math::Vector3f(0.0f, 1.0f, 0.0f);
+      selectionBox.Axis[2] = moho::math::Vector3f(0.0f, 0.0f, 1.0f);
       selectionBox.Extent[0] = selectionSizeX;
       selectionBox.Extent[1] = 0.0f;
       selectionBox.Extent[2] = selectionSizeZ;
-      selectionBox.Center = Wm3::Vector3f(pos.x, pos.y + ren_SelectionHeightFudge, pos.z);
+      selectionBox.Center = moho::math::Vector3f(pos.x, pos.y + ren_SelectionHeightFudge, pos.z);
 
-      Wm3::Vector3f boxVertices[8]{};
+      moho::math::Vector3f boxVertices[8]{};
       selectionBox.ComputeVertices(boxVertices);
 
       const float positiveExtent = maxSelectionSize * bracketThickness;
       const float negativeExtent = -bracketThickness * maxSelectionSize;
-      const Wm3::Vector3f tileCorners[4] = {
+      const moho::math::Vector3f tileCorners[4] = {
         {negativeExtent, 0.0f, negativeExtent},
         {positiveExtent, 0.0f, negativeExtent},
         {positiveExtent, 0.0f, positiveExtent},
         {negativeExtent, 0.0f, positiveExtent},
       };
       for (std::size_t bracket = 0; bracket < 4u; ++bracket) {
-        const Wm3::Vector3f& boxCorner = boxVertices[kSelectionBracketCorners[bracket].boxVertexIndex];
+        const moho::math::Vector3f& boxCorner = boxVertices[kSelectionBracketCorners[bracket].boxVertexIndex];
         out.mGroundCorners[bracket][0] = boxCorner.x;
         out.mGroundCorners[bracket][1] = boxCorner.y;
         out.mGroundCorners[bracket][2] = boxCorner.z;
@@ -577,19 +539,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x007FD490 (FUN_007FD490, func_RenUI)
-   *
-   * IDA signature:
-   * void __cdecl func_RenUI(
-   *   Moho::CWldSession *session, Moho::GeomCamera3 *camera,
-   *   Moho::CD3DPrimBatcher *batcher, float interpolationAlpha,
-   *   float elapsedSeconds);
-   *
-   * What it does:
-   * See the declaration. Five stack arguments at frame `+0x04`, `+0x08`,
-   * `+0x0C`, `+0x10` and `+0x14`; the fifth is the blinky-box time delta read
-   * at 0x007FD88E and 0x007FD9A1, and both callers clean all five with
-   * `add esp, 14h`.
+   * See the declaration.
    */
   void RenUI(
     CWldSession* const session,
@@ -606,8 +556,8 @@ namespace moho
     batcher->SetViewMatrix(camera->view);
     batcher->SetProjectionMatrix(camera->projection);
 
-    // 0x007FD4E5..0x007FD4FC: the shared-texture pass runs whenever *either*
-    // set still holds a live entry.
+    // The shared-texture pass runs whenever *either* set still holds a live
+    // entry.
     if (!session->mSelection.Empty() || !sSelectionBrackets.Empty()) {
       const std::shared_ptr<CD3DBatchTexture> playerBrackets =
         CD3DBatchTexture::FromFile(kSelectionBracketTexturePath, 1u);
@@ -623,7 +573,8 @@ namespace moho
       batcher->Flush();
     }
 
-    // Engine addition (`ui_FactoryPreOrders`): the selected planned factories' brackets.
+    // Added in our engine implementation (`ui_FactoryPreOrders`): the selected planned
+    // factories' brackets.
     if (
       const std::vector<PlannedUnitProxy*> proxies = PlannedFactoryManager::Get().GetSelectedProxies(*session);
       !proxies.empty()
@@ -640,9 +591,8 @@ namespace moho
       batcher->Flush();
     }
 
-    // 0x007FD679..0x007FD7BC: the hovered unit gets its own army-coloured
-    // brackets, but only when it is not already blinking and not already part
-    // of the selection.
+    // The hovered unit gets its own army-coloured brackets, but only when it is
+    // not already blinking and not already part of the selection.
     UserEntity* const hoveredEntity = session->GetHoveredUserEntity();
     if (
       !IsEntityBlinking(hoveredEntity) && hoveredEntity != nullptr &&
@@ -655,9 +605,9 @@ namespace moho
           hoveredEntity->GetSelectionBracketTexture(session->GetFocusArmy());
 
         if (bracketTexture) {
-          // 0x007FD762..0x007FD794: the hover pass re-selects the effect and
-          // technique on the device itself and clears the batcher's composite
-          // rebuild flag before drawing.
+          // The hover pass re-selects the effect and technique on the device
+          // itself and clears the batcher's composite rebuild flag before
+          // drawing.
           CD3DDevice* const device = D3D_GetDevice();
           (void)device->SelectFxFile(kSelectionBracketEffectFile);
           (void)device->SelectTechnique(kSelectionBracketTechnique);
@@ -670,8 +620,8 @@ namespace moho
       }
     }
 
-    // 0x007FD804..0x007FD9D3: tick the blinky-box ring, dropping dead or
-    // expired entries and drawing the ones currently lit.
+    // Tick the blinky-box ring, dropping dead or expired entries and drawing
+    // the ones currently lit.
     if (sBlinkyBoxes.mNext == &sBlinkyBoxes) {
       return;
     }
@@ -687,8 +637,8 @@ namespace moho
       UserEntity* const blinkingEntity = box->mUnit.GetObjectPtr();
 
       if (blinkingEntity == nullptr || box->mCurDuration > box->mTotalTime) {
-        // 0x007FD9AE: expired or dead entries are spliced out and reset to a
-        // self-linked singleton; the binary never frees them.
+        // Expired or dead entries are spliced out and reset to a self-linked
+        // singleton.
         node = box->ListUnlink();
         continue;
       }
@@ -706,14 +656,9 @@ namespace moho
   }
 
   /**
-   * Address: 0x007FDAB0 (FUN_007FDAB0, sub_7FDAB0)
-   *
-   * What it does:
    * Empties `sSelectionBrackets` in place, keeping its head sentinel.
    *
-   * The set's whole-tree erase inlined: `_Erase(head->mParent)` at 0x007FDABE,
-   * then `head->mParent = head->mLeft = head->mRight = head` and a zero count
-   * at 0x007FDAC3-0x007FDAE1.
+   * The set's whole-tree erase inlined: `_Erase(head->mParent)`.
    */
   void ClearSelectionBrackets()
   {

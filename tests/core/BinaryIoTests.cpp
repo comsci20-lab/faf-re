@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg::BinaryWriter and gpg::BinaryReader over in-memory streams: every primitive and string form they offer,
+// scfa::BinaryWriter and scfa::BinaryReader over in-memory streams: every primitive and string form they offer,
 // written and read back, with the bytes checked against the raw little-endian layout they document, and the
 // short-read behaviour (PrematureEOF) of each read form.
 
@@ -12,9 +12,9 @@
 #include <string_view>
 #include <gtest/gtest.h>
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
+#include "scfa/core/streams/MemBufferStream.h"
 
 namespace
 {
@@ -30,23 +30,23 @@ namespace
   static_assert(sizeof(Packed) == 8u);
 
   std::string ContentOf(
-    const gpg::MemBufferStream& stream
+    const scfa::MemBufferStream& stream
   )
   {
     return std::string(stream.GetConstBuffer().begin(), stream.GetLength());
   }
 
   /** A read-only stream over `bytes`: every byte is in the read window, so reads take the inline path. */
-  gpg::MemBufferStream WindowedReader(
+  scfa::MemBufferStream WindowedReader(
     const std::string& bytes
   )
   {
-    return gpg::MemBufferStream(gpg::CopyMemBuffer(bytes.data(), bytes.size()));
+    return scfa::MemBufferStream(scfa::CopyMemBuffer(bytes.data(), bytes.size()));
   }
 
   /** A writable stream holding `bytes`, whose read window starts empty: reads go through VirtRead. */
   void FillWritable(
-    gpg::MemBufferStream& stream,
+    scfa::MemBufferStream& stream,
     const std::string& bytes
   )
   {
@@ -54,7 +54,7 @@ namespace
   }
 
   void WriteEveryPrimitive(
-    const gpg::BinaryWriter& writer
+    const scfa::BinaryWriter& writer
   )
   {
     writer.Write(std::int8_t{-2});
@@ -89,7 +89,7 @@ namespace
   };
 
   void ExpectEveryPrimitive(
-    const gpg::BinaryReader& reader
+    const scfa::BinaryReader& reader
   )
   {
     EXPECT_EQ(reader.ReadExact<std::int8_t>(), -2);
@@ -118,54 +118,54 @@ namespace
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     WriterLaysOutEveryPrimitiveLittleEndian
   )
   {
-    gpg::MemBufferStream stream(4u); // small, so most writes go through VirtWrite
-    WriteEveryPrimitive(gpg::BinaryWriter(&stream));
+    scfa::MemBufferStream stream(4u); // small, so most writes go through VirtWrite
+    WriteEveryPrimitive(scfa::BinaryWriter(&stream));
     const std::string bytes = ContentOf(stream);
     ASSERT_EQ(bytes.size(), sizeof(kEveryPrimitive));
     EXPECT_EQ(std::memcmp(bytes.data(), kEveryPrimitive, sizeof(kEveryPrimitive)), 0);
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     ReaderReadsEveryPrimitiveFromTheWindow
   )
   {
-    gpg::MemBufferStream stream =
+    scfa::MemBufferStream stream =
       WindowedReader(std::string(reinterpret_cast<const char*>(kEveryPrimitive), sizeof(kEveryPrimitive)));
-    const gpg::BinaryReader reader(&stream);
+    const scfa::BinaryReader reader(&stream);
     ExpectEveryPrimitive(reader);
-    EXPECT_THROW((void)reader.ReadChar(), gpg::BinaryReader::PrematureEOF);
+    EXPECT_THROW((void)reader.ReadChar(), scfa::BinaryReader::PrematureEOF);
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     ReaderReadsEveryPrimitiveFromAGrowingStream
   )
   {
-    gpg::MemBufferStream stream(4u);
-    WriteEveryPrimitive(gpg::BinaryWriter(&stream));
-    const gpg::BinaryReader reader(&stream);
+    scfa::MemBufferStream stream(4u);
+    WriteEveryPrimitive(scfa::BinaryWriter(&stream));
+    const scfa::BinaryReader reader(&stream);
     ExpectEveryPrimitive(reader);
-    EXPECT_THROW((void)reader.ReadInt32(), gpg::BinaryReader::PrematureEOF);
+    EXPECT_THROW((void)reader.ReadInt32(), scfa::BinaryReader::PrematureEOF);
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     ArraysAndRawSpans
   )
   {
-    gpg::MemBufferStream stream(64u);
-    const gpg::BinaryWriter writer(&stream);
+    scfa::MemBufferStream stream(64u);
+    const scfa::BinaryWriter writer(&stream);
     const std::uint32_t words[4] = {1u, 2u, 3u, 0x80000000u};
     writer.Write(words);
     writer.Write("tail", 4u);
     writer.Write("", 0u);
 
-    const gpg::BinaryReader reader(&stream);
+    const scfa::BinaryReader reader(&stream);
     std::uint32_t back[4] = {};
     reader.ReadExactArray(back, 4u);
     EXPECT_EQ(std::memcmp(back, words, sizeof(words)), 0);
@@ -176,12 +176,12 @@ namespace
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     TerminatedStringsRoundTrip
   )
   {
-    gpg::MemBufferStream stream(8u);
-    const gpg::BinaryWriter writer(&stream);
+    scfa::MemBufferStream stream(8u);
+    const scfa::BinaryWriter writer(&stream);
     writer.WriteString(fa::string("first"));
     writer.WriteString(fa::string());
     const fa::string pointed("pointed");
@@ -189,7 +189,7 @@ namespace
     writer.WriteString(static_cast<const fa::string*>(nullptr)); // a null string is an empty one
     EXPECT_EQ(ContentOf(stream), std::string("first\0\0pointed\0\0", 16u));
 
-    const gpg::BinaryReader reader(&stream);
+    const scfa::BinaryReader reader(&stream);
     fa::string out("previous contents");
     reader.ReadString(&out);
     EXPECT_EQ(out.view(), "first"sv);
@@ -202,12 +202,12 @@ namespace
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     TerminatedStringEndsAtEndOfInputWithoutThrowing
   )
   {
-    gpg::MemBufferStream stream = WindowedReader("no terminator");
-    const gpg::BinaryReader reader(&stream);
+    scfa::MemBufferStream stream = WindowedReader("no terminator");
+    const scfa::BinaryReader reader(&stream);
     fa::string out;
     reader.ReadString(&out);
     EXPECT_EQ(out.view(), "no terminator"sv);
@@ -216,7 +216,7 @@ namespace
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     LengthPrefixedStrings
   )
   {
@@ -227,8 +227,8 @@ namespace
     };
 
     {
-      gpg::MemBufferStream stream = WindowedReader(prefixed(5, "hello") + prefixed(0, ""));
-      const gpg::BinaryReader reader(&stream);
+      scfa::MemBufferStream stream = WindowedReader(prefixed(5, "hello") + prefixed(0, ""));
+      const scfa::BinaryReader reader(&stream);
       fa::string out;
       reader.ReadLengthPrefixedString(&out);
       EXPECT_EQ(out.view(), "hello"sv);
@@ -238,60 +238,60 @@ namespace
       EXPECT_TRUE(stream.VirtAtEnd());
     }
     {
-      gpg::MemBufferStream stream = WindowedReader(prefixed(-1, "x"));
+      scfa::MemBufferStream stream = WindowedReader(prefixed(-1, "x"));
       fa::string out;
-      EXPECT_THROW(gpg::BinaryReader(&stream).ReadLengthPrefixedString(&out), std::runtime_error);
+      EXPECT_THROW(scfa::BinaryReader(&stream).ReadLengthPrefixedString(&out), std::runtime_error);
     }
     {
-      gpg::MemBufferStream stream = WindowedReader(prefixed(10, "abc"));
+      scfa::MemBufferStream stream = WindowedReader(prefixed(10, "abc"));
       fa::string out;
-      EXPECT_THROW(gpg::BinaryReader(&stream).ReadLengthPrefixedString(&out), gpg::BinaryReader::PrematureEOF);
+      EXPECT_THROW(scfa::BinaryReader(&stream).ReadLengthPrefixedString(&out), scfa::BinaryReader::PrematureEOF);
     }
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     ShortReadsThrowPrematureEOF
   )
   {
     for (std::size_t available = 0; available < 8u; ++available) {
-      gpg::MemBufferStream windowed = WindowedReader(std::string(available, 'z'));
-      EXPECT_THROW((void)gpg::BinaryReader(&windowed).ReadExact<std::uint64_t>(), gpg::BinaryReader::PrematureEOF)
+      scfa::MemBufferStream windowed = WindowedReader(std::string(available, 'z'));
+      EXPECT_THROW((void)scfa::BinaryReader(&windowed).ReadExact<std::uint64_t>(), scfa::BinaryReader::PrematureEOF)
         << available << " bytes";
 
-      gpg::MemBufferStream written(16u);
+      scfa::MemBufferStream written(16u);
       FillWritable(written, std::string(available, 'z'));
-      EXPECT_THROW((void)gpg::BinaryReader(&written).ReadExact<std::uint64_t>(), gpg::BinaryReader::PrematureEOF)
+      EXPECT_THROW((void)scfa::BinaryReader(&written).ReadExact<std::uint64_t>(), scfa::BinaryReader::PrematureEOF)
         << available << " bytes";
     }
 
-    gpg::MemBufferStream three = WindowedReader("abc");
-    const gpg::BinaryReader reader(&three);
-    EXPECT_THROW((void)reader.ReadInt32(), gpg::BinaryReader::PrematureEOF);
-    EXPECT_THROW((void)reader.ReadInt(nullptr), gpg::BinaryReader::PrematureEOF);
+    scfa::MemBufferStream three = WindowedReader("abc");
+    const scfa::BinaryReader reader(&three);
+    EXPECT_THROW((void)reader.ReadInt32(), scfa::BinaryReader::PrematureEOF);
+    EXPECT_THROW((void)reader.ReadInt(nullptr), scfa::BinaryReader::PrematureEOF);
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     PrematureEOFCarriesItsMessage
   )
   {
-    const gpg::BinaryReader::PrematureEOF error;
-    EXPECT_STREQ(error.what(), "Premature EOF");
+    const scfa::BinaryReader::PrematureEOF error;
+    EXPECT_STREQ(error.what(), "Early EOF hit");
     const std::runtime_error& base = error;
-    EXPECT_STREQ(base.what(), "Premature EOF");
+    EXPECT_STREQ(base.what(), "Early EOF hit");
   }
 
   TEST(
-    GpgBinaryIo,
+    ScfaBinaryIo,
     ReaderAndWriterKeepTheirStream
   )
   {
-    gpg::MemBufferStream stream(4u);
-    const gpg::BinaryWriter writer(&stream, 7u);
-    gpg::BinaryReader reader(&stream);
+    scfa::MemBufferStream stream(4u);
+    const scfa::BinaryWriter writer(&stream, 7u);
+    scfa::BinaryReader reader(&stream);
     EXPECT_EQ(writer.stream(), &stream);
     EXPECT_EQ(reader.stream(), &stream);
-    EXPECT_EQ(static_cast<const gpg::BinaryReader&>(reader).stream(), &stream);
+    EXPECT_EQ(static_cast<const scfa::BinaryReader&>(reader).stream(), &stream);
   }
 } // namespace

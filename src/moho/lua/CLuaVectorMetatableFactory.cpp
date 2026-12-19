@@ -4,14 +4,10 @@
 
 namespace
 {
-  constexpr const char* kVectorExpectedError = "Vector expected";
-  constexpr const char* kVectorKeyExpectedError = "'x', 'y', or 'z' expected";
+  constexpr const char* kVectorExpectedError = "Vector required";
+  constexpr const char* kVectorKeyExpectedError = "required 'x', 'y', or 'z'";
 
   /**
-   * Address: 0x100C1070 (FUN_100C1070, sub_100C1070, MohoEngine.dll)
-   * Address: 0x004CF930 (FUN_004CF930, sub_4CF930, ForgedAlliance.exe mirror)
-   *
-   * What it does:
    * Metamethod for vector tables (`__index`):
    * validates `x`/`y`/`z` key and forwards to `lua_rawgeti`.
    */
@@ -38,10 +34,6 @@ namespace
   }
 
   /**
-   * Address: 0x100C1100 (FUN_100C1100, sub_100C1100, MohoEngine.dll)
-   * Address: 0x004CF9C0 (FUN_004CF9C0, sub_4CF9C0, ForgedAlliance.exe mirror)
-   *
-   * What it does:
    * Metamethod for vector tables (`__newindex`):
    * validates `x`/`y`/`z` key and forwards to `lua_rawseti`.
    */
@@ -73,9 +65,6 @@ namespace moho
   CLuaVectorMetatableFactory CLuaVectorMetatableFactory::sInstance{};
 }
 
-/**
- * Address: 0x100C1210 (startup init chunk, MohoEngine.dll)
- */
 moho::CLuaVectorMetatableFactory::CLuaVectorMetatableFactory()
   : CScrLuaObjectFactory(CScrLuaObjectFactory::AllocateFactoryObjectIndex())
 {}
@@ -85,10 +74,6 @@ moho::CLuaVectorMetatableFactory& moho::CLuaVectorMetatableFactory::Instance()
   return sInstance;
 }
 
-/**
- * Address: 0x100C1180 (FUN_100C1180, sub_100C1180, MohoEngine.dll)
- * Address: 0x004CFA40 (FUN_004CFA40, sub_4CFA40, ForgedAlliance.exe mirror)
- */
 LuaPlus::LuaObject moho::CLuaVectorMetatableFactory::Create(
   LuaPlus::LuaState* const state
 )

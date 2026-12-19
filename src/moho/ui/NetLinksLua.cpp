@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher, WP5b): the lobby reads the network panel's peer links and can ask
-// the netlink module to reconnect a single peer using the current path preference.
+// Added in our engine implementation (in-game launcher, WP5b): the UI Lua's read of the game's own peer links
+// (NETLINK_GetSnapshot, the network panel's source), so the lobby screen can show each player's link: direct or
+// relayed, its state and its round trip. Read only; the links stay the netlink module's.
 
 #include <charconv>
 #include <cstdint>
@@ -50,9 +51,8 @@ namespace
   }
 
   /**
-   * table = ScfaNet_Links(): { mode = "native" | "" (no links of the game's own),
-   * forceRelay = bool, peers = { { id (the FAF player id, as text), login, state, connected, localType, remoteType,
-   * rttMs (-1 without a sample), lossPercent, attempts }, ... } }
+   * table = ScfaNet_Links(): { mode = "native" | "" (no links of the game's own), forceRelay = bool, peers = { { id
+   * (the FAF player id, as text), login, state, connected, localType, remoteType, rttMs (-1 without a sample).
    */
   int LinksBody(
     lua_State* const L

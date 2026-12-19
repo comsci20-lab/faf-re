@@ -17,9 +17,10 @@
 #include "moho/sim/Sim.h"
 #include "moho/task/CLuaTask.h"
 
-// Engine addition, server mode (plan §8, WP6, no FAF Lua changes): sim Lua writes one `Sync` table
-// for the whole game, and on a lockstep client that table is built under the client's own focus
-// army. The server has no such client, so this works out what each player's client would hold:
+// Added in our engine implementation, server mode (plan §8, WP6, no FAF Lua changes): sim Lua writes
+// one `Sync` table for the whole game, and on a lockstep client that table is built under the
+// client's own focus army. The server has no such client, so this works out what each player's
+// client would hold:
 //
 // 1. Contextual focus (WP6.2): while a command or `SimCallback` of a command source runs,
 //    `GetFocusArmy()` returns that source's army; otherwise -1.
@@ -139,8 +140,7 @@ namespace scfa::remote
   };
   /**
    * A string `to` as `ChatUtils.IsLocalRecipient` reads it. Game version 3841 relays Notify lines (`to = 'notify'`,
-   * "Starting T2") through `Sync.ChatMessages` and lets them through as `'allies'`; 3840 never writes one there
-   * (`RelayChatMessage` returns on `'notify'`), so reading them as allies changes nothing for it.
+   * "Starting T2") through `Sync.ChatMessages` and lets them through as `'allies'`.
    */
   [[nodiscard]] constexpr EChatTo ChatToOfText(
     const std::string_view text
@@ -153,10 +153,7 @@ namespace scfa::remote
   }
   /**
    * Whether `ChatUtils.IsLocalRecipient` (game version 3840's `lua/ChatUtils.lua:30`, 3841's the same with `'notify'`
-   * read as `'allies'`, see `ChatToOfText`) lets a message through on a lockstep client focused on `focus`: an
-   * observer (-1) everything; `all` everyone; `allies` the sender and whoever counts the sender as an ally
-   * (`focusAlliedWithSender`); an army the sender and that army (`toArmy`); else nobody. Armies here are 0-based; the
-   * message's `From` and a numeric `to` are Lua's, from 1.
+   * read as `'allies'`, see `ChatToOfText`) lets a message through on a lockstep client focused on `focus`: an.
    */
   [[nodiscard]] constexpr bool ChatReachesFocus(
     const std::int32_t focus,
@@ -314,16 +311,11 @@ namespace scfa::remote
     /**
      * Issue #190: at the next beat's sync, `view` is also sent `ScoreAccum`, the sim's score history
      * (`lua/sim/score.lua` `scoreData`) with the view's own `focusArmyIndex`, as the game's end sends it to everyone.
-     * A lockstep player who leaves gets it from their own sim, which `CMDST_EndGame` ends; a player whose game the
-     * server ends (a defeat with `DefeatedPlayerView = "disconnect"`) gets it this way, for the score screen.
      */
     void SendScoreHistory(std::size_t view);
     /**
      * Issue #538: at the next beat's sync, the beat's `Sync` ends the game as the sim's own end does: `GameResult` gets
-     * each `{army, result}` given (armies from 1, as `ArmyBrain` writes them; results such as "victory 0"),
-     * `GameEnded` is true, and every view gets the score history. Each player's UI (FAF's `UserSync.lua`) then shows
-     * its result and tells its launcher `GameResult` and `GameEnded`, as when the game ends by itself. For a game the
-     * server ends while the sim plays on (the organiser's end); the sim itself is not changed.
+     * each `{army, result}` given (armies from 1, as `ArmyBrain` writes them; results such as "victory 0").
      */
     void RequestGameEnd(std::vector<std::pair<std::int32_t, std::string>> results);
     /** The view whose focus is set now, or -1. */

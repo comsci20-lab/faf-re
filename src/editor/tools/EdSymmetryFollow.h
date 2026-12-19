@@ -23,8 +23,7 @@ namespace scfa::editor
 
   /**
    * For each of `selected` (indices into `items`), the item at each copy 1..n-1 of its place (HeightBrushCentres over a
-   * `width` x `height` sample field): the nearest item with the same key within `tolerance` of the image, not itself
-   * selected and not taken by another copy; -1 where none is. `partners[i][c - 1]` for copy c.
+   * `width` x `height` sample field): the nearest item with the same key within `tolerance` of the image.
    */
   [[nodiscard]] std::vector<std::vector<int>> FindSymmetryPartners(
     const std::vector<FollowItem>& items,

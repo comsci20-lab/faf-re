@@ -7,9 +7,9 @@
 #include <typeinfo>
 #include <vector>
 
-#include "gpg/core/profiling/Profiler.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/profiling/Profiler.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaCallGate.h"
 #include "moho/ai/CAimManipulator.h"
 #include "moho/ai/CBuilderArmManipulator.h"
@@ -187,9 +187,8 @@ namespace moho
       }
     }
 
-    /// Lua reaches engine state only through C functions and finalizers: queued pose updates
-    /// finish first. A collection (null) also releases the workers, so its parallel mark and sweep
-    /// can use them.
+    /// Lua reaches engine state only through C functions and finalizers: queued pose updates finish first. A collection
+    /// (null) also releases the workers, so its parallel mark and sweep can use them.
     void PoseJobsGate(
       const LuaCFunctionPtr function
     )
@@ -205,9 +204,8 @@ namespace moho
       }
     }
 
-    /// Rotate, Slide, Slave, Animation and Storage read their own pose plus the inputs
-    /// SPoseJobInputs copies; Aim and BuilderArm do on the ticks `IsPoseJobQuiet` accepts; any
-    /// other manipulator reads other units or calls Lua.
+    /// Rotate, Slide, Slave, Animation and Storage read their own pose plus the inputs SPoseJobInputs copies; Aim and
+    /// BuilderArm do on the ticks `IsPoseJobQuiet` accepts; any other manipulator reads other units or calls Lua.
     [[nodiscard]] bool IsOwnPoseManipulator(
       const IAniManipulator& manipulator
     ) noexcept
@@ -228,11 +226,7 @@ namespace moho
     std::uint32_t sAimCount = 0;
     SPoseJobAim sAims[kPoseJobMaxAims]{};
 
-    /**
-     * A manipulator no thread waits on, of an own-pose type or quiet this tick. With no waiters, a
-     * signal only sets the manipulator's own `mTriggered` (CTaskEvent::EventSetSignaled); waiters
-     * are added only by Lua's WaitFor, which the gate keeps out while jobs are pending.
-     */
+    /** A manipulator no thread waits on, of an own-pose type or quiet this tick. */
     [[nodiscard]] bool IsQueueable(
       const IAniManipulator& manipulator
     )
@@ -320,11 +314,11 @@ namespace moho
     ) noexcept
     {
       return std::memcmp(&a.mTransform, &b.mTransform, sizeof(VTransform)) == 0 &&
-        std::memcmp(&a.mLastOrient, &b.mLastOrient, sizeof(Wm3::Quatf)) == 0 &&
-        std::memcmp(&a.mVelocity, &b.mVelocity, sizeof(Wm3::Vec3f)) == 0 &&
-        std::memcmp(&a.mMotionForce, &b.mMotionForce, sizeof(Wm3::Vector3f)) == 0 &&
+        std::memcmp(&a.mLastOrient, &b.mLastOrient, sizeof(moho::math::Quaternionf)) == 0 &&
+        std::memcmp(&a.mVelocity, &b.mVelocity, sizeof(moho::math::Vector3f)) == 0 &&
+        std::memcmp(&a.mMotionForce, &b.mMotionForce, sizeof(moho::math::Vector3f)) == 0 &&
         std::memcmp(&a.mMotionYawTorque, &b.mMotionYawTorque, sizeof(float)) == 0 &&
-        std::memcmp(&a.mBuilderAim, &b.mBuilderAim, sizeof(Wm3::Vector3f)) == 0 && a.mUnitBits == b.mUnitBits &&
+        std::memcmp(&a.mBuilderAim, &b.mBuilderAim, sizeof(moho::math::Vector3f)) == 0 && a.mUnitBits == b.mUnitBits &&
         a.mBuilderOnTarget == b.mBuilderOnTarget;
     }
 #endif
@@ -384,7 +378,7 @@ namespace moho
       }
     }
     // CanQueue copied every enabled aim manipulator; only Lua enables one, and the gate keeps it out.
-    gpg::Die("sim_ParallelPose: aim manipulator updated in a pose job it was not queued with");
+    scfa::Die("sim_ParallelPose: aim manipulator updated in a pose job it was not queued with");
   }
 
   bool POSE_JobsLikely() noexcept
@@ -403,10 +397,10 @@ namespace moho
   {
     CAniActor* const actor = unit.AniActor;
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSleep): the last update was skipped as steady; while the world transform, the pose
-    // (watched), what the steady tests read of the unit (SPoseSleepInputs) and everything that wakes it
-    // (manipulators, scripts, the weapon's target) stay as they were, this one would be skipped too: no steady test,
-    // no job.
+    // Added in our engine implementation (sim_PoseSleep): the last update was skipped as steady; while the world
+    // transform, the pose (watched), what the steady tests read of the unit (SPoseSleepInputs) and everything that
+    // wakes it (manipulators, scripts, the weapon's target) stay as they were, this one would be skipped too: no
+    // steady test, no job.
     const bool sleepable = sim_PoseSleep && !actor->mPoseInBinaryLane; // an 11-bone pose never skips
     SPoseSleepInputs sleepInputs{};
     if (sleepable) {
@@ -427,7 +421,7 @@ namespace moho
         }
         static int sReported = 0;
         if (++sReported <= 30) {
-          gpg::Warnf(
+          scfa::Warnf(
             "POSESLEEP-CHECK: unit 0x%08x asleep but its pose update would run (%s)",
             static_cast<unsigned>(unit.GetEntityId()),
             actor->WhyNotSteady(unit.mPendingTransform)
@@ -580,7 +574,7 @@ namespace moho
         if (slow != fast) {
           static std::uint32_t sMismatches = 0u;
           if (++sMismatches <= 50u) {
-            gpg::Warnf(
+            scfa::Warnf(
               "POSEKINDFAST mismatch: %s kind %u, predicted %u",
               type->name(),
               static_cast<unsigned>(fast),
@@ -654,7 +648,7 @@ namespace moho
     CloseStream();
     if ((++sPoseJobs.mStages % 1000u) == 0u) {
       const CSimJobStream::SStats& stats = CSimJobStream::Get().Stats();
-      gpg::Logf(
+      scfa::Logf(
         "sim_ParallelPose: %llu pose updates queued, %llu on the sim thread while jobs were pending; "
         "of the queued, sim thread ran %llu and waited for %llu (%.1f ms); taken for readers %llu, "
         "engine calls from Lua %llu, closes %llu; %llu worker wake calls, %llu stream opens",

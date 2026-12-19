@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/lua/CScrLuaInitForm.h"
-#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
+#include "moho/math/AxisAlignedBounds.h"
 #include "moho/render/camera/CameraImpl.h"
 #include "legacy/math/X87Math.h"
 
@@ -20,8 +20,8 @@
 #include <stdexcept>
 #include <typeinfo>
 
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "lua/LuaObject.h"
 #include "moho/collision/CColPrimitiveBox3f.h"
 #include "moho/entity/Entity.h"
@@ -33,10 +33,11 @@
 #include "moho/console/CConCommand.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/sim/COGrid.h"
+#include "moho/ui/GriffCameraClear.h"
 #include "moho/task/CTaskEvent.h"
 #include "moho/math/MathReflection.h"
 #include "moho/math/Vector3f.h"
-#include "gpg/core/time/Timer.h"
+#include "scfa/core/time/Timer.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Angle.h"
 #include "moho/mesh/Mesh.h"
@@ -66,7 +67,6 @@ namespace moho
   extern float cam_EntityBoxExpand;
   extern float ren_BorderSize;
   extern bool cam_Free;
-  /** Address: 0x00F57FEC (?cam_PanSpeed@Moho@@3MA) */
   extern float cam_PanSpeed;
   int cfunc_CameraImplMoveToRegionL(LuaPlus::LuaState* state);
   int cfunc_CameraImplReset(lua_State* luaContext);
@@ -101,7 +101,7 @@ namespace moho
 
 namespace
 {
-  constexpr const char* kLuaExpectedBetweenArgsWarning = "%s\n  expected between %d and %d args, but got %d";
+  constexpr const char* kLuaExpectedBetweenArgsWarning = "%s\n  accepts %d to %d arguments, but received %d";
   constexpr const char* kGetCameraName = "GetCamera";
   constexpr const char* kGetCameraHelpText = "GetCamera(name)";
   constexpr const char* kGlobalLuaClassName = "<global>";
@@ -181,23 +181,14 @@ namespace
   {
   public:
     /**
-     * Address: 0x007A66A0 (FUN_007A66A0, Moho::GameTimeSource::Time)
-     *
-     * What it does:
      * Returns active world-session game time (`(tick + partialTick) * 0.1f`)
      * or zero when no world-session is active.
      */
     float Time() override;
 
     /**
-     * Address: 0x007A7EA0 (FUN_007A7EA0, Moho::GameTimeSource::dtr)
-     *
-     * What it does:
-     * `GameTimeSource` adds no data members of its own, so the vtable-slot-2
-     * scalar deleting destructor just restores this object's own
-     * `ITimeSource`/`CameraTimeSource` vftable then conditionally
-     * frees the object -- exactly what a defaulted destructor produces for
-     * a derived class with no extra state.
+     * `GameTimeSource` adds no data members of its own -- exactly what a
+     * defaulted destructor produces for a derived class with no extra state.
      */
     ~GameTimeSource() override = default;
   };
@@ -206,30 +197,18 @@ namespace
   {
   public:
     /**
-     * Address: 0x004E9DC0 (FUN_004E9DC0, Moho::SystemTimeSource::Time)
-     *
-     * What it does:
      * Returns elapsed wall-clock time in seconds from the global system timer.
      */
     float Time() override;
 
     /**
-     * Address: 0x007A7E70 (FUN_007A7E70, Moho::SystemTimeSource::dtr)
-     *
-     * What it does:
-     * `SystemTimeSource` adds no data members of its own, so the
-     * vtable-slot-2 scalar deleting destructor just restores this object's
-     * own `ITimeSource`/`CameraTimeSource` vftable then conditionally
-     * frees the object -- exactly what a defaulted destructor produces for
-     * a derived class with no extra state.
+     * `SystemTimeSource` adds no data members of its own -- exactly what a
+     * defaulted destructor produces for a derived class with no extra state.
      */
     ~SystemTimeSource() override = default;
   };
 
   /**
-   * Address: 0x007A66A0 (FUN_007A66A0, Moho::GameTimeSource::Time)
-   *
-   * What it does:
    * Returns active world-session game time (`(tick + partialTick) * 0.1f`)
    * or zero when no world-session is active.
    */
@@ -244,20 +223,14 @@ namespace
   }
 
   /**
-   * Address: 0x004E9DC0 (FUN_004E9DC0, Moho::SystemTimeSource::Time)
-   *
-   * What it does:
    * Returns elapsed wall-clock time in seconds from the global system timer.
    */
   float SystemTimeSource::Time()
   {
-    return gpg::time::GetSystemTimer().ElapsedSeconds();
+    return scfa::time::GetSystemTimer().ElapsedSeconds();
   }
 
   /**
-   * Address: 0x007A6BF0 (FUN_007A6BF0, Moho::CameraImpl::TargetNothing)
-   *
-   * What it does:
    * Stops entity tracking notifications when needed and resets camera target
    * mode/timing lanes back to untargeted location mode.
    */
@@ -311,7 +284,7 @@ namespace
   }
 
   [[nodiscard]] float HeadingFromEntityOrientation(
-    const Wm3::Quatf& orientation
+    const moho::math::Quaternionf& orientation
   ) noexcept
   {
     const float headingNumerator = ((orientation.z * orientation.x) + (orientation.y * orientation.w)) * 2.0f;
@@ -320,7 +293,7 @@ namespace
   }
 
   [[nodiscard]] float PitchFromEntityOrientation(
-    const Wm3::Quatf& orientation
+    const moho::math::Quaternionf& orientation
   ) noexcept
   {
     float pitchCarrier = ((orientation.w * orientation.z) - (orientation.y * orientation.x)) * -2.0f;
@@ -337,15 +310,12 @@ namespace
   }
 
   /**
-   * Address: 0x007A67C0 (FUN_007A67C0, func_CameraImplUpdateShake)
-   *
-   * What it does:
    * Builds one per-frame camera shake offset from center/range/time/magnitude
    * lanes and scales it by `cam_ShakeMult`.
    */
-  Wm3::Vector3f* func_CameraImplUpdateShake(
-    const Wm3::Vector3f* const cameraOffset,
-    Wm3::Vector3f* const outShakeOffset,
+  moho::math::Vector3f* func_CameraImplUpdateShake(
+    const moho::math::Vector3f* const cameraOffset,
+    moho::math::Vector3f* const outShakeOffset,
     moho::SCamShakeState* const shakeParams
   )
   {
@@ -356,17 +326,17 @@ namespace
       return outShakeOffset;
     }
 
-    Wm3::Vector3f shakeDirection{};
+    moho::math::Vector3f shakeDirection{};
     shakeDirection.x = shakeParams->mCenter.x - cameraOffset->x;
     shakeDirection.y = 0.0f;
     shakeDirection.z = shakeParams->mCenter.z - cameraOffset->z;
 
-    const float centerDistance = Wm3::Vector3f::Normalize(&shakeDirection);
+    const float centerDistance = moho::math::Vector3f::Normalize(&shakeDirection);
     if (centerDistance < 10.0f) {
       shakeDirection.x = static_cast<float>(moho::MathGlobalRandomRange(-1.0f, 1.0f));
       shakeDirection.y = 0.0f;
       shakeDirection.z = static_cast<float>(moho::MathGlobalRandomRange(-1.0f, 1.0f));
-      (void)Wm3::Vector3f::Normalize(&shakeDirection);
+      (void)moho::math::Vector3f::Normalize(&shakeDirection);
     }
 
     float distanceFactor = centerDistance / shakeParams->mMaxRange;
@@ -408,9 +378,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007B0A90 (FUN_007B0A90, func_CreateLuaCameraImpl)
-   *
-   * What it does:
    * Returns cached `CameraImpl` metatable object from Lua object-factory
    * storage.
    */
@@ -424,17 +391,7 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x007AAC60 (FUN_007AAC60, ??1RCamCamera@Moho@@UAE@XZ,
- * Moho::RCamCamera::~RCamCamera)
- *
- * What it does:
- * Removes this camera from `RCamManager` ownership; the `Broadcaster` base's
- * destructor then unlinks the tracking ring (0x007AAC9D). Every live
- * `RCamCamera` subobject is the first base of a `CameraImpl` complete
- * object (see the class doc comment in CameraImpl.h), so `this` safely
- * converts back to the owning camera with zero pointer adjustment. Runs
- * automatically, chained after `CameraImpl::~CameraImpl`'s body, via
- * ordinary C++ base-destructor chaining.
+ * Removes this camera from `RCamManager` ownership; the `Broadcaster` base's destructor then unlinks the tracking ring.
  */
 moho::RCamCamera::~RCamCamera()
 {
@@ -446,19 +403,10 @@ moho::RCamCamera::~RCamCamera()
 }
 
 /**
- * Address: 0x007A7950 (FUN_007A7950, ??0CameraImpl@Moho@@QAE@VStrArg@gpg@@ABVSTIMap@1@PAVLuaState@LuaPlus@@@Z)
- * Mangled: ??0CameraImpl@Moho@@QAE@VStrArg@gpg@@ABVSTIMap@1@PAVLuaState@LuaPlus@@@Z
- *
- * IDA signature:
- * Moho::CameraImpl *__stdcall Moho::CameraImpl::CameraImpl(
- *     Moho::CameraImpl *this, const char *name, Moho::STIMap *stiMap,
- *     LuaPlus::LuaState *state);
- *
- * What it does:
- * Builds one runtime camera in place over the 0x858-byte block that
- * `RCamManager::CreateCamera` allocates with `operator new(0x858)`. Self-links
- * the `RCamCamera` broadcaster base, constructs the `CScriptEvent` sub-object
- * at +0x0C, copies the camera name into `mName`, binds the terrain `STIMap`,
+ * Builds one runtime camera in place over the block that
+ * `RCamManager::CreateCamera` allocates. Self-links the `RCamCamera`
+ * broadcaster base, constructs the `CScriptEvent` sub-object, copies the
+ * camera name into `mName`, binds the terrain `STIMap`,
  * constructs the embedded `GeomCamera3`, and zero-seeds every camera state lane
  * (mode flags, zoom/pivot lanes, timed-move / Hermite transition deltas, and
  * the camera-shake parameter block with its scale seeded to 1.0). Allocates the
@@ -469,46 +417,37 @@ moho::RCamCamera::~RCamCamera()
  * Lua object through `CScriptObject::CreateLuaObject`, then applies the default
  * unit viewport and runs one `CameraReset` to snap the initial basis.
  *
- * Sole caller: `RCamManager::CreateCamera` (0x007AA9C0, recovered in
- * src/moho/render/RCamManager.cpp), which placement-constructs this object.
+ * Sole caller: `RCamManager::CreateCamera` (in src/moho/render/RCamManager.cpp),
+ * which placement-constructs this object.
  */
-gpg::RType* moho::CameraImpl::sType = nullptr;
+scfa::RType* moho::CameraImpl::sType = nullptr;
 
-/**
- * Address: 0x007A6990 (FUN_007A6990, ?StaticGetClass@CameraImpl@Moho@@SAPAVRType@gpg@@XZ)
- */
-gpg::RType* moho::CameraImpl::StaticGetClass()
+scfa::RType* moho::CameraImpl::StaticGetClass()
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CameraImpl));
+    sType = scfa::LookupRType(typeid(CameraImpl));
   }
   return sType;
 }
 
-/**
- * Address: 0x007A69B0 (FUN_007A69B0, ?GetClass@CameraImpl@Moho@@UBEPAVRType@gpg@@XZ)
- */
-gpg::RType* moho::CameraImpl::GetClass() const
+scfa::RType* moho::CameraImpl::GetClass() const
 {
   return StaticGetClass();
 }
 
 moho::CameraImpl::CameraImpl(
-  const gpg::StrArg name,
+  const scfa::StrArg name,
   const STIMap& map,
   LuaPlus::LuaState* const state
 )
   : RCamCamera()
   , CScriptEvent()
-  // `std::string::string(name, strlen(name))` and the embedded solid-frustum
-  // camera's default constructor. Both are members, so the compiler emits
-  // these two constructions here from the initializer list -- placement-new
-  // in the body would run them a second time over an already-live object.
+  // `std::string::string(name, strlen(name))` and the embedded solid-frustum camera's default constructor.
   , mName(name, std::strlen(name))
   , mCam()
 {
-  // `RCamCamera` (vtable + broadcaster ring, +0x00..+0x0C) and
-  // `CScriptEvent` (+0x0C..+0x50) are both real C++ bases and already fully
+  // `RCamCamera` (vtable + broadcaster ring) and
+  // `CScriptEvent` are both real C++ bases and already fully
   // constructed by the initializer list above.
 
   // Bind terrain-map context.
@@ -525,22 +464,22 @@ moho::CameraImpl::CameraImpl(
   mPivot.y = 0.0f;
 
   // Default to the wall-clock (System) time source and null both slots before
-  // installing them (mirrors the binary's 2-element eh-vector zero-fill).
+  // installing them.
   mTimeSource = kCameraTimeSourceSystem;
   mTimeSources[0] = nullptr;
   mTimeSources[1] = nullptr;
   mLastFrameTime = 0.0f;
 
   // Timed-move / Hermite transition delta lanes (all zero at construction).
-  mTimedMoveOffset = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
+  mTimedMoveOffset = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
   mTimedMoveZoom = 0.0f;
   mTimedMoveDuration = 0.0f;
   mTimedMoveTransitionParam = 0.0f;
   mTimedMoveStartTime = 0.0f;
   mTimedMovePitch = 0.0f;
   mTimedMoveHeading = 0.0f;
-  mHermiteOffsetStartDelta = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
-  mHermiteOffsetEndDelta = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
+  mHermiteOffsetStartDelta = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
+  mHermiteOffsetEndDelta = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
   mHermiteHeadingStartDelta = 0.0f;
   mHermiteHeadingEndDelta = 0.0f;
   mHermitePitchStartDelta = 0.0f;
@@ -548,9 +487,8 @@ moho::CameraImpl::CameraImpl(
   mHermiteZoomStartDelta = 0.0f;
   mHermiteZoomEndDelta = 0.0f;
 
-  // Camera-shake parameter block: zero every field, seed the shake scale to 1.0
-  // (+0x448, byte-verified `a7` = 1.0 in .rdata).
-  mCamShakeParams.mCenter = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
+  // Camera-shake parameter block: zero every field, seed the shake scale to 1.0.
+  mCamShakeParams.mCenter = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
   mCamShakeParams.mMaxRange = 0.0f;
   mCamShakeParams.mMagnitudeAtCenter = 0.0f;
   mCamShakeParams.mMagnitudeAtMaxRange = 0.0f;
@@ -563,27 +501,17 @@ moho::CameraImpl::CameraImpl(
   mFrustumCacheTimer = 0.0f;
   mFrustumCacheZoomMark = 0.0f;
 
-  // Max-zoom multiplier (+0x850, byte-verified `dword_E4F98C` = 1.4).
+  // Max-zoom multiplier.
   mMaxZoomMult = 1.4f;
 
-  // Install the two heap-owned time sources. Each `new` allocates a vtable-only
-  // node (`operator new(4)` + vtable store in the binary); the swap-and-release
-  // of the prior slot value is inert here because both slots were just nulled.
+  // Install the two heap-owned time sources.
   mTimeSources[0] = new SystemTimeSource();
   mTimeSources[1] = new GameTimeSource();
 
-  // Publish the camera's script-side Lua object. The binary constructs three
-  // empty Lua argument objects plus the cached `CameraImpl` metatable, then
-  // hands them to the `CScriptObject` sub-object's `CreateLuaObject`, called
-  // through `this` (the complete `CameraImpl` object) so the `CScriptObject*`
-  // `SetLuaObject` publishes as `_c_object` -- and every downstream
-  // `typeid(*object)` reflection lookup that reads it back, e.g.
-  // `gpg::RRef_CScriptObject` -- resolves the object's dynamic type as
-  // `CameraImpl`, not merely the `CScriptEvent` base subobject. Publishing
-  // through a detached, non-base `CScriptEvent` (as an earlier, non-inheriting
-  // recovery of this class did) reports the narrower dynamic type instead,
-  // and every `SCR_FromLua_CameraImpl` upcast for that camera fails with
-  // "Incorrect type of game object."
+  // Publish the camera's script-side Lua object. Publishing through a detached,
+  // non-base `CScriptEvent` (as an earlier) reports the narrower dynamic type
+  // instead, and every `SCR_FromLua_CameraImpl` upcast for that camera fails
+  // with "Incorrect type of game object."
   {
     LuaPlus::LuaObject luaArg3{};
     LuaPlus::LuaObject luaArg2{};
@@ -594,64 +522,21 @@ moho::CameraImpl::CameraImpl(
   }
 
   // Default unit viewport (origin {0,0}, extent {1,1}) then snap the basis.
-  const Wm3::Vector2f viewportOrigin{0.0f, 0.0f};
-  const Wm3::Vector2f viewportSize{1.0f, 1.0f};
+  const moho::math::Vector2f viewportOrigin{0.0f, 0.0f};
+  const moho::math::Vector2f viewportSize{1.0f, 1.0f};
   CameraSetViewport(viewportOrigin, viewportSize);
   CameraReset();
 }
 
 /**
- * Address: 0x007A7F00 (FUN_007A7F00, ??1CameraImpl@Moho@@UAE@XZ)
- * Mangled: ??1CameraImpl@Moho@@UAE@XZ
- *
- * IDA signature:
- * Moho::Broadcaster *__stdcall Moho::CameraImpl::~CameraImpl(int a1);
- *
- * What it does:
- * Reverses construction of one runtime camera. Detaches each of the three
- * inline frustum/spotter weak-vector lanes from their tracked entity owners
- * and releases any heap-grown storage. `mTargetEntities` goes as a member
- * (`clear` 0x007AE580, then the head). Releases the two
- * heap-allocated `CameraTimeSource` slots (`SystemTimeSource` at index
- * 0 and `GameTimeSource` at index 1) through their scalar-deleting vtable
- * slot (mirroring the binary's `eh vector destructor iterator`). Destroys
- * the embedded `GeomCamera3` and `fa::string` name lanes, runs
- * `CScriptEvent::~CScriptEvent` on the sub-object at +0x0C, and finally
- * chains through `RCamCamera::~RCamCamera` (via `DetachRuntimeCameraBase`)
- * to forget this camera from the global manager and rejoin the broadcaster
- * ring to its self-linked idle state.
- *
- * Reached from the scalar-deleting wrapper at vtable slot 0 (FUN_007A7DC0),
- * which is referenced by the `CameraImpl` vtable at 0x00E3C474 and its
- * `CScriptEvent` / `CScriptObject` sub-object vtable thunks. The wrapper is
- * invoked at runtime via `delete camera` from `RCamManager::~RCamManager`
- * (0x007AA930).
- *
- * That wrapper is MSVC's own emission for a class with a virtual destructor
- * (`??_ECameraImpl@moho@@UAEPAXI@Z`), not a function anyone wrote: the
- * compiler produces it from `virtual ~RCamCamera()` and puts it in slot 0.
- * It used to be hand-written here as a virtual named `operator_delete`,
- * which gave the class a forty-fifth slot that nothing ever called and that
- * displaced every method below it.
- *
- * The `mTimeSources` cleanup loop below is the typed recovery of
- * `FUN_007AE630` (`ReleaseOwnedRuntimePointerSlotWithDeleteFlag`,
- * WinApiImportThunks.cpp): the binary passes `&sub_7AE630` as the
- * per-element destructor callback into the compiler's
- * `_eh_vector_destructor_iterator`-style helper (0x00A83AAC, `count=2,
- * elementSize=4`) at instruction 0x007A800D. `sub_7AE630` reads one owned
- * pointer from the slot and dispatches its own vtable slot 1 with delete
- * flag 1 -- exactly what `delete source` below compiles to for a
- * `CameraTimeSource*` slot.
+ * Reverses construction of one runtime camera. Detaches each of the three inline frustum/spotter weak-vector lanes from
+ * their tracked entity owners and releases any heap-grown storage. `mTargetEntities` goes as a member (then the head).
  */
 moho::CameraImpl::~CameraImpl()
 {
   // Detach the three inline weak-vector lanes (entity-tracker lists) used by
-  // CameraImpl: the per-frame army-units-in-frustum cache at +0x700 first,
-  // then the two rotating spotter lanes at +0x5B0 and +0x460. The binary
-  // tears these down in reverse-construction order; each lane unlinks every
-  // still-attached weak ref from its owner chain before releasing heap
-  // storage.
+  // CameraImpl: the per-frame army-units-in-frustum cache first, then
+  // the two rotating spotter lanes.
   mArmyUnitsInFrustum.ResetStorageToInline();
   mFrustumLaneB.ResetStorageToInline();
   mFrustumLaneA.ResetStorageToInline();
@@ -659,32 +544,22 @@ moho::CameraImpl::~CameraImpl()
   // Release both heap-owned `CameraTimeSource` slots via their virtual
   // scalar-deleting destructor (vtable slot 1). Only indices 0 and 1 are
   // populated (`SystemTimeSource` and `GameTimeSource`); index 2 is unused.
-  // The binary uses an `eh vector destructor iterator` over the two slots,
-  // with `FUN_007AE630` as the per-element delete callback (see this
-  // function's own doc comment above for the full citation).
   for (auto*& source : std::span{mTimeSources, 2}) {
     delete source;
     source = nullptr;
   }
 
-  // The embedded `GeomCamera3` (which releases solid-frustum heap storage)
-  // and the `mName` `fa::string` are destroyed by the compiler after this
-  // body returns, because both are members. The binary's teardown of those
-  // two lanes is that emitted epilogue, not a source line -- destroying them
-  // explicitly here would run each destructor twice and double-free the
-  // frustum storage.
+  // The embedded `GeomCamera3` (which releases solid-frustum heap storage) and
+  // the `mName` `fa::string` are destroyed by the compiler after this body
+  // returns, because both are members.
 
-  // `CScriptEvent` (+0x0C) and `RCamCamera` (+0x00, forgetting this camera
+  // `CScriptEvent` and `RCamCamera` (forgetting this camera
   // from the global manager and rejoining the broadcaster sentinel -- see
   // `RCamCamera::~RCamCamera`) are both real bases now and tear down
   // automatically, in reverse construction order, once this body returns.
 }
 
 /**
- * Address: 0x007A6E70 (FUN_007A6E70)
- * Mangled: ?CameraSetAccType@CameraImpl@Moho@@QAEXABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z
- *
- * What it does:
  * Applies one camera acceleration mode token to runtime lane `mAccType`.
  */
 void moho::CameraImpl::CameraSetAccType(
@@ -707,24 +582,18 @@ void moho::CameraImpl::CameraSetAccType(
 }
 
 /**
- * Address: 0x007A6CE0 (FUN_007A6CE0, Moho::CameraImpl::CameraSpin)
- * Mangled: ?CameraSpin@CameraImpl@Moho@@UAEXABV?$Vector2@M@Wm3@@@Z
- *
- * What it does:
  * Applies heading/pitch spin deltas from one 2D input vector using the current
  * zoom metric scale, then normalizes heading and clamps pitch.
  */
 void moho::CameraImpl::CameraSpin(
-  const Wm3::Vector2f& spinDelta
+  const moho::math::Vector2f& spinDelta
 )
 {
-  // 0x007A6CFB divides `cam_SpinSpeed` by `[this+0x32C]`. `mCam` sits at +0x070 and
-  // `GeomCamera3::viewport` at +0x284 within it, so +0x32C is `viewport.r[3].z` --
-  // the viewport WIDTH in pixels ({X, Y, Width, Height}, the same lanes
-  // `GeomCamera3::Unproject` reads). Spin is normalised per pixel of drag so that a
-  // full-width sweep turns the same amount at any resolution. This divided by
-  // `mVerticalZoomMetricScale` (+0x338, the ~1.33 aspect ratio) instead, making every
-  // mouse pixel rotate the camera roughly 770x too far.
+  // `mCam.viewport.r[3].z` is the viewport WIDTH in pixels ({X, Y, Width, Height}, the
+  // same lanes `GeomCamera3::Unproject` reads). Spin is normalised per pixel of drag
+  // so that a full-width sweep turns the same amount at any resolution. This divided
+  // by `mVerticalZoomMetricScale` (the ~1.33 aspect ratio) instead, making
+  // every mouse pixel rotate the camera roughly 770x too far.
   const float spinScale = (cam_SpinSpeed / mCam.viewport.r[3].z) * kDegreesToRadians;
   const float headingDelta = spinDelta.x * spinScale;
   const float pitchDelta = spinDelta.y * spinScale;
@@ -746,10 +615,6 @@ void moho::CameraImpl::CameraSpin(
 }
 
 /**
- * Address: 0x007A8260 (FUN_007A8260, Moho::CameraImpl::CameraZoom)
- * Mangled: ?CameraZoom@CameraImpl@Moho@@UAEXM@Z
- *
- * What it does:
  * Applies exponential zoom scaling from one input delta and clamps the
  * resulting near-zoom lane against min/max zoom bounds.
  */
@@ -772,10 +637,6 @@ void moho::CameraImpl::CameraZoom(
 }
 
 /**
- * Address: 0x007A6DF0 (FUN_007A6DF0, Moho::CameraImpl::CameraSetPitch)
- * Mangled: ?CameraSetPitch@CameraImpl@Moho@@UAEXM@Z
- *
- * What it does:
  * Arms rotated mode, clears revert state, and stores current pitch lane.
  */
 void moho::CameraImpl::CameraSetPitch(
@@ -788,10 +649,6 @@ void moho::CameraImpl::CameraSetPitch(
 }
 
 /**
- * Address: 0x007A6E10 (FUN_007A6E10, Moho::CameraImpl::CameraSetHeading)
- * Mangled: ?CameraSetHeading@CameraImpl@Moho@@UAEXM@Z
- *
- * What it does:
  * Arms rotated mode, clears revert state, and stores current heading lane.
  */
 void moho::CameraImpl::CameraSetHeading(
@@ -804,10 +661,6 @@ void moho::CameraImpl::CameraSetHeading(
 }
 
 /**
- * Address: 0x007A6DE0 (FUN_007A6DE0, Moho::CameraImpl::CameraHoldRotation)
- * Mangled: ?CameraHoldRotation@CameraImpl@Moho@@QAEXXZ
- *
- * What it does:
  * Arms camera rotation hold mode and clears any pending revert flag.
  */
 void moho::CameraImpl::CameraHoldRotation()
@@ -817,10 +670,6 @@ void moho::CameraImpl::CameraHoldRotation()
 }
 
 /**
- * Address: 0x007A6E40 (FUN_007A6E40, Moho::CameraImpl::CameraRevertRotation)
- * Mangled: ?CameraRevertRotation@CameraImpl@Moho@@UAEXXZ
- *
- * What it does:
  * Schedules a rotation revert when the camera is currently in rotated mode.
  */
 void moho::CameraImpl::CameraRevertRotation()
@@ -836,23 +685,11 @@ void moho::CameraImpl::CameraRevertRotation()
 }
 
 /**
- * Address: 0x007A8240 (FUN_007A8240, Moho::CameraImpl::CameraSetPivot)
- * Slot: 30 (+0x78 of ??_7CameraImpl@Moho@@6B@)
- *
- * IDA signature:
- * Wm3::Vector2f *__thiscall Moho::CameraImpl::CameraSetPivot(
- *     Moho::CameraImpl *this@<ecx>, Wm3::Vector2f *pivot);
- *
- * What it does:
- * Parks the screen-space point the next zoom or spin should pivot around.
- * The whole body is two float stores - 0x007A8246 `fstp dword ptr [ecx+36Ch]`
- * and 0x007A824F `fstp dword ptr [ecx+370h]` - which is exactly
- * `CameraImpl::mPivot`. The `Wm3::Vector2f*` in the IDA signature
- * is the incoming argument still sitting in `eax` at `retn 4`; no call site
- * reads it, so this is modelled as returning `void`.
+ * Parks the screen-space point the next zoom or spin should pivot around. The
+ * whole body is two float stores - which is exactly `CameraImpl::mPivot`.
  */
 void moho::CameraImpl::CameraSetPivot(
-  const Wm3::Vector2f& pivot
+  const moho::math::Vector2f& pivot
 )
 {
   mPivot.x = pivot.X();
@@ -860,10 +697,6 @@ void moho::CameraImpl::CameraSetPivot(
 }
 
 /**
- * Address: 0x007A80A0 (FUN_007A80A0, Moho::CameraImpl::CameraReset)
- * Mangled: ?CameraReset@CameraImpl@Moho@@UAEXXZ
- *
- * What it does:
  * Resets runtime camera orientation/target lanes to map-centered defaults.
  */
 void moho::CameraImpl::CameraReset()
@@ -872,11 +705,11 @@ void moho::CameraImpl::CameraReset()
   mFarFov = cam_FarFOV * kDegreesToRadians;
   mHeading = kPi;
   mIsRotated = 0u;
-  // 0x007A80EB..0x007A8116: the far pitch is stored into both the far-pitch
-  // (+0x344) and current-pitch (+0x348) lanes, the nose-cam adjust (+0x3D0)
-  // is zeroed, and the heading-zoom lane (+0x350) gets the same pi constant
-  // as the heading (+0x34C), so a Hermite transition started right after a
-  // reset holds the current heading and pitch instead of swinging to 0.
+  // The far pitch is stored into both the far-pitch and current-pitch
+  // lanes, the nose-cam adjust is zeroed, and the
+  // heading-zoom lane gets the same pi constant as the heading, so a Hermite
+  // transition started right after a reset holds the
+  // current heading and pitch instead of swinging to 0.
   mFarPitch = cam_FarPitch * kDegreesToRadians;
   mCurrentPitch = mFarPitch;
   mNoseCamPitchAdjust = 0.0f;
@@ -910,10 +743,6 @@ void moho::CameraImpl::CameraReset()
 }
 
 /**
- * Address: 0x007A71B0 (FUN_007A71B0, Moho::CameraImpl::CameraFollow)
- * Mangled: ?CameraFollow@CameraImpl@Moho@@UAEXABUSCamFollowParams@2@@Z
- *
- * What it does:
  * Promotes one follow target into the active camera target list when the
  * current entity-id gate still matches.
  */
@@ -939,34 +768,22 @@ void moho::CameraImpl::CameraFollow(
     return;
   }
 
-  // 0x007AE4E0: the new node goes in at the end and becomes the active target.
+  // The new node goes in at the end and becomes the active target.
   mActiveTarget = mTargetEntities.insert(mTargetEntities.end(), WeakPtr<UserEntity>(nextTarget));
 
   mTargetTimeLeft = followParams.mTargetTimeLeft;
 }
 
 /**
- * Address: 0x007A69D0 (FUN_007A69D0, Moho::CameraImpl::GetDerivedObjectRef)
- * Mangled: ?GetDerivedObjectRef@CameraImpl@Moho@@UAE?AVRRef@gpg@@XZ
- *
- * What it does:
- * Overrides `CScriptEvent::GetDerivedObjectRef` (which packs only the
- * `CScriptEvent` sub-object) to pack `{this, GetClass()}` for the complete
- * `CameraImpl` object instead. Dispatched through the `CScriptObject`
- * sub-object's vtable slot, so callers holding only a `CScriptObject*`/
- * `CScriptEvent*` view still reach this override; the compiler-generated
- * this-adjustor thunk for that slot corrects `this` back to the `CameraImpl`
- * base before entering this body, so no manual offset math is needed here.
+ * Overrides `CScriptEvent::GetDerivedObjectRef` (which packs only the `CScriptEvent` sub-object) to pack
+ * `{this, GetClass()}` for the complete `CameraImpl` object instead.
  */
-gpg::RRef moho::CameraImpl::GetDerivedObjectRef()
+scfa::RRef moho::CameraImpl::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }
 
 /**
- * Address: 0x007A69F0 (FUN_007A69F0, Moho::CameraImpl::CameraGetName)
- *
- * What it does:
  * Returns the camera runtime name-string buffer.
  */
 const char* moho::CameraImpl::CameraGetName() const
@@ -975,9 +792,6 @@ const char* moho::CameraImpl::CameraGetName() const
 }
 
 /**
- * Address: 0x007A6A00 (FUN_007A6A00, Moho::CameraImpl::CameraGetView)
- *
- * What it does:
  * Returns one read-only view of the embedded camera transform/projection state.
  */
 const moho::GeomCamera3& moho::CameraImpl::CameraGetView() const
@@ -986,17 +800,12 @@ const moho::GeomCamera3& moho::CameraImpl::CameraGetView() const
 }
 
 /**
- * Address: 0x007A6A80 (FUN_007A6A80, Moho::CameraImpl::CameraSetViewport)
- * Mangled: ?CameraSetViewport@CameraImpl@Moho@@QAEPAV?$Vector2@M@Wm3@@ABV34@0@Z
- *
- * What it does:
- * Stores viewport origin/extent lanes in camera state, rebuilds normalized
- * row-2 viewport coefficients from row-1 using inverse width, and updates
- * camera zoom metric scale from viewport aspect ratio.
+ * Stores viewport origin/extent lanes in camera state, rebuilds normalized row-2 viewport coefficients from row-1 using
+ * inverse width, and updates camera zoom metric scale from viewport aspect ratio.
  */
 void moho::CameraImpl::CameraSetViewport(
-  const Wm3::Vector2f& viewportOrigin,
-  const Wm3::Vector2f& viewportSize
+  const moho::math::Vector2f& viewportOrigin,
+  const moho::math::Vector2f& viewportSize
 )
 {
   VMatrix4& viewport = mCam.viewport;
@@ -1016,10 +825,6 @@ void moho::CameraImpl::CameraSetViewport(
 }
 
 /**
- * Address: 0x007A6A10 (FUN_007A6A10, Moho::CameraImpl::CameraSetOrtho)
- * Mangled: ?CameraSetOrtho@CameraImpl@Moho@@UAEX_N@Z
- *
- * What it does:
  * Stores orthographic-camera mode flag lane.
  */
 void moho::CameraImpl::CameraSetOrtho(
@@ -1030,10 +835,6 @@ void moho::CameraImpl::CameraSetOrtho(
 }
 
 /**
- * Address: 0x007A6A30 (FUN_007A6A30, Moho::CameraImpl::SetTimeSource)
- * Mangled: ?SetTimeSource@CameraImpl@Moho@@QAEXW4ECamTimeSource@2@@Z
- *
- * What it does:
  * Stores the active runtime time-source selector in the camera runtime view.
  */
 void moho::CameraImpl::SetTimeSource(
@@ -1044,9 +845,6 @@ void moho::CameraImpl::SetTimeSource(
 }
 
 /**
- * Address: 0x007A6A20 (FUN_007A6A20, Moho::CameraImpl::CameraIsOrtho)
- *
- * What it does:
  * Returns orthographic-camera mode flag lane.
  */
 bool moho::CameraImpl::CameraIsOrtho()
@@ -1055,14 +853,11 @@ bool moho::CameraImpl::CameraIsOrtho()
 }
 
 /**
- * Address: 0x007A6B20 (FUN_007A6B20, Moho::CameraImpl::CameraGetViewport)
- *
- * What it does:
  * Returns current camera viewport origin and viewport size lanes.
  */
 void moho::CameraImpl::CameraGetViewport(
-  Wm3::Vector2f& viewportOrigin,
-  Wm3::Vector2f& viewportSize
+  moho::math::Vector2f& viewportOrigin,
+  moho::math::Vector2f& viewportSize
 ) const
 {
   const VMatrix4& viewport = mCam.viewport;
@@ -1073,9 +868,6 @@ void moho::CameraImpl::CameraGetViewport(
 }
 
 /**
- * Address: 0x007A6C90 (FUN_007A6C90, Moho::CameraImpl::CameraGetZoom)
- *
- * What it does:
  * Returns current camera zoom lane.
  */
 float moho::CameraImpl::CameraGetZoom() const
@@ -1084,10 +876,6 @@ float moho::CameraImpl::CameraGetZoom() const
 }
 
 /**
- * Address: 0x007A6CC0 (FUN_007A6CC0, Moho::CameraImpl::CameraGetHeading)
- * Mangled: ?CameraGetHeading@CameraImpl@Moho@@UBEMXZ
- *
- * What it does:
  * Returns current camera heading lane in radians.
  */
 float moho::CameraImpl::CameraGetHeading() const
@@ -1096,10 +884,6 @@ float moho::CameraImpl::CameraGetHeading() const
 }
 
 /**
- * Address: 0x007A6CD0 (FUN_007A6CD0, Moho::CameraImpl::CameraGetPitch)
- * Mangled: ?CameraGetPitch@CameraImpl@Moho@@UBEMXZ
- *
- * What it does:
  * Returns current camera pitch lane in radians.
  */
 float moho::CameraImpl::CameraGetPitch() const
@@ -1108,10 +892,6 @@ float moho::CameraImpl::CameraGetPitch() const
 }
 
 /**
- * Address: 0x007A6E30 (FUN_007A6E30, Moho::CameraImpl::CameraIsRotated)
- * Mangled: ?CameraIsRotated@CameraImpl@Moho@@UBE_NXZ
- *
- * What it does:
  * Returns whether rotated-camera mode is currently enabled.
  */
 bool moho::CameraImpl::CameraIsRotated() const
@@ -1120,43 +900,33 @@ bool moho::CameraImpl::CameraIsRotated() const
 }
 
 /**
- * Address: 0x007A6B50 (FUN_007A6B50, ?Project@CameraImpl@Moho@@UBE?AV?$Vector2@M@Wm3@@ABV?$Vector3@M@4@@Z)
- *
- * What it does:
  * Projects one world-space point through the embedded camera view and
  * returns screen-space coordinates.
  */
-Wm3::Vector2f moho::CameraImpl::Project(
-  const Wm3::Vector3f& worldPoint
+moho::math::Vector2f moho::CameraImpl::Project(
+  const moho::math::Vector3f& worldPoint
 ) const
 {
   return mCam.Project(worldPoint);
 }
 
 /**
- * Address: 0x007A6B70 (FUN_007A6B70, ?Unproject@CameraImpl@Moho@@UBE?AU?$GeomLine3@M@2@ABV?$Vector2@M@Wm3@@@Z)
- *
- * What it does:
  * Builds one world-space ray from a screen-space point using the embedded
  * camera view/projection/viewport lanes.
  */
 moho::GeomLine3 moho::CameraImpl::Unproject(
-  const Wm3::Vector2f& screenPoint
+  const moho::math::Vector2f& screenPoint
 ) const
 {
   return mCam.Unproject(screenPoint);
 }
 
 /**
- * Address: 0x007A6BB0 (FUN_007A6BB0,
- * ?CameraScreenToSurface@CameraImpl@Moho@@UBE?AV?$Vector3@M@Wm3@@ABV?$Vector2@M@4@@Z)
- *
- * What it does:
  * Unprojects one screen-space point and resolves the terrain/water surface
  * intersection point on the active map.
  */
-Wm3::Vector3f moho::CameraImpl::CameraScreenToSurface(
-  const Wm3::Vector2f& screenPoint
+moho::math::Vector3f moho::CameraImpl::CameraScreenToSurface(
+  const moho::math::Vector2f& screenPoint
 ) const
 {
   const GeomLine3 worldRay = Unproject(screenPoint);
@@ -1164,9 +934,6 @@ Wm3::Vector3f moho::CameraImpl::CameraScreenToSurface(
 }
 
 /**
- * Address: 0x007A72F0 (FUN_007A72F0, ?SetLODScale@CameraImpl@Moho@@UAEXM@Z)
- *
- * What it does:
  * Updates embedded camera LOD scale used by projection/unprojection lanes.
  */
 void moho::CameraImpl::SetLODScale(
@@ -1177,10 +944,6 @@ void moho::CameraImpl::SetLODScale(
 }
 
 /**
- * Address: 0x007A7120 (FUN_007A7120, Moho::CameraImpl::CanShake)
- * Mangled: ?CanShake@CameraImpl@Moho@@UAEX_N@Z
- *
- * What it does:
  * Enables or disables camera-shake application for this camera runtime.
  */
 void moho::CameraImpl::CanShake(
@@ -1191,10 +954,6 @@ void moho::CameraImpl::CanShake(
 }
 
 /**
- * Address: 0x007A7130 (FUN_007A7130, Moho::CameraImpl::CameraShake)
- * Mangled: ?CameraShake@CameraImpl@Moho@@UAEXABUSCamShakeParams@2@@Z
- *
- * What it does:
  * Arms camera shake params when shaking is enabled and either the previous
  * shake finished or incoming shake has stronger minimum magnitude.
  */
@@ -1222,10 +981,6 @@ void moho::CameraImpl::CameraShake(
 }
 
 /**
- * Address: 0x007A7290 (FUN_007A7290, Moho::CameraImpl::GetTargetEntity)
- * Mangled: ?GetTargetEntity@CameraImpl@Moho@@UBEPAVUserEntity@2@XZ
- *
- * What it does:
  * Returns current live entity target when target mode is entity/nose-cam.
  */
 moho::UserEntity* moho::CameraImpl::GetTargetEntity() const
@@ -1238,59 +993,39 @@ moho::UserEntity* moho::CameraImpl::GetTargetEntity() const
 }
 
 /**
- * Address: 0x007A73E0 (FUN_007A73E0, Moho::CameraImpl::GetTargetPosition)
- * Mangled: ?GetTargetPosition@CameraImpl@Moho@@UBE?AV?$Vector3@M@Wm3@@XZ
- *
- * What it does:
  * Returns current target-position lane by value.
  */
-Wm3::Vector3f moho::CameraImpl::GetTargetPosition() const
+moho::math::Vector3f moho::CameraImpl::GetTargetPosition() const
 {
   return mTargetLocation;
 }
 
 /**
- * Address: 0x007A7900 (FUN_007A7900, Moho::CameraImpl::GetAllUnitsInFrustum)
- * Slot: 40 (see header for the byte-verified vtable evidence)
- *
- * What it does:
- * One-line accessor returning the camera's unfiltered "every unit currently
- * in frustum" lane (`mFrustumLaneB`, +0x5B0) - the sibling `mFrustumLaneA`
- * at +0x460 and `mArmyUnitsInFrustum` at +0x700 are separate lanes for
- * different consumers.
+ * One-line accessor returning the camera's unfiltered "every unit currently in frustum" lane (`mFrustumLaneB`).
  */
-gpg::core::FastVectorInline<moho::WeakPtr<moho::UserEntity>>* moho::CameraImpl::GetAllUnitsInFrustum()
+scfa::core::FastVectorInline<moho::WeakPtr<moho::UserEntity>>* moho::CameraImpl::GetAllUnitsInFrustum()
 {
   return &mFrustumLaneB;
 }
 
 /**
- * Address: 0x007A7910 (FUN_007A7910, Moho::CameraImpl::GetArmyUnitsInFrustum)
- *
- * What it does:
  * Returns one cached weak-vector view of focus-army units currently in camera
  * frustum.
  */
-gpg::core::FastVectorInline<moho::WeakPtr<moho::UserEntity>>* moho::CameraImpl::GetArmyUnitsInFrustum()
+scfa::core::FastVectorInline<moho::WeakPtr<moho::UserEntity>>* moho::CameraImpl::GetArmyUnitsInFrustum()
 {
   return &mArmyUnitsInFrustum;
 }
 
 /**
- * Address: 0x007A6C80 (FUN_007A6C80, Moho::CameraImpl::CameraGetOffset)
- *
- * What it does:
  * Returns one read-only camera target/offset vector lane.
  */
-const Wm3::Vec3f& moho::CameraImpl::CameraGetOffset() const
+const moho::math::Vector3f& moho::CameraImpl::CameraGetOffset() const
 {
   return mOffset;
 }
 
 /**
- * Address: 0x007A6CA0 (FUN_007A6CA0, Moho::CameraImpl::CameraGetTargetZoom)
- *
- * What it does:
  * Returns the active camera target-zoom scalar.
  */
 float moho::CameraImpl::CameraGetTargetZoom() const
@@ -1299,9 +1034,6 @@ float moho::CameraImpl::CameraGetTargetZoom() const
 }
 
 /**
- * Address: 0x007A7310 (FUN_007A7310, Moho::CameraImpl::GetMaxZoom)
- *
- * What it does:
  * Computes max zoom from terrain dimensions, playable-rect policy, border size,
  * and camera zoom-multiplier runtime lanes.
  */
@@ -1341,13 +1073,10 @@ float moho::CameraImpl::GetMaxZoom() const
 }
 
 /**
- * Address: 0x007A72C0 (FUN_007A72C0, Moho::CameraImpl::LODMetric)
- *
- * What it does:
  * Projects one offset vector into the camera viewport LOD-metric row.
  */
 float moho::CameraImpl::LODMetric(
-  const Wm3::Vec3f& offset
+  const moho::math::Vector3f& offset
 ) const
 {
   const Vector4f& row = CameraGetView().viewport.r[1];
@@ -1355,24 +1084,15 @@ float moho::CameraImpl::LODMetric(
 }
 
 /**
- * Address: 0x007A78F0 (FUN_007A78F0, Moho::CameraImpl::GetAllSoundEntitiesInFrustum)
- * Slot: 39 (`??_7CameraImpl@Moho@@6B@` at 0x00E3C474; see the header for the
- * byte-verified slot evidence)
- *
- * What it does:
- * Hands back the sound/all-entities frustum cache at `camera + 0x460` -- the
- * lane `CacheCameraFrustumUnits` above fills with every live entity inside the
- * current camera view. The binary is a bare `lea eax, [ecx+460h]; retn`.
+ * Hands back the sound/all-entities frustum cache -- the lane `CacheCameraFrustumUnits` above fills
+ * with every live entity inside the current camera view.
  */
-gpg::core::FastVectorInline<moho::WeakPtr<moho::UserEntity>>& moho::CameraImpl::GetAllSoundEntitiesInFrustum()
+scfa::core::FastVectorInline<moho::WeakPtr<moho::UserEntity>>& moho::CameraImpl::GetAllSoundEntitiesInFrustum()
 {
   return mFrustumLaneA;
 }
 
 /**
- * Address: 0x007A73C0 (FUN_007A73C0)
- *
- * What it does:
  * Updates one runtime multiplier lane used by max-zoom gating.
  */
 void moho::CameraImpl::SetMaxZoomMult(
@@ -1383,18 +1103,14 @@ void moho::CameraImpl::SetMaxZoomMult(
 }
 
 /**
- * Address: 0x007A7410 (FUN_007A7410, ?GetViewBox@CameraImpl@Moho@@UBE?AV?$AxisAlignedBox3@M@Wm3@@XZ)
- * Mangled: ?GetViewBox@CameraImpl@Moho@@UBE?AV?$AxisAlignedBox3@M@Wm3@@XZ
- *
- * What it does:
  * Builds one target-centered AABB using half of current near-zoom for X/Z
  * extent while preserving the target Y lane in both min/max bounds.
  */
-Wm3::AxisAlignedBox3f moho::CameraImpl::GetViewBox() const
+moho::math::AxisAlignedBox3f moho::CameraImpl::GetViewBox() const
 {
   const float halfZoom = mNearZoom * 0.5f;
 
-  Wm3::AxisAlignedBox3f viewBox{};
+  moho::math::AxisAlignedBox3f viewBox{};
   viewBox.Min.x = mTargetLocation.x - halfZoom;
   viewBox.Min.y = mTargetLocation.y;
   viewBox.Min.z = mTargetLocation.z - halfZoom;
@@ -1405,10 +1121,6 @@ Wm3::AxisAlignedBox3f moho::CameraImpl::GetViewBox() const
 }
 
 /**
- * Address: 0x007A74C0 (FUN_007A74C0, Moho::CameraImpl::TimedMoveInit)
- * Mangled: ?TimedMoveInit@CameraImpl@Moho@@QAEXMM@Z
- *
- * What it does:
  * Seeds timed-move state lanes for position/zoom/pitch/heading transition.
  */
 void moho::CameraImpl::TimedMoveInit(
@@ -1431,16 +1143,12 @@ void moho::CameraImpl::TimedMoveInit(
     mTimedMoveZoom = mTargetZoom;
     mTimedMovePitch = mFarPitch;
     mTimedMoveHeading = moho::NormalizeAngleSignedRadians(mHeading);
-    // Retail 0x007A7598 clears CTaskEvent::mTriggered in the CScriptEvent
-    // base. Its complete-object offset changes with native pointer width.
+    // Its complete-object offset changes with native pointer width.
     mTriggered = false;
   }
 }
 
 /**
- * Address: 0x007A88A0 (FUN_007A88A0, func_NormalizeQuadrant)
- *
- * What it does:
  * Normalizes one angle to [-pi, pi] and unwraps by +/-2pi so it remains
  * closest to a reference heading lane.
  */
@@ -1449,7 +1157,6 @@ void moho::CameraImpl::TimedMoveInit(
   const float referenceRadians
 ) noexcept
 {
-  // 0x007A88A9..0x007A88B2: the MSVC8 CRT `_CIfmod`.
   float normalized = static_cast<float>(fa::fmod(static_cast<double>(angleRadians), static_cast<double>(kTwoPi)));
 
   if (normalized < -kPi) {
@@ -1470,10 +1177,6 @@ void moho::CameraImpl::TimedMoveInit(
 }
 
 /**
- * Address: 0x007A8940 (FUN_007A8940, Moho::CameraImpl::SetupHermite)
- * Mangled: ?SetupHermite@CameraImpl@Moho@@QAEXXZ
- *
- * What it does:
  * Derives Hermite delta lanes for target offset/heading/pitch/zoom when
  * ease-in/out mode is disabled.
  */
@@ -1501,13 +1204,52 @@ void moho::CameraImpl::SetupHermite()
   mHermiteZoomEndDelta = zoomDelta;
 }
 
+namespace
+{
+  namespace camera_clear = moho::griff::camera_clear;
+
+  /**
+   * Added in our engine implementation (issue #480, docs/TOUCH_CONTROLS.md "Past the map's edges"): how near the world
+   * camera's focus may come to the map's edges at `zoom`.
+   */
+  [[nodiscard]] camera_clear::Spans ClearSpans(
+    const moho::CameraImpl& camera,
+    const float zoom,
+    const float spanX,
+    const float spanZ
+  )
+  {
+    const camera_clear::Spans own{spanX, spanX, spanZ, spanZ};
+    // Griff switched off in a game (another touch scheme): its margins stay measured but no longer apply.
+    if (
+      !camera_clear::gApplies.load() || camera_clear::gWorldCamera.None() ||
+      std::strcmp(camera.mName.c_str(), "WorldCamera") != 0
+    ) {
+      return own;
+    }
+    const moho::GeomCamera3& view = camera.mCam;
+    const float width = view.viewport.r[3].z;
+    const float height = view.viewport.r[3].w;
+    if (!(width > 0.0f && height > 0.0f)) {
+      return own;
+    }
+    // The view's width at the focus as the frame drew it.
+    const float drawnZoom = 2.0f * camera.mZoom * std::tan(camera.mFarFov * 0.5f);
+    const auto through = [&view, width, height](const float partX, const float partY) {
+      const moho::GeomLine3 ray = view.Unproject(
+        moho::math::Vector2f(view.viewport.r[3].x + partX * width, view.viewport.r[3].y + partY * height)
+      );
+      return camera_clear::Ray{ray.pos.x, ray.pos.y, ray.pos.z, ray.dir.x, ray.dir.y, ray.dir.z};
+    };
+    return camera_clear::ClearSpans(
+      camera_clear::gWorldCamera, zoom, drawnZoom, camera.mTargetLocation.y, camera.mOffset.y, spanX, spanZ, through
+    );
+  }
+} // namespace
+
 /**
- * Address: 0x007A9320 (FUN_007A9320, Moho::CameraImpl::ClampTargetPos)
- * Mangled: ?ClampTargetPos@CameraImpl@Moho@@QAEXXZ
- *
- * What it does:
- * Clamps target X/Z to map or playable-rect bounds using zoom-proportional
- * extents.
+ * Clamps target X/Z to map or playable-rect bounds using zoom-proportional extents. Added in our engine implementation
+ * (issue #480): the world camera's, less where the game's panels would cover the map's edges (ClearSpans).
  */
 void moho::CameraImpl::ClampTargetPos()
 {
@@ -1553,8 +1295,10 @@ void moho::CameraImpl::ClampTargetPos()
   }
 
   const float halfSpanX = (clampedZoom / maxZoom) * (static_cast<float>(maxX - minX) * 0.5f);
-  const float maxTargetX = static_cast<float>(maxX) - halfSpanX;
-  const float minTargetX = static_cast<float>(minX) + halfSpanX;
+  const float halfSpanZ = (clampedZoom / maxZoom) * (static_cast<float>(maxZ - minZ) * 0.5f);
+  const camera_clear::Spans spans = ClearSpans(*this, clampedZoom, halfSpanX, halfSpanZ);
+  const float maxTargetX = static_cast<float>(maxX) - spans.maxX;
+  const float minTargetX = static_cast<float>(minX) + spans.minX;
 
   float targetX = mTargetLocation.x;
   if (maxTargetX <= targetX) {
@@ -1565,9 +1309,8 @@ void moho::CameraImpl::ClampTargetPos()
   }
   mTargetLocation.x = targetX;
 
-  const float halfSpanZ = (clampedZoom / maxZoom) * (static_cast<float>(maxZ - minZ) * 0.5f);
-  const float maxTargetZ = static_cast<float>(maxZ) - halfSpanZ;
-  const float minTargetZ = static_cast<float>(minZ) + halfSpanZ;
+  const float maxTargetZ = static_cast<float>(maxZ) - spans.maxZ;
+  const float minTargetZ = static_cast<float>(minZ) + spans.minZ;
 
   float targetZ = mTargetLocation.z;
   if (maxTargetZ <= targetZ) {
@@ -1592,13 +1335,8 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x007A9470 (FUN_007A9470, Moho::CameraImpl::ClampFocusPos)
- * Mangled: ?ClampFocusPos@CameraImpl@Moho@@QAEXXZ
- *
- * What it does:
- * Projects one heading/pitch ray from current offset and snaps focus to the
- * terrain/water surface hit when valid. Leaves a free camera (cam_Free)
- * alone, per FAF FA-Binary-Patches #170.
+ * Projects one heading/pitch ray from current offset and snaps focus to the terrain/water surface hit when valid.
+ * Leaves a free camera (cam_Free) alone, per FAF FA-Binary-Patches #170.
  */
 void moho::CameraImpl::ClampFocusPos()
 {
@@ -1617,24 +1355,20 @@ void moho::CameraImpl::ClampFocusPos()
   moho::GeomLine3 line{};
   line.pos = mOffset;
   const float cosPitch = std::cos(mFarPitch);
-  line.closest = gpg::nInf;
-  line.farthest = gpg::pInf;
+  line.closest = scfa::nInf;
+  line.farthest = scfa::pInf;
   line.dir.x = std::sin(mHeading) * cosPitch;
   line.dir.y = -std::sin(mFarPitch);
   line.dir.z = cosPitch * std::cos(mHeading);
 
   moho::CColHitResult hit{};
-  const Wm3::Vec3f clampedFocus = stiMap->SurfaceIntersection(line, &hit);
+  const moho::math::Vector3f clampedFocus = stiMap->SurfaceIntersection(line, &hit);
   if (std::isfinite(clampedFocus.x) && std::isfinite(clampedFocus.y) && std::isfinite(clampedFocus.z)) {
     mOffset = clampedFocus;
   }
 }
 
 /**
- * Address: 0x007A9550 (FUN_007A9550, Moho::CameraImpl::CalculateFOV)
- * Mangled: ?CalculateFOV@CameraImpl@Moho@@QAEXXZ
- *
- * What it does:
  * Recomputes far-FOV from logarithmic zoom interpolation between near/far
  * camera zoom envelopes.
  */
@@ -1657,11 +1391,8 @@ void moho::CameraImpl::CalculateFOV()
 namespace
 {
   /**
-   * Returns the log-zoom-interpolated camera pitch in radians, matching the
-   * binary's `(((logTargetZoom - logNearZoom) / (logMaxZoom - logNearZoom)) *
-   * (cam_FarPitch - cam_NearPitch) + cam_NearPitch) * (pi/180)` blend used by
-   * `UpdateBasis`. The blend lane reads `mTargetZoom` so callers must already
-   * have applied the per-frame zoom slew before invoking.
+   * Returns the log-zoom-interpolated camera pitch in radians. The blend lane reads `mTargetZoom` so callers must
+   * already have applied the per-frame zoom slew before invoking.
    */
   [[nodiscard]] float LogZoomInterpolatedPitchRadians(
     const moho::CameraImpl& camera,
@@ -1684,17 +1415,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x007A95F0 (FUN_007A95F0, Moho::CameraImpl::UpdateBasis)
- * Mangled: ?UpdateBasis@CameraImpl@Moho@@QAEXMM@Z
- *
- * IDA signature:
- *   void __userpurge UpdateBasis(CameraImpl *this@<eax>, float interpolationAlpha, float frameSeconds)
- *
- * What it does:
- * Advances camera target-zoom along a log-space slew toward `mNearZoom`,
- * optionally pivot-shifts the focus when zooming out of Location/Hermite
- * targeting, recomputes FOV, then resolves heading and pitch lanes from the
- * current target type and finally re-clamps focus onto the terrain surface.
+ * Advances camera target-zoom along a log-space slew toward `mNearZoom`, optionally pivot-shifts the focus when zooming
+ * out of Location/Hermite targeting, recomputes FOV.
  */
 void moho::CameraImpl::UpdateBasis(
   const float interpolationAlpha,
@@ -1744,11 +1466,11 @@ void moho::CameraImpl::UpdateBasis(
     startTargetZoom > mTargetZoom
   ) {
     moho::GeomLine3 pivotRay = mCam.Unproject(mPivot);
-    pivotRay.closest = gpg::nInf;
+    pivotRay.closest = scfa::nInf;
 
     moho::CColHitResult hit{};
     if (STIMap* const stiMap = mTerrainMap; stiMap != nullptr) {
-      const Wm3::Vec3f pivotSurfacePoint = stiMap->SurfaceIntersection(pivotRay, &hit);
+      const moho::math::Vector3f pivotSurfacePoint = stiMap->SurfaceIntersection(pivotRay, &hit);
       if (moho::IsValidVector3f(pivotSurfacePoint)) {
         float zoomScale = mTargetZoom;
         if (startTargetZoom <= zoomScale) {
@@ -1778,7 +1500,7 @@ void moho::CameraImpl::UpdateBasis(
   if (targetTypeAfterFov == kCameraTargetTypeNoseCam) {
     UserEntity* const noseTarget = GetTargetEntity();
     const VTransform interpolated = noseTarget->GetInterpolatedTransform(interpolationAlpha);
-    const Wm3::Quaternionf orient = interpolated.orient_;
+    const moho::math::Quaternionf orient = interpolated.orient_;
 
     // Heading is the Y-axis yaw extracted from the quaternion:
     //   atan2(2*(w*y + x*z), 1 - 2*(x*x + y*y))
@@ -1856,16 +1578,8 @@ void moho::CameraImpl::UpdateBasis(
 }
 
 /**
- * Address: 0x007A9110 (FUN_007A9110, Moho::CameraImpl::UpdateTargets)
- * Mangled: ?UpdateTargets@CameraImpl@Moho@@QAEXMM@Z
- *
- * IDA signature:
- *   void __thiscall UpdateTargets(CameraImpl *this, float interpolationAlpha, float frameSeconds)
- *
- * What it does:
- * Per-frame entity-target tracking update — see header docstring for the
- * target-type dispatch summary. Invoked from `CameraImpl::Frame` immediately
- * before `UpdateBasis`.
+ * Per-frame entity-target tracking update — see header docstring for the target-type dispatch summary. Invoked from
+ * `CameraImpl::Frame` immediately before `UpdateBasis`.
  */
 void moho::CameraImpl::UpdateTargets(
   const float interpolationAlpha,
@@ -1921,7 +1635,7 @@ void moho::CameraImpl::UpdateTargets(
       // the standard quaternion yaw and wrapping it relative to
       // `mTimedMoveHeading` so the camera does not flip orientation across
       // the +/-pi boundary.
-      const Wm3::Quaternionf& orient = interpolated.orient_;
+      const moho::math::Quaternionf& orient = interpolated.orient_;
       mCurrentPitch = moho::COORDS_Pitch(orient) + mNoseCamPitchAdjust;
 
       const float orientX = orient.x;
@@ -1946,26 +1660,8 @@ void moho::CameraImpl::UpdateTargets(
 }
 
 /**
- * Address: 0x007A9030 (FUN_007A9030, Moho::CameraImpl::Frame)
- * Mangled: ?Frame@CameraImpl@Moho@@QAEXMM@Z
- *
- * IDA signature:
- *   void __userpurge Frame(CameraImpl *this@<eax>, float interpolationAlpha, float frameSeconds)
- *
- * What it does:
- * Advances one runtime camera for the current sim/frame delta pair. When the
- * camera is bound to the game clock, the frame delta is recomputed from the
- * game-time source against the last frame's time. Advances the camera-shake
- * elapsed timer (clamped to the shake duration), flips the shake phase sign,
- * then drives the per-frame lanes in order:
- *   - UpdateTargets       — entity-target tracking
- *   - UpdateBasis / InterpolateBasis — basis/zoom slew (the latter when a timed
- *                            transition is active, i.e. mTimedMoveDuration > 0)
- *   - UpdateCoords        — push view transform + projection into mCam
- *   - CacheCameraFrustumUnits — rebuild the cached in-frustum unit lists
- * and finally records the game-clock time for the next frame's delta.
- *
- * Invoked from `RCamManager::Frame` (0x007AABB0) over the camera loop.
+ * Advances one runtime camera for the current sim/frame delta pair. When the camera is bound to the game clock, the
+ * frame delta is recomputed from the game-time source against the last frame's time.
  */
 void moho::CameraImpl::Frame(
   const float interpolationAlpha,
@@ -1981,7 +1677,7 @@ void moho::CameraImpl::Frame(
   }
 
   // Advance the shake elapsed timer, clamped to the shake duration; flip the
-  // shake phase sign each frame (the binary alternates the shake scale sign).
+  // shake phase sign each frame.
   float shakeElapsed = mCamShakeParams.mElapsed + frameSeconds;
   if (mCamShakeParams.mDuration <= shakeElapsed) {
     shakeElapsed = mCamShakeParams.mDuration;
@@ -2006,12 +1702,9 @@ void moho::CameraImpl::Frame(
 
 namespace
 {
-  // Hermite basis polynomials evaluated at parameter `t` in [0,1], matching the
-  // binary's open-coded cubic blend in `CameraImpl::InterpolateBasis`:
-  //   h00 =  2t^3 - 3t^2 + 1   (start value)
-  //   h10 =      t^3 - 2t^2 + t (start tangent)
-  //   h01 =      t^3 -  t^2     (end tangent)
-  //   h11 = -2t^3 + 3t^2       (end value)
+  // Hermite basis polynomials evaluated at parameter `t` in [0,1] - 3t^2 + 1
+  // (start value) h10 =      t^3 - 2t^2 + t (start tangent) h01 =      t^3 -
+  // t^2     (end tangent) h11 = -2t^3 + 3t^2       (end value)
   struct CameraHermiteWeights
   {
     float startValue;
@@ -2035,14 +1728,13 @@ namespace
   }
 
   // Signals the camera's embedded `CScriptEvent` (a `CTaskEvent`) sub-object at
-  // +0x0C that a timed transition has completed. Matches the binary's
-  // `CTaskEvent::EventSetSignaled((CTaskEvent*)&this->CScriptEvent, 1)`.
+  // That a timed transition has completed.
   void EventSetSignaledCameraTransition(
     moho::CameraImpl& camera,
     const bool signaled
   ) noexcept
   {
-    // +0x0C is where the compiler puts it: `CameraImpl : public RCamCamera,
+    // Is where the compiler puts it: `CameraImpl : public RCamCamera,
     // public CScriptEvent` with `sizeof(RCamCamera) == 0x0C`, so CScriptEvent is
     // the second base. Take it by cast rather than by adding 0x0C.
     static_cast<moho::CScriptEvent&>(camera).EventSetSignaled(signaled);
@@ -2050,28 +1742,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x007A9BA0 (FUN_007A9BA0, Moho::CameraImpl::InterpolateBasis)
- * Mangled: ?InterpolateBasis@CameraImpl@Moho@@QAEXMM@Z
- *
- * IDA signature:
- *   int __userpurge InterpolateBasis@<eax>(CameraImpl *this@<ebx>, float interpolationAlpha)
- *   (declared `void(float, float)` by the mangled name; the second float is
- *   unused by this code path and passed only to keep the timed-move/Frame ABI
- *   identical to the sibling slew lanes.)
- *
- * What it does:
- * Drives one active timed-move / Hermite camera transition for the current
- * frame. Computes the linear transition progress from the active time source,
- * refreshes the entity target location when following an entity, and either
- * snaps to the transition endpoint (progress >= 1) or evaluates the
- * acceleration-curve-shaped progress and Hermite-blends offset / heading /
- * far-pitch / target-zoom between the cached start and end deltas. For
- * non-targeted (Location/Box) transitions it derives the far-pitch from the
- * log-zoom interpolation lane, then snaps the offset onto the terrain surface
- * and demotes finished Hermite/Box transitions back to Location mode.
- *
- * Invoked from the recovered `CameraImpl::Frame` (FUN_007A9030) on the
- * transition lane (`mTimedMoveDuration > 0`).
+ * Drives one active timed-move / Hermite camera transition for the current frame. Computes the linear transition
+ * progress from the active time source, refreshes the entity target location when following an entity.
  */
 void moho::CameraImpl::InterpolateBasis(
   const float interpolationAlpha,
@@ -2102,9 +1774,12 @@ void moho::CameraImpl::InterpolateBasis(
       EventSetSignaledCameraTransition(*this, true);
     }
     if (mTargetType == kCameraTargetTypeHermite || mTargetType == kCameraTargetTypeNoseCam) {
+      // Both lanes end on the move's end values, as the blend below does at t = 1: mHeading takes mHeadingZoom and
+      // mFarPitch takes mCurrentPitch. mTimedMovePitch is the pitch the move started from; ending on it tilted the
+      // camera back at the end of every scripted move.
       mIsRotated = 1u;
       mHeading = mHeadingZoom;
-      mFarPitch = mTimedMovePitch;
+      mFarPitch = mCurrentPitch;
     }
   } else {
     // NoseCam transitions use a separate (shorter) transition-parameter
@@ -2196,13 +1871,13 @@ void moho::CameraImpl::InterpolateBasis(
   const float cosPitch = std::cos(mFarPitch);
   line.pos = mOffset;
   line.closest = 0.0f;
-  line.farthest = gpg::pInf;
+  line.farthest = scfa::pInf;
   line.dir.x = std::sin(mHeading) * cosPitch;
   line.dir.y = -std::sin(mFarPitch);
   line.dir.z = cosPitch * std::cos(mHeading);
 
   moho::CColHitResult hit{};
-  const Wm3::Vec3f surfacePoint = stiMap->SurfaceIntersection(line, &hit);
+  const moho::math::Vector3f surfacePoint = stiMap->SurfaceIntersection(line, &hit);
   if (moho::IsValidVector3f(surfacePoint)) {
     mOffset = surfacePoint;
   }
@@ -2217,29 +1892,11 @@ void moho::CameraImpl::InterpolateBasis(
 }
 
 /**
- * Address: 0x007A6F00 (FUN_007A6F00, Moho::CameraImpl::CameraPan)
- * Mangled: ?CameraPan@CameraImpl@Moho@@UAEXABV?$Vector2@M@Wm3@@@Z
- * Slot: 32 (vtable ??_7CameraImpl@Moho@@6B@ at 0x00E3C474, VTABLE_CONFIRMED)
- * Address: 0x00873BD0 (FUN_00873BD0 -- `CameraImpl::`vcall'{128}'`, the thunk MSVC
- *   emits for a pointer to this virtual: `mov eax,[ecx]; jmp [eax+80h]`. Taken as
- *   `&CameraImpl::CameraPan` by `CUIWorldView::HandleEvent` for its camera drag
- *   (0x00870B66), and called through `CameraDragger::mDragDelta`.)
- *
- * IDA signature:
- *   _DWORD *__thiscall CameraPan(CameraImpl *this, const Wm3::Vector2f *delta)
- *
- * What it does:
- * Pans the camera target location across the ground plane by a 2D screen
- * delta, unless the UI is in non-interactive (NIS) cinematic mode. Imports
- * `/lua/ui/game/gamemain.lua` and queries `IsNISMode()`; when not in NIS mode,
- * first clears any active entity target through the virtual `TargetNothing`
- * lane, then moves `mTargetLocation` along the camera's inverse-view right axis
- * (row 0) by the X delta and along a ground-flattened forward axis (row 1 with
- * Y zeroed and renormalized) by the Y delta. Both axes are scaled by the
- * current target zoom, the inverse viewport width, and `cam_PanSpeed`.
+ * Pans the camera target location across the ground plane by a 2D screen delta, unless the UI is in non-interactive
+ * (NIS) cinematic mode.
  */
 void moho::CameraImpl::CameraPan(
-  const Wm3::Vector2f& panDelta
+  const moho::math::Vector2f& panDelta
 )
 {
   // Skip panning entirely while the UI is in NIS (non-interactive scripted)
@@ -2262,11 +1919,11 @@ void moho::CameraImpl::CameraPan(
   const Vector4f& rightAxis = cam.inverseView.r[0];
   const Vector4f& forwardRow = cam.inverseView.r[1];
 
-  Wm3::Vector3f flattenedForward{};
+  moho::math::Vector3f flattenedForward{};
   flattenedForward.x = forwardRow.x;
   flattenedForward.y = 0.0f;
   flattenedForward.z = forwardRow.z;
-  (void)Wm3::Vector3f::Normalize(&flattenedForward);
+  (void)moho::math::Vector3f::Normalize(&flattenedForward);
 
   // X delta moves along the (negated) right axis.
   const float panX = (mTargetZoom * inverseViewportWidth) * moho::cam_PanSpeed * panDelta.x;
@@ -2284,12 +1941,13 @@ void moho::CameraImpl::CameraPan(
 namespace
 {
   /**
-   * Engine addition (M5): `ren_FrustumCacheLodUnits` / `ren_FrustumCacheLodInterval`, user-side.
-   * Rebuilding a camera's in-view unit lists links a weak pointer per unit per list, which at tens
-   * of thousands of units in view (the minimap, a zoomed-out view) costs a large share of a frame.
-   * When the last rebuild held at least `ren_FrustumCacheLodUnits` entities (0 = never), the lists
-   * are rebuilt every `ren_FrustumCacheLodInterval` seconds instead of every 0.5 s. A near-zoom
-   * change still refreshes after 0.2 s; dead units are skipped by every reader in between.
+   * Added in our engine implementation (M5): `ren_FrustumCacheLodUnits` /
+   * `ren_FrustumCacheLodInterval`, user-side. Rebuilding a camera's in-view unit lists links a
+   * weak pointer per unit per list, which at tens of thousands of units in view (the minimap, a
+   * zoomed-out view) costs a large share of a frame. When the last rebuild held at least
+   * `ren_FrustumCacheLodUnits` entities (0 = never), the lists are rebuilt every
+   * `ren_FrustumCacheLodInterval` seconds instead of every 0.5 s. A near-zoom change still
+   * refreshes after 0.2 s; dead units are skipped by every reader in between.
    */
   int ren_FrustumCacheLodUnits = 20000;
   float ren_FrustumCacheLodInterval = 2.0f;
@@ -2307,7 +1965,6 @@ namespace
     &ren_FrustumCacheLodInterval
   );
 
-  /// The binary's 0.5 s, or the M5 interval for a camera whose last rebuild held that many entities.
   [[nodiscard]] float FrustumCacheRefreshInterval(
     const std::size_t cachedEntities
   )
@@ -2322,7 +1979,8 @@ namespace
 
 namespace
 {
-  // Engine addition (`ui_IconRecords`): see CAM_FrustumUnitsRebuildCount. Main thread only.
+  // Added in our engine implementation (`ui_IconRecords`): see
+  // CAM_FrustumUnitsRebuildCount. Main thread only.
   std::uint64_t gFrustumUnitsRebuilds = 0u;
 } // namespace
 
@@ -2332,27 +1990,8 @@ std::uint64_t moho::CAM_FrustumUnitsRebuildCount() noexcept
 }
 
 /**
- * Address: 0x007A75A0 (FUN_007A75A0, Moho::CameraImpl::CacheCameraFrustumUnits)
- * Mangled: ?CacheCameraFrustumUnits@CameraImpl@Moho@@QAEXM@Z
- *
- * IDA signature:
- *   void __thiscall CacheCameraFrustumUnits(CameraImpl *this, float deltaFrame)
- *
- * What it does:
- * Periodically rebuilds the three cached "units in camera frustum" weak-vector
- * lanes (all-entities, all-units, focus-army units). A frame-time accumulator
- * (`mFrustumCacheTimer`) gates the rebuild so it runs at most a few times a
- * second: the cache refreshes when more than 0.5s have elapsed, or when the
- * near-zoom changed and more than 0.2s have elapsed. On rebuild it clears all
- * three lanes, queries the world spatial DB for every unit/entity intersecting
- * the current camera view, and for each live (non-dead) entity:
- *   - adds it to the sound/all-entities lane,
- *   - if it resolves to a `UserUnit` (virtual `IsUserUnit`), adds it to the
- *     all-units lane,
- *   - if it belongs to the current focus army, adds it to the focus-army lane.
- *
- * Invoked from the recovered `CameraImpl::Frame` (FUN_007A9030) as the final
- * per-frame step.
+ * Periodically rebuilds the three cached "units in camera frustum" weak-vector lanes (all-entities, all-units,
+ * focus-army units).
  */
 void moho::CameraImpl::CacheCameraFrustumUnits(
   const float deltaFrame
@@ -2374,7 +2013,7 @@ void moho::CameraImpl::CacheCameraFrustumUnits(
 
   mFrustumCacheZoomMark = mNearZoom;
   mFrustumCacheTimer = 0.0f;
-  ++gFrustumUnitsRebuilds; // engine addition, see CAM_FrustumUnitsRebuildCount
+  ++gFrustumUnitsRebuilds; // Added in our engine implementation, see CAM_FrustumUnitsRebuildCount
 
   // Clear all three cached lanes (detaching any still-tracked weak refs and
   // releasing heap-grown storage) before the rebuild.
@@ -2385,7 +2024,7 @@ void moho::CameraImpl::CacheCameraFrustumUnits(
   UserArmy* const focusArmy = session->GetFocusArmy();
 
   // Collect every unit/entity intersecting the current camera view.
-  gpg::fastvector<UserEntity*> unitsInView;
+  scfa::fastvector<UserEntity*> unitsInView;
   auto* const spatialDb = session->GetEntitySpatialDbStorage();
   auto* const cameraView = const_cast<moho::GeomCamera3*>(&CameraGetView());
   spatialDb->CollectInView(cameraView, unitsInView, static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Entity));
@@ -2418,22 +2057,14 @@ void moho::CameraImpl::CacheCameraFrustumUnits(
 namespace
 {
   /**
-   * Turns a `COORDS_Orient` look quaternion into the view orientation, by
-   * post-multiplying a half turn about +Y: `look * (w=0, x=0, y=1, z=0)`.
-   *
-   * `UpdateCoords` (0x007AA330) open-codes this in both branches with the
-   * roll factor folded to zero, so the decompile reads as a pile of `* 0.0`
-   * terms. Reduced, it writes memory lanes `{-y, -z, w, x}` from an input
-   * `{w, x, y, z}` - which is exactly the product above. Ordering the lanes
-   * that way is only meaningful under the binary's scalar-first layout
-   * (lane 0 is the scalar; see `QuatToMatrix` at 0x00452FD0, whose diagonals
-   * pair only lanes 1..3).
+   * Turns a `COORDS_Orient` look quaternion into the view orientation, by post-multiplying a half turn about +Y:
+   * `look * (w=0, x=0, y=1, z=0)`. `UpdateCoords` open-codes this in both branches with the roll factor folded to zero.
    */
-  [[nodiscard]] Wm3::Quaternionf ViewOrientFromLook(
-    const Wm3::Quaternionf& look
+  [[nodiscard]] moho::math::Quaternionf ViewOrientFromLook(
+    const moho::math::Quaternionf& look
   ) noexcept
   {
-    Wm3::Quaternionf orient{};
+    moho::math::Quaternionf orient{};
     orient.w = -look.y;
     orient.x = -look.z;
     orient.y = look.w;
@@ -2444,28 +2075,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x007AA330 (FUN_007AA330, Moho::CameraImpl::UpdateCoords)
- * Mangled: ?UpdateCoords@CameraImpl@Moho@@QAEXMM@Z
- *
- * IDA signature:
- *   void __usercall UpdateCoords(CameraImpl *this@<eax>)
- *   (declared `void(float, float)` by the mangled name; both floats are unused
- *   by this code path and present only to keep the Frame-lane ABI identical to
- *   the sibling slew helpers.)
- *
- * What it does:
- * Rebuilds the embedded `GeomCamera3` view transform and projection from the
- * current camera state for one frame. Converts the target-zoom into a world
- * eye distance (`mZoom = targetZoom / tan(farFov/2) / 2`), derives near/far
- * clip planes from the eye distance, builds the camera orientation quaternion
- * (heading/pitch in perspective mode, a fixed top-down look in ortho mode),
- * places the eye at `mOffset` plus the rotated forward axis times the eye
- * distance (with per-frame shake applied in perspective mode), constructs the
- * projection matrix (D3D-style FOV perspective, or a hand-built orthographic
- * matrix), and finally re-initializes `mCam` via `GeomCamera3::Init`.
- *
- * Invoked from the recovered `CameraImpl::Frame` (FUN_007A9030) after the
- * per-frame basis/zoom slew.
+ * Rebuilds the embedded `GeomCamera3` view transform and projection from the current camera state for one frame.
+ * Converts the target-zoom into a world eye distance (`mZoom = targetZoom / tan(farFov/2) / 2`).
  */
 void moho::CameraImpl::UpdateCoords(
   const float /*interpolationAlpha*/,
@@ -2480,7 +2091,6 @@ void moho::CameraImpl::UpdateCoords(
   mZoom = eyeDistance;
 
   // Near clip = max(eyeDistance * 0.01, 0.01); far clip = eyeDistance + 17000.
-  // Both are negated to match the binary's right-handed depth convention.
   float nearScale = eyeDistance * 0.0099999998f;
   if (nearScale < 0.0099999998f) {
     nearScale = 0.0099999998f;
@@ -2497,10 +2107,10 @@ void moho::CameraImpl::UpdateCoords(
     // metric-scaled vertical extent.
     const float verticalExtent = targetZoom / mVerticalZoomMetricScale;
 
-    const Wm3::Quaternionf look = moho::COORDS_Orient(kPi, kHalfPi);
+    const moho::math::Quaternionf look = moho::COORDS_Orient(kPi, kHalfPi);
     viewTransform.orient_ = ViewOrientFromLook(look);
 
-    const Wm3::Vector3f eyeAxis = moho::QuatForwardAxis(viewTransform.orient_);
+    const moho::math::Vector3f eyeAxis = moho::QuatForwardAxis(viewTransform.orient_);
     viewTransform.pos_.x = mOffset.x + (eyeAxis.x * eyeDistance);
     viewTransform.pos_.y = mOffset.y + (eyeAxis.y * eyeDistance);
     viewTransform.pos_.z = mOffset.z + (eyeAxis.z * eyeDistance);
@@ -2522,19 +2132,19 @@ void moho::CameraImpl::UpdateCoords(
     projection.r[3].w = 1.0f;
   } else {
     // Perspective mode: build the orientation quaternion from heading/pitch.
-    const Wm3::Quaternionf orient = moho::COORDS_Orient(mHeading, mFarPitch);
+    const moho::math::Quaternionf orient = moho::COORDS_Orient(mHeading, mFarPitch);
     viewTransform.orient_ = ViewOrientFromLook(orient);
 
     // Eye position = offset + rotated forward axis (from the quaternion) scaled
     // by the eye distance, before shake.
-    const Wm3::Vector3f eyeAxis = moho::QuatForwardAxis(viewTransform.orient_);
+    const moho::math::Vector3f eyeAxis = moho::QuatForwardAxis(viewTransform.orient_);
     const float eyeX = mOffset.x + (eyeAxis.x * eyeDistance);
     const float eyeY = mOffset.y + (eyeAxis.y * eyeDistance);
     const float eyeZ = mOffset.z + (eyeAxis.z * eyeDistance);
 
     // Apply per-frame camera shake to the eye position.
-    Wm3::Vector3f shakeOffset{};
-    Wm3::Vector3f* const shake = func_CameraImplUpdateShake(&mOffset, &shakeOffset, &mCamShakeParams);
+    moho::math::Vector3f shakeOffset{};
+    moho::math::Vector3f* const shake = func_CameraImplUpdateShake(&mOffset, &shakeOffset, &mCamShakeParams);
     viewTransform.pos_.x = shake->x + eyeX;
     viewTransform.pos_.y = shake->y + eyeY;
     viewTransform.pos_.z = shake->z + eyeZ;
@@ -2548,10 +2158,6 @@ void moho::CameraImpl::UpdateCoords(
 }
 
 /**
- * Address: 0x007A6BF0 (FUN_007A6BF0, Moho::CameraImpl::TargetNothing)
- * Mangled: ?TargetNothing@CameraImpl@Moho@@UAEXXZ
- *
- * What it does:
  * Stops entity-tracking mode and returns camera targeting to location mode
  * with cleared target-time lanes.
  */
@@ -2567,15 +2173,11 @@ void moho::CameraImpl::TargetNothing()
 }
 
 /**
- * Address: 0x007A82F0 (FUN_007A82F0, Moho::CameraImpl::TargetLocation)
- * Mangled: ?TargetLocation@CameraImpl@Moho@@UAEXABV?$Vector3@M@Wm3@@M@Z
- *
- * What it does:
  * Targets one world-space location with optional timed transition and
  * immediate focus/FOV update when `seconds == 0`.
  */
 void moho::CameraImpl::TargetLocation(
-  const Wm3::Vec3f& position,
+  const moho::math::Vector3f& position,
   const float seconds
 )
 {
@@ -2600,15 +2202,11 @@ void moho::CameraImpl::TargetLocation(
 }
 
 /**
- * Address: 0x007A83E0 (FUN_007A83E0, Moho::CameraImpl::TargetBox)
- * Mangled: ?TargetBox@CameraImpl@Moho@@UAEXABV?$AxisAlignedBox3@M@Wm3@@M@Z
- *
- * What it does:
  * Targets one world-space AABB, derives focus/near-zoom lanes from box bounds,
  * and optionally applies immediate focus+FOV clamping.
  */
 void moho::CameraImpl::TargetBox(
-  const Wm3::AxisAlignedBox3f& targetBox,
+  const moho::math::AxisAlignedBox3f& targetBox,
   const float seconds
 )
 {
@@ -2644,33 +2242,26 @@ void moho::CameraImpl::TargetBox(
 }
 
 /**
- * Address: 0x007A8580 (FUN_007A8580, Moho::CameraImpl::TargetEntityBox)
- * Mangled: ?TargetEntityBox@CameraImpl@Moho@@UAEXPAVUserEntity@2@M@Z
- *
- * What it does:
- * Builds one world-space AABB from the entity's interpolated mesh-instance box
- * (or from the invalid Box3f sentinel when no mesh is attached), expands it on
- * the X/Z axes by `cam_EntityBoxExpand`, dispatches `TargetBox(expandedBox,
- * seconds)`, and additionally calls `TargetNothing` when `seconds == 0` so the
- * camera releases any active entity-tracking state after the framing snap.
+ * Builds one world-space AABB from the entity's interpolated mesh-instance box (or from the invalid Box3f sentinel when
+ * no mesh is attached), expands it on the X/Z axes by `cam_EntityBoxExpand`.
  */
 void moho::CameraImpl::TargetEntityBox(
   UserEntity* const entity,
   const float seconds
 )
 {
-  const Wm3::Box3f* sourceBox = nullptr;
+  const moho::math::Box3f* sourceBox = nullptr;
   if (
     MeshInstance* const meshInstance = (entity != nullptr) ? entity->mMeshInstance : nullptr; meshInstance != nullptr
   ) {
     meshInstance->UpdateInterpolatedFields();
     sourceBox = &meshInstance->box;
   } else {
-    sourceBox = &Invalid<Wm3::Box3f>();
+    sourceBox = &Invalid<moho::math::Box3f>();
   }
 
-  const Wm3::Box3f orientedBox(*sourceBox);
-  Wm3::AxisAlignedBox3f expandedBox{};
+  const moho::math::Box3f orientedBox(*sourceBox);
+  moho::math::AxisAlignedBox3f expandedBox{};
   expandedBox = moho::AxisAlignedBoundsFromBox(orientedBox);
 
   expandedBox.Max.x += cam_EntityBoxExpand;
@@ -2686,13 +2277,8 @@ void moho::CameraImpl::TargetEntityBox(
 }
 
 /**
- * Address: 0x007A8640 (FUN_007A8640, Moho::CameraImpl::TargetEntities)
- * Mangled: ?TargetEntities@CameraImpl@Moho@@UAEXABV?$WeakSet@VUserEntity@Moho@@@2@_NMM@Z
- *
- * What it does:
- * Replaces the camera target weak-list from one entity weak-set, seeds timed
- * move toward the first target entity, and optionally enters/clears
- * entity-tracking mode with broadcaster notifications.
+ * Replaces the camera target weak-list from one entity weak-set, seeds timed move toward the first target entity, and
+ * optionally enters/clears entity-tracking mode with broadcaster notifications.
  */
 void moho::CameraImpl::TargetEntities(
   const WeakSet<UserEntity>& entities,
@@ -2740,10 +2326,6 @@ void moho::CameraImpl::TargetEntities(
 }
 
 /**
- * Address: 0x007A8EE0 (FUN_007A8EE0, Moho::CameraImpl::TargetNextEntity)
- * Mangled: ?TargetNextEntity@CameraImpl@Moho@@UAEXXZ
- *
- * What it does:
  * Advances active entity-target cursor to the next live weak target entry,
  * removing stale weak-link nodes and broadcasting tracking stop/start updates.
  */
@@ -2784,13 +2366,8 @@ void moho::CameraImpl::TargetNextEntity()
 }
 
 /**
- * Address: 0x007A8A20 (FUN_007A8A20, Moho::CameraImpl::TargetNoseCam)
- * Mangled: ?TargetNoseCam@CameraImpl@Moho@@QAEXABV?$WeakSet@VUserEntity@Moho@@@2@MMMM@Z
- *
- * What it does:
- * Replaces target weak-list, seeds timed transition by `seconds` and
- * `transition`, then aligns camera heading/pitch/zoom to the first entity's
- * current transform plus pitch-adjust lane.
+ * Replaces target weak-list, seeds timed transition by `seconds` and `transition`, then aligns camera
+ * heading/pitch/zoom to the first entity's current transform plus pitch-adjust lane.
  */
 void moho::CameraImpl::TargetNoseCam(
   const WeakSet<UserEntity>& entities,
@@ -2841,15 +2418,11 @@ void moho::CameraImpl::TargetNoseCam(
 }
 
 /**
- * Address: 0x007A8D40 (FUN_007A8D40, Moho::CameraImpl::TargetManual)
- * Mangled: ?TargetManual@CameraImpl@Moho@@UAEXABV?$Vector3@M@Wm3@@MMMM@Z
- *
- * What it does:
  * Targets one world-space location plus heading/pitch/zoom lanes and either
  * applies the result immediately or seeds Hermite transition state.
  */
 void moho::CameraImpl::TargetManual(
-  const Wm3::Vec3f& position,
+  const moho::math::Vector3f& position,
   const float heading,
   const float pitch,
   const float zoom,
@@ -2883,13 +2456,8 @@ void moho::CameraImpl::TargetManual(
 }
 
 /**
- * Address: 0x007A8E90 (FUN_007A8E90, Moho::CameraImpl::SetZoom)
- * Mangled: ?SetZoom@CameraImpl@Moho@@QAEXMM@Z
- *
- * What it does:
- * Re-applies manual targeting at the current target position while keeping
- * the active heading and far-pitch lanes and substituting a new zoom/seconds
- * pair.
+ * Re-applies manual targeting at the current target position while keeping the active heading and far-pitch lanes and
+ * substituting a new zoom/seconds pair.
  */
 void moho::CameraImpl::SetZoom(
   const float zoom,
@@ -2900,9 +2468,6 @@ void moho::CameraImpl::SetZoom(
 }
 
 /**
- * Address: 0x007AB080 (FUN_007AB080, cfunc_GetCamera)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetCameraL`.
  */
 int moho::cfunc_GetCamera(
@@ -2913,9 +2478,6 @@ int moho::cfunc_GetCamera(
 }
 
 /**
- * Address: 0x007AB0A0 (FUN_007AB0A0, func_GetCamera_LuaFuncDef)
- *
- * What it does:
  * Publishes global Lua binder metadata for `GetCamera(name)`.
  */
 moho::CScrLuaInitForm* moho::func_GetCamera_LuaFuncDef()
@@ -2927,9 +2489,6 @@ moho::CScrLuaInitForm* moho::func_GetCamera_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AB100 (FUN_007AB100, cfunc_GetCameraL)
- *
- * What it does:
  * Resolves one camera name from Lua and pushes the camera script object or
  * nil when no camera matches.
  */
@@ -2958,9 +2517,6 @@ int moho::cfunc_GetCameraL(
 }
 
 /**
- * Address: 0x007AB4E0 (FUN_007AB4E0, cfunc_CameraImplSnapTo)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CameraImplSnapToL`.
  */
 int moho::cfunc_CameraImplSnapTo(
@@ -2971,9 +2527,6 @@ int moho::cfunc_CameraImplSnapTo(
 }
 
 /**
- * Address: 0x007AB500 (FUN_007AB500, func_CameraImplSnapTo_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:SnapTo`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplSnapTo_LuaFuncDef()
@@ -2990,9 +2543,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplSnapTo_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AB560 (FUN_007AB560, cfunc_CameraImplSnapToL)
- *
- * What it does:
  * Validates `Camera:SnapTo(position, orientationHPR, zoom)`, resolves Lua
  * camera/vector payloads, and applies an immediate manual camera target.
  */
@@ -3007,10 +2557,10 @@ int moho::cfunc_CameraImplSnapToL(
   CameraImpl* const camera = SCR_FromLua_CameraImpl(cameraObject, state);
 
   const LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vec3f targetPosition = SCR_FromLuaCopy<Wm3::Vec3f>(positionObject);
+  const moho::math::Vector3f targetPosition = SCR_FromLuaCopy<moho::math::Vector3f>(positionObject);
 
   const LuaPlus::LuaObject orientationObject(LuaPlus::LuaStackObject(state, 3));
-  const Wm3::Vec3f orientationHpr = SCR_FromLuaCopy<Wm3::Vec3f>(orientationObject);
+  const moho::math::Vector3f orientationHpr = SCR_FromLuaCopy<moho::math::Vector3f>(orientationObject);
 
   const LuaPlus::LuaStackObject zoomArg(state, 4);
   if (lua_type(rawState, 4) != LUA_TNUMBER) {
@@ -3023,9 +2573,6 @@ int moho::cfunc_CameraImplSnapToL(
 }
 
 /**
- * Address: 0x007AB6E0 (FUN_007AB6E0, cfunc_CameraImplMoveTo)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CameraImplMoveToL`.
  */
 int moho::cfunc_CameraImplMoveTo(
@@ -3036,9 +2583,6 @@ int moho::cfunc_CameraImplMoveTo(
 }
 
 /**
- * Address: 0x007AB1B0 (FUN_007AB1B0, cfunc_CameraImplMoveToRegion)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplMoveToRegionL`.
  */
@@ -3050,9 +2594,6 @@ int moho::cfunc_CameraImplMoveToRegion(
 }
 
 /**
- * Address: 0x007AB1D0 (FUN_007AB1D0, func_CameraImplMoveToRegion_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:MoveToRegion`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplMoveToRegion_LuaFuncDef()
@@ -3069,12 +2610,8 @@ moho::CScrLuaInitForm* moho::func_CameraImplMoveToRegion_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AB230 (FUN_007AB230, cfunc_CameraImplMoveToRegionL)
- *
- * What it does:
- * Validates `Camera:MoveTo(region[,seconds])`, quantizes region corners to
- * terrain grid cell centers, samples corner elevations, and targets one world
- * box transition.
+ * Validates `Camera:MoveTo(region[,seconds])`, quantizes region corners to terrain grid cell centers, samples corner
+ * elevations, and targets one world box transition.
  */
 int moho::cfunc_CameraImplMoveToRegionL(
   LuaPlus::LuaState* const state
@@ -3092,7 +2629,7 @@ int moho::cfunc_CameraImplMoveToRegionL(
   CameraImpl* const camera = SCR_FromLua_CameraImpl(cameraObject, state);
 
   const LuaPlus::LuaObject regionObject(LuaPlus::LuaStackObject(state, 2));
-  const gpg::Rect2f regionRect = SCR_FromLuaCopy<gpg::Rect2f>(regionObject);
+  const scfa::Rect2f regionRect = SCR_FromLuaCopy<scfa::Rect2f>(regionObject);
 
   float transitionSeconds = 0.0f;
   if (argumentCount > 2) {
@@ -3117,7 +2654,7 @@ int moho::cfunc_CameraImplMoveToRegionL(
   const float startElevation = heightField->GetElevation(startX, startZ);
   const float endElevation = heightField->GetElevation(endX, endZ);
 
-  Wm3::AxisAlignedBox3f targetBox{};
+  moho::math::AxisAlignedBox3f targetBox{};
   targetBox.Min.x = startX;
   targetBox.Min.y = startElevation;
   targetBox.Min.z = startZ;
@@ -3129,12 +2666,8 @@ int moho::cfunc_CameraImplMoveToRegionL(
 }
 
 /**
- * Address: 0x007AB760 (FUN_007AB760, cfunc_CameraImplMoveToL)
- *
- * What it does:
- * Validates `Camera:MoveTo(position, orientationHPR, zoom, seconds)`,
- * resolves typed camera/vector payloads from Lua, and dispatches manual camera
- * targeting with heading/pitch plus zoom/time lanes.
+ * Validates `Camera:MoveTo(position, orientationHPR, zoom, seconds)`, resolves typed camera/vector payloads from Lua,
+ * and dispatches manual camera targeting with heading/pitch plus zoom/time lanes.
  */
 int moho::cfunc_CameraImplMoveToL(
   LuaPlus::LuaState* const state
@@ -3146,10 +2679,10 @@ int moho::cfunc_CameraImplMoveToL(
   CameraImpl* const camera = SCR_FromLua_CameraImpl(cameraObject, state);
 
   const LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vec3f targetPosition = SCR_FromLuaCopy<Wm3::Vec3f>(positionObject);
+  const moho::math::Vector3f targetPosition = SCR_FromLuaCopy<moho::math::Vector3f>(positionObject);
 
   const LuaPlus::LuaObject orientationObject(LuaPlus::LuaStackObject(state, 3));
-  const Wm3::Vec3f orientationHpr = SCR_FromLuaCopy<Wm3::Vec3f>(orientationObject);
+  const moho::math::Vector3f orientationHpr = SCR_FromLuaCopy<moho::math::Vector3f>(orientationObject);
 
   const LuaPlus::LuaStackObject zoomObject(state, 4);
   if (lua_type(state->m_state, 4) != LUA_TNUMBER) {
@@ -3168,9 +2701,6 @@ int moho::cfunc_CameraImplMoveToL(
 }
 
 /**
- * Address: 0x007AC760 (FUN_007AC760, cfunc_CameraImplSetZoom)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CameraImplSetZoomL`.
  */
 int moho::cfunc_CameraImplSetZoom(
@@ -3181,9 +2711,6 @@ int moho::cfunc_CameraImplSetZoom(
 }
 
 /**
- * Address: 0x007AC780 (FUN_007AC780, func_CameraImplSetZoom_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:SetZoom`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplSetZoom_LuaFuncDef()
@@ -3200,12 +2727,8 @@ moho::CScrLuaInitForm* moho::func_CameraImplSetZoom_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AC7E0 (FUN_007AC7E0, cfunc_CameraImplSetZoomL)
- *
- * What it does:
- * Validates `Camera:SetZoom(zoom,seconds)`, keeps current target position and
- * heading/pitch lanes, and dispatches manual camera targeting with new zoom
- * and transition seconds.
+ * Validates `Camera:SetZoom(zoom,seconds)`, keeps current target position and heading/pitch lanes, and dispatches
+ * manual camera targeting with new zoom and transition seconds.
  */
 int moho::cfunc_CameraImplSetZoomL(
   LuaPlus::LuaState* const state
@@ -3234,9 +2757,6 @@ int moho::cfunc_CameraImplSetZoomL(
 }
 
 /**
- * Address: 0x007AC930 (FUN_007AC930, cfunc_CameraImplSetTargetZoom)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplSetTargetZoomL`.
  */
@@ -3248,9 +2768,6 @@ int moho::cfunc_CameraImplSetTargetZoom(
 }
 
 /**
- * Address: 0x007AC950 (FUN_007AC950, func_CameraImplSetTargetZoom_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:SetTargetZoom`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplSetTargetZoom_LuaFuncDef()
@@ -3267,9 +2784,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplSetTargetZoom_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AC9B0 (FUN_007AC9B0, cfunc_CameraImplSetTargetZoomL)
- *
- * What it does:
  * Validates `Camera:SetTargetZoom(zoom)` and updates one runtime near-zoom
  * lane directly from Lua.
  */
@@ -3293,9 +2807,6 @@ int moho::cfunc_CameraImplSetTargetZoomL(
 }
 
 /**
- * Address: 0x007AB700 (FUN_007AB700, func_CameraImplMoveTo_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:MoveTo`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplMoveTo_LuaFuncDef()
@@ -3312,9 +2823,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplMoveTo_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AD650 (FUN_007AD650, cfunc_CameraImplGetMinZoom)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplGetMinZoomL`.
  */
@@ -3326,9 +2834,6 @@ int moho::cfunc_CameraImplGetMinZoom(
 }
 
 /**
- * Address: 0x007AD670 (FUN_007AD670, func_CameraImplGetMinZoom_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:GetMinZoom`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplGetMinZoom_LuaFuncDef()
@@ -3345,9 +2850,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplGetMinZoom_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AD6D0 (FUN_007AD6D0, cfunc_CameraImplGetMinZoomL)
- *
- * What it does:
  * Validates `Camera:GetMinZoom()`, pushes the global near-zoom value, and
  * returns one Lua result.
  */
@@ -3364,9 +2866,6 @@ int moho::cfunc_CameraImplGetMinZoomL(
 }
 
 /**
- * Address: 0x007AD720 (FUN_007AD720, cfunc_CameraImplSetMaxZoomMult)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplSetMaxZoomMultL`.
  */
@@ -3378,9 +2877,6 @@ int moho::cfunc_CameraImplSetMaxZoomMult(
 }
 
 /**
- * Address: 0x007AD740 (FUN_007AD740, func_CameraImplSetMaxZoomMult_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:SetMaxZoomMult`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplSetMaxZoomMult_LuaFuncDef()
@@ -3397,9 +2893,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplSetMaxZoomMult_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AD7A0 (FUN_007AD7A0, cfunc_CameraImplSetMaxZoomMultL)
- *
- * What it does:
  * Validates `Camera:SetMaxZoomMult(mult)` and applies one max-zoom multiplier
  * through the camera virtual lane.
  */
@@ -3423,9 +2916,6 @@ int moho::cfunc_CameraImplSetMaxZoomMultL(
 }
 
 /**
- * Address: 0x007ACAA0 (FUN_007ACAA0, cfunc_CameraImplSetAccMode)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplSetAccModeL`.
  */
@@ -3437,12 +2927,8 @@ int moho::cfunc_CameraImplSetAccMode(
 }
 
 /**
- * Address: 0x007ACB20 (FUN_007ACB20, cfunc_CameraImplSetAccModeL)
- *
- * What it does:
- * Validates `Camera:SetAccMode(accTypeName)`, resolves typed camera payload
- * and one string acceleration token from Lua, then dispatches
- * `CameraImpl::CameraSetAccType`.
+ * Validates `Camera:SetAccMode(accTypeName)`, resolves typed camera payload and one string acceleration token from Lua,
+ * then dispatches `CameraImpl::CameraSetAccType`.
  */
 int moho::cfunc_CameraImplSetAccModeL(
   LuaPlus::LuaState* const state
@@ -3466,9 +2952,6 @@ int moho::cfunc_CameraImplSetAccModeL(
 }
 
 /**
- * Address: 0x007ACAC0 (FUN_007ACAC0, func_CameraImplSetAccMode_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:SetAccMode`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplSetAccMode_LuaFuncDef()
@@ -3485,9 +2968,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplSetAccMode_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AD890 (FUN_007AD890, cfunc_CameraImplSpin)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CameraImplSpinL`.
  */
 int moho::cfunc_CameraImplSpin(
@@ -3498,9 +2978,6 @@ int moho::cfunc_CameraImplSpin(
 }
 
 /**
- * Address: 0x007AD910 (FUN_007AD910, cfunc_CameraImplSpinL)
- *
- * What it does:
  * Reads heading plus optional zoom spin rates from Lua and updates camera spin
  * control lanes.
  */
@@ -3540,9 +3017,6 @@ int moho::cfunc_CameraImplSpinL(
 }
 
 /**
- * Address: 0x007AD8B0 (FUN_007AD8B0, func_CameraImplSpin_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:Spin`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplSpin_LuaFuncDef()
@@ -3559,9 +3033,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplSpin_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AB930 (FUN_007AB930, cfunc_CameraImplReset)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CameraImplResetL`.
  */
 int moho::cfunc_CameraImplReset(
@@ -3572,9 +3043,6 @@ int moho::cfunc_CameraImplReset(
 }
 
 /**
- * Address: 0x007AB9B0 (FUN_007AB9B0, cfunc_CameraImplResetL)
- *
- * What it does:
  * Validates `Camera:Reset()`, resolves one camera payload, and invokes
  * `CameraImpl::CameraReset`.
  */
@@ -3591,9 +3059,6 @@ int moho::cfunc_CameraImplResetL(
 }
 
 /**
- * Address: 0x007AB950 (FUN_007AB950, func_CameraImplReset_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:Reset`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplReset_LuaFuncDef()
@@ -3610,9 +3075,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplReset_LuaFuncDef()
 }
 
 /**
- * Address: 0x007ABA80 (FUN_007ABA80, func_CameraImplTrackEntities_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:TrackEntities`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplTrackEntities_LuaFuncDef()
@@ -3629,9 +3091,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplTrackEntities_LuaFuncDef()
 }
 
 /**
- * Address: 0x007ABA60 (FUN_007ABA60, cfunc_CameraImplTrackEntities)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplTrackEntitiesL`.
  */
@@ -3643,12 +3102,8 @@ int moho::cfunc_CameraImplTrackEntities(
 }
 
 /**
- * Address: 0x007ABAE0 (FUN_007ABAE0, cfunc_CameraImplTrackEntitiesL)
- *
- * What it does:
- * Validates `Camera:TrackEntities(ents,zoom,seconds)`, resolves one camera plus
- * weak-set of session entities from Lua string IDs, and dispatches
- * tracked-entity targeting.
+ * Validates `Camera:TrackEntities(ents,zoom,seconds)`, resolves one camera plus weak-set of session entities from Lua
+ * string IDs, and dispatches tracked-entity targeting.
  */
 int moho::cfunc_CameraImplTrackEntitiesL(
   LuaPlus::LuaState* const state
@@ -3680,9 +3135,6 @@ int moho::cfunc_CameraImplTrackEntitiesL(
 }
 
 /**
- * Address: 0x007ABE40 (FUN_007ABE40, cfunc_CameraImplTargetEntities)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplTargetEntitiesL`.
  */
@@ -3694,12 +3146,8 @@ int moho::cfunc_CameraImplTargetEntities(
 }
 
 /**
- * Address: 0x007ABEC0 (FUN_007ABEC0, cfunc_CameraImplTargetEntitiesL)
- *
- * What it does:
- * Validates `Camera:TargetEntities(ents,zoom,seconds)`, resolves one camera
- * plus weak-set of session entities from Lua string IDs, and dispatches
- * non-tracking multi-entity targeting.
+ * Validates `Camera:TargetEntities(ents,zoom,seconds)`, resolves one camera plus weak-set of session entities from Lua
+ * string IDs, and dispatches non-tracking multi-entity targeting.
  */
 int moho::cfunc_CameraImplTargetEntitiesL(
   LuaPlus::LuaState* const state
@@ -3731,9 +3179,6 @@ int moho::cfunc_CameraImplTargetEntitiesL(
 }
 
 /**
- * Address: 0x007AC1C0 (FUN_007AC1C0, cfunc_CameraImplNoseCam)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CameraImplNoseCamL`.
  */
 int moho::cfunc_CameraImplNoseCam(
@@ -3744,12 +3189,8 @@ int moho::cfunc_CameraImplNoseCam(
 }
 
 /**
- * Address: 0x007AC240 (FUN_007AC240, cfunc_CameraImplNoseCamL)
- *
- * What it does:
- * Validates `Camera:NoseCam(ent,pitchAdjust,zoom,seconds,transition)`,
- * resolves one target entity by string ID, and dispatches nose-camera target
- * alignment.
+ * Validates `Camera:NoseCam(ent,pitchAdjust,zoom,seconds,transition)`, resolves one target entity by string ID, and
+ * dispatches nose-camera target alignment.
  */
 int moho::cfunc_CameraImplNoseCamL(
   LuaPlus::LuaState* const state
@@ -3802,9 +3243,6 @@ int moho::cfunc_CameraImplNoseCamL(
 }
 
 /**
- * Address: 0x007ABE60 (FUN_007ABE60, func_CameraImplTargetEntities_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:TargetEntities`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplTargetEntities_LuaFuncDef()
@@ -3821,9 +3259,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplTargetEntities_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AC1E0 (FUN_007AC1E0, func_CameraImplNoseCam_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:NoseCam`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplNoseCam_LuaFuncDef()
@@ -3840,9 +3275,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplNoseCam_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AC500 (FUN_007AC500, cfunc_CameraImplHoldRotation)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplHoldRotationL`.
  */
@@ -3854,9 +3286,6 @@ int moho::cfunc_CameraImplHoldRotation(
 }
 
 /**
- * Address: 0x007AC580 (FUN_007AC580, cfunc_CameraImplHoldRotationL)
- *
- * What it does:
  * Validates `Camera:HoldRotation()`, resolves one camera payload, and applies
  * hold-rotation runtime flags.
  */
@@ -3873,9 +3302,6 @@ int moho::cfunc_CameraImplHoldRotationL(
 }
 
 /**
- * Address: 0x007AC520 (FUN_007AC520, func_CameraImplHoldRotation_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:HoldRotation`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplHoldRotation_LuaFuncDef()
@@ -3892,9 +3318,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplHoldRotation_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AC630 (FUN_007AC630, cfunc_CameraImplRevertRotation)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplRevertRotationL`.
  */
@@ -3906,9 +3329,6 @@ int moho::cfunc_CameraImplRevertRotation(
 }
 
 /**
- * Address: 0x007AC6B0 (FUN_007AC6B0, cfunc_CameraImplRevertRotationL)
- *
- * What it does:
  * Validates `Camera:RevertRotation()`, resolves one camera payload, and
  * invokes `CameraImpl::CameraRevertRotation`.
  */
@@ -3925,9 +3345,6 @@ int moho::cfunc_CameraImplRevertRotationL(
 }
 
 /**
- * Address: 0x007AC650 (FUN_007AC650, func_CameraImplRevertRotation_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:RevertRotation`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplRevertRotation_LuaFuncDef()
@@ -3944,9 +3361,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplRevertRotation_LuaFuncDef()
 }
 
 /**
- * Address: 0x007ACC40 (FUN_007ACC40, cfunc_CameraImplGetZoom)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CameraImplGetZoomL`.
  */
 int moho::cfunc_CameraImplGetZoom(
@@ -3957,9 +3371,6 @@ int moho::cfunc_CameraImplGetZoom(
 }
 
 /**
- * Address: 0x007ACCC0 (FUN_007ACCC0, cfunc_CameraImplGetZoomL)
- *
- * What it does:
  * Validates `Camera:GetZoom()`, resolves one camera payload, and pushes the
  * current target-zoom scalar.
  */
@@ -3978,9 +3389,6 @@ int moho::cfunc_CameraImplGetZoomL(
 }
 
 /**
- * Address: 0x007ACC60 (FUN_007ACC60, func_CameraImplGetZoom_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:GetZoom`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplGetZoom_LuaFuncDef()
@@ -3997,9 +3405,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplGetZoom_LuaFuncDef()
 }
 
 /**
- * Address: 0x007ACD80 (FUN_007ACD80, cfunc_CameraImplGetFocusPosition)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplGetFocusPositionL`.
  */
@@ -4011,9 +3416,6 @@ int moho::cfunc_CameraImplGetFocusPosition(
 }
 
 /**
- * Address: 0x007ACE00 (FUN_007ACE00, cfunc_CameraImplGetFocusPositionL)
- *
- * What it does:
  * Resolves one camera object and pushes its focus-position vector payload.
  */
 int moho::cfunc_CameraImplGetFocusPositionL(
@@ -4024,15 +3426,12 @@ int moho::cfunc_CameraImplGetFocusPositionL(
 
   const LuaPlus::LuaObject cameraObject(LuaPlus::LuaStackObject(state, 1));
   CameraImpl* const camera = SCR_FromLua_CameraImpl(cameraObject, state);
-  LuaPlus::LuaObject focusPositionObject = SCR_ToLua<Wm3::Vector3<float>>(state, camera->CameraGetOffset());
+  LuaPlus::LuaObject focusPositionObject = SCR_ToLua<moho::math::Vector3<float>>(state, camera->CameraGetOffset());
   focusPositionObject.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x007ACDA0 (FUN_007ACDA0, func_CameraImplGetFocusPosition_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:GetFocusPosition`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplGetFocusPosition_LuaFuncDef()
@@ -4049,9 +3448,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplGetFocusPosition_LuaFuncDef()
 }
 
 /**
- * Address: 0x007ACEE0 (FUN_007ACEE0, cfunc_CameraImplSaveSettings)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplSaveSettingsL`.
  */
@@ -4063,9 +3459,6 @@ int moho::cfunc_CameraImplSaveSettings(
 }
 
 /**
- * Address: 0x007ACF60 (FUN_007ACF60, cfunc_CameraImplSaveSettingsL)
- *
- * What it does:
  * Captures one camera snapshot table (`Focus`, `Zoom`, `Pitch`, `Heading`)
  * from the current camera runtime and returns it to Lua.
  */
@@ -4081,7 +3474,7 @@ int moho::cfunc_CameraImplSaveSettingsL(
   LuaPlus::LuaObject settingsObject;
   settingsObject.AssignNewTable(state, 0, 0);
 
-  LuaPlus::LuaObject focusObject = SCR_ToLua<Wm3::Vector3<float>>(state, camera->CameraGetOffset());
+  LuaPlus::LuaObject focusObject = SCR_ToLua<moho::math::Vector3<float>>(state, camera->CameraGetOffset());
   settingsObject.SetObject("Focus", focusObject);
   settingsObject.SetNumber("Zoom", camera->CameraGetTargetZoom());
   settingsObject.SetNumber("Pitch", camera->mFarPitch);
@@ -4091,9 +3484,6 @@ int moho::cfunc_CameraImplSaveSettingsL(
 }
 
 /**
- * Address: 0x007ACF00 (FUN_007ACF00, func_CameraImplSaveSettings_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:SaveSettings`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplSaveSettings_LuaFuncDef()
@@ -4110,9 +3500,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplSaveSettings_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AD0D0 (FUN_007AD0D0, cfunc_CameraImplRestoreSettings)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplRestoreSettingsL`.
  */
@@ -4124,12 +3511,8 @@ int moho::cfunc_CameraImplRestoreSettings(
 }
 
 /**
- * Address: 0x007AD150 (FUN_007AD150, cfunc_CameraImplRestoreSettingsL)
- *
- * What it does:
- * Reads one saved camera snapshot table (`Focus`, `Zoom`, `Pitch`,
- * `Heading`), restores manual target state immediately, then clears timed
- * targeting and reapplies rotation-revert semantics.
+ * Reads one saved camera snapshot table (`Focus`, `Zoom`, `Pitch`, `Heading`), restores manual target state
+ * immediately, then clears timed targeting and reapplies rotation-revert semantics.
  */
 int moho::cfunc_CameraImplRestoreSettingsL(
   LuaPlus::LuaState* const state
@@ -4172,7 +3555,7 @@ int moho::cfunc_CameraImplRestoreSettingsL(
   }
   const float heading = static_cast<float>(lua_tonumber(rawState, headingIndex));
 
-  const Wm3::Vec3f focus = SCR_FromLuaCopy<Wm3::Vec3f>(focusObject);
+  const moho::math::Vector3f focus = SCR_FromLuaCopy<moho::math::Vector3f>(focusObject);
   camera->TargetManual(focus, heading, pitch, zoom, 0.0f);
   camera->TargetNothing();
   camera->CameraRevertRotation();
@@ -4180,9 +3563,6 @@ int moho::cfunc_CameraImplRestoreSettingsL(
 }
 
 /**
- * Address: 0x007AD0F0 (FUN_007AD0F0, func_CameraImplRestoreSettings_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:RestoreSettings`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplRestoreSettings_LuaFuncDef()
@@ -4199,9 +3579,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplRestoreSettings_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AD3D0 (FUN_007AD3D0, cfunc_CameraImplGetTargetZoom)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplGetTargetZoomL`.
  */
@@ -4213,9 +3590,6 @@ int moho::cfunc_CameraImplGetTargetZoom(
 }
 
 /**
- * Address: 0x007AD3F0 (FUN_007AD3F0, func_CameraImplGetTargetZoom_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:GetTargetZoom`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplGetTargetZoom_LuaFuncDef()
@@ -4232,9 +3606,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplGetTargetZoom_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AD450 (FUN_007AD450, cfunc_CameraImplGetTargetZoomL)
- *
- * What it does:
  * Validates `Camera:GetTargetZoom()`, resolves typed camera payload, pushes
  * current near-zoom lane, and returns one Lua result.
  */
@@ -4254,9 +3625,6 @@ int moho::cfunc_CameraImplGetTargetZoomL(
 }
 
 /**
- * Address: 0x007AD510 (FUN_007AD510, cfunc_CameraImplGetMaxZoom)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplGetMaxZoomL`.
  */
@@ -4268,9 +3636,6 @@ int moho::cfunc_CameraImplGetMaxZoom(
 }
 
 /**
- * Address: 0x007AD530 (FUN_007AD530, func_CameraImplGetMaxZoom_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:GetMaxZoom`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplGetMaxZoom_LuaFuncDef()
@@ -4287,9 +3652,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplGetMaxZoom_LuaFuncDef()
 }
 
 /**
- * Address: 0x007AD590 (FUN_007AD590, cfunc_CameraImplGetMaxZoomL)
- *
- * What it does:
  * Validates `Camera:GetMaxZoom()`, resolves typed camera payload, queries
  * runtime max zoom through virtual lane, and returns one Lua result.
  */
@@ -4309,9 +3671,6 @@ int moho::cfunc_CameraImplGetMaxZoomL(
 }
 
 /**
- * Address: 0x007ADA90 (FUN_007ADA90, cfunc_CameraImplUseGameClock)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplUseGameClockL`.
  */
@@ -4323,9 +3682,6 @@ int moho::cfunc_CameraImplUseGameClock(
 }
 
 /**
- * Address: 0x007ADB10 (FUN_007ADB10, cfunc_CameraImplUseGameClockL)
- *
- * What it does:
  * Validates `Camera:UseGameClock()`, resolves one camera payload, and switches
  * camera timing to game-clock mode.
  */
@@ -4342,9 +3698,6 @@ int moho::cfunc_CameraImplUseGameClockL(
 }
 
 /**
- * Address: 0x007ADAB0 (FUN_007ADAB0, func_CameraImplUseGameClock_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:UseGameClock`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplUseGameClock_LuaFuncDef()
@@ -4361,9 +3714,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplUseGameClock_LuaFuncDef()
 }
 
 /**
- * Address: 0x007ADBC0 (FUN_007ADBC0, cfunc_CameraImplUseSystemClock)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplUseSystemClockL`.
  */
@@ -4375,9 +3725,6 @@ int moho::cfunc_CameraImplUseSystemClock(
 }
 
 /**
- * Address: 0x007ADC40 (FUN_007ADC40, cfunc_CameraImplUseSystemClockL)
- *
- * What it does:
  * Validates `Camera:UseSystemClock()`, resolves one camera payload, and
  * switches camera timing to system-clock mode.
  */
@@ -4394,9 +3741,6 @@ int moho::cfunc_CameraImplUseSystemClockL(
 }
 
 /**
- * Address: 0x007ADBE0 (FUN_007ADBE0, func_CameraImplUseSystemClock_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:UseSystemClock`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplUseSystemClock_LuaFuncDef()
@@ -4413,9 +3757,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplUseSystemClock_LuaFuncDef()
 }
 
 /**
- * Address: 0x007ADCF0 (FUN_007ADCF0, cfunc_CameraImplEnableEaseInOut)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplEnableEaseInOutL`.
  */
@@ -4427,9 +3768,6 @@ int moho::cfunc_CameraImplEnableEaseInOut(
 }
 
 /**
- * Address: 0x007ADD70 (FUN_007ADD70, cfunc_CameraImplEnableEaseInOutL)
- *
- * What it does:
  * Validates `Camera:EnableEaseInOut()`, resolves one camera payload, and
  * enables ease-in/out targeting behavior.
  */
@@ -4446,9 +3784,6 @@ int moho::cfunc_CameraImplEnableEaseInOutL(
 }
 
 /**
- * Address: 0x007ADD10 (FUN_007ADD10, func_CameraImplEnableEaseInOut_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:EnableEaseInOut`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplEnableEaseInOut_LuaFuncDef()
@@ -4465,9 +3800,6 @@ moho::CScrLuaInitForm* moho::func_CameraImplEnableEaseInOut_LuaFuncDef()
 }
 
 /**
- * Address: 0x007ADE20 (FUN_007ADE20, cfunc_CameraImplDisableEaseInOut)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CameraImplDisableEaseInOutL`.
  */
@@ -4479,9 +3811,6 @@ int moho::cfunc_CameraImplDisableEaseInOut(
 }
 
 /**
- * Address: 0x007ADEA0 (FUN_007ADEA0, cfunc_CameraImplDisableEaseInOutL)
- *
- * What it does:
  * Validates `Camera:DisableEaseInOut()`, resolves one camera payload, and
  * disables ease-in/out targeting behavior.
  */
@@ -4498,9 +3827,6 @@ int moho::cfunc_CameraImplDisableEaseInOutL(
 }
 
 /**
- * Address: 0x007ADE40 (FUN_007ADE40, func_CameraImplDisableEaseInOut_LuaFuncDef)
- *
- * What it does:
  * Publishes Lua binder metadata for `CameraImpl:DisableEaseInOut`.
  */
 moho::CScrLuaInitForm* moho::func_CameraImplDisableEaseInOut_LuaFuncDef()
@@ -4521,14 +3847,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

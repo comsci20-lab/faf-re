@@ -15,7 +15,7 @@
 // is close to mid grey; alpha from the texture; blended src-alpha/inv-src-alpha
 // into RGB only, no depth.
 //
-// Bindings follow gpg/gal/GpuDriven.h (b0, t0..t3 buffers, t4 texture, s0),
+// Bindings follow scfa/gal/GpuDriven.h (b0, t0..t3 buffers, t4 texture, s0),
 // so DXC builds the same source for D3D12 (DXIL) and Vulkan (SPIR-V).
 
 namespace moho

@@ -25,7 +25,7 @@
 #include "editor/ui/EdIconFont.h"
 #include "editor/ui/EdThemeColors.h"
 #include "editor/ui/EdUiScale.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -244,7 +244,7 @@ namespace scfa::editor
     if (mBrowser.Open()) {
       mBrowser.Open() = false;
       ShowHome(mBrowser.TakeSelectVault() ? 2 : 1);
-      gpg::Logf("editor: start screen: asked for page %d", mHomePage);
+      scfa::Logf("editor: start screen: asked for page %d", mHomePage);
     }
     if (!mShowHome) {
       return;
@@ -272,7 +272,7 @@ namespace scfa::editor
     if (shown) {
       // In front of the panels when it opens; not every frame, which would cover the dialogs opened over it
       // (Recover, Save changes?, Settings, New map). Docked panels can't come over it later (their host stays back).
-      // Not over a dialog already open (the recovery offer opens on the first frame, before this).
+      // Not over a dialog already open (before this).
       if (std::exchange(mHomeFront, false) && ImGui::GetTopMostPopupModal() == nullptr) {
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
       }
@@ -348,7 +348,7 @@ namespace scfa::editor
         ImGui::PushID(i);
         if (NavItem("##page", kPageIcons[i], kPages[i], mHomePage == i)) {
           mHomePage = i;
-          gpg::Logf("editor: start screen: page %s", kPages[i]);
+          scfa::Logf("editor: start screen: page %s", kPages[i]);
         }
         ImGui::PopID();
       }
@@ -528,7 +528,7 @@ namespace scfa::editor
         ICON_SEARCH
       );
       if (enter && mHomeSearch[0] != 0) {
-        gpg::Logf("editor: start screen: the vault page for \"%s\"", mHomeSearch);
+        scfa::Logf("editor: start screen: the vault page for \"%s\"", mHomeSearch);
         mBrowser.AskSearch(mHomeSearch);
         mBrowser.Open() = false;
         (void)mBrowser.TakeSelectVault();
@@ -596,7 +596,7 @@ namespace scfa::editor
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
       }
       if (clicked && ready && mCommands != nullptr) {
-        gpg::Logf("editor: start screen: New %s", kind.title);
+        scfa::Logf("editor: start screen: New %s", kind.title);
         (void)mCommands->Run(kind.command);
       }
     }
@@ -732,7 +732,7 @@ namespace scfa::editor
         EdSetTooltip("%s", listed[i].c_str());
       }
       if (card.clicked) {
-        gpg::Logf("editor: start screen: recent %s", listed[i].c_str());
+        scfa::Logf("editor: start screen: recent %s", listed[i].c_str());
         mBrowser.OpenListedMap(listed[i]);
       }
     }
@@ -833,7 +833,7 @@ namespace scfa::editor
         const float bw = ImGui::CalcTextSize(action).x + ImGui::GetStyle().FramePadding.x * 2.0f;
         ImGui::SetCursorScreenPos(ImVec2(at.x + ImGui::GetContentRegionAvail().x - bw, at.y + Em(8.0f)));
         if (ImGui::Button(action)) {
-          gpg::Logf("editor: start screen: %s %s", action, map.folder.c_str());
+          scfa::Logf("editor: start screen: %s %s", action, map.folder.c_str());
           if (here.empty()) {
             mBrowser.Download(map.folder);
           } else {
@@ -876,7 +876,7 @@ namespace scfa::editor
       const std::string& scenario = mPlay.Maps()[static_cast<std::size_t>(index)];
       ImGui::PushID(index);
       if (ImGui::Selectable(mPlay.Titles()[static_cast<std::size_t>(index)].c_str(), false, 0, ImVec2(0.0f, 0.0f))) {
-        gpg::Logf("editor: start screen: search opens %s", scenario.c_str());
+        scfa::Logf("editor: start screen: search opens %s", scenario.c_str());
         mBrowser.OpenListedMap(scenario);
       }
       ImGui::SameLine();

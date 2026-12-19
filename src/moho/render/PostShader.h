@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_Sharpen` and `ren_Grade` (PostRenderer), one pass over a copy of the finished world image, after
 // FXAA and before the interface:

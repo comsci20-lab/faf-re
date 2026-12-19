@@ -4,7 +4,7 @@
 
 #include <utility>
 
-// Engine addition, server mode: see ViewMerge.h.
+// Added in our engine implementation, server mode: see ViewMerge.h.
 
 namespace scfa::remote::client
 {

@@ -15,17 +15,17 @@
 #include <string_view>
 #include <vector>
 
-#include "gpg/gal/Effect.hpp"
-#include "gpg/gal/EffectTechnique.hpp"
-#include "gpg/gal/EffectVariable.hpp"
-#include "gpg/gal/IndexBuffer.hpp"
-#include "gpg/gal/VertexBuffer.hpp"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/DrawIndexedContext.hpp"
-#include "gpg/gal/Head.hpp"
-#include "gpg/gal/IndexBufferContext.hpp"
-#include "gpg/gal/VertexBufferContext.hpp"
+#include "scfa/gal/Effect.hpp"
+#include "scfa/gal/EffectTechnique.hpp"
+#include "scfa/gal/EffectVariable.hpp"
+#include "scfa/gal/IndexBuffer.hpp"
+#include "scfa/gal/VertexBuffer.hpp"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/DrawIndexedContext.hpp"
+#include "scfa/gal/Head.hpp"
+#include "scfa/gal/IndexBufferContext.hpp"
+#include "scfa/gal/VertexBufferContext.hpp"
 #include "moho/app/AppRuntimeTypes.h"
 #include "moho/entity/EntityCategoryLookupResolver.h"
 #include "moho/entity/EntityCategoryReflection.h"
@@ -48,7 +48,7 @@
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/UserArmy.h"
-#include "gpg/core/containers/Rect2.h"
+#include "scfa/core/containers/Rect2.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UserUnit.h"
 
@@ -67,28 +67,26 @@ namespace
   constexpr float kRangeAngleStepRadians = 0.13962634f; // 2*pi/45
 
   /**
-   * Engine addition (`range_ViewCull`): the vertical extent `RangeRenderer::Init`
-   * last gave the ring template (`patch_minMapHeight` / `patch_maxMapHeight`
-   * then), so the culling below matches the volumes "Cast" actually draws.
+   * Added in our engine implementation (`range_ViewCull`): the vertical extent
+   * `RangeRenderer::Init` last gave the ring template (`patch_minMapHeight` /
+   * `patch_maxMapHeight` then), so the culling below matches the volumes "Cast"
+   * actually draws.
    */
   float sRingTemplateLowerHeight = 0.0f;
   float sRingTemplateUpperHeight = 0.0f;
   bool sRingTemplateHeightsKnown = false;
 
   /**
-   * Engine addition (`ren_GpuRanges`): how many ring templates `RangeRenderer::Init` has written
-   * (`RangeRenderer::TemplateGeneration`).
+   * Added in our engine implementation (`ren_GpuRanges`): how many ring templates
+   * `RangeRenderer::Init` has written (`RangeRenderer::TemplateGeneration`).
    */
   std::atomic<std::uint64_t> sRangeTemplateGeneration{0U};
 
   /**
-   * Address: 0x007EC320 (FUN_007EC320, func_GetRangeEffect)
-   *
-   * What it does:
    * Resolves one `"range"` D3D effect from device resources and returns
    * its base GAL effect handle.
    */
-  [[nodiscard, maybe_unused]] std::shared_ptr<gpg::gal::Effect> AcquireRangeRingBaseEffect()
+  [[nodiscard, maybe_unused]] std::shared_ptr<scfa::gal::Effect> AcquireRangeRingBaseEffect()
   {
     moho::ID3DDeviceResources* const resources = moho::D3D_GetDevice()->GetResources();
     moho::CD3DEffect* const effect = resources->FindEffect("range");
@@ -103,17 +101,9 @@ namespace
     RangeExtractionPayloadVector* edgePayloads;
   };
 
-#if SCFA_ARCH_X86
-  SCFA_LAYOUT_ASSERT(sizeof(RangeRingGeometryBuildState) == 0x10, "RangeRingGeometryBuildState size must be 0x10");
-#endif
-
   /**
-   * Address: 0x007EDC80 (FUN_007EDC80, sub_7EDC80)
-   *
-   * What it does:
-   * Expands one source range entry into render payload lanes:
-   * - 1 fill ring payload
-   * - 2 edge ring payloads (inner and outer edge)
+   * Expands one source range entry into render payload lanes: - 1 fill ring payload - 2 edge ring payloads (inner and
+   * outer edge)
    */
   void BuildRingPayloadEntry(
     RangeRingGeometryBuildState& state,
@@ -137,9 +127,6 @@ namespace
   }
 
   /**
-   * Address: 0x007F32E0 (FUN_007F32E0, sub_7F32E0)
-   *
-   * What it does:
    * Builds fill + edge payload vectors for one half-open input entry range.
    */
   void BuildRingPayloadBuffers(
@@ -154,20 +141,8 @@ namespace
   }
 
   /**
-   * Address: 0x007EEDC0 (FUN_007EEDC0)
-   *
-   * IDA signature:
-   * bool __usercall sub_7EEDC0@<al>(unsigned int requestedVertexCount@<eax>,
-   *     void **outVertexWriteBase@<ebx>, Moho::RangeRenderer *renderer@<edi>,
-   *     unsigned int *outPreviousVertexCount);
-   *
-   * What it does:
-   * Reserves one contiguous dynamic ring-vertex slice (16-byte stride) inside
-   * the renderer's 1000-vertex dynamic vertex buffer, either by appending
-   * after `mDynamicRingVertexCount` (`Lock` with NoOverwrite) or by restarting
-   * the arena (`Lock` with Discard) when the append would overflow. The binary
-   * reads `[renderer+0x40]` (`mDynamicRingVertexCount`) and dispatches slot 2
-   * (`Lock`) through `[renderer+0x44]` (`mDynamicVertexBuffer`).
+   * Reserves one contiguous dynamic ring-vertex slice (16-byte stride) inside the renderer's 1000-vertex dynamic vertex
+   * buffer.
    */
   bool ReserveDynamicRingVertexSlice(
     const std::uint32_t requestedVertexCount,
@@ -176,7 +151,7 @@ namespace
     std::uint32_t* const outPreviousVertexCount
   ) noexcept
   {
-    gpg::gal::VertexBuffer* const vertexBuffer = rangeRenderer.mDynamicVertexBuffer.get();
+    scfa::gal::VertexBuffer* const vertexBuffer = rangeRenderer.mDynamicVertexBuffer.get();
     if (outVertexWriteBase == nullptr || vertexBuffer == nullptr) {
       return false;
     }
@@ -189,7 +164,7 @@ namespace
       void* const writeBase = vertexBuffer->Lock(
         used * kDynamicVertexStrideBytes,
         requestedVertexCount * kDynamicVertexStrideBytes,
-        gpg::gal::MohoD3DLockFlags::NoOverwrite
+        scfa::gal::MohoD3DLockFlags::NoOverwrite
       );
       *outVertexWriteBase = writeBase;
       if (writeBase != nullptr) {
@@ -212,7 +187,7 @@ namespace
     }
 
     void* const writeBase =
-      vertexBuffer->Lock(0u, requestedVertexCount * kDynamicVertexStrideBytes, gpg::gal::MohoD3DLockFlags::Discard);
+      vertexBuffer->Lock(0u, requestedVertexCount * kDynamicVertexStrideBytes, scfa::gal::MohoD3DLockFlags::Discard);
     *outVertexWriteBase = writeBase;
     return writeBase != nullptr;
   }
@@ -245,21 +220,7 @@ namespace
    */
   constexpr std::uint32_t kStencilSafeBatchLimit = 127u;
 
-  /**
-   * The "frame" effect's shader-variable slot for the fill/burn ring color.
-   * Follows the same lazy-register idiom as `CRenFrame.cpp`'s
-   * `DEFINE_FRAME_SHADER_VAR_GETTER` family (register-on-first-use static,
-   * bound into the "frame" effect group - the effect `CRenFrame::Render`
-   * selects for the "RangeMask" / "RangeFill" / "RangeBurn" technique passes
-   * below).
-   *
-   * The name is `rangeColor`, spelled as `gamedata/effects/frame.fx` declares
-   * it (`float4 rangeColor = float4(0.2,0.2,0.2,0.2);`, line 25, consumed by
-   * `RangeBurn`'s `RangePS(rangeColor)`). A previous pass guessed "RangeColor"
-   * from the surrounding `FrameTexture1..4` siblings; shader variable lookup is
-   * case-sensitive, so that never resolved and every ring burned with the
-   * shader's own default instead of its profile color.
-   */
+  /** The "frame" effect's shader-variable slot for the fill/burn ring color. */
   [[nodiscard]] moho::ShaderVar& GetFrameRangeColorShaderVar()
   {
     static moho::ShaderVar shaderVar{};
@@ -268,30 +229,7 @@ namespace
     return shaderVar;
   }
 
-  /**
-   * Address: 0x007EF9B0 (FUN_007EF9B0, func_Draw_Rings)
-   *
-   * IDA signature (LTCG-reshaped; `retn 8` pops exactly 2 stack dwords beyond
-   * the ecx register argument - the seven-argument `char a3, int a4..a8`
-   * shape Hex-Rays printed is a decompiler stack-tracking artifact, the same
-   * family as the "positive sp value" warning on `RangeRenderer::Render`):
-   * void __usercall func_Draw_Rings(GeomCamera3 *cameraView@<ecx>, unsigned int vertexCount,
-   *                                  int dynamicStreamStartVertex);
-   *
-   * `edi` (RangeRenderer* rangeRenderer) is never reloaded between
-   * `func_RenderRings` setting it up (0x007EF791) and this call - LTCG left it
-   * live across the call instead of re-pushing it. Modelled here as an
-   * explicit parameter rather than relying on caller register state.
-   *
-   * What it does:
-   * Draws one batch of range-ring geometry through the "range" effect's
-   * "Cast" technique: binds the camera's projection matrix (view matrix
-   * variable is fetched but never rewritten here - the device already carries
-   * it), binds the renderer's static ring-template vertex/index buffers on
-   * stream 0 and its dynamic per-batch vertex buffer on stream 1 (offset by
-   * `dynamicStreamStartVertex`, the vertex index `ReserveDynamicRingVertexSlice`
-   * returned for this batch), and issues one indexed draw per technique pass.
-   */
+  /** Modelled here as an explicit parameter rather than relying on caller register state. */
   void DrawRangeRingBatch(
     const moho::GeomCamera3& cameraView,
     moho::RangeRenderer& rangeRenderer,
@@ -299,20 +237,17 @@ namespace
     const int dynamicStreamStartVertex
   )
   {
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
 
-    std::shared_ptr<gpg::gal::Effect> effect = AcquireRangeRingBaseEffect();
-    std::shared_ptr<gpg::gal::EffectTechnique> castTechnique = effect->GetTechnique("Cast");
-    std::shared_ptr<gpg::gal::EffectVariable> viewMatrixVar = effect->GetVariable("viewMatrix");
-    std::shared_ptr<gpg::gal::EffectVariable> projMatrixVar = effect->GetVariable("projMatrix");
+    std::shared_ptr<scfa::gal::Effect> effect = AcquireRangeRingBaseEffect();
+    std::shared_ptr<scfa::gal::EffectTechnique> castTechnique = effect->GetTechnique("Cast");
+    std::shared_ptr<scfa::gal::EffectVariable> viewMatrixVar = effect->GetVariable("viewMatrix");
+    std::shared_ptr<scfa::gal::EffectVariable> projMatrixVar = effect->GetVariable("projMatrix");
 
     // `range.fx` declares both `viewMatrix` and `projMatrix` as its own globals,
     // so both have to be pushed - the device's matrices are a different effect's
-    // state and do not reach this one. The binary does exactly that at
-    // 0x007EFA4D..0x007EFA65: two calls through vtable slot 5 (+0x14) of the
-    // variable handles, `[camera+0x5C]` (GeomCamera3::view) first and
-    // `[camera+0x1C]` (::projection) second. An earlier pass read the first of
-    // those as `EffectD3D9::OnReset()` and dropped the view matrix, which left
+    // state and do not reach this one. An earlier pass read the first of those
+    // as `EffectD3D9::OnReset()` and dropped the view matrix, which left
     // `viewMatrix` at whatever the effect loaded with and transformed every ring
     // out of frame.
     viewMatrixVar->SetMatrix4x4(&cameraView.view);
@@ -335,8 +270,8 @@ namespace
     const int passCount = castTechnique->BeginTechnique();
     for (int pass = 0; pass < passCount; ++pass) {
       castTechnique->BeginPass(pass);
-      gpg::gal::DrawIndexedContext drawContext(
-        gpg::gal::DrawContext::TOPOLOGY_TRIANGLELIST,
+      scfa::gal::DrawIndexedContext drawContext(
+        scfa::gal::DrawContext::TOPOLOGY_TRIANGLELIST,
         static_cast<std::uint32_t>(rangeRenderer.mVertexCount),
         static_cast<std::uint32_t>(rangeRenderer.mIndexCount),
         0,
@@ -349,7 +284,7 @@ namespace
   }
 
   /**
-   * Engine addition (`range_ViewCull`), not in the shipped binary.
+   * Added in our engine implementation (`range_ViewCull`).
    *
    * Every ring volume is a 45-sided prism between the template's two heights,
    * and "Cast" counts a pixel only where the depth buffer's surface point lies
@@ -360,7 +295,7 @@ namespace
    */
   struct RangeViewFootprint
   {
-    Wm3::Vector2f points[32];
+    moho::math::Vector2f points[32];
     std::uint32_t count = 0u;
     /**
      * Every far-plane corner is below the slab, so no view ray leaves the
@@ -374,9 +309,9 @@ namespace
   constexpr float kRingTemplateApothem = 0.99756405f;
 
   [[nodiscard]] float Cross2(
-    const Wm3::Vector2f& o,
-    const Wm3::Vector2f& a,
-    const Wm3::Vector2f& b
+    const moho::math::Vector2f& o,
+    const moho::math::Vector2f& a,
+    const moho::math::Vector2f& b
   ) noexcept
   {
     return ((a.x - o.x) * (b.y - o.y)) - ((a.y - o.y) * (b.x - o.x));
@@ -392,8 +327,8 @@ namespace
   {
     // The frustum's corners: NDC x, y in {-1, 1}, z in {0, 1} (Direct3D depth), through the
     // inverse view-projection (row vectors, as the engine's matrices are).
-    const gpg::gal::Matrix& m = camera.inverseViewProjection;
-    Wm3::Vector3f corners[8];
+    const scfa::gal::Matrix& m = camera.inverseViewProjection;
+    moho::math::Vector3f corners[8];
     for (std::uint32_t i = 0u; i < 8u; ++i) {
       const float x = (i & 1u) != 0u ? 1.0f : -1.0f;
       const float y = (i & 2u) != 0u ? 1.0f : -1.0f;
@@ -402,7 +337,7 @@ namespace
       if (!(w > 1.0e-6f) || !std::isfinite(w)) {
         return false;
       }
-      corners[i] = Wm3::Vector3f{
+      corners[i] = moho::math::Vector3f{
         ((x * m.r[0].x) + (y * m.r[1].x) + (z * m.r[2].x) + m.r[3].x) / w,
         ((x * m.r[0].y) + (y * m.r[1].y) + (z * m.r[2].y) + m.r[3].y) / w,
         ((x * m.r[0].z) + (y * m.r[1].z) + (z * m.r[2].z) + m.r[3].z) / w,
@@ -417,11 +352,11 @@ namespace
       out.farPlaneBelowSlab = out.farPlaneBelowSlab && corners[i].y < lowerHeight;
     }
 
-    Wm3::Vector2f points[32];
+    moho::math::Vector2f points[32];
     std::uint32_t pointCount = 0u;
-    for (const Wm3::Vector3f& corner : corners) {
+    for (const moho::math::Vector3f& corner : corners) {
       if (corner.y >= lowerHeight && corner.y <= upperHeight) {
-        points[pointCount++] = Wm3::Vector2f{corner.x, corner.z};
+        points[pointCount++] = moho::math::Vector2f{corner.x, corner.z};
       }
     }
     // The 12 edges join corners that differ in one NDC coordinate.
@@ -430,19 +365,19 @@ namespace
         if ((a & bit) != 0u) {
           continue;
         }
-        const Wm3::Vector3f& from = corners[a];
-        const Wm3::Vector3f& to = corners[a | bit];
+        const moho::math::Vector3f& from = corners[a];
+        const moho::math::Vector3f& to = corners[a | bit];
         for (const float height : {lowerHeight, upperHeight}) {
           if ((from.y - height) * (to.y - height) < 0.0f) {
             const float t = (height - from.y) / (to.y - from.y);
-            points[pointCount++] = Wm3::Vector2f{from.x + ((to.x - from.x) * t), from.z + ((to.z - from.z) * t)};
+            points[pointCount++] = moho::math::Vector2f{from.x + ((to.x - from.x) * t), from.z + ((to.z - from.z) * t)};
           }
         }
       }
     }
 
     // Andrew's monotone chain.
-    std::sort(points, points + pointCount, [](const Wm3::Vector2f& l, const Wm3::Vector2f& r) {
+    std::sort(points, points + pointCount, [](const moho::math::Vector2f& l, const moho::math::Vector2f& r) {
       return l.x < r.x || (l.x == r.x && l.y < r.y);
     });
     out.count = 0u;
@@ -452,7 +387,7 @@ namespace
       }
       return true;
     }
-    Wm3::Vector2f hull[64];
+    moho::math::Vector2f hull[64];
     std::uint32_t hullCount = 0u;
     for (std::uint32_t i = 0u; i < pointCount; ++i) {
       while (hullCount >= 2u && Cross2(hull[hullCount - 2u], hull[hullCount - 1u], points[i]) <= 0.0f) {
@@ -477,7 +412,7 @@ namespace
   /** Distance from `center` to the footprint (0 inside it); infinite for an empty footprint. */
   [[nodiscard]] float DistanceToFootprint(
     const RangeViewFootprint& footprint,
-    const Wm3::Vector2f& center
+    const moho::math::Vector2f& center
   ) noexcept
   {
     if (footprint.count == 0u) {
@@ -486,8 +421,8 @@ namespace
     bool inside = footprint.count >= 3u;
     float nearestSq = std::numeric_limits<float>::infinity();
     for (std::uint32_t i = 0u; i < footprint.count; ++i) {
-      const Wm3::Vector2f& a = footprint.points[i];
-      const Wm3::Vector2f& b = footprint.points[(i + 1u) % footprint.count];
+      const moho::math::Vector2f& a = footprint.points[i];
+      const moho::math::Vector2f& b = footprint.points[(i + 1u) % footprint.count];
       if (Cross2(a, b, center) < 0.0f) {
         inside = false;
       }
@@ -504,9 +439,8 @@ namespace
   }
 
   /**
-   * The lowest terrain sample over the map rectangle [minX, maxX] x [minZ, maxZ], from the
-   * height field's min/max tiers (a coarser tier when the rectangle is large, which only lowers
-   * the result). False when the rectangle leaves the map.
+   * The lowest terrain sample over the map rectangle [minX, maxX] x [minZ, maxZ], from the height field's min/max tiers
+   * (a coarser tier when the rectangle is large, which only lowers the result).
    */
   [[nodiscard]] bool LowestTerrainIn(
     const moho::CHeightField& field,
@@ -592,14 +526,14 @@ namespace
     const RangeViewFootprint& footprint
   ) noexcept
   {
-    const Wm3::Vector2f corners[4] = {
+    const moho::math::Vector2f corners[4] = {
       {cell.minX, cell.minZ}, {cell.maxX, cell.minZ}, {cell.maxX, cell.maxZ}, {cell.minX, cell.maxZ}
     };
     for (std::uint32_t i = 0u; i < footprint.count; ++i) {
-      const Wm3::Vector2f& a = footprint.points[i];
-      const Wm3::Vector2f& b = footprint.points[(i + 1u) % footprint.count];
+      const moho::math::Vector2f& a = footprint.points[i];
+      const moho::math::Vector2f& b = footprint.points[(i + 1u) % footprint.count];
       bool allOutside = true;
-      for (const Wm3::Vector2f& corner : corners) {
+      for (const moho::math::Vector2f& corner : corners) {
         allOutside = allOutside && Cross2(a, b, corner) < 0.0f;
       }
       if (allOutside) {
@@ -652,17 +586,8 @@ namespace
   }
 
   /**
-   * Engine addition (`range_ViewCull`), with `range_StencilFlush` and the far
-   * plane below the slab: the fill mask is then exactly the union of the fill
-   * volumes, and a pixel's outline shows only where no fill holds it.
-   *
-   * The footprint's bounding box is cut into a grid. A cell some single fill
-   * holds entirely is masked whatever else is drawn, so that fill alone keeps
-   * it masked and no outline can show in it. Every other cell in view keeps
-   * every fill and outline that may touch it. So the image is the same with
-   * only the fills that hold a cell, plus the fills and outlines that touch a
-   * cell no fill holds: zoomed in on a large selection, that is a handful of
-   * fills and nothing else.
+   * Added in our engine implementation (`range_ViewCull`), with `range_StencilFlush` and the far plane below the slab:
+   * the fill mask is then exactly the union of the fill volumes.
    */
   void CullRingPayloadsToCoverage(
     const RangeViewFootprint& footprint,
@@ -812,19 +737,8 @@ namespace
   }
 
   /**
-   * Engine addition (`range_ViewCull`): drops payloads "Cast" would draw with
-   * no effect on the image.
-   *
-   * - A volume whose (x, z) extent misses the footprint has no fragment in
-   *   view. Its vertices all lie within max(|inner|, |outer|) of its centre,
-   *   so its prism lies inside that cylinder, whatever the radii's signs.
-   * - With `range_StencilFlush` the fill mask is the union of the fill volumes
-   *   (no batch reaches the 128 wrap), and `CullRingPayloadsToCoverage` drops
-   *   the volumes that add nothing to it and the outlines it hides. Without the
-   *   flush the count wraps at 128 and the image depends on how many volumes
-   *   overlap, so only the first rule applies. It also needs the far plane
-   *   below the slab: a volume whose exit face lies past the far plane counts
-   *   0 there, and the dropped volumes might not.
+   * Added in our engine implementation (`range_ViewCull`): drops payloads "Cast" would draw with no effect on the
+   * image. - A volume whose (x, z) extent misses the footprint has no fragment in view.
    */
   void CullRingPayloadsToView(
     const moho::GeomCamera3& camera,
@@ -881,7 +795,7 @@ namespace
 
     const auto outOfView = [&](const moho::SRangeExtractionPayload& payload) {
       const float reach = std::max(std::fabs(payload.innerRadius), std::fabs(payload.outerRadius));
-      return DistanceToFootprint(footprint, Wm3::Vector2f{payload.centerX, payload.centerZ}) >
+      return DistanceToFootprint(footprint, moho::math::Vector2f{payload.centerX, payload.centerZ}) >
         reach + CullMargin(reach);
     };
     fillPayloads.erase(std::remove_if(fillPayloads.begin(), fillPayloads.end(), outOfView), fillPayloads.end());
@@ -897,51 +811,8 @@ namespace
   }
 
   /**
-   * Address: 0x007EF5A0 (FUN_007EF5A0, func_RenderRings)
-   *
-   * IDA signature (LTCG-reshaped __fastcall; param roles resolved from
-   * `RangeRenderer::Render`'s three call sites plus `func_RenderBuildRings`
-   * and `sub_7EF420`, all of which pass the exact same slot shapes):
-   * void __fastcall func_RenderRings(
-   *     RangeRingRadiusParams *outerRingParams@<ecx>, CameraImpl *camera@<edx>,
-   *     RangeRenderer *rangeRenderer, unsigned int headIndex, RangeRingColor *ringColor,
-   *     RangeRingRadiusParams *innerRingParams, RangeExtractionPayloadVector *ringEntries);
-   *
-   * `ringEntries` (the stack-passed last parameter, "i" in the decompile) is a
-   * pre-filled accumulator: every caller extracts candidate ranges into it
-   * before this call (`func_ExtractRanges`, `sub_7EF280`, `sub_7EF420`,
-   * `func_RenderBuildRings`). This function reads its element count from
-   * `{_Myfirst,_Mylast}` directly (0x007EF5C4-DC) and bails when empty.
-   *
-   * What it does:
-   * - resolves the playable-map span (max of width/height from the terrain's
-   *   playable rect) and the camera's zoom ratio
-   *   (`CameraGetTargetZoom() / GetMaxZoom()`)
-   * - derives inner/outer ring thickness offsets from the profile's radius
-   *   params, the `range_InnerThicknessCoeff`/`range_OuterThicknessCoeff`
-   *   console variables, the map span and the zoom ratio (matches
-   *   `BuildRingPayloadEntry`'s formula exactly - re-verified against this
-   *   function's own raw asm at 0x007EF678-6D6)
-   * - expands every source entry into 1 fill payload + 2 edge payloads
-   *   (`BuildRingPayloadBuffers`)
-   * - draws the fill payloads in batches of up to 1000 dynamic vertices, each
-   *   batch locked via `ReserveDynamicRingVertexSlice` and drawn via
-   *   `DrawRangeRingBatch`, then runs the renderer's "RangeMask" frame pass
-   *   (with `range_StencilFlush`, FAF FA-Binary-Patches #149: batches of 127
-   *   and a "RangeMask" pass after each, see `kStencilSafeBatchLimit`; the
-   *   edge loop below is batched the same way, with "RangeFill" first and a
-   *   "RangeBurn" + "RangeMask" after each edge batch)
-   * - draws the edge payloads (2x the fill count, inner+outer edge per source
-   *   entry) the same way, then runs "RangeFill" (gated on `range_Fill`) and
-   *   "RangeBurn", pushing `ringColor` into the `shaderVarFrameRangeColor`-
-   *   equivalent shader variable before the burn pass
-   * - clears the device target/stencil once at the end
-   *
-   * Engine addition: with `keepShapeInStencil` the stencil is not cleared at
-   * the end; a last "RangeMask" moves the outline pixels to bit 7 too, so the
-   * stencil holds this batch's whole shape (fill and outline) and the next
-   * batch's "Cast" skips it. `RangeRenderer::Render` uses it to draw a
-   * profile's selected rings before the same profile's overlay (see there).
+   * `ringEntries` (the stack-passed last parameter) is a pre-filled accumulator: every caller extracts candidate ranges
+   * into it before this call (`func_ExtractRanges`, `func_RenderBuildRings`).
    */
   void RenderRingBatch(
     const moho::RangeRingRadiusParams& outerRingParams,
@@ -964,22 +835,22 @@ namespace
       return;
     }
 
-    gpg::Rect2i playableRect{};
+    scfa::Rect2i playableRect{};
     (void)terrainRes->GetPlayableMapRect(playableRect);
     const std::int32_t widthSpan = playableRect.x1 - playableRect.x0;
     const std::int32_t heightSpan = playableRect.z1 - playableRect.z0;
     const float playableMapSpan = static_cast<float>(widthSpan < heightSpan ? heightSpan : widthSpan);
 
-    auto* const device = gpg::gal::Device::GetInstance();
-    gpg::gal::DeviceContext* const deviceContext = device->GetDeviceContext();
-    const gpg::gal::Head& head = deviceContext->GetHead(headIndex);
+    auto* const device = scfa::gal::Device::GetInstance();
+    scfa::gal::DeviceContext* const deviceContext = device->GetDeviceContext();
+    const scfa::gal::Head& head = deviceContext->GetHead(headIndex);
 
     const moho::GeomCamera3& cameraView = camera.CameraGetView();
     const float zoomScale = camera.CameraGetTargetZoom() / camera.GetMaxZoom();
 
-    // Engine addition (render scale): the world is drawn into a smaller target, so a band that is one pixel wide at the
-    // window's size is a fraction of a texel there and the rasteriser keeps only some of its pixels (the ring turns
-    // into dots). The band's thickness grows by 1 / scale to keep its width in source texels.
+    // Added in our engine implementation (render scale): the world is drawn into a smaller target, so a band that is
+    // one pixel wide at the window's size is a fraction of a texel there and the rasteriser keeps only some of its
+    // pixels (the ring turns into dots). The band's thickness grows by 1 / scale to keep its width in source texels.
     const float worldScale = moho::REN_GetWorldDrawScale();
     const float scaledThickness = (worldScale > 0.0f && worldScale < 0.999f) ? 1.0f / worldScale : 1.0f;
 
@@ -1033,9 +904,9 @@ namespace
     };
 
     // `afterBatch(lastBatch)` runs after every batch, including one whose
-    // reserve failed: FAF #149 hooks the loop tail (0x007EF7EA), which a failed
-    // reserve also reaches.
-    // `gpuFirstPayload`: where `payloads` starts in the `ren_GpuRanges` buffer.
+    // reserve failed: FAF #149 hooks the loop tail, which a failed reserve also
+    // reaches. `gpuFirstPayload`: where `payloads` starts in the
+    // `ren_GpuRanges` buffer.
     const auto drawBatched = [&](
                                const RangeExtractionPayloadVector& payloads,
                                const std::uint32_t gpuFirstPayload,
@@ -1071,8 +942,7 @@ namespace
       // "RangeFill" moved ahead of the edge loop.
       //
       // Fill, as FAF FA-Binary-Patches #149: the last batch's "RangeMask" is
-      // the final one, and no fill payloads means no "RangeMask" at all (its
-      // `jle` at 0x007EF76E goes straight to the edge loop).
+      // the final one, and no fill payloads means no "RangeMask" at all.
       drawBatched(fillPayloads, 0u, kStencilSafeBatchLimit, [&](bool) {
         runRangeMaskPass();
       });
@@ -1131,19 +1001,8 @@ namespace
   }
 
   /**
-   * Address: 0x007EED00 (FUN_007EED00)
-   *
-   * What it does:
-   * Emits two triangles (six 16-bit indices) per ring segment in
-   * `[start, end)`, joining vertex `i` and its wrap-around successor
-   * (`i + 1`, or `start` when that reaches `end`) to the matching vertices
-   * `ringOffset` further on; `usePrimaryWinding` picks the winding. Returns
-   * the advanced write cursor. LTCG register convention: cursor in EAX
-   * (returned in EAX), index buffer in ECX, the rest on the stack (`retn 10h`).
-   * Called four times by `RangeRenderer::Init` (0x007EE3DF, 0x007EE3F1,
-   * 0x007EE400, 0x007EE40F) with (0,45,45,1), (90,135,45,1), (0,45,90,0),
-   * (45,90,90,1). The binary has no null test on the buffer; `Init` only
-   * calls it after a successful `Lock`.
+   * Emits two triangles (six 16-bit indices) per ring segment in `[start, end)`, joining vertex `i` and its wrap-around
+   * successor (`i + 1`, or `start` when that reaches `end`) to the matching vertices `ringOffset` further on.
    */
   std::uint32_t AppendRingStripIndices(
     std::uint32_t writeIndex,
@@ -1200,21 +1059,8 @@ namespace
   }
 
   /**
-   * Shared blueprint gate used by `func_RenderBuildRings` and `sub_7EF420`
-   * before either checks a profile's own category filter. Both binary bodies
-   * test the candidate blueprint against two named categories ("AllMilitary"
-   * then "AllIntel") ahead of the profile-specific
-   * `EntityCategory::HasBlueprint(blueprint, &profile.mCategoryFilter)` check;
-   * IDA's decompile renders those two tests as calls into
-   * `std::operator<(basic_string,basic_string)` (`__imp_??$?MDU?$char_traits...`),
-   * which is almost certainly an `/OPT:ICF`-folded byte-identical body shared
-   * with an unrelated string comparison rather than a literal string compare
-   * of "AllMilitary"/"AllIntel" against something - the surrounding operands
-   * (a blueprint-relative category bitset, an inline bit index) don't fit a
-   * string-comparison call shape. Reconstructed here using the already-typed,
-   * already-recovered `EntityCategoryLookupResolver::GetEntityCategory(name)`
-   * + `EntityCategory::HasBlueprint` pair, which matches the surrounding
-   * category-membership semantics exactly.
+   * Both binary bodies test the candidate blueprint against two named categories ("AllMilitary" then "AllIntel") ahead
+   * of the profile-specific `EntityCategory::HasBlueprint(blueprint, &profile.mCategoryFilter)` check.
    */
   [[nodiscard]] bool ProfileParticipatesInPerUnitPasses(
     const moho::SRangeRenderProfile& profile
@@ -1225,38 +1071,16 @@ namespace
     // frustum-wide pass and must not draw a second ring over a unit that its
     // own profile already covered.
     //
-    // The binary tests exactly this, once per profile and before it touches
-    // the selection at all: `std::string::compare(0, npos, "AllMilitary", 11)`
-    // at 0x007EF2C9 and `("AllIntel", 8)` at 0x007EF2E5, both on the profile's
-    // own name at `[profile+0x14]`, each jumping to the function's exit when
-    // the compare returns equal. An earlier pass read those two as category
-    // membership tests against the *blueprint* and required a unit to be in
-    // both AllMilitary and AllIntel at once - which essentially nothing is, so
-    // every per-unit pass rejected every unit and no selected-unit or
-    // hovered-unit ring was ever drawn.
+    // An earlier pass read those two as category membership tests against the
+    // *blueprint* and required a unit to be in both AllMilitary and AllIntel at
+    // once - which essentially nothing is, so every per-unit pass rejected
+    // every unit and no selected-unit or hovered-unit ring was ever drawn.
     return profile.mExtractorName != "AllMilitary" && profile.mExtractorName != "AllIntel";
   }
 
   /**
-   * Address: 0x007EEE50 (FUN_007EEE50, func_RenderBuildRings)
-   *
-   * IDA signature:
-   * Moho::UserEntity *__thiscall func_RenderBuildRings(
-   *     Moho::CWldSession *this, Moho::RangeRenderer *renderer,
-   *     RangeExtractionPayloadVector *scratchPayload, Moho::CameraImpl *camera,
-   *     unsigned int headIndex);
-   *
-   * Callsite evidence: sole caller is `RangeRenderer::Render` (0x007EEA5B),
-   * gated on `range_RenderBuild` at both the caller and this recovery.
-   *
-   * What it does:
-   * Resolves the current build-placement cursor snapshot
-   * (`GetLeftMouseButtonAction`); when the cursor is in build/build-anchored
-   * mode with a live preview blueprint, walks every registered range profile
-   * and - for each whose extractor resolves and whose category filter (plus
-   * the shared `BlueprintPassesRangeVisibilityGate`) accepts the preview
-   * blueprint - extracts one range at the cursor's world position and draws
-   * it immediately with `profile.mBuildRingColor`.
+   * Callsite evidence: sole caller is `RangeRenderer::Render`. Resolves the current build-placement cursor snapshot
+   * (`GetLeftMouseButtonAction`); when the cursor is in build/build-anchored mode with a live preview blueprint.
    */
   void RenderBuildRingsUnderCursor(
     moho::CWldSession& session,
@@ -1277,7 +1101,7 @@ namespace
     }
 
     const auto* const blueprint = static_cast<const moho::RUnitBlueprint*>(modeData.mBlueprint);
-    const Wm3::Vector3f& cursorWorldPos = session.GetCursorInfo().mMouseWorldPos;
+    const moho::math::Vector3f& cursorWorldPos = session.GetCursorInfo().mMouseWorldPos;
 
     for (const auto& [extractorName, profile] : rangeRenderer.mRangeProfiles) {
 
@@ -1312,14 +1136,8 @@ namespace
   }
 
   /**
-   * The concrete weapon profiles that together make up what a player reads as
-   * "attack range".
-   *
-   * "AllMilitary" is deliberately not one of them. It is a combine profile and
-   * `CombinedMilitaryExtractor` implements only `Extract`; its `Range`
-   * (blueprint + centre) override returns false, so it yields nothing for a
-   * position that has no unit on it. Its *colours* are still the red the
-   * range-overlay menu gives military ranges - see `FindMilitaryStyleProfile`.
+   * The concrete weapon profiles that together make up what a player reads as "attack range". "AllMilitary" is
+   * deliberately not one of them.
    */
   [[nodiscard]] bool IsAttackRangeProfile(
     const moho::SRangeRenderProfile& profile
@@ -1330,19 +1148,8 @@ namespace
   }
 
   /**
-   * The profile whose colours are the red players read as "attack range":
-   * "AllMilitary", falling back to "DirectFire".
-   *
-   * Both carry the same `NormalColor` ff2c2c (`rangeoverlayparams.lua` lines 56
-   * and 105), so the fallback is the same red rather than an approximation of
-   * it. It exists because the combine profiles are the ones a UI mod is most
-   * likely to have re-registered, and without it a missing "AllMilitary" sent
-   * the ring to whichever weapon profile happened to win - IndirectFire's
-   * yellow f2f029, AntiAir's cyan 29def2 or AntiNavy's green 7af229.
-   *
-   * Only styling is ever borrowed: the radius and the ring geometry always come
-   * from the concrete weapon profile that produced them, so thickness stays
-   * paired with its own profile.
+   * The profile whose colours are the red players read as "attack range": "AllMilitary", falling back to "DirectFire".
+   * Both carry the same `NormalColor` ff2c2c (`rangeoverlayparams.lua` lines 56 and 105).
    */
   [[nodiscard]] const moho::SRangeRenderProfile* FindMilitaryStyleProfile(
     const moho::RangeRenderer& rangeRenderer
@@ -1361,9 +1168,8 @@ namespace
   }
 
   /**
-   * The reclaim gate's own footprint measure: the *whole* footprint rather than
-   * its half-extent, exactly as `MaxFootprintExtent` in
-   * `CUnitReclaimTask.cpp:82` computes it.
+   * The reclaim gate's own footprint measure: the *whole* footprint rather than its half-extent, exactly as
+   * `MaxFootprintExtent` in `CUnitReclaimTask.cpp:82` computes it.
    */
   [[nodiscard]] float MaxFootprintExtent(
     const moho::SFootprint& footprint
@@ -1375,25 +1181,8 @@ namespace
   }
 
   /**
-   * One entity's footprint extent, read from the same place the gate reads it.
-   *
-   * `Entity::GetFootprint` (0x00678880) returns `BluePrint->mFootprint` - an
-   * `SFootprint` held **by value** on the *entity* blueprint (+0xD8), so it can
-   * never be absent. `RUnitBlueprint::Physics.ResolvedFootprint` is a different
-   * thing and is genuinely null for real units: probing a live session, the
-   * selected `MaxBuildDistance = 5` unit resolved it to `nullptr`, which
-   * silently dropped the entire self-extent term and understated the ring by a
-   * whole footprint. Reading the entity blueprint fixes that and costs nothing.
-   *
-   * It also means props and wrecks measure correctly - they carry an
-   * `REntityBlueprint` but no `RUnitBlueprint` - which matters because a wreck
-   * is what a reclaim order usually targets.
-   *
-   * The one thing this cannot see is the gate's alt-footprint swap
-   * (`mUseAltFootprint`, Entity.h:1478): those flags live on the sim `Entity`,
-   * not on the client mirror this pass runs against. It affects only units that
-   * carry a second footprint at all, and it is the default footprint that is
-   * wrong to omit.
+   * One entity's footprint extent, read from the same place the gate reads it. `Entity::GetFootprint` returns
+   * `BluePrint->mFootprint` - an `SFootprint` held **by value** on the *entity* blueprint.
    */
   [[nodiscard]] float ReclaimFootprintExtentOf(
     const moho::UserEntity& entity
@@ -1410,15 +1199,8 @@ namespace
   constexpr float kFallbackReclaimFootprintExtent = 2.0f;
 
   /**
-   * Keeps whichever of the running best and the candidate is the better answer
-   * to "what is this unit's attack range".
-   *
-   * Direct fire wins outright when the unit has any, because that is what a
-   * player means by the phrase; otherwise the widest of the remaining
-   * categories stands in, so an artillery piece or a pure AA unit still gets a
-   * ring. That is a strict weak ordering, so the winner does not depend on the
-   * order candidates are offered in - which is what lets the multi-unit pass
-   * walk profile-major and the single-unit pass walk profile-only.
+   * Keeps whichever of the running best and the candidate is the better answer to "what is this unit's attack range".
+   * Direct fire wins outright when the unit has any, because that is what a player means by the phrase.
    */
   void KeepWiderAttackRing(
     const moho::SRangeRenderProfile*& bestProfile,
@@ -1440,39 +1222,8 @@ namespace
   }
 
   /**
-   * NOT A RECOVERED FUNCTION - there is no body for this in the shipped image
-   * and no `Address:` can be cited for it. Additive extension, gated on
-   * `range_RenderSelectedAtCursor`, which the loader leaves false.
-   *
-   * The engine already draws real ring geometry at the cursor, but only for a
-   * building being placed: `RenderBuildRingsUnderCursor` takes its blueprint
-   * from the build-preview command mode. This does the same for the current
-   * selection, so a UI mod can answer "what would this unit cover if it stood
-   * there" with the profile's own colours and zoom-scaled thickness.
-   *
-   * Two rings, at most, answer that for a whole selection:
-   *
-   *  - the assist ring: the "Miscellaneous" / OVERLAYMISC profile, which the
-   *    menu calls "Build Range", drawn with its own colour and thickness;
-   *  - the attack ring: the widest weapon profile the selection actually
-   *    carries, one ring for the whole selection (`KeepWiderAttackRing`'s
-   *    DirectFire-first rule), drawn in the military red the range-overlay
-   *    menu gives attack ranges (`FindMilitaryStyleProfile`).
-   *
-   * The attack ring is here because Shift is the modifier a player holds with a
-   * unit selected, and the attack-move lane cannot answer for the selection:
-   * that pair draws the selection's *reclaim* reach - which only units with a
-   * `MaxBuildDistance` have, so an engineer, a factory and an ACU - plus the
-   * attack range of whatever unit is *hovered*, which over open ground, where
-   * an attack-move is usually issued, is nothing. A normal combat unit
-   * therefore got no ring at all, and an ACU got only its reclaim ring, which
-   * reads as the wrong answer to "how far does this thing shoot".
-   *
-   * Across a multi-unit selection each lane keeps a single widest payload, so a
-   * mixed group shows the reach of whichever unit reaches furthest rather than
-   * a stack of overlapping rings. A unit with a minimum range still draws the
-   * inner edge of its band: the small ring at the min-radius is the truthful
-   * "dead zone" answer, not an artifact.
+   * Additive extension, gated on `range_RenderSelectedAtCursor`, which the loader leaves false. The engine already
+   * draws real ring geometry at the cursor.
    */
   void RenderSelectionRingsUnderCursor(
     moho::CWldSession& session,
@@ -1494,7 +1245,7 @@ namespace
       return;
     }
 
-    const Wm3::Vector3f& cursorWorldPos = session.GetCursorInfo().mMouseWorldPos;
+    const moho::math::Vector3f& cursorWorldPos = session.GetCursorInfo().mMouseWorldPos;
 
     // Widest assist payload seen, with the profile whose colours and ring
     // thickness should draw it.
@@ -1605,46 +1356,8 @@ namespace
   }
 
   /**
-   * NOT A RECOVERED FUNCTION - there is no body for this in the shipped image
-   * and no `Address:` can be cited for it. Additive extension, gated on
-   * `range_RenderReclaimAtCursor`, which the loader leaves false.
-   *
-   * Draws the selection's *reclaim* reach at the cursor. This is deliberately
-   * not the build-range overlay radius: `CUnitReclaimTask`'s TASKSTATE_Waiting
-   * gate (CUnitReclaimTask.cpp:509-562) rejects a target when
-   *
-   *   rawDistance - MaxFootprintExtent(self) - MaxFootprintExtent(target)
-   *     > Economy.MaxBuildDistance
-   *
-   * and `MaxFootprintExtent` is `max(mSizeX, mSizeZ)` (same file, line 82) --
-   * the *whole* footprint, not its half-extent. Measured centre to centre the
-   * reach is therefore
-   *
-   *   MaxBuildDistance + selfExtent + targetExtent
-   *
-   * so a 5x5 factory reaches 10 before the target is even counted, where a 1x1
-   * engineer reaches 6, even though neither blueprint sets `MaxBuildDistance`
-   * and both take the engine default of 5 (RUnitBlueprint.cpp:558). Crediting
-   * two whole footprints rather than two half-extents is original engine
-   * behaviour; it is reproduced here as-is and deliberately not corrected.
-   *
-   * **Both** extents are credited, which is the difference between this ring and
-   * the reach a player actually gets. An earlier version credited only the
-   * reclaimer and so understated every real order - the target term is never
-   * zero in practice, because the gate substitutes `FallbackReclaimFootprint()`
-   * (2x2, CUnitReclaimTask.cpp:87-97) when it has no target entity at all. That
-   * 2 is what this ring credits, as a constant - see the comment at the term
-   * itself for why it is not read from whatever is under the cursor.
-   *
-   * One term of the gate is deliberately not modelled: while the reclaimer is
-   * in `UNITSTATE_Patrolling` the limit widens to
-   * `max(MaxBuildDistance, AI.GuardScanRadius)` (CUnitReclaimTask.cpp:556-559).
-   * That is auto-reclaim on a patrol route, not an order a player places by
-   * cursor, and the unit-state bit is not on the client mirror this pass reads.
-   *
-   * The ring borrows the "Miscellaneous" / OVERLAYMISC profile, which the menu
-   * calls "Build Range", for its geometry and colour, so thickness still scales
-   * with zoom exactly as the engine's own rings do.
+   * Additive extension, gated on `range_RenderReclaimAtCursor`, which the loader leaves false. Draws the selection's
+   * *reclaim* reach at the cursor.
    */
   void RenderReclaimRingUnderCursor(
     moho::CWldSession& session,
@@ -1725,7 +1438,7 @@ namespace
       return;
     }
 
-    const Wm3::Vector3f& cursorWorldPos = session.GetCursorInfo().mMouseWorldPos;
+    const moho::math::Vector3f& cursorWorldPos = session.GetCursorInfo().mMouseWorldPos;
 
     moho::SRangeExtractionPayload payload{};
     payload.centerX = cursorWorldPos.x;
@@ -1760,36 +1473,8 @@ namespace
   }
 
   /**
-   * NOT A RECOVERED FUNCTION - there is no body for this in the shipped image
-   * and no `Address:` can be cited for it. Additive extension, gated on
-   * `range_RenderHoveredAttack`, which the loader leaves false.
-   *
-   * Draws the attack range of whatever unit the cursor is over, at that unit's
-   * own position. It is the hover counterpart of the selection pass above: that
-   * one answers "what would my selection cover if it stood here", this one
-   * answers "how far does *that* thing shoot".
-   *
-   * Two deliberate differences from the engine's own hovered-unit pass
-   * (`RenderHighlightedUnitRange`, 0x007EF420), which this does not replace and
-   * does not change:
-   *
-   *  - **One ring, not one per profile.** The retail pass draws every profile
-   *    the hovered unit matches, so a unit with direct fire, AA and intel puts
-   *    three or four rings up at once. This picks the single widest weapon
-   *    profile (`KeepWiderAttackRing`) and draws only that, because it is meant
-   *    to be readable while a modifier is held.
-   *  - **Any army, not just the focus army.** The retail pass returns early
-   *    unless `GetFocusUserArmy() == hoveredEntity->mArmy`. A player hovering a
-   *    unit they have not selected is usually asking about a threat, so that
-   *    filter is not applied here. Nothing is revealed that the client cannot
-   *    already see: an entity the player has no intel on is not hovered in the
-   *    first place, and the radius comes from the unit's *live* weapons via
-   *    `Extract`. Restoring the retail restriction is a one-line change - see
-   *    the commented gate below.
-   *
-   * The centre is the unit's own, straight from the extractor, and is not moved
-   * to the cursor: the unit is under the cursor already, and its real ring is
-   * the truthful one.
+   * Additive extension, gated on `range_RenderHoveredAttack`, which the loader leaves false. Draws the attack range of
+   * whatever unit the cursor is over, at that unit's own position.
    */
   void RenderHoveredUnitAttackRange(
     moho::CWldSession& session,
@@ -1809,10 +1494,6 @@ namespace
     if (hoveredUnit == nullptr) {
       return;
     }
-
-    // Retail's own hovered pass gates on ownership here:
-    //   if (session.GetFocusUserArmy() != hoveredEntity->mArmy) { return; }
-    // Deliberately absent - see the block comment above.
 
     const moho::RUnitBlueprint* const blueprint = static_cast<moho::IUnit*>(hoveredUnit)->GetBlueprint();
     if (blueprint == nullptr) {
@@ -1886,30 +1567,8 @@ namespace
   }
 
   /**
-   * Address: 0x007EF280 (FUN_007EF280, sub_7EF280)
-   *
-   * IDA signature:
-   * void __thiscall sub_7EF280(
-   *     Moho::CWldSession *this, RangeExtractionPayloadVector *outPayloads,
-   *     const Moho::SRangeRenderProfile *profile, float alpha);
-   *
-   * Callsite evidence: sole caller is `RangeRenderer::Render` (0x007EEB78,
-   * inside the `mRangeProfiles` tree walk), gated on `range_RenderSelected`
-   * per `RangeRendererStartupRegistrations.h`'s reader map and re-confirmed
-   * at both the caller and this recovery.
-   *
-   * What it does:
-   * For the current focus army's selected units, extracts one range per unit
-   * whose blueprint passes the profile's category filter (plus the shared
-   * `BlueprintPassesRangeVisibilityGate`) and appends it to `outPayloads`.
-   * Unlike `func_RenderBuildRings`/`sub_7EF420`, this does not draw
-   * immediately - `RangeRenderer::Render` batches every accepted unit for one
-   * profile into a single `RenderRingBatch` call using
-   * `profile.mSelectedRingColor`.
-   *
-   * Engine change: the binary gathers the selection here, once per profile;
-   * the caller now gathers it once per frame and passes it in. `outRingUnits`,
-   * when given, receives every unit that got a ring (see `RangeRenderer::Render`).
+   * Callsite evidence: sole caller is `RangeRenderer::Render` (inside the `mRangeProfiles` tree walk). For the current
+   * focus army's selected units.
    */
   void RenderSelectedUnitsRange(
     const moho::CWldSession& session,
@@ -1964,30 +1623,8 @@ namespace
   }
 
   /**
-   * Address: 0x007EF420 (FUN_007EF420, sub_7EF420)
-   *
-   * IDA signature:
-   * int __userpurge sub_7EF420(
-   *     Moho::CWldSession *session@<eax>, Moho::RangeRenderer *renderer,
-   *     RangeExtractionPayloadVector *scratchPayload, Moho::CameraImpl *camera,
-   *     float alpha, unsigned int headIndex);
-   *
-   * Callsite evidence: sole caller is `RangeRenderer::Render`. The call site
-   * (0x007EEBCE) sits inside `RangeRenderer::Render`'s own byte range
-   * (0x007EEA00-0x007EEC70) but the namespace callgraph index attributes its
-   * owning chunk to `sub_128E217` - an IDA chunk-boundary artifact from this
-   * function's SEH-heavy layout, not a real separate caller (verified by
-   * reading the call byte directly out of `FUN_007EEA00.asm`). Gated on
-   * `range_RenderHighlighted` per `RangeRendererStartupRegistrations.h`'s
-   * reader map and re-confirmed here.
-   *
-   * What it does:
-   * Resolves the currently-hovered unit (`CWldSession::GetHoveredUserEntity`);
-   * when it belongs to the focus army, walks every registered range profile
-   * and - for each whose extractor resolves and whose category filter (plus
-   * the shared visibility gate) accepts the hovered unit's blueprint -
-   * extracts one range for that unit and draws it immediately with
-   * `profile.mHighlightedRingColor`.
+   * Callsite evidence: sole caller is `RangeRenderer::Render`. Gated on `range_RenderHighlighted` per
+   * `RangeRendererStartupRegistrations.h`'s reader map and re-confirmed here.
    */
   void RenderHighlightedUnitRange(
     moho::CWldSession& session,
@@ -2055,18 +1692,8 @@ namespace
   }
 
   /**
-   * Address: 0x007EF1C0 (FUN_007EF1C0)
-   *
-   * Register convention (LTCG): `outPayloads` in EAX, `session` in EDI, no
-   * stack arguments.
-   *
-   * What it does:
-   * Clears `outPayloads`, then, when the session has a focus army whose
-   * no-rush timer is still running, appends that army's no-rush zone as one
-   * ring: centre `mArmyStart + mNoRushOffset`, inner radius 0, outer radius
-   * `mNoRushRadius` (`UserArmy` +0x1BC/+0x1C0 start, +0x1C4 timer, +0x1C8
-   * radius, +0x1CC/+0x1D0 offset = `mVarDat` at +0x80). Sole caller
-   * `RangeRenderer::Render` (0x007EEBD7), which draws it as a fixed thin ring.
+   * Clears `outPayloads`, then, when the session has a focus army whose no-rush timer is still running, appends that
+   * army's no-rush zone as one ring: centre `mArmyStart + mNoRushOffset`, inner radius 0.
    */
   void ExtractFocusArmyNoRushRange(
     const moho::CWldSession& session,
@@ -2097,9 +1724,6 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x007EDD60 (FUN_007EDD60, Moho::RangeRenderer::RangeRenderer)
-   */
   RangeRenderer::RangeRenderer()
     : mRangeProfiles{}
     , mVisibleProfiles{}
@@ -2111,19 +1735,12 @@ namespace moho
     , mFrame{}
   {}
 
-  /**
-   * Address: 0x007EDE00 (FUN_007EDE00, Moho::RangeRenderer::dtr)
-   * Address: 0x007EDE50 (FUN_007EDE50, Moho::RangeRenderer::~RangeRenderer)
-   */
   RangeRenderer::~RangeRenderer()
   {
     mVisibleProfiles.clear();
     ResetRenderResources();
   }
 
-  /**
-   * Address: 0x007EE430 (FUN_007EE430, sub_7EE430)
-   */
   void RangeRenderer::ResetRenderResources() noexcept
   {
     mFrame.ResetTransientResources();
@@ -2134,14 +1751,11 @@ namespace moho
     mVertexCount = 0u;
   }
 
-  /**
-   * Address: 0x007EDFE0 (FUN_007EDFE0, Moho::RangeRenderer::Init)
-   */
   void RangeRenderer::Init()
   {
     ResetRenderResources();
 
-    auto* const device = gpg::gal::Device::GetInstance();
+    auto* const device = scfa::gal::Device::GetInstance();
     if (!device) {
       return;
     }
@@ -2151,14 +1765,14 @@ namespace moho
     mVertexCount = kRangeVertexCount;
     mIndexCount = kRangeIndexCount;
 
-    gpg::gal::VertexBufferContext primaryVertexBufferContext{};
+    scfa::gal::VertexBufferContext primaryVertexBufferContext{};
     primaryVertexBufferContext.vertexCount_ = mVertexCount;
     primaryVertexBufferContext.stride_ = kPrimaryVertexStrideBytes;
     primaryVertexBufferContext.type_ = 2u;
     primaryVertexBufferContext.usage_ = 1u;
     mGeometry.mVertexBuffer = device->CreateVertexBuffer(&primaryVertexBufferContext);
 
-    gpg::gal::VertexBufferContext dynamicVertexBufferContext{};
+    scfa::gal::VertexBufferContext dynamicVertexBufferContext{};
     dynamicVertexBufferContext.vertexCount_ = kDynamicVertexCapacity;
     dynamicVertexBufferContext.stride_ = kDynamicVertexStrideBytes;
     dynamicVertexBufferContext.type_ = 3u;
@@ -2166,7 +1780,7 @@ namespace moho
     mDynamicVertexBuffer = device->CreateVertexBuffer(&dynamicVertexBufferContext);
     mDynamicRingVertexCount = 0u;
 
-    gpg::gal::IndexBufferContext indexBufferContext{};
+    scfa::gal::IndexBufferContext indexBufferContext{};
     indexBufferContext.format_ = 1u;
     indexBufferContext.size_ = mIndexCount;
     indexBufferContext.type_ = 1u;
@@ -2174,7 +1788,7 @@ namespace moho
 
     if (mGeometry.mVertexBuffer) {
       float* const vertexData =
-        static_cast<float*>(mGeometry.mVertexBuffer->Lock(0u, 0u, static_cast<gpg::gal::MohoD3DLockFlags>(0)));
+        static_cast<float*>(mGeometry.mVertexBuffer->Lock(0u, 0u, static_cast<scfa::gal::MohoD3DLockFlags>(0)));
 
       if (vertexData) {
         for (std::uint32_t i = 0u; i < kRangeRingSegmentCount; ++i) {
@@ -2183,13 +1797,9 @@ namespace moho
           const float z = std::sin(angle);
 
           // Vertical extents come from the map's own height range, published by
-          // Sim::Create_exxt — the binary loads them here, not immediates:
-          // `movss xmm2, ds:patch_maxMapHeight` at 0x007EE2B8 for the upper band
-          // and `ds:patch_minMapHeight` at 0x007EE336 for the lower one.
+          // Sim::Create_exxt.
           const float upperBandHeight = moho::patch_maxMapHeight;
           const float lowerBandHeight = moho::patch_minMapHeight;
-          // The names are the binary's lanes, not an order: `patch_maxMapHeight` holds the lowest
-          // height sample minus 5 and `patch_minMapHeight` the highest (StartupClientHelpers.cpp).
           sRingTemplateLowerHeight = std::min(upperBandHeight, lowerBandHeight);
           sRingTemplateUpperHeight = std::max(upperBandHeight, lowerBandHeight);
           sRingTemplateHeightsKnown = true;
@@ -2205,7 +1815,7 @@ namespace moho
     }
 
     if (mGeometry.mIndexBuffer) {
-      std::int16_t* const indexData = mGeometry.mIndexBuffer->Lock(0u, 0u, static_cast<gpg::gal::MohoD3DLockFlags>(0));
+      std::int16_t* const indexData = mGeometry.mIndexBuffer->Lock(0u, 0u, static_cast<scfa::gal::MohoD3DLockFlags>(0));
 
       if (indexData) {
         std::uint32_t writeIndex = 0u;
@@ -2217,7 +1827,9 @@ namespace moho
 
       mGeometry.mIndexBuffer->Unlock();
     }
-    sRangeTemplateGeneration.fetch_add(1U, std::memory_order_release); // engine addition, see TemplateGeneration
+    sRangeTemplateGeneration.fetch_add(
+      1U, std::memory_order_release
+    ); // Added in our engine implementation, see TemplateGeneration
   }
 
   std::uint64_t RangeRenderer::TemplateGeneration() noexcept
@@ -2226,37 +1838,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007EEA00 (FUN_007EEA00, Moho::RangeRenderer::Render)
-   *
-   * IDA signature (compiler-invented register convention, `retn 0Ch`):
-   * void __usercall Render(CWldSession *session@<ecx>, CameraImpl *camera@<ebx>,
-   *                        RangeRenderer *renderer, unsigned headIndex, float alpha);
-   *
-   * See the declaration's own evidence block for the camera-type / callsite
-   * proof; re-verified here against the full raw disassembly (0x007EEA00-
-   * 0x007EEC70 - the real body runs past the 0x007EEB55 boundary IDA's own
-   * function-chunk metadata reports, into a chunk it mis-attributes to
-   * `sub_128E217`; every instruction in that tail was read directly out of
-   * `FUN_007EEA00.asm` and cross-checked against this function's own callee
-   * list).
-   *
-   * What it does:
-   * - if `range_RenderBuild`, runs the build-placement preview pass
-   *   (`RenderBuildRingsUnderCursor`)
-   * - for each currently-visible profile (`mVisibleProfiles`, set by
-   *   `MoveCategories`), snapshots the camera's frustum weak-ref list
-   *   (`SnapshotCameraFrustumWeakRefs`), extracts one range per accepted
-   *   candidate (`func_ExtractRanges`) and draws the batch with
-   *   `profile.mBuildRingColor`
-   * - for each registered profile in `mRangeProfiles` (not just the visible
-   *   subset), runs the selected-units pass (`RenderSelectedUnitsRange`) and
-   *   draws the batch with `profile.mSelectedRingColor`
-   * - runs the highlighted/hovered-unit pass (`RenderHighlightedUnitRange`)
-   * - finally draws the focus army's no-rush zone
-   *   (`ExtractFocusArmyNoRushRange`, 0x007EEBD7) as one fixed thin ring:
-   *   outer params `{1.0, 2.0}`, inner `{0.1, 1.0}`, colour 0.2 on every
-   *   channel (the `movss` constants stored at 0x007EEBDC-0x007EEC3D ahead
-   *   of the `RenderRingBatch` call at 0x007EEC43)
+   * See the declaration's own evidence block for the camera-type / callsite proof. - if `range_RenderBuild`, runs the
+   * build-placement preview pass (`RenderBuildRingsUnderCursor`).
    */
   void RangeRenderer::Render(
     CWldSession* const worldSession,
@@ -2275,8 +1858,6 @@ namespace moho
       RenderBuildRingsUnderCursor(*worldSession, scratchPayload, *this, *camera, viewportHeadIndex);
     }
 
-    // NOT IN THE ORIGINAL BINARY - additive, and false unless a mod sets it.
-    //
     // While this is on it *replaces* the three per-unit passes below rather
     // than adding to them: the point of drawing at the cursor is to preview
     // coverage at a position, and leaving the unit's own rings up at the same
@@ -2286,9 +1867,8 @@ namespace moho
       return;
     }
 
-    // NOT IN THE ORIGINAL BINARY - additive, and both false unless a mod sets
-    // them. Like the pass above these replace the three per-unit passes rather
-    // than adding to them, so what a held modifier puts up is the only thing on
+    // Like the pass above these replace the three per-unit passes rather than
+    // adding to them, so what a held modifier puts up is the only thing on
     // screen while it is held.
     //
     // The two are independent flags and compose: a mod that raises both - which
@@ -2305,8 +1885,6 @@ namespace moho
       return;
     }
 
-    // The binary gathers the selection again for every profile; it is gathered once here
-    // (engine change: with thousands of units selected the repeated walk cost milliseconds a frame).
     fa::vector<UserUnit*> selectedUnits;
     if (range_RenderSelected) {
       worldSession->GetSelectionUnits(selectedUnits);
@@ -2329,18 +1907,15 @@ namespace moho
       }
     }
 
-    // The binary draws the visible-profile pass over every unit, then each
-    // profile's selected rings, so a selected unit's ring is drawn twice: once
-    // into the overlay's merged shape, once into the selection's, drawn over it.
     // (FAF FA-Binary-Patches RangeRings.cpp drops those units from the overlay
     // instead; the overlay's shape then ends at each edge of the selection, and
     // its end arcs show as circles inside the overlay. That is not carried.)
     //
-    // Engine change, the same image with every ring drawn once: a visible
-    // profile's selected rings are drawn first and their shape is kept in the
-    // stencil (`keepShapeInStencil`); the overlay then draws only the units
-    // without a selected ring, and its "Cast" skips the kept shape, so its
-    // merged shape and outline cover the whole group as before. On 2000
+    // Changed in our engine implementation, the same image with every ring drawn
+    // once: a visible profile's selected rings are drawn first and their shape
+    // is kept in the stencil (`keepShapeInStencil`); the overlay then draws only
+    // the units without a selected ring, and its "Cast" skips the kept shape, so
+    // its merged shape and outline cover the whole group as before. On 2000
     // engineers packed one unit apart (tools/scenarios/1p-ringperf-main.yaml,
     // D3D12) the Ranges pass took 7.4 ms of GPU time with none selected, 13.5
     // with half and 15.3 with all drawn twice; this way 7.3, 7.3 and 8.0.
@@ -2348,9 +1923,8 @@ namespace moho
     // before.
     if (!mVisibleProfiles.empty()) {
       if (const auto* const frustumList = camera->GetArmyUnitsInFrustum(); frustumList != nullptr) {
-        // A copy for the length of the pass (0x007F03D0), unlinked again at
-        // 0x007EEB13..0x007EEB52 as it goes out of scope.
-        const gpg::core::FastVectorN<WeakPtr<UserEntity>, 40> candidatePool(*frustumList);
+        // A copy for the length of the pass.
+        const scfa::core::FastVectorN<WeakPtr<UserEntity>, 40> candidatePool(*frustumList);
 
         for (SRangeRenderProfile& profile : mVisibleProfiles) {
           SelectedRings* selected = nullptr;
@@ -2379,7 +1953,7 @@ namespace moho
           );
           if (selected != nullptr && scratchPayload.empty()) {
             // Nothing left to draw over the kept selection shape: clear it here.
-            gpg::gal::Device::GetInstance()->Clear(false, false, true, 0xFFFFFFFFu, 1.0f, 0);
+            scfa::gal::Device::GetInstance()->Clear(false, false, true, 0xFFFFFFFFu, 1.0f, 0);
             continue;
           }
           RenderRingBatch(
@@ -2425,9 +1999,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007EE950 (FUN_007EE950, Moho::RangeRenderer::MoveCategories)
-   *
-   * What it does:
    * Rebuilds visible range profiles by resolving each category key through the
    * range-profile tree and appending matching profile values in caller order.
    */
@@ -2448,12 +2019,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007EE5A0 (FUN_007EE5A0, sub_7EE5A0)
-   *
-   * What it does:
-   * Finds-or-inserts one range-profile entry by extractor key in
-   * `RangeRenderer::mRangeProfiles`, then writes category mask, packed ring
-   * colors, and inner/outer ring radius lanes into the destination payload.
+   * Finds-or-inserts one range-profile entry by extractor key in `RangeRenderer::mRangeProfiles`, then writes category
+   * mask, packed ring colors, and inner/outer ring radius lanes into the destination payload.
    */
   void ApplyRangeProfileFilterToRenderer(
     const std::uint32_t highlightedColorPacked,
@@ -2476,10 +2043,8 @@ namespace moho
     SRangeRenderProfile profile{};
     profile.mExtractorName.assign_owned(extractorKey.view());
     profile.mCategoryFilter.mUniverse = categoryFilter->mUniverse;
-    profile.mCategoryFilter.mReserved04 = 0u;
     profile.mCategoryFilter.mBits.mFirstWordIndex = categoryFilter->mBits.mFirstWordIndex;
-    profile.mCategoryFilter.mBits.mReservedMetaWord = 0u;
-    (void)gpg::FastVectorN2RebindAndCopy(&profile.mCategoryFilter.mBits.mWords, &categoryFilter->mBits.mWords);
+    (void)scfa::FastVectorN2RebindAndCopy(&profile.mCategoryFilter.mBits.mWords, &categoryFilter->mBits.mWords);
     profile.mBuildRingColor = DecodePackedRgbaColor(buildColorPacked);
     profile.mSelectedRingColor = DecodePackedRgbaColor(selectedColorPacked);
     profile.mHighlightedRingColor = DecodePackedRgbaColor(highlightedColorPacked);
@@ -2490,47 +2055,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x007EF0B0 (FUN_007EF0B0, Moho::func_ExtractRanges)
-   * Mangled: (n/a — free function)
-   *
-   * IDA signature:
-   * void __stdcall func_ExtractRanges(
-   *     std::map_string_RangeExtractor::_Node *arg0,  // candidate-pool fastvector view
-   *     float arg4,                                   // alpha
-   *     std::string *a1,                              // profile (SRangeRenderProfile*)
-   *     std::map_string_RangeExtractor::_Node *a2);   // output ring-payload fastvector view
-   *
-   * What it does:
-   * Per-visible-profile extraction pass for `RangeRenderer::Render` Phase 2.
-   * Resolves the registered range extractor by the profile's extractor name,
-   * walks the pre-collected candidate selection-weak-ref pool, gates each
-   * candidate by live-unit checks, applies the profile's category filter,
-   * invokes the extractor's `Extract` virtual, and appends successful
-   * payloads to the output ring extraction payload vector.
-   *
-   * Engine addition: candidates in `skippedUnits` (sorted) are left out; see
-   * `RangeRenderer::Render`.
+   * Per-visible-profile extraction pass for `RangeRenderer::Render` Phase 2. Resolves the registered range extractor by
+   * the profile's extractor name, walks the pre-collected candidate selection-weak-ref pool.
    */
   void func_ExtractRanges(
-    const gpg::fastvector<WeakPtr<UserEntity>>& candidatePool,
+    const scfa::fastvector<WeakPtr<UserEntity>>& candidatePool,
     const float interpolationAlpha,
     const SRangeRenderProfile& profile,
     SRangeExtractionPayloadVector& outRingPayloadVector,
     const std::vector<const UserEntity*>* const skippedUnits
   )
   {
-    // Resolve the extractor for this profile. The binary emits a clear-then-
-    // find iterator sequence (FUN_007F0C50 followed by FUN_007F01D0); the
-    // recovered `GetRangeExtractor(name)` wraps the same logic in one typed
-    // free function and returns nullptr when no mapping exists, which mirrors
-    // the binary's "iterator == _Myhead -> bail" lane.
+    // Resolve the extractor for this profile.
     RangeExtractor* const extractor = GetRangeExtractor(profile.mExtractorName);
     if (extractor == nullptr) {
       return;
     }
 
-    // The binary's `Left != (... *)8` test is the null test on the decoded
-    // entity (`slot - 8`).
     for (const WeakPtr<UserEntity>& candidate : candidatePool) {
       UserEntity* const userEntity = candidate.GetObjectPtr();
       if (userEntity == nullptr) {

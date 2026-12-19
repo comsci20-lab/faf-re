@@ -18,12 +18,12 @@ namespace moho
   struct RTrailBlueprint;
 
   /**
-   * Engine addition (server mode, plan WP9.3): an effect manager with no `Sim`, which runs the sim's effect classes
-   * over an `IEffectHost` (the server-mode client's world, remote/client/EffectHosting.h). Its creates are the
-   * `CEffectManagerImpl` ones with a followed target (`IEffectFollowTarget`) in place of each `Entity*` and the
-   * blueprint already looked up: the same constructors, attached and seeded in the same order, and the same fidelity
-   * check. `Tick` is the base's serial walk; `PurgeDestroyedEffects` also forgets what each effect followed and tells
-   * `SetEndedHandler`'s handler which effects went, so whoever named them can forget them.
+   * Added in our engine implementation (server mode, plan WP9.3): an effect manager with no `Sim`, which runs the
+   * sim's effect classes over an `IEffectHost` (the server-mode client's world, remote/client/EffectHosting.h). Its
+   * creates are the `CEffectManagerImpl` ones with a followed target (`IEffectFollowTarget`) in place of each
+   * `Entity*` and the blueprint already looked up: the same constructors, attached and seeded in the same order.
+   * `Tick` is the base's serial walk; `PurgeDestroyedEffects` also forgets what each effect
+   * followed and tells `SetEndedHandler`'s handler which effects went, so whoever named them can forget them.
    *
    * One thread at a time, the thread that applies the client's views (as the sim's manager is the sim thread's).
    */
@@ -50,7 +50,7 @@ namespace moho
     [[nodiscard]] const IEffectFollowTarget* Follows(const IEffect& effect, bool beamEnd) const noexcept;
 
     /** `CreateEmitter`: placed at a point. */
-    IEffect* HostEmitterAt(const Wm3::Vector3<float>& position, const REmitterBlueprint* blueprint, int army);
+    IEffect* HostEmitterAt(const moho::math::Vector3<float>& position, const REmitterBlueprint* blueprint, int army);
     /** `CreateAttachedEmitter`: follows `target`'s bone. */
     IEffect* HostAttachedEmitter(Target target, int bone, const REmitterBlueprint* blueprint, int army);
     /** `CreateEmitterAtBone`: placed once at the bone's world transform. */
@@ -118,8 +118,6 @@ namespace moho
     /** Links a freshly constructed effect as `LinkActiveEffect` does. */
     template <class TEffect>
     TEffect* Link(TEffect* effect);
-    /** Destroys a create whose blueprint the client's fidelity leaves out, as the sim's creates do. */
-    void ApplyFidelity(IEffect* effect, const REffectBlueprint* blueprint);
 
     IEffectHost& mHost;
     // Looked up by effect and erased at its purge, never walked: its order reaches nothing, and no sim has one.

@@ -379,7 +379,7 @@ namespace scfa::editor
               chain.markers.begin(), chain.markers.begin() + static_cast<std::ptrdiff_t>(i), chain.markers[i]
             ) != chain.markers.begin() + static_cast<std::ptrdiff_t>(i)
           ) {
-            add(CheckIssue::Level::Note, chain.name, "chain names " + chain.markers[i] + " more than once", 0.0f, 0.0f);
+            add(CheckIssue::Level::Note, chain.name, "chain names " + chain.markers[i] + " twice or more", 0.0f, 0.0f);
             break;
           }
         }

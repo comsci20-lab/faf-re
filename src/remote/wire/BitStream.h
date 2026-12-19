@@ -7,10 +7,11 @@
 #include <span>
 #include <vector>
 
-// Engine addition, server mode: the bit-level writer and reader every server-mode wire
-// record is built with (plan §7.2). Little-endian bit order: the first bit written is bit 0
-// of byte 0. The reader never reads past its buffer and never allocates; once it runs out it
-// returns zeros and stays failed, so a decoder checks `Ok()` once at the end.
+// Added in our engine implementation, server mode: the bit-level writer and reader every
+// server-mode wire record is built with (plan §7.2). Little-endian bit order: the first bit
+// written is bit 0 of byte 0. The reader never reads past its buffer and never allocates;
+// once it runs out it returns zeros and stays failed, so a decoder checks `Ok()` once at the
+// end.
 
 namespace scfa::remote::wire
 {

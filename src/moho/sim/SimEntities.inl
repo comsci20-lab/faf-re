@@ -3,14 +3,6 @@
 // Part of Sim.cpp, included there: unit creation and running Lua in the sim.
 
 /**
- * Address: 0x007489E0 (FUN_007489E0)
- *
- * Moho::SUnitConstructionParams const &, bool
- *
- * IDA signature:
- * Moho::Unit *__userpurge Moho::Sim::CreateUnit@<eax>(Moho::SUnitConstructionParams *params@<esi>, char doCallback);
- *
- * What it does:
  * Applies army unit-cap checks and creates a Unit when caps allow.
  */
 Unit* Sim::CreateUnit(
@@ -46,9 +38,8 @@ Unit* Sim::CreateUnitForScript(
 }
 
 /**
- * The inlined construction in `cfunc_CreateInitialArmyUnitL` (0x00709340); see
- * the declaration in Sim.h for the evidence that no unit-cap gate stands in
- * front of it.
+ * The inlined construction in `cfunc_CreateInitialArmyUnitL`; see the declaration in Sim.h for the evidence that no
+ * unit-cap gate stands in front of it.
  */
 Unit* Sim::CreateInitialArmyUnit(
   const SUnitConstructionParams& params
@@ -62,21 +53,8 @@ Unit* Sim::CreateInitialArmyUnit(
 }
 
 /**
- * Address: 0x007468E0 (FUN_007468E0, ?TransferUnit@Sim@Moho@@QAEPAVUnit@2@PAV32@PAVSimArmy@2@@Z)
- * Mangled: ?TransferUnit@Sim@Moho@@QAEPAVUnit@2@PAV32@PAVSimArmy@2@@Z
- *
- * IDA signature:
- * Moho::Unit *__thiscall Moho::Sim::TransferUnit(Moho::Sim *this, Moho::Unit *unit, Moho::CArmyImpl *newArmy);
- *
- * What it does:
- * Recursively transfers `unit` (plus its transport-carried cargo and attached
- * child units) to `newArmy`. Drains the transport storage, detaches child units
- * (splicing each child's `TransportedByRef` weak link out of its chain),
- * recursively transfers cargo and children, constructs a replacement Unit owned
- * by `newArmy`, migrates pose / health / custom name, re-populates transport
- * storage, re-attaches the transferred children, then destroys the original.
- * Returns the replacement Unit, or nullptr when the source is dead/destroy-queued
- * or the new army is over its unit cap.
+ * Recursively transfers `unit` (plus its transport-carried cargo and attached child units) to `newArmy`. Drains the
+ * transport storage, detaches child units (splicing each child's `TransportedByRef` weak link out of its chain).
  */
 Unit* Sim::TransferUnit(
   Unit* const unit,
@@ -89,11 +67,11 @@ Unit* Sim::TransferUnit(
 
   // Cargo transferred out of this unit's transport storage (parallel to
   // transferredCargo below), and the children transferred after detach.
-  fa::vector<Unit*> transferredCargo;    // v57 (result of recursive transfer of stored units)
-  fa::vector<Unit*> transferredChildren; // v56 (result of recursive transfer of attached units)
-  fa::vector<Unit*> detachedChildren;    // v63 (mobile attached units, pre-detach)
-  fa::vector<int> childParentBones;      // v65 (each child's mParentBoneIndex, captured pre-detach)
-  fa::vector<int> childChildBones;       // v64 (each child's mChildBoneIndex, captured pre-detach)
+  fa::vector<Unit*> transferredCargo;    // result of recursive transfer of stored units
+  fa::vector<Unit*> transferredChildren; // result of recursive transfer of attached units
+  fa::vector<Unit*> detachedChildren;    // mobile attached units, pre-detach
+  fa::vector<int> childParentBones;      // each child's mParentBoneIndex, captured pre-detach
+  fa::vector<int> childChildBones;       // each child's mChildBoneIndex, captured pre-detach
 
   // --- Phase A: drain transport storage and recursively transfer the cargo ---
   if (IAiTransport* const transport = unit->AiTransport) {
@@ -118,10 +96,6 @@ Unit* Sim::TransferUnit(
       transferredCargo.push_back(transferred);
     }
 
-    // 0x007469C0 jumps straight to the replacement unit (0x00746CC2) when
-    // there is no transport, so the attached-child capture, detach and
-    // transfer below run only for units that have one.
-    // --- Phase B: capture mobile attached child units and their attach bones ---
     const fa::vector<Entity*>& attached = unit->GetAttachedEntities();
     for (Entity* const attachedEntity : attached) {
       if (!attachedEntity) {
@@ -242,11 +216,6 @@ Unit* Sim::TransferUnit(
 }
 
 /**
- * Address: 0x00748AA0 (FUN_00748AA0)
- *
- * unsigned int, Moho::RResId const &, Moho::SCoordsVec2 const &, float
- *
- * What it does:
  * Cheat-gated unit creation entrypoint; resolves unit blueprint, builds construction params,
  * and forwards into Sim::CreateUnit(const SUnitConstructionParams&, bool).
  */
@@ -281,41 +250,31 @@ void Sim::CreateUnit(
   }
 
   SUnitConstructionParams params(0, BuildUnitSpawnTransform(pos, heading), army, blueprint, nullptr, true);
-  // 0x00748BE7 clears only the elevation byte (+0x25). mUseLayerOverride stays 1
-  // from the ctor, so the Unit ctor keeps the requested heading instead of
-  // resetting it (or drawing a random yaw for SpawnRandomRotation blueprints).
   params.mFixElevation = 0;
 
   (void)CreateUnit(params, true);
 }
 
 /**
- * Address: 0x00748C00 (FUN_00748C00)
- *
- * What it does:
  * `ICommandSink` slot 7, a cheat command: creates prop `blueprint` at `loc`,
- * unrotated. Formerly split into a free `SpawnPropByBlueprint`, which added a
- * null/empty-blueprint early-out the binary does not have.
+ * unrotated. Formerly split into a free `SpawnPropByBlueprint`.
  */
 void Sim::CreateProp(
   const char* const blueprint,
-  const Wm3::Vec3f& loc
+  const moho::math::Vector3f& loc
 )
 {
   if (!CheatsEnabled()) {
     return;
   }
 
-  // 0x00748C15..0x00748C5D: identity orientation, then the position.
+  // Identity orientation, then the position.
   VTransform transform;
   transform.pos_ = loc;
   (void)PROP_Create(this, transform, blueprint);
 }
 
 /**
- * Address: 0x00748C80 (FUN_00748C80)
- *
- * What it does:
  * Looks up an entity by id, validates command-source ownership, then
  * destroys the entity through `Entity::Destroy()`.
  */
@@ -331,9 +290,6 @@ void Sim::DestroyEntity(
   entity->Destroy();
 }
 
-/**
- * Address: 0x00748CD0 (FUN_00748CD0, ?WarpEntity@Sim@Moho@@UAEXVEntId@2@ABVVTransform@2@@Z)
- */
 void Sim::WarpEntity(
   const EntId entityId,
   const VTransform& transform
@@ -352,15 +308,12 @@ void Sim::WarpEntity(
 }
 
 /**
- * Address: 0x00748D50 (FUN_00748D50, ?ProcessInfoPair@Sim@Moho@@UAEXVEntId@2@VStrArg@gpg@@1@Z)
- *
- * What it does:
  * Applies one UI/info key-value command lane to a controllable live unit.
  */
 void Sim::ProcessInfoPair(
   const EntId entityId,
-  const gpg::StrArg key,
-  const gpg::StrArg val
+  const scfa::StrArg key,
+  const scfa::StrArg val
 )
 {
   Entity* const entity = FindEntityById(mEntityDB, entityId);
@@ -368,15 +321,15 @@ void Sim::ProcessInfoPair(
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "SetFireState")) {
+  if (scfa::STR_EqualsNoCase(key, "SetFireState")) {
     Unit* const unit = entity->IsUnit();
     if (!unit) {
       return;
     }
 
     EFireState fireState = static_cast<EFireState>(0);
-    gpg::RRef fireStateRef{};
-    fireStateRef = gpg::MakeRRef<moho::EFireState>(&fireState);
+    scfa::RRef fireStateRef{};
+    fireStateRef = scfa::MakeRRef<moho::EFireState>(&fireState);
     (void)fireStateRef.SetLexical(val);
     if (static_cast<std::uint32_t>(fireState) <= 2u) {
       unit->SetFireState(static_cast<int>(fireState));
@@ -385,7 +338,7 @@ void Sim::ProcessInfoPair(
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "SetAutoMode")) {
+  if (scfa::STR_EqualsNoCase(key, "SetAutoMode")) {
     Unit* const unit = entity->IsUnit();
     bool value = false;
     if (unit && ParseBoolLiteral(val, value)) {
@@ -395,7 +348,7 @@ void Sim::ProcessInfoPair(
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "SetAutoSurfaceMode")) {
+  if (scfa::STR_EqualsNoCase(key, "SetAutoSurfaceMode")) {
     Unit* const unit = entity->IsUnit();
     bool value = false;
     if (unit && ParseBoolLiteral(val, value)) {
@@ -405,7 +358,7 @@ void Sim::ProcessInfoPair(
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "SetRepeatQueue")) {
+  if (scfa::STR_EqualsNoCase(key, "SetRepeatQueue")) {
     Unit* const unit = entity->IsUnit();
     bool value = false;
     if (unit && ParseBoolLiteral(val, value)) {
@@ -415,7 +368,7 @@ void Sim::ProcessInfoPair(
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "SetPaused")) {
+  if (scfa::STR_EqualsNoCase(key, "SetPaused")) {
     Unit* const unit = entity->IsUnit();
     bool value = false;
     if (unit && ParseBoolLiteral(val, value)) {
@@ -425,25 +378,25 @@ void Sim::ProcessInfoPair(
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "SiloBuildTactical")) {
+  if (scfa::STR_EqualsNoCase(key, "SiloBuildTactical")) {
     Unit* const unit = entity->IsUnit();
-    if (unit && gpg::STR_EqualsNoCase(val, "add")) {
+    if (unit && scfa::STR_EqualsNoCase(val, "add")) {
       QueueSiloBuildRequest(unit, 0);
     }
 
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "SiloBuildNuke")) {
+  if (scfa::STR_EqualsNoCase(key, "SiloBuildNuke")) {
     Unit* const unit = entity->IsUnit();
-    if (unit && gpg::STR_EqualsNoCase(val, "add")) {
+    if (unit && scfa::STR_EqualsNoCase(val, "add")) {
       QueueSiloBuildRequest(unit, 1);
     }
 
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "CustomName")) {
+  if (scfa::STR_EqualsNoCase(key, "CustomName")) {
     Unit* const unit = entity->IsUnit();
     if (unit) {
       unit->SetCustomName(std::string(val ? val : ""));
@@ -452,7 +405,7 @@ void Sim::ProcessInfoPair(
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "ToggleScriptBit")) {
+  if (scfa::STR_EqualsNoCase(key, "ToggleScriptBit")) {
     Unit* const unit = entity->IsUnit();
     if (unit) {
       unit->ToggleScriptBit(std::atoi(val));
@@ -461,7 +414,7 @@ void Sim::ProcessInfoPair(
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "PlayNoStagingPlatformsVO")) {
+  if (scfa::STR_EqualsNoCase(key, "PlayNoStagingPlatformsVO")) {
     Unit* const unit = entity->IsUnit();
     if (!unit) {
       return;
@@ -471,7 +424,7 @@ void Sim::ProcessInfoPair(
     return;
   }
 
-  if (gpg::STR_EqualsNoCase(key, "PlayBusyStagingPlatformsVO")) {
+  if (scfa::STR_EqualsNoCase(key, "PlayBusyStagingPlatformsVO")) {
     Unit* const unit = entity->IsUnit();
     if (!unit) {
       return;
@@ -482,23 +435,7 @@ void Sim::ProcessInfoPair(
   }
 }
 
-/**
- * Address: 0x00749A70 (FUN_00749A70)
- *
- * char const *, LuaPlus::LuaObject const &
- *
- * IDA signature:
- * void __thiscall Moho::Sim::ExecuteLuaInSim(
- *   Moho::Sim *this,
- *   char const *functionName,
- *   LuaPlus::LuaObject const &args);
- *
- * What it does:
- * Cheat-gated: calls the global Lua function `functionName` with `args` and
- * restores the stack top. A script error, including a name that is not a
- * function (the LuaFunction constructor raises that), is logged instead of
- * reaching the command decoder.
- */
+/** Cheat-gated: calls the global Lua function `functionName` with `args` and restores the stack top. */
 void Sim::ExecuteLuaInSim(
   const char* const functionName,
   const LuaPlus::LuaObject& args
@@ -518,20 +455,11 @@ void Sim::ExecuteLuaInSim(
     function.Call_Object(args);
     lua_settop(state, savedTop);
   } catch (const std::exception& error) {
-    gpg::Warnf("Error running global lua function '%s':\n%s", functionName, error.what());
+    scfa::Warnf("Failed to run global lua function '%s':\n%s", functionName, error.what());
   }
 }
 
-// Given moho:: linkage rather than internal: the shipped binary had this
-// file-static beside its only caller, but our tree recovers that caller
-// (ISSUE_FactoryCommand) into CWldSession.cpp, so an internal-linkage body
-// here can never satisfy it - it was one of the /FORCE-swallowed LNK2019s.
-
 /**
- * Address: 0x00749B60 (FUN_00749B60,
- * ?LuaSimCallback@Sim@Moho@@UAEXPBDABVLuaObject@LuaPlus@@ABV?$BVSet@HUEntIdUniverse@Moho@@@2@@Z)
- *
- * What it does:
  * Imports `/lua/SimCallbacks.lua`, resolves `DoCallback`, builds an optional
  * selected-unit table, then executes `DoCallback(callbackName,args,units)`.
  */
@@ -545,8 +473,7 @@ void Sim::LuaSimCallback(
   if (!entities.Empty()) {
     selectedUnits.AssignNewTable(mLuaState, 0, 0);
 
-    // `end()` is re-evaluated every pass, as the binary's loop calls
-    // 0x006E7A00 each time round.
+    // `end()` is re-evaluated every pass.
     int luaIndex = 1;
     for (BVSet<EntId, EntIdUniverse>::const_iterator it = entities.begin(); it != entities.end(); ++it) {
       Entity* const entity = FindEntityById(mEntityDB, *it);
@@ -567,10 +494,9 @@ void Sim::LuaSimCallback(
 #if SCFA_SERVER_MODE
   const SSyncRoutingCommand routingCommand(*this);
 #endif
-  // A script error is logged, not propagated: the binary's only handler here is
-  // `catch (lua_RuntimeError&)` (FuncInfo 0x00EE1C84, funclet 0x00749D74).
-  // Without it one bad UI callback (e.g. a wrong-arity Issue* call inside
-  // SimCallbacks.lua) unwinds out of the sim thread and terminates the game.
+  // A script error is logged. Without it one bad UI callback (e.g. a
+  // wrong-arity Issue* call inside SimCallbacks.lua) unwinds out of the sim
+  // thread and terminates the game.
   try {
     lua_State* const state = mLuaState->m_state;
     const int oldTop = lua_gettop(state);
@@ -579,28 +505,17 @@ void Sim::LuaSimCallback(
     doCallback(callbackName, args, selectedUnits);
     lua_settop(state, oldTop);
   } catch (const lua_RuntimeError& error) {
-    gpg::Warnf("Error running sim lua callback function '%s':\n%s", callbackName, error.what());
+    scfa::Warnf("Failed to run sim lua callback function '%s':\n%s", callbackName, error.what());
   }
 }
 
 /**
- * Address: 0x0070A4C0 (FUN_0070A4C0, Moho::Sim::SetArmyColor)
- *
- * IDA signature:
- * int __cdecl Moho::Sim::SetArmyColor(
- *   Moho::Sim* sim,
- *   std::vector<std::string>* commandArgs,
- *   Wm3::Vector3<float>* worldPos,
- *   Moho::CArmyImpl* focusArmy,
- *   Moho::EntitySetTemplate<Unit>* selectedUnits);
- *
- * What it does:
  * Parses and applies the `SetArmyColor` sim-console command.
  */
 int Sim::SetArmyColor(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -639,23 +554,13 @@ int Sim::SetArmyColor(
 }
 
 /**
- * Address: 0x0064BD20 (FUN_0064BD20, Moho::Sim::DamageUnit)
- *
- * IDA signature:
- * void callcnv_33 Moho::Sim::DamageUnit(Moho::Sim *a1, std::vector_string *a4,
- *     Wm3::Vector3f *a3, Moho::CArmyImpl *_B0, std::vector_WeakObject_IUnit *a5);
- *
- * What it does:
- * `DamageUnit <amount>` console command - see the declaration. The binary
- * open-codes both weak-pointer operations as owner-chain walks: the instigator
- * detach at 0x0064BDE6..0x0064BDFD and the per-unit target rebind at
- * 0x0064BE60..0x0064BEA9. Both are exactly `WeakPtr<T>::Set`, so they are
+ * `DamageUnit <amount>` console command - see the declaration. Both are exactly `WeakPtr<T>::Set`, so they are
  * expressed through it rather than re-spelled here.
  */
 int Sim::DamageUnit(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -672,12 +577,12 @@ int Sim::DamageUnit(
   damage.mMethod = CDamage_SINGLE_TARGET;
   damage.mAmount = static_cast<float>(std::atof(commandArgs->at(1).c_str()));
 
-  // 0x0064BDE6: the instigator the CDamage constructor installed is unlinked
-  // again, so debug damage is attributed to nobody.
+  // The instigator the CDamage constructor installed is unlinked again, so
+  // debug damage is attributed to nobody.
   damage.mInstigator.Set(nullptr);
 
-  // 0x0064BE01..0x0064BE36: the shared zero vector at 0x00F3D21C.
-  damage.mVector = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
+  // The shared zero vector.
+  damage.mVector = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
   damage.mType = kDamageUnitDamageType;
   damage.mDamageFriendly = 1u;
 
@@ -694,16 +599,13 @@ int Sim::DamageUnit(
 }
 
 /**
- * Address: 0x00651B00 (FUN_00651B00, Moho::Sim::dbg)
- *
- * What it does:
  * Toggles one debug overlay by name, or prints available overlays and
  * prefix-match diagnostics when selection is omitted/ambiguous.
  */
 int Sim::dbg(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -733,7 +635,7 @@ int Sim::dbg(
 
   const std::string& requestedOverlayName = commandArgs->at(1);
 
-  gpg::RType* selectedType = TryFindExactDebugOverlayType(requestedOverlayName);
+  scfa::RType* selectedType = TryFindExactDebugOverlayType(requestedOverlayName);
   if (selectedType == nullptr) {
     std::vector<const RDebugOverlayClass*> prefixMatches;
     CollectPrefixDebugOverlayTypes(requestedOverlayName, prefixMatches);
@@ -771,23 +673,20 @@ int Sim::dbg(
     return 0;
   }
 
-  // 0x00651E52: no null test (`NewPtr` asserts its result); unlink, then
-  // link before the head.
+  // No null test (`NewPtr` asserts its result); unlink, then link before the
+  // head.
   sim->mDebugOverlays.push_back(CreateDebugOverlayInstance(*selectedType));
 
   return 0;
 }
 
 /**
- * Address: 0x006D17B0 (FUN_006D17B0, Moho::Sim::DebugSetConsumptionActive)
- *
- * What it does:
  * Enables upkeep consumption for each currently selected unit.
  */
 int Sim::DebugSetConsumptionActive(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -804,15 +703,12 @@ int Sim::DebugSetConsumptionActive(
 }
 
 /**
- * Address: 0x006D17F0 (FUN_006D17F0, Moho::Sim::DebugSetConsumptionInActive)
- *
- * What it does:
  * Disables upkeep consumption for each currently selected unit.
  */
 int Sim::DebugSetConsumptionInActive(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -829,16 +725,13 @@ int Sim::DebugSetConsumptionInActive(
 }
 
 /**
- * Address: 0x006D1830 (FUN_006D1830, Moho::Sim::DebugSetProductionActive)
- *
- * What it does:
  * Marks selected units as production-active and dispatches
  * `OnProductionActive`.
  */
 int Sim::DebugSetProductionActive(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -856,16 +749,13 @@ int Sim::DebugSetProductionActive(
 }
 
 /**
- * Address: 0x006D1880 (FUN_006D1880, Moho::Sim::DebugSetProductionInActive)
- *
- * What it does:
  * Marks selected units as production-inactive and dispatches
  * `OnProductionInActive`.
  */
 int Sim::DebugSetProductionInActive(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -883,15 +773,12 @@ int Sim::DebugSetProductionInActive(
 }
 
 /**
- * Address: 0x006D18D0 (FUN_006D18D0, Moho::Sim::DebugAIStatesOn)
- *
- * What it does:
  * Enables per-unit AI debug-state display for currently selected units.
  */
 int Sim::DebugAIStatesOn(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -908,16 +795,13 @@ int Sim::DebugAIStatesOn(
 }
 
 /**
- * Address: 0x006D1900 (FUN_006D1900, Moho::Sim::DebugAIStatesOff)
- *
- * What it does:
  * Disables per-unit AI debug-state display for currently selected units and
  * clears published AI debug stats.
  */
 int Sim::DebugAIStatesOff(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -935,16 +819,13 @@ int Sim::DebugAIStatesOff(
 }
 
 /**
- * Address: 0x0075ED00 (FUN_0075ED00, Moho::Sim::TrackStats)
- *
- * What it does:
  * Parses `TrackStats <true|false|reset>` and either toggles selected-unit
  * tracking for the focus army or clears `RealTimeStats` for all armies.
  */
 int Sim::TrackStats(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -955,7 +836,7 @@ int Sim::TrackStats(
     const char* const commandName =
       (commandArgs != nullptr && !commandArgs->empty()) ? commandArgs->front().c_str() : "TrackStats";
     if (sim != nullptr) {
-      sim->Printf("usage: %s <true|false|reset>", commandName);
+      sim->Printf("input: %s <true|false|reset>", commandName);
     }
     return 0;
   }
@@ -968,7 +849,6 @@ int Sim::TrackStats(
         return;
       }
 
-      // 0x0075EE21: the byte at unit+0x200, i.e. Entity+0x1F8.
       unit.RealtimeStatsEnabled = enableTracking ? 1u : 0u;
     });
     return 0;
@@ -991,20 +871,8 @@ namespace
 {
 
   /**
-   * Address: 0x0075FDB0 (FUN_0075FDB0)
-   *
-   * What it does:
-   * Sorts one contiguous `DumpUnitsCountEntry` range by descending population
-   * count using the binary lane's non-stable ordering contract.
-   *
-   * The binary's hand-rolled introsort variant recursively invokes the MSVC8
-   * `_Adjust_heap` sift-down lane on this element type -- see
-   * `Address: 0x00760590 (FUN_00760590` on the `DumpUnitsCountEntry`
-   * instantiation cited in `legacy/algorithms/Sort.h`'s `adjust_heap`
-   * template. `std::sort` in modern C++20 encapsulates the same heapify +
-   * partition + insertion-sort machinery with identical worst-case order,
-   * so the explicit heapify helper disappears at the intent-first source
-   * level while preserving binary-equivalent ordering for finite inputs.
+   * `std::sort` in modern C++20 encapsulates the same heapify + partition + insertion-sort machinery with identical
+   * worst-case order.
    */
   void SortDumpUnitsCountEntries(
     DumpUnitsCountEntry* const begin,
@@ -1026,16 +894,13 @@ namespace
 }
 
 /**
- * Address: 0x0075EE50 (FUN_0075EE50, Moho::Sim::DumpUnits)
- *
- * What it does:
  * Aggregates live units by blueprint owner pointer, sorts by descending
  * population, and logs one `"<blueprintId> <count>"` line per entry.
  */
 int Sim::DumpUnits(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -1050,8 +915,8 @@ int Sim::DumpUnits(
   }
 
   // ABI: fa::vector so counts.push_back(...) names the MSVC8 STL grow lane
-  // vector<DumpUnitsCountEntry>::_Insert_n (FUN_0075F810) on the capacity-full
-  // path, matching the original binary; std::vector would inline its own grow.
+  // vector<DumpUnitsCountEntry>::_Insert_n on the capacity-full path;
+  // std::vector would inline its own grow.
   fa::vector<DumpUnitsCountEntry> counts;
   EntityDB* const entityDb = sim->mEntityDB;
   CEntityDbAllUnitsNode* node = entityDb->AllUnitsEnd(0u);
@@ -1086,37 +951,20 @@ int Sim::DumpUnits(
       continue;
     }
 
-    gpg::Logf("%s %i", entry.blueprint->mBlueprintId.c_str(), entry.count);
+    scfa::Logf("%s %i", entry.blueprint->mBlueprintId.c_str(), entry.count);
   }
 
   return 0;
 }
 
 /**
- * Address: 0x0075D7A0 (FUN_0075D7A0, Moho::Sim::DebugDumpArmyStats)
- *
- * IDA signature:
- * void __cdecl Moho::Sim::DebugDumpArmyStats(
- *     Moho::Sim *sim, std::vector_string *commandArgs, Wm3::Vector3f *worldPos,
- *     Moho::CArmyImpl *focusArmy, std::vector_WeakObject_IUnit *selectedUnits);
- *
- * What it does:
- * `DebugDumpArmyStats <armyIndex>` console callback. With fewer than two
- * tokens it prints the usage line; otherwise it parses the index, looks that
- * army up in `mArmiesList` (`[edx+910h]`/`[edx+914h]` at 0x0075D7F5 and
- * 0x0075D802) and, when the slot holds a live army, dumps its stat snapshot
- * through `CArmyStats::DumpStats` (0x0075D838).
- *
- * The binary indexes `mArmiesList` twice - once to load the army pointer at
- * 0x0075D814 and once for the `GetArmyStats` call at 0x0075D82E - so the
- * inlined bounds check appears twice, and the failing arm at 0x0075D840 is
- * the usual null-deref trap. Only the first index can actually fail, so the
- * recovered form keeps the single guard the source expressed.
+ * `DebugDumpArmyStats <armyIndex>` console callback. With fewer than two tokens it prints the usage line; otherwise it
+ * parses the index, looks that army up in `mArmiesList` and, when the slot holds a live army.
  */
 int Sim::DebugDumpArmyStats(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -1143,15 +991,12 @@ int Sim::DebugDumpArmyStats(
 }
 
 /**
- * Address: 0x0064BB80 (FUN_0064BB80, Moho::Sim::SallyShears)
- *
- * What it does:
  * Toggles fog-of-war state across every army recon database.
  */
 int Sim::SallyShears(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -1184,5 +1029,5 @@ namespace
 {
   constexpr std::uint64_t kInt64SignBitMask = 0x8000000000000000ull;
   constexpr std::uint64_t kInt64MagnitudeMask = 0x7FFFFFFFFFFFFFFFull;
-  // 0x0064BA94..0x0064BAA4: fild of the sign-bit-only qword, then fchs: +2^63.
+  // Fild of the sign-bit-only qword, then fchs: +2^63.
   constexpr double kSignedInt64HighBitContribution = 9223372036854775808.0;

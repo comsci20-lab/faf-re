@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP1): platform::secret on POSIX (src/platform/SecretStore.h).
+// Added in our engine implementation (in-game launcher plan, WP1): platform::secret on POSIX
+// (src/platform/SecretStore.h).
 //
 // Not encrypted yet: the "sealed" text is the secret behind a marker line, and what keeps it to this user is the
 // file's owner-only permissions, which FafAuth sets (0600). That is how the official FAF client keeps its refresh

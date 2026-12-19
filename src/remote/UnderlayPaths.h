@@ -6,10 +6,10 @@
 #include <string>
 #include <unordered_map>
 
-// Engine addition, server mode (plan WP11.2, WPL.4): the strategic underlay each entity shows,
-// by file path. The sim holds the underlay as a texture, which only a client can load (without
-// one the texture is null: CD3DBatchTexture.h sBatchTextureFromFile), so the path is recorded
-// where the sim sets it and the frame builder sends that.
+// Added in our engine implementation, server mode (plan WP11.2, WPL.4): the strategic underlay
+// each entity shows, by file path. The sim holds the underlay as a texture, which only a
+// client can load (without one the texture is null: CD3DBatchTexture.h sBatchTextureFromFile),
+// so the path is recorded where the sim sets it and the frame builder sends that.
 
 namespace scfa::remote
 {

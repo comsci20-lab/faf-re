@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #522): the launcher's paths as text (moho/app/LauncherPaths.h) keep every alphabet, whatever
-// the system's own code page is.
+// Added in our engine implementation (issue #522): the launcher's paths as text (moho/app/LauncherPaths.h) keep every
+// alphabet, whatever the system's own code page is.
 
 #include <gtest/gtest.h>
 

@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <new>
 
-#include "gpg/core/containers/FastVector.h"
+#include "scfa/core/containers/FastVector.h"
 #include "moho/terrain/splat/CWldSplat.h"
 
 namespace moho
@@ -22,13 +22,12 @@ namespace moho
 
   template <std::size_t InlineVertices>
   SplatOutputBudget PrepareSplatOutput(
-    gpg::core::FastVectorN<CWldSplat::SplatVertex, InlineVertices>& vertices,
+    scfa::core::FastVectorN<CWldSplat::SplatVertex, InlineVertices>& vertices,
     int tier
   )
   {
     static_assert(InlineVertices == 1000 || InlineVertices == 10000);
     constexpr std::size_t inlineQuads = InlineVertices / 4;
-    // Original code stops BEFORE appending the nominal 250th/2500th splat.
     // Invalid console/pref values must not increase the allocation budget.
     if (tier != 1 && tier != 2 && tier != 3) {
       vertices.ResetStorageToInline();
@@ -90,7 +89,7 @@ namespace moho
 
   template <std::size_t InlineVertices>
   bool TryGrowSplatOutput(
-    gpg::core::FastVectorN<CWldSplat::SplatVertex, InlineVertices>& vertices,
+    scfa::core::FastVectorN<CWldSplat::SplatVertex, InlineVertices>& vertices,
     SplatOutputBudget& budget
   )
   {

@@ -6,18 +6,8 @@ namespace
 {
 
   /**
-   * Address: 0x008B5EB0 (FUN_008B5EB0)
-   *
-   * What it does:
-   * Removes this command's issue-helper entry from the active session's
-   * command-issue map, if present.
-   *
-   * Real `fa::map<CmdId, UserCommandIssueHelper*>::erase(const
-   * key_type&)` call on `CommandManager::mCommands` -- "covered by typed
-   * source construct... no standalone SDK address owner emitted" per this
-   * token's own progress-DB note, matching the `Sim.cpp` precedent (see
-   * `FindSessionCommandIssueHelperById`'s citation above for the shared
-   * rb-tree cleanup this migration is part of).
+   * Removes this command's issue-helper entry from the active session's command-issue map, if present. Real
+   * `fa::map<CmdId, UserCommandIssueHelper*>::erase(const key_type&)` call on `CommandManager::mCommands`.
    */
   void DiscardActiveSessionCommandIssueHelper(
     const UserCommandIssueHelper& helper
@@ -32,11 +22,8 @@ namespace
   }
 
   /**
-   * Engine change (server mode): lockstep never frees a helper before its issue
-   * beat, so a pending queue edit may hold its raw helper. The server can
-   * release a command early, so no pending edit may outlive the helper it
-   * names. Every queue that holds an edit of `helper` is owned by a unit that
-   * one of its select/deselect events names, so those units are the ones to walk.
+   * Changed in our engine implementation (server mode): lockstep never frees a helper before its issue beat, so a
+   * pending queue edit may hold its raw helper.
    */
   void ForgetPendingQueueEditsOfHelper(
     UserCommandIssueHelper& helper
@@ -61,11 +48,8 @@ namespace
 namespace moho
 {
   /**
-   * Engine change (server mode): clears `mHelper` on every pending edit of
-   * `queue` that names `helper`, then marks the resolved links dirty. The
-   * rebuild skips those edits (a null Add breaks out, a null Remove matches
-   * nothing because a rebuild only holds live links), and they keep draining
-   * by beat. Called from `ForgetPendingQueueEditsOfHelper` on helper deletion.
+   * Changed in our engine implementation (server mode): clears `mHelper` on every pending edit of `queue` that names
+   * `helper`, then marks the resolved links dirty.
    */
   void ForgetHelperInQueueEdits(
     UserCommandQueue* const queue,
@@ -91,19 +75,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x0081D030 (FUN_0081D030)
-   *
-   * What it does:
-   * Returns the active user-command queue length (element count) by rebuilding
-   * and resolving the current queue vector, then computing `(end - begin)`.
-   * Exposed (namespace moho, declared in UserUnit.h) so the client-side
-   * `ISSUE_Command` keystone (Sim.cpp) can enforce the 500-entry depth cap.
+   * Returns the active user-command queue length (element count) by rebuilding and resolving the current queue vector,
+   * then computing `(end - begin)`.
    */
   [[nodiscard]] std::int32_t GetUserUnitManagerQueueSize(
     UserCommandQueue* const managerPtr
   ) noexcept
   {
-    const gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
+    const scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
       RebuildAndGetUserUnitManagerQueue(managerPtr);
     return static_cast<std::int32_t>(queueVector->size());
   }
@@ -113,12 +92,8 @@ namespace
 {
 
   /**
-   * Address: 0x008B43F0 (FUN_008B43F0, func_GetEntitiesUnderCursor)
-   *
-   * What it does:
-   * Rebuilds one cached command-issue cursor entity weak-set when dirty:
-   * seeds from stored cursor entity-id lanes, then replays queued issue events
-   * (`type 0` merge, `type 3` erase) into the cache and returns that set.
+   * Rebuilds one cached command-issue cursor entity weak-set when dirty: seeds from stored cursor entity-id lanes, then
+   * replays queued issue events (`type 0` merge, `type 3` erase) into the cache and returns that set.
    */
   [[nodiscard]] WeakSet<UserUnit>* GetEntitiesUnderCursor(
     UserCommandIssueHelper& helper
@@ -128,8 +103,8 @@ namespace
       helper.mVariableDataDirty = 0u;
       helper.mCursorEntitySet.Clear();
 
-      // 0x008B4450..0x008B4495: every stored id, found or not, goes through
-      // `Add` (0x00822270); a miss adds a dead entry the next walk drops.
+      // Every stored id, found or not, goes through `Add`; a miss adds a dead
+      // entry the next walk drops.
       for (const EntId entityId : helper.mVariableData.mEntIds) {
         UserEntity* const entity = FindSessionEntityById(WLD_GetActiveSession(), static_cast<std::int32_t>(entityId));
         (void)helper.mCursorEntitySet.Add(static_cast<UserUnit*>(entity));
@@ -156,18 +131,8 @@ namespace moho
 {
 
   /**
-   * Address: 0x008B6DE0 (FUN_008B6DE0, struct_UserUnitManager::add)
-   *
-   * IDA signature:
-   * int *__userpurge struct_UserUnitManager::add@<eax>(
-   *     struct_UserUnitManager *a1@<edi>, _DWORD *eax0@<eax>, int a3, int a4);
-   *
-   * What it does:
-   * Records one pending Add edit for `manager` ({cmdId, Add, helper, index},
-   * built at 0x008B6DFB-0x008B6E07), enqueues the helper's select-unit update
-   * event against the manager's owner unit, and marks the resolved links
-   * dirty. `index` is the issue data's `mIndex` (`ISSUE_Command` pushes
-   * `[esp+0x148]`, i.e. `data+0x08`, at 0x008B0566); -1 appends.
+   * Records one pending Add edit for `manager` ({cmdId, Add, helper, index}), enqueues the helper's select-unit update
+   * event against the manager's owner unit, and marks the resolved links dirty.
    */
   void UserUnitManagerAdd(
     UserCommandQueue* const manager,
@@ -185,12 +150,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B6E60 (FUN_008B6E60, struct_UserUnitManager::reset)
-   *
-   * What it does:
-   * Clears one user-unit command-issue queue and pushes a Reset edit
-   * {commandType, Reset, null, -1}, marks the resolved-link range dirty, and
-   * restores it to inline storage.
+   * Clears one user-unit command-issue queue and pushes a Reset edit {commandType, Reset, null, -1}, marks the
+   * resolved-link range dirty, and restores it to inline storage.
    */
   void ResetUserUnitManagerState(
     UserCommandQueue* const managerPtr,
@@ -210,7 +171,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B6EE0 (FUN_008B6EE0, sub_8B6EE0) - see the doc comment on
    * the declaration in UserUnit.h.
    */
   void RecordUnitManagerCommandHelperRemoval(
@@ -228,19 +188,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x008C63B0 (FUN_008C63B0)
-   *
-   * What it does:
    * Rebinds the startup metatable-factory index lane for
    * `CScrLuaMetatableFactory<UserUnit>` and returns that singleton.
    */
   /**
-   * Address: 0x008B3DC0 (FUN_008B3DC0, sub_8B3DC0)
-   *
-   * What it does:
-   * See the declaration in CommandIssueHelper.h. The binary leaves the unit
-   * set's allocator proxy (+0x08) unwritten; the default member state here
-   * zeroes it, which is not observable.
+   * See the declaration in CommandIssueHelper.h.
    */
   UserCommandIssueLocalEvent::UserCommandIssueLocalEvent(
     const CmdId cmdId,
@@ -255,9 +207,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x008B3EC0 (FUN_008B3EC0, struct_CommandIssueHelper::struct_CommandIssueHelper)
-   *
-   * What it does:
    * Copies command constant data, initializes variable command payload
    * state and local queue lanes, and creates an empty cursor weak-set.
    */
@@ -269,19 +218,14 @@ namespace moho
     : WeakObject()
     , mConstantData(constantData)
     , mVariableData()
-    , mReservedB0(0u)
     , mDeleteWhenDue(deleteWhenDue)
     , mVariableDataDirty(1u)
-    , mReservedB3(0u)
     , mDueSeqNo(dueSeqNo)
     , mLocalQueue{}
     , mCursorEntitySet()
   {}
 
   /**
-   * Address: 0x008B4C20 (FUN_008B4C20)
-   *
-   * What it does:
    * Retires this helper once its due sequence is reached, otherwise drains
    * due local command-issue events and marks variable data dirty.
    */
@@ -312,23 +256,15 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B3F80 (FUN_008B3F80, struct_CommandIssueHelper::~struct_CommandIssueHelper)
-   * Mangled: ??1struct_CommandIssueHelper@@QAE@@Z
-   *
-   * What it does:
-   * Removes this helper's command-id entry from the active session command
-   * map, releases cursor/entity weak-set storage and local queued issue
-   * events, and then relies on typed command payload members for teardown.
-   * Engine change (server mode): also forgets this helper in the pending
-   * queue edits that name it (`ForgetPendingQueueEditsOfHelper`).
+   * Removes this helper's command-id entry from the active session command map, releases cursor/entity weak-set storage
+   * and local queued issue events, and then relies on typed command payload members for teardown.
    */
   UserCommandIssueHelper::~UserCommandIssueHelper() noexcept
   {
     DiscardActiveSessionCommandIssueHelper(*this);
     ForgetPendingQueueEditsOfHelper(*this);
-    // `mCursorEntitySet`, then `mLocalQueue` (0x008B5210), are destroyed as
-    // members, and the `WeakObject` base drops the weak references last
-    // (0x008B4049).
+    // `mCursorEntitySet`, then `mLocalQueue`, are destroyed as members, and the
+    // `WeakObject` base drops the weak references last.
   }
 
   UserCommandIssueHelper* FindCommandIssueHelperInSession(
@@ -354,13 +290,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B73E0 (FUN_008B73E0)
-   *
-   * What it does:
    * Rebuilds/resolves one user-unit command queue and returns whether it
    * currently contains the supplied command-issue helper.
    */
-  gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* GetUserUnitManagerQueueLinks(
+  scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* GetUserUnitManagerQueueLinks(
     UserCommandQueue* const manager
   ) noexcept
   {
@@ -376,7 +309,7 @@ namespace moho
       return false;
     }
 
-    const gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
+    const scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
       RebuildAndGetUserUnitManagerQueue(manager);
     if (queueVector == nullptr) {
       return false;
@@ -393,7 +326,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008B7320 (FUN_008B7320, struct_UserUnitManager::Get) - see
    * the doc comment on the declaration in UserUnit.h.
    */
   UserCommandIssueHelper* GetUserUnitManagerLastQueuedHelper(
@@ -407,18 +339,13 @@ namespace moho
     return GetLastQueuedUserCommandHelper(manager);
   }
 
-  /**
-   * Address: 0x0081DD00 inlines this exact tail dereference (see the doc
-   * comment on the declaration in UserUnit.h for why this differs from
-   * `ResolveUserUnitFrontCommandIssueHelper`/`GetLastQueuedUserCommandHelper`).
-   */
   UserCommandIssueHelper* FindColocatedQueuedBuildOrderInManager(
     UserCommandQueue* const manager,
-    const Wm3::Vector3f& dragPosition,
+    const moho::math::Vector3f& dragPosition,
     const REntityBlueprint* const candidateBlueprint
   ) noexcept
   {
-    gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
+    scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
       RebuildAndGetUserUnitManagerQueue(manager);
     if (queueVector == nullptr || queueVector->empty() || candidateBlueprint == nullptr) {
       return nullptr;
@@ -437,7 +364,7 @@ namespace moho
         continue;
       }
 
-      const Wm3::Vector3f anchor = ResolveCommandGraphAnchorWorldPosition(*queuedHelper);
+      const moho::math::Vector3f anchor = ResolveCommandGraphAnchorWorldPosition(*queuedHelper);
       if (candidateBlueprint->mFootprint.ToCellPos(anchor) == dragCell) {
         return queuedHelper;
       }
@@ -450,7 +377,7 @@ namespace moho
     UserCommandQueue* const manager
   ) noexcept
   {
-    gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
+    scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
       RebuildAndGetUserUnitManagerQueue(manager);
     if (queueVector == nullptr || queueVector->empty()) {
       return nullptr;
@@ -459,25 +386,20 @@ namespace moho
     return queueVector->back().GetObjectPtr();
   }
 
-  /**
-   * Address: 0x0081DD00 inlines this scan (see the doc comment on the
-   * declaration in UserUnit.h).
-   */
   bool UserUnitManagerQueueHasUniformCommandType(
     UserCommandQueue* const manager,
     const EUnitCommandType commandType
   ) noexcept
   {
-    gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
+    scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
       RebuildAndGetUserUnitManagerQueue(manager);
     if (queueVector == nullptr) {
       return true;
     }
 
     for (const WeakPtr<UserCommandIssueHelper>& link : *queueVector) {
-      // Skips a link whose command was released (server mode can drop one a
-      // queue still names), as AddCommandQueueToCommandGraph does. The binary
-      // dereferences it unconditionally; with no null link the result is the same.
+      // Skips a link whose command was released (server mode can drop one a queue
+      // still names), as AddCommandQueueToCommandGraph does.
       UserCommandIssueHelper* const helper = link.GetObjectPtr();
       if (helper == nullptr) {
         continue;
@@ -491,10 +413,6 @@ namespace moho
     return true;
   }
 
-  /**
-   * Address: 0x0081DEF0 inlines this scan (see the doc comment on the
-   * declaration in UserUnit.h).
-   */
   void RestartQueuedCommandsFromHelper(
     UserCommandQueue* const manager,
     UserCommandIssueHelper* const helper,
@@ -502,7 +420,7 @@ namespace moho
     const EUnitCommandType restartCommandType
   ) noexcept
   {
-    gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
+    scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const queueVector =
       RebuildAndGetUserUnitManagerQueue(manager);
     if (queueVector == nullptr) {
       return;
@@ -533,9 +451,6 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x008BF612 (inside FUN_008BF420, once per queue)
- *
- * What it does:
  * See the declaration in UserCommandQueue.h.
  */
 UserCommandQueue::UserCommandQueue(

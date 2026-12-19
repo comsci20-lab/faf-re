@@ -3,9 +3,6 @@
 // Part of LuaObject.cpp, included there: the string library (lstrlib).
 
 /**
- * Address: 0x00924E20 (FUN_00924E20, str_rep)
- *
- * What it does:
  * Repeats arg-1 string arg-2 times and pushes the concatenated result.
  */
 int str_rep(
@@ -27,14 +24,8 @@ int str_rep(
 }
 
 /**
- * Address: 0x00924FB0 (FUN_00924FB0, writer)
- *
- * What it does:
- * Appends one Lua bytecode dump chunk into a `luaL_Buffer` sink and returns
- * success (`1`) to the dump producer.
- *
- * Signature is `lua_Chunkwriter`'s, which is how `str_dump` hands it to
- * `lua_dump`; the sink arrives as the opaque user-data lane.
+ * Appends one Lua bytecode dump chunk into a `luaL_Buffer` sink and returns success (`1`) to the dump producer.
+ * Signature is `lua_Chunkwriter`'s, which is how `str_dump` hands it to `lua_dump`.
  */
 int writer(
   lua_State* const,
@@ -48,9 +39,6 @@ int writer(
 }
 
 /**
- * Address: 0x00924EA0 (FUN_00924EA0, str_byte)
- *
- * What it does:
  * Returns one byte value from arg-1 at optional arg-2 position, honoring
  * Lua's negative-index adjustment and out-of-range empty-result behavior.
  */
@@ -75,9 +63,6 @@ int str_byte(
 }
 
 /**
- * Address: 0x00925B30 (FUN_00925B30, str_find)
- *
- * What it does:
  * Finds one pattern in source text with optional plain/anchored modes and
  * returns `(start,end,captures...)` or `nil` when no match exists.
  */
@@ -146,9 +131,6 @@ int str_find(
 }
 
 /**
- * Address: 0x00925D00 (FUN_00925D00, gfind_aux)
- *
- * What it does:
  * Advances legacy `%gfind` iterator state over source/pattern upvalues and
  * returns next capture tuple while updating closure start offset.
  */
@@ -196,9 +178,6 @@ int gfind_aux(
 }
 
 /**
- * Address: 0x00925E00 (FUN_00925E00, gfind)
- *
- * What it does:
  * Validates source/pattern string arguments and returns one closure iterator
  * with `(source, pattern, startIndex)` captured upvalues.
  */
@@ -215,9 +194,6 @@ int gfind(
 }
 
 /**
- * Address: 0x00925E50 (FUN_00925E50, add_s)
- *
- * What it does:
  * Builds one replacement segment for `%gsub`: either expands replacement
  * string capture escapes (`%1`..`%9`) or calls replacement function/value.
  */
@@ -274,20 +250,8 @@ void add_s(
 }
 
 /**
- * Address: 0x00925FA0 (FUN_00925FA0, str_gsub)
- *
- * IDA signature:
- * int __cdecl str_gsub(lua_State *L);
- *
- * What it does:
- * Replaces up to `n` matches of a pattern in the subject, driving `add_s`
- * for each one, and returns the rebuilt string plus the substitution count.
- *
- * The arg-3 check is the one that surfaces as
- * "bad argument #3 to `gsub' (string or function expected)": it accepts a
- * string, or a value whose tag `(t | 1)` is LUA_TFUNCTION - this fork keeps
- * C and Lua functions on adjacent tags 6 and 7, so that single test covers
- * both.
+ * Replaces up to `n` matches of a pattern in the subject, driving `add_s` for each one, and returns the rebuilt string
+ * plus the substitution count.
  */
 int str_gsub(
   lua_State* const state
@@ -352,12 +316,6 @@ int str_gsub(
 }
 
 /**
- * Address: 0x00924F10 (FUN_00924F10, str_char)
- *
- * IDA signature:
- * int __cdecl str_char(lua_State *L);
- *
- * What it does:
  * Builds a string from its numeric arguments, one byte each, rejecting any
  * value that does not survive a round trip through `unsigned char`.
  */
@@ -388,12 +346,6 @@ int str_char(
 }
 
 /**
- * Address: 0x00924FD0 (FUN_00924FD0, str_dump)
- *
- * IDA signature:
- * int __cdecl str_dump(lua_State *L);
- *
- * What it does:
  * Serializes a Lua function to a bytecode string by driving `lua_dump`
  * through `writer`, which appends each chunk into the buffer.
  */
@@ -414,18 +366,8 @@ int str_dump(
 }
 
 /**
- * Address: 0x009262C0 (FUN_009262C0, luaI_addquotedbinary)
- *
- * IDA signature:
- * void __usercall luaI_addquotedbinary(lua_State *L@<edx>, int arg@<ecx>,
- *                                      luaL_Buffer *b@<esi>);
- *
- * What it does:
- * The `%Q` quoter - this engine's addition next to stock `%q`. Where `%q`
- * emits `\000`-style decimal escapes and passes every other byte through,
- * this one uses the named C escapes for the seven control characters that
- * have them and `\xNN` for anything else `isprint` rejects, so the result
- * survives a round trip through a byte-exact source reader.
+ * The `%Q` quoter - this engine's addition next to stock `%q`. Where `%q` emits `\000`-style decimal escapes and passes
+ * every other byte through.
  */
 void luaI_addquotedbinary(
   lua_State* const state,
@@ -443,8 +385,7 @@ void luaI_addquotedbinary(
 
   *buffer->p++ = '"';
 
-  // Emits one backslash plus `escaped`, prepping the buffer before each
-  // byte exactly as the binary does - the two-step check is what keeps a
+  // Emits one backslash plus `escaped` - the two-step check is what keeps a
   // pair from straddling a buffer boundary.
   const auto addEscapePair = [buffer, bufferEnd](const char escaped) {
     if (buffer->p >= bufferEnd) {
@@ -513,27 +454,14 @@ void luaI_addquotedbinary(
   *buffer->p++ = '"';
 }
 
-/// Longest `%`-directive this build will assemble, including the leading
-/// `%` and the trailing NUL: `scanformat`'s own bound at 0x009265F9.
+/// Longest `%`-directive this build will assemble, including the leading `%`
+/// and the trailing NUL: `scanformat`'s own bound.
 constexpr int kMaxFormatSpecifier = 20;
 
-/// Largest single formatted item `str_format_helper` will `sprintf`, taken
-/// from its 0x200-byte scratch buffer at 0x00926690.
+/// Largest single formatted item `str_format_helper` will `sprintf`, taken from
+/// its 0x200-byte scratch buffer.
 constexpr int kMaxFormatItem = 512;
 
-/**
- * Address: 0x00926590 (FUN_00926590, scanformat)
- *
- * IDA signature:
- * const char *__usercall scanformat@<eax>(const char *strfrmt@<ebx>,
- *     lua_State *L, char *form, int *hasprecision);
- *
- * What it does:
- * Consumes one `%`-directive's flags, width and precision, copies them into
- * `form` with the `%` restored, and returns the cursor left on the
- * conversion character. Width and precision are capped at two digits each,
- * which is what makes the total fit `kMaxFormatSpecifier`.
- */
 const char* scanformat(
   const char* const specifier,
   lua_State* const state,
@@ -586,23 +514,8 @@ const char* scanformat(
 }
 
 /**
- * Address: 0x00926690 (FUN_00926690, str_format_helper)
- *
- * IDA signature:
- * int __cdecl str_format_helper(luaL_Buffer *b, lua_State *L, int arg);
- *
- * What it does:
- * The body of `string.format`, split out so callers can supply their own
- * buffer and first-argument index.
- *
- * Beyond stock Lua 5.0 this build adds two conversions:
- *   - `%Q`, the binary-safe quoter above, and
- *   - `%b<T>`, which appends the argument as raw little-endian bytes with
- *     `T` picking the width: `F` double (8), `f` float (4), `d` int32 (4),
- *     `w` int16 (2), `b` byte (1). An unrecognized `T` appends nothing.
- *     The pack path writes into the scratch buffer and then clears its
- *     first byte, so the shared `strlen`-based tail contributes nothing on
- *     top of the exact-width append it already made.
+ * The body of `string.format`, split out so callers can supply their own buffer and first-argument index. Beyond stock
+ * Lua 5.0 this build adds two conversions: - `%b<T>`, which appends the argument as raw little-endian bytes with
  */
 int str_format_helper(
   luaL_Buffer* const buffer,
@@ -771,12 +684,6 @@ int str_format_helper(
 }
 
 /**
- * Address: 0x00926EB0 (FUN_00926EB0, str_format)
- *
- * IDA signature:
- * int __cdecl str_format(lua_State *L);
- *
- * What it does:
  * `string.format`: runs the shared helper over a local buffer starting at
  * argument 1 and pushes the result.
  */
@@ -795,23 +702,8 @@ int str_format(
 }
 
 /**
- * Address: 0x00926AE0 (FUN_00926AE0, str_lualex)
- *
- * IDA signature:
- * int __cdecl str_lualex(lua_State *L);
- *
- * What it does:
- * `string.lualex`, this engine's own entry: resolves the backslash escapes
- * a Lua source lexer would, so a string that arrived with its escapes still
- * literal (from a data file, say) can be turned into the bytes it denotes.
- *
- * Two deviations from the lexer it imitates are the binary's, kept as-is:
- *   - `\xNN` appends *two* bytes, the accumulator's low byte and its second
- *     byte, rather than the one byte a lexer would emit; and
- *   - the hex digits are accumulated from the *start of the subject*
- *     (index 0) instead of from just past the `x`, so the value only comes
- *     out right for an escape at the very beginning of the string.
- * Both are reproduced deliberately - see the reconstruction note.
+ * `string.lualex`, this engine's own entry: resolves the backslash escapes a Lua source lexer would, so a string that
+ * arrived with its escapes still literal (from a data file, say) can be turned into the bytes it denotes.
  */
 int str_lualex(
   lua_State* const state
@@ -924,13 +816,7 @@ int str_lualex(
 }
 
 /**
- * Address: 0x00D47158 (`strlib` registration table)
- *
- * What it does:
- * The `lstrlib` registration table, read out of the image at 0x00D47158:
- * thirteen entries whose name pointers run down through 0x00D47150 and
- * whose function lanes are the addresses recovered above, terminated by the
- * null row at 0x00D471C0.
+ * The `lstrlib` registration table, terminated by the null row.
  *
  * Twelve are stock Lua 5.0; `lualex` is this engine's, and sits last.
  * `gmatch` is absent, as it should be for 5.0.
@@ -957,12 +843,6 @@ const luaL_reg kLuaStringLibrary[] = {
 };
 
 /**
- * Address: 0x00927B10 (FUN_00927B10, luaB_foreachi)
- *
- * IDA signature:
- * int __cdecl luaB_foreachi(lua_State *L);
- *
- * What it does:
  * Calls f(i, t[i]) for 1..getn(t), stopping at and returning the first
  * non-nil result.
  */
@@ -988,12 +868,6 @@ int LuaTableForEachIndexed(
 }
 
 /**
- * Address: 0x00927BA0 (FUN_00927BA0, luaB_foreach)
- *
- * IDA signature:
- * int __cdecl luaB_foreach(lua_State *L);
- *
- * What it does:
  * Calls f(k, v) for every pair, stopping at and returning the first non-nil
  * result.
  */
@@ -1018,12 +892,6 @@ int LuaTableForEach(
   return 0;
 }
 
-/**
- * Address: 0x00927C20 (FUN_00927C20, luaB_getn)
- *
- * IDA signature:
- * int __cdecl luaB_getn(lua_State *L);
- */
 int LuaTableGetN(
   lua_State* const state
 )
@@ -1033,12 +901,6 @@ int LuaTableGetN(
   return 1;
 }
 
-/**
- * Address: 0x00927C60 (FUN_00927C60, luaB_setn)
- *
- * IDA signature:
- * int __cdecl luaB_setn(lua_State *L);
- */
 int LuaTableSetN(
   lua_State* const state
 )
@@ -1049,16 +911,250 @@ int LuaTableSetN(
   return 0;
 }
 
+const TString* FindInternedString(lua_State* state, const char* key); // LuaObjectBaseLib.inl
+
 /**
- * Address: 0x00927C90 (FUN_00927C90, luaB_tinsert)
- *
- * IDA signature:
- * int __cdecl luaB_tinsert(lua_State *L);
- *
- * What it does:
- * table.insert(t, v) appends; table.insert(t, pos, v) shifts everything from
- * pos up one and writes v there. Inserting past the end grows n to the given
- * position.
+ * Pushes the registry's weak-keyed table of array sizes, creating it on first use. Weak keys mean a table recorded here
+ * does not keep itself alive just by having had its length cached.
+ */
+static void getsizes(
+  lua_State* const state
+)
+{
+  constexpr int kRegistrySizesKey = 2;
+
+  lua_rawgeti(state, LUA_REGISTRYINDEX, kRegistrySizesKey);
+  if (lua_type(state, -1) != LUA_TNIL) {
+    return;
+  }
+
+  lua_settop(state, -2);
+  lua_newtable(state);
+  lua_pushvalue(state, -1);
+  (void)lua_setmetatable(state, -2);
+  lua_pushlstring(state, "__mode", 6u);
+  lua_pushlstring(state, "k", 1u);
+  lua_rawset(state, -3);
+  lua_pushvalue(state, -1);
+  lua_rawseti(state, LUA_REGISTRYINDEX, kRegistrySizesKey);
+}
+
+/**
+ * Added in our engine implementation: the slot of t's (stack index 1) length in the side table, or null when t has an
+ * `n` field, the side table or "n" is missing, or the length is not a number >= 0. Reads only.
+ */
+const TObject* LuaRecordedLengthSlot(
+  lua_State* const state,
+  Table** const sizesOut,
+  const TString** const nKeyOut
+)
+{
+  const TString* const nKey = FindInternedString(state, "n");
+  if (nKey == nullptr) {
+    return nullptr;
+  }
+  Table* const table = static_cast<Table*>(state->base->value.p);
+  if (luaH_getstr(table, const_cast<TString*>(nKey))->tt != LUA_TNIL) {
+    return nullptr;
+  }
+  auto* const registryTable = static_cast<Table*>(state->l_G->_registry.value.p);
+  const TObject* const sizesObject = luaH_getnum(registryTable, 2);
+  if (sizesObject->tt != LUA_TTABLE) {
+    return nullptr;
+  }
+  Table* const sizes = static_cast<Table*>(sizesObject->value.p);
+  const TObject* const recordedObject = luaH_get(sizes, state->base);
+  if (recordedObject->tt != LUA_TNUMBER || static_cast<int>(recordedObject->value.n) < 0) {
+    return nullptr;
+  }
+  *sizesOut = sizes;
+  *nKeyOut = nKey;
+  return recordedObject;
+}
+
+/**
+ * Added in our engine implementation: writes table `table` into stack slot `slot` without moving the top.
+ */
+void LuaSetTableObject(
+  TObject* const slot,
+  Table* const table
+)
+{
+  slot->tt = LUA_TTABLE;
+  slot->value.p = table;
+}
+
+/**
+ * Added in our engine implementation: lua_pushlstring(state, "n", 1) after its collector check has already run.
+ */
+void LuaPushNAfterCheck(
+  lua_State* const state
+)
+{
+  TString* const interned = luaS_newlstr(state, "n", 1u);
+  TObject* const top = state->top;
+  top->tt = static_cast<int>(interned->tt);
+  top->value.p = interned;
+  api_incr_top(state);
+}
+
+/**
+ * Added in our engine implementation: luaL_getn(state, 1) whose first collector check has already run.
+ */
+int LuaGetnAfterCheck(
+  lua_State* const state
+)
+{
+  LuaPushNAfterCheck(state);
+  lua_rawget(state, 1);
+  int recorded = static_cast<int>(lua_tonumber(state, -1));
+  if (recorded == 0 && lua_isnumber(state, -1) == 0) {
+    recorded = -1;
+  }
+  lua_settop(state, -2);
+  if (recorded >= 0) {
+    return recorded;
+  }
+
+  getsizes(state);
+  lua_pushvalue(state, 1);
+  lua_rawget(state, -2);
+  recorded = static_cast<int>(lua_tonumber(state, -1));
+  if (recorded == 0 && lua_isnumber(state, -1) == 0) {
+    recorded = -1;
+  }
+  lua_settop(state, -3);
+  if (recorded >= 0) {
+    return recorded;
+  }
+
+  int index = 1;
+  lua_rawgeti(state, 1, index);
+  while (lua_type(state, -1) != LUA_TNIL) {
+    lua_settop(state, -2);
+    lua_rawgeti(state, 1, ++index);
+  }
+  lua_settop(state, -2);
+  return index - 1;
+}
+
+/**
+ * Added in our engine implementation: luaL_setn(state, 1, n) whose first collector check has already run.
+ */
+void LuaSetnAfterCheck(
+  lua_State* const state,
+  const int n
+)
+{
+  LuaPushNAfterCheck(state);
+  lua_rawget(state, 1);
+  int recorded = static_cast<int>(lua_tonumber(state, -1));
+  if (recorded == 0 && lua_isnumber(state, -1) == 0) {
+    recorded = -1;
+  }
+  lua_settop(state, -2);
+
+  if (recorded < 0) {
+    getsizes(state);
+    lua_pushvalue(state, 1);
+    lua_pushnumber(state, static_cast<lua_Number>(n));
+    lua_rawset(state, -3);
+    lua_settop(state, -2);
+    return;
+  }
+
+  lua_pushlstring(state, "n", 1u);
+  lua_pushnumber(state, static_cast<lua_Number>(n));
+  lua_rawset(state, 1);
+}
+
+/**
+ * Added in our engine implementation (lua_FastTableLength): luaL_getn + luaL_setn for a table whose length the side
+ * table holds, with one lookup each and the same checks, slot, flags and barriers; false for the original path.
+ */
+bool LuaTableInsertFast(
+  lua_State* const state,
+  int valueIndex
+)
+{
+  Table* sizes = nullptr;
+  const TString* nKey = nullptr;
+  const TObject* recordedObject = LuaRecordedLengthSlot(state, &sizes, &nKey);
+  if (recordedObject == nullptr) {
+    return false; // decided before any collector check: the original path runs untouched
+  }
+
+  // luaL_getn's lua_pushlstring("n"). A check that did nothing freed nothing, so the lookup still holds.
+  global_State* const globalState = state->l_G;
+  const lu_mem blocksBeforeGetn = globalState->nblocks;
+  const lu_mem thresholdBeforeGetn = globalState->GCthreshold;
+  luaC_checkGC(state);
+  if (globalState->nblocks != blocksBeforeGetn || globalState->GCthreshold != thresholdBeforeGetn) {
+    recordedObject = LuaRecordedLengthSlot(state, &sizes, &nKey);
+  }
+  int currentCount = 0;
+  if (recordedObject != nullptr) {
+    scfa_lua51_gc_revive_string(state, reinterpret_cast<GCObject*>(const_cast<TString*>(nKey))); // as interning does
+    currentCount = static_cast<int>(recordedObject->value.n);
+    // The slots above the top as luaL_getn leaves them: the caller's frame may later mark them.
+    LuaSetTableObject(state->top, sizes);
+    state->top[1] = *recordedObject;
+  } else {
+    currentCount = LuaGetnAfterCheck(state);
+  }
+
+  int newCount = currentCount + 1;
+  int position = 0;
+  if (valueIndex == 2) {
+    position = currentCount + 1;
+  } else {
+    position = static_cast<int>(luaL_checknumber(state, 2));
+    if (position > newCount) {
+      newCount = position;
+    }
+    valueIndex = 3;
+  }
+
+  if (recordedObject == nullptr) {
+    luaL_setn(state, 1, newCount);
+  } else {
+    // luaL_setn's lua_pushlstring("n"). When the collector did nothing here the slot is still t's and "n" still
+    // interned; otherwise the rest of luaL_setn runs as written.
+    const lu_mem blocksBefore = globalState->nblocks;
+    const lu_mem thresholdBefore = globalState->GCthreshold;
+    luaC_checkGC(state);
+    if (globalState->nblocks != blocksBefore || globalState->GCthreshold != thresholdBefore) {
+      LuaSetnAfterCheck(state, newCount);
+    } else {
+      // luaH_set finds the same slot, clears the flags and sets the barrier, and lua_rawset sets it again.
+      scfa_lua51_gc_revive_string(state, reinterpret_cast<GCObject*>(const_cast<TString*>(nKey)));
+      sizes->flags = 0;
+      scfa_lua51_gc_barrier_back(state, sizes);
+      TObject* const recordedSlot = const_cast<TObject*>(recordedObject);
+      recordedSlot->tt = LUA_TNUMBER;
+      recordedSlot->value.n = static_cast<lua_Number>(newCount);
+      scfa_lua51_gc_barrier_back(state, sizes);
+      // The slots above the top as luaL_setn leaves them.
+      LuaSetTableObject(state->top, sizes);
+      state->top[1] = *state->base;
+      state->top[2].tt = LUA_TNUMBER;
+      state->top[2].value.n = static_cast<lua_Number>(newCount);
+    }
+  }
+
+  for (int slot = newCount - 1; slot >= position; --slot) {
+    lua_rawgeti(state, 1, slot);
+    lua_rawseti(state, 1, slot + 1);
+  }
+
+  lua_pushvalue(state, valueIndex);
+  lua_rawseti(state, 1, position);
+  return true;
+}
+
+/**
+ * table.insert(t, v) appends; table.insert(t, pos, v) shifts everything from pos up one and writes v there. Inserting
+ * past the end grows n to the given position.
  */
 int LuaTableInsert(
   lua_State* const state
@@ -1066,6 +1162,9 @@ int LuaTableInsert(
 {
   int valueIndex = lua_gettop(state);
   luaL_checktype(state, 1, LUA_TTABLE);
+  if (moho::lua_FastTableLength && LuaTableInsertFast(state, valueIndex)) {
+    return 0;
+  }
 
   const int currentCount = luaL_getn(state, 1);
   int newCount = currentCount + 1;
@@ -1093,12 +1192,6 @@ int LuaTableInsert(
 }
 
 /**
- * Address: 0x00927D30 (FUN_00927D30, luaB_tremove)
- *
- * IDA signature:
- * int __cdecl luaB_tremove(lua_State *L);
- *
- * What it does:
  * Removes t[pos] (default n), shifts the tail down, and returns the removed
  * value. An empty table returns nothing at all.
  */

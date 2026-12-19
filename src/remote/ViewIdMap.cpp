@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-// Engine addition, server mode: see ViewIdMap.h.
+// Added in our engine implementation, server mode: see ViewIdMap.h.
 
 namespace scfa::remote
 {

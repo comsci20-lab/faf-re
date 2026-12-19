@@ -7,12 +7,13 @@
 #include <string>
 #include <vector>
 
-// Engine addition, server mode (plan WP2.12, WP2.13; design research/WP2.13-lobby-relay-design.md): what the server
-// tells a participant's game about the lobby, as FAF's lobby server tells it over launcher link today (`HostGame`,
-// `JoinGame`, `ConnectToPeer`, `DisconnectFromPeer`, moho/net/LauncherLink.cpp). They travel as `ESeatMessage::Lobby`
-// frames from uid 0, the server. One participant, the logical host, gets `Host`: its unchanged FAF lobby runs the
-// host's logic and its `CMatchLobby` is the lobby's network host. Every other gets `Join` with the logical host's uid,
-// and `ConnectToPeer` for each other participant; every connection is a virtual one over the channel to the server.
+// Added in our engine implementation, server mode (plan WP2.12, WP2.13; design research/WP2.13-lobby-relay-design.md):
+// what the server tells a participant's game about the lobby, as FAF's lobby server tells it over launcher link today
+// (`HostGame`, `JoinGame`, `ConnectToPeer`, `DisconnectFromPeer`, moho/net/LauncherLink.cpp). They travel as
+// `ESeatMessage::Lobby` frames from uid 0, the server. One participant, the logical host, gets `Host`: its unchanged
+// FAF lobby runs the host's logic and its `CMatchLobby` is the lobby's network host. Every other gets `Join` with the
+// logical host's uid, and `ConnectToPeer` for each other participant; every connection is a virtual one over the
+// channel to the server.
 //
 // Wire form: kind byte, flags byte, varint uid, then two strings (varint length, bytes): `name`, `text`.
 

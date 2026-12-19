@@ -6,7 +6,7 @@
 
 #include "moho/resource/RResId.h"
 #include "moho/resource/blueprints/RProjectileBlueprint.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -14,27 +14,18 @@ namespace
   using EconomyTypeInfo = moho::RProjectileBlueprintEconomyTypeInfo;
   using PhysicsTypeInfo = moho::RProjectileBlueprintPhysicsTypeInfo;
 
-  /**
-   * Address: 0x00BF2DD0 (FUN_00BF2DD0, atexit destructor of the RProjectileBlueprintDisplayTypeInfo object)
-   */
   [[nodiscard]] DisplayTypeInfo& AcquireRProjectileBlueprintDisplayTypeInfo()
   {
     static DisplayTypeInfo sInstance;
     return sInstance;
   }
 
-  /**
-   * Address: 0x00BF2E30 (FUN_00BF2E30, atexit destructor of the RProjectileBlueprintEconomyTypeInfo object)
-   */
   [[nodiscard]] EconomyTypeInfo& AcquireRProjectileBlueprintEconomyTypeInfo()
   {
     static EconomyTypeInfo sInstance;
     return sInstance;
   }
 
-  /**
-   * Address: 0x00BF2E90 (FUN_00BF2E90, atexit destructor of the RProjectileBlueprintPhysicsTypeInfo object)
-   */
   [[nodiscard]] PhysicsTypeInfo& AcquireRProjectileBlueprintPhysicsTypeInfo()
   {
     static PhysicsTypeInfo sInstance;
@@ -56,36 +47,24 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0051B9A0 (FUN_0051B9A0, Moho::RProjectileBlueprintDisplayTypeInfo::RProjectileBlueprintDisplayTypeInfo)
-   */
   RProjectileBlueprintDisplayTypeInfo::RProjectileBlueprintDisplayTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RProjectileBlueprintDisplay), this);
+    scfa::PreRegisterRType(typeid(RProjectileBlueprintDisplay), this);
   }
 
-  /**
-   * Address: 0x0051BA30 (FUN_0051BA30, scalar deleting destructor thunk)
-   */
   RProjectileBlueprintDisplayTypeInfo::~RProjectileBlueprintDisplayTypeInfo() = default;
 
-  /**
-   * Address: 0x0051BA20 (FUN_0051BA20)
-   */
   const char* RProjectileBlueprintDisplayTypeInfo::GetName() const
   {
     return "RProjectileBlueprintDisplay";
   }
 
   /**
-   * Address: 0x0051BAD0 (FUN_0051BAD0)
-   *
-   * What it does:
    * Registers projectile display field descriptors and descriptions.
    */
   void RProjectileBlueprintDisplayTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->AddField<moho::RResId>(
@@ -133,50 +112,35 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051BA00 (FUN_0051BA00)
-   *
-   * What it does:
    * Sets `RProjectileBlueprintDisplay` size and publishes display field
    * metadata.
    */
   void RProjectileBlueprintDisplayTypeInfo::Init()
   {
     size_ = sizeof(RProjectileBlueprintDisplay);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x0051BBA0 (FUN_0051BBA0, Moho::RProjectileBlueprintEconomyTypeInfo::RProjectileBlueprintEconomyTypeInfo)
-   */
   RProjectileBlueprintEconomyTypeInfo::RProjectileBlueprintEconomyTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RProjectileBlueprintEconomy), this);
+    scfa::PreRegisterRType(typeid(RProjectileBlueprintEconomy), this);
   }
 
-  /**
-   * Address: 0x0051BC30 (FUN_0051BC30, scalar deleting destructor thunk)
-   */
   RProjectileBlueprintEconomyTypeInfo::~RProjectileBlueprintEconomyTypeInfo() = default;
 
-  /**
-   * Address: 0x0051BC20 (FUN_0051BC20)
-   */
   const char* RProjectileBlueprintEconomyTypeInfo::GetName() const
   {
     return "RProjectileBlueprintEconomy";
   }
 
   /**
-   * Address: 0x0051BCD0 (FUN_0051BCD0)
-   *
-   * What it does:
    * Registers projectile economy field descriptors and descriptions.
    */
   void RProjectileBlueprintEconomyTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->AddField<float>(
@@ -194,50 +158,35 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051BC00 (FUN_0051BC00)
-   *
-   * What it does:
    * Sets `RProjectileBlueprintEconomy` size and publishes economy field
    * metadata.
    */
   void RProjectileBlueprintEconomyTypeInfo::Init()
   {
     size_ = sizeof(RProjectileBlueprintEconomy);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x0051BD30 (FUN_0051BD30, Moho::RProjectileBlueprintPhysicsTypeInfo::RProjectileBlueprintPhysicsTypeInfo)
-   */
   RProjectileBlueprintPhysicsTypeInfo::RProjectileBlueprintPhysicsTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RProjectileBlueprintPhysics), this);
+    scfa::PreRegisterRType(typeid(RProjectileBlueprintPhysics), this);
   }
 
-  /**
-   * Address: 0x0051BDC0 (FUN_0051BDC0, scalar deleting destructor thunk)
-   */
   RProjectileBlueprintPhysicsTypeInfo::~RProjectileBlueprintPhysicsTypeInfo() = default;
 
-  /**
-   * Address: 0x0051BDB0 (FUN_0051BDB0, Moho::RProjectileBlueprintPhysicsTypeInfo::GetName)
-   */
   const char* RProjectileBlueprintPhysicsTypeInfo::GetName() const
   {
     return "RProjectileBlueprintPhysics";
   }
 
   /**
-   * Address: 0x0051BE60 (FUN_0051BE60, Moho::RProjectileBlueprintPhysicsTypeInfo::AddFields)
-   *
-   * What it does:
    * Registers projectile physics field descriptors and descriptions.
    */
   void RProjectileBlueprintPhysicsTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->AddField<bool>(
@@ -436,39 +385,27 @@ namespace moho
   }
 
   /**
-   * Address: 0x0051BD90 (FUN_0051BD90, Moho::RProjectileBlueprintPhysicsTypeInfo::Init)
-   *
-   * What it does:
    * Sets `RProjectileBlueprintPhysics` size and publishes physics field
    * metadata.
    */
   void RProjectileBlueprintPhysicsTypeInfo::Init()
   {
     size_ = sizeof(RProjectileBlueprintPhysics);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00BC8650 (FUN_00BC8650, register_RProjectileBlueprintDisplayTypeInfo)
-   */
   void register_RProjectileBlueprintDisplayTypeInfo()
   {
     (void)AcquireRProjectileBlueprintDisplayTypeInfo();
   }
 
-  /**
-   * Address: 0x00BC8670 (FUN_00BC8670, register_RProjectileBlueprintEconomyTypeInfo)
-   */
   void register_RProjectileBlueprintEconomyTypeInfo()
   {
     (void)AcquireRProjectileBlueprintEconomyTypeInfo();
   }
 
-  /**
-   * Address: 0x00BC8690 (FUN_00BC8690, register_RProjectileBlueprintPhysicsTypeInfo)
-   */
   void register_RProjectileBlueprintPhysicsTypeInfo()
   {
     (void)AcquireRProjectileBlueprintPhysicsTypeInfo();
@@ -476,16 +413,16 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_RProjectileBlueprintDisplayTypeInfo_131585,
   moho::register_RProjectileBlueprintDisplayTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_RProjectileBlueprintEconomyTypeInfo_131585,
   moho::register_RProjectileBlueprintEconomyTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_RProjectileBlueprintPhysicsTypeInfo_131585,
   moho::register_RProjectileBlueprintPhysicsTypeInfo
 )

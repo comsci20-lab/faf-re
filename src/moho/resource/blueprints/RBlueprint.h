@@ -2,19 +2,18 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/containers/String.h"
 #include "moho/misc/InstanceCounter.h"
 
-namespace gpg
+namespace scfa
 {
   class RField;
   class RType;
-} // namespace gpg
+} // namespace scfa
 
 namespace LuaPlus
 {
@@ -28,174 +27,97 @@ namespace moho
   struct RResId;
 
   /**
-   * Address: 0x0050DC10 (FUN_0050DC10)
-   *
-   * What it does:
    * Reflection type init for the common blueprint base (`sizeof = 0x60`).
    */
-  struct RBlueprint : public gpg::RObject, public InstanceCounter<RBlueprint>
+  struct RBlueprint : public scfa::RObject, public InstanceCounter<RBlueprint>
   {
-    static gpg::RType* sPointerType;
+    static scfa::RType* sPointerType;
 
-    // +0x00 is gpg::RObject's vptr.
-    SCFA_PACKED_PLACE(fa::string mBlueprintId);        // +0x08
-    SCFA_PACKED_PLACE(std::int32_t mBlueprintOrdinal); // +0x5C
-    RRuleGameRules* mOwner;         // +0x04
-    SCFA_RETAIL_PLACE(fa::string mBlueprintId); // +0x08
-    fa::string mDescription;        // +0x24
-    fa::string mSource;             // +0x40
-    SCFA_RETAIL_PLACE(std::int32_t mBlueprintOrdinal); // +0x5C
+    // Is scfa::RObject's vptr.
+    fa::string mBlueprintId;
+    std::int32_t mBlueprintOrdinal;
+    RRuleGameRules* mOwner;
+    fa::string mDescription;
+    fa::string mSource;
 
     /**
-     * Address: 0x0050DD60 (FUN_0050DD60)
-     * Mangled: ??0RBlueprint@Moho@@QAE@PAVRRuleGameRules@1@ABVRResId@1@@Z
-     *
-     * IDA signature:
-     * Moho::RBlueprint *__thiscall Moho::RBlueprint::RBlueprint(
-     *         Moho::RBlueprint *this@<ecx>,
-     *         Moho::RRuleGameRules *rules,
-     *         Moho::RResId const &resId);
-     *
-     * What it does:
-     * Initializes a base `RBlueprint` from a (rules, resource id) pair (its
-     * `InstanceCounter` base counts it): captures the owning `RRuleGameRules` pointer, copies
-     * the resource id string into `mBlueprintId`, default-initializes the description
-     * and source strings, and assigns a unique blueprint ordinal from the rules.
+     * Initializes a base `RBlueprint` from a (rules, resource id) pair (its `InstanceCounter` base counts it): captures
+     * the owning `RRuleGameRules` pointer, copies the resource id string into `mBlueprintId`.
      */
     RBlueprint(RRuleGameRules* owner, const RResId& resId);
 
     /**
-     * Address: 0x0050DD60 (FUN_0050DD60, the shared body of the base ctor)
-     *
-     * What it does:
-     * Performs the base-blueprint construction every blueprint receives: copies
-     * the resource id into the id string and claims the next blueprint ordinal
-     * from the owning rules. The instance count is the `InstanceCounter<RBlueprint>`
-     * base's.
+     * Performs the base-blueprint construction every blueprint receives: copies the resource id into the id string and
+     * claims the next blueprint ordinal from the owning rules.
      */
     static void
     InitIdentity(RRuleGameRules* owner, const RResId& resId, fa::string& outBlueprintId, std::int32_t& outOrdinal);
 
     /**
-     * Address: 0x0050DE60 (FUN_0050DE60)
-     * Mangled: ??1RBlueprint@Moho@@QAE@@Z
-     *
-     * What it does:
      * Releases base blueprint string lanes; the `InstanceCounter<RBlueprint>`
-     * base then takes the count back. The binary closes with a store of the `gpg::RObject`
-     * vtable into the object's first word, which is the inlined gpg::RObject
-     * base destructor the compiler now emits from the base declaration.
+     * base then takes the count back.
      */
     ~RBlueprint() override;
 
     /**
-     * Address: 0x0050DBA0 (FUN_0050DBA0)
-     * Mangled: ?OnInitBlueprint@RBlueprint@Moho@@MAEXXZ
-     *
-     * What it does:
-     * Base blueprint post-load hook; default implementation is empty.
-     *
-     * Virtual, and the first one this class adds: `M` in the mangled name is
-     * protected-virtual, and 0x0050DF4D dispatches it through slot 3, which
-     * is where a first derived virtual lands above gpg::RObject's three.
+     * Base blueprint post-load hook; default implementation is empty. Virtual, which is where a first derived virtual
+     * lands above scfa::RObject's three.
      */
     virtual void OnInitBlueprint();
 
     /**
-     * Address: 0x00556CE0 (FUN_00556CE0, Moho::RBlueprint::GetPointerType)
-     *
-     * What it does:
      * Lazily resolves and caches the reflection descriptor for `RBlueprint*`.
      */
-    [[nodiscard]] static gpg::RType* GetPointerType();
+    [[nodiscard]] static scfa::RType* GetPointerType();
 
     /**
-     * Address: 0x0050DF90 (FUN_0050DF90, Moho::RBlueprint::GetLuaBlueprint)
-     *
-     * What it does:
      * Returns `__blueprints[BlueprintOrdinal]` from the active Lua globals.
      */
     [[nodiscard]] LuaPlus::LuaObject GetLuaBlueprint(LuaPlus::LuaState* state) const;
   };
 
   /**
-   * Address: 0x0050DBB0 (FUN_0050DBB0, Moho::RBlueprintTypeInfo::RBlueprintTypeInfo)
-   *
-   * What it does:
    * Materializes the runtime reflection descriptor for `RBlueprint`.
    */
-  class RBlueprintTypeInfo final : public gpg::RType
+  class RBlueprintTypeInfo final : public scfa::RType
   {
   public:
     /**
-     * Address: 0x0050DBB0 (FUN_0050DBB0, Moho::RBlueprintTypeInfo::RBlueprintTypeInfo)
-     *
-     * What it does:
      * Preregisters the `RBlueprint` RTTI instance at startup.
      */
     RBlueprintTypeInfo();
 
     /**
-     * Address: 0x0050DC50 (FUN_0050DC50, Moho::RBlueprintTypeInfo::dtr)
-     * Address: 0x0050DCB0 (FUN_0050DCB0, core dtor body)
-     *
-     * What it does:
      * Releases the startup-owned reflection descriptor and restores the base
-     * `gpg::RObject` vtable.
+     * `scfa::RObject` vtable.
      */
     ~RBlueprintTypeInfo() override;
 
     /**
-     * Address: 0x0050DC40 (FUN_0050DC40, Moho::RBlueprintTypeInfo::GetName)
-     *
-     * What it does:
      * Returns the RTTI label for `RBlueprint`.
      */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x0050DC10 (FUN_0050DC10, Moho::RBlueprintTypeInfo::Init)
-     *
-     * What it does:
-     * Sets the reflected size, registers the `gpg::RObject` base lane, and
+     * Sets the reflected size, registers the `scfa::RObject` base lane, and
      * publishes the `RBlueprint` field metadata.
      */
     void Init() override;
 
     /**
-     * Address: 0x0050E190 (FUN_0050E190, Moho::RBlueprintTypeInfo::AddBase_RObject)
-     *
-     * What it does:
-     * Registers `gpg::RObject` as this type's reflected base at offset 0.
+     * Registers `scfa::RObject` as this type's reflected base at offset 0.
      */
-    static void AddBase_RObject(gpg::RType* typeInfo);
+    static void AddBase_RObject(scfa::RType* typeInfo);
 
     /**
-     * Address: 0x0050DCF0 (FUN_0050DCF0, Moho::RBlueprintTypeInfo::AddFields)
-     *
-     * What it does:
      * Registers reflected field lanes for the base `RBlueprint` layout.
      */
-    static gpg::RField* AddFields(gpg::RType* typeInfo);
+    static scfa::RField* AddFields(scfa::RType* typeInfo);
   };
 
   /**
-   * Address: 0x00BC7FC0 (FUN_00BC7FC0, register_RBlueprintTypeInfo)
-   *
-   * What it does:
    * Startup thunk that materializes `RBlueprintTypeInfo` and hooks process-exit
    * cleanup.
    */
   void register_RBlueprintTypeInfo();
-
-  SCFA_LAYOUT_ASSERT(offsetof(RBlueprint, mOwner) == 0x04, "RBlueprint::mOwner offset must be 0x04");
-  SCFA_LAYOUT_ASSERT(offsetof(RBlueprint, mBlueprintId) == 0x08, "RBlueprint::mBlueprintId offset must be 0x08");
-  SCFA_LAYOUT_ASSERT(offsetof(RBlueprint, mDescription) == 0x24, "RBlueprint::mDescription offset must be 0x24");
-  SCFA_LAYOUT_ASSERT(offsetof(RBlueprint, mSource) == 0x40, "RBlueprint::mSource offset must be 0x40");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(RBlueprint, mBlueprintOrdinal) == 0x5C,
-    "RBlueprint::mBlueprintOrdinal offset must be 0x5C"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(RBlueprint) == 0x60, "RBlueprint size must be 0x60");
-  SCFA_LAYOUT_ASSERT(sizeof(RBlueprintTypeInfo) == 0x64, "RBlueprintTypeInfo size must be 0x64");
 } // namespace moho

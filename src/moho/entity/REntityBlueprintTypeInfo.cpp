@@ -18,7 +18,7 @@
 #include "moho/resource/RResId.h"
 #include "moho/resource/blueprints/RBlueprint.h"
 #include "moho/sim/SFootprint.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -31,7 +31,7 @@ namespace
   }
 
   void AddEnumEntry(
-    gpg::REnumType* const typeInfo,
+    scfa::REnumType* const typeInfo,
     const char* const token,
     const int value
   )
@@ -39,7 +39,7 @@ namespace
     typeInfo->AddEnum(typeInfo->StripPrefix(token), value);
   }
 
-  class EFootprintFlagsTypeInfo final : public gpg::REnumType
+  class EFootprintFlagsTypeInfo final : public scfa::REnumType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -48,36 +48,25 @@ namespace
     }
 
     /**
-     * Address: 0x00513C80 (FUN_00513C80, Moho::EFootprintFlagsTypeInfo::dtr)
-     *
-     * What it does:
-     * `EFootprintFlagsTypeInfo` adds no data members of its own, so the
-     * vtable-slot-2 scalar deleting destructor just tail-calls
-     * `gpg::REnumType::~REnumType` then conditionally frees the object --
-     * exactly what a defaulted destructor produces.
+     * `EFootprintFlagsTypeInfo` adds no data members of its own, so the vtable-slot-2 scalar deleting destructor just
+     * tail-calls `scfa::REnumType::~REnumType` then conditionally frees the object.
      */
     ~EFootprintFlagsTypeInfo() override = default;
 
     /**
-     * Address: 0x00513C20 (FUN_00513C20, Moho::EFootprintFlagsTypeInfo::Init)
-     *
-     * What it does:
      * Sets enum size metadata, initializes enum RTTI base lanes, then registers
      * footprint-flag entries and finalizes the type.
      */
     void Init() override
     {
       size_ = sizeof(moho::EFootprintFlags);
-      gpg::RType::Init();
+      scfa::RType::Init();
       AddEnums();
       Finish();
     }
 
   private:
     /**
-     * Address: 0x00513CB0 (FUN_00513CB0, Moho::EFootprintFlagsTypeInfo::AddEnums)
-     *
-     * What it does:
      * Registers reflected footprint-flag enum names under the `FPFLAGS_`
      * prefix.
      */
@@ -89,108 +78,75 @@ namespace
     }
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(EFootprintFlagsTypeInfo) == 0x78, "EFootprintFlagsTypeInfo size must be 0x78");
-
-  class RStringVectorTypeInfo final : public gpg::RType, public gpg::RIndexed
+  class RStringVectorTypeInfo final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x00513560 (FUN_00513560, gpg::RVectorType_string::dtr)
-     */
     ~RStringVectorTypeInfo() override;
 
     /**
-     * Address: 0x00512C30 (FUN_00512C30, gpg::RVectorType_string::GetName)
-     *
-     * What it does:
-     * Lazily builds/caches the reflected lexical type label for one
-     * `vector<string>` lane using the current reflected string element type
-     * name.
+     * Lazily builds/caches the reflected lexical type label for one `vector<string>` lane using the current reflected
+     * string element type name.
      */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x00512CF0 (FUN_00512CF0, gpg::RVectorType_string::GetLexical)
-     *
-     * What it does:
      * Appends `size=` metadata to inherited lexical text for one reflected
      * `vector<string>` value.
      */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
     /**
-     * Address: 0x00512CD0 (FUN_00512CD0, gpg::RVectorType_string::Init)
-     *
-     * What it does:
      * Sets reflected vector size/version and installs archive serializer lanes
      * for one `vector<string>` descriptor.
      */
     void Init() override;
 
     /**
-     * Address: 0x00512E60 (FUN_00512E60, gpg::RVectorType_string::SerLoad)
-     *
-     * What it does:
      * Reads one serialized string-vector lane (count + string elements) and
      * replaces destination storage.
      */
-    static void SerLoad(gpg::ReadArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void SerLoad(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
     /**
-     * Address: 0x00512F60 (FUN_00512F60, gpg::RVectorType_string::SerSave)
-     *
-     * What it does:
      * Writes one reflected string-vector lane as count + element payloads.
      */
-    static void SerSave(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void SerSave(scfa::WriteArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
-    [[nodiscard]] gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    [[nodiscard]] scfa::RRef SubscriptIndex(void* obj, int ind) const override;
     [[nodiscard]] size_t GetCount(void* obj) const override;
     /**
-     * Address: 0x00512DC0 (FUN_00512DC0, gpg::RVectorType_string::SetCount)
-     *
-     * What it does:
      * Resizes one reflected string-vector lane to a requested count using a
      * default-constructed fill string.
      */
     void SetCount(void* obj, int count) const override;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(RStringVectorTypeInfo) == 0x68, "RStringVectorTypeInfo size must be 0x68");
-
   using StringVector = fa::vector<fa::string>;
   constexpr std::size_t kStringVectorMaxElements = 0x9249249u;
 
-  /**
-   * Address: 0x00513560 (FUN_00513560, gpg::RVectorType_string::dtr)
-   */
   RStringVectorTypeInfo::~RStringVectorTypeInfo() = default;
 
   /**
-   * Address: 0x00512C30 (FUN_00512C30, gpg::RVectorType_string::GetName)
-   * Address: 0x00BF2760 (FUN_00BF2760, atexit destructor of GetName's cached name)
-   *
-   * What it does:
    * Builds `vector<std::string>` once from the reflected string element type
    * name and returns it.
    */
   const char* RStringVectorTypeInfo::GetName() const
   {
-    static const fa::string sName = gpg::STR_Printf("vector<%s>", gpg::RTypeOf<fa::string>()->GetName());
+    static const fa::string sName = scfa::STR_Printf("vector<%s>", scfa::RTypeOf<fa::string>()->GetName());
     return sName.c_str();
   }
 
   fa::string RStringVectorTypeInfo::GetLexical(
-    const gpg::RRef& ref
+    const scfa::RRef& ref
   ) const
   {
-    const fa::string base = gpg::RType::GetLexical(ref);
-    return gpg::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
+    const fa::string base = scfa::RType::GetLexical(ref);
+    return scfa::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
   }
 
-  const gpg::RIndexed* RStringVectorTypeInfo::IsIndexed() const
+  const scfa::RIndexed* RStringVectorTypeInfo::IsIndexed() const
   {
     return this;
   }
@@ -204,14 +160,8 @@ namespace
   }
 
   /**
-   * Address: 0x00512FC0 (FUN_00512FC0, gpg::RVectorType_string::Reserve)
-   *
-   * What it does:
-   * Ensures a reflected string vector has enough capacity for a pending load
-   * or append sequence and preserves any pre-existing elements. The binary
-   * body's move-relocate loop is `fa::vector<fa::string>::reserve`'s
-   * own growth step (FUN_00513980, cited on `reserve` in
-   * legacy/containers/Vector.h), so the canonical template call covers it.
+   * Ensures a reflected string vector has enough capacity for a pending load or
+   * append sequence and preserves any pre-existing elements.
    */
   [[nodiscard]] std::size_t EnsureStringVectorCapacity(
     StringVector& value,
@@ -219,7 +169,7 @@ namespace
   )
   {
     if (requestedCount > kStringVectorMaxElements) {
-      throw std::length_error("vector<T> too long");
+      throw std::length_error("vector<T> overlong");
     }
 
     const std::size_t currentCount = value.size();
@@ -231,17 +181,14 @@ namespace
   }
 
   /**
-   * Address: 0x00512E60 (FUN_00512E60, gpg::RVectorType_string::SerLoad)
-   *
-   * What it does:
    * Reads one serialized string-vector lane (count + string elements) and
    * replaces destination storage.
    */
   void RStringVectorTypeInfo::SerLoad(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     if (archive == nullptr || objectPtr == 0) {
@@ -265,10 +212,10 @@ namespace
   }
 
   void RStringVectorTypeInfo::SerSave(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     if (archive == nullptr) {
@@ -288,13 +235,13 @@ namespace
     }
   }
 
-  gpg::RRef RStringVectorTypeInfo::SubscriptIndex(
+  scfa::RRef RStringVectorTypeInfo::SubscriptIndex(
     void* const obj,
     const int ind
   ) const
   {
-    gpg::RRef out{};
-    out.mType = gpg::RTypeOf<fa::string>();
+    scfa::RRef out{};
+    out.mType = scfa::RTypeOf<fa::string>();
 
     auto* const storage = static_cast<StringVector*>(obj);
     if (!storage || ind < 0 || static_cast<std::size_t>(ind) >= storage->size()) {
@@ -314,11 +261,6 @@ namespace
   }
 
   /**
-   * Address: 0x00512DC0 (FUN_00512DC0, gpg::RVectorType_string::SetCount)
-   * Address: 0x005130E0 (FUN_005130E0, the `resize(n, value)` emission this
-   * call produces for `fa::vector<fa::string>`)
-   *
-   * What it does:
    * Resizes one reflected string-vector lane to a requested count using a
    * default-constructed fill string.
    */
@@ -337,39 +279,31 @@ namespace
   }
 
   /**
-   * Address: 0x00513BC0 (FUN_00513BC0, sub_513BC0)
-   * Address: 0x00BF2810 (FUN_00BF2810, atexit destructor of the EFootprintFlagsTypeInfo object)
-   *
-   * What it does:
    * Materializes the `EFootprintFlags` enum type descriptor and preregisters
    * it against `typeid(moho::EFootprintFlags)`.
    */
   [[nodiscard]] EFootprintFlagsTypeInfo* AcquireEFootprintFlagsTypeInfo()
   {
     static EFootprintFlagsTypeInfo sInstance;
-    gpg::PreRegisterRType(typeid(moho::EFootprintFlags), &sInstance);
+    scfa::PreRegisterRType(typeid(moho::EFootprintFlags), &sInstance);
     return &sInstance;
   }
 
   /**
-   * Address: 0x005134B0 (FUN_005134B0, sub_5134B0)
-   * Address: 0x00BF2790 (FUN_00BF2790, atexit destructor of the RStringVectorTypeInfo object)
-   *
-   * What it does:
    * Materializes the reflected `vector<string>` descriptor and preregisters
    * it against `typeid(fa::vector<fa::string>)`.
    */
   [[nodiscard]] RStringVectorTypeInfo* AcquireRStringVectorTypeInfo()
   {
     static RStringVectorTypeInfo sInstance;
-    gpg::PreRegisterRType(typeid(fa::vector<fa::string>), &sInstance);
+    scfa::PreRegisterRType(typeid(fa::vector<fa::string>), &sInstance);
     return &sInstance;
   }
 
   struct TypeInfoRTypePair
   {
     const std::type_info* typeInfo;
-    gpg::RType* rType;
+    scfa::RType* rType;
   };
 
   struct TypeInfoCache3
@@ -379,11 +313,11 @@ namespace
   };
 
   template <typename TObject>
-  [[nodiscard]] gpg::RRef* BuildTypedRefWithCache(
-    gpg::RRef* const outRef,
+  [[nodiscard]] scfa::RRef* BuildTypedRefWithCache(
+    scfa::RRef* const outRef,
     TObject* const value,
     const std::type_info& declaredType,
-    gpg::RType*& declaredTypeCache,
+    scfa::RType*& declaredTypeCache,
     TypeInfoCache3& cache
   )
   {
@@ -391,9 +325,9 @@ namespace
       return nullptr;
     }
 
-    gpg::RType* declaredRuntimeType = declaredTypeCache;
+    scfa::RType* declaredRuntimeType = declaredTypeCache;
     if (declaredRuntimeType == nullptr) {
-      declaredRuntimeType = gpg::LookupRType(declaredType);
+      declaredRuntimeType = scfa::LookupRType(declaredType);
       declaredTypeCache = declaredRuntimeType;
     }
 
@@ -427,9 +361,9 @@ namespace
       ++cacheSlot;
     }
 
-    gpg::RType* runtimeType = nullptr;
+    scfa::RType* runtimeType = nullptr;
     if (cacheSlot >= 3) {
-      runtimeType = gpg::LookupRType(*runtimeTypeInfo);
+      runtimeType = scfa::LookupRType(*runtimeTypeInfo);
       cacheSlot = 2;
     } else {
       runtimeType = cache.entries[cacheSlot].rType;
@@ -444,14 +378,14 @@ namespace
 
     std::int32_t baseOffset = 0;
     const bool isDerived = runtimeType->IsDerivedFrom(declaredRuntimeType, &baseOffset);
-    GPG_ASSERT(isDerived);
+    SCFA_ASSERT(isDerived);
     if (!isDerived) {
       outRef->mObj = value;
       outRef->mType = runtimeType;
       return outRef;
     }
 
-    outRef->mObj = gpg::CompleteObject(value, baseOffset);
+    outRef->mObj = scfa::CompleteObject(value, baseOffset);
     outRef->mType = runtimeType;
     return outRef;
   }
@@ -472,9 +406,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00BC8340 (FUN_00BC8340, register_EFootprintFlagsTypeInfo)
-   *
-   * What it does:
    * Materializes the reflected `EFootprintFlags` enum descriptor.
    */
   void register_EFootprintFlagsTypeInfo()
@@ -483,9 +414,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BC82B0 (FUN_00BC82B0, register_RStringVectorTypeInfo)
-   *
-   * What it does:
    * Materializes the reflected `vector<string>` descriptor.
    */
   void register_RStringVectorTypeInfo()
@@ -493,53 +421,37 @@ namespace moho
     (void)AcquireRStringVectorTypeInfo();
   }
 
-  /**
-   * Address: 0x00512730 (FUN_00512730, Moho::REntityBlueprintTypeInfo::REntityBlueprintTypeInfo)
-   */
   REntityBlueprintTypeInfo::REntityBlueprintTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(REntityBlueprint), this);
+    scfa::PreRegisterRType(typeid(REntityBlueprint), this);
   }
 
-  /**
-   * Address: 0x005127D0 (FUN_005127D0, Moho::REntityBlueprintTypeInfo::dtr)
-   */
   REntityBlueprintTypeInfo::~REntityBlueprintTypeInfo() = default;
 
-  /**
-   * Address: 0x005127C0 (FUN_005127C0, Moho::REntityBlueprintTypeInfo::GetName)
-   */
   const char* REntityBlueprintTypeInfo::GetName() const
   {
     return "REntityBlueprint";
   }
 
   /**
-   * Address: 0x005131D0 (FUN_005131D0, Moho::REntityBlueprintTypeInfo::AddBase_RBlueprint)
-   *
-   * What it does:
    * Adds `RBlueprint` as the reflected base lane at offset 0.
    */
   void REntityBlueprintTypeInfo::AddBaseRBlueprint(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::RBlueprint>(typeInfo);
+    scfa::AddReflectedBase<moho::RBlueprint>(typeInfo);
   }
 
   /**
-   * Address: 0x00512870 (FUN_00512870, Moho::REntityBlueprintTypeInfo::AddFields)
-   *
-   * What it does:
-   * Registers entity-blueprint reflection fields, version tags, and editor
-   * help text in the same order as the binary.
+   * Registers entity-blueprint reflection fields, version tags.
    */
   void REntityBlueprintTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RField* const categoriesField =
+    scfa::RField* const categoriesField =
       typeInfo->AddField<fa::vector<fa::string>>("Categories", offsetof(REntityBlueprint, mCategories));
     categoriesField->mFlags = 3;
     categoriesField->mDesc = "Named categories that this entity belongs to";
@@ -549,7 +461,7 @@ namespace moho
     typeInfo->AddField<fa::string>(
       "ScriptClass", offsetof(REntityBlueprint, mScriptClass), 3, "Name of entity's class."
     );
-    gpg::RField* const collisionShapeField =
+    scfa::RField* const collisionShapeField =
       typeInfo->AddField<moho::ECollisionShape>("CollisionShape", offsetof(REntityBlueprint, mCollisionShape));
     collisionShapeField->mFlags = 3;
     collisionShapeField->mDesc = "Shape to use for collision db, 'None' for no collision.";
@@ -589,11 +501,11 @@ namespace moho
       3,
       "Offset collision by this much on the Z Axis"
     );
-    gpg::RField* const footprintField =
+    scfa::RField* const footprintField =
       typeInfo->AddField<moho::SFootprint>("Footprint", offsetof(REntityBlueprint, mFootprint));
     footprintField->mFlags = 3;
     footprintField->mDesc = "Unit footprint";
-    gpg::RField* const altFootprintField =
+    scfa::RField* const altFootprintField =
       typeInfo->AddField<moho::SFootprint>("AltFootprint", offsetof(REntityBlueprint, mAltFootprint));
     altFootprintField->mFlags = 3;
     altFootprintField->mDesc = "Alternate Unit footprint";
@@ -689,7 +601,7 @@ namespace moho
       3,
       "Use OOB hit test for this unit when camera is below this zoom level"
     );
-    gpg::RField* const strategicIconSortPriorityField = typeInfo->AddField<unsigned char>(
+    scfa::RField* const strategicIconSortPriorityField = typeInfo->AddField<unsigned char>(
       "StrategicIconSortPriority", offsetof(REntityBlueprint, mStrategicIconSortPriority)
     );
     strategicIconSortPriorityField->mFlags = 3;
@@ -697,9 +609,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00512790 (FUN_00512790, Moho::REntityBlueprintTypeInfo::Init)
-   *
-   * What it does:
    * Sets `REntityBlueprint` size, registers `RBlueprint` as base metadata,
    * and publishes derived field descriptors.
    */
@@ -707,14 +616,11 @@ namespace moho
   {
     size_ = sizeof(REntityBlueprint);
     AddBaseRBlueprint(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00BC8290 (FUN_00BC8290, register_REntityBlueprintTypeInfo)
-   */
   void register_REntityBlueprintTypeInfo()
   {
     (void)AcquireREntityBlueprintTypeInfo();
@@ -722,25 +628,25 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_EFootprintFlagsTypeInfo_4663ab,
   moho::register_EFootprintFlagsTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_RStringVectorTypeInfo_4663ab,
   moho::register_RStringVectorTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_REntityBlueprintTypeInfo_4663ab,
   moho::register_REntityBlueprintTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   AcquireEFootprintFlagsTypeInfo_4663ab,
   AcquireEFootprintFlagsTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   AcquireRStringVectorTypeInfo_4663ab,
   AcquireRStringVectorTypeInfo
 )

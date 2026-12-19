@@ -19,7 +19,7 @@ namespace moho
   struct CMessage;
 
   /**
-   * Engine addition, not in the binary (issue #285): what a player's engine can
+   * Added in our engine implementation (issue #285): what a player's engine can
    * do with other players. A feature that needs them to run our engine adds one
    * entry here and asks `CPeerFeatures`; see docs/PEER_FEATURES.md. Values travel
    * as bit positions, so they never change or get reused.
@@ -44,7 +44,19 @@ namespace moho
     FlowFieldPathing = 6,
     /// net_SessionSave: this client takes part in a multiplayer save vote and saves at the agreed beat (issue #575).
     SessionSave = 7,
+    /// Announced in the lobby: this client's lobby answers the host's connection test (docs/CONNECTION_TEST.md).
+    LobbyConnectionTest = 8,
+    /// Every build since instant assist: this client's sim has `EScfaSimFix::InstantAssist`. A game with the lobby
+    /// option on starts only when every player announces it (CMatchLobby checks).
+    InstantAssist = 9,
+    /// The game runs its peer links itself (`net_NativeNet`, `/nativenet`), not a launcher's ICE adapter: the in-game
+    /// Connectivity window says which players' links are their own game's.
+    NativeLinks = 10,
   };
+
+  /// The feature's name as the lobby script sees it in `CLobby.GetPeers`' `features` table; nullptr for a bit this
+  /// build doesn't know.
+  [[nodiscard]] const char* PeerFeatureName(EPeerFeature feature) noexcept;
 
   /// The first payload byte of a peer features message; other values are feature traffic.
   inline constexpr std::uint8_t kPeerKindAnnounce = 0;
@@ -138,7 +150,7 @@ namespace moho
   [[nodiscard]] const char* RejoinStageName(ERejoinStage stage);
 
   /**
-   * Engine addition, not in the binary (issue #285): this client's announcement
+   * Added in our engine implementation (issue #285): this client's announcement
    * and what the other clients announced. Everything is under the manager's lock.
    * Nothing here reaches the command stream, so the sim and replays never see it.
    */
@@ -158,6 +170,8 @@ namespace moho
 
     /// False for a client that has not announced: a retail client never does.
     [[nodiscard]] bool PeerSupports(int clientIndex, EPeerFeature feature) const;
+    /// Whether that client announced anything; a retail client never does.
+    [[nodiscard]] bool PeerAnnounced(int clientIndex) const;
 
     /// How long `clientIndex` holds an acknowledgement, in ms: what it announced (`FastAck`), or as
     /// this client does when it announced nothing.
@@ -196,9 +210,8 @@ namespace moho
     [[nodiscard]] bool RejoinProven(int clientIndex) const;
 
     /**
-     * Where `clientIndex` has got taking its seat back. A client that has said
-     * nothing for `kRejoinSilenceSeconds` counts as lost again, which brings the
-     * Connectivity dialog and its eject timers back.
+     * Where `clientIndex` has got taking its seat back. A client that has said nothing for `kRejoinSilenceSeconds`
+     * counts as lost again, which brings the Connectivity dialog and its eject timers back.
      */
     [[nodiscard]] SRejoinStatus RejoinStatus(int clientIndex) const;
 

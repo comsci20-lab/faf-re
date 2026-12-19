@@ -7,9 +7,9 @@
 #include <new>
 
 #include "legacy/thread/Thread.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/CZipFile.h"
 #include "moho/sim/CBackgroundTaskControl.h"
 #include "lua/LuaObject.h"
@@ -21,13 +21,13 @@ namespace moho
 {
   namespace
   {
-    // gpg::SetThreadName's "the thread calling me" id.
+    // scfa::SetThreadName's "the thread calling me" id.
     constexpr unsigned int kCurrentThreadId = 0xFFFFFFFFu;
 
     struct ScopedLoadControlLock
     {
       explicit ScopedLoadControlLock(
-        gpg::core::Mutex& lock
+        scfa::core::Mutex& lock
       )
         : mLock(lock)
       {
@@ -43,7 +43,7 @@ namespace moho
       ScopedLoadControlLock& operator=(const ScopedLoadControlLock&) = delete;
 
     private:
-      gpg::core::Mutex& mLock;
+      scfa::core::Mutex& mLock;
     };
 
     void CloseHandleIfValid(
@@ -60,9 +60,6 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x007C90E0 (FUN_007C90E0, ??1SWldSessionInfo@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Releases owned client-manager bootstrap pointer before regular member
    * destruction tears down launch-info and map-name lanes.
    */
@@ -75,24 +72,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00885A20 (FUN_00885A20)
-   *
-   * IDA signature:
-   * void __thiscall sub_885A20(Moho::CWldMap *this, struct_GameData *a2);
-   *
-   * What it does:
-   * Teardown helper for a transient `SWldGameData` holder. Releases the owned
-   * `CWldMap` (scalar deleting destructor + `operator delete`), releases the
-   * `RRuleGameRules` through its virtual deleting destructor, and finally
-   * releases the owned `LuaPlus::LuaState` (destroy + `operator delete`).
-   *
-   * Binary evidence order:
-   *   - delete mWldMap    (a2 + 0x08)
-   *   - delete mGameRules (a2 + 0x04, virtual dtor slot)
-   *   - delete mState     (a2 + 0x00)
-   *
-   * Both call sites (LoadGameData SEH unwind and func_DoLoading cleanup) rely
-   * on this exact ordering for crash-safe destruction.
+   * Teardown helper for a transient `SWldGameData` holder. Releases the owned `CWldMap` (scalar deleting destructor +
+   * `operator delete`), releases the `RRuleGameRules` through its virtual deleting destructor.
    */
   void ReleaseWldGameDataHandles(
     SWldGameData* const gameData
@@ -119,9 +100,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00412DC0 (FUN_00412DC0)
-   *
-   * What it does:
    * Copy-constructs background-task-aborted exception state.
    */
   XBackgroundTaskAborted::XBackgroundTaskAborted(
@@ -131,9 +109,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00412DE0 (FUN_00412DE0)
-   *
-   * What it does:
    * Destroys background-task-aborted exception instance.
    */
   XBackgroundTaskAborted::~XBackgroundTaskAborted() noexcept = default;
@@ -178,10 +153,8 @@ namespace moho
   )
   {
     mDispatchOwner = nullptr;
-    mReserved04 = 0;
     mEntryPoint = entryPoint;
     mScenario = scenario;
-    std::memset(mReserved10, 0, sizeof(mReserved10));
 
     if (mEntryPoint && mScenario) {
       mDispatchOwner = mScenario;
@@ -199,9 +172,6 @@ namespace moho
     mEntryPoint(mScenario, loadControl);
   }
 
-  /**
-   * Address: 0x00412B90 (FUN_00412b90)
-   */
   SWldScenarioLoadControl::SWldScenarioLoadControl(
     const char* const workerName,
     SWldScenarioInfo* const owner,
@@ -214,27 +184,19 @@ namespace moho
     , mProgressToken(0)
     , mPauseRequested(false)
     , mStopRequested(false)
-    , pad_52{}
     , mWakeSet()
     , mDisposeAfterWorkerExit(false)
-    , pad_6D{}
   {
     mMutex.init_critical_section();
     mCallback.Bind(entryPoint, owner);
   }
 
-  /**
-   * Address: 0x00412F00 (FUN_00412F00) path (FUN_00412f00)
-   */
   SWldScenarioLoadControl::~SWldScenarioLoadControl()
   {
     mCallback.Bind(nullptr, nullptr);
     mThreadName = "";
   }
 
-  /**
-   * Address: 0x00413110 (FUN_00413110)
-   */
   void SWldScenarioLoadControl::RequestPause()
   {
     ScopedLoadControlLock lock(mMutex);
@@ -243,9 +205,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x004131A0 (FUN_004131a0)
-   */
   void SWldScenarioLoadControl::RequestStop()
   {
     ScopedLoadControlLock lock(mMutex);
@@ -263,9 +222,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00412FA0 (FUN_00412fa0)
-   */
   void SWldScenarioLoadControl::StartOrResume(
     SWldScenarioLoadTask& ownerTask
   )
@@ -276,9 +232,9 @@ namespace moho
     }
 
     if (mState == EWldScenarioLoadControlState::kNotStarted) {
-      // 0x00413005: the announcement is made before the state moves to running,
-      // so the log reads start -> running -> finished for every task.
-      gpg::Logf("Starting background task \"%s\"", mThreadName.c_str());
+      // The announcement is made before the state moves to running, so the log
+      // reads start -> running -> finished for every task.
+      scfa::Logf("Starting background work \"%s\"", mThreadName.c_str());
       mState = EWldScenarioLoadControlState::kRunning;
 
       fa::thread* worker = nullptr;
@@ -294,27 +250,23 @@ namespace moho
         delete previousWorker;
       }
     } else if (mState == EWldScenarioLoadControlState::kPaused) {
-      // 0x004130BF: same shape on the resume arm - log, then state, then wake.
-      gpg::Logf("Resuming background task \"%s\"", mThreadName.c_str());
+      // Same shape on the resume arm - log, then state, then wake.
+      scfa::Logf("Resuming background work \"%s\"", mThreadName.c_str());
       mState = EWldScenarioLoadControlState::kRunning;
       mWakeSet.SignalOne();
     }
   }
 
   /**
-   * Address: 0x004132B0 (FUN_004132b0, func_BackgroundThread)
-   *
-   * What it does:
-   * Names the worker thread after the task, runs the bound load entry point
-   * with this control as its progress sink, then records how the task ended and
-   * disposes of itself if the requester asked it to.
+   * Names the worker thread after the task, runs the bound load entry point with this control as its progress sink,
+   * then records how the task ended and disposes of itself if the requester asked it to.
    */
   void SWldScenarioLoadControl::RunWorkerThread()
   {
     {
       ScopedLoadControlLock lock(mMutex);
-      gpg::SetThreadName(kCurrentThreadId, mThreadName.c_str());
-      gpg::Logf("Background task \"%s\" running.", mThreadName.c_str());
+      scfa::SetThreadName(kCurrentThreadId, mThreadName.c_str());
+      scfa::Logf("Background work \"%s\" is busy.", mThreadName.c_str());
     }
 
     // The entry point receives a handle to this control, not an empty one: it
@@ -326,7 +278,7 @@ namespace moho
       const CZipFileReadScope archives;
       mCallback.Invoke(&loadControl);
     } catch (const std::exception& error) {
-      gpg::Warnf("Error in background task: %s", error.what());
+      scfa::Warnf("Error in background work: %s", error.what());
       finalState = EWldScenarioLoadControlState::kReadyForDestroy;
     } catch (...) {
       finalState = EWldScenarioLoadControlState::kReadyForDestroy;
@@ -337,8 +289,8 @@ namespace moho
       ScopedLoadControlLock lock(mMutex);
       disposeAfterExit = mDisposeAfterWorkerExit;
       mState = finalState;
-      gpg::Logf(
-        "Background task \"%s\" %s.",
+      scfa::Logf(
+        "Background work \"%s\" %s.",
         mThreadName.c_str(),
         finalState == EWldScenarioLoadControlState::kReadyForDestroy ? "aborted" : "finished"
       );
@@ -350,9 +302,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00412C70 (FUN_00412C70, func_UpdateLoadingProgress)
-   *
-   * What it does:
    * Updates progress token, blocks while pause is requested, and throws
    * `XBackgroundTaskAborted` when stop is requested.
    */
@@ -368,7 +317,7 @@ namespace moho
 
     while (mPauseRequested) {
       if (mState != EWldScenarioLoadControlState::kPaused) {
-        gpg::Logf("Background task \"%s\" paused.", mThreadName.c_str());
+        scfa::Logf("Background work \"%s\" paused.", mThreadName.c_str());
         mState = EWldScenarioLoadControlState::kPaused;
       }
 
@@ -383,16 +332,13 @@ namespace moho
     }
 
     if (mState != EWldScenarioLoadControlState::kRunning) {
-      gpg::Logf("Background task \"%s\" resumed.", mThreadName.c_str());
+      scfa::Logf("Background work \"%s\" woke up.", mThreadName.c_str());
       mState = EWldScenarioLoadControlState::kRunning;
     }
 
     mMutex.unlock();
   }
 
-  /**
-   * Address: 0x00885460 (FUN_00885460)
-   */
   SWldScenarioLoadTask* SWldScenarioLoadTask::Create(
     const char* const workerName,
     SWldScenarioInfo* const owner,
@@ -409,9 +355,6 @@ namespace moho
     return task;
   }
 
-  /**
-   * Address: 0x008866A0 (FUN_008866a0)
-   */
   void SWldScenarioLoadTask::AssignWithRelease(
     SWldScenarioLoadTask*& slot,
     SWldScenarioLoadTask* const replacement
@@ -427,9 +370,6 @@ namespace moho
     delete previous;
   }
 
-  /**
-   * Address: 0x00412E00 (FUN_00412e00)
-   */
   void SWldScenarioLoadTask::ReleaseOwnedResources()
   {
     SWldScenarioLoadControl* control = mControl;
@@ -468,15 +408,12 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00885530 (FUN_00885530, ??0struct_ScenarioInfo@@QAE@@Z)
-   */
   SWldScenarioInfo::SWldScenarioInfo(
     const char* const mapName,
     const fa::string& gameMods
   )
   {
-    mMapName = gpg::STR_ToLower(mapName ? mapName : "");
+    mMapName = scfa::STR_ToLower(mapName ? mapName : "");
     mGameMods = gameMods;
     mUnloadRequested = false;
     mLoaded = false;
@@ -487,9 +424,6 @@ namespace moho
     mGameRules = nullptr;
   }
 
-  /**
-   * Address: 0x008857A0 (FUN_008857A0, sub_8857A0)
-   */
   void SWldScenarioInfo::ResetAndUnlink()
   {
     if (mGameRules) {

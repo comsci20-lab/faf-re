@@ -8,17 +8,14 @@
 #endif
 
 #include "Common.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
 
 using namespace moho;
 
 namespace
 {
   /**
-   * Address: 0x0047F560 (FUN_0047F560)
-   *
-   * What it does:
    * Formats one Win32 system message into a reusable wide-buffer lane.
    */
   [[nodiscard]] WCHAR* FormatSystemMessageWide(
@@ -39,9 +36,6 @@ namespace
   }
 } // namespace
 
-/**
- * Address: 0x0047F8A0 (FUN_0047F8A0, struct_Host::struct_Host)
- */
 Host::Host(
   const fa::string& name
 )
@@ -52,20 +46,13 @@ Host::Host(
   mName = name;
 }
 
-/**
- * Address: 0x0047FBA0 (FUN_0047FBA0)
- */
 void Host::ResetNameAndUnlink() noexcept
 {
-  // 0x0047FBA0 explicitly resets dynamic string storage back to inline lane.
   mName.tidy(true, 0);
   auto& node = static_cast<TDatListItem<Host, void>&>(*this);
   node.ListUnlink();
 }
 
-/**
- * Address: 0x0047FB50 (FUN_0047FB50, struct_Host::operator delete)
- */
 void Host::DestroyHeapNode(
   Host* const host
 ) noexcept
@@ -78,14 +65,8 @@ void Host::DestroyHeapNode(
   delete host;
 }
 
-/**
- * Address: 0x0047F900 (FUN_0047F900, sHostManager::sHostManager)
- */
 CHostManager::CHostManager() = default;
 
-/**
- * Address: 0x0047FA40 (FUN_0047FA40, sHostManager::~sHostManager)
- */
 CHostManager::~CHostManager()
 {
   while (!mHostList.empty()) {
@@ -105,12 +86,6 @@ CHostManager::~CHostManager()
 }
 
 /**
- * Address: 0x0047FF10 (FUN_0047FF10)
- * Mangled: ?NET_GetAddrInfo@Moho@@YA_NVStrArg@gpg@@G_NAAIAAG@Z
- *
- * gpg::StrArg, unsigned short, bool, unsigned int &, unsigned short &
- *
- * What it does:
  * Resolves "host[:port]" via getaddrinfo(AF_INET), returning host-order IPv4 and port.
  */
 bool moho::NET_GetAddrInfo(
@@ -136,7 +111,7 @@ bool moho::NET_GetAddrInfo(
     serviceName.assign(lastColon + 1, std::strlen(lastColon + 1));
   } else {
     nodeName = fa::string{str};
-    serviceName = gpg::STR_Printf("%d", defaultPort);
+    serviceName = scfa::STR_Printf("%d", defaultPort);
   }
 
   ADDRINFOA hints{};
@@ -154,8 +129,8 @@ bool moho::NET_GetAddrInfo(
       WideCharToMultiByte(CP_ACP, 0, wideError, -1, narrowError, sizeof(narrowError), nullptr, nullptr);
     }
 
-    gpg::Logf(
-      "getaddrinfo(%s,%s) failed: %s [ret=%d]",
+    scfa::Logf(
+      "getaddrinfo(%s,%s) errors: %s [ret=%d]",
       nodeName.c_str(),
       serviceName.c_str(),
       narrowError[0] != '\0' ? narrowError : "UNKNOWN",
@@ -181,13 +156,8 @@ bool moho::NET_GetAddrInfo(
 }
 
 /**
- * Address: 0x0047FBE0 (FUN_0047FBE0)
- *
- * uint32_t
- *
- * What it does:
- * Returns cached hostname for host-order IPv4 address and refreshes MRU order.
- * On miss, resolves name, inserts a new cache entry, and evicts LRU entries past cap.
+ * uint32_t Returns cached hostname for host-order IPv4 address and refreshes MRU order. On miss, resolves name, inserts
+ * a new cache entry, and evicts LRU entries past cap.
  */
 fa::string CHostManager::GetHostName(
   const std::uint32_t host
@@ -308,7 +278,7 @@ fa::string CHostManager::ResolveHostName(
   );
 
   if (rc != 0) {
-    gpg::Logf("NET_GetHostName: getnameinfo() failed: %s", NET_GetWinsockErrorString());
+    scfa::Logf("NET_GetHostName: getnameinfo() errors: %s", NET_GetWinsockErrorString());
     return NET_GetDottedOctetFromUInt32(host);
   }
 

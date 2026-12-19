@@ -885,20 +885,17 @@ local function HideHud()
     end
 end
 
---- In the battle's game UI (the gamemain hook): the HUD goes, the launcher comes over the world as it was, the
---- camera starts.
-function OnGameUI()
-    local Launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua')
-    local ok, why = pcall(Launcher.CreateUI, nil)
-    if not ok then
-        WARN('MENU BATTLE: the launcher failed over the battle: ' .. tostring(why))
-        ExitGame()
-        return
+-- Builds the launcher over the battle's game, with the black layer the camera's cuts dip through; `withCover` also
+-- puts up the opaque cover the opening shot fades away. Errors go to the caller.
+local function PlaceLauncher(withCover)
+    -- Added in our engine implementation (issue #729): a language chosen while the battle loaded, which this state
+    -- read before, applies before the launcher looks up its text.
+    local caught, why = pcall(function() import('/scfa/modules/lua/ui/language.lua').CatchUp() end)
+    if not caught then
+        WARN('MENU BATTLE: ' .. tostring(why))
     end
-    local starts = Starts()
-    starts.shown = true
-    starts.failed = 0
-    SetFrontEndData(kStartsKey, starts)
+    local Launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua')
+    Launcher.CreateUI(nil)
     -- Over the game's own controls (some draw above a plain screen group), under in-game dialogs (5000).
     local launcher = Launcher.Current()
     if launcher and launcher.root then
@@ -910,9 +907,86 @@ function OnGameUI()
         dip = Theme.Fill(root, 'ff000000')
         dip.Depth:Set(function() return root.Depth() + 4 end)
         dip:SetAlpha(0)
-        cover = Theme.Fill(root, Theme.Colors.page)
-        cover.Depth:Set(function() return root.Depth() + 5 end)
+        if withCover then
+            cover = Theme.Fill(root, Theme.Colors.page)
+            cover.Depth:Set(function() return root.Depth() + 5 end)
+        end
     end
+    return launcher
+end
+
+--- The battle's HUD hidden again after a window resize or a launcher rebuild, either of which can show parts of it
+--- (its order buttons came through the launcher's see-through pages).
+function KeepHudHidden()
+    if not InBattle() then
+        return
+    end
+    local hideHud = rawget(import('/lua/ui/game/gamemain.lua'), 'ScfaBattleHideHud')
+    if hideHud then
+        local ok, why = pcall(hideHud, true)
+        if not ok then
+            WARN('MENU BATTLE: the HUD could not be hidden again: ' .. tostring(why))
+        end
+    end
+end
+
+local rebuildWaiting = false
+
+--- The UI scale or the language changed over the battle (uiscale.lua): the launcher is built again at the new scale
+--- or in the new language, as the front end is then, since its sizes, pictures and text were made when it was built.
+--- It waits while a screen or dialog of the launcher is open, which a rebuild would close; the short first wait makes
+--- a dragged window edge one rebuild. False outside the battle.
+function RebuildLauncher()
+    if not InBattle() then
+        return false
+    end
+    if rebuildWaiting then
+        return true
+    end
+    rebuildWaiting = true
+    ForkThread(function()
+        WaitSeconds(0.25)
+        local Launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua')
+        local old = Launcher.Current()
+        while InBattle() and old and old.Busy and old:Busy() do
+            WaitSeconds(0.5)
+            old = Launcher.Current()
+        end
+        rebuildWaiting = false
+        if not InBattle() or not old then
+            return
+        end
+        local watching, unit = old.watching, old.watchingUnit
+        LOG('MENU BATTLE: the UI scale or the language changed; building the launcher again')
+        local ok, why = pcall(PlaceLauncher, cover and true or false)
+        if not ok then
+            WARN('MENU BATTLE: the launcher failed over the battle: ' .. tostring(why))
+            ExitGame()
+            return
+        end
+        KeepHudHidden()
+        local launcher = Launcher.Current()
+        if watching and launcher and launcher.WatchBattle then
+            launcher:WatchBattle(true, unit)
+        end
+    end)
+    return true
+end
+
+--- In the battle's game UI (the gamemain hook): the HUD goes, the launcher comes over the world as it was, the
+--- camera starts.
+function OnGameUI()
+    local ok, why = pcall(PlaceLauncher, true)
+    if not ok then
+        WARN('MENU BATTLE: the launcher failed over the battle: ' .. tostring(why))
+        ExitGame()
+        return
+    end
+    local launcher = why
+    local starts = Starts()
+    starts.shown = true
+    starts.failed = 0
+    SetFrontEndData(kStartsKey, starts)
     -- A picture, not a game: no health bars, selection boxes or strategic icons (FAF's loading screen turns them on
     -- for every game, and the front end does when the battle is over).
     ConExecute('UI_RenderUnitBars false')

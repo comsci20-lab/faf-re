@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/unit/core/Unit.h"
 
 namespace
@@ -17,12 +17,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* SPickUpInfo::sType = nullptr;
+  scfa::RType* SPickUpInfo::sType = nullptr;
 
   /**
-   * Address: 0x006246A0 (FUN_006246A0)
-   *
-   * What it does:
    * Links `mUnit` at the head of `unit`'s weak chain and stores the squared
    * distance.
    */
@@ -40,24 +37,21 @@ namespace moho
   }
 
   /**
-   * Address: 0x00627EB0 (FUN_00627EB0)
-   *
-   * What it does:
    * Deserializes one pickup entry by reading weak-unit lane then distance.
    */
   void SPickUpInfo::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RType* const weakUnitType = gpg::RTypeOf<moho::WeakPtr<moho::Unit>>();
-    GPG_ASSERT(weakUnitType != nullptr);
+    scfa::RType* const weakUnitType = scfa::RTypeOf<moho::WeakPtr<moho::Unit>>();
+    SCFA_ASSERT(weakUnitType != nullptr);
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
     if (weakUnitType) {
       archive->Read(weakUnitType, &mUnit, ownerRef);
     }
@@ -65,24 +59,21 @@ namespace moho
   }
 
   /**
-   * Address: 0x00627F00 (FUN_00627F00)
-   *
-   * What it does:
    * Serializes one pickup entry by writing weak-unit lane then distance.
    */
   void SPickUpInfo::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RType* const weakUnitType = gpg::RTypeOf<moho::WeakPtr<moho::Unit>>();
-    GPG_ASSERT(weakUnitType != nullptr);
+    scfa::RType* const weakUnitType = scfa::RTypeOf<moho::WeakPtr<moho::Unit>>();
+    SCFA_ASSERT(weakUnitType != nullptr);
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
     if (weakUnitType) {
       archive->Write(weakUnitType, &mUnit, ownerRef);
     }
@@ -91,27 +82,17 @@ namespace moho
 
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SPickUpInfo>`, vtable 0x00E20DDC.
-   *
-   * Address: 0x00BD1C50 (FUN_00BD1C50 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFA520 (FUN_00BFA520 -- the global's destructor.)
-   * Address: 0x00626B30 (FUN_00626B30 -- `Init`.)
-   * Address: 0x00624810 (FUN_00624810 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00624820 (FUN_00624820 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SPickUpInfoSerializer : gpg::SerSaveLoadHelper<SPickUpInfo>
+  struct SPickUpInfoSerializer : scfa::SerSaveLoadHelper<SPickUpInfo>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B1F50 -- process-global `SPickUpInfoSerializer` singleton.
   moho::SPickUpInfoSerializer gSPickUpInfoSerializer;
 } // namespace

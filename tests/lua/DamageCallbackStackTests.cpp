@@ -6,8 +6,8 @@
 #include <vector>
 #include <gtest/gtest.h>
 
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaError.h"
 #include "lua/LuaMemAccounting.h"
 #include "lua/LuaObject.h"
@@ -25,11 +25,11 @@ namespace
   {
   public:
     CallbackObject() = default;
-    gpg::RType* GetClass() const override
+    scfa::RType* GetClass() const override
     {
       return moho::CScriptObject::StaticGetClass();
     }
-    gpg::RRef GetDerivedObjectRef() override
+    scfa::RRef GetDerivedObjectRef() override
     {
       return {this, GetClass()};
     }
@@ -264,7 +264,7 @@ namespace
     EXPECT_EQ(standardExceptionCalls, 2);
   }
 
-  // gpg::Die ends the process; this handler turns it into an exception the test can catch.
+  // scfa::Die ends the process; this handler turns it into an exception the test can catch.
   struct DieCalled : std::runtime_error
   {
     using std::runtime_error::runtime_error;
@@ -291,15 +291,15 @@ namespace
 
   // Keeps the warnings the first failed Lua allocation writes (#534); that report is made once per
   // process, so the target lives as long as the process and every out-of-memory test checks it.
-  class AllocationReportTarget final : public gpg::LogTarget
+  class AllocationReportTarget final : public scfa::LogTarget
   {
   public:
     AllocationReportTarget()
-      : gpg::LogTarget(true)
+      : scfa::LogTarget(true)
     {}
 
     void OnMessage(
-      gpg::LogSeverity,
+      scfa::LogSeverity,
       const fa::string& message,
       const fa::vector<fa::string>&,
       int
@@ -338,7 +338,7 @@ namespace
   {
   protected:
     static inline int savedWorkers;
-    gpg::die_handler_t savedDieHandler = nullptr;
+    scfa::die_handler_t savedDieHandler = nullptr;
     decltype(global_State::reallocFunc) savedRealloc = nullptr;
 
     static void SetUpTestSuite()
@@ -358,14 +358,14 @@ namespace
     {
       DamageCallbackStack::SetUp();
       (void)AllocationReport();
-      savedDieHandler = gpg::SetDieHandler(&ThrowOnDie);
+      savedDieHandler = scfa::SetDieHandler(&ThrowOnDie);
       savedRealloc = state.GetCState()->l_G->reallocFunc;
     }
 
     void TearDown() override
     {
       state.GetCState()->l_G->reallocFunc = savedRealloc;
-      (void)gpg::SetDieHandler(savedDieHandler);
+      (void)scfa::SetDieHandler(savedDieHandler);
     }
 
     void ExpectDieOnCreate(

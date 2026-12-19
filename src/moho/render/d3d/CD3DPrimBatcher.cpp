@@ -3,7 +3,7 @@
 #include "CD3DPrimBatcher.h"
 
 #include "moho/render/font/MsdfTextGpuRenderer.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 
 #include <algorithm>
 #include <array>
@@ -14,12 +14,12 @@
 #include <new>
 #include <stdexcept>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/gal/EffectVariable.hpp"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/gal/EffectVariable.hpp"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/ID3DIndexSheet.h"
 #include "moho/render/ID3DTextureSheet.h"
-#include "gpg/gal/Device.hpp"
+#include "scfa/gal/Device.hpp"
 #include "moho/render/ID3DVertexStream.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DIndexSheet.h"
@@ -70,34 +70,35 @@ namespace moho
       }
     }
   } // namespace
-  // Declared in moho/math/QuaternionMath.h; that header is not included here
-  // because its header-scope yaw constants would add dynamic initializers to
-  // this translation unit.
-  Wm3::Vector3f* MultQuadVec(Wm3::Vector3f* dest, const Wm3::Vector3f* vec, const Wm3::Quaternionf* quat);
-  Wm3::Quaternionf*
-  QuatCrossAdd(Wm3::Quaternionf* dest, Wm3::Vector3f v1, Wm3::Vector3f v2, const Wm3::Vector3f& fallbackAxis);
+  // Declared in moho/math/QuaternionMath.h; that header is not included here because its header-scope yaw constants
+  // would add dynamic initializers to this translation unit.
+  moho::math::Vector3f*
+  MultQuadVec(moho::math::Vector3f* dest, const moho::math::Vector3f* vec, const moho::math::Quaternionf* quat);
+  moho::math::Quaternionf* QuatCrossAdd(
+    moho::math::Quaternionf* dest,
+    moho::math::Vector3f v1,
+    moho::math::Vector3f v2,
+    const moho::math::Vector3f& fallbackAxis
+  );
 } // namespace moho
 
 namespace
 {
-  // Fixed queue capacity the constructor reserves for both batcher queues
-  // (0x00438433/0x0043843B); Draw*/Add* flush before a primitive would
-  // overflow it.
+  // Fixed queue capacity the constructor reserves for both batcher queues;
+  // Draw*/Add* flush before a primitive would overflow it.
   constexpr std::uint32_t kPrimQueueCapacity = 0x8000u;
   constexpr std::int32_t kLineListPrimitiveType = 2;
   constexpr std::int32_t kTriangleListPrimitiveType = 4;
   constexpr std::uint32_t kRectEdgeSubdivisionCount = 10u;
   constexpr float kRectEdgeSubdivisionStep = 1.0f / 10.0f;
   constexpr float kRectTerrainBias = 0.1f;
-  // FAF FA-Binary-Patches (hooks/HDraw.cpp): 48 segments instead of the shipped 20 (0x00455E53 and
-  // 0x004561E4 `0x14` -> `0x30`), and the angle step 2*pi/48 (0x00455E30 now loads SEGMENT_RAD
-  // instead of the shipped 0.31415927 = 2*pi/20).
+  // FAF FA-Binary-Patches (hooks/HDraw.cpp): 48 segments instead of the shipped
+  // 20, and the angle step 2*pi/48.
   constexpr std::uint32_t kOvalSegmentCount = moho::kDrawOvalSegmentCount;
   constexpr float kOvalAngleStep = 0.1308996939f;
-  // FAF FA-Binary-Patches (section/DrawCircleSetColor.cpp, hooks/HDraw.cpp): the colour (shipped
-  // as the immediate at 0x004561A8) and the band half width (shipped as 0.5 at 0x00456264 /
-  // 0x004562CD) became the globals CIRCLE_COLOR and THICKNESS, which UI_DrawCircle overwrites.
-  // These are the globals' initial values; UI_DrawCircle changes them through
+  // FAF FA-Binary-Patches (section/DrawCircleSetColor.cpp, hooks/HDraw.cpp): the colour and the
+  // band half width became the globals CIRCLE_COLOR and THICKNESS, which UI_DrawCircle
+  // overwrites. These are the globals' initial values; UI_DrawCircle changes them through
   // DRAW_SetCircleStyle, and the build-assist circle draws with whatever it set last.
   constexpr std::uint32_t kOvalBandColor = 0xFF00D800u;
   constexpr float kOvalBandHalfWidth = 0.1f;
@@ -105,7 +106,7 @@ namespace
   float sCircleBandHalfWidth = kOvalBandHalfWidth;
 
   static_assert(
-    sizeof(moho::VMatrix4) == sizeof(gpg::gal::Matrix),
+    sizeof(moho::VMatrix4) == sizeof(scfa::gal::Matrix),
     "CD3DPrimBatcher camera matrix lanes must match VMatrix4 storage"
   );
 
@@ -131,16 +132,11 @@ namespace
   }
 
   // `QuatCrossAdd` used to be duplicated here with the textbook `.w`-scalar
-  // field layout (dot product in `.w`, cross terms in `.x/.y/.z`). Ground
-  // truth for every caller of this quaternion (`FUN_00453ED0.c` /
-  // `Moho::DRAW_WireCircle`, and `Moho::DRAW_Circle`'s own doc comment below)
-  // calls the real, already-fixed `Moho::QuatCrossAdd` (0x0044F880, defined
-  // in Sim.cpp) directly, so the local duplicate is removed in favor of that
-  // canonical definition -- see its doc comment for the scalar-first layout.
+  // field layout (dot product in `.w`, cross terms in `.x/.y/.z`).
 
   [[nodiscard]] moho::Vector3f RotateByQuaternion(
     const moho::Vector3f& vector,
-    const Wm3::Quaternionf& orientation
+    const moho::math::Quaternionf& orientation
   ) noexcept
   {
     moho::Vector3f rotated{};
@@ -180,12 +176,8 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00438310 (FUN_00438310, ??0CD3DPrimBatcher@Moho@@QAE@PAVCD3DTextureBatcher@1@@Z)
-   *
-   * What it does:
-   * Initializes one prim-batcher runtime lane, allocates three dynamic vertex
-   * sheets and one dynamic index sheet from device resources, and seeds
-   * identity view/projection/composite matrices.
+   * Initializes one prim-batcher runtime lane, allocates three dynamic vertex sheets and one dynamic index sheet from
+   * device resources, and seeds identity view/projection/composite matrices.
    */
   CD3DPrimBatcher::CD3DPrimBatcher(
     CD3DTextureBatcher* const textureBatcher
@@ -207,27 +199,13 @@ namespace moho
 
     runtime->mIndexSheet = resources->CreateIndexSheet(true, 0x8000);
 
-    // Binary order (0x00438433 then 0x0043843B): the vertex queue reserve is
-    // emitted first (`reserve` body 0x0043A470), then the index queue reserve
-    // (0x0043A6C0). Both preallocate the 0x8000-element flush capacity.
+    // Binary order: the vertex queue reserve is emitted first, then the index
+    // queue reserve. Both preallocate the 0x8000-element flush capacity.
     runtime->mVertices.reserve(kPrimQueueCapacity);
     runtime->mPrimitives.reserve(kPrimQueueCapacity);
   }
 
-  /**
-   * Address: 0x00438460 (FUN_00438460, Moho::CD3DPrimBatcher::~CD3DPrimBatcher)
-   *
-   * IDA signature:
-   * void __stdcall Moho::CD3DPrimBatcher::~CD3DPrimBatcher(int a1);
-   *
-   * What it does:
-   * Destroys the three vertex sheets and the index sheet through their
-   * typed `Destroy` virtuals. The remaining teardown - the batch-texture
-   * handle release (+0x48 control block, 0x004384A8), the dynamic-sheet
-   * handle release (+0x40, 0x004384DE), then the index and vertex queue
-   * vector frees (+0x2C/+0x1C, 0x00438517/0x00438530) - runs in reverse
-   * member order and is emitted by the member destructors themselves.
-   */
+  /** Destroys the three vertex sheets and the index sheet through their typed `Destroy` virtuals. */
   CD3DPrimBatcher::~CD3DPrimBatcher()
   {
     for (CD3DVertexSheet* const sheet : mVertexSheets) {
@@ -242,9 +220,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00438560 (FUN_00438560)
-   *
-   * What it does:
    * Selects one prim-batcher effect file/technique pair and invalidates the
    * currently uploaded composite matrix lane.
    */
@@ -262,9 +237,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004385A0 (?SetViewMatrix@CD3DPrimBatcher@Moho@@QAEXABUVMatrix4@2@@Z)
-   *
-   * What it does:
    * Flushes queued primitives when needed, then updates the current view matrix
    * and marks the composite matrix lane as dirty.
    */
@@ -284,9 +256,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004385F0 (?SetProjectionMatrix@CD3DPrimBatcher@Moho@@QAEXABUVMatrix4@2@@Z)
-   *
-   * What it does:
    * Flushes queued primitives when needed, then updates the current projection
    * matrix and marks the composite matrix lane as dirty.
    */
@@ -306,9 +275,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00438640 (FUN_00438640)
-   *
-   * What it does:
    * Flushes queued primitives when needed, then updates both view/projection
    * matrices from one camera payload and marks the composite matrix lane dirty.
    */
@@ -329,57 +295,27 @@ namespace moho
   }
 
   /*
-   * Address: 0x0043A8B0 (FUN_0043A8B0)
-   * Mangled: ??1WeakPtr_CD3DBatchTexture@Moho@@QAE@@Z
-   *          (analyst label; the emitted body is the out-of-line
-   *           `boost::shared_ptr<Moho::CD3DBatchTexture>::reset()` instantiation)
+   * Empties one `shared_ptr<CD3DBatchTexture>` lane in place and drops one strong owner reference from the detached
+   * control block.
    *
-   * IDA signature:
-   * void __usercall Moho::WeakPtr_CD3DBatchTexture::~WeakPtr_CD3DBatchTexture(
-   *     boost::shared_ptr_CD3DBatchTexture *result@<eax>);
-   *
-   * What it does:
-   * Empties one `shared_ptr<CD3DBatchTexture>` lane in place and drops one
-   * strong owner reference from the detached control block.
-   *
-   * The 25-instruction body is `reset()`, not `~shared_ptr()`: it *stores*
-   * null into `px` (+0x00) and `pn.pi_` (+0x04) before touching the counters,
-   * which is the optimiser's rendering of boost 1.34.1's
-   * `this_type().swap(*this)`. A destructor would have no reason to write the
-   * lanes at all. The release path (`lock xadd [pi+4], -1` -> vslot +0x04
-   * `dispose()` -> `lock xadd [pi+8], -1` -> vslot +0x08 `destroy()`) is
-   * `sp_counted_base::release()` with `weak_release()` inlined into it.
+   * It is `reset()`, not `~shared_ptr()`: it *stores* null into `px` and `pn.pi_`
+   * before touching the counters, which is boost 1.34.1's
+   * `this_type().swap(*this)`. The release path is `sp_counted_base::release()`
+   * with `weak_release()` inlined into it.
    *
    * Callers call `handle.reset()`.
    */
 
   /*
-   * Address: 0x0043A860 (FUN_0043A860)
-   * Mangled: ??1WeakPtr_CD3DDynamicTextureSheet@Moho@@QAE@@Z
-   *          (analyst label; the emitted body is the out-of-line
-   *           `boost::shared_ptr<Moho::CD3DDynamicTextureSheet>::reset()`
-   *           instantiation)
+   * Empties one `shared_ptr<CD3DDynamicTextureSheet>` lane in place and drops one strong owner reference from the
+   * detached control block.
    *
-   * IDA signature:
-   * void __usercall Moho::WeakPtr_CD3DDynamicTextureSheet::~WeakPtr_CD3DDynamicTextureSheet(
-   *     boost::shared_ptr_CD3DDynamicTextureSheet *result@<eax>);
-   *
-   * What it does:
-   * Empties one `shared_ptr<CD3DDynamicTextureSheet>` lane in place and drops
-   * one strong owner reference from the detached control block.
-   *
-   * Byte-identical to the batch-texture reset above (both hash to
-   * 597fd943...); the binary keeps two functions because they are distinct
-   * template instantiations, one per lane - +0x44 for the batch texture,
-   * +0x3C for the sheet. Both are `handle.reset()` here.
+   * The same as the batch-texture reset above, one per lane. Both are `handle.reset()` here.
    *
    * Callers call `handle.reset()`.
    */
 
   /**
-   * Address: 0x004386A0 (?SetTexture@CD3DPrimBatcher@Moho@@QAEXABV?$shared_ptr@VCD3DBatchTexture@Moho@@@boost@@@Z)
-   *
-   * What it does:
    * Switches between direct-texture and atlas-texture paths, flushing queued
    * primitives on mode changes and updating UV scale/border lanes.
    */
@@ -391,7 +327,9 @@ namespace moho
 
     const std::uint32_t atlasHalfWidth = static_cast<std::uint32_t>(runtime->mTextureBatcher->mWidth) >> 1u;
     const std::uint32_t atlasHalfHeight = static_cast<std::uint32_t>(runtime->mTextureBatcher->mHeight) >> 1u;
-    const bool useDirectTexture = texture->mWidth >= atlasHalfWidth || texture->mHeight >= atlasHalfHeight;
+    // Changed in our engine implementation: an uncompressed picture has a sheet of its own, the atlas is BC3.
+    const bool useDirectTexture =
+      texture->mUncompressed || texture->mWidth >= atlasHalfWidth || texture->mHeight >= atlasHalfHeight;
 
     if (useDirectTexture) {
       if (!runtime->mVertices.empty() && runtime->mTexture.get() != texture.get()) {
@@ -402,8 +340,8 @@ namespace moho
       runtime->mTexture = texture;
 
       CD3DBatchTexture::TextureSheetHandle textureSheet{};
-      Wm3::Vector2f uvScale{};
-      Wm3::Vector2f uvBorder{};
+      moho::math::Vector2f uvScale{};
+      moho::math::Vector2f uvBorder{};
       texture->GetTextureSheet(textureSheet, uvScale, uvBorder);
 
       runtime->mDynamicTexSheet = texture->mTextureSheet;
@@ -419,9 +357,10 @@ namespace moho
       Flush();
     }
 
-    const gpg::Rect2f* uvRect = runtime->mTextureBatcher->AddTexture(texture);
+    const scfa::Rect2f* uvRect = runtime->mTextureBatcher->AddTexture(texture);
     if (uvRect == nullptr) {
-      // Engine addition: pending instanced quads use this atlas too, and it's about to start over.
+      // Added in our engine implementation: pending instanced quads use this atlas too, and it's
+      // about to start over.
       MSDF_FlushPendingText();
       if (!runtime->mVertices.empty()) {
         ProfileFlushReason(FlushReason::AtlasFull);
@@ -431,10 +370,8 @@ namespace moho
       uvRect = runtime->mTextureBatcher->AddTexture(texture);
     }
 
-    // Binary order: 0x00438728 `lea eax, [edi+44h]` -> call 0x0043A8B0 (batch
-    // texture lane), then 0x00438730 `lea eax, [edi+3Ch]` -> call 0x0043A860
-    // (dynamic sheet lane). Both lanes are dropped before the atlas UV rect is
-    // published, so a subsequent Flush takes the composite-atlas branch.
+    // Both lanes are dropped before the atlas UV rect is published, so a
+    // subsequent Flush takes the composite-atlas branch.
     runtime->mTexture.reset();
     runtime->mDynamicTexSheet.reset();
 
@@ -445,20 +382,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00438870 (FUN_00438870,
-   * ?SetTexture@CD3DPrimBatcher@Moho@@QAEXV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@@Z)
-   *
-   * What it does:
-   * Binds one retained dynamic texture sheet directly without going through
-   * the atlas path. Flushes queued primitives if a different sheet is already
-   * bound, releases any held batch-texture handle, assigns the new sheet to
-   * the dynamic-sheet handle lane, and resets UV scale/border to the identity
-   * rectangle (scale = 1,1; border = 0,0).
-   *
-   * Parameter is the ID3DTextureSheet base interface, but the runtime
-   * invariant across all call sites is that the concrete sheet is always a
-   * CD3DDynamicTextureSheet (binary directly stores the derived pointer
-   * without a virtual downcast guard).
+   * Binds one retained dynamic texture sheet directly without going through the atlas path. Flushes queued primitives
+   * if a different sheet is already bound, releases any held batch-texture handle.
    */
   void CD3DPrimBatcher::SetTexture(
     std::shared_ptr<ID3DTextureSheet> sheet
@@ -474,9 +399,6 @@ namespace moho
       Flush();
     }
 
-    // 0x004388C0-0x004388E8 inlines the very same lane reset the atlas path
-    // reaches through 0x0043A8B0; expressed here through the named recovery so
-    // both emissions share one source body.
     runtime->mTexture.reset();
     runtime->mDynamicTexSheet = derivedSheet;
 
@@ -504,9 +426,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004389A0 (?DrawQuad@CD3DPrimBatcher@Moho@@QAEXABUVertex@12@000@Z)
-   *
-   * What it does:
    * Appends one textured quad as 4 transformed vertices + 6 indices and
    * flushes first when primitive mode/capacity lanes would overflow.
    */
@@ -519,8 +438,9 @@ namespace moho
   {
     auto* const runtime = this;
 
-    // Engine addition: with nothing queued here and the atlas bound, an interface quad joins the
-    // instanced list, which keeps submission order and is one draw (MsdfTextGpuRenderer.h).
+    // Added in our engine implementation: with nothing queued here and the atlas bound, an
+    // interface quad joins the instanced list, which keeps submission order and is one draw
+    // (MsdfTextGpuRenderer.h).
     if (
       runtime->mVertices.empty() && !runtime->mDynamicTexSheet &&
       MsdfTextGpuRenderer::Get().QueueImageQuad(*runtime, topLeft, topRight, bottomRight, bottomLeft)
@@ -561,9 +481,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00438DA0 (?DrawQuad@CD3DPrimBatcher@Moho@@QAEXABV?$Vector3@M@Wm3@@000I@Z)
-   *
-   * What it does:
    * Builds one unit-UV quad from four position corners and delegates to the
    * vertex-quad path.
    */
@@ -652,9 +569,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00438EA0 (FUN_00438EA0)
-   *
-   * What it does:
    * Flushes on primitive-mode mismatch and appends one non-indexed quad batch.
    */
   void CD3DPrimBatcher::DrawQuads(
@@ -677,9 +591,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00439210 (FUN_00439210)
-   *
-   * What it does:
    * Flushes on primitive-mode mismatch and appends one non-indexed triangle
    * batch.
    */
@@ -703,9 +614,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004392C0 (?DrawLine@CD3DPrimBatcher@Moho@@QAEXABUVertex@12@0@Z)
-   *
-   * What it does:
    * Appends one textured line as 2 transformed vertices + 2 indices and
    * flushes first when primitive mode/capacity lanes would overflow.
    */
@@ -743,9 +651,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00439790 (?AddVerts@CD3DPrimBatcher@Moho@@AAEXPBUVertex@12@II@Z)
-   *
-   * What it does:
    * Copies transformed source vertices into the batch queue and emits either
    * direct sequential indices or quad-expanded triangle-list indices.
    */
@@ -804,15 +709,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x0043A140 (?Flush@CD3DPrimBatcher@Moho@@QAEXXZ)
-   *
-   * What it does:
    * Uploads queued vertices/indices, updates prim-batcher shader variables,
    * submits one indexed draw call, and resets queue tails.
    */
   void CD3DPrimBatcher::Flush()
   {
-    // Engine addition: glyphs waiting for an instanced draw were submitted before this batch.
+    // Added in our engine implementation: glyphs waiting for an instanced draw were submitted
+    // before this batch.
     MSDF_FlushPendingText();
 
     auto* const runtime = this;
@@ -823,7 +726,7 @@ namespace moho
     // SCFA_GPU_PROFILE: this flush's time and what it uploads; flushes by reason are counted where they are requested.
     // The prim batcher draws the world's overlays as well as the interface, so these aren't UI-only. Vertices, not
     // quads: a line batch has 2 indices per primitive, a quad batch 6.
-    gpg::gal::CpuProfileScope profileFlush("PrimFlush");
+    scfa::gal::CpuProfileScope profileFlush("PrimFlush");
     SCFA_PROFILE_COUNT("prim.vertices", runtime->mVertices.size());
     SCFA_PROFILE_COUNT(
       "prim.uploadbytes",
@@ -857,10 +760,11 @@ namespace moho
 
     ID3DVertexStream* const vertexStream = runtime->mVertexSheets[runtime->mCurVertexSheet]->GetVertStream(0);
     const std::uint32_t vertexCount = static_cast<std::uint32_t>(runtime->mVertices.size());
-    // Engine addition: the draw below reads only these vertices and indices.
+    // Added in our engine implementation: the draw below reads only these
+    // vertices and indices.
     {
       ID3DVertexStream::BufferHandle vertexBuffer;
-      gpg::gal::Device* const galDevice = gpg::gal::Device::GetInstance();
+      scfa::gal::Device* const galDevice = scfa::gal::Device::GetInstance();
       if (vertexStream->GetBuffer(vertexBuffer)) {
         galDevice->CopyLockedRangeOnly(*vertexBuffer);
       }
@@ -900,9 +804,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00426150 (FUN_00426150, Moho::CD3DPrimBatcher::DrawChar)
-   *
-   * What it does:
    * Emits one glyph quad from cached font extents using caller-supplied basis
    * vectors and origin.
    */
@@ -930,13 +831,8 @@ namespace moho
   }
 
   /**
-   * The corner computation at the head of `DRAW_Rect` (0x00455480..0x00455907).
-   *
-   * What it does:
-   * Expands the rectangle `topLeft`, `+widthAxis`, `+widthAxis+heightAxis`,
-   * `+heightAxis` by half of `borderWidth` along its two diagonals into an
-   * outer and an inner corner ring (each top-left, top-right, bottom-right,
-   * bottom-left).
+   * The corner computation at the head of `DRAW_Rect`. Expands the rectangle `topLeft`, `+widthAxis`,
+   * `+widthAxis+heightAxis`.
    */
   DrawRectRing DRAW_RectRing(
     const float borderWidth,
@@ -947,8 +843,10 @@ namespace moho
   {
     const float halfBorderWidth = borderWidth * 0.5f;
 
-    const Vector3f outerExpansion = Wm3::Vector3f::NormalizeOrZero(heightAxis + widthAxis, 0.0f) * halfBorderWidth;
-    const Vector3f edgeExpansion = Wm3::Vector3f::NormalizeOrZero(heightAxis - widthAxis, 0.0f) * halfBorderWidth;
+    const Vector3f outerExpansion =
+      moho::math::Vector3f::NormalizeOrZero(heightAxis + widthAxis, 0.0f) * halfBorderWidth;
+    const Vector3f edgeExpansion =
+      moho::math::Vector3f::NormalizeOrZero(heightAxis - widthAxis, 0.0f) * halfBorderWidth;
 
     DrawRectRing ring{};
     ring.outer[0] = topLeft - outerExpansion;
@@ -964,9 +862,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00455480 (?DRAW_Rect@Moho@@YAXPAVCD3DPrimBatcher@1@MABV?$Vector3@M@Wm3@@11IPBVCHeightField@1@M@Z)
-   *
-   * What it does:
    * Builds a rectangular border ring from basis vectors and either emits four
    * direct border quads or terrain-clamped subdivided strips per edge.
    */
@@ -998,10 +893,9 @@ namespace moho
     if (heightField == nullptr) {
       primBatcher->DrawQuad(topOuterLeft, topInnerLeft, topInnerRight, topOuterRight, color);
       primBatcher->DrawQuad(topOuterRight, topInnerRight, bottomInnerRight, bottomOuterRight, color);
-      // 0x00455DD0..0x00455DEB: stack `bottomInnerLeft`, ecx `bottomOuterLeft`, edx `bottomOuterRight`
-      // (the previous call's esi), esi `bottomInnerRight` - the corner ring BIL, BOL, BOR, BIR. With
-      // the two outer corners swapped the quad folded into a bowtie and the bottom edge drew half
-      // covered and half doubled.
+      // The corner ring is bottomInnerLeft, bottomOuterLeft, bottomOuterRight, bottomInnerRight. With the two outer
+      // corners swapped the quad folded into a bowtie and the bottom edge drew half covered and half
+      // doubled.
       primBatcher->DrawQuad(bottomInnerLeft, bottomOuterLeft, bottomOuterRight, bottomInnerRight, color);
       primBatcher->DrawQuad(topOuterLeft, bottomOuterLeft, bottomInnerLeft, topInnerLeft, color);
       return;
@@ -1056,17 +950,7 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00455E20 (?DRAW_Oval@Moho@@YAXPAVCD3DPrimBatcher@1@ABV?$Vector3@M@Wm3@@1111IIPBVCHeightField@1@_NM@Z)
-   *
-   * What it does:
-   * Draws one filled oval band (48 quads with FAF's segment patch) from
-   * inner/outer axis pairs, in `color`.
-   *
-   * FAF FA-Binary-Patches (hooks/HDraw.cpp, section/DrawCircleSetColor.cpp):
-   * the colour is the CIRCLE_COLOR global the patch loads at 0x004561A8 in
-   * place of the shipped 0xFF00D800 immediate; it is a parameter here.
-   */
+  /** Draws one filled oval band (48 quads with FAF's segment patch) from inner/outer axis pairs, in `color`. */
   void DRAW_Oval(
     CD3DPrimBatcher* const primBatcher,
     const Vector3f& center,
@@ -1102,29 +986,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00456200 (?DRAW_Circle@Moho@@YAXPAVCD3DPrimBatcher@1@MABV?$Vector3@M@Wm3@@1MIIPBVCHeightField@1@_NM@Z)
-   *
-   * What it does:
-   * Builds rotated inner/outer oval axes around `normal` and delegates to `DRAW_Oval`.
-   *
-   * The mangled name declares 10 parameters (CD3DPrimBatcher*, float, const Vector3f&,
-   * const Vector3f&, float, uint, uint, const CHeightField*, bool, float) but the sole
-   * caller in this binary (`Moho::DrawCommandGraph`, 0x00853DC0) was compiled under
-   * whole-program optimization against this single call site: it only pushes/loads real
-   * values for `primBatcher` (stack), `center` (stack), `normal` (ECX register — a custom
-   * `__usercall` promotion, confirmed by the raw .asm) and `radius` (a pre-filled stack
-   * slot). The remaining six parameters have no computed values at the call site (one
-   * stack slot is written with a leftover register value that is immediately overwritten
-   * before use — dead space reservation, not a real argument) and this function's own
-   * disassembly never reads them. They are kept in the signature, in mangled-name order,
+   * Builds rotated inner/outer oval axes around `normal` and delegates to `DRAW_Oval`. They are kept in the signature,
    * for ABI/name fidelity, and are `[[maybe_unused]]` rather than given invented names.
-   *
-   * The axes come from `DRAW_CircleAxes`. With FAF's patches the band half
-   * width and colour are the THICKNESS / CIRCLE_COLOR globals (read at
-   * 0x00456264 / 0x004562CD and 0x004561A8), initially 0.1 and 0xFF00D800.
-   * UI_DrawCircle overwrites them and never restores them, so this circle
-   * (the build-assist circle, the only engine caller) draws with the last
-   * UI_DrawCircle's values (DRAW_SetCircleStyle).
    */
   void DRAW_Circle(
     CD3DPrimBatcher* const primBatcher,
@@ -1151,16 +1014,7 @@ namespace moho
     sCircleBandColor = color;
   }
 
-  /**
-   * FAF FA-Binary-Patches (hooks/HDraw.cpp, section/DrawFunc.cpp): the body of
-   * `DRAW_Circle` (0x00456200) with the band half width (THICKNESS, read at
-   * 0x00456264 / 0x004562CD) and the colour (CIRCLE_COLOR, 0x004561A8) as
-   * parameters instead of the globals the patch stores before each call.
-   *
-   * What it does:
-   * Draws a `2 * bandHalfWidth` wide ring of `radius` around `center` in the
-   * plane whose normal is `normal`.
-   */
+  /** Draws a `2 * bandHalfWidth` wide ring of `radius` around `center` in the plane whose normal is `normal`. */
   void DRAW_Circle(
     CD3DPrimBatcher* const primBatcher,
     const Vector3f& center,
@@ -1179,14 +1033,8 @@ namespace moho
   }
 
   /**
-   * The axis computation of `DRAW_Circle` (0x00456200).
-   *
-   * What it does:
-   * `normal` is rotated with a hardcoded +Z axis (0,0,1) via the real
-   * `Moho::QuatCrossAdd` (0x0044F880, Sim.cpp), then four points at `radius`
-   * +/- `bandHalfWidth` along the local X/Y axes are rotated by that
-   * quaternion via `RotateByQuaternion`, i.e. `Moho::MultQuadVec` in the
-   * binary, to form the inner/outer cosine/sine axes handed to `DRAW_Oval`.
+   * The axis computation of `DRAW_Circle`. `normal` is rotated with a hardcoded +Z axis (0,0,1) via the real
+   * `moho::QuatCrossAdd` (Sim.cpp).
    */
   DrawOvalAxes DRAW_CircleAxes(
     const Vector3f& normal,
@@ -1194,8 +1042,7 @@ namespace moho
     const float bandHalfWidth
   )
   {
-    // 0x00456213..0x00456253: v1 = +Z, v2 = `normal`, fallback axis `edi` = +X.
-    Wm3::Quaternionf orientation{};
+    moho::math::Quaternionf orientation{};
     (void)QuatCrossAdd(&orientation, {0.0f, 0.0f, 1.0f}, normal, {1.0f, 0.0f, 0.0f});
 
     const float innerRadius = radius - bandHalfWidth;
@@ -1210,9 +1057,7 @@ namespace moho
   }
 
   /**
-   * What it does:
-   * The angle of `DRAW_Oval`'s segment `segment` (0x00455E30: the segment
-   * index times the angle step).
+   * The angle of `DRAW_Oval`'s segment `segment`.
    */
   float DRAW_OvalSegmentAngle(
     const std::uint32_t segment
@@ -1222,19 +1067,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x00454E20 (?DRAW_ClippedQuad@Moho@@YAXPAVCD3DPrimBatcher@1@ABV?$Rect2@M@gpg@@11I@Z)
-   *
-   * What it does:
-   * Clips one quad against `clipRect` and remaps UVs to the clipped position.
-   * A quad whose edges all lie inside `clipRect` is drawn as it is, with no
-   * emptiness test (0x00454E2D..0x00454F3B): CMauiBitmap::Draw passes the same
-   * rect twice, so an inverted control rect draws the texture flipped.
+   * Clips one quad against `clipRect` and remaps UVs to the clipped position. A quad whose edges all lie inside
+   * `clipRect` is drawn as it is, with no emptiness test: CMauiBitmap::Draw passes the same rect twice.
    */
   void DRAW_ClippedQuad(
     CD3DPrimBatcher* const primBatcher,
-    const gpg::Rect2f& quadRect,
-    const gpg::Rect2f& uvRect,
-    const gpg::Rect2f& clipRect,
+    const scfa::Rect2f& quadRect,
+    const scfa::Rect2f& uvRect,
+    const scfa::Rect2f& clipRect,
     const std::uint32_t color
   )
   {
@@ -1288,16 +1128,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x00455150 (?DRAW_TiledQuad@Moho@@YAXPAVCD3DPrimBatcher@1@ABV?$Rect2@M@gpg@@11I@Z)
-   *
-   * What it does:
    * Splits one tiled destination range into unit tiles and draws each via `DRAW_ClippedQuad`.
    */
   void DRAW_TiledQuad(
     CD3DPrimBatcher* const primBatcher,
-    const gpg::Rect2f& clipRect,
-    const gpg::Rect2f& tileRect,
-    const gpg::Rect2f& outputRect,
+    const scfa::Rect2f& clipRect,
+    const scfa::Rect2f& tileRect,
+    const scfa::Rect2f& outputRect,
     const std::uint32_t color
   )
   {
@@ -1326,8 +1163,8 @@ namespace moho
     const float firstTileZ = static_cast<float>(std::floor(tileZ0));
     const float endTileZ = static_cast<float>(std::ceil(tileZ1));
 
-    constexpr gpg::Rect2f kUnitUv{0.0f, 0.0f, 1.0f, 1.0f};
-    const gpg::Rect2f clippedArea{clippedX0, clippedZ0, clippedX1, clippedZ1};
+    constexpr scfa::Rect2f kUnitUv{0.0f, 0.0f, 1.0f, 1.0f};
+    const scfa::Rect2f clippedArea{clippedX0, clippedZ0, clippedX1, clippedZ1};
 
     for (float tileX = firstTileX; tileX < endTileX; tileX += 1.0f) {
       for (float tileZ = firstTileZ; tileZ < endTileZ; tileZ += 1.0f) {
@@ -1340,16 +1177,13 @@ namespace moho
         const float mappedZ1 =
           outputRect.z0 + ((((tileZ + 1.0f) - tileZ0) / (tileZ1 - tileZ0)) * (outputRect.z1 - outputRect.z0));
 
-        const gpg::Rect2f tileOutput{mappedX0, mappedZ0, mappedX1, mappedZ1};
+        const scfa::Rect2f tileOutput{mappedX0, mappedZ0, mappedX1, mappedZ1};
         DRAW_ClippedQuad(primBatcher, tileOutput, kUnitUv, clippedArea, color);
       }
     }
   }
 
   /**
-   * Address: 0x0084D3E0 (FUN_0084D3E0)
-   *
-   * What it does:
    * Builds per-head UI orthographic matrices from the input-window client size and
    * applies UI alpha multiplier from the owning CUIManager.
    */

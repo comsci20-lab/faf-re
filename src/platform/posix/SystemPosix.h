@@ -4,9 +4,10 @@
 
 #include "../PlatformDefines.h"
 
-// Engine addition (macOS milestone, #269): the operating-system services the POSIX Win32 shim
-// (platform/posix/Win32Shim.cpp) and the diagnostics need, with one body per system in
-// platform/posix/SystemPosix.cpp: Linux reads /proc, macOS asks Mach and the BSD calls.
+// Added in our engine implementation (macOS milestone, #269): the operating-system services
+// the POSIX Win32 shim (platform/posix/Win32Shim.cpp) and the diagnostics need, with one body
+// per system in platform/posix/SystemPosix.cpp: Linux reads /proc, macOS asks Mach and the
+// BSD calls.
 
 #if SCFA_PLATFORM_POSIX
 
@@ -31,20 +32,36 @@ namespace platform::posix
   /// The usable size of a malloc block.
   [[nodiscard]] std::size_t AllocationSize(const void* block) noexcept;
 
-  /// The CPUs the process may run on, one bit per CPU (the first 64).
-  [[nodiscard]] std::uint64_t ProcessCpuMask() noexcept;
+  /// The CPU masks GetProcessAffinityMask reports, one bit per CPU (the first 64).
+  struct CpuMasks
+  {
+    std::uint64_t process = 0; ///< the CPUs the process may run on
+    std::uint64_t system = 0;  ///< every online CPU
 
-  /// Every online CPU (the first 64); Linux reads the list at the first call.
-  [[nodiscard]] std::uint64_t OnlineCpuMask() noexcept;
+    friend bool operator==(const CpuMasks&, const CpuMasks&) = default;
+  };
+
+  /// The masks now; Linux reads the online CPUs at every call (#633).
+  [[nodiscard]] CpuMasks CurrentCpuMasks() noexcept;
+
+#if SCFA_PLATFORM_LINUX // the online CPUs come from a sysfs file
+  /**
+   * The masks from the process's recorded set and the online CPUs just read (nothing when they can't be read): every
+   * online CPU, and the set's online ones, none when no CPU of the set is online, as for a set above CPU 63.
+   */
+  [[nodiscard]] CpuMasks ReportedCpuMasks(std::uint64_t recorded, std::optional<std::uint64_t> online) noexcept;
+
+  /// The masks with the online CPUs read from `onlineList`, a file in the kernel's CPU list format; CurrentCpuMasks
+  /// reads /sys/devices/system/cpu/online.
+  [[nodiscard]] CpuMasks CpuMasksFromOnlineList(const char* onlineList) noexcept;
+#endif
 
   /// Restricts the process to `mask`; false when the system refused.
   [[nodiscard]] bool SetProcessCpuMask(std::uint64_t mask) noexcept;
 
   /**
-   * Restricts the calling thread to `mask` and returns its previous mask (0 when refused).
-   * macOS has no CPU affinity: the mask is recorded and reported back, and a thread the engine pins
-   * (a simulation or render thread) gets the user-interactive QoS class instead, which keeps it on
-   * the performance cores.
+   * Restricts the calling thread to `mask` and returns its previous mask (0 when refused). macOS has no CPU affinity:
+   * the mask is recorded and reported back.
    */
   [[nodiscard]] std::uint64_t SetThreadCpuMask(std::uint64_t mask) noexcept;
 
@@ -76,6 +93,14 @@ namespace platform::posix
   /// The absolute path of the running executable, empty when unknown.
   [[nodiscard]] std::string ExecutablePath();
 
+#if SCFA_PLATFORM_ANDROID // the client is a library in the app's process, whose executable is the app runtime's
+  /**
+   * The program's path ExecutablePath answers from now on: the client's entry (ClientMainPosix.cpp) sets the one
+   * the app names, whose folder holds the engine's files as an install's does. Set before any other thread asks.
+   */
+  void SetExecutablePath(std::string path);
+#endif
+
   /// The file system mount points, bind mounts included (Linux); empty when the system won't say.
   [[nodiscard]] std::vector<std::string> MountPoints();
 
@@ -84,11 +109,8 @@ namespace platform::posix
   [[nodiscard]] char** Environment() noexcept;
 
   /**
-   * Ends this process, without cleanup, once the process `parent` has exited, and at once when it
-   * already has or is not this process's parent. For a helper the game starts and doesn't wait for
-   * (the replay viewer's keyframe preparer, moho/sim/ReplayTimeline.cpp), so it can't outlive the
-   * game. Linux arms PR_SET_PDEATHSIG; macOS, which has no such call, watches the parent with kqueue
-   * on a thread of its own.
+   * Ends this process, without cleanup, once the process `parent` has exited, and at once when it already has or is not
+   * this process's parent.
    */
   void ExitWithParent(int parent) noexcept;
 } // namespace platform::posix

@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/ai/CAiReconDBImpl.h"
 #include "moho/effects/rendering/CEffectImpl.h"
 #include "moho/effects/rendering/EffectHost.h"
@@ -24,58 +24,58 @@
 #include "moho/resource/blueprints/RBeamBlueprint.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/Sim.h"
-#include "Wm3Sphere3.h"
+#include "moho/math/Sphere3.h"
 
 #include "moho/particles/SParticleBuffer.h"
 #include "moho/effects/rendering/CEffectManagerImpl.h"
 #include "moho/sim/CDebugCanvas.h"
 #include "moho/ui/SDebugLine.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho
 {
-  // Debug console flag defined in EffectLuaStartupRegistrations.cpp
-  // (?dbg_EfxBeams@Moho@@3_NA); when set, OnTick draws the beam cap segments.
+  // Debug console flag defined in EffectLuaStartupRegistrations.cpp; when set,
+  // OnTick draws the beam cap segments.
   extern bool dbg_EfxBeams;
 } // namespace moho
 
 namespace
 {
   template <typename TType>
-  [[nodiscard]] gpg::RType* ResolveCachedType(
-    gpg::RType*& cached
+  [[nodiscard]] scfa::RType* ResolveCachedType(
+    scfa::RType*& cached
   )
   {
     if (!cached) {
-      cached = gpg::LookupRType(typeid(TType));
+      cached = scfa::LookupRType(typeid(TType));
     }
 
-    GPG_ASSERT(cached != nullptr);
+    SCFA_ASSERT(cached != nullptr);
     return cached;
   }
 
   [[nodiscard]] float ProjectViewportDepthRow1(
     const moho::VMatrix4& viewport,
-    const Wm3::Vec3f& point
+    const moho::math::Vector3f& point
   ) noexcept
   {
     return (point.x * viewport.r[1].x) + (point.y * viewport.r[1].y) + (point.z * viewport.r[1].z) + viewport.r[1].w;
   }
 
-  [[nodiscard]] Wm3::Sphere3f MakeSphere(
-    const Wm3::Vec3f& center,
+  [[nodiscard]] moho::math::Sphere3f MakeSphere(
+    const moho::math::Vector3f& center,
     const float radius
   ) noexcept
   {
-    Wm3::Sphere3f sphere{};
+    moho::math::Sphere3f sphere{};
     sphere.Center = center;
     sphere.Radius = radius;
     return sphere;
   }
 
-  [[nodiscard]] Wm3::Vec3f Midpoint(
-    const Wm3::Vec3f& a,
-    const Wm3::Vec3f& b
+  [[nodiscard]] moho::math::Vector3f Midpoint(
+    const moho::math::Vector3f& a,
+    const moho::math::Vector3f& b
   ) noexcept
   {
     return {
@@ -85,12 +85,12 @@ namespace
     };
   }
 
-  [[nodiscard]] Wm3::Sphere3f BuildSegmentMidpointSphere(
-    const Wm3::Vec3f& start,
-    const Wm3::Vec3f& end
+  [[nodiscard]] moho::math::Sphere3f BuildSegmentMidpointSphere(
+    const moho::math::Vector3f& start,
+    const moho::math::Vector3f& end
   ) noexcept
   {
-    const Wm3::Vec3f center = Midpoint(start, end);
+    const moho::math::Vector3f center = Midpoint(start, end);
     const float dx = end.x - center.x;
     const float dy = end.y - center.y;
     const float dz = end.z - center.z;
@@ -104,22 +104,22 @@ namespace
     return !attached || attached.Dying();
   }
 
-  [[nodiscard]] Wm3::Vec3f FetchVectorParam(
+  [[nodiscard]] moho::math::Vector3f FetchVectorParam(
     moho::CEfxBeam& beam,
     const std::int32_t paramIndex
   )
   {
-    Wm3::Vec3f value{};
+    moho::math::Vector3f value{};
     beam.GetVectorParam(&value, paramIndex);
     return value;
   }
 
-  [[nodiscard]] Wm3::Vec3f ApplyPoint(
+  [[nodiscard]] moho::math::Vector3f ApplyPoint(
     const moho::VTransform& transform,
-    const Wm3::Vec3f& point
+    const moho::math::Vector3f& point
   )
   {
-    Wm3::Vec3f out{};
+    moho::math::Vector3f out{};
     transform.Apply(point, &out);
     return out;
   }
@@ -141,152 +141,118 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CEfxBeam::sType = nullptr;
+  scfa::RType* CEfxBeam::sType = nullptr;
 
   /**
-   * Address: 0x00658DA0 (FUN_00658DA0)
-   *
-   * What it does:
    * Reads one `CEffectImpl` base object through archive RTTI dispatch,
    * resolving and caching the `CEffectImpl` reflection type on first use.
    */
   void ReadCEfxBeamBaseEffectImplAdapter(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const object,
-    const gpg::RRef& owner
+    const scfa::RRef& owner
   )
   {
-    gpg::RType* type = CEffectImpl::sType;
+    scfa::RType* type = CEffectImpl::sType;
     if (!type) {
-      type = gpg::LookupRType(typeid(CEffectImpl));
+      type = scfa::LookupRType(typeid(CEffectImpl));
       CEffectImpl::sType = type;
     }
     archive->Read(type, object, owner);
   }
 
   /**
-   * Address: 0x00658DD0 (FUN_00658DD0)
-   *
-   * What it does:
    * Writes one `CEffectImpl` base object through archive RTTI dispatch,
    * resolving and caching the `CEffectImpl` reflection type on first use.
    */
   void WriteCEfxBeamBaseEffectImplAdapter(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const void* const object,
-    const gpg::RRef& owner
+    const scfa::RRef& owner
   )
   {
-    gpg::RType* type = CEffectImpl::sType;
+    scfa::RType* type = CEffectImpl::sType;
     if (!type) {
-      type = gpg::LookupRType(typeid(CEffectImpl));
+      type = scfa::LookupRType(typeid(CEffectImpl));
       CEffectImpl::sType = type;
     }
     archive->Write(type, object, owner);
   }
 
   /**
-   * Address: 0x00658E00 (FUN_00658E00)
-   *
-   * What it does:
    * Reads one `SEntAttachInfo` payload through archive RTTI dispatch,
    * resolving and caching the attach-info reflection type on first use.
    */
   void ReadCEfxBeamAttachInfoAdapter(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const object,
-    const gpg::RRef& owner
+    const scfa::RRef& owner
   )
   {
-    archive->Read(gpg::CachedLookup<moho::SEntAttachInfo>(moho::SEntAttachInfo::sType), object, owner);
+    archive->Read(scfa::CachedLookup<moho::SEntAttachInfo>(moho::SEntAttachInfo::sType), object, owner);
   }
 
   /**
-   * Address: 0x00658E30 (FUN_00658E30)
-   *
-   * What it does:
    * Writes one `SEntAttachInfo` payload through archive RTTI dispatch,
    * resolving and caching the attach-info reflection type on first use.
    */
   void WriteCEfxBeamAttachInfoAdapter(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const void* const object,
-    const gpg::RRef& owner
+    const scfa::RRef& owner
   )
   {
-    archive->Write(gpg::CachedLookup<moho::SEntAttachInfo>(moho::SEntAttachInfo::sType), object, owner);
+    archive->Write(scfa::CachedLookup<moho::SEntAttachInfo>(moho::SEntAttachInfo::sType), object, owner);
   }
 
   /**
-   * Address: 0x00658E60 (FUN_00658E60)
-   *
-   * What it does:
    * Reads one `SWorldBeam` payload through archive RTTI dispatch, resolving and
    * caching the beam-payload reflection type on first use.
    */
   void ReadCEfxBeamWorldBeamAdapter(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const object,
-    const gpg::RRef& owner
+    const scfa::RRef& owner
   )
   {
-    gpg::RType* type = SWorldBeam::sType;
+    scfa::RType* type = SWorldBeam::sType;
     if (!type) {
-      type = gpg::LookupRType(typeid(SWorldBeam));
+      type = scfa::LookupRType(typeid(SWorldBeam));
       SWorldBeam::sType = type;
     }
     archive->Read(type, object, owner);
   }
 
   /**
-   * Address: 0x00658E90 (FUN_00658E90)
-   *
-   * What it does:
    * Writes one `SWorldBeam` payload through archive RTTI dispatch, resolving and
    * caching the beam-payload reflection type on first use.
    */
   void WriteCEfxBeamWorldBeamAdapter(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const void* const object,
-    const gpg::RRef& owner
+    const scfa::RRef& owner
   )
   {
-    gpg::RType* type = SWorldBeam::sType;
+    scfa::RType* type = SWorldBeam::sType;
     if (!type) {
-      type = gpg::LookupRType(typeid(SWorldBeam));
+      type = scfa::LookupRType(typeid(SWorldBeam));
       SWorldBeam::sType = type;
     }
     archive->Write(type, object, owner);
   }
 
-  /**
-   * Address: 0x006546F0 (FUN_006546F0, Moho::CEfxBeam::CEfxBeam)
-   */
   CEfxBeam::CEfxBeam()
     : CEffectImpl()
     , mBlendMode(0)
     , mVisible(false)
-    , mPad195{0}
     , mLastUpdate(0)
     , mBeam{}
     , mIsNew(true)
-    , mPad295{0}
   {}
 
   /**
-   * Address: 0x00654A70 (FUN_00654A70, Moho::CEfxBeam::CEfxBeam)
-   *
-   * IDA signature:
-   * Moho::CEfxBeam *__thiscall Moho::CEfxBeam::CEfxBeam(
-   *     Moho::CEfxBeam *this, const Moho::SCreateBeamParams *params);
-   *
-   * What it does:
-   * Create-params beam ctor. Chains the manager-bound CEffectImpl base ctor, seeds the
-   * detached beam-end attach-info, sizes the param/texture/string lanes, then
-   * applies every beam render parameter from the create-params payload in binary
-   * order: a fixed LOD cutoff of 150, the two endpoints, beam length (from the
-   * texture-scale lane), the shared start/end colour, the beam texture, thickness
-   * (from width), UV shift and repeat rate, and the blend mode -- then Reset().
+   * Create-params beam ctor. Chains the manager-bound CEffectImpl base ctor, seeds the detached beam-end attach-info,
+   * sizes the param/texture/string lanes.
    */
   CEfxBeam::CEfxBeam(
     CEffectManagerImpl* const manager,
@@ -295,11 +261,9 @@ namespace moho
     : CEffectImpl(manager, params.mAttachArmyIndex)
     , mBlendMode(0)
     , mVisible(false)
-    , mPad195{0}
     , mLastUpdate(0)
     , mBeam{}
     , mIsNew(true)
-    , mPad295{0}
   {
     // Size the effect parameter lanes (params -> 21 floats, textures -> 2 null
     // slots, strings -> 2 empty), matching the blueprint ctor.
@@ -310,12 +274,11 @@ namespace moho
       mStrings.resize(2, emptyString);
     }
 
-    // Apply beam parameters from the create-params payload (binary order). The
-    // start/end colour both read the single mSpawnTransform.mOrientation lane, and
-    // the mSpawnTransform.mPosition lane carries UV-shift / repeat-rate.
+    // Apply beam parameters from the create-params payload (binary order). The start/end colour both read the single
+    // mSpawnTransform.mOrientation lane, and the mSpawnTransform.mPosition lane carries UV-shift / repeat-rate.
     SetFloatParam(BEAM_LODCUTOFF, 150.0f);
-    SetNParam(BEAM_POSITION, static_cast<const float*>(params.mStart), 3);
-    SetNParam(BEAM_ENDPOSITION, static_cast<const float*>(params.mEnd), 3);
+    SetNParam(BEAM_POSITION, params.mStart.data(), 3);
+    SetNParam(BEAM_ENDPOSITION, params.mEnd.data(), 3);
     SetFloatParam(BEAM_LENGTH, params.mTextureScale);
     SetNParam(BEAM_STARTCOLOR, params.mSpawnTransform.mOrientation.data(), 4);
     SetNParam(BEAM_ENDCOLOR, params.mSpawnTransform.mOrientation.data(), 4);
@@ -330,21 +293,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006547C0 (FUN_006547C0, Moho::CEfxBeam::CEfxBeam)
-   * Mangled: ??0CEfxBeam@Moho@@QAE@PAVCEffectManagerImpl@1@PBVRBeamBlueprint@1@H@Z
-   *
-   * IDA signature:
-   * Moho::CEfxBeam *__thiscall Moho::CEfxBeam::CEfxBeam(
-   *     Moho::CEffectManagerImpl *manager, Moho::CEfxBeam *this,
-   *     const Moho::RBeamBlueprint *blueprint, int armyIndex);
-   *
-   * What it does:
-   * Blueprint-driven beam ctor. Chains the manager-bound CEffectImpl base ctor,
-   * default-constructs the endpoint attach-info (detached, identity relative
-   * transform), sizes the effect param/texture/string lanes,
-   * then seeds every beam parameter (LOD cutoff, length, lifetime, UV scroll,
-   * thickness, start/end colour, repeat rate) and both texture slots from the
-   * blueprint before rebuilding beam render state via Reset().
+   * Blueprint-driven beam ctor. Chains the manager-bound CEffectImpl base ctor, default-constructs the endpoint
+   * attach-info (detached, identity relative transform), sizes the effect param/texture/string lanes.
    */
   CEfxBeam::CEfxBeam(
     CEffectManagerImpl* const manager,
@@ -354,14 +304,13 @@ namespace moho
     : CEffectImpl(manager, armyIndex)
     , mBlendMode(0)
     , mVisible(false)
-    , mPad195{0}
     , mLastUpdate(0)
     , mBeam{}
     , mIsNew(true)
-    , mPad295{0}
   {
-    // Size the effect parameter lanes (fastvector_n resize emissions):
-    // params -> 21 floats, textures -> 2 null slots, strings -> 2 empty.
+    mFidelities = EFFECT_Fidelities(blueprint);
+    // Size the effect parameter lanes: params -> 21 floats, textures -> 2 null
+    // slots, strings -> 2 empty.
     mParams.resize(BEAM_LASTPARAM, 0.0f);
     mParticleTextures.resize(2, nullptr);
     {
@@ -385,10 +334,6 @@ namespace moho
     Reset();
   }
 
-  /**
-   * Address: 0x00655D80 (FUN_00655D80, non-deleting destructor body)
-   * Thunk entry: 0x00655B80 (FUN_00655B80, Moho::CEfxBeam::dtr)
-   */
   CEfxBeam::~CEfxBeam()
   {
     ResetCountedParticleTexturePtr(mBeam.mTexture1);
@@ -396,18 +341,15 @@ namespace moho
     mEnd.TargetWeakLink().UnlinkFromOwnerChain();
   }
 
-  /**
-   * Address: 0x00658A10 (FUN_00658A10, Moho::CEfxBeam::MemberDeserialize)
-   */
   void CEfxBeam::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     ReadCEfxBeamBaseEffectImplAdapter(archive, static_cast<CEffectImpl*>(this), nullOwner);
     archive->ReadInt(&mBlendMode);
     archive->ReadBool(&mVisible);
@@ -417,11 +359,8 @@ namespace moho
     archive->ReadBool(&mIsNew);
   }
 
-  /**
-   * Address: 0x00658B10 (FUN_00658B10, Moho::CEfxBeam::MemberSerialize)
-   */
   void CEfxBeam::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
@@ -429,7 +368,7 @@ namespace moho
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     WriteCEfxBeamBaseEffectImplAdapter(archive, static_cast<const CEffectImpl*>(this), nullOwner);
     archive->WriteInt(mBlendMode);
     archive->WriteBool(mVisible);
@@ -440,9 +379,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00655690 (FUN_00655690, Moho::CEfxBeam::CanSeeCam)
-   *
-   * What it does:
    * Performs frustum/depth rejection for beam endpoints and resolves focused
    * army LOS visibility through recon DB probes.
    */
@@ -485,9 +421,11 @@ namespace moho
         }
       }
 
-      const Wm3::Sphere3f currentBeamSphere = BuildSegmentMidpointSphere(mBeam.mCurStart.pos_, mBeam.mCurEnd.pos_);
+      const moho::math::Sphere3f currentBeamSphere =
+        BuildSegmentMidpointSphere(mBeam.mCurStart.pos_, mBeam.mCurEnd.pos_);
       if (!camera->solid2.Intersects(currentBeamSphere)) {
-        const Wm3::Sphere3f lastBeamSphere = BuildSegmentMidpointSphere(mBeam.mLastStart.pos_, mBeam.mLastEnd.pos_);
+        const moho::math::Sphere3f lastBeamSphere =
+          BuildSegmentMidpointSphere(mBeam.mLastStart.pos_, mBeam.mLastEnd.pos_);
         if (!camera->solid2.Intersects(lastBeamSphere)) {
           mLastUpdate = 0u;
           return false;
@@ -517,9 +455,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00654D40 (FUN_00654D40, Moho::CEfxBeam::Reset)
-   *
-   * What it does:
    * Rebuilds beam render parameters from effect params, rebinding beam
    * textures and width/scroll/repeat lanes.
    */
@@ -551,9 +486,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00654F30 (FUN_00654F30, Moho::CEfxBeam::Update)
-   *
-   * What it does:
    * Updates beam endpoint transforms from current attachment state and
    * handles detach/destroy paths for invalid source attachments.
    */
@@ -581,11 +513,7 @@ namespace moho
         mBeam.mEnd.x = beamLength * 0.0f;
         mBeam.mEnd.y = beamLength * 0.0f;
         mBeam.mEnd.z = beamLength;
-        // 0x00655076 / 0x00655117 both `fld dword ptr [ebx+170h]`, which is
-        // `mPendingVelocityScale` -- the scalar `Entity::SetPendingTransform`
-        // stores at 0x00678ED1 (`movss [ecx+170h], xmm0`) beside the pending
-        // transform this same function reads for `mCurStart`/`mLastStart`.
-        // `mVelocityScale` is a different field at +0x00D4, so the beam was
+        // `mVelocityScale` is a different field, so the beam was
         // interpolating between its two endpoint transforms with a scalar that
         // has nothing to do with them.
         mBeam.mLastInterpolation = sourceEntity.PendingVelocityScale();
@@ -608,11 +536,11 @@ namespace moho
         mBeam.mLastEnd = endEntity.Pending();
 
         const VTransform sourceBoneTransform = sourceEntity.BoneLocal(mEntityInfo.mParentBoneIndex);
-        const Wm3::Vec3f localStart = FetchVectorParam(*this, 0);
+        const moho::math::Vector3f localStart = FetchVectorParam(*this, 0);
         mBeam.mStart = ApplyPoint(sourceBoneTransform, localStart);
 
         const VTransform endBoneTransform = endEntity.BoneLocal(mEnd.mParentBoneIndex);
-        const Wm3::Vec3f localEnd = FetchVectorParam(*this, 3);
+        const moho::math::Vector3f localEnd = FetchVectorParam(*this, 3);
         mBeam.mEnd = ApplyPoint(endBoneTransform, localEnd);
 
         mBeam.mLastInterpolation = sourceEntity.PendingVelocityScale();
@@ -639,9 +567,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00655B50 (FUN_00655B50, Moho::CEfxBeam::AttachEntityToEntity)
-   *
-   * What it does:
    * Sets source attachment lanes, stores one weak end-target entity pointer,
    * and clamps negative target-bone indices to zero.
    */
@@ -658,26 +583,16 @@ namespace moho
   }
 
   /**
-   * What it does:
    * Returns the cached reflection descriptor for `CEfxBeam`.
    */
-  gpg::RType* CEfxBeam::StaticGetClass()
+  scfa::RType* CEfxBeam::StaticGetClass()
   {
     return ResolveCachedType<CEfxBeam>(sType);
   }
 
   /**
-   * Address: 0x00655350 (FUN_00655350, Moho::CEfxBeam::OnTick)
-   *
-   * IDA signature:
-   * void __thiscall Moho::CEfxBeam::OnTick(Moho::CEfxBeam *this);
-   *
-   * What it does:
-   * Per-frame beam update (IEffect::OnTick vtable slot). Established beams whose
-   * lifetime runs out are destroyed; otherwise the beam endpoint transforms are
-   * refreshed (Update) and, if any sync-filter camera can see the beam, the beam
-   * payload is queued into the sim particle buffer. When dbg_EfxBeams is set,
-   * draws the start/end cap segments as debug lines.
+   * Per-frame beam update (IEffect::OnTick vtable slot). Established beams whose lifetime runs out are destroyed;
+   * otherwise the beam endpoint transforms are refreshed (Update) and, if any sync-filter camera can see the beam.
    */
   void CEfxBeam::OnTick()
   {
@@ -705,14 +620,16 @@ namespace moho
     // The sim's cameras and particle buffer, or a hosted beam's host's (EffectHost.h).
     const CEffectWorld world(*mManager);
     const fa::vector<GeomCamera3>& cameras = world.Cameras();
-    for (std::size_t cameraIndex = 0; cameraIndex < cameras.size(); ++cameraIndex) {
+    const std::size_t cameraCount = EFFECT_DrawnAt(mFidelities) ? cameras.size() : 0u;
+    for (std::size_t cameraIndex = 0; cameraIndex < cameraCount; ++cameraIndex) {
       if (CanSeeCam(&cameras[cameraIndex])) {
         world.ParticleBuffer()->mBeams.push_back(mBeam);
         break;
       }
     }
 
-    // Engine change: not from a sim worker (EffectTickOnWorker, CEffectManagerImpl.h).
+    // Changed in our engine implementation: not from a sim worker (EffectTickOnWorker,
+    // CEffectManagerImpl.h).
     if (!dbg_EfxBeams || EffectTickOnWorker()) {
       return;
     }
@@ -726,9 +643,9 @@ namespace moho
 
     // Start-cap segment: current vs last start-cap world points, each computed
     // as transform.pos + rotate(mStart, transform.orient).
-    Wm3::Vector3f lastStartOffset{};
+    moho::math::Vector3f lastStartOffset{};
     (void)MultQuadVec(&lastStartOffset, &mBeam.mStart, &mBeam.mLastStart.orient_);
-    Wm3::Vector3f curStartOffset{};
+    moho::math::Vector3f curStartOffset{};
     (void)MultQuadVec(&curStartOffset, &mBeam.mStart, &mBeam.mCurStart.orient_);
     SDebugLine startLine{};
     startLine.p0.x = mBeam.mCurStart.pos_.x + curStartOffset.x;
@@ -745,9 +662,9 @@ namespace moho
     // the beam grows from its start or its own end transforms.
     const VTransform& lastEndTransform = mBeam.mFromStart ? mBeam.mLastEnd : mBeam.mLastStart;
     const VTransform& curEndTransform = mBeam.mFromStart ? mBeam.mCurEnd : mBeam.mCurStart;
-    Wm3::Vector3f lastEndOffset{};
+    moho::math::Vector3f lastEndOffset{};
     (void)MultQuadVec(&lastEndOffset, &mBeam.mEnd, &lastEndTransform.orient_);
-    Wm3::Vector3f curEndOffset{};
+    moho::math::Vector3f curEndOffset{};
     (void)MultQuadVec(&curEndOffset, &mBeam.mEnd, &curEndTransform.orient_);
     SDebugLine endLine{};
     endLine.p0.x = curEndTransform.pos_.x + curEndOffset.x;
@@ -764,21 +681,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CEfxBeam>`, vtable 0x00E23C4C.
-   *
-   * Address: 0x00BD3F50 (FUN_00BD3F50 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFB910 (FUN_00BFB910 -- the global's destructor.)
-   * Address: 0x00657B80 (FUN_00657B80 -- `Init`.)
-   * Address: 0x00655F60 (FUN_00655F60 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00655F70 (FUN_00655F70 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CEfxBeamSerializer : gpg::SerSaveLoadHelper<CEfxBeam>
+  struct CEfxBeamSerializer : scfa::SerSaveLoadHelper<CEfxBeam>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B3A44 -- process-global `CEfxBeamSerializer` singleton.
   moho::CEfxBeamSerializer gCEfxBeamSerializer;
 } // namespace

@@ -8,29 +8,26 @@
 #include <memory>
 #include <vector>
 
-#include "gpg/core/containers/ChunkedVector.h"
-#include "gpg/core/containers/FlatGenerationMap.h"
+#include "scfa/core/containers/ChunkedVector.h"
+#include "scfa/core/containers/FlatGenerationMap.h"
 #include "remote/BeatChangeSet.h"
 #include "remote/FrameBuilder.h"
 #include "remote/VisibilityOracle.h"
 
-// Engine addition, server mode (plan WP5.2): the entity lanes of the packet a lockstep client
-// focused on each army would receive, rebuilt from the unfocused sim's change set without
-// writing the sim. For every entity the walk synced and every army it replays what `Sim::Sync`
-// would have done under that focus:
+// Added in our engine implementation, server mode (plan WP5.2): the entity lanes of the packet a lockstep
+// client focused on each army would receive, rebuilt from the unfocused sim's change set without writing the
+// sim. For every entity the walk synced and every army it replays what `Sim::Sync` would have done under that
+// focus:
 //
-//   - publication from the visibility oracle (`ResolveViewVisibility`, the three
-//     `UpdateVisibility` overrides); `Prop::Sync` (0x006FA2A0) publishes a prop until its
-//     destroy pass and then erases or deletes it;
-//   - `CreateInterface` (Entity 0x0067A220, Unit 0x006AC2C0, ReconBlip 0x005BEE90) the first
-//     time a view publishes the entity, `DestroyInterface` (0x0067A260) when it stops: whether
-//     the view's client has the entity is per-view history the sim keeps in one bit;
-//   - `SyncInterface`: the entity block as `Entity::SyncInterface` (0x0067A290) copies it, with
-//     the attach parent and children rewritten from the live attach info, the view's
-//     visibility mode and flag, and `mRequestRefreshUI` as the walk found it; a unit adds its
-//     unit block with recon flags 0x1C (`Unit::SyncInterface` 0x006AC3A0); a blip adds its unit
-//     block and overrides both from the view's recon record (`ReconBlip::SyncInterface`
-//     0x005BEFB0), and keeps the vision range the view last copied from its creator.
+// - publication from the visibility oracle (`ResolveViewVisibility`, the three `UpdateVisibility`
+//   overrides); `Prop::Sync` publishes a prop until its destroy pass and then erases or deletes it;
+// - `CreateInterface` the first time a view publishes the entity, `DestroyInterface` when it stops: whether
+//   the view's client has the entity is per-view history the sim keeps in one bit;
+// - `SyncInterface`: the entity block as `Entity::SyncInterface` copies it, with the attach parent and
+//   children rewritten from the live attach info, the view's visibility mode and flag, and
+//   `mRequestRefreshUI` as the walk found it; a unit adds its unit block with recon flags 0x1C; a blip adds
+//   its unit block and overrides both from the view's recon record, and keeps the vision range the view
+//   last copied from its creator.
 //
 // Plan WPR.35, `EnableTeams`: players on one team see nearly the same world (over 26978344's 16 players,
 // about 80 % of what a view changes in a beat is changed the same in a teammate's), so most of it is
@@ -57,9 +54,8 @@ namespace moho
 namespace scfa::remote
 {
   /**
-   * Plan WP5.4: army `index`'s record as view `viewArmy` gets it (ViewPackets.cpp): every army's
-   * public fields, the focus-only ones for the view's own army alone, and `mIsAlly` as the sim
-   * would write it for that focus (`beforeFirstTick`: as the constructor leaves it).
+   * Plan WP5.4: army `index`'s record as view `viewArmy` gets it (ViewPackets.cpp): every army's public fields, the
+   * focus-only ones for the view's own army alone.
    */
   [[nodiscard]] moho::SSTIArmyVariableData ArmyRecordForView(
     const moho::SSTIArmyVariableData& source,
@@ -103,8 +99,7 @@ namespace scfa::remote
     }
     /**
      * Plan WP13.6, on the sim thread: from the next beat that holds every entity, `army`'s player gets the observer
-     * view as their team's and their own view empties (`OnWatchingEverything`), for good. False: there is no observer
-     * view.
+     * view as their team's and their own view empties (`OnWatchingEverything`), for good.
      */
     bool WatchEverything(std::size_t army);
     [[nodiscard]] bool WatchesEverything(
@@ -178,9 +173,8 @@ namespace scfa::remote
       return mParallel;
     }
     /**
-     * Builds no view for a civilian army (`IArmy::IsCivilian`) from the next beat on: no client
-     * receives one (plan WPR.35). Off by default, so the checks still see every army. A skipped
-     * view's packet and frame stay empty (`HasView`).
+     * Builds no view for a civilian army (`IArmy::IsCivilian`) from the next beat on: no client receives one (plan
+     * WPR.35). Off by default, so the checks still see every army.
      */
     void SkipCivilianViews() noexcept
     {
@@ -253,9 +247,8 @@ namespace scfa::remote
     }
 
     /**
-     * Plan WPR.35: from the next beat on, an entity update is not copied into the packet: `Direct`
-     * lists what to read from the sim instead, valid until the sim runs on. Off by default, since
-     * the checks compare the packets with what a lockstep client gets.
+     * Plan WPR.35: from the next beat on, an entity update is not copied into the packet: `Direct` lists what to read
+     * from the sim instead, valid until the sim runs on.
      */
     void SetDirectUpdates(
       const bool direct
@@ -451,10 +444,10 @@ namespace scfa::remote
     std::unique_ptr<SChangedView[]> mChanged;
     std::vector<std::uint32_t> mBlipIndices; // this beat's changed blips with shared updates, by `mChanged` index
     std::size_t mChangedCapacity = 0;
-    gpg::core::FlatGenerationMap<SEntityViews> mEntityViews; // entities a view has or had a vision range of
-    gpg::core::ChunkedVector<std::uint32_t> mVisions;        // a block of one per view for each blip with a creator
+    scfa::core::FlatGenerationMap<SEntityViews> mEntityViews; // entities a view has or had a vision range of
+    scfa::core::ChunkedVector<std::uint32_t> mVisions;        // a block of one per view for each blip with a creator
     std::vector<std::uint32_t> mFreeVisions;
-    gpg::core::ChunkedVector<std::uint64_t> mBlipHashes; // a block of one per view for each blip with shared updates
+    scfa::core::ChunkedVector<std::uint64_t> mBlipHashes; // a block of one per view for each blip with shared updates
     std::vector<std::uint32_t> mFreeBlipHashes;
   };
 } // namespace scfa::remote

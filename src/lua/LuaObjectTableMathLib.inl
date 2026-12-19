@@ -3,12 +3,6 @@
 // Part of LuaObject.cpp, included there: the table and math libraries (ltablib, lmathlib).
 
 /**
- * Address: 0x00927DD0 (FUN_00927DD0, str_concat)
- *
- * IDA signature:
- * int __cdecl str_concat(lua_State *L);
- *
- * What it does:
  * table.concat(t, sep, i, j) - joins t[i..j] with sep, defaulting to the
  * whole array part and an empty separator.
  */
@@ -44,10 +38,8 @@ int LuaTableConcat(
 }
 
 /**
- * Compares two stack slots the way the sort was asked to: through the
- * comparator parked at index 2 when there is one, and with lua_lessthan when
- * index 2 is nil. The comparator path pushes the function first, so the two
- * operand indices shift by one and two respectively.
+ * Compares two stack slots the way the sort was asked to: through the comparator parked at index 2 when there is one,
+ * and with lua_lessthan when index 2 is nil.
  */
 [[nodiscard]] bool LuaSortCompare(
   lua_State* const state,
@@ -82,16 +74,8 @@ void LuaSortSet2(
 }
 
 /**
- * Address: 0x00927F60 (FUN_00927F60, auxsort)
- *
- * IDA signature:
- * void __cdecl auxsort(lua_State *L, int l, int u);
- *
- * What it does:
- * Quicksort over t[l..u]: orders the ends, medians the middle into u-1 as the
- * pivot, partitions around it, then recurses into the smaller half and loops
- * on the larger one. A comparator that never settles walks an index off the
- * range, which is the "invalid order function for sorting" case.
+ * Quicksort over t[l..u]: orders the ends, medians the middle into u-1 as the pivot, partitions around it, then
+ * recurses into the smaller half and loops on the larger one.
  */
 void LuaTableAuxSort(
   lua_State* const state,
@@ -185,18 +169,8 @@ void LuaTableAuxSort(
 }
 
 /**
- * Address: 0x00928360 (FUN_00928360, luaB_sort)
- *
- * IDA signature:
- * int __cdecl luaB_sort(lua_State *L);
- *
- * What it does:
- * table.sort(t [, comp]). Note there is no type check on the comparator: the
- * fork accepts any callable and LuaSortCompare only asks whether index 2 is
- * nil. Stock ltablib checks it against LUA_TFUNCTION, which is 6 in stock
- * numbering but the *C* function tag in this fork, so the vendored copy of
- * this function rejects every Lua comparator with "cfunction expected, got
- * function".
+ * table.sort(t [, comp]). Note there is no type check on the comparator: the fork accepts any callable and
+ * LuaSortCompare only asks whether index 2 is nil.
  */
 int LuaTableSort(
   lua_State* const state
@@ -211,11 +185,8 @@ int LuaTableSort(
 }
 
 /**
- * Address: 0x00D47418 (tab_funcs)
- *
- * The "table" library registration array, read out of the shipped image:
- * eight rows in this order, terminated by the null row. This table is the
- * source-level invocation for every function in it.
+ * The "table" library registration array, terminated by the null row. This
+ * table is the source-level invocation for every function in it.
  */
 const luaL_reg kLuaTableLibrary[] = {
   {"concat", &LuaTableConcat},
@@ -230,13 +201,8 @@ const luaL_reg kLuaTableLibrary[] = {
 };
 
 /**
- * Address: 0x0128BF5A (.exxt, FAF hot-patch; no FUN_ token in the IDA export)
- *
- * What it does:
- * table.getsize(t): counts the non-nil values in the array part and in the
- * hash part, pushed as a number; 0 when argument 1 is missing or not a
- * table. The hash part is only walked when `lsizenode != 0`, so a table
- * whose single hash node holds the only entry reports 0.
+ * table.getsize(t): counts the non-nil values in the array part and in the hash part, pushed as a number; 0 when
+ * argument 1 is missing or not a table.
  */
 int LuaTableGetSize(
   lua_State* const state
@@ -267,12 +233,8 @@ int LuaTableGetSize(
 }
 
 /**
- * Address: 0x0128BFD1 (.exxt, FAF hot-patch; no FUN_ token in the IDA export)
- *
- * What it does:
- * table.empty(t): true unless the hash part (walked only when
- * `lsizenode != 0`) or the array part holds a non-nil value; also true when
- * argument 1 is missing or not a table.
+ * table.empty(t): true unless the hash part (walked only when `lsizenode != 0`) or the array part holds a non-nil
+ * value; also true when argument 1 is missing or not a table.
  */
 int LuaTableEmpty(
   lua_State* const state
@@ -302,12 +264,8 @@ int LuaTableEmpty(
 }
 
 /**
- * Address: 0x0128C055 (.exxt, FAF hot-patch; no FUN_ token in the IDA export)
- *
- * What it does:
- * table.unpack(t [, i [, j]]): pushes t[i]..t[j] raw, i defaulting to 1 and
- * j to lua_getn(t) (both truncated from lua_Number), and returns the count;
- * nothing when i > j.
+ * table.unpack(t [, i [, j]]): pushes t[i]..t[j] raw, i defaulting to 1 and j to lua_getn(t) (both truncated from
+ * lua_Number), and returns the count; nothing when i > j.
  */
 int LuaTableUnpack(
   lua_State* const state
@@ -330,14 +288,8 @@ int LuaTableUnpack(
 }
 
 /**
- * Address: 0x0128B4DA (.exxt, FAF hot-patch; no FUN_ token in the IDA export)
- *
- * What it does:
- * Builds a new table presized to `source`'s array size and `1 << lsizenode`,
- * records it in `visited` under `source`, then copies every entry in
- * iteration order. Keys are shared; a value already in `visited` reuses its
- * copy, a table value is copied recursively, anything else is shared. The
- * metatable is not copied.
+ * Builds a new table presized to `source`'s array size and `1 << lsizenode`, records it in `visited` under `source`,
+ * then copies every entry in iteration order.
  */
 LuaObject DeepCopyLuaTable(
   const LuaObject& source,
@@ -371,9 +323,6 @@ LuaObject DeepCopyLuaTable(
 }
 
 /**
- * Address: 0x0128B402 (.exxt, FAF hot-patch; no FUN_ token in the IDA export)
- *
- * What it does:
  * Deep-copies a table through a fresh `visited` table (so shared and cyclic
  * sub-tables keep their topology); any other value is returned as is.
  */
@@ -392,9 +341,6 @@ LuaObject DeepCopyLuaObject(
 }
 
 /**
- * Address: 0x0128C0F1 (.exxt, FAF hot-patch; no FUN_ token in the IDA export)
- *
- * What it does:
  * table.clone(v): pushes a deep copy of argument 1.
  */
 int LuaTableClone(
@@ -408,8 +354,6 @@ int LuaTableClone(
 }
 
 /**
- * Address: 0x0129366C (.exxt, FAF hot-patch registration array)
- *
  * The four rows FAF adds to the "table" library, in image order.
  */
 const luaL_reg kFafTableLibraryExtensions[] = {
@@ -421,26 +365,8 @@ const luaL_reg kFafTableLibraryExtensions[] = {
 };
 
 /**
- * Address: 0x009283A0 (FUN_009283A0, luaopen_table)
- * Address: 0x0128C1DE (.exxt, FAF replacement opener)
- *
- * IDA signature:
- * int __cdecl luaopen_table(lua_State *L);
- *
- * What it does:
- * Opens the "table" library.
- *
- * FAF hot-patch: LuaState::Init's `call luaopen_table` at 0x0090AB1F now
- * calls 0x0128C1DE in .exxt, which opens "table" from the original rows
- * (0x00D47418) and then a second time from the FAF rows (0x0129366C),
- * returning 1. 0x009283A0 itself is left unreferenced in the shipped image.
- *
- * Named apart from the binary's symbol for the same reason LuaOpenString is:
- * `lualib.h` declares `luaopen_table` inside `extern "C"`, and the rename
- * keeps this body from having to answer to that C symbol. The vendored
- * library did export its own copy, compiled against stock tag numbering -
- * it is no longer linked as of 2026-09-23, but the rename stands on the
- * linkage argument alone.
+ * Opens the "table" library. The vendored library did export its own copy, compiled against stock tag numbering - it is
+ * no longer linked as of 2026-09-23, but the rename stands on the linkage argument alone.
  */
 int LuaOpenTable(
   lua_State* const state
@@ -452,34 +378,8 @@ int LuaOpenTable(
 }
 
 /**
- * Address: 0x00926EF0 (FUN_00926EF0, luaopen_string)
- *
- * IDA signature:
- * int __cdecl luaopen_string(lua_State *L);
- *
- * What it does:
- * Opens the "string" library and then makes that same table the default
- * metatable for every string value, which is what lets `("x"):upper()` and
- * `s:sub(1,2)` resolve without a per-string metatable.
- *
- * The type argument to `lua_setdefaultmetatable` is 4 - LUA_TSTRING in this
- * fork's tag numbering.
- *
- * Named apart from the binary's symbol for the same reason `LuaOpenIo` is:
- * the vendored `lualib.h` declares `luaopen_string` inside `extern "C"`, so
- * a definition under that name would have to be `extern "C"` too or leave
- * `_luaopen_string` for whatever else supplies it. The rename sidesteps the
- * question entirely, and the one caller (`LuaOpenString(state)`, below in
- * this file) names this body directly.
- *
- * An older version of this note said the prebuilt LuaPlus library's copy was
- * "what currently answers", and blamed `string.gsub` rejecting every
- * replacement on it. That was never true after the rename: a symbol scan of
- * all 1,037 objects found `_luaopen_string` neither defined nor referenced
- * anywhere in `src`, so the library's member was never pulled in to
- * begin with. Since 2026-09-23 the library is not linked at all. If the
- * `gsub` symptom is still reproducible, it has some other cause and the
- * search should start over.
+ * Opens the "string" library and then makes that same table the default metatable for every string value, which is what
+ * lets `("x"):upper()` and `s:sub(1,2)` resolve without a per-string metatable.
  */
 int LuaOpenString(
   lua_State* const state
@@ -493,15 +393,8 @@ int LuaOpenString(
 }
 
 /**
- * Address: 0x00919930 (FUN_00919930)
- *
- * What it does:
  * Bridges one Lua numeric value into `frexp` mantissa/exponent extraction
  * and returns the mantissa lane as `double`.
- *
- * The binary's frexp is the MSVC8 CRT's (0x00A8DA05), which answers -0
- * with +0 where the current CRT keeps -0 (difffuzz `lua_frexp`), so this
- * goes through `fa::frexp`.
  */
 double LuaFrexpMantissaBridgeA(
   const lua_Number value,
@@ -517,9 +410,6 @@ double LuaFrexpMantissaBridgeA(
 }
 
 /**
- * Address: 0x00919950 (FUN_00919950)
- *
- * What it does:
  * Bridges one Lua numeric value plus exponent lane into `ldexp`.
  */
 double LuaLdexpBridgeA(
@@ -531,9 +421,6 @@ double LuaLdexpBridgeA(
 }
 
 /**
- * Address: 0x009199F0 (FUN_009199F0)
- *
- * What it does:
  * Secondary dispatch lane into the Lua `frexp` bridge helper.
  */
 double LuaFrexpMantissaBridgeB(
@@ -545,9 +432,6 @@ double LuaFrexpMantissaBridgeB(
 }
 
 /**
- * Address: 0x00919A10 (FUN_00919A10)
- *
- * What it does:
  * Secondary dispatch lane into the Lua `ldexp` bridge helper.
  */
 double LuaLdexpBridgeB(
@@ -559,9 +443,6 @@ double LuaLdexpBridgeB(
 }
 
 /**
- * Address: 0x009199B0 (FUN_009199B0)
- *
- * What it does:
  * Promotes one Lua numeric value to `double`, applies `ceil`, and returns
  * the x87-compatible double-precision result lane.
  */
@@ -573,9 +454,6 @@ double LuaCeilBridge(
 }
 
 /**
- * Address: 0x00919A50 (FUN_00919A50, math_abs)
- *
- * What it does:
  * Computes `abs(arg1)` after Lua numeric argument validation and pushes
  * one Lua numeric result.
  */
@@ -589,40 +467,8 @@ int math_abs(
 }
 
 /**
- * Address: 0x00919A80 (FUN_00919A80, math_sin)
- *
- * What it does:
- * Computes `sin(arg1)` after Lua numeric argument validation and pushes
- * one Lua numeric result.
- *
- * DETERMINISM NOTE, covering this whole trig cluster (`math_sin`,
- * `math_cos`, `math_tan`, `math_asin`, `math_acos`, `math_atan`,
- * `math_atan2`): the binary reaches these through the x87 transcendental
- * instructions, whose low-order bits are implementation defined rather than
- * IEEE-specified, and which differ between AMD and Intel. This is the widest
- * exposure of that hazard in the engine, because sim scripts call
- * `math.sin`/`math.cos` far more often than the engine's own aiming math
- * does.
- *
- * It was measured, and it is NOT a live desync vector: under the engine's
- * `_PC_24`, x87 `fsin`/`fcos` match the correctly-rounded result to zero ulp
- * over ~1.4M distinct floats, the near-pi region included. Method and
- * numbers are on `CalculateFiringDirection` in
- * `moho/ai/CAimManipulator.cpp`. Recorded because the hazard looks real and
- * gets re-proposed; the 24-bit precision control is what neutralises it.
- *
- * sin/cos/tan/atan/atan2 run those same x87 instructions through
- * `fa::sinf` and friends (legacy/math/X87Math.h). The CRT's software
- * routines would be vendor independent, but they are not the binary's, and
- * the x86 and x64 CRTs disagree with each other in the last bit, which would
- * split an x86 client from an x64 one. exp/log/log10 are inline x87
- * expansions in the binary too (`fa::IntrinsicExp` and friends; exp's
- * fmul/fadd steps round at 24 bits, so a correctly rounded exp differs).
- * asin/acos/pow/mod go through the MSVC8 CRT's `_CI*` entries. The game
- * calls _set_SSE2_enable(0), so those take their x87 bodies, whose
- * arithmetic rounds under the simulation's _PC_24 and is not correctly
- * rounded; `fa::asin`/`acos`/`pow`/`fmod` reproduce them. Every
- * `math.*` entry has a difffuzz row (`--filter lua_`).
+ * Computes `sin(arg1)` after Lua numeric argument validation and pushes one Lua numeric result. DETERMINISM NOTE, whose
+ * low-order bits are implementation defined rather than IEEE-specified, and which differ between AMD and Intel.
  */
 int math_sin(
   lua_State* const state
@@ -634,9 +480,6 @@ int math_sin(
 }
 
 /**
- * Address: 0x00919AB0 (FUN_00919AB0, math_cos)
- *
- * What it does:
  * Computes `cos(arg1)` after Lua numeric argument validation and pushes
  * one Lua numeric result.
  */
@@ -650,9 +493,6 @@ int math_cos(
 }
 
 /**
- * Address: 0x00919AE0 (FUN_00919AE0, math_tan)
- *
- * What it does:
  * Computes `tan(arg1)` after Lua numeric argument validation and pushes
  * one Lua numeric result.
  */
@@ -666,9 +506,6 @@ int math_tan(
 }
 
 /**
- * Address: 0x00919B40 (FUN_00919B40, math_acos)
- *
- * What it does:
  * Computes `acos(arg1)` after Lua numeric argument validation and pushes
  * one Lua numeric result.
  */
@@ -682,9 +519,6 @@ int math_acos(
 }
 
 /**
- * Address: 0x00919B70 (FUN_00919B70, math_atan)
- *
- * What it does:
  * Computes `atan(arg1)` (x87 `fpatan` lane with denominator `1.0`) and
  * pushes one Lua numeric result.
  */
@@ -698,9 +532,6 @@ int math_atan(
 }
 
 /**
- * Address: 0x00919BA0 (FUN_00919BA0, math_atan2)
- *
- * What it does:
  * Computes `atan2(arg1, arg2)` with Lua numeric argument validation and
  * pushes one Lua numeric result.
  */
@@ -715,9 +546,6 @@ int math_atan2(
 }
 
 /**
- * Address: 0x00919BE0 (FUN_00919BE0, math_ceil)
- *
- * What it does:
  * Computes `ceil(arg1)` with Lua numeric argument validation and pushes one
  * resulting Lua number.
  */
@@ -731,9 +559,6 @@ int math_ceil(
 }
 
 /**
- * Address: 0x00919C10 (FUN_00919C10, math_floor)
- *
- * What it does:
  * Computes `floor(arg1)` with Lua numeric argument validation and pushes
  * one resulting Lua number.
  */
@@ -747,9 +572,6 @@ int math_floor(
 }
 
 /**
- * Address: 0x00919C40 (FUN_00919C40, math_mod)
- *
- * What it does:
  * Computes `fmod(arg1, arg2)` with Lua numeric argument checks and pushes
  * one Lua numeric result.
  */
@@ -759,16 +581,13 @@ int math_mod(
 {
   const lua_Number left = luaL_checknumber(state, 1);
   const lua_Number right = luaL_checknumber(state, 2);
-  // 0x00919C63: the MSVC8 CRT `fmod` (0x00A8E06A), which returns +0 for a
-  // -0 dividend where the current CRT keeps -0.
+  // The MSVC8 CRT `fmod`, which returns +0 for a -0 dividend where the current
+  // CRT keeps -0.
   lua_pushnumber(state, static_cast<lua_Number>(fa::fmod(static_cast<double>(left), static_cast<double>(right))));
   return 1;
 }
 
 /**
- * Address: 0x00919C80 (FUN_00919C80, math_sqrt)
- *
- * What it does:
  * Computes `sqrt(arg1)` with Lua numeric argument validation and pushes
  * one Lua numeric result.
  */
@@ -782,9 +601,6 @@ int math_sqrt(
 }
 
 /**
- * Address: 0x00919CB0 (FUN_00919CB0, math_pow)
- *
- * What it does:
  * Computes `pow(arg1, arg2)` with Lua numeric argument checks and pushes
  * one Lua numeric result.
  */
@@ -799,9 +615,6 @@ int math_pow(
 }
 
 /**
- * Address: 0x00919CF0 (FUN_00919CF0, math_log)
- *
- * What it does:
  * Computes natural logarithm for arg-1 (`ln`) and pushes one Lua numeric
  * result.
  */
@@ -815,9 +628,6 @@ int math_log(
 }
 
 /**
- * Address: 0x00919D20 (FUN_00919D20, math_log10)
- *
- * What it does:
  * Computes base-10 logarithm for arg-1 and pushes one Lua numeric result.
  */
 int math_log10(
@@ -830,9 +640,6 @@ int math_log10(
 }
 
 /**
- * Address: 0x00919D50 (FUN_00919D50, math_exp)
- *
- * What it does:
  * Computes exponential (`e^arg1`) and pushes one Lua numeric result.
  */
 int math_exp(
@@ -845,9 +652,6 @@ int math_exp(
 }
 
 /**
- * Address: 0x00919D90 (FUN_00919D90, math_deg)
- *
- * What it does:
  * Converts radians (arg-1) to degrees and pushes one Lua numeric result.
  */
 int math_deg(
@@ -855,16 +659,13 @@ int math_deg(
 )
 {
   const lua_Number value = luaL_checknumber(state, 1);
-  // 0x00919D9D `fmul dword ptr [0x00D46340]` on the x87 stack: a product in
-  // the denormal range rounds twice, unlike one SSE multiply.
+  // `fmul dword ptr` on the x87 stack: a product in the denormal range rounds
+  // twice, unlike one SSE multiply.
   lua_pushnumber(state, fa::MultiplyX87(value, 57.29578f));
   return 1;
 }
 
 /**
- * Address: 0x00919DC0 (FUN_00919DC0, math_rad)
- *
- * What it does:
  * Converts degrees (arg-1) to radians and pushes one Lua numeric result.
  */
 int math_rad(
@@ -872,15 +673,11 @@ int math_rad(
 )
 {
   const lua_Number value = luaL_checknumber(state, 1);
-  // 0x00919DCD `fmul dword ptr [0x00D46344]`, as in math_deg.
   lua_pushnumber(state, fa::MultiplyX87(value, 0.017453292f));
   return 1;
 }
 
 /**
- * Address: 0x00919DF0 (FUN_00919DF0, math_frexp)
- *
- * What it does:
  * Computes `frexp(arg1, &exp)` and pushes both mantissa and exponent as Lua
  * numeric results.
  */
@@ -897,9 +694,6 @@ int math_frexp(
 }
 
 /**
- * Address: 0x00919E40 (FUN_00919E40, math_ldexp)
- *
- * What it does:
  * Computes `ldexp(arg1, int(arg2))` with Lua numeric argument checks and
  * returns the result as one Lua number.
  */
@@ -914,9 +708,6 @@ int math_ldexp(
 }
 
 /**
- * Address: 0x00919E90 (FUN_00919E90, math_min)
- *
- * What it does:
  * Returns the minimum numeric value across all Lua arguments.
  */
 int math_min(
@@ -938,9 +729,6 @@ int math_min(
 }
 
 /**
- * Address: 0x00919F10 (FUN_00919F10, math_max)
- *
- * What it does:
  * Returns the maximum numeric value across all Lua arguments.
  */
 int math_max(
@@ -962,9 +750,6 @@ int math_max(
 }
 
 /**
- * Address: 0x0091A0D0 (FUN_0091A0D0, math_randomseed)
- *
- * What it does:
  * Reads one numeric seed argument, truncates it to integer seed lane, and
  * re-seeds the C runtime RNG.
  */
@@ -972,19 +757,16 @@ int math_randomseed(
   lua_State* const state
 )
 {
-  // 0x0091A0F5: `fistp qword` (truncating), low dword kept - so negative and
-  // >= 2^32 seeds wrap modulo 2^32 rather than hitting a float-to-unsigned
-  // conversion that is undefined for them, and NaN, infinities and values
-  // beyond int64 seed 0 (the integer indefinite's low dword).
+  // `fistp qword` (truncating), low dword kept - so negative and >= 2^32 seeds
+  // wrap modulo 2^32 rather than hitting a float-to-unsigned conversion that is
+  // undefined for them, and NaN, infinities and values beyond int64 seed 0 (the
+  // integer indefinite's low dword).
   const auto seed = static_cast<unsigned int>(fa::TruncateToInt64(luaL_checknumber(state, 1)));
   std::srand(seed);
   return 0;
 }
 
 /**
- * Address: 0x00919B10 (FUN_00919B10, math_asin)
- *
- * What it does:
  * Computes `asin(arg1)` after Lua numeric argument validation and pushes
  * one Lua numeric result.
  */
@@ -993,7 +775,7 @@ int math_asin(
 )
 {
   const lua_Number value = luaL_checknumber(state, 1);
-  // 0x00919B20: `_CIasin` (0x00A8DE20) with the float on the x87 stack.
+  // `_CIasin` with the float on the x87 stack.
   lua_pushnumber(state, static_cast<lua_Number>(fa::asin(static_cast<double>(value))));
   return 1;
 }
@@ -1008,29 +790,8 @@ int math_asin(
 constexpr float kLuaRandomScale = 3.0518509447574615e-05f;
 
 /**
- * Address: 0x00919F90 (FUN_00919F90, math_random)
- *
- * IDA signature:
- * int __usercall math_random@<eax>(__m128i a1@<xmm0>, lua_State *L);
- *
- * What it does:
- * Lua's three-form `math.random`: no argument yields the raw [0,1) sample,
- * one argument `u` yields an integer in [1,u], and two arguments `l,u` yield
- * an integer in [l,u]. The sample is drawn once up front, before the
- * argument count is even read, so the RNG advances on every call regardless
- * of form.
- *
- * The range forms scale on the x87 (0x0091A089 `fild upper; fmul dword
- * sample`, 0x0091A02E likewise for `upper - lower + 1`), and the sim runs
- * under `_PC_24`, so the product is rounded to single precision BEFORE
- * `floor` sees it. Flooring the unrounded double product instead returns
- * one less whenever the exact product sits just under an integer that the
- * float rounding reaches. A 24-bit sample times a 31-bit span needs up to
- * 55 bits, so a double multiply can round first and hand the float
- * conversion a false tie (spans above 2^29); `fa::MultiplyIntegerX87`
- * rounds the exact product once. The trailing `fadd 1.0f` /
- * `fiadd lower` is one more single-rounded op. The span
- * `upper - lower + 1` is the binary's wrapping `sub esi, ebx; add esi, 1`.
+ * Lua's three-form `math.random`: no argument yields the raw [0,1) sample, one argument `u` yields an integer in [1,u],
+ * and two arguments `l,u` yield an integer in [l,u].
  */
 int math_random(
   lua_State* const state
@@ -1074,10 +835,7 @@ int math_random(
 }
 
 /**
- * The `math` library registration table at 0x00D46278.
- *
- * Order is taken from the binary's .rdata, not from stock Lua 5.0: this fork
- * lists `pow` between `deg` and `rad` rather than after `randomseed`.
+ * The `math` library registration table.
  */
 const luaL_reg kLuaMathLib[] = {
   {"abs", math_abs},     {"sin", math_sin},     {"cos", math_cos},       {"tan", math_tan},
@@ -1090,15 +848,8 @@ const luaL_reg kLuaMathLib[] = {
 };
 
 /**
- * Address: 0x0091A110 (FUN_0091A110, luaopen_math)
- *
- * What it does:
- * Registers the `math` library, then adds two entries the registration table
- * cannot express: the `pi` constant, and `__pow` installed into the *globals*
- * table rather than into `math`, which is what makes the `^` operator work.
- *
- * The `__pow` write targets pseudo-index -10001 (LUA_GLOBALSINDEX); only the
- * `pi` write lands on the `math` table left on the stack by luaL_openlib.
+ * Registers the `math` library, then adds two entries the registration table cannot express: the `pi` constant, and
+ * `__pow` installed into the *globals* table rather than into `math`, which is what makes the `^` operator work.
  */
 int LuaOpenMath(
   lua_State* const state
@@ -1117,9 +868,6 @@ int LuaOpenMath(
 }
 
 /**
- * Address: 0x0090EE20 (FUN_0090EE20, luaB_error)
- *
- * What it does:
  * Raises a Lua error from arg-1 and optionally prefixes source/line
  * context using arg-2 stack level.
  */
@@ -1141,12 +889,8 @@ int luaB_error(
 }
 
 /**
- * Address: 0x0091A3B0 (FUN_0091A3B0, sub_91A3B0)
- *
- * What it does:
- * Pushes the last Win32 error as a Lua string. Falls back to a formatted
- * numeric message when FormatMessage itself fails, so the caller always ends
- * up with exactly one string on the stack.
+ * Pushes the last Win32 error as a Lua string. Falls back to a formatted numeric message when FormatMessage itself
+ * fails, so the caller always ends up with exactly one string on the stack.
  */
 void PushLastSystemError(
   lua_State* const state
@@ -1172,16 +916,8 @@ void PushLastSystemError(
 }
 
 /**
- * Address: 0x0091A410 (FUN_0091A410, loadlib)
- *
- * What it does:
- * `loadlib(path, symbol)` - loads a DLL and wraps the named export as a Lua
- * C closure carrying the module handle as its one upvalue, so the module
- * stays alive as long as the closure does.
- *
- * On failure it returns three values (nil, message, "open"/"init") rather
- * than raising, and it frees the library when the load succeeded but the
- * symbol did not resolve.
+ * `loadlib(path, symbol)` - loads a DLL and wraps the named export as a Lua C closure carrying the module handle as its
+ * one upvalue, so the module stays alive as long as the closure does.
  */
 int LuaLoadLib(
   lua_State* const state
@@ -1209,12 +945,8 @@ int LuaLoadLib(
 }
 
 /**
- * Address: 0x0091A4B0 (FUN_0091A4B0, luaopen_loadlib)
- *
- * What it does:
- * Installs `loadlib` straight into the globals table. Unlike the other
- * openers there is no library table and no return value - it pushes nothing
- * and reports zero results.
+ * Installs `loadlib` straight into the globals table. Unlike the other openers there is no library table and no return
+ * value - it pushes nothing and reports zero results.
  */
 int LuaOpenLoadLib(
   lua_State* const state
@@ -1227,9 +959,6 @@ int LuaOpenLoadLib(
 }
 
 /**
- * Address: 0x0090EEA0 (FUN_0090EEA0, luaB_getmetatable)
- *
- * What it does:
  * Returns arg-1 metatable when present; if protected `__metatable` exists,
  * returns that field instead.
  */
@@ -1272,9 +1001,6 @@ void getfunc(
 }
 
 /**
- * Address: 0x0090F050 (FUN_0090F050, luaB_getfenv)
- *
- * What it does:
  * Resolves target function (object or stack level), then returns its
  * effective environment (`__fenv` override when present).
  */
@@ -1293,9 +1019,6 @@ int luaB_getfenv(
 }
 
 /**
- * Address: 0x0090F160 (FUN_0090F160, luaB_rawequal)
- *
- * What it does:
  * Requires two arguments, compares them with raw-equality semantics, and
  * pushes one boolean result.
  */
@@ -1310,9 +1033,6 @@ int luaB_rawequal(
 }
 
 /**
- * Address: 0x0090F190 (FUN_0090F190, luaB_rawget)
- *
- * What it does:
  * Requires table + key arguments, performs one raw table lookup, and
  * returns the retrieved value.
  */
@@ -1327,9 +1047,6 @@ int luaB_rawget(
 }
 
 /**
- * Address: 0x0090F1C0 (FUN_0090F1C0, luaB_rawset)
- *
- * What it does:
  * Requires table/key/value arguments, performs one raw table write, and
  * returns the table lane.
  */
@@ -1345,9 +1062,6 @@ int luaB_rawset(
 }
 
 /**
- * Address: 0x0090F200 (FUN_0090F200, luaB_gcinfo)
- *
- * What it does:
  * Pushes current GC count and threshold as numeric values.
  */
 int luaB_gcinfo(

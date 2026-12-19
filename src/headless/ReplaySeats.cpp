@@ -4,8 +4,8 @@
 
 #include <utility>
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/Stream.h"
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/CMessageStream.h"
@@ -20,7 +20,7 @@ namespace scfa::headless
 
   CReplaySeatFeed::CReplaySeatFeed(
     const moho::LaunchInfoBase& launchInfo,
-    std::unique_ptr<gpg::Stream> recording,
+    std::unique_ptr<scfa::Stream> recording,
     moho::CClientManagerImpl*& manager
   )
   {
@@ -34,7 +34,7 @@ namespace scfa::headless
     std::size_t current = seatCount;
     while (message.Read(recording.get())) {
       moho::CMessageStream stream(message, moho::CMessageStream::Access::kReadOnly);
-      gpg::BinaryReader reader(&stream);
+      scfa::BinaryReader reader(&stream);
       const std::uint8_t type = message.GetType().raw();
       if (type == static_cast<std::uint8_t>(moho::ECmdStreamOp::CMDST_Advance)) {
         std::int32_t beats = 0;

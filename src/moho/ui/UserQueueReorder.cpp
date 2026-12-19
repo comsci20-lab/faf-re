@@ -15,17 +15,14 @@
 
 namespace moho
 {
-  bool ui_QueueReorder = true;
+  bool ui_QueueReorder = false;
   bool ui_QueueTakeFirstKeepsRest = true;
 
   namespace
   {
     /**
-     * Order types whose whole payload the client keeps in the order's helper, so a copy is the
-     * same order: the type, both targets, the cells, the blueprint and the counts. Left out: orders
-     * that carry a Lua payload (`Script`), patrols (the sim chains new patrol legs onto the running
-     * patrol, `CUnitCommandQueue::AddCommandToQueue`), formation orders (their shape comes from the
-     * whole group; see also BuildOrderCopy), transport and factory orders.
+     * Order types whose whole payload the client keeps in the order's helper, so a copy is the same order: the type,
+     * both targets, the cells, the blueprint and the counts.
      */
     [[nodiscard]] bool CanCopyOrderType(
       const EUnitCommandType type
@@ -46,9 +43,8 @@ namespace moho
       }
     }
 
-    /// A local edit the sim hasn't confirmed yet that leaves the replicated payload stale (a drag
-    /// just released, a type change) or the order on its way out (a delete). Unit and count-up
-    /// edits leave the payload as it is.
+    /// A local edit the sim hasn't confirmed yet that leaves the replicated payload stale (a drag just released, a type
+    /// change) or the order on its way out (a delete). Unit and count-up edits leave the payload as it is.
     [[nodiscard]] bool HasPendingPayloadEdit(
       UserCommandIssueHelper& helper
     )
@@ -65,10 +61,8 @@ namespace moho
     }
 
     /**
-     * Rebuilds the issue payload of `helper`'s order - the inverse of what `ISSUE_Command`
-     * publishes from a payload (`InitializePublishedCommandDescriptorFromIssueData`,
-     * `SSTICommandVariableData(const SSTICommandIssueData&)`). Refused while a payload edit is
-     * still waiting for the sim (`HasPendingPayloadEdit`).
+     * Rebuilds the issue payload of `helper`'s order - the inverse of what `ISSUE_Command` publishes from a payload
+     * (`InitializePublishedCommandDescriptorFromIssueData`, `SSTICommandVariableData(const SSTICommandIssueData&)`).
      */
     [[nodiscard]] bool BuildOrderCopy(
       UserCommandIssueHelper& helper,
@@ -84,7 +78,7 @@ namespace moho
         helper.mConstantData.mFormationScriptIndex != -1 && ResolveCommandIssueCursorEntities(helper)->Size() > 1;
       const bool pendingEdit = HasPendingPayloadEdit(helper);
       if (!CanCopyOrderType(type) || pendingEdit || inFormation) {
-        gpg::Logf(
+        scfa::Logf(
           "[QueueReorder] cmd=0x%08x stays: type %d, formation %d, pending edit %d",
           static_cast<std::uint32_t>(helper.mConstantData.cmd),
           static_cast<int>(type),
@@ -214,7 +208,7 @@ namespace moho
           continue;
         }
 
-        gpg::fastvector<UserUnit*> units{};
+        scfa::fastvector<UserUnit*> units{};
         for (const std::int32_t unitId : step.mUnitIds) {
           if (UserUnit* const unit = FindUnit(session, unitId); unit != nullptr) {
             units.push_back(unit);
@@ -312,7 +306,7 @@ namespace moho
       return false;
     }
 
-    gpg::Logf(
+    scfa::Logf(
       "[QueueReorder] take first cmd=0x%08x (%s): %zu removal(s), %zu insert(s)",
       static_cast<std::uint32_t>(chosenId),
       earlier == queue_reorder::EEarlierOrders::Keep ? "keep rest" : "drop earlier",
@@ -349,7 +343,7 @@ namespace moho
       return false;
     }
 
-    gpg::Logf(
+    scfa::Logf(
       "[QueueReorder] move cmd=0x%08x to cmd=0x%08x: %zu removal(s), %zu insert(s)",
       static_cast<std::uint32_t>(movedId),
       static_cast<std::uint32_t>(targetId),
@@ -372,7 +366,7 @@ namespace moho
     if (!CanEditQueues(session)) {
       return false;
     }
-    const CmdId targetId = graph.ResolveDropTargetCommandId(camera, Wm3::Vector2f{screenX, screenY}, movedId);
+    const CmdId targetId = graph.ResolveDropTargetCommandId(camera, moho::math::Vector2f{screenX, screenY}, movedId);
     return targetId != -1 && QUEUE_MoveCommandToTarget(session, movedId, targetId);
   }
 

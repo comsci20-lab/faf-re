@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #529), not in the binary: headless as one player of a live lockstep game, for
+// Added in our engine implementation (issue #529): headless as one player of a live lockstep game, for
 // measuring the peer-to-peer design against the dedicated server in the same runs. Every player is a
 // headless process started with the same match file the server takes (`server --match`); each builds the
 // launch itself as a lobby does (`BuildLaunchInfo`), links every other player over the game's own native

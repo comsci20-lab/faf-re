@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 
 namespace scfa::editor::memmap
 {
@@ -197,7 +197,7 @@ namespace scfa::editor::memmap
     for (const auto& [base, size] : after.loose) {
       looseTotal += size;
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor: memory map: %.1f MB private = heaps %.1f (%zu heaps) + stacks %.1f (%lu threads) + other %.1f; "
       "mapped %.1f MB, images %.1f MB; %lu handles, %lu GDI, %lu USER objects",
       after.privateTotal / kMB,
@@ -219,7 +219,7 @@ namespace scfa::editor::memmap
     auto delta = [](const std::size_t now, const std::size_t was) {
       return (static_cast<double>(now) - static_cast<double>(was)) / kMB;
     };
-    gpg::Logf(
+    scfa::Logf(
       "editor: memory map since the last play: private %+.2f MB, stacks %+.2f MB, threads %+ld, mapped %+.2f MB, "
       "handles %+ld, GDI %+ld, USER %+ld",
       delta(after.privateTotal, before.privateTotal),
@@ -235,7 +235,7 @@ namespace scfa::editor::memmap
       const auto was = before.heaps.find(heap);
       const std::size_t previous = was != before.heaps.end() ? was->second : 0;
       if (size > previous + 65536 || previous > size + 65536 || was == before.heaps.end()) {
-        gpg::Logf(
+        scfa::Logf(
           "editor:   %s%s: %+.2f MB, now %.2f MB",
           HeapName(after, heap).c_str(),
           was == before.heaps.end() ? " (new)" : "",
@@ -246,7 +246,7 @@ namespace scfa::editor::memmap
     }
     for (const auto& [heap, size] : before.heaps) {
       if (!after.heaps.contains(heap)) {
-        gpg::Logf("editor:   %s: gone (was %.2f MB)", HeapName(before, heap).c_str(), size / kMB);
+        scfa::Logf("editor:   %s: gone (was %.2f MB)", HeapName(before, heap).c_str(), size / kMB);
       }
     }
 
@@ -272,7 +272,7 @@ namespace scfa::editor::memmap
         goneBytes += static_cast<double>(size);
       }
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor:   direct allocations: %.2f MB new, %.2f MB gone, %+.2f MB in ones that changed size",
       addedBytes / kMB,
       goneBytes / kMB,
@@ -281,7 +281,7 @@ namespace scfa::editor::memmap
     int lines = 0;
     for (auto it = changed.rbegin(); it != changed.rend() && lines < 6; ++it, ++lines) {
       const std::uintptr_t base = it->second;
-      gpg::Logf(
+      scfa::Logf(
         "editor:     at %llx (reserves %.1f MB): %.2f -> %.2f MB committed",
         static_cast<unsigned long long>(base),
         after.looseReserved.at(base) / kMB,
@@ -291,7 +291,7 @@ namespace scfa::editor::memmap
     }
     lines = 0;
     for (auto it = added.rbegin(); it != added.rend() && lines < 16; ++it, ++lines) {
-      gpg::Logf(
+      scfa::Logf(
         "editor:     %d new of %zu KB (protection 0x%lx)", it->second, it->first.first / 1024, it->first.second
       );
     }

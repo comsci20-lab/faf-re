@@ -3,11 +3,6 @@
 // Shared helpers for scfa_reflection_tests: expected archive bytes built by hand from the documented binary format,
 // and a fixture that runs a body on a write archive (retail file archive, keyframe fast archive or text archive) and
 // on a read archive over given bytes. Files go to a temporary folder the fixture removes.
-//
-// The binary format the expected bytes follow (WriteArchive::Write 0x00953CA0, WriteRawPointer 0x00953320,
-// BinaryWriteArchive 0x009057C0-0x00905B60): each scalar at its width, little-endian; a string as a 32-bit length and
-// its bytes; a token as one byte of `} N 0 * {`; an object as `{`, its type handle (-1, name, version the first
-// time, the handle's index after), its payload and `}`; a pointer as `0`, `* index` or `N handle payload }`.
 #pragma once
 
 #include <cstddef>
@@ -18,11 +13,11 @@
 #include <string_view>
 #include <gtest/gtest.h>
 
-namespace gpg
+namespace scfa
 {
   class ReadArchive;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace scfa_reflection_tests
 {
@@ -124,16 +119,16 @@ namespace scfa_reflection_tests
     ~ArchiveFixture() override;
 
     /** Runs `body` on a fresh write archive, closes it and returns the bytes it produced. */
-    std::string Write(const std::function<void(gpg::WriteArchive&)>& body, WriterKind kind = WriterKind::Binary);
+    std::string Write(const std::function<void(scfa::WriteArchive&)>& body, WriterKind kind = WriterKind::Binary);
 
     /** Runs `body` on a binary read archive over `bytes`. */
-    void Read(const std::string& bytes, const std::function<void(gpg::ReadArchive&)>& body);
+    void Read(const std::string& bytes, const std::function<void(scfa::ReadArchive&)>& body);
 
     /** Runs `body` on a text write archive and returns the text. */
-    static std::string WriteText(const std::function<void(gpg::WriteArchive&)>& body);
+    static std::string WriteText(const std::function<void(scfa::WriteArchive&)>& body);
 
     /** Runs `body` on a text read archive over `text`. */
-    static void ReadText(const std::string& text, const std::function<void(gpg::ReadArchive&)>& body);
+    static void ReadText(const std::string& text, const std::function<void(scfa::ReadArchive&)>& body);
 
   private:
     [[nodiscard]] std::string NextFile(const char* prefix);

@@ -6,7 +6,7 @@
 #include <typeinfo>
 
 #include "moho/misc/ThreadSafeCountedObject.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace moho
 {
@@ -15,9 +15,6 @@ namespace moho
 
 namespace
 {
-  /**
-   * Address: 0x00BEDFA0 (FUN_00BEDFA0, atexit destructor of the ThreadSafeCountedObjectTypeInfo object)
-   */
   [[nodiscard]] moho::ThreadSafeCountedObjectTypeInfo* AcquireThreadSafeCountedObjectTypeInfo()
   {
     static moho::ThreadSafeCountedObjectTypeInfo sInstance;
@@ -38,9 +35,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00BC2D60 (FUN_00BC2D60, register_ThreadSafeCountedObjectTypeInfo)
-   *
-   * What it does:
    * Constructs the startup `ThreadSafeCountedObjectTypeInfo` object.
    */
   void register_ThreadSafeCountedObjectTypeInfo()
@@ -49,45 +43,33 @@ namespace moho
   }
 
   /**
-   * Address: 0x00403470 (FUN_00403470, Moho::ThreadSafeCountedObjectTypeInfo::ThreadSafeCountedObjectTypeInfo)
-   *
-   * What it does:
    * Constructs the descriptor and preregisters it for `ThreadSafeCountedObject`
    * RTTI lookup.
    */
   ThreadSafeCountedObjectTypeInfo::ThreadSafeCountedObjectTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(ThreadSafeCountedObject), this);
+    scfa::PreRegisterRType(typeid(ThreadSafeCountedObject), this);
   }
 
-  /**
-   * Address: 0x00403500 (FUN_00403500, Moho::ThreadSafeCountedObjectTypeInfo::dtr)
-   */
   ThreadSafeCountedObjectTypeInfo::~ThreadSafeCountedObjectTypeInfo() = default;
 
-  /**
-   * Address: 0x004034F0 (FUN_004034F0, Moho::ThreadSafeCountedObjectTypeInfo::GetName)
-   */
   const char* ThreadSafeCountedObjectTypeInfo::GetName() const
   {
     return "ThreadSafeCountedObject";
   }
 
-  /**
-   * Address: 0x004034D0 (FUN_004034D0, Moho::ThreadSafeCountedObjectTypeInfo::Init)
-   */
   void ThreadSafeCountedObjectTypeInfo::Init()
   {
     size_ = sizeof(ThreadSafeCountedObject);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_ThreadSafeCountedObjectTypeInfo_c782a3,
   moho::register_ThreadSafeCountedObjectTypeInfo
 )

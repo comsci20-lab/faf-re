@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #258): the Linux client's XACT engine, built on FAudio's FACT. See
-// XactOverFact.cpp.
+// Added in our engine implementation (issue #258): the Linux client's XACT engine, built on
+// FAudio's FACT. See XactOverFact.cpp.
 
 namespace platform::posix
 {

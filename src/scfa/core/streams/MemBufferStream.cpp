@@ -1,0 +1,630 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+#include "MemBufferStream.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Global.h"
+
+using namespace scfa;
+
+namespace
+{
+  class MemBufferCharTypeInfo final : public scfa::RType
+  {
+  public:
+    /**
+     * Constructs the `scfa::MemBuffer<char>` runtime type descriptor and
+     * preregisters it with reflection registry.
+     */
+    MemBufferCharTypeInfo();
+
+    [[nodiscard]] const char* GetName() const override;
+
+    /**
+     * Seeds reflection lane size for `scfa::MemBuffer<char>`, then runs
+     * base `RType` init/finalize registration.
+     */
+    void Init() override;
+  };
+
+  class MemBufferCharConstTypeInfo final : public scfa::RType
+  {
+  public:
+    /**
+     * Constructs the `scfa::MemBuffer<const char>` runtime type descriptor and
+     * preregisters it with reflection registry.
+     */
+    MemBufferCharConstTypeInfo();
+
+    [[nodiscard]] const char* GetName() const override;
+
+    /**
+     * Seeds reflection lane size for `scfa::MemBuffer<const char>`, then
+     * runs base `RType` init/finalize registration.
+     */
+    void Init() override;
+  };
+
+  constexpr const char* kInitialLengthTooLarge = "starting length is too long for the supplied buffer.";
+  constexpr const char* kTellInvalidMode = "bad mode used in MemBufferStream::Tell()";
+  constexpr const char* kSeekInvalidOrigin = "bad origin used in MemBufferStream::Seek()";
+  constexpr const char* kSeekBeforeBegin = "tried to seek to a spot before the head of a stream.";
+  constexpr const char* kSeekOutputReadOnly = "can't move the output position of a read-only MemBufferStream.";
+  constexpr const char* kSeekPastEndReadOnly = "Can't seek over the end of a read-only MemBufferStream.";
+  constexpr const char* kWriteReadOnly = "Can't write on a read-only MemBufferStream.";
+  constexpr const char* kGetBufferReadOnly = "Can't return a writable buffer from a read-only stream.";
+  constexpr const char* kUngetBeyondStart = "Tried to UnGetByte() ahead of the start of the buffer.";
+  constexpr const char* kSeekBufferTooLarge = "bad position used in MemBufferStream::Seek() -- buffer too large";
+
+  constexpr const char* kWriteWindowAssertExpr = "space (mWriteEnd - mWritePtr) >= bytes";
+  constexpr int kWriteWindowAssertLine = 185;
+  constexpr const char* kWriteWindowAssertSource = __FILE__;
+
+  constexpr std::uint64_t kMaxStreamPosition = 0x7FFFFFFFULL;
+
+  /*
+   * Constructs one `boost::shared_ptr<char>` from raw pointer + deleter,
+   * preserving `sp_enable_shared_from_this` setup done by Boost internals.
+   *
+   * `AllocMemBuffer` constructs `std::shared_ptr<char>(buff, &std::free)` itself.
+   */
+} // namespace
+
+/**
+ * Constructs the `scfa::MemBuffer<char>` runtime type descriptor and
+ * preregisters it with reflection registry.
+ */
+MemBufferCharTypeInfo::MemBufferCharTypeInfo()
+{
+  scfa::PreRegisterRType(typeid(MemBuffer<char>), this);
+}
+
+const char* MemBufferCharTypeInfo::GetName() const
+{
+  return "scfa::MemBuffer<char>";
+}
+
+/**
+ * Seeds reflection lane size for `scfa::MemBuffer<char>`, then runs
+ * base `RType` init/finalize registration.
+ */
+void MemBufferCharTypeInfo::Init()
+{
+  size_ = sizeof(scfa::MemBuffer<char>);
+  scfa::RType::Init();
+  Finish();
+}
+
+/**
+ * Constructs the `scfa::MemBuffer<const char>` runtime type descriptor and
+ * preregisters it with reflection registry.
+ */
+MemBufferCharConstTypeInfo::MemBufferCharConstTypeInfo()
+{
+  scfa::PreRegisterRType(typeid(MemBuffer<const char>), this);
+}
+
+const char* MemBufferCharConstTypeInfo::GetName() const
+{
+  return "scfa::MemBuffer<char const>";
+}
+
+/**
+ * Seeds reflection lane size for `scfa::MemBuffer<const char>`, then
+ * runs base `RType` init/finalize registration.
+ */
+void MemBufferCharConstTypeInfo::Init()
+{
+  size_ = sizeof(scfa::MemBuffer<const char>);
+  scfa::RType::Init();
+  Finish();
+}
+
+namespace
+{
+  [[nodiscard]] MemBufferCharTypeInfo& AcquireMemBufferCharTypeInfo()
+  {
+    static MemBufferCharTypeInfo sInstance;
+    return sInstance;
+  }
+
+  [[nodiscard]] MemBufferCharConstTypeInfo& AcquireMemBufferCharConstTypeInfo()
+  {
+    static MemBufferCharConstTypeInfo sInstance;
+    return sInstance;
+  }
+
+  /**
+   * Constructs both MemBuffer descriptors so their constructors can
+   * pre-register `typeid(MemBuffer<char>)` and `typeid(MemBuffer<const char>)`.
+   * Each registers from its ctor, so without an instance neither typeid ever
+   * reaches the reflection map.
+   */
+  struct MemBufferTypeInfoBootstrap
+  {
+    MemBufferTypeInfoBootstrap()
+    {
+      (void)AcquireMemBufferCharTypeInfo();
+      (void)AcquireMemBufferCharConstTypeInfo();
+    }
+  };
+
+  MemBufferTypeInfoBootstrap gMemBufferTypeInfoBootstrap;
+} // namespace
+
+/**
+ * Allocates a shared byte buffer of `size` bytes, zero-fills it, and returns begin/end view pointers.
+ */
+MemBuffer<char> scfa::AllocMemBuffer(
+  const std::size_t size
+)
+{
+  char* const buff = static_cast<char*>(std::malloc(size));
+  if (buff != nullptr && size != 0) {
+    std::memset(buff, 0, size);
+  }
+
+  const std::shared_ptr<char> ptr(buff, &std::free);
+  char* const end = (buff == nullptr) ? nullptr : (buff + size);
+  return MemBuffer<char>(ptr, buff, end);
+}
+
+/**
+ * Creates one owned immutable byte view by copying `size` bytes from `source`.
+ */
+MemBuffer<const char> scfa::CopyMemBuffer(
+  const void* const source,
+  const std::size_t size
+)
+{
+  if (source == nullptr && size != 0) {
+    return {};
+  }
+
+  MemBuffer<char> mutableBuffer = AllocMemBuffer(size);
+  if (size != 0 && mutableBuffer.mBegin != nullptr) {
+    // Raw byte-buffer stream IO.
+    std::copy_n(static_cast<const char*>(source), size, mutableBuffer.mBegin);
+  }
+
+  return MemBuffer<const char>(mutableBuffer);
+}
+
+/**
+ * Copies one immutable mem-buffer view into a new owned immutable byte view.
+ */
+MemBuffer<char> scfa::CopyMemBuffer(
+  const MemBuffer<const char>& source
+)
+{
+  const std::size_t sourceSize = source.Size();
+  if (source.mBegin == nullptr && sourceSize != 0) {
+    return {};
+  }
+
+  MemBuffer<char> copied = AllocMemBuffer(sourceSize);
+  if (sourceSize != 0 && copied.mBegin != nullptr) {
+    // Raw byte-buffer stream IO.
+    std::copy_n(source.mBegin, sourceSize, copied.mBegin);
+  }
+
+  return copied;
+}
+
+/**
+ * Loads one file into an owned immutable byte view; returns empty view on failure.
+ */
+MemBuffer<const char> scfa::LoadFileToMemBuffer(
+  const char* const path
+)
+{
+  if (path == nullptr || path[0] == '\0') {
+    return {};
+  }
+
+  FILE* file = nullptr;
+  if (fopen_s(&file, path, "rb") != 0 || file == nullptr) {
+    return {};
+  }
+
+  if (std::fseek(file, 0, SEEK_END) != 0) {
+    std::fclose(file);
+    return {};
+  }
+
+  const long fileBytes = std::ftell(file);
+  if (fileBytes < 0) {
+    std::fclose(file);
+    return {};
+  }
+
+  if (std::fseek(file, 0, SEEK_SET) != 0) {
+    std::fclose(file);
+    return {};
+  }
+
+  const std::size_t byteCount = static_cast<std::size_t>(fileBytes);
+  MemBuffer<char> mutableBuffer = AllocMemBuffer(byteCount);
+  if (byteCount != 0 && mutableBuffer.mBegin == nullptr) {
+    std::fclose(file);
+    return {};
+  }
+
+  const std::size_t bytesRead = (byteCount != 0) ? std::fread(mutableBuffer.mBegin, 1, byteCount, file) : 0;
+  std::fclose(file);
+
+  if (bytesRead != byteCount) {
+    return {};
+  }
+
+  return MemBuffer<const char>(mutableBuffer);
+}
+
+/**
+ * Tears down output/input shared-buffer views, then runs Stream base destructor.
+ */
+MemBufferStream::~MemBufferStream() = default;
+
+/**
+ * Initializes a writable in-memory stream with a newly allocated backing buffer.
+ */
+MemBufferStream::MemBufferStream(
+  const unsigned int size
+)
+  : Stream()
+  , mInput(AllocMemBuffer(size))
+  , mOutput(mInput)
+{
+  const char* const readBeginConst = mOutput.begin();
+  char* const readBegin = const_cast<char*>(readBeginConst);
+  mReadStart = readBegin;
+  mReadHead = readBegin;
+  mReadEnd = readBegin;
+
+  char* const writeBegin = mInput.begin();
+  mWriteStart = writeBegin;
+  mWriteHead = writeBegin;
+  mWriteEnd = mInput.end();
+}
+
+/**
+ * Initializes a writable in-memory stream from caller-owned mutable storage and an initial logical length.
+ */
+MemBufferStream::MemBufferStream(
+  const MemBuffer<char>& input,
+  const unsigned int initialLength
+)
+  : Stream()
+  , mInput(input)
+  , mOutput(input)
+{
+  const std::size_t capacity = mInput.Size();
+  if (initialLength > capacity) {
+    throw std::invalid_argument(kInitialLengthTooLarge);
+  }
+
+  const char* const readBeginConst = mOutput.begin();
+  char* const readBegin = const_cast<char*>(readBeginConst);
+  mReadStart = readBegin;
+  mReadHead = readBegin;
+  mReadEnd = (readBegin != nullptr) ? (readBegin + initialLength) : nullptr;
+
+  char* const writeBegin = mInput.begin();
+  mWriteStart = writeBegin;
+  mWriteHead = writeBegin;
+  mWriteEnd = (writeBegin != nullptr) ? (writeBegin + initialLength) : nullptr;
+}
+
+/**
+ * Initializes a read-only in-memory stream from caller-owned const storage and an initial logical length.
+ */
+MemBufferStream::MemBufferStream(
+  const MemBuffer<const char>& output,
+  unsigned int initialLength
+)
+  : Stream()
+  , mInput()
+  , mOutput(output)
+{
+  const std::size_t capacity = mOutput.Size();
+  if (initialLength == static_cast<unsigned int>(-1)) {
+    initialLength = static_cast<unsigned int>(capacity);
+  }
+
+  if (initialLength > capacity) {
+    throw std::invalid_argument(kInitialLengthTooLarge);
+  }
+
+  const char* const readBeginConst = mOutput.begin();
+  char* const readBegin = const_cast<char*>(readBeginConst);
+  mReadStart = readBegin;
+  mReadHead = readBegin;
+  mReadEnd = (readBegin != nullptr) ? (readBegin + initialLength) : nullptr;
+}
+
+/**
+ * Reads up to `len` bytes from current read cursor and advances the read cursor.
+ */
+size_t MemBufferStream::VirtRead(
+  char* const buf,
+  const size_t len
+)
+{
+  SyncReadEndWithWriteHead();
+
+  const std::size_t available =
+    (mReadEnd != nullptr && mReadHead != nullptr) ? static_cast<std::size_t>(mReadEnd - mReadHead) : 0u;
+  const std::size_t bytesToRead = std::min(available, len);
+  if (bytesToRead != 0) {
+    // Raw byte-buffer stream IO.
+    std::copy_n(mReadHead, bytesToRead, buf);
+    mReadHead += bytesToRead;
+  }
+
+  return bytesToRead;
+}
+
+/**
+ * Returns true when read cursor reaches the logical end.
+ */
+bool MemBufferStream::VirtAtEnd()
+{
+  SyncReadEndWithWriteHead();
+  return mReadHead == mReadEnd;
+}
+
+/**
+ * Promotes logical read-end to include pending writes.
+ */
+void MemBufferStream::VirtFlush()
+{
+  SyncReadEndWithWriteHead();
+}
+
+/**
+ * Returns the current logical length from the write window when the stream
+ * has a live writable end, otherwise from the read window.
+ */
+unsigned int MemBufferStream::GetLength() const
+{
+  char* const writeHead = mWriteHead;
+  if (writeHead != nullptr && writeHead > mReadEnd) {
+    return static_cast<unsigned int>(writeHead - mWriteStart);
+  }
+
+  return static_cast<unsigned int>(mReadEnd - mReadStart);
+}
+
+/**
+ * Returns one mutable buffer view for writable streams and throws on
+ * immutable stream instances.
+ */
+MemBuffer<char> MemBufferStream::GetBuffer() const
+{
+  if (mInput.begin() == nullptr) {
+    throw std::runtime_error(kGetBufferReadOnly);
+  }
+
+  return mInput;
+}
+
+/**
+ * Returns one immutable shared output view, retaining the underlying control
+ * block when present.
+ */
+MemBuffer<const char> MemBufferStream::GetConstBuffer() const
+{
+  return mOutput;
+}
+
+/**
+ * Returns current read/write offset based on mode (`ModeReceive` or `ModeSend`).
+ */
+std::uint64_t MemBufferStream::VirtTell(
+  const Mode mode
+)
+{
+  if (mode == ModeReceive) {
+    if (mReadHead == nullptr || mReadStart == nullptr) {
+      return 0;
+    }
+    return static_cast<std::uint64_t>(mReadHead - mReadStart);
+  }
+
+  if (mode == ModeSend) {
+    if (mWriteHead == nullptr || mWriteStart == nullptr) {
+      return 0;
+    }
+    return static_cast<std::uint64_t>(mWriteHead - mWriteStart);
+  }
+
+  throw std::invalid_argument(kTellInvalidMode);
+}
+
+/**
+ * Throws when asked to unget beyond the start of the in-memory stream.
+ */
+void MemBufferStream::VirtUnGetByte(
+  const int value
+)
+{
+  (void)value;
+  throw std::runtime_error(kUngetBeyondStart);
+}
+
+/**
+ * Grows writable storage to satisfy `size`, preserving read/write cursor offsets.
+ */
+void MemBufferStream::Resize(
+  const std::uint64_t size
+)
+{
+  if (size > kMaxStreamPosition) {
+    throw std::runtime_error(kSeekBufferTooLarge);
+  }
+
+  std::uint64_t resizedCapacity = static_cast<std::uint64_t>(mInput.Size()) * 2ULL;
+  if (resizedCapacity < size) {
+    do {
+      resizedCapacity *= 2ULL;
+    } while (resizedCapacity < size);
+  }
+
+  if (resizedCapacity > kMaxStreamPosition) {
+    throw std::runtime_error(kSeekBufferTooLarge);
+  }
+
+  MemBuffer<char> resized = AllocMemBuffer(static_cast<std::size_t>(resizedCapacity));
+
+  const std::size_t writeOffset =
+    (mWriteHead != nullptr && mWriteStart != nullptr) ? static_cast<std::size_t>(mWriteHead - mWriteStart) : 0u;
+  const std::size_t readOffset =
+    (mReadHead != nullptr && mReadStart != nullptr) ? static_cast<std::size_t>(mReadHead - mReadStart) : 0u;
+  const std::size_t usedBytes = (mWriteHead != nullptr && mWriteHead > mReadEnd)
+    ? writeOffset
+    : ((mReadEnd != nullptr && mReadStart != nullptr) ? static_cast<std::size_t>(mReadEnd - mReadStart) : 0u);
+
+  if (usedBytes != 0) {
+    // Raw byte-buffer stream IO.
+    std::copy_n(mInput.begin(), usedBytes, resized.begin());
+  }
+
+  mInput = resized;
+  mWriteStart = mInput.begin();
+  mWriteHead = (mWriteStart != nullptr) ? (mWriteStart + writeOffset) : nullptr;
+  mWriteEnd = mInput.end();
+
+  mOutput = mInput;
+  mReadStart = const_cast<char*>(mOutput.begin());
+  mReadHead = (mReadStart != nullptr) ? (mReadStart + readOffset) : nullptr;
+  mReadEnd = (mReadStart != nullptr) ? (mReadStart + static_cast<std::size_t>(size)) : nullptr;
+}
+
+/**
+ * Seeks read/write cursors by mode and origin, growing writable storage and zero-filling gaps when needed.
+ */
+std::uint64_t MemBufferStream::VirtSeek(
+  const Mode mode,
+  const SeekOrigin origin,
+  const std::int64_t pos
+)
+{
+  SyncReadEndWithWriteHead();
+
+  const std::int64_t offset = pos;
+  const std::int64_t currentReadOffset =
+    (mReadHead != nullptr && mReadStart != nullptr) ? static_cast<std::int64_t>(mReadHead - mReadStart) : 0;
+  const std::int64_t currentLength =
+    (mReadEnd != nullptr && mReadStart != nullptr) ? static_cast<std::int64_t>(mReadEnd - mReadStart) : 0;
+  std::int64_t readPos = currentReadOffset;
+
+  std::int64_t returnPos = 0;
+  if ((mode & ModeReceive) != 0) {
+    if (origin == OriginBegin) {
+      readPos = offset;
+    } else if (origin == OriginCurr) {
+      readPos = currentReadOffset + offset;
+    } else if (origin == OriginEnd) {
+      readPos = currentLength + offset;
+    } else {
+      throw std::invalid_argument(kSeekInvalidOrigin);
+    }
+
+    if (readPos < 0) {
+      throw std::invalid_argument(kSeekBeforeBegin);
+    }
+
+    returnPos = readPos;
+  }
+
+  std::int64_t writePos = 0;
+  if (mWriteHead != nullptr && mWriteStart != nullptr) {
+    writePos = static_cast<std::int64_t>(mWriteHead - mWriteStart);
+  }
+  if ((mode & ModeSend) != 0) {
+    if (mInput.begin() == nullptr) {
+      throw std::logic_error(kSeekOutputReadOnly);
+    }
+
+    const std::int64_t currentWriteOffset =
+      (mWriteHead != nullptr && mWriteStart != nullptr) ? static_cast<std::int64_t>(mWriteHead - mWriteStart) : 0;
+    if (origin == OriginBegin) {
+      writePos = offset;
+    } else if (origin == OriginCurr) {
+      writePos = currentWriteOffset + offset;
+    } else if (origin == OriginEnd) {
+      writePos = currentLength + offset;
+    } else {
+      throw std::invalid_argument(kSeekInvalidOrigin);
+    }
+
+    if (writePos < 0) {
+      throw std::invalid_argument(kSeekBeforeBegin);
+    }
+
+    returnPos = writePos;
+  }
+
+  const std::int64_t maxPos = std::max(readPos, writePos);
+  if (maxPos > currentLength) {
+    if (mInput.begin() == nullptr) {
+      throw std::runtime_error(kSeekPastEndReadOnly);
+    }
+
+    if (maxPos > static_cast<std::int64_t>(mInput.Size())) {
+      Resize(static_cast<std::uint64_t>(maxPos));
+    }
+
+    const std::size_t fillOffset = static_cast<std::size_t>(currentLength);
+    const std::size_t fillCount = static_cast<std::size_t>(maxPos - currentLength);
+    if (fillCount != 0) {
+      std::memset(mInput.begin() + fillOffset, 0, fillCount);
+    }
+  }
+
+  mWriteHead = (mWriteStart != nullptr) ? (mWriteStart + static_cast<std::size_t>(writePos)) : nullptr;
+  mReadHead = (mReadStart != nullptr) ? (mReadStart + static_cast<std::size_t>(readPos)) : nullptr;
+  return static_cast<std::uint64_t>(returnPos);
+}
+
+/**
+ * Writes bytes to current write cursor, growing writable storage on demand.
+ */
+void MemBufferStream::VirtWrite(
+  const char* const data,
+  const size_t size
+)
+{
+  if (mInput.begin() == nullptr) {
+    throw std::runtime_error(kWriteReadOnly);
+  }
+
+  if ((mWriteHead + size) > mWriteEnd) {
+    const std::uint64_t needed =
+      static_cast<std::uint64_t>(mWriteHead - mWriteStart) + static_cast<std::uint64_t>(size);
+    Resize(needed);
+  }
+
+  if (static_cast<size_t>(mWriteEnd - mWriteHead) < size) {
+    HandleAssertFailure(kWriteWindowAssertExpr, kWriteWindowAssertLine, kWriteWindowAssertSource);
+  }
+
+  // Raw byte-buffer stream IO.
+  std::copy_n(data, size, mWriteHead);
+  mWriteHead += size;
+  if (mWriteHead > mReadEnd) {
+    mReadEnd = mWriteHead;
+  }
+}
+
+void MemBufferStream::SyncReadEndWithWriteHead()
+{
+  if (mWriteHead != nullptr && mWriteHead > mReadEnd) {
+    mReadEnd = mWriteHead;
+  }
+}

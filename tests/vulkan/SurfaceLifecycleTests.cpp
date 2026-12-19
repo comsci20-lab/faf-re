@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// FAF addition: when DeviceVulkan::TestCooperativeLevel lets go of a head's window surface and takes the next, and
-// what it answers (src/gpg/gal/backends/vulkan/VulkanSurfaceLifecycle.h): the routes an Android activity's surface
-// takes, played without a device or a window.
-#include "gpg/gal/backends/vulkan/VulkanSurfaceLifecycle.h"
+// Added in our engine implementation: when DeviceVulkan::TestCooperativeLevel lets go of a head's window surface
+// and takes the next, and what it answers (src/scfa/gal/backends/vulkan/VulkanSurfaceLifecycle.h): the routes an
+// Android activity's surface takes, played without a device or a window.
+#include "scfa/gal/backends/vulkan/VulkanSurfaceLifecycle.h"
 
 #include <cstdint>
 
@@ -11,7 +11,7 @@
 
 namespace
 {
-  using gpg::gal::vulkan::SurfaceLifecycle;
+  using scfa::gal::vulkan::SurfaceLifecycle;
   using Attach = SurfaceLifecycle::Attach;
   using Verdict = SurfaceLifecycle::Verdict;
 } // namespace

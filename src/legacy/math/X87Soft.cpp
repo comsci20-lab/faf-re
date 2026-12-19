@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (#262): the x87 routines of legacy/math/X87Routines.h in software, bit for bit
-// what the x87 unit stores (the model is in X87Soft.h). Written from the instruction sequences of
-// legacy/math/X87Math64.S: each routine below is that block, instruction by instruction, with the
-// register stack kept in named values. Three layers:
+// Added in our engine implementation (#262): the x87 routines of legacy/math/X87Routines.h in
+// software, bit for bit what the x87 unit stores (the model is in X87Soft.h). Written from the
+// instruction sequences of legacy/math/X87Math64.S: each routine below is that block, instruction
+// by instruction, with the register stack kept in named values. Three layers:
 //
 //   Ext       an x87 register: 64-bit significand, extended exponent, the x87's classes and NaN
 //             rules. Every operation forms the exact result in 128 bits and rounds once.
@@ -130,12 +130,7 @@ namespace fa::x87
       return a.cls == Class::NaN && (a.sig & kQuietBit) == 0;
     }
 
-    /// The x87's choice between two NaN operands (at least one is a NaN; Intel SDM vol. 1,
-    /// table 4-7): a NaN against a non-NaN is that NaN; a quiet NaN against a signalling one is
-    /// the quiet one; of two of the same kind, the larger significand, and on a tie the positive
-    /// one. The result is quiet. Only a memory operand of an arithmetic instruction can still be
-    /// signalling (fld quiets what it loads), so the indefinite an invalid operation made beats a
-    /// signalling NaN in memory.
+    /// The x87's choice between two NaN operands (at least one is a NaN; Intel SDM vol.
     [[nodiscard]] constexpr Ext PropagateNaN(
       const Ext a,
       const Ext b
@@ -181,9 +176,8 @@ namespace fa::x87
       return (m >> shift) | ((m << (128 - shift)) != 0 ? 1 : 0);
     }
 
-    /// Rounds m (bit 127 the leading position) to its top `bits` bits, nearest-even; `sticky`
-    /// stands for nonzero bits below m. Returns true when rounding up carried out of bit 127
-    /// (m is then 2^127, one binade up).
+    /// Rounds m (bit 127 the leading position) to its top `bits` bits, nearest-even; `sticky` stands for nonzero bits
+    /// below m. Returns true when rounding up carried out of bit 127 (m is then 2^127, one binade up).
     [[nodiscard]] constexpr bool RoundTopBits(
       u128& m,
       const int bits,
@@ -206,10 +200,8 @@ namespace fa::x87
       return false;
     }
 
-    /// The register value sign * m * 2^(exp - 127) (plus a sticky remainder below m), rounded to
-    /// `bits` significant bits within the extended exponent range: an arithmetic result under
-    /// precision control. Below 2^kMinExp it becomes an extended denormal, rounded at the same
-    /// bit positions; past the range, infinity.
+    /// The register value sign * m * 2^(exp - 127) (plus a sticky remainder below m), rounded to `bits` significant
+    /// bits within the extended exponent range: an arithmetic result under precision control.
     [[nodiscard]] Ext Round(
       const bool negative,
       std::int32_t exp,
@@ -1606,11 +1598,8 @@ namespace fa::x87
   namespace
   {
     /**
-     * Ziv's fast path for fsin/fcos stored to a float. The double kernels below are within 2^-50 of
-     * the function relative to it (Taylor terms far past 2^-60, a few rounding errors of 2^-53), and
-     * the hardware's 64-bit result within 2^-63: when the double lies farther than 2^-46 of itself
-     * from every point halfway between two floats, both round to the same float. Otherwise (about
-     * one call in 2^22) the exact model decides. Denormal results always take the exact model.
+     * Ziv's fast path for fsin/fcos stored to a float. The double kernels below are within 2^-50 of the function
+     * relative to it (Taylor terms far past 2^-60, a few rounding errors of 2^-53).
      */
     [[nodiscard]] bool FloatIfFarFromTie(
       const double v,

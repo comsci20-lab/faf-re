@@ -245,6 +245,21 @@ do
     local create = CreateUI
     CreateUI = function(maxPlayers)
         create(maxPlayers)
+        -- A game FAF's Java client started over GPGNet says it plays through the client's ICE adapter
+        -- (/scfa/modules/lua/ui/lobby/legacy_notice.lua). A moment later, over our lobby screen, which the wrapper
+        -- below builds after this one returns.
+        if rawget(_G, 'ScfaLegacyAdapterLink') == true then
+            local lobbyScreen = GUI
+            ForkThread(function()
+                WaitSeconds(0.5)
+                local noticed, why = pcall(function()
+                    import('/scfa/modules/lua/ui/lobby/legacy_notice.lua').Show(lobbyScreen)
+                end)
+                if not noticed then
+                    WARN('scfa-re lobby hook: legacy launch notice: ' .. tostring(why))
+                end
+            end)
+        end
         local screen = GUI
         local button = screen.becomeObserver
         if not button then return end
@@ -367,11 +382,11 @@ do
     end
 
     --- The game server refused the launch (`ELobbySignal::LaunchRefused`, sent to everyone in the lobby): back into the
-    --- lobby window (the host's TryLaunch and a joiner's `Launch` handler left it), and the reason in the chat.
+    --- lobby, in a window when the player chose Windowed Menu & Lobby (the launch left it), and the reason in the chat.
     function ServerLaunchRefused(text)
         local restored, why = pcall(function()
             RestoreGameInfo()
-            SetWindowedLobby(true)
+            import('/scfa/modules/lua/ui/windowedmenu.lua').ApplyIfInMenu()
             UpdateGame()
         end)
         if not restored then
@@ -381,6 +396,64 @@ do
     end
 end
 
+--- Engine addition (instant assist, lobbyoptions.lua): with the game option Instant Assist on, the launch waits until
+--- every connected player's engine announced the feature (CLobby.GetPeers `features.InstantAssist`). FAF's TryLaunch
+--- sends the launch to everyone before the engine sees it, so the check is here: a player without it would start a
+--- game whose sim differs. The engine refuses such a launch too (CMatchLobby::InstantAssistLaunchAllowed).
+do
+    --- The names of the connected players whose engine didn't announce instant assist, when `options` turn it on.
+    function ScfaInstantAssistMissing(options, peers)
+        local missing = {}
+        if type(options) ~= 'table' or options.FafInstantAssist ~= 'On' then
+            return missing
+        end
+        for _, peer in peers or {} do
+            if peer.status == 'Established' and not (type(peer.features) == 'table' and peer.features.InstantAssist) then
+                table.insert(missing, tostring(peer.name))
+            end
+        end
+        return missing
+    end
+
+    local wrapped, problem = pcall(function()
+        local launch = TryLaunch
+        if type(launch) ~= 'function' then
+            error('TryLaunch is not a function here')
+        end
+        TryLaunch = function(skipNoObserversCheck)
+            local options = gameInfo and gameInfo.GameOptions
+            local missing = {}
+            if type(options) == 'table' and options.FafInstantAssist == 'On' then
+                local peers = lobbyComm and lobbyComm.GetPeers and lobbyComm:GetPeers() or {}
+                missing = ScfaInstantAssistMissing(options, peers)
+            end
+            if table.getn(missing) > 0 then
+                AddChatText("Instant Assist is on, and these players' games don't have it " ..
+                    "(turn it off to play with them): " .. table.concat(missing, ', '))
+                return
+            end
+            launch(skipNoObserversCheck)
+        end
+    end)
+    if not wrapped then
+        WARN('scfa-re lobby (instant assist): ' .. tostring(problem))
+    end
+end
+
+-- Menu Settings' "Auto-open ICE debug panel": the network panel opens with each multiplayer lobby.
+do
+    local originalCreateUI = CreateUI
+    function CreateUI(maxPlayers)
+        originalCreateUI(maxPlayers)
+        if singlePlayer then return end
+        if GUI.scfaIceDebugApplied then return end
+        GUI.scfaIceDebugApplied = true
+        -- A manual Ctrl+Shift+F11 change should survive a layout rebuild.
+        if Prefs.GetOption('scfa_menu_ice_debug') == true then
+            ConExecute('net_ShowPanel 1')
+        end
+    end
+end
 
 --- The classic lobby's row order: humans by rating (unrated after rated), then AI, then open seats, then hidden rows;
 --- equal entries keep their slot order. `players` is gameInfo.PlayerOptions, `hidden[slot]` is true for a hidden row.
@@ -420,7 +493,6 @@ end
 
 do
 -- Append-only engine hook; do not modify FAF's downloaded lobby files.
-local ConnectionTest = import('/scfa/lua/ui/lobby/connectiontest.lua')
 local Communication = import('/lua/ui/lobby/lobbyComm.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 -- Filled by the builder only when a local threading preference is saved.
@@ -454,7 +526,6 @@ function ReallyCreateLobby(protocol, localPort, name, uid, traversal, over, exit
     end
     parent = nil
     originalReallyCreateLobby(protocol, localPort, name, uid, traversal, over, exitBehavior, hasGame)
-    if connection then ConnectionTest.Attach(connection) end
 end
 
 local originalAddChatText = AddChatText
@@ -747,7 +818,6 @@ function CreateUI(maxPlayers)
             launch.Bottom:Set(function() return panel.Bottom() + LayoutHelpers.ScaleNumber(4) + launch.Height() end)
         end
     end
-    if connection then ConnectionTest.Show(parent, buttonAnchor) end
     if singlePlayer then return end
     ShowColourPreferences()
     if rebuildingLobbyForScale then return end
@@ -1010,11 +1080,12 @@ do
         local header = GUI.labelGroup
         local slots = GUI.slots
         local cells = {}
-        for index, slot in ipairs(slots) do
-            local group, status = slot.pingGroup, slot.pingStatus
-            local cell = UIUtil.CreateText(group, '', 13, 'Arial')
-            LayoutHelpers.AtCenterIn(cell, group)
-            cell.Depth:Set(function() return status and status.Depth() + 2 or group.Depth() + 3 end)
+        for index, loopSlot in ipairs(slots) do
+            -- Lua 5.0 keeps one loop variable for every pass: the closure needs its own copy.
+            local slot = loopSlot
+            local cell = UIUtil.CreateText(slot.pingGroup, '', 13, 'Arial')
+            LayoutHelpers.AtCenterIn(cell, slot.pingGroup)
+            cell.Depth:Set(function() return slot.pingStatus.Depth() + 2 end)
             cell:SetDropShadow(true)
             cell:DisableHitTest()
             cells[index] = cell
@@ -1239,6 +1310,14 @@ do
                 local view = import('/scfa/modules/lua/ui/room/roomview.lua')
                 if view.Wanted() then
                     view.Create(api)
+                    -- FAF's chat line has the keyboard here, and its Esc (a phone's Back) asks about leaving: the
+                    -- dialog or list on top goes first, our screen's or FAF's.
+                    local escPressed = GUI.chatEdit.OnEscPressed
+                    GUI.chatEdit.OnEscPressed = function(self, text)
+                        return import('/scfa/modules/lua/ui/launcher/widgets.lua').CloseNewest()
+                            or import('/lua/ui/controls/popups/popup.lua').CloseNewest()
+                            or escPressed(self, text)
+                    end
                 end
             end)
             if not ok then
@@ -1292,53 +1371,152 @@ do
     end
 end
 
-
--- Unlike retail, advertise a rotating invitation while hosting in classic view.
+--- Engine addition: a host may let the game's title invite players (Options, Menu Settings, "Invite players in my game
+--- title", scfa_lobby_rotate_invitations, off by default). Every three seconds the classic lobby's title gets the next
+--- invitation after the title the host chose. Each change is one title update to FAF's server, which every client's
+--- game list receives, so avoid duplicate updates. The host's own title comes back when the option goes off, when the
+--- lobby shows scfa-re's room view, and before a launch, so the game is saved under it. FAF's server keeps the first
+--- 128 characters of a title (its game_stats.gameName column), so the host's title is cut to leave room for the
+--- invitation. The setting is read on every tick, so turning it on or off in an open lobby takes effect.
 do
-    local hostGame = HostGame
-    local invitations = { 'Come join now', 'You really want to join', 'What you waiting for ?' }
-    HostGame = function(desiredGameName, scenarioFileName, inSinglePlayer)
-        local result = hostGame(desiredGameName, scenarioFileName, inSinglePlayer)
-        local room = lobbyComm
-        if room and not inSinglePlayer then
-            ForkThread(function()
-                local views = import('/scfa/modules/lua/ui/room/roomview.lua')
-                local base, advertised, index = nil, nil, 1
-                while lobbyComm == room and room:IsHost() do
-                    WaitSeconds(3)
-                    if lobbyComm ~= room or not room:IsHost() then return end
-                    if GUI and GUI.uiCreated and GUI.titleText and not IsDestroyed(GUI.titleText) then
-                        local view = views.Current()
-                        local title = gameInfo.GameOptions.Title or ''
-                        if title ~= advertised then base = title end
-                        local nextTitle
-                        if not view or view.classic then
-                            local prefix = base
-                            if not prefix or prefix == '' then
-                                if gameName ~= 'GPGNetGame' then prefix = gameName end
-                                if view and view.match then prefix = view.match.title or prefix end
-                            end
-                            if prefix and prefix ~= '' and prefix ~= 'GPGNetGame' then
-                                nextTitle = prefix .. ' - ' .. invitations[index]
-                                index = index + 1
-                                if index > table.getn(invitations) then index = 1 end
-                            end
-                        elseif advertised and title == advertised then
-                            nextTitle = base
-                        end
-                        if nextTitle and nextTitle ~= title then
-                            -- Publish through the normal lobby channels without saving a suffix to the profile.
-                            gameInfo.GameOptions.Title = nextTitle
-                            GpgNetSend('GameOption', 'Title', nextTitle)
-                            room:BroadcastData { Type = 'GameOptions', Options = { Title = nextTitle } }
-                            SetGameTitleText(nextTitle)
-                            advertised = nextTitle
-                        end
-                    end
-                end
-            end)
+    local kInvitationSeconds = 3
+    local kTitleMaxChars = 128
+    ScfaInvitations = { 'Come join now', 'You really want to join', 'What you waiting for ?' }
+
+    --- The title shown with invitation `index` after the host's title `base`, within FAF's title length.
+    function ScfaInvitationTitle(base, index)
+        local suffix = ' - ' .. ScfaInvitations[index]
+        return string.sub(base, 1, kTitleMaxChars - string.len(suffix)) .. suffix
+    end
+
+    local function Enabled()
+        return Prefs.GetOption('scfa_lobby_rotate_invitations') == true
+    end
+
+    -- The hosted room's rotation: room, base (the host's title), advertised (the title last sent, nil when it is the
+    -- host's own), nextIndex, held (a launch was tried: skip one tick).
+    local rotation = nil
+    -- Set once TryLaunch is wrapped below; without it a game could be saved under an invitation, so none is sent.
+    local launchGuarded = false
+
+    local function Publish(r, title)
+        gameInfo.GameOptions.Title = title
+        GpgNetSend('GameOption', 'Title', title)
+        r.room:BroadcastData { Type = 'GameOptions', Options = { Title = title } }
+        SetGameTitleText(title)
+    end
+
+    -- The host's own title back, while the one shown is still the invitation this sent.
+    local function RestoreTitle(r)
+        if r.advertised and (gameInfo.GameOptions.Title or '') == r.advertised then
+            Publish(r, r.base)
         end
-        return result
+        r.advertised = nil
+    end
+
+    local function Tick(r)
+        if not (GUI and GUI.uiCreated and GUI.titleText and not IsDestroyed(GUI.titleText)) then
+            return
+        end
+        local title = gameInfo.GameOptions.Title or ''
+        if title ~= r.advertised then
+            -- Not the invitation sent last: the host's own title (or one they set meanwhile).
+            if r.advertised and string.find(title, '[\128-\255]') and not string.find(r.base, '[\128-\255]') then
+                -- FAF's server refuses a title that isn't ASCII and keeps the one it had, the invitation: it gets
+                -- the host's previous title back, as it would have without invitations.
+                GpgNetSend('GameOption', 'Title', r.base)
+            end
+            r.base = title
+            r.advertised = nil
+        end
+        if r.held then
+            r.held = false
+            return
+        end
+        local views = import('/scfa/modules/lua/ui/room/roomview.lua')
+        local view = views.Current and views.Current()
+        if not launchGuarded or not Enabled() or (view and not view.classic) then
+            RestoreTitle(r)
+            return
+        end
+        if r.base == '' then
+            -- No title set: FAF's game name, or the room view's match title.
+            if gameName and gameName ~= 'GPGNetGame' then r.base = gameName end
+            if view and view.match and view.match.title then r.base = view.match.title end
+        end
+        -- FAF's server would refuse an invitation after a title that isn't ASCII.
+        if r.base == '' or r.base == 'GPGNetGame' or string.find(r.base, '[\128-\255]') then
+            return
+        end
+        local nextTitle = ScfaInvitationTitle(r.base, r.nextIndex)
+        r.nextIndex = math.mod(r.nextIndex, table.getn(ScfaInvitations)) + 1
+        Publish(r, nextTitle)
+        r.advertised = nextTitle
+    end
+
+    local hostGame = HostGame
+    HostGame = function(desiredGameName, scenarioFileName, inSinglePlayer)
+        hostGame(desiredGameName, scenarioFileName, inSinglePlayer)
+        local room = lobbyComm
+        -- On a game server the organiser's title stands (ServerRoomUi.cpp sets ServerLobbySession).
+        if not room or inSinglePlayer or rawget(_G, 'ServerLobbySession') then
+            return
+        end
+        local r = { room = room, base = '', nextIndex = 1, held = false }
+        rotation = r
+        ForkThread(function()
+            while true do
+                WaitSeconds(kInvitationSeconds)
+                if rotation ~= r or lobbyComm ~= room or not room.IsHost or not room:IsHost() then
+                    return
+                end
+                Tick(r)
+            end
+        end)
+    end
+
+    -- FAF's TryLaunch sends the game's options (the title among them) to the players and the server: the host's own
+    -- title goes first.
+    local wrapped, problem = pcall(function()
+        local tryLaunch = TryLaunch
+        if type(tryLaunch) ~= 'function' then
+            error('TryLaunch is not a function here')
+        end
+        TryLaunch = function(skipNoObserversCheck)
+            local r = rotation
+            if r and lobbyComm == r.room and r.advertised then
+                RestoreTitle(r)
+                r.held = true
+            end
+            tryLaunch(skipNoObserversCheck)
+        end
+        launchGuarded = true
+    end)
+    if not wrapped then
+        WARN('scfa-re lobby invitations: off, the title could not be restored before a launch: ' .. tostring(problem))
+    end
+
+    -- FAF's presets (presets.lua getPresetFromSettings) save the game's options from GetGameSettings(): a preset saved
+    -- while an invitation shows keeps the host's title.
+    local getGameSettings = GetGameSettings
+    if type(getGameSettings) == 'function' then
+        GetGameSettings = function()
+            local info = getGameSettings()
+            local r = rotation
+            if not (r and r.advertised and info and info.GameOptions and info.GameOptions.Title == r.advertised) then
+                return info
+            end
+            local copy = {}
+            for key, value in info do
+                copy[key] = value
+            end
+            copy.GameOptions = {}
+            for key, value in info.GameOptions do
+                copy.GameOptions[key] = value
+            end
+            copy.GameOptions.Title = r.base
+            return copy
+        end
     end
 end
 
@@ -1617,5 +1795,77 @@ do
             SetPreference(key, enabled)
             ApplyChecksums(enabled)
         end
+    end
+end
+
+--- Engine addition: the host's connection test (connectiontest.lua, docs/CONNECTION_TEST.md). Each lobby connection
+--- takes the test's messages, and the classic multiplayer screen gets a Lag Test button beside its Settings button
+--- (GUI.LobbyOptions), where FAF's layout leaves room at every window size; FAF's own controls don't move. Players
+--- whose engine has the test announce it (EPeerFeature::LobbyConnectionTest); the script reads that from
+--- CLobby.GetPeers. A connectiontest.lua that fails leaves the lobby as it was.
+do
+    local function ConnectionTest()
+        local ok, module = pcall(import, '/scfa/lua/ui/lobby/connectiontest.lua')
+        if not ok then
+            WARN('scfa-re lobby connection test not loaded: ' .. tostring(module))
+            return nil
+        end
+        if type(module) == 'table' and type(module.Attach) == 'function' and type(module.Show) == 'function' then
+            return module
+        end
+        return nil
+    end
+
+    local setup = InitLobbyComm
+    if type(setup) == 'function' then
+        InitLobbyComm = function(...)
+            setup(unpack(arg))
+            local test = lobbyComm and ConnectionTest()
+            if test then
+                local ok, problem = pcall(test.Attach, lobbyComm)
+                if not ok then
+                    WARN('scfa-re lobby connection test not attached: ' .. tostring(problem))
+                end
+            end
+        end
+    end
+
+    local create = CreateUI
+    CreateUI = function(maxPlayers)
+        create(maxPlayers)
+        if singlePlayer or not lobbyComm then
+            return
+        end
+        local test = ConnectionTest()
+        if not test then
+            return
+        end
+        local ok, problem = pcall(function()
+            test.Show(GUI, GUI.LobbyOptions)
+        end)
+        if not ok then
+            WARN('scfa-re lobby Lag Test button not shown: ' .. tostring(problem))
+        end
+    end
+end
+
+-- Unify lobby windowed mode with the Windowed Menu & Lobby option (windowedmenu.lua). The lobby's "Windowed mode"
+-- checkbox stores the same choice, so the option is brought up to date before the switch.
+do
+    local env = getfenv(1)
+    local WindowedMenu = import('/scfa/modules/lua/ui/windowedmenu.lua')
+    if type(rawget(env, 'SetWindowedLobby')) == 'function' then
+        rawset(env, 'SetWindowedLobby', function(windowed)
+            WindowedMenu.SyncOption()
+            WindowedMenu.Apply(windowed)
+        end)
+    end
+    local oldReallyCreateLobby = rawget(env, 'ReallyCreateLobby')
+    if type(oldReallyCreateLobby) == 'function' then
+        rawset(env, 'ReallyCreateLobby', function(...)
+            local results = { oldReallyCreateLobby(unpack(arg)) }
+            WindowedMenu.ApplyIfInMenu()
+            return unpack(results)
+        end)
     end
 end

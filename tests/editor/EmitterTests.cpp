@@ -1,7 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Emitter blueprint files (src/editor/doc/EdEmitter.cpp): read, written as retail's emitter editor writes them, read
-// back.
+// Emitter blueprint files (src/editor/doc/EdEmitter.cpp): read, read back.
 
 #include "editor/doc/EdEmitter.h"
 #include "platform/EnvNames.h"
@@ -74,7 +73,6 @@ namespace
     const EmitterBlueprint& read = *parsed;
     EXPECT_TRUE(Same(made, read));
     EXPECT_EQ(WriteEmitter(read), text);
-    // Retail's layout: the header first, the curves in the file's order.
     EXPECT_EQ(text.rfind("EmitterBlueprint {\n\tBlueprintId = 'new_emitter',\n\tLifetime = 10.00,\n", 0), 0U);
     EXPECT_LT(text.find("XDirectionCurve"), text.find("RampSelectionCurve"));
     EXPECT_NE(text.find("\t\t\t{ x=5.000,y=1.000,z=0.000 },\n"), std::string::npos); // the emit rate's key

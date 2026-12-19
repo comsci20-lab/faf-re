@@ -11,8 +11,8 @@
 #include "remote/wire/EntityFrame.h"
 #include "remote/wire/IntelGridDelta.h"
 
-// Engine addition, server mode (plan WP5.13): the client side of the army lane and the view
-// army's intel grids on the wire.
+// Added in our engine implementation, server mode (plan WP5.13): the client side of the army lane
+// and the view army's intel grids on the wire.
 //
 // Army lane: every army's record as the view gets it (`ArmyRecordForView`, remote/ViewPackets.h),
 // positionally as `Sim::Sync` fills them, each sent whole when it differs from the record the

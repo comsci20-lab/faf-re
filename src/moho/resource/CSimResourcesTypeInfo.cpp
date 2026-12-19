@@ -7,12 +7,12 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
 #include "moho/resource/CSimResources.h"
 #include "moho/resource/ResourceReflectionHelpers.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -23,33 +23,30 @@ namespace
   }
 
   /**
-   * Address: 0x00547820 (FUN_00547820)
-   *
-   * What it does:
-   * Writes one `gpg::RType` callback lane set for `CSimResources`
+   * Writes one `scfa::RType` callback lane set for `CSimResources`
    * allocate/construct/delete/destruct behavior.
    */
   [[nodiscard]] moho::CSimResourcesTypeInfo* BindCSimResourcesTypeInfoCallbackLanes(
     moho::CSimResourcesTypeInfo* const typeInfo,
-    const gpg::RType::new_ref_func_t newRefFunc,
-    const gpg::RType::ctor_ref_func_t ctorRefFunc,
-    const gpg::RType::delete_func_t deleteFunc,
-    const gpg::RType::dtr_func_t dtrFunc
+    const scfa::RType::new_ref_func_t newRefFunc,
+    const scfa::RType::ctor_ref_func_t ctorRefFunc,
+    const scfa::RType::delete_func_t deleteFunc,
+    const scfa::RType::dtr_func_t dtrFunc
   ) noexcept
   {
     if (typeInfo == nullptr) {
       return nullptr;
     }
 
-    (void)gpg::BindRTypeLifecycleCallbacks(typeInfo, newRefFunc, ctorRefFunc, deleteFunc, dtrFunc);
+    (void)scfa::BindRTypeLifecycleCallbacks(typeInfo, newRefFunc, ctorRefFunc, deleteFunc, dtrFunc);
     return typeInfo;
   }
 
-  [[nodiscard]] gpg::RRef MakeCSimResourcesRef(
+  [[nodiscard]] scfa::RRef MakeCSimResourcesRef(
     moho::CSimResources* const object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
     out.mType = moho::resource_reflection::ResolveCSimResourcesType();
     return out;
@@ -68,31 +65,19 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00546A20 (FUN_00546A20, Moho::CSimResourcesTypeInfo::CSimResourcesTypeInfo)
-   */
   CSimResourcesTypeInfo::CSimResourcesTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CSimResources), this);
+    scfa::PreRegisterRType(typeid(CSimResources), this);
   }
 
-  /**
-   * Address: 0x00546AD0 (FUN_00546AD0, Moho::CSimResourcesTypeInfo::dtr)
-   */
   CSimResourcesTypeInfo::~CSimResourcesTypeInfo() = default;
 
-  /**
-   * Address: 0x00546AC0 (FUN_00546AC0, Moho::CSimResourcesTypeInfo::GetName)
-   */
   const char* CSimResourcesTypeInfo::GetName() const
   {
     return "CSimResources";
   }
 
-  /**
-   * Address: 0x00546A80 (FUN_00546A80, Moho::CSimResourcesTypeInfo::Init)
-   */
   void CSimResourcesTypeInfo::Init()
   {
     size_ = sizeof(CSimResources);
@@ -103,34 +88,25 @@ namespace moho
       &CSimResourcesTypeInfo::Delete,
       &CSimResourcesTypeInfo::Destruct
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_ISimResources(this);
     Finish();
   }
 
-  /**
-   * Address: 0x005487E0 (FUN_005487E0, Moho::CSimResourcesTypeInfo::AddBase_ISimResources)
-   */
   void CSimResourcesTypeInfo::AddBase_ISimResources(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     resource_reflection::AddBase(typeInfo, resource_reflection::ResolveISimResourcesType());
   }
 
-  /**
-   * Address: 0x005484A0 (FUN_005484A0, Moho::CSimResourcesTypeInfo::NewRef)
-   */
-  gpg::RRef CSimResourcesTypeInfo::NewRef()
+  scfa::RRef CSimResourcesTypeInfo::NewRef()
   {
     CSimResources* const object = CSimResources::Create();
     return MakeCSimResourcesRef(object);
   }
 
-  /**
-   * Address: 0x00548530 (FUN_00548530, Moho::CSimResourcesTypeInfo::CtrRef)
-   */
-  gpg::RRef CSimResourcesTypeInfo::CtrRef(
+  scfa::RRef CSimResourcesTypeInfo::CtrRef(
     void* const objectPtr
   )
   {
@@ -141,9 +117,6 @@ namespace moho
     return MakeCSimResourcesRef(object);
   }
 
-  /**
-   * Address: 0x00548510 (FUN_00548510, Moho::CSimResourcesTypeInfo::Delete)
-   */
   void CSimResourcesTypeInfo::Delete(
     void* const objectPtr
   )
@@ -154,9 +127,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x005485A0 (FUN_005485A0, Moho::CSimResourcesTypeInfo::Destruct)
-   */
   void CSimResourcesTypeInfo::Destruct(
     void* const objectPtr
   )
@@ -165,9 +135,6 @@ namespace moho
     object->~CSimResources();
   }
 
-  /**
-   * Address: 0x00BC96B0 (FUN_00BC96B0, register_CSimResourcesTypeInfo)
-   */
   void register_CSimResourcesTypeInfo()
   {
     (void)AcquireCSimResourcesTypeInfo();
@@ -175,8 +142,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CSimResourcesTypeInfo_f091f7,
   moho::register_CSimResourcesTypeInfo
 )

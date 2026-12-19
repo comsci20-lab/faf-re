@@ -14,11 +14,12 @@
 
 #include "server/ReplayLog.h"
 
-// Engine addition, dedicated server (plan WP15.3; design research/WP13.1-observer-stream.md): the game's live replay to
-// FAF's replay service, as a game client sends its own (`VCR_OpenLinkStreamURI` with a `gpgnet://` address in write
-// mode: `OpenLinkStreamSocket` connects, sends `'P'` and the path with its NUL, then the replay's bytes). A thread of
-// its own sends the replay log, each byte no sooner than the delay after the server wrote it; a dropped connection is
-// made again and the replay sent from its start, as the service takes whole replays. Linux only, as the server.
+// Added in our engine implementation, dedicated server (plan WP15.3; design research/WP13.1-observer-stream.md): the
+// game's live replay to FAF's replay service, as a game client sends its own (`VCR_OpenLinkStreamURI` with a
+// `gpgnet://` address in write mode: `OpenLinkStreamSocket` connects, sends `'P'` and the path with its NUL, then the
+// replay's bytes). A thread of its own sends the replay log, each byte no sooner than the delay after the server wrote
+// it; a dropped connection is made again and the replay sent from its start, as the service takes whole replays. Linux
+// only, as the server.
 
 namespace scfa::server
 {

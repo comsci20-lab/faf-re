@@ -9,10 +9,10 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "legacy/containers/Vector.h"
 #include "moho/resource/blueprints/REmitterBlueprint.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -20,42 +20,25 @@ namespace
   using CurveKeyTypeInfo = moho::REmitterCurveKeyTypeInfo;
   using CurveKeyVector = fa::vector<moho::REmitterCurveKey>;
 
-  class CurveKeyVectorTypeInfo final : public gpg::RType, public gpg::RIndexed
+  class CurveKeyVectorTypeInfo final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x00517570 (FUN_00517570, gpg::RVectorType_REmitterCurveKey::dtr)
-     */
     ~CurveKeyVectorTypeInfo() override;
 
     [[nodiscard]] const char* GetName() const override;
     /**
-     * Address: 0x00515C60 (FUN_00515C60, gpg::RVectorType_REmitterCurveKey::GetLexical)
-     *
-     * What it does:
      * Returns base lexical text plus reflected vector size for one
      * `fa::vector<moho::REmitterCurveKey>` instance.
      */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
-    /**
-     * Address: 0x00515C40 (FUN_00515C40, gpg::RVectorType_REmitterCurveKey::Init)
-     */
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
     void Init() override;
-    /**
-     * Address: 0x00516100 (FUN_00516100, gpg::RVectorType_REmitterCurveKey::SerLoad)
-     */
-    static void SerLoad(gpg::ReadArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
-    /**
-     * Address: 0x00516230 (FUN_00516230, gpg::RVectorType_REmitterCurveKey::SerSave)
-     */
-    static void SerSave(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    static void SerLoad(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
+    static void SerSave(scfa::WriteArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
     size_t GetCount(void* obj) const override;
     void SetCount(void* obj, int count) const override;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(CurveKeyVectorTypeInfo) == 0x68, "CurveKeyVectorTypeInfo size must be 0x68");
 
   struct EmitterCurveValueTriplet
   {
@@ -64,17 +47,9 @@ namespace
     float Z{0.0f};
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(EmitterCurveValueTriplet) == 0x0C, "EmitterCurveValueTriplet size must be 0x0C");
-
-  /**
-   * Address: 0x00517570 (FUN_00517570, gpg::RVectorType_REmitterCurveKey::dtr)
-   */
   CurveKeyVectorTypeInfo::~CurveKeyVectorTypeInfo() = default;
 
   /**
-   * Address: 0x00515BA0 (FUN_00515BA0, gpg::RVectorType_REmitterCurveKey::GetName)
-   *
-   * What it does:
    * Builds and caches lexical reflection name `vector<element>` for
    * `fa::vector<moho::REmitterCurveKey>`.
    */
@@ -82,37 +57,31 @@ namespace
   {
     static fa::string cachedName{};
     if (cachedName.empty()) {
-      const gpg::RType* const elementType = gpg::RTypeOf<moho::REmitterCurveKey>();
+      const scfa::RType* const elementType = scfa::RTypeOf<moho::REmitterCurveKey>();
       const char* const elementName = elementType ? elementType->GetName() : "REmitterCurveKey";
-      cachedName = gpg::STR_Printf("vector<%s>", elementName);
+      cachedName = scfa::STR_Printf("vector<%s>", elementName);
     }
     return cachedName.c_str();
   }
 
   /**
-   * Address: 0x00515C60 (FUN_00515C60, gpg::RVectorType_REmitterCurveKey::GetLexical)
-   *
-   * What it does:
    * Returns base lexical text plus reflected vector size for one
    * `fa::vector<moho::REmitterCurveKey>` instance.
    */
   fa::string CurveKeyVectorTypeInfo::GetLexical(
-    const gpg::RRef& ref
+    const scfa::RRef& ref
   ) const
   {
-    const fa::string base = gpg::RType::GetLexical(ref);
-    return gpg::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
+    const fa::string base = scfa::RType::GetLexical(ref);
+    return scfa::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
   }
 
-  const gpg::RIndexed* CurveKeyVectorTypeInfo::IsIndexed() const
+  const scfa::RIndexed* CurveKeyVectorTypeInfo::IsIndexed() const
   {
     return this;
   }
 
   /**
-   * Address: 0x00515C40 (FUN_00515C40, gpg::RVectorType_REmitterCurveKey::Init)
-   *
-   * What it does:
    * Sets vector type metadata and installs serializer callbacks for
    * `fa::vector<moho::REmitterCurveKey>`.
    */
@@ -125,17 +94,14 @@ namespace
   }
 
   /**
-   * Address: 0x00516100 (FUN_00516100, gpg::RVectorType_REmitterCurveKey::SerLoad)
-   *
-   * What it does:
    * Reads vector element count, deserializes each `REmitterCurveKey` element,
    * and replaces destination storage with the loaded sequence.
    */
   void CurveKeyVectorTypeInfo::SerLoad(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     if (archive == nullptr || objectPtr == 0) {
@@ -149,10 +115,10 @@ namespace
     CurveKeyVector loaded;
     loaded.reserve(count);
 
-    gpg::RType* const elementType = gpg::RTypeOf<moho::REmitterCurveKey>();
+    scfa::RType* const elementType = scfa::RTypeOf<moho::REmitterCurveKey>();
     for (unsigned int index = 0u; index < count; ++index) {
       moho::REmitterCurveKey key{};
-      gpg::RRef elementOwner{};
+      scfa::RRef elementOwner{};
       archive->Read(elementType, &key, elementOwner);
       loaded.push_back(key);
     }
@@ -161,17 +127,14 @@ namespace
   }
 
   /**
-   * Address: 0x00516230 (FUN_00516230, gpg::RVectorType_REmitterCurveKey::SerSave)
-   *
-   * What it does:
    * Writes vector size and serializes each `REmitterCurveKey` element using
    * reflected write callbacks.
    */
   void CurveKeyVectorTypeInfo::SerSave(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     if (archive == nullptr) {
@@ -186,21 +149,21 @@ namespace
       return;
     }
 
-    const gpg::RType* const elementType = gpg::RTypeOf<moho::REmitterCurveKey>();
-    gpg::RRef emptyOwner{};
-    const gpg::RRef& effectiveOwner = ownerRef != nullptr ? *ownerRef : emptyOwner;
+    const scfa::RType* const elementType = scfa::RTypeOf<moho::REmitterCurveKey>();
+    scfa::RRef emptyOwner{};
+    const scfa::RRef& effectiveOwner = ownerRef != nullptr ? *ownerRef : emptyOwner;
     for (const moho::REmitterCurveKey& element : *source) {
       archive->Write(elementType, &element, effectiveOwner);
     }
   }
 
-  gpg::RRef CurveKeyVectorTypeInfo::SubscriptIndex(
+  scfa::RRef CurveKeyVectorTypeInfo::SubscriptIndex(
     void* const obj,
     const int ind
   ) const
   {
-    gpg::RRef out{};
-    out.mType = gpg::RTypeOf<moho::REmitterCurveKey>();
+    scfa::RRef out{};
+    out.mType = scfa::RTypeOf<moho::REmitterCurveKey>();
     out.mObj = nullptr;
 
     auto* const storage = static_cast<CurveKeyVector*>(obj);
@@ -220,9 +183,6 @@ namespace
     return storage ? storage->size() : 0u;
   }
 
-  /**
-   * Address: 0x00515D20 (FUN_00515D20, gpg::RVectorType_REmitterCurveKey::SetCount)
-   */
   void CurveKeyVectorTypeInfo::SetCount(
     void* const obj,
     const int count
@@ -253,24 +213,21 @@ namespace
     return sInstance;
   }
 
-  [[nodiscard]] gpg::RRef MakeEmitterCurveRef(
+  [[nodiscard]] scfa::RRef MakeEmitterCurveRef(
     moho::REmitterBlueprintCurve* object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
-    out.mType = gpg::RTypeOf<moho::REmitterBlueprintCurve>();
+    out.mType = scfa::RTypeOf<moho::REmitterBlueprintCurve>();
     return out;
   }
 
   /**
-   * Address: 0x005166A0 (FUN_005166A0, Moho::REmitterBlueprintCurveTypeInfo::NewRef)
-   *
-   * What it does:
    * Allocates one `REmitterBlueprintCurve`, runs constructor initialization,
    * and returns a typed reflection reference.
    */
-  [[nodiscard]] gpg::RRef NewEmitterCurveRef()
+  [[nodiscard]] scfa::RRef NewEmitterCurveRef()
   {
     return MakeEmitterCurveRef(new moho::REmitterBlueprintCurve());
   }
@@ -293,22 +250,22 @@ namespace
     static_cast<moho::REmitterBlueprintCurve*>(objectMemory)->~REmitterBlueprintCurve();
   }
 
-  [[nodiscard]] gpg::RRef MakeEmitterCurveKeyRef(
+  [[nodiscard]] scfa::RRef MakeEmitterCurveKeyRef(
     moho::REmitterCurveKey* object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
-    out.mType = gpg::RTypeOf<moho::REmitterCurveKey>();
+    out.mType = scfa::RTypeOf<moho::REmitterCurveKey>();
     return out;
   }
 
-  [[nodiscard]] gpg::RRef NewEmitterCurveKeyRef()
+  [[nodiscard]] scfa::RRef NewEmitterCurveKeyRef()
   {
     return MakeEmitterCurveKeyRef(new moho::REmitterCurveKey());
   }
 
-  [[nodiscard]] gpg::RRef ConstructEmitterCurveKeyRef(
+  [[nodiscard]] scfa::RRef ConstructEmitterCurveKeyRef(
     void* objectMemory
   )
   {
@@ -339,14 +296,11 @@ namespace
   }
 
   /**
-   * Address: 0x00515DA0 (FUN_00515DA0)
-   *
-   * What it does:
    * Installs `REmitterBlueprintCurve` lifecycle callback lanes on one
-   * `gpg::RType` descriptor and returns that descriptor.
+   * `scfa::RType` descriptor and returns that descriptor.
    */
-  [[nodiscard]] gpg::RType* BindEmitterBlueprintCurveLifecycleCallbacks(
-    gpg::RType* const typeInfo
+  [[nodiscard]] scfa::RType* BindEmitterBlueprintCurveLifecycleCallbacks(
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->newRefFunc_ = &NewEmitterCurveRef;
@@ -357,14 +311,11 @@ namespace
   }
 
   /**
-   * Address: 0x00515DC0 (FUN_00515DC0)
-   *
-   * What it does:
    * Installs `REmitterCurveKey` lifecycle callback lanes on one
-   * `gpg::RType` descriptor and returns that descriptor.
+   * `scfa::RType` descriptor and returns that descriptor.
    */
-  [[nodiscard]] gpg::RType* BindEmitterCurveKeyLifecycleCallbacks(
-    gpg::RType* const typeInfo
+  [[nodiscard]] scfa::RType* BindEmitterCurveKeyLifecycleCallbacks(
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->newRefFunc_ = &NewEmitterCurveKeyRef;
@@ -389,43 +340,28 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00515400 (FUN_00515400, Moho::REmitterBlueprintCurveTypeInfo::REmitterBlueprintCurveTypeInfo)
-   */
   REmitterBlueprintCurveTypeInfo::REmitterBlueprintCurveTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(REmitterBlueprintCurve), this);
+    scfa::PreRegisterRType(typeid(REmitterBlueprintCurve), this);
   }
 
-  /**
-   * Address: 0x005154E0 (FUN_005154E0, scalar deleting destructor thunk)
-   */
   REmitterBlueprintCurveTypeInfo::~REmitterBlueprintCurveTypeInfo() = default;
 
-  /**
-   * Address: 0x005154D0 (FUN_005154D0)
-   */
   const char* REmitterBlueprintCurveTypeInfo::GetName() const
   {
     return "REmitterBlueprintCurve";
   }
 
-  /**
-   * Address: 0x00516EC0 (FUN_00516EC0)
-   */
   void REmitterBlueprintCurveTypeInfo::AddBaseRObject(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<gpg::RObject>(typeInfo);
+    scfa::AddReflectedBase<scfa::RObject>(typeInfo);
   }
 
-  /**
-   * Address: 0x00516F20 (FUN_00516F20)
-   */
   void REmitterBlueprintCurveTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->AddField<float>("XRange", offsetof(REmitterBlueprintCurve, XRange), 3, "Range of X for this curve.");
@@ -433,9 +369,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00515460 (FUN_00515460)
-   *
-   * What it does:
    * Sets curve type metadata, binds object lifetime callbacks, and publishes
    * `XRange`/`Keys` reflection fields.
    */
@@ -444,66 +377,48 @@ namespace moho
     size_ = sizeof(REmitterBlueprintCurve);
     (void)BindEmitterBlueprintCurveLifecycleCallbacks(this);
     AddBaseRObject(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
   /**
-   * Address: 0x00516740 (FUN_00516740, Moho::REmitterBlueprintCurveTypeInfo::CtrRef)
-   *
-   * What it does:
    * Constructs one `REmitterBlueprintCurve` in caller-provided storage and
    * returns a typed reflection reference for that object.
    */
-  gpg::RRef REmitterBlueprintCurveTypeInfo::CtrRef(
+  scfa::RRef REmitterBlueprintCurveTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const curve = gpg::ConstructInStorage<REmitterBlueprintCurve>(objectStorage);
+    auto* const curve = scfa::ConstructInStorage<REmitterBlueprintCurve>(objectStorage);
 
-    gpg::RRef curveRef{};
-    curveRef = gpg::MakeRRef<moho::REmitterBlueprintCurve>(curve);
+    scfa::RRef curveRef{};
+    curveRef = scfa::MakeRRef<moho::REmitterBlueprintCurve>(curve);
     return curveRef;
   }
 
-  /**
-   * Address: 0x005155C0 (FUN_005155C0, Moho::REmitterCurveKeyTypeInfo::REmitterCurveKeyTypeInfo)
-   */
   REmitterCurveKeyTypeInfo::REmitterCurveKeyTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(REmitterCurveKey), this);
+    scfa::PreRegisterRType(typeid(REmitterCurveKey), this);
   }
 
-  /**
-   * Address: 0x00515680 (FUN_00515680, scalar deleting destructor thunk)
-   */
   REmitterCurveKeyTypeInfo::~REmitterCurveKeyTypeInfo() = default;
 
-  /**
-   * Address: 0x00515670 (FUN_00515670)
-   */
   const char* REmitterCurveKeyTypeInfo::GetName() const
   {
     return "REmitterCurveKey";
   }
 
-  /**
-   * Address: 0x00516FA0 (FUN_00516FA0)
-   */
   void REmitterCurveKeyTypeInfo::AddBaseRObject(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<gpg::RObject>(typeInfo);
+    scfa::AddReflectedBase<scfa::RObject>(typeInfo);
   }
 
-  /**
-   * Address: 0x00515720 (FUN_00515720)
-   */
   void REmitterCurveKeyTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->AddField<float>("x", offsetof(REmitterCurveKey, X), 3, "X pos of this curve.");
@@ -512,9 +427,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00515620 (FUN_00515620)
-   *
-   * What it does:
    * Sets curve-key metadata, binds object lifetime callbacks, and publishes
    * `x/y/z` reflection fields.
    */
@@ -523,44 +435,32 @@ namespace moho
     size_ = sizeof(REmitterCurveKey);
     (void)BindEmitterCurveKeyLifecycleCallbacks(this);
     AddBaseRObject(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00BC8480 (FUN_00BC8480, register_REmitterBlueprintCurveTypeInfo)
-   */
   void register_REmitterBlueprintCurveTypeInfo()
   {
     (void)AcquireREmitterBlueprintCurveTypeInfo();
   }
 
-  /**
-   * Address: 0x00BC84A0 (FUN_00BC84A0, register_REmitterCurveKeyTypeInfo)
-   */
   void register_REmitterCurveKeyTypeInfo()
   {
     (void)AcquireREmitterCurveKeyTypeInfo();
   }
 
   /**
-   * Address: 0x00517420 (FUN_00517420, preregister_VectorREmitterCurveKeyType)
-   *
-   * What it does:
    * Constructs/preregisters RTTI for `vector<REmitterCurveKey>`.
    */
-  gpg::RType* preregister_VectorREmitterCurveKeyType()
+  scfa::RType* preregister_VectorREmitterCurveKeyType()
   {
     auto* const typeInfo = &AcquireREmitterCurveKeyVectorTypeInfo();
-    gpg::PreRegisterRType(typeid(fa::vector<REmitterCurveKey>), typeInfo);
+    scfa::PreRegisterRType(typeid(fa::vector<REmitterCurveKey>), typeInfo);
     return typeInfo;
   }
 
   /**
-   * Address: 0x00BC84E0 (FUN_00BC84E0, register_VectorREmitterCurveKeyType)
-   *
-   * What it does:
    * Registers `vector<REmitterCurveKey>` reflection and installs `atexit`
    * teardown.
    */
@@ -571,21 +471,21 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_REmitterBlueprintCurveTypeInfo_399a30,
   moho::register_REmitterBlueprintCurveTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_REmitterCurveKeyTypeInfo_399a30,
   moho::register_REmitterCurveKeyTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_VectorREmitterCurveKeyType_399a30,
   moho::preregister_VectorREmitterCurveKeyType
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_VectorREmitterCurveKeyType_399a30,
   moho::register_VectorREmitterCurveKeyType
 )

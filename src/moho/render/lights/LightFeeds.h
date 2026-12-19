@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/gal/DeviceContext.hpp"
+#include "scfa/gal/DeviceContext.hpp"
 
 #include <cstddef>
 #include <string>
@@ -36,14 +36,10 @@ namespace moho::lights
 
   // Whether the effects are patched with the light pass on this API: the Dynamic Lights option is not Off (render
   // features registry), or /dynlights is on the command line.
-  bool LightsWanted(gpg::gal::DeviceApi api);
+  bool LightsWanted(scfa::gal::DeviceApi api);
 
   // Whether the engine's two effect-light systems must yield to this one: the Dynamic Lights option is not Off and the
-  // mesh or terrain effect in use carries the light pass (CD3DEffect::InitEffectFromFile tells through
-  // NoteEffectPatched). The screen-space explosion and weapon lights of DynamicLights.h (ren_DynamicLights) neither
-  // collect nor draw while this is true: the two never run together, and the lights of the irradiance field are the
-  // ones that have shadows and are shaded by the materials. When the patch is refused (a FAF update changed the shader)
-  // this stays false and the screen-space lights work as their own option says.
+  // mesh or terrain effect in use carries the light pass (CD3DEffect::InitEffectFromFile tells through.
   bool Enabled();
 
   // The effect `baseName` ("mesh", "terrain", "water2") was (re)built with (patched) or without the light pass. Not for
@@ -55,11 +51,7 @@ namespace moho::lights
   bool OnWarmupThread();
 
   // Called once at the start of a rendered frame, before anything is drawn. When the lights were switched on (Options
-  // or ren_DynLights) after the effects were built without the light pass, the effects that carry it (mesh, terrain,
-  // water2) are rebuilt once with it: the game stands still for the compile, and the lights are on afterwards without a
-  // restart. Returns true when it rebuilt them: whatever was set once on those effects (the water and terrain variables
-  // the terrain renderer sets when it is created) is lost with the old effects, so the caller makes the terrain
-  // renderers again.
+  // or ren_DynLights) after the effects were built without the light pass.
   bool ApplyLiveLevel();
 
   // Applies the console variable to the pool (a lower level drops the lights it no longer admits).

@@ -5,7 +5,7 @@
 #include <cstring>
 #include <utility>
 
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/streams/Stream.h"
 #include "legacy/containers/AutoPtr.h"
 #include "lua/LuaObject.h"
 #include "moho/misc/CDecoder.h"
@@ -57,7 +57,7 @@ namespace scfa::server
     }
 
     std::unique_ptr<LuaPlus::LuaState> lua; // the decoder's own, apart from the sim's
-    fa::auto_ptr<gpg::Stream> noRecording;
+    fa::auto_ptr<scfa::Stream> noRecording;
     remote::client::CRemoteClientManager capture;
     std::unique_ptr<moho::CMarshaller> marshaller;
     remote::CViewIdMap noMap{-1};

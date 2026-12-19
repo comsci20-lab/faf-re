@@ -13,7 +13,8 @@
 #include <string>
 #include <vector>
 
-// Engine addition, dedicated server (plan WP3.6, WP3.7): a player's commands on their way into the sim.
+// Added in our engine implementation, dedicated server (plan WP3.6, WP3.7): a player's commands on their
+// way into the sim.
 //
 // A player names things by their view's ids (remote/ViewIdMap.h), and the bytes are theirs, so a command
 // doesn't reach its seat as sent: it's decoded, its ids go back to the sim's (remote/InboundIds.h), and

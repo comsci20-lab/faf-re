@@ -3,8 +3,9 @@
 #pragma once
 
 /**
- * Engine addition (issue #561, the launcher's Discord status): a byte stream to another program on the same computer,
- * one interface with one implementation per platform. Discord's desktop app takes its local commands this way.
+ * Added in our engine implementation (issue #561, the launcher's Discord status): a byte stream to another program on
+ * the same computer, one interface with one implementation per platform. Discord's desktop app takes its local
+ * commands this way.
  *
  * - Windows (src/platform/windows/LocalSocketWindows.cpp): a named pipe, `address` being its full name
  *   (`\\?\pipe\discord-ipc-0`).

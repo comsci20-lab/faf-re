@@ -9,7 +9,7 @@
 #include "legacy/containers/String.h"
 #include "moho/entity/REntityBlueprint.h"
 #include "moho/resource/blueprints/RProjectileBlueprint.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -34,72 +34,54 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0051C260 (FUN_0051C260, Moho::RProjectileBlueprintTypeInfo::RProjectileBlueprintTypeInfo)
-   */
   RProjectileBlueprintTypeInfo::RProjectileBlueprintTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RProjectileBlueprint), this);
+    scfa::PreRegisterRType(typeid(RProjectileBlueprint), this);
   }
 
-  /**
-   * Address: 0x00BF2EF0 (FUN_00BF2EF0, scalar deleting destructor thunk)
-   */
   RProjectileBlueprintTypeInfo::~RProjectileBlueprintTypeInfo() = default;
 
-  /**
-   * Address: 0x0051C2F0 (FUN_0051C2F0)
-   */
   const char* RProjectileBlueprintTypeInfo::GetName() const
   {
     return "RProjectileBlueprint";
   }
 
   /**
-   * Address: 0x0051CD60 (FUN_0051CD60)
-   *
-   * What it does:
    * Adds `REntityBlueprint` as the reflected base class lane.
    */
   void RProjectileBlueprintTypeInfo::AddBaseREntityBlueprint(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::REntityBlueprint>(typeInfo);
+    scfa::AddReflectedBase<moho::REntityBlueprint>(typeInfo);
   }
 
   /**
-   * Address: 0x0051C3A0 (FUN_0051C3A0)
-   *
-   * What it does:
    * Registers projectile-blueprint field descriptors and descriptions.
    */
   void RProjectileBlueprintTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->AddField<fa::string>("DevStatus", offsetof(RProjectileBlueprint, DevStatus), 3, "Development Status");
-    gpg::RField* const displayField =
+    scfa::RField* const displayField =
       typeInfo->AddField<moho::RProjectileBlueprintDisplay>("Display", offsetof(RProjectileBlueprint, Display));
     displayField->mFlags = 3;
     displayField->mDesc = "Display information for the Projectile";
 
-    gpg::RField* const economyField =
+    scfa::RField* const economyField =
       typeInfo->AddField<moho::RProjectileBlueprintEconomy>("Economy", offsetof(RProjectileBlueprint, Economy));
     economyField->mFlags = 3;
     economyField->mDesc = "Economy information for the unit";
 
-    gpg::RField* const physicsField =
+    scfa::RField* const physicsField =
       typeInfo->AddField<moho::RProjectileBlueprintPhysics>("Physics", offsetof(RProjectileBlueprint, Physics));
     physicsField->mFlags = 3;
     physicsField->mDesc = "Physics information for the Projectile";
   }
 
   /**
-   * Address: 0x0051C2C0 (FUN_0051C2C0)
-   *
-   * What it does:
    * Sets `RProjectileBlueprint` size, registers `REntityBlueprint` base
    * metadata, and publishes projectile-blueprint fields.
    */
@@ -107,14 +89,11 @@ namespace moho
   {
     size_ = sizeof(RProjectileBlueprint);
     AddBaseREntityBlueprint(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00BC86B0 (FUN_00BC86B0, register_RProjectileBlueprintTypeInfo)
-   */
   void register_RProjectileBlueprintTypeInfo()
   {
     (void)AcquireRProjectileBlueprintTypeInfo();
@@ -122,8 +101,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_RProjectileBlueprintTypeInfo_ed1a04,
   moho::register_RProjectileBlueprintTypeInfo
 )

@@ -35,7 +35,7 @@ namespace
   {
     moho::MeshInstance* owner = nullptr;
     std::uint32_t mask = 0;
-    Wm3::AxisAlignedBox3f box{};
+    moho::math::AxisAlignedBox3f box{};
     bool live = true;
   };
 
@@ -59,10 +59,9 @@ namespace
     return kEntity;
   }
 
-  /** Wild Magic's AxisAlignedBox3::TestIntersection: inclusive on every axis. */
   bool Touch(
-    const Wm3::AxisAlignedBox3f& a,
-    const Wm3::AxisAlignedBox3f& b
+    const moho::math::AxisAlignedBox3f& a,
+    const moho::math::AxisAlignedBox3f& b
   )
   {
     return !(
@@ -72,7 +71,7 @@ namespace
   }
 
   std::multiset<moho::MeshInstance*> Owners(
-    const gpg::fastvector<moho::MeshInstance*>& found
+    const scfa::fastvector<moho::MeshInstance*>& found
   )
   {
     std::multiset<moho::MeshInstance*> owners;
@@ -101,7 +100,7 @@ namespace
       return reinterpret_cast<moho::MeshInstance*>(&mStorage[index]);
     }
 
-    Wm3::AxisAlignedBox3f RandomBox(
+    moho::math::AxisAlignedBox3f RandomBox(
       std::mt19937& rng,
       const float low,
       const float high
@@ -109,8 +108,8 @@ namespace
     {
       std::uniform_real_distribution<float> position(low, high);
       std::uniform_real_distribution<float> size(0.5f, 30.0f);
-      const Wm3::Vector3f min{position(rng), position(rng) * 0.05f, position(rng)};
-      return Wm3::AxisAlignedBox3f(min, {min.x + size(rng), min.y + size(rng), min.z + size(rng)});
+      const moho::math::Vector3f min{position(rng), position(rng) * 0.05f, position(rng)};
+      return moho::math::AxisAlignedBox3f(min, {min.x + size(rng), min.y + size(rng), min.z + size(rng)});
     }
 
     void RegisterAll(
@@ -144,7 +143,7 @@ namespace
     }
 
     std::multiset<moho::MeshInstance*> ExpectedUnitsIn(
-      const Wm3::AxisAlignedBox3f& box
+      const moho::math::AxisAlignedBox3f& box
     ) const
     {
       std::multiset<moho::MeshInstance*> owners;
@@ -160,17 +159,17 @@ namespace
       const std::uint32_t type
     )
     {
-      gpg::fastvector<moho::MeshInstance*> found;
+      scfa::fastvector<moho::MeshInstance*> found;
       const std::int32_t count = mDb.Collect(found, static_cast<moho::EEntityType>(type));
       EXPECT_EQ(count, static_cast<std::int32_t>(found.size()));
       return Owners(found);
     }
 
     std::multiset<moho::MeshInstance*> CollectInBox(
-      const Wm3::AxisAlignedBox3f& box
+      const moho::math::AxisAlignedBox3f& box
     )
     {
-      gpg::fastvector<moho::MeshInstance*> found;
+      scfa::fastvector<moho::MeshInstance*> found;
       const std::int32_t count = mDb.CollectInBox(found, box);
       EXPECT_EQ(count, static_cast<std::int32_t>(found.size()));
       return Owners(found);
@@ -183,8 +182,9 @@ namespace
   };
 } // namespace
 
-// Each entry is kept in one map, by the first of unit, projectile, prop its mask has (0x00502200), and a typed
-// collect returns the entries of the maps whose bits it asks for.
+// Each entry is kept in one map, by the first of unit, projectile, prop its
+// mask has, and a typed collect returns the entries of the maps whose bits it
+// asks for.
 TEST_F(
   SpatialDbFixture,
   TypedCollectFindsEachEntryInItsOneMap
@@ -206,7 +206,7 @@ TEST_F(
 }
 
 // A box collect returns the units whose box touches the query box, edges included, inside the map grid and in
-// the overflow lane (0x00504040 collects units only).
+// the overflow lane.
 TEST_F(
   SpatialDbFixture,
   BoxCollectFindsTheTouchingUnits
@@ -215,12 +215,12 @@ TEST_F(
   std::mt19937 rng(23);
   RegisterAll(rng);
   for (int query = 0; query < 60; ++query) {
-    const Wm3::AxisAlignedBox3f box = RandomBox(rng, -100.0f, 2100.0f);
-    const Wm3::AxisAlignedBox3f grown(box.Min, {box.Max.x + 150.0f, box.Max.y + 150.0f, box.Max.z + 150.0f});
+    const moho::math::AxisAlignedBox3f box = RandomBox(rng, -100.0f, 2100.0f);
+    const moho::math::AxisAlignedBox3f grown(box.Min, {box.Max.x + 150.0f, box.Max.y + 150.0f, box.Max.z + 150.0f});
     SCOPED_TRACE(testing::Message() << "query " << query);
     EXPECT_EQ(CollectInBox(grown), ExpectedUnitsIn(grown));
   }
-  const Wm3::AxisAlignedBox3f everything({-10000.0f, -10000.0f, -10000.0f}, {10000.0f, 10000.0f, 10000.0f});
+  const moho::math::AxisAlignedBox3f everything({-10000.0f, -10000.0f, -10000.0f}, {10000.0f, 10000.0f, 10000.0f});
   EXPECT_EQ(CollectInBox(everything), ExpectedOfType(kUnit));
 }
 
@@ -242,32 +242,33 @@ TEST_F(
   }
   EXPECT_EQ(Collect(kUnit | kProp | kProjectile | kEntity), ExpectedOfType(kUnit | kProp | kProjectile | kEntity));
   for (int query = 0; query < 30; ++query) {
-    const Wm3::AxisAlignedBox3f box = RandomBox(rng, -100.0f, 2100.0f);
-    const Wm3::AxisAlignedBox3f grown(box.Min, {box.Max.x + 200.0f, box.Max.y + 200.0f, box.Max.z + 200.0f});
+    const moho::math::AxisAlignedBox3f box = RandomBox(rng, -100.0f, 2100.0f);
+    const moho::math::AxisAlignedBox3f grown(box.Min, {box.Max.x + 200.0f, box.Max.y + 200.0f, box.Max.z + 200.0f});
     SCOPED_TRACE(testing::Message() << "query " << query);
     EXPECT_EQ(CollectInBox(grown), ExpectedUnitsIn(grown));
   }
 }
 
-// A small move inside one cell only grows the cell's bounds (UpdateBounds, 0x00501C10): the entry stays found
-// at its new place, and at the old one only where the old box still touches the query.
+// A small move inside one cell only grows the cell's bounds (UpdateBounds): the entry
+// stays found at its new place, and at the old one only where the old box still
+// touches the query.
 TEST_F(
   SpatialDbFixture,
   SmallMoveStaysFoundAtItsNewPlace
 )
 {
-  const Wm3::AxisAlignedBox3f start({100.0f, 0.0f, 100.0f}, {104.0f, 4.0f, 104.0f});
-  const Wm3::AxisAlignedBox3f moved({102.0f, 0.0f, 101.0f}, {106.0f, 4.0f, 105.0f});
+  const moho::math::AxisAlignedBox3f start({100.0f, 0.0f, 100.0f}, {104.0f, 4.0f, 104.0f});
+  const moho::math::AxisAlignedBox3f moved({102.0f, 0.0f, 101.0f}, {106.0f, 4.0f, 105.0f});
   mEntries[0].Register(&mDb, OwnerOf(0), static_cast<std::int32_t>(kUnit));
   mEntries[0].UpdateBounds(start);
   mEntries[0].UpdateBounds(moved);
   const std::multiset<moho::MeshInstance*> one{OwnerOf(0)};
-  EXPECT_EQ(CollectInBox(Wm3::AxisAlignedBox3f({105.5f, 1.0f, 104.5f}, {107.0f, 2.0f, 106.0f})), one);
-  EXPECT_TRUE(CollectInBox(Wm3::AxisAlignedBox3f({99.0f, 1.0f, 99.0f}, {101.5f, 2.0f, 100.5f})).empty());
+  EXPECT_EQ(CollectInBox(moho::math::AxisAlignedBox3f({105.5f, 1.0f, 104.5f}, {107.0f, 2.0f, 106.0f})), one);
+  EXPECT_TRUE(CollectInBox(moho::math::AxisAlignedBox3f({99.0f, 1.0f, 99.0f}, {101.5f, 2.0f, 100.5f})).empty());
 }
 
 // Entries registered without bounds wait in the database's own map; a collect hands them back whatever type it
-// asks for (0x00503F80 walks that map without a type test).
+// asks for.
 TEST_F(
   SpatialDbFixture,
   EntriesWithoutBoundsAreCollectedForAnyType
@@ -277,14 +278,15 @@ TEST_F(
   mEntries[1].Register(&mDb, OwnerOf(1), static_cast<std::int32_t>(kUnit));
   const std::multiset<moho::MeshInstance*> both{OwnerOf(0), OwnerOf(1)};
   EXPECT_EQ(Collect(kEntity), both);
-  mEntries[0].UpdateBounds(Wm3::AxisAlignedBox3f({10.0f, 0.0f, 10.0f}, {12.0f, 2.0f, 12.0f}));
+  mEntries[0].UpdateBounds(moho::math::AxisAlignedBox3f({10.0f, 0.0f, 10.0f}, {12.0f, 2.0f, 12.0f}));
   const std::multiset<moho::MeshInstance*> unboundUnit{OwnerOf(1)};
   EXPECT_EQ(Collect(kEntity), unboundUnit);
   const std::multiset<moho::MeshInstance*> prop{OwnerOf(0), OwnerOf(1)};
   EXPECT_EQ(Collect(kProp), prop);
 }
 
-// The map's order (0x00504990): entries that never fade first, ascending, then fading ones by descending cutoff.
+// The map's order: entries that never fade first, ascending, then fading ones
+// by descending cutoff.
 TEST(
   SpatialEntryOrder,
   NeverFadingFirstThenLongestFadeFirst

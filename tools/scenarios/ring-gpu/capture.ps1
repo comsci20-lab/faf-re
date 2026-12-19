@@ -11,13 +11,17 @@
   .\bin\mpemu.exe run scenarios\1p-ringgpu-d3d12.yaml
 #>
 param(
-  [string]$RunsDir = (Join-Path $PSScriptRoot '..\..\runs'),
+  # Default: tools\runs.
+  [string]$RunsDir,
   [Parameter(Mandatory)] [string]$ScenarioName,
   [Parameter(Mandatory)] [string]$ProcessName,
   [int]$TimeoutSeconds = 600
 )
 
 $ErrorActionPreference = 'Stop'
+# -RunsDir's default is set here and not in param(): Windows PowerShell 5.1 leaves $PSScriptRoot empty in the
+# parameter defaults of a script whose parameters carry attributes ([Parameter(Mandatory)]).
+if (-not $RunsDir) { $RunsDir = Join-Path $PSScriptRoot '..\..\runs' }
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
 using System;

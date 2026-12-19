@@ -4,7 +4,7 @@
 
 #include <cstring>
 
-// Engine addition, server mode: see DecalSoundLanes.h.
+// Added in our engine implementation, server mode: see DecalSoundLanes.h.
 
 namespace scfa::remote::wire
 {

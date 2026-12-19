@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #389): the POSIX SHGetFolderPathW answers the folders Windows would, and
-// they exist when the engine writes below them. Windows' known folders always exist, and the engine
-// creates only its own subfolders, one level at a time (USER_EnsureDocumentDirectories,
-// VCR_CreateReplay); a desktop in another language names its documents folder in user-dirs.dirs.
+// Added in our engine implementation (issue #389): the POSIX SHGetFolderPathW answers the folders
+// Windows would, and they exist when the engine writes below them. Windows' known folders always
+// exist, and the engine creates only its own subfolders, one level at a time
+// (USER_EnsureDocumentDirectories, VCR_CreateReplay); a desktop in another language names its
+// documents folder in user-dirs.dirs.
 
 #include <gtest/gtest.h>
 

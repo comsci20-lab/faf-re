@@ -3,9 +3,6 @@
 // Part of LuaObject.cpp, included there: the base library and coroutines (lbaselib).
 
 /**
- * Address: 0x0090F240 (FUN_0090F240, luaB_collectgarbage)
- *
- * What it does:
  * Optionally sets GC threshold from arg-1 and returns no values.
  */
 int luaB_collectgarbage(
@@ -14,9 +11,9 @@ int luaB_collectgarbage(
 {
   const lua_Number threshold = luaL_optnumber(state, 1, 0.0f);
   lua_setgcthreshold(state, static_cast<int>(threshold));
-  // Engine addition (lua_IncrementalGC, #278): a frame-driven UI state skips the collection
-  // lua_setgcthreshold asks for, so a script's own request runs the incremental collector's full
-  // cycle, as the binary's collection does when the heap has reached the threshold.
+  // Added in our engine implementation (lua_IncrementalGC, #278): a frame-driven UI state skips
+  // the collection lua_setgcthreshold asks for, so a script's own request runs the incremental
+  // collector's full cycle.
   global_State* const globalState = state->l_G;
   if (
     moho::lua_IncrementalGC && moho::lua_incremental::IsUiState(globalState) &&
@@ -28,9 +25,6 @@ int luaB_collectgarbage(
 }
 
 /**
- * Address: 0x0090F270 (FUN_0090F270, luaB_type)
- *
- * What it does:
  * Replaces arg-1 with the interned type-name string lane from
  * `global_State::typenames` and returns it.
  */
@@ -49,9 +43,6 @@ int luaB_type(
 }
 
 /**
- * Address: 0x0090F2B0 (FUN_0090F2B0, luaB_next)
- *
- * What it does:
  * Iterates one table lane with `lua_next`; returns key/value pair when
  * available, otherwise pushes nil and returns one value.
  */
@@ -70,9 +61,6 @@ int luaB_next(
 }
 
 /**
- * Address: 0x0090F2F0 (FUN_0090F2F0, luaB_pairs)
- *
- * What it does:
  * Returns the canonical Lua `pairs` iterator triple:
  * (`next`, table, nil).
  */
@@ -89,12 +77,8 @@ int luaB_pairs(
 }
 
 /**
- * Address: 0x0090F330 (FUN_0090F330, luaB_ipairs)
- *
- * What it does:
- * Implements the legacy Lua `ipairs` iterator lane: bootstrap call returns
- * (`ipairs`, table, 0), subsequent calls increment numeric index and fetch
- * array slot with `lua_rawgeti`.
+ * Implements the legacy Lua `ipairs` iterator lane: bootstrap call returns (`ipairs`, table, 0), subsequent calls
+ * increment numeric index and fetch array slot with `lua_rawgeti`.
  */
 int luaB_ipairs(
   lua_State* const state
@@ -118,9 +102,6 @@ int luaB_ipairs(
 }
 
 /**
- * Address: 0x0090F420 (FUN_0090F420, luaB_loadstring)
- *
- * What it does:
  * Loads one Lua chunk from string input and returns either compiled
  * function (success) or `(nil, error)` on failure.
  */
@@ -141,9 +122,6 @@ int luaB_loadstring(
 }
 
 /**
- * Address: 0x0090F480 (FUN_0090F480, luaB_loadfile)
- *
- * What it does:
  * Loads one Lua chunk from optional file path and returns either compiled
  * function (success) or `(nil, error)` on failure.
  */
@@ -162,9 +140,6 @@ int luaB_loadfile(
 }
 
 /**
- * Address: 0x0090F4C0 (FUN_0090F4C0, luaB_dofile)
- *
- * What it does:
  * Loads an optional file path, executes the chunk, and returns all chunk
  * results currently on stack.
  */
@@ -183,9 +158,8 @@ int luaB_dofile(
 }
 
 /**
- * Engine addition: loads `path` from the mounted file system, as `doscript`
- * and `import` find scripts, and pushes the chunk or the error message.
- * Returns `lua_load`'s status.
+ * Added in our engine implementation: loads `path` from the mounted file system, as `doscript` and `import` find
+ * scripts, and pushes the chunk or the error message. Returns `lua_load`'s status.
  */
 int LoadMountedFile(
   lua_State* const state,
@@ -203,22 +177,20 @@ int LoadMountedFile(
     return LUA_ERRFILE;
   }
 
-  const gpg::MemBuffer<const char> contents = moho::DISK_MemoryMapFile(diskPath.c_str());
+  const scfa::MemBuffer<const char> contents = moho::DISK_MemoryMapFile(diskPath.c_str());
   if (contents.mBegin == nullptr) {
     lua_pushfstring(state, "cannot read %s", path);
     return LUA_ERRFILE;
   }
-  const fa::string chunkName = gpg::STR_Printf("@%s", path);
+  const fa::string chunkName = scfa::STR_Printf("@%s", path);
   return ::luaL_loadbuffer(
     state, contents.mBegin, static_cast<size_t>(contents.mEnd - contents.mBegin), chunkName.c_str()
   );
 }
 
 /**
- * Engine addition: `loadfile` in states opened without `io` - every game
- * state (sim, user interface, blueprints, session). Stock `loadfile` hands
- * the path to fopen, so a lobby's map or mod could read any file on a
- * joiner's disk; this one looks only in the game's mounted files.
+ * Added in our engine implementation: `loadfile` in states opened without `io` - every game state (sim, user interface,
+ * blueprints, session).
  */
 int luaB_loadfile_mounted(
   lua_State* const state
@@ -234,7 +206,7 @@ int luaB_loadfile_mounted(
   return 2;
 }
 
-/** Engine addition: `dofile` beside `luaB_loadfile_mounted`. */
+/** Added in our engine implementation: `dofile` beside `luaB_loadfile_mounted`. */
 int luaB_dofile_mounted(
   lua_State* const state
 )
@@ -250,9 +222,6 @@ int luaB_dofile_mounted(
 }
 
 /**
- * Address: 0x0090F560 (FUN_0090F560, luaB_unpack)
- *
- * What it does:
  * Expands table arg-1 array part into multiple return values.
  */
 int luaB_unpack(
@@ -269,9 +238,6 @@ int luaB_unpack(
 }
 
 /**
- * Address: 0x0090F5B0 (FUN_0090F5B0, luaB_pcall)
- *
- * What it does:
  * Executes protected call on arg-1 function using remaining stack args, then
  * prepends boolean success flag to returned value lanes.
  */
@@ -287,9 +253,6 @@ int luaB_pcall(
 }
 
 /**
- * Address: 0x0090F780 (FUN_0090F780, pushcomposename)
- *
- * What it does:
  * Expands each '?' placeholder in the module path component using arg-1,
  * then concatenates all generated fragments into one composed name.
  */
@@ -314,9 +277,6 @@ void pushcomposename(
 }
 
 /**
- * Address: 0x0090FB60 (FUN_0090FB60, luaB_cocreate)
- *
- * What it does:
  * Creates one new coroutine thread and moves arg-1 Lua function onto the
  * new thread stack as its entry lane.
  */
@@ -335,9 +295,6 @@ int luaB_cocreate(
 }
 
 /**
- * Address: 0x0090FC10 (FUN_0090FC10, luaB_yield)
- *
- * What it does:
  * Yields current coroutine with all values currently present on stack.
  */
 int luaB_yield(
@@ -348,9 +305,6 @@ int luaB_yield(
 }
 
 /**
- * Address: 0x00913CF0 (FUN_00913CF0, callrethooks)
- *
- * What it does:
  * Emits return and tail-return debug hook events for one completed frame and
  * remaps `firstResult` to the current stack base after hook side effects.
  */
@@ -379,9 +333,6 @@ StkId callrethooks(
 }
 
 /**
- * Address: 0x00913DC0 (FUN_00913DC0, resume_error)
- *
- * What it does:
  * Pushes one interned error string into the coroutine base slot, grows the
  * stack when needed, and returns a single Lua result lane.
  */
@@ -428,16 +379,8 @@ constexpr int kCallInfoStateRunningLuaFrame = 3;
 }
 
 /**
- * Address: 0x00914580 (FUN_00914580, resume)
- *
- * IDA signature:
- * void __usercall resume(int *ud@<eax>, lua_State *L@<edi>);
- *
- * What it does:
- * The body `lua_resume` runs inside its protected region. Either starts the
- * coroutine's function, or picks the suspended frame back up - a frame that
- * yielded finishes the call that yielded first, using the result count of
- * the instruction that issued it - and then runs the interpreter.
+ * The body `lua_resume` runs inside its protected region. Either starts the coroutine's function, or picks the
+ * suspended frame back up - a frame that yielded finishes the call that yielded first.
  */
 void resume(
   lua_State* const state,
@@ -498,31 +441,8 @@ void RestoreCoroutineAfterError(
 }
 
 /**
- * Address: 0x00913E40 (FUN_00913E40, lua_yield)
- *
- * IDA signature:
- * int __cdecl lua_yield(lua_State *L, int nresults);
- *
- * What it does:
- * Suspends the running coroutine. A frame that has not started executing Lua
- * yet (`state < 3`) is only marked as sitting in C; a live Lua frame first
- * refuses to yield across a C function, then slides its `nresults` return
- * values down to the frame base, trims the stack to them, and marks itself
- * yielded. Always returns -1, which `luaD_precall` reads as "this frame did
- * not produce results here".
- *
- * The two state values are the whole point, and the binary spells them out:
- *
- *   0x00913EF0: mov dword ptr [edi+8], 2   ; state < 3  -> in-C
- *   0x00913EE2: mov dword ptr [edi+8], 4   ; otherwise  -> yielded
- *
- * which are exactly the two values `lua_resume` accepts. Until this was
- * recovered the call resolved to the prebuilt LuaPlus library instead, and
- * that build writes stock Lua 5.0 `CI_*` bitmask flags into the same field.
- * Our `lua_resume` then compared them against this fork's enum, found
- * neither 4 nor 2, and rejected every resume with "cannot resume
- * non-suspended coroutine" - which killed the script driving the intro
- * movies.
+ * Suspends the running coroutine. A frame that has not started executing Lua yet (`state < 3`) is only marked as
+ * sitting in C; a live Lua frame first refuses to yield across a C function.
  */
 extern "C" int lua_yield(
   lua_State* const state,
@@ -544,8 +464,8 @@ extern "C" int lua_yield(
     luaG_runerror(state, "cannot yield a C function");
   }
 
-  // Only move anything when the results are not already sitting at the
-  // frame base; the binary guards the whole block on this comparison.
+  // Only move anything when the results are not already sitting at the frame
+  // base.
   if (&state->top[-nresults] > state->base) {
     for (int i = 0; i < nresults; ++i) {
       state->base[i] = state->top[i - nresults];
@@ -558,26 +478,8 @@ extern "C" int lua_yield(
 }
 
 /**
- * Address: 0x00914610 (FUN_00914610, lua_resume)
- *
- * IDA signature:
- * int __cdecl lua_resume(lua_State *L, int nargs);
- *
- * What it does:
- * Resumes a coroutine: rejects one that is dead or not suspended, then runs
- * `resume` protected. On the way out of an error it rewinds to the base
- * frame, closes pending upvalues, replaces the stack with the error text
- * and restores the hook flag, returning the raised lua::lua_Error's own
- * code (or LUA_ERRRUN for anything else that escapes).
- *
- * Like lua_call this fork protects with a C++ try rather than a setjmp, so
- * the two handlers at 0x009146BF and 0x00914728 are the EH funclets the
- * decompiler elides - `luaD_rawrunprotected` does not exist here.
- *
- * Recovering this matters beyond fidelity: while it resolved to the
- * prebuilt LuaPlus library, resume walked our coroutine at stock Lua
- * offsets and wrote 12-byte TObjects onto an 8-byte stack, so every script
- * error came back as a garbage value - "<non-string lua error>".
+ * Resumes a coroutine: rejects one that is dead or not suspended, then runs `resume` protected. On the way out of an
+ * error it rewinds to the base frame, closes pending upvalues.
  */
 extern "C" int lua_resume(
   lua_State* const state,
@@ -613,12 +515,8 @@ extern "C" int lua_resume(
 }
 
 /**
- * Engine addition, not in the binary: a coroutine gets its LuaState wrapper on its first
- * resume. The binary leaves `stateUserData` null on a coroutine, so an engine function
- * called inside one crashes on that null. A coroutine loaded from a save has no wrapper
- * either and gets it here too. The thread object is reset at once because LuaPlus treats
- * every bound LuaObject as a GC root, and `luaE_freethread` deletes the wrapper. Nothing here
- * allocates from Lua, so the collector runs when it does in retail.
+ * Added in our engine implementation: a coroutine gets its LuaState wrapper on its first resume. A coroutine loaded
+ * from a save has no wrapper either and gets it here too.
  */
 void BindCoroutineState(
   lua_State* const coroutineState
@@ -634,9 +532,6 @@ void BindCoroutineState(
 }
 
 /**
- * Address: 0x0090FA00 (FUN_0090FA00, auxresume)
- *
- * What it does:
  * Moves resume arguments into target coroutine, executes one resume, then
  * moves either one error object or all yielded/returned values back.
  */
@@ -646,7 +541,7 @@ int auxresume(
   lua_State* const coroutineState
 )
 {
-  BindCoroutineState(coroutineState); // engine addition
+  BindCoroutineState(coroutineState); // Added in our engine implementation
   if (lua_checkstack(coroutineState, argumentCount) == 0) {
     luaL_error(callerState, "too many arguments to resume");
   }
@@ -667,9 +562,6 @@ int auxresume(
 }
 
 /**
- * Address: 0x0090FA80 (FUN_0090FA80, luaB_coresume)
- *
- * What it does:
  * Resumes coroutine from arg-1 using remaining args, returning status boolean
  * plus coroutine results (or status false + error object).
  */
@@ -695,9 +587,6 @@ int luaB_coresume(
 }
 
 /**
- * Address: 0x0090FB00 (FUN_0090FB00, luaB_auxwrap)
- *
- * What it does:
  * Upvalue-bound coroutine wrapper: resumes coroutine with call args and
  * propagates errors with traceback context.
  */
@@ -719,9 +608,6 @@ int luaB_auxwrap(
 }
 
 /**
- * Address: 0x0090FBB0 (FUN_0090FBB0, luaB_cowrap)
- *
- * What it does:
  * Creates one coroutine from arg-1 Lua function and returns one closure that
  * resumes it through `luaB_auxwrap`.
  */
@@ -741,9 +627,6 @@ int luaB_cowrap(
 }
 
 /**
- * Address: 0x0090F510 (FUN_0090F510, luaB_assert)
- *
- * What it does:
  * Validates arg-1 presence/truthiness, raises Lua assertion error with
  * optional arg-2 message, and returns arg-1 as the only result on success.
  */
@@ -762,9 +645,6 @@ int luaB_assert(
 }
 
 /**
- * Address: 0x0090EEF0 (FUN_0090EEF0, luaB_setmetatable)
- *
- * What it does:
  * Sets one table metatable after validating arg-2 type (`nil|table`) and
  * rejecting protected `__metatable` lanes.
  */
@@ -789,9 +669,6 @@ int luaB_setmetatable(
 }
 
 /**
- * Address: 0x0090F600 (FUN_0090F600, luaB_newproxy)
- *
- * What it does:
  * Creates one proxy userdata lane and optionally binds/validates its
  * metatable against the base-lib proxy registry upvalue.
  */
@@ -801,7 +678,7 @@ int luaB_newproxy(
 {
   lua_settop(state, 1);
 
-  gpg::RRef proxyRef{};
+  scfa::RRef proxyRef{};
   (void)lua_newuserdata_ref(&proxyRef, state, nullptr);
 
   if (lua_toboolean(state, 1) == 0) {
@@ -834,11 +711,8 @@ int luaB_newproxy(
 }
 
 /**
- * Address: 0x0090A8C0 (FUN_0090A8C0, LS_LOG)
- *
- * What it does:
  * Implements Lua `LOG`/`_ALERT` by applying `tostring` to each argument,
- * joining with tab separators, and forwarding the final text to gpg logging.
+ * joining with tab separators, and forwarding the final text to scfa logging.
  */
 int LS_LOG(
   lua_State* const state
@@ -872,14 +746,11 @@ int LS_LOG(
 
   fa::string message{};
   message.assign_owned(messageBuilder.str());
-  gpg::LogMessage(gpg::LogSeverity::Info, message);
+  scfa::LogMessage(scfa::LogSeverity::Info, message);
   return 0;
 }
 
 /**
- * Address: 0x0090AF80 (FUN_0090AF80, LS_import)
- *
- * What it does:
  * Implements legacy `import` fallback for this runtime lane by returning
  * false on the Lua stack.
  */
@@ -897,18 +768,8 @@ int LS_import(
 }
 
 /**
- * Address: 0x0090B0D0 (FUN_0090B0D0, ScriptFunctionsRegister)
- *
- * What it does:
- * Registers the script-global `import` fallback on the active Lua globals
- * table.
- *
- * The binary also registers `LuaDumpBinary` here (`LS_dump`, 0x0090AFB0):
- * compile any file on disk and write the chunk to any path, with raw
- * fopen. Every state got it, including the blueprint state that runs
- * host-chosen mods' .bp files before FAF's globalInit.lua (which sets it to
- * nil) could, so a lobby's mod could write files anywhere on every
- * joiner's disk. The engine leaves it out; nothing in FAF calls it.
+ * Registers the script-global `import` fallback on the active Lua globals table. Every state got it, including the
+ * blueprint state that runs host-chosen mods' .bp files before FAF's globalInit.lua (which sets it to nil) could.
  */
 void ScriptFunctionsRegister(
   LuaState* const state
@@ -986,51 +847,22 @@ TObject CaptureStackValue(
  * copy the callable, zero the argument count, resolve the state from the
  * object, check it really is a function, record GetTop() + 1, push it.
  *
- * This fork's version is the stock one minus the _ALERT handler: LuaPlus
- * pushes _ALERT in the constructor and calls through PCall with it as the
- * error handler, where 0x00909A00 pushes nothing extra and 0x00907270
- * calls plain lua_call. Nothing here should be back-filled from the
- * vendored .inl on the strength of the layout matching.
+ * This fork's version is the stock one minus the _ALERT handler: LuaPlus pushes
+ * _ALERT in the constructor and calls through PCall with it as the error
+ * handler. Nothing here should be back-filled from the vendored .inl on the
+ * strength of the layout matching.
  */
 struct LuaCall
 {
-  LuaState* m_state = nullptr; // +0x00 thread the call is staged on
-  LuaObject m_functionObj{};   // +0x04 the callable, tracked on the live list
-  int m_numArgs = 0;           // +0x18 arguments pushed so far
-  int m_startResults = 0;      // +0x1C stack index the first result lands at
+  LuaState* m_state = nullptr; // thread the call is staged on
+  LuaObject m_functionObj{};   // the callable, tracked on the live list
+  int m_numArgs = 0;           // arguments pushed so far
+  int m_startResults = 0;      // stack index the first result lands at
 };
-SCFA_LAYOUT_ASSERT(offsetof(LuaCall, m_state) == 0x00, "LuaCall::m_state offset must be 0x00");
-SCFA_LAYOUT_ASSERT(offsetof(LuaCall, m_functionObj) == 0x04, "LuaCall::m_functionObj offset must be 0x04");
-SCFA_LAYOUT_ASSERT(offsetof(LuaCall, m_numArgs) == 0x18, "LuaCall::m_numArgs offset must be 0x18");
-SCFA_LAYOUT_ASSERT(offsetof(LuaCall, m_startResults) == 0x1C, "LuaCall::m_startResults offset must be 0x1C");
-SCFA_LAYOUT_ASSERT(sizeof(LuaCall) == 0x20, "LuaCall size must be 0x20");
 
 /**
- * Address: 0x00909A00 (FUN_00909A00)
- *
- * IDA signature:
- * int __thiscall sub_909A00(LuaCall *this@<ecx>, const LuaObject *functionObject);
- *
- * What it does:
- * Constructs one Lua call-frame view from a caller-supplied function
- * `LuaObject`: default-initializes the embedded function lane, links it
- * onto the source object's root-state live-object intrusive list with the
- * same tagged value via `AddToUsedObjectList`, captures the CURRENTLY
- * RUNNING thread's `LuaPlus::LuaState*` wrapper into `state`, asserts the
- * function slot is bound (`m_state` non-null), raises a Lua type error
- * when the payload is not callable (`tt | 1 != 7` ⇒ not `LUA_TFUNCTION`),
- * and records that thread's current stack top `+ 1` as `nextTopIndex`
- * while pushing the function onto that stack as the first call-frame slot.
- *
- * The frame's thread is `l_G->lstate` (+0x44), not `l_G->mainthread`
- * (+0x40): the binary reads `[[[m_state]+0x10]+0x44]+0x44` at both the
- * `state` capture and the `luaG_typeerror` call. The two coincide only
- * while the main thread is the one running. Every UI/sim callback that
- * runs inside a coroutine (`ForkThread`) has `lstate != mainthread`, and
- * building the frame on the main thread there pushes the callable and its
- * arguments onto a stack `lua_call` is not run against, so the call
- * silently does nothing -- which is how `LuaObject::Insert` stopped
- * filling the table `EntityCategoryGetUnitList` returns.
+ * Constructs one Lua call-frame view from a caller-supplied function `LuaObject`: default-initializes the embedded
+ * function lane.
  */
 LuaCall* ConstructLuaCallFrame(
   LuaCall* const frame,
@@ -1070,9 +902,6 @@ LuaCall* ConstructLuaCallFrame(
 }
 
 /**
- * Address: 0x00907270 (FUN_00907270)
- *
- * What it does:
  * Runs one prepared Lua call frame using retained argument-count lanes, then
  * materializes one stack-object view for the top result slot.
  */
@@ -1089,9 +918,6 @@ LuaStackObject* InvokeLuaCallFrame(
 }
 
 /**
- * Address: 0x00907480 (FUN_00907480)
- *
- * What it does:
  * Copies one tagged Lua value to `state->top`, grows stack when needed, and
  * advances top by one slot.
  */
@@ -1111,9 +937,6 @@ StkId PushRawLuaObjectToStack(
 }
 
 /**
- * Address: 0x00908940 (FUN_00908940)
- *
- * What it does:
  * Pushes one LuaObject argument onto a prepared Lua call frame and bumps the
  * retained argument-count lane.
  */
@@ -1150,14 +973,8 @@ void RebindToState(
 }
 
 /**
- * Address: 0x009125E0 (FUN_009125E0, lua_getstack)
- *
- * What it does:
- * Walks `level` frames down from the current one and records which
- * CallInfo that landed on, so `lua_getinfo` can describe it. Tail calls
- * collapsed into a Lua frame each count as a level of their own, which is
- * why a frame's `tailcalls` comes off the counter. Reports failure once the
- * walk reaches the base frame with levels still to go.
+ * Walks `level` frames down from the current one and records which CallInfo that landed on, so `lua_getinfo` can
+ * describe it.
  */
 int lua_getstack(
   lua_State* const state,
@@ -1207,12 +1024,8 @@ int lua_getstack(
 }
 
 /**
- * Address: 0x009132F0 (FUN_009132F0, lua_getinfo)
- *
- * What it does:
- * Describes either the function on top of the stack (`what` starting with
- * '>') or the frame `lua_getstack` recorded. When the option string asks
- * for 'f', the function object auxgetinfo parked at the top is published.
+ * Describes either the function on top of the stack (`what` starting with '>') or the frame `lua_getstack` recorded.
+ * When the option string asks for 'f', the function object auxgetinfo parked at the top is published.
  */
 int lua_getinfo(
   lua_State* const state,
@@ -1224,8 +1037,6 @@ int lua_getinfo(
 
   if (*what == '>') {
     StkId const functionSlot = state->top - 1;
-    // `or eax, 1 / cmp eax, 7` - the two function tags differ only in the
-    // low bit, so this is one test for "callable".
     if ((functionSlot->tt | 1) != LUA_TFUNCTION) {
       luaG_runerror(state, "value for `lua_getinfo' is not a function");
     }
@@ -1252,14 +1063,8 @@ int lua_getinfo(
 namespace LuaPlus
 {
   /**
-   * Address: 0x00928DD0 (FUN_00928DD0, LoadSignature)
-   * IDA signature:
-   * void __usercall LoadSignature(LoadState *S@<esi>);
-   *
-   * What it does:
-   * Reads and validates the `"\x1BLua"` chunk signature byte-by-byte from the
-   * load stream; raises "unexpected end of file" on EOF and "bad signature" on
-   * the first mismatching byte.
+   * Reads and validates the `"\x1BLua"` chunk signature byte-by-byte from the load stream; raises "unexpected end of
+   * file" on EOF and "bad signature" on the first mismatching byte.
    */
   void LuaLoadSignature(
     LoadState* const loadState
@@ -1282,14 +1087,8 @@ namespace LuaPlus
   }
 
   /**
-   * Address: 0x00928E50 (FUN_00928E50, TestSize)
-   * IDA signature:
-   * void __usercall TestSize(int s@<edi>, LoadState *S@<esi>, const char *tname);
-   *
-   * What it does:
-   * Reads one size byte from the load stream and verifies it equals the
-   * expected `sizeof(<tname>)`; raises "virtual machine mismatch" on a size
-   * disagreement (and "unexpected end of file" on EOF).
+   * Reads one size byte from the load stream and verifies it equals the expected `sizeof(<tname>)`; raises "virtual
+   * machine mismatch" on a size disagreement (and "unexpected end of file" on EOF).
    */
   void LuaTestTypeSize(
     const int expectedSize,
@@ -1311,26 +1110,8 @@ namespace LuaPlus
   }
 
   /**
-   * Address: 0x00928EC0 (FUN_00928EC0, luaU_endianness)
-   *
-   * IDA signature:
-   * int __cdecl luaU_endianness(void);
-   *
-   * What it does:
-   * Reports the native byte order for the chunk header - 1 little-endian,
-   * 0 big. Upstream writes `int x = 1; return *(char*)&x;`, which on this
-   * 32-bit x86 target the compiler folds to the two instructions actually
-   * present: `mov eax, 1` / `ret`.
-   *
-   * It sits at 0x00928EC0, directly between `LuaTestTypeSize` (0x00928E50)
-   * and `LuaLoadChunkHeader` (0x00928ED0), which is exactly where
-   * `lundump.c` defines it - and the reason it belongs here rather than in
-   * the import-thunk file a PE-wide byte scan once put it in. Its only caller
-   * is `LuaDumpChunkHeader` in LuaDump.cpp, which calls it at 0x00914D3B.
-   *
-   * Byte-identical bodies live at twelve other addresses in this image.
-   * They are separate functions belonging to separate translation units, not
-   * folded twins of this one; this address is the loader's.
+   * Reports the native byte order for the chunk header - 1 little-endian, 0 big. Upstream writes
+   * `int x = 1; return *(char*)&x;`.
    */
   int luaU_endianness()
   {
@@ -1338,15 +1119,8 @@ namespace LuaPlus
   }
 
   /**
-   * Address: 0x00928ED0 (FUN_00928ED0, LoadChunk)
-   * IDA signature:
-   * void __usercall LoadChunk(LoadState *S@<eax>);
-   *
-   * What it does:
-   * Validates the full binary chunk header: signature, combined
-   * version/format word (must equal 0x0501), endianness/byte-swap flag, the
-   * eight type-size bytes (int/size_t/Instruction/OP/A/B/C/number), and the
-   * `lua_Number` self-test value (must truncate to 31415926).
+   * Validates the full binary chunk header: signature, combined version/format word (must equal 0x0501),
+   * endianness/byte-swap flag, the eight type-size bytes (int/size_t/Instruction/OP/A/B/C/number).
    */
   void LuaLoadChunkHeader(
     LoadState* const loadState
@@ -1400,16 +1174,8 @@ namespace LuaPlus
   }
 
   /**
-   * Address: 0x00928C10 (FUN_00928C10, LoadFunction)
-   * IDA signature:
-   * Proto *__cdecl LoadFunction(LoadState *S, TString *parentSource);
-   *
-   * What it does:
-   * Recursively reads one `Proto` from the chunk stream: source string (falling
-   * back to the parent chunk name), line-defined, upvalue/param counts,
-   * vararg/stack-size flags, then the line-info, local-variable, upvalue-name,
-   * constant + nested-proto, and bytecode lanes via the sub-loaders. Validates
-   * decoded bytecode with `luaG_checkcode`.
+   * Recursively reads one `Proto` from the chunk stream: source string (falling back to the parent chunk name),
+   * line-defined, upvalue/param counts, vararg/stack-size flags, then the line-info, local-variable, upvalue-name.
    */
   Proto* LuaLoadProtoObject(
     LoadState* const loadState,
@@ -1454,9 +1220,6 @@ namespace LuaPlus
 
 extern "C" {
 /**
- * Address: 0x0090D260 (FUN_0090D260, lua_settable)
- *
- * What it does:
  * Resolves one Lua API table target at `idx`, performs one table write
  * using top-2 key/value stack lanes, then pops those two lanes.
  */
@@ -1479,9 +1242,8 @@ void lua_settable(
 
 namespace
 {
-  // LUA_CFUNCTION (6) and LUA_TFUNCTION (7) are adjacent tags differing only
-  // in the low bit, which is how the binary tests "is this callable" in one
-  // instruction pair: `or eax, 1` / `cmp eax, 7`.
+  // LUA_CFUNCTION (6) and LUA_TFUNCTION (7) are adjacent tags differing only in
+  // the low bit.
   [[nodiscard]] constexpr bool IsCallableTag(
     const int tag
   ) noexcept
@@ -1491,33 +1253,8 @@ namespace
 }
 
 /**
- * Address: 0x00929450 (FUN_00929450, luaV_settable)
- *
- * IDA signature:
- * void __cdecl luaV_settable(lua_State *L, const TObject *t, TObject *key, StkId val);
- *
- * What it does:
- * Performs one `t[key] = val` with full `__newindex` semantics. The raw table
- * store wins in three cases: the slot already holds a non-nil value, the
- * metatable carries the cached "no __newindex here" flag, or the metatable
- * genuinely has no `__newindex`. Otherwise the handler is invoked when it is
- * callable, and re-indexed into when it is another container - bounded to 100
- * hops before raising "loop in settable".
- *
- * Defined with C linkage at namespace scope on purpose: the prebuilt
- * LuaPlus lib carries its own `_luaV_settable` built against a different
- * TObject/Table layout, and letting that one win is what corrupted every
- * table written through `luaL_openlib` during startup.
- *
- * FAF hot-patch: 0x00929450 jumps to 0x0128C4F4 in .exxt, a full replacement
- * body. Against the 2007 body it differs in three ways, all modelled here:
- *  - only LUA_TFUNCTION (7) is invoked; the 2007 `(tt | 1) == 7` test also
- *    called a LUA_CFUNCTION (6) handler, which the patch re-indexes into
- *    instead (and the inlined callTM stores the tag as 7);
- *  - the handler is copied into a frame temporary before re-indexing, so
- *    later hops read that copy rather than the handler's slot;
- *  - the hop budget is a `dec ebx`/`jne` count from 100, i.e. 100 lookups,
- *    where the 2007 `++loop <= 100` allowed 101.
+ * Performs one `t[key] = val` with full `__newindex` semantics. The raw table store wins in three cases: the slot
+ * already holds a non-nil value, the metatable carries the cached "no __newindex here" flag.
  */
 extern "C" void luaV_settable(
   lua_State* const state,
@@ -1588,12 +1325,13 @@ namespace moho
   }
 
   /**
-   * Engine addition: `lua_AllowPrecompiledChunks`. Off, `lua_load` (and so
-   * `doscript`, `import`, `loadstring`, `dofile`) refuses compiled Lua chunks
-   * and takes source only. A crafted chunk can get past `luaG_checkcode` and
-   * run native code, and a lobby's map or mod would run it on every joiner.
-   * On by default for now, so mods and maps that ship compiled chunks can move
-   * to source; each compiled chunk loaded is named in the log (`f_parser`).
+   * Added in our engine implementation: `lua_AllowPrecompiledChunks`. Off,
+   * `lua_load` (and so `doscript`, `import`, `loadstring`, `dofile`) refuses
+   * compiled Lua chunks and takes source only. A crafted chunk can get past
+   * `luaG_checkcode` and run native code, and a lobby's map or mod would run it
+   * on every joiner. On by default for now, so mods and maps that ship compiled
+   * chunks can move to source; each compiled chunk loaded is named in the log
+   * (`f_parser`).
    */
   bool lua_AllowPrecompiledChunks = true;
   thread_local bool lua_LoadingCachedChunk = false;
@@ -1605,8 +1343,9 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_ThreadedDispatch`. On, the interpreter reaches each instruction's handler
-   * through a table of label addresses and takes its fast paths (LuaExecute); off, the binary's switch.
+   * Added in our engine implementation: `lua_ThreadedDispatch`. On, the interpreter reaches each
+   * instruction's handler through a table of label addresses and takes its fast paths (LuaExecute);
+   * off.
    */
   bool lua_ThreadedDispatch = true;
 
@@ -1619,12 +1358,12 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_LeanInterpreter`. On, luaV_execute runs LuaExecuteLean: the same handlers
-   * as `lua_ThreadedDispatch`, with the program counter, stack base and constants kept in registers,
-   * each handler fetching and dispatching the next instruction itself, and the frame's `savedpc`
-   * written only before something that can read it (a call out of the interpreter, an allocation, a
-   * collection check, an error, a hook) instead of after every instruction. What any reader sees is
-   * the same: the address of the instruction being run.
+   * Added in our engine implementation: `lua_LeanInterpreter`. On, luaV_execute runs LuaExecuteLean:
+   * the same handlers as `lua_ThreadedDispatch`, with the program counter, stack base and constants
+   * kept in registers, each handler fetching and dispatching the next instruction itself, and the
+   * frame's `savedpc` written only before something that can read it (a call out of the interpreter,
+   * an allocation, a collection check, an error, a hook) instead of after every instruction. What
+   * any reader sees is the same: the address of the instruction being run.
    */
   bool lua_LeanInterpreter = true;
 
@@ -1637,10 +1376,10 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_LeanIndex`, with `lua_LeanInterpreter`. A string-key read that misses
-   * its table (GETTABLE, SELF, GETGLOBAL) takes luaV_index's first step itself when the metatable's
-   * `__index` is a table: the same flag, the same lookups and the same value, without the calls to
-   * luaV_index, luaT_gettm and luaV_gettable for that step.
+   * Added in our engine implementation: `lua_LeanIndex`, with `lua_LeanInterpreter`. A string-key
+   * read that misses its table (GETTABLE, SELF, GETGLOBAL) takes luaV_index's first step itself
+   * when the metatable's `__index` is a table: the same flag, the same lookups and the same value,
+   * without the calls to luaV_index, luaT_gettm and luaV_gettable for that step.
    */
   bool lua_LeanIndex = true;
 
@@ -1652,17 +1391,46 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_LeanCCall`, with `lua_LeanInterpreter`. A call of a C function that needs
-   * no larger call-info array or stack opens its frame in the interpreter (luaD_precall's steps: the
-   * frame, the call hook, the invocation count, the call gate and the C-function hook) and calls it.
+   * Added in our engine implementation: `lua_LeanCCall`, with `lua_LeanInterpreter`. A call of a C
+   * function that needs no larger call-info array or stack opens its frame in the interpreter
+   * (luaD_precall's steps: the frame, the call hook, the invocation count, the call gate and the
+   * C-function hook) and calls it.
    */
   bool lua_LeanCCall = true;
+
+  /**
+   * Added in our engine implementation: `lua_FastTableLength`. table.insert on a table whose length the side table
+   * holds reads and writes that length with one lookup each instead of luaL_getn and luaL_setn (same value, slot,
+   * flags, barriers and collection check).
+   */
+  bool lua_FastTableLength = true;
+
+  TConVar<bool> gTConVar_lua_FastTableLength(
+    "lua_FastTableLength",
+    "table.insert reads and writes a table's recorded length with one lookup each (same length, same side-table "
+    "write, same collection check).",
+    &lua_FastTableLength
+  );
 
   TConVar<bool> gTConVar_lua_LeanCCall(
     "lua_LeanCCall",
     "With lua_LeanInterpreter, open a C function's call frame in the interpreter instead of luaD_precall "
     "(the same frame and steps).",
     &lua_LeanCCall
+  );
+
+  /**
+   * Added in our engine implementation: `lua_LeanHookTable`, with `lua_LeanInterpreter`. The dispatch reads a table
+   * that sends every opcode to the line and count hooks while one is set, instead of testing the hook mask per
+   * instruction.
+   */
+  bool lua_LeanHookTable = true;
+
+  TConVar<bool> gTConVar_lua_LeanHookTable(
+    "lua_LeanHookTable",
+    "With lua_LeanInterpreter, find out whether a line or count hook is set when the interpreter enters a "
+    "function or returns from a call, not before every instruction (the same hooks at the same instructions).",
+    &lua_LeanHookTable
   );
 
   /**
@@ -1680,11 +1448,11 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_ParallelMark`, a user-side switch. When set, the mark phase of a sim
-   * Lua collection runs on the sim worker pool: propagation (`PropagateMarksForCollection`), the
-   * LuaPlus root objects (`MarkRootForCollection`), weak-table clearing (`parallel_weak`) and the
-   * userdata separation (`parallel_sweep::SeparateUserdata`). On by default; it only acts while
-   * `sim_Workers` > 0.
+   * Added in our engine implementation: `lua_ParallelMark`, a user-side switch. When set, the
+   * mark phase of a sim Lua collection runs on the sim worker pool: propagation
+   * (`PropagateMarksForCollection`), the LuaPlus root objects (`MarkRootForCollection`),
+   * weak-table clearing (`parallel_weak`) and the userdata separation
+   * (`parallel_sweep::SeparateUserdata`). On by default; it only acts while `sim_Workers` > 0.
    */
   bool lua_ParallelMark = true;
 
@@ -1707,14 +1475,16 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_ParallelSweep`, a user-side switch. When set, the sweep of a sim Lua
-   * collection classifies the heap on the sim worker pool (see `SweepForCollection`); the frees
-   * stay on the sim thread, in list order. On by default; it only acts while `sim_Workers` > 0.
+   * Added in our engine implementation: `lua_ParallelSweep`, a user-side switch. When set, the
+   * sweep of a sim Lua collection classifies the heap on the sim worker pool (see
+   * `SweepForCollection`); the frees stay on the sim thread, in list order. On by default; it
+   * only acts while `sim_Workers` > 0.
    */
   bool lua_ParallelSweep = true;
 
   /**
-   * Engine addition: `lua_GcPrefetch`, see LuaIncrementalGc.h. Live.
+   * Added in our engine implementation: `lua_GcPrefetch`, see
+   * LuaIncrementalGc.h. Live.
    */
   bool lua_GcPrefetch = true;
 
@@ -1725,7 +1495,8 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_GcSweepShadow`, see LuaIncrementalGc.h. Live (next serial sweep).
+   * Added in our engine implementation: `lua_GcSweepShadow`, see LuaIncrementalGc.h. Live
+   * (next serial sweep).
    */
   bool lua_GcSweepShadow = true;
 
@@ -1737,7 +1508,8 @@ namespace moho
   );
 
   /**
-   * Engine additions: the collector's memory-level switches, see LuaIncrementalGc.h. Live (next collection).
+   * Additions made in our engine implementation: the collector's memory-level switches, see
+   * LuaIncrementalGc.h. Live (next collection).
    */
   int lua_GcSweepLanes = 8;
 
@@ -1803,14 +1575,15 @@ namespace moho
   );
 
   /**
-   * Engine addition, debugging aid: `lua_GcVerify`, a user-side switch, default off. Checks every
-   * parallel sim collection against a serial one (see `gc_verify`). Slow; for soak and debug runs.
+   * Added in our engine implementation, debugging aid: `lua_GcVerify`, a user-side switch, default
+   * off. Checks every parallel sim collection against a serial one (see `gc_verify`). Slow; for
+   * soak and debug runs.
    */
   bool lua_GcVerify = false;
 
   /**
-   * Engine addition, debugging aid: `lua_GcCheck`, see LuaIncrementalGc.h and LuaGcReference.inl.
-   * Live (next collection).
+   * Added in our engine implementation, debugging aid: `lua_GcCheck`, see LuaIncrementalGc.h and
+   * LuaGcReference.inl. Live (next collection).
    */
   bool lua_GcCheck = false;
 
@@ -1821,8 +1594,8 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_GcSideMarks`, see LuaIncrementalGc.h and LuaGcSideMarks.inl. Live (next
-   * collection).
+   * Added in our engine implementation: `lua_GcSideMarks`, see LuaIncrementalGc.h and
+   * LuaGcSideMarks.inl. Live (next collection).
    */
   bool lua_GcSideMarks = true;
 
@@ -1834,7 +1607,8 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_GcCleanLists` and its check, see LuaIncrementalGc.h. Live (next collection).
+   * Added in our engine implementation: `lua_GcCleanLists` and its check, see LuaIncrementalGc.h. Live
+   * (next collection).
    */
   bool lua_GcCleanLists = true;
   bool lua_GcCleanListsCheck = false;
@@ -1854,6 +1628,16 @@ namespace moho
     &lua_GcCleanListsPrefetch
   );
 
+  bool lua_GcReplayLookAhead = false;
+
+  TConVar<bool> gTConVar_lua_GcReplayLookAhead(
+    "lua_GcReplayLookAhead",
+    "With lua_GcCleanLists: a list replay asks eight entries ahead for each child's mark bit (and, with "
+    "lua_GcCleanListsPrefetch, for the header of a child it will gray). Prefetches only: same marks, same order. "
+    "Off by default: measured faster without it.",
+    &lua_GcReplayLookAhead
+  );
+
   TConVar<bool> gTConVar_lua_GcCleanListsCheck(
     "lua_GcCleanListsCheck",
     "Debug: compare every list lua_GcCleanLists replays with the table's slots, logging [GCLISTS] lines.",
@@ -1861,7 +1645,8 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_GcSweepSkipLive`, see LuaIncrementalGc.h. Live (next collection).
+   * Added in our engine implementation: `lua_GcSweepSkipLive`, see LuaIncrementalGc.h. Live
+   * (next collection).
    */
   bool lua_GcSweepSkipLive = true;
 
@@ -1873,7 +1658,8 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_GcLeafSkip`, see LuaIncrementalGc.h. Live (next collection).
+   * Added in our engine implementation: `lua_GcLeafSkip`, see LuaIncrementalGc.h. Live
+   * (next collection).
    */
   bool lua_GcLeafSkip = true;
 
@@ -1885,7 +1671,8 @@ namespace moho
   );
 
   /**
-   * Engine addition: `lua_GcGrayPrefetch`, see LuaIncrementalGc.h. Live (next collection).
+   * Added in our engine implementation: `lua_GcGrayPrefetch`, see LuaIncrementalGc.h. Live
+   * (next collection).
    */
   bool lua_GcGrayPrefetch = true;
 
@@ -1904,14 +1691,7 @@ namespace moho
 } // namespace moho
 
 extern "C++" {
-/**
- * Engine addition, test mode of `lua_LeanInterpreter` (`lua_LeanInterpreterCheck`): the lean
- * interpreter notes in each Lua frame (CallInfo::reserved3, otherwise unused) one more than the index
- * of the instruction it is running, and 0 where it has not run one yet. Every place that can read a
- * running frame's `savedpc` (a call, a hook, the debug library's line, local and name readers) calls
- * this first; a frame whose `savedpc` is not the noted instruction is a place the lean interpreter
- * failed to write it, logged as `LEANPC mismatch` (at most 50 lines), with a count every 2^20 checks.
- */
+/** Added in our engine implementation. */
 void LuaLeanCheckFrame(
   const CallInfo* const ci,
   const char* const where
@@ -1933,7 +1713,7 @@ void LuaLeanCheckFrame(
     const std::uint64_t mismatches = sMismatches.fetch_add(1, std::memory_order_relaxed) + 1;
     if (mismatches <= 50) {
       const int expected = ci->reserved3 - 1;
-      gpg::Logf(
+      scfa::Logf(
         "LEANPC mismatch: %s %s:%d instruction %d (op %d) savedpc %d",
         where,
         (proto->source != nullptr) ? proto->source->str : "?",
@@ -1946,7 +1726,7 @@ void LuaLeanCheckFrame(
     }
   }
   if ((checks & ((1u << 20) - 1u)) == 0u) {
-    gpg::Logf(
+    scfa::Logf(
       "LEANPC checks=%llu mismatches=%llu",
       static_cast<unsigned long long>(checks),
       static_cast<unsigned long long>(sMismatches.load(std::memory_order_relaxed))
@@ -1956,15 +1736,16 @@ void LuaLeanCheckFrame(
 } // extern "C++"
 
 /**
- * Engine addition, debugging aid: `lua_GcVerify` (default off). At every sim collection that runs
- * the parallel collector, the mark is first run serially into a reference (then the mark bytes are
- * put back), and the parallel mark is compared with it: mark bytes and weak-table lists after both
- * propagations. After the mark it checks that no marked weak table still refers to an unmarked
- * object, that no live closure keeps an open upvalue into a dead thread's stack, and that the root
- * LuaObject list is intact; the parallel sweep's classification is compared with a serial walk.
- * Findings are logged as `[GCVERIFY]` warnings (at most 400 per process), and every 100th verified
- * collection as `[GCVERIFY-OK]`. The serial reference shrinks thread stacks as a serial mark would,
- * so a verified run can collect at slightly different points than an unverified one.
+ * Added in our engine implementation, debugging aid: `lua_GcVerify` (default off). At every sim
+ * collection that runs the parallel collector, the mark is first run serially into a reference
+ * (then the mark bytes are put back), and the parallel mark is compared with it: mark bytes and
+ * weak-table lists after both propagations. After the mark it checks that no marked weak table
+ * still refers to an unmarked object, that no live closure keeps an open upvalue into a dead
+ * thread's stack, and that the root LuaObject list is intact; the parallel sweep's classification
+ * is compared with a serial walk. Findings are logged as `[GCVERIFY]` warnings (at most 400 per
+ * process), and every 100th verified collection as `[GCVERIFY-OK]`. The serial reference shrinks
+ * thread stacks as a serial mark would, so a verified run can collect at slightly different points
+ * than an unverified one.
  */
 namespace
 {
@@ -1972,6 +1753,7 @@ namespace
   {
     None,
     Sim,
+    SimCollector, // lua_GcWorkers: the sim's collections on their own pool
     User
   };
 
@@ -1994,6 +1776,8 @@ namespace
     {
       if (kind == EGcPoolKind::Sim) {
         moho::CSimWorkerPool::Get().ParallelFor(count, grain, std::forward<Body>(body));
+      } else if (kind == EGcPoolKind::SimCollector) {
+        moho::CSimWorkerPool::GetCollector().ParallelFor(count, grain, std::forward<Body>(body));
       } else if (kind == EGcPoolKind::User) {
         using BodyType = std::remove_reference_t<Body>;
         moho::sUserGcDispatcher.parallelFor(count, grain, [](void* context, std::size_t begin, std::size_t end) {
@@ -2006,6 +1790,18 @@ namespace
       }
     }
   };
+
+  /// The sim's pool for a collection: the collectors' own when `lua_GcWorkers` asks for more threads than the sim
+  /// workers have (added in our engine implementation), else the sim workers.
+  [[nodiscard]] GcWorkerPoolInfo SimGcPool() noexcept
+  {
+    const unsigned int simWorkers = moho::CSimWorkerPool::Get().WorkerCount();
+    const unsigned int collectors = moho::CSimWorkerPool::GetCollector().WantedWorkerCount();
+    if (collectors > simWorkers) {
+      return {EGcPoolKind::SimCollector, collectors};
+    }
+    return {EGcPoolKind::Sim, simWorkers};
+  }
 
   namespace gc_verify
   {

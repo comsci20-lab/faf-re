@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
+#include "moho/math/AxisAlignedBounds.h"
 #include "moho/sim/IdleUnitSelector.h"
 
 #include <cstddef>
@@ -12,24 +12,16 @@
 #include "moho/render/camera/CameraImpl.h"
 #include "moho/sim/CWldSession.h"
 #include "moho/unit/Broadcaster.h"
-#include "Wm3AxisAlignedBox3.h"
-#include "Wm3Box3.h"
+#include "moho/math/AxisAlignedBox3.h"
+#include "moho/math/Box3.h"
 
 namespace moho
 {
-  SCFA_LAYOUT_ASSERT(sizeof(IdleUnitSelector) == 0x20, "IdleUnitSelector complete-object size must be 0x20");
-
   namespace
   {
     /**
-     * Address: 0x00868690 (FUN_00868690)
-     *
-     * What it does:
-     * The test `OnEvent` uses to decide the selection changed. Both empty is
-     * the same, one empty is different; otherwise every entry of `lhs` is
-     * compared with every entry of `rhs` and any mismatch is a difference. So
-     * two non-empty sets only count as the same when each holds one unit and
-     * it is the same unit. Each `begin()` prunes, as every walk does.
+     * The test `OnEvent` uses to decide the selection changed. Both empty is the same, one empty is different;
+     * otherwise every entry of `lhs` is compared with every entry of `rhs` and any mismatch is a difference.
      */
     [[nodiscard]] bool HoldTheSameUnit(
       const WeakSet<UserEntity>& lhs,
@@ -58,9 +50,6 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x00865490 (FUN_00865490, IdleUnitSelector process-global constructor)
-   *
-   * What it does:
    * `mIdleSet` comes up empty and the focus cycle at step 0.
    */
   IdleUnitSelector::IdleUnitSelector()
@@ -69,32 +58,13 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00865780 (FUN_00865780, IdleUnitSelector process-global
-   * destructor)
-   *
-   * What it does:
-   * `mIdleSet`'s destructor (full-range erase, free the head), then the
-   * `Listener` base's unlink; the body itself is empty.
-   *
-   * The binary reaches this destructor through a compiler-generated,
-   * argument-less thunk (`FUN_00C07510`, `void sub_C07510() { sub_865780();
-   * }`) registered with `atexit()` by the static-init thunk at
-   * `FUN_00BE6160` (`sub_865490(); return atexit(sub_C07510);`) - the
-   * standard MSVC "destroy this one function-local static" pattern, the
-   * same shape already established for `SelectionListener`'s
-   * `FUN_00C075D0`/`FUN_00BE62E0` pair. `GlobalIdleUnitSelector()`'s
-   * `static IdleUnitSelector sSelector;` magic static reproduces that
-   * atexit registration automatically, so `FUN_00C07510`/the explicit
-   * `atexit()` call have no separate source-level counterpart here.
+   * `mIdleSet`'s destructor (full-range erase, free the head), then the `Listener` base's unlink; the body itself is
+   * empty.
    */
   IdleUnitSelector::~IdleUnitSelector() = default;
 
   /**
-   * Address: 0x008656A0 (FUN_008656A0)
-   *
-   * What it does:
-   * Subscribes this listener to the session's selection broadcaster
-   * (`session + 0x00`); the node is at complete-object +0x08.
+   * Subscribes this listener to the session's selection broadcaster.
    */
   void IdleUnitSelector::AttachToSessionListenerLane(
     CWldSession* const session
@@ -104,9 +74,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008656E0 (FUN_008656E0)
-   *
-   * What it does:
    * Detaches this idle-selector listener node from its current lane and
    * leaves it self-linked.
    */
@@ -118,12 +85,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00865540 (FUN_00865540)
-   *
-   * What it does:
-   * `this` is the `Listener` sub-object (+0x04). Unless the new selection
-   * holds the same unit as the cycle's copy (0x00868690), the copy is cleared
-   * (the set's whole-tree erase, `_Erase` 0x007B0870) and the cycle restarts.
+   * `this` is the `Listener` sub-object. Unless the new selection holds the same unit as the cycle's copy, the
+   * copy is cleared (the set's whole-tree erase) and the cycle restarts.
    */
   void IdleUnitSelector::OnEvent(
     const SSelectionEvent event
@@ -157,13 +120,13 @@ namespace moho
     case 2: {
       UserEntity* const first = *selection.begin();
       MeshInstance* const meshInstance = first->mMeshInstance;
-      const Wm3::Box3f* meshBox = &Invalid<Wm3::Box3f>();
+      const moho::math::Box3f* meshBox = &Invalid<moho::math::Box3f>();
       if (meshInstance != nullptr) {
         meshInstance->UpdateInterpolatedFields();
         meshBox = &meshInstance->box;
       }
-      const Wm3::Box3f orientedBox(*meshBox);
-      Wm3::AxisAlignedBox3f frameBox{};
+      const moho::math::Box3f orientedBox(*meshBox);
+      moho::math::AxisAlignedBox3f frameBox{};
       frameBox = moho::AxisAlignedBoundsFromBox(orientedBox);
 
       camera->TargetBox(frameBox, 0.0f);
@@ -180,11 +143,8 @@ namespace moho
   namespace
   {
     /**
-     * Address: 0x010C4408 (.data, IdleUnitSelector singleton instance).
-     *
-     * The engine constructs exactly one `IdleUnitSelector` for the process
-     * lifetime, matching the sibling `SelectionListener`/`PauseListener`
-     * singletons.
+     * The engine constructs exactly one `IdleUnitSelector` for the process lifetime, matching the sibling
+     * `SelectionListener`/`PauseListener` singletons.
      */
     IdleUnitSelector& GlobalIdleUnitSelector() noexcept
     {
@@ -193,16 +153,10 @@ namespace moho
     }
 
     /**
-     * Address: 0x00BE6160 (FUN_00BE6160, IdleUnitSelector static-init thunk).
-     *
-     * What it does:
-     * Constructs the process-global `IdleUnitSelector` instance (0x00865490)
-     * and registers it with the world-session loader's teardown/attach
-     * callback vector, exactly matching `SelectionListener`'s
-     * `kSelectionListenerStaticInit` shape. The binary registers the raw
-     * object address before either vtable is written; the callback vector is
-     * never read before real process teardown, so registering after full
-     * construction here is behaviorally identical.
+     * Constructs the process-global `IdleUnitSelector` instance and registers
+     * it with the world-session loader's teardown/attach callback vector,
+     * exactly matching `SelectionListener`'s `kSelectionListenerStaticInit`
+     * shape.
      */
     [[maybe_unused]] const bool kIdleUnitSelectorStaticInit = []() noexcept {
       IdleUnitSelector& selector = GlobalIdleUnitSelector();

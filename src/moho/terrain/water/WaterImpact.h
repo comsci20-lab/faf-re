@@ -125,9 +125,7 @@ namespace moho::water
       }
     }
 
-    // `emit(x, z, radius, push, foam, kind, shown)`: called for every part that is under way, with its share of the
-    // push and the foam for `dt` seconds of game time (the shares of a part add up to its whole push, whatever the
-    // frame rate).
+    // `emit(x, z, radius, push, foam, kind, shown)`: called for every part that is under way.
     template <class Emit>
     void Advance(
       const float dt,

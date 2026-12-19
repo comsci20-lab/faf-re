@@ -9,7 +9,7 @@ do
     local FontSize = import('/scfa/modules/lua/ui/uiscale.lua').FontSize
     local OldSetFont = Text.SetFont
     Text.SetFont = function(self, family, pointsize)
-        OldSetFont(self, family, type(pointsize) == 'number' and FontSize(pointsize) or pointsize)
+        OldSetFont(self, family, FontSize(pointsize))
         if self._font and type(pointsize) == 'number' then
             self._lockFontChanges = true
             self._font._pointsize:SetFunction(function() return ScaleNumber(FontSize(pointsize)) end)

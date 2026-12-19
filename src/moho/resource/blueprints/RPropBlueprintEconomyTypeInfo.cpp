@@ -7,15 +7,12 @@
 #include <typeinfo>
 
 #include "moho/resource/blueprints/RPropBlueprint.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::RPropBlueprintEconomyTypeInfo;
 
-  /**
-   * Address: 0x00BF3090 (FUN_00BF3090, atexit destructor of the TypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireRPropBlueprintEconomyTypeInfo()
   {
     static TypeInfo sInstance;
@@ -26,35 +23,23 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0051D7A0 (FUN_0051D7A0)
-   */
   RPropBlueprintEconomyTypeInfo::RPropBlueprintEconomyTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RPropBlueprintEconomy), this);
+    scfa::PreRegisterRType(typeid(RPropBlueprintEconomy), this);
   }
 
-  /**
-   * Address: 0x0051D870 (FUN_0051D870, Moho::RPropBlueprintEconomyTypeInfo::dtr)
-   */
   RPropBlueprintEconomyTypeInfo::~RPropBlueprintEconomyTypeInfo() = default;
 
-  /**
-   * Address: 0x0051D860 (FUN_0051D860, Moho::RPropBlueprintEconomyTypeInfo::GetName)
-   */
   const char* RPropBlueprintEconomyTypeInfo::GetName() const
   {
     return "RPropBlueprintEconomy";
   }
 
-  /**
-   * Address: 0x0051D800 (FUN_0051D800, Moho::RPropBlueprintEconomyTypeInfo::Init)
-   */
   void RPropBlueprintEconomyTypeInfo::Init()
   {
     size_ = sizeof(RPropBlueprintEconomy);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddField<float>(
       "ReclaimMassMax", offsetof(RPropBlueprintEconomy, ReclaimMassMax), 3, "Max Reclaimable mass resource."
     );
@@ -64,9 +49,6 @@ namespace moho
     Finish();
   }
 
-  /**
-   * Address: 0x00BC87F0 (FUN_00BC87F0)
-   */
   void register_RPropBlueprintEconomyTypeInfo()
   {
     (void)AcquireRPropBlueprintEconomyTypeInfo();
@@ -74,8 +56,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_RPropBlueprintEconomyTypeInfo_51d7a0,
   moho::register_RPropBlueprintEconomyTypeInfo
 )

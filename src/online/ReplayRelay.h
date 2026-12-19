@@ -2,12 +2,13 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP4): a match's live replay, passed on to FAF's replay service, as
-// FAForeverRustClient's infra/replay_relay.rs and the Python client's fa/replayserver.py do. The game streams its
-// replay to /savereplay gpgnet://127.0.0.1:<port>/<uid>/<name>.SCFAreplay, opening with "P/<uid>/<name>\0"; FAF's
-// vault entry for the game is built from the streams clients post this way. GET <user service>/replay/access gives
-// a one-time WebSocket address; every byte goes there as binary frames, the opening kept. After a drop the whole
-// stream is sent again from its start on a new connection: the replay service keeps the longest one it got.
+// Added in our engine implementation (in-game launcher plan, WP4): a match's live replay, passed on to FAF's
+// replay service, as FAForeverRustClient's infra/replay_relay.rs and the Python client's fa/replayserver.py do.
+// The game streams its replay to /savereplay gpgnet://127.0.0.1:<port>/<uid>/<name>.SCFAreplay, opening with
+// "P/<uid>/<name>\0"; FAF's vault entry for the game is built from the streams clients post this way. GET <user
+// service>/replay/access gives a one-time WebSocket address; every byte goes there as binary frames, the opening
+// kept. After a drop the whole stream is sent again from its start on a new connection: the replay service keeps
+// the longest one it got.
 
 #include <atomic>
 #include <chrono>

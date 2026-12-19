@@ -15,9 +15,9 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/app/NetworkTray.h"
 #include "moho/console/CConCommand.h"
@@ -158,10 +158,8 @@ namespace moho
       return value.IsNumber() ? std::clamp(static_cast<float>(value.GetNumber()), 0.5f, 4.0f) : 1.0f;
     }
 
-    // A monospaced face that draws smooth: Consolas from Windows' fonts folder, given
-    // to the MSDF registry like the game's own font files (issue #306), so the panel's
-    // text comes from an atlas as the interface's does. GDI still gives the advances.
-    // Without the file (older Windows, Wine): Courier New through GDI glyphs.
+    // A monospaced face that draws smooth: Consolas from Windows' fonts folder, given to the MSDF registry like the
+    // game's own font files (issue #306), so the panel's text comes from an atlas as the interface's does.
     [[nodiscard]] const char* PanelFace()
     {
       static const bool registered = [] {
@@ -172,7 +170,7 @@ namespace moho
         std::ifstream file(std::string(windows) + "/Fonts/consola.ttf", std::ios::binary);
         const std::vector<char> bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
         if (bytes.empty()) {
-          gpg::Logf("NETLINK: panel: no Consolas font file, the panel draws Courier New through GDI");
+          scfa::Logf("NETLINK: panel: no Consolas font file, the panel draws Courier New through GDI");
           return false;
         }
         MSDF_RegisterFontFile("consola.ttf", bytes.data(), bytes.size());
@@ -701,7 +699,7 @@ namespace moho
         return;
       case Click::Kind::CopyDiagnostics: {
         const bool ok = NETDIAG_CopyText(window, NETDIAG_Text());
-        gpg::Logf("NETLINK: panel: diagnostics %s", ok ? "copied to the clipboard" : "not copied");
+        scfa::Logf("NETLINK: panel: diagnostics %s", ok ? "copied to the clipboard" : "not copied");
         std::lock_guard lock(state.mutex);
         Flash(state, ok ? "Diagnostics copied to the clipboard" : "The clipboard is busy, try again");
         return;
@@ -822,7 +820,7 @@ namespace moho
         yAxis,
         r == 0 ? kHeading : kText,
         0.0f,
-        gpg::NaN
+        scfa::NaN
       );
     }
   }
@@ -899,7 +897,12 @@ namespace moho
     folder.kind = Click::Kind::LogFolder;
     Click close;
     close.kind = Click::Kind::Close;
-    b.RightButtons({{"Copy diagnostics", diag}, {"Log folder", folder}, {"X", close}});
+#if SCFA_PLATFORM_ANDROID // a phone's log folder is the share sheet (NetworkTray.h)
+    constexpr const char* kLogFolder = "Share log";
+#else
+    constexpr const char* kLogFolder = "Log folder";
+#endif
+    b.RightButtons({{"Copy diagnostics", diag}, {kLogFolder, folder}, {"X", close}});
     b.NewLine();
     const auto tabButton = [&](const std::string& label, const Tab which) {
       Click click;
@@ -985,7 +988,7 @@ namespace moho
           yAxis,
           color,
           0.0f,
-          gpg::NaN
+          scfa::NaN
         );
       }
       if (line.rowClick) {

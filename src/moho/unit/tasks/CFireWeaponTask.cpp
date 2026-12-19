@@ -9,10 +9,10 @@
 #include <stdexcept>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/ai/CAiSiloBuildImpl.h"
 #include "moho/misc/StatItem.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
@@ -34,10 +34,8 @@ namespace
   constexpr std::int32_t kHoldFireState = 1;
 
   /**
-   * x87 `fld`/`fistp` conversion under the default control word: round to
-   * nearest-even, and the integer-indefinite value 0x80000000 for NaN or any
-   * value outside the int32 range (+inf included). `std::lrintf` is not a
-   * substitute here: the MSVC CRT returns 0 for +inf.
+   * x87 `fld`/`fistp` conversion under the default control word: round to nearest-even, and the integer-indefinite
+   * value 0x80000000 for NaN or any value outside the int32 range (+inf included).
    */
   [[nodiscard]] std::int32_t RoundToFireClockTicks(
     const float ticks
@@ -51,61 +49,61 @@ namespace
   }
 
   template <class T>
-  gpg::RRef MakeTrackedRef(
+  scfa::RRef MakeTrackedRef(
     T* object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = nullptr;
-    out.mType = gpg::RTypeOf<T>();
+    out.mType = scfa::RTypeOf<T>();
     if (!object) {
       return out;
     }
 
-    gpg::RType* dynamicType = out.mType;
+    scfa::RType* dynamicType = out.mType;
     try {
-      dynamicType = gpg::LookupRType(typeid(*object));
+      dynamicType = scfa::LookupRType(typeid(*object));
     } catch (...) {
       dynamicType = out.mType;
     }
 
     std::int32_t baseOffset = 0;
     const bool derived = dynamicType->IsDerivedFrom(out.mType, &baseOffset);
-    GPG_ASSERT(derived);
+    SCFA_ASSERT(derived);
     if (!derived) {
       out.mObj = object;
       out.mType = dynamicType;
       return out;
     }
 
-    out.mObj = gpg::CompleteObject(object, baseOffset);
+    out.mObj = scfa::CompleteObject(object, baseOffset);
     out.mType = dynamicType;
     return out;
   }
 
   template <class T>
   T* ReadTrackedPointer(
-    gpg::ReadArchive* archive,
-    const gpg::RType* expectedType,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* archive,
+    const scfa::RType* expectedType,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
-    if (gpg::RRef upcast = gpg::REF_UpcastPtr(source, expectedType); upcast.mObj) {
+    if (scfa::RRef upcast = scfa::REF_UpcastPtr(source, expectedType); upcast.mObj) {
       return static_cast<T*>(upcast.mObj);
     }
 
     const char* const expected = expectedType ? expectedType->GetName() : "null";
     const char* const actual = source.GetTypeName();
-    const fa::string msg = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string msg = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expected ? expected : "null",
       actual ? actual : "null"
@@ -155,23 +153,20 @@ namespace
 
   template <class T>
   void WriteTrackedPointer(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     T* pointer,
-    gpg::TrackedPointerState state,
-    const gpg::RRef& owner
+    scfa::TrackedPointerState state,
+    const scfa::RRef& owner
   )
   {
-    const gpg::RRef objectRef = MakeTrackedRef(pointer);
-    gpg::WriteRawPointer(archive, objectRef, state, owner);
+    const scfa::RRef objectRef = MakeTrackedRef(pointer);
+    scfa::WriteRawPointer(archive, objectRef, state, owner);
   }
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x006D3C50 (FUN_006D3C50, default construction body)
-   *
-   * What it does:
    * Initializes a reflected fire-task object with null unit/weapon lanes.
    */
   CFireWeaponTask::CFireWeaponTask()
@@ -183,9 +178,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006D3D40 (FUN_006D3D40, unit-weapon construction body)
-   *
-   * What it does:
    * Binds this task to a unit weapon, captures its owning unit, and resets the
    * fire clock.
    */
@@ -200,29 +192,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x006D3CF0 (FUN_006D3CF0, non-deleting body)
-   * Address: 0x006D3CD0 (FUN_006D3CD0, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Base teardown only: `InstanceCounter<CFireWeaponTask>`'s -1, then `CTask`.
    */
   CFireWeaponTask::~CFireWeaponTask() {}
 
   /**
-   * Address: 0x006D3DC0 (FUN_006D3DC0, ?Execute@CFireWeaponTask@Moho@@UAEHXZ)
-   *
-   * What it does:
    * Services weapon-fire cooldown, checks target/weapon gates, and triggers a
    * weapon fire when the task is ready.
    */
   int CFireWeaponTask::Execute()
   {
     if (mFireClock != 0) {
-      // `add eax, -1` at 0x006D3DCD wraps; a fistp-indefinite clock
-      // (0x80000000) rolls over to INT_MAX instead of reaching zero.
       mFireClock = static_cast<std::int32_t>(static_cast<std::uint32_t>(mFireClock) - 1u);
     }
 
@@ -240,11 +220,9 @@ namespace moho
       return 1;
     }
 
-    // 0x006D3E13..0x006D3E19: the first gate is `CAiTarget::HasTarget`
-    // (0x005E2A10) -- a live unit, blip or ground target -- not a bare
-    // target-type test.
+    // The first gate is `CAiTarget::HasTarget` -- a live unit, blip or ground
+    // target -- not a bare target-type test.
     if (mFireClock == 0 && unit->mUnitVarDat.mFireState != kHoldFireState && weapon->mTarget.HasTarget()) {
-      // 0x006D3DC0 nests the gate as CanAttackTarget, then
       // `CanFire && CheckSilo && !TargetIsTooClose`. The `CanFire` term was
       // missing here, and for every non-winged unit that call reduces to
       // `weapon->mCanFire` -- the flag CAimManipulator raises once the turret has
@@ -266,15 +244,15 @@ namespace moho
             rateOfFire = weapon->mAttributes.mBlueprint->RateOfFire;
           }
 
-          // 0x006D3EAA..0x006D3EC8: `divss 10.0, rof` then `fld`/`fistp` with no
-          // zero guard, so the clock is rounded to nearest, not truncated. A
-          // `RateOfFire = 0` weapon (the unlabeled target-acquisition dummy in
-          // slot 0 of every T3 strategic bomber) gets fistp(+inf) = 0x80000000:
-          // it fires once and its clock never counts back to zero. Skipping the
-          // store for rof <= 0 re-fired that dummy every tick, pushing the
-          // desired-target owner's mShotsAtTarget past AttackGroundTries and
-          // letting CAcquireTargetTask report AAS_OverShotCount, which ends the
-          // attack order before the Bomb weapon (slot 1) gets its run.
+          // `divss 10.0, rof` then `fld`/`fistp` with no zero guard, so the
+          // clock is rounded to nearest, not truncated. A `RateOfFire = 0`
+          // weapon (the unlabeled target-acquisition dummy in slot 0 of every
+          // T3 strategic bomber) gets fistp(+inf) = 0x80000000: it fires once
+          // and its clock never counts back to zero. Skipping the store for rof
+          // <= 0 re-fired that dummy every tick, pushing the desired-target
+          // owner's mShotsAtTarget past AttackGroundTries and letting
+          // CAcquireTargetTask report AAS_OverShotCount, which ends the attack
+          // order before the Bomb weapon (slot 1) gets its run.
           mFireClock = RoundToFireClockTicks(10.0f / rateOfFire);
         }
       }
@@ -284,50 +262,44 @@ namespace moho
   }
 
   /**
-   * Address: 0x006DF270 (FUN_006DF270, MemberDeserialize)
-   *
-   * What it does:
    * Loads the reflected base task, weapon pointer, unit pointer, and fire clock
    * from archive storage.
    */
   void CFireWeaponTask::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     int /*version*/,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    archive->Read(gpg::RTypeOf<CTask>(), this, ownerRef);
-    mWeapon = ReadTrackedPointer<UnitWeapon>(archive, gpg::RTypeOf<UnitWeapon>(), ownerRef);
-    mUnit = ReadTrackedPointer<Unit>(archive, gpg::RTypeOf<Unit>(), ownerRef);
+    archive->Read(scfa::RTypeOf<CTask>(), this, ownerRef);
+    mWeapon = ReadTrackedPointer<UnitWeapon>(archive, scfa::RTypeOf<UnitWeapon>(), ownerRef);
+    mUnit = ReadTrackedPointer<Unit>(archive, scfa::RTypeOf<Unit>(), ownerRef);
     archive->ReadInt(&mFireClock);
   }
 
   /**
-   * Address: 0x006DF300 (FUN_006DF300, MemberSerialize)
-   *
-   * What it does:
    * Saves the reflected base task, weapon pointer, unit pointer, and fire clock
    * into archive storage.
    */
   void CFireWeaponTask::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     int /*version*/,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    archive->Write(gpg::RTypeOf<CTask>(), this, ownerRef);
-    WriteTrackedPointer(archive, mWeapon, gpg::TrackedPointerState::Unowned, ownerRef);
-    WriteTrackedPointer(archive, mUnit, gpg::TrackedPointerState::Unowned, ownerRef);
+    archive->Write(scfa::RTypeOf<CTask>(), this, ownerRef);
+    WriteTrackedPointer(archive, mWeapon, scfa::TrackedPointerState::Unowned, ownerRef);
+    WriteTrackedPointer(archive, mUnit, scfa::TrackedPointerState::Unowned, ownerRef);
     archive->WriteInt(mFireClock);
   }
 } // namespace moho
@@ -350,24 +322,11 @@ namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CFireWeaponTask>`, vtable 0x00E2E2EC.
-   *
-   * Address: 0x00BD8890 (FUN_00BD8890 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFE710 (FUN_00BFE710 -- the global's destructor.)
-   * Address: 0x006DD3C0 (FUN_006DD3C0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x006DE5F0 (FUN_006DE5F0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x006DD3B0 (FUN_006DD3B0 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x006DB850 (FUN_006DB850 -- `Init`.)
-   * Address: 0x006D3EF0 (FUN_006D3EF0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x006D3F00 (FUN_006D3F00 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CFireWeaponTaskSerializer : gpg::SerSaveLoadHelper<CFireWeaponTask>
+  struct CFireWeaponTaskSerializer : scfa::SerSaveLoadHelper<CFireWeaponTask>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B7BC4 -- process-global `CFireWeaponTaskSerializer` singleton.
   moho::CFireWeaponTaskSerializer gCFireWeaponTaskSerializer;
 } // namespace

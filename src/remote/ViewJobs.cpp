@@ -6,7 +6,7 @@
 
 #include "moho/sim/SimThreadRole.h"
 
-// Engine addition, server mode: see ViewJobs.h.
+// Added in our engine implementation, server mode: see ViewJobs.h.
 
 namespace scfa::remote
 {

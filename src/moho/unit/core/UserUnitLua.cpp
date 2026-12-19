@@ -9,7 +9,7 @@
 namespace
 {
 
-  constexpr const char* kLuaExpectedArgsRangeWarning = "%s\n  expected between %d and %d args, but got %d";
+  constexpr const char* kLuaExpectedArgsRangeWarning = "%s\n  accepts %d to %d arguments, but received %d";
   constexpr const char* kUserUnitCanAttackTargetName = "CanAttackTarget";
   constexpr const char* kUserUnitCanAttackTargetHelpText = "UserUnit:CanAttackTarget(target, rangeCheck)";
   constexpr const char* kUserUnitGetFootPrintSizeName = "GetFootPrintSize";
@@ -125,9 +125,9 @@ namespace
   constexpr const char* kMissileNukeBuildCountKey = "nukeSiloBuildCount";
   constexpr const char* kMissileNukeStorageCountKey = "nukeSiloStorageCount";
   constexpr const char* kMissileNukeMaxStorageCountKey = "nukeSiloMaxStorageCount";
-  constexpr const char* kExpectedGameObjectError = "Expected a game object. (Did you call with '.' instead of ':'?)";
+  constexpr const char* kExpectedGameObjectError = "A game object is required. (Did you use '.' where ':' belongs?)";
   constexpr const char* kIncorrectGameObjectTypeError =
-    "Incorrect type of game object.  (Did you call with '.' instead of ':'?)";
+    "Wrong type of game object.  (Did you call it using '.' instead of ':'?)";
   constexpr float kEconomyPerSecondToUiRate = 10.0f;
 
   [[nodiscard]] bool IsFactoryQueueCommandType(
@@ -139,13 +139,6 @@ namespace
   }
 
   /**
-   * Address: 0x00836EF0 (FUN_00836EF0, sub_836EF0)
-   *
-   * IDA signature:
-   * void __usercall sub_836EF0(gpg::fastvector_BuildQueueItem *queue@<eax>,
-   *                            struct_BuildQueueItem *item@<ecx>);
-   *
-   * What it does:
    * Appends one queue-display row to the caller's factory queue vector, growing
    * the 0x30-stride buffer when the live size has reached capacity.
    */
@@ -158,15 +151,8 @@ namespace
   }
 
   /**
-   * Address: 0x0052B1E0 (FUN_0052B1E0, RRuleGameRulesImpl::GetEntityCategory)
-   *
-   * What it does:
    * Resolves the `SHOWQUEUE` entity category from the active session's rules and
-   * reports whether the unit's blueprint ordinal is a member. `0x00835E47` loads
-   * `sWldSession->mRules`, dispatches vtable slot 22 (+0x58) with the literal
-   * `"SHOWQUEUE"`, then `0x00835E5C` reads the unit's blueprint through the
-   * `IUnit` sub-object's slot 7 (+0x1C) and bit-tests the returned category's
-   * word range at `+0x08` (first word index) / `+0x10`..`+0x14` (word range).
+   * reports whether the unit's blueprint ordinal is a member.
    */
   [[nodiscard]] bool IsFactoryQueueDisplayEnabledForUnit(
     const UserUnit* const userUnit
@@ -256,9 +242,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x008377E0 (FUN_008377E0, func_GetUserUnitOpt)
-   *
-   * What it does:
    * Converts one Lua object to `UserUnit*`, raising Lua errors for missing or
    * type-mismatched game-object payloads while allowing destroyed-object slots.
    */
@@ -278,8 +261,8 @@ namespace moho
       return nullptr;
     }
 
-    const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, CachedUserUnitType());
+    const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, CachedUserUnitType());
     if (!upcast.mObj) {
       luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
       return nullptr;
@@ -308,9 +291,6 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x008C5CD0 (FUN_008C5CD0, Moho::CScrLuaMetatableFactory<Moho::UserUnit>::Create)
- *
- * What it does:
  * Builds the simple Lua metatable used for `UserUnit` userdata bindings.
  */
 LuaPlus::LuaObject CScrLuaMetatableFactory<UserUnit>::Create(
@@ -321,9 +301,6 @@ LuaPlus::LuaObject CScrLuaMetatableFactory<UserUnit>::Create(
 }
 
 /**
- * Address: 0x008C2010 (FUN_008C2010, cfunc_UserUnitCanAttackTarget)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitCanAttackTargetL`.
  */
@@ -335,9 +312,6 @@ int moho::cfunc_UserUnitCanAttackTarget(
 }
 
 /**
- * Address: 0x008C2030 (FUN_008C2030, func_UserUnitCanAttackTarget_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:CanAttackTarget(target, rangeCheck)` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitCanAttackTarget_LuaFuncDef()
@@ -354,9 +328,6 @@ CScrLuaInitForm* moho::func_UserUnitCanAttackTarget_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C2090 (FUN_008C2090, cfunc_UserUnitCanAttackTargetL)
- *
- * What it does:
  * Resolves one user-unit, one target-entity, and one range-check flag; then
  * pushes whether the unit can attack that target.
  */
@@ -381,9 +352,6 @@ int moho::cfunc_UserUnitCanAttackTargetL(
 }
 
 /**
- * Address: 0x008C21D0 (FUN_008C21D0, cfunc_UserUnitGetFootPrintSize)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitGetFootPrintSizeL`.
  */
@@ -395,9 +363,6 @@ int moho::cfunc_UserUnitGetFootPrintSize(
 }
 
 /**
- * Address: 0x008C21F0 (FUN_008C21F0, func_UserUnitGetFootPrintSize_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetFootPrintSize()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetFootPrintSize_LuaFuncDef()
@@ -414,9 +379,6 @@ CScrLuaInitForm* moho::func_UserUnitGetFootPrintSize_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C2250 (FUN_008C2250, cfunc_UserUnitGetFootPrintSizeL)
- *
- * What it does:
  * Returns the larger footprint axis (`max(SizeX, SizeZ)`) for one user unit.
  */
 int moho::cfunc_UserUnitGetFootPrintSizeL(
@@ -438,9 +400,6 @@ int moho::cfunc_UserUnitGetFootPrintSizeL(
 }
 
 /**
- * Address: 0x008C2340 (FUN_008C2340, cfunc_UserUnitGetUnitId)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetUnitIdL`.
  */
 int moho::cfunc_UserUnitGetUnitId(
@@ -451,9 +410,6 @@ int moho::cfunc_UserUnitGetUnitId(
 }
 
 /**
- * Address: 0x008C2360 (FUN_008C2360, func_UserUnitGetUnitId_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetUnitId()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetUnitId_LuaFuncDef()
@@ -470,9 +426,6 @@ CScrLuaInitForm* moho::func_UserUnitGetUnitId_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C23C0 (FUN_008C23C0, cfunc_UserUnitGetUnitIdL)
- *
- * What it does:
  * Pushes one user-unit blueprint id string.
  */
 int moho::cfunc_UserUnitGetUnitIdL(
@@ -491,9 +444,6 @@ int moho::cfunc_UserUnitGetUnitIdL(
 }
 
 /**
- * Address: 0x008C2620 (FUN_008C2620, cfunc_UserUnitGetBlueprint)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetBlueprintL`.
  */
 int moho::cfunc_UserUnitGetBlueprint(
@@ -504,9 +454,6 @@ int moho::cfunc_UserUnitGetBlueprint(
 }
 
 /**
- * Address: 0x008C2640 (FUN_008C2640, func_UserUnitGetBlueprint_LuaFuncDef)
- *
- * What it does:
  * Publishes the `blueprint = UserUnit:GetBlueprint()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetBlueprint_LuaFuncDef()
@@ -523,9 +470,6 @@ CScrLuaInitForm* moho::func_UserUnitGetBlueprint_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C26A0 (FUN_008C26A0, cfunc_UserUnitGetBlueprintL)
- *
- * What it does:
  * Resolves one user unit and pushes its Lua blueprint object.
  */
 int moho::cfunc_UserUnitGetBlueprintL(
@@ -543,9 +487,6 @@ int moho::cfunc_UserUnitGetBlueprintL(
 }
 
 /**
- * Address: 0x008C2B60 (FUN_008C2B60, cfunc_UserUnitIsAutoMode)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitIsAutoModeL`.
  */
 int moho::cfunc_UserUnitIsAutoMode(
@@ -556,9 +497,6 @@ int moho::cfunc_UserUnitIsAutoMode(
 }
 
 /**
- * Address: 0x008C2B80 (FUN_008C2B80, func_UserUnitIsAutoMode_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:IsAutoMode()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitIsAutoMode_LuaFuncDef()
@@ -575,9 +513,6 @@ CScrLuaInitForm* moho::func_UserUnitIsAutoMode_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C2BE0 (FUN_008C2BE0, cfunc_UserUnitIsAutoModeL)
- *
- * What it does:
  * Pushes one user-unit auto-mode flag.
  */
 int moho::cfunc_UserUnitIsAutoModeL(
@@ -595,9 +530,6 @@ int moho::cfunc_UserUnitIsAutoModeL(
 }
 
 /**
- * Address: 0x008C2CA0 (FUN_008C2CA0, cfunc_UserUnitIsAutoSurfaceMode)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitIsAutoSurfaceModeL`.
  */
@@ -609,9 +541,6 @@ int moho::cfunc_UserUnitIsAutoSurfaceMode(
 }
 
 /**
- * Address: 0x008C2CC0 (FUN_008C2CC0, func_UserUnitIsAutoSurfaceMode_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:IsAutoSurfaceMode()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitIsAutoSurfaceMode_LuaFuncDef()
@@ -628,9 +557,6 @@ CScrLuaInitForm* moho::func_UserUnitIsAutoSurfaceMode_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C2D20 (FUN_008C2D20, cfunc_UserUnitIsAutoSurfaceModeL)
- *
- * What it does:
  * Pushes one user-unit auto-surface-mode flag.
  */
 int moho::cfunc_UserUnitIsAutoSurfaceModeL(
@@ -648,9 +574,6 @@ int moho::cfunc_UserUnitIsAutoSurfaceModeL(
 }
 
 /**
- * Address: 0x008C2DE0 (FUN_008C2DE0, cfunc_UserUnitIsRepeatQueue)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitIsRepeatQueueL`.
  */
 int moho::cfunc_UserUnitIsRepeatQueue(
@@ -661,9 +584,6 @@ int moho::cfunc_UserUnitIsRepeatQueue(
 }
 
 /**
- * Address: 0x008C2E00 (FUN_008C2E00, func_UserUnitIsRepeatQueue_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:IsRepeatQueue()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitIsRepeatQueue_LuaFuncDef()
@@ -680,9 +600,6 @@ CScrLuaInitForm* moho::func_UserUnitIsRepeatQueue_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C2E60 (FUN_008C2E60, cfunc_UserUnitIsRepeatQueueL)
- *
- * What it does:
  * Pushes one user-unit repeat-queue flag.
  */
 int moho::cfunc_UserUnitIsRepeatQueueL(
@@ -695,7 +612,8 @@ int moho::cfunc_UserUnitIsRepeatQueueL(
   const LuaPlus::LuaObject userUnitObject(LuaPlus::LuaStackObject(state, 1));
   UserUnit* const userUnit = SCR_FromLua_UserUnit(userUnitObject, state);
   bool repeat = userUnit->IsRepeatQueueEnabled();
-  // Engine addition (`ui_FactoryPreOrders`): a planned factory answers with its own repeat setting.
+  // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory answers with its
+  // own repeat setting.
   if (const auto* const proxy = moho::PlannedFactoryManager::Get().FindByUserUnit(userUnit)) {
     repeat = proxy->mRepeatBuild;
   }
@@ -705,9 +623,6 @@ int moho::cfunc_UserUnitIsRepeatQueueL(
 }
 
 /**
- * Address: 0x008C24A0 (FUN_008C24A0, cfunc_UserUnitGetEntityId)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_UserUnitGetEntityIdL`.
  */
 int moho::cfunc_UserUnitGetEntityId(
@@ -718,9 +633,6 @@ int moho::cfunc_UserUnitGetEntityId(
 }
 
 /**
- * Address: 0x008C24C0 (FUN_008C24C0, func_UserUnitGetEntityId_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetEntityId()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetEntityId_LuaFuncDef()
@@ -737,9 +649,6 @@ CScrLuaInitForm* moho::func_UserUnitGetEntityId_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C2520 (FUN_008C2520, cfunc_UserUnitGetEntityIdL)
- *
- * What it does:
  * Validates one `UserUnit` argument and pushes the unit entity id as string.
  */
 int moho::cfunc_UserUnitGetEntityIdL(
@@ -753,7 +662,7 @@ int moho::cfunc_UserUnitGetEntityIdL(
   UserUnit* const userUnit = SCR_FromLua_UserUnit(userUnitObject, state);
   const UserEntity* const entityView = userUnit;
   const std::int32_t entityId = entityView != nullptr ? static_cast<std::int32_t>(entityView->mParams.mEntityId) : 0;
-  const fa::string entityIdText = gpg::STR_Printf("%d", entityId);
+  const fa::string entityIdText = scfa::STR_Printf("%d", entityId);
 
   const char* const entityIdChars = entityIdText.c_str();
   lua_pushstring(rawState, entityIdChars ? entityIdChars : "");
@@ -762,9 +671,6 @@ int moho::cfunc_UserUnitGetEntityIdL(
 }
 
 /**
- * Address: 0x008C2790 (FUN_008C2790, cfunc_UserUnitHasUnloadCommandQueuedUp)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitHasUnloadCommandQueuedUpL`.
  */
@@ -776,9 +682,6 @@ int moho::cfunc_UserUnitHasUnloadCommandQueuedUp(
 }
 
 /**
- * Address: 0x008C27B0 (FUN_008C27B0, func_UserUnitHasUnloadCommandQueuedUp_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:HasUnloadCommandQueuedUp()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitHasUnloadCommandQueuedUp_LuaFuncDef()
@@ -795,9 +698,6 @@ CScrLuaInitForm* moho::func_UserUnitHasUnloadCommandQueuedUp_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C2810 (FUN_008C2810, cfunc_UserUnitHasUnloadCommandQueuedUpL)
- *
- * What it does:
  * Returns whether the transport this unit is attached to already has an
  * unload command queued.
  */
@@ -820,9 +720,6 @@ int moho::cfunc_UserUnitHasUnloadCommandQueuedUpL(
 }
 
 /**
- * Address: 0x008C29D0 (FUN_008C29D0, cfunc_UserUnitProcessInfo)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitProcessInfoL`.
  */
@@ -834,9 +731,6 @@ int moho::cfunc_UserUnitProcessInfo(
 }
 
 /**
- * Address: 0x008C29F0 (FUN_008C29F0, func_UserUnitProcessInfo_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:ProcessInfoPair(key, value)` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitProcessInfo_LuaFuncDef()
@@ -853,9 +747,6 @@ CScrLuaInitForm* moho::func_UserUnitProcessInfo_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C2A50 (FUN_008C2A50, cfunc_UserUnitProcessInfoL)
- *
- * What it does:
  * Validates one `UserUnit`, one key string, and one value string, then
  * forwards the pair through `ISTIDriver::ProcessInfoPair`.
  */
@@ -884,8 +775,8 @@ int moho::cfunc_UserUnitProcessInfoL(
     infoValue = "";
   }
 
-  // Engine addition (`ui_FactoryPreOrders`): a planned factory keeps its repeat setting for the factory,
-  // and nothing about it goes to the sim.
+  // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory keeps its repeat
+  // setting for the factory, and nothing about it goes to the sim.
   if (moho::PlannedFactoryManager::IsPlannedProxyUnit(userUnit)) {
     if (std::strcmp(infoKey, "SetRepeatQueue") == 0) {
       if (auto* const proxy = moho::PlannedFactoryManager::Get().FindByUserUnit(userUnit)) {
@@ -903,9 +794,6 @@ int moho::cfunc_UserUnitProcessInfoL(
 }
 
 /**
- * Address: 0x008C3580 (FUN_008C3580, cfunc_UserUnitSetCustomName)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitSetCustomNameL`.
  */
@@ -917,9 +805,6 @@ int moho::cfunc_UserUnitSetCustomName(
 }
 
 /**
- * Address: 0x008C35A0 (FUN_008C35A0, func_UserUnitSetCustomName_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:SetCustomName(name)` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitSetCustomName_LuaFuncDef()
@@ -936,9 +821,6 @@ CScrLuaInitForm* moho::func_UserUnitSetCustomName_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C3600 (FUN_008C3600, cfunc_UserUnitSetCustomNameL)
- *
- * What it does:
  * Validates one `UserUnit` plus name string, then forwards
  * `("CustomName", name)` through `ISTIDriver::ProcessInfoPair`.
  */
@@ -971,9 +853,6 @@ int moho::cfunc_UserUnitSetCustomNameL(
 }
 
 /**
- * Address: 0x008C3880 (FUN_008C3880, cfunc_UserUnitAddSelectionSet)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitAddSelectionSetL`.
  */
@@ -985,9 +864,6 @@ int moho::cfunc_UserUnitAddSelectionSet(
 }
 
 /**
- * Address: 0x008C38A0 (FUN_008C38A0, func_UserUnitAddSelectionSet_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:AddSelectionSet(name)` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitAddSelectionSet_LuaFuncDef()
@@ -1004,9 +880,6 @@ CScrLuaInitForm* moho::func_UserUnitAddSelectionSet_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C3900 (FUN_008C3900, cfunc_UserUnitAddSelectionSetL)
- *
- * What it does:
  * Resolves one `UserUnit` plus one selection-set name and inserts the name
  * into the unit's selection-set container.
  */
@@ -1035,9 +908,6 @@ int moho::cfunc_UserUnitAddSelectionSetL(
 }
 
 /**
- * Address: 0x008C39E0 (FUN_008C39E0, cfunc_UserUnitRemoveSelectionSet)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitRemoveSelectionSetL`.
  */
@@ -1049,9 +919,6 @@ int moho::cfunc_UserUnitRemoveSelectionSet(
 }
 
 /**
- * Address: 0x008C3A00 (FUN_008C3A00, func_UserUnitRemoveSelectionSet_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:RemoveSelectionSet(name)` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitRemoveSelectionSet_LuaFuncDef()
@@ -1068,9 +935,6 @@ CScrLuaInitForm* moho::func_UserUnitRemoveSelectionSet_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C3A60 (FUN_008C3A60, cfunc_UserUnitRemoveSelectionSetL)
- *
- * What it does:
  * Resolves one `UserUnit` plus one selection-set name and erases that name
  * from the unit's selection-set container.
  */
@@ -1099,9 +963,6 @@ int moho::cfunc_UserUnitRemoveSelectionSetL(
 }
 
 /**
- * Address: 0x008C3CD0 (FUN_008C3CD0, cfunc_UserUnitGetSelectionSets)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitGetSelectionSetsL`.
  */
@@ -1113,9 +974,6 @@ int moho::cfunc_UserUnitGetSelectionSets(
 }
 
 /**
- * Address: 0x008C3CF0 (FUN_008C3CF0, func_UserUnitGetSelectionSets_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetSelectionSets()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetSelectionSets_LuaFuncDef()
@@ -1132,9 +990,6 @@ CScrLuaInitForm* moho::func_UserUnitGetSelectionSets_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C3D50 (FUN_008C3D50, cfunc_UserUnitGetSelectionSetsL)
- *
- * What it does:
  * Returns a Lua array of selection-set names currently attached to one
  * `UserUnit`.
  */
@@ -1166,9 +1021,6 @@ int moho::cfunc_UserUnitGetSelectionSetsL(
 }
 
 /**
- * Address: 0x008C2F20 (FUN_008C2F20, cfunc_UserUnitIsInCategory)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitIsInCategoryL`.
  */
@@ -1180,9 +1032,6 @@ int moho::cfunc_UserUnitIsInCategory(
 }
 
 /**
- * Address: 0x008C2F40 (FUN_008C2F40, func_UserUnitIsInCategory_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:IsInCategory(category)` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UserUnitIsInCategory_LuaFuncDef()
@@ -1199,9 +1048,6 @@ CScrLuaInitForm* moho::func_UserUnitIsInCategory_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C2FA0 (FUN_008C2FA0, cfunc_UserUnitIsInCategoryL)
- *
- * What it does:
  * Validates one category string and returns whether the input user-unit is
  * a member of that category.
  */
@@ -1231,9 +1077,6 @@ int moho::cfunc_UserUnitIsInCategoryL(
 }
 
 /**
- * Address: 0x008C3EA0 (FUN_008C3EA0, cfunc_UserUnitGetHealth)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetHealthL`.
  */
 int moho::cfunc_UserUnitGetHealth(
@@ -1244,9 +1087,6 @@ int moho::cfunc_UserUnitGetHealth(
 }
 
 /**
- * Address: 0x008C3EC0 (FUN_008C3EC0, func_UserUnitGetHealth_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetHealth()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UserUnitGetHealth_LuaFuncDef()
@@ -1263,9 +1103,6 @@ CScrLuaInitForm* moho::func_UserUnitGetHealth_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C3F20 (FUN_008C3F20, cfunc_UserUnitGetHealthL)
- *
- * What it does:
  * Returns current health for one user-unit as Lua number.
  */
 int moho::cfunc_UserUnitGetHealthL(
@@ -1284,9 +1121,6 @@ int moho::cfunc_UserUnitGetHealthL(
 }
 
 /**
- * Address: 0x008C3FE0 (FUN_008C3FE0, cfunc_UserUnitGetMaxHealth)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetMaxHealthL`.
  */
 int moho::cfunc_UserUnitGetMaxHealth(
@@ -1297,9 +1131,6 @@ int moho::cfunc_UserUnitGetMaxHealth(
 }
 
 /**
- * Address: 0x008C4000 (FUN_008C4000, func_UserUnitGetMaxHealth_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetMaxHealth()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UserUnitGetMaxHealth_LuaFuncDef()
@@ -1316,9 +1147,6 @@ CScrLuaInitForm* moho::func_UserUnitGetMaxHealth_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C4060 (FUN_008C4060, cfunc_UserUnitGetMaxHealthL)
- *
- * What it does:
  * Returns max health for one user-unit as Lua number.
  */
 int moho::cfunc_UserUnitGetMaxHealthL(
@@ -1337,9 +1165,6 @@ int moho::cfunc_UserUnitGetMaxHealthL(
 }
 
 /**
- * Address: 0x008C4120 (FUN_008C4120, cfunc_UserUnitGetBuildRate)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetBuildRateL`.
  */
 int moho::cfunc_UserUnitGetBuildRate(
@@ -1350,9 +1175,6 @@ int moho::cfunc_UserUnitGetBuildRate(
 }
 
 /**
- * Address: 0x008C4140 (FUN_008C4140, func_UserUnitGetBuildRate_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetBuildRate()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UserUnitGetBuildRate_LuaFuncDef()
@@ -1369,9 +1191,6 @@ CScrLuaInitForm* moho::func_UserUnitGetBuildRate_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C41A0 (FUN_008C41A0, cfunc_UserUnitGetBuildRateL)
- *
- * What it does:
  * Returns current build-rate value for one user-unit as Lua number.
  */
 int moho::cfunc_UserUnitGetBuildRateL(
@@ -1391,9 +1210,6 @@ int moho::cfunc_UserUnitGetBuildRateL(
 }
 
 /**
- * Address: 0x008C4270 (FUN_008C4270, cfunc_UserUnitIsOverchargePaused)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitIsOverchargePausedL`.
  */
 int moho::cfunc_UserUnitIsOverchargePaused(
@@ -1404,9 +1220,6 @@ int moho::cfunc_UserUnitIsOverchargePaused(
 }
 
 /**
- * Address: 0x008C4290 (FUN_008C4290, func_UserUnitIsOverchargePaused_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:IsOverchargePaused()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UserUnitIsOverchargePaused_LuaFuncDef()
@@ -1423,9 +1236,6 @@ CScrLuaInitForm* moho::func_UserUnitIsOverchargePaused_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C42F0 (FUN_008C42F0, cfunc_UserUnitIsOverchargePausedL)
- *
- * What it does:
  * Returns overcharge-paused state for one user-unit as Lua boolean.
  */
 int moho::cfunc_UserUnitIsOverchargePausedL(
@@ -1443,9 +1253,6 @@ int moho::cfunc_UserUnitIsOverchargePausedL(
 }
 
 /**
- * Address: 0x008C43B0 (FUN_008C43B0, cfunc_UserUnitIsDead)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitIsDeadL`.
  */
 int moho::cfunc_UserUnitIsDead(
@@ -1456,9 +1263,6 @@ int moho::cfunc_UserUnitIsDead(
 }
 
 /**
- * Address: 0x008C43D0 (FUN_008C43D0, func_UserUnitIsDead_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:IsDead()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UserUnitIsDead_LuaFuncDef()
@@ -1475,9 +1279,6 @@ CScrLuaInitForm* moho::func_UserUnitIsDead_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C4430 (FUN_008C4430, cfunc_UserUnitIsDeadL)
- *
- * What it does:
  * Returns true when input user-unit is missing or reports dead.
  */
 int moho::cfunc_UserUnitIsDeadL(
@@ -1496,9 +1297,6 @@ int moho::cfunc_UserUnitIsDeadL(
 }
 
 /**
- * Address: 0x008C4DA0 (FUN_008C4DA0, cfunc_UserUnitGetFuelRatio)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetFuelRatioL`.
  */
 int moho::cfunc_UserUnitGetFuelRatio(
@@ -1509,9 +1307,6 @@ int moho::cfunc_UserUnitGetFuelRatio(
 }
 
 /**
- * Address: 0x008C4DC0 (FUN_008C4DC0, func_UserUnitGetFuelRatio_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetFuelRatio()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UserUnitGetFuelRatio_LuaFuncDef()
@@ -1528,9 +1323,6 @@ CScrLuaInitForm* moho::func_UserUnitGetFuelRatio_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C4E20 (FUN_008C4E20, cfunc_UserUnitGetFuelRatioL)
- *
- * What it does:
  * Returns current fuel ratio for one user-unit as Lua number.
  */
 int moho::cfunc_UserUnitGetFuelRatioL(
@@ -1548,9 +1340,6 @@ int moho::cfunc_UserUnitGetFuelRatioL(
 }
 
 /**
- * Address: 0x008C4EE0 (FUN_008C4EE0, cfunc_UserUnitGetShieldRatio)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetShieldRatioL`.
  */
 int moho::cfunc_UserUnitGetShieldRatio(
@@ -1561,9 +1350,6 @@ int moho::cfunc_UserUnitGetShieldRatio(
 }
 
 /**
- * Address: 0x008C4F00 (FUN_008C4F00, func_UserUnitGetShieldRatio_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetShieldRatio()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UserUnitGetShieldRatio_LuaFuncDef()
@@ -1580,9 +1366,6 @@ CScrLuaInitForm* moho::func_UserUnitGetShieldRatio_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C4F60 (FUN_008C4F60, cfunc_UserUnitGetShieldRatioL)
- *
- * What it does:
  * Returns current shield ratio for one user-unit as Lua number.
  */
 int moho::cfunc_UserUnitGetShieldRatioL(
@@ -1600,9 +1383,6 @@ int moho::cfunc_UserUnitGetShieldRatioL(
 }
 
 /**
- * Address: 0x008C5020 (FUN_008C5020, cfunc_UserUnitGetWorkProgress)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetWorkProgressL`.
  */
 int moho::cfunc_UserUnitGetWorkProgress(
@@ -1613,9 +1393,6 @@ int moho::cfunc_UserUnitGetWorkProgress(
 }
 
 /**
- * Address: 0x008C5040 (FUN_008C5040, func_UserUnitGetWorkProgress_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetWorkProgress()` Lua binder definition.
  */
 CScrLuaInitForm* moho::func_UserUnitGetWorkProgress_LuaFuncDef()
@@ -1632,9 +1409,6 @@ CScrLuaInitForm* moho::func_UserUnitGetWorkProgress_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C50A0 (FUN_008C50A0, cfunc_UserUnitGetWorkProgressL)
- *
- * What it does:
  * Returns current unit work-progress ratio as Lua number.
  */
 int moho::cfunc_UserUnitGetWorkProgressL(
@@ -1652,10 +1426,8 @@ int moho::cfunc_UserUnitGetWorkProgressL(
 }
 
 // --- FAF community binary-patch additions: UserUnit:GetInterpolatedPosition and
-// UserUnit:GetFractionComplete. No `Address:` blocks -- these never existed in the
-// original 2007 binary; they ship only via FA-Binary-Patches (section/UserUnit.cpp,
-// `UIRegFuncT<0x00E4DA64, 0x00F8D89C>` on class "UserUnit"). The argument count
-// error names the function, as the patch's `__FUNCTION__` does.
+// UserUnit:GetFractionComplete. The argument count error names the function, as
+// the patch's `__FUNCTION__` does.
 
 int moho::cfunc_UserUnitGetInterpolatedPosition(
   lua_State* const luaContext
@@ -1690,11 +1462,11 @@ int moho::cfunc_UserUnitGetInterpolatedPositionL(
     return 0;
   }
 
-  // The patch refreshes the interpolated transform (0x007DEC80) and returns the
-  // position as a plain {x, y, z} array, without the vector metatable.
+  // The patch refreshes the interpolated transform and returns the position as
+  // a plain {x, y, z} array, without the vector metatable.
   MeshInstance* const meshInstance = userUnit->mMeshInstance;
   meshInstance->UpdateInterpolatedFields();
-  const Wm3::Vec3f& position = meshInstance->interpolatedPosition;
+  const moho::math::Vector3f& position = meshInstance->interpolatedPosition;
   lua_newtable(rawState);
   lua_pushnumber(rawState, position.x);
   lua_rawseti(rawState, -2, 1);
@@ -1742,9 +1514,6 @@ int moho::cfunc_UserUnitGetFractionCompleteL(
 }
 
 /**
- * Address: 0x008C30E0 (FUN_008C30E0, cfunc_UserUnitGetStat)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetStatL`.
  */
 int moho::cfunc_UserUnitGetStat(
@@ -1755,9 +1524,6 @@ int moho::cfunc_UserUnitGetStat(
 }
 
 /**
- * Address: 0x008C3100 (FUN_008C3100, func_UserUnitGetStat_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetStat(name[, defaultVal])` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetStat_LuaFuncDef()
@@ -1774,9 +1540,6 @@ CScrLuaInitForm* moho::func_UserUnitGetStat_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C3160 (FUN_008C3160, cfunc_UserUnitGetStatL)
- *
- * What it does:
  * Resolves one stat path and pushes the resolved stat-item Lua table (or
  * `nil`) with optional default-type dispatch.
  */
@@ -1848,9 +1611,6 @@ int moho::cfunc_UserUnitGetStatL(
 }
 
 /**
- * Address: 0x008C3440 (FUN_008C3440, cfunc_UserUnitIsStunned)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitIsStunnedL`.
  */
 int moho::cfunc_UserUnitIsStunned(
@@ -1861,9 +1621,6 @@ int moho::cfunc_UserUnitIsStunned(
 }
 
 /**
- * Address: 0x008C3460 (FUN_008C3460, func_UserUnitIsStunned_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:IsStunned()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitIsStunned_LuaFuncDef()
@@ -1880,9 +1637,6 @@ CScrLuaInitForm* moho::func_UserUnitIsStunned_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C34C0 (FUN_008C34C0, cfunc_UserUnitIsStunnedL)
- *
- * What it does:
  * Pushes one stunned-state boolean from replicated user-unit runtime state.
  */
 int moho::cfunc_UserUnitIsStunnedL(
@@ -1900,9 +1654,6 @@ int moho::cfunc_UserUnitIsStunnedL(
 }
 
 /**
- * Address: 0x008C3700 (FUN_008C3700, cfunc_UserUnitGetCustomName)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetCustomNameL`.
  */
 int moho::cfunc_UserUnitGetCustomName(
@@ -1913,9 +1664,6 @@ int moho::cfunc_UserUnitGetCustomName(
 }
 
 /**
- * Address: 0x008C3720 (FUN_008C3720, func_UserUnitGetCustomName_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetCustomName()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetCustomName_LuaFuncDef()
@@ -1932,9 +1680,6 @@ CScrLuaInitForm* moho::func_UserUnitGetCustomName_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C3780 (FUN_008C3780, cfunc_UserUnitGetCustomNameL)
- *
- * What it does:
  * Pushes one custom-name string (or `nil` when empty).
  */
 int moho::cfunc_UserUnitGetCustomNameL(
@@ -1961,9 +1706,6 @@ int moho::cfunc_UserUnitGetCustomNameL(
 }
 
 /**
- * Address: 0x008C3B40 (FUN_008C3B40, cfunc_UserUnitHasSelectionSet)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitHasSelectionSetL`.
  */
 int moho::cfunc_UserUnitHasSelectionSet(
@@ -1974,9 +1716,6 @@ int moho::cfunc_UserUnitHasSelectionSet(
 }
 
 /**
- * Address: 0x008C3B60 (FUN_008C3B60, func_UserUnitHasSelectionSet_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:HasSelectionSet(name)` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitHasSelectionSet_LuaFuncDef()
@@ -1993,9 +1732,6 @@ CScrLuaInitForm* moho::func_UserUnitHasSelectionSet_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C3BC0 (FUN_008C3BC0, cfunc_UserUnitHasSelectionSetL)
- *
- * What it does:
  * Pushes one boolean membership result for the provided selection-set name.
  */
 int moho::cfunc_UserUnitHasSelectionSetL(
@@ -2026,9 +1762,6 @@ int moho::cfunc_UserUnitHasSelectionSetL(
 }
 
 /**
- * Address: 0x008C4500 (FUN_008C4500, cfunc_UserUnitIsIdle)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitIsIdleL`.
  */
 int moho::cfunc_UserUnitIsIdle(
@@ -2039,9 +1772,6 @@ int moho::cfunc_UserUnitIsIdle(
 }
 
 /**
- * Address: 0x008C4520 (FUN_008C4520, func_UserUnitIsIdle_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:IsIdle()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitIsIdle_LuaFuncDef()
@@ -2058,9 +1788,6 @@ CScrLuaInitForm* moho::func_UserUnitIsIdle_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C4580 (FUN_008C4580, cfunc_UserUnitIsIdleL)
- *
- * What it does:
  * Pushes one idle-state boolean derived from busy + queue-empty state.
  */
 int moho::cfunc_UserUnitIsIdleL(
@@ -2075,7 +1802,7 @@ int moho::cfunc_UserUnitIsIdleL(
 
   bool isIdle = false;
   if (userUnit != nullptr && userUnit->mUnitVarDat.mIsBusy == 0u) {
-    const gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const commandRange =
+    const scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const commandRange =
       ResolveUserCommandQueueRange(userUnit->GetCommandQueue());
     if (commandRange == nullptr || commandRange->empty()) {
       isIdle = true;
@@ -2088,9 +1815,6 @@ int moho::cfunc_UserUnitIsIdleL(
 }
 
 /**
- * Address: 0x008C4660 (FUN_008C4660, cfunc_UserUnitGetFocus)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetFocusL`.
  */
 int moho::cfunc_UserUnitGetFocus(
@@ -2101,9 +1825,6 @@ int moho::cfunc_UserUnitGetFocus(
 }
 
 /**
- * Address: 0x008C4680 (FUN_008C4680, func_UserUnitGetFocus_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetFocus()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetFocus_LuaFuncDef()
@@ -2120,9 +1841,6 @@ CScrLuaInitForm* moho::func_UserUnitGetFocus_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C46E0 (FUN_008C46E0, cfunc_UserUnitGetFocusL)
- *
- * What it does:
  * Pushes focused target user-unit Lua object, or `nil` when unresolved.
  */
 int moho::cfunc_UserUnitGetFocusL(
@@ -2156,9 +1874,6 @@ int moho::cfunc_UserUnitGetFocusL(
 }
 
 /**
- * Address: 0x008C47F0 (FUN_008C47F0, cfunc_UserUnitGetGuardedEntity)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitGetGuardedEntityL`.
  */
@@ -2170,9 +1885,6 @@ int moho::cfunc_UserUnitGetGuardedEntity(
 }
 
 /**
- * Address: 0x008C4810 (FUN_008C4810, func_UserUnitGetGuardedEntity_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetGuardedEntity()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetGuardedEntity_LuaFuncDef()
@@ -2189,9 +1901,6 @@ CScrLuaInitForm* moho::func_UserUnitGetGuardedEntity_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C4870 (FUN_008C4870, cfunc_UserUnitGetGuardedEntityL)
- *
- * What it does:
  * Pushes guarded-target user-unit Lua object, or `nil` when unresolved.
  */
 int moho::cfunc_UserUnitGetGuardedEntityL(
@@ -2225,9 +1934,6 @@ int moho::cfunc_UserUnitGetGuardedEntityL(
 }
 
 /**
- * Address: 0x008C4980 (FUN_008C4980, cfunc_UserUnitGetCreator)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetCreatorL`.
  */
 int moho::cfunc_UserUnitGetCreator(
@@ -2238,9 +1944,6 @@ int moho::cfunc_UserUnitGetCreator(
 }
 
 /**
- * Address: 0x008C49A0 (FUN_008C49A0, func_UserUnitGetCreator_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetCreator()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetCreator_LuaFuncDef()
@@ -2257,9 +1960,6 @@ CScrLuaInitForm* moho::func_UserUnitGetCreator_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C4A00 (FUN_008C4A00, cfunc_UserUnitGetCreatorL)
- *
- * What it does:
  * Pushes creator user-unit Lua object, or `nil` when unavailable.
  */
 int moho::cfunc_UserUnitGetCreatorL(
@@ -2290,9 +1990,6 @@ int moho::cfunc_UserUnitGetCreatorL(
 }
 
 /**
- * Address: 0x008C4AF0 (FUN_008C4AF0, cfunc_UserUnitGetPosition)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetPositionL`.
  */
 int moho::cfunc_UserUnitGetPosition(
@@ -2303,9 +2000,6 @@ int moho::cfunc_UserUnitGetPosition(
 }
 
 /**
- * Address: 0x008C4B10 (FUN_008C4B10, func_UserUnitGetPosition_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetPosition()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetPosition_LuaFuncDef()
@@ -2322,9 +2016,6 @@ CScrLuaInitForm* moho::func_UserUnitGetPosition_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C4B70 (FUN_008C4B70, cfunc_UserUnitGetPositionL)
- *
- * What it does:
  * Pushes world position as one Lua VECTOR3 object.
  */
 int moho::cfunc_UserUnitGetPositionL(
@@ -2335,17 +2026,14 @@ int moho::cfunc_UserUnitGetPositionL(
 
   const LuaPlus::LuaObject userUnitObject(LuaPlus::LuaStackObject(state, 1));
   UserUnit* const userUnit = SCR_FromLua_UserUnit(userUnitObject, state);
-  const Wm3::Vec3f& unitPosition = GetIUnitBridge(userUnit)->GetPosition();
+  const moho::math::Vector3f& unitPosition = GetIUnitBridge(userUnit)->GetPosition();
 
-  LuaPlus::LuaObject positionObject = SCR_ToLua<Wm3::Vector3<float>>(state, unitPosition);
+  LuaPlus::LuaObject positionObject = SCR_ToLua<moho::math::Vector3<float>>(state, unitPosition);
   positionObject.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x008C4C50 (FUN_008C4C50, cfunc_UserUnitGetArmy)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetArmyL`.
  */
 int moho::cfunc_UserUnitGetArmy(
@@ -2356,9 +2044,6 @@ int moho::cfunc_UserUnitGetArmy(
 }
 
 /**
- * Address: 0x008C4C70 (FUN_008C4C70, func_UserUnitGetArmy_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetArmy()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetArmy_LuaFuncDef()
@@ -2375,9 +2060,6 @@ CScrLuaInitForm* moho::func_UserUnitGetArmy_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C4CD0 (FUN_008C4CD0, cfunc_UserUnitGetArmyL)
- *
- * What it does:
  * Pushes one-based army index for the unit owner, preserving `-1` sentinel.
  */
 int moho::cfunc_UserUnitGetArmyL(
@@ -2404,9 +2086,6 @@ int moho::cfunc_UserUnitGetArmyL(
 }
 
 /**
- * Address: 0x008C5160 (FUN_008C5160, cfunc_UserUnitGetEconData)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetEconDataL`.
  */
 int moho::cfunc_UserUnitGetEconData(
@@ -2417,9 +2096,6 @@ int moho::cfunc_UserUnitGetEconData(
 }
 
 /**
- * Address: 0x008C5180 (FUN_008C5180, func_UserUnitGetEconData_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetEconData()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetEconData_LuaFuncDef()
@@ -2436,9 +2112,6 @@ CScrLuaInitForm* moho::func_UserUnitGetEconData_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C51E0 (FUN_008C51E0, cfunc_UserUnitGetEconDataL)
- *
- * What it does:
  * Pushes one Lua table with per-second economy lanes for this user unit.
  */
 int moho::cfunc_UserUnitGetEconDataL(
@@ -2464,9 +2137,6 @@ int moho::cfunc_UserUnitGetEconDataL(
 }
 
 /**
- * Address: 0x008C5400 (FUN_008C5400, cfunc_UserUnitGetCommandQueue)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_UserUnitGetCommandQueueL`.
  */
@@ -2478,9 +2148,6 @@ int moho::cfunc_UserUnitGetCommandQueue(
 }
 
 /**
- * Address: 0x008C5420 (FUN_008C5420, func_UserUnitGetCommandQueue_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetCommandQueue()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetCommandQueue_LuaFuncDef()
@@ -2497,9 +2164,6 @@ CScrLuaInitForm* moho::func_UserUnitGetCommandQueue_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C5480 (FUN_008C5480, cfunc_UserUnitGetCommandQueueL)
- *
- * What it does:
  * Pushes one Lua array of queued command descriptors (`ID`, `type`,
  * `position`) for this user unit.
  */
@@ -2513,7 +2177,7 @@ int moho::cfunc_UserUnitGetCommandQueueL(
   const LuaPlus::LuaObject userUnitObject(LuaPlus::LuaStackObject(state, 1));
   UserUnit* const userUnit = SCR_FromLua_UserUnit(userUnitObject, state);
 
-  const gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const commandRange =
+  const scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const commandRange =
     ResolveUserCommandQueueRange(SelectActiveQueue(userUnit));
   const bool hasPreOrders = (userUnit != nullptr && userUnit->HasTransportPreOrders());
 
@@ -2542,24 +2206,25 @@ int moho::cfunc_UserUnitGetCommandQueueL(
       row.SetInteger(kCommandQueueIdKey, static_cast<int>(helper->mConstantData.cmd));
 
       EUnitCommandType commandTypeValue = ResolveHelperCommandType(*helper);
-      gpg::RRef commandTypeRef{};
-      commandTypeRef = gpg::MakeRRef<moho::EUnitCommandType>(&commandTypeValue);
+      scfa::RRef commandTypeRef{};
+      commandTypeRef = scfa::MakeRRef<moho::EUnitCommandType>(&commandTypeValue);
       const fa::string commandTypeLexical = commandTypeRef.GetLexical();
       row.SetString(kCommandQueueTypeKey, commandTypeLexical.c_str());
 
-      const Wm3::Vector3<float> commandPosition = ResolveHelperTargetPosition(*helper, session);
-      LuaPlus::LuaObject positionObject = SCR_ToLua<Wm3::Vector3<float>>(state, commandPosition);
+      const moho::math::Vector3<float> commandPosition = ResolveHelperTargetPosition(*helper, session);
+      LuaPlus::LuaObject positionObject = SCR_ToLua<moho::math::Vector3<float>>(state, commandPosition);
       row.SetObject(kCommandQueuePositionKey, positionObject);
 
-      // Engine addition (`ui_TransportPreOrders`): an unload of picked cargo names the units it drops, as
-      // `GetEntityId` strings, so the drop holograms (transport_holograms.lua) put each carried unit at the
-      // unload that drops it. The sim's copy of the order's units; empty until it first arrives.
+      // Added in our engine implementation (`ui_TransportPreOrders`): an unload of picked cargo names the
+      // units it drops, as `GetEntityId` strings, so the drop holograms (transport_holograms.lua) put each
+      // carried unit at the unload that drops it. The sim's copy of the order's units; empty until it first
+      // arrives.
       if (ui_TransportPreOrders && commandTypeValue == EUnitCommandType::UNITCOMMAND_TransportUnloadSpecificUnits) {
         LuaPlus::LuaObject unitIds;
         unitIds.AssignNewTable(state, static_cast<int>(helper->mVariableData.mEntIds.size()), 0);
         int unitIndex = 1;
         for (const EntId entityId : helper->mVariableData.mEntIds) {
-          const fa::string entityIdText = gpg::STR_Printf("%d", static_cast<std::int32_t>(entityId));
+          const fa::string entityIdText = scfa::STR_Printf("%d", static_cast<std::int32_t>(entityId));
           unitIds.SetString(unitIndex++, entityIdText.c_str());
         }
         row.SetObject(kCommandQueueUnloadUnitsKey, unitIds);
@@ -2577,18 +2242,18 @@ int moho::cfunc_UserUnitGetCommandQueueL(
       row.SetInteger(kCommandQueueIdKey, static_cast<int>(order.nextCommandId));
 
       EUnitCommandType commandTypeValue = order.mCommandType;
-      gpg::RRef commandTypeRef{};
-      commandTypeRef = gpg::MakeRRef<moho::EUnitCommandType>(&commandTypeValue);
+      scfa::RRef commandTypeRef{};
+      commandTypeRef = scfa::MakeRRef<moho::EUnitCommandType>(&commandTypeValue);
       const fa::string commandTypeLexical = commandTypeRef.GetLexical();
       row.SetString(kCommandQueueTypeKey, commandTypeLexical.c_str());
 
-      Wm3::Vector3<float> commandPosition = order.mTarget.mPos;
+      moho::math::Vector3<float> commandPosition = order.mTarget.mPos;
       if (order.mTarget.mType == EAiTargetType::AITARGET_Entity && session != nullptr) {
         if (UserEntity* const targetEntity = session->LookupEntityId(static_cast<EntId>(order.mTarget.mEntityId))) {
           commandPosition = targetEntity->mVariableData.mCurTransform.pos_;
         }
       }
-      LuaPlus::LuaObject positionObject = SCR_ToLua<Wm3::Vector3<float>>(state, commandPosition);
+      LuaPlus::LuaObject positionObject = SCR_ToLua<moho::math::Vector3<float>>(state, commandPosition);
       row.SetObject(kCommandQueuePositionKey, positionObject);
 
       queueTable.SetObject(tableIndex++, row);
@@ -2600,9 +2265,6 @@ int moho::cfunc_UserUnitGetCommandQueueL(
 }
 
 /**
- * Address: 0x008C5750 (FUN_008C5750, cfunc_UserUnitGetMissileInfo)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_UserUnitGetMissileInfoL`.
  */
 int moho::cfunc_UserUnitGetMissileInfo(
@@ -2613,9 +2275,6 @@ int moho::cfunc_UserUnitGetMissileInfo(
 }
 
 /**
- * Address: 0x008C5770 (FUN_008C5770, func_UserUnitGetMissileInfo_LuaFuncDef)
- *
- * What it does:
  * Publishes the `UserUnit:GetMissileInfo()` Lua binder.
  */
 CScrLuaInitForm* moho::func_UserUnitGetMissileInfo_LuaFuncDef()
@@ -2632,9 +2291,6 @@ CScrLuaInitForm* moho::func_UserUnitGetMissileInfo_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C57D0 (FUN_008C57D0, cfunc_UserUnitGetMissileInfoL)
- *
- * What it does:
  * Pushes one Lua table with tactical/nuke silo build and storage counters.
  */
 int moho::cfunc_UserUnitGetMissileInfoL(
@@ -2660,9 +2316,6 @@ int moho::cfunc_UserUnitGetMissileInfoL(
 }
 
 /**
- * Address: 0x00836360 (FUN_00836360, cfunc_SetCurrentFactoryForQueueDisplay)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_SetCurrentFactoryForQueueDisplayL`.
  */
@@ -2674,9 +2327,6 @@ int moho::cfunc_SetCurrentFactoryForQueueDisplay(
 }
 
 /**
- * Address: 0x00836380 (FUN_00836380, func_SetCurrentFactoryForQueueDisplay_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `SetCurrentFactoryForQueueDisplay(unit)` Lua binder.
  */
 CScrLuaInitForm* moho::func_SetCurrentFactoryForQueueDisplay_LuaFuncDef()
@@ -2693,42 +2343,23 @@ CScrLuaInitForm* moho::func_SetCurrentFactoryForQueueDisplay_LuaFuncDef()
 }
 
 /**
- * Address: 0x00835DF0 (FUN_00835DF0, sub_835DF0)
- *
- * IDA signature:
- * void __usercall sub_835DF0(gpg::fastvector_BuildQueueItem *queue@<ebx>,
- *                            Moho::WeakPtr_UserUnit factoryLink);
- *
- * What it does:
- * Appends the currently-bound factory's command queue into `queue` as
- * blueprint/count display rows, coalescing runs of the same blueprint id and
- * collecting each contributing command id onto the row it folded into. Gated on
- * the unit's blueprint carrying the `SHOWQUEUE` category; when it passes, the
- * link is also published into the global `sCurrentBuildFactory`. The by-value
- * weak node is unlinked from the unit's owner chain before returning, which is
- * the argument destruction the binary performs at 0x0083600C.
- *
- * Fidelity note: the SHOWQUEUE gate, the `sCurrentBuildFactory` publish, the
- * command-id collection and the by-value node teardown are recovered from the
- * disassembly. The queue walk itself reuses this TU's already-recovered
- * command-queue resolution (0x008B6F60) and helper decoders (0x008B4140,
- * 0x008B4220) - the binary re-invokes 0x008B6F60 once per loop test rather than
- * hoisting the range, which is an artefact of the emitted loop, not a behaviour
- * difference, because the resolver is idempotent for an unchanged queue.
+ * Appends the currently-bound factory's command queue into `queue` as blueprint/count display rows, coalescing runs of
+ * the same blueprint id and collecting each contributing command id onto the row it folded into.
  */
 void moho::RebuildFactoryQueueDisplaySnapshot(
   FactoryQueueDisplaySnapshot& queue,
   WeakPtr<UserUnit>& factoryLink
 )
 {
-  // 0x00835E17: a null owner-link slot means the argument node never linked, so
-  // there is nothing to walk and nothing to unlink.
+  // A null owner-link slot means the argument node never linked, so there is
+  // nothing to walk and nothing to unlink.
   if (!factoryLink.HasValue()) {
     return;
   }
 
   UserUnit* const userUnit = factoryLink.GetObjectPtr();
-  // Engine addition (`ui_FactoryPreOrders`): a planned factory shows the orders it keeps.
+  // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory shows
+  // the orders it keeps.
   if (moho::PlannedFactoryManager::IsPlannedProxyUnit(userUnit)) {
     if (const auto* const proxy = moho::PlannedFactoryManager::Get().FindByUserUnit(userUnit)) {
       sCurrentBuildFactory = factoryLink;
@@ -2748,10 +2379,9 @@ void moho::RebuildFactoryQueueDisplaySnapshot(
   if (userUnit != nullptr && IsFactoryQueueDisplayEnabledForUnit(userUnit)) {
     UserCommandQueue* const commandQueue = userUnit->GetCommandQueue();
     if (commandQueue != nullptr) {
-      // 0x00835ECB republishes the current factory from the incoming link.
       sCurrentBuildFactory = factoryLink;
 
-      const gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const commandRange =
+      const scfa::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const commandRange =
         ResolveUserCommandQueueRange(commandQueue);
       if (commandRange != nullptr) {
         for (const WeakPtr<UserCommandIssueHelper>& link : *commandRange) {
@@ -2770,8 +2400,8 @@ void moho::RebuildFactoryQueueDisplaySnapshot(
             continue;
           }
 
-          // 0x00835F5A / 0x00835F6F: fold into the tail row when the queue is
-          // non-empty and its last blueprint id matches.
+          // Fold into the tail row when the queue is non-empty and its last
+          // blueprint id matches.
           if (!queue.empty() && queue.back().blueprintId == blueprint->mBlueprintId) {
             FactoryQueueDisplayItem& tail = queue.back();
             tail.count += ResolveHelperBuildCount(*helper);
@@ -2791,14 +2421,6 @@ void moho::RebuildFactoryQueueDisplaySnapshot(
 }
 
 /**
- * Address: 0x00836080 (FUN_00836080, func_AddScriptUIBuildQueueItem)
- *
- * IDA signature:
- * void __usercall func_AddScriptUIBuildQueueItem(gpg::fastvector_BuildQueueItem *queue@<esi>,
- *                                                LuaPlus::LuaState *state,
- *                                                LuaPlus::LuaObject *outQueueTable);
- *
- * What it does:
  * Rewrites `outQueueTable` as a fresh Lua array sized to the queue, one
  * `{ id = <blueprint id>, count = <queued count> }` sub-table per row.
  */
@@ -2821,13 +2443,8 @@ void moho::BuildFactoryQueueLuaTable(
 }
 
 /**
- * Address: 0x008363E0 (FUN_008363E0, cfunc_SetCurrentFactoryForQueueDisplayL)
- *
- * What it does:
- * Binds one optional `UserUnit` argument as the factory whose build queue the UI
- * mirrors: takes a temporary weak link on it, releases the previously-bound
- * factory, erases the published queue, rebuilds it for the new unit and returns
- * the resulting `{id, count}` table (or `nil` when the rebuild produced nothing).
+ * Binds one optional `UserUnit` argument as the factory whose build queue the UI mirrors: takes a temporary weak link
+ * on it, releases the previously-bound factory, erases the published queue.
  */
 int moho::cfunc_SetCurrentFactoryForQueueDisplayL(
   LuaPlus::LuaState* const state
@@ -2835,14 +2452,13 @@ int moho::cfunc_SetCurrentFactoryForQueueDisplayL(
 {
   moho::SCR_ExpectExactArgs(state, 1, kSetCurrentFactoryForQueueDisplayHelpText);
 
-  // 0x00836458: the link slot is the unit's weak-link head at +0x08. The Lua
-  // object is a temporary and dies once the pointer is built.
+  // The link slot is the unit's weak-link head. The Lua object is a
+  // temporary and dies once the pointer is built.
   WeakPtr<UserUnit> factoryLink(GetUserUnitOptional(LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, 1)), state));
 
   LuaPlus::LuaObject queueTable;
 
-  // 0x00836495: drop the previously-bound factory, then 0x008364E3 erases the
-  // published queue before the rebuild refills it.
+  // Drop the previously-bound factory.
   sCurrentBuildFactory.UnlinkFromOwnerChain();
   FactoryQueueDisplayItem* rebasedBegin = nullptr;
   (void)RebaseFactoryQueueRangeAndTrimTail(&rebasedBegin, sCurrentBuildQueue.begin(), sCurrentBuildQueue.end());
@@ -2860,9 +2476,6 @@ int moho::cfunc_SetCurrentFactoryForQueueDisplayL(
 }
 
 /**
- * Address: 0x008C5930 (FUN_008C5930, cfunc_GetBlueprintUser)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetBlueprintUserL`.
  */
 int moho::cfunc_GetBlueprintUser(
@@ -2873,9 +2486,6 @@ int moho::cfunc_GetBlueprintUser(
 }
 
 /**
- * Address: 0x008C5950 (FUN_008C5950, func_GetBlueprintUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the global user-Lua `GetBlueprint` binder.
  */
 CScrLuaInitForm* moho::func_GetBlueprintUser_LuaFuncDef()
@@ -2892,9 +2502,6 @@ CScrLuaInitForm* moho::func_GetBlueprintUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x008C59B0 (FUN_008C59B0, cfunc_GetBlueprintUserL)
- *
- * What it does:
  * Resolves one `UserUnit` Lua object argument and pushes its unit blueprint
  * Lua object result.
  */
@@ -2927,7 +2534,7 @@ int moho::cfunc_UserUnitSetSelectionBracketPositionOverrideL(
   UserUnit* const userUnit = SCR_FromLua_UserUnit(userUnitObject, state);
   if (userUnit != nullptr) {
     const LuaPlus::LuaObject posObject(LuaPlus::LuaStackObject(state, 2));
-    const Wm3::Vector3f pos = moho::SCR_FromLuaCopy<Wm3::Vector3f>(posObject);
+    const moho::math::Vector3f pos = moho::SCR_FromLuaCopy<moho::math::Vector3f>(posObject);
     userUnit->SetSelectionBracketPositionOverride(pos);
   }
   return 0;
@@ -2991,14 +2598,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

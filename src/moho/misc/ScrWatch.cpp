@@ -52,9 +52,6 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x004D6AE0 (FUN_004D6AE0, Moho::ScrWatch::ScrWatch)
-   *
-   * What it does:
    * Initializes one watch entry with empty name and default Lua object payload.
    */
   ScrWatch::ScrWatch()
@@ -63,11 +60,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x004D6B30 (FUN_004D6B30, Moho::ScrWatch::ScrWatch)
-   *
-   * fa::string const &,LuaPlus::LuaObject const &
-   *
-   * What it does:
    * Initializes one watch entry from copied display-name and Lua object lanes.
    */
   ScrWatch::ScrWatch(
@@ -81,9 +73,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004BA710 (FUN_004BA710, Moho::ScrWatch::operator=)
-   *
-   * What it does:
    * Rebinds one watch object to copied name and Lua value lanes.
    */
   ScrWatch& ScrWatch::operator=(
@@ -99,21 +88,9 @@ namespace moho
     return *this;
   }
 
-  /**
-   * Address: 0x004D6B70 (FUN_004D6B70, Moho::ScrWatch::~ScrWatch)
-   * Also emitted at: 0x004B9070 -- the scalar deleting destructor MSVC
-   * generates for any polymorphic class with a virtual destructor (this
-   * class declares `virtual ~ScrWatch()`, no other base). No source line
-   * maps to that emission; a standalone `DestructScrWatchDeleting` free
-   * function previously modelled it as if it needed its own source-level
-   * caller, but nothing ever called it (removed).
-   */
   ScrWatch::~ScrWatch() = default;
 
   /**
-   * Address: 0x004D6BE0 (FUN_004D6BE0, Moho::ScrWatch::GetType)
-   *
-   * What it does:
    * Returns one printable Lua type-name lane for this watch value object.
    */
   fa::string ScrWatch::GetType() const
@@ -124,9 +101,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004D6C30 (FUN_004D6C30, Moho::ScrWatch::GetValue)
-   *
-   * What it does:
    * Formats one printable Lua value lane for this watch entry.
    */
   fa::string ScrWatch::GetValue() const

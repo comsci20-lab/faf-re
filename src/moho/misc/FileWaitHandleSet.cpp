@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/misc/FileWaitHandleSet.h"
 
-#include "gpg/core/utils/Tss.h"
+#include "scfa/core/utils/Tss.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/misc/CZipFile.h"
@@ -27,7 +27,7 @@
 #include <tuple>
 #include <unordered_map>
 
-#include "gpg/core/streams/FileStream.h"
+#include "scfa/core/streams/FileStream.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/ScriptChunkCache.h"
@@ -48,8 +48,8 @@ namespace
 {
   moho::FWaitHandleSet* sPFWaitHandleSet = nullptr;
 
-  // Engine addition (`DISK_SetAccessTrace`): the trace file, and the lock that keeps the
-  // loader, sim and main threads' lines whole.
+  // Added in our engine implementation (`DISK_SetAccessTrace`): the trace file, and the
+  // lock that keeps the loader, sim and main threads' lines whole.
   std::atomic<std::FILE*> sAccessTrace{nullptr};
   std::mutex sAccessTraceLock;
 
@@ -79,9 +79,6 @@ namespace
   }
 
   /**
-   * Address: 0x0045C110 (FUN_0045C110, onExit)
-   *
-   * What it does:
    * Releases one heap-allocated disk thread-state error string value.
    */
   void DestroyDiskThreadStateString(
@@ -91,7 +88,7 @@ namespace
     delete value;
   }
 
-  /** Deletes a thread's error string, when the thread ends or the slot is released (0x0045C110). */
+  /** Deletes a thread's error string, when the thread ends or the slot is released. */
   struct DiskThreadStateStringDeleter
   {
     static void operator()(
@@ -103,18 +100,12 @@ namespace
   };
 
   /**
-   * Per-thread error-string storage, standing in for the
-   * `boost::thread_specific_ptr` the binary keeps in `FWHSThreadState`: one
-   * slot per thread, whose string is deleted when the thread ends. The engine
-   * has one wait-handle set, so one slot serves it. `TssPtr`'s slot stays valid
-   * after thread storage is gone, which matters here: the wait-handle set is a
-   * function-local static whose destructor runs from atexit, after the primary
-   * thread's thread_local destructors. The slot object itself is never
-   * destroyed, so that destructor (`~FWHSThreadState`) still reaches it.
+   * Per-thread error-string storage, whose string is deleted when the thread ends. The engine has one wait-handle set,
+   * so one slot serves it.
    */
-  [[nodiscard]] gpg::core::TssPtr<fa::string, DiskThreadStateStringDeleter>& DiskThreadStateString()
+  [[nodiscard]] scfa::core::TssPtr<fa::string, DiskThreadStateStringDeleter>& DiskThreadStateString()
   {
-    static auto* const slot = new gpg::core::TssPtr<fa::string, DiskThreadStateStringDeleter>();
+    static auto* const slot = new scfa::core::TssPtr<fa::string, DiskThreadStateStringDeleter>();
     return *slot;
   }
 
@@ -138,9 +129,6 @@ namespace
   }
 
   /**
-   * Address: 0x00456B40 (FUN_00456B40, sub_456B40)
-   *
-   * What it does:
    * Creates one nested `Flags` table, stores it under the owner table at
    * `ownerTableIndex`, and returns a stack view for the nested table.
    */
@@ -157,115 +145,60 @@ namespace
   }
 
   /**
-   * Address: 0x0045F260 (FUN_0045F260, sub_45F260)
-   *
-   * What it does:
    * Allocates raw storage for one-or-more zip-entry map nodes with overflow
    * guard semantics.
    */
-  /**
-   * Address: 0x0045DD80 (FUN_0045DD80)
-   *
-   * What it does:
-   * Tail-thunk adapter that forwards one single-node zip-entry allocation
-   * lane into `FUN_0045F260`.
-   */
   [[maybe_unused]]
   /**
-   * Address: 0x0045F380 (FUN_0045F380, sub_45F380)
-   *
-   * What it does:
    * Allocates raw storage for one-or-more file-info map nodes with overflow
    * guard semantics.
    */
   /**
-   * Address: 0x0045E320 (FUN_0045E320, sub_45E320)
-   *
-   * What it does:
    * Allocates raw storage for one file-info map node.
    */
   /**
-   * Address: 0x0045C8F0 (FUN_0045C8F0, std::map_string_FWHSEntry::_Lbound)
-   *
-   * What it does:
    * Returns the first zip-entry node whose key is not less than the canonical
    * path.
    */
   /**
-   * Address: 0x0045AF50 (FUN_0045AF50, std::map_string_FWHSEntry::find)
-   *
-   * What it does:
    * Finds one exact canonical-path match in the zip-entry map and returns the
    * map head sentinel when not found.
    */
   /**
-   * Address: 0x0045D080 (FUN_0045D080, std::map_string_SDiskFileInfo::_Lbound)
-   *
-   * What it does:
    * Returns the first file-info node whose key is not less than the canonical
    * path.
    */
   /**
-   * Address: 0x0045B160 (FUN_0045B160, std::map_string_SDiskFileInfo::find)
-   *
-   * What it does:
    * Finds one exact canonical-path match in the file-info map and returns the
    * map head sentinel when not found.
    */
   /**
-   * Address: 0x0045DFA0 (FUN_0045DFA0, sub_45DFA0)
-   *
-   * What it does:
    * Allocates and initializes one file-info map node for insertion.
    */
   /**
-   * Address: 0x0045DF60 (FUN_0045DF60, sub_45DF60)
-   *
-   * What it does:
    * Allocates and initializes one file-info map head/sentinel node.
    */
   /**
-   * Address: 0x0045DE90 (FUN_0045DE90, sub_45DE90)
-   *
-   * What it does:
    * Returns the left-most descendant from one file-info tree node.
    */
   /**
-   * Address: 0x0045DE70 (FUN_0045DE70, sub_45DE70)
-   *
-   * What it does:
    * Returns the right-most descendant from one file-info tree node.
    */
   /**
-   * Address: 0x0045E3A0 (FUN_0045E3A0, sub_45E3A0)
-   *
-   * What it does:
    * Moves one file-info iterator node to its in-order successor.
    */
   /**
-   * Address: 0x0045E340 (FUN_0045E340, sub_45E340)
-   *
-   * What it does:
    * Moves one file-info iterator node to its in-order predecessor.
    */
   /**
-   * Address: 0x0045DF10 (FUN_0045DF10, std::map_string_SDiskFileInfo::upper_bound)
-   *
-   * What it does:
    * Returns the first file-info node whose key is greater than the canonical
    * path.
    */
   /**
-   * Address: 0x0045AFE0 (FUN_0045AFE0, std::map_string_SDiskFileInfo::operator[])
-   *
-   * What it does:
    * Finds or creates one file-info cache record for the canonical path and
    * returns a typed reference to the value payload.
    */
   /**
-   * Address: 0x0045B100 (FUN_0045B100, std::map_string_SDiskFileInfo::erase)
-   *
-   * What it does:
    * Removes file-info cache nodes for one canonical key and returns the number
    * of erased nodes.
    */
@@ -293,7 +226,7 @@ namespace
     moho::SDiskFileInfo* const outInfo
   )
   {
-    const std::wstring sourcePathWide = gpg::STR_Utf8ToWide(canonicalPath.c_str());
+    const std::wstring sourcePathWide = scfa::STR_Utf8ToWide(canonicalPath.c_str());
     WIN32_FILE_ATTRIBUTE_DATA fileInfo{};
     if (::GetFileAttributesExW(sourcePathWide.c_str(), GetFileExInfoStandard, &fileInfo) == FALSE) {
       if (outInfo != nullptr) {
@@ -371,9 +304,6 @@ namespace
   {
   public:
     /**
-     * Address: 0x00457CA0 (FUN_00457CA0, ScopedWaitNotify::ScopedWaitNotify)
-     *
-     * What it does:
      * Acquires one shared wait lane and arms deferred notify-on-scope-exit.
      */
     explicit ScopedWaitNotify(
@@ -392,9 +322,6 @@ namespace
     }
 
     /**
-     * Address: 0x00457CB0 (FUN_00457CB0, ScopedWaitNotify::NotifyNow)
-     *
-     * What it does:
      * Emits one deferred shared-lane notify exactly once for the owning
      * wait-handle set.
      */
@@ -432,22 +359,17 @@ namespace
   };
 
   /**
-   * Address: 0x00459100 (FUN_00459100, func_OpenFileRead)
-   *
-   * Moho::FWaitHandleSet &,gpg::StrArg
-   *
-   * What it does:
    * Opens one canonicalized path from the mounted zip-entry map when present;
    * otherwise opens a plain file stream from disk.
    */
   [[nodiscard]]
-  fa::auto_ptr<gpg::Stream> OpenFileReadFromWaitHandleSet(
+  fa::auto_ptr<scfa::Stream> OpenFileReadFromWaitHandleSet(
     moho::FWaitHandleSet& waitHandleSet,
-    const gpg::StrArg sourcePath
+    const scfa::StrArg sourcePath
   )
   {
     fa::string canonicalPath{};
-    gpg::STR_CanonizeFilename(&canonicalPath, sourcePath != nullptr ? sourcePath : "");
+    scfa::STR_CanonizeFilename(&canonicalPath, sourcePath != nullptr ? sourcePath : "");
 
     ScopedWaitNotify notifyGuard(waitHandleSet);
 
@@ -459,7 +381,7 @@ namespace
       notifyGuard.NotifyNow();
 
       if (handle == nullptr || handle->mZipFile == nullptr) {
-        return fa::auto_ptr<gpg::Stream>(nullptr);
+        return fa::auto_ptr<scfa::Stream>(nullptr);
       }
 
       moho::DISK_TraceAccess("open", canonicalPath.c_str());
@@ -467,49 +389,30 @@ namespace
     }
 
     moho::DISK_TraceAccess("open", canonicalPath.c_str());
-    return fa::auto_ptr<gpg::Stream>(new gpg::FileStream(canonicalPath.c_str(), gpg::Stream::ModeReceive, 0x0Bu, 4096));
+    return fa::auto_ptr<scfa::Stream>(
+      new scfa::FileStream(canonicalPath.c_str(), scfa::Stream::ModeReceive, 0x0Bu, 4096)
+    );
   }
 
   /**
-   * Address: 0x0045E080 (FUN_0045E080, sub_45E080)
-   *
-   * What it does:
    * Moves one zip-map iterator node to its in-order predecessor.
    */
   /**
-   * Address: 0x0045D170 (FUN_0045D170, std::map_string_FWHSEntry::Iterator::inc)
-   *
-   * What it does:
    * Advances one zip-map node iterator to its in-order successor.
    */
   /**
-   * Address context:
-   * - 0x0045E1B0 (FUN_0045E1B0, sub_45E1B0) shared node initializer lane.
-   * - 0x0045C940 (FUN_0045C940, sub_45C940) allocator wrapper.
-   *
-   * What it does:
    * Allocates and initializes one zip-entry map node for insertion.
    */
   /**
-   * Address: 0x0045DD20 (FUN_0045DD20, sub_45DD20)
-   *
-   * What it does:
    * Allocates and initializes one zip-entry map head/sentinel node.
    */
   /**
-   * Address: 0x0045C800 (FUN_0045C800, sub_45C800)
-   *
-   * What it does:
    * Erases one half-open zip-map iterator range `[first, last)` and returns
    * the first iterator not erased.
    */
   /**
-   * Every entry the given archive contributed to the mounted-file index.
-   *
-   * The map is keyed on the path, not on the handle, so unmounting scans it -
-   * which is what the binary does too: `RemoveEntry` and `MountZipFile`'s
-   * failure path both walk from the leftmost node and erase the first match,
-   * over and over, until the walk comes back empty.
+   * Every entry the given archive contributed to the mounted-file index. The map is keyed on the path, not on the
+   * handle, so unmounting scans it, over and over, until the walk comes back empty.
    */
   [[nodiscard]]
   moho::FWHSZipEntryMap::iterator FindZipEntryByHandle(
@@ -539,18 +442,18 @@ namespace
     return nullptr;
   }
 
-  // Engine addition (the launcher's game-file update without a restart): the file each mounted archive was opened
-  // from, by size and write time, so a mount of the same path after the file was replaced on disk opens the new one
-  // instead of handing back the old archive. Read and written under the wait-handle set's exclusive lock.
+  // Added in our engine implementation (the launcher's game-file update without a restart): the file each mounted
+  // archive was opened from, by size and write time, so a mount of the same path after the file was replaced on
+  // disk opens the new one instead of handing back the old archive. Read and written under the wait-handle set's
+  // exclusive lock.
   struct ArchiveStamp
   {
     std::uintmax_t size = 0;
     std::filesystem::file_time_type time{};
   };
 
-  // Only found and erased by key, never walked: the map's order reaches nothing (mounting is outside the sim).
-  // Never destroyed: the wait-handle set is made before it, so at exit its destructor (the VFS's mount points let
-  // their archives go, RemoveEntry) runs after a static map here would already be gone (issue #543).
+  // Only found and erased by key, never walked: the map's order reaches nothing (mounting is outside the sim). Never
+  // destroyed: the wait-handle set is made before it.
   std::unordered_map<const moho::SFileWaitHandle*, ArchiveStamp>& ArchiveStamps()
   {
     static auto* const stamps = new std::unordered_map<const moho::SFileWaitHandle*, ArchiveStamp>();
@@ -564,12 +467,10 @@ namespace
   {
 #if SCFA_PLATFORM_POSIX
     // The canonical path is the engine's form (`\users\...\lua.nx2`), which only the Win32 file calls convert here
-    // (CZipFile opens the archive through CreateFileW). Unconverted, it named no file: no stamp was taken, so a
-    // replaced archive read as unchanged, a remount kept the old directory, and its reads, which reopen the archive by
-    // path, met the new file's bytes at the old offsets.
+    // (CZipFile opens the archive through CreateFileW).
     const std::filesystem::path path(platform::posix::NativePath(canonicalPath.c_str()));
 #else
-    const std::filesystem::path path(gpg::STR_Utf8ToWide(canonicalPath.c_str()));
+    const std::filesystem::path path(scfa::STR_Utf8ToWide(canonicalPath.c_str()));
 #endif
     std::error_code error;
     ArchiveStamp stamp;
@@ -610,9 +511,8 @@ namespace
   }
 
   /**
-   * Adds to ReplacedEntries every entry of `before` and `after` (the same archive path, the file replaced) whose
-   * sizes or time differ or that only one of them has. Zip entries keep no checksum here, so an entry rebuilt with
-   * the same bytes but a new time counts as changed: it loads again, which costs time, never correctness.
+   * Adds to ReplacedEntries every entry of `before` and `after` (the same archive path, the file replaced) whose sizes
+   * or time differ or that only one of them has.
    */
   void NoteChangedEntries(
     const moho::CZipFile& before,
@@ -624,7 +524,7 @@ namespace
     for (const moho::SZipFileCachedEntry& cached : before.mEntries) {
       if (const moho::CZipFileEntry* const e = cached.mEntry.get()) {
         old.emplace(
-          gpg::STR_ToLower(e->mName.c_str()),
+          scfa::STR_ToLower(e->mName.c_str()),
           std::tuple{e->mCompressedSize, e->mUncompressedSize, e->mDosDate, e->mDosTime}
         );
       }
@@ -646,7 +546,7 @@ namespace
       if (e == nullptr) {
         continue;
       }
-      const fa::string lowered = gpg::STR_ToLower(e->mName.c_str());
+      const fa::string lowered = scfa::STR_ToLower(e->mName.c_str());
       const auto it = old.find(lowered);
       if (
         it == old.end() || it->second != std::tuple{e->mCompressedSize, e->mUncompressedSize, e->mDosDate, e->mDosTime}
@@ -663,10 +563,8 @@ namespace
   }
 
   /**
-   * Takes a replaced archive off the mounted-archive list and out of the mounted-file index, in one pass, so its
-   * path's entries can name the new archive. The handle lives on for whoever still holds it (a file system built
-   * before the update, a stream open on it) and goes as before when the last of them lets go; it has no entries
-   * left for `RemoveEntry` to erase then.
+   * Takes a replaced archive off the mounted-archive list and out of the mounted-file index, in one pass, so its path's
+   * entries can name the new archive.
    */
   void RetireReplacedArchive(
     moho::FWaitHandleSet& waitHandleSet,
@@ -693,22 +591,17 @@ namespace
   }
 
   /**
-   * Address: 0x004584B0 (FUN_004584B0, func_MountZipFile)
-   *
-   * gpg::StrArg
-   *
-   * What it does:
    * Canonicalizes one zip path, deduplicates mounted handles by archive path,
    * then inserts all non-directory zip entries into the mounted zip-entry map.
    */
   [[nodiscard]]
   moho::SFileWaitHandle* MountZipFile(
     moho::FWaitHandleSet& waitHandleSet,
-    const gpg::StrArg sourcePath
+    const scfa::StrArg sourcePath
   )
   {
     fa::string canonicalPath{};
-    gpg::STR_CanonizeFilename(&canonicalPath, sourcePath != nullptr ? sourcePath : "");
+    scfa::STR_CanonizeFilename(&canonicalPath, sourcePath != nullptr ? sourcePath : "");
 
     waitHandleSet.Lock();
     if (
@@ -761,7 +654,7 @@ namespace
       const std::size_t entryCount = mountedHandle->mZipFile->mEntries.size();
       for (std::size_t entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
         const fa::string loweredEntryName =
-          gpg::STR_ToLower(mountedHandle->mZipFile->GetEntryName(static_cast<std::uint32_t>(entryIndex)).c_str());
+          scfa::STR_ToLower(mountedHandle->mZipFile->GetEntryName(static_cast<std::uint32_t>(entryIndex)).c_str());
         if (!loweredEntryName.empty() && loweredEntryName[loweredEntryName.size() - 1] == '/') {
           continue;
         }
@@ -806,9 +699,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x0045B210 (FUN_0045B210, Moho::CDiskThreadState::Create)
- *
- * What it does:
  * Creates the thread-specific slot `FWaitHandleSet::ErrorString` reads.
  */
 moho::FWHSThreadState::FWHSThreadState()
@@ -816,9 +706,6 @@ moho::FWHSThreadState::FWHSThreadState()
 {}
 
 /**
- * Address: 0x0045B290 (FUN_0045B290, boost::thread_specific_ptr::release)
- *
- * What it does:
  * Releases the calling thread's error string and the slot.
  */
 moho::FWHSThreadState::~FWHSThreadState()
@@ -828,9 +715,6 @@ moho::FWHSThreadState::~FWHSThreadState()
 }
 
 /**
- * Address: 0x00413F20 (FUN_00413F20)
- *
- * What it does:
  * Takes and drops the mutex once, so no gate operation is mid-flight, before
  * the condition and the mutex are destroyed.
  */
@@ -840,22 +724,14 @@ moho::FWHSLock::~FWHSLock()
 }
 
 /**
- * Address: 0x00457FF0 (FUN_00457FF0, func_InitFileCWaitHandleSet)
- *
- * What it does:
  * Constructs the gate, the empty archive list and maps, no VFS, and the
- * thread-specific error slot. The binary's copy has `this` folded to the one
- * instance in `FILE_EnsureWaitHandleSet`.
+ * thread-specific error slot.
  */
 moho::FWaitHandleSet::FWaitHandleSet() = default;
 
 /**
- * Address: 0x004580C0 (FUN_004580C0)
- *
- * What it does:
- * Deletes the VFS and unpublishes `sPFWaitHandleSet`; the members then
- * release the error slot, both maps and the archive list, and the gate
- * destructor runs last.
+ * Deletes the VFS and unpublishes `sPFWaitHandleSet`; the members then release the error slot, both maps and the
+ * archive list, and the gate destructor runs last.
  */
 moho::FWaitHandleSet::~FWaitHandleSet()
 {
@@ -866,10 +742,6 @@ moho::FWaitHandleSet::~FWaitHandleSet()
 }
 
 /**
- * Address: 0x00457F90 (FUN_00457F90, func_EnsureFileCWaitHandleSet)
- * Address: 0x00BEF5A0 (FUN_00BEF5A0, atexit destructor of the FWaitHandleSet object)
- *
- * What it does:
  * Constructs the process's wait-handle set on first use and publishes it.
  */
 void moho::FILE_EnsureWaitHandleSet()
@@ -879,9 +751,6 @@ void moho::FILE_EnsureWaitHandleSet()
 }
 
 /**
- * Address: 0x00457ED0 (FUN_00457ED0, Moho::GetFWaitHandleSet)
- *
- * What it does:
  * Returns the process-global file wait-handle runtime pointer.
  */
 moho::FWaitHandleSet* moho::FILE_GetWaitHandleSet()
@@ -891,62 +760,45 @@ moho::FWaitHandleSet* moho::FILE_GetWaitHandleSet()
 }
 
 /**
- * Address: 0x00459C40 (FUN_00459C40, ?DISK_OpenFileRead@Moho@@YA?AV?$auto_ptr@VStream@gpg@@@std@@VStrArg@gpg@@@Z)
- *
- * gpg::StrArg
- *
- * What it does:
  * Opens one source path for read through the file wait-handle owner and
  * mounted zip-entry lookup chain.
  */
-fa::auto_ptr<gpg::Stream> moho::DISK_OpenFileRead(
-  const gpg::StrArg sourcePath
+fa::auto_ptr<scfa::Stream> moho::DISK_OpenFileRead(
+  const scfa::StrArg sourcePath
 )
 {
   FILE_EnsureWaitHandleSet();
   if (sPFWaitHandleSet == nullptr) {
-    return fa::auto_ptr<gpg::Stream>(nullptr);
+    return fa::auto_ptr<scfa::Stream>(nullptr);
   }
 
   return OpenFileReadFromWaitHandleSet(*sPFWaitHandleSet, sourcePath);
 }
 
 /**
- * Address: 0x00459B90 (FUN_00459B90, ?DISK_OpenFileWrite@Moho@@YA?AV?$auto_ptr@VStream@gpg@@@std@@VStrArg@gpg@@@Z)
- *
- * gpg::StrArg
- *
- * What it does:
- * Opens one source path for write through a buffered `gpg::FileStream`. A
- * failed open (the 0x00459C04 catch funclet) records the exception text as the
- * disk error, read back by `DISK_GetLastError`, and returns null; callers such
- * as `VCR_CreateReplay` then log and carry on without the file.
+ * Opens one source path for write through a buffered `scfa::FileStream`. A failed open records the exception text as
+ * the disk error, read back by `DISK_GetLastError`, and returns null.
  */
-fa::auto_ptr<gpg::Stream> moho::DISK_OpenFileWrite(
-  const gpg::StrArg sourcePath
+fa::auto_ptr<scfa::Stream> moho::DISK_OpenFileWrite(
+  const scfa::StrArg sourcePath
 )
 {
   try {
-    return fa::auto_ptr<gpg::Stream>(
-      new gpg::FileStream(sourcePath != nullptr ? sourcePath : "", gpg::Stream::ModeSend, 0u, 4096)
+    return fa::auto_ptr<scfa::Stream>(
+      new scfa::FileStream(sourcePath != nullptr ? sourcePath : "", scfa::Stream::ModeSend, 0u, 4096)
     );
   } catch (const std::exception& error) {
     FWaitHandleSet::GetErrorString()->assign_owned(error.what());
-    return fa::auto_ptr<gpg::Stream>(nullptr);
+    return fa::auto_ptr<scfa::Stream>(nullptr);
   }
 }
 
 /**
- * Address: 0x00459AF0 (FUN_00459AF0, ?DISK_MountZipFile@Moho@@YA?AVCDiskMountedZipHandle@1@VStrArg@gpg@@@Z)
- *
- * gpg::StrArg
- *
- * What it does:
  * Mounts one zip archive through the process wait-handle runtime and returns
  * the intrusive mounted-handle reference.
  */
 moho::SFileWaitHandle* moho::DISK_MountZipFile(
-  const gpg::StrArg sourcePath
+  const scfa::StrArg sourcePath
 )
 {
   FILE_EnsureWaitHandleSet();
@@ -971,16 +823,11 @@ fa::vector<fa::string> moho::DISK_TakeReplacedArchiveEntries()
 }
 
 /**
- * Address: 0x00459CD0 (FUN_00459CD0, ?DISK_ReadFile@Moho@@YA?AU?$MemBuffer@D@gpg@@VStrArg@3@@Z)
- *
- * gpg::StrArg
- *
- * What it does:
  * Reads one source path into an owned mutable memory buffer through the
  * process wait-handle runtime.
  */
-gpg::MemBuffer<char> moho::DISK_ReadFile(
-  const gpg::StrArg sourcePath
+scfa::MemBuffer<char> moho::DISK_ReadFile(
+  const scfa::StrArg sourcePath
 )
 {
   FILE_EnsureWaitHandleSet();
@@ -992,16 +839,11 @@ gpg::MemBuffer<char> moho::DISK_ReadFile(
 }
 
 /**
- * Address: 0x00459D10 (FUN_00459D10, ?DISK_MemoryMapFile@Moho@@YA?AU?$MemBuffer@$$CBD@gpg@@VStrArg@3@@Z)
- *
- * gpg::StrArg
- *
- * What it does:
  * Maps one source path into an immutable shared byte view through the process
  * wait-handle runtime.
  */
-gpg::MemBuffer<const char> moho::DISK_MemoryMapFile(
-  const gpg::StrArg sourcePath
+scfa::MemBuffer<const char> moho::DISK_MemoryMapFile(
+  const scfa::StrArg sourcePath
 )
 {
   FILE_EnsureWaitHandleSet();
@@ -1013,10 +855,6 @@ gpg::MemBuffer<const char> moho::DISK_MemoryMapFile(
 }
 
 /**
- * Address: 0x00459D50 (FUN_00459D50,
- * ?DISK_GetLastError@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ)
- *
- * What it does:
  * Returns a copy of the current thread-local disk error text.
  */
 fa::string moho::DISK_GetLastError()
@@ -1029,9 +867,6 @@ fa::string moho::DISK_GetLastError()
 }
 
 /**
- * Address: 0x00459DC0 (FUN_00459DC0, ?DISK_GetVFS@Moho@@YAPAVCVirtualFileSystem@1@XZ)
- *
- * What it does:
  * Returns the process-global mounted virtual file-system owner pointer.
  */
 moho::CVirtualFileSystem* moho::DISK_GetVFS()
@@ -1042,9 +877,6 @@ moho::CVirtualFileSystem* moho::DISK_GetVFS()
 
 /**
  * Installs the mounted virtual file system, returning the previous one.
- *
- * See the header for why this exists: the binary performs this store inline in
- * DISK_SetupDataAndSearchPaths, where the wait-handle set is in reach.
  */
 moho::CVirtualFileSystem* moho::DISK_ExchangeVFS(
   CVirtualFileSystem* const virtualFileSystem
@@ -1061,16 +893,11 @@ moho::CVirtualFileSystem* moho::DISK_ExchangeVFS(
 }
 
 /**
- * Address: 0x00459B60 (FUN_00459B60, ?DISK_InvalidateFileInfoCache@Moho@@YAXVStrArg@gpg@@@Z)
- *
- * gpg::StrArg
- *
- * What it does:
  * Invalidates one canonical file-info cache key in the global wait-handle
  * singleton.
  */
 void moho::DISK_InvalidateFileInfoCache(
-  const gpg::StrArg sourcePath
+  const scfa::StrArg sourcePath
 )
 {
   if (sourcePath == nullptr || sourcePath[0] == '\0') {
@@ -1084,7 +911,8 @@ void moho::DISK_InvalidateFileInfoCache(
 }
 
 /**
- * Engine addition (headless `--disk-trace`): installs or clears the access trace file.
+ * Added in our engine implementation (headless `--disk-trace`): installs or clears the
+ * access trace file.
  */
 void moho::DISK_SetAccessTrace(
   std::FILE* const file
@@ -1098,7 +926,7 @@ void moho::DISK_SetAccessTrace(
 }
 
 /**
- * Engine addition: whether an access trace file is set.
+ * Added in our engine implementation: whether an access trace file is set.
  */
 bool moho::DISK_AccessTraceOn()
 {
@@ -1106,11 +934,12 @@ bool moho::DISK_AccessTraceOn()
 }
 
 /**
- * Engine addition: one `kind path` line in the access trace, when one is set.
+ * Added in our engine implementation: one `kind path` line in the access trace,
+ * when one is set.
  */
 void moho::DISK_TraceAccess(
   const char* const kind,
-  const gpg::StrArg path
+  const scfa::StrArg path
 )
 {
   if (!DISK_AccessTraceOn()) {
@@ -1123,9 +952,6 @@ void moho::DISK_TraceAccess(
 }
 
 /**
- * Address: 0x00456BE0 (FUN_00456BE0, cfunc_DiskFindFiles)
- *
- * What it does:
  * Lua callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_DiskFindFilesL`.
  */
@@ -1137,9 +963,6 @@ int moho::cfunc_DiskFindFiles(
 }
 
 /**
- * Address: 0x00456C60 (FUN_00456C60, cfunc_DiskFindFilesL)
- *
- * What it does:
  * Enumerates mounted VFS paths that match `(directory, pattern)` and returns
  * a 1-based Lua string array.
  */
@@ -1165,7 +988,7 @@ int moho::cfunc_DiskFindFilesL(
   }
 
   sPFWaitHandleSet->mHandle->EnumerateFiles(directory, pattern, true, &foundPaths);
-  SCR_PrecompileScripts(foundPaths); // engine addition (res_PrecompileScripts)
+  SCR_PrecompileScripts(foundPaths); // Added in our engine implementation (res_PrecompileScripts)
 
   lua_newtable(state->m_state);
   const int resultTableIndex = lua_gettop(state->m_state);
@@ -1179,9 +1002,6 @@ int moho::cfunc_DiskFindFilesL(
 }
 
 /**
- * Address: 0x00456C00 (FUN_00456C00, func_DiskFindFiles_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `DiskFindFiles`.
  */
 moho::CScrLuaInitForm* moho::func_DiskFindFiles_LuaFuncDef()
@@ -1193,9 +1013,6 @@ moho::CScrLuaInitForm* moho::func_DiskFindFiles_LuaFuncDef()
 }
 
 /**
- * Address: 0x00456E30 (FUN_00456E30, cfunc_DiskGetFileInfo)
- *
- * What it does:
  * Lua callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_DiskGetFileInfoL`.
  */
@@ -1207,9 +1024,6 @@ int moho::cfunc_DiskGetFileInfo(
 }
 
 /**
- * Address: 0x00456EB0 (FUN_00456EB0, cfunc_DiskGetFileInfoL)
- *
- * What it does:
  * Resolves one mounted file path and returns Lua metadata details or `false`
  * when the file does not exist.
  */
@@ -1227,7 +1041,6 @@ int moho::cfunc_DiskGetFileInfoL(
   if (filename == nullptr) {
     filenameArg.TypeError("string");
 
-    // Added manually, not from original binary recovery: protect against nil filename input.
     // Fixes: https://github.com/FAForever/FA-Binary-Patches/issues/125
     lua_pushboolean(state->m_state, 0);
     (void)lua_gettop(state->m_state);
@@ -1247,7 +1060,7 @@ int moho::cfunc_DiskGetFileInfoL(
 
     const std::uint64_t rawTimestamp = (static_cast<std::uint64_t>(fileInfo.mLastWriteTime.dwHighDateTime) << 32U) |
       static_cast<std::uint64_t>(fileInfo.mLastWriteTime.dwLowDateTime);
-    const fa::string timestampText = gpg::STR_Printf("%016llx", rawTimestamp);
+    const fa::string timestampText = scfa::STR_Printf("%016llx", rawTimestamp);
     flagsTable.SetString("TimeStamp", timestampText.c_str());
 
     FILETIME localFileTime{};
@@ -1274,9 +1087,6 @@ int moho::cfunc_DiskGetFileInfoL(
 }
 
 /**
- * Address: 0x00456E50 (FUN_00456E50, func_DiskGetFileInfo_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `DiskGetFileInfo`.
  */
 moho::CScrLuaInitForm* moho::func_DiskGetFileInfo_LuaFuncDef()
@@ -1293,9 +1103,6 @@ moho::CScrLuaInitForm* moho::func_DiskGetFileInfo_LuaFuncDef()
 }
 
 /**
- * Address: 0x00457160 (FUN_00457160, cfunc_DiskToLocal)
- *
- * What it does:
  * Lua callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_DiskToLocalL`.
  */
@@ -1307,9 +1114,6 @@ int moho::cfunc_DiskToLocal(
 }
 
 /**
- * Address: 0x004571E0 (FUN_004571E0, cfunc_DiskToLocalL)
- *
- * What it does:
  * Converts one system path to mounted/local VFS path form.
  */
 int moho::cfunc_DiskToLocalL(
@@ -1335,9 +1139,6 @@ int moho::cfunc_DiskToLocalL(
 }
 
 /**
- * Address: 0x00457180 (FUN_00457180, func_DiskToLocal_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `DiskToLocal`.
  */
 moho::CScrLuaInitForm* moho::func_DiskToLocal_LuaFuncDef()
@@ -1349,9 +1150,6 @@ moho::CScrLuaInitForm* moho::func_DiskToLocal_LuaFuncDef()
 }
 
 /**
- * Address: 0x004572E0 (FUN_004572E0, cfunc_Basename)
- *
- * What it does:
  * Lua callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_BasenameL`.
  */
@@ -1363,9 +1161,6 @@ int moho::cfunc_Basename(
 }
 
 /**
- * Address: 0x00457360 (FUN_00457360, cfunc_BasenameL)
- *
- * What it does:
  * Returns the last path component for one input path, with optional
  * extension stripping.
  */
@@ -1390,9 +1185,6 @@ int moho::cfunc_BasenameL(
 }
 
 /**
- * Address: 0x00457300 (FUN_00457300, func_Basename_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `Basename`.
  */
 moho::CScrLuaInitForm* moho::func_Basename_LuaFuncDef()
@@ -1404,9 +1196,6 @@ moho::CScrLuaInitForm* moho::func_Basename_LuaFuncDef()
 }
 
 /**
- * Address: 0x00457460 (FUN_00457460, cfunc_Dirname)
- *
- * What it does:
  * Lua callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_DirnameL`.
  */
@@ -1418,9 +1207,6 @@ int moho::cfunc_Dirname(
 }
 
 /**
- * Address: 0x004574E0 (FUN_004574E0, cfunc_DirnameL)
- *
- * What it does:
  * Returns one path with trailing filename removed.
  */
 int moho::cfunc_DirnameL(
@@ -1442,9 +1228,6 @@ int moho::cfunc_DirnameL(
 }
 
 /**
- * Address: 0x00457480 (FUN_00457480, func_Dirname_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `Dirname`.
  */
 moho::CScrLuaInitForm* moho::func_Dirname_LuaFuncDef()
@@ -1456,9 +1239,6 @@ moho::CScrLuaInitForm* moho::func_Dirname_LuaFuncDef()
 }
 
 /**
- * Address: 0x004575C0 (FUN_004575C0, cfunc_FileCollapsePath)
- *
- * What it does:
  * Lua callback thunk that unwraps `lua_State*` and forwards to
  * `cfunc_FileCollapsePathL`.
  */
@@ -1470,9 +1250,6 @@ int moho::cfunc_FileCollapsePath(
 }
 
 /**
- * Address: 0x00457640 (FUN_00457640, cfunc_FileCollapsePathL)
- *
- * What it does:
  * Collapses one path (`/./`, `/../`) and returns `(collapsedPath, success)`.
  */
 int moho::cfunc_FileCollapsePathL(
@@ -1497,9 +1274,6 @@ int moho::cfunc_FileCollapsePathL(
 }
 
 /**
- * Address: 0x004575E0 (FUN_004575E0, func_FileCollapsePath_LuaFuncDef)
- *
- * What it does:
  * Returns/creates the global Lua binder definition for `FileCollapsePath`.
  */
 moho::CScrLuaInitForm* moho::func_FileCollapsePath_LuaFuncDef()
@@ -1515,49 +1289,31 @@ moho::CScrLuaInitForm* moho::func_FileCollapsePath_LuaFuncDef()
   return &binder;
 }
 
-/**
- * Address: 0x00BC45C0 (FUN_00BC45C0, register_DiskFindFiles_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_DiskFindFiles_LuaFuncDef()
 {
   return func_DiskFindFiles_LuaFuncDef();
 }
 
-/**
- * Address: 0x00BC45D0 (FUN_00BC45D0, register_DiskGetFileInfo_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_DiskGetFileInfo_LuaFuncDef()
 {
   return func_DiskGetFileInfo_LuaFuncDef();
 }
 
-/**
- * Address: 0x00BC45E0 (FUN_00BC45E0, register_DiskToLocal_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_DiskToLocal_LuaFuncDef()
 {
   return func_DiskToLocal_LuaFuncDef();
 }
 
-/**
- * Address: 0x00BC45F0 (FUN_00BC45F0, register_Basename_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_Basename_LuaFuncDef()
 {
   return func_Basename_LuaFuncDef();
 }
 
-/**
- * Address: 0x00BC4600 (FUN_00BC4600, register_Dirname_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_Dirname_LuaFuncDef()
 {
   return func_Dirname_LuaFuncDef();
 }
 
-/**
- * Address: 0x00BC4610 (FUN_00BC4610, register_FileCollapsePath_LuaFuncDef)
- */
 moho::CScrLuaInitForm* moho::register_FileCollapsePath_LuaFuncDef()
 {
   return func_FileCollapsePath_LuaFuncDef();
@@ -1566,8 +1322,7 @@ moho::CScrLuaInitForm* moho::register_FileCollapsePath_LuaFuncDef()
 namespace
 {
   /**
-   * Runs this file's registration thunks at static-init time, which is where
-   * the binary drives them from (the CRT initialiser array).
+   * Runs this file's registration thunks at static-init time.
    *
    * They were defined and never called, so the binders never joined their
    * init-form set and these globals did not exist in any Lua state. The
@@ -1594,9 +1349,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00413F90 (FUN_00413F90, Moho::FWaitHandleSet::Wait)
- *
- * What it does:
  * Acquires one shared read lane for wait-handle state and waits while an
  * exclusive locker or queued lock waiters are active.
  */
@@ -1610,9 +1362,6 @@ void moho::FWHSLock::Wait()
 }
 
 /**
- * Address: 0x00414030 (FUN_00414030, Moho::FWaitHandleSet::Notify)
- *
- * What it does:
  * Releases one shared read lane and wakes queued exclusive waiters when the
  * shared-reader count reaches zero.
  */
@@ -1626,9 +1375,6 @@ void moho::FWHSLock::Notify()
 }
 
 /**
- * Address: 0x004140A0 (FUN_004140A0, Moho::FWaitHandleSet::Lock)
- *
- * What it does:
  * Acquires the exclusive lock lane, waiting for active readers and any
  * existing exclusive owner to drain.
  */
@@ -1646,9 +1392,6 @@ void moho::FWHSLock::Lock()
 }
 
 /**
- * Address: 0x00414140 (FUN_00414140, Moho::FWaitHandleSet::NotifyAll)
- *
- * What it does:
  * Releases the exclusive lock lane and wakes all waiters.
  */
 void moho::FWHSLock::NotifyAll()
@@ -1659,16 +1402,8 @@ void moho::FWHSLock::NotifyAll()
 }
 
 /**
- * Address: 0x00458CC0 (FUN_00458CC0, ??1FWHSZipFile@Moho@@QAE@XZ)
- * Mangled: ??1FWHSZipFile@Moho@@QAE@XZ
- *
- * IDA signature:
- * void __stdcall Moho::FWHSZipFile::~FWHSZipFile(Moho::SFileWaitHandle* this);
- *
- * What it does:
- * Closes the owned zip file, then unlinks this handle from the active-handle
- * ring and re-points both of its links at itself so the detached node stays a
- * valid one-element ring.
+ * Closes the owned zip file, then unlinks this handle from the active-handle ring and re-points both of its links at
+ * itself so the detached node stays a valid one-element ring.
  */
 moho::SFileWaitHandle::~SFileWaitHandle()
 {
@@ -1676,9 +1411,6 @@ moho::SFileWaitHandle::~SFileWaitHandle()
 }
 
 /**
- * Address: 0x00458BC0 (FUN_00458BC0, Moho::FWaitHandleSet::RemoveEntry)
- *
- * What it does:
  * Unlinks one zip wait-handle entry from the active-handle list, erases all
  * matching zip-map nodes, and destroys the detached handle object.
  */
@@ -1713,14 +1445,11 @@ void moho::FWaitHandleSet::RemoveEntry(
 }
 
 /**
- * Address: 0x00458D30 (FUN_00458D30, Moho::FWaitHandleSet::GetFileInfo)
- *
- * What it does:
  * Resolves metadata for one canonical path through zip-entry records and the
  * cached file-info map, then falls back to Win32 file attributes.
  */
 bool moho::FWaitHandleSet::GetFileInfo(
-  const gpg::StrArg sourcePath,
+  const scfa::StrArg sourcePath,
   SDiskFileInfo* const outInfo,
   const bool realOnly
 )
@@ -1730,7 +1459,7 @@ bool moho::FWaitHandleSet::GetFileInfo(
   }
 
   fa::string canonicalPath{};
-  gpg::STR_CanonizeFilename(&canonicalPath, sourcePath);
+  scfa::STR_CanonizeFilename(&canonicalPath, sourcePath);
 
   Wait();
   const FWHSZipEntryMap::iterator zipEntry = mZipEntries.find(canonicalPath);
@@ -1791,9 +1520,6 @@ bool moho::FWaitHandleSet::GetFileInfo(
 }
 
 /**
- * Address: 0x00457F20 (FUN_00457F20, Moho::FWaitHandleSet::ErrorString)
- *
- * What it does:
  * Returns one thread-local error string storage lane for this wait-handle
  * set owner.
  */
@@ -1803,9 +1529,6 @@ fa::string* moho::FWaitHandleSet::ErrorString()
 }
 
 /**
- * Address: 0x00458280 (FUN_00458280, Moho::FWaitHandleSet::GetErrorString)
- *
- * What it does:
  * Returns the process-global wait-handle thread-local error string storage.
  */
 fa::string* moho::FWaitHandleSet::GetErrorString()
@@ -1820,16 +1543,11 @@ fa::string* moho::FWaitHandleSet::GetErrorString()
 }
 
 /**
- * Address: 0x00459300 (FUN_00459300, Moho::FWaitHandleSet::ReadFile)
- *
- * gpg::StrArg
- *
- * What it does:
  * Reads one canonicalized file path into an owned mutable memory buffer,
  * preferring mounted zip entries when present.
  */
-gpg::MemBuffer<char> moho::FWaitHandleSet::ReadFile(
-  const gpg::StrArg sourcePath
+scfa::MemBuffer<char> moho::FWaitHandleSet::ReadFile(
+  const scfa::StrArg sourcePath
 )
 {
   if (sourcePath == nullptr || sourcePath[0] == '\0') {
@@ -1837,7 +1555,7 @@ gpg::MemBuffer<char> moho::FWaitHandleSet::ReadFile(
   }
 
   fa::string canonicalPath{};
-  gpg::STR_CanonizeFilename(&canonicalPath, sourcePath);
+  scfa::STR_CanonizeFilename(&canonicalPath, sourcePath);
 
   ScopedWaitNotify notifyGuard(*this);
 
@@ -1857,7 +1575,7 @@ gpg::MemBuffer<char> moho::FWaitHandleSet::ReadFile(
     return zipFile->CopyEntry(zipEntryIndex);
   }
 
-  const std::wstring sourcePathWide = gpg::STR_Utf8ToWide(canonicalPath.c_str());
+  const std::wstring sourcePathWide = scfa::STR_Utf8ToWide(canonicalPath.c_str());
   HANDLE fileHandle = ::CreateFileW(
     sourcePathWide.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
   );
@@ -1873,7 +1591,7 @@ gpg::MemBuffer<char> moho::FWaitHandleSet::ReadFile(
     return {};
   }
 
-  gpg::MemBuffer<char> diskBytes = gpg::AllocMemBuffer(static_cast<std::size_t>(fileSize));
+  scfa::MemBuffer<char> diskBytes = scfa::AllocMemBuffer(static_cast<std::size_t>(fileSize));
   if (fileSize != 0 && diskBytes.data() == nullptr) {
     (void)::CloseHandle(fileHandle);
     return {};
@@ -1886,7 +1604,7 @@ gpg::MemBuffer<char> moho::FWaitHandleSet::ReadFile(
     if (readOk == FALSE) {
       SetWaitHandleErrorFromWin32(this);
     } else {
-      SetWaitHandleErrorString(this, gpg::STR_Printf("short read (%u/%u bytes)", bytesRead, fileSize));
+      SetWaitHandleErrorString(this, scfa::STR_Printf("short read (%u/%u bytes)", bytesRead, fileSize));
     }
     return {};
   }
@@ -1901,22 +1619,17 @@ namespace
     "res_LowerInPlace",
     "Lowercase and canonize file names by copying them once and editing in place (1, the default), or a character "
     "at a time as the original does (0). Same names either way.",
-    &gpg::str_LowerInPlace
+    &scfa::str_LowerInPlace
   );
 
 } // namespace
 
 /**
- * Address: 0x004596C0 (FUN_004596C0, Moho::FWaitHandleSet::MemoryMapFile)
- *
- * gpg::StrArg
- *
- * What it does:
  * Maps one canonicalized file path into an immutable shared memory view,
  * preferring mounted zip entries when present.
  */
-gpg::MemBuffer<const char> moho::FWaitHandleSet::MemoryMapFile(
-  const gpg::StrArg sourcePath
+scfa::MemBuffer<const char> moho::FWaitHandleSet::MemoryMapFile(
+  const scfa::StrArg sourcePath
 )
 {
   if (sourcePath == nullptr || sourcePath[0] == '\0') {
@@ -1924,7 +1637,7 @@ gpg::MemBuffer<const char> moho::FWaitHandleSet::MemoryMapFile(
   }
 
   fa::string canonicalPath{};
-  gpg::STR_CanonizeFilename(&canonicalPath, sourcePath);
+  scfa::STR_CanonizeFilename(&canonicalPath, sourcePath);
 
   ScopedWaitNotify notifyGuard(*this);
 
@@ -1944,7 +1657,7 @@ gpg::MemBuffer<const char> moho::FWaitHandleSet::MemoryMapFile(
     return zipFile->ReadEntry(zipEntryIndex);
   }
 
-  const std::wstring sourcePathWide = gpg::STR_Utf8ToWide(canonicalPath.c_str());
+  const std::wstring sourcePathWide = scfa::STR_Utf8ToWide(canonicalPath.c_str());
   HANDLE fileHandle = ::CreateFileW(
     sourcePathWide.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
   );
@@ -1979,18 +1692,15 @@ gpg::MemBuffer<const char> moho::FWaitHandleSet::MemoryMapFile(
   const char* const end = begin + fileSize;
   std::shared_ptr<const char> mappedOwner(begin, &UnmapFileView);
   DISK_TraceAccess("map", canonicalPath.c_str());
-  return gpg::MemBuffer<const char>(mappedOwner, begin, end);
+  return scfa::MemBuffer<const char>(mappedOwner, begin, end);
 }
 
 /**
- * Address: 0x00459070 (FUN_00459070, Moho::FWaitHandleSet::InvalidateFileInfoCache)
- *
- * What it does:
  * Canonicalizes one source path, acquires the exclusive lane, and removes all
  * matching cached file-info entries.
  */
 void moho::FWaitHandleSet::InvalidateFileInfoCache(
-  const gpg::StrArg sourcePath
+  const scfa::StrArg sourcePath
 )
 {
   if (sourcePath == nullptr || sourcePath[0] == '\0') {
@@ -1998,7 +1708,7 @@ void moho::FWaitHandleSet::InvalidateFileInfoCache(
   }
 
   fa::string canonicalPath{};
-  gpg::STR_CanonizeFilename(&canonicalPath, sourcePath);
+  scfa::STR_CanonizeFilename(&canonicalPath, sourcePath);
 
   Lock();
   (void)mFileInfo.erase(canonicalPath);
@@ -2006,14 +1716,11 @@ void moho::FWaitHandleSet::InvalidateFileInfoCache(
 }
 
 /**
- * Alias of FUN_00458D30 (non-canonical helper lane).
- *
- * What it does:
  * Resolves file metadata through the wait-handle/VFS runtime when available.
- * The recovered `realOnly` gate is preserved for callsite parity.
+ * The `realOnly` gate is preserved for callsite parity.
  */
 bool moho::FILE_GetFileInfo(
-  const gpg::StrArg sourcePath,
+  const scfa::StrArg sourcePath,
   SDiskFileInfo* const outInfo,
   const bool realOnly
 )
@@ -2036,7 +1743,7 @@ bool moho::FILE_GetFileInfo(
 
 fa::string* moho::FILE_ToMountedPath(
   fa::string* const outPath,
-  const gpg::StrArg sourcePath
+  const scfa::StrArg sourcePath
 )
 {
   if (outPath == nullptr) {

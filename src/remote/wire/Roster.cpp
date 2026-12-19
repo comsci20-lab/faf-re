@@ -4,7 +4,7 @@
 
 #include <bit>
 
-// Engine addition, server mode: see Roster.h.
+// Added in our engine implementation, server mode: see Roster.h.
 
 namespace scfa::remote::wire
 {

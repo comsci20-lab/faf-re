@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The map editor's autosave, recovery and backups (src/editor/doc/EdAutosave.cpp): the note an autosave keeps, when
-// one is due, backups of all of a map's files kept to a count, and Recover putting an autosave back after a backup.
+// The map editor's autosave, when one is due, backups of all of a map's files kept to a count, and Recover putting
+// an autosave back after a backup.
 
 #include "editor/doc/EdAutosave.h"
 

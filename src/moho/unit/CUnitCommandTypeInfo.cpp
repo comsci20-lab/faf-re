@@ -9,15 +9,12 @@
 #include "moho/unit/Broadcaster.h"
 #include "moho/unit/CUnitCommand.h"
 #include "moho/unit/ECommandEvent.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::CUnitCommandTypeInfo;
 
-  /**
-   * Address: 0x00BFEB80 (FUN_00BFEB80, atexit destructor of the TypeInfo object)
-   */
   [[nodiscard]] TypeInfo& GetCUnitCommandTypeInfo() noexcept
   {
     static TypeInfo sInstance;
@@ -28,25 +25,22 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitCommand::sType = nullptr;
-  gpg::RType* CUnitCommand::sPointerType = nullptr;
+  scfa::RType* CUnitCommand::sType = nullptr;
+  scfa::RType* CUnitCommand::sPointerType = nullptr;
 
-  gpg::RType* CUnitCommand::StaticGetClass()
+  scfa::RType* CUnitCommand::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(CUnitCommand));
+      sType = scfa::LookupRType(typeid(CUnitCommand));
     }
     return sType;
   }
 
   /**
-   * Address: 0x006E7CF0 (FUN_006E7CF0, Moho::CUnitCommand::GetClass)
-   *
-   * What it does:
    * Returns the cached reflection descriptor for this `CUnitCommand`
    * instance (vtable slot 0).
    */
-  gpg::RType* CUnitCommand::GetClass() const
+  scfa::RType* CUnitCommand::GetClass() const
   {
     return StaticGetClass();
   }
@@ -54,33 +48,21 @@ namespace moho
   namespace
   {
     /**
-     * Address: 0x006E37A0 (FUN_006E37A0)
-     * Address: 0x00BFEA30 (FUN_00BFEA30, atexit destructor of the RPointerType<CUnitCommand> object)
-     *
-     * What it does:
-     * Constructs the static `RPointerType<CUnitCommand>` descriptor (the
-     * binary's `Moho::CUnitCommand::PointerType`) on first use and
-     * pre-registers it under the `CUnitCommand*` type-info key so subsequent
-     * `LookupRType` queries from the lazy `GetPointerType` lane resolve to
-     * this descriptor.
+     * Constructs the static `RPointerType<CUnitCommand>` descriptor on first use and pre-registers it under the
+     * `CUnitCommand*` type-info key so subsequent `LookupRType` queries from the lazy `GetPointerType` lane resolve to.
      */
     void PreregisterCUnitCommandPointerType()
     {
-      static gpg::RPointerType<moho::CUnitCommand> sDescriptor;
-      gpg::PreRegisterRType(typeid(moho::CUnitCommand*), &sDescriptor);
+      static scfa::RPointerType<moho::CUnitCommand> sDescriptor;
+      scfa::PreRegisterRType(typeid(moho::CUnitCommand*), &sDescriptor);
     }
   } // namespace
 
   /**
-   * Address: 0x006E35F0 (FUN_006E35F0, Moho::CUnitCommand::GetPointerType)
-   *
-   * What it does:
-   * On first call, constructs and pre-registers the static
-   * `RPointerType<CUnitCommand>` descriptor. After that, lazily caches the
-   * `LookupRType(typeid(CUnitCommand*))` result in `sPointerType` and
-   * returns it.
+   * On first call, constructs and pre-registers the static `RPointerType<CUnitCommand>` descriptor. After that, lazily
+   * caches the `LookupRType(typeid(CUnitCommand*))` result in `sPointerType` and returns it.
    */
-  gpg::RType* CUnitCommand::GetPointerType()
+  scfa::RType* CUnitCommand::GetPointerType()
   {
     static const bool sOnceInit = []() {
       PreregisterCUnitCommandPointerType();
@@ -88,28 +70,22 @@ namespace moho
     }();
     (void)sOnceInit;
 
-    gpg::RType* cached = sPointerType;
+    scfa::RType* cached = sPointerType;
     if (!cached) {
-      cached = gpg::LookupRType(typeid(CUnitCommand*));
+      cached = scfa::LookupRType(typeid(CUnitCommand*));
       sPointerType = cached;
     }
 
     return cached;
   }
 
-  /**
-   * Address: 0x006E7E90 (FUN_006E7E90, ??0CUnitCommandTypeInfo@Moho@@QAE@@Z)
-   */
   CUnitCommandTypeInfo::CUnitCommandTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CUnitCommand), this);
+    scfa::PreRegisterRType(typeid(CUnitCommand), this);
   }
 
   /**
-   * Address: 0x006E7F90 (FUN_006E7F90, CUnitCommandTypeInfo non-deleting cleanup body)
-   *
-   * What it does:
    * Clears reflected base/field vector lanes for one `CUnitCommandTypeInfo`
    * instance while preserving outer storage ownership.
    */
@@ -117,30 +93,21 @@ namespace moho
     CUnitCommandTypeInfo* const typeInfo
   ) noexcept
   {
-    gpg::ClearTypeLists(typeInfo);
+    scfa::ClearTypeLists(typeInfo);
   }
 
-  /**
-   * Address: 0x006E7F30 (FUN_006E7F30, Moho::CUnitCommandTypeInfo::dtr)
-   */
   CUnitCommandTypeInfo::~CUnitCommandTypeInfo()
   {
     DestroyCUnitCommandTypeInfoBody(this);
   }
 
-  /**
-   * Address: 0x006E7F20 (FUN_006E7F20, Moho::CUnitCommandTypeInfo::GetName)
-   */
   const char* CUnitCommandTypeInfo::GetName() const
   {
     return "CUnitCommand";
   }
 
-  /**
-   * Address: 0x006E7FD0 (FUN_006E7FD0, sub_6E7FD0)
-   */
   void CUnitCommandTypeInfo::ApplyLegacyBaseVersionLane(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     AddBase_CScriptObject(typeInfo);
@@ -148,49 +115,39 @@ namespace moho
     typeInfo->version_ = 2;
   }
 
-  /**
-   * Address: 0x006E7EF0 (FUN_006E7EF0, Moho::CUnitCommandTypeInfo::Init)
-   */
   void CUnitCommandTypeInfo::Init()
   {
     size_ = sizeof(CUnitCommand);
-    gpg::RType::Init();
+    scfa::RType::Init();
     ApplyLegacyBaseVersionLane(this);
     Finish();
   }
 
-  /**
-   * Address: 0x006EB600 (FUN_006EB600, Moho::CUnitCommandTypeInfo::AddBase_CScriptObject)
-   */
   void CUnitCommandTypeInfo::AddBase_CScriptObject(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBaseViaSlot<CScriptObject>(typeInfo);
+    scfa::AddReflectedBaseViaSlot<CScriptObject>(typeInfo);
   }
 
-  /**
-   * Address: 0x006EB660 (FUN_006EB660, Moho::CUnitCommandTypeInfo::AddBase_Broadcaster_ECommandEvent)
-   */
   void CUnitCommandTypeInfo::AddBase_Broadcaster_ECommandEvent(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RType* baseType = register_Broadcaster_ECommandEvent_RType();
+    scfa::RType* baseType = register_Broadcaster_ECommandEvent_RType();
     if (!baseType) {
-      baseType = gpg::LookupRType(typeid(Broadcaster<ECommandEvent>));
+      baseType = scfa::LookupRType(typeid(Broadcaster<ECommandEvent>));
     }
 
     if (!baseType) {
       return;
     }
 
-    gpg::AddReflectedBaseType(typeInfo, baseType, gpg::BaseSubobjectOffset<CUnitCommand, Broadcaster<ECommandEvent>>());
+    scfa::AddReflectedBaseType(
+      typeInfo, baseType, scfa::BaseSubobjectOffset<CUnitCommand, Broadcaster<ECommandEvent>>()
+    );
   }
 
-  /**
-   * Address: 0x00BD8F30 (FUN_00BD8F30, register_CUnitCommandTypeInfo)
-   */
   void register_CUnitCommandTypeInfo()
   {
     (void)GetCUnitCommandTypeInfo();
@@ -211,13 +168,13 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUnitCommandTypeInfo_67e437,
   moho::register_CUnitCommandTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   PreregisterCUnitCommandPointerType_67e437,
   moho::PreregisterCUnitCommandPointerType
 )

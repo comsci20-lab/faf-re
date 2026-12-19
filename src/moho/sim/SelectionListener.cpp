@@ -6,8 +6,8 @@
 #include <cstdint>
 #include <exception>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "lua/LuaMemAccounting.h"
 #include "lua/LuaObject.h"
 #include "moho/entity/UserEntity.h"
@@ -21,9 +21,8 @@
 namespace
 {
   /**
-   * Resolves a UserUnit's embedded IUnit subobject (at `+0x148`, the
-   * `IUnit` base sub-object), matching the `ResolveIUnitBridge` helper
-   * in CWldSession.cpp.
+   * Resolves a UserUnit's embedded `IUnit` base sub-object, matching the
+   * `ResolveIUnitBridge` helper in CWldSession.cpp.
    */
   [[nodiscard]] moho::IUnit* ResolveUserUnitBridge(
     moho::UserUnit* const userUnit
@@ -35,9 +34,6 @@ namespace
   /**
    * Walks one selection set and appends each unit's Lua handle to `outTable`
    * at 1-based indices.
-   *
-   * FUN_00869060 calls the set's `++` out of line for the first table and
-   * inlines the same successor walk for the other three.
    */
   void AppendSelectionSetUnitsToLuaSequence(
     const moho::WeakSet<moho::UserEntity>* const selectionSet,
@@ -59,9 +55,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00869540 (FUN_00869540)
-   *
-   * What it does:
    * Re-links this listener node into the provided session-listener lane
    * (the lane anchor is the session selection broadcaster sentinel).
    */
@@ -73,9 +66,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00869580 (FUN_00869580)
-   *
-   * What it does:
    * Detaches this selection-listener node from its current lane and leaves it
    * self-linked.
    */
@@ -87,20 +77,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00869060 (FUN_00869060, Moho::SelectionListener::Receive)
-   *
-   * What it does:
-   * Builds four Lua sequence tables from the previous/current/added/removed
-   * selection sets carried by `event`, then dispatches them to
-   * `/lua/ui/game/gamemain.lua:OnSelectionChanged(prev, current, added, removed)`.
-   *
-   * For each selection set, the helper walks the live entries, dispatches the
-   * virtual `IsUserUnit()` to filter
-   * out non-unit entities, and pushes the unit's `GetLuaObject()` handle into
-   * the destination table at the next 1-based sequence index. Lua-level
-   * errors raised during the OnSelectionChanged callback are caught and
-   * routed through `gpg::Warnf` matching the original `"Error running
-   * '/lua/ui/game/gamemain.lua:OnSelectionChanged': %s"` template.
+   * Builds four Lua sequence tables from the previous/current/added/removed selection sets carried by `event`, then
+   * dispatches them to `/lua/ui/game/gamemain.lua:OnSelectionChanged(prev, current, added, removed)`.
    */
   void SelectionListener::OnEvent(
     const SSelectionEvent event
@@ -116,7 +94,7 @@ namespace moho
       return;
     }
     // FAF instrumentation (SCFA_GPU_PROFILE): a selection change's UI script, per call, with its allocations.
-    const gpg::gal::CpuProfileScope profileSelection("UiSelection");
+    const scfa::gal::CpuProfileScope profileSelection("UiSelection");
     const lua::ProfiledAllocationsSince selectionAllocations;
 
     LuaPlus::LuaObject previousSelectionTable(luaState);
@@ -147,12 +125,12 @@ namespace moho
         previousSelectionTable, currentSelectionTable, addedSelectionTable, removedSelectionTable
       );
     } catch (const std::exception& exception) {
-      gpg::Warnf(
-        "Error running '/lua/ui/game/gamemain.lua:OnSelectionChanged': %s",
+      scfa::Warnf(
+        "Failure while running '/lua/ui/game/gamemain.lua:OnSelectionChanged': %s",
         exception.what() != nullptr ? exception.what() : "<unknown>"
       );
     } catch (...) {
-      gpg::Warnf("Error running '/lua/ui/game/gamemain.lua:OnSelectionChanged': %s", "<unknown>");
+      scfa::Warnf("Failure while running '/lua/ui/game/gamemain.lua:OnSelectionChanged': %s", "<unknown>");
     }
     SCFA_PROFILE_COUNT("ui.lua.allocs.selection", selectionAllocations.Blocks());
     SCFA_PROFILE_COUNT("ui.lua.allocbytes.selection", selectionAllocations.Bytes());
@@ -160,24 +138,7 @@ namespace moho
 
   namespace
   {
-    /**
-     * Address: 0x00F5B538 (.data, SelectionListener singleton instance).
-     *
-     * Layout evidence:
-     * - Static-init constructor FUN_00BE62E0 writes the primary vtable
-     *   `??_7SelectionListener@Moho@@6B@` to `*off_F5B538` and the secondary
-     *   `??_7SelectionListener@Moho@@6B?$Listener@USSelectionEvent@Moho@@@Moho@@@`
-     *   to `*off_F5B53C`, then self-links the listener broadcaster lane at
-     *   `off_F5B540/F5B544` (mPrev/mNext) and registers the instance into
-     *   `WLD_GetOnTeardownCallbacks()` via FUN_00869950.
-     * - Atexit handler FUN_00C075D0 unlinks the broadcaster lane and restores
-     *   the base `Listener<SSelectionEvent>` vtable for orderly teardown.
-     *
-     * The engine constructs exactly one `SelectionListener` for the process
-     * lifetime; it is registered with the world-session loader so that
-     * session attach/detach lifecycle hooks (slot 0/1 of the primary vtable)
-     * are invoked across every session lifecycle.
-     */
+    /** The engine constructs exactly one `SelectionListener` for the process lifetime. */
     SelectionListener& GlobalSelectionListener() noexcept
     {
       static SelectionListener sListener;
@@ -185,16 +146,9 @@ namespace moho
     }
 
     /**
-     * Address: 0x00BE62E0 (FUN_00BE62E0, SelectionListener static-init thunk).
-     *
-     * What it does:
      * Constructs the process-global `SelectionListener` instance and registers
      * it with the world-session loader's teardown/attach callback vector.
-     * Called once during CRT `__xc_a` static initialization; the registration
-     * keeps the global instance reachable from the binary's startup graph and
-     * the `OnEvent` slot is then dispatched from
-     * `Broadcaster<SSelectionEvent>::BroadcastEvent` whenever
-     * `CWldSession::SetSelection` runs.
+     * Called once during CRT `__xc_a` static initialization.
      *
      * The registry is typed on `ISessionListener`, this listener's primary
      * base, so the registration is an ordinary base conversion: the session

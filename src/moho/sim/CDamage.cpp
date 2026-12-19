@@ -12,9 +12,9 @@
 #include <typeinfo>
 
 #include "legacy/containers/Vector.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/collision/CColPrimitiveBase.h"
 #include "moho/entity/Shield.h"
 #include "moho/sim/COGrid.h"
@@ -36,15 +36,12 @@
 #include "moho/sim/Sim.h"
 #include "moho/ui/SDebugLine.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   bool gCDamageTypeInfoPreregistered = false;
 
-  /**
-   * Address: 0x00C00B10 (FUN_00C00B10, atexit destructor of the CDamageTypeInfo object)
-   */
   [[nodiscard]] moho::CDamageTypeInfo* AcquireCDamageTypeInfo()
   {
     static moho::CDamageTypeInfo sInstance;
@@ -61,9 +58,6 @@ namespace
   }
 
   /**
-   * Address: 0x00736DB0 (FUN_00736DB0)
-   *
-   * What it does:
    * Returns true when one shield owns a collision primitive and that
    * primitive contains the target entity world-position lane.
    */
@@ -79,44 +73,17 @@ namespace
       }
     }
 
-    gpg::Logf("invalid shield or missing collision primitive!");
+    scfa::Logf("invalid shield, or absent collision primitive!");
     return false;
   }
-
-  struct DamageShieldListSentinelNode
-  {
-    DamageShieldListSentinelNode* next;
-    DamageShieldListSentinelNode* prev;
-    std::uint32_t valueLane;
-  };
-  SCFA_LAYOUT_ASSERT(sizeof(DamageShieldListSentinelNode) == 0x0C, "DamageShieldListSentinelNode size must be 0x0C");
-
-  struct DamagePairSeed
-  {
-    std::uint32_t first;
-    std::uint32_t second;
-  };
-  SCFA_LAYOUT_ASSERT(sizeof(DamagePairSeed) == 0x08, "DamagePairSeed size must be 0x08");
-
-  struct DamageLinkedPairNode
-  {
-    DamageLinkedPairNode* next;
-    DamageLinkedPairNode* prev;
-    std::uint32_t payload0;
-    std::uint32_t payload1;
-  };
-  SCFA_LAYOUT_ASSERT(sizeof(DamageLinkedPairNode) == 0x10, "DamageLinkedPairNode size must be 0x10");
 
 } // namespace
 
 namespace moho
 {
-  gpg::RType* CDamage::sType = nullptr;
+  scfa::RType* CDamage::sType = nullptr;
 
   /**
-   * Address: 0x00736C40 (FUN_00736C40, ??0CDamage@Moho@@QAE@CDamage@Z)
-   *
-   * What it does:
    * Copy-constructs one detached damage payload and re-links copied
    * instigator/target weak lanes into owner intrusive weak chains.
    */
@@ -125,8 +92,8 @@ namespace moho
   )
     : CScriptObject()
     , mMethod(other.mMethod)
-    , mInstigator(other.mInstigator) // 0x00736C85: `WeakPtr`'s copy constructor, linked at the head
-    , mTarget(other.mTarget)         // 0x00736C9D
+    , mInstigator(other.mInstigator) // `WeakPtr`'s copy constructor, linked at the head
+    , mTarget(other.mTarget)
   {
     mRadius = other.mRadius;
     mMaxRadius = other.mMaxRadius;
@@ -140,9 +107,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007384C0 (FUN_007384C0, ??0CDamage@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Creates script-backed CDamage object state and initializes runtime fields
    * used by damage apply helpers.
    */
@@ -160,14 +124,10 @@ namespace moho
     mDamageFriendly = 1;
     mDamageNeutral = 1;
     mDamageSelf = 0;
-    mVector = Wm3::Vec3f::Zero();
+    mVector = moho::math::Vector3f::Zero();
   }
 
   /**
-   * Address: 0x0064BAD0 (FUN_0064BAD0, ??1CDamage@Moho@@QAE@@Z)
-   * Deleting destructor thunk: 0x00736D50 (FUN_00736D50, Moho::CDamage::dtr)
-   *
-   * What it does:
    * Releases string storage and unlinks weak lanes before base teardown
    * (`InstanceCounter<CDamage>`'s -1, then `CScriptObject`).
    */
@@ -178,136 +138,81 @@ namespace moho
     mInstigator.ResetFromObject(nullptr);
   }
 
-  /**
-   * Address: 0x00736C00 (FUN_00736C00, Moho::CDamage::GetClass)
-   */
-  gpg::RType* CDamage::GetClass() const
+  scfa::RType* CDamage::GetClass() const
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(CDamage));
+      sType = scfa::LookupRType(typeid(CDamage));
     }
     return sType;
   }
 
-  /**
-   * Address: 0x00736C20 (FUN_00736C20, Moho::CDamage::GetDerivedObjectRef)
-   */
-  gpg::RRef CDamage::GetDerivedObjectRef()
+  scfa::RRef CDamage::GetDerivedObjectRef()
   {
-    return gpg::MakeSelfRef(this);
+    return scfa::MakeSelfRef(this);
   }
 
-  /**
-   * Address: 0x007382A0 (FUN_007382A0, Moho::CDamageTypeInfo::dtr)
-   */
   CDamageTypeInfo::~CDamageTypeInfo() = default;
 
-  /**
-   * Address: 0x00738290 (FUN_00738290, Moho::CDamageTypeInfo::GetName)
-   */
   const char* CDamageTypeInfo::GetName() const
   {
     return "CDamage";
   }
 
   /**
-   * Address: 0x0073A6B0 (FUN_0073A6B0, Moho::CDamageTypeInfo::AddBase_CScriptObject)
-   *
-   * What it does:
    * Adds reflected `CScriptObject` base lane at zero offset.
    */
   void CDamageTypeInfo::AddBaseScriptObject(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::CScriptObject>(typeInfo);
+    scfa::AddReflectedBase<moho::CScriptObject>(typeInfo);
   }
 
   /**
-   * Address: 0x00738340 (FUN_00738340, Moho::CDamageTypeInfo::AddFields)
-   *
-   * What it does:
    * Publishes `CDamage` reflected lanes in binary call order.
    */
   void CDamageTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     (void)typeInfo->AddField<moho::CDamageMethod>("Method", offsetof(CDamage, mMethod));
     (void)typeInfo->AddField<moho::SMinMax<float>>("MinMaxRadius", offsetof(CDamage, mRadius));
-    typeInfo->AddField<Wm3::Vector3f>("Origin", offsetof(CDamage, mOrigin));
+    typeInfo->AddField<moho::math::Vector3f>("Origin", offsetof(CDamage, mOrigin));
     typeInfo->AddField<float>("Amount", offsetof(CDamage, mAmount));
     typeInfo->AddField<fa::string>("Type", offsetof(CDamage, mType));
     typeInfo->AddField<bool>("DamageFriendly", offsetof(CDamage, mDamageFriendly));
     typeInfo->AddField<bool>("DamageNeutral", offsetof(CDamage, mDamageNeutral));
     typeInfo->AddField<bool>("DamageSelf", offsetof(CDamage, mDamageSelf));
-    typeInfo->AddField<Wm3::Vector3f>("Vector", offsetof(CDamage, mVector));
+    typeInfo->AddField<moho::math::Vector3f>("Vector", offsetof(CDamage, mVector));
   }
 
-  /**
-   * Address: 0x00738260 (FUN_00738260, Moho::CDamageTypeInfo::Init)
-   */
   void CDamageTypeInfo::Init()
   {
     size_ = sizeof(CDamage);
     AddBaseScriptObject(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00738200 (FUN_00738200, preregister_CDamageTypeInfo)
-   */
-  gpg::RType* preregister_CDamageTypeInfo()
+  scfa::RType* preregister_CDamageTypeInfo()
   {
-    gpg::RType* const typeInfo = AcquireCDamageTypeInfo();
+    scfa::RType* const typeInfo = AcquireCDamageTypeInfo();
     if (!gCDamageTypeInfoPreregistered) {
-      gpg::PreRegisterRType(typeid(CDamage), typeInfo);
+      scfa::PreRegisterRType(typeid(CDamage), typeInfo);
       gCDamageTypeInfoPreregistered = true;
     }
     return typeInfo;
   }
 
-  /**
-   * Address: 0x00BDB6F0 (FUN_00BDB6F0, register_CDamageTypeInfo)
-   */
   void register_CDamageTypeInfo()
   {
     (void)preregister_CDamageTypeInfo();
   }
 
   /**
-   * Address: 0x00737140 (FUN_00737140, Moho::SIM_DoDamagePoint)
-   * Mangled: ?SIM_DoDamagePoint@Moho@@YAXPAVSim@1@ABVCDamage@1@@Z
-   *
-   * IDA signature:
-   * void __cdecl Moho::SIM_DoDamagePoint(Moho::Sim *sim, const Moho::CDamage &damage);
-   *
-   * What it does:
-   * Applies one point-damage payload to a single target unit:
-   *   - When `sim_ShowDamage` is enabled, draws a debug arrow from impact
-   *     origin to the target and (when |amount| is large enough) an
-   *     amount-scaled wire sphere around the target.
-   *   - Skips the body entirely when `damage.mAmount == 0`.
-   *   - Walks one step through any projectile-launcher chain on the
-   *     instigator side and silently returns if the (possibly substituted)
-   *     instigator equals the target and `mDamageSelf` is false.
-   *   - If the target is a unit, applies `Unit::ProcessArmorOnDamage`,
-   *     divides by `(handicap + 1)`, fires the `OnDamageBy` script with
-   *     the instigator's army id, and fires `OnExtraDamageDealt` when the
-   *     post-armor amount is >= 2x the original.
-   *   - When the instigator has an army, accumulates
-   *     `DamageStats_TotalDamageDealt` and the per-blueprint
-   *     `Units_TotalDamageDealt` lane and adds `amount` to that army's
-   *     platoon-for-instigator `mDamageDealt` accumulator.
-   *   - When the target has an army, mirrors the same accumulation into
-   *     `DamageStats_TotalDamageReceived` /
-   *     `Units_TotalDamageReceive` and the target platoon's
-   *     `mDamageReceived`.
-   *   - When the post-armor amount is positive, logs
-   *     `"DealDamage(target=0x%08x, amt=%.1f)"`, packs `mVector` into a
-   *     Lua vec3, and invokes the target's `OnDamage` script callback.
+   * Applies one point-damage payload to a single target unit: - When `sim_ShowDamage` is enabled, draws a debug arrow
+   * from impact - Skips the body entirely when `damage.mAmount == 0`.
    */
   void SIM_DoDamagePoint(
     Sim* const sim,
@@ -321,7 +226,7 @@ namespace moho
     if (sim_ShowDamage) {
       CDebugCanvas* const debugCanvas = sim->GetDebugCanvas();
       if (targetEntity != nullptr && debugCanvas != nullptr) {
-        const Wm3::Vec3f& targetPosition = targetEntity->mVarDat.mCurTransform.pos_;
+        const moho::math::Vector3f& targetPosition = targetEntity->mVarDat.mCurTransform.pos_;
         SDebugLine debugLine{};
         debugLine.p0 = targetPosition;
         debugLine.p1.x = targetPosition.x - damage.mVector.x;
@@ -333,7 +238,7 @@ namespace moho
 
         const float scaledAmount = damage.mAmount * 0.0099999998f;
         if (std::fabs(0.000001f) <= std::fabs(scaledAmount)) {
-          const Wm3::Vec3f upAxis{0.0f, 1.0f, 0.0f};
+          const moho::math::Vector3f upAxis{0.0f, 1.0f, 0.0f};
           debugCanvas->AddWireSphere(targetPosition, upAxis, scaledAmount, static_cast<std::uint32_t>(-65536));
         }
       }
@@ -469,7 +374,7 @@ namespace moho
       const EntId targetId = (finalTarget != nullptr) ? finalTarget->id_ : EntId{0};
       sim->Logf("DealDamage(target=0x%08x, amt=%.1f)\n", targetId, postArmorAmount);
 
-      const LuaPlus::LuaObject damagePayload = SCR_ToLua<Wm3::Vector3<float>>(sim->mLuaState, damage.mVector);
+      const LuaPlus::LuaObject damagePayload = SCR_ToLua<moho::math::Vector3<float>>(sim->mLuaState, damage.mVector);
       if (finalTarget != nullptr) {
         const std::string_view typeView = damage.mType.view();
         finalTarget->RunScriptEntityOnDamage(
@@ -479,8 +384,8 @@ namespace moho
     }
   }
 
-  // Moho::IArmy::IsAlly (0x005BD630) is shadowed on CArmyImpl by the same-named
-  // cached-flag data member (+0x128), so replicate the ally-bitset membership test.
+  // moho::IArmy::IsAlly is shadowed on CArmyImpl by the same-named cached-flag data
+  // member, so replicate the ally-bitset membership test.
   [[nodiscard]] bool ArmyIsAlly(
     const CArmyImpl* const army,
     const std::uint32_t armyIndex
@@ -493,17 +398,14 @@ namespace moho
   }
 
   [[nodiscard]] bool PointInsideSphere(
-    const Wm3::Vec3f& point,
-    const Wm3::Sphere3f& sphere
+    const moho::math::Vector3f& point,
+    const moho::math::Sphere3f& sphere
   ) noexcept
   {
-    // 0x00A49DB0: the deltas are rounded to float, their squares summed
-    // (x + y) + z on the x87 stack and stored as a float, the square root is
-    // stored as a float again, and the point is inside when the radius is not
-    // below that length (`fcompp` C0 clear; a NaN length counts as outside).
-    // 0x00A49DE4-0x00A49DF2 run under the sim's `_PC_24` control word, so every
-    // fmul/fadd rounds to single -- plain float math, not a double
-    // intermediate (which would double-round the sum).
+    // The deltas are rounded to float, their squares summed (x + y) + z on the
+    // x87 stack and stored as a float, the square root is stored as a float
+    // again, and the point is inside when the radius is not below that length
+    // (`fcompp` C0 clear; a NaN length counts as outside).
     const float dx = point.x - sphere.Center.x;
     const float dy = point.y - sphere.Center.y;
     const float dz = point.z - sphere.Center.z;
@@ -520,18 +422,10 @@ namespace moho
     Shield* shield;
     float absorption;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(SShieldDamageEntry) == 0x08, "SShieldDamageEntry must be 0x08");
 
   /**
-   * Address: 0x00736EB0 (FUN_00736EB0, Moho::SIM_DoDamage)
-   *
-   * What it does:
-   * Collects the shields that stand between `damage.mOrigin` and the outside world:
-   * for every live shield in `sim->mShields` whose collision volume the damage
-   * sphere (mRadius, falling back to mMaxRadius for ring damage) intersects -- but
-   * which does not already contain the origin, and is not an ally of the instigator
-   * unless friendly fire is enabled -- the shield's script-driven absorption is
-   * queried and, when positive, the shield is appended to `absorbingShields`.
+   * Collects the shields that stand between `damage.mOrigin` and the outside world: for every live shield in
+   * `sim->mShields` whose collision volume the damage sphere (mRadius, falling back to mMaxRadius for ring damage).
    */
   void SIM_DoDamage(
     Sim* const sim,
@@ -565,8 +459,8 @@ namespace moho
         }
       }
 
-      if (const Wm3::Sphere3f* const shieldSphere = shieldShape->GetSphere()) {
-        Wm3::Sphere3f containmentSphere{};
+      if (const moho::math::Sphere3f* const shieldSphere = shieldShape->GetSphere()) {
+        moho::math::Sphere3f containmentSphere{};
         containmentSphere.Center = shieldSphere->Center;
         containmentSphere.Radius = shieldSphere->Radius - 0.1f;
         if (PointInsideSphere(damage.mOrigin, containmentSphere)) {
@@ -575,12 +469,12 @@ namespace moho
       }
 
       CollisionResult collisionScratch{};
-      Wm3::Sphere3f damageSphere{};
+      moho::math::Sphere3f damageSphere{};
       damageSphere.Center = damage.mOrigin;
       damageSphere.Radius = damage.mRadius;
       bool intersects = shieldShape->CollideSphere(&damageSphere, &collisionScratch);
       if (damage.mMethod == CDamage_RING_EFFECT && !intersects) {
-        Wm3::Sphere3f maxDamageSphere{};
+        moho::math::Sphere3f maxDamageSphere{};
         maxDamageSphere.Center = damage.mOrigin;
         maxDamageSphere.Radius = damage.mMaxRadius;
         intersects = shieldShape->CollideSphere(&maxDamageSphere, &collisionScratch);
@@ -590,10 +484,9 @@ namespace moho
       }
 
       if (damage.mAmount <= 0.0f) {
-        // Damage is already spent; the binary appends the shield with an
-        // uninitialized absorption dword on this path -- model as 0.0f (harmless,
-        // since ComputeShieldedDamage starts every entity from mAmount and no
-        // amount remains to absorb).
+        // Damage is already spent -- model as 0.0f (harmless, since
+        // ComputeShieldedDamage starts every entity from mAmount and no amount
+        // remains to absorb).
         absorbingShields.push_back(SShieldDamageEntry{shield, 0.0f});
       } else {
         const float absorbed =
@@ -606,12 +499,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00736E40 (FUN_00736E40, Moho::sub_736E40)
-   *
-   * What it does:
-   * Reduces `amount` by the absorption of every shield (from `absorbingShields`)
-   * whose collision volume contains `entity`'s position, and returns the residual
-   * damage that reaches the entity.
+   * Reduces `amount` by the absorption of every shield (from `absorbingShields`) whose collision volume contains
+   * `entity`'s position, and returns the residual damage that reaches the entity.
    */
   [[nodiscard]] float ComputeShieldedDamageForEntity(
     Entity* const entity,
@@ -623,57 +512,50 @@ namespace moho
       Shield* const shield = entry.shield;
       CColPrimitiveBase* const shieldShape = shield != nullptr ? shield->CollisionExtents : nullptr;
       if (shield != nullptr && shieldShape != nullptr) {
-        const Wm3::Vec3f& entityPosition = entity->GetPositionWm3();
+        const moho::math::Vector3f& entityPosition = entity->GetCurrentPosition();
         if (shieldShape->PointInShape(&entityPosition)) {
           amount -= entry.absorption;
         }
       } else {
-        gpg::Logf("invalid shield or missing collision primitive!");
+        scfa::Logf("invalid shield, or absent collision primitive!");
       }
     }
     return amount;
   }
 
   /**
-   * Address: 0x00722560 (FUN_00722560, Moho::sub_722560)
-   *
-   * What it does:
-   * Gathers into `outResults` every entity in the annulus around `damage.mOrigin`
-   * that collides the outer sphere (radius mMaxRadius) but not the inner sphere
-   * (radius mRadius) -- the ring band a ring-effect damage payload strikes.
+   * Gathers into `outResults` every entity in the annulus around `damage.mOrigin` that collides the outer sphere
+   * (radius mMaxRadius) but not the inner sphere (radius mRadius).
    */
   void GatherEntitiesInDamageRing(
     const CDamage& damage,
     COGrid* const oGrid,
-    gpg::core::FastVectorN<CollisionResult, 10>& outResults
+    scfa::core::FastVectorN<CollisionResult, 10>& outResults
   )
   {
-    Wm3::Sphere3f innerSphere{};
+    moho::math::Sphere3f innerSphere{};
     innerSphere.Center = damage.mOrigin;
     innerSphere.Radius = damage.mRadius;
 
-    Wm3::Sphere3f outerSphere{};
+    moho::math::Sphere3f outerSphere{};
     outerSphere.Center = damage.mOrigin;
     outerSphere.Radius = damage.mMaxRadius;
 
-    // Box around the outer sphere. The binary builds it around `mMaxRadius`
-    // on all three axes and inlines COGrid::GatherUnmarkedEntities over it:
-    // `func_AABoxToRect` (0x004FCBE0, called from 0x00722619) quantizes the
-    // X/Z footprint to collision cells, then the occupation manager gathers.
-    const Wm3::AxisAlignedBox3f outerBounds{
-      Wm3::Vector3f{
+    // Box around the outer sphere.
+    const moho::math::AxisAlignedBox3f outerBounds{
+      moho::math::Vector3f{
         damage.mOrigin.x - damage.mMaxRadius,
         damage.mOrigin.y - damage.mMaxRadius,
         damage.mOrigin.z - damage.mMaxRadius,
       },
-      Wm3::Vector3f{
+      moho::math::Vector3f{
         damage.mOrigin.x + damage.mMaxRadius,
         damage.mOrigin.y + damage.mMaxRadius,
         damage.mOrigin.z + damage.mMaxRadius,
       },
     };
 
-    gpg::core::FastVectorN<Entity*, 20> gatheredEntities{};
+    scfa::core::FastVectorN<Entity*, 20> gatheredEntities{};
     (void)oGrid->GatherUnmarkedEntities(
       outerBounds,
       static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop | ENTITYTYPE_Projectile | ENTITYTYPE_Entity),
@@ -697,14 +579,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00737B30 (FUN_00737B30, Moho::func_DoDamageRing)
-   * Mangled: ?func_DoDamageRing (mMethod==CDamage_RING_EFFECT branch of SIM_Damage)
-   *
-   * What it does:
-   * Applies a ring-effect splash payload: first resolves the shields covering the
-   * origin (SIM_DoDamage), then for each entity in the ring band that is a valid
-   * (non-ally, non-"NOSPLASHDAMAGE") target, applies the origin damage reduced by
-   * the shields covering that entity via a single-target SIM_DoDamagePoint.
+   * Applies a ring-effect splash payload: first resolves the shields covering the origin (SIM_DoDamage), then for each
+   * entity in the ring band that is a valid (non-ally, non-"NOSPLASHDAMAGE") target.
    */
   void func_DoDamageRing(
     Sim* const sim,
@@ -714,7 +590,7 @@ namespace moho
     fa::list<SShieldDamageEntry> absorbingShields;
     SIM_DoDamage(sim, absorbingShields, damage);
 
-    gpg::core::FastVectorN<CollisionResult, 10> ringResults{};
+    scfa::core::FastVectorN<CollisionResult, 10> ringResults{};
     GatherEntitiesInDamageRing(damage, sim->mOGrid, ringResults);
 
     Entity* const instigator = damage.mInstigator.GetObjectPtr();
@@ -750,7 +626,7 @@ namespace moho
 
       CDamage pointDamage = damage;
       pointDamage.mAmount = shieldedAmount;
-      const Wm3::Vec3f& targetPosition = target->GetPositionWm3();
+      const moho::math::Vector3f& targetPosition = target->GetCurrentPosition();
       pointDamage.mVector.x = targetPosition.x - damage.mOrigin.x;
       pointDamage.mVector.y = targetPosition.y - damage.mOrigin.y;
       pointDamage.mVector.z = targetPosition.z - damage.mOrigin.z;
@@ -760,16 +636,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00737680 (FUN_00737680, Moho::SIM_DoDamageArea)
-   * Mangled: ?SIM_DoDamageArea@Moho@@YAXPAVSim@1@ABVCDamage@1@@Z
-   *
-   * What it does:
-   * Applies an area-effect splash payload: resolves the shields covering the origin
-   * (SIM_DoDamage), gathers every entity in the damage sphere (radius mRadius) via
-   * COGrid::ForAllEntitiesIterator, and for each valid target (non-ally,
-   * non-"NOSPLASHDAMAGE") applies the shield-reduced origin damage as a single-target
-   * SIM_DoDamagePoint. Unlike the ring lane, it then also damages each absorbing
-   * shield itself by the amount that shield absorbed.
+   * Applies an area-effect splash payload: resolves the shields covering the origin (SIM_DoDamage), gathers every
+   * entity in the damage sphere (radius mRadius) via COGrid::ForAllEntitiesIterator.
    */
   void SIM_DoDamageArea(
     Sim* const sim,
@@ -779,11 +647,11 @@ namespace moho
     fa::list<SShieldDamageEntry> absorbingShields;
     SIM_DoDamage(sim, absorbingShields, damage);
 
-    Wm3::Sphere3f querySphere{};
+    moho::math::Sphere3f querySphere{};
     querySphere.Center = damage.mOrigin;
     querySphere.Radius = damage.mRadius;
 
-    gpg::core::FastVectorN<CollisionResult, 10> areaResults{};
+    scfa::core::FastVectorN<CollisionResult, 10> areaResults{};
     sim->mOGrid->ForAllEntitiesIterator(
       areaResults,
       static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop | ENTITYTYPE_Projectile | ENTITYTYPE_Entity),
@@ -820,7 +688,7 @@ namespace moho
 
       CDamage pointDamage = damage;
       pointDamage.mAmount = shieldedAmount;
-      const Wm3::Vec3f& targetPosition = target->GetPositionWm3();
+      const moho::math::Vector3f& targetPosition = target->GetCurrentPosition();
       pointDamage.mVector.x = targetPosition.x - damage.mOrigin.x;
       pointDamage.mVector.y = targetPosition.y - damage.mOrigin.y;
       pointDamage.mVector.z = targetPosition.z - damage.mOrigin.z;
@@ -834,7 +702,7 @@ namespace moho
 
       CDamage shieldDamage = damage;
       shieldDamage.mAmount = entry.absorption;
-      const Wm3::Vec3f& shieldPosition = shield->GetPositionWm3();
+      const moho::math::Vector3f& shieldPosition = shield->GetCurrentPosition();
       shieldDamage.mVector.x = shieldPosition.x - damage.mOrigin.x;
       shieldDamage.mVector.y = shieldPosition.y - damage.mOrigin.y;
       shieldDamage.mVector.z = shieldPosition.z - damage.mOrigin.z;
@@ -844,9 +712,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00736DE0 (FUN_00736DE0, sub_736DE0)
-   *
-   * What it does:
    * Returns true when `entity`'s position lies inside any of the shields recorded
    * in the damage's absorbing-shield list.
    */
@@ -867,17 +732,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00737ED0 (FUN_00737ED0, Moho::SIM_MetaImpactArea)
-   * Mangled: ?SIM_MetaImpactArea@Moho@@YAXPAVSim@1@ABVCDamage@1@@Z
-   *
-   * What it does:
-   * Applies a physics knockback impulse (not damage) to every category-matching,
-   * non-shielded, live unit that has motion within the damage sphere (radius
-   * mRadius). The impulse points horizontally away from the origin with an upward
-   * lift that grows toward the centre, is normalized, then scaled by mAmount times a
-   * linear distance falloff. Allies of the instigator are spared unless friendly
-   * fire is enabled. Shields covering the origin still absorb (SIM_DoDamage), and a
-   * unit already inside one of those shields receives no impulse.
+   * Applies a physics knockback impulse (not damage) to every category-matching, non-shielded, live unit that has
+   * motion within the damage sphere (radius mRadius).
    */
   void SIM_MetaImpactArea(
     Sim* const sim,
@@ -889,11 +745,11 @@ namespace moho
 
     const EntityCategorySet* const category = sim->mRules->GetEntityCategory(damage.mType.c_str());
 
-    Wm3::Sphere3f querySphere{};
+    moho::math::Sphere3f querySphere{};
     querySphere.Center = damage.mOrigin;
     querySphere.Radius = damage.mRadius;
 
-    gpg::core::FastVectorN<CollisionResult, 10> impactResults{};
+    scfa::core::FastVectorN<CollisionResult, 10> impactResults{};
     sim->mOGrid->ForAllEntitiesIterator(impactResults, ENTITYTYPE_Unit, querySphere);
 
     Entity* const instigator = damage.mInstigator.GetObjectPtr();
@@ -921,12 +777,12 @@ namespace moho
         continue;
       }
 
-      const Wm3::Vec3f& unitPosition = unit->GetPosition();
+      const moho::math::Vector3f& unitPosition = unit->GetPosition();
       const float dx = unitPosition.x - damage.mOrigin.x;
       const float dz = unitPosition.z - damage.mOrigin.z;
       const float horizontalDistance = std::sqrt(dx * dx + dz * dz);
 
-      Wm3::Vec3f impulse{};
+      moho::math::Vector3f impulse{};
       impulse.x = dx;
       impulse.y = damage.mRadius - horizontalDistance;
       impulse.z = dz;
@@ -942,16 +798,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00737E60 (FUN_00737E60, Moho::SIM_Damage)
-   * Mangled: ?SIM_Damage@Moho@@YAXPAVSim@1@ABVCDamage@1@@Z
-   *
-   * IDA signature:
-   * void __fastcall Moho::SIM_Damage(Moho::Sim *sim, const Moho::CDamage &damage);
-   *
-   * What it does:
-   * Dispatches one damage payload by `damage.mMethod` to the matching
-   * applier free function. The single-target lane additionally skips the
-   * call when the target entity is already dead.
+   * Dispatches one damage payload by `damage.mMethod` to the matching applier free function. The single-target lane
+   * additionally skips the call when the target entity is already dead.
    */
   void SIM_Damage(
     Sim* const sim,
@@ -994,13 +842,13 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CDamageTypeInfo_13c59b,
   moho::register_CDamageTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_CDamageTypeInfo_13c59b,
   moho::preregister_CDamageTypeInfo
 )

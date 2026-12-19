@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, server mode (plan WPR.12): see ReplayLuaState.h.
+// Added in our engine implementation, server mode (plan WPR.12): see
+// ReplayLuaState.h.
 
 #include "headless/ReplayLuaState.h"
 

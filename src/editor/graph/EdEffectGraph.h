@@ -35,8 +35,7 @@ namespace scfa::editor
 
   /**
    * Adds an emitter's nodes at (x, y): its Emitter node (named `name`, the file's name without .bp), a Constant node
-   * for each curve of one key and a Curve node for each other, its texture and ramp; all linked. Returns the Emitter
-   * node's id.
+   * for each curve of one key and a Curve node for each other, its texture and ramp; all linked.
    */
   int AddEmitterNodes(NodeGraph& graph, const EmitterBlueprint& emitter, const std::string& name, float x, float y);
   /** A whole graph for an effect of these emitters (name, blueprint): the Effect output fed by each. */
@@ -47,9 +46,8 @@ namespace scfa::editor
   );
 
   /**
-   * The emitters the graph makes, in the Effect output's pin order (name, blueprint): every curve pin evaluated
-   * through its nodes to keys, an unlinked one given the curve's starting key (as retail's editor gives a new emitter).
-   * The error when the graph has no output or nothing linked to it.
+   * The emitters the graph makes, in the Effect output's pin order (name, blueprint): every curve pin evaluated through
+   * its nodes to keys, an unlinked one given the curve's starting key.
    */
   [[nodiscard]] std::expected<std::vector<std::pair<std::string, EmitterBlueprint>>, std::string>
   GraphEmitters(const NodeGraph& graph);

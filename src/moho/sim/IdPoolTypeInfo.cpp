@@ -6,9 +6,9 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/sim/IdPool.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace moho
 {
@@ -17,9 +17,6 @@ namespace moho
 
 namespace
 {
-  /**
-   * Address: 0x00BEE000 (FUN_00BEE000, atexit destructor of the IdPoolTypeInfo object)
-   */
   [[nodiscard]] moho::IdPoolTypeInfo* AcquireIdPoolTypeInfo()
   {
     static moho::IdPoolTypeInfo sInstance;
@@ -27,12 +24,12 @@ namespace
   }
 
   template <class TObject>
-  [[nodiscard]] gpg::RRef MakeReflectionRef(
+  [[nodiscard]] scfa::RRef MakeReflectionRef(
     TObject* const object,
-    gpg::RType* const type
+    scfa::RType* const type
   )
   {
-    gpg::RRef ref{};
+    scfa::RRef ref{};
     ref.mObj = object;
     ref.mType = type;
     return ref;
@@ -60,9 +57,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00BC2D80 (FUN_00BC2D80, register_IdPoolTypeInfo)
-   *
-   * What it does:
    * Constructs the startup `IdPoolTypeInfo` object, which preregisters it.
    */
   void register_IdPoolTypeInfo()
@@ -70,31 +64,19 @@ namespace moho
     (void)AcquireIdPoolTypeInfo();
   }
 
-  /**
-   * Address: 0x004037C0 (FUN_004037C0, Moho::IdPoolTypeInfo::IdPoolTypeInfo)
-   */
   IdPoolTypeInfo::IdPoolTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(IdPool), this);
+    scfa::PreRegisterRType(typeid(IdPool), this);
   }
 
-  /**
-   * Address: 0x00403870 (FUN_00403870, deleting dtor lane)
-   */
   IdPoolTypeInfo::~IdPoolTypeInfo() = default;
 
-  /**
-   * Address: 0x00403860 (FUN_00403860, Moho::IdPoolTypeInfo::GetName)
-   */
   const char* IdPoolTypeInfo::GetName() const
   {
     return "IdPool";
   }
 
-  /**
-   * Address: 0x00403820 (FUN_00403820, Moho::IdPoolTypeInfo::Init)
-   */
   void IdPoolTypeInfo::Init()
   {
     size_ = sizeof(IdPool);
@@ -102,23 +84,17 @@ namespace moho
     ctorRefFunc_ = &IdPoolTypeInfo::CtrRef;
     deleteFunc_ = &IdPoolTypeInfo::Delete;
     dtrFunc_ = &IdPoolTypeInfo::Destruct;
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x00403F40 (FUN_00403F40, Moho::IdPoolTypeInfo::NewRef)
-   */
-  gpg::RRef IdPoolTypeInfo::NewRef()
+  scfa::RRef IdPoolTypeInfo::NewRef()
   {
     IdPool* const object = new (std::nothrow) IdPool();
-    return MakeReflectionRef(object, gpg::CachedLookup<moho::IdPool>(moho::IdPool::sType));
+    return MakeReflectionRef(object, scfa::CachedLookup<moho::IdPool>(moho::IdPool::sType));
   }
 
-  /**
-   * Address: 0x00404000 (FUN_00404000, Moho::IdPoolTypeInfo::CtrRef)
-   */
-  gpg::RRef IdPoolTypeInfo::CtrRef(
+  scfa::RRef IdPoolTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
@@ -126,12 +102,9 @@ namespace moho
     if (object) {
       new (object) IdPool();
     }
-    return MakeReflectionRef(object, gpg::CachedLookup<moho::IdPool>(moho::IdPool::sType));
+    return MakeReflectionRef(object, scfa::CachedLookup<moho::IdPool>(moho::IdPool::sType));
   }
 
-  /**
-   * Address: 0x00403FC0 (FUN_00403FC0, Moho::IdPoolTypeInfo::Delete)
-   */
   void IdPoolTypeInfo::Delete(
     void* const objectStorage
   )
@@ -145,9 +118,6 @@ namespace moho
     ::operator delete(object);
   }
 
-  /**
-   * Address: 0x00404070 (FUN_00404070, Moho::IdPoolTypeInfo::Destruct)
-   */
   void IdPoolTypeInfo::Destruct(
     void* const objectStorage
   )
@@ -162,8 +132,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_IdPoolTypeInfo_7d0278,
   moho::register_IdPoolTypeInfo
 )

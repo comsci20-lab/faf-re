@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/gal/effects/ShaderCompiler.h with the DXC next to the executable (tests/gal/CMakeLists.txt
+// scfa/gal/effects/ShaderCompiler.h with the DXC next to the executable (tests/gal/CMakeLists.txt
 // copies it there): the HLSL ModernHlsl generates must compile for both targets, the DXIL input
 // signature and the SPIR-V interface must name the vertex shader's inputs, and the effect program
 // must keep what it compiled in its cache. Containers are recognised by their published magic
@@ -13,6 +13,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -21,19 +22,20 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "GalTestSupport.h"
-#include "gpg/gal/backends/d3d11/EffectSourceD3D11.h"
-#include "gpg/gal/effects/EffectDescription.h"
-#include "gpg/gal/effects/EffectRuntime.h"
-#include "gpg/gal/effects/ModernHlsl.h"
-#include "gpg/gal/effects/RayTracedShadows.h"
-#include "gpg/gal/effects/ShadowCascades.h"
-#include "gpg/gal/effects/ShaderCompiler.h"
-#include "gpg/gal/effects/SpirvReflect.h"
+#include "scfa/gal/backends/d3d11/EffectSourceD3D11.h"
+#include "scfa/gal/effects/EffectDescription.h"
+#include "scfa/gal/effects/EffectRuntime.h"
+#include "scfa/gal/effects/ModernHlsl.h"
+#include "scfa/gal/effects/RayTracedShadows.h"
+#include "scfa/gal/effects/ShadowCascades.h"
+#include "scfa/gal/effects/ShaderCompiler.h"
+#include "scfa/gal/effects/SpirvReflect.h"
 
-using namespace gpg::gal::effects;
+using namespace scfa::gal::effects;
 
 namespace
 {
@@ -122,9 +124,10 @@ TEST(
   }
 }
 
-// Engine addition (ren_ShadowCascades): the cascade lookups compile for both targets next to ordinary
-// samplers. HLSL converts between structs whose members match one for one, so a shadow sampler type built
-// from scfa_sampler's members made every tex2D call ambiguous (all of mesh.fx and terrain.fx failed).
+// Added in our engine implementation (ren_ShadowCascades): the cascade lookups compile for both targets
+// next to ordinary samplers. HLSL converts between structs whose members match one for one, so a shadow
+// sampler type built from scfa_sampler's members made every tex2D call ambiguous (all of mesh.fx and
+// terrain.fx failed).
 TEST(
   GalShaderCompiler,
   ShadowCascadeLookupsCompileBesideOrdinarySamplers
@@ -182,9 +185,9 @@ technique10 Lit
   }
 }
 
-// Engine addition (ren_RayTracedShadows): with a device that traces rays, the shadow lookups take the whole
-// shadow coordinate (mesh.fx's five-tap form included) and the effect compiles with inline ray queries for both
-// targets (shader model 6.5, SPIR-V for Vulkan 1.2).
+// Added in our engine implementation (ren_RayTracedShadows): with a device that traces rays, the shadow lookups
+// take the whole shadow coordinate (mesh.fx's five-tap form included) and the effect compiles with inline ray
+// queries for both targets (shader model 6.5, SPIR-V for Vulkan 1.2).
 TEST(
   GalShaderCompiler,
   RayTracedShadowLookupsCompileForBothTargets
@@ -271,8 +274,9 @@ technique10 Lit
   }
 }
 
-// Engine addition (ren_RayWaterReflections): water2.fx's sky lookup becomes a traced reflection mixed over the
-// sky, whatever its input parameter is called, and the effect compiles for both targets.
+// Added in our engine implementation (ren_RayWaterReflections): water2.fx's sky lookup becomes a traced
+// reflection mixed over the sky, whatever its input parameter is called, and the effect compiles for both
+// targets.
 namespace
 {
   // `withDepth`: the scene depth copy and its reader, as the water reflection patch declares them
@@ -397,8 +401,8 @@ TEST(
   }
 }
 
-// Engine addition (tessellation): the generated hull and domain entry points compile for both targets with the
-// vertex and pixel shaders of the same pass.
+// Added in our engine implementation (tessellation): the generated hull and domain entry points compile for
+// both targets with the vertex and pixel shaders of the same pass.
 TEST(
   GalShaderCompiler,
   TessellatedEffectCompilesToDxilAndSpirv
@@ -560,8 +564,8 @@ technique10 Ramp
 )fx";
   const char* const original =
     "technique Ramp { pass P0 { AlphaTestEnable = true; AlphaFunc = Greater; AlphaRef = 16; } }";
-  const gpg::gal::d3d11::TranslatedEffectSource translated =
-    gpg::gal::d3d11::TranslateEffectSource(preprocessed, true, original);
+  const scfa::gal::d3d11::TranslatedEffectSource translated =
+    scfa::gal::d3d11::TranslateEffectSource(preprocessed, true, original);
   const std::shared_ptr<EffectProgram> program =
     std::make_shared<EffectProgram>("tests/ramp.fx", translated.source, ShaderTarget::Dxil, original);
   ASSERT_EQ(program->Description().techniques.size(), 1U);
@@ -627,6 +631,16 @@ TEST(
   // Every entry, for SPIR-V too; the keys differ by target.
   const std::shared_ptr<EffectProgram> spirv =
     std::make_shared<EffectProgram>("tests/draw.fx", scfa_gal_tests::kDrawEffect, ShaderTarget::Spirv);
+  // A listed pipeline waits for one (ren_PipelineList): the workers compile it, no draw has to need it.
+  const std::uint32_t last = static_cast<std::uint32_t>(spirv->Modern().entries.size()) - 1U;
+  ASSERT_EQ(spirv->PreparedShader(last), nullptr);
+  EffectProgram::PrepareSoon(spirv, last);
+  for (int waits = 0; spirv->PreparedShader(last) == nullptr && waits < 3000; ++waits) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  ASSERT_NE(spirv->PreparedShader(last), nullptr);
+  EXPECT_TRUE(spirv->PreparedShader(last)->succeeded);
+
   spirv->CompileAll();
   for (std::uint32_t entry = 0U; entry < spirv->Modern().entries.size(); ++entry) {
     EXPECT_TRUE(spirv->Shader(entry).succeeded) << entry;
@@ -690,8 +704,8 @@ float4 StagePS( float4 Pos : POSITION, float2 Tex : TEXCOORD0 ) : COLOR
 technique10 Terrain_Stage1 { pass P0 { VertexShader = compile vs_4_0 FixedFuncVS(); PixelShader = compile ps_4_0 StagePS(); } }
 )fx";
   for (const char* const preprocessed : {frame, cartographic}) {
-    const gpg::gal::d3d11::TranslatedEffectSource translated =
-      gpg::gal::d3d11::TranslateEffectSource(preprocessed, true, {});
+    const scfa::gal::d3d11::TranslatedEffectSource translated =
+      scfa::gal::d3d11::TranslateEffectSource(preprocessed, true, {});
     EXPECT_EQ(translated.source.find("scfa_D3D10CentredFixedFuncVS") != std::string::npos, preprocessed == frame)
       << translated.source;
     const Generated generated = Generate(translated.source);

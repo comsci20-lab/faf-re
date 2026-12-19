@@ -25,9 +25,7 @@ namespace moho::lights
   };
 
   // Looks up the DDS file of a virtual path ("/textures/particles/glow_03.dds"). The first call for a path hands the
-  // read and the decode to a worker thread (the render thread spent up to 14 ms of a frame on two maps), later calls
-  // answer Pending until TrimTextureCache, once a frame, has taken the result into the cache. The pointer stays valid
-  // until the next TrimTextureCache. SCFA_LIGHT_TEXTURES_SYNC=1 reads on the calling thread as before (never Pending).
+  // read and the decode to a worker thread (the render thread spent up to 14 ms of a frame on two maps).
   [[nodiscard]] TextureState FindTexture(const std::string& path, const TexEntry*& out);
 
   // FindTexture as one pointer: nullptr while the texture is pending or when it failed. For callers whose answer for a
@@ -35,8 +33,7 @@ namespace moho::lights
   const TexEntry* LoadTexture(const std::string& path);
 
   // The render thread analyses the textures of units it sees for the first time; on a first sight with dozens of unit
-  // types that was one frame of 100 ms. A feed that can come back next frame asks first whether this frame's budget
-  // (2 ms of reading and analysing) is spent, and leaves the rest for the following frames.
+  // types that was one frame of 100 ms.
   [[nodiscard]] bool TextureBudgetLeft();
   // Analysis time (ms) the feed spent on textures it read, counted against the same budget.
   void NoteTextureWork(double milliseconds);

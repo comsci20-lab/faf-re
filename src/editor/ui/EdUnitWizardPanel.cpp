@@ -8,7 +8,7 @@
 #include "editor/ui/EdModPanel.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -39,7 +39,7 @@ namespace scfa::editor
         mDataError = "the wizard's template data can't be read: " + loaded.error();
       }
       if (!mDataError.empty()) {
-        gpg::Warnf("editor: unit wizard: %s", mDataError.c_str());
+        scfa::Warnf("editor: unit wizard: %s", mDataError.c_str());
       }
     }
     return mDataError.empty();
@@ -60,7 +60,7 @@ namespace scfa::editor
     if (auto read = ReadUnitSpecs(text)) {
       mSpecs = std::move(*read);
     } else {
-      gpg::Warnf("editor: unit wizard: editor_newunits.json: %s", read.error().c_str());
+      scfa::Warnf("editor: unit wizard: editor_newunits.json: %s", read.error().c_str());
     }
     mCurrent = mSpecs.empty() ? -1 : 0;
   }
@@ -222,7 +222,7 @@ namespace scfa::editor
         (void)WriteWizardUnit(
           mData, spec, edits != p->edits.end() ? edits->second : std::map<std::string, double>{}, mFolder, mReport
         );
-        gpg::Logf("editor: unit wizard: %s written (%zu lines)", spec.id.c_str(), mReport.size());
+        scfa::Logf("editor: unit wizard: %s written (%zu lines)", spec.id.c_str(), mReport.size());
       }
       ImGui::SameLine();
       if (ImGui::Button("Check")) {
@@ -261,7 +261,7 @@ namespace scfa::editor
           mReport = {line};
           mReport.insert(mReport.end(), info.warnings.begin(), info.warnings.end());
         }
-        gpg::Logf("editor: unit wizard: check mesh of %s: %s", spec.id.c_str(), mReport.front().c_str());
+        scfa::Logf("editor: unit wizard: check mesh of %s: %s", spec.id.c_str(), mReport.front().c_str());
       }
       // Fix (FAF Studio's): what Write mends (missing files, the script's weapons, the icon), and no builder: the
       // template's builders.
@@ -290,7 +290,7 @@ namespace scfa::editor
           game.projectileExists = gameFileExists;
           game.fileExists = gameFileExists;
           mChecks = CheckWizardUnit(mData, spec, mFolder, game);
-          gpg::Logf("editor: unit wizard: %s fixed: %zu findings left", spec.id.c_str(), mChecks.size());
+          scfa::Logf("editor: unit wizard: %s fixed: %zu findings left", spec.id.c_str(), mChecks.size());
         }
         EdSetItemTooltip(
           "Writes the unit again (files, the script's weapons, the icon) and gives it the template's "

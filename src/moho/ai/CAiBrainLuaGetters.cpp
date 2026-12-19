@@ -5,7 +5,7 @@
 
 #include <bit>
 #include <cstdint>
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/sim/STIMap.h"
 
@@ -71,26 +71,26 @@ namespace
     "samples the army influence map around `position` (as cell coordinates) and returns the aggregate "
     "threat value for the given threat type, optionally filtered to one army";
   constexpr const char* kAiBrainGetThreatAtPositionInvalidArmyError =
-    "Invalid army index passed in to GetThreatAtPosition";
+    "Army index passed to GetThreatAtPosition is invalid";
   constexpr const char* kAiBrainGetThreatBetweenPositionsName = "GetThreatBetweenPositions";
   constexpr const char* kAiBrainGetThreatBetweenPositionsHelpText =
     "CAiBrain:GetThreatBetweenPositions(positionA, positionB, useRingMode, restrictToOnMap[, threatTypeName[, "
     "armyIndex]]) - "
     "samples threat along a grid-aligned path between two world positions and returns the aggregated value";
   constexpr const char* kAiBrainGetThreatBetweenPositionsInvalidArmyError =
-    "Invalid army index passed in to GetThreatBetweenPositions";
+    "Army index passed to GetThreatBetweenPositions is invalid";
   constexpr const char* kAiBrainGetThreatsAroundPositionName = "GetThreatsAroundPosition";
   constexpr const char* kAiBrainGetThreatsAroundPositionHelpText =
     "CAiBrain:GetThreatsAroundPosition( position, ring, restriction, [threatType], [armyIndex] )";
   constexpr const char* kAiBrainGetThreatsAroundPositionInvalidArmyError =
-    "Invalid army index passed in to GetThreatsAroundPosition";
+    "Army index passed to GetThreatsAroundPosition is invalid";
   constexpr const char* kAiBrainGetHighestThreatPositionName = "GetHighestThreatPosition";
   constexpr const char* kAiBrainGetHighestThreatPositionHelpText =
     "CAiBrain:GetHighestThreatPosition(radius, restrictToOnMap[, threatTypeName[, armyIndex]]) - "
     "returns `(position, threat)` for the cell with the highest threat across this brain's "
     "influence map. Ties are broken by closeness to the army start position";
   constexpr const char* kAiBrainGetHighestThreatPositionInvalidArmyError =
-    "Invalid army index passed in to GetHighestThreatPosition";
+    "Army index passed to GetHighestThreatPosition is invalid";
   constexpr const char* kAiBrainNumCurrentlyBuildingHelpText =
     "brain:NumCurrentlyBuilding( entityCategoryOfBuildee, entityCategoryOfBuilder )";
   constexpr const char* kAiBrainNumCurrentlyBuildingName = "NumCurrentlyBuilding";
@@ -125,7 +125,7 @@ namespace
     "CAiBrain:CanBuildPlatoon(platoonTemplate, suggestedFactories?) - returns either nil "
     "(cannot build) or a table of concrete factory units that can collectively build every "
     "row of the template; optionally restricted to `suggestedFactories`";
-  constexpr const char* kAiBrainSuggestedFactoryListNotTable = "Suggested factory list is not a table!";
+  constexpr const char* kAiBrainSuggestedFactoryListNotTable = "Factory suggestion list isn't a table!";
   constexpr const char* kEngineerCategoryName = "ENGINEER";
   constexpr std::int32_t kBuildingStateTag = 5;
 
@@ -141,7 +141,7 @@ namespace
     const LuaPlus::LuaObject brainObject(LuaPlus::LuaStackObject(state, 1));
     moho::CAiBrain* const brain = SCR_FromLua_CAiBrain(brainObject, state);
 
-    gpg::RRef enumRef = MakeEconResourceRef(&outResource);
+    scfa::RRef enumRef = MakeEconResourceRef(&outResource);
     const LuaPlus::LuaStackObject resourceTypeArg(state, 2);
     const char* const resourceTypeName = lua_tostring(rawState, 2);
     if (resourceTypeName == nullptr) {
@@ -240,7 +240,7 @@ namespace
         const moho::RUnitBlueprint* const unitBlueprint = unit->GetBlueprint();
         if (
           unitBlueprint != nullptr &&
-          gpg::STR_EqualsNoCase(unitBlueprint->mBlueprintId.c_str(), fromBlueprint->mBlueprintId.c_str())
+          scfa::STR_EqualsNoCase(unitBlueprint->mBlueprintId.c_str(), fromBlueprint->mBlueprintId.c_str())
         ) {
           return unit;
         }
@@ -254,9 +254,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00585EF0 (FUN_00585EF0, cfunc_CAiBrainIsOpponentAIRunning)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainIsOpponentAIRunningL`.
  */
@@ -268,9 +265,6 @@ int moho::cfunc_CAiBrainIsOpponentAIRunning(
 }
 
 /**
- * Address: 0x00585F10 (FUN_00585F10, func_CAiBrainIsOpponentAIRunning_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:IsOpponentAIRunning()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainIsOpponentAIRunning_LuaFuncDef()
@@ -287,9 +281,6 @@ CScrLuaInitForm* moho::func_CAiBrainIsOpponentAIRunning_LuaFuncDef()
 }
 
 /**
- * Address: 0x00585F70 (FUN_00585F70, cfunc_CAiBrainIsOpponentAIRunningL)
- *
- * What it does:
  * Returns whether opponent AI should run for one brain, honoring `/noai`
  * override and `AI_RunOpponentAI` sim-convar state.
  */
@@ -319,9 +310,6 @@ int moho::cfunc_CAiBrainIsOpponentAIRunningL(
 }
 
 /**
- * Address: 0x00586070 (FUN_00586070, cfunc_CAiBrainGetArmyIndex)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetArmyIndexL`.
  */
 int moho::cfunc_CAiBrainGetArmyIndex(
@@ -332,9 +320,6 @@ int moho::cfunc_CAiBrainGetArmyIndex(
 }
 
 /**
- * Address: 0x00586090 (FUN_00586090, func_CAiBrainGetArmyIndex_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetArmyIndex()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetArmyIndex_LuaFuncDef()
@@ -351,9 +336,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetArmyIndex_LuaFuncDef()
 }
 
 /**
- * Address: 0x005860F0 (FUN_005860F0, cfunc_CAiBrainGetArmyIndexL)
- *
- * What it does:
  * Returns one-based army index for the brain's owning army.
  */
 int moho::cfunc_CAiBrainGetArmyIndexL(
@@ -372,9 +354,6 @@ int moho::cfunc_CAiBrainGetArmyIndexL(
 }
 
 /**
- * Address: 0x005861C0 (FUN_005861C0, cfunc_CAiBrainGetFactionIndex)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetFactionIndexL`.
  */
 int moho::cfunc_CAiBrainGetFactionIndex(
@@ -385,9 +364,6 @@ int moho::cfunc_CAiBrainGetFactionIndex(
 }
 
 /**
- * Address: 0x005861E0 (FUN_005861E0, func_CAiBrainGetFactionIndex_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetFactionIndex()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetFactionIndex_LuaFuncDef()
@@ -404,9 +380,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetFactionIndex_LuaFuncDef()
 }
 
 /**
- * Address: 0x00586240 (FUN_00586240, cfunc_CAiBrainGetFactionIndexL)
- *
- * What it does:
  * Returns one-based faction index for the brain's owning army.
  */
 int moho::cfunc_CAiBrainGetFactionIndexL(
@@ -425,9 +398,6 @@ int moho::cfunc_CAiBrainGetFactionIndexL(
 }
 
 /**
- * Address: 0x005864A0 (FUN_005864A0, cfunc_CAiBrainGetPersonality)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetPersonalityL`.
  */
 int moho::cfunc_CAiBrainGetPersonality(
@@ -438,9 +408,6 @@ int moho::cfunc_CAiBrainGetPersonality(
 }
 
 /**
- * Address: 0x005864C0 (FUN_005864C0, func_CAiBrainGetPersonality_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetPersonality()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetPersonality_LuaFuncDef()
@@ -457,9 +424,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetPersonality_LuaFuncDef()
 }
 
 /**
- * Address: 0x00586520 (FUN_00586520, cfunc_CAiBrainGetPersonalityL)
- *
- * What it does:
  * Returns personality Lua object for this brain, or `nil` when unavailable.
  */
 int moho::cfunc_CAiBrainGetPersonalityL(
@@ -483,9 +447,6 @@ int moho::cfunc_CAiBrainGetPersonalityL(
 }
 
 /**
- * Address: 0x00586770 (FUN_00586770, cfunc_CAiBrainGetCurrentEnemy)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetCurrentEnemyL`.
  */
 int moho::cfunc_CAiBrainGetCurrentEnemy(
@@ -496,9 +457,6 @@ int moho::cfunc_CAiBrainGetCurrentEnemy(
 }
 
 /**
- * Address: 0x00586790 (FUN_00586790, func_CAiBrainGetCurrentEnemy_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetCurrentEnemy()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetCurrentEnemy_LuaFuncDef()
@@ -515,9 +473,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetCurrentEnemy_LuaFuncDef()
 }
 
 /**
- * Address: 0x005867F0 (FUN_005867F0, cfunc_CAiBrainGetCurrentEnemyL)
- *
- * What it does:
  * Returns current enemy brain Lua object for this brain, or `nil` when none.
  */
 int moho::cfunc_CAiBrainGetCurrentEnemyL(
@@ -546,9 +501,6 @@ int moho::cfunc_CAiBrainGetCurrentEnemyL(
 }
 
 /**
- * Address: 0x005868D0 (FUN_005868D0, cfunc_CAiBrainGetUnitBlueprint)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetUnitBlueprintL`.
  */
@@ -560,9 +512,6 @@ int moho::cfunc_CAiBrainGetUnitBlueprint(
 }
 
 /**
- * Address: 0x005868F0 (FUN_005868F0, func_CAiBrainGetUnitBlueprint_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetUnitBlueprint(bpName)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetUnitBlueprint_LuaFuncDef()
@@ -579,9 +528,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetUnitBlueprint_LuaFuncDef()
 }
 
 /**
- * Address: 0x00586950 (FUN_00586950, cfunc_CAiBrainGetUnitBlueprintL)
- *
- * What it does:
  * Resolves one unit blueprint id string for the given AI brain and returns
  * the matching Lua blueprint object, or `nil` when no blueprint is found.
  */
@@ -605,7 +551,7 @@ int moho::cfunc_CAiBrainGetUnitBlueprintL(
   }
 
   RResId lookupId{};
-  gpg::STR_InitFilename(&lookupId.name, blueprintName ? blueprintName : "");
+  scfa::STR_InitFilename(&lookupId.name, blueprintName ? blueprintName : "");
 
   RUnitBlueprint* blueprint = nullptr;
   if (brain != nullptr && brain->mSim != nullptr && brain->mSim->mRules != nullptr) {
@@ -623,9 +569,6 @@ int moho::cfunc_CAiBrainGetUnitBlueprintL(
 }
 
 /**
- * Address: 0x00586AD0 (FUN_00586AD0, cfunc_CAiBrainGetArmyStat)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetArmyStatL`.
  */
 int moho::cfunc_CAiBrainGetArmyStat(
@@ -636,9 +579,6 @@ int moho::cfunc_CAiBrainGetArmyStat(
 }
 
 /**
- * Address: 0x00586AF0 (FUN_00586AF0, func_CAiBrainGetArmyStat_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetArmyStat(statName, defaultValue)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetArmyStat_LuaFuncDef()
@@ -655,9 +595,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetArmyStat_LuaFuncDef()
 }
 
 /**
- * Address: 0x00586B50 (FUN_00586B50, cfunc_CAiBrainGetArmyStatL)
- *
- * What it does:
  * Resolves one army stat by path and pushes its Lua table serialization.
  */
 int moho::cfunc_CAiBrainGetArmyStatL(
@@ -694,7 +631,7 @@ int moho::cfunc_CAiBrainGetArmyStatL(
     (void)defaultValueArg.GetNumber();
     statItem = ResolveArmyStatPathAsFloat(armyStats, statName);
   } else {
-    LuaPlus::LuaState::Error(state, "Could not deduce default type for stat.");
+    LuaPlus::LuaState::Error(state, "Unable to infer a default type of stat.");
   }
 
   LuaPlus::LuaObject statValue;
@@ -704,9 +641,6 @@ int moho::cfunc_CAiBrainGetArmyStatL(
 }
 
 /**
- * Address: 0x00587520 (FUN_00587520, cfunc_CAiBrainGetBlueprintStat)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetBlueprintStatL`.
  */
 int moho::cfunc_CAiBrainGetBlueprintStat(
@@ -717,9 +651,6 @@ int moho::cfunc_CAiBrainGetBlueprintStat(
 }
 
 /**
- * Address: 0x00587540 (FUN_00587540, func_CAiBrainGetBlueprintStat_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetBlueprintStat(statName, category)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetBlueprintStat_LuaFuncDef()
@@ -736,9 +667,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetBlueprintStat_LuaFuncDef()
 }
 
 /**
- * Address: 0x005875A0 (FUN_005875A0, cfunc_CAiBrainGetBlueprintStatL)
- *
- * What it does:
  * Resolves one stat path and returns its blueprint-category aggregate.
  */
 int moho::cfunc_CAiBrainGetBlueprintStatL(
@@ -777,9 +705,6 @@ int moho::cfunc_CAiBrainGetBlueprintStatL(
 }
 
 /**
- * Address: 0x005876E0 (FUN_005876E0, cfunc_CAiBrainGetCurrentUnits)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetCurrentUnitsL`.
  */
 int moho::cfunc_CAiBrainGetCurrentUnits(
@@ -790,9 +715,6 @@ int moho::cfunc_CAiBrainGetCurrentUnits(
 }
 
 /**
- * Address: 0x00587700 (FUN_00587700, func_CAiBrainGetCurrentUnits_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetCurrentUnits(category)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetCurrentUnits_LuaFuncDef()
@@ -809,9 +731,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetCurrentUnits_LuaFuncDef()
 }
 
 /**
- * Address: 0x00587760 (FUN_00587760, cfunc_CAiBrainGetCurrentUnitsL)
- *
- * What it does:
  * Returns category-filtered `Units_Active` count truncated to integer.
  */
 int moho::cfunc_CAiBrainGetCurrentUnitsL(
@@ -845,9 +764,6 @@ int moho::cfunc_CAiBrainGetCurrentUnitsL(
 }
 
 /**
- * Address: 0x00587870 (FUN_00587870, cfunc_CAiBrainGetListOfUnits)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetListOfUnitsL`.
  */
 int moho::cfunc_CAiBrainGetListOfUnits(
@@ -858,9 +774,6 @@ int moho::cfunc_CAiBrainGetListOfUnits(
 }
 
 /**
- * Address: 0x00587890 (FUN_00587890, func_CAiBrainGetListOfUnits_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetListOfUnits(entityCategory, needToBeIdle, requireBuilt)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetListOfUnits_LuaFuncDef()
@@ -877,9 +790,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetListOfUnits_LuaFuncDef()
 }
 
 /**
- * Address: 0x005878F0 (FUN_005878F0, cfunc_CAiBrainGetListOfUnitsL)
- *
- * What it does:
  * Returns a Lua array of unit Lua objects matching category arg #2, with
  * optional idle/build filtering via args #3 and #4.
  */
@@ -908,11 +818,7 @@ int moho::cfunc_CAiBrainGetListOfUnitsL(
   EntitySetTemplate<Unit> categoryUnits{};
   brain->mArmy->GetUnits(&categoryUnits, categorySet);
 
-  // Retail (0x00587A30..0x00587A98) adds the units passing the filter back
-  // into the SAME set it iterates (`Add` at 0x0057DDD0 with this = the
-  // GetUnits output at [esp+0x60]); every unit is already present, so the
-  // filter is a no-op and the returned table holds every category unit,
-  // dead/destroy-queued/being-built/busy ones included. Kept bug-for-bug.
+  // Kept bug-for-bug.
   for (Entity* const* it = categoryUnits.mVec.begin(); it != categoryUnits.mVec.end(); ++it) {
     Unit* const unit = static_cast<Unit*>(*it);
     if (unit == nullptr) {
@@ -934,8 +840,6 @@ int moho::cfunc_CAiBrainGetListOfUnitsL(
     (void)categoryUnits.Add(unit);
   }
 
-  // Retail builds the table inline: AssignNewTable(size, 0) then the append
-  // `Insert(obj)` (0x00909AF0) of each unit's `GetLuaObject()`.
   LuaPlus::LuaObject outUnits{};
   outUnits.AssignNewTable(brain->mLuaObj.m_state, static_cast<std::int32_t>(categoryUnits.mVec.Size()), 0);
   for (Entity* const* it = categoryUnits.mVec.begin(); it != categoryUnits.mVec.end(); ++it) {
@@ -947,9 +851,6 @@ int moho::cfunc_CAiBrainGetListOfUnitsL(
 }
 
 /**
- * Address: 0x00589720 (FUN_00589720, cfunc_CAiBrainGetArmyStartPos)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetArmyStartPosL`.
  */
 int moho::cfunc_CAiBrainGetArmyStartPos(
@@ -960,9 +861,6 @@ int moho::cfunc_CAiBrainGetArmyStartPos(
 }
 
 /**
- * Address: 0x00589740 (FUN_00589740, func_CAiBrainGetArmyStartPos_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetArmyStartPos()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetArmyStartPos_LuaFuncDef()
@@ -979,9 +877,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetArmyStartPos_LuaFuncDef()
 }
 
 /**
- * Address: 0x005897A0 (FUN_005897A0, cfunc_CAiBrainGetArmyStartPosL)
- *
- * What it does:
  * Returns army start position as two Lua numbers: `x`, `y`.
  */
 int moho::cfunc_CAiBrainGetArmyStartPosL(
@@ -994,7 +889,7 @@ int moho::cfunc_CAiBrainGetArmyStartPosL(
   const LuaPlus::LuaObject brainObject(LuaPlus::LuaStackObject(state, 1));
   CAiBrain* const brain = SCR_FromLua_CAiBrain(brainObject, state);
 
-  Wm3::Vector2f startPosition{};
+  moho::math::Vector2f startPosition{};
   (void)lua_getglobaluserdata(rawState);
   brain->mArmy->GetArmyStartPos(startPosition);
 
@@ -1006,26 +901,8 @@ int moho::cfunc_CAiBrainGetArmyStartPosL(
 }
 
 /**
- * Address: 0x0058A4C0 (FUN_0058A4C0, cfunc_CAiBrainFindPlaceToBuildL)
- *
- * IDA signature:
- * int __cdecl cfunc_CAiBrainFindPlaceToBuildL(LuaPlus::LuaState* state);
- *
- * What it does:
- * brain:FindPlaceToBuild(type, structureName, buildingTypes, relative, [builder],
- * [optIgnoreAlliance], [optOverridePosX, optOverridePosZ], [optIgnoreThreatOver]).
- * Finds a placement for a structure and returns it as a {x, z, 0} Lua table, or
- * nil, via two paths:
- *   Resource path (type is Resource / T1..T3Resource / T1HydroCarbon, and the
- *     "/nomass" arg is unset): scans resource deposits of the structure's class
- *     nearest-first from the army start (or override position) and returns the
- *     first deposit centre that clears the threat gate and CanBuildStructureAt.
- *   General path: walks the caller-supplied buildingTypes table (groups of
- *     {typeNameList, positions...}); for every group whose type list contains
- *     `type`, scores each candidate position by distance to the reference point
- *     (builder position / override / army start) and keeps the closest that
- *     passes CanBuildStructureAt, does not overlap a resource deposit, and
- *     clears the threat gate.
+ * brain:FindPlaceToBuild(type, structureName, buildingTypes, relative, [builder], [optIgnoreAlliance],
+ * [optOverridePosX, optOverridePosZ], [optIgnoreThreatOver]).
  */
 int moho::cfunc_CAiBrainFindPlaceToBuildL(
   LuaPlus::LuaState* const state
@@ -1035,21 +912,21 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
   const int numArgs = lua_gettop(state->m_state);
   if (numArgs < 6 || numArgs > 10) {
     LuaPlus::LuaState::Error(
-      state, "%s\n  expected between %d and %d args, but got %d", kAiBrainFindPlaceToBuildHelpText, 6, 10, numArgs
+      state, "%s\n  accepts %d to %d arguments, but received %d", kAiBrainFindPlaceToBuildHelpText, 6, 10, numArgs
     );
   }
 
   // Arg types: 2 = type (string), 3 = structureName (string), 4 = buildingTypes (table).
   if (lua_type(state->m_state, 2) == 0 || !lua_isstring(state->m_state, 2)) {
-    LuaPlus::LuaState::Error(state, "Invalid Type name passed in");
+    LuaPlus::LuaState::Error(state, "Type name passed is invalid");
   }
   if (lua_type(state->m_state, 3) == 0 || !lua_isstring(state->m_state, 3)) {
-    LuaPlus::LuaState::Error(state, "Invalid Structure name passed in");
+    LuaPlus::LuaState::Error(state, "Structure name passed is invalid");
   }
   {
     const LuaPlus::LuaObject buildingTypesArg(LuaPlus::LuaStackObject(state, 4));
     if (lua_type(state->m_state, 4) == 0 || !buildingTypesArg.IsTable()) {
-      LuaPlus::LuaState::Error(state, "Invalid buildingTypes passed in. Not a lua table!");
+      LuaPlus::LuaState::Error(state, "buildingTypes passed is invalid, not a lua table!");
     }
   }
 
@@ -1083,8 +960,8 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
   // Optional alliance filter to ignore (arg 7); default = ALLIANCE_None.
   EAlliance optIgnoreAlliance = ALLIANCE_None;
   if (numArgs >= 7 && lua_type(state->m_state, 7) != 0) {
-    gpg::RRef enumRef;
-    enumRef = gpg::MakeRRef<moho::EAlliance>(&optIgnoreAlliance);
+    scfa::RRef enumRef;
+    enumRef = scfa::MakeRRef<moho::EAlliance>(&optIgnoreAlliance);
     LuaPlus::LuaStackObject allianceArg(state, 7);
     const char* const allianceName = lua_tostring(state->m_state, 7);
     if (allianceName == nullptr) {
@@ -1095,7 +972,7 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
 
   // Optional override position (args 8 = X, 9 = Z).
   bool hasOverridePos = false;
-  Wm3::Vector3f overridePos(0.0f, 0.0f, 0.0f);
+  moho::math::Vector3f overridePos(0.0f, 0.0f, 0.0f);
   if (numArgs >= 9 && lua_type(state->m_state, 8) != 0 && lua_type(state->m_state, 9) != 0) {
     hasOverridePos = true;
     overridePos.x = static_cast<float>(LuaPlus::LuaStackObject(state, 8).GetNumber());
@@ -1113,15 +990,15 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
   RUnitBlueprint* structureBp = nullptr;
   {
     fa::string structureFilename;
-    gpg::STR_InitFilename(&structureFilename, structureName);
+    scfa::STR_InitFilename(&structureFilename, structureName);
     structureBp = sim->mRules->GetUnitBlueprint(RResId(structureFilename));
   }
 
   CSimResources* const resources = sim->mSimResources.get();
 
-  Wm3::Vector2f armyStart;
+  moho::math::Vector2f armyStart;
   mArmy->GetArmyStartPos(armyStart);
-  Wm3::Vector3f startingPos;
+  moho::math::Vector3f startingPos;
   startingPos.x = armyStart.x;
   startingPos.z = armyStart.y;
   const float armyStartZ = armyStart.y;
@@ -1194,7 +1071,7 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
         }
       }
 
-      const Wm3::Vector3f buildPos(candidate.centerX, 0.0f, candidate.centerZ);
+      const moho::math::Vector3f buildPos(candidate.centerX, 0.0f, candidate.centerZ);
       if (aiBrain->CanBuildStructureAt(buildPos, structureBp, optIgnoreAlliance, cellWorldX, cellWorldZ)) {
         float resultX = candidate.centerX;
         float resultZ = candidate.centerZ;
@@ -1218,7 +1095,7 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
   }
 
   // ---- General building-types path ----------------------------------------
-  Wm3::Vector3f targetPos(startingPos.x, 0.0f, armyStartZ);
+  moho::math::Vector3f targetPos(startingPos.x, 0.0f, armyStartZ);
   if (builderUnit != nullptr) {
     targetPos = builderUnit->GetPosition();
   }
@@ -1231,15 +1108,15 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
   }
 
   LuaPlus::LuaObject closestPlacement;
-  float closestDist = gpg::pInf;
+  float closestDist = scfa::pInf;
 
   for (int groupIndex = 1; groupIndex <= buildingTypes.GetCount(); ++groupIndex) {
     LuaPlus::LuaObject buildingGroup = buildingTypes[groupIndex];
     LuaPlus::LuaObject typeNameList = buildingGroup[1];
     if (buildingGroup.IsNil() || !buildingGroup.IsTable()) {
-      LuaPlus::LuaState::Error(state, "Error parsing building types. Missing type list lua table!");
+      LuaPlus::LuaState::Error(state, "Building types parse error. Type list lua table is absent!");
     } else if (typeNameList.IsNil() || !typeNameList.IsTable()) {
-      LuaPlus::LuaState::Error(state, "Error parsing building types. Missing type match lua table!");
+      LuaPlus::LuaState::Error(state, "Building types parse error. Type match lua table is absent!");
     }
 
     // Does this group's type-name list contain the requested type?
@@ -1263,7 +1140,7 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
       LuaPlus::LuaObject positionEntry = buildingGroup[posIndex];
       LuaPlus::LuaObject entryX = positionEntry[1];
       LuaPlus::LuaObject entryZ = positionEntry[2];
-      Wm3::Vector3f position;
+      moho::math::Vector3f position;
       position.x = static_cast<float>(entryX.GetNumber());
       position.z = static_cast<float>(entryZ.GetNumber());
 
@@ -1279,13 +1156,11 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
       const float ddx = worldX - targetPos.x;
       const float ddz = worldZ - targetPos.z;
       const float curDist = (ddx * ddx) + (ddz * ddz) + dy2;
-      // 0x0058B081: `comiss closest, cur; jbe skip` -- an unordered (NaN)
-      // distance is skipped too, so this is `!(closest > cur)`.
       if (!(closestDist > curDist)) {
         continue;
       }
 
-      const Wm3::Vector3f buildPos(worldX, 0.0f, worldZ);
+      const moho::math::Vector3f buildPos(worldX, 0.0f, worldZ);
       if (!aiBrain->CanBuildStructureAt(
             buildPos, structureBp, optIgnoreAlliance, static_cast<int>(worldX), static_cast<int>(worldZ)
           )) {
@@ -1297,7 +1172,7 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
       SCoordsVec2 skirtPos{};
       skirtPos.x = position.x;
       skirtPos.z = position.z;
-      const gpg::Rect2f skirt = structureBp->GetSkirtRect(skirtPos);
+      const scfa::Rect2f skirt = structureBp->GetSkirtRect(skirtPos);
       for (const ResourceDeposit& deposit : resources->GetDeposits()) {
         const float depX0 = static_cast<float>(deposit.footprintRect.x0);
         const float depZ0 = static_cast<float>(deposit.footprintRect.z0);
@@ -1312,9 +1187,7 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
         }
       }
 
-      // Threat gate. 0x0058B1EA-0x0058B22A divides each truncated world
-      // coordinate by mGridSize once (`idiv edi`) and clamps that quotient
-      // directly against `width-1` / `height-1` -- there is no second divide.
+      // Threat gate.
       bool unthreatened = true;
       if (optIgnoreThreatOver > 0) {
         CInfluenceMap* const igrid = mArmy->GetIGrid();
@@ -1348,7 +1221,7 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
     }
   }
 
-  if (closestDist >= gpg::pInf) {
+  if (closestDist >= scfa::pInf) {
     lua_pushnil(state->m_state);
     (void)lua_gettop(state->m_state);
     return 1;
@@ -1359,9 +1232,6 @@ int moho::cfunc_CAiBrainFindPlaceToBuildL(
 }
 
 /**
- * Address: 0x0058A440 (FUN_0058A440, cfunc_CAiBrainFindPlaceToBuild)
- *
- * What it does:
  * Unwraps the Lua callback binding state and forwards to
  * `cfunc_CAiBrainFindPlaceToBuildL`.
  */
@@ -1373,9 +1243,6 @@ int moho::cfunc_CAiBrainFindPlaceToBuild(
 }
 
 /**
- * Address: 0x0058A460 (FUN_0058A460, func_CAiBrainFindPlaceToBuild_LuaFuncDef)
- *
- * What it does:
  * Publishes the `brain:FindPlaceToBuild(...)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainFindPlaceToBuild_LuaFuncDef()
@@ -1392,9 +1259,6 @@ CScrLuaInitForm* moho::func_CAiBrainFindPlaceToBuild_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058ED60 (FUN_0058ED60, cfunc_CAiBrainGetAttackVectors)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetAttackVectorsL`.
  */
@@ -1406,9 +1270,6 @@ int moho::cfunc_CAiBrainGetAttackVectors(
 }
 
 /**
- * Address: 0x0058ED80 (FUN_0058ED80, func_CAiBrainGetAttackVectors_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetAttackVectors()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetAttackVectors_LuaFuncDef()
@@ -1425,9 +1286,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetAttackVectors_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058EDE0 (FUN_0058EDE0, cfunc_CAiBrainGetAttackVectorsL)
- *
- * What it does:
  * Returns one Lua array of `SPointVector` objects built from the brain's
  * current attack-vector debug lanes, or `nil` when none exist.
  */
@@ -1461,10 +1319,6 @@ int moho::cfunc_CAiBrainGetAttackVectorsL(
 }
 
 /**
- * Address: 0x0058F390 (FUN_0058F390, func_CAiBrainGetEconomyStored_LuaFuncDef)
- * Alias export: 0x0058F3A0 (FUN_0058F3A0)
- *
- * What it does:
  * Publishes the `CAiBrain:GetEconomyStored()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetEconomyStored_LuaFuncDef()
@@ -1481,9 +1335,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetEconomyStored_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058F370 (FUN_0058F370, cfunc_CAiBrainGetEconomyStored)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetEconomyStoredL`.
  */
 int moho::cfunc_CAiBrainGetEconomyStored(
@@ -1494,9 +1345,6 @@ int moho::cfunc_CAiBrainGetEconomyStored(
 }
 
 /**
- * Address: 0x0058F3F0 (FUN_0058F3F0, cfunc_CAiBrainGetEconomyStoredL)
- *
- * What it does:
  * Returns the stored economy amount (`ENERGY` or `MASS`) selected by
  * `resourceType`.
  */
@@ -1520,10 +1368,6 @@ int moho::cfunc_CAiBrainGetEconomyStoredL(
 }
 
 /**
- * Address: 0x0058F750 (FUN_0058F750, func_CAiBrainGetEconomyIncome_LuaFuncDef)
- * Alias export: 0x0058F760 (FUN_0058F760)
- *
- * What it does:
  * Publishes the `CAiBrain:GetEconomyIncome()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetEconomyIncome_LuaFuncDef()
@@ -1540,9 +1384,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetEconomyIncome_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058F730 (FUN_0058F730, cfunc_CAiBrainGetEconomyIncome)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetEconomyIncomeL`.
  */
 int moho::cfunc_CAiBrainGetEconomyIncome(
@@ -1553,9 +1394,6 @@ int moho::cfunc_CAiBrainGetEconomyIncome(
 }
 
 /**
- * Address: 0x0058F7B0 (FUN_0058F7B0, cfunc_CAiBrainGetEconomyIncomeL)
- *
- * What it does:
  * Returns the current economy income amount (`ENERGY` or `MASS`) selected by
  * `resourceType`.
  */
@@ -1579,10 +1417,6 @@ int moho::cfunc_CAiBrainGetEconomyIncomeL(
 }
 
 /**
- * Address: 0x0058F910 (FUN_0058F910, func_CAiBrainGetEconomyUsage_LuaFuncDef)
- * Alias export: 0x0058F920 (FUN_0058F920)
- *
- * What it does:
  * Publishes the `CAiBrain:GetEconomyUsage()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetEconomyUsage_LuaFuncDef()
@@ -1599,9 +1433,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetEconomyUsage_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058F8F0 (FUN_0058F8F0, cfunc_CAiBrainGetEconomyUsage)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetEconomyUsageL`.
  */
 int moho::cfunc_CAiBrainGetEconomyUsage(
@@ -1612,9 +1443,6 @@ int moho::cfunc_CAiBrainGetEconomyUsage(
 }
 
 /**
- * Address: 0x0058F970 (FUN_0058F970, cfunc_CAiBrainGetEconomyUsageL)
- *
- * What it does:
  * Returns last-actual economy usage (`ENERGY` or `MASS`) for `resourceType`.
  */
 int moho::cfunc_CAiBrainGetEconomyUsageL(
@@ -1637,10 +1465,6 @@ int moho::cfunc_CAiBrainGetEconomyUsageL(
 }
 
 /**
- * Address: 0x0058FAD0 (FUN_0058FAD0, func_CAiBrainGetEconomyRequested_LuaFuncDef)
- * Alias export: 0x0058FAE0 (FUN_0058FAE0)
- *
- * What it does:
  * Publishes the `CAiBrain:GetEconomyRequested()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetEconomyRequested_LuaFuncDef()
@@ -1657,9 +1481,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetEconomyRequested_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058FAB0 (FUN_0058FAB0, cfunc_CAiBrainGetEconomyRequested)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetEconomyRequestedL`.
  */
@@ -1671,9 +1492,6 @@ int moho::cfunc_CAiBrainGetEconomyRequested(
 }
 
 /**
- * Address: 0x0058FB30 (FUN_0058FB30, cfunc_CAiBrainGetEconomyRequestedL)
- *
- * What it does:
  * Returns last-requested economy amount (`ENERGY` or `MASS`) for
  * `resourceType`.
  */
@@ -1697,10 +1515,6 @@ int moho::cfunc_CAiBrainGetEconomyRequestedL(
 }
 
 /**
- * Address: 0x0058FC90 (FUN_0058FC90, func_CAiBrainGetEconomyTrend_LuaFuncDef)
- * Alias export: 0x0058FCA0 (FUN_0058FCA0)
- *
- * What it does:
  * Publishes the `CAiBrain:GetEconomyTrend()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetEconomyTrend_LuaFuncDef()
@@ -1717,9 +1531,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetEconomyTrend_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058FC70 (FUN_0058FC70, cfunc_CAiBrainGetEconomyTrend)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetEconomyTrendL`.
  */
 int moho::cfunc_CAiBrainGetEconomyTrend(
@@ -1730,9 +1541,6 @@ int moho::cfunc_CAiBrainGetEconomyTrend(
 }
 
 /**
- * Address: 0x0058FCF0 (FUN_0058FCF0, cfunc_CAiBrainGetEconomyTrendL)
- *
- * What it does:
  * Returns `(income - lastActualUse)` for the selected economy resource lane.
  */
 int moho::cfunc_CAiBrainGetEconomyTrendL(
@@ -1756,9 +1564,6 @@ int moho::cfunc_CAiBrainGetEconomyTrendL(
 }
 
 /**
- * Address: 0x0058FE30 (FUN_0058FE30, cfunc_CAiBrainGetMapWaterRatio)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetMapWaterRatioL`.
  */
 int moho::cfunc_CAiBrainGetMapWaterRatio(
@@ -1769,9 +1574,6 @@ int moho::cfunc_CAiBrainGetMapWaterRatio(
 }
 
 /**
- * Address: 0x0058FE50 (FUN_0058FE50, func_CAiBrainGetMapWaterRatio_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetMapWaterRatio()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetMapWaterRatio_LuaFuncDef()
@@ -1788,9 +1590,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetMapWaterRatio_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058FEB0 (FUN_0058FEB0, cfunc_CAiBrainGetMapWaterRatioL)
- *
- * What it does:
  * Samples the current sim map and returns the share of sampled points that
  * are underwater according to map water elevation.
  */
@@ -1813,8 +1612,8 @@ namespace moho
 namespace
 {
   /**
-   * Engine addition (sim_WaterRatioMemo): the last answer of `CalculateMapWaterRatio`. It reads only the height
-   * samples and the water level of the map (no water bodies), and every height-field writer moves
+   * Added in our engine implementation (sim_WaterRatioMemo): the last answer of `CalculateMapWaterRatio`. It reads
+   * only the height samples and the water level of the map (no water bodies), and every height-field writer moves
    * `HeightFieldRevision()`, so the same map, field, revision and water level give the same answer. M28AI asks for it
    * many times a second; every call sampled the whole map.
    */
@@ -1848,7 +1647,7 @@ namespace
       if (moho::sim_WaterRatioMemoCheck) {
         const float fresh = moho::CalculateMapWaterRatio(map);
         if (std::bit_cast<std::uint32_t>(fresh) != std::bit_cast<std::uint32_t>(memo.mRatio)) {
-          gpg::Logf(
+          scfa::Logf(
             "WATERRATIO mismatch: kept %.9g fresh %.9g", static_cast<double>(memo.mRatio), static_cast<double>(fresh)
           );
         }
@@ -1885,9 +1684,6 @@ int moho::cfunc_CAiBrainGetMapWaterRatioL(
 }
 
 /**
- * Address: 0x0058F530 (FUN_0058F530, cfunc_CAiBrainGetEconomyStoredRatio)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetEconomyStoredRatioL`.
  */
@@ -1899,9 +1695,6 @@ int moho::cfunc_CAiBrainGetEconomyStoredRatio(
 }
 
 /**
- * Address: 0x0058F550 (FUN_0058F550, func_CAiBrainGetEconomyStoredRatio_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetEconomyStoredRatio(resourceType)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetEconomyStoredRatio_LuaFuncDef()
@@ -1918,9 +1711,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetEconomyStoredRatio_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058F5B0 (FUN_0058F5B0, cfunc_CAiBrainGetEconomyStoredRatioL)
- *
- * What it does:
  * Reads `(brain, resourceType)`, resolves one economy resource enum, and
  * returns `stored/maxStorage` for the selected lane (or `0` when unavailable).
  */
@@ -1935,7 +1725,7 @@ int moho::cfunc_CAiBrainGetEconomyStoredRatioL(
   CAiBrain* const brain = SCR_FromLua_CAiBrain(brainObject, state);
 
   EEconResource resource = ECON_ENERGY;
-  gpg::RRef enumRef = MakeEconResourceRef(&resource);
+  scfa::RRef enumRef = MakeEconResourceRef(&resource);
   const LuaPlus::LuaStackObject resourceTypeArg(state, 2);
   const char* const resourceTypeName = lua_tostring(rawState, 2);
   if (resourceTypeName == nullptr) {
@@ -1946,9 +1736,9 @@ int moho::cfunc_CAiBrainGetEconomyStoredRatioL(
   float ratio = 0.0f;
   CEconomy* const economyInfo = brain->mArmy->GetEconomy();
   if (economyInfo != nullptr) {
-    // 0x0058F6A4-0x0058F6F7: the u64 max-storage lane is converted to float
-    // (fild/fchs/faddp at PC24, then `fst dword`), compared `> 0`, and the
-    // ratio is a float `divss stored, maxStorage` -- not a double division.
+    // The u64 max-storage lane is converted to float (fild/fchs/faddp at PC24,
+    // then `fst dword`), compared `> 0`, and the ratio is a float
+    // `divss stored, maxStorage` -- not a double division.
     const float maxStorage = static_cast<float>(SelectResourceLane(economyInfo->mTotals.mMaxStorage, resource));
     if (maxStorage > 0.0f) {
       ratio = SelectResourceLane(economyInfo->mTotals.mStored, resource) / maxStorage;
@@ -1961,9 +1751,6 @@ int moho::cfunc_CAiBrainGetEconomyStoredRatioL(
 }
 
 /**
- * Address: 0x005889A0 (FUN_005889A0, cfunc_CAiBrainFindUnit)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainFindUnitL`.
  */
 int moho::cfunc_CAiBrainFindUnit(
@@ -1974,9 +1761,6 @@ int moho::cfunc_CAiBrainFindUnit(
 }
 
 /**
- * Address: 0x00588A20 (FUN_00588A20, cfunc_CAiBrainFindUnitL)
- *
- * What it does:
  * Returns the first live army unit matching the category filter in arg #2,
  * optionally requiring idle-state when arg #3 is true.
  */
@@ -2021,9 +1805,6 @@ int moho::cfunc_CAiBrainFindUnitL(
 }
 
 /**
- * Address: 0x005889C0 (FUN_005889C0, func_CAiBrainFindUnit_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:FindUnit(unitCategory, needToBeIdle)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainFindUnit_LuaFuncDef()
@@ -2040,9 +1821,6 @@ CScrLuaInitForm* moho::func_CAiBrainFindUnit_LuaFuncDef()
 }
 
 /**
- * Address: 0x00588C10 (FUN_00588C10, cfunc_CAiBrainFindUpgradeBP)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainFindUpgradeBPL`.
  */
 int moho::cfunc_CAiBrainFindUpgradeBP(
@@ -2053,9 +1831,6 @@ int moho::cfunc_CAiBrainFindUpgradeBP(
 }
 
 /**
- * Address: 0x00588C30 (FUN_00588C30, func_CAiBrainFindUpgradeBP_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:FindUpgradeBP(unitName, upgradeList)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainFindUpgradeBP_LuaFuncDef()
@@ -2072,9 +1847,6 @@ CScrLuaInitForm* moho::func_CAiBrainFindUpgradeBP_LuaFuncDef()
 }
 
 /**
- * Address: 0x00588C90 (FUN_00588C90, cfunc_CAiBrainFindUpgradeBPL)
- *
- * What it does:
  * Scans one upgrade candidate table and returns the first `toBlueprintId`
  * whose `fromBlueprintId` matches the requested `unitName` (case-insensitive).
  */
@@ -2117,9 +1889,6 @@ int moho::cfunc_CAiBrainFindUpgradeBPL(
 }
 
 /**
- * Address: 0x00588EB0 (FUN_00588EB0, cfunc_CAiBrainFindUnitToUpgrade)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainFindUnitToUpgradeL`.
  */
@@ -2131,9 +1900,6 @@ int moho::cfunc_CAiBrainFindUnitToUpgrade(
 }
 
 /**
- * Address: 0x00588F30 (FUN_00588F30, cfunc_CAiBrainFindUnitToUpgradeL)
- *
- * What it does:
  * Scans candidate `(fromBlueprintId, toBlueprintId)` upgrade pairs and returns
  * the first idle army unit matching `fromBlueprintId` plus `toBlueprintId`.
  */
@@ -2167,9 +1933,9 @@ int moho::cfunc_CAiBrainFindUnitToUpgradeL(
       }
 
       RResId fromId{};
-      gpg::STR_InitFilename(&fromId.name, fromBlueprintId);
+      scfa::STR_InitFilename(&fromId.name, fromBlueprintId);
       RResId toId{};
-      gpg::STR_InitFilename(&toId.name, toBlueprintId);
+      scfa::STR_InitFilename(&toId.name, toBlueprintId);
 
       const RUnitBlueprint* const fromBlueprint = brain->mSim->mRules->GetUnitBlueprint(fromId);
       const RUnitBlueprint* const toBlueprint = brain->mSim->mRules->GetUnitBlueprint(toId);
@@ -2194,9 +1960,6 @@ int moho::cfunc_CAiBrainFindUnitToUpgradeL(
 }
 
 /**
- * Address: 0x00588ED0 (FUN_00588ED0, func_CAiBrainFindUnitToUpgrade_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:FindUnitToUpgrade(upgradeList)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainFindUnitToUpgrade_LuaFuncDef()
@@ -2213,9 +1976,6 @@ CScrLuaInitForm* moho::func_CAiBrainFindUnitToUpgrade_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058BCB0 (FUN_0058BCB0, cfunc_CAiBrainGetAvailableFactories)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetAvailableFactoriesL`.
  */
@@ -2227,21 +1987,8 @@ int moho::cfunc_CAiBrainGetAvailableFactories(
 }
 
 /**
- * Address: 0x0058BD30 (FUN_0058BD30, cfunc_CAiBrainGetAvailableFactoriesL)
- *
- * IDA signature:
- * int __usercall cfunc_CAiBrainGetAvailableFactoriesL@<eax>(LuaPlus::LuaState *ebx0@<ebx>);
- *
- * What it does:
- * Reads `(brain[, referencePosition, maxDistance])` from the Lua stack,
- * builds an empty `EntitySetTemplate<Unit>`, calls
- * `CAiBrain::GetAvailableFactories(set, &position, distance)` to populate
- * it with live non-busy factory units, then fills a Lua table from the
- * collected entities and pushes it on the stack.
- *
- * Argument count is validated to be 1..3. When only the brain is
- * supplied the position lane is left zero-initialized and the distance
- * is `0.0f`, matching the binary's stack-local pre-zero pass.
+ * Reads `(brain[, referencePosition, maxDistance])` from the Lua stack, builds an empty `EntitySetTemplate<Unit>`,
+ * calls `CAiBrain::GetAvailableFactories(set, &position, distance)` to populate it with live non-busy factory units.
  */
 int moho::cfunc_CAiBrainGetAvailableFactoriesL(
   LuaPlus::LuaState* const state
@@ -2258,11 +2005,11 @@ int moho::cfunc_CAiBrainGetAvailableFactoriesL(
   const LuaPlus::LuaObject brainObject(LuaPlus::LuaStackObject(state, 1));
   CAiBrain* const brain = SCR_FromLua_CAiBrain(brainObject, state);
 
-  Wm3::Vector3f referencePosition{};
+  moho::math::Vector3f referencePosition{};
   float maxDistance = 0.0f;
   if (argumentCount > 2) {
     const LuaPlus::LuaObject referenceObject(LuaPlus::LuaStackObject(state, 2));
-    referencePosition = SCR_FromLuaCopy<Wm3::Vector3<float>>(referenceObject);
+    referencePosition = SCR_FromLuaCopy<moho::math::Vector3<float>>(referenceObject);
     LuaPlus::LuaStackObject distanceStackObject(state, 3);
     if (lua_type(rawState, 3) != LUA_TNUMBER) {
       distanceStackObject.TypeError("number");
@@ -2280,9 +2027,6 @@ int moho::cfunc_CAiBrainGetAvailableFactoriesL(
 }
 
 /**
- * Address: 0x0058BCD0 (FUN_0058BCD0, func_CAiBrainGetAvailableFactories_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetAvailableFactories([referencePosition[, maxDistance]])`
  * Lua binder.
  */
@@ -2300,9 +2044,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetAvailableFactories_LuaFuncDef()
 }
 
 /**
- * Address: 0x00590280 (FUN_00590280, cfunc_CAiBrainGetThreatAtPosition)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetThreatAtPositionL`.
  */
@@ -2314,23 +2055,8 @@ int moho::cfunc_CAiBrainGetThreatAtPosition(
 }
 
 /**
- * Address: 0x005902E0 (FUN_005902E0, cfunc_CAiBrainGetThreatAtPositionL)
- *
- * IDA signature:
- * int __usercall cfunc_CAiBrainGetThreatAtPositionL@<eax>(LuaPlus::LuaState *ebx0@<ebx>);
- *
- * What it does:
- * Reads `(brain, position, ringRadius, restrictToOnMap[, threatTypeName,
- * armyIndex])` from the Lua stack, samples the army influence map at
- * `position`, and pushes the rectangle-aggregated threat value back on
- * the stack.
- *
- * Argument count is validated to be 4..6. The optional fifth arg is a
- * threat-type enum name resolved via `SCR_GetEnum`; the optional sixth
- * arg is a 1-based army index validated against `mSim->mArmiesList`.
- * The position is converted to cell coordinates via
- * `CInfluenceMap::VectorToCoords`, then aggregated through
- * `CInfluenceMap::GetThreatRect`.
+ * Reads `(brain, position, ringRadius, restrictToOnMap[, threatTypeName, armyIndex])` from the Lua stack, samples the
+ * army influence map at `position`, and pushes the rectangle-aggregated threat value back on the stack.
  */
 int moho::cfunc_CAiBrainGetThreatAtPositionL(
   LuaPlus::LuaState* const state
@@ -2348,7 +2074,7 @@ int moho::cfunc_CAiBrainGetThreatAtPositionL(
   CAiBrain* const brain = SCR_FromLua_CAiBrain(brainObject, state);
 
   const LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vector3f position = SCR_FromLuaCopy<Wm3::Vector3<float>>(positionObject);
+  const moho::math::Vector3f position = SCR_FromLuaCopy<moho::math::Vector3<float>>(positionObject);
 
   LuaPlus::LuaStackObject ringStackObject(state, 3);
   if (lua_type(rawState, 3) != LUA_TNUMBER) {
@@ -2363,8 +2089,8 @@ int moho::cfunc_CAiBrainGetThreatAtPositionL(
   int armyIndex = -1;
 
   if (argumentCount > 4) {
-    gpg::RRef threatRef{};
-    threatRef = gpg::MakeRRef<moho::EThreatType>(&threatType);
+    scfa::RRef threatRef{};
+    threatRef = scfa::MakeRRef<moho::EThreatType>(&threatType);
     LuaPlus::LuaStackObject threatNameStackObject(state, 5);
     const char* const threatName = lua_tostring(rawState, 5);
     if (threatName == nullptr) {
@@ -2399,9 +2125,6 @@ int moho::cfunc_CAiBrainGetThreatAtPositionL(
 }
 
 /**
- * Address: 0x00590300 (FUN_00590300, func_CAiBrainGetThreatAtPosition_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetThreatAtPosition(...)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetThreatAtPosition_LuaFuncDef()
@@ -2418,9 +2141,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetThreatAtPosition_LuaFuncDef()
 }
 
 /**
- * Address: 0x005905D0 (FUN_005905D0, cfunc_CAiBrainGetThreatBetweenPositions)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetThreatBetweenPositionsL`.
  */
@@ -2432,22 +2152,8 @@ int moho::cfunc_CAiBrainGetThreatBetweenPositions(
 }
 
 /**
- * Address: 0x00590630 (FUN_00590630, cfunc_CAiBrainGetThreatBetweenPositionsL)
- *
- * IDA signature:
- * int __usercall cfunc_CAiBrainGetThreatBetweenPositionsL@<eax>(LuaPlus::LuaState *ebx0@<ebx>);
- *
- * What it does:
- * Reads `(brain, positionA, positionB, useRingMode[, threatTypeName,
- * armyIndex])` from the Lua stack, samples a grid-aligned threat
- * traversal between the two world positions through
- * `CInfluenceMap::GetThreatBetweenPositions`, and pushes the
- * aggregated value back on the Lua stack.
- *
- * Argument count is validated to be 4..6. Threat type defaults to
- * `THREATTYPE_Overall`; army index defaults to `-1` (any). The
- * optional 1-based army index is validated against
- * `mSim->mArmiesList`.
+ * Reads `(brain, positionA, positionB, useRingMode[, threatTypeName, armyIndex])` from the Lua stack, samples a
+ * grid-aligned threat traversal between the two world positions through `CInfluenceMap::GetThreatBetweenPositions`.
  */
 int moho::cfunc_CAiBrainGetThreatBetweenPositionsL(
   LuaPlus::LuaState* const state
@@ -2465,12 +2171,12 @@ int moho::cfunc_CAiBrainGetThreatBetweenPositionsL(
   CAiBrain* const brain = SCR_FromLua_CAiBrain(brainObject, state);
 
   const LuaPlus::LuaObject positionAObject(LuaPlus::LuaStackObject(state, 2));
-  Wm3::Vector3f positionA{};
-  positionA = SCR_FromLuaCopy<Wm3::Vector3<float>>(positionAObject);
+  moho::math::Vector3f positionA{};
+  positionA = SCR_FromLuaCopy<moho::math::Vector3<float>>(positionAObject);
 
   const LuaPlus::LuaObject positionBObject(LuaPlus::LuaStackObject(state, 3));
-  Wm3::Vector3f positionB{};
-  positionB = SCR_FromLuaCopy<Wm3::Vector3<float>>(positionBObject);
+  moho::math::Vector3f positionB{};
+  positionB = SCR_FromLuaCopy<moho::math::Vector3<float>>(positionBObject);
 
   LuaPlus::LuaStackObject ringStackObject(state, 4);
   const bool useRingMode = ringStackObject.GetBoolean();
@@ -2479,8 +2185,8 @@ int moho::cfunc_CAiBrainGetThreatBetweenPositionsL(
   int armyIndex = -1;
 
   if (argumentCount > 4) {
-    gpg::RRef threatRef{};
-    threatRef = gpg::MakeRRef<moho::EThreatType>(&threatType);
+    scfa::RRef threatRef{};
+    threatRef = scfa::MakeRRef<moho::EThreatType>(&threatType);
     LuaPlus::LuaStackObject threatNameStackObject(state, 5);
     const char* const threatName = lua_tostring(rawState, 5);
     if (threatName == nullptr) {
@@ -2511,9 +2217,6 @@ int moho::cfunc_CAiBrainGetThreatBetweenPositionsL(
 }
 
 /**
- * Address: 0x005905F0 (FUN_005905F0, func_CAiBrainGetThreatBetweenPositions_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetThreatBetweenPositions(...)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetThreatBetweenPositions_LuaFuncDef()
@@ -2530,9 +2233,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetThreatBetweenPositions_LuaFuncDef()
 }
 
 /**
- * Address: 0x00590C00 (FUN_00590C00, cfunc_CAiBrainGetThreatsAroundPosition)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetThreatsAroundPositionL`.
  */
@@ -2544,9 +2244,6 @@ int moho::cfunc_CAiBrainGetThreatsAroundPosition(
 }
 
 /**
- * Address: 0x00590C20 (FUN_00590C20, func_CAiBrainGetThreatsAroundPosition_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetThreatsAroundPosition(...)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetThreatsAroundPosition_LuaFuncDef()
@@ -2562,23 +2259,7 @@ CScrLuaInitForm* moho::func_CAiBrainGetThreatsAroundPosition_LuaFuncDef()
   return &binder;
 }
 
-/**
- * Address: 0x00590C80 (FUN_00590C80, cfunc_CAiBrainGetThreatsAroundPositionL)
- *
- * IDA signature:
- * int __usercall cfunc_CAiBrainGetThreatsAroundPositionL@<eax>(LuaPlus::LuaState *ebx0@<ebx>);
- *
- * What it does:
- * Reads `(brain, position, ring, restriction[, threatTypeName, armyIndex])`
- * from the Lua stack, gathers every positive-threat cell around `position`
- * into a `fa::vector<SPositionThreat>` via
- * `CInfluenceMap::GetThreatsAroundPosition`, then builds and pushes a Lua array
- * whose rows are `{ [1]=x, [2]=z, [3]=threat }`.
- *
- * Argument count is validated to be 4..6. The optional fifth arg is a
- * threat-type enum name resolved via `SCR_GetEnum`; the optional sixth arg is
- * a 1-based army index validated against `mSim->mArmiesList`.
- */
+/** Reads `(brain, position, ring, restriction[, threatTypeName, armyIndex])` from the Lua stack. */
 int moho::cfunc_CAiBrainGetThreatsAroundPositionL(
   LuaPlus::LuaState* const state
 )
@@ -2595,7 +2276,7 @@ int moho::cfunc_CAiBrainGetThreatsAroundPositionL(
   CAiBrain* const brain = SCR_FromLua_CAiBrain(brainObject, state);
 
   const LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 2));
-  const Wm3::Vector3f position = SCR_FromLuaCopy<Wm3::Vector3<float>>(positionObject);
+  const moho::math::Vector3f position = SCR_FromLuaCopy<moho::math::Vector3<float>>(positionObject);
 
   LuaPlus::LuaStackObject ringStackObject(state, 3);
   if (lua_type(rawState, 3) != LUA_TNUMBER) {
@@ -2610,8 +2291,8 @@ int moho::cfunc_CAiBrainGetThreatsAroundPositionL(
   int armyIndex = -1;
 
   if (argumentCount > 4) {
-    gpg::RRef threatRef{};
-    threatRef = gpg::MakeRRef<moho::EThreatType>(&threatType);
+    scfa::RRef threatRef{};
+    threatRef = scfa::MakeRRef<moho::EThreatType>(&threatType);
     LuaPlus::LuaStackObject threatNameStackObject(state, 5);
     const char* const threatName = lua_tostring(rawState, 5);
     if (threatName == nullptr) {
@@ -2653,9 +2334,6 @@ int moho::cfunc_CAiBrainGetThreatsAroundPositionL(
 }
 
 /**
- * Address: 0x0058B3A0 (FUN_0058B3A0, cfunc_CAiBrainCanBuildStructureAt)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainCanBuildStructureAtL`.
  */
@@ -2667,9 +2345,6 @@ int moho::cfunc_CAiBrainCanBuildStructureAt(
 }
 
 /**
- * Address: 0x0058B3C0 (FUN_0058B3C0, func_CAiBrainCanBuildStructureAt_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:CanBuildStructureAt(blueprint, location)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainCanBuildStructureAt_LuaFuncDef()
@@ -2685,18 +2360,7 @@ CScrLuaInitForm* moho::func_CAiBrainCanBuildStructureAt_LuaFuncDef()
   return &binder;
 }
 
-/**
- * Address: 0x0058B420 (FUN_0058B420, cfunc_CAiBrainCanBuildStructureAtL)
- *
- * IDA signature:
- * int __usercall cfunc_CAiBrainCanBuildStructureAtL@<eax>(LuaPlus::LuaState *ebx0@<ebx>);
- *
- * What it does:
- * Reads `(brain, blueprintName, location)` from the Lua stack, resolves the unit
- * blueprint by name, and pushes the boolean result of
- * `CAiBrain::CanBuildStructureAt` evaluated at `location` with `ALLIANCE_None`
- * and the truncated integer cell coordinates of the location.
- */
+/** Reads `(brain, blueprintName, location)` from the Lua stack, resolves the unit blueprint by name. */
 int moho::cfunc_CAiBrainCanBuildStructureAtL(
   LuaPlus::LuaState* const state
 )
@@ -2714,11 +2378,11 @@ int moho::cfunc_CAiBrainCanBuildStructureAtL(
   }
 
   RResId lookupId{};
-  gpg::STR_InitFilename(&lookupId.name, blueprintName ? blueprintName : "");
+  scfa::STR_InitFilename(&lookupId.name, blueprintName ? blueprintName : "");
   RUnitBlueprint* const blueprint = brain->mSim->mRules->GetUnitBlueprint(lookupId);
 
   const LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 3));
-  const Wm3::Vector3f position = SCR_FromLuaCopy<Wm3::Vector3<float>>(positionObject);
+  const moho::math::Vector3f position = SCR_FromLuaCopy<moho::math::Vector3<float>>(positionObject);
 
   const bool canBuild = brain->CanBuildStructureAt(
     position, blueprint, ALLIANCE_None, static_cast<int>(position.x), static_cast<int>(position.z)
@@ -2730,9 +2394,6 @@ int moho::cfunc_CAiBrainCanBuildStructureAtL(
 }
 
 /**
- * Address: 0x005908F0 (FUN_005908F0, cfunc_CAiBrainGetHighestThreatPosition)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetHighestThreatPositionL`.
  */
@@ -2744,17 +2405,8 @@ int moho::cfunc_CAiBrainGetHighestThreatPosition(
 }
 
 /**
- * Address: 0x00590950 (FUN_00590950, cfunc_CAiBrainGetHighestThreatPositionL)
- *
- * IDA signature:
- * int __thiscall cfunc_CAiBrainGetHighestThreatPositionL(LuaPlus::LuaState *this);
- *
- * What it does:
- * Reads `(brain, radius, restrictToOnMap[, threatTypeName, armyIndex])`,
- * scans the brain's influence map for the cell with the highest
- * threat value, and pushes both the world-space position and the
- * peak threat scalar back onto the Lua stack. Returns 2 values to
- * Lua.
+ * Reads `(brain, radius, restrictToOnMap[, threatTypeName, armyIndex])`, scans the brain's influence map for the cell
+ * with the highest threat value.
  */
 int moho::cfunc_CAiBrainGetHighestThreatPositionL(
   LuaPlus::LuaState* const state
@@ -2784,8 +2436,8 @@ int moho::cfunc_CAiBrainGetHighestThreatPositionL(
   int armyIndex = -1;
 
   if (argumentCount > 3) {
-    gpg::RRef threatRef{};
-    threatRef = gpg::MakeRRef<moho::EThreatType>(&threatType);
+    scfa::RRef threatRef{};
+    threatRef = scfa::MakeRRef<moho::EThreatType>(&threatType);
     LuaPlus::LuaStackObject threatNameStackObject(state, 4);
     const char* const threatName = lua_tostring(rawState, 4);
     if (threatName == nullptr) {
@@ -2807,21 +2459,18 @@ int moho::cfunc_CAiBrainGetHighestThreatPositionL(
     }
   }
 
-  Wm3::Vector3f outPosition{};
+  moho::math::Vector3f outPosition{};
   float outThreat = 0.0f;
   CInfluenceMap* const influenceGrid = brain->mArmy->GetIGrid();
   influenceGrid->GetHighestThreatPosition(&outPosition, &outThreat, radius, restrictToOnMap, threatType, armyIndex);
 
-  LuaPlus::LuaObject positionResult = moho::SCR_ToLua<Wm3::Vector3<float>>(state, outPosition);
+  LuaPlus::LuaObject positionResult = moho::SCR_ToLua<moho::math::Vector3<float>>(state, outPosition);
   positionResult.PushStack(state);
   lua_pushnumber(rawState, outThreat);
   return 2;
 }
 
 /**
- * Address: 0x00590910 (FUN_00590910, func_CAiBrainGetHighestThreatPosition_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetHighestThreatPosition(...)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetHighestThreatPosition_LuaFuncDef()
@@ -2838,9 +2487,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetHighestThreatPosition_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058BA40 (FUN_0058BA40, cfunc_CAiBrainNumCurrentlyBuilding)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainNumCurrentlyBuildingL`.
  */
@@ -2852,9 +2498,6 @@ int moho::cfunc_CAiBrainNumCurrentlyBuilding(
 }
 
 /**
- * Address: 0x0058BA60 (FUN_0058BA60, func_CAiBrainNumCurrentlyBuilding_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:NumCurrentlyBuilding(entityCategoryOfBuildee,entityCategoryOfBuilder)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainNumCurrentlyBuilding_LuaFuncDef()
@@ -2871,9 +2514,6 @@ CScrLuaInitForm* moho::func_CAiBrainNumCurrentlyBuilding_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058BAC0 (FUN_0058BAC0, cfunc_CAiBrainNumCurrentlyBuildingL)
- *
- * What it does:
  * Counts live non-destroy-queued builder-category units in `Building`/`Upgrading`
  * state whose focused build target blueprint matches the requested buildee category.
  */
@@ -2926,9 +2566,6 @@ int moho::cfunc_CAiBrainNumCurrentlyBuildingL(
 }
 
 /**
- * Address: 0x0058CA40 (FUN_0058CA40, cfunc_CAiBrainIsAnyEngineerBuilding)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainIsAnyEngineerBuildingL`.
  */
@@ -2940,9 +2577,6 @@ int moho::cfunc_CAiBrainIsAnyEngineerBuilding(
 }
 
 /**
- * Address: 0x0058CAC0 (FUN_0058CAC0, cfunc_CAiBrainIsAnyEngineerBuildingL)
- *
- * What it does:
  * Returns whether any engineer currently in build state matches the requested
  * category filter.
  */
@@ -2980,8 +2614,8 @@ int moho::cfunc_CAiBrainIsAnyEngineerBuildingL(
         continue;
       }
 
-      // 0x0058CBD9..0x0058CC17: the category is tested against the FOCUS
-      // entity's blueprint (the structure being built), not the engineer's.
+      // The category is tested against the FOCUS entity's blueprint (the
+      // structure being built), not the engineer's.
       const Entity* const focusEntity = unit->FocusEntityRef.GetObjectPtr();
       if (focusEntity == nullptr || focusEntity->BluePrint == nullptr) {
         continue;
@@ -2999,9 +2633,6 @@ int moho::cfunc_CAiBrainIsAnyEngineerBuildingL(
 }
 
 /**
- * Address: 0x0058CA60 (FUN_0058CA60, func_CAiBrainIsAnyEngineerBuilding_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:IsAnyEngineerBuilding(category)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainIsAnyEngineerBuilding_LuaFuncDef()
@@ -3018,9 +2649,6 @@ CScrLuaInitForm* moho::func_CAiBrainIsAnyEngineerBuilding_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058CCA0 (FUN_0058CCA0, cfunc_CAiBrainGetNumPlatoonsWithAI)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetNumPlatoonsWithAIL`.
  */
@@ -3032,9 +2660,6 @@ int moho::cfunc_CAiBrainGetNumPlatoonsWithAI(
 }
 
 /**
- * Address: 0x0058CCC0 (FUN_0058CCC0, func_CAiBrainGetNumPlatoonsWithAI_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetNumPlatoonsWithAI(planName)` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetNumPlatoonsWithAI_LuaFuncDef()
@@ -3051,9 +2676,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetNumPlatoonsWithAI_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058CD10 (FUN_0058CD10, cfunc_CAiBrainGetNumPlatoonsWithAIL)
- *
- * What it does:
  * Resolves `(brain, planName)` and returns matching platoon count.
  */
 int moho::cfunc_CAiBrainGetNumPlatoonsWithAIL(
@@ -3078,9 +2700,6 @@ int moho::cfunc_CAiBrainGetNumPlatoonsWithAIL(
 }
 
 /**
- * Address: 0x0058CE30 (FUN_0058CE30, cfunc_CAiBrainGetNumPlatoonsTemplateNamed)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetNumPlatoonsTemplateNamedL`.
  */
@@ -3092,9 +2711,6 @@ int moho::cfunc_CAiBrainGetNumPlatoonsTemplateNamed(
 }
 
 /**
- * Address: 0x0058CE50 (FUN_0058CE50, func_CAiBrainGetNumPlatoonsTemplateNamed_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetNumPlatoonsTemplateNamed(templateName)`
  * Lua binder.
  */
@@ -3112,9 +2728,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetNumPlatoonsTemplateNamed_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058CEA0 (FUN_0058CEA0, cfunc_CAiBrainGetNumPlatoonsTemplateNamedL)
- *
- * What it does:
  * Resolves `(brain, templateName)` and returns matching platoon count.
  */
 int moho::cfunc_CAiBrainGetNumPlatoonsTemplateNamedL(
@@ -3139,9 +2752,6 @@ int moho::cfunc_CAiBrainGetNumPlatoonsTemplateNamedL(
 }
 
 /**
- * Address: 0x0058D140 (FUN_0058D140, cfunc_CAiBrainGetPlatoonsList)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetPlatoonsListL`.
  */
 int moho::cfunc_CAiBrainGetPlatoonsList(
@@ -3152,9 +2762,6 @@ int moho::cfunc_CAiBrainGetPlatoonsList(
 }
 
 /**
- * Address: 0x0058D160 (FUN_0058D160, func_CAiBrainGetPlatoonsList_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetPlatoonsList()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetPlatoonsList_LuaFuncDef()
@@ -3171,9 +2778,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetPlatoonsList_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058D1C0 (FUN_0058D1C0, cfunc_CAiBrainGetPlatoonsListL)
- *
- * What it does:
  * Returns a Lua array of non-empty platoons from the owning army, skipping
  * the synthetic `ArmyPool` platoon entry.
  */
@@ -3216,9 +2820,6 @@ int moho::cfunc_CAiBrainGetPlatoonsListL(
 }
 
 /**
- * Address: 0x0058DFA0 (FUN_0058DFA0, cfunc_CAiBrainGetPlatoonUniquelyNamed)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetPlatoonUniquelyNamedL`.
  */
@@ -3230,9 +2831,6 @@ int moho::cfunc_CAiBrainGetPlatoonUniquelyNamed(
 }
 
 /**
- * Address: 0x0058DFC0 (FUN_0058DFC0, func_CAiBrainGetPlatoonUniquelyNamed_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetPlatoonUniquelyNamed()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetPlatoonUniquelyNamed_LuaFuncDef()
@@ -3249,9 +2847,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetPlatoonUniquelyNamed_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058E020 (FUN_0058E020, cfunc_CAiBrainGetPlatoonUniquelyNamedL)
- *
- * What it does:
  * Resolves `(brain, platoonName)` and returns the matching platoon Lua object,
  * or `nil` when no matching platoon exists.
  */
@@ -3281,9 +2876,6 @@ int moho::cfunc_CAiBrainGetPlatoonUniquelyNamedL(
 }
 
 /**
- * Address: 0x005917F0 (FUN_005917F0, cfunc_CAiBrainGetNoRushTicks)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainGetNoRushTicksL`.
  */
 int moho::cfunc_CAiBrainGetNoRushTicks(
@@ -3294,9 +2886,6 @@ int moho::cfunc_CAiBrainGetNoRushTicks(
 }
 
 /**
- * Address: 0x00591810 (FUN_00591810, func_CAiBrainGetNoRushTicks_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetNoRushTicks()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetNoRushTicks_LuaFuncDef()
@@ -3313,9 +2902,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetNoRushTicks_LuaFuncDef()
 }
 
 /**
- * Address: 0x00591870 (FUN_00591870, cfunc_CAiBrainGetNoRushTicksL)
- *
- * What it does:
  * Returns current no-rush timer ticks for the brain owning army.
  */
 int moho::cfunc_CAiBrainGetNoRushTicksL(
@@ -3334,9 +2920,6 @@ int moho::cfunc_CAiBrainGetNoRushTicksL(
 }
 
 /**
- * Address: 0x0058E830 (FUN_0058E830, cfunc_CAiBrainFindClosestArmyWithBase)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainFindClosestArmyWithBaseL`.
  */
@@ -3348,9 +2931,6 @@ int moho::cfunc_CAiBrainFindClosestArmyWithBase(
 }
 
 /**
- * Address: 0x0058E850 (FUN_0058E850, func_CAiBrainFindClosestArmyWithBase_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:FindClosestArmyWithBase()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainFindClosestArmyWithBase_LuaFuncDef()
@@ -3367,12 +2947,8 @@ CScrLuaInitForm* moho::func_CAiBrainFindClosestArmyWithBase_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058E8B0 (FUN_0058E8B0, cfunc_CAiBrainFindClosestArmyWithBaseL)
- *
- * What it does:
- * Walks the army's recon-blip list, filters to live units of the requested
- * alliance state that own at least one `STRUCTURE` blueprint bit, then
- * returns the Lua object of the closest qualifying army's brain (or nil).
+ * Walks the army's recon-blip list, filters to live units of the requested alliance state that own at least one
+ * `STRUCTURE` blueprint bit, then returns the Lua object of the closest qualifying army's brain (or nil).
  */
 int moho::cfunc_CAiBrainFindClosestArmyWithBaseL(
   LuaPlus::LuaState* const state
@@ -3385,8 +2961,8 @@ int moho::cfunc_CAiBrainFindClosestArmyWithBaseL(
   CAiBrain* const brain = SCR_FromLua_CAiBrain(brainObject, state);
 
   EAlliance requestedAlliance{};
-  gpg::RRef enumRef{};
-  enumRef = gpg::MakeRRef<moho::EAlliance>(&requestedAlliance);
+  scfa::RRef enumRef{};
+  enumRef = scfa::MakeRRef<moho::EAlliance>(&requestedAlliance);
 
   const LuaPlus::LuaStackObject allianceArg(state, 2);
   const char* const allianceName = lua_tostring(rawState, 2);
@@ -3395,11 +2971,11 @@ int moho::cfunc_CAiBrainFindClosestArmyWithBaseL(
   }
   SCR_GetEnum(state, allianceName, enumRef);
 
-  Wm3::Vec3f searchPosition{};
+  moho::math::Vector3f searchPosition{};
   brain->CenterOfArmy(&searchPosition);
 
   CArmyImpl* closestArmy = nullptr;
-  float closestDistance = gpg::pInf;
+  float closestDistance = scfa::pInf;
 
   CAiReconDBImpl* const reconDB = brain->mArmy->GetReconDB();
   if (reconDB == nullptr) {
@@ -3434,11 +3010,10 @@ int moho::cfunc_CAiBrainFindClosestArmyWithBaseL(
       continue;
     }
 
-    const Wm3::Vec3f& unitPosition = sourceUnit->GetPosition();
+    const moho::math::Vector3f& unitPosition = sourceUnit->GetPosition();
     const float dx = searchPosition.x - unitPosition.x;
     const float dy = searchPosition.y - unitPosition.y;
     const float dz = searchPosition.z - unitPosition.z;
-    // 0x0058EA9D-0x0058EAB9 sums `(dz*dz + dy*dy) + dx*dx` (z first).
     const float distanceSq = ((dz * dz) + (dy * dy)) + (dx * dx);
     if (distanceSq < closestDistance) {
       closestDistance = distanceSq;
@@ -3457,19 +3032,7 @@ int moho::cfunc_CAiBrainFindClosestArmyWithBaseL(
   return 1;
 }
 
-/**
- * Address: 0x0058E450 (FUN_0058E450, cfunc_CAiBrainGetUnitsAroundPointL)
- *
- * IDA signature:
- * int __usercall cfunc_CAiBrainGetUnitsAroundPointL@<eax>(LuaPlus::LuaState *state@<ebx>);
- *
- * What it does:
- * Implements `CAiBrain:GetUnitsAroundPoint(category, position, radius[, allianceState])`.
- * Parses the brain, entity-category set, Vector3 position and numeric radius
- * (plus an optional alliance-enum string), gathers the matching units via
- * CollectUnitsAroundPointFiltered, and returns a Lua array of their script
- * objects.
- */
+/** Implements `CAiBrain:GetUnitsAroundPoint(category, position, radius[, allianceState])`. */
 int moho::cfunc_CAiBrainGetUnitsAroundPointL(
   LuaPlus::LuaState* const state
 )
@@ -3489,8 +3052,8 @@ int moho::cfunc_CAiBrainGetUnitsAroundPointL(
   EntityCategorySet* const categorySet = func_GetCObj_EntityCategory(categoryObject);
 
   const LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 3));
-  Wm3::Vector3f point{};
-  (void)SCR_FromLuaCopy<Wm3::Vector3<float>>(&positionObject, &point);
+  moho::math::Vector3f point{};
+  (void)SCR_FromLuaCopy<moho::math::Vector3<float>>(&positionObject, &point);
 
   LuaPlus::LuaStackObject radiusArg(state, 4);
   if (lua_type(rawState, 4) != LUA_TNUMBER) {
@@ -3502,8 +3065,8 @@ int moho::cfunc_CAiBrainGetUnitsAroundPointL(
 
   if (lua_gettop(rawState) == 5) {
     EAlliance requestedAlliance{};
-    gpg::RRef allianceRef{};
-    allianceRef = gpg::MakeRRef<moho::EAlliance>(&requestedAlliance);
+    scfa::RRef allianceRef{};
+    allianceRef = scfa::MakeRRef<moho::EAlliance>(&requestedAlliance);
 
     LuaPlus::LuaStackObject allianceArg(state, 5);
     const char* const allianceName = lua_tostring(rawState, 5);
@@ -3526,9 +3089,8 @@ int moho::cfunc_CAiBrainGetUnitsAroundPointL(
   LuaPlus::LuaObject resultTable{};
   resultTable.AssignNewTable(state, 0, 0);
   for (Entity* const* it = gatheredUnits.mVec.begin(); it != gatheredUnits.mVec.end(); ++it) {
-    // Entries are Unit-owned Entity* lanes; the Entity subobject sits at +0x8 in
-    // Unit (Unit : IUnit, Entity), so the static_cast recovers the Unit* the
-    // binary reaches via the `-0x8` adjustment before its GetLuaObject vtable call.
+    // Entries are Unit-owned Entity* lanes (Unit : IUnit, Entity), so the
+    // static_cast recovers the Unit* before the GetLuaObject call.
     Unit* const unit = static_cast<Unit*>(*it);
     LuaPlus::LuaObject entryObject = unit->GetLuaObject();
     resultTable.Insert(entryObject);
@@ -3539,9 +3101,6 @@ int moho::cfunc_CAiBrainGetUnitsAroundPointL(
 }
 
 /**
- * Address: 0x0058E3D0 (FUN_0058E3D0, cfunc_CAiBrainGetUnitsAroundPoint)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetUnitsAroundPointL`.
  */
@@ -3553,9 +3112,6 @@ int moho::cfunc_CAiBrainGetUnitsAroundPoint(
 }
 
 /**
- * Address: 0x0058E3F0 (FUN_0058E3F0, func_CAiBrainGetUnitsAroundPoint_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetUnitsAroundPoint()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetUnitsAroundPoint_LuaFuncDef()
@@ -3572,9 +3128,6 @@ CScrLuaInitForm* moho::func_CAiBrainGetUnitsAroundPoint_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058E140 (FUN_0058E140, cfunc_CAiBrainGetNumUnitsAroundPoint)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to
  * `cfunc_CAiBrainGetNumUnitsAroundPointL`.
  */
@@ -3586,9 +3139,6 @@ int moho::cfunc_CAiBrainGetNumUnitsAroundPoint(
 }
 
 /**
- * Address: 0x0058E160 (FUN_0058E160, func_CAiBrainGetNumUnitsAroundPoint_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:GetNumUnitsAroundPoint()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainGetNumUnitsAroundPoint_LuaFuncDef()
@@ -3604,18 +3154,7 @@ CScrLuaInitForm* moho::func_CAiBrainGetNumUnitsAroundPoint_LuaFuncDef()
   return &binder;
 }
 
-/**
- * Address: 0x0058E1C0 (FUN_0058E1C0, cfunc_CAiBrainGetNumUnitsAroundPointL)
- *
- * IDA signature:
- * int __usercall cfunc_CAiBrainGetNumUnitsAroundPointL@<eax>(LuaPlus::LuaState* state@<ebx>);
- *
- * What it does:
- * Implements `CAiBrain:GetNumUnitsAroundPoint(category, position, radius[, allianceState])`.
- * Reads the brain, category set, query point and radius from the Lua stack,
- * optionally a filter alliance, then returns the count from
- * `CountUnitsAroundPointFiltered`.
- */
+/** Implements `CAiBrain:GetNumUnitsAroundPoint(category, position, radius[, allianceState])`. */
 int moho::cfunc_CAiBrainGetNumUnitsAroundPointL(
   LuaPlus::LuaState* const state
 )
@@ -3635,8 +3174,8 @@ int moho::cfunc_CAiBrainGetNumUnitsAroundPointL(
   EntityCategorySet* const categorySet = func_GetCObj_EntityCategory(categoryObject);
 
   const LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 3));
-  Wm3::Vector3f point{};
-  (void)SCR_FromLuaCopy<Wm3::Vector3<float>>(&positionObject, &point);
+  moho::math::Vector3f point{};
+  (void)SCR_FromLuaCopy<moho::math::Vector3<float>>(&positionObject, &point);
 
   LuaPlus::LuaStackObject radiusArg(state, 4);
   if (lua_type(rawState, 4) != LUA_TNUMBER) {
@@ -3646,8 +3185,8 @@ int moho::cfunc_CAiBrainGetNumUnitsAroundPointL(
 
   EAlliance requestedAlliance = static_cast<EAlliance>(kAiBrainAllianceAnySentinel);
   if (lua_gettop(rawState) == 5) {
-    gpg::RRef allianceRef{};
-    allianceRef = gpg::MakeRRef<moho::EAlliance>(&requestedAlliance);
+    scfa::RRef allianceRef{};
+    allianceRef = scfa::MakeRRef<moho::EAlliance>(&requestedAlliance);
 
     LuaPlus::LuaStackObject allianceArg(state, 5);
     const char* const allianceName = lua_tostring(rawState, 5);
@@ -3665,9 +3204,6 @@ int moho::cfunc_CAiBrainGetNumUnitsAroundPointL(
 }
 
 /**
- * Address: 0x0058BF80 (FUN_0058BF80, cfunc_CAiBrainCanBuildPlatoon)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CAiBrainCanBuildPlatoonL`.
  */
 int moho::cfunc_CAiBrainCanBuildPlatoon(
@@ -3678,9 +3214,6 @@ int moho::cfunc_CAiBrainCanBuildPlatoon(
 }
 
 /**
- * Address: 0x0058BFA0 (FUN_0058BFA0, func_CAiBrainCanBuildPlatoon_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CAiBrain:CanBuildPlatoon()` Lua binder.
  */
 CScrLuaInitForm* moho::func_CAiBrainCanBuildPlatoon_LuaFuncDef()
@@ -3697,17 +3230,8 @@ CScrLuaInitForm* moho::func_CAiBrainCanBuildPlatoon_LuaFuncDef()
 }
 
 /**
- * Address: 0x0058C000 (FUN_0058C000, cfunc_CAiBrainCanBuildPlatoonL)
- *
- * What it does:
- * Decides whether the brain's army can currently construct every blueprint
- * row in a platoon template table, optionally using only a caller-supplied
- * subset of factories. On success, returns a Lua array of the concrete
- * factory units used (one per template row). On failure (any row has no
- * available factory, or the suggested factory list is empty after
- * filtering), pushes nil.
- *
- * Lua signature: `CAiBrain:CanBuildPlatoon(platoonTemplate [, suggestedFactories])`.
+ * Decides whether the brain's army can currently construct every blueprint row in a platoon template table, optionally
+ * using only a caller-supplied subset of factories.
  */
 int moho::cfunc_CAiBrainCanBuildPlatoonL(
   LuaPlus::LuaState* const state
@@ -3745,9 +3269,6 @@ int moho::cfunc_CAiBrainCanBuildPlatoonL(
       }
     }
 
-    // A suggested list that filtered down to nothing bails with nil
-    // (0x0058C1BB: `if (_Myfirst) { if ((_Mylast - _Myfirst) >> 2) goto
-    // haveCandidates; }`).
     if (candidateFactories.empty()) {
       lua_pushnil(rawState);
       (void)lua_gettop(rawState);

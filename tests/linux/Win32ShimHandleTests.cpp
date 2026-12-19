@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #259): the POSIX Win32 shim's handles behave as Windows' do when one
-// thread closes a handle another thread still uses. ~CSimDriver closes its connection event while
-// the UDP connector's thread may still signal it (CNetUDPConnector::SelectEvent's event); Windows
-// fails that call with ERROR_INVALID_HANDLE, and the shim must not reach freed memory instead.
+// Added in our engine implementation (issue #259): the POSIX Win32 shim's handles behave as
+// Windows' do when one thread closes a handle another thread still uses. ~CSimDriver closes its
+// connection event while the UDP connector's thread may still signal it
+// (CNetUDPConnector::SelectEvent's event); Windows fails that call with ERROR_INVALID_HANDLE, and
+// the shim must not reach freed memory instead.
 
 #include <gtest/gtest.h>
 

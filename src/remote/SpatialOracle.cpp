@@ -17,9 +17,10 @@
 #include "moho/sim/Sim.h"
 #include "remote/VisibilityOracle.h"
 
-// Engine addition, server mode: see SpatialOracle.h. Which entity goes in which list follows
-// the branches of `ResolveViewVisibility` and `CanViewSee` (VisibilityOracle.cpp) for a view
-// with its own army and vision grid; every candidate is then admitted by `CanViewSee` itself.
+// Added in our engine implementation, server mode: see SpatialOracle.h. Which entity goes in
+// which list follows the branches of `ResolveViewVisibility` and `CanViewSee`
+// (VisibilityOracle.cpp) for a view with its own army and vision grid; every candidate is
+// then admitted by `CanViewSee` itself.
 
 namespace scfa::remote
 {
@@ -28,7 +29,7 @@ namespace scfa::remote
     // Neighbour cells tested around an entity's cell. The cell is computed exactly as
     // `ViewCanSeePoint` computes it, so 0 would do while `Build` and the query run under the
     // same FPU mode; the margin keeps a one-cell difference in the float-to-cell step (x87
-    // precision or rounding control, `GridPos` 0x00506E20) from dropping a candidate.
+    // precision or rounding control) from dropping a candidate.
     constexpr std::int32_t kCellMargin = 1;
 
     [[nodiscard]] bool IsReconGrid(
@@ -47,11 +48,8 @@ namespace scfa::remote
     };
 
     /**
-     * The viz channels `ResolveEntityChannel` can pick for a view with an army (0x00678A70):
-     * the neutral one alone for an entity with no army, else the own-army one or the one for
-     * the alliance. A channel publishes when it is not Never, or always for an entity with no
-     * army and for a prop (`Prop::Sync` 0x006FA2A0); a published channel other than ReconGrid
-     * is sent without a grid test (`CanViewSee`).
+     * The viz channels `ResolveEntityChannel` can pick for a view with an army: the neutral one alone for an entity
+     * with no army, else the own-army one or the one for the alliance.
      */
     [[nodiscard]] EGridUse ClassifyGridUse(
       moho::Entity& entity
@@ -107,7 +105,7 @@ namespace scfa::remote
 
     /**
      * Whether `view` sees the cell or one within `kCellMargin` of it, through its own grid of
-     * that layer or an ally's (`ViewCanSeeCell`, `UserArmy::CanSeeCell` 0x008B17F0).
+     * that layer or an ally's (`ViewCanSeeCell`).
      */
     [[nodiscard]] bool CellNearVisible(
       const moho::Sim& sim,
@@ -187,7 +185,7 @@ namespace scfa::remote
       if (entity == nullptr) {
         continue; // an id reserved before its entity is constructed
       }
-      // `Entity::Sync` (0x0067A0A0): an entity in its destroy pass is published to no view.
+      // `Entity::Sync`: an entity in its destroy pass is published to no view.
       if (entity->mOnDestroyDispatched != 0u) {
         continue;
       }
@@ -195,7 +193,7 @@ namespace scfa::remote
       // The order of `ResolveViewVisibility`: a prop is decided as a prop, then units, then blips.
       if (entity->IsProp() == nullptr) {
         if (entity->IsUnit() != nullptr) {
-          // `Unit::UpdateVisibility` (0x006ABC30): published to its own army's view only. A unit
+          // `Unit::UpdateVisibility`: published to its own army's view only. A unit
           // without an army goes to the exact test like anything else not proven here.
           if (entity->ArmyRef == nullptr) {
             mGridFree.push_back(entity);
@@ -208,8 +206,8 @@ namespace scfa::remote
           continue;
         }
         if (const moho::ReconBlip* const blip = entity->IsReconBlip(); blip != nullptr) {
-          // `ReconBlip::UpdateVisibility` (0x005BEE40): published while that army's record needs
-          // a flush.
+          // `ReconBlip::UpdateVisibility`: published while that army's record
+          // needs a flush.
           const std::size_t recordCount = std::min<std::size_t>(blip->mReconDat.size(), armyCount);
           for (std::size_t armyIndex = 0; armyIndex < recordCount; ++armyIndex) {
             if (blip->mReconDat[armyIndex].mNeedsFlush != 0u) {
@@ -228,7 +226,7 @@ namespace scfa::remote
       case EGridUse::Cells: {
         const bool underwater = entity->mVarDat.UsesUnderwaterReconGrid();
         for (SCellIndex& index : mCellIndices) {
-          Wm3::Vec3f cellPos = entity->mVarDat.mCurTransform.pos_;
+          moho::math::Vector3f cellPos = entity->mVarDat.mCurTransform.pos_;
           const moho::GridPos cell(&cellPos, static_cast<int>(index.mGridSize));
           SCellEntity entry;
           entry.mX = cell.x;

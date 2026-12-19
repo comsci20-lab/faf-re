@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Issue #289: keys for the redundant lane (#240) between two of our links,
-// agreed per connection attempt. Engine addition, not recovered code.
+// Issue #289: keys for the redundant lane (#240) between two of our links, agreed
+// per connection attempt. Added in our engine implementation.
 //
 // Each attempt makes a new X25519 key pair. Its public key goes in the ICE
 // ufrag, after the other marks: "fnl+" ["w+"] "c+" ["s+"] "k+" <64 lowercase hex>.
@@ -65,8 +65,7 @@ namespace scfa::netlink
   // "k+" and the key as 64 lowercase hex digits.
   std::string KeyMarkFor(const LinkPublicKey& key);
 
-  // The key a marked ufrag offers: `prefix`, then "w+", "c+" and "s+" if present,
-  // then "k+" and exactly 64 lowercase hex digits to the end. None otherwise,
-  // which is how a Java adapter's, an older build's or a garbled ufrag reads.
+  // The key a marked ufrag offers: `prefix`, then "w+", "c+" and "s+" if present, then "k+" and exactly 64 lowercase
+  // hex digits to the end. None otherwise, which is how a Java adapter's, an older build's or a garbled ufrag reads.
   std::optional<LinkPublicKey> KeyFromUfrag(std::string_view ufrag, std::string_view prefix);
 } // namespace scfa::netlink

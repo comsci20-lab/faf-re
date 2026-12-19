@@ -4,7 +4,7 @@
 
 // Private to moho/mesh: helpers the pieces of the former Mesh.cpp share.
 
-#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
+#include "moho/math/AxisAlignedBounds.h"
 #include <cstdio>
 #include "Mesh.h"
 #include "legacy/math/X87Math.h"
@@ -27,7 +27,7 @@
 #include <memory>
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/TextureD3D9.hpp"
+#include "scfa/gal/backends/d3d9/TextureD3D9.hpp"
 #endif
 #include "moho/animation/CAniPose.h"
 #include "moho/animation/CAniSkel.h"
@@ -58,10 +58,10 @@
 #include "moho/terrain/TerrainShaderVars.h"
 #include "moho/terrain/water/CWaterShaderProperties.h"
 #include "moho/terrain/water/WaterSurface.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/gal/Matrix.h"
-#include "gpg/gal/MeshFormatter.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/gal/Matrix.h"
+#include "scfa/gal/MeshFormatter.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/render/d3d/CD3DRenderTarget.h"
 
 namespace moho

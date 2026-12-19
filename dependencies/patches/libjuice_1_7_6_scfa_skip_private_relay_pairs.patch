@@ -1,0 +1,107 @@
+diff -ruN a/src/addr.c b/src/addr.c
+--- a/src/addr.c
++++ b/src/addr.c
+@@ -115,6 +115,68 @@
+ 	}
+ }
+ 
++// faf-re: ranges a relay on a public address can't reach (the documentation ranges are left out:
++// tests use them for public addresses):
++// private (RFC 1918), shared (RFC 6598, carrier-grade NAT), unique local (RFC 4193), the unspecified,
++// loopback and link-local ones, and the special-purpose, benchmarking, multicast and reserved ranges;
++// IPv4-mapped too.
++static bool addr_is_private_v4(const uint8_t *b) {
++	if (b[0] == 0 || b[0] == 10) // 0/8, 10/8
++		return true;
++	if (b[0] == 172 && (b[1] & 0xF0) == 16) // 172.16/12
++		return true;
++	if (b[0] == 192 && b[1] == 168) // 192.168/16
++		return true;
++	if (b[0] == 192 && b[1] == 0 && b[2] == 0) // 192.0.0/24
++		return true;
++	if (b[0] == 100 && (b[1] & 0xC0) == 64) // 100.64/10
++		return true;
++	if (b[0] == 198 && (b[1] & 0xFE) == 18) // 198.18/15
++		return true;
++	if (b[0] >= 224) // 224/4 multicast, 240/4 reserved
++		return true;
++	return false;
++}
++
++bool addr_is_private(const struct sockaddr *sa) {
++	if (addr_is_any(sa) || addr_is_local(sa))
++		return true;
++	switch (sa->sa_family) {
++	case AF_INET: {
++		const struct sockaddr_in *sin = (const struct sockaddr_in *)sa;
++		return addr_is_private_v4((const uint8_t *)&sin->sin_addr);
++	}
++	case AF_INET6: {
++		const struct sockaddr_in6 *sin6 = (const struct sockaddr_in6 *)sa;
++		const uint8_t *b = (const uint8_t *)&sin6->sin6_addr;
++		if ((b[0] & 0xFE) == 0xFC) // fc00::/7
++			return true;
++		if (b[0] == 0xFE && (b[1] & 0xC0) == 0xC0) // fec0::/10 (site-local)
++			return true;
++		if (b[0] == 0xFF) // ff00::/8 multicast
++			return true;
++		if (IN6_IS_ADDR_V4MAPPED(&sin6->sin6_addr))
++			return addr_is_private_v4(b + 12);
++		return false;
++	}
++	default:
++		return false;
++	}
++}
++
++// faf-re: whether a relayed candidate at relayed may be paired with a remote candidate at remote.
++// Same family only, as before. A relay on a public address can't reach a remote's private address,
++// and asking it to costs the relay: coturn deletes the whole allocation when its send to an address
++// it has no route to fails (ENETUNREACH), and the link then never connects through TURN. A relay on
++// a private address (a TURN server on the LAN or on loopback) still pairs with everything.
++bool addr_relay_can_reach(const struct sockaddr *relayed, const struct sockaddr *remote) {
++	if (relayed->sa_family != remote->sa_family)
++		return false;
++	if (!addr_is_private(relayed) && addr_is_private(remote))
++		return false;
++	return true;
++}
++
+ bool addr_unmap_inet6_v4mapped(struct sockaddr *sa, socklen_t *len) {
+ 	if (sa->sa_family != AF_INET6)
+ 		return false;
+diff -ruN a/src/addr.h b/src/addr.h
+--- a/src/addr.h
++++ b/src/addr.h
+@@ -24,6 +24,8 @@
+ int addr_set_port(struct sockaddr *sa, uint16_t port);
+ bool addr_is_any(const struct sockaddr *sa);
+ bool addr_is_local(const struct sockaddr *sa);
++bool addr_is_private(const struct sockaddr *sa);
++bool addr_relay_can_reach(const struct sockaddr *relayed, const struct sockaddr *remote);
+ bool addr_unmap_inet6_v4mapped(struct sockaddr *sa, socklen_t *len);
+ bool addr_map_inet6_v4mapped(struct sockaddr_storage *ss, socklen_t *len);
+ bool addr_is_equal(const struct sockaddr *a, const struct sockaddr *b, bool compare_ports);
+diff -ruN a/src/agent.c b/src/agent.c
+--- a/src/agent.c
++++ b/src/agent.c
+@@ -2386,7 +2386,8 @@
+ 	ice_candidate_t *local = agent->local.candidates + agent->local.candidates_count - 1;
+ 	for (int i = 0; i < agent->remote.candidates_count; ++i) {
+ 		ice_candidate_t *remote = agent->remote.candidates + i;
+-		if (local->resolved.addr.ss_family == remote->resolved.addr.ss_family)
++		if (addr_relay_can_reach((const struct sockaddr *)&local->resolved.addr,
++		                         (const struct sockaddr *)&remote->resolved.addr))
+ 			agent_add_candidate_pair(agent, local, remote);
+ 	}
+ 
+@@ -2592,7 +2593,8 @@
+ 	for (int i = 0; i < agent->local.candidates_count; ++i) {
+ 		ice_candidate_t *local = agent->local.candidates + i;
+ 		if (local->type == ICE_CANDIDATE_TYPE_RELAYED &&
+-		    local->resolved.addr.ss_family == remote->resolved.addr.ss_family)
++		    addr_relay_can_reach((const struct sockaddr *)&local->resolved.addr,
++		                         (const struct sockaddr *)&remote->resolved.addr))
+ 			if (agent_add_candidate_pair(agent, local, remote))
+ 				return -1;
+ 	}

@@ -4,13 +4,7 @@
 
 namespace moho
 {
-  // Bloom-pass engine globals consumed by CBloomRenderer::DoBloom
-  // (FUN_007F5160). They live in the shipped binary's data segments; their
-  // owning translation unit is not recovered yet, so they are forward-declared
-  // here as externs (same convention as the ren_* flags declared later in this
-  // file and ren_ShowNormals in MediumFidelityTerrain.cpp).
-  //   ren_BloomBlurCount @0x00F57E7C = 2 (byte-verified in
-  //   bin/2025.7.1/ForgedAlliance.exe: `02 00 00 00`).
+  // Bloom-pass engine globals consumed by CBloomRenderer::DoBloom.
   extern int ren_BloomBlurCount;
   extern ShaderVar shaderVarFrameGlowCopyAdd;
 } // namespace moho
@@ -36,10 +30,6 @@ namespace
 // CBloomRenderer
 // ---------------------------------------------------------------------------
 
-/**
- * Address: 0x007F6420 (FUN_007F6420)
- * Mangled: ??0CBloomRenderer@Moho@@QAE@XZ
- */
 moho::CBloomRenderer::CBloomRenderer()
 {
   mHeight = 0;
@@ -47,18 +37,11 @@ moho::CBloomRenderer::CBloomRenderer()
   mHead = 0;
 }
 
-/**
- * Address: 0x007F64A0 (FUN_007F64A0)
- * Mangled: ??1CBloomRenderer@Moho@@QAE@XZ
- */
 moho::CBloomRenderer::~CBloomRenderer()
 {
   ResetRenderTargets();
 }
 
-/**
- * Address: 0x007F4F10 (FUN_007F4F10)
- */
 void moho::CBloomRenderer::ResetRenderTargets() noexcept
 {
   DestroyFrameVertexSheet(mExtractFrame.mVertexSheet);
@@ -67,9 +50,6 @@ void moho::CBloomRenderer::ResetRenderTargets() noexcept
   mRenderTargets[1].reset();
 }
 
-/**
- * Address: 0x007F4D00 (FUN_007F4D00)
- */
 int moho::CBloomRenderer::Init(
   const int head
 )
@@ -80,8 +60,7 @@ int moho::CBloomRenderer::Init(
   mWidth = static_cast<std::uint32_t>(D3D_GetDevice()->GetHeadWidth(headIndex)) >> 1;
   mHeight = static_cast<std::uint32_t>(D3D_GetDevice()->GetHeadHeight(headIndex)) >> 1;
 
-  // Both targets are created at the cached half size. The binary re-fetches
-  // the device singleton for each call rather than caching it.
+  // Both targets are created at the cached half size.
   for (auto& renderTarget : mRenderTargets) {
     ID3DDeviceResources* const resources = D3D_GetDevice()->GetResources();
     ID3DDeviceResources::RenderTargetHandle newTarget{};
@@ -100,10 +79,6 @@ int moho::CBloomRenderer::Init(
   return 1;
 }
 
-/**
- * Address: 0x007F4FB0 (FUN_007F4FB0)
- * Mangled: ?RenderToBlur@CBloomRenderer@Moho@@AAEXPBDV?$shared_ptr@VID3DRenderTarget@Moho@@@boost@@@Z
- */
 void moho::CBloomRenderer::RenderToBlur(
   const char* const technique,
   std::shared_ptr<ID3DRenderTarget> texture
@@ -112,17 +87,10 @@ void moho::CBloomRenderer::RenderToBlur(
   CRenFrame& frame = mCompositeFrame;
   frame.mName = technique;
 
-  // The binary drops the SetTexture texture-slot argument at this call site
-  // (only the shared_ptr is pushed); CRenFrame::SetTexture ignores the slot and
-  // always assigns mFrameTexture1, so slot 0 is 1:1.
   frame.SetTexture(0u, texture);
   frame.Render(static_cast<int>(mWidth), static_cast<int>(mHeight));
 }
 
-/**
- * Address: 0x007F5070 (FUN_007F5070)
- * Mangled: ?RenderToBackBuffer@CBloomRenderer@Moho@@AAEXPBDV?$shared_ptr@VID3DRenderTarget@Moho@@@boost@@@Z
- */
 void moho::CBloomRenderer::RenderToBackBuffer(
   std::shared_ptr<ID3DRenderTarget> texture
 )
@@ -131,38 +99,24 @@ void moho::CBloomRenderer::RenderToBackBuffer(
   frame.mName = "TFrameAdd";
   frame.SetTexture(0u, texture);
 
-  gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-  gpg::gal::DeviceContext* const context = device->GetDeviceContext();
-  const gpg::gal::Head& head = context->GetHead(mHead);
+  scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+  scfa::gal::DeviceContext* const context = device->GetDeviceContext();
+  const scfa::gal::Head& head = context->GetHead(mHead);
   frame.Render(static_cast<int>(head.mWidth), static_cast<int>(head.mHeight));
 }
 
-/**
- * Address: 0x007F5160 (FUN_007F5160)
- * Mangled: ?DoBloom@CBloomRenderer@Moho@@QAEXM@Z
- *
- * `amount` is the glow-copy bias. 0x007F527E `fld [esp+30h+a18]` pushes the
- * incoming argument into shaderVarFrameGlowCopyAdd; the 1.0f loaded from
- * 0x00DFEC20 at 0x007F51FC/0x007F524F is the temporary viewport's MaxZ, not
- * this value. An earlier revision read those two slots as one and hard-wired
- * GlowCopyAdd = 1.0, which makes frame.fx's CopyGlowingPS
- * (`a = saturate((a - 0.02) * GlowCopyScale + GlowCopyAdd)`) saturate for every
- * pixel: the whole scene was copied as glow, blurred, and added back One+One
- * onto the back buffer -- the global white-out of terrain and meshes alike.
- */
+/** `amount` is the glow-copy bias. An earlier revision read those two slots as one and hard-wired GlowCopyAdd = 1.0. */
 void moho::CBloomRenderer::DoBloom(
   const float amount
 )
 {
-  // Both targets must be present (the binary tests [ebx+8] and [ebx+0x10]).
+  // Both targets must be present.
   if (mRenderTargets[0].get() == nullptr || mRenderTargets[1].get() == nullptr) {
     return;
   }
 
-  gpg::gal::Device* const deviceInstance = gpg::gal::Device::GetInstance();
+  scfa::gal::Device* const deviceInstance = scfa::gal::Device::GetInstance();
 
-  // The binary keeps only the .px of the returned depth stencil in `edi` for
-  // the whole routine.
   std::shared_ptr<CD3DDepthStencil> activeDepthStencil;
   ID3DDepthStencil* const depthStencil = D3D_GetDevice()->GetDepthStencil(activeDepthStencil).get();
 

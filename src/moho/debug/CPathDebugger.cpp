@@ -24,7 +24,7 @@ namespace
 namespace moho
 {
   CScrLuaMetatableFactory<CPathDebugger> CScrLuaMetatableFactory<CPathDebugger>::sInstance{};
-  gpg::RType* CPathDebugger::sType = nullptr;
+  scfa::RType* CPathDebugger::sType = nullptr;
 
   CScrLuaMetatableFactory<CPathDebugger>& CScrLuaMetatableFactory<CPathDebugger>::Instance()
   {
@@ -39,9 +39,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007B6390 (FUN_007B6390, register_CScrLuaMetatableFactory_CPathDebugger_Index)
-   *
-   * What it does:
    * Allocates and stores the startup Lua metatable-factory index for
    * `CPathDebugger`.
    */
@@ -65,9 +62,6 @@ namespace moho
     CPathDebuggerFactoryIndexBootstrap gCPathDebuggerFactoryIndexBootstrap;
   } // namespace
 
-  /**
-   * Address: 0x007B5C90 (FUN_007B5C90)
-   */
   CPathDebugger::CPathDebugger(
     const LuaPlus::LuaObject& luaObject
   )
@@ -75,31 +69,19 @@ namespace moho
     SetLuaObject(luaObject);
   }
 
-  /**
-   * Address: 0x007B5C50 (FUN_007B5C50, Moho::CPathDebugger::GetClass)
-   */
-  gpg::RType* CPathDebugger::GetClass() const
+  scfa::RType* CPathDebugger::GetClass() const
   {
     return debug_reflection::ResolveObjectType<CPathDebugger>(sType);
   }
 
-  /**
-   * Address: 0x007B5C70 (FUN_007B5C70, Moho::CPathDebugger::GetDerivedObjectRef)
-   */
-  gpg::RRef CPathDebugger::GetDerivedObjectRef()
+  scfa::RRef CPathDebugger::GetDerivedObjectRef()
   {
     return debug_reflection::MakeRef(this, GetClass());
   }
 
-  /**
-   * Address: 0x007B5CE0 (FUN_007B5CE0, Moho::CPathDebugger::dtr)
-   */
   CPathDebugger::~CPathDebugger() = default;
 
   /**
-   * Address: 0x007B5F90 (FUN_007B5F90, cfunc__c_CreatePathDebugger)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc__c_CreatePathDebuggerL`.
    */
@@ -111,9 +93,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007B5FB0 (FUN_007B5FB0, func__c_CreatePathDebugger_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder metadata for `_c_CreatePathDebugger`.
    */
   CScrLuaInitForm* func__c_CreatePathDebugger_LuaFuncDef()
@@ -130,9 +109,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007B6010 (FUN_007B6010, cfunc__c_CreatePathDebuggerL)
-   *
-   * What it does:
    * Validates `(luaobj, spec)` argument shape, creates one `CPathDebugger`
    * script object from the first argument, and pushes its Lua object.
    */
@@ -153,9 +129,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007B5E60 (FUN_007B5E60, cfunc_CPathDebuggerDestroy)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CPathDebuggerDestroyL`.
    */
@@ -167,9 +140,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007B5E80 (FUN_007B5E80, func_CPathDebuggerDestroy_LuaFuncDef)
-   *
-   * What it does:
    * Publishes Lua binder metadata for `CPathDebugger:Destroy`.
    */
   CScrLuaInitForm* func_CPathDebuggerDestroy_LuaFuncDef()
@@ -186,9 +156,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007B5EE0 (FUN_007B5EE0, cfunc_CPathDebuggerDestroyL)
-   *
-   * What it does:
    * Validates one `CPathDebugger` argument from Lua, resolves object ownership,
    * and deletes the script object when it is still alive.
    */
@@ -212,21 +179,7 @@ namespace moho
   }
 
   /**
-   * Class-binder record at 0x00F5A72C (`.rdata`), the same table region as
-   * the other already-recovered class binders (e.g. `"moho.AimManipulator"`
-   * at 0x00F59A20). Its fields read:
-   *
-   *     name  0x00E3C998 -> "moho.PathDebugger_methods"
-   *     group 0x00E3C988 -> "CPathDebugger"
-   *     help  0x00E00779 -> ""
-   *
-   * What it does:
-   * Publishes `CScrLuaMetatableFactory<CPathDebugger>`'s method table as
-   * `moho.PathDebugger_methods`. `gamedata/lua/debug/PathDebugger.lua:237`
-   * does `PathDebugger = Class(moho.PathDebugger_methods) { ... }` at module
-   * load time -- without this export that read is nil and the whole module
-   * fails to load, same failure family as the `moho.IEffect` gap this
-   * session already found and fixed (`f36336a0`).
+   * Registers the class binder for the `moho.PathDebugger` method table.
    */
   CScrLuaInitForm* register_moho_PathDebugger_methods_ClassBinder()
   {
@@ -246,14 +199,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

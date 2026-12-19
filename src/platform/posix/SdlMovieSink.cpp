@@ -1,10 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #255): moho::sfd::AudioSink (moho/movie/sfd/DirectSoundMovieSink.h) on an
-// SDL3 audio stream, for the Linux client. It keeps the DirectSound sink's contract: 48 kHz 16-bit
-// stereo, at most two seconds queued, Clock() the seconds the device has taken (updated by Pump),
-// Submitted() the seconds written, playback held while paused or empty, volume as DirectSound
-// attenuation in hundredths of a decibel.
+// Added in our engine implementation (issue #255): moho::sfd::AudioSink
+// (moho/movie/sfd/DirectSoundMovieSink.h) on an SDL3 audio stream, for the Linux client. It keeps
+// the DirectSound sink's contract: 48 kHz 16-bit stereo, at most two seconds queued, Clock() the
+// seconds the device has taken (updated by Pump), Submitted() the seconds written, playback held
+// while paused or empty, volume as DirectSound attenuation in hundredths of a decibel.
 
 #include "platform/posix/SdlMovieSink.h"
 

@@ -129,8 +129,8 @@ local function QueueReorderYieldsAlt()
         LOG('Queue editing is off: Alt forces attack-move in this profile')
     else
         -- The switch lasts for the process: a game after the Alt option went off follows the queue
-        -- editing option again.
-        ConExecute('ui_QueueReorder ' .. ((options.queue_reorder == 0) and '0' or '1'))
+        -- editing option again. A profile that never set the option keeps queue editing off.
+        ConExecute('ui_QueueReorder ' .. ((options.queue_reorder == 1) and '1' or '0'))
     end
 end
 
@@ -194,7 +194,8 @@ local function MenuBattle()
 end
 --- The battle's HUD hidden (HideGameUI toggles: only while it shows). FAF builds and expands the HUD as the game
 --- starts running, and its opening animations show parts again after that, so the battle asks for a few seconds.
-function ScfaBattleHideHud()
+--- `again`: each group is hidden even when it is, as a window resize shows panels inside a hidden group (the orders).
+function ScfaBattleHideHud(again)
     if not gameUIHidden then
         HideGameUI('on')
         return true
@@ -205,9 +206,9 @@ function ScfaBattleHideHud()
     local shown = false
     local score = import('/lua/ui/game/score.lua').controls or {}
     for _, group in { controlClusterGroup, statusClusterGroup, score.collapseArrow, score.bg } do
-        if group and not group:IsHidden() then
+        if group and (again or not group:IsHidden()) then
+            shown = shown or not group:IsHidden()
             group:Hide()
-            shown = true
         end
     end
     return shown
@@ -249,15 +250,17 @@ function CreateWldUIProvider()
         made.StopLoadingDialog = function(self)
             GetCursor():Show()
         end
+    else
+        import('/scfa/modules/lua/ui/windowedmenu.lua').RestoreForGame()
     end
 end
 
 local battleCreateUI = CreateUI
 function CreateUI(isReplay)
-    import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(not isReplay and MenuBattle())
+    local menuBattle = not isReplay and MenuBattle()
+    import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(menuBattle)
     local result = battleCreateUI(isReplay)
-    local options = SessionGetScenarioInfo().Options or {}
-    if not isReplay and (options.ScfaMenuBattle == true or options.ScfaMenuBattle == 'true') then
+    if menuBattle then
         local ok, why = pcall(function()
             import('/scfa/modules/lua/ui/launcher/battle.lua').OnGameUI()
         end)
@@ -289,5 +292,32 @@ function CreateUI(isReplay)
         if not ok then
             WARN('SAVE VOTE: ' .. tostring(why))
         end
+    end
+end
+
+-- ============================================================================
+-- Touch screens (issue #480, docs/TOUCH_CONTROLS.md): each game says whose its fingers are, the menus' for the
+-- launcher's background battle, the game's otherwise. The touch scheme Griff follows the game's UI at the HUD's factor:
+-- its module reports the selection for Griff's handle each frame and shows Griff's pieces in FAF's UI while a touch
+-- screen plays with Griff (Griff_Wanted). A desktop has no touch layer (Touch_Screen), so Griff's module doesn't start
+-- there: no frame updates, no command-mode behaviour, no wrapped order calls.
+-- ============================================================================
+local touchCreateUI = CreateUI
+function CreateUI(isReplay)
+    local menuBattle = not isReplay and MenuBattle()
+    local touchScreen = rawget(_G, 'Touch_Screen') and Touch_Screen()
+    if touchScreen and rawget(_G, 'Touch_SetFingers') then
+        Touch_SetFingers(menuBattle)
+    end
+    touchCreateUI(isReplay)
+    if menuBattle or not touchScreen or not rawget(_G, 'Griff_Box') then
+        return
+    end
+    local ok, why = pcall(function()
+        Touch_SetHud(import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor())
+        import('/scfa/modules/lua/ui/griff/griff.lua').Start(GetGameParent())
+    end)
+    if not ok then
+        WARN('Griff: ' .. tostring(why))
     end
 end

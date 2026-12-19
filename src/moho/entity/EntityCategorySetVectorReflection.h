@@ -2,107 +2,55 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/containers/Vector.h"
 #include "moho/entity/EntityCategorySetTypeInfo.h"
 
-namespace gpg
+namespace scfa
 {
   template <class T>
   class RVectorType;
 
   /**
-   * Address family:
-   * - 0x006DDF00 / 0x00BFE8C0 / 0x00BD8B90
-   * - 0x006DB280 / 0x006DB320 / 0x006DB340 / 0x006DB3D0 / 0x006DB3E0 /
-   *   0x006DB410 / 0x006DB450
-   *
-   * What it is:
    * Reflection/indexing adapter for `fa::vector<moho::EntityCategorySet>`.
    */
   template <>
-  class RVectorType<moho::EntityCategorySet> final : public gpg::RType, public gpg::RIndexed
+  class RVectorType<moho::EntityCategorySet> final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x006DE040 (FUN_006DE040, gpg::RVectorType_BVSet_RBlueprint_P_EntityCategoryHelper::dtr)
-     */
     ~RVectorType() override;
 
-    /**
-     * Address: 0x006DB280 (FUN_006DB280, gpg::RVectorType_BVSet_PRBlueprint::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x006DB340 (FUN_006DB340, gpg::RVectorType_BVSet_PRBlueprint::GetLexical)
-     */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
-    /**
-     * Address: 0x006DB3D0 (FUN_006DB3D0, gpg::RVectorType_BVSet_PRBlueprint::IsIndexed)
-     */
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
-    /**
-     * Address: 0x006DB320 (FUN_006DB320, gpg::RVectorType_BVSet_PRBlueprint::Init)
-     */
     void Init() override;
 
-    /**
-     * Address: 0x006DB450 (FUN_006DB450, gpg::RVectorType_BVSet_PRBlueprint::SubscriptIndex)
-     */
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
 
-    /**
-     * Address: 0x006DB3E0 (FUN_006DB3E0, gpg::RVectorType_BVSet_PRBlueprint::GetCount)
-     */
     size_t GetCount(void* obj) const override;
 
-    /**
-     * Address: 0x006DB410 (FUN_006DB410, gpg::RVectorType_BVSet_PRBlueprint::SetCount)
-     */
     void SetCount(void* obj, int count) const override;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    sizeof(RVectorType<moho::EntityCategorySet>) == 0x68,
-    "RVectorType<EntityCategorySet> size must be 0x68"
-  );
-
-  SCFA_LAYOUT_ASSERT(
-    sizeof(fa::vector<moho::EntityCategorySet>) == 0x10,
-    "fa::vector<moho::EntityCategorySet> size must be 0x10"
-  );
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
   /**
-   * Address: 0x006DDF00 (FUN_006DDF00, sub_6DDF00)
-   *
-   * What it does:
    * Constructs and preregisters RTTI for `vector<EntityCategorySet>`.
    */
-  [[nodiscard]] gpg::RType* register_EntityCategorySetVectorType();
+  [[nodiscard]] scfa::RType* register_EntityCategorySetVectorType();
 
   /**
-   * Address: 0x00BD8B90 (FUN_00BD8B90, sub_BD8B90)
-   *
-   * What it does:
    * Registers `vector<EntityCategorySet>` reflection.
    */
   void register_EntityCategorySetVectorTypeStartup();
 
   /**
-   * Address: 0x006DB010 (FUN_006DB010, fa::vector<EntityCategorySet>::push_back)
-   *
-   * What it does:
    * Per-T canonical-template-helper binding for the engine-instantiated
-   * `fa::vector<EntityCategorySet>::push_back(const&)` fast/slow-path
-   * body (40-byte element stride). Used to preserve the MSVC8 per-T
-   * template emission symbol when callers (`UnitWeapon::Set...Priorities`,
-   * `CPlatoon::SetPrioritizedTargetList`) push category-set entries.
+   * `fa::vector<EntityCategorySet>::push_back(const&)` fast/slow-path body (40-byte element stride).
    */
   void PushBackEntityCategorySetVector(fa::vector<EntityCategorySet>& destination, const EntityCategorySet& value);
 } // namespace moho

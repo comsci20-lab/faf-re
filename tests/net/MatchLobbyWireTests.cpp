@@ -56,8 +56,8 @@ namespace
   };
 } // namespace
 
-// SPeer::SendInfoTo (0x007C8070): the name, then the address in 4 bytes (0x007C81CD), the port in 2 (0x007C81FC)
-// and the uid in 4, as CMatchLobby::OnNewPeer reads them (0x007C70C2, 0x007C70DC, 0x007C70F1). The address is the
+// SPeer::SendInfoTo: the name, then the address in 4 bytes, the port in 2 and
+// the uid in 4, as CMatchLobby::OnNewPeer reads them. The address is the
 // loopback's, whose name the log line SendInfoTo writes is found at once.
 TEST(
   LobbyWire,

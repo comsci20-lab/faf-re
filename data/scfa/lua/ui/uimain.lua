@@ -167,7 +167,7 @@ if not rawget(getfenv(1), 'UpdateRejoinScreen') then
 end
 
 -- A window resize kept FAF's deselect (the construction panel lays itself out for the selection it had, so it went
--- wrong at the new size), but the same units are selected again a frame later, so the panel is built anew for them
+-- wrong at the new size), but the same units are selected again right after, so the panel is built anew for them
 -- and the player keeps the selection. When the new size changes the scale the HUD fits at, the interface is laid out
 -- again at that scale (uiscale.lua's OnWindowResized).
 do
@@ -179,6 +179,7 @@ do
         end)
         if head == 0 or head == nil then
             UiScale.OnWindowResized()
+            import('/scfa/modules/lua/ui/launcher/battle.lua').KeepHudHidden()
         end
     end
 end
@@ -195,6 +196,17 @@ if not DiskGetFileInfo('/lua/ui/game/replay_timeline.lua') then
     local OldEscapeHandler = EscapeHandler
     function EscapeHandler()
         if not import('/scfa/modules/lua/ui/game/replay_timeline.lua').OnEscape() then
+            OldEscapeHandler()
+        end
+    end
+end
+
+-- Esc, and Back on a phone, first closes our dialog or list on top, the newest of them: a profile, a lobby's map picker,
+-- the game menu. Only with none open does it do what the screen under them wants of it: ask to exit, leave the lobby.
+do
+    local OldEscapeHandler = EscapeHandler
+    function EscapeHandler()
+        if not import('/scfa/modules/lua/ui/launcher/widgets.lua').CloseNewest() then
             OldEscapeHandler()
         end
     end

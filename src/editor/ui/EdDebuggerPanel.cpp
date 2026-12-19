@@ -14,7 +14,7 @@
 #include "editor/ui/EdThemeColors.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -43,7 +43,7 @@ namespace scfa::editor
     bool armed = debugger.Armed();
     if (ImGui::Checkbox("Stop at breakpoints in plays", &armed)) {
       debugger.SetArmed(armed);
-      gpg::Logf("editor: debugger %s", armed ? "armed" : "off");
+      scfa::Logf("editor: debugger %s", armed ? "armed" : "off");
     }
     EdSetItemTooltip(
       "From the next play (F5 or Check's test run): the map's scripts stop at their breakpoints. Off, plays run as "

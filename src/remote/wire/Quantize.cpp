@@ -4,8 +4,9 @@
 
 #include <cmath>
 
-// Engine addition, server mode: see Quantize.h. Display-side code only: nothing here is
-// reachable from sim code, so the platform maths it uses cannot change sim results (I2b).
+// Added in our engine implementation, server mode: see Quantize.h. Display-side code
+// only: nothing here is reachable from sim code, so the platform maths it uses cannot
+// change sim results (I2b).
 
 namespace scfa::remote::wire
 {

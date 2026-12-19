@@ -11,9 +11,9 @@
 #include "moho/resource/blueprints/REmitterBlueprint.h"
 #include "moho/resource/blueprints/RTrailBlueprint.h"
 
-// Engine addition (server mode, plan WP9.3): see CHostedEffectManager.h. Each create follows its
-// `CEffectManagerImpl` namesake (CEffectManagerImpl.cpp, the addresses there) step for step; only the entity is a
-// followed target, and the blueprint comes looked up.
+// Added in our engine implementation (server mode, plan WP9.3): see CHostedEffectManager.h. Each create follows
+// its `CEffectManagerImpl` namesake (CEffectManagerImpl.cpp, the addresses there) step for step; only the entity
+// is a followed target, and the blueprint comes looked up.
 
 namespace moho
 {
@@ -58,18 +58,8 @@ namespace moho
     return effect;
   }
 
-  void CHostedEffectManager::ApplyFidelity(
-    IEffect* const effect,
-    const REffectBlueprint* const blueprint
-  )
-  {
-    if (blueprint != nullptr && !EFFECT_EnabledAtFidelity(blueprint)) {
-      DestroyEffect(effect);
-    }
-  }
-
   IEffect* CHostedEffectManager::HostEmitterAt(
-    const Wm3::Vector3<float>& position,
+    const moho::math::Vector3<float>& position,
     const REmitterBlueprint* const blueprint,
     const int army
   )
@@ -78,7 +68,6 @@ namespace moho
     if (effect == nullptr) {
       return nullptr;
     }
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -90,12 +79,11 @@ namespace moho
   )
   {
     CEffectImpl* const effect =
-      Link(new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
+      Link(new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
     if (effect == nullptr) {
       return nullptr;
     }
     AttachBone(*effect, std::move(target), bone);
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -107,15 +95,13 @@ namespace moho
   )
   {
     CEffectImpl* const effect =
-      Link(new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
+      Link(new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
     if (effect == nullptr) {
       return nullptr;
     }
-    // FUN_00659390: only the matrix, then `Interpolate` (CEffectManagerImpl.cpp, `ApplyBoneTransformToEffect`).
     const VTransform boneTransform = target.BoneWorld(bone);
     effect->mMatrix.Set(boneTransform.orient_, boneTransform.pos_);
     effect->Interpolate();
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -126,14 +112,12 @@ namespace moho
   )
   {
     CEffectImpl* const effect =
-      Link(new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
+      Link(new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
     if (effect == nullptr) {
       return nullptr;
     }
-    // FUN_00659300: the position into slot 0, then `Interpolate` (`ApplyEntityWorldPositionToEffect`).
     effect->SetNParam(0, &target.Current().pos_.x, 3);
     effect->Interpolate();
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -144,12 +128,11 @@ namespace moho
   )
   {
     CEffectImpl* const effect =
-      Link(new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
+      Link(new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
     if (effect == nullptr) {
       return nullptr;
     }
     Attach(*effect, std::move(target));
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -169,7 +152,6 @@ namespace moho
       return nullptr;
     }
     AttachBone(*effect, std::move(target), bone);
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -185,7 +167,6 @@ namespace moho
     if (effect == nullptr) {
       return nullptr;
     }
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -199,7 +180,6 @@ namespace moho
     if (effect == nullptr) {
       return nullptr;
     }
-    // As 0x00656020: attached before it is linked, by entity for bone -1, else by bone.
     if (target != nullptr) {
       if (bone == -1) {
         Attach(*effect, std::move(target));
@@ -232,7 +212,6 @@ namespace moho
     const float targetLane[3] = {targetTransform.pos_.x, targetTransform.pos_.y, targetTransform.pos_.z};
     effect->SetNParam(0, sourceLane, 3);
     effect->SetNParam(3, targetLane, 3);
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -252,11 +231,11 @@ namespace moho
     if (effect == nullptr) {
       return nullptr;
     }
-    // `CEfxBeam::AttachEntityToEntity` (0x00655B50): the source by bone, then the end's target and its bone.
+    // `CEfxBeam::AttachEntityToEntity`: the source by bone, then the end's
+    // target and its bone.
     AttachBone(*effect, std::move(source), sourceBone);
     effect->mEnd.mParentBoneIndex = targetBone < 0 ? 0 : targetBone;
     mFollows[effect].end = std::move(target);
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -265,7 +244,8 @@ namespace moho
     Target target
   )
   {
-    // `CEffectImpl::SetEntity` (0x006592D0) with a target: attached, the target's history starts again, interpolated.
+    // `CEffectImpl::SetEntity` with a target: attached, the target's history
+    // starts again, interpolated.
     CEffectImpl& impl = static_cast<CEffectImpl&>(effect);
     impl.mNewAttachment = 1;
     if (target != nullptr && !EFFECT_LifetimeOnly()) {
@@ -281,7 +261,7 @@ namespace moho
     const int bone
   )
   {
-    // `CEffectImpl::SetBone` (0x00659280) with a target.
+    // `CEffectImpl::SetBone` with a target.
     CEffectImpl& impl = static_cast<CEffectImpl&>(effect);
     impl.mNewAttachment = 1;
     impl.mEntityInfo.mParentBoneIndex = bone < 0 ? 0 : bone;

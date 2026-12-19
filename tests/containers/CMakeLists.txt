@@ -1,4 +1,4 @@
-# The fa:: (src/legacy/containers, src/legacy/algorithms, src/legacy/thread) and gpg:: (src/gpg/core/containers)
+# The fa:: (src/legacy/containers, src/legacy/algorithms, src/legacy/thread) and scfa:: (src/scfa/core/containers)
 # container templates, mostly checked against a std:: container driven by the same seeded
 # operations. Tests named DISABLED_ show a suspected bug; their comments name it.
 #
@@ -7,9 +7,9 @@
 add_executable(scfa_container_tests EXCLUDE_FROM_ALL
   AStarOpenHeapTests.cpp
   FlowFieldGridTests.cpp
-  GpgContainerTests.cpp
-  GpgFastVectorTests.cpp
-  GpgStringTests.cpp
+  ScfaContainerTests.cpp
+  ScfaFastVectorTests.cpp
+  ScfaStringTests.cpp
   LegacyAlgorithmTests.cpp
   LegacyDequeTests.cpp
   LegacyHashMapTests.cpp

@@ -13,11 +13,8 @@ namespace scfa::editor
   };
 
   /**
-   * The place that fits a graph's bounds (graph units) into a canvas `width` x `height` pixels, where zoom 1 is
-   * `unit` pixels a graph unit (the panels' scale): `margin` of the canvas left free on each side (0.1: a tenth), the
-   * zoom at most `maxZoom`. When that zoom is under `floor` (nodes too small to read), the zoom is `floor` and the
-   * canvas is centred on (`focusX`, `focusY`) instead: the selection, or the graph's middle. Screen = origin +
-   * (graph + pan) * zoom * unit.
+   * The place that fits a graph's bounds (graph units) into a canvas `width` x `height` pixels, where zoom 1 is `unit`
+   * pixels a graph unit (the panels' scale): `margin` of the canvas left free on each side (0.1: a tenth).
    */
   [[nodiscard]] EdCanvasPlace FitCanvas(
     float minX,

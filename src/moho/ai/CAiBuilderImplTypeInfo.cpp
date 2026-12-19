@@ -9,13 +9,13 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/SerializationError.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "moho/ai/CAiBuilderImpl.h"
 #include "moho/misc/Stats.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
@@ -23,33 +23,22 @@ namespace
 {
   using BuilderRebuildMapStorage = std::map<unsigned int, const RUnitBlueprint*>;
 
-  class CAiBuilderRebuildMapTypeInfo final : public gpg::RType
+  class CAiBuilderRebuildMapTypeInfo final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x005A1FD0 (FUN_005A1FD0, gpg::RMapType_uint_RUnitBlueprintP::dtr)
-     */
     ~CAiBuilderRebuildMapTypeInfo() override = default;
 
     [[nodiscard]] const char* GetName() const override;
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
     void Init() override;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(CAiBuilderRebuildMapTypeInfo) == 0x64, "CAiBuilderRebuildMapTypeInfo size must be 0x64");
-
-  /**
-   * Address: 0x00BF6A60 (FUN_00BF6A60, atexit destructor of the CAiBuilderImplTypeInfo object)
-   */
   [[nodiscard]] CAiBuilderImplTypeInfo* AcquireCAiBuilderImplTypeInfo()
   {
     static CAiBuilderImplTypeInfo sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BF6BE0 (FUN_00BF6BE0, atexit destructor of the CAiBuilderRebuildMapTypeInfo object)
-   */
   [[nodiscard]] CAiBuilderRebuildMapTypeInfo* AcquireCAiBuilderRebuildMapTypeInfo()
   {
     static CAiBuilderRebuildMapTypeInfo sInstance;
@@ -57,34 +46,30 @@ namespace
   }
 
   /**
-   * Address: 0x005A1C20 (FUN_005A1C20)
-   *
-   * What it does:
-   * Registers `IAiBuilder` as one reflected base lane for `CAiBuilderImpl` at
-   * offset `+0x00`.
+   * Registers `IAiBuilder` as one reflected base lane for `CAiBuilderImpl`.
    */
   void AddIAiBuilderBaseToCAiBuilderImplType(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<IAiBuilder>(typeInfo);
+    scfa::AddReflectedBase<IAiBuilder>(typeInfo);
   }
 
-  [[nodiscard]] gpg::RRef MakeBlueprintObjectRef(
+  [[nodiscard]] scfa::RRef MakeBlueprintObjectRef(
     const RUnitBlueprint* const blueprint
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = nullptr;
-    out.mType = gpg::RTypeOf<RUnitBlueprint>();
+    out.mType = scfa::RTypeOf<RUnitBlueprint>();
     if (!blueprint) {
       return out;
     }
 
     auto* const mutableBlueprint = const_cast<RUnitBlueprint*>(blueprint);
-    gpg::RType* dynamicType = out.mType;
+    scfa::RType* dynamicType = out.mType;
     try {
-      dynamicType = gpg::LookupRType(typeid(*mutableBlueprint));
+      dynamicType = scfa::LookupRType(typeid(*mutableBlueprint));
     } catch (...) {
       dynamicType = out.mType;
     }
@@ -92,56 +77,53 @@ namespace
     std::int32_t baseOffset = 0;
     const bool derived =
       dynamicType != nullptr && out.mType != nullptr && dynamicType->IsDerivedFrom(out.mType, &baseOffset);
-    out.mObj = derived ? gpg::CompleteObject(mutableBlueprint, baseOffset) : static_cast<void*>(mutableBlueprint);
+    out.mObj = derived ? scfa::CompleteObject(mutableBlueprint, baseOffset) : static_cast<void*>(mutableBlueprint);
     out.mType = dynamicType ? dynamicType : out.mType;
     return out;
   }
 
   [[nodiscard]] const RUnitBlueprint* DecodeTrackedBlueprintPointer(
-    const gpg::TrackedPointerInfo& tracked
+    const scfa::TrackedPointerInfo& tracked
   )
   {
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RType* const expectedType = gpg::RTypeOf<RUnitBlueprint>();
+    scfa::RType* const expectedType = scfa::RTypeOf<RUnitBlueprint>();
     if (!expectedType || !tracked.type) {
       return static_cast<const RUnitBlueprint*>(tracked.object);
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
 
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, expectedType);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, expectedType);
     if (upcast.mObj) {
       return static_cast<const RUnitBlueprint*>(upcast.mObj);
     }
 
     const char* const expected = expectedType->GetName();
     const char* const actual = source.GetTypeName();
-    const fa::string message = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string message = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expected ? expected : "RUnitBlueprint",
       actual ? actual : "null"
     );
-    throw gpg::SerializationError(message.c_str());
+    throw scfa::SerializationError(message.c_str());
   }
 
   /**
-   * Address: 0x005A0C60 (FUN_005A0C60)
-   *
-   * What it does:
    * Deserializes one rebuild-map lane by clearing existing entries, then
    * reading `(key, blueprint pointer)` pairs into tree storage.
    */
   void DeserializeBuilderRebuildMap(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     if (!archive || objectPtr == 0) {
@@ -154,27 +136,24 @@ namespace
     archive->ReadUInt(&count);
     map->clear();
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       unsigned int key = 0u;
       archive->ReadUInt(&key);
-      const gpg::TrackedPointerInfo tracked = gpg::ReadRawPointer(archive, owner);
+      const scfa::TrackedPointerInfo tracked = scfa::ReadRawPointer(archive, owner);
       (void)map->insert({key, DecodeTrackedBlueprintPointer(tracked)});
     }
   }
 
   /**
-   * Address: 0x005A0D10 (FUN_005A0D10)
-   *
-   * What it does:
    * Serializes one rebuild-map lane as map size followed by
    * `(key, blueprint pointer)` pairs in key order.
    */
   void SerializeBuilderRebuildMap(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const ownerRef
+    scfa::RRef* const ownerRef
   )
   {
     if (!archive || objectPtr == 0) {
@@ -189,82 +168,60 @@ namespace
       return;
     }
 
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (const auto& [key, blueprint] : *map) {
       archive->WriteUInt(key);
-      gpg::WriteRawPointer(archive, MakeBlueprintObjectRef(blueprint), gpg::TrackedPointerState::Unowned, owner);
+      scfa::WriteRawPointer(archive, MakeBlueprintObjectRef(blueprint), scfa::TrackedPointerState::Unowned, owner);
     }
   }
 
 } // namespace
 
 /**
- * Address: 0x0059FBB0 (FUN_0059FBB0, ctor)
- *
- * What it does:
  * Preregisters `CAiBuilderImpl` RTTI so lookup resolves to this type helper.
  */
 CAiBuilderImplTypeInfo::CAiBuilderImplTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(CAiBuilderImpl), this);
+  scfa::PreRegisterRType(typeid(CAiBuilderImpl), this);
 }
 
-/**
- * Address: 0x0059FC40 (FUN_0059FC40, scalar deleting thunk)
- */
 CAiBuilderImplTypeInfo::~CAiBuilderImplTypeInfo() = default;
 
-/**
- * Address: 0x0059FC30 (FUN_0059FC30, ?GetName@CAiBuilderImplTypeInfo@Moho@@UBEPBDXZ)
- */
 const char* CAiBuilderImplTypeInfo::GetName() const
 {
   return "CAiBuilderImpl";
 }
 
-/**
- * Address: 0x0059FC10 (FUN_0059FC10, ?Init@CAiBuilderImplTypeInfo@Moho@@UAEXXZ)
- */
 void CAiBuilderImplTypeInfo::Init()
 {
   size_ = sizeof(CAiBuilderImpl);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddIAiBuilderBaseToCAiBuilderImplType(this);
   Finish();
 }
 
 /**
- * Address: 0x005A04C0 (FUN_005A04C0, gpg::RMapType_uint_RUnitBlueprintP::GetName)
- * Address: 0x00BF6B20 (FUN_00BF6B20, atexit destructor of GetName's cached name)
- *
- * What it does:
- * Builds `map<unsigned int,RUnitBlueprint const *>` once from the key and
- * value descriptors' own names and returns it. The value descriptor comes
- * from `RUnitBlueprint::GetPointerType()`, evaluated before the key lookup.
+ * Builds `map<unsigned int,RUnitBlueprint const *>` once from the key and value descriptors' own names and returns it.
+ * The value descriptor comes from `RUnitBlueprint::GetPointerType()`, evaluated before the key lookup.
  */
 const char* CAiBuilderRebuildMapTypeInfo::GetName() const
 {
-  static const fa::string sName =
-    gpg::STR_Printf("map<%s,%s>", gpg::RTypeOf<unsigned int>()->GetName(), RUnitBlueprint::GetPointerType()->GetName());
+  static const fa::string sName = scfa::STR_Printf(
+    "map<%s,%s>", scfa::RTypeOf<unsigned int>()->GetName(), RUnitBlueprint::GetPointerType()->GetName()
+  );
   return sName.c_str();
 }
 
-/**
- * Address: 0x005A0590 (FUN_005A0590, gpg::RMapType_uint_RUnitBlueprintP::GetLexical)
- */
 fa::string CAiBuilderRebuildMapTypeInfo::GetLexical(
-  const gpg::RRef& ref
+  const scfa::RRef& ref
 ) const
 {
-  const fa::string lexical = gpg::RType::GetLexical(ref);
+  const fa::string lexical = scfa::RType::GetLexical(ref);
   const auto* const map = static_cast<const SBuilderRebuildMap*>(ref.mObj);
   const unsigned int count = map ? static_cast<unsigned int>(map->size()) : 0u;
-  return gpg::STR_Printf("%s, size=%d", lexical.c_str(), static_cast<int>(count));
+  return scfa::STR_Printf("%s, size=%d", lexical.c_str(), static_cast<int>(count));
 }
 
-/**
- * Address: 0x005A0570 (FUN_005A0570, gpg::RMapType_uint_RUnitBlueprintP::Init)
- */
 void CAiBuilderRebuildMapTypeInfo::Init()
 {
   size_ = sizeof(SBuilderRebuildMap);
@@ -274,9 +231,6 @@ void CAiBuilderRebuildMapTypeInfo::Init()
 }
 
 /**
- * Address: 0x00BCC2C0 (FUN_00BCC2C0, register_CAiBuilderImplTypeInfo)
- *
- * What it does:
  * Constructs startup-owned `CAiBuilderImplTypeInfo` storage and installs
  * process-exit cleanup.
  */
@@ -286,23 +240,17 @@ void moho::register_CAiBuilderImplTypeInfo()
 }
 
 /**
- * Address: 0x005A1F50 (FUN_005A1F50)
- *
- * What it does:
  * Constructs/preregisters reflection metadata for
- * `std::map<unsigned int,Moho::RUnitBlueprint const *>`.
+ * `std::map<unsigned int,moho::RUnitBlueprint const *>`.
  */
-gpg::RType* moho::preregister_CAiBuilderRebuildMapTypeInfo()
+scfa::RType* moho::preregister_CAiBuilderRebuildMapTypeInfo()
 {
-  gpg::RType* const type = AcquireCAiBuilderRebuildMapTypeInfo();
-  gpg::PreRegisterRType(typeid(BuilderRebuildMapStorage), type);
+  scfa::RType* const type = AcquireCAiBuilderRebuildMapTypeInfo();
+  scfa::PreRegisterRType(typeid(BuilderRebuildMapStorage), type);
   return type;
 }
 
 /**
- * Address: 0x00BCC360 (FUN_00BCC360)
- *
- * What it does:
  * Preregisters builder rebuild-map RTTI and installs process-exit cleanup.
  */
 void moho::register_CAiBuilderRebuildMapTypeInfo()
@@ -325,17 +273,17 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CAiBuilderImplTypeInfo_a07870,
   moho::register_CAiBuilderImplTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_CAiBuilderRebuildMapTypeInfo_a07870,
   moho::register_CAiBuilderRebuildMapTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_CAiBuilderRebuildMapTypeInfo_a07870,
   moho::preregister_CAiBuilderRebuildMapTypeInfo
 )

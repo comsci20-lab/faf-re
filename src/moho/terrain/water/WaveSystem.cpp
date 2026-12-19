@@ -10,9 +10,9 @@
 #include <stdexcept>
 
 #include "legacy/containers/Vector.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
-#include "gpg/core/time/Timer.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
+#include "scfa/core/time/Timer.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/math/MathReflection.h"
@@ -59,9 +59,6 @@ namespace
   }
 
   /**
-   * Address: 0x0088AD00 (FUN_0088AD00, sub_88AD00)
-   *
-   * What it does:
    * Invokes scalar deleting destructor semantics for each non-null generator
    * pointer in one half-open range.
    */
@@ -76,37 +73,11 @@ namespace
   }
 
   /**
-   * Address: 0x0088A7B0 (FUN_0088A7B0, sub_88A7B0)
-   * Mangled: (out-of-line std::vector<Moho::WaveGenerator*>::_Insert_n grow lane)
-   *
-   * IDA signature:
-   * void __userpurge sub_88A7B0(WaveGenerator **value@<eax>, VectorTriplet *vec, WaveGenerator **pos);
-   *
-   * What it does:
-   * The reallocate/insert-one arm of `WaveSystem::mWaveGenerators`'s append
-   * (the capacity-full path of the vector<WaveGenerator*>::push_back the engine
-   * open-codes in WaveSystem::Load). It is the classic MSVC8 STL
-   * `vector<T>::_Insert_n` shape specialised for a 4-byte pointer element and a
-   * single inserted value:
-   *   - Length guard: if the current size has reached 0x3FFFFFFF the growth
-   *     would overflow the legacy 30-bit count field, so raise the standard
-   *     "vector<T> too long" length-error (binary FUN_0088A9C0).
-   *   - In-place-fit arm: when capacity already covers size+1, shift the live
-   *     tail `[pos, end)` right by one slot and drop `value` at `pos`.
-   *   - Grow arm: otherwise allocate a 1.5x-grown buffer (floored to size+1,
-   *     capped at 0x3FFFFFFF), copy the head `[start, pos)`, place `value`,
-   *     copy the tail `[pos, end)`, release the old storage, and rebind the
-   *     `{start_, end_, capacity_}` triplet.
-   *
-   * The allocation forwards to `gpg::core::legacy::AllocateCheckedDwordLaneOrEmpty`
-   * (binary FUN_00537F80 = the `newCap==0 ? operator new(0) : checked new(newCap*4)`
-   * branch the binary inlines around FUN_0088AF50). The pointer element is
-   * trivially relocatable, so the head/tail relocations are dword `memmove`s,
-   * matching the binary's `memmove_s` lanes (FUN_0088AEE0 / FUN_0088AF20) and the
-   * single-slot fill (FUN_0088A2E0).
+   * The reallocate/insert-one arm of `WaveSystem::mWaveGenerators`'s append (the capacity-full path of the
+   * vector<WaveGenerator*>::push_back the engine open-codes in WaveSystem::Load).
    */
   moho::WaveGenerator** InsertWaveGeneratorWithGrow(
-    gpg::core::FastVector<moho::WaveGenerator*>& vec,
+    scfa::core::FastVector<moho::WaveGenerator*>& vec,
     moho::WaveGenerator** const pos,
     moho::WaveGenerator* const value
   )
@@ -124,7 +95,7 @@ namespace
 
     // _Xlen guard: the legacy count field is 30-bit; refuse to grow past it.
     if (kMaxCount - currentSize < 1u) {
-      throw std::length_error("vector<T> too long");
+      throw std::length_error("vector<T> overlong");
     }
 
     const std::size_t requiredSize = currentSize + 1u;
@@ -140,8 +111,6 @@ namespace
       }
 
       // Shift the live tail [pos, end) right by one slot, then drop value at pos.
-      // (memmove is safe/overlap-correct and matches the binary's memmove_s lanes
-      // for the 4-byte trivially-relocatable pointer element.)
       std::memmove(pos + 1, pos, tailCount * sizeof(Generator));
       vec.end_ = end + 1;
       *pos = value;
@@ -187,9 +156,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00886EE0 (FUN_00886EE0)
-   *
-   * What it does:
    * Default-initializes every scalar lane via the member initializers, then
    * delegates to `PopulateFromLua` for the real field population.
    */
@@ -201,24 +167,21 @@ namespace moho
   }
 
   /**
-   * Address: 0x00886DA0 (FUN_00886DA0)
-   *
-   * What it does:
    * Builds one preset directly from typed engine values.
    */
   WaveParameters::WaveParameters(
     const fa::string& texturePath,
     const fa::string& rampPath,
-    const Wm3::Vec3f& position,
+    const moho::math::Vector3f& position,
     const float period,
     const float periodVariance,
     const float speed,
     const float speedVariance,
     const float lifetime,
     const float lifetimeVariance,
-    const Wm3::Vector2f& scale,
+    const moho::math::Vector2f& scale,
     const float scaleVariance,
-    const Wm3::Vec3f& velocityDelta,
+    const moho::math::Vector3f& velocityDelta,
     const float frameCount,
     const float frameRate,
     const float frameRateVariance,
@@ -243,10 +206,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00886FB0 (FUN_00886FB0, complete-object destructor)
-   * Address: 0x00886D80 (FUN_00886D80, vtable-slot-0 scalar deleting destructor)
-   *
-   * What it does:
    * Tidies `mRampPath` then `mTexturePath` (reverse declaration order).
    */
   WaveParameters::~WaveParameters()
@@ -256,16 +215,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00887000 (FUN_00887000)
-   *
-   * What it does:
-   * Reads `texture`/`ramp` (strings), `position`/`velocityDelta` (1-based
-   * 3-element Lua arrays), the unconditional scalar lanes
-   * (period/periodVariance/speed/speedVariance/lifetime/lifetimeVariance/
-   * scale/scaleVariance), and the nil-defaulted lanes
-   * (frameCount/frameRate/frameRateVariance/stripCount) out of `source`.
-   * Matches the binary's field-by-field shape exactly, including which
-   * lanes get an `IsNil` guard and which do not.
+   * Reads `texture`/`ramp` (strings), `position`/`velocityDelta` (1-based 3-element Lua arrays), the unconditional
+   * scalar lanes (period/periodVariance/speed/speedVariance/lifetime/lifetimeVariance/ scale/scaleVariance).
    */
   void WaveParameters::PopulateFromLua(
     LuaPlus::LuaObject& source
@@ -303,9 +254,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00887770 (FUN_00887770)
-   *
-   * What it does:
    * Default-initializes `mName`/`mPreview`/`mWaves` via the member
    * initializers, then delegates to `LoadParametersFromLua`.
    */
@@ -317,16 +265,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008877E0 (FUN_008877E0, complete-object destructor)
-   * Address: 0x00887750 (FUN_00887750, vtable-slot-0 scalar deleting destructor)
-   *
-   * What it does:
-   * Tidies `mPreview` then `mName`. `mWaves` (the last-declared member) is
-   * torn down automatically by `fa::vector<WaveParameters>::~vector()`,
-   * which is the recovered body of `FUN_0088A150` -- per-element destruction
-   * dispatches through `WaveParameters`'s own vtable slot 0 (see
-   * `legacy/containers/Vector.h`'s `destroy_range`), matching the binary's
-   * `(**it)(it, 0)` deleting-destructor call exactly.
+   * Tidies `mPreview` then `mName`. `mWaves` (the last-declared member) is torn down automatically by
+   * `fa::vector<WaveParameters>::~vector()`.
    */
   WavePattern::~WavePattern()
   {
@@ -335,19 +275,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00887870 (FUN_00887870)
-   *
-   * What it does:
-   * Clears any existing `mWaves` contents (`FUN_0088A0C0`, cited on
-   * `legacy/containers/Vector.h`'s `clear` -- a no-op here since the
-   * constructor path always starts from a freshly-built empty vector, but
-   * present in the binary because this helper is written generically), reads
-   * `name`/`preview`, then appends one `WaveParameters` per entry of the
-   * `parameters` array table. Each append is the binary's
-   * `fa::vector<WaveParameters>::push_back` (`FUN_00889C90`, cited on
-   * `legacy/containers/Vector.h`'s `push_back` for this 136-byte polymorphic
-   * element): the fast path copy-constructs directly into spare capacity,
-   * the capacity-full path reallocates through `insert(end(), value)`.
+   * Clears any existing `mWaves` contents (a no-op here since the constructor path always starts from a freshly-built
+   * empty vector), reads `name`/`preview`, then appends one `WaveParameters` per entry of the `parameters` array table.
    */
   void WavePattern::LoadParametersFromLua(
     LuaPlus::LuaObject& source
@@ -364,15 +293,8 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00887FC0 (FUN_00887FC0, sub_887FC0)
-   *
-   * What it does:
-   * Reads texture paths and wave-emission scalar payload from one binary
-   * reader lane, then refreshes runtime-dependent state.
-   */
   void WaveGenerator::LoadSerializedState(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const std::int32_t formatVersion
   )
   {
@@ -409,9 +331,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00888830 (FUN_00888830, sub_888830)
-   *
-   * What it does:
    * Recomputes spatial AABB/basis payload from wave-generator scalar lanes
    * and updates the attached spatial-db entry bounds.
    */
@@ -453,11 +372,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00888B30 (FUN_00888B30, sub_888B30)
-   *
-   * What it does:
-   * Rebuilds texture handles from stored path lanes, randomizes initial
-   * emission schedule, and refreshes spatial bounds.
+   * Rebuilds texture handles from stored path lanes, and refreshes spatial
+   * bounds.
    */
   void WaveGenerator::RefreshTextureHandlesAndSchedule()
   {
@@ -467,7 +383,7 @@ namespace moho
     CParticleTexture* const newRampTexture = new (std::nothrow) CParticleTexture(mRampTexturePath.c_str());
     AssignParticleTextureRef(mRampTexture, newRampTexture);
 
-    const float nowSeconds = gpg::time::GetSystemTimer().ElapsedSeconds();
+    const float nowSeconds = scfa::time::GetSystemTimer().ElapsedSeconds();
     const float randomInitialOffset = static_cast<float>(MathGlobalRandomRange(0.0f, mMaxUpdateInterval));
     mCurrentTime = static_cast<double>(nowSeconds - randomInitialOffset);
     mUpdateInterval = MathGlobalRandomRange(mMinUpdateInterval, mMaxUpdateInterval);
@@ -476,24 +392,19 @@ namespace moho
   }
 
   /**
-   * Address: 0x00887BF0 (FUN_00887BF0, ??0WaveGenerator@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Initializes one wave generator, loads serialized lanes from reader, and
    * rebuilds texture/schedule/bounds runtime state.
    */
   WaveGenerator::WaveGenerator(
     SpatialDB<WaveGenerator>* const spatialStorage,
     const std::int32_t formatVersion,
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
-    : mReserved04(0)
-    , mSpatialEntry{}
+    : mSpatialEntry{}
     , mBounds{}
     , mBoundsCenter{0.0f, 0.0f, 0.0f}
     , mBoundsAxes()
     , mBoundsHalfExtents{0.0f, 0.0f, 0.0f}
-    , mReserved64(0)
     , mCurrentTime(0.0)
     , mUpdateInterval(0.0)
     , mPrimaryTexturePath()
@@ -513,7 +424,6 @@ namespace moho
     , mMinFramerate(1.0f)
     , mMaxFramerate(1.0f)
     , mTextureSelectionRange(1.0f)
-    , mTailPaddingFC{0, 0, 0, 0}
   {
     mSpatialEntry.Register(spatialStorage, this, kWaveSpatialRoutingMask);
     mSpatialEntry.UpdateDissolveCutoff(kWaveDefaultDissolveCutoff);
@@ -521,9 +431,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00887D40 (FUN_00887D40, sub_887D40)
-   *
-   * What it does:
    * Initializes one wave generator directly from runtime parameter lanes,
    * then rebuilds texture handles, schedule timing, and spatial bounds.
    */
@@ -531,23 +438,21 @@ namespace moho
     SpatialDB<WaveGenerator>* const spatialStorage,
     const fa::string& primaryTexturePath,
     const fa::string& rampTexturePath,
-    const Wm3::Vec3f& position,
+    const moho::math::Vector3f& position,
     const float angle,
-    const Wm3::Vec3f& direction,
-    const Wm3::Vector2f& lifetimeRange,
-    const Wm3::Vector2f& updateIntervalRange,
-    const Wm3::Vector2f& sizeRange,
+    const moho::math::Vector3f& direction,
+    const moho::math::Vector2f& lifetimeRange,
+    const moho::math::Vector2f& updateIntervalRange,
+    const moho::math::Vector2f& sizeRange,
     const float rampValueScale,
-    const Wm3::Vector2f& framerateRange,
+    const moho::math::Vector2f& framerateRange,
     const float textureSelectionRange
   )
-    : mReserved04(0)
-    , mSpatialEntry{}
+    : mSpatialEntry{}
     , mBounds{}
     , mBoundsCenter{0.0f, 0.0f, 0.0f}
     , mBoundsAxes()
     , mBoundsHalfExtents{0.0f, 0.0f, 0.0f}
-    , mReserved64(0)
     , mCurrentTime(0.0)
     , mUpdateInterval(0.0)
     , mPrimaryTexturePath(primaryTexturePath)
@@ -567,7 +472,6 @@ namespace moho
     , mMinFramerate(framerateRange.x)
     , mMaxFramerate(framerateRange.y)
     , mTextureSelectionRange(textureSelectionRange)
-    , mTailPaddingFC{0, 0, 0, 0}
   {
     mSpatialEntry.Register(spatialStorage, this, kWaveSpatialRoutingMask);
     mSpatialEntry.UpdateDissolveCutoff(kWaveDefaultDissolveCutoff);
@@ -575,9 +479,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00887EC0 (FUN_00887EC0, sub_887EC0)
-   *
-   * What it does:
    * Releases texture references, resets texture paths, and clears spatial-db
    * registration state for this generator.
    */
@@ -589,15 +490,8 @@ namespace moho
     mPrimaryTexturePath.tidy(true, 0u);
   }
 
-  /**
-   * Address: 0x00888250 (FUN_00888250, ?Save@WaveGenerator@Moho@@QBEXAAVBinaryWriter@gpg@@@Z)
-   *
-   * What it does:
-   * Stores texture paths and wave-emission scalar lanes in binary stream
-   * order used by terrain save/load.
-   */
   void WaveGenerator::Save(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   ) const
   {
     writer.WriteString(mPrimaryTexturePath);
@@ -622,27 +516,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x00888CB0 (FUN_00888CB0, ??0WaveSystem@Moho@@QAE@XZ)
-   *
-   * What it does:
    * Initializes wave runtime lanes, spatial registration entry, and the
    * inline generator-cache storage window.
    */
   WaveSystem::WaveSystem()
     : mSpatialMeshInstance()
-    , mReserved98(0)
     , mWaveGenerators()
     , mGeneratorCache()
   {}
 
   /**
-   * Address: 0x00888D50 (FUN_00888D50, ??1WaveSystem@Moho@@UAE@XZ)
-   * Address: 0x00888D30 (FUN_00888D30, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Releases owned wave generators and restores generator cache storage to
    * inline state before member teardown.
    */
@@ -652,9 +535,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00889BA0 (FUN_00889BA0, sub_889BA0)
-   *
-   * What it does:
    * Deletes all owned wave-generator objects and resets both generator
    * storage lanes to empty runtime state.
    */
@@ -666,9 +546,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008899E0 (FUN_008899E0, ?Load@WaveSystem@Moho@@QAEXHHHAAVBinaryReader@gpg@@@Z)
-   *
-   * What it does:
    * Clears existing generators, resizes embedded spatial storage for current
    * map dimensions, then loads and appends serialized wave generators.
    */
@@ -676,7 +553,7 @@ namespace moho
     const std::int32_t formatVersion,
     const std::int32_t mapHeight,
     const std::int32_t mapWidth,
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     ClearWaveGeneratorState();
@@ -691,10 +568,10 @@ namespace moho
     for (std::int32_t index = 0; index < generatorCount; ++index) {
       WaveGenerator* const generator = new (std::nothrow) WaveGenerator(&mSpatialMeshInstance, formatVersion, reader);
 
-      // Binary append shape (FUN_008899E0 @ 0x00889A72): fast in-place store when
-      // storage is allocated and has spare capacity, otherwise route through the
-      // grow lane by name. This is the vector<WaveGenerator*>::push_back the engine
-      // open-codes as `insert(end(), 1, value)` on the capacity-full path.
+      // Binary append shape: fast in-place store when storage is allocated and has
+      // spare capacity, otherwise route through the grow lane by name. This is the
+      // vector<WaveGenerator*>::push_back the engine open-codes as
+      // `insert(end(), 1, value)` on the capacity-full path.
       WaveGenerator** const first = mWaveGenerators.start_;
       WaveGenerator** const last = mWaveGenerators.end_;
       WaveGenerator** const capacityEnd = mWaveGenerators.capacity_;
@@ -708,13 +585,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x00889AD0 (FUN_00889AD0, ?Save@WaveSystem@Moho@@QBEXAAVBinaryWriter@gpg@@@Z)
-   *
-   * What it does:
    * Writes generator count and each wave-generator payload in save order.
    */
   void WaveSystem::Save(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   ) const
   {
     const std::int32_t generatorCount = static_cast<std::int32_t>(mWaveGenerators.size());
@@ -726,17 +600,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00888560 (FUN_00888560, ?Update@WaveGenerator@Moho@@QAEXN@Z)
-   *
-   * IDA signature:
-   * void __userpurge Moho::WaveGenerator::Update(WaveGenerator *this, double time);
-   *
-   * What it does:
-   * When the randomized update interval has elapsed, emits one world particle:
-   * seeds a `SWorldParticle` from the generator's texture handles and scalar
-   * lanes, draws lifetime/framerate/texture-selection samples from the global
-   * random stream (texture selection under `math_GlobalRandomMutex`), appends the
-   * particle to `sWorldParticles`, then reschedules the next emission time.
+   * When the randomized update interval has elapsed, emits one world particle: seeds a `SWorldParticle` from the
+   * generator's texture handles and scalar lanes.
    */
   void WaveGenerator::Update(
     double time
@@ -765,7 +630,7 @@ namespace moho
     // Random texture selection: scale the raw MT sample by the (integer-truncated)
     // texture-selection range in fixed point (high 32 bits of the 64-bit product),
     // then normalize by mValue3 (== 1 / mTextureSelectionRange). Only the raw draw
-    // is taken under the global random mutex, matching the binary.
+    // is taken under the global random mutex.
     const std::uint32_t textureSelectionScale =
       static_cast<std::uint32_t>(static_cast<std::int64_t>(mTextureSelectionRange));
     std::uint32_t randomSample = 0u;
@@ -787,17 +652,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00889900 (FUN_00889900, ?Update@WaveSystem@Moho@@QAEXABVGeomCamera3@2@MH@Z)
-   *
-   * IDA signature:
-   * void __userpurge Moho::WaveSystem::Update(WaveSystem *this, const GeomCamera3 *cam,
-   *   float elapsedSeconds, int tick);
-   *
-   * What it does:
-   * Per-frame wave update: no-ops when there are no registered generators or the
-   * frame-delta guard fails; every 5th tick rebuilds the in-view generator cache
-   * from the spatial DB; then advances each cached generator's emission at the
-   * current system time.
+   * Per-frame wave update: no-ops when there are no registered generators or the frame-delta guard fails; every 5th
+   * tick rebuilds the in-view generator cache from the spatial DB.
    */
   void WaveSystem::Update(
     const GeomCamera3& camera,
@@ -809,10 +665,10 @@ namespace moho
       return;
     }
 
-    const double now = gpg::time::GetSystemTimer().ElapsedSeconds();
+    const double now = scfa::time::GetSystemTimer().ElapsedSeconds();
 
     if (tick % 5 == 0) {
-      // CollectInView takes the base gpg::fastvector<T>& and does an
+      // CollectInView takes the base scfa::fastvector<T>& and does an
       // unconditional delete[] when it needs to grow (FastVector::Reserve
       // has no originalVec_ to check). mGeneratorCache is a
       // FastVectorN<WaveGenerator*,100> - member storage, not a stack
@@ -822,7 +678,7 @@ namespace moho
       // own field the same way CDecoder::DecodeCells corrupted a caller's
       // stack (00d79258). Collect into a genuinely heap-backed local
       // instead and copy the results in.
-      gpg::fastvector<WaveGenerator*> collectedInView{};
+      scfa::fastvector<WaveGenerator*> collectedInView{};
       mSpatialMeshInstance.CollectInView(
         const_cast<GeomCamera3*>(&camera), collectedInView, static_cast<EEntityType>(ENTITYTYPE_Entity)
       );

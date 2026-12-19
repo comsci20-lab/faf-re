@@ -5,8 +5,8 @@
 #include <cmath>
 #include <new>
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/RD3DTextureResource.h"
@@ -30,7 +30,7 @@ namespace
   }
 
   void WriteFloat(
-    gpg::BinaryWriter& writer,
+    scfa::BinaryWriter& writer,
     const float value
   )
   {
@@ -38,7 +38,7 @@ namespace
   }
 
   void ReadFloat(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     float& value
   )
   {
@@ -49,12 +49,8 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0089F600 (FUN_0089F600, ??0CWaterShaderProperties@Moho@@QAE@XZ)
-   *
-   * What it does:
-   * Seeds default water-shader numeric lanes, initializes wave/cubemap/ramp
-   * texture path strings, clears cached texture handles, and normalizes
-   * the two direction vectors used by wave projection.
+   * Seeds default water-shader numeric lanes, initializes wave/cubemap/ramp texture path strings, clears cached texture
+   * handles, and normalizes the two direction vectors used by wave projection.
    */
   CWaterShaderProperties::CWaterShaderProperties()
   {
@@ -108,16 +104,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089F8D0 (FUN_0089F8D0, ??0CWaterShaderProperties@Moho@@QAE@ABV01@@Z)
-   *
-   * Moho::CWaterShaderProperties const &
-   *
-   * IDA signature:
-   * Moho::CWaterShaderProperties * __stdcall
-   *   Moho::CWaterShaderProperties::CWaterShaderProperties(
-   *     Moho::CWaterShaderProperties *dst, Moho::CWaterShaderProperties *src);
-   *
-   * What it does:
    * Constructs one water-shader payload from another instance, initializing
    * local string/shared-pointer lanes and then copying scalar + string state.
    */
@@ -129,17 +115,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A08D0 (FUN_008A08D0, ?copy@CWaterShaderProperties@Moho@@AAEXABV12@@Z)
-   *
-   * Moho::CWaterShaderProperties const &
-   *
-   * IDA signature:
-   * std::string * __usercall
-   *   Moho::CWaterShaderProperties::copy@<eax>(
-   *     Moho::CWaterShaderProperties *this@<ecx>,
-   *     Moho::CWaterShaderProperties *rhs@<eax>);
-   *
-   * What it does:
    * Releases resident texture handles, copies scalar shader lanes, and assigns
    * all shader/cubemap/ramp strings from `rhs`.
    */
@@ -159,24 +134,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089FEA0 (FUN_0089FEA0, ?Save@CWaterShaderProperties@Moho@@QBEXAAVBinaryWriter@gpg@@@Z)
-   * Mangled: ?Save@CWaterShaderProperties@Moho@@QBEXAAVBinaryWriter@gpg@@@Z
-   *
-   * What it does:
    * Persists one deterministic water-shader payload in the legacy terrain
    * archive order (float lanes + shader-name strings + ramp/cubemap paths).
    */
   void CWaterShaderProperties::Save(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   ) const
   {
     const WaterShaderNumericState& state = mNumericState;
 
-    // Mirrors `Load`'s archive order exactly - ground truth FUN_0089FEA0 writes
-    // from class +0x04 +0x08 +0x0C +0x10 +0x14 +0x18 +0x1C +0x20 +0x24 +0x28
-    // +0x5C +0x60 +0x64 +0x68 +0x6C +0x70 +0x74 +0x78 +0x7C +0x80, then the two
-    // paths, then +0x2C +0x30 +0x34 +0x38, then the wave entries. Same 20/4
-    // split as FUN_008A03C0, so the two round-trip.
+    // Mirrors `Load`'s archive order exactly: the header floats, the two paths,
+    // four more floats, then the wave entries.
     WriteFloat(writer, state.mWaterColor[0]);
     WriteFloat(writer, state.mWaterColor[1]);
     WriteFloat(writer, state.mWaterColor[2]);
@@ -220,33 +188,20 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A03C0 (FUN_008A03C0, ?Load@CWaterShaderProperties@Moho@@QAEXIAAVBinaryReader@gpg@@@Z)
-   * Mangled: ?Load@CWaterShaderProperties@Moho@@QAEXIAAVBinaryReader@gpg@@@Z
-   *
-   * What it does:
    * Restores one water-shader payload from the legacy terrain archive lane,
    * including the interleaved `(float,float,string)` wave entries.
    */
   void CWaterShaderProperties::Load(
     const unsigned int version,
-    gpg::BinaryReader& reader
+    scfa::BinaryReader& reader
   )
   {
     (void)version;
 
     WaterShaderNumericState& state = mNumericState;
 
-    // Archive order and destinations are ground truth, taken from the `movss
-    // dword ptr [ebp+NN], xmm0` store after each `BinaryReader::Read(&buf, 4)`
-    // in FUN_008A03C0 (`ebp` = `this`, so class offset = struct offset + 4):
-    //
-    //   header, 20 reads -> +0x04 +0x08 +0x0C +0x10 +0x14 +0x18 +0x1C +0x20
-    //                       +0x24 +0x28 +0x5C +0x60 +0x64 +0x68 +0x6C +0x70
-    //                       +0x74 +0x78 +0x7C +0x80
-    //   cubemap string    -> +0xF4       (lea ecx, [ebp+0F4h])
-    //   ramp string       -> +0x110      (lea ecx, [ebp+110h])
-    //   4 reads           -> +0x2C +0x30 +0x34 +0x38
-    //   then 4x { read, read, string } into the wave-texture lanes.
+    // Header: 20 floats, then the cubemap and ramp strings, then 4 floats, then
+    // 4x { read, read, string } into the wave-texture lanes.
     //
     // The counts also match the on-disk map byte-for-byte: in SCMP_009.scmap the
     // water block is exactly 20 floats, then the two paths, then 4 floats, then
@@ -302,35 +257,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089F9A0 (FUN_0089F9A0)
-   * Mangled: ??1CWaterShaderProperties@Moho@@UAE@XZ
-   *
-   * IDA signature:
-   * void __thiscall Moho::CWaterShaderProperties::~CWaterShaderProperties(int this);
-   *
-   * What it does:
-   * Resets the vtable pointer, calls releaseTextures() to atomically drop all
-   * six texture sheet reference counts, then runs the eh_vector_destructor
-   * on mTextures[0..3] (no-op after releaseTextures zeroes all pi_ fields),
-   * and finally destroys the six fa::string members via eh_vector_destructor
-   * and explicit SSO/heap teardown.
-   *
-   * In the binary, mTextures[4] and mTextures[5] are released manually before
-   * the eh_vector loop; in C++ recovery these are already null after
-   * releaseTextures() and the loop becomes a no-op.
-   *
-   * The destructor is virtual (UAE mangling); callers arrive via vtable or
-   * as a direct non-virtual call from a derived-class destructor.
+   * Resets the vtable pointer, calls releaseTextures() to atomically drop all six texture sheet reference counts, then
+   * runs the eh_vector_destructor on mTextures[0..3] (no-op after releaseTextures zeroes all pi_ fields).
    */
   CWaterShaderProperties::~CWaterShaderProperties()
   {
     releaseTextures();
 
-    // After releaseTextures() every mTextures entry is empty.
-    // The remaining string members (mWaterRamp, mWaterCubemap, mShaderNames[])
-    // require explicit tidy to release any heap-allocated buffers.  The binary
-    // uses eh_vector_destructor_iterator and direct SSO teardown; we call tidy()
-    // directly here to match the same observable side-effects.
+    // After releaseTextures() every mTextures entry is empty. The remaining
+    // string members (mWaterRamp, mWaterCubemap, mShaderNames[]) require
+    // explicit tidy to release any heap-allocated buffers.
     mWaterRamp.tidy();
     mWaterCubemap.tidy();
     for (auto& s : mShaderNames) {
@@ -339,18 +275,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008A0740 (FUN_008A0740)
-   * Mangled: ?releaseTextures@CWaterShaderProperties@Moho@@QAEXXZ
-   *
-   * IDA signature:
-   * void __usercall Moho::CWaterShaderProperties::releaseTextures(
-   *   Moho::CWaterShaderProperties *a1@<esi>);
-   *
-   * What it does:
-   * Iterates mTextures[0..5] in order, zeroes the sheet pointer and atomically
-   * decrements the shared control block use-count, calling dispose/destroy when
-   * the count reaches zero.  This mirrors the binary's open-coded
-   * boost::shared_ptr release loop.
+   * Iterates mTextures[0..5] in order, zeroes the sheet pointer and atomically decrements the shared control block
+   * use-count, calling dispose/destroy when the count reaches zero.
    */
   void CWaterShaderProperties::releaseTextures()
   {
@@ -360,13 +286,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089FD70 (FUN_0089FD70)
-   * Mangled: ?GetWaterRamp@CWaterShaderProperties@Moho@@QBE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@XZ
-   *
-   * What it does:
-   * Lazily resolves one water-ramp texture resource and caches its shared-owner
-   * lane at `mTextures[5]`, then returns one retained shared texture-sheet
-   * handle to the caller.
+   * Lazily resolves one water-ramp texture resource and caches its shared-owner lane at `mTextures[5]`, then returns
+   * one retained shared texture-sheet handle to the caller.
    */
   std::shared_ptr<ID3DTextureSheet> CWaterShaderProperties::GetWaterRamp() const
   {
@@ -385,14 +306,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089FC40 (FUN_0089FC40,
-   * ?GetCubeMap@CWaterShaderProperties@Moho@@QBE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@XZ) Mangled:
-   * ?GetCubeMap@CWaterShaderProperties@Moho@@QBE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@XZ
-   *
-   * What it does:
-   * Lazily resolves one water-cubemap texture and caches its shared-owner lane
-   * at `mTextures[4]`, then returns one retained shared texture-sheet handle to
-   * the caller.
+   * Lazily resolves one water-cubemap texture and caches its shared-owner lane at `mTextures[4]`, then returns one
+   * retained shared texture-sheet handle to the caller.
    */
   std::shared_ptr<ID3DTextureSheet> CWaterShaderProperties::GetCubeMap() const
   {
@@ -411,14 +326,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089FB00 (FUN_0089FB00,
-   * ?GetNormalMap@CWaterShaderProperties@Moho@@QBE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@H@Z) Mangled:
-   * ?GetNormalMap@CWaterShaderProperties@Moho@@QBE?AV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@H@Z
-   *
-   * What it does:
-   * Lazily resolves one indexed normal-map texture from `mShaderNames[index]`,
-   * caches it in `mTextures[index]`, and returns one retained shared texture
-   * sheet handle.
+   * Lazily resolves one indexed normal-map texture from `mShaderNames[index]`, caches it in `mTextures[index]`, and
+   * returns one retained shared texture sheet handle.
    */
   std::shared_ptr<ID3DTextureSheet> CWaterShaderProperties::GetNormalMap(
     const int index

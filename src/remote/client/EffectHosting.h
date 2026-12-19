@@ -20,14 +20,14 @@
 #include "remote/client/EffectLaneApplier.h"
 #include "remote/wire/ArmyLane.h"
 
-// Engine addition, server mode (plan WP9.3, hosting): the effects a server-mode client draws. The client has no `Sim`,
-// so it runs the sim's own effect classes in a `CHostedEffectManager` (moho/effects/rendering/CHostedEffectManager.h)
-// over its own world (`CClientEffects`, an `IEffectHost`): the view's beat, the session's cameras and map, the focus
-// army's sight from the view's grid lane, and each entity an effect follows as the view's frames hold it
-// (`CClientFollowTarget`, refreshed each beat from the rebuilder). The effects lane's ops make, change and destroy the
-// effects (`CClientEffects` is the applier's `IEffectLaneTarget`); each beat the manager ticks once, as the sim's does,
-// and its particles, trails and beams go to the session in the beat's packet (`SSyncData::mParticleBuffer`), where the
-// sim's go in lockstep (Sim::Sync), so the session draws them the same way.
+// Added in our engine implementation, server mode (plan WP9.3, hosting): the effects a server-mode client draws. The
+// client has no `Sim`, so it runs the sim's own effect classes in a `CHostedEffectManager`
+// (moho/effects/rendering/CHostedEffectManager.h) over its own world (`CClientEffects`, an `IEffectHost`): the view's
+// beat, the session's cameras and map, the focus army's sight from the view's grid lane, and each entity an effect
+// follows as the view's frames hold it (`CClientFollowTarget`, refreshed each beat from the rebuilder). The effects
+// lane's ops make, change and destroy the effects (`CClientEffects` is the applier's `IEffectLaneTarget`); each beat
+// the manager ticks once, as the sim's does, and its particles, trails and beams go to the session in the beat's packet
+// (`SSyncData::mParticleBuffer`), where the sim's go in lockstep (Sim::Sync), so the session draws them the same way.
 //
 // One thread: the one that applies the views (`CNetworkSimDriver::Dispatch`, the game's main thread).
 
@@ -48,8 +48,7 @@ namespace scfa::remote::client
 
   /**
    * A beam from create parameters as the effects lane sends it (wire/EffectLane.h, `CreateBeam` without a blueprint),
-   * into `out` (its attachment left out: the caller attaches the client's own target). False when the op has fewer
-   * than its 9 first floats.
+   * into `out` (its attachment left out: the caller attaches the client's own target).
    */
   [[nodiscard]] bool
   BeamParamsFromOp(const wire::SEffectLaneOp& op, const std::string* texture, moho::SCreateBeamParams& out);
@@ -74,7 +73,7 @@ namespace scfa::remote::client
       moho::VTransform pending; // the beat shown
       float velocityScale = 1.0f;
       std::shared_ptr<moho::RScmResource> mesh;
-      Wm3::Vector3f scale{1.0f, 1.0f, 1.0f};
+      moho::math::Vector3f scale{1.0f, 1.0f, 1.0f};
       const moho::REntityBlueprint* blueprint = nullptr;
       std::shared_ptr<moho::CAniPose> pose; // a unit's client pose this beat (its world at `pending`)
       bool isUnit = false;
@@ -87,13 +86,7 @@ namespace scfa::remote::client
     void Update(const SState& state);
     /** The client no longer holds it: the effects that follow it end (`Dying`). Its last state stays. */
     void MarkGone() noexcept;
-    /**
-     * Plan WP9.5: a collision beam's length (`CollisionBeamEntity::mLastBeamLength`), which the client learns from the
-     * length its beam is given (`CollisionBeamEntity::CheckCollision` sets both, and the beam's goes in the effects
-     * lane). From then on its bones are a collision beam's: bone 1 at the beam's end. Only an entity with no mesh that
-     * is no unit takes it (a collision beam has neither); a `const` setter, as `ResetHistory`, since effects hold
-     * their targets as `const`.
-     */
+    /** Plan WP9.5: a collision beam's length (`CollisionBeamEntity::mLastBeamLength`). */
     void LearnBeamLength(float length) const noexcept;
     [[nodiscard]] bool HasBeamLength() const noexcept
     {
@@ -228,7 +221,7 @@ namespace scfa::remote::client
     {
       return mFocusArmy >= 0;
     }
-    [[nodiscard]] bool FocusArmyDetects(const Wm3::Vec3f& position) const override;
+    [[nodiscard]] bool FocusArmyDetects(const moho::math::Vector3f& position) const override;
     [[nodiscard]] float WaterElevationAt(float x, float z) const override;
     [[nodiscard]] float TerrainElevationAt(float x, float z) const override;
 

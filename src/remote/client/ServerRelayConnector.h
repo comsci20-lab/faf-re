@@ -13,9 +13,9 @@
 #include "moho/net/INetConnector.h"
 #include "remote/net/RoomSignals.h"
 
-// Engine addition, server mode (plan WP2.12, WP2.13; design research/WP2.13-lobby-relay-design.md): the connector a
-// client's unchanged `CMatchLobby` uses in a server game. Every connection it hands out is virtual: one per
-// participant, all carried by the client's one channel to the server as `ESeatMessage::Lobby` frames, the server
+// Added in our engine implementation, server mode (plan WP2.12, WP2.13; design research/WP2.13-lobby-relay-design.md):
+// the connector a client's unchanged `CMatchLobby` uses in a server game. Every connection it hands out is virtual: one
+// per participant, all carried by the client's one channel to the server as `ESeatMessage::Lobby` frames, the server
 // relaying them between participants with the sender written by itself (server/RoomRelay.h). A participant's connection
 // is at the engine address `netlink::EngineAddressFor` gives its uid, which this connector maps back; the server names
 // the participants in its lobby signals (remote/net/RoomSignals.h), as FAF's lobby server does over launcher link, and

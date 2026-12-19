@@ -64,11 +64,8 @@ namespace scfa::editor
   };
 
   /**
-   * Which strata (bit k: the stratum of byte k) a terrain shader reads through `saturate(m * 2 - 1)` rather than as
-   * it is (FAF's effects/terrain.fx): TTerrain, TTerrainXP, TTerrainGlow, TTerrainXPExt and Terrain301 all eight;
-   * the numbered shaders whose middle digit is 5 (Terrain050, Terrain151, Terrain252B ...) all eight for the 0xx ones
-   * and strata 1-7 for the 1xx / 2xx ones (stratum 8, their roughness multiplier, as it is); the others (middle digit
-   * 0: Terrain000, Terrain101B, Terrain200 ...) and TerrainPBR none. A shader the table doesn't know: all eight.
+   * Which strata (bit k: the stratum of byte k) a terrain shader reads through `saturate(m * 2 - 1)` rather than as it
+   * is (FAF's effects/terrain.fx): TTerrain, TTerrainXP, TTerrainGlow, TTerrainXPExt and Terrain301 all eight.
    */
   [[nodiscard]] std::uint8_t RemappedStrata(std::string_view shader);
 
@@ -103,8 +100,8 @@ namespace scfa::editor
 
   /**
    * Per stratum, the texels whose weight a remapped shader hides (byte 1..127) and those it shows (128..255). Hidden
-   * bytes alone mean nothing (GPG's own maps fade their edges through them); a remapped stratum with paint and none
-   * that shows was painted for a shader that reads masks as they are (`PaintedForAnotherRange`).
+   * bytes alone mean nothing; a remapped stratum with paint and none that shows was painted for a shader that reads
+   * masks as they are (`PaintedForAnotherRange`).
    */
   struct MaskRangeReport
   {
@@ -160,10 +157,8 @@ namespace scfa::editor
   MaskBrushRects(int maskWidth, int maskHeight, const MaskTerrain& terrain, float x, float z, const MaskBrush& brush);
 
   /**
-   * One step of a mask brush on `maskWidth` x `maskHeight` texels at (x, z) in height samples, lasting
-   * `seconds`. Symmetry is exact as for heights (one new texel per group of copies, from its first member,
-   * written to all); N-way turns paint the first sector and copy the nearest turned-back texel elsewhere.
-   * Weights move by whole steps with a fixed per-texel dither, so weak strokes still reach their target.
+   * One step of a mask brush on `maskWidth` x `maskHeight` texels at (x, z) in height samples, lasting `seconds`.
+   * Symmetry is exact as for heights (one new texel per group of copies, from its first member, written to all).
    */
   std::vector<SampleRect> ApplyMaskBrush(
     std::uint64_t* texels,

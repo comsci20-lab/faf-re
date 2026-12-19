@@ -3,9 +3,6 @@
 // Part of Unit.cpp, included there: consumption, production and weak references.
 
 /**
- * Address: 0x006AA900 (FUN_006AA900, ?SetConsumptionActive@Unit@Moho@@QAEX_N@Z)
- *
- * What it does:
  * Rebuilds unit upkeep request lanes for active/inactive economy
  * consumption and dispatches matching Lua script callbacks.
  */
@@ -40,9 +37,9 @@ void Unit::SetConsumptionActive(
   }
 
   if (!ConsumptionActive) {
-    // 0x006AA9DF..0x006AAA23: the unspent grant goes back into the army's
-    // production pool (`GetEconomy() + 8` = mResources), so it is banked as
-    // income on the next economy tick -- not straight into mStored.
+    // The unspent grant goes back into the army's production pool
+    // (`GetEconomy() + 8` = mResources), so it is banked as income on the next
+    // economy tick -- not straight into mStored.
     if (mConsumptionData != nullptr && ArmyRef != nullptr) {
       if (CEconomy* const economyInfo = ArmyRef->GetEconomy(); economyInfo != nullptr) {
         economyInfo->mResources.energy += mConsumptionData->mGranted.energy;
@@ -71,9 +68,6 @@ void Unit::SetConsumptionActive(
 }
 
 /**
- * Address: 0x006AAA90 (FUN_006AAA90, ?SetProductionActive@Unit@Moho@@QAEX_N@Z)
- *
- * What it does:
  * Writes one production-active flag lane and dispatches matching
  * `OnProductionActive` / `OnProductionInActive` script callbacks.
  */
@@ -88,11 +82,8 @@ void Unit::SetProductionActive(
 namespace
 {
   /**
-   * Collapse one weak reference slot to the referenced entity's id, or to the
-   * `0xF0000000` sentinel when the slot is empty or its target has died.
-   *
-   * `Unit::Sync` publishes four of these into the sync payload; the binary
-   * inlines the same null-tag test and `id_` load at each one.
+   * Collapse one weak reference slot to the referenced entity's id, or to the `0xF0000000` sentinel when the slot is
+   * empty or its target has died. `Unit::Sync` publishes four of these into the sync payload.
    */
   template <class TObject>
   [[nodiscard]] moho::EntId WeakRefEntityId(
@@ -105,9 +96,7 @@ namespace
 
   /**
    * A weapon's effective min/max radius: the live attribute when it has been
-   * set, otherwise the blueprint default. The binary encodes "unset" as a
-   * negative attribute value, and reaches the blueprint only on that path -
-   * hence the member pointer rather than an eagerly-loaded fallback value.
+   * set, otherwise the blueprint default.
    */
   [[nodiscard]] float ResolveWeaponRadius(
     const float attributeRadius,
@@ -120,28 +109,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x006ABCC0 (FUN_006ABCC0, ?Sync@Unit@Moho@@UAEXPAUSSyncData@2@@Z)
- * Mangled: ?Sync@Unit@Moho@@UAEXPAUSSyncData@2@@Z
- * VFTable SLOT: 12 (over `Entity::Sync`)
- *
- * IDA signature:
- * void __thiscall Moho::Unit::Sync(Moho::Unit* this, Moho::SSyncData* syncData);
- *
- * What it does:
- * Refreshes the on-demand half of `VarDat()` and chains into `Entity::Sync`.
- *
- * Everything behind `NeedSyncGameData` is republished only when some gameplay
- * path has marked the unit dirty, and the flag is cleared on the way out:
- * the four weak references become entity ids, the six silo counters are
- * re-read (a unit with no silo controller reports zero rather than keeping a
- * stale count), and the weapon-info snapshot lane is regrown and refilled.
- *
- * The weapon pass is skipped entirely for a dead or destroy-queued unit -
- * its weapons are already being torn down - which leaves the last published
- * snapshot in place for the UI to keep drawing.
- *
- * Both shared animation poses are refreshed on every sync, dirty or not,
- * because they change every frame the unit animates.
+ * Refreshes the on-demand half of `VarDat()` and chains into `Entity::Sync`. Everything behind `NeedSyncGameData` is
+ * republished only when some gameplay path has marked the unit dirty.
  */
 void Unit::Sync(
   SSyncData* const syncData
@@ -153,10 +122,10 @@ void Unit::Sync(
 
 namespace moho
 {
-  /// Engine addition: RefreshSyncBlock assigns the two pose handles from the actor's fields instead of
-  /// through a getter's copy. The copy only held a pose the actor still holds, so dropping it frees
-  /// nothing earlier; an unchanged handle then costs no reference-count change at all. It still waits
-  /// for the actor's queued pose update first, as the getter does.
+  /// Added in our engine implementation: RefreshSyncBlock assigns the two pose handles from the
+  /// actor's fields instead of through a getter's copy. The copy only held a pose the actor still
+  /// holds, so dropping it frees nothing earlier; an unchanged handle then costs no reference-count
+  /// change at all. It still waits for the actor's queued pose update first, as the getter does.
   bool sim_UnitSyncHandleAssign = true;
   TConVar<bool> gTConVar_sim_UnitSyncHandleAssign(
     "sim_UnitSyncHandleAssign",
@@ -192,7 +161,7 @@ void Unit::RefreshSyncBlock(
     if (!IsDead() && !DestroyQueued()) {
       const std::int32_t weaponCount = AiAttacker != nullptr ? AiAttacker->GetWeaponCount() : 0;
 
-      gpg::fastvector_n<UnitWeaponInfo, 1>& weaponInfo = varDat.mWeaponInfo;
+      scfa::fastvector_n<UnitWeaponInfo, 1>& weaponInfo = varDat.mWeaponInfo;
       if (static_cast<std::size_t>(weaponCount) > weaponInfo.size()) {
         weaponInfo.resize(static_cast<std::size_t>(weaponCount), UnitWeaponInfo{});
       }
@@ -247,7 +216,8 @@ void Unit::RefreshSyncBlock(
   }
 
 #if SCFA_ARCH_64BIT
-  if (!HoldsClientPoseHandles()) { // engine addition (sim_PoseLaneMirror): the unit's copy, not the actor's line
+  if (!HoldsClientPoseHandles()) { // Added in our engine implementation (sim_PoseLaneMirror): the unit's copy, not the
+                                   // actor's line
 #else
   if (!POSE_HoldClientHandles(*AniActor)) {
 #endif

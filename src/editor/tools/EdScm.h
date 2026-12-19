@@ -41,11 +41,7 @@ namespace scfa::editor
 
   /**
    * The model as a Supreme Commander `.scm` (version 5) the engine reads (moho::SScmFile): the 0x30-byte header, the
-   * bone names from 0x40, one root bone (`boneName`, at rest at the origin), 0x44-byte vertices (position, normal,
-   * tangent, binormal, two texture coordinates, bone 0), 16-bit indexes, an info text; each section after a 4-letter
-   * tag (NAME, SKEL, VTXL, TRIS, INFO) at a 32-byte boundary, as the game's models are written. Positions times
-   * `scale`; texture v turned over (OBJ counts from the bottom); normals made from the faces when the OBJ has none.
-   * The error over 65535 vertices or without triangles.
+   * bone names from 0x40, one root bone (`boneName`, at rest at the origin).
    */
   [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
   ScmFromObj(const ObjMesh& mesh, const std::string& boneName, float scale, const std::string& info);

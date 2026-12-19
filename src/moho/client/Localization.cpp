@@ -6,7 +6,7 @@
 #include <exception>
 #include <stdexcept>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 using namespace moho;
 
@@ -16,25 +16,18 @@ namespace
     const LuaPlus::LuaObject& object
   ) noexcept
   {
-    // Recovered from LuaObject::IsFunction: (tt | 1) == LUA_TFUNCTION.
+    // from LuaObject::IsFunction: (tt | 1) == LUA_TFUNCTION.
     return object.m_state != nullptr && ((object.m_object.tt | 1) == LUA_TFUNCTION);
   }
 } // namespace
 
 /**
- * Address: 0x004797B0 (FUN_004797B0)
- * Mangled:
- * ?Loc@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@PAVLuaState@LuaPlus@@VStrArg@gpg@@@Z
- *
- * LuaPlus::LuaState *, gpg::StrArg
- *
- * What it does:
- * Calls Lua global `LOC` with `key` and returns copied string result.
- * On exception, logs warning and returns the original `key`.
+ * LuaPlus::LuaState *, scfa::StrArg Calls Lua global `LOC` with `key` and returns copied string result. On exception,
+ * logs warning and returns the original `key`.
  */
 fa::string moho::Loc(
   LuaPlus::LuaState* const state,
-  const gpg::StrArg key
+  const scfa::StrArg key
 )
 {
   const char* const input = key ? key : "";
@@ -55,9 +48,9 @@ fa::string moho::Loc(
     const fa::string result(out, std::strlen(out));
     return result;
   } catch (const std::exception& ex) {
-    gpg::Warnf("Error localizing \"%s\": %s", input, ex.what() ? ex.what() : "<unknown>");
+    scfa::Warnf("Fault localizing \"%s\": %s", input, ex.what() ? ex.what() : "<unknown>");
   } catch (...) {
-    gpg::Warnf("Error localizing \"%s\": %s", input, "<unknown>");
+    scfa::Warnf("Fault localizing \"%s\": %s", input, "<unknown>");
   }
 
   return fa::string(input);

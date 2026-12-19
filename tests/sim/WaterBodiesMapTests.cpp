@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: the map's water queries with water bodies (.plans/water-levels/PLAN.md).
+// Added in our engine implementation: the map's water queries with water bodies
+// (.plans/water-levels/PLAN.md).
 #include "moho/sim/STIMap.h"
 #include "moho/sim/WaterBodies.h"
 
@@ -43,7 +44,7 @@ namespace
           static_cast<std::uint16_t>(level * 128.0f);
       }
     }
-    field->UpdateBounds(gpg::Rect2i{0, 0, 0x7FFFFFFF, 0x7FFFFFFF});
+    field->UpdateBounds(scfa::Rect2i{0, 0, 0x7FFFFFFF, 0x7FFFFFFF});
     map->SetWaterEnabledRaw(1u);
     map->SetWaterElevation(kSea);
     map->SetWaterElevationDeep(kSea - 2.0f);
@@ -99,8 +100,8 @@ namespace
   )
   {
     moho::GeomLine3 line{};
-    line.pos = Wm3::Vec3f(x, 200.0f, z);
-    line.dir = Wm3::Vec3f(0.0f, -1.0f, 0.0f);
+    line.pos = moho::math::Vector3f(x, 200.0f, z);
+    line.dir = moho::math::Vector3f(0.0f, -1.0f, 0.0f);
     line.closest = 0.0f;
     line.farthest = 400.0f;
     return line;
@@ -117,7 +118,7 @@ TEST(
   EXPECT_EQ(map->GetWaterElevationAt(40.0f, 24.0f), kSea);
   EXPECT_EQ(map->GetSurface(40.0f, 24.0f), 40.0f);
   EXPECT_EQ(map->GetSurface(8.0f, 8.0f), kSea);
-  EXPECT_TRUE(map->AboveWater(Wm3::Vec3f(40.0f, 0.0f, 24.0f)));
+  EXPECT_TRUE(map->AboveWater(moho::math::Vector3f(40.0f, 0.0f, 24.0f)));
 }
 
 TEST(
@@ -131,12 +132,12 @@ TEST(
 
   EXPECT_EQ(map->GetWaterElevationAt(40.5f, 24.5f), kLake);
   EXPECT_EQ(map->GetSurface(40.5f, 24.5f), kLake);
-  EXPECT_FALSE(map->AboveWater(Wm3::Vec3f(40.5f, 0.0f, 24.5f)));
+  EXPECT_FALSE(map->AboveWater(moho::math::Vector3f(40.5f, 0.0f, 24.5f)));
 
   // The sea and the plateau keep their own heights.
   EXPECT_EQ(map->GetSurface(8.0f, 8.0f), kSea);
   EXPECT_EQ(map->GetSurface(55.0f, 50.0f), 60.0f);
-  EXPECT_TRUE(map->AboveWater(Wm3::Vec3f(55.0f, 0.0f, 50.0f)));
+  EXPECT_TRUE(map->AboveWater(moho::math::Vector3f(55.0f, 0.0f, 50.0f)));
 
   // The vertex query that GetElevation(int, int) uses.
   EXPECT_EQ(map->GetElevation(40, 24), kLake);
@@ -185,22 +186,22 @@ TEST(
   AddLake(*map);
 
   moho::CColHitResult hit{};
-  const Wm3::Vec3f lakeHit = map->SurfaceIntersection(DownAt(40.5f, 24.5f), &hit);
+  const moho::math::Vector3f lakeHit = map->SurfaceIntersection(DownAt(40.5f, 24.5f), &hit);
   EXPECT_FLOAT_EQ(lakeHit.y, kLake);
   EXPECT_EQ(hit.hitKind, 3);
 
-  const Wm3::Vec3f seaHit = map->SurfaceIntersection(DownAt(8.0f, 8.0f), &hit);
+  const moho::math::Vector3f seaHit = map->SurfaceIntersection(DownAt(8.0f, 8.0f), &hit);
   EXPECT_FLOAT_EQ(seaHit.y, kSea);
   EXPECT_EQ(hit.hitKind, 3);
 
-  const Wm3::Vec3f groundHit = map->SurfaceIntersection(DownAt(55.0f, 50.0f), &hit);
+  const moho::math::Vector3f groundHit = map->SurfaceIntersection(DownAt(55.0f, 50.0f), &hit);
   EXPECT_NEAR(groundHit.y, 60.0f, 0.01f);
   EXPECT_EQ(hit.hitKind, 1);
 
   // Starting under the lake's surface: the start point is the hit.
   moho::GeomLine3 under = DownAt(40.5f, 24.5f);
   under.pos.y = 45.0f;
-  const Wm3::Vec3f underHit = map->SurfaceIntersection(under, &hit);
+  const moho::math::Vector3f underHit = map->SurfaceIntersection(under, &hit);
   EXPECT_FLOAT_EQ(underHit.y, 45.0f);
 }
 
@@ -221,7 +222,7 @@ TEST(
       }
     }
   }
-  field->UpdateBounds(gpg::Rect2i{0, 0, 0x7FFFFFFF, 0x7FFFFFFF});
+  field->UpdateBounds(scfa::Rect2i{0, 0, 0x7FFFFFFF, 0x7FFFFFFF});
   SWaterBodyDesc lake;
   lake.elevation = kLake;
   lake.fillTo = 41.0f;
@@ -301,8 +302,7 @@ namespace
 
   /**
    * 257 x 257 vertices (a power of two of cells, as the height field's tiers need): ground at 60, a flat channel bed at
-   * 20 over z in [94, 106] (the river's width), the sea at
-   * 10. The ford: the bed raised to 0.04 under the river's surface over x in [90, 100] (the upstream side of the fall).
+   * 20 over z in [94, 106] (the river's width), the sea at 10.
    */
   std::unique_ptr<STIMap> MakeRiverMap(
     const bool withFall,
@@ -333,7 +333,7 @@ namespace
         }
       }
     }
-    field->UpdateBounds(gpg::Rect2i{0, 0, 0x7FFFFFFF, 0x7FFFFFFF});
+    field->UpdateBounds(scfa::Rect2i{0, 0, 0x7FFFFFFF, 0x7FFFFFFF});
     map->SetWaterEnabledRaw(1u);
     map->SetWaterElevation(kRiverSea);
     map->SetWaterElevationDeep(kRiverSea - 2.0f);
@@ -420,7 +420,7 @@ TEST(
 
   // Surface and "above water" read the sloped level.
   EXPECT_NEAR(map->GetSurface(140.5f, 100.5f), 28.0f, 0.1f);
-  EXPECT_FALSE(map->AboveWater(Wm3::Vec3f(140.5f, 0.0f, 100.5f)));
+  EXPECT_FALSE(map->AboveWater(moho::math::Vector3f(140.5f, 0.0f, 100.5f)));
   EXPECT_EQ(map->GetSurface(60.5f, 130.5f), 60.0f);
   EXPECT_GE(map->GetBounds3D().Max.y, 60.0f);
 }
@@ -555,7 +555,7 @@ TEST(
   moho::CColHitResult hit{};
 
   for (const float x : {30.5f, 50.5f, 80.5f, 120.5f, 150.5f, 170.5f}) {
-    const Wm3::Vec3f point = map->SurfaceIntersection(DownAt(x, 100.5f), &hit);
+    const moho::math::Vector3f point = map->SurfaceIntersection(DownAt(x, 100.5f), &hit);
     EXPECT_EQ(hit.hitKind, 3) << x;
     EXPECT_NEAR(point.y, map->GetWaterElevationAt(x, 100.5f), 0.02f) << x;
     EXPECT_LT(point.y, 40.01f) << x;
@@ -565,20 +565,20 @@ TEST(
 
   // A slanted ray from above the upstream reach.
   moho::GeomLine3 slanted{};
-  slanted.pos = Wm3::Vec3f(30.5f, 80.0f, 100.5f);
-  slanted.dir = Wm3::Vec3f(0.70710678f, -0.70710678f, 0.0f);
+  slanted.pos = moho::math::Vector3f(30.5f, 80.0f, 100.5f);
+  slanted.dir = moho::math::Vector3f(0.70710678f, -0.70710678f, 0.0f);
   slanted.closest = 0.0f;
   slanted.farthest = 400.0f;
-  const Wm3::Vec3f entry = map->SurfaceIntersection(slanted, &hit);
+  const moho::math::Vector3f entry = map->SurfaceIntersection(slanted, &hit);
   EXPECT_EQ(hit.hitKind, 3);
   EXPECT_NEAR(entry.y, map->GetWaterElevationAt(entry.x, entry.z), 0.05f);
   EXPECT_GT(entry.x, 60.0f);
 
   // Ground beside the river is the ground.
-  const Wm3::Vec3f ground = map->SurfaceIntersection(DownAt(60.5f, 130.5f), &hit);
+  const moho::math::Vector3f ground = map->SurfaceIntersection(DownAt(60.5f, 130.5f), &hit);
   EXPECT_NEAR(ground.y, 60.0f, 0.01f);
   EXPECT_EQ(hit.hitKind, 1);
-  const Wm3::Vec3f bank = map->SurfaceIntersection(DownAt(60.5f, 92.5f), &hit);
+  const moho::math::Vector3f bank = map->SurfaceIntersection(DownAt(60.5f, 92.5f), &hit);
   EXPECT_NEAR(bank.y, 60.0f, 0.01f);
   EXPECT_EQ(hit.hitKind, 1);
 
@@ -604,13 +604,13 @@ TEST(
   for (std::int32_t i = 0; i < 100; ++i) {
     moho::GeomLine3 line{};
     const float sink = 0.4f + 0.005f * static_cast<float>(i);
-    line.dir = Wm3::Vec3f(std::sqrt(1.0f - sink * sink), -sink, 0.0f);
+    line.dir = moho::math::Vector3f(std::sqrt(1.0f - sink * sink), -sink, 0.0f);
     // Aimed at (160.3, the surface, 100.5) from 60 units away.
-    line.pos = Wm3::Vec3f(160.3f - line.dir.x * 60.0f, 28.3f - line.dir.y * 60.0f, 100.5f);
+    line.pos = moho::math::Vector3f(160.3f - line.dir.x * 60.0f, 28.3f - line.dir.y * 60.0f, 100.5f);
     line.closest = 0.0f;
     line.farthest = 400.0f;
     moho::CColHitResult hit{};
-    const Wm3::Vec3f point = map->SurfaceIntersection(line, &hit);
+    const moho::math::Vector3f point = map->SurfaceIntersection(line, &hit);
     EXPECT_EQ(hit.hitKind, 3) << i;
     EXPECT_NEAR(point.y, 28.3f, 0.02f) << i;
   }
@@ -627,11 +627,11 @@ TEST(
   // the ford: 0.04 units of water
   for (const float lean : {0.0f, 0.0175f}) {
     moho::GeomLine3 down{};
-    down.pos = Wm3::Vec3f(95.5f, 80.0f, 100.5f);
-    down.dir = Wm3::Vec3f(lean, -std::sqrt(1.0f - lean * lean), 0.0f);
+    down.pos = moho::math::Vector3f(95.5f, 80.0f, 100.5f);
+    down.dir = moho::math::Vector3f(lean, -std::sqrt(1.0f - lean * lean), 0.0f);
     down.closest = 0.0f;
     down.farthest = 400.0f;
-    const Wm3::Vec3f point = map->SurfaceIntersection(down, &hit);
+    const moho::math::Vector3f point = map->SurfaceIntersection(down, &hit);
     EXPECT_EQ(hit.hitKind, 3) << lean;
     EXPECT_NEAR(point.y, map->GetWaterElevationAt(point.x, point.z), 0.02f) << lean;
   }
@@ -646,12 +646,12 @@ TEST(
   const auto map = MakeRiverMap(true, false);
   for (const float bad : {0.0f, std::numeric_limits<float>::quiet_NaN()}) {
     moho::GeomLine3 line{};
-    line.pos = Wm3::Vec3f(60.5f, 80.0f, 100.5f);
-    line.dir = Wm3::Vec3f(bad, bad, bad);
+    line.pos = moho::math::Vector3f(60.5f, 80.0f, 100.5f);
+    line.dir = moho::math::Vector3f(bad, bad, bad);
     line.closest = -std::numeric_limits<float>::infinity();
     line.farthest = std::numeric_limits<float>::infinity();
     moho::CColHitResult hit{};
-    EXPECT_FALSE(Wm3::Vec3f::IsntNaN(map->SurfaceIntersection(line, &hit)));
+    EXPECT_FALSE(moho::math::Vector3f::IsntNaN(map->SurfaceIntersection(line, &hit)));
   }
 }
 

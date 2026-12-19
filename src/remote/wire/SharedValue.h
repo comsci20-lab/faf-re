@@ -5,7 +5,8 @@
 #include <memory>
 #include <utility>
 
-// Engine addition, server mode: a value shared between copies until one of them is changed.
+// Added in our engine implementation, server mode: a value shared between copies until one
+// of them is changed.
 
 namespace scfa::remote::wire
 {

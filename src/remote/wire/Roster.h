@@ -9,11 +9,11 @@
 
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode (plan WP11.4): the session's roster as the server tells each
-// client, on the reliable stream. A remote client has no peers of its own; its client manager
-// (CRemoteClientManager) answers the user code's roster questions (SessionGetClients, chat
-// targets, the network stats) from the last roster, which the server sends whole whenever it
-// changes.
+// Added in our engine implementation, server mode (plan WP11.4): the session's roster as the
+// server tells each client, on the reliable stream. A remote client has no peers of its own;
+// its client manager (CRemoteClientManager) answers the user code's roster questions
+// (SessionGetClients, chat targets, the network stats) from the last roster, which the server
+// sends whole whenever it changes.
 
 namespace scfa::remote::wire
 {

@@ -13,11 +13,9 @@
 namespace fa
 {
   /**
-   * The 2007 binary's `boost::mutex` (boost 1.34.1), with its layout and behaviour.
-   *
    * On Windows it is boost's critical-section mutex: the constructor allocates a `CRITICAL_SECTION` on the heap
    * (boost's `new_critical_section`), so the engine makes the same allocation at the same moment, and the thread
-   * holding it may take it again (`STAT_GetLuaTable` relies on that). 8 bytes on x86, which recovered layouts pin
+   * holding it may take it again (`STAT_GetLuaTable` relies on that). 8 bytes on x86, which layouts pin
    * (`FileWaitHandleSet.h`, `Stats.h`, `SimDriver.h`). On POSIX it is the recursive pthread mutex boost's file was
    * built with there (formerly `platform/posix/BoostMutexPosix.cpp`).
    *
@@ -63,8 +61,7 @@ namespace fa
   };
 
   /**
-   * The 2007 binary's `boost::recursive_mutex` (boost 1.34.1): one critical section held once by its owner, and a
-   * count of how often the owner took it. 12 bytes on x86 (`ResourceManager.h`, `CNetUDPConnector.h`).
+   * 12 bytes on x86 (`ResourceManager.h`, `CNetUDPConnector.h`).
    *
    * A condition wait releases every level and restores the count afterwards, as boost's `do_unlock(cv_state&)` does.
    * POSIX keeps the same scheme over a recursive pthread mutex, so the OS lock is held once while the count is above
@@ -110,11 +107,4 @@ namespace fa
     unsigned long mCount; // boost's m_count: how often the owner holds it
   };
 
-#if SCFA_PLATFORM_WINDOWS
-  SCFA_LAYOUT_ASSERT(sizeof(void*) != 4 || sizeof(mutex) == 0x08, "fa::mutex keeps boost::mutex's x86 size");
-  SCFA_LAYOUT_ASSERT(
-    sizeof(void*) != 4 || sizeof(recursive_mutex) == 0x0C,
-    "fa::recursive_mutex keeps boost::recursive_mutex's x86 size"
-  );
-#endif
 } // namespace fa

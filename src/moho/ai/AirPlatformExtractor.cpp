@@ -8,9 +8,6 @@
 namespace moho
 {
   /**
-   * Address: 0x103B6340 (FUN_103B6340, Moho::AirPlatformExtractor::Extract)
-   *
-   * What it does:
    * Reads one user-entity interpolated transform and emits `{x, y, z, range}`
    * where range is the unit blueprint's staging-platform scan radius.
    */

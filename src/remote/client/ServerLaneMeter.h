@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <mutex>
 
-// Engine addition (plan WP10.10), not in the binary: the bytes a server-mode client receives in each lane of the
+// Added in our engine implementation (plan WP10.10): the bytes a server-mode client receives in each lane of the
 // server's views, for the network panel (#322) and the driver's log summary. The network driver records each view
 // as it takes it (its thread); the panel reads a snapshot (the render thread). Header only: the panel's library
 // needs no link to the client's.

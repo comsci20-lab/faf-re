@@ -7,30 +7,28 @@
 #include <cstdint>
 
 #include "moho/entity/SSTIEntityVariableData.h"
-#include "Wm3Vector3.h"
+#include "moho/math/Vector3.h"
 
-// Engine addition, server mode (plan WP4.1, WP4.2): the reference visibility oracle. For any
-// army it answers what a lockstep client focused on that army holds for one entity, from the
-// sim alone and without writing anything, so the server can ask it for every view in turn
-// while its own sim runs unfocused (-1).
+// Added in our engine implementation, server mode (plan WP4.1, WP4.2): the reference
+// visibility oracle. For any army it answers what a lockstep client focused on that army
+// holds for one entity, from the sim alone and without writing anything, so the server can
+// ask it for every view in turn while its own sim runs unfocused (-1).
 //
 // A lockstep client decides in two places:
-//   1. The sim publishes the entity (`Entity::Sync`, 0x0067A0A0) only while it is not being
-//      destroyed and `UpdateVisibility` set its flag under the client's focus army:
-//      `Entity::UpdateVisibility` (0x00678A70) picks the visibility mode from the entity's
-//      viz channel for that army, `Unit::UpdateVisibility` (0x006ABC30) publishes a unit to its
-//      own army only, `ReconBlip::UpdateVisibility` (0x005BEE40) publishes a blip while the
-//      army's recon record needs a flush. `Prop::Sync` (0x006FA2A0) never tests visibility.
-//   2. The client draws a published entity's mesh by its visibility mode. A plain entity
-//      (`UserEntity::UpdateVisibility` 0x008B9580) in mode ReconGrid shows only where its army
-//      or an army that counts it as an ally can see the point (`UserArmy::CanSeePoint`
-//      0x008B22B0, `UserArmy::CanSeeCell` 0x008B17F0; the grids are the sim's own, handed to
-//      the client by shared pointer), and in mode MapPlayableRect only inside the playable
-//      rect. Units and blips are `UserUnit`s on the client (`UserUnit::UpdateVisibility`
-//      0x008C09B0): no grid and no rect; in mode ReconGrid a mobile one shows while its recon
-//      flags say "seen now" (0x08), a structure once "seen ever" (0x10). A unit always sends
-//      the flags 0x1C (`Unit::SyncInterface`), a blip its record for the focus army
-//      (`ReconBlip::SyncInterface` 0x005BEFB0).
+// 1. The sim publishes the entity (`Entity::Sync`) only while it is not being destroyed
+//    and `UpdateVisibility` set its flag under the client's focus army:
+//    `Entity::UpdateVisibility` picks the visibility mode from the entity's viz channel
+//    for that army, `Unit::UpdateVisibility` publishes a unit to its own army only,
+//    `ReconBlip::UpdateVisibility` publishes a blip while the army's recon record needs a
+//    flush. `Prop::Sync` never tests visibility.
+// 2. The client draws a published entity's mesh by its visibility mode. A plain entity in
+//    mode ReconGrid shows only where its army or an army that counts it as an ally can
+//    see the point (the grids are the sim's own, handed to the client by shared pointer),
+//    and in mode MapPlayableRect only inside the playable rect. Units and blips are
+//    `UserUnit`s on the client: no grid and no rect; in mode ReconGrid a mobile one shows
+//    while its recon flags say "seen now" (0x08), a structure once "seen ever" (0x10). A
+//    unit always sends the flags 0x1C (`Unit::SyncInterface`), a blip its record for the
+//    focus army.
 //
 // Brute force on purpose: this is the reference the spatial oracle (WPR.44) is checked
 // against (WPR.54). Two client-side inputs are not modelled: the client's fog-of-war console
@@ -77,7 +75,7 @@ namespace scfa::remote
     std::int32_t vizToNeutrals = 0;
     const moho::ReconBlip* blip = nullptr; // a blip's per-army records, for armies past 63
     std::uint64_t blipNeedsFlush = 0;      // a blip: bit n is army n's `mNeedsFlush`, armies 0..63
-    Wm3::Vec3f pos{};                      // `mVarDat.mCurTransform.pos_`
+    moho::math::Vector3f pos{};            // `mVarDat.mCurTransform.pos_`
     EKind kind = EKind::Plain;
     bool destroyed = false;  // `mOnDestroyDispatched`
     bool underwater = false; // `mVarDat.UsesUnderwaterReconGrid()`
@@ -97,28 +95,22 @@ namespace scfa::remote
   ResolveViewVisibility(const moho::Sim& sim, std::int32_t viewArmy, const SEntityFacts& facts);
 
   /**
-   * `UserArmy::CanSeeCell` (0x008B17F0) on the sim's grids: whether `view` sees the cell through
-   * its own vision (or, `underwater`, water) grid or the grid of an army that counts it as an
-   * ally. `ViewCanSeePoint` maps the point to the cell; the spatial oracle tests cells directly.
+   * `UserArmy::CanSeeCell` on the sim's grids: whether `view` sees the cell through its own vision (or, `underwater`,
+   * water) grid or the grid of an army that counts it as an ally.
    */
   [[nodiscard]] bool
   ViewCanSeeCell(const moho::Sim& sim, const moho::CArmyImpl& view, std::int32_t x, std::int32_t z, bool underwater);
 
   /**
-   * Stage 2 (WP4.2): whether `viewArmy`'s client sees the world point `pos` through its own
-   * recon grids or an ally's, mapped to cells as `UserArmy::CanSeePoint` maps them. An
-   * underwater entity is tested against the water grids, everything else against the vision
-   * grids. An observer (-1) sees everything.
+   * Stage 2 (WP4.2): whether `viewArmy`'s client sees the world point `pos` through its own recon grids or an ally's,
+   * mapped to cells as `UserArmy::CanSeePoint` maps them.
    */
   [[nodiscard]] bool
-  ViewCanSeePoint(const moho::Sim& sim, std::int32_t viewArmy, const Wm3::Vec3f& pos, bool underwater);
+  ViewCanSeePoint(const moho::Sim& sim, std::int32_t viewArmy, const moho::math::Vector3f& pos, bool underwater);
 
   /**
-   * Whether the entity belongs in `viewArmy`'s view this beat: published, and for a plain
-   * entity in mode ReconGrid inside the view's sight (plan §6). Units and blips are sent
-   * whenever published: the client keeps a blip it does not draw (its radar icon), and never
-   * tests them against the grid. Other modes are sent as published; the client hides or clips
-   * them itself.
+   * Whether the entity belongs in `viewArmy`'s view this beat: published, and for a plain entity in mode ReconGrid
+   * inside the view's sight (plan §6).
    */
   [[nodiscard]] bool CanViewSee(const moho::Sim& sim, std::int32_t viewArmy, moho::Entity& entity);
   /** `CanViewSee` from facts read this beat. */
@@ -130,8 +122,7 @@ namespace scfa::remote
 
   /**
    * Whether `viewArmy`'s lockstep client draws the entity's mesh this beat (stage 2 above,
-   * `UserEntity::UpdateVisibility` or `UserUnit::UpdateVisibility`). What the golden test
-   * (plan WP4.4) compares with a client's display.
+   * `UserEntity::UpdateVisibility` or `UserUnit::UpdateVisibility`).
    */
   [[nodiscard]] bool ViewShowsMesh(const moho::Sim& sim, std::int32_t viewArmy, moho::Entity& entity);
   /** `ViewShowsMesh` with `entity`'s facts read this beat. */
@@ -140,9 +131,7 @@ namespace scfa::remote
 
   /**
    * Plan WP9.2: of `views` (bit n: army n's view), those whose client draws the unit with this sim id through one of
-   * its recon blips (`ViewShowsMesh` on the blip): how another army's client, allies' included, sees a unit, since the
-   * sim publishes a unit to its own army only. 0 for an id that isn't a unit. Plan WP9.3: with `blipIds`, the sim id of
-   * the blip each of those views draws goes into its slot (by army index; other slots are left as they are).
+   * its recon blips (`ViewShowsMesh` on the blip): how another army's client, allies' included, sees a unit.
    */
   [[nodiscard]] std::uint32_t ViewsShowingUnitBlips(
     const moho::Sim& sim,

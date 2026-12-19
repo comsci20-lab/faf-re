@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #255, #407): the shell's top-level window and frame: the main frame's
-// size, state and style. The window system (platform/Window.h) creates the native window and
-// reports its size and state back. See defs.h.
+// Added in our engine implementation (issues #255, #407): the shell's top-level window and
+// frame: the main frame's size, state and style. The window system (platform/Window.h) creates
+// the native window and reports its size and state back. See defs.h.
 
 #include "platform/shell/bitmap.h"
 #include "platform/shell/string.h"

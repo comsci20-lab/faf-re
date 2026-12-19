@@ -40,7 +40,7 @@ void CompareWeak(
     par[index] = valtogco(parallel[index]);
   }
   if (par != serial && Report()) {
-    gpg::Warnf(
+    scfa::Warnf(
       "[GCVERIFY] collection %ld pass %d weak list %s: serial %zu tables, parallel %zu",
       sReference.collection,
       sReference.pass,
@@ -68,7 +68,7 @@ void CompareReference(
     ++differing;
     if (differing <= 20u && Report()) {
       const GCObject* const object = ref.objects[index];
-      gpg::Warnf(
+      scfa::Warnf(
         "[GCVERIFY] collection %ld pass %d: %s %p before=%02X serial=%02X parallel=%02X",
         ref.collection,
         ref.pass,
@@ -81,7 +81,7 @@ void CompareReference(
     }
   }
   if (differing != 0u && Report()) {
-    gpg::Warnf("[GCVERIFY] collection %ld pass %d: %zu mark bytes differ", ref.collection, ref.pass, differing);
+    scfa::Warnf("[GCVERIFY] collection %ld pass %d: %zu mark bytes differ", ref.collection, ref.pass, differing);
   }
   const char* const names[3] = {"wk", "wv", "wkv"};
   for (int kind = 0; kind < 3; ++kind) {
@@ -119,7 +119,7 @@ void CheckWeakInvariant(
         if (dead(h->array[index])) {
           ++bad;
           if (Report()) {
-            gpg::Warnf(
+            scfa::Warnf(
               "[GCVERIFY] collection %ld: weak table %p array[%d] holds unmarked %s %p (marked=%02X)",
               sCollection.load(),
               static_cast<void*>(h),
@@ -141,7 +141,7 @@ void CheckWeakInvariant(
       if ((weakkey && dead(nodeKey)) || (weakvalue && dead(node.i_val))) {
         ++bad;
         if (Report()) {
-          gpg::Warnf(
+          scfa::Warnf(
             "[GCVERIFY] collection %ld: weak table %p (mode %s, marked=%02X) node %d key %s %p (marked=%02X) value %s",
             sCollection.load(),
             static_cast<void*>(h),
@@ -158,7 +158,7 @@ void CheckWeakInvariant(
     }
   }
   if (bad != 0u && Report()) {
-    gpg::Warnf(
+    scfa::Warnf(
       "[GCVERIFY] collection %ld: %zu weak entries left pointing at unmarked objects", sCollection.load(), bad
     );
   }
@@ -198,7 +198,7 @@ void CheckDeadThreadUpvalues(
     }
   }
   if (hits != 0u && Report()) {
-    gpg::Warnf(
+    scfa::Warnf(
       "[GCVERIFY] collection %ld: %zu live closure upvalues point into %zu dead thread stacks",
       sCollection.load(),
       hits,
@@ -222,13 +222,15 @@ void CheckLuaObjectList(
   for (LuaObject* node = rootState->m_headObject.m_next; node != tail; node = node->m_next) {
     if (node == nullptr) {
       if (Report()) {
-        gpg::Warnf("[GCVERIFY] collection %ld: LuaObject list ends in null after %zu nodes", sCollection.load(), count);
+        scfa::Warnf(
+          "[GCVERIFY] collection %ld: LuaObject list ends in null after %zu nodes", sCollection.load(), count
+        );
       }
       return;
     }
     if (node->m_prev != expectedPrev) {
       if (Report()) {
-        gpg::Warnf(
+        scfa::Warnf(
           "[GCVERIFY] collection %ld: LuaObject %p at %zu has a bad back-link",
           sCollection.load(),
           static_cast<void*>(node),
@@ -247,8 +249,8 @@ void CheckLuaObjectList(
 namespace
 {
   /**
-   * Engine addition (`lua_ParallelMark`): the propagation half of a stop-the-world mark, run on
-   * the sim worker pool while the sim thread waits.
+   * Added in our engine implementation (`lua_ParallelMark`): the propagation half of a
+   * stop-the-world mark, run on the sim worker pool while the sim thread waits.
    *
    * The set of objects marked is reachability, which does not depend on traversal order, so the
    * workers reach exactly the objects `propagatemarks` would. What has to come out the same:
@@ -564,9 +566,8 @@ namespace
     }
 
     /**
-     * Whether a marked thread still needs the sim thread: `ShrinkThreadStacksIfSparse` would
-     * reallocate its call-info array or stack (the same tests), or the GC hook would do anything
-     * for it (`LuaPlusGCFunction` only acts for the root LuaState; any other hook always runs).
+     * Whether a marked thread still needs the sim thread: `ShrinkThreadStacksIfSparse` would reallocate its call-info
+     * array or stack (the same tests).
      */
     [[nodiscard]] bool ThreadNeedsSimThread(
       lua_State* const thread,
@@ -594,9 +595,8 @@ namespace
     }
 
     /**
-     * `traversestack`'s last step, on the sim thread once marking is done: an oversized stack
-     * is shrunk, which reallocates it, so no worker may be reading it. (The tail clear is
-     * repeated; it writes nil over nil.)
+     * `traversestack`'s last step, on the sim thread once marking is done: an oversized stack is shrunk, which
+     * reallocates it, so no worker may be reading it. (The tail clear is repeated; it writes nil over nil.)
      */
     void FinishThreadStack(
       lua_State* const thread
@@ -831,7 +831,7 @@ namespace
           !moho::IsSimWorkerThread() && moho::lua_ParallelMark && moho::CSimWorkerPool::ParallelEnabled() &&
           moho::CSimWorkerPool::Get().WorkerCount() > 0u
         ) {
-          return {EGcPoolKind::Sim, moho::CSimWorkerPool::Get().WorkerCount()};
+          return SimGcPool();
         }
       } else {
         const auto& disp = moho::sUserGcDispatcher;
@@ -852,9 +852,8 @@ namespace
   } // namespace parallel_mark
 
   /**
-   * `propagatemarks`, on the active worker pool when `parallel_mark` allows (see
-   * `parallel_mark`); serially otherwise. The parallel path gathers the weak tables it traverses
-   * into `weakSets`, the collection's own (see `parallel_mark::WeakSets`).
+   * `propagatemarks`, on the active worker pool when `parallel_mark` allows (see `parallel_mark`); serially otherwise.
+   * The parallel path gathers the weak tables it traverses into `weakSets`.
    */
   void PropagateMarksForCollection(
     GCState* const st,
@@ -912,7 +911,7 @@ namespace
       if (round.timing) {                  // SCFA_LUAGC_TIMING: one line per participant of this round
         for (std::size_t index = 0; index < round.workers.size(); ++index) {
           WorkerLists& w = round.workers[index];
-          gpg::Logf(
+          scfa::Logf(
             "[LUAGC-W] p=%zu busy=%.3f idle=%.3f root=%.3f lock=%.3f traversed=%zu takes=%zu gives=%zu",
             index,
             lua::GcTimer::TicksToMs(w.busyTicks),
@@ -957,8 +956,9 @@ namespace
   }
 
   /**
-   * Engine addition (`lua_ParallelMark`): `cleartablekeys` / `cleartablevalues` over several weak
-   * table lists at once, one table per job on the sim worker pool.
+   * Added in our engine implementation (`lua_ParallelMark`): `cleartablekeys` /
+   * `cleartablevalues` over several weak table lists at once, one table per job on the sim worker
+   * pool.
    *
    * Clearing a table writes only that table's own slots and reads other objects' mark bits,
    * which nothing changes during the clear except one thing: a string key or value is marked
@@ -1076,9 +1076,8 @@ namespace
   } // namespace parallel_weak
 
   /**
-   * `markroot`, except that with `lua_ParallelMark` the LuaPlus GC hook's walk over the root
-   * LuaState's objects is not run here but returned, for `PropagateMarksForCollection` to run
-   * on a worker alongside the propagation.
+   * `markroot`, except that with `lua_ParallelMark` the LuaPlus GC hook's walk over the root LuaState's objects is not
+   * run here but returned, for `PropagateMarksForCollection` to run on a worker alongside the propagation.
    */
   [[nodiscard]] LuaState* MarkRootForCollection(
     GCState* const st,
@@ -1119,8 +1118,8 @@ namespace
   }
 
   /**
-   * Engine addition (`lua_ParallelSweep`): the sweep of a sim collection with the list walking
-   * done on the sim worker pool.
+   * Added in our engine implementation (`lua_ParallelSweep`): the sweep of a sim collection with
+   * the list walking done on the sim worker pool.
    *
    * `sweeplist` walks a GC list, clears the mark bit of each live object and unlinks and frees
    * each dead one. The walk is a pointer chase over every object in the heap; the frees are what
@@ -1199,7 +1198,7 @@ namespace
           !moho::IsSimWorkerThread() && moho::lua_ParallelSweep && moho::CSimWorkerPool::ParallelEnabled() &&
           moho::CSimWorkerPool::Get().WorkerCount() > 0u
         ) {
-          return {EGcPoolKind::Sim, moho::CSimWorkerPool::Get().WorkerCount()};
+          return SimGcPool();
         }
       } else {
         const auto& disp = moho::sUserGcDispatcher;
@@ -1237,7 +1236,8 @@ namespace
       constexpr lu_byte kReachableMask = 0x11u;
       constexpr lu_byte kWantsFinaliserMask = 0x02u;
       const lu_byte marked = object->gch.marked;
-      // The sweep ignores the weak-mode bits, as sweeplist does (weakgcmarkerFix, 0x00915A17).
+      // The sweep ignores the weak-mode bits, as sweeplist does
+      // (weakgcmarkerFix).
       const bool remove = pass == EPass::kSweep
         ? static_cast<int>(marked & 0xF9u) <= limit
         : (marked & kReachableMask) == 0u && (marked & kWantsFinaliserMask) != 0u;
@@ -1290,9 +1290,8 @@ namespace
     constexpr std::size_t kMaxSweepLanes = 32u;
 
     /**
-     * How many chunks one job walks in turn, from `lua_GcSweepLanes`: 0 = one at a time (the plain
-     * walk), N = N (at most 32), -1 = adaptive: the chunks shared evenly over the pool's threads, the
-     * sim thread included, at most 32.
+     * How many chunks one job walks in turn, from `lua_GcSweepLanes`: 0 = one at a time (the plain walk), N = N (at
+     * most 32), -1 = adaptive: the chunks shared evenly over the pool's threads, the sim thread included, at most 32.
      */
     [[nodiscard]] std::size_t SweepLanes(
       const std::size_t chunkCount,
@@ -1311,12 +1310,8 @@ namespace
     }
 
     /**
-     * `Classify` for the chunks [begin, end) of one job. With `lua_GcSweepLanes` the job's list chunks
-     * are walked `lanes` at a time, one object of each per round, so their cache misses overlap; a lane
-     * whose chunk is done takes the job's next chunk. Each chunk still visits its own objects in list
-     * order into its own records, so the records are the ones `Classify` makes. With
-     * `lua_GcSweepLanesPrefetch` a lane also asks for its next object as it steps to it. String chunks
-     * (short bucket chains) are classified one by one.
+     * `Classify` for the chunks [begin, end) of one job. With `lua_GcSweepLanes` the job's list chunks are walked
+     * `lanes` at a time, one object of each per round, so their cache misses overlap.
      */
     void ClassifyJob(
       std::vector<Chunk>& chunks,
@@ -1510,9 +1505,8 @@ namespace
     }
 
     /**
-     * The boundaries of `list` in list order: objects linked at its head since the last sweep
-     * (newest first), then that sweep's survivors. Userdata that `luaC_separateudata` has since
-     * moved to `tmudata` are no longer on the list and are left out.
+     * The boundaries of `list` in list order: objects linked at its head since the last sweep (newest first), then that
+     * sweep's survivors.
      */
     [[nodiscard]] std::vector<GCObject*> ListStarts(
       const global_State* const g,
@@ -1567,7 +1561,7 @@ namespace
           objects += length;
           longest = std::max(longest, length);
         }
-        gpg::Logf("[LUAGC-T]   %s: chunks=%zu objects=%zu longest=%zu", name, end - begin, objects, longest);
+        scfa::Logf("[LUAGC-T]   %s: chunks=%zu objects=%zu longest=%zu", name, end - begin, objects, longest);
       };
       describe("userdata", lists[kListUserdata].chunkBegin, lists[kListUserdata].chunkEnd);
       describe("strings", stringBegin, stringEnd);
@@ -1624,7 +1618,7 @@ namespace
 
       for (std::size_t index = 0; index < used; ++index) {
         if (!chunks[index].reachedStop) {
-          gpg::Warnf("lua_ParallelSweep: chunk boundaries out of date, sweeping serially");
+          scfa::Warnf("lua_ParallelSweep: chunk boundaries out of date, sweeping serially");
           Forget(g);
           return false;
         }
@@ -1649,7 +1643,7 @@ namespace
           std::sort(walked.begin(), walked.end());
           std::sort(recorded.begin(), recorded.end());
           if ((walked != recorded || badMark != 0u) && gc_verify::Report()) {
-            gpg::Warnf(
+            scfa::Warnf(
               "[GCVERIFY] collection %ld sweep %s: walked %zu recorded %zu misclassified %zu",
               gc_verify::sCollection.load(),
               name,
@@ -1729,10 +1723,8 @@ namespace
     }
 
     /**
-     * `luaC_separateudata` with the userdata list classified on the sim worker pool
-     * (`lua_ParallelMark`; it splits the list at the `lua_ParallelSweep` boundaries). The
-     * userdata are moved to `tmudata` on the sim thread in list order, as the serial loop
-     * moves them. Returns false, having changed nothing, when it cannot run.
+     * `luaC_separateudata` with the userdata list classified on the sim worker pool (`lua_ParallelMark`; it splits the
+     * list at the `lua_ParallelSweep` boundaries).
      */
     [[nodiscard]] bool SeparateUserdata(
       lua_State* const state,
@@ -1761,7 +1753,7 @@ namespace
       }
       for (std::size_t index = 0; index < used; ++index) {
         if (!chunks[index].reachedStop) {
-          gpg::Warnf("lua_ParallelMark: userdata boundaries out of date, separating serially");
+          scfa::Warnf("lua_ParallelMark: userdata boundaries out of date, separating serially");
           Forget(g);
           return false;
         }
@@ -1797,11 +1789,11 @@ namespace
   } // namespace parallel_sweep
 
   /**
-   * Engine addition (`lua_GcSweepShadow`): the serial sweep of `rootgc` waits on memory for every
-   * object, because the next object's address is in the one before it. The survivors of the last
-   * serial sweep, kept here in list order, are the same objects in the same order behind whatever
-   * was linked at the head since (see `sweep_boundaries`), so the sweep can ask for the object
-   * `kAhead` places further on before it gets there.
+   * Added in our engine implementation (`lua_GcSweepShadow`): the serial sweep of `rootgc` waits
+   * on memory for every object, because the next object's address is in the one before it. The
+   * survivors of the last serial sweep, kept here in list order, are the same objects in the same
+   * order behind whatever was linked at the head since (see `sweep_boundaries`), so the sweep can
+   * ask for the object `kAhead` places further on before it gets there.
    *
    * The copy only feeds prefetches. The walk follows the list's own links and frees exactly what
    * `sweeplist` frees, in its order; a stale copy (another sweep ran in between, another VM swept
@@ -1917,9 +1909,8 @@ namespace
     thread_local Shadow tUdataShadow;
 
     /**
-     * With lua_GcSideMarks: `sweeplist(&g->rootudata, nullptr, state, 0)` with prefetches from the last
-     * survivors of this list, as SweepRootObjects does for the main list. The copy only feeds
-     * prefetches (separation and finalizing move userdata between lists): the walk follows the links.
+     * With lua_GcSideMarks: `sweeplist(&g->rootudata, nullptr, state, 0)` with prefetches from the last survivors of
+     * this list, as SweepRootObjects does for the main list.
      */
     void SweepUserdata(
       lua_State* const state
@@ -1975,17 +1966,8 @@ namespace
     }
 
     /**
-     * Engine addition (`lua_GcSweepSkipLive`, with lua_GcSideMarks and lua_GcSweepShadow):
+     * Added in our engine implementation (`lua_GcSweepSkipLive`, with lua_GcSideMarks and lua_GcSweepShadow):
      * `sweeplist(&g->rootgc, nullptr, state, 0)` that never reads a survivor the bitmap marks.
-     *
-     * The list is the objects linked at its head since the last sweep, then that sweep's survivors in
-     * order (sweep_boundaries; nothing else unlinks from it, and what would bumps sRootListEpoch). So
-     * after walking the new objects up to the first old survivor, the walk goes on through the copy:
-     * an object whose bit is set is kept without being read (its header has no mark bit to clear:
-     * only upvalues and objects outside the range carry one, and their bit is never set); any other
-     * is read and kept or freed by sweeplist's rule, after checking that the link the walk holds
-     * really points at it. If one does not, the copy is wrong: the rest of the list is walked by its
-     * links instead, keeping what was already kept, so the frees and their order are sweeplist's.
      */
     void SweepRootObjectsSkipLive(
       lua_State* const state
@@ -2063,7 +2045,7 @@ namespace
           // Not the list the copy describes: walk the rest by its links from the head.
           static long sReported = 0;
           if (++sReported <= 10) {
-            gpg::Warnf("lua_GcSweepSkipLive: the survivor copy is out of date, sweeping by the links");
+            scfa::Warnf("lua_GcSweepSkipLive: the survivor copy is out of date, sweeping by the links");
           }
           std::vector<GCObject*> done(kept);
           std::sort(done.begin(), done.end()); // host order: searched, never walked
@@ -2099,7 +2081,7 @@ namespace
     lua_State* const state
   )
   {
-    if (side_marks::sActive) { // engine addition: lua_GcSideMarks (a serial collection)
+    if (side_marks::sActive) { // Added in our engine implementation: lua_GcSideMarks (a serial collection)
       sweep_boundaries::Forget(state->l_G);
       sweep_shadow::SweepUserdata(state); // the userdata list, with prefetches from its last survivors
       global_State* const g = state->l_G;
@@ -2121,7 +2103,7 @@ namespace
             same = same && index < survivors.size() && survivors[index] == object;
           }
           if (!same || index != survivors.size()) {
-            gpg::Warnf(
+            scfa::Warnf(
               "[GCCHECK] lua_GcSweepSkipLive: the list holds %zu objects, the survivor copy %zu, %s",
               index,
               survivors.size(),
@@ -2138,7 +2120,8 @@ namespace
       return;
     }
     if (moho::IsSimThread()) {
-      side_marks::leaf::Invalidate(); // engine addition: a sweep that does not drop lua_GcLeafSkip's bits
+      side_marks::leaf::Invalidate(); // Added in our engine implementation: a sweep that does not drop lua_GcLeafSkip's
+                                      // bits
     }
     if (parallel_sweep::Enabled() && parallel_sweep::Sweep(state)) {
       sweep_shadow::Forget(state->l_G);
@@ -2161,21 +2144,16 @@ namespace
 // ---------------------------------------------------------------------------
 // Lua state construction.
 //
-// This block is the bootstrap the prebuilt LuaPlus lib used to own. Because
-// lua_open and f_luaopen were never recovered, the lib allocated and
-// initialised the whole lua_State + global_State pair at *its* field offsets,
-// and every recovered function above then read that object at ours - which is
-// why L->_gt came back as 0xCD debug fill no matter how much of the API was
-// correct. Everything here is defined with C linkage at namespace scope so it
-// displaces the lib's copies at link time.
+// This block is the bootstrap the prebuilt LuaPlus lib used to own. Everything
+// here is defined with C linkage at namespace scope so it displaces the lib's
+// copies at link time.
 // ---------------------------------------------------------------------------
 
 namespace
 {
   /**
-   * Engine addition (#534), not in the binary: the first failed Lua allocation of the process logs
-   * what the heap held, so a report from a live game shows which VM and which block sizes filled it.
-   * Later failures stay quiet: once the heap is full every VM fails, many times a frame.
+   * Added in our engine implementation (#534): the first failed Lua allocation of the process logs what the heap held,
+   * so a report from a live game shows which VM and which block sizes filled it.
    */
   void ReportFirstAllocationFailure(
     const lua_State* const state,
@@ -2187,7 +2165,7 @@ namespace
       return;
     }
     const global_State* const globalState = (state != nullptr) ? state->l_G : nullptr;
-    gpg::Warnf(
+    scfa::Warnf(
       "Lua allocation of %llu bytes failed; this VM counts %llu bytes in x86 sizes, next collection at %llu",
       static_cast<unsigned long long>(size),
       static_cast<unsigned long long>((globalState != nullptr) ? globalState->nblocks : 0u),
@@ -2196,7 +2174,7 @@ namespace
 #if INTPTR_MAX != INT32_MAX
     const lua::ArenaUsage usage = lua::ArenaReadUsage();
     constexpr double kMiB = 1024.0 * 1024.0;
-    gpg::Warnf(
+    scfa::Warnf(
       "Lua heap: reserved %.1f MiB, committed %.1f MiB, small-block spans %.1f MiB (%.1f MiB of it free on the "
       "shared lists), free large runs %.1f MiB in %zu",
       static_cast<double>(usage.reservedBytes) / kMiB,
@@ -2219,7 +2197,7 @@ namespace
     constexpr double kSpanMiB = 64.0 / 1024.0;
     for (std::size_t rank = 0; rank < kShown && usage.classSpans[order[rank]] != 0u; ++rank) {
       const std::uint32_t sizeClass = order[rank];
-      gpg::Warnf(
+      scfa::Warnf(
         "Lua heap: %u-byte blocks hold %.1f MiB of spans, %.1f MiB of it free on the shared lists",
         usage.classBytes[sizeClass],
         static_cast<double>(usage.classSpans[sizeClass]) * kSpanMiB,
@@ -2231,36 +2209,23 @@ namespace
 } // namespace
 
 // luaM_realloc, f_luaopen and lua_open all raise lua_MemError on allocation
-// failure, exactly as the binary does through _CxxThrowException. The project
-// compiles with /EHc, under which the compiler assumes an extern "C" function
-// never throws and warns (C4297) when one does. The assumption is wrong for
-// these three; switching the project to /EHs would express that globally, so
-// the suppression is scoped to this block rather than papered over per-call.
+// failure. The project compiles with /EHc, under which the compiler assumes an
+// extern "C" function never throws and warns (C4297) when one does. The
+// assumption is wrong for these three; switching the project to /EHs would
+// express that globally, so the suppression is scoped to this block rather than
+// papered over per-call.
 #ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4297)
 #endif
 extern "C" {
-// Both hooks reach the engine's small-block allocator, which is what the
-// binary does: FUN_00923F20 tail-calls realloc at FUN_00957B00 and
-// FUN_00923F40 tail-calls _free_crt at FUN_00957AF0, and both of those are
-// engine code, not CRT. Naming matters here - the project links the DLL
-// CRT, so writing `realloc` would bind to `__imp__realloc` and allocate on
-// the CRT heap while `free_crt` released it against the engine's page map.
+// Both hooks reach the engine's small-block allocator, and both of those are engine code, not CRT.
 void* __cdecl realloc_0(void* pblock, std::size_t newsize);
 void __cdecl free_crt(void* ptr);
 
 /**
- * Address: 0x00923F20 (FUN_00923F20, luaHelper_ReallocFunction)
- *
- * IDA signature:
- * void *__cdecl luaHelper_ReallocFunction(void *ptr, int oldsize, int size,
- *     void *data, const char *allocName, unsigned int flags);
- *
- * What it does:
- * Resizes one Lua block on the CRT heap. Only `ptr` and `size` reach the
- * call - the bookkeeping arguments exist for allocator instrumentation
- * this build never installs.
+ * Resizes one Lua block on the CRT heap. Only `ptr` and `size` reach the call - the bookkeeping arguments exist for
+ * allocator instrumentation this build never installs.
  */
 void* __cdecl luaHelper_ReallocFunction(
   void* const ptr,
@@ -2279,12 +2244,6 @@ void* __cdecl luaHelper_ReallocFunction(
 }
 
 /**
- * Address: 0x00923F40 (FUN_00923F40, luaHelper_FreeFunction)
- *
- * IDA signature:
- * void __cdecl luaHelper_FreeFunction(void *ptr, int oldsize, void *data);
- *
- * What it does:
  * Releases one Lua block back to the CRT heap.
  */
 void __cdecl luaHelper_FreeFunction(
@@ -2300,12 +2259,7 @@ void __cdecl luaHelper_FreeFunction(
 #endif
 }
 
-// Allocator hooks and tuning knobs, read out of .data in the shipped image:
-//   luaHelper_Realloc     0x00F32120 -> 0x00923F20
-//   luaHelper_Free        0x00F32124 -> 0x00923F40
-//   luaHelper_memData     0x00F8EB9C -> zero-initialised
-//   lua_minimumnumstrings 0x00F32128 -> 0x1F
-//   lua_minimumauxspace   0x00F8EBA0 -> zero-initialised
+// Allocator hooks and tuning knobs
 ReallocFunction luaHelper_Realloc = &luaHelper_ReallocFunction;
 FreeFunction luaHelper_Free = &luaHelper_FreeFunction;
 void* luaHelper_memData = nullptr;
@@ -2313,25 +2267,17 @@ int lua_minimumnumstrings = 0x1F;
 int lua_minimumauxspace = 0;
 
 /**
- * Address: 0x0091A240 (FUN_0091A240, luaM_realloc)
- *
- * IDA signature:
- * void *__cdecl luaM_realloc(lua_State *L, void *block, lu_mem oldsize, lu_mem size);
- *
- * What it does:
- * The VM's single allocation choke point. A zero `size` frees, anything
- * else resizes through the global_State's realloc hook, and either way the
- * allocated-byte counter is adjusted by the same delta. Note the counter
- * update runs even on the error paths - that is the binary's behaviour,
- * not an oversight here.
+ * The VM's single allocation choke point. A zero `size` frees, anything else resizes
+ * through the global_State's realloc hook, and either way the allocated-byte counter
+ * is adjusted by the same delta. Note the counter update runs even on the error
+ * paths, not an oversight here.
  *
  * x64 port: the counter moves by `accountedOldSize`/`accountedSize`, the
  * sizes the x86 binary allocated, so collections run at the same points on
  * every build (LuaMemAccounting.h); on x86 they equal `oldsize`/`size`.
  */
-// noexcept(false) is load-bearing: /EHc makes the compiler assume an
-// extern "C" function cannot throw, and this one does - the binary raises
-// lua_MemError through _CxxThrowException on allocation failure.
+// noexcept(false) is load-bearing: /EHc makes the compiler assume an extern "C"
+// function cannot throw, and this one does.
 void* luaM_realloc(
   lua_State* const state,
   void* const block,
@@ -2342,7 +2288,7 @@ void* luaM_realloc(
 )
 {
   // The largest block the allocator will attempt; anything at or above
-  // this is reported rather than passed on ("cmp ebx, 0FFFFFFFDh").
+  // this is reported rather than passed on.
   constexpr lu_mem kMaxBlockSize = 0xFFFFFFFDu;
 
   void* result = nullptr;
@@ -2365,19 +2311,19 @@ void* luaM_realloc(
 
     if (result == nullptr) {
       ReportFirstAllocationFailure(state, size);
-      throw lua_MemError(lua::lua_Error(state, LUA_ERRMEM, "out of memory"));
+      throw lua_MemError(lua::lua_Error(state, LUA_ERRMEM, "memory is out"));
     }
   }
 
   if (state != nullptr) {
     state->l_G->nblocks -= accountedOldSize;
     state->l_G->nblocks += accountedSize;
-    // FAF instrumentation (SCFA_GPU_PROFILE), not in the binary: the UI state's allocations.
+    // FAF instrumentation (SCFA_GPU_PROFILE).
     if (state->l_G == lua::gProfiledAllocations.state && size > oldsize) {
       lua::gProfiledAllocations.blocks += block == nullptr ? 1U : 0U;
       lua::gProfiledAllocations.bytes += size - oldsize;
     }
-    // x64 port test mode (plan 4.1a), not in the binary: SCFA_LUAGC_LOG.
+    // x64 port test mode (plan 4.1a).
     lua::GcEventLogCountRealloc(state->l_G);
   }
 
@@ -2385,21 +2331,8 @@ void* luaM_realloc(
 }
 
 /**
- * Address: 0x0091A310 (FUN_0091A310, luaM_growaux)
- *
- * IDA signature:
- * void *__cdecl luaM_growaux(lua_State *L, void *block, int *size, int size_elems, int limit, char *what);
- *
- * What it does:
- * Doubles an array's element count (starting from `MINSIZEARRAY` = 4 when it
- * was empty), clamped to `limit`, and reallocates the backing block through
- * `luaM_realloc`. If the array is already past half of `limit` it grows only
- * to `limit` itself; if it is already at `limit - MINSIZEARRAY` or beyond,
- * growing further would not make room for a useful batch of new elements, so
- * it reports `what` as a fixed overflow message instead of growing.
- *
- * `accountedSizeElems` (x64 port) is the element's x86 size, which is
- * what the byte counter is charged; see luaM_realloc.
+ * Doubles an array's element count (starting from `MINSIZEARRAY` = 4 when it was empty), clamped to `limit`, and
+ * reallocates the backing block through `luaM_realloc`.
  */
 void* luaM_growaux(
   lua_State* const state,
@@ -2436,15 +2369,8 @@ void* luaM_growaux(
 }
 
 /**
- * Address: 0x0090EC20 (FUN_0090EC20, luaB_print)
- *
- * IDA signature:
- * int __cdecl luaB_print(lua_State *L);
- *
- * What it does:
- * Writes each argument to stdout, tab-separated, newline-terminated. Each
- * value is rendered by calling the *global* `tostring` - looked up once up
- * front - so a script that replaces it changes what print produces.
+ * Writes each argument to stdout, tab-separated, newline-terminated. Each value is rendered by calling the *global*
+ * `tostring` - looked up once up front - so a script that replaces it changes what print produces.
  */
 int luaB_print(
   lua_State* const state

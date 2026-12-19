@@ -19,17 +19,17 @@ namespace moho
   inline constexpr std::int32_t kWaterBodyOutlineSteps = 8;
 
   /**
-   * Engine addition: the polygon of a closed uniform Catmull-Rom spline through `points`
-   * (`x, z` pairs), `kWaterBodyOutlineSteps` points per span, as `x, z` pairs. Empty when there
-   * are fewer than 3 points.
+   * Added in our engine implementation: the polygon of a closed uniform Catmull-Rom spline through `points` (`x, z`
+   * pairs), `kWaterBodyOutlineSteps` points per span, as `x, z` pairs. Empty when there are fewer than 3 points.
    */
   [[nodiscard]] std::vector<float> WaterBodyOutlinePolygon(const std::vector<float>& points);
 
-  /// Engine addition: even-odd test of `(x, z)` against `polygon` (`x, z` pairs).
+  /// Added in our engine implementation: even-odd test of `(x, z)` against
+  /// `polygon` (`x, z` pairs).
   [[nodiscard]] bool WaterBodyPolygonContains(const std::vector<float>& polygon, float x, float z) noexcept;
 
   /**
-   * Engine addition, not in the binary: one water body as a map describes it
+   * Added in our engine implementation: one water body as a map describes it
    * (`ScenarioInfo.WaterBodies`, see .plans/water-levels/PLAN.md). Its water
    * fills the terrain connected to the seed that lies below `fillTo`, up to
    * `elevation`.
@@ -92,22 +92,18 @@ namespace moho
   };
 
   /**
-   * Engine addition, not in the binary: the water bodies of one map, filled over
-   * its height field. Each height-field vertex and each cell belongs to the sea
-   * (0) or to one body (1..255). A cell belongs to the lowest-numbered body that
-   * owns one of its four corners, so a body's cells cover every point whose
-   * terrain lies below its level. A river body (`SWaterBodyDesc::isRiver`) owns the vertices of its
-   * channel and has a level per vertex and falls.
+   * Added in our engine implementation: the water bodies of one map, filled over its height field.
+   * Each height-field vertex and each cell belongs to the sea (0) or to one body (1..255). A cell
+   * belongs to the lowest-numbered body that owns one of its four corners, so a body's cells cover
+   * every point whose terrain lies below its level. A river body (`SWaterBodyDesc::isRiver`) owns
+   * the vertices of its channel and has a level per vertex and falls.
    */
   class CWaterBodies
   {
   public:
     /**
-     * Fills `descs` in order over `heights` (`width * height` vertex samples, row
-     * by row, each times `heightScale` in world units). A vertex taken by an
-     * earlier body stays with it. A body whose seed is off the map or not below
-     * its fill level, or past the 255th, is skipped and a line saying why is added
-     * to `log`. Null when no body owns a cell.
+     * Fills `descs` in order over `heights` (`width * height` vertex samples, row by row, each times `heightScale` in
+     * world units). A vertex taken by an earlier body stays with it.
      */
     [[nodiscard]] static std::unique_ptr<CWaterBodies> Build(
       const std::uint16_t* heights,
@@ -185,9 +181,8 @@ namespace moho
     }
 
     /**
-     * Whether cell `(cx, cz)` is a fall of a river: the surface steps by `kRiverFallDrop` or more across it,
-     * and nothing that moves on the ground or the water crosses it. One bit lookup; false for a map
-     * without falls, for a cell off the map.
+     * Whether cell `(cx, cz)` is a fall of a river: the surface steps by `kRiverFallDrop` or more across it, and
+     * nothing that moves on the ground or the water crosses it.
      */
     [[nodiscard]] bool IsFallCell(
       std::int32_t cx,

@@ -8,9 +8,8 @@
 namespace moho
 {
   /**
-   * Engine addition (headless `--tick-times`): while started, `Sim::AdvanceBeat` records how long each beat took on
-   * the sim's thread, in nanoseconds of the steady clock. Off unless a tool starts it; when off a beat pays one relaxed
-   * atomic load. Start before the game runs, take after it stops; both may be called from any thread.
+   * Added in our engine implementation (headless `--tick-times`): while started, `Sim::AdvanceBeat` records how long
+   * each beat took on the sim's thread, in nanoseconds of the steady clock.
    */
   void SIM_BeatTimesStart();
 

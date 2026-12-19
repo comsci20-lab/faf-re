@@ -11,11 +11,11 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/CAiReconDBImpl.h"
@@ -37,11 +37,13 @@
 #include "moho/unit/CUnitCommandQueue.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace moho
 {
   [[nodiscard]]
-  bool PrepareMove(int moveFlags, Unit* unit, Wm3::Vector3f* inOutPos, gpg::Rect2f* outSkirtRect, bool useWholeMap);
+  bool
+  PrepareMove(int moveFlags, Unit* unit, moho::math::Vector3f* inOutPos, scfa::Rect2f* outSkirtRect, bool useWholeMap);
 } // namespace moho
 
 namespace
@@ -50,8 +52,8 @@ namespace
   constexpr const char* kReclaimableCategoryName = "RECLAIMABLE";
   constexpr const char* kOnReclaimedScript = "OnReclaimed";
   constexpr const char* kGetReclaimCostsScript = "GetReclaimCosts";
-  constexpr const char* kFailedReclaimCostWarning = "Failed to get valid reclaim costs from the target";
-  constexpr const char* kInvalidReclaimCostWarning = "Invalid reclaim costs from the target";
+  constexpr const char* kFailedReclaimCostWarning = "Could not get valid reclaim costs from the target";
+  constexpr const char* kInvalidReclaimCostWarning = "Reclaim costs from target are invalid";
 
   constexpr moho::EAiResult kAiResultInvalidTarget = static_cast<moho::EAiResult>(1);
   constexpr moho::EAiResult kAiResultRetryOrRetarget = static_cast<moho::EAiResult>(2);
@@ -111,7 +113,7 @@ namespace
       return false;
     }
 
-    gpg::core::FastVector<LuaPlus::LuaObject> reclaimResults;
+    scfa::core::FastVector<LuaPlus::LuaObject> reclaimResults;
     LuaPlus::LuaObject arg2{};
     LuaPlus::LuaObject arg3{};
     LuaPlus::LuaObject arg4{};
@@ -170,12 +172,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitReclaimTask::sType = nullptr;
+  scfa::RType* CUnitReclaimTask::sType = nullptr;
 
   /**
-   * Address: 0x0061EB00 (FUN_0061EB00, sub_61EB00)
-   *
-   * What it does:
    * Initializes reclaim-task command/listener base slices and resets task
    * runtime lanes used by reflection allocation paths.
    */
@@ -185,10 +184,8 @@ namespace moho
     , mCommand(nullptr)
     , mTargetEntity{}
     , mTargetHasNoMotor(false)
-    , mPad4D{0, 0, 0}
     , mTargetPosition{}
     , mHasStarted(false)
-    , mPad5D{0, 0, 0}
     , mConsumptionData(nullptr)
     , mReclaimRate(0.0f)
     , mReclaimPerSecond{}
@@ -201,27 +198,21 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061EB60 (FUN_0061EB60, Moho::CUnitReclaimTask::CUnitReclaimTask)
-   *
-   * What it does:
-   * Initializes one reclaim task from dispatch context, target entity, and
-   * target position snapshot, then seeds economy/request and command-listener
-   * lanes.
+   * Initializes one reclaim task from dispatch context, target entity, and target position snapshot, then seeds
+   * economy/request and command-listener lanes.
    */
   CUnitReclaimTask::CUnitReclaimTask(
     CCommandTask* const parentTask,
     Entity* const targetEntity,
-    const Wm3::Vector3f& targetPos
+    const moho::math::Vector3f& targetPos
   )
     : CCommandTask(parentTask)
     , Listener<ECommandEvent>()
     , mCommand(nullptr)
     , mTargetEntity{}
     , mTargetHasNoMotor(false)
-    , mPad4D{0, 0, 0}
     , mTargetPosition(targetPos)
     , mHasStarted(false)
-    , mPad5D{0, 0, 0}
     , mConsumptionData(nullptr)
     , mReclaimRate(0.0f)
     , mReclaimPerSecond{}
@@ -262,13 +253,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00620280 (FUN_00620280, Moho::CUnitReclaimTask::~CUnitReclaimTask)
-   * Address: 0x0061ED20 (FUN_0061ED20, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Unlinks reclaim listeners/requests, clears reclaim/focus runtime state on
    * owner and target units, and tears down task/listener base slices.
    */
@@ -278,12 +262,14 @@ namespace moho
 
     if (Entity* const targetEntity = mTargetEntity.GetObjectPtr(); targetEntity != nullptr) {
       if (Unit* const targetUnit = targetEntity->IsUnit(); targetUnit != nullptr) {
-        targetUnit->mUnitVarDat.mUnitStates &= ~kUnitStateNoReclaimMask;
+        SIM_SharedWrite(
+          targetUnit->mUnitVarDat.mUnitStates, targetUnit->mUnitVarDat.mUnitStates & ~kUnitStateNoReclaimMask
+        );
       }
     }
 
     if (mUnit != nullptr && mUnit->AiBuilder != nullptr) {
-      mUnit->AiBuilder->BuilderSetAimTarget(Wm3::Vector3f::Zero());
+      mUnit->AiBuilder->BuilderSetAimTarget(moho::math::Vector3f::Zero());
     }
 
     SetReclaimScriptActive(false);
@@ -294,7 +280,7 @@ namespace moho
         (void)mUnit->RunScript(kOnAssignedFocusEntityScript);
       }
       mUnit->NeedSyncGameData = true;
-      mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateReclaimingMask;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateReclaimingMask);
       mUnit->mUnitVarDat.mWorkProgress = 0.0f;
     }
 
@@ -303,9 +289,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00620160 (FUN_00620160, listener callback lane)
-   *
-   * What it does:
    * Refreshes reclaim target from current command payload, rebinds unit focus
    * target, clears per-task progress state, and wakes owner task thread.
    */
@@ -339,12 +322,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061F000 (FUN_0061F000, Moho::CUnitReclaimTask::TaskTick)
-   *
-   * What it does:
-   * Runs reclaim task state transitions: validates target lanes, handles
-   * approach/setup, evaluates reclaim costs, applies per-tick reclaim
-   * materialization, and credits reclaimed resources to army economy totals.
+   * Runs reclaim task state transitions: validates target lanes, handles approach/setup, evaluates reclaim costs,
+   * applies per-tick reclaim materialization, and credits reclaimed resources to army economy totals.
    */
   int CUnitReclaimTask::TaskTick()
   {
@@ -390,11 +369,12 @@ namespace moho
     targetEntity = mTargetEntity.GetObjectPtr();
     targetUnit = (targetEntity != nullptr) ? targetEntity->IsUnit() : nullptr;
 
-    const Wm3::Vector3f targetPosition = (targetEntity != nullptr) ? targetEntity->GetPositionWm3() : mTargetPosition;
+    const moho::math::Vector3f targetPosition =
+      (targetEntity != nullptr) ? targetEntity->GetCurrentPosition() : mTargetPosition;
     const SFootprint targetFootprint =
       (targetEntity != nullptr) ? targetEntity->GetFootprint() : FallbackReclaimFootprint();
 
-    const Wm3::Vector3f& unitPosition = mUnit->GetPosition();
+    const moho::math::Vector3f& unitPosition = mUnit->GetPosition();
     const float distanceX = unitPosition.x - targetPosition.x;
     const float distanceZ = unitPosition.z - targetPosition.z;
     const float rawDistance = std::sqrt((distanceX * distanceX) + (distanceZ * distanceZ));
@@ -418,15 +398,15 @@ namespace moho
         }
       }
 
-      Wm3::Vector3f moveTargetPosition = targetPosition;
+      moho::math::Vector3f moveTargetPosition = targetPosition;
       const RUnitBlueprint* const blueprint = mUnit->GetBlueprint();
       if (contactDistance > blueprint->Economy.MaxBuildDistance || rawDistance < 1.0f) {
         const SCoordsVec2 goalXZ{moveTargetPosition.x, moveTargetPosition.z};
-        gpg::Rect2i reserveRect{};
+        scfa::Rect2i reserveRect{};
         (void)COORDS_ToGridRect(&reserveRect, goalXZ, targetFootprint);
 
         const bool useWholeMap = (mUnit->ArmyRef != nullptr) ? mUnit->ArmyRef->UseWholeMap() : false;
-        gpg::Rect2f moveSkirt{
+        scfa::Rect2f moveSkirt{
           static_cast<float>(reserveRect.x0),
           static_cast<float>(reserveRect.z0),
           static_cast<float>(reserveRect.x1),
@@ -475,7 +455,7 @@ namespace moho
       }
 
       if (IAiBuilder* const builder = mUnit->AiBuilder; builder != nullptr && targetEntity != nullptr) {
-        builder->BuilderSetAimTarget(targetEntity->GetPositionWm3());
+        builder->BuilderSetAimTarget(targetEntity->GetCurrentPosition());
       }
 
       SetReclaimScriptActive(true);
@@ -503,11 +483,11 @@ namespace moho
 
       ReclaimCostInfo reclaimCosts{};
       if (!QueryReclaimCosts(mUnit, targetEntity, reclaimCosts)) {
-        gpg::Warnf(kFailedReclaimCostWarning);
+        scfa::Warnf(kFailedReclaimCostWarning);
         return -1;
       }
 
-      mUnit->mUnitVarDat.mUnitStates |= kUnitStateReclaimingMask;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateReclaimingMask);
       mUnit->SetFocusEntity(targetEntity);
 
       float reclaimHealthDelta = targetEntity->mVarDat.mMaxHealth / reclaimCosts.reclaimTime;
@@ -533,7 +513,9 @@ namespace moho
       } else {
         targetEntity->AdjustHealth(nullptr, -reclaimHealthDelta);
         if (targetUnit != nullptr) {
-          targetUnit->mUnitVarDat.mUnitStates |= kUnitStateNoReclaimMask;
+          SIM_SharedWrite(
+            targetUnit->mUnitVarDat.mUnitStates, targetUnit->mUnitVarDat.mUnitStates | kUnitStateNoReclaimMask
+          );
         }
       }
 
@@ -553,11 +535,8 @@ namespace moho
       }
 
       ReclaimCostInfo reclaimCosts{};
-      // 0x0061FBC9 / 0x0061FBED -> 0x0061FAA8: a failed cost query only
-      // warns and ends the task; `OnReclaimed` belongs to the
-      // invalid-costs path below.
       if (!QueryReclaimCosts(mUnit, targetEntity, reclaimCosts)) {
-        gpg::Warnf(kFailedReclaimCostWarning);
+        scfa::Warnf(kFailedReclaimCostWarning);
         return -1;
       }
 
@@ -568,7 +547,7 @@ namespace moho
         mReclaimPerSecond.mass = std::max(reclaimCosts.reclaimMass, 0.0f) * reclaimRate;
 
         mTaskState = NextTaskState(mTaskState);
-        mUnit->mUnitVarDat.mUnitStates |= kUnitStateReclaimingMask;
+        SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateReclaimingMask);
 
         const float previousFraction = targetEntity->mVarDat.mFractionComplete;
         const float completionFromHealth = targetEntity->mVarDat.mHealth / targetEntity->mVarDat.mMaxHealth;
@@ -577,7 +556,7 @@ namespace moho
         return 1;
       }
 
-      gpg::Warnf(kInvalidReclaimCostWarning);
+      scfa::Warnf(kInvalidReclaimCostWarning);
       targetEntity->RunScriptUnit(kOnReclaimedScript, mUnit);
       return -1;
     }
@@ -612,10 +591,8 @@ namespace moho
         reclaimWorkProgress = 1.0f - targetEntity->mVarDat.mFractionComplete;
       } else if (targetEntity != nullptr) {
         if (Prop* const propTarget = targetEntity->IsProp(); propTarget != nullptr) {
-          // FAF hot-patch: 0x0061FF7B jumps to 0x01291836 in .exxt. With the
-          // reclaimer paused it saves +0x64/+0x68/+0x6C to .exxt globals and
-          // writes 0xB22BCC77 (-1e-8f) and two zeros; 0x00620071 jumps to
-          // 0x0129188F, which restores them on the only exit of this arm.
+          // With the reclaimer paused it saves the three reclaim rates and writes
+          // -1e-8f and two zeros; `pausedOverride` restores them on the only exit of this arm.
           if (mUnit->mUnitVarDat.mIsPaused) {
             pausedOverride.active = true;
             pausedOverride.savedReclaimRate = mReclaimRate;
@@ -643,9 +620,7 @@ namespace moho
     }
 
     default:
-      gpg::HandleAssertFailure(
-        "Reached the supposably unreachable.", 427, "c:\\work\\rts\\main\\code\\src\\sim\\AiUnitReclaim.cpp"
-      );
+      scfa::HandleAssertFailure("invariant broken: Reached the supposably unreachable.", 427, __FILE__);
       return 1;
     }
   }
@@ -656,26 +631,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x00620C60 (FUN_00620C60, Moho::CUnitReclaimTask::MemberDeserialize)
-   *
-   * What it does:
    * Loads base command-task state and reclaim-task payload lanes, then
    * swaps owned economy request pointer ownership from archive state.
    */
   void CUnitReclaimTask::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
     archive->ReadPointer(&mCommand, &nullOwner);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, nullOwner);
     archive->ReadBool(&mTargetHasNoMotor);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &mTargetPosition, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &mTargetPosition, nullOwner);
     archive->ReadBool(&mHasStarted);
 
     CEconRequest* loadedRequest = nullptr;
@@ -686,44 +658,38 @@ namespace moho
     DestroyEconomyRequestPointer(previousRequest);
 
     archive->ReadFloat(&mReclaimRate);
-    archive->Read(gpg::RTypeOf<moho::SEconValue>(), &mReclaimPerSecond, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::SEconValue>(), &mReclaimPerSecond, nullOwner);
   }
 
   /**
-   * Address: 0x00620DD0 (FUN_00620DD0, Moho::CUnitReclaimTask::MemberSerialize)
-   *
-   * What it does:
    * Saves base command-task state and reclaim-task payload lanes including
    * tracked pointer ownership for command and economy request references.
    */
   void CUnitReclaimTask::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), nullOwner);
 
-    archive->WritePointer<moho::CUnitCommand>(mCommand, gpg::TrackedPointerState::Unowned, nullOwner);
+    archive->WritePointer<moho::CUnitCommand>(mCommand, scfa::TrackedPointerState::Unowned, nullOwner);
 
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, nullOwner);
     archive->WriteBool(mTargetHasNoMotor);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &mTargetPosition, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &mTargetPosition, nullOwner);
     archive->WriteBool(mHasStarted);
 
-    archive->WritePointer<moho::CEconRequest>(mConsumptionData, gpg::TrackedPointerState::Owned, nullOwner);
+    archive->WritePointer<moho::CEconRequest>(mConsumptionData, scfa::TrackedPointerState::Owned, nullOwner);
 
     archive->WriteFloat(mReclaimRate);
-    archive->Write(gpg::RTypeOf<moho::SEconValue>(), &mReclaimPerSecond, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::SEconValue>(), &mReclaimPerSecond, nullOwner);
   }
 
   /**
-   * Address: 0x00620110 (FUN_00620110, sub_620110)
-   *
-   * What it does:
    * Toggles reclaim-script active state and dispatches
    * `OnStartReclaim`/`OnStopReclaim` callbacks when state changes.
    */
@@ -756,22 +722,13 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0061EF60 (FUN_0061EF60)
-   *
-   * What it does:
-   * See the declaration. `0x0061EF7E` resolves the target's entity lane and
-   * `0x0061EF85`/`0x0061EF8C` fail the parent task through
-   * `[a1+2Ch] = AIRESULT_Failed` when nothing lives there any more; otherwise
-   * `0x0061EFB2` samples the gun position and `0x0061EFC0` constructs the
-   * reclaim task under the parent.
+   * See the declaration.
    */
   void IssueReclaimTask(
     CCommandTask* const parentTask,
     const CAiTarget& target
   )
   {
-    // 0x0061EF7E reads the raw weak target (no recon-blip resolution); a
-    // blip stays the target until the task's Waiting state resolves it.
     Entity* const targetEntity = target.targetEntity.GetObjectPtr();
     if (targetEntity == nullptr) {
       if (parentTask != nullptr) {
@@ -780,46 +737,33 @@ namespace moho
       return;
     }
 
-    const Wm3::Vec3f targetPos = const_cast<CAiTarget&>(target).GetTargetPosGun(false);
+    const moho::math::Vector3f targetPos = const_cast<CAiTarget&>(target).GetTargetPosGun(false);
     (void)new (std::nothrow) CUnitReclaimTask(parentTask, targetEntity, targetPos);
   }
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
   /**
-   * Address: 0x00620AB0 (FUN_00620AB0, gpg::RRef_CUnitReclaimTask)
-   *
-   * What it does:
    * Builds one typed reflection reference for `moho::CUnitReclaimTask*`,
    * preserving dynamic-derived ownership and base-offset adjustment.
    */
-  gpg::RRef* RRef_CUnitReclaimTask(
-    gpg::RRef* const outRef,
+  scfa::RRef* RRef_CUnitReclaimTask(
+    scfa::RRef* const outRef,
     moho::CUnitReclaimTask* const value
   )
   {
-    return gpg::WriteDerivedRef(outRef, value);
+    return scfa::WriteDerivedRef(outRef, value);
   }
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitReclaimTask>`, vtable 0x00E2097C.
-   *
-   * Address: 0x00BD17E0 (FUN_00BD17E0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFA310 (FUN_00BFA310 -- the global's destructor.)
-   * Address: 0x006204B0 (FUN_006204B0 -- `Init`.)
-   * Address: 0x0061EEB0 (FUN_0061EEB0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0061EEC0 (FUN_0061EEC0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitReclaimTaskSerializer : gpg::SerSaveLoadHelper<CUnitReclaimTask>
+  struct CUnitReclaimTaskSerializer : scfa::SerSaveLoadHelper<CUnitReclaimTask>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B1BFC -- process-global `CUnitReclaimTaskSerializer` singleton.
   moho::CUnitReclaimTaskSerializer gCUnitReclaimTaskSerializer;
 } // namespace

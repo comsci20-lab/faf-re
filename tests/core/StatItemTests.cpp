@@ -44,8 +44,8 @@ namespace
   }
 } // namespace
 
-// An integer stat reads its primary slot as int, float and "%i" text (0x00418750 formats with "%i" at 0xE00F54);
-// the realtime slot is separate and stays 0 until a pulse publishes the value.
+// An integer stat reads its primary slot as int, float and "%i" text; the
+// realtime slot is separate and stays 0 until a pulse publishes the value.
 TEST(
   MohoStatItem,
   IntegerStatReadsAsIntFloatAndText
@@ -60,11 +60,11 @@ TEST(
   EXPECT_EQ(stat.GetFloat(false), 42.0f);
   EXPECT_EQ(Text(stat, false), "42");
   EXPECT_EQ(stat.GetInt(true), 0);
-  EXPECT_EQ(stat.SetInt(nullptr), 42); // a null value stores 0 (0x00751370)
+  EXPECT_EQ(stat.SetInt(nullptr), 42); // a null value stores 0
   EXPECT_EQ(stat.GetInt(false), 0);
 }
 
-// A float stat keeps the float's bits; AddFloat adds atomically, and the text is "%.2f" (0xE00F58).
+// A float stat keeps the float's bits; AddFloat adds atomically, and the text is "%.2f".
 TEST(
   MohoStatItem,
   FloatStatAddsAndPrintsTwoDecimals
@@ -99,8 +99,6 @@ TEST(
   EXPECT_EQ(Text(stat, false), "");
 }
 
-// A tick pulse (ClearChildren(1), 0x00418A90) publishes each tick-mode stat's primary value to its realtime slot
-// and clears the primary; stats in another pulse mode keep their values.
 TEST(
   MohoStatItem,
   TickPulsePublishesAndClearsOnlyTickStats
@@ -123,7 +121,7 @@ TEST(
   EXPECT_EQ(kept->GetInt(true), 0);
 }
 
-// Clear(true) clears the whole subtree; Clear(false) only the stat itself (0x00418B00).
+// Clear(true) clears the whole subtree; Clear(false) only the stat itself.
 TEST(
   MohoStatItem,
   RecursiveClearReachesEveryDescendant

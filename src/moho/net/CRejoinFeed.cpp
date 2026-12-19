@@ -27,13 +27,13 @@
 #include "Common.h"
 #include "EClientMsg.h"
 #include "ECmdStreamOp.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/streams/Stream.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/Stream.h"
+#include "scfa/core/utils/Logging.h"
 #include "INetConnection.h"
 #include "INetConnector.h"
 #include "IMessageReceiver.h"
@@ -67,7 +67,7 @@ namespace
   )
   {
     CMessageStream stream(message, CMessageStream::Access::kReadOnly);
-    gpg::BinaryReader reader(&stream);
+    scfa::BinaryReader reader(&stream);
     std::int32_t value = 0;
     reader.ReadExact(value);
     return value;
@@ -81,7 +81,7 @@ namespace
       return kInvalidCommandSource;
     }
     CMessageStream stream(message, CMessageStream::Access::kReadOnly);
-    gpg::BinaryReader reader(&stream);
+    scfa::BinaryReader reader(&stream);
     std::uint8_t source = kInvalidCommandSource;
     reader.ReadExact(source);
     return source;
@@ -152,7 +152,7 @@ namespace
 
 CRejoinFeed::CRejoinFeed(
   CClientManagerImpl& manager,
-  std::unique_ptr<gpg::Stream> recording,
+  std::unique_ptr<scfa::Stream> recording,
   const int handoverBeat,
   const bool live,
   const int recordingPeer,
@@ -174,7 +174,7 @@ CRejoinFeed::CRejoinFeed(
   if (mLive) {
     for (auto& fromPeer : mBacklog) {
       for (std::size_t index = 0; index < clientCount; ++index) {
-        fromPeer.push_back(std::make_unique<gpg::PipeStream>());
+        fromPeer.push_back(std::make_unique<scfa::PipeStream>());
       }
     }
   }
@@ -231,7 +231,7 @@ void CRejoinFeed::SkipRecordedBeats(
   mManager.mFullyQueuedBeat = mSkippedBeats;
   mManager.mPartiallyQueuedBeat = mSkippedBeats;
 
-  gpg::Logf("REJOIN: the save holds the game to beat %d", mSkippedBeats);
+  scfa::Logf("REJOIN: the save holds the game to beat %d", mSkippedBeats);
 }
 
 void CRejoinFeed::Pump()
@@ -291,7 +291,7 @@ void CRejoinFeed::Pump()
     if (static_cast<std::int32_t>(mLocal->mQueuedBeat) >= mHandoverBeat) {
       mCatchingUp = false;
       mHandoverPending = true;
-      gpg::Logf("REJOIN: caught up to beat %d, the driver issues from here", mHandoverBeat);
+      scfa::Logf("REJOIN: caught up to beat %d, the driver issues from here", mHandoverBeat);
     }
   }
 }
@@ -399,7 +399,7 @@ void CRejoinFeed::NotePeerReport(
 {
   const auto peerIndex = static_cast<std::size_t>(peer.GetIndex());
   CMessageStream stream(msg, CMessageStream::Access::kReadOnly);
-  gpg::BinaryReader reader(&stream);
+  scfa::BinaryReader reader(&stream);
   std::uint8_t kind = 0;
   reader.ReadExact(kind);
   std::int32_t dispatched = 0;
@@ -446,7 +446,7 @@ void CRejoinFeed::NotePeerReport(
   mHandoverBeat = cut;
   mMergedBeat = mPeerDispatched[static_cast<std::size_t>(mRecordingPeer)];
   mBacklogComplete = true;
-  gpg::Logf(
+  scfa::Logf(
     "REJOIN: %d peers reported: recording holds to beat %d, this client's old stream ends at beat %d",
     peers,
     mMergedBeat,
@@ -466,7 +466,7 @@ void CRejoinFeed::NotePeerReport(
 
 int32_t CRejoinFeed::QueueBacklog(
   CClientBase& client,
-  gpg::PipeStream& backlog,
+  scfa::PipeStream& backlog,
   const std::int32_t startBeat,
   const std::int32_t skipThrough,
   const std::int32_t stopAt
@@ -524,7 +524,7 @@ void CRejoinFeed::FinishCatchUp()
         stream.Write(empty);
         client->CClientBase::Process(advance);
         NoteAcks(client->GetIndex(), static_cast<std::int32_t>(client->mQueuedBeat));
-        gpg::Logf(
+        scfa::Logf(
           "REJOIN: client %d's stream was at beat %d past the recording's %d: %d empty beats",
           client->GetIndex(),
           start,
@@ -549,7 +549,7 @@ void CRejoinFeed::FinishCatchUp()
   mHandoverPending = true;
   mBackAt = std::chrono::steady_clock::now();
   ReportStatus();
-  gpg::Logf(
+  scfa::Logf(
     "REJOIN: caught up: recording to beat %d, local client queued to beat %u (cut at %d)",
     mReadBeat,
     mLocal->mQueuedBeat,
@@ -717,7 +717,7 @@ void CRejoinFeed::EndOfRecording()
   mCatchingUp = false;
   mHandoverPending = true;
 
-  gpg::Logf(
+  scfa::Logf(
     "REJOIN: recording ended at beat %d; the driver issued %d beats in %d advances",
     mReadBeat,
     mDriverBeats,
@@ -747,7 +747,7 @@ void CRejoinFeed::EndOfRecording()
 
 CClientManagerImpl* moho::REJOIN_CreateRehearsalManager(
   const LaunchInfoBase& launchInfo,
-  std::unique_ptr<gpg::Stream> recording,
+  std::unique_ptr<scfa::Stream> recording,
   const int localSource,
   const int handoverBeat,
   const int skipBeats
@@ -777,10 +777,10 @@ namespace
   constexpr std::int32_t kRequestWithoutRecording = -1;
 
   /// A sink plus a copy of what was written to it, and how many beats that holds.
-  class CRecordingTee final : public gpg::Stream
+  class CRecordingTee final : public scfa::Stream
   {
   public:
-    explicit CRecordingTee(std::unique_ptr<gpg::Stream> sink);
+    explicit CRecordingTee(std::unique_ptr<scfa::Stream> sink);
     ~CRecordingTee() override;
 
     void VirtWrite(const char* data, size_t size) override;
@@ -800,7 +800,7 @@ namespace
     void Copy(std::vector<char>& bytes, int& beats);
 
   private:
-    std::unique_ptr<gpg::Stream> mSink;
+    std::unique_ptr<scfa::Stream> mSink;
     std::vector<char> mBytes;
     int mBeats{0};
     bool mSealed{false};
@@ -812,7 +812,7 @@ namespace
   CRecordingTee* sRecording = nullptr;
 
   CRecordingTee::CRecordingTee(
-    std::unique_ptr<gpg::Stream> sink
+    std::unique_ptr<scfa::Stream> sink
   )
     : mSink(std::move(sink))
   {
@@ -1049,7 +1049,7 @@ namespace
     const std::int32_t held = static_cast<std::int32_t>(peer.mQueuedBeat);
     std::int32_t beat = static_cast<std::int32_t>(peer.mDispatchedBeat);
     if (cutBeat < beat || cutBeat > held) {
-      gpg::Warnf(
+      scfa::Warnf(
         "REJOIN: ignoring a cut at beat %d from client %d: it has run to %d, held to %d",
         cutBeat,
         peer.GetIndex(),
@@ -1086,7 +1086,7 @@ namespace
         client->mLatestAckReceived[peerIndex] = cutBeat;
       }
     }
-    gpg::Logf(
+    scfa::Logf(
       "REJOIN: client %d's old stream cut at beat %d, %d beats dropped", peer.GetIndex(), cutBeat, held - cutBeat
     );
   }
@@ -1097,7 +1097,7 @@ namespace
   /// Says which saves this client can load: a save is only good for the build and word size that wrote it.
   [[nodiscard]] std::string KeyframeBuildId()
   {
-    return std::string(gpg::diag::BuildCommitShort()) + "/" + std::to_string(sizeof(void*) * 8u);
+    return std::string(scfa::diag::BuildCommitShort()) + "/" + std::to_string(sizeof(void*) * 8u);
   }
 
   /// A file that goes away when it is closed: a save is far too large to be sure of memory for it twice.
@@ -1181,10 +1181,9 @@ namespace
       , mGame(game)
     {}
 
-    gpg::WriteArchive* GetArchive() override
+    scfa::WriteArchive* GetArchive() override
     {
       mStart = std::chrono::steady_clock::now();
-      // A retail-format save changes the sim (see gSimExactArchive); this one must not.
       gSimExactSaveCount.fetch_add(1u);
       gSimExactArchive.store(true);
       mFile = OpenScratchFile();
@@ -1195,7 +1194,7 @@ namespace
         throw std::runtime_error("cannot write the save's header");
       }
       mArchive =
-        net_RejoinFastSave != 0 ? gpg::CreateFastBinaryWriteArchive(mFile) : gpg::CreateBinaryWriteArchive(mFile);
+        net_RejoinFastSave != 0 ? scfa::CreateFastBinaryWriteArchive(mFile) : scfa::CreateBinaryWriteArchive(mFile);
       return mArchive;
     }
 
@@ -1208,7 +1207,7 @@ namespace
 
       std::vector<char> packed;
       if (!data.useSuggestedName || mFile.get() == nullptr) {
-        gpg::Warnf("REJOIN: the save failed: %s", data.saveName.c_str());
+        scfa::Warnf("REJOIN: the save failed: %s", data.saveName.c_str());
       } else {
         packed = PackFile();
       }
@@ -1276,7 +1275,7 @@ namespace
       packed.resize(kPackedHeaderBytes + packedSize);
 
       const auto now = std::chrono::steady_clock::now();
-      gpg::Logf(
+      scfa::Logf(
         "REJOIN: saved the game at beat %u: %llu bytes, %llu packed, %.1f s, %.1f s of it packing",
         mBeat,
         static_cast<unsigned long long>(rawSize),
@@ -1292,7 +1291,7 @@ namespace
     std::uint32_t mBeat = 0;
     std::chrono::steady_clock::time_point mStart{};
     std::shared_ptr<std::FILE> mFile;
-    gpg::WriteArchive* mArchive = nullptr;
+    scfa::WriteArchive* mArchive = nullptr;
   };
 
   // When this client started taking its seat back, for the log.
@@ -1320,7 +1319,7 @@ void moho::REJOIN_MainFrame(
   const auto* const simDriver = dynamic_cast<CSimDriver*>(&driver);
   const Sim* const sim = simDriver != nullptr ? simDriver->GetSimForReplayCheck() : nullptr;
   if (sim == nullptr) {
-    gpg::Warnf("REJOIN: this session cannot save its sim");
+    scfa::Warnf("REJOIN: this session cannot save its sim");
     FinishKeyframe({}, game);
     return;
   }
@@ -1346,29 +1345,29 @@ void moho::REJOIN_PrepareRestore(
   loadInfo->mCommandSources = launchInfo->mCommandSources;
   loadInfo->mLanguage = launchInfo->mLanguage;
   loadInfo->mCheatsEnabled = launchInfo->mCheatsEnabled;
-  loadInfo->mReadArchive = gpg::CreateBinaryReadArchive(sRestoreFile);
+  loadInfo->mReadArchive = scfa::CreateBinaryReadArchive(sRestoreFile);
   sRestoreFile.reset();
 
   SIM_BeginKeyframeRestore(sRestoreHeader);
   // Unlike a replay's, this session's clients already count in the game's own beats.
   gSimBeatOrigin.store(0);
   sessionInfo.mLaunchInfo = std::static_pointer_cast<LaunchInfoBase>(loadInfo);
-  gpg::Logf(
+  scfa::Logf(
     "REJOIN: loading the save of beat %u, %.1f s after starting",
     sRestoreHeader.beat,
     std::chrono::duration<double>(std::chrono::steady_clock::now() - sRejoinStart).count()
   );
 }
 
-std::unique_ptr<gpg::Stream> moho::REJOIN_WrapRecording(
-  std::unique_ptr<gpg::Stream> sink
+std::unique_ptr<scfa::Stream> moho::REJOIN_WrapRecording(
+  std::unique_ptr<scfa::Stream> sink
 )
 {
   return std::make_unique<CRecordingTee>(std::move(sink));
 }
 
 void moho::REJOIN_SealRecordingAt(
-  gpg::Stream* const stream,
+  scfa::Stream* const stream,
   const int beats
 )
 {
@@ -1386,7 +1385,7 @@ bool moho::REJOIN_CopyRecording(
 }
 
 void moho::REJOIN_SealRecordingHeader(
-  gpg::Stream* const stream
+  scfa::Stream* const stream
 )
 {
   if (auto* const tee = dynamic_cast<CRecordingTee*>(stream)) {
@@ -1616,13 +1615,13 @@ namespace
         return;
       }
       if (mSeat.mEjectPending || mSeat.mEjected) {
-        gpg::Logf("REJOIN: client %d asked for a seat this player voted to eject", mSeat.GetIndex());
+        scfa::Logf("REJOIN: client %d asked for a seat this player voted to eject", mSeat.GetIndex());
         Refuse(ERejoinRefusal::Ejected);
         return;
       }
       CPeerFeatures& features = *mManager.mPeerFeatures;
       if (!features.HasRejoinKey(mSeat.GetIndex())) {
-        gpg::Warnf("REJOIN: client %d's seat was asked for, and this client has no key for it", mSeat.GetIndex());
+        scfa::Warnf("REJOIN: client %d's seat was asked for, and this client has no key for it", mSeat.GetIndex());
         Refuse(ERejoinRefusal::Key);
         return;
       }
@@ -1657,10 +1656,10 @@ namespace
       }
       std::memcpy(signature.data(), message.mBuff.start_ + 3 + kKindBytes, signature.size());
       if (mManager.mPeerFeatures->CheckRejoinProof(mSeat.GetIndex(), mManager.mLocalClient->GetIndex(), signature)) {
-        gpg::Logf("REJOIN: client %d proved its seat", mSeat.GetIndex());
+        scfa::Logf("REJOIN: client %d proved its seat", mSeat.GetIndex());
         mState = EState::Proven;
       } else {
-        gpg::Warnf("REJOIN: client %d's proof failed; it gets nothing of the game", mSeat.GetIndex());
+        scfa::Warnf("REJOIN: client %d's proof failed; it gets nothing of the game", mSeat.GetIndex());
         Refuse(ERejoinRefusal::Key);
       }
     }
@@ -1711,7 +1710,7 @@ namespace
           WidenRejoinLink(link);
         }
         manager.mPeerFeatures->NoteRejoinStarted(seat.GetIndex());
-        gpg::Logf("REJOIN: client %d:%s came back on a new link", seat.GetIndex(), seat.GetNickname().c_str());
+        scfa::Logf("REJOIN: client %d:%s came back on a new link", seat.GetIndex(), seat.GetNickname().c_str());
         sPendingServes.push_back(candidate.Serve());
         for (CMessage& message : candidate.AfterProof()) {
           seat.ReceiveMessage(&message, nullptr);
@@ -1829,7 +1828,7 @@ void moho::REJOIN_ServeRestartedPeers(
       }
     }
     sCandidates.push_back(std::make_unique<CRejoinCandidate>(manager, *peer, link));
-    gpg::Logf("REJOIN: client %d:%s is asked to prove its seat", peer->GetIndex(), peer->GetNickname().c_str());
+    scfa::Logf("REJOIN: client %d:%s is asked to prove its seat", peer->GetIndex(), peer->GetNickname().c_str());
   }
 
   for (std::size_t index = 0; index < sPendingServes.size();) {
@@ -1843,7 +1842,7 @@ void moho::REJOIN_ServeRestartedPeers(
       std::vector<char> bytes;
       int beats = 0;
       if (!CopyRecording(bytes, beats)) {
-        gpg::Warnf("REJOIN: client %d asked for the recording, and this client has none", pending.peer->GetIndex());
+        scfa::Warnf("REJOIN: client %d asked for the recording, and this client has none", pending.peer->GetIndex());
       } else if (beats < manager.mDispatchedBeat) {
         // The sim thread is still writing the beat it dispatched last.
         ++index;
@@ -1876,7 +1875,7 @@ void moho::REJOIN_ServeRestartedPeers(
         pending.peer->Process(size);
         SendBacklogBytes(*pending.peer, kRecordingBacklog, bytes.data(), bytes.size());
         SendBacklogBytes(*pending.peer, kKeyframeBacklog, keyframe.data(), keyframe.size());
-        gpg::Logf(
+        scfa::Logf(
           "REJOIN: sending client %d the recording: %d beats, %u bytes, and a save of %u bytes",
           pending.peer->GetIndex(),
           beats,
@@ -1886,7 +1885,7 @@ void moho::REJOIN_ServeRestartedPeers(
       }
     }
     SendBacklog(manager, *pending.peer);
-    gpg::Logf(
+    scfa::Logf(
       "REJOIN: client %d:%s served: dispatched to beat %d, its data held to beat %u",
       pending.peer->GetIndex(),
       pending.peer->GetNickname().c_str(),
@@ -1915,12 +1914,12 @@ void moho::REJOIN_HandlePeerMessage(
     const std::string id(msg.mBuff.start_ + idOffset, strnlen(msg.mBuff.start_ + idOffset, idBytes));
     (void)id;
     // A seat is asked for on a candidate's link (CRejoinCandidate), never on the seat's own.
-    gpg::Warnf("REJOIN: ignoring a request for its seat from client %d, which is connected", peer.GetIndex());
+    scfa::Warnf("REJOIN: ignoring a request for its seat from client %d, which is connected", peer.GetIndex());
     return;
   }
 
   if (!manager.mPeerFeatures->RejoinProven(peer.GetIndex())) {
-    gpg::Warnf("REJOIN: ignoring a report from client %d, which has not proved its seat", peer.GetIndex());
+    scfa::Warnf("REJOIN: ignoring a report from client %d, which has not proved its seat", peer.GetIndex());
     return;
   }
 
@@ -2129,14 +2128,14 @@ fa::auto_ptr<SWldSessionInfo> moho::REJOIN_PollSetup(
   }
 
   const std::vector<char>& bytes = list.front()->receiver.Recording();
-  gpg::Logf(
+  scfa::Logf(
     "REJOIN: received the recording from the first peer, %u bytes, %.1f s after starting",
     static_cast<unsigned int>(bytes.size()),
     std::chrono::duration<double>(std::chrono::steady_clock::now() - sRejoinStart).count()
   );
-  std::unique_ptr<gpg::Stream> recording;
+  std::unique_ptr<scfa::Stream> recording;
   fa::auto_ptr<SWldSessionInfo> sessionInfo = VCR_SetupReplaySessionFromStream(
-    std::make_unique<gpg::MemBufferStream>(gpg::CopyMemBuffer(bytes.data(), bytes.size())),
+    std::make_unique<scfa::MemBufferStream>(scfa::CopyMemBuffer(bytes.data(), bytes.size())),
     "the peer's recording",
     failureReason,
     &recording
@@ -2171,15 +2170,15 @@ fa::auto_ptr<SWldSessionInfo> moho::REJOIN_PollSetup(
     ) {
       sRestoreFile = file;
       skipBeats = static_cast<int>(sRestoreHeader.beat) - 1;
-      gpg::Logf(
+      scfa::Logf(
         "REJOIN: received a save of beat %u, %llu bytes", sRestoreHeader.beat, static_cast<unsigned long long>(rawSize)
       );
     } else {
-      gpg::Warnf("REJOIN: the save that came could not be read");
+      scfa::Warnf("REJOIN: the save that came could not be read");
       return refuse("The save of the game could not be read.");
     }
   } else if (net_RejoinKeyframes != 0) {
-    gpg::Warnf("REJOIN: no save of the game came from the peer");
+    scfa::Warnf("REJOIN: no save of the game came from the peer");
     return refuse("No save of the game came from the other player. Their game may be a different build.");
   }
 
@@ -2237,7 +2236,7 @@ fa::auto_ptr<SWldSessionInfo> moho::REJOIN_PollSetup(
     }
   }
   sessionInfo->mClientManager = manager;
-  gpg::Logf("REJOIN: taking source %d back from peers %s", localSource, setup.peers.c_str());
+  scfa::Logf("REJOIN: taking source %d back from peers %s", localSource, setup.peers.c_str());
   sSetup.reset();
   return sessionInfo;
 }

@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (Android port): platform/posix/Backtrace.h on the unwinder's
-// _Unwind_Backtrace, for bionic, which declares backtrace(3) from API level 33 only.
+// Added in our engine implementation (Android port): platform/posix/Backtrace.h on
+// the unwinder's _Unwind_Backtrace, for bionic, which declares backtrace(3) from API
+// level 33 only.
 
 #if SCFA_PLATFORM_ANDROID // bionic declares backtrace(3) from API level 33 only
 

@@ -2,13 +2,13 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// FAF addition, not in the shipped binary.
+// Added in our engine implementation.
 //
-// Engine addition (`ren_Atmosphere`): height fog lit by the sun, with shafts of light and shadow where hills block
-// it (AtmosphereShader.h). The fog lies over the low ground (its density falls off with height above the map's
-// low ground or its water), takes the map's sun and ambient colours, and never takes more than
-// `ren_AtmosphereMax` of a pixel's colour, so units stay visible. Off by default. Direct3D 12 and Vulkan only (it
-// reads the bound depth target, as ren_Ao does). The sun-height bake runs once per map and sun direction; each
+// Added in our engine implementation (`ren_Atmosphere`): height fog lit by the sun, with shafts of light and
+// shadow where hills block it (AtmosphereShader.h). The fog lies over the low ground (its density falls off with
+// height above the map's low ground or its water), takes the map's sun and ambient colours, and never takes more
+// than `ren_AtmosphereMax` of a pixel's colour, so units stay visible. Off by default. Direct3D 12 and Vulkan only
+// (it reads the bound depth target, as ren_Ao does). The sun-height bake runs once per map and sun direction; each
 // frame costs one half-resolution compute pass and one full-screen composite.
 
 #include <cstddef>
@@ -17,12 +17,12 @@
 
 #include <memory>
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
   class GpuBuffer;
   class GpuProgram;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -49,19 +49,19 @@ namespace moho
     /** Bakes the sun heights for the map's heightfield and `sun` when either changed; false when it can't. */
     [[nodiscard]] bool PrepareSunHeights(const float sun[3]);
 
-    gpg::gal::Device* mDevice = nullptr;
+    scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
-    std::shared_ptr<gpg::gal::GpuProgram> mCompute;
-    std::shared_ptr<gpg::gal::GpuProgram> mBake;
-    std::shared_ptr<gpg::gal::GpuProgram> mComposite;
+    std::shared_ptr<scfa::gal::GpuProgram> mCompute;
+    std::shared_ptr<scfa::gal::GpuProgram> mBake;
+    std::shared_ptr<scfa::gal::GpuProgram> mComposite;
     // ren_AtmosphereVolume: the volume's programs and its two buffers (cells, then the summed cells).
-    std::shared_ptr<gpg::gal::GpuProgram> mFroxels;
-    std::shared_ptr<gpg::gal::GpuProgram> mFroxelSum;
-    std::shared_ptr<gpg::gal::GpuProgram> mFroxelApply;
-    std::shared_ptr<gpg::gal::GpuProgram> mGlow; // the lights' glow, added after the composite
-    std::shared_ptr<gpg::gal::GpuBuffer> mVolume;
-    std::shared_ptr<gpg::gal::GpuBuffer> mVolumeSum;
-    std::shared_ptr<gpg::gal::GpuBuffer> mTerms;
+    std::shared_ptr<scfa::gal::GpuProgram> mFroxels;
+    std::shared_ptr<scfa::gal::GpuProgram> mFroxelSum;
+    std::shared_ptr<scfa::gal::GpuProgram> mFroxelApply;
+    std::shared_ptr<scfa::gal::GpuProgram> mGlow; // the lights' glow, added after the composite
+    std::shared_ptr<scfa::gal::GpuBuffer> mVolume;
+    std::shared_ptr<scfa::gal::GpuBuffer> mVolumeSum;
+    std::shared_ptr<scfa::gal::GpuBuffer> mTerms;
     std::uint32_t mTermCapacity = 0U;
 
     // The bake: the heightfield it was made from, the sun, the buffers.
@@ -70,8 +70,8 @@ namespace moho
     std::int32_t mFieldWidth = 0;
     std::int32_t mFieldHeight = 0;
     float mBakedSun[3]{};
-    std::shared_ptr<gpg::gal::GpuBuffer> mHeights;
-    std::shared_ptr<gpg::gal::GpuBuffer> mSunHeights;
+    std::shared_ptr<scfa::gal::GpuBuffer> mHeights;
+    std::shared_ptr<scfa::gal::GpuBuffer> mSunHeights;
     std::uint32_t mCellSize = 1U;
     std::uint32_t mCellsAcross = 0U;
     std::uint32_t mCellsDown = 0U;

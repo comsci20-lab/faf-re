@@ -8,8 +8,7 @@ namespace scfa::editor
 {
   /**
    * The theme's accent (ui/EdTheme: ticks, the tool in use, a picked tile, the current army), for what panels draw
-   * themselves: ImGui's CheckMark colour, which the theme's `accent` sets. Panels use this, never a colour of their
-   * own, so every theme recolours them.
+   * themselves: ImGui's CheckMark colour, which the theme's `accent` sets.
    */
   [[nodiscard]] inline ImVec4 AccentColor(
     const float alpha = 1.0f

@@ -36,12 +36,12 @@ namespace moho::shadowfilter
     // (percentage-closer soft shadows): contact shadows stay sharp, far ones soften.
     //
     // Cascades (ren_ShadowCascades): on Direct3D 12 and Vulkan the shadow texture can be an atlas of tiles, the finer
-    // ones covering less of the view (gpg/gal/effects/ShadowCascades.h). The effect layer gives the lookup `tex2Dtile`,
-    // `tex2Dtilesize` and `tex2Dtileload`: the lookup finds the tile that holds its centre once, and takes every tap in
-    // the texels of that tile, as offsets in the texture's own coordinates. (Offsets in the whole-view map's
-    // coordinates would read a finer tile at the whole-view map's texel size, and a point snap in those would miss the
-    // atlas's texel centres.) Without cascades, and on Direct3D 11, the tile is the identity and the texture is the
-    // map.
+    // ones covering less of the view (scfa/gal/effects/ShadowCascades.h). The effect layer gives the lookup
+    // `tex2Dtile`, `tex2Dtilesize` and `tex2Dtileload`: the lookup finds the tile that holds its centre once, and takes
+    // every tap in the texels of that tile, as offsets in the texture's own coordinates. (Offsets in the whole-view
+    // map's coordinates would read a finer tile at the whole-view map's texel size, and a point snap in those would
+    // miss the atlas's texel centres.) Without cascades, and on Direct3D 11, the tile is the identity and the texture
+    // is the map.
     //
     // The ground receives with its own, small bias (the epsilon its vertex shaders put on the shadow depth, less most
     // of it, see ShadowLookup) and the receiver-plane term: a bias as large as a unit's leaves a lit strip between a

@@ -10,7 +10,7 @@
 
 namespace scfa::editor
 {
-  /** The lobby preview's side in pixels (the game's and the retail editor's). */
+  /** The lobby preview's side in pixels. */
   constexpr int kPreviewSide = 256;
 
   /** A dot drawn on the preview: a start position, a mass or hydrocarbon point. */
@@ -33,8 +33,7 @@ namespace scfa::editor
     int side = kPreviewSide;
     /**
      * Studio's look: the ground's colour from the texture layers at a world point (0..255 each; false: the height
-     * tint), and the map's sun (direction towards it, its colour and the ambience, the lighting's multiplier) in place
-     * of the fixed light from the north-west.
+     * tint).
      */
     std::function<bool(float x, float z, float (&rgb)[3])> groundColour;
     bool sun = false;
@@ -57,9 +56,8 @@ namespace scfa::editor
   [[nodiscard]] PreviewFrame PreviewFrameOf(float mapWidth, float mapDepth, int side = kPreviewSide);
 
   /**
-   * The preview picture, kPreviewSide squared, 0xAARRGGBB row by row from the north: the heights shaded (lit from
-   * the north-west) and tinted by height (green low ground to grey and white peaks), the sea blue by its depth, the
-   * dots on top; outside the map black. `heights` covers the whole map (its words 1/128 of a game unit).
+   * The preview picture, kPreviewSide squared, 0xAARRGGBB row by row from the north: the heights shaded (lit from the
+   * north-west) and tinted by height (green low ground to grey and white peaks), the sea blue by its depth.
    */
   [[nodiscard]] std::vector<std::uint32_t>
   PreviewPixels(const HeightImage& heights, float mapWidth, float mapDepth, const PreviewOptions& options);

@@ -65,10 +65,9 @@ TEST(
   ran = true;
   lua::ArenaReserve();
   ASSERT_TRUE(gReserveBytes >= kTestSpans * kSpanBytes) << "Reserved arena is too small for this test";
-  // Restrict usable capacity without changing the OS reservation. This forces frequent
-  // pressure recovery cheaply; it does not test the OS reservation fallback branches.
-  // Run in a fresh standalone process. These internal-state checks and this capacity
-  // override must not run alongside other threads or other users of the arena.
+  // Restrict usable capacity without changing the OS reservation. Run in a fresh
+  // standalone process. These internal-state checks and this capacity override must
+  // not run alongside other threads or other users of the arena.
   gReserveBytes = kTestSpans * kSpanBytes;
 
   std::vector<LiveAllocation> live;

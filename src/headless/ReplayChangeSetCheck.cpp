@@ -9,7 +9,7 @@
 #include "moho/sim/SimDriver.h"
 #include "remote/VisibilityOracle.h"
 
-// Engine addition, server mode: see ReplayChangeSetCheck.h.
+// Added in our engine implementation, server mode: see ReplayChangeSetCheck.h.
 
 namespace scfa::headless
 {

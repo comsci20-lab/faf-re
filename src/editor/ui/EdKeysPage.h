@@ -20,10 +20,8 @@ namespace scfa::editor
   [[nodiscard]] bool KeysPageCapturing();
 
   /**
-   * Settings › Keys, drawn into the current window: a filter, then every command by category with its two keys. A
-   * key's button waits for the next key (Escape stops waiting, Backspace takes the key away); a key another command
-   * has is said on both rows, with a button that takes it from the other. Each row resets to its default, and Reset
-   * all does every row. True when keys changed this frame (the caller writes keys.ini).
+   * Settings › Keys, drawn into the current window: a filter, then every command by category with its two keys. A key's
+   * button waits for the next key (Escape stops waiting, Backspace takes the key away).
    */
   bool DrawKeysPage(EdCommands& commands, const EdKeyDefaults& defaults);
 } // namespace scfa::editor

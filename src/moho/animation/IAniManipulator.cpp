@@ -12,10 +12,10 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "Wm3Vector3.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "moho/math/Vector3.h"
 #include "moho/animation/CAniActor.h"
 #include "moho/animation/CAniPose.h"
 #include "moho/animation/CAniSkel.h"
@@ -32,7 +32,7 @@
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/Unit.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -54,14 +54,8 @@ namespace
   constexpr const char* kIAniManipulatorDestroyHelpText = "Manipulator:Destroy() -- destroy a manipulator.";
 
   /**
-   * Cubic arccos approximation shared by the foot-plant leg solve.
-   *
-   * The engine inlines this polynomial twice inside
-   * `CFootPlantManipulator::ManipulatorUpdate` (0x00639941-0x0063996B and
-   * 0x00639B53-0x00639B7D) and also keeps one out-of-line copy behind
-   * `ApproximateFootPlantAcosLane`. Coefficients are read straight from
-   * `.rdata`: 1.5707288 (0x00E4F76C), 0.21211439 (0x00E4F770), 0.074261002
-   * (0x00E4F774) and -0.018729299 (0x00E4F778).
+   * Cubic arccos approximation shared by the foot-plant leg solve. Coefficients:
+   * 1.5707288, 0.21211439, 0.074261002 and -0.018729299.
    */
   [[nodiscard]] float ApproximateFootPlantAcos(
     const float value
@@ -72,9 +66,6 @@ namespace
   }
 
   /**
-   * Address: 0x0050CCF0 (FUN_0050CCF0, sub_50CCF0)
-   *
-   * What it does:
    * Evaluates the foot-plant solve's fast arcsine: half pi minus the
    * polynomial arccos approximation of one normalized input scalar.
    */
@@ -82,7 +73,6 @@ namespace
     const float value
   ) noexcept
   {
-    // 0x0050CD23: `fsubr [0x00FB7914]`, the half-pi float.
     return moho::kHalfPi - ApproximateFootPlantAcos(value);
   }
 
@@ -90,10 +80,6 @@ namespace
   ManipulatorFromActorOrderLinkSlot(moho::TDatListItem<moho::IAniManipulator, void>* const* linkSlot) noexcept;
 
   /**
-   * Address: 0x0063C0E0 (FUN_0063C0E0)
-   * Address: 0x0063C0F0 (FUN_0063C0F0)
-   *
-   * What it does:
    * Converts one actor-order link slot to owning `IAniManipulator*`.
    */
   moho::IAniManipulator* ManipulatorFromActorOrderLinkSlot(
@@ -109,53 +95,45 @@ namespace
       owner_from_member_node<moho::IAniManipulator, &moho::IAniManipulator::mActorOrderLink>(link);
   }
 
-  [[nodiscard]] gpg::RRef BuildFootPlantManipulatorRef(
+  [[nodiscard]] scfa::RRef BuildFootPlantManipulatorRef(
     moho::CFootPlantManipulator* const object
   )
   {
-    gpg::RRef out{};
-    gpg::RRef_CFootPlantManipulator(&out, object);
+    scfa::RRef out{};
+    scfa::RRef_CFootPlantManipulator(&out, object);
     return out;
   }
 
   /**
-   * Address: 0x00635520 (FUN_00635520, gpg::RRef_CBoneEntityManipulator)
-   * Mangled: ?RRef_CBoneEntityManipulator@gpg@@YAPAVRRef@1@PAV01@PAVCBoneEntityManipulator@Moho@@@Z
-   *
-   * IDA signature:
-   * gpg::RRef *__cdecl gpg::RRef_CBoneEntityManipulator(gpg::RRef *outRef, Moho::CBoneEntityManipulator *value);
-   *
-   * What it does:
-   * Builds one reflected reference for a `CBoneEntityManipulator` instance,
-   * preserving derived runtime type and base-adjusted object lane when the
-   * actual RTTI type descriptor differs from `CBoneEntityManipulator::sType`.
+   * Builds one reflected reference for a `CBoneEntityManipulator` instance, preserving derived runtime type and
+   * base-adjusted object lane when the actual RTTI type descriptor differs from `CBoneEntityManipulator::sType`.
    */
-  [[nodiscard]] gpg::RRef BuildBoneEntityManipulatorRef(
+  [[nodiscard]] scfa::RRef BuildBoneEntityManipulatorRef(
     moho::CBoneEntityManipulator* const object
   )
   {
-    static gpg::RType* sStaticType = nullptr;
+    static scfa::RType* sStaticType = nullptr;
     if (sStaticType == nullptr) {
-      sStaticType = gpg::LookupRType(typeid(moho::CBoneEntityManipulator));
+      sStaticType = scfa::LookupRType(typeid(moho::CBoneEntityManipulator));
     }
 
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = nullptr;
     out.mType = sStaticType;
     if (object == nullptr) {
       return out;
     }
 
-    gpg::RType* runtimeType = sStaticType;
+    scfa::RType* runtimeType = sStaticType;
     try {
-      runtimeType = gpg::LookupRType(typeid(*object));
+      runtimeType = scfa::LookupRType(typeid(*object));
     } catch (...) {
       runtimeType = sStaticType;
     }
 
     int baseOffset = 0;
     if (runtimeType != nullptr && sStaticType != nullptr && runtimeType->IsDerivedFrom(sStaticType, &baseOffset)) {
-      out.mObj = gpg::CompleteObject(object, baseOffset);
+      out.mObj = scfa::CompleteObject(object, baseOffset);
       out.mType = runtimeType;
       return out;
     }
@@ -166,25 +144,19 @@ namespace
   }
 
   /**
-   * Address: 0x006351D0 (FUN_006351D0, Moho::CBoneEntityManipulatorTypeInfo::NewRef)
-   *
-   * What it does:
    * Allocates and constructs one `CBoneEntityManipulator`, then returns it as
    * a typed `RRef` for RTTI allocation callbacks.
    */
-  [[nodiscard]] gpg::RRef CreateBoneEntityManipulatorRefCallback()
+  [[nodiscard]] scfa::RRef CreateBoneEntityManipulatorRefCallback()
   {
     return BuildBoneEntityManipulatorRef(new moho::CBoneEntityManipulator());
   }
 
   /**
-   * Address: 0x00635270 (FUN_00635270, Moho::CBoneEntityManipulatorTypeInfo::CtrRef)
-   *
-   * What it does:
    * Placement-constructs one `CBoneEntityManipulator` in caller storage and
    * returns the typed reflected reference.
    */
-  [[nodiscard]] gpg::RRef ConstructBoneEntityManipulatorRefCallback(
+  [[nodiscard]] scfa::RRef ConstructBoneEntityManipulatorRefCallback(
     void* const storage
   )
   {
@@ -196,9 +168,6 @@ namespace
   }
 
   /**
-   * Address: 0x00635250 (FUN_00635250, Moho::CBoneEntityManipulatorTypeInfo::Delete)
-   *
-   * What it does:
    * Deletes a heap-allocated `CBoneEntityManipulator` through the reflected
    * delete callback slot; wired via `typeInfo->deleteFunc_` below.
    */
@@ -212,12 +181,8 @@ namespace
   }
 
   /**
-   * Address: 0x006352E0 (FUN_006352E0, Moho::CBoneEntityManipulatorTypeInfo::Destruct)
-   *
-   * What it does:
-   * In-place destructs a `CBoneEntityManipulator` through the reflected
-   * destruct callback slot, without freeing storage; wired via
-   * `typeInfo->dtrFunc_` below.
+   * In-place destructs a `CBoneEntityManipulator` through the reflected destruct callback slot, without freeing
+   * storage; wired via `typeInfo->dtrFunc_` below.
    */
   void DestructBoneEntityManipulatorCallback(
     void* const object
@@ -229,38 +194,26 @@ namespace
   }
 
   /**
-   * Address: 0x00635310 (FUN_00635310, Moho::CBoneEntityManipulatorTypeInfo::AddBase_IAniManipulator)
-   * Address: 0x0063A150 (FUN_0063A150, Moho::CFootPlantManipulatorTypeInfo::AddBase_IAniManipulator)
-   *
-   * What it does:
-   * Registers `IAniManipulator` as one reflected base lane at offset `+0x00`.
-   * The binary emits one byte-identical copy of this body per manipulator
-   * TypeInfo class (compare `Moho::CAimManipulatorTypeInfo::AddBase_IAniManipulator`,
-   * `CAimManipulatorTypeInfo.cpp`); both addresses above resolve to this same
-   * mechanic, so it is recovered once and shared by both `Init` overrides
-   * below rather than duplicated per type.
+   * Registers `IAniManipulator` as one reflected base lane.
    */
   void AddIAniManipulatorBase(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBaseType(typeInfo, moho::IAniManipulator::StaticGetClass());
+    scfa::AddReflectedBaseType(typeInfo, moho::IAniManipulator::StaticGetClass());
   }
 
-  [[nodiscard]] gpg::RRef CreateFootPlantManipulatorRefCallback();
-  [[nodiscard]] gpg::RRef ConstructFootPlantManipulatorRefCallback(void* storage);
+  [[nodiscard]] scfa::RRef CreateFootPlantManipulatorRefCallback();
+  [[nodiscard]] scfa::RRef ConstructFootPlantManipulatorRefCallback(void* storage);
   void DeleteFootPlantManipulatorCallback(void* object);
   void DestructFootPlantManipulatorCallback(void* object);
 
   /**
-   * Address: 0x00634AC0 (FUN_00634AC0, Moho::CBoneEntityManipulatorTypeInfo::Init)
-   *
-   * What it does:
    * Initializes reflected lifecycle callbacks for `CBoneEntityManipulator`,
    * adds `IAniManipulator` as base RTTI, then finalizes the type descriptor.
    */
-  gpg::RType* InitBoneEntityManipulatorTypeInfo(
-    gpg::RType* const typeInfo
+  scfa::RType* InitBoneEntityManipulatorTypeInfo(
+    scfa::RType* const typeInfo
   )
   {
     if (typeInfo == nullptr) {
@@ -273,20 +226,17 @@ namespace
     typeInfo->deleteFunc_ = &DeleteBoneEntityManipulatorCallback;
     typeInfo->dtrFunc_ = &DestructBoneEntityManipulatorCallback;
     AddIAniManipulatorBase(typeInfo);
-    typeInfo->gpg::RType::Init();
+    typeInfo->scfa::RType::Init();
     typeInfo->Finish();
     return typeInfo;
   }
 
   /**
-   * Address: 0x00639120 (FUN_00639120, Moho::CFootPlantManipulatorTypeInfo::Init)
-   *
-   * What it does:
    * Initializes reflected lifecycle callbacks for `CFootPlantManipulator`,
    * adds `IAniManipulator` as base RTTI, then finalizes the type descriptor.
    */
-  gpg::RType* InitFootPlantManipulatorTypeInfo(
-    gpg::RType* const typeInfo
+  scfa::RType* InitFootPlantManipulatorTypeInfo(
+    scfa::RType* const typeInfo
   )
   {
     if (typeInfo == nullptr) {
@@ -299,31 +249,25 @@ namespace
     typeInfo->deleteFunc_ = &DeleteFootPlantManipulatorCallback;
     typeInfo->dtrFunc_ = &DestructFootPlantManipulatorCallback;
     AddIAniManipulatorBase(typeInfo);
-    typeInfo->gpg::RType::Init();
+    typeInfo->scfa::RType::Init();
     typeInfo->Finish();
     return typeInfo;
   }
 
   /**
-   * Address: 0x0063A030 (FUN_0063A030, Moho::CFootPlantManipulatorTypeInfo::NewRef)
-   *
-   * What it does:
    * Allocates and constructs one `CFootPlantManipulator`, then returns it as a
    * typed `RRef` for RTTI allocation callbacks.
    */
-  [[nodiscard]] gpg::RRef CreateFootPlantManipulatorRefCallback()
+  [[nodiscard]] scfa::RRef CreateFootPlantManipulatorRefCallback()
   {
     return BuildFootPlantManipulatorRef(new moho::CFootPlantManipulator());
   }
 
   /**
-   * Address: 0x0063A0D0 (FUN_0063A0D0, Moho::CFootPlantManipulatorTypeInfo::CtrRef)
-   *
-   * What it does:
    * Placement-constructs one `CFootPlantManipulator` in caller storage and
    * returns the typed reflected reference.
    */
-  [[nodiscard]] gpg::RRef ConstructFootPlantManipulatorRefCallback(
+  [[nodiscard]] scfa::RRef ConstructFootPlantManipulatorRefCallback(
     void* const storage
   )
   {
@@ -335,9 +279,6 @@ namespace
   }
 
   /**
-   * Address: 0x0063A0B0 (FUN_0063A0B0, Moho::CFootPlantManipulatorTypeInfo::Delete)
-   *
-   * What it does:
    * Deletes a heap-allocated `CFootPlantManipulator` through the reflected
    * delete callback slot; wired via `typeInfo->deleteFunc_` below.
    */
@@ -351,12 +292,8 @@ namespace
   }
 
   /**
-   * Address: 0x0063A140 (FUN_0063A140, Moho::CFootPlantManipulatorTypeInfo::Destruct)
-   *
-   * What it does:
-   * In-place destructs a `CFootPlantManipulator` through the reflected
-   * destruct callback slot, without freeing storage; wired via
-   * `typeInfo->dtrFunc_` below.
+   * In-place destructs a `CFootPlantManipulator` through the reflected destruct callback slot, without freeing storage;
+   * wired via `typeInfo->dtrFunc_` below.
    */
   void DestructFootPlantManipulatorCallback(
     void* const object
@@ -367,18 +304,12 @@ namespace
     }
   }
 
-  /**
-   * Address: 0x00BFA9B0 (FUN_00BFA9B0, atexit destructor of the moho::CBoneEntityManipulatorTypeInfo object)
-   */
   [[nodiscard]] moho::CBoneEntityManipulatorTypeInfo* AcquireCBoneEntityManipulatorTypeInfo()
   {
     static moho::CBoneEntityManipulatorTypeInfo sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BFABC0 (FUN_00BFABC0, atexit destructor of the moho::CFootPlantManipulatorTypeInfo object)
-   */
   [[nodiscard]] moho::CFootPlantManipulatorTypeInfo* AcquireCFootPlantManipulatorTypeInfo()
   {
     static moho::CFootPlantManipulatorTypeInfo sInstance;
@@ -386,9 +317,6 @@ namespace
   }
 
   /**
-   * Address: 0x0063ACE0 (FUN_0063ACE0, sub_63ACE0)
-   *
-   * What it does:
    * Inserts `manipulator` into CAniActor's intrusive order list sorted by
    * ascending `mPrecedence`.
    */
@@ -412,9 +340,6 @@ namespace
   }
 
   /**
-   * Address: 0x0063B740 (FUN_0063B740)
-   *
-   * What it does:
    * Unlinks one manipulator from actor-order lanes, updates precedence, then
    * reinserts it through `CAniActor::AddManipulator`.
    */
@@ -432,92 +357,48 @@ namespace
   }
 
   /**
-   * Address: 0x0063CD60 (FUN_0063CD60, ?AddBase_CScriptEvent@IAniManipulatorTypeInfo@Moho@@SGXPAVRType@gpg@@@Z)
-   *
-   * IDA signature:
-   * void __stdcall Moho::IAniManipulatorTypeInfo::AddBase_CScriptEvent(gpg::RType* typeInfo);
-   *
-   * What it does:
-   * Registers `CScriptEvent` as a zero-offset base of the manipulator type.
-   * The descriptor lookup populates `CScriptEvent::sType` on first use - that
-   * static is the cache every other `CScriptEvent` reflection path reads, so
-   * skipping the store leaves them resolving null.
+   * Registers `CScriptEvent` as a zero-offset base of the manipulator type. The descriptor lookup populates
+   * `CScriptEvent::sType` on first use - that static is the cache every other `CScriptEvent` reflection path reads.
    */
   void AddCScriptEventBase(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBaseViaSlot<moho::CScriptEvent>(typeInfo);
+    scfa::AddReflectedBaseViaSlot<moho::CScriptEvent>(typeInfo);
   }
 
-  gpg::RType* gSimType = nullptr;
-  gpg::RType* gWeakPtrUnitType = nullptr;
+  scfa::RType* gSimType = nullptr;
+  scfa::RType* gWeakPtrUnitType = nullptr;
 
-  // Address: 0x00BD2C40 (dynamic initializer for the global
-  // `IAniManipulatorSerializer` singleton, __xc_a-reachable) -- MSVC's own
-  // compiler-generated dynamic initializer for this global runs the real
-  // `gpg::SerSaveLoadHelper<IAniManipulator>` ctor (calls
-  // `gpg::SerHelperBase::SerHelperBase`, binds `mLoadCallback`/`mSaveCallback`
-  // to the template's `Deserialize`/`Serialize`, installs the vtable) and
-  // registers the real mangled destructor
-  // (`??1IAniManipulatorSerializer@Moho@@QAE@@Z`, 0x00BFAE20) via `atexit`.
-  // Dead zero-xref duplicate ctor: 0x0063BA30. See the Doxygen comment on
-  // the declaration (IAniManipulator.h) for the full per-instantiation
-  // address list.
+  // See the Doxygen comment on the declaration (IAniManipulator.h) for the full
+  // per-instantiation address list.
   moho::IAniManipulatorSerializer gIAniManipulatorSerializer;
 
-  // Address: 0x00BD2460 (dynamic initializer for the global
-  // `CBoneEntityManipulatorSerializer` singleton, __xc_a-reachable) -- MSVC's
-  // own compiler-generated dynamic initializer for this global runs the real
-  // `gpg::SerSaveLoadHelper<CBoneEntityManipulator>` ctor (self-links into
-  // `sNewHelpers`, binds `mLoadCallback`/`mSaveCallback` to the template's
-  // `Deserialize`/`Serialize`, installs the vtable) and registers the real
-  // mangled destructor (`??1CBoneEntityManipulatorSerializer@Moho@@QAE@@Z`,
-  // 0x00BFAA10) via `atexit`. Dead zero-xref COMDAT duplicate ctors:
-  // 0x00634BE0, 0x00635110. Prior recovery (in
-  // moho/sim/ManipulatorLuaFunctionThunks.cpp) modeled this global's ctor
-  // via two `[[maybe_unused]]`, zero-caller `startup_*` functions that
-  // nothing in src/** ever called -- the reflection callbacks were never
-  // actually installed. This global's own static initialization fixes that.
+  // This global's own static initialization fixes that.
   moho::CBoneEntityManipulatorSerializer gCBoneEntityManipulatorSerializer;
 
-  // Address: 0x00BD2A20 (dynamic initializer for the global
-  // `CFootPlantManipulatorSerializer` singleton, __xc_a-reachable) -- MSVC's
-  // own compiler-generated dynamic initializer for this global runs the real
-  // `gpg::SerSaveLoadHelper<CFootPlantManipulator>` ctor (calls
-  // `gpg::SerHelperBase::SerHelperBase`, binds `mLoadCallback`/`mSaveCallback`
-  // to the template's `Deserialize`/`Serialize`, installs the vtable) and
-  // registers the real mangled destructor
-  // (`??1CFootPlantManipulatorSerializer@Moho@@QAE@@Z`, 0x00BFAC20) via
-  // `atexit`. See the Doxygen comment on the declaration (IAniManipulator.h)
-  // for the full per-instantiation address list. Prior recovery modeled this
-  // global's wiring via a `CFootPlantManipulatorSerializerHelperNode` raw
-  // struct that never actually installed the callbacks on
-  // `CFootPlantManipulator::sType`; this global's own static initialization
-  // fixes that.
+  // See the Doxygen comment on the declaration (IAniManipulator.h) for the full
+  // per-instantiation address list.
   moho::CFootPlantManipulatorSerializer gCFootPlantManipulatorSerializer;
 
-  [[nodiscard]] gpg::RType* CachedSimType()
+  [[nodiscard]] scfa::RType* CachedSimType()
   {
     if (!gSimType) {
-      gSimType = gpg::LookupRType(typeid(moho::Sim));
+      gSimType = scfa::LookupRType(typeid(moho::Sim));
       moho::Sim::sType = gSimType;
     }
     return gSimType;
   }
 
-  [[nodiscard]] gpg::RType* CachedWeakPtrUnitType()
+  [[nodiscard]] scfa::RType* CachedWeakPtrUnitType()
   {
     if (!gWeakPtrUnitType) {
-      gWeakPtrUnitType = gpg::LookupRType(typeid(moho::WeakPtr<moho::Unit>));
+      gWeakPtrUnitType = scfa::LookupRType(typeid(moho::WeakPtr<moho::Unit>));
       moho::WeakPtr<moho::Unit>::sType = gWeakPtrUnitType;
     }
     return gWeakPtrUnitType;
   }
 
-  /**
-   * Address: 0x00BFADC0 (FUN_00BFADC0, atexit destructor of the IAniManipulatorTypeInfo object)
-   */
   [[nodiscard]] moho::IAniManipulatorTypeInfo* AcquireIAniManipulatorTypeInfo()
   {
     static moho::IAniManipulatorTypeInfo sInstance;
@@ -526,108 +407,96 @@ namespace
 
   template <typename TObject>
   [[nodiscard]] TObject* ReadUnownedPointer(
-    gpg::ReadArchive* const archive,
-    gpg::RType* const expectedType
+    scfa::ReadArchive* const archive,
+    scfa::RType* const expectedType
   )
   {
-    const gpg::TrackedPointerInfo tracked = gpg::ReadRawPointer(archive, gpg::RRef{});
+    const scfa::TrackedPointerInfo tracked = scfa::ReadRawPointer(archive, scfa::RRef{});
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, expectedType);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, expectedType);
     return static_cast<TObject*>(upcast.mObj);
   }
 
   template <typename TObject>
   void WriteUnownedPointer(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     TObject* const object,
-    gpg::RType* const expectedType
+    scfa::RType* const expectedType
   )
   {
-    gpg::RRef objectRef{};
+    scfa::RRef objectRef{};
     objectRef.mObj = object;
     objectRef.mType = expectedType;
-    gpg::WriteRawPointer(archive, objectRef, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+    scfa::WriteRawPointer(archive, objectRef, scfa::TrackedPointerState::Unowned, scfa::RRef{});
   }
 
   /**
-   * Address: 0x0063E380 (FUN_0063E380, sub_63E380)
-   *
-   * What it does:
    * Loads IAniManipulator base serialization fields into an existing object.
    */
   void DeserializeIAniManipulatorState(
     moho::IAniManipulator* const object,
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive || !object) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<moho::CScriptEvent>(), object, nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::CScriptEvent>(), object, nullOwner);
     archive->ReadBool(&object->mEnabled);
-    object->mOwnerActor = ReadUnownedPointer<moho::CAniActor>(archive, gpg::RTypeOf<moho::CAniActor>());
+    object->mOwnerActor = ReadUnownedPointer<moho::CAniActor>(archive, scfa::RTypeOf<moho::CAniActor>());
     object->mOwnerSim = ReadUnownedPointer<moho::Sim>(archive, CachedSimType());
     archive->ReadInt(&object->mPrecedence);
-    archive->Read(gpg::RTypeOf<gpg::fastvector<moho::SAniManipBinding>>(), &object->mWatchBones, nullOwner);
+    archive->Read(scfa::RTypeOf<scfa::fastvector<moho::SAniManipBinding>>(), &object->mWatchBones, nullOwner);
   }
 
   /**
-   * Address: 0x0063E450 (FUN_0063E450, sub_63E450)
-   *
-   * What it does:
    * Saves IAniManipulator base serialization fields from an existing object.
    */
   void SerializeIAniManipulatorState(
     const moho::IAniManipulator* const object,
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
     if (!archive || !object) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Write(gpg::RTypeOf<moho::CScriptEvent>(), const_cast<moho::IAniManipulator*>(object), nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Write(scfa::RTypeOf<moho::CScriptEvent>(), const_cast<moho::IAniManipulator*>(object), nullOwner);
     archive->WriteBool(object->mEnabled);
-    WriteUnownedPointer(archive, object->mOwnerActor, gpg::RTypeOf<moho::CAniActor>());
+    WriteUnownedPointer(archive, object->mOwnerActor, scfa::RTypeOf<moho::CAniActor>());
     WriteUnownedPointer(archive, object->mOwnerSim, CachedSimType());
     archive->WriteInt(object->mPrecedence);
     archive->Write(
-      gpg::RTypeOf<gpg::fastvector<moho::SAniManipBinding>>(),
-      const_cast<gpg::fastvector_n<moho::SAniManipBinding, 2>*>(&object->mWatchBones),
+      scfa::RTypeOf<scfa::fastvector<moho::SAniManipBinding>>(),
+      const_cast<scfa::fastvector_n<moho::SAniManipBinding, 2>*>(&object->mWatchBones),
       nullOwner
     );
   }
 
   /**
-   * Address: 0x0063A460 (FUN_0063A460)
-   * Address: 0x0063A290 (FUN_0063A290, the linker-emitted `jmp` bridge to
-   * FUN_0063A460 -- one instruction, no callers of its own)
-   *
-   * What it does:
-   * Loads CFootPlantManipulator payload lanes: IAniManipulator base state,
-   * goal-unit weak pointer, foot/knee/hip bones, straight-leg flag, and
-   * foot-fall tuning floats.
+   * Loads CFootPlantManipulator payload lanes: IAniManipulator base state, goal-unit weak pointer, foot/knee/hip bones,
+   * straight-leg flag, and foot-fall tuning floats.
    */
   void DeserializeCFootPlantManipulatorState(
     moho::CFootPlantManipulator* const object,
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive || !object) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<moho::IAniManipulator>(), static_cast<moho::IAniManipulator*>(object), nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::IAniManipulator>(), static_cast<moho::IAniManipulator*>(object), nullOwner);
     archive->Read(CachedWeakPtrUnitType(), &object->mGoalUnit, nullOwner);
     archive->ReadInt(&object->mFootBoneIndex);
     archive->ReadInt(&object->mKneeBoneIndex);
@@ -638,21 +507,17 @@ namespace
   }
 
   /**
-   * Address: 0x0063A540 (FUN_0063A540)
-   *
-   * What it does:
-   * Saves CFootPlantManipulator payload lanes: IAniManipulator base state,
-   * goal-unit weak pointer, foot/knee/hip bones, straight-leg flag, and
-   * foot-fall tuning floats.
+   * Saves CFootPlantManipulator payload lanes: IAniManipulator base state, goal-unit weak pointer, foot/knee/hip bones,
+   * straight-leg flag, and foot-fall tuning floats.
    */
   void SerializeCFootPlantManipulatorState(
     const moho::CFootPlantManipulator* const object,
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   )
   {
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     archive->Write(
-      gpg::RTypeOf<moho::IAniManipulator>(),
+      scfa::RTypeOf<moho::IAniManipulator>(),
       const_cast<moho::IAniManipulator*>(static_cast<const moho::IAniManipulator*>(object)),
       nullOwner
     );
@@ -665,67 +530,40 @@ namespace
     archive->WriteFloat(object->mHalfLegSpan);
   }
 
-  // Addresses 0x0063A1C0/0x0063A2A0 (CFootPlantManipulator save "ThunkAlias"/
-  // "ThunkAliasB" pair) and 0x0063CDD0/0x0063D7F0 (IAniManipulator save
-  // "ThunkAliasA"/"ThunkAliasB" pair) formerly modeled here are dead: zero
-  // data_refs and zero call_edges in the callgraph index for all four, and no
-  // source-level caller anywhere in src/**. The real, wired bodies are
-  // `CFootPlantManipulator::MemberSerialize` / `IAniManipulator::MemberSerialize`
-  // below, which already forward directly into `SerializeCFootPlantManipulatorState`
-  // / `SerializeIAniManipulatorState` above.
+  // The real, wired bodies are `CFootPlantManipulator::MemberSerialize` /
+  // `IAniManipulator::MemberSerialize` below, which already forward directly into
+  // `SerializeCFootPlantManipulatorState` / `SerializeIAniManipulatorState` above.
 } // namespace
 
 namespace moho
 {
-  gpg::RType* IAniManipulator::sType = nullptr;
-  gpg::RType* IAniManipulator::sPointerType = nullptr;
+  scfa::RType* IAniManipulator::sType = nullptr;
+  scfa::RType* IAniManipulator::sPointerType = nullptr;
 
   namespace
   {
-    /**
-     * Address: 0x0063DC30 (FUN_0063DC30)
-     * Address: 0x00BFAEE0 (FUN_00BFAEE0, atexit destructor of the static `RPointerType<IAniManipulator>` descriptor)
-     *
-     * What it does:
-     * Constructs the static `RPointerType<IAniManipulator>` descriptor that
-     * the binary exposes as `Moho::IAniManipulator::PointerType` and
-     * pre-registers it under the `IAniManipulator*` type-info key, so
-     * subsequent `LookupRType` queries from the lazy `GetPointerType` lane
-     * resolve to this descriptor. The binary holds the descriptor as a
-     * function-local static of `GetPointerType`; it lives here because the
-     * preregister phase has to construct it before any consumer looks up
-     * `IAniManipulator*`.
-     */
     void PreregisterIAniManipulatorPointerType()
     {
-      static gpg::RPointerType<moho::IAniManipulator> sDescriptor;
-      gpg::PreRegisterRType(typeid(moho::IAniManipulator*), &sDescriptor);
+      static scfa::RPointerType<moho::IAniManipulator> sDescriptor;
+      scfa::PreRegisterRType(typeid(moho::IAniManipulator*), &sDescriptor);
     }
   } // namespace
 
   /**
-   * Address: 0x0063DA40 (FUN_0063DA40, Moho::IAniManipulator::GetPointerType)
-   *
-   * What it does:
-   * On first call, pre-registers the static `RPointerType<IAniManipulator>`
-   * descriptor. After that, lazily caches the
-   * `LookupRType(typeid(IAniManipulator*))` result in `sPointerType` and
-   * returns it.
+   * On first call, pre-registers the static `RPointerType<IAniManipulator>` descriptor. After that, lazily caches the
+   * `LookupRType(typeid(IAniManipulator*))` result in `sPointerType` and returns it.
    */
-  gpg::RType* IAniManipulator::GetPointerType()
+  scfa::RType* IAniManipulator::GetPointerType()
   {
     static const bool sOnceInit = (PreregisterIAniManipulatorPointerType(), true);
     (void)sOnceInit;
 
     if (!sPointerType) {
-      sPointerType = gpg::LookupRType(typeid(IAniManipulator*));
+      sPointerType = scfa::LookupRType(typeid(IAniManipulator*));
     }
     return sPointerType;
   }
 
-  /**
-   * Address: 0x0063B5D0 (FUN_0063B5D0, ??0IAniManipulator@Moho@@QAE@XZ)
-   */
   IAniManipulator::IAniManipulator()
     : mOwnerActor(nullptr)
     , mOwnerSim(nullptr)
@@ -734,9 +572,6 @@ namespace moho
     // mWatchBones arms its own inline window in its constructor.
   }
 
-  /**
-   * Address: 0x0063B640 (FUN_0063B640, ??0IAniManipulator@Moho@@QAE@PAVSim@1@PAVCAniActor@1@H@Z)
-   */
   IAniManipulator::IAniManipulator(
     Sim* const sim,
     CAniActor* const ownerActor,
@@ -749,7 +584,9 @@ namespace moho
     mEnabled = true;
     RegisterWithOwnerActorOrderList(ownerActor, this);
 #if SCFA_ARCH_64BIT
-    POSE_WakeActor(ownerActor); // engine addition (sim_PoseSleep): a new manipulator runs at the next update
+    POSE_WakeActor(
+      ownerActor
+    ); // Added in our engine implementation (sim_PoseSleep): a new manipulator runs at the next update
 #endif
   }
 
@@ -758,29 +595,20 @@ namespace moho
     return false;
   }
 
-  /**
-   * Address: 0x0063E380 (FUN_0063E380, gpg::SerSaveLoadHelper<Moho::IAniManipulator>::Deserialize thunk target)
-   */
   void IAniManipulator::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     DeserializeIAniManipulatorState(this, archive);
   }
 
-  /**
-   * Address: 0x0063E450 (FUN_0063E450, gpg::SerSaveLoadHelper<Moho::IAniManipulator>::Serialize thunk target)
-   */
   void IAniManipulator::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     SerializeIAniManipulatorState(this, archive);
   }
 
-  /**
-   * Address: 0x006392E0 (FUN_006392E0, ??0CFootPlantManipulator@Moho@@QAE@XZ)
-   */
   CFootPlantManipulator::CFootPlantManipulator()
     : IAniManipulator()
     , mGoalUnit()
@@ -793,22 +621,8 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00639380 (FUN_00639380, ??0CFootPlantManipulator@Moho@@QAE@@Z)
-   * Mangled: ??0CFootPlantManipulator@Moho@@QAE@@Z
-   *
-   * IDA signature:
-   * Moho::CFootPlantManipulator::CFootPlantManipulator(
-   *   Moho::Unit *unit, Moho::CFootPlantManipulator *this,
-   *   LuaPlus::LuaObject *footBone, int kneeBone, int hipBone,
-   *   LuaPlus::LuaObject *straightLegs, float maxFootFall);
-   *
-   * What it does:
-   * Constructs one foot-plant manipulator owned by `unit`'s sim/actor pair,
-   * head-inserts an intrusive goal weak link into the unit's weak chain,
-   * stores foot/knee/hip bone indices plus stance tuning fields, materializes
-   * Lua userdata for script binding, registers each watched bone in the
-   * IAniManipulator binding storage, and computes the half-leg span from the
-   * actor pose's foot/hip composite-transform vertical separation.
+   * Constructs one foot-plant manipulator owned by `unit`'s sim/actor pair, head-inserts an intrusive goal weak link
+   * into the unit's weak chain, stores foot/knee/hip bone indices plus stance tuning fields.
    */
   CFootPlantManipulator::CFootPlantManipulator(
     Unit* const unit,
@@ -827,10 +641,8 @@ namespace moho
     , mMaxFootFall(maxFootFall)
     , mHalfLegSpan(0.0f)
   {
-    // Materialize the Lua userdata + script binding for this manipulator. The
-    // binary unconditionally invokes `func_CreateLuaFootPlantManipulatorObject`
-    // using `sim->mLuaState` (loaded as `[sim+0x8D8]` then passed in ESI to the
-    // factory). Mirror that contract here.
+    // Materialize the Lua userdata + script binding for this manipulator.
+    // Mirror that contract here.
     if (Sim* const sim = mOwnerSim; sim != nullptr && sim->mLuaState != nullptr) {
       LuaPlus::LuaObject arg3{};
       LuaPlus::LuaObject arg2{};
@@ -839,17 +651,13 @@ namespace moho
       (void)func_CreateLuaFootPlantManipulatorObject(&scriptFactory, sim->mLuaState);
       CreateLuaObject(scriptFactory, arg1, arg2, arg3);
     }
-    // Register foot/knee/hip bones as watched bindings in IAniManipulator
-    // base lane, in the same insertion order the binary emits (foot, knee, hip).
+    // Register foot/knee/hip bones as watched bindings in IAniManipulator base
+    // lane.
     (void)AddWatchBone(mFootBoneIndex);
     (void)AddWatchBone(mKneeBoneIndex);
     (void)AddWatchBone(mHipBoneIndex);
 
-    // Half-leg span = |foot.composite.y - hip.composite.y| * 0.5. The binary
-    // reads the watch-binding list back to recover the recorded bone indices
-    // (start[0] = foot, start[2] = hip), and then looks up the corresponding
-    // pose bones via the owner actor's CAniPose::mBones array, returning a
-    // null pointer when the bone index is past the array end.
+    // Half-leg span = |foot.composite.y - hip.composite.y| * 0.5.
     if (CAniActor* const actor = mOwnerActor; actor != nullptr && actor->mPose.get() != nullptr) {
       CAniPose* const pose = actor->mPose.get();
       const std::size_t boneCount = pose->mBones.end() - pose->mBones.begin();
@@ -870,37 +678,30 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x0063A460 (FUN_0063A460, gpg::SerSaveLoadHelper<Moho::CFootPlantManipulator>::Deserialize thunk target)
-   */
   void CFootPlantManipulator::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     DeserializeCFootPlantManipulatorState(this, archive);
   }
 
-  /**
-   * Address: 0x0063A540 (FUN_0063A540, gpg::SerSaveLoadHelper<Moho::CFootPlantManipulator>::Serialize thunk target)
-   */
   void CFootPlantManipulator::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     SerializeCFootPlantManipulatorState(this, archive);
   }
 
-  // File-local forward declaration of the quaternion-rotate-vector helper shared
-  // across the manipulator family (canonical Moho::MultQuadVec, defined in
-  // QuaternionMath.cpp) — matches the sibling manipulator translation units.
-  Wm3::Vector3f* MultQuadVec(Wm3::Vector3f* dest, const Wm3::Vector3f* vec, const Wm3::Quaternionf* quat);
+  // File-local forward declaration of the quaternion-rotate-vector helper shared across the manipulator family
+  // (canonical moho::MultQuadVec, defined in QuaternionMath.cpp) — matches the sibling manipulator translation units.
+  moho::math::Vector3f*
+  MultQuadVec(moho::math::Vector3f* dest, const moho::math::Vector3f* vec, const moho::math::Quaternionf* quat);
 
   namespace
   {
     /**
      * Resolves the pose bone at `boneIndex` within `pose`, returning nullptr
-     * when the index is past the packed bone array. Mirrors the binary's
-     * unsigned index-vs-count guard performed before every watched-bone write.
+     * when the index is past the packed bone array.
      */
     [[nodiscard]] CAniPoseBone* ResolvePoseBoneByIndex(
       CAniPose* const pose,
@@ -923,32 +724,24 @@ namespace moho
     }
 
     /**
-     * Projects `delta` onto `forwardAxis` while deliberately zeroing the
-     * vertical contribution.
-     *
-     * The foot-plant solve at 0x00639A70-0x00639AAE evaluates
-     * `axis.z * delta.z + axis.x * delta.x + delta.y * 0.0f`. The vertical term
-     * is multiplied by a materialized zero rather than dropped, so it is kept
-     * here to preserve NaN/Inf propagation exactly.
+     * Projects `delta` onto `forwardAxis` while deliberately zeroing the vertical contribution. The vertical term is
+     * multiplied by a materialized zero rather than dropped.
      */
     [[nodiscard]] float ForwardDotIgnoringVertical(
-      const Wm3::Vector3f& forwardAxis,
-      const Wm3::Vector3f& delta
+      const moho::math::Vector3f& forwardAxis,
+      const moho::math::Vector3f& delta
     ) noexcept
     {
       return ((forwardAxis.z * delta.z) + (forwardAxis.x * delta.x)) + (delta.y * 0.0f);
     }
 
     /**
-     * The ground height the foot-plant solve aims for under `footPos`, before its two clamps
-     * (0x00639786..0x00639847): the height field's elevation at the foot's x/z (0x00639823), plus the raised
-     * platform's occupied-rect distance when the goal unit stands on one (0x00639837, added onto the elevation at
-     * 0x0063983C). Its own function (engine refactor) so that `CFootPlantManipulator::EvaluatePoseStep` samples the
-     * ground with the same instructions.
+     * The ground height the foot-plant solve aims for under `footPos`, before its two clamps: the height field's
+     * elevation at the foot's x/z, plus the raised platform's occupied-rect distance when the goal unit stands on one.
      */
     [[nodiscard]] float SampleFootPlantGround(
       Unit& goalUnit,
-      const Wm3::Vector3f& footPos
+      const moho::math::Vector3f& footPos
     )
     {
       Unit* const raisedPlatform =
@@ -962,9 +755,6 @@ namespace moho
     }
   } // namespace
 
-  /**
-   * Address: 0x00634400 (FUN_00634400, ??0CBoneEntityManipulator@Moho@@QAE@@Z)
-   */
   CBoneEntityManipulator::CBoneEntityManipulator()
     : IAniManipulator()
     , mGoalUnit()
@@ -974,19 +764,8 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00634460 (FUN_00634460, ??0CBoneEntityManipulator@Moho@@QAE@PAVEntity@1@PAVUnit@1@HHH@Z_0)
-   *
-   * IDA signature:
-   * Moho::CBoneEntityManipulator *__fastcall Moho::CBoneEntityManipulator::CBoneEntityManipulator(
-   *   Moho::Entity *targetEntity, Moho::Unit *goalUnit, Moho::CBoneEntityManipulator *this,
-   *   int watchedBoneIndex, int referenceBoneIndex, char markSkipInterp);
-   *
-   * What it does:
-   * Builds one bone-attach manipulator owned by `goalUnit`'s sim/actor pair,
-   * head-inserts the goal-unit and target-entity intrusive weak links, binds a
-   * fresh Lua object, registers the watched unit bone, seeds `mPivot` from that
-   * bone's skeleton bounds, runs an initial solve, and (when `markSkipInterp`)
-   * flags the watched pose bone to skip the next interpolation step.
+   * Builds one bone-attach manipulator owned by `goalUnit`'s sim/actor pair, head-inserts the goal-unit and
+   * target-entity intrusive weak links, binds a fresh Lua object, registers the watched unit bone.
    */
   CBoneEntityManipulator::CBoneEntityManipulator(
     Entity* const targetEntity,
@@ -1001,8 +780,7 @@ namespace moho
     , mReferenceBoneIndex(referenceBoneIndex)
     , mPivot(0.0f, 0.0f, 0.0f)
   {
-    // Materialize the Lua userdata + script binding. The binary loads the sim's
-    // Lua state and passes it to func_CreateLuaBoneEntityManipulatorObject.
+    // Materialize the Lua userdata + script binding.
     if (Sim* const sim = mOwnerSim; sim != nullptr && sim->mLuaState != nullptr) {
       LuaPlus::LuaObject arg3{};
       LuaPlus::LuaObject arg2{};
@@ -1014,8 +792,8 @@ namespace moho
 
     (void)AddWatchBone(watchedBoneIndex);
     InitPivotFromBoneBounds();
-    // 0x006345D1: the ctor's own initial solve, a direct (non-virtual) call to
-    // the body that also occupies vtable slot 1.
+    // The ctor's own initial solve, a direct (non-virtual) call to the body
+    // that also occupies vtable slot 1.
     (void)ManipulatorUpdate();
 
     if (markSkipInterp) {
@@ -1030,13 +808,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00634630 (FUN_00634630, ??1CBoneEntityManipulator@Moho@@QAE@@Z)
-   * Address: 0x00634A40 (FUN_00634A40, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   */
   CBoneEntityManipulator::~CBoneEntityManipulator()
   {
     mTargetEntity.UnlinkFromOwnerChain();
@@ -1048,35 +819,15 @@ namespace moho
   }
 
   /**
-   * Address: 0x006395F0 (FUN_006395F0, Moho::CFootPlantManipulator::MoveManipulator)
-   *
-   * IDA signature:
-   * void __thiscall Moho::CFootPlantManipulator::MoveManipulator(CFootPlantManipulator *this);
-   *
-   * VFTable SLOT: 1 (`??_7CFootPlantManipulator@Moho@@6B@` = 0x00E21B14, this
-   * address is stored at 0x00E21B18). `CAniActor::Update` dispatches through
-   * that slot at 0x0063AB29 and discards the result, so the binary never
-   * materializes a return value; the recovered body reports `false` for the
-   * dead-goal early-out and `true` once a solve ran, matching every sibling
-   * manipulator in this family.
-   *
-   * What it does:
-   * Plants the watched foot bone on the ground. Resolves the foot/knee/hip
-   * watch bindings, samples the height field under the foot (offset by the
-   * goal unit's raised-platform occupied rect when it is standing on one),
-   * clamps that target height by the half-leg span and by the maximum foot
-   * fall, then rotates hip and knee by equal and opposite arccos-approximated
-   * rolls. A second pass re-reads the moved bones and applies one more knee
-   * roll whose sign is mirrored when the knee-to-foot vector points behind the
-   * hip forward axis or the manipulator was built with straight legs.
+   * that slot and discards the result; the body reports `false` for the dead-goal early-out and `true` once a solve
+   * ran, matching every sibling manipulator in this family. Plants the watched foot bone on the ground.
    */
   bool CFootPlantManipulator::ManipulatorUpdate()
   {
-    // 0x006395FF-0x0063961E: the goal weak link is decoded and dispatched
-    // unconditionally, so an emptied lane faults exactly as the binary does.
+    // The goal weak link is decoded and dispatched unconditionally.
     Unit* const goalUnit = mGoalUnit.GetObjectPtr();
 #if SCFA_ARCH_64BIT
-    mSteadyValid = false; // engine addition (sim_PoseSteadySkip)
+    mSteadyValid = false; // Added in our engine implementation (sim_PoseSteadySkip)
 #endif
     if (goalUnit->IsDead()) {
       return false;
@@ -1089,26 +840,25 @@ namespace moho
     CAniPoseBone* const hipBone = ResolvePoseBoneByIndex(pose, watchBones[2].mBoneIndex);
 
     const VTransform& hipTransform = hipBone->GetCompositeTransform();
-    const Wm3::Quaternionf hipOrientation = hipTransform.orient_;
-    const Wm3::Vector3f hipPos = hipTransform.pos_;
-    const Wm3::Vector3f kneePos = kneeBone->GetCompositeTransform().pos_;
-    const Wm3::Vector3f footPos = footBone->GetCompositeTransform().pos_;
+    const moho::math::Quaternionf hipOrientation = hipTransform.orient_;
+    const moho::math::Vector3f hipPos = hipTransform.pos_;
+    const moho::math::Vector3f kneePos = kneeBone->GetCompositeTransform().pos_;
+    const moho::math::Vector3f footPos = footBone->GetCompositeTransform().pos_;
 
     // Hip basis, used later to decide which way the knee is allowed to fold.
     const VAxes3 hipAxes{hipOrientation};
 
-    // 0x00639786-0x006397EA: when the goal unit rides a raised platform, that
-    // platform unit's occupied-rect distance is added to the sampled terrain.
+    // When the goal unit rides a raised platform, that platform unit's
+    // occupied-rect distance is added to the sampled terrain.
     float targetGroundY = SampleFootPlantGround(*goalUnit, footPos);
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseSteadySkip): what the rest of the solve reads from outside the pose.
+    // Added in our engine implementation (sim_PoseSteadySkip): what the rest of the solve reads
+    // from outside the pose.
     mSteadyFootPos = footPos;
     mSteadyGround = targetGroundY;
     mSteadyValid = true;
 #endif
 
-    // 0x0063984D-0x0063987E. Both clamps keep the binary's exact comparison
-    // polarity so unordered (NaN) operands land on the same branch.
     if (const float spanLimitedY = mHalfLegSpan + targetGroundY; !(spanLimitedY > targetGroundY)) {
       targetGroundY = spanLimitedY;
     }
@@ -1116,12 +866,12 @@ namespace moho
       targetGroundY = fallLimitedY;
     }
 
-    // Half of the vertical correction still owed to the foot; both leg
-    // segments absorb one half each (0x00639896-0x006398A2).
+    // Half of the vertical correction still owed to the foot; both leg segments
+    // absorb one half each.
     const float halfFootCorrection = (targetGroundY - footPos.y) * 0.5f;
 
     // ---- hip/knee swing ---------------------------------------------------
-    const Wm3::Vector3f hipToKnee{kneePos.x - hipPos.x, kneePos.y - hipPos.y, kneePos.z - hipPos.z};
+    const moho::math::Vector3f hipToKnee{kneePos.x - hipPos.x, kneePos.y - hipPos.y, kneePos.z - hipPos.z};
     const float hipToKneeLength =
       std::sqrt(((hipToKnee.z * hipToKnee.z) + (hipToKnee.y * hipToKnee.y)) + (hipToKnee.x * hipToKnee.x));
     const float hipToKneeDrop = std::fabs(hipPos.y - kneePos.y);
@@ -1132,26 +882,26 @@ namespace moho
       ApproximateFootPlantAcos(invHipToKneeLength * std::min(hipToKneeLength, hipToKneeDrop - halfFootCorrection));
     const float thighRoll = desiredThighPitch - currentThighPitch;
 
-    const Wm3::Vector3f rollAxis{1.0f, 0.0f, 0.0f};
-    Wm3::Quaternionf hipRotation{};
+    const moho::math::Vector3f rollAxis{1.0f, 0.0f, 0.0f};
+    moho::math::Quaternionf hipRotation{};
     (void)EulerRollToQuat(&rollAxis, &hipRotation, -thighRoll);
-    Wm3::Quaternionf kneeRotation{};
+    moho::math::Quaternionf kneeRotation{};
     (void)EulerRollToQuat(&rollAxis, &kneeRotation, thighRoll);
 
     hipBone->Rotate(hipRotation);
     kneeBone->Rotate(kneeRotation);
 
     // ---- shin correction, measured on the already-swung pose ---------------
-    const Wm3::Vector3f swungKneePos = kneeBone->GetCompositeTransform().pos_;
-    const Wm3::Vector3f swungFootPos = footBone->GetCompositeTransform().pos_;
-    const Wm3::Vector3f kneeToFoot{
+    const moho::math::Vector3f swungKneePos = kneeBone->GetCompositeTransform().pos_;
+    const moho::math::Vector3f swungFootPos = footBone->GetCompositeTransform().pos_;
+    const moho::math::Vector3f kneeToFoot{
       swungFootPos.x - swungKneePos.x,
       swungFootPos.y - swungKneePos.y,
       swungFootPos.z - swungKneePos.z,
     };
 
-    // 0x00639AAE-0x00639AC0: fold the knee forward only when the foot leads the
-    // hip forward axis and the manipulator was not built with straight legs.
+    // Fold the knee forward only when the foot leads the hip forward axis and
+    // the manipulator was not built with straight legs.
     const bool foldKneeForward = ForwardDotIgnoringVertical(hipAxes.vZ, kneeToFoot) > 0.0f && !mStraightLegs;
 
     const float kneeToFootLength =
@@ -1168,9 +918,7 @@ namespace moho
     const float desiredShinPitch =
       foldKneeForward ? ApproximateFootPlantAcos(desiredShinInput) : ApproximateFootPlantAcosLane(desiredShinInput);
 
-    // 0x00639BF8/0x00639C22 negate through `-0.0f` rather than a unary minus,
-    // which keeps the sign of a zero-valued roll identical to the binary.
-    Wm3::Quaternionf shinRotation{};
+    moho::math::Quaternionf shinRotation{};
     (void)EulerRollToQuat(&rollAxis, &shinRotation, -0.0f - (desiredShinPitch - currentShinPitch));
     kneeBone->Rotate(shinRotation);
 
@@ -1178,14 +926,8 @@ namespace moho
   }
 
   /**
-   * Engine addition (sim_PoseSteadySkip), not in the binary. The update keeps no state of its own. With the goal
-   * unit dead it returns before any write (0x0063961E). Otherwise it turns the hip and the knee
-   * (0x00639A0F..0x00639C3C) from the composites of the foot, knee and hip bones, the fixed tuning (half-leg span,
-   * maximum foot fall, straight legs) and one input from outside the pose: the ground under the foot
-   * (`SampleFootPlantGround`). When the actor's step is otherwise steady, the bones reach this manipulator as they
-   * did in its last update, so the foot is where that update saw it (`mSteadyFootPos`), and its writes are the same
-   * when the ground sampled there again is the same, bit for bit. A missing goal unit (the update would fault) is
-   * `kPoseWriteUnknown`.
+   * The update keeps no state of its own. With the goal unit dead it returns before any write. Otherwise it turns the
+   * hip and the knee from the composites of the foot, knee and hip bones.
    */
   std::uint8_t CFootPlantManipulator::EvaluatePoseStep(
     bool& outSteady
@@ -1215,31 +957,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006347E0 (FUN_006347E0, Moho::CBoneEntityManipulator::MoveManipulator)
-   *
-   * IDA signature:
-   * void __thiscall Moho::CBoneEntityManipulator::MoveManipulator(CBoneEntityManipulator *this);
-   *
-   * VFTable SLOT: 1 (`??_7CBoneEntityManipulator@Moho@@6B@` = 0x00E21548, this
-   * address is stored at 0x00E2154C; slot 1 of `??_7IAniManipulator@Moho@@6B@`
-   * is `_purecall`, so this is the class's `ManipulatorUpdate` override, not a
-   * separate non-virtual method - IDA's `MoveManipulator` label is a
-   * family-wide proximity artifact. The ctor also calls it directly at
-   * 0x006345D1 (`call Moho__CBoneEntityManipulator__MoveManipulator`, xref
-   * owner 0x00634460) for the initial solve.
-   *
-   * The binary body returns nothing; `CAniActor::Update` discards the slot's
-   * result. Recovered as `true` on both arms, matching the sibling
-   * manipulators - neither arm is an early-out, both always solve.
-   *
-   * What it does:
-   * Solves the watched pose bone toward the target entity bone. With a live
-   * target: fetches the target bone's world transform, offsets its position by
-   * the pivot rotated into that bone's frame, records the running max
-   * displacement from the goal unit position, and writes the result into the
-   * watched bone's local transform (flagged as already-composite). With no
-   * target: parks the bone at (0, -10000, 0) with identity orientation and
-   * resets the pose max-offset to -inf.
+   * Solves the watched pose bone toward the target entity bone. With a live target: fetches the target bone's world
+   * transform, offsets its position by the pivot rotated into that bone's frame.
    */
   bool CBoneEntityManipulator::ManipulatorUpdate()
   {
@@ -1249,16 +968,16 @@ namespace moho
     if (targetEntity != nullptr) {
       const VTransform targetBoneWorld = targetEntity->GetBoneWorldTransform(mReferenceBoneIndex);
 
-      Wm3::Vec3f rotatedPivot{};
+      moho::math::Vector3f rotatedPivot{};
       (void)MultQuadVec(&rotatedPivot, &mPivot, &targetBoneWorld.orient_);
 
-      const Wm3::Vec3f desiredPos{
+      const moho::math::Vector3f desiredPos{
         targetBoneWorld.pos_.x - rotatedPivot.x,
         targetBoneWorld.pos_.y - rotatedPivot.y,
         targetBoneWorld.pos_.z - rotatedPivot.z,
       };
 
-      const Wm3::Vec3f& goalPos = mGoalUnit.GetObjectPtr()->GetPosition();
+      const moho::math::Vector3f& goalPos = mGoalUnit.GetObjectPtr()->GetPosition();
       const float displacement = std::sqrt(
         ((goalPos.x - desiredPos.x) * (goalPos.x - desiredPos.x)) +
         ((goalPos.y - desiredPos.y) * (goalPos.y - desiredPos.y)) +
@@ -1278,23 +997,17 @@ namespace moho
       }
     } else {
       if (CAniPoseBone* const bone = ResolvePoseBoneByIndex(pose, mWatchBones.begin()->mBoneIndex); bone != nullptr) {
-        bone->mLocalTransform.orient_ = Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f);
-        bone->mLocalTransform.pos_ = Wm3::Vec3f(0.0f, -10000.0f, 0.0f);
+        bone->mLocalTransform.orient_ = moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f);
+        bone->mLocalTransform.pos_ = moho::math::Vector3f(0.0f, -10000.0f, 0.0f);
         bone->mPose->MarkBoneDirty(bone->mIdx);
       }
-      pose->mMaxOffset = gpg::nInf;
+      pose->mMaxOffset = scfa::nInf;
     }
 
     return true;
   }
 
   /**
-   * Address: 0x00634700 (FUN_00634700)
-   *
-   * IDA signature:
-   * unsigned int __usercall sub_634700@<eax>(int this@<ebx>);
-   *
-   * What it does:
    * Seeds `mPivot` with the per-component midpoint of the watched bone's
    * skeleton-space bounding box (center of the SAniSkelBone min/max bounds).
    */
@@ -1317,93 +1030,71 @@ namespace moho
   }
 
   /**
-   * Address: 0x006356D0 (FUN_006356D0, Moho::CBoneEntityManipulator::MemberDeserialize)
-   *
-   * What it does:
    * Loads `IAniManipulator` base state, goal/target weak-pointer lanes,
    * reference-bone index, and pivot vector.
    */
   void CBoneEntityManipulator::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
-    archive->Read(gpg::RTypeOf<moho::IAniManipulator>(), static_cast<moho::IAniManipulator*>(this), owner);
+    const scfa::RRef owner{};
+    archive->Read(scfa::RTypeOf<moho::IAniManipulator>(), static_cast<moho::IAniManipulator*>(this), owner);
     archive->Read(CachedWeakPtrUnitType(), &mGoalUnit, owner);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, owner);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, owner);
     archive->ReadInt(&mReferenceBoneIndex);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &mPivot, owner);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &mPivot, owner);
   }
 
   /**
-   * Address: 0x006357D0 (FUN_006357D0, Moho::CBoneEntityManipulator::MemberSerialize)
-   *
-   * What it does:
    * Saves `IAniManipulator` base state, goal/target weak-pointer lanes,
    * reference-bone index, and pivot vector.
    */
   void CBoneEntityManipulator::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive->Write(
-      gpg::RTypeOf<moho::IAniManipulator>(),
+      scfa::RTypeOf<moho::IAniManipulator>(),
       const_cast<moho::IAniManipulator*>(static_cast<const moho::IAniManipulator*>(this)),
       owner
     );
     archive->Write(CachedWeakPtrUnitType(), const_cast<moho::WeakPtr<moho::Unit>*>(&mGoalUnit), owner);
     archive->Write(
-      gpg::RTypeOf<moho::WeakPtr<moho::Entity>>(), const_cast<moho::WeakPtr<moho::Entity>*>(&mTargetEntity), owner
+      scfa::RTypeOf<moho::WeakPtr<moho::Entity>>(), const_cast<moho::WeakPtr<moho::Entity>*>(&mTargetEntity), owner
     );
     archive->WriteInt(mReferenceBoneIndex);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), const_cast<Wm3::Vector3f*>(&mPivot), owner);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), const_cast<moho::math::Vector3f*>(&mPivot), owner);
   }
 
-  /**
-   * Address: 0x0062FC70 (FUN_0062FC70, ??1IAniManipulator@Moho@@UAE@XZ)
-   */
   IAniManipulator::~IAniManipulator()
   {
     ResetWatchBoneStorage();
   }
 
-  /**
-   * Address: 0x0062FC30 (FUN_0062FC30, ?GetClass@IAniManipulator@Moho@@UBEPAVRType@gpg@@XZ)
-   */
-  /**
-   * Address: 0x0062FC10 (FUN_0062FC10,
-   * ?StaticGetClass@IAniManipulator@Moho@@SAPAVRType@gpg@@XZ)
-   */
-  gpg::RType* IAniManipulator::StaticGetClass()
+  scfa::RType* IAniManipulator::StaticGetClass()
   {
-    return gpg::RTypeOf<moho::IAniManipulator>();
+    return scfa::RTypeOf<moho::IAniManipulator>();
   }
 
-  gpg::RType* IAniManipulator::GetClass() const
+  scfa::RType* IAniManipulator::GetClass() const
   {
-    return gpg::RTypeOf<moho::IAniManipulator>();
+    return scfa::RTypeOf<moho::IAniManipulator>();
   }
 
-  /**
-   * Address: 0x0062FC50 (FUN_0062FC50, ?GetDerivedObjectRef@IAniManipulator@Moho@@UAE?AVRRef@gpg@@XZ)
-   */
-  gpg::RRef IAniManipulator::GetDerivedObjectRef()
+  scfa::RRef IAniManipulator::GetDerivedObjectRef()
   {
-    return gpg::MakeTypedRef(this, gpg::RTypeOf<moho::IAniManipulator>());
+    return scfa::MakeTypedRef(this, scfa::RTypeOf<moho::IAniManipulator>());
   }
 
-  /**
-   * Address: 0x0063B6D0 (FUN_0063B6D0, ?AddWatchBone@IAniManipulator@Moho@@QAEHH@Z)
-   */
   int IAniManipulator::AddWatchBone(
     const int boneIndex
   )
@@ -1416,9 +1107,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BAC0 (FUN_0063BAC0, cfunc_IAniManipulatorSetPrecedence)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_IAniManipulatorSetPrecedenceL`.
    */
@@ -1430,9 +1118,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BAE0 (FUN_0063BAE0, func_IAniManipulatorSetPrecedence_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `IAniManipulator:SetPrecedence(integer)` Lua binder.
    */
   CScrLuaInitForm* func_IAniManipulatorSetPrecedence_LuaFuncDef()
@@ -1449,9 +1134,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BB40 (FUN_0063BB40, cfunc_IAniManipulatorSetPrecedenceL)
-   *
-   * What it does:
    * Reads `(manipulator, precedence)`, updates manipulator precedence, and
    * reinserts it into the owning actor precedence list.
    */
@@ -1483,9 +1165,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BC60 (FUN_0063BC60, cfunc_IAniManipulatorEnable)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_IAniManipulatorEnableL`.
    */
@@ -1497,9 +1176,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BC80 (FUN_0063BC80, func_IAniManipulatorEnable_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `IAniManipulator:Enable()` Lua binder.
    */
   CScrLuaInitForm* func_IAniManipulatorEnable_LuaFuncDef()
@@ -1516,9 +1192,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BCE0 (FUN_0063BCE0, cfunc_IAniManipulatorEnableL)
-   *
-   * What it does:
    * Validates `IAniManipulator:Enable()`, resolves one manipulator, and marks
    * it enabled.
    */
@@ -1542,9 +1215,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BD90 (FUN_0063BD90, cfunc_IAniManipulatorDisable)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_IAniManipulatorDisableL`.
    */
@@ -1556,9 +1226,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BDB0 (FUN_0063BDB0, func_IAniManipulatorDisable_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `IAniManipulator:Disable()` Lua binder.
    */
   CScrLuaInitForm* func_IAniManipulatorDisable_LuaFuncDef()
@@ -1575,9 +1242,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BE10 (FUN_0063BE10, cfunc_IAniManipulatorDisableL)
-   *
-   * What it does:
    * Validates `IAniManipulator:Disable()`, resolves one manipulator, and marks
    * it disabled.
    */
@@ -1601,9 +1265,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BEC0 (FUN_0063BEC0, cfunc_IAniManipulatorDestroy)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_IAniManipulatorDestroyL`.
    */
@@ -1615,9 +1276,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BEE0 (FUN_0063BEE0, func_IAniManipulatorDestroy_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `IAniManipulator:Destroy()` Lua binder.
    */
   CScrLuaInitForm* func_IAniManipulatorDestroy_LuaFuncDef()
@@ -1634,9 +1292,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063BF40 (FUN_0063BF40, cfunc_IAniManipulatorDestroyL)
-   *
-   * What it does:
    * Validates `IAniManipulator:Destroy()`, resolves one optional manipulator
    * pointer, and destroys the object when still alive.
    */
@@ -1664,47 +1319,32 @@ namespace moho
     mWatchBones.ResetStorageToInline();
   }
 
-  /**
-   * Address: 0x0063B520 (FUN_0063B520, scalar deleting destructor thunk)
-   */
   IAniManipulatorTypeInfo::~IAniManipulatorTypeInfo() = default;
 
-  /**
-   * Address: 0x0063B510 (FUN_0063B510, ?GetName@IAniManipulatorTypeInfo@Moho@@UBEPBDXZ)
-   */
   const char* IAniManipulatorTypeInfo::GetName() const
   {
     return "IAniManipulator";
   }
 
-  /**
-   * Address: 0x0063B4E0 (FUN_0063B4E0, ?Init@IAniManipulatorTypeInfo@Moho@@UAEXXZ)
-   */
   void IAniManipulatorTypeInfo::Init()
   {
     size_ = sizeof(IAniManipulator);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddCScriptEventBase(this);
     Finish();
   }
 
   /**
-   * Address: 0x0063B480 (FUN_0063B480, sub_63B480)
-   *
-   * What it does:
    * Constructs/preregisters startup RTTI storage for IAniManipulator.
    */
-  gpg::RType* register_IAniManipulatorTypeInfo_00()
+  scfa::RType* register_IAniManipulatorTypeInfo_00()
   {
     IAniManipulatorTypeInfo* const typeInfo = AcquireIAniManipulatorTypeInfo();
-    gpg::PreRegisterRType(typeid(IAniManipulator), typeInfo);
+    scfa::PreRegisterRType(typeid(IAniManipulator), typeInfo);
     return typeInfo;
   }
 
   /**
-   * Address: 0x00BD2C20 (FUN_00BD2C20, sub_BD2C20)
-   *
-   * What it does:
    * Registers IAniManipulator RTTI startup ownership.
    */
   void register_IAniManipulatorTypeInfo()
@@ -1713,14 +1353,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2C40 (FUN_00BD2C40, register_IAniManipulatorSerializer)
-   *
-   * What it does:
-   * Forces this translation unit's global `IAniManipulatorSerializer`
-   * instance to link into the reflection bootstrap sequence. See the Doxygen
-   * comment on the declaration (IAniManipulator.h) and on
-   * `gIAniManipulatorSerializer` above for why this function's body has no
-   * field-setting logic of its own.
+   * Forces this translation unit's global `IAniManipulatorSerializer` instance to link into the reflection bootstrap
+   * sequence.
    */
   void register_IAniManipulatorSerializer()
   {
@@ -1728,95 +1362,59 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2A20 (FUN_00BD2A20, register_CFootPlantManipulatorSerializer)
-   *
-   * What it does:
-   * Forces this translation unit's global `CFootPlantManipulatorSerializer`
-   * instance to link into the reflection bootstrap sequence. See the Doxygen
-   * comment on the declaration (IAniManipulator.h) and on
-   * `gCFootPlantManipulatorSerializer` above for why this function's body
-   * has no field-setting logic of its own.
+   * Forces this translation unit's global `CFootPlantManipulatorSerializer` instance to link into the reflection
+   * bootstrap sequence.
    */
   void register_CFootPlantManipulatorSerializer()
   {
     (void)gCFootPlantManipulatorSerializer;
   }
 
-  gpg::RType* CBoneEntityManipulator::sType = nullptr;
-  gpg::RType* CFootPlantManipulator::sType = nullptr;
+  scfa::RType* CBoneEntityManipulator::sType = nullptr;
+  scfa::RType* CFootPlantManipulator::sType = nullptr;
 
-  /**
-   * Address: 0x00634A60 (FUN_00634A60, ctor lane)
-   */
   CBoneEntityManipulatorTypeInfo::CBoneEntityManipulatorTypeInfo()
   {
-    gpg::PreRegisterRType(typeid(CBoneEntityManipulator), this);
+    scfa::PreRegisterRType(typeid(CBoneEntityManipulator), this);
   }
 
-  /**
-   * Address: 0x00634B00 (FUN_00634B00, Moho::CBoneEntityManipulatorTypeInfo::GetName)
-   */
   const char* CBoneEntityManipulatorTypeInfo::GetName() const
   {
     return "CBoneEntityManipulator";
   }
 
-  /**
-   * Address: 0x00634AC0 (FUN_00634AC0, Moho::CBoneEntityManipulatorTypeInfo::Init)
-   */
   void CBoneEntityManipulatorTypeInfo::Init()
   {
     (void)InitBoneEntityManipulatorTypeInfo(this);
   }
 
   /**
-   * Address: 0x00BD2440 (FUN_00BD2440, register_CBoneEntityManipulatorTypeInfo)
-   *
-   * What it does:
-   * Constructs the startup-owned `CBoneEntityManipulatorTypeInfo` singleton
-   * and installs process-exit cleanup. Dispatched from `.CRT$XCL` (`__xc_a`);
-   * the binary has exactly one call site and no reentry guard, matching the
-   * `AcquireCBoneEntityManipulatorTypeInfo` guarded-singleton idiom used
-   * throughout this file.
+   * Constructs the startup-owned `CBoneEntityManipulatorTypeInfo` singleton and installs process-exit cleanup.
+   * Dispatched from `.CRT$XCL` (`__xc_a`).
    */
   void register_CBoneEntityManipulatorTypeInfo()
   {
     (void)AcquireCBoneEntityManipulatorTypeInfo();
   }
 
-  /**
-   * Address: 0x006390C0 (FUN_006390C0, ctor lane)
-   */
   CFootPlantManipulatorTypeInfo::CFootPlantManipulatorTypeInfo()
   {
-    gpg::PreRegisterRType(typeid(CFootPlantManipulator), this);
+    scfa::PreRegisterRType(typeid(CFootPlantManipulator), this);
   }
 
-  /**
-   * Address: 0x00639160 (FUN_00639160, Moho::CFootPlantManipulatorTypeInfo::GetName)
-   */
   const char* CFootPlantManipulatorTypeInfo::GetName() const
   {
     return "CFootPlantManipulator";
   }
 
-  /**
-   * Address: 0x00639120 (FUN_00639120, Moho::CFootPlantManipulatorTypeInfo::Init)
-   */
   void CFootPlantManipulatorTypeInfo::Init()
   {
     (void)InitFootPlantManipulatorTypeInfo(this);
   }
 
   /**
-   * Address: 0x00BD2A00 (FUN_00BD2A00, register_CFootPlantManipulatorTypeInfo)
-   *
-   * What it does:
-   * Constructs the startup-owned `CFootPlantManipulatorTypeInfo` singleton
-   * and installs process-exit cleanup. Dispatched from `.CRT$XCL` (`__xc_a`);
-   * the binary has exactly one call site and no reentry guard, matching the
-   * `AcquireCFootPlantManipulatorTypeInfo` guarded-singleton idiom used
-   * throughout this file.
+   * Constructs the startup-owned `CFootPlantManipulatorTypeInfo` singleton and installs process-exit cleanup.
+   * Dispatched from `.CRT$XCL` (`__xc_a`).
    */
   void register_CFootPlantManipulatorTypeInfo()
   {
@@ -1842,20 +1440,20 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_IAniManipulatorTypeInfo_00_80a9e7,
   moho::register_IAniManipulatorTypeInfo_00
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   PreregisterIAniManipulatorPointerType_80a9e7,
   moho::PreregisterIAniManipulatorPointerType
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_CBoneEntityManipulatorTypeInfo_5c2e91,
   moho::register_CBoneEntityManipulatorTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_CFootPlantManipulatorTypeInfo_5c2e91,
   moho::register_CFootPlantManipulatorTypeInfo
 )
@@ -1865,14 +1463,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

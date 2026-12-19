@@ -31,7 +31,6 @@ if(WIN32)
   endif()
   # lld-link takes no -fprofile-instr-generate; the runtime goes in by name.
   link_libraries("${_scfa_profile_rt}")
-  # Later options win, so these override the /OPT:REF and /OPT:ICF of the release flags.
   add_link_options(/INCLUDE:__llvm_profile_runtime /OPT:NOREF /OPT:NOICF)
 else()
   add_link_options(-fprofile-instr-generate)

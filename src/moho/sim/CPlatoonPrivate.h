@@ -18,13 +18,13 @@
 #include <typeinfo>
 #include <vector>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/math/X87Math.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/algorithms/Sort.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaClassBinder.h"
@@ -82,11 +82,6 @@ namespace moho
   private:
     static CScrLuaMetatableFactory sInstance;
   };
-
-  SCFA_LAYOUT_ASSERT(
-    sizeof(CScrLuaMetatableFactory<CPlatoon>) == 0x08,
-    "CScrLuaMetatableFactory<CPlatoon> size must be 0x08"
-  );
 } // namespace moho
 
 namespace
@@ -102,10 +97,9 @@ namespace
 
   struct PlatoonUnitSearchEntry
   {
-    moho::Unit* unit = nullptr; // +0x00
-    float distanceSq = 0.0f;    // +0x04
+    moho::Unit* unit = nullptr;
+    float distanceSq = 0.0f;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(PlatoonUnitSearchEntry) == 0x8, "PlatoonUnitSearchEntry size must be 0x8");
 
   [[nodiscard]] moho::CScrLuaInitFormSet& SimLuaInitSet()
   {
@@ -144,12 +138,8 @@ namespace moho
   int cfunc_CPlatoonFindClosestUnitToBaseL(LuaPlus::LuaState* state);
   int cfunc_CPlatoonFindFurthestUnitL(LuaPlus::LuaState* state);
   /**
-   * Address: 0x0072F790 (FUN_0072F790, cfunc_CPlatoonCanAttackTargetL)
-   *
-   * What it does:
-   * Resolves `(platoon, squadClass, targetUnit)` from Lua, locates the
-   * matching squad, and returns whether that squad can attack the
-   * requested unit.
+   * Resolves `(platoon, squadClass, targetUnit)` from Lua, locates the matching squad, and returns whether that squad
+   * can attack the requested unit.
    */
   int cfunc_CPlatoonCanAttackTargetL(LuaPlus::LuaState* state);
   int cfunc_CPlatoonAttackTargetL(LuaPlus::LuaState* state);

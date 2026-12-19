@@ -2,29 +2,31 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // `ren_Weather`: rain, snow and storms drawn by the client on any map (WeatherShader.h): falling drops or flakes in
 // a box round the camera, wet ground with puddles, snow on upward-facing ground, lightning flashes and dimmer light
 // in rain. Wetness and snow build up and fade over `ren_WeatherRampSeconds` of wall-clock time. Nothing here reads
 // or changes the sim: its randomness comes from the particle index and the wall clock. Direct3D 12 and Vulkan with
-// compute; off by default.
+// compute, or depth-tested geometry on Direct3D 9. Off by default.
 
 #include <cstdint>
 #include <memory>
 #include <random>
 #include <vector>
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
   class GpuBuffer;
   class GpuProgram;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
   struct GeomCamera3;
+  class TerrainCommon;
+  class CD3DPrimBatcher;
 
   extern int ren_Weather;
 
@@ -40,7 +42,7 @@ namespace moho
      * Wet ground, puddles, snow cover, the flash and the dimmer light, over the bound colour target from the bound
      * depth. Call it with the view's viewport set, after the opaque meshes and before effects and water.
      */
-    void RenderSurface(const GeomCamera3& camera, int x, int y, int width, int height);
+    void RenderSurface(const GeomCamera3& camera, int x, int y, int width, int height, TerrainCommon& terrainMesh);
 
     /**
      * The rain on the sea and lakes: ripples up close, glitter further out, added over the water. Call it after the
@@ -49,7 +51,15 @@ namespace moho
     void RenderWaterRain(const GeomCamera3& camera);
 
     /** The falling rain or snow, depth-tested against the scene. `zoom` is the camera's distance to its focus. */
-    void RenderPrecipitation(const GeomCamera3& camera, float zoom, int x, int y, int width, int height);
+    void RenderPrecipitation(
+      const GeomCamera3& camera,
+      float zoom,
+      int x,
+      int y,
+      int width,
+      int height,
+      CD3DPrimBatcher* batcher
+    );
 
   private:
     [[nodiscard]] bool IsSupported();
@@ -58,20 +68,21 @@ namespace moho
     /** The map's heights packed two per element, uploaded when the heightfield changes; false when there is none. */
     void PrepareHeights();
 
-    gpg::gal::Device* mDevice = nullptr;
+    scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
-    std::shared_ptr<gpg::gal::GpuProgram> mSurface;
-    std::shared_ptr<gpg::gal::GpuProgram> mWaterRain;
-    std::shared_ptr<gpg::gal::GpuProgram> mComposite;
-    std::shared_ptr<gpg::gal::GpuProgram> mSpecular; // the wet surface's reflected light, added
-    std::shared_ptr<gpg::gal::GpuProgram> mPrecipitation;
-    std::shared_ptr<gpg::gal::GpuBuffer> mSurfaceBuffer;
+    bool mUseQuads = false;
+    std::shared_ptr<scfa::gal::GpuProgram> mSurface;
+    std::shared_ptr<scfa::gal::GpuProgram> mWaterRain;
+    std::shared_ptr<scfa::gal::GpuProgram> mComposite;
+    std::shared_ptr<scfa::gal::GpuProgram> mSpecular; // the wet surface's reflected light, added
+    std::shared_ptr<scfa::gal::GpuProgram> mPrecipitation;
+    std::shared_ptr<scfa::gal::GpuBuffer> mSurfaceBuffer;
     std::uint32_t mSurfaceCapacity = 0U;
     alignas(16) std::uint8_t mLastSurface[288]{}; // this frame's surface constants, for RenderWaterRain
     bool mLastSurfaceValid = false;
-    std::shared_ptr<gpg::gal::GpuBuffer> mHeights;
-    std::shared_ptr<gpg::gal::GpuProgram> mFieldInfoProgram;
-    std::shared_ptr<gpg::gal::GpuBuffer> mFieldInfo; // slope and hollowness per 2 units (WeatherShader.h FieldInfoCS)
+    std::shared_ptr<scfa::gal::GpuBuffer> mHeights;
+    std::shared_ptr<scfa::gal::GpuProgram> mFieldInfoProgram;
+    std::shared_ptr<scfa::gal::GpuBuffer> mFieldInfo; // slope and hollowness per 2 units (WeatherShader.h FieldInfoCS)
     const void* mHeightsField = nullptr;
     std::uint64_t mHeightsRevision = ~0ULL;
     std::int32_t mFieldWidth = 1;

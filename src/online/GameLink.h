@@ -2,11 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP4): the launcher's side of one FAF match's launcher link, in this process.
-// The game's link (moho::LAUNCHLINK_AttachInProcess) hands each command it sends to FromGame, and ToGame takes the
-// lobby's messages back into it: no socket, no port, no GPGNet. On the game's GameState Idle, IceServers then
-// CreateLobby; the lobby's messages for the game held until the game's GameState Lobby, as FAF's adapter holds them;
-// every game message passed to the lobby as {"command", "target": "game", "args"}.
+// Added in our engine implementation (in-game launcher plan, WP4): the launcher's side of one FAF match's launcher
+// link, in this process. The game's link (moho::LAUNCHLINK_AttachInProcess) hands each command it sends to FromGame,
+// and ToGame takes the lobby's messages back into it: no socket, no port, no GPGNet. On the game's GameState Idle,
+// IceServers then CreateLobby; the lobby's messages for the game held until the game's GameState Lobby, as FAF's
+// adapter holds them; every game message passed to the lobby as {"command", "target": "game", "args"}.
 
 #include <atomic>
 #include <cstdint>

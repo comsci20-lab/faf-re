@@ -19,11 +19,11 @@
 #include "remote/wire/PoseLane.h"
 #include "remote/wire/SessionTables.h"
 
-// Engine addition, server mode (plan WP11.2): the client side of the entities lane. It decodes
-// each beat's view frame against the frame it decoded last, and rewrites the packet's entity
-// lanes (creations, entity updates, erases, deletes, and which unit updates apply) from the
-// frames alone, with the client's own blueprints and its own record of what it last showed,
-// so the session's `DoBeat` runs on what the wire carried.
+// Added in our engine implementation, server mode (plan WP11.2): the client side of the
+// entities lane. It decodes each beat's view frame against the frame it decoded last, and
+// rewrites the packet's entity lanes (creations, entity updates, erases, deletes, and which
+// unit updates apply) from the frames alone, with the client's own blueprints and its own
+// record of what it last showed, so the session's `DoBeat` runs on what the wire carried.
 //
 // What the wire does not carry yet comes from the packet the rebuilder is handed: unit
 // creation constant data (the stats tree), the tick an entity was created, the entity data a
@@ -146,15 +146,13 @@ namespace scfa::remote::client
       return mStats;
     }
     /**
-     * Height cells where the client's field differs from the sim's now. The sim may run beats
-     * ahead of the frames (its field is live), so this is 0 only when the frames have caught up,
-     * as at the end of a session.
+     * Height cells where the client's field differs from the sim's now. The sim may run beats ahead of the frames (its
+     * field is live), so this is 0 only when the frames have caught up, as at the end of a session.
      */
     [[nodiscard]] std::uint64_t TerrainCellsDiffering() const noexcept;
     /**
-     * The heights to start from, before the first frame: the map's as loaded (in loopback the
-     * server's copy of them, taken at the same instant as its own). Without it the first
-     * beat's field from the packet is taken.
+     * The heights to start from, before the first frame: the map's as loaded (in loopback the server's copy of them,
+     * taken at the same instant as its own). Without it the first beat's field from the packet is taken.
      */
     void SeedTerrain(const moho::CHeightField& heights);
     /** The last frame decoded: the baseline the next frame must name. */
@@ -236,17 +234,15 @@ namespace scfa::remote::client
     }
     /**
      * A client with no sim behind it (a server's player, the probe): its packets carry neither the sim's deposits nor
-     * its height field, so the session tables' deposits are the packet's from the first beat, and its terrain edits
-     * go on the heights `SeedTerrain` gave (without a seed they are only counted).
+     * its height field, so the session tables' deposits are the packet's from the first beat.
      */
     void SetNoSim() noexcept
     {
       mNoSim = true;
     }
     /**
-     * Plan WP8.3, with `SetNoSim`: the next `ApplyFrame`'s pose lane (wire/PoseLane.h, ascending ids), or null when
-     * the view had none. Units get poses of the client's own: made from their mesh's skeleton, the lane's bones on
-     * them.
+     * Plan WP8.3, with `SetNoSim`: the next `ApplyFrame`'s pose lane (wire/PoseLane.h, ascending ids), or null when the
+     * view had none. Units get poses of the client's own: made from their mesh's skeleton, the lane's bones on them.
      */
     void SetPoseLane(
       const std::vector<wire::SUnitPose>* lane
@@ -281,8 +277,7 @@ namespace scfa::remote::client
     };
     /**
      * An entity live in the frame shown; with `orRemoved` also one the shown frame keeps as an orphan (a prop in its
-     * destroy pass: a reclaimed tree or wreck) and, with `KeepRemoved`, one the last frame removed, each as the client
-     * last held it (`removed` set). False for any other. The view stays valid until the next frame is applied.
+     * destroy pass: a reclaimed tree or wreck) and, with `KeepRemoved`, one the last frame removed.
      */
     [[nodiscard]] bool FindHeld(std::uint32_t id, bool orRemoved, SHeldView& out) const;
     /**
@@ -293,8 +288,6 @@ namespace scfa::remote::client
     /**
      * Plan WP10.9, with `SetNoSim`: a made-up beat's unit updates: every live unit whose last beat moved its pose, its
      * data as last given with the pose held (prior = current), so the session doesn't play that beat's motion again.
-     * A unit in `moved` (the made-up beat's entity updates) gets that pose's bones placed at its two transforms; one
-     * not in it gets an entity update where it stands, added to `moved` (a unit's poses reach its mesh only with one).
      */
     void HeldPoseUpdates(
       fa::vector<moho::SEntityVariableUpdateEntry>& moved,

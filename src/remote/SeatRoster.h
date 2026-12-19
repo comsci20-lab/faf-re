@@ -10,10 +10,10 @@
 
 #include "remote/wire/Roster.h"
 
-// Engine addition, server mode (plan WP11.4): the two seat messages a server game's roster needs, shared by the
-// server, the client's network driver and the probe. `Roster`: the session's clients as the server knows them, whole,
-// which the client's `CRemoteClientManager` answers the user code's roster questions from. `Chat`: one chat message
-// between two clients, through the server (a server client has no peers of its own).
+// Added in our engine implementation, server mode (plan WP11.4): the two seat messages a server game's roster needs,
+// shared by the server, the client's network driver and the probe. `Roster`: the session's clients as the server
+// knows them, whole, which the client's `CRemoteClientManager` answers the user code's roster questions from. `Chat`:
+// one chat message between two clients, through the server (a server client has no peers of its own).
 
 namespace scfa::remote
 {

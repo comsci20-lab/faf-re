@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "remote/wire/SoundTable.h"
 
-// Engine addition, server mode: see SoundTable.h.
+// Added in our engine implementation, server mode: see SoundTable.h.
 //
 // Entry record: varuint id, then four strings (bank, cue, LOD cutoff, RPC loop variable), each
 // a varuint byte length and the bytes.

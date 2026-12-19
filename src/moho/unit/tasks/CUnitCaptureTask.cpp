@@ -9,12 +9,12 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/IAiBuilder.h"
@@ -35,11 +35,13 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
 #include "moho/render/camera/VTransform.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace moho
 {
   [[nodiscard]]
-  bool PrepareMove(int moveFlags, Unit* unit, Wm3::Vector3f* inOutPos, gpg::Rect2f* outSkirtRect, bool useWholeMap);
+  bool
+  PrepareMove(int moveFlags, Unit* unit, moho::math::Vector3f* inOutPos, scfa::Rect2f* outSkirtRect, bool useWholeMap);
 } // namespace moho
 
 namespace
@@ -53,7 +55,7 @@ namespace
   constexpr const char* kOnStopBeingCapturedScript = "OnStopBeingCaptured";
   constexpr const char* kOnCapturedScript = "OnCaptured";
   constexpr const char* kGetCaptureCostsScript = "GetCaptureCosts";
-  constexpr const char* kCaptureCostsError = "Failed to get valid capture costs from the target";
+  constexpr const char* kCaptureCostsError = "Could not get valid capture costs from the target";
 
   [[nodiscard]] moho::Entity* ResolveCaptureTargetEntity(
     const moho::CAiTarget* const commandTarget
@@ -111,7 +113,7 @@ namespace
   )
   {
     const auto& unitPosition = unit.GetPosition();
-    const auto& targetPosition = targetEntity.GetPositionWm3();
+    const auto& targetPosition = targetEntity.GetCurrentPosition();
 
     const float dx = targetPosition.x - unitPosition.x;
     const float dz = targetPosition.z - unitPosition.z;
@@ -143,9 +145,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00603F40 (FUN_00603F40, Moho::CUnitCaptureTask::CUnitCaptureTask)
-   *
-   * What it does:
    * Initializes capture-task command/listener slices and zeroes capture
    * bookkeeping/economy lanes.
    */
@@ -155,7 +154,6 @@ namespace moho
     , mCommand(nullptr)
     , mTargetEntity{}
     , mHasStarted(false)
-    , mPad4D{0, 0, 0}
     , mCaptureProgress(0)
     , mCaptureTime(0)
     , mConsumptionData(nullptr)
@@ -163,9 +161,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00603F90 (FUN_00603F90, ??0CUnitCaptureTask@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Initializes one capture-task lane from parent dispatch context, binds
    * target/listener ownership links, and seeds owner focus/target blip state.
    */
@@ -178,7 +173,6 @@ namespace moho
     , mCommand(nullptr)
     , mTargetEntity{}
     , mHasStarted(false)
-    , mPad4D{0, 0, 0}
     , mCaptureProgress(0)
     , mCaptureTime(0)
     , mConsumptionData(nullptr)
@@ -209,9 +203,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00604360 (FUN_00604360, ??2CUnitCaptureTask@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Resolves one capture target from command payload, writes dispatch failure
    * result when absent, and allocates/constructs one capture-task object.
    */
@@ -242,9 +233,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006043E0 (FUN_006043E0, Moho::CUnitCaptureTask::TaskTick)
-   *
-   * What it does:
    * Runs capture-task state transitions from range/setup through capture-cost
    * budgeting, economy-consumption progress, and final capture callbacks.
    */
@@ -267,8 +255,8 @@ namespace moho
     }
 
     const float distance = HorizontalDistanceToCaptureContact(*mUnit, *targetEntity);
-    // 0x0060457D..0x006045DB: only the weak target is null-tested before
-    // IsUnit / IsUnitState(BeingCaptured) / `dist > 10` -- no motor check.
+    // Only the weak target is null-tested before IsUnit /
+    // IsUnitState(BeingCaptured) / `dist > 10` -- no motor check.
     if (targetUnit != nullptr && targetUnit->IsUnitState(UNITSTATE_BeingCaptured) && distance > 10.0f) {
       *mDispatchResult = static_cast<EAiResult>(2);
       return -1;
@@ -277,9 +265,9 @@ namespace moho
     switch (mTaskState) {
     case TASKSTATE_Preparing: {
       if (distance > 5.0f) {
-        Wm3::Vec3f targetPosition = targetEntity->GetTransformWm3().pos_;
+        moho::math::Vector3f targetPosition = targetEntity->GetCurrentTransform().pos_;
         if (!mUnit->mIsAir) {
-          gpg::Rect2f moveSkirt{0.0f, 0.0f, 0.0f, 0.0f};
+          scfa::Rect2f moveSkirt{0.0f, 0.0f, 0.0f, 0.0f};
           if (Unit* const unitTarget = targetEntity->IsUnit(); unitTarget != nullptr) {
             moveSkirt = unitTarget->GetSkirtRect();
           }
@@ -288,7 +276,7 @@ namespace moho
           (void)PrepareMove(1, mUnit, &targetPosition, &moveSkirt, useWholeMap);
 
           const SCoordsVec2 targetPos2d{targetPosition.x, targetPosition.z};
-          gpg::Rect2i reserveRect{};
+          scfa::Rect2i reserveRect{};
           (void)COORDS_ToGridRect(&reserveRect, targetPos2d, mUnit->GetFootprint());
           mUnit->ReserveOgridRect(reserveRect);
         }
@@ -323,7 +311,7 @@ namespace moho
         mUnit->AiBuilder->BuilderSetAimTarget(targetTransform.pos_);
       }
 
-      mUnit->mUnitVarDat.mUnitStates |= (1ull << UNITSTATE_Capturing);
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | (1ull << UNITSTATE_Capturing));
       mTaskState = NextTaskState(mTaskState);
       return 0;
     }
@@ -333,7 +321,7 @@ namespace moho
         return -1;
       }
 
-      gpg::core::FastVector<LuaPlus::LuaObject> captureCostResults;
+      scfa::core::FastVector<LuaPlus::LuaObject> captureCostResults;
       LuaPlus::LuaObject arg2{};
       LuaPlus::LuaObject arg3{};
       LuaPlus::LuaObject arg4{};
@@ -344,24 +332,21 @@ namespace moho
         ) ||
         captureCostResults.size() != 3
       ) {
-        gpg::Warnf(kCaptureCostsError);
+        scfa::Warnf(kCaptureCostsError);
         return -1;
       }
 
-      // 0x006049FF..0x00604A0C: `cvttss2si((float)mCaptureTime + max(1, t))`.
+      // `cvttss2si((float)mCaptureTime + max(1, t))`.
       mCaptureTime = static_cast<int>(
         static_cast<float>(mCaptureTime) + std::max(1.0f, static_cast<float>(captureCostResults[0].ToNumber() * 10.0))
       );
       float energyCost = captureCostResults[1].ToNumber();
       float massCost = captureCostResults[2].ToNumber();
 
-      // 0x00604A45..0x00604B96: the cursor comes from `[ebp+4]` once, but the
-      // bound is re-read out of `[ebp+8]` (`_Mylast`) both for the entry test
-      // at 0x00604A48 and for the loop-back test at 0x00604B93. The body runs
-      // the `GetCaptureCosts` script on each attached unit, so the compiler
-      // cannot hoist that load and neither may we: a script that destroys an
-      // attached unit erases it from this very list, and a cached `end()`
-      // would then read the slot the erase vacated.
+      // The body runs the `GetCaptureCosts` script on each attached unit, so
+      // the compiler cannot hoist that load and neither may we: a script that
+      // destroys an attached unit erases it from this very list, and a cached
+      // `end()` would then read the slot the erase vacated.
       const fa::vector<Entity*>& attachedEntities = targetEntity->GetAttachedEntities();
       for (Entity* const* cursor = attachedEntities.begin(); cursor != attachedEntities.end(); ++cursor) {
         Entity* const attachedEntity = *cursor;
@@ -370,7 +355,7 @@ namespace moho
           continue;
         }
 
-        gpg::core::FastVector<LuaPlus::LuaObject> attachedCaptureCosts;
+        scfa::core::FastVector<LuaPlus::LuaObject> attachedCaptureCosts;
         LuaPlus::LuaObject attachedArg2{};
         LuaPlus::LuaObject attachedArg3{};
         LuaPlus::LuaObject attachedArg4{};
@@ -458,9 +443,7 @@ namespace moho
     }
 
     default:
-      gpg::HandleAssertFailure(
-        "Reached the supposably unreachable.", 276, "c:\\work\\rts\\main\\code\\src\\sim\\AiUnitCapture.cpp"
-      );
+      scfa::HandleAssertFailure("invariant broken: Reached the supposably unreachable.", 276, __FILE__);
       return 1;
     }
   }
@@ -471,55 +454,48 @@ namespace moho
   }
 
   /**
-   * Address: 0x00605BA0 (FUN_00605BA0, Moho::CUnitCaptureTask::MemberSerialize)
-   *
-   * What it does:
    * Saves base command-task state plus capture-task command/target/economy
    * ownership lanes and capture progress/rate values.
    */
   void CUnitCaptureTask::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
 
-    archive->WritePointer<moho::CUnitCommand>(mCommand, gpg::TrackedPointerState::Unowned, ownerRef);
+    archive->WritePointer<moho::CUnitCommand>(mCommand, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, ownerRef);
     archive->WriteBool(mHasStarted);
     archive->WriteInt(mCaptureProgress);
     archive->WriteInt(mCaptureTime);
 
-    archive->WritePointer<moho::CEconRequest>(mConsumptionData, gpg::TrackedPointerState::Owned, ownerRef);
+    archive->WritePointer<moho::CEconRequest>(mConsumptionData, scfa::TrackedPointerState::Owned, ownerRef);
 
-    archive->Write(gpg::RTypeOf<moho::SEconValue>(), &mCaptureRate, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::SEconValue>(), &mCaptureRate, ownerRef);
   }
 
   /**
-   * Address: 0x00605A60 (FUN_00605A60, Moho::CUnitCaptureTask::MemberDeserialize)
-   *
-   * What it does:
-   * Loads base command-task state, capture-task command/target/economy
-   * ownership lanes, capture progress/rate values, and replaces the owned
-   * economy request, unlinking the prior pointer from its intrusive lane.
+   * Loads base command-task state, capture-task command/target/economy ownership lanes, capture progress/rate values,
+   * and replaces the owned economy request, unlinking the prior pointer from its intrusive lane.
    */
   void CUnitCaptureTask::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
     archive->ReadPointer(&mCommand, &nullOwner);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Entity>>(), &mTargetEntity, nullOwner);
     archive->ReadBool(&mHasStarted);
     archive->ReadInt(&mCaptureProgress);
     archive->ReadInt(&mCaptureTime);
@@ -531,17 +507,10 @@ namespace moho
     mConsumptionData = loadedConsumption;
     DestroyEconomyRequestPointer(previousConsumption);
 
-    archive->Read(gpg::RTypeOf<moho::SEconValue>(), &mCaptureRate, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::SEconValue>(), &mCaptureRate, nullOwner);
   }
 
   /**
-   * Address: 0x006050F0 (FUN_006050F0, ??1CUnitCaptureTask@Moho@@QAE@@Z)
-   * Address: 0x00604120 (FUN_00604120, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Unlinks command/listener lanes, clears capture state from owner/target,
    * flushes economy request ownership, and tears down weak-target links.
    */
@@ -559,7 +528,7 @@ namespace moho
       mUnit->TargetBlipEntityRef.ResetFromObject(nullptr);
       mUnit->NeedSyncGameData = true;
 
-      mUnit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_Capturing);
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_Capturing));
       mUnit->mUnitVarDat.mWorkProgress = 0.0f;
     }
 
@@ -567,7 +536,7 @@ namespace moho
 
     if (mUnit != nullptr) {
       if (mUnit->AiBuilder != nullptr) {
-        mUnit->AiBuilder->BuilderSetAimTarget(Wm3::Vector3f::Zero());
+        mUnit->AiBuilder->BuilderSetAimTarget(moho::math::Vector3f::Zero());
       }
 
       mUnit->FreeOgridRect();
@@ -578,9 +547,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00604E10 (FUN_00604E10, Moho::CUnitCaptureTask::DoCallback)
-   *
-   * What it does:
    * Toggles target capture-state/captor-count bookkeeping and dispatches
    * start/failed capture script callbacks on owner and target lanes.
    */
@@ -601,7 +567,9 @@ namespace moho
         return;
       }
 
-      targetUnit->mUnitVarDat.mUnitStates |= (1ull << UNITSTATE_BeingCaptured);
+      SIM_SharedWrite(
+        targetUnit->mUnitVarDat.mUnitStates, targetUnit->mUnitVarDat.mUnitStates | (1ull << UNITSTATE_BeingCaptured)
+      );
       ++targetUnit->CaptorCount;
 
       targetUnit->RunScriptUnit(kOnStartBeingCapturedScript, mUnit);
@@ -613,14 +581,16 @@ namespace moho
       return;
     }
 
-    // 0x00604EDD / 0x00604EF7: `mIsDead` (+0x99), then DestroyQueued.
+    // `mIsDead`, then DestroyQueued.
     if (targetUnit->IsDead() || targetUnit->DestroyQueued()) {
       return;
     }
 
     targetUnit->DecrementCapturers();
     if (targetUnit->IsUnitState(UNITSTATE_BeingCaptured) && targetUnit->CaptorCount == 0) {
-      targetUnit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_BeingCaptured);
+      SIM_SharedWrite(
+        targetUnit->mUnitVarDat.mUnitStates, targetUnit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_BeingCaptured)
+      );
     }
 
     targetUnit->RunScriptUnit(kOnFailedBeingCapturedScript, mUnit);
@@ -628,9 +598,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00604FC0 (FUN_00604FC0, Moho::CUnitCaptureTask::Receive)
-   *
-   * What it does:
    * Refreshes target/focus links from current command payload, resets capture
    * progress/economy lanes, and wakes owner task thread for immediate retick.
    */
@@ -665,21 +632,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitCaptureTask>`, vtable 0x00E1FF54.
-   *
-   * Address: 0x00BCFFD0 (FUN_00BCFFD0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF9880 (FUN_00BF9880 -- the global's destructor.)
-   * Address: 0x00605320 (FUN_00605320 -- `Init`.)
-   * Address: 0x006042B0 (FUN_006042B0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x006042C0 (FUN_006042C0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitCaptureTaskSerializer : gpg::SerSaveLoadHelper<CUnitCaptureTask>
+  struct CUnitCaptureTaskSerializer : scfa::SerSaveLoadHelper<CUnitCaptureTask>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B106C -- process-global `CUnitCaptureTaskSerializer` singleton.
   moho::CUnitCaptureTaskSerializer gCUnitCaptureTaskSerializer;
 } // namespace

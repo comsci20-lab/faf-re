@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <string>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DDeviceResources.h"
@@ -137,7 +137,7 @@ void ScfaPropsGgx(float3 n, float3 viewDirection, float4 specular, float shadow,
     }
     gBuiltWanted = PropsGgxWanted(); // first: a failed rebuild must not repeat every frame
     const bool rebuilt = static_cast<CD3DDeviceResources*>(resources)->ReloadEffectNamed("mesh");
-    gpg::Logf(
+    scfa::Logf(
       "Props material: mesh.fx rebuilt %s the GGX patch (%s)",
       gBuiltWanted ? "with" : "without",
       rebuilt ? "ok" : "the effect could not be rebuilt"

@@ -2,14 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // RRef and the primitive reflected types: the lexical (text) form of bool, the integers, float and string, the
 // value-lane callbacks the integer types install, the checked upcasts that throw BadRefCast, and the
-// RRef_*/PackRRef_*/Assign*Ref adapters of ReflectionRefAdapters.cpp, which must hand back the reflected type the
-// binary registers for their argument.
-//
-// Expected text comes from the binary: every integer type formats with "%d" (0x00E0425C, pushed by 0x008DDB50,
-// 0x008DDF70, 0x008DEB40 and the other six GetLexical bodies), float with "%f" (0x00E293F8, 0x008DF080), bool as
-// "true"/"false" (0x008DEF90) and reads "0"/"false"/"no"/"1"/"true"/"yes" (0x008DEEF0). The integer parser is
-// 0x008DDA60: optional '-', "0x" for hex, a leading '0' for octal, 8-bit arithmetic for a char.
+// RRef_*/PackRRef_*/Assign*Ref adapters of ReflectionRefAdapters.cpp.
 
+#include <cctype>
 #include <climits>
 #include <cstdint>
 #include <cstring>
@@ -21,10 +16,10 @@
 #include <vector>
 #include <gtest/gtest.h>
 
-#include "gpg/core/containers/ArchiveTokenTypeInfo.h"
-#include "gpg/core/reflection/BadRefCast.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/reflection/SerializationError.h"
+#include "scfa/core/containers/ArchiveTokenTypeInfo.h"
+#include "scfa/core/reflection/BadRefCast.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "legacy/containers/String.h"
 
 namespace
@@ -40,7 +35,7 @@ namespace
     T value
   )
   {
-    const gpg::RRef ref{&value, gpg::RTypeOf<T>()};
+    const scfa::RRef ref{&value, scfa::RTypeOf<T>()};
     return std::string(ref.GetLexical().view());
   }
 
@@ -52,7 +47,7 @@ namespace
   )
   {
     T value = start;
-    const gpg::RRef ref{&value, gpg::RTypeOf<T>()};
+    const scfa::RRef ref{&value, scfa::RTypeOf<T>()};
     const bool taken = ref.SetLexical(text);
     return {taken, value};
   }
@@ -99,10 +94,9 @@ namespace
     DISABLED_UnsignedTextUsesTheBinarysSignedFormat
   )
   {
-    // Suspected deviation: the binary formats every integer type with "%d" (0x00E0425C; the unsigned int body
-    // 0x008DEB40 pushes it too), so 0xFFFFFFFF reads "-1" there. RIntType<T>::GetLexical (RIntegerTypes.cpp)
-    // formats with "%lld" after widening, which prints "4294967295". Minimal input: an unsigned int holding
-    // 0xFFFFFFFF, or an unsigned long holding 0x80000000.
+    // RIntType<T>::GetLexical (RIntegerTypes.cpp) formats with "%lld" after widening, which prints
+    // "4294967295". Minimal input: an unsigned int holding 0xFFFFFFFF, or an unsigned long holding
+    // 0x80000000.
     EXPECT_EQ(LexicalOf<unsigned int>(0xFFFFFFFFu), "-1");
     EXPECT_EQ(LexicalOf<unsigned long>(0x80000000UL), "-2147483648");
   }
@@ -134,7 +128,6 @@ namespace
     IntegerParserWrapsAtTheTypesWidth
   )
   {
-    // 0x008DDACF: `imul dl` and `add al, cl`, so a char accumulates modulo 256.
     EXPECT_EQ(Parse<unsigned char>("300", 0), (std::pair<bool, unsigned char>{true, 44}));
     EXPECT_EQ(Parse<signed char>("200", 0), (std::pair<bool, signed char>{true, static_cast<signed char>(-56)}));
     EXPECT_EQ(Parse<unsigned short>("65537", 0), (std::pair<bool, unsigned short>{true, 1}));
@@ -156,7 +149,7 @@ namespace
     IntegerParserTakesAnUpperCaseAAsTheBinaryDoes
   )
   {
-    // 0x008DDABC: after 'a'..'z' only 'A' passes, and its digit is 'A' - 0x57 = -22.
+    // After 'a'..'z' only 'A' passes, and its digit is 'A' - 0x57 = -22.
     EXPECT_EQ(Parse<int>("1A", 0), (std::pair<bool, int>{true, 10 - 22}));
     EXPECT_EQ(Parse<int>("1B", 0), (std::pair<bool, int>{false, 0}));
   }
@@ -171,7 +164,6 @@ namespace
     EXPECT_EQ(LexicalOf(0.0f), "0.000000");
     EXPECT_EQ(LexicalOf(1234567.0f), "1234567.000000");
 
-    // SetLexical 0x008DF060: atof, always taken.
     EXPECT_EQ(Parse<float>("2.25", 0.0f), (std::pair<bool, float>{true, 2.25f}));
     EXPECT_EQ(Parse<float>("-1e3", 0.0f), (std::pair<bool, float>{true, -1000.0f}));
     EXPECT_EQ(Parse<float>("junk", 5.0f), (std::pair<bool, float>{true, 0.0f}));
@@ -184,7 +176,7 @@ namespace
   )
   {
     fa::string text("hello world");
-    const gpg::RRef ref{&text, gpg::RTypeOf<fa::string>()};
+    const scfa::RRef ref{&text, scfa::RTypeOf<fa::string>()};
     EXPECT_EQ(ref.GetLexical().view(), "hello world"sv);
     EXPECT_TRUE(ref.SetLexical("replaced, longer than the small-string buffer of sixteen"));
     EXPECT_EQ(text.view(), "replaced, longer than the small-string buffer of sixteen"sv);
@@ -201,7 +193,7 @@ namespace
     const T sample
   )
   {
-    gpg::RType* const type = gpg::RTypeOf<T>();
+    scfa::RType* const type = scfa::RTypeOf<T>();
     ASSERT_NE(type->newRefFunc_, nullptr) << type->GetName();
     ASSERT_NE(type->cpyRefFunc_, nullptr) << type->GetName();
     ASSERT_NE(type->ctorRefFunc_, nullptr) << type->GetName();
@@ -209,24 +201,24 @@ namespace
     ASSERT_NE(type->deleteFunc_, nullptr) << type->GetName();
     ASSERT_NE(type->dtrFunc_, nullptr) << type->GetName();
 
-    gpg::RRef fresh = type->NewRef();
+    scfa::RRef fresh = type->NewRef();
     ASSERT_NE(fresh.mObj, nullptr);
     EXPECT_EQ(fresh.mType, type);
     *static_cast<T*>(fresh.mObj) = sample;
 
-    gpg::RRef copy = type->cpyRefFunc_(&fresh);
+    scfa::RRef copy = type->cpyRefFunc_(&fresh);
     ASSERT_NE(copy.mObj, nullptr);
     EXPECT_NE(copy.mObj, fresh.mObj);
     EXPECT_EQ(copy.mType, type);
     EXPECT_EQ(*static_cast<T*>(copy.mObj), sample);
 
     T slot{};
-    const gpg::RRef moved = type->movRefFunc_(&slot, &fresh);
+    const scfa::RRef moved = type->movRefFunc_(&slot, &fresh);
     EXPECT_EQ(moved.mObj, &slot);
     EXPECT_EQ(moved.mType, type);
     EXPECT_EQ(slot, sample);
 
-    const gpg::RRef constructed = type->ctorRefFunc_(&slot);
+    const scfa::RRef constructed = type->ctorRefFunc_(&slot);
     EXPECT_EQ(constructed.mObj, &slot);
     EXPECT_EQ(constructed.mType, type);
     type->dtrFunc_(&slot); // trivially destructible: nothing to undo
@@ -234,9 +226,9 @@ namespace
 
     // A source of another type is refused before anything is written.
     float other = 1.0f;
-    gpg::RRef wrong{&other, gpg::RTypeOf<float>()};
-    EXPECT_THROW((void)type->cpyRefFunc_(&wrong), gpg::BadRefCast);
-    EXPECT_THROW((void)type->movRefFunc_(&slot, &wrong), gpg::BadRefCast);
+    scfa::RRef wrong{&other, scfa::RTypeOf<float>()};
+    EXPECT_THROW((void)type->cpyRefFunc_(&wrong), scfa::BadRefCast);
+    EXPECT_THROW((void)type->movRefFunc_(&slot, &wrong), scfa::BadRefCast);
     EXPECT_EQ(slot, sample);
 
     copy.Delete();
@@ -268,7 +260,7 @@ namespace
     AnEmptyRefIsNamedNull
   )
   {
-    const gpg::RRef empty;
+    const scfa::RRef empty;
     EXPECT_EQ(empty.mObj, nullptr);
     EXPECT_EQ(empty.mType, nullptr);
     EXPECT_EQ(empty.GetObject(), nullptr);
@@ -276,10 +268,10 @@ namespace
     EXPECT_STREQ(empty.GetTypeName(), "null");
 
     int value = 3;
-    const gpg::RRef ref{&value, gpg::RTypeOf<int>()};
+    const scfa::RRef ref{&value, scfa::RTypeOf<int>()};
     EXPECT_EQ(ref.GetObject(), &value);
     EXPECT_STREQ(ref.GetName(), "int");
-    EXPECT_EQ(ref.GetRType(), gpg::RTypeOf<int>());
+    EXPECT_EQ(ref.GetRType(), scfa::RTypeOf<int>());
     EXPECT_EQ(ref.IsIndexed(), nullptr);
     EXPECT_EQ(ref.IsPointer(), nullptr);
     EXPECT_EQ(ref.GetCount(), 0u);
@@ -295,16 +287,16 @@ namespace
     long l = 2;
     signed char sc = 3;
     unsigned short us = 4;
-    EXPECT_EQ(gpg::RRef(&c).mType, gpg::RTypeOf<char>());
-    EXPECT_EQ(gpg::RRef(&c).mObj, &c);
-    EXPECT_EQ(gpg::RRef(&s).mType, gpg::RTypeOf<short>());
-    EXPECT_EQ(gpg::RRef(&l).mType, gpg::RTypeOf<long>());
-    EXPECT_EQ(gpg::RRef(&sc).mType, gpg::RTypeOf<signed char>());
-    EXPECT_EQ(gpg::RRef(&us).mType, gpg::RTypeOf<unsigned short>());
-    EXPECT_EQ(gpg::RRef(&us).mObj, &us);
+    EXPECT_EQ(scfa::RRef(&c).mType, scfa::RTypeOf<char>());
+    EXPECT_EQ(scfa::RRef(&c).mObj, &c);
+    EXPECT_EQ(scfa::RRef(&s).mType, scfa::RTypeOf<short>());
+    EXPECT_EQ(scfa::RRef(&l).mType, scfa::RTypeOf<long>());
+    EXPECT_EQ(scfa::RRef(&sc).mType, scfa::RTypeOf<signed char>());
+    EXPECT_EQ(scfa::RRef(&us).mType, scfa::RTypeOf<unsigned short>());
+    EXPECT_EQ(scfa::RRef(&us).mObj, &us);
 
-    gpg::ArchiveToken token = gpg::ArchiveToken::NewObjectToken;
-    const gpg::RRef tokenRef(&token);
+    scfa::ArchiveToken token = scfa::ArchiveToken::NewObjectToken;
+    const scfa::RRef tokenRef(&token);
     EXPECT_EQ(tokenRef.mObj, &token);
     EXPECT_STREQ(tokenRef.GetName(), "ArchiveToken");
   }
@@ -323,15 +315,15 @@ namespace
     unsigned int ui = 0;
     long l = 0;
     unsigned long ul = 0;
-    EXPECT_EQ(gpg::MakeRRef(&c).TryUpcastChar(), &c);
-    EXPECT_EQ(gpg::MakeRRef(&s).TryUpcastShort(), &s);
-    EXPECT_EQ(gpg::MakeRRef(&i).TryUpcastInt(), &i);
-    EXPECT_EQ(gpg::MakeRRef(&sc).TryUpcastSignedChar(), &sc);
-    EXPECT_EQ(gpg::MakeRRef(&uc).TryUpcastUnsignedChar(), &uc);
-    EXPECT_EQ(gpg::MakeRRef(&us).TryUpcastUnsignedShort(), &us);
-    EXPECT_EQ(gpg::MakeRRef(&ui).TryUpcastUnsignedInt(), &ui);
-    EXPECT_EQ(gpg::MakeRRef(&l).TryUpcastLong(), &l);
-    EXPECT_EQ(gpg::MakeRRef(&ul).TryUpcastUnsignedLong(), &ul);
+    EXPECT_EQ(scfa::MakeRRef(&c).TryUpcastChar(), &c);
+    EXPECT_EQ(scfa::MakeRRef(&s).TryUpcastShort(), &s);
+    EXPECT_EQ(scfa::MakeRRef(&i).TryUpcastInt(), &i);
+    EXPECT_EQ(scfa::MakeRRef(&sc).TryUpcastSignedChar(), &sc);
+    EXPECT_EQ(scfa::MakeRRef(&uc).TryUpcastUnsignedChar(), &uc);
+    EXPECT_EQ(scfa::MakeRRef(&us).TryUpcastUnsignedShort(), &us);
+    EXPECT_EQ(scfa::MakeRRef(&ui).TryUpcastUnsignedInt(), &ui);
+    EXPECT_EQ(scfa::MakeRRef(&l).TryUpcastLong(), &l);
+    EXPECT_EQ(scfa::MakeRRef(&ul).TryUpcastUnsignedLong(), &ul);
   }
 
   std::string CastMessage(
@@ -340,7 +332,7 @@ namespace
   {
     try {
       cast();
-    } catch (const gpg::BadRefCast& error) {
+    } catch (const scfa::BadRefCast& error) {
       return error.what();
     }
     return "(no throw)";
@@ -351,73 +343,72 @@ namespace
     ACheckedUpcastOfAnotherTypeThrowsBadRefCast
   )
   {
-    // BadRefCast(nullptr, from, to) 0x008DD300 with the default prefix.
     float f = 1.0f;
-    const gpg::RRef floatRef{&f, gpg::RTypeOf<float>()};
+    const scfa::RRef floatRef{&f, scfa::RTypeOf<float>()};
     EXPECT_EQ(
       CastMessage([&] {
       (void)floatRef.TryUpcastInt();
     }),
-      "type error: can't convert float to int"
+      "type fault: can't convert float to int"
     );
     EXPECT_EQ(
       CastMessage([&] {
       (void)floatRef.TryUpcastChar();
     }),
-      "type error: can't convert float to char"
+      "type fault: can't convert float to char"
     );
     EXPECT_EQ(
       CastMessage([&] {
       (void)floatRef.TryUpcastShort();
     }),
-      "type error: can't convert float to short"
+      "type fault: can't convert float to short"
     );
     EXPECT_EQ(
       CastMessage([&] {
       (void)floatRef.TryUpcastUnsignedLong();
     }),
-      "type error: can't convert float to unsigned long"
+      "type fault: can't convert float to unsigned long"
     );
 
     int i = 0;
-    const gpg::RRef intRef{&i, gpg::RTypeOf<int>()};
+    const scfa::RRef intRef{&i, scfa::RTypeOf<int>()};
     EXPECT_EQ(
       CastMessage([&] {
       (void)intRef.TryUpcastLong();
     }),
-      "type error: can't convert int to long"
+      "type fault: can't convert int to long"
     );
     EXPECT_EQ(
       CastMessage([&] {
       (void)intRef.TryUpcastUnsignedInt();
     }),
-      "type error: can't convert int to unsigned int"
+      "type fault: can't convert int to unsigned int"
     );
     EXPECT_EQ(
       CastMessage([&] {
       (void)intRef.TryUpcastSignedChar();
     }),
-      "type error: can't convert int to signed char"
+      "type fault: can't convert int to signed char"
     );
     EXPECT_EQ(
       CastMessage([&] {
       (void)intRef.TryUpcastUnsignedChar();
     }),
-      "type error: can't convert int to unsigned char"
+      "type fault: can't convert int to unsigned char"
     );
     EXPECT_EQ(
       CastMessage([&] {
       (void)intRef.TryUpcastUnsignedShort();
     }),
-      "type error: can't convert int to unsigned short"
+      "type fault: can't convert int to unsigned short"
     );
 
-    const gpg::RRef untyped{&i, nullptr};
+    const scfa::RRef untyped{&i, nullptr};
     EXPECT_EQ(
       CastMessage([&] {
       (void)untyped.TryUpcastInt();
     }),
-      "type error: can't convert null to int"
+      "type fault: can't convert null to int"
     );
   }
 
@@ -426,13 +417,13 @@ namespace
     BadRefCastMessages
   )
   {
-    EXPECT_STREQ(gpg::BadRefCast("plain").what(), "plain");
-    EXPECT_STREQ(gpg::BadRefCast(nullptr, "A", "B").what(), "type error: can't convert A to B");
-    EXPECT_STREQ(gpg::BadRefCast("cast ", "A", "B").what(), "cast A to B");
-    EXPECT_STREQ(gpg::BadRefCast(nullptr, nullptr, nullptr).what(), "type error: can't convert  to ");
+    EXPECT_STREQ(scfa::BadRefCast("plain").what(), "plain");
+    EXPECT_STREQ(scfa::BadRefCast(nullptr, "A", "B").what(), "type fault: can't convert A to B");
+    EXPECT_STREQ(scfa::BadRefCast("cast ", "A", "B").what(), "cast A to B");
+    EXPECT_STREQ(scfa::BadRefCast(nullptr, nullptr, nullptr).what(), "type fault: can't convert  to ");
     const std::runtime_error source("from runtime");
-    EXPECT_STREQ(gpg::BadRefCast(source).what(), "from runtime");
-    const gpg::BadRefCast asBase("x");
+    EXPECT_STREQ(scfa::BadRefCast(source).what(), "from runtime");
+    const scfa::BadRefCast asBase("x");
     EXPECT_NE(dynamic_cast<const std::runtime_error*>(&asBase), nullptr);
   }
 
@@ -441,10 +432,10 @@ namespace
     SerializationErrorMessages
   )
   {
-    EXPECT_STREQ(gpg::SerializationError("broken archive").what(), "broken archive");
-    EXPECT_STREQ(gpg::SerializationError(std::runtime_error("wrapped")).what(), "wrapped");
+    EXPECT_STREQ(scfa::SerializationError("broken archive").what(), "broken archive");
+    EXPECT_STREQ(scfa::SerializationError(std::runtime_error("wrapped")).what(), "wrapped");
     try {
-      throw gpg::SerializationError("thrown");
+      throw scfa::SerializationError("thrown");
     } catch (const std::runtime_error& error) {
       EXPECT_STREQ(error.what(), "thrown");
     }
@@ -455,9 +446,9 @@ namespace
     DeleteOfANullObjectDoesNothing
   )
   {
-    gpg::RRef none{nullptr, gpg::RTypeOf<int>()};
+    scfa::RRef none{nullptr, scfa::RTypeOf<int>()};
     none.Delete();
-    gpg::RRef fresh = gpg::RTypeOf<int>()->NewRef();
+    scfa::RRef fresh = scfa::RTypeOf<int>()->NewRef();
     *static_cast<int*>(fresh.mObj) = 5;
     fresh.Delete(); // through int's delete lane
   }
@@ -471,30 +462,30 @@ namespace
     ValueAdaptersKeepTheObject
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     int i = 1;
-    EXPECT_EQ(gpg::PackRRef_int(&out, &i), &out);
+    EXPECT_EQ(scfa::PackRRef_int(&out, &i), &out);
     EXPECT_EQ(out.mObj, &i);
     EXPECT_STREQ(out.GetName(), "int");
 
     bool b = true;
-    EXPECT_EQ(gpg::PackRRef_bool(&out, &b), &out);
+    EXPECT_EQ(scfa::PackRRef_bool(&out, &b), &out);
     EXPECT_EQ(out.mObj, &b);
     EXPECT_STREQ(out.GetName(), "bool");
     EXPECT_EQ(out.GetLexical().view(), "true"sv);
 
     unsigned int ui = 2;
-    EXPECT_EQ(gpg::AssignUIntRef(&out, &ui), &out);
+    EXPECT_EQ(scfa::AssignUIntRef(&out, &ui), &out);
     EXPECT_EQ(out.mObj, &ui);
     EXPECT_STREQ(out.GetName(), "unsigned int");
 
     unsigned long ul = 3;
-    EXPECT_EQ(gpg::AssignULongRef(&out, &ul), &out);
+    EXPECT_EQ(scfa::AssignULongRef(&out, &ul), &out);
     EXPECT_EQ(out.mObj, &ul);
     EXPECT_STREQ(out.GetName(), "unsigned long");
 
-    gpg::ArchiveToken token = gpg::ArchiveToken::ObjectStart;
-    const gpg::RRef tokenRef = gpg::RRef_ArchiveToken(&token);
+    scfa::ArchiveToken token = scfa::ArchiveToken::ObjectStart;
+    const scfa::RRef tokenRef = scfa::RRef_ArchiveToken(&token);
     EXPECT_EQ(tokenRef.mObj, &token);
     EXPECT_EQ(tokenRef.GetLexical().view(), "OBJECT_START"sv);
   }
@@ -503,101 +494,100 @@ namespace
   {
     const char* adapter;
     const char* typeName;
-    std::function<gpg::RRef*(gpg::RRef*)> call;
+    std::function<scfa::RRef*(scfa::RRef*)> call;
   };
 
-  /** Each adapter given a null object: it must still name the reflected type the binary registers. */
   std::vector<AdapterCase> NullObjectCases()
   {
     // clang-format off
     return {
-      {"RRef_CFootPlantManipulator", "CFootPlantManipulator", [](gpg::RRef* o) { return gpg::RRef_CFootPlantManipulator(o, nullptr); }},
-      {"AssignCFootPlantManipulatorRef", "CFootPlantManipulator", [](gpg::RRef* o) { return gpg::AssignCFootPlantManipulatorRef(o, nullptr); }},
-      {"RRef_CRotateManipulator", "CRotateManipulator", [](gpg::RRef* o) { return gpg::RRef_CRotateManipulator(o, nullptr); }},
-      {"RRef_CStorageManipulator", "CStorageManipulator", [](gpg::RRef* o) { return gpg::RRef_CStorageManipulator(o, nullptr); }},
-      {"RRef_CThrustManipulator", "CThrustManipulator", [](gpg::RRef* o) { return gpg::RRef_CThrustManipulator(o, nullptr); }},
-      {"PackRRef_CAcquireTargetTask_P", "CAcquireTargetTask*", [](gpg::RRef* o) { return gpg::PackRRef_CAcquireTargetTask_P(o, nullptr); }},
-      {"RRef_CEffectManagerImpl", "CEffectManagerImpl", [](gpg::RRef* o) { return gpg::RRef_CEffectManagerImpl(o, nullptr); }},
-      {"PackRRef_CEffectManagerImpl", "CEffectManagerImpl", [](gpg::RRef* o) { return gpg::PackRRef_CEffectManagerImpl(o, nullptr); }},
-      {"PackRRef_IEffect", "IEffect", [](gpg::RRef* o) { return gpg::PackRRef_IEffect(o, nullptr); }},
-      {"PackRRef_CEfxBeam", "CEfxBeam", [](gpg::RRef* o) { return gpg::PackRRef_CEfxBeam(o, nullptr); }},
-      {"PackRRef_CountedPtr_CParticleTexture", "CountedPtr<CParticleTexture>", [](gpg::RRef* o) { return gpg::PackRRef_CountedPtr_CParticleTexture(o, nullptr); }},
-      {"PackRRef_SEfxCurve", "SEfxCurve", [](gpg::RRef* o) { return gpg::PackRRef_SEfxCurve(o, nullptr); }},
-      {"RRef_CEfxEmitter", "CEfxEmitter", [](gpg::RRef* o) { return gpg::RRef_CEfxEmitter(o, nullptr); }},
-      {"PackRRef_CEfxEmitter", "CEfxEmitter", [](gpg::RRef* o) { return gpg::PackRRef_CEfxEmitter(o, nullptr); }},
-      {"RRef_CEfxTrailEmitter", "CEfxTrailEmitter", [](gpg::RRef* o) { return gpg::RRef_CEfxTrailEmitter(o, nullptr); }},
-      {"PackRRef_CEfxTrailEmitter", "CEfxTrailEmitter", [](gpg::RRef* o) { return gpg::PackRRef_CEfxTrailEmitter(o, nullptr); }},
-      {"PackRRef_IEffect_P", "IEffect*", [](gpg::RRef* o) { return gpg::PackRRef_IEffect_P(o, nullptr); }},
-      {"AssignCollisionBeamEntityRef", "CollisionBeamEntity", [](gpg::RRef* o) { return gpg::AssignCollisionBeamEntityRef(o, nullptr); }},
-      {"PackRRef_Prop", "Prop", [](gpg::RRef* o) { return gpg::PackRRef_Prop(o, nullptr); }},
-      {"PackRRef_Entity_P", "Entity*", [](gpg::RRef* o) { return gpg::PackRRef_Entity_P(o, nullptr); }},
-      {"PackRRef_WeakPtr_Entity", "WeakPtr<Entity>", [](gpg::RRef* o) { return gpg::PackRRef_WeakPtr_Entity(o, nullptr); }},
-      {"AssignEntityDBRef", "EntityDB", [](gpg::RRef* o) { return gpg::AssignEntityDBRef(o, nullptr); }},
-      {"PackRRef_SPhysConstantsA", "SPhysConstants", [](gpg::RRef* o) { return gpg::PackRRef_SPhysConstantsA(o, nullptr); }},
-      {"PackRRef_SPhysConstantsB", "SPhysConstants", [](gpg::RRef* o) { return gpg::PackRRef_SPhysConstantsB(o, nullptr); }},
-      {"AssignSPhysBodyRef", "SPhysBody", [](gpg::RRef* o) { return gpg::AssignSPhysBodyRef(o, nullptr); }},
-      {"PackRRef_Unit", "Unit", [](gpg::RRef* o) { return gpg::PackRRef_Unit(o, nullptr); }},
-      {"PackRRef_IUnit", "IUnit", [](gpg::RRef* o) { return gpg::PackRRef_IUnit(o, nullptr); }},
-      {"PackRRef_WeakPtr_IUnit", "WeakPtr<IUnit>", [](gpg::RRef* o) { return gpg::PackRRef_WeakPtr_IUnit(o, nullptr); }},
-      {"PackRRef_PathQueue", "PathQueue", [](gpg::RRef* o) { return gpg::PackRRef_PathQueue(o, nullptr); }},
-      {"RRef_MotorSinkAway", "MotorSinkAway", [](gpg::RRef* o) { return gpg::RRef_MotorSinkAway(o, nullptr); }},
-      {"PackRRef_RBlueprint", "RBlueprint", [](gpg::RRef* o) { return gpg::PackRRef_RBlueprint(o, nullptr); }},
-      {"AssignRRuleGameRulesRef", "RRuleGameRules", [](gpg::RRef* o) { return gpg::AssignRRuleGameRulesRef(o, nullptr); }},
-      {"AssignSRuleFootprintsBlueprintRef", "SRuleFootprintsBlueprint", [](gpg::RRef* o) { return gpg::AssignSRuleFootprintsBlueprintRef(o, nullptr); }},
-      {"PackRRef_ResourceDeposit", "ResourceDeposit", [](gpg::RRef* o) { return gpg::PackRRef_ResourceDeposit(o, nullptr); }},
-      {"PackRRef_REmitterBlueprint", "REmitterBlueprint", [](gpg::RRef* o) { return gpg::PackRRef_REmitterBlueprint(o, nullptr); }},
-      {"PackRRef_RBeamBlueprint", "RBeamBlueprint", [](gpg::RRef* o) { return gpg::PackRRef_RBeamBlueprint(o, nullptr); }},
-      {"PackRRef_RTrailBlueprint", "RTrailBlueprint", [](gpg::RRef* o) { return gpg::PackRRef_RTrailBlueprint(o, nullptr); }},
-      {"AssignEntityCategoryRef", "EntityCategory", [](gpg::RRef* o) { return gpg::AssignEntityCategoryRef(o, nullptr); }},
-      {"AssignCOGridRef", "COGrid", [](gpg::RRef* o) { return gpg::AssignCOGridRef(o, nullptr); }},
-      {"PackRRef_CArmyImpl", "CArmyImpl", [](gpg::RRef* o) { return gpg::PackRRef_CArmyImpl(o, nullptr); }},
-      {"PackRRef_SimArmy_P", "SimArmy*", [](gpg::RRef* o) { return gpg::PackRRef_SimArmy_P(o, nullptr); }},
-      {"PackRRef_SimArmy", "SimArmy", [](gpg::RRef* o) { return gpg::PackRRef_SimArmy(o, nullptr); }},
-      {"PackRRef_LaunchInfoNew", "LaunchInfoNew", [](gpg::RRef* o) { return gpg::PackRRef_LaunchInfoNew(o, nullptr); }},
-      {"RRef_ArmyLaunchInfo", "ArmyLaunchInfo", [](gpg::RRef* o) { return gpg::RRef_ArmyLaunchInfo(o, nullptr); }},
-      {"PackRRef_ArmyLaunchInfo", "ArmyLaunchInfo", [](gpg::RRef* o) { return gpg::PackRRef_ArmyLaunchInfo(o, nullptr); }},
-      {"PackRRef_CSimResources", "CSimResources", [](gpg::RRef* o) { return gpg::PackRRef_CSimResources(o, nullptr); }},
-      {"PackRRef_CAiBrain", "CAiBrain", [](gpg::RRef* o) { return gpg::PackRRef_CAiBrain(o, nullptr); }},
-      {"RRef_SAssignedLocInfo", "SAssignedLocInfo", [](gpg::RRef* o) { return gpg::RRef_SAssignedLocInfo(o, nullptr); }},
-      {"PackRRef_SAssignedLocInfo", "SAssignedLocInfo", [](gpg::RRef* o) { return gpg::PackRRef_SAssignedLocInfo(o, nullptr); }},
-      {"RRef_SPickUpInfo", "SPickUpInfo", [](gpg::RRef* o) { return gpg::RRef_SPickUpInfo(o, nullptr); }},
-      {"PackRRef_CUnitCommand", "CUnitCommand", [](gpg::RRef* o) { return gpg::PackRRef_CUnitCommand(o, nullptr); }},
-      {"PackRRef_CUnitCommand_P", "CUnitCommand*", [](gpg::RRef* o) { return gpg::PackRRef_CUnitCommand_P(o, nullptr); }},
-      {"PackRRef_WeakPtr_CUnitCommand", "WeakPtr<CUnitCommand>", [](gpg::RRef* o) { return gpg::PackRRef_WeakPtr_CUnitCommand(o, nullptr); }},
-      {"PackRRef_CUnitCommandQueue", "CUnitCommandQueue", [](gpg::RRef* o) { return gpg::PackRRef_CUnitCommandQueue(o, nullptr); }},
-      {"PackRRef_UnitWeapon", "UnitWeapon", [](gpg::RRef* o) { return gpg::PackRRef_UnitWeapon(o, nullptr); }},
-      {"RRef_UnitWeaponInfo", "UnitWeaponInfo", [](gpg::RRef* o) { return gpg::RRef_UnitWeaponInfo(o, nullptr); }},
-      {"PackRRef_UnitWeapon_P", "UnitWeapon*", [](gpg::RRef* o) { return gpg::PackRRef_UnitWeapon_P(o, nullptr); }},
-      {"AssignIdPoolRef", "IdPool", [](gpg::RRef* o) { return gpg::AssignIdPoolRef(o, nullptr); }},
-      {"RRef_SOffsetInfo", "SOffsetInfo", [](gpg::RRef* o) { return gpg::RRef_SOffsetInfo(o, nullptr); }},
-      {"PackRRef_SOffsetInfo", "SOffsetInfo", [](gpg::RRef* o) { return gpg::PackRRef_SOffsetInfo(o, nullptr); }},
-      {"AssignHPathCellRef", "HPathCell", [](gpg::RRef* o) { return gpg::AssignHPathCellRef(o, nullptr); }},
-      {"AssignCArmyStatItemPointerRef", "CArmyStatItem*", [](gpg::RRef* o) { return gpg::AssignCArmyStatItemPointerRef(o, nullptr); }},
-      {"PackRRef_CEconomyEvent_P", "CEconomyEvent*", [](gpg::RRef* o) { return gpg::PackRRef_CEconomyEvent_P(o, nullptr); }},
-      {"AssignCEconomyEventRef", "CEconomyEvent", [](gpg::RRef* o) { return gpg::AssignCEconomyEventRef(o, nullptr); }},
-      {"PackRRef_CDecalBuffer", "CDecalBuffer", [](gpg::RRef* o) { return gpg::PackRRef_CDecalBuffer(o, nullptr); }},
-      {"PackRRef_CDecalHandle_P", "CDecalHandle*", [](gpg::RRef* o) { return gpg::PackRRef_CDecalHandle_P(o, nullptr); }},
-      {"PackRRef_CDecalHandle", "CDecalHandle", [](gpg::RRef* o) { return gpg::PackRRef_CDecalHandle(o, nullptr); }},
-      {"PackRRef_CAiAttackerImpl", "CAiAttackerImpl", [](gpg::RRef* o) { return gpg::PackRRef_CAiAttackerImpl(o, nullptr); }},
-      {"PackRRef_CAiTransportImpl", "CAiTransportImpl", [](gpg::RRef* o) { return gpg::PackRRef_CAiTransportImpl(o, nullptr); }},
-      {"PackRRef_CAiSteeringImpl", "CAiSteeringImpl", [](gpg::RRef* o) { return gpg::PackRRef_CAiSteeringImpl(o, nullptr); }},
-      {"PackRRef_CAiSiloBuildImpl", "CAiSiloBuildImpl", [](gpg::RRef* o) { return gpg::PackRRef_CAiSiloBuildImpl(o, nullptr); }},
-      {"PackRRef_SAiReservedTransportBone", "SAiReservedTransportBone", [](gpg::RRef* o) { return gpg::PackRRef_SAiReservedTransportBone(o, nullptr); }},
-      {"PackRRef_SAttachPoint", "SAttachPoint", [](gpg::RRef* o) { return gpg::PackRRef_SAttachPoint(o, nullptr); }},
-      {"PackRRef_SPointVector", "SPointVector", [](gpg::RRef* o) { return gpg::PackRRef_SPointVector(o, nullptr); }},
-      {"PackRRef_RDebugNavPath", "RDebugNavPath", [](gpg::RRef* o) { return gpg::PackRRef_RDebugNavPath(o, nullptr); }},
-      {"PackRRef_RDebugNavWaypoints", "RDebugNavWaypoints", [](gpg::RRef* o) { return gpg::PackRRef_RDebugNavWaypoints(o, nullptr); }},
-      {"PackRRef_RDebugNavSteering", "RDebugNavSteering", [](gpg::RRef* o) { return gpg::PackRRef_RDebugNavSteering(o, nullptr); }},
-      {"PackRRef_RDebugWeapons", "RDebugWeapons", [](gpg::RRef* o) { return gpg::PackRRef_RDebugWeapons(o, nullptr); }},
-      {"AssignCIntelRef", "CIntel", [](gpg::RRef* o) { return gpg::AssignCIntelRef(o, nullptr); }},
-      {"AssignCIntelPosHandleRef", "CIntelPosHandle", [](gpg::RRef* o) { return gpg::AssignCIntelPosHandleRef(o, nullptr); }},
-      {"AssignPositionHistoryRef", "PositionHistory", [](gpg::RRef* o) { return gpg::AssignPositionHistoryRef(o, nullptr); }},
-      {"PackRRef_CUnitMotion", "CUnitMotion", [](gpg::RRef* o) { return gpg::PackRRef_CUnitMotion(o, nullptr); }},
-      {"PackRRef_Shield", "Shield", [](gpg::RRef* o) { return gpg::PackRRef_Shield(o, nullptr); }},
-      {"PackRRef_Shield_P", "Shield*", [](gpg::RRef* o) { return gpg::PackRRef_Shield_P(o, nullptr); }},
-      {"AssignCRandomStreamRef", "CRandomStream", [](gpg::RRef* o) { return gpg::AssignCRandomStreamRef(o, nullptr); }},
-      {"AssignCPlatoonRef", "CPlatoon", [](gpg::RRef* o) { return gpg::AssignCPlatoonRef(o, nullptr); }},
-      {"AssignTableRef", "Table", [](gpg::RRef* o) { return gpg::AssignTableRef(o, nullptr); }},
+      {"RRef_CFootPlantManipulator", "CFootPlantManipulator", [](scfa::RRef* o) { return scfa::RRef_CFootPlantManipulator(o, nullptr); }},
+      {"AssignCFootPlantManipulatorRef", "CFootPlantManipulator", [](scfa::RRef* o) { return scfa::AssignCFootPlantManipulatorRef(o, nullptr); }},
+      {"RRef_CRotateManipulator", "CRotateManipulator", [](scfa::RRef* o) { return scfa::RRef_CRotateManipulator(o, nullptr); }},
+      {"RRef_CStorageManipulator", "CStorageManipulator", [](scfa::RRef* o) { return scfa::RRef_CStorageManipulator(o, nullptr); }},
+      {"RRef_CThrustManipulator", "CThrustManipulator", [](scfa::RRef* o) { return scfa::RRef_CThrustManipulator(o, nullptr); }},
+      {"PackRRef_CAcquireTargetTask_P", "CAcquireTargetTask*", [](scfa::RRef* o) { return scfa::PackRRef_CAcquireTargetTask_P(o, nullptr); }},
+      {"RRef_CEffectManagerImpl", "CEffectManagerImpl", [](scfa::RRef* o) { return scfa::RRef_CEffectManagerImpl(o, nullptr); }},
+      {"PackRRef_CEffectManagerImpl", "CEffectManagerImpl", [](scfa::RRef* o) { return scfa::PackRRef_CEffectManagerImpl(o, nullptr); }},
+      {"PackRRef_IEffect", "IEffect", [](scfa::RRef* o) { return scfa::PackRRef_IEffect(o, nullptr); }},
+      {"PackRRef_CEfxBeam", "CEfxBeam", [](scfa::RRef* o) { return scfa::PackRRef_CEfxBeam(o, nullptr); }},
+      {"PackRRef_CountedPtr_CParticleTexture", "CountedPtr<CParticleTexture>", [](scfa::RRef* o) { return scfa::PackRRef_CountedPtr_CParticleTexture(o, nullptr); }},
+      {"PackRRef_SEfxCurve", "SEfxCurve", [](scfa::RRef* o) { return scfa::PackRRef_SEfxCurve(o, nullptr); }},
+      {"RRef_CEfxEmitter", "CEfxEmitter", [](scfa::RRef* o) { return scfa::RRef_CEfxEmitter(o, nullptr); }},
+      {"PackRRef_CEfxEmitter", "CEfxEmitter", [](scfa::RRef* o) { return scfa::PackRRef_CEfxEmitter(o, nullptr); }},
+      {"RRef_CEfxTrailEmitter", "CEfxTrailEmitter", [](scfa::RRef* o) { return scfa::RRef_CEfxTrailEmitter(o, nullptr); }},
+      {"PackRRef_CEfxTrailEmitter", "CEfxTrailEmitter", [](scfa::RRef* o) { return scfa::PackRRef_CEfxTrailEmitter(o, nullptr); }},
+      {"PackRRef_IEffect_P", "IEffect*", [](scfa::RRef* o) { return scfa::PackRRef_IEffect_P(o, nullptr); }},
+      {"AssignCollisionBeamEntityRef", "CollisionBeamEntity", [](scfa::RRef* o) { return scfa::AssignCollisionBeamEntityRef(o, nullptr); }},
+      {"PackRRef_Prop", "Prop", [](scfa::RRef* o) { return scfa::PackRRef_Prop(o, nullptr); }},
+      {"PackRRef_Entity_P", "Entity*", [](scfa::RRef* o) { return scfa::PackRRef_Entity_P(o, nullptr); }},
+      {"PackRRef_WeakPtr_Entity", "WeakPtr<Entity>", [](scfa::RRef* o) { return scfa::PackRRef_WeakPtr_Entity(o, nullptr); }},
+      {"AssignEntityDBRef", "EntityDB", [](scfa::RRef* o) { return scfa::AssignEntityDBRef(o, nullptr); }},
+      {"PackRRef_SPhysConstantsA", "SPhysConstants", [](scfa::RRef* o) { return scfa::PackRRef_SPhysConstantsA(o, nullptr); }},
+      {"PackRRef_SPhysConstantsB", "SPhysConstants", [](scfa::RRef* o) { return scfa::PackRRef_SPhysConstantsB(o, nullptr); }},
+      {"AssignSPhysBodyRef", "SPhysBody", [](scfa::RRef* o) { return scfa::AssignSPhysBodyRef(o, nullptr); }},
+      {"PackRRef_Unit", "Unit", [](scfa::RRef* o) { return scfa::PackRRef_Unit(o, nullptr); }},
+      {"PackRRef_IUnit", "IUnit", [](scfa::RRef* o) { return scfa::PackRRef_IUnit(o, nullptr); }},
+      {"PackRRef_WeakPtr_IUnit", "WeakPtr<IUnit>", [](scfa::RRef* o) { return scfa::PackRRef_WeakPtr_IUnit(o, nullptr); }},
+      {"PackRRef_PathQueue", "PathQueue", [](scfa::RRef* o) { return scfa::PackRRef_PathQueue(o, nullptr); }},
+      {"RRef_MotorSinkAway", "MotorSinkAway", [](scfa::RRef* o) { return scfa::RRef_MotorSinkAway(o, nullptr); }},
+      {"PackRRef_RBlueprint", "RBlueprint", [](scfa::RRef* o) { return scfa::PackRRef_RBlueprint(o, nullptr); }},
+      {"AssignRRuleGameRulesRef", "RRuleGameRules", [](scfa::RRef* o) { return scfa::AssignRRuleGameRulesRef(o, nullptr); }},
+      {"AssignSRuleFootprintsBlueprintRef", "SRuleFootprintsBlueprint", [](scfa::RRef* o) { return scfa::AssignSRuleFootprintsBlueprintRef(o, nullptr); }},
+      {"PackRRef_ResourceDeposit", "ResourceDeposit", [](scfa::RRef* o) { return scfa::PackRRef_ResourceDeposit(o, nullptr); }},
+      {"PackRRef_REmitterBlueprint", "REmitterBlueprint", [](scfa::RRef* o) { return scfa::PackRRef_REmitterBlueprint(o, nullptr); }},
+      {"PackRRef_RBeamBlueprint", "RBeamBlueprint", [](scfa::RRef* o) { return scfa::PackRRef_RBeamBlueprint(o, nullptr); }},
+      {"PackRRef_RTrailBlueprint", "RTrailBlueprint", [](scfa::RRef* o) { return scfa::PackRRef_RTrailBlueprint(o, nullptr); }},
+      {"AssignEntityCategoryRef", "EntityCategory", [](scfa::RRef* o) { return scfa::AssignEntityCategoryRef(o, nullptr); }},
+      {"AssignCOGridRef", "COGrid", [](scfa::RRef* o) { return scfa::AssignCOGridRef(o, nullptr); }},
+      {"PackRRef_CArmyImpl", "CArmyImpl", [](scfa::RRef* o) { return scfa::PackRRef_CArmyImpl(o, nullptr); }},
+      {"PackRRef_SimArmy_P", "SimArmy*", [](scfa::RRef* o) { return scfa::PackRRef_SimArmy_P(o, nullptr); }},
+      {"PackRRef_SimArmy", "SimArmy", [](scfa::RRef* o) { return scfa::PackRRef_SimArmy(o, nullptr); }},
+      {"PackRRef_LaunchInfoNew", "LaunchInfoNew", [](scfa::RRef* o) { return scfa::PackRRef_LaunchInfoNew(o, nullptr); }},
+      {"RRef_ArmyLaunchInfo", "ArmyLaunchInfo", [](scfa::RRef* o) { return scfa::RRef_ArmyLaunchInfo(o, nullptr); }},
+      {"PackRRef_ArmyLaunchInfo", "ArmyLaunchInfo", [](scfa::RRef* o) { return scfa::PackRRef_ArmyLaunchInfo(o, nullptr); }},
+      {"PackRRef_CSimResources", "CSimResources", [](scfa::RRef* o) { return scfa::PackRRef_CSimResources(o, nullptr); }},
+      {"PackRRef_CAiBrain", "CAiBrain", [](scfa::RRef* o) { return scfa::PackRRef_CAiBrain(o, nullptr); }},
+      {"RRef_SAssignedLocInfo", "SAssignedLocInfo", [](scfa::RRef* o) { return scfa::RRef_SAssignedLocInfo(o, nullptr); }},
+      {"PackRRef_SAssignedLocInfo", "SAssignedLocInfo", [](scfa::RRef* o) { return scfa::PackRRef_SAssignedLocInfo(o, nullptr); }},
+      {"RRef_SPickUpInfo", "SPickUpInfo", [](scfa::RRef* o) { return scfa::RRef_SPickUpInfo(o, nullptr); }},
+      {"PackRRef_CUnitCommand", "CUnitCommand", [](scfa::RRef* o) { return scfa::PackRRef_CUnitCommand(o, nullptr); }},
+      {"PackRRef_CUnitCommand_P", "CUnitCommand*", [](scfa::RRef* o) { return scfa::PackRRef_CUnitCommand_P(o, nullptr); }},
+      {"PackRRef_WeakPtr_CUnitCommand", "WeakPtr<CUnitCommand>", [](scfa::RRef* o) { return scfa::PackRRef_WeakPtr_CUnitCommand(o, nullptr); }},
+      {"PackRRef_CUnitCommandQueue", "CUnitCommandQueue", [](scfa::RRef* o) { return scfa::PackRRef_CUnitCommandQueue(o, nullptr); }},
+      {"PackRRef_UnitWeapon", "UnitWeapon", [](scfa::RRef* o) { return scfa::PackRRef_UnitWeapon(o, nullptr); }},
+      {"RRef_UnitWeaponInfo", "UnitWeaponInfo", [](scfa::RRef* o) { return scfa::RRef_UnitWeaponInfo(o, nullptr); }},
+      {"PackRRef_UnitWeapon_P", "UnitWeapon*", [](scfa::RRef* o) { return scfa::PackRRef_UnitWeapon_P(o, nullptr); }},
+      {"AssignIdPoolRef", "IdPool", [](scfa::RRef* o) { return scfa::AssignIdPoolRef(o, nullptr); }},
+      {"RRef_SOffsetInfo", "SOffsetInfo", [](scfa::RRef* o) { return scfa::RRef_SOffsetInfo(o, nullptr); }},
+      {"PackRRef_SOffsetInfo", "SOffsetInfo", [](scfa::RRef* o) { return scfa::PackRRef_SOffsetInfo(o, nullptr); }},
+      {"AssignHPathCellRef", "HPathCell", [](scfa::RRef* o) { return scfa::AssignHPathCellRef(o, nullptr); }},
+      {"AssignCArmyStatItemPointerRef", "CArmyStatItem*", [](scfa::RRef* o) { return scfa::AssignCArmyStatItemPointerRef(o, nullptr); }},
+      {"PackRRef_CEconomyEvent_P", "CEconomyEvent*", [](scfa::RRef* o) { return scfa::PackRRef_CEconomyEvent_P(o, nullptr); }},
+      {"AssignCEconomyEventRef", "CEconomyEvent", [](scfa::RRef* o) { return scfa::AssignCEconomyEventRef(o, nullptr); }},
+      {"PackRRef_CDecalBuffer", "CDecalBuffer", [](scfa::RRef* o) { return scfa::PackRRef_CDecalBuffer(o, nullptr); }},
+      {"PackRRef_CDecalHandle_P", "CDecalHandle*", [](scfa::RRef* o) { return scfa::PackRRef_CDecalHandle_P(o, nullptr); }},
+      {"PackRRef_CDecalHandle", "CDecalHandle", [](scfa::RRef* o) { return scfa::PackRRef_CDecalHandle(o, nullptr); }},
+      {"PackRRef_CAiAttackerImpl", "CAiAttackerImpl", [](scfa::RRef* o) { return scfa::PackRRef_CAiAttackerImpl(o, nullptr); }},
+      {"PackRRef_CAiTransportImpl", "CAiTransportImpl", [](scfa::RRef* o) { return scfa::PackRRef_CAiTransportImpl(o, nullptr); }},
+      {"PackRRef_CAiSteeringImpl", "CAiSteeringImpl", [](scfa::RRef* o) { return scfa::PackRRef_CAiSteeringImpl(o, nullptr); }},
+      {"PackRRef_CAiSiloBuildImpl", "CAiSiloBuildImpl", [](scfa::RRef* o) { return scfa::PackRRef_CAiSiloBuildImpl(o, nullptr); }},
+      {"PackRRef_SAiReservedTransportBone", "SAiReservedTransportBone", [](scfa::RRef* o) { return scfa::PackRRef_SAiReservedTransportBone(o, nullptr); }},
+      {"PackRRef_SAttachPoint", "SAttachPoint", [](scfa::RRef* o) { return scfa::PackRRef_SAttachPoint(o, nullptr); }},
+      {"PackRRef_SPointVector", "SPointVector", [](scfa::RRef* o) { return scfa::PackRRef_SPointVector(o, nullptr); }},
+      {"PackRRef_RDebugNavPath", "RDebugNavPath", [](scfa::RRef* o) { return scfa::PackRRef_RDebugNavPath(o, nullptr); }},
+      {"PackRRef_RDebugNavWaypoints", "RDebugNavWaypoints", [](scfa::RRef* o) { return scfa::PackRRef_RDebugNavWaypoints(o, nullptr); }},
+      {"PackRRef_RDebugNavSteering", "RDebugNavSteering", [](scfa::RRef* o) { return scfa::PackRRef_RDebugNavSteering(o, nullptr); }},
+      {"PackRRef_RDebugWeapons", "RDebugWeapons", [](scfa::RRef* o) { return scfa::PackRRef_RDebugWeapons(o, nullptr); }},
+      {"AssignCIntelRef", "CIntel", [](scfa::RRef* o) { return scfa::AssignCIntelRef(o, nullptr); }},
+      {"AssignCIntelPosHandleRef", "CIntelPosHandle", [](scfa::RRef* o) { return scfa::AssignCIntelPosHandleRef(o, nullptr); }},
+      {"AssignPositionHistoryRef", "PositionHistory", [](scfa::RRef* o) { return scfa::AssignPositionHistoryRef(o, nullptr); }},
+      {"PackRRef_CUnitMotion", "CUnitMotion", [](scfa::RRef* o) { return scfa::PackRRef_CUnitMotion(o, nullptr); }},
+      {"PackRRef_Shield", "Shield", [](scfa::RRef* o) { return scfa::PackRRef_Shield(o, nullptr); }},
+      {"PackRRef_Shield_P", "Shield*", [](scfa::RRef* o) { return scfa::PackRRef_Shield_P(o, nullptr); }},
+      {"AssignCRandomStreamRef", "CRandomStream", [](scfa::RRef* o) { return scfa::AssignCRandomStreamRef(o, nullptr); }},
+      {"AssignCPlatoonRef", "CPlatoon", [](scfa::RRef* o) { return scfa::AssignCPlatoonRef(o, nullptr); }},
+      {"AssignTableRef", "Table", [](scfa::RRef* o) { return scfa::AssignTableRef(o, nullptr); }},
     };
     // clang-format on
   }
@@ -608,7 +598,7 @@ namespace
   )
   {
     for (const AdapterCase& adapter : NullObjectCases()) {
-      gpg::RRef out{reinterpret_cast<void*>(0x1), nullptr}; // overwritten
+      scfa::RRef out{reinterpret_cast<void*>(0x1), nullptr}; // overwritten
       EXPECT_EQ(adapter.call(&out), &out) << adapter.adapter;
       EXPECT_EQ(out.mObj, nullptr) << adapter.adapter;
       ASSERT_NE(out.mType, nullptr) << adapter.adapter;
@@ -619,12 +609,12 @@ namespace
   template <class E>
   void ExpectEnumAdapter(
     const char* const adapter,
-    gpg::RRef* (*const call)(gpg::RRef*, E*),
+    scfa::RRef* (*const call)(scfa::RRef*, E*),
     const char* const typeName
   )
   {
     E value = static_cast<E>(0);
-    gpg::RRef out{};
+    scfa::RRef out{};
     EXPECT_EQ(call(&out, &value), &out) << adapter;
     EXPECT_EQ(out.mObj, &value) << adapter;
     ASSERT_NE(out.mType, nullptr) << adapter;
@@ -638,19 +628,77 @@ namespace
     EnumAdaptersPointAtTheEnumType
   )
   {
-    ExpectEnumAdapter("AssignESTITargetTypeRef", &gpg::AssignESTITargetTypeRef, "ESTITargetType");
-    ExpectEnumAdapter("AssignESquadClassRef", &gpg::AssignESquadClassRef, "ESquadClass");
-    ExpectEnumAdapter("AssignEUnitCommandTypeRefPrimary", &gpg::AssignEUnitCommandTypeRefPrimary, "EUnitCommandType");
+    ExpectEnumAdapter("AssignESTITargetTypeRef", &scfa::AssignESTITargetTypeRef, "ESTITargetType");
+    ExpectEnumAdapter("AssignESquadClassRef", &scfa::AssignESquadClassRef, "ESquadClass");
+    ExpectEnumAdapter("AssignEUnitCommandTypeRefPrimary", &scfa::AssignEUnitCommandTypeRefPrimary, "EUnitCommandType");
     ExpectEnumAdapter(
-      "AssignEUnitCommandTypeRefSecondary", &gpg::AssignEUnitCommandTypeRefSecondary, "EUnitCommandType"
+      "AssignEUnitCommandTypeRefSecondary", &scfa::AssignEUnitCommandTypeRefSecondary, "EUnitCommandType"
     );
-    ExpectEnumAdapter("PackRRef_EUnitState", &gpg::PackRRef_EUnitState, "EUnitState");
-    ExpectEnumAdapter("PackRRef_EFireState", &gpg::PackRRef_EFireState, "EFireState");
-    ExpectEnumAdapter("AssignESpecialFileTypeRefAdapter", &gpg::AssignESpecialFileTypeRefAdapter, "ESpecialFileType");
-    ExpectEnumAdapter("AssignEGenericIconTypeRef", &gpg::AssignEGenericIconTypeRef, "EGenericIconType");
+    ExpectEnumAdapter("PackRRef_EUnitState", &scfa::PackRRef_EUnitState, "EUnitState");
+    ExpectEnumAdapter("PackRRef_EFireState", &scfa::PackRRef_EFireState, "EFireState");
+    ExpectEnumAdapter("AssignESpecialFileTypeRefAdapter", &scfa::AssignESpecialFileTypeRefAdapter, "ESpecialFileType");
+    ExpectEnumAdapter("AssignEGenericIconTypeRef", &scfa::AssignEGenericIconTypeRef, "EGenericIconType");
 #if SCFA_PLATFORM_WINDOWS
-    ExpectEnumAdapter("AssignEMauiScrollAxisRef", &gpg::AssignEMauiScrollAxisRef, "EMauiScrollAxis");
-    ExpectEnumAdapter("AssignEMauiEventTypeRef", &gpg::AssignEMauiEventTypeRef, "EMauiEventType");
+    ExpectEnumAdapter("AssignEMauiScrollAxisRef", &scfa::AssignEMauiScrollAxisRef, "EMauiScrollAxis");
+    ExpectEnumAdapter("AssignEMauiEventTypeRef", &scfa::AssignEMauiEventTypeRef, "EMauiEventType");
 #endif
+  }
+
+  // REF_EnumNameCacheEnabled: every name, its other spellings, joined names and bad names parse to the same value and
+  // the same result with the memo off and on, the second of two parses in a row coming from the memo.
+  TEST(
+    ReflectionEnums,
+    NameMemoGivesTheScanValue
+  )
+  {
+    moho::EUnitState probe{};
+    scfa::RRef typeRef{};
+    (void)scfa::PackRRef_EUnitState(&typeRef, &probe);
+    const scfa::REnumType* const enumType = typeRef.mType->IsEnumType();
+    ASSERT_NE(enumType, nullptr);
+
+    std::vector<std::string> texts;
+    const auto& options = enumType->GetEnumOptions();
+    for (const scfa::REnumType::ROptionValue* it = options.begin(); it != options.end(); ++it) {
+      const std::string name = it->mName != nullptr ? it->mName : "";
+      std::string lower = name;
+      for (char& c : lower) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      }
+      texts.push_back(name);
+      texts.push_back(lower);
+      texts.push_back(name + "|" + (options.begin()->mName != nullptr ? options.begin()->mName : ""));
+    }
+    for (const char* const odd :
+         {"", "NoSuchState", "7", "3|4", "a name longer than the forty characters of a memo slot"}) {
+      texts.emplace_back(odd);
+    }
+
+    const auto parseAll = [&] {
+      std::vector<std::pair<bool, int>> results;
+      for (const std::string& text : texts) {
+        // Twice in a row: with the memo on, the second parse of a name that parsed comes from the memo.
+        for (int pass = 0; pass < 2; ++pass) {
+          int value = -12345;
+          const scfa::RRef ref{&value, typeRef.mType};
+          const bool taken = ref.SetLexical(text.c_str());
+          results.emplace_back(taken, value);
+        }
+      }
+      return results;
+    };
+
+    const bool* const saved = scfa::REF_EnumNameCacheEnabled;
+    bool enabled = false;
+    scfa::REF_EnumNameCacheEnabled = &enabled;
+    const auto scanned = parseAll();
+    enabled = true;
+    const auto first = parseAll();
+    const auto second = parseAll();
+    scfa::REF_EnumNameCacheEnabled = saved;
+
+    EXPECT_EQ(first, scanned);
+    EXPECT_EQ(second, scanned);
+    EXPECT_GT(options.size(), 10u);
   }
 } // namespace

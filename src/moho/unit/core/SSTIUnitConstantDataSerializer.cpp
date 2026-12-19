@@ -7,89 +7,74 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/reflection/SerializationError.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/reflection/SerializationError.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/misc/Stats.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
-  class SSTIUnitConstantDataTypeInfo final : public gpg::RType
+  class SSTIUnitConstantDataTypeInfo final : public scfa::RType
   {
   public:
-    /**
-     * Address: 0x0055C490 (FUN_0055C490, Moho::SSTIUnitConstantDataTypeInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override
     {
       return "SSTIUnitConstantData";
     }
 
     /**
-     * Address: 0x0055C470 (FUN_0055C470, Moho::SSTIUnitConstantDataTypeInfo::Init)
-     *
-     * What it does:
      * Sets the native object size and archive version 1, then finishes the descriptor.
      */
     void Init() override
     {
       size_ = sizeof(moho::SSTIUnitConstantData);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Version(1);
       Finish();
     }
   };
-  SCFA_LAYOUT_ASSERT(sizeof(SSTIUnitConstantDataTypeInfo) == 0x64, "SSTIUnitConstantDataTypeInfo size must be 0x64");
 
-  [[nodiscard]] gpg::RRef NullOwnerRef() noexcept
+  [[nodiscard]] scfa::RRef NullOwnerRef() noexcept
   {
-    return gpg::RRef{};
+    return scfa::RRef{};
   }
 
-  [[nodiscard]] gpg::RRef MakeStatsStatItemRef(
+  [[nodiscard]] scfa::RRef MakeStatsStatItemRef(
     moho::Stats<moho::StatItem>* const value
   )
   {
-    return gpg::RRef(value, gpg::RTypeOf<moho::Stats<moho::StatItem>>());
+    return scfa::RRef(value, scfa::RTypeOf<moho::Stats<moho::StatItem>>());
   }
 
 } // namespace
 
 namespace moho
 {
-  gpg::RType* SSTIUnitConstantData::sType = nullptr;
+  scfa::RType* SSTIUnitConstantData::sType = nullptr;
 
   /**
-   * Address: 0x0055C410 (FUN_0055C410, preregister_SSTIUnitConstantDataTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `SSTIUnitConstantData`.
    */
-  gpg::RType* preregister_SSTIUnitConstantDataTypeInfo()
+  scfa::RType* preregister_SSTIUnitConstantDataTypeInfo()
   {
     static SSTIUnitConstantDataTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(SSTIUnitConstantData), &typeInfo);
+    scfa::PreRegisterRType(typeid(SSTIUnitConstantData), &typeInfo);
     SSTIUnitConstantData::sType = &typeInfo;
     return &typeInfo;
   }
 
   /**
-   * Address: 0x005BD720 (FUN_005BD720, ??0SSTIUnitConstantData@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Initializes one unit constant-data payload and seeds a default
    * `Stats<StatItem>` shared root.
    */
   SSTIUnitConstantData::SSTIUnitConstantData()
     : mBuildStateTag(0u)
-    , pad_01{0u, 0u, 0u}
     , mStatsRoot()
     , mFake(0u)
-    , pad_0D{0u, 0u, 0u}
   {
     auto* const allocation =
       static_cast<moho::Stats<moho::StatItem>*>(::operator new(sizeof(moho::Stats<moho::StatItem>), std::nothrow));
@@ -98,37 +83,30 @@ namespace moho
       statsRoot = new (allocation) moho::Stats<moho::StatItem>();
     }
 
-    // Address: 0x005CAD60 (FUN_005CAD60, func_InitStatItemParent -- the `shared_count` half of this
-    // `shared_ptr<Stats<StatItem>>` construction: a new 0x10-byte `sp_counted_impl_p<Stats<StatItem>>` holding the
-    // root, made whether or not the root is null (0x005CAD81..0x005CADB0 store it without a test), deleting the root
-    // if that allocation throws; formerly `InitializeStatsRootSharedControl` here.) The deleter is that plain
     // `delete` of the exact type, written here so the non-virtual-destructor warning is silenced where the delete is.
     mStatsRoot.reset(statsRoot, [](moho::Stats<moho::StatItem>* const root) {
-      GPG_NONVIRTUAL_DESTROY(delete root);
+      SCFA_NONVIRTUAL_DESTROY(delete root);
     });
   }
 
   /**
-   * Address: 0x0055DF40 (FUN_0055DF40, Moho::SSTIUnitConstantData::MemberDeserialize)
-   *
-   * What it does:
    * Loads build-state tag, stats root shared-pointer lane, and fake flag from
    * archive payload.
    */
   void SSTIUnitConstantData::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     const int version
   )
   {
     if (version < 1) {
-      throw gpg::SerializationError("unsupported version.");
+      throw scfa::SerializationError("unrecognized version");
     }
 
     bool buildStateTag = false;
     archive->ReadBool(&buildStateTag);
     mBuildStateTag = static_cast<std::uint8_t>(buildStateTag ? 1u : 0u);
 
-    const gpg::RRef ownerRef = NullOwnerRef();
+    const scfa::RRef ownerRef = NullOwnerRef();
     archive->ReadPointerShared(&mStatsRoot, &ownerRef);
 
     bool fake = false;
@@ -137,24 +115,21 @@ namespace moho
   }
 
   /**
-   * Address: 0x0055DFB0 (FUN_0055DFB0, Moho::SSTIUnitConstantData::MemberSerialize)
-   *
-   * What it does:
    * Saves build-state tag, stats root shared-pointer lane, and fake flag to
    * archive payload.
    */
   void SSTIUnitConstantData::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const int version
   ) const
   {
     if (version < 1) {
-      throw gpg::SerializationError("unsupported version.");
+      throw scfa::SerializationError("unrecognized version");
     }
 
     archive->WriteBool(mBuildStateTag != 0u);
-    gpg::WriteRawPointer(
-      archive, MakeStatsStatItemRef(mStatsRoot.get()), gpg::TrackedPointerState::Shared, NullOwnerRef()
+    scfa::WriteRawPointer(
+      archive, MakeStatsStatItemRef(mStatsRoot.get()), scfa::TrackedPointerState::Shared, NullOwnerRef()
     );
     archive->WriteBool(mFake != 0u);
   }
@@ -162,30 +137,19 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_SSTIUnitConstantDataTypeInfo_f5d847,
   moho::preregister_SSTIUnitConstantDataTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SSTIUnitConstantData>`, vtable 0x00E1881C.
-   *
-   * Address: 0x00BCA640 (FUN_00BCA640 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF5420 (FUN_00BF5420 -- the global's destructor.)
-   * Address: 0x0055C590 (FUN_0055C590 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x0055CB80 (FUN_0055CB80 -- `Init`.)
-   * Address: 0x0055C550 (FUN_0055C550 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x0055C570 (FUN_0055C570 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct SSTIUnitConstantDataSerializer : gpg::SerSaveLoadHelper<SSTIUnitConstantData>
+  struct SSTIUnitConstantDataSerializer : scfa::SerSaveLoadHelper<SSTIUnitConstantData>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010ACBE0 -- process-global `SSTIUnitConstantDataSerializer` singleton.
   moho::SSTIUnitConstantDataSerializer gSSTIUnitConstantDataSerializer;
 } // namespace

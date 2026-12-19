@@ -5,17 +5,17 @@
 #include <algorithm>
 #include <utility>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/PipelineDefer.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/PipelineDefer.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/HdrShader.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/d3d/CD3DDevice.h"
-#include "Wm3IVector2.h"
+#include "moho/math/IVector2.h"
 
 namespace moho
 {
@@ -75,7 +75,7 @@ namespace moho
 
   namespace
   {
-    // Render-target format token for R16G16B16A16_FLOAT (gpg/gal/backends/dxgi/DxgiFormats.cpp).
+    // Render-target format token for R16G16B16A16_FLOAT (scfa/gal/backends/dxgi/DxgiFormats.cpp).
     constexpr int kFloatFrameFormat = 9;
     // B8G8R8A8_UNORM: the interface mask.
     constexpr int kMaskFormat = 2;
@@ -89,31 +89,31 @@ namespace moho
 
   bool HdrRenderer::IsSupported()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
     if (device != mDevice) {
       *this = HdrRenderer();
       mDevice = device;
-      gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+      scfa::gal::DeviceContext* const context = device->GetDeviceContext();
       const bool modern = context != nullptr &&
-        (context->mDeviceType == gpg::gal::DeviceApi::Direct3D11 ||
-         context->mDeviceType == gpg::gal::DeviceApi::Direct3D12 ||
-         context->mDeviceType == gpg::gal::DeviceApi::Vulkan);
-      if (modern && (device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0U) {
-        gpg::gal::GpuProgramDesc desc{};
+        (context->mDeviceType == scfa::gal::DeviceApi::Direct3D11 ||
+         context->mDeviceType == scfa::gal::DeviceApi::Direct3D12 ||
+         context->mDeviceType == scfa::gal::DeviceApi::Vulkan);
+      if (modern && (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U) {
+        scfa::gal::GpuProgramDesc desc{};
         desc.name = "Hdr";
         desc.source = kHdrShaderSource;
         desc.sourceBytes = sizeof(kHdrShaderSource) - 1U;
         desc.vertexEntry = "HdrVS";
         desc.pixelEntry = "HdrPS";
-        desc.blend = gpg::gal::GpuBlend::Opaque;
+        desc.blend = scfa::gal::GpuBlend::Opaque;
         desc.colorWriteMask = 0x0FU; // alpha too: the glow amount and the water mask the later passes read
         desc.depthTest = false;
         desc.depthWrite = false;
         desc.cullBackFaces = false;
-        desc.sampler = gpg::gal::GpuSampler::LinearClamp;
+        desc.sampler = scfa::gal::GpuSampler::LinearClamp;
         mProgram = device->CreateGpuProgram(desc);
         desc.name = "HdrMask";
         desc.pixelEntry = "HdrMaskPS";
@@ -123,13 +123,13 @@ namespace moho
         mMaskCutProgram = device->CreateGpuProgram(desc);
         desc.name = "HdrMaskAdd";
         desc.pixelEntry = "HdrMaskAddPS";
-        desc.blend = gpg::gal::GpuBlend::Additive;
+        desc.blend = scfa::gal::GpuBlend::Additive;
         desc.colorWriteMask = 0x01U;
         mMaskAddProgram = device->CreateGpuProgram(desc);
-        desc.blend = gpg::gal::GpuBlend::Opaque;
+        desc.blend = scfa::gal::GpuBlend::Opaque;
         desc.name = "HdrInterfaceClamp";
         desc.pixelEntry = "HdrClampPS";
-        desc.blend = gpg::gal::GpuBlend::Multiply;
+        desc.blend = scfa::gal::GpuBlend::Multiply;
         desc.colorWriteMask = 0x07U; // the glow amount in alpha stays
         mClampProgram = device->CreateGpuProgram(desc);
         desc.name = "HdrInterfaceRecut";
@@ -138,7 +138,7 @@ namespace moho
       }
       mSupported = mProgram != nullptr;
       if (mSupported) {
-        gpg::Logf("Hdr: floating-point world frame available on this renderer (ren_Hdr %d)", ren_Hdr);
+        scfa::Logf("Hdr: floating-point world frame available on this renderer (ren_Hdr %d)", ren_Hdr);
       }
     }
     return mSupported;
@@ -169,7 +169,7 @@ namespace moho
     resources->CreateRenderTarget(mask, width, height, kMaskFormat);
     mMask = mask;
     if (!mScene || !mCopy) {
-      gpg::Logf("Hdr: float frame %dx%d could not be created; ren_Hdr off for this device", width, height);
+      scfa::Logf("Hdr: float frame %dx%d could not be created; ren_Hdr off for this device", width, height);
       mScene.reset();
       mCopy.reset();
       mSupported = false;
@@ -187,7 +187,7 @@ namespace moho
     static bool lastWanted = false;
     if ((ren_Hdr != 0) != lastWanted) {
       lastWanted = ren_Hdr != 0;
-      gpg::gal::SettlePipelines();
+      scfa::gal::SettlePipelines();
     }
     if (mInView || ren_Hdr == 0 || head < 0 || head > 1 || !frameCopy || !IsSupported()) {
       return false;
@@ -200,13 +200,13 @@ namespace moho
       return false;
     }
 
-    Wm3::Vector2i viewPos{};
-    Wm3::Vector2i viewSize{};
+    moho::math::Vector2i viewPos{};
+    moho::math::Vector2i viewSize{};
     float viewMinZ = 0.0f;
     float viewMaxZ = 1.0f;
     device->GetView(&viewPos, &viewSize, &viewMinZ, &viewMaxZ);
 
-    const gpg::gal::RenderProfileScope profile("HdrBegin"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
+    const scfa::gal::RenderProfileScope profile("HdrBegin"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
     // The float frame starts as what the head holds (its clear, the interface frames under the view), converted
     // by the backend's blit, so a pass that leaves pixels untouched shows what it would have shown.
     device->SetViewRect(headLock.get(), mScene.get(), nullptr, nullptr);
@@ -230,10 +230,10 @@ namespace moho
     ) {
       return;
     }
-    const gpg::gal::RenderProfileScope profile("HdrInterfaceCopy"); // FAF instrumentation
+    const scfa::gal::RenderProfileScope profile("HdrInterfaceCopy"); // FAF instrumentation
     CD3DDevice* const device = D3D_GetDevice();
-    Wm3::Vector2i viewPos{};
-    Wm3::Vector2i viewSize{};
+    moho::math::Vector2i viewPos{};
+    moho::math::Vector2i viewSize{};
     float viewMinZ = 0.0f;
     float viewMaxZ = 1.0f;
     device->GetView(&viewPos, &viewSize, &viewMinZ, &viewMaxZ);
@@ -251,7 +251,7 @@ namespace moho
       return;
     }
     mInterfaceBegun = false;
-    const gpg::gal::RenderProfileScope profile("HdrInterfaceMask"); // FAF instrumentation
+    const scfa::gal::RenderProfileScope profile("HdrInterfaceMask"); // FAF instrumentation
     CD3DDevice* const device = D3D_GetDevice();
     std::shared_ptr<ID3DRenderTarget>& lock = device->mRenderTargetLocks[mHead];
     ID3DRenderTarget::SurfaceHandle scene{};
@@ -261,8 +261,8 @@ namespace moho
     if (!scene || !before) {
       return;
     }
-    Wm3::Vector2i viewPos{};
-    Wm3::Vector2i viewSize{};
+    moho::math::Vector2i viewPos{};
+    moho::math::Vector2i viewSize{};
     float viewMinZ = 0.0f;
     float viewMaxZ = 1.0f;
     device->GetView(&viewPos, &viewSize, &viewMinZ, &viewMaxZ);
@@ -271,7 +271,7 @@ namespace moho
     device->SetRenderTarget2(mHead, false, 0, 1.0f, 0);
     device->SetViewport(&viewPos, &viewSize, viewMinZ, viewMaxZ);
     const float constants[8] = {};
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.bindings.constants = constants;
     draw.bindings.constantBytes = sizeof(constants);
     draw.bindings.targets[0] = scene.get();
@@ -296,7 +296,7 @@ namespace moho
     ID3DRenderTarget::SurfaceHandle mask{};
     (void)mMask->GetSurface(mask);
     if (mask) {
-      gpg::gal::GpuDrawCall clamp{};
+      scfa::gal::GpuDrawCall clamp{};
       clamp.program = mClampProgram.get();
       clamp.bindings.constants = constants;
       clamp.bindings.constantBytes = sizeof(constants);
@@ -313,10 +313,10 @@ namespace moho
     if (!mInView || !mMaskReady || !mMask || mCopySlot == nullptr || !*mCopySlot || mRecutProgram == nullptr) {
       return;
     }
-    const gpg::gal::RenderProfileScope profile("HdrInterfaceCut"); // FAF instrumentation
+    const scfa::gal::RenderProfileScope profile("HdrInterfaceCut"); // FAF instrumentation
     CD3DDevice* const device = D3D_GetDevice();
-    Wm3::Vector2i viewPos{};
-    Wm3::Vector2i viewSize{};
+    moho::math::Vector2i viewPos{};
+    moho::math::Vector2i viewSize{};
     float viewMinZ = 0.0f;
     float viewMaxZ = 1.0f;
     device->GetView(&viewPos, &viewSize, &viewMinZ, &viewMaxZ);
@@ -331,7 +331,7 @@ namespace moho
       return;
     }
     const float constants[8] = {};
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mRecutProgram.get();
     draw.bindings.constants = constants;
     draw.bindings.constantBytes = sizeof(constants);
@@ -351,14 +351,14 @@ namespace moho
     mInterfaceBegun = false;
     const bool maskReady = mMaskReady;
     mMaskReady = false;
-    const gpg::gal::RenderProfileScope profile("HdrToneMap"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
+    const scfa::gal::RenderProfileScope profile("HdrToneMap"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
     CD3DDevice* const device = D3D_GetDevice();
     std::swap(device->mRenderTargetLocks[mHead], mScene);
     std::swap(*mCopySlot, mCopy);
     mCopySlot = nullptr;
 
-    Wm3::Vector2i viewPos{};
-    Wm3::Vector2i viewSize{};
+    moho::math::Vector2i viewPos{};
+    moho::math::Vector2i viewSize{};
     float viewMinZ = 0.0f;
     float viewMaxZ = 1.0f;
     device->GetView(&viewPos, &viewSize, &viewMinZ, &viewMaxZ);
@@ -384,7 +384,7 @@ namespace moho
       0.0f,
       0.0f,
     };
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mProgram.get();
     draw.bindings.constants = constants;
     draw.bindings.constantBytes = sizeof(constants);

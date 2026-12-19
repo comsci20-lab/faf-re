@@ -127,9 +127,7 @@ namespace moho::lights::model
   constexpr float kMaxLifeTicks = 600.0f;   // a "light" that lives longer than a minute is not a flash
 
   // The measured census (docs/DYNAMIC_LIGHTS.md, round 5): with radius 2.6 x size and 0.14 x size the common explosion
-  // flash (size ~35) was a radius of 90 at a tenth of the strength, too wide and too faint to light its neighbours. A
-  // flash reaches about its own size and a bit, and is as strong as a unit in a fight should be lit by a unit dying
-  // next to it; only the very large ones (nukes) are wide.
+  // flash (size ~35) was a radius of 90 at a tenth of the strength, too wide and too faint to light its neighbours.
   constexpr float FlashRadius(
     const float size
   )
@@ -154,9 +152,7 @@ namespace moho::lights::model
     return Clamp(2.4f * size + 2.5f, 5.0f, 40.0f);
   }
   // Per sprite, before the texture and ramp brightness. What a sprite emits follows its area: the energy is
-  // proportional to the size (with the radius, which is also proportional to it, the power follows the area). It was
-  // 0.05 + 0.12 sqrt(size): a spark of 0.2 got 0.1, which with the flash boost and a hundred sparks per volley made
-  // tiny projectiles the brightest things on the map, while a big plasma ball got little.
+  // proportional to the size (with the radius, which is also proportional to it, the power follows the area).
   inline float GlowEnergy(
     const float size
   )
@@ -194,7 +190,6 @@ namespace moho::lights::model
     return Clamp(1.4f + 0.6f * width, 1.4f, 1.9f);
   }
 
-  // ------------------------------------------------------------------------------------------------ level of detail
   // A very big light is weakened (the same intensity over a ten times larger area is ten times the light), but not
   // below a floor that grows with the radius: a nuke has to stay a nuke.
   constexpr float WeakenFloor(

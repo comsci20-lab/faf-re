@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// FAF addition: gpg/gal/backends/common/BlockCompression.h, BC1 to BC3 decoded on the CPU for a Vulkan device
-// without BC textures. The blocks are written here by the Direct3D 11 functional specification's layout: BC1 is
-// two RGB565 endpoints (little-endian) and 16 two-bit indices, texel 0 in the lowest bits; BC2 puts 16 four-bit
-// alphas before such a colour block, BC3 two alpha endpoints and 16 three-bit indices.
+// Added in our engine implementation: scfa/gal/backends/common/BlockCompression.h, BC1 to BC3 decoded on the CPU
+// for a Vulkan device without BC textures. The blocks are written here by the Direct3D 11 functional
+// specification's layout: BC1 is two RGB565 endpoints (little-endian) and 16 two-bit indices, texel 0 in the
+// lowest bits; BC2 puts 16 four-bit alphas before such a colour block, BC3 two alpha endpoints and 16 three-bit
+// indices.
 
-#include "gpg/gal/backends/common/BlockCompression.h"
+#include "scfa/gal/backends/common/BlockCompression.h"
 
 #include <array>
 #include <cstdint>
@@ -15,8 +16,8 @@
 
 namespace
 {
-  using gpg::gal::imaging::DecodeBc123;
-  using gpg::gal::imaging::IsBc123;
+  using scfa::gal::imaging::DecodeBc123;
+  using scfa::gal::imaging::IsBc123;
 
   using Texel = std::array<std::uint8_t, 4>;
 

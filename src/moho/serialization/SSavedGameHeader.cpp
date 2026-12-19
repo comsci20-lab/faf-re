@@ -5,52 +5,46 @@
 #include <stdexcept>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
 #include "moho/serialization/SSavedGameArmyInfoVectorReflection.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/misc/LaunchInfoBase.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
-  [[nodiscard]] const gpg::RRef& NullOwnerRef()
+  [[nodiscard]] const scfa::RRef& NullOwnerRef()
   {
-    static const gpg::RRef kNullOwner{nullptr, nullptr};
+    static const scfa::RRef kNullOwner{nullptr, nullptr};
     return kNullOwner;
   }
 
   moho::SSavedGameHeaderTypeInfo gSavedGameHeaderTypeInfo;
 
   /**
-   * Address: 0x00880110 (FUN_00880110, preregister_SSavedGameHeaderTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `moho::SSavedGameHeader`.
    */
-  [[nodiscard]] gpg::RType* preregister_SSavedGameHeaderTypeInfo()
+  [[nodiscard]] scfa::RType* preregister_SSavedGameHeaderTypeInfo()
   {
-    gpg::PreRegisterRType(typeid(moho::SSavedGameHeader), &gSavedGameHeaderTypeInfo);
+    scfa::PreRegisterRType(typeid(moho::SSavedGameHeader), &gSavedGameHeaderTypeInfo);
     return &gSavedGameHeaderTypeInfo;
   }
 } // namespace
 
 namespace moho
 {
-  gpg::RType* SSavedGameHeader::sType = nullptr;
+  scfa::RType* SSavedGameHeader::sType = nullptr;
 
-  gpg::RType* SSavedGameHeader::StaticGetClass()
+  scfa::RType* SSavedGameHeader::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(SSavedGameHeader));
+      sType = scfa::LookupRType(typeid(SSavedGameHeader));
     }
     return sType;
   }
 
   /**
-   * Address: 0x00880580 (FUN_00880580)
-   *
-   * What it does:
    * Initializes header defaults (`mVersion = 0x14`) and clears payload fields.
    */
   SSavedGameHeader::SSavedGameHeader()
@@ -93,9 +87,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008805E0 (FUN_008805E0)
-   *
-   * What it does:
    * Releases launch-info shared handle and clears owned fields.
    */
   SSavedGameHeader::~SSavedGameHeader()
@@ -103,30 +94,24 @@ namespace moho
     mLaunchInfo.reset();
   }
 
-  /**
-   * Address: 0x008801A0 (FUN_008801A0)
-   */
   const char* SSavedGameHeaderTypeInfo::GetName() const
   {
     return "SSavedGameHeader";
   }
 
-  /**
-   * Address: 0x00880170 (FUN_00880170)
-   */
   void SSavedGameHeaderTypeInfo::Init()
   {
     size_ = sizeof(SSavedGameHeader);
-    gpg::RType::Init();
-    gpg::RType::Version(3);
+    scfa::RType::Init();
+    scfa::RType::Version(3);
     Finish();
   }
 
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_SSavedGameHeaderTypeInfo_84f4eb,
   preregister_SSavedGameHeaderTypeInfo
 )
@@ -134,22 +119,16 @@ GPG_PREREGISTER_INIT(
 namespace moho
 {
   /**
-   * Address: 0x008831C0 (FUN_008831C0)
-   *
-   * What it does:
-   * Loads SSavedGameHeader payload fields and shared LaunchInfoBase pointer.
-   * Single caller (the 0x00880260 thunk); the compiler passes `archive`
-   * through `esi` and `objectPtr` through `edi` at the machine-code level
-   * instead of the normal 4-arg cdecl stack shape, which is why this body
-   * is a free function rather than the field-bound callback itself.
+   * Loads SSavedGameHeader payload fields and shared LaunchInfoBase pointer. Single caller, which is why this body is a
+   * free function rather than the field-bound callback itself.
    */
   void SSavedGameHeader::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     const int version,
-    const gpg::RRef&
+    const scfa::RRef&
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
@@ -161,26 +140,21 @@ namespace moho
     archive->ReadInt(&mVersion);
     archive->ReadString(&mMapName);
     archive->ReadInt(&mFocusArmy);
-    archive->Read(gpg::ResolveSavedGameArmyInfoVectorType(), &mArmyInfo, NullOwnerRef());
+    archive->Read(scfa::ResolveSavedGameArmyInfoVectorType(), &mArmyInfo, NullOwnerRef());
     archive->ReadString(&mScenarioInfoText);
     archive->ReadPointerShared(&mLaunchInfo, &NullOwnerRef());
   }
 
   /**
-   * Address: 0x00883280 (FUN_00883280)
-   *
-   * What it does:
    * Saves SSavedGameHeader payload fields and LaunchInfoBase shared pointer lane.
-   * Single caller (the 0x00880280 thunk); same register-passing shape as
-   * LoadSavedGameHeader/0x008831C0.
    */
   void SSavedGameHeader::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const int version,
-    const gpg::RRef&
+    const scfa::RRef&
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
@@ -192,32 +166,22 @@ namespace moho
     archive->WriteInt(mVersion);
     archive->WriteString(const_cast<fa::string*>(&mMapName));
     archive->WriteInt(mFocusArmy);
-    archive->Write(gpg::ResolveSavedGameArmyInfoVectorType(), &mArmyInfo, NullOwnerRef());
+    archive->Write(scfa::ResolveSavedGameArmyInfoVectorType(), &mArmyInfo, NullOwnerRef());
     archive->WriteString(const_cast<fa::string*>(&mScenarioInfoText));
 
-    gpg::RRef launchInfoRef{};
-    gpg::RRef_LaunchInfoBase(&launchInfoRef, mLaunchInfo.get());
-    gpg::WriteRawPointer(archive, launchInfoRef, gpg::TrackedPointerState::Shared, NullOwnerRef());
+    scfa::RRef launchInfoRef{};
+    scfa::RRef_LaunchInfoBase(&launchInfoRef, mLaunchInfo.get());
+    scfa::WriteRawPointer(archive, launchInfoRef, scfa::TrackedPointerState::Shared, NullOwnerRef());
   }
 } // namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SSavedGameHeader>`, vtable 0x00E49D74.
-   *
-   * Address: 0x00BE7040 (FUN_00BE7040 -- constructs the global and registers its destructor.)
-   * Address: 0x00C07D50 (FUN_00C07D50 -- the global's destructor.)
-   * Address: 0x00882330 (FUN_00882330 -- `Init`.)
-   * Address: 0x00880260 (FUN_00880260 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x00880280 (FUN_00880280 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct SSavedGameHeaderSerializer : gpg::SerSaveLoadHelper<SSavedGameHeader>
+  struct SSavedGameHeaderSerializer : scfa::SerSaveLoadHelper<SSavedGameHeader>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010C4D74 -- process-global `SSavedGameHeaderSerializer` singleton.
   moho::SSavedGameHeaderSerializer gSSavedGameHeaderSerializer;
 } // namespace

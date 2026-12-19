@@ -10,12 +10,13 @@
 
 #include "remote/BeatChangeSet.h"
 
-// Engine addition, server mode (plan WP5.1): headless's `--changeset-check`. Every beat it checks
-// the change set (remote/BeatChangeSet.h) against the packet `Sim::Sync` built in the same walk:
-// every entity id the packet carries (creations, entity and unit updates, deletes, erases) must
-// be in the change set, or a view built from the change set would miss what the lockstep client
-// receives. Change-set entities the packet does not carry are counted by kind, apart for those
-// the focus army's view publishes (which the packet should have carried: a failure too).
+// Added in our engine implementation, server mode (plan WP5.1): headless's `--changeset-check`.
+// Every beat it checks the change set (remote/BeatChangeSet.h) against the packet `Sim::Sync`
+// built in the same walk: every entity id the packet carries (creations, entity and unit updates,
+// deletes, erases) must be in the change set, or a view built from the change set would miss what
+// the lockstep client receives. Change-set entities the packet does not carry are counted by
+// kind, apart for those the focus army's view publishes (which the packet should have carried: a
+// failure too).
 
 namespace scfa::headless
 {

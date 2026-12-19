@@ -1,7 +1,7 @@
 # Unit tests for src/lua, the game's Lua 5.0 / LuaPlus fork: the language through the parser and
 # the VM, the standard libraries the game opens, the LuaObject C++ API, the SCR byte stream,
 # string.dump and both collectors. Expected values come from the Lua 5.0 reference manual and,
-# where the fork differs, from the retail binary (the tests cite the addresses).
+# where the fork differs.
 #
 #   cmake --build --preset clang-x64-release --target scfa_lua_tests
 #   ctest --test-dir build/clang-x64-release -L Lua --output-on-failure
@@ -12,6 +12,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaTestSupport.cpp
   LuaLanguageTests.cpp
   LuaMetatableTests.cpp
+  LuaOrdersHookTests.cpp
   LuaParserTests.cpp
   LuaBaseLibTests.cpp
   LuaStringLibTests.cpp
@@ -30,17 +31,31 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLauncherDownloadsTests.cpp
   LuaLauncherNotifyTests.cpp
   RoomViewTests.cpp
+  LuaUiScaleTests.cpp
+  LuaMassFabsTests.cpp
+  LuaWindowedMenuTests.cpp
   LuaLauncherModsTests.cpp
   LuaLobbyRoomTests.cpp
   LuaLobbySeatTests.cpp
   LuaOptionsAdvancedTests.cpp
+  LuaOptionsDeviceClassTests.cpp
   LuaPrefsMoveTests.cpp
   LuaLobbyOrderCheckTests.cpp
+  LuaLobbyWindowedTests.cpp
   LuaBuildModeHookTests.cpp
   LuaVisualPresetHookTests.cpp
+  LuaGriffHudTests.cpp
+  LuaGriffCameraTests.cpp
+  LuaGriffKeysTests.cpp
   LuaLobbyPingTests.cpp
+  LuaLobbyEscTests.cpp
   LuaLobbyIceDebugTests.cpp
   LuaLobbyRatingTests.cpp
+  LuaLobbyInvitationsTests.cpp
+  LuaLobbyConnectionTestTests.cpp
+  LuaLobbyInstantAssistTests.cpp
+  LuaCoopHostTests.cpp
+  LuaLanguageOptionTests.cpp
   ScrImportTests.cpp
   ScrFromLuaTests.cpp
 )
@@ -51,6 +66,7 @@ target_link_libraries(scfa_lua_tests PRIVATE scfa_engine gtest_main)
 target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_LAUNCHER_UPDATES_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher/updates.lua\""
   "SCFA_LAUNCHER_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher\""
+  "SCFA_GRIFF_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/griff\""
   "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\""
   "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\"")
 set_target_properties(scfa_lua_tests PROPERTIES FOLDER "Tests/Lua")

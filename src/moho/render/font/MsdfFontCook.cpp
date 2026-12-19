@@ -268,9 +268,8 @@ namespace moho
     }
 
     /**
-     * The glyph's box at one scale: the bounds grown by half the distance range and the miters, rounded
-     * up to whole texels with the shape centered, plus one texel so the quad can stop at texel centers.
-     * False for a box too large to be real.
+     * The glyph's box at one scale: the bounds grown by half the distance range and the miters, rounded up to whole
+     * texels with the shape centered, plus one texel so the quad can stop at texel centers.
      */
     [[nodiscard]] bool WrapBox(
       SourceGlyph& glyph,
@@ -380,10 +379,8 @@ namespace moho
     }
 
     /**
-     * Adds a quadratic, split at its highest or lowest point when that lies inside it, so each piece only rises or
-     * only falls. The shader's inside test then counts a crossing from the endpoints alone, as for a line; a ray
-     * touching a curve's top was counted twice before, which drew a line beside the glyph. A split traces the same
-     * curve, so no distance changes.
+     * Adds a quadratic, split at its highest or lowest point when that lies inside it, so each piece only rises or only
+     * falls.
      */
     void PushGpuQuadratic(
       std::vector<SMsdfGpuEdge>& edges,
@@ -420,8 +417,7 @@ namespace moho
 
     /**
      * Fills the directions and corner bisectors of one contour's GPU edges, `[first, edges.size())`, each corner
-     * between an edge and the one before it, wrapping around: the shader needs them to tell which side of a corner
-     * a texel is on, as msdfgen's MultiDistanceSelector::addEdge does with the edges on either side.
+     * between an edge and the one before it.
      */
     void FillContourCorners(
       std::vector<SMsdfGpuEdge>& edges,
@@ -508,9 +504,8 @@ namespace moho
     }
 
     /**
-     * Rasterizes the small sizes with FreeType's light autohinter, which snaps outlines to the pixel grid
-     * vertically and never runs the font's own hinting programs. Nothing here calls Win32, so a later
-     * client on another system can use it. A glyph that won't rasterize, or is implausibly large, is left out.
+     * Rasterizes the small sizes with FreeType's light autohinter, which snaps outlines to the pixel grid vertically
+     * and never runs the font's own hinting programs.
      */
     void RasterizeStrikes(
       const FT_Face face,

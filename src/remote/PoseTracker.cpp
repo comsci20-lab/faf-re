@@ -27,7 +27,7 @@
 #include "moho/unit/core/Unit.h"
 #include "remote/wire/SessionTables.h"
 
-// Engine addition, server mode: see PoseTracker.h.
+// Added in our engine implementation, server mode: see PoseTracker.h.
 
 namespace scfa::remote
 {
@@ -281,9 +281,7 @@ namespace scfa::remote
   {
     /**
      * Plan WP8.5: whether a bone the clients play is close enough to the server's: within 16 position steps (about
-     * 0.008 units) and 64 steps of each quaternion component (about 0.45 degrees), under a sixth of the 0.05 units /
-     * 2 degrees WP8.4 counts as visibly off. The clients' clock may then run a little apart from the server's for
-     * beats without a correction.
+     * 0.008 units) and 64 steps of each quaternion component (about 0.45 degrees).
      */
     [[nodiscard]] bool PlaybackClose(
       const wire::SPoseBone& played,
@@ -305,11 +303,7 @@ namespace scfa::remote
 
     /**
      * Plan WP8.5: the step a new track starts with, the one `CAnimationManipulator`'s next update would take at the
-     * unit's speed now (its `AdvancedAnimationTime`, CAnimationManipulator.cpp, 0x0063FE34..0x0063FFC5): rate x 0.1,
-     * scaled by the goal unit's speed over its blueprint's MaxSpeed (times ten, at least 0.25 while turning), negative
-     * for a directional clip moving backwards; no step with motion scaling ignored (that update doesn't advance).
-     * A motion-scaled clip starting while its unit is still below its top speed also gets the ramp the unit's
-     * blueprint acceleration gives, up to the top speed's step. Only a first guess: the bones correct it.
+     * unit's speed now (its `AdvancedAnimationTime`, CAnimationManipulator.cpp): rate x 0.1.
      */
     [[nodiscard]] float EstimateStep(
       const moho::CAnimationManipulator& animation,
@@ -325,9 +319,9 @@ namespace scfa::remote
       if (unit == nullptr) {
         return rate * 0.1f;
       }
-      const Wm3::Vec3f velocity = unit->GetVelocity();
+      const moho::math::Vector3f velocity = unit->GetVelocity();
       if (animation.mDirectionalAnim) {
-        const Wm3::Quatf& q = unit->GetTransform().orient_;
+        const moho::math::Quaternionf& q = unit->GetTransform().orient_;
         const float forwardX = 2.0f * (q.x * q.z + q.w * q.y);
         const float forwardY = 2.0f * (q.y * q.z - q.w * q.x);
         const float forwardZ = 1.0f - 2.0f * (q.x * q.x + q.y * q.y);
@@ -401,7 +395,7 @@ namespace scfa::remote
         }
         const float duration = AnimationDuration(resource);
         // `ManipulatorUpdate` writes nothing without frames, nor once signalled with `mDisableOnSignal`
-        // (`UpdateTriggeredState`, 0x0063FB10: no rate, or a clip not looping at its end).
+        // (`UpdateTriggeredState`, or a clip not looping at its end).
         std::uint32_t frames = 0;
         std::memcpy(&frames, resource->mStart + 0x08, sizeof(frames));
         if (frames == 0u) {
@@ -536,7 +530,7 @@ namespace scfa::remote
         } else {
           // The resource holds the file it was read from, on this machine's disk (a path into a mounted archive);
           // clients load an animation by its game path, as the sim's saves name it (`MemberSaveConstructArgs`,
-          // 0x0053A770, through `FILE_ToMountedPath`).
+          // through `FILE_ToMountedPath`).
           fa::string gamePath;
           (void)moho::FILE_ToMountedPath(&gamePath, animation.mAnimationRef->mFilename.c_str());
           track.sent.name = mNames->Name(gamePath.c_str());

@@ -4,7 +4,7 @@
 
 #include <bit>
 
-// Engine addition, server mode: see BitStream.h.
+// Added in our engine implementation, server mode: see BitStream.h.
 
 namespace scfa::remote::wire
 {

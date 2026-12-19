@@ -2,13 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #255, #407): the shell's events and static event tables. The event type
-// numbers are the retail window library's (EVT_FIRST + n), and the table search follows its
-// event.cpp. See defs.h.
+// Added in our engine implementation (issues #255, #407): the shell's events and static event
+// tables. See defs.h.
 
 #include "platform/shell/defs.h"
 #include "platform/shell/object.h"
-#include "legacy/containers/Layout.h"
 
 #include <cstdint>
 
@@ -557,13 +555,6 @@ private:
   ShellEvtHandler* m_nextHandler = nullptr;
   ShellEvtHandler* m_previousHandler = nullptr;
   bool m_enabled = true;
-#if SCFA_RETAIL_LAYOUT
-  // The retail-layout build keeps the size of the class this stands in for, the 2.4.2 window library's
-  // wxEvtHandler (constructor 0x00979750; 0x28 on x86), so the recovered types built on it keep their retail offsets:
-  // CUIKeyHandler is 0x28 and CMauiEventMapper's own fields start at 0x28 (moho/ui/UiRuntimeTypes.h). Nothing reads
-  // these bytes.
-  std::uint8_t m_retailReserved[0x18]{};
-#endif
 };
 
 #define DECLARE_EVENT_TABLE_ENTRY(type, id, idLast, fn, obj) {type, id, idLast, fn, obj}

@@ -10,9 +10,6 @@
 using namespace moho;
 
 /**
- * Address: 0x00414750 (FUN_00414750)
- *
- * What it does:
  * Resets begin/end/capacity pointers to an empty-vector state.
  */
 void CWaitHandle::reset() noexcept
@@ -23,9 +20,6 @@ void CWaitHandle::reset() noexcept
 }
 
 /**
- * Address: 0x004147B0 (FUN_004147B0)
- *
- * What it does:
  * Returns the current number of HANDLE entries.
  */
 size_t CWaitHandle::size() const noexcept
@@ -39,8 +33,6 @@ size_t CWaitHandle::capacity() const noexcept
 }
 
 /**
- * Address: 0x00414A00 (FUN_00414A00)
- *
  * Insert `count` copies of `*value` at iterator `pos`.
  */
 HANDLE* CWaitHandle::AppendHandle(
@@ -57,7 +49,7 @@ HANDLE* CWaitHandle::AppendHandle(
   const unsigned curElems = begin ? static_cast<unsigned>(end - begin) : 0u;
   const unsigned capElems = begin ? static_cast<unsigned>(cap - begin) : 0u;
 
-  // Overflow guard like in 0x00414A00 (0x3FFFFFFF accounts for 4-byte elems)
+  // Overflow guard like (0x3FFFFFFF accounts for 4-byte elems)
   constexpr unsigned maxElems = 0x3FFFFFFF;
   if (count > (maxElems - curElems)) {
     throw std::length_error("CWaitHandle::AppendHandle overflow");
@@ -150,9 +142,6 @@ HANDLE* CWaitHandle::AppendHandle(
   return end;
 }
 
-/**
- * Address: 0x00414220 (FUN_00414220)
- */
 CWaitHandleSet::CWaitHandleSet()
 {
   // Reset handle vector and synchronization counters.
@@ -177,9 +166,6 @@ CWaitHandleSet::CWaitHandleSet()
 }
 
 /**
- * Address: 0x00414300 (FUN_00414300)
- *
- * What it does:
  * Closes the wake event handle and releases dynamic handle storage before
  * member teardown.
  */
@@ -197,9 +183,6 @@ CWaitHandleSet::~CWaitHandleSet()
   handleSet.reset();
 }
 
-/**
- * Address: 0x004143C0 (FUN_004143C0)
- */
 void CWaitHandleSet::AddHandle(
   const HANDLE handle
 )
@@ -240,9 +223,6 @@ void CWaitHandleSet::AddHandle(
   // guard unlocks automatically here
 }
 
-/**
- * Address: 0x004144D0 (FUN_004144D0)
- */
 void CWaitHandleSet::RemoveHandle(
   const HANDLE handle
 )
@@ -287,9 +267,6 @@ void CWaitHandleSet::RemoveHandle(
   }
 }
 
-/**
- * Address: 0x004145E0 (FUN_004145E0)
- */
 void CWaitHandleSet::MsgWaitEx(
   const DWORD timeoutMs
 )
@@ -328,8 +305,6 @@ void CWaitHandleSet::MsgWaitEx(
 }
 
 /**
- * Alias of FUN_004145E0 (non-canonical helper lane).
- *
  * Compatibility wrapper retained while callsites migrate to MsgWaitEx naming.
  */
 void CWaitHandleSet::Wait(

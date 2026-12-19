@@ -33,11 +33,7 @@ namespace scfa::editor
   /** The palette entry of a `type` string, or null. */
   const MarkerType* FindMarkerType(const std::string& type);
 
-  /**
-   * FAF's `/lua/MarkerTemplates.lua` (`MarkerTemplates = { ['Mass'] = { resource = true, amount = 100, prop = "...",
-   * color = "..." }, ... }`, which mods add to): the types the palette hasn't got are added to it in the group "Game",
-   * their properties as the saves write them. Returns how many were added.
-   */
+  /** Returns how many were added. */
   int AddMarkerTemplates(const std::string& lua);
 
   /**
@@ -137,8 +133,7 @@ namespace scfa::editor
    */
   /**
    * A grid of path nodes of `typeName` (Land Path Node, Water Path Node) over the rectangle, as AirNodeGrid lays them,
-   * but only where `stands(x, z)` holds, each linked to its 8 neighbours where `reaches(ax, az, bx, bz)` holds (the
-   * ground or water between them is passable for the kind of unit, in one connected area).
+   * but only where `stands(x, z)` holds.
    */
   std::vector<SaveEntry> PathNodeGrid(
     const std::vector<SaveEntry>& existing,

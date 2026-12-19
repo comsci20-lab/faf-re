@@ -1,0 +1,310 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+// Added in our engine implementation (see UiTransition.h).
+
+#include "moho/ui/UiTransition.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+#include "lua/LuaObject.h"
+#include "moho/misc/WeakPtr.h"
+#include "moho/render/d3d/CD3DPrimBatcher.h"
+#include "moho/render/font/MsdfTextGpuRenderer.h"
+#include "moho/ui/UiRuntimeTypes.h"
+
+namespace moho
+{
+  namespace
+  {
+    // Controls whose transition runs, or ended away from rest (a control left half faded): drawing asks them.
+    std::vector<CMauiControl*> sAffected;
+
+    bool AtRest(
+      const UiTransitionState& s
+    )
+    {
+      return s.mAlpha == 1.0f && s.mX == 0.0f && s.mY == 0.0f && s.mScale == 1.0f;
+    }
+
+    void Track(
+      CMauiControl* const control
+    )
+    {
+      if (std::find(sAffected.begin(), sAffected.end(), control) == sAffected.end()) {
+        sAffected.push_back(control);
+      }
+    }
+
+    float Lerp(
+      const UiTransitionTrack& track,
+      const float rest,
+      const float e
+    )
+    {
+      return track.mSet ? track.mFrom + (track.mTo - track.mFrom) * e : rest;
+    }
+
+    void Evaluate(
+      UiTransitionState& s
+    )
+    {
+      const UiTransitionSpec& spec = s.mRunning;
+      const float run = s.mElapsed - spec.mDelay;
+      const float t = run <= 0.0f ? 0.0f : (spec.mSeconds > 0.0f ? std::min(run / spec.mSeconds, 1.0f) : 1.0f);
+      const float e = UiEaseValue(spec.mEase, t);
+      s.mAlpha = std::clamp(Lerp(spec.mAlpha, 1.0f, e), 0.0f, 1.0f);
+      s.mX = Lerp(spec.mX, 0.0f, e);
+      s.mY = Lerp(spec.mY, 0.0f, e);
+      s.mScale = std::max(Lerp(spec.mScale, 1.0f, e), 0.0f);
+    }
+
+    /** Marks `control` and the descendants not hidden on their own as drawn while their hide transition runs. */
+    void SetLeaving(
+      CMauiControl* const root,
+      const bool leaving
+    )
+    {
+      // marking happens before the hide reaches the subtree's flags, so a control hidden on its own stays out
+      root->mLeaving = leaving && !root->mIsHidden;
+      for (CMauiControl* c = root->DepthFirstSuccessor(root); c != nullptr; c = c->DepthFirstSuccessor(root)) {
+        c->mLeaving = leaving && !c->mIsHidden;
+      }
+    }
+
+    /** Resolves "from the current value" tracks of `spec` against where `s` is now. */
+    UiTransitionSpec FromCurrent(
+      const UiTransitionSpec& spec,
+      const UiTransitionState& s
+    )
+    {
+      UiTransitionSpec out = spec;
+      const auto resolve = [](UiTransitionTrack& track, const float current) {
+        if (track.mSet && std::isnan(track.mFrom)) {
+          track.mFrom = current;
+        }
+      };
+      resolve(out.mAlpha, s.mAlpha);
+      resolve(out.mX, s.mX);
+      resolve(out.mY, s.mY);
+      resolve(out.mScale, s.mScale);
+      return out;
+    }
+  } // namespace
+
+  void UI_StartTransition(
+    CMauiControl* const control,
+    const UiTransitionSpec& spec,
+    const bool leaving
+  )
+  {
+    if (control == nullptr) {
+      return;
+    }
+    if (control->mTransitions == nullptr) {
+      control->mTransitions = new UiTransitionState();
+    }
+    UiTransitionState& s = *control->mTransitions;
+    if (s.mLeaving && !leaving) {
+      SetLeaving(control, false); // shown again before the hide finished
+    }
+    s.mRunning = FromCurrent(spec, s);
+    s.mActive = true;
+    s.mLeaving = leaving;
+    s.mElapsed = 0.0f;
+    Evaluate(s);
+    if (leaving) {
+      SetLeaving(control, true);
+    }
+    Track(control);
+  }
+
+  void UI_OnHiddenChanged(
+    CMauiControl* const control,
+    const bool hidden
+  )
+  {
+    UiTransitionState* const s = control != nullptr ? control->mTransitions : nullptr;
+    if (s == nullptr) {
+      return;
+    }
+    if (hidden && s->mHasHide) {
+      UI_StartTransition(control, s->mHide, true);
+    } else if (!hidden && s->mHasShow) {
+      UI_StartTransition(control, s->mShow, false);
+    } else if (!hidden && s->mLeaving) {
+      // shown again while leaving, with no show transition: back at rest at once
+      SetLeaving(control, false);
+      s->mActive = false;
+      s->mLeaving = false;
+      s->mAlpha = 1.0f;
+      s->mX = s->mY = 0.0f;
+      s->mScale = 1.0f;
+    }
+  }
+
+  void UI_AdvanceTransitions(
+    const float deltaSeconds
+  )
+  {
+    if (sAffected.empty()) {
+      return;
+    }
+    std::vector<std::pair<WeakPtr<CScriptObject>, bool>> finished;
+    for (std::size_t i = 0; i < sAffected.size();) {
+      CMauiControl* const control = sAffected[i];
+      UiTransitionState* const s = control->mTransitions;
+      if (s == nullptr) {
+        sAffected.erase(sAffected.begin() + static_cast<std::ptrdiff_t>(i));
+        continue;
+      }
+      if (s->mActive) {
+        s->mElapsed += std::max(deltaSeconds, 0.0f);
+        Evaluate(*s);
+        if (s->mElapsed >= s->mRunning.mDelay + s->mRunning.mSeconds) {
+          s->mActive = false;
+          const bool leaving = s->mLeaving;
+          if (leaving) {
+            // hidden now for good: drawn at rest the next time it is shown
+            SetLeaving(control, false);
+            s->mLeaving = false;
+            s->mAlpha = 1.0f;
+            s->mX = s->mY = 0.0f;
+            s->mScale = 1.0f;
+          }
+          if (s->mRunning.mNotify) {
+            finished.emplace_back(WeakPtr<CScriptObject>(static_cast<CScriptObject*>(control)), leaving);
+          }
+        }
+      }
+      if (!s->mActive && AtRest(*s)) {
+        sAffected.erase(sAffected.begin() + static_cast<std::ptrdiff_t>(i));
+        continue;
+      }
+      ++i;
+    }
+    // Lua last: a callback may start transitions, destroy controls or hide them.
+    for (auto& [weak, leaving] : finished) {
+      if (CScriptObject* const object = weak.GetObjectPtr(); object != nullptr) {
+        static_cast<CMauiControl*>(object)->RunScriptWithBool("OnTransitionDone", leaving);
+      }
+    }
+  }
+
+  void UI_OnReparented(
+    CMauiControl* const control
+  )
+  {
+    if (control == nullptr || !control->mLeaving) {
+      return;
+    }
+    if (control->mTransitions != nullptr && control->mTransitions->mLeaving) {
+      return; // its own hide transition: it goes on fading where it now is
+    }
+    SetLeaving(control, false);
+  }
+
+  void UI_ForgetTransitions(
+    CMauiControl* const control
+  )
+  {
+    sAffected.erase(std::remove(sAffected.begin(), sAffected.end(), control), sAffected.end());
+    delete control->mTransitions;
+    control->mTransitions = nullptr;
+  }
+
+  bool UI_TransitionsRunning()
+  {
+    return !sAffected.empty();
+  }
+
+  UiDrawEffect UI_TransitionEffect(
+    const CMauiControl* const control
+  )
+  {
+    UiDrawEffect effect;
+    for (const CMauiControl* c = control; c != nullptr; c = c->mParent) {
+      const UiTransitionState* const s = c->mTransitions;
+      if (s == nullptr || (!s->mActive && AtRest(*s))) {
+        continue;
+      }
+      effect.mAlpha *= s->mAlpha;
+      if (s->mScale != 1.0f || s->mX != 0.0f || s->mY != 0.0f) {
+        // p -> (p - centre) * scale + centre + offset, after what the inner transitions did
+        auto* const lv = const_cast<CMauiControl*>(c);
+        const float cx =
+          (CScriptLazyVar_float::GetValue(&lv->mLeftLV) + CScriptLazyVar_float::GetValue(&lv->mRightLV)) * 0.5f;
+        const float cy =
+          (CScriptLazyVar_float::GetValue(&lv->mTopLV) + CScriptLazyVar_float::GetValue(&lv->mBottomLV)) * 0.5f;
+        effect.mX = (effect.mX - cx) * s->mScale + cx + s->mX;
+        effect.mY = (effect.mY - cy) * s->mScale + cy + s->mY;
+        effect.mScale *= s->mScale;
+      }
+    }
+    return effect;
+  }
+
+  UiEffectBatch::UiEffectBatch(
+    CD3DPrimBatcher* const primBatcher
+  )
+    : mBatcher(primBatcher)
+  {}
+
+  UiEffectBatch::~UiEffectBatch()
+  {
+    Restore();
+  }
+
+  void UiEffectBatch::Restore()
+  {
+    if (!mApplied) {
+      return;
+    }
+    // what was queued under the effect goes out before the batcher is put back
+    MSDF_FlushPendingText();
+    mBatcher->Flush();
+    mBatcher->mAlphaMultiplier = mAlpha;
+    mBatcher->SetViewMatrix(mView);
+    mApplied = false;
+    mCurrent = UiDrawEffect{};
+  }
+
+  bool UiEffectBatch::Use(
+    const UiDrawEffect& effect
+  )
+  {
+    if (mBatcher == nullptr) {
+      return effect.IsIdentity();
+    }
+    if (effect.mAlpha <= 0.0f || effect.mScale <= 0.0f) {
+      return false;
+    }
+    if (
+      effect.mAlpha == mCurrent.mAlpha && effect.mScale == mCurrent.mScale && effect.mX == mCurrent.mX &&
+      effect.mY == mCurrent.mY
+    ) {
+      return true; // the same as the control before: one batch
+    }
+    Restore();
+    if (effect.IsIdentity()) {
+      return true;
+    }
+    // what is queued was drawn without this effect: out it goes first
+    MSDF_FlushPendingText();
+    mBatcher->Flush();
+    mView = mBatcher->mViewMatrix;
+    mAlpha = mBatcher->mAlphaMultiplier;
+    VMatrix4 transform = VMatrix4::Identity();
+    transform.r[0].x = effect.mScale;
+    transform.r[1].y = effect.mScale;
+    transform.r[3].x = effect.mX;
+    transform.r[3].y = effect.mY;
+    mBatcher->SetViewMatrix(VMatrix4::Multiply(transform, mView));
+    mBatcher->mAlphaMultiplier = mAlpha * effect.mAlpha;
+    mCurrent = effect;
+    mApplied = true;
+    return true;
+  }
+} // namespace moho

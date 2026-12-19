@@ -92,7 +92,7 @@ namespace
     EXPECT_EQ(listed[0].view(), "/mods/rngai/hook/lua/siminit.lua");
     EXPECT_EQ(listed[1].view(), "/mods/rngai/lua/ai/rngdebug.lua");
     EXPECT_EQ(listed[2].view(), "/mods/rngai/mod_info.lua");
-    // "*.*" wants a dot, as the binary's matcher does: LICENSE is left out, and '*' takes it.
+    // "*.*" wants a dot, and '*' takes it.
     fa::vector<fa::string> everything;
     vfs->EnumerateFiles("/mods/rngai", "*", true, &everything);
     ASSERT_EQ(everything.size(), 4u);

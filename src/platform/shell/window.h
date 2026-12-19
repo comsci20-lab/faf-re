@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #255, #407): the shell's window: the event handler chain and the client
-// area. The window system (platform/Window.h) keeps the size and screen position current. See
-// defs.h.
+// Added in our engine implementation (issues #255, #407): the shell's window: the event handler
+// chain and the client area. The window system (platform/Window.h) keeps the size and screen
+// position current. See defs.h.
 
 #include "platform/shell/event.h"
 #include "platform/shell/gdicmn.h"
@@ -97,8 +97,8 @@ public:
   {
     return GetClientSize();
   }
-  // A top-level window's frame position (borders and caption included), as the retail window
-  // library answered; a child's client origin on the screen.
+  // A top-level window's frame position (borders and caption included); a
+  // child's client origin on the screen.
   ShellPoint GetPosition() const;
 
   ShellEvtHandler* GetEventHandler() const
@@ -143,10 +143,4 @@ private:
   int m_screenY = 0;
   int m_clientWidth = 0;
   int m_clientHeight = 0;
-#if SCFA_RETAIL_LAYOUT
-  // The retail-layout build keeps the size of the class this stands in for, the 2.4.2 window library's wxWindow
-  // (destructor 0x0096BF40; 0x124 on x86), so WD3DViewport's and WRenViewport's fields keep their retail offsets
-  // (WD3DViewport.h). Nothing reads these bytes.
-  std::uint8_t m_retailReserved[0xC8]{};
-#endif
 };

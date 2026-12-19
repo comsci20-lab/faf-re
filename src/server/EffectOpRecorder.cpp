@@ -25,7 +25,7 @@ namespace scfa::server
   {
     if (const moho::SEfxCurve* const curve = args.curve; curve != nullptr) {
       floats = {curve->mBoundsMin.x, curve->mBoundsMin.y, curve->mBoundsMax.x, curve->mBoundsMax.y};
-      for (const Wm3::Vector3f& key : curve->mKeys) {
+      for (const moho::math::Vector3f& key : curve->mKeys) {
         floats.insert(floats.end(), {key.x, key.y, key.z});
       }
       args.values = floats.data();
@@ -42,7 +42,8 @@ namespace scfa::server
         beam->mLifetime,
         beam->mWidth,
         beam->mTextureScale,
-        // Plan WP9.5: the colour (the beam's start and end colour, 0x00654A70) and the UV shifts and repeat rate.
+        // Plan WP9.5: the colour (the beam's start and end colour) and the UV
+        // shifts and repeat rate.
         beam->mSpawnTransform.mOrientation[0],
         beam->mSpawnTransform.mOrientation[1],
         beam->mSpawnTransform.mOrientation[2],

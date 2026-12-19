@@ -6,7 +6,7 @@
 
 #include <optional>
 
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 
 #include <cstring>
 #include <cstdlib>
@@ -16,11 +16,11 @@
 #include <string>
 #include <utility>
 
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "moho/particles/ParticleLowRes.h"
 #include "legacy/containers/AutoPtr.h"
-#include "gpg/gal/EffectVariable.hpp"
+#include "scfa/gal/EffectVariable.hpp"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -41,146 +41,92 @@ namespace moho
   // No other translation unit reads them during static initialization.
 
   /**
-   * Address: 0x00BF00A0 (FUN_00BF00A0, dynamic atexit destructor for `shaderVarParticleViewMatrix`)
-   *
-   * What it does:
-   * The particle `ViewMatrix` shader-var (binary global 0x010A8440).
+   * The particle `ViewMatrix` shader-var.
    */
   ShaderVar shaderVarParticleViewMatrix;
 
   /**
-   * Address: 0x00BF00C0 (FUN_00BF00C0, dynamic atexit destructor for `shaderVarParticleProjection`)
-   *
-   * What it does:
-   * The particle `Projection` shader-var (binary global 0x010A82D8).
+   * The particle `Projection` shader-var.
    */
   ShaderVar shaderVarParticleProjection;
 
   /**
-   * Address: 0x00BF0090 (FUN_00BF0090, dynamic atexit destructor for `shaderVarParticleWorldToProjection`)
-   *
-   * What it does:
-   * The particle `WorldToProjection` shader-var (binary global 0x010A83F8).
+   * The particle `WorldToProjection` shader-var.
    */
   ShaderVar shaderVarParticleWorldToProjection;
 
   /**
-   * Address: 0x00BF00B0 (FUN_00BF00B0, dynamic atexit destructor for `shaderVarParticleInverseViewMatrix`)
-   *
-   * What it does:
-   * The particle `InverseViewMatrix` shader-var (binary global 0x010A8638).
+   * The particle `InverseViewMatrix` shader-var.
    */
   ShaderVar shaderVarParticleInverseViewMatrix;
 
   /**
-   * Address: 0x00BF00D0 (FUN_00BF00D0, dynamic atexit destructor for `shaderVarParticleParticleSystemPosition`)
-   *
-   * What it does:
-   * The particle `ParticleSystemPosition` shader-var (binary global 0x010A8368).
+   * The particle `ParticleSystemPosition` shader-var.
    */
   ShaderVar shaderVarParticleParticleSystemPosition;
 
   /**
-   * Address: 0x00BF00E0 (FUN_00BF00E0, dynamic atexit destructor for `shaderVarParticleTime`)
-   *
-   * What it does:
-   * The particle `time` shader-var (binary global 0x010A8560).
+   * The particle `time` shader-var.
    */
   ShaderVar shaderVarParticleTime;
 
   /**
-   * Address: 0x00BF00F0 (FUN_00BF00F0, dynamic atexit destructor for `shaderVarParticleParticleSystemShape`)
-   *
-   * What it does:
-   * The particle `ParticleSystemShape` shader-var (binary global 0x010A84D0).
+   * The particle `ParticleSystemShape` shader-var.
    */
   ShaderVar shaderVarParticleParticleSystemShape;
 
   /**
-   * Address: 0x00BF0100 (FUN_00BF0100, dynamic atexit destructor for `shaderVarParticleParticleSpread`)
-   *
-   * What it does:
-   * The particle `ParticleSpread` shader-var (binary global 0x010A8290).
+   * The particle `ParticleSpread` shader-var.
    */
   ShaderVar shaderVarParticleParticleSpread;
 
   /**
-   * Address: 0x00BF0110 (FUN_00BF0110, dynamic atexit destructor for `shaderVarParticleParticleSpeed`)
-   *
-   * What it does:
-   * The particle `ParticleSpeed` shader-var (binary global 0x010A85A8).
+   * The particle `ParticleSpeed` shader-var.
    */
   ShaderVar shaderVarParticleParticleSpeed;
 
   /**
-   * Address: 0x00BF0120 (FUN_00BF0120, dynamic atexit destructor for `shaderVarParticleParticleSystemHeight`)
-   *
-   * What it does:
-   * The particle `ParticleSystemHeight` shader-var (binary global 0x010A8518).
+   * The particle `ParticleSystemHeight` shader-var.
    */
   ShaderVar shaderVarParticleParticleSystemHeight;
 
   /**
-   * Address: 0x00BF0130 (FUN_00BF0130, dynamic atexit destructor for `shaderVarParticleParticleSize`)
-   *
-   * What it does:
-   * The particle `ParticleSize` shader-var (binary global 0x010A8488).
+   * The particle `ParticleSize` shader-var.
    */
   ShaderVar shaderVarParticleParticleSize;
 
   /**
-   * Address: 0x00BF0140 (FUN_00BF0140, dynamic atexit destructor for `shaderVarParticleDragEnabled`)
-   *
-   * What it does:
-   * The particle `DragEnabled` shader-var (binary global 0x010A83B0).
+   * The particle `DragEnabled` shader-var.
    */
   ShaderVar shaderVarParticleDragEnabled;
 
   /**
-   * Address: 0x00BF0150 (FUN_00BF0150, dynamic atexit destructor for `shaderVarParticleDragCoeff`)
-   *
-   * What it does:
-   * The particle `DragCoeff` shader-var (binary global 0x010A86C8).
+   * The particle `DragCoeff` shader-var.
    */
   ShaderVar shaderVarParticleDragCoeff;
 
   /**
-   * Address: 0x00BF0160 (FUN_00BF0160, dynamic atexit destructor for `shaderVarParticleInvDragCoeff`)
-   *
-   * What it does:
-   * The particle `invDragCoeff` shader-var (binary global 0x010A8320).
+   * The particle `invDragCoeff` shader-var.
    */
   ShaderVar shaderVarParticleInvDragCoeff;
 
   /**
-   * Address: 0x00BF0170 (FUN_00BF0170, dynamic atexit destructor for `shaderVarParticleInvDragCoeffSq`)
-   *
-   * What it does:
-   * The particle `invDragCoeffSq` shader-var (binary global 0x010A8718).
+   * The particle `invDragCoeffSq` shader-var.
    */
   ShaderVar shaderVarParticleInvDragCoeffSq;
 
   /**
-   * Address: 0x00BF0180 (FUN_00BF0180, dynamic atexit destructor for `shaderVarParticleBackgroundTexture`)
-   *
-   * What it does:
-   * The particle `BackgroundTexture` shader-var (binary global 0x010A85F0).
+   * The particle `BackgroundTexture` shader-var.
    */
   ShaderVar shaderVarParticleBackgroundTexture;
 
   /**
-   * Address: 0x00BF0190 (FUN_00BF0190, dynamic atexit destructor for `shaderVarParticleParticleTexture0`)
-   *
-   * What it does:
-   * The particle `ParticleTexture0` shader-var (binary global 0x010A8680).
+   * The particle `ParticleTexture0` shader-var.
    */
   ShaderVar shaderVarParticleParticleTexture0;
 
   /**
-   * Address: 0x00BF01A0 (FUN_00BF01A0, dynamic atexit destructor for `shaderVarParticleParticleTexture1`)
-   *
-   * What it does:
-   * The particle `ParticleTexture1` shader-var (binary global 0x010A8760).
+   * The particle `ParticleTexture1` shader-var.
    */
   ShaderVar shaderVarParticleParticleTexture1;
 
@@ -209,163 +155,101 @@ namespace
   constexpr std::uint32_t kIndicesPerTrailQuad = 6U;
 
   /**
-   * Address: 0x00BC57F0 (FUN_00BC57F0, dynamic initializer for `sSharedTrailQuadIndexSheet`)
-   * Address: 0x00BF01B0 (FUN_00BF01B0, dynamic atexit destructor for `sSharedTrailQuadIndexSheet`)
-   *
-   * What it does:
-   * Owns the shared trail-quad index sheet (binary global 0x010A828C).
+   * Owns the shared trail-quad index sheet.
    */
   fa::auto_ptr<moho::ID3DIndexSheet> sSharedTrailQuadIndexSheet;
 
-  /**
-   * Address: 0x00BC5570 (FUN_00BC5570, dynamic initializer for `gTConVar_efx_ParticleWaterSurface`)
-   * Address: 0x00BF0060 (FUN_00BF0060, dynamic atexit destructor for `gTConVar_efx_ParticleWaterSurface`)
-   */
   moho::TConVar<float> gTConVar_efx_ParticleWaterSurface(
     "efx_ParticleWaterSurface",
     "Sort order at which particles start rendering under water",
     &moho::efx_ParticleWaterSurface
   );
 
-  /**
-   * Address: 0x00BC55B0 (FUN_00BC55B0, register_ShaderVarParticleWorldToProjection)
-   */
   void register_ShaderVarParticleWorldToProjection()
   {
     moho::RegisterShaderVar("WorldToProjection", &moho::shaderVarParticleWorldToProjection, "particle");
   }
 
-  /**
-   * Address: 0x00BC55D0 (FUN_00BC55D0, register_ShaderVarParticleViewMatrix)
-   */
   void register_ShaderVarParticleViewMatrix()
   {
     moho::RegisterShaderVar("ViewMatrix", &moho::shaderVarParticleViewMatrix, "particle");
   }
 
-  /**
-   * Address: 0x00BC55F0 (FUN_00BC55F0, register_ShaderVarParticleInverseViewMatrix)
-   */
   void register_ShaderVarParticleInverseViewMatrix()
   {
     moho::RegisterShaderVar("InverseViewMatrix", &moho::shaderVarParticleInverseViewMatrix, "particle");
   }
 
-  /**
-   * Address: 0x00BC5610 (FUN_00BC5610, register_ShaderVarParticleProjection)
-   */
   void register_ShaderVarParticleProjection()
   {
     moho::RegisterShaderVar("Projection", &moho::shaderVarParticleProjection, "particle");
   }
 
-  /**
-   * Address: 0x00BC5630 (FUN_00BC5630, register_ShaderVarParticleParticleSystemPosition)
-   */
   void register_ShaderVarParticleParticleSystemPosition()
   {
     moho::RegisterShaderVar("ParticleSystemPosition", &moho::shaderVarParticleParticleSystemPosition, "particle");
   }
 
-  /**
-   * Address: 0x00BC5650 (FUN_00BC5650, register_ShaderVarParticleTime)
-   */
   void register_ShaderVarParticleTime()
   {
     moho::RegisterShaderVar("time", &moho::shaderVarParticleTime, "particle");
   }
 
-  /**
-   * Address: 0x00BC5670 (FUN_00BC5670, register_ShaderVarParticleParticleSystemShape)
-   */
   void register_ShaderVarParticleParticleSystemShape()
   {
     moho::RegisterShaderVar("ParticleSystemShape", &moho::shaderVarParticleParticleSystemShape, "particle");
   }
 
-  /**
-   * Address: 0x00BC5690 (FUN_00BC5690, register_ShaderVarParticleParticleSpread)
-   */
   void register_ShaderVarParticleParticleSpread()
   {
     moho::RegisterShaderVar("ParticleSpread", &moho::shaderVarParticleParticleSpread, "particle");
   }
 
-  /**
-   * Address: 0x00BC56B0 (FUN_00BC56B0, register_ShaderVarParticleParticleSpeed)
-   */
   void register_ShaderVarParticleParticleSpeed()
   {
     moho::RegisterShaderVar("ParticleSpeed", &moho::shaderVarParticleParticleSpeed, "particle");
   }
 
-  /**
-   * Address: 0x00BC56D0 (FUN_00BC56D0, register_ShaderVarParticleParticleSystemHeight)
-   */
   void register_ShaderVarParticleParticleSystemHeight()
   {
     moho::RegisterShaderVar("ParticleSystemHeight", &moho::shaderVarParticleParticleSystemHeight, "particle");
   }
 
-  /**
-   * Address: 0x00BC56F0 (FUN_00BC56F0, register_ShaderVarParticleParticleSize)
-   */
   void register_ShaderVarParticleParticleSize()
   {
     moho::RegisterShaderVar("ParticleSize", &moho::shaderVarParticleParticleSize, "particle");
   }
 
-  /**
-   * Address: 0x00BC5710 (FUN_00BC5710, register_ShaderVarParticleDragEnabled)
-   */
   void register_ShaderVarParticleDragEnabled()
   {
     moho::RegisterShaderVar("DragEnabled", &moho::shaderVarParticleDragEnabled, "particle");
   }
 
-  /**
-   * Address: 0x00BC5730 (FUN_00BC5730, register_ShaderVarParticleDragCoeff)
-   */
   void register_ShaderVarParticleDragCoeff()
   {
     moho::RegisterShaderVar("DragCoeff", &moho::shaderVarParticleDragCoeff, "particle");
   }
 
-  /**
-   * Address: 0x00BC5750 (FUN_00BC5750, register_ShaderVarParticleInvDragCoeff)
-   */
   void register_ShaderVarParticleInvDragCoeff()
   {
     moho::RegisterShaderVar("invDragCoeff", &moho::shaderVarParticleInvDragCoeff, "particle");
   }
 
-  /**
-   * Address: 0x00BC5770 (FUN_00BC5770, register_ShaderVarParticleInvDragCoeffSq)
-   */
   void register_ShaderVarParticleInvDragCoeffSq()
   {
     moho::RegisterShaderVar("invDragCoeffSq", &moho::shaderVarParticleInvDragCoeffSq, "particle");
   }
 
-  /**
-   * Address: 0x00BC5790 (FUN_00BC5790, register_ShaderVarParticleBackgroundTexture)
-   */
   void register_ShaderVarParticleBackgroundTexture()
   {
     moho::RegisterShaderVar("BackgroundTexture", &moho::shaderVarParticleBackgroundTexture, "particle");
   }
 
-  /**
-   * Address: 0x00BC57B0 (FUN_00BC57B0, register_ShaderVarParticleParticleTexture0)
-   */
   void register_ShaderVarParticleParticleTexture0()
   {
     moho::RegisterShaderVar("ParticleTexture0", &moho::shaderVarParticleParticleTexture0, "particle");
   }
 
-  /**
-   * Address: 0x00BC57D0 (FUN_00BC57D0, register_ShaderVarParticleParticleTexture1)
-   */
   void register_ShaderVarParticleParticleTexture1()
   {
     moho::RegisterShaderVar("ParticleTexture1", &moho::shaderVarParticleParticleTexture1, "particle");
@@ -398,16 +282,13 @@ namespace
 
   ParticleShaderVarBootstrap gParticleShaderVarBootstrap;
 
-  // A `ResolveParticleTechniqueSuffix(blendMode, allowRefract, assertLine)`
-  // free function previously lived here, byte-for-byte identical (same
-  // switch, same case strings) to moho/particles/BeamRenderHelpers.cpp's own
+  // A `ResolveParticleTechniqueSuffix(blendMode, allowRefract, assertLine)` free
+  // function previously lived here, byte-for-byte identical (same switch, same case
+  // strings) to moho/particles/BeamRenderHelpers.cpp's own
   // `ResolveParticleTechniqueSuffix` (called for real there: BuildBeamTechniqueName
   // and two selection-technique builders). This file has no
-  // blend-mode-to-technique-name construction of its own -- no caller, and no
-  // `Address:` citation tying it to a distinct compiled address in this TU
-  // -- so it was a speculative, unevidenced duplicate rather than a second
-  // real binary emission. Removed; BeamRenderHelpers.cpp's copy is the
-  // evidenced one.
+  // blend-mode-to-technique-name construction of its own -- no caller -- so it was
+  // a speculative. Removed; BeamRenderHelpers.cpp's copy is the evidenced one.
 
   void BindParticleCameraShaderState(
     moho::GeomCamera3* const camera,
@@ -442,9 +323,7 @@ namespace
   }
 
   /**
-   * Frees the buffers the pool owns. The binary recurses the tree and deletes
-   * each node as it goes; with a real container the node teardown belongs to
-   * the container, so only the owned payloads are released here.
+   * Frees the buffers the pool owns.
    */
   void ReleaseTrailSegmentPoolBuffers(
     moho::TrailSegmentPool& pool
@@ -475,7 +354,8 @@ namespace moho
     &ren_LargeParticlePools
   );
 
-  /// Engine addition: the particles of one beat added per frame at most (0: all at once, as the original).
+  /// Added in our engine implementation: the particles of one beat added per frame at most (0: all at
+  /// once, as the original).
   int ren_ParticlesPerFrame = 6000;
   TConVar<int> gTConVar_ren_ParticlesPerFrame(
     "ren_ParticlesPerFrame",
@@ -498,7 +378,8 @@ namespace moho
     WaitingParticles sWaitingParticles;
   } // namespace
 
-  /// Engine addition: switch for AddWorldParticle's cached-bucket shortcut (ParticleMatchesBucketKey). Live.
+  /// Added in our engine implementation: switch for AddWorldParticle's cached-bucket shortcut
+  /// (ParticleMatchesBucketKey). Live.
   bool ren_ParticleKeyShortcut = true;
   TConVar<bool> gTConVar_ren_ParticleKeyShortcut(
     "ren_ParticleKeyShortcut",
@@ -509,9 +390,8 @@ namespace moho
 
 namespace
 {
-  /// Engine addition: whether `texture`'s already resolved resource is the handle `keyHandle` holds
-  /// (the raw pointer `AreParticleBucketKeysEquivalent` compares). An unresolved texture is never a
-  /// match, because building the key resolves it.
+  /// Added in our engine implementation: whether `texture`'s already resolved resource is the handle `keyHandle` holds
+  /// (the raw pointer `AreParticleBucketKeysEquivalent` compares).
   [[nodiscard]] bool ParticleTextureMatchesKey(
     const moho::CParticleTexture* const texture,
     const moho::TextureSheetHandle& keyHandle
@@ -525,17 +405,15 @@ namespace
   }
 
   /**
-   * Engine addition: whether the key `InitializeParticleBucketKeyFromWorldParticle` would build for
-   * `particle` is equivalent (`AreParticleBucketKeysEquivalent`) to `key`, without building it - no
-   * texture handle copies, no tag string copy. Consecutive particles of one emitter share all of
-   * these, so most of a beat's particles take the cached bucket this way.
+   * Added in our engine implementation: whether the key `InitializeParticleBucketKeyFromWorldParticle` would build for
+   * `particle` is equivalent (`AreParticleBucketKeysEquivalent`) to `key`, without building it.
    */
   [[nodiscard]] bool ParticleMatchesBucketKey(
     const moho::SParticleBucketKey& key,
     const moho::SWorldParticle& particle
   )
   {
-    return key.sortScalar == particle.mReserved54 && key.dragEnabled == particle.mDragEnabled &&
+    return key.sortScalar == particle.mSortOrder && key.dragEnabled == particle.mDragEnabled &&
       key.blendMode == std::to_underlying(particle.mBlendMode) && key.zMode == std::to_underlying(particle.mZMode) &&
       ParticleTextureMatchesKey(particle.mTexture.tex, key.texture0) &&
       ParticleTextureMatchesKey(particle.mRampTexture.tex, key.texture1) && key.tag == particle.mTypeTag;
@@ -554,7 +432,7 @@ namespace
     key->texture1.reset();
     key->tag = fa::string{};
 
-    key->sortScalar = particle.mReserved54;
+    key->sortScalar = particle.mSortOrder;
     key->dragEnabled = particle.mDragEnabled;
 
     moho::CParticleTexture::TextureResourceHandle texture0{};
@@ -575,15 +453,9 @@ namespace
     return key;
   }
 
-  // 0x0049EE50 / 0x0049E0B0 (particle) and 0x0049EE80 / 0x0049E1F0 (trail) are
-  // the copy constructors MSVC emits for `fa::map<Key, Bucket*>::value_type`
-  // on the insert path -- a `std::pair<const Key, Bucket*>` whose first member
-  // is the 0x3C / 0x34 bucket key. They were transcribed here as
-  // `ParticleBucketKeyValueRuntime` / `TrailBucketKeyValueRuntime` plus four
-  // free `CopyConstruct*` helpers, two of which had no caller at all. Cited on
-  // `fa::map::insert(const value_type&)` (legacy/containers/Map.h) and
-  // removed; the source line that produces them is the `buckets[key] = bucket`
-  // in `CWorldParticles`.
+  // They were transcribed here as `ParticleBucketKeyValueRuntime` /
+  // `TrailBucketKeyValueRuntime` plus four free `CopyConstruct*` helpers, two
+  // of which had no caller at all.
 
 } // namespace
 
@@ -600,7 +472,6 @@ namespace moho
   }
 
   /**
-   * What it does:
    * Releases the shared trail-quad index-sheet singleton and clears its global
    * ownership lane.
    */
@@ -610,9 +481,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004986F0 (FUN_004986F0, func_CreateIndexSheet1)
-   *
-   * What it does:
    * Rebuilds the shared trail-quad index sheet and populates one 4-vertex /
    * 6-index quad pattern for `0x4000` quads.
    */
@@ -634,20 +502,11 @@ namespace moho
       return 0;
     }
 
-    // The sheet is filled BACK TO FRONT: quad 0's six indices go in the LAST
-    // slot, quad 1's in the one below it, and so on. 0x004986F0 starts its
-    // write cursor near the end of the locked buffer and steps it down by
-    // `12` bytes - six 16-bit indices - per quad (`v7 -= 12`), while the
-    // quad's own vertex numbers (`4q .. 4q+3`) count up.
-    //
-    // That ordering is what makes `DrawTrailSegmentBatch` (0x004967E0) work:
-    // it draws `6 * segmentCount` indices starting at
-    // `6 * (0x4000 - segmentCount)`, i.e. the TAIL of the sheet, which holds
-    // exactly quads 0..segmentCount-1. Filling front to front instead left
-    // that tail holding quads 0x4000-N..0x3FFF, whose vertex numbers run to
-    // ~65532 - thousands of vertices past the end of the trail's own buffer -
-    // so every ribbon quad collapsed and a polytrail rendered as a line of
-    // disconnected specks instead of a continuous strip.
+    // That ordering is what makes `DrawTrailSegmentBatch` work: it draws `6 * segmentCount` indices starting at `6 *
+    // (0x4000 - segmentCount)`, i.e. the TAIL of the sheet, which holds exactly quads 0..segmentCount-1. Filling front
+    // to front instead left that tail holding quads 0x4000-N..0x3FFF, whose vertex numbers run to ~65532 - thousands of
+    // vertices past the end of the trail's own buffer - so every ribbon quad collapsed and a polytrail rendered as a
+    // line of disconnected specks instead of a continuous strip.
     for (std::uint32_t quadIndex = 0U; quadIndex < kSharedTrailQuadCount; ++quadIndex) {
       const std::uint16_t baseVertex = static_cast<std::uint16_t>(quadIndex * 4U);
       const std::uint32_t indexBase = (kSharedTrailQuadCount - 1U - quadIndex) * kIndicesPerTrailQuad;
@@ -665,21 +524,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x004925E0 (FUN_004925E0)
-   * Mangled: ??0CWorldParticles@Moho@@QAE@XZ
-   *
-   * What it does:
    * Initializes global world-particle pool/map sentinel lanes and key scratch
    * storage.
    */
   CWorldParticles::CWorldParticles()
   {
-    // Every member above is built by its own constructor before this body runs
-    // -- the two list heads through 0x00497D00 (`_Buy_head`), the set head
-    // through 0x0049C620, the three bucket maps' header sentinels likewise, and
-    // the two lookup keys' string and handle lanes. The binary inlines all of
-    // it here, which is what it looks like when a constructor's member list is
-    // the whole story.
+    // Every member above is built by its own constructor before this body runs,
+    // the three bucket maps' header sentinels likewise, and the two lookup
+    // keys' string and handle lanes.
     mBeatsSincePause = 0;
     mInstantiated = false;
     mBeams.mVertexSheet = nullptr;
@@ -687,10 +539,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492780 (FUN_00492780)
-   * Mangled: ??1CWorldParticles@Moho@@QAE@XZ
-   *
-   * What it does:
    * Tears down the singleton world-particles state, including beam buckets
    * and pooled render storage.
    */
@@ -700,14 +548,13 @@ namespace moho
 
     // What followed here -- release the trail lookup key, then the particle
     // lookup key, then the three bucket maps -- is reverse declaration order,
-    // so it is the member teardown MSVC emits, not a source line
-    // (CLAUDE.md RULE ONE). `ResetParticleBucketKeyResources` (0x00492EF0) and
-    // its trail twin (0x00492FC0) are those keys' implicit destructors; they
-    // stay named because the scratch-key lookups below call them deliberately.
-    // mBeams (0x00493090), mTrailSegmentPool (`erase(begin(), end())`
-    // 0x0049A6C0 + head free), mAvailableParticleBuffers and mParticleBuffers
-    // (`_Tidy` 0x00495F30 + head free) are destroyed by their member
-    // destructors after this body.
+    // so it is the member teardown MSVC emits, not a source line.
+    // `ResetParticleBucketKeyResources` and its trail twin are those keys'
+    // implicit destructors; they stay named because the scratch-key lookups
+    // below call them deliberately. mBeams, mTrailSegmentPool
+    // (`erase(begin(), end())` + head free), mAvailableParticleBuffers and
+    // mParticleBuffers are destroyed by their member destructors after this
+    // body.
   }
 
   ParticleBuffer* CWorldParticles::AcquireParticleBuffer()
@@ -716,24 +563,18 @@ namespace moho
       return nullptr;
     }
 
-    // Engine change: the buffer released last. Retail takes the list's first, the one released longest ago
-    // (0x004939CA..0x004939CF in FUN_00493940: head at +0x14, its first node's value). A buffer makes its GPU
-    // buffers on first use and keeps them (ParticleBuffer::Initialize), so oldest-first walks the whole pool:
-    // with FAF's 4096 buffers (FA-Binary-Patches #165) every play reached about 11 never-used ones, each new
-    // buffer's memory kept to the end (WPE.16). Last-released-first keeps reusing the ones already made. Particles
-    // are drawn only, and each use refills its buffer with a discard lock, so the order shows nowhere.
+    // Changed in our engine implementation: the buffer released last. A buffer makes its GPU buffers on first use
+    // and keeps them (ParticleBuffer::Initialize), so oldest-first walks the whole pool: with FAF's 4096 buffers
+    // (FA-Binary-Patches #165) every play reached about 11 never-used ones, each new buffer's memory kept to the
+    // end (WPE.16). Last-released-first keeps reusing the ones already made. Particles are drawn only, and each
+    // use refills its buffer with a discard lock, so the order shows nowhere.
     ParticleBuffer* const particleBuffer = mAvailableParticleBuffers.back();
     mAvailableParticleBuffers.pop_back();
     return particleBuffer;
   }
 
   /**
-   * Address: 0x00492CA0 (FUN_00492CA0, sub_492CA0)
-   *
-   * What it does:
-   * Returns one particle buffer to the available pool
-   * (`mAvailableParticleBuffers.push_back`: `_Buynode` 0x0049A570 and
-   * `_Incsize` 0x0049A5B0 on Vector.h).
+   * Returns one particle buffer to the available pool.
    */
   void CWorldParticles::ReleaseParticleBuffer(
     ParticleBuffer* const particleBuffer
@@ -743,9 +584,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492CE0 (FUN_00492CE0, sub_492CE0)
-   *
-   * What it does:
    * Takes the lowest-addressed pooled trail-segment buffer out of
    * `mTrailSegmentPool`; `nullptr` when the pool is empty.
    */
@@ -755,8 +593,6 @@ namespace moho
       return nullptr;
     }
 
-    // The binary takes the leftmost node, keeps its buffer and erases it,
-    // discarding the successor the erase hands back.
     const auto first = mTrailSegmentPool.begin();
     STrailSegmentBuffer* const segmentBuffer = *first;
     (void)mTrailSegmentPool.erase(first);
@@ -764,11 +600,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492D10 (FUN_00492D10, sub_492D10)
-   *
-   * What it does:
-   * Returns one trail-segment buffer to `mTrailSegmentPool`
-   * (`set::insert`, 0x00496000 on RbTree.h).
+   * Returns one trail-segment buffer to `mTrailSegmentPool` (`set::insert`).
    */
   void CWorldParticles::ReleaseTrailSegmentBuffer(
     STrailSegmentBuffer* const segmentBuffer
@@ -778,10 +610,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492D30 (FUN_00492D30)
-   * Mangled: ?AddBeam@CWorldParticles@Moho@@UAEXPBUSWorldBeam@2@@Z
-   *
-   * What it does:
    * Inserts one beam into the persistent beam render-bucket map.
    */
   void CWorldParticles::AddBeam(
@@ -792,9 +620,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00494930 (FUN_00494930, Moho::CWorldParticles::AddWorldParticle)
-   *
-   * What it does:
    * Resolves/creates one world-particle render bucket and appends one world
    * particle payload into its pending vector.
    */
@@ -813,8 +638,9 @@ namespace moho
       return;
     }
 
-    // Engine addition: the cached bucket's key matches without building a new key (see
-    // ParticleMatchesBucketKey); the path below would land in the same bucket.
+    // Added in our engine implementation: the cached bucket's key matches without
+    // building a new key (see ParticleMatchesBucketKey); the path below would land in
+    // the same bucket.
     if (
       ren_ParticleKeyShortcut && std::to_underlying(particle.mBlendMode) != 5 && mCachedParticleBucket != nullptr &&
       ParticleMatchesBucketKey(mParticleBucketLookupKey, particle)
@@ -869,9 +695,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00494C20 (FUN_00494C20, Moho::CWorldParticles::AddTrail)
-   *
-   * What it does:
    * Resolves/creates one trail render bucket and appends one trail payload into
    * its pending vector.
    */
@@ -919,10 +742,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492D50 (FUN_00492D50)
-   * Mangled: ?AddParticles@CWorldParticles@Moho@@UAEXPBUSParticleBuffer@2@@Z
-   *
-   * What it does:
    * Dispatches one submit-buffer payload into world-particle, trail, and beam
    * append paths in original order.
    */
@@ -987,10 +806,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492E30 (FUN_00492E30)
-   * Mangled: ?AdvancementBeat@CWorldParticles@Moho@@UAEXXZ
-   *
-   * What it does:
    * Advances beat counter and clears transient beam bucket contents.
    */
   void CWorldParticles::AdvancementBeat()
@@ -1000,9 +815,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00495080 (FUN_00495080)
-   *
-   * What it does:
    * Sets particle camera shader variables, optionally renders beams, then
    * renders particle buckets on the correct side of the water-surface gate.
    */
@@ -1025,7 +837,7 @@ namespace moho
     if (renderWaterSurface == 0) {
       device->SetColorWriteState(true, true);
 
-      const gpg::gal::RenderProfileScope profileBeams("EffBeams"); // FAF instrumentation
+      const scfa::gal::RenderProfileScope profileBeams("EffBeams"); // FAF instrumentation
       (void)DrawBeamParticle(mBeams, frameAlpha, suppressTLight != 0);
 
       device->SetColorWriteState(true, false);
@@ -1035,8 +847,9 @@ namespace moho
     const auto renderAboveSurface = renderWaterSurface == 0;
     const float waterSurface = efx_ParticleWaterSurface;
 
-    std::optional<gpg::gal::RenderProfileScope> profileStep(std::in_place, "EffParticles"); // FAF instrumentation
-    // Engine addition (ParticleLowRes.h): soft particles, and the large quads of a bucket in a lower-resolution target.
+    std::optional<scfa::gal::RenderProfileScope> profileStep(std::in_place, "EffParticles"); // FAF instrumentation
+    // Added in our engine implementation (ParticleLowRes.h): soft particles, and the large quads of a bucket in a
+    // lower-resolution target.
     const bool particlePass = suppressTLight == 0 && camera != nullptr && moho::particlelowres::Begin(*camera);
     const auto renderBucket = [&](SParticleRenderBucket& bucket) {
       const float frameValue = static_cast<float>(tick);
@@ -1085,9 +898,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004952A0 (FUN_004952A0)
-   *
-   * What it does:
    * Renders the refracting particle-bucket lane with the particle background
    * texture bound and camera shader state initialized.
    */
@@ -1117,12 +927,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x004928A0 (FUN_004928A0)
-   *
-   * What it does:
-   * Lazily allocates particle and trail pooled buffers used by world-particle
-   * render bucket upload paths (4096 and 400 of them since FAF
-   * FA-Binary-Patches #165, 400 and 100 originally).
+   * Lazily allocates particle and trail pooled buffers used by world-particle render bucket upload paths (4096 and 400
+   * of them since FAF FA-Binary-Patches #165, 400 and 100 originally).
    */
   void CWorldParticles::Init()
   {
@@ -1136,9 +942,9 @@ namespace moho
     ID3DDeviceResources* const resources = device->GetResources();
     CD3DVertexFormat* const trailVertexFormat = resources->GetVertexFormat(kTrailVertexFormatToken);
 
-    // FAF FA-Binary-Patches #165: 4096 particle and 400 trail-segment buffers instead of 400 and 100
-    // (the loop counts stored at 0x004928ED / 0x004929B2). The original pools run out in big fights,
-    // which drops particles ("Particle cap exceeded") and trail segments.
+    // FAF FA-Binary-Patches #165: 4096 particle and 400 trail-segment buffers instead of 400 and
+    // 100. The original pools run out in big fights, which drops particles ("Particle cap exceeded")
+    // and trail segments.
     const int particleBufferCount =
       ren_LargeParticlePools ? kLargePooledParticleBufferCount : kPooledParticleBufferCount;
     const int trailSegmentBufferCount =
@@ -1170,24 +976,17 @@ namespace moho
   }
 
   /**
-   * Address: 0x00493090 (FUN_00493090, sub_493090)
-   *
-   * What it does:
    * Releases beam-bucket map resources and destroys the retained beam vertex
    * sheet lane.
    */
   /**
-   * Address: 0x00494E10 (FUN_00494E10)
-   * Slot: 0 (see the header for the byte-verified vtable order)
-   *
-   * What it does:
    * Clears the runtime particle, refracting-particle, and trail bucket lanes
    * owned by one world-particles instance.
    */
   void CWorldParticles::ClearRenderBuckets()
   {
     CWorldParticles& worldParticles = *this;
-    sWaitingParticles = {}; // engine addition (ren_ParticlesPerFrame)
+    sWaitingParticles = {}; // Added in our engine implementation (ren_ParticlesPerFrame)
 
     // Each entry owns its bucket, so the payload goes before the node.
     for (const auto& [bucketKey, bucket] : mParticleBuckets) {
@@ -1219,9 +1018,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00492AC0 (FUN_00492AC0)
-   *
-   * What it does:
    * Destroys the world-particles singleton runtime storage and resets the
    * pooled bucket/list state.
    */

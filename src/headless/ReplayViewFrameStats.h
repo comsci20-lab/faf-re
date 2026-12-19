@@ -17,8 +17,9 @@
 #include "remote/ViewFrames.h"
 #include "remote/wire/IntelGridDelta.h"
 
-// Engine addition, server mode (plan WP5.2): headless's `--view-frames <file>`. Run unfocused (as
-// the server runs), every beat it builds every army's frame (remote/ViewFrames.h) and writes one
+// Added in our engine implementation, server mode (plan WP5.2): headless's `--view-frames <file>`.
+// Run unfocused (as the server runs), every beat it builds every army's frame
+// (remote/ViewFrames.h) and writes one
 // CSV line per army: entities in the frame, records the frame withheld, and the bytes of the
 // frame encoded against that army's previous one (a lossless delta, no dead reckoning; plan
 // WPR.6 measures the full channel). Each frame is decoded again and compared (a round trip

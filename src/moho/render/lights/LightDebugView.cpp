@@ -43,12 +43,12 @@ namespace moho::lights
       const float z
     )
     {
-      const Wm3::Vector3f world(x, y, z);
+      const moho::math::Vector3f world(x, y, z);
       // Row 1 of the viewport matrix is the depth the LOD tests use: positive in front of the camera.
       if (!(camera.viewport.ProjectViewportDepthRow1(world) > 0.0f)) {
         return {0.0f, 0.0f, false};
       }
-      const Wm3::Vector2f p = camera.Project(world);
+      const moho::math::Vector2f p = camera.Project(world);
       return {p.x, p.y, std::isfinite(p.x) && std::isfinite(p.y)};
     }
 

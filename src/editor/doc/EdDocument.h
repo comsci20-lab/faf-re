@@ -116,10 +116,8 @@ namespace scfa::editor
     bool Poll();
 
     /**
-     * Starts making a new map folder `<vault>/maps/<settings.folder>` on the worker thread: the engine's empty
-     * map of that size (CWldMap::MapNew, 0x00890D40) at the settings' height and sea, a preview, and the
-     * scenario, save and script files with the start positions. Poll finishes it; the app then mounts the
-     * folder and opens it (TakeCreated). What it started, or the error when it can't start.
+     * Starts making a new map folder `<vault>/maps/<settings.folder>` on the worker thread: the engine's empty map of
+     * that size (CWldMap::MapNew) at the settings' height and sea, a preview, and the scenario.
      */
     [[nodiscard]] std::expected<std::string, std::string> CreateNew(const NewMapSettings& settings);
 
@@ -163,10 +161,8 @@ namespace scfa::editor
       return mMap.get();
     }
     /**
-     * Saves the map over its own files, when it has them on disk (a map in the game's archives has none; it is
-     * saved as a new folder instead): the `.scmap` and the Lua files that changed. Before the first save of a
-     * session the map's files are backed up outside the maps folder (SetBackups). What happened, or the error, for
-     * the log and the status bar.
+     * Saves the map over its own files, when it has them on disk (a map in the game's archives has none; it is saved as
+     * a new folder instead): the `.scmap` and the Lua files that changed.
      */
     [[nodiscard]] std::expected<std::string, std::string> Save();
 
@@ -182,16 +178,14 @@ namespace scfa::editor
     }
 
     /**
-     * Autosave: every file of the map (the `.scmap` and its Lua files, as Save would write them) into `folder`,
-     * which is made; the document stays as it is (unsaved, its baselines unmoved), so a later Save still writes
-     * what changed. The error when the map can't be written yet or a file fails.
+     * Autosave: every file of the map (the `.scmap` and its Lua files, as Save would write them) into `folder`, which
+     * is made; the document stays as it is (unsaved, its baselines unmoved), so a later Save still writes what changed.
      */
     [[nodiscard]] std::expected<void, std::string> WriteSnapshot(const std::filesystem::path& folder);
 
     /**
-     * Asked before Open and CreateNew drop unsaved changes: the guard (the editor's "Save changes?" question)
-     * returns true when it takes over, and calls `proceed` once the user chose to go on (after saving or not);
-     * false lets the call go ahead now. No guard, or no changes: the call goes ahead.
+     * Asked before Open and CreateNew drop unsaved changes: the guard (the editor's "Save changes?" question) returns
+     * true when it takes over, and calls `proceed` once the user chose to go on (after saving or not).
      */
     void SetUnsavedGuard(
       std::function<bool(std::function<void()> proceed)> guard
@@ -216,11 +210,8 @@ namespace scfa::editor
     }
 
     /**
-     * Saves the map as a new map folder `<vault>/maps/<folder>` (FAF names them `name.vNNNN`): every file
-     * of the map's folder copied, renamed to the new base name (the folder name without its version) where
-     * they started with the old one, `/maps/<old folder>/...` paths rewritten in its Lua files (scenario,
-     * save, script), and the edited `.scmap` written there. Later saves go to the new folder. The game sees
-     * the new folder from its next start (its file system is mounted at startup). What happened, or the error.
+     * Saves the map as a new map folder `<vault>/maps/<folder>` (FAF names them `name.vNNNN`): every file of the map's
+     * folder copied.
      */
     [[nodiscard]] std::expected<std::string, std::string> SaveAsNewFolder(const std::string& folder);
     /**
@@ -232,7 +223,6 @@ namespace scfa::editor
     /**
      * Play of unsaved edits: the open map, edits included, copied to `<vault>/maps/<map>_editor_playtest` (the files
      * and names as Save as new folder writes them; the document's own files, save target and saved state untouched).
-     * `scenario` gets the copy's scenario path for the session. What was written, or the error.
      */
     [[nodiscard]] std::expected<std::string, std::string> WritePlayCopy(std::string& scenario);
     /** Removes the play copy (`folder` empty: the last one written); only a folder ending in the copy's suffix. */
@@ -423,9 +413,7 @@ namespace scfa::editor
     void TerrainTypesEdited(std::vector<std::uint8_t> before, bool ownStep = true);
     /**
      * A Build's parts, one entry per GraphBuild step: bit 0 a heights stroke, bits 1-5 how many mask strokes, bit 6 a
-     * terrain type change, bit 7 a props change, bit 8 a water change (the layout's water level), bit 9 a decals
-     * change. The view undoes and
-     * redoes those parts together.
+     * terrain type change, bit 7 a props change, bit 8 a water change (the layout's water level).
      */
     void BuildEdited(
       const std::uint16_t parts
@@ -522,8 +510,7 @@ namespace scfa::editor
     bool UndoMission(bool redo);
     /**
      * Sets one of the scenario's own fields (ScenarioFields) as one undo step ("map info"); false when it is the same
-     * or can't be placed. Only that field goes back on undo (other scenario changes stay), a field the file didn't have
-     * goes away again.
+     * or can't be placed.
      */
     bool SetScenarioField(const std::string& key, const std::string& value, bool text);
     bool UndoMapInfo(bool redo);
@@ -566,7 +553,7 @@ namespace scfa::editor
     {
       return mTerrainTypesRedo;
     }
-    /** The map's wave generators (through the wave system's own Save, WaveSystem::Save 0x00889AD0). */
+    /** The map's wave generators (through the wave system's own Save). */
     [[nodiscard]] std::vector<WaveRecord> WavesNow() const;
     /** The map's prop reclaim, by blueprint (RPropBlueprint::Economy's ReclaimMassMax and ReclaimEnergyMax). */
     struct ReclaimRow
@@ -591,7 +578,7 @@ namespace scfa::editor
     [[nodiscard]] ReclaimTotals PropReclaim() const;
     /** How many wave generators the map has. */
     [[nodiscard]] int WaveCount() const;
-    /** Puts these generators on the map in place of its own (WaveSystem::Load 0x008899E0); no undo step. */
+    /** Puts these generators on the map in place of its own; no undo step. */
     void ApplyWaves(const std::vector<WaveRecord>& waves);
     void WavesEdited(std::vector<WaveRecord> before);
     [[nodiscard]] std::vector<std::pair<std::vector<WaveRecord>, std::vector<WaveRecord>>>& WavesUndo() noexcept

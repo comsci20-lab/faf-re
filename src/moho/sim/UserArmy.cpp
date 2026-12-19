@@ -24,25 +24,15 @@ namespace moho
       return (std::to_underlying(value) & std::to_underlying(flag)) != 0u;
     }
 
-    constexpr const char* kInvalidArmyMessage = "Invalid army %d";
-    constexpr const char* kInvalidArmyOneBasedMessage = "Invalid army %d. (Use a 1-based index)";
-    constexpr const char* kUnknownArmyMessage = "Unknown army: %s";
-    constexpr const char* kUnexpectedArmyTypeMessage = "Unexpected type for army object";
+    constexpr const char* kInvalidArmyMessage = "Unknown army %d";
+    constexpr const char* kInvalidArmyOneBasedMessage = "Unknown army %d. (Use a 1-based index)";
+    constexpr const char* kUnknownArmyMessage = "No such army: %s";
+    constexpr const char* kUnexpectedArmyTypeMessage = "Wrong data type for army object";
   } // namespace
 
   /**
-   * Address: 0x008B1520 (FUN_008B1520)
-   * Mangled: ??0UserArmy@Moho@@QAE@@Z
-   *
-   * IDA signature:
-   * Moho::UserArmy *__stdcall Moho::UserArmy::UserArmy(
-   *     Moho::UserArmy *this, Moho::CWldSession *session, Moho::SSTIArmyConstantData *a1);
-   *
-   * What it does:
-   * Constructs the serialized army payload through the base subobject, clears
-   * the weak-reference chain head, binds the owning session, brings the three
-   * runtime registries up empty, and finally copies the sim-supplied constant
-   * data over the payload.
+   * Constructs the serialized army payload through the base subobject, clears the weak-reference chain head, binds the
+   * owning session, brings the three runtime registries up empty.
    */
   UserArmy::UserArmy(
     CWldSession* const session,
@@ -56,97 +46,65 @@ namespace moho
     , mEngineers{}
     , mFactories{}
   {
-    // 0x008B15DA..0x008B1624: the binary then runs the same three `clear()`
-    // calls the destructor opens with (see `~UserArmy`) before assigning the
-    // payload. All three registries were just brought up empty - the avatar
-    // vector has `begin() == end()` and both trees hold nothing but their head
-    // sentinel - so every one of those calls is a provable no-op and is not
-    // reproduced here.
+    // All three registries were just brought up empty - the avatar vector has
+    // `begin() == end()` and both trees hold nothing but their head sentinel -
+    // so every one of those calls is a provable no-op and is not reproduced
+    // here.
 
     (void)AssignArmyConstantData(constantData, this);
   }
 
   /**
-   * Address: 0x008B1650 (FUN_008B1650)
-   * Mangled: ??1UserArmy@Moho@@QAE@XZ
-   *
-   * IDA signature:
-   * void __stdcall Moho::UserArmy::~UserArmy(Moho::UserArmy *this);
-   *
-   * What it does:
-   * Runs the army-mirror teardown the session drives when a world session
-   * unwinds. The destructor body proper empties the three runtime registries
-   * (0x008B1693 avatar range-erase, 0x008B16AA and 0x008B16DB registry
-   * clears); everything after that is the member/base unwind MSVC emits in
-   * reverse declaration order (0x008B16F4..0x008B17A9).
+   * Runs the army-mirror teardown the session drives when a world session unwinds. The destructor body proper empties
+   * the three runtime registries.
    */
   UserArmy::~UserArmy()
   {
-    // ---- destructor body (0x008B1668..0x008B16F1) --------------------------
+    // ---- destructor body --------------------------
     //
-    // 0x008B1693: `mAvatars.clear()`, whose `_Destroy` is `~WeakPtr` per
-    // element (the owner-chain splice at FUN_008B38C0).
+    // `mAvatars.clear()`, whose `_Destroy` is `~WeakPtr` per element.
     mAvatars.clear();
 
-    // 0x008B16AA / 0x008B16DB: both idle registries are cleared, the set's
-    // whole-tree erase inlined at each site.
+    // Both idle registries are cleared, the set's whole-tree erase inlined at
+    // each site.
     mEngineers.Clear();
     mFactories.Clear();
 
-    // ---- member unwind (0x008B16F4..0x008B17A9) ----------------------------
+    // ---- member unwind ----------------------------
     //
     // The compiler then destroys `mFactories` and `mEngineers` (erase and free
-    // the head), `mAvatars` (free the buffer, 0x008B1761), and `mWeakRefs`,
-    // whose destructor drops every weak reference still aimed at this army
-    // (0x008B1778..0x008B179E).
+    // the head), `mAvatars` (free the buffer), and `mWeakRefs`, whose
+    // destructor drops every weak reference still aimed at this army.
 
-    // 0x008B17A9 `IArmy::~IArmy`: the `SSTIArmyVariableData` member followed by
-    // the `SSTIArmyConstantData` base subobject, both emitted by the compiler.
+    // `IArmy::~IArmy`: the `SSTIArmyVariableData` member followed by the
+    // `SSTIArmyConstantData` base subobject, both emitted by the compiler.
   }
 
-  /**
-   * Address: 0x008B2500 (FUN_008B2500)
-   */
   fa::vector<WeakPtr<UserUnit>> UserArmy::GetAvatars() const
   {
     return mAvatars;
   }
 
-  /**
-   * Address: 0x008B2550 (FUN_008B2550)
-   */
   WeakSet<UserUnit> UserArmy::GetIdleEngineers()
   {
     return mEngineers;
   }
 
-  /**
-   * Address: 0x008B25C0 (FUN_008B25C0)
-   */
   WeakSet<UserUnit> UserArmy::GetIdleFactories()
   {
     return mFactories;
   }
 
-  /**
-   * Address: 0x008B14D0 (FUN_008B14D0, Moho::UserArmy::GetExploredReconGrid)
-   */
   std::shared_ptr<CIntelGrid> UserArmy::GetExploredReconGrid() const
   {
     return mVisionReconGrid;
   }
 
-  /**
-   * Address: 0x008B14F0 (FUN_008B14F0, Moho::UserArmy::GetFogReconGrid)
-   */
   std::shared_ptr<CIntelGrid> UserArmy::GetFogReconGrid() const
   {
     return mWaterReconGrid;
   }
 
-  /**
-   * Address: 0x005BD630 (FUN_005BD630, Moho::IArmy::IsAlly)
-   */
   bool UserArmy::IsAlly(
     const std::uint32_t armyIndex
   ) const
@@ -159,9 +117,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005D5540 (FUN_005D5540, Moho::IArmy::IsEnemy)
-   *
-   * What it does:
    * Enemy mirror of IsAlly — tests membership of `armyIndex` in this army's
    * enemy bit-set.
    */
@@ -176,9 +131,6 @@ namespace moho
     return mVarDat.mEnemies.Contains(armyIndex);
   }
 
-  /**
-   * Address: 0x008B17F0 (FUN_008B17F0, Moho::UserArmy::CanSeeCell)
-   */
   bool UserArmy::CanSeeCell(
     const std::int32_t x,
     const std::int32_t z,
@@ -228,11 +180,8 @@ namespace moho
     return false;
   }
 
-  /**
-   * Address: 0x008B22B0 (FUN_008B22B0, Moho::UserArmy::CanSeePoint)
-   */
   bool UserArmy::CanSeePoint(
-    const Wm3::Vec3f& worldPos,
+    const moho::math::Vector3f& worldPos,
     const EReconGridMask gridMask
   ) const
   {
@@ -244,16 +193,12 @@ namespace moho
       return true;
     }
 
-    Wm3::Vec3f cellPos = worldPos;
+    moho::math::Vector3f cellPos = worldPos;
     const GridPos gridCell(&cellPos, exploredGrid->mGridSize);
     return CanSeeCell(gridCell.x, gridCell.z, gridMask);
   }
 
   /**
-   * Address: 0x008B9920 (FUN_008B9920, Moho::ARMY_FromLuaState)
-   * Mangled: ?ARMY_FromLuaState@Moho@@YAPAVUserArmy@1@PAVLuaState@LuaPlus@@VLuaObject@4@@Z
-   *
-   * What it does:
    * Resolves one Lua user-army selector (1-based numeric index or army name)
    * to one `UserArmy*` in the active world session.
    */

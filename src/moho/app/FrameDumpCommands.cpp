@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// `DUMP_PromptFilename` (0x007F5500) asks for a folder: the system's folder picker through the
-// window system (platform::window::PickFolder, issue #411).
+// `DUMP_PromptFilename` asks for a folder: the system's folder picker through
+// the window system (platform::window::PickFolder, issue #411).
 #include "platform/Window.h"
 #include "platform/X87Precision.h"
 
@@ -11,7 +11,7 @@
 #include <cstring>
 #include <float.h>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CConFunc.h"
 #include "moho/misc/StartupHelpers.h"
@@ -19,43 +19,23 @@
 
 namespace
 {
-  /// 0x00E3FB5C, the `.data` initializer of `Moho::CConFunc_dump_Frames` (+0x08).
+  /// Help text of the `dump_Frames` console command.
   constexpr const char* kConsoleStartupConDumpFramesDescription = "Toggle dumping of video frames.";
 
-  /// 0x00E3FBB8, the `.data` initializer of `Moho::CConFunc_dump_Frame` (+0x08).
+  /// Help text of the `dump_Frame` console command.
   constexpr const char* kConsoleStartupConDumpFrameDescription =
     "Dump a single video frame. A directory can be specified, otherwise it will prompt for one.";
 
-  // 0x00F5A8F8 and 0x00F5A908. The registrars below only patch the vftable and
-  // the `mFunc` slot at +0x0C; the name and description lanes are `.data`
-  // initializers, which is where the two strings above come from.
-  /**
-   * Address: 0x00BE0F50 (FUN_00BE0F50, dynamic initializer for `gCConFunc_dump_Frames`)
-   * Address: 0x00C04240 (FUN_00C04240, dynamic atexit destructor for `gCConFunc_dump_Frames`)
-   */
   moho::CConFunc gCConFunc_dump_Frames("dump_Frames", kConsoleStartupConDumpFramesDescription, &moho::DUMP_Frames);
 
-  /**
-   * Address: 0x00BE0F90 (FUN_00BE0F90, dynamic initializer for `gCConFunc_dump_Frame`)
-   * Address: 0x00C04270 (FUN_00C04270, dynamic atexit destructor for `gCConFunc_dump_Frame`)
-   */
   moho::CConFunc gCConFunc_dump_Frame("dump_Frame", kConsoleStartupConDumpFrameDescription, &moho::DUMP_Frame);
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x007F5450 (FUN_007F5450, Moho::DUMP_UpdateTimestamp)
-   *
-   * What it does:
-   * Captures the current wall clock through `CTimeStamp` - the binary inlines
-   * that constructor's `_time64`/`_ftime64` pair at 0x007F5456/0x007F546B -
-   * formats it, and stores it in `dump_Timestamp` with spaces turned into
-   * underscores and colons removed so the result is filename-safe
-   * (0x007F54D0 / 0x007F54F1).
-   *
-   * The binary re-runs the string constructor in place on the global at
-   * 0x007F54B2; `assign` is the same store without leaking the previous buffer.
+   * Captures the current wall clock through `CTimeStamp` - formats it, and stores it in `dump_Timestamp` with spaces
+   * turned into underscores and colons removed so the result is filename-safe.
    */
   void DUMP_UpdateTimestamp()
   {
@@ -63,23 +43,13 @@ namespace moho
     const char* const text = now.GetString();
 
     dump_Timestamp.assign(text, std::strlen(text));
-    (void)gpg::STR_Replace(dump_Timestamp, " ", "_", 1u);
-    (void)gpg::STR_Replace(dump_Timestamp, ":", "", 1u);
+    (void)scfa::STR_Replace(dump_Timestamp, " ", "_", 1u);
+    (void)scfa::STR_Replace(dump_Timestamp, ":", "", 1u);
   }
 
   /**
-   * Address: 0x007F5500 (FUN_007F5500, Moho::DUMP_PromptFilename)
-   *
-   * What it does:
-   * Seeds a directory picker with the current `dump_frameDumpName`, or with
-   * `%USERPROFILE%/Desktop/SC_CAPTURE` when nothing has been chosen yet
-   * (0x007F5530..0x007F5563). On acceptance the picked path is converted back
-   * to UTF-8 and stored (0x007F56D9..0x007F5705).
-   *
-   * The binary's picker was a modal wxDirDialog ("Dump frames to"), which left
-   * the x87 control word on its own setting, so the 24-bit precision the sim
-   * runs at is restored right after the dialog closes (`_controlfp(_PC_24,
-   * _MCW_PC)` at 0x007F5745). Without a window system nothing is asked.
+   * Seeds a directory picker with the current `dump_frameDumpName`, or with `%USERPROFILE%/Desktop/SC_CAPTURE` when
+   * nothing has been chosen yet. On acceptance the picked path is converted back to UTF-8 and stored.
    */
   bool DUMP_PromptFilename()
   {
@@ -88,7 +58,7 @@ namespace moho
 
     if (defaultDirectory.empty()) {
       defaultDirectory.assign(
-        gpg::STR_Printf("%s/Desktop/SC_CAPTURE", std::getenv("USERPROFILE")), 0, fa::string::npos
+        scfa::STR_Printf("%s/Desktop/SC_CAPTURE", std::getenv("USERPROFILE")), 0, fa::string::npos
       );
     }
 
@@ -105,48 +75,26 @@ namespace moho
     return accepted;
   }
 
-  /**
-   * Address: 0x007F57F0 (FUN_007F57F0, Moho::DUMP_Frames)
-   *
-   * What it does:
-   * The `dump_Frames` console toggle. While dumping is armed it disarms and
-   * reports the frame it stopped at; otherwise it prompts for a directory and
-   * arms an unbounded dump (`dump_frameRate = -1`, the sentinel
-   * `REN_MaybeDumpFrame` never counts down), then refreshes the timestamp.
-   *
-   * The binary reads no command arguments here.
-   */
+  /** The `dump_Frames` console toggle. While dumping is armed it disarms and reports the frame it stopped at. */
   void DUMP_Frames(
     const fa::vector<fa::string>& /*args*/
   )
   {
     if (dump_frameRate != 0) {
       dump_frameRate = 0;
-      CON_Printf("Frame dumping to '%s' stopped at frame %d", dump_frameDumpName.c_str(), dump_outputFrameNumber);
+      CON_Printf("Frame dump to '%s' ended at frame %d", dump_frameDumpName.c_str(), dump_outputFrameNumber);
       return;
     }
 
-    // `neg`/`sbb`/`neg` at 0x007F5820: the accepted flag becomes -1, the
-    // unbounded-dump sentinel, and a refused prompt leaves dumping off.
+    // `neg`/`sbb`/`neg`: the accepted flag becomes -1, the unbounded-dump
+    // sentinel, and a refused prompt leaves dumping off.
     dump_frameRate = DUMP_PromptFilename() ? -1 : 0;
     DUMP_UpdateTimestamp();
   }
 
   /**
-   * Address: 0x007F5840 (FUN_007F5840, Moho::DUMP_Frame)
-   *
-   * What it does:
-   * The `dump_Frame` console command: arms a single-frame dump
-   * (`dump_frameRate = 1`) and refreshes the timestamp.
-   *
-   * With exactly one argument, `.` means "keep the directory already chosen" -
-   * and if none has been chosen yet it falls back to the picker, in which case
-   * a refusal leaves dumping disarmed. Any other argument is taken as the
-   * output directory verbatim. With no argument (or more than one) the user's
-   * screenshot directory is used.
-   *
-   * The `.` test is the binary's `compare(0, size, ".", 1)` at 0x007F589F,
-   * which is simply "this token is not exactly a dot".
+   * The `dump_Frame` console command: arms a single-frame dump (`dump_frameRate = 1`) and refreshes the timestamp. With
+   * exactly one argument, `.` means "keep the directory already chosen".
    */
   void DUMP_Frame(
     const fa::vector<fa::string>& args
@@ -181,6 +129,4 @@ namespace moho
 
 namespace
 {
-  // The binary runs both registrars from the CRT static-initializer array; a
-  // file-scope bootstrap object reproduces that.
 } // namespace

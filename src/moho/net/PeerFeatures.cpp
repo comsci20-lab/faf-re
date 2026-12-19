@@ -13,12 +13,13 @@
 #include "CRejoinFeed.h"
 #include "EClientMsg.h"
 #include "SessionSave.h"
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SimDriver.h"
 #include "NetConVars.h"
+#include "NetlinkPeers.h"
 
 using namespace moho;
 
@@ -37,10 +38,41 @@ namespace
 std::uint64_t moho::PeerBuildMask() noexcept
 {
 #if SCFA_SERVER_MODE
-  return PeerFeatureBit(EPeerFeature::ServerSession);
+  return PeerFeatureBit(EPeerFeature::ServerSession) | PeerFeatureBit(EPeerFeature::InstantAssist);
 #else
-  return 0u;
+  return PeerFeatureBit(EPeerFeature::InstantAssist);
 #endif
+}
+
+const char* moho::PeerFeatureName(
+  const EPeerFeature feature
+) noexcept
+{
+  switch (feature) {
+  case EPeerFeature::OrderStreamCheck:
+    return "OrderStreamCheck";
+  case EPeerFeature::SkewCorrection:
+    return "SkewCorrection";
+  case EPeerFeature::FastAck:
+    return "FastAck";
+  case EPeerFeature::SignedStyle:
+    return "SignedStyle";
+  case EPeerFeature::Rejoin:
+    return "Rejoin";
+  case EPeerFeature::ServerSession:
+    return "ServerSession";
+  case EPeerFeature::FlowFieldPathing:
+    return "FlowFieldPathing";
+  case EPeerFeature::SessionSave:
+    return "SessionSave";
+  case EPeerFeature::LobbyConnectionTest:
+    return "LobbyConnectionTest";
+  case EPeerFeature::InstantAssist:
+    return "InstantAssist";
+  case EPeerFeature::NativeLinks:
+    return "NativeLinks";
+  }
+  return nullptr;
 }
 
 void moho::WritePeerAnnouncement(
@@ -48,7 +80,7 @@ void moho::WritePeerAnnouncement(
   const std::uint64_t mask
 )
 {
-  const char* const build = gpg::diag::BuildCommitShort();
+  const char* const build = scfa::diag::BuildCommitShort();
   stream.Write(kPeerKindAnnounce);
   stream.Write(kAnnounceFormat);
   stream.Write(mask);
@@ -100,6 +132,9 @@ std::uint64_t CPeerFeatures::LocalMask(
   if (net_SessionSave != 0) {
     mask |= PeerFeatureBit(EPeerFeature::SessionSave);
   }
+  if (NATIVENET_Enabled()) {
+    mask |= PeerFeatureBit(EPeerFeature::NativeLinks);
+  }
   return mask;
 }
 
@@ -144,10 +179,10 @@ void CPeerFeatures::Announce(
       }
     }
   }
-  gpg::Logf(
+  scfa::Logf(
     "PEERS: announced features %016llx, build %s",
     static_cast<unsigned long long>(LocalMask(manager)),
-    gpg::diag::BuildCommitShort()
+    scfa::diag::BuildCommitShort()
   );
 }
 
@@ -197,7 +232,7 @@ void CPeerFeatures::Receive(
     if (!keyed.keyKnown) {
       std::memcpy(keyed.key.data(), payload + 1, keyed.key.size());
       keyed.keyKnown = true;
-      gpg::Logf("REJOIN: client %d:%s gave its seat's key", client.GetIndex(), client.GetNickname().c_str());
+      scfa::Logf("REJOIN: client %d:%s gave its seat's key", client.GetIndex(), client.GetNickname().c_str());
     }
     return;
   }
@@ -225,20 +260,20 @@ void CPeerFeatures::Receive(
     SendKeyTo(manager, client);
   }
 
-  gpg::Logf(
+  scfa::Logf(
     "PEERS: client %d:%s announced features %016llx, build %s",
     client.GetIndex(),
     client.GetNickname().c_str(),
     static_cast<unsigned long long>(peer.announcement.mask),
     peer.announcement.build.c_str()
   );
-  gpg::Logf(
+  scfa::Logf(
     "PEERS: everyone supports OrderStreamCheck: %s",
     EveryoneSupports(manager, EPeerFeature::OrderStreamCheck) ? "yes" : "no"
   );
   if ((peer.announcement.mask & PeerFeatureBit(EPeerFeature::OrderStreamCheck)) != 0u) {
     // CClientBase compares this client's order stream reports from now on.
-    gpg::Logf(
+    scfa::Logf(
       "PEERS: client %d:%s's order stream reports are compared", client.GetIndex(), client.GetNickname().c_str()
     );
   }
@@ -252,7 +287,8 @@ void CPeerFeatures::OfferRejoinToLauncher(
   // A game coming back makes none: its launcher has one from the first start.
   if (
     mRejoinOffered || !EveryoneSupports(manager, EPeerFeature::Rejoin) ||
-    !CFG_GetArgOption(gpg::StrArg{"/rejoinoffer"}, 0u, nullptr) || CFG_GetArgOption(gpg::StrArg{"/rejoin"}, 0u, nullptr)
+    !CFG_GetArgOption(scfa::StrArg{"/rejoinoffer"}, 0u, nullptr) ||
+    CFG_GetArgOption(scfa::StrArg{"/rejoin"}, 0u, nullptr)
   ) {
     return;
   }
@@ -264,11 +300,11 @@ void CPeerFeatures::OfferRejoinToLauncher(
       if (!seats.empty()) {
         seats = seats + ",";
       }
-      seats += gpg::STR_Printf("%d=%d", client->GetOwnerId(), client->GetIndex());
+      seats += scfa::STR_Printf("%d=%d", client->GetOwnerId(), client->GetIndex());
     }
   }
-  manager.mInterface->NoteRejoinOffer(gpg::STR_Printf("%d", manager.mLocalClient->GetIndex()), seats);
-  gpg::Logf(
+  manager.mInterface->NoteRejoinOffer(scfa::STR_Printf("%d", manager.mLocalClient->GetIndex()), seats);
+  scfa::Logf(
     "REJOIN: told the launcher this client could come back: source %d, %s",
     manager.mLocalClient->GetIndex(),
     seats.c_str()
@@ -434,6 +470,14 @@ bool CPeerFeatures::PeerSupports(
   }
   const SPeer& peer = mPeers[static_cast<std::size_t>(clientIndex)];
   return peer.announced && (peer.announcement.mask & PeerFeatureBit(feature)) != 0;
+}
+
+bool CPeerFeatures::PeerAnnounced(
+  const int clientIndex
+) const
+{
+  return clientIndex >= 0 && static_cast<std::size_t>(clientIndex) < mPeers.size() &&
+    mPeers[static_cast<std::size_t>(clientIndex)].announced;
 }
 
 std::int32_t CPeerFeatures::PeerAckDelayMs(

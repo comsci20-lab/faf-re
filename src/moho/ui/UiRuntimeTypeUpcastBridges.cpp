@@ -4,16 +4,16 @@
 
 #include <typeinfo>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
   template <typename T>
-  [[nodiscard]] gpg::RType* CachedUpcastTypeFromTypeInfo()
+  [[nodiscard]] scfa::RType* CachedUpcastTypeFromTypeInfo()
   {
-    static gpg::RType* cached = nullptr;
+    static scfa::RType* cached = nullptr;
     if (cached == nullptr) {
-      cached = gpg::LookupRType(typeid(T));
+      cached = scfa::LookupRType(typeid(T));
     }
     return cached;
   }

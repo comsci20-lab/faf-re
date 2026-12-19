@@ -96,8 +96,7 @@ namespace scfa::editor
     void DrawBuilders();
     /**
      * Stages > Hand-written script (Studio's missionimport.lua): the map's own `_script.lua` read as text into an
-     * outline (stages, functions, objectives, triggers, AI, dialogues, options), shown read-only; the `_strings.lua`
-     * dialogues can be added to the Strings.
+     * outline (stages, functions, objectives, triggers, AI, dialogues, options), shown read-only.
      */
     void DrawImported();
     void ReadImported();

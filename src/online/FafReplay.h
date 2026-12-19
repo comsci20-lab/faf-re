@@ -2,11 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP5, the launcher's replays): FAF's own replay file (.fafreplay), as its
-// replay vault serves it and its client saves it. One JSON header line (uid, title, mapname, featured_mod, teams,
-// game_time, launched_at, compression...), then the game's replay stream: zstd-compressed when the header says
-// "compression": "zstd" (or the body starts with zstd's magic), else base64 of a 4-byte big-endian length followed
-// by a zlib stream (older files). The same reading as tools/replay-parity/replayfile.py.
+// Added in our engine implementation (in-game launcher plan, WP5, the launcher's replays): FAF's own replay file
+// (.fafreplay), as its replay vault serves it and its client saves it. One JSON header line (uid, title, mapname,
+// featured_mod, teams, game_time, launched_at, compression...), then the game's replay stream: zstd-compressed
+// when the header says "compression": "zstd" (or the body starts with zstd's magic), else base64 of a 4-byte
+// big-endian length followed by a zlib stream (older files). The same reading as
+// tools/replay-parity/replayfile.py.
 
 #include <expected>
 #include <string>
@@ -43,8 +44,7 @@ namespace scfa::online
 
   /**
    * The summary of a replay stream's head, as VCR_SetupReplaySession reads it (and tools/replay-parity's
-   * replay_stream): the version line, "Replay v1.9", the map path, the sim mods' and the scenario's Lua tables (each
-   * with its size), the command sources. Only the head is needed; the error when it isn't one.
+   * replay_stream): the version line, "Replay v1.9", the map path.
    */
   [[nodiscard]] std::expected<GameReplaySummary, std::string>
   ReadGameReplaySummary(const std::string& stream, bool countBeats = false);

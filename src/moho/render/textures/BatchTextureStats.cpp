@@ -9,8 +9,8 @@
 #include <unordered_map>
 #include <utility>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/render/textures/SBatchTextureData.h"
 
 namespace moho::batch_texture_stats
@@ -143,9 +143,9 @@ namespace moho::batch_texture_stats
       }
 
       const auto ms = [](const std::int64_t ticks) {
-        return gpg::gal::RenderProfiler::TicksToMilliseconds(ticks);
+        return scfa::gal::RenderProfiler::TicksToMilliseconds(ticks);
       };
-      gpg::Logf(
+      scfa::Logf(
         "uitex loads %llu in %.1f ms (ui %llu in %.1f ms), since last %llu in %.1f ms (ui %llu in %.1f ms); "
         "held %llu images %.2f MB (ui %llu %.2f MB); identical copies %llu %.2f MB (ui %llu %.2f MB); "
         "atlases %lld %.2f MB",
@@ -180,14 +180,14 @@ namespace moho::batch_texture_stats
     {
       if (!state.hooked) {
         state.hooked = true;
-        gpg::gal::RenderProfiler::Get().AddReportHook(&Report);
+        scfa::gal::RenderProfiler::Get().AddReportHook(&Report);
       }
     }
   } // namespace
 
   bool Enabled() noexcept
   {
-    return gpg::gal::RenderProfiler::Enabled();
+    return scfa::gal::RenderProfiler::Enabled();
   }
 
   void OnLoaded(

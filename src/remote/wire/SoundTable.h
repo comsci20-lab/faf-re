@@ -12,11 +12,12 @@
 
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode (plan WP7.2): sound parameters on the wire. Sim Lua makes them
-// at run time (`Sound{Cue, Bank, LodCutoff}`), so unlike blueprints there is no table either
-// side could build at load. The server interns each (bank, cue, LOD cutoff, RPC loop variable)
-// on first use and sends the new entry on the reliable stream before any event that names it;
-// the client adds entries strictly in id order. Ids are per session and never reused.
+// Added in our engine implementation, server mode (plan WP7.2): sound parameters on the wire.
+// Sim Lua makes them at run time (`Sound{Cue, Bank, LodCutoff}`), so unlike blueprints there
+// is no table either side could build at load. The server interns each (bank, cue, LOD cutoff,
+// RPC loop variable) on first use and sends the new entry on the reliable stream before any
+// event that names it; the client adds entries strictly in id order. Ids are per session and
+// never reused.
 
 namespace scfa::remote::wire
 {

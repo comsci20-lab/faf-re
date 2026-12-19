@@ -10,11 +10,11 @@
 
 #include "CMessage.h"
 #include "PeerFeatures.h"
-#include "gpg/core/streams/PipeStream.h"
+#include "scfa/core/streams/PipeStream.h"
 #include "legacy/containers/AutoPtr.h"
 #include "legacy/containers/String.h"
 
-namespace gpg
+namespace scfa
 {
   class Stream;
 }
@@ -29,7 +29,7 @@ namespace moho
   class LaunchInfoBase;
 
   /**
-   * Engine addition, not in the binary (issue #275): plays a recorded command
+   * Added in our engine implementation (issue #275): plays a recorded command
    * stream into the clients of a live session, so a client that lost its game
    * catches up and then takes its seat again.
    *
@@ -45,17 +45,10 @@ namespace moho
   class CRejoinFeed
   {
   public:
-    /**
-     * `handoverBeat` is the last beat whose advance comes from the recording
-     * for the local client. With `live`, the peers settle it, and send what the
-     * recording does not hold yet; `recordingPeer` is the client index of the
-     * peer whose replay `recording` is. The clients' later data comes from their links.
-     * With `skipBeats`, the sim comes from a save of that beat, so the recording's
-     * first beats only count, and go to this client's own replay.
-     */
+    /** `handoverBeat` is the last beat whose advance comes from the recording for the local client. */
     CRejoinFeed(
       CClientManagerImpl& manager,
-      std::unique_ptr<gpg::Stream> recording,
+      std::unique_ptr<scfa::Stream> recording,
       int handoverBeat,
       bool live,
       int recordingPeer = -1,
@@ -70,9 +63,8 @@ namespace moho
     [[nodiscard]] bool Route(CMessage& msg);
 
     /**
-     * Called on the issue thread after `DoBeat`: true while the driver must not
-     * issue beats. On the call that ends that, sets `nextIssueBeat` to the beat
-     * the driver issues first.
+     * Called on the issue thread after `DoBeat`: true while the driver must not issue beats. On the call that ends
+     * that, sets `nextIssueBeat` to the beat the driver issues first.
      */
     [[nodiscard]] bool HoldIssue(int32_t& nextIssueBeat);
 
@@ -104,8 +96,13 @@ namespace moho
     void NotePeerReport(const CNetClient& peer, CMessage& msg);
     /// Queues one client's messages from `backlog`, skipping those of beats up to `skipThrough`. Returns the beat it
     /// reached.
-    int32_t
-    QueueBacklog(CClientBase& client, gpg::PipeStream& backlog, int32_t startBeat, int32_t skipThrough, int32_t stopAt);
+    int32_t QueueBacklog(
+      CClientBase& client,
+      scfa::PipeStream& backlog,
+      int32_t startBeat,
+      int32_t skipThrough,
+      int32_t stopAt
+    );
     /// Reads one recorded beat: other clients' data into their queues, the local client's into `mHeld`.
     [[nodiscard]] bool ReadRecordedBeat();
     /// Moves one beat of `mHeld` into the local client's queue.
@@ -118,10 +115,10 @@ namespace moho
     void EndOfRecording();
 
     CClientManagerImpl& mManager;
-    std::unique_ptr<gpg::Stream> mRecording;
+    std::unique_ptr<scfa::Stream> mRecording;
     CClientBase* mLocal;
     CMessage mMessage;
-    gpg::PipeStream mHeld;
+    scfa::PipeStream mHeld;
     int mHeldBeats = 0;
     CClientBase* mRecordedSource = nullptr;
     int32_t mReadBeat = 0;
@@ -147,93 +144,77 @@ namespace moho
     // (issue #275). Empty when the peer's build doesn't send it.
     std::vector<std::vector<int32_t>> mPeerStreamDispatched;
     // [peer][client]: what that peer holds of that client's stream.
-    std::vector<std::vector<std::unique_ptr<gpg::PipeStream>>> mBacklog;
+    std::vector<std::vector<std::unique_ptr<scfa::PipeStream>>> mBacklog;
     std::vector<std::vector<CMessage>> mHeldIncoming;
   };
 
   /**
-   * Engine addition (issue #275): the client manager of a session that plays
-   * `recording` as client `localSource` of a live game, with the driver taking
-   * over at `handoverBeat`. Other clients stay fed from the recording, so
-   * headless can check the handover against the recorded checksums without a
-   * network. Client indices are the command sources, as `BuildLaunchInfo`
-   * assigns them.
+   * Added in our engine implementation (issue #275): the client manager of a session that plays `recording` as client
+   * `localSource` of a live game, with the driver taking over at `handoverBeat`.
    */
   [[nodiscard]] CClientManagerImpl* REJOIN_CreateRehearsalManager(
     const LaunchInfoBase& launchInfo,
-    std::unique_ptr<gpg::Stream> recording,
+    std::unique_ptr<scfa::Stream> recording,
     int localSource,
     int handoverBeat,
     int skipBeats = 0
   );
 
   /**
-   * Engine addition (issue #275), on the issue thread with `mLock` held, with
-   * net_RejoinAccept on: a peer that reconnected from its old address gets a new
-   * link in place of the old one, and everything it needs that its recording of
-   * the game does not hold. Anything else that connects is rejected.
+   * Added in our engine implementation (issue #275), on the issue thread with `mLock` held, with net_RejoinAccept on: a
+   * peer that reconnected from its old address gets a new link in place of the old one.
    */
   void REJOIN_ServeRestartedPeers(CClientManagerImpl& manager);
 
   /**
-   * Engine addition (issue #275), as `manager` ends, before it deletes its clients and
-   * destroys its connector: its candidates let go of their links and go, its seats'
-   * pending serves go, the send rate a serve raised goes back, and a save of the game,
-   * asked for or done, goes. Nothing of a game outlives its manager, so a later manager
-   * made at the same address finds nothing of it.
+   * Added in our engine implementation (issue #275), as `manager` ends, before it deletes its clients and destroys its
+   * connector: its candidates let go of their links and go, its seats' pending serves go.
    */
   void REJOIN_ForgetManager(CClientManagerImpl& manager);
 
   /**
-   * Engine addition (issue #275), with `mLock` held: `seat` has a new link and has not
-   * had its backlog yet. The command stream stays off that link until then, as all of
-   * it will be in the backlog, and would otherwise reach the client twice.
+   * Added in our engine implementation (issue #275), with `mLock` held: `seat` has a new link and has not had its
+   * backlog yet.
    */
   [[nodiscard]] bool REJOIN_BacklogPending(const CNetClient& seat);
 
   /**
-   * Engine addition (issue #275), with `mLock` held, as the player here votes to eject
-   * `seat` and its link closes: a client on its way back hears why, and so does one
-   * that comes back later.
+   * Added in our engine implementation (issue #275), with `mLock` held, as the player here votes to eject `seat` and
+   * its link closes: a client on its way back hears why, and so does one that comes back later.
    */
   void REJOIN_NoteSeatEjected(CClientManagerImpl& manager, CNetClient& seat);
 
   /**
-   * Engine addition (issue #275), with `mLock` held: `peer`, back from a restart,
-   * asks for what it lost, or says where its old stream ends. In that case whatever
-   * this client holds past that beat goes; no client can have run it, as a beat
-   * runs only once every client holds it.
+   * Added in our engine implementation (issue #275), with `mLock` held: `peer`, back from a restart, asks for what it
+   * lost, or says where its old stream ends.
    */
   void REJOIN_HandlePeerMessage(CClientManagerImpl& manager, CNetClient& peer, CMessage& msg);
 
   /**
-   * Engine addition (issue #275): `sink` with a copy of everything written to it
-   * kept in memory, so a peer back from a restart can be sent the recording,
-   * whatever `sink` is (FAF's live replay stream cannot be read back).
+   * Added in our engine implementation (issue #275): `sink` with a copy of everything written to it kept in memory, so
+   * a peer back from a restart can be sent the recording.
    */
-  [[nodiscard]] std::unique_ptr<gpg::Stream> REJOIN_WrapRecording(std::unique_ptr<gpg::Stream> sink);
+  [[nodiscard]] std::unique_ptr<scfa::Stream> REJOIN_WrapRecording(std::unique_ptr<scfa::Stream> sink);
 
-  /// Engine addition (issue #275): what follows on `stream` is the command stream.
-  void REJOIN_SealRecordingHeader(gpg::Stream* stream);
+  /// Added in our engine implementation (issue #275): what follows on `stream` is
+  /// the command stream.
+  void REJOIN_SealRecordingHeader(scfa::Stream* stream);
 
   /**
-   * Engine addition (issue #608): `stream` (from `REJOIN_WrapRecording`) starts with a replay that already holds
-   * `beats` beats of command stream, written to it as raw bytes (a restored game's replay so far); what follows is
-   * the command stream.
+   * Added in our engine implementation (issue #608): `stream` (from `REJOIN_WrapRecording`) starts with a replay that
+   * already holds `beats` beats of command stream, written to it as raw bytes (a restored game's replay so far).
    */
-  void REJOIN_SealRecordingAt(gpg::Stream* stream, int beats);
+  void REJOIN_SealRecordingAt(scfa::Stream* stream, int beats);
 
   /**
-   * Engine addition (issue #608): a copy of the running game's recording, header and every command written so far,
-   * and how many beats it holds. False when this game keeps no copy (`REJOIN_WrapRecording`).
+   * Added in our engine implementation (issue #608): a copy of the running game's recording, header and every command
+   * written so far, and how many beats it holds. False when this game keeps no copy (`REJOIN_WrapRecording`).
    */
   [[nodiscard]] bool REJOIN_CopyRecording(std::vector<char>& bytes, int& beats);
 
   /**
-   * Engine addition (issue #275): starts setting up the session of a client taking
-   * its seat back: links to `peers`, written `address:port=source,...`, and asks the
-   * first one for the game's recording. Client indices are the command sources, as
-   * `BuildLaunchInfo` assigns them. `REJOIN_PollSetup` does the rest, once a frame.
+   * Added in our engine implementation (issue #275): starts setting up the session of a client taking its seat back:
+   * links to `peers`, written `address:port=source,...`, and asks the first one for the game's recording.
    */
   [[nodiscard]] std::expected<void, fa::string>
   REJOIN_BeginSetup(const char* peers, int localSource, unsigned short localPort);
@@ -251,12 +232,12 @@ namespace moho
   [[nodiscard]] fa::auto_ptr<SWldSessionInfo> REJOIN_PollSetup(fa::string* failureReason, bool* failed);
 
   /**
-   * Engine addition (issue #275): when a save came with this client's seat, makes
-   * the session's launch info load it, as `CSavedGame::CreateSinglePlayerSessionInfo`
-   * builds a saved game's. Called before the driver is created.
+   * Added in our engine implementation (issue #275): when a save came with this client's seat, makes the session's
+   * launch info load it, as `CSavedGame::CreateSinglePlayerSessionInfo` builds a saved game's.
    */
   void REJOIN_PrepareRestore(SWldSessionInfo& sessionInfo);
 
-  /// Engine addition (issue #275): main thread, each frame: asks `driver` for a save a peer is waiting for.
+  /// Added in our engine implementation (issue #275): main thread, each frame: asks `driver` for a save a
+  /// peer is waiting for.
   void REJOIN_MainFrame(ISTIDriver& driver);
 } // namespace moho

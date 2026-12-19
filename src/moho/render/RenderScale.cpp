@@ -5,9 +5,9 @@
 #include <cctype>
 #include <string>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/RenderScalePass.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/RenderScalePass.h"
 #include "moho/app/FrameDumpCommands.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
@@ -66,9 +66,13 @@ namespace moho
         ren_RenderScale = 2.0f / 3.0f;
       } else if (value == "50") {
         ren_RenderScale = 0.5f;
+      } else if (value == "auto") {
+        ren_RenderScale = 0.0f;
       } else {
-        gpg::Warnf(
-          "/renderscale %s is not 100, 85, 75, 67 or 50; the render scale stays at %.2f", value.c_str(), ren_RenderScale
+        scfa::Warnf(
+          "/renderscale %s is not auto, 100, 85, 75, 67 or 50; the render scale stays at %.2f",
+          value.c_str(),
+          ren_RenderScale
         );
       }
     }
@@ -76,8 +80,8 @@ namespace moho
     // What the scaled drawing keeps between frames, per head.
     struct HeadState
     {
-      std::shared_ptr<gpg::gal::RenderTarget> galColor; ///< the pass's targets the wrappers were made for
-      std::shared_ptr<gpg::gal::DepthStencilTarget> galDepth;
+      std::shared_ptr<scfa::gal::RenderTarget> galColor; ///< the pass's targets the wrappers were made for
+      std::shared_ptr<scfa::gal::DepthStencilTarget> galDepth;
       std::shared_ptr<ID3DRenderTarget> colorLock;
       std::shared_ptr<ID3DDepthStencil> depthLock;
       std::shared_ptr<CD3DRenderTarget> primary;
@@ -89,14 +93,19 @@ namespace moho
     HeadState gHeads[2];
   } // namespace
 
-  float REN_GetRenderScaleFactor()
+  float REN_GetRenderScaleFactor(
+    const int windowWidth,
+    const int windowHeight
+  )
   {
     ApplyCommandLine();
     // Temporal anti-aliasing draws the world at this scale itself and rebuilds the full view in its resolve.
     if (TemporalAA::Get().IsActive()) {
       return 1.0f;
     }
-    return gpg::gal::RenderScaleFactorFor(REN_RequestedRenderScale()); // ren_RenderScale, or ren_BackdropScale
+    return scfa::gal::RenderScaleFactorFor(
+      REN_RequestedRenderScale(static_cast<float>(windowWidth), static_cast<float>(windowHeight))
+    );
   }
 
   namespace
@@ -119,20 +128,20 @@ namespace moho
   )
   {
     frame = ScaledWorldFrame();
-    const float factor = REN_GetRenderScaleFactor();
-    gpg::gal::Device* const galDevice = device.GetGalDevice();
+    scfa::gal::Device* const galDevice = device.GetGalDevice();
     // The frame dump (dump_Frame / dump_Frames) accumulates the viewport's own frame-sized target: it is drawn at full
     // size while it runs.
-    if (factor >= 0.999f || galDevice == nullptr || head < 0 || head > 1 || dump_frameRate != 0) {
+    if (galDevice == nullptr || head < 0 || head > 1 || dump_frameRate != 0) {
       return false;
     }
     const int windowWidth = device.GetHeadWidth(static_cast<unsigned int>(head));
     const int windowHeight = device.GetHeadHeight(static_cast<unsigned int>(head));
-    if (windowWidth < 16 || windowHeight < 16) {
+    const float factor = REN_GetRenderScaleFactor(windowWidth, windowHeight);
+    if (factor >= 0.999f || windowWidth < 16 || windowHeight < 16) {
       return false;
     }
 
-    gpg::gal::RenderScalePass& pass = gpg::gal::RenderScalePass::Instance();
+    scfa::gal::RenderScalePass& pass = scfa::gal::RenderScalePass::Instance();
     if (!pass.Prepare(
           *galDevice, static_cast<std::uint32_t>(windowWidth), static_cast<std::uint32_t>(windowHeight), factor
         )) {
@@ -164,7 +173,7 @@ namespace moho
       state.width = width;
       state.height = height;
       if (!state.primary || !state.secondary || !state.viewportDepth) {
-        gpg::Warnf(
+        scfa::Warnf(
           "Render scale: the %dx%d helper targets could not be created; the world is drawn at full size", width, height
         );
         state = HeadState();
@@ -216,7 +225,7 @@ namespace moho
     device.SetRenderTarget2(frame.head, false, 0, 1.0f, 0);
   }
 
-  gpg::gal::RenderScaleRect REN_ScaledViewRect(
+  scfa::gal::RenderScaleRect REN_ScaledViewRect(
     ScaledWorldFrame& frame,
     const int x,
     const int y,
@@ -224,7 +233,7 @@ namespace moho
     const int height
   )
   {
-    const gpg::gal::RenderScaleRect window{x, y, width, height};
+    const scfa::gal::RenderScaleRect window{x, y, width, height};
     for (const ScaledWorldFrame::View& view : frame.views) {
       if (view.dest.x == x && view.dest.y == y && view.dest.width == width && view.dest.height == height) {
         return view.source;
@@ -232,7 +241,7 @@ namespace moho
     }
     ScaledWorldFrame::View view;
     view.dest = window;
-    view.source = gpg::gal::RenderScaleSourceRect(
+    view.source = scfa::gal::RenderScaleSourceRect(
       window, frame.factor, static_cast<std::uint32_t>(frame.width), static_cast<std::uint32_t>(frame.height)
     );
     frame.views.push_back(view);
@@ -268,14 +277,14 @@ namespace moho
 
   void REN_ResolveScaledWorld(
     ScaledWorldFrame& frame,
-    gpg::gal::Device& device,
+    scfa::gal::Device& device,
     const float sharpness
   )
   {
     if (!frame.active) {
       return;
     }
-    gpg::gal::RenderScalePass& pass = gpg::gal::RenderScalePass::Instance();
+    scfa::gal::RenderScalePass& pass = scfa::gal::RenderScalePass::Instance();
     for (const ScaledWorldFrame::View& view : frame.views) {
       (void)pass.Resolve(device, static_cast<std::uint32_t>(frame.head), view.source, view.dest, sharpness);
     }
@@ -287,6 +296,6 @@ namespace moho
     for (HeadState& state : gHeads) {
       state = HeadState();
     }
-    gpg::gal::RenderScalePass::Instance().Release();
+    scfa::gal::RenderScalePass::Instance().Release();
   }
 } // namespace moho

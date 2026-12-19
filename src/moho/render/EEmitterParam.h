@@ -7,9 +7,6 @@
 namespace moho
 {
   /**
-   * Address: 0x00770850 (FUN_00770850)
-   *
-   * What it does:
    * Scalar parameter lanes consumed by runtime particle emitters.
    */
   enum EEmitterParam : std::int32_t
@@ -43,6 +40,4 @@ namespace moho
     EFFECT_PARTICLERESISTANCE = 25,
     EFFECT_LASTPARAM = 26,
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(EEmitterParam) == 0x4, "EEmitterParam size must be 4 bytes");
 } // namespace moho

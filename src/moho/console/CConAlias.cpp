@@ -3,11 +3,8 @@
 #include "moho/console/CConAlias.h"
 
 /**
- * Address: 0x0041E600 (FUN_0041E600)
- *
  * const char* name, const char* description, const char* aliasText
  *
- * What it does:
  * Initializes/registers the base command, then copies the expansion text.
  */
 moho::CConAlias::CConAlias(
@@ -20,9 +17,6 @@ moho::CConAlias::CConAlias(
 {}
 
 /**
- * Address: 0x0041E6A0 (FUN_0041E6A0)
- *
- * What it does:
  * Builds expanded alias command text and forwards it into console command execution.
  */
 void moho::CConAlias::Handle(

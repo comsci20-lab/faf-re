@@ -16,6 +16,7 @@
 #include "moho/effects/rendering/CEffectImpl.h"
 #include "moho/effects/rendering/CEfxBeam.h"
 #include "moho/effects/rendering/CHostedEffectManager.h"
+#include "moho/misc/StartupHelpers.h"
 #include "moho/effects/rendering/EffectHost.h"
 #include "moho/effects/rendering/EffectOps.h"
 #include "moho/effects/rendering/EffectTickObserver.h"
@@ -58,7 +59,7 @@ namespace
       return false;
     }
     bool FocusArmyDetects(
-      const Wm3::Vec3f&
+      const moho::math::Vector3f&
     ) const override
     {
       return true;
@@ -93,7 +94,7 @@ namespace
       const float z
     )
     {
-      current.pos_ = Wm3::Vec3f(x, y, z);
+      current.pos_ = moho::math::Vector3f(x, y, z);
       pending = current;
     }
     bool Dying() const override
@@ -156,9 +157,9 @@ namespace
     effect.SetFloatParam(moho::EFFECT_FRAMECOUNT, 1.0f);
     effect.SetFloatParam(moho::EFFECT_TEXTURE_STRIPCOUNT, 1.0f);
     moho::SEfxCurve curve;
-    curve.mBoundsMin = Wm3::Vector2f(0.0f, 0.0f);
-    curve.mBoundsMax = Wm3::Vector2f(100.0f, rate);
-    curve.mKeys.push_back(Wm3::Vector3f(0.0f, rate, 0.0f));
+    curve.mBoundsMin = moho::math::Vector2f(0.0f, 0.0f);
+    curve.mBoundsMax = moho::math::Vector2f(100.0f, rate);
+    curve.mKeys.push_back(moho::math::Vector3f(0.0f, rate, 0.0f));
     effect.SetCurveParam(moho::EMITTER_EMITRATE_CURVE, &curve);
   }
 } // namespace
@@ -222,6 +223,57 @@ TEST(
   EXPECT_EQ(manager.FollowingCount(), 0u);
 }
 
+// FAF's sim Lua holds effects in weak tables: one that ends at another tick on Low than on High is a desync.
+TEST(
+  EffectHosting,
+  AnEffectTheGraphicsLevelLeavesOutEndsWhenItEndsAtEveryLevel
+)
+{
+  moho::RBeamBlueprint blueprint;
+  EXPECT_EQ(moho::EFFECT_Fidelities(&blueprint), 0x7u);
+  EXPECT_EQ(moho::EFFECT_Fidelities(nullptr), 0x7u);
+  blueprint.LowFidelity = 0u; // as cybran_gate_02_emit.bp
+  const std::uint8_t notOnLow = moho::EFFECT_Fidelities(&blueprint);
+  EXPECT_EQ(notOnLow, 0x6u);
+
+  struct SLife
+  {
+    int ticks = 0;
+    std::size_t particles = 0u;
+  };
+  // At `first` up to tick `switchAt`, then at `then`: as a player who changes the level during a game.
+  const auto live = [notOnLow](const std::int32_t first, const int switchAt, const std::int32_t then) {
+    const std::int32_t before = moho::graphics_Fidelity;
+    CFakeHost host;
+    moho::CHostedEffectManager manager(host);
+    moho::IEffect* const effect = manager.HostEmitterAt(moho::math::Vector3<float>(1.0f, 2.0f, 3.0f), nullptr, 0);
+    static_cast<moho::CEffectImpl*>(effect)->mFidelities = notOnLow;
+    MakeEmit(*effect, 1.0f);
+    effect->SetFloatParam(moho::EFFECT_LIFETIME, 40.0f);
+    SLife life;
+    for (; manager.ActiveCount() != 0u && life.ticks < 100; ++life.ticks) {
+      moho::graphics_Fidelity = life.ticks < switchAt ? first : then;
+      manager.Tick();
+      manager.PurgeDestroyedEffects();
+    }
+    life.particles = host.buffer ? host.buffer->mParticles.size() : 0u;
+    moho::graphics_Fidelity = before;
+    return life;
+  };
+
+  const SLife high = live(2, 0, 2);
+  const SLife low = live(0, 0, 0);
+  const SLife raised = live(0, 30, 2); // past the 24 ticks a seen emitter catches up on
+  const SLife lowered = live(2, 30, 0);
+  EXPECT_LT(high.ticks, 100);
+  EXPECT_EQ(low.ticks, high.ticks);
+  EXPECT_EQ(raised.ticks, high.ticks);
+  EXPECT_EQ(lowered.ticks, high.ticks);
+  EXPECT_GT(high.particles, 0u);
+  EXPECT_EQ(low.particles, 0u);
+  EXPECT_GT(raised.particles, 0u);
+}
+
 TEST(
   EffectHosting,
   AnEmitterPlacedAtAnEntityStaysWhereItWasMade
@@ -272,7 +324,7 @@ TEST(
   EXPECT_FLOAT_EQ(beam.mBeam.mCurEnd.pos_.x, 9.0f);
   EXPECT_TRUE(!host.buffer || host.buffer->mBeams.empty());
 
-  end->current.pos_ = Wm3::Vec3f(5.0f, 0.0f, 5.0f);
+  end->current.pos_ = moho::math::Vector3f(5.0f, 0.0f, 5.0f);
   manager.Tick();
   EXPECT_FLOAT_EQ(beam.mBeam.mCurEnd.pos_.x, 5.0f);
 
@@ -290,16 +342,16 @@ TEST(
   using scfa::remote::client::CClientFollowTarget;
   CClientFollowTarget target;
   CClientFollowTarget::SState state;
-  state.current.pos_ = Wm3::Vec3f(1.0f, 0.0f, 0.0f);
-  state.pending.pos_ = Wm3::Vec3f(2.0f, 0.0f, 0.0f);
+  state.current.pos_ = moho::math::Vector3f(1.0f, 0.0f, 0.0f);
+  state.pending.pos_ = moho::math::Vector3f(2.0f, 0.0f, 0.0f);
   target.Update(state);
   EXPECT_FLOAT_EQ(target.Current().pos_.x, 1.0f);
   EXPECT_FLOAT_EQ(target.Pending().pos_.x, 2.0f);
   EXPECT_FLOAT_EQ(target.History(0).pos_.x, 1.0f);
 
   // It moved: as `Entity::AdvanceCoords`, the ring takes the old position and then the new one.
-  state.current.pos_ = Wm3::Vec3f(2.0f, 0.0f, 0.0f);
-  state.pending.pos_ = Wm3::Vec3f(3.0f, 0.0f, 0.0f);
+  state.current.pos_ = moho::math::Vector3f(2.0f, 0.0f, 0.0f);
+  state.pending.pos_ = moho::math::Vector3f(3.0f, 0.0f, 0.0f);
   target.Update(state);
   EXPECT_FLOAT_EQ(target.History(0).pos_.x, 2.0f);
   EXPECT_FLOAT_EQ(target.History(1).pos_.x, 1.0f);
@@ -337,8 +389,8 @@ TEST(
   CClientFollowTarget target;
   CClientFollowTarget::SState state;
   state.isUnit = true;
-  state.current.pos_ = Wm3::Vec3f(4.0f, 1.0f, 4.0f);
-  state.pending.pos_ = Wm3::Vec3f(5.0f, 1.0f, 4.0f);
+  state.current.pos_ = moho::math::Vector3f(4.0f, 1.0f, 4.0f);
+  state.pending.pos_ = moho::math::Vector3f(5.0f, 1.0f, 4.0f);
   target.Update(state);
   // `Unit::GetBoneWorldTransform` without a pose: the anchor on the pending transform; no blueprint, no lift.
   const VTransform root = target.BoneWorld(-1);
@@ -464,7 +516,7 @@ TEST(
 {
   CFakeHost host; // no camera
   moho::CHostedEffectManager manager(host);
-  moho::IEffect* const effect = manager.HostEmitterAt(Wm3::Vector3<float>(1.0f, 2.0f, 3.0f), nullptr, 0);
+  moho::IEffect* const effect = manager.HostEmitterAt(moho::math::Vector3<float>(1.0f, 2.0f, 3.0f), nullptr, 0);
   ASSERT_NE(effect, nullptr);
   MakeEmit(*effect, 1.0f);
   effect->SetFloatParam(moho::EFFECT_EMITIFVISIBLE, 1.0f);
@@ -485,7 +537,7 @@ TEST(
   // (lifetime, entity, the lane's drops), which must not reach it (a headless run hosts both in one process).
   CFakeHost host;
   moho::CHostedEffectManager manager(host);
-  moho::IEffect* const effect = manager.HostEmitterAt(Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), nullptr, 0);
+  moho::IEffect* const effect = manager.HostEmitterAt(moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), nullptr, 0);
   ASSERT_NE(effect, nullptr);
   sOpsSeen = 0;
   moho::gEffectOpHook = &CountOps;
@@ -503,7 +555,7 @@ TEST(
   using scfa::remote::client::CClientFollowTarget;
   auto beamEntity = std::make_shared<CClientFollowTarget>();
   CClientFollowTarget::SState state; // no mesh, no unit: what a collision beam entity is on the client
-  state.current.pos_ = Wm3::Vec3f(10.0f, 2.0f, 10.0f);
+  state.current.pos_ = moho::math::Vector3f(10.0f, 2.0f, 10.0f);
   state.pending = state.current;
   beamEntity->Update(state);
   EXPECT_NEAR(beamEntity->BoneLocal(1).pos_.z, 0.0f, 1e-6f) << "no length yet: an entity's bone";
@@ -516,7 +568,8 @@ TEST(
   EXPECT_FLOAT_EQ(local.orient_.w, 1.0f);
   EXPECT_FLOAT_EQ(beamEntity->BoneLocal(0).pos_.z, 0.0f);
   EXPECT_FLOAT_EQ(beamEntity->BoneLocal(2).pos_.z, 0.0f) << "only bone 1 is moved locally (0x006731A0)";
-  // `GetBoneWorldTransform` (0x006730B0): any bone but 0 along the transform's +Z; identity orientation here.
+  // `GetBoneWorldTransform`: any bone but 0 along the transform's +Z; identity
+  // orientation here.
   EXPECT_FLOAT_EQ(beamEntity->BoneWorld(1).pos_.z, 35.0f);
   EXPECT_FLOAT_EQ(beamEntity->BoneWorld(0).pos_.z, 10.0f);
 
@@ -564,7 +617,8 @@ TEST(
   EXPECT_EQ(params.mBlendMode, 4);
   EXPECT_STREQ(params.mTexture.c_str(), texture.c_str());
 
-  // The beam takes them as the sim's does (0x00654A70): the colour at start and end, the UV lanes.
+  // The beam takes them as the sim's does: the colour at start and end, the UV
+  // lanes.
   CFakeHost host;
   moho::CHostedEffectManager manager(host);
   moho::IEffect* const beam = manager.HostBeamWithParams(params, nullptr, -1);
@@ -594,13 +648,13 @@ TEST(
   // `UnitWeapon::DoInstaHit` gives its beam a colour: the recorder flattens it with the rest, the lane carries it, and
   // the client builds the same create parameters.
   moho::SCreateBeamParams sim;
-  sim.mStart = Wm3::Vector3<float>(1.0f, 2.0f, 3.0f);
-  sim.mEnd = Wm3::Vector3<float>(4.0f, 5.0f, 6.0f);
+  sim.mStart = moho::math::Vector3<float>(1.0f, 2.0f, 3.0f);
+  sim.mEnd = moho::math::Vector3<float>(4.0f, 5.0f, 6.0f);
   sim.mLifetime = 2.0f;
   sim.mWidth = 0.3f;
   sim.mTexture = "/textures/particles/beam_white_01.dds";
   sim.mSpawnTransform.mOrientation = {0.9f, 0.1f, 0.2f, 0.7f};
-  sim.mSpawnTransform.mPosition = Wm3::Vector3<float>(0.5f, 0.25f, 4.0f);
+  sim.mSpawnTransform.mPosition = moho::math::Vector3<float>(0.5f, 0.25f, 4.0f);
   sim.mBlendMode = 2;
   moho::SEffectOpArgs args{.effect = reinterpret_cast<const moho::IEffect*>(0x1000), .beam = &sim};
   std::vector<float> floats;

@@ -14,9 +14,6 @@
 }
 
 /**
- * Address: 0x0064BA60 (FUN_0064BA60)
- *
- * What it does:
  * Converts `SEconTotals::mMaxStorage` signed 64-bit ENERGY/MASS lanes into a
  * pair of float lanes using the original sign-bit split conversion path.
  */
@@ -32,16 +29,13 @@
 }
 
 /**
- * Address: 0x0064BBE0 (FUN_0064BBE0, Moho::Sim::BlingBling)
- *
- * What it does:
  * Increases focus-army extra storage by 10000 energy/mass and credits current
  * resources by the updated max-storage lanes.
  */
 int Sim::BlingBling(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -52,7 +46,7 @@ int Sim::BlingBling(
 
   if (focusArmy == nullptr) {
     if (sim != nullptr) {
-      sim->Printf("No focus army.");
+      sim->Printf("No army chosen");
     }
     return 0;
   }
@@ -68,8 +62,6 @@ int Sim::BlingBling(
   storage->mAmt.mass += 10000.0f;
   (void)storage->Chng(1);
 
-  // 0x0064BC79..0x0064BC96 adds into economy-info +0x08 (this tick's banked
-  // resources), not the stored totals; the next economy tick moves it into storage.
   SEconPair grantedStorage{};
   (void)BuildSignedMaxStorageFloatPair(&grantedStorage, economyInfo->mTotals);
   economyInfo->mResources.energy += grantedStorage.ENERGY;
@@ -79,16 +71,13 @@ int Sim::BlingBling(
 }
 
 /**
- * Address: 0x0064BCA0 (FUN_0064BCA0, Moho::Sim::ZeroExtraStorage)
- *
- * What it does:
  * Zeroes focus-army extra-storage lanes after removing and reapplying storage
  * delta contribution.
  */
 int Sim::ZeroExtraStorage(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -99,7 +88,7 @@ int Sim::ZeroExtraStorage(
 
   if (focusArmy == nullptr) {
     if (sim != nullptr) {
-      sim->Printf("No focus army.");
+      sim->Printf("No army chosen");
     }
     return 0;
   }
@@ -117,16 +106,13 @@ int Sim::ZeroExtraStorage(
 }
 
 /**
- * Address: 0x0064BF00 (FUN_0064BF00, Moho::Sim::AddImpulse)
- *
- * What it does:
  * Parses three impulse components, applies the impulse to each selected
  * unit's motion controller, and forces each selected unit into `LAYER_Air`.
  */
 int Sim::AddImpulse(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -137,12 +123,12 @@ int Sim::AddImpulse(
   if (sim == nullptr || commandArgs == nullptr || commandArgs->size() < 4u) {
     if (sim != nullptr) {
       const int got = commandArgs != nullptr ? static_cast<int>(commandArgs->size()) : 0;
-      sim->Printf("Insufficient args: got %i, expected %i", got, 4);
+      sim->Printf("Too few arguments: got %i, expected %i", got, 4);
     }
     return 0;
   }
 
-  const Wm3::Vector3f impulse{
+  const moho::math::Vector3f impulse{
     static_cast<float>(std::atof(commandArgs->at(1).c_str())),
     static_cast<float>(std::atof(commandArgs->at(2).c_str())),
     static_cast<float>(std::atof(commandArgs->at(3).c_str()))
@@ -150,7 +136,6 @@ int Sim::AddImpulse(
 
   ForEachSelectedUnit(selectedUnits, [&impulse](Unit& unit) {
     if (unit.UnitMotion != nullptr) {
-      // 0x0064BFF3: `push 0; push &impulse; call CUnitMotion::AddImpulse`.
       unit.UnitMotion->AddImpulse(impulse, false);
     }
     unit.SetCurrentLayer(LAYER_Air);
@@ -160,15 +145,12 @@ int Sim::AddImpulse(
 }
 
 /**
- * Address: 0x005C37B0 (FUN_005C37B0, Moho::Sim::ReconFlush)
- *
- * What it does:
  * Flushes every army recon database currently attached to this sim.
  */
 int Sim::ReconFlush(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -197,15 +179,12 @@ int Sim::ReconFlush(
 }
 
 /**
- * Address: 0x00684D00 (FUN_00684D00, Moho::Sim::Purge)
- *
- * What it does:
  * Purges entities by category token and optional army filter.
  */
 int Sim::Purge(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -221,7 +200,7 @@ int Sim::Purge(
   const std::string& categoryToken = commandArgs->at(1);
   const PurgeCategory category = ParsePurgeCategory(categoryToken);
   if (category == PurgeCategory::Unknown) {
-    sim->Printf("Unknown type %s", categoryToken.c_str());
+    sim->Printf("Invalid type %s", categoryToken.c_str());
     return 0;
   }
 
@@ -261,16 +240,13 @@ int Sim::Purge(
 }
 
 /**
- * Address: 0x006B6B40 (FUN_006B6B40, Moho::Sim::KillAll)
- *
- * What it does:
  * Kills every unit in the requested armies, or every army when no army
  * indexes are supplied.
  */
 int Sim::KillAll(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -286,16 +262,13 @@ int Sim::KillAll(
 }
 
 /**
- * Address: 0x006B6DC0 (FUN_006B6DC0, Moho::Sim::DestroyAll)
- *
- * What it does:
  * Destroys every unit in the requested armies, or every army when no army
  * indexes are supplied.
  */
 int Sim::DestroyAll(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -311,9 +284,6 @@ int Sim::DestroyAll(
 }
 
 /**
- * Address: 0x006540A0 (FUN_006540A0)
- *
- * What it does:
  * Returns the effect-manager pointer lane stored on one `Sim` runtime object.
  */
 [[nodiscard]] CEffectManagerImpl* ReadEffectManagerLane(
@@ -324,16 +294,13 @@ int Sim::DestroyAll(
 }
 
 /**
- * Address: 0x0065E9D0 (FUN_0065E9D0, Moho::Sim::efx_NewEmitter)
- *
- * What it does:
  * Creates one emitter at the cursor world position when a blueprint name is
  * provided.
  */
 int Sim::efx_NewEmitter(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -341,7 +308,7 @@ int Sim::efx_NewEmitter(
   (void)focusArmy;
   (void)selectedUnits;
 
-  if (!sim || !worldPos || !Wm3::Vector3f::IsntNaN(worldPos) || !commandArgs) {
+  if (!sim || !worldPos || !moho::math::Vector3f::IsntNaN(worldPos) || !commandArgs) {
     return 0;
   }
 
@@ -360,17 +327,13 @@ int Sim::efx_NewEmitter(
 }
 
 /**
- * Address: 0x0065EA50 (FUN_0065EA50, Moho::Sim::efx_AttachEmitter)
- *
- * What it does:
- * Uses command arg #1 as the target bone name and command args #2..N as
- * emitter blueprint tokens, then attaches each emitter token to each selected
- * unit when the primary emitter blueprint resolves in rules.
+ * Uses command arg #1 as the target bone name and command args #2..N as emitter blueprint tokens, then attaches each
+ * emitter token to each selected unit when the primary emitter blueprint resolves in rules.
  */
 int Sim::efx_AttachEmitter(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -395,7 +358,7 @@ int Sim::efx_AttachEmitter(
   const std::string& primaryEmitterBlueprint = commandArgs->at(2);
 
   RResId emitterId{};
-  gpg::STR_InitFilename(&emitterId.name, primaryEmitterBlueprint.c_str());
+  scfa::STR_InitFilename(&emitterId.name, primaryEmitterBlueprint.c_str());
   if (sim->mRules->GetEmitterBlueprint(emitterId) == nullptr) {
     return 0;
   }
@@ -413,16 +376,13 @@ int Sim::efx_AttachEmitter(
 }
 
 /**
- * Address: 0x0066BD90 (FUN_0066BD90, func_AddLightParticle_SimConFunc)
- *
- * What it does:
  * Parses optional `lifetime`, `size`, and `texture` args, then creates a light
  * particle using `ramp_white_01` as the secondary texture.
  */
 int Sim::AddLightParticle(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -430,7 +390,7 @@ int Sim::AddLightParticle(
   (void)focusArmy;
   (void)selectedUnits;
 
-  if (!sim || !worldPos || !Wm3::Vector3f::IsntNaN(worldPos)) {
+  if (!sim || !worldPos || !moho::math::Vector3f::IsntNaN(worldPos)) {
     return 0;
   }
 
@@ -467,16 +427,13 @@ int Sim::AddLightParticle(
 }
 
 /**
- * Address: 0x00734F50 (FUN_00734F50, Moho::Sim::Log)
- *
- * What it does:
  * Joins command args #1..N with spaces and logs the resulting text via
- * `gpg::Logf("%s", ...)`.
+ * `scfa::Logf("%s", ...)`.
  */
 int Sim::Log(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -495,20 +452,17 @@ int Sim::Log(
     }
   }
 
-  gpg::Logf("%s", joined.c_str());
+  scfa::Logf("%s", joined.c_str());
   return 0;
 }
 
 /**
- * Address: 0x00734FF0 (FUN_00734FF0, Moho::Sim::SimWarn)
- *
- * What it does:
- * Joins command args #1..N with spaces and warns using `gpg::Warnf("%s", ...)`.
+ * Joins command args #1..N with spaces and warns using `scfa::Warnf("%s", ...)`.
  */
 int Sim::SimWarn(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -527,25 +481,18 @@ int Sim::SimWarn(
     }
   }
 
-  gpg::Warnf("%s", joined.c_str());
+  scfa::Warnf("%s", joined.c_str());
   return 0;
 }
 
 /**
- * Address: 0x00735090 (FUN_00735090, Moho::Sim::SimError)
- *
- * What it does:
- * Joins command args #1..N with spaces and terminates with
- * `gpg::Die("%s", ...)`. Returns `int` because it's invoked as a Lua C
- * function (which require an `int` return slot for the result count); the
- * function is in practice noreturn via `gpg::Die`/`std::abort` but the
- * `[[noreturn]]` attribute can't be applied to non-void return types
- * (C4646), so it is omitted here.
+ * Joins command args #1..N with spaces and terminates with `scfa::Die("%s", ...)`. Returns `int` because it's invoked
+ * as a Lua C function (which require an `int` return slot for the result count).
  */
 int Sim::SimError(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -564,23 +511,18 @@ int Sim::SimError(
     }
   }
 
-  gpg::Die("%s", joined.c_str());
+  scfa::Die("%s", joined.c_str());
   std::abort();
 }
 
 /**
- * Address: 0x00699D20 (FUN_00699D20, Moho::Sim::sim_Gravity)
- *
- * Moho::Sim *, std::vector<fa::string> *
- *
- * What it does:
- * Prints the current gravity value, or parses a new scalar and stores it as
- * the downward gravity acceleration on the active sim.
+ * moho::Sim *, std::vector<fa::string> * Prints the current gravity value, or parses a new scalar and stores it as the
+ * downward gravity acceleration on the active sim.
  */
 int Sim::sim_Gravity(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -591,7 +533,7 @@ int Sim::sim_Gravity(
 
   if (sim == nullptr || commandArgs == nullptr || commandArgs->empty()) {
     if (sim != nullptr) {
-      sim->Printf("usage: %s [new-value]", "sim_Gravity");
+      sim->Printf("input: %s [new-value]", "sim_Gravity");
       sim->Printf("    where new-value is in ogrids/(second^2)");
     }
     return 0;
@@ -601,9 +543,9 @@ int Sim::sim_Gravity(
     return 0;
   }
 
-  Wm3::Vector3f& gravity = sim->mPhysConstants->mGravity;
+  moho::math::Vector3f& gravity = sim->mPhysConstants->mGravity;
   if (commandArgs->size() == 1u) {
-    sim->Printf("Gravity is %.2f ogrids/(second^2) down.", -gravity.y);
+    sim->Printf("Gravity at %.2f ogrids/(second^2) down.", -gravity.y);
     return 0;
   }
 
@@ -612,28 +554,25 @@ int Sim::sim_Gravity(
     const std::string& argument = commandArgs->at(1);
     if (::sscanf_s(argument.c_str(), "%f", &newGravity) == 1) {
       gravity.y = -newGravity;
-      sim->Printf("Changing gravity to %.2f ogrids/(second^2) down.", newGravity);
+      sim->Printf("Altering gravity to %.2f ogrids/(second^2) down.", newGravity);
     } else {
-      sim->Printf("Invalid number: %s", argument.c_str());
+      sim->Printf("Illegal number: %s", argument.c_str());
     }
     return 0;
   }
 
-  sim->Printf("usage: %s [new-value]", commandArgs->front().c_str());
+  sim->Printf("input: %s [new-value]", commandArgs->front().c_str());
   sim->Printf("    where new-value is in ogrids/(second^2)");
   return 0;
 }
 
 /**
- * Address: 0x00735110 (FUN_00735110, Moho::Sim::SimAssert)
- *
- * What it does:
  * No-op debug command callback lane.
  */
 int Sim::SimAssert(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -647,15 +586,12 @@ int Sim::SimAssert(
 }
 
 /**
- * Address: 0x00735120 (FUN_00735120, Moho::Sim::SimCrash)
- *
- * What it does:
  * Triggers an intentional null-write crash for debug fault testing.
  */
 int Sim::SimCrash(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -671,15 +607,12 @@ int Sim::SimCrash(
 }
 
 /**
- * Address: 0x0074B610 (FUN_0074B610, Moho::Sim::sim_DebugCrash)
- *
- * What it does:
  * Triggers an intentional null-write crash for debug fault testing.
  */
 int Sim::sim_DebugCrash(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -695,16 +628,13 @@ int Sim::sim_DebugCrash(
 }
 
 /**
- * Address: 0x00734BA0 (FUN_00734BA0, Moho::Sim::sim_TestFunc)
- *
- * What it does:
  * Debug console-command stub for the `sim_TestFunc` test entry: prints this
  * sim instance's own address and returns.
  */
 int Sim::sim_TestFunc(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -719,16 +649,13 @@ int Sim::sim_TestFunc(
 }
 
 /**
- * Address: 0x0074B3F0 (FUN_0074B3F0, Moho::Sim::ScenarioMethod)
- *
- * What it does:
  * Looks up one scenario callback in `ScenarioInfo.Env` using command arg #1
  * and invokes it if present; warns when the callback is undefined.
  */
 int Sim::ScenarioMethod(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -756,24 +683,20 @@ int Sim::ScenarioMethod(
     LuaPlus::LuaFunction scenarioMethodFunction(scenarioMethodObject);
     scenarioMethodFunction.Call();
   } else {
-    gpg::Warnf("ScenarioMethod '%s' not defined", methodName.c_str());
+    scfa::Warnf("ScenarioMethod '%s' not present", methodName.c_str());
   }
 
   return 0;
 }
 
 /**
- * Address: 0x007595C0 (FUN_007595C0, Moho::Sim::SimLua)
- *
- * What it does:
- * Builds one Lua expression from sim-command args #1..N, exposes the first
- * selected unit as global `__selected_unit`, executes the expression, then
- * clears `__selected_unit`.
+ * Builds one Lua expression from sim-command args #1..N, exposes the first selected unit as global `__selected_unit`,
+ * executes the expression, then clears `__selected_unit`.
  */
 int Sim::SimLua(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -821,25 +744,13 @@ int Sim::SimLua(
 }
 
 /**
- * Address: 0x0075D5D0 (FUN_0075D5D0, Moho::Sim::DebugSetPlayableRect)
- *
- * IDA signature:
- * void __cdecl Moho::Sim::DebugSetPlayableRect(Moho::Sim *sim, std::vector_string *commandArgs);
- *
- * What it does:
- * `DebugSetPlayableRect x0 y0 x1 y1`. Parses the four bounds with `atoi` into
- * a `gpg::Rect2i` laid out `{x0, z0, x1, z1}` (0x0075D6A6..0x0075D6C2 stores
- * arg1 -> x0, arg2 -> z0, arg3 -> x1, arg4 -> z1), asks the sim's `STIMap` to
- * clamp and adopt it, and on success mirrors the change into Sim Lua by
- * running `SyncPlayableRect({ ... })`. The Lua mirror is built from the *raw
- * argument tokens*, not from the clamped rectangle - 0x0075D6EF re-reads the
- * argument vector and pushes the four strings in the order
- * `x0=arg1, x1=arg3, y0=arg2, y1=arg4`.
+ * `DebugSetPlayableRect x0 y0 x1 y1`. Parses the four bounds with `atoi` into a `scfa::Rect2i` laid out
+ * `{x0, z0, x1, z1}` (arg2 -> z0, arg3 -> x1, arg4 -> z1), asks the sim's `STIMap` to clamp and adopt it.
  */
 int Sim::DebugSetPlayableRect(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -853,7 +764,7 @@ int Sim::DebugSetPlayableRect(
     return 0;
   }
 
-  const gpg::Rect2i playableRect{
+  const scfa::Rect2i playableRect{
     std::atoi(commandArgs->at(1u).c_str()),
     std::atoi(commandArgs->at(2u).c_str()),
     std::atoi(commandArgs->at(3u).c_str()),
@@ -865,7 +776,7 @@ int Sim::DebugSetPlayableRect(
     return 0;
   }
 
-  const fa::string syncCommand = gpg::STR_Printf(
+  const fa::string syncCommand = scfa::STR_Printf(
     kDebugSetPlayableRectSyncFormat,
     commandArgs->at(1u).c_str(),
     commandArgs->at(3u).c_str(),
@@ -877,16 +788,13 @@ int Sim::DebugSetPlayableRect(
 }
 
 /**
- * Address: 0x0075D860 (FUN_0075D860, Moho::Sim::DebugMoveCamera)
- *
- * What it does:
  * Builds and executes `DebugMoveCamera(x0,y0,x1,y1)` in Sim Lua from command
  * args #1..#4.
  */
 int Sim::DebugMoveCamera(
   Sim* const sim,
   CSimConCommand::ParsedCommandArgs* const commandArgs,
-  Wm3::Vector3f* const worldPos,
+  moho::math::Vector3f* const worldPos,
   CArmyImpl* const focusArmy,
   EntitySetTemplate<Unit>* const selectedUnits
 )
@@ -904,7 +812,7 @@ int Sim::DebugMoveCamera(
     return 0;
   }
 
-  const fa::string commandText = gpg::STR_Printf(
+  const fa::string commandText = scfa::STR_Printf(
     "DebugMoveCamera(%s,%s,%s,%s)",
     commandArgs->at(1).c_str(),
     commandArgs->at(2).c_str(),

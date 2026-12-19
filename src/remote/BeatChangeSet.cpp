@@ -9,7 +9,7 @@
 #include "moho/entity/Entity.h"
 #include "moho/entity/EntityDb.h"
 
-// Engine addition, server mode: see BeatChangeSet.h.
+// Added in our engine implementation, server mode: see BeatChangeSet.h.
 
 namespace scfa::remote
 {

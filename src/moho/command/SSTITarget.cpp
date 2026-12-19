@@ -7,15 +7,15 @@
 #include <initializer_list>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
-  class EntIdTypeInfo final : public gpg::RType
+  class EntIdTypeInfo final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -26,12 +26,12 @@ namespace
     void Init() override
     {
       size_ = sizeof(std::int32_t);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
-  class SSTITargetTypeInfo final : public gpg::RType
+  class SSTITargetTypeInfo final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -42,7 +42,7 @@ namespace
     void Init() override
     {
       size_ = sizeof(moho::SSTITarget);
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
@@ -51,24 +51,25 @@ namespace
   // these as its load/save callback pointers; their bodies are defined
   // further down in this same anonymous namespace.
 
-  [[nodiscard]] gpg::RType* ResolveTargetType()
+  [[nodiscard]] scfa::RType* ResolveTargetType()
   {
-    static gpg::RType* sType = nullptr;
+    static scfa::RType* sType = nullptr;
     if (sType == nullptr) {
-      sType =
-        gpg::REF_FindFirstTypeNamed({"ESTITargetType", "Moho::ESTITargetType", "EAiTargetType", "Moho::EAiTargetType"});
+      sType = scfa::REF_FindFirstTypeNamed(
+        {"ESTITargetType", "Moho::ESTITargetType", "EAiTargetType", "Moho::EAiTargetType"}
+      );
       if (sType == nullptr) {
-        sType = gpg::LookupRType(typeid(moho::EAiTargetType));
+        sType = scfa::LookupRType(typeid(moho::EAiTargetType));
       }
     }
     return sType;
   }
 
-  [[nodiscard]] gpg::RType* ResolveEntIdType()
+  [[nodiscard]] scfa::RType* ResolveEntIdType()
   {
-    static gpg::RType* sType = nullptr;
+    static scfa::RType* sType = nullptr;
     if (sType == nullptr) {
-      sType = gpg::RTypeOf<moho::EntIdValue>();
+      sType = scfa::RTypeOf<moho::EntIdValue>();
     }
     return sType;
   }
@@ -78,105 +79,91 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00557DB0 (FUN_00557DB0, preregister_EntIdTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `EntId`.
    */
-  gpg::RType* preregister_EntIdTypeInfo()
+  scfa::RType* preregister_EntIdTypeInfo()
   {
     static EntIdTypeInfo typeInfo;
-    // 0x00557DE4 pushes `??_R0?AVEntId@Moho@@@8` — the descriptor for the
-    // *class* `Moho::EntId`, which is a different `type_info` from `int`'s.
     // Keying this on `typeid(std::int32_t)` instead made it race `intTypeInfo`
     // (RIntegerTypes.cpp) for the one `typeid(int)` slot in the first-wins
     // preregistration map, and win it: every reflected `int` field in the
     // engine then resolved to this descriptor, which has no `SetLexical`, so
-    // `SCR_LuaBuildObject` rejected every integer blueprint value with
-    // "Invalid value for EntId at 0x…" and left the field at its default.
-    gpg::PreRegisterRType(typeid(EntIdValue), &typeInfo);
+    // `SCR_LuaBuildObject` rejected every integer blueprint value with "Invalid
+    // value for EntId at 0x…" and left the field at its default.
+    scfa::PreRegisterRType(typeid(EntIdValue), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x0055AFE0 (FUN_0055AFE0, preregister_SSTITargetTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `SSTITarget`.
    */
-  gpg::RType* preregister_SSTITargetTypeInfo()
+  scfa::RType* preregister_SSTITargetTypeInfo()
   {
     static SSTITargetTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(SSTITarget), &typeInfo);
+    scfa::PreRegisterRType(typeid(SSTITarget), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x0055B3A0 (FUN_0055B3A0, Moho::SSTITarget::MemberDeserialize)
-   *
-   * What it does:
    * Reads target-kind enum, then conditionally deserializes either entity-id
    * payload or ground-position payload.
    */
   void SSTITarget::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
-    gpg::RType* const targetType = ResolveTargetType();
-    GPG_ASSERT(targetType != nullptr);
+    scfa::RType* const targetType = ResolveTargetType();
+    SCFA_ASSERT(targetType != nullptr);
     archive->Read(targetType, &mType, nullOwner);
 
     if (mType == EAiTargetType::AITARGET_Entity) {
-      gpg::RType* const entIdType = ResolveEntIdType();
-      GPG_ASSERT(entIdType != nullptr);
+      scfa::RType* const entIdType = ResolveEntIdType();
+      SCFA_ASSERT(entIdType != nullptr);
       archive->Read(entIdType, &mEntityId, nullOwner);
       return;
     }
 
     if (mType == EAiTargetType::AITARGET_Ground) {
-      gpg::RType* const vec3Type = gpg::RTypeOf<Wm3::Vec3f>();
-      GPG_ASSERT(vec3Type != nullptr);
+      scfa::RType* const vec3Type = scfa::RTypeOf<moho::math::Vector3f>();
+      SCFA_ASSERT(vec3Type != nullptr);
       archive->Read(vec3Type, &mPos, nullOwner);
     }
   }
 
   /**
-   * Address: 0x0055B460 (FUN_0055B460, Moho::SSTITarget::MemberSerialize)
-   *
-   * What it does:
    * Writes target-kind enum, then conditionally serializes either entity-id
    * payload or ground-position payload.
    */
   void SSTITarget::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
-    gpg::RType* const targetType = ResolveTargetType();
-    GPG_ASSERT(targetType != nullptr);
+    scfa::RType* const targetType = ResolveTargetType();
+    SCFA_ASSERT(targetType != nullptr);
     archive->Write(targetType, &mType, nullOwner);
 
     if (mType == EAiTargetType::AITARGET_Entity) {
-      gpg::RType* const entIdType = ResolveEntIdType();
-      GPG_ASSERT(entIdType != nullptr);
+      scfa::RType* const entIdType = ResolveEntIdType();
+      SCFA_ASSERT(entIdType != nullptr);
       archive->Write(entIdType, &mEntityId, nullOwner);
       return;
     }
 
     if (mType == EAiTargetType::AITARGET_Ground) {
-      gpg::RType* const vec3Type = gpg::RTypeOf<Wm3::Vec3f>();
-      GPG_ASSERT(vec3Type != nullptr);
+      scfa::RType* const vec3Type = scfa::RTypeOf<moho::math::Vector3f>();
+      SCFA_ASSERT(vec3Type != nullptr);
       archive->Write(vec3Type, &mPos, nullOwner);
     }
   }
@@ -197,33 +184,23 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_EntIdTypeInfo_dd3051,
   moho::preregister_EntIdTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_SSTITargetTypeInfo_dd3051,
   moho::preregister_SSTITargetTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SSTITarget>`, vtable 0x00E18080.
-   *
-   * Address: 0x00BCA310 (FUN_00BCA310 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF5170 (FUN_00BF5170 -- the global's destructor.)
-   * Address: 0x0055B2A0 (FUN_0055B2A0 -- `Init`.)
-   * Address: 0x0055B120 (FUN_0055B120 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0055B130 (FUN_0055B130 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SSTITargetSerializer : gpg::SerSaveLoadHelper<SSTITarget>
+  struct SSTITargetSerializer : scfa::SerSaveLoadHelper<SSTITarget>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010ACA0C -- process-global `SSTITargetSerializer` singleton.
   moho::SSTITargetSerializer gSSTITargetSerializer;
 } // namespace

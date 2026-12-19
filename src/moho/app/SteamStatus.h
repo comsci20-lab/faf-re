@@ -3,8 +3,9 @@
 #pragma once
 
 /**
- * Engine addition (issue #560): the game known to the player's Steam client as Supreme Commander: Forged Alliance
- * (online/SteamLink.h): Steam shows them "In-Game", counts the time played, and its overlay draws over the game.
+ * Added in our engine implementation (issue #560): the game known to the player's Steam client as Supreme
+ * Commander: Forged Alliance (online/SteamLink.h): Steam shows them "In-Game", counts the time played, and its
+ * overlay draws over the game.
  *
  * Two profile options, both on unless turned off: scfa_steam_status (the status and the time played) and
  * scfa_steam_overlay (the overlay, which needs the status, and takes effect at the next start since it has to be in

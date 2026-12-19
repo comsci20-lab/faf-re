@@ -10,9 +10,6 @@
 namespace moho
 {
   /**
-   * Address: 0x0047BB90 (FUN_0047BB90, func_AppendStrings)
-   *
-   * What it does:
    * Resets output string, appends first string in `[begin,end)`, then appends
    * `separator` + each subsequent item.
    */

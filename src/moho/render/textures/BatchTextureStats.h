@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary (issue #467).
+// Added in our engine implementation (issue #467).
 //
 // What the interface's images cost: with SCFA_GPU_PROFILE=<frames> set, every profile block gets one `uitex` line
 // with the image files loaded (count and load time, since the start and since the last block, interface images under

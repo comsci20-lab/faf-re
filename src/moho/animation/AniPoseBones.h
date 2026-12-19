@@ -10,7 +10,8 @@
 namespace moho
 {
   /**
-   * Engine addition: a pose's bone by index, or null for an index it doesn't have.
+   * Added in our engine implementation: a pose's bone by index, or null for an
+   * index it doesn't have.
    */
   [[nodiscard]] inline CAniPoseBone* ResolvePoseBone(
     CAniPose* const pose,
@@ -36,7 +37,7 @@ namespace moho
   }
 
   /**
-   * Engine addition: as above, through an actor's pose.
+   * Added in our engine implementation: as above, through an actor's pose.
    */
   [[nodiscard]] inline CAniPoseBone* ResolvePoseBone(
     CAniActor* const actor,

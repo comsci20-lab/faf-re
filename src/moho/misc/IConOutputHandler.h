@@ -2,32 +2,20 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/containers/DList.h"
+#include "scfa/core/containers/DList.h"
 
 namespace moho
 {
-  /**
-   * VFTABLE: 0x00E01718
-   * COL:     0x00E5E1D4
-   */
-  class IConOutputHandler : public gpg::DListItem<IConOutputHandler, void>
+  class IConOutputHandler : public scfa::DListItem<IConOutputHandler, void>
   {
   public:
     /**
-     * Address: 0x00A82547 (_purecall)
-     *
-     * VFTable SLOT: 0
-     *
-     * What it does:
      * Receives one formatted console output line.
      */
     virtual void Handle(const char* text) = 0;
 
   protected:
     /**
-     * Address: 0x0041E8F0 (FUN_0041E8F0)
-     *
-     * What it does:
      * Initializes the intrusive-list base node for one output handler object.
      */
     IConOutputHandler() noexcept;
@@ -35,16 +23,10 @@ namespace moho
     ~IConOutputHandler() = default;
   };
 
-  using ConOutputHandlerList = gpg::DList<IConOutputHandler, void>;
+  using ConOutputHandlerList = scfa::DList<IConOutputHandler, void>;
 
   /**
-   * Address: 0x00F58F44 (consoleoutputhandlers)
-   *
-   * What it does:
    * Returns the process-wide intrusive list head for console output handlers.
    */
   ConOutputHandlerList& CON_GetOutputHandlers();
-
-  SCFA_LAYOUT_ASSERT(sizeof(IConOutputHandler) == 0x0C, "IConOutputHandler size must be 0x0C");
-  SCFA_LAYOUT_ASSERT(sizeof(ConOutputHandlerList) == 0x08, "ConOutputHandlerList size must be 0x08");
 } // namespace moho

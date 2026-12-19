@@ -8,46 +8,39 @@
 #include "moho/misc/WeakPtr.h"
 #include "moho/render/camera/VTransform.h"
 
-namespace gpg
+namespace scfa
 {
   class RType;
   class ReadArchive;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
   class Entity;
 
   /**
-   * Address owner: Entity::mAttachInfo at +0x18C
-   *
-   * What it does:
    * Stores current parent-attach linkage and local attach transform.
    *
-   * Notes from 0x00679680:
-   * - first 8 bytes are `WeakPtr<Entity>` intrusive link state.
-   * - owner slot stores encoded pointer to owner's weak-link head slot.
-   * - second dword links this node into owner weak-chain.
-   *
-   * +0x10 is one `VTransform`: the serializer (0x0067ED40 / 0x0067EDD0) moves it
-   * through `VTransform`'s RType, and 0x005E3B50 copies it from a `VTransform`.
+   * - the first member is a `WeakPtr<Entity>` intrusive link: the owner slot
+   *   stores an encoded pointer to the owner's weak-link head slot, the second
+   *   word links this node into the owner's weak chain.
+   * - the transform is one `VTransform`: the serializer moves it through
+   *   `VTransform`'s RType.
    */
   struct SEntAttachInfo
   {
-    inline static gpg::RType* sType = nullptr;
+    inline static scfa::RType* sType = nullptr;
 
-    WeakPtr<Entity> mAttachTargetWeak; // +0x00
+    WeakPtr<Entity> mAttachTargetWeak;
 
-    std::int32_t mParentBoneIndex; // +0x08
-    std::int32_t mChildBoneIndex;  // +0x0C
-    VTransform mRelativeTransform; // +0x10
+    std::int32_t mParentBoneIndex;
+    std::int32_t mChildBoneIndex;
+    VTransform mRelativeTransform;
 
     /**
-     * What it does:
      * Detached: no target, both bones -1, identity relative transform. Inlined
-     * wherever an attach info is embedded (Entity ctors 0x006779E0/0x00678160,
-     * CEffectImpl ctors 0x00659090/0x00659190, CEfxBeam ctor 0x006547C0).
+     * wherever an attach info is embedded.
      */
     SEntAttachInfo() noexcept
       : mParentBoneIndex(-1)
@@ -55,15 +48,8 @@ namespace moho
     {}
 
     /**
-     * Address: 0x005E3B50 (FUN_005E3B50)
-     *
-     * What it does:
-     * Links to `parent`'s weak chain (`parent ? parent + 4 : 0`, push-front),
-     * stores both bone indices and copies `relativeTransform`. This in EAX,
-     * parent in EDX, transform in ECX, the two bones on the stack, `ret 8`.
-     * Callers: `CAiTransportImpl::TransportAddToStorage` (0x005E7C72),
-     * `cfunc_EntityAttachToL` (0x0068BF44), `cfunc_EntityAttachBoneToL`
-     * (0x0068C1E6), each with a default-constructed (identity) transform.
+     * Links to `parent`'s weak chain (`parent ? parent + 4 : 0`, push-front), stores both bone indices and copies
+     * `relativeTransform`.
      */
     SEntAttachInfo(
       Entity* parent,
@@ -92,37 +78,13 @@ namespace moho
     [[nodiscard]] Entity* GetAttachTargetEntity() const noexcept;
 
     /**
-     * Address: 0x0067ED40 (FUN_0067ED40, Moho::SEntAttachInfo::MemberDeserialize)
-     *
-     * What it does:
      * Deserializes weak-parent linkage, bone indices, and relative attach transform payload.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * Address: 0x0067EDD0 (FUN_0067EDD0, Moho::SEntAttachInfo::MemberSerialize)
-     *
-     * What it does:
      * Serializes weak-parent linkage, bone indices, and relative attach transform payload.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(SEntAttachInfo) == 0x2C, "SEntAttachInfo size must be 0x2C");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SEntAttachInfo, mAttachTargetWeak) == 0x00,
-    "SEntAttachInfo::mAttachTargetWeak offset must be 0x00"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SEntAttachInfo, mParentBoneIndex) == 0x08,
-    "SEntAttachInfo::mParentBoneIndex offset must be 0x08"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SEntAttachInfo, mChildBoneIndex) == 0x0C,
-    "SEntAttachInfo::mChildBoneIndex offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(SEntAttachInfo, mRelativeTransform) == 0x10,
-    "SEntAttachInfo::mRelativeTransform offset must be 0x10"
-  );
 } // namespace moho

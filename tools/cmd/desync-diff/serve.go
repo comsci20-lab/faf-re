@@ -41,7 +41,33 @@ import (
 var (
 	dumpName = regexp.MustCompile(`^desync_([A-Za-z0-9_.-]+?)_(beat\d+|at\d+)_army(-?\d+)\.tar\.gz$`)
 	gameName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	// A crash report the engine sends on the start after a crash (src/moho/sim/CrashUpload.h):
+	// crash_<game id or "local">_<YYYYMMDD_HHMMSS>[_assert]_<8 hex>.txt.gz, the report's text gzip'd.
+	crashName = regexp.MustCompile(`^crash_([A-Za-z0-9_.-]+?)_(\d{8}_\d{6})(_assert)?_([0-9a-f]{8})\.txt\.gz$`)
 )
+
+// maxCrashMB caps what one crash report may unpack to; real ones are a few hundred KB.
+const maxCrashMB = 16
+
+// checkCrash checks an uploaded crash report: gzip'd text that starts as the engine's reports do.
+func checkCrash(data []byte) error {
+	gz, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("not a crash report: %v", err)
+	}
+	text, err := io.ReadAll(io.LimitReader(gz, maxCrashMB<<20+1))
+	if err != nil {
+		return fmt.Errorf("not a crash report: %v", err)
+	}
+	if len(text) > maxCrashMB<<20 {
+		return fmt.Errorf("not a crash report: unpacks to more than %d MB", maxCrashMB)
+	}
+	head := string(text[:min(len(text), 64)])
+	if !strings.HasPrefix(head, "=== FAF crash report ===") && !strings.HasPrefix(head, "FAF crash report (POSIX)") {
+		return errors.New("not a crash report: it doesn't start with the report's title")
+	}
+	return nil
+}
 
 // maxUnpackedMB caps what one dump may unpack to: a compare holds two dumps in memory, and the
 // pod has 512 MB. Real dumps unpack to a few MB.
@@ -202,8 +228,14 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	name := r.Header.Get("X-FAF-Dump")
 	match := dumpName.FindStringSubmatch(name)
-	if match == nil {
+	crash := crashName.FindStringSubmatch(name)
+	if match == nil && crash == nil {
 		reply(w, http.StatusBadRequest, "X-FAF-Dump is not a dump name: "+pyRepr(name))
+		return
+	}
+	// "." and ".." fit the name pattern but would put the file beside or above the storage folder.
+	if game := append(match, crash...)[1]; game == "." || game == ".." {
+		reply(w, http.StatusBadRequest, "X-FAF-Dump names no game: "+pyRepr(name))
 		return
 	}
 	length := max(r.ContentLength, 0)
@@ -214,6 +246,10 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	data := make([]byte, length)
 	if _, err := io.ReadFull(r.Body, data); err != nil {
 		reply(w, http.StatusBadRequest, fmt.Sprintf("body shorter than %d bytes: %v", length, err))
+		return
+	}
+	if crash != nil {
+		s.storeCrash(w, name, crash[1], data)
 		return
 	}
 	header, err := checkDump(data)
@@ -240,6 +276,28 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	if compared {
 		log.Printf("compared %s: exit %d (0 same, 1 differ, 2 invalid input)", report, code)
 	}
+	body := fmt.Sprintf(`{"stored": %s, "url": %s}`, pyJSONString(name), pyJSONString(s.prefix+"/"+game+"/"+name))
+	replyKind(w, http.StatusCreated, body, "application/json")
+}
+
+// storeCrash keeps a crash report as <out>/<game id>/<name>, beside the game's desync dumps; no compare.
+func (s *server) storeCrash(w http.ResponseWriter, name, game string, data []byte) {
+	if err := checkCrash(data); err != nil {
+		reply(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	folder := filepath.Join(s.out, game)
+	path := filepath.Join(folder, name)
+	err := os.MkdirAll(folder, 0o755)
+	if err == nil {
+		err = writeReplace(path, data)
+	}
+	if err != nil {
+		reply(w, http.StatusInternalServerError, "storing failed")
+		log.Printf("storing %s: %v", path, err)
+		return
+	}
+	log.Printf("stored crash report %s (%d bytes)", path, len(data))
 	body := fmt.Sprintf(`{"stored": %s, "url": %s}`, pyJSONString(name), pyJSONString(s.prefix+"/"+game+"/"+name))
 	replyKind(w, http.StatusCreated, body, "application/json")
 }
@@ -283,10 +341,13 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 		var rows strings.Builder
 		for _, game := range games {
 			entries, _ := os.ReadDir(filepath.Join(s.out, game))
-			dumps, report := 0, false
+			dumps, crashes, report := 0, 0, false
 			for _, entry := range entries {
 				if dumpName.MatchString(entry.Name()) {
 					dumps++
+				}
+				if crashName.MatchString(entry.Name()) {
+					crashes++
 				}
 				report = report || entry.Name() == "report.txt"
 			}
@@ -294,7 +355,7 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 			if report {
 				link = fmt.Sprintf(`, <a href="%s/%s/report.txt%s">report</a>`, prefix, game, suffix)
 			}
-			fmt.Fprintf(&rows, `<li><a href="%s/%s/%s">%s</a>: %d dump(s)%s</li>`, prefix, game, suffix, html.EscapeString(game), dumps, link)
+			fmt.Fprintf(&rows, `<li><a href="%s/%s/%s">%s</a>: %d dump(s), %d crash report(s)%s</li>`, prefix, game, suffix, html.EscapeString(game), dumps, crashes, link)
 		}
 		content := "<p>No dumps yet.</p>"
 		if rows.Len() > 0 {
@@ -305,7 +366,7 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 	}
 	game := parts[0]
 	folder := filepath.Join(s.out, game)
-	if info, err := os.Stat(folder); !gameName.MatchString(game) || err != nil || !info.IsDir() || len(parts) > 2 {
+	if info, err := os.Stat(folder); !gameName.MatchString(game) || game == "." || game == ".." || err != nil || !info.IsDir() || len(parts) > 2 {
 		reply(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -313,7 +374,7 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 		entries, _ := os.ReadDir(folder)
 		var names []string
 		for _, entry := range entries {
-			if dumpName.MatchString(entry.Name()) || entry.Name() == "report.txt" {
+			if storedName(entry.Name()) {
 				names = append(names, entry.Name())
 			}
 		}
@@ -332,7 +393,7 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 	name := parts[1]
 	file := filepath.Join(folder, name)
 	info, err := os.Stat(file)
-	if !(dumpName.MatchString(name) || name == "report.txt") || err != nil || !info.Mode().IsRegular() {
+	if !storedName(name) || err != nil || !info.Mode().IsRegular() {
 		reply(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -351,6 +412,11 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)
 	w.Write(body)
+}
+
+// storedName says whether a game folder's file is one the server keeps: a dump, a crash report or the compare's report.
+func storedName(name string) bool {
+	return dumpName.MatchString(name) || crashName.MatchString(name) || name == "report.txt"
 }
 
 func page(w http.ResponseWriter, title, content string) {

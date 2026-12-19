@@ -13,9 +13,9 @@
 #include <vector>
 
 #include <memory>
-#include "gpg/core/containers/ChunkedVector.h"
-#include "gpg/core/containers/FlatGenerationMap.h"
-#include "gpg/core/containers/Rect2.h"
+#include "scfa/core/containers/ChunkedVector.h"
+#include "scfa/core/containers/FlatGenerationMap.h"
+#include "scfa/core/containers/Rect2.h"
 
 #include "moho/entity/SSTIEntityVariableData.h"
 #include "remote/UnderlayPaths.h"
@@ -23,11 +23,11 @@
 #include "remote/wire/OrdinalTable.h"
 #include "remote/wire/SessionTables.h"
 
-// Engine addition, server mode: the server side of the entities lane. It follows the entity
-// state a sim publishes in its sync packets (creations, entity and unit updates, erases and
-// deletes, in `CWldSession::DoBeat`'s order) and turns it into one view frame per beat.
-// Today it builds the full-vision frame of a canonical (focus -1) packet; the per-view filter
-// (WP5.2, the oracle of WP4) sits on top of it later.
+// Added in our engine implementation, server mode: the server side of the entities lane. It
+// follows the entity state a sim publishes in its sync packets (creations, entity and unit
+// updates, erases and deletes, in `CWldSession::DoBeat`'s order) and turns it into one view
+// frame per beat. Today it builds the full-vision frame of a canonical (focus -1) packet; the
+// per-view filter (WP5.2, the oracle of WP4) sits on top of it later.
 //
 // Erase versus delete (WP7.7): a deleted entity leaves the frame. An erased one (a prop the
 // sim is done with, `Prop::Sync`) stays as an orphaned record, flag `kEntityFlagOrphaned`,
@@ -217,11 +217,11 @@ namespace scfa::remote
     wire::SFrameCodec mCodec;
     CUnderlayPathReader mNoUnderlays;
     wire::CSessionTableWriters* mSession = nullptr;
-    gpg::core::ChunkedVector<wire::SEntityRecord> mRecords;
-    gpg::core::ChunkedVector<SBlipRecord> mBlipRecords;
+    scfa::core::ChunkedVector<wire::SEntityRecord> mRecords;
+    scfa::core::ChunkedVector<SBlipRecord> mBlipRecords;
     std::vector<std::uint32_t> mFree;
     std::vector<std::uint32_t> mReplaced;          // this beat's old records, free from the next beat on
-    gpg::core::FlatGenerationMap<SEntry> mEntries; // by entity id
+    scfa::core::FlatGenerationMap<SEntry> mEntries; // by entity id
     std::unique_ptr<SSharedUpdate[]> mUpdates;
     std::size_t mUpdateCapacity = 0;
     std::size_t mUpdateCount = 0;
@@ -258,8 +258,8 @@ namespace scfa::remote
   };
 
   /**
-   * What `Entity::SyncInterface` (0x0067A290) writes over its copy for a view: the attach parent
-   * and children from the live attach info, the view's visibility mode and flag, the refresh flag.
+   * What `Entity::SyncInterface` writes over its copy for a view: the attach parent and children
+   * from the live attach info, the view's visibility mode and flag, the refresh flag.
    */
   void WriteEntityBlockForView(
     moho::SSTIEntityVariableData& data,
@@ -283,13 +283,12 @@ namespace scfa::remote
     void Collect(
       moho::CSimResources* resources,
       const moho::CHeightField* field,
-      std::span<const gpg::Rect2i> rects,
+      std::span<const scfa::Rect2i> rects,
       wire::CSessionTableWriters& session
     );
     /**
-     * The heights as the client holds them after this beat's edits: the server's terrain for predictions the
-     * client makes on its own copy (ground following). The sim's own field may be ahead of the frames when the
-     * sim runs ahead of them (loopback, replays).
+     * The heights as the client holds them after this beat's edits: the server's terrain for predictions the client
+     * makes on its own copy (ground following).
      */
     [[nodiscard]] const moho::CHeightField* SentTerrain() const noexcept
     {
@@ -326,10 +325,7 @@ namespace scfa::remote
 
     /**
      * This beat's units: the ids of entity family 0 in ascending order and their entities (the views' entity index
-     * starts with them). A unit seen last beat with the same id and entity keeps its tree without being read from the
-     * sim; units gone are forgotten. Then the trees due this beat are read (on the sim's workers with `parallel`): a
-     * tree whose items are the ones read before has only its values read (`STAT_CollectItems`); its item paths are
-     * interned again only when its items change.
+     * starts with them).
      */
     void Refresh(
       std::span<const std::uint32_t> ids,
@@ -407,9 +403,8 @@ namespace scfa::remote
     );
 
     /**
-     * The session tables sounds and underlay names are interned into (WP7.2); without them the
-     * frames name no sounds and no underlays. With `collectEdits` `Apply` also queues the beat's deposits
-     * and terrain edits there; views that share a session leave that to one `CSessionEditCollector`.
+     * The session tables sounds and underlay names are interned into (WP7.2); without them the frames name no sounds
+     * and no underlays.
      */
     void SetSessionTables(
       wire::CSessionTableWriters* session,
@@ -430,12 +425,7 @@ namespace scfa::remote
       mSharedStats = stats;
     }
 
-    /**
-     * Applies one packet's entity lanes to the world the frames are built from. The sim's unit
-     * stats trees it lets go of are kept until `ReleaseDropped`: a builder running on a sim
-     * worker must not drop the last reference of a sim object (.plans/sim-threading/PLAN.md §2).
-     * `direct` are this beat's updates the packet does not carry (`SDirectUpdate`).
-     */
+    /** Applies one packet's entity lanes to the world the frames are built from. */
     void Apply(const moho::SSyncData& packet, std::span<const SDirectUpdate> direct = {});
     /** Drops the stats trees `Apply` let go of; on the sim thread. */
     void ReleaseDropped();
@@ -717,9 +707,9 @@ namespace scfa::remote
     // The world in ascending id order, as frames list it. Plan WPR.35: one flat index over stable
     // slots, so each beat's thousands of lookups and the frame's walk stay within a few arrays.
     std::vector<SWorldEntry> mWorldIndex;
-    gpg::core::ChunkedVector<const wire::SEntityRecord*> mWorldSlots; // a shared record or a local one
+    scfa::core::ChunkedVector<const wire::SEntityRecord*> mWorldSlots; // a shared record or a local one
     std::vector<std::uint32_t> mFreeSlots;
-    gpg::core::ChunkedVector<wire::SEntityRecord> mLocalRecords; // this view's own records
+    scfa::core::ChunkedVector<wire::SEntityRecord> mLocalRecords; // this view's own records
     std::vector<std::uint32_t> mLocalSlots;                      // per slot: index into them, or `kNoLocal`
     std::vector<std::uint32_t> mFreeLocal;
     bool mTrackChanges = false;
@@ -729,7 +719,7 @@ namespace scfa::remote
     std::vector<std::uint8_t> mWatched;                     // per slot
     std::vector<const wire::SEntityRecord*> mBeforeRecords; // per slot: before this beat's changes, or null
     std::vector<std::uint32_t> mBeforeSlots;                // the slots with one
-    gpg::core::ChunkedVector<wire::SEntityRecord> mBefore;  // the local ones among them, which change in place
+    scfa::core::ChunkedVector<wire::SEntityRecord> mBefore; // the local ones among them, which change in place
     std::map<std::uint32_t, std::uint32_t> mOrphanedAt;     // id -> beat of its erase
     std::map<std::uint32_t, std::shared_ptr<moho::Stats<moho::StatItem>>> mUnitStats; // the sim's live trees
     // With `mSharedStats`: the ids of each tree's records, and the records whose stats aren't set yet.

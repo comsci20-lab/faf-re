@@ -20,37 +20,12 @@ namespace moho
     constexpr std::int32_t kSilhouetteQuadLastVertexIndex = 3; // four-vertex quad
   } // namespace
 
-  /**
-   * Address: 0x008144E0 (FUN_008144E0, ??1Silhouette@Moho@@UAE@XZ)
-   * Mangled: ??1Silhouette@Moho@@UAE@XZ
-   *
-   * IDA signature:
-   * int __thiscall sub_8144E0(volatile signed __int32 **this);
-   *
-   * What it does:
-   * Releases the owned vertex sheet at offset +0x04 during destruction. The
-   * compiler inlined the release sequence (use-count decrement + optional
-   * dispose vcall, weak-count decrement + optional destroy vcall) twice over
-   * the same slot; the second pass is harmless because the slot is cleared
-   * in-place by the first and the null guard short-circuits the repeat. The
-   * member's own destructor expresses the same observable control flow: one
-   * reference release on a non-null slot, none on a null slot.
-   */
+  /** Releases the owned vertex sheet during destruction. */
   Silhouette::~Silhouette() = default;
 
   /**
-   * Address: 0x008145A0 (FUN_008145A0, Moho::Silhouette::Init)
-   *
-   * IDA signature:
-   * int __usercall Moho::Silohouette::Init@<eax>(Moho::Silohouette *a1@<eax>);
-   *
-   * What it does:
-   * Rebuilds the silhouette pass's full-screen quad for the current primary
-   * head size. Releases the previous sheet, allocates a fresh four-vertex one,
-   * and scales the unit quad out to the head's pixel dimensions. The texture
-   * coordinates are scaled by the aspect ratio instead: the longer axis keeps
-   * its full 0..1 range and the shorter one is reduced by the ratio between
-   * them, so the sampled region stays square.
+   * Rebuilds the silhouette pass's full-screen quad for the current primary head size. Releases the previous sheet,
+   * allocates a fresh four-vertex one, and scales the unit quad out to the head's pixel dimensions.
    */
   void Silhouette::Init()
   {
@@ -65,9 +40,7 @@ namespace moho
     const auto headWidth = static_cast<float>(static_cast<unsigned int>(device->GetHeadWidth(0U)));
     const auto headHeight = static_cast<float>(static_cast<unsigned int>(device->GetHeadHeight(0U)));
 
-    // Only the smaller extent is compressed; the larger one keeps 1.0. Both
-    // comparisons are written the way the binary orders them, so a square head
-    // takes the division on both lanes and still yields 1.0.
+    // Only the smaller extent is compressed; the larger one keeps 1.0.
     const float textureScaleU = (headWidth <= headHeight) ? (headWidth / headHeight) : 1.0f;
     const float textureScaleV = (headHeight <= headWidth) ? (headHeight / headWidth) : 1.0f;
 
@@ -78,20 +51,8 @@ namespace moho
 namespace moho
 {
   /**
-   * Address: 0x00814820 (FUN_00814820, ?Render@Silhouette@Moho@@QAEXABVGeomCamera3@2@H@Z)
-   *
-   * IDA signature:
-   * int __userpurge Moho::Silhouette::Render@<eax>(
-   *     Moho::GeomCamera3 *a1@<edi>, Moho::Silohouette *a2, int a3);
-   *
-   * What it does:
-   * Renders the silhouette overlay into `renderTargetIndex`: binds the target
-   * and the camera's viewport rectangle, lets the mesh renderer lay down the
-   * occluder and outline passes, then composites the result with the frame
-   * effect's `TSilhouette` technique over a fullscreen quad.
-   *
-   * IDA names `a2` as the instance and puts the camera in `edi`, so `this` is
-   * the stack argument here.
+   * Renders the silhouette overlay into `renderTargetIndex`: binds the target and the camera's viewport rectangle, lets
+   * the mesh renderer lay down the occluder and outline passes.
    */
   void Silhouette::Render(
     const GeomCamera3& camera,
@@ -106,8 +67,8 @@ namespace moho
 
     device->SetRenderTarget2(renderTargetIndex, false, 0, 1.0f, 0);
 
-    Wm3::Vector2i viewportPos{static_cast<int>(viewportRect.x), static_cast<int>(viewportRect.y)};
-    Wm3::Vector2i viewportSize{static_cast<int>(viewportRect.z), static_cast<int>(viewportRect.w)};
+    moho::math::Vector2i viewportPos{static_cast<int>(viewportRect.x), static_cast<int>(viewportRect.y)};
+    moho::math::Vector2i viewportSize{static_cast<int>(viewportRect.z), static_cast<int>(viewportRect.w)};
     device->SetViewport(&viewportPos, &viewportSize, 0.0f, 1.0f);
 
     renderer->RenderSilhouette(camera);

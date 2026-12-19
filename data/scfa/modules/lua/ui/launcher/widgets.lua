@@ -242,7 +242,7 @@ end
 function Tabs(parent, entries, onPick)
     local tabs = Group(parent)
     tabs:DisableHitTest()
-    LayoutHelpers.SetHeight(tabs, 40)
+    LayoutHelpers.SetHeight(tabs, Theme.Low() and 36 or 40)
     tabs.items = {}
     for i, entry in entries do
         local key = entry[1]
@@ -344,6 +344,70 @@ function Tabs(parent, entries, onPick)
         self:Paint()
     end
     return tabs
+end
+
+--- A page's heading: its name, the page's own tabs after it and a line under both. Returns where the page goes on
+--- below (`gap` units under the line, 16 by default), for a Top to take, and the name's control. In a low window
+--- (Theme.Low) the top bar and `strip`, the strip of pages this one is on (nil: it is on none), say the name: the tabs
+--- stand in the strip's row after the strip's own, or start the page.
+function Heading(page, name, tabs, strip, gap)
+    local low = Theme.Low()
+    local title = nil
+    tabs.Right:Set(page.Right)
+    if low and strip then
+        local split = Theme.Rect(page, C.lineStrong)
+        local last = strip.tabs.items[table.getn(strip.tabs.items)]
+        split.Left:Set(function() return last.Right() + Scale(20) end)
+        split.Width:Set(1)
+        split.Height:Set(Scale(16))
+        LayoutHelpers.AtVerticalCenterIn(split, strip)
+        split:DisableHitTest()
+        tabs.Left:Set(function() return split.Right() + Scale(20) end)
+        tabs.Top:Set(strip.Top)
+        return page.Top, title
+    end
+    LayoutHelpers.AtLeftTopIn(tabs, page, 0, 0)
+    if not low then
+        title = Theme.Title(page, name, 24)
+        LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
+        tabs.Left:Set(function() return title.Right() + Scale(40) end)
+    end
+    local divider = Theme.Rect(page, C.line)
+    divider.Left:Set(page.Left)
+    divider.Right:Set(page.Right)
+    divider.Top:Set(tabs.Bottom)
+    divider.Height:Set(1)
+    divider.Width:Set(function() return divider.Right() - divider.Left() end)
+    divider:DisableHitTest()
+    return function() return divider.Bottom() + Scale(low and 8 or gap or 16) end, title
+end
+
+--- A page's list and its details under the row of `over` (a control): returns the group for the list, on the left, and
+--- the panel with the chosen one's details, `width` units wide, on the right. In a low window the panel starts at the
+--- page's top (`top`, Heading's), beside that row, unless the row needs the page's whole width (opts.across).
+--- opts.under: from the row to the two (18 units), opts.between: from one to the other (24), opts.foot: the list ends
+--- this far above the page's bottom (0); in a low window under and between are small.
+function ListAndDetails(page, top, over, width, opts)
+    opts = opts or {}
+    local low = Theme.Low()
+    local detail = Theme.Panel(page, C.panel, C.line)
+    Theme.Brackets(detail, C.accent)
+    local function Under()
+        return over.Bottom() + Scale(low and 8 or opts.under or 18)
+    end
+    detail.Right:Set(page.Right)
+    detail.Top:Set(low and not opts.across and top or Under)
+    detail.Bottom:Set(page.Bottom)
+    LayoutHelpers.SetWidth(detail, width)
+    detail.Left:Set(function() return detail.Right() - detail.Width() end)
+    detail.Height:Set(function() return detail.Bottom() - detail.Top() end)
+    local area = Group(page)
+    area.Left:Set(page.Left)
+    area.Right:Set(function() return detail.Left() - Scale(low and 12 or opts.between or 24) end)
+    area.Top:Set(Under)
+    area.Bottom:Set(function() return page.Bottom() - Scale(opts.foot or 0) end)
+    Theme.SizeFromEdges(area)
+    return area, detail
 end
 
 --- A scrolling document: blocks of text, each {style, text} with style 'h1', 'h2', 'h3', 'bullet', 'text' or 'gap',
@@ -825,40 +889,242 @@ function PlayerTag(parent, size, onClick)
     return tag
 end
 
--- The dialogs open now (weak: a destroyed one goes by itself), for "is the player busy in a dialog".
-local openModals = setmetatable({}, { __mode = 'k' })
+-- What is open over the page now, the newest last: the covers of dialogs (Modal, with their panel) and of lists
+-- (Dropdown).
+local covers = {}
 
---- How many Modal dialogs are open.
+--- Those still there: one that went with its screen drops out here.
+local function OpenCovers()
+    for i = table.getn(covers), 1, -1 do
+        if IsDestroyed(covers[i]) then
+            table.remove(covers, i)
+        end
+    end
+    return covers
+end
+
+--- How many Modal dialogs are open, for "is the player busy in a dialog".
 function OpenModals()
     local count = 0
-    for cover in openModals do
-        if IsDestroyed(cover) then
-            openModals[cover] = nil
-        else
+    for _, cover in OpenCovers() do
+        if cover.panel then
             count = count + 1
         end
     end
     return count
 end
 
---- A dimmed cover over the whole screen that takes every click, with a bracketed panel in its middle.
-function Modal(root, width, height)
-    local cover = Theme.Rect(root, 'e0020508')
-    openModals[cover] = true
+--- Closes the newest open dialog or list, through its cover's Close where it has one, and says whether there was one:
+--- what Esc does, and Back on a phone, before anything the screen under it makes of them (uimain.lua).
+function CloseNewest()
+    local open = OpenCovers()
+    local cover = open[table.getn(open)]
+    if not cover then
+        return false
+    end
+    if cover.Close then
+        cover:Close()
+    else
+        cover:Destroy()
+    end
+    return true
+end
+
+--- What the open dialogs cover, in pixels: left, top, right and bottom of each in one list; the whole screen for a
+--- dimmed one, the panel for one made with opts.see.
+function ModalBoxes()
+    local boxes = {}
+    local frame = GetFrame(0)
+    for _, cover in OpenCovers() do
+        if cover.panel then
+            local box = cover.see and not IsDestroyed(cover.panel) and cover.panel or frame
+            table.insert(boxes, box.Left())
+            table.insert(boxes, box.Top())
+            table.insert(boxes, box.Right())
+            table.insert(boxes, box.Bottom())
+        end
+    end
+    return boxes
+end
+
+--- A dimmed cover over the whole screen that takes every click, with a bracketed panel in its middle, no larger than the
+--- screen leaves it. opts.see: no dimming, and the screen around the panel keeps its clicks; opts.place(panel, rise):
+--- where the panel rests (see Anim.DialogIn); opts.bare: the panel draws nothing of its own, for a caller that draws its
+--- frame (the remastered game menu); opts.dim: the cover's colour. A dialog with more to end than its controls sets
+--- cover.Close, which Esc calls.
+function Modal(root, width, height, opts)
+    opts = opts or {}
+    local dim = opts.dim or 'e0020508'
+    if opts.see then
+        dim = C.clear
+    end
+    local cover = Theme.Rect(root, dim)
     LayoutHelpers.FillParent(cover, root)
     Theme.SizeFromEdges(cover)
     cover.Depth:Set(function() return root.Depth() + 500 end)
-    cover.HandleEvent = function(self, event)
-        return true
+    if opts.see then
+        cover:DisableHitTest()
+    else
+        cover.HandleEvent = function(self, event)
+            return true
+        end
     end
-    local panel = Theme.Panel(cover, 'ff0b161e', C.lineStrong)
-    LayoutHelpers.SetDimensions(panel, width, height)
+    local panel = opts.bare and Group(cover) or Theme.Panel(cover, 'ff0b161e', C.lineStrong)
+    local roomWide, roomHigh = FrameUnits()
+    LayoutHelpers.SetDimensions(panel, math.min(width, roomWide - 16), math.min(height, roomHigh - 16))
     LayoutHelpers.AtCenterIn(panel, root)
     panel.Depth:Set(function() return cover.Depth() + 1 end)
-    Theme.Brackets(panel, C.accent, true)
+    if not opts.bare then
+        Theme.Brackets(panel, C.accent, true)
+    end
     cover.panel = panel
-    import('/scfa/modules/lua/ui/launcher/anim.lua').DialogIn(cover, panel, root)
+    cover.see = opts.see
+    table.insert(covers, cover)
+    import('/scfa/modules/lua/ui/launcher/anim.lua').DialogIn(cover, panel, root, opts.place)
     return cover
+end
+
+--- Lets `panel` be moved by its header and resized by its edges and corners, with the matching cursor over each; its
+--- empty parts take their clicks. opts: header() -> the y where the header ends, minWidth and minHeight in units,
+--- onPlace(left, top, width, height) in pixels after each change, onDone() when the mouse is let go.
+function Movable(panel, opts)
+    opts = opts or {}
+    local frame = GetFrame(0)
+    local catcher = Theme.Rect(panel, C.clear)
+    LayoutHelpers.FillParent(catcher, panel)
+    Theme.SizeFromEdges(catcher)
+    catcher.Depth:Set(function() return panel.Depth() end) -- under everything the panel holds
+    local grab = false
+    local shown = nil
+
+    -- What a press at x, y does: {l, r, t, b} for the edges it resizes, {move} in the header, else nil.
+    local function Zone(x, y)
+        local edge, corner = Scale(8), Scale(18)
+        local left, top, right, bottom = panel.Left(), panel.Top(), panel.Right(), panel.Bottom()
+        local inCorner = (x <= left + corner or x >= right - corner) and (y <= top + corner or y >= bottom - corner)
+        local reach = inCorner and corner or edge
+        local zone = { l = x <= left + reach, r = x >= right - reach, t = y <= top + reach, b = y >= bottom - reach }
+        if zone.l or zone.r or zone.t or zone.b then
+            return zone
+        end
+        if opts.header and y < opts.header() then
+            return { move = true }
+        end
+        return nil
+    end
+
+    local function CursorFor(zone)
+        if not zone then
+            return nil
+        elseif zone.move then
+            return 'MOVE_WINDOW'
+        elseif (zone.l and zone.t) or (zone.r and zone.b) then
+            return 'NW_SE'
+        elseif (zone.r and zone.t) or (zone.l and zone.b) then
+            return 'NE_SW'
+        elseif zone.l or zone.r then
+            return 'W_E'
+        end
+        return 'N_S'
+    end
+
+    local function ShowCursor(name)
+        if name == shown then
+            return
+        end
+        shown = name
+        pcall(function()
+            if name then
+                GetCursor():SetTexture(import('/lua/ui/uiutil.lua').GetCursor(name))
+            else
+                GetCursor():Reset()
+            end
+        end)
+    end
+
+    local function Place(left, top, width, height)
+        left, top, width, height = math.floor(left), math.floor(top), math.floor(width), math.floor(height)
+        panel.Left:Set(left)
+        panel.Top:Set(top)
+        panel.Width:Set(width)
+        panel.Height:Set(height)
+        if opts.onPlace then
+            opts.onPlace(left, top, width, height)
+        end
+    end
+
+    -- A move keeps the header on the screen; a resize stops at the screen's edges (or where the edge already was)
+    -- and at the smallest size.
+    local function Drag(x, y)
+        local dx, dy = x - grab.x, y - grab.y
+        local fl, ft, fr, fb = frame.Left(), frame.Top(), frame.Right(), frame.Bottom()
+        local left, top, right, bottom = grab.left, grab.top, grab.right, grab.bottom
+        local zone = grab.zone
+        if zone.move then
+            local width, height = right - left, bottom - top
+            local keep = Scale(120)
+            left = math.max(fl + keep - width, math.min(fr - keep, left + dx))
+            top = math.max(ft, math.min(fb - Scale(40), top + dy))
+            right, bottom = left + width, top + height
+        else
+            local minWidth, minHeight = Scale(opts.minWidth or 320), Scale(opts.minHeight or 240)
+            if zone.l then
+                left = math.max(math.min(fl, grab.left), math.min(right - minWidth, left + dx))
+            elseif zone.r then
+                right = math.min(math.max(fr, grab.right), math.max(left + minWidth, right + dx))
+            end
+            if zone.t then
+                top = math.max(math.min(ft, grab.top), math.min(bottom - minHeight, top + dy))
+            elseif zone.b then
+                bottom = math.min(math.max(fb, grab.bottom), math.max(top + minHeight, bottom + dy))
+            end
+        end
+        Place(left, top, right - left, bottom - top)
+    end
+
+    catcher.HandleEvent = function(self, event)
+        local kind = event.Type
+        if kind == 'ButtonPress' then
+            local zone = event.Modifiers.Left and Zone(event.MouseX, event.MouseY)
+            if zone and not grab then
+                grab = { zone = zone, x = event.MouseX, y = event.MouseY, left = panel.Left(), top = panel.Top(),
+                    right = panel.Right(), bottom = panel.Bottom() }
+                AddInputCapture(self)
+                ShowCursor(CursorFor(zone))
+            end
+            return true
+        elseif kind == 'MouseMotion' then
+            if grab then
+                Drag(event.MouseX, event.MouseY)
+            else
+                ShowCursor(CursorFor(Zone(event.MouseX, event.MouseY)))
+            end
+            return true
+        elseif kind == 'ButtonRelease' and grab then
+            grab = false
+            RemoveInputCapture(self)
+            ShowCursor(CursorFor(Zone(event.MouseX, event.MouseY)))
+            if opts.onDone then
+                opts.onDone()
+            end
+            return true
+        elseif kind == 'MouseExit' and not grab then
+            ShowCursor(nil)
+        end
+        return false
+    end
+    local destroyBitmap = catcher.OnDestroy
+    catcher.OnDestroy = function(self)
+        if grab then
+            grab = false
+            RemoveInputCapture(self)
+        end
+        ShowCursor(nil)
+        if destroyBitmap then
+            destroyBitmap(self)
+        end
+    end
+    return catcher
 end
 
 function Message(root, title, text)
@@ -866,9 +1132,11 @@ function Message(root, title, text)
     local panel = cover.panel
     local head = Theme.Title(panel, title, 16, C.text)
     LayoutHelpers.AtLeftTopIn(head, panel, 24, 20)
-    local body = Theme.Cell(panel, 13, C.muted)
-    LayoutHelpers.AtLeftTopIn(body, panel, 24, 60)
-    LayoutHelpers.AtRightIn(body, panel, 24)
+    local body = Theme.Paragraph(panel, 13, C.muted)
+    body.Left:Set(function() return panel.Left() + Scale(24) end)
+    body.Right:Set(function() return panel.Right() - Scale(24) end)
+    body.Top:Set(function() return panel.Top() + Scale(60) end)
+    body.maxLines = 4 -- down to the button
     body:SetText(text)
     local ok = Theme.Button(panel, 'OK', function() cover:Destroy() end, 'primary', { width = 120 })
     LayoutHelpers.AtRightIn(ok, panel, 24)
@@ -880,6 +1148,28 @@ end
 function FrameUnits()
     local frame = GetFrame(0)
     return LayoutHelpers.InvScaleNumber(frame.Width()), LayoutHelpers.InvScaleNumber(frame.Height())
+end
+
+--- The height in units of a dialog that takes up to `most`: the page shows around it, unless the window is low.
+function DialogHeight(most)
+    local _, height = FrameUnits()
+    return math.min(most, height - (Theme.Low() and 16 or 60))
+end
+
+--- Lets a finger dragged over `area` take `list` along, row by row (docs/TOUCH_CONTROLS.md, "Menus"): area says what
+--- FAF's own lists say of themselves. list:Scrolled() -> first, shown, total; ScrollTo(first) shows it from that row on.
+function FollowFinger(area, list, ScrollTo)
+    area.IsScrollable = function(self, axis)
+        return axis == 'Vert'
+    end
+    area.GetScrollValues = function(self, axis)
+        local first, shown, total = list:Scrolled()
+        return 0, total, first - 1, math.min(first - 1 + shown, total)
+    end
+    area.ScrollLines = function(self, axis, lines)
+        local first, shown, total = list:Scrolled()
+        ScrollTo(math.max(1, math.min(first + lines, total - shown + 1)))
+    end
 end
 
 --- A thin scrollbar along `area`'s right edge for a list with `Scrolled()` -> first, shown, total, a `top` (its first
@@ -928,6 +1218,7 @@ function ScrollMark(area, list)
     function mark:DragTo(y)
         ScrollTo(FirstAt(y - self.offset))
     end
+    FollowFinger(area, list, ScrollTo)
     local function Style()
         local wide = over or dragging
         track.Width:Set(Scale(wide and 6 or 3))
@@ -1153,8 +1444,9 @@ end
 --- A click on a column's title sorts by it (SortState): by the column's text, or by key(item) of a column with
 --- sort = key. A column with sort = false doesn't. opts.sort = false: no sorting (a list with sections, or of one
 --- column); opts.sort = name: remembered under that name. list.items stays in the caller's order, list.shown is the
---- order on screen. opts.onHover(item, row): the row under the mouse (nil: none). A column's least: the units it needs
---- to be of use (when they don't all fit, columns go from the right).
+--- order on screen. opts.onHover(item, row): the row under the mouse (nil: none). opts.rowHeight: the units of a row
+--- that is only read (Theme.RowHeight otherwise). A column's least: the units it needs to be of use (when they don't
+--- all fit, columns go from the right).
 local lists = setmetatable({}, { __mode = 'k' })
 
 --- Every list there is (a set; destroyed ones too), for the test walk.
@@ -1182,12 +1474,12 @@ function VirtualList(parent, columns, onPick, opts)
             mapColumn = c
         end
     end
-    local rowHeight = mapColumn and 38 or 28
+    local rowHeight = opts.rowHeight or (mapColumn and 38) or Theme.RowHeight()
 
     local header = Group(list)
     LayoutHelpers.AtLeftTopIn(header, list, 0, 0)
     header.Right:Set(list.Right)
-    LayoutHelpers.SetHeight(header, 22)
+    LayoutHelpers.SetHeight(header, Theme.Touch() and sortable and 30 or 22)
     local body = Group(list)
     body.Left:Set(list.Left)
     body.Right:Set(function() return list.Right() - Scale(10) end)
@@ -1541,17 +1833,65 @@ function VirtualList(parent, columns, onPick, opts)
     return list
 end
 
-
-local openDropdowns = 0
+--- Cards in rows over `area`, scrolled by `view.top` rows (0 at the first) with view:Paint(): the wheel, a finger that
+--- takes the rows along, and in a low window a scroll bar, beside which the cards grow to fill the area.
+function CardList(area, view)
+    local low = Theme.Low()
+    local cards = { shown = 1, total = 0 }
+    function cards:Scrolled()
+        return view.top + 1, self.shown, self.total
+    end
+    function cards:ScrollTo(first)
+        view.top = math.max(0, first - 1)
+        view:Paint()
+    end
+    Theme.WheelArea(area, function(up)
+        cards:ScrollTo(view.top + 1 + (up and -1 or 1))
+    end)
+    local mark = low and ScrollMark(area, cards) or nil
+    if not mark then
+        FollowFinger(area, cards, function(first) cards:ScrollTo(first) end)
+    end
+    --- The area shows `shown` rows of `total`.
+    function cards:Rows(shown, total)
+        self.shown, self.total = shown, total
+        view.top = math.max(0, math.min(view.top, total - shown))
+        if mark then
+            mark:Update()
+        end
+    end
+    --- Where `count` cards of `width` by `height` units stand, `gap` units apart: how many are above the area's first
+    --- row, how many places the area has, and Place(card, i), which puts a card at the `i`th of them.
+    function cards:Fit(count, width, height, gap)
+        local between = Scale(gap)
+        local wide, high = area.Width() - Scale(low and 10 or 0) + between, area.Height() + between
+        local across, down = Scale(width + gap), Scale(height + gap)
+        local perRow, rows = math.max(1, math.floor(wide / across)), math.max(1, math.floor(high / down))
+        if low then
+            across, down = math.floor(wide / perRow), math.floor(high / rows)
+        end
+        self:Rows(rows, math.ceil(count / perRow))
+        return view.top * perRow, perRow * rows, function(card, i)
+            local slot = i - 1
+            card.Left:Set(function() return area.Left() + math.mod(slot, perRow) * across end)
+            card.Top:Set(function() return area.Top() + math.floor(slot / perRow) * down end)
+            if low then
+                card.Width:Set(across - between)
+                card.Height:Set(down - between)
+            end
+        end
+    end
+    return cards
+end
 
 --- How many dropdown lists are open now (the launcher's test walk checks none outlives its screen).
 function OpenDropdowns()
-    return openDropdowns
+    return table.getn(OpenCovers()) - OpenModals()
 end
 
 --- A list that opens under `anchor` and closes on a pick or a click anywhere else. items: { {text, key, color,
---- icon (texture path), swatch (colour)}, ... }; onPick(item). opts.width (units), opts.maxRows.
---- A context menu uses opts.mouseX and opts.mouseY (screen pixels) but still closes with its anchor.
+--- icon (texture path), swatch (colour), ticked (true or false: a box before it)}, ... }; onPick(item). opts.width
+--- (units), opts.maxRows.
 function Dropdown(anchor, items, onPick, opts)
     opts = opts or {}
     local frame = GetFrame(0)
@@ -1559,12 +1899,14 @@ function Dropdown(anchor, items, onPick, opts)
     LayoutHelpers.FillParent(catcher, frame)
     Theme.SizeFromEdges(catcher)
     catcher.Depth:Set(frame:GetTopmostDepth() + 1) -- once: a live topmost depth would count the catcher itself
-    local rowHeight = 28
+    local rowHeight = Theme.RowHeight()
     local count = table.getn(items)
-    local shown = math.min(count, opts.maxRows or 14)
+    local frameWidth, frameHeight = FrameUnits()
+    local shown = math.min(count, opts.maxRows or 14, math.floor((frameHeight - 8) / rowHeight))
     local panel = Theme.Panel(catcher, 'ff0b161e', C.lineStrong)
     panel.Depth:Set(function() return catcher.Depth() + 1 end)
-    LayoutHelpers.SetDimensions(panel, opts.width or math.max(120, LayoutHelpers.InvScaleNumber(anchor.Width())), shown * rowHeight + 8)
+    LayoutHelpers.SetDimensions(panel, math.min(frameWidth, opts.width or
+        math.max(120, LayoutHelpers.InvScaleNumber(anchor.Width()))), shown * rowHeight + 8)
     -- Under the anchor's left edge; moved left when it would run past the screen's right (a status bar's corner).
     panel.Left:Set(function()
         return math.max(frame.Left(), math.min(opts.mouseX or anchor.Left(), frame.Right() - panel.Width()))
@@ -1576,20 +1918,20 @@ function Dropdown(anchor, items, onPick, opts)
         end
         return below
     end)
-    local top = 1
+    local list = { top = 1 }
     local rows = {}
-    local closed = false
-    openDropdowns = openDropdowns + 1
+    table.insert(covers, catcher)
     local function Close()
-        if not closed then
-            closed = true
-            openDropdowns = openDropdowns - 1
+        if not IsDestroyed(catcher) then
             catcher:Destroy()
         end
     end
-    local function Paint()
+    function list:Scrolled()
+        return self.top, shown, count
+    end
+    function list:Paint()
         for i, row in rows do
-            local item = items[top + i - 1]
+            local item = items[self.top + i - 1]
             row.item = item
             Theme.SetText(row.label, item and item[1] or '')
             Theme.SetColor(row.label, item and (item.color or item[3]) or C.text)
@@ -1604,7 +1946,12 @@ function Dropdown(anchor, items, onPick, opts)
             if item and item.swatch then
                 row.swatch:SetSolidColor(item.swatch)
             end
+            if row.box then
+                row.box:SetColors(item and item.ticked and C.accent or C.field, C.lineStrong)
+                Theme.SetVisible(row.tick, item ~= nil and item.ticked)
+            end
         end
+        self.mark:Update()
     end
     for loopRow = 1, shown do
         -- Lua 5.0 keeps one loop variable for every pass: a closure needs its own copy.
@@ -1627,6 +1974,14 @@ function Dropdown(anchor, items, onPick, opts)
         LayoutHelpers.AtVerticalCenterIn(row.swatch, row)
         LayoutHelpers.SetDimensions(row.swatch, 16, 16)
         row.swatch.Depth:Set(function() return row.Depth() + 1 end)
+        if items[1] and items[1].ticked ~= nil then
+            row.box = Theme.Panel(row, C.field, C.lineStrong)
+            LayoutHelpers.SetDimensions(row.box, 16, 16)
+            LayoutHelpers.AtLeftIn(row.box, row, 10)
+            LayoutHelpers.AtVerticalCenterIn(row.box, row)
+            row.box:DisableHitTest(true)
+            row.tick = Theme.Tick(row.box, 16, 12, C.page, 2.6)
+        end
         row.label = Theme.Cell(row, 13, C.text)
         row.label.Left:Set(function() return row.Left() + Scale(34) end)
         row.label.Right:Set(function() return row.Right() - Scale(8) end)
@@ -1634,8 +1989,8 @@ function Dropdown(anchor, items, onPick, opts)
         row.label.Depth:Set(function() return row.Depth() + 1 end)
         row.HandleEvent = function(self, event)
             if event.Type == 'WheelRotation' then
-                top = math.max(1, math.min(top + (event.WheelRotation > 0 and -1 or 1), math.max(1, count - shown + 1)))
-                Paint()
+                list.top = math.max(1, math.min(list.top + (event.WheelRotation > 0 and -1 or 1), count - shown + 1))
+                list:Paint()
                 return true
             elseif event.Type == 'MouseEnter' then
                 self:SetSolidColor(C.raised)
@@ -1684,7 +2039,52 @@ function Dropdown(anchor, items, onPick, opts)
             Close()
         end
     end
-    Paint()
-    catcher.Close = Close -- tests close it with this
+    list.mark = ScrollMark(panel, list)
+    list:Paint()
+    catcher.Close = Close
     return catcher
+end
+
+--- Stands `controls` in rows over `area` from its top left, `between` units apart, as many to a row as fit; the rows
+--- are `pitch` units from one to the next.
+function Flow(area, controls, between, pitch)
+    for i, entry in controls do
+        local control, before = entry, controls[i - 1]
+        if before then
+            local function Next()
+                return before.Right() + Scale(between)
+            end
+            local function Fits()
+                return Next() + control.Width() <= area.Right()
+            end
+            control.Left:Set(function() return Fits() and Next() or area.Left() end)
+            control.Top:Set(function() return before.Top() + (Fits() and 0 or Scale(pitch)) end)
+        else
+            control.Left:Set(area.Left)
+            control.Top:Set(area.Top)
+        end
+    end
+end
+
+--- A button that says which of `entries` ({ { key, text }, ... }) is picked, `width` units wide, and opens them all to
+--- pick another: onPick(key). button:SetPicked(key) says which it is.
+function Picker(parent, entries, width, onPick)
+    local picked = nil
+    local button
+    button = Theme.Button(parent, entries[1][2], function()
+        local items = {}
+        for _, entry in entries do
+            table.insert(items, { entry[2], key = entry[1], color = entry[1] == picked and C.accent or C.text })
+        end
+        Dropdown(button, items, function(item) onPick(item.key) end)
+    end, 'secondary', { icon = 'chevronDown', width = width, caps = false })
+    button.SetPicked = function(self, key)
+        picked = key
+        for _, entry in entries do
+            if entry[1] == key then
+                self:SetLabel(entry[2])
+            end
+        end
+    end
+    return button
 end

@@ -8,9 +8,9 @@
 #include <limits>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/IAiTransport.h"
 #include "moho/ai/IAiCommandDispatchImpl.h"
 #include "moho/ai/IAiNavigator.h"
@@ -27,6 +27,7 @@
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -46,13 +47,8 @@ namespace
   }
 
   /**
-   * The health half of the undock test, shared by the carrier `TASKSTATE_Waiting` (0x006217F1)
-   * and the air staging `TASKSTATE_Processing` (0x00621DEA) branches: `ucomiss health, maxHealth`.
-   *
-   * FAF FA-Binary-Patches #169 (Fix aircraft never undocking when stored health exceeds max
-   * health): the binary's exact `health == maxHealth` never holds once stored health is above max
-   * health (a Seraphim Restoration Field does that), so the aircraft stayed docked forever; the
-   * patch's `jb` makes it `health >= maxHealth`.
+   * The health half of the undock test, shared by the carrier `TASKSTATE_Waiting` and the air
+   * staging `TASKSTATE_Processing` branches: `ucomiss health, maxHealth`.
    */
   [[nodiscard]] bool IsRepairedForUndock(
     const moho::Unit& unit
@@ -64,23 +60,13 @@ namespace
     return unit.mVarDat.mHealth == unit.mVarDat.mMaxHealth;
   }
 
-  /**
-   * Local +Z ("forward") of an orientation, in world space. The binary
-   * expands just this column of the rotation matrix inline at
-   * 0x00621CC1..0x00621D30 and 0x0062189B..0x0062191A, pairing each lane's
-   * products before the `*2` (the `QuatForwardAxis` shape), not `VAxes3`
-   * (0x004EC590), whose pre-doubled products round differently once one is
-   * denormal. Spelled out here rather than by including
-   * `moho/math/QuaternionMath.h`: that header's per-TU yaw-quaternion statics
-   * have no copy in this TU (its initializers run 0x00BD1880 Stats,
-   * 0x00BD1890 type info, 0x00BD18B0, with no yaw quaternion between).
-   */
-  [[nodiscard]] Wm3::Vec3f OrientationForwardAxis(
-    const Wm3::Quatf& orientation
+  /** Local +Z ("forward") of an orientation, in world space. */
+  [[nodiscard]] moho::math::Vector3f OrientationForwardAxis(
+    const moho::math::Quaternionf& orientation
   ) noexcept
   {
-    const Wm3::Quatf& q = orientation;
-    return Wm3::Vec3f{
+    const moho::math::Quaternionf& q = orientation;
+    return moho::math::Vector3f{
       ((q.x * q.z) + (q.w * q.y)) * 2.0f,
       ((q.y * q.z) - (q.w * q.x)) * 2.0f,
       1.0f - (((q.x * q.x) + (q.y * q.y)) * 2.0f),
@@ -88,11 +74,10 @@ namespace
   }
 
   [[nodiscard]] float DotProduct(
-    const Wm3::Vec3f& lhs,
-    const Wm3::Vec3f& rhs
+    const moho::math::Vector3f& lhs,
+    const moho::math::Vector3f& rhs
   ) noexcept
   {
-    // 0x00621D22..0x00621D42: summed z, y, then x.
     return ((lhs.z * rhs.z) + (lhs.y * rhs.y)) + (lhs.x * rhs.x);
   }
 
@@ -101,7 +86,7 @@ namespace
    * (the moving unit's own footprint, never the platform's).
    */
   [[nodiscard]] moho::SNavGoal SingleCellGoalAt(
-    const Wm3::Vec3f& worldPos,
+    const moho::math::Vector3f& worldPos,
     const moho::SFootprint& footprint
   )
   {
@@ -109,11 +94,8 @@ namespace
   }
 
   /**
-   * True when `command` still targets an air unit that is refuelling and is
-   * not the staging structure itself — i.e. the shared dock command has more
-   * work left, so the unit that just undocked should clear the pad instead of
-   * simply ending its task. `excludedCategory` names the platform side of the
-   * handshake ("AIRSTAGINGPLATFORM" for pads, "CARRIER" for carriers).
+   * True when `command` still targets an air unit that is refuelling and is not the staging structure itself — i.e. the
+   * shared dock command has more work left.
    */
   [[nodiscard]] bool CommandHasRefuellingAirUnit(
     const moho::CUnitCommand* const command,
@@ -143,12 +125,8 @@ namespace
   }
 
   /**
-   * Points the owning unit's navigator at the platform's cell. When
-   * `speedThrough` is set the unit is additionally flagged
-   * `UNITSTATE_ForceSpeedThrough` and the navigator is told to fly through
-   * the goal rather than stop on it — the shape used while the unit is still
-   * trying to reach the pad. Without it this is the plain "go stand there and
-   * let the task die" tail.
+   * Points the owning unit's navigator at the platform's cell. When `speedThrough` is set the unit is additionally
+   * flagged `UNITSTATE_ForceSpeedThrough` and the navigator is told to fly through the goal rather than stop on it.
    */
   void SteerTowardPlatform(
     moho::Unit& unit,
@@ -159,7 +137,9 @@ namespace
     const moho::SNavGoal goal = SingleCellGoalAt(platform.GetPosition(), unit.GetFootprint());
 
     if (speedThrough) {
-      unit.mUnitVarDat.mUnitStates |= (1ull << moho::UNITSTATE_ForceSpeedThrough);
+      moho::SIM_SharedWrite(
+        unit.mUnitVarDat.mUnitStates, unit.mUnitVarDat.mUnitStates | (1ull << moho::UNITSTATE_ForceSpeedThrough)
+      );
     }
 
     moho::IAiNavigator* const navigator = unit.AiNavigator;
@@ -177,12 +157,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitRefuel::sType = nullptr;
+  scfa::RType* CUnitRefuel::sType = nullptr;
 
   /**
-   * Address: 0x00620F30 (FUN_00620F30, ??0CUnitRefuel@Moho@@QAE@XZ)
-   *
-   * What it does:
    * Builds one default refuel-task lane with null target and cleared
    * reservation/carrier flags.
    */
@@ -191,12 +168,8 @@ namespace moho
     , mTargetUnit{}
     , mHasTransportReservation(false)
     , mIsCarrier(false)
-    , mPad3A{}
   {}
 
-  /**
-   * Address: 0x00620F50 (FUN_00620F50, ??0CUnitRefuel@Moho@@QAE@@Z)
-   */
   CUnitRefuel::CUnitRefuel(
     Unit* const targetUnit,
     IAiCommandDispatchImpl* const dispatchTask
@@ -205,12 +178,11 @@ namespace moho
     , mTargetUnit{}
     , mHasTransportReservation(false)
     , mIsCarrier(false)
-    , mPad3A{}
   {
     mTargetUnit.ResetFromObject(targetUnit);
 
     if (mUnit != nullptr) {
-      mUnit->mUnitVarDat.mUnitStates |= (1ull << UNITSTATE_Refueling);
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | (1ull << UNITSTATE_Refueling));
       mUnit->UpdateSpeedThroughStatus();
     }
 
@@ -223,19 +195,15 @@ namespace moho
   }
 
   /**
-   * Address: 0x00621060 (FUN_00621060, ??1CUnitRefuel@Moho@@QAE@@Z)
-   * Address: 0x00621250 (FUN_00621250, Moho::CUnitRefuel::dtr)
-   *
-   * The second address is the deleting-destructor thunk MSVC emits for the
-   * vtable slot of any class with a virtual destructor: it runs the body
-   * above, then calls operator delete when bit 0 of its flag argument is
-   * set. Declaring this destructor is what produces it, so there is nothing
-   * separate to write - only the address to record.
+   * The second address is the deleting-destructor thunk MSVC emits for the vtable slot of any class with a virtual
+   * destructor: it runs the body above, then calls operator delete when bit 0 of its flag argument is set.
    */
   CUnitRefuel::~CUnitRefuel()
   {
-    mUnit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_ForceSpeedThrough);
-    mUnit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_Refueling);
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_ForceSpeedThrough)
+    );
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_Refueling));
     mUnit->UpdateSpeedThroughStatus();
 
     if (mUnit->AiNavigator != nullptr) {
@@ -245,7 +213,7 @@ namespace moho
     Unit* const targetUnit = mTargetUnit.GetObjectPtr();
     if (mHasTransportReservation) {
       if (mUnit->UnitMotion != nullptr) {
-        mUnit->UnitMotion->mHeight = gpg::pInf;
+        mUnit->UnitMotion->mHeight = scfa::pInf;
       }
 
       if (targetUnit != nullptr && !targetUnit->IsDead() && !mIsCarrier) {
@@ -267,42 +235,36 @@ namespace moho
   }
 
   /**
-   * Address: 0x00622680 (FUN_00622680, Moho::CUnitRefuel::MemberDeserialize)
-   *
-   * What it does:
    * Reads `CCommandTask` base state, then reads target weak pointer and
    * refuel-mode booleans from archive lanes.
    */
   void CUnitRefuel::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    const gpg::RRef baseRef{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), this, baseRef);
+    const scfa::RRef baseRef{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), this, baseRef);
 
-    const gpg::RRef targetRef{};
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetUnit, targetRef);
+    const scfa::RRef targetRef{};
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetUnit, targetRef);
 
     archive->ReadBool(&mHasTransportReservation);
     archive->ReadBool(&mIsCarrier);
   }
 
   /**
-   * Address: 0x00622710 (FUN_00622710, Moho::CUnitRefuel::MemberSerialize)
-   *
-   * What it does:
    * Writes `CCommandTask` base state, then writes target weak pointer and
    * refuel-mode booleans into archive lanes.
    */
   void CUnitRefuel::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    const gpg::RRef baseRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), this, baseRef);
+    const scfa::RRef baseRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), this, baseRef);
 
-    const gpg::RRef targetRef{};
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetUnit, targetRef);
+    const scfa::RRef targetRef{};
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mTargetUnit, targetRef);
 
     archive->WriteBool(mHasTransportReservation);
     archive->WriteBool(mIsCarrier);
@@ -320,9 +282,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00621490 (FUN_00621490, ?TaskTick@CUnitRefuel@Moho@@UAE?AW4ETaskStatus@2@XZ)
-   *
-   * What it does:
    * Refuel/rearm state machine. See the header for the abort conditions; the
    * per-state behaviour is documented inline below.
    */
@@ -368,7 +327,9 @@ namespace moho
         // approach; otherwise keep steering at the carrier (unless the unit is
         // patrolling or guarding, where the refuel attempt is simply dropped).
         if (transport != nullptr && transport->TransportHasAvailableStorage()) {
-          unit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_ForceSpeedThrough);
+          SIM_SharedWrite(
+            unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_ForceSpeedThrough)
+          );
           IAiCommandDispatchImpl::IssueCarrierLandTask(platform, this);
           mTaskState = NextTaskState(mTaskState);
           mHasTransportReservation = true;
@@ -395,7 +356,9 @@ namespace moho
           return 10;
         }
 
-        VTransform launchTransform{Wm3::Vec3f{0.0f, 0.0f, 0.0f}, Wm3::Quatf{1.0f, 0.0f, 0.0f, 0.0f}};
+        VTransform launchTransform{
+          moho::math::Vector3f{0.0f, 0.0f, 0.0f}, moho::math::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f}
+        };
         if (transport != nullptr) {
           transport->TransportRemoveFromStorage(unit, launchTransform);
         }
@@ -404,9 +367,9 @@ namespace moho
         unit->AdvanceCoords();
         unit->AdvanceCoords();
 
-        const Wm3::Vec3f launchDirection = OrientationForwardAxis(launchTransform.orient_);
+        const moho::math::Vector3f launchDirection = OrientationForwardAxis(launchTransform.orient_);
         const float launchSpeed = unit->GetBlueprint()->Air.MaxAirspeed;
-        const Wm3::Vec3f launchVelocity{
+        const moho::math::Vector3f launchVelocity{
           launchDirection.x * launchSpeed, launchDirection.y * launchSpeed, launchDirection.z * launchSpeed
         };
 
@@ -422,7 +385,7 @@ namespace moho
         // Launched. Drop the refuel flag and, if the shared command still has
         // another aircraft waiting on this carrier, clear the deck by moving
         // off; otherwise just park where we are and end the task.
-        unit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_Refueling);
+        SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_Refueling));
 
         if (unit->IsUnitState(UNITSTATE_Patrolling) || unit->IsUnitState(UNITSTATE_Guarding)) {
           return -1;
@@ -448,7 +411,9 @@ namespace moho
     case TASKSTATE_Preparing:
       // Ask the pad for a landing slot. `-1` lets the platform pick the hook.
       if (transport != nullptr && transport->TransportAssignSlot(unit, -1)) {
-        unit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_ForceSpeedThrough);
+        SIM_SharedWrite(
+          unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_ForceSpeedThrough)
+        );
         transport->TransportAtPickupPosition();
         mTaskState = NextTaskState(mTaskState);
         mHasTransportReservation = true;
@@ -468,8 +433,8 @@ namespace moho
         return -1;
       }
 
-      const Wm3::Vec3f attachPosition = transport->TransportGetAttachBonePosition(unit);
-      const Wm3::Vec3f attachFacing = transport->TransportGetAttachFacing(unit);
+      const moho::math::Vector3f attachPosition = transport->TransportGetAttachBonePosition(unit);
+      const moho::math::Vector3f attachFacing = transport->TransportGetAttachFacing(unit);
       if (!IsValidVector3f(attachPosition)) {
         return -1;
       }
@@ -495,7 +460,7 @@ namespace moho
         return -1;
       }
 
-      const Wm3::Vec3f attachFacing = transport->TransportGetAttachFacing(unit);
+      const moho::math::Vector3f attachFacing = transport->TransportGetAttachFacing(unit);
       if (unit->UnitMotion != nullptr) {
         unit->UnitMotion->SetFacing(attachFacing);
       }
@@ -503,8 +468,8 @@ namespace moho
       const float alignment = DotProduct(attachFacing, OrientationForwardAxis(unit->GetTransform().orient_));
       if (alignment > kAttachFacingAlignment || unit->mVarDat.mLayerMask == LAYER_Land) {
         if (unit->UnitMotion != nullptr) {
-          unit->UnitMotion->SetFacing(Wm3::Vec3f{0.0f, 0.0f, 0.0f});
-          unit->UnitMotion->mHeight = gpg::pInf;
+          unit->UnitMotion->SetFacing(moho::math::Vector3f{0.0f, 0.0f, 0.0f});
+          unit->UnitMotion->mHeight = scfa::pInf;
         }
 
         if (transport->TransportAttachUnit(unit)) {
@@ -534,7 +499,7 @@ namespace moho
     case TASKSTATE_Complete:
       // Airborne again. Drop the refuel flag, and if the shared dock command
       // still lists another refuelling aircraft, vacate the pad for it.
-      unit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_Refueling);
+      SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_Refueling));
 
       if (unit->IsUnitState(UNITSTATE_Patrolling) || unit->IsUnitState(UNITSTATE_Guarding)) {
         return -1;
@@ -557,27 +522,17 @@ namespace moho
   }
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitRefuel>`, vtable 0x00E20A48.
-   *
-   * Address: 0x00BD18B0 (FUN_00BD18B0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFA3C0 (FUN_00BFA3C0 -- the global's destructor.)
-   * Address: 0x00622210 (FUN_00622210 -- `Init`.)
-   * Address: 0x006213D0 (FUN_006213D0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x006213E0 (FUN_006213E0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitRefuelSerializer : gpg::SerSaveLoadHelper<CUnitRefuel>
+  struct CUnitRefuelSerializer : scfa::SerSaveLoadHelper<CUnitRefuel>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B1C18 -- process-global `CUnitRefuelSerializer` singleton.
   moho::CUnitRefuelSerializer gCUnitRefuelSerializer;
 } // namespace

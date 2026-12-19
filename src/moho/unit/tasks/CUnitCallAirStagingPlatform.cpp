@@ -7,7 +7,7 @@
 #include <limits>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/ai/IAiTransport.h"
 #include "moho/path/SNavGoal.h"
@@ -18,7 +18,8 @@
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -46,7 +47,7 @@ namespace
   }
 
   [[nodiscard]] moho::SOCellPos ToCellPos(
-    const Wm3::Vector3f& position,
+    const moho::math::Vector3f& position,
     const moho::SFootprint& footprint
   ) noexcept
   {
@@ -122,12 +123,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitCallAirStagingPlatform::sType = nullptr;
+  scfa::RType* CUnitCallAirStagingPlatform::sType = nullptr;
 
   /**
-   * Address: 0x00601E00 (FUN_00601E00, Moho::CUnitCallAirStagingPlatform::TaskTick)
-   *
-   * What it does:
    * Runs the air-staging call task state machine, steering the owner unit to
    * pickup/attach goals and finalizing transport attach completion.
    */
@@ -169,7 +167,9 @@ namespace moho
       }
 
       if (transport->TransportIsUnitAssignedForPickup(unit)) {
-        unit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskForceSpeedThrough;
+        SIM_SharedWrite(
+          unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kUnitStateMaskForceSpeedThrough
+        );
         if (transport->TransportIsReadyForUnit(unit)) {
           mTaskState = NextTaskState(mTaskState);
         }
@@ -180,7 +180,7 @@ namespace moho
         return -1;
       }
 
-      unit->mUnitVarDat.mUnitStates |= kUnitStateMaskForceSpeedThrough;
+      SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | kUnitStateMaskForceSpeedThrough);
       const SOCellPos goalCell = ToCellPos(platformUnit->GetPosition(), unit->GetFootprint());
       const SNavGoal goal = BuildSingleCellGoal(goalCell, LAYER_Air);
       QueueMoveGoal(this, goal);
@@ -193,8 +193,8 @@ namespace moho
         return -1;
       }
 
-      const Wm3::Vector3f attachPosition = transport->TransportGetAttachBonePosition(unit);
-      const Wm3::Vector3f attachFacing = transport->TransportGetAttachFacing(unit);
+      const moho::math::Vector3f attachPosition = transport->TransportGetAttachBonePosition(unit);
+      const moho::math::Vector3f attachFacing = transport->TransportGetAttachFacing(unit);
       if (!IsValidVector3f(attachPosition)) {
         return -1;
       }
@@ -221,7 +221,7 @@ namespace moho
         mDone = true;
       }
       mTaskState = NextTaskState(mTaskState);
-      unit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskAirStagingPending;
+      SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kUnitStateMaskAirStagingPending);
       return 1;
     }
 
@@ -239,7 +239,7 @@ namespace moho
       const SOCellPos goalCell = ToCellPos(platformUnit->GetPosition(), unit->GetFootprint());
       const SNavGoal goal = BuildSingleCellGoal(goalCell, LAYER_None);
 
-      unit->mUnitVarDat.mUnitStates |= kUnitStateMaskForceSpeedThrough;
+      SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | kUnitStateMaskForceSpeedThrough);
       if (IAiNavigator* const navigator = unit->AiNavigator; navigator != nullptr) {
         navigator->SetSpeedThroughGoal(true);
         navigator->SetGoal(goal);
@@ -252,9 +252,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x006018E0 (FUN_006018E0, ??0CUnitCallAirStagingPlatform@Moho@@QAE@@Z)
-   */
   CUnitCallAirStagingPlatform::CUnitCallAirStagingPlatform(
     CCommandTask* const parentTask,
     Unit* const platformUnit
@@ -265,53 +262,33 @@ namespace moho
     mDone = false;
 
     if (mUnit) {
-      mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskTaskPending;
-      mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskAirStagingPending;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskTaskPending);
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskAirStagingPending);
     }
   }
 
   /**
-   * Address: 0x00601950 (FUN_00601950, ??1CUnitCallAirStagingPlatform@Moho@@QAE@@Z)
-   * Address: 0x00601AA0 (FUN_00601AA0, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * IDA signature:
-   * void __thiscall Moho::CUnitCallAirStagingPlatform::~CUnitCallAirStagingPlatform(
-   *     Moho::CUnitCallAirStagingPlatform *this);
-   *
-   * What it does:
-   * Tears down one air-staging call task. Clears the four owner-unit state
-   * lanes the task owns (`ForceSpeedThrough`, `LandingOnPlatform`,
-   * `TransportLoading`, `WaitingForTransport`); if the attach handshake did
-   * not complete (`!mDone`), restores `UnitMotion::mHeight` to positive
-   * infinity and asks the still-living platform's transport interface to drop
-   * the unit's pickup reservation; finalises the dispatch result lane (1 on
-   * success, 2 on cancellation); unlinks the platform weak-pointer slot from
-   * the platform Unit's intrusive weak-link chain; the base `CCommandTask`
-   * destructor runs implicitly via the standard C++ teardown chain.
+   * Tears down one air-staging call task. Clears the four owner-unit state lanes the task owns (`ForceSpeedThrough`,
+   * `LandingOnPlatform`, `TransportLoading`, `WaitingForTransport`).
    */
   CUnitCallAirStagingPlatform::~CUnitCallAirStagingPlatform()
   {
     // Drop the four state-mask lanes the air-staging-call task owns on the
-    // owning unit (the binary clears these unconditionally before any further
-    // checks; `mUnit` is non-null on a constructed task — the ctor stores
+    // owning unit (`mUnit` is non-null on a constructed task — the ctor stores
     // through it -- so the explicit guard is omitted).
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskForceSpeedThrough;
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskLandingOnPlatform;
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskTransportLoading;
-    mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskWaitingForTransport;
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskForceSpeedThrough);
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskLandingOnPlatform);
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTransportLoading);
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskWaitingForTransport
+    );
 
     if (!mDone) {
-      // Cancellation path: the platform never finished the load handshake.
-      // Float the unit back to the configured ceiling and ask the platform
-      // transport to drop our pickup reservation (the binary's "+0x55C ==
-      // AiTransport" load and slot-5 `TransportRemovePickupUnit(unit, true)`
-      // dispatch). The `IsDead()` guard avoids dispatching through a stale
-      // vtable when the platform was destroyed mid-flight.
+      // Cancellation path: the platform never finished the load handshake. The
+      // `IsDead()` guard avoids dispatching through a stale vtable when the
+      // platform was destroyed mid-flight.
       if (CUnitMotion* const unitMotion = mUnit->UnitMotion; unitMotion != nullptr) {
-        unitMotion->mHeight = gpg::pInf;
+        unitMotion->mHeight = scfa::pInf;
       }
 
       if (
@@ -327,90 +304,69 @@ namespace moho
     // form preserves the cast through `EAiResult` for the same width.
     *mDispatchResult = static_cast<EAiResult>(2 - static_cast<int>(mDone));
 
-    // Detach the platform weak-pointer slot from the platform Unit's
-    // intrusive weak-link chain. The binary inlines the chain walk; the
-    // recovered helper performs the same find-and-relink in one call.
+    // Detach the platform weak-pointer slot from the platform Unit's intrusive
+    // weak-link chain.
     mPlatform.UnlinkFromOwnerChain();
 
     // ~CCommandTask runs implicitly here.
   }
 
   /**
-   * Address: 0x00603DF0 (FUN_00603DF0)
-   *
-   * What it does:
    * Loads base command-task state plus air-staging platform weak pointer and
    * completion flag from archive data.
    */
   void CUnitCallAirStagingPlatform::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     int,
-    const gpg::RRef&
+    const scfa::RRef&
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mPlatform, nullOwner);
+    scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), nullOwner);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mPlatform, nullOwner);
     archive->ReadBool(&mDone);
   }
 
   /**
-   * Address: 0x00603E80 (FUN_00603E80)
-   *
-   * What it does:
    * Saves base command-task state plus air-staging platform weak pointer and
    * completion flag into archive data.
    */
   void CUnitCallAirStagingPlatform::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     int,
-    const gpg::RRef&
+    const scfa::RRef&
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RRef nullOwner{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), nullOwner);
-    archive->Write(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mPlatform, nullOwner);
+    scfa::RRef nullOwner{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), nullOwner);
+    archive->Write(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mPlatform, nullOwner);
     archive->WriteBool(mDone);
   }
 
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
 
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitCallAirStagingPlatform>`, vtable 0x00E1FDF4.
-   *
-   * Address: 0x00BCFD80 (FUN_00BCFD80 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF97D0 (FUN_00BF97D0 -- the global's destructor.)
-   * Address: 0x00602F80 (FUN_00602F80 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x00602F90 (FUN_00602F90 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x006031B0 (FUN_006031B0 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x006031C0 (FUN_006031C0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x006025F0 (FUN_006025F0 -- `Init`.)
-   * Address: 0x00601C20 (FUN_00601C20 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00601C30 (FUN_00601C30 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitCallAirStagingPlatformSerializer : gpg::SerSaveLoadHelper<CUnitCallAirStagingPlatform>
+  struct CUnitCallAirStagingPlatformSerializer : scfa::SerSaveLoadHelper<CUnitCallAirStagingPlatform>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B0E2C -- process-global `CUnitCallAirStagingPlatformSerializer` singleton.
   moho::CUnitCallAirStagingPlatformSerializer gCUnitCallAirStagingPlatformSerializer;
 } // namespace

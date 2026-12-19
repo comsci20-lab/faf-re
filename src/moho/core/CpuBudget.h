@@ -9,12 +9,13 @@
 namespace moho
 {
   /**
-   * Engine addition (issue #633): the number of CPUs the process may run on, which sizes the worker pools.
-   * The pools look at it at every dispatch, so it is kept here rather than asked of the OS each time:
-   * read at the first call, again at once when the engine changes the process's CPUs (`SetProcessCpus`),
-   * and otherwise once it is `kRefreshPeriodNs` old, so a change made from outside is still seen and two
-   * reads that age brings are at least that far apart. Once there is an answer, no caller waits for
-   * another's read of the OS: it takes the last answer meanwhile.
+   * Added in our engine implementation (issue #633): the number of CPUs the process may run on, which
+   * sizes the worker pools. The pools look at it at every dispatch, so it is kept here rather than asked
+   * of the OS each time: read at the first call, again at once when the changes made in our engine
+   * implementation the process's CPUs (`SetProcessCpus`), and otherwise once it is `kRefreshPeriodNs` old,
+   * so a change made from outside is still seen and two reads that age brings are at least that far apart.
+   * Once there is an answer, no caller waits for another's read of the OS: it takes the last answer
+   * meanwhile.
    * No result depends on it: a pool walks the same chunks whatever its worker count.
    */
   class CCpuBudget
@@ -61,10 +62,7 @@ namespace moho
   /// The process's budget, read through `GetProcessAffinityMask`.
   [[nodiscard]] CCpuBudget& ProcessCpuBudget() noexcept;
 
-  /**
-   * Engine addition (issue #633): the CPUs the worker pools may use now, at least 1. `ProcessCpuBudget`'s
-   * count, or with `/nocpucountcache` on the process's command line `ProcessCpusNow`, as before the budget.
-   */
+  /** Added in our engine implementation (issue #633): the CPUs the worker pools may use now, at least 1. */
   [[nodiscard]] unsigned int UsableProcessCpus();
 
   /// The OS's answer now, at least 1: for a count that is kept. Unless `/nocpucountcache`, it is also
@@ -72,9 +70,8 @@ namespace moho
   [[nodiscard]] unsigned int ProcessCpusNow() noexcept;
 
   /**
-   * Engine addition (issue #633): the engine's way to change the process's CPUs (`--cpus`,
-   * `/singleproc`, Lua's `SetProcessAffinityMask`). Sets them, then refreshes `ProcessCpuBudget` (unless
-   * `/nocpucountcache`), so the pools size to the new set at their next dispatch. False when the OS refuses the mask.
+   * Added in our engine implementation (issue #633): the engine's way to change the process's CPUs (`--cpus`,
+   * `/singleproc`, Lua's `SetProcessAffinityMask`).
    */
   [[nodiscard]] bool SetProcessCpus(std::uintptr_t mask) noexcept;
 } // namespace moho

@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the binary: how the client draws a map's water bodies
+// Added in our engine implementation: how the client draws a map's water bodies
 // (.plans/water-levels/PLAN.md). Without bodies nothing here is used and every water
 // pass draws exactly what it drew before.
 
@@ -37,16 +37,13 @@ namespace moho
 
   /**
    * The levels of the four corners of the river block whose first corner is vertex `(x, z)` (the even vertices
-   * `(x, z)`, `(x + 2, z)`, `(x, z + 2)`, `(x + 2, z + 2)`, in that order): the river's level field there, a corner
-   * outside the field taking the mean of the others. False when the block is not a river's.
+   * `(x, z)`, `(x + 2, z)`, `(x, z + 2)`, `(x + 2, z + 2)`, in that order): the river's level field there.
    */
   [[nodiscard]] bool RiverBlockCorners(const STIMap& map, std::int32_t x, std::int32_t z, float (&level)[4]) noexcept;
 
   /**
-   * The levels of the nine vertices of the river block whose first corner is vertex `(x, z)`, row by row (`level[3 * j
-   * + i]` is vertex `(x + i, z + j)`): the river's level field there, a vertex outside the field taking the mean of the
-   * others. A river's mesh is drawn in quads of one cell with these as the heights of their corners, the surface the
-   * sim's `GetSurfaceHeight` sees. False when the block is not a river's.
+   * The levels of the nine vertices of the river block whose first corner is vertex `(x, z)`, row by row
+   * (`level[3 * j + i]` is vertex `(x + i, z + j)`): the river's level field there.
    */
   [[nodiscard]] bool RiverBlockVertices(const STIMap& map, std::int32_t x, std::int32_t z, float (&level)[9]) noexcept;
 
@@ -54,10 +51,8 @@ namespace moho
   [[nodiscard]] std::uint32_t WaterBodiesGeneration(const STIMap& map) noexcept;
 
   /**
-   * The level the terrain shader's `WaterElevation` takes. The shader colours terrain under
-   * water by the water map's depth and also tests `terrain height < WaterElevation`; with
-   * bodies the highest water level makes that test pass under every body, so each lake bed
-   * is coloured as the sea bed is. Without bodies the sea level, as before.
+   * The level the terrain shader's `WaterElevation` takes. The shader colours terrain under water by the water map's
+   * depth and also tests `terrain height < WaterElevation`.
    */
   [[nodiscard]] float WaterBodyTerrainShaderLevel(const STIMap& map) noexcept;
 
@@ -100,15 +95,13 @@ namespace moho
 
     /**
      * One 8-bit texel per 2 x 2 block (the layout of the water map): the number of the water that owns the block
-     * (`WaterOfBlock(...).body`, 0 the sea). The water pixel shader of a projected grid drops the pixels of blocks it
-     * does not own. Rebuilt with the levels when the bodies change; null without bodies.
+     * (`WaterOfBlock(...).body`, 0 the sea).
      */
     [[nodiscard]] static std::shared_ptr<CD3DDynamicTextureSheet> OwnerTexture(IWldTerrainRes* terrainRes);
 
     /**
      * The terrain's water level map: one 32-bit texel per 2 x 2 block with the level and abyss of the water that owns
      * the block (WaterLevelTexel.h), which the patched terrain effect reads instead of the water map's baked depth.
-     * Rebuilt with the bodies; null without bodies.
      */
     [[nodiscard]] static std::shared_ptr<CD3DDynamicTextureSheet> LevelTexture(IWldTerrainRes* terrainRes);
 
@@ -116,9 +109,8 @@ namespace moho
     static void Release();
 
     /**
-     * The reflection a body's surface samples: the meshes mirrored at its level when it is the
-     * level `SetBodyReflection` was given, otherwise a cleared target, so a lake reflects the
-     * sky and not units mirrored at the sea.
+     * The reflection a body's surface samples: the meshes mirrored at its level when it is the level
+     * `SetBodyReflection` was given, otherwise a cleared target.
      */
     [[nodiscard]] static std::shared_ptr<ID3DRenderTarget> ReflectionFor(float level);
 

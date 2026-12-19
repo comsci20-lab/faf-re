@@ -11,22 +11,18 @@
 namespace moho::queue_reorder
 {
   /**
-   * Engine addition (`ui_QueueReorder`): plans a change to unit command queues as the two queue
-   * edits the retail command stream already has, so nothing new reaches the sim:
-   *
-   * - a removal is `CMDST_RemoveCommandFromQueue` (one order off one unit's queue; the other units
-   *   that share the order keep it), what retail's Shift+Ctrl+right-click on an order sends;
+   * - a removal is `CMDST_RemoveCommandFromQueue` (one order off one unit's queue; the other
+   *   units that share the order keep it)
    * - an insert is one `CMDST_IssueCommand` carrying a copy of an order with `mIndex` set to the
-   *   order it goes before. The retail sim inserts before the order with that id in each unit's
-   *   queue (FUN_006F12C0 0x006F1411..0x006F1440); `kAppend` (top byte 0xFF) appends.
+   *   order it goes before.
    *
    * The sim only drops what a unit is doing when the order it carries out leaves the front of its
    * queue: removing the head raises UCQS_NeedsRefresh, which interrupts the unit's command dispatch
-   * (IAiCommandDispatchImpl::OnEvent, 0x00599030), while an insert raises UCQS_CommandInserted and a
-   * removal further back UCQS_Changed, neither of which interrupts it. So an order that has to be
-   * carried out now goes in front by taking the current order off and putting a copy of it back
-   * behind (`Step` order below); a build copied that way finds its half-built structure again
-   * (CUnitMobileBuildTask, 0x005F6C70).
+   * (IAiCommandDispatchImpl::OnEvent), while an insert raises UCQS_CommandInserted and a removal
+   * further back UCQS_Changed, neither of which interrupts it. So an order that has to be carried
+   * out now goes in front by taking the current order off and putting a copy of it back behind
+   * (`Step` order below); a build copied that way finds its half-built structure again
+   * (CUnitMobileBuildTask).
    *
    * The planner is pure: it reads the order ids of each queue, head first, and returns the steps,
    * which are sent in order.
@@ -75,20 +71,15 @@ namespace moho::queue_reorder
   };
 
   /**
-   * "Do this one first" for `units`: each unit carries `chosen` out now. A unit that holds it
-   * moves it to the front (EEarlierOrders::Keep) or drops the orders before it (Drop); a unit that
-   * doesn't gets a copy in front, or as its only order when its queue is empty. A unit whose
-   * current order already is `chosen` is left alone. When the current order can't be copied, the
-   * chosen order goes right behind it instead: it comes next.
+   * "Do this one first" for `units`: each unit carries `chosen` out now. A unit that holds it moves it to the front
+   * (EEarlierOrders::Keep) or drops the orders before it (Drop); a unit that doesn't gets a copy in front.
    */
   [[nodiscard]] Plan
   PlanTakeFirst(const std::vector<UnitQueue>& units, CmdId chosen, EEarlierOrders earlier, const CanCopyFn& canCopy);
 
   /**
-   * Drag and drop in the queue: in every queue that holds both `moved` and `target`, `moved` takes
-   * `target`'s place - after it when dragged forward (from earlier in the queue), before it when
-   * dragged back. Dropped in front of the current order, it is carried out now, as with
-   * PlanTakeFirst. Queues that lack either order are left alone.
+   * Drag and drop in the queue: in every queue that holds both `moved` and `target`, `moved` takes `target`'s place -
+   * after it when dragged forward (from earlier in the queue), before it when dragged back.
    */
   [[nodiscard]] Plan
   PlanMoveToTarget(const std::vector<UnitQueue>& units, CmdId moved, CmdId target, const CanCopyFn& canCopy);

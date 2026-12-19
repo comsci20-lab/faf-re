@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issues #632, #633): the sim and UI worker pools' dispatches ask the kernel for the
-// process's CPUs at most once per refresh period, and at every dispatch with `/nocpucountcache`.
-// On macOS GetProcessAffinityMask asks sysctlbyname("hw.logicalcpu"); this program defines sysctlbyname
-// itself, so the engine's calls come here, are counted, and go on to the system's.
+// Added in our engine implementation (issues #632, #633): the sim and UI worker pools' dispatches ask
+// the kernel for the process's CPUs at most once per refresh period, and at every dispatch with
+// `/nocpucountcache`. On macOS GetProcessAffinityMask asks sysctlbyname("hw.logicalcpu"); this program
+// defines sysctlbyname itself, so the engine's calls come here, are counted, and go on to the system's.
 
 #include <gtest/gtest.h>
 

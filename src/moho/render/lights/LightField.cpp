@@ -1,20 +1,20 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/render/lights/LightField.h"
-#include "gpg/gal/D3D9Utils.h"
+#include "scfa/gal/D3D9Utils.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/OutputContext.hpp"
-#include "gpg/gal/RenderProfiler.h"
-#include "gpg/gal/RenderTarget.hpp"
-#include "gpg/gal/RenderTargetContext.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/lights/LightCollector.h"
@@ -70,7 +70,7 @@ namespace moho::lights
 
   namespace
   {
-    using namespace gpg::gal;
+    using namespace scfa::gal;
 
     constexpr std::uint32_t kCellsMax = 512;   // cells of the field per side at the top levels (High, Ultra)
     constexpr std::uint32_t kLayers = 5;       // sea bed, then four heights above the surface
@@ -79,8 +79,7 @@ namespace moho::lights
     constexpr float kCellLadder[] = {0.5f, 1.0f, 2.0f, 4.0f, 8.0f, 16.0f};
 
     // Cells per side by quality level (ren_DynLights): the field is cells x cells x kLayers cells of 48 bytes, an atlas
-    // of 8 bytes a texel and two visibility buffers (105 MB at 512). Low lights big explosions and Medium the common
-    // effects, which do not need the finest shadows; High and Ultra keep 512. A multiple of kTile.
+    // of 8 bytes a texel and two visibility buffers (105 MB at 512).
     std::uint32_t CellsForLevel(
       const int level
     )
@@ -593,7 +592,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
       const std::uint32_t kCells = CellsForLevel(ren_DynLights);
       if (s.cells != kCells) {
         if (s.cells != 0U) {
-          gpg::Logf("Light field: %u cells a side, was %u: the buffers are made again", kCells, s.cells);
+          scfa::Logf("Light field: %u cells a side, was %u: the buffers are made again", kCells, s.cells);
         }
         s.fieldBuffer.reset();
         s.visBuffer[0].reset();
@@ -619,7 +618,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
         draw.sampler = GpuSampler::PointClamp;
         s.copy = device.CreateGpuProgram(draw);
         if (s.compute == nullptr || s.copy == nullptr) {
-          gpg::Warnf("Light field disabled: its GPU programs did not compile");
+          scfa::Warnf("Light field disabled: its GPU programs did not compile");
           s.failed = true;
           return false;
         }
@@ -654,7 +653,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
           s.lightBuffer == nullptr || s.fieldBuffer == nullptr || s.casterBuffer == nullptr ||
           s.visBuffer[0] == nullptr || s.visBuffer[1] == nullptr
         ) {
-          gpg::Warnf("Light field disabled: its GPU buffers could not be created");
+          scfa::Warnf("Light field disabled: its GPU buffers could not be created");
           s.failed = true;
           return false;
         }
@@ -663,11 +662,11 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
         const RenderTargetContext context(kCells * kLayers, kCells * 3U, kAtlasFormat);
         s.frame.atlas = device.CreateRenderTarget(&context);
         if (s.frame.atlas == nullptr) {
-          gpg::Warnf("Light field disabled: no %ux%u RGBA16F render target", kCells * kLayers, kCells * 3U);
+          scfa::Warnf("Light field disabled: no %ux%u RGBA16F render target", kCells * kLayers, kCells * 3U);
           s.failed = true;
           return false;
         }
-        gpg::Logf(
+        scfa::Logf(
           "Light field: %ux%u RGBA16F atlas, %u cells x %u layers, %zu light slots",
           kCells * kLayers,
           kCells * 3U,
@@ -697,7 +696,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
       const float corners[5][2] = {{0.0f, 0.0f}, {w, 0.0f}, {0.0f, h}, {w, h}, {w * 0.5f, h * 0.5f}};
       bool any = false;
       for (const auto& corner : corners) {
-        const GeomLine3 ray = camera.Unproject(Wm3::Vector2f(corner[0], corner[1]));
+        const GeomLine3 ray = camera.Unproject(moho::math::Vector2f(corner[0], corner[1]));
         float t = 1.0f;
         float lastX = ray.pos.x;
         float lastZ = ray.pos.z;
@@ -756,7 +755,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
     const auto refuse = [&](const char* const reason) {
       if (!s.loggedRefusal) {
         s.loggedRefusal = true;
-        gpg::Warnf("Light field is not available: %s; the light grid is used", reason);
+        scfa::Warnf("Light field is not available: %s; the light grid is used", reason);
       }
       return false;
     };
@@ -815,7 +814,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
       s.computeLevels = device->CreateGpuProgram(desc);
       if (s.computeLevels == nullptr) {
         s.levelsProgramFailed = true;
-        gpg::Warnf("Light field: the pass for water bodies did not compile; the sea level is used for all waters");
+        scfa::Warnf("Light field: the pass for water bodies did not compile; the sea level is used for all waters");
         return false;
       }
       return true;
@@ -837,7 +836,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
       s.levelWords.clear();
       if (levelsWanted) {
         s.levelWords = BuildWaterLevelWords(terrain.waterContext, terrain.waterLevel, s.levelBlocksX, s.levelBlocksZ);
-        gpg::Logf(
+        scfa::Logf(
           "Light field: water bodies generation %u, a level for each of %ux%u blocks",
           terrain.waterGeneration,
           s.levelBlocksX,
@@ -880,7 +879,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
         }
       }
       device->UpdateGpuBuffer(*s.heightBuffer, 0U, words, packed.data());
-      gpg::Logf(
+      scfa::Logf(
         "Light field: sun direction (%.3f, %.3f, %.3f), %s",
         terrain.sunDirection[0],
         terrain.sunDirection[1],
@@ -891,7 +890,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
       s.heightWidth = terrain.width;
       s.heightHeight = terrain.height;
       // a check of the unit: the raw sample against the engine's own elevation
-      gpg::Logf(
+      scfa::Logf(
         "Light field: terrain %ux%u samples uploaded; sample (200,200) = %.3f, engine elevation %.3f; water %s at %.2f",
         terrain.width,
         terrain.height,

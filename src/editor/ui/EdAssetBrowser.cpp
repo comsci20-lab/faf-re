@@ -12,7 +12,7 @@
 #include "editor/ui/EdIconFont.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "moho/misc/CVirtualFileSystem.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -142,7 +142,7 @@ namespace scfa::editor
       return a.name < b.name;
     });
     mListed[k] = true;
-    gpg::Logf("editor: asset browser: %zu %s", out.size(), AssetKindName(kind));
+    scfa::Logf("editor: asset browser: %zu %s", out.size(), AssetKindName(kind));
     return out;
   }
 
@@ -215,7 +215,7 @@ namespace scfa::editor
     }
     mMarks.Used(e);
     SaveMarks();
-    gpg::Logf("editor: asset browser: picked %s %s", AssetKindName(e.kind), e.key.c_str());
+    scfa::Logf("editor: asset browser: picked %s %s", AssetKindName(e.kind), e.key.c_str());
   }
 
   bool EdAssetBrowser::TakeEffectAsk(

@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, dedicated server: which sim speed news reaches the server's console.
+// Added in our engine implementation, dedicated server: which sim speed news reaches the
+// server's console.
 //
 // Build: cmake --build --preset linux-clang-x64-release-plain --target scfa_server_tests
 // Run:   build/linux-clang-x64-release-plain/scfa_server_tests   (exit code = failures)

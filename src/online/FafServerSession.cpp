@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP2): FAF's lobby client (src/online/FafServerSession.h).
+// Added in our engine implementation (in-game launcher plan, WP2): FAF's lobby client
+// (src/online/FafServerSession.h).
 
 #include "online/FafServerSession.h"
 
@@ -379,7 +380,7 @@ namespace scfa::online
       Fail("no faf-uid program set");
       return;
     }
-    Log("connecting to " + HostOf(url));
+    Log("linking up to " + HostOf(url));
     if (const auto opened = mSocket.Open(url, {}, mSettings.userAgent + "/" + mSettings.version); !opened) {
       Fail("the lobby: " + opened.error());
       return;

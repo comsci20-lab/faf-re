@@ -14,8 +14,8 @@
 #include <typeinfo>
 #include <vector>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
 #include "legacy/containers/Vector.h"
 #include "legacy/math/X87Math.h"
 #include "moho/animation/CAniActor.h"
@@ -34,8 +34,8 @@
 #include "moho/render/camera/VTransform.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/console/CConCommand.h"
 
 #if SCFA_ARCH_X64
@@ -80,15 +80,14 @@ namespace moho
 #if SCFA_ARCH_X64
 namespace
 {
-  /// Engine addition (sim_AnimKernel): a transform per lane, structure of arrays.
+  /// Added in our engine implementation (sim_AnimKernel): a transform per lane,
+  /// structure of arrays.
   struct STransform4
   {
     __m128 w, x, y, z; // orientation (scalar first)
     __m128 px, py, pz; // position
   };
 
-  /// `VTransform::Compose(lhs, rhs)` per lane: `MultiplyQuat`-like product in the order of 0x00549C7B..0x00549D5C,
-  /// then `rhs.pos + MultQuadVec(lhs.pos, rhs.orient)` with `QuatToMatrix`'s products and the row sums started at 0.
   [[nodiscard]] inline STransform4 Compose4(
     const STransform4& l,
     const STransform4& r
@@ -245,7 +244,7 @@ namespace
 
 namespace
 {
-  constexpr const char* kLuaExpectedRangeWarning = "%s\n  expected between %d and %d args, but got %d";
+  constexpr const char* kLuaExpectedRangeWarning = "%s\n  accepts %d to %d arguments, but received %d";
   constexpr const char* kCreateAnimatorName = "CreateAnimator";
   constexpr const char* kCreateAnimatorClassName = "<global>";
   constexpr const char* kCreateAnimatorHelpText = "CreateAnimator(unit) -- create a manipulator for playing animations";
@@ -282,20 +281,19 @@ namespace
   // (pointer-free on-disk data, so the same layout on every architecture).
   // `moho::SScaHeader` (RScaResource.h) describes the same record, but its
   // +0x08/+0x10 names (boneCount/keysPerBone) are really the frame count and
-  // the bone-track count, as the frame stride at 0x0063FDD0 shows.
+  // the bone-track count, as the frame stride shows.
   struct AnimationClipHeader
   {
-    std::uint8_t mReserved00[0x08];
-    std::uint32_t mFrameCount;          // +0x08
-    float mDurationSeconds;             // +0x0C
-    std::uint32_t mBoneTrackCount;      // +0x10
-    std::uint32_t mBoneNameTableOffset; // +0x14 (from the header start; NUL-separated names)
+    char mMagic[4]; // "ANIM"
+    std::uint32_t mVersion;
+    std::uint32_t mFrameCount;
+    float mDurationSeconds;
+    std::uint32_t mBoneTrackCount;
+    std::uint32_t mBoneNameTableOffset; // from the header start; NUL-separated names
   };
 
-  // The loaded SCA image: `RScaResource::mStart` (+0x2C) is the file header,
-  // `RScaResource::mEnd` (+0x30) the animation section (a 28-byte root
-  // transform, then the frames). Both point into the resource's own file
-  // buffer, so the header record is read straight out of those bytes.
+  // The loaded SCA image: `RScaResource::mStart` is the file header, `RScaResource::mEnd` the animation
+  // section (a 28-byte root transform, then the frames).
   [[nodiscard]] const AnimationClipHeader* ScaClipHeader(
     const moho::RScaResource& resource
   ) noexcept
@@ -303,10 +301,7 @@ namespace
     return reinterpret_cast<const AnimationClipHeader*>(resource.mStart);
   }
 
-  // Frame `index` of a clip: the animation section starts with a 28-byte root
-  // transform, each frame is an 8-byte prefix (time, flags) plus one 28-byte
-  // `SScaAnimKey` (position, then rotation in VTransform::orient_ memory order
-  // w,x,y,z) per bone track (0x0063FDD0: stride = 28 * tracks + 8, base + 28).
+  // Frame `index` of a clip: the animation section starts with a 28-byte root transform.
   [[nodiscard]] const moho::SScaAnimKey* AnimationFrameKeys(
     const moho::RScaResource& resource,
     const std::uint32_t boneTrackCount,
@@ -320,9 +315,6 @@ namespace
   }
 
   /**
-   * Address: 0x0063EE30 (FUN_0063EE30)
-   *
-   * What it does:
    * Returns the skeleton bone a pose bone was built from (`skel->mBones[bone.mIdx]`),
    * or null when the pose's skeleton has no such index.
    */
@@ -357,9 +349,6 @@ namespace
   }
 
   /**
-   * Address: 0x006413A0 (FUN_006413A0, func_GetAnimationBone)
-   *
-   * What it does:
    * Resolves one Lua bone selector (name/index) for the manipulator owner
    * actor skeleton and raises Lua errors for unknown/invalid selectors.
    */
@@ -377,30 +366,30 @@ namespace
       }
 
       const moho::CAniActor* const ownerActor = manipulator.mOwnerActor;
-      GPG_ASSERT(ownerActor != nullptr);
+      SCFA_ASSERT(ownerActor != nullptr);
       const std::shared_ptr<const moho::CAniSkel> skeleton =
         ownerActor ? ownerActor->GetSkeleton() : std::shared_ptr<const moho::CAniSkel>{};
       const int boneIndex = skeleton ? skeleton->FindBoneIndex(boneName) : -1;
       if (boneIndex < 0) {
-        const fa::string msg = gpg::STR_Printf("Unknown bone %s", boneName);
+        const fa::string msg = scfa::STR_Printf("Bone %s missing", boneName);
         RaiseLuaErrorWithMessage(rawState, msg.c_str());
       }
       return boneIndex;
     }
 
     if (lua_type(rawState, boneArg.m_stackIndex) != LUA_TNUMBER) {
-      RaiseLuaErrorWithMessage(rawState, "Could not resolve bone from lua object. Must be string or int.");
+      RaiseLuaErrorWithMessage(rawState, "Unable to resolve bone from lua object. Must be string or int.");
     }
 
     const int boneIndex = boneArg.GetInteger();
     const moho::CAniActor* const ownerActor = manipulator.mOwnerActor;
-    GPG_ASSERT(ownerActor != nullptr);
+    SCFA_ASSERT(ownerActor != nullptr);
     const std::shared_ptr<const moho::CAniSkel> skeleton =
       ownerActor ? ownerActor->GetSkeleton() : std::shared_ptr<const moho::CAniSkel>{};
     const moho::SAniSkelBone* const bone =
       (skeleton != nullptr && boneIndex >= 0) ? skeleton->GetBone(static_cast<std::uint32_t>(boneIndex)) : nullptr;
     if (bone == nullptr) {
-      const fa::string msg = gpg::STR_Printf("Unknown bone %i", boneIndex);
+      const fa::string msg = scfa::STR_Printf("Bone %i missing", boneIndex);
       RaiseLuaErrorWithMessage(rawState, msg.c_str());
     }
 
@@ -408,31 +397,18 @@ namespace
   }
 
   /**
-   * Address: 0x006422E0 (FUN_006422E0,
-   *   ?AddBase_IAniManipulator@CAnimationManipulatorTypeInfo@Moho@@SGXPAVRType@gpg@@@Z)
-   *
-   * IDA signature:
-   * void __stdcall Moho::CAnimationManipulatorTypeInfo::AddBase_IAniManipulator(
-   *     gpg::RType* typeInfo);
-   *
-   * What it does:
-   * Registers `IAniManipulator` as the zero-offset base of the animation
-   * manipulator type, caching the descriptor in `IAniManipulator::sType` on
-   * first lookup - that static is what the other manipulator reflection paths
-   * read, so dropping the store leaves them resolving null.
+   * Registers `IAniManipulator` as the zero-offset base of the animation manipulator type, caching the descriptor in
+   * `IAniManipulator::sType` on first lookup - that static is what the other manipulator reflection paths read.
    */
   void AddIAniManipulatorBase(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBaseViaSlot<moho::IAniManipulator>(typeInfo);
+    scfa::AddReflectedBaseViaSlot<moho::IAniManipulator>(typeInfo);
   }
 
   using TypeInfo = moho::CAnimationManipulatorTypeInfo;
 
-  /**
-   * Address: 0x00BFAF90 (FUN_00BFAF90, atexit destructor of the CAnimationManipulatorTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& GetCAnimationManipulatorTypeInfo() noexcept
   {
     static TypeInfo sInstance;
@@ -444,9 +420,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x006423C0 (FUN_006423C0, func_CreateCAnimationManipulatorObject)
-   *
-   * What it does:
    * Materializes the `CAnimationManipulator` Lua userdata factory object.
    */
   [[nodiscard]] LuaPlus::LuaObject func_CreateCAnimationManipulatorObject(
@@ -460,13 +433,10 @@ namespace moho
   int cfunc_CAnimationManipulatorPlayAnim(lua_State* luaContext);
   int cfunc_CAnimationManipulatorPlayAnimL(LuaPlus::LuaState* state);
 
-  gpg::RType* CAnimationManipulator::sType = nullptr;
+  scfa::RType* CAnimationManipulator::sType = nullptr;
   CScrLuaMetatableFactory<CAnimationManipulator> CScrLuaMetatableFactory<CAnimationManipulator>::sInstance{};
 
   /**
-   * Address: 0x10015880 (constructor shape)
-   *
-   * What it does:
    * Stores one metatable-factory index used by `CScrLuaObjectFactory::Get`.
    */
   CScrLuaMetatableFactory<CAnimationManipulator>::CScrLuaMetatableFactory()
@@ -479,10 +449,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641E10 (FUN_00641E10,
-   * ?Create@?$CScrLuaMetatableFactory@VCAnimationManipulator@Moho@@@Moho@@MAE?AVLuaObject@LuaPlus@@PAVLuaState@4@@Z)
-   *
-   * What it does:
    * Creates the default metatable used by `CAnimationManipulator` Lua userdata.
    */
   LuaPlus::LuaObject CScrLuaMetatableFactory<CAnimationManipulator>::Create(
@@ -493,9 +459,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006404B0 (FUN_006404B0, cfunc_CreateAnimator)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_CreateAnimatorL`.
    */
   int cfunc_CreateAnimator(
@@ -506,9 +469,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006404D0 (FUN_006404D0, func_CreateAnimator_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global `CreateAnimator(unit, [bindGoalUnit])` Lua binder.
    */
   CScrLuaInitForm* func_CreateAnimator_LuaFuncDef()
@@ -525,9 +485,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640530 (FUN_00640530, cfunc_CreateAnimatorL)
-   *
-   * What it does:
    * Reads `(unit, [bool])`, creates one animation manipulator bound to that
    * unit's actor/sim lane, and returns the Lua userdata.
    */
@@ -545,7 +502,8 @@ namespace moho
     Unit* const unit = SCR_FromLua_Unit(unitObject);
     const bool bindGoalUnit = argumentCount > 1 ? LuaPlus::LuaStackObject(state, 2).GetBoolean() : false;
 
-    CAnimationManipulator* const manipulator = [&] { // engine addition: made in the unit's part block (sim_UnitParts)
+    CAnimationManipulator* const manipulator =
+      [&] { // Added in our engine implementation: made in the unit's part block (sim_UnitParts)
       const SUnitPartScope partScope(unit);
       return new CAnimationManipulator(unit->SimulationRef, unit->AniActor, bindGoalUnit ? unit : nullptr);
     }();
@@ -554,9 +512,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640670 (FUN_00640670, cfunc_CAnimationManipulatorPlayAnim)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorPlayAnimL`.
    */
@@ -568,9 +523,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006406F0 (FUN_006406F0, cfunc_CAnimationManipulatorPlayAnimL)
-   *
-   * What it does:
    * Reads `(animManipulator, filename, [looping])`, validates filename, loads
    * one animation resource by path, and applies it as current clip state.
    */
@@ -595,12 +547,12 @@ namespace moho
     const char* const filename = lua_tostring(rawState, 2);
     if (filename == nullptr) {
       filenameArg.TypeError("string");
-      lua_pushstring(rawState, "PlayAnim: Got empty filename");
+      lua_pushstring(rawState, "PlayAnim: file name is empty");
       (void)lua_gettop(rawState);
       lua_error(rawState);
     }
     if (filename[0] == '\0') {
-      lua_pushstring(rawState, "PlayAnim: Got empty filename");
+      lua_pushstring(rawState, "PlayAnim: file name is empty");
       (void)lua_gettop(rawState);
       lua_error(rawState);
     }
@@ -617,9 +569,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640690 (FUN_00640690, func_CAnimationManipulatorPlayAnim_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:PlayAnim(...)` Lua binder.
    */
   CScrLuaInitForm* func_CAnimationManipulatorPlayAnim_LuaFuncDef()
@@ -636,9 +585,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640A20 (FUN_00640A20, cfunc_CAnimationManipulatorSetRate)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorSetRateL`.
    */
@@ -650,9 +596,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640A40 (FUN_00640A40, func_CAnimationManipulatorSetRate_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:SetRate(rate)` Lua binder.
    */
   CScrLuaInitForm* func_CAnimationManipulatorSetRate_LuaFuncDef()
@@ -669,9 +612,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640AA0 (FUN_00640AA0, cfunc_CAnimationManipulatorSetRateL)
-   *
-   * What it does:
    * Resolves one animation manipulator object and applies a new playback rate.
    */
   int cfunc_CAnimationManipulatorSetRateL(
@@ -696,9 +636,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006408E0 (FUN_006408E0, cfunc_CAnimationManipulatorGetRate)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorGetRateL`.
    */
@@ -710,9 +647,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640900 (FUN_00640900, func_CAnimationManipulatorGetRate_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:GetRate()` Lua binder.
    */
   CScrLuaInitForm* func_CAnimationManipulatorGetRate_LuaFuncDef()
@@ -729,9 +663,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640960 (FUN_00640960, cfunc_CAnimationManipulatorGetRateL)
-   *
-   * What it does:
    * Resolves one animation manipulator from Lua and returns current playback
    * rate.
    */
@@ -749,9 +680,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640BA0 (FUN_00640BA0, cfunc_CAnimationManipulatorGetAnimationFraction)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorGetAnimationFractionL`.
    */
@@ -763,9 +691,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640BC0 (FUN_00640BC0, func_CAnimationManipulatorGetAnimationFraction_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:GetAnimationFraction()` Lua binder.
    */
   CScrLuaInitForm* func_CAnimationManipulatorGetAnimationFraction_LuaFuncDef()
@@ -782,9 +707,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640C20 (FUN_00640C20, cfunc_CAnimationManipulatorGetAnimationFractionL)
-   *
-   * What it does:
    * Resolves one animation manipulator from Lua and returns normalized
    * animation progress.
    */
@@ -802,9 +724,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640D10 (FUN_00640D10, cfunc_CAnimationManipulatorSetAnimationFraction)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorSetAnimationFractionL`.
    */
@@ -816,9 +735,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640D30 (FUN_00640D30, func_CAnimationManipulatorSetAnimationFraction_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:SetAnimationFraction(fraction)` Lua
    * binder.
    */
@@ -836,9 +752,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640D90 (FUN_00640D90, cfunc_CAnimationManipulatorSetAnimationFractionL)
-   *
-   * What it does:
    * Resolves one animation manipulator from Lua, clamps fraction into `[0, 1]`
    * and applies the new playback position.
    */
@@ -858,7 +771,7 @@ namespace moho
     }
 
     float fraction = static_cast<float>(lua_tonumber(rawState, 2));
-    // 0x00640E55..0x00640E84: `f > 1 ? 1 : f`, then `f > 0 ? f : 0` (NaN -> 0).
+    // `f > 1 ? 1 : f`, then `f > 0 ? f : 0` (NaN -> 0).
     fraction = (fraction > 1.0f) ? 1.0f : fraction;
     fraction = (fraction > 0.0f) ? fraction : 0.0f;
     manipulator->SetAnimationFraction(fraction);
@@ -866,9 +779,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640EB0 (FUN_00640EB0, cfunc_CAnimationManipulatorGetAnimationTime)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorGetAnimationTimeL`.
    */
@@ -880,9 +790,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640ED0 (FUN_00640ED0, func_CAnimationManipulatorGetAnimationTime_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:GetAnimationTime()` Lua binder.
    */
   CScrLuaInitForm* func_CAnimationManipulatorGetAnimationTime_LuaFuncDef()
@@ -899,9 +806,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640F30 (FUN_00640F30, cfunc_CAnimationManipulatorGetAnimationTimeL)
-   *
-   * What it does:
    * Resolves one animation manipulator from Lua and returns current animation
    * time in seconds.
    */
@@ -919,9 +823,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00640FF0 (FUN_00640FF0, cfunc_CAnimationManipulatorSetAnimationTime)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorSetAnimationTimeL`.
    */
@@ -933,9 +834,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641010 (FUN_00641010, func_CAnimationManipulatorSetAnimationTime_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:SetAnimationTime(fraction)` Lua
    * binder.
    */
@@ -953,9 +851,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641070 (FUN_00641070, cfunc_CAnimationManipulatorSetAnimationTimeL)
-   *
-   * What it does:
    * Resolves one animation manipulator from Lua and applies the requested
    * absolute animation time.
    */
@@ -980,9 +875,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641160 (FUN_00641160, cfunc_CAnimationManipulatorGetAnimationDuration)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorGetAnimationDurationL`.
    */
@@ -994,9 +886,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641180 (FUN_00641180, func_CAnimationManipulatorGetAnimationDuration_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:GetAnimationDuration()` Lua binder.
    */
   CScrLuaInitForm* func_CAnimationManipulatorGetAnimationDuration_LuaFuncDef()
@@ -1013,9 +902,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006411E0 (FUN_006411E0, cfunc_CAnimationManipulatorGetAnimationDurationL)
-   *
-   * What it does:
    * Resolves one animation manipulator from Lua and returns clip duration in
    * seconds.
    */
@@ -1033,9 +919,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006415F0 (FUN_006415F0, cfunc_CAnimationManipulatorSetBoneEnabled)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorSetBoneEnabledL`.
    */
@@ -1046,14 +929,7 @@ namespace moho
     return cfunc_CAnimationManipulatorSetBoneEnabledL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /**
-   * Address: 0x00641610 (FUN_00641610, func_CAnimationManipulatorSetBoneEnabled_LuaFuncDef)
-   *
-   * What it does:
-   * Publishes the
-   * `CAnimationManipulator:SetBoneEnabled(bone, value, include_decscendants=true)`
-   * Lua binder.
-   */
+  /** Publishes the `CAnimationManipulator:SetBoneEnabled(bone, value, include_decscendants=true)` Lua binder. */
   CScrLuaInitForm* func_CAnimationManipulatorSetBoneEnabled_LuaFuncDef()
   {
     static CScrLuaBinder binder(
@@ -1068,9 +944,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641670 (FUN_00641670, cfunc_CAnimationManipulatorSetBoneEnabledL)
-   *
-   * What it does:
    * Resolves one animation manipulator, one bone selector (name/index), and
    * enable flags from Lua, then toggles the bone lane.
    */
@@ -1082,7 +955,7 @@ namespace moho
     const int argumentCount = lua_gettop(rawState);
     if (argumentCount < 3 || argumentCount > 4) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kSetBoneEnabledHelpText, 3, 4, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kSetBoneEnabledHelpText, 3, 4, argumentCount
       );
     }
 
@@ -1095,15 +968,11 @@ namespace moho
     LuaPlus::LuaStackObject enabledArg(state, 3);
     const bool enabled = enabledArg.GetBoolean();
 
-    // 0x00641743..0x641766: the binary inverts the fourth argument. Without
-    // it the descendants are included; with it, `GetBoolean` true clears the
-    // flag (`mov [include], 0` then `jnz` past the store of 1) and false sets
-    // it. So `SetBoneEnabled(bone, value, false)` also switches the bone's
+    // Without it the descendants are included; with it, `GetBoolean` true
+    // clears the flag and false sets it. So
+    // `SetBoneEnabled(bone, value, false)` also switches the bone's
     // descendants, and `true` switches the bone alone, against what the help
-    // text says. Taking the argument at its word slid a bone that retail
-    // leaves at rest (Random Events' Lattice units disable every bone but
-    // their unpack bones with `false`), which moved the beams fired from it:
-    // replay 28120672 desynced at beat 14450.
+    // text says.
     bool includeDescendants = true;
     if (lua_gettop(rawState) >= 4) {
       LuaPlus::LuaStackObject includeArg(state, 4);
@@ -1116,9 +985,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006417B0 (FUN_006417B0, cfunc_CAnimationManipulatorSetOverwriteMode)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorSetOverwriteModeL`.
    */
@@ -1130,9 +996,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006417D0 (FUN_006417D0, func_CAnimationManipulatorSetOverwriteMode_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:SetOverwriteMode(bool)` Lua binder.
    */
   CScrLuaInitForm* func_CAnimationManipulatorSetOverwriteMode_LuaFuncDef()
@@ -1149,9 +1012,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641830 (FUN_00641830, cfunc_CAnimationManipulatorSetOverwriteModeL)
-   *
-   * What it does:
    * Resolves one animation manipulator from Lua and updates overwrite-mode
    * behavior.
    */
@@ -1170,9 +1030,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006418F0 (FUN_006418F0, cfunc_CAnimationManipulatorSetDisableOnSignal)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorSetDisableOnSignalL`.
    */
@@ -1184,9 +1041,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641910 (FUN_00641910, func_CAnimationManipulatorSetDisableOnSignal_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:SetDisableOnSignal(bool)` Lua binder.
    */
   CScrLuaInitForm* func_CAnimationManipulatorSetDisableOnSignal_LuaFuncDef()
@@ -1203,9 +1057,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641970 (FUN_00641970, cfunc_CAnimationManipulatorSetDisableOnSignalL)
-   *
-   * What it does:
    * Resolves one animation manipulator from Lua and updates disable-on-signal
    * behavior.
    */
@@ -1224,9 +1075,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641A30 (FUN_00641A30, cfunc_CAnimationManipulatorSetDirectionalAnim)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CAnimationManipulatorSetDirectionalAnimL`.
    */
@@ -1238,9 +1086,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641A50 (FUN_00641A50, func_CAnimationManipulatorSetDirectionalAnim_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CAnimationManipulator:SetDirectionalAnim(bool)` Lua binder.
    */
   CScrLuaInitForm* func_CAnimationManipulatorSetDirectionalAnim_LuaFuncDef()
@@ -1257,9 +1102,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00641AB0 (FUN_00641AB0, cfunc_CAnimationManipulatorSetDirectionalAnimL)
-   *
-   * What it does:
    * Resolves one animation manipulator from Lua and updates directional
    * animation behavior.
    */
@@ -1278,20 +1120,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063F460 (FUN_0063F460, ??0CAnimationManipulation@Moho@@QAE@@Z)
-   * Mangled: ??0CAnimationManipulation@Moho@@QAE@@Z
-   *
-   * IDA signature:
-   * Moho::CAnimationManipulation::CAnimationManipulation(
-   *   Moho::Unit *a1, Moho::CAniActor *a2,
-   *   Moho::CAnimationManipulator *this, Moho::Sim *a4);
-   *
-   * What it does:
-   * Constructs an animation manipulator owned by `sim`/`ownerActor`, head-inserts
-   * an intrusive goal weak link into `goalMotionScaleUnit`'s weak chain, queries
-   * the owner actor skeleton to size the bone mask, zero-initializes runtime
-   * flags and shared animation-resource lanes, and materializes Lua userdata
-   * for script bindings.
+   * Constructs an animation manipulator owned by `sim`/`ownerActor`, head-inserts an intrusive goal weak link into
+   * `goalMotionScaleUnit`'s weak chain, queries the owner actor skeleton to size the bone mask.
    */
   CAnimationManipulator::CAnimationManipulator(
     Sim* const sim,
@@ -1312,15 +1142,10 @@ namespace moho
     , mDisableOnSignal(false)
     , mDirectionalAnim(false)
   {
-    // 0x0063F4A3..0x0063F4C1: size the bone mask to the owner's skeleton and enable
-    // every bone (sub_641B70 is the inlined SBitStorage32::Resize(count, true) that
-    // InitializeBoneMask (0x0063EFA0) also wraps).
     const std::shared_ptr<const CAniSkel> skeleton = ownerActor->GetSkeleton();
     InitializeBoneMask(static_cast<std::uint32_t>(skeleton->mBones.size()));
-    // Size the bone mask to the owner skeleton and set every bit, so a fresh
-    // manipulator starts out affecting all bones. sub_641B70 computes the
-    // word count as (boneCount + 31) >> 5 and fills with -1; Resize is that
-    // same operation.
+    // Size the bone mask to the owner skeleton and set every bit; Resize is
+    // that same operation.
     //
     // The previous stand-in only fetched the skeleton and dropped it, so the
     // mask was left at its default size regardless of the skeleton.
@@ -1343,9 +1168,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x0063F380 (FUN_0063F380, ??0CAnimationManipulator@Moho@@QAE@XZ)
-   */
   CAnimationManipulator::CAnimationManipulator()
     : mGoal()
     , mBoneMask{}
@@ -1361,9 +1183,6 @@ namespace moho
     , mDirectionalAnim(false)
   {}
 
-  /**
-   * Address: 0x0063F8D0 (FUN_0063F8D0, ??1CAnimationManipulator@Moho@@UAE@XZ)
-   */
   CAnimationManipulator::~CAnimationManipulator()
   {
     mAnimationRef.reset();
@@ -1371,28 +1190,22 @@ namespace moho
     mGoal.UnlinkFromOwnerChain();
   }
 
-  /**
-   * Address: 0x0063EEE0 (FUN_0063EEE0, ?GetClass@CAnimationManipulator@Moho@@UBEPAVRType@gpg@@XZ)
-   */
-  gpg::RType* CAnimationManipulator::GetClass() const
+  scfa::RType* CAnimationManipulator::GetClass() const
   {
-    return gpg::CachedLookup<moho::CAnimationManipulator>(moho::CAnimationManipulator::sType);
+    return scfa::CachedLookup<moho::CAnimationManipulator>(moho::CAnimationManipulator::sType);
   }
 
-  /**
-   * Address: 0x0063EF00 (FUN_0063EF00, ?GetDerivedObjectRef@CAnimationManipulator@Moho@@UAE?AVRRef@gpg@@XZ)
-   */
-  gpg::RRef CAnimationManipulator::GetDerivedObjectRef()
+  scfa::RRef CAnimationManipulator::GetDerivedObjectRef()
   {
-    return gpg::MakeTypedRef(this, gpg::CachedLookup<moho::CAnimationManipulator>(moho::CAnimationManipulator::sType));
+    return scfa::MakeTypedRef(
+      this, scfa::CachedLookup<moho::CAnimationManipulator>(moho::CAnimationManipulator::sType)
+    );
   }
 
   namespace
   {
     /**
-     * 0x0063FE34..0x006400A4 of `ManipulatorUpdate` without the store to +0xA8: the animation time this tick's
-     * update leaves. Its own function (engine refactor) so that `IsPoseSteady` predicts it with the same
-     * instructions.
+     * Its own function (engine refactor) so that `IsPoseSteady` predicts it with the same instructions.
      */
     [[nodiscard]] float AdvancedAnimationTime(
       const CAnimationManipulator& manipulator,
@@ -1401,47 +1214,45 @@ namespace moho
     {
       float animationTime = manipulator.mAnimationTime;
 
-      // 0x0063FE34..0x0063FEF7: a directional animation runs backwards while the
-      // goal unit moves against its own facing.
+      // A directional animation runs backwards while the goal unit moves
+      // against its own facing.
       float rate = manipulator.mRate;
       if (manipulator.mDirectionalAnim) {
         Unit* const unit = manipulator.mGoal.GetObjectPtr();
-        // Engine addition (sim_ParallelPose): inside a queued pose job, the inputs copied at queue time.
+        // Added in our engine implementation (sim_ParallelPose): inside a queued pose job, the inputs
+        // copied at queue time.
         const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
-        const Wm3::Quatf& q = jobInputs != nullptr ? jobInputs->mTransformOrient : unit->GetTransform().orient_;
-        const Wm3::Vec3f velocity = jobInputs != nullptr ? jobInputs->mVelocity : unit->GetVelocity();
+        const moho::math::Quaternionf& q =
+          jobInputs != nullptr ? jobInputs->mTransformOrient : unit->GetTransform().orient_;
+        const moho::math::Vector3f velocity = jobInputs != nullptr ? jobInputs->mVelocity : unit->GetVelocity();
         const float forwardX = 2.0f * (q.x * q.z + q.w * q.y);
         const float forwardY = 2.0f * (q.y * q.z - q.w * q.x);
         const float forwardZ = 1.0f - 2.0f * (q.x * q.x + q.y * q.y);
-        // 0x0063FEC4..0x0063FEE8 sums the dot product as (y + z) + x.
         if (0.0f > (((velocity.y * forwardY) + (velocity.z * forwardZ)) + (velocity.x * forwardX))) {
           rate = -manipulator.mRate;
         }
       }
 
-      // 0x0063FEF7..0x0063FFC5: advance by rate * 0.1 per tick; with a goal unit
-      // attached the step is scaled by its speed over the blueprint's MaxSpeed
-      // (times ten), floored at 0.25 while the unit is turning.
+      // Advance by rate * 0.1 per tick; with a goal unit attached the step is
+      // scaled by its speed over the blueprint's MaxSpeed (times ten), floored
+      // at 0.25 while the unit is turning.
       if (!manipulator.mIgnoreMotionScaling) {
         Unit* const unit = manipulator.mGoal.GetObjectPtr();
         if (unit == nullptr) {
           animationTime += rate * 0.1f;
         } else {
-          // Engine addition (sim_ParallelPose): inside a queued pose job, the inputs copied at queue time.
+          // Added in our engine implementation (sim_ParallelPose): inside a queued pose job, the inputs
+          // copied at queue time.
           const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
-          const Wm3::Vec3f velocity = jobInputs != nullptr ? jobInputs->mVelocity : unit->GetVelocity();
+          const moho::math::Vector3f velocity = jobInputs != nullptr ? jobInputs->mVelocity : unit->GetVelocity();
           const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
           const float speedFraction = speed / unit->GetBlueprint()->Physics.MaxSpeed;
-          const Wm3::Quatf& orientation =
+          const moho::math::Quaternionf& orientation =
             jobInputs != nullptr ? jobInputs->mCurOrient : unit->mVarDat.mCurTransform.orient_;
-          const Wm3::Quatf& prevOrientation =
+          const moho::math::Quaternionf& prevOrientation =
             jobInputs != nullptr ? jobInputs->mLastOrient : unit->mVarDat.mLastTransform.orient_;
-          // 0x0063FFDE: `0x004F0B40` is a 16-byte memcmp, so this is bitwise
-          // inequality (a -0/+0 lane flip counts as turning), which is exactly
-          // Wm3 `Quaternion::operator==`.
           const bool turning = !(orientation == prevOrientation);
           float motionScale = speedFraction * 10.0f;
-          // 0x0063FFF5 `comiss scale, 0.25; jbe`: `scale > 0.25 ? scale : 0.25`.
           if (turning && !(motionScale > 0.25f)) {
             motionScale = 0.25f;
           }
@@ -1462,7 +1273,8 @@ namespace moho
       return animationTime;
     }
 
-    /// `UpdateTriggeredState` (0x0063FB10) without the signal: whether the clip is done at `animationTime`.
+    /// `UpdateTriggeredState` without the signal: whether the clip is done at
+    /// `animationTime`.
     [[nodiscard]] bool ShouldSignalAt(
       const CAnimationManipulator& manipulator,
       const float animationTime
@@ -1476,7 +1288,7 @@ namespace moho
       return missingAnimation || zeroRate || (!manipulator.mLooping && (reachedStart || reachedEnd));
     }
 
-    /// 0x006400C4..0x006400F4: the clip position, in frames, of `animationTime`.
+    /// The clip position, in frames, of `animationTime`.
     [[nodiscard]] float FramePositionAt(
       const AnimationClipHeader& clip,
       const float animationTime
@@ -1498,8 +1310,9 @@ namespace moho
 
   std::uint8_t CAnimationManipulator::PoseWriteKindOfLastUpdate() const
   {
-    // The update returns before the bone loop without a clip (0x0063FDEA, 0x0063FDF7) and when it has just
-    // signalled with DisableOnSignal set (0x006400B7); mTriggered holds what it signalled.
+    // The update returns before the bone loop without a clip and when it has
+    // just signalled with DisableOnSignal set; mTriggered holds what it
+    // signalled.
     const RScaResource* const resource = mAnimationRef.get();
     if (resource == nullptr || ScaClipHeader(*resource)->mFrameCount == 0u || (mTriggered && mDisableOnSignal)) {
       return kPoseWriteNone;
@@ -1508,14 +1321,7 @@ namespace moho
   }
 
 #if SCFA_ARCH_64BIT
-  /**
-   * Engine addition (sim_PoseSteadySkip), not in the binary. The update (0x0063FDD0) writes the time (+0xA8),
-   * the signal (0x0063FB10: mTriggered, and the waiters it wakes when set), the frame-changed flag (+0xB1) and
-   * the last frame position (+0xAC), and blends the clip's keys at that time into the watched bones (relative
-   * to what they hold, or over them with OverwriteMode). It holds when all of those would be written as they
-   * are, and the bones would get the keys of the last update: no setter ran since (they mark the write kind
-   * unknown) and the update would take the same path.
-   */
+  /** Added in our engine implementation (sim_PoseSteadySkip). */
   bool CAnimationManipulator::IsPoseSteady() const
   {
     const std::uint8_t lastKind = mPoseWriteKind;
@@ -1551,9 +1357,6 @@ namespace moho
   }
 #endif
 
-  /**
-   * Address: 0x0063FDD0 (FUN_0063FDD0, CAnimationManipulator::ManipulatorUpdate)
-   */
   bool CAnimationManipulator::ManipulatorUpdate()
   {
     const RScaResource* const resource = mAnimationRef.get();
@@ -1565,7 +1368,7 @@ namespace moho
       return false;
     }
 
-    mAnimationTime = AdvancedAnimationTime(*this, *clip); // 0x0063FE34..0x006400A4
+    mAnimationTime = AdvancedAnimationTime(*this, *clip);
     const float duration = clip->mDurationSeconds;
 
     bool result = UpdateTriggeredState();
@@ -1573,8 +1376,8 @@ namespace moho
       return result;
     }
 
-    // 0x00640006..0x0064035B: pick the two frames around the current time and
-    // blend every watched, unmasked bone into the owner's pose.
+    // Pick the two frames around the current time and blend every watched,
+    // unmasked bone into the owner's pose.
     const std::uint32_t frameCount = clip->mFrameCount;
     const float framePosition = FramePositionAt(*clip, mAnimationTime);
     std::int32_t frameIndex = 0;
@@ -1599,13 +1402,13 @@ namespace moho
     const float frac = framePosition - static_cast<float>(frameIndex);
     const float invFrac = 1.0f - frac;
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_AnimRestCache): the pose's skeleton is read once, not copied per bone, and a bone's rest
-    // inverse comes from the skeleton's table (the same value). A bone owned by another pose takes the old path.
+    // Added in our engine implementation (sim_AnimRestCache): the pose's skeleton is read once, not copied per
+    // bone, and a bone's rest inverse comes from the skeleton's table (the same value). A bone owned by another
+    // pose takes the old path.
     const CAniSkel* const restSkeleton = (sim_AnimRestCache && !mOverwriteMode) ? pose->mSkeleton.get() : nullptr;
 #endif
 
-    // One track's new bone transform: the binary's loop body (0x00640006..0x0064035B), false when the track is
-    // skipped. It writes nothing; the caller stores the result into `outBone`.
+    // It writes nothing; the caller stores the result into `outBone`.
     const auto computeTrack = [&](const std::uint32_t track, CAniPoseBone*& outBone, VTransform& outLocal) -> bool {
       const std::uint32_t boneIndex = static_cast<std::uint32_t>(mWatchBones[track].mBoneIndex);
       if (boneIndex >= poseBoneCount || poseBones == nullptr) {
@@ -1617,27 +1420,26 @@ namespace moho
       const SScaAnimKey& key0 = keys0[track];
       const SScaAnimKey& key1 = keys1[track];
       VTransform keyTransform{};
-      // 0x00640265 / 0x00640291: `0.001 > frac` takes key 0, then
       // `0.001 > 1 - frac` takes key 1; anything else (NaN included) lerps.
       if (!(0.001f > frac)) {
         if (!(0.001f > invFrac)) {
           keyTransform.pos_.x = key0.position[0] + (key1.position[0] - key0.position[0]) * frac;
           keyTransform.pos_.y = key0.position[1] + (key1.position[1] - key0.position[1]) * frac;
           keyTransform.pos_.z = key0.position[2] + (key1.position[2] - key0.position[2]) * frac;
-          Wm3::Quatf blended{};
+          moho::math::Quaternionf blended{};
           (void)QuatLERP(&key1.rotation, &key0.rotation, &blended, frac);
           keyTransform.orient_ = blended;
         } else {
           // Raw SCA key floats (on-disk float arrays) loaded into the math types.
-          std::memcpy(static_cast<void*>(&keyTransform.pos_), key1.position, sizeof(keyTransform.pos_));
+          std::memcpy(static_cast<void*>(&keyTransform.pos_), &key1.position, sizeof(keyTransform.pos_));
           // Raw SCA key floats (on-disk float arrays) loaded into the math types.
-          std::memcpy(static_cast<void*>(&keyTransform.orient_), key1.rotation, sizeof(keyTransform.orient_));
+          std::memcpy(static_cast<void*>(&keyTransform.orient_), &key1.rotation, sizeof(keyTransform.orient_));
         }
       } else {
         // Raw SCA key floats (on-disk float arrays) loaded into the math types.
-        std::memcpy(static_cast<void*>(&keyTransform.pos_), key0.position, sizeof(keyTransform.pos_));
+        std::memcpy(static_cast<void*>(&keyTransform.pos_), &key0.position, sizeof(keyTransform.pos_));
         // Raw SCA key floats (on-disk float arrays) loaded into the math types.
-        std::memcpy(static_cast<void*>(&keyTransform.orient_), key0.rotation, sizeof(keyTransform.orient_));
+        std::memcpy(static_cast<void*>(&keyTransform.orient_), &key0.rotation, sizeof(keyTransform.orient_));
       }
 
       CAniPoseBone& bone = poseBones[boneIndex];
@@ -1645,7 +1447,7 @@ namespace moho
       if (!mOverwriteMode) {
         // Relative mode: the key is expressed against the skeleton's rest
         // transform, so strip that first and layer the result over the bone's
-        // current local transform (0x0054BD80).
+        // current local transform.
 #if SCFA_ARCH_64BIT
         const VTransform* const cachedInverse = (restSkeleton != nullptr && bone.mPose == pose)
           ? restSkeleton->RestInverse(static_cast<std::uint32_t>(bone.mIdx))
@@ -1658,7 +1460,7 @@ namespace moho
             if (std::memcmp(&fresh, cachedInverse, sizeof(VTransform)) != 0) {
               static std::uint32_t sMismatches = 0u;
               if (++sMismatches <= 50u) {
-                gpg::Warnf("ANIMRESTCACHE mismatch: bone %d", static_cast<int>(bone.mIdx));
+                scfa::Warnf("ANIMRESTCACHE mismatch: bone %d", static_cast<int>(bone.mIdx));
               }
               restInverse = fresh;
             }
@@ -1685,10 +1487,10 @@ namespace moho
     };
 
 #if SCFA_ARCH_X64
-    // Engine addition (sim_AnimKernel): four tracks at a time. Each track reads its keys, its bone's rest inverse and
-    // its bone and writes only its bone, so with no bone named twice the tracks are independent and the writes go out
-    // in track order afterwards. Fewer than kAnimKernelMinTracks tracks run the scalar loop (deterministic switch-over;
-    // both give the same values, sim_AnimKernelCheck compares them).
+    // Added in our engine implementation (sim_AnimKernel): four tracks at a time. Each track reads its keys, its bone's
+    // rest inverse and its bone and writes only its bone, so with no bone named twice the tracks are independent and
+    // the writes go out in track order afterwards. Fewer than kAnimKernelMinTracks tracks run the scalar loop
+    // (deterministic switch-over; both give the same values, sim_AnimKernelCheck compares them).
     constexpr std::uint32_t kAnimKernelMinTracks = 4u;
     bool kernelDone = false;
     if (
@@ -1794,7 +1596,7 @@ namespace moho
               ) {
                 static std::uint32_t sMismatches = 0u;
                 if (++sMismatches <= 50u) {
-                  gpg::Warnf(
+                  scfa::Warnf(
                     "ANIMKERNEL mismatch: track %u bone %d", active[group + lane], static_cast<int>(bones[lane]->mIdx)
                   );
                 }
@@ -1823,9 +1625,6 @@ namespace moho
     return result;
   }
 
-  /**
-   * Address: 0x0063F9E0 (FUN_0063F9E0)
-   */
   void CAnimationManipulator::SetAnimationFraction(
     const float fraction
   )
@@ -1839,20 +1638,17 @@ namespace moho
     if (mLooping) {
       normalized = normalized - std::floor(normalized);
     } else {
-      // 0x0063FA1F..0x0063FA3D: `1 > f ? f : 1`, then `0 > f ? 0 : f`.
+      // `1 > f ? f : 1`, then `0 > f ? 0 : f`.
       normalized = (1.0f > normalized) ? normalized : 1.0f;
       normalized = (0.0f > normalized) ? 0.0f : normalized;
     }
 
     mAnimationTime = clip->mDurationSeconds * normalized;
-    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
+    ForgetPoseWrites(); // Added in our engine implementation (sim_PoseSteadySkip)
     // Seeking changes playback position only. The original publishes the
     // completion event on a subsequent update, not from this setter.
   }
 
-  /**
-   * Address: 0x0063FA90 (FUN_0063FA90)
-   */
   void CAnimationManipulator::SetAnimationTime(
     const float timeSeconds
   )
@@ -1864,48 +1660,39 @@ namespace moho
 
     const float duration = clip->mDurationSeconds;
     if (mLooping) {
-      // 0x0063FAB4..0x0063FABE: a zero duration skips the wrap and stores 0.
+      // A zero duration skips the wrap and stores 0.
       mAnimationTime = duration != 0.0f ? WrapPositiveModulo(timeSeconds, duration) : 0.0f;
     } else {
-      // 0x0063FAE8..0x0063FAFE: `duration > t ? t : duration`, then
       // `0 > t ? 0 : t`.
       const float capped = (duration > timeSeconds) ? timeSeconds : duration;
       mAnimationTime = (0.0f > capped) ? 0.0f : capped;
     }
-    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
+    ForgetPoseWrites(); // Added in our engine implementation (sim_PoseSteadySkip)
 
     // Preserve the pending event until the next animation update.
   }
 
-  /**
-   * Address: 0x0063FB10 (FUN_0063FB10)
-   */
   bool CAnimationManipulator::UpdateTriggeredState()
   {
     const bool shouldSignal = ShouldSignalAt(*this, mAnimationTime);
 
-    // Publish through the task-event, not by writing `mTriggered`: 0x0063FB10
-    // reaches `CTaskEvent::EventSetSignaled` on both of its exits (0x0063FB45
-    // for the false arm, 0x0063FB8B for the true one), and that is what drains
-    // `mWaitLinks` and unstages the threads parked on this manipulator. Setting
-    // the flag alone left every `WaitFor(animator)` in the sim suspended for
-    // good - which is why a factory's roll-off thread never reached its
-    // `DetachAll`, and the unit it had just finished stayed attached to it.
+    // Publish through the task-event, and that is what drains `mWaitLinks` and
+    // unstages the threads parked on this manipulator. Setting the flag alone
+    // left every `WaitFor(animator)` in the sim suspended for good - which is
+    // why a factory's roll-off thread never reached its `DetachAll`, and the
+    // unit it had just finished stayed attached to it.
     EventSetSignaled(shouldSignal);
     return shouldSignal;
   }
 
-  /**
-   * Address: 0x0063FBA0 (FUN_0063FBA0)
-   */
   void CAnimationManipulator::SetAnimationResource(
     const bool looping,
     std::shared_ptr<RScaResource> resource
   )
   {
     if (resource) {
-      // 0x0063FBC1..0x0063FC5A: rebuild the watch-bone bindings from the clip's
-      // bone-name table, resolving each name against the owner's skeleton.
+      // Rebuild the watch-bone bindings from the clip's bone-name table,
+      // resolving each name against the owner's skeleton.
       const std::shared_ptr<const CAniSkel> skeleton = mOwnerActor->GetSkeleton();
       const AnimationClipHeader* const clip = ScaClipHeader(*resource);
       const std::uint32_t boneTrackCount = clip->mBoneTrackCount;
@@ -1924,19 +1711,13 @@ namespace moho
     mAnimationTime = 0.0f;
     mLastFramePosition = -1.0f;
     mLooping = looping;
-    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
+    ForgetPoseWrites(); // Added in our engine implementation (sim_PoseSteadySkip)
     UpdateTriggeredState();
   }
 
   /**
-   * Address: 0x006412C0 (FUN_006412C0)
-   *
-   * What it does:
-   * Sets one bone's animation-mask bit and, when `includeDescendants` is set,
-   * recurses into that bone's children. The skeleton stores only the upward
-   * parent link, so the child set is gathered by
-   * `CAniSkel::CollectChildBoneIndices` (0x0054A840) and walked at
-   * 0x0064135F..0x0064137D, recursing with the same two flags.
+   * Sets one bone's animation-mask bit and, when `includeDescendants` is set, recurses into that bone's children. The
+   * skeleton stores only the upward parent link, recursing with the same two flags.
    */
   void CAnimationManipulator::SetBoneEnabled(
     const std::int32_t boneIndex,
@@ -1949,7 +1730,7 @@ namespace moho
     }
 
     mBoneMask.SetBit(static_cast<std::uint32_t>(boneIndex), enabled);
-    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
+    ForgetPoseWrites(); // Added in our engine implementation (sim_PoseSteadySkip)
 
     if (!includeDescendants) {
       return;
@@ -1986,7 +1767,6 @@ namespace moho
   float CAnimationManipulator::GetAnimationFraction() const
   {
     const float duration = GetAnimationDuration();
-    // 0x00640CC8 `comiss duration, 0; jbe`: only an ordered positive duration divides.
     if (!(duration > 0.0f)) {
       return 0.0f;
     }
@@ -2008,9 +1788,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063EF80 (FUN_0063EF80)
-   *
-   * What it does:
    * Sets overwrite-mode flag lane controlling pose overwrite behavior.
    */
   void CAnimationManipulator::SetOverwriteMode(
@@ -2018,13 +1795,10 @@ namespace moho
   ) noexcept
   {
     mOverwriteMode = enabled;
-    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
+    ForgetPoseWrites(); // Added in our engine implementation (sim_PoseSteadySkip)
   }
 
   /**
-   * Address: 0x0063EF90 (FUN_0063EF90)
-   *
-   * What it does:
    * Sets disable-on-signal behavior flag lane.
    */
   void CAnimationManipulator::SetDisableOnSignal(
@@ -2032,13 +1806,10 @@ namespace moho
   ) noexcept
   {
     mDisableOnSignal = enabled;
-    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
+    ForgetPoseWrites(); // Added in our engine implementation (sim_PoseSteadySkip)
   }
 
   /**
-   * Address: 0x0063EFA0 (FUN_0063EFA0)
-   *
-   * What it does:
    * Sets directional-animation playback flag lane.
    */
   void CAnimationManipulator::SetDirectionalAnim(
@@ -2053,46 +1824,31 @@ namespace moho
   )
   {
     mBoneMask.Resize(boneCount, true);
-    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
+    ForgetPoseWrites(); // Added in our engine implementation (sim_PoseSteadySkip)
   }
 
-  /**
-   * Address: 0x0063F040 (FUN_0063F040, Moho::CAnimationManipulatorTypeInfo::CAnimationManipulatorTypeInfo)
-   */
   CAnimationManipulatorTypeInfo::CAnimationManipulatorTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CAnimationManipulator), this);
+    scfa::PreRegisterRType(typeid(CAnimationManipulator), this);
   }
 
-  /**
-   * Address: 0x0063F0E0 (FUN_0063F0E0, scalar deleting destructor thunk)
-   */
   CAnimationManipulatorTypeInfo::~CAnimationManipulatorTypeInfo() = default;
 
-  /**
-   * Address: 0x0063F0D0 (FUN_0063F0D0, ?GetName@CAnimationManipulatorTypeInfo@Moho@@UBEPBDXZ)
-   */
   const char* CAnimationManipulatorTypeInfo::GetName() const
   {
     return "CAnimationManipulator";
   }
 
-  /**
-   * Address: 0x0063F0A0 (FUN_0063F0A0, ?Init@CAnimationManipulatorTypeInfo@Moho@@UAEXXZ)
-   */
   void CAnimationManipulatorTypeInfo::Init()
   {
     size_ = sizeof(CAnimationManipulator);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddIAniManipulatorBase(this);
     Finish();
   }
 
   /**
-   * Address: 0x00BD2D90 (FUN_00BD2D90, register_CAnimationManipulatorTypeInfo)
-   *
-   * What it does:
    * Forces startup construction/preregistration for `CAnimationManipulator` RTTI.
    */
   void register_CAnimationManipulatorTypeInfo()
@@ -2115,13 +1871,13 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CAnimationManipulatorTypeInfo_344280,
   moho::register_CAnimationManipulatorTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   GetCAnimationManipulatorTypeInfo_344280,
   GetCAnimationManipulatorTypeInfo
 )
@@ -2131,14 +1887,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -2168,59 +1918,43 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0063F230 (FUN_0063F230)
-   */
   void CAnimationManipulator::MemberConstruct(
-    gpg::ReadArchive&,
+    scfa::ReadArchive&,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    result.SetUnowned(gpg::MakeRRef(new CAnimationManipulator()), 0u);
+    result.SetUnowned(scfa::MakeRRef(new CAnimationManipulator()), 0u);
   }
 
-  /**
-   * `gpg::SerConstructHelper<CAnimationManipulator>`, vtable 0x00E2255C.
-   *
-   * Address: 0x00BD2DB0 (FUN_00BD2DB0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFAFF0 (FUN_00BFAFF0 -- the global's destructor.)
-   * Address: 0x00641E70 (FUN_00641E70 -- `Init`.)
-   * Address: 0x0063F220 (FUN_0063F220 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x00642340 (FUN_00642340 -- `Delete`.)
-   */
-  struct CAnimationManipulatorConstruct : gpg::SerConstructHelper<CAnimationManipulator>
+  struct CAnimationManipulatorConstruct : scfa::SerConstructHelper<CAnimationManipulator>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B2930 -- process-global `CAnimationManipulatorConstruct` singleton.
   moho::CAnimationManipulatorConstruct gCAnimationManipulatorConstruct;
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x00642A50 (FUN_00642A50, DeserializeCAnimationManipulatorState)
-   *
-   * What it does:
    * Loads CAnimationManipulator-specific serialization fields after
    * IAniManipulator base payload.
    */
   void CAnimationManipulator::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<moho::IAniManipulator>(), static_cast<moho::IAniManipulator*>(this), nullOwner);
-    archive->Read(gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mGoal, nullOwner);
-    archive->Read(gpg::RTypeOf<std::vector<bool>>(), &mBoneMask, nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::IAniManipulator>(), static_cast<moho::IAniManipulator*>(this), nullOwner);
+    archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &mGoal, nullOwner);
+    archive->Read(scfa::RTypeOf<std::vector<bool>>(), &mBoneMask, nullOwner);
     archive->ReadPointerShared(&mAnimationRef, &nullOwner);
     archive->ReadFloat(&mRate);
     archive->ReadFloat(&mAnimationTime);
@@ -2234,31 +1968,28 @@ namespace moho
   }
 
   /**
-   * Address: 0x00642BB0 (FUN_00642BB0, SerializeCAnimationManipulatorState)
-   *
-   * What it does:
    * Saves CAnimationManipulator-specific serialization fields after
    * IAniManipulator base payload.
    */
   void CAnimationManipulator::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     archive->Write(
-      gpg::RTypeOf<moho::IAniManipulator>(),
+      scfa::RTypeOf<moho::IAniManipulator>(),
       const_cast<moho::IAniManipulator*>(static_cast<const moho::IAniManipulator*>(this)),
       nullOwner
     );
     archive->Write(
-      gpg::RTypeOf<moho::WeakPtr<moho::Unit>>(), &const_cast<moho::CAnimationManipulator*>(this)->mGoal, nullOwner
+      scfa::RTypeOf<moho::WeakPtr<moho::Unit>>(), &const_cast<moho::CAnimationManipulator*>(this)->mGoal, nullOwner
     );
-    archive->Write(gpg::RTypeOf<std::vector<bool>>(), const_cast<moho::SAniManipBitStorage*>(&mBoneMask), nullOwner);
-    archive->WritePointer(mAnimationRef.get(), gpg::TrackedPointerState::Shared, nullOwner);
+    archive->Write(scfa::RTypeOf<std::vector<bool>>(), const_cast<moho::SAniManipBitStorage*>(&mBoneMask), nullOwner);
+    archive->WritePointer(mAnimationRef.get(), scfa::TrackedPointerState::Shared, nullOwner);
     archive->WriteFloat(mRate);
     archive->WriteFloat(mAnimationTime);
     archive->WriteFloat(mLastFramePosition);
@@ -2273,43 +2004,20 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAnimationManipulator>`, vtable 0x00E2256C.
-   *
-   * Address: 0x00BD2DF0 (FUN_00BD2DF0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFB020 (FUN_00BFB020 -- the global's destructor.)
-   * Address: 0x006423A0 (FUN_006423A0 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x00642800 (FUN_00642800 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x006423B0 (FUN_006423B0 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x00642810 (FUN_00642810 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x00641EF0 (FUN_00641EF0 -- `Init`.)
-   * Address: 0x0063F2C0 (FUN_0063F2C0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0063F2D0 (FUN_0063F2D0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAnimationManipulatorSerializer : gpg::SerSaveLoadHelper<CAnimationManipulator>
+  struct CAnimationManipulatorSerializer : scfa::SerSaveLoadHelper<CAnimationManipulator>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B291C -- process-global `CAnimationManipulatorSerializer` singleton.
   moho::CAnimationManipulatorSerializer gCAnimationManipulatorSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x00422940 (FUN_00422940)
-   *
-   * What it does:
-   * Computes `value mod range` with the same positive-wrap behavior used by
-   * animation frame sampling paths.
-   *
-   * 0x00422949..0x0042294F: `fld value; fld range; call _CIfmod` -- the MSVC8
-   * CRT, which returns +0 for a zero dividend. 0x00422958..0x00422987 shifts by
-   * `range` when `0 > r` and `0 > range` disagree (both ordered compares). No
-   * zero-range guard: the callers test the range first (0x0063FAB7, 0x0064005D,
-   * and a non-empty frame list in GetFrameAt).
+   * Computes `value mod range` with the same positive-wrap behavior used by animation frame sampling paths. No
+   * zero-range guard: the callers test the range first (and a non-empty frame list in GetFrameAt).
    */
   float WrapPositiveModulo(
     const float value,

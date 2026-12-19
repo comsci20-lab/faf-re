@@ -10,7 +10,7 @@
 #include "editor/doc/EdMapFile.h"
 #include "editor/tools/EdTextureFiles.h"
 #include "editor/ui/EdImGuiRenderer.h"
-#include "gpg/gal/backends/common/ImageCodec.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
 #include "moho/misc/CVirtualFileSystem.h"
@@ -219,14 +219,14 @@ namespace scfa::editor
     if (found == mAverages.end()) {
       std::array<float, 3> average{-1.0f, 0.0f, 0.0f};
       std::string bytes;
-      gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+      scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
       if (codec != nullptr && !path.empty() && ReadGameFile(path, bytes)) {
-        gpg::gal::imaging::DecodeOptions options;
+        scfa::gal::imaging::DecodeOptions options;
         options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
         options.width = 16;
         options.height = 16;
         options.mipLevels = 1;
-        gpg::gal::imaging::Image image;
+        scfa::gal::imaging::Image image;
         if (
           SUCCEEDED(codec->Decode(bytes.data(), bytes.size(), options, image)) && !image.subresources.empty() &&
           image.format == DXGI_FORMAT_B8G8R8A8_UNORM
@@ -265,7 +265,7 @@ namespace scfa::editor
     const int count
   )
   {
-    gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+    scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
     for (int i = 0; i < count && !mWanted.empty() && codec != nullptr; ++i) {
       const std::string path = mWanted.front();
       mWanted.pop_front();
@@ -276,12 +276,12 @@ namespace scfa::editor
         continue;
       }
       // Decoded straight to a small 32-bit image (the decoder resizes and converts).
-      gpg::gal::imaging::DecodeOptions options;
+      scfa::gal::imaging::DecodeOptions options;
       options.format = DXGI_FORMAT_B8G8R8A8_UNORM;
       options.width = kThumbnail;
       options.height = kThumbnail;
       options.mipLevels = 1;
-      gpg::gal::imaging::Image image;
+      scfa::gal::imaging::Image image;
       if (
         FAILED(codec->Decode(bytes.data(), bytes.size(), options, image)) || image.subresources.empty() ||
         image.format != DXGI_FORMAT_B8G8R8A8_UNORM

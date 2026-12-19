@@ -11,6 +11,12 @@ on:
       - "src/moho/net/**"
       - "tests/netlink/**"
       - "tests/net/**"
+      # The links' libraries, our patches to them, the list that applies the patches and how they're built.
+      - "dependencies/patches/libjuice_*"
+      - "dependencies/patches/libdatachannel_*"
+      - "cmake/ScfaDependencies.cmake"
+      - "cmake/deps/libjuice/**"
+      - "cmake/deps/libdatachannel/**"
       - ".github/workflows/net-compat.yml"
   pull_request:
     paths: *paths
@@ -31,6 +37,7 @@ env:
 
 jobs:
   links:
+    if: github.repository == 'Draiget/scfa-re'
     runs-on: windows-2022
     timeout-minutes: 120
     defaults:

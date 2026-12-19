@@ -9,9 +9,9 @@
 #include <system_error>
 
 #include <memory>
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
 #include "platform/Platform.h"
 
 namespace scfa_reflection_tests
@@ -32,15 +32,15 @@ namespace scfa_reflection_tests
     public:
       void SetUp() override
       {
-        mPrevious = gpg::SetDieHandler(&FailOnEngineAssertion);
+        mPrevious = scfa::SetDieHandler(&FailOnEngineAssertion);
       }
       void TearDown() override
       {
-        (void)gpg::SetDieHandler(mPrevious);
+        (void)scfa::SetDieHandler(mPrevious);
       }
 
     private:
-      gpg::die_handler_t mPrevious = nullptr;
+      scfa::die_handler_t mPrevious = nullptr;
     };
 
     [[maybe_unused]] ::testing::Environment* const gEngineAssertEnvironment =
@@ -74,7 +74,7 @@ namespace scfa_reflection_tests
       std::string bytes;
       std::FILE* file = nullptr;
       if (fopen_s(&file, path.c_str(), "rb") != 0 || file == nullptr) {
-        ADD_FAILURE() << "cannot open " << path;
+        ADD_FAILURE() << "failed to open " << path;
         return bytes;
       }
       char chunk[4096];
@@ -105,7 +105,7 @@ namespace scfa_reflection_tests
       std::fclose(file);
     }
 
-    class StringSink final : public gpg::WriteArchiveSink
+    class StringSink final : public scfa::WriteArchiveSink
     {
     public:
       [[nodiscard]] bool Write(
@@ -160,14 +160,14 @@ namespace scfa_reflection_tests
   }
 
   std::string ArchiveFixture::Write(
-    const std::function<void(gpg::WriteArchive&)>& body,
+    const std::function<void(scfa::WriteArchive&)>& body,
     const WriterKind kind
   )
   {
     if (kind == WriterKind::FastSink) {
       StringSink sink;
       {
-        std::unique_ptr<gpg::WriteArchive> archive(gpg::CreateFastBinaryWriteArchive(sink));
+        std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateFastBinaryWriteArchive(sink));
         body(*archive);
         archive->Close();
       }
@@ -177,7 +177,7 @@ namespace scfa_reflection_tests
     const std::string path = NextFile("written");
     {
       std::shared_ptr<std::FILE> file = OpenFile(path, "wb");
-      std::unique_ptr<gpg::WriteArchive> archive(gpg::CreateBinaryWriteArchive(file));
+      std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
       body(*archive);
       archive->Close();
     }
@@ -186,24 +186,24 @@ namespace scfa_reflection_tests
 
   void ArchiveFixture::Read(
     const std::string& bytes,
-    const std::function<void(gpg::ReadArchive&)>& body
+    const std::function<void(scfa::ReadArchive&)>& body
   )
   {
     const std::string path = NextFile("read");
     WriteWholeFile(path, bytes);
     std::shared_ptr<std::FILE> file = OpenFile(path, "rb");
-    std::unique_ptr<gpg::ReadArchive> archive(gpg::CreateBinaryReadArchive(file));
+    std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateBinaryReadArchive(file));
     body(*archive);
   }
 
   std::string ArchiveFixture::WriteText(
-    const std::function<void(gpg::WriteArchive&)>& body
+    const std::function<void(scfa::WriteArchive&)>& body
   )
   {
     auto* const text = new std::ostringstream;
     const std::shared_ptr<std::ostream> stream(text);
     {
-      std::unique_ptr<gpg::WriteArchive> archive(gpg::CreateTextWriteArchive(stream));
+      std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateTextWriteArchive(stream));
       body(*archive);
       archive->Close();
     }
@@ -212,11 +212,11 @@ namespace scfa_reflection_tests
 
   void ArchiveFixture::ReadText(
     const std::string& text,
-    const std::function<void(gpg::ReadArchive&)>& body
+    const std::function<void(scfa::ReadArchive&)>& body
   )
   {
     const std::shared_ptr<std::istream> stream(new std::istringstream(text));
-    std::unique_ptr<gpg::ReadArchive> archive(gpg::CreateTextReadArchive(stream));
+    std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateTextReadArchive(stream));
     body(*archive);
   }
 } // namespace scfa_reflection_tests

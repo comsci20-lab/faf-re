@@ -10,7 +10,7 @@
 #include <string>
 #include <system_error>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "monocypher.h"
 #include "moho/misc/StartupHelpers.h"
 
@@ -86,14 +86,14 @@ namespace moho
     const std::string path = KeyFilePath();
     std::FILE* file = nullptr;
     if (fopen_s(&file, path.c_str(), "wb") != 0 || file == nullptr) {
-      gpg::Warnf("REJOIN: cannot write the seat's key to %s; this seat cannot rejoin", path.c_str());
+      scfa::Warnf("REJOIN: cannot write the seat's key to %s; this seat cannot rejoin", path.c_str());
       crypto_wipe(seed.data(), seed.size());
       return false;
     }
     const bool written = std::fwrite(seed.data(), seed.size(), 1u, file) == 1u;
     const bool closed = std::fclose(file) == 0;
     if (!written || !closed) {
-      gpg::Warnf("REJOIN: cannot write the seat's key to %s; this seat cannot rejoin", path.c_str());
+      scfa::Warnf("REJOIN: cannot write the seat's key to %s; this seat cannot rejoin", path.c_str());
       crypto_wipe(seed.data(), seed.size());
       return false;
     }
@@ -107,14 +107,14 @@ namespace moho
     const std::string path = KeyFilePath();
     std::FILE* file = nullptr;
     if (fopen_s(&file, path.c_str(), "rb") != 0 || file == nullptr) {
-      gpg::Warnf("REJOIN: this computer has no key for that seat (%s)", path.c_str());
+      scfa::Warnf("REJOIN: this computer has no key for that seat (%s)", path.c_str());
       return false;
     }
     std::array<std::uint8_t, kSeedBytes> seed{};
     const bool read = std::fread(seed.data(), seed.size(), 1u, file) == 1u;
     std::fclose(file);
     if (!read) {
-      gpg::Warnf("REJOIN: the seat's key file %s is damaged", path.c_str());
+      scfa::Warnf("REJOIN: the seat's key file %s is damaged", path.c_str());
       return false;
     }
     UseSeed(seed);

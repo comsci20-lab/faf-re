@@ -17,8 +17,7 @@ namespace scfa::editor
 
   /**
    * The History panel's rows, oldest first: the map as opened, each done step (`undo`, oldest first: the document's
-   * undo order), then the undone ones (`redo` as the document keeps it, the next one to redo last) in the order
-   * Redo would bring them back. Numbered so that equal names stay apart ("props 2").
+   * undo order).
    */
   [[nodiscard]] std::vector<EdHistoryRow>
   HistoryRows(const std::vector<std::string>& undo, const std::vector<std::string>& redo);

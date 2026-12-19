@@ -2,12 +2,14 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, .plans/ingame-launcher, WP4-WP5): the in-game launcher's online service in
-// the game client. FAF's sign-in and lobby (scfa_online) and a match the launcher starts inside the running game: its
-// switches as runtime launch values (CFG_SetLaunchArgs), the launcher link side (GameLink), the replay relay, and the
-// way back to the launcher when the match ends. Nothing here runs, and nothing goes to the network, until the
-// launcher's Lua calls one of its functions (FafOnline_*), so a game another launcher started behaves as it always did.
+// Added in our engine implementation (in-game launcher plan, .plans/ingame-launcher, WP4-WP5): the in-game launcher's
+// online service in the game client. FAF's sign-in and lobby (scfa_online) and a match the launcher starts inside the
+// running game: its switches as runtime launch values (CFG_SetLaunchArgs), the launcher link side (GameLink), the
+// replay relay, and the way back to the launcher when the match ends. Nothing here runs, and nothing goes to the
+// network, until the launcher's Lua calls one of its functions (FafOnline_*), so a game another launcher started
+// behaves as it always did.
 
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <string>
@@ -26,8 +28,7 @@ namespace moho
 
   /**
    * For ExitApplication. While a match the in-game launcher started runs, quitting ends that match and brings the
-   * player back to the launcher instead: in launcher mode a finished game never quits. True when it did, and the
-   * caller doesn't quit.
+   * player back to the launcher instead: in launcher mode a finished game never quits.
    */
   [[nodiscard]] bool ONLINE_ReturnToLauncherInsteadOfQuitting();
 
@@ -57,6 +58,45 @@ namespace moho
   /** Stops the library's downloads and searches (LauncherLibrary.cpp), before the service they sign in with goes. */
   void LIBRARY_Shutdown();
 
+  /** A library job (LauncherLibrary.cpp) as LIBRARY_PollJob finds it. */
+  struct LibraryJobState
+  {
+    bool done = false;   ///< finished: `failed` says how
+    bool failed = false; ///< then `message` says why
+    std::uint64_t received = 0;
+    std::uint64_t total = 0; ///< 0: not known (yet)
+    std::string message;     ///< done: a map's folder; failed: why
+    std::string waiting;     ///< a download waiting for the network: why
+    std::string step;        ///< a generated map's job: "java", "generator" or "making"
+  };
+
+  /** Whether the game's file system has a map in the folder `folder`: a <name>_scenario.lua in /maps/<folder>. */
+  [[nodiscard]] bool LIBRARY_HasMap(const std::string& folder);
+  /**
+   * Starts getting the map `folder` as FAF's client does before a game: a generated map (neroxis_map_generator_...) is
+   * made by FAF's map generator.
+   */
+  [[nodiscard]] std::expected<int, std::string> LIBRARY_FetchMap(const std::string& folder);
+  /// The replay file the game plays for `path`: the path itself, or for FAF's .fafreplay the replay stream inside it,
+  /// written to the launcher's downloads; the error when it can't be read.
+  [[nodiscard]] std::expected<std::string, std::string> LIBRARY_PlayableReplay(const std::string& path);
+  /**
+   * The job `id` now; on the main thread. A finished map is mounted at /maps/<folder> here, and a finished or failed
+   * job is forgotten after this answer.
+   */
+  [[nodiscard]] LibraryJobState LIBRARY_PollJob(int id);
+
   /** Ends the update and game files downloads (moho/app/LauncherUpdates.cpp). */
   void UPDATES_Shutdown();
+
+  // What goes on once the player has left the app on a phone (moho/app/BackgroundRule.h), on the main thread.
+
+  /**
+   * Whether the launcher waits for an answer the player asked for: a sign-in in the browser, a match, a server's lobby.
+   */
+  [[nodiscard]] bool ONLINE_Asking();
+  /** Whether a map, a mod or a replay is being downloaded or unpacked. */
+  [[nodiscard]] bool LIBRARY_Downloading();
+  /** Whether an update or FAF's game files are being downloaded. */
+  [[nodiscard]] bool UPDATES_Downloading();
 } // namespace moho

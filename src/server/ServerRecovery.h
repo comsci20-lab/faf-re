@@ -9,9 +9,9 @@
 #include <system_error>
 #include <vector>
 
-// Engine addition (issue #196), not in the binary: the server's autosaves. `--autosave-beats N` has the server save its
-// game every N beats into <out>/autosave (multiplayer saves, .scfamp); only the newest kAutosavesKept stay, so a game
-// whose server stops unexpectedly can go on from the newest one (`--recover`).
+// Added in our engine implementation (issue #196): the server's autosaves. `--autosave-beats N` has the server save
+// its game every N beats into <out>/autosave (multiplayer saves, .scfamp); only the newest kAutosavesKept stay, so a
+// game whose server stops unexpectedly can go on from the newest one (`--recover`).
 
 namespace scfa::server
 {

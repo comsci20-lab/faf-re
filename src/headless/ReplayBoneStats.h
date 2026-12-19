@@ -10,11 +10,11 @@
 
 #include "moho/render/camera/VTransform.h"
 
-// Engine addition, server mode (headless `--bone-stats`, plan M0.3): how many bones of each
-// unit change from one beat to the next, per blueprint. The sim publishes each unit's pose for
-// the beat (a fresh `CAniPose` every tick, `CAniActor::UpdateManipulators`); this compares its
-// bones' local transforms with the same unit's previous beat, exactly and beyond a small
-// tolerance, the input to the pose budget (§7.2 bone delta, WP8). Each changed bone is also
+// Added in our engine implementation, server mode (headless `--bone-stats`, plan M0.3): how many
+// bones of each unit change from one beat to the next, per blueprint. The sim publishes each
+// unit's pose for the beat (a fresh `CAniPose` every tick, `CAniActor::UpdateManipulators`); this
+// compares its bones' local transforms with the same unit's previous beat, exactly and beyond a
+// small tolerance, the input to the pose budget (§7.2 bone delta, WP8). Each changed bone is also
 // attributed to the manipulator class that set it (`moho::gAniBoneWriteHook`): "(rest)" when no
 // manipulator touched it this beat, "(no record)" when the pose did not come from an actor update.
 

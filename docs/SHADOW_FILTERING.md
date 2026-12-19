@@ -8,7 +8,7 @@ It sits on top of the engine's own shadow work: cascades (`ren_ShadowCascades`),
 
 All of it is in `src/moho/render/Shadow.cpp` (one `Shadow` per viewport) and the shipped `mesh.fx` / `terrain.fx`.
 
-1. `PrepareLightCamera` fits an orthographic light volume to the part of the view frustum within `ren_ShadowCoeff * zoom` of the camera and above the terrain. On Direct3D 12 and Vulkan the shadow texture is an atlas of up to four tiles of that light space (`ren_ShadowCascades`, `gpg/gal/effects/ShadowCascades.h`): tile 0 is the whole-view map, the others are finer boxes near the camera.
+1. `PrepareLightCamera` fits an orthographic light volume to the part of the view frustum within `ren_ShadowCoeff * zoom` of the camera and above the terrain. On Direct3D 12 and Vulkan the shadow texture is an atlas of up to four tiles of that light space (`ren_ShadowCascades`, `scfa/gal/effects/ShadowCascades.h`): tile 0 is the whole-view map, the others are finer boxes near the camera.
 2. `RenderShadowMap` draws the terrain's depth and then every mesh into a colour target (16-bit R and G): **R = light-space depth** of the nearest thing to the light (cleared to 1), **G = 0** wherever that is a mesh, 1 on the terrain and the cleared texels. **The shipped terrain depth is wrong:** `TerrainDepthVS` of `terrain.fx` multiplies the whole position, `w` included, by `HeightScale` (1/128) and `TerrainDepthPS` writes the interpolated clip-space `z`, which is 1/128 of the depth (the rasterised depth, z / w, is right, which is why the terrain occludes the meshes correctly; only the value written is small). So R reads about 0 on the terrain (measured on Direct3D 12). The shipped lookups never use it: the ground reads G, the meshes' 5-tap lookup happens to shade a mesh wherever the terrain is nearest, whatever its depth.
 3. With `ren_ShadowBlur` two separable 5-tap passes blur G into a second pair of targets.
 4. **Meshes** (`ComputeShadowPCF`) sample the map with five bilinear taps and compare each with the receiver's depth; **the ground and the decals** (`ComputeShadow` and six more sites in `terrain.fx`) read the blurred G with one bilinear tap.
@@ -91,8 +91,8 @@ Direct3D 9 and 10; several viewports; other maps, steep slopes; a hill outside t
 | `src/moho/render/shadow/ShadowFilter.{h,cpp}` | Levels, console variables, shader parameters, the registry entry |
 | `src/moho/render/Shadow.cpp` | Map size and blur follow the filter; light volume reported for the penumbra scale |
 | `src/moho/render/d3d/CD3DEffectTechnique.cpp` | The chain of the two patches, cache tags, fallback |
-| `src/gpg/gal/effects/ModernHlsl.cpp` | `tex2Dtile`, `tex2Dtilesize`, `tex2Dtileload` for the atlas and for plain textures |
+| `src/scfa/gal/effects/ModernHlsl.cpp` | `tex2Dtile`, `tex2Dtilesize`, `tex2Dtileload` for the atlas and for plain textures |
 | `src/moho/render/lights/LightFeeds.cpp` | `ApplyLiveLevel` rebuilds the effects for either feature |
-| `src/gpg/gal/backends/d3d11/DeviceD3D11.cpp` | The compile error list of a failed effect starts with its errors (a long effect printed only warnings in the first 1500 characters) |
+| `src/scfa/gal/backends/d3d11/DeviceD3D11.cpp` | The compile error list of a failed effect starts with its errors (a long effect printed only warnings in the first 1500 characters) |
 | `tests/shadow/ShadowEffectPatchTests.cpp` | Host test (`scfa_shadow_tests`; set `SCFA_STOCK_FX_DIR`) |
 | `tests/shadow/ingame/` | The staged scenes and cycling scripts used above |

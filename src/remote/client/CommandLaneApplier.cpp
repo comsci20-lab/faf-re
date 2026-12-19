@@ -11,7 +11,7 @@
 #include "moho/sim/SOCellPos.h"
 #include "moho/sim/SimDriver.h"
 
-// Engine addition, server mode: see CommandLaneApplier.h.
+// Added in our engine implementation, server mode: see CommandLaneApplier.h.
 
 namespace scfa::remote::client
 {
@@ -24,7 +24,7 @@ namespace scfa::remote::client
     {
       out.mType = static_cast<moho::EAiTargetType>(target.type);
       out.mEntityId = target.entity;
-      out.mPos = Wm3::Vec3f(target.position[0], target.position[1], target.position[2]);
+      out.mPos = moho::math::Vector3f(target.position[0], target.position[1], target.position[2]);
     }
   } // namespace
 

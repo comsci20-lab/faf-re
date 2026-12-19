@@ -5,8 +5,8 @@
 #include <algorithm>
 #include <cstddef>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/d3d/CD3DDepthStencil.h"
@@ -37,23 +37,21 @@ namespace moho::water
     constexpr int kDefaultLevel = 1; // Low: the reflection at half the screen size, filtered
 
     // The graphics API the device runs, Unset when there is no device yet.
-    gpg::gal::DeviceApi ActiveDeviceApi()
+    scfa::gal::DeviceApi ActiveDeviceApi()
     {
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-      const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
-      return context != nullptr ? context->mDeviceType : gpg::gal::DeviceApi::Unset;
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+      const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+      return context != nullptr ? context->mDeviceType : scfa::gal::DeviceApi::Unset;
     }
 
     // The filter lives in the patched water2.fx and needs the Direct3D 10 effect dialect backends that start (11, 12,
-    // Vulkan: the Direct3D 10 renderer does not start). Direct3D 9 compiles the shipped water shader as ps_2_a, which
-    // has no room for the filter, and a smaller reflection without the filter is only a worse picture: there the level
-    // is always 0, the shipped look, whatever the switch says.
+    // Vulkan: the Direct3D 10 renderer does not start).
     bool FilterSupported(
-      const gpg::gal::DeviceApi api
+      const scfa::gal::DeviceApi api
     )
     {
-      return api == gpg::gal::DeviceApi::Direct3D11 || api == gpg::gal::DeviceApi::Direct3D12 ||
-        api == gpg::gal::DeviceApi::Vulkan;
+      return api == scfa::gal::DeviceApi::Direct3D11 || api == scfa::gal::DeviceApi::Direct3D12 ||
+        api == scfa::gal::DeviceApi::Vulkan;
     }
 
     struct HeadTargets
@@ -100,7 +98,7 @@ namespace moho::water
   }
 
   bool EffectPatchWanted(
-    const gpg::gal::DeviceApi api
+    const scfa::gal::DeviceApi api
   )
   {
     return FilterSupported(api);
@@ -144,13 +142,15 @@ namespace moho::water
       resources->CreateRenderTarget(targets.color, width, height, kTargetFormat);
       resources->CreateDepthStencil(targets.depth, width, height, kDepthStencilFormat);
       if (!targets.color || !targets.depth) {
-        gpg::Warnf("water quality: cannot create a %dx%d reflection target, using the screen-sized one", width, height);
+        scfa::Warnf(
+          "water quality: cannot create a %dx%d reflection target, using the screen-sized one", width, height
+        );
         targets = HeadTargets{};
         return result;
       }
       targets.width = width;
       targets.height = height;
-      gpg::Logf(
+      scfa::Logf(
         "water quality: reflection target %dx%d (screen %dx%d, scale %.2f)", width, height, headWidth, headHeight, scale
       );
     }

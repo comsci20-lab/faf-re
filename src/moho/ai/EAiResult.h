@@ -7,9 +7,6 @@
 namespace moho
 {
   /**
-   * Address: 0x00608BD0 (FUN_00608BD0)
-   *
-   * What it does:
    * Opaque enum type consumed by EAiResult reflection metadata.
    *
    * Notes:

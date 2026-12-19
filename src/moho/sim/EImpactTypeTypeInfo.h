@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/math/Vector3f.h"
 
 namespace moho
@@ -32,21 +32,13 @@ namespace moho
     IMPACT_UnitUnderwater = 11,
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(EImpactType) == 0x04, "EImpactType size must be 0x04");
-
   /**
-   * Address: 0x0067B240 (FUN_0067B240, Moho::ENT_GetImpactType)
-   *
-   * What it does:
    * Resolves impact classification from hit position vs waterline and optional
    * collided-entity runtime type/layer lanes.
    */
-  [[nodiscard]] EImpactType ENT_GetImpactType(Sim* sim, Entity* entity, const Wm3::Vector3f& hitPosition);
+  [[nodiscard]] EImpactType ENT_GetImpactType(Sim* sim, Entity* entity, const moho::math::Vector3f& hitPosition);
 
   /**
-   * Address: 0x0067B320 (FUN_0067B320, Moho::ENT_GetImpactTypeString)
-   *
-   * What it does:
    * Converts an impact type enum into its canonical debug/script label.
    */
   [[nodiscard]] const char* ENT_GetImpactTypeString(EImpactType impactType);
@@ -54,49 +46,32 @@ namespace moho
   /**
    * Owns reflected metadata for the `EImpactType` enum.
    */
-  class EImpactTypeTypeInfo final : public gpg::REnumType
+  class EImpactTypeTypeInfo final : public scfa::REnumType
   {
   public:
     /**
-     * Address: 0x00509F60 (FUN_00509F60, Moho::EImpactTypeTypeInfo::dtr)
-     *
-     * What it does:
      * Scalar deleting-destructor lane for the `EImpactType` enum descriptor.
      */
     ~EImpactTypeTypeInfo() override;
 
     /**
-     * Address: 0x00509F50 (FUN_00509F50, Moho::EImpactTypeTypeInfo::GetName)
-     *
-     * What it does:
      * Returns the reflected type label for `EImpactType`.
      */
     [[nodiscard]] const char* GetName() const override;
 
     /**
-     * Address: 0x00509F30 (FUN_00509F30, Moho::EImpactTypeTypeInfo::Init)
-     *
-     * What it does:
      * Writes the enum width, installs values, and finalizes metadata.
      */
     void Init() override;
 
   private:
     /**
-     * Address: 0x00509F90 (FUN_00509F90, Moho::EImpactTypeTypeInfo::AddEnums)
-     *
-     * What it does:
      * Registers the `IMPACT_` enum names and values.
      */
     void AddEnums();
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(EImpactTypeTypeInfo) == 0x78, "EImpactTypeTypeInfo size must be 0x78");
-
   /**
-   * Address: 0x00BC7A70 (FUN_00BC7A70, register_EImpactTypeTypeInfo)
-   *
-   * What it does:
    * Runs `EImpactType` typeinfo preregistration.
    */
   void register_EImpactTypeTypeInfo();

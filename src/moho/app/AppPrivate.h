@@ -5,7 +5,7 @@
 // Private to moho/app: helpers the pieces of the former AppWindows.cpp share.
 
 #include "AppRuntimeTypes.h"
-#include "gpg/core/profiling/Profiler.h"
+#include "scfa/core/profiling/Profiler.h"
 
 #include <Windows.h>
 
@@ -26,14 +26,14 @@
 #endif
 
 #include <memory>
-#include "gpg/core/containers/String.h"
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
-#include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
+#include "scfa/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
 #include "moho/console/CConCommand.h"
 #include "moho/effects/rendering/SEfxCurve.h"

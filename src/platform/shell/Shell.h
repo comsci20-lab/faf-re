@@ -4,9 +4,8 @@
 
 /**
  * The application shell (issues #407, #415): the window, event and application classes the
- * engine's recovered window code is written against, over the window system (platform/Window.h,
- * SDL3) on every platform. The retail binary linked the 2.4.2 window library for them; the shell keeps
- * that library's class shapes, field names, key codes and event numbers, under its own names.
+ * engine's window code is written against, over the window system (platform/Window.h, SDL3)
+ * on every platform.
  *
  * <windows.h> first: the engine's window code calls the Win32 API (the POSIX <Windows.h> on
  * other systems) next to the shell.

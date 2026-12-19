@@ -234,8 +234,7 @@ namespace scfa::editor
   };
   /**
    * The checks of a unit written into `folder` (the project): files there, the id, the blueprint's numbers and weapons,
-   * the bones the blueprint names against the mesh, the weapon labels against the script, the categories, the
-   * structure's footprint, the LODs, the mesh's limits, the icon.
+   * the bones the blueprint names against the mesh, the weapon labels against the script, the categories.
    */
   [[nodiscard]] std::vector<UnitCheck> CheckWizardUnit(
     const UnitWizardData& data,

@@ -32,9 +32,8 @@ namespace
 		);
 	}
 
-	// Ported from Lua 5.1.5 lgc.h: changewhite(x) -> marked ^= WHITEBITS.
-	// Flips a dead object's white colour back to the current white so that
-	// a stale interned string can be handed out again.
+	// Ported from Lua 5.1.5 lgc.h: changewhite(x) -> marked ^= WHITEBITS. Flips a dead object's white colour back to the
+	// current white so that a stale interned string can be handed out again.
 	inline void IncrChangeWhite(GCObject* const object) noexcept
 	{
 		object->gch.marked ^= kWhiteBits;
@@ -203,8 +202,7 @@ namespace
 		return weakKey || weakValue;
 	}
 
-	// Ported from Lua 5.1.5 lgc.c: traverseclosure().
-	// This fork distinguishes C and Lua closures by GC tag, not by the
+	// Ported from Lua 5.1.5 lgc.c: traverseclosure(). This fork distinguishes C and Lua closures by GC tag, not by the
 	// never-written CClosure::isC byte.
 	void IncrTraverseClosure(SState& state, const Closure* const closure, const bool isC)
 	{
@@ -271,8 +269,7 @@ namespace
 		(void)limit;
 	}
 
-	// Ported from Lua 5.1.5 lgc.c: remarkupvals().
-	// Open upvalues live on each thread's openupval list in this fork, not on
+	// Ported from Lua 5.1.5 lgc.c: remarkupvals(). Open upvalues live on each thread's openupval list in this fork, not on
 	// a process-global uvhead list.
 	void IncrRemarkUpvalues(SState& state)
 	{
@@ -294,10 +291,8 @@ namespace
 		}
 	}
 
-	// Ported from Lua 5.1.5 lgc.c: propagatemark().
-	// The fork stores one gclist offset per object shape; UpVal objects are
-	// never gray-listed (they become black when closed and are remarked by
-	// remarkupvals() while open), matching 5.1.
+	// Ported from Lua 5.1.5 lgc.c: propagatemark(). The fork stores one gclist offset per object shape; UpVal objects are
+	// never gray-listed (they become black when closed and are remarked by remarkupvals() while open), matching 5.1.
 	size_t IncrPropagateMark(SState& state)
 	{
 		GCObject* const object = state.gray;
@@ -401,22 +396,8 @@ namespace
 		}
 	}
 
-	// Ported from Lua 5.1.5 lgc.c: isfinalized() for userdata.
-	//
-	// Upstream 5.1 sets FINALIZEDBIT on a userdata while it is being taken
-	// through finalisation (lgc.c:137/142, inside luaC_separateudata) and
-	// never clears it, so `isfinalized' stays true for the rest of the
-	// object's life. lgc.c:343 then drops such userdata from weak *values*
-	// while keeping them in weak *keys*.
-	//
-	// This fork has no permanent "finalized" bit: mark bit 0x02 means
-	// "wants finaliser", it is set at allocation (only for types with a
-	// destructor) and it is cleared once the destructor has run. The
-	// finalized state is therefore derived from the collector's own state:
-	//   - a userdata that has been separated for finalisation sits on
-	//     `tmudata' until its destructor runs, and
-	//   - a userdata whose destructor already ran has a cleared 0x02 bit
-	//     while its type still has a destructor.
+	// Ported from Lua 5.1.5 lgc.c: isfinalized() for userdata. Upstream 5.1 sets FINALIZEDBIT on a userdata while it is
+	// being taken through finalisation (lgc.c:137/142, inside luaC_separateudata) and never clears it.
 	[[nodiscard]] bool IncrIsFinalizedUserdata(SState& state, const GCObject* const object)
 	{
 		if (object->gch.tt != LUA_TUSERDATA) {
@@ -515,9 +496,6 @@ namespace
 	}
 
 	// Ported from Lua 5.1.5 lgc.c: luaC_separateudata().
-	// The fork keeps userdata on rootudata and records "wants finaliser" in
-	// mark bit 0x02 (the same bit 5.1 calls FINALIZEDBIT, but here it is set at
-	// allocation and cleared after the destructor runs).
 	size_t IncrSeparateUdata(SState& state, lua_State* const L)
 	{
 		constexpr lu_byte kWantsFinalizerBit = 0x02;
@@ -905,8 +883,8 @@ namespace
 		state.running = false;
 	}
 
-	// Engine addition for the UI driver: 5.1's singlestep loop with an explicit
-	// work budget instead of allocation debt.
+	// Added in our engine implementation for the UI driver: 5.1's singlestep loop
+	// with an explicit work budget instead of allocation debt.
 	bool IncrSlice(lua_State* const L, const int workBudget, const bool forceStart)
 	{
 		SState& state = Acquire(L->l_G);
@@ -968,9 +946,8 @@ namespace
 		state.running = false;
 	}
 
-	// Engine addition: colour every pre-existing object before the first
-	// incremental cycle. This is the one-time equivalent of 5.1's invariant
-	// that every object is born with luaC_white().
+	// Added in our engine implementation: colour every pre-existing object before the first incremental cycle. This is the
+	// one-time equivalent of 5.1's invariant that every object is born with luaC_white().
 	void IncrEnsure(lua_State* const L)
 	{
 		SState& state = Acquire(L->l_G);
@@ -1016,9 +993,8 @@ namespace
 		state.initialized = true;
 		IncrSetThreshold(state);
 	}
-	// Engine addition: finish and remove the incremental state when a Lua
-	// state stops being the user VM (the sim installs its Sim* in
-	// globalUserData). This keeps the shipped 5.0 collector's mark bytes clean.
+	// Added in our engine implementation: finish and remove the incremental state when a Lua state stops being the user VM
+	// (the sim installs its Sim* in globalUserData). This keeps the shipped 5.0 collector's mark bytes clean.
 	void IncrClearColors(global_State* const g)
 	{
 		const auto clearList = [](GCObject* object) {
@@ -1078,11 +1054,11 @@ extern "C" void scfa_lua51_gc_register_vm(lua_State* const L, const int role)
 		return;
 	}
 	RegisterIncrementalVm(L->l_G);
-	// Engine addition: initialise the collector and its pause threshold at VM
-	// creation. Without this a freshly registered session VM keeps the shipped
-	// 5.0 default threshold (115000) while the heap is already tens of millions
-	// of blocks, so every allocation passes the gate and the cycle is pushed
-	// far too hard during session loading.
+	// Added in our engine implementation: initialise the collector and its pause
+	// threshold at VM creation. Without this a freshly registered session VM keeps
+	// the shipped 5.0 default threshold (115000) while the heap is already tens of
+	// millions of blocks, so every allocation passes the gate and the cycle is
+	// pushed far too hard during session loading.
 	if (UsesIncrementalGc(L->l_G)) {
 		IncrEnsure(L);
 	}
@@ -1167,14 +1143,14 @@ extern "C" void scfa_lua51_gc_link_upval(lua_State* const L, UpVal* const upvalu
 extern "C" void scfa_lua51_gc_barrier_f(lua_State* const L, GCObject* const object, GCObject* const value)
 {
 	if (object->gch.tt == LUA_TTABLE) {
-		LuaTableWritten(&object->h); // engine addition: lua_GcCleanLists
+		LuaTableWritten(&object->h); // Added in our engine implementation: lua_GcCleanLists
 	}
 	IncrBarrierF(L, object, value);
 }
 
 extern "C" void scfa_lua51_gc_barrier_back(lua_State* const L, Table* const table)
 {
-	LuaTableWritten(table); // engine addition: lua_GcCleanLists
+	LuaTableWritten(table); // Added in our engine implementation: lua_GcCleanLists
 	IncrBarrierBack(L, table);
 }
 
@@ -1184,7 +1160,7 @@ extern "C" void scfa_lua51_gc_barrier_value(
 	const TObject* const value)
 {
 	if (object->gch.tt == LUA_TTABLE) {
-		LuaTableWritten(&object->h); // engine addition: lua_GcCleanLists
+		LuaTableWritten(&object->h); // Added in our engine implementation: lua_GcCleanLists
 	}
 	IncrBarrierValue(L, object, value);
 }

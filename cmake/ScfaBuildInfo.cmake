@@ -1,5 +1,5 @@
-# Engine addition (issue #215): the git commit the engine is built from, compiled
-# into the executable (gpg/core/diagnostics/BuildInfo.h).
+# Added in our engine implementation (issue #215): the git commit the engine is built from,
+# compiled into the executable (scfa/core/diagnostics/BuildInfo.h).
 #
 # scfa_build_info(<target>) adds the build step scfa_build_info, which runs on every
 # build and writes ${CMAKE_BINARY_DIR}/generated/faf/BuildInfoGenerated.h only

@@ -168,7 +168,7 @@ C = [[long text]]
     u32(0x30); // links
     u32(0x38); // first frame
     u32(8 + 2 * 28);
-    Put(b, "root\0arm\0\0\0", 12); // 0x24 .. 0x30
+    Put(b, "root\0arm\0\0\0", 12);
     u32(0xFFFFFFFFu);
     u32(0);
     for (int i = 0; i < 7; ++i) {

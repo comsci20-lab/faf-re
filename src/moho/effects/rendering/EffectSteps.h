@@ -20,9 +20,9 @@ namespace moho
   extern bool sim_EffectStepsTarget;
 
   /**
-   * Engine addition (`sim_EffectSteps`, 64-bit): the active effects of the sim's effect manager as one dense array of
-   * 24-byte records, in the order of `mActiveEffects` (effects are only ever appended to that list and unlinked from
-   * it, so appending here and leaving an empty slot on removal keeps the same order).
+   * Added in our engine implementation (`sim_EffectSteps`, 64-bit): the active effects of the sim's effect manager as
+   * one dense array of 24-byte records, in the order of `mActiveEffects` (effects are only ever appended to that list
+   * and unlinked from it, so appending here and leaving an empty slot on removal keeps the same order).
    *
    * A step in which an emitter or a beam would only age (no camera, not attached, not ending) is done on its record
    * alone: the record then holds the newer life count (emitter `mLife`) or lifetime (beam `BEAM_LIFETIME`), and the
@@ -57,7 +57,7 @@ namespace moho
       EKind mKind = kUnread;
       std::uint8_t mOwned = 0u; // mLife / mLifetime are newer than the effect's
       std::uint8_t mFlags = 0u; // kEmitIfVisible, kPosSettled, kBeamAttached
-      std::uint8_t mPad = 0u;
+      std::uint8_t mFidelities = 0x7u; // the effect's mFidelities
       // sim_EffectStepsTarget: the entity an attached emitter or a following beam is on, a copy of the effect's own
       // attachment link (both are cleared when the entity goes), so a record step reads no part of the effect.
       WeakPtr<Entity> mTarget{};
@@ -82,8 +82,7 @@ namespace moho
     void TouchAll() noexcept;
 
     /// Steps for one manager tick. `noCameras`: the sim has no sync cameras. `lifetimeOnly`: EFFECT_LifetimeOnly.
-    /// Returns whether the record's step is done; when false, the caller writes back (`TakeBack`), ticks the effect
-    /// and reads it again (`Read`).
+    /// Returns whether the record's step is done; when false, the caller writes back (`TakeBack`).
     [[nodiscard]] bool StepOnRecord(SStep& step, bool noCameras, bool lifetimeOnly, std::uint32_t curTick) noexcept;
     void TakeBack(SStep& step) noexcept;
     void Read(SStep& step, std::uint32_t curTick) noexcept;

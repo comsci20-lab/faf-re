@@ -1781,14 +1781,7 @@ namespace
     return s / static_cast<double>(std::max<std::size_t>(1, before.v.size()));
   }
 
-  /**
-   * The droplet feedback rounds and the stream power law. Seen on rendered test terrains (hillshade of rolling hills
-   * with cliffs and of a rough mountain field, before / after in the design document): (1) with 4 rounds every droplet
-   * digs a lone groove (a smear of short worms, few samples moved by more than half a unit, little fine relief); with
-   * 32 rounds the droplets of a round follow the valleys the earlier rounds dug (a dozen times more of the terrain is
-   * dissected and the fine relief doubles). (2) The stream solver used to cut at its cap everywhere (k = 0.5 and k = 4
-   * gave the same result); now the cut share is F / (1 + F) with F = k * catchment^m, so k scales the change.
-   */
+  /** The droplet feedback rounds and the stream power law. */
   static void TestFeedbackAndHierarchy()
   {
     SetThreads(4);
@@ -1997,17 +1990,7 @@ namespace
 
   /**
    * Terrain "veins": repeated droplet erosion of a smooth mound or mountain used to leave a comb: a main ridge (the
-   * crest) with evenly spaced razor thin grooves running off it on both sides (a fungus like radial comb on every
-   * mound), while the broad slopes between stayed smooth. Seen on rendered hillshades (FAF Studio's
-   * docs/projects/editor/TERRAIN_GEN_DESIGN.md, update "veins"): (1) droplets dig lines; the ridge between two lines is
-   * dug by nothing (no water runs on a divide), so it keeps its old height while both sides sink: that spine is the
-   * vein, and the next round's droplets are caught by the deepened grooves (the feedback of the 32 rounds), which
-   * deepens them more with every pass; (2) the spacing of the grooves is the width of the digging brush, whatever the
-   * steering (blurring the steering surface, random turns, a smoother or wider brush, multi scale steering only move
-   * the spacing); (3) there is no hillslope creep: the walls never slump. The fix is creep (diffusion of the change
-   * made so far, after every round). Measured here on mounds after three passes (seed 1, 2, 3) with creep 0 (the old
-   * behaviour) and the default: the 1 cell Laplacian of the change, the share of the change in the 1 .. 4 cell band,
-   * and that neither the grid axes nor the diagonals are preferred.
+   * crest) with evenly spaced razor thin grooves running off it on both sides (a fungus like radial comb on every.
    */
   static void TestVeins()
   {
@@ -2307,7 +2290,7 @@ namespace
     GoldenChecksums
   )
   {
-    ASSERT_TRUE(LoadCases(SCFA_EROSION_CASES)) << "cannot read " << SCFA_EROSION_CASES;
+    ASSERT_TRUE(LoadCases(SCFA_EROSION_CASES)) << "unreadable: " << SCFA_EROSION_CASES;
     TestGoldens(false);
   }
 

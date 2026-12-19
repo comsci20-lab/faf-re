@@ -11,12 +11,8 @@
 namespace platform
 {
   /**
-   * Engine addition: the pause inside a spin-wait loop, which tells the core it is waiting so it
-   * yields resources to the other hardware thread and saves power.
-   *
-   *   x86, x86-64   `pause`
-   *   ARM64         `isb sy`: `yield` is close to a no-op on Apple's and most other cores, while an
-   *                 instruction barrier stalls for a few dozen cycles like x86's `pause`.
+   * Added in our engine implementation: the pause inside a spin-wait loop, which tells the core it is waiting so it
+   * yields resources to the other hardware thread and saves power. x86.
    */
   inline void SpinPause() noexcept
   {

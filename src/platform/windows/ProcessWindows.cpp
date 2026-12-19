@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP2): platform::process on CreateProcessW (src/platform/Process.h).
+// Added in our engine implementation (in-game launcher plan, WP2): platform::process on CreateProcessW
+// (src/platform/Process.h).
 
 #include "platform/Process.h"
 
@@ -170,9 +171,7 @@ namespace platform::process
 
     /**
      * Under Wine: the Unix processes above Wine's own, from /proc through the Z: drive (Wine's map of the Unix root).
-     * /proc/self is this program's Unix process; each one's parent is the fourth field of its stat file, after the
-     * name in parentheses (which can hold spaces and parentheses itself, so the last ')' ends it). A program is the
-     * first argument in its cmdline file.
+     * /proc/self is this program's Unix process; each one's parent is the fourth field of its stat file.
      */
     void AddUnixAncestors(
       std::vector<Ancestor>& list,
@@ -375,6 +374,11 @@ namespace platform::process
       AddUnixAncestors(list, depth);
     }
     return list;
+  }
+
+  bool CanStartPrograms() noexcept
+  {
+    return true;
   }
 
   std::expected<void, std::string> Start(

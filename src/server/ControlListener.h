@@ -16,12 +16,12 @@
 #include "server/ControlChannel.h"
 #include "remote/net/TcpSocket.h"
 
-// Engine addition, dedicated server (plan WP17.2, research/WP17.2-control-api.md): the control API's TCP listener,
-// Linux only (as the server). Up to `kMaxControlConnections` at once (a service's event stream beside its requests;
-// one hung connection doesn't lock the service out), each with the server's half of the handshake (ControlChannel.h),
-// then requests and replies as JSON text in sealed frames. Polled from the server's main loop, which answers the
-// requests: a reply goes to the connection its request came from, an event to every connection. One more connection
-// is closed at once, and so is one that doesn't prove the key within 5 s.
+// Added in our engine implementation, dedicated server (plan WP17.2, research/WP17.2-control-api.md): the control
+// API's TCP listener, Linux only (as the server). Up to `kMaxControlConnections` at once (a service's event stream
+// beside its requests; one hung connection doesn't lock the service out), each with the server's half of the
+// handshake (ControlChannel.h), then requests and replies as JSON text in sealed frames. Polled from the server's
+// main loop, which answers the requests: a reply goes to the connection its request came from, an event to every
+// connection. One more connection is closed at once, and so is one that doesn't prove the key within 5 s.
 
 namespace scfa::server
 {

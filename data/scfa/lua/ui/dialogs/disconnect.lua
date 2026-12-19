@@ -16,6 +16,36 @@
 -- FAF's Lua may carry these rows itself (issue #327): its disconnect.lua then defines its
 -- own GetSessionClients in this module, and this block steps aside.
 
+-- Updated UI visuals (Options > Interface): the design's Connectivity dialog (connglass.lua) in place of FAF's, with
+-- FAF's rules for when it opens and ejects. The rejoin rows below wrap this Update as they wrap FAF's.
+do
+    local fafUpdate = Update
+    local fafDestroy = DestroyDialog
+    local function Updated()
+        local ok, remaster = pcall(import, '/scfa/modules/lua/ui/remaster/remaster.lua')
+        return ok and remaster.Enabled() and rawget(_G, 'ScfaUi_Svg') ~= nil
+    end
+    function Update()
+        if not Updated() then
+            import('/scfa/modules/lua/ui/game/connglass.lua').Close()
+            return fafUpdate()
+        end
+        if parent then
+            fafDestroy() -- FAF's, opened before the option was switched on
+        end
+        local ok, why = pcall(import('/scfa/modules/lua/ui/game/connglass.lua').Update, GetSessionClients())
+        if not ok then
+            WARN('CONNECTIVITY: the updated dialog failed: ' .. tostring(why))
+            import('/scfa/modules/lua/ui/game/connglass.lua').Close()
+            return fafUpdate()
+        end
+    end
+    function DestroyDialog()
+        fafDestroy()
+        import('/scfa/modules/lua/ui/game/connglass.lua').Close()
+    end
+end
+
 if not rawget(getfenv(1), 'GetSessionClients') then
     local UIUtil = import("/lua/ui/uiutil.lua")
     local LayoutHelpers = import("/lua/maui/layouthelpers.lua")

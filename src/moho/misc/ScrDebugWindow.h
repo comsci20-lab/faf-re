@@ -21,21 +21,14 @@ namespace moho
   class ScrWatchCtrl;
 
   /**
-   * VFTABLE: 0x00E07834 (??_7ScrDebugWindow@Moho@@6B@)
-   *
    * The Lua script debugger: the File, View and Debug menus and their tools (resume, step,
    * enable, disable and clear breakpoints, find), the game folder's .lua files beside the open
-   * sources, and the call stack, locals and globals under them. A wx frame in the binary; Dear
-   * ImGui in a window of its own since issue #413, on every platform. The preferences it keeps
-   * (Windows.Debug.*, Options.Debug.Files) are the binary's.
+   * sources, and the call stack, locals and globals under them.
    */
   class ScrDebugWindow final : public platform::tools::ToolWindow
   {
   public:
     /**
-     * Address: 0x004BC110 (FUN_004BC110, Moho::ScrDebugWindow::ScrDebugWindow)
-     *
-     * What it does:
      * Builds the debugger at its saved geometry and reopens the saved files; a file that no
      * longer opens leaves the list.
      */
@@ -43,25 +36,18 @@ namespace moho
     ~ScrDebugWindow() override;
 
     /**
-     * Address: 0x004BEBE0 (FUN_004BEBE0)
-     *
-     * What it does:
      * Opens a file in the source tabs and remembers it in Options.Debug.Files.
      */
     bool OpenFile(const fa::string& fileName);
 
     /**
-     * Address: 0x004BECF0 (FUN_004BECF0, OnScriptPause)
-     *
-     * What it does:
-     * Shows where a script stopped: its file at the line, the call stack, the locals of the top
-     * frame and the globals; the game view stops taking input until the script goes on. A script
-     * that stopped where no file opens is resumed.
+     * Shows where a script stopped: its file at the line, the call stack, the locals of the top frame and the globals;
+     * the game view stops taking input until the script goes on. A script that stopped where no file opens is resumed.
      */
     void OnScriptPause(const fa::string& sourceName, int sourceLine);
 
     // ScrDebugHooks.h's sScrDebugWindowPostPause, from the paused script's thread: OnScriptPause
-    // runs on the main thread (Tick), as the binary's ScrPauseEvent went through AddPendingEvent.
+    // runs on the main thread (Tick).
     void PostPause(const fa::string& sourceName, int sourceLine);
 
     // SCR_DestroyDebugWindow's request: the window goes at its next Tick.
@@ -70,7 +56,7 @@ namespace moho
       mDestroyRequested = true;
     }
 
-    // The menu and tool commands (0x004BF120 .. 0x004BF730).
+    // The menu and tool commands.
     void OnCloseFile();
     void OnCloseAllFiles();
     void OnReloadAll();
@@ -90,9 +76,6 @@ namespace moho
     void Tick() override;
     void Draw() override;
     /**
-     * Address: 0x004C0100 (FUN_004C0100, OnCloseWindow)
-     *
-     * What it does:
      * Closing the window ends the debugger (SCR_DestroyDebugWindow).
      */
     void OnCloseRequested() override;

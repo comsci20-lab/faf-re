@@ -12,6 +12,7 @@
 #include "fuzz.h"
 
 #include "legacy/math/X87Math.h"
+#include "platform/FpControl.h"
 #include "platform/PlatformDefines.h"
 #include "platform/X87Precision.h"
 
@@ -566,8 +567,10 @@ int main(
   // The simulation thread's floating-point environment, as scfa_sim_math_tests
   // sets it: x87 precision at 24 bits on x86 (SimFpEnv, per call; the x64
   // helpers set it themselves) and the CRT's SSE2 math lane off. difffuzz
-  // compares under the same environment (CW 0x007F, global_mode_sse2 = 0).
+  // compares under the same environment (CW 0x007F, global_mode_sse2 = 0),
+  // with the C runtime's math on its baseline path as the game runs it.
   (void)SetSse2Mode(0);
+  platform::UseBaselineCrtMath();
   StartWatchdog();
 
   int valuesBad = 0;
@@ -580,7 +583,7 @@ int main(
 
   std::FILE* const out = opt.out != nullptr ? std::fopen(opt.out, "wb") : std::tmpfile();
   if (out == nullptr) {
-    std::println(stderr, "scfa_math_dump: cannot write {}", opt.out != nullptr ? opt.out : "a temporary file");
+    std::println(stderr, "scfa_math_dump: cannot write {}", opt.out != nullptr ? opt.out : "a scratch file");
     return 3;
   }
 

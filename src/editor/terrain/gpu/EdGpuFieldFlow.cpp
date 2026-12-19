@@ -30,8 +30,7 @@ namespace scfa::editor::gpu
   {
     /**
      * Flow accumulation of heights `hgt` (device field, w x h): the catchment of every sample (1 + everything that
-     * drains into it) in `area`. `d8` = every sample gives all it collected to its steepest lower neighbour (op flow),
-     * else it shares it among all lower neighbours in proportion to (drop / distance)^pf (op wetness).
+     * drains into it) in `area`.
      */
     std::expected<void, std::string> FlowAccumulate(
       Executor& ex,

@@ -25,8 +25,7 @@ namespace scfa::editor
 
   /**
    * The slot order with each start followed by its mirror, the pairs in the order their first slot had: so slots 1 and
-   * 2, 3 and 4... face each other, which FAF's lobby splits into fair teams with its "odd vs even" auto teams. Slots
-   * without a mirror keep their place among the rest, after the pairs. Returns indices into the old order.
+   * 2, 3 and 4... face each other, which FAF's lobby splits into fair teams with its "odd vs even" auto teams.
    */
   std::vector<int> PairMirroredSlots(const std::vector<int>& partners);
 

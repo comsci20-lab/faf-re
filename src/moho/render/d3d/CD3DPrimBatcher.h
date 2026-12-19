@@ -6,16 +6,16 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/containers/FastVector.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/containers/FastVector.h"
 #include "legacy/containers/Vector.h"
 #include <memory>
 #include "moho/math/VMatrix4.h"
 #include "moho/math/Vector3f.h"
 #include "moho/render/d3d/CD3DFontTypes.h"
 #include "moho/render/textures/CD3DBatchTexture.h"
-#include "Wm3Box3.h"
-#include "Wm3Quaternion.h"
+#include "moho/math/Box3.h"
+#include "moho/math/Quaternion.h"
 
 namespace moho
 {
@@ -33,95 +33,60 @@ namespace moho
   public:
     struct Vertex
     {
-      float mX;             // +0x00
-      float mY;             // +0x04
-      float mZ;             // +0x08
-      std::uint32_t mColor; // +0x0C
-      float mU;             // +0x10
-      float mV;             // +0x14
+      float mX;
+      float mY;
+      float mZ;
+      std::uint32_t mColor;
+      float mU;
+      float mV;
     };
 
     /**
-     * Address: 0x00438310 (FUN_00438310, ??0CD3DPrimBatcher@Moho@@QAE@PAVCD3DTextureBatcher@1@@Z)
-     *
-     * What it does:
-     * Initializes one prim-batcher runtime lane, allocates three dynamic
-     * vertex sheets and one dynamic index sheet from device resources, and
-     * seeds identity view/projection/composite matrices.
+     * Initializes one prim-batcher runtime lane, allocates three dynamic vertex sheets and one dynamic index sheet from
+     * device resources, and seeds identity view/projection/composite matrices.
      */
     explicit CD3DPrimBatcher(CD3DTextureBatcher* textureBatcher);
 
-    /**
-     * Address: 0x00438460 (FUN_00438460, Moho::CD3DPrimBatcher::~CD3DPrimBatcher)
-     *
-     * What it does:
-     * Destroys the three vertex sheets and the index sheet through their
-     * virtual `Destroy()` method, then releases the batch-texture and
-     * dynamic-texture-sheet `boost::shared_ptr` lanes and the two queue
-     * vectors' storage in reverse member order.
-     *
-     * Not virtual: the class has no vtable. The constructor stores the texture
-     * batcher at +0x00, and `sp_counted_impl_p<CD3DPrimBatcher>::dispose`
-     * (0x007FC1C0) calls this destructor directly.
-     */
+    /** Destroys the three vertex sheets and the index sheet through their virtual `Destroy()` method. */
     ~CD3DPrimBatcher();
 
     /**
-     * Address: 0x00438560 (FUN_00438560)
-     *
-     * What it does:
      * Selects one prim-batcher effect file/technique pair on the active D3D
      * device and invalidates the uploaded composite matrix lane.
      */
     CD3DPrimBatcher* Setup(const char* techniqueName);
 
     /**
-     * Address: 0x004385F0 (?SetProjectionMatrix@CD3DPrimBatcher@Moho@@QAEXABUVMatrix4@2@@Z)
-     *
-     * What it does:
      * Updates the prim-batcher projection matrix.
      */
     void SetProjectionMatrix(const VMatrix4& matrix);
 
     /**
-     * Address: 0x004385A0 (?SetViewMatrix@CD3DPrimBatcher@Moho@@QAEXABUVMatrix4@2@@Z)
-     *
-     * What it does:
      * Updates the prim-batcher view matrix.
      */
     void SetViewMatrix(const VMatrix4& matrix);
 
     /**
-     * Address: 0x00438640 (FUN_00438640)
-     *
-     * What it does:
      * Updates both view and projection matrices from one camera payload and
      * marks the composite matrix lane as dirty.
      */
     void SetViewProjMatrix(const GeomCamera3& camera);
 
     /**
-     * Address: 0x004386A0 (?SetTexture@CD3DPrimBatcher@Moho@@QAEXABV?$shared_ptr@VCD3DBatchTexture@Moho@@@boost@@@Z)
-     *
-     * What it does:
      * Binds one retained batch texture for subsequent primitive draws.
      */
     void SetTexture(const std::shared_ptr<CD3DBatchTexture>& texture);
 
     /**
-     * Address: 0x00438870 (FUN_00438870,
-     * ?SetTexture@CD3DPrimBatcher@Moho@@QAEXV?$shared_ptr@VID3DTextureSheet@Moho@@@boost@@@Z)
-     *
-     * What it does:
-     * Binds one retained dynamic texture sheet directly (no atlas route),
-     * releasing any previously-held batch texture handle and resetting UV
-     * scale/border lanes to the identity (0,0)-(1,1). Takes the ID3DTextureSheet
-     * base interface; the runtime invariant is that the concrete sheet is
-     * always a CD3DDynamicTextureSheet (binary stores the derived pointer).
+     * Binds one retained dynamic texture sheet directly (no atlas route), releasing any previously-held batch texture
+     * handle and resetting UV scale/border lanes to the identity (0,0)-(1,1).
      */
     void SetTexture(std::shared_ptr<ID3DTextureSheet> sheet);
 
-    /** FAF addition: what `SetTexture` bound, so a draw with its own texture can put it back. */
+    /**
+     * Added in our engine implementation: what `SetTexture` bound, so a draw with its own
+     * texture can put it back.
+     */
     struct TextureBinding
     {
       std::shared_ptr<CD3DDynamicTextureSheet> mSheet;
@@ -136,17 +101,11 @@ namespace moho
     void SetTextureBinding(const TextureBinding& binding);
 
     /**
-     * Address: 0x004389A0 (?DrawQuad@CD3DPrimBatcher@Moho@@QAEXABUVertex@12@000@Z)
-     *
-     * What it does:
      * Emits one colored/UV quad primitive from four prebuilt vertices.
      */
     void DrawQuad(const Vertex& topLeft, const Vertex& topRight, const Vertex& bottomRight, const Vertex& bottomLeft);
 
     /**
-     * Address: 0x00438DA0 (?DrawQuad@CD3DPrimBatcher@Moho@@QAEXABV?$Vector3@M@Wm3@@000I@Z)
-     *
-     * What it does:
      * Builds one unit-UV quad from four positions and delegates to the vertex overload.
      */
     void DrawQuad(
@@ -157,7 +116,8 @@ namespace moho
       std::uint32_t color
     );
 
-    /// Engine addition: one axis-aligned screen quad for `DrawScreenQuads`.
+    /// Added in our engine implementation: one axis-aligned screen quad for
+    /// `DrawScreenQuads`.
     struct ScreenQuad
     {
       float mLeft;
@@ -168,33 +128,22 @@ namespace moho
     };
 
     /**
-     * Engine addition, not recovered from the binary: for each quad, exactly what
-     * `DrawQuad({left,top,0}, {right,top,0}, {right,bottom,0}, {left,bottom,0}, color)` does under
-     * the texture set last - the same vertices, indices and flushes - written in blocks instead
-     * of four calls per quad. Strategic icons draw tens of thousands of these per frame.
+     * Added in our engine implementation: for each quad, exactly what `DrawQuad({left,top,0}, {right,top,0},
+     * {right,bottom,0}, {left,bottom,0}, color)` does under the texture set last - the same vertices.
      */
     void DrawScreenQuads(const ScreenQuad* quads, std::size_t quadCount);
 
     /**
-     * Address: 0x00438EA0 (FUN_00438EA0)
-     *
-     * What it does:
      * Appends one batch of non-indexed quads.
      */
     void DrawQuads(const Vertex* sourceVertices, std::uint32_t quadCount);
 
     /**
-     * Address: 0x00439210 (FUN_00439210)
-     *
-     * What it does:
      * Appends one batch of non-indexed triangles.
      */
     void DrawTriangles(const Vertex* sourceVertices, std::uint32_t triangleCount);
 
     /**
-     * Address: 0x00426150 (FUN_00426150, Moho::CD3DPrimBatcher::DrawChar)
-     *
-     * What it does:
      * Emits one glyph quad from cached font extents using caller-supplied basis
      * vectors and origin.
      */
@@ -207,25 +156,16 @@ namespace moho
     );
 
     /**
-     * Address: 0x004392C0 (?DrawLine@CD3DPrimBatcher@Moho@@QAEXABUVertex@12@0@Z)
-     *
-     * What it does:
      * Emits one colored line primitive from two prebuilt vertices.
      */
     void DrawLine(const Vertex& start, const Vertex& end);
 
     /**
-     * Address: 0x0043A140 (?Flush@CD3DPrimBatcher@Moho@@QAEXXZ)
-     *
-     * What it does:
      * Flushes queued primitives to the current device pipeline.
      */
     void Flush();
 
     /**
-     * Address: 0x0084D3E0 (FUN_0084D3E0)
-     *
-     * What it does:
      * Builds per-head UI orthographic matrices from the input-window client size and
      * applies UI alpha multiplier from the owning CUIManager.
      */
@@ -233,178 +173,55 @@ namespace moho
 
   private:
     /**
-     * Address: 0x00439790 (?AddVerts@CD3DPrimBatcher@Moho@@AAEXPBUVertex@12@II@Z)
-     *
-     * What it does:
      * Appends transformed vertices and generated primitive indices in capacity-aware chunks.
      */
     void AddVerts(const Vertex* sourceVertices, std::uint32_t primitiveCount, std::uint32_t verticesPerPrimitive);
 
   public:
-    // Offsets proven from the binary:
-    //   0x00438331 (constructor) `mov [ebx], eax` stores the texture batcher at +0x00.
-    //   0x004383DC (constructor) fills the three vertex sheets from `lea ecx, [ebx+4]`.
-    //   0x0043A268 (Flush) advances +0x10 with `idiv` by 3, and 0x0043A26E
-    //   indexes the vertex sheets with it (`[ebp+edx*4+4]`).
-    //   0x0043A2FF (Flush) loads the index sheet from +0x14 to lock it.
-    // The vertex and index queues are VC8 `std::vector`s (debug-iterator
-    // layout: proxy dword + {first,last,end} triple): the constructor
-    // reserves them at 0x00438433 (`ecx = this + 0x18`) and 0x0043843B
-    // (`ecx = this + 0x28`) via the `reserve` emissions 0x0043A470/0x0043A6C0,
-    // the append lane is `push_back` at 0x0043A5C0, and the empty() probe is
-    // 0x0043A570. The proxy dwords are never read by the binary.
-    CD3DTextureBatcher* mTextureBatcher = nullptr; // +0x00
-    CD3DVertexSheet* mVertexSheets[3]{};           // +0x04
-    std::int32_t mCurVertexSheet = 0;              // +0x10
-    CD3DIndexSheet* mIndexSheet = nullptr;         // +0x14
-    fa::vector<Vertex> mVertices{};                // +0x18
-    fa::vector<std::int16_t> mPrimitives{};        // +0x28
-    std::uint32_t mMode = 0;                       // +0x38
-    // Offsets proven from the binary, not from field order:
-    //   0x00438870 `cmp [esi+3Ch], ebx` tests the incoming *sheet* pointer, and
-    //   0x0043A214 (Flush) `cmp [ebp+3Ch], ebx` / `lea eax, [ebp+3Ch]` hands
-    //   +0x3C to the texture shader var as a `shared_ptr<CD3DDynamicTextureSheet>`.
-    //   0x004387A5 `mov [edi+44h], edx` stores the incoming CD3DBatchTexture*,
-    //   with its control block at +0x48 (`cmp esi, [edi+48h]`).
-    // Both handles are strong `boost::shared_ptr<T>` lanes: the rebind at
-    // 0x004387A5 stores `px` then `lock xadd [pi+4], 1` (add_ref_copy) and
-    // releases the old block through 0x004229B0 (sp_counted_base::release).
-    std::shared_ptr<CD3DDynamicTextureSheet> mDynamicTexSheet{};   // +0x3C
-    std::shared_ptr<CD3DBatchTexture> mTexture{};                  // +0x44
-    float mP2x = 0.0f;                                             // +0x4C
-    float mP2y = 0.0f;                                             // +0x50
-    float mP1x = 1.0f;                                             // +0x54
-    float mP1y = 1.0f;                                             // +0x58
-    VMatrix4 mViewMatrix{};                                        // +0x5C
-    VMatrix4 mProjectionMatrix{};                                  // +0x9C
-    VMatrix4 mComposite{};                                         // +0xDC
-    std::uint8_t mResetComposite = 0;                              // +0x11C
-    std::uint8_t mRebuildComposite = 0;                            // +0x11D
-    float mAlphaMultiplier = 1.0f;                                 // +0x120
+    CD3DTextureBatcher* mTextureBatcher = nullptr;
+    CD3DVertexSheet* mVertexSheets[3]{};
+    std::int32_t mCurVertexSheet = 0;
+    CD3DIndexSheet* mIndexSheet = nullptr;
+    fa::vector<Vertex> mVertices{};
+    fa::vector<std::int16_t> mPrimitives{};
+    std::uint32_t mMode = 0;
+    std::shared_ptr<CD3DDynamicTextureSheet> mDynamicTexSheet{};
+    std::shared_ptr<CD3DBatchTexture> mTexture{};
+    float mP2x = 0.0f;
+    float mP2y = 0.0f;
+    float mP1x = 1.0f;
+    float mP1y = 1.0f;
+    VMatrix4 mViewMatrix{};
+    VMatrix4 mProjectionMatrix{};
+    VMatrix4 mComposite{};
+    std::uint8_t mResetComposite = 0;
+    std::uint8_t mRebuildComposite = 0;
+    float mAlphaMultiplier = 1.0f;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(CD3DPrimBatcher) == 0x124, "moho::CD3DPrimBatcher size must be 0x124");
-  SCFA_LAYOUT_ASSERT(sizeof(CD3DPrimBatcher::Vertex) == 0x18, "moho::CD3DPrimBatcher::Vertex size must be 0x18");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher::Vertex, mX) == 0x00,
-    "moho::CD3DPrimBatcher::Vertex::mX offset must be 0x00"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher::Vertex, mY) == 0x04,
-    "moho::CD3DPrimBatcher::Vertex::mY offset must be 0x04"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher::Vertex, mZ) == 0x08,
-    "moho::CD3DPrimBatcher::Vertex::mZ offset must be 0x08"
-  );
-  SCFA_LAYOUT_ASSERT(
+  static_assert(sizeof(CD3DPrimBatcher::Vertex) == 0x18, "moho::CD3DPrimBatcher::Vertex size must be 0x18");
+  static_assert(offsetof(CD3DPrimBatcher::Vertex, mX) == 0x00, "moho::CD3DPrimBatcher::Vertex::mX offset must be 0x00");
+  static_assert(offsetof(CD3DPrimBatcher::Vertex, mY) == 0x04, "moho::CD3DPrimBatcher::Vertex::mY offset must be 0x04");
+  static_assert(offsetof(CD3DPrimBatcher::Vertex, mZ) == 0x08, "moho::CD3DPrimBatcher::Vertex::mZ offset must be 0x08");
+  static_assert(
     offsetof(CD3DPrimBatcher::Vertex, mColor) == 0x0C,
     "moho::CD3DPrimBatcher::Vertex::mColor offset must be 0x0C"
   );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher::Vertex, mU) == 0x10,
-    "moho::CD3DPrimBatcher::Vertex::mU offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher::Vertex, mV) == 0x14,
-    "moho::CD3DPrimBatcher::Vertex::mV offset must be 0x14"
-  );
-
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mTextureBatcher) == 0x00,
-    "moho::CD3DPrimBatcher::mTextureBatcher offset must be 0x00"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mVertexSheets) == 0x04,
-    "moho::CD3DPrimBatcher::mVertexSheets offset must be 0x04"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mCurVertexSheet) == 0x10,
-    "moho::CD3DPrimBatcher::mCurVertexSheet offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mIndexSheet) == 0x14,
-    "moho::CD3DPrimBatcher::mIndexSheet offset must be 0x14"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mVertices) == 0x18,
-    "moho::CD3DPrimBatcher::mVertices offset must be 0x18"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mPrimitives) == 0x28,
-    "moho::CD3DPrimBatcher::mPrimitives offset must be 0x28"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(CD3DPrimBatcher, mMode) == 0x38, "moho::CD3DPrimBatcher::mMode offset must be 0x38");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mDynamicTexSheet) == 0x3C,
-    "moho::CD3DPrimBatcher::mDynamicTexSheet offset must be 0x3C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mTexture) == 0x44,
-    "moho::CD3DPrimBatcher::mTexture offset must be 0x44"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mViewMatrix) == 0x5C,
-    "moho::CD3DPrimBatcher::mViewMatrix offset must be 0x5C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mProjectionMatrix) == 0x9C,
-    "moho::CD3DPrimBatcher::mProjectionMatrix offset must be 0x9C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mComposite) == 0xDC,
-    "moho::CD3DPrimBatcher::mComposite offset must be 0xDC"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mResetComposite) == 0x11C,
-    "moho::CD3DPrimBatcher::mResetComposite offset must be 0x11C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mRebuildComposite) == 0x11D,
-    "moho::CD3DPrimBatcher::mRebuildComposite offset must be 0x11D"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CD3DPrimBatcher, mAlphaMultiplier) == 0x120,
-    "moho::CD3DPrimBatcher::mAlphaMultiplier offset must be 0x120"
-  );
+  static_assert(offsetof(CD3DPrimBatcher::Vertex, mU) == 0x10, "moho::CD3DPrimBatcher::Vertex::mU offset must be 0x10");
+  static_assert(offsetof(CD3DPrimBatcher::Vertex, mV) == 0x14, "moho::CD3DPrimBatcher::Vertex::mV offset must be 0x14");
 
   /*
-   * Address: 0x0043A8B0 (FUN_0043A8B0)
-   * Mangled: ??1WeakPtr_CD3DBatchTexture@Moho@@QAE@@Z
-   *          (the IDB label is the analyst's; the emitted body is the
-   *           out-of-line `boost::shared_ptr<Moho::CD3DBatchTexture>::reset()`
-   *           instantiation - `this_type().swap(*this)` in boost 1.34.1)
-   *
-   * IDA signature:
-   * void __usercall Moho::WeakPtr_CD3DBatchTexture::~WeakPtr_CD3DBatchTexture(
-   *     boost::shared_ptr_CD3DBatchTexture *result@<eax>);
-   *
-   * What it does:
-   * Empties one `shared_ptr<CD3DBatchTexture>` lane in place: clears `px`,
-   * detaches the control block, then drops one *strong* owner reference from
-   * the detached block - disposing the pointee when `use_count_` reaches zero
-   * and destroying the block when `weak_count_` follows it to zero.
+   * Empties one `shared_ptr<CD3DBatchTexture>` lane in place: clears `px`, detaches the control block, then drops one
+   * *strong* owner reference from the detached block - disposing the pointee when `use_count_` reaches zero and
+   * destroying the block when `weak_count_` follows it to zero.
    *
    * Callers call `handle.reset()`.
    */
 
   /*
-   * Address: 0x0043A860 (FUN_0043A860)
-   * Mangled: ??1WeakPtr_CD3DDynamicTextureSheet@Moho@@QAE@@Z
-   *          (the IDB label is the analyst's; the emitted body is the
-   *           out-of-line
-   *           `boost::shared_ptr<Moho::CD3DDynamicTextureSheet>::reset()`
-   *           instantiation - `this_type().swap(*this)` in boost 1.34.1)
-   *
-   * IDA signature:
-   * void __usercall Moho::WeakPtr_CD3DDynamicTextureSheet::~WeakPtr_CD3DDynamicTextureSheet(
-   *     boost::shared_ptr_CD3DDynamicTextureSheet *result@<eax>);
-   *
-   * What it does:
-   * Empties one `shared_ptr<CD3DDynamicTextureSheet>` lane in place: clears
-   * `px`, detaches the control block, then drops one *strong* owner reference
-   * from the detached block - disposing the sheet when `use_count_` reaches
-   * zero and destroying the block when `weak_count_` follows it to zero.
+   * Empties one `shared_ptr<CD3DDynamicTextureSheet>` lane in place: clears `px`, detaches the control block, then
+   * drops one *strong* owner reference from the detached block - disposing the sheet when `use_count_` reaches zero and
+   * destroying the block when `weak_count_` follows it to zero.
    *
    * Callers call `handle.reset()`.
    */
@@ -417,20 +234,13 @@ namespace moho
   };
 
   /**
-   * The corner computation at the head of `DRAW_Rect` (0x00455480..0x00455907).
-   *
-   * What it does:
-   * Expands the rectangle spanned from `topLeft` by `widthAxis` and
-   * `heightAxis` into the outer and inner corner rings of a border
-   * `borderWidth` wide.
+   * The corner computation at the head of `DRAW_Rect`. Expands the rectangle spanned from `topLeft` by `widthAxis` and
+   * `heightAxis` into the outer and inner corner rings of a border `borderWidth` wide.
    */
   [[nodiscard]] DrawRectRing
   DRAW_RectRing(float borderWidth, const Vector3f& heightAxis, const Vector3f& widthAxis, const Vector3f& topLeft);
 
   /**
-   * Address: 0x00455480 (?DRAW_Rect@Moho@@YAXPAVCD3DPrimBatcher@1@MABV?$Vector3@M@Wm3@@11IPBVCHeightField@1@M@Z)
-   *
-   * What it does:
    * Draws one rectangle in prim-batcher space using basis axes and top-left anchor.
    */
   void DRAW_Rect(
@@ -445,12 +255,8 @@ namespace moho
   );
 
   /**
-   * Address: 0x00455E20 (?DRAW_Oval@Moho@@YAXPAVCD3DPrimBatcher@1@ABV?$Vector3@M@Wm3@@1111IIPBVCHeightField@1@_NM@Z)
-   *
-   * What it does:
-   * Draws one filled oval band segment strip from inner/outer cosine-sine axes
-   * in `color` (FAF FA-Binary-Patches (hooks/HDraw.cpp): 48 segments, and the
-   * colour the patch reads from CIRCLE_COLOR).
+   * Draws one filled oval band segment strip from inner/outer cosine-sine axes in `color` (FAF FA-Binary-Patches
+   * (hooks/HDraw.cpp): 48 segments, and the colour the patch reads from CIRCLE_COLOR).
    */
   void DRAW_Oval(
     CD3DPrimBatcher* primBatcher,
@@ -466,7 +272,6 @@ namespace moho
   inline constexpr std::uint32_t kDrawOvalSegmentCount = 0x30U;
 
   /**
-   * What it does:
    * The angle `DRAW_Oval` takes the cosine and sine of for segment `segment`.
    */
   [[nodiscard]] float DRAW_OvalSegmentAngle(std::uint32_t segment) noexcept;
@@ -481,30 +286,12 @@ namespace moho
   };
 
   /**
-   * The axis computation of `DRAW_Circle` (0x00456200).
-   *
-   * What it does:
-   * Rotates the inner (`radius - bandHalfWidth`) and outer
-   * (`radius + bandHalfWidth`) X/Y axes into the plane whose normal is
-   * `normal`.
+   * The axis computation of `DRAW_Circle`. Rotates the inner (`radius - bandHalfWidth`) and outer
+   * (`radius + bandHalfWidth`) X/Y axes into the plane whose normal is `normal`.
    */
   [[nodiscard]] DrawOvalAxes DRAW_CircleAxes(const Vector3f& normal, float radius, float bandHalfWidth);
 
-  /**
-   * Address: 0x00456200 (?DRAW_Circle@Moho@@YAXPAVCD3DPrimBatcher@1@MABV?$Vector3@M@Wm3@@1MIIPBVCHeightField@1@_NM@Z)
-   *
-   * What it does:
-   * Builds rotated inner/outer circle axes from `normal` and delegates to `DRAW_Oval`.
-   *
-   * The mangled name declares 10 parameters; parameter order below follows the mangled
-   * signature exactly (`float`/`unsigned int`/`bool` are never back-referenced, so the
-   * two `Vector3f` reference parameters are the only compressible/reused type). Only
-   * `primBatcher`, `center`, `normal` and `radius` are actually read by this compiled
-   * instantiation — the sole caller (`Moho::DrawCommandGraph`, 0x00853DC0) never computes
-   * values for the other six, and this function's own compiled body never dereferences or
-   * branches on them either. They are kept in the signature for ABI/name fidelity and are
-   * marked `[[maybe_unused]]` rather than given invented semantic names.
-   */
+  /** Builds rotated inner/outer circle axes from `normal` and delegates to `DRAW_Oval`. */
   void DRAW_Circle(
     CD3DPrimBatcher* primBatcher,
     [[maybe_unused]] float unusedFloat0,
@@ -518,15 +305,7 @@ namespace moho
     float radius
   );
 
-  /**
-   * FAF FA-Binary-Patches (hooks/HDraw.cpp, section/DrawFunc.cpp): `DRAW_Circle`
-   * with the band half width (the patch's THICKNESS global) and the colour
-   * (CIRCLE_COLOR) as parameters.
-   *
-   * What it does:
-   * Draws a ring `2 * bandHalfWidth` wide of `radius` around `center` in the
-   * plane whose normal is `normal`.
-   */
+  /** Draws a ring `2 * bandHalfWidth` wide of `radius` around `center` in the plane whose normal is `normal`. */
   void DRAW_Circle(
     CD3DPrimBatcher* primBatcher,
     const Vector3f& center,
@@ -536,43 +315,28 @@ namespace moho
     std::uint32_t color
   );
 
-  /**
-   * FAF FA-Binary-Patches (section/DrawFunc.cpp `_DrawCircle`, DrawCircleSetColor.cpp):
-   * UI_DrawCircle stores its band half width and colour in the THICKNESS and
-   * CIRCLE_COLOR globals (initially 0.1 and 0xFF00D800) and never restores them, so
-   * the engine's own `DRAW_Circle` (the build-assist circle) draws with the values of
-   * the last UI_DrawCircle.
-   *
-   * What it does:
-   * Sets the band half width and colour the 10-parameter `DRAW_Circle` uses.
-   */
+  /** Sets the band half width and colour the 10-parameter `DRAW_Circle` uses. */
   void DRAW_SetCircleStyle(float bandHalfWidth, std::uint32_t color);
 
   /**
-   * Address: 0x00454E20 (?DRAW_ClippedQuad@Moho@@YAXPAVCD3DPrimBatcher@1@ABV?$Rect2@M@gpg@@11I@Z)
-   *
-   * What it does:
    * Draws one textured quad clipped against `clipRect`, remapping UVs to the clipped area.
    */
   void DRAW_ClippedQuad(
     CD3DPrimBatcher* primBatcher,
-    const gpg::Rect2f& quadRect,
-    const gpg::Rect2f& uvRect,
-    const gpg::Rect2f& clipRect,
+    const scfa::Rect2f& quadRect,
+    const scfa::Rect2f& uvRect,
+    const scfa::Rect2f& clipRect,
     std::uint32_t color
   );
 
   /**
-   * Address: 0x00455150 (?DRAW_TiledQuad@Moho@@YAXPAVCD3DPrimBatcher@1@ABV?$Rect2@M@gpg@@11I@Z)
-   *
-   * What it does:
    * Tiles a unit-UV quad across one source tile range and clips each tile against `clipRect`.
    */
   void DRAW_TiledQuad(
     CD3DPrimBatcher* primBatcher,
-    const gpg::Rect2f& clipRect,
-    const gpg::Rect2f& tileRect,
-    const gpg::Rect2f& outputRect,
+    const scfa::Rect2f& clipRect,
+    const scfa::Rect2f& tileRect,
+    const scfa::Rect2f& outputRect,
     std::uint32_t color
   );
 } // namespace moho

@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/resource/ResourceReflectionHelpers.h"
 
 #include <typeinfo>
 
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/MemBufferStream.h"
 #include "moho/animation/CAniSkel.h"
 #include "moho/resource/CAniResourceSkel.h"
 #include "moho/resource/CParticleTexture.h"
@@ -19,44 +19,44 @@ namespace moho::resource_reflection
   {
   } // namespace
 
-  gpg::RType* ResolveCAniSkelType()
+  scfa::RType* ResolveCAniSkelType()
   {
-    return gpg::CachedLookup(moho::CAniSkel::sType, typeid(moho::CAniSkel));
+    return scfa::CachedLookup(moho::CAniSkel::sType, typeid(moho::CAniSkel));
   }
 
-  gpg::RType* ResolveCParticleTextureType()
+  scfa::RType* ResolveCParticleTextureType()
   {
-    return gpg::CachedLookup(moho::CParticleTexture::sType, typeid(moho::CParticleTexture));
+    return scfa::CachedLookup(moho::CParticleTexture::sType, typeid(moho::CParticleTexture));
   }
 
-  gpg::RType* ResolveCSimResourcesType()
+  scfa::RType* ResolveCSimResourcesType()
   {
-    return gpg::CachedLookup(moho::CSimResources::sType, typeid(moho::CSimResources));
+    return scfa::CachedLookup(moho::CSimResources::sType, typeid(moho::CSimResources));
   }
 
-  gpg::RType* ResolveISimResourcesType()
+  scfa::RType* ResolveISimResourcesType()
   {
-    return gpg::CachedLookup(moho::ISimResources::sType, typeid(moho::ISimResources));
+    return scfa::CachedLookup(moho::ISimResources::sType, typeid(moho::ISimResources));
   }
 
-  gpg::RType* ResolveIResourcesType()
+  scfa::RType* ResolveIResourcesType()
   {
-    return gpg::CachedLookup(moho::IResources::sType, typeid(moho::IResources));
+    return scfa::CachedLookup(moho::IResources::sType, typeid(moho::IResources));
   }
 
   // ResolveRD3DTextureResourceType and ResolveID3DTextureSheetType are defined in
   // moho/render/d3d/RD3DTextureResourceTypeInfo.cpp (render device, client side).
 
   void AddBase(
-    gpg::RType* const ownerType,
-    gpg::RType* const baseType
+    scfa::RType* const ownerType,
+    scfa::RType* const baseType
   )
   {
     if (ownerType == nullptr || baseType == nullptr) {
       return;
     }
 
-    gpg::AddReflectedBaseType(ownerType, baseType);
+    scfa::AddReflectedBaseType(ownerType, baseType);
   }
 
 } // namespace moho::resource_reflection

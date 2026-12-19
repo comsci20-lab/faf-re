@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4): mwPlyGetHdrInf, moved unchanged
-// out of moho/audio/SofdecRuntime.cpp (see the notice there: a compatibility
-// name over moho/movie/sfd, not CRI code). It only parses an SFD header, which
-// MOV_GetDuration (the core Lua set's GetMovieDuration, so the sim Lua state's
-// too) needs on a headless build as well; the player stays with the client.
+// Added in our engine implementation (dedicated-server plan WPL.4):
+// mwPlyGetHdrInf, moved unchanged out of moho/audio/SofdecRuntime.cpp (see the
+// notice there: a compatibility name over moho/movie/sfd, not CRI code). It only
+// parses an SFD header, which MOV_GetDuration (the core Lua set's
+// GetMovieDuration, so the sim Lua state's too) needs on a headless build as
+// well; the player stays with the client.
 #include "moho/audio/SofdecRuntime.h"
 #include "moho/movie/sfd/SfdHeaderParser.h"
 

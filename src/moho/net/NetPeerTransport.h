@@ -2,16 +2,15 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #232), not in the binary: per-address in-process
+// Added in our engine implementation (issue #232): per-address in-process
 // transports for the game's UDP connector. A datagram the game sends to an
 // address in a connector's table goes to that address's transport instead of
 // the socket, and a transport hands the datagrams it receives to the same
 // receive path as if they had come from that address over the socket.
 // CMatchLobby, CNetUDPConnection and the packet format stay as they are.
 //
-// The table lives beside the connector, not in it: CNetUDPConnector keeps the
-// binary's layout (sizeof 0x18090). With no transport registered anywhere the
-// send path costs one atomic load and nothing else changes.
+// The table lives beside the connector. With no transport registered anywhere
+// the send path costs one atomic load and nothing else changes.
 
 #include <atomic>
 #include <cstddef>
@@ -34,8 +33,7 @@ namespace moho
     virtual void SendDatagram(const void* data, std::size_t size) = 0;
 
     // Game channel (net_GameChannel): whether this transport's peer runs our engine and offered the game channel too,
-    // so connections to it carry their stream on a net channel instead of the shipped DATA packets. Both ends answer
-    // the same from the same facts. `keys` receives the channel's keys and `keyed` whether there are any.
+    // so connections to it carry their stream on a net channel instead of the shipped DATA packets.
     [[nodiscard]] virtual bool OffersGameChannel(
       scfa::remote::net::ChannelKeys& /*keys*/,
       bool& keyed
@@ -54,10 +52,8 @@ namespace moho
     return gNetPeerTransports.load(std::memory_order_relaxed) != 0;
   }
 
-  // Registers (or, with null, removes) the transport for addrHost:portHost
-  // (host byte order) on one connector. A null connector registers it for
-  // every connector (issue #233: the links run before the lobby's connector
-  // exists); the connector that sends to the address first receives from it.
+  // Registers (or, with null, removes) the transport for addrHost:portHost (host byte order) on one connector. A null
+  // connector registers it for every connector (issue #233: the links run before the lobby's connector exists).
   void NET_SetPeerTransport(
     CNetUDPConnector* connector,
     std::uint32_t addrHost,
@@ -85,11 +81,8 @@ namespace moho
     bool& keyed
   );
 
-  // A transport received a datagram from its peer: queue it for the
-  // connector's receive loop and wake the connector. Any thread. A null
-  // connector means the one that sends to addrHost:portHost through a
-  // transport registered for every connector; until one has, up to 256
-  // datagrams wait.
+  // A transport received a datagram from its peer: queue it for the connector's receive loop and wake the connector.
+  // Any thread.
   void NET_DeliverFromPeerTransport(
     CNetUDPConnector* connector,
     std::uint32_t addrHost,

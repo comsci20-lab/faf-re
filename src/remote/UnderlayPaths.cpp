@@ -5,7 +5,7 @@
 #include <atomic>
 #include <mutex>
 
-// Engine addition, server mode: see UnderlayPaths.h.
+// Added in our engine implementation, server mode: see UnderlayPaths.h.
 
 namespace scfa::remote
 {

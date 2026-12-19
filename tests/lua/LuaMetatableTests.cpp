@@ -1,9 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Metatables and every tag method the fork dispatches. The event names are the eighteen of retail
-// luaT_eventname (0x00D47508): __index, __newindex, __mode, __eq, __add, __sub, __mul, __div,
-// __band, __bor, __bshl, __bshr, __pow, __unm, __lt, __le, __concat, __call. The VM numbers its
-// fifth bit operator (xor, which `^` compiles to) after __bshr, so `^` asks for "__pow".
+// Metatables and every tag method the fork dispatches. The VM numbers its fifth bit operator
+// (xor, which `^` compiles to) after __bshr, so `^` asks for "__pow".
 
 #include <string>
 #include <gtest/gtest.h>
@@ -120,9 +118,9 @@ namespace
   }
 
   // Fork: only the left operand's tag method is consulted when the left operand is not a table or
-  // userdata. luaT_gettmbyobj (0x00928450) hands back the type's default metatable slot itself for
-  // every other tag (`lea eax, [ecx+eax*8+0D4h]`), which is never nil, so the right operand's
-  // method is not looked at and the operation fails.
+  // userdata. luaT_gettmbyobj hands back the type's default metatable slot itself for every other
+  // tag, which is never nil, so the right operand's method is not looked at and the operation
+  // fails.
   TEST_F(
     LuaMetatable,
     LeftNonTableOperandHidesTheRightTagMethod
@@ -249,9 +247,9 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("setmetatable({}, 5)"), "bad argument #2"));
   }
 
-  // Fork: luaopen_string (0x00926EF0) makes the string table the default metatable of every
-  // string, and luaV_getnotable (0x00929370) indexes through the metatable itself when it has no
-  // __index - so string methods resolve.
+  // Fork: luaopen_string makes the string table the default metatable of every
+  // string, and luaV_getnotable indexes through the metatable itself when it
+  // has no __index - so string methods resolve.
   TEST_F(
     LuaMetatable,
     StringsIndexTheStringTable
@@ -264,8 +262,9 @@ namespace
     EXPECT_TRUE(Bool("return getmetatable('x') == string"));
   }
 
-  // Fork: lua_getmetatable (0x0090D180) always pushes a table and returns 1 - a value without a
-  // metatable of its own answers its type's shared default, one per type.
+  // Fork: lua_getmetatable always pushes a table and returns 1 - a value
+  // without a metatable of its own answers its type's shared default, one per
+  // type.
   TEST_F(
     LuaMetatable,
     EveryValueHasAMetatable

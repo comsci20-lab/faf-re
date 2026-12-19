@@ -9,10 +9,10 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/IAiCommandDispatchImpl.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/ai/IAiTransport.h"
@@ -28,11 +28,13 @@
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace moho
 {
   [[nodiscard]]
-  bool PrepareMove(int moveFlags, Unit* unit, Wm3::Vector3f* inOutPos, gpg::Rect2f* outSkirtRect, bool useWholeMap);
+  bool
+  PrepareMove(int moveFlags, Unit* unit, moho::math::Vector3f* inOutPos, scfa::Rect2f* outSkirtRect, bool useWholeMap);
 } // namespace moho
 
 namespace
@@ -57,26 +59,18 @@ namespace
     return raw != 0u && raw != kEntitySetInvalidEntry;
   }
 
-  // Addresses 0x00628880 ("ThunkB"), 0x00628070 ("ThunkJumpAlias") for
-  // deserialize, and 0x00628080 ("ThunkJumpAlias"), 0x00628890 ("ThunkB")
-  // for serialize, formerly modeled here as free functions, are dead: zero
-  // data_refs/call_edges for all four, and no source-level caller anywhere
-  // in src/**. A prior pass left these untouched pending separate
-  // evidence (see the CUnitUnloadUnitsSerializer class comment below); that
-  // evidence is now in: the real, wired bodies are
-  // `gpg::SerSaveLoadHelper<CUnitUnloadUnits>::Deserialize`/`::Serialize`
-  // (0x00626280/0x00626290), confirmed by 3 real incoming xrefs each
-  // (including gCUnitUnloadUnitsSerializer's ctor), which already forward
-  // into `CUnitUnloadUnits::MemberDeserialize`/`MemberSerialize` via the
-  // template body.
+  // A prior pass left these untouched pending separate evidence (see the
+  // CUnitUnloadUnitsSerializer class comment below); that evidence is now in:
+  // the real, wired bodies are
+  // `scfa::SerSaveLoadHelper<CUnitUnloadUnits>::Deserialize`/`::Serialize`,
+  // which already forward into
+  // `CUnitUnloadUnits::MemberDeserialize`/`MemberSerialize` via the template
+  // body.
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x00625E80 (FUN_00625E80, Moho::CUnitUnloadUnits::CUnitUnloadUnits)
-   *
-   * What it does:
    * Initializes one detached unload-units task with cleared goal/set/link
    * lanes.
    */
@@ -85,28 +79,20 @@ namespace moho
     , mUnloadGoal{}
     , mIsStagingPlatform(false)
     , mHasEligibleLoadedUnits(false)
-    , mPad56_57{}
     , mLoadedUnits()
     , mOwnerCommandLinkLane{}
   {}
 
   /**
-   * Address: 0x00626070 (FUN_00626070, Moho::CUnitUnloadUnits::~CUnitUnloadUnits)
-   * Address: 0x00626100 (FUN_00626100, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Clears owner-unit unload state, requests variable-data refresh, and unlinks
    * the owner weak-link lane before member/base teardown.
    */
   CUnitUnloadUnits::~CUnitUnloadUnits()
   {
     if (mUnit != nullptr) {
-      mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskTransportUnloading;
-      // 0x00626098: `mov byte ptr [unit+0xA2], 1` -- Entity base at +0x08,
-      // mVarDat at +0x78, mRequestRefreshUI at +0x22.
+      SIM_SharedWrite(
+        mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTransportUnloading
+      );
       mUnit->mVarDat.mRequestRefreshUI = 1;
     }
 
@@ -114,58 +100,48 @@ namespace moho
   }
 
   /**
-   * Address: 0x00629880 (FUN_00629880, Moho::CUnitUnloadUnits::MemberDeserialize)
-   *
-   * What it does:
    * Reads base command-task state, unload-goal payload, task-state booleans,
    * and loaded-unit entity-set lanes from archive storage.
    */
   void CUnitUnloadUnits::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
-    archive->Read(gpg::RTypeOf<moho::SNavGoal>(), &mUnloadGoal, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
+    archive->Read(scfa::RTypeOf<moho::SNavGoal>(), &mUnloadGoal, ownerRef);
     archive->ReadBool(&mIsStagingPlatform);
     archive->ReadBool(&mHasEligibleLoadedUnits);
-    archive->Read(gpg::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mLoadedUnits, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mLoadedUnits, ownerRef);
   }
 
   /**
-   * Address: 0x00629950 (FUN_00629950, Moho::CUnitUnloadUnits::MemberSerialize)
-   *
-   * What it does:
    * Writes base command-task state, unload-goal payload, task-state booleans,
    * and loaded-unit entity-set lanes into archive storage.
    */
   void CUnitUnloadUnits::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
-    archive->Write(gpg::RTypeOf<moho::SNavGoal>(), &mUnloadGoal, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
+    archive->Write(scfa::RTypeOf<moho::SNavGoal>(), &mUnloadGoal, ownerRef);
     archive->WriteBool(mIsStagingPlatform);
     archive->WriteBool(mHasEligibleLoadedUnits);
-    archive->Write(gpg::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mLoadedUnits, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mLoadedUnits, ownerRef);
   }
 
   /**
-   * Address: 0x00625EE0 (FUN_00625EE0, Moho::CUnitUnloadUnits::CUnitUnloadUnits)
-   *
-   * What it does:
-   * Initializes one unload-units task from dispatch context, copies unload
-   * goal rectangle state, collects eligible transported units, links the
-   * loaded-unit set into EntityDB, and updates owner unit unload state.
+   * Initializes one unload-units task from dispatch context, copies unload goal rectangle state, collects eligible
+   * transported units, links the loaded-unit set into EntityDB, and updates owner unit unload state.
    */
   CUnitUnloadUnits::CUnitUnloadUnits(
     CUnitCommand* const ownerCommand,
@@ -177,7 +153,6 @@ namespace moho
     , mUnloadGoal(unloadGoal)
     , mIsStagingPlatform(false)
     , mHasEligibleLoadedUnits(false)
-    , mPad56_57{}
     , mLoadedUnits()
     , mOwnerCommandLinkLane{}
   {
@@ -201,7 +176,7 @@ namespace moho
       }
     }
 
-    mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskTransportUnloading;
+    SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskTransportUnloading);
     mIsStagingPlatform = mUnit->AiTransport->TransportIsAirStagingPlatform();
 
     if (mUnit->IsMobile()) {
@@ -213,12 +188,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00626390 (FUN_00626390, Moho::CUnitUnloadUnits::TaskTick)
-   *
-   * What it does:
-   * Executes one unload-units task tick across prepare/wait/start/process
-   * states, detaches loaded units, repositions them, and issues follow-up
-   * move commands when required.
+   * Executes one unload-units task tick across prepare/wait/start/process states, detaches loaded units, repositions
+   * them, and issues follow-up move commands when required.
    */
   int CUnitUnloadUnits::Execute()
   {
@@ -273,10 +244,7 @@ namespace moho
       if (mLoadedUnits.Empty()) {
         detachedUnits = mUnit->AiTransport->TransportDetachAllUnits(false);
       } else {
-        // The shipped loop loads the cursor once and re-reads the set's end
-        // pointer out of the task member on every iteration
-        // (`do { ... ++Mysize; } while (Mysize != this->v13)` in
-        // FUN_00626390). That matters because `TransportDetachUnit` runs the
+        // That matters because `TransportDetachUnit` runs the
         // `OnTransportDetach` script, and a script that destroys or re-issues
         // orders to the unit it just unloaded can shorten this very set. A
         // cached end then steps past the live range into the slot the removal
@@ -295,7 +263,7 @@ namespace moho
 
       if (!mIsStagingPlatform && mUnit->mIsAir) {
         if (CUnitMotion* const motion = mUnit->UnitMotion; motion != nullptr) {
-          const Wm3::Vector3f zeroSteering{0.0f, 0.0f, 0.0f};
+          const moho::math::Vector3f zeroSteering{0.0f, 0.0f, 0.0f};
           motion->SetTarget(mUnit->GetPosition(), zeroSteering, LAYER_Air);
         }
 
@@ -310,7 +278,7 @@ namespace moho
 
         if (mIsStagingPlatform) {
           if (detachedUnit->mIsAir && detachedUnit->UnitMotion != nullptr) {
-            detachedUnit->UnitMotion->mHeight = gpg::pInf;
+            detachedUnit->UnitMotion->mHeight = scfa::pInf;
           }
           continue;
         }
@@ -334,12 +302,12 @@ namespace moho
           foundMeleeSpace = detachedUnit->HasMeleeSpaceAroundSmallTarget(mUnit, &unloadCell);
         }
 
-        Wm3::Vector3f unloadWorldPos{};
+        moho::math::Vector3f unloadWorldPos{};
         if (foundMeleeSpace) {
           unloadWorldPos = COORDS_ToWorldPos(mUnit->SimulationRef->mMapData, unloadCell, detachedUnit->GetFootprint());
         } else {
           unloadWorldPos = detachedUnit->GetPosition();
-          gpg::Rect2f moveSkirt{0.0f, 0.0f, 0.0f, 0.0f};
+          scfa::Rect2f moveSkirt{0.0f, 0.0f, 0.0f, 0.0f};
           const bool useWholeMap = mUnit->ArmyRef != nullptr && mUnit->ArmyRef->UseWholeMap();
           (void)PrepareMove(1, detachedUnit, &unloadWorldPos, &moveSkirt, useWholeMap);
         }
@@ -352,7 +320,7 @@ namespace moho
         }
 
         const SCoordsVec2 unloadCenter{unloadWorldPos.x, unloadWorldPos.z};
-        gpg::Rect2i reservationRect{};
+        scfa::Rect2i reservationRect{};
         (void)COORDS_ToGridRect(&reservationRect, unloadCenter, detachedUnit->GetFootprint());
         detachedUnit->ReserveOgridRect(reservationRect);
       }
@@ -371,7 +339,7 @@ namespace moho
           static_cast<std::int16_t>(mUnloadGoal.minZ),
         };
         const SFootprint& footprint = mUnit->GetFootprint();
-        const Wm3::Vector3f unloadWorldPos = COORDS_ToWorldPos(
+        const moho::math::Vector3f unloadWorldPos = COORDS_ToWorldPos(
           mUnit->SimulationRef->mMapData,
           unloadCell,
           static_cast<ELayer>(footprint.mOccupancyCaps),
@@ -383,15 +351,14 @@ namespace moho
         commandIssueData.mTarget.mType = EAiTargetType::AITARGET_Ground;
         commandIssueData.mTarget.mEntityId = kGroundTargetEntityIdTag;
         commandIssueData.mTarget.mPos = unloadWorldPos;
-        // 0x006269A3-0x006269E6: unk38 = 0, mOri = the zero quaternion
-        // (lazy static at 0x010C7A58), unk4C = 1.0f.
+        // Unk38 = 0, mOri = the zero quaternion, unk4C = 1.0f.
         commandIssueData.unk38 = 0;
-        commandIssueData.mOri = Zeroed<Wm3::Quaternionf>();
+        commandIssueData.mOri = Zeroed<moho::math::Quaternionf>();
         commandIssueData.unk4C = 1.0f;
 
-        // 0x006269EB-0x006269FC: UNIT_IssueCommand (0x006F12C0) on the
-        // detached set itself with clearQueue = 1, unconditionally -- no
-        // empty-selection guard and no Sim::IssueCommand round trip.
+        // UNIT_IssueCommand on the detached set itself with clearQueue = 1,
+        // unconditionally -- no empty-selection guard and no Sim::IssueCommand
+        // round trip.
         (void)IssueCommandToSelectedUnits(mUnit->SimulationRef, detachedUnits, commandIssueData, true);
       }
 
@@ -408,9 +375,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00626330 (FUN_00626330, Moho::CUnitUnloadUnits::operator new)
-   *
-   * What it does:
    * Allocates one unload-units task and forwards constructor arguments into
    * in-place construction.
    */
@@ -438,68 +402,33 @@ namespace moho
 namespace moho
 {
   /**
-   * VFTABLE: 0x00E20EB8 (`??_7CUnitUnloadUnitsSerializer@Moho@@6B@`)
-   *
-   * Demangled base: gpg::SerSaveLoadHelper<class Moho::CUnitUnloadUnits>
-   * (base VFTABLE: 0x00E20EC0, `??_7?$SerSaveLoadHelper@VCUnitUnloadUnits@Moho@@@gpg@@6B@`)
-   *
    * Confirmed empty derived class -- NOT a `using` alias (same nuance as
-   * `CEfxTrailEmitterSerializer`, see `Reflection.h`). Both vtables carry
-   * the *same* Init() address (0x00627050): `CUnitUnloadUnitsSerializer`
-   * overrides nothing from the base template. The binary still emits two
-   * distinct vtable symbols 8 bytes apart in `.rdata` (0x00E20EB8 and
-   * 0x00E20EC0), which only happens for two distinct C++ types -- a
-   * same-address `using CUnitUnloadUnitsSerializer =
-   * SerSaveLoadHelper<CUnitUnloadUnits>;` alias can only ever produce one
-   * vtable symbol, not two, so that shape does not fit this class.
+   * `CEfxTrailEmitterSerializer`, see `Reflection.h`). Both vtables carry the
+   * *same* Init() address: `CUnitUnloadUnitsSerializer` overrides nothing from
+   * the base template.
    *
    * `CUnitUnloadUnits::MemberDeserialize(ReadArchive*)`/
    * `MemberSerialize(WriteArchive*) const` are ordinary instance methods
    * matching the template's expected shape exactly, so the base template's
    * generic `Deserialize`/`Serialize` static methods apply unmodified.
    *
-   * Per-instantiation addresses (T = CUnitUnloadUnits):
-   *  - ctor / compiler dynamic-initializer: 0x00BD1D10, global storage
-   *    0x010B1EA4. `vtable_writers` shows exactly one writer for the
-   *    0x00E20EB8 vtable head (no dead-duplicate twin).
-   *  - dtor / atexit unlink target: 0x00BFA640 (standard `ResetLinks()`
-   *    unlink-then-self-link shape). The real ctor's tail is a plain
-   *    `return atexit(sub_BFA640);` -- the compiler's own registration for
-   *    this global's non-trivial destructor, inherited unchanged from
-   *    `SerSaveLoadHelper<T>::~SerSaveLoadHelper()` -- so no destructor is
-   *    declared here. `FUN_006262D0` and `FUN_00626300` are duplicate-emission
-   *    twins of that exact unlink/reset lane (same `ResetLinks()` shape,
-   *    folded to separate addresses); they have no distinct source-level
-   *    body of their own.
-   *  - Init(): 0x00627050 (shared with the base template, not overridden).
-   *  - Deserialize() thunk: 0x00626280, tail-calls
-   *    `CUnitUnloadUnits::MemberDeserialize` at 0x00629880. (This address
-   *    was previously modeled in this file as a standalone free function
-   *    `CUnitUnloadUnitsMemberDeserializeThunk`; it is actually this
-   *    template instantiation's own compiler-emitted `Deserialize` body --
-   *    corrected here. Confirmed by 3 real incoming xrefs incl. this ctor.
-   *    The sibling thunks `CUnitUnloadUnitsMemberDeserializeThunkB`
-   *    (0x00628880) and `CUnitUnloadUnitsMemberDeserializeThunkJumpAlias`
-   *    (0x00628070) were later confirmed zero-data_refs/zero-call_edges
-   *    dead duplicates and removed.)
-   *  - Serialize() thunk: 0x00626290, tail-calls
-   *    `CUnitUnloadUnits::MemberSerialize` at 0x00629950. (Same correction
-   *    as above, formerly `CUnitUnloadUnitsMemberSerializeThunk`; siblings
-   *    `CUnitUnloadUnitsMemberSerializeThunkB`/`ThunkJumpAlias`
-   *    (0x00628890/0x00628080) were likewise confirmed dead and removed.)
+   * - The real ctor's tail is a plain `return atexit;` -- the compiler's own
+   *   registration for this global's non-trivial destructor, inherited
+   *   unchanged from `SerSaveLoadHelper<T>::~SerSaveLoadHelper()` -- so no
+   *   destructor is declared here.
+   * - (This address was previously modeled in this file as a standalone free
+   *   function `CUnitUnloadUnitsMemberDeserializeThunk`)
+   * - (Same correction as above, formerly
+   *   `CUnitUnloadUnitsMemberSerializeThunk`; siblings
+   *   `CUnitUnloadUnitsMemberSerializeThunkB`/`ThunkJumpAlias` were likewise
+   *   confirmed dead and removed.)
    */
-  class CUnitUnloadUnitsSerializer : public gpg::SerSaveLoadHelper<CUnitUnloadUnits>
+  class CUnitUnloadUnitsSerializer : public scfa::SerSaveLoadHelper<CUnitUnloadUnits>
   {};
-  SCFA_LAYOUT_ASSERT(sizeof(CUnitUnloadUnitsSerializer) == 0x14, "CUnitUnloadUnitsSerializer size must be 0x14");
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B1EA4 -- process-global `CUnitUnloadUnitsSerializer`
-  // singleton. Constructing it runs the compiler-emitted dynamic
-  // initializer (0x00BD1D10), which splices this helper into
-  // `gpg::SerHelperBase::sNewHelpers`; `gpg::SerHelperBase::InitNewHelpers()`
-  // later dispatches `Init()` on it from within the first
-  // `ReadArchive`/`WriteArchive` construction.
+  // singleton.
   moho::CUnitUnloadUnitsSerializer gCUnitUnloadUnitsSerializer;
 } // namespace

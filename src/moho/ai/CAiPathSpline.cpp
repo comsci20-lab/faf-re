@@ -13,9 +13,9 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
 #include "moho/misc/Stats.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/math/MathReflection.h"
@@ -24,12 +24,12 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/math/Vector3f.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/STIMap.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
 
@@ -43,16 +43,8 @@ namespace
   constexpr float kTurnVectorUnitTolerance = 0.001f;
 
   /**
-   * `x, z *= length / sqrt(lengthSq)` exactly as the spline integrators inline
-   * it: `fld lengthSq; fsqrt; fdivr length`, then `fld x; fmul; fstp` and
-   * `fmul z; fstp` (CAiPathSpline::Update 0x005B2BB8..0x005B2BD9 /
-   * 0x005B2C27..0x005B2C4B; CAiPathSpline::Generate 0x005B39FD..0x005B3A24,
-   * 0x005B3C16..0x005B3C65, 0x005B3D31..0x005B3D61, 0x005B3DCB..0x005B3E31).
-   * The scale and both
-   * products stay on the x87 stack under the sim's 24-bit precision control:
-   * mantissa rounded like float, exponent not, so a product that lands in the
-   * float denormal range rounds differently from `mulss`. Callers keep the
-   * binary's own `lengthSq > length^2` guard.
+   * The scale and both products stay on the x87 stack under the sim's 24-bit precision control: mantissa rounded like
+   * float, exponent not, so a product that lands in the float denormal range rounds differently from `mulss`.
    */
   void ScalePlanarToLength(
     float& x,
@@ -61,7 +53,7 @@ namespace
     const float length
   ) noexcept
   {
-    Wm3::Vector3f planar{x, 0.0f, z};
+    moho::math::Vector3f planar{x, 0.0f, z};
     fa::ScaleVectorToLengthX87(&planar.x, &planar.x, lengthSq, length);
     x = planar.x;
     z = planar.z;
@@ -69,14 +61,11 @@ namespace
 
 } // namespace
 
-/**
- * Address: 0x006990E0 (FUN_006990E0, ??0struct_SteeringParams@@QAE@@Z)
- */
 SteeringParams::SteeringParams(
   Unit* const unit,
-  const Wm3::Vector3f& sourcePosition,
-  const Wm3::Vector3f& destinationPosition,
-  const Wm3::Vector3f& forwardVector,
+  const moho::math::Vector3f& sourcePosition,
+  const moho::math::Vector3f& destinationPosition,
+  const moho::math::Vector3f& forwardVector,
   const float speedLimit,
   const bool skipDynamicLimits
 ) noexcept
@@ -123,9 +112,6 @@ SteeringParams::SteeringParams(
   const float speedMult = attributes.moveSpeedMult;
   const float accMult = attributes.accelerationMult;
 
-  // 0x006991DF / 0x0069920B: `comiss speedLimit, cap; ja keep-cap` -- the
-  // limit replaces the cap unless it is (ordered) greater, so a NaN limit
-  // wins, as it does in retail.
   float maxSpeed = physics.MaxSpeed;
   if (!(speedLimit > maxSpeed)) {
     maxSpeed = speedLimit;
@@ -164,22 +150,19 @@ SteeringParams::SteeringParams(
 
 namespace moho
 {
-  /**
-   * Address: 0x00698FF0 (FUN_00698FF0)
-   */
   SteeringParams BuildSteeringParamsFromTransform(
     Unit* const unit,
     const VTransform& transform,
-    const Wm3::Vector3f& destination
+    const moho::math::Vector3f& destination
   ) noexcept
   {
-    const Wm3::Quaternionf& q = transform.orient_;
-    Wm3::Vector3f forward{};
+    const moho::math::Quaternionf& q = transform.orient_;
+    moho::math::Vector3f forward{};
     forward.x = ((q.x * q.z) + (q.w * q.y)) * 2.0f;
     forward.y = ((q.y * q.z) - (q.w * q.x)) * 2.0f;
     forward.z = 1.0f - (((q.x * q.x) + (q.y * q.y)) * 2.0f);
 
-    Wm3::Vector3f source{};
+    moho::math::Vector3f source{};
     source.x = transform.pos_.x;
     source.y = 0.0f;
     source.z = transform.pos_.z;
@@ -189,9 +172,6 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x00699760 (FUN_00699760)
- *
- * What it does:
  * Computes one steering speed cap from `SteeringParams` by combining
  * rotate-on-spot gating, heading-alignment tests, and turn-radius limits.
  */
@@ -222,8 +202,8 @@ float ComputeSteeringSpeedCapFromParams(
 
   const float radiusLimit = params->mInvTurnRadius;
   const float absTurnScale = std::fabs(turnScale);
-  // 0x0069985F: `comiss abs, limit` / `jb` -- an unordered compare also takes
-  // the turn-rate branch.
+  // `comiss abs, limit` / `jb` -- an unordered compare also takes the turn-rate
+  // branch.
   if (!(absTurnScale >= radiusLimit)) {
     if (absTurnScale == 0.0f) {
       return params->mMaxSpeed;
@@ -241,11 +221,8 @@ float ComputeSteeringSpeedCapFromParams(
 
 namespace moho
 {
-  /**
-   * Address: 0x006992C0 (FUN_006992C0)
-   */
-  Wm3::Vector2f* RotateDirectionTowardTargetLimited(
-    Wm3::Vector2f* const outDirection,
+  moho::math::Vector2f* RotateDirectionTowardTargetLimited(
+    moho::math::Vector2f* const outDirection,
     float maxTurnRadians,
     const float sourceX,
     const float sourceZ,
@@ -253,8 +230,8 @@ namespace moho
     const float targetZ
   ) noexcept
   {
-    // 0x006992D1: `comiss pi, maxTurn` / `ja` keeps it; an unordered value is
-    // clamped to pi.
+    // `comiss pi, maxTurn` / `ja` keeps it; an unordered value is clamped to
+    // pi.
     if (!(3.1415927f > maxTurnRadians)) {
       maxTurnRadians = 3.1415927f;
     }
@@ -281,13 +258,13 @@ namespace moho
     const float cross = (targetZ * sourceX) - (sourceZ * targetX);
     const float maxTurnSq = maxTurnRadians * maxTurnRadians;
     float turnSin = (((maxTurnSq * kTurnSinePolyA) - kTurnSinePolyB) * maxTurnSq + 1.0f) * maxTurnRadians;
-    // 0x006993D1: `comiss cross, 0` / `jb` -> an unordered cross also takes
-    // the negated (`-0.0f - poly`) sine.
+    // `comiss cross, 0` / `jb` -> an unordered cross also takes the negated
+    // (`-0.0f - poly`) sine.
     if (!(cross >= 0.0f)) {
       turnSin = -turnSin;
     }
 
-    Wm3::Vector2f turnVector{maxTurnCos, turnSin};
+    moho::math::Vector2f turnVector{maxTurnCos, turnSin};
     if (std::fabs((turnSin * turnSin + maxTurnCos * maxTurnCos) - 1.0f) > kTurnVectorUnitTolerance) {
       (void)turnVector.Normalize();
     }
@@ -301,18 +278,15 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * Address: 0x00699940 (FUN_00699940)
-   */
-  Wm3::Quaternionf* BuildHeadingQuaternionFromDirection2D(
-    const Wm3::Vector2f* const direction,
-    Wm3::Quaternionf* const outOrientation
+  moho::math::Quaternionf* BuildHeadingQuaternionFromDirection2D(
+    const moho::math::Vector2f* const direction,
+    moho::math::Quaternionf* const outOrientation
   ) noexcept
   {
     const float directionX = direction ? direction->x : 0.0f;
     const float negDirectionY = direction ? -direction->y : 0.0f;
 
-    Wm3::Vector3f matrixRows[3]{};
+    moho::math::Vector3f matrixRows[3]{};
     matrixRows[0].x = negDirectionY;
     matrixRows[0].y = 0.0f;
     matrixRows[0].z = -directionX;
@@ -323,158 +297,76 @@ namespace moho
     matrixRows[2].y = 0.0f;
     matrixRows[2].z = negDirectionY;
 
-    Wm3::Quaternionf temp{};
+    moho::math::Quaternionf temp{};
     (void)moho::MatrixToQuat(matrixRows, &temp);
     *outOrientation = temp;
     return outOrientation;
   }
 } // namespace moho
 
-gpg::RType* CAiPathSpline::sType = nullptr;
-gpg::RType* SContinueInfo::sType = nullptr;
-gpg::RType* CPathPoint::sType = nullptr;
+scfa::RType* CAiPathSpline::sType = nullptr;
+scfa::RType* SContinueInfo::sType = nullptr;
+scfa::RType* CPathPoint::sType = nullptr;
 
 namespace
 {
-  class FastVectorCPathPointTypeInfo final : public gpg::RType, public gpg::RIndexed
+  class FastVectorCPathPointTypeInfo final : public scfa::RType, public scfa::RIndexed
   {
   public:
     /**
-     * Address: 0x005B5990 (FUN_005B5990)
-     * Demangled: gpg::RFastVectorType_CPathPoint::dtr (scalar-deleting)
-     *
-     * What it does:
-     * Frees the `RType` base's two `fa::vector<RField>` storage lanes
-     * (`bases_._Myfirst` @ +0x2C, `fields_._Myfirst` @ +0x3C), restores the
-     * `gpg::RObject` vftable, and conditionally deletes `this`. Defaulted in
-     * source: the compiler-generated `~RType()` reproduces this behavior,
-     * identical shape to `RVectorType<moho::SimArmy*>::~RVectorType()`
-     * (Reflection.h) and `RVectorType<moho::SPointVector>::~RVectorType()`
-     * (SPointVector.h). Vtable-confirmed:
-     * `??_7?$RFastVectorType@VCPathPoint@Moho@@@gpg@@6B@+0x8` writes this
-     * address; the class has no declared destructor otherwise, so this is
-     * an explicit declaration purely to carry the address citation (the
-     * implicit destructor already produces the same base-chaining behavior).
+     * Frees the `RType` base's two `fa::vector<RField>` storage lanes (`bases_` and `fields_`), and conditionally
+     * deletes `this`.
      */
     ~FastVectorCPathPointTypeInfo() override = default;
 
     [[nodiscard]] const char* GetName() const override;
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
     void Init() override;
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
     size_t GetCount(void* obj) const override;
     /**
-     * Address: 0x005B4AD0 (FUN_005B4AD0, gpg::RFastVectorType_CPathPoint::SetCount)
-     *
-     * What it does:
      * Resizes one reflected `fastvector<CPathPoint>` lane and fills new slots
      * with zero vectors plus `PPS_7` state.
      */
     void SetCount(void* obj, int count) const override;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(FastVectorCPathPointTypeInfo) == 0x68, "FastVectorCPathPointTypeInfo size must be 0x68");
-
 } // namespace
 
 namespace
 {
-  // Address: 0x010AE1EC -- process-global `PrimitiveSerHelper<ECollisionType,int>`
-  // singleton (constructed by FUN_00BCBD70, self-registering via `__xc_a`;
-  // see the class Doxygen above for the real-ctor/atexit-target/dead-writer
-  // evidence).
+  // singleton (self-registering via `__xc_a`; see the class Doxygen above for
+  // the real-ctor/atexit-target/dead-writer evidence).
   /**
-   * Demangled: gpg::PrimitiveSerHelper<enum Moho::ECollisionType,int>
-   *
-   * Real ctor confirmed via the callgraph index's `vtable_writers` table
-   * (`class_name='?$PrimitiveSerHelper@W4ECollisionType@Moho@@H@gpg'`):
-   * `FUN_00BCBD70` (real, `__xc_a`-reachable, sole ctor-shaped writer for
-   * this global's storage). A separate `gpg::SerSaveLoadHelper<
-   * Moho::ECollisionType>` writer, `FUN_00598440`, shares no storage with
-   * this global and is itself zero-xref/unreachable -- same "dead
-   * sibling-writer" pattern documented for other enums on the
-   * `PrimitiveSerHelper` template (see `Reflection.h`); already correctly
-   * classified `skip` in the progress DB.
-   *
-   * Confirmed via raw asm: the real ctor default-constructs
-   * `gpg::SerHelperBase`, binds `mDeserialize`/`mSerialize` to
-   * `FUN_00598400`/`FUN_00598420`, installs the
-   * `PrimitiveSerHelper<ECollisionType,int>` vtable, and explicitly
-   * registers `atexit(&sub_BF6520)` -- confirmed bare unlink-then-self-link
-   * shape matching the helper node's unlink (`gpg::DListItem::ListUnlink`) -- modeled by the
-   * template's own real destructor, no explicit `atexit` call needed. Two
-   * zero-xref duplicate emissions of that same unlink logic
-   * (`FUN_005966D0`, `FUN_00596700`) are already correctly marked `skip`.
-   *
-   * Previously modeled as its own hand-rolled `SerHelperBase`-derived class
-   * (correctly identifying the real ctor/vtable, but not actually reusing
-   * the shared template, so its compiled vtable identity would diverge from
-   * the binary's real `?$PrimitiveSerHelper@W4ECollisionType@Moho@@H@gpg`
-   * symbol). Collapsed into the canonical template alias.
+   * A separate `scfa::SerSaveLoadHelper<moho::ECollisionType>` writer -- the same dead
+   * sibling-writer pattern documented for other enums on the `PrimitiveSerHelper` template
+   * (see `Reflection.h`). It is the canonical template alias, whose own destructor covers
+   * the unlink.
    */
-  gpg::PrimitiveSerHelper<moho::ECollisionType, int> gECollisionTypePrimitiveSerializer;
+  scfa::PrimitiveSerHelper<moho::ECollisionType, int> gECollisionTypePrimitiveSerializer;
 
-  // Address: 0x010B2038 -- process-global `PrimitiveSerHelper<EPathPointState,int>`
-  // singleton (constructed by FUN_00BD20E0, self-registering via `__xc_a`;
-  // see CAiPathSpline.h for the real-ctor/atexit-target/dead-writer
-  // evidence).
+  // singleton (self-registering via `__xc_a`; see CAiPathSpline.h for the
+  // real-ctor/atexit-target/dead-writer evidence).
   /**
-   * Demangled: gpg::PrimitiveSerHelper<enum Moho::EPathPointState,int>
-   *
-   * Real ctor confirmed via the callgraph index's `vtable_writers` table
-   * (`class_name='?$PrimitiveSerHelper@W4EPathPointState@Moho@@H@gpg'`):
-   * `FUN_00BD20E0` (real, `__xc_a`-reachable) vs. a dead zero-xref duplicate
-   * at `FUN_0062F840`. A third writer for the same global's storage address,
-   * `FUN_0062F9C0` (demangled `gpg::SerSaveLoadHelper<Moho::EPathPointState>`),
-   * is itself zero-xref/unreachable too -- same "dead sibling-writer"
-   * pattern documented for `EAlliance`/`ELayer`/`EVisibilityMode`/
-   * `ESquadClass`/`EThreatType`/`ESiloType` on the `PrimitiveSerHelper`
-   * template itself (see `Reflection.h`); all three already correctly
-   * classified in the progress DB by an earlier pass this session.
-   *
-   * Confirmed via raw asm: the real ctor default-constructs
-   * `gpg::SerHelperBase`, binds `mDeserialize`/`mSerialize` to
-   * `FUN_0062F980`/`FUN_0062F9A0`, installs the
-   * `PrimitiveSerHelper<EPathPointState,int>` vtable, and explicitly
-   * registers `atexit(&sub_BFA7F0)` -- confirmed bare unlink-then-self-link
-   * shape matching the helper node's unlink (`gpg::DListItem::ListUnlink`) -- modeled by the
-   * template's own real destructor, no explicit `atexit` call needed.
-   * `FUN_0062F5F0`/`FUN_0062F620` are dead, zero-xref duplicate-emission
-   * twins of that exact `FUN_00BFA7F0` atexit body (function_sha256-
-   * confirmed; distinct from the ctor-side dead duplicates `FUN_0062F840`/
-   * `FUN_0062F9C0` above), formerly modeled in
-   * `moho/containers/LegacyContainerFillLanes.cpp` as
-   * `gGlobalIntrusiveSentinelLaneW` and its two reset thunks; removed in
-   * favor of this citation.
-   *
-   * Previously modeled as its own hand-rolled `SerHelperBase`-derived class
-   * (correctly identifying the real ctor/vtable, but not actually reusing
-   * the shared template, so its compiled vtable identity would diverge from
-   * the binary's real `?$PrimitiveSerHelper@W4EPathPointState@Moho@@H@gpg`
-   * symbol). Collapsed into the canonical template alias.
+   * A third writer for the same global's storage address -- the same dead sibling-writer
+   * pattern documented for `EAlliance`/`ELayer`/`EVisibilityMode`/`ESquadClass`/`EThreatType`/
+   * `ESiloType` on the `PrimitiveSerHelper` template itself (see `Reflection.h`). It is the
+   * canonical template alias, whose own destructor covers the unlink.
    */
-  gpg::PrimitiveSerHelper<moho::EPathPointState, int> gEPathPointStatePrimitiveSerializer;
+  scfa::PrimitiveSerHelper<moho::EPathPointState, int> gEPathPointStatePrimitiveSerializer;
 
-  // Address: 0x010B204C -- process-global `CPathPointSerializer` singleton.
-  // Constructing it runs MSVC's compiler-generated dynamic initializer for
-  // this global (0x00BD2140, __xc_a-reachable; dead zero-xref COMDAT
-  // duplicate: 0x0062F8E0), which runs the real `gpg::SerSaveLoadHelper<
-  // CPathPoint>` ctor (self-links into `sNewHelpers`, binds
-  // `mLoadCallback`/`mSaveCallback` to the template's `Deserialize`/
-  // `Serialize`, installs the vtable) and registers the real destructor
-  // (0x00BFA880, no recovered mangled name; body confirmed via raw asm to
-  // just call `ResetLinks()`) via `atexit`.
+  // Constructing it runs MSVC's compiler-generated dynamic initializer for this
+  // global (__xc_a-reachable).
   moho::CPathPointSerializer gCPathPointSerializer;
 
-  gpg::RType* gFastVectorCPathPointType = nullptr;
-  gpg::RType* gPathSplineContinuationType = nullptr;
+  scfa::RType* gFastVectorCPathPointType = nullptr;
+  scfa::RType* gPathSplineContinuationType = nullptr;
   template <typename TSerializer>
-  [[nodiscard]] gpg::SerHelperBase* SerializerSelfNode(
+  [[nodiscard]] scfa::SerHelperBase* SerializerSelfNode(
     TSerializer& serializer
   ) noexcept
   {
-    return static_cast<gpg::SerHelperBase*>(&serializer.mHelperNext);
+    return static_cast<scfa::SerHelperBase*>(&serializer.mHelperNext);
   }
 
   template <typename TSerializer>
@@ -482,13 +374,13 @@ namespace
     TSerializer& serializer
   ) noexcept
   {
-    gpg::SerHelperBase* const self = SerializerSelfNode(serializer);
+    scfa::SerHelperBase* const self = SerializerSelfNode(serializer);
     serializer.mHelperNext = self;
     serializer.mHelperPrev = self;
   }
 
   template <typename TSerializer>
-  [[nodiscard]] gpg::SerHelperBase* UnlinkSerializerNode(
+  [[nodiscard]] scfa::SerHelperBase* UnlinkSerializerNode(
     TSerializer& serializer
   ) noexcept
   {
@@ -497,61 +389,49 @@ namespace
       serializer.mHelperPrev->mNext = serializer.mHelperNext;
     }
 
-    gpg::SerHelperBase* const self = SerializerSelfNode(serializer);
+    scfa::SerHelperBase* const self = SerializerSelfNode(serializer);
     serializer.mHelperPrev = self;
     serializer.mHelperNext = self;
     return self;
   }
 
   /**
-   * Address: 0x00598470 (FUN_00598470)
-   *
-   * What it does:
    * Resolves and caches the reflected runtime type for `ECollisionType`.
    */
-  [[nodiscard]] gpg::RType* ResolveECollisionTypeTypePrimary()
+  [[nodiscard]] scfa::RType* ResolveECollisionTypeTypePrimary()
   {
-    return gpg::RTypeOf<moho::ECollisionType>();
+    return scfa::RTypeOf<moho::ECollisionType>();
   }
 
-  [[nodiscard]] gpg::RType* ResolveECollisionTypeType()
+  [[nodiscard]] scfa::RType* ResolveECollisionTypeType()
   {
     return ResolveECollisionTypeTypePrimary();
   }
 
-  /**
-   * Address: 0x00BF6550 (FUN_00BF6550, atexit destructor of the SCollisionInfoTypeInfo object)
-   */
   [[nodiscard]] moho::SCollisionInfoTypeInfo* AcquireSCollisionInfoTypeInfo()
   {
     static moho::SCollisionInfoTypeInfo sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BF6510 (FUN_00BF6510, atexit destructor of the ECollisionTypeTypeInfo object)
-   */
   [[nodiscard]] moho::ECollisionTypeTypeInfo* AcquireECollisionTypeTypeInfo()
   {
     static moho::ECollisionTypeTypeInfo sInstance;
     return &sInstance;
   }
 
-  /**
-   * Address: 0x00BF75A0 (FUN_00BF75A0, atexit destructor of the FastVectorCPathPointTypeInfo object)
-   */
   [[nodiscard]] FastVectorCPathPointTypeInfo* AcquireFastVectorCPathPointType()
   {
     static FastVectorCPathPointTypeInfo sInstance;
     return &sInstance;
   }
 
-  [[nodiscard]] gpg::RType* preregister_FastVectorCPathPointType();
+  [[nodiscard]] scfa::RType* preregister_FastVectorCPathPointType();
 
-  [[nodiscard]] gpg::RType* ResolveFastVectorCPathPointType()
+  [[nodiscard]] scfa::RType* ResolveFastVectorCPathPointType()
   {
     if (gFastVectorCPathPointType == nullptr) {
-      gFastVectorCPathPointType = gpg::LookupRType(typeid(gpg::fastvector<moho::CPathPoint>));
+      gFastVectorCPathPointType = scfa::LookupRType(typeid(scfa::fastvector<moho::CPathPoint>));
       if (gFastVectorCPathPointType == nullptr) {
         gFastVectorCPathPointType = preregister_FastVectorCPathPointType();
       }
@@ -559,12 +439,12 @@ namespace
     return gFastVectorCPathPointType;
   }
 
-  [[nodiscard]] gpg::RType* ResolvePathSplineContinuationType()
+  [[nodiscard]] scfa::RType* ResolvePathSplineContinuationType()
   {
     if (gPathSplineContinuationType == nullptr) {
       gPathSplineContinuationType = SContinueInfo::sType;
       if (gPathSplineContinuationType == nullptr) {
-        gPathSplineContinuationType = gpg::LookupRType(typeid(moho::SContinueInfo));
+        gPathSplineContinuationType = scfa::LookupRType(typeid(moho::SContinueInfo));
         SContinueInfo::sType = gPathSplineContinuationType;
       }
     }
@@ -572,31 +452,21 @@ namespace
   }
 
   /**
-   * Address: 0x005B4F20 (FUN_005B4F20)
-   *
-   * What it does:
-   * Reads one contiguous `fastvector<CPathPoint>` payload: element count,
-   * resizes to that count via `fastvector::Resize` (`FUN_005B4D30`, the
-   * canonical `gpg::fastvector<T>::Resize` for this 28-byte element -- cited
-   * on `FastVector.h`), then reads that many reflected `moho::CPathPoint`
-   * values in place. `fill`'s `mState` is set to `PPS_7` (not left
-   * zero-initialized): confirmed against the `.c` -- the local fill value
-   * this function builds before calling `Resize` has its state lane set to
-   * the literal `7`, not `0`. Bound as `RType::serLoadFunc_` via
-   * `FastVectorCPathPointTypeInfo::Init` below.
+   * Reads one contiguous `fastvector<CPathPoint>` payload: element count, resizes to that count via
+   * `fastvector::Resize` (the canonical `scfa::fastvector<T>::Resize` for this 28-byte element).
    */
   void LoadFastVectorCPathPoint(
-    gpg::ReadArchive* archive,
+    scfa::ReadArchive* archive,
     void* objectPtr,
     int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
     if (!archive || objectPtr == 0) {
       return;
     }
 
-    auto& vec = *static_cast<gpg::core::FastVectorInline<moho::CPathPoint>*>(objectPtr);
+    auto& vec = *static_cast<scfa::core::FastVectorInline<moho::CPathPoint>*>(objectPtr);
     unsigned int count = 0;
     archive->ReadUInt(&count);
 
@@ -604,125 +474,98 @@ namespace
     fill.mState = moho::EPathPointState::PPS_7;
     vec.resize(count, fill);
 
-    gpg::RType* const elementType = gpg::RTypeOf<moho::CPathPoint>();
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    scfa::RType* const elementType = scfa::RTypeOf<moho::CPathPoint>();
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       archive->Read(elementType, &vec[i], owner);
     }
   }
 
   /**
-   * Address: 0x005B4FF0 (FUN_005B4FF0)
-   *
-   * What it does: Writes one contiguous `fastvector<CPathPoint>` payload:
-   * element count via `(end-begin)/28` (direct pointer arithmetic, not a
-   * `.size()` call -- confirmed against the `.asm`), then each reflected
-   * lane in order. The element type is resolved through
-   * `moho::CPathPoint::sType2` directly (lazily populated via
-   * `gpg::LookupRType` on first use, matching the class's own public static
-   * member) rather than through this file's generic
-   * `gpg::RTypeOf<moho::CPathPoint>()` helper -- a real, deliberate difference from
-   * the `Load` side confirmed against the `.c`/`.asm`. Bound as
-   * `RType::serSaveFunc_` via `FastVectorCPathPointTypeInfo::Init` below.
+   * The element type is resolved through `moho::CPathPoint::sType2` directly (lazily populated via `scfa::LookupRType`
+   * on first use, matching the class's own public static member) rather than through this file's generic.
    */
   void SaveFastVectorCPathPoint(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     void* objectPtr,
     int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
     if (!archive || objectPtr == 0) {
       return;
     }
 
-    const auto& vec = *static_cast<const gpg::fastvector<moho::CPathPoint>*>(objectPtr);
+    const auto& vec = *static_cast<const scfa::fastvector<moho::CPathPoint>*>(objectPtr);
     const unsigned int count = static_cast<unsigned int>(vec.size());
     archive->WriteUInt(count);
 
-    gpg::RType* const elementType = gpg::RTypeOf<moho::CPathPoint>();
-    const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+    scfa::RType* const elementType = scfa::RTypeOf<moho::CPathPoint>();
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
     for (unsigned int i = 0; i < count; ++i) {
       archive->Write(elementType, const_cast<moho::CPathPoint*>(&vec[i]), owner);
     }
   }
 
   /**
-   * Address: 0x005B58C0 (FUN_005B58C0, preregister_FastVectorCPathPointType)
-   *
-   * What it does:
    * Constructs and preregisters startup RTTI descriptor for
-   * `gpg::fastvector<CPathPoint>`.
+   * `scfa::fastvector<CPathPoint>`.
    */
-  [[nodiscard]] gpg::RType* preregister_FastVectorCPathPointType()
+  [[nodiscard]] scfa::RType* preregister_FastVectorCPathPointType()
   {
     FastVectorCPathPointTypeInfo* const type = AcquireFastVectorCPathPointType();
-    gpg::PreRegisterRType(typeid(gpg::fastvector<moho::CPathPoint>), type);
+    scfa::PreRegisterRType(typeid(scfa::fastvector<moho::CPathPoint>), type);
     return type;
   }
 
   /**
-   * Address: 0x0062F520 (FUN_0062F520, construct_EPathPointStateTypeInfo)
-   * Address: 0x00BFA7E0 (FUN_00BFA7E0, atexit destructor of the EPathPointStateTypeInfo object)
-   *
-   * What it does:
    * Constructs and preregisters `EPathPointStateTypeInfo` in static startup
    * storage.
    */
-  [[nodiscard]] gpg::REnumType* construct_EPathPointStateTypeInfo()
+  [[nodiscard]] scfa::REnumType* construct_EPathPointStateTypeInfo()
   {
     static moho::EPathPointStateTypeInfo sInstance;
-    gpg::PreRegisterRType(typeid(moho::EPathPointState), &sInstance);
+    scfa::PreRegisterRType(typeid(moho::EPathPointState), &sInstance);
     return &sInstance;
   }
 
   /**
-   * Address: 0x0062F650 (FUN_0062F650, construct_CPathPointTypeInfo)
-   * Address: 0x00BFA820 (FUN_00BFA820, atexit destructor of the CPathPointTypeInfo object)
-   *
-   * What it does:
    * Constructs and preregisters `CPathPointTypeInfo` in static startup storage.
    */
-  [[nodiscard]] gpg::RType* construct_CPathPointTypeInfo()
+  [[nodiscard]] scfa::RType* construct_CPathPointTypeInfo()
   {
     static moho::CPathPointTypeInfo sInstance;
-    gpg::PreRegisterRType(typeid(moho::CPathPoint), &sInstance);
+    scfa::PreRegisterRType(typeid(moho::CPathPoint), &sInstance);
     return &sInstance;
   }
 
 } // namespace
 
-/**
- * Address: 0x00596560 (FUN_00596560, sub_596560)
- */
 void moho::ResetCollisionInfo(
   SCollisionInfo& info
 )
 {
   info.mUnit.UnlinkFromOwnerChain();
-  info.mPos = Wm3::Vector3f::Zero();
+  info.mPos = moho::math::Vector3f::Zero();
   info.mCollisionType = COLLISIONTYPE_None;
   info.mTickGate = -1;
 }
 
-/**
- * Address: 0x005984E0 (FUN_005984E0, Moho::SCollisionInfo::MemberDeserialize)
- */
 void SCollisionInfo::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  gpg::RType* const weakUnitType = gpg::RTypeOf<WeakPtr<Unit>>();
-  gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-  gpg::RType* const collisionType = ResolveECollisionTypeType();
-  GPG_ASSERT(weakUnitType != nullptr);
-  GPG_ASSERT(vectorType != nullptr);
-  GPG_ASSERT(collisionType != nullptr);
+  const scfa::RRef ownerRef{};
+  scfa::RType* const weakUnitType = scfa::RTypeOf<WeakPtr<Unit>>();
+  scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+  scfa::RType* const collisionType = ResolveECollisionTypeType();
+  SCFA_ASSERT(weakUnitType != nullptr);
+  SCFA_ASSERT(vectorType != nullptr);
+  SCFA_ASSERT(collisionType != nullptr);
 
   archive->Read(weakUnitType, &mUnit, ownerRef);
   archive->Read(vectorType, &mPos, ownerRef);
@@ -734,47 +577,41 @@ void SCollisionInfo::MemberDeserialize(
   }
 }
 
-/**
- * Address: 0x005985A0 (FUN_005985A0, Moho::SCollisionInfo::MemberSerialize)
- */
 void SCollisionInfo::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  gpg::RType* const weakUnitType = gpg::RTypeOf<WeakPtr<Unit>>();
-  gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-  gpg::RType* const collisionType = ResolveECollisionTypeType();
-  GPG_ASSERT(weakUnitType != nullptr);
-  GPG_ASSERT(vectorType != nullptr);
-  GPG_ASSERT(collisionType != nullptr);
+  const scfa::RRef ownerRef{};
+  scfa::RType* const weakUnitType = scfa::RTypeOf<WeakPtr<Unit>>();
+  scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+  scfa::RType* const collisionType = ResolveECollisionTypeType();
+  SCFA_ASSERT(weakUnitType != nullptr);
+  SCFA_ASSERT(vectorType != nullptr);
+  SCFA_ASSERT(collisionType != nullptr);
 
   archive->Write(weakUnitType, const_cast<WeakPtr<Unit>*>(&mUnit), ownerRef);
-  archive->Write(vectorType, const_cast<Wm3::Vector3f*>(&mPos), ownerRef);
+  archive->Write(vectorType, const_cast<moho::math::Vector3f*>(&mPos), ownerRef);
   archive->Write(collisionType, const_cast<ECollisionType*>(&mCollisionType), ownerRef);
   archive->WriteUInt(static_cast<unsigned int>(mTickGate));
 }
 
-/**
- * Address: 0x005B5530 (FUN_005B5530, Moho::SContinueInfo::MemberDeserialize)
- */
 void SContinueInfo::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-  gpg::RType* const stateType = gpg::RTypeOf<moho::EPathPointState>();
-  GPG_ASSERT(vectorType != nullptr);
-  GPG_ASSERT(stateType != nullptr);
+  const scfa::RRef ownerRef{};
+  scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+  scfa::RType* const stateType = scfa::RTypeOf<moho::EPathPointState>();
+  SCFA_ASSERT(vectorType != nullptr);
+  SCFA_ASSERT(stateType != nullptr);
 
   archive->Read(vectorType, &mOldPosition, ownerRef);
   archive->Read(vectorType, &mOldDirection, ownerRef);
@@ -782,61 +619,46 @@ void SContinueInfo::MemberDeserialize(
   archive->Read(stateType, &mState, ownerRef);
 }
 
-/**
- * Address: 0x005B5610 (FUN_005B5610, Moho::SContinueInfo::MemberSerialize)
- */
 void SContinueInfo::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-  gpg::RType* const stateType = gpg::RTypeOf<moho::EPathPointState>();
-  GPG_ASSERT(vectorType != nullptr);
-  GPG_ASSERT(stateType != nullptr);
+  const scfa::RRef ownerRef{};
+  scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+  scfa::RType* const stateType = scfa::RTypeOf<moho::EPathPointState>();
+  SCFA_ASSERT(vectorType != nullptr);
+  SCFA_ASSERT(stateType != nullptr);
 
-  archive->Write(vectorType, const_cast<Wm3::Vector3f*>(&mOldPosition), ownerRef);
-  archive->Write(vectorType, const_cast<Wm3::Vector3f*>(&mOldDirection), ownerRef);
-  archive->Write(vectorType, const_cast<Wm3::Vector3f*>(&mOldVelocity), ownerRef);
+  archive->Write(vectorType, const_cast<moho::math::Vector3f*>(&mOldPosition), ownerRef);
+  archive->Write(vectorType, const_cast<moho::math::Vector3f*>(&mOldDirection), ownerRef);
+  archive->Write(vectorType, const_cast<moho::math::Vector3f*>(&mOldVelocity), ownerRef);
   archive->Write(stateType, const_cast<EPathPointState*>(&mState), ownerRef);
 }
 
-/**
- * Address: 0x005B2550 (FUN_005B2550, ??0CAiPathSpline@Moho@@QAE@@Z)
- */
 CAiPathSpline::CAiPathSpline()
   : mCurrentNodeIndex(0)
   , mNodeCount(0)
   , mPathType(PT_0)
-  , mContinuation{Wm3::Vector3f::Zero(), Wm3::Vector3f::Zero(), Wm3::Vector3f::Zero(), PPS_8}
+  , mContinuation{moho::math::Vector3f::Zero(), moho::math::Vector3f::Zero(), moho::math::Vector3f::Zero(), PPS_8}
   , mTailWord(0)
 {
   ResetNodesToInline();
 }
 
-/**
- * Address: 0x005D45D0 (FUN_005D45D0, ??1CAiPathSpline@Moho@@QAE@@Z)
- */
 CAiPathSpline::~CAiPathSpline()
 {
   ResetNodesToInline();
 }
 
-/**
- * Alias of FUN_005B2550 (non-canonical helper lane).
- */
 void CAiPathSpline::ResetNodesToInline()
 {
   nodes.ResetStorageToInline();
 }
 
-/**
- * Address: 0x005965E0 (FUN_005965E0, sub_5965E0)
- */
 CPathPoint* CAiPathSpline::TryGetNode(
   const std::uint32_t index
 )
@@ -847,9 +669,6 @@ CPathPoint* CAiPathSpline::TryGetNode(
   return &nodes[index];
 }
 
-/**
- * Alias of FUN_005965E0 (non-canonical helper lane).
- */
 const CPathPoint* CAiPathSpline::TryGetNode(
   const std::uint32_t index
 ) const
@@ -861,39 +680,8 @@ const CPathPoint* CAiPathSpline::TryGetNode(
 }
 
 /**
- * Address: 0x005B26C0 (FUN_005B26C0, Moho::CAiPathSpline::Update)
- *
- * IDA signature:
- * int __userpurge Moho::CAiPathSpline::Update@<eax>(Moho::Unit *a1@<eax>,
- *     Moho::CAiPathSpline *a2@<edi>, int a3);
- *
- * What it does:
- * Predicts where the unit comes to rest if it brakes from here, and records
- * that path as spline nodes. Each iteration applies full reverse thrust to
- * the current velocity, clamps the result to the blueprint's brake and speed
- * limits, steps the position by the surviving velocity, and drops the node
- * onto the terrain (or the water line for water/amphibious/hover hulls).
- *
- * The whole simulation runs in the (x, -z) plane - y is never integrated,
- * only sampled from the height field - which is why a unit driving off a
- * cliff still produces a path that follows the ground.
- *
- * Because the braking acceleration is exactly the negated velocity, the
- * acceleration-vs-brake test below always resolves to the brake limit. The
- * binary evaluates it anyway; it is kept so the limit selection still reads
- * the way the original expressed it.
- *
- * Termination is driven entirely by the caller's mode: only modes 3 and 4
- * can set the terminal state, and mode 4 additionally requires more than
- * five nodes. A caller passing any other mode would not terminate, so the
- * binary is only ever reached with 3 or 4.
- *
- * Returns the number of nodes produced.
- *
- * The initial forward sample is the orientation's +Z axis built inline at
- * 0x005B270F..0x005B2785 with the same products as `QuatForwardAxis`, not a
- * full `MultQuadVec` matrix expansion: the two round differently once a lane
- * is denormal (a level hull's y), and the waypoint heading inherits it.
+ * Predicts where the unit comes to rest if it brakes from here, and records that path as spline nodes. Each iteration
+ * applies full reverse thrust to the current velocity, clamps the result to the blueprint's brake and speed limits.
  */
 int CAiPathSpline::Update(
   Unit* const unit,
@@ -908,7 +696,7 @@ int CAiPathSpline::Update(
 
   // The hull's facing, straight from the orientation - not flattened and not
   // renormalised, so a pitched or rolled hull contributes its real heading.
-  const Wm3::Vector3f forward = moho::QuatForwardAxis(unit->GetTransform().orient_);
+  const moho::math::Vector3f forward = moho::QuatForwardAxis(unit->GetTransform().orient_);
 
   CPathPoint point{};
   point.mPosition = unit->GetPosition();
@@ -917,24 +705,24 @@ int CAiPathSpline::Update(
 
   const float speedLimit = unit->mInfoCache.mFormationTopSpeed;
 
-  const Wm3::Vector3f velocity = unit->GetVelocity();
+  const moho::math::Vector3f velocity = unit->GetVelocity();
   const float speed = std::sqrt((velocity.x * velocity.x) + (velocity.y * velocity.y) + (velocity.z * velocity.z));
 
   // Momentum carried into the simulation: the facing scaled to the current
   // speed, so a unit that is stationary but pointed somewhere contributes no
   // travel.
-  Wm3::Vector3f step = forward;
+  moho::math::Vector3f step = forward;
   (void)VecSetLength(&step, speed);
 
-  // A stopped unit has no travel direction; the binary marks that with a
-  // saturated vector rather than a flag, and every later use is a dot product
-  // whose sign is all that matters.
-  Wm3::Vector3f travelDirection{
+  // A stopped unit has no travel direction, and every later use is a dot
+  // product whose sign is all that matters.
+  moho::math::Vector3f travelDirection{
     std::numeric_limits<float>::max(), std::numeric_limits<float>::max(), std::numeric_limits<float>::max()
   };
   if (speed != 0.0f) {
     const float inverseSpeed = 1.0f / speed;
-    travelDirection = Wm3::Vector3f{velocity.x * inverseSpeed, velocity.y * inverseSpeed, velocity.z * inverseSpeed};
+    travelDirection =
+      moho::math::Vector3f{velocity.x * inverseSpeed, velocity.y * inverseSpeed, velocity.z * inverseSpeed};
   }
 
   const RUnitBlueprintPhysics& physics = unit->GetBlueprint()->Physics;
@@ -946,7 +734,7 @@ int CAiPathSpline::Update(
   const float facingAlignment =
     (travelDirection.y * forward.y) + (travelDirection.z * forward.z) + (travelDirection.x * forward.x);
   if (facingAlignment < 0.0f) {
-    step = Wm3::Vector3f{-step.x, -step.y, -step.z};
+    step = moho::math::Vector3f{-step.x, -step.y, -step.z};
     point.mState = PPS_2;
   }
 
@@ -959,7 +747,7 @@ int CAiPathSpline::Update(
 
     // One unit further along the current heading - enough for the steering
     // build to derive a direction, which is all it is used for here.
-    const Wm3::Vector3f target{
+    const moho::math::Vector3f target{
       point.mPosition.x + travelDirection.x,
       point.mPosition.y + travelDirection.y,
       point.mPosition.z + travelDirection.z
@@ -1002,38 +790,38 @@ int CAiPathSpline::Update(
       if (((newVelocityZ * newVelocityZ) + (newVelocityX * newVelocityX)) <= 1.0e-6f) {
         // Braked to a standstill - stop advancing, and let the terminal test
         // below decide whether the path ends here.
-        step = Wm3::Vector3f{0.0f, 0.0f, 0.0f};
+        step = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
         planarSpeedSq = 0.0f;
       } else {
         point.mPosition.x = newVelocityX + point.mPosition.x;
         point.mPosition.z = -newVelocityZ + point.mPosition.z;
-        step = Wm3::Vector3f{newVelocityX, 0.0f, -newVelocityZ};
+        step = moho::math::Vector3f{newVelocityX, 0.0f, -newVelocityZ};
       }
     }
 
     if (std::isnan(point.mPosition.x) || std::isnan(point.mPosition.y) || std::isnan(point.mPosition.z)) {
       // Diagnostic dump kept as the original wrote it - the operands that
       // produced the NaN are what makes this reproducible.
-      const Wm3::Vector3f& currentPosition = unit->GetPosition();
-      gpg::Logf("unit = %s\n", unit->GetBlueprint()->mBlueprintId.c_str());
-      gpg::Logf("curPos = %f, %f, %f\n", currentPosition.x, currentPosition.y, currentPosition.z);
-      gpg::Logf("oldVel = %f, %f\n", step.x, -step.z);
-      gpg::Logf("v = %f, %f\n", newVelocityX, newVelocityZ);
-      const Wm3::Vector3f& previousVelocity = mContinuation.mOldVelocity;
-      gpg::Logf(
+      const moho::math::Vector3f& currentPosition = unit->GetPosition();
+      scfa::Logf("unit = %s\n", unit->GetBlueprint()->mBlueprintId.c_str());
+      scfa::Logf("curPos = %f, %f, %f\n", currentPosition.x, currentPosition.y, currentPosition.z);
+      scfa::Logf("oldVel = %f, %f\n", step.x, -step.z);
+      scfa::Logf("v = %f, %f\n", newVelocityX, newVelocityZ);
+      const moho::math::Vector3f& previousVelocity = mContinuation.mOldVelocity;
+      scfa::Logf(
         "prevSpeed = %f\n",
         std::sqrt(
           (previousVelocity.x * previousVelocity.x) + (previousVelocity.y * previousVelocity.y) +
           (previousVelocity.z * previousVelocity.z)
         )
       );
-      gpg::Logf(
+      scfa::Logf(
         "prevPos = %f, %f, %f\n",
         mContinuation.mOldPosition.x,
         mContinuation.mOldPosition.y,
         mContinuation.mOldPosition.z
       );
-      gpg::Logf("acc = %f, %f\n", brakeX, brakeZ);
+      scfa::Logf("acc = %f, %f\n", brakeX, brakeZ);
     }
 
     if (planarSpeedSq <= 1.0e-6f && (updateMode == 3 || (updateMode == 4 && nodes.size() > 5))) {
@@ -1045,7 +833,8 @@ int CAiPathSpline::Update(
     const ERuleBPUnitMovementType motionType = physics.MotionType;
     if (motionType == RULEUMT_Water || motionType == RULEUMT_AmphibiousFloating || motionType == RULEUMT_Hover) {
       float surface = groundElevation;
-      // Engine addition (water bodies): the level at the point; -10000 without water.
+      // Added in our engine implementation (water bodies): the level at the point;
+      // -10000 without water.
       const float waterElevation = map->GetWaterElevationAt(point.mPosition.x, point.mPosition.z);
       if (waterElevation > surface) {
         surface = waterElevation;
@@ -1066,8 +855,8 @@ namespace
 {
   /**
    * Node budget for a spline generated while the unit follows a formation
-   * command (IDA `formation_path_value`, a process global at 0x00F59978
-   * initialised to 5). Only `CAiPathSpline::Generate` reads it.
+   * command (a process global initialised to 5). Only
+   * `CAiPathSpline::Generate` reads it.
    */
   int sFormationPathNodeLimit = 5;
 
@@ -1079,30 +868,24 @@ namespace
   constexpr float kReverseAlignedCos = 0.15000001f;
 
   /**
-   * Forward axis of a unit orientation. A unit pitched almost straight up or
-   * down (|forward.y| > 0.99) has no usable heading and falls back to +Z.
-   *
-   * 0x005B30E3..0x005B3150: `y = (z*y - w*x) * 2`, `x = (w*y + z*x) * 2`,
-   * `z = 1 - (y*y + x*x) * 2` -- the unit's local +Z column. A level,
-   * yaw-only orientation hides a wrong y/z lane (both forms agree when
-   * x = z = 0); a tilted hover unit does not (replay 26935800 beat 513).
+   * Forward axis of a unit orientation. A unit pitched almost straight up or down (|forward.y| > 0.99) has no usable
+   * heading and falls back to +Z.
    */
-  [[nodiscard]] Wm3::Vector3f HeadingFromOrientation(
-    const Wm3::Quatf& orient
+  [[nodiscard]] moho::math::Vector3f HeadingFromOrientation(
+    const moho::math::Quaternionf& orient
   ) noexcept
   {
-    Wm3::Vector3f forward = moho::QuatForwardAxis(orient);
+    moho::math::Vector3f forward = moho::QuatForwardAxis(orient);
     if (std::fabs(forward.y) > 0.99000001f) {
-      forward = Wm3::Vector3f{0.0f, 0.0f, 1.0f};
+      forward = moho::math::Vector3f{0.0f, 0.0f, 1.0f};
     }
     return forward;
   }
 
   /**
-   * Unit direction of an XZ delta whose length is already known; a zero
-   * length yields the FLT_MAX sentinel the binary's inline normalize produces.
+   * Unit direction of an XZ delta whose length is already known.
    */
-  [[nodiscard]] Wm3::Vector3f DirectionOfDelta(
+  [[nodiscard]] moho::math::Vector3f DirectionOfDelta(
     const float deltaX,
     const float deltaZ,
     const float length
@@ -1110,10 +893,10 @@ namespace
   {
     if (length == 0.0f) {
       constexpr float kMax = std::numeric_limits<float>::max();
-      return Wm3::Vector3f{kMax, kMax, kMax};
+      return moho::math::Vector3f{kMax, kMax, kMax};
     }
     const float invLength = 1.0f / length;
-    return Wm3::Vector3f{invLength * deltaX, invLength * 0.0f, invLength * deltaZ};
+    return moho::math::Vector3f{invLength * deltaX, invLength * 0.0f, invLength * deltaZ};
   }
 
   /**
@@ -1150,32 +933,18 @@ namespace
 } // namespace
 
 /**
- * Address: 0x005B2FF0 (FUN_005B2FF0, Moho::CAiPathSpline::Generate)
- *
- * IDA signature:
- * void __userpurge Moho::CAiPathSpline::Generate(Moho::Unit *a1@<eax>, Moho::CAiPathSpline *this,
- *   Wm3::Vector3f *destin, int a4, char a5);
- *
- * What it does:
- * Integrates the unit's steering physics tick by tick from its current pose
- * (or the continuation pose of the previous spline) toward `destination`,
- * emitting one CPathPoint per tick until the node budget, the destination, or
- * a terminal steering state is reached. Each tick builds SteeringParams,
- * turns the heading toward the goal within the turn limit, damps the sideways
- * velocity, picks a wanted speed (turn/brake/backup limited), accelerates
- * toward it, and samples the terrain or water height for the node. The
- * state machine drives approach (PPS_7), braking (PPS_3), stop-and-reverse
- * (PPS_4/PPS_5/PPS_6) and completion (PPS_8).
+ * Integrates the unit's steering physics tick by tick from its current pose (or the continuation pose of the previous
+ * spline) toward `destination`, emitting one CPathPoint per tick until the node budget, the destination.
  */
 void CAiPathSpline::Generate(
   Unit* const unit,
-  const Wm3::Vector3f& destination,
+  const moho::math::Vector3f& destination,
   const int pathType,
   const bool allowContinuation
 )
 {
   if (unit->IsDead()) {
-    gpg::Logf("Attempting to generate path spline for a dead unit!!!");
+    scfa::Logf("Trying to generate a path spline for a killed unit!!!");
     return;
   }
 
@@ -1195,15 +964,13 @@ void CAiPathSpline::Generate(
 
   bool doBackup = false;
   const float topSpeed = unit->mInfoCache.mFormationTopSpeed;
-  Wm3::Vector3f forward = HeadingFromOrientation(unit->GetTransform().orient_);
+  moho::math::Vector3f forward = HeadingFromOrientation(unit->GetTransform().orient_);
 
   CPathPoint point{};
   point.mPosition = unit->GetPosition();
   point.mDirection = forward;
   point.mState = PPS_7;
 
-  // The destination cell and the orientation axes are computed but unused
-  // in the shipped body; kept so the emitted call set matches.
   const SFootprint& footprint = unit->GetFootprint();
   [[maybe_unused]] const int destinationCellZ =
     static_cast<int>(std::lrintf(destination.z - (static_cast<float>(footprint.mSizeZ) * 0.5f)));
@@ -1218,8 +985,8 @@ void CAiPathSpline::Generate(
   if (distance < 0.001f) {
     return;
   }
-  Wm3::Vector3f toDestination = DirectionOfDelta(deltaX, deltaZ, distance);
-  Wm3::Vector3f oldVelocity = unit->GetVelocity();
+  moho::math::Vector3f toDestination = DirectionOfDelta(deltaX, deltaZ, distance);
+  moho::math::Vector3f oldVelocity = unit->GetVelocity();
   float alignment = (toDestination.z * forward.z) + (toDestination.y * forward.y) + (toDestination.x * forward.x);
   const float currentSpeed =
     std::sqrt(((oldVelocity.x * oldVelocity.x) + (oldVelocity.z * oldVelocity.z)) + (oldVelocity.y * oldVelocity.y));
@@ -1236,7 +1003,7 @@ void CAiPathSpline::Generate(
       state = continuedState;
     }
   } else if (physics.MaxSpeedReverse > 0.0f && physics.RotateOnSpot == 0u) {
-    const Wm3::Vector3f velocity = unit->GetVelocity();
+    const moho::math::Vector3f velocity = unit->GetVelocity();
     const bool movingBackward =
       (((velocity.z * forward.z) + (velocity.y * forward.y)) + (velocity.x * forward.x)) < 0.0f;
     if (alignment < 0.0f && (speedRatio < 0.5f || turnRadiusDominant)) {
@@ -1265,8 +1032,8 @@ void CAiPathSpline::Generate(
     if (physics.LayerChangeOffsetHeight < -0.5f && physics.MotionType == RULEUMT_AmphibiousFloating) {
       const float depthLimit = physics.LayerChangeOffsetHeight * 3.0f;
       const float elevation = map->mHeightField->GetElevation(point.mPosition.x, point.mPosition.z);
-      // Engine addition (water bodies): the level at the point. Without bodies, the map's level
-      // even when its water is off, as the binary reads it.
+      // Added in our engine implementation (water bodies): the level at the point. Without
+      // bodies, the map's level even when its water is off.
       const float depth = elevation -
         (map->HasWaterBodies() ? map->GetWaterElevationAt(point.mPosition.x, point.mPosition.z)
                                : map->GetWaterElevation());
@@ -1295,16 +1062,13 @@ void CAiPathSpline::Generate(
       turnLimit = turnLimit * 2.0f;
     }
 
-    // The limiter rotates its SOURCE (arg 3/4) toward its TARGET (arg 5/6):
-    // 0x005B2FF0 passes `mForwardXZ` as the source and `(mDeltaX, mDeltaZ)` as
-    // the target (and negates the FORWARD, not the delta, on the backup path).
     // Swapping them turned every large course change into a near-instant snap:
     // outside the limit it rotated the destination delta by one tick's worth,
     // landing almost on the goal heading, and inside the limit it returned the
     // current heading unchanged, so small corrections never happened at all.
-    Wm3::Vector2f heading{};
+    moho::math::Vector2f heading{};
     if (doBackup) {
-      Wm3::Vector2f reversed{};
+      moho::math::Vector2f reversed{};
       (void)RotateDirectionTowardTargetLimited(
         &reversed, turnLimit, -0.0f - params.mForwardXZ.x, -0.0f - params.mForwardXZ.y, params.mDeltaX, params.mDeltaZ
       );
@@ -1315,16 +1079,16 @@ void CAiPathSpline::Generate(
         &heading, turnLimit, params.mForwardXZ.x, params.mForwardXZ.y, params.mDeltaX, params.mDeltaZ
       );
     }
-    forward = Wm3::Vector3f{heading.x, 0.0f, -0.0f - heading.y};
+    forward = moho::math::Vector3f{heading.x, 0.0f, -0.0f - heading.y};
 
-    Wm3::Vector2f driveHeading = heading;
+    moho::math::Vector2f driveHeading = heading;
     if (state == PPS_5 || state == PPS_6 || state == PPS_2) {
       driveHeading.x = -0.0f - heading.x;
       driveHeading.y = -0.0f - heading.y;
     }
     const float driveHeadingLenSq = (driveHeading.x * driveHeading.x) + (driveHeading.y * driveHeading.y);
 
-    Wm3::Vector2f alongHeading{};
+    moho::math::Vector2f alongHeading{};
     if (driveHeadingLenSq > 0.0f) {
       const float projection = ((driveHeading.y * velocityZ) + (driveHeading.x * velocityX)) / driveHeadingLenSq;
       alongHeading.x = projection * driveHeading.x;
@@ -1334,7 +1098,7 @@ void CAiPathSpline::Generate(
     float sideZ = velocityZ - alongHeading.y;
     const float sideLenSq = (sideX * sideX) + (sideZ * sideZ);
     if (sideLenSq > (params.mMaxSteer * params.mMaxSteer)) {
-      ScalePlanarToLength(sideX, sideZ, sideLenSq, params.mMaxSteer); // 0x005B39FD..0x005B3A24
+      ScalePlanarToLength(sideX, sideZ, sideLenSq, params.mMaxSteer);
     }
     float driveX = velocityX - sideX;
     float driveZ = velocityZ - sideZ;
@@ -1379,9 +1143,9 @@ void CAiPathSpline::Generate(
       float blendX = driveHeading.x;
       float blendZ = driveHeading.y;
       if (driveHeadingLenSq != 0.0f) {
-        // 0x005B3C11..0x005B3C65: `sqrtf(|drive|^2) / fsqrt(|heading|^2)` and
-        // both heading products stay on the x87 stack (the sqrtf result is a
-        // normal float, so passing it through float is exact).
+        // `sqrtf(|drive|^2) / fsqrt(|heading|^2)` and both heading products
+        // stay on the x87 stack (the sqrtf result is a normal float, so passing
+        // it through float is exact).
         const float driveLen = std::sqrt((driveX * driveX) + (driveZ * driveZ));
         ScalePlanarToLength(blendX, blendZ, driveHeadingLenSq, driveLen);
       }
@@ -1396,7 +1160,7 @@ void CAiPathSpline::Generate(
       (((accelX * driveX) + (accelZ * driveZ)) <= 0.0f) ? params.mMaxBrake : params.mMaxAcceleration;
     const float accelLenSq = (accelX * accelX) + (accelZ * accelZ);
     if (accelLenSq > (accelLimit * accelLimit)) {
-      ScalePlanarToLength(accelX, accelZ, accelLenSq, accelLimit); // 0x005B3D31..0x005B3D61
+      ScalePlanarToLength(accelX, accelZ, accelLenSq, accelLimit);
     }
     float moveX = accelX + driveX;
     float moveZ = accelZ + driveZ;
@@ -1404,45 +1168,46 @@ void CAiPathSpline::Generate(
       (state == PPS_5 || state == PPS_6 || state == PPS_2) ? params.mMaxReverseSpeed : params.mMaxSpeed;
     const float moveLenSq = (moveX * moveX) + (moveZ * moveZ);
     if (moveLenSq > (moveCap * moveCap)) {
-      ScalePlanarToLength(moveX, moveZ, moveLenSq, moveCap); // 0x005B3DCB/0x005B3E0D..0x005B3E31
+      ScalePlanarToLength(moveX, moveZ, moveLenSq, moveCap);
     }
 
     point.mPosition.x = moveX + point.mPosition.x;
     point.mPosition.z = (-0.0f - moveZ) + point.mPosition.z;
     point.mDirection = forward;
-    Wm3::Vector3f moveVec{moveX, 0.0f, -0.0f - moveZ};
+    moho::math::Vector3f moveVec{moveX, 0.0f, -0.0f - moveZ};
     oldVelocity = moveVec;
     speedPerTick = std::sqrt((moveX * moveX) + (moveVec.z * moveVec.z));
     speedRatio = speedPerTick / params.mMaxSpeed;
 
     if (std::isnan(point.mPosition.x) || std::isnan(point.mPosition.y) || std::isnan(point.mPosition.z)) {
-      gpg::Logf("unit = %s\n", unit->GetBlueprint()->mBlueprintId.c_str());
-      const Wm3::Vector3f unitPosition = unit->GetPosition();
-      gpg::Logf("curPos = %f, %f, %f\n", unitPosition.x, unitPosition.y, unitPosition.z);
-      gpg::Logf("oldVel = %f, %f\n", velocityX, velocityZ);
-      gpg::Logf("v = %f, %f\n", moveX, moveZ);
-      gpg::Logf("moveVec = %f, %f, %f\n", moveX, 0.0f, moveVec.z);
-      const Wm3::Vector3f& prevVel = mContinuation.mOldVelocity;
-      gpg::Logf(
+      scfa::Logf("unit = %s\n", unit->GetBlueprint()->mBlueprintId.c_str());
+      const moho::math::Vector3f unitPosition = unit->GetPosition();
+      scfa::Logf("curPos = %f, %f, %f\n", unitPosition.x, unitPosition.y, unitPosition.z);
+      scfa::Logf("oldVel = %f, %f\n", velocityX, velocityZ);
+      scfa::Logf("v = %f, %f\n", moveX, moveZ);
+      scfa::Logf("moveVec = %f, %f, %f\n", moveX, 0.0f, moveVec.z);
+      const moho::math::Vector3f& prevVel = mContinuation.mOldVelocity;
+      scfa::Logf(
         "prevSpeed = %f\n", std::sqrt(((prevVel.x * prevVel.x) + (prevVel.y * prevVel.y)) + (prevVel.z * prevVel.z))
       );
-      gpg::Logf("curSpeed = %f\n", speedPerTick);
-      gpg::Logf("wantSpeed = %f\n", wantSpeed);
-      gpg::Logf("newforward = %f, %f, %f\n", driveHeading.x, driveHeading.y, forward.z);
-      gpg::Logf(
+      scfa::Logf("curSpeed = %f\n", speedPerTick);
+      scfa::Logf("wantSpeed = %f\n", wantSpeed);
+      scfa::Logf("newforward = %f, %f, %f\n", driveHeading.x, driveHeading.y, forward.z);
+      scfa::Logf(
         "prevPos = %f, %f, %f\n",
         mContinuation.mOldPosition.x,
         mContinuation.mOldPosition.y,
         mContinuation.mOldPosition.z
       );
-      gpg::Logf("acc = %f, %f\n", accelX, accelZ);
+      scfa::Logf("acc = %f, %f\n", accelX, accelZ);
     }
 
     const ERuleBPUnitMovementType motionType = physics.MotionType;
     if (motionType == RULEUMT_Water || motionType == RULEUMT_AmphibiousFloating || motionType == RULEUMT_Hover) {
       const float elevation = map->mHeightField->GetElevation(point.mPosition.x, point.mPosition.z);
       float surface = elevation;
-      const float waterElevation = map->GetWaterElevationAt(point.mPosition.x, point.mPosition.z); // engine addition
+      const float waterElevation =
+        map->GetWaterElevationAt(point.mPosition.x, point.mPosition.z); // Added in our engine implementation
       if (waterElevation > elevation) {
         surface = waterElevation;
       }
@@ -1479,7 +1244,7 @@ void CAiPathSpline::Generate(
     case PPS_5: {
       const float brakingDistance = BrakingDistanceFor(physics, speedPerTick);
       (void)VecSetLength(&moveVec, LargerBlueprintExtent(*unit) + brakingDistance);
-      const Wm3::Vector3f probe{
+      const moho::math::Vector3f probe{
         moveVec.x + point.mPosition.x, moveVec.y + point.mPosition.y, moveVec.z + point.mPosition.z
       };
       if (UnitWontFitAt(probe, unit)) {
@@ -1511,7 +1276,7 @@ void CAiPathSpline::Generate(
         break;
       }
       (void)VecSetLength(&moveVec, LargerBlueprintExtent(*unit) + brakingDistance);
-      const Wm3::Vector3f probe{
+      const moho::math::Vector3f probe{
         moveVec.x + point.mPosition.x, moveVec.y + point.mPosition.y, moveVec.z + point.mPosition.z
       };
       if (UnitWontFitAt(probe, unit)) {
@@ -1533,27 +1298,24 @@ void CAiPathSpline::Generate(
   mNodeCount = static_cast<std::uint32_t>(nodes.size());
 }
 
-/**
- * Address: 0x005B5FB0 (FUN_005B5FB0, Moho::CAiPathSpline::MemberDeserialize)
- */
 void CAiPathSpline::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  gpg::RType* const pathNodeVectorType = ResolveFastVectorCPathPointType();
+  const scfa::RRef ownerRef{};
+  scfa::RType* const pathNodeVectorType = ResolveFastVectorCPathPointType();
   archive->Read(pathNodeVectorType, this, ownerRef);
 
-  // `nodes` is this class's first member (offset 0x00), which is why the
-  // binary passes `this` straight to the fastvector<CPathPoint> reflection type.
+  // `nodes` is this class's first member, which is why `this` goes straight to
+  // the fastvector<CPathPoint> reflection type.
   const std::size_t nodeCount = nodes.size();
-  gpg::RType* const nodeType = gpg::RTypeOf<moho::CPathPoint>();
+  scfa::RType* const nodeType = scfa::RTypeOf<moho::CPathPoint>();
   for (std::size_t i = 0; i < nodeCount; ++i) {
-    gpg::RRef nodeRef{};
+    scfa::RRef nodeRef{};
     nodeRef.mObj = &nodes[i];
     nodeRef.mType = nodeType;
     archive->TrackPointer(nodeRef);
@@ -1562,32 +1324,29 @@ void CAiPathSpline::MemberDeserialize(
   archive->ReadUInt(&mCurrentNodeIndex);
   archive->ReadUInt(&mNodeCount);
 
-  gpg::RType* const pathTypeType = gpg::RTypeOf<moho::EPathType>();
+  scfa::RType* const pathTypeType = scfa::RTypeOf<moho::EPathType>();
   archive->Read(pathTypeType, &mPathType, ownerRef);
 
-  gpg::RType* const continuationType = ResolvePathSplineContinuationType();
+  scfa::RType* const continuationType = ResolvePathSplineContinuationType();
   archive->Read(continuationType, &mContinuation, ownerRef);
 }
 
-/**
- * Address: 0x005B60E0 (FUN_005B60E0, Moho::CAiPathSpline::MemberSerialize)
- */
 void CAiPathSpline::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (!archive) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  gpg::RType* const pathNodeVectorType = ResolveFastVectorCPathPointType();
+  const scfa::RRef ownerRef{};
+  scfa::RType* const pathNodeVectorType = ResolveFastVectorCPathPointType();
   archive->Write(pathNodeVectorType, this, ownerRef);
 
   const std::size_t nodeCount = nodes.size();
-  gpg::RType* const nodeType = gpg::RTypeOf<moho::CPathPoint>();
+  scfa::RType* const nodeType = scfa::RTypeOf<moho::CPathPoint>();
   for (std::size_t i = 0; i < nodeCount; ++i) {
-    gpg::RRef nodeRef{};
+    scfa::RRef nodeRef{};
     nodeRef.mObj = const_cast<CPathPoint*>(&nodes[i]);
     nodeRef.mType = nodeType;
     archive->PreCreatedPtr(nodeRef);
@@ -1596,84 +1355,52 @@ void CAiPathSpline::MemberSerialize(
   archive->WriteUInt(mCurrentNodeIndex);
   archive->WriteUInt(mNodeCount);
 
-  gpg::RType* const pathTypeType = gpg::RTypeOf<moho::EPathType>();
+  scfa::RType* const pathTypeType = scfa::RTypeOf<moho::EPathType>();
   archive->Write(pathTypeType, &mPathType, ownerRef);
 
-  gpg::RType* const continuationType = ResolvePathSplineContinuationType();
+  scfa::RType* const continuationType = ResolvePathSplineContinuationType();
   archive->Write(continuationType, &mContinuation, ownerRef);
 }
 
-/**
- * Address: 0x00596730 (FUN_00596730, Moho::SCollisionInfoTypeInfo::SCollisionInfoTypeInfo)
- */
 SCollisionInfoTypeInfo::SCollisionInfoTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(SCollisionInfo), this);
+  scfa::PreRegisterRType(typeid(SCollisionInfo), this);
 }
 
 /**
- * Address: 0x005967C0 (FUN_005967C0)
- * Demangled: Moho::SCollisionInfoTypeInfo::dtr (scalar-deleting)
- *
- * What it does:
- * Frees the `RType` base's two `fa::vector<RField>` storage lanes
- * (`bases_._Myfirst` @ +0x2C, `fields_._Myfirst` @ +0x3C), restores the
- * `gpg::RObject` vftable, and conditionally deletes `this`. Defaulted in
- * source: the compiler-generated `~RType()` reproduces this behavior,
- * identical shape to `RVectorType<moho::SimArmy*>::~RVectorType()`
- * (Reflection.h) and `RVectorType<moho::SPointVector>::~RVectorType()`
- * (SPointVector.h). Vtable-confirmed:
- * `??_7SCollisionInfoTypeInfo@Moho@@6B@+0x8` writes this address, and that
- * vtable is constructed by this class's own ctor (0x00596730, above).
+ * Frees the `RType` base's two `fa::vector<RField>` storage lanes (`bases_` and `fields_`), and conditionally deletes
+ * `this`.
  */
 SCollisionInfoTypeInfo::~SCollisionInfoTypeInfo() = default;
 
-/**
- * Address: 0x005967B0 (FUN_005967B0, Moho::SCollisionInfoTypeInfo::GetName)
- */
 const char* SCollisionInfoTypeInfo::GetName() const
 {
   return "SCollisionInfo";
 }
 
-/**
- * Address: 0x00596790 (FUN_00596790, SCollisionInfoTypeInfo::Init)
- */
 void SCollisionInfoTypeInfo::Init()
 {
   size_ = sizeof(SCollisionInfo);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
-/**
- * Address: 0x00596600 (FUN_00596600, Moho::ECollisionTypeTypeInfo::ECollisionTypeTypeInfo)
- */
 ECollisionTypeTypeInfo::ECollisionTypeTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(ECollisionType), this);
+  scfa::PreRegisterRType(typeid(ECollisionType), this);
 }
 
-/**
- * Address: 0x00596690 (FUN_00596690, scalar deleting destructor, vtable slot 2)
- */
 ECollisionTypeTypeInfo::~ECollisionTypeTypeInfo() = default;
 
-/**
- * Address: 0x00596680 (FUN_00596680, Moho::ECollisionTypeTypeInfo::GetName)
- */
 const char* ECollisionTypeTypeInfo::GetName() const
 {
   return "ECollisionType";
 }
 
-/**
- * Address: 0x00596660 (FUN_00596660, Moho::ECollisionTypeTypeInfo::Init)
- */
 void ECollisionTypeTypeInfo::Init()
 {
   size_ = sizeof(ECollisionType);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
@@ -1684,22 +1411,13 @@ const char* CPathPointTypeInfo::GetName() const
   return "CPathPoint";
 }
 
-/**
- * Address: 0x0062F6B0 (FUN_0062F6B0, CPathPointTypeInfo::Init)
- */
 void CPathPointTypeInfo::Init()
 {
   size_ = sizeof(CPathPoint);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
-/**
- * Address: 0x0062F5B0 (FUN_0062F5B0, vtable-slot-2 scalar deleting
- * destructor: tail-calls `gpg::REnumType::~REnumType(this)` then
- * conditionally frees the object -- ordinary C++ `delete` semantics, not
- * modeled as a separate function here)
- */
 EPathPointStateTypeInfo::~EPathPointStateTypeInfo() = default;
 
 const char* EPathPointStateTypeInfo::GetName() const
@@ -1710,77 +1428,58 @@ const char* EPathPointStateTypeInfo::GetName() const
 void EPathPointStateTypeInfo::Init()
 {
   size_ = sizeof(EPathPointState);
-  gpg::RType::Init();
+  scfa::RType::Init();
   Finish();
 }
 
 /**
- * Address: 0x005B4950 (FUN_005B4950, gpg::RFastVectorType_CPathPoint::GetName)
- * Address: 0x00BF7570 (FUN_00BF7570, atexit destructor of GetName's cached name)
- *
- * What it does:
  * Builds the reflected `fastvector<CPathPoint>` type name once from the
  * resolved `CPathPoint` element RTTI lane and returns it.
  */
 const char* FastVectorCPathPointTypeInfo::GetName() const
 {
-  static const fa::string sName = gpg::STR_Printf("fastvector<%s>", gpg::RTypeOf<moho::CPathPoint>()->GetName());
+  static const fa::string sName = scfa::STR_Printf("fastvector<%s>", scfa::RTypeOf<moho::CPathPoint>()->GetName());
   return sName.c_str();
 }
 
 /**
- * Address: 0x005B4A10 (FUN_005B4A10, gpg::RFastVectorType_CPathPoint::GetLexical)
- *
- * What it does:
  * Formats vector lexical text and appends the runtime path-point count.
  */
 fa::string FastVectorCPathPointTypeInfo::GetLexical(
-  const gpg::RRef& ref
+  const scfa::RRef& ref
 ) const
 {
-  const fa::string base = gpg::RType::GetLexical(ref);
-  return gpg::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
+  const fa::string base = scfa::RType::GetLexical(ref);
+  return scfa::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
 }
 
-const gpg::RIndexed* FastVectorCPathPointTypeInfo::IsIndexed() const
+const scfa::RIndexed* FastVectorCPathPointTypeInfo::IsIndexed() const
 {
   return this;
 }
 
-/**
- * Address: 0x005B49F0 (FUN_005B49F0, gpg::RFastVectorType_CPathPoint::Init)
- *
- * What it does: Records the element byte-size (16 =
- * `sizeof(gpg::fastvector< moho::CPathPoint>)`), version 1, and installs
- * the element (de)serialize callbacks (`serLoadFunc_ =
- * &LoadFastVectorCPathPoint`, `serSaveFunc_ =
- * &SaveFastVectorCPathPoint`).
- */
+/** Records the element byte-size (16 = `sizeof(scfa::fastvector< moho::CPathPoint>)`), version 1. */
 void FastVectorCPathPointTypeInfo::Init()
 {
-  SCFA_LAYOUT_ASSERT(
-    sizeof(gpg::core::FastVectorInline<moho::CPathPoint>) == 0x10,
-    "gpg::core::FastVectorInline<moho::CPathPoint> is 0x10 bytes on x86"
-  );
-  size_ = sizeof(gpg::core::FastVectorInline<moho::CPathPoint>);
+  size_ = sizeof(scfa::core::FastVectorInline<moho::CPathPoint>);
   version_ = 1;
   serLoadFunc_ = &LoadFastVectorCPathPoint;
   serSaveFunc_ = &SaveFastVectorCPathPoint;
 }
 
-gpg::RRef FastVectorCPathPointTypeInfo::SubscriptIndex(
+scfa::RRef FastVectorCPathPointTypeInfo::SubscriptIndex(
   void* obj,
   const int ind
 ) const
 {
-  gpg::RRef out{};
-  out.mType = gpg::RTypeOf<moho::CPathPoint>();
+  scfa::RRef out{};
+  out.mType = scfa::RTypeOf<moho::CPathPoint>();
   out.mObj = nullptr;
   if (!obj || ind < 0) {
     return out;
   }
 
-  auto& vec = *static_cast<gpg::core::FastVectorInline<CPathPoint>*>(obj);
+  auto& vec = *static_cast<scfa::core::FastVectorInline<CPathPoint>*>(obj);
   if (vec.Data() == nullptr || static_cast<std::size_t>(ind) >= GetCount(obj)) {
     return out;
   }
@@ -1797,13 +1496,10 @@ size_t FastVectorCPathPointTypeInfo::GetCount(
     return 0u;
   }
 
-  return static_cast<const gpg::fastvector<CPathPoint>*>(obj)->size();
+  return static_cast<const scfa::fastvector<CPathPoint>*>(obj)->size();
 }
 
 /**
- * Address: 0x005B4AD0 (FUN_005B4AD0, gpg::RFastVectorType_CPathPoint::SetCount)
- *
- * What it does:
  * Resizes one reflected `fastvector<CPathPoint>` lane and fills new slots
  * with zero vectors plus `PPS_7` state.
  */
@@ -1816,43 +1512,40 @@ void FastVectorCPathPointTypeInfo::SetCount(
     return;
   }
 
-  auto& vec = *static_cast<gpg::core::FastVectorInline<CPathPoint>*>(obj);
+  auto& vec = *static_cast<scfa::core::FastVectorInline<CPathPoint>*>(obj);
   CPathPoint fill{};
-  fill.mPosition = Wm3::Vector3f{};
-  fill.mDirection = Wm3::Vector3f{};
+  fill.mPosition = moho::math::Vector3f{};
+  fill.mDirection = moho::math::Vector3f{};
   fill.mState = PPS_7;
   vec.resize(static_cast<std::size_t>(count), fill);
 }
 
 /**
- * Address: 0x0062F9F0 (FUN_0062F9F0, Moho::CPathPoint::MemberDeserialize)
- *
- * What it does:
  * Loads path-point position/direction vectors and state enum lanes from a
  * read archive payload.
  */
 void CPathPoint::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
   if (archive == nullptr) {
     return;
   }
 
-  gpg::RRef positionOwner{};
-  gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-  GPG_ASSERT(vectorType != nullptr);
+  scfa::RRef positionOwner{};
+  scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+  SCFA_ASSERT(vectorType != nullptr);
   if (vectorType == nullptr) {
     return;
   }
   archive->Read(vectorType, &mPosition, positionOwner);
 
-  gpg::RRef directionOwner{};
+  scfa::RRef directionOwner{};
   archive->Read(vectorType, &mDirection, directionOwner);
 
-  gpg::RRef stateOwner{};
-  gpg::RType* const stateType = gpg::RTypeOf<moho::EPathPointState>();
-  GPG_ASSERT(stateType != nullptr);
+  scfa::RRef stateOwner{};
+  scfa::RType* const stateType = scfa::RTypeOf<moho::EPathPointState>();
+  SCFA_ASSERT(stateType != nullptr);
   if (stateType == nullptr) {
     return;
   }
@@ -1860,54 +1553,42 @@ void CPathPoint::MemberDeserialize(
 }
 
 /**
- * Address: 0x0062FAA0 (FUN_0062FAA0, Moho::CPathPoint::MemberSerialize)
- *
- * What it does:
  * Writes `CPathPoint` position/direction vectors and path-state enum lanes
  * into archive storage using reflected runtime types.
  */
 void CPathPoint::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
   if (archive == nullptr) {
     return;
   }
 
-  gpg::RRef positionOwner{};
-  gpg::RRef directionOwner{};
-  gpg::RRef stateOwner{};
+  scfa::RRef positionOwner{};
+  scfa::RRef directionOwner{};
+  scfa::RRef stateOwner{};
 
-  gpg::RType* const vectorType = gpg::RTypeOf<Wm3::Vector3<float>>();
-  GPG_ASSERT(vectorType != nullptr);
+  scfa::RType* const vectorType = scfa::RTypeOf<moho::math::Vector3<float>>();
+  SCFA_ASSERT(vectorType != nullptr);
   archive->Write(vectorType, &mPosition, positionOwner);
   archive->Write(vectorType, &mDirection, directionOwner);
 
-  gpg::RType* const stateType = gpg::RTypeOf<moho::EPathPointState>();
-  GPG_ASSERT(stateType != nullptr);
+  scfa::RType* const stateType = scfa::RTypeOf<moho::EPathPointState>();
+  SCFA_ASSERT(stateType != nullptr);
   archive->Write(stateType, &mState, stateOwner);
 }
 
-/**
- * Address: 0x00BCBDB0 (FUN_00BCBDB0, register_SCollisionInfoTypeInfo)
- */
 void moho::register_SCollisionInfoTypeInfo()
 {
   (void)AcquireSCollisionInfoTypeInfo();
 }
 
-/**
- * Address: 0x00BCBD50 (FUN_00BCBD50, register_ECollisionTypeTypeInfo)
- */
 void moho::register_ECollisionTypeTypeInfo()
 {
   (void)AcquireECollisionTypeTypeInfo();
 }
 
 /**
- * Address: 0x00BD20C0 (FUN_00BD20C0, register_EPathPointStateTypeInfo)
- *
- * What it does:
  * Constructs/preregisters `EPathPointState` type info.
  */
 void moho::register_EPathPointStateTypeInfo()
@@ -1916,9 +1597,6 @@ void moho::register_EPathPointStateTypeInfo()
 }
 
 /**
- * Address: 0x00BD2120 (FUN_00BD2120, register_CPathPointTypeInfo)
- *
- * What it does:
  * Constructs/preregisters `CPathPoint` type info.
  */
 void moho::register_CPathPointTypeInfo()
@@ -1927,10 +1605,7 @@ void moho::register_CPathPointTypeInfo()
 }
 
 /**
- * Address: 0x00BCD390 (FUN_00BCD390, register_FastVectorCPathPointType)
- *
- * What it does:
- * Constructs/preregisters startup RTTI metadata for `gpg::fastvector<CPathPoint>`.
+ * Constructs/preregisters startup RTTI metadata for `scfa::fastvector<CPathPoint>`.
  */
 void moho::register_FastVectorCPathPointType()
 {
@@ -1960,107 +1635,71 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_SCollisionInfoTypeInfo_9ee641,
   moho::register_SCollisionInfoTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_ECollisionTypeTypeInfo_9ee641,
   moho::register_ECollisionTypeTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_EPathPointStateTypeInfo_9ee641,
   moho::register_EPathPointStateTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_CPathPointTypeInfo_9ee641,
   moho::register_CPathPointTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   register_FastVectorCPathPointType_9ee641,
   moho::register_FastVectorCPathPointType
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_FastVectorCPathPointType_9ee641,
   preregister_FastVectorCPathPointType
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   construct_EPathPointStateTypeInfo_9ee641,
   construct_EPathPointStateTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   construct_CPathPointTypeInfo_9ee641,
   construct_CPathPointTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAiPathSpline>`, vtable 0x00E1C8DC.
-   *
-   * Address: 0x00BCD350 (FUN_00BCD350 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF7540 (FUN_00BF7540 -- the global's destructor.)
-   * Address: 0x005B24F0 (FUN_005B24F0 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005B2520 (FUN_005B2520 -- an unreferenced copy of the global's destructor.)
-   * Address: 0x005B56F0 (FUN_005B56F0 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x005B5700 (FUN_005B5700 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005B5A70 (FUN_005B5A70 -- an unreferenced copy of `Deserialize`.)
-   * Address: 0x005B5A80 (FUN_005B5A80 -- an unreferenced copy of `Serialize`.)
-   * Address: 0x005B48E0 (FUN_005B48E0 -- `Init`.)
-   * Address: 0x005B24A0 (FUN_005B24A0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005B24B0 (FUN_005B24B0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAiPathSplineSerializer : gpg::SerSaveLoadHelper<CAiPathSpline>
+  struct CAiPathSplineSerializer : scfa::SerSaveLoadHelper<CAiPathSpline>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AF098 -- process-global `CAiPathSplineSerializer` singleton.
   moho::CAiPathSplineSerializer gCAiPathSplineSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SCollisionInfo>`, vtable 0x00E1B320.
-   *
-   * Address: 0x00BCBDD0 (FUN_00BCBDD0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF65B0 (FUN_00BF65B0 -- the global's destructor.)
-   * Address: 0x00598390 (FUN_00598390 -- `Init`.)
-   * Address: 0x00596870 (FUN_00596870 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00596880 (FUN_00596880 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SCollisionInfoSerializer : gpg::SerSaveLoadHelper<SCollisionInfo>
+  struct SCollisionInfoSerializer : scfa::SerSaveLoadHelper<SCollisionInfo>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AE29C -- process-global `SCollisionInfoSerializer` singleton.
   moho::SCollisionInfoSerializer gSCollisionInfoSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SContinueInfo>`, vtable 0x00E1C89C.
-   *
-   * Address: 0x00BCD2F0 (FUN_00BCD2F0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF74B0 (FUN_00BF74B0 -- the global's destructor.)
-   * Address: 0x005B4820 (FUN_005B4820 -- `Init`.)
-   * Address: 0x005B2290 (FUN_005B2290 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005B22A0 (FUN_005B22A0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SContinueInfoSerializer : gpg::SerSaveLoadHelper<SContinueInfo>
+  struct SContinueInfoSerializer : scfa::SerSaveLoadHelper<SContinueInfo>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AEF74 -- process-global `SContinueInfoSerializer` singleton.
   moho::SContinueInfoSerializer gSContinueInfoSerializer;
 } // namespace

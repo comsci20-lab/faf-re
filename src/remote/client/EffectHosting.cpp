@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "moho/animation/CAniPose.h"
 #include "moho/effects/rendering/CEfxBeam.h"
 #include "moho/effects/rendering/CEfxEmitter.h"
@@ -26,7 +26,7 @@
 #include "moho/sim/SimDriver.h"
 #include "remote/client/SyncRebuilder.h"
 
-// Engine addition, server mode: see EffectHosting.h.
+// Added in our engine implementation, server mode: see EffectHosting.h.
 
 namespace scfa::remote::client
 {
@@ -68,14 +68,14 @@ namespace scfa::remote::client
     out.mAttachEntity = nullptr; // the caller attaches the client's target
     out.mAttachBoneIndex = op.bone;
     out.mAttachArmyIndex = op.army;
-    out.mStart = Wm3::Vector3<float>(v[0], v[1], v[2]);
-    out.mEnd = Wm3::Vector3<float>(v[3], v[4], v[5]);
+    out.mStart = moho::math::Vector3<float>(v[0], v[1], v[2]);
+    out.mEnd = moho::math::Vector3<float>(v[3], v[4], v[5]);
     out.mLifetime = v[6];
     out.mWidth = v[7];
     out.mTextureScale = v[8];
     if (const float* const spawn = Values(op, 9, 7); spawn != nullptr) {
       out.mSpawnTransform.mOrientation = {spawn[0], spawn[1], spawn[2], spawn[3]};
-      out.mSpawnTransform.mPosition = Wm3::Vector3<float>(spawn[4], spawn[5], spawn[6]);
+      out.mSpawnTransform.mPosition = moho::math::Vector3<float>(spawn[4], spawn[5], spawn[6]);
     }
     if (texture != nullptr) {
       out.mTexture.assign_owned(texture->c_str());
@@ -88,7 +88,8 @@ namespace scfa::remote::client
     const SState& state
   )
   {
-    // `Entity::AdvanceCoords` (0x00678F10): the previous position, then the new one, into the ring, when it moved.
+    // `Entity::AdvanceCoords`: the previous position, then the new one, into
+    // the ring, when it moved.
     if (!SameTransform(state.current, mState.current) || !SameTransform(state.pending, mState.pending)) {
       mHistory[static_cast<std::size_t>(mCursor)] = mState.current;
       mCursor = (mCursor + 1) % kHistorySamples;
@@ -119,7 +120,7 @@ namespace scfa::remote::client
     const int tick
   ) const
   {
-    // `Entity::GetPositionHistory` (0x006794F0).
+    // `Entity::GetPositionHistory`.
     const int delta = mCursor - tick;
     const int index = delta < 0 ? ((delta + 1) % kHistorySamples) + (kHistorySamples - 1) : delta % kHistorySamples;
     return mHistory[static_cast<std::size_t>(index)];
@@ -127,7 +128,8 @@ namespace scfa::remote::client
 
   void CClientFollowTarget::ResetHistory() const
   {
-    // `Entity::InitPositionHistory` (0x00678800): a fresh ring, every sample the default transform.
+    // `Entity::InitPositionHistory`: a fresh ring, every sample the default
+    // transform.
     mHistory.fill(moho::VTransform{});
     mCursor = 0;
   }
@@ -137,7 +139,8 @@ namespace scfa::remote::client
   ) const
   {
     if (mState.isUnit) {
-      // `Unit::GetBoneLocalTransform` (0x006AA440): the pose's bone in the unit's space; root -1 at half its height.
+      // `Unit::GetBoneLocalTransform`: the pose's bone in the unit's space;
+      // root -1 at half its height.
       moho::VTransform local{};
       if (const moho::CAniPose* const pose = mState.pose.get(); pose != nullptr && bone >= 0) {
         const moho::CAniPoseBone* const begin = pose->mBones.begin();
@@ -155,16 +158,17 @@ namespace scfa::remote::client
       return local;
     }
     if (mHasBeamLength) {
-      // `CollisionBeamEntity::GetBoneLocalTransform` (0x006731A0): identity, bone 1 at the beam's length along +Z.
+      // `CollisionBeamEntity::GetBoneLocalTransform`: identity, bone 1 at the
+      // beam's length along +Z.
       moho::VTransform local{};
       local.orient_.w = 1.0f;
       local.orient_.x = 0.0f;
       local.orient_.y = 0.0f;
       local.orient_.z = 0.0f;
-      local.pos_ = Wm3::Vec3f(0.0f, 0.0f, bone == 1 ? mBeamLength : 0.0f);
+      local.pos_ = moho::math::Vector3f(0.0f, 0.0f, bone == 1 ? mBeamLength : 0.0f);
       return local;
     }
-    // `Entity::GetBoneLocalTransform` (0x00679E20), shared with the sim.
+    // `Entity::GetBoneLocalTransform`, shared with the sim.
     return moho::ENTITY_BoneLocalTransform(mState.mesh.get(), mState.scale, mState.blueprint, bone);
   }
 
@@ -173,7 +177,8 @@ namespace scfa::remote::client
   ) const
   {
     if (mState.isUnit) {
-      // `Unit::GetBoneWorldTransform` (0x006AA5C0): the pose's bone; else the anchor on the pending transform.
+      // `Unit::GetBoneWorldTransform`: the pose's bone; else the anchor on the
+      // pending transform.
       if (const moho::CAniPose* const pose = mState.pose.get(); pose != nullptr && bone >= 0) {
         const moho::CAniPoseBone* const begin = pose->mBones.begin();
         const moho::CAniPoseBone* const end = pose->mBones.end();
@@ -191,8 +196,9 @@ namespace scfa::remote::client
       return moho::VTransform::Compose(mState.pending, anchor);
     }
     if (mHasBeamLength) {
-      // `CollisionBeamEntity::GetBoneWorldTransform` (0x006730B0): the current transform; any bone but 0 moved by the
-      // length along the transform's local +Z, term for term as the sim computes it.
+      // `CollisionBeamEntity::GetBoneWorldTransform`: the current transform; any
+      // bone but 0 moved by the length along the transform's local +Z, term for term
+      // as the sim computes it.
       moho::VTransform result = mState.current;
       if (bone != 0) {
         const float w = result.orient_.w;
@@ -208,7 +214,8 @@ namespace scfa::remote::client
       }
       return result;
     }
-    // `Entity::GetBoneWorldTransform` (0x00679CE0): the local bone (or the collision anchor) on the current transform.
+    // `Entity::GetBoneWorldTransform`: the local bone (or the collision anchor)
+    // on the current transform.
     if (bone >= 0 || (bone == -1 && mState.blueprint != nullptr)) {
       return moho::VTransform::Compose(BoneLocal(bone), mState.current);
     }
@@ -274,7 +281,7 @@ namespace scfa::remote::client
   }
 
   bool CClientEffects::FocusArmyDetects(
-    const Wm3::Vec3f& position
+    const moho::math::Vector3f& position
   ) const
   {
     // The focus army's sight as the view's grid lane gives it: its grids and its allies', each a bit per cell. Under
@@ -289,7 +296,7 @@ namespace scfa::remote::client
         continue;
       }
       anyGrid = true;
-      Wm3::Vec3f cellPosition = position;
+      moho::math::Vector3f cellPosition = position;
       const moho::GridPos cell(&cellPosition, static_cast<int>(slot.gridSize));
       if (
         cell.x >= 0 && cell.z >= 0 && static_cast<std::uint32_t>(cell.x) < slot.bits.width &&
@@ -429,7 +436,8 @@ namespace scfa::remote::client
     mCounts.beatsDrawing += 1u;
     mCounts.mostParticles = std::max<std::uint64_t>(mCounts.mostParticles, mParticles->mParticles.size());
     if (packet != nullptr) {
-      // As `Sim::Sync` hands the sim's over (0x00747693): the packet takes it, the next beat starts a fresh one.
+      // As `Sim::Sync` hands the sim's over: the packet takes it, the next beat
+      // starts a fresh one.
       packet->mParticleBuffer = mParticles;
     }
     mParticles.reset();
@@ -461,7 +469,7 @@ namespace scfa::remote::client
       }
       // As the beam bindings look a beam up (EffectBlueprint.cpp).
       moho::RResId resId{};
-      gpg::STR_InitFilename(&resId.name, blueprint->c_str());
+      scfa::STR_InitFilename(&resId.name, blueprint->c_str());
       return mRules.GetBeamBlueprint(resId);
     };
 
@@ -473,7 +481,7 @@ namespace scfa::remote::client
       const float* const at = Values(op, 0, 3);
       known = emitter(bp) && at != nullptr;
       if (known) {
-        effect = mManager->HostEmitterAt(Wm3::Vector3<float>(at[0], at[1], at[2]), bp, op.army);
+        effect = mManager->HostEmitterAt(moho::math::Vector3<float>(at[0], at[1], at[2]), bp, op.army);
       }
       break;
     }
@@ -590,7 +598,7 @@ namespace scfa::remote::client
       return;
     case EEffectOp::SetVector:
       if (fits(3u)) {
-        const Wm3::Vector3f value(op.values[0], op.values[1], op.values[2]);
+        const moho::math::Vector3f value(op.values[0], op.values[1], op.values[2]);
         effect->SetVectorParam(op.param, &value);
       }
       return;
@@ -609,10 +617,10 @@ namespace scfa::remote::client
         return;
       }
       moho::SEfxCurve curve;
-      curve.mBoundsMin = Wm3::Vector2f(op.values[0], op.values[1]);
-      curve.mBoundsMax = Wm3::Vector2f(op.values[2], op.values[3]);
+      curve.mBoundsMin = moho::math::Vector2f(op.values[0], op.values[1]);
+      curve.mBoundsMax = moho::math::Vector2f(op.values[2], op.values[3]);
       for (std::size_t at = 4u; at + 2u < op.values.size(); at += 3u) {
-        curve.mKeys.push_back(Wm3::Vector3f(op.values[at], op.values[at + 1u], op.values[at + 2u]));
+        curve.mKeys.push_back(moho::math::Vector3f(op.values[at], op.values[at + 1u], op.values[at + 2u]));
       }
       effect->SetCurveParam(op.param, &curve);
       return;
@@ -680,7 +688,9 @@ namespace scfa::remote::client
     if (ramp != nullptr) {
       secondary.assign_owned(ramp->c_str());
     }
-    mManager->CreateLightParticle(Wm3::Vector3<float>(v[0], v[1], v[2]), primary, secondary, v[3], v[4], op.army);
+    mManager->CreateLightParticle(
+      moho::math::Vector3<float>(v[0], v[1], v[2]), primary, secondary, v[3], v[4], op.army
+    );
     ++mCounts.lights;
   }
 } // namespace scfa::remote::client

@@ -74,6 +74,11 @@ def parity_line():
     return text + "."
 
 
+def android_apk(tag):
+    """The Android app's file name; a release has it only when the Android signing key is set."""
+    return "scfa-engine-%s-android-arm64.apk" % tag
+
+
 def tested_line():
     """The FAF game versions the release was tested on, from zips/release.json (tools/release/release_manifest.py)."""
     if not os.path.isfile("zips/release.json"):
@@ -109,8 +114,14 @@ def main():
         sums = f.read().strip()
 
     if os.environ.get("RELEASE") == "true":
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "changelog", tag + ".md"), encoding="utf-8") as f:
-            changelog = f.read().strip()
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "changelog", tag + ".md")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                changelog = f.read().strip()
+        else:
+            # Started with auto_changelog and no changelog committed: the draft from the Player-Note lines.
+            import changelog_draft
+            changelog = changelog_draft.draft(sha, changelog_draft.previous_release(sha)).strip()
         lines = ["Release %s, built from master at [`%s`](%s/commit/%s)." % (tag, sha[:7], REPO, sha), "",
                  changelog, "", "## Checks", "", parity_line(), ""]
     else:
@@ -130,8 +141,10 @@ def main():
               "By hand:", "",
               "- **x64:** extract `scfa-engine-%s-x64.zip` into the folder you run the x64 engine from. `INSTALL.txt` inside lists the steps." % tag,
               "- **x86:** extract `scfa-engine-%s-x86.zip` into FAF's `bin` folder." % tag,
-              "- **Linux x64 (native, Vulkan; glibc 2.34 or newer: Ubuntu 22.04, Debian 12, Mint 21, RHEL 9 and newer):** extract `scfa-engine-%s-linux-x64.tar.gz` into a folder of its own and start `./scfa-launch`, which finds Forged Alliance and FAF's game data. `INSTALL.txt` inside lists the steps; it plays with the rebuilt engine on Windows or Linux, not with the original exe." % tag,
-              "- `main_x64.exe` and `main.exe` are the same exes on their own, for updating an install that already has the rest of the zip.",
+              "- **Linux x64 (native, Vulkan; glibc 2.34 or newer: Ubuntu 22.04, Debian 12, Mint 21, RHEL 9 and newer):** extract `scfa-engine-%s-linux-x64.tar.gz` into a folder of its own and start `./scfa-launch`, which finds Forged Alliance and FAF's game data. `INSTALL.txt` inside lists the steps; it plays with the rebuilt engine on Windows or Linux, not with the original exe." % tag]
+    if android_apk(tag) in sums:
+        lines += ["- **Android (arm64, Android 13 or newer):** install `%s` on the phone. Its first start asks for Forged Alliance's folder, which it copies onto the phone, and downloads FAF's game files (about 700 MB). A later release's APK installs over it. FAF's lobby can't be joined from a phone yet." % android_apk(tag)]
+    lines += ["- `main_x64.exe` and `main.exe` are the same exes on their own, for updating an install that already has the rest of the zip.",
               "- The `.pdb` files are optional, but crash reports are much more useful with them. Crash reports are written next to the exe as `scfa_crash_<date>.txt`; please attach them with your log.",
               "", "SHA-256:", "", "```", sums, "```", ""]
     with open(args.out, "w", encoding="utf-8", newline="\n") as f:

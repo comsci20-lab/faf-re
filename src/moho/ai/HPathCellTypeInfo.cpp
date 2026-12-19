@@ -7,16 +7,13 @@
 #include <typeinfo>
 
 #include "moho/ai/CAiPathFinder.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 // HPathCell registration runs from the earliest C++ initializer segment (binary
 // __xc_a) so the descriptor is preregistered before default-segment bootstrap
 // objects query HPathCell RTTI during static initialization.
 namespace
 {
-  /**
-   * Address: 0x00C01680 (FUN_00C01680, atexit destructor of the moho::HPathCellTypeInfo object)
-   */
   [[nodiscard]] moho::HPathCellTypeInfo* AcquireHPathCellTypeInfo()
   {
     static moho::HPathCellTypeInfo sInstance;
@@ -28,26 +25,17 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00762E40 (FUN_00762E40, construct-and-preregister worker)
-   *
-   * What it does:
    * Preregisters `HPathCell` RTTI so lookup resolves to this type helper.
    */
   HPathCellTypeInfo::HPathCellTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(HPathCell), this);
+    scfa::PreRegisterRType(typeid(HPathCell), this);
   }
 
-  /**
-   * Address: 0x00762ED0 (FUN_00762ED0, scalar deleting thunk)
-   */
   HPathCellTypeInfo::~HPathCellTypeInfo() = default;
 
   /**
-   * Address: 0x00762EC0 (FUN_00762EC0)
-   *
-   * What it does:
    * Returns the reflection type name literal for HPathCell.
    */
   const char* HPathCellTypeInfo::GetName() const
@@ -56,22 +44,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x00762EA0 (FUN_00762EA0)
-   *
-   * What it does:
    * Writes `size_` for HPathCell, then performs base-init/finalization.
    */
   void HPathCellTypeInfo::Init()
   {
     size_ = sizeof(HPathCell);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
   /**
-   * Address: 0x00BDC610 (FUN_00BDC610, register_HPathCellTypeInfo)
-   *
-   * What it does:
    * Registers the `HPathCell` type-info object and installs process-exit cleanup.
    */
   void register_HPathCellTypeInfo()
@@ -94,8 +76,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_HPathCellTypeInfo_05227f,
   moho::register_HPathCellTypeInfo
 )

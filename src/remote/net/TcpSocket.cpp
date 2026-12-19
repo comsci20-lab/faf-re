@@ -25,7 +25,7 @@
 #include <unistd.h>
 #endif
 
-// Engine addition, server mode: see TcpSocket.h.
+// Added in our engine implementation, server mode: see TcpSocket.h.
 
 namespace scfa::remote::net::tcp
 {

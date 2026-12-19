@@ -22,20 +22,20 @@
 #endif
 #endif
 
-namespace gpg
+namespace scfa
 {
   class ReadArchive;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
   /**
    * 4D vector (also used as a SIMD row).
    *
-   * Binary-layout note:
-   * This type is stored inline in ABI-facing engine objects (for example Entity).
-   * Keep default x86-style 4-byte alignment to preserve recovered offsets.
+   * Binary-layout note: This type is stored inline in ABI-facing engine objects
+   * (for example Entity). Keep default x86-style 4-byte alignment to preserve
+   * offsets.
    */
   struct Vector4f
   {
@@ -45,74 +45,53 @@ namespace moho
     Vector4f(const Vector4f&) noexcept = default;
 
     /**
-     * Address: 0x0046FAB0 (FUN_0046FAB0, Moho::Vector4f::Vector4f)
-     *
      * float,float,float,float
      *
-     * What it does:
      * Initializes all four scalar lanes in-order.
      */
     Vector4f(float xValue, float yValue, float zValue, float wValue) noexcept;
 
     /**
-     * Address: 0x0046FAE0 (FUN_0046FAE0, Moho::Vector4f::operator[])
-     *
-     * What it does:
      * Returns one scalar lane by unchecked index.
      */
     [[nodiscard]] float operator[](std::uint32_t index) const noexcept;
 
     /**
-     * Address: 0x0046FAF0 (FUN_0046FAF0, Moho::Vector4f::X)
-     *
-     * What it does:
      * Returns x lane.
      */
     [[nodiscard]] float X() const noexcept;
 
     /**
-     * Address: 0x0046FB00 (FUN_0046FB00, Moho::Vector4f::Y)
-     *
-     * What it does:
      * Returns y lane.
      */
     [[nodiscard]] float Y() const noexcept;
 
     /**
-     * Address: 0x0046FB10 (FUN_0046FB10, Moho::Vector4f::Z)
-     *
-     * What it does:
      * Returns z lane.
      */
     [[nodiscard]] float Z() const noexcept;
 
     /**
-     * Address: 0x0046FB20 (FUN_0046FB20, Moho::Vector4f::operator=)
-     *
-     * What it does:
      * Copies all four scalar lanes from rhs.
      */
     Vector4f& operator=(const Vector4f& rhs) noexcept;
 
     /**
-     * Address: 0x0046FB40 (FUN_0046FB40, Moho::Vector4f::operator*=)
-     *
-     * What it does:
      * Multiplies all scalar lanes by one uniform scalar.
      */
     Vector4f& operator*=(float scalar) noexcept;
 
     /**
-     * What it does:
-     * Reads `x`, `y`, `z`, `w`. Inlined into `gpg::SerSaveLoadHelper<Vector4f>::Deserialize` 0x004EAF70.
+     * Reads `x`, `y`, `z`, `w`. Inlined into
+     * `scfa::SerSaveLoadHelper<Vector4f>::Deserialize`.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * What it does:
-     * Writes `x`, `y`, `z`, `w`. Inlined into `gpg::SerSaveLoadHelper<Vector4f>::Serialize` 0x004EAFB0.
+     * Writes `x`, `y`, `z`, `w`. Inlined into
+     * `scfa::SerSaveLoadHelper<Vector4f>::Serialize`.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
 #if MOHO_USE_SSE2
     // Unaligned load/store keeps ABI alignment at 4 bytes.
@@ -157,13 +136,10 @@ namespace moho
 #endif
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(Vector4f) == 0x10, "Vector4f size must be 0x10");
+  static_assert(sizeof(Vector4f) == 0x10, "Vector4f size must be 0x10");
   static_assert(alignof(Vector4f) == 0x4, "Vector4f alignment must be 4");
 
   /**
-   * Address: 0x004ECED0 (FUN_004ECED0, Moho::ToString)
-   *
-   * What it does:
    * Formats one `Vector4f` lane set as `x=%f,y=%f,z=%f,w=%f`.
    */
   [[nodiscard]] fa::string ToString(const Vector4f& value);

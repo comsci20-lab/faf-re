@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg::core::TssPtr (a value per thread, deleted when the thread ends; the log context's per-thread state) and
+// scfa::core::TssPtr (a value per thread, deleted when the thread ends; the log context's per-thread state) and
 // moho::THREAD_InvokeAsync (a callback queued to another thread, run in its next alertable wait).
 
-#include "gpg/core/utils/Tss.h"
+#include "scfa/core/utils/Tss.h"
 #include "moho/core/Thread.h"
 
 #include <atomic>
@@ -42,7 +42,7 @@ TEST(
 )
 {
   using Value = Counted<1>;
-  gpg::core::TssPtr<Value, CountingDeleter<1>> slot;
+  scfa::core::TssPtr<Value, CountingDeleter<1>> slot;
   EXPECT_EQ(slot.get(), nullptr);
 
   auto* const mine = new Value{};
@@ -65,7 +65,7 @@ TEST(
 )
 {
   using Value = Counted<2>;
-  gpg::core::TssPtr<Value, CountingDeleter<2>> slot;
+  scfa::core::TssPtr<Value, CountingDeleter<2>> slot;
   slot.reset(new Value{});
   slot.reset(new Value{});
   EXPECT_EQ(Value::sDeleted.load(), 1);
@@ -80,7 +80,7 @@ TEST(
 )
 {
   using Value = Counted<3>;
-  gpg::core::TssPtr<Value, CountingDeleter<3>> slot;
+  scfa::core::TssPtr<Value, CountingDeleter<3>> slot;
   std::thread worker([&] {
     slot.reset(new Value{});
   });

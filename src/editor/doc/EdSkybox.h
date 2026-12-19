@@ -19,7 +19,7 @@ namespace scfa::editor
   };
   static_assert(sizeof(SkyboxPlanet) == 0x28, "a planet is SkyDome's 0x28-byte upload record");
 
-  /** A cirrus layer: one of SkyDome's four 20-byte records (SkyDome::Load 0x00815FA0 reads exactly four). */
+  /** A cirrus layer: one of SkyDome's four 20-byte records. */
   struct SkyboxCirrusLayer
   {
     float frequency[2] = {0.0f, 0.0f};
@@ -61,17 +61,9 @@ namespace scfa::editor
     bool operator==(const SkyboxState& other) const;
   };
 
-  /**
-   * FAForeverMapEditor's sky file (`.scmskybox`, JsonUtility's dump of its SkyboxData). Its MidRgbColor (the three
-   * cumulus texture names, empty in every map FAFME reads) and Clouds7 (a float the game's reader doesn't have) are
-   * written as zero and not read.
-   */
+  /** FAForeverMapEditor's sky file (`.scmskybox`, JsonUtility's dump of its SkyboxData). */
   std::string SkyboxToScmskybox(const SkyboxState& sky);
-  /**
-   * A sky made for another map fitted to this one (FAF Studio's import): the dome centred on this map, its radius and
-   * the planets' distance from the centre and size scaled by the ratio of the maps' sizes (the other map's taken as
-   * twice its dome's centre), the dome's heights kept. Returns the ratio (1: nothing to do).
-   */
+  /** A sky made for another map fitted to this one (FAF Studio's import): the dome centred on this map. */
   float RescaleSkybox(SkyboxState& sky, float mapWidth, float mapDepth);
   [[nodiscard]] std::expected<void, std::string> SkyboxFromScmskybox(const std::string& text, SkyboxState& sky);
 } // namespace scfa::editor

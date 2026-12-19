@@ -1,9 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The reflection type registry (Reflection.cpp, ReflectionTypes.cpp): registration by type_info and by name, the
-// one-time Init of a looked-up type, field tables sorted by name (RType::Finish 0x008DF4A0, GetFieldNamed
-// 0x008D94E0), bases flattened into the field table at their offset (RType::AddBase 0x008DF500), base relations and
-// the offset to a base (RType::IsDerivedFrom 0x008DBFF0, REF_UpcastPtr 0x008D9590), and enum types (REnumType).
+// one-time Init of a looked-up type, field tables sorted by name, bases flattened into the field table at their
+// offset, base relations and the offset to a base, and enum types (REnumType).
 //
 // The expected offsets come from the compiler's own layout of the test types (offsetof, static_cast to a base), so
 // they hold on x86 and x64 alike.
@@ -20,9 +19,9 @@
 #include <gtest/gtest.h>
 #include <gtest/gtest-spi.h>
 
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/reflection/BadRefCast.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/reflection/BadRefCast.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/entity/Entity.h"
 #include "moho/entity/Prop.h"
 #include "moho/unit/core/Unit.h"
@@ -100,10 +99,10 @@ namespace
 
   /** A test type: its name, its size and whatever `AddMembers` registers, then `Finish`. */
   template <class T>
-  class TestTypeInfo final : public gpg::RType
+  class TestTypeInfo final : public scfa::RType
   {
   public:
-    using AddMembersFn = void (*)(gpg::RType&);
+    using AddMembersFn = void (*)(scfa::RType&);
 
     TestTypeInfo(
       const char* const name,
@@ -112,7 +111,7 @@ namespace
       : mName(name)
       , mAddMembers(addMembers)
     {
-      gpg::PreRegisterRType(typeid(T), this);
+      scfa::PreRegisterRType(typeid(T), this);
     }
 
     [[nodiscard]] const char* GetName() const override
@@ -123,7 +122,7 @@ namespace
     void Init() override
     {
       size_ = static_cast<int>(sizeof(T));
-      gpg::RType::Init();
+      scfa::RType::Init();
       mAddMembers(*this);
       Finish();
     }
@@ -135,64 +134,64 @@ namespace
 
   template <class Derived, class Base>
   void AddTestBase(
-    gpg::RType& type
+    scfa::RType& type
   )
   {
-    gpg::RType* const base = gpg::RTypeOf<Base>();
-    type.AddBase(gpg::RField{base->GetName(), base, gpg::BaseSubobjectOffset<Derived, Base>()});
+    scfa::RType* const base = scfa::RTypeOf<Base>();
+    type.AddBase(scfa::RField{base->GetName(), base, scfa::BaseSubobjectOffset<Derived, Base>()});
   }
 
-  TestTypeInfo<ReflBase> gBaseType("scfa_reflection_tests::ReflBase", [](gpg::RType& type) {
+  TestTypeInfo<ReflBase> gBaseType("scfa_reflection_tests::ReflBase", [](scfa::RType& type) {
     type.AddField<int>("a", offsetof(ReflBase, a));
     type.AddField<float>("b", offsetof(ReflBase, b), 3, "the b field");
   });
 
-  TestTypeInfo<ReflOther> gOtherType("scfa_reflection_tests::ReflOther", [](gpg::RType& type) {
+  TestTypeInfo<ReflOther> gOtherType("scfa_reflection_tests::ReflOther", [](scfa::RType& type) {
     type.AddField<int>("c", offsetof(ReflOther, c));
   });
 
-  TestTypeInfo<ReflDerived> gDerivedType("scfa_reflection_tests::ReflDerived", [](gpg::RType& type) {
+  TestTypeInfo<ReflDerived> gDerivedType("scfa_reflection_tests::ReflDerived", [](scfa::RType& type) {
     AddTestBase<ReflDerived, ReflBase>(type);
     AddTestBase<ReflDerived, ReflOther>(type);
     type.AddField<int>("d", offsetof(ReflDerived, d));
   });
 
-  TestTypeInfo<ReflPad> gPadType("scfa_reflection_tests::ReflPad", [](gpg::RType&) {});
+  TestTypeInfo<ReflPad> gPadType("scfa_reflection_tests::ReflPad", [](scfa::RType&) {});
 
-  TestTypeInfo<ReflGrand> gGrandType("scfa_reflection_tests::ReflGrand", [](gpg::RType& type) {
+  TestTypeInfo<ReflGrand> gGrandType("scfa_reflection_tests::ReflGrand", [](scfa::RType& type) {
     AddTestBase<ReflGrand, ReflPad>(type);
     AddTestBase<ReflGrand, ReflDerived>(type);
   });
 
-  TestTypeInfo<ReflLeft> gLeftType("scfa_reflection_tests::ReflLeft", [](gpg::RType& type) {
+  TestTypeInfo<ReflLeft> gLeftType("scfa_reflection_tests::ReflLeft", [](scfa::RType& type) {
     AddTestBase<ReflLeft, ReflBase>(type);
   });
 
-  TestTypeInfo<ReflRight> gRightType("scfa_reflection_tests::ReflRight", [](gpg::RType& type) {
+  TestTypeInfo<ReflRight> gRightType("scfa_reflection_tests::ReflRight", [](scfa::RType& type) {
     AddTestBase<ReflRight, ReflBase>(type);
   });
 
-  TestTypeInfo<ReflDiamond> gDiamondType("scfa_reflection_tests::ReflDiamond", [](gpg::RType& type) {
+  TestTypeInfo<ReflDiamond> gDiamondType("scfa_reflection_tests::ReflDiamond", [](scfa::RType& type) {
     AddTestBase<ReflDiamond, ReflLeft>(type);
     AddTestBase<ReflDiamond, ReflRight>(type);
   });
 
-  TestTypeInfo<ReflSorted> gSortedType("scfa_reflection_tests::ReflSorted", [](gpg::RType& type) {
+  TestTypeInfo<ReflSorted> gSortedType("scfa_reflection_tests::ReflSorted", [](scfa::RType& type) {
     type.AddField<int>("zeta", offsetof(ReflSorted, zeta));
     type.AddField<int>("alpha", offsetof(ReflSorted, alpha));
     type.AddField<int>("mid", offsetof(ReflSorted, mid));
   });
 
-  TestTypeInfo<ReflCounted> gCountedType("scfa_reflection_tests::ReflCounted", [](gpg::RType&) {
+  TestTypeInfo<ReflCounted> gCountedType("scfa_reflection_tests::ReflCounted", [](scfa::RType&) {
     ++gCountedInits;
   });
 
-  class FlagsTypeInfo final : public gpg::REnumType
+  class FlagsTypeInfo final : public scfa::REnumType
   {
   public:
     FlagsTypeInfo()
     {
-      gpg::PreRegisterRType(typeid(ReflFlags), this);
+      scfa::PreRegisterRType(typeid(ReflFlags), this);
     }
 
     [[nodiscard]] const char* GetName() const override
@@ -203,7 +202,7 @@ namespace
     void Init() override
     {
       size_ = static_cast<int>(sizeof(ReflFlags));
-      gpg::RType::Init();
+      scfa::RType::Init();
       mPrefix = "TF_";
       AddEnum(StripPrefix("TF_Alpha"), TF_Alpha);
       AddEnum(StripPrefix("TF_Beta"), TF_Beta);
@@ -214,8 +213,37 @@ namespace
 
   FlagsTypeInfo gFlagsType;
 
+  /** A type named in the scfa namespace, for the lookup of names a save wrote under the old gpg namespace. */
+  struct RenamedNamespaceProbe
+  {
+    int value;
+  };
+
+  class RenamedNamespaceProbeTypeInfo final : public scfa::RType
+  {
+  public:
+    RenamedNamespaceProbeTypeInfo()
+    {
+      scfa::PreRegisterRType(typeid(RenamedNamespaceProbe), this);
+    }
+
+    [[nodiscard]] const char* GetName() const override
+    {
+      return "scfa::RegistryTestsRenamedNamespaceProbe";
+    }
+
+    void Init() override
+    {
+      size_ = static_cast<int>(sizeof(RenamedNamespaceProbe));
+      scfa::RType::Init();
+      Finish();
+    }
+  };
+
+  RenamedNamespaceProbeTypeInfo gRenamedNamespaceProbeType;
+
   /** A type that is not preregistered, for the checks a registered one can no longer take. */
-  class LooseType final : public gpg::RType
+  class LooseType final : public scfa::RType
   {
   public:
     [[nodiscard]] const char* GetName() const override
@@ -225,11 +253,11 @@ namespace
   };
 
   std::vector<std::string> FieldNames(
-    const gpg::RType* const type
+    const scfa::RType* const type
   )
   {
     std::vector<std::string> names;
-    for (const gpg::RField& field : type->fields_) {
+    for (const scfa::RField& field : type->fields_) {
       names.emplace_back(field.mName);
     }
     return names;
@@ -244,14 +272,14 @@ namespace
     const char* const name
   )
   {
-    gpg::RType* const type = gpg::RTypeOf<T>();
+    scfa::RType* const type = scfa::RTypeOf<T>();
     ASSERT_NE(type, nullptr) << name;
     EXPECT_STREQ(type->GetName(), name);
     EXPECT_EQ(type->size_, static_cast<int>(sizeof(T))) << name;
     EXPECT_TRUE(type->finished_) << name;
     EXPECT_TRUE(type->initFinished_) << name;
-    EXPECT_EQ(gpg::REF_FindTypeNamed(name), type) << name;
-    EXPECT_EQ(gpg::LookupRType(typeid(T)), type) << name;
+    EXPECT_EQ(scfa::REF_FindTypeNamed(name), type) << name;
+    EXPECT_EQ(scfa::LookupRType(typeid(T)), type) << name;
     EXPECT_EQ(type->IsEnumType(), nullptr) << name;
     EXPECT_EQ(type->IsIndexed(), nullptr) << name;
     EXPECT_EQ(type->IsPointer(), nullptr) << name;
@@ -262,8 +290,8 @@ namespace
     PrimitiveTypesHaveTheBinarysNames
   )
   {
-    // The names the type infos return (RIntegerTypes.cpp charTypeInfo 0x008DFAD0 ..., floatTypeInfo 0x008E0410,
-    // boolTypeInfo, stringTypeInfo): a saved archive names its types by these strings.
+    // The names the type infos return (boolTypeInfo, stringTypeInfo): a saved archive
+    // names its types by these strings.
     ExpectPrimitive<bool>("bool");
     ExpectPrimitive<char>("char");
     ExpectPrimitive<signed char>("signed char");
@@ -275,7 +303,7 @@ namespace
     ExpectPrimitive<long>("long");
     ExpectPrimitive<unsigned long>("unsigned long");
     ExpectPrimitive<float>("float");
-    ExpectPrimitive<fa::string>("string"); // retail's name, 0x008E0500
+    ExpectPrimitive<fa::string>("string");
   }
 
   TEST(
@@ -284,7 +312,7 @@ namespace
   )
   {
     const auto current = [](const char* const name) {
-      return std::string(gpg::REF_CurrentTypeName(name).c_str());
+      return std::string(scfa::REF_CurrentTypeName(name).c_str());
     };
     EXPECT_EQ(current("boost::shared_ptr<Moho::CIntelGrid>"), "shared_ptr<Moho::CIntelGrid>");
     EXPECT_EQ(current("boost::weak_ptr<Moho::INetNATTraversalProvider>"), "weak_ptr<Moho::INetNATTraversalProvider>");
@@ -299,24 +327,30 @@ namespace
     EXPECT_EQ(current("boost::thread"), "boost::thread");
     EXPECT_EQ(current(""), "");
     EXPECT_EQ(current(nullptr), "");
-    // Earlier builds named retail's `string` `std::string`; a whole word only.
     EXPECT_EQ(current("std::string"), "string");
     EXPECT_EQ(current("vector<std::string>"), "vector<string>");
     EXPECT_EQ(current("std::stringstream"), "std::stringstream");
     EXPECT_EQ(current("Moho::std::string_view"), "Moho::std::string_view");
-    EXPECT_EQ(gpg::REF_FindTypeNamed("std::string"), gpg::RTypeOf<fa::string>());
-    // The other names earlier builds wrote for types retail names otherwise; whole words only.
+    EXPECT_EQ(scfa::REF_FindTypeNamed("std::string"), scfa::RTypeOf<fa::string>());
     EXPECT_EQ(current("TStr"), "TString");
     EXPECT_EQ(current("map<TStr,int>"), "map<TString,int>");
     EXPECT_EQ(current("TString"), "TString");
     EXPECT_EQ(current("TStrings"), "TStrings");
-    EXPECT_EQ(current("gpg::MemBuffer<const char>"), "gpg::MemBuffer<char const>");
+    EXPECT_EQ(current("gpg::MemBuffer<const char>"), "scfa::MemBuffer<char const>");
+    // Types of the former gpg namespace, also inside other names; a longer word that only ends in gpg stays.
+    EXPECT_EQ(current("gpg::MemBuffer<char>"), "scfa::MemBuffer<char>");
+    EXPECT_EQ(current("vector<gpg::fastvector<int>>"), "vector<scfa::fastvector<int>>");
+    EXPECT_EQ(current("mygpg::Thing"), "mygpg::Thing");
+    const scfa::RType* const probe = scfa::RTypeOf<RenamedNamespaceProbe>();
+    ASSERT_NE(probe, nullptr);
+    EXPECT_EQ(scfa::REF_FindTypeNamed("scfa::RegistryTestsRenamedNamespaceProbe"), probe);
+    EXPECT_EQ(scfa::REF_FindTypeNamed("gpg::RegistryTestsRenamedNamespaceProbe"), probe);
     EXPECT_EQ(current("moho::CUnitPodAssist"), "CUnitPodAssist");
     EXPECT_EQ(current("moho::CUnitWaitForFerryTask"), "CUnitWaitForFerryTask");
     EXPECT_EQ(current("moho::CUnitPodAssistX"), "moho::CUnitPodAssistX");
     EXPECT_EQ(current("Moho::CUnitPodAssist"), "Moho::CUnitPodAssist");
     // An old name whose current form isn't registered finds nothing.
-    EXPECT_EQ(gpg::REF_FindTypeNamed("boost::shared_ptr<scfa_reflection_tests::NoSuchType>"), nullptr);
+    EXPECT_EQ(scfa::REF_FindTypeNamed("boost::shared_ptr<scfa_reflection_tests::NoSuchType>"), nullptr);
   }
 
   TEST(
@@ -324,12 +358,14 @@ namespace
     UnknownAndNullNamesFindNothing
   )
   {
-    EXPECT_EQ(gpg::REF_FindTypeNamed(nullptr), nullptr);
-    EXPECT_EQ(gpg::REF_FindTypeNamed(""), nullptr);
-    EXPECT_EQ(gpg::REF_FindTypeNamed("scfa_reflection_tests::NoSuchType"), nullptr);
-    EXPECT_EQ(gpg::REF_FindTypeNamed("INT"), nullptr); // names match exactly
-    EXPECT_EQ(gpg::REF_FindFirstTypeNamed({nullptr, "scfa_reflection_tests::NoSuchType", "int"}), gpg::RTypeOf<int>());
-    EXPECT_EQ(gpg::REF_FindFirstTypeNamed({"scfa_reflection_tests::NoSuchType"}), nullptr);
+    EXPECT_EQ(scfa::REF_FindTypeNamed(nullptr), nullptr);
+    EXPECT_EQ(scfa::REF_FindTypeNamed(""), nullptr);
+    EXPECT_EQ(scfa::REF_FindTypeNamed("scfa_reflection_tests::NoSuchType"), nullptr);
+    EXPECT_EQ(scfa::REF_FindTypeNamed("INT"), nullptr); // names match exactly
+    EXPECT_EQ(
+      scfa::REF_FindFirstTypeNamed({nullptr, "scfa_reflection_tests::NoSuchType", "int"}), scfa::RTypeOf<int>()
+    );
+    EXPECT_EQ(scfa::REF_FindFirstTypeNamed({"scfa_reflection_tests::NoSuchType"}), nullptr);
   }
 
   TEST(
@@ -338,12 +374,12 @@ namespace
   )
   {
     try {
-      (void)gpg::LookupRType(typeid(ReflNeverRegistered));
+      (void)scfa::LookupRType(typeid(ReflNeverRegistered));
       FAIL() << "no throw";
     } catch (const std::runtime_error& error) {
-      EXPECT_NE(std::string(error.what()).find("Attempting to lookup the RType for"), std::string::npos)
+      EXPECT_NE(std::string(error.what()).find("The RType for"), std::string::npos) << error.what();
+      EXPECT_NE(std::string(error.what()).find("was requested before registration took place."), std::string::npos)
         << error.what();
-      EXPECT_NE(std::string(error.what()).find("before it is registered."), std::string::npos) << error.what();
     }
   }
 
@@ -355,24 +391,24 @@ namespace
     // Preregistration alone neither initialises the type nor makes it findable by name (unless another test
     // already registered every type).
     if (!gCountedType.finished_) {
-      EXPECT_EQ(gpg::REF_FindTypeNamed("scfa_reflection_tests::ReflCounted"), nullptr);
+      EXPECT_EQ(scfa::REF_FindTypeNamed("scfa_reflection_tests::ReflCounted"), nullptr);
       EXPECT_EQ(gCountedInits, 0);
     }
 
-    gpg::RType* const type = gpg::LookupRType(typeid(ReflCounted));
+    scfa::RType* const type = scfa::LookupRType(typeid(ReflCounted));
     ASSERT_EQ(type, &gCountedType);
     EXPECT_EQ(gCountedInits, 1);
-    EXPECT_EQ(gpg::LookupRType(typeid(ReflCounted)), type);
+    EXPECT_EQ(scfa::LookupRType(typeid(ReflCounted)), type);
     EXPECT_EQ(gCountedInits, 1);
-    EXPECT_EQ(gpg::REF_FindTypeNamed("scfa_reflection_tests::ReflCounted"), type);
+    EXPECT_EQ(scfa::REF_FindTypeNamed("scfa_reflection_tests::ReflCounted"), type);
     EXPECT_EQ(type->size_, static_cast<int>(sizeof(ReflCounted)));
 
     int seen = 0;
-    const gpg::TypeVec& all = gpg::GetRTypeVec();
+    const scfa::TypeVec& all = scfa::GetRTypeVec();
     for (std::size_t index = 0; index < all.size(); ++index) {
       if (all[index] == type) {
         ++seen;
-        EXPECT_EQ(gpg::REF_GetTypeIndexed(static_cast<int>(index)), type);
+        EXPECT_EQ(scfa::REF_GetTypeIndexed(static_cast<int>(index)), type);
       }
     }
     EXPECT_EQ(seen, 1);
@@ -383,18 +419,18 @@ namespace
     RegisterAllTypesFinishesEveryPreregisteredType
   )
   {
-    EXPECT_NO_THROW(gpg::REF_RegisterAllTypes());
+    EXPECT_NO_THROW(scfa::REF_RegisterAllTypes());
 
     std::size_t unfinished = 0;
-    for (const auto& entry : gpg::GetRTypePreregisteredMap()) {
+    for (const auto& entry : scfa::GetRTypePreregisteredMap()) {
       if (entry.second == nullptr || !entry.second->finished_ || !entry.second->initFinished_) {
         ++unfinished;
         ADD_FAILURE() << "not finished: " << entry.first->name();
       }
     }
     EXPECT_EQ(unfinished, 0u);
-    EXPECT_EQ(gpg::REF_GetTypeCount(), gpg::GetRTypeMap().size());
-    EXPECT_GE(gpg::GetRTypeVec().size(), gpg::REF_GetTypeCount());
+    EXPECT_EQ(scfa::REF_GetTypeCount(), scfa::GetRTypeMap().size());
+    EXPECT_GE(scfa::GetRTypeVec().size(), scfa::REF_GetTypeCount());
   }
 
   TEST(
@@ -404,11 +440,11 @@ namespace
   {
     // An archive names a type by string and the reader finds it with REF_FindTypeNamed (ReadArchive's type
     // handle), so two types under one name would load one as the other.
-    gpg::REF_RegisterAllTypes();
+    scfa::REF_RegisterAllTypes();
     std::set<std::string> clashes;
-    for (const gpg::RType* const type : gpg::GetRTypeVec()) {
+    for (const scfa::RType* const type : scfa::GetRTypeVec()) {
       ASSERT_NE(type, nullptr);
-      if (gpg::REF_FindTypeNamed(type->GetName()) != type) {
+      if (scfa::REF_FindTypeNamed(type->GetName()) != type) {
         clashes.insert(type->GetName());
       }
     }
@@ -424,17 +460,17 @@ namespace
     RTypeIsItselfAReflectedObject
   )
   {
-    gpg::RType* const typeClass = gpg::RType::StaticGetClass();
+    scfa::RType* const typeClass = scfa::RType::StaticGetClass();
     ASSERT_NE(typeClass, nullptr);
-    EXPECT_EQ(typeClass, gpg::RTypeOf<gpg::RType>());
+    EXPECT_EQ(typeClass, scfa::RTypeOf<scfa::RType>());
     EXPECT_STREQ(typeClass->GetName(), "RType");
 
-    gpg::RType* const intType = gpg::RTypeOf<int>();
+    scfa::RType* const intType = scfa::RTypeOf<int>();
     EXPECT_EQ(intType->GetClass(), typeClass);
     EXPECT_TRUE(intType->IsA(typeClass));
-    EXPECT_FALSE(intType->IsA(gpg::RTypeOf<float>()));
+    EXPECT_FALSE(intType->IsA(scfa::RTypeOf<float>()));
 
-    const gpg::RRef self = intType->GetDerivedObjectRef();
+    const scfa::RRef self = intType->GetDerivedObjectRef();
     EXPECT_EQ(self.mObj, intType);
     EXPECT_EQ(self.mType, typeClass);
   }
@@ -444,13 +480,13 @@ namespace
     NewRefWithoutAConstructorThrowsBadRefCast
   )
   {
-    gpg::RType* const floatType = gpg::RTypeOf<float>();
+    scfa::RType* const floatType = scfa::RTypeOf<float>();
     ASSERT_EQ(floatType->newRefFunc_, nullptr);
     try {
       (void)floatType->NewRef();
       FAIL() << "no throw";
-    } catch (const gpg::BadRefCast& error) {
-      EXPECT_STREQ(error.what(), "NewRef() on a type without a registered constructor");
+    } catch (const scfa::BadRefCast& error) {
+      EXPECT_STREQ(error.what(), "NewRef() needs a type with a registered constructor");
     }
   }
 
@@ -459,9 +495,8 @@ namespace
     BaseLexicalIsTheNameAndAddress
   )
   {
-    // RType::GetLexical 0x008DB100 formats "%s at 0x%p"; SetLexical 0x008D86E0 refuses.
     ReflSorted object;
-    const gpg::RRef ref{&object, gpg::RTypeOf<ReflSorted>()};
+    const scfa::RRef ref{&object, scfa::RTypeOf<ReflSorted>()};
     const fa::string text = ref.GetLexical();
     constexpr std::string_view kPrefix = "scfa_reflection_tests::ReflSorted at 0x";
     EXPECT_EQ(text.view().substr(0, kPrefix.size()), kPrefix) << text.c_str();
@@ -474,23 +509,22 @@ namespace
     Rect2TypesNameTheirEdgesXAndY
   )
   {
-    // Rect2iTypeInfo::Init 0x00906270, Rect2fTypeInfo::Init 0x009062D0: fields x0/y0/x1/y1 over x0/z0/x1/z1.
-    for (gpg::RType* const type : {gpg::RTypeOf<gpg::Rect2i>(), gpg::RTypeOf<gpg::Rect2f>()}) {
+    for (scfa::RType* const type : {scfa::RTypeOf<scfa::Rect2i>(), scfa::RTypeOf<scfa::Rect2f>()}) {
       ASSERT_NE(type, nullptr);
       EXPECT_EQ(FieldNames(type), (std::vector<std::string>{"x0", "x1", "y0", "y1"})) << type->GetName();
       EXPECT_EQ(type->size_, 16);
-      const gpg::RField* const y0 = type->GetFieldNamed("y0");
-      const gpg::RField* const y1 = type->GetFieldNamed("y1");
+      const scfa::RField* const y0 = type->GetFieldNamed("y0");
+      const scfa::RField* const y1 = type->GetFieldNamed("y1");
       ASSERT_NE(y0, nullptr);
       ASSERT_NE(y1, nullptr);
-      EXPECT_EQ(y0->mOffset, static_cast<int>(offsetof(gpg::Rect2i, z0)));
-      EXPECT_EQ(y1->mOffset, static_cast<int>(offsetof(gpg::Rect2i, z1)));
+      EXPECT_EQ(y0->mOffset, static_cast<int>(offsetof(scfa::Rect2i, z0)));
+      EXPECT_EQ(y1->mOffset, static_cast<int>(offsetof(scfa::Rect2i, z1)));
       EXPECT_EQ(type->GetFieldNamed("z0"), nullptr);
     }
-    EXPECT_STREQ(gpg::RTypeOf<gpg::Rect2i>()->GetName(), "Rect2i");
-    EXPECT_STREQ(gpg::RTypeOf<gpg::Rect2f>()->GetName(), "Rect2f");
-    EXPECT_EQ(gpg::RTypeOf<gpg::Rect2i>()->GetFieldNamed("x0")->mType, gpg::RTypeOf<int>());
-    EXPECT_EQ(gpg::RTypeOf<gpg::Rect2f>()->GetFieldNamed("x0")->mType, gpg::RTypeOf<float>());
+    EXPECT_STREQ(scfa::RTypeOf<scfa::Rect2i>()->GetName(), "Rect2i");
+    EXPECT_STREQ(scfa::RTypeOf<scfa::Rect2f>()->GetName(), "Rect2f");
+    EXPECT_EQ(scfa::RTypeOf<scfa::Rect2i>()->GetFieldNamed("x0")->mType, scfa::RTypeOf<int>());
+    EXPECT_EQ(scfa::RTypeOf<scfa::Rect2f>()->GetFieldNamed("x0")->mType, scfa::RTypeOf<float>());
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -502,20 +536,20 @@ namespace
     FieldsAreSortedByNameAndFoundByName
   )
   {
-    gpg::RType* const type = gpg::RTypeOf<ReflSorted>();
+    scfa::RType* const type = scfa::RTypeOf<ReflSorted>();
     EXPECT_EQ(FieldNames(type), (std::vector<std::string>{"alpha", "mid", "zeta"}));
     for (const char* const name : {"alpha", "mid", "zeta"}) {
-      const gpg::RField* const field = type->GetFieldNamed(name);
+      const scfa::RField* const field = type->GetFieldNamed(name);
       ASSERT_NE(field, nullptr) << name;
       EXPECT_STREQ(field->mName, name);
-      EXPECT_EQ(field->mType, gpg::RTypeOf<int>());
+      EXPECT_EQ(field->mType, scfa::RTypeOf<int>());
     }
     EXPECT_EQ(type->GetFieldNamed("alpha")->mOffset, static_cast<int>(offsetof(ReflSorted, alpha)));
     EXPECT_EQ(type->GetFieldNamed("zeta")->mOffset, static_cast<int>(offsetof(ReflSorted, zeta)));
     EXPECT_EQ(type->GetFieldNamed("aaa"), nullptr);
     EXPECT_EQ(type->GetFieldNamed("mi"), nullptr);
     EXPECT_EQ(type->GetFieldNamed("zz"), nullptr);
-    EXPECT_EQ(gpg::RTypeOf<ReflPad>()->GetFieldNamed("pad"), nullptr); // no fields at all
+    EXPECT_EQ(scfa::RTypeOf<ReflPad>()->GetFieldNamed("pad"), nullptr); // no fields at all
   }
 
   TEST(
@@ -524,7 +558,7 @@ namespace
   )
   {
     ReflSorted object{1, 2, 3};
-    const gpg::RRef ref{&object, gpg::RTypeOf<ReflSorted>()};
+    const scfa::RRef ref{&object, scfa::RTypeOf<ReflSorted>()};
     ASSERT_EQ(ref.GetNumFields(), 3);
     EXPECT_STREQ(ref.GetFieldName(0), "alpha");
     EXPECT_STREQ(ref.GetFieldName(2), "zeta");
@@ -535,7 +569,7 @@ namespace
     EXPECT_TRUE(ref.GetField(1).SetLexical("-9"));
     EXPECT_EQ(object.mid, -9);
     EXPECT_EQ(ref.GetNumBases(), 0);
-    EXPECT_EQ(ref.GetRType(), gpg::RTypeOf<ReflSorted>());
+    EXPECT_EQ(ref.GetRType(), scfa::RTypeOf<ReflSorted>());
     EXPECT_EQ(ref.GetCount(), 0u);
   }
 
@@ -544,11 +578,11 @@ namespace
     BasesFlattenTheirFieldsAtTheBaseOffset
   )
   {
-    gpg::RType* const type = gpg::RTypeOf<ReflDerived>();
+    scfa::RType* const type = scfa::RTypeOf<ReflDerived>();
     ASSERT_EQ(type->bases_.size(), 2u);
-    EXPECT_EQ(type->bases_[0].mType, gpg::RTypeOf<ReflBase>());
+    EXPECT_EQ(type->bases_[0].mType, scfa::RTypeOf<ReflBase>());
     EXPECT_STREQ(type->bases_[0].mName, "scfa_reflection_tests::ReflBase");
-    EXPECT_EQ(type->bases_[1].mType, gpg::RTypeOf<ReflOther>());
+    EXPECT_EQ(type->bases_[1].mType, scfa::RTypeOf<ReflOther>());
 
     EXPECT_EQ(FieldNames(type), (std::vector<std::string>{"a", "b", "c", "d"}));
     ReflDerived object;
@@ -566,11 +600,11 @@ namespace
     EXPECT_EQ(type->GetFieldNamed("a")->mFlags, 0);
     EXPECT_EQ(type->GetFieldNamed("a")->mDesc, nullptr);
 
-    const gpg::RRef ref{&object, type};
+    const scfa::RRef ref{&object, type};
     ASSERT_EQ(ref.GetNumBases(), 2);
     EXPECT_EQ(ref.GetBase(0).mObj, static_cast<ReflBase*>(&object));
     EXPECT_EQ(ref.GetBase(1).mObj, static_cast<ReflOther*>(&object));
-    EXPECT_EQ(ref.GetBase(1).mType, gpg::RTypeOf<ReflOther>());
+    EXPECT_EQ(ref.GetBase(1).mType, scfa::RTypeOf<ReflOther>());
   }
 
   TEST(
@@ -578,29 +612,29 @@ namespace
     IsDerivedFromAddsTheOffsetsAlongThePath
   )
   {
-    gpg::RType* const grand = gpg::RTypeOf<ReflGrand>();
-    gpg::RType* const derived = gpg::RTypeOf<ReflDerived>();
-    gpg::RType* const other = gpg::RTypeOf<ReflOther>();
-    gpg::RType* const base = gpg::RTypeOf<ReflBase>();
+    scfa::RType* const grand = scfa::RTypeOf<ReflGrand>();
+    scfa::RType* const derived = scfa::RTypeOf<ReflDerived>();
+    scfa::RType* const other = scfa::RTypeOf<ReflOther>();
+    scfa::RType* const base = scfa::RTypeOf<ReflBase>();
 
     std::int32_t offset = -1;
     EXPECT_TRUE(grand->IsDerivedFrom(grand, &offset));
     EXPECT_EQ(offset, 0);
     offset = -1;
     EXPECT_TRUE(grand->IsDerivedFrom(derived, &offset));
-    EXPECT_EQ(offset, (gpg::BaseSubobjectOffset<ReflGrand, ReflDerived>()));
+    EXPECT_EQ(offset, (scfa::BaseSubobjectOffset<ReflGrand, ReflDerived>()));
     offset = -1;
     EXPECT_TRUE(grand->IsDerivedFrom(other, &offset));
-    EXPECT_EQ(offset, (gpg::BaseSubobjectOffset<ReflGrand, ReflOther>()));
+    EXPECT_EQ(offset, (scfa::BaseSubobjectOffset<ReflGrand, ReflOther>()));
     EXPECT_NE(offset, 0); // ReflPad first, then ReflOther after ReflBase: a real offset
     offset = -1;
     EXPECT_TRUE(grand->IsDerivedFrom(base, &offset));
-    EXPECT_EQ(offset, (gpg::BaseSubobjectOffset<ReflGrand, ReflBase>()));
+    EXPECT_EQ(offset, (scfa::BaseSubobjectOffset<ReflGrand, ReflBase>()));
 
     EXPECT_TRUE(derived->IsDerivedFrom(other, nullptr));
     EXPECT_FALSE(base->IsDerivedFrom(derived, nullptr));
     EXPECT_FALSE(other->IsDerivedFrom(base, nullptr));
-    EXPECT_FALSE(grand->IsDerivedFrom(gpg::RTypeOf<int>(), &offset));
+    EXPECT_FALSE(grand->IsDerivedFrom(scfa::RTypeOf<int>(), &offset));
   }
 
   TEST(
@@ -608,20 +642,20 @@ namespace
     AnAmbiguousBaseThrowsOnlyWhenTheOffsetIsAsked
   )
   {
-    // 0x008DC089: a second matching base path throws; 0x008DC090: without an offset the first match returns.
-    gpg::RType* const diamond = gpg::RTypeOf<ReflDiamond>();
-    gpg::RType* const base = gpg::RTypeOf<ReflBase>();
+    // A second matching base path throws.
+    scfa::RType* const diamond = scfa::RTypeOf<ReflDiamond>();
+    scfa::RType* const base = scfa::RTypeOf<ReflBase>();
     std::int32_t offset = 0;
     try {
       (void)diamond->IsDerivedFrom(base, &offset);
       FAIL() << "no throw";
     } catch (const std::runtime_error& error) {
-      EXPECT_STREQ(error.what(), "Ambiguous base class");
+      EXPECT_STREQ(error.what(), "Unclear base classes");
     }
     EXPECT_TRUE(diamond->IsDerivedFrom(base, nullptr));
     offset = -1;
-    EXPECT_TRUE(diamond->IsDerivedFrom(gpg::RTypeOf<ReflRight>(), &offset));
-    EXPECT_EQ(offset, (gpg::BaseSubobjectOffset<ReflDiamond, ReflRight>()));
+    EXPECT_TRUE(diamond->IsDerivedFrom(scfa::RTypeOf<ReflRight>(), &offset));
+    EXPECT_EQ(offset, (scfa::BaseSubobjectOffset<ReflDiamond, ReflRight>()));
   }
 
   TEST(
@@ -630,24 +664,25 @@ namespace
   )
   {
     ReflGrand object;
-    const gpg::RRef ref{&object, gpg::RTypeOf<ReflGrand>()};
+    const scfa::RRef ref{&object, scfa::RTypeOf<ReflGrand>()};
 
-    EXPECT_EQ(gpg::REF_UpcastPtr(ref, gpg::RTypeOf<ReflOther>()).mObj, static_cast<ReflOther*>(&object));
-    EXPECT_EQ(gpg::REF_UpcastPtr(ref, gpg::RTypeOf<ReflOther>()).mType, gpg::RTypeOf<ReflOther>());
-    EXPECT_EQ(gpg::REF_UpcastPtr(ref, gpg::RTypeOf<ReflBase>()).mObj, static_cast<ReflBase*>(&object));
+    EXPECT_EQ(scfa::REF_UpcastPtr(ref, scfa::RTypeOf<ReflOther>()).mObj, static_cast<ReflOther*>(&object));
+    EXPECT_EQ(scfa::REF_UpcastPtr(ref, scfa::RTypeOf<ReflOther>()).mType, scfa::RTypeOf<ReflOther>());
+    EXPECT_EQ(scfa::REF_UpcastPtr(ref, scfa::RTypeOf<ReflBase>()).mObj, static_cast<ReflBase*>(&object));
     EXPECT_EQ(ref.Upcast<ReflDerived>(), static_cast<ReflDerived*>(&object));
     EXPECT_EQ(ref.Upcast<ReflPad>(), static_cast<ReflPad*>(&object));
     EXPECT_EQ(ref.Upcast<ReflGrand>(), &object);
     EXPECT_EQ(ref.Upcast<ReflSorted>(), nullptr);
 
     // Not a base: an empty reference. A null object: null of the target type.
-    const gpg::RRef none = gpg::REF_UpcastPtr(ref, gpg::RTypeOf<ReflSorted>());
+    const scfa::RRef none = scfa::REF_UpcastPtr(ref, scfa::RTypeOf<ReflSorted>());
     EXPECT_EQ(none.mObj, nullptr);
     EXPECT_EQ(none.mType, nullptr);
-    const gpg::RRef null = gpg::REF_UpcastPtr(gpg::RRef{nullptr, gpg::RTypeOf<ReflGrand>()}, gpg::RTypeOf<ReflOther>());
+    const scfa::RRef null =
+      scfa::REF_UpcastPtr(scfa::RRef{nullptr, scfa::RTypeOf<ReflGrand>()}, scfa::RTypeOf<ReflOther>());
     EXPECT_EQ(null.mObj, nullptr);
-    EXPECT_EQ(null.mType, gpg::RTypeOf<ReflOther>());
-    const gpg::RRef untyped = gpg::REF_UpcastPtr(gpg::RRef{&object, nullptr}, gpg::RTypeOf<ReflOther>());
+    EXPECT_EQ(null.mType, scfa::RTypeOf<ReflOther>());
+    const scfa::RRef untyped = scfa::REF_UpcastPtr(scfa::RRef{&object, nullptr}, scfa::RTypeOf<ReflOther>());
     EXPECT_EQ(untyped.mObj, nullptr);
     EXPECT_EQ(untyped.mType, nullptr);
   }
@@ -657,11 +692,11 @@ namespace
     EngineUnitAndPropSitOnEntityAtTheirLayoutOffsets
   )
   {
-    // The registrations of real engine classes (UnitTypeInfo::AddBase_Entity 0x006B0F50, PropTypeInfo
-    // 0x006FAD70) against the compiler's layout of the same classes.
-    gpg::RType* const unit = gpg::RTypeOf<moho::Unit>();
-    gpg::RType* const prop = gpg::RTypeOf<moho::Prop>();
-    gpg::RType* const entity = gpg::RTypeOf<moho::Entity>();
+    // The registrations of real engine classes against the compiler's layout of
+    // the same classes.
+    scfa::RType* const unit = scfa::RTypeOf<moho::Unit>();
+    scfa::RType* const prop = scfa::RTypeOf<moho::Prop>();
+    scfa::RType* const entity = scfa::RTypeOf<moho::Entity>();
     ASSERT_NE(unit, nullptr);
     ASSERT_NE(prop, nullptr);
     ASSERT_NE(entity, nullptr);
@@ -671,10 +706,10 @@ namespace
 
     std::int32_t offset = -1;
     EXPECT_TRUE(unit->IsDerivedFrom(entity, &offset));
-    EXPECT_EQ(offset, (gpg::BaseSubobjectOffset<moho::Unit, moho::Entity>()));
+    EXPECT_EQ(offset, (scfa::BaseSubobjectOffset<moho::Unit, moho::Entity>()));
     offset = -1;
     EXPECT_TRUE(prop->IsDerivedFrom(entity, &offset));
-    EXPECT_EQ(offset, (gpg::BaseSubobjectOffset<moho::Prop, moho::Entity>()));
+    EXPECT_EQ(offset, (scfa::BaseSubobjectOffset<moho::Prop, moho::Entity>()));
     EXPECT_FALSE(entity->IsDerivedFrom(unit, nullptr));
     EXPECT_FALSE(prop->IsDerivedFrom(unit, nullptr));
     EXPECT_GE(unit->size_, static_cast<int>(sizeof(moho::Entity)));
@@ -702,7 +737,7 @@ namespace
     LooseType type;
     type.initFinished_ = true;
     EXPECT_NONFATAL_FAILURE((void)type.AddField<int>("late", 0), "!initFinished_");
-    EXPECT_NONFATAL_FAILURE(type.AddBase(gpg::RField{"base", gpg::RTypeOf<ReflBase>(), 0}), "!initFinished_");
+    EXPECT_NONFATAL_FAILURE(type.AddBase(scfa::RField{"base", scfa::RTypeOf<ReflBase>(), 0}), "!initFinished_");
     EXPECT_NONFATAL_FAILURE(type.Finish(), "!initFinished_");
   }
 
@@ -711,7 +746,6 @@ namespace
     AxisAlignedBoxFieldsAreSixFloats
   )
   {
-    // RType::AddBlueprintAxisAlignedBox3f 0x004EA0E0: min xyz at 0/4/8, max xyz at 0x0C/0x10/0x14.
     LooseType type;
     type.AddBlueprintAxisAlignedBox3f();
     ASSERT_EQ(type.fields_.size(), 6u);
@@ -719,7 +753,7 @@ namespace
     for (std::size_t index = 0; index < 6u; ++index) {
       EXPECT_STREQ(type.fields_[index].mName, names[index]);
       EXPECT_EQ(type.fields_[index].mOffset, static_cast<int>(index * 4u));
-      EXPECT_EQ(type.fields_[index].mType, gpg::RTypeOf<float>());
+      EXPECT_EQ(type.fields_[index].mType, scfa::RTypeOf<float>());
     }
   }
 
@@ -729,9 +763,9 @@ namespace
   )
   {
     LooseType type;
-    gpg::AddBaseIfPresent(&type, nullptr, 8);
+    scfa::AddBaseIfPresent(&type, nullptr, 8);
     EXPECT_TRUE(type.bases_.empty());
-    gpg::AddBaseIfPresent(&type, gpg::RTypeOf<ReflBase>(), 8);
+    scfa::AddBaseIfPresent(&type, scfa::RTypeOf<ReflBase>(), 8);
     ASSERT_EQ(type.bases_.size(), 1u);
     EXPECT_EQ(type.bases_[0].mOffset, 8);
     ASSERT_EQ(type.fields_.size(), 2u); // a and b, moved by the base offset
@@ -744,13 +778,13 @@ namespace
     FieldRecordsStartEmpty
   )
   {
-    const gpg::RField empty;
+    const scfa::RField empty;
     EXPECT_EQ(empty.mName, nullptr);
     EXPECT_EQ(empty.mType, nullptr);
     EXPECT_EQ(empty.mOffset, 0);
     EXPECT_EQ(empty.mFlags, 0);
     EXPECT_EQ(empty.mDesc, nullptr);
-    const gpg::RField full{"n", gpg::RTypeOf<int>(), 12, 3, "d"};
+    const scfa::RField full{"n", scfa::RTypeOf<int>(), 12, 3, "d"};
     EXPECT_EQ(full.mOffset, 12);
     EXPECT_EQ(full.mFlags, 3);
     EXPECT_STREQ(full.mDesc, "d");
@@ -774,7 +808,7 @@ namespace
     OptionsKeepTheirOrderWithThePrefixStripped
   )
   {
-    const gpg::REnumType* const type = gpg::RTypeOf<ReflFlags>()->IsEnumType();
+    const scfa::REnumType* const type = scfa::RTypeOf<ReflFlags>()->IsEnumType();
     ASSERT_NE(type, nullptr);
     EXPECT_EQ(type, &gFlagsType);
     const auto& options = type->GetEnumOptions();
@@ -801,7 +835,7 @@ namespace
   )
   {
     ReflFlags flags = TF_Beta;
-    const gpg::RRef ref{&flags, gpg::RTypeOf<ReflFlags>()};
+    const scfa::RRef ref{&flags, scfa::RTypeOf<ReflFlags>()};
     EXPECT_EQ(ref.GetLexical().view(), "Beta"sv);
     flags = static_cast<ReflFlags>(7);
     EXPECT_EQ(ref.GetLexical().view(), "7"sv);
@@ -815,7 +849,7 @@ namespace
   )
   {
     ReflFlags flags = TF_Alpha;
-    const gpg::RRef ref{&flags, gpg::RTypeOf<ReflFlags>()};
+    const scfa::RRef ref{&flags, scfa::RTypeOf<ReflFlags>()};
 
     EXPECT_TRUE(ref.SetLexical("beta"));
     EXPECT_EQ(flags, TF_Beta);
@@ -836,7 +870,7 @@ namespace
     EXPECT_FALSE(ref.SetLexical("Alph")); // a name must match whole
     EXPECT_EQ(flags, TF_Alpha);           // a refused text leaves the value
     EXPECT_FALSE(ref.SetLexical(nullptr));
-    EXPECT_FALSE(gpg::RTypeOf<ReflFlags>()->SetLexical(gpg::RRef{nullptr, gpg::RTypeOf<ReflFlags>()}, "Beta"));
+    EXPECT_FALSE(scfa::RTypeOf<ReflFlags>()->SetLexical(scfa::RRef{nullptr, scfa::RTypeOf<ReflFlags>()}, "Beta"));
   }
 
 #if SCFA_PLATFORM_WINDOWS
@@ -845,10 +879,9 @@ namespace
     CurrentUiStateRefNamesTheEngineEnum
   )
   {
-    // RRef::CurrentUIState 0x0084AB10 over moho::sUIState; EUIStateTypeInfo::AddEnums 0x0083CC60 ("UIS_" prefix).
     const moho::EUIState saved = moho::sUIState;
-    gpg::RRef ref{};
-    ASSERT_EQ(gpg::RRef::CurrentUIState(&ref), &ref);
+    scfa::RRef ref{};
+    ASSERT_EQ(scfa::RRef::CurrentUIState(&ref), &ref);
     EXPECT_EQ(ref.mObj, &moho::sUIState);
     EXPECT_STREQ(ref.GetName(), "EUIState");
     ASSERT_NE(ref.mType->IsEnumType(), nullptr);

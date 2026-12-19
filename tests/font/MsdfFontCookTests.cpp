@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: the MSDF font cook (issue #306).
+// Added in our engine implementation: the MSDF font cook (issue #306).
 //
 //   scfa_msdf_cook_tests [font file] [--dump <folder>]
 //

@@ -4,21 +4,21 @@
 
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/entity/Prop.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
   template <typename T>
-  [[nodiscard]] gpg::RType* ResolveSerializerType(
-    gpg::RType*& cache
+  [[nodiscard]] scfa::RType* ResolveSerializerType(
+    scfa::RType*& cache
   )
   {
     if (cache == nullptr) {
-      cache = gpg::LookupRType(typeid(T));
+      cache = scfa::LookupRType(typeid(T));
     }
-    GPG_ASSERT(cache != nullptr);
+    SCFA_ASSERT(cache != nullptr);
     return cache;
   }
 } // namespace
@@ -34,10 +34,10 @@ namespace
 namespace moho
 {
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<SPropPriorityInfo>::Deserialize` 0x006F9BE0.
+   * Inlined into `scfa::SerSaveLoadHelper<SPropPriorityInfo>::Deserialize`.
    */
   void SPropPriorityInfo::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
@@ -49,10 +49,10 @@ namespace moho
   }
 
   /**
-   * Inlined into `gpg::SerSaveLoadHelper<SPropPriorityInfo>::Serialize` 0x006F9C10.
+   * Inlined into `scfa::SerSaveLoadHelper<SPropPriorityInfo>::Serialize`.
    */
   void SPropPriorityInfo::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
@@ -66,21 +66,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SPropPriorityInfo>`, vtable 0x00E2F4C4.
-   *
-   * Address: 0x00BD9840 (FUN_00BD9840 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFF140 (FUN_00BFF140 -- the global's destructor.)
-   * Address: 0x006FA8C0 (FUN_006FA8C0 -- `Init`.)
-   * Address: 0x006F9BE0 (FUN_006F9BE0 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x006F9C10 (FUN_006F9C10 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct SPropPriorityInfoSerializer : gpg::SerSaveLoadHelper<SPropPriorityInfo>
+  struct SPropPriorityInfoSerializer : scfa::SerSaveLoadHelper<SPropPriorityInfo>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B8710 -- process-global `SPropPriorityInfoSerializer` singleton.
   moho::SPropPriorityInfoSerializer gSPropPriorityInfoSerializer;
 } // namespace

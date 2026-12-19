@@ -11,7 +11,7 @@
 #include "editor/ui/EdControls.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/terrain/splat/CWldSplat.h"

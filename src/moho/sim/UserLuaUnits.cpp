@@ -11,21 +11,11 @@ using EntId = std::int32_t;
 namespace
 {
 
-  // Engine addition: helpers shared with the file these functions came from.
+  // Added in our engine implementation: helpers shared with the file these
+  // functions came from.
   /**
-   * Address: 0x008B5BB0 (FUN_008B5BB0, sub_8B5BB0)
-   *
-   * What it does:
    * Finds one command-issue helper by command id in the session command-manager
    * map and returns the mapped helper pointer, or `nullptr` when absent.
-   *
-   * Real disassembly (`std::map_CmdId_CommandIssueHelper::find`, FUN_008B6160,
-   * cited on `rb_tree::find_node` in `RbTree.h`) is a plain
-   * `commandManager->mCommands.find(cmdId)`; this used to reach in through a
-   * bespoke `CommandDbMapStorageView`/`CommandDbMapNodeView` pair
-   * (`CommandIssueMapOf` + `FindCommandNode`) that hand-walked the same real
-   * `fa::map<CmdId, UserCommandIssueHelper*> CommandManager::mCommands`
-   * (`CommandManager.h`) member instead of calling it.
    */
   [[nodiscard]] UserCommandIssueHelper* FindCommandIssueHelperInManager(
     CommandManager* const commandManager,
@@ -43,9 +33,9 @@ namespace
 
     return it->second;
   }
-  constexpr const char* kExpectedGameObjectError = "Expected a game object. (Did you call with '.' instead of ':'?)";
+  constexpr const char* kExpectedGameObjectError = "A game object is required. (Did you use '.' where ':' belongs?)";
   constexpr const char* kIncorrectGameObjectTypeError =
-    "Incorrect type of game object.  (Did you call with '.' instead of ':'?)";
+    "Wrong type of game object.  (Did you call it using '.' instead of ':'?)";
   [[nodiscard]] IUnit* ResolveIUnitBridge(
     UserUnit* const unit
   ) noexcept
@@ -101,17 +91,17 @@ namespace
   constexpr const char* kCreateUnitAtMouseHelpText = "CreateUnitAtMouse";
   constexpr const char* kDeleteCommandHelpText = "DeleteCommand(id)";
   constexpr const char* kEntityCategoryContainsUserHelpText = "See if a unit category contains this unit";
-  constexpr const char* kEntityCategoryContainsUserNoSessionText = "EntityCategoryContains: no session loaded";
+  constexpr const char* kEntityCategoryContainsUserNoSessionText = "EntityCategoryContains: no session is loaded";
   constexpr const char* kEntityCategoryFilterDownUserHelpText =
     "Filter a list of units to only those found in the category";
   constexpr const char* kEntityCategoryFilterDownUserInvalidCategoryText =
     "EntityCategoryFilterDown: expected an entity category object";
-  constexpr const char* kEntityCategoryFilterDownUserNoSessionText = "EntityCategoryFilterDown: no session loaded";
+  constexpr const char* kEntityCategoryFilterDownUserNoSessionText = "EntityCategoryFilterDown: no session is loaded";
   constexpr const char* kEntityCategoryFilterOutHelpText =
     "Filter a list of units to exclude those found in the category";
   constexpr const char* kEntityCategoryFilterOutInvalidCategoryText =
     "EntityCategoryFilterOut: expected an entity category object";
-  constexpr const char* kEntityCategoryFilterOutNoSessionText = "EntityCategoryFilterOut: no session loaded";
+  constexpr const char* kEntityCategoryFilterOutNoSessionText = "EntityCategoryFilterOut: no session is loaded";
   constexpr const char* kExecLuaInSimHelpText = "Execute some lua code in the sim";
   constexpr const char* kGenerateBuildTemplateFromSelectionHelpText =
     "generate and enable build templates from the current selection.";
@@ -131,7 +121,7 @@ namespace
   constexpr const char* kGetValidAttackingUnitsHelpText =
     "table GetValidAttackingUnits() - return a table of the currently selected units";
   constexpr const char* kParseEntityCategoryUserHelpText = "parse a string to generate a new entity category";
-  constexpr const char* kParseEntityCategoryUserNoSessionText = "ParseEntityCategory: no session loaded";
+  constexpr const char* kParseEntityCategoryUserNoSessionText = "ParseEntityCategory: no session is loaded";
   constexpr const char* kSelectUnitsHelpText = "Select the specified units";
   constexpr const char* kSetAutoModeHelpText = "See if anyone in the list is auto building";
   constexpr const char* kSetAutoSurfaceModeHelpText = "See if anyone in the list is auto surfacing";
@@ -147,14 +137,7 @@ namespace
   constexpr const char* kToggleScriptBitHelpText = "Set the right fire state for the units passed in";
   constexpr const char* kValidateUnitsListHelpText = "Validate a list of units ";
   /**
-   * Address: 0x008B49D0 (FUN_008B49D0, sub_8B49D0)
-   *
-   * What it does:
    * Queues one local "decrease count" edit of `deltaCount`.
-   *
-   * Address: 0x008B4960 (FUN_008B4960 -- the "increase count" sibling, the same
-   * body with kind 1; zero callers and no references in the image, a
-   * linker-retained copy nothing runs.)
    */
   void QueueCommandIssueDecreaseCountEvent(
     UserCommandIssueHelper& helper,
@@ -193,7 +176,7 @@ namespace
       }
 
       RResId blueprintId{};
-      gpg::STR_SetFilename(&blueprintId.name, blueprintText);
+      scfa::STR_SetFilename(&blueprintId.name, blueprintText);
       return session->mRules->GetUnitBlueprint(blueprintId);
     }
 
@@ -258,8 +241,8 @@ namespace
       return nullptr;
     }
 
-    const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<UserUnit>());
+    const scfa::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<UserUnit>());
     if (!upcast.mObj) {
       luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
       return nullptr;
@@ -270,9 +253,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x008B9B80 (FUN_008B9B80, cfunc_ParseEntityCategoryUserL)
- *
- * What it does:
  * Parses one category expression string and returns a new entity-category
  * userdata object.
  */
@@ -305,9 +285,6 @@ int moho::cfunc_ParseEntityCategoryUserL(
 }
 
 /**
- * Address: 0x008B9B00 (FUN_008B9B00, cfunc_ParseEntityCategoryUser)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_ParseEntityCategoryUserL`.
  */
 int moho::cfunc_ParseEntityCategoryUser(
@@ -318,9 +295,6 @@ int moho::cfunc_ParseEntityCategoryUser(
 }
 
 /**
- * Address: 0x008B9B20 (FUN_008B9B20, func_ParseEntityCategoryUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `ParseEntityCategory`.
  */
 moho::CScrLuaInitForm* moho::func_ParseEntityCategoryUser_LuaFuncDef()
@@ -337,9 +311,6 @@ moho::CScrLuaInitForm* moho::func_ParseEntityCategoryUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x00840840 (FUN_00840840, cfunc_GetUnitCommandFromCommandCap)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to
  * `cfunc_GetUnitCommandFromCommandCapL`.
  */
@@ -351,9 +322,6 @@ int moho::cfunc_GetUnitCommandFromCommandCap(
 }
 
 /**
- * Address: 0x00840860 (FUN_00840860, func_GetUnitCommandFromCommandCap_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for
  * `GetUnitCommandFromCommandCap`.
  */
@@ -371,9 +339,6 @@ moho::CScrLuaInitForm* moho::func_GetUnitCommandFromCommandCap_LuaFuncDef()
 }
 
 /**
- * Address: 0x00821F50 (FUN_00821F50, Moho::UnitCommandCapToCommandType)
- *
- * What it does:
  * Converts one command-capability enum into the matching unit command enum.
  */
 moho::EUnitCommandType moho::UnitCommandCapToCommandType(
@@ -473,9 +438,6 @@ moho::EUnitCommandType moho::UnitCommandCapToCommandType(
 }
 
 /**
- * Address: 0x008408C0 (FUN_008408C0, cfunc_GetUnitCommandFromCommandCapL)
- *
- * What it does:
  * Converts one `RULEUCC` lexical token to its corresponding `UNITCOMMAND`
  * lexical token and returns it as a Lua string.
  */
@@ -493,12 +455,12 @@ int moho::cfunc_GetUnitCommandFromCommandCapL(
   }
 
   ERuleBPUnitCommandCaps commandCap = RULEUCC_None;
-  gpg::RRef commandCapRef(&commandCap, gpg::RTypeOf<moho::ERuleBPUnitCommandCaps>());
+  scfa::RRef commandCapRef(&commandCap, scfa::RTypeOf<moho::ERuleBPUnitCommandCaps>());
   (void)commandCapRef.SetLexical(commandCapLexical);
 
   EUnitCommandType commandType = moho::UnitCommandCapToCommandType(commandCap);
 
-  gpg::RRef commandTypeRef(&commandType, gpg::RTypeOf<moho::EUnitCommandType>());
+  scfa::RRef commandTypeRef(&commandType, scfa::RTypeOf<moho::EUnitCommandType>());
   const fa::string commandTypeLexical = commandTypeRef.GetLexical();
   lua_pushstring(rawState, commandTypeLexical.c_str());
   (void)lua_gettop(rawState);
@@ -506,9 +468,6 @@ int moho::cfunc_GetUnitCommandFromCommandCapL(
 }
 
 /**
- * Address: 0x008B9D10 (FUN_008B9D10, cfunc_EntityCategoryContainsUserL)
- *
- * What it does:
  * Tests whether arg#1 category set contains arg#2 unit/blueprint category.
  */
 int moho::cfunc_EntityCategoryContainsUserL(
@@ -528,8 +487,7 @@ int moho::cfunc_EntityCategoryContainsUserL(
   }
 
   const LuaPlus::LuaObject categoryObject(LuaPlus::LuaStackObject(state, 1));
-  EntityCategorySet* const categorySet =
-    func_GetCObj_EntityCategory(categoryObject); // 0x005575E0: raises on a non-category
+  EntityCategorySet* const categorySet = func_GetCObj_EntityCategory(categoryObject);
 
   const LuaPlus::LuaObject valueObject(LuaPlus::LuaStackObject(state, 2));
   const RUnitBlueprint* const blueprint = ResolveEntityCategoryFilterBlueprint(valueObject, session, state);
@@ -541,9 +499,6 @@ int moho::cfunc_EntityCategoryContainsUserL(
 }
 
 /**
- * Address: 0x008B9C90 (FUN_008B9C90, cfunc_EntityCategoryContainsUser)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_EntityCategoryContainsUserL`.
  */
 int moho::cfunc_EntityCategoryContainsUser(
@@ -554,9 +509,6 @@ int moho::cfunc_EntityCategoryContainsUser(
 }
 
 /**
- * Address: 0x008B9CB0 (FUN_008B9CB0, func_EntityCategoryContainsUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `EntityCategoryContains`.
  */
 moho::CScrLuaInitForm* moho::func_EntityCategoryContainsUser_LuaFuncDef()
@@ -573,9 +525,6 @@ moho::CScrLuaInitForm* moho::func_EntityCategoryContainsUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x008B9F70 (FUN_008B9F70, cfunc_EntityCategoryFilterDownUserL)
- *
- * What it does:
  * Filters arg#2 values into a result table by keeping entries whose resolved
  * unit blueprint category bit is present in arg#1 category set.
  */
@@ -600,8 +549,7 @@ int moho::cfunc_EntityCategoryFilterDownUserL(
   }
 
   const LuaPlus::LuaObject categoryObject(LuaPlus::LuaStackObject(state, 1));
-  EntityCategorySet* const categorySet =
-    func_GetCObj_EntityCategory(categoryObject); // 0x005575E0: raises on a non-category
+  EntityCategorySet* const categorySet = func_GetCObj_EntityCategory(categoryObject);
   if (!categorySet) {
     LuaPlus::LuaState::Error(state, kEntityCategoryFilterDownUserInvalidCategoryText);
   }
@@ -620,7 +568,7 @@ int moho::cfunc_EntityCategoryFilterDownUserL(
     }
 
     if (categorySet->Bits().Contains(blueprint->mBlueprintOrdinal)) {
-      resultObject.SetObject(resultIndex, valueObject); // 0x008BA177: plain table set
+      resultObject.SetObject(resultIndex, valueObject);
       ++resultIndex;
     }
   }
@@ -630,9 +578,6 @@ int moho::cfunc_EntityCategoryFilterDownUserL(
 }
 
 /**
- * Address: 0x008B9EF0 (FUN_008B9EF0, cfunc_EntityCategoryFilterDownUser)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_EntityCategoryFilterDownUserL`.
  */
 int moho::cfunc_EntityCategoryFilterDownUser(
@@ -643,9 +588,6 @@ int moho::cfunc_EntityCategoryFilterDownUser(
 }
 
 /**
- * Address: 0x008B9F10 (FUN_008B9F10, func_EntityCategoryFilterDownUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `EntityCategoryFilterDown`.
  */
 moho::CScrLuaInitForm* moho::func_EntityCategoryFilterDownUser_LuaFuncDef()
@@ -662,9 +604,6 @@ moho::CScrLuaInitForm* moho::func_EntityCategoryFilterDownUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BA2A0 (FUN_008BA2A0, cfunc_EntityCategoryFilterOutL)
- *
- * What it does:
  * Filters arg#2 values into a result table by excluding entries whose resolved
  * unit blueprint category bit is present in arg#1 category set.
  */
@@ -684,8 +623,7 @@ int moho::cfunc_EntityCategoryFilterOutL(
   }
 
   const LuaPlus::LuaObject categoryObject(LuaPlus::LuaStackObject(state, 1));
-  EntityCategorySet* const categorySet =
-    func_GetCObj_EntityCategory(categoryObject); // 0x005575E0: raises on a non-category
+  EntityCategorySet* const categorySet = func_GetCObj_EntityCategory(categoryObject);
   if (!categorySet) {
     LuaPlus::LuaState::Error(state, kEntityCategoryFilterOutInvalidCategoryText);
   }
@@ -705,7 +643,7 @@ int moho::cfunc_EntityCategoryFilterOutL(
     }
 
     if (!categorySet->Bits().Contains(blueprint->mBlueprintOrdinal)) {
-      resultObject.SetObject(resultIndex, valueObject); // 0x008BA4A9: plain table set
+      resultObject.SetObject(resultIndex, valueObject);
       ++resultIndex;
     }
   }
@@ -715,9 +653,6 @@ int moho::cfunc_EntityCategoryFilterOutL(
 }
 
 /**
- * Address: 0x008BA220 (FUN_008BA220, cfunc_EntityCategoryFilterOut)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_EntityCategoryFilterOutL`.
  */
 int moho::cfunc_EntityCategoryFilterOut(
@@ -728,16 +663,11 @@ int moho::cfunc_EntityCategoryFilterOut(
 }
 
 /**
- * Address: 0x008BA240 (FUN_008BA240, func_EntityCategoryFilterOut_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `EntityCategoryFilterOut`.
  */
 moho::CScrLuaInitForm* moho::func_EntityCategoryFilterOut_LuaFuncDef()
 {
-  // User, not Sim. The binary links this one into scr_UserInits
-  // (FUN_008BA240) - the UI reads it while the front end comes up, and the
-  // Sim set is not run against the user Lua state at all.
+  // User, not Sim.
   static CScrLuaBinder binder(
     moho::SCR_UserLuaInitSet(),
     "EntityCategoryFilterOut",
@@ -750,9 +680,6 @@ moho::CScrLuaInitForm* moho::func_EntityCategoryFilterOut_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BA540 (FUN_008BA540, cfunc_ExecLuaInSim)
- *
- * What it does:
  * Unwraps raw Lua callback context and dispatches to `cfunc_ExecLuaInSimL`.
  */
 int moho::cfunc_ExecLuaInSim(
@@ -763,9 +690,6 @@ int moho::cfunc_ExecLuaInSim(
 }
 
 /**
- * Address: 0x008BA560 (FUN_008BA560, func_ExecLuaInSim_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `ExecLuaInSim`.
  */
 moho::CScrLuaInitForm* moho::func_ExecLuaInSim_LuaFuncDef()
@@ -777,9 +701,6 @@ moho::CScrLuaInitForm* moho::func_ExecLuaInSim_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BA5C0 (FUN_008BA5C0, cfunc_ExecLuaInSimL)
- *
- * What it does:
  * Reads `(functionName,args)` from Lua and forwards one
  * `ExecuteLuaInSim(functionName,args)` request through the active sim driver.
  */
@@ -805,9 +726,6 @@ int moho::cfunc_ExecLuaInSimL(
 }
 
 /**
- * Address: 0x008BA770 (FUN_008BA770, cfunc_SimCallbackL)
- *
- * What it does:
  * Reads callback payload (`Func`,`Args`) and optional selection forwarding
  * flag, then marshals `CMDST_LuaSimCallback` through the active sim driver.
  */
@@ -823,7 +741,7 @@ int moho::cfunc_SimCallbackL(
   const int argumentCount = lua_gettop(rawState);
   if (argumentCount < 1 || argumentCount > 2) {
     LuaPlus::LuaState::Error(
-      state, "%s\n  expected between %d and %d args, but got %d", kSimCallbackHelpText, 1, 2, argumentCount
+      state, "%s\n  accepts %d to %d arguments, but received %d", kSimCallbackHelpText, 1, 2, argumentCount
     );
   }
 
@@ -870,9 +788,6 @@ int moho::cfunc_SimCallbackL(
 }
 
 /**
- * Address: 0x008BA6F0 (FUN_008BA6F0, cfunc_SimCallback)
- *
- * What it does:
  * Unwraps raw Lua callback context and dispatches to `cfunc_SimCallbackL`.
  */
 int moho::cfunc_SimCallback(
@@ -883,9 +798,6 @@ int moho::cfunc_SimCallback(
 }
 
 /**
- * Address: 0x008BA710 (FUN_008BA710, func_SimCallback_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `SimCallback`.
  */
 moho::CScrLuaInitForm* moho::func_SimCallback_LuaFuncDef()
@@ -897,9 +809,6 @@ moho::CScrLuaInitForm* moho::func_SimCallback_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BADE0 (FUN_008BADE0, cfunc_SetAutoModeL)
- *
- * What it does:
  * Reads `(unitTable, enabled)` and emits one `SetAutoMode` info-pair per
  * live user-unit entry.
  */
@@ -939,9 +848,6 @@ int moho::cfunc_SetAutoModeL(
 }
 
 /**
- * Address: 0x008BAD60 (FUN_008BAD60, cfunc_SetAutoMode)
- *
- * What it does:
  * Unwraps raw Lua callback context and dispatches to `cfunc_SetAutoModeL`.
  */
 int moho::cfunc_SetAutoMode(
@@ -952,9 +858,6 @@ int moho::cfunc_SetAutoMode(
 }
 
 /**
- * Address: 0x008BAD80 (FUN_008BAD80, func_SetAutoMode_LuaFuncDef)
- *
- * What it does:
  * Publishes the global user-Lua binder for `SetAutoMode`.
  */
 moho::CScrLuaInitForm* moho::func_SetAutoMode_LuaFuncDef()
@@ -966,9 +869,6 @@ moho::CScrLuaInitForm* moho::func_SetAutoMode_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BB360 (FUN_008BB360, cfunc_SetAutoSurfaceModeL)
- *
- * What it does:
  * Reads `(unitTable, enabled)` and emits one `SetAutoSurfaceMode` info-pair
  * per live user-unit entry.
  */
@@ -1008,9 +908,6 @@ int moho::cfunc_SetAutoSurfaceModeL(
 }
 
 /**
- * Address: 0x008BB2E0 (FUN_008BB2E0, cfunc_SetAutoSurfaceMode)
- *
- * What it does:
  * Unwraps raw Lua callback context and dispatches to `cfunc_SetAutoSurfaceModeL`.
  */
 int moho::cfunc_SetAutoSurfaceMode(
@@ -1021,9 +918,6 @@ int moho::cfunc_SetAutoSurfaceMode(
 }
 
 /**
- * Address: 0x008BB300 (FUN_008BB300, func_SetAutoSurfaceMode_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `SetAutoSurfaceMode`.
  */
 moho::CScrLuaInitForm* moho::func_SetAutoSurfaceMode_LuaFuncDef()
@@ -1040,12 +934,8 @@ moho::CScrLuaInitForm* moho::func_SetAutoSurfaceMode_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BBE60 (FUN_008BBE60, cfunc_ToggleScriptBitL)
- *
- * What it does:
- * Reads `(unitTable, bit, currentState)` and emits `ToggleScriptBit`
- * info-pairs for live units whose toggle-cap lane exposes that bit and whose
- * current script-bit value matches `currentState`.
+ * Reads `(unitTable, bit, currentState)` and emits `ToggleScriptBit` info-pairs for live units whose toggle-cap lane
+ * exposes that bit and whose current script-bit value matches `currentState`.
  */
 int moho::cfunc_ToggleScriptBitL(
   LuaPlus::LuaState* const state
@@ -1083,7 +973,7 @@ int moho::cfunc_ToggleScriptBitL(
         continue;
       }
 
-      // `cdq` at 0x008BBFE9: the bits are widened as a signed 32-bit value.
+      // `cdq`: the bits are widened as a signed 32-bit value.
       const auto scriptBits = static_cast<std::int64_t>(static_cast<std::int32_t>(userUnit->mUnitVarDat.mScriptbits));
       const bool scriptBitStateMatches = (scriptBits & BuildScriptBitMask(bitIndex)) != 0;
       if (scriptBitStateMatches != currentState) {
@@ -1100,9 +990,6 @@ int moho::cfunc_ToggleScriptBitL(
 }
 
 /**
- * Address: 0x008BBDE0 (FUN_008BBDE0, cfunc_ToggleScriptBit)
- *
- * What it does:
  * Unwraps raw Lua callback context and dispatches to `cfunc_ToggleScriptBitL`.
  */
 int moho::cfunc_ToggleScriptBit(
@@ -1113,9 +1000,6 @@ int moho::cfunc_ToggleScriptBit(
 }
 
 /**
- * Address: 0x008BBE00 (FUN_008BBE00, func_ToggleScriptBit_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `ToggleScriptBit`.
  */
 moho::CScrLuaInitForm* moho::func_ToggleScriptBit_LuaFuncDef()
@@ -1132,9 +1016,6 @@ moho::CScrLuaInitForm* moho::func_ToggleScriptBit_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BC100 (FUN_008BC100, cfunc_SetPausedL)
- *
- * What it does:
  * Reads `(unitTable, paused)` and emits one `SetPaused` info-pair per live
  * user-unit entry while callback dispatch remains enabled.
  */
@@ -1168,9 +1049,6 @@ int moho::cfunc_SetPausedL(
 }
 
 /**
- * Address: 0x008BC080 (FUN_008BC080, cfunc_SetPaused)
- *
- * What it does:
  * Unwraps raw Lua callback context and dispatches to `cfunc_SetPausedL`.
  */
 int moho::cfunc_SetPaused(
@@ -1181,9 +1059,6 @@ int moho::cfunc_SetPaused(
 }
 
 /**
- * Address: 0x008BC0A0 (FUN_008BC0A0, func_SetPaused_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `SetPaused`.
  */
 moho::CScrLuaInitForm* moho::func_SetPaused_LuaFuncDef()
@@ -1195,9 +1070,6 @@ moho::CScrLuaInitForm* moho::func_SetPaused_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BC280 (FUN_008BC280, cfunc_GetAttachedUnitsList)
- *
- * What it does:
  * Unwraps Lua callback state and dispatches to `cfunc_GetAttachedUnitsListL`.
  */
 int moho::cfunc_GetAttachedUnitsList(
@@ -1208,9 +1080,6 @@ int moho::cfunc_GetAttachedUnitsList(
 }
 
 /**
- * Address: 0x008BC2A0 (FUN_008BC2A0, func_GetAttachedUnitsList_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `GetAttachedUnitsList`.
  */
 moho::CScrLuaInitForm* moho::func_GetAttachedUnitsList_LuaFuncDef()
@@ -1227,9 +1096,6 @@ moho::CScrLuaInitForm* moho::func_GetAttachedUnitsList_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BC300 (FUN_008BC300, cfunc_GetAttachedUnitsListL)
- *
- * What it does:
  * Builds one Lua table containing alive attached user-unit script objects for
  * each source unit in the input table.
  */
@@ -1277,7 +1143,7 @@ int moho::cfunc_GetAttachedUnitsListL(
         }
 
         LuaPlus::LuaObject attachedUnitObject = attachedUnitBridge->GetLuaObject();
-        // 0x008BC4C9: `LuaObject::Insert(i, obj)` (Lua `table.insert`), not a raw store.
+        // `LuaObject::Insert(i, obj)` (Lua `table.insert`), not a raw store.
         resultObject.Insert(resultIndex, attachedUnitObject);
         ++resultIndex;
       }
@@ -1289,9 +1155,6 @@ int moho::cfunc_GetAttachedUnitsListL(
 }
 
 /**
- * Address: 0x008BC5F0 (FUN_008BC5F0, cfunc_ValidateUnitsListL)
- *
- * What it does:
  * Filters one input unit table down to alive, non-destroy-queued unit Lua
  * objects and returns the filtered table.
  */
@@ -1324,7 +1187,7 @@ int moho::cfunc_ValidateUnitsListL(
       }
 
       LuaPlus::LuaObject unitLuaObject = iunitBridge->GetLuaObject();
-      // 0x008BC72C: `LuaObject::Insert(obj)` -- the Lua `table.insert(t, v)` append.
+      // `LuaObject::Insert(obj)` -- the Lua `table.insert(t, v)` append.
       resultObject.Insert(unitLuaObject);
     }
   }
@@ -1334,9 +1197,6 @@ int moho::cfunc_ValidateUnitsListL(
 }
 
 /**
- * Address: 0x008BC570 (FUN_008BC570, cfunc_ValidateUnitsList)
- *
- * What it does:
  * Unwraps raw Lua callback context and dispatches to
  * `cfunc_ValidateUnitsListL`.
  */
@@ -1348,9 +1208,6 @@ int moho::cfunc_ValidateUnitsList(
 }
 
 /**
- * Address: 0x008BC590 (FUN_008BC590, func_ValidateUnitsList_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `ValidateUnitsList`.
  */
 moho::CScrLuaInitForm* moho::func_ValidateUnitsList_LuaFuncDef()
@@ -1367,9 +1224,6 @@ moho::CScrLuaInitForm* moho::func_ValidateUnitsList_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BC7A0 (FUN_008BC7A0, cfunc_GetAssistingUnitsList)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to
  * `cfunc_GetAssistingUnitsListL`.
  */
@@ -1381,9 +1235,6 @@ int moho::cfunc_GetAssistingUnitsList(
 }
 
 /**
- * Address: 0x008BC7C0 (FUN_008BC7C0, func_GetAssistingUnitsList_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `GetAssistingUnitsList`.
  */
 moho::CScrLuaInitForm* moho::func_GetAssistingUnitsList_LuaFuncDef()
@@ -1400,9 +1251,6 @@ moho::CScrLuaInitForm* moho::func_GetAssistingUnitsList_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BC820 (FUN_008BC820, cfunc_GetAssistingUnitsListL)
- *
- * What it does:
  * Returns one Lua array of focused-army pod units that are assisting one of
  * the input units (or the unit itself when matching POD filters).
  */
@@ -1456,8 +1304,8 @@ int moho::cfunc_GetAssistingUnitsListL(
     }
 
     // Every entity in the session. The private walker this replaced returned
-    // null unless the map head's `_Isnil` byte was set at +0x15, and the
-    // session's own hand-written tree kept that flag at +0x19, so this loop
+    // null unless the map head's `_Isnil` byte was set, and the
+    // session's own hand-written tree kept that flag, so this loop
     // never ran and the query always came back empty.
     for (const auto& [entityId, entity] : session->mEntities) {
       if (entity == nullptr) {
@@ -1480,7 +1328,7 @@ int moho::cfunc_GetAssistingUnitsListL(
         continue;
       }
 
-      // 0x008BCADF: kept when the candidate is the source or was built by it.
+      // Kept when the candidate is the source or was built by it.
       if (candidateUnit != sourceUnit && candidateUnit->GetCreator() != sourceUnit) {
         continue;
       }
@@ -1490,7 +1338,7 @@ int moho::cfunc_GetAssistingUnitsListL(
       }
 
       LuaPlus::LuaObject unitObject = candidateBridge->GetLuaObject();
-      // 0x008BCB3E: `LuaObject::Insert(obj)` -- the Lua `table.insert(t, v)` append.
+      // `LuaObject::Insert(obj)` -- the Lua `table.insert(t, v)` append.
       resultTable.Insert(unitObject);
     }
   }
@@ -1500,9 +1348,6 @@ int moho::cfunc_GetAssistingUnitsListL(
 }
 
 /**
- * Address: 0x008BCE70 (FUN_008BCE70, cfunc_GetIdleEngineers)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetIdleEngineersL`.
  */
 int moho::cfunc_GetIdleEngineers(
@@ -1513,9 +1358,6 @@ int moho::cfunc_GetIdleEngineers(
 }
 
 /**
- * Address: 0x008BCE90 (FUN_008BCE90, func_GetIdleEngineers_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `GetIdleEngineers`.
  */
 moho::CScrLuaInitForm* moho::func_GetIdleEngineers_LuaFuncDef()
@@ -1532,9 +1374,6 @@ moho::CScrLuaInitForm* moho::func_GetIdleEngineers_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BCEF0 (FUN_008BCEF0, cfunc_GetIdleEngineersL)
- *
- * What it does:
  * Returns one Lua array of focus-army idle engineer unit script objects.
  */
 int moho::cfunc_GetIdleEngineersL(
@@ -1577,9 +1416,6 @@ int moho::cfunc_GetIdleEngineersL(
 }
 
 /**
- * Address: 0x008BD100 (FUN_008BD100, cfunc_GetIdleFactories)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetIdleFactoriesL`.
  */
 int moho::cfunc_GetIdleFactories(
@@ -1590,9 +1426,6 @@ int moho::cfunc_GetIdleFactories(
 }
 
 /**
- * Address: 0x008BD120 (FUN_008BD120, func_GetIdleFactories_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `GetIdleFactories`.
  */
 moho::CScrLuaInitForm* moho::func_GetIdleFactories_LuaFuncDef()
@@ -1609,9 +1442,6 @@ moho::CScrLuaInitForm* moho::func_GetIdleFactories_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BD180 (FUN_008BD180, cfunc_GetIdleFactoriesL)
- *
- * What it does:
  * Returns one Lua array of focus-army idle factory unit script objects.
  */
 int moho::cfunc_GetIdleFactoriesL(
@@ -1654,9 +1484,6 @@ int moho::cfunc_GetIdleFactoriesL(
 }
 
 /**
- * Address: 0x008BD680 (FUN_008BD680, cfunc_GetSelectedUnitsL)
- *
- * What it does:
  * Builds and returns a Lua array containing currently selected unit script objects.
  */
 int moho::cfunc_GetSelectedUnitsL(
@@ -1703,9 +1530,6 @@ int moho::cfunc_GetSelectedUnitsL(
 }
 
 /**
- * Address: 0x008BD600 (FUN_008BD600, cfunc_GetSelectedUnits)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetSelectedUnitsL`.
  */
 int moho::cfunc_GetSelectedUnits(
@@ -1716,9 +1540,6 @@ int moho::cfunc_GetSelectedUnits(
 }
 
 /**
- * Address: 0x008BD620 (FUN_008BD620, func_GetSelectedUnits_LuaFuncDef)
- *
- * What it does:
  * Creates/returns the global Lua binder form for `GetSelectedUnits`.
  */
 moho::CScrLuaInitForm* moho::func_GetSelectedUnits_LuaFuncDef()
@@ -1735,15 +1556,8 @@ moho::CScrLuaInitForm* moho::func_GetSelectedUnits_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BD410 (FUN_008BD410, cfunc_GetValidAttackingUnitsL)
- *
- * IDA signature:
- * int __cdecl cfunc_GetValidAttackingUnitsL(LuaPlus::LuaState *state);
- *
- * What it does:
- * Builds and returns a Lua array of the currently-selected units that can attack
- * the hovered target (via `CWldSession::GetValidAttackingUnits`), each as its
- * script object. Returns nil when the set is empty.
+ * Builds and returns a Lua array of the currently-selected units that can attack the hovered target (via
+ * `CWldSession::GetValidAttackingUnits`), each as its script object. Returns nil when the set is empty.
  */
 int moho::cfunc_GetValidAttackingUnitsL(
   LuaPlus::LuaState* const state
@@ -1785,9 +1599,6 @@ int moho::cfunc_GetValidAttackingUnitsL(
 }
 
 /**
- * Address: 0x008BD5C0 (FUN_008BD5C0, cfunc_GetValidAttackingUnits)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetValidAttackingUnitsL`.
  */
 int moho::cfunc_GetValidAttackingUnits(
@@ -1798,9 +1609,6 @@ int moho::cfunc_GetValidAttackingUnits(
 }
 
 /**
- * Address: 0x008BD3B0 (FUN_008BD3B0, func_GetValidAttackingUnits_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane global Lua binder form for `GetValidAttackingUnits`.
  */
 moho::CScrLuaInitForm* moho::func_GetValidAttackingUnits_LuaFuncDef()
@@ -1817,9 +1625,6 @@ moho::CScrLuaInitForm* moho::func_GetValidAttackingUnits_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BD870 (FUN_008BD870, cfunc_SelectUnits)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_SelectUnitsL`.
  */
 int moho::cfunc_SelectUnits(
@@ -1830,9 +1635,6 @@ int moho::cfunc_SelectUnits(
 }
 
 /**
- * Address: 0x008BD890 (FUN_008BD890, func_SelectUnits_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `SelectUnits`.
  */
 moho::CScrLuaInitForm* moho::func_SelectUnits_LuaFuncDef()
@@ -1844,13 +1646,8 @@ moho::CScrLuaInitForm* moho::func_SelectUnits_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BD8F0 (FUN_008BD8F0, cfunc_SelectUnitsL)
- *
- * What it does:
- * Builds one validated selection set from Lua input units and applies it to
- * the world session. FAF hot-patch (FA-Binary-Patches SelecUnitsTableFix): the
- * result table's AssignNewTable (0x008BD9BF) and PushStack (0x008BDBA6) are
- * NOPed and 0x008BDC18 returns 0, so nothing is returned.
+ * Builds one validated selection set from Lua input units and applies it to the
+ * world session.
  */
 int moho::cfunc_SelectUnitsL(
   LuaPlus::LuaState* const state
@@ -1881,9 +1678,10 @@ int moho::cfunc_SelectUnitsL(
       }
 
       UserEntity* const userEntity = userUnit; // base conversion, not a reinterpretation
-      // Engine addition (`ui_TransportPreOrders`): a carried unit the player picked through its drop
-      // hologram stays selected, so FAF's UI restoring a saved selection keeps it. Any other carried
-      // unit - a control group recalled, a selection hotkey - selects its transport, as retail.
+      // Added in our engine implementation (`ui_TransportPreOrders`): a carried unit the player
+      // picked through its drop hologram stays selected, so FAF's UI restoring a saved selection
+      // keeps it. Any other carried unit - a control group recalled, a selection hotkey - selects
+      // its transport.
       const bool preserveAttachedCargo = moho::ui_TransportPreOrders && userEntity != nullptr &&
         userEntity->mArmy == session->GetFocusUserArmy() &&
         ResolveSelectableTransportAttachmentParent(userUnit) != nullptr &&
@@ -1981,9 +1779,6 @@ moho::CScrLuaInitForm* moho::func_SelectCargoUnits_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BDC30 (FUN_008BDC30, cfunc_AddSelectUnits)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_AddSelectUnitsL`.
  */
 int moho::cfunc_AddSelectUnits(
@@ -1994,9 +1789,6 @@ int moho::cfunc_AddSelectUnits(
 }
 
 /**
- * Address: 0x008BDC50 (FUN_008BDC50, func_AddSelectUnits_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane Lua binder definition for `AddSelectUnits`.
  */
 moho::CScrLuaInitForm* moho::func_AddSelectUnits_LuaFuncDef()
@@ -2013,9 +1805,6 @@ moho::CScrLuaInitForm* moho::func_AddSelectUnits_LuaFuncDef()
 }
 
 /**
- * Address: 0x008BDCB0 (FUN_008BDCB0, cfunc_AddSelectUnitsL)
- *
- * What it does:
  * Adds validated selectable units from Lua input to current selection and
  * applies the merged set back into the world session.
  */
@@ -2058,15 +1847,6 @@ int moho::cfunc_AddSelectUnitsL(
 /**
  * FAF FA-Binary-Patches (section/GetHighlightCommand.cpp, UIGetHighlightCommand):
  * `GetHighlightCommand() - return table of command or nil`.
- *
- * What it does:
- * For the command the cursor highlights (`CWldSession::mCursorInfo.mIsDragger`,
- * -1 for none), looked up in the session command manager
- * (`FindCommandIssueHelperInManager`, 0x008B5BB0), returns
- * `{commandType, x, y, z, commandId, targetId?, blueprintId?}`: the command
- * type, the target position, the id, the target entity id as a decimal string
- * unless it is the empty id 0xF0000000, and the build blueprint id when there
- * is one. Returns nothing otherwise.
  */
 int moho::cfunc_GetHighlightCommand(
   lua_State* const luaContext
@@ -2132,9 +1912,6 @@ moho::CScrLuaInitForm* moho::func_GetHighlightCommand_LuaFuncDef()
 }
 
 /**
- * Address: 0x00843F20 (FUN_00843F20, cfunc_DeleteCommand)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_DeleteCommandL`.
  */
 int moho::cfunc_DeleteCommand(
@@ -2145,9 +1922,6 @@ int moho::cfunc_DeleteCommand(
 }
 
 /**
- * Address: 0x00843F40 (FUN_00843F40, func_DeleteCommand_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `DeleteCommand`.
  */
 moho::CScrLuaInitForm* moho::func_DeleteCommand_LuaFuncDef()
@@ -2159,12 +1933,8 @@ moho::CScrLuaInitForm* moho::func_DeleteCommand_LuaFuncDef()
 }
 
 /**
- * Address: 0x00843FA0 (FUN_00843FA0, cfunc_DeleteCommandL)
- *
- * What it does:
- * Looks up one command issue helper by Lua command id and marshals one
- * `DecreaseCommandCount` request through the active sim driver, then records
- * one local helper queue update for the same command id/count delta.
+ * Looks up one command issue helper by Lua command id and marshals one `DecreaseCommandCount` request through the
+ * active sim driver, then records one local helper queue update for the same command id/count delta.
  */
 int moho::cfunc_DeleteCommandL(
   LuaPlus::LuaState* const state
@@ -2180,7 +1950,7 @@ int moho::cfunc_DeleteCommandL(
 
   CWldSession* const session = WLD_GetActiveSession();
   if (!session) {
-    LuaPlus::LuaState::Error(state, "No active session!");
+    LuaPlus::LuaState::Error(state, "No session is active!");
     return 0;
   }
 
@@ -2194,8 +1964,7 @@ int moho::cfunc_DeleteCommandL(
 
   if (ISTIDriver* const activeDriver = WLD_GetDriver(); activeDriver != nullptr) {
     // The driver marshals the decrement and returns the resulting command
-    // cookie; the event is queued with that cookie (FUN_00843FA0 passes the
-    // DecreaseCommandCount result, not the input command id).
+    // cookie; the event is queued with that cookie (not the input command id).
     const CmdId resultCookie = activeDriver->DecreaseCommandCount(commandIssue->mConstantData.cmd, 1);
     QueueCommandIssueDecreaseCountEvent(*commandIssue, resultCookie, 1);
   }
@@ -2204,19 +1973,8 @@ int moho::cfunc_DeleteCommandL(
 }
 
 /**
- * Address: 0x00836980 (FUN_00836980, cfunc_DecreaseBuildCountInQueueL)
- *
- * IDA signature:
- * int __usercall cfunc_DecreaseBuildCountInQueueL@<eax>(LuaPlus::LuaState *a1@<eax>);
- *
- * What it does:
- * Lua worker for `DecreaseBuildCountInQueue(queueIndex, count)`. Reads the
- * 1-based factory build-queue item index and a decrement count, then walks that
- * item's queued command ids from the most recently queued command backward. For
- * each command still tracked by a live command-issue helper it marshals a
- * `DecreaseCommandCount` through the active sim driver (clamped to the helper's
- * remaining effective build count) and records the matching local decrease-count
- * update event, stopping once the requested count has been fully consumed.
+ * Lua worker for `DecreaseBuildCountInQueue(queueIndex, count)`. Reads the 1-based factory build-queue item index and a
+ * decrement count, then walks that item's queued command ids from the most recently queued command backward.
  */
 int moho::cfunc_DecreaseBuildCountInQueueL(
   LuaPlus::LuaState* const state
@@ -2228,7 +1986,7 @@ int moho::cfunc_DecreaseBuildCountInQueueL(
 
   CWldSession* const session = WLD_GetActiveSession();
   if (!session) {
-    LuaPlus::LuaState::Error(state, "No active session!");
+    LuaPlus::LuaState::Error(state, "No session is active!");
     return 0;
   }
 
@@ -2244,7 +2002,8 @@ int moho::cfunc_DecreaseBuildCountInQueueL(
   }
   std::int32_t remaining = static_cast<std::int32_t>(lua_tonumber(state->m_state, 2));
 
-  // Engine addition (`ui_FactoryPreOrders`): the queue on show is a planned factory's kept orders.
+  // Added in our engine implementation (`ui_FactoryPreOrders`): the queue on show is a planned
+  // factory's kept orders.
   if (auto* const proxy = PlannedFactoryManager::Get().FindByUserUnit(sCurrentBuildFactory.GetObjectPtr())) {
     if (oneBasedQueueIndex >= 1) {
       (void)proxy->RemovePreOrderByIndex(static_cast<std::size_t>(oneBasedQueueIndex - 1), remaining);
@@ -2295,32 +2054,21 @@ int moho::cfunc_DecreaseBuildCountInQueueL(
 }
 
 /**
- * Address: 0x00836740 (FUN_00836740, cfunc_IncreaseBuildCountInQueueL)
- *
- * IDA signature:
- * int __usercall cfunc_IncreaseBuildCountInQueueL@<eax>(LuaPlus::LuaState *a1@<eax>);
- *
- * What it does:
- * Lua worker for `IncreaseBuildCountInQueue(queueIndex, count)`. Reads the 1-based
- * factory build-queue item index and a count, then walks that item's queued
- * command ids from the most recently queued command backward. Re-issues the first
- * live factory-build command found (helper present, resolved type == BuildFactory,
- * count > 0) via `ISSUE_IncreaseCommandCount(helper, count)` and stops.
+ * Lua worker for `IncreaseBuildCountInQueue(queueIndex, count)`. Reads the 1-based factory build-queue item index and a
+ * count, then walks that item's queued command ids from the most recently queued command backward.
  */
 int moho::cfunc_IncreaseBuildCountInQueueL(
   LuaPlus::LuaState* const state
 )
 {
-  // Binary reuses the Decrease help string verbatim here (copy-paste in the
-  // original 2007 source: luadef_IncreaseBuildCountInQueue.mHelp -> the Decrease
-  // text, proven by the string xref at FUN_008366E0).
+  // Binary reuses the Decrease help string verbatim here.
   constexpr const char* kIncreaseBuildCountInQueueHelpText = "DecreaseBuildCountInQueue(queueIndex, count)";
 
   moho::SCR_ExpectExactArgs(state, 2, kIncreaseBuildCountInQueueHelpText);
 
   CWldSession* const session = WLD_GetActiveSession();
   if (!session) {
-    LuaPlus::LuaState::Error(state, "No active session!");
+    LuaPlus::LuaState::Error(state, "No session is active!");
     return 0;
   }
 
@@ -2336,7 +2084,8 @@ int moho::cfunc_IncreaseBuildCountInQueueL(
   }
   const int count = static_cast<int>(lua_tonumber(state->m_state, 2));
 
-  // Engine addition (`ui_FactoryPreOrders`): the queue on show is a planned factory's kept orders.
+  // Added in our engine implementation (`ui_FactoryPreOrders`): the queue on show is a planned
+  // factory's kept orders.
   if (auto* const proxy = PlannedFactoryManager::Get().FindByUserUnit(sCurrentBuildFactory.GetObjectPtr())) {
     if (
       oneBasedQueueIndex >= 1 && static_cast<std::size_t>(oneBasedQueueIndex) <= proxy->mPreOrders.size() && count > 0
@@ -2370,16 +2119,8 @@ int moho::cfunc_IncreaseBuildCountInQueueL(
 }
 
 /**
- * Address: 0x008471C0 (FUN_008471C0, cfunc_GenerateBuildTemplateFromSelection)
- *
- * IDA signature:
- * int __cdecl cfunc_GenerateBuildTemplateFromSelection(LuaPlus::LuaState *a1);
- *
- * What it does:
- * Lua callback for the global `GenerateBuildTemplateFromSelection()` binding.
- * Resolves the LuaPlus state wrapper (result unused) and, when a world session
- * is active, regenerates its build templates from the current selection.
- * Pushes no return values.
+ * Lua callback for the global `GenerateBuildTemplateFromSelection()` binding. Resolves the LuaPlus state wrapper
+ * (result unused) and, when a world session is active, regenerates its build templates from the current selection.
  */
 int moho::cfunc_GenerateBuildTemplateFromSelection(
   lua_State* const luaContext
@@ -2395,9 +2136,6 @@ int moho::cfunc_GenerateBuildTemplateFromSelection(
 }
 
 /**
- * Address: 0x008471F0 (FUN_008471F0, func_GenerateBuildTemplateFromSelection_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GenerateBuildTemplateFromSelection()` Lua binder metadata.
  */
 moho::CScrLuaInitForm* moho::func_GenerateBuildTemplateFromSelection_LuaFuncDef()
@@ -2414,9 +2152,6 @@ moho::CScrLuaInitForm* moho::func_GenerateBuildTemplateFromSelection_LuaFuncDef(
 }
 
 /**
- * Address: 0x00847A20 (FUN_00847A20, cfunc_ClearBuildTemplates)
- *
- * What it does:
  * Clears user-session build-template state when a world session is active.
  */
 int moho::cfunc_ClearBuildTemplates(
@@ -2431,9 +2166,6 @@ int moho::cfunc_ClearBuildTemplates(
 }
 
 /**
- * Address: 0x00847A50 (FUN_00847A50, func_ClearBuildTemplates_LuaFuncDef)
- *
- * What it does:
  * Publishes the global user-Lua binder definition for `ClearBuildTemplates`.
  */
 moho::CScrLuaInitForm* moho::func_ClearBuildTemplates_LuaFuncDef()
@@ -2450,9 +2182,6 @@ moho::CScrLuaInitForm* moho::func_ClearBuildTemplates_LuaFuncDef()
 }
 
 /**
- * Address: 0x00847E70 (FUN_00847E70, cfunc_GetUnitByIdUser)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetUnitByIdUserL`.
  */
 int moho::cfunc_GetUnitByIdUser(
@@ -2463,9 +2192,6 @@ int moho::cfunc_GetUnitByIdUser(
 }
 
 /**
- * Address: 0x00847E90 (FUN_00847E90, func_GetUnitByIdUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the global user-Lua binder definition for `GetUnitById`.
  */
 moho::CScrLuaInitForm* moho::func_GetUnitByIdUser_LuaFuncDef()
@@ -2482,9 +2208,6 @@ moho::CScrLuaInitForm* moho::func_GetUnitByIdUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x00847EF0 (FUN_00847EF0, cfunc_GetUnitByIdUserL)
- *
- * What it does:
  * Resolves one entity id through user-session map lanes and returns the
  * matching user-unit Lua object, or `nil` when no unit is found.
  */
@@ -2527,9 +2250,6 @@ int moho::cfunc_GetUnitByIdUserL(
 }
 
 /**
- * Address: 0x007B5170 (FUN_007B5170, cfunc_CreateUnitAtMouse)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_CreateUnitAtMouseL`.
  */
 int moho::cfunc_CreateUnitAtMouse(
@@ -2540,9 +2260,6 @@ int moho::cfunc_CreateUnitAtMouse(
 }
 
 /**
- * Address: 0x007B5190 (FUN_007B5190, func_CreateUnitAtMouse_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `CreateUnitAtMouse`.
  */
 moho::CScrLuaInitForm* moho::func_CreateUnitAtMouse_LuaFuncDef()
@@ -2559,12 +2276,8 @@ moho::CScrLuaInitForm* moho::func_CreateUnitAtMouse_LuaFuncDef()
 }
 
 /**
- * Address: 0x007B51E0 (FUN_007B51E0, cfunc_CreateUnitAtMouseL)
- *
- * What it does:
- * Reads `(blueprintId, armyIndex, offsetX, offsetZ, rotation)`, resolves one
- * unit blueprint, snaps non-mobile units to footprint-aligned map cells, and
- * submits one create-unit command through the active sim driver.
+ * Reads `(blueprintId, armyIndex, offsetX, offsetZ, rotation)`, resolves one unit blueprint, snaps non-mobile units to
+ * footprint-aligned map cells, and submits one create-unit command through the active sim driver.
  */
 int moho::cfunc_CreateUnitAtMouseL(
   LuaPlus::LuaState* const state
@@ -2579,7 +2292,7 @@ int moho::cfunc_CreateUnitAtMouseL(
 
   CWldSession* const session = WLD_GetActiveSession();
   if (session == nullptr) {
-    LuaPlus::LuaState::Error(state, "No active session.");
+    LuaPlus::LuaState::Error(state, "There is no active session.");
     return 0;
   }
 
@@ -2590,11 +2303,11 @@ int moho::cfunc_CreateUnitAtMouseL(
   }
 
   RResId lookupId{};
-  gpg::STR_InitFilename(&lookupId.name, blueprintText ? blueprintText : "");
+  scfa::STR_InitFilename(&lookupId.name, blueprintText ? blueprintText : "");
 
   RUnitBlueprint* const blueprint = session->mRules ? session->mRules->GetUnitBlueprint(lookupId) : nullptr;
   if (!blueprint) {
-    LuaPlus::LuaState::Error(state, "Unknown unit kind: %s", blueprintText ? blueprintText : "");
+    LuaPlus::LuaState::Error(state, "Invalid unit kind: %s", blueprintText ? blueprintText : "");
     return 0;
   }
 
@@ -2606,7 +2319,7 @@ int moho::cfunc_CreateUnitAtMouseL(
 
   const int armyCount = static_cast<int>(session->userArmies.size());
   if (armyIndex < 0 || armyIndex >= armyCount) {
-    LuaPlus::LuaState::Error(state, "Invalid army index, must be >= 0 and < %d but got %d.", armyCount, armyIndex);
+    LuaPlus::LuaState::Error(state, "Army index is invalid, must be >= 0 and < %d but got %d.", armyCount, armyIndex);
     return 0;
   }
 
@@ -2643,7 +2356,7 @@ int moho::cfunc_CreateUnitAtMouseL(
       anchorCell.x = static_cast<std::int16_t>(static_cast<int>(anchorX));
       anchorCell.z = static_cast<std::int16_t>(static_cast<int>(anchorZ));
 
-      const Wm3::Vector3f alignedPos = COORDS_ToWorldPos(
+      const moho::math::Vector3f alignedPos = COORDS_ToWorldPos(
         map,
         anchorCell,
         static_cast<ELayer>(blueprint->mFootprint.mOccupancyCaps),
@@ -2658,7 +2371,7 @@ int moho::cfunc_CreateUnitAtMouseL(
   ISTIDriver* const activeDriver = WLD_GetDriver();
   if (activeDriver != nullptr) {
     RResId createId{};
-    gpg::STR_CopyFilename(&createId.name, &blueprint->mBlueprintId);
+    scfa::STR_CopyFilename(&createId.name, &blueprint->mBlueprintId);
     activeDriver->CreateUnit(static_cast<std::uint32_t>(armyIndex), createId, spawnPos, rotation);
   }
 

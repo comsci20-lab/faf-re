@@ -5,8 +5,8 @@
 #include <mutex>
 #include <utility>
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CMessageStream.h"
@@ -97,7 +97,7 @@ namespace scfa::remote
     }
 
     moho::CMessageStream stream(message, moho::CMessageStream::Access::kReadOnly);
-    gpg::BinaryReader reader(&stream);
+    scfa::BinaryReader reader(&stream);
     std::int32_t beats = 0;
     reader.ReadExact(beats);
 
@@ -119,7 +119,7 @@ namespace scfa::remote
 
   void CServerClient::Debug()
   {
-    gpg::Logf("    CServerClient %p:", static_cast<const void*>(this));
+    scfa::Logf("    CServerClient %p:", static_cast<const void*>(this));
     CClientBase::Debug();
   }
 
@@ -138,7 +138,7 @@ namespace scfa::remote
     if (type >= kOpCount || !SeatMaySend(op) || pauseSpent) {
       const std::size_t slot = type < kOpCount ? type : 0u;
       if (++mRefused[slot] <= kRefusalsLoggedPerOp) {
-        gpg::Logf(
+        scfa::Logf(
           "Seat %d:%s: refused message type %d from its player", mIndex, mNickname.c_str(), static_cast<int>(type)
         );
       }

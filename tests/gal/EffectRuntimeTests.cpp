@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/gal/effects/EffectRuntime.h: the effect objects of the Direct3D 12 and Vulkan backends, up to
+// scfa/gal/effects/EffectRuntime.h: the effect objects of the Direct3D 12 and Vulkan backends, up to
 // the point where a pass needs the device (BeginTechnique asks the device; compiling is in
 // ShaderCompilerTests.cpp). The program is built from the shared kDrawEffect; what each call must
 // do is what the gal interfaces document: names resolve to parameters, samplers or an error, the
@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -20,15 +21,15 @@
 
 #include "GalTestSupport.h"
 #include <memory>
-#include "gpg/gal/DrawStatistics.h"
-#include "gpg/gal/EffectContext.hpp"
-#include "gpg/gal/Error.hpp"
-#include "gpg/gal/Matrix.h"
-#include "gpg/gal/effects/EffectRuntime.h"
+#include "scfa/gal/DrawStatistics.h"
+#include "scfa/gal/EffectContext.hpp"
+#include "scfa/gal/Error.hpp"
+#include "scfa/gal/Matrix.h"
+#include "scfa/gal/effects/EffectRuntime.h"
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
 
-using namespace gpg::gal;
+using namespace scfa::gal;
 using scfa_gal_tests::FloatAt;
 using scfa_gal_tests::IntAt;
 
@@ -59,6 +60,18 @@ namespace
   )
   {
     return std::make_shared<effects::EffectProgram>("tests/draw.fx", source, effects::ShaderTarget::Dxil);
+  }
+
+  /** kDrawEffect with an alpha test in its first pass, as the original source of one of FAF's effects has it. */
+  std::shared_ptr<effects::EffectProgram> MakeAlphaTestedProgram()
+  {
+    return std::make_shared<effects::EffectProgram>(
+      "tests/draw.fx",
+      scfa_gal_tests::kDrawEffect,
+      effects::ShaderTarget::Spirv,
+      "technique Draw { pass P0 { AlphaTestEnable = true; AlphaFunc = Greater; AlphaRef = 64; } pass P1 { } "
+      "pass P2 { } }"
+    );
   }
 
   std::uint32_t OffsetOf(
@@ -163,17 +176,67 @@ TEST(
   OriginalSourceSuppliesTheAlphaTest
 )
 {
-  const std::shared_ptr<effects::EffectProgram> program = std::make_shared<effects::EffectProgram>(
-    "tests/draw.fx",
-    scfa_gal_tests::kDrawEffect,
-    effects::ShaderTarget::Spirv,
-    "technique Draw { pass P0 { AlphaTestEnable = true; AlphaFunc = Greater; AlphaRef = 64; } pass P1 { } pass P2 { } }"
-  );
+  const std::shared_ptr<effects::EffectProgram> program = MakeAlphaTestedProgram();
   EXPECT_TRUE(program->Description().direct3D9PassStates);
   ASSERT_TRUE(program->Description().techniques[0].passes[0].alphaTest.has_value());
   EXPECT_EQ(program->Modern().entries.size(), 4U) << "P0's pixel entry tests alpha, P1's and P2's do not";
   EXPECT_NE(program->Entries(0U, 0U).pixel, program->Entries(0U, 1U).pixel);
   EXPECT_EQ(program->Entries(0U, 1U).pixel, program->Entries(0U, 2U).pixel);
+}
+
+// ren_PipelineList writes an entry down by its call and looks for it in a later start.
+TEST(
+  GalEffectProgram,
+  AnEntryIsFoundByItsCall
+)
+{
+  const std::shared_ptr<effects::EffectProgram> program = MakeAlphaTestedProgram();
+  const std::vector<effects::ShaderEntry>& entries = program->Modern().entries;
+  ASSERT_EQ(entries.size(), 4U) << "two of them call the same function, one with the alpha test";
+  for (std::size_t entry = 0U; entry < entries.size(); ++entry) {
+    const std::string call = program->EntryCall(entries[entry].name);
+    EXPECT_EQ(call.find(' '), std::string::npos) << call;
+    EXPECT_EQ(program->FindEntry(entries[entry].stage, call), static_cast<std::int32_t>(entry)) << call;
+  }
+  EXPECT_EQ(program->EntryCall("scfa_entry_vs_99"), "");
+  EXPECT_EQ(program->FindEntry(effects::ShaderStage::Vertex, "MissingVS()"), -1);
+}
+
+TEST(
+  GalEffectProgram,
+  KnowsWhatItDrawsWithAtAFidelity
+)
+{
+  // "Unit" has no technique for the medium fidelity, "Water" only one for the high.
+  const std::shared_ptr<effects::EffectProgram> program = MakeProgram(R"fx(
+float4 MainVS( float3 position : POSITION ) : POSITION { return float4( position, 1 ); }
+float4 ColorPS( uniform float shade ) : COLOR0 { return shade; }
+technique Unit_Low < string abstractTechnique = "Unit"; int fidelity = 0; >
+{ pass P0 { VertexShader = compile vs_1_1 MainVS(); PixelShader = compile ps_2_0 ColorPS( 1 ); } }
+technique Unit_High < string abstractTechnique = "Unit"; int fidelity = 2; >
+{ pass P0 { VertexShader = compile vs_1_1 MainVS(); PixelShader = compile ps_2_0 ColorPS( 2 ); } }
+technique Water_High < string abstractTechnique = "Water"; int fidelity = 2; >
+{ pass P0 { VertexShader = compile vs_1_1 MainVS(); PixelShader = compile ps_2_0 ColorPS( 3 ); } }
+technique Overlay
+{ pass P0 { VertexShader = compile vs_1_1 MainVS(); PixelShader = compile ps_2_0 ColorPS( 4 ); } }
+)fx");
+  const std::int32_t vertex = program->FindEntry(effects::ShaderStage::Vertex, "MainVS()");
+  ASSERT_GE(vertex, 0);
+  // Whether the pixel shader is drawn with at low, medium and high fidelity.
+  const auto drawnAt = [&](const char* const pixel) {
+    const std::int32_t entry = program->FindEntry(effects::ShaderStage::Pixel, pixel);
+    EXPECT_GE(entry, 0) << pixel;
+    return std::array<bool, 3>{
+      program->DrawsAtFidelity(vertex, entry, 0),
+      program->DrawsAtFidelity(vertex, entry, 1),
+      program->DrawsAtFidelity(vertex, entry, 2)
+    };
+  };
+  EXPECT_EQ(drawnAt("ColorPS(1)"), (std::array{true, true, false}));
+  EXPECT_EQ(drawnAt("ColorPS(2)"), (std::array{false, false, true}));
+  EXPECT_EQ(drawnAt("ColorPS(3)"), (std::array{true, true, true}));
+  EXPECT_EQ(drawnAt("ColorPS(4)"), (std::array{true, true, true}));
+  EXPECT_FALSE(program->DrawsAtFidelity(vertex, -1, 2));
 }
 
 TEST(
@@ -208,13 +271,13 @@ TEST(
     ErrorMessage([&] {
     static_cast<void>(effect.GetTechnique("Missing"));
   }),
-    "invalid effect technique requested: Missing"
+    "effect technique requested is not valid: Missing"
   );
   EXPECT_EQ(
     ErrorMessage([&] {
     static_cast<void>(effect.GetTechnique(nullptr));
   }),
-    "invalid effect technique requested: "
+    "effect technique requested is not valid: "
   );
 
   const std::shared_ptr<EffectVariable> tint = effect.GetVariable("Tint");
@@ -230,7 +293,7 @@ TEST(
     ErrorMessage([&] {
     static_cast<void>(effect.GetVariable("Nope"));
   }),
-    "invalid effect variable requested: Nope"
+    "effect variable requested is not valid: Nope"
   );
 }
 
@@ -280,19 +343,19 @@ TEST(
     ErrorMessage([&] {
     draw->BeginPass(0);
   }),
-    "effect technique begin/end mismatch"
+    "effect technique begin and end do not match"
   );
   EXPECT_EQ(
     ErrorMessage([&] {
     draw->EndPass();
   }),
-    "effect technique begin/end mismatch"
+    "effect technique begin and end do not match"
   );
   EXPECT_EQ(
     ErrorMessage([&] {
     draw->EndTechnique();
   }),
-    "effect technique begin/end mismatch"
+    "effect technique begin and end do not match"
   );
   EXPECT_TRUE(binder.bound.empty());
   EXPECT_EQ(binder.unbound, 0);

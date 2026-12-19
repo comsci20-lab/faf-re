@@ -7,18 +7,12 @@
 
 namespace moho
 {
-  /**
-   * Address: 0x007EDB70 (FUN_007EDB70)
-   */
   SonarExtractor::~SonarExtractor() = default;
 
-  /**
-   * Address: 0x007ED150 (FUN_007ED150, Moho::SonarExtractor::Range)
-   */
   bool SonarExtractor::Range(
     SRangeExtractionPayload* const outRange,
     const RUnitBlueprint* const unitBlueprint,
-    const Wm3::Vec3f& center
+    const moho::math::Vector3f& center
   ) const
   {
     if (!outRange || !unitBlueprint) {
@@ -29,9 +23,6 @@ namespace moho
     return StoreRangeAtCenter(outRange, center, radius);
   }
 
-  /**
-   * Address: 0x007ED090 (FUN_007ED090, Moho::SonarExtractor::Extract)
-   */
   bool SonarExtractor::Extract(
     SRangeExtractionPayload* const outRange,
     const UserEntity* const userEntity,

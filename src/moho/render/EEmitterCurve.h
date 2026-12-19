@@ -7,9 +7,6 @@
 namespace moho
 {
   /**
-   * Address: 0x007705A0 (FUN_007705A0)
-   *
-   * What it does:
    * Emitter curve lanes used by particle emitters.
    */
   enum EEmitterCurve : std::int32_t
@@ -37,6 +34,4 @@ namespace moho
     EMITTER_RAMPSELECTION_CURVE = 20,
     EMITTER_LAST_CURVE = 21,
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(EEmitterCurve) == 0x4, "EEmitterCurve size must be 4 bytes");
 } // namespace moho

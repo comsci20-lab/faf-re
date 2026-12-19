@@ -21,9 +21,7 @@ namespace
       return nullptr;
     }
 
-    // The map's mapped type is a CUnitCommand pointer, not a value: the binary's
-    // node is {left,parent,right,key@0x0C,CUnitCommand*@0x10,color@0x14,isNil@0x15}
-    // (see CommandDbMapNodeRuntime in CCommandDb.cpp), so the stored slot is
+    // The map's mapped type is a CUnitCommand pointer, so the stored slot is
     // already the command pointer.
     return it->second;
   }
@@ -61,9 +59,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x007466D0 (FUN_007466D0, ?GetCurrentCommandSource@Sim@Moho@@QBEPBUSSTICommandSource@2@XZ)
- *
- * What it does:
  * Returns the current command-source lane, or `nullptr` for sentinel id.
  */
 const SSTICommandSource* Sim::GetCurrentCommandSource() const
@@ -77,9 +72,6 @@ const SSTICommandSource* Sim::GetCurrentCommandSource() const
 }
 
 /**
- * Address: 0x007466F0 (FUN_007466F0, ?GetCurrentCommandSourceName@Sim@Moho@@QBEPBDXZ)
- *
- * What it does:
  * Returns current command-source name or fallback sentinel text when source id is invalid.
  */
 const char* Sim::GetCurrentCommandSourceName() const
@@ -92,9 +84,6 @@ const char* Sim::GetCurrentCommandSourceName() const
   return source->mName.c_str();
 }
 
-/**
- * Address: 0x00748650 (FUN_00748650, ?SetCommandSource@Sim@Moho@@UAEXI@Z)
- */
 void Sim::SetCommandSource(
   const CommandSourceId sourceId
 )
@@ -104,13 +93,10 @@ void Sim::SetCommandSource(
     return;
   }
 
-  gpg::Warnf("Sim::SetCommandSource(%d): invalid source -- ignoring following commands.", sourceId);
+  scfa::Warnf("Sim::SetCommandSource(%d): invalid source -- subsequent commands dropped.", sourceId);
   mCurCommandSource = static_cast<int32_t>(kInvalidCommandSource);
 }
 
-/**
- * Address: 0x007486B0 (FUN_007486B0, ?OnCommandSourceTerminated@Sim@Moho@@UAEXXZ)
- */
 void Sim::OnCommandSourceTerminated()
 {
   Logf("Command source %s terminated tick %d\n", GetCurrentCommandSourceName(), mCurTick);
@@ -136,22 +122,8 @@ void Sim::OnCommandSourceTerminated()
 }
 
 /**
- * Address: 0x007491C0 (FUN_007491C0, ?ValidateNewCommandId@Sim@Moho@@AAE_NVCmdId@2@PBD@Z)
- *
- * CmdId, const char*
- *
- * What it does:
- * Validates one incoming command id against active command source byte and
- * rejects already-allocated command ids in the command DB map.
- *
- * Real disassembly calls `std::map_uint_CUnitCommand::find` (`sub_6E1940`,
- * cited on `rb_tree::find_node` in `RbTree.h`) directly against
- * `mCommandDB->mCommands` and rejects only when the found node is real and
- * its value is non-null (`a1 == head || !a1->_Myval.cmd` -> allow). It does
- * not null-check `mCommandDB` or the map head first -- both guards were a
- * `CCommandDb` reach-in artifact; `mCommandDB->commands` is
- * `CCommandDB`'s own real typed member (`CCommandDb.h`) and is always valid
- * once `Sim` is constructed.
+ * Validates one incoming command id against active command source byte and rejects already-allocated command ids in the
+ * command DB map.
  */
 bool Sim::ValidateNewCommandId(
   const CmdId cmdId,
@@ -161,14 +133,14 @@ bool Sim::ValidateNewCommandId(
   const char* callsite = callsiteName ? callsiteName : "Sim";
 
   if (mCurCommandSource == kInvalidCommandSource) {
-    gpg::Warnf("%s: ignoring issue of cmd id 0x%08x because there is no command source active.", callsite, cmdId);
+    scfa::Warnf("%s: dropping issue of cmd id 0x%08x because there is no command source active.", callsite, cmdId);
     return false;
   }
 
   const uint32_t sourceByte = static_cast<uint32_t>(static_cast<uint8_t>(cmdId >> 24));
   const uint32_t currentSource = static_cast<uint32_t>(mCurCommandSource);
   if (sourceByte != currentSource) {
-    gpg::Warnf(
+    scfa::Warnf(
       "%s: ignoring issue of cmd id 0x%08x from %s because the id's source (%u) is wrong (should be %u)",
       callsite,
       cmdId,
@@ -184,8 +156,8 @@ bool Sim::ValidateNewCommandId(
     return true;
   }
 
-  gpg::Warnf(
-    "%s: ignoring issue of cmd id 0x%08x from %s because it is already in use.",
+  scfa::Warnf(
+    "%s: dropping issue of cmd id 0x%08x from %s because it is already in use.",
     callsite,
     cmdId,
     GetCurrentCommandSourceName()
@@ -194,12 +166,8 @@ bool Sim::ValidateNewCommandId(
 }
 
 /**
- * Address: 0x00749290 (FUN_00749290)
- *
- * What it does:
  * Validates command-id ownership, filters selected units through sim command
- * access rules, and forwards the recovered shared-command dispatch to unit
- * queues.
+ * access rules, and forwards the shared-command dispatch to unit queues.
  */
 void Sim::IssueCommand(
   const BVSet<EntId, EntIdUniverse>& entities,
@@ -231,10 +199,10 @@ void Sim::IssueCommand(
     collectUnit(static_cast<EntId>(value));
   });
 
-  // 0x00749411..0x0074945E: the DestroySelf cheat test follows the entity loop
-  // directly, so CheatsEnabled() (which folds its flag into the checksum) runs
-  // even when nothing was selected, and a refused order returns without
-  // releasing the command id.
+  // The DestroySelf cheat test follows the entity loop directly, so
+  // CheatsEnabled() (which folds its flag into the checksum) runs even when
+  // nothing was selected, and a refused order returns without releasing the
+  // command id.
   if (commandIssueData.mCommandType == EUnitCommandType::UNITCOMMAND_DestroySelf && !CheatsEnabled()) {
     return;
   }
@@ -248,9 +216,6 @@ void Sim::IssueCommand(
 }
 
 /**
- * Address: 0x007494B0 (FUN_007494B0)
- *
- * What it does:
  * Validates command-id ownership, gathers controllable factory units, and
  * issues one shared factory command to every eligible builder.
  */
@@ -264,10 +229,10 @@ void Sim::IssueFactoryCommand(
     return;
   }
 
-  // 0x00749593 / 0x007495E8: unlike `IssueCommand`, an entity this command
-  // source may not control (out-of-game army, or unauthorised without cheats)
-  // abandons the whole order -- straight to the epilogue, nothing issued and
-  // no id released. A missing entity or a non-unit is only skipped.
+  // Unlike `IssueCommand`, an entity this command source may not control
+  // (out-of-game army, or unauthorised without cheats) abandons the whole order
+  // -- straight to the epilogue, nothing issued and no id released. A missing
+  // entity or a non-unit is only skipped.
   EntitySetTemplate<Unit> selectedFactories{};
   bool rejected = false;
   entities.ForEachValue([this, &selectedFactories, &rejected](const unsigned int value) {
@@ -301,9 +266,6 @@ void Sim::IssueFactoryCommand(
   (void)IssueFactoryCommandToSelectedUnits(this, selectedFactories, commandIssueData, clearQueue);
 }
 
-/**
- * Address: 0x00749680 (FUN_00749680, ?IncreaseCommandCount@Sim@Moho@@UAEXVCmdId@2@H@Z)
- */
 void Sim::IncreaseCommandCount(
   const CmdId cmdId,
   const int count
@@ -315,9 +277,6 @@ void Sim::IncreaseCommandCount(
   }
 }
 
-/**
- * Address: 0x007496E0 (FUN_007496E0, ?DecreaseCommandCount@Sim@Moho@@UAEXVCmdId@2@H@Z)
- */
 void Sim::DecreaseCommandCount(
   const CmdId cmdId,
   const int count
@@ -329,9 +288,6 @@ void Sim::DecreaseCommandCount(
   }
 }
 
-/**
- * Address: 0x00749740 (FUN_00749740, ?SetCommandTarget@Sim@Moho@@UAEXVCmdId@2@ABUSSTITarget@2@@Z)
- */
 void Sim::SetCommandTarget(
   const CmdId cmdId,
   const SSTITarget& target
@@ -347,9 +303,6 @@ void Sim::SetCommandTarget(
   command->SetTarget(aiTarget);
 }
 
-/**
- * Address: 0x00749800 (FUN_00749800, ?SetCommandType@Sim@Moho@@UAEXVCmdId@2@W4EUnitCommandType@2@@Z)
- */
 void Sim::SetCommandType(
   const CmdId cmdId,
   const EUnitCommandType commandType
@@ -364,14 +317,10 @@ void Sim::SetCommandType(
   command->mNeedsUpdate = true;
 }
 
-/**
- * Address: 0x00749860 (FUN_00749860,
- * ?SetCommandCells@Sim@Moho@@UAEXVCmdId@2@ABV?$fastvector@USOCellPos@Moho@@@gpg@@ABV?$Vector3@M@Wm3@@@Z)
- */
 void Sim::SetCommandCells(
   const CmdId cmdId,
-  const gpg::core::FastVector<SOCellPos>& cells,
-  const Wm3::Vector3<float>& targetPosition
+  const scfa::core::FastVector<SOCellPos>& cells,
+  const moho::math::Vector3<float>& targetPosition
 )
 {
   CUnitCommand* command = FindCommandById(mCommandDB, cmdId);
@@ -394,17 +343,14 @@ void Sim::SetCommandCells(
   command->SetTarget(aiTarget);
 }
 
-/**
- * Address: 0x00749970 (FUN_00749970, ?RemoveCommandFromUnitQueue@Sim@Moho@@UAEXVCmdId@2@VEntId@2@@Z)
- */
 void Sim::RemoveCommandFromUnitQueue(
   const CmdId cmdId,
   const EntId unitId
 )
 {
-  // 0x0074997B..0x007499F9: the unit comes from the sim's entity DB (not from
-  // the command's own unit set), and the checks run entity, entity
-  // permission, command, command permission -- in that order.
+  // The unit comes from the sim's entity DB (not from the command's own unit
+  // set), and the checks run entity, entity permission, command, command
+  // permission -- in that order.
   Entity* const entity = FindEntityById(mEntityDB, unitId);
   CUnitCommand* const command = FindCommandById(mCommandDB, cmdId);
   if (!entity || !OkayToMessWith(entity)) {
@@ -436,35 +382,24 @@ void Sim::RemoveCommandFromUnitQueue(
 }
 
 /**
- * Address: 0x00734870 (FUN_00734870, func_TryParseSimCommand)
- *
- * IDA signature:
- * void __cdecl func_TryParseSimCommand(
- *   Moho::Sim *sim,
- *   char *commandText,
- *   Wm3::Vector3<float> *worldPos,
- *   Moho::CArmyImpl *focusArmy,
- *   Moho::EntitySetTemplate<Unit> *selectedUnits);
- *
- * What it does:
- * Parses one or more sim debug command segments, resolves each segment through
- * the global `simcons` registry, applies cheat gating, and dispatches through
- * CSimConCommand virtual handlers.
+ * Parses one or more sim debug command segments, resolves each segment through the global `simcons` registry, applies
+ * cheat gating, and dispatches through CSimConCommand virtual handlers.
  */
 void Sim::TryParseSimCommand(
   const char* command,
-  const Wm3::Vector3<float>& worldPos,
+  const moho::math::Vector3<float>& worldPos,
   CArmyImpl* focusArmy,
   EntitySetTemplate<Unit>& selectedUnits
 )
 {
   const char* const rawCommandText = command ? command : "";
   fa::string remaining(rawCommandText);
-  Wm3::Vector3<float>* const mutableWorldPos = const_cast<Wm3::Vector3<float>*>(&worldPos);
+  moho::math::Vector3<float>* const mutableWorldPos = const_cast<moho::math::Vector3<float>*>(&worldPos);
 
   while (!remaining.empty()) {
-    // 0x00734906: the console's own parser, which splits on spaces and tabs only. A line break stays in its token, so
-    // multi-line SimLua code keeps its lines and a `--` comment ends where its line does.
+    // The console's own parser, which splits on spaces and tabs only. A line break stays
+    // in its token, so multi-line SimLua code keeps its lines and a `--` comment ends
+    // where its line does.
     fa::vector<fa::string> tokens;
     fa::string nextCommandChain;
     CON_ParseCommand(remaining.c_str(), tokens, nextCommandChain);
@@ -479,10 +414,9 @@ void Sim::TryParseSimCommand(
       CSimConCommand* const simCommand = FindSimConCommand(parsedCommand.front());
       if (!simCommand) {
         Printf(
-          "Unknown sim command '%s' [invoked by %s]", parsedCommand.front().c_str(), GetCurrentCommandSourceName()
+          "No such sim command '%s' [invoked by %s]", parsedCommand.front().c_str(), GetCurrentCommandSourceName()
         );
       } else {
-        // 0x00734963 skips the check when the stored flag is nonzero.
         const bool requiresCheat = simCommand->mAllowWithoutCheats == 0;
         if (requiresCheat && !CheatsEnabled()) {
           return;
@@ -497,10 +431,10 @@ void Sim::TryParseSimCommand(
           (void)simCommand->Run(this, &parsedCommand, mutableWorldPos, focusArmy, &selectedUnits);
         } catch (const std::exception& ex) {
           const char* const errorText = ex.what() ? ex.what() : "<unknown>";
-          gpg::Warnf("error running sim console command %s: %s", rawCommandText, errorText);
+          scfa::Warnf("failed to run sim console command %s: %s", rawCommandText, errorText);
 
           if (requiresCheat) {
-            Printf("error running sim console command %s: %s", rawCommandText, errorText);
+            Printf("failed to run sim console command %s: %s", rawCommandText, errorText);
           }
         }
       }
@@ -511,15 +445,12 @@ void Sim::TryParseSimCommand(
 }
 
 /**
- * Address: 0x00749DA0 (FUN_00749DA0)
- *
- * What it does:
  * Collects selected units into a temporary entity-set payload and forwards the
  * parsed command line through the sim debug parser chain.
  */
 void Sim::ExecuteDebugCommand(
   const char* command,
-  const Wm3::Vector3<float>& worldPos,
+  const moho::math::Vector3<float>& worldPos,
   const uint32_t focusArmy,
   const BVSet<EntId, EntIdUniverse>& entities
 )
@@ -550,7 +481,6 @@ void Sim::ExecuteDebugCommand(
     focusArmyPtr = mArmiesList[focusArmy];
   }
 
-  // 0x00734870 parser chain is now lifted in native C++ via TryParseSimCommand().
   TryParseSimCommand(command, worldPos, focusArmyPtr, selectedUnits);
   DestroySimDebugEntitySet(selectedUnits);
 }

@@ -2,12 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/render/SmaaRenderer.h"
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/OutputContext.hpp"
-#include "gpg/gal/RenderTargetContext.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 #include "moho/render/FxaaRenderer.h"
 #include "moho/render/SmaaShader.h"
 
@@ -36,32 +36,32 @@ namespace moho
     if (ren_Fxaa != 2) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
     if (device != mDevice) {
       *this = SmaaRenderer();
       mDevice = device;
-      gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+      scfa::gal::DeviceContext* const context = device->GetDeviceContext();
       const bool modern = context != nullptr &&
-        (context->mDeviceType == gpg::gal::DeviceApi::Direct3D11 ||
-         context->mDeviceType == gpg::gal::DeviceApi::Direct3D12 ||
-         context->mDeviceType == gpg::gal::DeviceApi::Vulkan);
-      if (modern && (device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0U) {
+        (context->mDeviceType == scfa::gal::DeviceApi::Direct3D11 ||
+         context->mDeviceType == scfa::gal::DeviceApi::Direct3D12 ||
+         context->mDeviceType == scfa::gal::DeviceApi::Vulkan);
+      if (modern && (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U) {
         const auto make = [&](const char* const name, const char* const pixelEntry, const std::uint8_t mask) {
-          gpg::gal::GpuProgramDesc desc{};
+          scfa::gal::GpuProgramDesc desc{};
           desc.name = name;
           desc.source = kSmaaShaderSource;
           desc.sourceBytes = sizeof(kSmaaShaderSource) - 1U;
           desc.vertexEntry = "SmaaVS";
           desc.pixelEntry = pixelEntry;
-          desc.blend = gpg::gal::GpuBlend::Opaque;
+          desc.blend = scfa::gal::GpuBlend::Opaque;
           desc.colorWriteMask = mask;
           desc.depthTest = false;
           desc.depthWrite = false;
           desc.cullBackFaces = false;
-          desc.sampler = gpg::gal::GpuSampler::LinearClamp;
+          desc.sampler = scfa::gal::GpuSampler::LinearClamp;
           return device->CreateGpuProgram(desc);
         };
         mEdges = make("SmaaEdges", "SmaaEdgePS", 0x0FU);
@@ -70,7 +70,7 @@ namespace moho
       }
       mSupported = mEdges != nullptr && mWeights != nullptr && mBlend != nullptr;
       if (mSupported) {
-        gpg::Logf("SMAA: available on this renderer (ren_Fxaa %d)", ren_Fxaa);
+        scfa::Logf("SMAA: available on this renderer (ren_Fxaa %d)", ren_Fxaa);
       }
     }
     return mSupported && !mFailed;
@@ -89,7 +89,7 @@ namespace moho
     // Creating a render target resets the device's viewport on some backends; the caller puts its own back.
     D3DVIEWPORT9 saved{};
     mDevice->GetViewport(&saved);
-    const gpg::gal::RenderTargetContext context(
+    const scfa::gal::RenderTargetContext context(
       static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), kEightBitFormat
     );
     mEdgeTarget = mDevice->CreateRenderTarget(&context);
@@ -99,17 +99,17 @@ namespace moho
       mEdgeTarget.reset();
       mWeightTarget.reset();
       mFailed = true;
-      gpg::Warnf("SMAA is off: no %dx%d edge and blend weight targets", width, height);
+      scfa::Warnf("SMAA is off: no %dx%d edge and blend weight targets", width, height);
       return false;
     }
     mWidth = width;
     mHeight = height;
-    gpg::Logf("SMAA: %dx%d edge and blend weight targets", width, height);
+    scfa::Logf("SMAA: %dx%d edge and blend weight targets", width, height);
     return true;
   }
 
   void SmaaRenderer::Render(
-    gpg::gal::RenderTarget& copy,
+    scfa::gal::RenderTarget& copy,
     const int width,
     const int height
   )
@@ -117,7 +117,7 @@ namespace moho
     if (!mSupported || mFailed || width <= 0 || height <= 0 || !EnsureTargets(width, height)) {
       return;
     }
-    gpg::gal::OutputContext savedContext;
+    scfa::gal::OutputContext savedContext;
     mDevice->GetContext(&savedContext);
     D3DVIEWPORT9 view{};
     mDevice->GetViewport(&view);
@@ -128,12 +128,12 @@ namespace moho
     // left outside that rectangle, and the weight search reads some pixels past it, so a view smaller than the head
     // clears the target first.
     const auto intoTarget = [&](
-                              gpg::gal::GpuProgram* const program,
-                              const std::shared_ptr<gpg::gal::RenderTarget>& output,
-                              gpg::gal::RenderTarget* const first
+                              scfa::gal::GpuProgram* const program,
+                              const std::shared_ptr<scfa::gal::RenderTarget>& output,
+                              scfa::gal::RenderTarget* const first
                             ) {
-      const std::shared_ptr<gpg::gal::DepthStencilTarget> noDepth;
-      const gpg::gal::OutputContext target(output, noDepth);
+      const std::shared_ptr<scfa::gal::DepthStencilTarget> noDepth;
+      const scfa::gal::OutputContext target(output, noDepth);
       mDevice->ClearTarget(&target);
       if (!wholeTarget) {
         D3DVIEWPORT9 all = view;
@@ -145,7 +145,7 @@ namespace moho
         mDevice->Clear(true, false, false, 0U, 1.0f, 0);
       }
       mDevice->SetViewport(&view);
-      gpg::gal::GpuDrawCall draw{};
+      scfa::gal::GpuDrawCall draw{};
       draw.program = program;
       draw.bindings.targets[0] = first;
       draw.vertexCountPerInstance = 3U;
@@ -157,7 +157,7 @@ namespace moho
 
     mDevice->ClearTarget(&savedContext);
     mDevice->SetViewport(&view);
-    gpg::gal::GpuDrawCall draw{};
+    scfa::gal::GpuDrawCall draw{};
     draw.program = mBlend.get();
     draw.bindings.targets[0] = &copy;
     draw.bindings.targets[1] = mWeightTarget.get();

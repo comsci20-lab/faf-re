@@ -20,7 +20,7 @@
 #include "CMessage.h"
 #include "CMessageStream.h"
 #include "MatchLobbyMsg.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "INetConnection.h"
 #include "lua/LuaObject.h"
 #include "moho/misc/StartupHelpers.h"
@@ -172,9 +172,8 @@ namespace
   // wraps as an upvalue: this wrapper, the engine's own lobby hook, a UI mod or two.
   constexpr int kWrapperDepth = 4;
 
-  // Pushes the upvalue called `name` of the function at the absolute or upvalue index
-  // `function`, or of a function it holds as an upvalue, `depth` levels down. False with
-  // nothing pushed if not found.
+  // Pushes the upvalue called `name` of the function at the absolute or upvalue index `function`, or of a function it
+  // holds as an upvalue, `depth` levels down. False with nothing pushed if not found.
   [[nodiscard]] bool PushUpvalueNamed(
     lua_State* const state,
     const int function,
@@ -205,9 +204,8 @@ namespace
     }
   }
 
-  // Pushes the script's file-local GUI, an upvalue of its SetSlotInfo, which is found
-  // under whatever wraps it (the function at the absolute or upvalue index `function`).
-  // False with nothing pushed if not found.
+  // Pushes the script's file-local GUI, an upvalue of its SetSlotInfo, which is found under whatever wraps it (the
+  // function at the absolute or upvalue index `function`). False with nothing pushed if not found.
   [[nodiscard]] bool PushLobbyGui(
     lua_State* const state,
     const int function
@@ -230,7 +228,7 @@ namespace
       static bool saidMissing = false;
       if (!saidMissing) {
         saidMissing = true;
-        gpg::Warnf("PEERS: the lobby script's GUI was not found, no style shown");
+        scfa::Warnf("PEERS: the lobby script's GUI was not found, no style shown");
       }
     }
     if (found && lua_type(state, -1) == LUA_TTABLE) {
@@ -245,7 +243,7 @@ namespace
             lua_pushvalue(state, -2);
             lua_pushstring(state, style.c_str());
             if (LuaCallProtected(state, 2, 0) != 0) {
-              gpg::Warnf("PEERS: could not show a style on slot %d", static_cast<int>(slot));
+              scfa::Warnf("PEERS: could not show a style on slot %d", static_cast<int>(slot));
             }
           }
         }
@@ -254,9 +252,8 @@ namespace
     lua_settop(state, top);
   }
 
-  // Stands in for the lobby script's SetSlotInfo(slotNum, playerInfo): the script's
-  // function is upvalue 1. It sets the name's colour by the slot's state, so a style
-  // goes on after it, over the host, player and local colours.
+  // Stands in for the lobby script's SetSlotInfo(slotNum, playerInfo): the script's function is upvalue 1. It sets the
+  // name's colour by the slot's state, so a style goes on after it, over the host, player and local colours.
   int SetSlotInfoWithStyle(
     lua_State* const state
   )
@@ -298,7 +295,7 @@ CMatchLobbyPeerFeatures::CMatchLobbyPeerFeatures(
   sSaveLobby = &lobby;
   gSessionSaveLobbySend = &SendSavePayload;
   if (mFlowField) {
-    gpg::Logf("PEERS: this lobby plays with flow-field pathing; players without it can't join");
+    scfa::Logf("PEERS: this lobby plays with flow-field pathing; players without it can't join");
   }
 }
 
@@ -376,14 +373,14 @@ void CMatchLobbyPeerFeatures::LoadKey()
   const bool parsed = ParseHex(seedText, seed) && ParseHex(colorText, color);
   seedText.assign(seedText.size(), '\0');
   if (!parsed) {
-    gpg::Warnf("PEERS: style key file is malformed, no style");
+    scfa::Warnf("PEERS: style key file is malformed, no style");
     return;
   }
 
   auto key = std::make_unique<StyleSigningKey>();
   MakeStyleSigningKey(seed, *key);
   if (key->publicKey != kStylePublicKey) {
-    gpg::Warnf("PEERS: style key is not the known key, no style");
+    scfa::Warnf("PEERS: style key is not the known key, no style");
     return;
   }
   mKey = std::move(key);
@@ -401,7 +398,8 @@ void CMatchLobbyPeerFeatures::PeerEstablished(
     return;
   }
 
-  std::uint64_t mask = PeerBuildMask() | (mKey != nullptr ? PeerFeatureBit(EPeerFeature::SignedStyle) : 0u);
+  std::uint64_t mask = PeerBuildMask() | (mKey != nullptr ? PeerFeatureBit(EPeerFeature::SignedStyle) : 0u) |
+    PeerFeatureBit(EPeerFeature::LobbyConnectionTest);
   if (mFlowField) {
     mask |= PeerFeatureBit(EPeerFeature::FlowFieldPathing);
   }
@@ -431,7 +429,7 @@ bool CMatchLobbyPeerFeatures::Receive(
       return false;
     }
     state.announced = true;
-    gpg::Logf(
+    scfa::Logf(
       "PEERS: lobby player %d:%s runs our engine, features %016llx, build %s",
       peer.uid,
       peer.playerName.c_str(),
@@ -491,12 +489,12 @@ bool CMatchLobbyPeerFeatures::Receive(
     std::memcpy(color.data(), payload + 1, color.size());
     std::memcpy(signature.data(), payload + 1 + color.size(), signature.size());
     if (!CheckStyle(kStylePublicKey, peer.uid, localUid, state.challenge, color, signature)) {
-      gpg::Logf("PEERS: lobby player %d:%s gave a style proof that does not check", peer.uid, peer.playerName.c_str());
+      scfa::Logf("PEERS: lobby player %d:%s gave a style proof that does not check", peer.uid, peer.playerName.c_str());
       return false;
     }
     state.hasStyle = true;
     state.style = color;
-    gpg::Logf("PEERS: lobby player %d:%s has style %s", peer.uid, peer.playerName.c_str(), FormatColor(color).c_str());
+    scfa::Logf("PEERS: lobby player %d:%s has style %s", peer.uid, peer.playerName.c_str(), FormatColor(color).c_str());
     return true;
   }
 
@@ -513,6 +511,14 @@ CMatchLobbyPeerFeatures::EFlowFieldAgreement CMatchLobbyPeerFeatures::FlowFieldA
   }
   const bool peerHas = (found->second.announcement.mask & PeerFeatureBit(EPeerFeature::FlowFieldPathing)) != 0u;
   return peerHas == mFlowField ? EFlowFieldAgreement::Agrees : EFlowFieldAgreement::Differs;
+}
+
+std::uint64_t CMatchLobbyPeerFeatures::AnnouncedMask(
+  const std::int32_t uid
+) const
+{
+  const auto found = mPeers.find(uid);
+  return found != mPeers.end() && found->second.announced ? found->second.announcement.mask : 0u;
 }
 
 std::chrono::steady_clock::duration CMatchLobbyPeerFeatures::SinceEstablished(

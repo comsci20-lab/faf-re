@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/debug/RDebugOverlayReflectionHelpers.h"
 
 #include "moho/render/RDebugOverlay.h"
@@ -8,81 +8,78 @@
 
 namespace
 {
-  [[nodiscard]] gpg::RType* CachedRDebugOverlayType()
+  [[nodiscard]] scfa::RType* CachedRDebugOverlayType()
   {
-    static gpg::RType* sType = nullptr;
+    static scfa::RType* sType = nullptr;
     return moho::debug_reflection::ResolveCachedType(sType, typeid(moho::RDebugOverlay));
   }
 
-  [[nodiscard]] gpg::RType* CachedRTypeType()
+  [[nodiscard]] scfa::RType* CachedRTypeType()
   {
-    static gpg::RType* sType = nullptr;
-    return moho::debug_reflection::ResolveCachedType(sType, typeid(gpg::RType));
+    static scfa::RType* sType = nullptr;
+    return moho::debug_reflection::ResolveCachedType(sType, typeid(scfa::RType));
   }
 
-  [[nodiscard]] gpg::RType* CachedRObjectType()
+  [[nodiscard]] scfa::RType* CachedRObjectType()
   {
-    static gpg::RType* sType = nullptr;
-    return moho::debug_reflection::ResolveCachedType(sType, typeid(gpg::RObject));
+    static scfa::RType* sType = nullptr;
+    return moho::debug_reflection::ResolveCachedType(sType, typeid(scfa::RObject));
   }
 } // namespace
 
 namespace moho::debug_reflection
 {
 
-  gpg::RRef MakeRef(
+  scfa::RRef MakeRef(
     void* object,
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
     out.mType = typeInfo;
     return out;
   }
 
   void AddBase(
-    gpg::RType* const owner,
-    gpg::RType* const baseType
+    scfa::RType* const owner,
+    scfa::RType* const baseType
   )
   {
     if (owner == nullptr || baseType == nullptr) {
       return;
     }
 
-    gpg::AddReflectedBaseType(owner, baseType);
+    scfa::AddReflectedBaseType(owner, baseType);
   }
 
   void AddBaseRDebugOverlay(
-    gpg::RType* const owner
+    scfa::RType* const owner
   )
   {
     AddBase(owner, CachedRDebugOverlayType());
   }
 
   void AddBaseRType(
-    gpg::RType* const owner
+    scfa::RType* const owner
   )
   {
     AddBase(owner, CachedRTypeType());
   }
 
   void AddBaseRObject(
-    gpg::RType* const owner
+    scfa::RType* const owner
   )
   {
     AddBase(owner, CachedRObjectType());
   }
 
   /**
-   * Address: 0x0086D7E0 (FUN_0086D7E0, gpg::RType::AddBase_CScriptObject)
-   *
-   * What it does:
    * Registers `moho::CScriptObject` as a reflected base of `owner`, naming the
    * base field after the base type.
    */
   void AddBaseCScriptObject(
-    gpg::RType* const owner
+    scfa::RType* const owner
   )
   {
     AddBase(owner, moho::CScriptObject::StaticGetClass());

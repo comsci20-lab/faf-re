@@ -7,18 +7,18 @@
 #include <cstring>
 #include <limits>
 
-#include "gpg/core/containers/FastVectorUIntReflection.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/FastVectorUIntReflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/sim/SimBlockLane.h"
 
 #if SCFA_ARCH_64BIT
 namespace
 {
   const bool gSimBlockLaneWatchesUIntStorage = []() noexcept {
-    gpg::core::detail::gUIntStorageAllocated = &moho::SimBlockLane::NoteStorageAllocated;
-    gpg::core::detail::gUIntStorageFreed = &moho::SimBlockLane::NoteStorageFreed;
+    scfa::core::detail::gUIntStorageAllocated = &moho::SimBlockLane::NoteStorageAllocated;
+    scfa::core::detail::gUIntStorageFreed = &moho::SimBlockLane::NoteStorageFreed;
     return true;
   }();
 } // namespace
@@ -32,9 +32,9 @@ namespace
   constexpr unsigned int kWordShift = 5u;
   constexpr unsigned int kWordBitMask = kBitsPerWord - 1u;
 
-  [[nodiscard]] const gpg::RRef& NullOwnerRef()
+  [[nodiscard]] const scfa::RRef& NullOwnerRef()
   {
-    static const gpg::RRef kNullOwner{nullptr, nullptr};
+    static const scfa::RRef kNullOwner{nullptr, nullptr};
     return kNullOwner;
   }
 
@@ -128,13 +128,9 @@ namespace
   }
 } // namespace
 
-gpg::RType* BVIntSet::sType = nullptr;
+scfa::RType* BVIntSet::sType = nullptr;
 
 /**
- * Address: 0x00401050 (FUN_00401050)
- * Address: 0x00401070 (FUN_00401070)
- *
- * What it does:
  * Packs `{owner, value}` into a BVIntSet index pair.
  */
 BVIntSetIndex moho::MakeBVIntSetIndex(
@@ -146,11 +142,7 @@ BVIntSetIndex moho::MakeBVIntSetIndex(
 }
 
 /**
- * Address: 0x00401E10 (FUN_00401E10)
- *
- * What it does:
- * Copies the first-word index and the word storage; the binary never writes
- * +0x04 here (0x00401E17..0x00401E22), so it keeps its default.
+ * Copies the first-word index and the word storage, so it keeps its default.
  */
 BVIntSet::BVIntSet(
   const BVIntSet& set
@@ -169,7 +161,6 @@ BVIntSet& BVIntSet::operator=(
   }
 
   mFirstWordIndex = set.mFirstWordIndex;
-  mReservedMetaWord = set.mReservedMetaWord;
   mWords.ResetFrom(set.mWords);
   return *this;
 }
@@ -209,9 +200,6 @@ unsigned int BVIntSet::Max() const
 }
 
 /**
- * Address: 0x004010A0 (FUN_004010A0)
- *
- * What it does:
  * Builds the begin iterator/index pair `{this, GetNext(UINT_MAX)}`.
  */
 BVIntSetIndex BVIntSet::BeginIndex()
@@ -220,9 +208,6 @@ BVIntSetIndex BVIntSet::BeginIndex()
 }
 
 /**
- * Address: 0x004010C0 (FUN_004010C0)
- *
- * What it does:
  * Builds the end iterator/index pair `{this, 32 * (mFirstWordIndex + wordCount)}`.
  */
 BVIntSetIndex BVIntSet::EndIndex()
@@ -232,10 +217,6 @@ BVIntSetIndex BVIntSet::EndIndex()
 }
 
 /**
- * Address: 0x004010E0 (FUN_004010E0)
- * Address: 0x100010A0
- *
- * What it does:
  * ORs a half-open value range [lower, upper) from `from` into this set.
  */
 void BVIntSet::AddFrom(
@@ -278,10 +259,6 @@ void BVIntSet::AddFrom(
 }
 
 /**
- * Address: 0x00401670 (FUN_00401670)
- * Address: 0x10001380
- *
- * What it does:
  * Clears bits in [lower.mValue, upper.mValue), compacts, and returns `{this, min(upper, Max())}`.
  */
 BVIntSetIndex BVIntSet::ClearRange(
@@ -320,10 +297,6 @@ BVIntSetIndex BVIntSet::ClearRange(
 }
 
 /**
- * Address: 0x00401730 (FUN_00401730)
- * Address: 0x10001440
- *
- * What it does:
  * Returns the number of set bits in the current wordIndex span.
  */
 unsigned int BVIntSet::Count() const
@@ -336,9 +309,6 @@ unsigned int BVIntSet::Count() const
 }
 
 /**
- * Address: 0x004035F0 (FUN_004035F0, Moho::BVIntSet::Contains)
- *
- * What it does:
  * Returns whether `val` bit is set in this set.
  */
 bool BVIntSet::Contains(
@@ -356,9 +326,6 @@ bool BVIntSet::Contains(
 }
 
 /**
- * Address: 0x006D3090 (FUN_006D3090, Moho::BVIntSet::Get)
- *
- * What it does:
  * Returns `{this, val}` when the bit exists; otherwise returns `{this, Max()}`.
  */
 BVIntSetIndex BVIntSet::Get(
@@ -373,10 +340,6 @@ BVIntSetIndex BVIntSet::Get(
 }
 
 /**
- * Address: 0x004017B0 (FUN_004017B0)
- * Address: 0x100014C0
- *
- * What it does:
  * Returns the next set value strictly greater than `val`, or Max() when exhausted.
  */
 unsigned int BVIntSet::GetNext(
@@ -413,10 +376,6 @@ unsigned int BVIntSet::GetNext(
 }
 
 /**
- * Address: 0x004018A0 (FUN_004018A0)
- * Address: 0x100015B0
- *
- * What it does:
  * Trims zero words on both sides and normalizes empty-state storage.
  */
 void BVIntSet::Finalize()
@@ -455,10 +414,6 @@ void BVIntSet::Finalize()
 }
 
 /**
- * Address: 0x00401980 (FUN_00401980)
- * Address: 0x10001690
- *
- * What it does:
  * Ensures wordIndex coverage for [lower, upper) by prepending/appending zero words as needed.
  */
 void BVIntSet::EnsureBounds(
@@ -505,10 +460,6 @@ void BVIntSet::EnsureBounds(
 }
 
 /**
- * Address: 0x00401A90 (FUN_00401A90)
- * Address: 0x100017A0
- *
- * What it does:
  * Clears all bits from this set that are present in `from`, then compacts.
  */
 void BVIntSet::RemoveAllFrom(
@@ -534,9 +485,6 @@ void BVIntSet::RemoveAllFrom(
 }
 
 /**
- * Address: 0x00401AF0 (FUN_00401AF0)
- *
- * What it does:
  * Intersects this set with `other` and trims to the non-zero overlap span.
  */
 void BVIntSet::IntersectWith(
@@ -597,9 +545,6 @@ void BVIntSet::IntersectWith(
 }
 
 /**
- * Address: 0x00401C50 (FUN_00401C50)
- *
- * What it does:
  * Compares set base index and all payload words for exact equality.
  */
 bool BVIntSet::Equals(
@@ -628,10 +573,6 @@ bool BVIntSet::Equals(
 }
 
 /**
- * Address: 0x00401CA0 (FUN_00401CA0)
- * Address: 0x006D3220 (FUN_006D3220)
- *
- * What it does:
  * Returns whether two sets differ.
  */
 bool moho::operator!=(
@@ -643,9 +584,6 @@ bool moho::operator!=(
 }
 
 /**
- * Address: 0x00401CB0 (FUN_00401CB0)
- *
- * What it does:
  * Builds the union of `*this` and `rhs` into `out`.
  */
 BVIntSet* BVIntSet::Union(
@@ -666,9 +604,6 @@ BVIntSet* BVIntSet::Union(
 }
 
 /**
- * Address: 0x00401F60 (FUN_00401F60)
- *
- * What it does:
  * Builds the trimmed intersection of `*this` and `rhs` into `out`.
  */
 BVIntSet* BVIntSet::Intersect(
@@ -682,9 +617,6 @@ BVIntSet* BVIntSet::Intersect(
 }
 
 /**
- * Address: 0x00402110 (FUN_00402110)
- *
- * What it does:
  * Builds `*this & ~rhs` into `out` and compacts the result.
  */
 BVIntSet* BVIntSet::Subtract(
@@ -707,17 +639,6 @@ BVIntSet* BVIntSet::Subtract(
 }
 
 /**
- * Address: 0x004036A0 (FUN_004036A0)
- * Address: 0x008AA7F0 (FUN_008AA7F0 -- a call site that discards the result:
- *   `sub esp,0xC / lea eax,[esp] / push eax / call 0x004036A0 / add esp,0xC`,
- *   which is the hidden return slot this 0x0C-by-value signature forces the
- *   compiler to materialise even when nobody reads it -- plain `set->Add(val);`
- *   as a statement. Zero callers, unreachable; formerly
- *   `BVIntSetAddThunkWithOutResult` in this file, which described it as an
- *   out-result adapter and gave it three parameters the body never passes,
- *   removed 2026-09-22.)
- *
- * What it does:
  * Sets one bit and returns `{this, value, wasInserted}`.
  */
 BVIntSetAddResult BVIntSet::Add(
@@ -736,9 +657,6 @@ BVIntSetAddResult BVIntSet::Add(
 }
 
 /**
- * Address: 0x00403650 (FUN_00403650)
- *
- * What it does:
  * Clears one bit, finalizes storage, and reports whether that bit was previously set.
  */
 bool BVIntSet::Remove(
@@ -759,27 +677,21 @@ bool BVIntSet::Remove(
 }
 
 /**
- * Address: 0x004032A0 (FUN_004032A0, Moho::BVIntSet::MemberDeserialize)
- *
- * IDA signature:
- * void __usercall Moho::BVIntSet::MemberDeserialize(Moho::BVIntSet *a1@<eax>, gpg::ReadArchive *a3@<esi>);
- *
- * What it does:
  * Reads the base word index and packed word-vector payload from archive.
  */
 void BVIntSet::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
-  GPG_ASSERT(archive != nullptr);
+  SCFA_ASSERT(archive != nullptr);
   if (!archive) {
     return;
   }
 
   archive->ReadUInt(&mFirstWordIndex);
 
-  gpg::RType* const vectorType = gpg::ResolveFastVectorUIntType();
-  GPG_ASSERT(vectorType != nullptr);
+  scfa::RType* const vectorType = scfa::ResolveFastVectorUIntType();
+  SCFA_ASSERT(vectorType != nullptr);
   if (!vectorType) {
     return;
   }
@@ -788,27 +700,21 @@ void BVIntSet::MemberDeserialize(
 }
 
 /**
- * Address: 0x004032F0 (FUN_004032F0, Moho::BVIntSet::MemberSerialize)
- *
- * IDA signature:
- * void __usercall Moho::BVIntSet::MemberSerialize(Moho::BVIntSet *a1@<eax>, BinaryWriteArchive *a2@<esi>);
- *
- * What it does:
  * Writes the base word index and packed word-vector payload to archive.
  */
 void BVIntSet::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
-  GPG_ASSERT(archive != nullptr);
+  SCFA_ASSERT(archive != nullptr);
   if (!archive) {
     return;
   }
 
   archive->WriteUInt(mFirstWordIndex);
 
-  gpg::RType* const vectorType = gpg::ResolveFastVectorUIntType();
-  GPG_ASSERT(vectorType != nullptr);
+  scfa::RType* const vectorType = scfa::ResolveFastVectorUIntType();
+  SCFA_ASSERT(vectorType != nullptr);
   if (!vectorType) {
     return;
   }

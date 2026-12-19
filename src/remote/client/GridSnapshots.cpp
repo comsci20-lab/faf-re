@@ -6,7 +6,7 @@
 #include "moho/sim/CIntelGrid.h"
 #include "moho/sim/SimDriver.h"
 
-// Engine addition, server mode: see GridSnapshots.h.
+// Added in our engine implementation, server mode: see GridSnapshots.h.
 
 namespace scfa::remote::client
 {

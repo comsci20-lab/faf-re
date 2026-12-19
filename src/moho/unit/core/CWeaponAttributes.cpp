@@ -8,9 +8,6 @@
 
 namespace moho
 {
-  /**
-   * Address: 0x006D3230 (FUN_006D3230, ??0CWeaponAttributes@Moho@@QAE@@Z)
-   */
   CWeaponAttributes::CWeaponAttributes(
     RUnitBlueprintWeapon* const blueprint
   )
@@ -21,12 +18,12 @@ namespace moho
     , mMaxRadius(-1.0f)
     , mMinRadiusSq(-1.0f)
     , mMaxRadiusSq(-1.0f)
-    , mMaxHeightDiff(gpg::pInf)
+    , mMaxHeightDiff(scfa::pInf)
     , mType()
     , mDamageRadius(-1.0f)
     , mDamage(-1.0f)
-    , mUnknown_0044(-1.0f)
-    , mUnknown_0048(-1.0f)
+    , mUnusedSaveFloat0(-1.0f)
+    , mUnusedSaveFloat1(-1.0f)
   {
     if (mBlueprint) {
       mMinRadiusSq = mBlueprint->MinRadius * mBlueprint->MinRadius;
@@ -34,9 +31,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x006D3340 (FUN_006D3340, Moho::CWeaponAttributes::SetType)
-   */
   void CWeaponAttributes::SetType(
     fa::string type
   )
@@ -44,9 +38,6 @@ namespace moho
     mType.assign(type, 0u, fa::string::npos);
   }
 
-  /**
-   * Address: 0x006D3490 (FUN_006D3490)
-   */
   float CWeaponAttributes::GetDamage() const
   {
     if (mDamage < 0.0f && mBlueprint != nullptr) {
@@ -56,9 +47,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006D3430 (FUN_006D3430, Moho::CWeaponAttributes::GetName)
-   *
-   * What it does:
    * Returns `mType` when non-empty; otherwise returns `mBlueprint->mDamageType`.
    */
   fa::string CWeaponAttributes::GetName() const

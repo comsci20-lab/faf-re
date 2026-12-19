@@ -3,11 +3,11 @@
 #include "editor/ui/EdPopouts.h"
 
 #include "editor/ui/EdImGuiRenderer.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/StartupHelpers.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/Head.hpp"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/Head.hpp"
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_internal.h"
@@ -139,7 +139,7 @@ namespace scfa::editor::popouts
       viewport->PlatformRequestResize = false;
       slot->viewport = viewport;
       slot->seenSince = std::chrono::steady_clock::now();
-      gpg::Logf("editor: pop-out window %u for a panel", static_cast<unsigned>(slot->head));
+      scfa::Logf("editor: pop-out window %u for a panel", static_cast<unsigned>(slot->head));
     }
 
     void DestroyPooled(
@@ -202,7 +202,7 @@ namespace scfa::editor::popouts
   }
 
   void AddHeads(
-    gpg::gal::DeviceContext& context,
+    scfa::gal::DeviceContext& context,
     void* const frame,
     const int count,
     const std::uint32_t firstHead
@@ -236,7 +236,7 @@ namespace scfa::editor::popouts
       if (slot.window == nullptr) {
         break;
       }
-      gpg::gal::Head head{};
+      scfa::gal::Head head{};
       head.mWindowed = false; // a window (the flag is the full-screen one)
       head.mWidth = 64U;
       head.mHeight = 64U;
@@ -270,7 +270,7 @@ namespace scfa::editor::popouts
       gPlatformProc == nullptr || gBackendCreate == nullptr || gBackendDestroy == nullptr || gBackendShow == nullptr
     ) {
       io.ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
-      gpg::Warnf("editor: pop-out windows are off (ImGui's Windows backend has no platform windows)");
+      scfa::Warnf("editor: pop-out windows are off (ImGui's Windows backend has no platform windows)");
       return;
     }
     platform.Platform_CreateWindow = &CreatePooled;
@@ -279,9 +279,9 @@ namespace scfa::editor::popouts
     // `/popouttest` (test runs): every floating panel gets a window of its own, as a drag out of the window would.
     if (moho::CFG_GetArgOption("/popouttest", 0, nullptr)) {
       io.ConfigViewportsNoAutoMerge = true;
-      gpg::Logf("editor: pop-out test: every floating panel in a window of its own");
+      scfa::Logf("editor: pop-out test: every floating panel in a window of its own");
     }
-    gpg::Logf("editor: pop-out windows: up to %d panels out of the window", Capacity());
+    scfa::Logf("editor: pop-out windows: up to %d panels out of the window", Capacity());
   }
 
   void BeforeNewFrame(
@@ -325,7 +325,7 @@ namespace scfa::editor::popouts
         ImGui::SetWindowPos(viewport->Window, inside, ImGuiCond_Always);
         if (!gToldFull) {
           gToldFull = true;
-          gpg::Warnf("editor: pop-out windows: at most %d panels can be out of the window at once", Capacity());
+          scfa::Warnf("editor: pop-out windows: at most %d panels can be out of the window at once", Capacity());
         }
       }
     }
@@ -339,7 +339,7 @@ namespace scfa::editor::popouts
   }
 
   bool WantHeadSizes(
-    gpg::gal::DeviceContext& context
+    scfa::gal::DeviceContext& context
   )
   {
     bool changed = false;
@@ -358,7 +358,7 @@ namespace scfa::editor::popouts
         slot.seenHeight = height;
         slot.seenSince = now;
       }
-      gpg::gal::Head& head = context.GetHead(slot.head);
+      scfa::gal::Head& head = context.GetHead(slot.head);
       if (
         (head.mWidth != width || head.mHeight != height) && !buttonDown &&
         now - slot.seenSince >= std::chrono::milliseconds(250)
@@ -383,8 +383,8 @@ namespace scfa::editor::popouts
     if (!draw) {
       return;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    const gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    const scfa::gal::DeviceContext* const context = device->GetDeviceContext();
     for (const Slot& slot : Pool()) {
       if (
         slot.viewport == nullptr || slot.viewport->DrawData == nullptr ||
@@ -393,7 +393,7 @@ namespace scfa::editor::popouts
       ) {
         continue;
       }
-      const gpg::gal::Head& head = context->GetHead(slot.head);
+      const scfa::gal::Head& head = context->GetHead(slot.head);
       device->ClearTarget(device->GetHeadOutputContext(slot.head));
       device->BeginScene();
       D3DVIEWPORT9 port{};

@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.5): the platform services of
+// Added in our engine implementation (dedicated-server plan WPL.5): the platform services of
 // moho/misc/WinPlatform.cpp for the Linux build, which leaves that file out (it is built on
 // dbghelp, message boxes and the crash-report attachment list).
 //
@@ -24,7 +24,7 @@
 #include <cxxabi.h>
 #include <dlfcn.h>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "platform/posix/Backtrace.h"
 
 // Declared in WinApp.h; the client's TUs set them (none on Linux).
@@ -124,7 +124,7 @@ bool moho::PLAT_GetSymbolInfo(
 
 fa::string moho::SPlatSymbolInfo::FormatResolvedLine() const
 {
-  return gpg::STR_Printf(
+  return scfa::STR_Printf(
     "%s + %zu bytes (%s(%u) + %u bytes)", symbol.c_str(), symDis, filename.c_str(), lineNum, lineDis
   );
 }
@@ -152,7 +152,7 @@ fa::string moho::PLAT_FormatCallstack(
       assembled.append("\r\n");
     } else {
       const fa::string line =
-        gpg::STR_Printf("\tUnknown symbol (address %p)\r\n", reinterpret_cast<const void*>(frames[frameIndex]));
+        scfa::STR_Printf("\tUnknown symbol (address %p)\r\n", reinterpret_cast<const void*>(frames[frameIndex]));
       assembled.append(line.c_str());
     }
   }
@@ -164,16 +164,22 @@ fa::string moho::WIN_GetLastError()
 {
   const DWORD errorCode = ::GetLastError();
   // The shim's error codes are Win32 numbers for the common cases and errno values otherwise.
-  return gpg::STR_Printf("error %u (%s)", static_cast<unsigned>(errorCode), std::strerror(static_cast<int>(errorCode)));
+  return scfa::STR_Printf(
+    "error %u (%s)", static_cast<unsigned>(errorCode), std::strerror(static_cast<int>(errorCode))
+  );
 }
 
 void moho::WIN_OkBox(
-  const gpg::StrArg caption,
-  const gpg::StrArg text
+  const scfa::StrArg caption,
+  const scfa::StrArg text
 )
 {
+  // On stderr also when the client shows a box: a window system that can't show one leaves the text there.
   std::println(stderr, "[{}] {}", caption != nullptr ? caption : "", text != nullptr ? text : "");
   std::fflush(stderr);
+  if (sOkBoxPresenter != nullptr) { // the client's window system has a box, as on Windows
+    sOkBoxPresenter(caption, text);
+  }
 }
 
 #endif // !defined(_WIN32)

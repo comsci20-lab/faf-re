@@ -7,7 +7,8 @@
 
 #include "moho/sim/RRuleGameRules.h"
 
-// Engine addition, server mode: see ContentTables.h. Reads the rules' blueprint maps only.
+// Added in our engine implementation, server mode: see ContentTables.h. Reads the rules'
+// blueprint maps only.
 
 namespace scfa::remote
 {

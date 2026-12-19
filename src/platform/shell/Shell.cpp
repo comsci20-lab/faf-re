@@ -1,9 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issues #255, #407, #415): the code behind the application shell's headers
-// (Shell.h): the event table search and the handler chain, the mouse button tests and the key code
-// conversions of the window library the retail binary linked, and the delivery of the window
-// system's events (platform/Window.h) as the shell's events.
+// Added in our engine implementation (issues #255, #407, #415): the code behind the application
+// shell's headers (Shell.h): the event table search and the handler chain, and the delivery of the
+// window system's events (platform/Window.h) as the shell's events.
 
 #include <Windows.h>
 
@@ -362,8 +361,8 @@ void ShellWindow::SetSize(
     return;
   }
   if (m_topLevel && m_platformWindow != nullptr) {
-    // x, y place the frame (the retail window library's top-level position); width, height are
-    // the client size. The window system decides; its answer is what the window has.
+    // x, y place the frame; width, height are the client size. The window system
+    // decides; its answer is what the window has.
     if (x != -1 || y != -1) {
       int frameX = 0;
       int frameY = 0;
@@ -670,10 +669,8 @@ namespace
     return top;
   }
 
-  // The window a native window's keys and text go to. Windows sends them to the focus window (the
-  // game's viewport, a native child of the frame on Windows), but the window system gives the
-  // keyboard only to top-level windows, so they arrive at the frame: the focused window inside it
-  // takes them, native child or not.
+  // The window a native window's keys and text go to. Windows sends them to the focus window (the game's viewport, a
+  // native child of the frame on Windows), but the window system gives the keyboard only to top-level windows.
   [[nodiscard]] ShellWindow* KeyTarget(
     ShellWindow* const top
   )
@@ -699,13 +696,13 @@ namespace
     return false;
   }
 
-  // The 2.4.2 window library's m_lastKeydownProcessed (wxWindow::MSWWindowProc, 0x0096D110): WM_KEYDOWN
-  // stores whether its key-down handlers took the key (bit 0x08 of the window's flag byte at +0x110,
-  // 0x0096D530), and the next WM_CHAR, when that is set, only clears it and is not delivered
-  // (0x0096D639). So a key the game acts on at key-down types nothing: Enter opens the chat
-  // (CUIKeyHandler::OnKeyDown doesn't skip it), and its character must not then reach the chat's new,
-  // empty edit box, whose OnEnterPressed closes the window again (issue #488). Each key-down sets it
-  // anew; the character after it (DeliverCharForKey's, or SDL's text event) consumes it.
+  // The 2.4.2 window library's m_lastKeydownProcessed (wxWindow::MSWWindowProc): WM_KEYDOWN stores
+  // whether its key-down handlers took the key, and
+  // the next WM_CHAR, when that is set, only clears it and is not delivered. So a key the game acts
+  // on at key-down types nothing: Enter opens the chat (CUIKeyHandler::OnKeyDown doesn't skip it),
+  // and its character must not then reach the chat's new, empty edit box, whose OnEnterPressed closes
+  // the window again (issue #488). Each key-down sets it anew; the character after it
+  // (DeliverCharForKey's, or SDL's text event) consumes it.
   bool sLastKeyDownProcessed = false;
 
   // Native children follow their parent's moves (their screen origin) and, as Frame::OnSize did
@@ -797,9 +794,8 @@ namespace
     (void)DeliverKey(top, SHELL_EVT_CHAR, keyCode, source, controlOverride);
   }
 
-  // The 2.4.2 window library (src/msw/window.cpp) sends a char event for a key Windows gives no WM_CHAR for, with
-  // its window-library code, besides the key-down; and turns WM_CHAR 1..26 (Ctrl+letter) into the code with
-  // ControlDown. SDL reports typed text apart (EventType::Text); these are the keys it doesn't.
+  // The 2.4.2 window library (src/msw/window.cpp) sends a char event for a key Windows gives no WM_CHAR for, with its
+  // window-library code, besides the key-down; and turns WM_CHAR 1..26 (Ctrl+letter) into the code with ControlDown.
   void DeliverCharForKey(
     ShellWindow* const top,
     const platform::window::Event& source
@@ -1093,7 +1089,8 @@ const wchar_t* kShellFrameName = L"frame";
 
 ShellPoint ShellGetMousePosition()
 {
-  // Engine addition: a test script's mouse steps (platform/sdl/TestInput.h) own the cursor.
+  // Added in our engine implementation: a test script's mouse steps
+  // (platform/sdl/TestInput.h) own the cursor.
   int scriptX = 0;
   int scriptY = 0;
   if (platform::window::test::GetScriptMouseScreenPosition(scriptX, scriptY)) {

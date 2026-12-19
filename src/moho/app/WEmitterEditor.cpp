@@ -14,9 +14,9 @@
 
 #include "imgui.h"
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/streams/Stream.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/streams/Stream.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/effects/rendering/CEffectManagerImpl.h"
 #include "moho/effects/rendering/IEffect.h"
 #include "moho/effects/rendering/IEffectManager.h"
@@ -38,10 +38,9 @@
 
 namespace
 {
-  /** Smallest visible value span the curve editor will zoom down to (0x00E4F714). */
+  /** Smallest visible value span the curve editor will zoom down to. */
   constexpr float kMinimumVisibleValueSpan = 0.1f;
 
-  /** Side of the square grab handle drawn per key by FUN_00662180. */
   constexpr int kCurveKeyHandleSize = 5;
 
   /** Drag buttons stored in WCurveEditor::mActiveDragButton. */
@@ -49,17 +48,16 @@ namespace
   constexpr int kCurveDragKey = 1;
   constexpr int kCurveDragTangent = 2;
 
-  // The binary's pens and brush (0x00661B90, 0x00662180): red, cyan, and the default white brush.
   constexpr ImU32 kRedPen = IM_COL32(255, 0, 0, 255);
   constexpr ImU32 kCyanPen = IM_COL32(0, 255, 255, 255);
   constexpr ImU32 kWhiteBrush = IM_COL32(255, 255, 255, 255);
   constexpr ImU32 kEditorBackground = IM_COL32(64, 64, 64, 255);
 
   /**
-   * One row of the curve tabs, read from .rdata at 0x00E24F00 by the WEmitterWx constructor's
-   * loop (0x00666BF7-0x00666EE7, stride 0x1C): the key the curve is saved under, the title of
-   * the tab it opens (empty for curves that join the previous tab), its caption, then the view
-   * range and first key its WCurveEditorPanel is built with.
+   * One row of the curve tabs, read by the WEmitterWx constructor's loop: the key the curve is
+   * saved under, the title of the tab it opens (empty for curves
+   * that join the previous tab), its caption, then the view range and first key its
+   * WCurveEditorPanel is built with.
    */
   struct SEmitterCurveEditorDesc
   {
@@ -132,7 +130,6 @@ namespace
     return value ? "true" : "false";
   }
 
-  // The number in a field as the binary read it (0x006671F0): wcstod's value, 0 when nothing parses.
   [[nodiscard]] double ParseNumber(
     const char* const text
   )
@@ -150,7 +147,6 @@ namespace
     std::snprintf(buffer.data(), buffer.size(), format, value);
   }
 
-  // The *.bp test of 0x00668B00, case as written.
   [[nodiscard]] bool EndsWithBlueprintExtension(
     const fa::string& fileName
   )
@@ -159,7 +155,7 @@ namespace
     return length >= 3u && std::string(fileName.c_str() + length - 3u) == ".bp";
   }
 
-  // The directory and the file name of a full path, as 0x00668B00 took them from its file dialog.
+  // The directory and the file name of a full path.
   void SplitPath(
     const fa::string& path,
     fa::string& directory,
@@ -177,7 +173,6 @@ namespace
     fileName = text.substr(slash + 1).c_str();
   }
 
-  // The blueprint id 0x00668B00 writes: the text before the last underscore, empty without one.
   [[nodiscard]] fa::string BeforeLastUnderscore(
     const fa::string& text
   )
@@ -194,13 +189,6 @@ namespace
 // ---------------------------------------------------------------------------
 // WCurveEditor
 
-/**
- * Address: 0x00661100 (FUN_00661100)
- *
- * What it does:
- * The binary called wxControl::ProcessCommand (0x0098D5F0) with a button-clicked command whose
- * id routed it to WEmitterWx::OnSettingChanged; the owner is called directly.
- */
 void moho::WCurveEditor::PostCurveChangedCommand()
 {
   mCurveDirty = false;
@@ -210,9 +198,6 @@ void moho::WCurveEditor::PostCurveChangedCommand()
 }
 
 /**
- * Address: 0x006612A0 (FUN_006612A0)
- *
- * What it does:
  * The horizontal axis maps time through mViewTimeScale relative to mViewTimeMin; the vertical
  * axis is inverted, measuring up from the bottom of the client area.
  */
@@ -235,9 +220,6 @@ moho::CurveScreenPoint moho::WCurveEditor::ProjectCurvePointToScreen(
   return projected;
 }
 
-/**
- * Address: 0x00661330 (FUN_00661330, Moho::WCurveEditor::WCurveEditor)
- */
 moho::WCurveEditor::WCurveEditor(
   WCurveEditorPanel* const parent,
   const float viewTimeMax,
@@ -255,14 +237,11 @@ moho::WCurveEditor::WCurveEditor(
   mViewValueMax = viewValueMax;
 
   RescaleEmitterCurveXRange(&mCurve, 0.0f, mViewTimeMax);
-  InsertEmitterCurveKey(mCurve, Wm3::Vector3f(mViewTimeMax * 0.5f, initialKeyValue, initialKeyTangent));
+  InsertEmitterCurveKey(mCurve, moho::math::Vector3f(mViewTimeMax * 0.5f, initialKeyValue, initialKeyTangent));
   mSelectedKey = mCurve.mKeys.begin();
   mCurveDirty = false;
 }
 
-/**
- * Address: 0x00661700 (FUN_00661700)
- */
 void moho::WCurveEditor::SetName(
   const std::string& name
 )
@@ -270,9 +249,6 @@ void moho::WCurveEditor::SetName(
   mCaption = name;
 }
 
-/**
- * Address: 0x00661710 (FUN_00661710)
- */
 void moho::WCurveEditor::SetScriptName(
   const std::string& scriptName
 )
@@ -280,9 +256,6 @@ void moho::WCurveEditor::SetScriptName(
   mScriptName = scriptName;
 }
 
-/**
- * Address: 0x00661720 (FUN_00661720)
- */
 void moho::WCurveEditor::ResetCurveXRange(
   const float rangeMax
 )
@@ -293,12 +266,8 @@ void moho::WCurveEditor::ResetCurveXRange(
 }
 
 /**
- * Address: 0x006614B0 (FUN_006614B0)
- *
- * What it does:
- * The time is clamped into the visible range and then between the key's neighbours, so moving
- * a key never reorders the curve; the value is clamped into the visible range and the tangent
- * is stored as given. The curve's Y bounds are rederived afterwards.
+ * The time is clamped into the visible range and then between the key's neighbours, so moving a key never reorders the
+ * curve; the value is clamped into the visible range and the tangent is stored as given.
  */
 void moho::WCurveEditor::MoveSelectedKeyTo(
   const float time,
@@ -306,7 +275,7 @@ void moho::WCurveEditor::MoveSelectedKeyTo(
   const float tangent
 )
 {
-  Wm3::Vector3f* const key = mSelectedKey;
+  moho::math::Vector3f* const key = mSelectedKey;
   if (key == mCurve.mKeys.end()) {
     return;
   }
@@ -332,25 +301,19 @@ void moho::WCurveEditor::MoveSelectedKeyTo(
 }
 
 /**
- * Address: 0x00661580 (FUN_00661580)
- *
- * What it does:
  * The XRange is the curve's upper time bound (`mBoundsMax.x`).
  */
 void moho::WCurveEditor::WriteCurveScript(
-  gpg::TextWriter& writer
+  scfa::TextWriter& writer
 ) const
 {
   writer.Printf("\t%s = {\n\t\tXRange = %.2f,\n\t\tKeys = {\n", mScriptName.c_str(), mCurve.mBoundsMax.x);
-  for (const Wm3::Vector3f* key = mCurve.mKeys.begin(); key != mCurve.mKeys.end(); ++key) {
+  for (const moho::math::Vector3f* key = mCurve.mKeys.begin(); key != mCurve.mKeys.end(); ++key) {
     writer.Printf("\t\t\t{ x=%.3f,y=%.3f,z=%.3f },\n", key->x, key->y, key->z);
   }
   writer.Printf("\t\t},\n\t},\n");
 }
 
-/**
- * Address: 0x006617A0 (FUN_006617A0)
- */
 void moho::WCurveEditor::ZoomValueAxisByWheel(
   const int wheelRotation
 )
@@ -366,9 +329,6 @@ void moho::WCurveEditor::ZoomValueAxisByWheel(
   mViewValueMax = zoomedMax;
 }
 
-/**
- * Address: 0x00661820 (FUN_00661820)
- */
 void moho::WCurveEditor::OnMouseDown(
   const int mouseX,
   const int mouseY,
@@ -378,7 +338,7 @@ void moho::WCurveEditor::OnMouseDown(
   mLastMouseX = mouseX;
   mLastMouseY = mouseY;
 
-  const Wm3::Vector2f point(
+  const moho::math::Vector2f point(
     mViewTimeMin + static_cast<float>(mLastMouseX) / mViewTimeScale,
     mViewValueMin + static_cast<float>(mClientHeight - mouseY) / mViewValueScale
   );
@@ -387,29 +347,23 @@ void moho::WCurveEditor::OnMouseDown(
   mActiveDragButton = middleButton ? kCurveDragTangent : kCurveDragKey;
   PostCurveChangedCommand();
 
-  // The binary called CaptureMouse here; ImGui keeps the pressed editor active until the
-  // button is let go.
   mMouseCaptured = true;
 }
 
-/**
- * Address: 0x00661900 (FUN_00661900)
- */
 void moho::WCurveEditor::OnMouseMove(
   const int mouseX,
   const int mouseY
 )
 {
-  // Motion converts pixels to units by multiplying with the reciprocal (0x00DFEC20 is 1.0f),
-  // unlike the button handlers, which divide.
+  // Motion converts pixels to units by multiplying with the reciprocal, unlike
+  // the button handlers, which divide.
   const float valuePerPixel = 1.0f / mViewValueScale;
   const float time = mViewTimeMin + static_cast<float>(mouseX) / mViewTimeScale;
   const float value = mViewValueMin + static_cast<float>(mClientHeight - mouseY) * valuePerPixel;
 
   if (mActiveDragButton == kCurveDragKey && mSelectedKey != mCurve.mKeys.end()) {
-    // The same clamping as MoveSelectedKeyTo. The binary has no no-selection test here; a key
-    // is always selected by the press that starts the drag.
-    Wm3::Vector3f* const key = mSelectedKey;
+    // The same clamping as MoveSelectedKeyTo.
+    moho::math::Vector3f* const key = mSelectedKey;
     const float tangent = key->z;
 
     float clampedTime = mViewTimeMax > time ? time : mViewTimeMax;
@@ -443,9 +397,6 @@ void moho::WCurveEditor::OnMouseMove(
   mLastMouseX = mouseX;
 }
 
-/**
- * Address: 0x00661A50 (FUN_00661A50)
- */
 void moho::WCurveEditor::OnMouseUp()
 {
   mActiveDragButton = kCurveDragNone;
@@ -455,22 +406,19 @@ void moho::WCurveEditor::OnMouseUp()
   }
 }
 
-/**
- * Address: 0x00661A90 (FUN_00661A90)
- */
 void moho::WCurveEditor::OnCurveKeyEdit(
   const int mouseX,
   const int mouseY,
   const bool controlDown
 )
 {
-  Wm3::Vector3f point;
+  moho::math::Vector3f point;
   point.x = mViewTimeMin + static_cast<float>(mouseX) / mViewTimeScale;
   point.y = mViewValueMin + static_cast<float>(mClientHeight - mouseY) / mViewValueScale;
 
   if (controlDown) {
     if (mCurve.mKeys.size() > 1) {
-      Wm3::Vector3f* const nearest = FindNearestCurveKey(mCurve, Wm3::Vector2f(point.x, point.y));
+      moho::math::Vector3f* const nearest = FindNearestCurveKey(mCurve, moho::math::Vector2f(point.x, point.y));
       (void)EraseEmitterCurveKeyRange(nearest, nearest + 1, mCurve);
       RecomputeEmitterCurveYBounds(mCurve);
       mSelectedKey = mCurve.mKeys.begin();
@@ -478,27 +426,21 @@ void moho::WCurveEditor::OnCurveKeyEdit(
   } else {
     point.z = 0.0f;
     InsertEmitterCurveKey(mCurve, point);
-    mSelectedKey = FindNearestCurveKey(mCurve, Wm3::Vector2f(point.x, point.y));
+    mSelectedKey = FindNearestCurveKey(mCurve, moho::math::Vector2f(point.x, point.y));
   }
 
   PostCurveChangedCommand();
 }
 
 /**
- * Address: 0x00661B90 (FUN_00661B90)
- *
- * What it does:
- * The span runs between two columns: before the first key, from mViewTimeMin to that key; past
- * the last key (`key` is the end sentinel), from the last key to mViewTimeMax; otherwise from
- * the previous key to this one. Each column contributes its upper edge, curve value and lower
- * edge, and the six points are filled as one polygon with the red pen around it; then the red
- * curve line. The binary drew through a wxDC; ImGui's draw list takes the same points.
+ * The span runs between two columns: before the first key, from mViewTimeMin to that key; past the last key (`key` is
+ * the end sentinel), from the last key to mViewTimeMax; otherwise from the previous key to this one.
  */
 void moho::WCurveEditor::DrawKeyEnvelopeSpan(
   ImDrawList& drawList,
   const float originX,
   const float originY,
-  const Wm3::Vector3f* const key
+  const moho::math::Vector3f* const key
 ) const
 {
   const auto toScreen = [originX, originY](const CurveScreenPoint point) {
@@ -532,13 +474,13 @@ void moho::WCurveEditor::DrawKeyEnvelopeSpan(
     fillBand(start, current);
     drawLine(start, current);
   } else if (key == mCurve.mKeys.end()) {
-    const Wm3::Vector3f* const last = key - 1;
+    const moho::math::Vector3f* const last = key - 1;
     const CurveEnvelopeColumn previous{last->x, last->y, last->z};
     const CurveEnvelopeColumn finish{mViewTimeMax, last->y, last->z};
     fillBand(previous, finish);
     drawLine(finish, previous);
   } else {
-    const Wm3::Vector3f* const before = key - 1;
+    const moho::math::Vector3f* const before = key - 1;
     const CurveEnvelopeColumn previous{before->x, before->y, before->z};
     const CurveEnvelopeColumn current{key->x, key->y, key->z};
     fillBand(previous, current);
@@ -546,14 +488,11 @@ void moho::WCurveEditor::DrawKeyEnvelopeSpan(
   }
 }
 
-/**
- * Address: 0x00662180 (FUN_00662180)
- */
 void moho::WCurveEditor::DrawKeyHandle(
   ImDrawList& drawList,
   const float originX,
   const float originY,
-  const Wm3::Vector3f* const key
+  const moho::math::Vector3f* const key
 ) const
 {
   const ImU32 pen = key == mSelectedKey ? kCyanPen : kRedPen;
@@ -567,15 +506,8 @@ void moho::WCurveEditor::DrawKeyHandle(
 }
 
 /**
- * Address: 0x006621F0 (FUN_006621F0)
- *
- * What it does:
- * The scales are stored as the spans first and divided in place, in the binary's order. The
- * four axis labels: time bounds centred on the left and right edges, value bounds centred on the
- * bottom and top edges, and the caption top left. The binary's event table routed the mouse to
- * the handlers (left/middle down OnMouseDown, right down OnCurveKeyEdit, left/middle up
- * OnMouseUp, motion OnMouseMove, wheel ZoomValueAxisByWheel; entering, 0x00662570, did nothing);
- * here the editor reads ImGui's mouse while it draws.
+ * The scales are stored as the spans first and divided in place. The four axis labels: time bounds centred on the left
+ * and right edges, value bounds centred on the bottom and top edges, and the caption top left.
  */
 void moho::WCurveEditor::Draw(
   const int width,
@@ -633,12 +565,12 @@ void moho::WCurveEditor::Draw(
   drawList.PushClipRect(origin, corner, true);
   drawList.AddRectFilled(origin, corner, kEditorBackground);
 
-  for (const Wm3::Vector3f* key = mCurve.mKeys.begin(); key != mCurve.mKeys.end(); ++key) {
+  for (const moho::math::Vector3f* key = mCurve.mKeys.begin(); key != mCurve.mKeys.end(); ++key) {
     DrawKeyEnvelopeSpan(drawList, origin.x, origin.y, key);
   }
   DrawKeyEnvelopeSpan(drawList, origin.x, origin.y, mCurve.mKeys.end());
 
-  for (const Wm3::Vector3f* key = mCurve.mKeys.begin(); key != mCurve.mKeys.end(); ++key) {
+  for (const moho::math::Vector3f* key = mCurve.mKeys.begin(); key != mCurve.mKeys.end(); ++key) {
     DrawKeyHandle(drawList, origin.x, origin.y, key);
   }
 
@@ -677,9 +609,6 @@ void moho::WCurveEditor::Draw(
   drawList.PopClipRect();
 }
 
-/**
- * Address: 0x00669E40 (FUN_00669E40)
- */
 void moho::WCurveEditor::AssignCurve(
   const SEfxCurve& source
 )
@@ -694,9 +623,6 @@ void moho::WCurveEditor::AssignCurve(
 // WCurveEditorPanel
 
 /**
- * Address: 0x00662680 (FUN_00662680, Moho::WCurveEditorPanel::WCurveEditorPanel)
- *
- * What it does:
  * Creates the editor; the five fields (Tick, Value, Range, Window Min:, Max:) start from the
  * selected key and the view range, `%f` each.
  */
@@ -716,13 +642,10 @@ moho::WCurveEditorPanel::WCurveEditorPanel(
   mFieldsLive = true;
 }
 
-/**
- * Address: 0x00663400 (FUN_00663400)
- */
 void moho::WCurveEditorPanel::RefreshFieldsFromCurve()
 {
   const WCurveEditor& editor = *mCurveEditor;
-  const Wm3::Vector3f* const keysEnd = editor.mCurve.mKeys.end();
+  const moho::math::Vector3f* const keysEnd = editor.mCurve.mKeys.end();
   const bool selected = editor.mSelectedKey != keysEnd;
 
   FormatInto(mFields[0], "%f", selected ? editor.mSelectedKey->x : 0.0f);
@@ -733,12 +656,8 @@ void moho::WCurveEditorPanel::RefreshFieldsFromCurve()
 }
 
 /**
- * Address: 0x00663650 (FUN_00663650)
- *
- * What it does:
- * Every value seeds from the current one; the committed field's text replaces its own. The key
- * is always moved (MoveSelectedKeyTo), the value-range pair only applied when the span stays at
- * least 0.1. The binary read the text from the wx text-enter command (ids 622..626).
+ * Every value seeds from the current one; the committed field's text replaces its own. The key is always moved
+ * (MoveSelectedKeyTo), the value-range pair only applied when the span stays at least 0.1.
  */
 void moho::WCurveEditorPanel::OnCurveFieldCommitted(
   const int field
@@ -749,7 +668,7 @@ void moho::WCurveEditorPanel::OnCurveFieldCommitted(
   }
 
   WCurveEditor& editor = *mCurveEditor;
-  const Wm3::Vector3f* const keysEnd = editor.mCurve.mKeys.end();
+  const moho::math::Vector3f* const keysEnd = editor.mCurve.mKeys.end();
   double keyTime = editor.mSelectedKey != keysEnd ? editor.mSelectedKey->x : 0.0f;
   double keyValue = editor.mSelectedKey != keysEnd ? editor.mSelectedKey->y : 0.0f;
   double keyTangent = editor.mSelectedKey != keysEnd ? editor.mSelectedKey->z : 0.0f;
@@ -826,16 +745,12 @@ struct moho::WEmitterEditor::PendingPick
 };
 
 /**
- * Address: 0x00663900 (FUN_00663900, Moho::WEmitterWx::WEmitterWx)
- *
- * What it does:
- * The menus (File, Options, LOD with their check items' first states), the accelerators (Ctrl+N,
- * Ctrl+S, Alt+S, Ctrl+O, Ctrl+T, Ctrl+R), the two rows of controls with their first values, the
- * time slider and the curve tabs are what Draw shows; the binary built them as wx windows here.
+ * The menus (File, Options, LOD with their check items' first states), the accelerators (Ctrl+N, Ctrl+S, Alt+S, Ctrl+O,
+ * Ctrl+T, Ctrl+R), the two rows of controls with their first values.
  */
 moho::WEmitterEditor::WEmitterEditor(
   UserEntity* const attachEntity,
-  const Wm3::Vector3f& spawnPosition,
+  const moho::math::Vector3f& spawnPosition,
   const char* const boneName
 )
   : platform::tools::ToolWindow("Emitter Editor", 800, 600)
@@ -847,7 +762,8 @@ moho::WEmitterEditor::WEmitterEditor(
   // ReleaseInterlockRef (slot 37) gives it back.
   mSim = WLD_GetDriver()->ProcessEvents();
 
-  // Engine addition, server mode: a server session's client has no sim (`ProcessEvents` gives none).
+  // Added in our engine implementation, server mode: a server session's client has no sim
+  // (`ProcessEvents` gives none).
   if (attachEntity != nullptr && mSim != nullptr) {
     Entity* const entity = mSim->mEntityDB->FindEntityById(attachEntity->mParams.mEntityId);
     mAttachedUnit.Set(entity != nullptr ? entity->IsUnit() : nullptr);
@@ -867,7 +783,8 @@ moho::WEmitterEditor::WEmitterEditor(
   MenuCheck(kMenuCatchupEmit) = true;
 
   // The first preview never has a blueprint: the constructor passes null where
-  // RefreshPreviewEmitter passes BlueprintNameOrNull(). Engine change: no sim, no preview.
+  // RefreshPreviewEmitter passes BlueprintNameOrNull(). Changed in our engine
+  // implementation: no sim, no preview.
   mSpawnPosition = spawnPosition;
   if (mSim != nullptr) {
     IEffect* effect;
@@ -912,10 +829,6 @@ moho::WEmitterEditor::WEmitterEditor(
   RefreshPreviewEmitter();
 }
 
-/**
- * Address: 0x00666F40 (FUN_00666F40, Moho::WEmitterWx::~WEmitterWx)
- * Address: 0x00669E10 (FUN_00669E10, scalar deleting destructor)
- */
 moho::WEmitterEditor::~WEmitterEditor()
 {
   gOpenEditors.erase(std::remove(gOpenEditors.begin(), gOpenEditors.end(), this), gOpenEditors.end());
@@ -924,10 +837,9 @@ moho::WEmitterEditor::~WEmitterEditor()
   if (mPreviewEffect.GetObjectPtr() != nullptr && mSim != nullptr) {
     mSim->mEffectManager->DestroyEffect(mPreviewEffect.GetObjectPtr());
   }
-  // Engine change: retail calls the driver unconditionally (0x00666FD0 reads 0x010C4F50 and calls slot +0x94). A
-  // window still open when the game ends outlives the sim driver, and that read of a null driver crashed at exit
-  // (coverage campaign run 2026-11-12, EFX_CreateEmitterWindow then ExitApplication). With no driver there is no
-  // interlock left to release.
+  // A window still open when the game ends outlives the sim driver, and that read of a null driver crashed at
+  // exit (coverage campaign run 2026-11-12, EFX_CreateEmitterWindow then ExitApplication). With no driver there
+  // is no interlock left to release.
   if (ISTIDriver* const driver = WLD_GetDriver()) {
     driver->ReleaseInterlockRef();
   }
@@ -940,9 +852,6 @@ void moho::WEmitterEditor::DestroyAll()
   }
 }
 
-/**
- * Address: 0x006671C0 (FUN_006671C0)
- */
 const char* moho::WEmitterEditor::BlueprintNameOrNull() const
 {
   return mBlueprintName.empty() ? nullptr : mBlueprintName.c_str();
@@ -955,9 +864,6 @@ bool& moho::WEmitterEditor::MenuCheck(
   return mMenuChecks[static_cast<std::size_t>(commandId - kMenuLocalVelocity)];
 }
 
-/**
- * Address: 0x006671F0 (FUN_006671F0)
- */
 void moho::WEmitterEditor::ApplyTextFieldParam(
   const char* const field,
   const std::int32_t parameter
@@ -966,9 +872,6 @@ void moho::WEmitterEditor::ApplyTextFieldParam(
   mPreviewEffect.GetObjectPtr()->SetFloatParam(parameter, static_cast<float>(ParseNumber(field)));
 }
 
-/**
- * Address: 0x00667290 (FUN_00667290)
- */
 void moho::WEmitterEditor::ApplyMenuFlagParam(
   const std::int32_t commandId,
   const std::int32_t parameter
@@ -978,12 +881,8 @@ void moho::WEmitterEditor::ApplyMenuFlagParam(
 }
 
 /**
- * Address: 0x006672F0 (FUN_006672F0)
- *
- * What it does:
- * A dead effect is recreated from the loaded blueprint, attached to the unit when there is one,
- * and the cached repeat time is reset to -1 so the time axes are pushed again. The repeat time
- * only goes out when it changed and is above 0.001; the time slider's range follows it.
+ * A dead effect is recreated from the loaded blueprint, attached to the unit when there is one, and the cached repeat
+ * time is reset to -1 so the time axes are pushed again.
  */
 void moho::WEmitterEditor::RefreshPreviewEmitter()
 {
@@ -1052,13 +951,8 @@ void moho::WEmitterEditor::RefreshPreviewEmitter()
 }
 
 /**
- * Address: 0x00667860 (FUN_00667860)
- *
- * What it does:
- * Reads back, in order: both texture paths (into the labels), every curve, the blend mode, the
- * fidelity from the loaded blueprint's High/Med/Low flags (selection = mask - 1, bit 2 High ..
- * bit 0 Low), the repeat time (field and slider range), the current tick, the four remaining
- * numeric fields, and the thirteen flags into their menu check items.
+ * Reads back, in order: both texture paths (into the labels), every curve, the blend mode, the fidelity from the loaded
+ * blueprint's High/Med/Low flags (selection = mask - 1, bit 2 High .. bit 0 Low).
  */
 void moho::WEmitterEditor::LoadFromEffect()
 {
@@ -1080,7 +974,7 @@ void moho::WEmitterEditor::LoadFromEffect()
 
   {
     RResId blueprintId;
-    gpg::STR_SetFilename(&blueprintId.name, BlueprintNameOrNull());
+    scfa::STR_SetFilename(&blueprintId.name, BlueprintNameOrNull());
     if (const REffectBlueprint* const blueprint = mSim->mRules->GetEffectBlueprint(blueprintId)) {
       const int fidelity = ((blueprint->HighFidelity * 2 | blueprint->MedFidelity) * 2 | blueprint->LowFidelity);
       mFidelitySelection = fidelity - 1;
@@ -1116,9 +1010,6 @@ void moho::WEmitterEditor::LoadFromEffect()
   mRefreshGuard = false;
 }
 
-/**
- * Address: 0x00668180 (FUN_00668180)
- */
 void moho::WEmitterEditor::OnSettingChanged()
 {
   for (const std::unique_ptr<WCurveEditorPanel>& panel : mCurvePanels) {
@@ -1127,9 +1018,6 @@ void moho::WEmitterEditor::OnSettingChanged()
   RefreshPreviewEmitter();
 }
 
-/**
- * Address: 0x006681D0 (FUN_006681D0)
- */
 void moho::WEmitterEditor::OnPlayingToggled()
 {
   if (mPreviewEffect.GetObjectPtr() == nullptr) {
@@ -1138,9 +1026,6 @@ void moho::WEmitterEditor::OnPlayingToggled()
   mPreviewEffect.GetObjectPtr()->SetFloatParam(EFFECT_TICKINCREMENT, mPlaying ? 1.0f : 0.0f);
 }
 
-/**
- * Address: 0x00668240 (FUN_00668240)
- */
 void moho::WEmitterEditor::OnTimeSliderTrack()
 {
   if (mPreviewEffect.GetObjectPtr() == nullptr) {
@@ -1150,9 +1035,6 @@ void moho::WEmitterEditor::OnTimeSliderTrack()
 }
 
 /**
- * Address: 0x00668290 (FUN_00668290)
- *
- * What it does:
  * wx asked for it whenever the window was idle (EVT_UPDATE_UI); Draw calls it every frame the
  * slider isn't held.
  */
@@ -1171,12 +1053,8 @@ void moho::WEmitterEditor::OnTimeSliderUpdateUI()
 }
 
 /**
- * Address: 0x00668340 (FUN_00668340)
- *
- * What it does:
- * Refreshes the preview first, then writes through a gpg::TextWriter over DISK_OpenFileWrite.
- * The fidelity lines come from the combo box: selection + 1 is the Low|Med|High mask. A missing
- * effect only warns; a file that cannot be opened is skipped silently.
+ * Refreshes the preview first, then writes through a scfa::TextWriter over DISK_OpenFileWrite. The fidelity lines come
+ * from the combo box: selection + 1 is the Low|Med|High mask.
  */
 void moho::WEmitterEditor::WriteBlueprintScript(
   const fa::string& path,
@@ -1186,11 +1064,11 @@ void moho::WEmitterEditor::WriteBlueprintScript(
   RefreshPreviewEmitter();
   IEffect* const effect = mPreviewEffect.GetObjectPtr();
   if (effect == nullptr) {
-    gpg::Warnf("Invalid effect. Skip saving blueprint!");
+    scfa::Warnf("Effect is not valid. Blueprint will not be saved!");
     return;
   }
 
-  fa::auto_ptr<gpg::Stream> file = DISK_OpenFileWrite(path.c_str());
+  fa::auto_ptr<scfa::Stream> file = DISK_OpenFileWrite(path.c_str());
   if (file.get() == nullptr) {
     return;
   }
@@ -1199,7 +1077,7 @@ void moho::WEmitterEditor::WriteBlueprintScript(
     return BoolString(effect->GetFloatParam(parameter) > 0.0f);
   };
 
-  gpg::TextWriter writer(file.get(), 2);
+  scfa::TextWriter writer(file.get(), 2);
   writer.Printf("EmitterBlueprint {\n");
   writer.Printf("\tBlueprintId = '%s',\n", blueprintId.c_str());
   writer.Printf("\tLifetime = %.2f,\n", effect->GetFloatParam(EFFECT_LIFETIME));
@@ -1236,12 +1114,10 @@ void moho::WEmitterEditor::WriteBlueprintScript(
   }
 
   writer.Printf("}\n\n");
-  file->VirtClose(gpg::Stream::ModeBoth);
+  file->VirtClose(scfa::Stream::ModeBoth);
 }
 
 /**
- * The file dialogs of 0x00668B00 (wxFileDialog in the binary, modal) are SDL3's, which answer
- * through a callback, possibly on another thread; the answer waits in `mPendingPick` for Tick.
  * One dialog at a time, as a modal one was.
  */
 void moho::WEmitterEditor::ShowFileDialog(
@@ -1299,14 +1175,8 @@ void moho::WEmitterEditor::ShowFileDialog(
 }
 
 /**
- * Address: 0x00668B00 (FUN_00668B00)
- *
- * What it does:
- * Open Blueprint, Save (when no file is remembered) and the texture entries open a file
- * dialog; OnFileChosen carries each on with the answer. Save with a remembered file writes at
- * once; Save As forgets the file and falls into Save. The check items refresh the preview,
- * except Enable Particle Resistance (685), which the binary's menu range (666..684) left out.
- * New (667) does nothing, as in the binary.
+ * Open Blueprint, Save (when no file is remembered) and the texture entries open a file dialog; OnFileChosen carries
+ * each on with the answer. Save with a remembered file writes at once; Save As forgets the file and falls into Save.
  */
 void moho::WEmitterEditor::OnMenuCommand(
   const std::int32_t command
@@ -1374,24 +1244,7 @@ void moho::WEmitterEditor::OnMenuCommand(
   }
 }
 
-/**
- * Address: 0x00668B00 (FUN_00668B00), each command's half after its file dialog
- *
- * What it does:
- * Open Blueprint remembers the directory, file name and path, rejects names that are not *.bp,
- * converts the path to a VFS name and asks the rules for that effect blueprint: an emitter
- * replaces the preview (the old effect is destroyed through its manager, the editor reloads from
- * the new one and the path becomes the title); beams and trails are refused with a warning, as
- * is a name the rules do not know. On any failure the previous effect is put back - and the
- * path, except that the copy it restores was taken after the new path was stored, so the new
- * path stays.
- *
- * Save remembers the chosen file; a name that is not *.bp is reported and cleared, and the
- * write still runs (DISK_OpenFileWrite then fails on the empty path). The texture and ramp
- * entries convert the chosen file to a VFS path, show it and refresh.
- *
- * A cancelled dialog does nothing, as `ShowModal() != wxID_OK` returned.
- */
+/** Open Blueprint remembers the directory, file name and path, rejects names that are not *.bp. */
 void moho::WEmitterEditor::OnFileChosen(
   const FilePick purpose,
   const fa::string& path
@@ -1409,7 +1262,7 @@ void moho::WEmitterEditor::OnFileChosen(
     SplitPath(path, mBlueprintDirectory, mBlueprintFileName);
     if (!EndsWithBlueprintExtension(mBlueprintFileName)) {
       (void)SDL_ShowSimpleMessageBox(
-        SDL_MESSAGEBOX_INFORMATION, "Bad name!", "You didn't open a valid blueprint", nullptr
+        SDL_MESSAGEBOX_INFORMATION, "Invalid name!", "No valid blueprint is open", nullptr
       );
       return;
     }
@@ -1429,16 +1282,16 @@ void moho::WEmitterEditor::OnFileChosen(
     REffectBlueprint* blueprint;
     {
       RResId blueprintId;
-      gpg::STR_InitFilename(&blueprintId.name, BlueprintNameOrNull());
+      scfa::STR_InitFilename(&blueprintId.name, BlueprintNameOrNull());
       blueprint = mSim->mRules->GetEffectBlueprint(blueprintId);
     }
     if (mAttachedUnit.GetObjectPtr() != nullptr) {
       if (blueprint == nullptr) {
-        gpg::Warnf(gpg::STR_Printf("%s: %s", DISK_GetLastError().c_str(), mBlueprintName.c_str()).c_str());
+        scfa::Warnf(scfa::STR_Printf("%s: %s", DISK_GetLastError().c_str(), mBlueprintName.c_str()).c_str());
       } else if (blueprint->IsBeam() != nullptr) {
-        gpg::Warnf("Sorry, beams are not supported at the moment");
+        scfa::Warnf("Beams are not supported yet");
       } else if (blueprint->IsTrail() != nullptr) {
-        gpg::Warnf("Sorry, trails are not supported at the moment");
+        scfa::Warnf("Trails are not supported yet");
       } else if (blueprint->IsEmitter() != nullptr) {
         const int bone = mAttachedUnit.GetObjectPtr()->ResolveBoneIndex(mBoneName.c_str());
         mPreviewEffect.Set(
@@ -1447,13 +1300,13 @@ void moho::WEmitterEditor::OnFileChosen(
       }
     } else {
       if (blueprint == nullptr) {
-        gpg::Warnf(gpg::STR_Printf("%s: %s", DISK_GetLastError().c_str(), mBlueprintName.c_str()).c_str());
+        scfa::Warnf(scfa::STR_Printf("%s: %s", DISK_GetLastError().c_str(), mBlueprintName.c_str()).c_str());
       } else if (blueprint->IsEmitter() != nullptr) {
         mPreviewEffect.Set(mSim->mEffectManager->CreateEmitter(mSpawnPosition, BlueprintNameOrNull(), -1));
       } else if (blueprint->IsBeam() != nullptr) {
-        gpg::Warnf("Sorry, beams are not supported at the moment");
+        scfa::Warnf("Beams are not supported yet");
       } else if (blueprint->IsTrail() != nullptr) {
-        gpg::Warnf("Sorry, trails are not supported at the moment");
+        scfa::Warnf("Trails are not supported yet");
       }
     }
 
@@ -1478,7 +1331,7 @@ void moho::WEmitterEditor::OnFileChosen(
       mBlueprintFileName = "";
       mBlueprintPath = "";
       (void)SDL_ShowSimpleMessageBox(
-        SDL_MESSAGEBOX_INFORMATION, "Bad name!", "Since this is a blueprint you must save as *.bp", nullptr
+        SDL_MESSAGEBOX_INFORMATION, "Invalid name!", "Because this is a blueprint, it has to be saved as *.bp", nullptr
       );
     }
     WriteBlueprintScript(mBlueprintPath, BeforeLastUnderscore(mBlueprintFileName));
@@ -1529,13 +1382,10 @@ void moho::WEmitterEditor::Tick()
 
 void moho::WEmitterEditor::OnCloseRequested()
 {
-  // The binary's frame was destroyed by its close button (0x00666F40 ran); the editor goes at the
-  // next Tick, outside the event that asked.
   Show(false);
   mCloseRequested = true;
 }
 
-// The binary's accelerator table (0x00663900): Ctrl+N, Ctrl+S, Alt+S, Ctrl+O, Ctrl+T, Ctrl+R.
 void moho::WEmitterEditor::HandleShortcuts()
 {
   struct Accelerator
@@ -1558,7 +1408,7 @@ void moho::WEmitterEditor::HandleShortcuts()
   }
 }
 
-// The File, Options and LOD menus (0x00663900 builds them; 0x00668B00 handles them).
+// The File, Options and LOD menus.
 void moho::WEmitterEditor::DrawMenuBar()
 {
   if (!ImGui::BeginMenuBar()) {
@@ -1587,7 +1437,7 @@ void moho::WEmitterEditor::DrawMenuBar()
     ImGui::EndMenu();
   }
 
-  // A check item toggles itself, then the command runs (0x00668B00 found it toggled).
+  // A check item toggles itself, then the command runs.
   const auto checkItem = [this](const char* const label, const std::int32_t command) {
     if (ImGui::MenuItem(label, nullptr, &MenuCheck(command))) {
       OnMenuCommand(command);
@@ -1615,12 +1465,6 @@ void moho::WEmitterEditor::DrawMenuBar()
   ImGui::EndMenuBar();
 }
 
-/**
- * The controls of 0x00663900 and the frame's event table (rows 0x00F59DF8): the Life Time,
- * Repeat Time, Frame Count and LOD Cutoff fields and both combo boxes refresh on every change
- * (EVT_TEXT, EVT_COMBOBOX); Strip Count and Sort Order are read at the next refresh, as the
- * table has no row for them; Playing toggles the tick increment; dragging the slider scrubs.
- */
 void moho::WEmitterEditor::Draw()
 {
   if (!ImGui::BeginChild("##emitter", ImVec2(0.0f, 0.0f), 0, ImGuiWindowFlags_MenuBar)) {
@@ -1674,7 +1518,7 @@ void moho::WEmitterEditor::Draw()
     OnSettingChanged();
   }
 
-  // The time slider (0x00668240, 0x00668290): 0..repeat time, with its value shown.
+  // The time slider: 0..repeat time, with its value shown.
   ImGui::SetNextItemWidth(-1.0f);
   if (ImGui::SliderInt("##time", &mTimeSliderValue, 0, std::max(mTimeSliderMax, 0))) {
     OnTimeSliderTrack();

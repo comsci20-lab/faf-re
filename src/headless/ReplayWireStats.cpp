@@ -10,7 +10,7 @@
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/STIMap.h"
 
-// Engine addition, server mode: see ReplayWireStats.h.
+// Added in our engine implementation, server mode: see ReplayWireStats.h.
 
 namespace scfa::headless
 {

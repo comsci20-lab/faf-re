@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
@@ -21,10 +21,10 @@ namespace
   constexpr float kOneSixth = 1.0f / 6.0f;
   constexpr float kSampleStep = 0.0078740157f;
 
-  constexpr const char* kUnreachableAssertText = "Reached the supposably unreachable.";
+  constexpr const char* kUnreachableAssertText = "Entered the supposedly unreachable.";
   constexpr int kTrackedLookupAssertLine = 2316;
   constexpr int kTransientLookupAssertLine = 1238;
-  constexpr const char* kUnreachableAssertSourcePath = "c:\\work\\rts\\main\\code\\src\\user\\RenTerrain.cpp";
+  constexpr const char* kUnreachableAssertSourcePath = __FILE__;
 
   using DynamicSheetHandle = std::shared_ptr<moho::CD3DDynamicTextureSheet>;
 
@@ -42,7 +42,7 @@ namespace
     std::uint32_t pitchBytes = 0;
     void* mappedBits = nullptr;
     if (!sheet->Lock(&pitchBytes, &mappedBits)) {
-      gpg::HandleAssertFailure(kUnreachableAssertText, assertLine, kUnreachableAssertSourcePath);
+      scfa::HandleAssertFailure(kUnreachableAssertText, assertLine, kUnreachableAssertSourcePath);
       // Binary path traps immediately after assert; keep this lane non-returning.
       for (;;) {}
     }
@@ -121,12 +121,8 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00807740 (FUN_00807740, sub_807740)
-   *
-   * What it does:
-   * Creates one 128x1 dynamic texture sheet (`format = 18`), writes a
-   * cubic-blend lookup table into 128 RGBA texels, unlocks the sheet, and
-   * returns retained ownership.
+   * Creates one 128x1 dynamic texture sheet (`format = 18`), writes a cubic-blend lookup table into 128 RGBA texels,
+   * unlocks the sheet, and returns retained ownership.
    */
   std::shared_ptr<CD3DDynamicTextureSheet> CreateTerrainCubicBlendLookupTexture()
   {
@@ -134,12 +130,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00803720 (FUN_00803720, func_NewDynamicTextureSheet)
-   *
-   * What it does:
-   * Creates one 128x1 dynamic texture sheet (`format = 18`) through the
-   * non-tracked resource lane, writes the cubic-blend lookup table into 128
-   * RGBA texels, unlocks the sheet, and returns retained ownership.
+   * Creates one 128x1 dynamic texture sheet (`format = 18`) through the non-tracked resource lane, writes the
+   * cubic-blend lookup table into 128 RGBA texels, unlocks the sheet, and returns retained ownership.
    */
   std::shared_ptr<CD3DDynamicTextureSheet> CreateTerrainCubicBlendLookupTextureTransient()
   {

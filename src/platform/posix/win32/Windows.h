@@ -2,15 +2,15 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (dedicated-server plan WPL.5): the subset of <Windows.h> (and of the
-// MSVC CRT) that the shared simulation code uses, for the Linux build. cmake/ScfaPosix.cmake
-// puts this directory on the include path and platform/PosixCompat.h includes it in every
-// translation unit; Windows builds never see it. Types and constants have their Windows
-// sizes and values. The functions are implemented on POSIX in src/platform/posix/Win32Shim.cpp
-// with the Windows semantics the engine relies on: events (manual and auto reset),
-// semaphores, mutexes and waits with timeouts on one kind of handle, files opened by
-// CreateFile, interlocked operations on 32-bit values, the performance counter, the calling
-// thread's id.
+// Added in our engine implementation (dedicated-server plan WPL.5): the subset of <Windows.h>
+// (and of the MSVC CRT) that the shared simulation code uses, for the Linux build.
+// cmake/ScfaPosix.cmake puts this directory on the include path and platform/PosixCompat.h
+// includes it in every translation unit; Windows builds never see it. Types and constants have
+// their Windows sizes and values. The functions are implemented on POSIX in
+// src/platform/posix/Win32Shim.cpp with the Windows semantics the engine relies on: events
+// (manual and auto reset), semaphores, mutexes and waits with timeouts on one kind of handle,
+// files opened by CreateFile, interlocked operations on 32-bit values, the performance
+// counter, the calling thread's id.
 
 #if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/Windows.h is for builds without the Windows SDK"
@@ -1029,9 +1029,8 @@ inline int* _errno() noexcept
 // own frame not counted), as Windows' RtlCaptureStackBackTrace; no hash.
 USHORT RtlCaptureStackBackTrace(DWORD skip, DWORD count, void** frames, DWORD* hash);
 
-// The MSVC CRT's getenv_s: *required is the value's length with its terminator, 0 when the
-// variable is unset (the buffer then holds ""); ERANGE when the buffer is too small for it. A null
-// buffer with size 0 only asks for the length.
+// The MSVC CRT's getenv_s: *required is the value's length with its terminator, 0 when the variable is unset (the
+// buffer then holds ""); ERANGE when the buffer is too small for it.
 inline int getenv_s(
   std::size_t* const required,
   char* const buffer,
@@ -1113,9 +1112,8 @@ BOOL SetWindowPos(HWND window, HWND insertAfter, int x, int y, int width, int he
 #define SW_SHOW 5
 #define SW_MINIMIZE 6
 #define SW_RESTORE 9
-// Waits for the handles or for window-system events, as Windows waits for them or for window
-// messages: WAIT_OBJECT_0 + count means the window system has events (it calls
-// platform::posix::WakeMessageWait, Win32WindowPosix.h). The wake and flag masks are not used.
+// Waits for the handles or for window-system events, as Windows waits for them or for window messages: WAIT_OBJECT_0 +
+// count means the window system has events (it calls platform::posix::WakeMessageWait, Win32WindowPosix.h).
 DWORD MsgWaitForMultipleObjectsEx(DWORD count, const HANDLE* handles, DWORD milliseconds, DWORD wakeMask, DWORD flags);
 SHORT GetKeyState(int virtualKey);
 SHORT GetAsyncKeyState(int virtualKey);

@@ -3,12 +3,12 @@
 #pragma once
 
 /**
- * Engine addition (issue #561): the launcher's game shown on the player's Discord profile, and friends joining it
- * from there. It talks to the Discord app running on the same computer through Discord's local RPC: frames of an
- * 8-byte header (opcode and length, little-endian 32-bit each) and a JSON body, over the pipe or socket named
- * discord-ipc-0 to -9 (platform/LocalSocket.h). Discord's archived reference library (discord/discord-rpc) speaks the
- * same: a handshake with the application id, SET_ACTIVITY, SUBSCRIBE to ACTIVITY_JOIN and ACTIVITY_JOIN_REQUEST, and
- * SEND_ACTIVITY_JOIN_INVITE to let a friend who asked in.
+ * Added in our engine implementation (issue #561): the launcher's game shown on the player's Discord profile, and
+ * friends joining it from there. It talks to the Discord app running on the same computer through Discord's local
+ * RPC: frames of an 8-byte header (opcode and length, little-endian 32-bit each) and a JSON body, over the pipe or
+ * socket named discord-ipc-0 to -9 (platform/LocalSocket.h). Discord's archived reference library
+ * (discord/discord-rpc) speaks the same: a handshake with the application id, SET_ACTIVITY, SUBSCRIBE to
+ * ACTIVITY_JOIN and ACTIVITY_JOIN_REQUEST, and SEND_ACTIVITY_JOIN_INVITE to let a friend who asked in.
  *
  * Nothing runs until Start(). With no Discord app running it tries again now and then, from half a second up to a
  * minute apart, and costs nothing else. One thread of its own does every read and write.

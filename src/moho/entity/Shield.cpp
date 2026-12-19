@@ -11,11 +11,11 @@
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/lua/CScrLuaBaseClassSpec.h"
 #include "moho/lua/CScrLuaClassBinder.h"
@@ -27,15 +27,14 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/Sim.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
-namespace gpg
+namespace scfa
 {
 
-  // Declared locally: gpg::RRef_Sim (defined + address-cited in
-  // src/gpg/core/containers/ArchiveSerialization.cpp) has external
-  // linkage but is not yet exposed from a shared header.
-} // namespace gpg
+  // Declared locally: scfa::RRef_Sim has external linkage but is not yet exposed
+  // from a shared header.
+} // namespace scfa
 
 namespace
 {
@@ -50,21 +49,18 @@ namespace
     const std::uint32_t armySourceIndex
   ) noexcept
   {
-    // 0x007764B2..0x007764B7: `(index | 0x400) << 20`, no masking.
+    // `(index | 0x400) << 20`, no masking.
     return (armySourceIndex | kShieldFamilyMaskSourceBits) << moho::kEntityIdSourceShift;
   }
 
   /**
-   * Address: 0x00776F60 (FUN_00776F60, sub_776F60)
-   *
-   * What it does:
    * Adds `Entity` as a reflected base of `Shield`.
    */
   void AddEntityBaseToShieldTypeInfo(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::Entity>(typeInfo);
+    scfa::AddReflectedBase<moho::Entity>(typeInfo);
   }
 
   void UnlinkShieldFromSimList(
@@ -85,25 +81,19 @@ namespace
 
 namespace moho
 {
-  gpg::RType* Shield::sPointerType = nullptr;
+  scfa::RType* Shield::sPointerType = nullptr;
 
   /**
-   * Address: 0x00776340 (FUN_00776340, preregister_ShieldTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters RTTI metadata for `moho::Shield`.
    */
-  [[nodiscard]] gpg::RType* preregister_ShieldTypeInfo()
+  [[nodiscard]] scfa::RType* preregister_ShieldTypeInfo()
   {
     static ShieldTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(Shield), &typeInfo);
+    scfa::PreRegisterRType(typeid(Shield), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x00776590 (FUN_00776590, ??0Shield@Moho@@QAE@@ZZ)
-   *
-   * What it does:
    * Serializer construction lane: initializes Shield with default collision
    * bucket flags under one simulation owner.
    */
@@ -114,12 +104,8 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00776490 (FUN_00776490, ??0Shield@Moho@@QAE@@Z)
-   *
-   * What it does:
-   * Lua construction lane: reserves one Shield-family entity id using the
-   * provided source index, binds Lua object state, and links into
-   * `Sim::mShields`.
+   * Lua construction lane: reserves one Shield-family entity id using the provided source index, binds Lua object
+   * state, and links into `Sim::mShields`.
    */
   Shield::Shield(
     Sim* const sim,
@@ -135,65 +121,54 @@ namespace moho
     SimulationRef->mShields.push_back(this);
   }
 
-  /**
-   * Address: 0x00776860 (FUN_00776860)
-   */
   void Shield::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     Sim* sim = nullptr;
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive.ReadPointer(&sim, &owner);
-    result.SetUnowned(gpg::MakeRRef(new Shield(sim)), 0u);
+    result.SetUnowned(scfa::MakeRRef(new Shield(sim)), 0u);
   }
 
   void Shield::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    archive->Read(gpg::RTypeOf<moho::Entity>(), static_cast<Entity*>(this), gpg::RRef{});
+    archive->Read(scfa::RTypeOf<moho::Entity>(), static_cast<Entity*>(this), scfa::RRef{});
   }
 
   void Shield::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    archive->Write(gpg::RTypeOf<moho::Entity>(), static_cast<const Entity*>(this), gpg::RRef{});
+    archive->Write(scfa::RTypeOf<moho::Entity>(), static_cast<const Entity*>(this), scfa::RRef{});
   }
 
   /**
-   * Address: 0x007762F0 (FUN_007762F0)
-   *
-   * What it does:
    * Returns cached reflection descriptor for Shield.
    */
-  gpg::RType* Shield::GetClass() const
+  scfa::RType* Shield::GetClass() const
   {
-    return gpg::RTypeOf<moho::Shield>();
+    return scfa::RTypeOf<moho::Shield>();
   }
 
   /**
-   * Address: 0x0074E5D0 (FUN_0074E5D0, Moho::Shield::GetPointerType)
-   *
-   * What it does:
-   * Lazily resolves and caches the reflected pointer type for `Shield*` by
-   * driving the startup registrar `preregister_ShieldPointerTypeStartup`
-   * (FUN_00750280), falling back to a plain `LookupRType` when the descriptor
-   * is not yet registered.
+   * Lazily resolves and caches the reflected pointer type for `Shield*` by driving the startup registrar
+   * `preregister_ShieldPointerTypeStartup`.
    */
-  gpg::RType* Shield::GetPointerType()
+  scfa::RType* Shield::GetPointerType()
   {
-    (void)gpg::RTypeOf<moho::Shield>();
+    (void)scfa::RTypeOf<moho::Shield>();
 
-    gpg::RType* cached = sPointerType;
+    scfa::RType* cached = sPointerType;
     if (!cached) {
-      cached = gpg::preregister_ShieldPointerTypeStartup();
+      cached = scfa::preregister_ShieldPointerTypeStartup();
       if (!cached) {
-        cached = gpg::LookupRType(typeid(Shield*));
+        cached = scfa::LookupRType(typeid(Shield*));
       }
       sPointerType = cached;
     }
@@ -202,21 +177,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x00776310 (FUN_00776310)
-   *
-   * What it does:
    * Packs {this, GetClass()} as a reflection reference handle.
    */
-  gpg::RRef Shield::GetDerivedObjectRef()
+  scfa::RRef Shield::GetDerivedObjectRef()
   {
-    return gpg::MakeSelfRef(this);
+    return scfa::MakeSelfRef(this);
   }
 
   /**
-   * Address: 0x00776570 (FUN_00776570, deleting dtor thunk)
-   * Address: 0x00776600 (FUN_00776600, non-deleting dtor core)
-   *
-   * What it does:
    * Unlinks this shield from Sim shield-list; the `InstanceCounter<Shield>`
    * and `Entity` bases' teardown follows.
    */
@@ -226,9 +194,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00776330 (FUN_00776330)
-   *
-   * What it does:
    * Runtime type probe override for shield entities.
    */
   Shield* Shield::IsShield()
@@ -237,9 +202,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00776A20 (FUN_00776A20, cfunc__c_CreateShield)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc__c_CreateShieldL`.
    */
   int cfunc__c_CreateShield(
@@ -250,9 +212,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00776A40 (FUN_00776A40, func__c_CreateShield_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder metadata for `_c_CreateShield`.
    */
   CScrLuaInitForm* func__c_CreateShield_LuaFuncDef()
@@ -264,9 +223,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00776AA0 (FUN_00776AA0, cfunc__c_CreateShieldL)
-   *
-   * What it does:
    * Validates `(luaobj, spec)`, derives shield source index from optional
    * `spec.Owner`, creates one `Shield`, and pushes its Lua object.
    */
@@ -291,8 +247,8 @@ namespace moho
       if (lua_type(rawState, ownerStackIndex) != LUA_TNIL) {
         const LuaPlus::LuaObject ownerObject(LuaPlus::LuaStackObject(state, ownerStackIndex));
         Entity* const ownerEntity = SCR_FromLua_EntityOpt(ownerObject);
-        // 0x00776B86..0x00776B90: the owner's army index, read without a
-        // null check on the army and without masking.
+        // The owner's army index, read without a null check on the army and
+        // without masking.
         if (ownerEntity != nullptr) {
           armySourceIndex = static_cast<std::uint32_t>(ownerEntity->ArmyRef->mConstDat.mArmyIndex);
         }
@@ -305,94 +261,53 @@ namespace moho
     return 1;
   }
 
-  /**
-   * `gpg::SerSaveConstructHelper<Shield>`, vtable 0x00E3713C.
-   *
-   * Address: 0x00BDD520 (FUN_00BDD520 -- constructs the global and registers its destructor.)
-   * Address: 0x00C02590 (FUN_00C02590 -- the global's destructor.)
-   * Address: 0x00776D20 (FUN_00776D20 -- `Init`.)
-   * Address: 0x007766B0 (FUN_007766B0 -- `SaveConstructArgs`, `MemberSaveConstructArgs` inlined.)
-   */
-  struct ShieldSaveConstruct : gpg::SerSaveConstructHelper<Shield>
+  struct ShieldSaveConstruct : scfa::SerSaveConstructHelper<Shield>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<Shield>`, vtable 0x00E3714C.
-   *
-   * Address: 0x00BDD550 (FUN_00BDD550 -- constructs the global and registers its destructor.)
-   * Address: 0x00C025C0 (FUN_00C025C0 -- the global's destructor.)
-   * Address: 0x00776DA0 (FUN_00776DA0 -- `Init`.)
-   * Address: 0x00776840 (FUN_00776840 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x00776FC0 (FUN_00776FC0 -- `Delete`.)
-   */
-  struct ShieldConstruct : gpg::SerConstructHelper<Shield>
+  struct ShieldConstruct : scfa::SerConstructHelper<Shield>
   {};
 
-  /**
-   * `gpg::SerSaveLoadHelper<Shield>`, vtable 0x00E3715C.
-   *
-   * Address: 0x00BDD590 (FUN_00BDD590 -- constructs the global and registers its destructor.)
-   * Address: 0x00C025F0 (FUN_00C025F0 -- the global's destructor.)
-   * Address: 0x00776E20 (FUN_00776E20 -- `Init`.)
-   * Address: 0x00776910 (FUN_00776910 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x00776950 (FUN_00776950 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct ShieldSerializer : gpg::SerSaveLoadHelper<Shield>
+  struct ShieldSerializer : scfa::SerSaveLoadHelper<Shield>
   {};
 
-  /**
-   * Address: 0x007763E0 (FUN_007763E0, sub_7763E0)
-   */
   ShieldTypeInfo::~ShieldTypeInfo() = default;
 
-  /**
-   * Address: 0x007763D0 (FUN_007763D0)
-   */
   const char* ShieldTypeInfo::GetName() const
   {
     return "Shield";
   }
 
   /**
-   * Address: 0x007763A0 (FUN_007763A0)
-   *
-   * What it does:
    * Sets Shield size and registers Entity base-field metadata.
    */
   void ShieldTypeInfo::Init()
   {
     size_ = sizeof(Shield);
     AddEntityBaseToShieldTypeInfo(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_ShieldTypeInfo_0bcbf6,
   moho::preregister_ShieldTypeInfo
 )
 
 namespace
 {
-  // Address: 0x010BBB4C -- process-global `ShieldSaveConstruct` singleton.
   moho::ShieldSaveConstruct gShieldSaveConstruct;
 
-  // Address: 0x010BBA9C -- process-global `ShieldConstruct` singleton.
   moho::ShieldConstruct gShieldConstruct;
 
-  // Address: 0x010BBB38 -- process-global `ShieldSerializer` singleton.
   moho::ShieldSerializer gShieldSerializer;
 } // namespace
 
 namespace
 {
   /**
-   * Address: 0x00BDD4C0 (FUN_00BDD4C0) -- record at 0x00F5A1A4
-   *
-   * What it does:
    * Publishes Shield's method table as `moho.shield_methods`;
    * /lua/shield.lua builds its class from this table.
    */
@@ -409,12 +324,8 @@ namespace
   }
 
   /**
-   * Address: 0x00BDD4E0 (FUN_00BDD4E0) -- record at 0x00F5A1BC
-   *
-   * What it does:
-   * Declares `Shield` as deriving from `Entity` for the Lua class system, so
-   * `moho.shield_methods` carries `moho.entity_methods` in its array part and
-   * /lua/shield.lua's class picks up the inherited entity methods.
+   * Declares `Shield` as deriving from `Entity` for the Lua class system, so `moho.shield_methods` carries
+   * `moho.entity_methods` in its array part and /lua/shield.lua's class picks up the inherited entity methods.
    */
   moho::CScrLuaInitForm* register_ShieldLuaBaseClass()
   {
@@ -431,14 +342,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

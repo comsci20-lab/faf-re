@@ -105,7 +105,7 @@ namespace
       return InGoal(cell.x, cell.z);
     }
     bool ShouldSearchRect(
-      const gpg::Rect2i&
+      const scfa::Rect2i&
     ) const override
     {
       return true;
@@ -128,7 +128,7 @@ namespace
     int mWidth;
     int mHeight;
     std::vector<bool> mBlocked;
-    gpg::Rect2i mGoal{};
+    scfa::Rect2i mGoal{};
     moho::SFootprint mFootprint{};
   };
 
@@ -146,7 +146,7 @@ namespace
   /// Plain Dijkstra over `window` from the open goal cells: the distances the field must find.
   [[nodiscard]] std::vector<std::uint32_t> Reference(
     const GridTraveler& traveler,
-    const gpg::Rect2i& window
+    const scfa::Rect2i& window
   )
   {
     const int width = window.x1 - window.x0;
@@ -248,7 +248,7 @@ namespace
     const GridTraveler& traveler
   )
   {
-    const gpg::Rect2i window = field.Window();
+    const scfa::Rect2i window = field.Window();
     const std::vector<std::uint32_t> expected = Reference(traveler, window);
     const int width = window.x1 - window.x0;
     for (int z = window.z0; z < window.z1; ++z) {

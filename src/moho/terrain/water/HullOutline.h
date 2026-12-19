@@ -27,9 +27,7 @@ namespace moho::water
     float width[kOutlineBins]{}; // the half width across, per bin, from the low end of the axis to the high end
   };
 
-  // `vertex(i, x, y, z)` fills the position of vertex i. The waterline slice is the lowest part of the mesh (the hull
-  // below and around the water; the superstructure above it is narrower or is a turret that must not widen the
-  // outline).
+  // `vertex(i, x, y, z)` fills the position of vertex i.
   template <class Vertex>
   HullProfile ComputeHullProfile(
     const std::size_t count,

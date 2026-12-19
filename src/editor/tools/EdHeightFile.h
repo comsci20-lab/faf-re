@@ -19,10 +19,8 @@ namespace scfa::editor
   };
 
   /**
-   * Reads a height image by its extension: `.raw` and `.r16` (World Machine) are 16-bit little-endian
-   * words, square or of `expectWidth` x `expectHeight`; `.r32` 32-bit floats (0..1 spread over the 16 bits, or game
-   * units when any is above 1); anything else (PNG, BMP, TIFF, ...) is read
-   * through the Windows imaging component as 16-bit grey (an 8-bit image's values spread over 16 bits).
+   * Reads a height image by its extension: `.raw` and `.r16` (World Machine) are 16-bit little-endian words, square or
+   * of `expectWidth` x `expectHeight`.
    */
   [[nodiscard]] std::expected<HeightImage, std::string>
   ReadHeightImage(const std::filesystem::path& file, int expectWidth, int expectHeight);
@@ -51,8 +49,7 @@ namespace scfa::editor
   WriteColourPng(const std::filesystem::path& file, int width, int height, const std::vector<std::uint32_t>& bgra);
   /**
    * Writes a height image by its extension: `.raw` / `.r16` as 16-bit little-endian words, `.r32` as 32-bit floats
-   * (0..1, as Gaea and World Machine read them), `.png` and `.tif` / `.tiff` as 16-bit grey, or 8-bit grey with
-   * `eightBit` (FAF Studio's PNG 8 for tools that take only 8 bits).
+   * (0..1, as Gaea and World Machine read them), `.png` and `.tif` / `.tiff` as 16-bit grey.
    */
   [[nodiscard]] std::expected<void, std::string>
   WriteHeightImage(const std::filesystem::path& file, const HeightImage& image, bool eightBit = false);

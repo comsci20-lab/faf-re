@@ -18,8 +18,8 @@ namespace moho
   struct SWldSessionInfo;
 
   /**
-   * Engine addition: moving through a replay in the viewer. All of it is on the main thread, except that
-   * the sim driver's issue thread reads `gReplayFastForward`.
+   * Added in our engine implementation: moving through a replay in the viewer. All of it is on the main thread,
+   * except that the sim driver's issue thread reads `gReplayFastForward`.
    *
    * Going forward plays the beats in between with the world not drawn, or restores a keyframe further on when
    * there is one. Going back keeps the session, with its map, UI and camera, and what it draws until the target

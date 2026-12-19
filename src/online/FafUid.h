@@ -3,9 +3,10 @@
 #pragma once
 
 /**
- * Engine addition (issue #542): the lobby's unique_id, made in the game. FAF's lobby wants, at every sign-in, what
- * FAF's faf-uid program (release v4.0.7) prints for the session number: this computer's details as JSON, encrypted
- * to FAF's policy server. This writes the same text the same way, so the game needs no separate program:
+ * Added in our engine implementation (issue #542): the lobby's unique_id, made in the game. FAF's lobby wants, at
+ * every sign-in, what FAF's faf-uid program (release v4.0.7) prints for the session number: this computer's
+ * details as JSON, encrypted to FAF's policy server. This writes the same text the same way, so the game needs no
+ * separate program:
  *
  * - The JSON: "2" and then the details as jsoncpp 1.9's styled writer lays them out (tabs, " : ", the keys in byte
  *   order, a nested object on its own line, \uXXXX for anything past ASCII, no newline at the end).
@@ -16,7 +17,7 @@
  *   base64 and the encrypted key in base64 (344 characters).
  *
  * The details are read as faf-uid reads them on each system (FafUidMachine*.cpp); one it can't read is "invalid",
- * as faf-uid writes it.
+ * as faf-uid writes it. FAF has released no faf-uid for Android: there they are what an app is told of its phone.
  */
 
 #include <array>
@@ -74,6 +75,9 @@ namespace scfa::online
    */
   [[nodiscard]] bool FafUid_KeyBuiltIn();
 
-  /** The unique_id for `session`, made from this computer's details and FAF's key; why not, without the key. */
+  /**
+   * The unique_id for `session`, made from this computer's details and FAF's key; why not, without the key or on a
+   * phone that gives the app no id.
+   */
   [[nodiscard]] std::expected<std::string, std::string> FafUid_Make(const std::string& session);
 } // namespace scfa::online

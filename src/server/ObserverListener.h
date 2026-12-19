@@ -17,12 +17,12 @@
 #include "server/ReplayLog.h"
 #include "remote/net/TcpSocket.h"
 
-// Engine addition, dedicated server (plan WP13.1; design research/WP13.1-observer-stream.md): observers watch the game
-// as a live replay. A game client opens `gpgnet://<server>:<port>/<token>` with `/replay` (the engine's replay reader,
-// `OpenLinkStreamSocket`): it connects, sends `'G'` and the path with its NUL, and reads the replay's bytes. This
-// listener answers those requests from its own thread: an allowed token gets the replay log from its start, each byte
-// no sooner than the observer delay after the server wrote it; when the game is over and everything has gone, the
-// connection closes. Linux only, as the server.
+// Added in our engine implementation, dedicated server (plan WP13.1; design research/WP13.1-observer-stream.md):
+// observers watch the game as a live replay. A game client opens `gpgnet://<server>:<port>/<token>` with `/replay`
+// (the engine's replay reader, `OpenLinkStreamSocket`): it connects, sends `'G'` and the path with its NUL, and reads
+// the replay's bytes. This listener answers those requests from its own thread: an allowed token gets the replay log
+// from its start, each byte no sooner than the observer delay after the server wrote it; when the game is over and
+// everything has gone, the connection closes. Linux only, as the server.
 
 namespace scfa::server
 {
@@ -44,7 +44,6 @@ namespace scfa::server
     void AllowToken(std::string token);
     /** Plan WP13.2: a referee's token (the match file's `MatchReferees`): it watches with no delay. */
     void AllowReferee(std::string token);
-    /** Plan WP17.9: the organiser said no: a request held with this token closes, and a later one is refused. */
     void RefuseToken(std::string token);
     /**
      * Plan WP17.9, before `Start`: a request with a token not allowed yet is held, not refused, until the organiser

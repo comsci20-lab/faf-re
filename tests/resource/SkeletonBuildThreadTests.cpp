@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (PR #396): RScmResource::GetSkeleton builds the skeleton on first use, and sim
-// workers reach it through effect ticks (CEffectManagerImpl, GetBoneWorldTransform) while the sim
-// thread does too. Several threads asking for one resource's skeleton at once must all get the
-// same skeleton, built once. The model is made in memory: one bone, one vertex.
+// Added in our engine implementation (PR #396): RScmResource::GetSkeleton builds the skeleton on
+// first use, and sim workers reach it through effect ticks (CEffectManagerImpl,
+// GetBoneWorldTransform) while the sim thread does too. Several threads asking for one resource's
+// skeleton at once must all get the same skeleton, built once. The model is made in memory: one
+// bone, one vertex.
 
 #include <gtest/gtest.h>
 
@@ -26,7 +27,7 @@ namespace
   constexpr std::uint32_t kNameOffset = 0x40;
   constexpr std::uint32_t kBoneOffset = 0x50;
   constexpr std::uint32_t kBoneRecordBytes = 0x6C;
-  constexpr std::uint32_t kVertexOffset = kBoneOffset + kBoneRecordBytes; // 0xBC
+  constexpr std::uint32_t kVertexOffset = kBoneOffset + kBoneRecordBytes;
   constexpr std::uint32_t kIndexOffset = kVertexOffset + sizeof(moho::SScmVertex);
   constexpr std::uint32_t kFileBytes = kIndexOffset + 3 * sizeof(std::uint16_t);
 

@@ -11,7 +11,7 @@
 #include "editor/ui/EdThemeColors.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWindowChrome.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -452,7 +452,7 @@ namespace scfa::editor
       if (loggedHeight != chrome.height || loggedClose != chrome.close.x) {
         loggedHeight = chrome.height;
         loggedClose = chrome.close.x;
-        gpg::Logf(
+        scfa::Logf(
           "editor: title row %.0f px high, %zu controls, buttons at x %.0f/%.0f/%.0f (%.0f wide)",
           static_cast<double>(chrome.height),
           chrome.controls.size(),

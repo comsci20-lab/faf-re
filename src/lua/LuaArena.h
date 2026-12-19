@@ -9,14 +9,11 @@
 #include <new>
 
 /**
- * Where a Lua state's memory lives on 64-bit builds (not in the binary).
+ * Where a Lua state's memory lives on 64-bit builds.
  *
- * A Lua value is 8 bytes in the 2007 binary, a tag and a 32-bit pointer, which is what keeps tables
- * small. `LuaPlus::ValuePointer` keeps it 8 bytes on x64: every Lua object comes from this one range
- * below 4 GB, so its pointer fits 32 bits and reads back with a zero extend. `nblocks` keeps counting
- * x86 sizes (LuaMemAccounting.h), so the layout doesn't change how often Lua collects.
- *
- * 32-bit builds keep the binary's allocator and none of this exists.
+ * `LuaPlus::ValuePointer` keeps it 8 bytes on x64: every Lua object comes from this one range below 4
+ * GB, so its pointer fits 32 bits and reads back with a zero extend. `nblocks` keeps counting x86
+ * sizes (LuaMemAccounting.h), so the layout doesn't change how often Lua collects.
  */
 #if INTPTR_MAX != INT32_MAX
 namespace lua
@@ -64,10 +61,8 @@ namespace lua
   void ArenaFree(void* block) noexcept;
 
   /**
-   * A light userdata's pointer as a 32-bit value: a cell in the range holding the pointer. Light
-   * userdata can name anything, an image's address or a module handle, so it does not fit 32 bits.
-   * The same pointer always gets the same cell, so it compares and hashes as itself. Cells are never
-   * freed: the engine pushes a handful of pointers.
+   * A light userdata's pointer as a 32-bit value: a cell in the range holding the pointer. Light userdata can name
+   * anything, an image's address or a module handle, so it does not fit 32 bits.
    */
   [[nodiscard]] void* const* ArenaLightCell(void* pointer) noexcept;
 
@@ -97,9 +92,8 @@ namespace lua
   [[nodiscard]] ArenaUsage ArenaReadUsage() noexcept;
 
   /**
-   * The range's first address and the bytes of it handed out so far (its high-water mark): every Lua
-   * object lies in [base, base + bytes). The bytes only grow. For `lua_GcSideMarks`, which keeps one
-   * mark bit per 16 bytes of it (no two objects start in the same 16 bytes: the smallest block is 16).
+   * The range's first address and the bytes of it handed out so far (its high-water mark): every Lua object lies in
+   * [base, base + bytes). The bytes only grow.
    */
   void ArenaUsedRange(std::uintptr_t& base, std::size_t& bytes) noexcept;
 } // namespace lua
@@ -108,7 +102,7 @@ namespace lua
 namespace lua
 {
   /**
-   * Engine additions, inert on 32-bit builds (no range there):
+   * Additions made in our engine implementation, inert on 32-bit builds (no range there):
    * - `gArenaPrefetch` (lua_ArenaPrefetch): taking a small block asks for the next free block of its
    *   size, so the next allocation finds its list link in cache. The same blocks in the same order.
    * - `gArenaHugePages` (lua_ArenaHugePages, Linux): the range is committed in 2 MB steps and advised
@@ -119,11 +113,8 @@ namespace lua
   extern bool gArenaHugePages;
 
   /**
-   * Zeroed host memory for the collector's large side tables (mark and leaf bitmaps, list buffers),
-   * which it reads at random. On Linux a block of 1 MB or more is mapped on its own and advised for
-   * transparent huge pages, as the Lua range is (lua_ArenaHugePages): without the advice a host whose
-   * memory is fragmented backs it with 4 KB pages and every bitmap test can miss the TLB. Elsewhere,
-   * and for small blocks, the C heap. `LargeBufferFree` takes the size `LargeBufferAllocate` got.
+   * Zeroed host memory for the collector's large side tables (mark and leaf bitmaps, list buffers), which it reads at
+   * random.
    */
   [[nodiscard]] void* LargeBufferAllocate(std::size_t bytes) noexcept;
   void LargeBufferFree(void* block, std::size_t bytes) noexcept;

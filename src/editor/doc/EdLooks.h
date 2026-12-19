@@ -51,9 +51,7 @@ namespace scfa::editor
 
   /**
    * A map's look from its `.scmap` bytes, read as CWldTerrainRes::Load and the headless loader walk the file: the
-   * environment lookups, lighting, water (CWaterShaderProperties::Load 0x008A03C0), and past the waves, texturing,
-   * masks and terrain types, the sky (SkyDome::Load 0x00815FA0, from version 0x3A). The error for a file it can't
-   * follow; a file that ends before the sky gives the rest with `hasSky` false.
+   * environment lookups, lighting, water, and past the waves, texturing, masks and terrain types.
    */
   [[nodiscard]] std::expected<Look, std::string> LookFromScmap(const std::string& bytes);
 } // namespace scfa::editor

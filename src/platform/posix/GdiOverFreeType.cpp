@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #255): the GDI text calls CD3DFont makes (declared in
+// Added in our engine implementation (issue #255): the GDI text calls CD3DFont makes (declared in
 // platform/posix/win32/Windows.h), answered with FreeType for the Linux client.
 //
 // CD3DFont asks GDI for a font by family name and size, selects it and a 32-bit scratch bitmap

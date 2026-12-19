@@ -10,8 +10,8 @@
 
 #include <gtest/gtest.h>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
 #include "moho/entity/SSTIEntityVariableData.h"
 #include "moho/sim/ReconBlip.h"
 #include "moho/sim/SimArchiveMode.h"
@@ -178,14 +178,14 @@ namespace
     });
     EXPECT_NE(file, nullptr);
     {
-      std::unique_ptr<gpg::WriteArchive> archive(gpg::CreateBinaryWriteArchive(file));
+      std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
       const_cast<moho::SPerArmyReconInfo&>(saved).MemberSerialize(archive.get(), 1);
       archive->Close();
     }
     std::rewind(file.get());
     moho::SPerArmyReconInfo loaded{};
     {
-      std::unique_ptr<gpg::ReadArchive> archive(gpg::CreateBinaryReadArchive(file));
+      std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateBinaryReadArchive(file));
       loaded.MemberDeserialize(archive.get(), 1);
     }
     moho::gSimExactArchive.store(wasExact);
@@ -193,8 +193,9 @@ namespace
   }
 } // namespace
 
-// Retail saves a blip's health twice and never its max health (0x005C8ED0 / 0x005C8DE0). A multiplayer save keeps the
-// max health, so a restored game shows enemy blips as the saved one did (issue #578).
+// Retail saves a blip's health twice and never its max health. A multiplayer save
+// keeps the max health, so a restored game shows enemy blips as the saved one did
+// (issue #578).
 TEST(
   Existing_ReconScrollPacket,
   ExactArchiveKeepsBlipMaxHealth
@@ -218,8 +219,9 @@ TEST(
   EXPECT_EQ(retail.mFractionComplete, 0.5f);
 }
 
-// A record with nothing to publish still holds what the blip last showed; retail saves only its flags (0x005C8F19), a
-// multiplayer save keeps the rest, so the restored blip shows the same health (issue #578).
+// A record with nothing to publish still holds what the blip last showed; retail saves only
+// its flags, a multiplayer save keeps the rest, so the restored blip shows the same health
+// (issue #578).
 TEST(
   Existing_ReconScrollPacket,
   ExactArchiveKeepsAFlushedBlipsValues

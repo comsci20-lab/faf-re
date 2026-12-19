@@ -9,23 +9,23 @@
 namespace moho
 {
   /**
-   * Engine addition, not recovered from the binary: `user_Workers`, a process-local console
-   * variable giving the worker threads CUserWorkerPool may use for main-thread (user-side) jobs:
-   * -1 (the default) picks min(usable CPUs - 2, 6), 0 runs every job inline on the main thread.
-   * Nothing a user-side job computes reaches the simulation, so this never affects a checksum.
+   * Added in our engine implementation: `user_Workers`, a process-local console variable giving
+   * the worker threads CUserWorkerPool may use for main-thread (user-side) jobs: -1 (the
+   * default) picks min(usable CPUs - 2, 6), 0 runs every job inline on the main thread. Nothing
+   * a user-side job computes reaches the simulation, so this never affects a checksum.
    */
   extern int user_Workers;
 
   /**
-   * Engine addition: `ren_ParallelCull`, user-side. Run large view queries (visible meshes and
-   * decals, fog-of-war circles) on CUserWorkerPool. The results and their order are exactly the
-   * serial ones.
+   * Added in our engine implementation: `ren_ParallelCull`, user-side. Run large view queries
+   * (visible meshes and decals, fog-of-war circles) on CUserWorkerPool. The results and their
+   * order are exactly the serial ones.
    */
   extern bool ren_ParallelCull;
 
   /**
-   * Engine addition, not recovered from the binary: fork-join pool for data-parallel work on the
-   * main (render/UI) thread, separate from CSimWorkerPool so neither side ever waits on the other's
+   * Added in our engine implementation: fork-join pool for data-parallel work on the main
+   * (render/UI) thread, separate from CSimWorkerPool so neither side ever waits on the other's
    * jobs.
    *
    * The contract matches CSimWorkerPool's: a job body reads shared state that nothing writes during
@@ -60,10 +60,8 @@ namespace moho
     [[nodiscard]] static bool IsDispatcherThread() noexcept;
 
     /**
-     * Runs `fn(context, begin, end)` over [0, count) in chunks of `grain` items; the calling
-     * thread helps. Returns once every chunk has finished; the first exception a chunk threw is
-     * rethrown here. Nested calls, calls from a worker and calls from any thread but the main one
-     * run serially.
+     * Runs `fn(context, begin, end)` over [0, count) in chunks of `grain` items; the calling thread helps. Returns once
+     * every chunk has finished; the first exception a chunk threw is rethrown here.
      */
     void Run(std::size_t count, std::size_t grain, RangeFunction fn, void* context);
 

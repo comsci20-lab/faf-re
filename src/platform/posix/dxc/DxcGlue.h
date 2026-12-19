@@ -2,11 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #255): the Linux client's DXC, behind plain C++ types. DXC's Linux headers
-// bring their own Win32 types (dxc/WinAdapter.h), which clash with the POSIX <Windows.h> every
-// other client file is compiled with, so DxcGlue.cpp is the one file that includes them and is
-// compiled without that header (cmake/ScfaPosixClient.cmake). libdxcompiler.so is loaded at run time,
-// as dxcompiler.dll is on Windows (gpg/gal/effects/ShaderCompiler.cpp).
+// Added in our engine implementation (issue #255): the Linux client's DXC, behind plain C++ types.
+// DXC's Linux headers bring their own Win32 types (dxc/WinAdapter.h), which clash with the POSIX
+// <Windows.h> every other client file is compiled with, so DxcGlue.cpp is the one file that includes
+// them and is compiled without that header (cmake/ScfaPosixClient.cmake). libdxcompiler.so is loaded
+// at run time, as dxcompiler.dll is on Windows (scfa/gal/effects/ShaderCompiler.cpp).
 
 #include <string>
 #include <string_view>
@@ -24,9 +24,8 @@ namespace platform::posix::dxc
   };
 
   /**
-   * Loads libdxcompiler.so (and libdxil.so beside it, the DXIL signer) from the first of
-   * `directories` that has it, then the system's library path. Returns "" or why it failed;
-   * `version` gets "dxc <major>.<minor>".
+   * Loads libdxcompiler.so (and libdxil.so beside it, the DXIL signer) from the first of `directories` that has it,
+   * then the system's library path. Returns "" or why it failed; `version` gets "dxc <major>.<minor>".
    */
   std::string Load(const std::vector<std::string>& directories, std::string& version);
 

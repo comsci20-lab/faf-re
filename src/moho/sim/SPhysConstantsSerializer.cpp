@@ -4,9 +4,9 @@
 
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/sim/SPhysConstants.h"
 #include "moho/sim/SPhysConstantsTypeInfo.h"
 
@@ -16,51 +16,36 @@ namespace
 
 namespace moho
 {
-  gpg::RType* SPhysConstants::sType = nullptr;
+  scfa::RType* SPhysConstants::sType = nullptr;
 
-  /**
-   * Address: 0x00699C10 (FUN_00699C10, Moho::SPhysConstants::MemberDeserialize)
-   */
   void SPhysConstants::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<Wm3::Vec3f>(), &mGravity, nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &mGravity, nullOwner);
   }
 
-  /**
-   * Address: 0x00699C50 (FUN_00699C50, Moho::SPhysConstants::MemberSerialize)
-   */
   void SPhysConstants::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
-    archive->Write(gpg::RTypeOf<Wm3::Vec3f>(), &mGravity, nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &mGravity, nullOwner);
   }
 } // namespace moho
 
 namespace
 {
-  // Address: 0x00BD6050 (FUN_00BD6050, dynamic initializer for the global
-  // `SPhysConstantsSerializer` singleton, __xc_a-reachable) -- MSVC's own
-  // compiler-generated dynamic initializer for this global runs the real
-  // `gpg::SerSaveLoadHelper<SPhysConstants>` ctor (self-links into
-  // `sNewHelpers`, binds `mLoadCallback`/`mSaveCallback` to the template's
-  // `Deserialize`/`Serialize`, installs the vtable) and registers the real
-  // destructor (0x00BFD460, no recovered mangled name; body confirmed via
-  // raw asm to just call `ResetLinks()`) via `atexit`. Dead zero-xref COMDAT
-  // duplicate ctor: 0x00699EA0.
   moho::SPhysConstantsSerializer gSPhysConstantsSerializer;
 } // namespace

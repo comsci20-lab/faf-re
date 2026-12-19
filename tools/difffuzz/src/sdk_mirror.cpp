@@ -17,23 +17,23 @@
  * Mirrors src\moho\sim\Sim.cpp:5130-5160 (moho::QuatCrossAdd,
  * Address: 0x0044F880). Verbatim body.
  */
-Wm3::Quaternionf* moho::QuatCrossAdd(
-  Wm3::Quaternionf* const dest,
-  Wm3::Vector3f v1,
-  Wm3::Vector3f v2,
-  const Wm3::Vector3f& fallbackAxis
+moho::math::Quaternionf* moho::QuatCrossAdd(
+  moho::math::Quaternionf* const dest,
+  moho::math::Vector3f v1,
+  moho::math::Vector3f v2,
+  const moho::math::Vector3f& fallbackAxis
 )
 {
-  Wm3::Vector3f::Normalize(&v1);
-  Wm3::Vector3f::Normalize(&v2);
+  moho::math::Vector3f::Normalize(&v1);
+  moho::math::Vector3f::Normalize(&v2);
 
-  Wm3::Vector3f add{
+  moho::math::Vector3f add{
     v2.x + v1.x,
     v1.y + v2.y,
     v1.z + v2.z,
   };
 
-  if (!(Wm3::Vector3f::Normalize(&add) > 0.0f)) {
+  if (!(moho::math::Vector3f::Normalize(&add) > 0.0f)) {
     // Opposed inputs: a half turn about the caller's fallback axis - scalar 0,
     // the normalised axis in the imaginary lanes.
     (void)NormalizeVectorInto(&v1, fallbackAxis);
@@ -93,7 +93,7 @@ namespace mirror
    * Address: 0x0050B710). Verbatim body.
    */
   float COORDS_Pitch(
-    const Wm3::Vector3f& velocity
+    const moho::math::Vector3f& velocity
   ) noexcept
   {
     using moho::kHalfPi;
@@ -145,7 +145,7 @@ namespace mirror
   /// moho::CBuilderArmManipulator::UpdateTrackingAxis (0x00636220), world-space path.
   std::uint8_t BuilderArmUpdateTrackingAxis(
     TrackLanes& self,
-    const Wm3::Vector3f& targetDirection,
+    const moho::math::Vector3f& targetDirection,
     const float angleCenter,
     const float angleHalfArc,
     const float maxSlew,
@@ -153,7 +153,7 @@ namespace mirror
   )
   {
     using moho::NormalizeAngleSignedRadians;
-    Wm3::Vector3f transformedTarget = targetDirection;
+    moho::math::Vector3f transformedTarget = targetDirection;
 
     float desiredAngle = 0.0f;
     float* currentAngleLane = nullptr;
@@ -162,13 +162,13 @@ namespace mirror
       desiredAngle = fa::atan2(transformedTarget.x, transformedTarget.z);
     } else {
       const float halfCenter = angleCenter * kHalfScale;
-      Wm3::Quaternionf pitchBasis{};
+      moho::math::Quaternionf pitchBasis{};
       pitchBasis.w = fa::cos(halfCenter);
       pitchBasis.x = fa::sin(halfCenter);
       pitchBasis.y = 0.0f;
       pitchBasis.z = 0.0f;
 
-      Wm3::Vector3f pitchSpaceTarget{};
+      moho::math::Vector3f pitchSpaceTarget{};
       moho::MultQuadVec(&pitchSpaceTarget, &transformedTarget, &pitchBasis);
       currentAngleLane = &self.mPitch;
       desiredAngle = angleCenter - COORDS_Pitch(pitchSpaceTarget);
@@ -216,7 +216,7 @@ namespace mirror
   /// pitch-only tolerance skip never applies).
   std::uint8_t AimCheckTracking(
     TrackLanes& self,
-    const Wm3::Vector3f& targetDirection,
+    const moho::math::Vector3f& targetDirection,
     const float minAngleCenter,
     const float maxAngleHalfRange,
     const float maxAngleSlew,
@@ -225,7 +225,7 @@ namespace mirror
   )
   {
     using moho::NormalizeAngleSignedRadians;
-    Wm3::Vector3f transformedTarget = targetDirection;
+    moho::math::Vector3f transformedTarget = targetDirection;
 
     float desiredAngle = 0.0f;
     float* currentAngleLane = nullptr;
@@ -234,13 +234,13 @@ namespace mirror
       desiredAngle = fa::Atan2Plus(transformedTarget.x, transformedTarget.z, self.mHeadingOffset);
     } else {
       const float halfCenter = minAngleCenter * kHalfScale;
-      Wm3::Quaternionf pitchBasis{};
+      moho::math::Quaternionf pitchBasis{};
       pitchBasis.w = fa::cos(halfCenter);
       pitchBasis.x = fa::sin(halfCenter);
       pitchBasis.y = 0.0f;
       pitchBasis.z = 0.0f;
 
-      Wm3::Vector3f pitchSpaceTarget{};
+      moho::math::Vector3f pitchSpaceTarget{};
       moho::MultQuadVec(&pitchSpaceTarget, &transformedTarget, &pitchBasis);
       currentAngleLane = &self.mPitch;
       desiredAngle = minAngleCenter - COORDS_Pitch(pitchSpaceTarget);
@@ -308,7 +308,7 @@ namespace mirror
     return static_cast<int>(whole - borrow);
   }
 
-  /// Mirrors src\gpg\core\algorithms\Cluster.cpp gpg::HaStar::Cluster::QuantizeEdgeCost (0x0092D8B0).
+  /// Mirrors src\scfa\core\algorithms\Cluster.cpp scfa::HaStar::Cluster::QuantizeEdgeCost (0x0092D8B0).
   float QuantizeEdgeCost(
     const float a,
     const float b
@@ -363,7 +363,7 @@ namespace mirror
   /// Mirrors src\moho\math\MathReflection.cpp moho::VAxes3::VAxes3(const Quaternionf&) (0x004EC590).
   void VAxes3FromQuat(
     float* const outAxes,
-    const Wm3::Quaternionf& orientation
+    const moho::math::Quaternionf& orientation
   )
   {
     const float twoW = orientation.w * 2.0f;
@@ -397,8 +397,8 @@ namespace mirror
   /// Mirrors src\moho\math\MathReflection.cpp moho::VMatrix4::Set(quat, vec) (0x004EE980).
   void VMatrix4Set(
     float* const outRows,
-    const Wm3::Quaternionf& quat,
-    const Wm3::Vector3f& vec
+    const moho::math::Quaternionf& quat,
+    const moho::math::Vector3f& vec
   )
   {
     const float twoX = quat.x * 2.0f;
@@ -434,20 +434,20 @@ namespace mirror
     outRows[15] = 1.0f;
   }
 
-  /// Mirrors src\moho\math\Wm3AxisAlignedBox3ScfaExtras.cpp moho::AxisAlignedBoundsFromBox
+  /// Mirrors src\moho\math\AxisAlignedBounds.cpp moho::AxisAlignedBoundsFromBox
   /// (0x004FE2D0) with Wild Magic's ContAlignedBox (Containment\Wm3ContBox3.cpp:24-127, no
   /// validity mask) inlined: that TU needs half of Wild Magic. Its box has identity axes,
   /// and the radius still multiplies them in, as both the engine and retail do.
   void AxisAlignedBoundsFromBox(
-    const Wm3::Box3f& box,
+    const moho::math::Box3f& box,
     float* const outMin,
     float* const outMax
   )
   {
-    Wm3::Vector3f vertices[8];
+    moho::math::Vector3f vertices[8];
     box.ComputeVertices(vertices);
 
-    Wm3::Vector3f kMin = vertices[0], kMax = kMin;
+    moho::math::Vector3f kMin = vertices[0], kMax = kMin;
     for (int i = 1; i < 8; i++) {
       for (int j = 0; j < 3; j++) {
         if (vertices[i][j] < kMin[j]) {
@@ -457,8 +457,8 @@ namespace mirror
         }
       }
     }
-    const Wm3::Vector3f center = 0.5f * (kMin + kMax);
-    const Wm3::Vector3f halfDiagonal = 0.5f * (kMax - kMin);
+    const moho::math::Vector3f center = 0.5f * (kMin + kMax);
+    const moho::math::Vector3f halfDiagonal = 0.5f * (kMax - kMin);
     const float axes[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
 
     for (int axis = 0; axis < 3; ++axis) {
@@ -571,19 +571,19 @@ namespace mirror
     float* const outTransform
   )
   {
-    Wm3::Quaternionf orient;
-    Wm3::Vector3f pos;
+    moho::math::Quaternionf orient;
+    moho::math::Vector3f pos;
     std::memcpy(static_cast<void*>(&orient), transform, sizeof(orient));
     std::memcpy(static_cast<void*>(&pos), transform + 4, sizeof(pos));
 
-    Wm3::Quaternionf invertedOrient;
+    moho::math::Quaternionf invertedOrient;
     invertedOrient.w = orient.w;
     invertedOrient.x = -orient.x;
     invertedOrient.y = -orient.y;
     invertedOrient.z = -orient.z;
 
-    const Wm3::Vector3f negatedPosition{-pos.x, -pos.y, -pos.z};
-    Wm3::Vector3f invertedPos{0.0f, 0.0f, 0.0f};
+    const moho::math::Vector3f negatedPosition{-pos.x, -pos.y, -pos.z};
+    moho::math::Vector3f invertedPos{0.0f, 0.0f, 0.0f};
     moho::MultQuadVec(&invertedPos, &negatedPosition, &invertedOrient);
 
     std::memcpy(outTransform, &invertedOrient, sizeof(invertedOrient));

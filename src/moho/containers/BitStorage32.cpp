@@ -24,10 +24,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00443110 (FUN_00443110)
-     * Address: 0x00443144 (FUN_00443144, final tail lane)
-     *
-     * What it does:
      * Clears dynamic word-storage lanes while preserving the base-word metadata lane.
      */
     void ResetStoragePreserveBase(
@@ -41,9 +37,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x004431F0 (FUN_004431F0)
-     *
-     * What it does:
      * Builds one `(word,bit)` cursor at storage begin and advances it by `bitOffset`.
      */
     [[nodiscard]] BitCursor32 MakeCursorAtBitOffset(
@@ -59,9 +52,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00444130 (FUN_00444130)
-     *
-     * What it does:
      * Returns one single-bit mask for the cursor-local bit index.
      */
     [[nodiscard]] std::uint32_t CursorBitMask(
@@ -72,9 +62,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00443830 (FUN_00443830)
-     *
-     * What it does:
      * Sets or clears one bit through a precomputed `(word,bit)` cursor.
      */
     void SetCursorBit(
@@ -91,9 +78,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00443860 (FUN_00443860)
-     *
-     * What it does:
      * Returns whether one bit is set through a precomputed `(word,bit)` cursor.
      */
     [[nodiscard]] bool TestCursorBit(
@@ -104,9 +88,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00443950 (FUN_00443950)
-     *
-     * What it does:
      * Initializes one word-window triad (`begin/end/capacity`) for `wordCount` dwords.
      */
     [[nodiscard]] bool InitializeWordWindow(
@@ -137,9 +118,6 @@ namespace moho
   } // namespace
 
   /**
-   * Alias of FUN_00440030 (non-canonical helper lane).
-   *
-   * What it does:
    * Releases word storage and clears all metadata lanes.
    */
   void SBitStorage32::Reset()
@@ -149,15 +127,9 @@ namespace moho
     }
 
     ResetStoragePreserveBase(*this);
-    mReservedWordBase = 0;
   }
 
   /**
-   * Address: 0x00443150/FUN_00443150 behavior-equivalent shape
-   *
-   * std::uint32_t,bool
-   *
-   * What it does:
    * Resizes packed storage for `bitCount` bits and initializes payload words.
    */
   void SBitStorage32::Resize(
@@ -185,7 +157,6 @@ namespace moho
     }
 
     mBitCount = bitCount;
-    mReservedWordBase = 0;
     mWordsEnd = mWords + requiredWordCount;
 
     const std::uint32_t fillWord = setBits ? 0xFFFFFFFFu : 0u;
@@ -198,11 +169,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00642140/FUN_00642140 behavior-equivalent
-   *
-   * std::uint32_t
-   *
-   * What it does:
    * Returns whether one bit is set.
    */
   bool SBitStorage32::TestBit(
@@ -218,11 +184,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063EF20/FUN_0063EF20 behavior-equivalent
-   *
-   * std::uint32_t,bool
-   *
-   * What it does:
    * Sets or clears one bit.
    */
   void SBitStorage32::SetBit(

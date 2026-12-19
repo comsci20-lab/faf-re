@@ -11,10 +11,10 @@
 #include <limits>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/gal/Matrix.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/gal/Matrix.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiReconDBImpl.h"
 #include "moho/effects/rendering/CEffectManagerImpl.h"
 #include "moho/effects/rendering/EffectHost.h"
@@ -29,7 +29,7 @@
 #include "moho/render/camera/VTransform.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/Sim.h"
-#include "Wm3Sphere3.h"
+#include "moho/math/Sphere3.h"
 
 #include <intrin.h>
 
@@ -49,12 +49,12 @@ namespace moho
   extern bool dbg_Emitter;
   extern float efx_WaterOffset;
 
-  // Engine addition (dedicated-server plan WPL.4): defined here, beside the
-  // emitters that read it, rather than in moho/particles/CWorldParticles.cpp
+  // Added in our engine implementation (dedicated-server plan WPL.4): defined here,
+  // beside the emitters that read it, rather than in moho/particles/CWorldParticles.cpp
   // (particle drawing), which registers its console variable. Constant-initialised.
-  // Initial value from the binary's .data (0x00F58DCC = 0xC2CA0000). Buckets at or below it
-  // draw in the pass before the water surface, buckets at or above it in the pass after.
-  // The stock ship-wake emitters use SortOrder -101, so they draw in both passes.
+  // Buckets at or below it draw in the pass before the water surface, buckets at or
+  // above it in the pass after. The stock ship-wake emitters use SortOrder -101, so they
+  // draw in both passes.
   float efx_ParticleWaterSurface = -101.0F;
 } // namespace moho
 
@@ -63,10 +63,6 @@ namespace
   // Engine-stat handle for "Render_ActiveEmitters", resolved once on first tick.
   moho::StatItem* sEngineStatRenderActiveEmitters = nullptr;
 
-  /**
-   * Reproduces the binary's ceil-of-peak idiom (frndint + underflow correction):
-   * `(int)nearbyint(x) + (x > nearbyint(x) ? 1 : 0)`.
-   */
   [[nodiscard]] int CeilByRint(
     const float value
   ) noexcept
@@ -75,10 +71,6 @@ namespace
     return static_cast<int>(rounded) + (value > rounded ? 1 : 0);
   }
 
-  /**
-   * Round-toward-negative-infinity via the binary's frndint + underflow
-   * correction: `(int)nearbyint(x) - (x < nearbyint(x) ? 1 : 0)`.
-   */
   [[nodiscard]] int FloorByRint(
     const float value
   ) noexcept
@@ -87,33 +79,21 @@ namespace
     return static_cast<int>(rounded) - (value < rounded ? 1 : 0);
   }
 
-  // 0x0065DD90 is `moho::SEfxCurve::SEfxCurve()` -- the `{start_, end_,
-  // capacity_, originalVec_}` head it writes at `+0x10` is `mKeys`, a
-  // `gpg::fastvector_n<Wm3::Vector3f, 2>`, and the 0x18 it adds for the
-  // capacity is two 12-byte keys, not six dwords. It is cited on the container
-  // (gpg/core/containers/FastVector.h) and on the curve (SEfxCurve.h); the
-  // a deleted overlay that used to stand in for
-  // `SEfxCurve` here, and the `[[maybe_unused]]` initializer written over it,
-  // are gone.
-
   [[nodiscard]] float ProjectViewportDepthRow1(
     const moho::VMatrix4& viewport,
-    const Wm3::Vec3f& point
+    const moho::math::Vector3f& point
   ) noexcept
   {
     return (point.x * viewport.r[1].x) + (point.y * viewport.r[1].y) + (point.z * viewport.r[1].z) + viewport.r[1].w;
   }
 
   /**
-   * Address: 0x0065C3B0 (FUN_0065C3B0)
-   *
-   * What it does:
    * Returns whether emitter LOD depth check passes for the provided camera
    * viewport row (`lodCutoff <= 0 || projectedDepth <= lodCutoff`).
    */
   [[nodiscard]] bool PassesEmitterLodDepthCutoffForViewport(
     const float lodCutoff,
-    const Wm3::Vec3f& emitterPosition,
+    const moho::math::Vector3f& emitterPosition,
     const moho::VMatrix4& viewport
   ) noexcept
   {
@@ -124,112 +104,67 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CEfxEmitter::sType = nullptr;
+  scfa::RType* CEfxEmitter::sType = nullptr;
 
   /**
-   * Address: 0x0065B970 (FUN_0065B970, Moho::CEfxEmitter::GetClass)
-   *
-   * What it does:
    * Lazily resolves the concrete emitter RTTI descriptor.
    */
-  gpg::RType* CEfxEmitter::GetClass() const
+  scfa::RType* CEfxEmitter::GetClass() const
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(CEfxEmitter));
+      sType = scfa::LookupRType(typeid(CEfxEmitter));
     }
     return sType;
   }
 
   /**
-   * Address: 0x0065B9B0 (FUN_0065B9B0, Moho::CEfxEmitter::CEfxEmitter)
-   *
-   * What it does:
-   * Default-constructs one emitter on top of the freshly-constructed
-   * `CEffectImpl` base. The body matches the binary's per-field
-   * initialization at offsets 0x190-0x6F4:
-   *
-   *   - publishes the `CEfxEmitter` vftable (handled by the C++ ctor chain);
-   *   - zeros `mEmitterType` and the `mPad194` reserved gap;
-   *   - arms `mCurves` empty on its own inline window;
-   *   - resets blueprint pointer, emission count, lifetime;
-   *   - default-constructs the embedded `mParticle` (`SWorldParticle`);
-   *   - zero-initializes mValid + curve mask + max-lifetime + visible + last-
-   *     update + position.
-   *
-   * The four curve-vector stores at 0x0065B9F0 are the inlined
-   * `fastvector_n<SEfxCurve, 21>` constructor, not source: `lea eax,[esi+0x1A8]`
-   * is the inline window and `lea ecx,[eax+0x498]` its capacity-end, 21 slots
-   * of 0x38 later -- which is also `&mBlueprint`, the next member.
+   * Default-constructs one emitter on top of the freshly-constructed `CEffectImpl` base. - zeros `mEmitterType`; - arms
+   * `mCurves` empty on its own inline window; - resets blueprint pointer, lifetime.
    */
   CEfxEmitter::CEfxEmitter()
     : CEffectImpl()
     , mEmitterType(static_cast<EmitterType>(0))
-    , mPad194{}
     , mCurves{}
     , mBlueprint(nullptr)
     , mTotalEmissions(0.0f)
     , mLife(0u)
     , mParticle()
     , mValid(false)
-    , mPad6D9{}
     , mZCurveMask(0u)
     , mMaxLifetime(0)
     , mVisible(false)
-    , mPad6E5{}
     , mLastUpdate(0u)
     , mPos{0.0f, 0.0f, 0.0f}
   {}
 
   /**
-   * Address: 0x0065BA80 (FUN_0065BA80, Moho::CEfxEmitter::CEfxEmitter)
-   *
-   * IDA signature:
-   * Moho::CEfxEmitter *__stdcall Moho::CEfxEmitter::CEfxEmitter(
-   *     Moho::CEfxEmitter *this, _DWORD *position, int scriptObjectToken,
-   *     Moho::REmitterBlueprint *blueprint);   // manager passed in ecx
-   *
-   * What it does:
-   * Blueprint-driven emitter constructor. Chains the manager-bound `CEffectImpl`
-   * base ctor, fills `mCurves` with 21 default curves, sizes the
-   * param/texture/string lanes, seeds the emit position plus
-   * three fixed defaults, and (when a blueprint is present) rebuilds the 21
-   * emitter curves and publishes the 20 blueprint scalar params + two texture
-   * names. Ends by interpolating the initial attachment transform. The binary's
-   * direct param writes + vtable-slot Invalidate calls are expressed here as the
-   * equivalent SetNParam / SetFloatParam virtual helpers (write + invalidate).
+   * Blueprint-driven emitter constructor. Chains the manager-bound `CEffectImpl` base ctor, fills `mCurves` with 21
+   * default curves, sizes the param/texture/string lanes, seeds the emit position plus three fixed defaults.
    */
   CEfxEmitter::CEfxEmitter(
     CEffectManagerImpl* const manager,
-    const Wm3::Vector3<float>& position,
+    const moho::math::Vector3<float>& position,
     const int scriptObjectToken,
     const REmitterBlueprint* const blueprint
   )
     : CEffectImpl(manager, scriptObjectToken)
     , mEmitterType(static_cast<EmitterType>(0))
-    , mPad194{}
     , mCurves{}
     , mBlueprint(nullptr)
     , mTotalEmissions(0.0f)
     , mLife(0u)
     , mParticle()
     , mValid(false)
-    , mPad6D9{}
     , mZCurveMask(0u)
     , mMaxLifetime(0)
     , mVisible(false)
-    , mPad6E5{}
     , mLastUpdate(0u)
     , mPos{0.0f, 0.0f, 0.0f}
   {
-    // 21 default curves, one per EEmitterCurve lane. 0x0065BB41 passes the
-    // vector in EDX, 21 in ECX and a stack-built `SEfxCurve` as the fill value,
-    // then destroys that temporary at 0x0065BB4B: this is `resize(n, value)`,
-    // not a placement-new loop. The temporary is default-initialized, not
-    // value-initialized -- the binary writes only its `mKeys` head at
-    // [esp+0x20..0x2C] and leaves the two bounds lanes at [esp+0x10..0x1F]
-    // untouched, so all 21 curves start with indeterminate bounds and get them
-    // from the blueprint below. Capacity is exactly 21, so the fill never
-    // leaves the inline window.
+    // 21 default curves, one per EEmitterCurve lane. The temporary is
+    // default-initialized, not value-initialized, so all 21 curves start with
+    // indeterminate bounds and get them from the blueprint below. Capacity is
+    // exactly 21, so the fill never leaves the inline window.
     const SEfxCurve defaultCurve;
     mCurves.resize(kEmitterCurveCount, defaultCurve);
 
@@ -242,15 +177,16 @@ namespace moho
     }
 
     // Seed emit position and the three fixed defaults.
-    SetNParam(EFFECT_POSITION, static_cast<const float*>(position), 3);
+    SetNParam(EFFECT_POSITION, position.data(), 3);
     SetFloatParam(EFFECT_TICKINCREMENT, 1.0f);
     SetFloatParam(EFFECT_TICKCOUNT, 0.0f);
     SetFloatParam(EFFECT_SCALE, 1.0f);
 
     mBlueprint = const_cast<REmitterBlueprint*>(blueprint);
+    mFidelities = EFFECT_Fidelities(blueprint);
     if (blueprint != nullptr) {
       if (!EFFECT_LifetimeOnly()) {
-        gpg::fastvector_n<SEfxCurve, kEmitterCurveCount>& curves = mCurves;
+        scfa::fastvector_n<SEfxCurve, kEmitterCurveCount>& curves = mCurves;
         BuildEmitterCurveFromBlueprint(curves[EMITTER_XDIR_CURVE], blueprint->XDirectionCurve);
         BuildEmitterCurveFromBlueprint(curves[EMITTER_YDIR_CURVE], blueprint->YDirectionCurve);
         BuildEmitterCurveFromBlueprint(curves[EMITTER_ZDIR_CURVE], blueprint->ZDirectionCurve);
@@ -305,35 +241,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065DE10 (FUN_0065DE10, Moho::CEfxEmitter::~CEfxEmitter body)
-   *
-   * What it does:
-   * Nothing of its own. The body is the member and base teardown MSVC emits,
-   * in reverse declaration order and exactly as declared:
-   *
-   *   0x0065DE2B  `~SWorldParticle` on `mParticle` (`this + 0x64C`)
-   *   0x0065DE3F  `~fastvector_n<SEfxCurve, 21>` on `mCurves` (`this + 0x198`):
-   *               `_Destroy_range` over the live range (0x0065F750), then
-   *               `ResetInline_` -- free only when `start_ != originalVec_`,
-   *               restore `capacity_` from the sentinel the grow path saved in
-   *               the window's first word, `end_ = start_`
-   *   0x0065DE90  `~CEffectImpl`
-   *
-   * There is no source line here (CLAUDE.md RULE ONE: member destructors and
-   * base-class chaining are compiler output). This used to be transcribed as a
-   * hand-written destroy loop plus `::operator delete[]` over the
-   * `CEfxCurveVectorRuntime` pointer head, with a note apologising for
-   * "eliding" the capacity restore -- which is simply what `ResetInline_` does.
+   * Nothing of its own. The body is the member and base teardown MSVC emits, in reverse declaration order and exactly
+   * as declared: There is no source line here.
    */
   CEfxEmitter::~CEfxEmitter() = default;
 
   /**
-   * Address: 0x006593E0 (FUN_006593E0, Moho::CEfxEmitter::InterpolatePosition)
-   *
-   * What it does:
-   * Resolves entity transform history for one effect attachment lane, blends
-   * orientation/position at `tick` + `interp`, and writes the resulting world
-   * matrix (optionally composed with one parent-bone local transform).
+   * Resolves entity transform history for one effect attachment lane, blends orientation/position at `tick` + `interp`,
+   * and writes the resulting world matrix (optionally composed with one parent-bone local transform).
    */
   bool CEfxEmitter::InterpolatePosition(
     const CEffectImpl* const effect,
@@ -350,8 +265,8 @@ namespace moho
       return true;
     }
 
-    Wm3::Quaternionf previousOrientation{};
-    Wm3::Vector3f previousPosition{};
+    moho::math::Quaternionf previousOrientation{};
+    moho::math::Vector3f previousPosition{};
     VTransform currentTransform{};
 
     if (tick <= 0) {
@@ -360,7 +275,7 @@ namespace moho
         interp = 1.0f;
       }
 
-      // Both entity lanes are `Wm3::Quatf` now, so these are plain copies. They
+      // Both entity lanes are `moho::math::Quaternionf` now, so these are plain copies. They
       // were written lane by lane while the entity spelled its orientation
       // `moho::Vector4f` -- naming (x,y,z,w) over the quaternion's (w,x,y,z)
       // words -- where copying by field name would have rotated all four lanes.
@@ -376,10 +291,10 @@ namespace moho
       currentTransform = attached.History(tick);
     }
 
-    Wm3::Quaternionf interpolatedOrientation{};
+    moho::math::Quaternionf interpolatedOrientation{};
     (void)QuatLERP(&previousOrientation, &currentTransform.orient_, &interpolatedOrientation, interp);
 
-    Wm3::Vector3f interpolatedPosition{};
+    moho::math::Vector3f interpolatedPosition{};
     interpolatedPosition.x = ((previousPosition.x - currentTransform.pos_.x) * interp) + currentTransform.pos_.x;
     interpolatedPosition.y = ((previousPosition.y - currentTransform.pos_.y) * interp) + currentTransform.pos_.y;
     interpolatedPosition.z = ((previousPosition.z - currentTransform.pos_.z) * interp) + currentTransform.pos_.z;
@@ -393,7 +308,7 @@ namespace moho
       boneLocalMatrix.Set(boneLocalTransform.orient_, boneLocalTransform.pos_);
 
       VMatrix4 composed{};
-      (void)gpg::gal::Math::mul(&composed, &boneLocalMatrix, outMatrix);
+      (void)scfa::gal::Math::mul(&composed, &boneLocalMatrix, outMatrix);
       *outMatrix = composed;
     }
 
@@ -401,9 +316,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065C1A0 (FUN_0065C1A0, Moho::CEfxEmitter::Interpolate)
-   *
-   * What it does:
    * Samples interpolated attachment matrix at `(tick=0, interp=0.0)` and
    * transforms one emitter start-vector lane into world-space `mPos`.
    */
@@ -433,20 +345,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065C290 (FUN_0065C290, Moho::CEfxEmitter::UpdateCurveMask)
-   *
-   * What it does:
-   * Rebuilds packed Z-curve mask bits by scanning all 21 emitter curve lanes
-   * and setting one bit when the lane has exactly one key and near-zero Z.
-   *
-   * One lane per bit, not every second one: the loop cursor advances by 0x38 -
-   * one whole `SEfxCurve` - at 0x0065C304 and stops at 0x498 (0x0065C30A),
-   * which is exactly the 21 slots of the inline buffer. The decompile reads
-   * `v3[i]` with `i += 2` only because IDA has `SEfxCurve` typed at 28 bytes,
-   * half its real size; doubling the index here walked 42 slots, ran off the
-   * end of the buffer into `mBlueprint` and past it, and eventually found a
-   * "curve" whose key span divided to 1 with a null key pointer - a null
-   * dereference in the effects tick.
+   * Rebuilds packed Z-curve mask bits by scanning all 21 emitter curve lanes and setting one bit when the lane has
+   * exactly one key and near-zero Z.
    */
   void CEfxEmitter::UpdateCurveMask()
   {
@@ -465,18 +365,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065C320 (FUN_0065C320, Moho::CEfxEmitter::SetCurveParam)
-   *
-   * What it does:
-   * `mCurves[paramIndex] = *curve`, then Invalidate2 (slot +0x4C). The copy
-   * is SEfxCurve's own assignment: the four bound floats, then the key vector
-   * through fastvector assignment (0x0065F240). `paramIndex` steps whole
-   * 0x38-byte curves (0x0065C32E..0x0065C337, `index * 7 * 8`).
-   *
-   * The earlier reading copied only the bounds and then recomputed the Y
-   * bounds of the *source* curve, taking the 0x0065F240 call for a bounds
-   * pass: the keys never reached the emitter, so Unit's three curve overrides,
-   * the Lua curve setters and the emitter editor all left its curves unchanged.
+   * `mCurves[paramIndex] = *curve`, then `Invalidate2`. The copy is SEfxCurve's own assignment: the four
+   * bound floats, then the key vector through fastvector assignment.
    */
   void CEfxEmitter::SetCurveParam(
     const std::int32_t paramIndex,
@@ -489,12 +379,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065C370 (FUN_0065C370)
-   *
-   * What it does:
-   * Returns curve `paramIndex` in place (`mCurves.start_ + paramIndex * 0x38`).
-   * Reached through IEffect slot 10 (+0x28) by the emitter editor's
-   * LoadFromEffect (0x006679EE) and cfunc_IEffectResizeEmitterCurveL (0x0066DC20).
+   * Returns curve `paramIndex` in place (`mCurves.start_ + paramIndex * 0x38`). Reached through IEffect slot 10
+   * by the emitter editor's LoadFromEffect and cfunc_IEffectResizeEmitterCurveL.
    */
   SEfxCurve* CEfxEmitter::GetCurveParam(
     const std::int32_t paramIndex
@@ -504,9 +390,6 @@ namespace moho
     return &mCurves[static_cast<std::size_t>(paramIndex)];
   }
 
-  /**
-   * Address: 0x0065C390 (FUN_0065C390, Moho::CEfxEmitter::Invalidate1)
-   */
   void CEfxEmitter::Invalidate(
     const std::int32_t,
     const std::int32_t
@@ -515,9 +398,6 @@ namespace moho
     mValid = false;
   }
 
-  /**
-   * Address: 0x0065C3A0 (FUN_0065C3A0, Moho::CEfxEmitter::Invalidate2)
-   */
   void CEfxEmitter::Invalidate2(
     const std::int32_t
   )
@@ -526,9 +406,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065C420 (FUN_0065C420, Moho::CEfxEmitter::CanSeeCam)
-   *
-   * What it does:
    * Applies depth/frustum visibility checks and focused-army recon probes for
    * one camera.
    */
@@ -546,7 +423,7 @@ namespace moho
       return false;
     }
 
-    Wm3::Sphere3f visibilitySphere{};
+    moho::math::Sphere3f visibilitySphere{};
     visibilitySphere.Center = mPos;
     visibilitySphere.Radius = 5.0f;
     if (!camera->solid2.Intersects(visibilitySphere)) {
@@ -574,9 +451,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065C600 (FUN_0065C600, Moho::CEfxEmitter::IsVisible)
-   *
-   * What it does:
    * Scans sync cameras and returns whether this emitter should be processed
    * for the current tick.
    */
@@ -616,9 +490,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065C700 (FUN_0065C700, Moho::CEfxEmitter::ProcessLifetime)
-   *
-   * What it does:
    * Applies lifetime/attachment visibility gates and destroys the effect
    * when one terminal condition is met.
    */
@@ -664,37 +535,23 @@ namespace moho
     return false;
   }
 
-  // Addresses 0x0065FA00/0x0065FA10/0x0065FCD0/0x0065FCE0 (the A/B
-  // Serialize/Deserialize thunk quartet formerly modeled here) are dead,
-  // never-registered duplicate emissions superseded by the real, properly
-  // wired `Moho::CEfxEmitterSerializer` (Deserialize/Serialize at
-  // 0x0065E140/0x0065E150 -- see CEfxEmitterSerializer.h/.cpp). Confirmed
-  // dead: zero data_refs and zero call_edges in the callgraph index for all
-  // four addresses, and all four were `[[maybe_unused]]` with no caller
-  // anywhere in src/**.
-
   /**
-   * Address: 0x006600D0 (FUN_006600D0, Moho::CEfxEmitter::MemberDeserialize)
-   *
-   * What it does:
-   * Inverse of `CEfxEmitter::MemberSerialize`: reads base `CEffectImpl`
-   * payload, emitter metadata, curves vector, blueprint pointer, total
-   * emissions, lifetime, particle payload, and visibility/lifetime state
-   * from one read archive lane. The binary's read sequence mirrors the
-   * write sequence one-to-one.
+   * Inverse of `CEfxEmitter::MemberSerialize`: reads base `CEffectImpl` payload, emitter metadata, curves vector,
+   * blueprint pointer, lifetime, particle payload, and visibility/lifetime state from one read archive lane.
    */
   void CEfxEmitter::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
 
-    archive->Read(gpg::RTypeOf<moho::CEffectImpl>(), static_cast<CEffectImpl*>(this), nullOwner);
-    archive->Read(gpg::RTypeOf<moho::EmitterType>(), &mEmitterType, nullOwner);
-    archive->Read(gpg::RTypeOf<gpg::fastvector<moho::SEfxCurve>>(), &mCurves, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::CEffectImpl>(), static_cast<CEffectImpl*>(this), nullOwner);
+    archive->Read(scfa::RTypeOf<moho::EmitterType>(), &mEmitterType, nullOwner);
+    archive->Read(scfa::RTypeOf<scfa::fastvector<moho::SEfxCurve>>(), &mCurves, nullOwner);
 
-    const gpg::RRef blueprintOwner{};
+    const scfa::RRef blueprintOwner{};
     (void)archive->ReadPointer(&mBlueprint, &blueprintOwner);
+    mFidelities = EFFECT_Fidelities(mBlueprint);
 
     archive->ReadFloat(&mTotalEmissions);
     {
@@ -702,7 +559,7 @@ namespace moho
       archive->ReadInt(&value);
       mLife = static_cast<decltype(mLife)>(value);
     }
-    archive->Read(gpg::RTypeOf<moho::SWorldParticle>(), &mParticle, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::SWorldParticle>(), &mParticle, nullOwner);
     archive->ReadBool(&mValid);
     {
       int value{};
@@ -712,67 +569,55 @@ namespace moho
     archive->ReadInt(&mMaxLifetime);
     archive->ReadBool(&mVisible);
     archive->ReadUInt(&mLastUpdate);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &mPos, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &mPos, nullOwner);
   }
 
   /**
-   * Address: 0x00660280 (FUN_00660280, Moho::CEfxEmitter::MemberSerialize)
-   *
-   * What it does:
    * Serializes base effect lanes, emitter metadata, blueprint pointer,
    * particle payload, and visibility/lifetime state.
    */
   void CEfxEmitter::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
-    gpg::RRef nullOwner{};
+    scfa::RRef nullOwner{};
 
-    archive->Write(gpg::RTypeOf<moho::CEffectImpl>(), static_cast<const CEffectImpl*>(this), nullOwner);
-    archive->Write(gpg::RTypeOf<moho::EmitterType>(), &mEmitterType, nullOwner);
-    archive->Write(gpg::RTypeOf<gpg::fastvector<moho::SEfxCurve>>(), &mCurves, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::CEffectImpl>(), static_cast<const CEffectImpl*>(this), nullOwner);
+    archive->Write(scfa::RTypeOf<moho::EmitterType>(), &mEmitterType, nullOwner);
+    archive->Write(scfa::RTypeOf<scfa::fastvector<moho::SEfxCurve>>(), &mCurves, nullOwner);
 
-    archive->WritePointer<moho::REmitterBlueprint>(mBlueprint, gpg::TrackedPointerState::Unowned, nullOwner);
+    archive->WritePointer<moho::REmitterBlueprint>(mBlueprint, scfa::TrackedPointerState::Unowned, nullOwner);
 
     archive->WriteFloat(mTotalEmissions);
     archive->WriteInt(static_cast<int>(mLife));
-    archive->Write(gpg::RTypeOf<moho::SWorldParticle>(), &mParticle, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::SWorldParticle>(), &mParticle, nullOwner);
     archive->WriteBool(mValid);
     archive->WriteInt(static_cast<int>(mZCurveMask));
     archive->WriteInt(mMaxLifetime);
     archive->WriteBool(mVisible);
     archive->WriteUInt(mLastUpdate);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &mPos, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &mPos, nullOwner);
   }
 
   /**
-   * Address: 0x0065C7F0 (FUN_0065C7F0, IDA-mislabeled "Moho::SEfxCurve::UpdateCurve")
-   *
-   * IDA signature:
-   * void __usercall Moho::CEfxEmitter::UpdateCurve(Moho::CEfxEmitter *this@<eax>);
-   *
-   * What it does:
-   * Rebuilds the cached `mParticle` template from the current curve lanes and
-   * scalar params: refreshes the Z-curve mask, derives the integer peak lifetime
-   * bound, samples every masked curve into the embedded particle payload scaled
-   * by EFFECT_SCALE, selects the ramp type-tag string, rebinds the two particle
-   * textures, seeds the blend mode, and marks the emitter valid.
+   * Rebuilds the cached `mParticle` template from the current curve lanes and scalar params: refreshes the Z-curve
+   * mask, derives the integer peak lifetime bound.
    */
   void CEfxEmitter::UpdateCurve()
   {
     UpdateCurveMask();
 
-    gpg::fastvector_n<SEfxCurve, kEmitterCurveCount>& curves = mCurves;
+    scfa::fastvector_n<SEfxCurve, kEmitterCurveCount>& curves = mCurves;
     const float* const params = mParams.start_;
     const float scale = params[EFFECT_SCALE];
 
     // Peak lifetime envelope: max over lifetime-curve keys of (z*0.5 + y),
     // seeded with -infinity.
-    float lifetimePeak = -gpg::pInf;
+    float lifetimePeak = -scfa::pInf;
     {
       const SEfxCurve& lifetimeCurve = curves[EMITTER_LIFETIME_CURVE];
-      for (const Wm3::Vector3f* key = lifetimeCurve.mKeys.begin(); key != lifetimeCurve.mKeys.end(); ++key) {
+      for (const moho::math::Vector3f* key = lifetimeCurve.mKeys.begin(); key != lifetimeCurve.mKeys.end(); ++key) {
         const float sample = (key->z * 0.5f) + key->y;
         if (sample > lifetimePeak) {
           lifetimePeak = sample;
@@ -781,11 +626,11 @@ namespace moho
     }
     mMaxLifetime = CeilByRint(lifetimePeak);
 
-    // The +0x00 byte is the drag flag, from the blueprint's resistance switch
+    // The drag flag comes from the blueprint's resistance switch
     // -- not `mResistance`, which is the resistance curve's value below.
     mParticle.mDragEnabled = (mBlueprint != nullptr) && (mBlueprint->ParticleResistance != 0);
 
-    // mResistance (@+0x04) comes from the resistance curve only when masked.
+    // mResistance comes from the resistance curve only when masked.
     if ((mZCurveMask & (1u << EMITTER_RESISTANCE_CURVE)) != 0u) {
       mParticle.mResistance = curves[EMITTER_RESISTANCE_CURVE].GetValue(0.0f);
     }
@@ -833,7 +678,7 @@ namespace moho
     }
 
     // Sort-order cache + per-frame reciprocals (all unconditional).
-    mParticle.mReserved54 = params[EFFECT_SORTORDER];
+    mParticle.mSortOrder = params[EFFECT_SORTORDER];
     mParticle.mValue1 = 1.0f / params[EFFECT_FRAMECOUNT];
     mParticle.mValue3 = 1.0f / params[EFFECT_TEXTURE_STRIPCOUNT];
 
@@ -874,16 +719,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065CE00 (FUN_0065CE00, Moho::CEfxEmitter::Tick)
-   *
-   * IDA signature:
-   * char __userpurge Moho::CEfxEmitter::Tick@<al>(Moho::CEfxEmitter *this@<ebx>, int tick);
-   *
-   * What it does:
-   * Emits the accumulated whole+fractional particle count for one sub-tick,
-   * building one SWorldParticle per emission from the emitter curves, attachment
-   * matrix, water clamp, and random scatter, then pushing each into the sim
-   * particle buffer. Returns false if a per-emission InterpolatePosition fails.
+   * Emits the accumulated whole+fractional particle count for one sub-tick, attachment matrix, water clamp, and random
+   * scatter, then pushing each into the sim particle buffer.
    */
   bool CEfxEmitter::Tick(
     const std::int32_t tick
@@ -893,16 +730,12 @@ namespace moho
     const float repeatTime = paramsBase[EFFECT_REPEATTIME];
     const float tickFloat = static_cast<float>(tick);
 
-    // 0x0065CE51 and 0x0065CF9D below call the MSVC8 CRT `_CIfmod`.
     float ratePhase = static_cast<float>(fa::fmod(paramsBase[EFFECT_TICKCOUNT] - tickFloat, repeatTime));
     if ((ratePhase < 0.0f) != (repeatTime < 0.0f)) {
       ratePhase += repeatTime;
     }
 
     mTotalEmissions = mCurves[EMITTER_EMITRATE_CURVE].GetValue(ratePhase) + mTotalEmissions;
-    // Whole emission count = floor(mTotalEmissions); the same whole part is then
-    // consumed from the accumulator (the binary computes floor twice on the
-    // identical value).
     const int newEfx = FloorByRint(mTotalEmissions);
     mTotalEmissions = mTotalEmissions - static_cast<float>(newEfx);
 
@@ -931,7 +764,7 @@ namespace moho
       }
       const float curvePhase = phase;
 
-      Wm3::Vec3f localOffset{};
+      moho::math::Vector3f localOffset{};
       if ((mZCurveMask & 0x3800u) == 0x3800u) {
         localOffset = mParticle.mPos;
       } else {
@@ -962,8 +795,8 @@ namespace moho
 
       float emitY = worldY;
       if (p[EFFECT_SNAPTOWATERLINE] > 0.0f) {
-        // Engine addition (water bodies): the level of the water under the particle. The sim's map, or a hosted
-        // effect's host's (EffectHost.h).
+        // Added in our engine implementation (water bodies): the level of the water under the particle. The
+        // sim's map, or a hosted effect's host's (EffectHost.h).
         const float waterElevation = CEffectWorld(*mManager).WaterElevationAt(worldX, worldZ);
         if (efx_ParticleWaterSurface <= mParams.start_[EFFECT_SORTORDER]) {
           const float above = waterElevation + efx_WaterOffset;
@@ -991,11 +824,11 @@ namespace moho
 
         const float rand0 = static_cast<float>(MathGlobalRandomUnitSafe());
         const float rand1 = static_cast<float>(MathGlobalRandomUnitSafe());
-        Wm3::Vec3f scatter{};
+        moho::math::Vector3f scatter{};
         scatter.y = 0.0f;
         scatter.x = rand1 - 0.5f;
         scatter.z = rand0 - 0.5f;
-        (void)Wm3::Vector3f::Normalize(&scatter);
+        (void)moho::math::Vector3f::Normalize(&scatter);
         const float rand2 = static_cast<float>(MathGlobalRandomUnitSafe());
         const float scatterMag = (rand2 - 0.5f) * sizeSample;
 
@@ -1069,9 +902,9 @@ namespace moho
         if (mParams.start_[EFFECT_ALIGN_TO_BONE] <= 0.0f) {
           particle.mAngle = mCurves[EMITTER_ROTATION_CURVE].GetValue(curvePhase) * 0.017453292f;
         } else {
-          Wm3::Vec3f boneAxis{attachMatrix.r[2].x, attachMatrix.r[2].y, attachMatrix.r[2].z};
+          moho::math::Vector3f boneAxis{attachMatrix.r[2].x, attachMatrix.r[2].y, attachMatrix.r[2].z};
           if (mParams.start_[EFFECT_FLAT] > 0.0f) {
-            (void)Wm3::Vector3f::Normalize(&boneAxis);
+            (void)moho::math::Vector3f::Normalize(&boneAxis);
             particle.mAngle = std::atan2(-boneAxis.x, boneAxis.z);
           } else {
             particle.mDir.x = attachMatrix.r[2].x;
@@ -1096,16 +929,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0065DAC0 (FUN_0065DAC0, Moho::CEfxEmitter::OnTick)
-   *
-   * IDA signature:
-   * void __thiscall Moho::CEfxEmitter::OnTick(Moho::CEfxEmitter *this);
-   *
-   * What it does:
-   * Per-frame emitter tick: refreshes the cached position every third tick (for
-   * emit/create-if-visible blueprints), gates on lifetime/visibility, bumps the
-   * active-emitter engine stat, rebuilds curves when invalid, then drives the
-   * per-sub-tick particle emission loop (Tick), advancing the effect clock.
+   * Per-frame emitter tick: refreshes the cached position every third tick (for emit/create-if-visible blueprints),
+   * gates on lifetime/visibility, bumps the active-emitter engine stat, rebuilds curves when invalid.
    */
   void CEfxEmitter::OnTick()
   {
@@ -1156,6 +981,15 @@ namespace moho
     }
     if (!IsVisible()) {
       observed.SetHidden();
+      return;
+    }
+    if (!EFFECT_DrawnAt(mFidelities)) {
+      // The graphics level leaves it out: its life goes on as a drawn one's below, only without particles. As one no
+      // camera sees, it would gather ticks that a camera seeing it again drops past 24, so a level raised during the
+      // game would make it live longer than at the other players.
+      observed.SetHidden();
+      mLife = 0u;
+      mParams.start_[EFFECT_TICKCOUNT] = mParams.start_[EFFECT_TICKINCREMENT] + mParams.start_[EFFECT_TICKCOUNT];
       return;
     }
 
@@ -1216,21 +1050,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CEfxEmitter>`, vtable 0x00E241C0.
-   *
-   * Address: 0x00BD4310 (FUN_00BD4310 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFBDB0 (FUN_00BFBDB0 -- the global's destructor.)
-   * Address: 0x0065F150 (FUN_0065F150 -- `Init`.)
-   * Address: 0x0065E140 (FUN_0065E140 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0065E150 (FUN_0065E150 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CEfxEmitterSerializer : gpg::SerSaveLoadHelper<CEfxEmitter>
+  struct CEfxEmitterSerializer : scfa::SerSaveLoadHelper<CEfxEmitter>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B3C64 -- process-global `CEfxEmitterSerializer` singleton.
   moho::CEfxEmitterSerializer gCEfxEmitterSerializer;
 } // namespace

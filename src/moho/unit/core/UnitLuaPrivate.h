@@ -10,27 +10,27 @@
 
 namespace
 {
-  constexpr const char* kUnitGetCommandQueueInvalidUnitError = "UnitScript:GetCommandQueue Passed in an invalid unit";
-  constexpr const char* kUnitGetCommandQueueInvalidQueueError = "UnitScript:GetCommandQueue invalid UnitCommandQueue";
+  constexpr const char* kUnitGetCommandQueueInvalidUnitError = "UnitScript:GetCommandQueue was given an invalid unit";
+  constexpr const char* kUnitGetCommandQueueInvalidQueueError = "UnitScript:GetCommandQueue: UnitCommandQueue is bad";
   constexpr const char* kUnitLuaClassName = "Unit";
   constexpr const char* kGlobalLuaClassName = "<global>";
 
-  // `IsSpeedThroughBusyCommandType` (0x00552C10, func_UnitStateIsBusy) lives
-  // in moho/command/SSTICommandVariableData.cpp next to the command type it
+  // `IsSpeedThroughBusyCommandType` (func_UnitStateIsBusy) lives in
+  // moho/command/SSTICommandVariableData.cpp next to the command type it
   // classifies; the formation code calls it too.
 
-  [[maybe_unused]] [[nodiscard]] gpg::RRef MakeUnitStateRef(
+  [[maybe_unused]] [[nodiscard]] scfa::RRef MakeUnitStateRef(
     EUnitState* const unitState
   )
   {
-    gpg::RRef enumRef{};
+    scfa::RRef enumRef{};
     if (unitState == nullptr) {
       return enumRef;
     }
 
-    static gpg::RType* sUnitStateType = nullptr;
+    static scfa::RType* sUnitStateType = nullptr;
     if (sUnitStateType == nullptr) {
-      sUnitStateType = gpg::LookupRType(typeid(EUnitState));
+      sUnitStateType = scfa::LookupRType(typeid(EUnitState));
     }
 
     enumRef.mObj = unitState;
@@ -38,18 +38,18 @@ namespace
     return enumRef;
   }
 
-  [[nodiscard]] gpg::RRef MakeRuleUnitToggleCapsRef(
+  [[nodiscard]] scfa::RRef MakeRuleUnitToggleCapsRef(
     ERuleBPUnitToggleCaps* const toggleCap
   )
   {
-    gpg::RRef enumRef{};
+    scfa::RRef enumRef{};
     if (toggleCap == nullptr) {
       return enumRef;
     }
 
-    static gpg::RType* sToggleCapType = nullptr;
+    static scfa::RType* sToggleCapType = nullptr;
     if (sToggleCapType == nullptr) {
-      sToggleCapType = gpg::LookupRType(typeid(ERuleBPUnitToggleCaps));
+      sToggleCapType = scfa::LookupRType(typeid(ERuleBPUnitToggleCaps));
     }
 
     enumRef.mObj = toggleCap;
@@ -57,18 +57,18 @@ namespace
     return enumRef;
   }
 
-  [[maybe_unused]] [[nodiscard]] gpg::RRef MakeRuleUnitCommandCapsRef(
+  [[maybe_unused]] [[nodiscard]] scfa::RRef MakeRuleUnitCommandCapsRef(
     ERuleBPUnitCommandCaps* const commandCap
   )
   {
-    gpg::RRef enumRef{};
+    scfa::RRef enumRef{};
     if (commandCap == nullptr) {
       return enumRef;
     }
 
-    static gpg::RType* sCommandCapType = nullptr;
+    static scfa::RType* sCommandCapType = nullptr;
     if (sCommandCapType == nullptr) {
-      sCommandCapType = gpg::LookupRType(typeid(ERuleBPUnitCommandCaps));
+      sCommandCapType = scfa::LookupRType(typeid(ERuleBPUnitCommandCaps));
     }
 
     enumRef.mObj = commandCap;
@@ -93,9 +93,6 @@ namespace
   }
 
   /**
-   * Address: 0x00593970 (FUN_00593970, func_GetUnitOpt)
-   *
-   * What it does:
    * Converts one Lua object to `Unit*` without throwing Lua conversion errors.
    */
   [[nodiscard]] Unit* GetUnitOptional(
@@ -107,8 +104,8 @@ namespace
       return nullptr;
     }
 
-    const gpg::RRef sourceRef = scriptObject->GetDerivedObjectRef();
-    const gpg::RRef unitRef = gpg::REF_UpcastPtr(sourceRef, gpg::RTypeOf<Unit>());
+    const scfa::RRef sourceRef = scriptObject->GetDerivedObjectRef();
+    const scfa::RRef unitRef = scfa::REF_UpcastPtr(sourceRef, scfa::RTypeOf<Unit>());
     return static_cast<Unit*>(unitRef.mObj);
   }
 } // namespace

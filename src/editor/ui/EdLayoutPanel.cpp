@@ -11,7 +11,7 @@
 #include "editor/ui/EdImGuiRenderer.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 
 #include <utility>
@@ -844,7 +844,7 @@ namespace scfa::editor
     if (layout.EndStroke(stroke)) {
       mDocument.LayoutStroked(std::move(stroke));
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor: layout: picture %s (%d x %d) into layer %d: %d cells changed",
       path.c_str(),
       image.width,

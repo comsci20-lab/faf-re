@@ -18,10 +18,10 @@ namespace moho
   struct SSyncData;
 } // namespace moho
 
-// Engine addition, server mode (plan WP5.14, §6 "Command events: units known to `a`"): each view's command-records lane
-// (remote/wire/CommandLane.h). A lockstep client focused on army `a` gets, each beat, the records of the commands that
-// hold a unit its sim publishes to it: `CUnitCommand::RefreshPublishedCommandEvent` (0x006E8DC0) lists a command's
-// units whose `mVisibilityHidden` is set, and `Unit::UpdateVisibility` (0x006ABC30) sets that only for the focus army's
+// Added in our engine implementation, server mode (plan WP5.14, §6 "Command events: units known to `a`"): each view's
+// command-records lane (remote/wire/CommandLane.h). A lockstep client focused on army `a` gets, each beat, the records
+// of the commands that hold a unit its sim publishes to it: `CUnitCommand::RefreshPublishedCommandEvent` lists a
+// command's units whose `mVisibilityHidden` is set, and `Unit::UpdateVisibility` sets that only for the focus army's
 // units (every unit with focus -1). A command whose list is empty is not shown (a removal when it was); one that comes
 // to have units is described again.
 //
@@ -159,8 +159,7 @@ namespace scfa::remote
 
     /**
      * The view's lane for the book's beat. `army`: the view's army, whose units it is shown; `everything`: every unit
-     * (a player watching everything, as focus -1). `whole`: its client holds nothing (it came back), so every shown
-     * command with one of its units goes whole, and the lane says so.
+     * (a player watching everything, as focus -1).
      */
     void Write(
       const CCommandBook& book,

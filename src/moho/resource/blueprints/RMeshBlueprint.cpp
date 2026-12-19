@@ -15,10 +15,10 @@
 #include "moho/resource/RResId.h"
 #include "moho/resource/RScmResource.h"
 #include "moho/resource/ResourceManager.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
 #include "moho/sim/RRuleGameRules.h"
 
 namespace moho
@@ -38,18 +38,8 @@ namespace moho
     }
 
     /**
-     * Does `resourceName` resolve to a real file?
-     *
-     * These are VFS paths - `/env/evergreen/props/trees/groups/Pine06_GroupA_lod0.scm`
-     * lives inside `env.scd`, not on the host filesystem - so this has to go
-     * through the mount table the way 0x00518870 does: `boost::call_once` on
-     * the file-wait-handle set, then `FindFile`, treating a non-empty resolved
-     * path as "exists". A `std::filesystem::exists` here answered false for
-     * every archived file, which left every LOD's fallback mesh *and* its four
-     * fallback texture names empty. `RMeshBlueprint::GetMesh` then found no
-     * non-empty `mMeshName` to look up and returned an empty handle, and
-     * `Entity::SetMesh` logged "Failed to load mesh for blueprint …" - 5298
-     * times in one skirmish, against zero for the shipped binary.
+     * Does `resourceName` resolve to a real file? These are VFS paths -
+     * `/env/evergreen/props/trees/groups/Pine06_GroupA_lod0.scm` lives inside `env.scd`, not on the host filesystem.
      */
     [[nodiscard]] bool ResourceFileExists(
       const std::string_view resourceName
@@ -93,24 +83,21 @@ namespace moho
     }
 
     /**
-     * Address: 0x0051A3D0 (FUN_0051A3D0)
-     *
-     * What it does:
-     * Builds one `gpg::RRef` lane for an `RMeshBlueprint*` and writes it into
+     * Builds one `scfa::RRef` lane for an `RMeshBlueprint*` and writes it into
      * caller-provided storage.
      */
-    [[nodiscard]] gpg::RRef* BuildMeshBlueprintRef(
-      gpg::RRef* const out,
+    [[nodiscard]] scfa::RRef* BuildMeshBlueprintRef(
+      scfa::RRef* const out,
       RMeshBlueprint* const object
     )
     {
-      GPG_ASSERT(out != nullptr);
+      SCFA_ASSERT(out != nullptr);
       if (!out) {
         return nullptr;
       }
 
-      gpg::RRef temp{};
-      temp = gpg::MakeRRef<moho::RMeshBlueprint>(object);
+      scfa::RRef temp{};
+      temp = scfa::MakeRRef<moho::RMeshBlueprint>(object);
       out->mObj = temp.mObj;
       out->mType = temp.mType;
       return out;
@@ -118,13 +105,9 @@ namespace moho
 
   } // namespace
 
-  gpg::RType* RMeshBlueprint::sType = nullptr;
+  scfa::RType* RMeshBlueprint::sType = nullptr;
 
   /**
-   * Address: 0x005283A0 (FUN_005283A0, Moho::RMeshBlueprint::RMeshBlueprint)
-   * Mangled: ??0RMeshBlueprint@Moho@@QAE@@Z
-   *
-   * What it does:
    * Forwards to `RBlueprint` base ctor; member defaults are supplied by the
    * in-class initializers so the body is otherwise empty.
    */
@@ -136,22 +119,12 @@ namespace moho
   {}
 
   /**
-   * Address: 0x00528410 (FUN_00528410, Moho::RMeshBlueprint::dtr, scalar-deleting
-   * destructor, D0 variant)
-   * Address: 0x00528440 (FUN_00528440, complete-object destructor, D1 variant)
-   *
-   * What it does:
-   * Nothing of its own: `~vector<RMeshBlueprintLOD>` (0x005195B0) runs on
-   * `mLods` and the `RBlueprint` base destructor chains after it, both
-   * emitted by MSVC.
+   * Nothing of its own: `~vector<RMeshBlueprintLOD>` runs on `mLods` and the
+   * `RBlueprint` base destructor chains after it, both emitted by MSVC.
    */
   RMeshBlueprint::~RMeshBlueprint() = default;
 
   /**
-   * Address: 0x005183D0 (FUN_005183D0)
-   * Mangled: ??0RMeshBlueprintLOD@Moho@@QAE@XZ
-   *
-   * What it does:
    * Default-initializes one mesh LOD descriptor with empty string lanes,
    * default cutoff, and disabled bool flags.
    */
@@ -167,14 +140,9 @@ namespace moho
     , mScrolling(0)
     , mOcclude(0)
     , mSilhouette(0)
-    , mPadCB(0)
   {}
 
   /**
-   * Address: 0x0051A0F0 (FUN_0051A0F0, Moho::RMeshBlueprintLOD::RMeshBlueprintLOD)
-   * Mangled: ??0RMeshBlueprintLOD@Moho@@QAE@ABV01@@Z
-   *
-   * What it does:
    * Copy-constructs one mesh LOD descriptor including all path string lanes
    * and scalar flags.
    */
@@ -192,33 +160,17 @@ namespace moho
     , mScrolling(other.mScrolling)
     , mOcclude(other.mOcclude)
     , mSilhouette(other.mSilhouette)
-    , mPadCB(other.mPadCB)
   {}
 
   /**
-   * Address: 0x00519800 (FUN_00519800)
-   * Mangled: ??1RMeshBlueprintLOD@Moho@@QAE@XZ
-   *
-   * What it does:
-   * Releases the seven path-name lanes. The body is empty because the
-   * members do the work: the compiler destroys them in reverse declaration
-   * order, which is exactly the order the binary tears them down in, from
-   * mShaderName back to mMeshName.
+   * Releases the seven path-name lanes. The body is empty because the members do the work: the compiler destroys them
+   * in reverse declaration order, from mShaderName back to mMeshName.
    */
   RMeshBlueprintLOD::~RMeshBlueprintLOD() = default;
 
   /**
-   * Address: 0x0051B080 (FUN_0051B080)
-   * Mangled: ??4RMeshBlueprintLOD@Moho@@QAEAAV01@ABV01@@Z
-   *
-   * IDA signature:
-   * int __usercall sub_51B080@<eax>(int a1@<edi>, int a2@<esi>);
-   *
-   * What it does:
-   * Copy-assigns every field in-place via `std::string::assign(src, 0, npos)`
-   * for each of the 7 path lanes followed by direct scalar copies for the
-   * cutoff float and the three boolean flags. Preserves the pad byte without
-   * touching it so the 0xCC-byte record layout is stable.
+   * Copy-assigns every field in-place via `std::string::assign(src, 0, npos)` for each of the 7 path lanes followed by
+   * direct scalar copies for the cutoff float and the three boolean flags.
    */
   RMeshBlueprintLOD& RMeshBlueprintLOD::operator=(
     const RMeshBlueprintLOD& other
@@ -245,13 +197,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00518870 (FUN_00518870)
-   * Mangled: ?Init@RMeshBlueprintLOD@Moho@@QAEXABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@I@Z
-   *
-   * What it does:
-   * Resolves mesh/material texture names for this LOD from source path and
-   * fallback naming rules (`_lod%d.scm`, `_albedo.dds`, `_normalsTS.dds`,
-   * `_SpecTeam.dds`, `_lookup.dds`).
+   * Resolves mesh/material texture names for this LOD from source path and fallback naming rules (`_lod%d.scm`,
+   * `_albedo.dds`, `_normalsTS.dds`, `_SpecTeam.dds`, `_lookup.dds`).
    */
   void RMeshBlueprintLOD::Init(
     const fa::string& sourcePath,
@@ -280,36 +227,24 @@ namespace moho
   }
 
   /**
-   * Address: 0x00528360 (FUN_00528360)
-   * Mangled: ?GetClass@RMeshBlueprint@Moho@@UBEPAVRType@gpg@@XZ
-   *
-   * What it does:
    * Returns cached reflection descriptor for `RMeshBlueprint`.
    */
-  gpg::RType* RMeshBlueprint::GetClass() const
+  scfa::RType* RMeshBlueprint::GetClass() const
   {
-    return gpg::RTypeOf<RMeshBlueprint>();
+    return scfa::RTypeOf<RMeshBlueprint>();
   }
 
   /**
-   * Address: 0x00528380 (FUN_00528380)
-   * Mangled: ?GetDerivedObjectRef@RMeshBlueprint@Moho@@UAE?AVRRef@gpg@@XZ
-   *
-   * What it does:
    * Packs `{this, GetClass()}` as a reflection reference handle.
    */
-  gpg::RRef RMeshBlueprint::GetDerivedObjectRef()
+  scfa::RRef RMeshBlueprint::GetDerivedObjectRef()
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     (void)BuildMeshBlueprintRef(&out, this);
     return out;
   }
 
   /**
-   * Address: 0x00518EB0 (FUN_00518EB0)
-   * Mangled: ?OnInitBlueprint@RMeshBlueprint@Moho@@MAEXXZ
-   *
-   * What it does:
    * Initializes each LOD entry using blueprint source-path derived rules.
    */
   void RMeshBlueprint::OnInitBlueprint()
@@ -326,20 +261,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0067A5B0 (FUN_0067A5B0, Moho::RMeshBlueprint::GetMesh)
-   *
-   * IDA signature:
-   * boost::shared_ptr<RScmResource> *__cdecl Moho::RMeshBlueprint::GetMesh(
-   *     boost::shared_ptr<RScmResource> *out,
-   *     Moho::RMeshBlueprint *this);
-   *
-   * What it does:
-   * Iterates LOD entries in order, dispatches each non-empty `mMeshName`
-   * through `RES_GetResource` against the cached `RScmResource` reflection
-   * type, and returns the first lock that produced a live `RScmResource`.
-   * Returns an empty `boost::shared_ptr<RScmResource>` when the LOD list is
-   * empty, every entry has an empty mesh name, or every lookup resolves to
-   * a dead weak handle.
+   * Iterates LOD entries in order, dispatches each non-empty `mMeshName` through `RES_GetResource` against the cached
+   * `RScmResource` reflection type, and returns the first lock that produced a live `RScmResource`.
    */
   std::shared_ptr<RScmResource> RMeshBlueprint::GetMesh() const
   {
@@ -348,8 +271,8 @@ namespace moho
         continue;
       }
 
-      // 0x0067A650: each candidate path goes through the shared `GetModel`
-      // resource lane, which owns the cached-RType resolution.
+      // Each candidate path goes through the shared `GetModel` resource lane,
+      // which owns the cached-RType resolution.
       if (std::shared_ptr<RScmResource> resource = GetModel(lod.mMeshName.c_str(), nullptr); resource) {
         return resource;
       }
@@ -362,66 +285,44 @@ namespace moho
 namespace moho
 {
   void RMeshBlueprint::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     RRuleGameRules* rules = nullptr;
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive.ReadPointer(&rules, &owner);
     fa::string id;
     archive.ReadString(&id);
     RResId resId{};
-    gpg::STR_CopyFilename(&resId.name, &id);
-    result.SetOwned(gpg::MakeRRef(rules->GetMeshBlueprint(resId)), 1u);
+    scfa::STR_CopyFilename(&resId.name, &id);
+    result.SetOwned(scfa::MakeRRef(rules->GetMeshBlueprint(resId)), 1u);
   }
 
-  /**
-   * Address: 0x00518FC0 (FUN_00518FC0)
-   */
   void RMeshBlueprint::MemberSaveConstructArgs(
-    gpg::WriteArchive& archive,
+    scfa::WriteArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerSaveConstructArgsResult& result
+    const scfa::RRef&,
+    scfa::SerSaveConstructArgsResult& result
   )
   {
-    archive.WritePointer(mOwner, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+    archive.WritePointer(mOwner, scfa::TrackedPointerState::Unowned, scfa::RRef{});
     archive.WriteString(&mBlueprintId);
     result.SetOwned(1u);
   }
 
-  /**
-   * `gpg::SerSaveConstructHelper<RMeshBlueprint>`, vtable 0x00E0FE90.
-   *
-   * Address: 0x00BC8550 (FUN_00BC8550 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF2CC0 (FUN_00BF2CC0 -- the global's destructor.)
-   * Address: 0x00519470 (FUN_00519470 -- `Init`.)
-   * Address: 0x00518F40 (FUN_00518F40 -- `SaveConstructArgs`, a forward to `MemberSaveConstructArgs`.)
-   */
-  struct RMeshBlueprintSaveConstruct : gpg::SerSaveConstructHelper<RMeshBlueprint>
+  struct RMeshBlueprintSaveConstruct : scfa::SerSaveConstructHelper<RMeshBlueprint>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<RMeshBlueprint>`, vtable 0x00E0FEA0.
-   *
-   * Address: 0x00BC8580 (FUN_00BC8580 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF2CF0 (FUN_00BF2CF0 -- the global's destructor.)
-   * Address: 0x005194F0 (FUN_005194F0 -- `Init`.)
-   * Address: 0x005190A0 (FUN_005190A0 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x0051A3B0 (FUN_0051A3B0 -- `Delete`.)
-   */
-  struct RMeshBlueprintConstruct : gpg::SerConstructHelper<RMeshBlueprint>
+  struct RMeshBlueprintConstruct : scfa::SerConstructHelper<RMeshBlueprint>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AAC3C -- process-global `RMeshBlueprintSaveConstruct` singleton.
   moho::RMeshBlueprintSaveConstruct gRMeshBlueprintSaveConstruct;
 
-  // Address: 0x010AABC4 -- process-global `RMeshBlueprintConstruct` singleton.
   moho::RMeshBlueprintConstruct gRMeshBlueprintConstruct;
 } // namespace

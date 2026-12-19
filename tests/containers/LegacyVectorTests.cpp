@@ -333,11 +333,10 @@ TEST(
 
 TEST(
   FaVector,
-  LayoutWithAndWithoutTheDebugProxy
+  HoldsOnlyItsThreeRangePointers
 )
 {
-  EXPECT_EQ(sizeof(fa::vector<int, false>), 3 * sizeof(void*));
-  EXPECT_EQ(sizeof(fa::vector<int, true>), 4 * sizeof(void*));
+  EXPECT_EQ(sizeof(fa::vector<int>), 3 * sizeof(void*));
 }
 
 TEST(
@@ -349,7 +348,7 @@ TEST(
   const std::vector<std::size_t> expected{1, 2, 3, 4, 6, 9, 13, 19, 28, 42};
   EXPECT_EQ(CapacitiesWhilePushing<fa::vector<int>>(30, false), expected);
   EXPECT_EQ(CapacitiesWhilePushing<fa::vector<int>>(30, true), expected);
-  EXPECT_EQ((CapacitiesWhilePushing<fa::vector<int, false>>(30, false)), expected);
+  EXPECT_EQ((CapacitiesWhilePushing<fa::vector<int>>(30, false)), expected);
 }
 
 TEST(
@@ -614,10 +613,10 @@ TEST(
   EXPECT_EQ(Tracked::badAccesses, 0);
 }
 
-// Bug: emplace_back (an engine addition; MSVC8 had none) grows the storage before it constructs
-// the new element, so an argument that refers into the vector is read after it was destroyed
-// and freed. std::vector supports this. Minimal input: a full vector<Tracked> {10, 11, 12, 13}
-// and emplace_back(v[1]); the copy reads a destroyed Tracked.
+// Bug: emplace_back (added in our engine implementation; MSVC8 had none) grows the storage
+// before it constructs the new element, so an argument that refers into the vector is read
+// after it was destroyed and freed. std::vector supports this. Minimal input: a full
+// vector<Tracked> {10, 11, 12, 13} and emplace_back(v[1]); the copy reads a destroyed Tracked.
 TEST(
   FaVector,
   DISABLED_EmplaceBackOfAnOwnElementAtCapacity
@@ -651,8 +650,8 @@ TEST(
   RandomOpsMatchStdVectorWithoutProxy
 )
 {
-  RunRandomOps<fa::vector<int, false>>(11, 2500);
-  RunRandomOps<fa::vector<Tracked, false>>(12, 2500);
+  RunRandomOps<fa::vector<int>>(11, 2500);
+  RunRandomOps<fa::vector<Tracked>>(12, 2500);
 }
 
 TEST(

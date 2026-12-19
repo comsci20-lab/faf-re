@@ -13,6 +13,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <set>
@@ -23,16 +24,17 @@
 #include <zlib.h>
 
 #include "faf/EngineSwitchesGenerated.h"
-#include "gpg/core/algorithms/MD5.h"
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/diagnostics/CrashReport.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/algorithms/MD5.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/command/ICommandSink.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/misc/Stats.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CSimArmyEconomyInfo.h"
+#include "moho/sim/CrashUpload.h"
 #include "moho/sim/DesyncTelemetry.h"
 #include "moho/sim/FafGameVersion.h"
 #include "moho/sim/Sim.h"
@@ -112,6 +114,11 @@ namespace moho
     /// Text waiting for the recorder thread beyond this is dropped, not queued without limit.
     constexpr std::size_t kMaxPendingBytes = 64u * 1024u * 1024u;
 
+    /// Room a dump keeps under kDesyncDumpMaxBytes for beats.csv (under 18 KB for 193 beats), notes.txt
+    /// (kMaxNotesBytes) and the zip's end record.
+    constexpr std::size_t kDumpMarginBytes = 64u * 1024u;
+    constexpr std::size_t kMaxNotesBytes = 32u * 1024u;
+
     struct SBeatRecord
     {
       int mBeat = 0;
@@ -126,12 +133,12 @@ namespace moho
     struct SChecksumReport
     {
       int mSource = 0;
-      gpg::MD5Digest mReported{};
+      scfa::MD5Digest mReported{};
     };
 
     struct SChecksumBeat
     {
-      gpg::MD5Digest mOurs{};
+      scfa::MD5Digest mOurs{};
       std::vector<SChecksumReport> mReports;
       bool mMismatch = false;
     };
@@ -212,6 +219,38 @@ namespace moho
     )
     {
       return static_cast<std::uint32_t>(crc32(0uL, static_cast<const Bytef*>(data), static_cast<uInt>(size)));
+    }
+
+    /// A zip entry compressed before it is written, so a dump knows its size first; `mOk` false skips it.
+    struct SPackedEntry
+    {
+      std::string mName;
+      std::vector<unsigned char> mDeflated;
+      std::uint32_t mCrc = 0;
+      std::uint32_t mRawSize = 0;
+      bool mOk = false;
+    };
+
+    [[nodiscard]] SPackedEntry PackEntry(
+      std::string name,
+      const std::string& text
+    )
+    {
+      SPackedEntry entry;
+      entry.mName = std::move(name);
+      entry.mOk = DeflateRaw(text.data(), text.size(), Z_DEFAULT_COMPRESSION, entry.mDeflated);
+      entry.mCrc = Crc32(text.data(), text.size());
+      entry.mRawSize = static_cast<std::uint32_t>(text.size());
+      return entry;
+    }
+
+    /// Bytes one entry takes in a zip: its data, its local header and its central directory record.
+    [[nodiscard]] constexpr std::size_t ZipEntryBytes(
+      const std::size_t nameSize,
+      const std::size_t dataSize
+    ) noexcept
+    {
+      return 30u + 46u + 2u * nameSize + dataSize;
     }
 
     /// A ring beat's raw deflate stream back to its text.
@@ -409,6 +448,15 @@ namespace moho
         mEntries.push_back(std::move(entry));
       }
 
+      void AddPacked(
+        const SPackedEntry& entry
+      )
+      {
+        if (entry.mOk) {
+          AddDeflated(entry.mName, entry.mDeflated, entry.mCrc, entry.mRawSize);
+        }
+      }
+
       void AddText(
         const std::string& name,
         const std::string& text
@@ -575,10 +623,8 @@ namespace moho
       return std::filesystem::current_path(error);
     }
 
-    /// Whether a dump and a telemetry record report this console variable: every `sim_` and `lua_`
-    /// one, and every engine switch docs/SWITCHES.md lists, whatever its area (render, UI, net,
-    /// memory...). The build reads the names from that file (SCFA_ENGINE_SWITCHES); `telemetry_*`
-    /// is never among them, as it holds the endpoints and the token.
+    /// Whether a dump and a telemetry record report this console variable: every `sim_` and `lua_` one, and every
+    /// engine switch docs/SWITCHES.md lists, whatever its area (render, UI, net, memory...).
     [[nodiscard]] bool ReportedSwitch(
       const std::string& name
     )
@@ -672,9 +718,8 @@ namespace moho
       );
     }
 
-    /// Recorder thread: one beat's `StateTap` records as sync-log-style text (the lines
-    /// tools/cmd/desync-diff compares), each float with its bits. `armies` maps an army index to its
-    /// `"player" [army]` line.
+    /// Recorder thread: one beat's `StateTap` records as sync-log-style text (the lines tools/cmd/desync-diff
+    /// compares), each float with its bits. `armies` maps an army index to its `"player" [army]` line.
     [[nodiscard]] std::string DescribeState(
       const SStateBeat& beat,
       const std::map<int, std::string>& armies
@@ -785,7 +830,7 @@ namespace moho
           if (!take(twister.data(), twister.size()) || !take(&hasPair, 1u) || !take(&pair, sizeof(pair))) {
             break;
           }
-          gpg::MD5Context hash{};
+          scfa::MD5Context hash{};
           hash.Reset();
           hash.Update(twister.data(), twister.size());
           text += "Random\n";
@@ -803,6 +848,32 @@ namespace moho
       return text;
     }
   } // namespace
+
+  SDesyncDumpTrim DESYNC_DumpBeatsToDrop(
+    const std::span<const std::size_t> beatBytes,
+    const std::size_t spreadFrom,
+    const std::size_t fixedBytes,
+    const std::size_t limitBytes
+  ) noexcept
+  {
+    std::size_t total = fixedBytes;
+    for (const std::size_t bytes : beatBytes) {
+      total += bytes;
+    }
+    SDesyncDumpTrim trim;
+    std::size_t end = beatBytes.size();
+    const std::size_t spread = std::min(spreadFrom, end);
+    while (total > limitBytes && end > spread) {
+      --end;
+      total -= beatBytes[end];
+      ++trim.mNewest;
+    }
+    while (total > limitBytes && trim.mOldest < end) {
+      total -= beatBytes[trim.mOldest];
+      ++trim.mOldest;
+    }
+    return trim;
+  }
 
   struct CDesyncRecorder::Impl
   {
@@ -839,6 +910,7 @@ namespace moho
     SBeatRecord mBeatZero;
     bool mHaveBeatZero = false;
     std::vector<std::string> mNotes;
+    bool mNotesFull = false;
     unsigned int mDroppedBeats = 0;
     bool mDumpWritten = false;
     std::unique_ptr<CZipOut> mZip;
@@ -879,7 +951,7 @@ namespace moho
         try {
           job();
         } catch (const std::exception& exception) {
-          gpg::Warnf("Desync recorder: %s", exception.what());
+          scfa::Warnf("Desync recorder: %s", exception.what());
         }
       }
     }
@@ -942,6 +1014,73 @@ namespace moho
       return text;
     }
 
+    /// Recorder thread: leaves ring beats out until the dump fits FAF's upload limit with `fixed`, its other files;
+    /// those after `mismatchBeat` go first, then the oldest (DESYNC_DumpBeatsToDrop).
+    void DropBeatsOverLimit(
+      const int mismatchBeat,
+      std::initializer_list<const SPackedEntry*> fixed
+    )
+    {
+      std::size_t fixedBytes = kDumpMarginBytes;
+      for (const SPackedEntry* const entry : fixed) {
+        fixedBytes += ZipEntryBytes(entry->mName.size(), entry->mDeflated.size());
+      }
+      const auto beatEntryBytes = [](const SBeatRecord& record) {
+        return ZipEntryBytes(Printf("beats/beat%05d.log", record.mBeat).size(), record.mDeflated.size());
+      };
+      if (mHaveBeatZero) {
+        fixedBytes += beatEntryBytes(mBeatZero);
+      }
+      std::vector<std::size_t> beatBytes;
+      beatBytes.reserve(mRing.size());
+      for (const SBeatRecord& record : mRing) {
+        beatBytes.push_back(beatEntryBytes(record));
+      }
+      std::size_t spreadFrom = mRing.size();
+      if (mismatchBeat >= 0) {
+        const auto afterMismatch = [mismatchBeat](const SBeatRecord& record) {
+          return record.mBeat > mismatchBeat;
+        };
+        spreadFrom = static_cast<std::size_t>(std::find_if(mRing.begin(), mRing.end(), afterMismatch) - mRing.begin());
+      }
+      const SDesyncDumpTrim trim = DESYNC_DumpBeatsToDrop(beatBytes, spreadFrom, fixedBytes, kDesyncDumpMaxBytes);
+      if (trim.mNewest == 0u && trim.mOldest == 0u) {
+        return;
+      }
+      std::string left;
+      if (trim.mNewest != 0u) {
+        left = Printf(
+          "%u beats after the mismatch (%d to %d)",
+          static_cast<unsigned>(trim.mNewest),
+          mRing[mRing.size() - trim.mNewest].mBeat,
+          mRing.back().mBeat
+        );
+        for (std::size_t i = 0; i < trim.mNewest; ++i) {
+          mRingBytes -= mRing.back().mDeflated.size();
+          mRing.pop_back();
+        }
+      }
+      if (trim.mOldest != 0u) {
+        left += Printf(
+          "%s%u oldest beats (%d to %d)",
+          left.empty() ? "" : " and ",
+          static_cast<unsigned>(trim.mOldest),
+          mRing.front().mBeat,
+          mRing[trim.mOldest - 1u].mBeat
+        );
+        for (std::size_t i = 0; i < trim.mOldest; ++i) {
+          mRingBytes -= mRing.front().mDeflated.size();
+          mRing.pop_front();
+        }
+      }
+      mNotes.push_back(Printf(
+        "%s were left out to keep the dump within %u MB, FAF's limit for a desync report",
+        left.c_str(),
+        static_cast<unsigned>(kDesyncDumpMaxBytes / (1024u * 1024u))
+      ));
+      scfa::Warnf("Desync recorder: %s", mNotes.back().c_str());
+    }
+
     /// Recorder thread: writes the zip. `notes.txt` goes last so a later note can rewrite it alone.
     /// `upload`: the same files also go into `<dump>.tar.gz`, queued for telemetry_DumpEndpoint.
     void WriteDump(
@@ -950,22 +1089,33 @@ namespace moho
       const std::string& hashes,
       const std::string& state,
       std::string recentLog,
+      const int mismatchBeat,
       const bool upload
     )
     {
       std::FILE* const file = std::fopen(path.c_str(), "wb");
       if (file == nullptr) {
-        gpg::Warnf("Desync recorder: can't create %s", path.c_str());
+        scfa::Warnf("Desync recorder: can't create %s", path.c_str());
         return;
       }
-      std::string environment = CaptureFileText(&gpg::diag::WriteEnvironmentReport);
-      const std::string modules = CaptureFileText(&gpg::diag::WriteModuleList);
+      std::string environment = CaptureFileText(&scfa::diag::WriteEnvironmentReport);
+      const std::string modules = CaptureFileText(&scfa::diag::WriteModuleList);
       TELEMETRY_Scrub(header); // the replay path
       TELEMETRY_Scrub(recentLog);
       TELEMETRY_Scrub(environment); // the command line, with /telemetrytoken
+      const SPackedEntry packedHeader = PackEntry("header.json", header);
+      const SPackedEntry packedHashes = PackEntry("hashes.csv", hashes);
+      const SPackedEntry packedState = PackEntry("state.txt", state);
+      const SPackedEntry packedLog = PackEntry("log.txt", recentLog);
+      const SPackedEntry packedEnvironment = PackEntry("environment.txt", environment);
+      const SPackedEntry packedModules = PackEntry("modules.txt", modules);
+      DropBeatsOverLimit(
+        mismatchBeat, {&packedHeader, &packedHashes, &packedState, &packedLog, &packedEnvironment, &packedModules}
+      );
+
       mZip = std::make_unique<CZipOut>(file);
-      mZip->AddText("header.json", header);
-      mZip->AddText("hashes.csv", hashes);
+      mZip->AddPacked(packedHeader);
+      mZip->AddPacked(packedHashes);
 
       std::string beats = "beat,raw_bytes,stored_bytes,x87_control,mxcsr,sim_workers,commands,fpcr\n";
       const auto addBeat = [this, &beats](const SBeatRecord& record) {
@@ -989,10 +1139,10 @@ namespace moho
         addBeat(record);
       }
       mZip->AddText("beats.csv", beats);
-      mZip->AddText("state.txt", state);
-      mZip->AddText("log.txt", recentLog);
-      mZip->AddText("environment.txt", environment);
-      mZip->AddText("modules.txt", modules);
+      mZip->AddPacked(packedState);
+      mZip->AddPacked(packedLog);
+      mZip->AddPacked(packedEnvironment);
+      mZip->AddPacked(packedModules);
       if (mDroppedBeats != 0u) {
         mNotes.push_back(
           Printf("%u beats were not recorded (compression failed or the recorder fell behind)", mDroppedBeats)
@@ -1003,7 +1153,14 @@ namespace moho
       (void)std::fclose(file);
       mZip->SetFile(nullptr);
       mDumpWritten = true;
-      gpg::Logf("Desync recorder: wrote %s (%u bytes)", path.c_str(), size);
+      scfa::Logf("Desync recorder: wrote %s (%u bytes)", path.c_str(), size);
+      if (size > kDesyncDumpMaxBytes) {
+        scfa::Warnf(
+          "Desync recorder: %s is larger than %u MB, FAF's limit for a desync report, so FAF won't take it",
+          path.c_str(),
+          static_cast<unsigned>(kDesyncDumpMaxBytes / (1024u * 1024u))
+        );
+      }
       if (upload) {
         WriteUpload(path, header, hashes, beats, state, recentLog, environment, modules);
       }
@@ -1027,7 +1184,7 @@ namespace moho
       const std::string path = std::filesystem::path(zipPath).replace_extension(".tar.gz").string();
       std::FILE* const file = std::fopen(path.c_str(), "wb");
       if (file == nullptr) {
-        gpg::Warnf("Desync recorder: can't create %s", path.c_str());
+        scfa::Warnf("Desync recorder: can't create %s", path.c_str());
         return;
       }
       bool written = false;
@@ -1059,10 +1216,10 @@ namespace moho
       std::error_code error;
       if (!written || !closed) {
         std::filesystem::remove(path, error);
-        gpg::Warnf("Desync recorder: can't write %s", path.c_str());
+        scfa::Warnf("Desync recorder: can't write %s", path.c_str());
         return;
       }
-      gpg::Logf(
+      scfa::Logf(
         "Desync recorder: wrote %s (%u bytes) for upload",
         path.c_str(),
         static_cast<unsigned>(std::filesystem::file_size(path, error))
@@ -1070,13 +1227,26 @@ namespace moho
       TELEMETRY_SendFile(path);
     }
 
-    /// Recorder thread: one more note; once the zip exists, its notes entry is rewritten.
+    /// Recorder thread: one more note; once the zip exists, its notes entry is rewritten. Past kMaxNotesBytes one
+    /// last line says the rest went, so a game that stays desynced can't grow the zip past kDesyncDumpMaxBytes.
     void AddNote(
       const std::string& line,
       const std::string& path
     )
     {
-      mNotes.push_back(line);
+      if (mNotesFull) {
+        return;
+      }
+      std::size_t notesBytes = line.size() + 1u;
+      for (const std::string& note : mNotes) {
+        notesBytes += note.size() + 1u;
+      }
+      if (notesBytes > kMaxNotesBytes) {
+        mNotesFull = true;
+        mNotes.push_back("later notes were left out to keep the dump within FAF's limit for a desync report");
+      } else {
+        mNotes.push_back(line);
+      }
       if (!mDumpWritten || !mZip) {
         return;
       }
@@ -1172,7 +1342,7 @@ namespace moho
     const char* const why = sim_DesyncRecorder < 0 ? "live multiplayer game" : "sim_DesyncRecorder 1";
     const std::string folder = DumpFolder().string();
     if (stateRing) {
-      gpg::Logf(
+      scfa::Logf(
         "Desync recorder: hashed state of recent beats in memory (sim_DesyncDump, %s), cap %d MB; a desync writes its "
         "dump to %s",
         sim_DesyncDump < 0 ? "live multiplayer game" : "1",
@@ -1180,9 +1350,9 @@ namespace moho
         folder.c_str()
       );
     } else if (!recording) {
-      gpg::Logf("Desync recorder: checksums only, for telemetry");
+      scfa::Logf("Desync recorder: checksums only, for telemetry");
     } else if (sim_DesyncDumpBeat >= 0) {
-      gpg::Logf(
+      scfa::Logf(
         "Desync recorder: on (%s), cap %d MB, dump at beat %d to %s",
         why,
         sim_DesyncRecorderMB,
@@ -1190,7 +1360,7 @@ namespace moho
         folder.c_str()
       );
     } else {
-      gpg::Logf(
+      scfa::Logf(
         "Desync recorder: on (%s), cap %d MB; a desync writes its dump to %s", why, sim_DesyncRecorderMB, folder.c_str()
       );
     }
@@ -1233,6 +1403,7 @@ namespace moho
     sGameMods = gameMods != nullptr ? gameMods : "";
     sIsReplay = isReplay;
     sIsMultiplayer = isMultiplayer;
+    CRASH_NoteSession(FafGameIdFromCommandLine(), sMapName); // the crash report's Game section
   }
 
   void CDesyncRecorder::NoteOrdersAltered(
@@ -1404,8 +1575,8 @@ namespace moho
     Sim& sim,
     const int beat,
     const int source,
-    const gpg::MD5Digest& reported,
-    const gpg::MD5Digest& ours
+    const scfa::MD5Digest& reported,
+    const scfa::MD5Digest& ours
   )
   {
     Impl& impl = *mImpl;
@@ -1424,7 +1595,7 @@ namespace moho
     const int oldest = static_cast<int>(sim.mCurBeat) - kChecksumWindowBeats - kBeatsAfterDesync;
     impl.mChecks.erase(impl.mChecks.begin(), impl.mChecks.lower_bound(oldest));
 
-    const bool match = std::memcmp(&reported, &ours, sizeof(gpg::MD5Digest)) == 0;
+    const bool match = std::memcmp(&reported, &ours, sizeof(scfa::MD5Digest)) == 0;
     if (match) {
       // A beat is agreed once every live source matched it. A source counts until it has been
       // silent for kQuietPeriods checksum periods; one that never reported counts as having
@@ -1476,7 +1647,7 @@ namespace moho
     impl.mDesyncs.push_back(std::move(desync));
     if (!impl.mKeepText && !impl.mStateRing) {
       impl.mLocalArmy = sim.mSyncFilter.focusArmy;
-      gpg::Warnf(
+      scfa::Warnf(
         "Desync recorder: beat %d mismatched with %s; telemetry record at beat %d",
         beat,
         sourceName.c_str(),
@@ -1485,7 +1656,7 @@ namespace moho
       return;
     }
     ChooseDumpPath(sim, Printf("beat%d", beat));
-    gpg::Warnf(
+    scfa::Warnf(
       "Desync recorder: beat %d mismatched with %s; %s to beat %d, then writing %s",
       beat,
       sourceName.c_str(),
@@ -1526,7 +1697,7 @@ namespace moho
     }
     if (impl.mDumpPath.empty()) { // forced dump without a mismatch
       ChooseDumpPath(sim, Printf("at%d", static_cast<int>(sim.mCurBeat)));
-      gpg::Logf("Desync recorder: dump at beat %d (sim_DesyncDumpBeat)", static_cast<int>(sim.mCurBeat));
+      scfa::Logf("Desync recorder: dump at beat %d (sim_DesyncDumpBeat)", static_cast<int>(sim.mCurBeat));
     }
 
     std::string mapName;
@@ -1545,13 +1716,13 @@ namespace moho
 
     std::string header = "{\n";
     header += "  \"format\": 1,\n";
-    header += "  \"build\": {\"label\": " + TELEMETRY_JsonString(gpg::diag::BuildLabel()) +
-      ", \"identity\": " + TELEMETRY_JsonString(gpg::diag::BuildIdentity()) +
-      ", \"commit\": " + TELEMETRY_JsonString(gpg::diag::BuildCommit()) +
-      ", \"arch\": " + TELEMETRY_JsonString(gpg::diag::BuildArch()) +
-      ", \"dirty\": " + (gpg::diag::BuildDirty() ? "true" : "false") + "},\n";
+    header += "  \"build\": {\"label\": " + TELEMETRY_JsonString(scfa::diag::BuildLabel()) +
+      ", \"identity\": " + TELEMETRY_JsonString(scfa::diag::BuildIdentity()) +
+      ", \"commit\": " + TELEMETRY_JsonString(scfa::diag::BuildCommit()) +
+      ", \"arch\": " + TELEMETRY_JsonString(scfa::diag::BuildArch()) +
+      ", \"dirty\": " + (scfa::diag::BuildDirty() ? "true" : "false") + "},\n";
     // The game mods are the launch info's serialized Lua table, not text: the header names its MD5.
-    gpg::MD5Context modsHash{};
+    scfa::MD5Context modsHash{};
     modsHash.Reset();
     modsHash.Update(gameMods.data(), gameMods.size());
     header += Printf(
@@ -1639,7 +1810,7 @@ namespace moho
           ? sim.mCommandSources[static_cast<std::size_t>(report.mSource)].mName.c_str()
           : "?";
         std::replace(name.begin(), name.end(), ',', ' ');
-        const bool match = std::memcmp(&report.mReported, &entry.mOurs, sizeof(gpg::MD5Digest)) == 0;
+        const bool match = std::memcmp(&report.mReported, &entry.mOurs, sizeof(scfa::MD5Digest)) == 0;
         hashes += Printf(
           "%d,%d,%s,%s,%s,%d\n",
           beat,
@@ -1654,7 +1825,7 @@ namespace moho
 
     std::string state;
     SIM_DescribeStateForDesync(sim, state);
-    const std::string recentLog = gpg::GetRecentLogLines().c_str();
+    const std::string recentLog = scfa::GetRecentLogLines().c_str();
 
     if (impl.mStateRing) {
       // The kept bytes become beat logs on the recorder's thread, ahead of the dump in its queue.
@@ -1681,8 +1852,9 @@ namespace moho
                hashes = std::move(hashes),
                state = std::move(state),
                recentLog,
+               mismatchBeat = impl.mForcedDumpBeat >= 0 ? -1 : firstBeat, // a forced dump keeps its newest beats
                upload] {
-      impl.WriteDump(path, header, hashes, state, recentLog, upload);
+      impl.WriteDump(path, header, hashes, state, recentLog, mismatchBeat, upload);
     });
     SendDesyncTelemetry(sim);
   }
@@ -1717,7 +1889,7 @@ namespace moho
     mapFolder = mapFolder.substr(0, mapFolder.find('/'));
     out.Add("faf.map", mapFolder);
     // As the dump header's game_mods_md5: the launch info's serialized mods table, hashed.
-    gpg::MD5Context modsHash{};
+    scfa::MD5Context modsHash{};
     modsHash.Reset();
     modsHash.Update(gameMods.data(), gameMods.size());
     out.Add("faf.game.mods_md5", std::string(modsHash.Digest().ToString().c_str()));
@@ -1763,7 +1935,7 @@ namespace moho
         changed += (changed.empty() ? "" : ";") + line;
       }
     }
-    gpg::MD5Context context{};
+    scfa::MD5Context context{};
     context.Reset();
     context.Update(hashed.data(), hashed.size());
     out.Add("faf.switches.hash", std::string(context.Digest().ToString().c_str()));
@@ -1794,7 +1966,7 @@ namespace moho
     const SChecksumBeat& entry = check->second;
     std::size_t disagreeing = 0;
     for (const SChecksumReport& report : entry.mReports) {
-      disagreeing += std::memcmp(&report.mReported, &entry.mOurs, sizeof(gpg::MD5Digest)) != 0 ? 1u : 0u;
+      disagreeing += std::memcmp(&report.mReported, &entry.mOurs, sizeof(scfa::MD5Digest)) != 0 ? 1u : 0u;
     }
     CTelemetryAttributes common;
     AddGameAttributes(sim, common);
@@ -1814,7 +1986,7 @@ namespace moho
 
     std::vector<CTelemetryAttributes> records;
     for (const SChecksumReport& report : entry.mReports) {
-      if (std::memcmp(&report.mReported, &entry.mOurs, sizeof(gpg::MD5Digest)) == 0) {
+      if (std::memcmp(&report.mReported, &entry.mOurs, sizeof(scfa::MD5Digest)) == 0) {
         continue;
       }
       CTelemetryAttributes record = common;

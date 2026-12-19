@@ -1,12 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// RScaResource recovered implementation.
+// RScaResource implementation.
 
 #include <cstdlib>
 #include "moho/resource/RScaResource.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/serialization/PrefetchHandleBase.h"
@@ -15,17 +15,17 @@
 #include <cstring>
 #include <new>
 #include <typeinfo>
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace moho
 {
 
-  gpg::RType* RScaResource::sType = nullptr;
+  scfa::RType* RScaResource::sType = nullptr;
 
   namespace
   {
 
-    class RScaResourceTypeInfo final : public gpg::RType
+    class RScaResourceTypeInfo final : public scfa::RType
     {
     public:
       [[nodiscard]] const char* GetName() const override
@@ -36,7 +36,7 @@ namespace moho
       void Init() override
       {
         size_ = sizeof(RScaResource);
-        gpg::RType::Init();
+        scfa::RType::Init();
         Finish();
       }
     };
@@ -44,36 +44,24 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x0053A2D0 (FUN_0053A2D0, preregister_RScaResourceTypeInfo)
-   *
-   * What it does:
    * Constructs/preregisters reflection metadata for `RScaResource`.
    */
-  [[nodiscard]] gpg::RType* preregister_RScaResourceTypeInfo()
+  [[nodiscard]] scfa::RType* preregister_RScaResourceTypeInfo()
   {
     static RScaResourceTypeInfo typeInfo;
-    gpg::PreRegisterRType(typeid(RScaResource), &typeInfo);
+    scfa::PreRegisterRType(typeid(RScaResource), &typeInfo);
     return &typeInfo;
   }
 
   /**
-   * Address: 0x0053A4D0 (FUN_0053A4D0)
-   *
-   * IDA signature:
-   * char __userpurge Moho::RScaResource::LoadScaFile@<al>(
-   *   Moho::RScaResource *res@<edi>, const char *filename);
-   *
-   * What it does:
-   * Reads an SCA animation file from disk via DISK_ReadFile, copies the
-   * buffer into the resource, and applies a quaternion rotation fixup for
-   * files with version < 5. Returns true on success, false if the file
-   * could not be loaded.
+   * Reads an SCA animation file from disk via DISK_ReadFile, copies the buffer into the resource, and applies a
+   * quaternion rotation fixup for files with version < 5.
    */
   bool RScaResource::LoadScaFile(
     const char* filename
   )
   {
-    gpg::MemBuffer<char> fileData = DISK_ReadFile(filename);
+    scfa::MemBuffer<char> fileData = DISK_ReadFile(filename);
 
     if (!fileData.mBegin) {
       return false;
@@ -130,14 +118,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x0053AAD0 (FUN_0053AAD0)
-   *
-   * What it does:
    * Allocates a fresh `RScaResource` straight into the returned handle, parses
    * the SCA file via `LoadScaFile`, and empties the handle when parsing fails.
    */
   std::shared_ptr<RScaResource> CScaResourceFactory::LoadImpl(
-    const gpg::StrArg path
+    const scfa::StrArg path
   )
   {
     std::shared_ptr<RScaResource> resource(new RScaResource());
@@ -148,20 +133,16 @@ namespace moho
   }
 
   /**
-   * Address: 0x0053B100 (FUN_0053B100)
-   *
-   * What it does:
-   * Asks the resource manager for the animation at `path` and returns it as an
-   * owning handle: `RES_GetResource`'s `shared_ptr<void>` is converted in place
-   * (0x0053B2C0) and the temporary released.
+   * Asks the resource manager for the animation at `path` and returns it as an owning handle: `RES_GetResource`'s
+   * `shared_ptr<void>` is converted in place and the temporary released.
    */
   std::shared_ptr<RScaResource> GetScaResource(
-    const gpg::StrArg path
+    const scfa::StrArg path
   )
   {
-    gpg::RType* resourceType = RScaResource::sType;
+    scfa::RType* resourceType = RScaResource::sType;
     if (resourceType == nullptr) {
-      resourceType = gpg::LookupRType(typeid(RScaResource));
+      resourceType = scfa::LookupRType(typeid(RScaResource));
       RScaResource::sType = resourceType;
     }
 
@@ -171,26 +152,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BC9280 (FUN_00BC9280)
-   *
-   * IDA signature:
-   * void __cdecl sub_BC9280();
-   *
-   * What it does:
-   * Resolves `RScaResource`'s reflected type and publishes it under the `"anims"`
-   * prefetch key.
-   *
-   * Without it `Prefetcher:Update` rejects the `anims` lane of the prefetch table
-   * the in-game UI builds, and `CScrLuaInitFormSet`'s error raise unwinds
-   * `CreateUI` at its first statement past the prefetch - so the border control,
-   * the world view and every panel after it are never built. The help string the
-   * binary attaches to the binder names all four keys:
-   * `CPrefetchSet:Update({d3d_textures=..., batch_textures=..., models=...,
-   * anims=...})`.
+   * Resolves `RScaResource`'s reflected type and publishes it under the `"anims"` prefetch key. Without it
+   * `Prefetcher:Update` rejects the `anims` lane of the prefetch table the in-game UI builds.
    */
   void register_RScaResourceAnimPrefetchType()
   {
-    // Engine change: by type_info, resolved at first use (static-init order, see RES_RegisterPrefetchType).
+    // Changed in our engine implementation: by type_info, resolved at first use (static-init order, see
+    // RES_RegisterPrefetchType).
     if (RScaResource::sType != nullptr) {
       RES_RegisterPrefetchType("anims", RScaResource::sType);
     } else {
@@ -201,15 +169,10 @@ namespace moho
   namespace
   {
     /**
-     * Address: 0x00BC9260 (FUN_00BC9260, dynamic initializer for `sScaResourceFactory`)
-     * Address: 0x00BF3DA0 (FUN_00BF3DA0, dynamic atexit destructor for `sScaResourceFactory`)
-     *
-     * What it does:
      * The process-lifetime `.sca` factory; constructing it attaches it to the
      * resource manager, which is what gives `RES_GetResource` a factory for
      * `RScaResource` (without it every PlayAnim gets an expired handle).
-     * Defined ahead of the bootstrap below, as 0x00BC9260 precedes the "anims"
-     * prefetch key's initializer 0x00BC9280.
+     * Defined ahead of the bootstrap below.
      */
     CScaResourceFactory sScaResourceFactory;
 
@@ -227,8 +190,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_RScaResourceTypeInfo_ed4da3,
   moho::preregister_RScaResourceTypeInfo
 )
@@ -236,10 +199,10 @@ GPG_PREREGISTER_INIT(
 namespace moho
 {
   void RScaResource::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
     fa::string path;
@@ -247,14 +210,11 @@ namespace moho
     result.SetShared(GetScaResource(path.c_str()), 1u);
   }
 
-  /**
-   * Address: 0x0053A770 (FUN_0053A770)
-   */
   void RScaResource::MemberSaveConstructArgs(
-    gpg::WriteArchive& archive,
+    scfa::WriteArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerSaveConstructArgsResult& result
+    const scfa::RRef&,
+    scfa::SerSaveConstructArgsResult& result
   )
   {
     fa::string mountedPath;
@@ -263,35 +223,16 @@ namespace moho
     result.SetShared(1u);
   }
 
-  /**
-   * `gpg::SerSaveConstructHelper<RScaResource>`, vtable 0x00E1644C.
-   *
-   * Address: 0x00BC91F0 (FUN_00BC91F0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF3D40 (FUN_00BF3D40 -- the global's destructor.)
-   * Address: 0x0053ABD0 (FUN_0053ABD0 -- `Init`.)
-   * Address: 0x0053A6F0 (FUN_0053A6F0 -- `SaveConstructArgs`, a forward to `MemberSaveConstructArgs`.)
-   */
-  struct RScaResourceSaveConstruct : gpg::SerSaveConstructHelper<RScaResource>
+  struct RScaResourceSaveConstruct : scfa::SerSaveConstructHelper<RScaResource>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<RScaResource>`, vtable 0x00E1645C.
-   *
-   * Address: 0x00BC9220 (FUN_00BC9220 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF3D70 (FUN_00BF3D70 -- the global's destructor.)
-   * Address: 0x0053AC50 (FUN_0053AC50 -- `Init`.)
-   * Address: 0x0053A8C0 (FUN_0053A8C0 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x0053B0E0 (FUN_0053B0E0 -- `Delete`.)
-   */
-  struct RScaResourceConstruct : gpg::SerConstructHelper<RScaResource>
+  struct RScaResourceConstruct : scfa::SerConstructHelper<RScaResource>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010ABC5C -- process-global `RScaResourceSaveConstruct` singleton.
   moho::RScaResourceSaveConstruct gRScaResourceSaveConstruct;
 
-  // Address: 0x010ABCD4 -- process-global `RScaResourceConstruct` singleton.
   moho::RScaResourceConstruct gRScaResourceConstruct;
 } // namespace

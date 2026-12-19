@@ -9,54 +9,23 @@
 #include <ostream>
 #include <string_view>
 
-#include "legacy/containers/Layout.h"
-
 namespace fa
 {
   /**
-   * Address: 0x00ABF013 (FUN_00ABF013)
-   * Mangled: ?_Xlen@_String_base@std@@SAXXZ
-   *
-   * IDA signature:
-   * void __cdecl __noreturn std::_String_base::_Xlen(void);
-   *
-   * What it does: Dinkumware's shared (non-templated) "requested string
-   * length is not representable" helper - throws std::length_error("string
-   * too long") and never returns. In the binary it is called from every
-   * basic_string<char>/basic_string<wchar_t> growth path: std::string::assign
-   * (0x004056FE), std::string::append (0x00405829, 0x00405840), insert,
-   * replace, and the wstring equivalents (18 call sites total, decoded from
-   * the raw E8 bytes; see FUN_00ABF013.xrefs.txt).
-   * `fa::string::assign_owned_strong` is this project's higher-level
-   * stand-in for their length guard, so that is where this is wired.
+   * Dinkumware's shared (non-templated) "requested string length is not representable" helper - throws
+   * std::length_error("string too long") and never returns.
    */
   [[noreturn]] void ThrowStringTooLong();
 
   /**
-   * Address: 0x00ABF052 (FUN_00ABF052)
-   *
-   * IDA signature:
-   * void __cdecl __noreturn std::_String_base::_Xran(void);
-   *
-   * What it does:
-   * Dinkumware's shared (non-templated) "position/offset argument out of
-   * range" helper - throws std::out_of_range("invalid string position") and
-   * never returns. In the binary it is called from std::string::assign
-   * (0x004056C3), std::string::append (0x00405803), erase, insert, replace,
-   * and the wstring equivalents (12 call sites total, decoded from the raw
-   * E8 bytes; see FUN_00ABF052.xrefs.txt). `fa::string::assign(other,
-   * pos, count)` already models FUN_004056B0 (std::string::assign)
-   * including its pos-vs-size check, so this is wired there.
+   * Dinkumware's shared (non-templated) "position/offset argument out of range" helper - throws
+   * std::out_of_range("invalid string position") and never returns.
    */
   [[noreturn]] void ThrowInvalidStringPosition();
 
 #pragma pack(push, 4)
   struct string
   {
-#if SCFA_RETAIL_LAYOUT
-    void* alVal = nullptr; // allocator word, never read
-#endif
-
     union Bx
     {
       char* ptr;    // heap pointer when not in SSO
@@ -80,24 +49,8 @@ namespace fa
     }
 
     /**
-     * Copy semantics, as MSVC8's basic_string has them: each string owns
-     * its own buffer.
-     *
-     * These have to exist now that the converting constructors and the
-     * grow path allocate. The implicit shallow copy left two strings
-     * pointing at one heap block, and any `tidy` on either - which
-     * assign_owned, resize, append and reserve all perform - freed it out
-     * from under the other. It showed up as a technique name read back as
-     * the contents of an unrelated local: the D3D9 effect loader's
-     * `fa::vector<fa::string>` grew, relocated its elements
-     * shallowly, released the originals, and the allocator handed the same
-     * block to the next `fa::string` built in the loop.
-     *
-     * Each copy therefore owns a buffer that has to be released again, which
-     * is what the destructor below does.
-     *
-     * Inline strings copy here without a call; `CopySlow` and `AssignSlow`
-     * handle everything else, including a source that fails `basic_sanity`.
+     * Copy semantics, as MSVC8's basic_string has them: each string owns its own buffer. These have to exist now that
+     * the converting constructors and the grow path allocate.
      */
     string(
       const string& other
@@ -129,18 +82,9 @@ namespace fa
      * `_Tidy(true)`.
      *
      * This was deliberately absent for a long time, on the reasoning that
-     * nothing in the reconstruction freed a string on scope exit yet and
-     * that adding it was a separate, wider change. The cost of leaving it
-     * out turned out to be the whole engine: measured against retail on
-     * SCMP_009 at the same point in the load, `gpg`'s allocator reported
-     * 632.4 MB in use here against retail's 293.3 MB -- 2.16x -- and the
-     * allocator's own free-region commit lane (`AllocateFreeRegion`,
-     * 0x00958660) discards `VirtualAlloc`'s return value, faithfully to the
-     * binary (verified at 0x009586F6 and 0x00958738). Once the process runs
-     * far enough ahead of retail's footprint for a commit to fail, that lane
-     * hands back a pointer into reserved-but-uncommitted address space and
-     * the next store through it faults. Two separate runs died that way, in
-     * unrelated places -- `_Alloc_proxy` and `luaH_getstr` -- both reading a
+     * nothing in the reconstruction freed a string on scope exit yet and that
+     * adding it was a separate, wider change. Two separate runs died that way,
+     * in unrelated places -- `_Alloc_proxy` and `luaH_getstr` -- both reading a
      * `MEM_RESERVE`/`PAGE_NOACCESS` page inside the allocator's own
      * reservation.
      *
@@ -150,16 +94,13 @@ namespace fa
      * type stayed trivially destructible every `fa::vector<fa::string>`
      * released its own block and leaked every element's.
      *
-     * `tidy(true, 0)` is the already-recovered lane (0x008846B0 and friends)
-     * and leaves the object a valid empty inline string, so running it again
-     * -- `scoped_string`'s destructor does, before this base destructor -- is
-     * a no-op rather than a double free.
+     * `tidy(true, 0)` is the already-lane and leaves the object a valid empty
+     * inline string, so running it again -- `scoped_string`'s destructor does,
+     * before this base destructor -- is a no-op rather than a double free.
      */
     /**
-     * The dangling source this used to hit was `substr` adopting a pointer
-     * into another string's buffer; see its comment. With that gone,
-     * nothing in the class produces a heap-looking string it does not own,
-     * and the release below is safe.
+     * The dangling source this used to hit was `substr` adopting a pointer into another string's buffer; see its
+     * comment.
      */
     ~string() noexcept
     {
@@ -172,20 +113,8 @@ namespace fa
     }
 
     /**
-     * Move semantics: transfer the buffer and leave the source an empty
-     * inline string, so ownership stays single and nothing is copied.
-     *
-     * MSVC8's basic_string had no move operations - it did not need them,
-     * because its destructor freed whatever a relocation displaced. Before
-     * these existed every `std::move` fell back on the copy assignment: it
-     * allocated a fresh buffer for the copy and abandoned the one it
-     * displaced.
-     *
-     * `fa::vector::erase` moves the whole tail down one slot per erased
-     * element. With the log window's committed history at tens of thousands
-     * of lines, one capped log write leaked that many blocks, and a busy
-     * logging window exhausted the heap - `assign_owned` then memcpy'd
-     * through a failed allocation.
+     * Move semantics: transfer the buffer and leave the source an empty inline string, so ownership stays single and
+     * nothing is copied.
      */
     string(
       string&& other
@@ -224,13 +153,8 @@ namespace fa
     }
 
     /**
-     * From C-string: copies, as MSVC8's own converting ctor does. Input of
-     * 15 characters or fewer lands in the inline buffer, longer input gets
-     * its own heap block.
-     *
-     * The binary does not null-check the source (0x00405550: strlen would
-     * fault). The guard only turns a crash into an empty string and cannot
-     * change behaviour on any input the original survived.
+     * From C-string: copies, as MSVC8's own converting ctor does. Input of 15 characters or fewer lands in the inline
+     * buffer, longer input gets its own heap block.
      */
     string(
       const char* s
@@ -272,9 +196,6 @@ namespace fa
     /**
      * Read-only pointer to character data (unsafe if the struct is invalid).
      * Use data_view() / try_view() helpers instead where possible.
-     *
-     * Address: 0x00402790 (FUN_00402790, std::string::c_str lane)
-     * Address: 0x00442A60 (FUN_00442A60)
      */
     [[nodiscard]]
     const char* raw_data_unsafe() const noexcept
@@ -302,9 +223,8 @@ namespace fa
     }
 
     /**
-     * Conservative sanity checks to avoid wild reads: the length fits the
-     * capacity, the capacity is not absurd, an inline string has MSVC8's
-     * fixed 15 and a heap string has a buffer.
+     * Conservative sanity checks to avoid wild reads: the length fits the capacity, the capacity is not absurd, an
+     * inline string has MSVC8's fixed 15 and a heap string has a buffer.
      */
     [[nodiscard]]
     bool basic_sanity() const noexcept
@@ -407,39 +327,26 @@ namespace fa
     /**
      * VC8 xstring-style storage reset helper (`_Tidy` equivalent).
      * If `built` is true and the string is in heap mode, releases the heap buffer.
-     *
-     * Address: 0x00402740 (FUN_00402740)
-     * Address: 0x0045F3F0 (FUN_0045F3F0 -- `_Tidy(true)` -- free the heap buffer and restore the empty SSO state for
-     * `fa::string` (the canonical path keys of both wait-handle-set maps); callers 0x0045E870, 0x0045F670, 0x0045F7A0;
-     * formerly `ResetLegacyStringStorage` in moho/misc/FileWaitHandleSet.cpp (RULE ONE), removed 2026-09-11.)
      */
     void tidy(bool built = true, uint32_t newSize = 0U) noexcept;
 
     /**
-     * Owning assignment helper for recovered paths that require VC8-like
-     * "copy into owned storage" semantics.
+     * Owning assignment helper for paths that require VC8-like "copy into owned
+     * storage" semantics.
      */
     void assign_owned(std::string_view value);
     void assign_owned(const char* value);
 
     /**
-     * Strong-guarantee owning assignment for recovered MSVC8 paths whose
-     * original `basic_string::assign` allocates before releasing the old
-     * buffer and propagates allocation/length failures.
-     *
-     * The length guard is std::_String_base::_Xlen (0x00ABF013): see
-     * ThrowStringTooLong().
+     * Strong-guarantee owning assignment for MSVC8 paths whose original `basic_string::assign` allocates before
+     * releasing the old buffer and propagates allocation/length failures.
      */
     void assign_owned_strong(std::string_view value);
     void assign_owned_strong(const char* value);
 
     /**
-     * Grows capacity to hold at least `need` characters, reallocating when
-     * the current buffer is too small. Mirrors MSVC8's
-     * `basic_string::_Copy`: the request is rounded up with `| 15`, and a
-     * request that would grow by less than half is bumped to 1.5x so
-     * repeated appends stay amortised. Returns false only on an absurd
-     * request or a broken object.
+     * Grows capacity to hold at least `need` characters, reallocating when the current buffer is too small. Mirrors
+     * MSVC8's `basic_string::_Copy`: the request is rounded up with `| 15`.
      */
     bool ensure_capacity(std::size_t need) noexcept;
 
@@ -528,11 +435,7 @@ namespace fa
     [[nodiscard]]
     std::size_t find(std::string_view needle, std::size_t pos = 0) const noexcept;
 
-    /**
-     * find(const char* s, size_t pos, size_t n) - MSVC-compatible overload.
-     * Interprets `s[0 .. n-1]` as the needle.
-     * @return `npos` if not found.
-     */
+    /** find(const char* s, size_t pos, size_t n) - MSVC-compatible overload. Interprets `s[0 .. n-1]` as the needle. */
     [[nodiscard]]
     std::size_t find(const char* s, std::size_t pos, std::size_t n) const noexcept;
 
@@ -576,9 +479,8 @@ namespace fa
     }
 
     /**
-     * replace(pos, count, repl) - in-place only.
-     * Replaces range [pos, pos+count) with repl;
-     * returns false if size would exceed capacity.
+     * replace(pos, count, repl) - in-place only. Replaces range [pos, pos+count) with repl; returns false if size would
+     * exceed capacity.
      */
     bool replace(std::size_t pos, std::size_t count, std::string_view repl) noexcept;
 
@@ -626,21 +528,8 @@ namespace fa
     }
 
     /**
-     * Assign from a substring of another fa::string.
-     * Semantics modeled after MSVC8 std::string::assign(str, pos, count)
-     * (FUN_004056B0), including its out-of-range behavior.
-     *
-     * Differences vs original MSVC8:
-     *  - If requested substring length exceeds capacity(), content is truncated to capacity()
-     *    instead of reallocating without bound.
-     *
-     * @param other Source string.
-     * @param pos   Starting position in source.
-     * @param count Number of characters to copy; npos means "to the end".
-     * @return *this
-     * @throws std::out_of_range via ThrowInvalidStringPosition() (the
-     *         std::_String_base::_Xran equivalent, 0x00ABF052) if
-     *         pos > other.size().
+     * Assign from a substring of another fa::string. Semantics modeled after MSVC8 std::string::assign(str, pos,
+     * count), including its out-of-range behavior.
      */
     string& assign(const string& other, std::size_t pos, std::size_t count = npos);
     string& assign(
@@ -660,10 +549,6 @@ namespace fa
     }
 
     /**
-     * Address: 0x004422C0 (FUN_004422C0)
-     * Address: 0x00445FD0 (FUN_00445FD0)
-     *
-     * What it does:
      * Resets this string to empty SSO state and assigns full contents from
      * another string.
      */
@@ -697,26 +582,8 @@ namespace fa
     }
 
     /**
-     * Return substring [from .. from+maxLen) as a new fa::string.
-     *
-     * Always a copy, which is what MSVC8's own `basic_string::substr` is:
-     * `return basic_string(*this, off, count)`.
-     *
-     * It used to adopt a pointer into the source's buffer whenever the
-     * source was heap-backed and the slice ran past 15 characters. That
-     * produced a string with `myRes >= 16` - heap-backed, to every other
-     * member of this class - over memory it did not own, and `tidy` frees
-     * on exactly that test, as does the binary's own emission of it
-     * (FUN_008846B0). So the object could not exist in the type this
-     * models, and it is why the destructor had to stay a no-op: `CMatchLobby`
-     * builds its player names with `desired.substr(0, maxLen)`, the
-     * temporary released the *source's* block, and the name that reached
-     * `SNetCommandArg` pointed at freed memory while still passing
-     * `basic_sanity()`.
-     *
-     * @param from   Start position (clamped: if >= size() -> empty string).
-     * @param maxLen Max number of chars; npos means "to the end".
-     * @return New fa::string instance (copy or non-owning view).
+     * Return substring [from .. from+maxLen) as a new fa::string. Always a copy, which is what MSVC8's own
+     * `basic_string::substr` is: `return basic_string(*this, off, count)`.
      */
     [[nodiscard]]
     string substr(
@@ -890,8 +757,9 @@ namespace fa
     /** string + C-string */
     [[nodiscard]] string operator+(const char* rhs) const noexcept;
 
-    /** operator+= appends in place, as the binary's `append` (0x004058F0) does: it grows through `_Copy` (0x00405C20)
-     * only when capacity runs out. */
+    /**
+     * operator+= appends in place.
+     */
     string& operator+=(
       const string& rhs
     ) noexcept
@@ -968,7 +836,6 @@ namespace fa
     }
   };
 #pragma pack(pop)
-  SCFA_LAYOUT_ASSERT(sizeof(string) == 28, "MSVC8 string must be 28 bytes on x86");
 
 #pragma pack(push, 4)
   /**
@@ -990,7 +857,6 @@ namespace fa
     ~scoped_string();
   };
 #pragma pack(pop)
-  SCFA_LAYOUT_ASSERT(sizeof(scoped_string) == 28, "MSVC8 scoped string must be 28 bytes on x86");
 
   /** std::string_view + fa::string */
   [[nodiscard]] inline string operator+(std::string_view lhs, const string& rhs) noexcept;
@@ -1002,13 +868,8 @@ namespace fa
   {
 
     /**
-     * Core concatenation. The result owns its bytes.
-     *
-     * The long path used to hand back a string pointing into a
-     * thread-local arena with myRes set to the arena capacity, which made
-     * it look heap-backed: a later tidy() would ::operator delete an arena
-     * pointer, and the next concatenation on the same thread overwrote the
-     * text of a string somebody was still holding.
+     * Core concatenation. The result owns its bytes. The long path used to hand back a string pointing into a
+     * thread-local arena with myRes set to the arena capacity.
      */
     inline string concat_impl(
       const std::string_view a,

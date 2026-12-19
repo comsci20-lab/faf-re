@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // A GPU structured buffer that mirrors one CPU array between frames. Each
 // `Update` compares the new contents with what the buffer already holds, in
@@ -16,10 +16,10 @@
 
 #include <memory>
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class GpuBuffer;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -33,12 +33,12 @@ namespace moho
      * Makes the GPU copy hold the `count` elements at `data`. Returns the buffer,
      * or null when the device cannot create one.
      */
-    gpg::gal::GpuBuffer* Update(const void* data, std::size_t count);
+    scfa::gal::GpuBuffer* Update(const void* data, std::size_t count);
 
     /** Forgets the GPU copy (a new device). */
     void Reset() noexcept;
 
-    [[nodiscard]] gpg::gal::GpuBuffer* Buffer() const noexcept
+    [[nodiscard]] scfa::gal::GpuBuffer* Buffer() const noexcept
     {
       return mBuffer.get();
     }
@@ -47,7 +47,7 @@ namespace moho
     const char* mName;
     std::uint32_t mStride;
     std::uint32_t mBlockBytes;
-    std::shared_ptr<gpg::gal::GpuBuffer> mBuffer;
+    std::shared_ptr<scfa::gal::GpuBuffer> mBuffer;
     std::vector<std::uint8_t> mUploaded; // what mBuffer holds
   };
 } // namespace moho

@@ -4,10 +4,9 @@
 // RVectorType<SimArmy*>, the RListType and RSharedPointerType templates, the map<string,float> armour table type and
 // list<Rect2i>, each through its RIndexed view and through an archive.
 //
-// A pointer type is named after its pointee with a '*' (RPointerType_SimArmy::GetName 0x0074FD80), reads "NULL" when
-// empty (GetLexical 0x0074FF10), counts one element when set (GetCount 0x007500B0, the shared five-instruction body at
-// 0x0040CAF0), and is the size of a pointer. No test here builds an engine object: pointer slots hold null or the
-// address of a local the code under test only copies.
+// A pointer type is named after its pointee with a '*', reads "NULL" when empty, counts one element when set, and is
+// the size of a pointer. No test here builds an engine object: pointer slots hold null or the address of a local the
+// code under test only copies.
 
 #include <cstdint>
 #include <functional>
@@ -20,14 +19,14 @@
 
 #include "ReflectionTestSupport.h"
 #include <memory>
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/BadRefCast.h"
-#include "gpg/core/reflection/RListType.h"
-#include "gpg/core/reflection/RSharedPointerType.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/reflection/SerializationError.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/BadRefCast.h"
+#include "scfa/core/reflection/RListType.h"
+#include "scfa/core/reflection/RSharedPointerType.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "legacy/containers/List.h"
 #include "legacy/containers/Map.h"
 #include "legacy/containers/String.h"
@@ -61,7 +60,7 @@ namespace scfa_reflection_tests
     int second = 0;
 
     void MemberSerialize(
-      gpg::WriteArchive* const archive
+      scfa::WriteArchive* const archive
     ) const
     {
       archive->WriteInt(first);
@@ -69,7 +68,7 @@ namespace scfa_reflection_tests
     }
 
     void MemberDeserialize(
-      gpg::ReadArchive* const archive
+      scfa::ReadArchive* const archive
     )
     {
       archive->ReadInt(&first);
@@ -88,12 +87,12 @@ namespace
 
   int gPairsDeleted = 0;
 
-  class ReflPairTypeInfo final : public gpg::RType
+  class ReflPairTypeInfo final : public scfa::RType
   {
   public:
     ReflPairTypeInfo()
     {
-      gpg::PreRegisterRType(typeid(ReflPair), this);
+      scfa::PreRegisterRType(typeid(ReflPair), this);
     }
 
     [[nodiscard]] const char* GetName() const override
@@ -106,21 +105,21 @@ namespace
       size_ = static_cast<int>(sizeof(ReflPair));
       version_ = 2;
       newRefFunc_ = []() {
-        return gpg::RRef{new ReflPair, gpg::RTypeOf<ReflPair>()};
+        return scfa::RRef{new ReflPair, scfa::RTypeOf<ReflPair>()};
       };
       deleteFunc_ = [](void* const object) {
         ++gPairsDeleted;
         delete static_cast<ReflPair*>(object);
       };
-      gpg::RType::Init();
+      scfa::RType::Init();
       Finish();
     }
   };
 
   ReflPairTypeInfo gPairType;
-  gpg::SerSaveLoadHelper<ReflPair> gPairSerializer;
-  gpg::RListType<ReflPair> gPairListType;
-  gpg::RSharedPointerType<ReflPair> gPairSharedType;
+  scfa::SerSaveLoadHelper<ReflPair> gPairSerializer;
+  scfa::RListType<ReflPair> gPairListType;
+  scfa::RSharedPointerType<ReflPair> gPairSharedType;
 
   constexpr const char* kPairName = "scfa_reflection_tests::ReflPair";
 
@@ -131,30 +130,30 @@ namespace
   struct PointerCase
   {
     const char* pointee;
-    gpg::RType* type;
+    scfa::RType* type;
     /** The type's checked slot upcast, when RRef has one: returns the slot or throws BadRefCast. */
-    std::function<void*(const gpg::RRef&)> tryUpcast;
+    std::function<void*(const scfa::RRef&)> tryUpcast;
   };
 
   std::vector<PointerCase> PointerCases()
   {
     // clang-format off
     return {
-      {"SimArmy", moho::SimArmy::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastSimArmyPointerSlot(); }},
-      {"Shield", moho::Shield::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastShieldPointerSlot(); }},
-      {"CDecalHandle", moho::CDecalHandle::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastCDecalHandlePointerSlot(); }},
-      {"RBlueprint", moho::RBlueprint::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastRBlueprintPointerSlot(); }},
-      {"RUnitBlueprint", moho::RUnitBlueprint::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastRUnitBlueprintPointerSlot(); }},
-      {"UnitWeapon", moho::UnitWeapon::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastUnitWeaponPointerSlot(); }},
-      {"IAniManipulator", moho::IAniManipulator::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastIAniManipulatorPointerSlot(); }},
-      {"IEffect", moho::IEffect::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastIEffectPointerSlot(); }},
-      {"CUnitCommand", moho::CUnitCommand::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastCUnitCommandPointerSlot(); }},
-      {"Entity", moho::Entity::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastEntityPointerSlot(); }},
-      {"CEconomyEvent", moho::CEconomyEvent::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastCEconomyEventPointerSlot(); }},
-      {"CAcquireTargetTask", moho::CAcquireTargetTask::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastCAcquireTargetTaskPointerSlot(); }},
-      {"ReconBlip", moho::ReconBlip::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastReconBlipPointerSlot(); }},
-      {"CArmyStatItem", moho::CArmyStatItem::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastCArmyStatItemPointerSlot(); }},
-      {"IFormationInstance", moho::IFormationInstance::GetPointerType(), [](const gpg::RRef& r) -> void* { return r.TryUpcastIFormationInstancePointerSlot(); }},
+      {"SimArmy", moho::SimArmy::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastSimArmyPointerSlot(); }},
+      {"Shield", moho::Shield::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastShieldPointerSlot(); }},
+      {"CDecalHandle", moho::CDecalHandle::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastCDecalHandlePointerSlot(); }},
+      {"RBlueprint", moho::RBlueprint::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastRBlueprintPointerSlot(); }},
+      {"RUnitBlueprint", moho::RUnitBlueprint::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastRUnitBlueprintPointerSlot(); }},
+      {"UnitWeapon", moho::UnitWeapon::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastUnitWeaponPointerSlot(); }},
+      {"IAniManipulator", moho::IAniManipulator::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastIAniManipulatorPointerSlot(); }},
+      {"IEffect", moho::IEffect::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastIEffectPointerSlot(); }},
+      {"CUnitCommand", moho::CUnitCommand::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastCUnitCommandPointerSlot(); }},
+      {"Entity", moho::Entity::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastEntityPointerSlot(); }},
+      {"CEconomyEvent", moho::CEconomyEvent::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastCEconomyEventPointerSlot(); }},
+      {"CAcquireTargetTask", moho::CAcquireTargetTask::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastCAcquireTargetTaskPointerSlot(); }},
+      {"ReconBlip", moho::ReconBlip::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastReconBlipPointerSlot(); }},
+      {"CArmyStatItem", moho::CArmyStatItem::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastCArmyStatItemPointerSlot(); }},
+      {"IFormationInstance", moho::IFormationInstance::GetPointerType(), [](const scfa::RRef& r) -> void* { return r.TryUpcastIFormationInstancePointerSlot(); }},
       {"CTaskThread", moho::CTaskThread::GetPointerType(), nullptr},
       {"CScriptObject", moho::CScriptObject::GetPointerType(), nullptr},
       {"CSndParams", moho::CSndParams::GetPointerType(), nullptr},
@@ -163,17 +162,14 @@ namespace
     // clang-format on
   }
 
-  // Suspected gap on Linux: several pointer types (SimArmy*, Shield*, CDecalHandle*, CAcquireTargetTask*, ...)
-  // register lazily on their first GetPointerType call (e.g. Shield.cpp, 0x0074E5D0). In scfa_sim that call
-  // comes after the startup pass that finishes types, so they have no name entry and size 0 there; Windows has
-  // every one finished. Whether a server's keyframes or saves reach them is unchecked. The next test shows it
-  // (disabled on Linux); the others skip unfinished types on Linux only.
+  // Suspected gap on Linux: several pointer types (SimArmy*, Shield*, CDecalHandle*, CAcquireTargetTask*, ...) register
+  // lazily on their first GetPointerType call (e.g. Shield.cpp).
   bool UnfinishedOnLinux(
-    const gpg::RType* const type
+    const scfa::RType* const type
   )
   {
 #if SCFA_PLATFORM_POSIX
-    return type != nullptr && gpg::REF_FindTypeNamed(type->GetName()) != type;
+    return type != nullptr && scfa::REF_FindTypeNamed(type->GetName()) != type;
 #else
     (void)type;
     return false;
@@ -194,7 +190,7 @@ namespace
   {
     for (const PointerCase& pointer : PointerCases()) {
       ASSERT_NE(pointer.type, nullptr) << pointer.pointee;
-      EXPECT_EQ(gpg::REF_FindTypeNamed(pointer.type->GetName()), pointer.type) << pointer.pointee;
+      EXPECT_EQ(scfa::REF_FindTypeNamed(pointer.type->GetName()), pointer.type) << pointer.pointee;
       EXPECT_EQ(pointer.type->size_, static_cast<int>(sizeof(void*))) << pointer.pointee;
     }
   }
@@ -210,7 +206,7 @@ namespace
       }
       ASSERT_NE(pointer.type, nullptr) << pointer.pointee;
       EXPECT_EQ(std::string(pointer.type->GetName()), std::string(pointer.pointee) + "*");
-      EXPECT_EQ(gpg::REF_FindTypeNamed(pointer.type->GetName()), pointer.type) << pointer.pointee;
+      EXPECT_EQ(scfa::REF_FindTypeNamed(pointer.type->GetName()), pointer.type) << pointer.pointee;
       EXPECT_EQ(pointer.type->size_, static_cast<int>(sizeof(void*))) << pointer.pointee;
       EXPECT_NE(pointer.type->IsPointer(), nullptr) << pointer.pointee;
       EXPECT_EQ(pointer.type->IsPointer(), pointer.type->IsIndexed()) << pointer.pointee;
@@ -225,11 +221,11 @@ namespace
   {
     for (const PointerCase& pointer : PointerCases()) {
       void* slot = nullptr;
-      const gpg::RRef ref{&slot, pointer.type};
+      const scfa::RRef ref{&slot, pointer.type};
       EXPECT_EQ(ref.GetLexical().view(), "NULL"sv) << pointer.pointee;
       EXPECT_EQ(ref.GetCount(), 0u) << pointer.pointee;
 
-      const gpg::RRef element = pointer.type->IsIndexed()->SubscriptIndex(&slot, 0);
+      const scfa::RRef element = pointer.type->IsIndexed()->SubscriptIndex(&slot, 0);
       EXPECT_EQ(element.mObj, nullptr) << pointer.pointee;
       ASSERT_NE(element.mType, nullptr) << pointer.pointee;
       EXPECT_STREQ(element.mType->GetName(), pointer.pointee);
@@ -257,12 +253,13 @@ namespace
     int notAnObject = 5;
     for (const PointerCase& pointer : PointerCases()) {
       void* slot = &target;
-      pointer.type->IsIndexed()->AssignPointer(&slot, gpg::RRef{});
+      pointer.type->IsIndexed()->AssignPointer(&slot, scfa::RRef{});
       EXPECT_EQ(slot, nullptr) << pointer.pointee;
 
       slot = &target;
       EXPECT_THROW(
-        pointer.type->IsIndexed()->AssignPointer(&slot, gpg::RRef{&notAnObject, gpg::RTypeOf<int>()}), gpg::BadRefCast
+        pointer.type->IsIndexed()->AssignPointer(&slot, scfa::RRef{&notAnObject, scfa::RTypeOf<int>()}),
+        scfa::BadRefCast
       ) << pointer.pointee;
     }
   }
@@ -274,7 +271,7 @@ namespace
   {
     int target = 0;
     for (const PointerCase& pointer : PointerCases()) {
-      const gpg::RIndexed* const indexed = pointer.type->IsIndexed();
+      const scfa::RIndexed* const indexed = pointer.type->IsIndexed();
       void* slot = &target;
       indexed->SetCount(&slot, 1);
       EXPECT_EQ(slot, &target) << pointer.pointee;
@@ -291,19 +288,19 @@ namespace
   {
     int target = 0;
     for (const PointerCase& pointer : PointerCases()) {
-      gpg::RType* const type = pointer.type;
+      scfa::RType* const type = pointer.type;
       void* source = &target;
-      gpg::RRef sourceRef{&source, type};
+      scfa::RRef sourceRef{&source, type};
 
       if (type->newRefFunc_ != nullptr) {
-        gpg::RRef fresh = type->NewRef();
+        scfa::RRef fresh = type->NewRef();
         EXPECT_NE(fresh.mObj, nullptr) << pointer.pointee;
         EXPECT_EQ(fresh.mType, type) << pointer.pointee;
         ASSERT_NE(type->deleteFunc_, nullptr) << pointer.pointee;
         type->deleteFunc_(fresh.mObj);
       }
       if (type->cpyRefFunc_ != nullptr) {
-        const gpg::RRef copy = type->cpyRefFunc_(&sourceRef);
+        const scfa::RRef copy = type->cpyRefFunc_(&sourceRef);
         ASSERT_NE(copy.mObj, nullptr) << pointer.pointee;
         EXPECT_NE(copy.mObj, &source) << pointer.pointee;
         EXPECT_EQ(copy.mType, type) << pointer.pointee;
@@ -313,14 +310,14 @@ namespace
       }
       if (type->movRefFunc_ != nullptr) {
         void* destination = nullptr;
-        const gpg::RRef moved = type->movRefFunc_(&destination, &sourceRef);
+        const scfa::RRef moved = type->movRefFunc_(&destination, &sourceRef);
         EXPECT_EQ(moved.mObj, &destination) << pointer.pointee;
         EXPECT_EQ(moved.mType, type) << pointer.pointee;
         EXPECT_EQ(destination, &target) << pointer.pointee;
       }
       if (type->ctorRefFunc_ != nullptr) {
         void* destination = nullptr;
-        const gpg::RRef constructed = type->ctorRefFunc_(&destination);
+        const scfa::RRef constructed = type->ctorRefFunc_(&destination);
         EXPECT_EQ(constructed.mObj, &destination) << pointer.pointee;
         EXPECT_EQ(constructed.mType, type) << pointer.pointee;
       }
@@ -333,18 +330,18 @@ namespace
   )
   {
     int notASlot = 0;
-    const gpg::RRef intRef{&notASlot, gpg::RTypeOf<int>()};
+    const scfa::RRef intRef{&notASlot, scfa::RTypeOf<int>()};
     for (const PointerCase& pointer : PointerCases()) {
       if (!pointer.tryUpcast) {
         continue;
       }
       void* slot = nullptr;
-      EXPECT_EQ(pointer.tryUpcast(gpg::RRef{&slot, pointer.type}), &slot) << pointer.pointee;
+      EXPECT_EQ(pointer.tryUpcast(scfa::RRef{&slot, pointer.type}), &slot) << pointer.pointee;
       try {
         (void)pointer.tryUpcast(intRef);
         ADD_FAILURE() << pointer.pointee << ": no throw";
-      } catch (const gpg::BadRefCast& error) {
-        EXPECT_EQ(std::string(error.what()), std::string("type error: can't convert int to ") + pointer.pointee + "*");
+      } catch (const scfa::BadRefCast& error) {
+        EXPECT_EQ(std::string(error.what()), std::string("type fault: can't convert int to ") + pointer.pointee + "*");
       }
     }
   }
@@ -355,13 +352,13 @@ namespace
   )
   {
     moho::SimArmy* army = nullptr;
-    const gpg::RRef ref = gpg::MakeRRef(&army);
+    const scfa::RRef ref = scfa::MakeRRef(&army);
     EXPECT_EQ(ref.mObj, &army);
     EXPECT_EQ(ref.mType, moho::SimArmy::GetPointerType());
-    EXPECT_EQ(gpg::RTypeOf<moho::SimArmy*>(), moho::SimArmy::GetPointerType());
+    EXPECT_EQ(scfa::RTypeOf<moho::SimArmy*>(), moho::SimArmy::GetPointerType());
 
-    gpg::RRef packed{};
-    EXPECT_EQ(gpg::PackRRef_SimArmy_P(&packed, &army), &packed);
+    scfa::RRef packed{};
+    EXPECT_EQ(scfa::PackRRef_SimArmy_P(&packed, &army), &packed);
     EXPECT_EQ(packed.mObj, &army);
     EXPECT_EQ(packed.mType, ref.mType);
   }
@@ -384,24 +381,23 @@ namespace
     SimArmyPointerVectorIsIndexedAndCounted
   )
   {
-    // RVectorType<SimArmy*>: GetName 0x0074CB70, Init 0x0074CBF0 (version 1), GetLexical 0x0074CC10.
-    gpg::RType* const type = gpg::RTypeOf<fa::vector<moho::SimArmy*>>();
+    scfa::RType* const type = scfa::RTypeOf<fa::vector<moho::SimArmy*>>();
     ASSERT_NE(type, nullptr);
     EXPECT_STREQ(type->GetName(), "vector<SimArmy*>");
     EXPECT_EQ(type->version_, 1);
     EXPECT_EQ(type->size_, static_cast<int>(sizeof(fa::vector<moho::SimArmy*>)));
     EXPECT_EQ(type->IsPointer(), nullptr);
-    const gpg::RIndexed* const indexed = type->IsIndexed();
+    const scfa::RIndexed* const indexed = type->IsIndexed();
     ASSERT_NE(indexed, nullptr);
 
     fa::vector<moho::SimArmy*> armies;
-    const gpg::RRef ref{&armies, type};
+    const scfa::RRef ref{&armies, type};
     EXPECT_EQ(ref.GetCount(), 0u);
     indexed->SetCount(&armies, 3);
     ASSERT_EQ(armies.size(), 3u);
     EXPECT_EQ(ref.GetCount(), 3u);
 
-    const gpg::RRef second = ref[1];
+    const scfa::RRef second = ref[1];
     EXPECT_EQ(second.mObj, &armies[1]);
     EXPECT_EQ(second.mType, moho::SimArmy::GetPointerType());
 
@@ -415,20 +411,19 @@ namespace
     SimArmyPointerVectorRoundTripsNullArmies
   )
   {
-    // SerializeSimArmyPtrVector 0x0074E350: the count, then each army as an unowned tracked pointer.
-    gpg::RType* const type = gpg::RTypeOf<fa::vector<moho::SimArmy*>>();
+    scfa::RType* const type = scfa::RTypeOf<fa::vector<moho::SimArmy*>>();
     fa::vector<moho::SimArmy*> armies;
     armies.resize(2);
-    const std::string bytes = Write([&](gpg::WriteArchive& archive) {
-      archive.Write(type, &armies, gpg::RRef{});
+    const std::string bytes = Write([&](scfa::WriteArchive& archive) {
+      archive.Write(type, &armies, scfa::RRef{});
     });
     const std::string expected = Bytes().NewObject("vector<SimArmy*>", 1).U32(2).Token('0').Token('0').End().str();
     EXPECT_EQ(ToHex(bytes), ToHex(expected));
 
     fa::vector<moho::SimArmy*> back;
     back.resize(5);
-    Read(bytes, [&](gpg::ReadArchive& archive) {
-      archive.Read(type, &back, gpg::RRef{});
+    Read(bytes, [&](scfa::ReadArchive& archive) {
+      archive.Read(type, &back, scfa::RRef{});
     });
     ASSERT_EQ(back.size(), 2u);
     EXPECT_EQ(back[0], nullptr);
@@ -444,7 +439,7 @@ namespace
     ListTypeIsNamedAfterItsElement
   )
   {
-    gpg::RType* const type = gpg::RTypeOf<fa::list<ReflPair>>();
+    scfa::RType* const type = scfa::RTypeOf<fa::list<ReflPair>>();
     ASSERT_EQ(type, &gPairListType);
     EXPECT_EQ(std::string(type->GetName()), std::string("list<") + kPairName + ">");
     EXPECT_EQ(type->version_, 1);
@@ -453,7 +448,7 @@ namespace
     fa::list<ReflPair> list;
     list.push_back(ReflPair{1, 2});
     list.push_back(ReflPair{3, 4});
-    const std::string lexical(gpg::RRef{&list, type}.GetLexical().view());
+    const std::string lexical(scfa::RRef{&list, type}.GetLexical().view());
     EXPECT_EQ(lexical.substr(lexical.size() - 8), ", size=2");
   }
 
@@ -466,9 +461,9 @@ namespace
     list.push_back(ReflPair{1, 2});
     list.push_back(ReflPair{-3, 4});
     list.push_back(ReflPair{5, -6});
-    gpg::RType* const type = gpg::RTypeOf<fa::list<ReflPair>>();
-    const std::string bytes = Write([&](gpg::WriteArchive& archive) {
-      archive.Write(type, &list, gpg::RRef{});
+    scfa::RType* const type = scfa::RTypeOf<fa::list<ReflPair>>();
+    const std::string bytes = Write([&](scfa::WriteArchive& archive) {
+      archive.Write(type, &list, scfa::RRef{});
     });
 
     std::string listName = std::string("list<") + kPairName + ">";
@@ -492,8 +487,8 @@ namespace
     EXPECT_EQ(ToHex(bytes), ToHex(expected));
     EXPECT_EQ(
       Write(
-        [&](gpg::WriteArchive& archive) {
-      archive.Write(type, &list, gpg::RRef{});
+        [&](scfa::WriteArchive& archive) {
+      archive.Write(type, &list, scfa::RRef{});
     }, scfa_reflection_tests::WriterKind::FastSink
       ),
       bytes
@@ -501,8 +496,8 @@ namespace
 
     fa::list<ReflPair> back;
     back.push_back(ReflPair{9, 9}); // replaced, not appended to
-    Read(bytes, [&](gpg::ReadArchive& archive) {
-      archive.Read(type, &back, gpg::RRef{});
+    Read(bytes, [&](scfa::ReadArchive& archive) {
+      archive.Read(type, &back, scfa::RRef{});
     });
     ASSERT_EQ(back.size(), 3u);
     auto it = back.begin();
@@ -520,37 +515,37 @@ namespace
   )
   {
     // RListType<Entity*> (EntityDb.cpp): the count, then each element as an unowned tracked pointer (`0` for null).
-    gpg::RType* const type = gpg::RTypeOf<fa::list<moho::Entity*>>();
+    scfa::RType* const type = scfa::RTypeOf<fa::list<moho::Entity*>>();
     ASSERT_NE(type, nullptr);
     EXPECT_STREQ(type->GetName(), "list<Entity*>");
     fa::list<moho::Entity*> entities;
     entities.push_back(nullptr);
     entities.push_back(nullptr);
-    const std::string bytes = Write([&](gpg::WriteArchive& archive) {
-      archive.Write(type, &entities, gpg::RRef{});
+    const std::string bytes = Write([&](scfa::WriteArchive& archive) {
+      archive.Write(type, &entities, scfa::RRef{});
     });
     EXPECT_EQ(ToHex(bytes), ToHex(Bytes().NewObject("list<Entity*>", 1).U32(2).Token('0').Token('0').End().str()));
 
     fa::list<moho::Entity*> back;
-    Read(bytes, [&](gpg::ReadArchive& archive) {
-      archive.Read(type, &back, gpg::RRef{});
+    Read(bytes, [&](scfa::ReadArchive& archive) {
+      archive.Read(type, &back, scfa::RRef{});
     });
     ASSERT_EQ(back.size(), 2u);
     EXPECT_EQ(back.front(), nullptr);
 
     // A tracked object of another type where an Entity* is expected is refused.
     ReflPair pair{1, 2};
-    const std::string wrong = Write([&](gpg::WriteArchive& archive) {
-      archive.WritePointer(&pair, gpg::TrackedPointerState::Owned, gpg::RRef{});
+    const std::string wrong = Write([&](scfa::WriteArchive& archive) {
+      archive.WritePointer(&pair, scfa::TrackedPointerState::Owned, scfa::RRef{});
     });
-    Read(Bytes().NewObject("list<Entity*>", 1).U32(1).Append(wrong).End().str(), [&](gpg::ReadArchive& archive) {
+    Read(Bytes().NewObject("list<Entity*>", 1).U32(1).Append(wrong).End().str(), [&](scfa::ReadArchive& archive) {
       fa::list<moho::Entity*> refused;
       try {
-        archive.Read(type, &refused, gpg::RRef{});
+        archive.Read(type, &refused, scfa::RRef{});
         ADD_FAILURE() << "no throw";
-      } catch (const gpg::SerializationError& error) {
+      } catch (const scfa::SerializationError& error) {
         EXPECT_NE(
-          std::string(error.what()).find("expected a pointer to an object of type \"Entity\""), std::string::npos
+          std::string(error.what()).find("expected a pointer to some object of type \"Entity\""), std::string::npos
         ) << error.what();
       }
     });
@@ -561,27 +556,26 @@ namespace
     SharedPointerTypeViewsItsPointee
   )
   {
-    gpg::RType* const type = gpg::RTypeOf<std::shared_ptr<ReflPair>>();
+    scfa::RType* const type = scfa::RTypeOf<std::shared_ptr<ReflPair>>();
     ASSERT_EQ(type, &gPairSharedType);
     EXPECT_EQ(std::string(type->GetName()), std::string("shared_ptr<") + kPairName + ">");
-    // Saves written by retail and by earlier builds name it the Boost way; loading still finds it by that name.
-    EXPECT_EQ(gpg::REF_FindTypeNamed(type->GetName()), type);
-    EXPECT_EQ(gpg::REF_FindTypeNamed((std::string("boost::shared_ptr<") + kPairName + ">").c_str()), type);
+    EXPECT_EQ(scfa::REF_FindTypeNamed(type->GetName()), type);
+    EXPECT_EQ(scfa::REF_FindTypeNamed((std::string("boost::shared_ptr<") + kPairName + ">").c_str()), type);
     EXPECT_EQ(type->size_, static_cast<int>(sizeof(std::shared_ptr<ReflPair>)));
     ASSERT_NE(type->IsPointer(), nullptr);
     EXPECT_EQ(type->IsPointer(), type->IsIndexed());
 
     std::shared_ptr<ReflPair> empty;
-    const gpg::RRef emptyRef{&empty, type};
+    const scfa::RRef emptyRef{&empty, type};
     EXPECT_EQ(emptyRef.GetLexical().view(), "NULL"sv);
     EXPECT_EQ(emptyRef.GetCount(), 0u);
 
     std::shared_ptr<ReflPair> held(new ReflPair{1, 2});
-    const gpg::RRef heldRef{&held, type};
+    const scfa::RRef heldRef{&held, type};
     EXPECT_EQ(heldRef.GetCount(), 1u);
-    const gpg::RRef pointee = heldRef[0];
+    const scfa::RRef pointee = heldRef[0];
     EXPECT_EQ(pointee.mObj, held.get());
-    EXPECT_EQ(pointee.mType, gpg::RTypeOf<ReflPair>());
+    EXPECT_EQ(pointee.mType, scfa::RTypeOf<ReflPair>());
     const std::string lexical(heldRef.GetLexical().view());
     EXPECT_EQ(lexical.front(), '[');
     EXPECT_EQ(lexical.back(), ']');
@@ -594,9 +588,9 @@ namespace
   )
   {
     std::shared_ptr<ReflPair> pair(new ReflPair{11, 12});
-    const std::string bytes = Write([&](gpg::WriteArchive& archive) {
-      archive.WritePointer(pair.get(), gpg::TrackedPointerState::Shared, gpg::RRef{});
-      archive.WritePointer(pair.get(), gpg::TrackedPointerState::Shared, gpg::RRef{});
+    const std::string bytes = Write([&](scfa::WriteArchive& archive) {
+      archive.WritePointer(pair.get(), scfa::TrackedPointerState::Shared, scfa::RRef{});
+      archive.WritePointer(pair.get(), scfa::TrackedPointerState::Shared, scfa::RRef{});
     });
     EXPECT_EQ(
       ToHex(bytes),
@@ -605,8 +599,8 @@ namespace
 
     std::shared_ptr<ReflPair> first;
     std::shared_ptr<ReflPair> second;
-    Read(bytes, [&](gpg::ReadArchive& archive) {
-      const gpg::RRef owner{};
+    Read(bytes, [&](scfa::ReadArchive& archive) {
+      const scfa::RRef owner{};
       archive.ReadPointerShared(&first, &owner);
       archive.ReadPointerShared(&second, &owner);
       archive.EndSection(false);
@@ -628,19 +622,19 @@ namespace
   )
   {
     ReflPair pair{1, 1};
-    const std::string bytes = Write([&](gpg::WriteArchive& archive) {
-      archive.WritePointer(&pair, gpg::TrackedPointerState::Owned, gpg::RRef{});
+    const std::string bytes = Write([&](scfa::WriteArchive& archive) {
+      archive.WritePointer(&pair, scfa::TrackedPointerState::Owned, scfa::RRef{});
     });
-    Read(bytes + Bytes().Token('*').I32(0).str(), [&](gpg::ReadArchive& archive) {
-      const gpg::RRef owner{};
+    Read(bytes + Bytes().Token('*').I32(0).str(), [&](scfa::ReadArchive& archive) {
+      const scfa::RRef owner{};
       ReflPair* owned = nullptr;
       archive.ReadPointerOwned(&owned, &owner);
       std::shared_ptr<ReflPair> shared;
       try {
         archive.ReadPointerShared(&shared, &owner);
         ADD_FAILURE() << "no throw";
-      } catch (const gpg::SerializationError& error) {
-        EXPECT_STREQ(error.what(), "Ownership conflict while loading archive");
+      } catch (const scfa::SerializationError& error) {
+        EXPECT_STREQ(error.what(), "Ownership clash while loading an archive");
       }
       delete owned;
     });
@@ -656,23 +650,22 @@ namespace
   )
   {
     // RMapStringFloatTypeInfo: registered under std::map<std::string,float> (the unit's armour multipliers,
-    // UnitSave.cpp) and stored as fa::map<fa::string,float>; the count, then each key and value. Named
-    // `map<string,float>` as retail names it; earlier builds' `map<std::string,float>` still finds it.
-    gpg::RType* const type = gpg::RTypeOf<std::map<std::string, float>>();
+    // UnitSave.cpp) and stored as fa::map<fa::string,float>; the count, then each key and value.
+    scfa::RType* const type = scfa::RTypeOf<std::map<std::string, float>>();
     ASSERT_NE(type, nullptr);
     EXPECT_STREQ(type->GetName(), "map<string,float>");
-    EXPECT_EQ(gpg::REF_FindTypeNamed("map<std::string,float>"), type);
+    EXPECT_EQ(scfa::REF_FindTypeNamed("map<std::string,float>"), type);
     EXPECT_EQ(type->version_, 1);
 
     fa::map<fa::string, float> armour;
     armour[fa::string("Normal")] = 1.0f;
     armour[fa::string("Experimental")] = 0.25f;
     armour[fa::string("Commander")] = 0.5f;
-    const std::string lexical(gpg::RRef{&armour, type}.GetLexical().view());
+    const std::string lexical(scfa::RRef{&armour, type}.GetLexical().view());
     EXPECT_EQ(lexical.substr(lexical.size() - 8), ", size=3");
 
-    const std::string bytes = Write([&](gpg::WriteArchive& archive) {
-      archive.Write(type, &armour, gpg::RRef{});
+    const std::string bytes = Write([&](scfa::WriteArchive& archive) {
+      archive.Write(type, &armour, scfa::RRef{});
     });
     const std::string expected = Bytes()
                                    .NewObject("map<string,float>", 1)
@@ -689,8 +682,8 @@ namespace
 
     fa::map<fa::string, float> back;
     back[fa::string("Stale")] = 9.0f;
-    Read(bytes, [&](gpg::ReadArchive& archive) {
-      archive.Read(type, &back, gpg::RRef{});
+    Read(bytes, [&](scfa::ReadArchive& archive) {
+      archive.Read(type, &back, scfa::RRef{});
     });
     ASSERT_EQ(back.size(), 3u);
     EXPECT_EQ(back[fa::string("Commander")], 0.5f);
@@ -703,17 +696,17 @@ namespace
     Rect2ListUsesTheBinarysFieldOrder
   )
   {
-    // RListType<Rect2i> (CAiPathFinderTypeInfo.cpp); Rect2<int> saves x0 z0 x1 z1 (0x00905D00) and Rect2<float>
-    // saves x0 x1 z0 z1 (0x00905D80: +0, +8, +4, +0xC).
-    gpg::RType* const listType = gpg::RTypeOf<fa::list<gpg::Rect2i>>();
+    // RListType<Rect2i> (CAiPathFinderTypeInfo.cpp); Rect2<int> saves x0 z0 x1
+    // z1 and Rect2<float> saves x0 x1 z0 z1 (+8, +4).
+    scfa::RType* const listType = scfa::RTypeOf<fa::list<scfa::Rect2i>>();
     ASSERT_NE(listType, nullptr);
     EXPECT_STREQ(listType->GetName(), "list<Rect2i>");
 
-    fa::list<gpg::Rect2i> rects;
-    rects.push_back(gpg::Rect2i{1, 2, 3, 4});
-    rects.push_back(gpg::Rect2i{-5, -6, 7, 8});
-    const std::string bytes = Write([&](gpg::WriteArchive& archive) {
-      archive.Write(listType, &rects, gpg::RRef{});
+    fa::list<scfa::Rect2i> rects;
+    rects.push_back(scfa::Rect2i{1, 2, 3, 4});
+    rects.push_back(scfa::Rect2i{-5, -6, 7, 8});
+    const std::string bytes = Write([&](scfa::WriteArchive& archive) {
+      archive.Write(listType, &rects, scfa::RRef{});
     });
     const std::string expected = Bytes()
                                    .NewObject("list<Rect2i>", 1)
@@ -734,9 +727,9 @@ namespace
                                    .str();
     EXPECT_EQ(ToHex(bytes), ToHex(expected));
 
-    fa::list<gpg::Rect2i> back;
-    Read(bytes, [&](gpg::ReadArchive& archive) {
-      archive.Read(listType, &back, gpg::RRef{});
+    fa::list<scfa::Rect2i> back;
+    Read(bytes, [&](scfa::ReadArchive& archive) {
+      archive.Read(listType, &back, scfa::RRef{});
     });
     ASSERT_EQ(back.size(), 2u);
     EXPECT_EQ(back.back().x0, -5);
@@ -744,17 +737,17 @@ namespace
     EXPECT_EQ(back.back().x1, 7);
     EXPECT_EQ(back.back().z1, 8);
 
-    gpg::Rect2f rect{0.5f, 1.5f, 2.5f, 3.5f};
-    const std::string floatBytes = Write([&](gpg::WriteArchive& archive) {
-      archive.Write(gpg::RTypeOf<gpg::Rect2f>(), &rect, gpg::RRef{});
+    scfa::Rect2f rect{0.5f, 1.5f, 2.5f, 3.5f};
+    const std::string floatBytes = Write([&](scfa::WriteArchive& archive) {
+      archive.Write(scfa::RTypeOf<scfa::Rect2f>(), &rect, scfa::RRef{});
     });
     EXPECT_EQ(
       ToHex(floatBytes),
       ToHex(Bytes().NewObject("Rect2f", 0).F32(rect.x0).F32(rect.x1).F32(rect.z0).F32(rect.z1).End().str())
     );
-    gpg::Rect2f floatBack{};
-    Read(floatBytes, [&](gpg::ReadArchive& archive) {
-      archive.Read(gpg::RTypeOf<gpg::Rect2f>(), &floatBack, gpg::RRef{});
+    scfa::Rect2f floatBack{};
+    Read(floatBytes, [&](scfa::ReadArchive& archive) {
+      archive.Read(scfa::RTypeOf<scfa::Rect2f>(), &floatBack, scfa::RRef{});
     });
     EXPECT_EQ(floatBack.x0, rect.x0);
     EXPECT_EQ(floatBack.z0, rect.z0);

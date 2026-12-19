@@ -5,7 +5,7 @@
 #include "remote/net/Datagram.h"
 #include <utility>
 
-// Engine addition, server mode: see RoomSignals.h.
+// Added in our engine implementation, server mode: see RoomSignals.h.
 
 namespace scfa::remote::net
 {

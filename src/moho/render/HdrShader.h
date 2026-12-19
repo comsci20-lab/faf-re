@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_Hdr` (HdrRenderer): the pass that maps the first world view's floating-point frame into the head.
 // The game's shaders work on display (gamma-encoded) values, so the pass decodes with a 2.2 power, applies the

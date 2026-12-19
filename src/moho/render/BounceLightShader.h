@@ -2,14 +2,15 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// FAF addition, not in the shipped binary.
+// Added in our engine implementation.
 //
-// Engine addition (`ren_RayBounce`, BounceLight.h): one bounce of diffuse light. `BounceCS` runs at half
-// resolution: it rebuilds each point and its normal from the depth (as ren_Ao does), traces a few cosine-weighted
-// rays over the half-sphere above it into the ray-traced scene, and where one meets the ground or a unit that is on
-// the screen and not hidden there, takes the colour drawn there (a copy of the frame so far, lit) as the light that
-// surface sends back, weighted by how close it is. `BounceCompositeVS`/`PS` blur the half-resolution terms over 4x4
-// samples, weighted by distance, and brighten the colour by them (GpuBlend::Brighten: colour * (1 + light)).
+// Added in our engine implementation (`ren_RayBounce`, BounceLight.h): one bounce of diffuse light. `BounceCS` runs
+// at half resolution: it rebuilds each point and its normal from the depth (as ren_Ao does), traces a few
+// cosine-weighted rays over the half-sphere above it into the ray-traced scene, and where one meets the ground or a
+// unit that is on the screen and not hidden there, takes the colour drawn there (a copy of the frame so far, lit)
+// as the light that surface sends back, weighted by how close it is. `BounceCompositeVS`/`PS` blur the
+// half-resolution terms over 4x4 samples, weighted by distance, and brighten the colour by them
+// (GpuBlend::Brighten: colour * (1 + light)).
 //
 // The frame copy is read at t4, the scene depth at t6 (Vulkan binding 10), the ray scene at t0 space1 (Vulkan
 // set 2, binding 0), as ren_RayAo's pass does.

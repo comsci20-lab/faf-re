@@ -24,7 +24,7 @@
 #include <thread>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "headless/ReplayLuaState.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
@@ -167,7 +167,7 @@ namespace scfa::headless
     {
       std::ifstream file(path, std::ios::binary);
       if (!file) {
-        return std::unexpected("cannot read " + path);
+        return std::unexpected("unreadable: " + path);
       }
       std::stringstream text;
       text << file.rdbuf();
@@ -243,7 +243,7 @@ namespace scfa::headless
           } else if (auto message = nl::CandidatesMessageFromJson(*text); message) {
             peer->link->OnSignal(*message);
           } else {
-            gpg::Logf("LIVE: bad signal %s (%s)", name.c_str(), message.error().c_str());
+            scfa::Logf("LIVE: bad signal %s (%s)", name.c_str(), message.error().c_str());
           }
         }
       }
@@ -272,7 +272,7 @@ namespace scfa::headless
       }
       std::FILE* file = std::fopen(path.c_str(), "r");
       if (file == nullptr) {
-        return std::unexpected("cannot read " + path);
+        return std::unexpected("unreadable: " + path);
       }
       char line[256];
       while (std::fgets(line, sizeof(line), file) != nullptr) {
@@ -457,7 +457,7 @@ namespace scfa::headless
         };
         const std::string prefix = "NETLINK: peer " + human.name + "(" + std::to_string(human.uid) + "): ";
         callbacks.onLog = [prefix](const std::string& line) {
-          gpg::Logf("%s%s", prefix.c_str(), line.c_str());
+          scfa::Logf("%s%s", prefix.c_str(), line.c_str());
         };
         peer->link = std::make_shared<nl::Link>(linkOptions, std::move(callbacks));
         auto transport = std::make_shared<SLinkTransport>();
@@ -618,7 +618,8 @@ namespace scfa::headless
         data.nextCommandId = static_cast<std::int32_t>((live.source << 24u) | (live.nextCommand++ & 0x00FFFFFFu));
         data.mTarget.mType = moho::EAiTargetType::AITARGET_Ground;
         const float step = (live.orders.size() % 2u) == 0u ? 8.0f : -8.0f;
-        data.mTarget.mPos = Wm3::Vec3f(unit.placed ? unit.x + step : 256.0f, 0.0f, unit.placed ? unit.z : 256.0f);
+        data.mTarget.mPos =
+          moho::math::Vector3f(unit.placed ? unit.x + step : 256.0f, 0.0f, unit.placed ? unit.z : 256.0f);
         SOrder order;
         order.seq = static_cast<std::uint32_t>(live.orders.size());
         order.givenAt = SecondsSince(live.playStart);

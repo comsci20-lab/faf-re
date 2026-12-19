@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11): WLD_LoadScenarioInfo,
-// the engine's scenario-file loader, moved unchanged out of CWldSession.cpp:
-// the lobby's launch builder (LaunchInfoBuilder.cpp) and the game server use it
-// without a user world.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11):
+// WLD_LoadScenarioInfo, the engine's scenario-file loader, moved unchanged out
+// of CWldSession.cpp: the lobby's launch builder (LaunchInfoBuilder.cpp) and
+// the game server use it without a user world.
 
 #include "legacy/containers/String.h"
 #include "lua/LuaObject.h"
@@ -12,9 +12,6 @@
 #include "moho/sim/CWldSession.h"
 namespace moho
 {
-  /**
-   * Address: 0x0088BD40 (FUN_0088BD40)
-   */
   LuaPlus::LuaObject WLD_LoadScenarioInfo(
     const fa::string& scenarioFile,
     LuaPlus::LuaState* const state

@@ -6,40 +6,37 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Global.h"
 
 namespace
 {
   using WeakProviderPtr = std::weak_ptr<moho::INetNATTraversalProvider>;
 
-  [[nodiscard]] gpg::RType* CachedProviderType()
+  [[nodiscard]] scfa::RType* CachedProviderType()
   {
     return moho::INetNATTraversalProvider::StaticGetClass();
   }
 
-  [[nodiscard]] gpg::RRef MakeWeakProviderRef(
+  [[nodiscard]] scfa::RRef MakeWeakProviderRef(
     WeakProviderPtr* weakProvider
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = weakProvider;
-    out.mType = gpg::RTypeOf<WeakProviderPtr>();
+    out.mType = scfa::RTypeOf<WeakProviderPtr>();
     return out;
   }
 
   /**
-   * Address: 0x004821F0 (FUN_004821F0)
-   *
-   * What it does:
    * Upcasts generic reflection reference to weak-pointer storage or throws on
    * type mismatch.
    */
   [[nodiscard]] WeakProviderPtr* TryUpcastWeakProviderOrThrow(
-    const gpg::RRef& source
+    const scfa::RRef& source
   )
   {
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, gpg::RTypeOf<WeakProviderPtr>());
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, scfa::RTypeOf<WeakProviderPtr>());
     if (!upcast.mObj) {
       throw std::bad_cast{};
     }
@@ -47,57 +44,48 @@ namespace
   }
 
   /**
-   * Address: 0x004823B0 (FUN_004823B0)
-   *
-   * What it does:
    * Builds reflected object reference for NAT traversal provider pointer and
    * preserves most-derived complete-object pointer semantics.
    */
-  [[nodiscard]] gpg::RRef MakeProviderRef(
+  [[nodiscard]] scfa::RRef MakeProviderRef(
     moho::INetNATTraversalProvider* provider
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = nullptr;
     out.mType = CachedProviderType();
     if (!provider) {
       return out;
     }
 
-    gpg::RType* dynamicType = CachedProviderType();
+    scfa::RType* dynamicType = CachedProviderType();
     try {
-      dynamicType = gpg::LookupRType(typeid(*provider));
+      dynamicType = scfa::LookupRType(typeid(*provider));
     } catch (...) {
       dynamicType = CachedProviderType();
     }
 
     std::int32_t baseOffset = 0;
     const bool isDerived = dynamicType->IsDerivedFrom(CachedProviderType(), &baseOffset);
-    GPG_ASSERT(isDerived);
+    SCFA_ASSERT(isDerived);
     if (!isDerived) {
       out.mObj = provider;
       out.mType = dynamicType;
       return out;
     }
 
-    out.mObj = gpg::CompleteObject(provider, baseOffset);
+    out.mObj = scfa::CompleteObject(provider, baseOffset);
     out.mType = dynamicType;
     return out;
   }
 
-  /**
-   * Address: 0x00481ED0 (FUN_00481ED0)
-   */
-  gpg::RRef NewWeakProviderRef()
+  scfa::RRef NewWeakProviderRef()
   {
     return MakeWeakProviderRef(new WeakProviderPtr{});
   }
 
-  /**
-   * Address: 0x00481F20 (FUN_00481F20)
-   */
-  gpg::RRef CopyWeakProviderRef(
-    gpg::RRef* sourceRef
+  scfa::RRef CopyWeakProviderRef(
+    scfa::RRef* sourceRef
   )
   {
     auto* const weakProvider = new WeakProviderPtr{};
@@ -107,9 +95,6 @@ namespace
     return MakeWeakProviderRef(weakProvider);
   }
 
-  /**
-   * Address: 0x00481FC0 (FUN_00481FC0)
-   */
   void DeleteWeakProvider(
     void* storage
   )
@@ -117,10 +102,7 @@ namespace
     delete static_cast<WeakProviderPtr*>(storage);
   }
 
-  /**
-   * Address: 0x00481FF0 (FUN_00481FF0)
-   */
-  gpg::RRef CtorWeakProviderRef(
+  scfa::RRef CtorWeakProviderRef(
     void* storage
   )
   {
@@ -131,12 +113,9 @@ namespace
     return MakeWeakProviderRef(weakProvider);
   }
 
-  /**
-   * Address: 0x00482030 (FUN_00482030)
-   */
-  gpg::RRef MoveWeakProviderRef(
+  scfa::RRef MoveWeakProviderRef(
     void* storage,
-    gpg::RRef* sourceRef
+    scfa::RRef* sourceRef
   )
   {
     auto* const weakProvider = static_cast<WeakProviderPtr*>(storage);
@@ -149,9 +128,6 @@ namespace
     return MakeWeakProviderRef(weakProvider);
   }
 
-  /**
-   * Address: 0x004820C0 (FUN_004820C0)
-   */
   void DtrWeakProvider(
     void* storage
   )
@@ -162,36 +138,30 @@ namespace
     }
   }
 
-  gpg::RWeakPointerType<moho::INetNATTraversalProvider> gWeakProviderType;
+  scfa::RWeakPointerType<moho::INetNATTraversalProvider> gWeakProviderType;
 
   struct WeakProviderTypeRegistration
   {
     WeakProviderTypeRegistration()
     {
-      gpg::PreRegisterRType(typeid(WeakProviderPtr), &gWeakProviderType);
+      scfa::PreRegisterRType(typeid(WeakProviderPtr), &gWeakProviderType);
     }
   };
 
   WeakProviderTypeRegistration gWeakProviderTypeRegistration;
 } // namespace
 
-gpg::RType* gpg::ResolveWeakPtrINetNATTraversalProviderType()
+scfa::RType* scfa::ResolveWeakPtrINetNATTraversalProviderType()
 {
-  return gpg::LookupRType(typeid(WeakProviderPtr));
+  return scfa::LookupRType(typeid(WeakProviderPtr));
 }
 
 /**
- * Address: 0x00482560 (FUN_00482560, gpg::RRef_weak_ptr_INetNATTraversalProvider)
- *
- * What it does:
- * Builds one reflected `boost::weak_ptr<moho::INetNATTraversalProvider>`
- * reference: stores the weak-pointer storage address in `out->mObj` and
- * the lazily-resolved cached `boost::weak_ptr<...>` `RType*` in
- * `out->mType`. Called from `Moho::NET_MakeNATTraversal` (FUN_007BC5F0)
- * to bind the provider into a typed Lua userdata.
+ * Builds one reflected `boost::weak_ptr<moho::INetNATTraversalProvider>` reference: stores the weak-pointer storage
+ * address in `out->mObj` and the lazily-resolved cached `boost::weak_ptr<...>` `RType*` in `out->mType`.
  */
-gpg::RRef* gpg::RRef_weak_ptr_INetNATTraversalProvider(
-  gpg::RRef* const out,
+scfa::RRef* scfa::RRef_weak_ptr_INetNATTraversalProvider(
+  scfa::RRef* const out,
   std::weak_ptr<moho::INetNATTraversalProvider>* const provider
 )
 {
@@ -202,28 +172,16 @@ gpg::RRef* gpg::RRef_weak_ptr_INetNATTraversalProvider(
   return out;
 }
 
-/**
- * Address: 0x00482350 (FUN_00482350)
- */
-gpg::RWeakPointerType<moho::INetNATTraversalProvider>::~RWeakPointerType() = default;
+scfa::RWeakPointerType<moho::INetNATTraversalProvider>::~RWeakPointerType() = default;
 
-/**
- * Address: 0x00481A00 (FUN_00481A00, gpg::RWeakPointerType_INetNATTraversalProvider::GetName)
- * Address: 0x00BEFA60 (FUN_00BEFA60, atexit destructor of GetName's cached name)
- */
-const char* gpg::RWeakPointerType<moho::INetNATTraversalProvider>::GetName() const
+const char* scfa::RWeakPointerType<moho::INetNATTraversalProvider>::GetName() const
 {
-  // Engine change (#422): retail named it `boost::weak_ptr<...>`; REF_FindTypeNamed still resolves that name (see
-  // RSharedPointerType::GetName).
-  static const fa::string sName = gpg::STR_Printf("weak_ptr<%s>", CachedProviderType()->GetName());
+  static const fa::string sName = scfa::STR_Printf("weak_ptr<%s>", CachedProviderType()->GetName());
   return sName.c_str();
 }
 
-/**
- * Address: 0x00481AE0 (FUN_00481AE0)
- */
-fa::string gpg::RWeakPointerType<moho::INetNATTraversalProvider>::GetLexical(
-  const gpg::RRef& ref
+fa::string scfa::RWeakPointerType<moho::INetNATTraversalProvider>::GetLexical(
+  const scfa::RRef& ref
 ) const
 {
   auto* const weakProvider = static_cast<const WeakProviderPtr*>(ref.mObj);
@@ -236,24 +194,21 @@ fa::string gpg::RWeakPointerType<moho::INetNATTraversalProvider>::GetLexical(
     return fa::string("NULL");
   }
 
-  const gpg::RRef providerRef = MakeProviderRef(locked.get());
+  const scfa::RRef providerRef = MakeProviderRef(locked.get());
   if (!providerRef.mObj) {
     return fa::string("NULL");
   }
 
   const fa::string inner = providerRef.GetLexical();
-  return gpg::STR_Printf("[%s]", inner.c_str());
+  return scfa::STR_Printf("[%s]", inner.c_str());
 }
 
-/**
- * Address: 0x00481AA0 (FUN_00481AA0)
- */
-void gpg::RWeakPointerType<moho::INetNATTraversalProvider>::Init()
+void scfa::RWeakPointerType<moho::INetNATTraversalProvider>::Init()
 {
-  SCFA_LAYOUT_ASSERT(
-    sizeof(std::weak_ptr<moho::INetNATTraversalProvider>) == 0x08,
-    "boost::weak_ptr<moho::INetNATTraversalProvider> is 0x08 bytes on x86"
-  );
+#if SCFA_ARCH_X86
+  // Lua memory accounting charges this payload at this size on every build (LuaMemAccounting.cpp).
+  static_assert(sizeof(std::weak_ptr<moho::INetNATTraversalProvider>) == 0x08);
+#endif
   size_ = sizeof(std::weak_ptr<moho::INetNATTraversalProvider>);
   newRefFunc_ = &NewWeakProviderRef;
   cpyRefFunc_ = &CopyWeakProviderRef;

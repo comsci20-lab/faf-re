@@ -12,7 +12,7 @@
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 
-// Engine addition (issue #577), not in the binary: the multiplayer save vote of a game on a server. The server holds
+// Added in our engine implementation (issue #577): the multiplayer save vote of a game on a server. The server holds
 // the only sim, so it runs the vote and saves; a player's game asks, answers and shows the server's state of the vote
 // in the same panel a lockstep game's vote uses (docs/MULTIPLAYER_SAVES.md).
 
@@ -155,9 +155,8 @@ namespace scfa::remote
   }
 
   /**
-   * `State`: varint id, phase byte, varint secondsLeft, varint (askerUid + 1), asker, text and file (each a varint
-   * size and its bytes, at most kMaxSaveVoteText), varint voter count (at most kMaxSaveVoters), then per voter varint
-   * (uid + 1), name and an answer byte.
+   * `State`: varint id, phase byte, varint secondsLeft, varint (askerUid + 1), asker, text and file (each a varint size
+   * and its bytes, at most kMaxSaveVoteText), varint voter count (at most kMaxSaveVoters).
    */
   [[nodiscard]] inline std::vector<std::uint8_t> EncodeSaveVoteState(
     const SSaveVoteState& state

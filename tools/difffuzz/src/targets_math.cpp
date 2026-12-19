@@ -6,7 +6,7 @@
 //   gen    - fills the input words (floats as raw bits)
 //   retail - unpacks the inputs, calls the retail:: thunk, packs every output
 //            word (written lanes, return value, in-place inputs after the call)
-//   ours   - the same, calling the recovered moho:: / fa:: / Wm3:: function
+//   ours   - the same, calling the recovered moho:: / fa:: function
 // Output buffers are pre-filled with kCanary so "did not write a lane" is
 // compared too.
 
@@ -28,15 +28,15 @@
 // build calls; the golden file holds retail's outputs, so a stale mirror is
 // caught in difffuzz and the engine's definition in scfa_math_dump.
 #include "moho/math/GridPos.h"
-#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
-#include "moho/math/Wm3Queries.h"
-#include "moho/math/Wm3Segment3ScfaExtras.h"
+#include "moho/math/AxisAlignedBounds.h"
+#include "moho/math/GeomQueries.h"
+#include "moho/math/Segment3.h"
 
 #include "moho/math/Vector2f.h"
 
 #if defined(DIFFFUZZ_ENGINE_LINKED)
-#include "gpg/core/algorithms/Cluster.h"
-#include "gpg/core/containers/Rect2.h"
+#include "scfa/core/algorithms/Cluster.h"
+#include "scfa/core/containers/Rect2.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/math/MathReflection.h"
 #include "moho/render/camera/VTransform.h"
@@ -44,7 +44,7 @@
 #include "moho/sim/STIMap.h"
 namespace moho
 {
-  gpg::Rect2i* COORDS_ToGridRect(gpg::Rect2i* result, const SCoordsVec2& centerXZ, int sizeX, int sizeZ); // Entity.h
+  scfa::Rect2i* COORDS_ToGridRect(scfa::Rect2i* result, const SCoordsVec2& centerXZ, int sizeX, int sizeZ); // Entity.h
 } // namespace moho
 #define ENGINE_OR_MIRROR(engine, mirrored) engine
 #else
@@ -57,12 +57,14 @@ namespace moho
 // definition that has no prior declaration.
 namespace moho
 {
-  Wm3::Vector3f*
-  QuaternionExtractYAxisColumn(Wm3::Vector3f* const outAxis, const Wm3::Quaternionf* const quaternion) noexcept;
-  Wm3::Vector3f* RotateVectorByConjugateQuaternionLanes(
+  moho::math::Vector3f* QuaternionExtractYAxisColumn(
+    moho::math::Vector3f* const outAxis,
+    const moho::math::Quaternionf* const quaternion
+  ) noexcept;
+  moho::math::Vector3f* RotateVectorByConjugateQuaternionLanes(
     const float* const quaternionLanes,
-    Wm3::Vector3f* const outVector,
-    const Wm3::Vector3f* const sourceVector
+    moho::math::Vector3f* const outVector,
+    const moho::math::Vector3f* const sourceVector
   );
 } // namespace moho
 
@@ -70,8 +72,8 @@ namespace difffuzz
 {
   namespace
   {
-    using Vec = Wm3::Vector3f;
-    using Quat = Wm3::Quaternionf;
+    using Vec = moho::math::Vector3f;
+    using Quat = moho::math::Quaternionf;
     using u32 = std::uint32_t;
 
     static_assert(sizeof(Vec) == 12 && sizeof(Quat) == 16);
@@ -861,7 +863,7 @@ namespace difffuzz
       out[0] = static_cast<unsigned int>(fa::TruncateToInt64(F(in, 0))); // math_randomseed
     }
 
-    // ---- Wm3::Vector3<float>::Normalize 0x00452AF0 --------------------------
+    // ---- moho::math::Vector3<float>::Normalize 0x00452AF0 --------------------------
     void GenV3(
       Rng& rng,
       u32* in
@@ -2006,7 +2008,7 @@ namespace difffuzz
     )
     {
       alignas(16) unsigned char self[0x120];
-      std::memset(self, 0, sizeof(self)); // +0xAC weapon blueprint = null
+      std::memset(self, 0, sizeof(self)); // weapon blueprint = null
       const Vec target{F(in, 0), F(in, 1), F(in, 2)};
       std::memcpy(self + (Flags & 1 ? 0xB8 : 0xBC), in + 6, 4);
       std::memcpy(self + 0x10C, in + 8, 4);
@@ -2157,7 +2159,7 @@ namespace difffuzz
     )
     {
       Put(
-        out, 0, ENGINE_OR_MIRROR(gpg::HaStar::Cluster::QuantizeEdgeCost, mirror::QuantizeEdgeCost)(F(in, 0), F(in, 1))
+        out, 0, ENGINE_OR_MIRROR(scfa::HaStar::Cluster::QuantizeEdgeCost, mirror::QuantizeEdgeCost)(F(in, 0), F(in, 1))
       );
     }
 
@@ -2219,7 +2221,7 @@ namespace difffuzz
     )
     {
 #if defined(DIFFFUZZ_ENGINE_LINKED)
-      gpg::Rect2i rect;
+      scfa::Rect2i rect;
       Canary(rect);
       moho::SCoordsVec2 center;
       center.x = F(in, 0);
@@ -2509,7 +2511,7 @@ namespace difffuzz
       Vec start, end;
       Load(start, in, 0);
       Load(end, in, 3);
-      const Wm3::Segment3f segment = Wm3::MakeSegment3fFromEndpoints(start, end);
+      const moho::math::Segment3f segment = moho::math::MakeSegment3fFromEndpoints(start, end);
       PutBlock(out, 0, &segment.Origin, 3);
       PutBlock(out, 3, &segment.Direction, 3);
       Put(out, 6, segment.Extent);
@@ -2540,14 +2542,14 @@ namespace difffuzz
       u32* out
     )
     {
-      Wm3::Box3f box;
+      moho::math::Box3f box;
       std::memcpy(static_cast<void*>(&box.Center), in, 12);
       std::memcpy(static_cast<void*>(&box.Axis[0]), in + 3, 12);
       std::memcpy(static_cast<void*>(&box.Axis[1]), in + 6, 12);
       std::memcpy(static_cast<void*>(&box.Axis[2]), in + 9, 12);
       std::memcpy(box.Extent, in + 12, 12);
 #if defined(DIFFFUZZ_ENGINE_LINKED)
-      const Wm3::AxisAlignedBox3f bounds = moho::AxisAlignedBoundsFromBox(box);
+      const moho::math::AxisAlignedBox3f bounds = moho::AxisAlignedBoundsFromBox(box);
       PutBlock(out, 0, &bounds.Min, 3);
       PutBlock(out, 3, &bounds.Max, 3);
 #else
@@ -2750,7 +2752,7 @@ namespace difffuzz
       // A rotation's box and finite sphere lanes. With an infinite, NaN or
       // overflowing lane IntrBox3Sphere3<float>::Find can take its "moving
       // away" result after Test and report a contact point from coordinates it
-      // never set (Wm3Queries.cpp, FindBox3Sphere3): retail's are the caller's
+      // never set (GeomQueries.cpp, FindBox3Sphere3): retail's are the caller's
       // stack. The simulation's boxes come from unit quaternions and blueprint
       // sizes, its spheres from positions and radii.
       GenCollisionSphere(rng, in);
@@ -2818,11 +2820,11 @@ namespace difffuzz
       return self;
     }
 
-    [[nodiscard]] Wm3::Box3f LoadBox(
+    [[nodiscard]] moho::math::Box3f LoadBox(
       const u32* in
     )
     {
-      Wm3::Box3f box;
+      moho::math::Box3f box;
       std::memcpy(static_cast<void*>(&box.Center), in, 12);
       std::memcpy(static_cast<void*>(&box.Axis[0]), in + 3, 12);
       std::memcpy(static_cast<void*>(&box.Axis[1]), in + 6, 12);
@@ -2830,27 +2832,27 @@ namespace difffuzz
       std::memcpy(box.Extent, in + 12, 12);
       return box;
     }
-    [[nodiscard]] Wm3::Sphere3f LoadSphere(
+    [[nodiscard]] moho::math::Sphere3f LoadSphere(
       const u32* in
     )
     {
-      Wm3::Sphere3f sphere;
+      moho::math::Sphere3f sphere;
       std::memcpy(static_cast<void*>(&sphere.Center), in, 12);
       std::memcpy(&sphere.Radius, in + 3, 4);
       return sphere;
     }
-    [[nodiscard]] moho::CColPrimitive<Wm3::Box3f> OurBox(
+    [[nodiscard]] moho::CColPrimitive<moho::math::Box3f> OurBox(
       const u32* in
     )
     {
-      return moho::CColPrimitive<Wm3::Box3f>(LoadBox(in));
+      return moho::CColPrimitive<moho::math::Box3f>(LoadBox(in));
     }
-    [[nodiscard]] moho::CColPrimitive<Wm3::Sphere3f> OurSphere(
+    [[nodiscard]] moho::CColPrimitive<moho::math::Sphere3f> OurSphere(
       const u32* in
     )
     {
-      const Wm3::Sphere3f sphere = LoadSphere(in);
-      return moho::CColPrimitive<Wm3::Sphere3f>(sphere.Center, sphere.Radius);
+      const moho::math::Sphere3f sphere = LoadSphere(in);
+      return moho::CColPrimitive<moho::math::Sphere3f>(sphere.Center, sphere.Radius);
     }
 
     // Outputs. A line hit: ret, direction[3], position[3], distance (the
@@ -2959,7 +2961,7 @@ namespace difffuzz
       u32* out
     )
     {
-      const Wm3::Sphere3f sphere = LoadSphere(in + 15);
+      const moho::math::Sphere3f sphere = LoadSphere(in + 15);
       moho::CollisionResult result;
       Canary(result);
       PutShapeResult(OurBox(in).CollideSphere(&sphere, &result), result, out);
@@ -2980,7 +2982,7 @@ namespace difffuzz
       u32* out
     )
     {
-      const Wm3::Box3f box = LoadBox(in + 15);
+      const moho::math::Box3f box = LoadBox(in + 15);
       moho::CollisionResult result;
       Canary(result);
       PutShapeResult(OurBox(in).CollideBox(&box, &result), result, out);
@@ -3001,7 +3003,7 @@ namespace difffuzz
       u32* out
     )
     {
-      const Wm3::Box3f box = LoadBox(in + 4);
+      const moho::math::Box3f box = LoadBox(in + 4);
       moho::CollisionResult result;
       Canary(result);
       PutShapeResult(OurSphere(in).CollideBox(&box, &result), result, out);
@@ -3022,7 +3024,7 @@ namespace difffuzz
       u32* out
     )
     {
-      const Wm3::Sphere3f sphere = LoadSphere(in + 4);
+      const moho::math::Sphere3f sphere = LoadSphere(in + 4);
       moho::CollisionResult result;
       Canary(result);
       PutShapeResult(OurSphere(in).CollideSphere(&sphere, &result), result, out);
@@ -3068,7 +3070,7 @@ namespace difffuzz
       out[0] = OurSphere(in).PointInShape(&point) ? 1u : 0u;
     }
 
-    // ---- the Wild Magic queries themselves (src/moho/math/Wm3Queries.cpp) ---
+    // ---- the Wild Magic queries themselves (src/moho/math/GeomQueries.cpp) ---
     //
     // Retail's query objects are built by their constructors in a canary-filled
     // buffer: DistVector3Segment3<float> {..., m_kClosestPoint1 +1C, &vector
@@ -3076,7 +3078,7 @@ namespace difffuzz
     // IntrBox3Sphere3<float>::Find has no row of its own: on its "moving away"
     // result it reports a hit built from intersection coordinates it never
     // set, which read other locals' slots and the caller's stack
-    // (Wm3Queries.cpp); the simulation's path is ColSphere::CollideBox.
+    // (GeomQueries.cpp); the simulation's path is ColSphere::CollideBox.
     struct QueryImage
     {
       u32 words[32];
@@ -3130,12 +3132,12 @@ namespace difffuzz
     )
     {
       Vec point, closest;
-      Wm3::Segment3f segment;
+      moho::math::Segment3f segment;
       Load(point, in, 0);
       Load(segment.Origin, in, 3);
       Load(segment.Direction, in, 6);
       std::memcpy(&segment.Extent, in + 9, 4);
-      Put(out, 0, Wm3::SquaredDistanceVector3Segment3(point, segment, closest));
+      Put(out, 0, moho::math::SquaredDistanceVector3Segment3(point, segment, closest));
       PutBlock(out, 1, &closest, 3);
     }
 
@@ -3196,7 +3198,7 @@ namespace difffuzz
       u32* out
     )
     {
-      Wm3::Box2f box0, box1;
+      moho::math::Box2f box0, box1;
       std::memcpy(static_cast<void*>(&box0.Center), in, 8);
       std::memcpy(static_cast<void*>(&box0.Axis[0]), in + 2, 8);
       std::memcpy(static_cast<void*>(&box0.Axis[1]), in + 4, 8);
@@ -3205,7 +3207,7 @@ namespace difffuzz
       std::memcpy(static_cast<void*>(&box1.Axis[0]), in + 10, 8);
       std::memcpy(static_cast<void*>(&box1.Axis[1]), in + 12, 8);
       std::memcpy(box1.Extent, in + 14, 8);
-      out[0] = Wm3::TestBox2Box2(box0, box1) ? 1u : 0u;
+      out[0] = moho::math::TestBox2Box2(box0, box1) ? 1u : 0u;
     }
 
     // ---- sixth wave: terrain, random stream, transform inverse, Vector2f, ray
@@ -3436,7 +3438,7 @@ namespace difffuzz
       u32* out
     )
     {
-      Wm3::Vector2f from, to;
+      moho::math::Vector2f from, to;
       std::memcpy(static_cast<void*>(&from), in, 8);
       std::memcpy(static_cast<void*>(&to), in + 2, 8);
       Put(out, 0, moho::Distance2D(from, to));
@@ -3453,7 +3455,7 @@ namespace difffuzz
       u32* out
     )
     {
-      Wm3::Vector2f from, to;
+      moho::math::Vector2f from, to;
       std::memcpy(static_cast<void*>(&from), in, 8);
       std::memcpy(static_cast<void*>(&to), in + 2, 8);
       Put(out, 0, moho::DistanceSquared2D(from, to));
@@ -3470,7 +3472,7 @@ namespace difffuzz
       u32* out
     )
     {
-      Wm3::Vector2f v;
+      moho::math::Vector2f v;
       std::memcpy(static_cast<void*>(&v), in, 8);
       out[0] = moho::IsValidVector2f(v) ? 1u : 0u;
     }
@@ -3534,7 +3536,7 @@ namespace difffuzz
     )
     {
       moho::RaySlabState state;
-      Wm3::AxisAlignedBox3f box;
+      moho::math::AxisAlignedBox3f box;
       std::memcpy(&state, in, sizeof(state));
       std::memcpy(static_cast<void*>(&box.Min), in + 8, 12);
       std::memcpy(static_cast<void*>(&box.Max), in + 11, 12);
@@ -3808,7 +3810,7 @@ namespace difffuzz
        FmodOurs},
       {"Wm3Normalize",
        0x00452AF0,
-       "Wm3Vector3.h Vector3::Normalize(Vector3*)",
+       "moho/math/Vector3.h Vector3::Normalize(Vector3*)",
        3,
        4,
        "v[3]",
@@ -4435,7 +4437,7 @@ namespace difffuzz
        true},
       {"QuantizeEdgeCost",
        0x0092D8B0,
-       "gpg/core/algorithms/Cluster.cpp Cluster::QuantizeEdgeCost (ScaledLnQuotient)",
+       "scfa/core/algorithms/Cluster.cpp Cluster::QuantizeEdgeCost (ScaledLnQuotient)",
        2,
        1,
        "a b",
@@ -4528,7 +4530,7 @@ namespace difffuzz
        true},
       {"MakeSegment3fFromEndpoints",
        0x004FE130,
-       "moho/math/Wm3Segment3ScfaExtras.cpp MakeSegment3fFromEndpoints",
+       "moho/math/Segment3.cpp MakeSegment3fFromEndpoints",
        6,
        8,
        "start[3] end[3]",
@@ -4538,7 +4540,7 @@ namespace difffuzz
        SegmentOurs},
       {"AxisAlignedBoundsFromBox",
        0x004FE2D0,
-       "moho/math/Wm3AxisAlignedBox3ScfaExtras.cpp AxisAlignedBoundsFromBox",
+       "moho/math/AxisAlignedBounds.cpp AxisAlignedBoundsFromBox",
        15,
        7,
        "center[3] axes[9] extent[3]",
@@ -4630,7 +4632,7 @@ namespace difffuzz
        SpherePointOurs},
       {"Wm3::SquaredDistanceVector3Segment3",
        0x00A484F0,
-       "moho/math/Wm3Queries.cpp SquaredDistanceVector3Segment3 (DistVector3Segment3<float>::GetSquared)",
+       "moho/math/GeomQueries.cpp SquaredDistanceVector3Segment3 (DistVector3Segment3<float>::GetSquared)",
        10,
        4,
        "point[3] origin[3] dir[3] extent",
@@ -4640,7 +4642,7 @@ namespace difffuzz
        PointSegmentOurs},
       {"Wm3::TestBox2Box2",
        0x00A47D40,
-       "moho/math/Wm3Queries.cpp TestBox2Box2 (IntrBox2Box2<float>::Test)",
+       "moho/math/GeomQueries.cpp TestBox2Box2 (IntrBox2Box2<float>::Test)",
        16,
        1,
        "box0[8] box1[8]",
@@ -4711,7 +4713,7 @@ namespace difffuzz
        Valid2Ours},
       {"RayBoxSlabClip",
        0x00473DF0,
-       "moho/math/Wm3AxisAlignedBox3ScfaExtras.cpp RayBoxSlabClip",
+       "moho/math/AxisAlignedBounds.cpp RayBoxSlabClip",
        14,
        9,
        "origin[3] dir[3] tEnter tExit min[3] max[3]",

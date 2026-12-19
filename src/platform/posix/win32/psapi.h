@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #255): <psapi.h> for the Linux client: the process memory counters the
-// render statistics show, read from /proc/self/status (VmRSS is the working set, VmHWM its peak,
-// VmData the private bytes). Fields have the Windows names and order.
+// Added in our engine implementation (issue #255): <psapi.h> for the Linux client: the process
+// memory counters the render statistics show, read from /proc/self/status (VmRSS is the working
+// set, VmHWM its peak, VmData the private bytes). Fields have the Windows names and order.
 
 #if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/psapi.h is for builds without the Windows SDK"

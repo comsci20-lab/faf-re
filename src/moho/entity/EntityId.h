@@ -13,8 +13,8 @@ namespace moho
    * [31..28] family, [27..20] source index, [19..0] serial.
    *
    * Notes:
-   * - `ShieldLike` is intentionally conservative for nibble `3`; binary usage
-   *   clearly treats it as a distinct family range (`0x30000000..0x3FFFFFFF`),
+   * - `ShieldLike` is intentionally conservative for nibble `3`; the engine
+   *   treats it as a distinct family range (`0x30000000..0x3FFFFFFF`),
    *   but the exact gameplay object taxonomy is still being refined.
    * - Nibbles `4..E` are grouped as `Other`.
    */
@@ -134,11 +134,11 @@ namespace moho
   }
 
   /**
-   * Engine addition: unit ids the client gives to units that exist only in its own world view (the planned
-   * factories of `ui_FactoryPreOrders`). The sim hands out serials per family and army from 0 upward and
-   * reuses released ones first (`EntityDB::DoReserveId`, 0x00684480), so it would need about a million live
-   * units in one army to reach this range. An id in it must never enter the command stream; `CMarshaller`
-   * drops it (moho/command/ClientOnlyIds.h).
+   * Added in our engine implementation: unit ids the client gives to units that exist only in its own
+   * world view (the planned factories of `ui_FactoryPreOrders`). The sim hands out serials per family and
+   * army from 0 upward and reuses released ones first (`EntityDB::DoReserveId`), so it would need about a
+   * million live units in one army to reach this range. An id in it must never enter the command stream;
+   * `CMarshaller` drops it (moho/command/ClientOnlyIds.h).
    */
   inline constexpr std::uint32_t kClientOnlyUnitSerialBase = 0xFF000u;
   inline constexpr std::uint32_t kClientOnlyUnitSerialCount =

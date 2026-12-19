@@ -7,18 +7,12 @@
 
 namespace moho
 {
-  /**
-   * Address: 0x007EDB50 (FUN_007EDB50)
-   */
   RadarExtractor::~RadarExtractor() = default;
 
-  /**
-   * Address: 0x007ED000 (FUN_007ED000, Moho::RadarExtractor::Range)
-   */
   bool RadarExtractor::Range(
     SRangeExtractionPayload* const outRange,
     const RUnitBlueprint* const unitBlueprint,
-    const Wm3::Vec3f& center
+    const moho::math::Vector3f& center
   ) const
   {
     if (!outRange || !unitBlueprint) {
@@ -29,9 +23,6 @@ namespace moho
     return StoreRangeAtCenter(outRange, center, radius);
   }
 
-  /**
-   * Address: 0x007ECF40 (FUN_007ECF40, Moho::RadarExtractor::Extract)
-   */
   bool RadarExtractor::Extract(
     SRangeExtractionPayload* const outRange,
     const UserEntity* const userEntity,

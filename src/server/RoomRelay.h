@@ -13,12 +13,13 @@
 
 #include "server/RoomScriptData.h"
 
-// Engine addition, dedicated server (plan WP2.13, WPR.51; design research/WP2.13-lobby-relay-design.md): the rules
-// of the lobby relay. Before launch each participant's `CMatchLobby` talks to every other one over a virtual connection
-// through the server's channel (`ESeatMessage::Lobby`); this decides what each frame a player sends becomes:
-// relayed to another participant with the sender written by the server, handed to the server as the lobby's host,
-// or dropped. Only participants of the match, a size cap per message and a rate cap per sender (bytes and messages,
-// each a token bucket), and nothing once the game has launched. No sockets: `CServerNet` sends what it returns.
+// Added in our engine implementation, dedicated server (plan WP2.13, WPR.51; design
+// research/WP2.13-lobby-relay-design.md): the rules of the lobby relay. Before launch each participant's `CMatchLobby`
+// talks to every other one over a virtual connection through the server's channel (`ESeatMessage::Lobby`); this decides
+// what each frame a player sends becomes: relayed to another participant with the sender written by the server, handed
+// to the server as the lobby's host, or dropped. Only participants of the match, a size cap per message and a rate cap
+// per sender (bytes and messages, each a token bucket), and nothing once the game has launched. No sockets:
+// `CServerNet` sends what it returns.
 //
 // Plan WPR.49: the logical host can't take a participant out of the match or change what the match pins. Every
 // participant is one the match names, so an eject (`LOBMSG_Rejected`, which `CMatchLobby::KickPeer` sends, and
@@ -110,12 +111,7 @@ namespace scfa::server
       mHost = uid;
     }
 
-    /**
-     * A `Lobby` frame's body from `from` (varint uid it is for, then the message) at `nowUs`. With `Forward`, `to`
-     * is the participant and `out` the whole frame for them (`ESeatMessage::Lobby`, varint `from`, the message, with
-     * the match's pinned options written back into script data); with `ToServer`, `message` is the lobby message for
-     * the server. Counted by verdict either way.
-     */
+    /** A `Lobby` frame's body from `from` (varint uid it is for, then the message) at `nowUs`. */
     [[nodiscard]] ERoomRelayVerdict Take(
       std::int32_t from,
       std::span<const std::uint8_t> body,

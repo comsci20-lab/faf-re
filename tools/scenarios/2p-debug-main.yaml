@@ -4,7 +4,7 @@ description: >
   shipped game, started by mpemu. Player 2 is NOT started: mpemu prints its
   command line (also written to debug-args-2.txt in the run directory) and
   waits. Deploy your Debug build to %ProgramData%\FAForever\bin\main.exe (run
-  from anywhere else it dies in gpg::Die at startup), then in Visual Studio
+  from anywhere else it dies in scfa::Die at startup), then in Visual Studio
   debug that exe with working directory %ProgramData%\FAForever\bin and the
   printed Command Arguments. The session continues as soon as it connects;
   the console step keeps it up for as long as you need.

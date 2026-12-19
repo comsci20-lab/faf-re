@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/streams/Stream.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/entity/EntityDb.h"
@@ -17,7 +17,7 @@
 #include "moho/sim/Sim.h"
 #include "remote/VisibilityOracle.h"
 
-// Engine addition, server mode: see ReplayInboundCheck.h.
+// Added in our engine implementation, server mode: see ReplayInboundCheck.h.
 
 namespace scfa::headless
 {

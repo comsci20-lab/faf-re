@@ -4,11 +4,11 @@
 
 #include <algorithm>
 
-// FAF addition: how big the dynamic sheet of a stratum mask is (docs/RENDERER_BACKENDS.md, "Stratum mask resolution"),
-// one axis.
+// Added in our engine implementation: how big the dynamic sheet of a stratum mask is (docs/RENDERER_BACKENDS.md,
+// "Stratum mask resolution"), one axis.
 //
-// `saved` is the size the map file stores the mask at, `half` half the map's size in cells (what the shipped code
-// resampled every mask to) and `cells` the map's size in cells. The mask keeps what it was saved with, but
+// `saved` is the size the map file stores the mask at, `half` half the map's size in cells and `cells` the map's size
+// in cells. The mask keeps what it was saved with, but
 //   - never less than `half` (a coarser mask is raised to it, as before), and
 //   - never more than two texels per world unit (`2 * cells`), but always up to 2048 whatever the map's size, and never
 //   more than `ceiling`.

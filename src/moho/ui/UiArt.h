@@ -2,15 +2,16 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher, WP5): pictures the UI draws for itself at runtime, so no image files have to be
-// shipped: icons from SVG drawings (the launcher's set is Lucide's, as the FAF Rust client uses), rounded boxes and
-// their corners, and any image file the engine fetched (map previews). Each is kept in memory as PNG bytes under a
-// path starting with kMemoryPrefix; a Bitmap takes that path like any texture file (CD3DBatchTexture::FromFile looks
-// here before the file system).
+// Added in our engine implementation (in-game launcher, WP5): pictures the UI draws for itself at runtime, so no
+// image files have to be shipped: icons from SVG drawings (the launcher's set is Lucide's, as the FAF Rust client
+// uses), rounded boxes and their corners, and any image file the engine fetched (map previews). Each is kept in
+// memory as PNG bytes under a path starting with kMemoryPrefix; a Bitmap takes that path like any texture file
+// (CD3DBatchTexture::FromFile looks here before the file system).
 
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,13 +38,15 @@ namespace moho::uiart
     int width = 0;
     int height = 0;
     std::vector<std::uint8_t> rgba;
+    // The size the UI lays the picture out at inside its 1-pixel border, when it is drawn finer than that; 0 when
+    // the picture's own size is its layout size. Added in our engine implementation.
+    int logicalWidth = 0;
+    int logicalHeight = 0;
   };
 
   /**
    * An icon from SVG elements drawn on a square grid of `viewBox` units (Lucide's is 24), stroked `strokeWidth` grid
-   * units wide with round ends and joins, `size` pixels square, in one colour. Elements: path (M L H V C S Q T A Z,
-   * absolute and relative), circle, ellipse, rect (with rx/ry), line, polyline, polygon. A `fill` other than "none"
-   * fills the shape as well. Unknown elements and attributes are skipped.
+   * units wide with round ends and joins, `size` pixels square, in one colour.
    */
   [[nodiscard]] std::expected<Image, std::string>
   DrawIcon(std::string_view elements, int size, Rgba color, float strokeWidth = 2.0f, float viewBox = 24.0f);
@@ -57,14 +60,41 @@ namespace moho::uiart
    */
   [[nodiscard]] Image DrawCorner(int corner, int radius, Rgba fill, Rgba border, float borderWidth);
 
+  /** One SVG document of a panel, blurred `blur` pixels (a Gaussian's sigma, 0 for none) and faded to `opacity`. */
+  struct SvgLayer
+  {
+    std::string document;
+    float blur = 0.0f;
+    float opacity = 1.0f;
+    // pixels left clear at each edge: the document is scaled to the rest (a UI picture's 1-pixel border)
+    int inset = 0;
+  };
+
+  /** `layers` drawn at `width` x `height` pixels (each document scaled to that size), the first at the bottom. */
+  [[nodiscard]] std::expected<Image, std::string>
+  DrawSvgLayers(int width, int height, std::span<const SvgLayer> layers);
+
   /** PNG bytes (8-bit RGBA, deflated) of `image`. */
   [[nodiscard]] std::vector<std::uint8_t> EncodePng(const Image& image);
+
+  /** `image` as a PNG `data:` URL, for an SVG `<image>`; empty when it can't be encoded. Added in our engine
+   * implementation. */
+  [[nodiscard]] std::string PngDataUrl(const Image& image);
 
   /** Keeps `bytes` (an image file's) under `path`, which starts with kMemoryPrefix, for the texture loader. */
   void RegisterImage(const std::string& path, std::vector<std::uint8_t> bytes);
 
   /** The bytes kept under `path` (case-insensitive), or null. */
   [[nodiscard]] std::shared_ptr<const std::vector<std::uint8_t>> FindImage(std::string_view path);
+
+  /** Keeps `image`'s pixels under `path` too, so the texture loader takes them as they are instead of compressed. */
+  void RegisterPixels(const std::string& path, Image image);
+
+  /** The pixels kept under `path` (case-insensitive), or null. */
+  [[nodiscard]] std::shared_ptr<const Image> FindPixels(std::string_view path);
+
+  /** The memory the kept pictures may take before the least recently used are dropped (96 MB on x86, 384 on x64). */
+  void SetPictureBudget(std::size_t bytes);
 
   /** True for a path under kMemoryPrefix. */
   [[nodiscard]] bool IsMemoryPath(std::string_view path);

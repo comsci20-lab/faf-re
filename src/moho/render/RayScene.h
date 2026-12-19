@@ -2,11 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// FAF addition, not in the shipped binary.
+// Added in our engine implementation.
 //
-// Engine addition (`ren_RayTracedShadows`): what the renderer hands the device's ray-traced scene
-// (gpg/gal/RayTracing.h) each frame, and the constants the shadow lookups trace with
-// (gpg/gal/effects/RayTracedShadows.h).
+// Added in our engine implementation (`ren_RayTracedShadows`): what the renderer hands the device's ray-traced
+// scene (scfa/gal/RayTracing.h) each frame, and the constants the shadow lookups trace with
+// (scfa/gal/effects/RayTracedShadows.h).
 //  - Meshes: the shadow pass's whole-view batch (every mesh the light reaches over the view), the
 //    materials whose depth pass is plain "Depth". Alpha-tested ones (trees, "DepthClip") stay in the shadow
 //    map. A skinned mesh is one piece per bone, placed by that bone's palette transform, which is exactly
@@ -23,10 +23,10 @@
 
 #include <memory>
 #include <memory>
-#include "gpg/gal/RayTracing.h"
+#include "scfa/gal/RayTracing.h"
 #include "moho/mesh/MeshBatchKey.h"
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
 }
@@ -47,11 +47,8 @@ namespace moho
     [[nodiscard]] bool Active() const;
 
     /**
-     * Builds this frame's scene from the shadow pass's whole-view mesh batch and the height field, hands it
-     * to the device, and publishes the lookups' constants for `shadowViewProjection` (the whole-view light
-     * camera) and `viewCamera`; `sunDirection` points towards the sun (the map's, any length). False when
-     * the lookups won't trace this frame (the device couldn't build the scene): the shadow map must then hold
-     * everything again.
+     * Builds this frame's scene from the shadow pass's whole-view mesh batch and the height field, hands it to the
+     * device.
      */
     [[nodiscard]] bool Submit(
       MeshRenderer& meshRenderer,
@@ -75,13 +72,13 @@ namespace moho
     struct MeshPieces
     {
       std::weak_ptr<RScmResource> resource;
-      std::vector<gpg::gal::RayGeometryId> pieces; // per skin bone, or one for an unskinned batch
+      std::vector<scfa::gal::RayGeometryId> pieces; // per skin bone, or one for an unskinned batch
       bool skinned = false;
       bool incomplete = false; // a piece with triangles got no geometry (out of memory)
     };
     struct TerrainTile
     {
-      gpg::gal::RayGeometryId geometry = 0U;
+      scfa::gal::RayGeometryId geometry = 0U;
       std::uint64_t hash = 0U;
     };
 
@@ -92,11 +89,12 @@ namespace moho
     /** `alpha`: the pieces carry texture coordinates (an alpha-tested material). */
     [[nodiscard]] MeshPieces* PiecesFor(const std::shared_ptr<RScmResource>& resource, bool skinned, bool alpha);
 
-    gpg::gal::Device* mDevice = nullptr;
-    std::uint64_t mEpoch = ~0ULL; // gpg::gal::gRaySceneEpoch the pieces belong to
+    scfa::gal::Device* mDevice = nullptr;
+    std::uint64_t mEpoch = ~0ULL; // scfa::gal::gRaySceneEpoch the pieces belong to
     std::uint32_t mSweepFrames = 0U;
     std::map<std::pair<const RScmResource*, int>, MeshPieces> mMeshes; // resource, 1 skinned | 2 alpha-tested
-    std::vector<std::shared_ptr<gpg::gal::Texture>> mAlphaTextures; // this frame's, indexed by RayInstance::texture - 1
+    std::vector<std::shared_ptr<scfa::gal::Texture>>
+      mAlphaTextures;           // this frame's, indexed by RayInstance::texture - 1
     bool mAlphaMissing = false; // this frame, an alpha-tested mesh isn't in the scene
     const CHeightField* mTerrainField = nullptr;
     std::uint64_t mTerrainRevision = ~0ULL;
@@ -107,7 +105,7 @@ namespace moho
     std::size_t mTerrainScan = 0U;     // the next tile to rehash
     std::size_t mTerrainScanLeft = 0U; // tiles still to rehash since the heights last changed
     bool mTerrainComplete = false;     // every tile has its geometry
-    std::vector<gpg::gal::RayInstance> mInstances;
+    std::vector<scfa::gal::RayInstance> mInstances;
     std::vector<std::array<float, 12>> mTransforms;
     std::uint32_t mLoggedFrames = 0U;
     // The bottom-level pieces built this frame (first sight of a mesh) and what they cost the render thread.

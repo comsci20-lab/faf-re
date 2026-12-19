@@ -62,8 +62,7 @@ namespace scfa::editor
 
   /**
    * The pads the markers ask for, by name order: starts first, then hydrocarbons, then mass. Each resource within the
-   * ring radius of a start joins that start's group; the rest of a kind closer than the cluster distance to each other
-   * share a group of their own (two or more); the others keep their own height.
+   * ring radius of a start joins that start's group.
    */
   [[nodiscard]] std::vector<Pad> CollectPads(const std::vector<PadMarker>& markers, const PadSettings& settings);
 

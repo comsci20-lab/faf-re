@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (in-game launcher plan, WP5/WP6): FAF's replay and mod vaults (online/FafVault.h).
+// Added in our engine implementation (in-game launcher plan, WP5/WP6): FAF's replay and mod vaults
+// (online/FafVault.h).
 
 #include "online/FafVault.h"
 
@@ -549,6 +550,33 @@ namespace scfa::online
       }
     }
     return replayBase + "/" + digits;
+  }
+
+  std::string MapContentUrl(
+    const std::string& contentBase,
+    const std::string& folder,
+    const std::string& subfolder,
+    const std::string& extension
+  )
+  {
+    std::string name;
+    for (const char c : folder) {
+      name += (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    if (name.empty() || name.size() > 200 || name.rfind("neroxis_map_generator", 0) == 0) {
+      return {};
+    }
+    std::string url = contentBase + "/maps/" + subfolder;
+    for (const unsigned char c : name) {
+      if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') {
+        url += static_cast<char>(c);
+      } else {
+        char escaped[4];
+        (void)std::snprintf(escaped, sizeof(escaped), "%%%02X", static_cast<unsigned>(c));
+        url += escaped;
+      }
+    }
+    return url + extension;
   }
 
   std::string ApiUrl(

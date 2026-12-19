@@ -15,7 +15,7 @@
 #include "editor/ui/EdThemeColors.h"
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -123,13 +123,13 @@ namespace scfa::editor
       ) {
         if (row.source == EdProblemSource::Check && row.index < checks.size()) {
           GoToIssue(checks[row.index]);
-          gpg::Logf("editor: problems: went to %s", row.title.c_str());
+          scfa::Logf("editor: problems: went to %s", row.title.c_str());
         } else {
           // A log warning: the log, filtered to it.
           mShowLog = true;
           mLog.SetFilter(row.text.substr(0, 60));
           ImGui::SetWindowFocus(Panel("Log"));
-          gpg::Logf("editor: problems: the log for \"%s\"", row.text.substr(0, 60).c_str());
+          scfa::Logf("editor: problems: the log for \"%s\"", row.text.substr(0, 60).c_str());
         }
       }
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {

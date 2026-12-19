@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Lua values leaving and re-entering a state: the SCR byte stream (LuaObject::ToByteStream,
-// 0x004D2C80, and SCR_FromByteStream, 0x004D2A40) that lobby messages and sim callbacks use, the
-// `serialize` library's text archives (0x00923AC0 / 0x00923D20), and string.dump with
-// loadstring's binary chunks (LuaDump.cpp, LuaUndump.h).
+// and SCR_FromByteStream) that lobby messages and sim callbacks use, the `serialize`
+// library's text archives, and string.dump with loadstring's binary chunks (LuaDump.cpp,
+// LuaUndump.h).
 
 #include <cstdint>
 #include <cstring>
@@ -13,8 +13,8 @@
 #include <gtest/gtest.h>
 
 #include "LuaTestSupport.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/MemBufferStream.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/MemBufferStream.h"
 
 namespace
 {
@@ -22,7 +22,7 @@ namespace
   using LuaPlus::LuaObject;
 
   std::string ContentOf(
-    const gpg::MemBufferStream& stream
+    const scfa::MemBufferStream& stream
   )
   {
     return std::string(stream.GetConstBuffer().begin(), stream.GetLength());
@@ -47,7 +47,7 @@ namespace
     )
     {
       LuaObject value = Run("return " + expression);
-      gpg::MemBufferStream stream(16u);
+      scfa::MemBufferStream stream(16u);
       const bool ok = value.ToByteStream(stream);
       if (complete != nullptr) {
         *complete = ok;
@@ -61,8 +61,8 @@ namespace
       const bool local = false
     )
     {
-      gpg::MemBufferStream stream(gpg::CopyMemBuffer(bytes.data(), bytes.size()));
-      const gpg::BinaryReader reader(&stream);
+      scfa::MemBufferStream stream(scfa::CopyMemBuffer(bytes.data(), bytes.size()));
+      const scfa::BinaryReader reader(&stream);
       LuaObject decoder;
       LuaObject out;
       if (local) {
@@ -136,7 +136,7 @@ namespace
 
     Run("cyclic = {name = 'c'} cyclic.self = cyclic");
     LuaObject cyclic = state.GetGlobal("cyclic");
-    gpg::MemBufferStream stream(16u);
+    scfa::MemBufferStream stream(16u);
     EXPECT_FALSE(cyclic.ToByteStream(stream));
     state.GetGlobals().SetObject("rt", Decode(ContentOf(stream)));
     EXPECT_TRUE(Bool("return rt.name == 'c' and rt.self == nil"));

@@ -7,10 +7,11 @@
 #include <optional>
 #include <vector>
 
-// Engine addition, net channel (plan WP10.13): what a game server sends a player on the reliable stream, compressed as
-// one zstd stream per player channel, flushed after each message (ZSTD_e_flush), so every message is whole on its own
-// when it arrives and the player's client decodes the messages in the order the stream hands them out. The bytes go
-// into the reliable stream compressed: a resend sends the same bytes again, nothing is compressed twice.
+// Added in our engine implementation, net channel (plan WP10.13): what a game server sends a player on the reliable
+// stream, compressed as one zstd stream per player channel, flushed after each message (ZSTD_e_flush), so every
+// message is whole on its own when it arrives and the player's client decodes the messages in the order the stream
+// hands them out. The bytes go into the reliable stream compressed: a resend sends the same bytes again, nothing is
+// compressed twice.
 //
 // Who takes it (GameLinks.h, `ESeatMessage`):
 //   player -> server  CompressOffer  first reliable message on each new channel: varint format (1), then a byte, the
@@ -72,7 +73,6 @@ namespace scfa::remote::net
     ZSTD_CCtx_s* mContext = nullptr;
   };
 
-  /** One player channel's decompressor: the client's end. */
   class CStreamDecompressor
   {
   public:

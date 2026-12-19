@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (issue #255): the POSIX SHFileOperation deletes as Windows' shell does. The engine
-// deletes saves, replays and profiles with it (DISK_Recycle: FO_DELETE with FOF_ALLOWUNDO, the
-// recycle bin) and purges its cache (USER_PurgeAppCacheDir: "<cache>\*"). Its paths are joined with
-// backslashes below the documents folder, and Windows finds a file whatever the case of its name.
+// Added in our engine implementation (issue #255): the POSIX SHFileOperation deletes as Windows'
+// shell does. The engine deletes saves, replays and profiles with it (DISK_Recycle: FO_DELETE with
+// FOF_ALLOWUNDO, the recycle bin) and purges its cache (USER_PurgeAppCacheDir: "<cache>\*"). Its
+// paths are joined with backslashes below the documents folder, and Windows finds a file whatever
+// the case of its name.
 
 #include <gtest/gtest.h>
 #include "platform/EnvNames.h"
@@ -254,7 +255,8 @@ namespace
     EXPECT_TRUE(fs::exists(Trash() + "/info/My Save.SCFAsave.2.trashinfo"));
   }
 
-  // DISK_Recycle (0x0045A7A0) with the path RemoveSpecialFile builds: the save is in the trash.
+  // DISK_Recycle with the path RemoveSpecialFile builds: the save is in the
+  // trash.
   TEST_F(
     ShellFileOperation,
     DiskRecycleMovesASaveToTheTrash

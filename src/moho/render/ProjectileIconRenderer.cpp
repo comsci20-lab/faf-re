@@ -1,15 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the shipped binary (see ProjectileIconRenderer.h).
+// Added in our engine implementation (see ProjectileIconRenderer.h).
 
 #include "ProjectileIconRenderer.h"
 
 #include <algorithm>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/Texture.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/Texture.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/GpuPathSettings.h"
@@ -45,7 +45,7 @@ namespace moho
     };
     static_assert(sizeof(DrawConstants) % 16 == 0, "constant blocks are whole float4s");
 
-    gpg::gal::Device* sDeviceOfResources = nullptr;
+    scfa::gal::Device* sDeviceOfResources = nullptr;
   } // namespace
 
   ProjectileIconRenderer& ProjectileIconRenderer::Get()
@@ -57,11 +57,11 @@ namespace moho
   bool ProjectileIconRenderer::IsActive()
   {
     if (!GpuPathEnabled(
-          ren_GpuProjectileIcons, gpg::gal::kGpuPathProjectileIcons, gpg::gal::kGpuFeatureVertexPulling
+          ren_GpuProjectileIcons, scfa::gal::kGpuPathProjectileIcons, scfa::gal::kGpuFeatureVertexPulling
         )) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
@@ -71,8 +71,8 @@ namespace moho
     if (!mInitialized) {
       mInitialized = true;
       sDeviceOfResources = device;
-      if ((device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0U) {
-        gpg::gal::GpuProgramDesc desc{};
+      if ((device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U) {
+        scfa::gal::GpuProgramDesc desc{};
         desc.name = "ProjectileIcon";
         desc.source = kProjectileIconShaderSource;
         desc.sourceBytes = sizeof(kProjectileIconShaderSource) - 1U;
@@ -80,17 +80,17 @@ namespace moho
         desc.pixelEntry = "ProjectileIconPS";
         // TAlphaBlendLinearSampleNoDepth: AlphaBlend_SrcAlpha_InvSrcAlpha_Write_RGB,
         // Rasterizer_Cull_None, Depth_Disable, LinearSampler (clamp).
-        desc.blend = gpg::gal::GpuBlend::AlphaBlend;
+        desc.blend = scfa::gal::GpuBlend::AlphaBlend;
         desc.colorWriteMask = 0x07U;
         desc.depthTest = false;
         desc.depthWrite = false;
         desc.cullBackFaces = false;
-        desc.sampler = gpg::gal::GpuSampler::LinearClamp;
+        desc.sampler = scfa::gal::GpuSampler::LinearClamp;
         mProgram = device->CreateGpuProgram(desc);
       }
       mSupported = mProgram != nullptr;
       if (mSupported) {
-        gpg::Logf("Projectile icons: GPU-instanced path (ren_GpuProjectileIcons)");
+        scfa::Logf("Projectile icons: GPU-instanced path (ren_GpuProjectileIcons)");
       }
     }
     return mSupported;
@@ -178,7 +178,7 @@ namespace moho
         if (!texture || texture->mWidth >= atlasHalfWidth || texture->mHeight >= atlasHalfHeight) {
           return false;
         }
-        const gpg::Rect2f* const rect = atlas.AddTexture(texture);
+        const scfa::Rect2f* const rect = atlas.AddTexture(texture);
         if (rect == nullptr) {
           return false;
         }
@@ -208,11 +208,11 @@ namespace moho
       return false;
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     const auto slotCount = static_cast<std::uint32_t>(mSlots.size());
     if (slotCount > mSlotCapacity || mSlotBuffer == nullptr) {
       mSlotCapacity = std::max<std::uint32_t>(64U, slotCount * 2U);
-      gpg::gal::GpuBufferDesc desc{};
+      scfa::gal::GpuBufferDesc desc{};
       desc.name = "ProjectileIconSlots";
       desc.stride = sizeof(ProjectileIconSlot);
       desc.capacity = mSlotCapacity;
@@ -224,7 +224,7 @@ namespace moho
     device->UpdateGpuBuffer(*mSlotBuffer, 0U, slotCount, mSlots.data());
 
     ViewStream& stream = StreamFor(mViewKey);
-    gpg::gal::GpuBuffer* const records = stream.mRecords.Update(mPending.data(), mPending.size());
+    scfa::gal::GpuBuffer* const records = stream.mRecords.Update(mPending.data(), mPending.size());
     if (records == nullptr) {
       return false;
     }
@@ -233,7 +233,7 @@ namespace moho
     constants.composite = VMatrix4::Multiply(batcher.mViewMatrix, batcher.mProjectionMatrix);
     constants.alphaMultiplier = batcher.mAlphaMultiplier;
 
-    gpg::gal::GpuDrawCall call{};
+    scfa::gal::GpuDrawCall call{};
     call.program = mProgram.get();
     call.bindings.constants = &constants;
     call.bindings.constantBytes = sizeof(constants);

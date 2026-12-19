@@ -23,7 +23,6 @@ namespace moho::water
   void BindBankMask(bool body);
 
   /// The same for the colour pass of one water: `body` says that it is a body's, whose edge the detailed water
-  /// (water_hd.fx) takes from the mask and not from the baked depth of the water map. Call it before every water of
-  /// the pass, and with false after the last.
+  /// (water_hd.fx) takes from the mask and not from the baked depth of the water map.
   void BindBankWater(bool body);
 } // namespace moho::water

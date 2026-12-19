@@ -4,7 +4,7 @@
 
 #include "moho/sim/ISTIDriver.h"
 
-// Engine addition, server mode: see LoopbackCommands.h.
+// Added in our engine implementation, server mode: see LoopbackCommands.h.
 
 namespace scfa::remote::client
 {
@@ -22,7 +22,7 @@ namespace scfa::remote::client
   }
 
   void CLoopbackCommandIntake::VerifyChecksum(
-    const gpg::MD5Digest&,
+    const scfa::MD5Digest&,
     moho::CSeqNo
   )
   {
@@ -73,7 +73,7 @@ namespace scfa::remote::client
 
   void CLoopbackCommandIntake::CreateProp(
     const char* const id,
-    const Wm3::Vec3f& loc
+    const moho::math::Vector3f& loc
   )
   {
     Took(mServer.CreateProp(id, loc));
@@ -96,8 +96,8 @@ namespace scfa::remote::client
 
   void CLoopbackCommandIntake::ProcessInfoPair(
     const moho::EntId entityId,
-    const gpg::StrArg key,
-    const gpg::StrArg value
+    const scfa::StrArg key,
+    const scfa::StrArg value
   )
   {
     Took(mServer.ProcessInfoPair(entityId, key, value));
@@ -155,8 +155,8 @@ namespace scfa::remote::client
 
   void CLoopbackCommandIntake::SetCommandCells(
     const moho::CmdId id,
-    const gpg::core::FastVector<moho::SOCellPos>& cells,
-    const Wm3::Vector3<float>& target
+    const scfa::core::FastVector<moho::SOCellPos>& cells,
+    const moho::math::Vector3<float>& target
   )
   {
     Took(mServer.SetCommandCells(id, cells, target));
@@ -189,7 +189,7 @@ namespace scfa::remote::client
 
   void CLoopbackCommandIntake::ExecuteDebugCommand(
     const char* const command,
-    const Wm3::Vector3<float>& worldPos,
+    const moho::math::Vector3<float>& worldPos,
     const uint32_t focusArmy,
     const moho::BVSet<moho::EntId, moho::EntIdUniverse>& entities
   )

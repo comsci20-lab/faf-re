@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// The string library (luaopen_string 0x00926EF0): len, sub, upper/lower, rep, byte/char,
-// format with the fork's %Q and %b additions, and the 5.0 pattern functions find, gfind and gsub.
+// The string library: len, sub, upper/lower, rep, byte/char, format with the fork's %Q and %b
+// additions, and the 5.0 pattern functions find, gfind and gsub.
 
 #include <string>
 #include <gtest/gtest.h>
@@ -110,9 +110,8 @@ namespace
     ));
   }
 
-  // Fork: %Q quotes with C escapes and \xNN for unprintable bytes (luaI_addquotedbinary
-  // 0x009262C0), and %b<T> appends a number's raw little-endian bytes (str_format_helper
-  // 0x00926690): F double, f float, d int32, w int16, b byte.
+  // Fork: %Q quotes with C escapes and \xNN for unprintable bytes, and %b<T> appends a
+  // number's raw little-endian bytes: F double, f float, d int32, w int16, b byte.
   TEST_F(
     LuaStringLib,
     FormatForkConversions
@@ -214,7 +213,7 @@ namespace
     // 5.0: a function result that is not a string removes the match.
     EXPECT_EQ(Str("return (string.gsub('abc', 'b', function() end))"), "ac");
     // Fork: a number result counts as "not a string" too - add_s asks lua_isstring, which is true
-    // for strings only in this build (0x0090C800, `cmp eax, 4`).
+    // for strings only in this build.
     EXPECT_EQ(Str("return (string.gsub('abc', 'b', function() return 7 end))"), "ac");
     EXPECT_EQ(Str("return (string.gsub('abc', 'b', function() return '7' end))"), "a7c");
     EXPECT_EQ(Str("local s, n = string.gsub('abc', '', '-') return s .. n"), "-a-b-c-4");

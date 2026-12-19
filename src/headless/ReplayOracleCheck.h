@@ -12,13 +12,12 @@
 #include "moho/sim/Sim.h"
 #include "remote/SpatialOracle.h"
 
-// Engine addition, server mode (plan WP4.1): headless's `--oracle-check`. The sim runs with the
-// replay's `--focus` army as a lockstep client would; after every beat's `Sim::Sync` this
-// asks the reference oracle (remote/VisibilityOracle.h) about every entity for that army and
-// compares it with what the sim itself just did: whether the entity has its client-side
-// interface (`Entity::mInterfaceCreated`) and, when both say published, the visibility mode.
-// The oracle must agree without the focus, which is what lets the server ask it for every
-// army while it runs unfocused.
+// Added in our engine implementation, server mode (plan WP4.1): headless's `--oracle-check`. The sim runs with
+// the replay's `--focus` army as a lockstep client would; after every beat's `Sim::Sync` this asks the
+// reference oracle (remote/VisibilityOracle.h) about every entity for that army and compares it with what the
+// sim itself just did: whether the entity has its client-side interface (`Entity::mInterfaceCreated`) and, when
+// both say published, the visibility mode. The oracle must agree without the focus, which is what lets the
+// server ask it for every army while it runs unfocused.
 //
 // `--oracle-digests <file>` also writes, every beat, one line per army the oracle is asked
 // about: "beat army entities visible digest", the digest over every entity's id, publication,

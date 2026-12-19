@@ -67,9 +67,8 @@ namespace scfa::editor
     }
 
     /**
-     * Test in game (FAF Studio's unittest.lua): Test, then the selected unit and dummy targets (ground, structure,
-     * air, and a ship where there is water) placed for an enemy army near the first start, with quick orders and the
-     * sim's state once a second. The app drives it; the panel asks and shows.
+     * Test in game (FAF Studio's unittest.lua): Test, then the selected unit and dummy targets (ground, structure, air,
+     * and a ship where there is water) placed for an enemy army near the first start.
      */
     [[nodiscard]] bool TakeTestInGameAsk() noexcept
     {

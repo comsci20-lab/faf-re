@@ -3,12 +3,11 @@
 #pragma once
 
 /**
- * Engine addition (issues #255, #407, #415): the application shell's basic definitions. The
- * engine's recovered window code uses the shell for its event model (event tables, key and mouse
- * events, the input window's handler chain) and its key codes, which the Lua key bindings also
- * use. The shell keeps the field names, key codes and event type numbers of the window library
- * the retail binary linked (2.4.2), as src/platform/posix/win32 does for the Win32 API, and runs
- * over the window system (platform/Window.h, SDL3) on every platform.
+ * Added in our engine implementation (issues #255, #407, #415): the application shell's basic
+ * definitions. The engine's window code uses the shell for its event model (event tables, key
+ * and mouse events, the input window's handler chain) and its key codes, which the Lua key
+ * bindings also use. The shell keeps the field names, as src/platform/posix/win32 does for the
+ * Win32 API, and runs over the window system (platform/Window.h, SDL3) on every platform.
  */
 
 #include <climits>
@@ -27,7 +26,6 @@ using ShellChar = wchar_t;
 using ShellEventType = int;
 using ShellWindowID = int;
 
-// The retail engine built its window library and itself with UNICODE.
 #define SHELL_T(x) L##x
 
 #define SHELL_ID_ANY (-1)

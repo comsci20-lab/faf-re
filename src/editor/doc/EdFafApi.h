@@ -18,17 +18,6 @@
 
 namespace scfa::editor
 {
-  /**
-   * The FAF login and API as the FAF client uses them (downlords-faf-client: application-prod.yml, TokenRetriever):
-   * Hydra's OAuth device flow, and the map API's JSON:API answers. The client id is the FAF client's own (the user's
-   * choice, 2026-11-10: the editor presents itself to FAF as that client).
-   */
-  constexpr const char kFafClientId[] = "2e8808cf-5889-469b-b2c3-01f0cc58c4af";
-  constexpr const char kFafOAuthUrl[] = "https://hydra.faforever.com";
-  constexpr const char kFafApiUrl[] = "https://api.faforever.com";
-  /** What the editor asks for: who you are, and staying logged in. Nothing that changes your account. */
-  constexpr const char kFafScopes[] = "openid offline public_profile";
-
   /** Where the session's lines go (the editor's log); none by default. */
   void SetFafLog(void (*log)(const char*)) noexcept;
 
@@ -179,10 +168,8 @@ namespace scfa::editor
     /** Whether it was asked (running or done). */
     [[nodiscard]] bool NamedAsked(const std::string& name) const;
     /**
-     * The bytes behind a link (a map's picture): from the FAF client's preview cache (`%ProgramData%\FAForever\cache\
-     * maps\large` or `small`, named after the link's last part, as its AssetService keeps them), else the editor's own
-     * cache, else downloaded on a worker thread and kept in the editor's cache. Empty until here; one byte when the
-     * picture can't be had.
+     * The bytes behind a link (a map's picture): from the FAF client's preview cache
+     * (`%ProgramData%\FAForever\cache\ maps\large` or `small`, named after the link's last part, as its AssetService.
      */
     std::string Picture(const std::string& url);
     /** Where the editor keeps the pictures it downloads. */

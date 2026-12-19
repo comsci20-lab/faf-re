@@ -8,14 +8,14 @@
 #include <stdexcept>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StatItem.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
@@ -23,54 +23,48 @@ namespace
 {
 
   /**
-   * Address: 0x004C1370 (FUN_004C1370, gpg::RRef_ScrDiskWatcherTask)
-   *
-   * What it does:
    * Packs one `ScrDiskWatcherTask*` into reflection lanes, preserving dynamic
    * owner type when the pointer references a derived runtime type.
    */
-  [[nodiscard]] gpg::RRef MakeScrDiskWatcherTaskRefImpl(
+  [[nodiscard]] scfa::RRef MakeScrDiskWatcherTaskRefImpl(
     ScrDiskWatcherTask* task
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = nullptr;
-    out.mType = gpg::RTypeOf<ScrDiskWatcherTask>();
+    out.mType = scfa::RTypeOf<ScrDiskWatcherTask>();
     if (!task) {
       return out;
     }
 
-    gpg::RType* dynamicType = gpg::RTypeOf<ScrDiskWatcherTask>();
+    scfa::RType* dynamicType = scfa::RTypeOf<ScrDiskWatcherTask>();
     try {
-      dynamicType = gpg::LookupRType(typeid(*task));
+      dynamicType = scfa::LookupRType(typeid(*task));
     } catch (...) {
-      dynamicType = gpg::RTypeOf<ScrDiskWatcherTask>();
+      dynamicType = scfa::RTypeOf<ScrDiskWatcherTask>();
     }
 
     std::int32_t baseOffset = 0;
-    const bool derived = dynamicType->IsDerivedFrom(gpg::RTypeOf<ScrDiskWatcherTask>(), &baseOffset);
-    GPG_ASSERT(derived);
+    const bool derived = dynamicType->IsDerivedFrom(scfa::RTypeOf<ScrDiskWatcherTask>(), &baseOffset);
+    SCFA_ASSERT(derived);
     if (!derived) {
       out.mObj = task;
       out.mType = dynamicType;
       return out;
     }
 
-    out.mObj = gpg::CompleteObject(task, baseOffset);
+    out.mObj = scfa::CompleteObject(task, baseOffset);
     out.mType = dynamicType;
     return out;
   }
 
   /**
-   * Address: 0x004C1230 (FUN_004C1230, RRef store wrapper)
-   *
-   * What it does:
    * Stores one reflected `ScrDiskWatcherTask` reference into caller-provided
    * output storage.
    */
-  gpg::RRef* StoreScrDiskWatcherTaskRef(
+  scfa::RRef* StoreScrDiskWatcherTaskRef(
     ScrDiskWatcherTask* task,
-    gpg::RRef* outRef
+    scfa::RRef* outRef
   )
   {
     if (outRef == nullptr) {
@@ -82,29 +76,19 @@ namespace
   }
 
   /**
-   * Address: 0x004C07D0 (FUN_004C07D0)
-   * Address: 0x00BF0800 (FUN_00BF0800, atexit destructor of the ScrDiskWatcherTaskTypeInfo object)
-   *
-   * What it does:
    * Constructs and pre-registers the `ScrDiskWatcherTask` runtime type
    * descriptor.
    */
-  gpg::RType* RegisterScrDiskWatcherTaskTypeInfo()
+  scfa::RType* RegisterScrDiskWatcherTaskTypeInfo()
   {
     static moho::ScrDiskWatcherTaskTypeInfo sInstance;
-    gpg::PreRegisterRType(typeid(ScrDiskWatcherTask), &sInstance);
+    scfa::PreRegisterRType(typeid(ScrDiskWatcherTask), &sInstance);
     return &sInstance;
   }
 
   /**
-   * What it does:
-   * Maps one event's disk path to its mounted path, as the binary does inline
-   * in `Execute` (0x004C0D7D..0x004C0D90): the event's own path is the source
-   * and a fresh string the output of the VFS's `ToMountedPath`.
-   *
-   * The source must not be the output's own buffer: `FILE_ToMountedPath`
-   * first assigns the source to the output, and that assign frees the buffer
-   * it is reading, so every `__diskwatch` callback got an empty path.
+   * Maps one event's disk path to its mounted path. The source must not be the output's own buffer:
+   * `FILE_ToMountedPath` first assigns the source to the output, and that assign frees the buffer it is reading.
    */
   void ResolvePathForLua(
     const SDiskWatchEvent& event,
@@ -115,9 +99,6 @@ namespace
   }
 
   /**
-   * Address: 0x004C1260 (FUN_004C1260, func_LuaCallStrInt)
-   *
-   * What it does:
    * Calls Lua callback with `(path, actionCode)` and restores stack top.
    */
   void LuaCallStrInt(
@@ -148,9 +129,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x00BC5F60 (FUN_00BC5F60, ScrDiskWatcherTask startup type-info registration)
- *
- * What it does:
  * Registers `ScrDiskWatcherTask` reflected type descriptor.
  */
 void moho::register_ScrDiskWatcherTaskTypeInfo()
@@ -158,31 +136,20 @@ void moho::register_ScrDiskWatcherTaskTypeInfo()
   (void)RegisterScrDiskWatcherTaskTypeInfo();
 }
 
-gpg::RType* ScrDiskWatcherTask::sType = nullptr;
+scfa::RType* ScrDiskWatcherTask::sType = nullptr;
 
-/**
- * Address: 0x004C0B60 (FUN_004C0B60, ??0ScrDiskWatcher@Moho@@QAE@@Z)
- */
 ScrDiskWatcherTask::ScrDiskWatcherTask(
   LuaPlus::LuaState* const luaState
 )
   : CTask(nullptr, false)
-  , mReserved18(0)
   , mLuaState(luaState)
   , mListener(nullptr)
 {
   DISK_AddWatchListener(&mListener);
 }
 
-/**
- * Address: 0x004C0C20 (FUN_004C0C20, scalar deleting thunk)
- * Address: 0x004C0C40 (FUN_004C0C40, non-deleting body)
- */
 ScrDiskWatcherTask::~ScrDiskWatcherTask() {}
 
-/**
- * Address: 0x004C0CB0 (FUN_004C0CB0, ?Execute@ScrDiskWatcherTask@Moho@@UAEHXZ)
- */
 int ScrDiskWatcherTask::Execute()
 {
   if (!mListener.AnyChangesPending()) {
@@ -223,9 +190,9 @@ int ScrDiskWatcherTask::Execute()
 
         LuaCallStrInt(callback, normalizedPath, event.mActionCode);
       } catch (const std::exception& ex) {
-        gpg::Warnf("Error handling disk changes: %s", ex.what());
+        scfa::Warnf("Error applying disk changes: %s", ex.what());
       } catch (...) {
-        gpg::Warnf("Error handling disk changes: %s", "unknown exception");
+        scfa::Warnf("Error applying disk changes: %s", "unknown exception");
       }
 
       iter.Next();
@@ -236,116 +203,84 @@ int ScrDiskWatcherTask::Execute()
 }
 
 void ScrDiskWatcherTask::MemberSaveConstructArgs(
-  gpg::WriteArchive& archive,
+  scfa::WriteArchive& archive,
   const int,
-  const gpg::RRef&,
-  gpg::SerSaveConstructArgsResult& result
+  const scfa::RRef&,
+  scfa::SerSaveConstructArgsResult& result
 )
 {
-  archive.WritePointer(mLuaState, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+  archive.WritePointer(mLuaState, scfa::TrackedPointerState::Unowned, scfa::RRef{});
   result.SetUnowned(1u);
 }
 
 void ScrDiskWatcherTask::MemberConstruct(
-  gpg::ReadArchive& archive,
+  scfa::ReadArchive& archive,
   const int,
-  const gpg::RRef&,
-  gpg::SerConstructResult& result
+  const scfa::RRef&,
+  scfa::SerConstructResult& result
 )
 {
-  // 0x004C0ACE: the owner is an empty reference on the stack.
   LuaPlus::LuaState* luaState = nullptr;
-  const gpg::RRef owner{};
+  const scfa::RRef owner{};
   archive.ReadPointer(&luaState, &owner);
 
-  gpg::RRef taskRef{};
+  scfa::RRef taskRef{};
   (void)StoreScrDiskWatcherTaskRef(new ScrDiskWatcherTask(luaState), &taskRef);
   result.SetUnowned(taskRef, 1u);
 }
 
-/**
- * Address: 0x004C0860 (FUN_004C0860, scalar deleting destructor thunk)
- */
 ScrDiskWatcherTaskTypeInfo::~ScrDiskWatcherTaskTypeInfo() = default;
 
-/**
- * Address: 0x004C0850 (FUN_004C0850, ?GetName@ScrDiskWatcherTaskTypeInfo@Moho@@UBEPBDXZ)
- */
 const char* ScrDiskWatcherTaskTypeInfo::GetName() const
 {
   return "ScrDiskWatcherTask";
 }
 
-/**
- * Address: 0x004C1150 (FUN_004C1150, Moho::ScrDiskWatcherTaskTypeInfo::AddBase_CTask)
- */
 void ScrDiskWatcherTaskTypeInfo::AddBase_CTask(
-  gpg::RType* const typeInfo
+  scfa::RType* const typeInfo
 )
 {
-  gpg::RType* taskType = CTask::sType;
+  scfa::RType* taskType = CTask::sType;
   if (!taskType) {
-    taskType = gpg::RTypeOf<CTask>();
+    taskType = scfa::RTypeOf<CTask>();
     CTask::sType = taskType;
   }
 
-  gpg::AddReflectedBaseType(typeInfo, taskType);
+  scfa::AddReflectedBaseType(typeInfo, taskType);
 }
 
-/**
- * Address: 0x004C0830 (FUN_004C0830, ?Init@ScrDiskWatcherTaskTypeInfo@Moho@@UAEXXZ)
- */
 void ScrDiskWatcherTaskTypeInfo::Init()
 {
   size_ = sizeof(ScrDiskWatcherTask);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddBase_CTask(this);
   Finish();
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_ScrDiskWatcherTaskTypeInfo_1d07fe,
   moho::register_ScrDiskWatcherTaskTypeInfo
 )
 
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   RegisterScrDiskWatcherTaskTypeInfo_1d07fe,
   RegisterScrDiskWatcherTaskTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveConstructHelper<ScrDiskWatcherTask>`, vtable 0x00E08B94.
-   *
-   * Address: 0x00BC5F80 (FUN_00BC5F80 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF0860 (FUN_00BF0860 -- the global's destructor.)
-   * Address: 0x004C0F90 (FUN_004C0F90 -- `Init`.)
-   * Address: 0x004C0940 (FUN_004C0940 -- `SaveConstructArgs`, `MemberSaveConstructArgs` inlined.)
-   */
-  struct ScrDiskWatcherTaskSaveConstruct : gpg::SerSaveConstructHelper<ScrDiskWatcherTask>
+  struct ScrDiskWatcherTaskSaveConstruct : scfa::SerSaveConstructHelper<ScrDiskWatcherTask>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<ScrDiskWatcherTask>`, vtable 0x00E08BA4.
-   *
-   * Address: 0x00BC5FB0 (FUN_00BC5FB0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF0890 (FUN_00BF0890 -- the global's destructor.)
-   * Address: 0x004C1010 (FUN_004C1010 -- `Init`.)
-   * Address: 0x004C0AB0 (FUN_004C0AB0 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x004C11F0 (FUN_004C11F0 -- `Delete`.)
-   */
-  struct ScrDiskWatcherTaskConstruct : gpg::SerConstructHelper<ScrDiskWatcherTask>
+  struct ScrDiskWatcherTaskConstruct : scfa::SerConstructHelper<ScrDiskWatcherTask>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A8A9C -- process-global `ScrDiskWatcherTaskSaveConstruct` singleton.
   moho::ScrDiskWatcherTaskSaveConstruct gScrDiskWatcherTaskSaveConstruct;
 
-  // Address: 0x010A8A88 -- process-global `ScrDiskWatcherTaskConstruct` singleton.
   moho::ScrDiskWatcherTaskConstruct gScrDiskWatcherTaskConstruct;
 } // namespace

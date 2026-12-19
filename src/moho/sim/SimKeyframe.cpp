@@ -13,9 +13,9 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/MemBufferStream.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/entity/EntityDb.h"
@@ -66,8 +66,8 @@ namespace moho
       std::int32_t z0 = 0;
       std::int32_t x1 = 0;
       std::int32_t z1 = 0;
-      gpg::MemBufferStream unitData{256u};
-      gpg::MemBufferStream enhancements{256u};
+      scfa::MemBufferStream unitData{256u};
+      scfa::MemBufferStream enhancements{256u};
       bool hasTables = false;
       std::vector<SRestoredEnhancement> enhancing;
     };
@@ -75,10 +75,8 @@ namespace moho
     std::atomic<SRestoredUiData*> sRestoredUiData{nullptr};
 
     /**
-     * The ACUs upgrading in the restored sim. The UI's watcher of an upgrade (lua/ui/notify/notify.lua) starts on
-     * the 'started' message, which the sim sent at the upgrade's start; a move that restores a keyframe saved after
-     * that start would leave the UI without it. Only reads: raw table slots under keys the sim's Lua already
-     * interned, so the restored sim is not changed.
+     * The ACUs upgrading in the restored sim. The UI's watcher of an upgrade (lua/ui/notify/notify.lua) starts on the
+     * 'started' message, which the sim sent at the upgrade's start.
      */
     void CaptureEnhancing(
       Sim& sim,
@@ -131,7 +129,7 @@ namespace moho
     )
     {
       auto data = std::make_unique<SRestoredUiData>();
-      const gpg::Rect2i& playable = sim.mMapData->mPlayableRect;
+      const scfa::Rect2i& playable = sim.mMapData->mPlayableRect;
       data->x0 = playable.x0;
       data->z0 = playable.z0;
       data->x1 = playable.x1;
@@ -537,16 +535,16 @@ namespace moho
     }
 
     if (!data->hasTables) {
-      gpg::Warnf("Keyframe restore: the sim's UnitData and SimUnitEnhancements tables were not found for the UI");
+      scfa::Warnf("Keyframe restore: the sim's UnitData and SimUnitEnhancements tables were not found for the UI");
       return;
     }
 
-    gpg::BinaryReader enhancementsReader(&data->enhancements);
+    scfa::BinaryReader enhancementsReader(&data->enhancements);
     LuaPlus::LuaObject enhancements;
     enhancements.SCR_FromLocalByteStream(enhancements, state, &enhancementsReader);
     sync.SetObject("UserUnitEnhancements", enhancements);
 
-    gpg::BinaryReader unitDataReader(&data->unitData);
+    scfa::BinaryReader unitDataReader(&data->unitData);
     LuaPlus::LuaObject unitData;
     unitData.SCR_FromLocalByteStream(unitData, state, &unitDataReader);
     state->GetGlobals().SetObject("__RestoredUnitData", unitData);

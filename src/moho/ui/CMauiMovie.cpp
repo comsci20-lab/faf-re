@@ -17,12 +17,9 @@ namespace
     "number GetFrameRate() - returns the frame rate of the movie in FPS";
 } // namespace
 
-gpg::RType* moho::CMauiMovie::sType = nullptr;
+scfa::RType* moho::CMauiMovie::sType = nullptr;
 
 /**
- * Address: 0x0079F540 (FUN_0079F540, cfunc_InternalCreateMovie)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateMovieL`.
  */
@@ -34,9 +31,6 @@ int moho::cfunc_InternalCreateMovie(
 }
 
 /**
- * Address: 0x0079F560 (FUN_0079F560, func_InternalCreateMovie_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateMovie(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateMovie_LuaFuncDef()
@@ -53,9 +47,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateMovie_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079F5C0 (FUN_0079F5C0, cfunc_InternalCreateMovieL)
- *
- * What it does:
  * Reads `(luaobj,parent)`, constructs one `CMauiMovie`, dispatches `OnInit`,
  * and pushes the created control object.
  */
@@ -69,7 +60,6 @@ int moho::cfunc_InternalCreateMovieL(
   CMauiControl* const parentControl = SCR_FromLua_CMauiControl(parentObject, state);
 
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
-  // Binary: `operator new(0x168)`.
   auto* const movie = AllocateZeroedUiObject<CMauiMovie>(0x168u);
   new (movie) CMauiMovie(&luaObject, parentControl);
   movie->DoInit();
@@ -78,9 +68,6 @@ int moho::cfunc_InternalCreateMovieL(
 }
 
 /**
- * Address: 0x0079EE20 (FUN_0079EE20, Moho::CMauiMovie::CMauiMovie)
- *
- * What it does:
  * Constructs one movie control and initializes movie playback/subtitle/lazy-var
  * runtime lanes.
  */
@@ -104,16 +91,8 @@ moho::CMauiMovie::CMauiMovie(
 }
 
 /**
- * Address: 0x0079EFE0 (FUN_0079EFE0, Moho::CMauiMovie::LoadFile)
- *
- * IDA signature:
- * char __userpurge Moho::CMauiMovie::LoadFile(Moho::CMauiMovie *this, const char *filename);
- *
- * What it does:
- * Creates a CMovie, swaps it into the control's movie slot (deleting any prior
- * movie), and opens the given file through CMovie::OpenMovie. On failure warns
- * and clears the slot; on success sets the debug name and publishes the movie
- * width/height into the two lazy-var lanes. The `/nomovie` switch disables it.
+ * Creates a CMovie, swaps it into the control's movie slot (deleting any prior movie), and opens the given file through
+ * CMovie::OpenMovie.
  */
 bool moho::CMauiMovie::LoadFile(
   const char* const filename
@@ -123,7 +102,7 @@ bool moho::CMauiMovie::LoadFile(
     return false;
   }
 
-  // Allocate + construct a fresh CMovie (binary: CMovie::operator new).
+  // Allocate + construct a fresh CMovie.
   moho::CMovie* newMovie = nullptr;
   moho::CMovie::AllocateAndConstruct(&newMovie);
 
@@ -136,7 +115,7 @@ bool moho::CMauiMovie::LoadFile(
   mMovie = newMovie;
 
   if (!newMovie->OpenMovie(filename)) {
-    gpg::Warnf("Error opening movie %s", filename);
+    scfa::Warnf("Could not open movie %s", filename);
     if (mMovie != nullptr) {
       delete mMovie;
     }
@@ -145,31 +124,20 @@ bool moho::CMauiMovie::LoadFile(
     return false;
   }
 
-  SetDebugName(gpg::STR_Printf("Movie filename = %s", filename));
+  SetDebugName(scfa::STR_Printf("Movie path = %s", filename));
   moho::CScriptLazyVar_float::SetValue(&mMovieWidthLV, static_cast<float>(newMovie->GetWidth()));
   moho::CScriptLazyVar_float::SetValue(&mMovieHeightLV, static_cast<float>(newMovie->GetHeight()));
   return true;
 }
 
 /**
- * Address: 0x0079EF30 (FUN_0079EF30, Moho::CMauiMovie::~CMauiMovie non-deleting body)
- *
- * IDA signature:
- * _DWORD *__stdcall sub_79EF30(Moho::CMauiMovie *this);
- *
- * What it does:
- * Tears down one movie control in-place in reverse construction order:
- * destroys `mMovieHeightLV` (+0x154), destroys `mMovieWidthLV` (+0x140),
- * releases `mSubtitleCache` string storage (+0x124), deletes the
- * `moho::CMovie* mMovie` (+0x11C) via its virtual deleting
- * destructor when non-null, and then chains into `CMauiControl::~CMauiControl`
- * through the compiler-emitted base-class teardown.
+ * Tears down one movie control in-place in reverse construction order: destroys `mMovieHeightLV`, destroys
+ * `mMovieWidthLV`, releases `mSubtitleCache` string storage.
  */
 moho::CMauiMovie::~CMauiMovie()
 {
-  // The binary deletes the movie last, after the lazy vars and the subtitle
-  // string, as an owning-pointer member at +0x11C would. `mMovie` is a raw
-  // pointer here, so the delete runs from the body, ahead of them.
+  // `mMovie` is a raw pointer here, so the delete runs from the body, ahead of
+  // them.
   if (mMovie != nullptr) {
     delete mMovie;
     mMovie = nullptr;
@@ -177,9 +145,6 @@ moho::CMauiMovie::~CMauiMovie()
 }
 
 /**
- * Address: 0x0079F1C0 (FUN_0079F1C0, Moho::CMauiMovie::OnFrame)
- *
- * What it does:
  * Advances movie playback state and dispatches movie script callbacks.
  */
 void moho::CMauiMovie::Frame(
@@ -232,9 +197,6 @@ void moho::CMauiMovie::Frame(
 }
 
 /**
- * Address: 0x0079F310 (FUN_0079F310, Moho::CMauiMovie::Draw)
- *
- * What it does:
  * Draws one movie texture quad when playback is active.
  */
 void moho::CMauiMovie::DoRender(
@@ -254,17 +216,12 @@ void moho::CMauiMovie::DoRender(
   const float right = CScriptLazyVar_float::GetValue(&mRightLV);
   const float bottom = CScriptLazyVar_float::GetValue(&mBottomLV);
 
-  // Slot 14 hands back a retained (px, pi) pair, which the binary pushes as
-  // two words into the sheet overload of SetTexture (0x00438870) - not the
-  // CD3DBatchTexture overload.
+  // Slot 14 hands back a retained (px, pi) pair - not the CD3DBatchTexture
+  // overload.
   std::shared_ptr<ID3DTextureSheet> movieSheet{};
   moviePlayback->GetTextureSheetHandle(&movieSheet);
   primBatcher->SetTexture(movieSheet);
 
-  // 0x0079F3A2 `mov ebx, [ebx+0F4h]` loads the control's packed vertex colour
-  // and 0x0079F403/F413/F423/F43F store it into all four vertices' mColor.
-  // The UVs are the plain corner constants: `xorps xmm0,xmm0` supplies 0.0 and
-  // `movss xmm1, ds:a7` (0x00DFEC20 = 1.0f) supplies 1.0.
   const std::uint32_t vertexColor = mVertexAlpha;
 
   CD3DPrimBatcher::Vertex topLeft{};
@@ -303,9 +260,6 @@ void moho::CMauiMovie::DoRender(
 }
 
 /**
- * Address: 0x0079F490 (FUN_0079F490, Moho::CMauiMovie::OnMinimized)
- *
- * What it does:
  * Stops active movie playback while minimized and resumes playback when the
  * control is restored from minimized state.
  */
@@ -333,9 +287,6 @@ void moho::CMauiMovie::OnMinimized(
 }
 
 /**
- * Address: 0x0079F8F0 (FUN_0079F8F0, cfunc_CMauiMovieLoopL)
- *
- * What it does:
  * Updates the movie loop flag lane used by playback runtime.
  */
 void moho::CMauiMovie::Loop(
@@ -346,9 +297,6 @@ void moho::CMauiMovie::Loop(
 }
 
 /**
- * Address: 0x0079FA40 (FUN_0079FA40, cfunc_CMauiMoviePlayL)
- *
- * What it does:
  * Starts attached movie playback and updates control frame-update lanes.
  */
 void moho::CMauiMovie::Play()
@@ -365,9 +313,6 @@ void moho::CMauiMovie::Play()
 }
 
 /**
- * Address: 0x0079FBA0 (FUN_0079FBA0, cfunc_CMauiMovieStopL)
- *
- * What it does:
  * Stops attached movie playback and records stopped state.
  */
 void moho::CMauiMovie::Stop()
@@ -380,9 +325,6 @@ void moho::CMauiMovie::Stop()
 }
 
 /**
- * Address: 0x0079FCF0 (FUN_0079FCF0, cfunc_CMauiMovieIsLoadedL)
- *
- * What it does:
  * Returns whether the attached movie resource exists and is loaded.
  */
 bool moho::CMauiMovie::IsLoaded() const
@@ -391,9 +333,6 @@ bool moho::CMauiMovie::IsLoaded() const
 }
 
 /**
- * Address: 0x0079FE50 (FUN_0079FE50, cfunc_CMauiMovieGetNumFramesL)
- *
- * What it does:
  * Returns frame count from attached movie playback resource.
  */
 std::int32_t moho::CMauiMovie::GetNumFrames() const
@@ -402,9 +341,6 @@ std::int32_t moho::CMauiMovie::GetNumFrames() const
 }
 
 /**
- * Address: 0x0079FFA0 (FUN_0079FFA0, cfunc_CMauiMovieGetFrameRateL)
- *
- * What it does:
  * Returns playback framerate from attached movie resource.
  */
 float moho::CMauiMovie::GetFrameRate() const
@@ -413,24 +349,18 @@ float moho::CMauiMovie::GetFrameRate() const
 }
 
 /**
- * Address: 0x0079F500 (FUN_0079F500, Moho::CMauiMovie::Dump)
- *
- * What it does:
  * Logs this movie control label and current `mIsPlaying` state.
  */
 void moho::CMauiMovie::Dump()
 {
   CMauiControl::Dump();
-  gpg::Logf("CMauiMovie");
+  scfa::Logf("CMauiMovie");
 
   const char* const isPlaying = mIsPlaying ? "true" : "false";
-  gpg::Logf("Is Playing = %s", isPlaying);
+  scfa::Logf("Movie playing: %s", isPlaying);
 }
 
 /**
- * Address: 0x0079F6F0 (FUN_0079F6F0, cfunc_CMauiMovieInternalSet)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiMovieInternalSetL`.
  */
@@ -442,9 +372,6 @@ int moho::cfunc_CMauiMovieInternalSet(
 }
 
 /**
- * Address: 0x0079F710 (FUN_0079F710, func_CMauiMovieInternalSet_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiMovie:InternalSet(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiMovieInternalSet_LuaFuncDef()
@@ -461,9 +388,6 @@ moho::CScrLuaInitForm* moho::func_CMauiMovieInternalSet_LuaFuncDef()
 }
 
 /**
- * Address: 0x0079F770 (FUN_0079F770, cfunc_CMauiMovieInternalSetL)
- *
- * What it does:
  * Reads one `CMauiMovie` plus filename string, calls `LoadFile`, and returns
  * one boolean success lane.
  */
@@ -490,9 +414,6 @@ int moho::cfunc_CMauiMovieInternalSetL(
 }
 
 /**
- * Address: 0x0079F870 (FUN_0079F870, cfunc_CMauiMovieLoop)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiMovieLoopL`.
  */
 int moho::cfunc_CMauiMovieLoop(
@@ -503,9 +424,6 @@ int moho::cfunc_CMauiMovieLoop(
 }
 
 /**
- * Address: 0x0079F890 (FUN_0079F890, func_CMauiMovieLoop_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiMovie:Loop(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiMovieLoop_LuaFuncDef()
@@ -522,9 +440,6 @@ moho::CScrLuaInitForm* moho::func_CMauiMovieLoop_LuaFuncDef()
 }
 
 /**
- * Alias of FUN_0079F8F0 (non-canonical helper lane).
- *
- * What it does:
  * Reads one `CMauiMovie` plus bool and updates loop state.
  */
 int moho::cfunc_CMauiMovieLoopL(
@@ -544,9 +459,6 @@ int moho::cfunc_CMauiMovieLoopL(
 }
 
 /**
- * Address: 0x0079F9C0 (FUN_0079F9C0, cfunc_CMauiMoviePlay)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiMoviePlayL`.
  */
 int moho::cfunc_CMauiMoviePlay(
@@ -557,9 +469,6 @@ int moho::cfunc_CMauiMoviePlay(
 }
 
 /**
- * Address: 0x0079F9E0 (FUN_0079F9E0, func_CMauiMoviePlay_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiMovie:Play()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiMoviePlay_LuaFuncDef()
@@ -576,9 +485,6 @@ moho::CScrLuaInitForm* moho::func_CMauiMoviePlay_LuaFuncDef()
 }
 
 /**
- * Alias of FUN_0079FA40 (non-canonical helper lane).
- *
- * What it does:
  * Reads one `CMauiMovie` and starts playback.
  */
 int moho::cfunc_CMauiMoviePlayL(
@@ -596,9 +502,6 @@ int moho::cfunc_CMauiMoviePlayL(
 }
 
 /**
- * Address: 0x0079FB20 (FUN_0079FB20, cfunc_CMauiMovieStop)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiMovieStopL`.
  */
 int moho::cfunc_CMauiMovieStop(
@@ -609,9 +512,6 @@ int moho::cfunc_CMauiMovieStop(
 }
 
 /**
- * Address: 0x0079FB40 (FUN_0079FB40, func_CMauiMovieStop_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiMovie:Stop()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiMovieStop_LuaFuncDef()
@@ -628,9 +528,6 @@ moho::CScrLuaInitForm* moho::func_CMauiMovieStop_LuaFuncDef()
 }
 
 /**
- * Alias of FUN_0079FBA0 (non-canonical helper lane).
- *
- * What it does:
  * Reads one `CMauiMovie` and stops playback.
  */
 int moho::cfunc_CMauiMovieStopL(
@@ -648,9 +545,6 @@ int moho::cfunc_CMauiMovieStopL(
 }
 
 /**
- * Address: 0x0079FC70 (FUN_0079FC70, cfunc_CMauiMovieIsLoaded)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_CMauiMovieIsLoadedL`.
  */
 int moho::cfunc_CMauiMovieIsLoaded(
@@ -661,9 +555,6 @@ int moho::cfunc_CMauiMovieIsLoaded(
 }
 
 /**
- * Address: 0x0079FC90 (FUN_0079FC90, func_CMauiMovieIsLoaded_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiMovie:IsLoaded()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiMovieIsLoaded_LuaFuncDef()
@@ -680,9 +571,6 @@ moho::CScrLuaInitForm* moho::func_CMauiMovieIsLoaded_LuaFuncDef()
 }
 
 /**
- * Alias of FUN_0079FCF0 (non-canonical helper lane).
- *
- * What it does:
  * Reads one `CMauiMovie` and returns whether it has loaded movie content.
  */
 int moho::cfunc_CMauiMovieIsLoadedL(
@@ -699,9 +587,6 @@ int moho::cfunc_CMauiMovieIsLoadedL(
 }
 
 /**
- * Address: 0x0079FDD0 (FUN_0079FDD0, cfunc_CMauiMovieGetNumFrames)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiMovieGetNumFramesL`.
  */
@@ -713,9 +598,6 @@ int moho::cfunc_CMauiMovieGetNumFrames(
 }
 
 /**
- * Address: 0x0079FDF0 (FUN_0079FDF0, func_CMauiMovieGetNumFrames_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiMovie:GetNumFrames()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiMovieGetNumFrames_LuaFuncDef()
@@ -732,9 +614,6 @@ moho::CScrLuaInitForm* moho::func_CMauiMovieGetNumFrames_LuaFuncDef()
 }
 
 /**
- * Alias of FUN_0079FE50 (non-canonical helper lane).
- *
- * What it does:
  * Reads one `CMauiMovie` and returns frame-count numeric result.
  */
 int moho::cfunc_CMauiMovieGetNumFramesL(
@@ -751,9 +630,6 @@ int moho::cfunc_CMauiMovieGetNumFramesL(
 }
 
 /**
- * Address: 0x0079FF20 (FUN_0079FF20, cfunc_CMauiMovieGetFrameRate)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiMovieGetFrameRateL`.
  */
@@ -765,9 +641,6 @@ int moho::cfunc_CMauiMovieGetFrameRate(
 }
 
 /**
- * Address: 0x0079FF40 (FUN_0079FF40, func_CMauiMovieGetFrameRate_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiMovie:GetFrameRate()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiMovieGetFrameRate_LuaFuncDef()
@@ -784,9 +657,6 @@ moho::CScrLuaInitForm* moho::func_CMauiMovieGetFrameRate_LuaFuncDef()
 }
 
 /**
- * Alias of FUN_0079FFA0 (non-canonical helper lane).
- *
- * What it does:
  * Reads one `CMauiMovie` and returns frame-rate numeric result.
  */
 int moho::cfunc_CMauiMovieGetFrameRateL(
@@ -803,27 +673,21 @@ int moho::cfunc_CMauiMovieGetFrameRateL(
 }
 
 /**
- * Address: 0x0079EC90 (FUN_0079EC90, Moho::CMauiMovie::GetClass)
- *
- * What it does:
  * Returns the cached reflection descriptor for `CMauiMovie`, resolved via
  * RTTI on first use.
  */
-gpg::RType* moho::CMauiMovie::GetClass() const
+scfa::RType* moho::CMauiMovie::GetClass() const
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CMauiMovie));
+    sType = scfa::LookupRType(typeid(CMauiMovie));
   }
   return sType;
 }
 
 /**
- * Address: 0x0079ECB0 (FUN_0079ECB0, Moho::CMauiMovie::GetDerivedObjectRef)
- *
- * What it does:
  * Packs `{this, GetClass()}` as a reflection reference handle.
  */
-gpg::RRef moho::CMauiMovie::GetDerivedObjectRef()
+scfa::RRef moho::CMauiMovie::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }

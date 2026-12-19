@@ -8,82 +8,76 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/SerializationError.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/SerializationError.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/task/CTaskThread.h"
 
 namespace
 {
 
-  [[nodiscard]] gpg::RRef MakeCTaskThreadRef(
+  [[nodiscard]] scfa::RRef MakeCTaskThreadRef(
     moho::CTaskThread* thread
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = nullptr;
-    out.mType = gpg::RTypeOf<moho::CTaskThread>();
+    out.mType = scfa::RTypeOf<moho::CTaskThread>();
     if (!thread) {
       return out;
     }
 
-    gpg::RType* dynamicType = gpg::RTypeOf<moho::CTaskThread>();
+    scfa::RType* dynamicType = scfa::RTypeOf<moho::CTaskThread>();
     try {
-      dynamicType = gpg::LookupRType(typeid(*thread));
+      dynamicType = scfa::LookupRType(typeid(*thread));
     } catch (...) {
-      dynamicType = gpg::RTypeOf<moho::CTaskThread>();
+      dynamicType = scfa::RTypeOf<moho::CTaskThread>();
     }
 
     std::int32_t baseOffset = 0;
-    const bool isDerived = dynamicType->IsDerivedFrom(gpg::RTypeOf<moho::CTaskThread>(), &baseOffset);
-    GPG_ASSERT(isDerived);
+    const bool isDerived = dynamicType->IsDerivedFrom(scfa::RTypeOf<moho::CTaskThread>(), &baseOffset);
+    SCFA_ASSERT(isDerived);
     if (!isDerived) {
       out.mObj = thread;
       out.mType = dynamicType;
       return out;
     }
 
-    out.mObj = gpg::CompleteObject(thread, baseOffset);
+    out.mObj = scfa::CompleteObject(thread, baseOffset);
     out.mType = dynamicType;
     return out;
   }
 
-  /**
-   * Alias of FUN_0040C4A0 (non-canonical helper lane).
-   */
   [[nodiscard]] moho::CTaskThread* ReadPointerCTaskThread(
-    gpg::ReadArchive* archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* archive,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, gpg::RTypeOf<moho::CTaskThread>());
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, scfa::RTypeOf<moho::CTaskThread>());
     if (upcast.mObj) {
       return static_cast<moho::CTaskThread*>(upcast.mObj);
     }
 
-    const char* const expected = gpg::RTypeOf<moho::CTaskThread>()->GetName();
+    const char* const expected = scfa::RTypeOf<moho::CTaskThread>()->GetName();
     const char* const actual = source.GetTypeName();
-    const fa::string msg = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string msg = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expected ? expected : "CTaskThread",
       actual ? actual : "null"
     );
-    throw gpg::SerializationError(msg.c_str());
+    throw scfa::SerializationError(msg.c_str());
   }
 
-  /**
-   * Address: 0x00BEE4C0 (FUN_00BEE4C0, atexit destructor of the RWeakPtrType<CTaskThread> object)
-   */
   [[nodiscard]] moho::RWeakPtrType<moho::CTaskThread>& WeakPtrCTaskThreadType()
   {
     static moho::RWeakPtrType<moho::CTaskThread> sInstance;
@@ -92,9 +86,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x0040B200 (FUN_0040B200, sub_40B200)
- *
- * What it does:
  * Rebinds one `WeakPtr<CTaskThread>` node to the intrusive owner chain of the
  * provided thread object.
  */
@@ -111,50 +102,31 @@ moho::WeakPtr<moho::CTaskThread>* moho::RelinkWeakPtrCTaskThread(
   return weak;
 }
 
-/**
- * Address: 0x0040BA70 (FUN_0040BA70, ??0RWeakPtrType_CTaskThread@Moho@@QAE@@Z)
- */
 moho::RWeakPtrType<moho::CTaskThread>::RWeakPtrType()
-  : gpg::RType()
-  , gpg::RIndexed()
+  : scfa::RType()
+  , scfa::RIndexed()
 {
-  gpg::PreRegisterRType(typeid(moho::WeakPtr<moho::CTaskThread>), this);
+  scfa::PreRegisterRType(typeid(moho::WeakPtr<moho::CTaskThread>), this);
 }
 
-/**
- * Address: 0x0040BB50 (FUN_0040BB50, Moho::RWeakPtrType_CTaskThread::dtr)
- */
 moho::RWeakPtrType<moho::CTaskThread>::~RWeakPtrType() = default;
 
-/**
- * Address: 0x0040A300 (FUN_0040A300, Moho::RWeakPtrType_CTaskThread::GetName)
- * Address: 0x00BEE490 (FUN_00BEE490, atexit destructor of GetName's cached name)
- */
 const char* moho::RWeakPtrType<moho::CTaskThread>::GetName() const
 {
-  static const fa::string sName = gpg::STR_Printf("WeakPtr<%s>", gpg::RTypeOf<moho::CTaskThread>()->GetName());
+  static const fa::string sName = scfa::STR_Printf("WeakPtr<%s>", scfa::RTypeOf<moho::CTaskThread>()->GetName());
   return sName.c_str();
 }
 
-/**
- * Address: 0x0040A3A0 (FUN_0040A3A0, Moho::RWeakPtrType_CTaskThread::Init)
- */
 void moho::RWeakPtrType<moho::CTaskThread>::Init()
 {
-  SCFA_LAYOUT_ASSERT(
-    sizeof(moho::WeakPtr<moho::CTaskThread>) == 0x08, "moho::WeakPtr<moho::CTaskThread> is 0x08 bytes on x86"
-  );
   size_ = sizeof(moho::WeakPtr<moho::CTaskThread>);
   version_ = 1;
   serLoadFunc_ = &moho::WeakPtr_CTaskThread::Deserialize;
   serSaveFunc_ = &moho::WeakPtr_CTaskThread::Serialize;
 }
 
-/**
- * Address: 0x0040A3C0 (FUN_0040A3C0, Moho::RWeakPtrType_CTaskThread::GetLexical)
- */
 fa::string moho::RWeakPtrType<moho::CTaskThread>::GetLexical(
-  const gpg::RRef& ref
+  const scfa::RRef& ref
 ) const
 {
   auto* const weak = static_cast<const moho::WeakPtr<moho::CTaskThread>*>(ref.mObj);
@@ -162,34 +134,25 @@ fa::string moho::RWeakPtrType<moho::CTaskThread>::GetLexical(
     return fa::string("NULL");
   }
 
-  const gpg::RRef pointee = MakeCTaskThreadRef(weak->GetObjectPtr());
+  const scfa::RRef pointee = MakeCTaskThreadRef(weak->GetObjectPtr());
   if (!pointee.mObj) {
     return fa::string("NULL");
   }
 
   const fa::string inner = pointee.GetLexical();
-  return gpg::STR_Printf("[%s]", inner.c_str());
+  return scfa::STR_Printf("[%s]", inner.c_str());
 }
 
-/**
- * Address: 0x0040A550 (FUN_0040A550, Moho::RWeakPtrType_CTaskThread::IsIndexed)
- */
-const gpg::RIndexed* moho::RWeakPtrType<moho::CTaskThread>::IsIndexed() const
+const scfa::RIndexed* moho::RWeakPtrType<moho::CTaskThread>::IsIndexed() const
 {
   return this;
 }
 
-/**
- * Address: 0x0040A560 (FUN_0040A560, Moho::RWeakPtrType_CTaskThread::IsPointer)
- */
-const gpg::RIndexed* moho::RWeakPtrType<moho::CTaskThread>::IsPointer() const
+const scfa::RIndexed* moho::RWeakPtrType<moho::CTaskThread>::IsPointer() const
 {
   return this;
 }
 
-/**
- * Address: 0x0040A570 (FUN_0040A570, Moho::RWeakPtrType_CTaskThread::GetCount)
- */
 size_t moho::RWeakPtrType<moho::CTaskThread>::GetCount(
   void* obj
 ) const
@@ -201,15 +164,12 @@ size_t moho::RWeakPtrType<moho::CTaskThread>::GetCount(
   return weak->HasValue() ? 1u : 0u;
 }
 
-/**
- * Address: 0x0040A5A0 (FUN_0040A5A0, Moho::RWeakPtrType_CTaskThread::SubscriptIndex)
- */
-gpg::RRef moho::RWeakPtrType<moho::CTaskThread>::SubscriptIndex(
+scfa::RRef moho::RWeakPtrType<moho::CTaskThread>::SubscriptIndex(
   void* const obj,
   const int ind
 ) const
 {
-  GPG_ASSERT(ind == 0);
+  SCFA_ASSERT(ind == 0);
   if (ind != 0) {
     return MakeCTaskThreadRef(nullptr);
   }
@@ -222,47 +182,38 @@ gpg::RRef moho::RWeakPtrType<moho::CTaskThread>::SubscriptIndex(
   return MakeCTaskThreadRef(weak->GetObjectPtr());
 }
 
-/**
- * Address: 0x0040AD50 (FUN_0040AD50, Moho::WeakPtr_CTaskThread::Deserialize)
- */
 void moho::WeakPtr_CTaskThread::Deserialize(
-  gpg::ReadArchive* const archive,
+  scfa::ReadArchive* const archive,
   void* const objectPtr,
   int /*version*/,
-  gpg::RRef* ownerRef
+  scfa::RRef* ownerRef
 )
 {
   auto* const weak = static_cast<moho::WeakPtr<moho::CTaskThread>*>(objectPtr);
-  GPG_ASSERT(weak != nullptr);
+  SCFA_ASSERT(weak != nullptr);
 
-  const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
+  const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
   (void)RelinkWeakPtrCTaskThread(weak, ReadPointerCTaskThread(archive, owner));
 }
 
-/**
- * Address: 0x0040AD80 (FUN_0040AD80, Moho::WeakPtr_CTaskThread::Serialize)
- */
 void moho::WeakPtr_CTaskThread::Serialize(
-  gpg::WriteArchive* const archive,
+  scfa::WriteArchive* const archive,
   void* const objectPtr,
   int /*version*/,
-  gpg::RRef* ownerRef
+  scfa::RRef* ownerRef
 )
 {
   auto* const weak = static_cast<moho::WeakPtr<moho::CTaskThread>*>(objectPtr);
-  GPG_ASSERT(weak != nullptr);
+  SCFA_ASSERT(weak != nullptr);
 
-  const gpg::RRef owner = ownerRef ? *ownerRef : gpg::RRef{};
-  const gpg::RRef objectRef = MakeCTaskThreadRef(weak ? weak->GetObjectPtr() : nullptr);
-  gpg::WriteRawPointer(archive, objectRef, gpg::TrackedPointerState::Unowned, owner);
+  const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
+  const scfa::RRef objectRef = MakeCTaskThreadRef(weak ? weak->GetObjectPtr() : nullptr);
+  scfa::WriteRawPointer(archive, objectRef, scfa::TrackedPointerState::Unowned, owner);
 }
 
 namespace moho
 {
   /**
-   * Address: 0x00BC3120 (FUN_00BC3120, register_RWeakPtrType_CTaskThread)
-   *
-   * What it does:
    * Materializes the startup `RWeakPtrType<CTaskThread>` object.
    */
   void register_RWeakPtrType_CTaskThread()

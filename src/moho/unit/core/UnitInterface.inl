@@ -3,9 +3,6 @@
 // Part of Unit.cpp, included there: interface and script bits.
 
 /**
- * Address: 0x006AC2C0 (FUN_006AC2C0, ?CreateInterface@Unit@Moho@@MAEXPAUSSyncData@2@@Z)
- *
- * What it does:
  * Queues one unit-create sync packet and marks this entity interface as
  * created for subsequent SyncInterface lanes.
  */
@@ -31,26 +28,8 @@ void Unit::CreateInterface(
 }
 
 /**
- * Address: 0x006AC3A0 (FUN_006AC3A0, ?SyncInterface@Unit@Moho@@MAEXPAUSSyncData@2@@Z)
- *
- * IDA signature:
- * void __thiscall Moho::Unit::SyncInterface(Moho::Unit* this, Moho::SSyncData* syncData);
- *
- * What it does:
- * Rebuilds the per-sim command / build-queue CmdId snapshots when their source
- * queues are marked dirty, then queues a `{ id_, mUnitVarDat }` record onto
- * `SSyncData::mUnitUpdates` (+0x158) with the recon-flag word set to 28, and
- * finally chains into the base `Entity::SyncInterface`.
- *   1. `mUnitVarDat.mDidRefresh` is cleared up front.
- *   2. If the command queue is present and dirty, the `mCommands` snapshot is
- *      reset to inline storage and rebuilt from the queue's live commands, the
- *      queue's dirty flag is cleared, and `mDidRefresh` is set.
- *   3. If the AI builder is present and its factory queue is dirty, the
- *      `mBuildQueue` snapshot is likewise rebuilt from the builder's factory
- *      command queue, the builder's dirty flag is cleared, and `mDidRefresh` is
- *      set.
- *   4. A default unit-update record is pushed, `id_` + `mUnitVarDat` are copied
- *      into it, and its recon-flag word (+0x230) is set to 28.
+ * Rebuilds the per-sim command / build-queue CmdId snapshots when their source queues are marked dirty, then queues a
+ * `{ id_, mUnitVarDat }` record onto `SSyncData::mUnitUpdates` with the recon-flag word set to 28.
  */
 void Unit::SyncInterface(
   SSyncData* const syncData
@@ -148,9 +127,6 @@ void Unit::PrepareSyncWalk(
 }
 
 /**
- * Address: 0x006AC530 (FUN_006AC530, ?ShowAIDebugInfo@Unit@Moho@@QAEX_N@Z)
- *
- * What it does:
  * Resolves this unit's `AIDebug_<UniqueName>` stat path and clears it from
  * owning army stats.
  */
@@ -174,14 +150,11 @@ void Unit::ShowAIDebugInfo(
 }
 
 /**
- * Address: 0x0062AF70 (FUN_0062AF70, Moho::Unit::DistanceToOccupiedRect)
- *
- * What it does:
  * Finds the first raised-platform quad covering `samplePoint` in local XZ and
  * bilinearly interpolates one additional Y offset for occupancy snap lanes.
  */
 float Unit::DistanceToOccupiedRect(
-  const Wm3::Vector3f* const samplePoint
+  const moho::math::Vector3f* const samplePoint
 )
 {
   if (samplePoint == nullptr || IsDead()) {
@@ -193,7 +166,7 @@ float Unit::DistanceToOccupiedRect(
     return 0.0f;
   }
 
-  const Wm3::Vector3f& unitPosition = GetPosition();
+  const moho::math::Vector3f& unitPosition = GetPosition();
   const float sampleX = samplePoint->x;
   const float sampleZ = samplePoint->z;
 
@@ -206,8 +179,7 @@ float Unit::DistanceToOccupiedRect(
     const float z2 = platform.Vertex2Z + unitPosition.z;
     const float z3 = platform.Vertex3Z + unitPosition.z;
 
-    // 0x0062B0B4-0x0062B0D3: four `comiss` + `ja` rejections, so an unordered
-    // lane counts as inside.
+    // Four `comiss` + `ja` rejections, so an unordered lane counts as inside.
     if (!(sampleX > x3) && !(x0 > sampleX) && !(sampleZ > z3) && !(z0 > sampleZ)) {
       const float zBlend = (sampleZ - z0) / (z2 - z0);
       const float yOnLeftEdge = ((platform.Vertex2Y - platform.Vertex0Y) * zBlend) + platform.Vertex0Y;
@@ -220,7 +192,6 @@ float Unit::DistanceToOccupiedRect(
   return 0.0f;
 }
 
-// 0x006A7490
 void Unit::ToggleScriptBit(
   const int bitIndex
 )
@@ -233,8 +204,8 @@ void Unit::ToggleScriptBit(
     return;
   }
 
-  // 0x006A74DC..0x006A751B: the TRANSPORTATION test is on the attach parent
-  // (`mAttachInfo` target at unit+0x194), not on this unit.
+  // The TRANSPORTATION test is on the attach parent (`mAttachInfo` target),
+  // not on this unit.
   if (IsUnitState(kTransportScriptBitGuardState)) {
     if (
       Entity* const attachParent = mAttachInfo.GetAttachTargetEntity();
@@ -256,9 +227,6 @@ void Unit::ToggleScriptBit(
 }
 
 /**
- * Address: 0x006A97C0 (FUN_006A97C0)
- *
- * What it does:
  * Updates fire-state storage and marks the dirty-sync lane for replication.
  */
 void Unit::SetFireState(
@@ -274,12 +242,12 @@ void Unit::SetFireState(
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_UnitWeaponInfoTypeInfo_d3b904,
   moho::preregister_UnitWeaponInfoTypeInfo
 )
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_SSTIUnitVariableDataTypeInfo_d3b904,
   moho::preregister_SSTIUnitVariableDataTypeInfo
 )
@@ -289,14 +257,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -449,92 +411,43 @@ namespace
 } // namespace
 namespace moho
 {
-  /**
-   * `gpg::SerConstructHelper<Unit>`, vtable 0x00E2A810.
-   *
-   * Address: 0x00BD6B20 (FUN_00BD6B20 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFDA00 (FUN_00BFDA00 -- the global's destructor.)
-   * Address: 0x006AE9A0 (FUN_006AE9A0 -- `Init`.)
-   * Address: 0x006AD3A0 (FUN_006AD3A0 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x006B1010 (FUN_006B1010 -- `Delete`.)
-   */
-  struct UnitConstruct : gpg::SerConstructHelper<Unit>
+  struct UnitConstruct : scfa::SerConstructHelper<Unit>
   {};
 
-  /**
-   * `gpg::SerSaveConstructHelper<Unit>`, vtable 0x00E2A800.
-   *
-   * Address: 0x00BD6AF0 (FUN_00BD6AF0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFD9D0 (FUN_00BFD9D0 -- the global's destructor.)
-   * Address: 0x006AE920 (FUN_006AE920 -- `Init`.)
-   * Address: 0x006AD210 (FUN_006AD210 -- `SaveConstructArgs`, `MemberSaveConstructArgs` inlined.)
-   */
-  struct UnitSaveConstruct : gpg::SerSaveConstructHelper<Unit>
+  struct UnitSaveConstruct : scfa::SerSaveConstructHelper<Unit>
   {};
 
-  /**
-   * `gpg::SerSaveLoadHelper<Unit>`, vtable 0x00E2A820.
-   *
-   * Address: 0x00BD6B60 (FUN_00BD6B60 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFDA30 (FUN_00BFDA30 -- the global's destructor.)
-   * Address: 0x006AEA20 (FUN_006AEA20 -- `Init`.)
-   * Address: 0x006AD470 (FUN_006AD470 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x006AD490 (FUN_006AD490 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct UnitSerializer : gpg::SerSaveLoadHelper<Unit>
+  struct UnitSerializer : scfa::SerSaveLoadHelper<Unit>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B5BB4 -- process-global `UnitConstruct` singleton.
   moho::UnitConstruct gUnitConstruct;
 
-  // Address: 0x010B5AE8 -- process-global `UnitSaveConstruct` singleton.
   moho::UnitSaveConstruct gUnitSaveConstruct;
 
-  // Address: 0x010B5B80 -- process-global `UnitSerializer` singleton.
   moho::UnitSerializer gUnitSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SSTIUnitVariableData>`, vtable 0x00E188E4.
-   *
-   * Address: 0x00BCA6A0 (FUN_00BCA6A0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF54B0 (FUN_00BF54B0 -- the global's destructor.)
-   * Address: 0x0055D100 (FUN_0055D100 -- `Init`.)
-   * Address: 0x0055C760 (FUN_0055C760 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0055C770 (FUN_0055C770 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct SSTIUnitVariableDataSerializer : gpg::SerSaveLoadHelper<SSTIUnitVariableData>
+  struct SSTIUnitVariableDataSerializer : scfa::SerSaveLoadHelper<SSTIUnitVariableData>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010ACB54 -- process-global `SSTIUnitVariableDataSerializer` singleton.
   moho::SSTIUnitVariableDataSerializer gSSTIUnitVariableDataSerializer;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<UnitWeaponInfo>`, vtable 0x00E1879C.
-   *
-   * Address: 0x00BCA580 (FUN_00BCA580 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF5300 (FUN_00BF5300 -- the global's destructor.)
-   * Address: 0x0055CA40 (FUN_0055CA40 -- `Init`.)
-   * Address: 0x0055C160 (FUN_0055C160 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0055C170 (FUN_0055C170 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct UnitWeaponInfoSerializer : gpg::SerSaveLoadHelper<UnitWeaponInfo>
+  struct UnitWeaponInfoSerializer : scfa::SerSaveLoadHelper<UnitWeaponInfo>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010ACD0C -- process-global `UnitWeaponInfoSerializer` singleton.
   moho::UnitWeaponInfoSerializer gUnitWeaponInfoSerializer;
 } // namespace

@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho
 {
@@ -15,54 +15,27 @@ namespace moho
     ECON_MASS = 1,
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(EEconResource) == 0x4, "EEconResource size must be 0x4");
-
-  class EEconResourceTypeInfo final : public gpg::REnumType
+  class EEconResourceTypeInfo final : public scfa::REnumType
   {
   public:
     /**
-     * Address: 0x00563980 (FUN_00563980, Moho::EEconResourceTypeInfo::EEconResourceTypeInfo)
-     *
-     * What it does:
      * Preregisters the enum type descriptor for `EEconResource` with the reflection registry.
      */
     EEconResourceTypeInfo();
 
-    /**
-     * Address: 0x00563A40 (FUN_00563A40, Moho::EEconResourceTypeInfo::dtr)
-     */
     ~EEconResourceTypeInfo() override;
 
-    /**
-     * Address: 0x00563A30 (FUN_00563A30, Moho::EEconResourceTypeInfo::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x005639E0 (FUN_005639E0, Moho::EEconResourceTypeInfo::Init)
-     */
     void Init() override;
 
   private:
-    /**
-     * Address: 0x00563A70 (FUN_00563A70, Moho::EEconResourceTypeInfo::AddEnums)
-     */
     void AddEnums();
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(EEconResourceTypeInfo) == 0x78, "EEconResourceTypeInfo size must be 0x78");
-
   /**
-   * Address: 0x00563980 (FUN_00563980, static-init lane)
-   *
-   * IDA signature:
-   * gpg::REnumType *sub_563980();
-   *
-   * What it does:
-   * Constructs the static `EEconResourceTypeInfo` descriptor (`stru_10ACEF8`
-   * in the binary) in place and returns it; construction preregisters
-   * `EEconResource` with the reflection registry. Called from the CRT
-   * static-initializer array via FUN_00BCA7F0.
+   * Constructs the static `EEconResourceTypeInfo` descriptor in place and returns it; construction preregisters
+   * `EEconResource` with the reflection registry.
    */
-  [[nodiscard]] gpg::REnumType* preregister_EEconResourceTypeInfo();
+  [[nodiscard]] scfa::REnumType* preregister_EEconResourceTypeInfo();
 } // namespace moho

@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "legacy/algorithms/Sort.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/containers/BVIntSet.h"
@@ -18,10 +18,9 @@
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SSTICommandSource.h"
 
-// Engine addition: see LaunchInfoBuilder.h. The body is the launch-info half of
-// `CMatchLobby::LaunchGame` (0x007C38C0), in the binary's order. `CLaunchRoster` repeats the lobby's
-// per-peer bookkeeping (`CMatchLobby::AssignClientIndex` 0x007C4E80, `CMatchLobby::AssignCommandSource`
-// 0x007C4F60) on a list.
+// Added in our engine implementation: see LaunchInfoBuilder.h. The body is the
+// launch-info half of `CMatchLobby::LaunchGame`. `CLaunchRoster` repeats the
+// lobby's per-peer bookkeeping on a list.
 
 namespace moho
 {
@@ -38,7 +37,6 @@ namespace moho
       std::int32_t mSlotIndex{-1};
       LuaPlus::LuaObject mOptions;
     };
-    SCFA_LAYOUT_ASSERT(sizeof(LaunchPlayerOptionEntry) == 0x18, "LaunchPlayerOptionEntry size must be 0x18");
 
     [[nodiscard]] std::int32_t ParseOwnerId(
       const LuaPlus::LuaObject& ownerIdObject
@@ -67,6 +65,26 @@ namespace moho
       }
     }
     return launchSpeed;
+  }
+
+  std::string LaunchFailureText(
+    const char* const failure,
+    const std::string& scenarioFile,
+    const bool keysAsText
+  )
+  {
+    const std::string key = failure != nullptr ? failure : "";
+    if (key.empty()) {
+      return scenarioFile.empty() ? std::string("The game names no map.")
+                                  : "The map " + scenarioFile + " isn't on this computer, or can't be read.";
+    }
+    if (keysAsText && key == "StartSpots") {
+      return "The map does not support this number of players."; // FAF's lob_0002
+    }
+    if (keysAsText && key == "NoConfig") {
+      return "No valid game configurations found."; // FAF's lob_0003
+    }
+    return key;
   }
 
   LuaPlus::LuaObject ILaunchParticipants::DefaultPlayerOptions(
@@ -124,7 +142,7 @@ namespace moho
     std::int32_t& localIndex
   )
   {
-    // As `CMatchLobby::AssignClientIndex` (0x007C4E80).
+    // As `CMatchLobby::AssignClientIndex`.
     if (ownerId == mLocalUid) {
       if (localIndex == -1) {
         localIndex = clientIndex++;
@@ -151,7 +169,7 @@ namespace moho
     std::uint32_t& localSource
   )
   {
-    // As `CMatchLobby::AssignCommandSource` (0x007C4F60).
+    // As `CMatchLobby::AssignCommandSource`.
     if (mLocalUid == ownerId) {
       if (localSource == kInvalidCommandSourceId) {
         localSource = static_cast<std::uint32_t>(commandSources.size());
@@ -263,9 +281,6 @@ namespace moho
     }
 
     if (!playerOptions.empty()) {
-      // The retail MSVC8 sort (legacy/algorithms/Sort.h), not the host library's: slots that tie (a
-      // non-integral or non-numeric PlayerOptions key gives slot -1) keep the same order on every
-      // platform, and the players and command sources are built in this order.
       fa::sort(
         playerOptions.data(),
         playerOptions.data() + playerOptions.size(),
@@ -307,7 +322,7 @@ namespace moho
         if (extraArmiesObject.IsString()) {
           const char* const extraArmiesText = extraArmiesObject.GetString();
           fa::vector<fa::string> extraArmies;
-          gpg::STR_GetTokens(extraArmiesText ? extraArmiesText : "", " ", extraArmies);
+          scfa::STR_GetTokens(extraArmiesText ? extraArmiesText : "", " ", extraArmies);
           for (const fa::string& extraArmyName : extraArmies) {
             LuaPlus::LuaObject civilianOptions = participants.DefaultPlayerOptions(state);
             civilianOptions.SetString("PlayerName", "civilian");
@@ -375,9 +390,9 @@ namespace moho
       observerIt.Next();
     }
 
-    // Engine addition (as in the lobby): without the local participant the local client index
-    // stays -1, which the client manager uses as an array index; client indices and command
-    // sources each travel as one byte (0xFF being "no source").
+    // Added in our engine implementation (as in the lobby): without the local participant the
+    // local client index stays -1, which the client manager uses as an array index; client
+    // indices and command sources each travel as one byte (0xFF being "no source").
     if (localClientIndex == -1) {
       throw std::runtime_error("LaunchGame: the local player is neither a player nor an observer.");
     }

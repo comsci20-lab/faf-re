@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPR.11, WPL.18): prints what the
-// engine's static initialisers registered, in registration order:
+// Added in our engine implementation (dedicated-server plan WPL.4, WPR.11, WPL.18):
+// prints what the engine's static initialisers registered, in registration order:
 //
 //   - every Lua init-form set and its forms (name and group), in the order
 //     RunInits adds them to a Lua state (so the order of the Lua tables they fill);
-//   - every reflection type in gpg::GetRTypeVec() order;
+//   - every reflection type in scfa::GetRTypeVec() order;
 //   - every console command (CON_GetCommandList, sorted by name).
 //
 // Linked against all of an executable's engine objects in that executable's
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/containers/String.h"
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -58,14 +58,14 @@ int main(
 
   // Types finalised during static init (LookupRType), in type-index order.
   int types = 0;
-  for (const gpg::RType* const type : gpg::GetRTypeVec()) {
+  for (const scfa::RType* const type : scfa::GetRTypeVec()) {
     std::println(out, "type {} {}", types, type != nullptr ? type->GetName() : "(null)");
     ++types;
   }
 
   // Types pre-registered (keyed by type_info address, so listed by name).
   std::vector<std::string> preregistered;
-  for (const auto& entry : gpg::GetRTypePreregisteredMap()) {
+  for (const auto& entry : scfa::GetRTypePreregisteredMap()) {
     preregistered.emplace_back(entry.second != nullptr ? entry.second->GetName() : "(null)");
   }
   std::sort(preregistered.begin(), preregistered.end());

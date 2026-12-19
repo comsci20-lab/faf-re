@@ -14,8 +14,8 @@
 //   {"srcId":1,"destId":2,"webrtc":{"candidate":"<sdp line>","mid":"0"}}
 //
 // Threading: every method may be called from any thread. libdatachannel runs
-// its own threads; onData is called from them. Signals queue until
-// TakeSignals. Engine addition, not recovered code.
+// its own threads; onData is called from them. Signals queue until TakeSignals.
+// Added in our engine implementation.
 
 #include "netlink/Signal.h"
 

@@ -3,9 +3,6 @@
 #include "IClient.h"
 using namespace moho;
 
-/**
- * Address: 0x0053B5E0 (FUN_0053B5E0)
- */
 IClient::IClient(
   const char* name,
   const int index,
@@ -17,9 +14,6 @@ IClient::IClient(
 {}
 
 /**
- * Address: 0x0053B5C0 (FUN_0053B5C0)
- *
- * What it does:
  * Returns the client index lane stored in this record.
  */
 int IClient::GetIndex() const
@@ -28,9 +22,6 @@ int IClient::GetIndex() const
 }
 
 /**
- * Address: 0x0053B5D0 (FUN_0053B5D0)
- *
- * What it does:
  * Returns the owner-id lane stored in this record.
  */
 int32_t IClient::GetOwnerId() const

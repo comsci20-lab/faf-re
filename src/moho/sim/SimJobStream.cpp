@@ -10,7 +10,7 @@
 #include <Windows.h>
 #include "platform/SpinPause.h"
 
-#include "gpg/core/profiling/Profiler.h"
+#include "scfa/core/profiling/Profiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/sim/SimThreadRole.h"
 #include "moho/sim/SimWorkerPool.h"

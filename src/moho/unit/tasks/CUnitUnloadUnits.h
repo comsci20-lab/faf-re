@@ -2,7 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -11,11 +10,11 @@
 #include "moho/entity/Entity.h"
 #include "moho/task/CCommandTask.h"
 
-namespace gpg
+namespace scfa
 {
   class ReadArchive;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
@@ -30,30 +29,20 @@ namespace moho
   {
   public:
     /**
-     * Address: 0x00625E80 (FUN_00625E80, Moho::CUnitUnloadUnits::CUnitUnloadUnits)
-     *
-     * What it does:
      * Initializes one detached unload-units task with cleared goal/set/link
      * lanes.
      */
     CUnitUnloadUnits();
 
     /**
-     * Address: 0x00626070 (FUN_00626070, Moho::CUnitUnloadUnits::~CUnitUnloadUnits)
-     *
-     * What it does:
      * Clears owner-unit unload state, requests variable-data refresh, unlinks
      * task-owner weak-link lane, then tears down base task state.
      */
     ~CUnitUnloadUnits() override;
 
     /**
-     * Address: 0x00625EE0 (FUN_00625EE0, Moho::CUnitUnloadUnits::CUnitUnloadUnits)
-     *
-     * What it does:
-     * Initializes one unload-units task from dispatch context, copies unload
-     * goal rectangle state, collects eligible transported units, links the
-     * loaded-unit set into EntityDB, and updates owner unit unload state.
+     * Initializes one unload-units task from dispatch context, copies unload goal rectangle state, collects eligible
+     * transported units, links the loaded-unit set into EntityDB, and updates owner unit unload state.
      */
     CUnitUnloadUnits(
       CUnitCommand* ownerCommand,
@@ -63,9 +52,6 @@ namespace moho
     );
 
     /**
-     * Address: 0x00626330 (FUN_00626330, Moho::CUnitUnloadUnits::operator new)
-     *
-     * What it does:
      * Allocates one unload-units task and forwards constructor arguments into
      * in-place construction.
      */
@@ -77,62 +63,28 @@ namespace moho
     );
 
     /**
-     * Address: 0x00626390 (FUN_00626390, Moho::CUnitUnloadUnits::TaskTick)
-     *
-     * What it does:
-     * Runs unload state transitions, detaches transported units, lands/warps
-     * them onto valid map positions, and optionally issues one follow-up move
-     * command toward the unload goal.
+     * Runs unload state transitions, detaches transported units, lands/warps them onto valid map positions, and
+     * optionally issues one follow-up move command toward the unload goal.
      */
     int Execute() override;
 
     /**
-     * Address: 0x00629880 (FUN_00629880, Moho::CUnitUnloadUnits::MemberDeserialize)
-     *
-     * What it does:
      * Reads base command-task state, unload-goal payload, task-state booleans,
      * and loaded-unit entity-set lanes from archive storage.
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * Address: 0x00629950 (FUN_00629950, Moho::CUnitUnloadUnits::MemberSerialize)
-     *
-     * What it does:
      * Writes base command-task state, unload-goal payload, task-state booleans,
      * and loaded-unit entity-set lanes into archive storage.
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
   public:
-    SCFA_PACKED_PLACE(EntitySetTemplate<Unit> mLoadedUnits); // 0x58
-    SNavGoal mUnloadGoal;                        // 0x30
-    bool mIsStagingPlatform;                     // 0x54
-    bool mHasEligibleLoadedUnits;                // 0x55
-    std::uint8_t mPad56_57[2];                   // 0x56
-    SCFA_RETAIL_PLACE(EntitySetTemplate<Unit> mLoadedUnits); // 0x58
-    WeakPtr<CUnitCommand> mOwnerCommandLinkLane; // 0x80
+    EntitySetTemplate<Unit> mLoadedUnits;
+    SNavGoal mUnloadGoal;
+    bool mIsStagingPlatform;
+    bool mHasEligibleLoadedUnits;
+    WeakPtr<CUnitCommand> mOwnerCommandLinkLane;
   };
-
-  SCFA_LAYOUT_ASSERT(sizeof(CUnitUnloadUnits) == 0x88, "CUnitUnloadUnits size must be 0x88");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitUnloadUnits, mUnloadGoal) == 0x30,
-    "CUnitUnloadUnits::mUnloadGoal offset must be 0x30"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitUnloadUnits, mIsStagingPlatform) == 0x54,
-    "CUnitUnloadUnits::mIsStagingPlatform offset must be 0x54"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitUnloadUnits, mHasEligibleLoadedUnits) == 0x55,
-    "CUnitUnloadUnits::mHasEligibleLoadedUnits offset must be 0x55"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitUnloadUnits, mLoadedUnits) == 0x58,
-    "CUnitUnloadUnits::mLoadedUnits offset must be 0x58"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitUnloadUnits, mOwnerCommandLinkLane) == 0x80,
-    "CUnitUnloadUnits::mOwnerCommandLinkLane offset must be 0x80"
-  );
 } // namespace moho

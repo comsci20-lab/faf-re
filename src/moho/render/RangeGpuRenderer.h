@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // `ren_GpuRanges`: range.fx's "Cast" pass as one instanced draw per ring batch
 // from a structured buffer (RangeGpuShader.h), with the technique's own
@@ -17,13 +17,13 @@
 #include "moho/misc/RangeExtractor.h"
 #include "moho/render/GpuArrayStream.h"
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
   class GpuBuffer;
   class GpuProgram;
   class VertexBuffer;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -41,9 +41,8 @@ namespace moho
     [[nodiscard]] bool IsActive();
 
     /**
-     * Uploads every payload one `func_RenderRings` call casts, fill and edge
-     * ones in one array, and the ring template if it changed. False when this
-     * path cannot draw them.
+     * Uploads every payload one `func_RenderRings` call casts, fill and edge ones in one array, and the ring template
+     * if it changed. False when this path cannot draw them.
      */
     [[nodiscard]] bool Upload(RangeRenderer& renderer, std::span<const SRangeExtractionPayload> payloads);
 
@@ -55,13 +54,13 @@ namespace moho
 
     [[nodiscard]] bool RefreshCylinder(RangeRenderer& renderer);
 
-    gpg::gal::Device* mDevice = nullptr;
+    scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
-    std::shared_ptr<gpg::gal::GpuProgram> mProgram;
-    std::shared_ptr<gpg::gal::GpuBuffer> mCylinder;
-    const gpg::gal::VertexBuffer* mCylinderSource = nullptr;
+    std::shared_ptr<scfa::gal::GpuProgram> mProgram;
+    std::shared_ptr<scfa::gal::GpuBuffer> mCylinder;
+    const scfa::gal::VertexBuffer* mCylinderSource = nullptr;
     std::uint64_t mCylinderGeneration = ~0ULL; // RangeRenderer::TemplateGeneration of the copy
-    gpg::gal::GpuBuffer* mPayloadBuffer = nullptr;
+    scfa::gal::GpuBuffer* mPayloadBuffer = nullptr;
     GpuArrayStream mPayloadStream{"RangePayloads", sizeof(SRangeExtractionPayload)};
   };
 } // namespace moho

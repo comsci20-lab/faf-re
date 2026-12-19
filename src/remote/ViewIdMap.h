@@ -11,10 +11,10 @@
 
 #include "remote/wire/EntityFrame.h"
 
-// Engine addition, server mode (plan WP5.9, decision D6): the ids one view's client sees. A raw
-// sim id tells a player things the view should not: a blip's serial counts the observed army's
-// blips, a foreign projectile's serial counts that army's shots, and a command id's low part
-// counts every command anyone issued. So for one view the server renumbers
+// Added in our engine implementation, server mode (plan WP5.9, decision D6): the ids one view's
+// client sees. A raw sim id tells a player things the view should not: a blip's serial counts
+// the observed army's blips, a foreign projectile's serial counts that army's shots, and a
+// command id's low part counts every command anyone issued. So for one view the server renumbers
 //
 //   - recon blips (entity family 3) and foreign projectiles (family 1 whose source byte is not
 //     the view's army): a view id keeps the family nibble and the source byte (the client reads
@@ -57,9 +57,8 @@ namespace scfa::remote
     using OwnCommandTest = std::function<bool(std::uint32_t commandId)>;
 
     /**
-     * Rewrites every id field of `frame` (record ids, attachment parents and children, a unit's
-     * creator, selection inheritor, focus, guarded unit, target blip, commands and build queue)
-     * into view ids, allocating on first appearance, and sorts the records by their new ids.
+     * Rewrites every id field of `frame` (record ids, attachment parents and children, a unit's creator, selection
+     * inheritor, focus, guarded unit, target blip, commands and build queue) into view ids.
      */
     void Translate(wire::SViewFrame& frame, const OwnCommandTest& isOwnCommand);
     /** `simId` as this view's client knows it, allocating on first appearance. */
@@ -84,7 +83,7 @@ namespace scfa::remote
      * Beats a retired view id still translates inbound: a client's command can name an entity it
      * still shows for its latency after the sim deleted it, and the sim should get that command as
      * a lockstep client's would arrive. Well under the ~99 beats after which the sim reuses a
-     * released serial (`EntityDB` 0x00684560's 100-slot ring), so a late id never reaches a newer entity.
+     * released serial, so a late id never reaches a newer entity.
      */
     static constexpr std::uint32_t kInboundGraceBeats = 50;
 

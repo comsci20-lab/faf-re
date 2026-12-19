@@ -48,7 +48,9 @@ add_executable(scfa_remote_tests EXCLUDE_FROM_ALL WireTests.cpp EffectHostingTes
     DecalSoundLaneTests.cpp
     AnimationTracksTests.cpp
     ShotLeadTests.cpp
-    ${CMAKE_SOURCE_DIR}/src/server/EffectOpEncoder.cpp ${CMAKE_SOURCE_DIR}/src/server/EffectOpRecorder.cpp)
+    StateDigestTests.cpp
+    ${CMAKE_SOURCE_DIR}/src/server/EffectOpEncoder.cpp ${CMAKE_SOURCE_DIR}/src/server/EffectOpRecorder.cpp
+    ${CMAKE_SOURCE_DIR}/src/headless/StateDigest.cpp)
   target_link_libraries(scfa_remote_tests PRIVATE scfa_engine gtest_main)
   target_compile_definitions(scfa_remote_tests PRIVATE SCFA_SERVER_MODE=1
     SCFA_SYNC_POLICY_DIR="${CMAKE_SOURCE_DIR}/tools/sync-routing/policy")

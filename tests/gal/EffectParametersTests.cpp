@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// gpg/gal/effects/EffectParameters.h: the $Globals image the Direct3D 12 and Vulkan backends upload,
+// scfa/gal/effects/EffectParameters.h: the $Globals image the Direct3D 12 and Vulkan backends upload,
 // written with Direct3D 9 / Effects 11 semantics. The offsets come from the HLSL packing rules (see
 // ModernHlslTests.cpp); the conversions are the ones the setters document: values converted to the
 // parameter's scalar type, SetValue's packed 4-byte components taken as bits, a row-major matrix
@@ -15,11 +15,11 @@
 
 #include "GalTestSupport.h"
 #include <memory>
-#include "gpg/gal/effects/EffectDescription.h"
-#include "gpg/gal/effects/EffectParameters.h"
-#include "gpg/gal/effects/ModernHlsl.h"
+#include "scfa/gal/effects/EffectDescription.h"
+#include "scfa/gal/effects/EffectParameters.h"
+#include "scfa/gal/effects/ModernHlsl.h"
 
-using namespace gpg::gal::effects;
+using namespace scfa::gal::effects;
 using scfa_gal_tests::Bits;
 using scfa_gal_tests::FloatAt;
 using scfa_gal_tests::IntAt;
@@ -343,8 +343,8 @@ TEST_F(
   EXPECT_TRUE(mStore.Binding(texture).Empty());
   EXPECT_TRUE(mStore.Binding(99U).Empty());
 
-  const std::shared_ptr<gpg::gal::Texture> image(new scfa_gal_tests::FakeTexture());
-  const std::shared_ptr<gpg::gal::RenderTarget> target(new scfa_gal_tests::FakeRenderTarget());
+  const std::shared_ptr<scfa::gal::Texture> image(new scfa_gal_tests::FakeTexture());
+  const std::shared_ptr<scfa::gal::RenderTarget> target(new scfa_gal_tests::FakeRenderTarget());
   const std::uint64_t version = mStore.Version();
   mStore.SetTexture(texture, image);
   EXPECT_EQ(mStore.Binding(texture).texture.get(), image.get());

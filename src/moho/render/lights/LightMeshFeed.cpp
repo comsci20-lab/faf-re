@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/mesh/Mesh.h"
 #include "moho/mesh/MeshBatchKey.h"
@@ -237,7 +237,7 @@ namespace moho::lights
       static int sLogBudget = 150;
       if (sLogBudget > 0) {
         --sLogBudget;
-        gpg::Logf(
+        scfa::Logf(
           "DynLights: mesh LOD shader=%s albedo=%s%s specular=%s%s: glow area=%.3f team=%.2f hue=(%.2f %.2f %.2f) -> "
           "intensity %.3f",
           shader.c_str(),
@@ -379,7 +379,7 @@ namespace moho::lights
       }
     }
     if ((++sFrame % 240) == 1) {
-      gpg::Logf(
+      scfa::Logf(
         "DynLights: %u mesh lights, %u shadow casters this frame; buckets: cast %u, no stage %u, no depth bit %u, "
         "unresolved %u, no technique %u",
         static_cast<unsigned>(emitted),
@@ -392,7 +392,7 @@ namespace moho::lights
       );
       for (std::size_t i = 0; i < gOccluders.size() && i < 3; ++i) {
         const Occluder& o = gOccluders[i];
-        gpg::Logf(
+        scfa::Logf(
           "DynLights:   caster %u centre (%.1f %.1f %.1f) half extents (%.2f %.2f %.2f)",
           static_cast<unsigned>(i),
           o.center[0],

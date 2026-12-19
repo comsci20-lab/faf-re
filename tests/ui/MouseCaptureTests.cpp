@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The window's mouse capture and the Maui event mapper (moho/ui/CMauiEventMapper.cpp): a capture a press took (every
 // Maui Button posts a dragger on its press) goes with the mapper. The in-game launcher's switch to a game's lobby
-// destroys the frames while the mouse may still be captured; the binary only cleared the flag, so the window kept
-// every mouse event, its title bar and close button included.
+// destroys the frames while the mouse may still be captured, so the window kept every mouse event, its title bar and
+// close button included.
 #include <cstdint>
 
 #include <gtest/gtest.h>

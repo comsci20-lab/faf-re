@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/gal/DeviceContext.hpp"
+#include "scfa/gal/DeviceContext.hpp"
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
 }
@@ -24,14 +24,11 @@ namespace moho::water
 {
   // Whether the water effect gets the patch on this API: the Direct3D 10 effect dialect backends. The switches below
   // are shader constants set every frame, so all of them change at once in a running game.
-  [[nodiscard]] bool ReflectionPatchWanted(gpg::gal::DeviceApi api);
+  [[nodiscard]] bool ReflectionPatchWanted(scfa::gal::DeviceApi api);
 
   // Once per frame right before the water is drawn, with the world's colour and depth targets bound: copies the scene
-  // depth, binds it and the parameters to the water effect. The parameters of the effects that need no depth (the
-  // sheen) are bound regardless; the others are bound "off" when the view cannot use the depth (orthographic, no
-  // sampled depth, a backend that cannot copy it). `shadow`: the viewport's shadow renderer (the sun shadow map of the
-  // units for the water), null for none.
-  void BindWaterReflections(gpg::gal::Device* device, const moho::GeomCamera3& camera, const moho::Shadow* shadow);
+  // depth, binds it and the parameters to the water effect.
+  void BindWaterReflections(scfa::gal::Device* device, const moho::GeomCamera3& camera, const moho::Shadow* shadow);
 
   // Frees the GPU resources (a device reset, shutdown).
   void ReleaseWaterReflections();

@@ -1,52 +1,50 @@
 # Every translation unit of the engine. Add a new .cpp here, in its place.
 #
 # The ORDER IS LOAD-BEARING. Each translation unit's dynamic initialisers go
-# into .CRT$XCU in object order, so this list is the engine's static-init
-# order; it matches the shipped binary's __xc_a array (reflection types must
-# register before any dependent type's Init() runs). Objects are passed to the
-# linker in this order.
+# into .CRT$XCU in object order, so this list is the engine's static-init order.
+# Objects are passed to the linker in this order.
 #
 # Paths are relative to src/. ${SCFA_DEPENDENCIES_DIR} is the dependencies/
 # tree (FX11's sources compile into the engine directly).
 
 set(SCFA_ENGINE_SOURCES
-  gpg/core/algorithms/Cluster.cpp
-  gpg/core/algorithms/MD5.cpp
-  gpg/core/algorithms/SHA256.cpp
-  gpg/core/algorithms/AStarSearch.cpp
-  gpg/core/containers/ArchiveSerialization.cpp
+  scfa/core/algorithms/Cluster.cpp
+  scfa/core/algorithms/MD5.cpp
+  scfa/core/algorithms/SHA256.cpp
+  scfa/core/algorithms/AStarSearch.cpp
+  scfa/core/containers/ArchiveSerialization.cpp
   moho/misc/CrtRuntimeExportedHelpers.cpp
   moho/misc/RuntimeTuningGlobals.cpp
   moho/misc/OfflineTranslation.cpp
   moho/misc/StringUtils.cpp
   moho/misc/ID3DDeviceResources.cpp
-  gpg/core/reflection/voidTypeInfo.cpp
-  gpg/core/reflection/RIntegerTypes.cpp
-  gpg/core/reflection/RBoolType.cpp
-  gpg/core/reflection/RFloatType.cpp
-  gpg/core/reflection/RStringType.cpp
+  scfa/core/reflection/voidTypeInfo.cpp
+  scfa/core/reflection/RIntegerTypes.cpp
+  scfa/core/reflection/RBoolType.cpp
+  scfa/core/reflection/RFloatType.cpp
+  scfa/core/reflection/RStringType.cpp
   moho/command/SSTICommandIssueData.cpp
-  gpg/core/reflection/RTypeTypeInfo.cpp
-  gpg/core/reflection/RObjectTypeInfo.cpp
-  gpg/gal/backends/d3d9/D3D9BaseClasses.cpp
-  gpg/gal/backends/d3d9/DeviceD3D9.cpp
-  gpg/gal/backends/d3d9/Float16HardwareVertexFormatterD3D9.cpp
-  gpg/gal/backends/d3d9/VertexFormatD3D9.cpp
-  gpg/gal/backends/d3d9/EffectTechniqueD3D9.cpp
-  gpg/gal/backends/d3d9/EffectVariableD3D9.cpp
-  gpg/gal/backends/d3d9/IndexBufferD3D9.cpp
-  gpg/gal/backends/d3d9/VertexBufferD3D9.cpp
-  gpg/gal/backends/d3d9/TextureD3D9.cpp
-  gpg/gal/backends/d3d9/HardwareVertexFormatterD3D9.cpp
-  gpg/gal/backends/d3d9/AdapterD3D9.cpp
-  gpg/gal/backends/d3d9/AdapterModeD3D9.cpp
-  gpg/gal/backends/d3d9/PipelineStateD3D9.cpp
-  gpg/gal/backends/d3d9/EffectD3D9.cpp
-  gpg/gal/backends/d3d9/RenderTargetD3D9.cpp
-  gpg/gal/backends/d3d9/DepthStencilTargetD3D9.cpp
-  gpg/gal/backends/d3d9/CubeRenderTargetD3D9.cpp
-  gpg/gal/backends/d3d9/D3D9DebugDump.cpp
-  gpg/gal/backends/d3d9/StateManagerD3D9.cpp
+  scfa/core/reflection/RTypeTypeInfo.cpp
+  scfa/core/reflection/RObjectTypeInfo.cpp
+  scfa/gal/backends/d3d9/D3D9BaseClasses.cpp
+  scfa/gal/backends/d3d9/DeviceD3D9.cpp
+  scfa/gal/backends/d3d9/Float16HardwareVertexFormatterD3D9.cpp
+  scfa/gal/backends/d3d9/VertexFormatD3D9.cpp
+  scfa/gal/backends/d3d9/EffectTechniqueD3D9.cpp
+  scfa/gal/backends/d3d9/EffectVariableD3D9.cpp
+  scfa/gal/backends/d3d9/IndexBufferD3D9.cpp
+  scfa/gal/backends/d3d9/VertexBufferD3D9.cpp
+  scfa/gal/backends/d3d9/TextureD3D9.cpp
+  scfa/gal/backends/d3d9/HardwareVertexFormatterD3D9.cpp
+  scfa/gal/backends/d3d9/AdapterD3D9.cpp
+  scfa/gal/backends/d3d9/AdapterModeD3D9.cpp
+  scfa/gal/backends/d3d9/PipelineStateD3D9.cpp
+  scfa/gal/backends/d3d9/EffectD3D9.cpp
+  scfa/gal/backends/d3d9/RenderTargetD3D9.cpp
+  scfa/gal/backends/d3d9/DepthStencilTargetD3D9.cpp
+  scfa/gal/backends/d3d9/CubeRenderTargetD3D9.cpp
+  scfa/gal/backends/d3d9/D3D9DebugDump.cpp
+  scfa/gal/backends/d3d9/StateManagerD3D9.cpp
   legacy/containers/Map.cpp
   legacy/containers/Set.cpp
   legacy/containers/SlabAllocator.cpp
@@ -57,73 +55,76 @@ set(SCFA_ENGINE_SOURCES
   legacy/thread/Condition.cpp
   legacy/thread/Mutex.cpp
   lua/LuaAssertion.cpp
-  gpg/gal/backends/d3d10/HardwareVertexFormatterD3D10.cpp
-  gpg/gal/backends/d3d10/Float16HardwareVertexFormatterD3D10.cpp
-  gpg/gal/backends/d3d10/DeviceD3D10.cpp
-  gpg/gal/backends/d3d10/AdapterD3D10.cpp
-  gpg/gal/backends/d3d10/PipelineStateD3D10.cpp
-  gpg/gal/backends/d3d10/CursorD3D10.cpp
-  gpg/gal/backends/d3d10/D3D10Misc.cpp
-  gpg/gal/backends/d3d10/RenderTargetD3D10.cpp
-  gpg/gal/backends/d3d10/TextureD3D10.cpp
-  gpg/gal/backends/d3d10/DepthStencilTargetD3D10.cpp
-  gpg/gal/backends/d3d10/EffectTechniqueD3D10.cpp
-  gpg/gal/backends/d3d10/CubeRenderTargetD3D10.cpp
-  gpg/gal/backends/d3d10/IndexBufferD3D10.cpp
-  gpg/gal/backends/d3d10/VertexBufferD3D10.cpp
-  gpg/gal/backends/d3d10/VertexFormatD3D10.cpp
-  gpg/gal/backends/d3d10/EffectD3D10.cpp
-  gpg/gal/backends/d3d10/EffectVariableD3D10.cpp
-  gpg/gal/backends/d3d11/D3D11Effects.cpp
-  gpg/gal/backends/d3d11/D3D11Resources.cpp
-  gpg/gal/backends/d3d11/D3D11VertexLayouts.cpp
-  gpg/gal/backends/d3d11/DeviceD3D11.cpp
-  gpg/gal/backends/d3d11/EffectSourceD3D11.cpp
-  gpg/gal/backends/d3d11/GpuDrivenD3D11.cpp
-  gpg/gal/backends/common/BackendErrors.cpp
-  gpg/gal/backends/common/BlockCompression.cpp
-  gpg/gal/backends/dxgi/DxgiFormats.cpp
-  gpg/gal/effects/EffectText.cpp
-  gpg/gal/effects/EffectDescription.cpp
-  gpg/gal/effects/ModernHlsl.cpp
-  gpg/gal/effects/ShaderCompiler.cpp
-  gpg/gal/effects/EffectParameters.cpp
-  gpg/gal/effects/EffectRuntime.cpp
-  gpg/gal/backends/common/ImageCodec.cpp
-  gpg/gal/backends/common/ImageCodecDirectXTex.cpp
-  gpg/core/utils/EmbeddedFiles.cpp
-  gpg/gal/backends/common/LockShadow.cpp
-  gpg/gal/backends/common/RuntimeInfo.cpp
-  gpg/gal/backends/common/WindowsCursor.cpp
-  gpg/gal/backends/d3d12/D3D12Core.cpp
-  gpg/gal/backends/d3d12/ResourcesD3D12.cpp
-  gpg/gal/backends/d3d12/DeviceD3D12.cpp
-  gpg/gal/backends/d3d12/GpuDrivenD3D12.cpp
-  gpg/gal/backends/d3d12/RayTracingD3D12.cpp
-  gpg/gal/backends/d3d12/PipelineCacheD3D12.cpp
-  gpg/gal/effects/SpirvReflect.cpp
-  gpg/gal/backends/vulkan/VulkanLoader.cpp
-  gpg/gal/backends/vulkan/VulkanSurface.cpp
-  gpg/gal/backends/vulkan/VulkanCore.cpp
-  gpg/gal/backends/vulkan/VulkanMemoryAllocator.cpp
-  gpg/gal/backends/vulkan/ResourcesVulkan.cpp
-  gpg/gal/backends/vulkan/DeviceVulkan.cpp
-  gpg/gal/backends/vulkan/GpuDrivenVulkan.cpp
-  gpg/gal/backends/vulkan/RayTracingVulkan.cpp
-  gpg/gal/backends/vulkan/PipelineCacheVulkan.cpp
-  gpg/gal/PipelineDiskCache.cpp
-  gpg/gal/backends/dxgi/DxgiFactory.cpp
-  gpg/gal/backends/dxgi/DxgiSwapChain.cpp
+  scfa/gal/backends/d3d10/HardwareVertexFormatterD3D10.cpp
+  scfa/gal/backends/d3d10/Float16HardwareVertexFormatterD3D10.cpp
+  scfa/gal/backends/d3d10/DeviceD3D10.cpp
+  scfa/gal/backends/d3d10/AdapterD3D10.cpp
+  scfa/gal/backends/d3d10/PipelineStateD3D10.cpp
+  scfa/gal/backends/d3d10/CursorD3D10.cpp
+  scfa/gal/backends/d3d10/D3D10Misc.cpp
+  scfa/gal/backends/d3d10/RenderTargetD3D10.cpp
+  scfa/gal/backends/d3d10/TextureD3D10.cpp
+  scfa/gal/backends/d3d10/DepthStencilTargetD3D10.cpp
+  scfa/gal/backends/d3d10/EffectTechniqueD3D10.cpp
+  scfa/gal/backends/d3d10/CubeRenderTargetD3D10.cpp
+  scfa/gal/backends/d3d10/IndexBufferD3D10.cpp
+  scfa/gal/backends/d3d10/VertexBufferD3D10.cpp
+  scfa/gal/backends/d3d10/VertexFormatD3D10.cpp
+  scfa/gal/backends/d3d10/EffectD3D10.cpp
+  scfa/gal/backends/d3d10/EffectVariableD3D10.cpp
+  scfa/gal/backends/d3d11/D3D11Effects.cpp
+  scfa/gal/backends/d3d11/D3D11Resources.cpp
+  scfa/gal/backends/d3d11/D3D11VertexLayouts.cpp
+  scfa/gal/backends/d3d11/DeviceD3D11.cpp
+  scfa/gal/backends/d3d11/EffectSourceD3D11.cpp
+  scfa/gal/backends/d3d11/GpuDrivenD3D11.cpp
+  scfa/gal/backends/common/BackendErrors.cpp
+  scfa/gal/backends/common/BlockCompression.cpp
+  scfa/gal/backends/dxgi/DxgiFormats.cpp
+  scfa/gal/effects/EffectText.cpp
+  scfa/gal/effects/EffectDescription.cpp
+  scfa/gal/effects/ModernHlsl.cpp
+  scfa/gal/effects/ShaderCompiler.cpp
+  scfa/gal/effects/EffectParameters.cpp
+  scfa/gal/effects/EffectRuntime.cpp
+  scfa/gal/backends/common/ImageCodec.cpp
+  scfa/gal/backends/common/ImageCodecDirectXTex.cpp
+  scfa/core/utils/EmbeddedFiles.cpp
+  scfa/gal/backends/common/LockShadow.cpp
+  scfa/gal/backends/common/RuntimeInfo.cpp
+  scfa/gal/backends/common/WindowsCursor.cpp
+  scfa/gal/backends/d3d12/D3D12Core.cpp
+  scfa/gal/backends/d3d12/ResourcesD3D12.cpp
+  scfa/gal/backends/d3d12/DeviceD3D12.cpp
+  scfa/gal/backends/d3d12/GpuDrivenD3D12.cpp
+  scfa/gal/backends/d3d12/RayTracingD3D12.cpp
+  scfa/gal/backends/d3d12/PipelineCacheD3D12.cpp
+  scfa/gal/effects/SpirvReflect.cpp
+  scfa/gal/backends/vulkan/Vulkan11.cpp
+  scfa/gal/backends/vulkan/VulkanLoader.cpp
+  scfa/gal/backends/vulkan/VulkanSurface.cpp
+  scfa/gal/backends/vulkan/VulkanCore.cpp
+  scfa/gal/backends/vulkan/VulkanMemoryAllocator.cpp
+  scfa/gal/backends/vulkan/ResourcesVulkan.cpp
+  scfa/gal/backends/vulkan/DeviceVulkan.cpp
+  scfa/gal/backends/vulkan/GpuDrivenVulkan.cpp
+  scfa/gal/backends/vulkan/RayTracingVulkan.cpp
+  scfa/gal/backends/vulkan/PipelineCacheVulkan.cpp
+  scfa/gal/PipelineDiskCache.cpp
+  scfa/gal/PipelineBuildWatch.cpp
+  scfa/gal/PipelineList.cpp
+  scfa/gal/backends/dxgi/DxgiFactory.cpp
+  scfa/gal/backends/dxgi/DxgiSwapChain.cpp
   ${SCFA_DEPENDENCIES_DIR}/FX11/d3dxGlobal.cpp
   ${SCFA_DEPENDENCIES_DIR}/FX11/EffectAPI.cpp
   ${SCFA_DEPENDENCIES_DIR}/FX11/EffectLoad.cpp
   ${SCFA_DEPENDENCIES_DIR}/FX11/EffectNonRuntime.cpp
   ${SCFA_DEPENDENCIES_DIR}/FX11/EffectReflection.cpp
   ${SCFA_DEPENDENCIES_DIR}/FX11/EffectRuntime.cpp
-  gpg/core/reflection/Reflection.cpp
-  gpg/core/reflection/ReflectionRefAdapters.cpp
-  gpg/core/reflection/ReflectionPointerTypes.cpp
-  gpg/core/reflection/ReflectionTypes.cpp
+  scfa/core/reflection/Reflection.cpp
+  scfa/core/reflection/ReflectionRefAdapters.cpp
+  scfa/core/reflection/ReflectionPointerTypes.cpp
+  scfa/core/reflection/ReflectionTypes.cpp
   lua/LuaTableIterator.cpp
   lua/LuaDump.cpp
   lua/LuaError.cpp
@@ -135,19 +136,19 @@ set(SCFA_ENGINE_SOURCES
   lua/LuaStateSerializer.cpp
   lua/LuaStateTypeInfo.cpp
   moho/lua/UnrecoveredLuaCallbackStubs.cpp
-  gpg/core/streams/MemBufferStream.cpp
-  gpg/core/streams/PipeStream.cpp
-  gpg/core/streams/Stream.cpp
-  gpg/core/streams/ZLibOutputFilterStream.cpp
-  gpg/core/containers/ArchiveTokenTypeInfo.cpp
-  gpg/core/containers/Array2D.cpp
-  gpg/core/containers/BitArray2D.cpp
-  gpg/core/containers/ReadArchive.cpp
-  gpg/core/containers/String.cpp
-  gpg/core/containers/WriteArchive.cpp
-  gpg/core/reflection/BadRefCast.cpp
-  gpg/core/time/Timer.cpp
-  gpg/core/utils/SharedPtrUtils.cpp
+  scfa/core/streams/MemBufferStream.cpp
+  scfa/core/streams/PipeStream.cpp
+  scfa/core/streams/Stream.cpp
+  scfa/core/streams/ZLibOutputFilterStream.cpp
+  scfa/core/containers/ArchiveTokenTypeInfo.cpp
+  scfa/core/containers/Array2D.cpp
+  scfa/core/containers/BitArray2D.cpp
+  scfa/core/containers/ReadArchive.cpp
+  scfa/core/containers/String.cpp
+  scfa/core/containers/WriteArchive.cpp
+  scfa/core/reflection/BadRefCast.cpp
+  scfa/core/time/Timer.cpp
+  scfa/core/utils/SharedPtrUtils.cpp
   moho/audio/CSimSoundManagerSerializer.cpp
   moho/misc/PausedThread.cpp
   moho/app/AppWindows.cpp
@@ -157,16 +158,17 @@ set(SCFA_ENGINE_SOURCES
   moho/app/CBloomRenderer.cpp
   moho/app/WRenViewport.cpp
   moho/app/NetworkPanel.cpp
+  moho/app/NetDetailsLua.cpp
   moho/app/NetworkTray.cpp
   moho/app/AllowedUrl.cpp
   moho/containers/BVIntSetSerializer.cpp
   moho/containers/BVIntSetTypeInfo.cpp
   moho/containers/BVSet.cpp
   moho/containers/BitStorage32.cpp
-  gpg/core/containers/FastVectorUIntReflection.cpp
-  gpg/core/containers/FastVectorEntIdReflection.cpp
-  gpg/core/containers/FastVectorIFormationInstanceReflection.cpp
-  gpg/core/containers/FastVectorSOCellPosReflection.cpp
+  scfa/core/containers/FastVectorUIntReflection.cpp
+  scfa/core/containers/FastVectorEntIdReflection.cpp
+  scfa/core/containers/FastVectorIFormationInstanceReflection.cpp
+  scfa/core/containers/FastVectorSOCellPosReflection.cpp
   moho/misc/ThreadSafeCountedObjectTypeInfo.cpp
   moho/misc/CVirtualFileSystem.cpp
   moho/sim/IdPoolTypeInfo.cpp
@@ -301,12 +303,13 @@ set(SCFA_ENGINE_SOURCES
   moho/render/lights/LightMeshFeed.cpp
   moho/app/WinApp.cpp
   moho/misc/WinPlatform.cpp
-  gpg/core/diagnostics/CrashHooks.cpp
-  gpg/core/diagnostics/CrashReport.cpp
-  gpg/core/diagnostics/CrashReportDialog.cpp
-  gpg/core/diagnostics/ProbeWatch.cpp
-  gpg/core/diagnostics/FrameSampler.cpp
-  gpg/core/diagnostics/BuildInfo.cpp
+  scfa/core/diagnostics/CrashHooks.cpp
+  scfa/core/diagnostics/CrashReport.cpp
+  scfa/core/diagnostics/CrashReportDialog.cpp
+  scfa/core/diagnostics/ProbeWatch.cpp
+  scfa/core/diagnostics/FrameSampler.cpp
+  scfa/core/diagnostics/BuildInfo.cpp
+  scfa/core/diagnostics/CommandLineRedact.cpp
   lua/LuaCrashDump.cpp
   lua/LuaMemAccounting.cpp
   lua/LuaArena.cpp
@@ -515,6 +518,7 @@ set(SCFA_ENGINE_SOURCES
   moho/sim/SimWorkerPool.cpp
   moho/sim/DesyncRecorder.cpp
   moho/sim/DesyncTelemetry.cpp
+  moho/sim/CrashUpload.cpp
   moho/sim/SimJobStream.cpp
   moho/sim/UnitUpdateFill.cpp
   moho/sim/SSyncFilter.cpp
@@ -857,7 +861,7 @@ set(SCFA_ENGINE_SOURCES
   moho/unit/tasks/CAcquireTargetTask.cpp
   moho/unit/core/UnitTypeInfo.cpp
   moho/unit/core/UnitWeakPtrReflection.cpp
-  gpg/core/reflection/RMapStringFloatTypeInfo.cpp
+  scfa/core/reflection/RMapStringFloatTypeInfo.cpp
   moho/unit/core/UnitFastVectorReflection.cpp
   moho/unit/UnitMotionEnumTypeInfo.cpp
   moho/unit/CUnitCommandQueue.cpp
@@ -884,10 +888,9 @@ set(SCFA_ENGINE_SOURCES
   moho/unit/EUnitCommandQueueStatusTypeInfo.cpp
   moho/unit/CUnitCommand.cpp
   moho/vision/VisionDB.cpp
-  moho/math/Wm3Segment3ScfaExtras.cpp
-  moho/math/Wm3AxisAlignedBox3ScfaExtras.cpp
-  moho/math/Wm3Queries.cpp
-  moho/math/Wm3FoundationStatics.cpp
+  moho/math/Segment3.cpp
+  moho/math/AxisAlignedBounds.cpp
+  moho/math/GeomQueries.cpp
   moho/unit/CUnitCommandQueueReflection.cpp
   moho/sim/CCommandLuaFunctionRegistrations.cpp
   moho/sim/UserCommandLuaFunctions.cpp
@@ -988,6 +991,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/Backdrop.cpp
   moho/render/RenderFeatures.cpp
   moho/render/ImageQualityFeatures.cpp
+  moho/render/DeviceClass.cpp
   moho/render/VisualPreset.cpp
   moho/render/VisualPresetFeatures.cpp
   moho/render/RenderScale.cpp
@@ -1000,6 +1004,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/EnvPrefilter.cpp
   moho/render/Weather.cpp
   moho/render/WideBloomRenderer.cpp
+  moho/render/UiBackdrop.cpp
   moho/render/BoxRenderer.cpp
   moho/render/CRenFrame.cpp
   moho/render/CDecalTypes.cpp
@@ -1019,7 +1024,13 @@ set(SCFA_ENGINE_SOURCES
   moho/ui/CMauiGroup.cpp
   moho/ui/CMauiBitmap.cpp
   moho/ui/UiArt.cpp
+  moho/ui/UiArtSvg.cpp
   moho/ui/UiArtLua.cpp
+  moho/ui/UiShape.cpp
+  moho/ui/UiShapeLua.cpp
+  moho/ui/UiTransition.cpp
+  moho/ui/UiTransitionSpec.cpp
+  moho/ui/UiTransitionLua.cpp
   moho/ui/NetLinksLua.cpp
   moho/ui/CMauiBorder.cpp
   moho/ui/CMauiScrollbar.cpp
@@ -1141,10 +1152,10 @@ set(SCFA_ENGINE_SOURCES
   moho/net/RejoinKey.cpp
   moho/net/SessionSave.cpp
   moho/serialization/SSavedGameArmyInfoVectorReflection.cpp
-  gpg/core/reflection/SerializationError.cpp
-  gpg/core/streams/BinaryReader.cpp
-  gpg/core/streams/BinaryWriter.cpp
-  gpg/core/streams/FileStream.cpp
+  scfa/core/reflection/SerializationError.cpp
+  scfa/core/streams/BinaryReader.cpp
+  scfa/core/streams/BinaryWriter.cpp
+  scfa/core/streams/FileStream.cpp
   moho/sim/SSessionSaveDataTypeInfo.cpp
   moho/sim/ISTIDriver.cpp
   moho/sim/ReconBlip.cpp
@@ -1169,9 +1180,9 @@ set(SCFA_ENGINE_SOURCES
   moho/app/CScApp.cpp
   moho/app/LauncherLibrary.cpp
   moho/app/LauncherPaths.cpp
+  moho/app/LauncherPhoneShare.cpp
   moho/app/LauncherUpdates.cpp
-  moho/app/ResumableDownload.cpp
-  moho/app/UpdateRules.cpp
+  moho/app/MapGenerator.cpp
   moho/app/OnlineLauncher.cpp
   moho/app/SteamStatus.cpp
   moho/app/OutsideLaunch.cpp
@@ -1186,25 +1197,25 @@ set(SCFA_ENGINE_SOURCES
   moho/unit/core/UserUnitTypeInfo.cpp
   moho/sim/ESpecialFileTypeTypeInfo.cpp
   moho/sim/IdPool.cpp
-  gpg/core/utils/Global.cpp
-  gpg/core/utils/Logging.cpp
-  gpg/core/utils/BackgroundLogFile.cpp
-  gpg/core/utils/LocalCache.cpp
-  gpg/gal/ContextInterfaces.cpp
-  gpg/gal/Device.cpp
-  gpg/gal/AmbientOcclusionPass.cpp
-  gpg/gal/RenderProfiler.cpp
-  gpg/gal/RenderScalePass.cpp
-  gpg/gal/DxgiAdapterInfo.cpp
-  gpg/gal/Effect.cpp
-  gpg/gal/GalBaseClasses.cpp
-  gpg/gal/D3DErrorToString.cpp
-  gpg/gal/D3DErrorToWideString.cpp
-  gpg/gal/MatrixPortable.cpp
-  gpg/gal/MeshFormatter.cpp
-  gpg/gal/MeshVertex.cpp
-  gpg/gal/StateCache.cpp
-  gpg/gal/StringUtils.cpp
+  scfa/core/utils/Global.cpp
+  scfa/core/utils/Logging.cpp
+  scfa/core/utils/BackgroundLogFile.cpp
+  scfa/core/utils/LocalCache.cpp
+  scfa/gal/ContextInterfaces.cpp
+  scfa/gal/Device.cpp
+  scfa/gal/AmbientOcclusionPass.cpp
+  scfa/gal/RenderProfiler.cpp
+  scfa/gal/RenderScalePass.cpp
+  scfa/gal/DxgiAdapterInfo.cpp
+  scfa/gal/Effect.cpp
+  scfa/gal/GalBaseClasses.cpp
+  scfa/gal/D3DErrorToString.cpp
+  scfa/gal/D3DErrorToWideString.cpp
+  scfa/gal/MatrixPortable.cpp
+  scfa/gal/MeshFormatter.cpp
+  scfa/gal/MeshVertex.cpp
+  scfa/gal/StateCache.cpp
+  scfa/gal/StringUtils.cpp
   moho/movie/sfd/IndependentSfdBackend.cpp
   moho/movie/sfd/SfdHeaderParser.cpp
   moho/movie/sfd/FfmpegSfdDecoder.cpp
@@ -1217,8 +1228,22 @@ set(SCFA_ENGINE_SOURCES
   platform/sdl/WindowSdl.cpp
   platform/sdl/ToolWindow.cpp
   platform/sdl/TestInput.cpp
+  platform/sdl/MemorySdl.cpp
   platform/sdl/PowerSdl.cpp
   platform/windows/WindowSdlWindows.cpp
+  # The touch controls (issue #480, docs/TOUCH_CONTROLS.md): the window system's touch host, the gestures, the touch
+  # layer and the touch scheme Griff: client only (sim_sources.cmake).
+  platform/sdl/TouchSdl.cpp
+  platform/touch/Draft.cpp
+  platform/touch/PageInput.cpp
+  platform/touch/Rail.cpp
+  platform/touch/Stroke.cpp
+  platform/touch/TouchInput.cpp
+  moho/ui/Griff.cpp
+  moho/ui/GriffShown.cpp
+  moho/ui/TouchLayer.cpp
+  moho/ui/TouchMenus.cpp
+  moho/ui/TouchMouse.cpp
 )
 
 # Only the Windows client can offer desktop speech voices to UI mods.

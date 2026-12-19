@@ -24,24 +24,13 @@ else()
   add_subdirectory("${SCFA_GTEST_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/googletest" EXCLUDE_FROM_ALL)
 endif()
 
-set(wm_root "${SCFA_SOURCE_ROOT}/dependencies/WildMagic3p8/Foundation")
-if(NOT EXISTS "${wm_root}/Math/Wm3Vector3.inl")
-  message(FATAL_ERROR "Initialize the repository's WildMagic dependency and apply its documented patch first")
-endif()
-file(GLOB wm_subdirs LIST_DIRECTORIES true "${wm_root}/*")
-set(wm_includes "${wm_root}")
-foreach(path IN LISTS wm_subdirs)
-  if(IS_DIRECTORY "${path}")
-    list(APPEND wm_includes "${path}")
-  endif()
-endforeach()
 file(GLOB_RECURSE source_inputs CONFIGURE_DEPENDS
   "${SCFA_SOURCE_ROOT}/src/moho/particles/*.h"
   "${SCFA_SOURCE_ROOT}/src/moho/particles/*.cpp"
   "${SCFA_SOURCE_ROOT}/src/legacy/containers/*.h"
   "${SCFA_SOURCE_ROOT}/src/legacy/containers/*.cpp"
   "${SCFA_SOURCE_ROOT}/src/platform/*.h"
-  "${wm_root}/*.h" "${wm_root}/*.inl" "${wm_root}/*.mcr")
+  "${SCFA_SOURCE_ROOT}/src/moho/math/*.h")
 set(generated "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_custom_command(OUTPUT "${generated}/ParticleBatchProduction.inc" "${generated}/ParticlePayload.inc"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/bind_production.py"
@@ -60,8 +49,8 @@ set_target_properties(particle_upload_bindings PROPERTIES FOLDER "Tests/Particle
 foreach(target particle_upload_host particle_upload_allocation)
   add_executable(${target} ParticleUploadTests.cpp)
   add_dependencies(${target} particle_upload_bindings)
-  target_compile_definitions(${target} PRIVATE SCFA_RETAIL_LAYOUT=0 APPEND_HOOK)
-  target_include_directories(${target} PRIVATE "${SCFA_SOURCE_ROOT}/src" "${generated}" ${wm_includes})
+  target_compile_definitions(${target} PRIVATE APPEND_HOOK)
+  target_include_directories(${target} PRIVATE "${SCFA_SOURCE_ROOT}/src" "${generated}")
   target_link_libraries(${target} PRIVATE gtest_main gtest Threads::Threads)
   set_target_properties(${target} PROPERTIES FOLDER "Tests/Particles")
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

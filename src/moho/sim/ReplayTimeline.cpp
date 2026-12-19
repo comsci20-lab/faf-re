@@ -35,10 +35,10 @@
 
 #include <memory>
 #include <ranges>
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/CSaveGameRequestImpl.h"
 #include "moho/misc/ISaveRequest.h"
@@ -180,7 +180,7 @@ namespace moho
     {
       if (sSeekTimed) {
         sSeekTimed = false;
-        gpg::Logf(
+        scfa::Logf(
           "Replay timeline: from tick %d to %d in %.1f s",
           sSeekFrom,
           tick,
@@ -591,13 +591,17 @@ namespace moho
       if (!replay_PrepareKeyframes || replay_KeyframeEvery <= 0) {
         return;
       }
+#if SCFA_PLATFORM_ANDROID // an app starts no program of its own, and the client is a library in the app's process
+      scfa::Logf("Replay timeline: no keyframes prepared ahead: Android starts no hidden process");
+      return;
+#endif
       wchar_t exePath[MAX_PATH] = {};
       fa::vector<fa::string> initArgs;
       if (
         ::GetModuleFileNameW(nullptr, exePath, MAX_PATH) == 0 || !CFG_GetArgOption("/init", 1u, &initArgs) ||
         initArgs.empty()
       ) {
-        gpg::Logf("Replay timeline: no keyframes prepared ahead: no /init to give the hidden process");
+        scfa::Logf("Replay timeline: no keyframes prepared ahead: no /init to give the hidden process");
         return;
       }
       const std::filesystem::path self(exePath);
@@ -665,7 +669,7 @@ namespace moho
         ::_exit(127);
       }
       if (child < 0) {
-        gpg::Warnf(
+        scfa::Warnf(
           "Replay timeline: no keyframes prepared ahead: can't start %s (%s)", selfText.c_str(), std::strerror(errno)
         );
         return;
@@ -689,7 +693,7 @@ namespace moho
             &startup,
             &process
           )) {
-        gpg::Warnf(
+        scfa::Warnf(
           "Replay timeline: no keyframes prepared ahead: can't start %s (%lu)", self.string().c_str(), ::GetLastError()
         );
         return;
@@ -713,7 +717,7 @@ namespace moho
         StartFileThread();
         sCompressWake.notify_one();
       }
-      gpg::Logf("Replay timeline: preparing keyframes ahead with a hidden %s", self.string().c_str());
+      scfa::Logf("Replay timeline: preparing keyframes ahead with a hidden %s", self.string().c_str());
     }
 
     /** Takes in what the background thread has moved up from the hidden process: compressed like our own. */
@@ -788,7 +792,7 @@ namespace moho
           keep = !keep;
         }
       }
-      gpg::Logf(
+      scfa::Logf(
         "Replay timeline: keyframes thinned to the %d MB budget: %d kept, %.0f MB",
         replay_KeyframeMaxMB,
         static_cast<int>(sKeyframes.size()),
@@ -814,7 +818,7 @@ namespace moho
           continue;
         }
         sKeyframeBytes = sKeyframeBytes - std::min(entry->second.bytes, sKeyframeBytes) + keyframe.bytes;
-        gpg::Logf(
+        scfa::Logf(
           "Replay timeline: keyframe of tick %d compressed from %.1f to %.1f MB, %.0f MB kept",
           keyframe.tick,
           static_cast<double>(entry->second.bytes) / (1024.0 * 1024.0),
@@ -858,7 +862,7 @@ namespace moho
         return nullptr;
       }
       std::rewind(file);
-      gpg::Logf(
+      scfa::Logf(
         "Replay timeline: keyframe unpacked in %.2f s", std::chrono::duration<double>(Clock::now() - start).count()
       );
       return file;
@@ -876,7 +880,7 @@ namespace moho
         , mPath(std::move(path))
       {}
 
-      gpg::WriteArchive* GetArchive() override
+      scfa::WriteArchive* GetArchive() override
       {
         gSimExactSaveCount.fetch_add(1u);
         gSimExactArchive.store(true);
@@ -891,7 +895,7 @@ namespace moho
         if (!SIM_WriteKeyframeHeader(file, header)) {
           throw std::runtime_error("cannot write " + mPath);
         }
-        mArchive = gpg::CreateFastBinaryWriteArchive(mFile);
+        mArchive = scfa::CreateFastBinaryWriteArchive(mFile);
         return mArchive;
       }
 
@@ -909,10 +913,10 @@ namespace moho
           const std::uintmax_t size = std::filesystem::file_size(mPath, ignored);
           sKeyframeBytes += ignored ? 0u : size;
           sKeyframes[mTick] = SKeyframeFile{mPath, ignored ? 0u : static_cast<std::uint64_t>(size)};
-          gpg::Logf("Replay timeline: keyframe of tick %d saved in %.2f s", mTick, sLastSaveSeconds);
+          scfa::Logf("Replay timeline: keyframe of tick %d saved in %.2f s", mTick, sLastSaveSeconds);
           QueueKeyframeCompression(mTick, mPath);
         } else {
-          gpg::Warnf("Replay timeline: a keyframe failed at tick %d: %s", mTick, data.saveName.c_str());
+          scfa::Warnf("Replay timeline: a keyframe failed at tick %d: %s", mTick, data.saveName.c_str());
           RemoveFile(mPath);
         }
         delete this;
@@ -929,7 +933,7 @@ namespace moho
       Clock::time_point mAsked = Clock::now();
       std::int32_t mTick = 0;
       std::shared_ptr<std::FILE> mFile;
-      gpg::WriteArchive* mArchive = nullptr;
+      scfa::WriteArchive* mArchive = nullptr;
     };
 
     void StartFastForward(
@@ -973,7 +977,7 @@ namespace moho
             break;
           }
         }
-        gpg::Warnf("Replay timeline: can't read the keyframe of tick %d", keyframe->first);
+        scfa::Warnf("Replay timeline: can't read the keyframe of tick %d", keyframe->first);
       }
       sTargetTick = tick;
       sStartTick = 0;
@@ -1022,7 +1026,7 @@ namespace moho
 
     ForgetKeyframes();
     RemoveLeftoverKeyframes();
-    gpg::Logf("Replay timeline: keyframes go in %s", KeyframeRoot().string().c_str());
+    scfa::Logf("Replay timeline: keyframes go in %s", KeyframeRoot().string().c_str());
     EndSeek();
     sReplayPath = path;
     sTotalBeats = gVcrReplayBeats;
@@ -1280,7 +1284,7 @@ namespace moho
   )
   {
     NoteRunEnd(session.mGameTick);
-    gpg::Logf(
+    scfa::Logf(
       "Replay timeline: a keyframe loads in %.1f s, and ticks play at %.0f a second", sLoadSeconds, sTicksPerSecond
     );
     sRestarting = false;
@@ -1313,7 +1317,7 @@ namespace moho
     fa::auto_ptr<SWldSessionInfo> sessionInfo =
       VCR_SetupReplaySession(sReplayPath.c_str(), &failure, nullptr, skipBeats);
     if (sessionInfo.get() == nullptr) {
-      gpg::Warnf("Replay timeline: can't restart the replay: %s", failure.c_str());
+      scfa::Warnf("Replay timeline: can't restart the replay: %s", failure.c_str());
       sRestoreFile.reset();
       sRestarting = false;
       sTargetTick = -1;
@@ -1350,10 +1354,10 @@ namespace moho
     loadInfo->mCommandSources = launchInfo->mCommandSources;
     loadInfo->mLanguage = launchInfo->mLanguage;
     loadInfo->mCheatsEnabled = launchInfo->mCheatsEnabled;
-    loadInfo->mReadArchive = gpg::CreateBinaryReadArchive(sRestoreFile);
+    loadInfo->mReadArchive = scfa::CreateBinaryReadArchive(sRestoreFile);
     sRestoreFile.reset();
     SIM_BeginKeyframeRestore(sRestoreHeader);
     sessionInfo.mLaunchInfo = std::static_pointer_cast<LaunchInfoBase>(loadInfo);
-    gpg::Logf("Replay timeline: restoring the keyframe of beat %u", sRestoreHeader.beat);
+    scfa::Logf("Replay timeline: restoring the keyframe of beat %u", sRestoreHeader.beat);
   }
 } // namespace moho

@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
 #include "moho/misc/CountedObject.h"
@@ -20,36 +20,23 @@ namespace moho
     using FrameRef = std::shared_ptr<ID3DTextureSheet>;
 
     /**
-     * Address: 0x00422D20 (FUN_00422D20)
-     *
-     * What it does:
      * Initializes intrusive refcount/name storage and loads numbered texture frames.
      */
     explicit CAnimTexture(const char* baseTextureName);
 
     /**
-     * Address: 0x00422D00 (FUN_00422D00 thunk) and 0x00422D90 (FUN_00422D90 body)
-     * Mangled: ??_GCAnimTexture@Moho@@UAEPAXI@Z
-     *
-     * What it does:
      * Removes this instance from the global animation-texture cache and releases
      * owned frame/name storage.
      */
     ~CAnimTexture() override;
 
     /**
-     * Address: 0x00422E50 (FUN_00422E50)
-     *
-     * What it does:
      * Finds a cached animation texture by name or constructs/caches a new one.
      * Returned pointer carries one intrusive reference (`mRefCount` incremented).
      */
     [[nodiscard]] static CAnimTexture* FindOrCreate(const char* baseTextureName);
 
     /**
-     * Address: 0x00423190 (FUN_00423190)
-     *
-     * What it does:
      * Samples a frame by positive-wrapped frame index and returns a shared copy of it (empty when there is no
      * frame at that index).
      */
@@ -62,51 +49,29 @@ namespace moho
 
   private:
     /**
-     * Address: 0x00422FA0 (FUN_00422FA0)
-     *
-     * What it does:
      * Stores source texture name and loads sequential numbered frames.
      */
     void LoadFramesFromBaseName(const char* baseTextureName);
 
     /**
-     * Address: 0x00422BC0 (FUN_00422BC0)
-     *
-     * What it does:
      * Increments the trailing numeric suffix in-place and wraps carries to `0`.
      * Returns false only when no suitable numeric suffix exists.
      */
     static bool IncrementFrameNameSuffix(fa::string& textureName);
 
     /**
-     * Address: 0x00423310 (FUN_00423310)
-     *
-     * What it does:
      * Appends one frame reference to internal storage, retaining `pi`.
      */
     void AppendFrameRef(const FrameRef& frame);
 
   public:
-    fa::vector<FrameRef> mFrames; // +0x08
-    fa::string mBaseTextureName;  // +0x18
+    fa::vector<FrameRef> mFrames;
+    fa::string mBaseTextureName;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(CAnimTexture::FrameRef) == 0x08, "CAnimTexture::FrameRef size must be 0x08");
-  SCFA_LAYOUT_ASSERT(offsetof(CAnimTexture, mFrames) == 0x08, "CAnimTexture::mFrames offset must be 0x08");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CAnimTexture, mBaseTextureName) == 0x18,
-    "CAnimTexture::mBaseTextureName offset must be 0x18"
-  );
-  SCFA_LAYOUT_ASSERT(sizeof(CAnimTexture) == 0x34, "CAnimTexture size must be 0x34");
-
   /**
-   * Address: 0x00422940 (FUN_00422940)
-   *
-   * What it does:
-   * `fmod(value, range)` through the MSVC8 CRT, shifted by `range` when the
-   * remainder's sign differs from the range's. Shared by CAnimTexture frame
-   * sampling and CAnimationManipulator looping time; callers keep `range`
-   * non-zero.
+   * `fmod(value, range)` through the MSVC8 CRT, shifted by `range` when the remainder's sign differs from the range's.
+   * Shared by CAnimTexture frame sampling and CAnimationManipulator looping time; callers keep `range` non-zero.
    */
   [[nodiscard]] float WrapPositiveModulo(float value, float range) noexcept;
 } // namespace moho

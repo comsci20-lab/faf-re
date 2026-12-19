@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/terrain/water/WaterShaderVars.h"
-#include "gpg/gal/EffectVariable.hpp"
+#include "scfa/gal/EffectVariable.hpp"
 
 namespace
 {
@@ -78,13 +78,9 @@ namespace moho
     "FresnelLookup"
   )
   /*
-   * The spellings below are the binary's, byte for byte: the CRT-init thunks
-   * 0x00BE3520..0x00BE36C0 pass "waterColor" (0x00E41CB8) through
-   * "sunReflectionAmount" (0x00E41D8C) to RegisterShaderVar (0x00438000), and
-   * effects/water2.fx declares them the same way. Effect parameter lookup is
-   * case-sensitive, so the capitalised forms a previous pass guessed never
-   * bound and every one of these read the shader's compiled-in default.
-   * SunShininess and SunGlow really are capitalised (0x00BE36A0, 0x00BE36E0).
+   * Effect parameter lookup is case-sensitive, so the capitalised forms a
+   * previous pass guessed never bound and every one of these read the shader's
+   * compiled-in default. SunShininess and SunGlow really are capitalised.
    */
   DEFINE_WATER2_SHADER_VAR_GETTER(
     GetWater2WaterColorShaderVar,
@@ -164,9 +160,6 @@ namespace moho
   )
 
   /**
-   * Address: 0x008111E0 (FUN_008111E0)
-   *
-   * What it does:
    * Writes one 16-byte raw payload into `water2/TerrainScale` when that
    * shader variable exists, then returns the variable lane.
    */
@@ -197,12 +190,14 @@ namespace moho
     GetWater2WaterElevationTShorelineShaderVar,
     "WaterElevation"
   )
-  // Engine addition (ren_WaterDetail): water_hd.fx's switch between FAF's water and the detailed one.
+  // Added in our engine implementation (ren_WaterDetail): water_hd.fx's switch between FAF's water
+  // and the detailed one.
   DEFINE_WATER2_SHADER_VAR_GETTER(
     GetWater2WaterHdEnabledShaderVar,
     "WaterHdEnabled"
   )
-  // Engine addition (ren_WaterDetail): water_hd.fx's noise texture.
+  // Added in our engine implementation (ren_WaterDetail): water_hd.fx's noise
+  // texture.
   DEFINE_WATER2_SHADER_VAR_GETTER(
     GetWater2WaterHdNoiseShaderVar,
     "WaterHdNoise"

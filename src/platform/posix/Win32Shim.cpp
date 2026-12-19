@@ -1,14 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.5): POSIX implementations of the Win32 and MSVC
-// CRT calls declared in platform/posix/win32/Windows.h, for the Linux build. Windows builds do
-// not compile this file.
+// Added in our engine implementation (dedicated-server plan WPL.5): POSIX implementations of
+// the Win32 and MSVC CRT calls declared in platform/posix/win32/Windows.h, for the Linux
+// build. Windows builds do not compile this file.
 
 #if !SCFA_PLATFORM_WINDOWS
 
 #include "platform/posix/win32/Windows.h"
 #include "platform/posix/win32/io.h"
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "platform/posix/NativePath.h"
 
 #include <algorithm>
@@ -192,9 +192,8 @@ namespace
   constexpr std::uint32_t kNotUtf8Byte = 0x110000u;
 
   /**
-   * The code point well-formed UTF-8 has at `at`, which moves past it. A byte that doesn't start
-   * one (a stray continuation byte, an overlong form, a surrogate, a code point past U+10FFFF) is
-   * kNotUtf8Byte plus the byte, and `at` moves one byte: such a name matches only its own bytes.
+   * The code point well-formed UTF-8 has at `at`, which moves past it. A byte that doesn't start one (a stray
+   * continuation byte, an overlong form, a surrogate, a code point past U+10FFFF) is kNotUtf8Byte plus the byte.
    */
   [[nodiscard]] std::uint32_t NextCodePoint(
     const char*& at
@@ -265,10 +264,8 @@ namespace
   static_assert(SortedByLetter(), "NtfsUpcaseTable.inc must be sorted by letter (binary search)");
 
   /**
-   * A letter as NTFS compares names, by its upper case: Windows' own table, which is narrower than
-   * Unicode's ('ı', 'ſ', 'µ', 'ς', 'ǅ', Georgian and Cherokee letters keep their own case there), and
-   * ASCII folded here, without the process's locale (Lua's os.setlocale can change that). Letters
-   * past U+FFFF, which NTFS compares as UTF-16 halves, don't fold.
+   * A letter as NTFS compares names, by its upper case: Windows' own table, which is narrower than Unicode's ('ı', 'ſ',
+   * 'µ', 'ς', 'ǅ', Georgian and Cherokee letters keep their own case there), and ASCII folded here.
    */
   [[nodiscard]] std::uint32_t NtfsUpcase(
     const std::uint32_t c
@@ -308,9 +305,8 @@ namespace
   }
 
   /**
-   * Windows' match of one name against a FindFirstFile wildcard: '*' any run of letters, '?' one,
-   * letters compared as NTFS compares names, and "*.*" every name, with or without a dot. ('[' is
-   * no wildcard there.)
+   * Windows' match of one name against a FindFirstFile wildcard: '*' any run of letters, '?' one, letters compared as
+   * NTFS compares names, and "*.*" every name, with or without a dot. ('[' is no wildcard there.)
    */
   [[nodiscard]] bool ShellNameMatches(
     const char* const pattern,
@@ -361,11 +357,8 @@ namespace
   std::unordered_set<std::string> sPathSpellingSeen;
 
   /**
-   * Plan WPL.15: a path as NTFS would find it, case-insensitively. When the path does not exist
-   * as spelled, each component is looked up in its directory ignoring ASCII case and replaced
-   * by the spelling on disk; the first component with no match and everything after it stay as
-   * given (a file about to be created). The result names an existing file whenever Windows
-   * would have found one.
+   * Plan WPL.15: a path as NTFS would find it, case-insensitively. When the path does not exist as spelled, each
+   * component is looked up in its directory ignoring ASCII case and replaced by the spelling on disk.
    */
   [[nodiscard]] std::string ResolveCaseOnDisk(
     std::string path
@@ -1416,19 +1409,19 @@ void SetLastError(
   tLastError = error;
 }
 
-/// The process's CPU set, and as the system mask every online CPU (Linux reads the list at the first call) plus that
-/// set; CPUs above 63 are left out.
+/// The process's CPU set and every online CPU, both read at once (CurrentCpuMasks); CPUs above 63 are left out.
 BOOL GetProcessAffinityMask(
   HANDLE,
   DWORD_PTR* const processMask,
   DWORD_PTR* const systemMask
 )
 {
+  const platform::posix::CpuMasks masks = platform::posix::CurrentCpuMasks();
   if (processMask != nullptr) {
-    *processMask = static_cast<DWORD_PTR>(platform::posix::ProcessCpuMask());
+    *processMask = static_cast<DWORD_PTR>(masks.process);
   }
   if (systemMask != nullptr) {
-    *systemMask = static_cast<DWORD_PTR>(platform::posix::OnlineCpuMask());
+    *systemMask = static_cast<DWORD_PTR>(masks.system);
   }
   return TRUE;
 }
@@ -2240,11 +2233,8 @@ BOOL SetProcessAffinityMask(
 namespace
 {
   /**
-   * The folder xdg-user-dirs names for `key` (XDG_DOCUMENTS_DIR, XDG_DESKTOP_DIR), read as
-   * `xdg-user-dir` reads it: `<configHome>/user-dirs.dirs` holds shell lines KEY="$HOME/<path>" or
-   * KEY="/<path>", and the last one wins. A desktop in another language names its own folder there
-   * (~/Dokumente, ~/Bureau). Empty when there is no such file or line; the environment variable of
-   * the same name comes next, as `xdg-user-dir` falls back to it.
+   * The folder xdg-user-dirs names for `key` (XDG_DOCUMENTS_DIR, XDG_DESKTOP_DIR), read as `xdg-user-dir` reads it:
+   * `<configHome>/user-dirs.dirs` holds shell lines KEY="$HOME/<path>" or KEY="/<path>", and the last one wins.
    */
   [[nodiscard]] std::string XdgUserDirectory(
     const std::string& home,
@@ -2385,11 +2375,8 @@ namespace
   };
 
   /**
-   * Moves `absolute` into the trash folder `trash` of the freedesktop.org Trash specification: to
-   * <trash>/files under a free name, with <trash>/info/<name>.trashinfo holding `infoPath` (where it
-   * came from) and the time, which file managers restore it from. With `copyAcrossMounts`, an entry
-   * the rename can't move there (another mount of the same file system: a sandbox's or container's
-   * bind mount) is copied there and then removed.
+   * Moves `absolute` into the trash folder `trash` of the freedesktop.org Trash specification: to <trash>/files under a
+   * free name, with <trash>/info/<name>.trashinfo holding `infoPath` (where it came from) and the time.
    */
   [[nodiscard]] TrashMove MoveIntoTrash(
     const std::string& trash,
@@ -2485,9 +2472,8 @@ namespace
   }
 
   /**
-   * The mount points of the process's mount table (/proc/self/mountinfo). A bind mount (a
-   * container's or a sandbox's home) is a mount point of its own there, though its files share the
-   * device of the file system it shows. Empty when there is no table (not Linux).
+   * The mount points of the process's mount table (/proc/self/mountinfo). A bind mount (a container's or a sandbox's
+   * home) is a mount point of its own there, though its files share the device of the file system it shows.
    */
   [[nodiscard]] std::vector<std::string> MountPoints()
   {
@@ -2533,9 +2519,8 @@ namespace
   }
 
   /**
-   * The folder holding `absolute` that is the top of its device, found by walking up while the
-   * device stays the same: a btrfs subvolume that isn't mounted on its own has a device of its own
-   * inside its mount, and a rename only stays within it.
+   * The folder holding `absolute` that is the top of its device, found by walking up while the device stays the same: a
+   * btrfs subvolume that isn't mounted on its own has a device of its own inside its mount.
    */
   [[nodiscard]] std::string DeviceTopOf(
     const std::string& absolute
@@ -2580,9 +2565,8 @@ namespace
   }
 
   /**
-   * The trash of the file system `top` is the top of, as the specification names it: $top/.Trash/$uid
-   * when $top/.Trash is a real folder with the sticky bit (an administrator's shared trash), else
-   * $top/.Trash-$uid. Empty when neither can be used (no write access, a link planted there).
+   * The trash of the file system `top` is the top of, as the specification names it: $top/.Trash/$uid when $top/.Trash
+   * is a real folder with the sticky bit (an administrator's shared trash), else $top/.Trash-$uid.
    */
   [[nodiscard]] std::string TopDirectoryTrash(
     const std::string& top
@@ -2604,11 +2588,8 @@ namespace
   }
 
   /**
-   * FOF_ALLOWUNDO's recycle bin on a desktop: the freedesktop.org Trash specification, where file
-   * managers list and restore it. An entry goes to the home trash ($XDG_DATA_HOME/Trash, else
-   * ~/.local/share/Trash) when that is on its file system, else to the trash at the top of its own
-   * file system (a second disk, a USB stick), which names it relative to that top. False when
-   * neither takes it, and the caller deletes it then, as Windows does on a drive with no recycle bin.
+   * FOF_ALLOWUNDO's recycle bin on a desktop: the freedesktop.org Trash specification, where file managers list and
+   * restore it.
    */
   [[nodiscard]] bool MoveToTrash(
     const std::string& path
@@ -2725,13 +2706,8 @@ namespace
   }
 
   /**
-   * SHFileOperation's FO_DELETE (engine addition, issue #255): the save, replay and profile deletes
-   * (DISK_Recycle) and the cache purge (USER_PurgeAppCacheDir) on POSIX. `sources` are the
-   * double-null list's paths, '/' for '\' already; each is looked up as NTFS would find it, and a
-   * last component with '*' or '?' deletes every name in its folder that matches. With
-   * FOF_ALLOWUNDO an entry goes to the desktop's trash instead. 0 when every source went, else the
-   * first failure's code, as Windows 11 answers them: 2 for a source that isn't there, 0x7C for a
-   * pattern in a folder that isn't there, and 0 for a pattern that matches nothing.
+   * SHFileOperation's FO_DELETE (added in our engine implementation, issue #255): the save, replay and profile deletes
+   * (DISK_Recycle) and the cache purge (USER_PurgeAppCacheDir) on POSIX.
    */
   [[nodiscard]] int ShellDelete(
     const std::vector<std::string>& sources,
@@ -2797,7 +2773,7 @@ namespace
   }
 } // namespace
 
-// Engine addition (issue #255): FO_DELETE deletes as Windows' shell does (above); the other
+// Added in our engine implementation (issue #255): FO_DELETE deletes as Windows' shell does (above); the other
 // operations, which the engine does not use, stay unsupported and touch nothing.
 int SHFileOperationA(
   SHFILEOPSTRUCTA* const operation
@@ -3603,7 +3579,7 @@ std::intptr_t _findfirst64(
   // NTFS keeps a directory's names in upper-cased order, which is the order FindNextFile
   // and so the CRT report them in (plan WPL.15: the engine's one comparison for it).
   std::sort(search->matches.begin(), search->matches.end(), [](const __finddata64_t& a, const __finddata64_t& b) {
-    return gpg::STR_FileNameOrderLess(a.name, b.name);
+    return scfa::STR_FileNameOrderLess(a.name, b.name);
   });
 
   *data = search->matches[0];

@@ -9,10 +9,10 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/entity/Entity.h"
 #include "moho/sim/Sim.h"
@@ -23,37 +23,37 @@ using namespace moho;
 
 namespace
 {
-  gpg::RType* gQueueBaseType = nullptr;
-  gpg::RType* gQueueWeakCommandVectorType = nullptr;
-  gpg::RType* gQueueCommandTypeEnumType = nullptr;
+  scfa::RType* gQueueBaseType = nullptr;
+  scfa::RType* gQueueWeakCommandVectorType = nullptr;
+  scfa::RType* gQueueCommandTypeEnumType = nullptr;
 
   template <class TObject>
-  [[nodiscard]] gpg::RType* ResolveCachedType(
-    gpg::RType*& cache
+  [[nodiscard]] scfa::RType* ResolveCachedType(
+    scfa::RType*& cache
   )
   {
     if (cache == nullptr) {
-      cache = gpg::LookupRType(typeid(TObject));
+      cache = scfa::LookupRType(typeid(TObject));
     }
-    GPG_ASSERT(cache != nullptr);
+    SCFA_ASSERT(cache != nullptr);
     return cache;
   }
 
   template <class TObject>
   [[nodiscard]] TObject* ReadTrackedPointerAs(
-    gpg::ReadArchive& archive,
-    gpg::RType*& cache
+    scfa::ReadArchive& archive,
+    scfa::RType*& cache
   )
   {
-    const gpg::TrackedPointerInfo tracked = gpg::ReadRawPointer(&archive, gpg::RRef{});
+    const scfa::TrackedPointerInfo tracked = scfa::ReadRawPointer(&archive, scfa::RRef{});
     if (tracked.object == nullptr) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, ResolveCachedType<TObject>(cache));
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, ResolveCachedType<TObject>(cache));
     return static_cast<TObject*>(upcast.mObj);
   }
 
@@ -109,12 +109,9 @@ namespace
 
 } // namespace
 
-gpg::RType* CUnitCommandQueue::sType = nullptr;
+scfa::RType* CUnitCommandQueue::sType = nullptr;
 
 /**
- * Address: 0x006A4CD0 (FUN_006A4CD0, ??0CUnitCommandQueue@Moho@@QAE@PAVUnit@1@@Z)
- *
- * What it does:
  * Initializes queue owner pointer, command lanes, and queue-head state.
  */
 CUnitCommandQueue::CUnitCommandQueue(
@@ -125,63 +122,49 @@ CUnitCommandQueue::CUnitCommandQueue(
   , mCommandType(EUnitCommandType::UNITCOMMAND_None)
   , unk0(0)
   , mNeedsRefresh(true)
-  , pad_25{0u, 0u, 0u}
 {}
 
 /**
- * Address: 0x006A4D40 (FUN_006A4D40, ??1CUnitCommandQueue@Moho@@QAE@XZ)
- *
- * What it does:
- * Clears the queued commands. `mCommandVec`'s destructor then drops each weak
- * link and frees the storage (0x006A4D77), and the `Broadcaster` base unlinks
- * the queue's listener ring (0x006A4DA0).
+ * Clears the queued commands. `mCommandVec`'s destructor then drops each weak link and frees the storage, and the
+ * `Broadcaster` base unlinks the queue's listener ring.
  */
 CUnitCommandQueue::~CUnitCommandQueue()
 {
   ClearCommandQueue();
 }
 
-/**
- * Address: 0x006EE9C0 (FUN_006EE9C0)
- */
 void CUnitCommandQueue::MemberSaveConstructArgs(
-  gpg::WriteArchive& archive,
+  scfa::WriteArchive& archive,
   const int,
-  const gpg::RRef&,
-  gpg::SerSaveConstructArgsResult& result
+  const scfa::RRef&,
+  scfa::SerSaveConstructArgsResult& result
 )
 {
-  archive.WritePointer(mUnit, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+  archive.WritePointer(mUnit, scfa::TrackedPointerState::Unowned, scfa::RRef{});
   result.SetUnowned(0u);
 }
 
-/**
- * Address: 0x006EEAC0 (FUN_006EEAC0)
- */
 void CUnitCommandQueue::MemberConstruct(
-  gpg::ReadArchive& archive,
+  scfa::ReadArchive& archive,
   const int,
-  const gpg::RRef&,
-  gpg::SerConstructResult& result
+  const scfa::RRef&,
+  scfa::SerConstructResult& result
 )
 {
   Unit* unit = nullptr;
-  const gpg::RRef owner{};
+  const scfa::RRef owner{};
   archive.ReadPointer(&unit, &owner);
-  result.SetUnowned(gpg::MakeRRef(new CUnitCommandQueue(unit)), 0u);
+  result.SetUnowned(scfa::MakeRRef(new CUnitCommandQueue(unit)), 0u);
 }
 
 /**
- * Address: 0x006F9690 (FUN_006F9690, sub_6F9690)
- *
- * What it does:
  * Loads queue base/vector/type lanes and marks UI refresh state dirty.
  */
 void CUnitCommandQueue::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
-  gpg::RRef ownerRef{};
+  scfa::RRef ownerRef{};
   archive->Read(
     ResolveCachedType<Broadcaster<EUnitCommandQueueStatus>>(gQueueBaseType),
     static_cast<Broadcaster<EUnitCommandQueueStatus>*>(this),
@@ -199,16 +182,13 @@ void CUnitCommandQueue::MemberDeserialize(
 }
 
 /**
- * Address: 0x006F9750 (FUN_006F9750, sub_6F9750)
- *
- * What it does:
  * Saves queue base/vector/type lanes and queue local counter lane.
  */
 void CUnitCommandQueue::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 ) const
 {
-  gpg::RRef ownerRef{};
+  scfa::RRef ownerRef{};
   archive->Write(
     ResolveCachedType<Broadcaster<EUnitCommandQueueStatus>>(gQueueBaseType),
     static_cast<const Broadcaster<EUnitCommandQueueStatus>*>(this),
@@ -222,20 +202,14 @@ void CUnitCommandQueue::MemberSerialize(
 }
 
 /**
- * Alias of FUN_006EDAA0 (non-canonical helper lane).
- *
- * What it does:
  * Resolves/refetches reflection descriptor for CUnitCommandQueue.
  */
-gpg::RType* CUnitCommandQueue::StaticGetClass()
+scfa::RType* CUnitCommandQueue::StaticGetClass()
 {
   return ResolveCachedType<CUnitCommandQueue>(sType);
 }
 
 /**
- * Address: 0x006EDD30 (FUN_006EDD30)
- *
- * What it does:
  * Finds the first queued command with the requested command id.
  */
 int CUnitCommandQueue::FindCommandIndex(
@@ -253,9 +227,6 @@ int CUnitCommandQueue::FindCommandIndex(
 }
 
 /**
- * Address: 0x006EDBF0 (FUN_006EDBF0, ?GetCurrentCommand@CUnitCommandQueue@Moho@@QAEPAVCUnitCommand@2@XZ)
- *
- * What it does:
  * Returns the active head command when present.
  */
 CUnitCommand* CUnitCommandQueue::GetCurrentCommand()
@@ -268,9 +239,6 @@ CUnitCommand* CUnitCommandQueue::GetCurrentCommand()
 }
 
 /**
- * Address: 0x006EDC20 (FUN_006EDC20, ?GetNextCommand@CUnitCommandQueue@Moho@@QAEPAVCUnitCommand@2@XZ)
- *
- * What it does:
  * Returns the queued command immediately after the head command when present.
  */
 CUnitCommand* CUnitCommandQueue::GetNextCommand()
@@ -283,9 +251,6 @@ CUnitCommand* CUnitCommandQueue::GetNextCommand()
 }
 
 /**
- * Address: 0x006EDC50 (FUN_006EDC50, ?GetLastCommand@CUnitCommandQueue@Moho@@QAEPAVCUnitCommand@2@XZ)
- *
- * What it does:
  * Returns the current queue-tail command when present.
  */
 CUnitCommand* CUnitCommandQueue::GetLastCommand()
@@ -298,9 +263,6 @@ CUnitCommand* CUnitCommandQueue::GetLastCommand()
 }
 
 /**
- * Address: 0x006EDC80 (FUN_006EDC80, ?GetCommandInQueue@CUnitCommandQueue@Moho@@QBEPAVCUnitCommand@2@I@Z)
- *
- * What it does:
  * Returns one queued command by index when that slot is valid.
  */
 CUnitCommand* CUnitCommandQueue::GetCommandInQueue(
@@ -316,9 +278,6 @@ CUnitCommand* CUnitCommandQueue::GetCommandInQueue(
 }
 
 /**
- * Address: 0x00598B90 (FUN_00598B90, ?Finished@CUnitCommandQueue@Moho@@QAE_NXZ)
- *
- * What it does:
  * Returns true when no queued command entries remain.
  */
 bool CUnitCommandQueue::Finished() const
@@ -327,9 +286,6 @@ bool CUnitCommandQueue::Finished() const
 }
 
 /**
- * Address: 0x006EDCB0 (FUN_006EDCB0, ?InsertCommandToQueue@CUnitCommandQueue@Moho@@QAEXPAVCUnitCommand@2@H@Z)
- *
- * What it does:
  * Inserts one command into this queue at `index`, updates command digest lanes,
  * marks refresh state, and emits inserted-event.
  */
@@ -361,9 +317,6 @@ void CUnitCommandQueue::InsertCommandToQueue(
 }
 
 /**
- * Address: 0x006EDD80 (FUN_006EDD80, ?AddCommandToQueue@CUnitCommandQueue@Moho@@QAEXPAVCUnitCommand@2@@Z)
- *
- * What it does:
  * Selects insertion lane for one command (including patrol-chain ordering)
  * and forwards into `InsertCommandToQueue`.
  */
@@ -409,9 +362,6 @@ void CUnitCommandQueue::AddCommandToQueue(
 }
 
 /**
- * Address: 0x006EDE70 (FUN_006EDE70, ?RemoveFirstCommandFromQueue@CUnitCommandQueue@Moho@@QAEXXZ)
- *
- * What it does:
  * Removes the head command and emits needs-refresh/changed events.
  */
 void CUnitCommandQueue::RemoveFirstCommandFromQueue()
@@ -435,9 +385,6 @@ void CUnitCommandQueue::RemoveFirstCommandFromQueue()
 }
 
 /**
- * Address: 0x006EE260 (FUN_006EE260, ?NeedsUIRefresh@CUnitCommandQueue@Moho@@AAE_NXZ)
- *
- * What it does:
  * Checks whether current queue-head command type requires owner sync/UI
  * refresh signaling during queue-head transitions.
  */
@@ -447,9 +394,6 @@ bool CUnitCommandQueue::NeedsUIRefresh()
 }
 
 /**
- * Address: 0x006EDF80 (FUN_006EDF80)
- *
- * What it does:
  * Finds and removes a queued command by pointer identity.
  */
 bool CUnitCommandQueue::RemoveCommandFromQueue(
@@ -466,15 +410,8 @@ bool CUnitCommandQueue::RemoveCommandFromQueue(
 }
 
 /**
- * Address: 0x006EDEF0 (FUN_006EDEF0)
- *
- * What it does:
- * Removes a queued command by index and marks queue refresh state.
- *
- * Removing the head raises the refresh event before the index is checked
- * (0x006EDEF1..0x006EDF1C), so an out-of-range 0 still refreshes. The
- * command then takes itself out of the queue through `RemoveUnit`; the
- * binary has no separate path for an empty slot (0x006EDF3D..0x006EDF4E).
+ * Removes a queued command by index and marks queue refresh state. Removing the head raises the refresh event before
+ * the index is checked, so an out-of-range 0 still refreshes.
  */
 bool CUnitCommandQueue::RemoveCommandFromQueue(
   const unsigned int index
@@ -500,9 +437,6 @@ bool CUnitCommandQueue::RemoveCommandFromQueue(
 }
 
 /**
- * Address: 0x006EDFC0 (FUN_006EDFC0, ?MoveFirstCommandToBackOfQueue@CUnitCommandQueue@Moho@@QAEXXZ)
- *
- * What it does:
  * Rotates the current queue-head entry to queue tail and emits a reorder event.
  */
 void CUnitCommandQueue::MoveFirstCommandToBackOfQueue()
@@ -520,9 +454,6 @@ void CUnitCommandQueue::MoveFirstCommandToBackOfQueue()
 }
 
 /**
- * Address: 0x006EE0B0 (FUN_006EE0B0, ?MoveCommandToBackOfQueue@CUnitCommandQueue@Moho@@QAE_NI@Z)
- *
- * What it does:
  * Finds one queue entry matching the selected command-object identity, moves
  * it to queue tail, and emits one reorder event.
  */
@@ -552,9 +483,6 @@ bool CUnitCommandQueue::MoveCommandToBackOfQueue(
 }
 
 /**
- * Address: 0x006EE220 (FUN_006EE220)
- *
- * What it does:
  * Finds the first queued slot matching `command` and moves that entry to tail.
  */
 bool CUnitCommandQueue::MoveCommandToBackOfQueue(
@@ -571,9 +499,6 @@ bool CUnitCommandQueue::MoveCommandToBackOfQueue(
 }
 
 /**
- * Address: 0x006EE2D0 (FUN_006EE2D0)
- *
- * What it does:
  * Clears queued commands in reverse order, marks owner sync dirty when needed,
  * and resets queue-local cleanup state.
  */
@@ -585,9 +510,8 @@ void CUnitCommandQueue::ClearCommandQueue()
 
   EmitQueueEvent(*this, EUnitCommandQueueStatus::UCQS_Cleared);
 
-  // Each command takes itself out of the queue; the count is taken once and
-  // the walk runs from the back (0x006EE2F9..0x006EE335), then whatever is
-  // left is cleared (0x006EE346).
+  // Each command takes itself out of the queue; the count is taken once and the
+  // walk runs from the back, then whatever is left is cleared.
   for (int index = static_cast<int>(mCommandVec.size()) - 1; index >= 0; --index) {
     mCommandVec[index].GetObjectPtr()->RemoveUnit(mUnit, mCommandVec);
   }
@@ -598,18 +522,8 @@ void CUnitCommandQueue::ClearCommandQueue()
 }
 
 /**
- * Address: 0x006EE430 (FUN_006EE430)
- *
- * IDA signature:
- * int __usercall sub_6EE430@<eax>(CUnitCommandQueue* this@<ecx>, int* totalBuildCount@<edi>);
- *
- * What it does:
- * Walks `mCommandVec` in order (8-byte `WeakPtr` stride), decodes each
- * command (`p ? p - 4 : 0`) and, for `mVarDat.mCmdType ==
- * UNITCOMMAND_BuildFactory` (+0x98 == 7), adds `mVarDat.mCount` (+0xE4) to
- * `totalBuildCount` and counts the order. The decoded command is read
- * without a null test. Caller: `CUnitGuardTask::ResolveGuardCommandSourceUnit`
- * (0x00611D14).
+ * Walks `mCommandVec` in order, decodes each command and, for
+ * `mVarDat.mCmdType == UNITCOMMAND_BuildFactory`.
  */
 int CUnitCommandQueue::CountFactoryBuildCommands(
   int& totalBuildCount
@@ -627,9 +541,6 @@ int CUnitCommandQueue::CountFactoryBuildCommands(
 }
 
 /**
- * Address: 0x006EE470 (FUN_006EE470)
- *
- * What it does:
  * Rebinds one queued command target from `targetEntity` and marks this queue
  * refresh lane dirty.
  */

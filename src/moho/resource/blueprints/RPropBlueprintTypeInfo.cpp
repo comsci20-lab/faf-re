@@ -11,15 +11,12 @@
 #include "moho/resource/blueprints/RPropBlueprintDefenseTypeInfo.h"
 #include "moho/resource/blueprints/RPropBlueprintEconomyTypeInfo.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::RPropBlueprintTypeInfo;
 
-  /**
-   * Address: 0x00BF30F0 (FUN_00BF30F0, atexit destructor of the TypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireRPropBlueprintTypeInfo()
   {
     static TypeInfo sInstance;
@@ -39,58 +36,43 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0051D950 (FUN_0051D950, Moho::RPropBlueprintTypeInfo::RPropBlueprintTypeInfo)
-   */
   RPropBlueprintTypeInfo::RPropBlueprintTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RPropBlueprint), this);
+    scfa::PreRegisterRType(typeid(RPropBlueprint), this);
   }
 
-  /**
-   * Address: 0x0051DA20 (FUN_0051DA20, Moho::RPropBlueprintTypeInfo::dtr)
-   */
   RPropBlueprintTypeInfo::~RPropBlueprintTypeInfo() = default;
 
-  /**
-   * Address: 0x0051DA10 (FUN_0051DA10, Moho::RPropBlueprintTypeInfo::GetName)
-   */
   const char* RPropBlueprintTypeInfo::GetName() const
   {
     return "RPropBlueprint";
   }
 
-  /**
-   * Address: 0x0051DEA0 (FUN_0051DEA0, Moho::RPropBlueprintTypeInfo::AddBase_REntityBlueprint)
-   */
   void RPropBlueprintTypeInfo::AddBaseREntityBlueprint(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::REntityBlueprint>(typeInfo);
+    scfa::AddReflectedBase<moho::REntityBlueprint>(typeInfo);
   }
 
-  /**
-   * Address: 0x0051D9B0 (FUN_0051D9B0, Moho::RPropBlueprintTypeInfo::Init)
-   */
   void RPropBlueprintTypeInfo::Init()
   {
     size_ = sizeof(RPropBlueprint);
     AddBaseREntityBlueprint(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
 
-    gpg::RField* const displayField =
+    scfa::RField* const displayField =
       AddField<moho::RPropBlueprintDisplay>("Display", offsetof(RPropBlueprint, Display));
     displayField->mFlags = 3;
     displayField->mDesc = "Display information for the unit";
 
-    gpg::RField* const defenseField =
+    scfa::RField* const defenseField =
       AddField<moho::RPropBlueprintDefense>("Defense", offsetof(RPropBlueprint, Defense));
     defenseField->mFlags = 3;
     defenseField->mDesc = "Defense information for the unit";
 
-    gpg::RField* const economyField =
+    scfa::RField* const economyField =
       AddField<moho::RPropBlueprintEconomy>("Economy", offsetof(RPropBlueprint, Economy));
     economyField->mFlags = 3;
     economyField->mDesc = "Economy information for the unit";
@@ -98,9 +80,6 @@ namespace moho
     Finish();
   }
 
-  /**
-   * Address: 0x00BC8810 (FUN_00BC8810, register_RPropBlueprintTypeInfo)
-   */
   void register_RPropBlueprintTypeInfo()
   {
     register_RPropBlueprintDefenseTypeInfo();
@@ -110,8 +89,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_RPropBlueprintTypeInfo_460a53,
   moho::register_RPropBlueprintTypeInfo
 )

@@ -2,10 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issues #256, #407): the native windows and their input, on every platform.
-// One implementation on SDL3 (src/platform/sdl/WindowSdl.cpp), with what one system alone needs in
-// src/platform/windows/WindowSdlWindows.cpp and src/platform/posix/WindowSdlPosix.cpp. The
-// application shell (src/platform/shell) turns these events into the engine's window events.
+// Added in our engine implementation (issues #256, #407): the native windows and their input, on
+// every platform. One implementation on SDL3 (src/platform/sdl/WindowSdl.cpp), with what one
+// system alone needs in src/platform/windows/WindowSdlWindows.cpp and
+// src/platform/posix/WindowSdlPosix.cpp. The application shell (src/platform/shell) turns these
+// events into the engine's window events.
 //
 // All calls are made on the main thread, as the window system requires.
 
@@ -80,7 +81,7 @@ namespace platform::window
     float wheel = 0.0f;
     // A Windows virtual-key code (VK_*, 'A'..'Z', '0'..'9'): the engine's key bindings and
     // GetKeyState speak them. The side mouse buttons arrive as VK_XBUTTON1 and VK_XBUTTON2 key
-    // presses, as FAF's patch to the retail window procedure made them (WD3DViewport.cpp).
+    // presses.
     int virtualKey = 0;
     bool repeat = false;
     std::uint32_t codepoint = 0;
@@ -95,18 +96,15 @@ namespace platform::window
   void Shutdown();
   [[nodiscard]] bool IsInitialized();
 
-  // A top-level window, hidden until Show. x, y: the frame's (outer) screen position, as the retail
-  // window library placed frames; -1: centred. width, height: the client size. bordered: false for
-  // a window with no caption or border, as the full-screen frame is. Null when it can't be made.
+  // A top-level window, hidden until Show. x, y: the frame's (outer) screen position; -1: centred. width, height: the
+  // client size. bordered: false for a window with no caption or border, as the full-screen frame is.
   [[nodiscard]] Handle
   CreateTopLevel(const char* utf8Title, int x, int y, int width, int height, bool resizable, bool bordered);
-  // Gives a top-level window a caption and border or takes them away, and lets it be resized or not.
-  // clipChildren: drawing into the window leaves out its child windows' areas (Windows'
-  // WS_CLIPCHILDREN); nothing where the window system has no such style.
+  // Gives a top-level window a caption and border or takes them away, and lets it be resized or not. clipChildren:
+  // drawing into the window leaves out its child windows' areas (Windows' WS_CLIPCHILDREN).
   void SetFrameStyle(Handle window, bool bordered, bool resizable, bool clipChildren);
-  // A window inside `parent`'s client area at x, y (relative to it), shown, with input of its own,
-  // as the window library's child windows were on Windows (the game's viewport, the map editor's view of it). Null
-  // where the system has none; the engine's child then shares its parent's window.
+  // A window inside `parent`'s client area at x, y (relative to it), shown, with input of its own, as the window
+  // library's child windows were on Windows (the game's viewport, the map editor's view of it).
   [[nodiscard]] Handle CreateChild(Handle parent, int x, int y, int width, int height);
   void Destroy(Handle window);
   void Show(Handle window, bool show);
@@ -118,13 +116,8 @@ namespace platform::window
   void Minimize(Handle window);
   void Restore(Handle window);
   void SetFullscreen(Handle window, bool fullscreen);
-  // Full screen at a resolution other than the display's own, as the retail game's exclusive full
-  // screen was: when the display mode closest to width x height (refreshHz, 0 = any) differs in size
-  // from the desktop mode of the window's display, the display switches to it and the window covers
-  // it. The desktop mode comes back when the window leaves it (SetFullscreen false, or this call with
-  // the desktop's size), is minimised or loses the keyboard. Otherwise the window leaves such a mode
-  // and the caller places it. True while the window holds a display mode of its own. Borderless full screen
-  // (SetDesktopFullscreen) is not such a mode and is kept.
+  // Full screen at a resolution other than the display's own, the display switches to it and the window covers it. The
+  // desktop mode comes back when the window leaves it (SetFullscreen false, or this call with the desktop's size).
   bool SetFullscreenMode(Handle window, int width, int height, int refreshHz);
   void Raise(Handle window);
   // Screen position (of the client area) and client size in pixels.
@@ -132,8 +125,7 @@ namespace platform::window
   // The keyboard goes to this window (the window library's SetFocus); nothing where the window system decides.
   void SetKeyboardFocus(Handle window);
 
-  // A top-level window's frame (outer) position on the screen, borders and caption included, as
-  // the retail window library reported and took it (the Windows.Main.x/y preferences hold it).
+  // A top-level window's frame (outer) position on the screen, borders and caption included.
   void GetFramePosition(Handle window, int* x, int* y);
   void SetFramePosition(Handle window, int x, int y);
   // True while one of the program's windows has the keyboard.
@@ -171,10 +163,8 @@ namespace platform::window
   using CursorRequestHandler = bool (*)(Handle window);
   void SetCursorRequestHandler(CursorRequestHandler handler);
 
-  // The system's folder picker (SDL_ShowOpenFolderDialog), titled `utf8Title`, starting in
-  // `utf8Path`. Any thread may ask; the caller waits until the user chose or cancelled (SDL's
-  // dialog answers through a callback, which this waits for). True with the chosen folder in
-  // `utf8Path`; false when cancelled or without a window system, `utf8Path` unchanged.
+  // The system's folder picker (SDL_ShowOpenFolderDialog), titled `utf8Title`, starting in `utf8Path`. Any thread may
+  // ask.
   bool PickFolder(const char* utf8Title, std::string& utf8Path);
 
   // The clipboard's text in UTF-8 (issue #409). Set is false when the window system refused it or
@@ -182,9 +172,8 @@ namespace platform::window
   bool SetClipboardText(const char* utf8Text);
   [[nodiscard]] std::string GetClipboardText();
 
-  // A message box over `window` (null: no owner) (issue #411): an OK button, or Yes and No when
-  // `yesNo`, true when Yes was chosen. Usable before the window system starts. While a test
-  // script runs (`/testinput`) the box is logged and answered (OK, or No) without being shown.
+  // A message box over `window` (null: no owner) (issue #411): an OK button, or Yes and No when `yesNo`, true when Yes
+  // was chosen. Usable before the window system starts.
   bool ShowMessageBox(Handle window, const char* utf8Caption, const char* utf8Text, bool yesNo);
 
   // The bounds, in screen pixels, of the first display that is not the primary one: where the game's second
@@ -234,10 +223,8 @@ namespace platform::window
   // a mode SetFullscreenMode set is left). True while it does.
   bool SetDesktopFullscreen(Handle window);
 
-  // How much larger than 96 DPI the system draws text and controls on the display the window is
-  // on (Windows' "Scale" setting: 1.5 at 150 %, a Retina display's 2.0), as SDL_GetWindowDisplayScale
-  // gives it. Moving the window to a display with another scale changes it. Null: the primary
-  // display's scale (where a window opens before it has one). 1.0 when not known.
+  // How much larger than 96 DPI the system draws text and controls on the display the window is on (Windows' "Scale"
+  // setting: 1.5 at 150 %, a Retina display's 2.0), as SDL_GetWindowDisplayScale gives it.
   [[nodiscard]] float DisplayScale(Handle window);
 
   // A borderless window centred on the primary display showing the PNG file scaled to
@@ -245,7 +232,10 @@ namespace platform::window
   bool ShowSplash(const char* utf8PngPath, int width, int height);
   void HideSplash();
 
-  // Typed text is reported for this window from now on (on by default for every window), with
-  // the input method's candidate window placed near the client rectangle given, in pixels.
+  // Typed text is reported for this window from now on (on by default for every window), with the input method's
+  // candidate window placed near the client rectangle given, in pixels.
   void SetTextInputArea(Handle window, int x, int y, int width, int height);
+  // Whether one of the window's edit boxes has the keyboard, and whether the player just picked it (a click on it).
+  // Where the player types on a keyboard on the screen (a phone's), typed text is reported only while one has.
+  void SetTyping(Handle window, bool typing, bool picked);
 } // namespace platform::window

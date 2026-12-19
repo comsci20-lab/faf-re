@@ -7,7 +7,7 @@
 #include <memory>
 #include <unordered_map>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/math/X87Math.h"
 #include "moho/entity/Entity.h"
 #include "moho/entity/SEntAttachInfo.h"
@@ -257,7 +257,7 @@ namespace moho::lights
         const VTransform t = entity->GetBoneWorldTransform(l.attach.mParentBoneIndex);
         if (l.logged < 3) {
           ++l.logged;
-          gpg::Logf(
+          scfa::Logf(
             "DynLights: Lua light %u on entity bone %d: bone transform pos=(%.2f %.2f %.2f) orient=(%.3f %.3f %.3f "
             "%.3f) offset=(%.2f %.2f %.2f) spot=%d",
             l.id,
@@ -275,15 +275,15 @@ namespace moho::lights
             l.spot ? 1 : 0
           );
         }
-        const Wm3::Vector3f off(l.offset[0], l.offset[1], l.offset[2]);
-        Wm3::Vector3f rotated(0.0f, 0.0f, 0.0f);
+        const moho::math::Vector3f off(l.offset[0], l.offset[1], l.offset[2]);
+        moho::math::Vector3f rotated(0.0f, 0.0f, 0.0f);
         MultQuadVec(&rotated, &off, &t.orient_);
         rec.pos[0] = t.pos_.x + rotated.x;
         rec.pos[1] = t.pos_.y + rotated.y;
         rec.pos[2] = t.pos_.z + rotated.z;
         if (l.spot) {
-          const Wm3::Vector3f d(l.dir[0], l.dir[1], l.dir[2]);
-          Wm3::Vector3f world(0.0f, 0.0f, 1.0f);
+          const moho::math::Vector3f d(l.dir[0], l.dir[1], l.dir[2]);
+          moho::math::Vector3f world(0.0f, 0.0f, 1.0f);
           MultQuadVec(&world, &d, &t.orient_);
           rec.dir[0] = world.x;
           rec.dir[1] = world.y;

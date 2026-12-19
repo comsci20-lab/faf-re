@@ -34,8 +34,8 @@ namespace
     {
       SScroller def;
       def.mType = SCROLLTYPE_MotionDerived;
-      def.mFloat24 = 1;
-      def.mFloat28 = 1;
+      def.mSideDist = 1;
+      def.mScrollMult = 1;
       scroller.SetScroller(def);
     }
 
@@ -106,7 +106,7 @@ namespace
   }
 
   DVec Rotate(
-    const Wm3::Quatf& q,
+    const moho::math::Quaternionf& q,
     const DVec v
   )
   {
@@ -115,8 +115,8 @@ namespace
   }
 
   double SideDelta(
-    const Wm3::Quatf& last,
-    const Wm3::Quatf& cur
+    const moho::math::Quaternionf& last,
+    const moho::math::Quaternionf& cur
   )
   {
     const DVec side = Add(Rotate(cur, {1, 0, 0}), Mul(Rotate(last, {1, 0, 0}), -1));
@@ -132,7 +132,7 @@ namespace
   )
   {
     Fixture f;
-    f.scroller.mScroller.mFloat28 = scale;
+    f.scroller.mScroller.mScrollMult = scale;
     const float inverse = 1.0f / std::sqrt(ax * ax + ay * ay + az * az);
     for (unsigned i = 1; i <= 2048; ++i) {
       f.Data().mLastTransform = f.Data().mCurTransform;
@@ -192,7 +192,7 @@ namespace
       Fixture f;
       f.SetPriorPair();
       f.Yaw(0.1f);
-      f.scroller.mScroller.mFloat24 = 0;
+      f.scroller.mScroller.mSideDist = 0;
       f.scroller.Tick();
       f.CheckPriorPairKept("zero side offset");
     }
@@ -200,7 +200,7 @@ namespace
       Fixture f;
       f.SetPriorPair();
       f.Yaw(0.1f);
-      f.scroller.mScroller.mFloat28 = 0;
+      f.scroller.mScroller.mScrollMult = 0;
       f.scroller.Tick();
       f.CheckPriorPairKept("zero multiplier");
     }
@@ -234,8 +234,8 @@ namespace
   {
     Fixture f;
     f.scroller.mScroller.mType = SCROLLTYPE_Manual;
-    f.scroller.mScroller.mFloat04 = 0.25f;
-    f.scroller.mScroller.mFloat08 = -0.5f;
+    f.scroller.mScroller.mPingSpeed1 = 0.25f;
+    f.scroller.mScroller.mPongSpeed1 = -0.5f;
     f.scroller.Tick();
     Check(f.Data().mScrollBeatEnd.x == 0.25f && f.Data().mScrollBeatEnd.y == -0.5f, "manual mode");
   }

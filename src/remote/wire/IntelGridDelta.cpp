@@ -6,7 +6,7 @@
 #include <cstring>
 #include <utility>
 
-// Engine addition, server mode: see IntelGridDelta.h.
+// Added in our engine implementation, server mode: see IntelGridDelta.h.
 
 namespace scfa::remote::wire
 {

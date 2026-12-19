@@ -6,7 +6,7 @@
 
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode: see FrameWindow.h.
+// Added in our engine implementation, server mode: see FrameWindow.h.
 
 namespace scfa::remote
 {

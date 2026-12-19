@@ -13,10 +13,10 @@
 #include "moho/sim/SSyncFilter.h"
 #include "remote/ViewIdMap.h"
 
-// Engine addition, server mode (plan WP5.10, with WP3.6): a client's commands as the sim must
-// see them. A client knows its view's ids (remote/ViewIdMap.h), so every id-bearing field of a
-// command it sends is translated back to the sim's id before the command goes on to `next`
-// (research/WP5.5-id-inventory.md, rows C3-C11):
+// Added in our engine implementation, server mode (plan WP5.10, with WP3.6): a client's commands as
+// the sim must see them. A client knows its view's ids (remote/ViewIdMap.h), so every id-bearing
+// field of a command it sends is translated back to the sim's id before the command goes on to
+// `next` (research/WP5.5-id-inventory.md, rows C3-C11):
 //
 //   - entity ids: `DestroyEntity`, `WarpEntity`, `ProcessInfoPair`, `RemoveCommandFromUnitQueue`'s
 //     unit, the unit sets of `IssueCommand`, `IssueFactoryCommand`, `LuaSimCallback` and
@@ -106,15 +106,15 @@ namespace scfa::remote
 
     void SetCommandSource(moho::CommandSourceId sourceId) override;
     void OnCommandSourceTerminated() override;
-    void VerifyChecksum(const gpg::MD5Digest& digest, moho::CSeqNo seqNo) override;
+    void VerifyChecksum(const scfa::MD5Digest& digest, moho::CSeqNo seqNo) override;
     void RequestPause() override;
     void Resume() override;
     void SingleStep() override;
     void CreateUnit(uint32_t armyIndex, const moho::RResId& id, const moho::SCoordsVec2& pos, float heading) override;
-    void CreateProp(const char* id, const Wm3::Vec3f& loc) override;
+    void CreateProp(const char* id, const moho::math::Vector3f& loc) override;
     void DestroyEntity(moho::EntId entityId) override;
     void WarpEntity(moho::EntId entityId, const moho::VTransform& transform) override;
-    void ProcessInfoPair(moho::EntId entityId, gpg::StrArg key, gpg::StrArg value) override;
+    void ProcessInfoPair(moho::EntId entityId, scfa::StrArg key, scfa::StrArg value) override;
     void IssueCommand(
       const moho::BVSet<moho::EntId, moho::EntIdUniverse>& entities,
       const moho::SSTICommandIssueData& data,
@@ -131,8 +131,8 @@ namespace scfa::remote
     void SetCommandType(moho::CmdId id, moho::EUnitCommandType type) override;
     void SetCommandCells(
       moho::CmdId id,
-      const gpg::core::FastVector<moho::SOCellPos>& cells,
-      const Wm3::Vector3<float>& target
+      const scfa::core::FastVector<moho::SOCellPos>& cells,
+      const moho::math::Vector3<float>& target
     ) override;
     void RemoveCommandFromUnitQueue(moho::CmdId id, moho::EntId unitId) override;
     void ExecuteLuaInSim(const char* lua, const LuaPlus::LuaObject& args) override;
@@ -143,7 +143,7 @@ namespace scfa::remote
     ) override;
     void ExecuteDebugCommand(
       const char* command,
-      const Wm3::Vector3<float>& position,
+      const moho::math::Vector3<float>& position,
       uint32_t army,
       const moho::BVSet<moho::EntId, moho::EntIdUniverse>& entities
     ) override;
@@ -205,10 +205,8 @@ namespace scfa::remote
   };
 
   /**
-   * Plan WP5.6: a client's selection mask (`SetSyncFilterMaskB`, the selected unit ids; research
-   * row R4) in sim ids. An id that does not map back, or that `known` rejects (the view's client
-   * holds no record of it), is left out; returns how many were. Mask A needs nothing: the retail
-   * driver never stores it (0x0073B43D jumps over the copy).
+   * Plan WP5.6: a client's selection mask (`SetSyncFilterMaskB`, the selected unit ids; research row R4) in sim ids. An
+   * id that does not map back, or that `known` rejects (the view's client holds no record of it), is left out.
    */
   [[nodiscard]] std::uint32_t TranslateSelectionMask(
     const CViewIdMap& map,

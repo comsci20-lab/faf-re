@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <typeinfo>
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/sim/STIMap.h"
 
@@ -13,7 +13,7 @@ using namespace moho;
 
 namespace moho
 {
-  gpg::RType* IUnit::sType = nullptr;
+  scfa::RType* IUnit::sType = nullptr;
 }
 
 namespace
@@ -25,14 +25,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x006A5340 (FUN_006A5340, ??0IUnit@Moho@@QAE@XZ)
- *
- * Moho::IUnit
- *
- * IDA signature:
- * struct Moho::IUnit *__thiscall Moho::IUnit::IUnit(Moho::IUnit *this)
- *
- * What it does:
  * Initializes the weak-link head lane to null for intrusive weak-pointer
  * ownership and leaves the vtable install to the constructor prologue.
  */
@@ -42,14 +34,6 @@ IUnit::IUnit() noexcept
 }
 
 /**
- * Address: 0x006A48C0 (FUN_006A48C0, ?IsUnit@IUnit@Moho@@UBEPBVUnit@2@XZ)
- *
- * Moho::Unit const *
- *
- * IDA signature:
- * const struct Moho::Unit *__thiscall Moho::IUnit::IsUnit(Moho::IUnit *this)
- *
- * What it does:
  * Base IUnit downcast hook for const callers; default implementation reports "not a Unit".
  */
 Unit const* IUnit::IsUnit() const
@@ -58,14 +42,6 @@ Unit const* IUnit::IsUnit() const
 }
 
 /**
- * Address: 0x006A48B0 (FUN_006A48B0, ?IsUnit@IUnit@Moho@@UAEPAVUnit@2@XZ)
- *
- * Moho::Unit *
- *
- * IDA signature:
- * struct Moho::Unit *__thiscall Moho::IUnit::IsUnit(Moho::IUnit *this)
- *
- * What it does:
  * Base IUnit downcast hook for mutable callers; default implementation reports "not a Unit".
  */
 Unit* IUnit::IsUnit()
@@ -74,14 +50,6 @@ Unit* IUnit::IsUnit()
 }
 
 /**
- * Address: 0x006A48E0 (FUN_006A48E0, ?IsUserUnit@IUnit@Moho@@UBEPBVUserUnit@2@XZ)
- *
- * Moho::UserUnit const *
- *
- * IDA signature:
- * const struct Moho::UserUnit *__thiscall Moho::IUnit::IsUserUnit(Moho::IUnit *this)
- *
- * What it does:
  * Base IUnit downcast hook for const user-unit checks; default implementation returns null.
  */
 UserUnit const* IUnit::IsUserUnit() const
@@ -90,14 +58,6 @@ UserUnit const* IUnit::IsUserUnit() const
 }
 
 /**
- * Address: 0x006A48D0 (FUN_006A48D0, ?IsUserUnit@IUnit@Moho@@UAEPAVUserUnit@2@XZ)
- *
- * Moho::UserUnit *
- *
- * IDA signature:
- * struct Moho::UserUnit *__thiscall Moho::IUnit::IsUserUnit(Moho::IUnit *this)
- *
- * What it does:
  * Base IUnit downcast hook for mutable user-unit checks; default implementation returns null.
  */
 UserUnit* IUnit::IsUserUnit()
@@ -106,15 +66,6 @@ UserUnit* IUnit::IsUserUnit()
 }
 
 /**
- * Address: 0x00541540 (FUN_00541540), 0x1012EEF0 (FUN_1012EEF0)
- * Mangled: ?CalcSpawnElevation@IUnit@Moho@@SAMPBVSTIMap@2@W4ELayer@2@VVTransform@2@ABUUnitAttributes@2@@Z
- *
- * Moho::STIMap const *, Moho::ELayer, Moho::VTransform, Moho::UnitAttributes const &
- *
- * IDA signature:
- * double __cdecl Moho::IUnit::CalcSpawnElevation(...);
- *
- * What it does:
  * Computes spawn elevation using layer flags and UnitAttributes::spawnElevationOffset.
  */
 float IUnit::CalcSpawnElevation(
@@ -131,11 +82,14 @@ float IUnit::CalcSpawnElevation(
   }
 
   if ((layerMask & kLayerMaskWater) != 0u) {
-    return map->GetWaterElevationAt(transform.pos_.x, transform.pos_.z); // engine addition: per position
+    return map->GetWaterElevationAt(
+      transform.pos_.x, transform.pos_.z
+    ); // Added in our engine implementation: per position
   }
 
   if ((layerMask & kLayerMaskSub) != 0u) {
-    const float waterSurface = map->GetWaterElevationAt(transform.pos_.x, transform.pos_.z); // engine addition
+    const float waterSurface =
+      map->GetWaterElevationAt(transform.pos_.x, transform.pos_.z); // Added in our engine implementation
     return attributes.spawnElevationOffset + waterSurface;
   }
 

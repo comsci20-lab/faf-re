@@ -8,14 +8,14 @@
 #include <deque>
 #include <vector>
 
-#include "gpg/core/algorithms/SHA256.h"
+#include "scfa/core/algorithms/SHA256.h"
 
 namespace moho
 {
   struct CMessage;
 
   /**
-   * Engine addition, not in the binary: checks that every player received the
+   * Added in our engine implementation: checks that every player received the
    * same command stream from each player.
    *
    * In lockstep every client runs every player's orders, so a player who sends
@@ -38,8 +38,7 @@ namespace moho
    * reached waits for it, and a late report is checked against the beats
    * kept. The test suite runs games with reordered and delayed delivery.
    *
-   * The digest goes after the ack's existing fields; the shipped engine reads
-   * those fields only and does not look past them.
+   * The digest goes after the ack's existing fields.
    */
   class CommandStreamCheck
   {
@@ -58,11 +57,8 @@ namespace moho
     };
 
     /**
-     * `stopOnDivergence`: whether a difference stops the game here. Off by
-     * default (net_CheckOrderStreams 1): no client can tell a player who sent
-     * different orders from one who lies about what it received, so stopping
-     * would hand anyone a way to freeze a game with one false report. The
-     * difference is reported either way.
+     * `stopOnDivergence`: whether a difference stops the game here. Off by default (net_CheckOrderStreams 1): no client
+     * can tell a player who sent different orders from one who lies about what it received.
      */
     CommandStreamCheck(std::size_t clientCount, bool stopOnDivergence);
 
@@ -70,9 +66,8 @@ namespace moho
     void Append(int sender, const CMessage& message);
 
     /**
-     * `sender`'s stream reached `queuedBeat` (the message just appended was
-     * its `CMDST_Advance`). Returns the hash to put in this boundary's ack, and
-     * checks the reports that were waiting for this client to get here.
+     * `sender`'s stream reached `queuedBeat` (the message just appended was its `CMDST_Advance`). Returns the hash to
+     * put in this boundary's ack, and checks the reports that were waiting for this client to get here.
      */
     AckDigest NoteBoundary(int sender, std::uint32_t queuedBeat);
 
@@ -97,10 +92,8 @@ namespace moho
     }
 
     /**
-     * Whether `sender`'s own acknowledgement has disagreed with what reached
-     * this client from it. Its checksum reports then say nothing about this
-     * client's game. Only the sender's own acks can set this, so no other
-     * player can get it set against an honest one.
+     * Whether `sender`'s own acknowledgement has disagreed with what reached this client from it. Its checksum reports
+     * then say nothing about this client's game.
      */
     [[nodiscard]] bool ProvenAltered(int sender) const noexcept;
 
@@ -132,7 +125,7 @@ namespace moho
 
     struct Stream
     {
-      gpg::SHA256 hash;
+      scfa::SHA256 hash;
       std::deque<Boundary> boundaries; // oldest first
       std::vector<Report> pending;     // reports about boundaries not reached yet
       bool forgotOldest{false};        // boundaries before the first kept were dropped

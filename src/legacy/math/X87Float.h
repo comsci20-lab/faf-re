@@ -17,15 +17,6 @@ namespace fa
    * is stored; `static_cast<float>` is that store (`fstp dword`), the second
    * rounding, into the float range.
    *
-   * The shipped engine's Wild Magic was compiled for x87 with /fp:precise, so a
-   * port of its code computes each expression in this type and converts at
-   * every point the binary stores to a float: each named variable, each
-   * Vector3 temporary, each argument and result of `Math<float>::FAbs` and
-   * `Math<float>::Sqrt` (e.g. `IntrSegment3Sphere3<float>::Find` 0x00A471C0
-   * stores fA0, fA1 and fDiscr, and compares `fQM*fQP` against 0 on the stack).
-   * The `Vector3` operators the binary calls out of line (operator+ 0x00428DB0,
-   * scalar * vector 0x005006F0) are SSE and stay plain float arithmetic.
-   *
    * Held in a double: each operation is formed in double precision and then
    * rounded to 24 bits. For + - * / and sqrt of 24-bit operands that is one
    * rounding of the exact result (53 >= 2 * 24 + 2). The double's exponent
@@ -190,8 +181,6 @@ namespace fa
     double mValue = 0.0;
   };
 
-  /// `Math<float>::FAbs` as the binary inlines it: the argument is stored to a
-  /// float, `fabs`, and the result stored again.
   [[nodiscard]] inline float FAbsX87(
     const X87Float value
   ) noexcept

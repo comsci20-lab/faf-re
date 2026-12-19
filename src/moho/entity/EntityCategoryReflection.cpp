@@ -10,8 +10,8 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/reflection/BadRefCast.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/reflection/BadRefCast.h"
+#include "scfa/core/utils/Global.h"
 #include "lua/LuaObject.h"
 #include "moho/containers/BVIntSet.h"
 #include "moho/lua/CScrLuaBinder.h"
@@ -22,7 +22,7 @@
 #include "moho/resource/blueprints/RBlueprint.h"
 #include "moho/sim/RRuleGameRules.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -36,9 +36,9 @@ namespace
   constexpr const char* kSecondsPerTickHelpText = "SecondsPerTick() - Return how many seconds in a tick";
   constexpr const char* kEntityCategoryGetUnitListHelpText = "Get a list of units blueprint names from a category";
 
-  [[nodiscard]] const gpg::RRef& NullOwnerRef()
+  [[nodiscard]] const scfa::RRef& NullOwnerRef()
   {
-    static const gpg::RRef kNullOwner{nullptr, nullptr};
+    static const scfa::RRef kNullOwner{nullptr, nullptr};
     return kNullOwner;
   }
 
@@ -64,15 +64,8 @@ namespace
       : moho::CScrLuaObjectFactory(moho::CScrLuaObjectFactory::AllocateFactoryObjectIndex())
     {}
   };
-  SCFA_LAYOUT_ASSERT(
-    sizeof(EntityCategoryLuaMetatableFactory) == 0x8,
-    "EntityCategoryLuaMetatableFactory size must be 0x8"
-  );
 
   /**
-   * Address: 0x00BC8F70 (FUN_00BC8F70, register_EntityCategoryLuaMetatableFactoryIndexStartup)
-   *
-   * What it does:
    * Allocates the startup factory-object index used by entity-category Lua
    * metatable objects and stores it on the singleton factory.
    */
@@ -91,12 +84,8 @@ namespace
   }
 
   /**
-   * Address: 0x00533310 (FUN_00533310, sub_533310)
-   *
-   * What it does:
-   * Walks source category ordinals in `[position, endOrdinalExclusive)`,
-   * remaps each ordinal via `GetBlueprintFromOrdinal()->mBlueprintOrdinal`,
-   * then sets the mapped bit in `out`.
+   * Walks source category ordinals in `[position, endOrdinalExclusive)`, remaps each ordinal via
+   * `GetBlueprintFromOrdinal()->mBlueprintOrdinal`, then sets the mapped bit in `out`.
    */
   void AddMappedBlueprintOrdinalBits(
     moho::EntityCategorySet* const out,
@@ -115,10 +104,6 @@ namespace
       moho::RBlueprint* const blueprint = rules->GetBlueprintFromOrdinal(static_cast<int>(position));
       const auto mappedOrdinal = static_cast<unsigned int>(blueprint->mBlueprintOrdinal);
 
-      // Inlined at 0x0053333A..0x00533365: `EnsureBounds` (0x00401980), then
-      // `WordIndexFor` (`shr 5` / `sub [ebx]`), the `previousWord` load, the
-      // bit-OR and the store back -- `Add`'s body with its `BVIntSetAddResult`
-      // return dead-code-eliminated because nothing reads it.
       (void)outBits.Add(mappedOrdinal);
 
       position = sourceBits.GetNext(position);
@@ -126,29 +111,25 @@ namespace
   }
 
   /**
-   * Address: 0x00557920 (FUN_00557920, gpg::RRef::TryUpcast_EntityCategory)
-   *
-   * What it does:
    * Upcasts one reflected reference to `EntityCategorySet*` and throws
    * `BadRefCast` with source/target type names on mismatch.
    */
   [[nodiscard]] moho::EntityCategorySet* TryUpcastEntityCategoryOrThrow(
-    const gpg::RRef& source
+    const scfa::RRef& source
   )
   {
-    gpg::RType* const entityCategoryType = gpg::RTypeOf<moho::EntityCategorySet>();
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, entityCategoryType);
+    scfa::RType* const entityCategoryType = scfa::RTypeOf<moho::EntityCategorySet>();
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, entityCategoryType);
     auto* const categorySet = static_cast<moho::EntityCategorySet*>(upcast.mObj);
     if (!categorySet) {
       const char* const sourceName = source.mType ? source.mType->GetName() : "null";
       const char* const targetName = entityCategoryType->GetName();
-      throw gpg::BadRefCast(nullptr, sourceName, targetName);
+      throw scfa::BadRefCast(nullptr, sourceName, targetName);
     }
 
     return categorySet;
   }
 
-  // Address: 0x010ABA0C -- process-global `EntityCategoryHelperSerializer` singleton.
   moho::EntityCategoryHelperSerializer gEntityCategoryHelperSerializer;
 
   [[nodiscard]] moho::EntityCategoryHelperTypeInfo& AcquireEntityCategoryHelperTypeInfo()
@@ -171,25 +152,19 @@ namespace
 
 namespace moho
 {
-  gpg::RType* EntityCategoryHelper::sType = nullptr;
+  scfa::RType* EntityCategoryHelper::sType = nullptr;
 
   /**
-   * Address: 0x0052D8D0 (FUN_0052D8D0)
-   *
-   * What it does:
    * Lazily resolves and caches RTTI metadata for `EntityCategoryHelper`.
    */
-  gpg::RType* EntityCategoryHelper::StaticGetClass()
+  scfa::RType* EntityCategoryHelper::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(EntityCategoryHelper));
+      sType = scfa::LookupRType(typeid(EntityCategoryHelper));
     }
     return sType;
   }
 
-  /**
-   * Address: 0x005575E0 (FUN_005575E0, func_GetCObj_EntityCategory)
-   */
   EntityCategorySet* func_GetCObj_EntityCategory(
     const LuaPlus::LuaObject& valueObject
   )
@@ -199,13 +174,10 @@ namespace moho
       payload = moho::SCR_GetLuaTableField(payload.GetActiveState(), payload, "_c_object");
     }
 
-    const gpg::RRef userDataRef = moho::SCR_UserDataRef(payload);
+    const scfa::RRef userDataRef = moho::SCR_UserDataRef(payload);
     return TryUpcastEntityCategoryOrThrow(userDataRef);
   }
 
-  /**
-   * Address: 0x00533150 (FUN_00533150, func_NewEntityCategory)
-   */
   LuaPlus::LuaObject* func_NewEntityCategory(
     LuaPlus::LuaState* const state,
     LuaPlus::LuaObject* const out,
@@ -213,17 +185,14 @@ namespace moho
   )
   {
     LuaPlus::LuaObject metatable = EntityCategoryLuaMetatableFactory::Instance().Get(state);
-    gpg::RRef categoryRef{};
-    categoryRef = gpg::MakeRRef<moho::EntityCategorySet>(value);
+    scfa::RRef categoryRef{};
+    categoryRef = scfa::MakeRRef<moho::EntityCategorySet>(value);
     out->AssignNewUserData(state, categoryRef);
     out->SetMetaTable(metatable);
     return out;
   }
 
   /**
-   * Address: 0x00BC9E60 (FUN_00BC9E60, register_EntityCategory)
-   *
-   * What it does:
    * Links the class binder that publishes the shared entity-category
    * metatable as moho.EntityCategory into the Core Lua init-form set.
    */
@@ -239,9 +208,6 @@ namespace moho
     return &binder;
   }
 
-  /**
-   * Address: 0x00557670 (FUN_00557670, func_EntityCategoryAdd)
-   */
   EntityCategorySet* func_EntityCategoryAdd(
     const EntityCategorySet* const lhs,
     EntityCategorySet* const out,
@@ -256,9 +222,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0052BB50 (FUN_0052BB50, Moho::EntityCategory::Add)
-   *
-   * What it does:
    * Iterates each source category ordinal and ORs the corresponding
    * `RBlueprint::mBlueprintOrdinal` bit into `out`.
    */
@@ -275,9 +238,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0056A9D0 (FUN_0056A9D0, Moho::EntityCategory::HasBlueprint)
-   *
-   * What it does:
    * Returns whether one blueprint category-bit index is present in the given
    * category-set bitfield.
    */
@@ -289,9 +249,6 @@ namespace moho
     return blueprint != nullptr && categorySet != nullptr && categorySet->mBits.Contains(blueprint->mBlueprintOrdinal);
   }
 
-  /**
-   * Address: 0x00557710 (FUN_00557710, Moho::EntityCategory::Sub)
-   */
   EntityCategorySet* EntityCategory::Sub(
     EntityCategorySet* const out,
     const EntityCategorySet* const lhs,
@@ -305,9 +262,6 @@ namespace moho
     return out;
   }
 
-  /**
-   * Address: 0x005577B0 (FUN_005577B0, Moho::EntityCategory::Mul)
-   */
   EntityCategorySet* EntityCategory::Mul(
     EntityCategorySet* const out,
     const EntityCategorySet* const lhs,
@@ -321,9 +275,6 @@ namespace moho
     return out;
   }
 
-  /**
-   * Address: 0x005556B0 (FUN_005556B0, cfunc_EntityCategory__add)
-   */
   int cfunc_EntityCategory__add(
     lua_State* const luaContext
   )
@@ -331,9 +282,6 @@ namespace moho
     return cfunc_EntityCategory__addL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /**
-   * Address: 0x00555730 (FUN_00555730, cfunc_EntityCategory__addL)
-   */
   int cfunc_EntityCategory__addL(
     LuaPlus::LuaState* const state
   )
@@ -355,9 +303,6 @@ namespace moho
     return 1;
   }
 
-  /**
-   * Address: 0x005556D0 (FUN_005556D0, func_EntityCategory__add_LuaFuncDef)
-   */
   CScrLuaInitForm* func_EntityCategory__add_LuaFuncDef()
   {
     static CScrLuaBinder binder(
@@ -371,17 +316,11 @@ namespace moho
     return &binder;
   }
 
-  /**
-   * Address: 0x00BC9E80 (FUN_00BC9E80, register_EntityCategory__add_LuaFuncDef)
-   */
   CScrLuaInitForm* register_EntityCategory__add_LuaFuncDef()
   {
     return func_EntityCategory__add_LuaFuncDef();
   }
 
-  /**
-   * Address: 0x00555840 (FUN_00555840, cfunc_EntityCategory__sub)
-   */
   int cfunc_EntityCategory__sub(
     lua_State* const luaContext
   )
@@ -389,9 +328,6 @@ namespace moho
     return cfunc_EntityCategory__subL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /**
-   * Address: 0x005558C0 (FUN_005558C0, cfunc_EntityCategory__subL)
-   */
   int cfunc_EntityCategory__subL(
     LuaPlus::LuaState* const state
   )
@@ -413,9 +349,6 @@ namespace moho
     return 1;
   }
 
-  /**
-   * Address: 0x00555860 (FUN_00555860, func_EntityCategory__sub_LuaFuncDef)
-   */
   CScrLuaInitForm* func_EntityCategory__sub_LuaFuncDef()
   {
     static CScrLuaBinder binder(
@@ -429,17 +362,11 @@ namespace moho
     return &binder;
   }
 
-  /**
-   * Address: 0x00BC9E90 (FUN_00BC9E90, register_EntityCategory__sub_LuaFuncDef)
-   */
   CScrLuaInitForm* register_EntityCategory__sub_LuaFuncDef()
   {
     return func_EntityCategory__sub_LuaFuncDef();
   }
 
-  /**
-   * Address: 0x005559D0 (FUN_005559D0, cfunc_EntityCategory__mul)
-   */
   int cfunc_EntityCategory__mul(
     lua_State* const luaContext
   )
@@ -447,9 +374,6 @@ namespace moho
     return cfunc_EntityCategory__mulL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /**
-   * Address: 0x00555A50 (FUN_00555A50, cfunc_EntityCategory__mulL)
-   */
   int cfunc_EntityCategory__mulL(
     LuaPlus::LuaState* const state
   )
@@ -471,9 +395,6 @@ namespace moho
     return 1;
   }
 
-  /**
-   * Address: 0x005559F0 (FUN_005559F0, func_EntityCategory__mul_LuaFuncDef)
-   */
   CScrLuaInitForm* func_EntityCategory__mul_LuaFuncDef()
   {
     static CScrLuaBinder binder(
@@ -487,18 +408,12 @@ namespace moho
     return &binder;
   }
 
-  /**
-   * Address: 0x00BC9EA0 (FUN_00BC9EA0, register_EntityCategory__mul_LuaFuncDef)
-   */
   CScrLuaInitForm* register_EntityCategory__mul_LuaFuncDef()
   {
     return func_EntityCategory__mul_LuaFuncDef();
   }
 
   /**
-   * Address: 0x00555D70 (FUN_00555D70, cfunc_EntityCategoryEmpty)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_EntityCategoryEmptyL`.
    */
@@ -510,9 +425,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00555DF0 (FUN_00555DF0, cfunc_EntityCategoryEmptyL)
-   *
-   * What it does:
    * Returns whether one entity-category set has no selected category bits.
    */
   int cfunc_EntityCategoryEmptyL(
@@ -530,9 +442,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00555D90 (FUN_00555D90, func_EntityCategoryEmpty_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `EntityCategoryEmpty`.
    */
   CScrLuaInitForm* func_EntityCategoryEmpty_LuaFuncDef()
@@ -549,9 +458,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BC9EC0 (FUN_00BC9EC0, register_EntityCategoryEmpty_LuaFuncDef)
-   *
-   * What it does:
    * Startup thunk that forwards to `func_EntityCategoryEmpty_LuaFuncDef`.
    */
   CScrLuaInitForm* register_EntityCategoryEmpty_LuaFuncDef()
@@ -560,9 +466,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0055B610 (FUN_0055B610, cfunc_SecondsPerTick)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_SecondsPerTickL`.
    */
@@ -574,9 +477,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0055B690 (FUN_0055B690, cfunc_SecondsPerTickL)
-   *
-   * What it does:
    * Pushes the fixed simulation step duration (`0.1` seconds).
    */
   int cfunc_SecondsPerTickL(
@@ -591,9 +491,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0055B630 (FUN_0055B630, func_SecondsPerTick_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the global Lua binder definition for `SecondsPerTick`.
    */
   CScrLuaInitForm* func_SecondsPerTick_LuaFuncDef()
@@ -610,9 +507,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BCA3C0 (FUN_00BCA3C0, register_SecondsPerTick_LuaFuncDef)
-   *
-   * What it does:
    * Startup thunk that forwards to `func_SecondsPerTick_LuaFuncDef`.
    */
   CScrLuaInitForm* register_SecondsPerTick_LuaFuncDef()
@@ -621,12 +515,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00555B60 (FUN_00555B60, cfunc_EntityCategoryGetUnitList)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_EntityCategoryGetUnitList(int a1);
-   *
-   * What it does:
    * Unwraps the raw Lua callback context (`lua_State`) into its owning
    * `LuaState` wrapper and forwards to the typed worker.
    */
@@ -637,20 +525,7 @@ namespace moho
     return cfunc_EntityCategoryGetUnitListL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /**
-   * Address: 0x00555BE0 (FUN_00555BE0, cfunc_EntityCategoryGetUnitListL)
-   *
-   * IDA signature:
-   * int __usercall cfunc_EntityCategoryGetUnitListL@<eax>(LuaPlus::LuaState *a1@<ebx>);
-   *
-   * What it does:
-   * Validates a single `EntityCategory` argument, then walks every set ordinal
-   * in its bitset. For each ordinal it resolves the owning game-rules object
-   * (packed as the category's word-universe handle) and calls
-   * `GetBlueprintFromOrdinal(ordinal)` to obtain the blueprint, appending the
-   * blueprint id string into a freshly created Lua array. Pushes and returns
-   * that array (one Lua result).
-   */
+  /** Validates a single `EntityCategory` argument, then walks every set ordinal in its bitset. */
   int cfunc_EntityCategoryGetUnitListL(
     LuaPlus::LuaState* const state
   )
@@ -682,9 +557,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00555B80 (FUN_00555B80, func_EntityCategoryGetUnitList_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `EntityCategoryGetUnitList` global Lua binder into the core
    * init-form set.
    */
@@ -702,9 +574,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BC9EB0 (FUN_00BC9EB0, register_EntityCategoryGetUnitList_LuaFuncDef)
-   *
-   * What it does:
    * Startup thunk that forwards to `func_EntityCategoryGetUnitList_LuaFuncDef`.
    */
   CScrLuaInitForm* register_EntityCategoryGetUnitList_LuaFuncDef()
@@ -712,104 +581,81 @@ namespace moho
     return func_EntityCategoryGetUnitList_LuaFuncDef();
   }
 
-  /**
-   * Address: 0x005567F0 (FUN_005567F0, Moho::EntityCategory::SerSave)
-   */
   void EntityCategory::SerSave(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
     auto* const set = static_cast<EntityCategorySet*>(objectPtr);
-    GPG_ASSERT(set != nullptr);
+    SCFA_ASSERT(set != nullptr);
     if (!set) {
       return;
     }
 
     auto* const helper = &set->mUniverse;
-    const gpg::RRef owner = ownerRef ? *ownerRef : NullOwnerRef();
+    const scfa::RRef owner = ownerRef ? *ownerRef : NullOwnerRef();
 
     archive->Write(EntityCategoryHelper::StaticGetClass(), helper, owner);
-    archive->Write(gpg::RTypeOf<moho::BVIntSet>(), &set->mBits, NullOwnerRef());
+    archive->Write(scfa::RTypeOf<moho::BVIntSet>(), &set->mBits, NullOwnerRef());
   }
 
-  /**
-   * Address: 0x00556870 (FUN_00556870, Moho::EntityCategory::SerLoad)
-   */
   void EntityCategory::SerLoad(
-    gpg::ReadArchive* archive,
+    scfa::ReadArchive* archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* ownerRef
+    scfa::RRef* ownerRef
   )
   {
     auto* const set = static_cast<EntityCategorySet*>(objectPtr);
-    GPG_ASSERT(set != nullptr);
+    SCFA_ASSERT(set != nullptr);
     if (!set) {
       return;
     }
 
     auto* const helper = &set->mUniverse;
-    const gpg::RRef owner = ownerRef ? *ownerRef : NullOwnerRef();
+    const scfa::RRef owner = ownerRef ? *ownerRef : NullOwnerRef();
 
     archive->Read(EntityCategoryHelper::StaticGetClass(), helper, owner);
-    archive->Read(gpg::RTypeOf<moho::BVIntSet>(), &set->mBits, NullOwnerRef());
+    archive->Read(scfa::RTypeOf<moho::BVIntSet>(), &set->mBits, NullOwnerRef());
   }
 
-  /**
-   * Address: 0x0052B720 (FUN_0052B720, Moho::EntityCategoryHelperTypeInfo::EntityCategoryHelperTypeInfo)
-   */
   EntityCategoryHelperTypeInfo::EntityCategoryHelperTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(EntityCategoryHelper), this);
+    scfa::PreRegisterRType(typeid(EntityCategoryHelper), this);
   }
 
-  /**
-   * Address: 0x0052B7B0 (FUN_0052B7B0, deleting dtor thunk)
-   */
   EntityCategoryHelperTypeInfo::~EntityCategoryHelperTypeInfo() = default;
 
-  /**
-   * Address: 0x0052B7A0 (FUN_0052B7A0, Moho::EntityCategoryHelperTypeInfo::GetName)
-   */
   const char* EntityCategoryHelperTypeInfo::GetName() const
   {
     return "EntityCategoryHelper";
   }
 
-  /**
-   * Address: 0x0052B780 (FUN_0052B780, Moho::EntityCategoryHelperTypeInfo::Init)
-   */
   void EntityCategoryHelperTypeInfo::Init()
   {
     size_ = sizeof(EntityCategoryHelper);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /** Inlined block from FUN_0052B860. */
   void EntityCategoryHelper::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
     archive->ReadPointer(&mRules, &ownerRef);
   }
 
-  /** Inlined block from FUN_0052B890. */
   void EntityCategoryHelper::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    archive->WritePointer(mRules, gpg::TrackedPointerState::Unowned, gpg::RRef{});
+    archive->WritePointer(mRules, scfa::TrackedPointerState::Unowned, scfa::RRef{});
   }
 
-  /**
-   * Address: 0x00BC8F10 (FUN_00BC8F10, register_EntityCategoryHelperTypeInfoStartup)
-   */
   void register_EntityCategoryHelperTypeInfoStartup()
   {
     (void)AcquireEntityCategoryHelperTypeInfo();
@@ -818,8 +664,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_EntityCategoryHelperTypeInfoStartup_887a87,
   moho::register_EntityCategoryHelperTypeInfoStartup
 )
@@ -829,13 +675,11 @@ namespace
   /**
    * Drives this file's Lua binder registrations.
    *
-   * In the shipped binary each `register_*_LuaFuncDef` thunk is a
-   * compiler-generated dynamic initializer, so the CRT's static-init array
-   * calls every one of them before `main`. Nothing in this tree reproduces
-   * that array, so a recovered thunk that no source line names is simply
-   * never run - the binder is never constructed, the form never joins its
-   * init-form set, and the global it publishes is missing at runtime with no
-   * diagnostic beyond FAF's own "access to nonexistent global variable".
+   * Nothing in this tree reproduces that array, so a thunk that no source line
+   * names is simply never run - the binder is never constructed, the form never
+   * joins its init-form set, and the global it publishes is missing at runtime
+   * with no diagnostic beyond FAF's own "access to nonexistent global
+   * variable".
    *
    * This object is that call, and it is also the source-level invocation
    * that keeps the thunks out of the linker's dead-strip.

@@ -11,55 +11,25 @@
 #include <utility>
 
 /**
- * Address: 0x00ABF013 (FUN_00ABF013)
- * Mangled: ?_Xlen@_String_base@std@@SAXXZ
- *
- * IDA signature:
- * void __cdecl __noreturn std::_String_base::_Xlen(void);
- *
- * What it does:
- * Throws std::length_error("string too long"); never returns. See the
+ * Throws std::length_error("string overlong"); never returns. See the
  * declaration in String.h for the full call-site evidence.
  */
 [[noreturn]] void fa::ThrowStringTooLong()
 {
-  throw std::length_error("string too long");
+  throw std::length_error("string overlong");
 }
 
 /**
- * Address: 0x00ABF052 (FUN_00ABF052)
- *
- * IDA signature:
- * void __cdecl __noreturn std::_String_base::_Xran(void);
- *
- * What it does:
- * Throws std::out_of_range("invalid string position"); never returns. See
+ * Throws std::out_of_range("string offset not valid"); never returns. See
  * the declaration in String.h for the full call-site evidence.
  */
 [[noreturn]] void fa::ThrowInvalidStringPosition()
 {
-  throw std::out_of_range("invalid string position");
+  throw std::out_of_range("string offset not valid");
 }
 
-// All three converting constructors copy, which is what MSVC8's
-// `std::basic_string` does: short input goes in the inline buffer, anything
-// longer gets a heap block of its own.
-//
-// They used to *adopt* the caller's pointer once the input passed 15
-// characters, and that was wrong in two directions at once. A `myRes` above 15
-// means "heap-backed" to the rest of this class, so `tidy` would
-// `::operator delete` a buffer the string never allocated; and the string
-// stayed valid only as long as the caller's buffer did, which is never true for
-// the common `fa::string s(temporary.c_str())` form - the temporary dies at
-// the end of the full expression and the allocator writes its free-list link
-// over the first four bytes. That is exactly what killed startup: the
-// data-path script came back as "\xE0\xB7\x55\x04" + "rogramData\FAForever\bin\
-// SupComDataPath.lua", so the file could not be opened and
-// DISK_SetupDataAndSearchPaths died in gpg::Die.
-//
-// These stay `noexcept`, so an allocation failure terminates rather than
-// unwinding as MSVC8's would. Nothing on these paths catches std::bad_alloc,
-// so the outcome is the same either way.
+// All three converting constructors copy, which is what MSVC8's `std::basic_string` does: short input goes in the
+// inline buffer, anything longer gets a heap block of its own.
 void fa::string::InitHeap(
   const char* const p,
   const std::size_t n
@@ -119,27 +89,8 @@ void fa::string::eos(
 }
 
 /**
- * Address: 0x00402740 (FUN_00402740)
- * Address: 0x008846B0 (FUN_008846B0, tidy(true, 0) destructor-path emission)
- * Address: 0x007B7DB0 (FUN_007B7DB0, another `tidy(true, 0)` specialized
- *          emission, same shape as FUN_008846B0. 11 real callers across
- *          moho/net/LauncherLink.cpp -- every `SNetCommandArg`/
- *          `SNetCommand` string-payload reset/construct/rollback path
- *          reaches it through normal `fa::string` member operations.)
- *
- * What it does:
- * Resets string storage to SSO lane and optionally preserves `newSize` bytes
- * from the old heap buffer before freeing it.
- *
- * FUN_008846B0 is a per-TU specialized emission of this same body for the
- * constant arguments `tidy(true, 0)` (the `newSize != 0` memcpy_s branch is
- * dead-code-eliminated): `if (myRes >= 0x10) operator delete(bx.ptr); myRes =
- * 15; mySize = 0; bx.buf[0] = 0;`. Field offsets match exactly against
- * `fa::string` (`bx.ptr`@0x04, `mySize`@0x14, `myRes`@0x18,
- * `sizeof(string) == 0x1C`, see the `static_assert` below). Reached as the
- * per-element exception-unwind destructor from
- * `wxUninitializedCopyMsvc8StringRange` (FUN_00884FD0) in
- * moho/app/WxRuntimeTypes.cpp.
+ * Resets string storage to SSO lane and optionally preserves `newSize` bytes from the old heap buffer before freeing
+ * it.
  */
 void fa::string::tidy(
   const bool built,
@@ -328,19 +279,8 @@ bool fa::string::equals_no_case(
   return true;
 }
 
-// MSVC8's `basic_string::_Copy`, which is what every growing operation on this
-// type funnels through in the binary. The requested size is rounded up with
-// `| 15` so the first heap block is a whole allocation quantum, and a request
-// that would grow the buffer by less than half is bumped to 1.5x instead, which
-// is what keeps repeated appends amortised.
-//
-// This shim used to refuse to grow at all - `reserve` was a no-op and both
-// `append` overloads returned false once the 15-character inline buffer was
-// full. Every string the engine builds character by character was therefore
-// silently cut to 15 bytes: gpg::STR_ToLower turned
-// "C:\ProgramData\FAForever\bin\SupComDataPath.lua" into "c:\programdata\", so
-// STR_CanonizeFilename handed CreateFileW a directory, the data-path script
-// could not be opened, and startup died in gpg::Die.
+// MSVC8's `basic_string::_Copy`. The requested size is rounded up with `| 15` so the first heap block is a whole
+// allocation quantum, and a request that would grow the buffer by less than half is bumped to 1.5x instead.
 bool fa::string::ensure_capacity(
   const std::size_t need
 ) noexcept
@@ -630,23 +570,15 @@ fa::string& fa::string::operator=(
   // caller's pointer and set myRes to its length, which marks the string
   // heap-backed to the rest of the class - so a later tidy() ran
   // ::operator delete over whatever was assigned. Every one of these was a
-  // string literal: the console aliases' exit-time teardown freed .rdata
-  // at process exit and took the engine allocator down with it.
+  // string literal: the console aliases' exit-time teardown freed read-only
+  // data at process exit and took the engine allocator down with it.
   assign_owned(std::string_view(s, n));
   return *this;
 }
 
 /**
- * Address: 0x004422C0 (FUN_004422C0)
- * Address: 0x00445FD0 (FUN_00445FD0)
- *
- * What it does:
- * Reinitializes this string to empty SSO storage, then copies full source text.
- *
- * The reset is `tidy(true, 0)`, not a bare header rewrite: overwriting
- * `myRes` with 15 while a heap block was attached abandoned that block, so
- * every `SNetCommandArg::operator=` -- the only caller shape this has -- leaked
- * one allocation per assignment.
+ * Reinitializes this string to empty SSO storage, then copies full source text. The reset is `tidy(true, 0)`, not a
+ * bare header rewrite: overwriting `myRes` with 15 while a heap block was attached abandoned that block.
  */
 fa::string& fa::string::reset_and_assign(
   const string& other
@@ -672,9 +604,6 @@ fa::string& fa::string::assign(
     return *this;
   }
 
-  // Range check matching std::string::assign (FUN_004056B0, confirmed via
-  // decoded call bytes at 0x004056C3): pos beyond the source's size is not
-  // clamped in the binary - it throws std::_String_base::_Xran.
   if (pos > other.mySize) {
     ThrowInvalidStringPosition();
   }

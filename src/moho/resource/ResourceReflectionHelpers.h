@@ -2,30 +2,24 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho::resource_reflection
 {
-  [[nodiscard]] gpg::RType* ResolveCAniSkelType();
-  [[nodiscard]] gpg::RType* ResolveCParticleTextureType();
-  [[nodiscard]] gpg::RType* ResolveCSimResourcesType();
-  [[nodiscard]] gpg::RType* ResolveISimResourcesType();
-  [[nodiscard]] gpg::RType* ResolveIResourcesType();
+  [[nodiscard]] scfa::RType* ResolveCAniSkelType();
+  [[nodiscard]] scfa::RType* ResolveCParticleTextureType();
+  [[nodiscard]] scfa::RType* ResolveCSimResourcesType();
+  [[nodiscard]] scfa::RType* ResolveISimResourcesType();
+  [[nodiscard]] scfa::RType* ResolveIResourcesType();
   /**
-   * Address: 0x004441C0 (FUN_004441C0)
-   *
-   * What it does:
    * Returns cached `RD3DTextureResource` reflected type, resolving it lazily.
    */
-  [[nodiscard]] gpg::RType* ResolveRD3DTextureResourceType();
+  [[nodiscard]] scfa::RType* ResolveRD3DTextureResourceType();
   /**
-   * Address: 0x00444200 (FUN_00444200)
-   *
-   * What it does:
    * Returns cached `ID3DTextureSheet` reflected type, resolving it lazily.
    */
-  [[nodiscard]] gpg::RType* ResolveID3DTextureSheetType();
+  [[nodiscard]] scfa::RType* ResolveID3DTextureSheetType();
 
-  void AddBase(gpg::RType* ownerType, gpg::RType* baseType);
+  void AddBase(scfa::RType* ownerType, scfa::RType* baseType);
 
 } // namespace moho::resource_reflection

@@ -1,15 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the shipped binary (see SelectionBracketGpuRenderer.h).
+// Added in our engine implementation (see SelectionBracketGpuRenderer.h).
 
 #include "SelectionBracketGpuRenderer.h"
 
 #include <algorithm>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/Texture.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/Texture.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/GpuPathSettings.h"
@@ -45,7 +45,7 @@ namespace moho
     };
     static_assert(sizeof(DrawConstants) % 16 == 0, "constant blocks are whole float4s");
 
-    gpg::gal::Device* sDeviceOfResources = nullptr;
+    scfa::gal::Device* sDeviceOfResources = nullptr;
   } // namespace
 
   SelectionBracketGpuRenderer& SelectionBracketGpuRenderer::Get()
@@ -56,10 +56,12 @@ namespace moho
 
   bool SelectionBracketGpuRenderer::IsActive()
   {
-    if (!GpuPathEnabled(ren_GpuSelectBrackets, gpg::gal::kGpuPathSelectBrackets, gpg::gal::kGpuFeatureVertexPulling)) {
+    if (!GpuPathEnabled(
+          ren_GpuSelectBrackets, scfa::gal::kGpuPathSelectBrackets, scfa::gal::kGpuFeatureVertexPulling
+        )) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
@@ -70,8 +72,8 @@ namespace moho
     if (!mInitialized) {
       mInitialized = true;
       sDeviceOfResources = device;
-      if ((device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0U) {
-        gpg::gal::GpuProgramDesc desc{};
+      if ((device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U) {
+        scfa::gal::GpuProgramDesc desc{};
         desc.name = "SelectionBracket";
         desc.source = kSelectionBracketShaderSource;
         desc.sourceBytes = sizeof(kSelectionBracketShaderSource) - 1U;
@@ -83,18 +85,18 @@ namespace moho
         // depth test LESS_EQUAL with writes, no stencil. Not the state the
         // previous pass left bound - this draw runs before the batcher begins
         // the technique, and on Dual Gap that leftover state hid every bracket.
-        desc.blend = gpg::gal::GpuBlend::AlphaBlend;
+        desc.blend = scfa::gal::GpuBlend::AlphaBlend;
         desc.colorWriteMask = 0x07U;
         desc.depthTest = true;
         desc.depthWrite = true;
-        desc.depthFunc = gpg::gal::GpuCompare::LessEqual;
+        desc.depthFunc = scfa::gal::GpuCompare::LessEqual;
         desc.cullBackFaces = false;
-        desc.sampler = gpg::gal::GpuSampler::LinearClamp;
+        desc.sampler = scfa::gal::GpuSampler::LinearClamp;
         mProgram = device->CreateGpuProgram(desc);
       }
       mSupported = mProgram != nullptr;
       if (mSupported) {
-        gpg::Logf("Selection brackets: GPU-instanced path (ren_GpuSelectBrackets)");
+        scfa::Logf("Selection brackets: GPU-instanced path (ren_GpuSelectBrackets)");
       }
     }
     return mSupported;
@@ -144,7 +146,7 @@ namespace moho
     ) {
       return false;
     }
-    const gpg::Rect2f* rect = atlas.AddTexture(texture);
+    const scfa::Rect2f* rect = atlas.AddTexture(texture);
     if (rect == nullptr) {
       // Full: start the atlas over, as `SetTexture` does, after drawing what the batcher holds.
       batcher.Flush();
@@ -169,7 +171,7 @@ namespace moho
     }
 
     ViewStream& stream = StreamFor(viewKey);
-    gpg::gal::GpuBuffer* const records = stream.mInstances.Update(instances.data(), instances.size());
+    scfa::gal::GpuBuffer* const records = stream.mInstances.Update(instances.data(), instances.size());
     if (records == nullptr) {
       return false;
     }
@@ -184,7 +186,7 @@ namespace moho
     constants.color[3] = static_cast<float>(color >> 24U) / 255.0f;
     constants.alphaMultiplier = batcher.mAlphaMultiplier;
 
-    gpg::gal::GpuDrawCall call{};
+    scfa::gal::GpuDrawCall call{};
     call.program = mProgram.get();
     call.bindings.constants = &constants;
     call.bindings.constantBytes = sizeof(constants);
@@ -192,7 +194,7 @@ namespace moho
     call.bindings.textures[0] = atlasTexture.get();
     call.vertexCountPerInstance = kSelectionBracketVerticesPerInstance;
     call.instanceCount = static_cast<std::uint32_t>(instances.size());
-    gpg::gal::Device::GetInstance()->DrawGpuProgram(call);
+    scfa::gal::Device::GetInstance()->DrawGpuProgram(call);
     return true;
   }
 } // namespace moho

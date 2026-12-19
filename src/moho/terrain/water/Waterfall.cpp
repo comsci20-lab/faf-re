@@ -7,7 +7,7 @@
 #include <cmath>
 #include <vector>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/Vector4f.h"
 #include "moho/misc/CountedObject.h"
@@ -200,7 +200,7 @@ namespace moho::water::falls
         for (const Emitter& e : s.emitters) {
           falls += e.kind == Kind::Fall ? 1u : 0u;
         }
-        gpg::Logf(
+        scfa::Logf(
           "Waterfalls: %u emitters of the rivers of this map (%u falls, %u rapids)",
           static_cast<unsigned>(s.emitters.size()),
           static_cast<unsigned>(falls),
@@ -240,7 +240,7 @@ namespace moho::water::falls
       float (&m)[16]
     ) noexcept
     {
-      const gpg::gal::Matrix& vp = camera.viewProjection;
+      const scfa::gal::Matrix& vp = camera.viewProjection;
       for (int row = 0; row < 4; ++row) {
         m[row * 4 + 0] = vp.r[row].x;
         m[row * 4 + 1] = vp.r[row].y;
@@ -352,10 +352,10 @@ namespace moho::water::falls
         return false;
       }
       SWorldParticle particle = base;
-      particle.mPos = Wm3::Vector3<float>(p.x, p.y, p.z);
+      particle.mPos = moho::math::Vector3<float>(p.x, p.y, p.z);
       // The renderer's units are ticks: metres a tick, a tick squared, ticks.
-      particle.mDir = Wm3::Vector3<float>(p.vx * kTickSeconds, p.vy * kTickSeconds, p.vz * kTickSeconds);
-      particle.mAccel = Wm3::Vector3<float>(0.0f, p.ay * kTickSeconds * kTickSeconds, 0.0f);
+      particle.mDir = moho::math::Vector3<float>(p.vx * kTickSeconds, p.vy * kTickSeconds, p.vz * kTickSeconds);
+      particle.mAccel = moho::math::Vector3<float>(0.0f, p.ay * kTickSeconds * kTickSeconds, 0.0f);
       particle.mLifetime = p.lifetime / kTickSeconds;
       particle.mBeginSize = p.beginSize;
       particle.mEndSize = p.endSize;
@@ -363,7 +363,7 @@ namespace moho::water::falls
       particle.mRotationCurve = p.spin * kTickSeconds;
       // Born now, inside the tick the frame is in: the renderer adds the tick it uploads at to this.
       particle.mInterop = alpha;
-      particle.mReserved54 = sort;
+      particle.mSortOrder = sort;
       sWorldParticles.AddWorldParticle(particle, nullptr);
       return true;
     }
@@ -496,7 +496,7 @@ namespace moho::water::falls
     const float dt = s.clock.Advance(REN_GetGameTick(), wall);
     RunFrame(s, camera, dt);
     if (ren_WaterfallLog > 0 && (++s.logFrames % static_cast<std::uint32_t>(ren_WaterfallLog)) == 0u) {
-      gpg::Logf(
+      scfa::Logf(
         "Waterfalls: %u served of %u, +%u particles (%u alive, %llu in all), %u foam sources, %llu beams in all, clock "
         "dt %.4f s%s, speed %.2f",
         s.stats.served,
@@ -574,8 +574,8 @@ namespace moho::water::falls
           const float rate = repeats / length;
           const float t0 = static_cast<float>(k) / static_cast<float>(strip.points - 1);
           const float t1 = static_cast<float>(k + 1) / static_cast<float>(strip.points - 1);
-          beam.mStart = Wm3::Vector3<float>(strip.x[k], strip.y[k], strip.z[k]);
-          beam.mEnd = Wm3::Vector3<float>(strip.x[k + 1], strip.y[k + 1], strip.z[k + 1]);
+          beam.mStart = moho::math::Vector3<float>(strip.x[k], strip.y[k], strip.z[k]);
+          beam.mEnd = moho::math::Vector3<float>(strip.x[k + 1], strip.y[k + 1], strip.z[k + 1]);
           beam.mWidth = 0.5f * (strip.width[k] + strip.width[k + 1]);
           beam.mRepeatRate = rate;
           // The shader scrolls the texture by the shift times the time in ticks: the streaks run at the speed of the

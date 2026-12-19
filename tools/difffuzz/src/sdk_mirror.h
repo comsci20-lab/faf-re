@@ -9,7 +9,7 @@
 
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Vector3f.h"
-#include "Wm3Box3.h"
+#include "moho/math/Box3.h"
 
 namespace mirror
 {
@@ -25,22 +25,22 @@ namespace mirror
 
   struct AimArcLanes // CAimManipulator +0xC8..+0xDC
   {
-    float mMinHeading;     // +0xC8 (centre)
-    float mMaxHeading;     // +0xCC (half range)
-    float mHeadingMaxSlew; // +0xD0
-    float mMinPitch;       // +0xD4
-    float mMaxPitch;       // +0xD8
-    float mPitchMaxSlew;   // +0xDC
+    float mMinHeading; // centre
+    float mMaxHeading; // half range
+    float mHeadingMaxSlew;
+    float mMinPitch;
+    float mMaxPitch;
+    float mPitchMaxSlew;
   };
 
   struct BuilderArmArcLanes // CBuilderArmManipulator +0x98..+0xAC
   {
-    float mHeadingCenter;  // +0x98
-    float mHeadingHalfArc; // +0x9C
-    float mHeadingMaxSlew; // +0xA0
-    float mPitchCenter;    // +0xA4
-    float mPitchHalfArc;   // +0xA8
-    float mPitchMaxSlew;   // +0xAC
+    float mHeadingCenter;
+    float mHeadingHalfArc;
+    float mHeadingMaxSlew;
+    float mPitchCenter;
+    float mPitchHalfArc;
+    float mPitchMaxSlew;
   };
 
   struct TrackLanes
@@ -50,7 +50,7 @@ namespace mirror
     float mHeadingOffset; // CAimManipulator only
   };
 
-  float COORDS_Pitch(const Wm3::Vector3f& velocity) noexcept;
+  float COORDS_Pitch(const moho::math::Vector3f& velocity) noexcept;
   void AimSetFiringArc(AimArcLanes& self, AimFiringArc arc);
   void BuilderArmSetAimingArc(
     BuilderArmArcLanes& self,
@@ -63,7 +63,7 @@ namespace mirror
   );
   std::uint8_t BuilderArmUpdateTrackingAxis(
     TrackLanes& self,
-    const Wm3::Vector3f& targetDirection,
+    const moho::math::Vector3f& targetDirection,
     float angleCenter,
     float angleHalfArc,
     float maxSlew,
@@ -71,7 +71,7 @@ namespace mirror
   );
   std::uint8_t AimCheckTracking(
     TrackLanes& self,
-    const Wm3::Vector3f& targetDirection,
+    const moho::math::Vector3f& targetDirection,
     float minAngleCenter,
     float maxAngleHalfRange,
     float maxAngleSlew,
@@ -88,14 +88,14 @@ namespace mirror
   float QuantizeEdgeCost(float a, float b);
   /// moho::COORDS_ToGridRect with the rectangle as x0, z0, x1, z1.
   void COORDS_ToGridRect(int* outRect, float centerX, float centerZ, int sizeX, int sizeZ);
-  /// box: Center[3], Axis[3][3], Extent[3] (Wm3::Box3f's layout).
+  /// box: Center[3], Axis[3][3], Extent[3] (moho::math::Box3f's layout).
   void ProjectBoxOntoAxis(const float* box, const float* axis, float* outMin, float* outMax) noexcept;
   /// moho::VAxes3::VAxes3(quat) into vX, vY, vZ (9 floats).
-  void VAxes3FromQuat(float* outAxes, const Wm3::Quaternionf& orientation);
+  void VAxes3FromQuat(float* outAxes, const moho::math::Quaternionf& orientation);
   /// moho::VMatrix4::Set(quat, vec) into r[4] (16 floats).
-  void VMatrix4Set(float* outRows, const Wm3::Quaternionf& quat, const Wm3::Vector3f& vec);
-  /// moho::AxisAlignedBoundsFromBox with Wm3::ContAlignedBox inlined.
-  void AxisAlignedBoundsFromBox(const Wm3::Box3f& box, float* outMin, float* outMax);
+  void VMatrix4Set(float* outRows, const moho::math::Quaternionf& quat, const moho::math::Vector3f& vec);
+  /// moho::AxisAlignedBoundsFromBox with moho::math::ContAlignedBox3 inlined.
+  void AxisAlignedBoundsFromBox(const moho::math::Box3f& box, float* outMin, float* outMax);
 
   // Sixth wave (scfa_math_dump calls the engine's own definitions).
   /// moho::CHeightField::GetElevation on the field's data, width and height.

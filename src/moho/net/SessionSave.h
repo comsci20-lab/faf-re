@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace gpg
+namespace scfa
 {
   class Stream;
 }
@@ -29,7 +29,7 @@ namespace moho
   struct SSimKeyframeHeader;
 
   /**
-   * Engine addition, not in the binary (multiplayer saves, issue #575): the players of a multiplayer game save it
+   * Added in our engine implementation (multiplayer saves, issue #575): the players of a multiplayer game save it
    * together. A player asks, every active player (connected, with an army still in the game) has to agree, and every
    * player then saves the same beat into their own save folder. The vote travels as peer feature traffic
    * (`EPeerFeature::SessionSave`, kinds 9 to 12 of `CLIMSG_PeerFeatures`), never in the command stream, so the sim and
@@ -128,10 +128,7 @@ namespace moho
 
   /**
    * Writes a .scfamp of the running game once exactly `dispatchBeat` beats have run
-   * (`CSimDriver::RequestSaveGameAtBeat`): `info` (save id, unix time, players, map, local player; the beats, checksum
-   * and build are filled in), `launch` (the launch settings a restore starts from: `SESSION_BuildSavedGameHeader` in a
-   * client) and the exact sim save. Into `folder`, or the save folder when it's empty. False with `why` when it can't
-   * even start; `done` reports the rest. Main thread. The vote (#575) and a server's own saves (#196) both use it.
+   * (`CSimDriver::RequestSaveGameAtBeat`): `info` (save id, unix time, players, map, local player; the beats, checksum.
    */
   [[nodiscard]] bool SESSIONSAVE_RequestSave(
     CSimDriver& driver,
@@ -146,7 +143,6 @@ namespace moho
   /**
    * As `SESSIONSAVE_RequestSave`, but with `when` set the save is taken before the first dispatch it says yes to
    * (`CSimDriver::RequestSaveGameWhen`; asked on the sim thread under the driver's lock) and `dispatchBeat` is ignored.
-   * Save and rehost (#580) saves this way at the beat where the game leaves the dropped players.
    */
   [[nodiscard]] bool SESSIONSAVE_RequestSaveWhen(
     CSimDriver& driver,
@@ -180,8 +176,7 @@ namespace moho
 
   /**
    * Unpacks a multiplayer save's game: `game` is a scratch file positioned at the sim archive, `keyframe` its header,
-   * as a replay keyframe is (`SIM_BeginKeyframeRestore`, `LaunchInfoLoad::mReadArchive`). Headless `--resume-from`
-   * takes a save this way. False with `why` for any other file.
+   * as a replay keyframe is (`SIM_BeginKeyframeRestore`, `LaunchInfoLoad::mReadArchive`).
    */
   [[nodiscard]] bool SESSIONSAVE_OpenGame(
     const std::string& path,
@@ -192,9 +187,7 @@ namespace moho
 
   /**
    * Issue #576: when this client chose a save for its next game (`ScfaSave_Arm`), the session starts from it instead of
-   * a new game: checks the build and that every saved player sits in their saved seat, then hands the sim the saved
-   * game as rejoin does. Throws when the save can't be used, so the game doesn't quietly start fresh while the other
-   * players restore.
+   * a new game: checks the build and that every saved player sits in their saved seat.
    */
   void SESSIONSAVE_PrepareRestore(SWldSessionInfo& sessionInfo);
 
@@ -204,23 +197,13 @@ namespace moho
    */
   [[nodiscard]] bool SESSIONSAVE_TryPrepareRestore(SWldSessionInfo& sessionInfo, std::string& why);
 
-  /**
-   * The stream this game records its replay to, made from `sink` (issue #608). A new game gets the replay header; a
-   * game that starts from a multiplayer save gets the saved game's replay so far instead (its header and every command
-   * up to the saved beat), so its replay plays from the start of the game; nullptr when that save has none, and the
-   * game isn't recorded. With `canBeSaved` (a multiplayer game, a game server) or rejoin on, the recording keeps a
-   * copy in memory (`REJOIN_WrapRecording`) that a multiplayer save takes. Call it before `SESSIONSAVE_PrepareRestore`
-   * or after it, for the same session.
-   */
-  [[nodiscard]] std::unique_ptr<gpg::Stream>
-  SESSIONSAVE_BeginRecording(std::unique_ptr<gpg::Stream> sink, const SWldSessionInfo& sessionInfo, bool canBeSaved);
+  /** The stream this game records its replay to, made from `sink` (issue #608). A new game gets the replay header. */
+  [[nodiscard]] std::unique_ptr<scfa::Stream>
+  SESSIONSAVE_BeginRecording(std::unique_ptr<scfa::Stream> sink, const SWldSessionInfo& sessionInfo, bool canBeSaved);
 
   /**
    * The saved command-source number for each command source of a restore's lobby launch, in launch order (issue #580).
    * Each saved player is found by name, or by the name now in their seat (`replacements`: saved name -> new name).
-   * Sources the save doesn't have get numbers after the saved ones. `emptySaved` gets the saved numbers of players
-   * who weren't connected at the save and aren't in the lobby: their seats stay empty and their armies idle. Throws
-   * when a player who was connected at the save isn't in the lobby.
    */
   [[nodiscard]] std::vector<std::uint32_t> SESSIONSAVE_SavedSourceNumbers(
     const std::vector<SMultiplayerSavePlayer>& players,
@@ -229,11 +212,7 @@ namespace moho
     std::vector<std::uint32_t>& emptySaved
   );
 
-  /**
-   * True when `SESSIONSAVE_PrepareRestore` will start this session from a save (one chosen, or `/restoresave`). Such a
-   * session isn't recorded: its replay would start a new game from the lobby's launch and play the restored game's
-   * orders into it.
-   */
+  /** True when `SESSIONSAVE_PrepareRestore` will start this session from a save (one chosen, or `/restoresave`). */
   [[nodiscard]] bool SESSIONSAVE_WillRestore(const SWldSessionInfo& sessionInfo);
 
   /**
@@ -253,9 +232,7 @@ namespace moho
     std::string& why
   );
 
-  /// Issue #577: in a game on a server, the server holds the only sim, runs the vote and saves. A player's game sends
-  /// its ask and answer through these (set by the server-mode driver while it runs) and shows the vote the server
-  /// reports with `SESSIONSAVE_SetRemoteVote`, through the same `ScfaSave_*` calls a lockstep game's panel uses.
+  /// Issue #577: in a game on a server, the server holds the only sim, runs the vote and saves.
   inline bool (*gSessionSaveRemoteAsk)() = nullptr;
   inline bool (*gSessionSaveRemoteAnswer)(bool yes) = nullptr;
 

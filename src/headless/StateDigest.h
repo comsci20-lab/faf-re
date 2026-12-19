@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 namespace moho
 {
@@ -12,12 +13,14 @@ namespace moho
 namespace scfa::headless
 {
   /**
-   * Engine addition (plan N4, WP16.1): a digest of what the sim published in one beat, independent of
-   * `sim_ChecksumPeriod` and never touching the sim's checksum context: creations, every entity and unit update,
-   * deletions, every army's economy, and the Lua `Sync` bytes (read whole, then the stream is rewound for whoever
-   * decodes it next). Desync reports are left out (they depend on the checksum period by design). 64-bit FNV-1a,
-   * field by field. headless `--state-digests` and the server's `--state-digests` write it, so a server's game and
-   * its replay played back elsewhere compare beat by beat.
+   * Added in our engine implementation (plan N4, WP16.1): a digest of what the sim published in one beat, independent
+   * of `sim_ChecksumPeriod` and never touching the sim's checksum context: creations, every entity and unit update.
    */
   [[nodiscard]] std::uint64_t DigestPublishedState(const moho::SSyncData& packet);
+
+  /**
+   * Added in our engine implementation: a digest of one Lua value as `LuaObject::ToByteStream` encodes it, equal for
+   * equal values in any two processes.
+   */
+  [[nodiscard]] std::uint64_t DigestSyncValue(std::span<const std::uint8_t> bytes);
 } // namespace scfa::headless

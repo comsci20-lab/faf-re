@@ -3,7 +3,7 @@
 #include "SimDriver.h"
 
 #include "moho/sim/ReplayTimeline.h"
-#include "gpg/core/profiling/Profiler.h"
+#include "scfa/core/profiling/Profiler.h"
 #include "platform/Interlocked.h"
 #include "moho/core/ThreadPlacement.h"
 #include "legacy/math/X87Math.h"
@@ -23,7 +23,7 @@
 #include <utility>
 #include <vector>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "moho/render/camera/CameraImpl.h"
 #include "moho/app/WinApp.h"
 #include "moho/net/CClientBase.h"
@@ -48,6 +48,7 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/misc/LaunchInfoBase.h"
 #include "Sim.h"
+#include "moho/sim/NumaNodeSearch.h"
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/sim/SimKeyframe.h"
 #include "legacy/thread/Mutex.h"
@@ -66,22 +67,25 @@ namespace
 {
   bool gSimInterlocked = false;
 
-  // Issue-thread pacing, from CSimDriver::ThreadRun (0x0073BDF0).
+  // Issue-thread pacing, from CSimDriver::ThreadRun.
   constexpr unsigned int kCurrentThreadId = 0xFFFFFFFFu;
   constexpr std::uint32_t kIssueThreadTimeBarColor = 0xFF00FF00u;
   constexpr int kIssueThreadIdleWaitMs = 1000;
   constexpr std::uint32_t kMaxQueuedSyncPacketsBeforeStalling = 10u;
   constexpr int kMaxBeatsAheadOfExecuted = 98;
-  // Engine addition (replay timeline): beats issued past the last one dequeued while fast-forwarding.
+  // Added in our engine implementation (replay timeline): beats issued past the last one dequeued
+  // while fast-forwarding.
   constexpr int kFastForwardLeadBeats = 20;
   constexpr int kMaxCatchUpBeats = 99;
   constexpr float kBlockedIssueGraceMs = 250.0f;
-  // Engine addition, net_LogShownBeatMs only: when each beat was issued, by beat number. Under mLock.
+  // Added in our engine implementation, net_LogShownBeatMs only: when each beat was issued, by beat
+  // number. Under mLock.
   constexpr int kIssuedAtSlots = 1024;
   constexpr int kIssueToShownLogBeats = 100;
   std::int64_t sIssuedAt[kIssuedAtSlots] = {};
-  // Engine addition, net_AdaptiveLagMax only: what a player's own pauses add to net_Lag. A pause
-  // raises it a step at once; a long quiet spell takes it back down a step at a time. Under mLock.
+  // Added in our engine implementation, net_AdaptiveLagMax only: what a player's own pauses add to
+  // net_Lag. A pause raises it a step at once; a long quiet spell takes it back down a step at a
+  // time. Under mLock.
   constexpr float kAdaptiveLagStepMs = 50.0f;
   constexpr float kAdaptivePauseOverBeatMs = 150.0f;
   constexpr float kAdaptiveLagRiseEveryMs = 5000.0f;
@@ -93,12 +97,13 @@ namespace
   std::int64_t sAdaptiveLastAt = 0;
   std::int64_t sAdaptiveChangedAt = 0;
 
-  // Engine addition: set by the session before it creates its driver (see SIM_SetSessionPacing).
-  // Read by that driver's issue thread.
+  // Added in our engine implementation: set by the session before it creates its driver (see
+  // SIM_SetSessionPacing). Read by that driver's issue thread.
   std::atomic<ESimSessionPacing> gDriverSessionPacing{ESimSessionPacing::Network};
   std::atomic<bool> gIssueWhilePaused{false};
 
-  /// Engine addition: the beat lead the issue thread keeps for this session, or 0 (original pacing).
+  /// Added in our engine implementation: the beat lead the issue thread keeps for this session, or
+  /// 0 (original pacing).
   [[nodiscard]] int SessionLeadBeats() noexcept
   {
     switch (gDriverSessionPacing.load(std::memory_order_relaxed)) {
@@ -112,14 +117,14 @@ namespace
     return 0;
   }
 
-  // Engine addition: the sim's own speed estimate (game seconds per real second, from the median
-  // beat time) before `RATE_GameRateToSpeed` rounds it down to a whole rate step.
+  // Added in our engine implementation: the sim's own speed estimate (game seconds per real
+  // second, from the median beat time) before `RATE_GameRateToSpeed` rounds it down to a whole
+  // rate step.
   std::atomic<float> gLeadSimSpeedEstimate{0.0f};
 
   /**
-   * Engine addition (wld_SkewCorrection): how far the beat on screen is behind real time, for
-   * `CSimDriver::GetSimSpeed`. The retail driver returns 0 there, which leaves the skew correction
-   * in `WLD_GetSimRate` at 1x for good.
+   * Added in our engine implementation (wld_SkewCorrection): how far the beat on screen is behind
+   * real time, for `CSimDriver::GetSimSpeed`.
    *
    * The divergence from real time is worked out for each tick taken off the sync queue. Beats
    * that do not advance a tick are a pause, and are not counted. Counting starts at the session's
@@ -191,7 +196,7 @@ namespace
   {
     if (tick - clock.mFirstTick > kSharedStartWaitTicks) {
       clock.mSharedStartPending = false;
-      gpg::Logf("SkewClock: no shared start by tick %d; counting from this client's first tick", tick);
+      scfa::Logf("SkewClock: no shared start by tick %d; counting from this client's first tick", tick);
       return;
     }
     const std::int64_t sharedStartUs = manager.EstimateSharedStartUs(wld_SkewLog > 0);
@@ -205,7 +210,7 @@ namespace
     clock.mLagMs = ClampLag(lagMs);
     clock.mDriftMs = lagMs;
     if (wld_SkewLog > 0) {
-      gpg::Logf(
+      scfa::Logf(
         "SkewClock: tick %d shown %+.3f s after the shared start, due at %+.3f s: lag %+.3f s",
         tick,
         static_cast<float>(shownUs - sharedStartUs) * 0.000001f,
@@ -223,7 +228,7 @@ namespace
     if (wld_SkewCorrection == 0) {
       return;
     }
-    gpg::Logf(
+    scfa::Logf(
       "SkewClock: tick %d correction %s",
       tick,
       correcting ? "on, every player runs it"
@@ -266,13 +271,13 @@ namespace
       if (clock.mSharedStartPending) {
         ApplySharedStart(clock, beat.mCurTick, simRate, *sharedStartFrom);
       } else if (wld_SkewLog > 0) {
-        gpg::Logf("SkewClock: counting from tick %d, this client's first tick on screen", beat.mCurTick);
+        scfa::Logf("SkewClock: counting from tick %d, this client's first tick on screen", beat.mCurTick);
       }
       return;
     }
 
     if (!clock.mPausedSinceTick) {
-      const float elapsedMs = gpg::time::CyclesToMilliseconds(now - clock.mLastTickCycles);
+      const float elapsedMs = scfa::time::CyclesToMilliseconds(now - clock.mLastTickCycles);
       const float errorMs = elapsedMs - static_cast<float>(beat.mCurTick - clock.mLastTick) * TickMs(simRate);
       clock.mLagMs = ClampLag(clock.mLagMs + errorMs);
       clock.mDriftMs += errorMs;
@@ -285,7 +290,7 @@ namespace
     }
 
     if (wld_SkewLog > 0 && now >= clock.mNextLogCycles) {
-      gpg::Logf(
+      scfa::Logf(
         "SkewClock: tick %d lag %+.3f s (unclamped %+.3f s), display speed x%.3f, sim rate %d, correction %s",
         beat.mCurTick,
         clock.mLagMs * 0.001f,
@@ -294,24 +299,17 @@ namespace
         simRate,
         clock.mCorrecting ? "on" : "off"
       );
-      clock.mNextLogCycles = now + gpg::time::MillisecondsToCycles(static_cast<float>(wld_SkewLog) * 1000.0f);
+      clock.mNextLogCycles = now + scfa::time::MillisecondsToCycles(static_cast<float>(wld_SkewLog) * 1000.0f);
     }
   }
 
-  // Sim bootstrap, from CSimDriver::ThreadCreateSim (0x0073D260).
+  // Sim bootstrap, from CSimDriver::ThreadCreateSim.
   constexpr std::uint32_t kSimThreadTimeBarColor = 0xFFFF0000u;
   constexpr unsigned int kSimCommandMessageUpperBound = 0x32u;
 
   /**
-   * Address: 0x0073D260 (FUN_0073D260, opening block)
-   *
-   * What it does:
-   * Confines the sim thread to a single NUMA node when `/NUMA` is on, so its
-   * working set stays on one memory controller. Only meaningful on the
-   * platforms that report node topology - Windows Server 2003, XP SP2 and
-   * later - which is what the version gate below checks. `/NUMAbad` picks the
-   * complement of the node instead, which the original used to measure what
-   * the pinning was worth.
+   * Confines the sim thread to a single NUMA node when `/NUMA` is on, so its working set stays on one memory
+   * controller.
    */
   void PinThisThreadToOneNumaNodeIfRequested()
   {
@@ -353,29 +351,20 @@ namespace
 
     // Walk processors until one reports a node whose mask overlaps the first
     // core this process is allowed to use; that node is the one to sit on.
-    ULONGLONG nodeMask = 0;
-    bool foundNode = false;
-    for (UCHAR processor = 0; processor < systemInfo.dwNumberOfProcessors && !foundNode; ++processor) {
-      UCHAR node = 0;
-      if (!GetNumaProcessorNode(processor, &node) || node == 0xFF) {
-        continue;
-      }
-      if (!GetNumaNodeProcessorMask(node, &nodeMask)) {
-        continue;
-      }
-
-      nodeMask &= static_cast<ULONGLONG>(processAffinity);
-
-      int firstAllowed = 0;
-      while (firstAllowed < 32 && ((static_cast<DWORD_PTR>(1) << firstAllowed) & processAffinity) == 0) {
-        ++firstAllowed;
-      }
-      if (firstAllowed < 32 && (nodeMask & (1ull << firstAllowed)) != 0) {
-        foundNode = true;
-      } else {
-        nodeMask = 0;
-      }
-    }
+    const auto nodeOf = [](const std::uint8_t processor, std::uint8_t* const node) {
+      UCHAR value = 0;
+      const bool ok = GetNumaProcessorNode(processor, &value) != FALSE;
+      *node = value;
+      return ok;
+    };
+    const auto maskOf = [](const std::uint8_t node, std::uint64_t* const mask) {
+      ULONGLONG value = 0;
+      const bool ok = GetNumaNodeProcessorMask(node, &value) != FALSE;
+      *mask = value;
+      return ok;
+    };
+    const ULONGLONG nodeMask =
+      FindNumaNodeMask(systemInfo.dwNumberOfProcessors, static_cast<std::uint64_t>(processAffinity), nodeOf, maskOf);
 
     ULONGLONG chosenMask = nodeMask;
     if (moho::CFG_GetArgOption("/NUMAbad", 0, nullptr)) {
@@ -399,19 +388,12 @@ namespace
   StatItem* gEngineStatSimSync = nullptr;
 
   /**
-   * Address: 0x0073AEF0 (FUN_0073AEF0, sub_73AEF0)
-   *
-   * IDA signature:
-   * BOOL __fastcall sub_73AEF0(float* lhs, float* rhs);
-   *
-   * What it does:
-   * Compares two 4x4 matrices element by element. Float `==`, not a bit
-   * compare: -0.0f and +0.0f count as equal, and a NaN anywhere makes the
-   * matrices unequal even against itself.
+   * Compares two 4x4 matrices element by element. Float `==`, not a bit compare: -0.0f and +0.0f count as equal, and a
+   * NaN anywhere makes the matrices unequal even against itself.
    */
   [[nodiscard]] bool AreGalMatricesEqual(
-    const gpg::gal::Matrix& lhs,
-    const gpg::gal::Matrix& rhs
+    const scfa::gal::Matrix& lhs,
+    const scfa::gal::Matrix& rhs
   ) noexcept
   {
     for (int row = 0; row < 4; ++row) {
@@ -425,15 +407,8 @@ namespace
   }
 
   /**
-   * Compares the camera lanes that `CSimDriver::SetGeomCams` (0x0073B270)
-   * actually tests: transform orientation and position, then the projection and
-   * view matrices. It deliberately ignores `viewProjection`, the three inverse
-   * matrices, the solids and `lodScale` - those are derived or unused by the
-   * sync filter, and the binary does not look at them.
-   *
-   * Previously a `memcmp` over all 0x2C8 bytes, which differed twice over: it
-   * compared fields the binary ignores, and compared bit patterns rather than
-   * float values, inverting the NaN case.
+   * Compares the camera lanes that `CSimDriver::SetGeomCams` actually tests: transform orientation and position, then
+   * the projection and view matrices.
    */
   bool AreGeomCameraVectorsEqual(
     const fa::vector<GeomCamera3>& lhs,
@@ -460,24 +435,19 @@ namespace
   }
 
   /**
-   * Address: 0x0055AE10 (FUN_0055AE10)
-   * Mangled: ?RATE_GameRateToSpeed@Moho@@YAHM@Z
-   *
-   * What it does:
-   * Converts a game-rate multiplier to the integer speed setting,
-   * `floor(10 * log10(rate))` - the inverse of WLD_GetSimRate's
-   * `pow(10, speed * 0.1f)`.
+   * Converts a game-rate multiplier to the integer speed setting, `floor(10 * log10(rate))` - the inverse of
+   * WLD_GetSimRate's `pow(10, speed * 0.1f)`.
    */
   int RATE_GameRateToSpeed(
     const float rate
   )
   {
-    // 0x0055AE19..0x0055AE36: `log(rate) / log(10.0)` with both logarithms on
-    // the x87 stack, times 10.0f (0x00DFF31C), stored to float.
+    // `log(rate) / log(10.0)` with both logarithms on the x87 stack, times
+    // 10.0f, stored to float.
     const float speed = fa::IntrinsicLnQuotient(rate, 10.0) * 10.0f;
 
-    // 0x0055AE3A..0x0055AE53: floor as `frndint`, then -1 when the value is
-    // below (or unordered with) its nearest integer, added to the `fistp`.
+    // Floor as `frndint`, then -1 when the value is below (or unordered with)
+    // its nearest integer, added to the `fistp`.
     const float nearest = std::nearbyint(speed);
     const auto whole = static_cast<std::uint32_t>(fa::RoundToInt(nearest));
     const std::uint32_t borrow = (speed < nearest || std::isunordered(speed, nearest)) ? 1u : 0u;
@@ -485,11 +455,10 @@ namespace
   }
 
   /**
-   * Scope timer charged to one engine stat: remembers the `StatItem`, starts
-   * a cycle timer, and on scope exit adds the elapsed microseconds to the
-   * stat's integer value. `FinalizeSyncDispatchLocked` (0x0073DAD0) scopes
-   * one around `Sim::Sync` ("Sim_Sync"), the original
-   * `ExecuteDispatchStepLocked` body (0x0073D8C6) one around
+   * Scope timer charged to one engine stat: remembers the `StatItem`, starts a
+   * cycle timer, and on scope exit adds the elapsed microseconds to the stat's
+   * integer value. `FinalizeSyncDispatchLocked` scopes one around `Sim::Sync`
+   * ("Sim_Sync"), the original `ExecuteDispatchStepLocked` body one around
    * `UpdateStates` ("Sim_Dispatch"); both inline the constructor and the
    * destructor, whose out-of-line copies are below.
    */
@@ -497,14 +466,8 @@ namespace
   {
   public:
     /**
-     * Address: 0x0073B050 (FUN_0073B050)
-     *
-     * IDA signature:
-     * int __usercall sub_73B050@<eax>(int this@<esi>, int stat@<eax>);
-     *
-     * What it does:
-     * Stores the stat item at +0x00 and starts the timer at +0x08
-     * (0x009556D0). Zero references: both users inline it.
+     * Stores the stat item and starts the timer. Zero
+     * references: both users inline it.
      */
     explicit ScopedStatTimer(
       StatItem* const stat
@@ -514,42 +477,32 @@ namespace
     {}
 
     /**
-     * Address: 0x0073B060 (FUN_0073B060)
-     *
-     * IDA signature:
-     * void __usercall sub_73B060(int this@<esi>);
-     *
-     * What it does:
-     * `ElapsedCycles` (0x00955700) -> `CyclesToMicroseconds` (0x00955520),
-     * then `lock xadd` of the low word into `mStat->mPrimaryValueBits`
-     * (+0x24); no null test on the stat. Reached through the EH unwind
-     * funclets 0x00BB49B3 (0x0073DAD0's timer at ebp-0x38) and 0x00BB49DB
-     * (0x0073D8C6's timer at ebp-0x48).
+     * `ElapsedCycles` -> `CyclesToMicroseconds`, then `lock xadd` of the low
+     * word into `mStat->mPrimaryValueBits`; no null test on the stat.
      */
     ~ScopedStatTimer()
     {
-      (void)mStat->AddPrimaryBits(gpg::time::CyclesToMicroseconds(mTimer.ElapsedCycles()));
+      (void)mStat->AddPrimaryBits(scfa::time::CyclesToMicroseconds(mTimer.ElapsedCycles()));
     }
 
     ScopedStatTimer(const ScopedStatTimer&) = delete;
     ScopedStatTimer& operator=(const ScopedStatTimer&) = delete;
 
   private:
-    StatItem* mStat;         // +0x00
-    gpg::time::Timer mTimer; // +0x08
+    StatItem* mStat;
+    scfa::time::Timer mTimer;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(ScopedStatTimer) == 0x10, "ScopedStatTimer size must be 0x10");
 
   bool IsZeroDigest(
-    const gpg::MD5Digest& digest
+    const scfa::MD5Digest& digest
   )
   {
     return digest.vals[0] == 0 && digest.vals[1] == 0 && digest.vals[2] == 0 && digest.vals[3] == 0;
   }
 
-  // Engine addition (multiplayer saves, issue #575): a save asked for at a beat, held aside until that beat (see
-  // CSimDriver::RequestSaveGameAtBeat). One driver runs a game at a time; the driver field says whose it is. Read and
-  // written under that driver's `mLock`.
+  // Added in our engine implementation (multiplayer saves, issue #575): a save asked for at a beat, held aside until
+  // that beat (see CSimDriver::RequestSaveGameAtBeat). One driver runs a game at a time; the driver field says whose
+  // it is. Read and written under that driver's `mLock`.
   struct SBeatSave
   {
     const CSimDriver* driver{nullptr};
@@ -559,9 +512,9 @@ namespace
     std::function<bool(std::int32_t)> when;
   };
   SBeatSave sBeatSave;
-  // Engine addition (issue #575): the launch the running game's driver was made with. The driver drops its own once
-  // the sim is built (Sim::Create below) and a multiplayer session keeps none, so a multiplayer save reads this copy.
-  // One driver runs a game at a time; main thread.
+  // Added in our engine implementation (issue #575): the launch the running game's driver was made with. The driver
+  // drops its own once the sim is built (Sim::Create below) and a multiplayer session keeps none, so a multiplayer
+  // save reads this copy. One driver runs a game at a time; main thread.
   struct SKeptLaunch
   {
     const CSimDriver* driver{nullptr};
@@ -589,36 +542,12 @@ namespace
   }
 } // namespace
 
-/**
- * Address: 0x00748370 (FUN_00748370, ??0SSyncData@Moho@@QAE@@Z)
- *
- * What it does:
- * Builds an empty sync publication packet. Every lane is a real owning
- * member (`fa::vector<T>`, `gpg::core::FastVectorN<SAudioRequest, 8>`,
- * smart pointers, `fa::string`) already zero/empty-initialized by its own
- * real default constructor plus the scalar in-class defaults declared on
- * `SSyncData` itself, so there is nothing left for this body to do.
- */
+/** Builds an empty sync publication packet. */
 SSyncData::SSyncData() = default;
 
 /**
- * Address: 0x0073FC70 (FUN_0073FC70, ??1SSyncData@Moho@@QAE@XZ)
- *
- * IDA signature:
- * void __stdcall Moho::SSyncData::~SSyncData(Moho::SSyncData *a1);
- *
- * What it does:
- * Releases the owned stream pointer and the four shared-pointer lanes
- * explicitly, then lets the compiler-generated member teardown destroy the
- * vectors and strings.
- *
- * The binary's members are real `boost::shared_ptr`s, whose inlined
- * destructors open the body: `lock xadd -1` on the control block at +0x2B0
- * (`mBeatDebugCanvas`, 0x0073FC94..0x0073FCC8), then +0x2A8
- * (`mTickDebugCanvas`, 0x0073FCCF..0x0073FD01), and later +0x280
- * (`mSimResources`, 0x0073FD75) and +0x278 (`mTerrainUpdate`, 0x0073FDAE). They are
- * boost::shared_ptr here too; the explicit resets keep that release order ahead
- * of the stream's delete.
+ * Releases the owned stream pointer and the four shared-pointer lanes explicitly, then lets the compiler-generated
+ * member teardown destroy the vectors and strings.
  */
 SSyncData::~SSyncData()
 {
@@ -638,9 +567,6 @@ void SSyncData::QueuePendingCommandEventRemoval(
 }
 
 /**
- * Address: 0x005C38E0 (FUN_005C38E0)
- *
- * What it does:
  * Appends one unit-create sync packet to `syncData->mNewUnits` and returns
  * the inserted element pointer.
  */
@@ -662,15 +588,8 @@ SCreateUnitParams* moho::QueueCreateUnitParams(
 }
 
 /**
- * Address: 0x0067A290 (FUN_0067A290) tail (inlined push lane of Moho::Entity::SyncInterface)
- *
- * What it does:
- * Appends one default `SEntityVariableUpdateEntry` to `syncData->mEntityUpdates`
- * (header word 0xF0000000 + default-constructed `SSTIEntityVariableData`), then
- * writes the entity id and assignment-copies the supplied variable payload into
- * the stored record. Returns the inserted element pointer. This matches the
- * binary's push-default (0x0067A384) then write-id + `operator=`
- * (0x0067A3B3..0x0067A3B5) sequence.
+ * Appends one default `SEntityVariableUpdateEntry` to `syncData->mEntityUpdates` (header word 0xF0000000 +
+ * default-constructed `SSTIEntityVariableData`).
  */
 SEntityVariableUpdateEntry* moho::QueueEntityVariableUpdate(
   SSyncData* const syncData,
@@ -682,7 +601,8 @@ SEntityVariableUpdateEntry* moho::QueueEntityVariableUpdate(
     return nullptr;
   }
 
-  // Engine change (sim_SyncBuildOnce): the same record, written once.
+  // Changed in our engine implementation (sim_SyncBuildOnce): the same record,
+  // written once.
   if (sim_SyncBuildOnce) {
     return &syncData->mEntityUpdates.emplace_back(entityId, variableData);
   }
@@ -705,19 +625,6 @@ namespace moho
    * `SSyncData::mUnitUpdates` by the `Unit` / `ReconBlip` overrides of
    * `SyncInterface`.
    *
-   * Layout evidence (FUN_006AC3A0 / FUN_005BEFB0):
-   * - `sub edi, 238h` / `sub esi, 238h` anchor the record stride at 0x238; the
-   *   back element is `mUnitUpdates._Mylast - 142` (142 * 4 == 0x238).
-   * - `mov [edi], eax` (eax = `Entity::id_`) stores the entity id at record +0x00.
-   * - `lea edx, [edi+8]` hands `SSTIUnitVariableData::Assign` the payload lane at
-   *   record +0x08 (a 4-byte header word precedes it).
-   * - `mov dword ptr [edi+230h], 1Ch` (Unit) / `mov [esi+230h], edx`
-   *   (ReconBlip, from `SPerArmyReconInfo::mReconFlags`) writes the trailing
-   *   recon-flag word at record +0x230.
-   * The 0x08 offset and 0x238 total both hold because `SSTIUnitVariableData` is
-   * 0x228 bytes (0x08 header + 0x228 payload = 0x230, then the recon-flag word +
-   * a 4-byte tail = 0x238).
-   *
    * This is the named-field owner of the `SSyncData::mUnitUpdates` element
    * layout (the trailing word is `mReconFlags`, not opaque tail bytes).
    */
@@ -728,17 +635,8 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x005C39A0 (FUN_005C39A0) + the inlined id/`Assign` tail of the
- *          SyncInterface overrides (FUN_006AC3A0 / FUN_005BEFB0).
- *
- * What it does:
- * Appends one default `SUnitVariableUpdateEntry` to `syncData->mUnitUpdates`
- * (header word 0xF0000000 in `mEntityId` + default-constructed
- * `SSTIUnitVariableData`), then writes the entity id and assignment-copies the
- * supplied variable payload into the stored record, returning the inserted
- * element pointer. Matches the binary's push-default (`sub_5C39A0` with the
- * 0xF0000000 header) then write-id (`mov [edi], eax`) + `SSTIUnitVariableData::Assign`
- * (`lea edx, [edi+8]`) sequence.
+ * Appends one default `SUnitVariableUpdateEntry` to `syncData->mUnitUpdates` (header word 0xF0000000 in `mEntityId` +
+ * default-constructed `SSTIUnitVariableData`).
  */
 moho::SUnitVariableUpdateEntry* moho::QueueUnitVariableUpdate(
   SSyncData* const syncData,
@@ -750,12 +648,14 @@ moho::SUnitVariableUpdateEntry* moho::QueueUnitVariableUpdate(
     return nullptr;
   }
 
-  // Engine change (sim_SyncBuildOnce): the same record, written once.
+  // Changed in our engine implementation (sim_SyncBuildOnce): the same record,
+  // written once.
   if (sim_SyncBuildOnce) {
     return &syncData->mUnitUpdates.emplace_back(entityId, variableData);
   }
 
-  // Engine change (sim_SyncInPlace): the same record without building and copying a default one.
+  // Changed in our engine implementation (sim_SyncInPlace): the same record without building and
+  // copying a default one.
   if (sim_SyncInPlace) {
     SUnitVariableUpdateEntry& entry = syncData->mUnitUpdates.emplace_back();
     entry.mEntityId = entityId;
@@ -765,8 +665,7 @@ moho::SUnitVariableUpdateEntry* moho::QueueUnitVariableUpdate(
 
   SUnitVariableUpdateEntry defaultEntry{};
   defaultEntry.mEntityId = ToRaw(EEntityIdSentinel::Invalid);
-  // VC8's push-default lane is `_Insert_n(end(), 1, value)` (FUN_005C68E0,
-  // reached through the position-preserving wrapper FUN_005C51B0), which is
+  // VC8's push-default lane is `_Insert_n(end(), 1, value)`, which is
   // fa::vector<T>::insert -- see the address block on that member.
   SUnitVariableUpdateEntry* const stored =
     syncData->mUnitUpdates.insert(syncData->mUnitUpdates.end(), 1u, defaultEntry);
@@ -789,39 +688,12 @@ void moho::SetUnitUpdateReconFlags(
   }
 }
 
-/**
- * Address: 0x0073B940 (FUN_0073B940, ??1SSyncDataQueue@Moho@@QAE@XZ)
- *
- * IDA signature:
- * void __stdcall sub_73B940(int a1);
- *
- * What it does:
- * Drains every live sync-data payload via `DrainLiveRingBufferRange`
- * (deleting each queued `SSyncData*`), then lets `mSyncdat`'s own
- * destructor (`fa::deque<SSyncData*>::~deque`, matching FUN_007411A0 --
- * see `Deque.h`) release the page/map storage as a normal member
- * teardown. Wrapped by an SEH frame in the binary so a throw from any
- * payload destructor still unwinds cleanly to the two-phase teardown exit
- * lane shared with `CSimDriver::~CSimDriver`.
- */
+/** Drains every live sync-data payload via `DrainLiveRingBufferRange` (deleting each queued `SSyncData*`). */
 SSyncDataQueue::~SSyncDataQueue()
 {
   DrainLiveRingBufferRange();
 }
 
-/**
- * Address: 0x007407F0 (FUN_007407F0, SSyncDataQueue drain-live helper)
- * Address: 0x00741980 (FUN_00741980, per-slot payload destroy loop)
- *
- * IDA signature:
- * int __usercall sub_7407F0@<eax>(int a1@<eax>);
- *
- * What it does:
- * Dispatches the inclusive destroy-range helper `sub_741980(this, head,
- * this, head + size)` that walks every live element via the deque's real
- * paged storage, destroys the pointed-to `SSyncData` payload, and clears
- * the slot. Called as the first phase of the destructor via FUN_0073B940.
- */
 void SSyncDataQueue::DrainLiveRingBufferRange() noexcept
 {
   for (auto it = mSyncdat.begin(); it != mSyncdat.end(); ++it) {
@@ -839,24 +711,14 @@ bool SSyncDataQueue::Empty() const
 }
 
 /**
- * Address: 0x0073F940 (FUN_0073F940, guard half) -> 0x007408F0
- * (FUN_007408F0, `fa::deque<SSyncData*>::push_back`, see `Deque.h`)
- *
- * What it does:
- * Appends one sync-data payload. `CSimDriver::Sync` reaches this at
- * 0x0073DAD0's tail, immediately before it signals the availability event.
- *
- * A null payload throws rather than being dropped. 0x0073F940 is boost's
- * ptr_deque guard in front of the real insert at 0x007408F0, and it raises
- * `boost::bad_pointer` carrying "Null pointer in 'push_back()'". Returning
- * quietly would drop the payload and still wake the waiter with nothing
- * queued.
+ * Appends one sync-data payload. `CSimDriver::Sync` reaches this's tail, immediately before it signals the availability
+ * event. A null payload throws rather than being dropped.
  */
 void SSyncDataQueue::PushBack(
   SSyncData* data
 )
 {
-  gpg::EnsurePtrContainerPushBackInputNotNull(data);
+  scfa::EnsurePtrContainerPushBackInputNotNull(data);
   mSyncdat.push_back(data);
 }
 
@@ -879,107 +741,23 @@ void SSyncDataQueue::ClearAndDelete()
 }
 
 /**
- * Address: 0x0073F9C0 (FUN_0073F9C0,
- *                      boost::ptr_sequence_adapter_deque_SSyncData::pop_front)
- *
- * What it does:
- * Per-T named free helper that captures the engine-instantiated MSVC8 body of
- * `boost::ptr_sequence_adapter< std::deque<SSyncData*> >::pop_front`. The
- * binary's `mSyncdat` lane is a `boost::ptr_sequence_adapter` over a real
- * paged `std::deque<SSyncData*>`; `SSyncDataQueue::mSyncdat` is now that
- * same container (`fa::deque<SSyncData*>`, see `Deque.h`), not a
- * hand-rolled flat ring buffer.
- *
- * Binary semantics, preserved 1:1:
- *   1. If the underlying deque is empty, construct and throw
- *      `boost::bad_ptr_container_operation("'pop_front()' on empty container")`.
- *      The `.rdata` literal at 0x00E33430 matches this exact message and the
- *      vtable at 0x00E068F0 (`??_7bad_ptr_container_operation@boost@@6B@`)
- *      is patched onto the on-stack `std::exception` shell before the throw.
- *   2. Otherwise read the front pointer, advance the front-offset, decrement
- *      the size, and return the popped pointer. Ownership transfers to the
- *      caller (the binary does not delete; `GetSyncData` either keeps the
- *      pointer or runs the auto_type destructor when an exception escapes).
- *
- * Callers invoke this helper by explicit name from
- * `Moho::CSimDriver::GetSyncData` (FUN_0073C520), preserving the MSVC8
- * out-of-line symbol shape for the ptr_sequence_adapter emission.
+ * Per-T named free helper that captures the engine-instantiated MSVC8 body of `boost::ptr_sequence_adapter<
+ * std::deque<SSyncData*> >::pop_front`. Binary semantics, preserved 1:1: 1.
  */
 SSyncData* moho::PopFrontSSyncDataPtrDeque(
   SSyncDataQueue& queue
 )
 {
   if (queue.Empty()) {
-    throw gpg::BadPtrContainerOperation("'pop_front()' on empty container");
+    throw scfa::BadPtrContainerOperation("pop_front() called on empty list");
   }
 
   return queue.PopFront();
 }
 
-/**
- * Address: 0x0073B570 (FUN_0073B570)
- * Mangled: ??0CSimDriver@Moho@@QAE@@Z
- *
- * `boost::scoped_ptr<CMarshaller>` as this constructor instantiates it.
- * `mMarshaller.reset(...)` is inlined at 0x0073B820. These out-of-line
- * copies sit beside it in this translation unit:
- * Address: 0x0073F880 (FUN_0073F880, ~scoped_ptr - reached from the unwind
- *   funclets 0x00BBB93A (this constructor) and 0x00BC284A (the destructor))
- * Address: 0x0073F8A0 (FUN_0073F8A0, scoped_ptr::reset(CMarshaller*) -
- *   `old = px; px = p; delete old`, no self-test, the swap-based boost
- *   reset; no reference in the PE; formerly `ReplaceOwnedCommandSinkStorage`
- *   in ICommandSink.cpp, typed as a free function over `ICommandSink*&`)
- *
- * `boost::scoped_ptr<CDecoder>` and `boost::scoped_ptr<Sim>`, the same shape:
- * Address: 0x0073F8E0 (FUN_0073F8E0, ~scoped_ptr<CDecoder> - funclets
- *   0x00BBB945 and 0x00BC2855)
- * Address: 0x0073F900 (FUN_0073F900, scoped_ptr<CDecoder>::reset)
- * Address: 0x0073F7C0 (FUN_0073F7C0, ~scoped_ptr<Sim> - funclet 0x00BBB90E)
- * Address: 0x0073F7E0 (FUN_0073F7E0, scoped_ptr<Sim>::reset)
- *
- * `fa::auto_ptr` for the two owners handed in by the caller:
- * Address: 0x0073F830 (FUN_0073F830, auto_ptr(auto_ptr&) - `mClientManager(clientManager)`,
- *   inlined at 0x0073B5A7)
- * Address: 0x0073F840 (FUN_0073F840, ~auto_ptr<CClientManagerImpl> - funclet 0x00BBB919)
- *
- * What it does:
- * Takes ownership of the command stream and the client manager, creates the
- * connection and sync events, builds the marshaller that turns this driver's
- * `ISTIDriver` calls into command-stream messages, and starts the
- * create-sim bootstrap thread.
- * `boost::function0<void>` as the binary's `new boost::thread(boost::bind(&CSimDriver::ThreadCreateSim, this))` below
- * and `new boost::thread(boost::bind(&CSimDriver::ThreadRun, this))` in `ThreadCreateSim` instantiate it (ours pass a
- * lambda capturing `this`): one F = `bind_t<void,
- * _mfi::mf0<void, CSimDriver>, _bi::list1<_bi::value<CSimDriver*>>>` (RTTI 0x00F802D8) serves both sites, the member
- * pointer being data (0x0073B85A pushes 0x0073D260, 0x0073D638 pushes 0x0073BDF0); its static vtable is {manager
- * 0x010C79E4, invoker 0x010C79E8}, guard bit 0x010C79EC: Address: 0x00741810 (FUN_00741810 --
- * `function0<void>::function0<F>(F)`: `vtable = 0`, then `assign_to(f)`; EAX = the temporary, F by value, `ret 8`;
- * callers 0x0073B865 (this constructor), 0x0073D642 (`ThreadCreateSim`); formerly the hand-written
- * `BuildDeferredDriverCallback` in this file (RULE ONE), removed 2026-09-30.) Address: 0x00741D70 (FUN_00741D70 --
- * `function0<void>::assign_to<F>(F)`: the magic-static `stored_vtable(f)` with `basic_vtable0(F)`/`init` inlined,
- * `has_empty_target` 0x00412B30, the 8-byte bind_t placement-copied into `functor` (+0x08), `vtable = &stored_vtable`;
- * caller 0x00741810; formerly `BuildCallLaterCallback` in this file, a lambda that instantiated a different F (RULE
- * ONE), removed 2026-09-30.) Address: 0x00742540 (FUN_00742540 -- `basic_vtable0<void>::basic_vtable0<F>(F)` out of
- * line, `this` folded to the static 0x010C79E4: stores invoker 0x00742E20 / manager 0x00742E30 and returns `this`, `ret
- * 8`; zero callers, unreachable (0x00741D70 inlines it); formerly `InitializeDeferredSimDriverCallableVtable` in
- * moho/sim/SimRecoveryRuntime.cpp (RULE ONE), removed 2026-09-30.) Address: 0x00742B00 (FUN_00742B00 --
- * `basic_vtable0<void>::init<F>(F)` out of line: the same two stores, `ret 8`; zero callers, unreachable; formerly
- * `BindDeferredSimDriverCallableHandlers` in moho/sim/SimRecoveryRuntime.cpp (RULE ONE), removed 2026-09-30.) Address:
- * 0x00742DB0 (FUN_00742DB0 -- `basic_vtable0<void>::init<F>(F, function_obj_tag)` out of line: the same two stores,
- * `ret 0xC` for F plus the tag; zero callers, unreachable; formerly the second address of
- * `BindDeferredSimDriverCallableHandlers` in moho/sim/SimRecoveryRuntime.cpp (RULE ONE), removed 2026-09-30.) Address:
- * 0x00742E20 (FUN_00742E20 -- `void_function_obj_invoker0<F, void>::invoke(function_buffer&)`: `ecx = buf[+4]` (the
- * bound CSimDriver*), `jmp buf[+0]` (the member pointer); reached through the invoker slot 0x010C79E8 stored at
- * 0x00741D86, i.e. by `boost::thread`'s thread proc; formerly `InvokeDeferredSimDriverCallback` in
- * moho/sim/SimRecoveryRuntime.cpp (RULE ONE), removed 2026-09-30.) Address: 0x00742E30 (FUN_00742E30 --
- * `functor_manager<F, std::allocator<function_base>>::manage` with the in-buffer `manager(..., mpl::true_)` inlined: op
- * 3 returns `&typeid(F)` 0x00F802D8, 0 copies the two words, 1 does nothing, 2 compares through `type_info::operator==`
- * 0x00A8247D; reached through the manager slot 0x010C79E4 stored at 0x00741D90, called by the temporaries' `~function0`
- * at 0x0073B8B1 and 0x0073D683; formerly `ManageDeferredSimDriverCallbackPayload` in moho/sim/SimRecoveryRuntime.cpp
- * (RULE ONE), removed 2026-09-30.)
- */
+/** `boost::scoped_ptr<CMarshaller>` as this constructor instantiates it. `mMarshaller.reset(...)` is inlined. */
 CSimDriver::CSimDriver(
-  fa::auto_ptr<gpg::Stream> stream,
+  fa::auto_ptr<scfa::Stream> stream,
   fa::auto_ptr<CClientManagerImpl> clientManager,
   const std::shared_ptr<LaunchInfoBase>& launchInfo,
   const uint32_t commandSourceId
@@ -1017,23 +795,21 @@ CSimDriver::CSimDriver(
   , mSimSpeedSamples{}
   , mCurrentSimRate(10)
 {
-  // Binary 0x0073B7CC..0x0073B7DC seeds ONLY the pending filter, and from
-  // `mLaunchInfo->mCommandSources.mOriginalSource` (LaunchInfoBase+0x54,
-  // SLaunchCommandSources+0x14), not from this driver's command-source id.
   // Replay sessions carry mOriginalSource = -1 (spectator); seeding with the
   // command-source id instead put 255 into the sync filter, which DoBeat then
   // stored as the session focus army and every userArmies[255] reader crashed
   // on. The active filter stays default (-1) until the first sync adopts it.
   const std::int32_t originalSource = launchInfo ? launchInfo->mCommandSources.mOriginalSource : -1;
   mPendingSyncFilter.focusArmy = originalSource;
-  sKeptLaunch = SKeptLaunch{this, launchInfo}; // engine addition (issue #575)
+  sKeptLaunch = SKeptLaunch{this, launchInfo}; // Added in our engine implementation (issue #575)
 
   mConnectionEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   mSyncDataAvailableEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 
   mClientManager->SelectEvent(mConnectionEvent);
 
-  // Engine addition (issue #275): 0 unless this client took its seat back from a save.
+  // Added in our engine implementation (issue #275): 0 unless this client took its
+  // seat back from a save.
   mDispatchBeat += mClientManager->RejoinSkippedBeats();
 
   mMarshaller.reset(new CMarshaller(mClientManager.get()));
@@ -1044,40 +820,26 @@ CSimDriver::CSimDriver(
   });
 }
 
-// Engine addition (issue #575).
+// Added in our engine implementation (issue #575).
 std::shared_ptr<LaunchInfoBase> CSimDriver::GetLaunchInfo() const
 {
   return sKeptLaunch.driver == this ? sKeptLaunch.launch : mLaunchInfo;
 }
 
 /**
- * Address: 0x0073BA50 (FUN_0073BA50)
- * Mangled: ??1CSimDriver@Moho@@QAE@@Z
- * Slot: 0 (ISTIDriver override)
- *
- * `boost::checked_delete<T>`, which `~scoped_ptr<T>` runs on the members
- * below. Inlined here as `~T(); operator delete` (0x0073BB24 for the decoder,
- * 0x0073BB3A for the marshaller); the out-of-line copies are not referenced:
- * Address: 0x007418D0 (FUN_007418D0, checked_delete<CMarshaller> - the pointer
- *   in `eax`, `~CMarshaller` reduced to `mov [p], ICommandSink::vftable`;
- *   formerly `DeleteOwnedCommandSinkStorage(ICommandSink*)` in ICommandSink.cpp)
- * Address: 0x007418F0 (FUN_007418F0, checked_delete<CDecoder> - `~CDecoder`
- *   at 0x006E40A0, then `operator delete`)
- *
- * What it does:
- * Shuts the driver down and closes its two events. The owned members are
- * released afterwards, in reverse declaration order, by their own
- * destructors: decoder, marshaller, launch info, stream, client manager, sim.
+ * `boost::checked_delete<T>`, which `~scoped_ptr<T>` runs on the members below. Inlined here as
+ * `~T(); operator delete`; the out-of-line copies are not referenced: Shuts the driver down and closes its two events.
  */
 CSimDriver::~CSimDriver()
 {
   ShutDown();
 
   if (sKeptLaunch.driver == this) {
-    sKeptLaunch = SKeptLaunch{}; // engine addition (issue #575)
+    sKeptLaunch = SKeptLaunch{}; // Added in our engine implementation (issue #575)
   }
 
-  // Engine addition (issue #575): a save held for a beat this game never reached.
+  // Added in our engine implementation (issue #575): a save held for a beat this
+  // game never reached.
   if (sBeatSave.driver == this) {
     moho::ISaveRequest* const held = sBeatSave.request;
     sBeatSave = {};
@@ -1125,9 +887,6 @@ void CSimDriver::MarkFirstConnectionActivityLocked()
 }
 
 /**
- * Address: 0x0073DD70 (FUN_0073DD70), plus exception branch at 0x0073DDF9..0x0073DE2B
- *
- * What it does:
  * Unlocks the driver mutex, serializes Sim state into the request archive,
  * records success/failure completion payload, then relocks and signals waiters.
  */
@@ -1139,8 +898,8 @@ void CSimDriver::PreparePendingSaveRequestLocked(
     return;
   }
 
-  // Engine addition (issue #575): a save for a beat is only good at that beat; another save in the way can make it
-  // late.
+  // Added in our engine implementation (issue #575): a save for a beat is only good at that beat; another save in
+  // the way can make it late.
   const std::int32_t promotedBeat = std::exchange(sPromotedBeat, -1);
   if (promotedBeat >= 0 && mDispatchBeat != promotedBeat) {
     mPendingSaveName = "the save's beat had already passed";
@@ -1155,9 +914,9 @@ void CSimDriver::PreparePendingSaveRequestLocked(
     return;
   }
 
-  // Engine addition (issue #578): a campaign refuses saves while a cinematic plays. A save for a beat (a multiplayer
-  // save) then waits for the first beat after it that the sim will save; every player's sim is the same, so every
-  // player's game saves that same beat. It gives up after kMaxCinematicWaitBeats.
+  // Added in our engine implementation (issue #578): a campaign refuses saves while a cinematic plays. A save for a
+  // beat (a multiplayer save) then waits for the first beat after it that the sim will save; every player's sim is
+  // the same, so every player's game saves that same beat. It gives up after kMaxCinematicWaitBeats.
   if (promotedBeat >= 0 && !std::exchange(sPromotedByWhen, false)) {
     lock.unlock();
     const bool refused = mSim->SaveRefusedNow();
@@ -1167,7 +926,7 @@ void CSimDriver::PreparePendingSaveRequestLocked(
     if (refused && (sCinematicWaitFrom < 0 || mDispatchBeat - sCinematicWaitFrom < kMaxCinematicWaitBeats)) {
       if (sCinematicWaitFrom < 0) {
         sCinematicWaitFrom = mDispatchBeat;
-        gpg::Logf("SAVE: a cinematic is playing at beat %d; the save waits for it to end", mDispatchBeat);
+        scfa::Logf("SAVE: a cinematic is playing at beat %d; the save waits for it to end", mDispatchBeat);
       }
       if (sBeatSave.driver != this) {
         sBeatSave = {};
@@ -1185,16 +944,16 @@ void CSimDriver::PreparePendingSaveRequestLocked(
       }
     }
     if (sCinematicWaitFrom >= 0 && !refused) {
-      gpg::Logf("SAVE: the cinematic ended; saving at beat %d", mDispatchBeat);
+      scfa::Logf("SAVE: the cinematic ended; saving at beat %d", mDispatchBeat);
     }
     sCinematicWaitFrom = -1;
   }
 
   lock.unlock();
   try {
-    gpg::WriteArchive* const archive = mSaveGameRequest->GetArchive();
+    scfa::WriteArchive* const archive = mSaveGameRequest->GetArchive();
     mSim->SaveState(archive);
-    gSimExactArchive.store(false); // engine addition (replay keyframes)
+    gSimExactArchive.store(false); // Added in our engine implementation (replay keyframes)
     mPendingSaveName.clear();
     mSaveRequestUsesSuggestedName = true;
   } catch (const std::exception& ex) {
@@ -1217,9 +976,6 @@ void CSimDriver::PreparePendingSaveRequestLocked(
 }
 
 /**
- * Address: 0x0073DAD0 (FUN_0073DAD0)
- *
- * What it does:
  * Unlocks the driver mutex, runs one `Sim::Sync` publish pass, relocks,
  * verifies historical checksums when available, and enqueues the sync packet.
  */
@@ -1231,9 +987,9 @@ void CSimDriver::FinalizeSyncDispatchLocked(
 
   lock.unlock();
 
-  // 0x0073DB2A..0x0073DBFC: the time-bar section and the stat timer live in
-  // one scope around `Sim::Sync`; both are torn down (timer first) before the
-  // driver lock is re-taken.
+  // The time-bar section and the stat timer live in one scope around
+  // `Sim::Sync`; both are torn down (timer first) before the driver lock is
+  // re-taken.
   SSyncData* syncData = nullptr;
   {
     SCFA_PROFILE_ZONE_NAMED("SyncDispatch::SimSync");
@@ -1249,7 +1005,8 @@ void CSimDriver::FinalizeSyncDispatchLocked(
     mSim->Sync(mActiveSyncFilter, syncData);
   }
 
-  // Engine addition (replay keyframes): the opening sync of a restored sim.
+  // Added in our engine implementation (replay keyframes): the opening sync of
+  // a restored sim.
   if (SIM_KeyframeRestore() != nullptr) {
     SIM_FinishKeyframeRestore(*mSim);
   }
@@ -1262,7 +1019,7 @@ void CSimDriver::FinalizeSyncDispatchLocked(
   const int32_t oldestRetainedBeat = currentBeat - 128;
   if (syncBeat >= oldestRetainedBeat && syncBeat < currentBeat) {
     SCFA_PROFILE_ZONE_NAMED("SyncDispatch::VerifyChecksum");
-    const gpg::MD5Digest& expectedDigest = mSim->mSimHashes[syncBeat & 0x7F];
+    const scfa::MD5Digest& expectedDigest = mSim->mSimHashes[syncBeat & 0x7F];
     if (!IsZeroDigest(expectedDigest)) {
       mMarshaller->VerifyChecksum(expectedDigest, syncBeat);
     }
@@ -1285,15 +1042,8 @@ void CSimDriver::FinalizeSyncDispatchLocked(
 }
 
 /**
- * Address: 0x0073D8C0 (FUN_0073D8C0)
- *
- * What it does:
- * Runs one dispatch beat, then executes sync publication and sim-rate sampling.
- *
- * Game version 3835's exe jumped from here into FAF's old desync fix
- * (0x0128FD00 in `.exxt`, the same body plus tick bookkeeping for its quit
- * handshake); FA-Binary-Patches #173 (Remove old desync-fix code, 3840)
- * restored the original.
+ * Runs one dispatch beat, then executes sync publication and sim-rate sampling. Game version 3835's exe jumped from
+ * here into FAF's old desync fix (the same body plus tick bookkeeping for its quit handshake).
  */
 void CSimDriver::ExecuteDispatchStepLocked(
   fa::mutex::scoped_lock& lock
@@ -1303,7 +1053,7 @@ void CSimDriver::ExecuteDispatchStepLocked(
   const int32_t beatToDispatch = mDispatchBeat;
   ++mDispatchBeat;
 
-  gpg::time::Timer dispatchTimer;
+  scfa::time::Timer dispatchTimer;
 
   lock.unlock();
   {
@@ -1331,7 +1081,8 @@ void CSimDriver::ExecuteDispatchStepLocked(
   }
 
   const float simRateEstimate = (1000.0f / medianDispatchMs) * 0.1f;
-  // Engine addition (sim_ReplayLead / sim_LocalLead): the unrounded estimate, for the display clock.
+  // Added in our engine implementation (sim_ReplayLead / sim_LocalLead): the unrounded estimate, for
+  // the display clock.
   gLeadSimSpeedEstimate.store(simRateEstimate, std::memory_order_relaxed);
   const int updatedSimRate = RATE_GameRateToSpeed(simRateEstimate);
   if (updatedSimRate != mCurrentSimRate) {
@@ -1358,7 +1109,6 @@ void CSimDriver::ExecuteDispatchStepLocked(
 }
 
 /**
- * Address: 0x0073B190 (FUN_0073B190), ISTIDriver slot 3
  * Returns the associated client manager instance.
  */
 CClientManagerImpl* CSimDriver::GetClientManager()
@@ -1367,7 +1117,6 @@ CClientManagerImpl* CSimDriver::GetClientManager()
 }
 
 /**
- * Address: 0x0073B1A0 (FUN_0073B1A0), ISTIDriver slot 10
  * Returns the manual-reset event used for sync-data availability.
  */
 HANDLE CSimDriver::GetSyncDataAvailableEvent()
@@ -1376,7 +1125,6 @@ HANDLE CSimDriver::GetSyncDataAvailableEvent()
 }
 
 /**
- * Address: 0x0073B1B0 (FUN_0073B1B0), ISTIDriver slot 12
  * Updates the pending sync-filter focus army and marks first connection activity when it changes.
  */
 void CSimDriver::SetArmyIndex(
@@ -1400,7 +1148,6 @@ void CSimDriver::SetPendingFocusArmyRaw(
 }
 
 /**
- * Address: 0x0073B240 (FUN_0073B240), ISTIDriver slot 16
  * Updates the pending sync-filter option flag.
  */
 void CSimDriver::SetSyncFilterOptionFlag(
@@ -1412,7 +1159,6 @@ void CSimDriver::SetSyncFilterOptionFlag(
 }
 
 /**
- * Address: 0x0073B270 (FUN_0073B270), ISTIDriver slot 13
  * Replaces pending sync-filter cameras only when content differs.
  */
 void CSimDriver::SetGeomCams(
@@ -1425,11 +1171,6 @@ void CSimDriver::SetGeomCams(
   }
 }
 
-/**
- * Address: 0x0073B3F0 (FUN_0073B3F0), ISTIDriver slot 14
- * Retail build executes compare-only logic for mask block A; no state mutation occurs.
- * Verified in raw bytes: 0x0073B43D = EB 3C (unconditional jump over copy block).
- */
 void CSimDriver::SetSyncFilterMaskA(
   const SSyncFilterMaskBlock& block
 )
@@ -1439,7 +1180,6 @@ void CSimDriver::SetSyncFilterMaskA(
 }
 
 /**
- * Address: 0x0073B4B0 (FUN_0073B4B0), ISTIDriver slot 15
  * Replaces pending sync-filter mask block B when the incoming block differs.
  */
 void CSimDriver::SetSyncFilterMaskB(
@@ -1455,7 +1195,6 @@ void CSimDriver::SetSyncFilterMaskB(
 }
 
 /**
- * Address: 0x0073BBF0 (FUN_0073BBF0), ISTIDriver slot 1
  * Disconnects all clients and marks first connection activity.
  */
 void CSimDriver::DisconnectClients()
@@ -1466,7 +1205,6 @@ void CSimDriver::DisconnectClients()
 }
 
 /**
- * Address: 0x0073BC80 (FUN_0073BC80), ISTIDriver slot 2
  * Stops worker threads, shuts down the sim, and releases the live sim object.
  */
 void CSimDriver::ShutDown()
@@ -1500,57 +1238,44 @@ void CSimDriver::ShutDown()
   }
 
   if (mSim) {
-    // 0x0073BD7D-0x0073BD88: Shutdown, then one last sync pass, and only then
-    // the delete. The sync pass is not bookkeeping - it is what retires the
-    // commands. Shutdown destroys every unit, but a command only leaves
-    // `CCommandDB::commands` when `RefreshPublishedCommandEvent` finds its
-    // live-unit set empty and deletes it, and the only thing that runs that
-    // over the map is `CCommandDB::PublishSyncData`, reached from `Sim::Sync`
-    // at 0x00747B0C. Without it every order still standing at quit outlived
-    // the map, and `~CCommandDB` met its own "isn't empty" Die - so ending a
-    // game with any unit under orders killed the process on the way out
-    // instead of returning to the front end.
+    // Shutdown, then one last sync pass, and only then the delete. The sync
+    // pass is not bookkeeping - it is what retires the commands. Shutdown
+    // destroys every unit, but a command only leaves `CCommandDB::commands`
+    // when `RefreshPublishedCommandEvent` finds its live-unit set empty and
+    // deletes it, and the only thing that runs that over the map is
+    // `CCommandDB::PublishSyncData`, reached from `Sim::Sync`. Without it every
+    // order still standing at quit outlived the map, and `~CCommandDB` met its
+    // own "isn't empty" Die - so ending a game with any unit under orders
+    // killed the process on the way out instead of returning to the front end.
     mSim->Shutdown();
     FinalizeSyncDispatchLocked(lock);
-    // 0x0073BD8D: the member is cleared before `~Sim` runs.
     mSim.reset();
   }
 }
 
 /**
- * Address: 0x0073D260 (FUN_0073D260, Moho::CSimDrive::ThreadCreateSim)
- *
- * What it does:
- * Body of the bootstrap thread the constructor starts. Builds the simulation
- * from the launch info, hands the command stream to a fresh decoder and
- * registers it with the client manager, starts the issue thread, publishes an
- * opening sync, and then runs the driver's dispatch loop until shutdown. If
- * the simulation cannot be built it parks the driver in Stopped so callers
- * waiting on the state give up instead of hanging.
- *
- * The whole loop lives on this thread in the binary; `Dispatch` (slot 5) only
- * duplicates it for interlocked mode, where the caller drives beats itself.
+ * Body of the bootstrap thread the constructor starts. Builds the simulation from the launch info, hands the command
+ * stream to a fresh decoder and registers it with the client manager, starts the issue thread.
  */
 void CSimDriver::ThreadCreateSim()
 {
   PinThisThreadToOneNumaNodeIfRequested();
   PlaceCurrentThread(EThreadRole::Sim);
-  tIsSimThread = true; // engine addition, see SimThreadRole.h
+  tIsSimThread = true; // Added in our engine implementation, see SimThreadRole.h
 
   // The sim runs at reduced x87 precision so its arithmetic is bit-identical
   // on every machine in the game.
   platform::SetX87PrecisionControl(_PC_24);
-  gpg::SetThreadName(kCurrentThreadId, "Sim");
+  scfa::SetThreadName(kCurrentThreadId, "Sim");
   TIME_SetTimeBarColor(kSimThreadTimeBarColor);
 
   // A throwing Sim::Create is logged and leaves `mSim` empty, which parks the
-  // driver in Failed below (std::exception, FuncInfo 0x00F29740 try state 0,
-  // handler 0x0073D4C7).
+  // driver in Failed below (std::exception).
   try {
     const CZipFileReadScope archives;
     mSim.reset(Sim_Create_exxt(mLaunchInfo));
   } catch (const std::exception& error) {
-    gpg::Logf("Sim::Create() crashed: %s", error.what());
+    scfa::Logf("Sim::Create() blew up: %s", error.what());
   }
 
   // The launch info was only needed to build the sim; the sim owns whatever it
@@ -1563,8 +1288,7 @@ void CSimDriver::ThreadCreateSim()
     return;
   }
 
-  // The decoder takes the command stream (0x0073D5A4 moves it out of
-  // `mStream`) and replays it into the sim.
+  // The decoder takes the command stream and replays it into the sim.
   mDecoder.reset(new CDecoder(mSim.get(), mStream, mSim->mRules, mSim->mLuaState));
   mClientManager->PushReceiver(0u, kSimCommandMessageUpperBound, mDecoder.get());
 
@@ -1586,7 +1310,7 @@ void CSimDriver::ThreadCreateSim()
       continue;
     }
 
-    PromoteBeatSaveLocked(); // engine addition (issue #575)
+    PromoteBeatSaveLocked(); // Added in our engine implementation (issue #575)
     if (
       mSaveGameRequest != nullptr && !mWantsToSave &&
       (mState == EDriverState::Dispatching || mState == EDriverState::Ready)
@@ -1602,12 +1326,12 @@ void CSimDriver::ThreadCreateSim()
 
     SetStateAndNotify(EDriverState::WaitingForMainThread);
     // An exception out of a beat ends this thread with the driver Failed rather
-    // than taking the process down (std::exception, try state 8, handler
-    // 0x0073D774). The step may have released the lock; it is re-taken first.
+    // than taking the process down (std::exception, try state 8). The step may
+    // have released the lock; it is re-taken first.
     try {
       ExecuteDispatchStepLocked(lock);
     } catch (const std::exception& error) {
-      gpg::Logf("Sim crashed hard in DoSimBeat(): %s", error.what());
+      scfa::Logf("Sim blew up hard in DoSimBeat(): %s", error.what());
       if (!lock.owns_lock()) {
         lock.lock();
       }
@@ -1625,45 +1349,32 @@ void CSimDriver::ThreadCreateSim()
 }
 
 /**
- * Address: 0x0073BDF0 (FUN_0073BDF0, Moho::CSimDriver::ThreadRun)
- *
- * What it does:
- * The "Issue" thread. Each pass beats the client manager, decides the last
- * beat it may issue, hands the marshaller the difference, promotes the driver
- * to Dispatching once the clients have supplied a beat, then sleeps on the
- * connection event until the next beat is due.
- *
- * Two pacing regimes, exactly as the binary splits them: while the sim is
- * blocked (`mSimBusy`) the thread follows what the other clients have already
- * partially queued, capped 98 beats ahead of the last executed one, and falls
- * back to a 250ms grace window measured from the first command it saw. Running
- * normally it paces off the negotiated sim rate, running `net_Lag`
- * milliseconds ahead of where the executed beat says it should be, and when it
- * has fallen behind it catches up by whole beats rather than waiting.
+ * The "Issue" thread. Each pass beats the client manager, decides the last beat it may issue, hands the marshaller the
+ * difference, promotes the driver to Dispatching once the clients have supplied a beat.
  */
 void CSimDriver::ThreadRun()
 {
-  gpg::SetThreadName(kCurrentThreadId, "Issue");
+  scfa::SetThreadName(kCurrentThreadId, "Issue");
   PlaceCurrentThread(EThreadRole::Issue);
   (void)SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
   TIME_SetTimeBarColor(kIssueThreadTimeBarColor);
 
-  CTimeBarSection runningSection("IssueThread -- running");
+  CTimeBarSection runningSection("IssueThread -- active.");
   fa::mutex::scoped_lock lock(mLock);
 
   if (sim_IssueThreadDebugLevel >= 1) {
-    gpg::Debugf("ISSUE: thread running.");
+    scfa::Debugf("ISSUE: worker running.");
   }
 
   sAdaptiveLagExtraMs = 0.0f;
   sAdaptiveLastBeat = -1;
-  NET_LagReset(); // engine addition (net_LagAuto)
+  NET_LagReset(); // Added in our engine implementation (net_LagAuto)
 
   while (!mStopSimThread) {
     mClientManager->DoBeat();
 
-    // Engine addition (issue #275): a client catching up issues nothing, and
-    // then goes on from the beat the recording reached.
+    // Added in our engine implementation (issue #275): a client catching up
+    // issues nothing, and then goes on from the beat the recording reached.
     const bool holdIssue = mClientManager->RejoinHoldsIssue(mNextIssueBeat);
 
     int waitMilliseconds = kIssueThreadIdleWaitMs;
@@ -1688,9 +1399,9 @@ void CSimDriver::ThreadRun()
           // everyone else indefinitely.
           if (mFirstCommandCycleTime != 0 && mNextIssueBeat <= beatCeiling) {
             const std::int64_t deadline =
-              mFirstCommandCycleTime + gpg::time::MillisecondsToCycles(kBlockedIssueGraceMs);
+              mFirstCommandCycleTime + scfa::time::MillisecondsToCycles(kBlockedIssueGraceMs);
             if (deadline >= now) {
-              waitMilliseconds = static_cast<int>(gpg::time::CyclesToMilliseconds(deadline - now));
+              waitMilliseconds = static_cast<int>(scfa::time::CyclesToMilliseconds(deadline - now));
             } else {
               lastBeatToIssue = mNextIssueBeat;
             }
@@ -1699,32 +1410,33 @@ void CSimDriver::ThreadRun()
           lastBeatToIssue = std::min(partiallyQueuedBeat, beatCeiling);
         }
       } else if (gReplayFastForward.load(std::memory_order_relaxed)) {
-        // Engine addition (replay timeline): as fast as the sim takes them; the queue cap above still holds.
+        // Added in our engine implementation (replay timeline): as fast as the sim takes them; the queue cap
+        // above still holds.
         lastBeatToIssue = std::max(lastBeatToIssue, mLastDequeuedBeat + kFastForwardLeadBeats);
       } else if (const int leadBeats = SessionLeadBeats(); leadBeats > 0 && sim_LeadOnSchedule == 0) {
-        // Engine addition (sim_ReplayLead / sim_LocalLead): outside network sessions, keep
-        // `leadBeats` beats issued past the last one the main thread dequeued, so the sim works on
-        // the next beats while the frame renders. The session still runs at the requested speed:
-        // the main thread drains the queue on its own clock, and the queue cap above stops the sim
-        // once it is that far ahead. Each dequeue signals `mConnectionEvent`, which is what wakes
-        // this thread to top it up.
+        // Added in our engine implementation (sim_ReplayLead / sim_LocalLead): outside network
+        // sessions, keep `leadBeats` beats issued past the last one the main thread dequeued, so
+        // the sim works on the next beats while the frame renders. The session still runs at the
+        // requested speed: the main thread drains the queue on its own clock, and the queue cap
+        // above stops the sim once it is that far ahead. Each dequeue signals `mConnectionEvent`,
+        // which is what wakes this thread to top it up.
         //
         // Without the rate schedule below, no frame can take more than `leadBeats` beats (plus
         // whatever the sim finishes during the drain), so at high speed the session runs at about
         // `leadBeats` x the frame rate rather than the requested rate (`sim_LeadOnSchedule`).
         lastBeatToIssue = std::max(lastBeatToIssue, mLastDequeuedBeat + leadBeats);
       } else {
-        // Engine addition (sim_LeadOnSchedule): with a lead, the original rate schedule below runs
-        // `leadBeats` beats ahead - it paces as if the main thread had already dequeued that many
-        // more - so the sim still issues beats at the requested rate between frames, and the lead
-        // only adds headroom on top. Without a lead `pacedBeat` is `mLastDequeuedBeat`, the original.
+        // Added in our engine implementation (sim_LeadOnSchedule): with a lead, the original rate
+        // schedule below runs `leadBeats` beats ahead - it paces as if the main thread had already
+        // dequeued that many more - so the sim still issues beats at the requested rate between
+        // frames, and the lead only adds headroom on top. Without a lead `pacedBeat` is
+        // `mLastDequeuedBeat`, the original.
         const int pacedBeat = mLastDequeuedBeat + leadBeats;
-        // @note This pacing math is CORRECT and is not why the sim runs about
-        // eleven times too fast. Measured on SCMP_009, our build goes from
-        // `Game time 00:00:00` at 33 s of session time to 00:01:49 at 43 s --
-        // 109 game-seconds in 10 real ones -- where the original binary
-        // launched the same way runs 1:1. Probing this branch settled where the
-        // fault is, so the answer is recorded rather than the suspicion:
+        // @note This pacing math is CORRECT and is not why the sim runs about eleven
+        // times too fast. Measured on SCMP_009, our build goes from
+        // `Game time 00:00:00` at 33 s of session time to 00:01:49 at 43 s -- 109
+        // game-seconds in 10 real ones. Probing this branch settled where the fault
+        // is, so the answer is recorded rather than the suspicion:
         //
         // `GetSimRate()` starts at 0 (`msPerBeat` 100.00, correct) and within
         // seconds reads **50**, making `simRateScale` 100000 and `msPerBeat`
@@ -1743,24 +1455,24 @@ void CSimDriver::ThreadRun()
         // path feeding `IncreaseGameSpeed`; nothing in this file needs changing.
         const float simRateScale = fa::pow(10.0f, static_cast<float>(mClientManager->GetSimRate()) * 0.1f);
         const float millisecondsPerBeat = (0.1f / simRateScale) * 1000.0f;
-        // Engine addition: with net_LagAuto (off by default) the delay follows the round trip (LagControl.h);
-        // otherwise net_Lag, plus what net_AdaptiveLagMax added.
+        // Added in our engine implementation: with net_LagAuto (off by default) the delay follows the round
+        // trip (LagControl.h); otherwise net_Lag, plus what net_AdaptiveLagMax added.
         const float lagMilliseconds = net_LagAuto != 0 ? NET_LagCurrentMs() : net_Lag + sAdaptiveLagExtraMs;
         const float leadMilliseconds =
           static_cast<float>(mNextIssueBeat - pacedBeat) * millisecondsPerBeat - lagMilliseconds;
-        const std::int64_t dueAt = mLastSyncCycleTime + gpg::time::MillisecondsToCycles(leadMilliseconds);
+        const std::int64_t dueAt = mLastSyncCycleTime + scfa::time::MillisecondsToCycles(leadMilliseconds);
 
         if (dueAt >= now) {
-          const float remaining = gpg::time::CyclesToMilliseconds(dueAt - now);
-          waitMilliseconds = fa::CeilToIntX87(remaining); // 0x0073C0D8..0x0073C0EB
+          const float remaining = scfa::time::CyclesToMilliseconds(dueAt - now);
+          waitMilliseconds = fa::CeilToIntX87(remaining);
         } else {
           // Behind schedule: issue however many whole beats have come due, but
           // never further ahead of the executed beat than two seconds' worth.
-          const float lateMilliseconds = gpg::time::CyclesToMilliseconds(now - dueAt);
+          const float lateMilliseconds = scfa::time::CyclesToMilliseconds(now - dueAt);
           const float lateBeats = (1.0f / millisecondsPerBeat) * lateMilliseconds;
-          lastBeatToIssue = fa::FloorToIntX87(lateBeats) + mNextIssueBeat; // 0x0073C072..0x0073C085
+          lastBeatToIssue = fa::FloorToIntX87(lateBeats) + mNextIssueBeat;
 
-          int catchUpCeiling = fa::TruncateToInt((1.0f / millisecondsPerBeat) * 2000.0f); // 0x0073C096
+          int catchUpCeiling = fa::TruncateToInt((1.0f / millisecondsPerBeat) * 2000.0f);
           if (catchUpCeiling > kMaxCatchUpBeats) {
             catchUpCeiling = kMaxCatchUpBeats;
           }
@@ -1783,10 +1495,11 @@ void CSimDriver::ThreadRun()
           }
         }
         if (net_DebugLevel >= 2) {
-          // Engine addition (issue #529): when beats were issued, on the shared wall clock (see CClientBase BEATIN).
+          // Added in our engine implementation (issue #529): when beats were issued, on the shared wall clock (see
+          // CClientBase BEATIN).
           const double wallMs =
             std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch()).count();
-          gpg::Debugf("BEATOUT beats %d..%d at %.3f", mNextIssueBeat, lastBeatToIssue, wallMs);
+          scfa::Debugf("BEATOUT beats %d..%d at %.3f", mNextIssueBeat, lastBeatToIssue, wallMs);
         }
         mMarshaller->AdvanceBeat(lastBeatToIssue - mNextIssueBeat + 1);
         mNextIssueBeat = lastBeatToIssue + 1;
@@ -1801,16 +1514,16 @@ void CSimDriver::ThreadRun()
     if (waitMilliseconds != 0) {
       lock.unlock();
       if (sim_IssueThreadDebugLevel >= 2) {
-        gpg::Debugf("ISSUE: thread waiting, timeout=%d.", waitMilliseconds);
+        scfa::Debugf("ISSUE: worker waiting, timeout=%d.", waitMilliseconds);
       }
       {
-        CTimeBarSection waitingSection("IssueThread -- waiting");
+        CTimeBarSection waitingSection("IssueThread -- paused.");
         (void)WaitForSingleObject(mConnectionEvent, static_cast<DWORD>(waitMilliseconds));
       }
       if (sim_IssueThreadDebugLevel >= 2) {
-        const std::int64_t elapsedMicroseconds = gpg::time::CyclesToMicroseconds(mTimer.ElapsedCycles() - now);
-        gpg::Debugf(
-          "ISSUE: thread awaking, elapsed=%d.%03dms.",
+        const std::int64_t elapsedMicroseconds = scfa::time::CyclesToMicroseconds(mTimer.ElapsedCycles() - now);
+        scfa::Debugf(
+          "ISSUE: worker awaking, elapsed=%d.%03dms.",
           static_cast<int>(elapsedMicroseconds / 1000),
           static_cast<int>(elapsedMicroseconds % 1000)
         );
@@ -1820,18 +1533,16 @@ void CSimDriver::ThreadRun()
   }
 
   if (sim_IssueThreadDebugLevel >= 1) {
-    gpg::Debugf("ISSUE: thread exiting.");
+    scfa::Debugf("ISSUE: worker exiting.");
   }
 }
 
 /**
- * Address: 0x0073BDE0 (FUN_0073BDE0), ISTIDriver slot 4
- * Intentional no-op extension slot (nullsub in retail binary).
+ * Intentional no-op extension slot.
  */
 void CSimDriver::NoOp() {}
 
 /**
- * Address: 0x0073C250 (FUN_0073C250), ISTIDriver slot 5
  * Handles save requests and interlocked-mode dispatch transitions.
  */
 void CSimDriver::Dispatch()
@@ -1867,7 +1578,7 @@ void CSimDriver::Dispatch()
       break;
     }
 
-    PromoteBeatSaveLocked(); // engine addition (issue #575)
+    PromoteBeatSaveLocked(); // Added in our engine implementation (issue #575)
     if (mSaveGameRequest && !mWantsToSave && (mState == EDriverState::Dispatching || mState == EDriverState::Ready)) {
       PreparePendingSaveRequestLocked(lock);
       continue;
@@ -1884,7 +1595,6 @@ void CSimDriver::Dispatch()
 }
 
 /**
- * Address: 0x0073C410 (FUN_0073C410), ISTIDriver slot 6
  * Increments the outstanding request counter.
  */
 void CSimDriver::IncrementOutstandingRequests()
@@ -1894,7 +1604,6 @@ void CSimDriver::IncrementOutstandingRequests()
 }
 
 /**
- * Address: 0x0073C440 (FUN_0073C440), ISTIDriver slot 7
  * Decrements outstanding requests; timestamps when the counter reaches zero and signals the connection event.
  */
 void CSimDriver::DecrementOutstandingRequestsAndSignal()
@@ -1909,7 +1618,6 @@ void CSimDriver::DecrementOutstandingRequestsAndSignal()
 }
 
 /**
- * Address: 0x0073C4F0 (FUN_0073C4F0), ISTIDriver slot 8
  * Returns true when the sync-data queue is non-empty.
  */
 bool CSimDriver::HasSyncData()
@@ -1919,7 +1627,6 @@ bool CSimDriver::HasSyncData()
 }
 
 /**
- * Address: 0x0073C520 (FUN_0073C520), ISTIDriver slot 9
  * Waits for, pops, and returns the next sync packet.
  */
 void CSimDriver::GetSyncData(
@@ -1935,22 +1642,23 @@ void CSimDriver::GetSyncData(
     lock.lock();
   }
 
-  // Invoke the engine-instantiated `boost::ptr_sequence_adapter pop_front`
-  // body by its named per-T helper so the MSVC8 out-of-line symbol shape
-  // (FUN_0073F9C0) is preserved at the source-level callsite.
+  // Invoke the engine-instantiated `boost::ptr_sequence_adapter pop_front` body
+  // by its named per-T helper so the MSVC8 out-of-line symbol shape is
+  // preserved at the source-level callsite.
   outSyncData = PopFrontSSyncDataPtrDeque(mSyncDataQueue);
   if (outSyncData) {
     mLastDequeuedBeat = outSyncData->mCurBeat - gSimBeatOrigin.load(std::memory_order_relaxed);
-    // Engine addition, off by default: net_Lag follows the pauses this player sees, up to net_AdaptiveLagMax.
+    // Added in our engine implementation, off by default: net_Lag follows the pauses this player sees, up to
+    // net_AdaptiveLagMax.
     if (net_AdaptiveLagMax > 0) {
       const std::int64_t takenAt = mTimer.ElapsedCycles();
       if (sAdaptiveLastBeat >= 0 && mLastDequeuedBeat > sAdaptiveLastBeat) {
         const float simRateScale = fa::pow(10.0f, static_cast<float>(mClientManager->GetSimRate()) * 0.1f);
         const float millisecondsPerBeat = (0.1f / simRateScale) * 1000.0f;
-        const float gap = gpg::time::CyclesToMilliseconds(takenAt - sAdaptiveLastAt);
+        const float gap = scfa::time::CyclesToMilliseconds(takenAt - sAdaptiveLastAt);
         const float room = static_cast<float>(net_AdaptiveLagMax) - net_Lag;
         const float before = sAdaptiveLagExtraMs;
-        const float sinceChange = gpg::time::CyclesToMilliseconds(takenAt - sAdaptiveChangedAt);
+        const float sinceChange = scfa::time::CyclesToMilliseconds(takenAt - sAdaptiveChangedAt);
         const bool pause =
           mLastDequeuedBeat >= kAdaptiveLagFirstBeat && gap >= millisecondsPerBeat + kAdaptivePauseOverBeatMs;
         if (pause && sAdaptiveLagExtraMs > 0.0f && sinceChange < kAdaptiveLagRiseEveryMs) {
@@ -1960,24 +1668,26 @@ void CSimDriver::GetSyncData(
           sAdaptiveChangedAt = takenAt;
         } else if (sAdaptiveLagExtraMs > 0.0f && sinceChange >= kAdaptiveLagHoldMs) {
           sAdaptiveLagExtraMs = std::max(sAdaptiveLagExtraMs - kAdaptiveLagStepMs, 0.0f);
-          sAdaptiveChangedAt = takenAt - gpg::time::MillisecondsToCycles(kAdaptiveLagHoldMs - kAdaptiveLagDecayEveryMs);
+          sAdaptiveChangedAt =
+            takenAt - scfa::time::MillisecondsToCycles(kAdaptiveLagHoldMs - kAdaptiveLagDecayEveryMs);
         }
         if (sAdaptiveLagExtraMs != before) {
-          gpg::Logf("NET: beat %d, net_Lag follows pauses: %.0f ms", mLastDequeuedBeat, net_Lag + sAdaptiveLagExtraMs);
+          scfa::Logf("NET: beat %d, net_Lag follows pauses: %.0f ms", mLastDequeuedBeat, net_Lag + sAdaptiveLagExtraMs);
         }
       }
       sAdaptiveLastBeat = mLastDequeuedBeat;
       sAdaptiveLastAt = takenAt;
     }
-    // Engine addition, off by default: the pause a player sees between beats.
+    // Added in our engine implementation, off by default: the pause a player
+    // sees between beats.
     if (net_LogShownBeatMs > 0) {
       static int sLastShownBeat = -1;
       static std::int64_t sLastShownAt = 0;
       const std::int64_t shownAt = mTimer.ElapsedCycles();
       if (sLastShownBeat >= 0 && mLastDequeuedBeat > sLastShownBeat) {
-        const float shownAfter = gpg::time::CyclesToMilliseconds(shownAt - sLastShownAt);
+        const float shownAfter = scfa::time::CyclesToMilliseconds(shownAt - sLastShownAt);
         if (shownAfter >= static_cast<float>(net_LogShownBeatMs)) {
-          gpg::Logf("NET: beat %d shown %.0f ms after beat %d", mLastDequeuedBeat, shownAfter, sLastShownBeat);
+          scfa::Logf("NET: beat %d shown %.0f ms after beat %d", mLastDequeuedBeat, shownAfter, sLastShownBeat);
         }
       }
       sLastShownBeat = mLastDequeuedBeat;
@@ -1989,11 +1699,11 @@ void CSimDriver::GetSyncData(
       static int sIssueToShownBeats = 0;
       const std::int64_t issuedAt = mLastDequeuedBeat >= 0 ? sIssuedAt[mLastDequeuedBeat % kIssuedAtSlots] : 0;
       if (issuedAt != 0 && shownAt >= issuedAt) {
-        const float issueToShown = gpg::time::CyclesToMilliseconds(shownAt - issuedAt);
+        const float issueToShown = scfa::time::CyclesToMilliseconds(shownAt - issuedAt);
         sIssueToShownSum += issueToShown;
         sIssueToShownMax = std::max(sIssueToShownMax, issueToShown);
         if (++sIssueToShownBeats >= kIssueToShownLogBeats) {
-          gpg::Logf(
+          scfa::Logf(
             "NET: beats to beat %d shown %.0f ms after issue on average, %.0f at most",
             mLastDequeuedBeat,
             sIssueToShownSum / static_cast<float>(sIssueToShownBeats),
@@ -2016,8 +1726,8 @@ void CSimDriver::GetSyncData(
     ResetEvent(mSyncDataAvailableEvent);
   }
 
-  // Engine addition (wld_SkewCorrection): outside the driver lock, since the sim rate takes the
-  // client manager's.
+  // Added in our engine implementation (wld_SkewCorrection): outside the driver lock, since the
+  // sim rate takes the client manager's.
   const std::int64_t dequeuedAt = mLastSyncCycleTime;
   lock.unlock();
   if (wld_SkewCorrection == 0 && wld_SkewLog <= 0) {
@@ -2039,14 +1749,8 @@ void CSimDriver::GetSyncData(
 }
 
 /**
- * Address: 0x0073C630 (FUN_0073C630), ISTIDriver slot 11
- * Returns the driver sim-speed metric (retail implementation returns 0.0).
- *
- * Engine addition (wld_SkewCorrection): with the switch on in a network game where every player
- * announces it, the skew of the beat on screen in beats, positive when ahead of real time.
- * `WLD_GetSimRate` turns it into a display-clock factor of `wld_SkewRateAdjustBase^-skew`, capped at
- * `wld_SkewRateAdjustMax`, so a session behind real time runs slightly fast until it has caught up,
- * and one ahead slightly slow.
+ * Returns the driver sim-speed metric. Added in our engine implementation (wld_SkewCorrection): with the switch on in a
+ * network game where every player announces it, the skew of the beat on screen in beats.
  */
 double CSimDriver::GetSimSpeed()
 {
@@ -2057,9 +1761,6 @@ double CSimDriver::GetSimSpeed()
 }
 
 /**
- * Address: 0x0073DE90 (FUN_0073DE90)
- *
- * What it does:
  * Stores one driver-state lane and notifies all waiters on `mStateChanged`.
  */
 void CSimDriver::SetStateAndNotify(
@@ -2071,12 +1772,8 @@ void CSimDriver::SetStateAndNotify(
 }
 
 /**
- * Address: 0x0073C4C0 (FUN_0073C4C0)
- *
- * What it does:
- * Queries the client-manager available beat lane and promotes
- * `mState` to `Dispatching` when the available beat has reached
- * `mDispatchBeat`.
+ * Queries the client-manager available beat lane and promotes `mState` to `Dispatching` when the available beat has
+ * reached `mDispatchBeat`.
  */
 void CSimDriver::RecordNetworkWaitDemand(bool active, bool waiting)
 {
@@ -2099,7 +1796,6 @@ void CSimDriver::PromoteToDispatchingWhenBeatAvailable(
 }
 
 /**
- * Address: 0x0073C660 (FUN_0073C660), ISTIDriver slot 17
  * Marshals CMDST_RequestPause and reports command-cookie result.
  */
 void CSimDriver::RequestPause(
@@ -2115,7 +1811,6 @@ void CSimDriver::RequestPause(
 }
 
 /**
- * Address: 0x0073C700 (FUN_0073C700), ISTIDriver slot 18
  * Marshals CMDST_Resume and reports command-cookie result.
  */
 void CSimDriver::Resume(
@@ -2131,7 +1826,6 @@ void CSimDriver::Resume(
 }
 
 /**
- * Address: 0x0073C7A0 (FUN_0073C7A0), ISTIDriver slot 19
  * Marshals CMDST_SingleStep and reports command-cookie result.
  */
 CmdId CSimDriver::SingleStep()
@@ -2143,7 +1837,6 @@ CmdId CSimDriver::SingleStep()
 }
 
 /**
- * Address: 0x0073C840 (FUN_0073C840), ISTIDriver slot 20
  * Marshals CMDST_CreateUnit and reports command-cookie result.
  */
 CmdId CSimDriver::CreateUnit(
@@ -2160,12 +1853,11 @@ CmdId CSimDriver::CreateUnit(
 }
 
 /**
- * Address: 0x0073C8F0 (FUN_0073C8F0), ISTIDriver slot 21
  * Marshals CMDST_CreateProp and reports command-cookie result.
  */
 CmdId CSimDriver::CreateProp(
   const char* id,
-  const Wm3::Vec3f& loc
+  const moho::math::Vector3f& loc
 )
 {
   fa::mutex::scoped_lock lock(mLock);
@@ -2175,7 +1867,6 @@ CmdId CSimDriver::CreateProp(
 }
 
 /**
- * Address: 0x0073C990 (FUN_0073C990), ISTIDriver slot 22
  * Marshals CMDST_DestroyEntity and reports command-cookie result.
  */
 CmdId CSimDriver::DestroyEntity(
@@ -2189,7 +1880,6 @@ CmdId CSimDriver::DestroyEntity(
 }
 
 /**
- * Address: 0x0073CA30 (FUN_0073CA30), ISTIDriver slot 23
  * Marshals CMDST_WarpEntity and reports command-cookie result.
  */
 CmdId CSimDriver::WarpEntity(
@@ -2204,13 +1894,12 @@ CmdId CSimDriver::WarpEntity(
 }
 
 /**
- * Address: 0x0073CAD0 (FUN_0073CAD0), ISTIDriver slot 24
  * Marshals CMDST_ProcessInfoPair and reports command-cookie result.
  */
 CmdId CSimDriver::ProcessInfoPair(
   const EntId entityId,
-  const gpg::StrArg key,
-  const gpg::StrArg val
+  const scfa::StrArg key,
+  const scfa::StrArg val
 )
 {
   fa::mutex::scoped_lock lock(mLock);
@@ -2220,7 +1909,6 @@ CmdId CSimDriver::ProcessInfoPair(
 }
 
 /**
- * Address: 0x0073CB70 (FUN_0073CB70), ISTIDriver slot 25
  * Marshals CMDST_IssueCommand and reports command-cookie result.
  */
 CmdId CSimDriver::IssueCommand(
@@ -2235,7 +1923,6 @@ CmdId CSimDriver::IssueCommand(
 }
 
 /**
- * Address: 0x0073CC10 (FUN_0073CC10), ISTIDriver slot 26
  * Marshals CMDST_IssueFactoryCommand and reports command-cookie result.
  */
 CmdId CSimDriver::IssueFactoryCommand(
@@ -2251,7 +1938,6 @@ CmdId CSimDriver::IssueFactoryCommand(
 }
 
 /**
- * Address: 0x0073CCB0 (FUN_0073CCB0), ISTIDriver slot 27
  * Marshals CMDST_IncreaseCommandCount and reports command-cookie result.
  */
 CmdId CSimDriver::IncreaseCommandCount(
@@ -2266,9 +1952,7 @@ CmdId CSimDriver::IncreaseCommandCount(
 }
 
 /**
- * Address: 0x0073CD50 (FUN_0073CD50), ISTIDriver slot 28
- * Marshals CMDST_DecreaseCommandCount and returns the resulting command cookie
- * (the binary writes `mNextIssueBeat` into a caller-provided out pointer).
+ * Marshals CMDST_DecreaseCommandCount and returns the resulting command cookie.
  */
 CmdId CSimDriver::DecreaseCommandCount(
   const CmdId id,
@@ -2282,7 +1966,6 @@ CmdId CSimDriver::DecreaseCommandCount(
 }
 
 /**
- * Address: 0x0073CDF0 (FUN_0073CDF0), ISTIDriver slot 29
  * Marshals CMDST_SetCommandTarget and reports command-cookie result.
  */
 CmdId CSimDriver::SetCommandTarget(
@@ -2297,7 +1980,6 @@ CmdId CSimDriver::SetCommandTarget(
 }
 
 /**
- * Address: 0x0073CE90 (FUN_0073CE90), ISTIDriver slot 30
  * Marshals CMDST_SetCommandType and reports command-cookie result.
  */
 CmdId CSimDriver::SetCommandType(
@@ -2312,13 +1994,12 @@ CmdId CSimDriver::SetCommandType(
 }
 
 /**
- * Address: 0x0073CF30 (FUN_0073CF30), ISTIDriver slot 31
  * Marshals CMDST_SetCommandCells and reports command-cookie result.
  */
 CmdId CSimDriver::SetCommandCells(
   const CmdId id,
-  const gpg::core::FastVector<SOCellPos>& cells,
-  const Wm3::Vector3<float>& target
+  const scfa::core::FastVector<SOCellPos>& cells,
+  const moho::math::Vector3<float>& target
 )
 {
   fa::mutex::scoped_lock lock(mLock);
@@ -2328,7 +2009,6 @@ CmdId CSimDriver::SetCommandCells(
 }
 
 /**
- * Address: 0x0073CFD0 (FUN_0073CFD0), ISTIDriver slot 32
  * Marshals CMDST_RemoveCommandFromQueue and reports command-cookie result.
  */
 CmdId CSimDriver::RemoveCommandFromUnitQueue(
@@ -2343,7 +2023,6 @@ CmdId CSimDriver::RemoveCommandFromUnitQueue(
 }
 
 /**
- * Address: 0x0073D070 (FUN_0073D070), ISTIDriver slot 33
  * Marshals CMDST_ExecuteLuaInSim and reports command-cookie result.
  */
 CmdId CSimDriver::ExecuteLuaInSim(
@@ -2358,7 +2037,6 @@ CmdId CSimDriver::ExecuteLuaInSim(
 }
 
 /**
- * Address: 0x0073D110 (FUN_0073D110), ISTIDriver slot 34
  * Marshals CMDST_LuaSimCallback and reports command-cookie result.
  */
 CmdId CSimDriver::LuaSimCallback(
@@ -2374,12 +2052,11 @@ CmdId CSimDriver::LuaSimCallback(
 }
 
 /**
- * Address: 0x0073D1B0 (FUN_0073D1B0), ISTIDriver slot 35
  * Marshals CMDST_DebugCommand and reports command-cookie result.
  */
 CmdId CSimDriver::ExecuteDebugCommand(
   const char* command,
-  const Wm3::Vector3<float>& worldPos,
+  const moho::math::Vector3<float>& worldPos,
   const uint32_t focusArmy,
   const BVSet<EntId, EntIdUniverse>& entities
 )
@@ -2391,7 +2068,6 @@ CmdId CSimDriver::ExecuteDebugCommand(
 }
 
 /**
- * Address: 0x0073DEA0 (FUN_0073DEA0), ISTIDriver slot 36
  * Enters interlocked mode and pumps events until main-thread waiting state clears.
  */
 Sim* CSimDriver::ProcessEvents()
@@ -2410,7 +2086,6 @@ Sim* CSimDriver::ProcessEvents()
 }
 
 /**
- * Address: 0x0073DF50 (FUN_0073DF50), ISTIDriver slot 37
  * Decrements the interlock reference counter.
  */
 void CSimDriver::ReleaseInterlockRef()
@@ -2419,7 +2094,6 @@ void CSimDriver::ReleaseInterlockRef()
 }
 
 /**
- * Address: 0x0073DF60 (FUN_0073DF60), ISTIDriver slot 38
  * Queues a save-game request and wakes dispatch waiters.
  */
 void CSimDriver::RequestSaveGame(
@@ -2512,13 +2186,8 @@ namespace
 SimDriverNetworkStatsDrawHook moho::sSimDriverNetworkStatsDraw = nullptr;
 
 /**
- * Address: 0x0073DFE0 (FUN_0073DFE0), ISTIDriver slot 39
- *
- * What it does:
- * Draws the network-diagnostics HUD (ren_ShowNetworkStats). Engine addition
- * (dedicated-server plan WPL.4): the body is CSimDriver::DrawNetworkStatsPanel
- * (moho/sim/SimDriverNetworkStats.cpp, client), reached through
- * sSimDriverNetworkStatsDraw.
+ * Draws the network-diagnostics HUD (ren_ShowNetworkStats). Added in our engine implementation (dedicated-server plan
+ * WPL.4): the body is CSimDriver::DrawNetworkStatsPanel (moho/sim/SimDriverNetworkStats.cpp, client).
  */
 void CSimDriver::DrawNetworkStats(
   CD3DPrimBatcher* batcher,
@@ -2534,7 +2203,6 @@ void CSimDriver::DrawNetworkStats(
 }
 
 /**
- * Address: 0x0073F430 (FUN_0073F430)
  * Performs one client-manager beat, pumps wx pending/idle events, then sleeps alertably.
  */
 DWORD CSimDriver::PerformNextEvent()
@@ -2544,8 +2212,9 @@ DWORD CSimDriver::PerformNextEvent()
     mClientManager->DoBeat();
   }
 
-  // Engine addition (dedicated-server plan WPL.4): the window-library pending/idle pump is
-  // the client's (WinApp.h sAppPumpEvents); without a client there is none.
+  // Added in our engine implementation (dedicated-server plan WPL.4): the window-library
+  // pending/idle pump is the client's (WinApp.h sAppPumpEvents); without a client there is
+  // none.
   if (sAppPumpEvents != nullptr) {
     sAppPumpEvents();
   }
@@ -2554,22 +2223,17 @@ DWORD CSimDriver::PerformNextEvent()
 }
 
 /**
- * Address: 0x0073F4E0 (FUN_0073F4E0)
- * Mangled:
- * ?SIM_CreateDriver@Moho@@YAPAVISTIDriver@1@V?$auto_ptr@VIClientManager@Moho@@@std@@V?$auto_ptr@VStream@gpg@@@4@ABV?$shared_ptr@ULaunchInfoBase@Moho@@@boost@@I@Z
- *
- * What it does:
  * Factory that transfers stream/client ownership into a new CSimDriver instance.
  */
 ISTIDriver* moho::SIM_CreateDriver(
   CClientManagerImpl* clientManager,
-  gpg::Stream* stream,
+  scfa::Stream* stream,
   const std::shared_ptr<LaunchInfoBase>& launchInfo,
   const uint32_t commandSourceId
 )
 {
   fa::auto_ptr<CClientManagerImpl> clientOwner(clientManager);
-  fa::auto_ptr<gpg::Stream> streamOwner(stream);
+  fa::auto_ptr<scfa::Stream> streamOwner(stream);
   gSkewClock = SkewClock{};
   return new CSimDriver(streamOwner, clientOwner, launchInfo, commandSourceId);
 }
@@ -2582,6 +2246,7 @@ float moho::wld_SkewMaxLag = 2.0f;
 int moho::wld_SkewLog = 0;
 int moho::wld_PreciseSharedStart = 1;
 int moho::wld_ReadyAfterFirstFrame = 1;
+float moho::wld_GraphicsWait = 60.0f;
 
 namespace
 {
@@ -2618,6 +2283,13 @@ namespace
     "1 sends this client's ready message once the first frame of the game interface is drawn; 0 sends it before that "
     "frame, as the original does.",
     &moho::wld_ReadyAfterFirstFrame
+  );
+
+  TConVar<float> gTConVar_wld_GraphicsWait(
+    "wld_GraphicsWait",
+    "Most time, in seconds, a load waits for the driver to build the graphics the match is drawn with, so that units "
+    "don't come in one after the other once it has begun (0 = never waits).",
+    &moho::wld_GraphicsWait
   );
 
   TConVar<int> gTConVar_sim_ReplayLead(

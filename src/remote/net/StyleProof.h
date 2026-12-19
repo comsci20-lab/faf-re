@@ -6,10 +6,10 @@
 #include <cstddef>
 #include <cstdint>
 
-// Engine addition: the signature behind a player's lobby style (docs/PEER_FEATURES.md). EdDSA
-// from Monocypher 4.0.2 (cmake/deps/monocypher). What is signed names both players and a
-// challenge the checking player just made up, so a proof only ever convinces that player,
-// that once: a copy made by anyone else doesn't check.
+// Added in our engine implementation: the signature behind a player's lobby style
+// (docs/PEER_FEATURES.md). EdDSA from Monocypher 4.0.2 (cmake/deps/monocypher). What is
+// signed names both players and a challenge the checking player just made up, so a proof only
+// ever convinces that player, that once: a copy made by anyone else doesn't check.
 
 namespace scfa::remote::net
 {

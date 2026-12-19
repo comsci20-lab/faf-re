@@ -9,9 +9,9 @@
 #include <type_traits>
 #include <typeinfo>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/IAiTransport.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/entity/Entity.h"
@@ -23,6 +23,7 @@
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitCarrierRetrieve.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
@@ -32,12 +33,9 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitCarrierLaunch::sType = nullptr;
+  scfa::RType* CUnitCarrierLaunch::sType = nullptr;
 
   /**
-   * Address: 0x00606E10 (FUN_00606E10, Moho::CUnitCarrierLaunch::CUnitCarrierLaunch)
-   *
-   * What it does:
    * Initializes one detached carrier-launch task with empty launch-goal state
    * and an unregistered carried-unit set.
    */
@@ -45,17 +43,12 @@ namespace moho
     : CCommandTask()
     , mLaunchGoal()
     , mHasCarrierTransportedUnit(false)
-    , mPad55{}
     , mCarriedUnits()
   {}
 
   /**
-   * Address: 0x00606E60 (FUN_00606E60, Moho::CUnitCarrierLaunch::CUnitCarrierLaunch)
-   *
-   * What it does:
-   * Initializes one carrier-launch task from parent dispatch context, copies
-   * launch-goal state, collects candidate carried units, and links the set
-   * into the simulation registered-set lane.
+   * Initializes one carrier-launch task from parent dispatch context, copies launch-goal state, collects candidate
+   * carried units, and links the set into the simulation registered-set lane.
    */
   CUnitCarrierLaunch::CUnitCarrierLaunch(
     CCommandTask* const parentTask,
@@ -65,7 +58,6 @@ namespace moho
     : CCommandTask(parentTask)
     , mLaunchGoal(launchGoal)
     , mHasCarrierTransportedUnit(false)
-    , mPad55{}
     , mCarriedUnits()
   {
     for (Entity* const entry : commandUnits.mVec) {
@@ -87,31 +79,21 @@ namespace moho
 
     if (mUnit && mUnit->SimulationRef && mUnit->SimulationRef->mEntityDB) {
       mUnit->SimulationRef->mEntityDB->RegisterEntitySet(mCarriedUnits);
-      mUnit->mUnitVarDat.mUnitStates |= kUnitStateMaskCarrierLaunch;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskCarrierLaunch);
     }
   }
 
   /**
-   * Address: 0x00606F90 (FUN_00606F90, Moho::CUnitCarrierLaunch::~CUnitCarrierLaunch)
-   * Address: 0x00607450 (FUN_00607450, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Clears the carrier-launch unit-state bit before member/base teardown.
    */
   CUnitCarrierLaunch::~CUnitCarrierLaunch()
   {
     if (mUnit != nullptr) {
-      mUnit->mUnitVarDat.mUnitStates &= ~kUnitStateMaskCarrierLaunch;
+      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskCarrierLaunch);
     }
   }
 
   /**
-   * Address: 0x00607680 (FUN_00607680, Moho::CUnitCarrierLaunch::operator new)
-   *
-   * What it does:
    * Allocates one carrier-launch task and forwards constructor arguments into
    * in-place construction.
    */
@@ -135,39 +117,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00607000 (FUN_00607000, Moho::CUnitCarrierLaunch::TaskTick)
-   *
-   * IDA signature:
-   * int __thiscall sub_607000(Moho::CUnitCarrierLaunch *this);
-   *
-   * What it does:
-   * Drives the carrier-launch state machine across four cases:
-   *
-   *   TASKSTATE_Preparing: either confirms the ctor already populated the
-   *     carried-unit set (mHasCarrierTransportedUnit + non-empty
-   *     mCarriedUnits) or pulls stored units from the transport on first
-   *     entry, then spawns a sibling CUnitCarrierRetrieve task to handle
-   *     the unload phase and advances state. Returns 1 to keep the task
-   *     queue running; returns -1 directly when mCarriedUnits is empty.
-   *
-   *   TASKSTATE_Waiting: converts the launch-goal cell into a world
-   *     position via the unit's footprint, issues a Ground "Guard"
-   *     command to the carried-unit set centered on that position with
-   *     identity orientation (scale=1.0), resets the transport
-   *     reservation, advances state. Returns 0.
-   *
-   *   TASKSTATE_Starting: pops the first carried unit, removes it from
-   *     transport storage (capturing the unloaded transform), pushes the
-   *     unloaded transform onto the unit and advances its coordinates
-   *     twice to settle the change, removes it from the carried set, then
-   *     seeds CUnitMotion with an immediate velocity along the unloaded
-   *     orientation's forward axis scaled by Air.MaxAirspeed. Transitions to Processing
-   *     when the carried-unit set is empty. Returns 3.
-   *
-   *   TASKSTATE_Processing (and the empty-carry shortcut): returns -1 to
-   *     signal task completion to the dispatcher.
-   *
-   *   default: returns 1.
+   * Drives the carrier-launch state machine across four cases: TASKSTATE_Preparing: either confirms the ctor already
+   * populated the TASKSTATE_Waiting: converts the launch-goal cell into a world TASKSTATE_Starting: pops the first.
    */
   int CUnitCarrierLaunch::Execute()
   {
@@ -177,23 +128,19 @@ namespace moho
         // Carried set was seeded by the ctor from the command's units.
         // An empty set here means there is nothing to launch.
         if (mCarriedUnits.mVec.start_ == mCarriedUnits.mVec.end_) {
-          return -1; // matches the binary's LABEL_4 / TASKSTATE_Processing exit
+          return -1;
         }
       } else {
-        // First entry: pull every unit currently stored inside the
-        // transport into the carried set so subsequent ticks can
-        // unload them one at a time. The binary calls the raw
-        // `fastvector_Entity::AddAll`; the modern equivalent that
-        // preserves element ordering and type safety is the
-        // typed `AddUnits(const EntitySetTemplate<Unit>&)` helper.
+        // First entry: pull every unit currently stored inside the transport
+        // into the carried set so subsequent ticks can unload them one at a
+        // time.
         const EntitySetTemplate<Unit> stored = mUnit->AiTransport->TransportGetStoredUnits();
         mCarriedUnits.AddRange(stored.mVec.begin(), stored.mVec.end());
       }
 
-      // Spawn the sibling retrieve task that drives the unload-and-
-      // wait flow on the receiving side. The retrieve task is created
-      // with an empty tracked-unit set; the Starting case populates
-      // the binary's tracked set lazily as units are released.
+      // Spawn the sibling retrieve task that drives the unload-and- wait flow
+      // on the receiving side. The retrieve task is created with an empty
+      // tracked-unit set.
       EntitySetTemplate<Unit> emptyTracked{};
       (void)CUnitCarrierRetrieve::Create(this, emptyTracked);
 
@@ -210,7 +157,7 @@ namespace moho
       launchCell.z = static_cast<std::int16_t>(mLaunchGoal.mPos1.z0);
 
       const SFootprint& footprint = mUnit->GetFootprint();
-      const Wm3::Vector3f worldPos = COORDS_ToWorldPos(mUnit->SimulationRef->mMapData, launchCell, footprint);
+      const moho::math::Vector3f worldPos = COORDS_ToWorldPos(mUnit->SimulationRef->mMapData, launchCell, footprint);
 
       SSTICommandIssueData command(EUnitCommandType::UNITCOMMAND_Guard);
       command.mTarget.mType = EAiTargetType::AITARGET_Ground;
@@ -219,7 +166,7 @@ namespace moho
       command.mTarget.mPos.y = worldPos.y;
       command.mTarget.mPos.z = worldPos.z;
       command.unk38 = 0;
-      command.mOri = Zeroed<Wm3::Quaternionf>();
+      command.mOri = Zeroed<moho::math::Quaternionf>();
       command.unk4C = 1.0f;
 
       (void)IssueCommandToSelectedUnits(mUnit->SimulationRef, mCarriedUnits, command, true);
@@ -240,43 +187,38 @@ namespace moho
 
       Unit* const next = (*start != nullptr) ? static_cast<Unit*>(*start) : nullptr;
 
-      // Pop the first unit into a one-element tracked set (matches the
-      // binary's transient v25/searchSlot pair).
+      // Pop the first unit into a one-element tracked set.
       EntitySetTemplate<Unit> firstUnit{};
       (void)firstUnit.Add(next);
 
-      // Capture the transform produced by removing the unit from the
-      // transport so we can re-settle the unit at that pose. The binary
-      // initializes the orient quaternion to identity (1,0,0,0) before
-      // calling the transport, then overwrites with the result.
+      // Capture the transform produced by removing the unit from the transport
+      // so we can re-settle the unit at that pose.
       VTransform unloadTransform{};
       unloadTransform.orient_.w = 1.0f;
       unloadTransform.orient_.x = 0.0f;
       unloadTransform.orient_.y = 0.0f;
       unloadTransform.orient_.z = 0.0f;
-      unloadTransform.pos_ = Wm3::Vector3f{};
+      unloadTransform.pos_ = moho::math::Vector3f{};
       mUnit->AiTransport->TransportRemoveFromStorage(next, unloadTransform);
 
       next->SetPendingTransform(unloadTransform, 1.0f);
       next->AdvanceCoords();
       next->AdvanceCoords();
-      // 0x006072FF..0x00607303: `EntitySetTemplate<Unit>::Remove`
-      // (0x005E8960, memmove-compacting erase) -- the launched unit leaves
-      // the carried set, so the next Starting tick launches the next one.
+      // (memmove-compacting erase) -- the launched unit leaves the carried set,
+      // so the next Starting tick launches the next one.
       (void)mCarriedUnits.Remove(next);
 
-      // 0x00607308..0x006073CE: the unloaded orientation's forward (+Z)
-      // axis -- (2(xz + wy), 2(yz - wx), 1 - 2(x^2 + y^2)) -- scaled by
-      // Air.MaxAirspeed (blueprint +0x370).
-      const Wm3::Quaternionf& q = unloadTransform.orient_;
-      const Wm3::Vector3f forward{
+      // The unloaded orientation's forward (+Z) axis -- (2(xz + wy), 2(yz -
+      // wx), 1 - 2(x^2 + y^2)) -- scaled by Air.MaxAirspeed.
+      const moho::math::Quaternionf& q = unloadTransform.orient_;
+      const moho::math::Vector3f forward{
         ((q.z * q.x) + (q.y * q.w)) * 2.0f,
         ((q.z * q.y) - (q.x * q.w)) * 2.0f,
         1.0f - (((q.y * q.y) + (q.x * q.x)) * 2.0f),
       };
       const float maxSpeed = next->GetBlueprint()->Air.MaxAirspeed;
 
-      Wm3::Vector3f velocity{};
+      moho::math::Vector3f velocity{};
       velocity.x = forward.x * maxSpeed;
       velocity.y = forward.y * maxSpeed;
       velocity.z = forward.z * maxSpeed;
@@ -294,55 +236,49 @@ namespace moho
   }
 
   /**
-   * Address: 0x00608950 (FUN_00608950, Moho::CUnitCarrierLaunch::MemberDeserialize)
-   *
-   * What it does:
    * Deserializes the `CCommandTask` base, launch goal, launch-state bool, and
    * carried-unit set.
    */
   void CUnitCarrierLaunch::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), this, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), this, ownerRef);
 
-    const gpg::RRef launchGoalOwnerRef{};
-    archive->Read(gpg::RTypeOf<moho::SNavGoal>(), &mLaunchGoal, launchGoalOwnerRef);
+    const scfa::RRef launchGoalOwnerRef{};
+    archive->Read(scfa::RTypeOf<moho::SNavGoal>(), &mLaunchGoal, launchGoalOwnerRef);
     archive->ReadBool(&mHasCarrierTransportedUnit);
 
-    const gpg::RRef carriedUnitsOwnerRef{};
-    archive->Read(gpg::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mCarriedUnits, carriedUnitsOwnerRef);
+    const scfa::RRef carriedUnitsOwnerRef{};
+    archive->Read(scfa::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mCarriedUnits, carriedUnitsOwnerRef);
   }
 
   /**
-   * Address: 0x00608A10 (FUN_00608A10, Moho::CUnitCarrierLaunch::MemberSerialize)
-   *
-   * What it does:
    * Serializes the `CCommandTask` base, launch goal, launch-state bool, and
    * carried-unit set.
    */
   void CUnitCarrierLaunch::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), this, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), this, ownerRef);
 
-    const gpg::RRef launchGoalOwnerRef{};
-    archive->Write(gpg::RTypeOf<moho::SNavGoal>(), &mLaunchGoal, launchGoalOwnerRef);
+    const scfa::RRef launchGoalOwnerRef{};
+    archive->Write(scfa::RTypeOf<moho::SNavGoal>(), &mLaunchGoal, launchGoalOwnerRef);
     archive->WriteBool(mHasCarrierTransportedUnit);
 
-    const gpg::RRef carriedUnitsOwnerRef{};
-    archive->Write(gpg::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mCarriedUnits, carriedUnitsOwnerRef);
+    const scfa::RRef carriedUnitsOwnerRef{};
+    archive->Write(scfa::RTypeOf<moho::EntitySetTemplate<moho::Unit>>(), &mCarriedUnits, carriedUnitsOwnerRef);
   }
 
 } // namespace moho
@@ -350,84 +286,46 @@ namespace moho
 namespace
 {
   /**
-   * VFTABLE: 0x00E20118 (`??_7CUnitCarrierLaunchSerializer@Moho@@6B@`)
-   * Also installed as: 0x00E20120 (`??_7?$SerSaveLoadHelper@VCUnitCarrierLaunch@Moho@@@gpg@@6B@`)
-   *
-   * Demangled: gpg::SerSaveLoadHelper<class Moho::CUnitCarrierLaunch>
-   *
-   * Binary layout: vtable@0x00 (`gpg::SerHelperBase`), intrusive link pair
-   * @0x04-0x0B (`moho::TDatListItem`, inherited via `SerHelperBase`),
-   * load/save callback lanes@0x0C-0x13. Total 0x14 bytes, matching every
-   * other `SerHelperBase`-derived serializer in this codebase.
+   * A `scfa::SerHelperBase` serializer: the inherited `TDatListItem` link
+   * pair, then the load/save callbacks.
    */
-  class CUnitCarrierLaunchSerializerHelperNode : public gpg::SerHelperBase
+  class CUnitCarrierLaunchSerializerHelperNode : public scfa::SerHelperBase
   {
   public:
     /**
-     * Address: 0x00BD02E0 (FUN_00BD02E0, dynamic initializer for the global
-     * `CUnitCarrierLaunchSerializer` singleton)
-     *
-     * What it does:
-     * Default-constructs the `gpg::SerHelperBase` base (self-links `this` and
-     * splices it into the process-global `sNewHelpers` pending list), then
-     * binds the load/save callback fields.
+     * Default-constructs the `scfa::SerHelperBase` base (self-links `this` and splices it into the process-global
+     * `sNewHelpers` pending list), then binds the load/save callback fields.
      */
     CUnitCarrierLaunchSerializerHelperNode();
 
     /**
-     * Address: 0x00BF9A50 (FUN_00BF9A50, dynamic atexit destructor for `gCUnitCarrierLaunchSerializer`)
-     *
-     * What it does:
-     * Unlinks this helper node from the serializer-helper list (the
-     * `TDatListItem` base destructor). The compiler registers it with
-     * `atexit` from the global's dynamic initializer (0x00BD02E0).
-     * `FUN_00607620` and `FUN_00607650` are
-     * unreferenced out-of-line copies of the same body.
+     * Unlinks this helper node from the serializer-helper list (the `TDatListItem` base destructor). The compiler
+     * registers it with `atexit` from the global's dynamic initializer.
      */
     ~CUnitCarrierLaunchSerializerHelperNode() = default;
 
     /**
-     * Address: 0x006078B0 (FUN_006078B0, gpg::SerSaveLoadHelper<Moho::CUnitCarrierLaunch>::Init)
-     *
-     * What it does:
      * Resolves `CUnitCarrierLaunch` RTTI and installs this helper's
      * load/save callbacks into the reflected type descriptor.
      */
     void Init() override;
 
   public:
-    gpg::RType::load_func_t mSerLoadFunc;
-    gpg::RType::save_func_t mSerSaveFunc;
+    scfa::RType::load_func_t mSerLoadFunc;
+    scfa::RType::save_func_t mSerSaveFunc;
   };
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitCarrierLaunchSerializerHelperNode, mSerLoadFunc) == 0x0C,
-    "CUnitCarrierLaunchSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitCarrierLaunchSerializerHelperNode, mSerSaveFunc) == 0x10,
-    "CUnitCarrierLaunchSerializerHelperNode::mSerSaveFunc offset must be 0x10"
-  );
-  SCFA_LAYOUT_ASSERT(
-    sizeof(CUnitCarrierLaunchSerializerHelperNode) == 0x14,
-    "CUnitCarrierLaunchSerializerHelperNode size must be 0x14"
-  );
 
   CUnitCarrierLaunchSerializerHelperNode gCUnitCarrierLaunchSerializer;
 
   /**
-   * Address: 0x006075D0 (FUN_006075D0, Moho::CUnitCarrierLaunchSerializer::Deserialize)
-   *
-   * What it does:
-   * Reflection load-callback facade for `CUnitCarrierLaunch`. Forwards the
-   * reflected object pointer to `CUnitCarrierLaunch::MemberDeserialize`;
-   * `version` and the owner-ref lane are unused by the member (mirrors the
-   * binary tail call).
+   * Reflection load-callback facade for `CUnitCarrierLaunch`. Forwards the reflected object pointer to
+   * `CUnitCarrierLaunch::MemberDeserialize`; `version` and the owner-ref lane are unused by the member.
    */
   void DeserializeCUnitCarrierLaunchSerializerCallback(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const task = static_cast<moho::CUnitCarrierLaunch*>(objectPtr);
@@ -438,19 +336,14 @@ namespace
   }
 
   /**
-   * Address: 0x006075E0 (FUN_006075E0, Moho::CUnitCarrierLaunchSerializer::Serialize)
-   *
-   * What it does:
-   * Reflection save-callback facade for `CUnitCarrierLaunch`. Forwards the
-   * reflected object pointer to `CUnitCarrierLaunch::MemberSerialize`;
-   * `version` and the owner-ref lane are unused by the member (mirrors the
-   * binary tail call).
+   * Reflection save-callback facade for `CUnitCarrierLaunch`. Forwards the reflected object pointer to
+   * `CUnitCarrierLaunch::MemberSerialize`; `version` and the owner-ref lane are unused by the member.
    */
   void SerializeCUnitCarrierLaunchSerializerCallback(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const task = static_cast<moho::CUnitCarrierLaunch*>(objectPtr);
@@ -467,10 +360,10 @@ namespace
 
   void CUnitCarrierLaunchSerializerHelperNode::Init()
   {
-    gpg::RType* const type = gpg::RTypeOf<moho::CUnitCarrierLaunch>();
-    GPG_ASSERT(type->serLoadFunc_ == nullptr);
+    scfa::RType* const type = scfa::RTypeOf<moho::CUnitCarrierLaunch>();
+    SCFA_ASSERT(type->serLoadFunc_ == nullptr);
     type->serLoadFunc_ = mSerLoadFunc;
-    GPG_ASSERT(type->serSaveFunc_ == nullptr);
+    SCFA_ASSERT(type->serSaveFunc_ == nullptr);
     type->serSaveFunc_ = mSerSaveFunc;
   }
 } // namespace

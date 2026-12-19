@@ -335,7 +335,7 @@ namespace scfa::online
       std::lock_guard<std::mutex> lock(mLock);
       mToken = *token;
     }
-    Log("connecting to " + mSettings.webSocketUrl);
+    Log("linking up to " + mSettings.webSocketUrl);
     if (
       const auto opened =
         mSocket.Open(mSettings.webSocketUrl, "Sec-WebSocket-Protocol: binary.ircv3.net\r\n", mSettings.userAgent);

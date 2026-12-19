@@ -18,9 +18,6 @@ namespace moho
 {
   int cfunc_CollisionBeamEntity__init(lua_State* luaContext);
   /**
-   * Address: 0x00673C40 (FUN_00673C40, cfunc_CollisionBeamEntity__initL)
-   *
-   * What it does:
    * Creates one collision-beam entity from Lua args, applies attach/bone setup
    * from the spec table, and returns the created beam Lua object.
    */
@@ -31,9 +28,6 @@ namespace moho
   int cfunc_CollisionBeamEntityDisableL(LuaPlus::LuaState* state);
   int cfunc_CollisionBeamEntityEnable(lua_State* luaContext);
   /**
-   * Address: 0x006742D0 (FUN_006742D0, cfunc_CollisionBeamEntityEnableL)
-   *
-   * What it does:
    * Resolves one beam argument, runs script callback `OnEnable`, and enables
    * collision-check updates.
    */
@@ -84,7 +78,7 @@ namespace
   constexpr const char* kCollisionBeamEntityEnableHelpText = "CollisionBeamEntity:Enable()";
   constexpr const char* kCollisionBeamEntityIsEnabledHelpText = "bool = CollisionBeamEntity:IsEnabled()";
   constexpr const char* kCollisionBeamEntityGetLauncherHelpText = "CollisionBeamEntity:GetLauncher()";
-  constexpr const char* kLuaExpectedArgsRangeWarning = "%s\n  expected between %d and %d args, but got %d";
+  constexpr const char* kLuaExpectedArgsRangeWarning = "%s\n  accepts %d to %d arguments, but received %d";
 
   template <moho::CScrLuaInitForm* (*Target)()>
   [[nodiscard]] moho::CScrLuaInitForm* ForwardCollisionBeamLuaThunk() noexcept
@@ -97,9 +91,6 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00673BC0 (FUN_00673BC0, cfunc_CollisionBeamEntity__init)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CollisionBeamEntity__initL`.
    */
@@ -111,12 +102,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00673C40 (FUN_00673C40, cfunc_CollisionBeamEntity__initL)
-   *
-   * What it does:
-   * Creates one collision beam from Lua constructor args, applies collision
-   * interval and attach-bone setup from the spec table, and pushes the created
-   * beam Lua object.
+   * Creates one collision beam from Lua constructor args, applies collision interval and attach-bone setup from the
+   * spec table, and pushes the created beam Lua object.
    */
   int cfunc_CollisionBeamEntity__initL(
     LuaPlus::LuaState* const state
@@ -170,9 +157,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00673F60 (FUN_00673F60, cfunc_CollisionBeamEntitySetBeamFx)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CollisionBeamEntitySetBeamFxL`.
    */
@@ -184,12 +168,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00673FE0 (FUN_00673FE0, cfunc_CollisionBeamEntitySetBeamFxL)
-   *
-   * What it does:
-   * Resolves `(beam, beamEmitter, [checkCollision])`, updates beam-emitter weak
-   * ownership, and optionally runs one collision-check pass when a launcher is
-   * present.
+   * Resolves `(beam, beamEmitter, [checkCollision])`, updates beam-emitter weak ownership, and optionally runs one
+   * collision-check pass when a launcher is present.
    */
   int cfunc_CollisionBeamEntitySetBeamFxL(
     LuaPlus::LuaState* const state
@@ -220,9 +200,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00674120 (FUN_00674120, cfunc_CollisionBeamEntityDisable)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CollisionBeamEntityDisableL`.
    */
@@ -234,9 +211,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006741A0 (FUN_006741A0, cfunc_CollisionBeamEntityDisableL)
-   *
-   * What it does:
    * Resolves one beam argument, runs script callback `OnDisable`, and clears
    * the runtime enabled flag.
    */
@@ -254,9 +228,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00674250 (FUN_00674250, cfunc_CollisionBeamEntityEnable)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CollisionBeamEntityEnableL`.
    */
@@ -268,9 +239,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006742D0 (FUN_006742D0, cfunc_CollisionBeamEntityEnableL)
-   *
-   * What it does:
    * Resolves one beam argument, runs script callback `OnEnable`, and enables
    * collision-check updates.
    */
@@ -288,9 +256,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00674380 (FUN_00674380, cfunc_CollisionBeamEntityIsEnabled)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CollisionBeamEntityIsEnabledL`.
    */
@@ -302,9 +267,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00674400 (FUN_00674400, cfunc_CollisionBeamEntityIsEnabledL)
-   *
-   * What it does:
    * Resolves one beam argument and pushes whether its runtime enabled flag is
    * currently set.
    */
@@ -323,9 +285,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006744C0 (FUN_006744C0, cfunc_CollisionBeamEntityGetLauncher)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CollisionBeamEntityGetLauncherL`.
    */
@@ -337,9 +296,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00674540 (FUN_00674540, cfunc_CollisionBeamEntityGetLauncherL)
-   *
-   * What it does:
    * Resolves one beam argument and pushes launcher unit Lua object when
    * available; otherwise pushes `nil`.
    */
@@ -369,9 +325,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00673BE0 (FUN_00673BE0, func_CollisionBeamEntity__init_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CollisionBeamEntity:__init(spec)` Lua binder.
    */
   CScrLuaInitForm* func_CollisionBeamEntity__init_LuaFuncDef()
@@ -387,23 +340,6 @@ namespace moho
     return &binder;
   }
 
-  /**
-   * Class-binder record at 0x00F59F1C (`.rdata`), the same table region as
-   * the other already-recovered class binders (e.g. `"moho.AimManipulator"`
-   * at 0x00F59A20). Its fields read:
-   *
-   *     name  0x00E269B4 -> "moho.CollisionBeamEntity"
-   *     group 0x00E269A0 -> "CollisionBeamEntity"
-   *     help  0x00E00779 -> ""
-   *
-   * What it does:
-   * Publishes `CScrLuaMetatableFactory<CollisionBeamEntity>`'s method table as
-   * `moho.CollisionBeamEntity`. `sim/CollisionBeam.lua:34` does
-   * `CollisionBeam = Class(moho.CollisionBeamEntity) { ... }` at module load
-   * time -- without this export that read is nil and the whole module fails
-   * to load, same failure family as the `moho.IEffect` gap this session
-   * already found and fixed (`f36336a0`).
-   */
   CScrLuaInitForm* register_moho_CollisionBeamEntity_ClassBinder()
   {
     static CScrLuaClassBinder binder(
@@ -417,9 +353,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00673F80 (FUN_00673F80, func_CollisionBeamEntitySetBeamFx_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CollisionBeamEntity:SetBeamFx(...)` Lua binder.
    */
   CScrLuaInitForm* func_CollisionBeamEntitySetBeamFx_LuaFuncDef()
@@ -436,9 +369,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00674140 (FUN_00674140, func_CollisionBeamEntityDisable_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CollisionBeamEntity:Disable()` Lua binder.
    */
   CScrLuaInitForm* func_CollisionBeamEntityDisable_LuaFuncDef()
@@ -455,9 +385,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00674270 (FUN_00674270, func_CollisionBeamEntityEnable_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CollisionBeamEntity:Enable()` Lua binder.
    */
   CScrLuaInitForm* func_CollisionBeamEntityEnable_LuaFuncDef()
@@ -474,9 +401,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006743A0 (FUN_006743A0, func_CollisionBeamEntityIsEnabled_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CollisionBeamEntity:IsEnabled()` Lua binder.
    */
   CScrLuaInitForm* func_CollisionBeamEntityIsEnabled_LuaFuncDef()
@@ -493,9 +417,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006744E0 (FUN_006744E0, func_CollisionBeamEntityGetLauncher_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CollisionBeamEntity:GetLauncher()` Lua binder.
    */
   CScrLuaInitForm* func_CollisionBeamEntityGetLauncher_LuaFuncDef()
@@ -511,60 +432,39 @@ namespace moho
     return &binder;
   }
 
-  /**
-   * Address: 0x00BD4D10 (FUN_00BD4D10, register_CollisionBeamEntity__init_LuaFuncDef)
-   */
   CScrLuaInitForm* register_CollisionBeamEntity__init_LuaFuncDef()
   {
     return ForwardCollisionBeamLuaThunk<&func_CollisionBeamEntity__init_LuaFuncDef>();
   }
 
-  /**
-   * Address: 0x00BD4D20 (FUN_00BD4D20, j_func_CollisionBeamEntitySetBeamFx_LuaFuncDef)
-   */
   CScrLuaInitForm* j_func_CollisionBeamEntitySetBeamFx_LuaFuncDef()
   {
     return ForwardCollisionBeamLuaThunk<&func_CollisionBeamEntitySetBeamFx_LuaFuncDef>();
   }
 
-  /**
-   * Address: 0x00BD4D30 (FUN_00BD4D30, j_func_CollisionBeamEntityDisable_LuaFuncDef)
-   */
   CScrLuaInitForm* j_func_CollisionBeamEntityDisable_LuaFuncDef()
   {
     return ForwardCollisionBeamLuaThunk<&func_CollisionBeamEntityDisable_LuaFuncDef>();
   }
 
-  /**
-   * Address: 0x00BD4D40 (FUN_00BD4D40, register_CollisionBeamEntityEnable_LuaFuncDef)
-   */
   CScrLuaInitForm* register_CollisionBeamEntityEnable_LuaFuncDef()
   {
     return ForwardCollisionBeamLuaThunk<&func_CollisionBeamEntityEnable_LuaFuncDef>();
   }
 
-  /**
-   * Address: 0x00BD4D50 (FUN_00BD4D50, register_CollisionBeamEntityIsEnabled_LuaFuncDef)
-   */
   CScrLuaInitForm* register_CollisionBeamEntityIsEnabled_LuaFuncDef()
   {
     return ForwardCollisionBeamLuaThunk<&func_CollisionBeamEntityIsEnabled_LuaFuncDef>();
   }
 
-  /**
-   * Address: 0x00BD4D60 (FUN_00BD4D60, register_CollisionBeamEntityGetLauncher_LuaFuncDef)
-   */
   CScrLuaInitForm* register_CollisionBeamEntityGetLauncher_LuaFuncDef()
   {
     return ForwardCollisionBeamLuaThunk<&func_CollisionBeamEntityGetLauncher_LuaFuncDef>();
   }
 
   /**
-   * Address: 0x00BD4D70 (FUN_00BD4D70, register_CScrLuaMetatableFactory_CollisionBeamEntity_Index)
-   *
-   * What it does:
    * Allocates the next Lua metatable-factory object index and stores it in the
-   * recovered collision-beam metatable-factory startup index lane.
+   * collision-beam metatable-factory startup index lane.
    */
   int register_CScrLuaMetatableFactory_CollisionBeamEntity_Index()
   {
@@ -598,14 +498,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

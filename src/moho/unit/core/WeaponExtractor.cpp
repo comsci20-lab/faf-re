@@ -16,9 +16,6 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x007EC840 (FUN_007EC840)
-   */
   WeaponExtractor::~WeaponExtractor() = default;
 
   bool WeaponExtractor::ResolveWeaponCategoryRange(
@@ -67,13 +64,10 @@ namespace moho
     return true;
   }
 
-  /**
-   * Address: 0x007EC650 (FUN_007EC650, Moho::WeaponExtractor::Range)
-   */
   bool WeaponExtractor::Range(
     SRangeExtractionPayload* const outRange,
     const RUnitBlueprint* const unitBlueprint,
-    const Wm3::Vec3f& center
+    const moho::math::Vector3f& center
   ) const
   {
     if (!outRange || !unitBlueprint) {
@@ -89,9 +83,6 @@ namespace moho
     return StoreRangeAtCenter(outRange, center, outerRadius, innerRadius);
   }
 
-  /**
-   * Address: 0x007EC5B0 (FUN_007EC5B0, Moho::WeaponExtractor::Extract)
-   */
   bool WeaponExtractor::Extract(
     SRangeExtractionPayload* const outRange,
     const UserEntity* const userEntity,

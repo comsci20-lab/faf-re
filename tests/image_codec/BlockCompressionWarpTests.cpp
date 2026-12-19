@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// FAF addition: BC1 to BC3 decoded on the CPU (gpg/gal/backends/common/BlockCompression.h) against WARP, Direct3D's
-// software rasterizer, texel for texel. A compute shader on a WARP device loads every texel of a BC texture of
-// random blocks into an R8G8B8A8 texture; the blocks force the cases that choose a decode's arithmetic often (equal
-// endpoints, endpoints a bit apart, BC3's equal alphas); BC1's three-colour mode and BC3's six-alpha mode come with
-// half the random blocks. Windows only, as the rest of scfa_image_codec_tests; d3d11.dll and d3dcompiler_47.dll are
-// loaded at run time, and the test skips without them.
+// Added in our engine implementation: BC1 to BC3 decoded on the CPU (scfa/gal/backends/common/BlockCompression.h)
+// against WARP, Direct3D's software rasterizer, texel for texel. A compute shader on a WARP device loads every
+// texel of a BC texture of random blocks into an R8G8B8A8 texture; the blocks force the cases that choose a
+// decode's arithmetic often (equal endpoints, endpoints a bit apart, BC3's equal alphas); BC1's three-colour mode
+// and BC3's six-alpha mode come with half the random blocks. Windows only, as the rest of scfa_image_codec_tests;
+// d3d11.dll and d3dcompiler_47.dll are loaded at run time, and the test skips without them.
 
 #include <windows.h>
 
@@ -22,7 +22,7 @@
 
 #include <gtest/gtest.h>
 
-#include "gpg/gal/backends/common/BlockCompression.h"
+#include "scfa/gal/backends/common/BlockCompression.h"
 
 namespace
 {
@@ -222,7 +222,7 @@ TEST(
       << "WARP's decode of format " << format;
     std::vector<std::uint8_t> decoded(reference.size(), 0xCDU);
     const std::size_t rowPitch = blocks.size() / kBlocksHigh;
-    gpg::gal::imaging::DecodeBc123(format, blocks.data(), rowPitch, kWidth, kHeight, decoded.data());
+    scfa::gal::imaging::DecodeBc123(format, blocks.data(), rowPitch, kWidth, kHeight, decoded.data());
     std::size_t differing = 0U;
     std::string first;
     for (std::size_t texel = 0U; texel * 4U < decoded.size(); ++texel) {

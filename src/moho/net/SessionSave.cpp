@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the binary (multiplayer saves, issue #575). See SessionSave.h and
-// docs/MULTIPLAYER_SAVES.md.
+// Added in our engine implementation (multiplayer saves, issue #575). See
+// SessionSave.h and docs/MULTIPLAYER_SAVES.md.
 
 #include "SessionSave.h"
 
@@ -33,11 +33,11 @@
 #include "EClientMsg.h"
 #include "NetConVars.h"
 #include "PeerFeatures.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/diagnostics/BuildInfo.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -178,7 +178,7 @@ namespace moho
 
     [[nodiscard]] std::string BuildId()
     {
-      return std::string(gpg::diag::BuildCommitShort()) + "/" + std::to_string(sizeof(void*) * 8u);
+      return std::string(scfa::diag::BuildCommitShort()) + "/" + std::to_string(sizeof(void*) * 8u);
     }
 
     [[nodiscard]] std::shared_ptr<std::FILE> OpenScratchFile()
@@ -536,7 +536,7 @@ namespace moho
         }
         text += "]";
       }
-      gpg::Logf("%s", text.c_str());
+      scfa::Logf("%s", text.c_str());
     }
 
     /// Players who dropped out of the game but haven't been ejected yet, with an army still in it (issue #580). Under
@@ -651,7 +651,7 @@ namespace moho
       sVote.text = text;
       sVote.commitKnown = false;
       sVote.handedToDriver = false;
-      gpg::Logf("SAVE: multiplayer save vote %u ended: %s", sVote.id, text.c_str());
+      scfa::Logf("SAVE: multiplayer save vote %u ended: %s", sVote.id, text.c_str());
     }
 
     [[nodiscard]] bool AllAgreedLocked()
@@ -695,7 +695,7 @@ namespace moho
         , mDone(std::move(done))
       {}
 
-      gpg::WriteArchive* GetArchive() override
+      scfa::WriteArchive* GetArchive() override
       {
         mStart = Clock::now();
         gSimExactSaveCount.fetch_add(1u);
@@ -709,8 +709,8 @@ namespace moho
         // save keeps the newest beat that has one: the same on every player's copy.
         for (std::uint32_t back = 1u; back <= 127u && back <= header.beat; ++back) {
           const std::uint32_t beat = header.beat - back;
-          const gpg::MD5Digest& hash = header.hashes[beat % 128u];
-          static constexpr std::array<std::uint8_t, sizeof(gpg::MD5Digest)> kZero{};
+          const scfa::MD5Digest& hash = header.hashes[beat % 128u];
+          static constexpr std::array<std::uint8_t, sizeof(scfa::MD5Digest)> kZero{};
           if (std::memcmp(&hash, kZero.data(), kZero.size()) != 0) {
             std::memcpy(mInfo.checksum.data(), &hash, mInfo.checksum.size());
             mInfo.checksumBeat = beat;
@@ -729,7 +729,7 @@ namespace moho
         mReplay.clear();
         if (REJOIN_CopyRecording(mReplay, beats)) {
           if (beats < 0 || static_cast<std::uint32_t>(beats) + 1u != header.beat) {
-            gpg::Logf(
+            scfa::Logf(
               "SAVE: the replay so far holds %d beats but the save is at beat %u; the save keeps no replay",
               beats,
               header.beat
@@ -739,7 +739,7 @@ namespace moho
             mReplayBeats = static_cast<std::uint32_t>(beats);
           }
         }
-        mArchive = gpg::CreateFastBinaryWriteArchive(mFile);
+        mArchive = scfa::CreateFastBinaryWriteArchive(mFile);
         return mArchive;
       }
 
@@ -764,13 +764,13 @@ namespace moho
         mFile.reset();
 
         if (!failure.empty()) {
-          gpg::Warnf("SAVE: %s", failure.c_str());
+          scfa::Warnf("SAVE: %s", failure.c_str());
         }
         if (mDone) {
           try {
             mDone(failure.empty(), failure.empty() ? path : failure);
           } catch (const std::exception& error) {
-            gpg::Warnf("SAVE: the save's completion failed: %s", error.what());
+            scfa::Warnf("SAVE: the save's completion failed: %s", error.what());
           }
         }
         delete this;
@@ -852,7 +852,7 @@ namespace moho
           ) {
             throw std::runtime_error("cannot write " + temp.string());
           }
-          gpg::Logf(
+          scfa::Logf(
             "SAVE: the save keeps the replay so far: %u beats, %zu bytes, %zu packed",
             mReplayBeats,
             mReplay.size(),
@@ -867,11 +867,11 @@ namespace moho
         std::error_code renamed;
         std::filesystem::rename(temp, target, renamed);
         if (renamed) {
-          throw std::runtime_error("cannot rename " + temp.string() + ": " + renamed.message());
+          throw std::runtime_error("failed rename " + temp.string() + ": " + renamed.message());
         }
         DISK_InvalidateFileLookups();
 
-        gpg::Logf(
+        scfa::Logf(
           "SAVE: multiplayer save %s at beat %u, checksum %s of beat %u: %zu bytes, %zu packed, %.1f s, to %s",
           HexId(mInfo.saveId).c_str(),
           mInfo.simBeat,
@@ -892,7 +892,7 @@ namespace moho
       SaveDoneFn mDone;
       Clock::time_point mStart{};
       std::shared_ptr<std::FILE> mFile;
-      gpg::WriteArchive* mArchive = nullptr;
+      scfa::WriteArchive* mArchive = nullptr;
       std::vector<char> mReplay; // the replay so far (issue #608); empty when this game keeps none
       std::uint32_t mReplayBeats = 0;
     };
@@ -904,8 +904,8 @@ namespace moho
     {
       const std::shared_ptr<std::FILE> file = OpenScratchFile();
       {
-        std::unique_ptr<gpg::WriteArchive> archive(gpg::CreateBinaryWriteArchive(file));
-        const gpg::RRef owner{nullptr, nullptr};
+        std::unique_ptr<scfa::WriteArchive> archive(scfa::CreateBinaryWriteArchive(file));
+        const scfa::RRef owner{nullptr, nullptr};
         archive->Write(SSavedGameHeader::StaticGetClass(), &header, owner);
         archive->EndSection(false);
       }
@@ -1020,7 +1020,7 @@ namespace moho
       if (rehost) {
         sVote.text = "Waiting for every player to agree to save and rehost...";
       }
-      gpg::Logf(
+      scfa::Logf(
         "SAVE: asked to save the game%s (vote %u, %zu voters, %zu dropped)",
         rehost ? " and rehost" : "",
         vote,
@@ -1060,7 +1060,7 @@ namespace moho
         sVote.wantEnd = true;
         sVote.endReason = ESaveVoteEnd::Refused;
       }
-      gpg::Logf("SAVE: answered %s to vote %u", yes ? "yes" : "no", vote);
+      scfa::Logf("SAVE: answered %s to vote %u", yes ? "yes" : "no", vote);
     }
 
     /// Test switches (net_SessionSaveTestAsk, net_SessionSaveTestAnswer): scenarios can't click. Main thread.
@@ -1078,7 +1078,7 @@ namespace moho
         sAsked = true;
         std::string why;
         if (!RequestVote(why)) {
-          gpg::Warnf("SAVE: test ask refused: %s", why.c_str());
+          scfa::Warnf("SAVE: test ask refused: %s", why.c_str());
         }
       }
       // Save and rehost (#580): asks once, as soon as another player has dropped out.
@@ -1094,7 +1094,7 @@ namespace moho
           sAskedRehost = true;
           std::string why;
           if (!RequestVote(why, true)) {
-            gpg::Warnf("SAVE: test save-and-rehost ask refused: %s", why.c_str());
+            scfa::Warnf("SAVE: test save-and-rehost ask refused: %s", why.c_str());
           }
         }
       }
@@ -1207,7 +1207,7 @@ namespace moho
       sVote.text = peer.GetNickname().c_str() +
         std::string(sVote.rehost ? " asks to save the game and rehost it without the players who dropped out."
                                  : " asks to save the game.");
-      gpg::Logf("SAVE: client %d:%s asks to save the game (vote %u)", from, peer.GetNickname().c_str(), vote);
+      scfa::Logf("SAVE: client %d:%s asks to save the game (vote %u)", from, peer.GetNickname().c_str(), vote);
       return;
     }
     case EPeerMessageKind::SaveVoteAnswer: {
@@ -1217,7 +1217,7 @@ namespace moho
       if (static_cast<std::size_t>(from) < sVote.answers.size()) {
         sVote.answers[from] = payload[5] != 0 ? 1 : 0;
       }
-      gpg::Logf("SAVE: client %d:%s answered %s", from, peer.GetNickname().c_str(), payload[5] != 0 ? "yes" : "no");
+      scfa::Logf("SAVE: client %d:%s answered %s", from, peer.GetNickname().c_str(), payload[5] != 0 ? "yes" : "no");
       if (sVote.initiator == local && AnyRefusedLocked()) {
         sVote.wantEnd = true;
         sVote.endReason = ESaveVoteEnd::Refused;
@@ -1234,7 +1234,7 @@ namespace moho
       sVote.commitKnown = true;
       sVote.phase = EPhase::Saving;
       sVote.text = "Saving the game...";
-      gpg::Logf("SAVE: everyone agreed; saving after beat %d", sVote.dispatchBeat);
+      scfa::Logf("SAVE: everyone agreed; saving after beat %d", sVote.dispatchBeat);
       return;
     }
     case EPeerMessageKind::SaveVoteEnd: {
@@ -1344,7 +1344,7 @@ namespace moho
         sVote.commitKnown = true;
         sVote.phase = EPhase::Saving;
         sVote.text = "Saving the game...";
-        gpg::Logf("SAVE: everyone agreed; saving after beat %d (issued up to %d)", beat, nextIssueBeat - 1);
+        scfa::Logf("SAVE: everyone agreed; saving after beat %d (issued up to %d)", beat, nextIssueBeat - 1);
       });
     }
 
@@ -1422,7 +1422,7 @@ namespace moho
             client->GetMostExpiredEjectRequest(cut);
             const auto written = static_cast<std::int32_t>(client->mDispatchedBeat);
             if (written < dispatchBeat && written >= cut) {
-              gpg::Logf(
+              scfa::Logf(
                 "SAVE: saving before beat %d, where %s leaves the game (cut %d)",
                 dispatchBeat,
                 client->GetNickname().c_str(),
@@ -1470,7 +1470,7 @@ namespace moho
           }
         }
         if (target != nullptr) {
-          gpg::Logf("SAVE: ejecting %s to save and rehost", target->GetNickname().c_str());
+          scfa::Logf("SAVE: ejecting %s to save and rehost", target->GetNickname().c_str());
           target->Eject();
         }
       }
@@ -1723,8 +1723,8 @@ namespace moho
       ) {
         return false;
       }
-      std::unique_ptr<gpg::ReadArchive> archive(gpg::CreateBinaryReadArchive(file));
-      const gpg::RRef owner{nullptr, nullptr};
+      std::unique_ptr<scfa::ReadArchive> archive(scfa::CreateBinaryReadArchive(file));
+      const scfa::RRef owner{nullptr, nullptr};
       archive->Read(SSavedGameHeader::StaticGetClass(), &header, owner);
       archive->EndSection(false);
       return true;
@@ -1801,8 +1801,8 @@ namespace moho
     try {
       PrepareRestoreOrThrow(sessionInfo);
     } catch (const std::exception& error) {
-      gpg::Logf("SAVE: %s", error.what());
-      gpg::Die("%s", error.what());
+      scfa::Logf("SAVE: %s", error.what());
+      scfa::Die("%s", error.what());
     }
   }
 
@@ -1815,7 +1815,7 @@ namespace moho
       PrepareRestoreOrThrow(sessionInfo);
       return true;
     } catch (const std::exception& error) {
-      gpg::Logf("SAVE: %s", error.what());
+      scfa::Logf("SAVE: %s", error.what());
       why = error.what();
       return false;
     }
@@ -1881,11 +1881,8 @@ namespace moho
 
   namespace
   {
-    /// Puts the launch's command sources back in the saved game's numbering (issue #580). Each saved player is found
-    /// in the new lobby by name (or by the name now in their open seat); a player who was connected at the save must
-    /// be there. A dropped player's seat nobody took keeps its saved number with no client behind it, so the saved
-    /// army stays in the game and gets no orders. Every player's game does the same from the same save and lobby, so
-    /// they agree. The clients' source sets, the local source, each army's sources and the focus army follow.
+    /// Puts the launch's command sources back in the saved game's numbering (issue #580). Each saved player is found in
+    /// the new lobby by name (or by the name now in their open seat).
     void RenumberSourcesAsSaved(
       SWldSessionInfo& sessionInfo,
       LaunchInfoBase& launchInfo,
@@ -1982,7 +1979,7 @@ namespace moho
         text += " " + std::to_string(index) + "=" + std::string(sources[index].mName.c_str()) +
           (sources[index].mIndex == kNone ? " (nobody, idle)" : "");
       }
-      gpg::Logf("%s", text.c_str());
+      scfa::Logf("%s", text.c_str());
     }
 
     /// The save the last restore started from, until this game's recording takes its replay (issue #608): headless
@@ -2056,9 +2053,9 @@ namespace moho
       }
 
       // Each player has to send orders as the command source the saved sim gave them: the launch numbers sources by
-      // army slot (LaunchInfoBuilder, as CMatchLobby::AssignCommandSource 0x007C4F60), so the lobby puts everyone back
-      // in their saved slot. A game server's match seats them (anySeats); a lobby is checked by name below, so that a
-      // dropped player's seat left empty (issue #580) can keep its saved number.
+      // army slot (LaunchInfoBuilder), so the lobby puts everyone back in their saved slot. A game server's match
+      // seats them (anySeats); a lobby is checked by name below, so that a dropped player's seat left empty (issue
+      // #580) can keep its saved number.
       fa::vector<SSTICommandSource>& sources = launchInfo->mCommandSources.mSrcs;
       if (armed.anySeats) {
         for (const SMultiplayerSavePlayer& player : save.info.players) {
@@ -2080,14 +2077,14 @@ namespace moho
       loadInfo->mCommandSources = launchInfo->mCommandSources;
       loadInfo->mLanguage = launchInfo->mLanguage;
       loadInfo->mCheatsEnabled = launchInfo->mCheatsEnabled;
-      loadInfo->mReadArchive = gpg::CreateBinaryReadArchive(save.game);
+      loadInfo->mReadArchive = scfa::CreateBinaryReadArchive(save.game);
       // Kept so a save of this game keeps the lobby's launch (SESSIONSAVE_LaunchToKeep), not this load.
       loadInfo->mSharedLaunchInfo = sessionInfo.mLaunchInfo;
 
       // Every player's new session counts beats from 0, and the restored sim goes on from the saved beat.
       SIM_BeginKeyframeRestore(save.keyframe);
       sessionInfo.mLaunchInfo = std::static_pointer_cast<LaunchInfoBase>(loadInfo);
-      gpg::Logf(
+      scfa::Logf(
         "SAVE: restoring multiplayer save %s at beat %u, checksum %s of beat %u",
         HexId(save.info.saveId).c_str(),
         save.keyframe.beat,
@@ -2206,7 +2203,7 @@ namespace moho
       std::string text
     )
     {
-      gpg::Warnf("SAVE: fetching multiplayer save %s failed: %s", HexId(sFetch.id).c_str(), text.c_str());
+      scfa::Warnf("SAVE: fetching multiplayer save %s failed: %s", HexId(sFetch.id).c_str(), text.c_str());
       sFetch.phase = EFetch::Failed;
       sFetch.text = std::move(text);
       sFetch.bytes = {};
@@ -2279,7 +2276,7 @@ namespace moho
       sFetch.phase = EFetch::Done;
       sFetch.path = Utf8FromPath(target);
       sFetch.bytes = {};
-      gpg::Logf(
+      scfa::Logf(
         "SAVE: received multiplayer save %s from the host, %llu bytes, to %s",
         HexId(sFetch.id).c_str(),
         static_cast<unsigned long long>(sFetch.total),
@@ -2333,7 +2330,7 @@ namespace moho
           SendLobby(peerUid, none);
           return;
         }
-        gpg::Logf("SAVE: sending multiplayer save %s to lobby player %d", HexId(id).c_str(), peerUid);
+        scfa::Logf("SAVE: sending multiplayer save %s to lobby player %d", HexId(id).c_str(), peerUid);
       }
       const std::uint64_t total = sServed.bytes.size();
       for (std::uint64_t at = std::min(offset, total), sent = 0; sent < kWindowChunks && at < total; ++sent) {
@@ -2407,7 +2404,7 @@ namespace moho
     sFetch.phase = EFetch::Fetching;
     sFetch.id = id;
     sFetch.host = hostUid;
-    gpg::Logf("SAVE: fetching multiplayer save %s from lobby player %d", idHex.c_str(), hostUid);
+    scfa::Logf("SAVE: fetching multiplayer save %s from lobby player %d", idHex.c_str(), hostUid);
     AskWindow(0u);
     return true;
   }
@@ -2439,8 +2436,8 @@ namespace moho
     return header;
   }
 
-  std::unique_ptr<gpg::Stream> SESSIONSAVE_BeginRecording(
-    std::unique_ptr<gpg::Stream> sink,
+  std::unique_ptr<scfa::Stream> SESSIONSAVE_BeginRecording(
+    std::unique_ptr<scfa::Stream> sink,
     const SWldSessionInfo& sessionInfo,
     const bool canBeSaved
   )
@@ -2455,7 +2452,7 @@ namespace moho
       try {
         ArmFromArgument(sessionInfo);
       } catch (const std::exception& error) {
-        gpg::Logf("SAVE: %s", error.what());
+        scfa::Logf("SAVE: %s", error.what());
         return nullptr;
       }
       restorePath = sArmed.path;
@@ -2473,17 +2470,17 @@ namespace moho
       SLoadedSave save;
       std::string why;
       if (!LoadSave(restorePath, false, save, why, true) || save.replay.empty()) {
-        gpg::Logf(
+        scfa::Logf(
           "SAVE: this game starts from a multiplayer save with no replay, so it isn't recorded%s%s",
           why.empty() ? "" : ": ",
           why.c_str()
         );
         return nullptr;
       }
-      std::unique_ptr<gpg::Stream> stream = REJOIN_WrapRecording(std::move(sink));
+      std::unique_ptr<scfa::Stream> stream = REJOIN_WrapRecording(std::move(sink));
       stream->Write(save.replay.data(), save.replay.size());
       REJOIN_SealRecordingAt(stream.get(), static_cast<int>(save.replayBeats));
-      gpg::Logf(
+      scfa::Logf(
         "SAVE: this game's replay starts with the saved game's: %u beats, %zu bytes",
         save.replayBeats,
         save.replay.size()
@@ -2494,7 +2491,7 @@ namespace moho
     // A game that can be saved keeps a copy of its recording, which its saves take (issue #608); so does one that
     // takes players back after a restart (issue #275).
     const bool keep = net_RejoinAccept != 0 || canBeSaved;
-    std::unique_ptr<gpg::Stream> stream = keep ? REJOIN_WrapRecording(std::move(sink)) : std::move(sink);
+    std::unique_ptr<scfa::Stream> stream = keep ? REJOIN_WrapRecording(std::move(sink)) : std::move(sink);
     VCR_WriteReplayHeader(*stream, sessionInfo);
     if (keep) {
       REJOIN_SealRecordingHeader(stream.get());
@@ -2523,7 +2520,7 @@ namespace moho
     armed.saveId = info.saveId;
     armed.replacements = std::move(replacements);
     sArmed = std::move(armed);
-    gpg::Logf("SAVE: the next game starts from multiplayer save %s (%s)", HexId(info.saveId).c_str(), path.c_str());
+    scfa::Logf("SAVE: the next game starts from multiplayer save %s (%s)", HexId(info.saveId).c_str(), path.c_str());
     return true;
   }
 
@@ -2989,7 +2986,7 @@ namespace
   {
     (void)L;
     if (sArmed.armed) {
-      gpg::Logf("SAVE: the next game starts fresh");
+      scfa::Logf("SAVE: the next game starts fresh");
     }
     sArmed = SArmedRestore{};
     return 0;

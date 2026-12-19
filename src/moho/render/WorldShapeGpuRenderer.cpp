@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, not in the shipped binary (see WorldShapeGpuRenderer.h).
+// Added in our engine implementation (see WorldShapeGpuRenderer.h).
 
 #include "WorldShapeGpuRenderer.h"
 
@@ -8,10 +8,10 @@
 #include <algorithm>
 #include <cmath>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/GpuDriven.h"
-#include "gpg/gal/Texture.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/Texture.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/GpuPathSettings.h"
@@ -48,9 +48,9 @@ namespace moho
       float ovalCosSin[kDrawOvalSegmentCount * 2U];
     };
     static_assert(sizeof(DrawConstants) % 16 == 0, "constant blocks are whole float4s");
-    static_assert(sizeof(DrawConstants) <= gpg::gal::kGpuMaxConstantBytes, "constant block too large");
+    static_assert(sizeof(DrawConstants) <= scfa::gal::kGpuMaxConstantBytes, "constant block too large");
 
-    gpg::gal::Device* sDeviceOfResources = nullptr;
+    scfa::gal::Device* sDeviceOfResources = nullptr;
 
     [[nodiscard]] Vector3f PointOf(
       const WorldShapeRecord& record,
@@ -71,7 +71,7 @@ namespace moho
       batcher.DrawQuad(PointOf(record, 0), PointOf(record, 1), PointOf(record, 2), PointOf(record, 3), record.mColor);
       break;
     case WorldShapeKind::Rect: {
-      // `DRAW_Rect` without a height field (0x00455D84..0x00455E10).
+      // `DRAW_Rect` without a height field.
       const Vector3f outer[4] = {PointOf(record, 0), PointOf(record, 1), PointOf(record, 2), PointOf(record, 3)};
       const Vector3f inner[4] = {PointOf(record, 4), PointOf(record, 5), PointOf(record, 6), PointOf(record, 7)};
       batcher.DrawQuad(outer[0], inner[0], inner[1], outer[1], record.mColor);
@@ -102,10 +102,10 @@ namespace moho
 
   bool WorldShapeGpuRenderer::IsActive()
   {
-    if (!GpuPathEnabled(ren_GpuShapes, gpg::gal::kGpuPathWorldShapes, gpg::gal::kGpuFeatureVertexPulling)) {
+    if (!GpuPathEnabled(ren_GpuShapes, scfa::gal::kGpuPathWorldShapes, scfa::gal::kGpuFeatureVertexPulling)) {
       return false;
     }
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     if (device == nullptr) {
       return false;
     }
@@ -116,8 +116,8 @@ namespace moho
     if (!mInitialized) {
       mInitialized = true;
       sDeviceOfResources = device;
-      if ((device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureVertexPulling) != 0U) {
-        gpg::gal::GpuProgramDesc desc{};
+      if ((device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U) {
+        scfa::gal::GpuProgramDesc desc{};
         desc.name = "WorldShape";
         desc.source = kWorldShapeShaderSource;
         desc.sourceBytes = sizeof(kWorldShapeShaderSource) - 1U;
@@ -125,17 +125,17 @@ namespace moho
         desc.pixelEntry = "WorldShapePS";
         // TAlphaBlendLinearSampleNoDepth: AlphaBlend_SrcAlpha_InvSrcAlpha_Write_RGB,
         // Depth_Disable, Rasterizer_Cull_None, LinearSampler (clamp).
-        desc.blend = gpg::gal::GpuBlend::AlphaBlend;
+        desc.blend = scfa::gal::GpuBlend::AlphaBlend;
         desc.colorWriteMask = 0x07U;
         desc.depthTest = false;
         desc.depthWrite = false;
         desc.cullBackFaces = false;
-        desc.sampler = gpg::gal::GpuSampler::LinearClamp;
+        desc.sampler = scfa::gal::GpuSampler::LinearClamp;
         mProgram = device->CreateGpuProgram(desc);
       }
       mSupported = mProgram != nullptr;
       if (mSupported) {
-        gpg::Logf("World shapes: GPU-instanced path (ren_GpuShapes)");
+        scfa::Logf("World shapes: GPU-instanced path (ren_GpuShapes)");
       }
     }
     return mSupported;
@@ -184,7 +184,7 @@ namespace moho
     ) {
       return false;
     }
-    const gpg::Rect2f* rect = atlas.AddTexture(texture);
+    const scfa::Rect2f* rect = atlas.AddTexture(texture);
     if (rect == nullptr) {
       // Full: start the atlas over, as `SetTexture` does, after drawing what the batcher holds.
       batcher.Flush();
@@ -208,7 +208,7 @@ namespace moho
     }
 
     ViewStream& stream = StreamFor(viewKey);
-    gpg::gal::GpuBuffer* const buffer = stream.mRecords.Update(records.data(), records.size());
+    scfa::gal::GpuBuffer* const buffer = stream.mRecords.Update(records.data(), records.size());
     if (buffer == nullptr) {
       return false;
     }
@@ -228,8 +228,8 @@ namespace moho
       constants.ovalCosSin[segment * 2U + 1U] = std::sin(angle);
     }
 
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    gpg::gal::GpuDrawCall call{};
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    scfa::gal::GpuDrawCall call{};
     call.program = mProgram.get();
     call.bindings.readBuffers[0] = buffer;
     call.bindings.textures[0] = atlasTexture.get();

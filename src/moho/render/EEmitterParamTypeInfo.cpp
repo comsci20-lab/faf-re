@@ -8,7 +8,7 @@
 
 #include "moho/render/EEmitterParam.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
@@ -19,15 +19,10 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00770790 (FUN_00770790, static-init lane)
-   * Address: 0x00C01FF0 (FUN_00C01FF0, atexit destructor of the EEmitterParamTypeInfo object; registered by 0x00BDCE60)
-   *
-   * What it does:
-   * Constructs the static descriptor on first call; the constructor is what
-   * performs the `PreRegisterRType`, so one construction is the whole
-   * registration.
+   * Constructs the static descriptor on first call; the constructor is what performs the `PreRegisterRType`, so one
+   * construction is the whole registration.
    */
-  gpg::REnumType* preregister_EEmitterParamTypeInfo()
+  scfa::REnumType* preregister_EEmitterParamTypeInfo()
   {
     static moho::EEmitterParamTypeInfo sInstance;
     return &sInstance;
@@ -35,25 +30,16 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x00770790 (FUN_00770790)
- *
- * What it does:
  * Preregisters the reflected `EEmitterParam` enum metadata.
  */
 EEmitterParamTypeInfo::EEmitterParamTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(EEmitterParam), this);
+  scfa::PreRegisterRType(typeid(EEmitterParam), this);
 }
 
-/**
- * Address: 0x00770820 (FUN_00770820, scalar deleting thunk)
- */
 EEmitterParamTypeInfo::~EEmitterParamTypeInfo() = default;
 
 /**
- * Address: 0x00770810 (FUN_00770810)
- *
- * What it does:
  * Returns the reflection type name literal for EEmitterParam.
  */
 const char* EEmitterParamTypeInfo::GetName() const
@@ -62,9 +48,6 @@ const char* EEmitterParamTypeInfo::GetName() const
 }
 
 /**
- * Address: 0x00770850 (FUN_00770850)
- *
- * What it does:
  * Registers EEmitterParam enum option names/values.
  */
 void EEmitterParamTypeInfo::AddEnums()
@@ -101,24 +84,21 @@ void EEmitterParamTypeInfo::AddEnums()
 }
 
 /**
- * Address: 0x007707F0 (FUN_007707F0)
- *
- * What it does:
  * Writes enum width, registers enum values, then finalizes metadata.
  */
 void EEmitterParamTypeInfo::Init()
 {
   size_ = sizeof(EEmitterParam);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddEnums();
   Finish();
 }
 
 // Phase-1 pre-registration: the emitter Lua bindings resolve EEmitterParam
-// through gpg::LookupRType (ResolveEEmitterParamType) to translate parameter
+// through scfa::LookupRType (ResolveEEmitterParamType) to translate parameter
 // names, so the descriptor must exist before that consumer runs. See
 // StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+SCFA_PREREGISTER_INIT(
   preregister_EEmitterParamTypeInfo_770790,
   moho::preregister_EEmitterParamTypeInfo
 )

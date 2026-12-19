@@ -5,19 +5,16 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitCallLandTransport.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
   using TypeInfo = moho::CUnitCallLandTransportTypeInfo;
 
-  /**
-   * Address: 0x00BF9650 (FUN_00BF9650, atexit destructor of the CUnitCallLandTransportTypeInfo object)
-   */
   [[nodiscard]] TypeInfo& AcquireTypeInfo()
   {
     static TypeInfo sInstance;
@@ -27,79 +24,55 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x006005A0 (FUN_006005A0)
-   */
   CUnitCallLandTransportTypeInfo::CUnitCallLandTransportTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CUnitCallLandTransport), this);
+    scfa::PreRegisterRType(typeid(CUnitCallLandTransport), this);
   }
 
-  /**
-   * Address: 0x00600650 (FUN_00600650, scalar deleting destructor thunk)
-   */
   CUnitCallLandTransportTypeInfo::~CUnitCallLandTransportTypeInfo() = default;
 
-  /**
-   * Address: 0x00600640 (FUN_00600640)
-   */
   const char* CUnitCallLandTransportTypeInfo::GetName() const
   {
     return "CUnitCallLandTransport";
   }
 
-  /**
-   * Address: 0x00600600 (FUN_00600600)
-   */
   void CUnitCallLandTransportTypeInfo::Init()
   {
     size_ = sizeof(CUnitCallLandTransport);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &CUnitCallLandTransportTypeInfo::NewRef,
       &CUnitCallLandTransportTypeInfo::CtrRef,
       &CUnitCallLandTransportTypeInfo::Delete,
       &CUnitCallLandTransportTypeInfo::Destruct
     );
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_CCommandTask(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00602E20 (FUN_00602E20, AddBase_CCommandTask)
-   */
   void __stdcall CUnitCallLandTransportTypeInfo::AddBase_CCommandTask(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBaseViaSlot<CCommandTask>(typeInfo);
+    scfa::AddReflectedBaseViaSlot<CCommandTask>(typeInfo);
   }
 
-  /**
-   * Address: 0x00602880 (FUN_00602880)
-   */
-  gpg::RRef CUnitCallLandTransportTypeInfo::NewRef()
+  scfa::RRef CUnitCallLandTransportTypeInfo::NewRef()
   {
     auto* const task = new (std::nothrow) CUnitCallLandTransport();
-    return gpg::RRef{task, gpg::LookupRType(typeid(CUnitCallLandTransport))};
+    return scfa::RRef{task, scfa::LookupRType(typeid(CUnitCallLandTransport))};
   }
 
-  /**
-   * Address: 0x00602920 (FUN_00602920)
-   */
-  gpg::RRef CUnitCallLandTransportTypeInfo::CtrRef(
+  scfa::RRef CUnitCallLandTransportTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const task = gpg::ConstructInStorage<CUnitCallLandTransport>(objectStorage);
-    return gpg::RRef{task, gpg::LookupRType(typeid(CUnitCallLandTransport))};
+    auto* const task = scfa::ConstructInStorage<CUnitCallLandTransport>(objectStorage);
+    return scfa::RRef{task, scfa::LookupRType(typeid(CUnitCallLandTransport))};
   }
 
-  /**
-   * Address: 0x00602900 (FUN_00602900)
-   */
   void CUnitCallLandTransportTypeInfo::Delete(
     void* const objectStorage
   )
@@ -107,9 +80,6 @@ namespace moho
     delete static_cast<CUnitCallLandTransport*>(objectStorage);
   }
 
-  /**
-   * Address: 0x00602990 (FUN_00602990)
-   */
   void CUnitCallLandTransportTypeInfo::Destruct(
     void* const objectStorage
   )
@@ -122,9 +92,6 @@ namespace moho
     task->~CUnitCallLandTransport();
   }
 
-  /**
-   * Address: 0x00BCFCA0 (FUN_00BCFCA0, register_CUnitCallLandTransportTypeInfo)
-   */
   void register_CUnitCallLandTransportTypeInfo()
   {
     (void)AcquireTypeInfo();
@@ -132,8 +99,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CUnitCallLandTransportTypeInfo_1db318,
   moho::register_CUnitCallLandTransportTypeInfo
 )

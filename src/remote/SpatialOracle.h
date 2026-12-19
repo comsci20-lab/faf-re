@@ -5,12 +5,13 @@
 #include <cstdint>
 #include <vector>
 
-// Engine addition, server mode (plan WPR.44): the spatial visibility oracle. It answers, for one
-// view, the set of entities `CanViewSee` (VisibilityOracle.h) admits, without testing every
-// entity once per view: one pass per beat sorts the entities into lists, then each view tests
-// only its own units, the blips it has to flush, the entities some view sees without a grid
-// test, and the entities in or next to the cells its grids (or its allies') see. Every
-// candidate then gets the exact test, `CanViewSee`, so the result is the brute-force result.
+// Added in our engine implementation, server mode (plan WPR.44): the spatial visibility oracle.
+// It answers, for one view, the set of entities `CanViewSee` (VisibilityOracle.h) admits,
+// without testing every entity once per view: one pass per beat sorts the entities into lists,
+// then each view tests only its own units, the blips it has to flush, the entities some view
+// sees without a grid test, and the entities in or next to the cells its grids (or its allies')
+// see. Every candidate then gets the exact test, `CanViewSee`, so the result is the brute-force
+// result.
 //
 // Why its own index and not the sim's:
 //   - `SpatialDB<T>` indexes the client's `UserEntity` and `MeshInstance`, not sim entities.
@@ -49,9 +50,7 @@ namespace scfa::remote
 
     /**
      * The id of every entity `CanViewSee` admits for `viewArmy`, ascending: the same set as
-     * `CollectViewEntitiesBruteForce` on the sim state `Build` saw. A view without its own
-     * army or vision grid (an observer, -1) sees through any grid, so it takes the brute-force
-     * path. Clears `outIds` first.
+     * `CollectViewEntitiesBruteForce` on the sim state `Build` saw.
      */
     void CollectViewEntities(const moho::Sim& sim, std::int32_t viewArmy, std::vector<std::uint32_t>& outIds) const;
 

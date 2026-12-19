@@ -2,23 +2,23 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// FAF addition, not in the shipped binary.
+// Added in our engine implementation.
 //
-// Engine addition (`ren_RayBounce`): one bounce of diffuse light by ray (BounceLightShader.h). Grass, sunlit cliffs
-// and buildings light what stands next to them in their own colour. Needs the ray-traced scene
+// Added in our engine implementation (`ren_RayBounce`): one bounce of diffuse light by ray (BounceLightShader.h).
+// Grass, sunlit cliffs and buildings light what stands next to them in their own colour. Needs the ray-traced scene
 // (ren_RayTracedShadows) on Direct3D 12 or Vulkan with ray queries; off by default.
 
 #include <cstdint>
 
 #include <memory>
 
-namespace gpg::gal
+namespace scfa::gal
 {
   class Device;
   class GpuBuffer;
   class GpuProgram;
   class RenderTarget;
-} // namespace gpg::gal
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -38,13 +38,12 @@ namespace moho
     [[nodiscard]] bool IsActive();
 
     /**
-     * Brightens the bound colour target over the view at (`x`, `y`), `width` by `height` by the light the scene
-     * around each point bounces onto it; `frame` is a copy of the colour so far (read, never the bound target).
-     * `waterLevel` is the water's surface height (-1e9 without water): hits under it give no light.
+     * Brightens the bound colour target over the view at (`x`, `y`), `width` by `height` by the light the scene around
+     * each point bounces onto it; `frame` is a copy of the colour so far (read, never the bound target).
      */
     void Render(
       const GeomCamera3& camera,
-      gpg::gal::RenderTarget& frame,
+      scfa::gal::RenderTarget& frame,
       float waterLevel,
       int x,
       int y,
@@ -53,11 +52,11 @@ namespace moho
     );
 
   private:
-    gpg::gal::Device* mDevice = nullptr;
+    scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
-    std::shared_ptr<gpg::gal::GpuProgram> mCompute;
-    std::shared_ptr<gpg::gal::GpuProgram> mComposite;
-    std::shared_ptr<gpg::gal::GpuBuffer> mTerms;
+    std::shared_ptr<scfa::gal::GpuProgram> mCompute;
+    std::shared_ptr<scfa::gal::GpuProgram> mComposite;
+    std::shared_ptr<scfa::gal::GpuBuffer> mTerms;
     std::uint32_t mTermCapacity = 0U;
   };
 } // namespace moho

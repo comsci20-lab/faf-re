@@ -95,9 +95,7 @@ namespace scfa::server
 
     /**
      * On the sim thread, after the beat's `EndBeat` and before its views: last beat's ended effects leave, this beat's
-     * ops update the live effects, and the beat's lights get their views (`SEffectBeatOp::views`). `views`: the
-     * players' views; `watching`: those that see everything; `seePoint`: the others' sight; `shownBy`: who draws an
-     * entity through a blip, asked once a beat per entity a live effect is on.
+     * ops update the live effects, and the beat's lights get their views (`SEffectBeatOp::views`).
      */
     void TakeBeat(
       SEffectBeat& beat,
@@ -202,10 +200,7 @@ namespace scfa::server
 
     /**
      * This view's effects lane for `beat` (into `lane`, cleared first): the beat's ops it gets, then live effects it
-     * gets whole now. `fresh`: its client holds nothing (back from a lost connection), so its names and effects go
-     * again. `view` must be under 32. With `clientId` (plan WP9.3) every entity an op names goes as the client holds
-     * it: a record of its frames by that record's id, another army's unit by the id of the blip it draws
-     * (`BlipShownTo`), and one it holds neither way as -1 (`Untranslated`). Without it ops keep the sim's ids.
+     * gets whole now.
      */
     void Write(
       const SEffectBeat& beat,

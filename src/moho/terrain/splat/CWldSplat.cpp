@@ -9,9 +9,9 @@
 #include <set>
 #include <vector>
 
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
 #include "legacy/algorithms/Sort.h"
 #include "moho/console/CConCommand.h"
 #include "moho/entity/UserEntity.h"
@@ -44,9 +44,8 @@ namespace
   constexpr std::int32_t kSplatAtlasSize = 2048;
   constexpr std::int32_t kRetailSplatAtlasSize = 1024;
 
-  /// True when a decal texture reference already names an absolute location -
-  /// a UNC share, a drive-qualified path, or a rooted one - and so must be used
-  /// exactly as the sim spelled it.
+  /// True when a decal texture reference already names an absolute location - a UNC share, a drive-qualified path, or a
+  /// rooted one - and so must be used exactly as the sim spelled it.
   [[nodiscard]] bool IsAbsoluteTextureReference(
     const char* const path
   ) noexcept
@@ -63,14 +62,8 @@ namespace
   }
 
   /**
-   * Address: 0x008786BF..0x00878786 (inside FUN_00878650)
-   *
-   * What it does:
-   * Expands one `SDecalInfo` texture lane into the resource path the decal
-   * loads from. Absolute references are taken verbatim; a bare name is looked
-   * up as a `.dds` under the shared splat or decal folder. An empty lane stays
-   * empty, which is how the decal path tells "leave this slot alone" apart from
-   * "load this texture".
+   * Expands one `SDecalInfo` texture lane into the resource path the decal loads from. Absolute references are taken
+   * verbatim; a bare name is looked up as a `.dds` under the shared splat or decal folder.
    */
   [[nodiscard]] fa::string ResolveDecalTexturePath(
     const fa::string& texture,
@@ -94,8 +87,7 @@ namespace
     return resolved;
   }
 
-  /// The transform lanes every incoming decal record carries, in the order the
-  /// binary writes them (0x008787AA..0x008787E5).
+  /// The transform lanes every incoming decal record carries.
   void ApplyDecalRecordTransform(
     moho::CWldTerrainDecal& decal,
     const moho::SDecalInfo& record
@@ -107,9 +99,6 @@ namespace
   }
 
   /**
-   * Address: 0x0087CF80 (FUN_0087CF80, sub_87CF80)
-   *
-   * What it does:
    * Dispatches one decal-index removal lane across `[groupBegin,groupEnd)` and
    * stores the processed index in `outValue`.
    */
@@ -132,9 +121,6 @@ namespace
   }
 
   /**
-   * Address: 0x008779B0 (FUN_008779B0)
-   *
-   * What it does:
    * Removes one active decal from groups/vector/lookup lanes, deletes the
    * decal, reindexes remaining entries, and returns the next vector slot.
    */
@@ -158,8 +144,6 @@ namespace
       return decals.end();
     }
 
-    // The binary's memmove-tail-down + `--mLast` is vector::erase(it), which
-    // likewise returns the slot the following element moved into.
     auto* const next = decals.erase(found);
 
     delete decal;
@@ -194,22 +178,11 @@ namespace
   }
 
   /**
-   * Address: 0x0087E850 (FUN_0087E850), 0x0087E5B0 (FUN_0087E5B0),
-   * 0x0087E5F0 (FUN_0087E5F0) -- `fa::sort<UserEntity*, Compare>`'s
-   * `adjust_heap`/`make_heap`/`sort_heap` heapsort-fallback instantiation.
-   * Cited in full on `legacy/algorithms/Sort.h`'s canonical templates.
-   *
-   * What it does:
-   * Sorts one collected `UserEntity*` range (entities or props gathered by
-   * `EntitiesInView`/`PropsInView`) into decal-draw order. The binary orders
-   * by each entity's spatial-db registration id
-   * (`UserEntity::mSpatialDbEntry.mNode`, an unsigned compare at node
-   * offset `+0x14`) rather than by pointer identity, so this has to be
-   * `fa::sort` with an explicit comparator, not a bare `std::sort` on the
-   * pointers themselves.
+   * `adjust_heap`/`make_heap`/`sort_heap` heapsort-fallback instantiation. Sorts one collected `UserEntity*` range
+   * (entities or props gathered by `EntitiesInView`/`PropsInView`) into decal-draw order.
    */
   [[nodiscard]] std::int32_t SortDecalDrawOrder(
-    gpg::fastvector<moho::CWldTerrainDecal*>& entities
+    scfa::fastvector<moho::CWldTerrainDecal*>& entities
   )
   {
     if (entities.size() > 1u) {
@@ -217,11 +190,8 @@ namespace
         entities.begin(),
         entities.end(),
         [](const moho::CWldTerrainDecal* const lhs, const moho::CWldTerrainDecal* const rhs) noexcept {
-        // The binary compares one dword unsigned at +0x14. On these objects
-        // that is mVecIndex, the decal's slot in the manager's vector -- not
-        // a spatial-db node. Reading it through UserEntity* landed on the
-        // same offset by coincidence, since UserEntity::mSpatialDbEntry.mNode
-        // is also +0x14.
+        // On these objects that is mVecIndex, the decal's slot in the manager's
+        // vector -- not a spatial-db node.
         return lhs->mVecIndex < rhs->mVecIndex;
       }
       );
@@ -234,21 +204,14 @@ namespace
 
 namespace moho
 {
-  constexpr std::int32_t kSplatSpatialEntityType = 0x200; // CWldSplat ctor, 0x0089DFF3 `push 200h`
+  constexpr std::int32_t kSplatSpatialEntityType = 0x200;
 
   /**
-   * Address: 0x00877250 (FUN_00877250, ??0IDecalManager@Moho@@QAE@XZ)
-   * Address: 0x00878D20 (FUN_00878D20, IDecalManager ctor lane)
-   *
-   * What it does:
    * Initializes one decal-manager base interface object.
    */
   IDecalManager::IDecalManager() = default;
 
   /**
-   * Address: 0x00877A60 (FUN_00877A60, Moho::CDecalManager::CDecalManager)
-   *
-   * What it does:
    * Initializes decal vectors, keyed lookup sentinels, and embedded spatial
    * db storage for the owning terrain map.
    */
@@ -267,15 +230,12 @@ namespace moho
     , mWldTerrain(terrainRes)
     , mLodThresholds{}
     , mDidSomething(0u)
-    , mPad111_113{0u, 0u, 0u}
   {
     // The two lookup maps' sentinel heads are bought by their own default
-    // `fa::map` constructor in the member-init list above -- the binary's
-    // matching `buy_head()`-inlined self-link (isNil=1, left=parent=right=
-    // self, size_=0) runs as part of ordinary member construction, not as a
-    // separate call. A prior pass called this out explicitly as
-    // `InitializeLookupTree(...)`; that helper duplicated
-    // `fa::map<K,V>`'s own default constructor and is deleted.
+    // `fa::map` constructor in the member-init list above, not as a separate
+    // call. A prior pass called this out explicitly as
+    // `InitializeLookupTree(...)`; that helper duplicated `fa::map<K,V>`'s own
+    // default constructor and is deleted.
     if (mWldTerrain == nullptr) {
       return;
     }
@@ -290,24 +250,14 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878D90 (FUN_00878D90, Moho::CDecalManager::operator new)
-   * Mangled: ??2CDecalManager@Moho@@QAE@@Z
-   *
-   * IDA signature:
-   * Moho::CDecalManager *__cdecl Moho::CDecalManager::operator new(Moho::CWldTerrainRes *a1);
-   *
-   * What it does:
-   * Class-static allocating factory. Requests 0x114 bytes (== sizeof(CDecalManager))
-   * from the global throwing operator new; if the block is null returns nullptr,
-   * otherwise placement-constructs a CDecalManager owning `terrainRes` and returns
-   * it. The placement-new form re-emits the matching operator delete on ctor throw,
-   * reproducing the binary's SEH cleanup funclet.
+   * Class-static allocating factory. Requests sizeof(CDecalManager) from the global throwing operator
+   * new; if the block is null returns nullptr.
    */
   CDecalManager* CDecalManager::Create(
     IWldTerrainRes* const terrainRes
   )
   {
-    void* const storage = ::operator new(sizeof(CDecalManager)); // 0x114 on x86
+    void* const storage = ::operator new(sizeof(CDecalManager));
     if (storage == nullptr) {
       return nullptr;
     }
@@ -316,32 +266,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877B70 (FUN_00877B70, Moho::CDecalManager::~CDecalManager)
-   *
-   * What it does:
-   * Deletes active decals/groups/splats, then tears down embedded spatial-db
-   * registration storage.
-   *
-   * The binary additionally frees each container's own storage (the three
-   * vectors' buffers, the two lookup maps' nodes and head sentinels) in
-   * reverse declaration order right after -- `mSplats`, then
-   * `mDecalGroupLookupBySplatIndex`, then `mDecalGroups`, then
-   * `mDecalGroupLookupByDecalIndex`, then `mDecals` (confirmed instruction-
-   * by-instruction: the buffer/header resets at 0x00877BF3-0x00877C97 read
-   * and zero exactly those five members' fields in that order). That is now
-   * automatic C++ member-destruction once all five are real typed
-   * `fa::vector<T>`/`fa::map<K,V>` members, so no explicit call is
-   * written here -- writing one would just re-run the same teardown twice.
-   * A prior pass modelled this half as two explicit
-   * `ResetDecalLookupTreePrimary`/`Secondary` calls citing 0x00878D30/
-   * 0x00878D60; those two addresses are not reached from this function's (or
-   * the constructor's) ordinary control flow at all -- they are the
-   * compiler-generated SEH-unwind-funclet emission of `~rb_tree()`, reached
-   * only via the `0x00BAF679`/`0x00BAF6D9` (dtor) and `0x00BAF673`/
-   * `0x00BAF689` (ctor) exception-dispatch thunks for partially-constructed-
-   * member cleanup -- exactly the "EH unwind funclets... are not source at
-   * all" case (CLAUDE.md, RULE ONE). They are cited on `~rb_tree()` in
-   * `RbTree.h` instead, and the two wrapper functions are deleted.
+   * Deletes active decals/groups/splats, then tears down embedded spatial-db registration storage. That is now
+   * automatic C++ member-destruction once all five are real typed `fa::vector<T>`/`fa::map<K,V>` members.
    */
   CDecalManager::~CDecalManager()
   {
@@ -358,13 +284,10 @@ namespace moho
     }
 
     // mSpatialDb is torn down as a member, after this body and before the
-    // containers, as 0x00877B70 does.
+    // containers.
   }
 
   /**
-   * Address: 0x00877FF0 (FUN_00877FF0, Moho::CDecalManager::Func5)
-   *
-   * What it does:
    * Looks up one decal-index key in `mDecalGroupLookupByDecalIndex` and
    * returns the registered decal, or `nullptr` when the key is absent.
    */
@@ -377,9 +300,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877F90 (FUN_00877F90, Moho::CDecalManager::GetDecalCount)
-   *
-   * What it does: see the header -- the decal vector's element count.
+   * see the header -- the decal vector's element count.
    */
   std::int32_t CDecalManager::GetDecalCount() const
   {
@@ -387,9 +308,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877FE0 (FUN_00877FE0, Moho::CDecalManager::GetDecal)
-   *
-   * What it does: see the header -- unchecked indexed access.
+   * see the header -- unchecked indexed access.
    */
   CWldTerrainDecal* CDecalManager::GetDecal(
     const std::int32_t index
@@ -399,16 +318,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878250 (FUN_00878250, Moho::CDecalManager::DestroyDecal)
-   *
-   * IDA signature:
-   * void __thiscall Moho::CDecalManager::DestroyDecal(CDecalManager *this,
-   *                                                   CWldTerrainDecal *decal);
-   *
-   * What it does:
-   * Six instructions. Forwards to the shared removal worker at 0x008779B0,
-   * handing it `this`, the decal, and the address of its own argument slot as
-   * that worker's out parameter, then discards the result.
+   * Six instructions. Forwards to the shared removal worker, handing it `this`, the decal, and the address of its own
+   * argument slot as that worker's out parameter, then discards the result.
    */
   void CDecalManager::DestroyDecal(
     CWldTerrainDecal* const decal
@@ -418,9 +329,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008782A0 (FUN_008782A0, Moho::CDecalManager::Func10)
-   *
-   * What it does:
    * Looks up one group-index key in `mDecalGroupLookupBySplatIndex` and
    * returns the registered group, or `nullptr` when the key is absent.
    */
@@ -433,9 +341,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878270 (FUN_00878270, Moho::CDecalManager::DecalGroupCount)
-   *
-   * What it does: see the header -- the decal-group vector's element count.
+   * see the header -- the decal-group vector's element count.
    */
   std::int32_t CDecalManager::GetDecalGroupCount() const
   {
@@ -443,9 +349,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878290 (FUN_00878290, Moho::CDecalManager::GetDecalGroup)
-   *
-   * What it does: see the header -- unchecked indexed access.
+   * see the header -- unchecked indexed access.
    */
   CDecalGroup* CDecalManager::GetDecalGroup(
     const std::int32_t index
@@ -455,9 +359,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877FB0 (FUN_00877FB0, Moho::CDecalManager::SplatCount)
-   *
-   * What it does: see the header -- the splat vector's element count.
+   * see the header -- the splat vector's element count.
    */
   std::int32_t CDecalManager::GetSplatCount() const
   {
@@ -465,9 +367,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877FD0 (FUN_00877FD0, Moho::CDecalManager::GetSplat)
-   *
-   * What it does: see the header -- unchecked indexed access.
+   * see the header -- unchecked indexed access.
    */
   CWldSplat* CDecalManager::GetSplat(
     const std::int32_t index
@@ -477,21 +377,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878650 (FUN_00878650, Moho::CDecalManager::AddDecals)
-   * Slot: 22 (`??_7CDecalManager@Moho@@6B@` + 0x58)
-   *
-   * IDA signature:
-   * std::vector *__thiscall Moho::CDecalManager::Func20(Moho::CDecalManager *this, std::vector *a2);
-   *
-   * What it does:
-   * Materializes one sync packet's worth of sim-authored decals. A splat record
-   * gets a fresh `CWldSplat` and is always albedo; any other record resolves its
-   * type name against `CWldTerrainDecal::sTypeDesc` first and is dropped (with a
-   * warning) when the name is unknown, or silently when it resolves to the
-   * undefined slot. Both paths copy the transform, refresh the decal, apply the
-   * resolved texture names, carry the handle / fade deadline / army / fidelity
-   * lanes across, and settle the cutoff LOD - taking the record's when it is
-   * positive and asking the decal to compute one otherwise.
+   * Materializes one sync packet's worth of sim-authored decals. A splat record gets a fresh `CWldSplat` and is always
+   * albedo.
    */
   void CDecalManager::AddDecals(
     const fa::vector<SDecalInfo>& decals
@@ -500,8 +387,8 @@ namespace moho
     for (const SDecalInfo* record = decals.begin(); record != decals.end(); ++record) {
       const bool isSplat = record->mIsSplat != 0u;
 
-      // Both name lanes are resolved up front, exactly as the binary does, so a
-      // record dropped by the type lookup below still pays for the expansion.
+      // Both name lanes are resolved up front, so a record dropped by the type
+      // lookup below still pays for the expansion.
       const fa::string resolvedNames[2] = {
         ResolveDecalTexturePath(record->mTexName1, isSplat),
         ResolveDecalTexturePath(record->mTexName2, isSplat),
@@ -544,10 +431,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878A40 (FUN_00878A40, Moho::CDecalManager::RemoveDecals)
-   * Slot: 23 (`??_7CDecalManager@Moho@@6B@` + 0x5C)
-   *
-   * What it does:
    * Scans all active decals for each requested runtime handle and marks
    * matching decals for deferred removal.
    */
@@ -555,8 +438,8 @@ namespace moho
     const fa::vector<std::uint32_t>& decalHandles
   )
   {
-    // Engine change: one walk over the decals for all handles (a search per handle took over 1 ms of a slow beat). Each
-    // handle still marks the first decal that has it.
+    // Changed in our engine implementation: one walk over the decals for all handles (a search per handle took over 1
+    // ms of a slow beat). Each handle still marks the first decal that has it.
     if (decalHandles.empty()) {
       return;
     }
@@ -584,9 +467,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008776D0 (FUN_008776D0, Moho::CDecalManager::Reindex)
-   *
-   * What it does:
    * Refreshes each decal's `mVecIndex` lane to match the current `mDecals`
    * vector order.
    */
@@ -599,9 +479,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878590 (FUN_00878590, Moho::CDecalManager::Func17)
-   *
-   * What it does:
    * Finds one decal in `mDecals`, moves it to the front while preserving
    * relative order of earlier entries, then reindexes the decal lane.
    */
@@ -620,9 +497,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008785D0 (FUN_008785D0, Moho::CDecalManager::Func18)
-   *
-   * What it does:
    * Finds one decal in `mDecals`, swaps it with the next entry when it is
    * not the last element, then reindexes when the decal exists.
    */
@@ -644,9 +518,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878610 (FUN_00878610, Moho::CDecalManager::Func19)
-   *
-   * What it does:
    * Finds one decal in `mDecals`, swaps it with the previous entry when it
    * is not the first element, then reindexes when a swap is applied.
    */
@@ -662,9 +533,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878020 (FUN_00878020, Moho::CDecalManager::NewDecal)
-   *
-   * What it does:
    * Allocates one terrain decal for the requested runtime index, marks the
    * manager dirty, and forwards to `LoadDecal`.
    */
@@ -679,9 +547,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008780A0 (FUN_008780A0, Moho::CDecalManager::LoadDecal)
-   *
-   * What it does:
    * Loads one existing decal (or allocates a new one), appends it to active
    * manager storage, and updates the decal-index lookup lane.
    */
@@ -707,9 +572,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878460 (FUN_00878460, Moho::CDecalManager::DestroyDecalGroup)
-   *
-   * What it does:
    * Removes one decal-group mapping, erases the group from manager storage,
    * then deletes the group object.
    */
@@ -735,9 +597,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878530 (FUN_00878530, Moho::CDecalManager::AddSplat)
-   *
-   * What it does:
    * Moves one existing decal pointer to the end of the active decal vector
    * and reindexes after the move.
    */
@@ -756,9 +615,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878A90 (FUN_00878A90, Moho::CDecalManager::ProcessRemovals)
-   *
-   * What it does:
    * Fades scheduled decals/splats toward zero alpha and erases fully faded
    * entries from manager storage.
    */
@@ -807,15 +663,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878BE0 (FUN_00878BE0, Moho::CDecalManager::EntitiesInView)
-   *
-   * What it does:
    * Collects one camera-visible entity lane from the manager spatial-db
    * registration and sorts the collected pointer range.
    */
   std::int32_t CDecalManager::EntitiesInView(
     GeomCamera3* const camera,
-    gpg::fastvector<CWldTerrainDecal*>& entities,
+    scfa::fastvector<CWldTerrainDecal*>& entities,
     const bool ignoreDecalLod
   )
   {
@@ -830,15 +683,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878C40 (FUN_00878C40, Moho::CDecalManager::PropsInView)
-   *
-   * What it does:
    * Collects one camera-visible prop lane from the manager spatial-db
    * registration and sorts the collected pointer range.
    */
   std::int32_t CDecalManager::PropsInView(
     GeomCamera3* const camera,
-    gpg::fastvector<CWldTerrainDecal*>& props,
+    scfa::fastvector<CWldTerrainDecal*>& props,
     const bool ignoreDecalLod
   )
   {
@@ -853,9 +703,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878CB0 (FUN_00878CB0, Moho::CDecalManager::Func26)
-   *
-   * What it does: see the header - plain field read, no side effects.
+   * see the header - plain field read, no side effects.
    */
   bool CDecalManager::HasPendingChanges() const
   {
@@ -863,9 +711,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878CA0 (FUN_00878CA0, Moho::CDecalManager::Func25)
-   *
-   * What it does: see the header -- raises the pending-changes flag.
+   * see the header -- raises the pending-changes flag.
    */
   void CDecalManager::MarkPendingChanges()
   {
@@ -873,9 +719,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878CC0 (FUN_00878CC0, Moho::CDecalManager::Func27)
-   *
-   * What it does: clears the pending-changes flag read by HasPendingChanges.
+   * clears the pending-changes flag read by HasPendingChanges.
    */
   void CDecalManager::ClearPendingChanges()
   {
@@ -883,9 +727,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089DF70 (FUN_0089DF70, Moho::CWldSplat::CWldSplat)
-   *
-   * What it does:
    * Seeds the splat's base decal state and leaves the batch-texture lane
    * empty until a name is assigned.
    */
@@ -897,29 +738,20 @@ namespace moho
     , mSplatVertices{}
     , mTex()
   {
-    // Engine fix: retail (0x0089DF70) leaves the four vertices unset, so a splat whose texture never
-    // got an atlas place drew with whatever texture coordinates its memory held.
-    // 0x0089DFE2..0x0089DFF8: after the base registered this entry as a decal
-    // (0x800), the splat re-runs the spatial entry constructor with 0x200.
-    // That is what keeps splats out of the albedo decal pass (which collects
-    // 0x800) and inside the splat composite lane (which collects 0x200).
+    // After the base registered this entry as a decal (0x800), the splat re-runs
+    // the spatial entry constructor with 0x200. That is what keeps splats out of
+    // the albedo decal pass (which collects 0x800) and inside the splat
+    // composite lane (which collects 0x200).
     mEntry.Register(spatialDbOwner, this, kSplatSpatialEntityType);
   }
 
   /**
-   * Address: 0x0089DFE0 (FUN_0089DFE0, Moho::CWldSplat::dtr)
-   * Address: 0x0089E010 (FUN_0089E010, Moho::CWldSplat::~CWldSplat)
-   *
-   * What it does:
    * Releases the retained batch texture and then tears down the terrain
    * decal base lanes.
    */
   CWldSplat::~CWldSplat() = default;
 
   /**
-   * Address: 0x0089E2C0 (FUN_0089E2C0, Moho::CWldSplat::SetName)
-   *
-   * What it does:
    * Stores the splat name, resolves the texture from disk when non-empty,
    * and keeps the previous texture lane intact when the name is empty.
    */
@@ -939,9 +771,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089E090 (FUN_0089E090, Moho::CWldSplat::Update)
-   *
-   * What it does:
    * Advances the base decal state and refreshes the splat vertex positions.
    */
   void CWldSplat::Update()
@@ -951,9 +780,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089E0B0 (FUN_0089E0B0, Moho::CWldSplat::UpdateVertices)
-   *
-   * What it does:
    * Projects the unit quad into world space and samples terrain elevation
    * for each corner.
    */
@@ -962,7 +788,7 @@ namespace moho
     const STIMap* const map = mTerrainRes->mMap;
     const CHeightField* const heightField = map->mHeightField.get();
 
-    const Wm3::Vec2f localCorners[4]{
+    const moho::math::Vector2f localCorners[4]{
       {0.0f, 0.0f},
       {1.0f, 0.0f},
       {1.0f, 1.0f},
@@ -970,7 +796,7 @@ namespace moho
     };
 
     for (std::size_t index = 0; index < 4; ++index) {
-      const Wm3::Vec2f corner = ComputeCorner(localCorners[index]);
+      const moho::math::Vector2f corner = ComputeCorner(localCorners[index]);
       SplatVertex& vertex = mSplatVertices[index];
       vertex.mPosition.x = corner.x;
       vertex.mPosition.z = corner.y;
@@ -979,9 +805,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0089E1F0 (FUN_0089E1F0, Moho::CWldSplat::UpdateBatchTexture)
-   *
-   * What it does:
    * Adds the retained batch texture to the atlas and writes the returned UV
    * rectangle into the splat quad.
    */
@@ -992,7 +815,7 @@ namespace moho
     if (!mTex) {
       return false;
     }
-    const gpg::Rect2f* const uvRect = batcher->AddTexture(mTex);
+    const scfa::Rect2f* const uvRect = batcher->AddTexture(mTex);
     if (uvRect == nullptr) {
       return false;
     }
@@ -1033,9 +856,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00878190 (FUN_00878190, Moho::CDecalManager::NewSplat)
-   *
-   * What it does:
    * Allocates one `CWldSplat`, seeds it from this manager's spatial-db owner
    * and terrain resource lanes, and appends it to `mSplats`.
    */
@@ -1048,14 +868,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x008784C0 (FUN_008784C0, Moho::CDecalManager::NewSplatAt)
-   *
-   * What it does:
    * Creates one splat, assigns type/name/default transform lanes, updates the
    * splat runtime state, and reports success.
    */
   bool CDecalManager::NewSplatAt(
-    const Wm3::Vec3f& position,
+    const moho::math::Vector3f& position,
     const EWldTerrainDecalType type,
     const fa::string& name
   )
@@ -1075,14 +892,10 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877E40 (FUN_00877E40, Moho::CDecalManager::Save)
-   *
-   * What it does:
-   * Writes manager decal counts, serializes active decals, then serializes
-   * all decal groups to the binary writer.
+   * Writes manager decal counts, serializes active decals.
    */
   void CDecalManager::Save(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   )
   {
     writer.Write(mDecalCount);
@@ -1090,14 +903,14 @@ namespace moho
 
     std::uint32_t activeDecalCount = 0u;
     for (CWldTerrainDecal* const decal : mDecals) {
-      if (decal != nullptr && decal->mUnknownA0 == 0u) {
+      if (decal != nullptr) {
         ++activeDecalCount;
       }
     }
     writer.Write(activeDecalCount);
 
     for (CWldTerrainDecal* const decal : mDecals) {
-      if (decal != nullptr && decal->mUnknownA0 == 0u) {
+      if (decal != nullptr) {
         decal->DecalSave(writer);
       }
     }
@@ -1112,13 +925,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008782D0 (FUN_008782D0, Moho::CDecalManager::LoadDecalGroup)
-   *
-   * What it does:
-   * Get-or-create decal group: when `group` is null, allocates a new
-   * CDecalGroup(mNumDecals++) and assigns it a default "Group_<index>" name;
-   * then appends the group to mDecalGroups and registers its index in the
-   * splat-index lookup lane. Returns the group.
+   * Get-or-create decal group: when `group` is null, allocates a new CDecalGroup(mNumDecals++) and assigns it a default
+   * "Group_<index>" name.
    */
   CDecalGroup* CDecalManager::LoadDecalGroup(
     CDecalGroup* group
@@ -1141,15 +949,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877730 (FUN_00877730, Moho::CDecalManager::RebuildLodHistogram)
-   *
-   * What it does:
-   * Rebuilds the decal-area decile LOD histogram (mLodThresholds[0..9]) from the
-   * scale-area (mScale.z * mScale.x) of every decal. Zeroes the array, then walks
-   * every decal collecting the DISTINCT areas (a set dedups; the vector keeps
-   * them in first-seen order). On a non-empty distinct set, sets [0]=0 and, for i
-   * in 1..9, nth-selects the decile element at index floor(count * i * 0.1) and
-   * stores it at [i].
+   * Rebuilds the decal-area decile LOD histogram (mLodThresholds[0..9]) from the scale-area (mScale.z * mScale.x) of
+   * every decal.
    */
   void CDecalManager::RebuildLodHistogram()
   {
@@ -1161,46 +962,16 @@ namespace moho
       return;
     }
 
-    // The binary keeps a std::set<float> purely for dedup and a std::vector<float>
-    // of the distinct areas in first-seen order; a decal's area is stored only the
-    // first time it is seen (insert reports "no existing equal element").
-    //
-    // Address: 0x0087D510 (FUN_0087D510, the MSVC8 `_Tree_val<...>::_Alloc::
-    // allocate` emission for this set's 0x14-byte node: `max_size` folds to
-    // `0xFFFFFFFF / 0x14 = 0xCCCCCCC`, and an over-large request throws
-    // `std::bad_alloc` through `_CxxThrowException` before falling through to
-    // `operator new(count*0x14)`.) This std::set<float> local is what
-    // instantiates it; two sibling `_Buynode` node-initializers share the
-    // same allocator call: 0x0087C990 (the no-argument overload used once,
-    // when this local is default-constructed, to build the empty tree's
-    // self-linked sentinel: `{left=parent=right=0, color=1, isnil=0}`, later
-    // self-linked by the tree ctor) and 0x0087C060 (the value-carrying
-    // overload used by `seenAreas.insert(area)` below to buy each real node:
-    // `{left, parent, right = the three link args, value = *area, color =
-    // 0}`). Both are plain MSVC8 `std::set<float>` template emissions with no
-    // CDecalManager-specific behavior of their own.
-    //
-    // Address: 0x00879810 (FUN_00879810, std::set<float>::insert(area)'s
-    // _Insert dispatcher) -- BST-descends comparing the candidate area
-    // against each node's value (+0x0C, isNil at +0x11), tracks the
-    // last-visited node and descent direction, and on reaching a leaf either
-    // returns the existing equal node with second=false (duplicate area,
-    // matching this loop's "if (seenAreas.insert(area).second)" guard) or
-    // calls buy_node+link (FUN_0087A470, insert_at, below) and returns the
-    // fresh node with second=true. Was wrongly classified
-    // external_dependency ("all-external-callees thunk... no engine
-    // references") -- the body is pure std::set<float> RB-tree descent with
-    // no third-party calls at all, just FUN_0087A470/FUN_87CA10 (both
-    // engine std::set<float> internals). Reached directly from
-    // seenAreas.insert(area) below.
-    // Address: 0x0087A470 (FUN_0087A470, std::set<float>::insert_at) -- the
-    // link+rebalance step FUN_00879810 calls on a miss: (unsigned)size_ >=
-    // 0x1FFFFFFEu guard is max_size() - 1u <= size_ for the 4-byte float
-    // value_type, throwing std::length_error("map/set<T> too long") via the
-    // same logic_error-then-vftable-patch shape used throughout this
-    // codebase's other RB-tree instantiations. Calls buy_node (FUN_0087C060,
-    // cited above) then repairs red-red violations. Reached from
-    // FUN_00879810 immediately above.
+    // against each node's value (isNil), tracks the last-visited
+    // node and descent direction, and on reaching a leaf either returns the
+    // existing equal node with second=false (duplicate area, matching this loop's
+    // "if (seenAreas.insert(area).second)" guard) or calls buy_node+link
+    // (insert_at, below) and returns the fresh node with second=true. Was wrongly
+    // classified external_dependency ("all-external-callees thunk... no engine
+    // references") -- the body is pure std::set<float> RB-tree descent with no
+    // third-party calls at all. Reached directly from seenAreas.insert(area)
+    // below.
+    // Calls buy_node then repairs red-red violations.
     std::set<float> seenAreas;
     std::vector<float> distinctAreas;
 
@@ -1220,18 +991,12 @@ namespace moho
     for (int decile = 1; decile < 10; ++decile) {
       const std::size_t index =
         static_cast<std::size_t>(static_cast<float>(count) * (static_cast<float>(decile) * 0.1f));
-      // Addresses 0x0087D750/0x0087DC80/0x0087E390 are this std::nth_element's
-      // own MSVC8 STL-internal partition/median-of-3/insertion-sort trio for
-      // the float distinctAreas element -- already reproduced by this call.
       std::nth_element(distinctAreas.begin(), distinctAreas.begin() + index, distinctAreas.end());
       mLodThresholds[decile] = distinctAreas[index];
     }
   }
 
   /**
-   * Address: 0x00877CB0 (FUN_00877CB0, Moho::CDecalManager::Func1)
-   *
-   * What it does:
    * Reads one entry out of the decal-area decile histogram RebuildLodHistogram
    * fills in, clamping the index to the ten entries the table actually holds.
    */
@@ -1245,17 +1010,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877CD0 (FUN_00877CD0, Moho::CDecalManager::Load)
-   *
-   * What it does:
-   * Inverse of Save: reads mDecalCount/mNumDecals, then a decal count with each
-   * decal deserialized (new CWldTerrainDecal + DecalLoad + LoadDecal); then a
-   * group count with each group deserialized (new CDecalGroup + ReadFromStream +
-   * LoadDecalGroup); reindexes every decal's mVecIndex, then rebuilds the LOD
-   * histogram.
+   * Inverse of Save: reads mDecalCount/mNumDecals, then a decal count with each decal deserialized (new
+   * CWldTerrainDecal + DecalLoad + LoadDecal).
    */
   void CDecalManager::Load(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const unsigned int version
   )
   {

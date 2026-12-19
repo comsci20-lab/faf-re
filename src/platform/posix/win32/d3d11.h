@@ -2,10 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #255): the part of <d3d11.h> the Linux client uses. The Vulkan backend
-// shares the Direct3D 11 vertex layouts (gpg/gal/backends/d3d11/D3D11VertexLayouts.cpp), which are
-// tables of D3D11_INPUT_ELEMENT_DESC; Linux has no Direct3D 11 itself. Fields have the Windows
-// types and order; the formats are DXGI's (DirectX-Headers' <dxgiformat.h>).
+// Added in our engine implementation (issue #255): the part of <d3d11.h> the Linux client uses.
+// The Vulkan backend shares the Direct3D 11 vertex layouts
+// (scfa/gal/backends/d3d11/D3D11VertexLayouts.cpp), which are tables of D3D11_INPUT_ELEMENT_DESC;
+// Linux has no Direct3D 11 itself. Fields have the Windows types and order; the formats are DXGI's
+// (DirectX-Headers' <dxgiformat.h>).
 
 #if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/d3d11.h is for builds without the Windows SDK"

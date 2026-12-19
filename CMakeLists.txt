@@ -15,19 +15,11 @@ cmake_minimum_required(VERSION 3.25)
 # Options given under their names before 2026-12-08 (FAF_<name>) count for SCFA_<name>.
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/ScfaLegacyNames.cmake")
 
-# ON keeps the binary's exact container sizes, to check the layout asserts against
-# them (src/legacy/containers/Layout.h). Preset clang-x86-retail-layout.
-option(SCFA_RETAIL_LAYOUT "Keep the 2007 binary's exact legacy container layout" OFF)
-
-if(SCFA_RETAIL_LAYOUT)
-  add_compile_definitions(SCFA_RETAIL_LAYOUT=1)
-else()
-  add_compile_definitions(SCFA_RETAIL_LAYOUT=0)
-endif()
-
-# ON stops scfa_engine's C and C++ files after the compiler's front end: errors and static_asserts
-# still fail the build, but no object is written, so nothing can link. For the Layout check workflow.
-option(SCFA_SYNTAX_ONLY "Check scfa_engine's sources without generating code" OFF)
+# Temporary: branches written before the gpg -> scfa namespace rename still compile. Remove once they have moved over.
+add_compile_definitions(
+  gpg=scfa GPG_ASSERT=SCFA_ASSERT GPG_PREREGISTER_INIT=SCFA_PREREGISTER_INIT GPG_NONVIRTUAL_DESTROY=SCFA_NONVIRTUAL_DESTROY
+  GPG_UNREACHABLE=SCFA_ASSERT_UNREACHABLE
+)
 
 # Experimental flow-field pathing (docs/PEER_FEATURES.md, `FlowFieldPathing`): one shared search per move goal instead
 # of one per unit. Compiled in by default and off at run time (`path_FlowField`); a game with it on plays only with
@@ -148,7 +140,6 @@ function(scfa_apply_external_launch_link)
 endfunction()
 
 # --- Dependencies (built here, /MT, read-only sources) ----------------------------------
-add_subdirectory(cmake/deps/wildmagic)
 add_subdirectory(cmake/deps/libjuice)
 add_subdirectory(cmake/deps/libdatachannel)
 add_subdirectory(cmake/deps/zlib)
@@ -156,6 +147,7 @@ add_subdirectory(cmake/deps/monocypher)
 add_subdirectory(cmake/deps/zstd)
 add_subdirectory(cmake/deps/freetype)
 add_subdirectory(cmake/deps/msdfgen)
+add_subdirectory(cmake/deps/lunasvg)
 add_subdirectory(cmake/deps/googletest)
 add_subdirectory(cmake/deps/directxtex)
 add_subdirectory(cmake/deps/imgui)
@@ -187,9 +179,15 @@ endif()
 add_subdirectory(src/netlink)
 # FAF sign-in, HTTP and WebSocket for the map editor and the in-game launcher (.plans/ingame-launcher).
 add_subdirectory(src/online)
+# What the launcher and scfa-re-setup share to install and update the engine and FAF's game files (issue #648).
+add_subdirectory(src/update)
 
 # --- Engine -----------------------------------------------------------------------------
 add_subdirectory(src)
+
+# --- scfa-re-setup and the release signing tool (issue #648), on the engine's own code ---------------------------
+add_subdirectory(tools/setup)
+add_subdirectory(tools/release-sign)
 
 # --- Tests ------------------------------------------------------------------------------
 enable_testing()

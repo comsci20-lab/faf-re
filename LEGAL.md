@@ -1,8 +1,8 @@
 # Legal
 
-scfa-re (named faf-re before 2026-12-08) is an independent reverse-engineering, preservation, and interoperability project based on the Moho engine used by Supreme Commander: Forged Alliance.
+scfa-re (named faf-re before 2026-12-08) is an independent engine for Supreme Commander: Forged Alliance, focused on preservation and on compatibility with the original game.
 
-The project contains reconstructed engine implementations developed through analysis of the original software, alongside independently developed tools and improvements.
+Parts of the engine were reconstructed through analysis of the original software, for compatibility. The rest, including the renderers, networking, dedicated server, editor and tools, was written independently. The reconstructed parts are being replaced with the project's own implementations.
 
 Supreme Commander, Forged Alliance, and the original Moho engine remain the property of their respective rights holders. No ownership of the original software or its intellectual property is claimed.
 
@@ -19,14 +19,8 @@ The project's own code is source-available under [LICENSE](LICENSE). It is not a
 
 Third-party libraries keep their own licenses, found in their folders and listed in the README. Nothing here limits the rights those licenses give.
 
-## Forged Alliance Forever
+## Credits
 
-The engine was reconstructed and optimized over about a year, almost entirely by one person, with help from the contributors named in the README. The reconstruction started from IDA exports of the original binary made by Hdt80bro, 4z0t and others in the Forged Alliance Forever community, with thanks. The engine was offered to Forged Alliance Forever for free and was not taken up.
-
-Forged Alliance Forever (the FAForever organization, its projects and services) and its community have the same terms as everyone else ([LICENSE](LICENSE)):
-
-- Running an official release, as a player or for testing, is permitted.
-- Offering an official release to players, unmodified and exactly as published and signed, by linking to the Releases page or by having a client download it from there and start it, is permitted.
-- Distributing builds made from source, mirroring or re-uploading the releases, modifying a release, or keeping a separate version of the engine is not permitted.
+The engine was built and optimized over about a year, almost entirely by one person, with help from the contributors named in the README. Hdt80bro, 4z0t and others spent years reverse-engineering how the original game works, and their research was the starting point for this engine, with thanks.
 
 This project is not affiliated with or endorsed by the original developers or publishers.

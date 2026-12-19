@@ -1,5 +1,6 @@
-// Engine addition (dedicated-server plan WPL.11), see Libm.h. Ported from musl 1.2.5
-// (src/math/exp.c, exp_data.c, log.c, log_data.c, asin.c); the tables are musl's, unchanged.
+// Added in our engine implementation (dedicated-server plan WPL.11), see Libm.h. Ported from
+// musl 1.2.5 (src/math/exp.c, exp_data.c, log.c, log_data.c, asin.c); the tables are musl's,
+// unchanged.
 //
 // exp, log and their data:
 //   Copyright (c) 2018, Arm Limited.
@@ -59,9 +60,8 @@ namespace fa::libm
       return std::bit_cast<std::uint64_t>(value);
     }
 
-    /// The correctly rounded square root (`sqrtsd`; ARM64's `fsqrt d` is IEEE's too): a
-    /// library sqrt on x86 can be an x87 `fsqrt` that rounds under the caller's precision
-    /// control.
+    /// The correctly rounded square root (`sqrtsd`; ARM64's `fsqrt d` is IEEE's too): a library sqrt on x86 can be an
+    /// x87 `fsqrt` that rounds under the caller's precision control.
     [[nodiscard]] double Sqrt(
       const double value
     ) noexcept
@@ -73,9 +73,8 @@ namespace fa::libm
 #endif
     }
 
-    /// The quiet NaN `(x - x) / (x - x)` gives on x86: `x` itself (quieted) for a NaN, x86's
-    /// default NaN (negative, 0xFFF8000000000000) otherwise (musl's __math_invalid). ARM64's
-    /// default NaN is positive, so the x86 one is spelled out.
+    /// The quiet NaN `(x - x) / (x - x)` gives on x86: `x` itself (quieted) for a NaN, x86's default NaN (negative,
+    /// 0xFFF8000000000000) otherwise (musl's __math_invalid).
     [[nodiscard]] double Invalid(
       const double x
     ) noexcept

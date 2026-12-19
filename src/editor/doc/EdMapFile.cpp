@@ -10,10 +10,10 @@
 #include <exception>
 #include <system_error>
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
-#include "gpg/core/streams/PipeStream.h"
-#include "gpg/core/streams/Stream.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
+#include "scfa/core/streams/PipeStream.h"
+#include "scfa/core/streams/Stream.h"
 #include "legacy/containers/String.h"
 #include "moho/math/MathReflection.h"
 #include "moho/math/QuaternionMath.h"
@@ -26,12 +26,13 @@ namespace scfa::editor
 {
   namespace
   {
-    // CWldMap.cpp's kWorldMapFileMagic and kWorldMapFileVersion: "Map" + 0x1A, version 2 (0x008911C6).
+    // CWldMap.cpp's kWorldMapFileMagic and kWorldMapFileVersion: "Map" + 0x1A,
+    // version 2.
     constexpr std::uint32_t kMapMagic = 0x1A70614DU;
     constexpr std::uint32_t kMapVersion = 2U;
     constexpr std::size_t kPropFloats = 15;
 
-    /** The real path a game path resolves to, as MapLoad finds it (0x00890DA0), or the path itself. */
+    /** The real path a game path resolves to, as MapLoad finds it, or the path itself. */
     [[nodiscard]] std::string Resolved(
       const std::string& path
     )
@@ -47,14 +48,14 @@ namespace scfa::editor
 
     /** A file opened for reading (a real path, or one Resolved gives), or null: DISK_OpenFileRead throws when it isn't
      * there. */
-    [[nodiscard]] fa::auto_ptr<gpg::Stream> OpenRead(
+    [[nodiscard]] fa::auto_ptr<scfa::Stream> OpenRead(
       const std::string& path
     )
     {
       try {
         return moho::DISK_OpenFileRead(path.c_str());
       } catch (const std::exception&) {
-        return fa::auto_ptr<gpg::Stream>(nullptr);
+        return fa::auto_ptr<scfa::Stream>(nullptr);
       }
     }
 
@@ -64,11 +65,11 @@ namespace scfa::editor
       const std::size_t count
     )
     {
-      fa::auto_ptr<gpg::Stream> stream = OpenRead(Resolved(file));
+      fa::auto_ptr<scfa::Stream> stream = OpenRead(Resolved(file));
       if (stream.get() == nullptr) {
         return {};
       }
-      (void)stream->Seek(gpg::Stream::OriginEnd, -static_cast<std::int64_t>(count));
+      (void)stream->Seek(scfa::Stream::OriginEnd, -static_cast<std::int64_t>(count));
       std::vector<char> bytes(count);
       std::size_t got = 0;
       while (got < count) {
@@ -105,7 +106,7 @@ namespace scfa::editor
   {
     // RWldMapPreviewChunk::Load's layout: magic 0xBEEFFEED, version, width and height, the name in UTF-16
     // up to a 0, a count of tag/value pairs, then (version 2 on) the payload's size and the payload.
-    fa::auto_ptr<gpg::Stream> stream = OpenRead(Resolved(file));
+    fa::auto_ptr<scfa::Stream> stream = OpenRead(Resolved(file));
     if (stream.get() == nullptr) {
       return {};
     }
@@ -205,11 +206,11 @@ namespace scfa::editor
       return std::unexpected("the map is incomplete");
     }
     try {
-      fa::auto_ptr<gpg::Stream> stream = moho::DISK_OpenFileWrite(path.string().c_str());
+      fa::auto_ptr<scfa::Stream> stream = moho::DISK_OpenFileWrite(path.string().c_str());
       if (stream.get() == nullptr) {
-        return std::unexpected("can't write " + path.string());
+        return std::unexpected("unwritable: " + path.string());
       }
-      gpg::BinaryWriter writer(stream.get());
+      scfa::BinaryWriter writer(stream.get());
       writer.Write(kMapMagic);
       writer.Write(kMapVersion);
       // The preview as it was read; the game would re-encode the image into other bytes.
@@ -224,9 +225,9 @@ namespace scfa::editor
       // as they were (FindImageChunks finds them in the same order as the file's).
       bool terrain = false;
       {
-        gpg::PipeStream pipe;
+        scfa::PipeStream pipe;
         {
-          gpg::BinaryWriter memory(&pipe);
+          scfa::BinaryWriter memory(&pipe);
           terrain = map.mTerrainRes->Save(memory);
         }
         pipe.VirtFlush();
@@ -244,8 +245,8 @@ namespace scfa::editor
         writer.Write(bytes.data(), bytes.size());
       }
 
-      // The props, in CWldProps::Save's layout (0x00891D50): count, then each path with its NUL and 15
-      // floats. An unchanged prop gets its stored record back, so saving leaves it bit for bit as it was.
+      // The props, in CWldProps::Save's layout: count, then each path with its NUL and 15 floats. An
+      // unchanged prop gets its stored record back, so saving leaves it bit for bit as it was.
       const auto& entries = map.mProps->mEntries;
       writer.Write(static_cast<std::int32_t>(entries.size()));
       for (std::size_t i = 0; i < entries.size(); ++i) {
@@ -277,7 +278,7 @@ namespace scfa::editor
         writer.Write(entry.mTransform.pos_.y);
         writer.Write(entry.mTransform.pos_.z);
         const moho::VAxes3 matrix(entry.mTransform.orient_);
-        for (const Wm3::Vector3f* const row : {&matrix.vX, &matrix.vY, &matrix.vZ}) {
+        for (const moho::math::Vector3f* const row : {&matrix.vX, &matrix.vY, &matrix.vZ}) {
           writer.Write(row->x);
           writer.Write(row->y);
           writer.Write(row->z);
@@ -288,9 +289,9 @@ namespace scfa::editor
         writer.Write(scaled ? props[i].values[13] : 1.0f);
         writer.Write(scaled ? props[i].values[14] : 1.0f);
       }
-      stream->VirtClose(gpg::Stream::ModeBoth);
+      stream->VirtClose(scfa::Stream::ModeBoth);
       if (!preview || !terrain) {
-        return std::unexpected(std::string("writing the ") + (!preview ? "preview" : "terrain") + " failed");
+        return std::unexpected(std::string("saving the ") + (!preview ? "preview" : "terrain") + " failed");
       }
       return {};
     } catch (const std::exception& exception) {
@@ -306,12 +307,12 @@ namespace scfa::editor
   )
   {
     try {
-      fa::auto_ptr<gpg::Stream> stream = OpenRead(path.string());
+      fa::auto_ptr<scfa::Stream> stream = OpenRead(path.string());
       if (stream.get() == nullptr) {
         error = "can't read " + path.string();
         return nullptr;
       }
-      gpg::BinaryReader reader(stream.get());
+      scfa::BinaryReader reader(stream.get());
       std::uint32_t magic = 0;
       std::uint32_t version = 0;
       reader.ReadExact(magic);
@@ -411,9 +412,9 @@ namespace scfa::editor
     std::copy(std::begin(values), std::end(values), record.values);
     record.loaded = transform;
     // Read back by the engine's own loader, from the same floats the writer will write.
-    gpg::PipeStream pipe;
+    scfa::PipeStream pipe;
     {
-      gpg::BinaryWriter writer(&pipe);
+      scfa::BinaryWriter writer(&pipe);
       writer.Write(std::int32_t{1});
       writer.Write("p", 2u);
       for (const float value : record.values) {
@@ -421,7 +422,7 @@ namespace scfa::editor
       }
     }
     pipe.VirtFlush();
-    gpg::BinaryReader reader(&pipe);
+    scfa::BinaryReader reader(&pipe);
     std::unique_ptr<moho::CWldProps> props(moho::WLD_CreateProps());
     moho::CBackgroundTaskControl control{nullptr};
     if (props != nullptr && props->Load(reader, control) && !props->mEntries.empty()) {
@@ -436,7 +437,7 @@ namespace scfa::editor
   )
   {
     out.clear();
-    fa::auto_ptr<gpg::Stream> stream = OpenRead(Resolved(virtualPath));
+    fa::auto_ptr<scfa::Stream> stream = OpenRead(Resolved(virtualPath));
     if (stream.get() == nullptr) {
       return false;
     }

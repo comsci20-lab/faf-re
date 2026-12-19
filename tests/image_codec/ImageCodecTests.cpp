@@ -1,9 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: ImageCodec::WriteDds and the reload DeviceVulkan::UpdateSurface and
-// DeviceD3D12::UpdateSurface do with its output, against whichever d3dx11_43.dll this process
-// loads: Microsoft's on Windows, Wine's under Wine. Wine needs version 11.0 or newer, the first
-// whose D3DX11CreateTextureFromMemory isn't a stub.
+// Added in our engine implementation: ImageCodec::WriteDds and the reload
+// DeviceVulkan::UpdateSurface and DeviceD3D12::UpdateSurface do with its output, against
+// whichever d3dx11_43.dll this process loads: Microsoft's on Windows, Wine's under Wine. Wine
+// needs version 11.0 or newer, the first whose D3DX11CreateTextureFromMemory isn't a stub.
 
 #include <algorithm>
 #include <gtest/gtest.h>
@@ -15,13 +15,13 @@
 #include <print>
 #include <vector>
 
-#include "gpg/gal/backends/common/ImageCodec.h"
-#include "gpg/gal/backends/dxgi/DxgiFormats.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
+#include "scfa/gal/backends/dxgi/DxgiFormats.h"
 
-using gpg::gal::imaging::DecodeOptions;
-using gpg::gal::imaging::FileFormat;
-using gpg::gal::imaging::Image;
-using gpg::gal::imaging::ImageCodec;
+using scfa::gal::imaging::DecodeOptions;
+using scfa::gal::imaging::FileFormat;
+using scfa::gal::imaging::Image;
+using scfa::gal::imaging::ImageCodec;
 
 namespace
 {
@@ -161,7 +161,7 @@ namespace
       );
       return false;
     }
-    const bool blocks = gpg::gal::dxgi::IsBlockCompressed(a.format);
+    const bool blocks = scfa::gal::dxgi::IsBlockCompressed(a.format);
     // X8's fourth byte means nothing: Vulkan samples it as one, and D3DX11 zeroes it from some files.
     const std::uint32_t unusedByteStride = a.format == DXGI_FORMAT_B8G8R8X8_UNORM ? 4U : 0U;
     for (std::size_t index = 0U; index < a.subresources.size(); ++index) {
@@ -345,9 +345,9 @@ namespace
     ImageCodec& codec
   )
   {
-    const bool oldDirect = gpg::gal::imaging::gDdsDirectLoad;
+    const bool oldDirect = scfa::gal::imaging::gDdsDirectLoad;
     for (const bool direct : {false, true}) {
-      gpg::gal::imaging::gDdsDirectLoad = direct;
+      scfa::gal::imaging::gDdsDirectLoad = direct;
       for (const DXGI_FORMAT format : {DXGI_FORMAT_BC3_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM}) {
         for (const bool cube : {false, true}) {
           const Image source = MakeImage(format, 64U, 64U, 7U, cube);
@@ -398,7 +398,7 @@ namespace
         }
       }
     }
-    gpg::gal::imaging::gDdsDirectLoad = oldDirect;
+    scfa::gal::imaging::gDdsDirectLoad = oldDirect;
   }
 
   // A synthetic uncompressed DDS volume: WriteDds deliberately does not encode volumes.
@@ -456,16 +456,15 @@ namespace
     }
   }
 
-  // The original's D3DX9 load, measured on d3dx9_35: a 2D DDS with more than one level drops
-  // min(skip, levels - 1) top levels and keeps the rest byte for byte; a one-level DDS and a PNG
-  // load whole. The levels D3DX builds past a short chain are kept the same way.
+  // The original's D3DX9 load, measured on d3dx9_35: a 2D DDS with more than one level drops min(skip, levels - 1) top
+  // levels and keeps the rest byte for byte; a one-level DDS and a PNG load whole.
   void TestQualitySkipFollowsD3dx9(
     ImageCodec& codec
   )
   {
-    const bool oldDirect = gpg::gal::imaging::gDdsDirectLoad;
+    const bool oldDirect = scfa::gal::imaging::gDdsDirectLoad;
     for (const bool direct : {false, true}) {
-      gpg::gal::imaging::gDdsDirectLoad = direct;
+      scfa::gal::imaging::gDdsDirectLoad = direct;
       for (const DXGI_FORMAT format : {DXGI_FORMAT_BC3_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM}) {
         for (const std::uint32_t levels : {1U, 2U, 3U, 7U}) {
           std::vector<std::uint8_t> file;
@@ -510,7 +509,7 @@ namespace
         }
       }
     }
-    gpg::gal::imaging::gDdsDirectLoad = oldDirect;
+    scfa::gal::imaging::gDdsDirectLoad = oldDirect;
 
     std::vector<std::uint8_t> png;
     const Image source = MakeImage(DXGI_FORMAT_R8G8B8A8_UNORM, 64U, 64U, 1U);
@@ -572,6 +571,177 @@ namespace
     missing.subresources.clear();
     Check(ImageCodec::WriteDds(missing, file) == E_INVALIDARG, "an image without its levels is refused");
   }
+  [[nodiscard]] std::vector<std::uint8_t> FromHex(
+    const char* const hex
+  )
+  {
+    std::vector<std::uint8_t> bytes;
+    for (const char* at = hex; at[0] != '\0' && at[1] != '\0'; at += 2) {
+      const auto nibble = [](const char c) {
+        return static_cast<std::uint8_t>(c <= '9' ? c - '0' : c - 'a' + 10);
+      };
+      bytes.push_back(static_cast<std::uint8_t>((nibble(at[0]) << 4U) | nibble(at[1])));
+    }
+    return bytes;
+  }
+
+  /** A TGA file, its size, and its pixels as B8G8R8A8 rows from the top (null: the file is refused). */
+  struct TgaCase
+  {
+    const char* what;
+    const char* file;
+    std::uint32_t width;
+    std::uint32_t height;
+    const char* pixels;
+  };
+
+  /**
+   * Added in our engine implementation (issue #751): each file decodes to the pixels D3DX9 gives the Direct3D 9
+   * renderer, compared with those pixels written as a DDS and decoded the same way, and TgaAsDds agrees.
+   */
+  void CheckTga(
+    ImageCodec& codec,
+    const TgaCase& test
+  )
+  {
+    const std::vector<std::uint8_t> tga = FromHex(test.file);
+    Image decoded;
+    const HRESULT read = codec.Decode(tga.data(), tga.size(), DecodeOptions{}, decoded);
+    std::vector<std::uint8_t> asDds;
+    const bool converted = ImageCodec::TgaAsDds(tga.data(), tga.size(), asDds);
+    if (test.pixels == nullptr) {
+      Check(FAILED(read) && !converted, test.what, "refused");
+      return;
+    }
+    const std::vector<std::uint8_t> pixels = FromHex(test.pixels);
+    Image expected;
+    expected.Allocate(DXGI_FORMAT_B8G8R8A8_UNORM, test.width, test.height, 1U, 1U);
+    for (std::uint32_t row = 0U; row < test.height; ++row) {
+      std::memcpy(
+        expected.bytes.data() + expected.subresources[0].offset + row * expected.subresources[0].rowPitch,
+        pixels.data() + static_cast<std::size_t>(row) * test.width * 4U,
+        test.width * 4U
+      );
+    }
+    std::vector<std::uint8_t> dds;
+    Image reference;
+    const bool written = SUCCEEDED(ImageCodec::WriteDds(expected, dds)) &&
+      SUCCEEDED(codec.Decode(dds.data(), dds.size(), DecodeOptions{}, reference));
+    std::uint32_t sizeWidth = 0U;
+    std::uint32_t sizeHeight = 0U;
+    const bool sized = SUCCEEDED(codec.GetImageSize(tga.data(), tga.size(), sizeWidth, sizeHeight)) &&
+      sizeWidth == test.width && sizeHeight == test.height;
+    const bool same = written && SUCCEEDED(read) && decoded.format == reference.format &&
+      decoded.width == reference.width && decoded.height == reference.height &&
+      decoded.mipLevels == reference.mipLevels && decoded.bytes == reference.bytes;
+    char detail[96];
+    std::snprintf(
+      detail, sizeof(detail), "decode 0x%08lx, size %ux%u", static_cast<unsigned long>(read), sizeWidth, sizeHeight
+    );
+    Check(same && sized && converted && asDds == dds, test.what, detail);
+  }
+
+  void TestTgaFiles(
+    ImageCodec& codec
+  )
+  {
+    // The pixels are what D3DXLoadSurfaceFromFileInMemory gives for each file in an A8R8G8B8 surface.
+    static constexpr TgaCase kCases[] = {
+      {"32-bit, rows from the bottom",
+       "0000020000000000000000000200020020000102030005060780090a0bff0d0e0f40",
+       2U,
+       2U,
+       "090a0bff0d0e0f400102030005060780"},
+      {"32-bit with alpha bits, rows from the top",
+       "0000020000000000000000000200020020280102030005060780090a0bff0d0e0f40",
+       2U,
+       2U,
+       "0102030005060780090a0bff0d0e0f40"},
+      {"32-bit, columns from the right",
+       "0000020000000000000000000200010020180102031105060722",
+       2U,
+       1U,
+       "0506072201020311"},
+      {"32-bit with no alpha anywhere",
+       "0000020000000000000000000200010020280102030004050600",
+       2U,
+       1U,
+       "0102030004050600"},
+      {"24-bit with an image id",
+       "0300020000000000000000000200020018004949490102030405060708090a0b0c",
+       2U,
+       2U,
+       "070809ff0a0b0cff010203ff040506ff"},
+      {"8-bit grey", "0000030000000000000000000300010008200080ff", 3U, 1U, "000000ff808080ffffffffff"},
+      {"16-bit with alpha bits",
+       "000002000000000000000000030001001020007ce0831f80",
+       3U,
+       1U,
+       "0000ff0000ff00ffff0000ff"},
+      {"16-bit with no alpha bit set", "000002000000000000000000020001001020007c1f00", 2U, 1U, "0000ffffff0000ff"},
+      {"16-bit grey level", "00000200000000000000000001000100102110c2", 1U, 1U, "848484ff"},
+      {"15-bit", "000002000000000000000000020001000f20007c1f80", 2U, 1U, "0000ffffff0000ff"},
+      {"colour map of 24-bit entries",
+       "0001010000020018000000000300010008200a141e28323c010001",
+       3U,
+       1U,
+       "28323cff0a141eff28323cff"},
+      {"colour map of 32-bit entries",
+       "0001010000020020000000000200010008200a141e4028323c800100",
+       2U,
+       1U,
+       "28323c800a141e40"},
+      {"colour map of 32-bit entries with no alpha",
+       "0001010000020020000000000200010008200a141e0028323c000100",
+       2U,
+       1U,
+       "28323cff0a141eff"},
+      {"colour map of 16-bit entries", "000101000002001000000000020001000820007c1f800001", 2U, 1U, "0000ff00ff0000ff"},
+      {"colour map starting at 2", "0001010200020018000000000200010008200a141e28323c0203", 2U, 1U, "0a141eff28323cff"},
+      {"colour map index outside the map",
+       "0001010000020018000000000200010008200a141e28323c0500",
+       2U,
+       1U,
+       "ffffffff0a141eff"},
+      {"run-length colour map",
+       "0001090000020018000000000300010008200a141e28323c8201",
+       3U,
+       1U,
+       "28323cff28323cff28323cff"},
+      {"run-length 32-bit",
+       "00000a00000000000000000003000100202881010203040005060708",
+       3U,
+       1U,
+       "010203040102030405060708"},
+      {"run-length grey", "00000b0000000000000000000300010008208233", 3U, 1U, "333333ff333333ff333333ff"},
+      {"run-length 16-bit with no alpha bit set",
+       "00000a00000000000000000002000100102081007c",
+       2U,
+       1U,
+       "0000ffff0000ffff"},
+      {"run-length 16-bit with alpha bits",
+       "00000a00000000000000000002000100102001007c00fc",
+       2U,
+       1U,
+       "0000ff000000ffff"},
+      {"24-bit carrying an unused colour map", "000102000001001800000000010001001820090909010203", 1U, 1U, "010203ff"},
+      {"cut short", "00000200000000000000000002000100202801020304", 2U, 1U, nullptr},
+      {"16-bit colour map indices", "0001010000020018000000000200010010200a141e28323c01000000", 2U, 1U, nullptr},
+      {"16-bit grey", "0000030000000000000000000100010010204080", 1U, 1U, nullptr},
+      {"8-bit colour", "00000200000000000000000001000100082007", 1U, 1U, nullptr},
+      {"colour-mapped type without a map", "00000100000000000000000001000100082000", 1U, 1U, nullptr},
+      {"compressed type 32", "00002000000000000000000001000100082000", 1U, 1U, nullptr},
+      {"run past the image", "00000a0000000000000000000200010020208201020304", 2U, 1U, nullptr},
+      {"zero width", "000002000000000000000000000001002020", 1U, 1U, nullptr},
+      // A header asking for more than Direct3D takes, or than the file holds, is refused before allocating.
+      {"54161x19825, which overflows a 32-bit size", "00000200000000000000000091d3714d200801020304", 0U, 0U, nullptr},
+      {"16385 wide", "0000020000000000000000000140010020080102030405", 0U, 0U, nullptr},
+      {"16384x16384 run-length in two bytes", "00000a00000000000000000000400040200881ff", 0U, 0U, nullptr},
+    };
+    for (const TgaCase& test : kCases) {
+      CheckTga(codec, test);
+    }
+  }
 } // namespace
 
 class Existing_ImageCodec : public ::testing::Test
@@ -583,8 +753,8 @@ protected:
     if (codec == nullptr) {
       GTEST_SKIP() << "no d3dx11_43.dll or no WARP device";
     }
-    gpg::gal::imaging::gDdsDirectLoad = false;
-    gpg::gal::imaging::gTextureDecodeCache = false;
+    scfa::gal::imaging::gDdsDirectLoad = false;
+    scfa::gal::imaging::gTextureDecodeCache = false;
   }
 
   ImageCodec* codec{nullptr};
@@ -676,4 +846,12 @@ TEST_F(
 )
 {
   TestEncodeMatchesWriteDds(*codec);
+}
+
+TEST_F(
+  Existing_ImageCodec,
+  TgaFiles
+)
+{
+  TestTgaFiles(*codec);
 }

@@ -13,10 +13,6 @@ namespace moho
    * - This enum intentionally covers only the simulation command domain (0..23).
    * - Client/replay control opcodes (50..57) live in EClientMsg.
    * - Lobby and connection lifecycle opcodes (100+ / 200+) live in EMatchLobbyMsg.
-   *
-   * Binary evidence:
-   * - FA 0x006E5A90..0x006E7600 (marshaller writers)
-   * - FA 0x0073C660..0x0073D1B0 (CSimDriver ISTIDriver slots)
    */
   enum class ECmdStreamOp : uint8_t
   {

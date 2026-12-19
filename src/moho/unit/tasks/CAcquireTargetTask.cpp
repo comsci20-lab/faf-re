@@ -8,10 +8,10 @@
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/SerializationError.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/SerializationError.h"
+#include "scfa/core/utils/Global.h"
 #include "legacy/math/X87Math.h"
 #include "moho/misc/StatItem.h"
 #include "moho/misc/Stats.h"
@@ -27,8 +27,8 @@
 #include "moho/command/SSTITarget.h"
 #include "moho/task/ETaskStatus.h"
 #include "moho/unit/core/EFireStateTypeInfo.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
 
@@ -36,80 +36,80 @@ namespace
 {
 
   template <class T>
-  [[nodiscard]] gpg::RRef MakeTrackedRef(
+  [[nodiscard]] scfa::RRef MakeTrackedRef(
     T* object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = nullptr;
-    out.mType = gpg::RTypeOf<T>();
+    out.mType = scfa::RTypeOf<T>();
     if (!object) {
       return out;
     }
 
-    gpg::RType* dynamicType = out.mType;
+    scfa::RType* dynamicType = out.mType;
     try {
-      dynamicType = gpg::LookupRType(typeid(*object));
+      dynamicType = scfa::LookupRType(typeid(*object));
     } catch (...) {
       dynamicType = out.mType;
     }
 
     int32_t baseOffset = 0;
     const bool isDerived = dynamicType->IsDerivedFrom(out.mType, &baseOffset);
-    GPG_ASSERT(isDerived);
+    SCFA_ASSERT(isDerived);
     if (!isDerived) {
       out.mObj = object;
       out.mType = dynamicType;
       return out;
     }
 
-    out.mObj = gpg::CompleteObject(object, baseOffset);
+    out.mObj = scfa::CompleteObject(object, baseOffset);
     out.mType = dynamicType;
     return out;
   }
 
   template <class T>
   [[nodiscard]] T* ReadTrackedPointer(
-    gpg::ReadArchive* archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* archive,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    const scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
 
-    const gpg::RType* const expectedType = gpg::RTypeOf<T>();
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(source, expectedType);
+    const scfa::RType* const expectedType = scfa::RTypeOf<T>();
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, expectedType);
     if (upcast.mObj) {
       return static_cast<T*>(upcast.mObj);
     }
 
     const char* const expectedName = expectedType ? expectedType->GetName() : "null";
     const char* const actualName = source.GetTypeName();
-    const fa::string errorMessage = gpg::STR_Printf(
-      "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+    const fa::string errorMessage = scfa::STR_Printf(
+      "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
       "instead",
       expectedName ? expectedName : "null",
       actualName ? actualName : "null"
     );
-    throw gpg::SerializationError(errorMessage.c_str());
+    throw scfa::SerializationError(errorMessage.c_str());
   }
 
   template <class T>
   void WriteTrackedPointer(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     T* pointer,
-    const gpg::TrackedPointerState state,
-    const gpg::RRef& ownerRef
+    const scfa::TrackedPointerState state,
+    const scfa::RRef& ownerRef
   )
   {
-    const gpg::RRef pointerRef = MakeTrackedRef(pointer);
-    gpg::WriteRawPointer(archive, pointerRef, state, ownerRef);
+    const scfa::RRef pointerRef = MakeTrackedRef(pointer);
+    scfa::WriteRawPointer(archive, pointerRef, state, ownerRef);
   }
 
   constexpr std::int32_t kAcquireTargetRetargetCooldownTicks = 30;
@@ -118,29 +118,16 @@ namespace
   constexpr std::int32_t kAcquireTargetBlacklistTicks = 10;
 
   [[nodiscard]] bool PositionUnchanged(
-    const Wm3::Vector3f& lhs,
-    const Wm3::Vector3f& rhs
+    const moho::math::Vector3f& lhs,
+    const moho::math::Vector3f& rhs
   ) noexcept
   {
-    return std::memcmp(&lhs, &rhs, sizeof(Wm3::Vector3f)) == 0;
+    return std::memcmp(&lhs, &rhs, sizeof(moho::math::Vector3f)) == 0;
   }
 
   /**
-   * Address: 0x006D77B0 (FUN_006D77B0)
-   *
-   * IDA signature:
-   * _DWORD *__usercall sub_6D77B0@<eax>(int weapon@<edi>, int entity@<esi>);
-   *
-   * What it does:
-   * Refreshes this entity's entry in the weapon's blacklist, appending one if
-   * it is not already listed. The scan strides `mBlacklist` by 12 bytes and
-   * recovers each stored entity from its weak-ref owner slot, which is why the
-   * binary reads `*entry ? *entry - 4 : 0` rather than dereferencing directly.
-   *
-   * The binary hardcodes the value 10 because its single call site
-   * (`HandleRetargetProbeOnListenerTick`, 0x005D9630) passes that constant;
-   * it stays a parameter here and the caller supplies
-   * `kAcquireTargetBlacklistTicks`.
+   * Refreshes this entity's entry in the weapon's blacklist, appending one if it is not already listed. The scan
+   * strides `mBlacklist` by 12 bytes and recovers each stored entity from its weak-ref owner slot.
    */
   void AddWeaponBlacklistEntry(
     UnitWeapon& weapon,
@@ -176,28 +163,14 @@ namespace
     clearedTarget.targetIsMobile = false;
     clearedTarget.PickTargetPoint();
 
-    // 0x005D97AD..0x005D97BD: the cleared target goes through
     // UnitWeapon::SetTarget, which also runs the target scripts, the shooter
     // sets, the target-blip lane, the re-aim and the fire-task restage.
     weapon.SetTarget(&clearedTarget);
   }
 
   /**
-   * Address: 0x005D8AD0 (FUN_005D8AD0)
-   *
-   * IDA signature:
-   * char __userpurge sub_5D8AD0@<al>(int target@<ebx>, CAcquireTargetTask *task@<edi>);
-   *
-   * What it does:
-   * Decides whether the acquire-target task should treat the current desired
-   * `target` as exempt (drop it) this tick. Returns true when either:
-   *   1. The unit is attacking, has a guard position (its own guarded-unit
-   *      position when guarding a unit, otherwise its stored guard point), and
-   *      has strayed farther than the blueprint guard-return radius from it, or
-   *   2. The target resolves to an entity, the unit is immobile, and that entity
-   *      is a recon blip the owning army sees as fake (per-army recon flags with
-   *      the low 5 bits clear).
-   * Returns false otherwise. Mirrors FUN_005D8AD0's two-branch structure.
+   * Decides whether the acquire-target task should treat the current desired `target` as exempt (drop it) this tick.
+   * Returns true when either: 1. The unit is attacking, has a guard position (its own guarded-unit 2.
    */
   [[nodiscard]] bool CheckTargetGuardExempt(
     const CAiTarget& target,
@@ -211,16 +184,16 @@ namespace
 
     // Guard position: the guarded unit's live position when guarding a unit,
     // otherwise this unit's stored guard point.
-    Wm3::Vector3f guardPosition = unit->GuardedPos;
+    moho::math::Vector3f guardPosition = unit->GuardedPos;
     if (Unit* const guardedUnit = unit->GetGuardedUnit(); guardedUnit != nullptr) {
       guardPosition = guardedUnit->GetPosition();
     }
 
-    // Wm3::Vector3f::Compare returns true when the vectors differ, so this is a
+    // moho::math::Vector3f::Compare returns true when the vectors differ, so this is a
     // "guard position is set (non-zero)" test.
-    if (const Wm3::Vector3f zero = Wm3::Vector3f::Zero(); guardPosition != zero) {
+    if (const moho::math::Vector3f zero = moho::math::Vector3f::Zero(); guardPosition != zero) {
       const RUnitBlueprintAI& ai = unit->GetBlueprint()->AI;
-      const Wm3::Vec3f& unitPosition = unit->GetPosition();
+      const moho::math::Vector3f& unitPosition = unit->GetPosition();
       const float deltaX = unitPosition.x - guardPosition.x;
       const float deltaY = unitPosition.y - guardPosition.y;
       const float deltaZ = unitPosition.z - guardPosition.z;
@@ -249,28 +222,25 @@ namespace
 namespace moho
 {
   // Both listener subobjects' `sType` lanes and their weak-link-clearing
-  // constructors (0x005D88F0 and 0x005D8930) are `ManyToOneListener<TEvent>`'s
-  // own, in moho/misc/ManyToOneBroadcaster.h, rather than two copies here.
-  gpg::RType* CAcquireTargetTask::sType = nullptr;
-  gpg::RType* CAcquireTargetTask::sPointerType = nullptr;
+  // constructors are `ManyToOneListener<TEvent>`'s own, in
+  // moho/misc/ManyToOneBroadcaster.h, rather than two copies here.
+  scfa::RType* CAcquireTargetTask::sType = nullptr;
+  scfa::RType* CAcquireTargetTask::sPointerType = nullptr;
 
   /**
-   * Address: 0x005DCDF0 (FUN_005DCDF0, Moho::CAcquireTargetTask::GetPointerType)
-   *
-   * What it does:
    * Lazily resolves and caches reflected RTTI for `CAcquireTargetTask*`.
    */
-  gpg::RType* CAcquireTargetTask::GetPointerType()
+  scfa::RType* CAcquireTargetTask::GetPointerType()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(CAcquireTargetTask));
+      sType = scfa::LookupRType(typeid(CAcquireTargetTask));
     }
 
-    gpg::RType* cached = sPointerType;
+    scfa::RType* cached = sPointerType;
     if (!cached) {
-      cached = gpg::preregister_CAcquireTargetTaskPointerTypeStartup();
+      cached = scfa::preregister_CAcquireTargetTaskPointerTypeStartup();
       if (!cached) {
-        cached = gpg::LookupRType(typeid(CAcquireTargetTask*));
+        cached = scfa::LookupRType(typeid(CAcquireTargetTask*));
       }
       sPointerType = cached;
     }
@@ -279,9 +249,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005D8A20 (FUN_005D8A20, ??0CAcquireTargetTask@Moho@@QAE@@Z)
-   *
-   * What it does:
    * Initializes the task, both listener lanes, and the weapon/attacker state
    * tracked by the acquire-target scheduler.
    */
@@ -297,42 +264,21 @@ namespace moho
     , mUpdateAttackerState(0u)
   {
     // Both listener bases arrive with an empty weak-link chain already:
-    // `ManyToOneListener<TEvent>`'s constructor (0x005D88F0 / 0x005D8930) clears
-    // `weakLinkHead_`, and MSVC emits those two base constructions ahead of this
-    // body. The two `static_cast<...>(*this).weakLinkHead_ = 0u` lines that used
-    // to stand here restated that glue as source.
+    // `ManyToOneListener<TEvent>`'s constructor clears `weakLinkHead_`, and MSVC
+    // emits those two base constructions ahead of this body. The two
+    // `static_cast<...>(*this).weakLinkHead_ = 0u` lines that used to stand here
+    // restated that glue as source.
   }
 
   /**
-   * Address: 0x005D88D0 (FUN_005D88D0, scalar deleting thunk)
-   * Address: 0x005D8970 (FUN_005D8970, Moho::CAcquireTargetTask::~CAcquireTargetTask body)
-   *
-   * What it does:
-   * Nothing of its own. The bases run in reverse: the instance counter, the
-   * two listeners' `WeakObject` drains (+0x20 at 0x005D89B9, +0x18 at
-   * 0x005D89E2), then `~CTask` (0x00408CB0).
-   * Slot: 0
+   * Nothing of its own. The bases run in reverse: the instance counter, the two
+   * listeners' `WeakObject` drains, then `~CTask`.
    */
   CAcquireTargetTask::~CAcquireTargetTask() = default;
 
   /**
-   * Address: 0x005D8D10 (FUN_005D8D10, Moho::CAcquireTargetTask::TaskTick)
-   * Slot: 1
-   *
-   * IDA signature:
-   * Moho::ETaskStatus __thiscall TaskTick(Moho::CAcquireTargetTask *this);
-   *
-   * What it does:
-   * One acquire-target scheduler tick. Computes the reschedule interval, then —
-   * unless the unit is mid-unpack-move — resolves the weapon's target for this
-   * tick: honours manual fire and primary-weapon target sharing, evaluates the
-   * attacker's desired target (recording an attacker `State`), and, when no
-   * higher-priority target applies, either intercepts the closest tracked
-   * projectile (`TrackToTarget`) or picks the best enemy blip
-   * (`FindBestEnemy` over `GetBlipsInRange`) and optionally auto-issues an attack
-   * command. Returns `TASKSTATUS_Done` (manual fire), `TASKSTATUS_Wait`
-   * (auto-initiate / can-target / mid-unpack-attacking short-circuit), or the
-   * interval wait value (`ceil(TargetCheckInterval*10)` clamped to >=1, plus 1).
+   * One acquire-target scheduler tick. Computes the reschedule interval, then — unless the unit is mid-unpack-move —
+   * resolves the weapon's target for this tick: honours manual fire and primary-weapon target sharing.
    */
   int CAcquireTargetTask::Execute()
   {
@@ -341,7 +287,7 @@ namespace moho
     // Reschedule interval: ceil(TargetCheckInterval * 10) clamped to at least 1,
     // then +1 (the ">= 2 => wait N-1 beats" band). This is the default return.
     const float intervalTicksFloat = weaponBlueprint->TargetCheckInterval * 10.0f;
-    int intervalTicks = fa::CeilToIntX87(intervalTicksFloat); // 0x005D8D5B..0x005D8D6E
+    int intervalTicks = fa::CeilToIntX87(intervalTicksFloat);
     if (intervalTicks < 1) {
       intervalTicks = 1;
     }
@@ -400,7 +346,7 @@ namespace moho
           mWeapon != primaryWeapon && primaryWeapon->mTarget.HasTarget() &&
           UnitWeapon::CanAttackTarget(&primaryWeapon->mTarget, mWeapon)
         ) {
-          const Wm3::Vec3f targetPositionGun = primaryWeapon->mTarget.GetTargetPosGun(false);
+          const moho::math::Vector3f targetPositionGun = primaryWeapon->mTarget.GetTargetPosGun(false);
           float distanceSq = 0.0f;
           if (mWeapon->TargetSolutionStatusGun(&targetPositionGun, &distanceSq) == ESolutionStatus::TRS_Available) {
             mWeapon->SetTarget(&primaryWeapon->mTarget);
@@ -431,12 +377,11 @@ namespace moho
       reportedState = CAiAttackerImpl::State::AAS_NoTarget;
     } else if (CheckTargetGuardExempt(*desiredTarget, *this) || mAttacker->IsTargetExempt(desiredTarget->GetEntity())) {
       reportedState = CAiAttackerImpl::State::AAS_TargetExempt;
-    } else if (mTargetCooldown != 0 || mWeapon->mUnknown174 == 0u) {
+    } else if (mTargetCooldown != 0 || mWeapon->mAimReachable == 0u) {
       reportedState = CAiAttackerImpl::State::AAS_6;
     } else if (
       desiredTooClose != ESolutionStatus::TRS_Available || UnitWeapon::CanAttackTarget(desiredTarget, mWeapon)
     ) {
-      // `a2.mSpot != 0` in the binary == "too-close status is not Available".
       const bool canFly = mUnit->GetBlueprint()->Air.CanFly != 0u;
       if (canFly || desiredTooClose == ESolutionStatus::TRS_Available) {
         if (
@@ -499,14 +444,14 @@ namespace moho
       }
     }
 
-    // Warn on a zero-radius weapon (mirrors the binary's diagnostic).
+    // Warn on a zero-radius weapon.
     {
       const float instanceMaxRadius = mWeapon->mAttributes.mMaxRadius;
       const float effectiveMaxRadius =
         (instanceMaxRadius < 0.0f) ? mWeapon->mAttributes.mBlueprint->MaxRadius : instanceMaxRadius;
       if (effectiveMaxRadius <= 0.0f) {
-        gpg::Warnf(
-          "%s's weapon %s has 0 max radius.",
+        scfa::Warnf(
+          "%s's weapon %s has max range: 0.",
           mUnit->GetBlueprint()->mBlueprintId.c_str(),
           mWeapon->mWeaponBlueprint->Label.c_str()
         );
@@ -536,8 +481,6 @@ namespace moho
       (instanceMaxRadius < 0.0f) ? mWeapon->mAttributes.mBlueprint->MaxRadius : instanceMaxRadius;
     const float scaledRadius =
       (instanceMaxRadius < 0.0f) ? mWeapon->mAttributes.mBlueprint->MaxRadius : instanceMaxRadius;
-    // 0x005D933D..0x005D9351: `comiss tracked, floor; jbe keep-floor` -- the
-    // product is taken only on an ordered `tracked > floor`; NaN keeps the floor.
     float searchRadius = weaponBlueprint->TrackingRadius * scaledRadius;
     if (!(searchRadius > floorRadius)) {
       searchRadius = floorRadius;
@@ -553,11 +496,10 @@ namespace moho
       return waitStatus;
     }
 
-    // The reschedule value (waitStatus == v6 == intervalTicks + 1) doubles as the
-    // blip staleness bound: a value of 1 would use the raw cached list, but since
-    // v6 is always >= 2, the binary always refreshes through GetBlipsInRange with
-    // a max-age of v6 - 1 (== intervalTicks).
-    gpg::core::FastVectorN<WeakPtr<Entity>, 20>* blipsInRange;
+    // The reschedule value (waitStatus == intervalTicks + 1) doubles as the
+    // blip staleness bound: a value of 1 would use the raw cached list, but it
+    // is always at least 2.
+    scfa::core::FastVectorN<WeakPtr<Entity>, 20>* blipsInRange;
     if (waitStatus == 1) {
       blipsInRange = &mUnit->mBlipsInRange;
     } else {
@@ -603,9 +545,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005D79C0 (FUN_005D79C0)
-   *
-   * What it does:
    * Copies one linked target payload into `outTarget` and relinks its weak
    * entity reference at the source owner-chain head.
    */
@@ -614,17 +553,15 @@ namespace moho
     const CAiTarget* const sourceTarget
   )
   {
-    GPG_ASSERT(outTarget != nullptr);
-    GPG_ASSERT(sourceTarget != nullptr);
+    SCFA_ASSERT(outTarget != nullptr);
+    SCFA_ASSERT(sourceTarget != nullptr);
     if (outTarget == nullptr || sourceTarget == nullptr) {
       return outTarget;
     }
 
     outTarget->targetType = sourceTarget->targetType;
-    // 0x005D79C0..0x005D79E1 is `WeakPtr`'s copy constructor: the slot is taken
-    // from the source and the node pushed onto that chain's head, with no compare
-    // and no unlink first. Both callers pass a freshly constructed, unlinked
-    // target, so constructing the weak pointer over it is that exact step.
+    // Both callers pass a freshly constructed, unlinked target, so constructing
+    // the weak pointer over it is that exact step.
     ::new (&outTarget->targetEntity) WeakPtr<Entity>(sourceTarget->targetEntity);
 
     outTarget->position = sourceTarget->position;
@@ -634,9 +571,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005D78E0 (FUN_005D78E0)
-   *
-   * What it does:
    * Resolves one desired target from the attacker's attached parent unit and
    * returns that entity when attack/range checks pass.
    */
@@ -680,9 +614,6 @@ namespace moho
     return desiredTarget.GetEntity();
   }
 
-  /**
-   * Address: 0x005D97F0 (FUN_005D97F0, listener callback lane)
-   */
   int CAcquireTargetTask::OnEvent(
     const EProjectileImpactEvent event
   )
@@ -690,7 +621,6 @@ namespace moho
     if (mWeapon == nullptr || mWeapon->mWeaponBlueprint == nullptr) {
       return event;
     }
-    // 0x005D97F9 / 0x005D9839: `cmp byte [bp+13Fh], 0` -- ReTargetOnMiss.
     if (mWeapon->mWeaponBlueprint->ReTargetOnMiss == 0u) {
       return event;
     }
@@ -702,15 +632,12 @@ namespace moho
 
     if (event == ProjectileImpactEvent_HitTarget || event == ProjectileImpactEvent_SelfOrProjectile) {
       mTargetCooldown = 0;
-      mWeapon->mUnknown170 = 0;
+      mWeapon->mRetargetProbeCount = 0;
     }
 
     return event;
   }
 
-  /**
-   * Address: 0x005D9830 (FUN_005D9830, listener callback lane)
-   */
   int CAcquireTargetTask::OnEvent(
     const ECollisionBeamEvent event
   )
@@ -718,7 +645,6 @@ namespace moho
     if (mWeapon == nullptr || mWeapon->mWeaponBlueprint == nullptr) {
       return event;
     }
-    // 0x005D97F9 / 0x005D9839: `cmp byte [bp+13Fh], 0` -- ReTargetOnMiss.
     if (mWeapon->mWeaponBlueprint->ReTargetOnMiss == 0u) {
       return event;
     }
@@ -730,25 +656,21 @@ namespace moho
 
     if (event == CollisionBeamEvent_HitTarget || event == CollisionBeamEvent_Irrelavent) {
       mTargetCooldown = 0;
-      mWeapon->mUnknown170 = 0;
+      mWeapon->mRetargetProbeCount = 0;
     }
 
     return event;
   }
 
   /**
-   * Address: 0x005D9630 (FUN_005D9630, helper used by listener action==1 lanes)
-   *
-   * What it does:
-   * Probes desired/current entity targets for repeated stationary-aim cases,
-   * then either repicks aim-spot, applies cooldown tagging, or blacklists and
-   * clears the stuck target lane.
+   * Probes desired/current entity targets for repeated stationary-aim cases, then either repicks aim-spot, applies
+   * cooldown tagging, or blacklists and clears the stuck target lane.
    */
   void CAcquireTargetTask::HandleRetargetProbeOnListenerTick()
   {
-    GPG_ASSERT(mWeapon != nullptr);
-    GPG_ASSERT(mAttacker != nullptr);
-    GPG_ASSERT(mUnit != nullptr);
+    SCFA_ASSERT(mWeapon != nullptr);
+    SCFA_ASSERT(mAttacker != nullptr);
+    SCFA_ASSERT(mUnit != nullptr);
     if (mWeapon == nullptr || mAttacker == nullptr || mUnit == nullptr) {
       return;
     }
@@ -764,8 +686,8 @@ namespace moho
         desiredEntity->mVarDat.mLayerMask != LAYER_Air &&
         PositionUnchanged(desiredEntity->mVarDat.mCurTransform.pos_, desiredEntity->mVarDat.mLastTransform.pos_)
       ) {
-        ++mWeapon->mUnknown170;
-        if (mWeapon->mUnknown170 > kAcquireTargetRetargetReprobeThresholdPrimary) {
+        ++mWeapon->mRetargetProbeCount;
+        if (mWeapon->mRetargetProbeCount > kAcquireTargetRetargetReprobeThresholdPrimary) {
           mTargetCooldown = kAcquireTargetRetargetCooldownTicks;
           return;
         }
@@ -784,8 +706,8 @@ namespace moho
         currentTargetEntity->mVarDat.mCurTransform.pos_, currentTargetEntity->mVarDat.mLastTransform.pos_
       )
     ) {
-      ++mWeapon->mUnknown170;
-      if (mWeapon->mUnknown170 > kAcquireTargetRetargetReprobeThresholdSecondary) {
+      ++mWeapon->mRetargetProbeCount;
+      if (mWeapon->mRetargetProbeCount > kAcquireTargetRetargetReprobeThresholdSecondary) {
         AddWeaponBlacklistEntry(*mWeapon, currentTargetEntity, kAcquireTargetBlacklistTicks);
         ResetWeaponTargetAfterRetargetProbe(*mWeapon);
         return;
@@ -795,21 +717,18 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x005E16A0 (FUN_005E16A0, Moho::CAcquireTargetTask::MemberDeserialize)
-   */
   void CAcquireTargetTask::MemberDeserialize(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     const int /*version*/,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RType* const baseTaskType = gpg::CachedLookup<CTask>(CTask::sType);
+    scfa::RType* const baseTaskType = scfa::CachedLookup<CTask>(CTask::sType);
     archive->Read(baseTaskType, this, ownerRef);
 
     mWeapon = ReadTrackedPointer<UnitWeapon>(archive, ownerRef);
@@ -822,38 +741,31 @@ namespace moho
     mUpdateAttackerState = updateAttackerState ? 1u : 0u;
   }
 
-  /**
-   * Address: 0x005E1750 (FUN_005E1750, Moho::CAcquireTargetTask::MemberSerialize)
-   */
   void CAcquireTargetTask::MemberSerialize(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const int /*version*/,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    gpg::RType* const baseTaskType = gpg::CachedLookup<CTask>(CTask::sType);
+    scfa::RType* const baseTaskType = scfa::CachedLookup<CTask>(CTask::sType);
     archive->Write(baseTaskType, this, ownerRef);
 
-    WriteTrackedPointer(archive, mWeapon, gpg::TrackedPointerState::Unowned, ownerRef);
-    WriteTrackedPointer(archive, mAttacker, gpg::TrackedPointerState::Unowned, ownerRef);
-    WriteTrackedPointer(archive, mUnit, gpg::TrackedPointerState::Unowned, ownerRef);
+    WriteTrackedPointer(archive, mWeapon, scfa::TrackedPointerState::Unowned, ownerRef);
+    WriteTrackedPointer(archive, mAttacker, scfa::TrackedPointerState::Unowned, ownerRef);
+    WriteTrackedPointer(archive, mUnit, scfa::TrackedPointerState::Unowned, ownerRef);
 
     archive->WriteInt(mTargetCooldown);
     archive->WriteBool(mUpdateAttackerState != 0u);
   }
 
   /**
-   * Address: 0x005D8C40 (FUN_005D8C40, Moho::CAcquireTargetTask::CheckAutoInitiate)
-   *
-   * What it does:
-   * Returns true when auto-initiate should repick targeting because the queue
-   * head is missing or the final attack command resolves to a dead/queued
-   * focus entity.
+   * Returns true when auto-initiate should repick targeting because the queue head is missing or the final attack
+   * command resolves to a dead/queued focus entity.
    */
   bool CAcquireTargetTask::CheckAutoInitiate() const
   {
@@ -880,9 +792,6 @@ namespace moho
       ) {
         CAiTarget commandTarget{};
         CopyLinkedTargetFromPointer(&commandTarget, &currentCommand->mTarget);
-        // 0x005D8CC6 reads the command target's raw weak slot (FUN_005D5980,
-        // `[cmd+120h] - 4`), not `GetEntity`: a recon blip is tested for
-        // death itself, never resolved to its source unit.
         Entity* const focusEntity = commandTarget.targetEntity.GetObjectPtr();
         if (
           commandTarget.targetType == EAiTargetType::AITARGET_Entity &&
@@ -899,21 +808,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CAcquireTargetTask>`, vtable 0x00E1EB24.
-   *
-   * Address: 0x00BCE930 (FUN_00BCE930 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF84C0 (FUN_00BF84C0 -- the global's destructor.)
-   * Address: 0x005DC190 (FUN_005DC190 -- `Init`.)
-   * Address: 0x005D9870 (FUN_005D9870 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005D9880 (FUN_005D9880 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CAcquireTargetTaskSerializer : gpg::SerSaveLoadHelper<CAcquireTargetTask>
+  struct CAcquireTargetTaskSerializer : scfa::SerSaveLoadHelper<CAcquireTargetTask>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B016C -- process-global `CAcquireTargetTaskSerializer` singleton.
   moho::CAcquireTargetTaskSerializer gCAcquireTargetTaskSerializer;
 } // namespace

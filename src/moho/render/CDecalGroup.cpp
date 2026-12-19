@@ -5,17 +5,13 @@
 #include <algorithm>
 #include <cstring>
 
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/BinaryWriter.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryWriter.h"
 #include "moho/render/CWldTerrainDecal.h"
 
 namespace moho
 {
   /**
-   * Address: 0x00877280 (FUN_00877280, ??0CDecalGroup@Moho@@QAE@@Z)
-   * Mangled: ??0CDecalGroup@Moho@@QAE@@Z
-   *
-   * What it does:
    * Initializes one decal-group object with the provided group index, empty
    * display name string, and empty decal-index vector lanes.
    */
@@ -32,14 +28,10 @@ namespace moho
     mName.bx.buf[0] = '\0';
 
     // fa::vector's default constructor already null-initialises all three
-    // lanes; the binary's explicit zeroing here IS that constructor inlined.
+    // lanes.
   }
 
   /**
-   * Address: 0x008772D0 (FUN_008772D0, ??1CDecalGroup@Moho@@QAE@@Z)
-   * Deleting thunk: 0x00877670 (FUN_00877670, Moho::CDecalGroup::dtr)
-   *
-   * What it does:
    * Releases owned decal-index storage and heap-backed name storage, then
    * resets the object into base `IDecalGroup` empty state lanes.
    */
@@ -57,9 +49,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877320 (FUN_00877320, Moho::CDecalGroup::GetIndex)
-   *
-   * What it does:
    * Returns the address of the stored group index lane.
    */
   std::int32_t* CDecalGroup::GetIndex()
@@ -68,9 +57,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877330 (FUN_00877330, Moho::CDecalGroup::GetName2)
-   *
-   * What it does:
    * Returns mutable access to the group display-name string lane.
    */
   fa::string* CDecalGroup::GetName()
@@ -79,9 +65,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877340 (FUN_00877340, Moho::CDecalGroup::GetName1)
-   *
-   * What it does:
    * Duplicate vtable lane for mutable group display-name string access.
    */
   fa::string* CDecalGroup::GetNameAlias()
@@ -90,9 +73,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877350 (FUN_00877350, Moho::CDecalGroup::GetDecals2)
-   *
-   * What it does:
    * Returns mutable access to the tracked decal-index vector lane.
    */
   fa::vector<std::int32_t>* CDecalGroup::GetDecals()
@@ -101,9 +81,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877360 (FUN_00877360, Moho::CDecalGroup::GetDecals1)
-   *
-   * What it does:
    * Duplicate vtable lane for mutable tracked decal-index vector access.
    */
   fa::vector<std::int32_t>* CDecalGroup::GetDecalsAlias()
@@ -112,9 +89,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877410 (FUN_00877410, Moho::CDecalGroup::RemoveFromGroup)
-   *
-   * What it does:
    * Removes one matching decal-index lane from `mDecals` and compacts the
    * trailing entries.
    */
@@ -131,15 +105,8 @@ namespace moho
     (void)mDecals.erase(found);
   }
 
-  /**
-   * Address: 0x008775C0 (FUN_008775C0, Moho::CDecalGroup::WriteToStream)
-   *
-   * What it does:
-   * Writes group index/name plus every tracked decal index to the binary
-   * writer in save-stream order.
-   */
   void CDecalGroup::WriteToStream(
-    gpg::BinaryWriter& writer
+    scfa::BinaryWriter& writer
   )
   {
     writer.Write(mIndex);
@@ -153,13 +120,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008773A0 (FUN_008773A0, Moho::CDecalGroup::Func4)
-   * Slot: 6
-   *
-   * What it does:
-   * Reads `decal->mIndex` (`mov edx, [edx+18h]`), overwrites the incoming
-   * argument slot with it, and tail-jumps to slot 7 (`jmp [vtbl+0x1C]`).
-   * `decal` is dereferenced unconditionally.
+   * Reads `decal->mIndex`, overwrites the incoming argument slot with it, and
+   * tail-jumps to slot 7. `decal` is dereferenced unconditionally.
    */
   bool CDecalGroup::Contains(
     CWldTerrainDecal* const decal
@@ -169,13 +131,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877370 (FUN_00877370, Moho::CDecalGroup::HasDecal)
-   * Slot: 7
-   *
-   * What it does:
-   * Walks `mDecals` from begin (`[this+0x28]`) to end (`[this+0x2C]`) looking
-   * for `decalIndex`, then returns `end != cursor` -- true when the walk broke
-   * early on a match, false when it ran to the end or the vector was empty.
+   * Walks `mDecals` from begin to end looking for `decalIndex`, then returns
+   * `end != cursor` -- true when the walk broke early on a match, false when it ran to the end or the vector was empty.
    */
   bool CDecalGroup::Contains(
     const std::int32_t decalIndex
@@ -185,12 +142,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008773F0 (FUN_008773F0, Moho::CDecalGroup::Func6)
-   * Slot: 8
-   *
-   * What it does:
-   * Reads `decal->mIndex` and tail-jumps to slot 9 (`jmp [vtbl+0x24]`).
-   * `decal` is dereferenced unconditionally.
+   * Reads `decal->mIndex` and tail-jumps to slot 9. `decal` is dereferenced
+   * unconditionally.
    */
   void CDecalGroup::Add(
     CWldTerrainDecal* const decal
@@ -200,13 +153,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x008773C0 (FUN_008773C0, Moho::CDecalGroup::AddToGroup)
-   * Slot: 9
-   *
-   * What it does:
-   * Dispatches slot 7 (`call [vtbl+0x1C]`) to test membership and returns when
-   * it reports the index is already tracked; otherwise appends it to `mDecals`
-   * (`sub_686E80`, the `fa::vector<std::int32_t>` push_back emission).
+   * Dispatches slot 7 to test membership and returns when it reports the index
+   * is already tracked; otherwise appends it to `mDecals`.
    */
   void CDecalGroup::Add(
     const std::int32_t decalIndex
@@ -218,12 +166,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877460 (FUN_00877460, Moho::CDecalGroup::Func8)
-   * Slot: 10
-   *
-   * What it does:
-   * Reads `decal->mIndex` and tail-jumps to slot 11 (`jmp [vtbl+0x2C]`).
-   * `decal` is dereferenced unconditionally.
+   * Reads `decal->mIndex` and tail-jumps to slot 11. `decal` is dereferenced
+   * unconditionally.
    */
   void CDecalGroup::RemoveFromGroup(
     CWldTerrainDecal* const decal
@@ -233,15 +177,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x00877480 (FUN_00877480, Moho::CDecalGroup::ReadFromStream)
-   *
-   * What it does:
    * Inverse of `WriteToStream`: empties the decal-index lane in place, then
-   * reads the group index, name, decal count, and that many decal indices from
-   * the binary reader in the same field order the save stream wrote.
+   * reads the group index, name, decal count.
    */
   void CDecalGroup::ReadFromStream(
-    gpg::BinaryReader& reader,
+    scfa::BinaryReader& reader,
     const int version
   )
   {

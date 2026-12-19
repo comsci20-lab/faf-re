@@ -4,7 +4,7 @@
 
 #include <typeinfo>
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -13,59 +13,38 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0089C8A0 (FUN_0089C8A0, static-init lane)
-   * Address: 0x00C08470 (FUN_00C08470, atexit destructor of the CWldTerrainDecalTYPETypeInfo object; registered by
-   * 0x00BE7CC0)
-   *
-   * What it does:
-   * Constructs the static descriptor on first call; the constructor is what
-   * performs the `PreRegisterRType`, so one construction is the whole
-   * registration.
+   * Constructs the static descriptor on first call; the constructor is what performs the `PreRegisterRType`, so one
+   * construction is the whole registration.
    */
-  gpg::REnumType* preregister_CWldTerrainDecalTYPETypeInfo()
+  scfa::REnumType* preregister_CWldTerrainDecalTYPETypeInfo()
   {
     static moho::CWldTerrainDecalTYPETypeInfo sInstance;
     return &sInstance;
   }
 
   /**
-   * Address: 0x0089C8A0 (FUN_0089C8A0, Moho::CWldTerrainDecalTYPETypeInfo::ctor)
-   *
-   * What it does:
    * Preregisters the reflected `EWldTerrainDecalType` enum metadata.
    */
   CWldTerrainDecalTYPETypeInfo::CWldTerrainDecalTYPETypeInfo()
   {
-    gpg::PreRegisterRType(typeid(EWldTerrainDecalType), this);
+    scfa::PreRegisterRType(typeid(EWldTerrainDecalType), this);
   }
 
-  /**
-   * Address: 0x0089C930 (FUN_0089C930, Moho::CWldTerrainDecalTYPETypeInfo::dtr)
-   */
   CWldTerrainDecalTYPETypeInfo::~CWldTerrainDecalTYPETypeInfo() = default;
 
-  /**
-   * Address: 0x0089C920 (FUN_0089C920, Moho::CWldTerrainDecalTYPETypeInfo::GetName)
-   */
   const char* CWldTerrainDecalTYPETypeInfo::GetName() const
   {
     return "CWldTerrainDecal::TYPE";
   }
 
-  /**
-   * Address: 0x0089C900 (FUN_0089C900, Moho::CWldTerrainDecalTYPETypeInfo::Init)
-   */
   void CWldTerrainDecalTYPETypeInfo::Init()
   {
     size_ = sizeof(EWldTerrainDecalType);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddEnums();
     Finish();
   }
 
-  /**
-   * Address: 0x0089C960 (FUN_0089C960, Moho::CWldTerrainDecalTYPETypeInfo::AddEnums)
-   */
   void CWldTerrainDecalTYPETypeInfo::AddEnums()
   {
     mPrefix = "CWldTerrainDecal::TYPE_";
@@ -84,13 +63,10 @@ namespace moho
   }
 } // namespace moho
 
-// Phase-1 pre-registration: no recovered consumer resolves
-// `CWldTerrainDecal::TYPE` through gpg::LookupRType yet - CWldTerrainDecal
-// itself maps type names via its own sTypeDesc table. The binary still
-// pre-registers the enum (registrar FUN_00BE7CC0), so the descriptor is
-// published here rather than left absent from the type map. See
-// StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// Phase-1 pre-registration: no consumer resolves `CWldTerrainDecal::TYPE`
+// through scfa::LookupRType yet - CWldTerrainDecal itself maps type names via
+// its own sTypeDesc table. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_CWldTerrainDecalTYPETypeInfo_89c8a0,
   moho::preregister_CWldTerrainDecalTYPETypeInfo
 )

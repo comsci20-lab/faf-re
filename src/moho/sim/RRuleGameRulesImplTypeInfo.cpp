@@ -8,7 +8,7 @@
 
 #include "moho/sim/RRuleGameRules.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -33,60 +33,45 @@ namespace
 
 namespace moho
 {
-  gpg::RType* RRuleGameRulesImpl::sType = nullptr;
+  scfa::RType* RRuleGameRulesImpl::sType = nullptr;
 
-  gpg::RType* RRuleGameRulesImpl::StaticGetClass()
+  scfa::RType* RRuleGameRulesImpl::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(RRuleGameRulesImpl));
+      sType = scfa::LookupRType(typeid(RRuleGameRulesImpl));
     }
     return sType;
   }
 
-  /**
-   * Address: 0x0052B5E0 (FUN_0052B5E0, Moho::RRuleGameRulesImplTypeInfo::RRuleGameRulesImplTypeInfo)
-   */
   RRuleGameRulesImplTypeInfo::RRuleGameRulesImplTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RRuleGameRulesImpl), this);
+    scfa::PreRegisterRType(typeid(RRuleGameRulesImpl), this);
   }
 
-  /**
-   * Address: 0x0052B670 (FUN_0052B670)
-   */
   RRuleGameRulesImplTypeInfo::~RRuleGameRulesImplTypeInfo() = default;
 
-  /**
-   * Address: 0x0052B660 (FUN_0052B660, Moho::RRuleGameRulesImplTypeInfo::GetName)
-   */
   const char* RRuleGameRulesImplTypeInfo::GetName() const
   {
     return "RRuleGameRulesImpl";
   }
 
-  /**
-   * Address: 0x0052B640 (FUN_0052B640, Moho::RRuleGameRulesImplTypeInfo::Init)
-   */
   void RRuleGameRulesImplTypeInfo::Init()
   {
     size_ = sizeof(RRuleGameRulesImpl);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddBase_RRuleGameRules(this);
     Finish();
   }
 
   /**
-   * Address: 0x00533250 (FUN_00533250, Moho::RRuleGameRulesImplTypeInfo::AddBase_RRuleGameRules)
-   *
-   * What it does:
    * Registers `RRuleGameRules` as this type's reflected base at offset 0.
    */
   void RRuleGameRulesImplTypeInfo::AddBase_RRuleGameRules(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::RField baseField{};
+    scfa::RField baseField{};
     baseField.mType = RRuleGameRules::StaticGetClass();
     baseField.mName = baseField.mType->GetName();
     baseField.mOffset = 0;
@@ -95,9 +80,6 @@ namespace moho
     typeInfo->AddBase(baseField);
   }
 
-  /**
-   * Address: 0x00BC8EF0 (FUN_00BC8EF0, register_RRuleGameRulesImplTypeInfoStartup)
-   */
   void register_RRuleGameRulesImplTypeInfoStartup()
   {
     (void)AcquireRRuleGameRulesImplTypeInfo();
@@ -105,8 +87,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_RRuleGameRulesImplTypeInfoStartup_b5a065,
   moho::register_RRuleGameRulesImplTypeInfoStartup
 )

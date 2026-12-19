@@ -13,10 +13,10 @@
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiFormationInstance.h"
 #include "moho/ai/CAiFormationDBImpl.h"
 #include "moho/ai/IFormationInstanceCountedPtrReflection.h"
@@ -48,27 +48,23 @@ namespace
 {
 
   /**
-   * Reflection-mediated downcast of a blueprint reference to `RUnitBlueprint`,
-   * matching the `RRef_REntityBlueprint` + `REF_UpcastPtr` pair the binary
-   * performs at 0x006EE5E6. Returns null when the blueprint is not a unit
-   * blueprint.
+   * Reflection-mediated downcast of a blueprint reference to `RUnitBlueprint`.
+   * Returns null when the blueprint is not a unit blueprint.
    */
   [[nodiscard]] const RUnitBlueprint* AsUnitBlueprint(
     REntityBlueprint* const blueprint
   )
   {
-    gpg::RRef blueprintRef{};
-    blueprintRef = gpg::MakeRRef<moho::REntityBlueprint>(blueprint);
+    scfa::RRef blueprintRef{};
+    blueprintRef = scfa::MakeRRef<moho::REntityBlueprint>(blueprint);
 
-    const gpg::RRef unitRef = gpg::REF_UpcastPtr(blueprintRef, gpg::RTypeOf<RUnitBlueprint>());
+    const scfa::RRef unitRef = scfa::REF_UpcastPtr(blueprintRef, scfa::RTypeOf<RUnitBlueprint>());
     return static_cast<const RUnitBlueprint*>(unitRef.mObj);
   }
 
   /**
    * True when `queued` is the blueprint the unit currently described by
-   * `current` upgrades into. The binary tests this two ways: a queued
-   * blueprint that names a seed unit must name *this* unit, otherwise the
-   * queued blueprint's own id must be what the current blueprint upgrades to.
+   * `current` upgrades into.
    */
   [[nodiscard]] bool ContinuesUpgradeChain(
     const RUnitBlueprint& current,
@@ -83,9 +79,8 @@ namespace
   }
 
   /**
-   * Categories the unit can still build once it has become `blueprint`: the
-   * army's buildable filter narrowed to that blueprint's build categories,
-   * minus whatever the unit's own attributes restrict.
+   * Categories the unit can still build once it has become `blueprint`: the army's buildable filter narrowed to that
+   * blueprint's build categories, minus whatever the unit's own attributes restrict.
    */
   [[nodiscard]] EntityCategorySet BuildableAfterBecoming(
     const RUnitBlueprint& blueprint,
@@ -102,22 +97,8 @@ namespace
   }
 
   /**
-   * Address: 0x006EE4F0 (FUN_006EE4F0, sub_6EE4F0)
-   *
-   * IDA signature:
-   * void __stdcall sub_6EE4F0(Moho::CUnitCommandQueue *queue);
-   *
-   * What it does:
-   * Revalidates a unit's queued build and upgrade orders after its upgrade
-   * chain changed, and drops the ones that are no longer reachable.
-   *
-   * It walks the queue front to back carrying two pieces of state: the
-   * blueprint the unit will be by the time each order runs, and the set of
-   * categories it can build by then. Build orders survive only while their
-   * blueprint is still inside that set; upgrade orders survive only while they
-   * continue the chain, and each surviving upgrade advances the blueprint and
-   * widens the buildable set with whatever that upgrade unlocks. Everything
-   * else is unlinked from the queue, which is then flagged for refresh.
+   * Revalidates a unit's queued build and upgrade orders after its upgrade chain changed, and drops the ones that are
+   * no longer reachable.
    */
   void PruneQueuedCommandsInvalidatedByUpgradeChange(
     CUnitCommandQueue& queue
@@ -171,9 +152,6 @@ namespace
   }
 
   /**
-   * Address: 0x006EB6C0 (FUN_006EB6C0)
-   *
-   * What it does:
    * Returns cached `CUnitCommand` metatable object from Lua object-factory
    * storage.
    */
@@ -186,23 +164,23 @@ namespace
 
   constexpr std::uint32_t kNoTargetEntityId = 0xF0000000u;
 
-  [[nodiscard]] gpg::RType* ResolveBroadcasterCommandEventType()
+  [[nodiscard]] scfa::RType* ResolveBroadcasterCommandEventType()
   {
-    static gpg::RType* sType = nullptr;
+    static scfa::RType* sType = nullptr;
     if (!sType) {
       sType = register_Broadcaster_ECommandEvent_RType();
       if (!sType) {
-        sType = gpg::LookupRType(typeid(Broadcaster<ECommandEvent>));
+        sType = scfa::LookupRType(typeid(Broadcaster<ECommandEvent>));
       }
     }
     return sType;
   }
 
-  [[nodiscard]] gpg::RType* ResolveWeakPtrCUnitCommandVectorType()
+  [[nodiscard]] scfa::RType* ResolveWeakPtrCUnitCommandVectorType()
   {
-    static gpg::RType* sType = nullptr;
+    static scfa::RType* sType = nullptr;
     if (!sType) {
-      sType = gpg::LookupRType(typeid(fa::vector<WeakPtr<CUnitCommand>>));
+      sType = scfa::LookupRType(typeid(fa::vector<WeakPtr<CUnitCommand>>));
       if (!sType) {
         sType = register_WeakPtr_CUnitCommand_VectorType_00();
       }
@@ -210,11 +188,11 @@ namespace
     return sType;
   }
 
-  [[nodiscard]] gpg::RType* ResolveWeakPtrUnitType()
+  [[nodiscard]] scfa::RType* ResolveWeakPtrUnitType()
   {
-    gpg::RType* sType = WeakPtr<Unit>::sType;
+    scfa::RType* sType = WeakPtr<Unit>::sType;
     if (!sType) {
-      sType = gpg::LookupRType(typeid(WeakPtr<Unit>));
+      sType = scfa::LookupRType(typeid(WeakPtr<Unit>));
       if (!sType) {
         sType = register_WeakPtr_Unit_Type_00();
       }
@@ -223,22 +201,19 @@ namespace
     return sType;
   }
 
-  [[nodiscard]] gpg::RType* ResolveCountedPtrIFormationInstanceType()
+  [[nodiscard]] scfa::RType* ResolveCountedPtrIFormationInstanceType()
   {
-    gpg::RType* sType = CountedPtr<IFormationInstance>::sType;
+    scfa::RType* sType = CountedPtr<IFormationInstance>::sType;
     if (!sType) {
       register_IFormationInstanceCountedPtrReflection();
-      sType = gpg::LookupRType(typeid(CountedPtr<IFormationInstance>));
+      sType = scfa::LookupRType(typeid(CountedPtr<IFormationInstance>));
       CountedPtr<IFormationInstance>::sType = sType;
     }
     return sType;
   }
 
-  // The serializer works on the `Broadcaster` secondary base. That slice sits at
-  // +0x34 in the binary layout, which is exactly where the compiler puts it:
-  // `CUnitCommand : public CScriptObject, public Broadcaster<ECommandEvent>` and
-  // `sizeof(CScriptObject) == 0x34`. So this is a base cast, not pointer
-  // arithmetic -- let the compiler compute the adjustment.
+  // The serializer works on the `Broadcaster` secondary base. So this is a base
+  // cast, not pointer arithmetic -- let the compiler compute the adjustment.
   [[nodiscard]] void* BroadcasterSubobjectPtr(
     CUnitCommand* const command
   ) noexcept
@@ -251,13 +226,8 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x005527C0 (FUN_005527C0, struct_CommandIssueDataHelper::struct_CommandIssueDataHelper)
-   *
-   * What it does:
-   * Initializes one published-command descriptor from issue-data lanes
-   * (`nextCommandId`, orientation/aux scalars, blueprint, and Lua-object
-   * lexical payload). Exposed (namespace moho, declared in SSTICommandConstantData.h)
-   * so the client-side `ISSUE_Command` keystone can publish a command descriptor.
+   * Initializes one published-command descriptor from issue-data lanes (`nextCommandId`, orientation/aux scalars,
+   * blueprint, and Lua-object lexical payload).
    */
   SSTICommandConstantData* InitializePublishedCommandDescriptorFromIssueData(
     SSTICommandConstantData* const destination,
@@ -273,14 +243,7 @@ namespace moho
     return destination;
   }
   /**
-   * Address: 0x0060DAE0 (FUN_0060DAE0, Moho::CUnitCommand::GetFerryBeacon)
-   *
-   * What it does:
    * Resolves the ferry beacon this command spawned.
-   *
-   * The binary decodes the weak lane, null-checks it and then applies the
-   * IUnit -> Unit base adjustment; in C++ both the null case and the
-   * adjustment fall out of the typed accessor.
    */
   Unit* CUnitCommand::GetFerryBeacon() const
   {
@@ -293,9 +256,6 @@ namespace
 {
 
   /**
-   * Address: 0x006E7BD0 (FUN_006E7BD0, struct_CommandIssueDataHelper::cpy)
-   *
-   * What it does:
    * Copies one published-command descriptor lane (`SSTICommandConstantData`)
    * including legacy string payload.
    */
@@ -313,27 +273,8 @@ namespace
   }
 
   /**
-   * Address: 0x006E9360 (FUN_006E9360)
-   * Address: 0x006EC380 (FUN_006EC380, inlined uninitialized-fill-with-rollback lane)
-   * Address: 0x006EA230 (FUN_006EA230, calling-convention trampoline from the
-   *   push_back grow-path helper FUN_006EAB90 into the fill-with-rollback lane
-   *   above; sole callee is FUN_006EC380)
-   *
-   * What it does:
-   * Appends one command descriptor record into sync publication output.
-   *
-   * The binary emits one additional helper at `0x006EC380` which drives
-   * the grow path of `fa::vector<SSTICommandConstantData>::push_back`
-   * / `insert_n`: it runs one uninitialized-fill lane (stride
-   * `sizeof(SSTICommandConstantData)=0x3C`) that copy-constructs each
-   * descriptor by blitting the first `0x20` trivial bytes (cmd/mFormationScriptIndex/
-   * origin/unk1/blueprint), placement-constructs an empty `fa::string`
-   * at `+0x20`, and copy-assigns `unk2` from the source. On partial-fill
-   * failure (e.g. string allocation throw), its SEH funclet runs the
-   * per-lane string-reset helper (`ResetSSTICommandConstantDataStringLane`
-   * at `0x006ECB50`) over the already-constructed prefix before
-   * re-raising. The same semantic is preserved here via the typed
-   * `fa::vector::push_back` call.
+   * Appends one command descriptor record into sync publication output. On partial-fill failure (e.g. string allocation
+   * throw).
    */
   void AppendPublishedCommandDescriptor(
     fa::vector<SSTICommandConstantData>& descriptors,
@@ -344,9 +285,6 @@ namespace
   }
 
   /**
-   * Address: 0x006E7C50 (FUN_006E7C50)
-   *
-   * What it does:
    * Builds one published-command packet from command id and variable payload.
    */
   [[nodiscard]] SSyncPublishedCommandPacket BuildPublishedCommandPacket(
@@ -361,9 +299,6 @@ namespace
   }
 
   /**
-   * Address: 0x006E93F0 (FUN_006E93F0)
-   *
-   * What it does:
    * Appends one published-command packet into sync publication output.
    */
   void AppendPublishedCommandPacket(
@@ -387,14 +322,6 @@ namespace
   }
 
   /**
-   * Address: 0x006E9650 (FUN_006E9650)
-   * Address: 0x0089E550 (FUN_0089E550, ICF twin -- identical function_sha256.
-   *          Formerly duplicated in moho/containers/LegacyContainerFillLanes.cpp
-   *          as `AssignIntrusiveRefCountedWord` over inlined refcount
-   *          arithmetic instead of typed ReleaseReference()/AddReference()
-   *          calls; that duplicate has been deleted.)
-   *
-   * What it does:
    * Rebinds one intrusive counted formation pointer slot, releasing previous
    * ownership and add-refing the new pointee when non-null.
    */
@@ -431,9 +358,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x006E7FF0 (FUN_006E7FF0, ??0CUnitCommand@Moho@@AAE@XZ)
- *
- * What it does:
  * Default-initializes one command instance used by serializer construct flow.
  */
 CUnitCommand::CUnitCommand()
@@ -447,17 +371,15 @@ CUnitCommand::CUnitCommand()
   , mInstanceSerial(0)
   , mHasPublishedCommandEvent(false)
   , mNeedsUpdate(true)
-  , mUnknownFlag142(false)
-  , mUnknownFlag143(false)
+  , mFactoryIssued(false)
   , mCoordinatingOrders{}
-  , mUnknownFlag154(false)
+  , mCoordinationReady(false)
   , mUnit()
   , mArgs()
-  , mUnknownTailInt(0)
 {
   mConstDat.cmd = -1;
   mConstDat.mFormationScriptIndex = -1;
-  mConstDat.origin = Wm3::Quatf{1.0f, 0.0f, 0.0f, 0.0f};
+  mConstDat.origin = moho::math::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f};
   mConstDat.unk1 = 0.0f;
   mConstDat.blueprint = nullptr;
   mConstDat.unk2 = fa::string{};
@@ -466,15 +388,12 @@ CUnitCommand::CUnitCommand()
 
   mTarget.targetType = EAiTargetType::AITARGET_None;
   mTarget.targetEntity.ClearLinkState();
-  mTarget.position = Wm3::Vec3f{0.0f, 0.0f, 0.0f};
+  mTarget.position = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
   mTarget.targetPoint = -1;
   mTarget.targetIsMobile = false;
 }
 
 /**
- * Address: 0x006E81B0 (FUN_006E81B0, ??0CUnitCommand@Moho@@QAE@PAVSim@1@ABUSSTICommandIssueData@1@@Z)
- *
- * What it does:
  * Initializes one command from issue payload lanes, updates sim command
  * digest/counter state, and links coordinating-order relationships.
  */
@@ -486,20 +405,12 @@ CUnitCommand::CUnitCommand(
 {}
 
 /**
- * Alias of FUN_006E81B0 (non-canonical helper lane).
- *
- * What it does:
  * Initializes one command from issue payload lanes, updates sim command
  * digest/counter state, and links coordinating-order relationships, using the
  * resolved command id passed by command-db allocation paths.
  */
 // A command is a script object with its own Lua self, and that is what every
-// `IssueXxx` binding hands back to Lua. 0x006E81B0 builds it that way: three
-// default `LuaObject`s (0x006E81D6/81EB/81FD), the cached `CUnitCommand`
-// metatable from `GetUnitCommandFactory` at 0x006E821C -- called with
-// `sim->mLuaState`, read as `[sim+8D8h]` at 0x006E8212 -- and then the
-// four-argument `CScriptObject` ctor at 0x006E8238, which is what creates
-// `mLuaObj`.
+// `IssueXxx` binding hands back to Lua.
 CUnitCommand::CUnitCommand(
   Sim* const sim,
   const SSTICommandIssueData& issueData,
@@ -520,13 +431,11 @@ CUnitCommand::CUnitCommand(
   , mInstanceSerial(0)
   , mHasPublishedCommandEvent(false)
   , mNeedsUpdate(true)
-  , mUnknownFlag142(false)
-  , mUnknownFlag143(false)
+  , mFactoryIssued(false)
   , mCoordinatingOrders{}
-  , mUnknownFlag154(false)
+  , mCoordinationReady(false)
   , mUnit()
   , mArgs(issueData.mObject)
-  , mUnknownTailInt(0)
 {
   (void)InitializePublishedCommandDescriptorFromIssueData(&mConstDat, &issueData);
   mConstDat.cmd = resolvedCommandId;
@@ -538,8 +447,8 @@ CUnitCommand::CUnitCommand(
     return;
   }
 
-  const std::uint32_t commandSerial = sim->mReserved98C;
-  sim->mReserved98C = commandSerial + 1u;
+  const std::uint32_t commandSerial = sim->mNextCommandSerial;
+  sim->mNextCommandSerial = commandSerial + 1u;
   mInstanceSerial = static_cast<CmdId>(commandSerial);
 
   sim->Logf("Creating command 0x%08x, type=%d\n", mConstDat.cmd, static_cast<int>(mVarDat.mCmdType));
@@ -577,24 +486,17 @@ CUnitCommand::CUnitCommand(
 }
 
 /**
- * Address: 0x006E7D10 (FUN_006E7D10, Moho::CUnitCommand::GetDerivedObjectRef)
- *
- * What it does:
  * Packs `{this, GetClass()}` as a reflection reference handle.
  */
-gpg::RRef CUnitCommand::GetDerivedObjectRef()
+scfa::RRef CUnitCommand::GetDerivedObjectRef()
 {
-  gpg::RRef ref{};
+  scfa::RRef ref{};
   ref.mObj = this;
   ref.mType = StaticGetClass();
   return ref;
 }
 
 /**
- * Address: 0x006E7D40 (FUN_006E7D40,
- * ?GetCoordinateWith@CUnitCommand@Moho@@QBE?AV?$vector@V?$WeakPtr@VCUnitCommand@Moho@@@Moho@@V?$allocator@V?$WeakPtr@VCUnitCommand@Moho@@@Moho@@@std@@@std@@XZ)
- *
- * What it does:
  * Returns a by-value snapshot of this command's coordinating-order weak links.
  */
 fa::vector<WeakPtr<CUnitCommand>> CUnitCommand::GetCoordinatingOrdersSnapshot() const
@@ -603,32 +505,25 @@ fa::vector<WeakPtr<CUnitCommand>> CUnitCommand::GetCoordinatingOrdersSnapshot() 
 }
 
 /**
- * Address: 0x006E91C0 (FUN_006E91C0, Moho::CUnitCommand::MemberConstruct)
- *
- * What it does:
  * Allocates one command object, runs default constructor lanes, and publishes
  * the result as an unowned construct payload.
  */
 void CUnitCommand::MemberConstruct(
-  gpg::ReadArchive&,
+  scfa::ReadArchive&,
   const int,
-  const gpg::RRef&,
-  gpg::SerConstructResult& result
+  const scfa::RRef&,
+  scfa::SerConstructResult& result
 )
 {
-  result.SetUnowned(gpg::MakeRRef(new CUnitCommand()), 0u);
+  result.SetUnowned(scfa::MakeRRef(new CUnitCommand()), 0u);
 }
 
 /**
- * Address: 0x006ECB80 (FUN_006ECB80, Moho::CUnitCommand::MemberDeserialize)
- * Address: 0x006EC1B0 (FUN_006EC1B0)
- *
- * What it does:
  * Loads reflected base/object lanes and command payload fields, then maps the
  * serialized unit-set lane into command-runtime unit entries.
  */
 void CUnitCommand::MemberDeserialize(
-  gpg::ReadArchive* const archive,
+  scfa::ReadArchive* const archive,
   const int version
 )
 {
@@ -636,44 +531,41 @@ void CUnitCommand::MemberDeserialize(
     return;
   }
 
-  const gpg::RRef ownerRef{};
+  const scfa::RRef ownerRef{};
 
-  if (gpg::RType* const scriptType = gpg::RTypeOf<CScriptObject>()) {
+  if (scfa::RType* const scriptType = scfa::RTypeOf<CScriptObject>()) {
     archive->Read(scriptType, this, ownerRef);
   }
 
-  if (gpg::RType* const broadcasterType = ResolveBroadcasterCommandEventType()) {
+  if (scfa::RType* const broadcasterType = ResolveBroadcasterCommandEventType()) {
     archive->Read(broadcasterType, BroadcasterSubobjectPtr(this), ownerRef);
   }
 
   (void)archive->ReadPointer(&mSim, &ownerRef);
 
-  if (gpg::RType* const constDataType = gpg::RTypeOf<SSTICommandConstantData>()) {
+  if (scfa::RType* const constDataType = scfa::RTypeOf<SSTICommandConstantData>()) {
     archive->Read(constDataType, &mConstDat, ownerRef);
   }
 
-  if (gpg::RType* const variableDataType = gpg::RTypeOf<SSTICommandVariableData>()) {
+  if (scfa::RType* const variableDataType = scfa::RTypeOf<SSTICommandVariableData>()) {
     archive->Read(variableDataType, &mVarDat, ownerRef);
   }
 
-  if (gpg::RType* const unitSetType = gpg::RTypeOf<EntitySetTemplate<Unit>>()) {
+  if (scfa::RType* const unitSetType = scfa::RTypeOf<EntitySetTemplate<Unit>>()) {
     archive->Read(unitSetType, &mUnitSet, ownerRef);
   }
 
-  if (gpg::RType* const formationType = ResolveCountedPtrIFormationInstanceType()) {
-    // The reflected descriptor is `RCountedPtrType<IFormationInstance>`, but
-    // the slot handed to it here is one bare pointer word of stack: neither
-    // `CUnitCommand::MemberDeserialize` (0x006ECB80) nor `MemberSerialize`
-    // (0x006ECE20) contains a single `add [reg + 4], +-1`, so no `CountedPtr`
-    // temporary is constructed or destroyed around either call. The reference
-    // `RCountedPtrType::SerLoad` takes is the one that transfers straight into
-    // `mFormationInstance`.
+  if (scfa::RType* const formationType = ResolveCountedPtrIFormationInstanceType()) {
+    // The reflected descriptor is `RCountedPtrType<IFormationInstance>`, so no
+    // `CountedPtr` temporary is constructed or destroyed around either call.
+    // The reference `RCountedPtrType::SerLoad` takes is the one that transfers
+    // straight into `mFormationInstance`.
     IFormationInstance* formation = nullptr;
     archive->Read(formationType, &formation, ownerRef);
     mFormationInstance = static_cast<CAiFormationInstance*>(formation);
   }
 
-  if (gpg::RType* const targetType = gpg::RTypeOf<CAiTarget>()) {
+  if (scfa::RType* const targetType = scfa::RTypeOf<CAiTarget>()) {
     archive->Read(targetType, &mTarget, ownerRef);
   }
 
@@ -681,38 +573,33 @@ void CUnitCommand::MemberDeserialize(
   archive->ReadUInt(&instanceSerial);
   mInstanceSerial = static_cast<CmdId>(instanceSerial);
 
-  archive->ReadBool(&mUnknownFlag142);
+  archive->ReadBool(&mFactoryIssued);
 
-  if (gpg::RType* const coordinatingOrdersType = ResolveWeakPtrCUnitCommandVectorType()) {
+  if (scfa::RType* const coordinatingOrdersType = ResolveWeakPtrCUnitCommandVectorType()) {
     archive->Read(coordinatingOrdersType, &mCoordinatingOrders, ownerRef);
   }
 
-  archive->ReadBool(&mUnknownFlag154);
+  archive->ReadBool(&mCoordinationReady);
 
   if (version >= 1) {
-    if (gpg::RType* const weakUnitType = ResolveWeakPtrUnitType()) {
+    if (scfa::RType* const weakUnitType = ResolveWeakPtrUnitType()) {
       archive->Read(weakUnitType, &mUnit, ownerRef);
     }
   }
 
   if (version >= 2) {
-    if (gpg::RType* const luaObjectType = gpg::RTypeOf<LuaPlus::LuaObject>()) {
+    if (scfa::RType* const luaObjectType = scfa::RTypeOf<LuaPlus::LuaObject>()) {
       archive->Read(luaObjectType, &mArgs, ownerRef);
     }
   }
 }
 
 /**
- * Address: 0x006ECE20 (FUN_006ECE20, Moho::CUnitCommand::MemberSerialize)
- * Address: 0x006EB750 (FUN_006EB750)
- * Address: 0x006EC1C0 (FUN_006EC1C0)
- *
- * What it does:
  * Saves reflected base/object lanes and command payload fields, serializing
  * the command-unit set through legacy `EntitySetTemplate<Unit>` RTTI lanes.
  */
 void CUnitCommand::MemberSerialize(
-  gpg::WriteArchive* const archive,
+  scfa::WriteArchive* const archive,
   const int version
 )
 {
@@ -720,77 +607,69 @@ void CUnitCommand::MemberSerialize(
     return;
   }
 
-  const gpg::RRef ownerRef{};
+  const scfa::RRef ownerRef{};
 
-  if (gpg::RType* const scriptType = gpg::RTypeOf<CScriptObject>()) {
+  if (scfa::RType* const scriptType = scfa::RTypeOf<CScriptObject>()) {
     archive->Write(scriptType, this, ownerRef);
   }
 
-  if (gpg::RType* const broadcasterType = ResolveBroadcasterCommandEventType()) {
+  if (scfa::RType* const broadcasterType = ResolveBroadcasterCommandEventType()) {
     archive->Write(broadcasterType, BroadcasterSubobjectPtr(this), ownerRef);
   }
 
-  if (gpg::RType* const simType = gpg::RTypeOf<Sim>()) {
-    const gpg::RRef simRef = gpg::MakeDerivedRef(mSim, simType);
-    gpg::WriteRawPointer(archive, simRef, gpg::TrackedPointerState::Unowned, ownerRef);
+  if (scfa::RType* const simType = scfa::RTypeOf<Sim>()) {
+    const scfa::RRef simRef = scfa::MakeDerivedRef(mSim, simType);
+    scfa::WriteRawPointer(archive, simRef, scfa::TrackedPointerState::Unowned, ownerRef);
   }
 
-  if (gpg::RType* const constDataType = gpg::RTypeOf<SSTICommandConstantData>()) {
+  if (scfa::RType* const constDataType = scfa::RTypeOf<SSTICommandConstantData>()) {
     archive->Write(constDataType, &mConstDat, ownerRef);
   }
 
-  if (gpg::RType* const variableDataType = gpg::RTypeOf<SSTICommandVariableData>()) {
+  if (scfa::RType* const variableDataType = scfa::RTypeOf<SSTICommandVariableData>()) {
     archive->Write(variableDataType, &mVarDat, ownerRef);
   }
 
-  if (gpg::RType* const unitSetType = gpg::RTypeOf<EntitySetTemplate<Unit>>()) {
+  if (scfa::RType* const unitSetType = scfa::RTypeOf<EntitySetTemplate<Unit>>()) {
     archive->Write(unitSetType, &mUnitSet, ownerRef);
   }
 
   // Bare pointer slot, as on the load side above -- the save path takes no
   // reference either.
   IFormationInstance* formation = mFormationInstance;
-  if (gpg::RType* const formationType = ResolveCountedPtrIFormationInstanceType()) {
+  if (scfa::RType* const formationType = ResolveCountedPtrIFormationInstanceType()) {
     archive->Write(formationType, &formation, ownerRef);
   }
 
-  if (gpg::RType* const targetType = gpg::RTypeOf<CAiTarget>()) {
+  if (scfa::RType* const targetType = scfa::RTypeOf<CAiTarget>()) {
     archive->Write(targetType, &mTarget, ownerRef);
   }
 
   archive->WriteUInt(static_cast<unsigned int>(mInstanceSerial));
-  archive->WriteBool(mUnknownFlag142);
+  archive->WriteBool(mFactoryIssued);
 
-  if (gpg::RType* const coordinatingOrdersType = ResolveWeakPtrCUnitCommandVectorType()) {
+  if (scfa::RType* const coordinatingOrdersType = ResolveWeakPtrCUnitCommandVectorType()) {
     archive->Write(coordinatingOrdersType, &mCoordinatingOrders, ownerRef);
   }
 
-  archive->WriteBool(mUnknownFlag154);
+  archive->WriteBool(mCoordinationReady);
 
   if (version >= 1) {
-    if (gpg::RType* const weakUnitType = ResolveWeakPtrUnitType()) {
+    if (scfa::RType* const weakUnitType = ResolveWeakPtrUnitType()) {
       archive->Write(weakUnitType, &mUnit, ownerRef);
     }
   }
 
   if (version >= 2) {
-    if (gpg::RType* const luaObjectType = gpg::RTypeOf<LuaPlus::LuaObject>()) {
+    if (scfa::RType* const luaObjectType = scfa::RTypeOf<LuaPlus::LuaObject>()) {
       archive->Write(luaObjectType, &mArgs, ownerRef);
     }
   }
 }
 
 /**
- * Address: 0x006E8B40 (FUN_006E8B40)
- * Address: 0x006E96F0 (FUN_006E96F0, `fa::vector<WeakPtr<CUnitCommand>>::insert(pos, value)`
- *   for the `queue` insert below: offset, `_Insert_n` 0x006EA440, `begin() + offset`)
- *
- * What it does:
- * Adds `unit` into this command's unit-set and inserts this command weak-ref
- * into `queue` at `index` (negative index inserts relative to queue end).
- *
- * A negative index is `index + size() + 1` (0x006E8BAD..0x006E8BBA); nothing
- * clamps it into range.
+ * Adds `unit` into this command's unit-set and inserts this command weak-ref into `queue` at `index` (negative index
+ * inserts relative to queue end). A negative index is `index + size() + 1`; nothing clamps it into range.
  */
 void CUnitCommand::AddUnit(
   Unit* const unit,
@@ -819,9 +698,6 @@ void CUnitCommand::AddUnit(
 }
 
 /**
- * Address: 0x006E8CC0 (FUN_006E8CC0)
- *
- * What it does:
  * Adds one live unit into this command's unit-set and formation lanes without
  * mutating any external command queue.
  */
@@ -845,15 +721,8 @@ void CUnitCommand::AddUnit(
 }
 
 /**
- * Address: 0x006E8C20 (FUN_006E8C20)
- *
- * What it does:
- * Removes `unit` from this command's unit-set and removes this command weak-ref
- * from the provided queue.
- *
- * The queue entry is `erase(std::find(begin, end, this))`, with no test for
- * a miss (0x006E8C9A, 0x006E8CAA):
- * Address: 0x006EC170 (FUN_006EC170, `std::find` over `WeakPtr<CUnitCommand>` for a `CUnitCommand*`)
+ * Removes `unit` from this command's unit-set and removes this command weak-ref from the provided queue. The queue
+ * entry is `erase(std::find(begin, end, this))`, with no test for a miss:
  */
 void CUnitCommand::RemoveUnit(
   Unit* const unit,
@@ -879,9 +748,6 @@ void CUnitCommand::RemoveUnit(
 }
 
 /**
- * Address: 0x006E8D10 (FUN_006E8D10)
- *
- * What it does:
  * Removes `unit` from this command's unit-set without touching queue links.
  */
 void CUnitCommand::RemoveUnit(
@@ -905,9 +771,6 @@ void CUnitCommand::RemoveUnit(
 }
 
 /**
- * Address: 0x006E8D70 (FUN_006E8D70, Moho::CUnitCommand::FormRemoveUnit)
- *
- * What it does:
  * Removes one unit from the active formation lane and releases the formation
  * instance when that lane becomes empty.
  */
@@ -936,9 +799,6 @@ void CUnitCommand::FormRemoveUnit(
 }
 
 /**
- * Address: 0x005D5980 (FUN_005D5980, Moho::CUnitCommand::GetFocus)
- *
- * What it does:
  * Returns the current focus entity from the target weak-link lane.
  */
 Entity* CUnitCommand::GetFocus(
@@ -953,9 +813,6 @@ Entity* CUnitCommand::GetFocus(
 }
 
 /**
- * Address: 0x005F55F0 (FUN_005F55F0, Moho::CUnitCommand::GetTarget)
- *
- * What it does:
  * Resolves the focused entity to a live unit pointer when available.
  */
 Unit* CUnitCommand::GetTarget(
@@ -967,9 +824,6 @@ Unit* CUnitCommand::GetTarget(
 }
 
 /**
- * Address: 0x005F24E0 (FUN_005F24E0, Moho::CUnitCommand::IsCoordinating)
- *
- * What it does:
  * Returns true when this command has at least one coordinating-order link.
  */
 bool CUnitCommand::IsCoordinating() const
@@ -978,9 +832,6 @@ bool CUnitCommand::IsCoordinating() const
 }
 
 /**
- * Address: 0x006E90A0 (FUN_006E90A0, Moho::CUnitCommand::IsDone)
- *
- * What it does:
  * Returns true when this command's done flag is set and all resolved
  * coordinating-order peers are done as well.
  */
@@ -990,13 +841,13 @@ bool CUnitCommand::IsDone() const
     return true;
   }
 
-  if (!mUnknownFlag154) {
+  if (!mCoordinationReady) {
     return false;
   }
 
   for (const WeakPtr<CUnitCommand>& commandRef : mCoordinatingOrders) {
     CUnitCommand* const command = commandRef.GetObjectPtr();
-    if (command != nullptr && !command->mUnknownFlag154) {
+    if (command != nullptr && !command->mCoordinationReady) {
       return false;
     }
   }
@@ -1005,9 +856,6 @@ bool CUnitCommand::IsDone() const
 }
 
 /**
- * Address: 0x006E8A00 (FUN_006E8A00, Moho::CUnitCommand::InFormation)
- *
- * What it does:
  * Returns the active formation instance when `unit` already belongs to it.
  */
 CAiFormationInstance* CUnitCommand::InFormation(
@@ -1028,9 +876,6 @@ CAiFormationInstance* CUnitCommand::InFormation(
 }
 
 /**
- * Address: 0x006E8A30 (FUN_006E8A30, Moho::CUnitCommand::GetPosition)
- *
- * What it does:
  * Resolves the command position used by formation and non-formation move
  * dispatch paths.
  */
@@ -1046,7 +891,7 @@ SOCellPos* CUnitCommand::GetPosition(
 
   CAiFormationInstance* const formationInstance = command->mFormationInstance;
   if (command->mUnitSet.mVec.size() <= 1u || !formationInstance) {
-    const Wm3::Vec3f targetPos = command->mTarget.GetTargetPosGun(false);
+    const moho::math::Vector3f targetPos = command->mTarget.GetTargetPosGun(false);
     const SFootprint& footprint = unit->GetFootprint();
     dest->x = static_cast<std::int32_t>(std::lrintf(targetPos.x - (static_cast<float>(footprint.mSizeX) * 0.5f)));
     dest->z = static_cast<std::int32_t>(std::lrintf(targetPos.z - (static_cast<float>(footprint.mSizeZ) * 0.5f)));
@@ -1058,12 +903,8 @@ SOCellPos* CUnitCommand::GetPosition(
 }
 
 /**
- * Address: 0x006E88D0 (FUN_006E88D0, Moho::CUnitCommand::Move)
- *
- * What it does:
- * Keeps formation membership in sync for multi-unit commands, adds units to
- * existing formations when appropriate, and creates a new formation instance
- * when the command first needs one.
+ * Keeps formation membership in sync for multi-unit commands, adds units to existing formations when appropriate, and
+ * creates a new formation instance when the command first needs one.
  */
 void CUnitCommand::Move(
   Unit* const unit,
@@ -1093,21 +934,21 @@ void CUnitCommand::Move(
     return;
   }
 
-  // The formation bucket is chosen from the command unit set's composition
-  // (air / non-air / mixed) inside GetScriptName -- not from a single unit's
-  // layer -- so pass the unit set directly, matching the binary.
+  // The formation bucket is chosen from the command unit set's composition (air
+  // / non-air / mixed) inside GetScriptName -- not from a single unit's layer
+  // -- so pass the unit set directly.
   const char* const scriptName =
     formationDb->GetScriptName(command->mConstDat.mFormationScriptIndex, &command->mUnitSet);
   if (!scriptName) {
     return;
   }
 
-  const Wm3::Vec3f targetPos = command->mTarget.GetTargetPosGun(false);
+  const moho::math::Vector3f targetPos = command->mTarget.GetTargetPosGun(false);
 
   SCoordsVec2 formationCenter{};
   formationCenter.x = targetPos.x;
   formationCenter.z = targetPos.z;
-  // 0x006E89D4: the formation is built straight from the command's unit set.
+  // The formation is built straight from the command's unit set.
   CAiFormationInstance* const newFormation = formationDb->NewFormation(
     &command->mUnitSet,
     scriptName,
@@ -1129,17 +970,8 @@ void CUnitCommand::Move(
 }
 
 /**
- * Address: 0x006F1650 (FUN_006F1650, Moho::CUnitCommand::IncreaseCount)
- *
- * IDA signature:
- * void __usercall Moho::CUnitCommand::IncreaseCount(
- *     Moho::CUnitCommand *this@<eax>, int amount@<edx>);
- *
- * What it does:
- * Adds `amount` to a factory build command's repeat count, raising the
- * high-water `mMaxCount` when the new total exceeds it, and flags the command
- * for republication. Only `UNITCOMMAND_BuildFactory` commands carry a count,
- * so every other command type is ignored outright.
+ * Adds `amount` to a factory build command's repeat count, raising the high-water `mMaxCount` when the new total
+ * exceeds it, and flags the command for republication.
  */
 void CUnitCommand::IncreaseCount(
   const int amount
@@ -1160,20 +992,8 @@ void CUnitCommand::IncreaseCount(
 }
 
 /**
- * Address: 0x006F16A0 (FUN_006F16A0, Moho::CUnitCommand::DecreaseCount)
- *
- * IDA signature:
- * void __fastcall Moho::CUnitCommand::DecreaseCount(int amount, Moho::CUnitCommand *this);
- *
- * What it does:
- * Takes `amount` off the command's repeat count and retires the command when
- * nothing is left to repeat. Unlike `IncreaseCount` this runs for every
- * command type, not just factory builds, and a negative `amount` retires the
- * command outright rather than being rejected.
- *
- * Retiring means unlinking the command from each assigned unit's queue. For
- * an upgrade command that also invalidates whatever the rest of that unit's
- * queue assumed about its upgrade chain, so the queue is re-pruned.
+ * Takes `amount` off the command's repeat count and retires the command when nothing is left to repeat. Unlike
+ * `IncreaseCount` this runs for every command type, not just factory builds.
  */
 void CUnitCommand::DecreaseCount(
   const int amount
@@ -1206,8 +1026,6 @@ void CUnitCommand::DecreaseCount(
   }
 
   for (Entity* const entry : assignedUnits) {
-    // The binary dereferences straight through here; a null entry would be a
-    // null read, so skip it.
     Unit* const unit = static_cast<Unit*>(entry);
     if (unit == nullptr || !unit->CommandQueue->RemoveCommandFromQueue(this)) {
       continue;
@@ -1221,12 +1039,8 @@ void CUnitCommand::DecreaseCount(
 }
 
 /**
- * Address: 0x006E8820 (FUN_006E8820, Moho::CUnitCommand::SetTarget)
- *
- * What it does:
- * Replaces command target payload, republishes serialized target data, marks
- * command state dirty, recentres the command's formation on the new target
- * (0x006E887D..0x006E88BF), then emits one command-event broadcast.
+ * Replaces command target payload, republishes serialized target data, marks command state dirty, recentres the
+ * command's formation on the new target, then emits one command-event broadcast.
  */
 void CUnitCommand::SetTarget(
   const CAiTarget& target
@@ -1237,7 +1051,7 @@ void CUnitCommand::SetTarget(
   mNeedsUpdate = true;
 
   if (mFormationInstance != nullptr) {
-    const Wm3::Vec3f targetPos = mTarget.GetTargetPosGun(false);
+    const moho::math::Vector3f targetPos = mTarget.GetTargetPosGun(false);
     mFormationInstance->SetCoords(SCoordsVec2{targetPos.x, targetPos.z});
   }
 
@@ -1245,13 +1059,7 @@ void CUnitCommand::SetTarget(
 }
 
 /**
- * Address: 0x006E8140 (FUN_006E8140, Moho::CUnitCommand::dtr)
- *
- * What it does:
- * Runs `CUnitCommand` teardown. The compiler-generated scalar deleting
- * destructor (vtable slot 2) wraps this with the conditional
- * `operator delete` the binary's own thunk performs by hand via a hidden
- * delete-flag parameter.
+ * Runs `CUnitCommand` teardown.
  */
 CUnitCommand::~CUnitCommand()
 {
@@ -1259,37 +1067,25 @@ CUnitCommand::~CUnitCommand()
 }
 
 /**
- * Address: 0x006E8500 (FUN_006E8500)
- *
- * What it does:
- * Performs CUnitCommand teardown: unlinks intrusive nodes, releases
- * coordinating-order/formation references, clears command-unit vectors, and
- * resets command-owned transient payload storage.
+ * Performs CUnitCommand teardown: unlinks intrusive nodes, releases coordinating-order/formation references, clears
+ * command-unit vectors, and resets command-owned transient payload storage.
  */
 void CUnitCommand::DestroyInternal()
 {
-  // +0x158: the ferry beacon this command spawned. 0x006E8533..0x006E8571
-  // decodes it with the `WeakPtr<Unit>` `-4`, steps to its `Entity` base
-  // (`add eax, 8`) for `Entity::Destroy` (0x00679AF0), then unlinks the node
-  // and nulls both words. The overlay this replaced read the lane as a
-  // `WeakPtr<Entity>`, which handed `Destroy` the `Unit` address itself, eight
-  // bytes short of the `Entity` subobject.
+  // The ferry beacon this command spawned. The overlay this replaced
+  // read the lane as a `WeakPtr<Entity>`, which handed `Destroy` the `Unit`
+  // address itself, eight bytes short of the `Entity` subobject.
   if (Unit* const beacon = mUnit.GetObjectPtr(); beacon != nullptr) {
     beacon->Destroy();
     mUnit.UnlinkFromOwnerChain();
   }
 
-  // 0x006E8574..0x006E85B4. The retire call is the one that matters outside
-  // this object: it drops the command from `CCommandDB::commands` and queues
-  // its id into `pendingReleasedCmdIds`, which the next `PublishSyncData` hands
-  // to the UI as `SSyncData::mPendingReleasedCommandIds`. `CWldSession::DoBeat`
-  // turns that list into `DeleteCommandIssueHelpers`, which is the *only* thing
-  // that ever removes a `UserCommandIssueHelper` from the client's command map.
-  // The recovery had dropped all three statements, so a finished build order
-  // stayed in both maps: its id was never recycled, the determinism hash lost a
-  // field the original stirs in on every command death, and the queued-build
-  // ghost `RefreshQueuedBuildGhosts` draws from that map hung on screen after
-  // the structure was complete.
+  // The retire call is the one that matters outside this object: it drops the
+  // command from `CCommandDB::commands` and queues its id into
+  // `pendingReleasedCmdIds`, which the next `PublishSyncData` hands to the UI
+  // as `SSyncData::mPendingReleasedCommandIds`. `CWldSession::DoBeat` turns
+  // that list into `DeleteCommandIssueHelpers`, which is the *only* thing that
+  // ever removes a `UserCommandIssueHelper` from the client's command map.
   const CmdId commandId = static_cast<CmdId>(mConstDat.cmd);
   mSim->Logf("Deleting command 0x%08x\n", commandId);
   mSim->mContext.Update(&commandId, sizeof(commandId));
@@ -1297,38 +1093,33 @@ void CUnitCommand::DestroyInternal()
 
   mArgs = LuaPlus::LuaObject{};
 
-  // +0x148..+0x154: coordinating-order vector storage (8-byte owner-link elements).
+  // Coordinating-order vector storage (8-byte owner-link elements).
   mCoordinatingOrders = fa::vector<WeakPtr<CUnitCommand>>{};
 
-  // +0x120 is `mTarget`'s entity weak link (`mTarget` at +0x11C, its
-  // `targetEntity` at +0x04), unlinked with the 0x0057D490 shape. It was
-  // overlaid as a "coordinating-orders" `WeakPtr<CUnitCommand>`.
+  // Unlink `mTarget`'s entity weak link.
   mTarget.targetEntity.UnlinkFromOwnerChain();
 
-  // +0x118 intrusive-refcounted formation object.
+  // Intrusive-refcounted formation object.
   if (mFormationInstance != nullptr) {
     CountedObject* formationObject = mFormationInstance;
     ReleaseIntrusiveRefcountedObject(formationObject);
     mFormationInstance = nullptr;
   }
 
-  // +0x0F8 command unit-set vector payload.
-  mUnitSet.mVec = gpg::core::FastVectorN<Entity*, 4>{};
+  // Command unit-set vector payload.
+  mUnitSet.mVec = scfa::core::FastVectorN<Entity*, 4>{};
 
-  // +0x0068 legacy fa::string payload in constant command data.
+  // Legacy fa::string payload in constant command data.
   mConstDat.unk2 = fa::string{};
 
-  // `mUnitSet`'s list node (+0xF0, unlinked and self-linked at 0x006E8689)
-  // and the `Broadcaster` base (+0x34, at 0x006E86E4) are ordinary ring
-  // nodes, destroyed by their own `~TDatListItem` after this body. They used
-  // to be "unlinked" here as weak-owner slots, which walked the command's
-  // listener ring as if it were a weak chain and then nulled both words.
+  // `mUnitSet`'s list node and the `Broadcaster` base are
+  // ordinary ring nodes, destroyed by their own `~TDatListItem` after this
+  // body. They used to be "unlinked" here as weak-owner slots, which walked the
+  // command's listener ring as if it were a weak chain and then nulled both
+  // words.
 }
 
 /**
- * Address: 0x006E8DC0 (FUN_006E8DC0)
- *
- * What it does:
  * Rebuilds published command-event membership from the live command-unit set
  * and toggles publish state for empty/non-empty results.
  */
@@ -1352,11 +1143,11 @@ void CUnitCommand::RefreshPublishedCommandEvent(
       mHasPublishedCommandEvent = false;
     }
 
-    // 0x006E8E39: `(*(this->vftable + 8))(this, 1)` -- the scalar deleting
-    // destructor with the delete flag set, i.e. `delete this`. This used to
-    // call `DestroyInternal` alone, which tears the members down but neither
-    // frees the object nor runs `~CUnitCommand`, so the command was left as a
-    // gutted zombie inside `CCommandDB::commands` for every later beat to walk.
+    // `(*)(this, 1)` -- the scalar deleting destructor with the delete flag
+    // set, i.e. `delete this`. This used to call `DestroyInternal` alone, which
+    // tears the members down but neither frees the object nor runs
+    // `~CUnitCommand`, so the command was left as a gutted zombie inside
+    // `CCommandDB::commands` for every later beat to walk.
     delete this;
     return;
   }
@@ -1397,26 +1188,12 @@ void CUnitCommand::RefreshPublishedCommandEvent(
 }
 
 /**
- * Address: 0x006E9000 (FUN_006E9000)
- *
- * What it does:
  * Adds a one-way coordinating-order link from this command to `other` when
  * command types are compatible.
  */
 /**
- * Address: 0x006E8720 (FUN_006E8720)
- *
- * What it does: see the declaration.
- *
- * The construction payload comes from the layer-0 `SUnitConstructionParams`
- * constructor, which yields identity orientation, the caller position, no link
- * source, `mComplete = 1` and `mFixElevation = 0` - every value the binary
- * writes inline at 0x006E8738-0x006E87A7 except the layer-override flag, which
- * 0x006E8797 sets and that constructor leaves clear.
- *
- * The unit is built with `operator new(0x6A8)` plus a direct constructor call
- * rather than through `Sim::CreateUnit`, and a failed allocation yields a null
- * beacon instead of throwing - both as the binary has it at 0x006E87AB.
+ * see the declaration. The construction payload comes from the layer-0 `SUnitConstructionParams` constructor, which
+ * yields identity orientation, the caller position, no link source, `mComplete = 1` and `mFixElevation = 0`.
  */
 Unit* CUnitCommand::CreateFerryBeacon(
   const RUnitBlueprint* const blueprint,
@@ -1427,7 +1204,7 @@ Unit* CUnitCommand::CreateFerryBeacon(
   const float z
 )
 {
-  SUnitConstructionParams params(0, Wm3::Vector3f{x, y, z}, army, blueprint, nullptr, true);
+  SUnitConstructionParams params(0, moho::math::Vector3f{x, y, z}, army, blueprint, nullptr, true);
   params.mUseLayerOverride = 1u;
 
   Unit* const beacon = new (std::nothrow) Unit(params);
@@ -1444,25 +1221,15 @@ void CUnitCommand::CoordinateWith(
     return;
   }
 
-  // 0x006E9027: the temporary is a weak pointer on `this` (its chain head is
-  // the `WeakObject` at +0x04), handed to `push_back` (0x006E9680) and
-  // unlinked by its destructor.
+  // The temporary is a weak pointer on `this` (its chain head is the
+  // `WeakObject`), handed to `push_back` and unlinked by its
+  // destructor.
   other->mCoordinatingOrders.push_back(WeakPtr<CUnitCommand>(this));
 }
 
 /**
- * Address: 0x0129173D (FAF patch section; called from 0x006CE3BA)
- *
- * What it does:
- * Writes the command's type, first-target position, target entity id and
- * blueprint id into the command's own script object and appends that object
- * to `queueArray`.
- *
- * The row is `command.mLuaObj` itself (the callsite passes command + 0x20),
- * not a fresh table, and the keys are lower-case: FAF's sim Lua reads
- * `commandType`/`x`/`y`/`z` (e.g. `Callbacks.AttackMove`), so the earlier
- * capitalised keys made every such script see nil and skip its order.
- * The blueprint id is written whenever the command has a blueprint.
+ * Writes the command's type, first-target position, target entity id and blueprint id into the command's own script
+ * object and appends that object to `queueArray`.
  */
 void moho::SimGetCommandQueueInsert(
   LuaPlus::LuaObject& queueArray,
@@ -1491,38 +1258,16 @@ void moho::SimGetCommandQueueInsert(
 
 namespace moho
 {
-  /**
-   * `gpg::SerConstructHelper<CUnitCommand>`, vtable 0x00E2EA44.
-   *
-   * Address: 0x00BD8F50 (FUN_00BD8F50 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFEBE0 (FUN_00BFEBE0 -- the global's destructor.)
-   * Address: 0x006E9120 (FUN_006E9120 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x006EA060 (FUN_006EA060 -- `Init`.)
-   * Address: 0x006E91B0 (FUN_006E91B0 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x006EB710 (FUN_006EB710 -- `Delete`.)
-   */
-  struct CUnitCommandConstruct : gpg::SerConstructHelper<CUnitCommand>
+  struct CUnitCommandConstruct : scfa::SerConstructHelper<CUnitCommand>
   {};
 
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitCommand>`, vtable 0x00E2EA54.
-   *
-   * Address: 0x00BD8F90 (FUN_00BD8F90 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFEC10 (FUN_00BFEC10 -- the global's destructor.)
-   * Address: 0x006E9290 (FUN_006E9290 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x006EA0E0 (FUN_006EA0E0 -- `Init`.)
-   * Address: 0x006E9250 (FUN_006E9250 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x006E9270 (FUN_006E9270 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitCommandSerializer : gpg::SerSaveLoadHelper<CUnitCommand>
+  struct CUnitCommandSerializer : scfa::SerSaveLoadHelper<CUnitCommand>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B7FA8 -- process-global `CUnitCommandConstruct` singleton.
   moho::CUnitCommandConstruct gCUnitCommandConstruct;
 
-  // Address: 0x010B7F28 -- process-global `CUnitCommandSerializer` singleton.
   moho::CUnitCommandSerializer gCUnitCommandSerializer;
 } // namespace

@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CArmyImpl.h"
-#include "gpg/core/profiling/Profiler.h"
+#include "scfa/core/profiling/Profiler.h"
 
 #include <algorithm>
 #include <bit>
@@ -22,9 +22,9 @@
 #include "CEconomy.h"
 #include "CInfluenceMap.h"
 #include "UserArmy.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/reflection/SerializationError.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "legacy/math/X87Math.h"
 #include "lua/LuaObject.h"
 #include "moho/ai/CAiBrain.h"
@@ -46,7 +46,7 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/console/CConCommand.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "Sim.h"
 #include "SSTIArmyConstantData.h"
 
@@ -56,7 +56,6 @@ namespace
     moho::ArmyPool& pool
   )
   {
-    // Address: 0x006FF9A0 (FUN_006FF9A0), platoon-pool destruction prefix.
     // Binary dispatches the slot-2 scalar deleting destructor per platoon,
     // which is exactly what `delete` emits through CScriptObject's virtual dtor.
     for (moho::CPlatoon** it = pool.platoons.begin(); it != pool.platoons.end(); ++it) {
@@ -67,16 +66,8 @@ namespace
   }
 
   /**
-   * Address: 0x00701A80 (FUN_00701A80)
-   *
-   * What it does:
-   * Installs a new path queue on the army, tearing down whatever it replaces.
-   *
-   * The teardown lives with the queue (`PathQueue::Move`, 0x00701AD0). This
-   * file used to carry its own byte-level copy of `PathQueue::Impl` and
-   * `ImplBase` to open-code the same release; that duplicate modelled the
-   * pre-c63b909 layout, in which the traveller node had `mNext`/`mPrev`
-   * transposed and the last two fields were mistaken for padding.
+   * Installs a new path queue on the army, tearing down whatever it replaces. The teardown lives with the queue
+   * (`PathQueue::Move`).
    */
   void ReplacePathFinderOwnedPointer(
     moho::PathQueue*& field,
@@ -94,26 +85,15 @@ namespace
       return;
     }
 
-    // Address: 0x006FF9A0 (FUN_006FF9A0), +0x1F4 teardown branch: the inlined
-    // `CEconomy` deleting destructor (0x007048F0) -- `mConsumptionData`
-    // unlinks, then `mExtraStorage` takes its storage back out (Chng(-1)).
+    // `CEconomy` deleting destructor -- `mConsumptionData` unlinks, then
+    // `mExtraStorage` takes its storage back out (Chng(-1)).
     delete economyInfo;
     economyInfo = nullptr;
   }
 
   /**
-   * Address: 0x007056D0 (FUN_007056D0)
-   *
-   * What it does:
-   * Per element across `[first, last)`: releases the category set's own
-   * heap-backed entity storage (if any), rebinds it to inline storage, and
-   * unlinks it from its current intrusive ring (or re-seats it as a
-   * singleton when it was never linked). The binary takes the whole range
-   * in one call -- confirmed by its real two-register signature
-   * (`eax`=range start, `ebx`=range end, a `while (cursor != end)` loop
-   * striding by 0x28) -- not a per-element helper called from an external
-   * loop. Its sole caller, `~CArmyImpl`'s complete-object body
-   * (FUN_006FF9A0 at 0x006FFA46), passes `UnitCategorySetsBegin`/`End`.
+   * Per element across `[first, last)`: releases the category set's own heap-backed entity storage (if any), rebinds it
+   * to inline storage.
    */
   void TeardownEntitySetRange(
     moho::EntitySetTemplate<moho::Unit>* const first,
@@ -145,17 +125,17 @@ namespace
     "vector<EntitySetTemplate<Unit>>"
   };
 
-  gpg::RType* gCAiBrainType = nullptr;
-  gpg::RType* gCAiReconDBImplType = nullptr;
-  gpg::RType* gIAiReconDBType = nullptr;
-  gpg::RType* gCEconomyType = nullptr;
-  gpg::RType* gPathQueueType = nullptr;
-  gpg::RType* gCPlatoonType = nullptr;
-  gpg::RType* gEntitySetTemplateUnitVectorType = nullptr;
+  scfa::RType* gCAiBrainType = nullptr;
+  scfa::RType* gCAiReconDBImplType = nullptr;
+  scfa::RType* gIAiReconDBType = nullptr;
+  scfa::RType* gCEconomyType = nullptr;
+  scfa::RType* gPathQueueType = nullptr;
+  scfa::RType* gCPlatoonType = nullptr;
+  scfa::RType* gEntitySetTemplateUnitVectorType = nullptr;
 
   template <std::size_t NameCount>
-  [[nodiscard]] gpg::RType* ResolveTypeByNames(
-    gpg::RType*& slot,
+  [[nodiscard]] scfa::RType* ResolveTypeByNames(
+    scfa::RType*& slot,
     const char* const (&typeNames)[NameCount]
   )
   {
@@ -168,7 +148,7 @@ namespace
         continue;
       }
 
-      slot = gpg::REF_FindTypeNamed(typeName);
+      slot = scfa::REF_FindTypeNamed(typeName);
       if (slot != nullptr) {
         return slot;
       }
@@ -177,136 +157,122 @@ namespace
     return nullptr;
   }
 
-  [[nodiscard]] gpg::RType* ResolveCAiBrainType()
+  [[nodiscard]] scfa::RType* ResolveCAiBrainType()
   {
     return ResolveTypeByNames(gCAiBrainType, kCAiBrainTypeNames);
   }
 
-  [[nodiscard]] gpg::RType* ResolveCAiReconDBImplType()
+  [[nodiscard]] scfa::RType* ResolveCAiReconDBImplType()
   {
     return ResolveTypeByNames(gCAiReconDBImplType, kCAiReconDBImplTypeNames);
   }
 
-  [[nodiscard]] gpg::RType* ResolveIAiReconDBType()
+  [[nodiscard]] scfa::RType* ResolveIAiReconDBType()
   {
     return ResolveTypeByNames(gIAiReconDBType, kIAiReconDBTypeNames);
   }
 
-  [[nodiscard]] gpg::RType* ResolveCEconomyType()
+  [[nodiscard]] scfa::RType* ResolveCEconomyType()
   {
     return ResolveTypeByNames(gCEconomyType, kCEconomyTypeNames);
   }
 
-  [[nodiscard]] gpg::RType* ResolvePathQueueType()
+  [[nodiscard]] scfa::RType* ResolvePathQueueType()
   {
     return ResolveTypeByNames(gPathQueueType, kPathQueueTypeNames);
   }
 
-  [[nodiscard]] gpg::RType* ResolveCPlatoonType()
+  [[nodiscard]] scfa::RType* ResolveCPlatoonType()
   {
     return ResolveTypeByNames(gCPlatoonType, kCPlatoonTypeNames);
   }
 
   /**
-   * Address: 0x005949D0 (FUN_005949D0, gpg::RRef::Upcast_CPlatoon)
-   *
-   * What it does:
    * Upcasts one reflected reference lane to `CPlatoon` and returns the
    * resulting object pointer (or null on mismatch).
    */
   [[nodiscard]] moho::CPlatoon* UpcastCPlatoonRef(
-    const gpg::RRef& source
+    const scfa::RRef& source
   )
   {
-    return static_cast<moho::CPlatoon*>(gpg::REF_UpcastPtr(source, ResolveCPlatoonType()).mObj);
+    return static_cast<moho::CPlatoon*>(scfa::REF_UpcastPtr(source, ResolveCPlatoonType()).mObj);
   }
 
   /**
-   * Alias of FUN_007040E0 (non-canonical helper lane).
-   *
-   * What it does:
    * Reads one tracked pointer lane, enforces owned-pointer transition
    * (`Unowned -> Owned`), and upcasts to `CPlatoon`.
    */
   [[nodiscard]] moho::CPlatoon* ReadOwnedCPlatoonPointer(
-    gpg::ReadArchive* archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* archive,
+    const scfa::RRef& ownerRef
   )
   {
-    gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, ownerRef);
+    scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, ownerRef);
     if (!tracked.object) {
       return nullptr;
     }
 
-    if (tracked.state != gpg::TrackedPointerState::Unowned) {
-      throw gpg::SerializationError("Ownership conflict while loading archive");
+    if (tracked.state != scfa::TrackedPointerState::Unowned) {
+      throw scfa::SerializationError("Ownership clash while loading an archive");
     }
 
-    gpg::RRef source{};
+    scfa::RRef source{};
     source.mObj = tracked.object;
     source.mType = tracked.type;
 
     moho::CPlatoon* const platoon = UpcastCPlatoonRef(source);
     if (!platoon) {
-      gpg::RType* expectedType = moho::CPlatoon::sType;
+      scfa::RType* expectedType = moho::CPlatoon::sType;
       if (!expectedType) {
-        expectedType = gpg::LookupRType(typeid(moho::CPlatoon));
+        expectedType = scfa::LookupRType(typeid(moho::CPlatoon));
         moho::CPlatoon::sType = expectedType;
       }
 
       const char* const expectedName = expectedType ? expectedType->GetName() : "CPlatoon";
       const char* const actualName = tracked.type ? tracked.type->GetName() : "null";
-      const fa::string message = gpg::STR_Printf(
-        "Error detected in archive: expected a pointer to an object of type \"%s\" but got an object of type \"%s\" "
+      const fa::string message = scfa::STR_Printf(
+        "Archive read failure: expected a pointer to some object of type \"%s\", but found an object of type \"%s\" "
         "instead",
         expectedName ? expectedName : "CPlatoon",
         actualName ? actualName : "null"
       );
-      throw gpg::SerializationError(message.c_str());
+      throw scfa::SerializationError(message.c_str());
     }
 
-    tracked.state = gpg::TrackedPointerState::Owned;
+    tracked.state = scfa::TrackedPointerState::Owned;
     return platoon;
   }
 
   /**
-   * Address: 0x007041F0 (FUN_007041F0, sub_7041F0)
-   *
-   * What it does:
    * Writes one `CPlatoon` tracked-pointer lane as `Owned` through archive
    * pointer serialization.
    */
   void WriteOwnedCPlatoonPointer(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     moho::CPlatoon* platoon,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
-    archive->WritePointer<moho::CPlatoon>(platoon, gpg::TrackedPointerState::Owned, ownerRef);
+    archive->WritePointer<moho::CPlatoon>(platoon, scfa::TrackedPointerState::Owned, ownerRef);
   }
 
   /**
-   * Address: 0x00705A50 (FUN_00705A50, sub_705A50)
-   * Alias:   0x00704220 (FUN_00704220, sub_704220)
-   * Alias:   0x00704C30 (FUN_00704C30, sub_704C30)
-   *
-   * What it does:
    * Writes one `CPlatoon` tracked-pointer lane as `Unowned` through archive
    * pointer serialization.
    */
   void WriteUnownedCPlatoonPointer(
-    gpg::WriteArchive* archive,
+    scfa::WriteArchive* archive,
     moho::CPlatoon* platoon,
-    const gpg::RRef& ownerRef
+    const scfa::RRef& ownerRef
   )
   {
-    archive->WritePointer<moho::CPlatoon>(platoon, gpg::TrackedPointerState::Unowned, ownerRef);
+    archive->WritePointer<moho::CPlatoon>(platoon, scfa::TrackedPointerState::Unowned, ownerRef);
   }
 
-  [[nodiscard]] gpg::RType* ResolveEntitySetTemplateUnitVectorType()
+  [[nodiscard]] scfa::RType* ResolveEntitySetTemplateUnitVectorType()
   {
     if (!gEntitySetTemplateUnitVectorType) {
-      gEntitySetTemplateUnitVectorType = gpg::ResolveEntitySetTemplateUnitVectorType();
+      gEntitySetTemplateUnitVectorType = scfa::ResolveEntitySetTemplateUnitVectorType();
       if (!gEntitySetTemplateUnitVectorType) {
         gEntitySetTemplateUnitVectorType =
           ResolveTypeByNames(gEntitySetTemplateUnitVectorType, kEntitySetTemplateUnitVectorTypeNames);
@@ -316,8 +282,8 @@ namespace
   }
 
   template <class TObject>
-  [[nodiscard]] gpg::RType* ResolveDynamicTypeOr(
-    gpg::RType* const fallbackType,
+  [[nodiscard]] scfa::RType* ResolveDynamicTypeOr(
+    scfa::RType* const fallbackType,
     const TObject* const object
   )
   {
@@ -326,7 +292,7 @@ namespace
     }
 
     if constexpr (std::is_polymorphic_v<TObject>) {
-      if (gpg::RType* const dynamicType = gpg::LookupRType(typeid(*object)); dynamicType != nullptr) {
+      if (scfa::RType* const dynamicType = scfa::LookupRType(typeid(*object)); dynamicType != nullptr) {
         return dynamicType;
       }
     }
@@ -335,25 +301,25 @@ namespace
   }
 
   void PromoteTrackedPointerToOwned(
-    gpg::TrackedPointerInfo& tracked
+    scfa::TrackedPointerInfo& tracked
   )
   {
     if (tracked.object == nullptr) {
       return;
     }
 
-    if (tracked.state == gpg::TrackedPointerState::Unowned) {
-      tracked.state = gpg::TrackedPointerState::Owned;
+    if (tracked.state == scfa::TrackedPointerState::Unowned) {
+      tracked.state = scfa::TrackedPointerState::Owned;
       return;
     }
 
-    GPG_ASSERT(tracked.state == gpg::TrackedPointerState::Owned);
+    SCFA_ASSERT(tracked.state == scfa::TrackedPointerState::Owned);
   }
 
   template <class TObject>
   [[nodiscard]] TObject* DecodeTrackedPointer(
-    const gpg::TrackedPointerInfo& tracked,
-    gpg::RType* const expectedType
+    const scfa::TrackedPointerInfo& tracked,
+    scfa::RType* const expectedType
   )
   {
     if (tracked.object == nullptr) {
@@ -361,10 +327,10 @@ namespace
     }
 
     if (expectedType != nullptr && tracked.type != nullptr) {
-      gpg::RRef source{};
+      scfa::RRef source{};
       source.mObj = tracked.object;
       source.mType = tracked.type;
-      const gpg::RRef upcast = gpg::REF_UpcastPtr(source, expectedType);
+      const scfa::RRef upcast = scfa::REF_UpcastPtr(source, expectedType);
       return static_cast<TObject*>(upcast.mObj);
     }
 
@@ -373,13 +339,13 @@ namespace
 
   template <class TObject>
   [[nodiscard]] TObject* ReadPointerTyped(
-    gpg::ReadArchive* const archive,
-    const gpg::RRef& owner,
-    gpg::RType* const expectedType,
+    scfa::ReadArchive* const archive,
+    const scfa::RRef& owner,
+    scfa::RType* const expectedType,
     bool owned
   )
   {
-    gpg::TrackedPointerInfo& tracked = gpg::ReadRawPointer(archive, owner);
+    scfa::TrackedPointerInfo& tracked = scfa::ReadRawPointer(archive, owner);
     if (owned) {
       PromoteTrackedPointerToOwned(tracked);
     }
@@ -388,17 +354,17 @@ namespace
 
   template <class TObject>
   void WritePointerTyped(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     const TObject* const object,
-    gpg::RType* const objectType,
-    const gpg::TrackedPointerState trackedState,
-    const gpg::RRef& owner
+    scfa::RType* const objectType,
+    const scfa::TrackedPointerState trackedState,
+    const scfa::RRef& owner
   )
   {
-    gpg::RRef objectRef{};
+    scfa::RRef objectRef{};
     objectRef.mObj = const_cast<TObject*>(object);
     objectRef.mType = (object != nullptr) ? objectType : nullptr;
-    gpg::WriteRawPointer(archive, objectRef, trackedState, owner);
+    scfa::WriteRawPointer(archive, objectRef, trackedState, owner);
   }
 
   template <class TObject>
@@ -413,7 +379,7 @@ namespace
     }
 
     field = value;
-    GPG_NONVIRTUAL_DESTROY(delete prior);
+    SCFA_NONVIRTUAL_DESTROY(delete prior);
   }
 
   void ReplaceEconomyOwnedPointer(
@@ -463,7 +429,6 @@ namespace
     moho::ArmyPool& pool
   )
   {
-    // Address: 0x00701B70 (FUN_00701B70), initialization prefix.
     pool.platoons.RebindInlineNoFree();
   }
 
@@ -500,7 +465,6 @@ namespace
     const moho::ArmyPool& src
   )
   {
-    // Address: 0x00702CA0 (FUN_00702CA0), vector-copy helper semantics.
     if (&dst == &src) {
       return;
     }
@@ -547,9 +511,6 @@ namespace
       return fa::string();
     }
 
-    // Evidence:
-    // - FUN_00700A70 calls Entity::GetUniqueName with (unit + 0x08), i.e. Unit's Entity subobject.
-    // - FUN_00689F20 reads the backing string from Entity + 0x1FC.
     const moho::Entity* const entity = static_cast<const moho::Entity*>(unit);
     return entity->GetUniqueName();
   }
@@ -623,21 +584,7 @@ namespace
     unsigned int currentOrdinal;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(CategoryRuleCursor) == 0x0C, "CategoryRuleCursor size must be 0x0C");
-  SCFA_LAYOUT_ASSERT(offsetof(CategoryRuleCursor, rules) == 0x00, "CategoryRuleCursor::rules offset must be 0x00");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CategoryRuleCursor, categoryOrdinals) == 0x04,
-    "CategoryRuleCursor::categoryOrdinals offset must be 0x04"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CategoryRuleCursor, currentOrdinal) == 0x08,
-    "CategoryRuleCursor::currentOrdinal offset must be 0x08"
-  );
-
   /**
-   * Address: 0x0052CBA0 (FUN_0052CBA0)
-   *
-   * What it does:
    * Initializes one category-rule traversal cursor with game-rules owner,
    * category ordinal bitset pointer, and first selected ordinal.
    */
@@ -835,15 +782,6 @@ namespace
     return parsed != 0 ? parsed : 500;
   }
 
-  // FAF hot-patch: 0x006FF3D1 jumps to 0x012916FE in .exxt, which parses the
-  // NoRushOption string as decimal minutes and stores `minutes * 600` ticks
-  // before the original "Off" test at 0x006FF3F7; an in-place `jmp 0x006FF47D`
-  // at 0x006FF40D bypasses the 2007 "5"/"10"/"20" table, so any minute count
-  // is honoured. The parse is 16-bit: each step is `bx = 10 * bx` (`mul ax,bx`)
-  // followed by `add bl, dl` with dl = char - '0', so a carry out of the low
-  // byte is dropped and non-digits fold in the same way; the product is
-  // `mul ax,bx` with ax = 600, zero-extended. An empty string would run the
-  // `loop` 2^32 times in retail; it is not modelled.
   [[nodiscard]] int ResolveNoRushTicks(
     const char* const noRushOption
   ) noexcept
@@ -936,15 +874,6 @@ namespace
       return;
     }
 
-    // Call order is the binary's (0x006FED6D onward): radar, sonar, vision,
-    // water, omni, RCI, SCI, VCI. Each lands in the lane the constructor's
-    // own stores name, which the disassembly pins by pairing the recon-DB
-    // vtable slot with the destination displacement:
-    //
-    //   slot +0x20 vision -> +0x48    slot +0x30 omni -> +0x68
-    //   slot +0x24 water  -> +0x50    slot +0x34 RCI  -> +0x70
-    //   slot +0x28 radar  -> +0x58    slot +0x38 SCI  -> +0x78
-    //   slot +0x2C sonar  -> +0x60    slot +0x3C VCI  -> +0x80
     AssignRetainedReconGrid(army.mConstDat.mRadarReconGrid, reconDb->ReconGetRadarGrid());
     AssignRetainedReconGrid(army.mConstDat.mSonarReconGrid, reconDb->ReconGetSonarGrid());
     AssignRetainedReconGrid(army.mConstDat.mVisionReconGrid, reconDb->ReconGetVisionGrid());
@@ -955,21 +884,8 @@ namespace
     AssignRetainedReconGrid(army.mConstDat.mVciReconGrid, reconDb->ReconGetVCIGrid());
   }
   /**
-   * Absorbs binary helpers:
-   * Address: 0x00701D20 (FUN_00701D20, fa::map<RResId, RUnitBlueprint*>::map copy ctor)
-   * Address: 0x0052D170 (FUN_0052D170, fa::map<RResId, RUnitBlueprint*>::~map SEH-cleanup dtor)
-   *
-   * The binary's CArmyImpl::CArmyImpl made a defensive copy of the rules'
-   * unit-blueprint map into a local stack variable via FUN_00701D20 and then
-   * iterated the copy to compute the category-bit min/max range; FUN_0052D170
-   * was the SEH-unwind dtor invoked only if the inner clone helper threw.
-   * The recovered InitializeArmyUnitCategorySets walks the source map
-   * directly via VisitUnitBlueprintNodes — no defensive copy, no cleanup
-   * destructor — so both template emissions are absorbed by the
-   * recovered no-copy iteration. Observable behavior is identical (same
-   * min/max bit range computed from the same blueprints) without the
-   * extra heap allocation + tree-clone + cleanup overhead the binary
-   * paid.
+   * Absorbs binary helpers: The InitializeArmyUnitCategorySets walks the source map directly via
+   * VisitUnitBlueprintNodes — no defensive copy, no cleanup destructor.
    */
   void InitializeArmyUnitCategorySets(
     moho::CArmyImpl& army
@@ -987,8 +903,6 @@ namespace
       return;
     }
 
-    // The binary recurses the tree in order; the bounds it collects do not
-    // depend on visit order, so a plain traversal is equivalent.
     std::uint32_t minCategoryBit = std::numeric_limits<std::uint32_t>::max();
     std::uint32_t maxCategoryBit = 0u;
     for (const auto& entry : unitBlueprints) {
@@ -1002,13 +916,6 @@ namespace
       return;
     }
 
-    // Evidence: CArmyImpl::CArmyImpl (0x006FE690) computes `edx = maxBit -
-    // minBit`, `ecx = edx + 1` (the count), builds a default
-    // `EntitySetTemplate<Unit>` value on the stack, and calls `sub_702450`
-    // with `ecx` = count and `edx = lea [ebp+258h]` = &UnitCategorySets --
-    // exactly `UnitCategorySets.resize(categorySetCount)` (the one-arg VC8
-    // `resize(_Newsize, _Ty())` shape; `sub_702450` is the two-arg body,
-    // Vector.h `resize(std::size_t, const T&)`).
     const std::size_t categorySetCount = static_cast<std::size_t>(maxCategoryBit - minCategoryBit) + 1u;
     army.UnitCategorySets.resize(categorySetCount);
     army.UnitCategoryBaseIndex = minCategoryBit;
@@ -1061,11 +968,6 @@ namespace
     return ::_stricmp(platoon->mUniqueName.c_str(), "") == 0;
   }
 
-  /**
-   * The unit count `CleanUpPlatoons` inlines at 0x007008F6..0x0070091F: the
-   * `mUnits` element count (`mVec` end - begin) of every squad in
-   * `mSquadList`.
-   */
   [[nodiscard]] std::size_t CountPlatoonUnits(
     const moho::CPlatoon* const platoon
   )
@@ -1099,12 +1001,8 @@ namespace
   }
 
   /**
-   * Address: 0x006FFEBF..0x006FFECD (inlined into Moho::CArmyImpl::OnTick)
-   *
-   * What it does:
    * Spends this tick's pathfinding allowance on the army's traveller queue.
-   * `CArmyImpl::PathFinder` (+0x21C) holds the `PathQueue`, which the binary
-   * loads into `ebx` immediately before the call.
+   * `CArmyImpl::PathFinder` holds the `PathQueue`.
    */
   void ProcessArmyPathQueueBudget(
     void* const pathQueue,
@@ -1122,20 +1020,17 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CArmyImpl::sType = nullptr;
+  scfa::RType* CArmyImpl::sType = nullptr;
 
-  gpg::RType* CArmyImpl::StaticGetClass()
+  scfa::RType* CArmyImpl::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(CArmyImpl));
+      sType = scfa::LookupRType(typeid(CArmyImpl));
     }
     return sType;
   }
 
   /**
-   * Address: 0x006FE5B0 (FUN_006FE5B0, ??0CArmyImpl@Moho@@QAE@@Z_0)
-   *
-   * What it does:
    * Initializes CArmyImpl-owned runtime pointer lanes and binds platoon-pool
    * storage pointers to inline storage.
    */
@@ -1155,12 +1050,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006FE690 (FUN_006FE690, Moho::CArmyImpl::CArmyImpl)
-   *
-   * What it does:
-   * Constructs a full scenario-launched army from launch data and Lua setup,
-   * then creates the owned economy, AI, recon, influence-map, army-pool,
-   * unit-category, and path queue runtime lanes.
+   * Constructs a full scenario-launched army from launch data and Lua setup, then creates the owned economy, AI, recon,
+   * influence-map, army-pool, unit-category, and path queue runtime lanes.
    */
   CArmyImpl::CArmyImpl(
     Sim* const sim,
@@ -1203,10 +1094,10 @@ namespace moho
     }
 
     mVarDat.mFaction = GetLuaIntegerField(armySetup, "Faction") - 1;
-    // 0x006FEA9A-0x006FEAC1: the variable data starts as a copy of the new
-    // economy's totals (one 0x38-byte `rep movsd`, so the u64 max-storage pair
-    // is copied whole) and its sharing flag -- the same copy
-    // `CopyArmyVariableData` (0x00700243) takes at every sync.
+    // The variable data starts as a copy of the new economy's totals (one
+    // whole-struct copy, so the u64 max-storage pair is copied whole) and
+    // its sharing flag -- the same copy `CopyArmyVariableData` takes at every
+    // sync.
     mVarDat.mEconomyTotals = EconomyInfo->mTotals;
     mVarDat.mIsResourceSharingEnabled = EconomyInfo->mResourceSharing;
 
@@ -1219,13 +1110,9 @@ namespace moho
     ReplaceDeleteOwnedPointer(InfluenceMap, new CInfluenceMap(ResolveInfluenceMapGridSize(mapMaxExtent), sim, this));
     ReplaceDeleteOwnedPointer(AiBrain, new CAiBrain(this));
 
-    // 0x006FEC7C reads the option and hands `GetString()` straight to an inline
-    // strlen -- there is no default, and the `compare(0, size, "none", 4)` at
-    // 0x006FECF6 is what decides fog, so anything that is not literally "none"
-    // (an absent option included, which compares as the empty string) leaves
-    // fog on. Defaulting to "none" here disabled fog for every army whenever
-    // the scenario carried no FogOfWar option: `CAiReconDBImpl` then skipped
-    // its vision and water grids entirely, `GetNewReconFor` took the
+    // Defaulting to "none" here disabled fog for every army whenever the
+    // scenario carried no FogOfWar option: `CAiReconDBImpl` then skipped its
+    // vision and water grids entirely, `GetNewReconFor` took the
     // null-vision-grid arm and answered RECON_LOSNow for every probe, and the
     // whole map -- enemy meshes, blips and build effects alike -- was visible
     // with no intel at all.
@@ -1248,9 +1135,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006FE530 (FUN_006FE530, func_SimArmyAlloc)
-   *
-   * What it does:
    * Allocates one scenario army object and forwards the typed launch, Lua army
    * setup, and scenario option payloads into the full CArmyImpl constructor.
    */
@@ -1277,18 +1161,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x006FE670 (FUN_006FE670, Moho::CArmyImpl::~CArmyImpl)
-   *
-   * What it does:
    * Tears down owned CArmyImpl runtime allocations and pointer-owned subsystems.
-   * Reconstructs pathfinder/economy destruction helpers from the binary teardown chain.
    */
   CArmyImpl::~CArmyImpl()
   {
     DestroyPlatoonPool(PlatoonPool);
 
-    // Evidence: FUN_006FF9A0 at 0x006FFA46 calls FUN_007056D0(begin, end)
-    // once over the whole range, then frees the raw array block.
     if (
       moho::EntitySetTemplate<moho::Unit>* const categorySetsBegin = UnitCategorySets.begin();
       categorySetsBegin != nullptr
@@ -1306,50 +1184,34 @@ namespace moho
     InfluenceMap = nullptr;
 
     if (Stats != nullptr) {
-      GPG_NONVIRTUAL_DESTROY(delete Stats);
+      SCFA_NONVIRTUAL_DESTROY(delete Stats);
       Stats = nullptr;
     }
 
     DestroyArmyEconomyInfo(EconomyInfo);
 
-    // Evidence: 0x006FF9A0 calls the slot-0 scalar deleting destructor for
-    // mReconDB (+0x1F0) — IAiReconDB declares its dtor at slot 0.
     delete AiReconDb;
     AiReconDb = nullptr;
 
-    // Evidence: 0x006FF9A0 calls the slot-2 scalar deleting destructor for
-    // mBrain (+0x1EC) — CScriptObject declares its dtor at slot 2.
     delete AiBrain;
     AiBrain = nullptr;
   }
 
-  /**
-   * Address: 0x006FDC10 (FUN_006FDC10, Moho::CArmyImpl::GetSim)
-   */
   Sim* CArmyImpl::GetSim()
   {
     return Simulation;
   }
 
-  /**
-   * Address: 0x006FFC90 (FUN_006FFC90, Moho::CArmyImpl::IsHuman)
-   */
   bool CArmyImpl::IsHuman()
   {
     return mVarDat.mArmyType.equals_no_case("Human");
   }
 
-  /**
-   * Address: 0x006FDC20 (FUN_006FDC20, Moho::CArmyImpl::GetArmyType)
-   */
   const char* CArmyImpl::GetArmyType()
   {
     return mVarDat.mArmyType.raw_data_unsafe();
   }
 
-  /**
-   * Address: 0x006FDC40 (FUN_006FDC40, Moho::CArmyImpl::SetArmyPlans)
-   */
   void CArmyImpl::SetArmyPlans(
     const fa::string& armyPlans
   )
@@ -1357,58 +1219,40 @@ namespace moho
     ArmyPlans.assign(armyPlans, 0, fa::string::npos);
   }
 
-  /**
-   * Address: 0x006FDC60 (FUN_006FDC60, Moho::CArmyImpl::GetArmyPlans)
-   */
   const char* CArmyImpl::GetArmyPlans()
   {
     return ArmyPlans.raw_data_unsafe();
   }
 
-  /**
-   * Address: 0x006FDC80 (FUN_006FDC80, Moho::CArmyImpl::GetIGrid)
-   */
   CInfluenceMap* CArmyImpl::GetIGrid()
   {
     return InfluenceMap;
   }
 
-  /**
-   * Address: 0x006FDC90 (FUN_006FDC90, Moho::CArmyImpl::GetArmyBrain)
-   */
   CAiBrain* CArmyImpl::GetArmyBrain()
   {
     return AiBrain;
   }
 
-  /**
-   * Address: 0x006FDCA0 (FUN_006FDCA0, Moho::CArmyImpl::GetReconDB)
-   */
   CAiReconDBImpl* CArmyImpl::GetReconDB()
   {
     return AiReconDb;
   }
 
-  /**
-   * Address: 0x006FDCB0 (FUN_006FDCB0, Moho::CArmyImpl::GetEconomy)
-   */
   CEconomy* CArmyImpl::GetEconomy()
   {
     return EconomyInfo;
   }
 
-  /**
-   * Address: 0x007010B0 (FUN_007010B0, Moho::CArmyImpl::DeserializePlatoons)
-   */
   void CArmyImpl::DeserializePlatoons(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     while (true) {
       CPlatoon* const platoon = ReadOwnedCPlatoonPointer(archive, owner);
       if (!platoon) {
@@ -1419,18 +1263,15 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00701130 (FUN_00701130, Moho::CArmyImpl::SerializePlatoons)
-   */
   void CArmyImpl::SerializePlatoons(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     for (CPlatoon* const* it = PlatoonPool.platoons.begin(); it != PlatoonPool.platoons.end(); ++it) {
       WriteOwnedCPlatoonPointer(archive, *it, owner);
     }
@@ -1438,21 +1279,18 @@ namespace moho
     WriteUnownedCPlatoonPointer(archive, nullptr, owner);
   }
 
-  /**
-   * Address: 0x00705BE0 (FUN_00705BE0, Moho::CArmyImpl::MemberDeserialize)
-   */
   void CArmyImpl::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive->Read(SimArmy::StaticGetClass(), static_cast<SimArmy*>(this), owner);
 
-    Simulation = ReadPointerTyped<Sim>(archive, owner, gpg::RTypeOf<moho::Sim>(), false);
+    Simulation = ReadPointerTyped<Sim>(archive, owner, scfa::RTypeOf<moho::Sim>(), false);
     ReplaceDeleteOwnedPointer(AiBrain, ReadPointerTyped<CAiBrain>(archive, owner, ResolveCAiBrainType(), true));
     ReplaceDeleteOwnedPointer(
       AiReconDb, ReadPointerTyped<CAiReconDBImpl>(archive, owner, ResolveCAiReconDBImplType(), true)
@@ -1462,22 +1300,22 @@ namespace moho
     archive->ReadString(&ArmyPlans);
 
     ReplaceDeleteOwnedPointer(
-      Stats, ReadPointerTyped<CArmyStats>(archive, owner, gpg::RTypeOf<moho::CArmyStats>(), true)
+      Stats, ReadPointerTyped<CArmyStats>(archive, owner, scfa::RTypeOf<moho::CArmyStats>(), true)
     );
     ReplaceDeleteOwnedPointer(
-      InfluenceMap, ReadPointerTyped<CInfluenceMap>(archive, owner, gpg::RTypeOf<moho::CInfluenceMap>(), true)
+      InfluenceMap, ReadPointerTyped<CInfluenceMap>(archive, owner, scfa::RTypeOf<moho::CInfluenceMap>(), true)
     );
     {
-      // Canonical PathQueue owned-pointer read (recovered from FUN_00707460);
-      // binary stores the pointer as `void*` on CArmyImpl but the archive lane
-      // is typed PathQueue and the upcast/ownership transition must match.
+      // Canonical PathQueue owned-pointer read; binary stores the pointer as
+      // `void*` on CArmyImpl but the archive lane is typed PathQueue and the
+      // upcast/ownership transition must match.
       moho::PathQueue* loadedPathQueue = nullptr;
       (void)archive->ReadPointerOwned(&loadedPathQueue, &owner);
       ReplacePathFinderOwnedPointer(PathFinder, loadedPathQueue);
     }
 
-    gpg::RType* const categoryVectorType = ResolveEntitySetTemplateUnitVectorType();
-    GPG_ASSERT(categoryVectorType != nullptr);
+    scfa::RType* const categoryVectorType = ResolveEntitySetTemplateUnitVectorType();
+    SCFA_ASSERT(categoryVectorType != nullptr);
     if (categoryVectorType != nullptr) {
       // `RVectorType<EntitySetTemplate<Unit>>::Init()` sets `size_ =
       // sizeof(fa::vector<EntitySetTemplate<Unit>>)` (0x10) and its
@@ -1501,60 +1339,57 @@ namespace moho
     DeserializePlatoons(archive);
   }
 
-  /**
-   * Address: 0x00705E40 (FUN_00705E40, Moho::CArmyImpl::MemberSerialize)
-   */
   void CArmyImpl::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     archive->Write(SimArmy::StaticGetClass(), static_cast<const SimArmy*>(this), owner);
 
     WritePointerTyped(
       archive,
       Simulation,
-      ResolveDynamicTypeOr(gpg::RTypeOf<moho::Sim>(), Simulation),
-      gpg::TrackedPointerState::Unowned,
+      ResolveDynamicTypeOr(scfa::RTypeOf<moho::Sim>(), Simulation),
+      scfa::TrackedPointerState::Unowned,
       owner
     );
     WritePointerTyped(
-      archive, AiBrain, ResolveDynamicTypeOr(ResolveCAiBrainType(), AiBrain), gpg::TrackedPointerState::Owned, owner
+      archive, AiBrain, ResolveDynamicTypeOr(ResolveCAiBrainType(), AiBrain), scfa::TrackedPointerState::Owned, owner
     );
 
-    gpg::RType* reconType = ResolveIAiReconDBType();
+    scfa::RType* reconType = ResolveIAiReconDBType();
     if (!reconType) {
       reconType = ResolveCAiReconDBImplType();
     }
     WritePointerTyped(
-      archive, AiReconDb, ResolveDynamicTypeOr(reconType, AiReconDb), gpg::TrackedPointerState::Owned, owner
+      archive, AiReconDb, ResolveDynamicTypeOr(reconType, AiReconDb), scfa::TrackedPointerState::Owned, owner
     );
 
-    WritePointerTyped(archive, EconomyInfo, ResolveCEconomyType(), gpg::TrackedPointerState::Owned, owner);
+    WritePointerTyped(archive, EconomyInfo, ResolveCEconomyType(), scfa::TrackedPointerState::Owned, owner);
     archive->WriteString(const_cast<fa::string*>(&ArmyPlans));
 
     WritePointerTyped(
       archive,
       Stats,
-      ResolveDynamicTypeOr(gpg::RTypeOf<moho::CArmyStats>(), Stats),
-      gpg::TrackedPointerState::Owned,
+      ResolveDynamicTypeOr(scfa::RTypeOf<moho::CArmyStats>(), Stats),
+      scfa::TrackedPointerState::Owned,
       owner
     );
     WritePointerTyped(
       archive,
       InfluenceMap,
-      ResolveDynamicTypeOr(gpg::RTypeOf<moho::CInfluenceMap>(), InfluenceMap),
-      gpg::TrackedPointerState::Owned,
+      ResolveDynamicTypeOr(scfa::RTypeOf<moho::CInfluenceMap>(), InfluenceMap),
+      scfa::TrackedPointerState::Owned,
       owner
     );
-    WritePointerTyped(archive, PathFinder, ResolvePathQueueType(), gpg::TrackedPointerState::Owned, owner);
+    WritePointerTyped(archive, PathFinder, ResolvePathQueueType(), scfa::TrackedPointerState::Owned, owner);
 
-    gpg::RType* const categoryVectorType = ResolveEntitySetTemplateUnitVectorType();
-    GPG_ASSERT(categoryVectorType != nullptr);
+    scfa::RType* const categoryVectorType = ResolveEntitySetTemplateUnitVectorType();
+    SCFA_ASSERT(categoryVectorType != nullptr);
     if (categoryVectorType != nullptr) {
       archive->Write(categoryVectorType, &UnitCategorySets, owner);
     }
@@ -1569,9 +1404,6 @@ namespace moho
     SerializePlatoons(archive);
   }
 
-  /**
-   * Address: 0x006FFCB0 (FUN_006FFCB0, Moho::CArmyImpl::GenerateArmyStart)
-   */
   void CArmyImpl::GenerateArmyStart()
   {
     if (!Simulation || !Simulation->mRngState) {
@@ -1587,23 +1419,12 @@ namespace moho
 
     CMersenneTwister& rng = Simulation->mRngState->twister;
 
-    // 0x006FFCE1 `fmul ds:flt_E4F7F4` then 0x006FFCF5
-    // `fadd dword ptr ds:dbl_E4F710+4`. The two constants are
-    // flt_E4F7F4 = 1.8626450382086546e-10 and dbl_E4F710+4 = 0.1f, and that
-    // scale is not 1/2^32 (2.3283064365e-10) -- it is 0.8/2^32. So the binary
-    // folds a 0.8 span into the conversion and offsets it by 0.1, putting the
-    // generated fraction in [0.1, 0.9): a start position always inside the
-    // map, with a tenth of the extent kept clear at each edge.
+    // `cfunc_CreateInitialArmyUnitL` feeds this straight into the initial unit's
+    // construction transform, so an army whose start is generated rather than
+    // authored got its commander built outside the playable area.
     //
-    // Recovering the scale as a plain unit float and adding 0.1 separately
-    // produced [0.1, 1.1) instead, so a generated start could be placed up to
-    // a tenth of the map PAST the far edge. `cfunc_CreateInitialArmyUnitL`
-    // feeds this straight into the initial unit's construction transform, so
-    // an army whose start is generated rather than authored got its commander
-    // built outside the playable area.
-    //
-    // The scale at 0x00E4F7F4 is 0x2F4CCCCC: (0.9f - 0.1f) folded with 2^-32,
-    // one ulp below 0.8f * 2^-32 (0x2F4CCCCD). The word multiplies it directly
+    // The scale is 0x2F4CCCCC: (0.9f - 0.1f) folded with 2^-32, one ulp below
+    // 0.8f * 2^-32 (0x2F4CCCCD). The word multiplies it directly
     // (`fild; fadd 2^32; fmul`), a single rounding, not a unit float times 0.8f.
     constexpr float kStartFractionScale = 0x1.999998p-33f;
     constexpr float kStartFractionMargin = 0.1f;
@@ -1615,29 +1436,20 @@ namespace moho
     mVarDat.mArmyStart.y = (height > 0) ? static_cast<float>(height - 1) * ry : 0.0f;
   }
 
-  /**
-   * Address: 0x006FDCC0 (FUN_006FDCC0, Moho::CArmyImpl::SetArmyStart)
-   */
   void CArmyImpl::SetArmyStart(
-    const Wm3::Vector2f& startPosition
+    const moho::math::Vector2f& startPosition
   )
   {
     mVarDat.mArmyStart = startPosition;
   }
 
-  /**
-   * Address: 0x006FDCE0 (FUN_006FDCE0, Moho::CArmyImpl::GetArmyStartPos)
-   */
   void CArmyImpl::GetArmyStartPos(
-    Wm3::Vector2f& outStartPosition
+    moho::math::Vector2f& outStartPosition
   )
   {
     outStartPosition = mVarDat.mArmyStart;
   }
 
-  /**
-   * Address: 0x006FDF30 (FUN_006FDF30, Moho::CArmyImpl::SetAlliance)
-   */
   void CArmyImpl::SetAlliance(
     const std::uint32_t armyId,
     const int relationIndex
@@ -1648,23 +1460,18 @@ namespace moho
     for (int i = 0; i < 3; ++i) {
       BVIntSet& relation = *relationSets[i];
       if (i == relationIndex) {
-        // Binary path uses FUN_00401980 (EnsureBounds) before setting the bit.
         (void)relation.Add(armyId);
       } else {
-        // Binary path uses FUN_004018A0 (Finalize) after in-range clear.
         (void)relation.Remove(armyId);
       }
     }
 
     // The alliance change can flip what everything this army owns is visible
     // to, so every entity of this army goes to the tail of the Sim coord-dirty
-    // list. The binary (0x006FDFD5-0x006FE07A) walks the whole of
-    // EntityDB::mAllUnits in id order and relinks each entry whose ArmyRef
-    // (+0x14C) is this army. That map also holds the recon blips (0x3xxxxxxx),
-    // owned by the army that sees them, so the army's blips follow its units.
-    // Walking only the army's unit-id range skipped them and reordered the
-    // dirty list, which the beat checksum hashes in order (replay 27049782,
-    // beat 200).
+    // list. That map also holds the recon blips (0x3xxxxxxx), owned by the army
+    // that sees them, so the army's blips follow its units. Walking only the
+    // army's unit-id range skipped them and reordered the dirty list, which the
+    // beat checksum hashes in order (replay 27049782, beat 200).
     for (const auto& [entityId, entity] : Simulation->mEntityDB->mAllUnits) {
       if (entity->ArmyRef == this) {
         entity->ListLinkBefore(&Simulation->mCoordEntities);
@@ -1673,9 +1480,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006FDEE0 (FUN_006FDEE0, Moho::CArmyImpl::SetCanSee)
-   *
-   * What it does:
    * Updates per-army ally visibility against the current focused army id.
    */
   void CArmyImpl::SetCanSee(
@@ -1691,9 +1495,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006FFF70 (FUN_006FFF70, Moho::CArmyImpl::RenderDebugPlayableRect)
-   *
-   * What it does:
    * Draws this army's playable-rect bounds to the sim debug canvas when
    * corresponding debug convars are enabled.
    */
@@ -1722,12 +1523,12 @@ namespace moho
       return;
     }
 
-    const gpg::Rect2i& playableRect = mapData->mPlayableRect;
+    const scfa::Rect2i& playableRect = mapData->mPlayableRect;
 
-    const Wm3::Vector2f lowerLeft{static_cast<float>(playableRect.x0), static_cast<float>(playableRect.z0)};
-    const Wm3::Vector2f upperLeft{static_cast<float>(playableRect.x0), static_cast<float>(playableRect.z1)};
-    const Wm3::Vector2f upperRight{static_cast<float>(playableRect.x1), static_cast<float>(playableRect.z1)};
-    const Wm3::Vector2f lowerRight{static_cast<float>(playableRect.x1), static_cast<float>(playableRect.z0)};
+    const moho::math::Vector2f lowerLeft{static_cast<float>(playableRect.x0), static_cast<float>(playableRect.z0)};
+    const moho::math::Vector2f upperLeft{static_cast<float>(playableRect.x0), static_cast<float>(playableRect.z1)};
+    const moho::math::Vector2f upperRight{static_cast<float>(playableRect.x1), static_cast<float>(playableRect.z1)};
+    const moho::math::Vector2f lowerRight{static_cast<float>(playableRect.x1), static_cast<float>(playableRect.z0)};
 
     constexpr std::uint32_t kPlayableRectColor = 0xFF7F7F7Fu;
     debugCanvas->AddContouredLine(upperLeft, lowerLeft, kPlayableRectColor, *heightField);
@@ -1737,9 +1538,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00700820 (FUN_00700820, Moho::CArmyImpl::CleanUpPlatoons)
-   *
-   * What it does:
    * Removes disbanded or empty uniquely-named platoons from this army and
    * dispatches script destruction callbacks.
    */
@@ -1779,12 +1577,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006FFD70 (FUN_006FFD70, Moho::CArmyImpl::OnTick)
-   *
-   * What it does:
-   * Executes one per-army simulation tick: refreshes visibility and platoon
-   * cleanup, updates selected stat lanes, advances AI task stages, processes
-   * pathing budget work, and renders enabled AI debug overlays.
+   * Executes one per-army simulation tick: refreshes visibility and platoon cleanup, updates selected stat lanes,
+   * advances AI task stages, processes pathing budget work, and renders enabled AI debug overlays.
    */
   void CArmyImpl::OnTick()
   {
@@ -1805,11 +1599,9 @@ namespace moho
       CleanUpPlatoons();
     }
 
-    // 0x006FFDBD-0x006FFDC4: the binary pushes `[army+0x1F4]` -- EconomyInfo --
-    // unchecked and calls func_ArmyProcessEconomy. That is the tick's only
-    // economy work: nothing between it and the `mCurTick > 10` test at
-    // 0x006FFDC9 refreshes `mVarDat`, whose economy copy is taken only by the
-    // constructor and by `CopyArmyVariableData` at sync time.
+    // That is the tick's only economy work: nothing between it and the
+    // `mCurTick > 10` test refreshes `mVarDat`, whose economy copy is taken
+    // only by the constructor and by `CopyArmyVariableData` at sync time.
     {
       SCFA_PROFILE_ZONE_NAMED("Army::Economy");
       ProcessArmyEconomy(*EconomyInfo);
@@ -1883,9 +1675,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00700540 (FUN_00700540, Moho::CArmyImpl::DisbandPlatoon)
-   *
-   * What it does:
    * Removes one platoon from this army and dispatches its `OnDestroy` script.
    */
   void CArmyImpl::DisbandPlatoon(
@@ -1911,9 +1700,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007005F0 (FUN_007005F0, Moho::CArmyImpl::DisbandPlatoonUniquelyNamed)
-   *
-   * What it does:
    * Locates one platoon by unique-name string, removes it from this army, and
    * dispatches its `OnDestroy` script.
    */
@@ -1944,9 +1730,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007006C0 (FUN_007006C0, Moho::CArmyImpl::AssignUnitsToPlatoon)
-   *
-   * What it does:
    * Removes all input units from their existing platoons, resolves one named
    * platoon, and appends those units into its unassigned squad lane.
    */
@@ -1961,14 +1744,10 @@ namespace moho
       return;
     }
 
-    // 0x007006EB: `call 0x00725280` with `ecx` = 0 (unassigned) and `edx` = units.
     platoon->AppendUnitsToSquad(ESquadClass::Unassigned, *units);
   }
 
   /**
-   * Address: 0x00700700 (FUN_00700700, Moho::CArmyImpl::RemoveFromPlatoon)
-   *
-   * What it does:
    * Resolves the platoon currently owning one unit and removes that unit from
    * the first matching squad lane.
    */
@@ -1984,9 +1763,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00700730 (FUN_00700730, Moho::CArmyImpl::RemoveUnitsFromPlatoons)
-   *
-   * What it does:
    * Iterates one unit-set entity storage and detaches each decoded unit from
    * its owning platoon.
    */
@@ -1994,17 +1770,13 @@ namespace moho
     const EntitySetTemplate<Unit>* const units
   )
   {
-    // Each entry is the unit's `Entity` subobject; 0x00700743..0x0070074C is the
-    // null-preserving derived cast back to `Unit*`.
+    // Each entry is the unit's `Entity` subobject.
     for (Entity* const entity : units->mVec) {
       RemoveFromPlatoon(static_cast<Unit*>(entity));
     }
   }
 
   /**
-   * Address: 0x00700770 (FUN_00700770, Moho::CArmyImpl::GetNumPlatoonsTemplateNamed)
-   *
-   * What it does:
    * Counts platoon lanes whose template-name string matches `templateName`
    * case-insensitively.
    */
@@ -2012,7 +1784,7 @@ namespace moho
     const char* const templateName
   )
   {
-    // 0x00700787: the template name is the platoon's `mName` (+0x70).
+    // The template name is the platoon's `mName`.
     int count = 0;
     for (const CPlatoon* const platoon : PlatoonPool.platoons) {
       if (::_stricmp(platoon->mName.c_str(), templateName) == 0) {
@@ -2024,9 +1796,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007007C0 (FUN_007007C0, Moho::CArmyImpl::GetNumPlatoonWithPlan)
-   *
-   * What it does:
    * Counts platoon lanes whose active plan string matches `planName`
    * case-insensitively.
    */
@@ -2034,7 +1803,6 @@ namespace moho
     const char* const planName
   )
   {
-    // 0x007007D7: the plan is the platoon's `mPlan` (+0x8C).
     int count = 0;
     for (const CPlatoon* const platoon : PlatoonPool.platoons) {
       if (::_stricmp(platoon->mPlan.c_str(), planName) == 0) {
@@ -2045,9 +1813,6 @@ namespace moho
     return count;
   }
 
-  /**
-   * Address: 0x00700FC0 (FUN_00700FC0, Moho::CArmyImpl::OnCommandSourceTerminated)
-   */
   void CArmyImpl::OnCommandSourceTerminated(
     const std::uint32_t sourceId
   )
@@ -2058,9 +1823,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x00700080 (FUN_00700080, Moho::CArmyImpl::GetConstDat)
-   */
   SSTIArmyConstantData* CArmyImpl::CopyArmyConstantData(
     SSTIArmyConstantData* outBuffer
   )
@@ -2069,46 +1831,33 @@ namespace moho
       return outBuffer;
     }
 
-    // The binary is a single tail call into the shared constant-data
-    // assignment (FUN_007000A0). The destination is the sync packet's
-    // per-army `mNewGrids` slot; `UserArmy` reaches the same lane through its
-    // `SSTIArmyConstantData` base when the client rebuilds an army from it.
+    // The destination is the sync packet's per-army `mNewGrids` slot;
+    // `UserArmy` reaches the same lane through its `SSTIArmyConstantData` base
+    // when the client rebuilds an army from it.
     (void)AssignArmyConstantData(mConstDat, outBuffer);
     return outBuffer;
   }
 
-  /**
-   * Address: 0x00700240 (FUN_00700240, Moho::CArmyImpl::CopyArmyVariableData)
-   */
   SSTIArmyVariableData* CArmyImpl::CopyArmyVariableData(
     SSTIArmyVariableData* outBuffer
   )
   {
-    // 0x00700243..0x0070025B: the economy's totals block goes into `mVarDat` whole: a 14-dword
-    // `rep movsd` from `EconomyInfo + 0x18` to `this + 0x88`, so the 64-bit max-storage lanes keep
-    // their high halves. Then 0x0070025D..0x00700265 copies the sharing flag. There is no null test
-    // on `EconomyInfo` or `outBuffer`; the army always owns an economy. (This used to copy field by
-    // field and truncate max storage to 32 bits, as the constructor's copy also did.)
+    // The economy's totals block goes into `mVarDat` whole, so the 64-bit max-storage lanes keep their high
+    // halves. There is no null test on `EconomyInfo` or `outBuffer`; the army always owns an
+    // economy. (This used to copy field by field and truncate max storage to 32 bits, as the
+    // constructor's copy also did.)
     mVarDat.mEconomyTotals = EconomyInfo->mTotals;
     mVarDat.mIsResourceSharingEnabled = EconomyInfo->mResourceSharing;
 
-    // The binary tail-calls the shared variable-data assignment
-    // (FUN_00700280) with the army's own payload.
     return AssignArmyVariableData(mVarDat, outBuffer);
   }
 
-  /**
-   * Address: 0x006FDD50 (FUN_006FDD50, Moho::CArmyImpl::GetArmyStats)
-   */
   CArmyStats* CArmyImpl::GetArmyStats()
   {
     return Stats;
   }
 
-  /**
-   * Address: 0x006FDD60 (FUN_006FDD60, Moho::CArmyImpl::GetArmyUnitCostTotal)
-   */
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+#if SCFA_ARCH_64BIT
   bool sim_SubsetUnitCap = true;
   TConVar<bool> gTConVar_sim_SubsetUnitCap(
     "sim_SubsetUnitCap",
@@ -2128,8 +1877,8 @@ namespace moho
     if (!army.mDirty) {
       return army.mTotal;
     }
-    // 0x006FDD60: from the first id up, `cost + total` (addss) for each unit that is not NoCost, stopping at an id
-    // whose entity is not stored yet.
+    // From the first id up, `cost + total` (addss) for each unit that is not
+    // NoCost, stopping at an id whose entity is not stored yet.
     float total = 0.0f;
     for (SEntry& entry : army.mEntries) {
       if (entry.mEntity == nullptr) {
@@ -2158,9 +1907,9 @@ namespace moho
 
     const std::uint32_t armyIndex = static_cast<std::uint32_t>(mConstDat.mArmyIndex);
 
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
-    // Engine addition (sim_SubsetUnitCap): the kept list's sum; in check mode the walk below runs too and any
-    // difference is logged.
+#if SCFA_ARCH_64BIT
+    // Added in our engine implementation (sim_SubsetUnitCap): the kept list's sum; in check mode the walk
+    // below runs too and any difference is logged.
     const bool useList = sim_EntitySubsets && sim_SubsetUnitCap && armyIndex < 256u;
     float listTotal = 0.0f;
     if (useList) {
@@ -2187,15 +1936,15 @@ namespace moho
       node = EntityDB::NextAllUnitsNode(node);
     }
 
-#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+#if SCFA_ARCH_64BIT
     if (static bool sNoted = false; useList && !sNoted) {
       sNoted = true;
-      gpg::Logf("sim_EntitySubsetsCheck: comparing unit-cap totals with the walk\n");
+      scfa::Logf("sim_EntitySubsetsCheck: comparing unit-cap totals with the walk\n");
     }
     if (useList && std::bit_cast<std::uint32_t>(listTotal) != std::bit_cast<std::uint32_t>(currentCap)) {
       static int sReported = 0;
       if (++sReported <= 20) {
-        gpg::Warnf(
+        scfa::Warnf(
           "SUBSETS-CHECK: unit-cap total of army %u is %.9g from the list, %.9g from the walk (tick %u)",
           armyIndex,
           static_cast<double>(listTotal),
@@ -2208,17 +1957,11 @@ namespace moho
     return currentCap;
   }
 
-  /**
-   * Address: 0x006FDDE0 (FUN_006FDDE0, Moho::CArmyImpl::GetPathFinder)
-   */
   void* CArmyImpl::GetPathFinder()
   {
     return PathFinder;
   }
 
-  /**
-   * Address: 0x006FDDF0 (FUN_006FDDF0, Moho::CArmyImpl::SetUnknownSharedRef)
-   */
   std::shared_ptr<void>* CArmyImpl::SetUnknownSharedRef(
     std::shared_ptr<void>* value
   )
@@ -2232,9 +1975,6 @@ namespace moho
     return value;
   }
 
-  /**
-   * Address: 0x006FDE40 (FUN_006FDE40, Moho::CArmyImpl::GetUnknownSharedRef)
-   */
   std::shared_ptr<void>* CArmyImpl::GetUnknownSharedRef(
     std::shared_ptr<void>* outValue
   )
@@ -2248,9 +1988,6 @@ namespace moho
     return outValue;
   }
 
-  /**
-   * Address: 0x006FDE70 (FUN_006FDE70, Moho::CArmyImpl::SetPathPreview)
-   */
   void CArmyImpl::SetPathPreview(
     const SArmyPathPreview& preview
   )
@@ -2258,24 +1995,16 @@ namespace moho
     mVarDat.mPathPreview = preview;
   }
 
-  /**
-   * Address: 0x006FDE90 (FUN_006FDE90, Moho::CArmyImpl::GetPlatoonsList)
-   */
   void CArmyImpl::GetPlatoonsList(
     ArmyPool& outPool
   )
   {
-    // Address: 0x006FDE90 (FUN_006FDE90)
-    // - Calls 0x00701B70 to init `outPool` platoon-vector header.
-    // - Then copies platoon pointer payload via 0x00702CA0.
+    // - Then copies platoon pointer payload.
     ResetArmyPoolPlatoons(outPool);
     CopyArmyPoolPlatoons(outPool, PlatoonPool);
   }
 
   /**
-   * Address: 0x00700410 (FUN_00700410, Moho::CArmyImpl::MakePlatoon)
-   *
-   * What it does:
    * Creates one platoon object owned by this army/sim and appends it to the
    * platoon pool vector.
    */
@@ -2289,9 +2018,6 @@ namespace moho
     return platoon;
   }
 
-  /**
-   * Address: 0x00700470 (FUN_00700470, Moho::CArmyImpl::GetPlatoonByName)
-   */
   CPlatoon* CArmyImpl::GetPlatoonByName(
     const char* const platoonName
   )
@@ -2313,9 +2039,6 @@ namespace moho
     return nullptr;
   }
 
-  /**
-   * Address: 0x007004E0 (FUN_007004E0, Moho::CArmyImpl::GetPlatoonFor)
-   */
   CPlatoon* CArmyImpl::GetPlatoonFor(
     Unit* const queryUnit,
     ESquadClass* const outSquadClass
@@ -2336,12 +2059,9 @@ namespace moho
     return nullptr;
   }
 
-  /**
-   * Address: 0x00700A00 (FUN_00700A00, Moho::CArmyImpl::CountUnitsInBoundsXZ)
-   */
   int CArmyImpl::CountUnitsInBoundsXZ(
-    const Wm3::Vector3f& minBounds,
-    const Wm3::Vector3f& maxBounds,
+    const moho::math::Vector3f& minBounds,
+    const moho::math::Vector3f& maxBounds,
     const EntitySetTemplate<Unit>& unitSet
   )
   {
@@ -2352,7 +2072,7 @@ namespace moho
         continue;
       }
 
-      const Wm3::Vec3f& pos = unit->GetPosition();
+      const moho::math::Vector3f& pos = unit->GetPosition();
       if (minBounds.x <= pos.x && pos.x <= maxBounds.x && minBounds.z <= pos.z && pos.z <= maxBounds.z) {
         ++count;
       }
@@ -2362,13 +2082,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00700A70 (FUN_00700A70, Moho::CArmyImpl::UpdateAIDebugPlatoonStats)
-   *
-   * What it does:
-   * Updates three AIDebug string stats for a unit's platoon:
-   * - `<AIDebug_UnitName>_PlatoonName`
-   * - `<AIDebug_UnitName>_SquadClass`
-   * - `<AIDebug_UnitName>_AIPlan`
+   * Updates three AIDebug string stats for a unit's platoon: - `<AIDebug_UnitName>_PlatoonName` -
+   * `<AIDebug_UnitName>_SquadClass` - `<AIDebug_UnitName>_AIPlan`
    */
   void CArmyImpl::UpdateAIDebugPlatoonStats(
     Unit* unit
@@ -2390,17 +2105,14 @@ namespace moho
     const fa::string squadClassKey = debugPrefix + "_SquadClass";
     const fa::string aiPlanKey = debugPrefix + "_AIPlan";
 
-    // 0x00700B3D / 0x00700D30: the platoon-name stat is `mUniqueName` (+0xA8,
-    // capacity word at +0xC0) and the AI-plan stat is `mPlan` (+0x8C, capacity
-    // word at +0xA4), each copied through its `c_str()`.
+    // The platoon-name stat is `mUniqueName` (capacity word)
+    // and the AI-plan stat is `mPlan` (capacity word), each
+    // copied through its `c_str()`.
     Stats->SetStringValueByPath(platoonNameKey.data(), fa::string(platoon->mUniqueName.c_str()));
     Stats->SetStringValueByPath(squadClassKey.data(), GetSquadClassLexical(squadClass));
     Stats->SetStringValueByPath(aiPlanKey.data(), fa::string(platoon->mPlan.c_str()));
   }
 
-  /**
-   * Address: 0x00700E20 (FUN_00700E20, Moho::CArmyImpl::AddUnitToCategorySet)
-   */
   void CArmyImpl::AddUnitToCategorySet(
     Unit* unit
   )
@@ -2413,9 +2125,6 @@ namespace moho
     (void)set->Add(unit);
   }
 
-  /**
-   * Address: 0x00700E70 (FUN_00700E70, Moho::CArmyImpl::ConsumeUnitFromCategorySet)
-   */
   bool CArmyImpl::ConsumeUnitFromCategorySet(
     Unit* unit
   )
@@ -2429,9 +2138,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00700EB0 (FUN_00700EB0, Moho::CArmyImpl::GetUnits)
-   *
-   * What it does:
    * Resets `outUnits`, then unions all per-category cached unit sets whose
    * blueprint ordinals are selected in `filterBuckets`.
    */
@@ -2492,14 +2198,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x006FE090 (FUN_006FE090, Moho::CArmyImpl::GetAlliedArmies)
-   *
-   * What it does:
-   * Walks the allied bitset, looks up each remote `CArmyImpl*` by army index,
-   * and appends it to `outArmyList` using the binary's inline fast-path
-   * `push_back` followed by the OOL slow-path `_Insert_n` slow body when
-   * capacity is exhausted. The slow body is the recovered helper
-   * `fa::detail::LegacyVectorDwordInsertN` (FUN_007027A0).
+   * Walks the allied bitset, looks up each remote `CArmyImpl*` by army index.
+   * The slow body is the helper `fa::detail::LegacyVectorDwordInsertN`.
    */
   fa::vector<CArmyImpl*>* CArmyImpl::GetAlliedArmies(
     fa::vector<CArmyImpl*>* outArmyList
@@ -2509,10 +2209,8 @@ namespace moho
       return nullptr;
     }
 
-    // The binary blasts the pointer triad to zero (`*(a2+4)=0; *(a2+8)=0;
-    // *(a2+12)=0`) rather than freeing, because every call site hands it a
-    // freshly stack-constructed vector. _Tidy() is that plus a free of the
-    // block, which is a no-op on the empty input this is always given.
+    // _Tidy() is that plus a free of the block, which is a no-op on the empty
+    // input this is always given.
     *outArmyList = fa::vector<CArmyImpl*>{};
 
     if (mVarDat.mAllies.mWords.start_ == nullptr || mVarDat.mAllies.mWords.end_ == nullptr) {
@@ -2549,9 +2247,6 @@ namespace moho
           allyArmy = Simulation->mArmiesList[armyIndex];
         }
 
-        // The binary's inline-fast / out-of-line-slow split is push_back:
-        // store into spare capacity, else route one insert through the grow
-        // lane (LegacyVectorDwordInsertN), which is _Insert_n.
         outArmyList->push_back(allyArmy);
       }
     }
@@ -2559,17 +2254,11 @@ namespace moho
     return outArmyList;
   }
 
-  /**
-   * Address: 0x006FDD00 (FUN_006FDD00, Moho::CArmyImpl::GetUnitCap)
-   */
   float CArmyImpl::GetUnitCap()
   {
     return UnitCapacity;
   }
 
-  /**
-   * Address: 0x006FDD10 (FUN_006FDD10, Moho::CArmyImpl::SetUnitCap)
-   */
   void CArmyImpl::SetUnitCap(
     const float unitCap
   )
@@ -2577,17 +2266,11 @@ namespace moho
     UnitCapacity = unitCap;
   }
 
-  /**
-   * Address: 0x006FDD30 (FUN_006FDD30, Moho::CArmyImpl::IgnoreUnitCap)
-   */
   bool CArmyImpl::IgnoreUnitCap()
   {
     return IgnoreUnitCapFlag != 0;
   }
 
-  /**
-   * Address: 0x006FDD40 (FUN_006FDD40, Moho::CArmyImpl::SetUseUnitCap)
-   */
   void CArmyImpl::SetUseUnitCap(
     const bool useUnitCap
   )
@@ -2595,9 +2278,6 @@ namespace moho
     IgnoreUnitCapFlag = static_cast<std::uint8_t>(useUnitCap);
   }
 
-  /**
-   * Address: 0x006FDEC0 (FUN_006FDEC0, Moho::CArmyImpl::SetIgnorePlayableRect)
-   */
   void CArmyImpl::SetIgnorePlayableRect(
     const bool ignorePlayableRect
   )
@@ -2605,18 +2285,12 @@ namespace moho
     mVarDat.mUseWholeMap = static_cast<std::uint8_t>(ignorePlayableRect);
   }
 
-  /**
-   * Address: 0x006FDED0 (FUN_006FDED0, Moho::CArmyImpl::UseWholeMap)
-   */
   bool CArmyImpl::UseWholeMap()
   {
     return mVarDat.mUseWholeMap != 0;
   }
 
   /**
-   * Address: 0x006FE1B0 (FUN_006FE1B0, Moho::CArmyImpl::AddBuildRestriction)
-   *
-   * What it does:
    * Removes category bits from the army-level build-allow set and marks
    * all army units dirty for sync-game-data refresh.
    */
@@ -2634,9 +2308,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x006FE220 (FUN_006FE220, Moho::CArmyImpl::RemoveBuildRestriction)
-   *
-   * What it does:
    * Adds category bits back into the army-level build-allow set and marks
    * all army units dirty for sync-game-data refresh.
    */
@@ -2653,9 +2324,6 @@ namespace moho
     MarkAllArmyUnitsNeedSyncGameData(*this);
   }
 
-  /**
-   * Address: 0x006FE290 (FUN_006FE290, Moho::CArmyImpl::SetNoRushTimer)
-   */
   void CArmyImpl::SetNoRushTimer(
     const float seconds
   )
@@ -2663,9 +2331,6 @@ namespace moho
     mVarDat.mNoRushTimer = static_cast<std::int32_t>(seconds * 600.0f);
   }
 
-  /**
-   * Address: 0x006FE2B0 (FUN_006FE2B0, Moho::CArmyImpl::SetNoRushRadius)
-   */
   void CArmyImpl::SetNoRushRadius(
     const float radius
   )
@@ -2673,9 +2338,6 @@ namespace moho
     mVarDat.mNoRushRadius = radius;
   }
 
-  /**
-   * Address: 0x006FE2D0 (FUN_006FE2D0, Moho::CArmyImpl::SetNoRushOffset)
-   */
   void CArmyImpl::SetNoRushOffset(
     const float offsetX,
     const float offsetY
@@ -2685,25 +2347,16 @@ namespace moho
     mVarDat.mNoRushOffset.y = offsetY;
   }
 
-  /**
-   * Address: 0x006FE2F0 (FUN_006FE2F0, Moho::CArmyImpl::GetPathcapLand)
-   */
   std::int32_t CArmyImpl::GetPathcapLand()
   {
     return PathCapacityLand;
   }
 
-  /**
-   * Address: 0x006FE300 (FUN_006FE300, Moho::CArmyImpl::GetPathcapSea)
-   */
   std::int32_t CArmyImpl::GetPathcapSea()
   {
     return PathCapacitySea;
   }
 
-  /**
-   * Address: 0x006FE310 (FUN_006FE310, Moho::CArmyImpl::GetPathcapBoth)
-   */
   std::int32_t CArmyImpl::GetPathcapBoth()
   {
     return PathCapacityBoth;
@@ -2712,21 +2365,11 @@ namespace moho
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CArmyImpl>`, vtable 0x00E2FC2C.
-   *
-   * Address: 0x00BD9C20 (FUN_00BD9C20 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFF410 (FUN_00BFF410 -- the global's destructor.)
-   * Address: 0x00701DD0 (FUN_00701DD0 -- `Init`.)
-   * Address: 0x00701000 (FUN_00701000 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x00701010 (FUN_00701010 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CArmyImplSerializer : gpg::SerSaveLoadHelper<CArmyImpl>
+  struct CArmyImplSerializer : scfa::SerSaveLoadHelper<CArmyImpl>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B8964 -- process-global `CArmyImplSerializer` singleton.
   moho::CArmyImplSerializer gCArmyImplSerializer;
 } // namespace

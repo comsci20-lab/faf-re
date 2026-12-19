@@ -23,7 +23,7 @@
 // alpha test (AlphaFunc Greater, AlphaRef 0) on the 8-bit alpha. Blend
 // src-alpha/inv-src-alpha into RGB, no culling, no depth test or write.
 //
-// Bindings follow gpg/gal/GpuDriven.h (b0, t0, t4, s0), so DXC builds the same
+// Bindings follow scfa/gal/GpuDriven.h (b0, t0, t4, s0), so DXC builds the same
 // source for D3D12 (DXIL) and Vulkan (SPIR-V).
 
 #include <cstdint>

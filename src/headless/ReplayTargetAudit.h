@@ -11,15 +11,15 @@
 #include "remote/InboundIds.h"
 #include "remote/client/RemoteClientManager.h"
 
-// Engine addition, dedicated server: headless's `--target-audit`, with `--seats-listen`. A server drops a
-// command whose target its view holds no record of (remote/InboundIds.h): a real unit keeps the sim's number,
-// so a modified client could otherwise name one it can't see, and watch its own unit set off towards it.
-// That mustn't cost a real player an order. So every entity target a recorded player named is looked up as
-// the server would, and counted by the kind of entity, with the first few that wouldn't have gone through
-// named. A recording was made by a lockstep client, which holds more than a server's view does, so what
-// this counts is the most that could ever be refused, not what would be.
+// Added in our engine implementation, dedicated server: headless's `--target-audit`, with `--seats-listen`. A
+// server drops a command whose target its view holds no record of (remote/InboundIds.h): a real unit keeps
+// the sim's number, so a modified client could otherwise name one it can't see, and watch its own unit set
+// off towards it. That mustn't cost a real player an order. So every entity target a recorded player named is
+// looked up as the server would, and counted by the kind of entity, with the first few that wouldn't have
+// gone through named. A recording was made by a lockstep client, which holds more than a server's view does,
+// so what this counts is the most that could ever be refused, not what would be.
 
-namespace gpg
+namespace scfa
 {
   class Stream;
 }
@@ -95,7 +95,7 @@ namespace scfa::headless
 
     remote::CViewFrames& mViews;
     std::unique_ptr<LuaPlus::LuaState> mLuaState; // the decoder's own, apart from the sim's
-    fa::auto_ptr<gpg::Stream> mNoRecording;
+    fa::auto_ptr<scfa::Stream> mNoRecording;
     scfa::remote::client::CRemoteClientManager mCapture;
     std::unique_ptr<moho::CMarshaller> mMarshaller;
     CSink mSink;

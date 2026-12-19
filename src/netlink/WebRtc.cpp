@@ -109,7 +109,7 @@ namespace scfa::netlink
       pc->onStateChange([this, raw](rtc::PeerConnection::State s) {
         if (s == rtc::PeerConnection::State::Failed || s == rtc::PeerConnection::State::Closed) {
           if (!mFailed.exchange(true)) {
-            raw->Log(s == rtc::PeerConnection::State::Failed ? "connection failed" : "connection closed");
+            raw->Log(s == rtc::PeerConnection::State::Failed ? "no connection yet" : "connection closed");
           }
           mOpen = false;
         }

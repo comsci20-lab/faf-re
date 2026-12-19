@@ -27,9 +27,9 @@ namespace moho
   struct SSyncData;
 } // namespace moho
 
-// Engine addition, server mode (plan WP8.4): headless's `--pose-dump <prefix>`, with `--view-bench --view-poses
-// --keep-client-data --focus <army>` (serial views). One replay, two runtimes of what that army's player sees of its
-// units' bodies:
+// Added in our engine implementation, server mode (plan WP8.4): headless's `--pose-dump <prefix>`, with
+// `--view-bench --view-poses --keep-client-data --focus <army>` (serial views). One replay, two runtimes of what that
+// army's player sees of its units' bodies:
 //
 // - lockstep: the sim's own packets for the focused army, as `CWldSession` gives them to its user units (each unit's
 //   two poses from its last unit update, its two transforms from its last entity update);

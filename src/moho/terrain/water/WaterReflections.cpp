@@ -6,15 +6,15 @@
 #include <cmath>
 #include <memory>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/DepthStencilTarget.hpp"
-#include "gpg/gal/DepthStencilTargetContext.hpp"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/EffectVariable.hpp"
-#include "gpg/gal/Error.hpp"
-#include "gpg/gal/OutputContext.hpp"
-#include "gpg/gal/RenderProfiler.h"
-#include "gpg/gal/effects/RayTracedShadows.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/DepthStencilTarget.hpp"
+#include "scfa/gal/DepthStencilTargetContext.hpp"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/EffectVariable.hpp"
+#include "scfa/gal/Error.hpp"
+#include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/effects/RayTracedShadows.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/Shadow.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -122,7 +122,7 @@ namespace moho::water
 
   namespace
   {
-    using namespace gpg::gal;
+    using namespace scfa::gal;
 
     struct EffectVars
     {
@@ -210,7 +210,7 @@ namespace moho::water
     // aside: the traced ones are exact where the march is approximate. The frame's scene must be published.
     bool TracedReflections()
     {
-      return gpg::gal::effects::gRayShadows.vectors[8][0] > 0.0f;
+      return scfa::gal::effects::gRayShadows.vectors[8][0] > 0.0f;
     }
 
     // The traced reflections check their hit against the scene depth, so they need its copy as well.
@@ -249,7 +249,7 @@ namespace moho::water
             DepthStencilTargetContext(context->width_, context->height_, context->format_, true)
           );
         } catch (const Error& error) {
-          gpg::Warnf("Water reflections: cannot create the depth copy: %s", error.what());
+          scfa::Warnf("Water reflections: cannot create the depth copy: %s", error.what());
           s.failed = true;
           return false;
         }
@@ -257,7 +257,9 @@ namespace moho::water
         s.copyHeight = context->height_;
       }
       if (s.copy == nullptr || !device.CopyDepthStencil(*s.copy, source)) {
-        gpg::Warnf("Water reflections: the backend cannot copy the scene depth; the screen-space reflections stay off");
+        scfa::Warnf(
+          "Water reflections: the backend cannot copy the scene depth; the screen-space reflections stay off"
+        );
         s.failed = true;
         return false;
       }
@@ -269,7 +271,7 @@ namespace moho::water
     const DeviceApi api
   )
   {
-    return gpg::gal::UsesD3D10EffectDialect(api);
+    return scfa::gal::UsesD3D10EffectDialect(api);
   }
 
   void BindWaterReflections(
@@ -308,7 +310,7 @@ namespace moho::water
     // only alpha meshes and the water would read units as unshadowed.
     if (s.vars.shadowParams.Exists()) {
       std::shared_ptr<CD3DRenderTarget> shadowTexture;
-      const bool traced = gpg::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
+      const bool traced = scfa::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
       if (shadow != nullptr && shadow->mShadowCameraValid && ren_WaterUnitShadows > 0 && !traced) {
         shadowTexture = shadow->GetShadowTexture();
       }

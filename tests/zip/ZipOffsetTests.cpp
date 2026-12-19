@@ -1,12 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// CZipFile reads an entry whose data starts at or past 2 GiB, as the binary does (PR #291).
+// CZipFile reads an entry whose data starts at or past 2 GiB.
 //
-// The binary's ReadZipDirectory (0x0046C960) keeps an entry's data offset as 32 unsigned bits: it
-// compares the cache with -1 (0x0046C97C), seeks with a zero high word (0x0046C981, 0x0046CA68) and
-// stores the offset without a range check (0x0046CA06). Each test writes a sparse archive, so the gap
-// before the entry takes no disk space, and reads the entry twice: once through its local header and
-// once from the cached offset.
+// Each test writes a sparse archive, so the gap before the entry takes no disk space, and reads the
+// entry twice: once through its local header and once from the cached offset.
 //
 // usage: scfa_zip_offset_tests
 
@@ -130,7 +127,8 @@ namespace
 
     void TearDown() override
     {
-      // Back to the build's default (CZipFile.cpp: x86 keeps the bytes, as the binary does; x64 doesn't).
+      // Back to the build's default (CZipFile.cpp: x86 keeps the bytes; x64
+      // doesn't).
 #if SCFA_ARCH_X86
       moho::CZipFile::SetKeepEntryData(true);
 #else
@@ -189,7 +187,7 @@ namespace
 
     for (int read = 0; read < 2; ++read) {
       SCOPED_TRACE(read == 0 ? "through the local header" : "from the cached offset");
-      const gpg::MemBuffer<const char> bytes = archive.ReadEntry(0);
+      const scfa::MemBuffer<const char> bytes = archive.ReadEntry(0);
       ASSERT_NE(bytes.data(), nullptr);
       EXPECT_EQ(std::string(bytes.data(), bytes.Size()), payload);
       EXPECT_EQ(static_cast<std::uint32_t>(entry.mCachedDataOffset), dataOffset);

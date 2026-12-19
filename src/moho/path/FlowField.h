@@ -7,22 +7,22 @@
 #include <unordered_map>
 #include <vector>
 
-#include "gpg/core/containers/Rect2.h"
+#include "scfa/core/containers/Rect2.h"
 #include "legacy/containers/Vector.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/SOCellPos.h"
 
-namespace gpg::HaStar
+namespace scfa::HaStar
 {
   class ClusterMap;
-} // namespace gpg::HaStar
+} // namespace scfa::HaStar
 
 namespace moho
 {
   class IPathTraveler;
 
   /**
-   * Engine addition, not in the binary (experimental, `EScfaSimFix::FlowFieldPathing`): flow-field pathing.
+   * Added in our engine implementation (experimental, `EScfaSimFix::FlowFieldPathing`): flow-field pathing.
    *
    * Units given one move order all search to the same goal. The original path queue runs one A* per unit, and each
    * of them pays again for the part of the search near the goal and on the cluster graph between. A flow field is
@@ -56,12 +56,12 @@ namespace moho
   /// What makes two travelers' fields one field: the same graph, the same goal, the same answers about cells.
   struct SFlowFieldKey
   {
-    const gpg::HaStar::ClusterMap* map{nullptr};
+    const scfa::HaStar::ClusterMap* map{nullptr};
     std::int32_t footprintIndex{-1};
     std::uint8_t mode{0};    // EFlowFieldMode
-    gpg::Rect2i goalOuter{}; // the goal (Exact mode)
-    gpg::Rect2i goalInner{};
-    gpg::Rect2i block{}; // the goal's block (Block mode)
+    scfa::Rect2i goalOuter{}; // the goal (Exact mode)
+    scfa::Rect2i goalInner{};
+    scfa::Rect2i block{}; // the goal's block (Block mode)
     SFootprint footprint{};
     std::uint8_t waterLayer{0};
     std::uint8_t useWholeMap{0};
@@ -106,16 +106,14 @@ namespace moho
     }
 
     /// The cells this field covers; a change to the map inside it makes the field stale.
-    [[nodiscard]] const gpg::Rect2i& Window() const noexcept
+    [[nodiscard]] const scfa::Rect2i& Window() const noexcept
     {
       return mWindow;
     }
 
     /**
      * Settles cells until the window is done or `budget` cells are settled (each settled cell takes one). `traveler`
-     * answers the cell questions; any traveler whose key equals this field's gives the same answers. Settled cells
-     * are final, so a field can be joined before it is complete.
-     * @return Whether the field is complete.
+     * answers the cell questions; any traveler whose key equals this field's gives the same answers.
      */
     bool Build(int& budget, IPathTraveler& traveler, std::uint64_t& settledCount);
 
@@ -143,7 +141,7 @@ namespace moho
 
     SFlowFieldKey mKey;
     int mMargin{kWindowMargin};
-    gpg::Rect2i mWindow{};
+    scfa::Rect2i mWindow{};
     int mWidth{0};
     int mHeight{0};
     std::vector<std::uint32_t> mDist; // per window cell; kUnreached until the wave reaches it
@@ -185,9 +183,8 @@ namespace moho
     static constexpr std::uint32_t kIdleTicks = 100;
     /// At most this many fields per army; the one used longest ago goes first.
     static constexpr std::size_t kMaxFields = 16;
-    /// A goal gets a field once this many queued travelers (the one starting included) share its key and start
-    /// within `CFlowField::kWindowMargin` of it: a field cell costs about a third of an A* expansion, so a field
-    /// pays only for a crowd. `path_FlowFieldMinGroup` changes it for measuring.
+    /// A goal gets a field once this many queued travelers (the one starting included) share its key and start within
+    /// `CFlowField::kWindowMargin` of it: a field cell costs about a third of an A* expansion.
     [[nodiscard]] static int MinGroup() noexcept;
 
     /// Field cells an army's queue may settle per tick, apart from the search budget: building a field never
@@ -204,7 +201,7 @@ namespace moho
     void Clear();
 
     /// Drops the fields whose window (or, not yet seeded, whose goal and margin) overlaps `rect`.
-    void DropOverlapping(const gpg::Rect2i& rect);
+    void DropOverlapping(const scfa::Rect2i& rect);
 
     std::uint32_t mTick{0};
     std::int32_t mFieldAllowance{0}; // field cells left this tick
@@ -225,16 +222,12 @@ namespace moho
   void FLOW_InvalidateAll();
 
   /// The cells of `dirtyRect` changed: the fields whose window overlaps it are dropped.
-  void FLOW_InvalidateRect(const gpg::Rect2i& dirtyRect);
+  void FLOW_InvalidateRect(const scfa::Rect2i& dirtyRect);
 
   /// `path_LogLongSearches`: searches that took more A* expansions than this are logged (0 = none). For measuring.
   [[nodiscard]] int FLOW_LogLongSearches() noexcept;
 
-  /**
-   * `path_ShadowAStar`, for measuring only (it costs the time it measures): with flow-field pathing on, every
-   * finished request is also answered by the original search (no field, the army's cap) in a scratch search whose
-   * answer nobody reads. Its time is kept apart (`shadowNanoseconds`), so the queue's own time stays comparable.
-   */
+  /** `path_ShadowAStar`, for measuring only (it costs the time it measures): with flow-field pathing on. */
   [[nodiscard]] bool FLOW_ShadowAStar() noexcept;
 
   /// Set while the shadow search runs: the feature's own rules (the near-goal cap) stay out of it.

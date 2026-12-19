@@ -10,26 +10,19 @@
 namespace moho
 {
   /**
-   * Address: 0x007EDB30 (FUN_007EDB30)
-   *
-   * What it does:
    * Scalar deleting destructor body that resets base vptr to `RangeExtractor`
    * and conditionally deletes storage.
    */
   IntelExtractor::~IntelExtractor() = default;
 
   /**
-   * Address: 0x007ECCE0 (FUN_007ECCE0)
-   *
-   * What it does:
-   * Computes max active intel radius from blueprint lanes
-   * (`RadarRadius`, `SonarRadius`, `OmniRadius`, `RadarStealthFieldRadius`)
-   * then emits `{center.x, center.z, 0, radius}`.
+   * Computes max active intel radius from blueprint lanes (`RadarRadius`, `SonarRadius`, `OmniRadius`,
+   * `RadarStealthFieldRadius`) then emits `{center.x, center.z, 0, radius}`.
    */
   bool IntelExtractor::Range(
     SRangeExtractionPayload* const outRange,
     const RUnitBlueprint* const unitBlueprint,
-    const Wm3::Vec3f& center
+    const moho::math::Vector3f& center
   ) const
   {
     const float radarRange = static_cast<float>(unitBlueprint->Intel.RadarRadius);
@@ -42,9 +35,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007ECC00 (FUN_007ECC00)
-   *
-   * What it does:
    * Reads intel tuple from user-unit (`omni`, `radar`, `sonar`),
    * selects max active range, then emits `{interp.x, interp.z, 0, range}`.
    */

@@ -2,10 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 
 #include <cstddef>
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include <typeinfo>
 
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/sim/CMersenneTwister.h"
 #include "moho/sim/CMersenneTwisterTypeInfo.h"
 
@@ -16,9 +16,6 @@ namespace
   moho::CMersenneTwisterTypeInfo gCMersenneTwisterTypeInfo;
 
   /**
-   * Address: 0x00BC3300 (FUN_00BC3300, register_CMersenneTwisterTypeInfo)
-   *
-   * What it does:
    * Materializes the global reflection descriptor for `CMersenneTwister`.
    */
   struct CMersenneTwisterTypeInfoRegistration

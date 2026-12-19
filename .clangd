@@ -1,0 +1,5 @@
+# clangd reads compile flags from the CMake preset build (cmake --preset clang-x64-release
+# or .\build.ps1). Presets write compile_commands.json under build/<preset>/, which clangd
+# does not search on its own.
+CompileFlags:
+  CompilationDatabase: build/clang-x64-release

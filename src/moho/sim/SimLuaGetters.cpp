@@ -5,9 +5,6 @@
 namespace
 {
   /**
-   * Address: 0x00707BF0 (FUN_00707BF0, func_IsNeutral)
-   *
-   * What it does:
    * Returns whether `targetArmyIndex` is in one neutral-relation bitset lane.
    * Legacy behavior treats `0xFFFFFFFF` as neutral by default.
    */
@@ -31,8 +28,8 @@ namespace
     "float GetSystemTimeSecondsOnlyForProfileUse() - returns System time in seconds";
   constexpr const char* kGetTimeForProfileSimHelpText = "(OriginTime)";
   constexpr const char* kGetMouseWorldPosHelpText = "vector GetMouseWorldPos()";
-  constexpr const char* kGetMouseWorldPosArgsWarning = "%s\n  expected %d args, but got %d";
-  constexpr const char* kGetMouseWorldPosNoSessionText = "No session started.";
+  constexpr const char* kGetMouseWorldPosArgsWarning = "%s\n  requires %d args, but got %d";
+  constexpr const char* kGetMouseWorldPosNoSessionText = "No session running.";
   constexpr const char* kGetDepositsAroundPointHelpText = "(X, Z, Radius, Type)";
   constexpr const char* kIsEntityHelpText = "bool = IsEntity(object)";
   constexpr const char* kIsUnitHelpText = "Unit = IsUnit(entity)";
@@ -113,9 +110,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x0075E4E0 (FUN_0075E4E0, cfunc_IsEntity)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_IsEntityL`.
  */
 int moho::cfunc_IsEntity(
@@ -126,9 +120,6 @@ int moho::cfunc_IsEntity(
 }
 
 /**
- * Address: 0x0075E500 (FUN_0075E500, func_IsEntity_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsEntity`.
  */
 moho::CScrLuaInitForm* moho::func_IsEntity_LuaFuncDef()
@@ -140,9 +131,6 @@ moho::CScrLuaInitForm* moho::func_IsEntity_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075E560 (FUN_0075E560, cfunc_IsEntityL)
- *
- * What it does:
  * Returns true when arg#1 resolves to an entity userdata object.
  */
 int moho::cfunc_IsEntityL(
@@ -164,9 +152,6 @@ int moho::cfunc_IsEntityL(
 }
 
 /**
- * Address: 0x0075E620 (FUN_0075E620, cfunc_IsUnit)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_IsUnitL`.
  */
 int moho::cfunc_IsUnit(
@@ -177,9 +162,6 @@ int moho::cfunc_IsUnit(
 }
 
 /**
- * Address: 0x0075E640 (FUN_0075E640, func_IsUnit_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsUnit`.
  */
 moho::CScrLuaInitForm* moho::func_IsUnit_LuaFuncDef()
@@ -189,9 +171,6 @@ moho::CScrLuaInitForm* moho::func_IsUnit_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075E6A0 (FUN_0075E6A0, cfunc_IsUnitL)
- *
- * What it does:
  * Returns arg#1 as unit Lua object when the entity is a unit; otherwise nil.
  */
 int moho::cfunc_IsUnitL(
@@ -204,9 +183,6 @@ int moho::cfunc_IsUnitL(
 }
 
 /**
- * Address: 0x0075E780 (FUN_0075E780, cfunc_IsProp)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_IsPropL`.
  */
 int moho::cfunc_IsProp(
@@ -217,9 +193,6 @@ int moho::cfunc_IsProp(
 }
 
 /**
- * Address: 0x0075E7A0 (FUN_0075E7A0, func_IsProp_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsProp`.
  */
 moho::CScrLuaInitForm* moho::func_IsProp_LuaFuncDef()
@@ -229,9 +202,6 @@ moho::CScrLuaInitForm* moho::func_IsProp_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075E800 (FUN_0075E800, cfunc_IsPropL)
- *
- * What it does:
  * Returns arg#1 as prop Lua object when the entity is a prop; otherwise nil.
  */
 int moho::cfunc_IsPropL(
@@ -244,9 +214,6 @@ int moho::cfunc_IsPropL(
 }
 
 /**
- * Address: 0x0075E8E0 (FUN_0075E8E0, cfunc_IsBlip)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_IsBlipL`.
  */
 int moho::cfunc_IsBlip(
@@ -257,9 +224,6 @@ int moho::cfunc_IsBlip(
 }
 
 /**
- * Address: 0x0075E900 (FUN_0075E900, func_IsBlip_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsBlip`.
  */
 moho::CScrLuaInitForm* moho::func_IsBlip_LuaFuncDef()
@@ -269,9 +233,6 @@ moho::CScrLuaInitForm* moho::func_IsBlip_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075E960 (FUN_0075E960, cfunc_IsBlipL)
- *
- * What it does:
  * Returns arg#1 as recon-blip Lua object when the entity is a blip;
  * otherwise nil.
  */
@@ -285,9 +246,6 @@ int moho::cfunc_IsBlipL(
 }
 
 /**
- * Address: 0x0075EA40 (FUN_0075EA40, cfunc_IsProjectile)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_IsProjectileL`.
  */
 int moho::cfunc_IsProjectile(
@@ -298,9 +256,6 @@ int moho::cfunc_IsProjectile(
 }
 
 /**
- * Address: 0x0075EA60 (FUN_0075EA60, func_IsProjectile_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsProjectile`.
  */
 moho::CScrLuaInitForm* moho::func_IsProjectile_LuaFuncDef()
@@ -312,9 +267,6 @@ moho::CScrLuaInitForm* moho::func_IsProjectile_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075EAC0 (FUN_0075EAC0, cfunc_IsProjectileL)
- *
- * What it does:
  * Returns arg#1 as projectile Lua object when the entity is a projectile;
  * otherwise nil.
  */
@@ -328,9 +280,6 @@ int moho::cfunc_IsProjectileL(
 }
 
 /**
- * Address: 0x0075EBA0 (FUN_0075EBA0, cfunc_IsCollisionBeam)
- *
- * What it does:
  * Unwraps Lua callback state and forwards to `cfunc_IsCollisionBeamL`.
  */
 int moho::cfunc_IsCollisionBeam(
@@ -341,9 +290,6 @@ int moho::cfunc_IsCollisionBeam(
 }
 
 /**
- * Address: 0x0075EBC0 (FUN_0075EBC0, func_IsCollisionBeam_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsCollisionBeam`.
  */
 moho::CScrLuaInitForm* moho::func_IsCollisionBeam_LuaFuncDef()
@@ -355,9 +301,6 @@ moho::CScrLuaInitForm* moho::func_IsCollisionBeam_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075EC20 (FUN_0075EC20, cfunc_IsCollisionBeamL)
- *
- * What it does:
  * Returns arg#1 as collision-beam Lua object when the entity is a collision
  * beam; otherwise nil.
  */
@@ -371,9 +314,6 @@ int moho::cfunc_IsCollisionBeamL(
 }
 
 /**
- * Address: 0x0074B710 (FUN_0074B710, cfunc_GetCurrentCommandSource)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to
  * `cfunc_GetCurrentCommandSourceL`.
  */
@@ -385,9 +325,6 @@ int moho::cfunc_GetCurrentCommandSource(
 }
 
 /**
- * Address: 0x0074B730 (FUN_0074B730, func_GetCurrentCommandSource_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetCurrentCommandSource()` Lua binder in the sim init
  * set.
  */
@@ -405,9 +342,6 @@ moho::CScrLuaInitForm* moho::func_GetCurrentCommandSource_LuaFuncDef()
 }
 
 /**
- * Address: 0x0074B790 (FUN_0074B790, cfunc_GetCurrentCommandSourceL)
- *
- * What it does:
  * Returns the current command source index as 1-based Lua number, or nil
  * when no source is active.
  */
@@ -431,9 +365,6 @@ int moho::cfunc_GetCurrentCommandSourceL(
 }
 
 /**
- * Address: 0x0074B980 (FUN_0074B980, cfunc_IsGameOverL)
- *
- * What it does:
  * Validates Lua argument count and pushes Sim end-game state.
  */
 int moho::cfunc_IsGameOverL(
@@ -447,7 +378,7 @@ int moho::cfunc_IsGameOverL(
   lua_State* const rawState = state->m_state;
   const int argumentCount = lua_gettop(rawState);
   if (argumentCount != 0) {
-    luaL_error(rawState, "%s\n  expected %d args, but got %d", kIsGameOverHelpText, 0, argumentCount);
+    luaL_error(rawState, "%s\n  requires %d args, but got %d", kIsGameOverHelpText, 0, argumentCount);
   }
 
   const Sim* const sim = ResolveGlobalSim(rawState);
@@ -457,9 +388,6 @@ int moho::cfunc_IsGameOverL(
 }
 
 /**
- * Address: 0x0074B900 (FUN_0074B900, cfunc_IsGameOver)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_IsGameOverL`.
  */
 int moho::cfunc_IsGameOver(
@@ -470,9 +398,6 @@ int moho::cfunc_IsGameOver(
 }
 
 /**
- * Address: 0x0075A770 (FUN_0075A770, cfunc_GetGameTimeSecondsSim)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetGameTimeSecondsSimL`.
  */
 int moho::cfunc_GetGameTimeSecondsSim(
@@ -483,9 +408,6 @@ int moho::cfunc_GetGameTimeSecondsSim(
 }
 
 /**
- * Address: 0x0075A790 (FUN_0075A790, func_GetGameTimeSecondsSim_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetGameTimeSeconds()` Lua binder in the sim init set.
  */
 moho::CScrLuaInitForm* moho::func_GetGameTimeSecondsSim_LuaFuncDef()
@@ -502,9 +424,6 @@ moho::CScrLuaInitForm* moho::func_GetGameTimeSecondsSim_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075A7F0 (FUN_0075A7F0, cfunc_GetGameTimeSecondsSimL)
- *
- * What it does:
  * Validates no Lua args and returns simulation time in seconds.
  */
 int moho::cfunc_GetGameTimeSecondsSimL(
@@ -520,9 +439,6 @@ int moho::cfunc_GetGameTimeSecondsSimL(
 }
 
 /**
- * Address: 0x0075A860 (FUN_0075A860, cfunc_GetGameTick)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetGameTickL`.
  */
 int moho::cfunc_GetGameTick(
@@ -533,9 +449,6 @@ int moho::cfunc_GetGameTick(
 }
 
 /**
- * Address: 0x0075A880 (FUN_0075A880, func_GetGameTick_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetGameTick()` Lua binder in the sim init set.
  */
 moho::CScrLuaInitForm* moho::func_GetGameTick_LuaFuncDef()
@@ -547,9 +460,6 @@ moho::CScrLuaInitForm* moho::func_GetGameTick_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075A8E0 (FUN_0075A8E0, cfunc_GetGameTickL)
- *
- * What it does:
  * Validates no Lua args and returns simulation tick count.
  */
 int moho::cfunc_GetGameTickL(
@@ -565,9 +475,6 @@ int moho::cfunc_GetGameTickL(
 }
 
 /**
- * Address: 0x0075A950 (FUN_0075A950, cfunc_GetSystemTimeSecondsOnlyForProfileUse)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_GetSystemTimeSecondsOnlyForProfileUseL`.
  */
@@ -579,9 +486,6 @@ int moho::cfunc_GetSystemTimeSecondsOnlyForProfileUse(
 }
 
 /**
- * Address: 0x0075A970 (FUN_0075A970, func_GetSystemTimeSecondsOnlyForProfileUse_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetSystemTimeSecondsOnlyForProfileUse()` Lua binder in
  * the sim init set.
  */
@@ -599,9 +503,6 @@ moho::CScrLuaInitForm* moho::func_GetSystemTimeSecondsOnlyForProfileUse_LuaFuncD
 }
 
 /**
- * Address: 0x0075A9D0 (FUN_0075A9D0, cfunc_GetSystemTimeSecondsOnlyForProfileUseL)
- *
- * What it does:
  * Validates no Lua args and returns system timer elapsed seconds.
  */
 int moho::cfunc_GetSystemTimeSecondsOnlyForProfileUseL(
@@ -610,15 +511,12 @@ int moho::cfunc_GetSystemTimeSecondsOnlyForProfileUseL(
 {
   moho::SCR_ExpectExactArgs(state, 0, kGetSystemTimeSecondsOnlyForProfileUseHelpText);
 
-  lua_pushnumber(state->m_state, gpg::time::GetSystemTimer().ElapsedSeconds());
+  lua_pushnumber(state->m_state, scfa::time::GetSystemTimer().ElapsedSeconds());
   (void)lua_gettop(state->m_state);
   return 1;
 }
 
 /**
- * Address: 0x0075AA30 (FUN_0075AA30, cfunc_GetEntitiesInRect)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetEntitiesInRectL`.
  */
 int moho::cfunc_GetEntitiesInRect(
@@ -629,9 +527,6 @@ int moho::cfunc_GetEntitiesInRect(
 }
 
 /**
- * Address: 0x0075AA50 (FUN_0075AA50, func_GetEntitiesInRect_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetEntitiesInRect(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetEntitiesInRect_LuaFuncDef()
@@ -648,9 +543,6 @@ moho::CScrLuaInitForm* moho::func_GetEntitiesInRect_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075AAB0 (FUN_0075AAB0, cfunc_GetEntitiesInRectL)
- *
- * What it does:
  * Reads one rectangle (`rect` or `x0,z0,x1,z1`) and returns a Lua table of
  * entities (unit/prop/projectile/entity) inside the query rectangle.
  */
@@ -666,7 +558,7 @@ int moho::cfunc_GetEntitiesInRectL(
   const int argumentCount = lua_gettop(rawState);
   if (argumentCount < 1 || argumentCount > 4) {
     LuaPlus::LuaState::Error(
-      state, "%s\n  expected between %d and %d args, but got %d", kGetEntitiesInRectHelpText, 1, 4, argumentCount
+      state, "%s\n  accepts %d to %d arguments, but received %d", kGetEntitiesInRectHelpText, 1, 4, argumentCount
     );
   }
 
@@ -678,10 +570,10 @@ int moho::cfunc_GetEntitiesInRectL(
     return 1;
   }
 
-  gpg::Rect2f queryRect{};
+  scfa::Rect2f queryRect{};
   if (lua_gettop(rawState) == 1) {
     auto rectObject = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, 1));
-    queryRect = SCR_FromLuaCopy<gpg::Rect2f>(rectObject);
+    queryRect = SCR_FromLuaCopy<scfa::Rect2f>(rectObject);
   } else {
     LuaPlus::LuaStackObject x0Arg(state, 1);
     if (lua_type(rawState, 1) != LUA_TNUMBER) {
@@ -711,7 +603,7 @@ int moho::cfunc_GetEntitiesInRectL(
   CollisionDBRect collisionRect{};
   (void)func_Rect2fToInt16(&collisionRect, queryRect);
 
-  gpg::core::FastVectorN<CollisionShapeBase*, 20> gatheredSpans{};
+  scfa::core::FastVectorN<CollisionShapeBase*, 20> gatheredSpans{};
   constexpr EEntityType kEntityMask =
     static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop | ENTITYTYPE_Projectile | ENTITYTYPE_Entity);
   const int gatheredCount =
@@ -737,9 +629,6 @@ int moho::cfunc_GetEntitiesInRectL(
 }
 
 /**
- * Address: 0x0075AE00 (FUN_0075AE00, cfunc_GetUnitsInRect)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetUnitsInRectL`.
  */
 int moho::cfunc_GetUnitsInRect(
@@ -750,9 +639,6 @@ int moho::cfunc_GetUnitsInRect(
 }
 
 /**
- * Address: 0x0075AE20 (FUN_0075AE20, func_GetUnitsInRect_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetUnitsInRect(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetUnitsInRect_LuaFuncDef()
@@ -764,9 +650,6 @@ moho::CScrLuaInitForm* moho::func_GetUnitsInRect_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075AE80 (FUN_0075AE80, cfunc_GetUnitsInRectL)
- *
- * What it does:
  * Reads one rectangle (`rect` or `x0,z0,x1,z1`) and returns a Lua table of
  * unit objects inside the query rectangle.
  */
@@ -782,7 +665,7 @@ int moho::cfunc_GetUnitsInRectL(
   const int argumentCount = lua_gettop(rawState);
   if (argumentCount < 1 || argumentCount > 4) {
     LuaPlus::LuaState::Error(
-      state, "%s\n  expected between %d and %d args, but got %d", kGetUnitsInRectHelpText, 1, 4, argumentCount
+      state, "%s\n  accepts %d to %d arguments, but received %d", kGetUnitsInRectHelpText, 1, 4, argumentCount
     );
   }
 
@@ -794,10 +677,10 @@ int moho::cfunc_GetUnitsInRectL(
     return 1;
   }
 
-  gpg::Rect2f queryRect{};
+  scfa::Rect2f queryRect{};
   if (lua_gettop(rawState) == 1) {
     auto rectObject = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, 1));
-    queryRect = SCR_FromLuaCopy<gpg::Rect2f>(rectObject);
+    queryRect = SCR_FromLuaCopy<scfa::Rect2f>(rectObject);
   } else {
     LuaPlus::LuaStackObject x0Arg(state, 1);
     if (lua_type(rawState, 1) != LUA_TNUMBER) {
@@ -827,7 +710,7 @@ int moho::cfunc_GetUnitsInRectL(
   CollisionDBRect collisionRect{};
   (void)func_Rect2fToInt16(&collisionRect, queryRect);
 
-  gpg::core::FastVectorN<CollisionShapeBase*, 20> gatheredSpans{};
+  scfa::core::FastVectorN<CollisionShapeBase*, 20> gatheredSpans{};
   const int gatheredCount =
     oGrid->mEntityOccupationManager.GatherUnmarkedUnitsInRect(gatheredSpans, collisionRect, ENTITYTYPE_Unit);
   if (gatheredCount <= 0) {
@@ -851,16 +734,11 @@ int moho::cfunc_GetUnitsInRectL(
     ++luaIndex;
   }
 
-  // 0x0075B198: once anything was gathered retail pushes the table even when
-  // no entry turned out to be a unit (no second nil path).
   resultTable.PushStack(state);
   return 1;
 }
 
 /**
- * Address: 0x0075B200 (FUN_0075B200, cfunc_GetReclaimablesInRect)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_GetReclaimablesInRectL`.
  */
@@ -872,9 +750,6 @@ int moho::cfunc_GetReclaimablesInRect(
 }
 
 /**
- * Address: 0x0075B220 (FUN_0075B220, func_GetReclaimablesInRect_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetReclaimablesInRect(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetReclaimablesInRect_LuaFuncDef()
@@ -891,9 +766,6 @@ moho::CScrLuaInitForm* moho::func_GetReclaimablesInRect_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075B280 (FUN_0075B280, cfunc_GetReclaimablesInRectL)
- *
- * What it does:
  * Reads one rectangle (`rect` or `x0,z0,x1,z1`) and returns a Lua table of
  * reclaimable entity objects (units/props) inside the query rectangle.
  */
@@ -909,7 +781,7 @@ int moho::cfunc_GetReclaimablesInRectL(
   const int argumentCount = lua_gettop(rawState);
   if (argumentCount < 1 || argumentCount > 4) {
     LuaPlus::LuaState::Error(
-      state, "%s\n  expected between %d and %d args, but got %d", kGetReclaimablesInRectHelpText, 1, 4, argumentCount
+      state, "%s\n  accepts %d to %d arguments, but received %d", kGetReclaimablesInRectHelpText, 1, 4, argumentCount
     );
   }
 
@@ -921,10 +793,10 @@ int moho::cfunc_GetReclaimablesInRectL(
     return 1;
   }
 
-  gpg::Rect2f queryRect{};
+  scfa::Rect2f queryRect{};
   if (lua_gettop(rawState) == 1) {
     auto rectObject = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, 1));
-    queryRect = SCR_FromLuaCopy<gpg::Rect2f>(rectObject);
+    queryRect = SCR_FromLuaCopy<scfa::Rect2f>(rectObject);
   } else {
     LuaPlus::LuaStackObject x0Arg(state, 1);
     if (lua_type(rawState, 1) != LUA_TNUMBER) {
@@ -954,7 +826,7 @@ int moho::cfunc_GetReclaimablesInRectL(
   CollisionDBRect collisionRect{};
   (void)func_Rect2fToInt16(&collisionRect, queryRect);
 
-  gpg::core::FastVectorN<CollisionShapeBase*, 20> gatheredSpans{};
+  scfa::core::FastVectorN<CollisionShapeBase*, 20> gatheredSpans{};
   constexpr EEntityType kReclaimableMask = static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop);
   const int gatheredCount =
     oGrid->mEntityOccupationManager.GatherUnmarkedUnitsInRect(gatheredSpans, collisionRect, kReclaimableMask);
@@ -985,9 +857,6 @@ int moho::cfunc_GetReclaimablesInRectL(
 }
 
 /**
- * Address: 0x0075BBE0 (FUN_0075BBE0, cfunc_GetMapSize)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetMapSizeL`.
  */
 int moho::cfunc_GetMapSize(
@@ -998,9 +867,6 @@ int moho::cfunc_GetMapSize(
 }
 
 /**
- * Address: 0x0075BC00 (FUN_0075BC00, func_GetMapSize_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetMapSize()` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetMapSize_LuaFuncDef()
@@ -1012,9 +878,6 @@ moho::CScrLuaInitForm* moho::func_GetMapSize_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075BC60 (FUN_0075BC60, cfunc_GetMapSizeL)
- *
- * What it does:
  * Validates no Lua args and returns map width/height extents in terrain grid
  * coordinates.
  */
@@ -1035,9 +898,6 @@ int moho::cfunc_GetMapSizeL(
 }
 
 /**
- * Address: 0x0075BD10 (FUN_0075BD10, func_GetTerrainHeight_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetTerrainHeight(x,z)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetTerrainHeight_LuaFuncDef()
@@ -1049,9 +909,6 @@ moho::CScrLuaInitForm* moho::func_GetTerrainHeight_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075BCF0 (FUN_0075BCF0, cfunc_GetTerrainHeight)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetTerrainHeightL`.
  */
 int moho::cfunc_GetTerrainHeight(
@@ -1062,9 +919,6 @@ int moho::cfunc_GetTerrainHeight(
 }
 
 /**
- * Address: 0x0075BD70 (FUN_0075BD70, cfunc_GetTerrainHeightL)
- *
- * What it does:
  * Reads `(x, z)` and returns terrain elevation sampled from map heightfield.
  */
 int moho::cfunc_GetTerrainHeightL(
@@ -1099,9 +953,6 @@ int moho::cfunc_GetTerrainHeightL(
 }
 
 /**
- * Address: 0x0075BE90 (FUN_0075BE90, func_GetSurfaceHeight_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetSurfaceHeight(x,z)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetSurfaceHeight_LuaFuncDef()
@@ -1113,9 +964,6 @@ moho::CScrLuaInitForm* moho::func_GetSurfaceHeight_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075BE70 (FUN_0075BE70, cfunc_GetSurfaceHeight)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetSurfaceHeightL`.
  */
 int moho::cfunc_GetSurfaceHeight(
@@ -1126,9 +974,6 @@ int moho::cfunc_GetSurfaceHeight(
 }
 
 /**
- * Address: 0x0075BEF0 (FUN_0075BEF0, cfunc_GetSurfaceHeightL)
- *
- * What it does:
  * Reads `(x, z)` and returns max(terrainHeight, waterElevation) when water is
  * enabled, otherwise terrain height.
  */
@@ -1160,7 +1005,8 @@ int moho::cfunc_GetSurfaceHeightL(
   CHeightField* const field = map ? map->mHeightField.get() : nullptr;
 
   float surfaceHeight = field ? field->GetElevation(x, z) : 0.0f;
-  // Engine addition (water bodies): the level at (x, z); -10000 without water.
+  // Added in our engine implementation (water bodies): the level at (x, z);
+  // -10000 without water.
   const float waterHeight = map ? map->GetWaterElevationAt(x, z) : -10000.0f;
   if (waterHeight > surfaceHeight) {
     surfaceHeight = waterHeight;
@@ -1171,9 +1017,6 @@ int moho::cfunc_GetSurfaceHeightL(
 }
 
 /**
- * Address: 0x0075C050 (FUN_0075C050, func_GetTerrainTypeOffset_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetTerrainTypeOffset(x,z)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetTerrainTypeOffset_LuaFuncDef()
@@ -1190,9 +1033,6 @@ moho::CScrLuaInitForm* moho::func_GetTerrainTypeOffset_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075C030 (FUN_0075C030, cfunc_GetTerrainTypeOffset)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetTerrainTypeOffsetL`.
  */
 int moho::cfunc_GetTerrainTypeOffset(
@@ -1203,9 +1043,6 @@ int moho::cfunc_GetTerrainTypeOffset(
 }
 
 /**
- * Address: 0x0075C0B0 (FUN_0075C0B0, cfunc_GetTerrainTypeOffsetL)
- *
- * What it does:
  * Reads `(x, z)` and returns terrain texture offset value at map position.
  */
 int moho::cfunc_GetTerrainTypeOffsetL(
@@ -1239,9 +1076,6 @@ int moho::cfunc_GetTerrainTypeOffsetL(
 }
 
 /**
- * Address: 0x0075C1D0 (FUN_0075C1D0, func_GetTerrainType_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetTerrainType(x,z)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetTerrainType_LuaFuncDef()
@@ -1253,9 +1087,6 @@ moho::CScrLuaInitForm* moho::func_GetTerrainType_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075C1B0 (FUN_0075C1B0, cfunc_GetTerrainType)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetTerrainTypeL`.
  */
 int moho::cfunc_GetTerrainType(
@@ -1266,9 +1097,6 @@ int moho::cfunc_GetTerrainType(
 }
 
 /**
- * Address: 0x0075C230 (FUN_0075C230, cfunc_GetTerrainTypeL)
- *
- * What it does:
  * Reads `(x, z)` from Lua, queries terrain type from `Sim::mMapData`, and
  * returns the terrain-type Lua table.
  */
@@ -1311,9 +1139,6 @@ int moho::cfunc_GetTerrainTypeL(
 }
 
 /**
- * Address: 0x0075CC40 (FUN_0075CC40, func_GetUnitBlueprintByName_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetUnitBlueprintByName(bpName)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_GetUnitBlueprintByName_LuaFuncDef()
@@ -1330,9 +1155,6 @@ moho::CScrLuaInitForm* moho::func_GetUnitBlueprintByName_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075CC20 (FUN_0075CC20, cfunc_GetUnitBlueprintByName)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetUnitBlueprintByNameL`.
  */
 int moho::cfunc_GetUnitBlueprintByName(
@@ -1343,9 +1165,6 @@ int moho::cfunc_GetUnitBlueprintByName(
 }
 
 /**
- * Address: 0x0075CCA0 (FUN_0075CCA0, cfunc_GetUnitBlueprintByNameL)
- *
- * What it does:
  * Reads one unit blueprint id string, resolves it via `Sim::mRules`, and
  * returns the blueprint Lua object (or `nil` when unresolved).
  */
@@ -1373,7 +1192,7 @@ int moho::cfunc_GetUnitBlueprintByNameL(
   const RUnitBlueprint* blueprint = nullptr;
   if (rules != nullptr) {
     RResId resourceId{};
-    gpg::STR_InitFilename(&resourceId.name, blueprintName);
+    scfa::STR_InitFilename(&resourceId.name, blueprintName);
     blueprint = rules->GetUnitBlueprint(resourceId);
   }
 
@@ -1389,9 +1208,8 @@ int moho::cfunc_GetUnitBlueprintByNameL(
 namespace
 {
   /**
-   * The shared body of section/SimGetDepositsAroundPoint.cpp: reads `(x, z,
-   * radius, type)` and returns an array of `{ X1, Z1, X2, Z2, Type, Dist }`
-   * (the key spelling of the string block at 0x012938C3) from `resources`.
+   * The shared body of section/SimGetDepositsAroundPoint.cpp: reads `(x, z, radius, type)` and returns an array of
+   * `{ X1, Z1, X2, Z2, Type, Dist }` from `resources`.
    */
   int PushDepositsAroundPoint(
     lua_State* const luaContext,
@@ -1413,7 +1231,7 @@ namespace
       return 1;
     }
 
-    gpg::fastvector<moho::ResourceDepositDistance> nearbyDeposits{};
+    scfa::fastvector<moho::ResourceDepositDistance> nearbyDeposits{};
     resources->GetDepositsAroundPoint(x, z, radius, type, &nearbyDeposits);
 
     for (std::size_t i = 0; i < nearbyDeposits.size(); ++i) {
@@ -1436,9 +1254,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x0128B884 (FUN_0128B884, cfunc_GetDepositsAroundPoint)
- *
- * What it does:
  * Reads `(x, z, radius, type)` from Lua and returns an array of deposits:
  * `{ X1, Z1, X2, Z2, Type, Dist }`, from the sim's resources.
  */
@@ -1455,13 +1270,8 @@ int moho::cfunc_GetDepositsAroundPoint(
 }
 
 /**
- * Address: 0x0128B884 (FUN_0128B884; the same body registered in the user set)
- *
- * What it does:
- * The user-state `GetDepositsAroundPoint`. The patch reads the process's sim
- * (`g_Sim`, 0x010A63F0) from the user state too; this reads the same deposit
- * list through the active session's resources, which the UI already uses for
- * extractor snapping, so the user state never touches the sim.
+ * The user-state `GetDepositsAroundPoint`. The patch reads the process's sim (`g_Sim`) from the user state too; this
+ * reads the same deposit list through the active session's resources, which the UI already uses for extractor snapping.
  */
 int moho::cfunc_GetDepositsAroundPointUser(
   lua_State* const luaContext
@@ -1476,9 +1286,6 @@ int moho::cfunc_GetDepositsAroundPointUser(
 }
 
 /**
- * Address: 0x0128B0BF (FUN_0128B0BF, cfunc_GetTimeForProfileSim)
- *
- * What it does:
  * Reads start time from Lua arg #1 and pushes elapsed time in seconds from
  * `QueryPerformanceCounter`.
  */
@@ -1500,9 +1307,6 @@ int moho::cfunc_GetTimeForProfileSim(
 }
 
 /**
- * Address: 0x00842BB0 (FUN_00842BB0, cfunc_GetMouseWorldPos)
- *
- * What it does:
  * Unwraps Lua callback context and dispatches to `cfunc_GetMouseWorldPosL`.
  */
 int moho::cfunc_GetMouseWorldPos(
@@ -1513,12 +1317,8 @@ int moho::cfunc_GetMouseWorldPos(
 }
 
 /**
- * What it does:
- * Publishes the sim-lane Lua binder definition for global `GetMouseWorldPos`:
- * FA-Binary-Patches section/SimGetMouseWorldPos.cpp registers the stock user
- * body (0x00842BB0) in the sim set too (.exxt block 0x0129287D..0x012928A5). It
- * reads the local session's cursor, so it is not deterministic in the sim, as in
- * the FAF exe.
+ * Publishes the sim-lane Lua binder definition for global `GetMouseWorldPos`: FA-Binary-Patches
+ * section/SimGetMouseWorldPos.cpp registers the stock user body in the sim set too.
  */
 moho::CScrLuaInitForm* moho::func_GetMouseWorldPosSim_LuaFuncDef()
 {
@@ -1529,9 +1329,6 @@ moho::CScrLuaInitForm* moho::func_GetMouseWorldPosSim_LuaFuncDef()
 }
 
 /**
- * Address: 0x00842C30 (FUN_00842C30, cfunc_GetMouseWorldPosL)
- *
- * What it does:
  * Pushes current world-space mouse position as one Lua vector.
  */
 int moho::cfunc_GetMouseWorldPosL(
@@ -1554,16 +1351,13 @@ int moho::cfunc_GetMouseWorldPosL(
   }
 
   const LuaPlus::LuaObject worldPositionObject =
-    SCR_ToLua<Wm3::Vector3<float>>(state, session->mCursorInfo.mMouseWorldPos);
+    SCR_ToLua<moho::math::Vector3<float>>(state, session->mCursorInfo.mMouseWorldPos);
   worldPositionObject.PushStack(state);
   return 1;
 }
 
 /**
- * What it does:
- * Publishes the sim-lane Lua binder definition for global
- * `GetTimeForProfile` (`.exxt` def chain node 0x0128EA70, function slot
- * 0x0128B0BF).
+ * Publishes the sim-lane Lua binder definition for global `GetTimeForProfile`.
  */
 moho::CScrLuaInitForm* moho::func_GetTimeForProfileSim_LuaFuncDef()
 {
@@ -1579,10 +1373,7 @@ moho::CScrLuaInitForm* moho::func_GetTimeForProfileSim_LuaFuncDef()
 }
 
 /**
- * What it does:
- * Publishes the sim-lane Lua binder definition for global
- * `GetDepositsAroundPoint` (`.exxt` def chain node 0x0128EA8C, function
- * slot 0x0128B884).
+ * Publishes the sim-lane Lua binder definition for global `GetDepositsAroundPoint`.
  */
 moho::CScrLuaInitForm* moho::func_GetDepositsAroundPoint_LuaFuncDef()
 {
@@ -1598,9 +1389,6 @@ moho::CScrLuaInitForm* moho::func_GetDepositsAroundPoint_LuaFuncDef()
 }
 
 /**
- * Address: 0x00708310 (FUN_00708310, cfunc_GetArmyBrain)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetArmyBrainL`.
  */
 int moho::cfunc_GetArmyBrain(
@@ -1611,9 +1399,6 @@ int moho::cfunc_GetArmyBrain(
 }
 
 /**
- * Address: 0x00708330 (FUN_00708330, func_GetArmyBrain_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetArmyBrain`.
  */
 moho::CScrLuaInitForm* moho::func_GetArmyBrain_LuaFuncDef()
@@ -1625,9 +1410,6 @@ moho::CScrLuaInitForm* moho::func_GetArmyBrain_LuaFuncDef()
 }
 
 /**
- * Address: 0x00708390 (FUN_00708390, cfunc_GetArmyBrainL)
- *
- * What it does:
  * Resolves one army selector and pushes that army brain Lua object.
  */
 int moho::cfunc_GetArmyBrainL(
@@ -1639,8 +1421,6 @@ int moho::cfunc_GetArmyBrainL(
   const LuaPlus::LuaObject armyObject(LuaPlus::LuaStackObject(state, 1));
   CArmyImpl* const army = ARMY_FromLuaState(state, armyObject);
   CAiBrain* const brain = army->GetArmyBrain();
-  // 0x00708409..0x0070841F: the binary builds and discards an empty table
-  // here, which the Lua allocator and collector both see.
   LuaPlus::LuaObject scratch(state);
   scratch.AssignNewTable(state, 0, 0u);
   brain->mLuaObj.PushStack(state);
@@ -1648,9 +1428,6 @@ int moho::cfunc_GetArmyBrainL(
 }
 
 /**
- * Address: 0x007099C0 (FUN_007099C0, cfunc_IsAllySim)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_IsAllySimL`.
  */
 int moho::cfunc_IsAllySim(
@@ -1661,9 +1438,6 @@ int moho::cfunc_IsAllySim(
 }
 
 /**
- * Address: 0x007099E0 (FUN_007099E0, func_IsAllySim_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsAlly`.
  */
 moho::CScrLuaInitForm* moho::func_IsAllySim_LuaFuncDef()
@@ -1675,9 +1449,6 @@ moho::CScrLuaInitForm* moho::func_IsAllySim_LuaFuncDef()
 }
 
 /**
- * Address: 0x00709A40 (FUN_00709A40, cfunc_IsAllySimL)
- *
- * What it does:
  * Reads `(army1, army2)` and returns whether army1 treats army2 as allied.
  */
 int moho::cfunc_IsAllySimL(
@@ -1703,9 +1474,6 @@ int moho::cfunc_IsAllySimL(
 }
 
 /**
- * Address: 0x00709AF0 (FUN_00709AF0, cfunc_IsEnemySim)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_IsEnemySimL`.
  */
 int moho::cfunc_IsEnemySim(
@@ -1716,9 +1484,6 @@ int moho::cfunc_IsEnemySim(
 }
 
 /**
- * Address: 0x00709B10 (FUN_00709B10, func_IsEnemySim_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsEnemy`.
  */
 moho::CScrLuaInitForm* moho::func_IsEnemySim_LuaFuncDef()
@@ -1730,9 +1495,6 @@ moho::CScrLuaInitForm* moho::func_IsEnemySim_LuaFuncDef()
 }
 
 /**
- * Address: 0x00709B70 (FUN_00709B70, cfunc_IsEnemySimL)
- *
- * What it does:
  * Reads `(army1, army2)` and returns whether army1 treats army2 as enemy.
  */
 int moho::cfunc_IsEnemySimL(
@@ -1758,9 +1520,6 @@ int moho::cfunc_IsEnemySimL(
 }
 
 /**
- * Address: 0x00709C20 (FUN_00709C20, cfunc_IsNeutralSim)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_IsNeutralSimL`.
  */
 int moho::cfunc_IsNeutralSim(
@@ -1771,9 +1530,6 @@ int moho::cfunc_IsNeutralSim(
 }
 
 /**
- * Address: 0x00709C40 (FUN_00709C40, func_IsNeutralSim_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `IsNeutral`.
  */
 moho::CScrLuaInitForm* moho::func_IsNeutralSim_LuaFuncDef()
@@ -1785,9 +1541,6 @@ moho::CScrLuaInitForm* moho::func_IsNeutralSim_LuaFuncDef()
 }
 
 /**
- * Address: 0x00709CA0 (FUN_00709CA0, cfunc_IsNeutralSimL)
- *
- * What it does:
  * Reads `(army1, army2)` and returns whether army1 treats army2 as neutral.
  */
 int moho::cfunc_IsNeutralSimL(
@@ -1813,9 +1566,6 @@ int moho::cfunc_IsNeutralSimL(
 }
 
 /**
- * Address: 0x00708D60 (FUN_00708D60, cfunc_GetArmyUnitCostTotal)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetArmyUnitCostTotalL`.
  */
 int moho::cfunc_GetArmyUnitCostTotal(
@@ -1826,9 +1576,6 @@ int moho::cfunc_GetArmyUnitCostTotal(
 }
 
 /**
- * Address: 0x00708D80 (FUN_00708D80, func_GetArmyUnitCostTotal_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetArmyUnitCostTotal`.
  */
 moho::CScrLuaInitForm* moho::func_GetArmyUnitCostTotal_LuaFuncDef()
@@ -1845,9 +1592,6 @@ moho::CScrLuaInitForm* moho::func_GetArmyUnitCostTotal_LuaFuncDef()
 }
 
 /**
- * Address: 0x00708DE0 (FUN_00708DE0, cfunc_GetArmyUnitCostTotalL)
- *
- * What it does:
  * Resolves one army selector and returns the army total unit cost as a Lua
  * number.
  */
@@ -1864,9 +1608,6 @@ int moho::cfunc_GetArmyUnitCostTotalL(
 }
 
 /**
- * Address: 0x00708E60 (FUN_00708E60, cfunc_GetArmyUnitCap)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetArmyUnitCapL`.
  */
 int moho::cfunc_GetArmyUnitCap(
@@ -1877,9 +1618,6 @@ int moho::cfunc_GetArmyUnitCap(
 }
 
 /**
- * Address: 0x00708E80 (FUN_00708E80, func_GetArmyUnitCap_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetArmyUnitCap`.
  */
 moho::CScrLuaInitForm* moho::func_GetArmyUnitCap_LuaFuncDef()
@@ -1891,9 +1629,6 @@ moho::CScrLuaInitForm* moho::func_GetArmyUnitCap_LuaFuncDef()
 }
 
 /**
- * Address: 0x00708EE0 (FUN_00708EE0, cfunc_GetArmyUnitCapL)
- *
- * What it does:
  * Resolves one army selector and returns that army's unit-cap value as a Lua
  * number.
  */
@@ -1910,9 +1645,6 @@ int moho::cfunc_GetArmyUnitCapL(
 }
 
 /**
- * Address: 0x0074B920 (FUN_0074B920, func_IsGameOver_LuaFuncDef)
- *
- * What it does:
  * Creates/returns the global Lua binder form for `IsGameOver`.
  */
 moho::CScrLuaInitForm* moho::func_IsGameOver_LuaFuncDef()
@@ -1929,9 +1661,6 @@ moho::CScrLuaInitForm* moho::func_IsGameOver_LuaFuncDef()
 }
 
 /**
- * Address: 0x0074B9F0 (FUN_0074B9F0, cfunc_GetEntityById)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetEntityByIdL`.
  */
 int moho::cfunc_GetEntityById(
@@ -1942,9 +1671,6 @@ int moho::cfunc_GetEntityById(
 }
 
 /**
- * Address: 0x0074BA10 (FUN_0074BA10, func_GetEntityById_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetEntityById`.
  */
 moho::CScrLuaInitForm* moho::func_GetEntityById_LuaFuncDef()
@@ -1956,9 +1682,6 @@ moho::CScrLuaInitForm* moho::func_GetEntityById_LuaFuncDef()
 }
 
 /**
- * Address: 0x0074BA70 (FUN_0074BA70, cfunc_GetEntityByIdL)
- *
- * What it does:
  * Resolves one string entity-id argument and returns matching entity Lua
  * object (or nil).
  */
@@ -1994,9 +1717,6 @@ int moho::cfunc_GetEntityByIdL(
 }
 
 /**
- * Address: 0x0074BB40 (FUN_0074BB40, cfunc_GetUnitByIdSim)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetUnitByIdSimL`.
  */
 int moho::cfunc_GetUnitByIdSim(
@@ -2007,9 +1727,6 @@ int moho::cfunc_GetUnitByIdSim(
 }
 
 /**
- * Address: 0x0074BB60 (FUN_0074BB60, func_GetUnitByIdSim_LuaFuncDef)
- *
- * What it does:
  * Publishes the global Lua binder definition for `GetUnitById`.
  */
 moho::CScrLuaInitForm* moho::func_GetUnitByIdSim_LuaFuncDef()
@@ -2021,9 +1738,6 @@ moho::CScrLuaInitForm* moho::func_GetUnitByIdSim_LuaFuncDef()
 }
 
 /**
- * Address: 0x0074BBC0 (FUN_0074BBC0, cfunc_GetUnitByIdSimL)
- *
- * What it does:
  * Resolves one string entity-id argument and returns the matching unit Lua
  * object when that id is a unit (or nil).
  */
@@ -2060,9 +1774,6 @@ int moho::cfunc_GetUnitByIdSimL(
 }
 
 /**
- * Address: 0x0075CDD0 (FUN_0075CDD0, cfunc_GetFocusArmySim)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_GetFocusArmySimL`.
  */
 int moho::cfunc_GetFocusArmySim(
@@ -2073,9 +1784,6 @@ int moho::cfunc_GetFocusArmySim(
 }
 
 /**
- * Address: 0x0075CDF0 (FUN_0075CDF0, func_GetFocusArmySim_LuaFuncDef)
- *
- * What it does:
  * Publishes global `GetFocusArmy()` Lua binder for sim state.
  */
 moho::CScrLuaInitForm* moho::func_GetFocusArmySim_LuaFuncDef()
@@ -2087,9 +1795,6 @@ moho::CScrLuaInitForm* moho::func_GetFocusArmySim_LuaFuncDef()
 }
 
 /**
- * Address: 0x0075CE50 (FUN_0075CE50, cfunc_GetFocusArmySimL)
- *
- * What it does:
  * Validates no Lua args and returns current focused army index (1-based, or
  * `-1` when unset).
  */
@@ -2116,9 +1821,6 @@ int moho::cfunc_GetFocusArmySimL(
 }
 
 /**
- * Address: 0x0075CF90 (FUN_0075CF90, cfunc_HasLocalizedVOSim)
- *
- * What it does:
  * Validates `HasLocalizedVO(language)` argument count on the sim Lua lane.
  */
 int moho::cfunc_HasLocalizedVOSim(
@@ -2131,9 +1833,6 @@ int moho::cfunc_HasLocalizedVOSim(
 }
 
 /**
- * Address: 0x0075CFD0 (FUN_0075CFD0, func_HasLocalizedVOSim_LuaFuncDef)
- *
- * What it does:
  * Publishes global `HasLocalizedVO(language)` Lua binder in the sim init set.
  */
 moho::CScrLuaInitForm* moho::func_HasLocalizedVOSim_LuaFuncDef()

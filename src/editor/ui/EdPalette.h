@@ -13,8 +13,7 @@ namespace scfa::editor
 
   /**
    * The command palette (design §3): every command of the registry found by typing a few of its letters (FuzzyScore),
-   * the ones run last first when nothing is typed; each row says its keys, and one that can't run now says why and
-   * stays unrun. Up and Down pick, Enter runs, Escape closes.
+   * the ones run last first when nothing is typed; each row says its keys.
    */
   void DrawCommandPalette(EdCommands& commands);
 } // namespace scfa::editor

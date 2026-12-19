@@ -18,7 +18,7 @@
 // depth/stencil state does the work (z-fail increment on front faces,
 // decrement on back faces), exactly as CastVision's.
 //
-// Bindings follow gpg/gal/GpuDriven.h (b0, t0..t1), so DXC builds the same
+// Bindings follow scfa/gal/GpuDriven.h (b0, t0..t1), so DXC builds the same
 // source for D3D12 (DXIL) and Vulkan (SPIR-V).
 
 namespace moho

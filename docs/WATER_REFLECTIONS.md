@@ -50,7 +50,7 @@ The detailed water (`ren_WaterDetail`, the default on Direct3D 12 and Vulkan at 
 
 ## Shadow cascades and the shadow map
 
-The water reads the shadow map as `ShadowTexture`, the name by which the effect layer knows a lighting shadow lookup (`gpg/gal/effects/ShadowCascades.h`,
+The water reads the shadow map as `ShadowTexture`, the name by which the effect layer knows a lighting shadow lookup (`scfa/gal/effects/ShadowCascades.h`,
 `IsShadowLookupSampler`), so with `ren_ShadowCascades` on the lookup goes through the cascade atlas like the terrain's and the meshes' do: the effect gets
 `faf_ShadowCascades`, and the `tex2Dlod` on the water's sampler picks the finest tile that holds the point (outside the tiles it reads "lit", which is what the
 sampler's border colour said before). The matrix is the one the terrain binds (`Shadow::mCamera.viewProjection`, whole-view coordinates). The binding is off while the

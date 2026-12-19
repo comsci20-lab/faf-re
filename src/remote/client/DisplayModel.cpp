@@ -11,7 +11,7 @@
 
 #include "remote/client/BeatClock.h"
 
-// Engine addition, server mode: see DisplayModel.h.
+// Added in our engine implementation, server mode: see DisplayModel.h.
 
 namespace scfa::remote::client
 {

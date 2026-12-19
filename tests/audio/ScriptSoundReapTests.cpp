@@ -1,8 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Script sound handles (HSound) whose cue has finished (issue #595): retail's check (0x004E1260)
-// signals them, so a Lua WaitFor on one returns, and CUserSoundManager::Frame releases them. The
-// manager runs with /nosound; a test that needs an engine adds one that no audio device backs.
+// The manager runs with /nosound; a test that needs an engine adds one that no audio device
+// backs.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -149,9 +148,8 @@ namespace
       moho::CFG_ClearLaunchArgs();
     }
 
-    // An engine the sound parameters resolve to, with no audio device: built while no sound
-    // configuration exists, so AudioEngine::AudioEngine skips XACT. Its instance pointer is set only
-    // so AudioEngine::IsStopped asks the cue; nothing calls through it.
+    // An engine the sound parameters resolve to, with no audio device: built while no sound configuration exists, so
+    // AudioEngine::AudioEngine skips XACT.
     std::shared_ptr<moho::AudioEngine> AddEngine()
     {
       std::unique_ptr<moho::SoundConfiguration> configuration = std::move(moho::sSoundConfiguration);

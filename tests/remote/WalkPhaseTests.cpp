@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, server mode (docs/CLIENT_SERVER.md "Own units on the client"): the walk clip of an own unit shown
-// ahead of the data (src/remote/client/WalkPhase.h). Its legs start with it on the screen, ease into the data's step
-// without a jump, stop when it stops, and give the bones back to the data once both agree.
+// Added in our engine implementation, server mode (docs/CLIENT_SERVER.md "Own units on the client"): the walk clip
+// of an own unit shown ahead of the data (src/remote/client/WalkPhase.h). Its legs start with it on the screen, ease
+// into the data's step without a jump, stop when it stops, and give the bones back to the data once both agree.
 
 #include <cmath>
 #include <vector>

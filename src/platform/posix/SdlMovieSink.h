@@ -2,11 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (issue #255): movie sound on Linux. The movie player (moho/movie/sfd) decodes
-// a movie's audio only when it was given a sound device, and plays it through moho::sfd::AudioSink.
-// On Windows both are DirectSound's (CMovieManager::CreateDirectSound, DirectSoundMovieSink.cpp);
-// here the sink is an SDL3 audio stream (SdlMovieSink.cpp) and the device is a token that only says
-// movie sound is on: nothing reads through it.
+// Added in our engine implementation (issue #255): movie sound on Linux. The movie player
+// (moho/movie/sfd) decodes a movie's audio only when it was given a sound device, and plays it
+// through moho::sfd::AudioSink. On Windows both are DirectSound's
+// (CMovieManager::CreateDirectSound, DirectSoundMovieSink.cpp); here the sink is an SDL3 audio
+// stream (SdlMovieSink.cpp) and the device is a token that only says movie sound is on: nothing
+// reads through it.
 
 struct IDirectSound;
 

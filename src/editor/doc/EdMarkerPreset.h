@@ -22,10 +22,8 @@ namespace scfa::editor
   };
 
   /**
-   * FAForeverMapEditor's marker file (`.fafmapmarkers`, JsonUtility's dump of its ExportMarkers): each marker's type
-   * as FAFME's MarkerTypes number, its position in FAFME's world units (x / 10, y / 10, -z / 10), its rotation as a
-   * Unity quaternion, and its links as indices into the file. Writes the markers named in `names` (all when empty);
-   * links to markers outside them are left out, as FAFME's export does.
+   * FAForeverMapEditor's marker file (`.fafmapmarkers`, JsonUtility's dump of its ExportMarkers): each marker's type as
+   * FAFME's MarkerTypes number, its position in FAFME's world units (x / 10, y / 10, -z / 10).
    */
   std::string MarkersToFafmapmarkers(
     const std::vector<SaveEntry>& markers,
@@ -35,8 +33,7 @@ namespace scfa::editor
   );
   /**
    * Adds a `.fafmapmarkers` file's markers to `markers` under new names (the type's next free one, also clear of
-   * `reserved`: the scenario's armies, which a start position is named after), with their links; the error when the
-   * text isn't such a file.
+   * `reserved`: the scenario's armies, which a start position is named after), with their links.
    */
   [[nodiscard]] std::expected<void, std::string> MarkersFromFafmapmarkers(
     const std::string& text,

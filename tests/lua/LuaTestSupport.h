@@ -5,8 +5,8 @@
 // math, debug), and helpers that compile and run a chunk and read its first result back.
 //
 // Every chunk is named "=test", so a position in an error reads "test(<line>): ". That spelling is
-// the fork's, not stock Lua's "test:<line>:": luaL_where (0x0090DB80) pushes "%s(%d): " and addinfo
-// (0x00912F30) "%s(%d): %s".
+// the fork's, not stock Lua's "test:<line>:": luaL_where pushes "%s(%d): " and addinfo "%s(%d):
+// %s".
 #pragma once
 
 #include <string>
@@ -49,9 +49,8 @@ namespace scfa_lua_tests
   };
 
   /**
-   * An error message up to its first line break. luaopen_debug installs `_TRACEBACK`, and
-   * luaG_errormsg passes every message through it (LuaObjectVm.inl), so a raised string arrives
-   * with "\nstack traceback:..." appended.
+   * An error message up to its first line break. luaopen_debug installs `_TRACEBACK`, and luaG_errormsg passes every
+   * message through it (LuaObjectVm.inl), so a raised string arrives with "\nstack traceback:..." appended.
    */
   [[nodiscard]] inline std::string FirstLine(
     const std::string& text

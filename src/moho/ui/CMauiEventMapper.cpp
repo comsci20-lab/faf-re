@@ -2,33 +2,25 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ui/UiPrivate.h"
 
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/gal/RenderProfiler.h"
 
 namespace
 {
 
-  /// The control under the mouse as of the last mouse event (`0x010BDBA0`),
-  /// rebound on every MET_MouseEnter / MET_MouseExit in `func_OnMouseMove`.
+  /// The control under the mouse as of the last mouse event, rebound on every
+  /// MET_MouseEnter / MET_MouseExit in `func_OnMouseMove`.
   moho::WeakPtr<moho::CMauiControl> gMouseOverControl{};
 } // namespace
 
 /**
- * Address: 0x007A48D0 (FUN_007A48D0, ??1CMauiWxEventMapper@Moho@@QAE@@Z)
- * Mangled: ??1CMauiWxEventMapper@Moho@@QAE@@Z
- *
- * What it does:
- * Unlinks the global mouse-over control sentinel (`stru_10BDBA0` = local
- * `gMouseOverControl`) and clears the global mouse-capture flag so
- * the next mapper instance starts with a clean tracking state.
+ * Unlinks the global mouse-over control sentinel and clears the global mouse-capture flag so the next mapper instance
+ * starts with a clean tracking state.
  */
 moho::CMauiEventMapper::~CMauiEventMapper()
 {
   gMouseOverControl.ResetFromObject(nullptr);
-  // Engine fix: the binary only clears the flag (0x007A4913 `mov byte ptr [0x10a63ef], dl`), so a capture taken by a
-  // press (every Maui Button posts a dragger: func_PostDragger) and not yet let go by a mouse move outlives the frame:
-  // the next frame's mapper thinks nothing is captured and never releases it, and the window keeps every mouse event,
-  // its title bar and close button included. The in-game launcher's switch to a game's lobby (CUIManager::
-  // SetNewLuaState destroys the frames) does that when the mouse stays still after Create game.
+  // The in-game launcher's switch to a game's lobby (CUIManager:: SetNewLuaState destroys the frames) does that when
+  // the mouse stays still after Create game.
   if (sMouseIsCaptured != 0) {
     (void)::ReleaseCapture();
   }
@@ -51,9 +43,8 @@ namespace
     MauiEventDispatchGuard& operator=(const MauiEventDispatchGuard&) = delete;
   };
   /**
-   * Builds one `moho::SMauiEventData` payload from a MouseEvent, translating
-   * wheel-event coordinates from screen-space to client-space through
-   * `windowRuntime->ScreenToClient`.
+   * Builds one `moho::SMauiEventData` payload from a MouseEvent, translating wheel-event coordinates from screen-space
+   * to client-space through `windowRuntime->ScreenToClient`.
    */
   [[nodiscard]] moho::SMauiEventData BuildMauiEventPayloadFromMouse(
     const ShellMouseEvent& mouseEvent,
@@ -77,8 +68,8 @@ namespace
       payload.mMousePos.y = static_cast<float>(mouseEvent.m_y);
     }
 
-    // Map the MouseEvent button/modifier flags onto the typed Maui
-    // modifier bitmask. Bit layout proven by FUN_007A4970 disassembly.
+    // Map the MouseEvent button/modifier flags onto the typed Maui modifier
+    // bitmask.
     std::uint32_t modifierBits = 0u;
     if (mouseEvent.m_leftDown) {
       modifierBits |= moho::MEM_Left;
@@ -104,10 +95,8 @@ namespace
   }
 
   /**
-   * Posts the global Lua `OnMouseButtonPress` callback by importing
-   * `/lua/ui/uimain.lua` and invoking its `OnMouseButtonPress` field with a
-   * fresh `{Type, x, y}` table. Caught exceptions are routed to `gpg::Warnf`
-   * using the original binary's hard-coded error message lane.
+   * Posts the global Lua `OnMouseButtonPress` callback by importing `/lua/ui/uimain.lua` and invoking its
+   * `OnMouseButtonPress` field with a fresh `{Type, x, y}` table.
    */
   void RunGlobalOnMouseButtonPressLuaCallback(
     LuaPlus::LuaState* const luaState,
@@ -133,32 +122,14 @@ namespace
       callback.Call_Object(payloadTable);
     } catch (const std::exception& exception) {
       const char* const message = exception.what() != nullptr ? exception.what() : "";
-      gpg::Warnf("Error running '/lua/ui/game/construction.lua:OnMouseButtonPress': %s", message);
+      scfa::Warnf("Failure while running '/lua/ui/game/construction.lua:OnMouseButtonPress': %s", message);
     }
   }
 } // namespace
 
 /**
- * Address: 0x007A4970 (FUN_007A4970, func_OnMouseMove)
- *
- * IDA signature:
- * void __userpurge func_OnMouseMove(Value *ecx0@<ecx>, ..., wxEvent *a5)
- *
- * What it does:
- * Static `wxEventTableEntry` mouse handler at `0x00F5A488` for the
- * `Moho::CMauiWxEventMapper` event-table family. For every wx mouse event:
- *  1. Builds one `moho::SMauiEventData` payload from the wxMouseEvent fields,
- *     translating wheel-event coordinates through the mapper window runtime.
- *  2. Hit-tests the input-capture stack first, then the mapper frame, to find
- *     the topmost `CMauiControl` under the cursor.
- *  3. Emits `MET_MouseExit` / `MET_MouseEnter` when the topmost control
- *     changes, updating the global mouse-over sentinel.
- *  4. Routes the event to the topmost control through
- *     `CMauiControl::PostEvent`, with special paths for active dragger
- *     interception, wheel rotation, button release, and button press /
- *     double-click (the latter also runs `/lua/ui/uimain.lua:OnMouseButtonPress`
- *     and notifies the previous keyboard-focus owner via
- *     `LosingKeyboardFocus`).
+ * Static `wxEventTableEntry` mouse handler for the `moho::CMauiWxEventMapper` event table: builds one
+ * `moho::SMauiEventData` payload from each wx mouse event's fields.
  */
 void moho::CMauiEventMapper::OnMouseMove(
   ShellMouseEvent& mouseEvent
@@ -167,16 +138,14 @@ void moho::CMauiEventMapper::OnMouseMove(
   // Script reached from this event may destroy controls it is still walking;
   // see MauiEventDispatchGuard.
   const MauiEventDispatchGuard dispatchGuard;
-  const gpg::gal::CpuProfileScope profileMouse("UiMouseEvent"); // FAF instrumentation
+  const scfa::gal::CpuProfileScope profileMouse("UiMouseEvent"); // FAF instrumentation
 
   // ---- Step 1: Build typed Maui event payload from window-library mouse event ----
   moho::SMauiEventData eventPayload = BuildMauiEventPayloadFromMouse(mouseEvent, mWindow);
 
   // ---- Step 2: Resolve topmost-control under the cursor ----
   // The control under the cursor, held weakly: script reached from the
-  // PostEvent calls below may destroy it, and then this link reads null. The
-  // binary keeps it on the stack too; its destructor is the 0x0079DB60 unlink
-  // on every way out of this function.
+  // PostEvent calls below may destroy it, and then this link reads null.
   moho::WeakPtr<moho::CMauiControl> hitControl;
 
   moho::CMauiControl* hitRoot = ResolveTopInputCaptureControl();
@@ -318,17 +287,8 @@ namespace
 {
 
   /**
-   * Shared body of the three `CMauiEventMapper` keyboard event-table sinks
-   * (FUN_007A4EF0 / FUN_007A4FD0 / FUN_007A50B0). The retail bodies are
-   * byte-identical apart from the `EMauiEventType` constant they stamp into
-   * the payload, so the mechanics live here and each sink supplies its type.
-   *
-   * Keyboard events carry no cursor position, so the payload's mouse lane is
-   * stamped with the binary's `-1.0f` sentinel (`flt_E4F6E8`) and the wheel
-   * lanes are zeroed. Delivery order is keyboard focus first; when no focus
-   * control exists the top input-capture control receives the event instead.
-   * `Event::m_skipped` is set whenever nothing consumed the event, letting
-   * window-library continue its own propagation.
+   * Shared body of the three `CMauiEventMapper` keyboard event-table sinks. Keyboard events carry no cursor position.
+   * Delivery order is keyboard focus first.
    */
   void DispatchMauiKeyEventToFocusOrCapture(
     ShellKeyEvent& keyEvent,
@@ -379,12 +339,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x007A4FD0 (FUN_007A4FD0)
- *
- * What it does:
- * `wxEventTableEntry` key-release sink at `0x00F5A488`: delivers one
- * `MET_KeyUp` event to the keyboard-focus control, falling back to the top
- * input-capture control.
+ * `wxEventTableEntry` key-release sink: delivers one `MET_KeyUp` event to the keyboard-focus control,
+ * falling back to the top input-capture control.
  */
 void moho::CMauiEventMapper::OnKeyUp(
   ShellKeyEvent& keyEvent
@@ -395,12 +351,8 @@ void moho::CMauiEventMapper::OnKeyUp(
 }
 
 /**
- * Address: 0x007A4EF0 (FUN_007A4EF0)
- *
- * What it does:
- * `wxEventTableEntry` key-press sink at `0x00F5A488`: delivers one
- * `MET_KeyDown` event to the keyboard-focus control, falling back to the top
- * input-capture control.
+ * `wxEventTableEntry` key-press sink: delivers one `MET_KeyDown` event to the keyboard-focus control,
+ * falling back to the top input-capture control.
  */
 void moho::CMauiEventMapper::OnKeyDown(
   ShellKeyEvent& keyEvent
@@ -411,12 +363,8 @@ void moho::CMauiEventMapper::OnKeyDown(
 }
 
 /**
- * Address: 0x007A50B0 (FUN_007A50B0)
- *
- * What it does:
- * `wxEventTableEntry` translated-character sink at `0x00F5A488`: delivers one
- * `MET_Char` event to the keyboard-focus control, falling back to the top
- * input-capture control.
+ * `wxEventTableEntry` translated-character sink: delivers one `MET_Char` event to the keyboard-focus
+ * control, falling back to the top input-capture control.
  */
 void moho::CMauiEventMapper::OnChar(
   ShellKeyEvent& keyEvent

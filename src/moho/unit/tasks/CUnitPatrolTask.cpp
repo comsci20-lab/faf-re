@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/unit/tasks/CUnitPatrolTask.h"
-#include "gpg/core/profiling/Profiler.h"
+#include "scfa/core/profiling/Profiler.h"
 #include "moho/unit/tasks/CUnitPatrolTaskTypeInfo.h"
 
 #include <utility>
@@ -13,12 +13,12 @@
 #include <new>
 #include <typeinfo>
 
-#include "Wm3Box3.h"
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "moho/math/Box3.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "legacy/math/X87Math.h"
 #include "moho/ai/CAiAttackerImpl.h"
 #include "moho/ai/CAiTarget.h"
@@ -52,17 +52,17 @@
 #include "moho/unit/tasks/CUnitAttackTargetTask.h"
 #include "moho/unit/tasks/CUnitRepairTask.h"
 #include "moho/unit/tasks/CUnitReclaimTask.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace
 {
 
-  [[nodiscard]] gpg::RType* CachedBox3fType()
+  [[nodiscard]] scfa::RType* CachedBox3fType()
   {
-    // Box3f has no class-static `sType`; mirror the binary's dedicated
-    // `Wm3__Box3f__RType` global with a file-static lazily-resolved cache.
-    static gpg::RType* cached = nullptr;
+    // Box3f has no class-static `sType`.
+    static scfa::RType* cached = nullptr;
     if (!cached) {
-      cached = gpg::LookupRType(typeid(Wm3::Box3<float>));
+      cached = scfa::LookupRType(typeid(moho::math::Box3<float>));
     }
     return cached;
   }
@@ -70,26 +70,20 @@ namespace
   /**
    * Shared 90-degree yaw quaternion used by the patrol search-box builder.
    *
-   * The binary reads this rotation from the `flt_10B1A44` global (populated once
-   * at static-init by FUN_00BD11C0 as `{w=cos(45deg), x=sin(45deg)*0,
-   * y=sin(45deg), z=0}` -> a pure +Y rotation of 90 degrees). Modeled here as the
-   * equivalent named constant so the recovered behavior uses a typed quaternion
-   * instead of a raw data-address dereference.
+   * Modeled here as the equivalent named constant so the behavior uses a typed
+   * quaternion instead of a raw data-address dereference.
    */
-  const Wm3::Quaternionf kSearchBoxYawQuat{0.70710677f, 0.0f, 0.70710677f, 0.0f};
+  const moho::math::Quaternionf kSearchBoxYawQuat{0.70710677f, 0.0f, 0.70710677f, 0.0f};
 
   /**
-   * Length threshold (`dword_DFF0AC` = 0.001f) below which the patrol leg
-   * direction is treated as degenerate and replaced with the `+Z` fallback.
+   * Length threshold below which the patrol leg direction is treated as
+   * degenerate and replaced with the `+Z` fallback.
    */
   constexpr float kPatrolLegMinLength = 0.001f;
 
   /**
-   * Resolves the queue-head (`front == true`) or queue-tail command from the
-   * owner unit's command queue, returning null when the queue is empty or the
-   * weak slot is expired. Mirrors the binary's `_Myfirst`/`_Mylast` guard plus
-   * weak-owner decode (the `count>>3` empty-check and the `-4` owner adjustment
-   * that `WeakPtr::GetObjectPtr` performs).
+   * Resolves the queue-head (`front == true`) or queue-tail command from the owner unit's command queue, returning null
+   * when the queue is empty or the weak slot is expired.
    */
   [[nodiscard]] moho::CUnitCommand* ResolvePatrolQueueCommand(
     moho::CUnitCommandQueue* const commandQueue,
@@ -108,18 +102,11 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CUnitPatrolTask::sType = nullptr;
+  scfa::RType* CUnitPatrolTask::sType = nullptr;
 
   /**
-   * Address: 0x0061B0B0 (FUN_0061B0B0, Moho::CUnitPatrolTask::CUnitPatrolTask default ctor)
-   *
-   * What it does:
-   * Default-constructs one patrol-task lane. The embedded `Listener<...>` and
-   * `EntitySetTemplate<Entity>` members self-link their intrusive nodes (the
-   * binary's `a1+56/60`, `a1+72/76`, `a1+200/204` self-link stores), and the
-   * scalar goal / flag / search-box / tick lanes are zero-cleared. Used by the
-   * SerConstruct reflection callback (FUN_0061AD10) which then deserializes
-   * payload fields via the archive `Read` path.
+   * Default-constructs one patrol-task lane. The embedded `Listener<...>` and `EntitySetTemplate<Entity>` members
+   * self-link their intrusive nodes.
    */
   CUnitPatrolTask::CUnitPatrolTask() noexcept
     : CCommandTask()
@@ -132,33 +119,14 @@ namespace moho
     , mMoving(false)
     , mNavStalled(false)
     , mInFormation(false)
-    , mPad83(0)
     , mSearchBox{}
     , mTickCounter(0)
-    , mPadC4{}
     , mMembership()
   {}
 
   /**
-   * Address: 0x0061AE50 (FUN_0061AE50, Moho::CUnitPatrolTask::CUnitPatrolTask)
-   * Mangled: ??0CUnitPatrolTask@Moho@@QAE@PAVCCommandTask@1@PBXPAVIFormationInstance@1@_N@Z
-   *
-   * IDA signature:
-   * Moho::CUnitPatrolTask* __thiscall CUnitPatrolTask(
-   *   CUnitPatrolTask* this, CCommandTask* dispatchTask, const void* goalPayload,
-   *   IFormationInstance* formationInstance, bool inFormation);
-   *
-   * What it does:
-   * Constructs one active patrol task. Runs the `CCommandTask` base ctor,
-   * publishes the task/listener identity, self-links the two embedded listener
-   * nodes and the per-army `EntitySetTemplate<Entity>` membership node, copies
-   * the navigator goal payload, sets the formation-mode flag, resolves the queue
-   * head command, splices the command-event listener into that command's
-   * broadcaster ring, links the membership node into `mUnit->mSim->mEntityDB`'s
-   * registered-set list, splices the formation-status listener into the bound
-   * formation instance's broadcaster ring, refreshes navigator speed-through
-   * state, issues one desired-target clear on immobile need-unpack attackers,
-   * builds the oriented `mSearchBox`, and enters the Preparing task state.
+   * Constructs one active patrol task. Runs the `CCommandTask` base ctor, publishes the task/listener identity,
+   * self-links the two embedded listener nodes and the per-army `EntitySetTemplate<Entity>` membership node.
    */
   CUnitPatrolTask::CUnitPatrolTask(
     CCommandTask* const dispatchTask,
@@ -176,14 +144,11 @@ namespace moho
     , mMoving(false)
     , mNavStalled(false)
     , mInFormation(inFormation)
-    , mPad83(0)
     , mSearchBox{}
     , mTickCounter(0)
-    , mPadC4{}
     , mMembership()
   {
-    // Copy the navigator goal payload (const void* -> SNavGoal), matching the
-    // binary's `rep movsd` of 9 dwords (0x24 bytes) from the goal argument.
+    // Copy the navigator goal payload (const void* -> SNavGoal).
     if (goalPayload != nullptr) {
       mGoal = *static_cast<const SNavGoal*>(goalPayload);
     }
@@ -192,31 +157,27 @@ namespace moho
     // the linking sequence. The base ctor already resolved `mUnit` from dispatch.
     Unit* const unit = mUnit;
 
-    // Owner unit gains the patrol move-state bit (0x1000). The binary loads and
-    // writes back the high dword unchanged, so the 64-bit mask stays intact.
-    unit->mUnitVarDat.mUnitStates |= static_cast<std::uint64_t>(0x1000u);
+    // Owner unit gains the patrol move-state bit (0x1000).
+    SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | static_cast<std::uint64_t>(0x1000u));
 
     // Resolve the queue-head command and store it as the bound patrol command
-    // (binary `this + 0x54`, the command the search-box builder later reads as
-    // the leg-start).
+    // (the command the search-box builder later reads as the leg-start).
     CUnitCommandQueue* const commandQueue = unit->CommandQueue;
     CUnitCommand* const frontCommand = ResolvePatrolQueueCommand(commandQueue, /*front=*/true);
     mBoundCommand = frontCommand;
 
-    // Subscribe to the front command's events. The command is not
-    // null-checked: 0x0061AF57 adds 0x34 to whatever the queue returned.
+    // Subscribe to the front command's events.
     frontCommand->AddListener(this);
 
     // Link the per-army membership node into the sim entity DB's registered-set
-    // list (binary `mUnit->mSim->mEntityDB + 0x18`).
+    // list.
     EntityDB* const entityDb = unit->SimulationRef->mEntityDB;
     mMembership.ListLinkBefore(&entityDb->mRegisteredEntitySets);
 
     // When a formation instance is bound, splice the formation-status listener
-    // into that instance's broadcaster ring.
-    // The ring is `IFormationInstance`'s `Broadcaster` base at +0x08
-    // (0x0061AFC4); the tree used to link at +0x04, over the instance's
-    // `CountedObject` reference count.
+    // into that instance's broadcaster ring. The ring is `IFormationInstance`'s
+    // `Broadcaster` base; the tree used to link, over the
+    // instance's `CountedObject` reference count.
     if (mFormationInstance != nullptr) {
       mFormationInstance->AddListener(this);
     }
@@ -235,7 +196,7 @@ namespace moho
         if (CAiAttackerImpl* const attacker = unit->AiAttacker; attacker != nullptr) {
           CAiTarget clearTarget{};
           clearTarget.targetType = EAiTargetType::AITARGET_None;
-          clearTarget.position = Wm3::Vector3f{0.0f, 0.0f, 0.0f};
+          clearTarget.position = moho::math::Vector3f{0.0f, 0.0f, 0.0f};
           clearTarget.targetPoint = -1;
           clearTarget.targetIsMobile = false;
           attacker->SetDesiredTarget(&clearTarget);
@@ -249,42 +210,21 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061B140 (FUN_0061B140, Moho::CUnitPatrolTask::~CUnitPatrolTask)
-   * Address: 0x0061B090 (FUN_0061B090, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   * Mangled: ??1CUnitPatrolTask@Moho@@QAE@@Z
-   *
-   * IDA signature:
-   * void __thiscall Moho::CUnitPatrolTask::~CUnitPatrolTask(Moho::CUnitPatrolTask *this);
-   *
-   * What it does:
-   * Complete-object destructor. Detaches this patrol task from the owner unit's
-   * listener/navigator state and clears the transient patrol move state before
-   * base `CCommandTask` teardown. See the header block for the full binary-order
-   * teardown sequence.
-   *
-   * The MSVC per-sub-object vtable restores and the second, unconditional
-   * listener relinks at the binary head/tail (0x0061B15E, 0x0061B28E..0x0061B2CC)
-   * are dead stores to the dying object's own memory; together with the embedded
-   * `EntitySetTemplate<Entity>` membership teardown (0x0061B258..0x0061B28C, i.e.
-   * `~EntitySetTemplate<Entity>()` on `mMembership`) they are handled implicitly
-   * by the C++ destructor and are not reproduced as raw pointer arithmetic.
+   * Complete-object destructor. Detaches this patrol task from the owner unit's listener/navigator state and clears the
+   * transient patrol move state before base `CCommandTask` teardown.
    */
   CUnitPatrolTask::~CUnitPatrolTask()
   {
 #if SCFA_ARCH_64BIT
-    COGrid::ReleasePatrolCandidates(this); // engine addition, sim_PatrolCandidates
+    COGrid::ReleasePatrolCandidates(this); // Added in our engine implementation, sim_PatrolCandidates
 #endif
-    // (1) Unconditionally unlink the command-event listener lane
-    // (0x0061B17A: splice prev/next, then self-relink the node).
+    // (1) Unconditionally unlink the command-event listener lane (then
+    // self-relink the node).
     Listener<ECommandEvent>::ListUnlink();
 
     // (2) Navigator branch: stop honoring the formation, and abort the active
-    // move when the unit's current and previous positions differ
-    // (0x0061B1BD: `Vector3<float>::CompareArrays`, an exact memcmp; a non-zero
-    // result falls through to `AbortMove`, zero jumps past it at 0x0061B1C4).
+    // move when the unit's current and previous positions differ (an exact
+    // memcmp; a non-zero result falls through to `AbortMove`).
     if (IAiNavigator* const navigator = mUnit->AiNavigator; navigator != nullptr) {
       navigator->IgnoreFormation(false);
       if (mUnit->mVarDat.mCurTransform.pos_ != mUnit->mVarDat.mLastTransform.pos_) {
@@ -293,27 +233,25 @@ namespace moho
     }
 
     // (3) Formation-status listener lane: unlink only when a formation instance
-    // is bound (0x0061B1CF: `cmp [esi+58h], 0`).
+    // is bound.
     if (mFormationInstance != nullptr) {
       Listener<EFormationdStatus>::ListUnlink();
     }
 
-    // (4) Clear the two patrol move-state bits on the owner unit
-    // (0x0061B1ED / 0x0061B206: `&= ~0x2000000` then `&= ~0x1000`; the binary's
-    // read-back of the high dword is a no-op, so the 64-bit masks stay intact).
-    mUnit->mUnitVarDat.mUnitStates &= ~static_cast<std::uint64_t>(0x2000000u);
-    mUnit->mUnitVarDat.mUnitStates &= ~static_cast<std::uint64_t>(0x1000u);
+    // (4) Clear the two patrol move-state bits on the owner unit (so the 64-bit
+    // masks stay intact).
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~static_cast<std::uint64_t>(0x2000000u)
+    );
+    SIM_SharedWrite(
+      mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~static_cast<std::uint64_t>(0x1000u)
+    );
 
-    // (5) Reset the owner unit's guarded position to the zero vector
-    // (0x0061B21F..0x0061B250: three `movss` stores from the shared `vec0`
-    // zero-vector global into `Unit::GuardedPos`).
-    mUnit->GuardedPos = Wm3::Vector3f::Zero();
+    // (5) Reset the owner unit's guarded position to the zero vector.
+    mUnit->GuardedPos = moho::math::Vector3f::Zero();
   }
 
   /**
-   * Address: 0x0061C3E0 (FUN_0061C3E0, Moho::CUnitPatrolTask::OnEvent)
-   *
-   * What it does:
    * See the header declaration for the full behavior summary.
    */
   void CUnitPatrolTask::OnEvent(
@@ -341,9 +279,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061C470 (FUN_0061C470, Moho::CUnitPatrolTask::OnEvent)
-   *
-   * What it does:
    * See the header declaration for the full behavior summary.
    */
   void CUnitPatrolTask::OnEvent(
@@ -358,17 +293,8 @@ namespace moho
   namespace
   {
     /**
-     * Address: 0x0061B610 (FUN_0061B610)
-     *
-     * IDA signature:
-     * bool __usercall sub_61B610@<al>(CUnitPatrolTask* this@<ebx>);
-     *
-     * What it does:
-     * Patrol-arrival test: returns true when the (optionally speed-expanded)
-     * goal rectangle still covers the owner unit's footprint-aligned grid
-     * origin. When a move is in flight (`mMoving`), the goal rectangle is
-     * inflated by ceil(mInfoCache.mFormationTopSpeed) cells before the
-     * containment test.
+     * Patrol-arrival test: returns true when the (optionally speed-expanded) goal rectangle still covers the owner
+     * unit's footprint-aligned grid origin.
      */
     [[nodiscard]] bool PatrolGoalCoversUnitOrigin(
       const CUnitPatrolTask& task
@@ -383,7 +309,7 @@ namespace moho
 
       if (task.mMoving) {
         const float topSpeed = unit->mInfoCache.mFormationTopSpeed;
-        const auto expand = fa::CeilToIntX87(topSpeed); // 0x0061B644..0x0061B657
+        const auto expand = fa::CeilToIntX87(topSpeed);
         minX -= expand;
         minZ -= expand;
         maxX += expand;
@@ -391,7 +317,7 @@ namespace moho
       }
 
       const SFootprint& footprint = unit->GetFootprint();
-      const Wm3::Vec3f& position = unit->GetPosition();
+      const moho::math::Vector3f& position = unit->GetPosition();
       const auto originX = static_cast<std::int16_t>(
         static_cast<int>(std::lrintf(position.x - static_cast<float>(footprint.mSizeX) * 0.5f))
       );
@@ -404,17 +330,8 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x0061B710 (FUN_0061B710, Moho::CUnitPatrolTask::FindTarget)
-   *
-   * IDA signature:
-   * Moho::Entity* __stdcall FindTarget(Moho::CUnitPatrolTask* this);
-   *
-   * What it does:
-   * Builds a scratch weak-ref collector from the owner unit's in-range blips
-   * whose collision shape overlaps the patrol search box, asks the owner
-   * attacker for the best enemy (primary weapon, guard-scan radius), and
-   * returns that enemy only when it lies within guard-scan radius. The
-   * collector is torn down (intrusive weak links unspliced) on all exits.
+   * Builds a scratch weak-ref collector from the owner unit's in-range blips whose collision shape overlaps the patrol
+   * search box, asks the owner attacker for the best enemy (primary weapon, guard-scan radius).
    */
   Entity* CUnitPatrolTask::FindTarget()
   {
@@ -423,12 +340,10 @@ namespace moho
       return nullptr;
     }
 
-    // Scratch collector of blips overlapping the patrol search box. Its
-    // destructor performs the intrusive weak-ref range-unlink teardown that the
-    // binary open-codes (sub_61CA70 + operator delete[]).
-    gpg::core::FastVectorN<WeakPtr<Entity>, 20> overlappingBlips;
+    // Scratch collector of blips overlapping the patrol search box.
+    scfa::core::FastVectorN<WeakPtr<Entity>, 20> overlappingBlips;
 
-    const gpg::core::FastVectorN<WeakPtr<Entity>, 20>& blips = unit->mBlipsInRange;
+    const scfa::core::FastVectorN<WeakPtr<Entity>, 20>& blips = unit->mBlipsInRange;
     const std::ptrdiff_t blipCount = blips.end() - blips.begin();
     for (std::ptrdiff_t i = 0; i < blipCount; ++i) {
       Entity* const blip = unit->mBlipsInRange.begin()[i].GetObjectPtr();
@@ -444,8 +359,8 @@ namespace moho
       CollisionResult collision{};
       if (collisionShape->CollideBox(&mSearchBox, &collision)) {
         collision.sourceEntity = blip;
-        // A temporary weak pointer to the blip, copied into the collector
-        // (sub_61C5E0) and unlinked again as it dies (sub_5A6DE0).
+        // A temporary weak pointer to the blip, copied into the collector and
+        // unlinked again as it dies.
         overlappingBlips.push_back(WeakPtr<Entity>(blip));
       }
     }
@@ -455,7 +370,7 @@ namespace moho
     const float guardScanRadius = unit->GetBlueprint()->AI.GuardScanRadius;
     Entity* const bestEnemy = attacker->FindBestEnemy(primaryWeapon, &overlappingBlips, guardScanRadius, 0);
     if (bestEnemy != nullptr) {
-      const Wm3::Vec3f& selfPos = unit->GetPosition();
+      const moho::math::Vector3f& selfPos = unit->GetPosition();
       const float dz = bestEnemy->mVarDat.mCurTransform.pos_.z - selfPos.z;
       const float dx = bestEnemy->mVarDat.mCurTransform.pos_.x - selfPos.x;
       const float distance = std::sqrt(dz * dz + dx * dx);
@@ -468,23 +383,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061B9C0 (FUN_0061B9C0)
-   *
-   * IDA signature:
-   * Moho::Entity* __stdcall sub_61B9C0(CUnitPatrolTask* this);
-   *
-   * What it does:
-   * Scores COGrid entities inside the patrol search box for reclaim (props) or
-   * opportunistic attack (units), honoring the PATROLHELPER precondition, the
-   * COMMAND/SACU_BEHAVIOR formation opt-out, the army no-rush zone, alliance,
-   * reclaimable category, map bounds, guard-return radius, and a per-candidate
-   * distance weight. Returns the nearest weighted candidate, or null.
-   *
-   * Note: the army no-rush-zone extents used for the reclaim (v40) / attack
-   * (v39) mass/energy gate are read from the army's no-rush lane fields
-   * (`StartPosition`/`NoRushOffset*`/`NoRushTicks`/`NoRushRadius`) exactly as
-   * the binary computes them via the CArmyImpl no-rush accessor; the half-range
-   * abs-value math mirrors the `fild`/`fchs`/`*0.5` sequence at 0x0061BB60.
+   * Scores COGrid entities inside the patrol search box for reclaim (props) or opportunistic attack (units), honoring
+   * the PATROLHELPER precondition, the COMMAND/SACU_BEHAVIOR formation opt-out, the army no-rush zone, alliance.
    */
   Entity* CUnitPatrolTask::EvaluatePatrolReclaimAttack()
   {
@@ -505,11 +405,7 @@ namespace moho
     CArmyImpl* const army = unit->ArmyRef;
 
     // Storage-pressure gates, read out of the army economy (`IArmy` vtable slot
-    // +0x24 = `GetEconomy`, called twice at 0x0061BB35 and 0x0061BB5B). The
-    // binary loads `mStored` at economy+0x18/+0x1C and `mMaxStorage` at
-    // economy+0x40/+0x48, converts each u64 max to floating point with the
-    // two-`fild` unsigned-64 sequence at 0x0061BB78..0x0061BB9B, scales it by
-    // `dword_E4F7C8` = 0.75f and compares (0x0061BBEA, 0x0061BBFB).
+    // = `GetEconomy`).
     //
     // So: "am I already sitting on more than three quarters of a full store of
     // this resource". A prop is worth reclaiming only for a resource that is
@@ -521,17 +417,15 @@ namespace moho
     const bool massStorageNearFull = totals.mStored.MASS > static_cast<float>(totals.mMaxStorage.MASS) * 0.75f;
 
     // No-rush zone centre: start position offset by the per-army no-rush offset.
-    // X pairs with the candidate's X and Z with its Z -- 0x0061C00A subtracts
-    // `position.z` (entity+0xB4) from `StartPosition.Y + NoRushOffsetY` and
-    // 0x0061C018 subtracts `position.x` (entity+0xAC) from
-    // `StartPosition.X + NoRushOffsetX`.
+    // X pairs with the candidate's X and Z with its Z.
     const float noRushCenterX = army->mVarDat.mArmyStart.X() + army->mVarDat.mNoRushOffset.x;
     const float noRushCenterZ = army->mVarDat.mArmyStart.Y() + army->mVarDat.mNoRushOffset.y;
 
-    gpg::core::FastVectorN<CollisionResult, 10> collisions;
+    scfa::core::FastVectorN<CollisionResult, 10> collisions;
     Sim* const sim = unit->SimulationRef;
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PatrolCandidates): the same candidates in the same order; only `sourceEntity` is read below.
+    // Added in our engine implementation (sim_PatrolCandidates): the same candidates in the same order; only
+    // `sourceEntity` is read below.
     sim->mOGrid->CollectPatrolCandidates(collisions, mSearchBox, this);
 #else
     sim->mOGrid->CollectEntitiesInBox(
@@ -540,19 +434,17 @@ namespace moho
 #endif
 
     Entity* bestCandidate = nullptr;
-    float bestWeightedDistanceSq = gpg::pInf;
+    float bestWeightedDistanceSq = scfa::pInf;
 
     const std::ptrdiff_t count = collisions.end() - collisions.begin();
     for (std::ptrdiff_t i = 0; i < count; ++i) {
       Entity* const candidate = collisions.begin()[i].sourceEntity;
-      // Both type tests run for every candidate, in this order: Entity vtable
-      // +0x10 `IsUnit` at 0x0061BCF1, +0x14 `IsProp` at 0x0061BD05.
+      // Both type tests run for every candidate, in this order: `IsUnit`, then
+      // `IsProp`.
       Unit* const candidateUnit = candidate->IsUnit();
       Prop* const candidateProp = candidate->IsProp();
       float weight = 1.0f;
 
-      // 0x0061BD21 dispatches Unit vtable +0x28, which is `IUnit::IsDead` --
-      // slot 10 of the IUnit vtable, two slots below `IsBeingBuilt` at +0x34.
       // Reading it as `IsBeingBuilt` sent every unit under construction down
       // the prop-reclaim branch, where the only gates are "I can reclaim" and
       // "it is RECLAIMABLE". An allied unit on the factory pad passes both, and
@@ -564,7 +456,7 @@ namespace moho
       // leaves the engineer free to reclaim.
       if (candidateUnit == nullptr || candidateUnit->IsDead()) {
         // Prop reclaim branch. A candidate that is neither a live unit nor a
-        // prop is skipped outright (0x0061BE40 `test edi, edi`).
+        // prop is skipped outright.
         if (candidateProp == nullptr) {
           continue;
         }
@@ -587,9 +479,7 @@ namespace moho
         weight = 1.0f;
 
         // The already-claimed set is consulted on the prop lane only: the two
-        // unit lanes below jump straight past it to the map-bounds test
-        // (0x0061BDDE and 0x0061BE3B both target 0x0061BF8E, while the prop
-        // lane falls through the `sub_61C540` lookup at 0x0061BF81).
+        // unit lanes below jump straight past it to the map-bounds test.
         if (mMembership.Contains(candidateProp)) {
           continue;
         }
@@ -643,7 +533,7 @@ namespace moho
       }
 
       // Weighted squared distance from this unit to the candidate; keep nearest.
-      const Wm3::Vec3f& selfPos = unit->GetPosition();
+      const moho::math::Vector3f& selfPos = unit->GetPosition();
       const float dx = selfPos.x - candidate->mVarDat.mCurTransform.pos_.x;
       const float dy = selfPos.y - candidate->mVarDat.mCurTransform.pos_.y;
       const float dz = selfPos.z - candidate->mVarDat.mCurTransform.pos_.z;
@@ -658,12 +548,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061B2F0 (FUN_0061B2F0, Moho::CUnitPatrolTask::RecomputePatrolSearchBox)
-   *
-   * IDA signature:
-   * void __stdcall RecomputePatrolSearchBox(Moho::CUnitPatrolTask* this);
-   *
-   * What it does:
    * Rebuilds the oriented world-space `mSearchBox` for the current patrol leg.
    * See the header block for the full lane-by-lane description.
    */
@@ -673,24 +557,23 @@ namespace moho
     CUnitCommandQueue* const commandQueue = unit->CommandQueue;
 
     // Cache the owner's guard-scan radius, used for the box's fixed lateral
-    // extent and as the base of the along-leg extent (binary `v28` = read from
-    // `GetBlueprint()->AI` +0x00, i.e. `RUnitBlueprintAI::GuardScanRadius`).
+    // extent and as the base of the along-leg extent (`RUnitBlueprintAI::GuardScanRadius`).
     const float guardScanRadius = unit->GetBlueprint()->AI.GuardScanRadius;
 
-    // Queue head/tail commands: only used to gate the leg-end branch below. The
-    // binary resolves both weak slots (`v24` = head, `a1` = tail) up front.
+    // Queue head/tail commands: only used to gate the leg-end branch below; both
+    // weak slots are resolved up front.
     CUnitCommand* const queueHeadCommand = ResolvePatrolQueueCommand(commandQueue, /*front=*/true);
     CUnitCommand* const queueTailCommand = ResolvePatrolQueueCommand(commandQueue, /*front=*/false);
 
     STIMap* const map = unit->SimulationRef->mMapData;
 
-    // Leg-start world position: the patrol's bound command (binary `this + 0x54`)
-    // resolved to a cell then converted via the owner footprint's layer/size.
+    // Leg-start world position: the patrol's bound command resolved to a cell
+    // then converted via the owner footprint's layer/size.
     CUnitCommand* const legStartCommand = mBoundCommand;
     const SFootprint& startFootprint = unit->GetFootprint();
     SOCellPos startCell{};
     const SOCellPos* const startPosCell = CUnitCommand::GetPosition(legStartCommand, unit, &startCell);
-    const Wm3::Vector3f startPos = COORDS_ToWorldPos(
+    const moho::math::Vector3f startPos = COORDS_ToWorldPos(
       map,
       *startPosCell,
       static_cast<ELayer>(std::to_underlying(startFootprint.mOccupancyCaps)),
@@ -701,8 +584,8 @@ namespace moho
     // Leg-end reference position: the queue-tail command's world position when it
     // is a distinct Patrol/FormPatrol command (binary type 16/18); otherwise the
     // owner unit's own current position. The type is read via the named
-    // `mVarDat.mCmdType` field, consistent with every other recovered task.
-    Wm3::Vector3f endPos;
+    // `mVarDat.mCmdType` field, consistent with every other task.
+    moho::math::Vector3f endPos;
     if (
       queueTailCommand != nullptr && queueTailCommand != queueHeadCommand &&
       (queueTailCommand->mVarDat.mCmdType == EUnitCommandType::UNITCOMMAND_Patrol ||
@@ -723,16 +606,13 @@ namespace moho
     }
 
     // Leg direction (start minus end), flattened onto the XZ plane.
-    Wm3::Vector3f direction{startPos.x - endPos.x, 0.0f, startPos.z - endPos.z};
+    moho::math::Vector3f direction{startPos.x - endPos.x, 0.0f, startPos.z - endPos.z};
 
-    // Leg half-length gate: the binary squares the flattened deltas (the y term
-    // is always 0*0) and takes the sqrt; below 0.001 the direction degenerates
-    // to the fixed `+Z` fallback, otherwise it is normalized in place.
     const float legLength = std::sqrt((direction.z * direction.z) + (0.0f * 0.0f) + (direction.x * direction.x));
-    // 0x0061B4AF-0x0061B4BC: `fcompi 0.001, len` / `jbe` normalizes, so an
-    // unordered length also takes the normalize path.
+    // `fcompi 0.001, len` / `jbe` normalizes, so an unordered length also takes
+    // the normalize path.
     if (!(kPatrolLegMinLength > legLength)) {
-      Wm3::Vector3f::Normalize(&direction);
+      moho::math::Vector3f::Normalize(&direction);
     } else {
       direction.x = 0.0f;
       direction.y = 0.0f;
@@ -740,7 +620,7 @@ namespace moho
     }
 
     // Lateral axis: the leg direction rotated 90 degrees about +Y.
-    Wm3::Vector3f lateralAxis;
+    moho::math::Vector3f lateralAxis;
     MultQuadVec(&lateralAxis, &direction, &kSearchBoxYawQuat);
 
     // Fill the oriented box. Center is the leg midpoint (each lane * 0.5);
@@ -751,7 +631,7 @@ namespace moho
     mSearchBox.Center.z = (startPos.z + endPos.z) * 0.5f;
 
     mSearchBox.Axis[0] = lateralAxis;
-    mSearchBox.Axis[1] = Wm3::Vector3f{0.0f, 1.0f, 0.0f};
+    mSearchBox.Axis[1] = moho::math::Vector3f{0.0f, 1.0f, 0.0f};
     mSearchBox.Axis[2] = direction;
 
     mSearchBox.Extent[0] = guardScanRadius;
@@ -760,18 +640,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061C130 (FUN_0061C130, Moho::CUnitPatrolTask::TaskTick / CTask::Execute slot 1)
-   *
-   * IDA signature:
-   * int __thiscall TaskTick(Moho::CUnitPatrolTask* this);
-   *
-   * What it does:
-   * One patrol tick. Terminates when the navigator is gone or a stalled move is
-   * in flight; otherwise, in priority order: hand off to a refuel platform,
-   * hand off to a best-enemy attack task, evaluate a patrol reclaim/attack
-   * candidate (repair-if-allied else reclaim), or resubmit the patrol navigator
-   * goal. Wires all four callees (FindPlatform, FindTarget, the reclaim/attack
-   * evaluator, and the arrival test) by name.
+   * One patrol tick. Terminates when the navigator is gone or a stalled move is in flight; otherwise, in priority
+   * order: hand off to a refuel platform, hand off to a best-enemy attack task.
    */
   int CUnitPatrolTask::Execute()
   {
@@ -812,8 +682,7 @@ namespace moho
 
       CAiTarget attackTarget{};
       attackTarget.UpdateTarget(enemy);
-      // 0x0061C232..0x0061C23A: the respect-formation factory (0x005F2750),
-      // no formation, overcharge off.
+      // The respect-formation factory, no formation, overcharge off.
       (void)CAttackTargetTask::CreateRespectFormation(mDispatch, &attackTarget, nullptr, false);
       mMoving = false;
       return 7;
@@ -846,8 +715,6 @@ namespace moho
     if (Unit* const candidateUnit = reclaimCandidate->IsUnit(); candidateUnit != nullptr) {
       CArmyImpl* const candidateArmy = reclaimCandidate->ArmyRef;
       if (unit->ArmyRef->GetAllianceWith(candidateArmy) == ALLIANCE_Ally) {
-        // Spawn the repair sub-task the binary spawns here (0x0061C130 ->
-        // CUnitRepairTask operator new `_0` at 0x005F8DA0 -> ctor 0x005F8C80).
         (void)CUnitRepairTask::Allocate(mDispatch, candidateUnit, false);
         mMoving = false;
         return 7;
@@ -863,36 +730,20 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061CF50 (FUN_0061CF50, Moho::CUnitPatrolTask::MemberDeserialize)
-   *
-   * IDA signature:
-   * void __usercall MemberDeserialize(CUnitPatrolTask* this@<ecx>, gpg::ReadArchive* archive@<eax>);
-   *
-   * What it does:
-   * Loads patrol-task state from an archive in binary lane order:
-   *   1. base `CCommandTask` sub-object (by reflected type).
-   *   2. `mDispatch` via `ReadPointer_CCommandTask` (IAiCommandDispatchImpl is a
-   *      CCommandTask).
-   *   3. `mBoundCommand` via `ReadPointer_CUnitCommand`.
-   *   4. `mFormationInstance` via `ReadPointer_IFormationInstance`.
-   *   5. `mGoal` (`SNavGoal`) by reflected type.
-   *   6. `mMoving` / `mNavStalled` / `mInFormation` via the virtual `ReadBool`
-   *      archive slot (vtbl +0x38).
-   *   7. `mSearchBox` (`Box3f`) by reflected type.
-   *   8. `mTickCounter` via the virtual `ReadInt` archive slot (vtbl +0x24).
-   *   9. `mMembership` (`EntitySetTemplate<Entity>`) by reflected type.
+   * Loads patrol-task state from an archive in binary lane order: 1. base `CCommandTask` sub-object (by reflected
+   * type). 2. `mDispatch` via `ReadPointer_CCommandTask` (IAiCommandDispatchImpl is a 3.
    */
   void CUnitPatrolTask::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
 
     CCommandTask* dispatchTask = static_cast<CCommandTask*>(mDispatch);
     archive->ReadPointer(&dispatchTask, &ownerRef);
@@ -902,7 +753,7 @@ namespace moho
 
     archive->ReadPointer(&mFormationInstance, &ownerRef);
 
-    archive->Read(gpg::RTypeOf<moho::SNavGoal>(), &mGoal, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::SNavGoal>(), &mGoal, ownerRef);
 
     archive->ReadBool(&mMoving);
     archive->ReadBool(&mNavStalled);
@@ -910,46 +761,36 @@ namespace moho
 
     archive->Read(CachedBox3fType(), &mSearchBox, ownerRef);
     archive->ReadInt(&mTickCounter);
-    archive->Read(gpg::RTypeOf<moho::EntitySetTemplate<moho::Entity>>(), &mMembership, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::EntitySetTemplate<moho::Entity>>(), &mMembership, ownerRef);
   }
 
   /**
-   * Address: 0x0061D0C0 (FUN_0061D0C0, Moho::CUnitPatrolTask::MemberSerialize)
-   *
-   * IDA signature:
-   * void __usercall MemberSerialize(CUnitPatrolTask* this@<eax>, gpg::WriteArchive* archive@<esi>);
-   *
-   * What it does:
-   * Line-for-line mirror of `MemberDeserialize` over the identical field set and
-   * order: base sub-object via reflected `Write`, the three tracked pointer
-   * lanes via `RRef_*` + `WriteRawPointer(... Unowned ...)`, the goal payload via
-   * reflected `Write`, the three flags via the virtual `WriteBool` slot, the
-   * search box via reflected `Write`, the tick counter via the virtual
-   * `WriteInt` slot, and the membership node via reflected `Write`.
+   * MemberDeserialize` over the identical field set and order: base sub-object via reflected `Write`, the three tracked
+   * pointer lanes via `RRef_*` + `WriteRawPointer(...
    */
   void CUnitPatrolTask::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
 
-    gpg::RRef pointerRef{};
-    (void)gpg::RRef_CCommandTask(&pointerRef, static_cast<CCommandTask*>(mDispatch));
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    scfa::RRef pointerRef{};
+    (void)scfa::RRef_CCommandTask(&pointerRef, static_cast<CCommandTask*>(mDispatch));
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    pointerRef = gpg::MakeRRef<moho::CUnitCommand>(mBoundCommand);
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    pointerRef = scfa::MakeRRef<moho::CUnitCommand>(mBoundCommand);
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    (void)gpg::RRef_IFormationInstance(&pointerRef, mFormationInstance);
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    (void)scfa::RRef_IFormationInstance(&pointerRef, mFormationInstance);
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    archive->Write(gpg::RTypeOf<moho::SNavGoal>(), &mGoal, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::SNavGoal>(), &mGoal, ownerRef);
 
     archive->WriteBool(mMoving);
     archive->WriteBool(mNavStalled);
@@ -957,13 +798,10 @@ namespace moho
 
     archive->Write(CachedBox3fType(), &mSearchBox, ownerRef);
     archive->WriteInt(mTickCounter);
-    archive->Write(gpg::RTypeOf<moho::EntitySetTemplate<moho::Entity>>(), &mMembership, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::EntitySetTemplate<moho::Entity>>(), &mMembership, ownerRef);
   }
 
   /**
-   * Address: 0x0061C480 (FUN_0061C480, Moho::CUnitPatrolTask::operator new)
-   *
-   * What it does:
    * Allocates one patrol-task object and forwards constructor arguments into
    * in-place construction.
    */
@@ -987,12 +825,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x0061C4E0 (FUN_0061C4E0, Moho::CUnitPatrolTask::operator new `_0` overload)
-   * Mangled: ??2CUnitPatrolTask@Moho@@QAE@@Z_0
-   *
-   * What it does:
-   * Formation-instance allocation overload used by
-   * `IAiCommandDispatchImpl::DispatchTask` when an existing
+   * Formation-instance allocation overload used by `IAiCommandDispatchImpl::DispatchTask` when an existing
    * `IFormationInstance` must be bound to the new patrol task.
    */
   CUnitPatrolTask* CUnitPatrolTask::CreateWithFormation(
@@ -1023,50 +856,26 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0061AD10 (FUN_0061AD10)
-   */
   void CUnitPatrolTask::MemberConstruct(
-    gpg::ReadArchive&,
+    scfa::ReadArchive&,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    result.SetUnowned(gpg::MakeRRef(new CUnitPatrolTask()), 0u);
+    result.SetUnowned(scfa::MakeRRef(new CUnitPatrolTask()), 0u);
   }
 
-  /**
-   * `gpg::SerConstructHelper<CUnitPatrolTask>`, vtable 0x00E20784.
-   *
-   * Address: 0x00BD1300 (FUN_00BD1300 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFA180 (FUN_00BFA180 -- the global's destructor.)
-   * Address: 0x0061C660 (FUN_0061C660 -- `Init`.)
-   * Address: 0x0061AD00 (FUN_0061AD00 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x0061CBC0 (FUN_0061CBC0 -- `Delete`.)
-   */
-  struct CUnitPatrolTaskConstruct : gpg::SerConstructHelper<CUnitPatrolTask>
+  struct CUnitPatrolTaskConstruct : scfa::SerConstructHelper<CUnitPatrolTask>
   {};
 
-  /**
-   * `gpg::SerSaveLoadHelper<CUnitPatrolTask>`, vtable 0x00E20794.
-   *
-   * Address: 0x00BD1340 (FUN_00BD1340 -- constructs the global and registers its destructor.)
-   * Address: 0x00BFA1B0 (FUN_00BFA1B0 -- the global's destructor.)
-   * Address: 0x0061ADC0 (FUN_0061ADC0 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x0061C6E0 (FUN_0061C6E0 -- `Init`.)
-   * Address: 0x0061ADA0 (FUN_0061ADA0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0061ADB0 (FUN_0061ADB0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CUnitPatrolTaskSerializer : gpg::SerSaveLoadHelper<CUnitPatrolTask>
+  struct CUnitPatrolTaskSerializer : scfa::SerSaveLoadHelper<CUnitPatrolTask>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010B19BC -- process-global `CUnitPatrolTaskConstruct` singleton.
   moho::CUnitPatrolTaskConstruct gCUnitPatrolTaskConstruct;
 
-  // Address: 0x010B1A64 -- process-global `CUnitPatrolTaskSerializer` singleton.
   moho::CUnitPatrolTaskSerializer gCUnitPatrolTaskSerializer;
 } // namespace

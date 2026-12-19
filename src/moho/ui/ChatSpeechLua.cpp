@@ -15,7 +15,7 @@
 #include <string_view>
 #include <thread>
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -68,7 +68,7 @@ namespace
         }
         // Preserve token indices for Lua's ipairs even when a voice has no display name.
         lua_pushnumber(L, static_cast<lua_Number>(i + 1));
-        lua_pushstring(L, name && *name ? gpg::STR_WideToUtf8(name).c_str() : "Unnamed voice");
+        lua_pushstring(L, name && *name ? scfa::STR_WideToUtf8(name).c_str() : "Unnamed voice");
         CoTaskMemFree(name);
         lua_settable(L, -3);
       }

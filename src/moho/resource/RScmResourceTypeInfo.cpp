@@ -7,7 +7,7 @@
 #include <typeinfo>
 
 #include "moho/resource/RScmResource.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -32,46 +32,30 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00538AB0 (FUN_00538AB0, Moho::RScmResourceTypeInfo::RScmResourceTypeInfo)
-   */
   RScmResourceTypeInfo::RScmResourceTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RScmResource), this);
+    scfa::PreRegisterRType(typeid(RScmResource), this);
   }
 
-  /**
-   * Address: 0x00538B40 (FUN_00538B40, Moho::RScmResourceTypeInfo::dtr)
-   */
   RScmResourceTypeInfo::~RScmResourceTypeInfo() = default;
 
-  /**
-   * Address: 0x00538B30 (FUN_00538B30, Moho::RScmResourceTypeInfo::GetName)
-   */
   const char* RScmResourceTypeInfo::GetName() const
   {
     return "RScmResource";
   }
 
   /**
-   * Address: 0x00538B10 (FUN_00538B10, Moho::RScmResourceTypeInfo::Init)
-   *
-   * What it does:
    * Initializes reflection metadata for `RScmResource`
    * (`binary object size = 0x4C`) and finalizes indices.
    */
   void RScmResourceTypeInfo::Init()
   {
-    SCFA_LAYOUT_ASSERT(sizeof(moho::RScmResource) == 0x4C, "moho::RScmResource is 0x4C bytes on x86");
     size_ = sizeof(moho::RScmResource);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x00BC90F0 (FUN_00BC90F0, register_RScmResourceTypeInfo)
-   */
   void register_RScmResourceTypeInfo()
   {
     (void)AcquireRScmResourceTypeInfo();
@@ -79,8 +63,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_RScmResourceTypeInfo_2222b3,
   moho::register_RScmResourceTypeInfo
 )

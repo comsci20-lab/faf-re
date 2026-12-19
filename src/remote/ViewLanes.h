@@ -22,12 +22,12 @@
 #include "remote/wire/CommandLane.h"
 #include "remote/wire/LuaSyncLane.h"
 
-// Engine addition, server mode (plan WP5.2, WP16.5, WPR.35): every beat, what a dedicated server
-// sends each view's client. The entity frame (remote/ViewFrames.h), the army lane and the grid lane
-// (the vision and water grids of the view's army and of every army that counts it as an ally) are
-// encoded against what that client received the beat before, and the Lua lane is that view's routed
-// `Sync` (remote/SyncRouting.h) when routing is on. Each grid's delta is encoded once for all its
-// receivers.
+// Added in our engine implementation, server mode (plan WP5.2, WP16.5, WPR.35): every beat, what a
+// dedicated server sends each view's client. The entity frame (remote/ViewFrames.h), the army lane
+// and the grid lane (the vision and water grids of the view's army and of every army that counts it
+// as an ally) are encoded against what that client received the beat before, and the Lua lane is
+// that view's routed `Sync` (remote/SyncRouting.h) when routing is on. Each grid's delta is encoded
+// once for all its receivers.
 //
 // That "received the beat before" holds on a stream that loses nothing. What to do with the bytes is
 // the subclass's: a game server sends them (server/ServerViews.h), `--view-bench` counts them.
@@ -50,9 +50,7 @@ namespace scfa::remote
 
     /**
      * Plan WP5.14, before the first beat: each army's view gets its command-records lane (remote/wire/CommandLane.h,
-     * remote/CommandRecords.h). The sim publishes a beat's command records after the walk the views are built from
-     * (`Sim::CSyncObserver::OnCommandsPublished`), so with a pipeline a view's job waits for them before its lanes go
-     * out; without one the views' lanes are encoded once the sim has published them.
+     * remote/CommandRecords.h).
      */
     void EnableCommandRecords()
     {
@@ -143,9 +141,8 @@ namespace scfa::remote
     static constexpr std::uint32_t kCheckEveryBeats = 8;
 
     /**
-     * Plan WP14.1, on the sim thread between beats: `army`'s client holds nothing any more (it reconnected),
-     * so its next beat's frames, army lane and grids go whole. Its Lua lane can't: that needs the client's resync
-     * (WP6.8).
+     * Plan WP14.1, on the sim thread between beats: `army`'s client holds nothing any more (it reconnected), so its
+     * next beat's frames, army lane and grids go whole. Its Lua lane can't: that needs the client's resync (WP6.8).
      */
     void RequestFresh(
       std::size_t army
@@ -229,9 +226,8 @@ namespace scfa::remote
     /** Plan WP8.2: units a view owes a pose to, summed over the views, as of their last lanes. */
     [[nodiscard]] std::size_t OwedPoses() const;
     /**
-     * Plan WP8.2's check: each view's pose lane is decoded into a copy of what its client holds (a whole unit
-     * replaces its bones, a change adds to them), and every held unit it doesn't owe a pose is compared with the
-     * server's sent bones. For tests: it keeps every client's bones.
+     * Plan WP8.2's check: each view's pose lane is decoded into a copy of what its client holds (a whole unit replaces
+     * its bones, a change adds to them).
      */
     void EnablePoseCheck() noexcept
     {

@@ -3,16 +3,16 @@
 // Part of LuaObject.cpp, included from LuaObjectVm.inl: the reference mark behind `lua_GcCheck`.
 
 /**
- * Engine addition, debugging aid: `lua_GcCheck` (default off). At every sim collection it records
- * every object and its mark byte before the mark, then, after the mark and the weak-table clears
- * and before the sweep, computes which objects the shipped collector keeps with a separate walk
- * that changes nothing: the roots `markroot` marks, the edges `traversetable`, `traverselclosure`,
- * `traversecclosure`, `traverseproto` and `traversestack` follow, the userdata `luaC_separateudata`
- * sets aside and what they reach, and the strings the weak-table clears mark. It compares that with
- * what the sweep is about to keep (`KeptBySweep`) object by object, and the set-aside userdata with
- * `tmudata`. Mismatches are logged as `[GCCHECK]` warnings (at most 200 per process); every 50th
- * collection logs a `[GCCHECK-OK]` line with its counts. It reads the heap and allocates only host
- * memory, so `nblocks` and the collection schedule stay as without it.
+ * Added in our engine implementation, debugging aid: `lua_GcCheck` (default off). At every sim
+ * collection it records every object and its mark byte before the mark, then, after the mark and
+ * the weak-table clears and before the sweep, computes which objects the shipped collector keeps
+ * with a separate walk that changes nothing: the roots `markroot` marks, the edges `traversetable`,
+ * `traverselclosure`, `traversecclosure`, `traverseproto` and `traversestack` follow, the userdata
+ * `luaC_separateudata` sets aside and what they reach, and the strings the weak-table clears mark.
+ * It compares that with what the sweep is about to keep (`KeptBySweep`) object by object, and the
+ * set-aside userdata with `tmudata`. Mismatches are logged as `[GCCHECK]` warnings (at most 200 per
+ * process); every 50th collection logs a `[GCCHECK-OK]` line with its counts. It reads the heap and
+ * allocates only host memory, so `nblocks` and the collection schedule stay as without it.
  *
  * Every faster way to compute the marks (`lua_GcSideMarks`) is checked against this walk.
  */
@@ -278,9 +278,8 @@ namespace gc_reference
   Reference sReference;
 
   /**
-   * The reference, from the heap as it is before the mark: `mark` step by step, the weak-table clears
-   * simulated on a side set of cleared slots (the heap is not touched), in the shipped order:
-   * values of the first pass's weak-value tables, separation, the second pass, then keys and values.
+   * The reference, from the heap as it is before the mark: `mark` step by step, the weak-table clears simulated on a
+   * side set of cleared slots (the heap is not touched).
    */
   void Compute(
     lua_State* const state
@@ -440,7 +439,7 @@ namespace gc_reference
     if (queued != reference.separated) {
       ++mismatches;
       if (++snapshot.reported <= 200) {
-        gpg::Warnf(
+        scfa::Warnf(
           "[GCCHECK] collection %ld: %zu userdata set aside for finalizing, the reference sets aside %zu",
           snapshot.collection,
           queued.size(),
@@ -465,7 +464,7 @@ namespace gc_reference
       }
       ++objectMismatches;
       if (++snapshot.reported <= 200) {
-        gpg::Warnf(
+        scfa::Warnf(
           "[GCCHECK] collection %ld: %s %p before=%02X now=%02X reference %s, sweep %s",
           snapshot.collection,
           gc_verify::TypeName(object->gch.tt),
@@ -479,7 +478,7 @@ namespace gc_reference
     }
     mismatches += objectMismatches;
     if (mismatches != 0u && snapshot.reported <= 200) {
-      gpg::Warnf(
+      scfa::Warnf(
         "[GCCHECK] collection %ld: %zu mismatches (%zu objects, %zu unknown edges)",
         snapshot.collection,
         mismatches,
@@ -488,7 +487,7 @@ namespace gc_reference
       );
     }
     if (snapshot.collection % 50 == 1) {
-      gpg::Logf(
+      scfa::Logf(
         "[GCCHECK-OK] collection %ld: %zu objects, %zu kept, %zu set aside, %zu mismatches so far in this collection",
         snapshot.collection,
         snapshot.objects.size(),

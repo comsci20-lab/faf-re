@@ -11,16 +11,13 @@
 namespace
 {
   constexpr const char* kAITargetLuaHelpText = "Create a target object";
-  constexpr const char* kLuaExpectedBetweenArgsWarning = "%s\n  expected between %d and %d args, but got %d";
+  constexpr const char* kLuaExpectedBetweenArgsWarning = "%s\n  accepts %d to %d arguments, but received %d";
 
 } // namespace
 
 namespace moho
 {
   /**
-   * Address: 0x00BCEC90 (FUN_00BCEC90, register_AITarget_LuaFuncDef)
-   *
-   * What it does:
    * Forwards the startup thunk to `func_AITarget_LuaFuncDef`.
    */
   void register_AITarget_LuaFuncDef()
@@ -29,9 +26,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005E3150 (FUN_005E3150, cfunc_AITarget)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_AITargetL`.
    */
   int cfunc_AITarget(
@@ -42,9 +36,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005E31D0 (FUN_005E31D0, cfunc_AITargetL)
-   *
-   * What it does:
    * Builds one `CAiTarget` from optional Lua arg#1 (`Entity` object or
    * position table) and returns the Lua target object payload.
    */
@@ -86,9 +77,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005E3170 (FUN_005E3170, func_AITarget_LuaFuncDef)
-   *
-   * What it does:
    * Initializes the `AITarget` Lua binder record and links it into the global
    * script init list.
    */
@@ -104,9 +92,8 @@ namespace moho
 namespace
 {
   /**
-   * Runs this file's Lua binder registration, which the binary's static-init
-   * array does through 0x00BCEC90 before `main`. Without it `AITarget` never
-   * joins the Core init set and is missing from every Lua state.
+   * Runs this file's Lua binder registration. Without it `AITarget` never joins
+   * the Core init set and is missing from every Lua state.
    */
   struct AITargetLuaBinderBootstrap
   {

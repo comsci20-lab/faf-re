@@ -127,9 +127,7 @@ namespace scfa::editor
 
   /**
    * Writes `mask` (0..1, any grid over the map) into layer `layer` (1..8) of the texels (`width` x `height` over a map
-   * `mapSize` units wide): sampled at each texel's middle, kept to what the layers above leave free when `takeAway`,
-   * combined with the layer's weight by `mode`, blended by `strength`, and stored in the shader's range (`remapped`:
-   * RemappedStrata's bits). Returns how many texels changed.
+   * `mapSize` units wide): sampled at each texel's middle, kept to what the layers above leave free when `takeAway`.
    */
   std::size_t WriteMaskLayer(
     std::uint64_t* texels,

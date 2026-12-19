@@ -10,10 +10,10 @@
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/diagnostics/CrashReport.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaError.h"
 #include "moho/console/CConCommand.h"
 #include "moho/entity/Entity.h"
@@ -27,12 +27,12 @@
 #include "moho/sim/SimThreadRole.h"
 #include "moho/entity/Prop.h"
 #include "moho/unit/core/Unit.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
 
-gpg::RType* CScriptObject::sType = nullptr;
-gpg::RType* CScriptObject::sPointerType = nullptr;
+scfa::RType* CScriptObject::sType = nullptr;
+scfa::RType* CScriptObject::sPointerType = nullptr;
 
 namespace
 {
@@ -66,9 +66,6 @@ namespace
   }
 
   /**
-   * Address: 0x004C81B0 (FUN_004C81B0, func_CreateLuaScriptObject)
-   *
-   * What it does:
    * Builds `_c_object` userdata lane for one `CScriptObject*` owner slot and
    * applies `CScrLuaMetatableFactory<CScriptObject*>` metatable.
    */
@@ -84,19 +81,16 @@ namespace
     }
 
     LuaPlus::LuaObject metatable = GetScriptObjectMetatable(state);
-    gpg::RRef objectRef{};
-    objectRef = gpg::MakeRRef<moho::CScriptObject*>(objectSlot);
+    scfa::RRef objectRef{};
+    objectRef = scfa::MakeRRef<moho::CScriptObject*>(objectSlot);
     out.AssignNewUserData(state, objectRef);
     out.SetMetaTable(metatable);
     return out;
   }
 
   /**
-   * Lua truthiness of one script result, as every bool-returning RunScript_*
-   * reads it: their inner calls (0x005F4BD3, 0x005ED922, 0x006DE762,
-   * 0x007957D3, 0x00795965) all use `lua_toboolean` (0x0090CA40), so only
-   * nil and `false` are false -- `0`, strings and tables are true.
-   * `LuaObject::operator bool` (0x00907440) applies the same rule.
+   * Lua truthiness of one script result, as every bool-returning RunScript_* reads it: their inner calls all use
+   * `lua_toboolean`, so only nil and `false` are false -- `0`, strings and tables are true.
    */
   [[nodiscard]] bool LuaValueToBool(
     const LuaPlus::LuaObject& value
@@ -105,24 +99,7 @@ namespace
     return static_cast<bool>(value);
   }
 
-  /**
-   * A weak link that no longer resolves becomes Lua `nil` -- never an unbound
-   * `LuaObject`. Every `LuaFunction::Call_Object*Weak*` body in the binary
-   * branches to `lua_pushnil` for the dead case and then calls the script
-   * anyway: `Call_ObjectWeakent` at 0x00605841, `Call_ObjectWeakunit` at
-   * 0x005FDBE6, `Call_ObjectStringWeakunit` at 0x005FD71E,
-   * `Call_ObjectWeakentNumString_Num` at 0x0073AB66.
-   *
-   * Returning a default-constructed `LuaObject` instead is not the same thing:
-   * `LuaObject::PushStack` (0x00907D10) throws on `m_state == nullptr`, so the
-   * callback never runs at all. That is silent, and it bites precisely when the
-   * subject of the callback has just been destroyed -- which is the *normal*
-   * case for the stop half of a pair. A prop that has been reclaimed to nothing
-   * is gone by the time `CUnitReclaimTask::TaskTick` reaches its null-target
-   * branch (0x0061F0FE -> 0x00620098) and fires `OnStopReclaim`, so the reclaim
-   * beam and its ambient loop were never cleaned up and hung on the reclaimer
-   * for the rest of the game.
-   */
+  /** A weak link that no longer resolves becomes Lua `nil` -- never an unbound `LuaObject`. */
   [[nodiscard]] LuaPlus::LuaObject MakeNilLuaObject(
     const LuaPlus::LuaObject& stateOwner
   )
@@ -162,10 +139,9 @@ namespace
     }
 
     // The script-side object, not the `_c_object` userdata. Both weak-entity
-    // call lanes push `entity + 0x20` -- `CScriptObject::mLuaObj` --
-    // `LuaFunction::Call_ObjectWeakent` at 0x00605836 (`lea ecx, [eax+20h]`
-    // off `ownerLinkSlot - 4`) and `Call_ObjectWeakentNumString_Num` at
-    // 0x0073AB66. `cObject` sits at +0x0C and carries only the bare
+    // call lanes push `CScriptObject::mLuaObj` --
+    // `LuaFunction::Call_ObjectWeakent` and `Call_ObjectWeakentNumString_Num`.
+    // `cObject` carries only the bare
     // `CScrLuaMetatableFactory<CScriptObject*>` metatable, which defines no
     // methods at all, so every callback that takes an entity got a handle it
     // could not call anything on: `OnStartReclaim(self, target)` died on
@@ -218,15 +194,6 @@ namespace
   };
 
   /**
-   * Address: 0x0073AB00 (FUN_0073AB00, LuaPlus::LuaFunction::Call_ObjectWeakentNumString_Num)
-   *
-   * LuaPlus::LuaObject,float,std::string,Moho::WeakPtr_Entity
-   *
-   * IDA signature:
-   * float __userpurge LuaPlus::LuaFunction::Call_ObjectWeakentNumString_Num@<xmm0>(
-   *   LuaPlus::LuaFunction *this@<ecx>, LuaPlus::LuaObject a2, float a3, std::string a4, Moho::WeakPtr_Entity a5);
-   *
-   * What it does:
    * Calls one Lua function with `(selfObject, weakEntityLuaObjectOrNil, amount, damageType)`
    * and returns the numeric Lua result while restoring the caller stack top.
    */
@@ -266,9 +233,6 @@ namespace
   }
 
   /**
-   * Address: 0x0073AC30 (FUN_0073AC30, LuaPlus::LuaFunction::Call_ObjectNumObjectStringWeakent)
-   *
-   * What it does:
    * Calls one Lua function with `(selfObject, weakEntityLuaObjectOrNil, amount,
    * payloadObject, damageType)` and restores the caller stack top.
    */
@@ -308,11 +272,7 @@ namespace
   }
 
   /**
-   * Address: 0x004CD680 (FUN_004CD680)
-   *
-   * What it does:
-   * Applies one byte of print-concat formatting:
-   * newline flushes, tab expands to the next 8-column stop, and other
+   * Applies one byte of print-concat formatting: newline flushes, tab expands to the next 8-column stop, and other
    * control bytes map to a literal tab.
    */
   void AppendConcatByteToLogLine(
@@ -345,9 +305,6 @@ namespace
   }
 
   /**
-   * Address: 0x004CD8E0 (FUN_004CD8E0)
-   *
-   * What it does:
    * Prints one concat-produced line to the console output stream.
    */
   void EmitConcatLineToConsole(
@@ -360,11 +317,6 @@ namespace
   }
 
   /**
-   * Address: 0x004D42C0 (FUN_004D42C0)
-   *
-   * LuaPlus::LuaObject *,LuaPlus::LuaState *
-   *
-   * What it does:
    * Resolves the global `tostring` callable for one Lua state and validates
    * it is invokable.
    */
@@ -386,9 +338,6 @@ namespace
   }
 
   /**
-   * Address: 0x004CD990 (FUN_004CD990)
-   *
-   * What it does:
    * Emits one concat-produced line through info-severity logging.
    */
   void EmitConcatLineToLogf(
@@ -397,13 +346,10 @@ namespace
   )
   {
     (void)state;
-    gpg::Logf("%s", line ? line : "");
+    scfa::Logf("%s", line ? line : "");
   }
 
   /**
-   * Address: 0x004CDA40 (FUN_004CDA40)
-   *
-   * What it does:
    * Emits one concat-produced line through warn-severity logging.
    */
   void EmitConcatLineToWarnf(
@@ -412,13 +358,10 @@ namespace
   )
   {
     (void)state;
-    gpg::Warnf("%s", line ? line : "");
+    scfa::Warnf("%s", line ? line : "");
   }
 
   /**
-   * Address: 0x004CDAF0 (FUN_004CDAF0)
-   *
-   * What it does:
    * Emits one concat-produced line through debug-severity logging.
    */
   void EmitConcatLineToDebugf(
@@ -427,13 +370,10 @@ namespace
   )
   {
     (void)state;
-    gpg::Debugf("%s", line ? line : "");
+    scfa::Debugf("%s", line ? line : "");
   }
 
   /**
-   * Address: 0x00795509 (FUN_00795509, func_CMauiEdit_OnCharPressed_LogError)
-   *
-   * What it does:
    * Emits the `OnCharPressed` script-warning lane for one caught C++ exception
    * during `CScriptObject::RunScriptOnCharPressed`.
    */
@@ -450,9 +390,6 @@ namespace
 } // namespace
 
 /**
- * Address: 0x004C6F70 (??0CScriptObject@Moho@@IAE@XZ)
- *
- * What it does:
  * Initializes weak-link storage; the `InstanceCounter<CScriptObject>` base
  * counts the instance.
  */
@@ -462,9 +399,6 @@ CScriptObject::CScriptObject()
 }
 
 /**
- * Address: 0x004C7010 (??0CScriptObject@Moho@@IAE@ABVLuaObject@LuaPlus@@000@Z)
- *
- * What it does:
  * Initializes base storage then creates/attaches Lua object state.
  */
 CScriptObject::CScriptObject(
@@ -479,12 +413,8 @@ CScriptObject::CScriptObject(
 }
 
 /**
- * Address: 0x004C7340 (FUN_004C7340, Moho::CScriptObject::~CScriptObject)
- *
- * What it does:
- * Clears the Lua `_c_object` back-reference. The bases then run in reverse:
- * `InstanceCounter` takes the instance count back (0x004C73BB), and the
- * `WeakObject` base drops every weak reference (0x004C73BF).
+ * Clears the Lua `_c_object` back-reference. The bases then run in reverse: `InstanceCounter` takes the instance count
+ * back, and the `WeakObject` base drops every weak reference.
  */
 CScriptObject::~CScriptObject()
 {
@@ -496,67 +426,55 @@ CScriptObject::~CScriptObject()
   }
 }
 
-gpg::RType* CScriptObject::StaticGetClass()
+scfa::RType* CScriptObject::StaticGetClass()
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CScriptObject));
+    sType = scfa::LookupRType(typeid(CScriptObject));
   }
   return sType;
 }
 
-/**
- * Address: 0x004C8530 (FUN_004C8530, Moho::CScriptObject::GetPointerType)
- */
-gpg::RType* CScriptObject::GetPointerType()
+scfa::RType* CScriptObject::GetPointerType()
 {
-  gpg::RType* cached = sPointerType;
+  scfa::RType* cached = sPointerType;
   if (!cached) {
-    cached = gpg::LookupRType(typeid(CScriptObject*));
+    cached = scfa::LookupRType(typeid(CScriptObject*));
     sPointerType = cached;
   }
   return cached;
 }
 
-/**
- * Address: 0x004C8DC0 (FUN_004C8DC0, Moho::CScriptObject::MemberDeserialize)
- */
 void CScriptObject::MemberDeserialize(
-  gpg::ReadArchive* const archive
+  scfa::ReadArchive* const archive
 )
 {
-  gpg::RRef ownerRef{};
-  gpg::RType* luaObjectType = gpg::RTypeOf<LuaPlus::LuaObject>();
+  scfa::RRef ownerRef{};
+  scfa::RType* luaObjectType = scfa::RTypeOf<LuaPlus::LuaObject>();
   archive->Read(luaObjectType, &cObject, ownerRef);
 
-  luaObjectType = gpg::RTypeOf<LuaPlus::LuaObject>();
+  luaObjectType = scfa::RTypeOf<LuaPlus::LuaObject>();
   archive->Read(luaObjectType, &mLuaObj, ownerRef);
 }
 
-/**
- * Address: 0x004C8E40 (FUN_004C8E40, Moho::CScriptObject::MemberSerialize)
- */
 void CScriptObject::MemberSerialize(
-  gpg::WriteArchive* const archive
+  scfa::WriteArchive* const archive
 )
 {
-  gpg::RRef ownerRef{};
-  gpg::RType* luaObjectType = gpg::RTypeOf<LuaPlus::LuaObject>();
+  scfa::RRef ownerRef{};
+  scfa::RType* luaObjectType = scfa::RTypeOf<LuaPlus::LuaObject>();
   archive->Write(luaObjectType, &cObject, ownerRef);
 
-  luaObjectType = gpg::RTypeOf<LuaPlus::LuaObject>();
+  luaObjectType = scfa::RTypeOf<LuaPlus::LuaObject>();
   archive->Write(luaObjectType, &mLuaObj, ownerRef);
 }
 
 /**
- * Address: 0x004C70A0
- *
- * What it does:
- * Default `where` text for script-error warnings: `CScriptObject at %08x`
- * (format at 0x00E091C4) of `this` -- lower-case, zero-padded hex, not `%p`.
+ * Default `where` text for script-error warnings: `CScriptObject at %08x` of
+ * `this` -- lower-case, zero-padded hex, not `%p`.
  */
 fa::string CScriptObject::GetErrorDescription()
 {
-  return gpg::STR_Printf("CScriptObject at %p", static_cast<const void*>(this));
+  return scfa::STR_Printf("CScriptObject at %p", static_cast<const void*>(this));
 }
 
 /**
@@ -570,12 +488,11 @@ int CScriptObject::CreateLuaObject(
   const bool entityFactory
 )
 {
-  // 0x004C70D0 opens with a plain `fn->m_state` read and puts the whole body
-  // behind it. `GetActiveState()` is a different accessor - it walks
+  // `GetActiveState()` is a different accessor - it walks
   // m_state->m_state->l_G->lstate->stateUserData with no null checks - so
   // asking it first crashed on every unbound factory object. Callers pass one
   // routinely: `UnitWeapon` hands `CScriptEvent` a default-constructed
-  // LuaObject, exactly as the binary does at 0x006D4310.
+  // LuaObject.
   LuaPlus::LuaState* const state = metaOrFactory.m_state;
   if (!state) {
     return 0;
@@ -593,7 +510,7 @@ int CScriptObject::CreateLuaObject(
     if (entityFactory) {
       throw lua::EntityFactoryOutOfMemory{};
     }
-    gpg::Die("Out of Lua memory while creating the script object of %s", CScriptObject::GetErrorDescription().c_str());
+    scfa::Die("Out of Lua memory while creating the script object of %s", CScriptObject::GetErrorDescription().c_str());
   };
 
   try {
@@ -632,7 +549,7 @@ int CScriptObject::CreateLuaObject(
       }
       if (status != 0) {
         const LuaPlus::LuaStackObject err(state, -1);
-        gpg::Warnf("Error in lua: %s", err.GetString());
+        scfa::Warnf("Fault in lua: %s", err.GetString());
         lua_settop(lstate, stackTop);
         return status;
       }
@@ -655,22 +572,16 @@ void CScriptObject::CreateEntityLuaObject(const LuaPlus::LuaObject& factory)
   CreateLuaObject(factory, empty, empty, empty, true);
 }
 
-/**
- * Address: 0x004C72D0
- */
 void CScriptObject::SetLuaObject(
   const LuaPlus::LuaObject& obj
 )
 {
-  // The object's own bound state, not `GetActiveState()`. 0x004C72D0 opens with
-  // a plain field read of the argument's state pointer and bails on null
-  // (`mov ebx,[ebp+8]` / `test ebx,ebx` / `jz`) *before* it calls `IsNil`, and
-  // it hands that same pointer to `func_CreateLuaScriptObject` as `a1`
-  // (`mov ecx,ebx` at 0x004C7304). `GetActiveState` is a different accessor
-  // that walks `m_state->m_state->l_G->lstate->stateUserData`, so asking it
-  // first faulted on exactly the unbound object this null test exists to
-  // reject -- which is how an entity whose script factory returned nil turned
-  // into a crash inside its own constructor.
+  // The object's own bound state, not `GetActiveState()`. `GetActiveState` is a
+  // different accessor that walks
+  // `m_state->m_state->l_G->lstate->stateUserData`, so asking it first faulted
+  // on exactly the unbound object this null test exists to reject -- which is
+  // how an entity whose script factory returned nil turned into a crash inside
+  // its own constructor.
   LuaPlus::LuaState* const state = obj.m_state;
   if (!state || obj.IsNil()) {
     return;
@@ -683,9 +594,6 @@ void CScriptObject::SetLuaObject(
   mLuaObj.SetObject("_c_object", cObject);
 }
 
-/**
- * Address: 0x004C7410
- */
 void CScriptObject::LogScriptWarning(
   CScriptObject* obj,
   const char* which,
@@ -699,22 +607,15 @@ void CScriptObject::LogScriptWarning(
     where = description.c_str();
   }
 
-  gpg::Warnf("Error running %s script in %s: %s", which ? which : "<unknown>", where, message ? message : "");
+  scfa::Warnf("Failed to run %s script in %s: %s", which ? which : "<unknown>", where, message ? message : "");
   if (IsSimThread()) {
-    gpg::diag::NoteSimLuaError(message); // engine addition: SCFA_DUMP_ON_SIM_LUA_ERROR (default off)
+    scfa::diag::NoteSimLuaError(
+      message
+    ); // Added in our engine implementation: SCFA_DUMP_ON_SIM_LUA_ERROR (default off)
   }
 }
 
-/**
- * Address: 0x0060C2C0 (FUN_0060C2C0)
- *
- * What it does:
- * See the declaration. The weak-link guard is installed before `FindScript`
- * and outlives the call, so the object the warning names is resolved back out
- * of the guard's own owner slot -- a callback that destroys `this` leaves a
- * detached slot there rather than a dangling pointer, which is exactly what
- * 0x0060C41C's argument is reading.
- */
+/** See the declaration. */
 bool CScriptObject::RunScriptBool(
   const char* const name,
   const LuaPlus::LuaObject& arg
@@ -744,9 +645,6 @@ bool CScriptObject::RunScriptBool(
   return false;
 }
 
-/**
- * Address: 0x004C74B0
- */
 LuaPlus::LuaObject CScriptObject::FindScript(
   LuaPlus::LuaObject* dest,
   const char* name
@@ -775,12 +673,9 @@ LuaPlus::LuaObject CScriptObject::FindScript(
   return *dest;
 }
 
-/**
- * Address: 0x004C7580
- */
 bool CScriptObject::RunScriptMultiRet(
   const char* funcName,
-  gpg::core::FastVector<LuaPlus::LuaObject>& out,
+  scfa::core::FastVector<LuaPlus::LuaObject>& out,
   LuaPlus::LuaObject arg1,
   LuaPlus::LuaObject arg2,
   LuaPlus::LuaObject arg3,
@@ -847,9 +742,6 @@ bool CScriptObject::RunScriptMultiRet(
   return true;
 }
 
-/**
- * Address: 0x00623F10 (FUN_00623F10, Moho::CScriptObject::TaskTick)
- */
 int CScriptObject::TaskTick()
 {
   LuaPlus::LuaObject taskTickCallback;
@@ -863,9 +755,6 @@ int CScriptObject::TaskTick()
 }
 
 /**
- * Address: 0x004C7A90 (FUN_004C7A90, cfunc_IsDestroyed)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_IsDestroyedL`.
  */
 int moho::cfunc_IsDestroyed(
@@ -876,9 +765,6 @@ int moho::cfunc_IsDestroyed(
 }
 
 /**
- * Address: 0x004C7AB0 (FUN_004C7AB0, func_IsDestroyed_LuaFuncDef)
- *
- * What it does:
  * Publishes the global core-lane Lua binder for `IsDestroyed`.
  */
 moho::CScrLuaInitForm* moho::func_IsDestroyed_LuaFuncDef()
@@ -890,9 +776,6 @@ moho::CScrLuaInitForm* moho::func_IsDestroyed_LuaFuncDef()
 }
 
 /**
- * Address: 0x004C7B10 (FUN_004C7B10, cfunc_IsDestroyedL)
- *
- * What it does:
  * Returns whether one Lua `_c_object` payload is missing or already nulled.
  */
 int moho::cfunc_IsDestroyedL(
@@ -911,9 +794,6 @@ int moho::cfunc_IsDestroyedL(
 }
 
 /**
- * Address: 0x00BC60C0 (FUN_00BC60C0, register_IsDestroyed_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_IsDestroyed_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_IsDestroyed_LuaFuncDef()
@@ -922,9 +802,6 @@ moho::CScrLuaInitForm* moho::register_IsDestroyed_LuaFuncDef()
 }
 
 /**
- * Address: 0x004CD740 (FUN_004CD740, Moho::SCR_ConcatArgsAndCall)
- *
- * What it does:
  * Concatenates Lua args through `tostring`, applies print-control formatting,
  * and emits line fragments through the supplied sink.
  */
@@ -983,9 +860,6 @@ void moho::SCR_ConcatArgsAndCall(
 }
 
 /**
- * Address: 0x004CD8F0 (FUN_004CD8F0, cfunc_printUser)
- *
- * What it does:
  * Unwraps raw Lua callback context and emits concatenated args to console.
  */
 int moho::cfunc_printUser(
@@ -997,9 +871,6 @@ int moho::cfunc_printUser(
 }
 
 /**
- * Address: 0x004CD910 (FUN_004CD910, func_printUser_LuaFuncDef)
- *
- * What it does:
  * Publishes the user-lane global Lua binder for `print`.
  */
 moho::CScrLuaInitForm* moho::func_printUser_LuaFuncDef()
@@ -1011,10 +882,7 @@ moho::CScrLuaInitForm* moho::func_printUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x004CD9A0 (FUN_004CD9A0, cfunc_LOG)
- *
- * What it does:
- * Unwraps raw Lua callback context and emits concatenated args to `gpg::Logf`.
+ * Unwraps raw Lua callback context and emits concatenated args to `scfa::Logf`.
  */
 int moho::cfunc_LOG(
   lua_State* const luaContext
@@ -1025,9 +893,6 @@ int moho::cfunc_LOG(
 }
 
 /**
- * Address: 0x004CD9C0 (FUN_004CD9C0, func_LOG_LuaFuncDef)
- *
- * What it does:
  * Publishes the core-lane global Lua binder for `LOG`.
  */
 moho::CScrLuaInitForm* moho::func_LOG_LuaFuncDef()
@@ -1039,10 +904,7 @@ moho::CScrLuaInitForm* moho::func_LOG_LuaFuncDef()
 }
 
 /**
- * Address: 0x004CDA50 (FUN_004CDA50, cfunc_WARN)
- *
- * What it does:
- * Unwraps raw Lua callback context and emits concatenated args to `gpg::Warnf`.
+ * Unwraps raw Lua callback context and emits concatenated args to `scfa::Warnf`.
  */
 int moho::cfunc_WARN(
   lua_State* const luaContext
@@ -1053,9 +915,6 @@ int moho::cfunc_WARN(
 }
 
 /**
- * Address: 0x004CDA70 (FUN_004CDA70, func_WARN_LuaFuncDef)
- *
- * What it does:
  * Publishes the core-lane global Lua binder for `WARN`.
  */
 moho::CScrLuaInitForm* moho::func_WARN_LuaFuncDef()
@@ -1067,10 +926,7 @@ moho::CScrLuaInitForm* moho::func_WARN_LuaFuncDef()
 }
 
 /**
- * Address: 0x004CDB00 (FUN_004CDB00, cfunc_SPEW)
- *
- * What it does:
- * Unwraps raw Lua callback context and emits concatenated args to `gpg::Debugf`.
+ * Unwraps raw Lua callback context and emits concatenated args to `scfa::Debugf`.
  */
 int moho::cfunc_SPEW(
   lua_State* const luaContext
@@ -1081,9 +937,6 @@ int moho::cfunc_SPEW(
 }
 
 /**
- * Address: 0x004CDB20 (FUN_004CDB20, func_SPEW_LuaFuncDef)
- *
- * What it does:
  * Publishes the core-lane global Lua binder for `SPEW`.
  */
 moho::CScrLuaInitForm* moho::func_SPEW_LuaFuncDef()
@@ -1095,9 +948,6 @@ moho::CScrLuaInitForm* moho::func_SPEW_LuaFuncDef()
 }
 
 /**
- * Address: 0x004CEAF0 (FUN_004CEAF0, cfunc_doscript)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to `cfunc_doscriptL`.
  */
 int moho::cfunc_doscript(
@@ -1108,9 +958,6 @@ int moho::cfunc_doscript(
 }
 
 /**
- * Address: 0x004CEB10 (FUN_004CEB10, func_doscript_LuaFuncDef)
- *
- * What it does:
  * Publishes the core-lane global Lua binder for `doscript`.
  */
 moho::CScrLuaInitForm* moho::func_doscript_LuaFuncDef()
@@ -1122,9 +969,6 @@ moho::CScrLuaInitForm* moho::func_doscript_LuaFuncDef()
 }
 
 /**
- * Address: 0x004CEB70 (FUN_004CEB70, cfunc_doscriptL)
- *
- * What it does:
  * Validates `(script, [envTable])`, then dispatches to `func_LuaDoScript`.
  */
 int moho::cfunc_doscriptL(
@@ -1135,7 +979,7 @@ int moho::cfunc_doscriptL(
   const int argumentCount = lua_gettop(rawState);
   if (argumentCount < 1 || argumentCount > 2) {
     LuaPlus::LuaState::Error(
-      state, "%s\n  expected between %d and %d args, but got %d", kDoscriptHelpText, 1, 2, argumentCount
+      state, "%s\n  accepts %d to %d arguments, but received %d", kDoscriptHelpText, 1, 2, argumentCount
     );
   }
 
@@ -1169,9 +1013,6 @@ int moho::cfunc_doscriptL(
 }
 
 /**
- * Address: 0x00BC6410 (FUN_00BC6410, register_printUser_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_printUser_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_printUser_LuaFuncDef()
@@ -1180,9 +1021,6 @@ moho::CScrLuaInitForm* moho::register_printUser_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6420 (FUN_00BC6420, register_LOG_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_LOG_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_LOG_LuaFuncDef()
@@ -1191,9 +1029,6 @@ moho::CScrLuaInitForm* moho::register_LOG_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6430 (FUN_00BC6430, register_WARN_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_WARN_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_WARN_LuaFuncDef()
@@ -1202,9 +1037,6 @@ moho::CScrLuaInitForm* moho::register_WARN_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC6440 (FUN_00BC6440, register_SPEW_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_SPEW_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_SPEW_LuaFuncDef()
@@ -1213,9 +1045,6 @@ moho::CScrLuaInitForm* moho::register_SPEW_LuaFuncDef()
 }
 
 /**
- * Address: 0x00BC64A0 (FUN_00BC64A0, register_doscript_LuaFuncDef)
- *
- * What it does:
  * Startup thunk that forwards registration to `func_doscript_LuaFuncDef`.
  */
 moho::CScrLuaInitForm* moho::register_doscript_LuaFuncDef()
@@ -1226,9 +1055,8 @@ moho::CScrLuaInitForm* moho::register_doscript_LuaFuncDef()
 namespace
 {
   /**
-   * Runs this file's registration thunks at static-init time, which is where
-   * the binary drives them from - each has its own entry in the CRT initialiser
-   * array (register_doscript_LuaFuncDef at 0x00BC64A0 and friends).
+   * Runs this file's registration thunks at static-init time - each has its own
+   * entry in the CRT initialiser array.
    *
    * Without this they were defined and never called, so the binders they build
    * never linked themselves into the "core" set and none of these functions
@@ -1252,9 +1080,6 @@ namespace
   const ScriptObjectLuaFunctionBootstrap gScriptObjectLuaFunctionBootstrap{};
 } // namespace
 
-/**
- * Address: 0x00581AA0
- */
 void CScriptObject::CallbackStr(
   const char* callback
 )
@@ -1290,9 +1115,6 @@ void CScriptObject::CallbackStr(
   }
 }
 
-/**
- * Address: 0x005FCFE0
- */
 void CScriptObject::CallbackStr(
   const char* callback,
   const char** arg0
@@ -1330,9 +1152,6 @@ void CScriptObject::CallbackStr(
   }
 }
 
-/**
- * Address: 0x0067F450
- */
 void CScriptObject::CallbackStr(
   const char* callback,
   const char** arg0,
@@ -1372,9 +1191,6 @@ void CScriptObject::CallbackStr(
   }
 }
 
-/**
- * Address: 0x006B0940
- */
 void CScriptObject::CallbackInt(
   const char* callback,
   const int value
@@ -1412,9 +1228,6 @@ void CScriptObject::CallbackInt(
   }
 }
 
-/**
- * Address: 0x006753A0
- */
 void CScriptObject::LuaPCall(
   const char* scriptName,
   const char* const* args,
@@ -1454,9 +1267,6 @@ void CScriptObject::LuaPCall(
   }
 }
 
-/**
- * Address: 0x005C9480 (FUN_005C9480, Moho::CScriptObject::RunScript_Int)
- */
 void CScriptObject::RunScriptInt(
   const char* const scriptName,
   const int intValue
@@ -1480,9 +1290,6 @@ void CScriptObject::RunScriptInt(
   }
 }
 
-/**
- * Address: 0x005EC1C0 (FUN_005EC1C0, Moho::CScriptObject::RunScript_Obj)
- */
 void CScriptObject::RunScriptUnit(
   const char* const scriptName,
   Unit* const unit
@@ -1506,9 +1313,6 @@ void CScriptObject::RunScriptUnit(
   }
 }
 
-/**
- * Address: 0x005F48A0 (FUN_005F48A0, Moho::CScriptObject::RunScript_Bool)
- */
 bool CScriptObject::RunScriptBool(
   const char* const scriptName
 )
@@ -1535,12 +1339,8 @@ bool CScriptObject::RunScriptBool(
 }
 
 /**
- * Address: 0x005FCA70 (FUN_005FCA70, Moho::CScriptObject::GetLuaValue)
- *
- * What it does:
- * Reads `self[key]` as a number. A Lua error is caught (lua_RuntimeError,
- * FuncInfo 0x00ED959C), reported through LogScriptWarning, and the value
- * reads as 0 (funclet 0x005FCB2D, continuation `xorps xmm0, xmm0`).
+ * Reads `self[key]` as a number. A Lua error is caught (lua_RuntimeError), reported through LogScriptWarning, and the
+ * value reads as 0 (continuation `xorps xmm0, xmm0`).
  */
 float CScriptObject::GetLuaValue(
   const char* const key
@@ -1561,11 +1361,8 @@ float CScriptObject::GetLuaValue(
 }
 
 /**
- * Address: 0x005FCB70 (FUN_005FCB70, Moho::CScriptObject::SetLuaValue)
- *
- * What it does:
- * Writes `self[key] = value`; a Lua error is caught (lua_RuntimeError,
- * FuncInfo 0x00ED9534) and reported through LogScriptWarning.
+ * Writes `self[key] = value`; a Lua error is caught (lua_RuntimeError) and
+ * reported through LogScriptWarning.
  */
 void CScriptObject::SetLuaValue(
   const char* const key,
@@ -1580,9 +1377,6 @@ void CScriptObject::SetLuaValue(
   }
 }
 
-/**
- * Address: 0x005FD1C0 (FUN_005FD1C0, Moho::CScriptObject::RunScript_Weakunit)
- */
 void CScriptObject::RunScriptWeakUnit(
   const char* const scriptName,
   const WeakPtr<Unit>& unitLink
@@ -1607,9 +1401,6 @@ void CScriptObject::RunScriptWeakUnit(
   }
 }
 
-/**
- * Address: 0x00605600 (FUN_00605600, Moho::CScriptObject::RunScript_Weakent)
- */
 void CScriptObject::RunScriptWeakEntity(
   const char* const scriptName,
   const WeakPtr<Entity>& entityLink
@@ -1634,9 +1425,6 @@ void CScriptObject::RunScriptWeakEntity(
   }
 }
 
-/**
- * Address: 0x00633070 (FUN_00633070, Moho::CScriptObject::Call_Str)
- */
 void CScriptObject::CallString(
   const char* const scriptName,
   const std::string& stringValue
@@ -1661,9 +1449,6 @@ void CScriptObject::CallString(
   }
 }
 
-/**
- * Address: 0x00638970 (FUN_00638970, Moho::CScriptObject::RunScript_StrNum3)
- */
 void CScriptObject::RunScriptStringNum3(
   const char* const scriptName,
   const char* const text,
@@ -1693,22 +1478,8 @@ void CScriptObject::RunScriptStringNum3(
 namespace
 {
   /**
-   * Address: 0x005ED7D0 (FUN_005ED7D0, LuaPlus::LuaFunction::Call_ObjectStrUnit)
-   *
-   * IDA signature:
-   * void __userpurge LuaPlus::LuaFunction::Call_ObjectStrUnit(
-   *     LuaPlus::LuaFunction *fn@<edi>, LuaPlus::LuaObject self, char *text,
-   *     Moho::Unit *unit);
-   *
-   * What it does:
-   * The out-of-line emission of `LuaFunction<void>::operator()` for the
-   * `(LuaObject, const char*, Unit*)` argument list - calls `fn(self, text,
-   * unit)` and restores the stack afterwards. A null unit is passed to Lua as
-   * `nil` rather than being skipped, so the script always sees three
-   * arguments.
-   *
-   * `self` is taken by value because the binary destroys its own copy on the
-   * way out.
+   * A null unit is passed to Lua as `nil` rather than being skipped, so the
+   * script always sees three arguments.
    */
   void CallLuaFunctionObjectStringUnit(
     const LuaPlus::LuaFunction<void>& fn,
@@ -1735,17 +1506,8 @@ namespace
 } // namespace
 
 /**
- * Address: 0x005EBD60 (FUN_005EBD60, Moho::CScriptObject::RunScript_StrUnit)
- *
- * IDA signature:
- * void __thiscall Moho::CScriptObject::RunScript_StrUnit(
- *   Moho::CScriptObject *this, char *method, char **a3, Moho::Unit **a4);
- *
- * What it does:
  * Under the callback weak guard, resolves the named script and, when present,
- * calls it as `fn(self, text, unit)`. The binary passes the text and unit by
- * pointer at the call site (a bone name slot and a stored-unit slot); the
- * recovered API dereferences those at the caller.
+ * calls it as `fn(self, text, unit)`.
  */
 void CScriptObject::RunScriptStringUnit(
   const char* const scriptName,
@@ -1771,9 +1533,6 @@ void CScriptObject::RunScriptStringUnit(
   }
 }
 
-/**
- * Address: 0x0067F180 (FUN_0067F180, Moho::CScriptObject::RunScript_Ent)
- */
 void CScriptObject::RunScriptEntity(
   const char* const scriptName,
   Entity* const entityArg
@@ -1789,8 +1548,6 @@ void CScriptObject::RunScriptEntity(
 
   try {
     LuaPlus::LuaFunction<void> fn{script};
-    // FUN_006803D0 pushes the entity's own script object (`entity+20h`), or
-    // nil for a null entity.
     const LuaPlus::LuaObject entityObject = (entityArg != nullptr) ? entityArg->mLuaObj : MakeNilLuaObject(mLuaObj);
     fn(mLuaObj, entityObject);
   } catch (const std::exception& ex) {
@@ -1800,9 +1557,6 @@ void CScriptObject::RunScriptEntity(
   }
 }
 
-/**
- * Address: 0x0067F2E0 (FUN_0067F2E0, Moho::CScriptObject::RunScript_Num2)
- */
 void CScriptObject::RunScriptNum2(
   const char* const scriptName,
   const float a,
@@ -1827,9 +1581,6 @@ void CScriptObject::RunScriptNum2(
   }
 }
 
-/**
- * Address: 0x0069F550 (FUN_0069F550, Moho::CScriptObject::RunScriptBool)
- */
 void CScriptObject::RunScriptWithBool(
   const char* const scriptName,
   const bool value
@@ -1853,9 +1604,6 @@ void CScriptObject::RunScriptWithBool(
   }
 }
 
-/**
- * Address: 0x006B07D0 (FUN_006B07D0, Moho::CScriptObject::RunScript_ObjStr)
- */
 void CScriptObject::RunScriptObjectString(
   const char* const scriptName,
   const LuaPlus::LuaObject& objectArg,
@@ -1880,9 +1628,6 @@ void CScriptObject::RunScriptObjectString(
   }
 }
 
-/**
- * Address: 0x0078A870 (FUN_0078A870, Moho::CScriptObject::RunScript_Num)
- */
 void CScriptObject::RunScriptNum(
   const char* const scriptName,
   const float value
@@ -1906,9 +1651,6 @@ void CScriptObject::RunScriptNum(
   }
 }
 
-/**
- * Address: 0x0078AB70 (FUN_0078AB70, Moho::CScriptObject::RunScript_StrNum)
- */
 void CScriptObject::RunScriptStringNum(
   const char* const scriptName,
   const char* const text,
@@ -1933,9 +1675,6 @@ void CScriptObject::RunScriptStringNum(
   }
 }
 
-/**
- * Address: 0x007950D0 (FUN_007950D0, Moho::CScriptObject::RunScript_String)
- */
 bool CScriptObject::RunScriptStringBool(
   const char* const scriptName,
   const std::string& value
@@ -1963,9 +1702,6 @@ bool CScriptObject::RunScriptStringBool(
   return false;
 }
 
-/**
- * Address: 0x00795260 (FUN_00795260, Moho::CScriptObject::RunScript_IntObject)
- */
 void CScriptObject::RunScriptIntObject(
   const char* const scriptName,
   const int intValue,
@@ -1990,9 +1726,6 @@ void CScriptObject::RunScriptIntObject(
   }
 }
 
-/**
- * Address: 0x007953D0 (FUN_007953D0, Moho::CScriptObject::RunScript_OnCharPressed)
- */
 bool CScriptObject::RunScriptOnCharPressed(
   const int keyCode
 )
@@ -2020,17 +1753,11 @@ bool CScriptObject::RunScriptOnCharPressed(
   return false;
 }
 
-/**
- * Address: 0x0057A500 (FUN_0057A500, Moho::CScriptObject::OnSpawnPreBuiltUnits)
- */
 void CScriptObject::OnSpawnPreBuiltUnits()
 {
   CallbackStr("OnSpawnPreBuiltUnits");
 }
 
-/**
- * Address: 0x00620760 (FUN_00620760, Moho::CScriptObject::RunScript_CreateWreckageProp)
- */
 LuaPlus::LuaObject CScriptObject::RunScriptCreateWreckageProp(
   const float reclaimFraction
 )
@@ -2057,9 +1784,6 @@ LuaPlus::LuaObject CScriptObject::RunScriptCreateWreckageProp(
   return {};
 }
 
-/**
- * Address: 0x006B0660 (FUN_006B0660, Moho::CScriptObject::RunScript_OnAdjacentTo)
- */
 void CScriptObject::RunScriptOnAdjacentTo(
   Unit* const sourceUnit,
   Unit* const adjacentUnit
@@ -2085,9 +1809,6 @@ void CScriptObject::RunScriptOnAdjacentTo(
   }
 }
 
-/**
- * Address: 0x006DD430 (FUN_006DD430, Moho::CScriptObject::GetWeaponClass)
- */
 LuaPlus::LuaObject CScriptObject::GetWeaponClass(
   const LuaPlus::LuaObject& weaponBlueprintClass
 )
@@ -2114,9 +1835,6 @@ LuaPlus::LuaObject CScriptObject::GetWeaponClass(
   return {};
 }
 
-/**
- * Address: 0x005EBED0 (FUN_005EBED0, Moho::CScriptObject::RunScript_Unit_Bool)
- */
 bool CScriptObject::RunScriptUnitBool(
   const char* const scriptName,
   Unit* const unitArg
@@ -2143,9 +1861,6 @@ bool CScriptObject::RunScriptUnitBool(
   return false;
 }
 
-/**
- * Address: 0x00581930
- */
 void CScriptObject::LuaCall(
   const char* fileName,
   LuaPlus::LuaObject* obj
@@ -2183,9 +1898,6 @@ void CScriptObject::LuaCall(
   }
 }
 
-/**
- * Address: 0x005EC040 (FUN_005EC040, Moho::CScriptObject::RunScript_UnitOnDamage)
- */
 void CScriptObject::RunScriptUnitOnDamage(
   Unit* const sourceUnit,
   const int amount,
@@ -2213,9 +1925,6 @@ void CScriptObject::RunScriptUnitOnDamage(
 }
 
 /**
- * Address: 0x005FC730 (FUN_005FC730, Moho::CScriptObject::OnStopBuild)
- *
- * What it does:
  * Invokes script callback `OnStopBuild(self, reason, unitObject)` when present.
  */
 void CScriptObject::OnStopBuild(
@@ -2238,10 +1947,9 @@ void CScriptObject::OnStopBuild(
     const LuaPlus::LuaObject unitObject = ResolveUnitLuaObjectFromWeakLink(unitLink, mLuaObj);
     // The unit goes second and the reason third, matching `OnStartBuild` just
     // below. `Call_ObjectStringWeakunit`'s name describes its own C++ parameter
-    // order, not the order it pushes: 0x005FD6B0 pushes the function, then
-    // `self` (0x005FD701), then the weak unit's Lua object at `[unit+0x20]`
-    // (0x005FD71E, `lua_pushnil` when the link is dead), and only then
-    // `lua_pushlstring` for the reason (0x005FD744), before `lua_call`.
+    // order, then `self`, then the weak unit's Lua object (`mLuaObj`)
+    // (`lua_pushnil` when the link is dead), and only then `lua_pushlstring`
+    // for the reason, before `lua_call`.
     fn(mLuaObj, unitObject, reason);
   } catch (const std::exception& ex) {
     LogScriptWarning(weakGuard.GetObjectPtr(), kOnStopBuild, ex.what());
@@ -2251,9 +1959,6 @@ void CScriptObject::OnStopBuild(
 }
 
 /**
- * Address: 0x005FC8E0 (FUN_005FC8E0, Moho::CScriptObject::RunScript_OnStartBuild)
- *
- * What it does:
  * Invokes `OnStartBuild(self, focusUnit, buildAction)` callback when present.
  */
 void CScriptObject::RunScriptOnStartBuild(
@@ -2282,9 +1987,6 @@ void CScriptObject::RunScriptOnStartBuild(
 }
 
 /**
- * Address: 0x005FCBF0 (FUN_005FCBF0, Moho::CScriptObject::RunScript_OnBuildProgress)
- *
- * What it does:
  * Invokes `OnBuildProgress(self, sourceUnit, previousProgress, currentProgress)` callback when present.
  */
 void CScriptObject::RunScriptOnBuildProgress(
@@ -2315,9 +2017,6 @@ void CScriptObject::RunScriptOnBuildProgress(
 }
 
 /**
- * Address: 0x005C92C0 (FUN_005C92C0, Moho::CScriptObject::RunScript_OnIntelChange)
- *
- * What it does:
  * Invokes `OnIntelChange(self, blip, intelSenseName, gained)` callback when present.
  */
 void CScriptObject::RunScriptOnIntelChange(
@@ -2338,14 +2037,12 @@ void CScriptObject::RunScriptOnIntelChange(
 
   try {
     LuaPlus::LuaFunction<void> fn{script};
-    // The blip must cross as its Lua object, not its C++ pointer: the binary
-    // builds one LuaObject for the blip lane (0x005C9344..0x005C9356) before
-    // the functor call, exactly like every other entity crossing into Lua.
-    // Pushing the raw `ReconBlip*` handed Lua a nil, so every
-    // `OnIntelChange(self, blip, ...)` callback that dared touch the blip
-    // (jammermanagerbraincomponent.lua's `blip:GetSource()`) died with
-    // "attempt to call method 'GetSource' (a nil value)" - 200+ logged
-    // exceptions per session, and the jammer reset logic never ran.
+    // The blip must cross as its Lua object, exactly like every other entity
+    // crossing into Lua. Pushing the raw `ReconBlip*` handed Lua a nil, so
+    // every `OnIntelChange(self, blip, ...)` callback that dared touch the blip
+    // (jammermanagerbraincomponent.lua's `blip:GetSource()`) died with "attempt
+    // to call method 'GetSource' (a nil value)" - 200+ logged exceptions per
+    // session, and the jammer reset logic never ran.
     const LuaPlus::LuaObject blipObject = blip->mLuaObj;
     fn(mLuaObj, blipObject, intelSenseName, gained);
   } catch (const std::exception& ex) {
@@ -2356,9 +2053,6 @@ void CScriptObject::RunScriptOnIntelChange(
 }
 
 /**
- * Address: 0x0073A330 (FUN_0073A330, Moho::CScriptObject::RunScript_OnGetDamageAbsorption)
- *
- * What it does:
  * Invokes `OnGetDamageAbsorption(self, sourceEntity, amount, damageType)` and
  * returns the numeric script result (or 0.0 on failure/missing callback).
  */
@@ -2396,9 +2090,6 @@ float CScriptObject::RunScriptOnGetDamageAbsorption(
 }
 
 /**
- * Address: 0x0073A4F0 (FUN_0073A4F0, Moho::CScriptObject::RunScript_EntityOnDamage)
- *
- * What it does:
  * Invokes `OnDamage(self, amount, payload, damageType, sourceEntity)` callback.
  */
 void CScriptObject::RunScriptEntityOnDamage(
@@ -2434,9 +2125,6 @@ void CScriptObject::RunScriptEntityOnDamage(
 }
 
 /**
- * Address: 0x00598660 (FUN_00598660, Moho::CScriptObject::RunScript_OnCollision)
- *
- * What it does:
  * Invokes `OnCollision(self, otherObject, a, b, c, d)` callback when present.
  */
 void CScriptObject::RunScriptOnCollision(
@@ -2468,9 +2156,6 @@ void CScriptObject::RunScriptOnCollision(
 }
 
 /**
- * Address: 0x005FCD80 (FUN_005FCD80, Moho::CScriptObject::RunScript_OnBeingBuiltProgress)
- *
- * What it does:
  * Invokes `OnBeingBuiltProgress(self, sourceUnit, progress, buildRate)` callback when present.
  */
 void CScriptObject::RunScriptOnBeingBuiltProgress(
@@ -2500,12 +2185,8 @@ void CScriptObject::RunScriptOnBeingBuiltProgress(
 }
 
 /**
- * Address: 0x00602CA0 (FUN_00602CA0, Moho::CScriptObject::StartTransportBeamUp)
- *
- * What it does:
- * Invokes `OnStartTransportBeamUp(self, transport, attachBone)` callback when present.
- * The call helper at 0x00603080 pushes self, the weak-linked unit's Lua
- * object (nil when the link is dead) and then the bone number.
+ * Invokes `OnStartTransportBeamUp(self, transport, attachBone)` callback when present. The call helper pushes self, the
+ * weak-linked unit's Lua object (nil when the link is dead) and then the bone number.
  */
 void CScriptObject::StartTransportBeamUp(
   const WeakPtr<Unit>& sourceUnitLink,
@@ -2534,9 +2215,6 @@ void CScriptObject::StartTransportBeamUp(
 }
 
 /**
- * Address: 0x0060C590 (FUN_0060C590, Moho::CScriptObject::RunScript_OnTeleportUnit)
- *
- * What it does:
  * Invokes `OnTeleportUnit(self, argA, argB, argC)` callback when present.
  */
 void CScriptObject::RunScriptOnTeleportUnit(
@@ -2566,9 +2244,6 @@ void CScriptObject::RunScriptOnTeleportUnit(
 }
 
 /**
- * Address: 0x006B0AB0 (FUN_006B0AB0, Moho::CScriptObject::RunScript_UnitOnKilled)
- *
- * What it does:
  * Invokes `OnKilled(self, sourceEntity, reason, value)` callback for unit-owned scripts.
  */
 void CScriptObject::RunScriptUnitOnKilled(
@@ -2598,9 +2273,6 @@ void CScriptObject::RunScriptUnitOnKilled(
 }
 
 /**
- * Address: 0x006B0C50 (FUN_006B0C50, Moho::CScriptObject::RunScript_OnTerrainTypeChange)
- *
- * What it does:
  * Invokes `OnTerrainTypeChange(self, oldTerrain, newTerrain)` callback when present.
  */
 void CScriptObject::RunScriptOnTerrainTypeChange(
@@ -2629,9 +2301,6 @@ void CScriptObject::RunScriptOnTerrainTypeChange(
 }
 
 /**
- * Address: 0x006B0DD0 (FUN_006B0DD0, Moho::CScriptObject::RunScript_WeakunitStr)
- *
- * What it does:
  * Invokes `OnStopBeingBuilt(self, sourceUnit, layerName)` callback when present.
  */
 void CScriptObject::RunScriptOnStopBeingBuilt(
@@ -2661,9 +2330,6 @@ void CScriptObject::RunScriptOnStopBeingBuilt(
 }
 
 /**
- * Address: 0x006DD5D0 (FUN_006DD5D0, Moho::CScriptObject::RunScript_OnCollisionCheckWeapon)
- *
- * What it does:
  * Invokes `OnCollisionCheckWeapon(self, weapon)` and returns Lua-bool result.
  */
 bool CScriptObject::RunScriptOnCollisionCheckWeapon(
@@ -2694,11 +2360,7 @@ bool CScriptObject::RunScriptOnCollisionCheckWeapon(
 }
 
 /**
- * Address: 0x006FAC00 (FUN_006FAC00, Moho::CScriptObject::RunScript_PropOnKilled)
- *
- * What it does:
  * Invokes `OnKilled(self, instigator, reason, value)` for a prop's script.
- * FUN_006FAE50 pushes the instigator's script object (`entity+20h`), or nil.
  */
 void CScriptObject::RunScriptPropOnKilled(
   Entity* const instigator,
@@ -2728,9 +2390,6 @@ void CScriptObject::RunScriptPropOnKilled(
   }
 }
 
-/**
- * Address: 0x007CB940
- */
 void CScriptObject::RunScriptObj(
   LuaPlus::LuaObject& out,
   const char* name
@@ -2738,7 +2397,7 @@ void CScriptObject::RunScriptObj(
 {
   out = LuaPlus::LuaObject{};
 
-  gpg::core::FastVector<LuaPlus::LuaObject> returns;
+  scfa::core::FastVector<LuaPlus::LuaObject> returns;
   if (!RunScriptMultiRet(
         name,
         returns,
@@ -2758,31 +2417,22 @@ void CScriptObject::RunScriptObj(
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CScriptObject>`, vtable 0x00E092B0.
-   *
-   * Address: 0x00BC6080 (FUN_00BC6080 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF0980 (FUN_00BF0980 -- the global's destructor.)
-   * Address: 0x004C7D50 (FUN_004C7D50 -- `Init`.)
-   * Address: 0x004C79E0 (FUN_004C79E0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x004C79F0 (FUN_004C79F0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CScriptObjectSerializer : gpg::SerSaveLoadHelper<CScriptObject>
+  struct CScriptObjectSerializer : scfa::SerSaveLoadHelper<CScriptObject>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A8B1C -- process-global `CScriptObjectSerializer` singleton.
   moho::CScriptObjectSerializer gCScriptObjectSerializer;
 } // namespace
 
 namespace moho
 {
   /**
-   * Engine addition: the Lua-to-engine object lookups (`SCR_ScriptObjectSlot`) read `_c_object`
-   * straight from the table slot, and `REF_UpcastPtr` keeps each thread's answers per pair of
-   * types. Live; the same object comes back, and nothing is allocated in Lua either way.
+   * Added in our engine implementation: the Lua-to-engine object lookups
+   * (`SCR_ScriptObjectSlot`) read `_c_object` straight from the table slot, and `REF_UpcastPtr`
+   * keeps each thread's answers per pair of types. Live; the same object comes back, and
+   * nothing is allocated in Lua either way.
    */
   bool lua_FastBindings = true;
   TConVar<bool> gTConVar_lua_FastBindings(
@@ -2796,10 +2446,30 @@ namespace moho
   {
     LuaFastBindingsUpcastLink() noexcept
     {
-      gpg::REF_UpcastCacheEnabled = &lua_FastBindings;
+      scfa::REF_UpcastCacheEnabled = &lua_FastBindings;
     }
   };
   const LuaFastBindingsUpcastLink gLuaFastBindingsUpcastLink;
+
+  /**
+   * Added in our engine implementation: a state or enum name an engine call parses from Lua (`IsUnitState`,
+   * `SCR_GetEnum`) comes from each thread's memo of recent names instead of a scan of every option. Live; same value.
+   */
+  bool lua_FastEnumNames = true;
+  TConVar<bool> gTConVar_lua_FastEnumNames(
+    "lua_FastEnumNames",
+    "Remember the value each enum name parsed to, per thread (same values).",
+    &lua_FastEnumNames
+  );
+
+  struct LuaFastEnumNamesLink
+  {
+    LuaFastEnumNamesLink() noexcept
+    {
+      scfa::REF_EnumNameCacheEnabled = &lua_FastEnumNames;
+    }
+  };
+  const LuaFastEnumNamesLink gLuaFastEnumNamesLink;
 } // namespace moho
 
 moho::CScriptObject** moho::SCR_ScriptObjectSlot(
@@ -2822,13 +2492,13 @@ moho::CScriptObject** moho::SCR_ScriptObjectSlot(
     // An unbound object's own userdata takes the steps below too (GetUserData checks the state).
     if (payloadValue->tt == LUA_TUSERDATA && (payloadValue != &object.m_object || object.m_state != nullptr)) {
       auto* const userdata = static_cast<Udata*>(payloadValue->value.p);
-      gpg::RRef userDataRef{};
+      scfa::RRef userDataRef{};
       userDataRef.mObj = userdata->Payload();
       userDataRef.mType = userdata->type;
       if (!userDataRef.mObj) {
         return nullptr;
       }
-      const gpg::RRef upcast = gpg::REF_UpcastPtr(userDataRef, CScriptObject::GetPointerType());
+      const scfa::RRef upcast = scfa::REF_UpcastPtr(userDataRef, CScriptObject::GetPointerType());
       return static_cast<CScriptObject**>(upcast.mObj);
     }
     if (payloadValue->tt != LUA_TLIGHTUSERDATA && payloadValue->tt != LUA_TUSERDATA) {
@@ -2845,11 +2515,11 @@ moho::CScriptObject** moho::SCR_ScriptObjectSlot(
     return nullptr;
   }
 
-  const gpg::RRef userDataRef = moho::SCR_UserDataRef(payload);
+  const scfa::RRef userDataRef = moho::SCR_UserDataRef(payload);
   if (!userDataRef.mObj) {
     return nullptr;
   }
 
-  const gpg::RRef upcast = gpg::REF_UpcastPtr(userDataRef, CScriptObject::GetPointerType());
+  const scfa::RRef upcast = scfa::REF_UpcastPtr(userDataRef, CScriptObject::GetPointerType());
   return static_cast<CScriptObject**>(upcast.mObj);
 }

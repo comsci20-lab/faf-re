@@ -14,8 +14,8 @@
 #include "editor/ui/EdUiScale.h"
 #include "editor/ui/EdUnitLabPanel.h"
 #include "editor/ui/EdWorkspaces.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/utils/Logging.h"
 #include "imgui.h"
 #include "moho/mesh/MeshThumbnailRenderer.h"
 #include "moho/misc/ID3DDeviceResources.h"
@@ -115,7 +115,7 @@ namespace scfa::editor
         if (projectile != nullptr) {
           mesh = rules->GetMeshBlueprint(projectile->Display.MeshBlueprint);
         }
-        gpg::Logf(
+        scfa::Logf(
           "editor: unit viewer: %s weapon %d: projectile %s (%s), its mesh %s",
           unit.c_str(),
           projectileOf,
@@ -145,11 +145,16 @@ namespace scfa::editor
     // Heading about the vertical, then pitch about the across axis (w, x, y, z); an icon by its own recipe.
     const float h = 0.5f * (mIconRequest ? mIconHeading : mHeading) * 3.14159265f / 180.0f;
     const float p = 0.5f * (mIconRequest ? mIconPitch : mPitch) * 3.14159265f / 180.0f;
-    const Wm3::Quatf heading(std::cos(h), 0.0f, std::sin(h), 0.0f);
-    const Wm3::Quatf tilt(std::cos(p), std::sin(p), 0.0f, 0.0f);
+    const moho::math::Quaternionf heading(std::cos(h), 0.0f, std::sin(h), 0.0f);
+    const moho::math::Quaternionf tilt(std::cos(p), std::sin(p), 0.0f, 0.0f);
     moho::ren_ThumbnailFov = mIconRequest ? mIconFov : 0.0f;
     (void)moho::REN_RequestThumbnail(
-      mesh, tilt * heading, 0xFFFFFFFFu, Wm3::Vec3f{1.0f, 1.0f, 1.0f}, sheet, gpg::Rect2f{0.0f, 0.0f, 1.0f, 1.0f}
+      mesh,
+      tilt * heading,
+      0xFFFFFFFFu,
+      moho::math::Vector3f{1.0f, 1.0f, 1.0f},
+      sheet,
+      scfa::Rect2f{0.0f, 0.0f, 1.0f, 1.0f}
     );
     moho::ren_ThumbnailFov = 0.0f;
     return true;
@@ -240,7 +245,7 @@ namespace scfa::editor
       const std::string next = mBatch.front();
       mBatch.erase(mBatch.begin());
       if (const auto asked = AskIconFor(next); !asked) {
-        gpg::Warnf("editor: unit viewer: batch: %s: %s", next.c_str(), asked.error().c_str());
+        scfa::Warnf("editor: unit viewer: batch: %s: %s", next.c_str(), asked.error().c_str());
       }
       return;
     }
@@ -283,7 +288,7 @@ namespace scfa::editor
       // an icon (the build menu would show a dark square); the base unit's icon stays.
       mIconFrames = -1;
       mStatus = "no icon: " + problem;
-      gpg::Warnf("editor: unit viewer: %s", mStatus.c_str());
+      scfa::Warnf("editor: unit viewer: %s", mStatus.c_str());
       return;
     }
     std::vector<float> icon = IconPixels(pixels.data(), kIconRender, kIconSide, mIconFill);
@@ -323,7 +328,7 @@ namespace scfa::editor
         mCompare = text;
         mShipped = shipped;
         mMade = made;
-        gpg::Logf("editor: unit viewer: %s", text);
+        scfa::Logf("editor: unit viewer: %s", text);
       } else {
         mCompare = "The game ships no icon for " + source + " to compare with.";
       }
@@ -367,7 +372,7 @@ namespace scfa::editor
     if (project == nullptr || !encoded) {
       mStatus =
         "no icon: " + (project == nullptr || encoded.error().empty() ? std::string("no project") : encoded.error());
-      gpg::Warnf("editor: unit viewer: %s", mStatus.c_str());
+      scfa::Warnf("editor: unit viewer: %s", mStatus.c_str());
       return;
     }
     const std::vector<std::uint8_t>& dds = *encoded;
@@ -377,7 +382,7 @@ namespace scfa::editor
       !written
     ) {
       mStatus = "no icon: " + (written.error().empty() ? std::string("no project") : written.error());
-      gpg::Warnf("editor: unit viewer: %s", mStatus.c_str());
+      scfa::Warnf("editor: unit viewer: %s", mStatus.c_str());
       return;
     }
     mProject.Touch(); // (the project's file list changed)
@@ -389,7 +394,7 @@ namespace scfa::editor
       mProject.Touch();
     }
     mStatus = "wrote " + ModUnitIconFile(mIconUnit) + " (" + std::to_string(dds.size()) + " bytes)";
-    gpg::Logf("editor: unit viewer: %s into %s", mStatus.c_str(), mProject.Folder().string().c_str());
+    scfa::Logf("editor: unit viewer: %s into %s", mStatus.c_str(), mProject.Folder().string().c_str());
   }
 
   void EdUnitViewer::Draw(
@@ -423,7 +428,8 @@ namespace scfa::editor
       const auto weaponName = [&](const int i) {
         const moho::RUnitBlueprintWeapon& w = weapons[static_cast<std::size_t>(i)];
         std::string name = w.Label.c_str();
-        name += std::string(" (") + (w.ProjectileId.name.empty() ? "no projectile" : w.ProjectileId.name.c_str()) + ")";
+        name +=
+          std::string(" (") + (w.ProjectileId.name.empty() ? "projectile absent" : w.ProjectileId.name.c_str()) + ")";
         return name;
       };
       ImGui::SetNextItemWidth(-1.0f);

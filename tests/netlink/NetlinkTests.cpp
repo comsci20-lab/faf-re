@@ -256,9 +256,8 @@ namespace
     EXPECT_TRUE(closed.localType.empty());
     EXPECT_TRUE(closed.remoteType.empty());
   }
-  // Issue #240: two of our links with the redundant lane, dropping 10 % of the
-  // lane's datagrams each way. Repeats bring nearly every game datagram
-  // through, each once.
+  // Issue #240: two of our links with the redundant lane, dropping 10 % of the lane's datagrams each way. Repeats bring
+  // nearly every game datagram through, each once.
   void LaneTest(
     const std::string& bind,
     const int count
@@ -496,11 +495,8 @@ namespace
     return static_cast<std::size_t>(std::unique(v.begin(), v.end()) - v.begin());
   }
 
-  // Link::Tick starts WebRTC holding the link's mutex and libjuice's registry
-  // lock is taken inside; the poll thread holds that lock while it delivers lane
-  // datagrams. Several links set up at once with traffic flowing, as in a game
-  // of more than two players. A deadlock freezes every link, so a watchdog ends
-  // the test: GetStats would block too.
+  // Link::Tick starts WebRTC holding the link's mutex and libjuice's registry lock is taken inside; the poll thread
+  // holds that lock while it delivers lane datagrams.
   void LaneWebRtcSetupTest(
     const std::string& bind
   )
@@ -614,9 +610,8 @@ namespace
     Check(allOpen, "7 links set up WebRTC with the lane on and traffic flowing, 8 times, without freezing");
   }
 
-  // Issue #234: two marked links find each other ours; a marked link and an
-  // unmarked one (as a Java adapter peer looks) never do, and the unmarked one
-  // never gets a probe.
+  // Issue #234: two marked links find each other ours; a marked link and an unmarked one (as a Java adapter peer looks)
+  // never do, and the unmarked one never gets a probe.
   void OurPeerTest(
     const std::string& bind
   )
@@ -640,9 +635,8 @@ namespace
     Check(mixed.atA.size() == 200 && mixed.atB.size() == 200 && mixed.corrupt == 0, "and game datagrams still flow");
   }
 
-  // STUN and TURN servers that never answer (192.0.2.1 is reserved, RFC 5737)
-  // keep libjuice gathering for 23.5 s. The links still connect by what they
-  // found, in time for the offerer's wait for an answer.
+  // STUN and TURN servers that never answer (192.0.2.1 is reserved, RFC 5737) keep libjuice gathering for 23.5 s. The
+  // links still connect by what they found, in time for the offerer's wait for an answer.
   void SilentIceServerTest(
     const std::string& bind
   )
@@ -697,8 +691,7 @@ namespace
   }
 
   // Issue #529: the offerer's echo watchdog. The answerer turns no echo around but sends a game datagram every 100 ms
-  // for 13 s: with aliveFromData the link stays up on those datagrams; without it the offerer ends the link after 10 s
-  // without an echo answer, as FAF's Java ICE adapter does.
+  // for 13 s: with aliveFromData the link stays up on those datagrams.
   bool EchoWatchdogLost(
     const std::string& bind,
     const bool aliveFromData
@@ -920,9 +913,8 @@ namespace
     Check(Distinct(x.atA) == 1000 && Distinct(x.atB) == 1000 && x.corrupt == 0, "and game datagrams still flow");
   }
 
-  // Issue #321: Reconnect on either end drops a sealed connection and the offerer
-  // starts a new attempt. Auto must still work here with only host candidates.
-  // After GameEnded a local reconnect does nothing.
+  // Issue #321: Reconnect on either end drops a sealed connection and the offerer starts a new attempt; after GameEnded
+  // it does nothing.
   void ReconnectTest(
     const std::string& bind,
     const bool onOfferer
@@ -1117,10 +1109,8 @@ namespace
     b->Close();
   }
 
-  // Issue #289, for a packet capture: sends `count` datagrams that hold a
-  // readable marker each way, on a lane that is sealed (sealed=true) or plain,
-  // and prints the ufrags signalled. A capture of the sealed run must not hold
-  // the marker; the plain run is the control that shows the capture sees it.
+  // Issue #289, for a packet capture: sends `count` datagrams that hold a readable marker each way, on a lane that is
+  // sealed (sealed=true) or plain, and prints the ufrags signalled.
   int MarkerRun(
     const std::string& bind,
     const bool sealed,

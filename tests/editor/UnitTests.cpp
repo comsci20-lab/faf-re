@@ -1,8 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's army units (src/editor/doc/EdUnits.cpp): an army's `Units` group reads into groups and units and
-// writes back as the game's saves write it. With SCFA_RETAIL_MAPS set to the game's maps folder, every army of every
-// retail `_save.lua` round-trips byte for byte.
+// writes back as the game's saves write it. With SCFA_RETAIL_MAPS set to the game's maps folder.
 
 #include "editor/doc/EdSaveFile.h"
 #include "platform/EnvNames.h"

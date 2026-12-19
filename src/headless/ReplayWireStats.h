@@ -13,12 +13,12 @@
 #include "remote/wire/EntityFrame.h"
 #include "remote/wire/OrdinalTable.h"
 
-// Engine addition, server mode (headless `--wire-stats`): the entities lane of the wire
-// format run offline on a replay's sync packets. Each beat's entity state, as the sim
-// published it to this run's focus, becomes a view frame; the frame is encoded against the
-// previous one, decoded, and must come back equal (WPR.38 on recorded frames); the bytes are
-// counted (a first offline measurement for WPR.6 and M0.2, entities lane only, no dead
-// reckoning, one view).
+// Added in our engine implementation, server mode (headless `--wire-stats`): the entities
+// lane of the wire format run offline on a replay's sync packets. Each beat's entity state,
+// as the sim published it to this run's focus, becomes a view frame; the frame is encoded
+// against the previous one, decoded, and must come back equal (WPR.38 on recorded frames);
+// the bytes are counted (a first offline measurement for WPR.6 and M0.2, entities lane only,
+// no dead reckoning, one view).
 
 namespace moho
 {

@@ -86,7 +86,7 @@ namespace scfa::netlink
       return std::unexpected(doc.error());
     }
     if (!doc->IsObject()) {
-      return std::unexpected("not an object");
+      return std::unexpected("object needed");
     }
     const JsonValue& list = doc->Get("candidates");
     if (!list.IsArray()) {

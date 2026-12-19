@@ -15,9 +15,9 @@
 #include <vector>
 #include <utility>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/utils/Global.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/utils/Global.h"
 #include "moho/ai/CAiReconDBImpl.h"
 #include "moho/render/CDecalHandle.h"
 #include "moho/sim/CArmyImpl.h"
@@ -26,14 +26,11 @@
 
 using namespace moho;
 
-gpg::RType* CDecalBuffer::sType = nullptr;
+scfa::RType* CDecalBuffer::sType = nullptr;
 
 namespace
 {
   /**
-   * Address: 0x0077A0A0 (FUN_0077A0A0)
-   *
-   * What it does:
    * Appends one visible decal payload into the pending publish vector.
    */
   void AppendVisibleDecal(
@@ -42,7 +39,6 @@ namespace
   )
   {
 #if SCFA_ARCH_64BIT
-    // 6 entries of 0x90 bytes land in the binary's 896-byte class (0x0077ACC0).
     const void* const oldStorage = visibleDecals.begin();
     visibleDecals.push_back(decalInfo);
     const void* const newStorage = visibleDecals.begin();
@@ -109,18 +105,15 @@ namespace
   }
 } // namespace
 
-gpg::RType* CDecalBuffer::StaticGetClass()
+scfa::RType* CDecalBuffer::StaticGetClass()
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CDecalBuffer));
+    sType = scfa::LookupRType(typeid(CDecalBuffer));
   }
   return sType;
 }
 
 /**
- * Address: 0x00779170 (FUN_00779170)
- *
- * What it does:
  * Initializes decal runtime storage (id pool, handle list, start-tick buckets).
  */
 CDecalBuffer::CDecalBuffer()
@@ -128,16 +121,12 @@ CDecalBuffer::CDecalBuffer()
 {}
 
 /**
- * Alias of FUN_00779170 (non-canonical helper lane).
- *
- * What it does:
  * Initializes decal runtime storage bound to a Sim owner.
  */
 CDecalBuffer::CDecalBuffer(
   Sim* const sim
 )
   : mSim(sim)
-  , mReserved04(0)
   , mPool()
   , mHandleListHead{}
   , mStartTickBuckets{}
@@ -147,14 +136,10 @@ CDecalBuffer::CDecalBuffer(
 {
   mHandleListHead.ListResetLinks();
 
-  // The map's constructor seats its own sentinel head and zeroes the size;
-  // the binary open-codes both here.
+  // The map's constructor seats its own sentinel head and zeroes the size.
 }
 
 /**
- * Address: 0x00779270 (FUN_00779270)
- *
- * What it does:
  * Destroys live decal handles and releases container backing storage.
  */
 CDecalBuffer::~CDecalBuffer()
@@ -166,16 +151,12 @@ CDecalBuffer::~CDecalBuffer()
     delete handle;
   }
 
-  // Each bucket set and the outer map release their own nodes; the binary
-  // open-codes that teardown, including freeing the sentinel head, which is
-  // the container's destructor here.
+  // Each bucket set and the outer map release their own nodes, including
+  // freeing the sentinel head, which is the container's destructor here.
   mStartTickBuckets.clear();
 }
 
 /**
- * Address: 0x00779BB0 (FUN_00779BB0, Moho::CDecalBuffer::SwapVectors)
- *
- * What it does:
  * Swaps runtime storage pointers for both decal publish vectors:
  * visible decals and pending hide object-id lanes.
  */
@@ -190,14 +171,8 @@ void CDecalBuffer::SwapVectors(
 }
 
 /**
- * Address: 0x007793D0 (FUN_007793D0, Moho::CDecalBuffer::CreateHandle)
- *
- * What it does:
- * Creates one script-visible decal handle, links it into active tracking,
- * inserts it into its start-tick bucket (`FindOrCreateStartTickBucket` +
- * `FindOrInsertBucketNode`, gated on `mStartTick != 0` exactly as the
- * binary gates its `sub_77A250`/`sub_77A930` call pair), and initializes
- * per-army visibility flags for the new decal.
+ * Creates one script-visible decal handle, links it into active tracking, inserts it into its start-tick bucket
+ * (`FindOrCreateStartTickBucket` + `FindOrInsertBucketNode`).
  */
 CDecalHandle* CDecalBuffer::CreateHandle(
   const SDecalInfo& info
@@ -232,10 +207,10 @@ CDecalHandle* CDecalBuffer::CreateHandle(
     sourceArmy = armiesBegin[handle->mInfo.mArmy];
   }
 
-  // 0x00779509..0x00779566: a splat (a tread mark, `CreateSplat`, `CreateSplatOnBone`) starts out seen by the
-  // source's allies, and by everyone only while the source army plays without fog of war (its recon database's
-  // slot 0x44, `ReconGetFogOfWar`). Anyone else sees it only if they detect it in its first ten ticks
-  // (`CleanupTick`), so tracks made under the fog stay hidden.
+  // A splat (a tread mark, `CreateSplat`, `CreateSplatOnBone`) starts out seen by the source's allies, and by
+  // everyone only while the source army plays without fog of war (its recon database's slot 0x44,
+  // `ReconGetFogOfWar`). Anyone else sees it only if they detect it in its first ten ticks (`CleanupTick`), so
+  // tracks made under the fog stay hidden.
   if (sourceArmy != nullptr && handle->mInfo.mIsSplat != 0u) {
     for (std::size_t i = 0; i < armyCount; ++i) {
       if (
@@ -269,29 +244,15 @@ CDecalHandle* CDecalBuffer::CreateHandle(
 }
 
 /**
- * Address: 0x00779D70 (FUN_00779D70)
- *
- * IDA signature:
- * void __stdcall sub_779D70(Moho::CDecalBuffer *buf, gpg::ReadArchive *ar);
- *
- * What it does:
- * Reads the owned decal-handle stream written by `WriteDecalHandles`. Each
- * archive read yields one owned `CDecalHandle*`; a null pointer terminates
- * the stream. Every handle is tail-linked into `mHandleListHead` (the binary
- * open-codes `ListUnlink` + self-link + link-before at 0x00779DB6..0x00779DD7)
- * and, when its start tick is non-zero, re-registered in its start-tick
- * bucket through the same `FindOrCreateStartTickBucket`/`FindOrInsertBucketNode`
- * pair `CreateHandle` uses (0x00779DF7 / 0x00779E03).
- *
- * The owner reference is re-zeroed before every read, matching the binary
- * clearing `mObj`/`mType` at 0x00779D88 and again at 0x00779E13.
+ * Reads the owned decal-handle stream written by `WriteDecalHandles`. Each archive read yields one owned
+ * `CDecalHandle*`; a null pointer terminates the stream.
  */
 void CDecalBuffer::ReadDecalHandles(
-  gpg::ReadArchive* const ar
+  scfa::ReadArchive* const ar
 )
 {
   for (;;) {
-    gpg::RRef ownerRef{};
+    scfa::RRef ownerRef{};
     CDecalHandle* handle = nullptr;
     (void)ar->ReadPointerOwned(&handle, &ownerRef);
     if (handle == nullptr) {
@@ -309,21 +270,7 @@ void CDecalBuffer::ReadDecalHandles(
   }
 }
 
-/**
- * Address: 0x00779680 (FUN_00779680, sub_779680)
- *
- * What it does:
- * Removes one handle from its start-tick bucket, queues object-id
- * retirement, and deletes the handle. `FindOrCreateStartTickBucket` +
- * `EraseBucketNodesByKey` reproduce the binary's `sub_77A250`/`sub_77A9F0`
- * call pair, gated on `mStartTick != 0` exactly as the binary gates it
- * (decals with no start tick were never inserted into the bucket tree by
- * `CreateHandle` in the first place). CreateHandle's own insert-side wiring
- * into the same start-tick bucket tree (`mStartTickBuckets[...].insert(handle)`,
- * see `CreateHandle` above) is already done -- `FUN_0077A930`/`FUN_0077CE50`
- * are both recovered, cited on `legacy/containers/RbTree.h`'s canonical
- * insert member for this map/set instantiation.
- */
+/** Removes one handle from its start-tick bucket, queues object-id retirement, and deletes the handle. */
 void CDecalBuffer::DestroyHandle(
   CDecalHandle* const handleOpaque
 )
@@ -346,7 +293,6 @@ void CDecalBuffer::DestroyHandle(
 }
 
 /**
- * What it does:
  * Delegates one recycle-window tick to `IdPool::Update`.
  */
 void CDecalBuffer::AdvanceIdPoolWindow()
@@ -355,15 +301,12 @@ void CDecalBuffer::AdvanceIdPoolWindow()
 }
 
 /**
- * Address: 0x00778730 (FUN_00778730, sub_778730)
- *
- * What it does:
  * Computes world-space XZ AABB bounds for a rotated decal quad.
  */
 void CDecalBuffer::ProjectDecalToBoundsXZ(
   const SDecalInfo& info,
-  Wm3::Vec2f& outMax,
-  Wm3::Vec2f& outMin
+  moho::math::Vector2f& outMax,
+  moho::math::Vector2f& outMin
 )
 {
   const float c = std::cos(info.mRot.y);
@@ -386,9 +329,6 @@ void CDecalBuffer::ProjectDecalToBoundsXZ(
 }
 
 /**
- * Address: 0x00779040 (FUN_00779040, sub_779040)
- *
- * What it does:
  * Tests whether an observer army may currently detect a decal owned by `sourceArmy`.
  */
 bool CDecalBuffer::IsDecalVisibleForArmy(
@@ -407,8 +347,8 @@ bool CDecalBuffer::IsDecalVisibleForArmy(
     return true;
   }
 
-  Wm3::Vec2f maxBounds{};
-  Wm3::Vec2f minBounds{};
+  moho::math::Vector2f maxBounds{};
+  moho::math::Vector2f minBounds{};
   ProjectDecalToBoundsXZ(info, maxBounds, minBounds);
 
   const moho::Rect2<int> queryRect{
@@ -435,9 +375,6 @@ TConVar<bool> gTConVar_sim_DecalSettledSkip(
 );
 
 /**
- * Address: 0x00779710 (FUN_00779710)
- *
- * What it does:
  * Advances decal lifetime queues and performs per-tick decal cleanup.
  */
 void CDecalBuffer::CleanupTick()
@@ -449,8 +386,8 @@ void CDecalBuffer::CleanupTick()
 
   const std::uint32_t curTick = mSim->mCurTick;
 
-  // 0x00779737..0x00779857: while the first bucket's tick has come, its set moves out of the map,
-  // the bucket's map node goes, and every handle in the set is destroyed.
+  // While the first bucket's tick has come, its set moves out of the map, the
+  // bucket's map node goes, and every handle in the set is destroyed.
   while (!mStartTickBuckets.empty()) {
     const auto first = mStartTickBuckets.begin();
     if (first->first > curTick) {
@@ -461,8 +398,7 @@ void CDecalBuffer::CleanupTick()
     mStartTickBuckets.erase(first);
 #if SCFA_ARCH_64BIT
     // The set is sorted by pointer, and each release can grow the id set's words, whose storage takes blocks
-    // (`SimBlockLane`). Retail's heap gives this order nearly always: 26992801, ticks 4155 to 4157, has 2 of 204 ids
-    // out of it, and it takes the same blocks retail does at all three.
+    // (`SimBlockLane`).
     std::vector<CDecalHandle*> ordered(expired.begin(), expired.end());
     std::sort(ordered.begin(), ordered.end(), [](const CDecalHandle* const lhs, const CDecalHandle* const rhs) {
       return lhs->mInfo.mObj > rhs->mInfo.mObj;
@@ -490,7 +426,7 @@ void CDecalBuffer::CleanupTick()
       const std::int32_t focusArmy = mSim->mSyncFilter.focusArmy;
       const std::uint32_t rotatingArmyMask = rotatingArmyIndex < 32u ? (1u << rotatingArmyIndex) : 0u;
 
-      static CWalkMemo sMemo; // engine addition (sim_WalkMemo): the decals' order of the last walk
+      static CWalkMemo sMemo; // Added in our engine implementation (sim_WalkMemo): the decals' order of the last walk
       sMemo.Begin();
       static constexpr std::size_t kLines[] = {64u, 128u, 192u};
       // One visit; returns what `shouldBeVisible` came out as.

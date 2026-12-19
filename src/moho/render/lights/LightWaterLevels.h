@@ -92,10 +92,8 @@ namespace moho::lights
     return UnpackWaterLevel(static_cast<std::uint16_t>((index & 1U) != 0U ? (word >> 16U) : (word & 0xFFFFU)));
   }
 
-  // The share of the segment p -> q (heights `py`, `qy`) that lies under the water: the surface is the line between
-  // the level over p and the level over q, so a light above a lake and a receiver on the sea bed beside it each see
-  // their own water. Equal levels give the single-level result of before. The shader's WaterTransmit multiplies this
-  // by the length of the segment and the absorption.
+  // The share of the segment p -> q (heights `py`, `qy`) that lies under the water: the surface is the line between the
+  // level over p and the level over q.
   [[nodiscard]] inline float WaterPathFraction(
     const float py,
     const float qy,

@@ -1,6 +1,5 @@
-# netlink: peer links compatible with FAF's Java ICE adapter, on libjuice
-# (issue #229). Used by the engine.
-# Engine addition, not recovered code.
+# netlink: peer links compatible with FAF's Java ICE adapter, on libjuice (issue
+# #229). Used by the engine. Added in our engine implementation.
 
 add_library(scfa_netlink STATIC
   GameCounters.cpp

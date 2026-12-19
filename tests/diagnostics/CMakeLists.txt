@@ -1,4 +1,4 @@
-# The frame sampler (gpg/core/diagnostics/FrameSampler.cpp, Windows only), in a program of its own: it reads
+# The frame sampler (scfa/core/diagnostics/FrameSampler.cpp, Windows only), in a program of its own: it reads
 # SCFA_FRAME_SAMPLER once per process and then samples the marking thread from a thread it starts.
 #
 #   cmake --build --preset clang-x64-release --target scfa_frame_sampler_tests

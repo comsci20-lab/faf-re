@@ -16,9 +16,6 @@ extern "C" int global_mode_sse2 = 1;
 extern "C" int global_compat_flag = 1;
 
 /**
- * Address: 0x00A8ECD3 (FUN_00A8ECD3, func_SetSSE2)
- *
- * What it does:
  * Enables/disables the SSE2 runtime lane by masking with the startup
  * compatibility flag, then publishes and returns the resulting mode value.
  */
@@ -49,8 +46,7 @@ namespace fa
     }
 
     /**
-     * The `_CI*` entries' shared prologue (`_CIacos` 0x00A8DCD0, `_CIasin`
-     * 0x00A8DE20, `_CIpow` 0x00A8E0E0): the SSE2 body runs only with
+     * The `_CI*` entries' shared prologue: the SSE2 body runs only with
      * `global_mode_sse2` set, MXCSR masks at their default and the x87 control
      * word's low byte at 0x7F. The game clears `global_mode_sse2` through
      * _set_SSE2_enable(0), so in game every entry takes its x87 body.
@@ -75,22 +71,15 @@ namespace fa
       return global_mode_sse2 != 0 && SimdExceptionsMasked() && (controlWord & 0x7Fu) == 0x7Fu;
     }
 
-    /**
-     * Engine addition (dedicated-server plan WPL.11): the NaN a domain error gives, the x87
-     * indefinite (negative quiet NaN) the Windows CRT returns for acos/asin of |x| > 1 and pow
-     * of a negative base with a fractional exponent. Spelled here so every platform gives it:
-     * glibc returns the positive quiet NaN.
-     */
+    /** Added in our engine implementation (dedicated-server plan WPL.11): the NaN a domain error gives. */
     [[nodiscard]] double DomainErrorNaN() noexcept
     {
       return std::bit_cast<double>(0xFFF8000000000000ull);
     }
 
     /**
-     * Rounds the exact product `a * b` to float once, for operands whose
-     * product needs more than double's 53 bits (a 31-bit integer times a
-     * float). The exact product is `product + residual`; `fma` recovers the
-     * part the double multiply rounded off.
+     * Rounds the exact product `a * b` to float once, for operands whose product needs more than double's 53 bits (a
+     * 31-bit integer times a float).
      */
     [[nodiscard]] float RoundExactProductToFloat(
       const double a,
@@ -115,9 +104,8 @@ namespace fa
     }
 
     /**
-     * An x87 `fmul` under _PC_24 followed by `fstp dword`: the exact product
-     * rounds to a 24-bit mantissa with the extended exponent range, then the
-     * store rounds once more if that lands below FLT_MIN.
+     * An x87 `fmul` under _PC_24 followed by `fstp dword`: the exact product rounds to a 24-bit mantissa with the
+     * extended exponent range, then the store rounds once more if that lands below FLT_MIN.
      */
     [[nodiscard]] float RoundProductX87(
       const double a,
@@ -212,9 +200,6 @@ namespace fa
     const float maxLength
   ) noexcept
   {
-    // FUN_005D1E70 shape: squared length formed from the float components,
-    // then `fld lenSq; fsqrt; fdivr maxLength` keeps the scale in extended
-    // precision while each component multiplies against it and stores once.
     const float lengthSq = (x * x) + (y * y) + (z * z);
     if ((maxLength * maxLength) >= lengthSq) {
       return;
@@ -238,9 +223,9 @@ namespace fa
       fstp dword ptr [edx]
       fmul dword ptr [ecx]
       fstp dword ptr [ecx]
-      // 0x005D1EE8..0x005D1EEC: `fmul; fstp` consumes the scale itself. A
-      // trailing `fstp st(0)` here popped an empty stack - a masked invalid
-      // (stack underflow) that left x87 TOP rotated by one (difffuzz).
+      // `fmul; fstp` consumes the scale itself. A trailing `fstp st(0)` here
+      // popped an empty stack - a masked invalid (stack underflow) that left
+      // x87 TOP rotated by one (difffuzz).
     }
 #else
     // The x64 routine runs the same block under the simulation's PC24 and
@@ -257,8 +242,8 @@ namespace fa
   ) noexcept
   {
 #if SCFA_ARCH_X86
-    // 0x005B1CCF..0x005B1CF7: fld lenSq; fsqrt (FUN_0040EAF0); fdivr length;
-    // x*scale, scale*y, scale*z, one float store each.
+    // Fld lenSq; fsqrt; fdivr length; x*scale, scale*y, scale*z, one float
+    // store each.
     __asm {
       mov eax, destLanes
       mov ecx, sourceLanes
@@ -365,16 +350,17 @@ namespace fa
     const double y
   ) noexcept
   {
-    // _CIfmod (0x00A8E06A -> 0x00AA83B0 table dispatch) answers a zero
-    // dividend with +0; the host CRT returns the dividend's -0.
+    // _CIfmod answers a zero dividend with +0; the host CRT returns the
+    // dividend's -0.
     if (x == 0.0 && y != 0.0 && std::isfinite(y)) {
       return 0.0;
     }
-    // Engine addition (plan WPL.11): the domain errors as the Windows x64 CRT answers them
-    // (probed: an infinite dividend gives the quiet NaN with its sign, a zero divisor the
-    // positive one); glibc gives the negative NaN for both. NaN operands stay with the CRT,
-    // which passes them through alike on both platforms. x86 keeps its CRT's answer (the
-    // negative indefinite for both, tests/sim_math/known_windows-x86.txt).
+    // Added in our engine implementation (plan WPL.11): the domain errors as the Windows
+    // x64 CRT answers them (probed: an infinite dividend gives the quiet NaN with its sign,
+    // a zero divisor the positive one); glibc gives the negative NaN for both. NaN operands
+    // stay with the CRT, which passes them through alike on both platforms. x86 keeps its
+    // CRT's answer (the negative indefinite for both,
+    // tests/sim_math/known_windows-x86.txt).
 #if !SCFA_ARCH_X86
     if (!std::isnan(x) && !std::isnan(y)) {
       if (std::isinf(x)) {
@@ -388,23 +374,16 @@ namespace fa
     return std::fmod(x, y);
   }
 
-  /**
-   * Address: 0x00A8DA05 (frexp)
-   */
   double frexp(
     const double x,
     int* const exponent
   ) noexcept
   {
     if (!std::isfinite(x)) {
-      // 0x00A8DA5A `or dword ptr [edi], -1`, then _except1 hands back the
-      // x87 indefinite for an infinity (0x00A8DA8E) or _handle_qnan1 the NaN.
       *exponent = -1;
       return std::isnan(x) ? x : std::bit_cast<double>(0xFFF8000000000000ull);
     }
     if (x == 0.0) {
-      // _decomp 0x00A99F08: `fldz; fcom x` and the equal branch returns the
-      // +0 it loaded, so frexp(-0) is +0 (the host CRT keeps -0).
       *exponent = 0;
       return 0.0;
     }
@@ -459,8 +438,8 @@ namespace fa
   ) noexcept
   {
 #if SCFA_ARCH_X86
-    // 0x0069A3A5..0x0069A3D3: ((tx*tx + ty*ty) + tz*tz) / srcLenSq, fsqrt,
-    // then sx*scale, scale*sy, scale*sz with one float store each.
+    // ((tx*tx + ty*ty) + tz*tz) / srcLenSq, fsqrt, then sx*scale, scale*sy,
+    // scale*sz with one float store each.
     __asm {
       mov eax, destLanes
       mov ecx, sourceLanes
@@ -584,9 +563,8 @@ namespace fa
   ) noexcept
   {
 #if SCFA_ARCH_X86
-    // 0x0051B5C6..0x0051B5EA: `fild` the word as signed and add 2^32 back
-    // when it loaded negative, then range, product, 2^-32 and the sum on the
-    // stack (constants 0x00E4F710 and 0x00E4F7B0).
+    // `fild` the word as signed and add 2^32 back when it loaded negative, then
+    // range, product, 2^-32 and the sum on the stack.
     constexpr float kTwoTo32 = 4294967296.0f;
     constexpr float kInvTwoTo32 = 2.3283064365386962890625e-10f;
     const float twoTo32 = kTwoTo32;
@@ -614,9 +592,6 @@ namespace fa
 #endif
   }
 
-  /**
-   * Address: 0x005734E0 (sinf; `fld [esp+4]; fsin; ret`)
-   */
   float sinf(
     const float x
   ) noexcept
@@ -634,9 +609,6 @@ namespace fa
 #endif
   }
 
-  /**
-   * Address: 0x005734D0 (cosf; `fld [esp+4]; fcos; ret`)
-   */
   float cosf(
     const float x
   ) noexcept
@@ -672,9 +644,6 @@ namespace fa
 #endif
   }
 
-  /**
-   * Address: 0x004E9DF0 (float atan2; `fld y; fld x; fpatan`)
-   */
   float atan2f(
     const float y,
     const float x
@@ -755,7 +724,7 @@ namespace fa
 #if SCFA_ARCH_X86
     float result;
     // Simulation thread runs with 24-bit precision control; fsin/fcos ignore
-    // it, so only the fmul rounds (0x00695397..0x006953B1).
+    // it, so only the fmul rounds.
     __asm {
       fld cosArg
       fcos
@@ -801,8 +770,6 @@ namespace fa
   ) noexcept
   {
 #if SCFA_ARCH_X86
-    // Instruction for instruction 0x004EBD95..0x004EBDF2 (edi = q1, the
-    // stack copy at [esp+20h] = rhs, ebx = out).
     __asm {
       mov eax, outLanes
       mov ecx, q1Lanes
@@ -988,9 +955,8 @@ namespace fa
     const float x
   ) noexcept
   {
-    // Engine addition (plan WPL.11): the domain errors' NaN as on Windows x64 (DomainErrorNaN);
-    // in the domain a double asin, as the binary's asinf called the CRT's: the engine's
-    // (fa::libm, equal to the Windows x64 UCRT's for every float), not the host's.
+    // Added in our engine implementation (plan WPL.11): the domain errors' NaN as on Windows
+    // x64 (DomainErrorNaN); in the domain a double asin, not the host's.
     if (!std::isnan(x) && !(x >= -1.0f && x <= 1.0f)) {
       return static_cast<float>(DomainErrorNaN());
     }
@@ -1008,8 +974,9 @@ namespace fa
     const double x
   ) noexcept
   {
-    // Engine addition (plan WPL.11): |x| > 1 and the infinities are a domain error, and a NaN
-    // comes back quieted as the Windows CRT returns it (macOS's libm returns a NaN of its own).
+    // Added in our engine implementation (plan WPL.11): |x| > 1 and the infinities are a domain
+    // error, and a NaN comes back quieted as the Windows CRT returns it (macOS's libm returns a
+    // NaN of its own).
     if (std::isnan(x)) {
       return x + x;
     }
@@ -1042,16 +1009,14 @@ namespace fa
 #endif
   }
 
-  /**
-   * Address: 0x00A8DE20 (_CIasin)
-   */
   double asin(
     const double x
   ) noexcept
   {
     const unsigned int controlWord = CurrentControlWord();
-    // NaN, infinities and |x| > 1 take the CRT's errno lane. Engine addition (plan WPL.11):
-    // the domain errors' NaN is spelled out (DomainErrorNaN); a NaN passes through the CRT.
+    // NaN, infinities and |x| > 1 take the CRT's errno lane. Added in our engine
+    // implementation (plan WPL.11): the domain errors' NaN is spelled out (DomainErrorNaN);
+    // a NaN passes through the CRT.
     if (!std::isnan(x) && !(x >= -1.0 && x <= 1.0)) {
       return DomainErrorNaN();
     }
@@ -1061,13 +1026,12 @@ namespace fa
 
 #if SCFA_ARCH_X86
     double result;
-    // 0x00AA7BD5: the body runs with (caller CW & precision) | 0x7F.
+    // The body runs with (caller CW & precision) | 0x7F.
     const unsigned short bodyControlWord = static_cast<unsigned short>((controlWord & 0x300u) | 0x7Fu);
     const unsigned short savedControlWord = static_cast<unsigned short>(controlWord);
-    // 0x00A8DE93..0x00A8DE9F: (1 + x) * (1 - x), fsqrt, fpatan. |x| == 1
-    // loads pi/2 at 0x00A8DED9 instead, which fpatan(+-1, 0) also gives.
-    // The result leaves through the qword spill at 0x00AA7B80 (the game's
-    // sticky inexact flag always takes it), hence the double store.
+    // (1 + x) * (1 - x), fsqrt, fpatan. |x| == 1 loads pi/2 instead, which
+    // fpatan(+-1, 0) also gives. The result leaves through the qword spill (the
+    // game's sticky inexact flag always takes it), hence the double store.
     __asm {
       fldcw bodyControlWord
       fld x
@@ -1087,8 +1051,6 @@ namespace fa
 #endif
   }
 
-  // 0x00A8E18A..0x00A8E194 + 0x00AA7BC0: `fyl2x` then 2^t through
-  // frndint/f2xm1/fscale, under (caller CW & precision) | 0x7F.
   static double PowPositiveBase(unsigned int controlWord, double x, double y) noexcept;
 
   double pow(
@@ -1106,10 +1068,10 @@ namespace fa
       return std::pow(x, y);
     }
     if (x < 0.0) {
-      // 0x00A8E2DD: classify the exponent (0x00A8E302: integer, then whether
-      // y * 0.5 is too), run the positive lane on -x and negate for odd y.
+      // Classify the exponent (then whether y * 0.5 is too), run the positive
+      // lane on -x and negate for odd y.
       if (y != std::floor(y)) {
-        return DomainErrorNaN(); // engine addition (plan WPL.11), the CRT's domain error
+        return DomainErrorNaN(); // Added in our engine implementation (plan WPL.11), the CRT's domain error
       }
       const bool oddExponent = (y * 0.5) != std::floor(y * 0.5);
       const double magnitude = PowPositiveBase(controlWord, -x, y);
@@ -1126,7 +1088,7 @@ namespace fa
   {
 #if SCFA_ARCH_X86
     double result;
-    // 0x00AA7BD5: the body runs with (caller CW & precision) | 0x7F.
+    // The body runs with (caller CW & precision) | 0x7F.
     const unsigned short bodyControlWord = static_cast<unsigned short>((controlWord & 0x300u) | 0x7Fu);
     const unsigned short savedControlWord = static_cast<unsigned short>(controlWord);
     __asm {
@@ -1184,7 +1146,7 @@ namespace fa
 #if SCFA_ARCH_X86
     // `length` is a MASM operator, so the result slot is `vectorLength`.
     float vectorLength;
-    // 0x006A2846..0x006A2861: z*z, y*y, sum, x*x, sum, fsqrt, one store.
+    // Z*z, y*y, sum, x*x, sum, fsqrt, one store.
     __asm {
       mov eax, lanes
       fld dword ptr [eax + 8]

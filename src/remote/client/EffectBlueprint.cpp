@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "moho/resource/RResId.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "remote/client/EffectLaneApplier.h"
 
-// Engine addition, server mode (plan WP9.3): see `HasEffectBlueprint` in EffectLaneApplier.h.
+// Added in our engine implementation, server mode (plan WP9.3): see `HasEffectBlueprint` in
+// EffectLaneApplier.h.
 
 namespace scfa::remote::client
 {
@@ -23,7 +24,7 @@ namespace scfa::remote::client
     case moho::EEffectOp::AttachBeamEntityToEntity: {
       // As the beam bindings look a beam up (EffectLuaStartupRegistrations.cpp, `CreateBeamEmitter`).
       moho::RResId id{};
-      gpg::STR_InitFilename(&id.name, name.c_str());
+      scfa::STR_InitFilename(&id.name, name.c_str());
       return rules.GetBeamBlueprint(id) != nullptr;
     }
     default:

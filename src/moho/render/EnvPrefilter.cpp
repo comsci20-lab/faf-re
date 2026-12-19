@@ -13,8 +13,8 @@
 #include <string>
 #include <thread>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/backends/common/ImageCodec.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/backends/common/ImageCodec.h"
 #include "legacy/containers/String.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -273,17 +273,17 @@ namespace moho
     if (resolved.empty()) {
       return false;
     }
-    const gpg::MemBuffer<const char> file = DISK_MemoryMapFile(resolved.c_str());
+    const scfa::MemBuffer<const char> file = DISK_MemoryMapFile(resolved.c_str());
     if (file.mBegin == nullptr || file.mEnd <= file.mBegin) {
       return false;
     }
-    gpg::gal::imaging::ImageCodec* const codec = gpg::gal::imaging::ImageCodec::Instance();
+    scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
     if (codec == nullptr) {
       return false;
     }
-    gpg::gal::imaging::DecodeOptions options{};
+    scfa::gal::imaging::DecodeOptions options{};
     options.format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    gpg::gal::imaging::Image image;
+    scfa::gal::imaging::Image image;
     if (
       FAILED(codec->Decode(file.mBegin, static_cast<std::size_t>(file.mEnd - file.mBegin), options, image)) ||
       !image.cube || image.arraySize != 6U || image.width != image.height || image.width < 8U ||
@@ -297,7 +297,7 @@ namespace moho
     std::vector<Level> pyramid(1);
     pyramid[0].size = size;
     for (int face = 0; face < 6; ++face) {
-      const gpg::gal::imaging::Image::Subresource& top =
+      const scfa::gal::imaging::Image::Subresource& top =
         image.subresources[static_cast<std::size_t>(face) * image.mipLevels];
       std::vector<float>& f = pyramid[0].faces[static_cast<std::size_t>(face)];
       f.resize(static_cast<std::size_t>(size) * static_cast<std::size_t>(size) * 3U);
@@ -343,7 +343,7 @@ namespace moho
     const auto levels = static_cast<std::uint32_t>(pyramid.size());
     const float offset = std::log2(static_cast<float>(size) / 256.0f);
     const int irradianceMip = std::clamp(static_cast<int>(std::lround(5.0f + offset)), 1, static_cast<int>(levels) - 1);
-    gpg::gal::imaging::Image result;
+    scfa::gal::imaging::Image result;
     result.Allocate(DXGI_FORMAT_R8G8B8A8_UNORM, image.width, image.height, levels, 6U);
     result.cube = true;
     const Level& irradianceSource = pyramid[std::min<std::size_t>(pyramid.size() - 1U, 4U)];
@@ -351,7 +351,7 @@ namespace moho
     const auto buildFace = [&](const int face) {
       for (std::uint32_t mip = 0; mip < levels; ++mip) {
         const int s = pyramid[mip].size;
-        const gpg::gal::imaging::Image::Subresource& sub =
+        const scfa::gal::imaging::Image::Subresource& sub =
           result.subresources[static_cast<std::size_t>(face) * levels + mip];
         const float roughness = std::clamp((static_cast<float>(mip) - offset) / 10.0f, 0.0f, 1.0f);
         for (int y = 0; y < s; ++y) {
@@ -397,7 +397,7 @@ namespace moho
       worker.join();
     }
 
-    if (FAILED(gpg::gal::imaging::ImageCodec::WriteDds(result, out)) || out.empty()) {
+    if (FAILED(scfa::gal::imaging::ImageCodec::WriteDds(result, out)) || out.empty()) {
       out.clear();
       return false;
     }
@@ -414,7 +414,7 @@ namespace moho
         (void)std::fclose(dump);
       }
     }
-    gpg::Logf(
+    scfa::Logf(
       "EnvPrefilter: %s %dx%d, %u levels (diffuse at %d), pre-filtered in %.0f ms (ren_EnvPrefilter)",
       path,
       size,

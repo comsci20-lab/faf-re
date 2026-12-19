@@ -10,9 +10,10 @@
 
 #include "remote/net/Datagram.h"
 
-// Engine addition, net channel (plan WP10.3, issue #142): the reliable stream. Messages are
-// laid end to end in one byte stream per direction, each as a varint length and its bytes.
-// The stream travels in fragments, "reliable" chunks inside datagrams:
+// Added in our engine implementation, net channel (plan WP10.3, issue #142): the reliable
+// stream. Messages are laid end to end in one byte stream per direction, each as a varint
+// length and its bytes. The stream travels in fragments, "reliable" chunks inside
+// datagrams:
 //
 //   [1] chunk type 1, varint stream offset, varint length (1 or more), the bytes
 //
@@ -76,9 +77,8 @@ namespace scfa::remote::net
     bool Queue(const std::uint8_t* data, std::size_t size);
 
     /**
-     * Appends reliable chunks to `out` until `budget` bytes are used or nothing is left:
-     * lost ranges first, then bytes never sent while the bytes past the acked prefix stay
-     * within the in-flight limit. `sent` receives the ranges written.
+     * Appends reliable chunks to `out` until `budget` bytes are used or nothing is left: lost ranges first, then bytes
+     * never sent while the bytes past the acked prefix stay within the in-flight limit.
      */
     void Write(ByteWriter& out, std::size_t budget, std::vector<StreamRange>& sent);
 
@@ -113,10 +113,7 @@ namespace scfa::remote::net
 
     /**
      * Repeats (game links between players): each range Write sends for the first time goes out again while some of it
-     * is unacked, `firstGapUs` after it was sent, then after twice that, four times and so on, `count` times at most,
-     * so a lost datagram's bytes arrive within a gap instead of after loss detection, and a burst that swallows the
-     * first repeats still meets a later one. 0 (the default) repeats nothing. Only while at most `maxInFlight`
-     * reliable bytes are in flight: a beat is tens of bytes, a large order or a save is left to loss detection.
+     * is unacked, `firstGapUs` after it was sent, then after twice that, four times and so on, `count` times at most.
      */
     void SetRepeats(
       const std::uint32_t count,
@@ -156,9 +153,7 @@ namespace scfa::remote::net
 
     /**
      * Issue #529, timeout copies: a range counted lost by the resend timeout goes once more `gapUs` after its resend
-     * unless acked by then, so a resend lost in the same run of losses arrives a gap later instead of after the doubled
-     * timeout. Unlike repeats it has no in-flight limit (a server's views are kilobytes), and it costs datagrams only
-     * after a timeout. 0 (the default) copies nothing.
+     * unless acked by then.
      */
     void SetTimeoutCopy(
       const std::uint64_t gapUs
@@ -237,10 +232,8 @@ namespace scfa::remote::net
     {}
 
     /**
-     * Takes one fragment. Bytes already received are dropped; a fragment reaching past the
-     * window (bytes not yet delivered in order plus `window`) is dropped whole and comes back
-     * on a resend. False when a message announces more than the channel's limit: the peer
-     * broke the protocol.
+     * Takes one fragment. Bytes already received are dropped; a fragment reaching past the window (bytes not yet
+     * delivered in order plus `window`) is dropped whole and comes back on a resend.
      */
     [[nodiscard]] bool OnFragment(std::uint64_t offset, const std::uint8_t* data, std::size_t size);
 

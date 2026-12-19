@@ -2,15 +2,16 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/render/textures/CD3DFileBatchTexture.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <utility>
 
 #include <memory>
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/RenderProfiler.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "moho/render/textures/BatchTextureStats.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/render/textures/SBatchTextureData.h"
@@ -109,10 +110,6 @@ namespace moho
     };
 
     /**
-     * Address: 0x004483A0 (FUN_004483A0)
-     * Address: 0x0044B6F0 (FUN_0044B6F0, comparator clone lane)
-     *
-     * What it does:
      * Compares two file-texture lookup keys by border and then filename text.
      */
     [[nodiscard]] bool IsTextureLookupLess(
@@ -147,9 +144,6 @@ namespace moho
     FileTextureRetainQueue sFileTextures;
 
     /**
-     * Address: 0x0044A710 (FUN_0044A710)
-     *
-     * What it does:
      * Locks one weak file-texture cache handle into a shared handle if the
      * pointed object is still alive.
      */
@@ -178,9 +172,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x00449F50 (FUN_00449F50, Moho::AddFileBatchTexture)
-     *
-     * What it does:
      * Moves one file texture to the front of the deferred-delete keepalive queue,
      * deduplicating existing entries and trimming to the fixed retain limit.
      */
@@ -212,9 +203,6 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044A010 (FUN_0044A010)
-     *
-     * What it does:
      * Removes one matching file texture pointer from the deferred keepalive queue.
      */
     void RemoveFileBatchTexture(
@@ -230,30 +218,34 @@ namespace moho
     }
 
     /**
-     * Address: 0x0044DF90 (FUN_0044DF90, func_GetD3DTextureData)
-     *
-     * What it does:
      * Loads one decoded `SBatchTextureData` payload through the texture-data factory.
      */
     [[nodiscard]] std::shared_ptr<SBatchTextureData> GetD3DTextureData(
       const char* const filename
     )
     {
-      // Go through the resource manager, not straight at the factory. Calling
-      // SBatchTextureDataFactory::Load here skips two things the manager does
-      // first, and the second one is fatal: it resolves the path through the
-      // mounted VFS. Every texture request arrives as a mount-point path such
-      // as "/textures/ui/common/scx_menu/small-btn/small_btn_up.dds", while the
-      // wait-handle set keys its zip entries by the archive-qualified physical
-      // path ("...\gamedata\textures.scd\textures\ui\..."). Without the
-      // resolve, DISK_MemoryMapFile misses the zip map, falls through to
-      // CreateFileW on a path beginning with a backslash, and hands back an
-      // empty buffer - so no texture in the game ever loaded, every Bitmap
-      // control reported 0x0, and each dialog collapsed onto a single point
-      // because MAUI lays controls out relative to one another's size.
-      // Engine addition (in-game launcher): pictures the UI drew in memory (moho/ui/UiArt.h) under their own
-      // prefix, which no mounted folder has.
+      // Go through the resource manager, not straight at the factory. Calling SBatchTextureDataFactory::Load
+      // here skips two things the manager does first, and the second one is fatal: it resolves the path
+      // through the mounted VFS. Every texture request arrives as a mount-point path such as
+      // "/textures/ui/common/scx_menu/small-btn/small_btn_up.dds", while the wait-handle set keys its zip
+      // entries by the archive-qualified physical path ("...\gamedata\textures.scd\textures\ui\...").
+      // Without the resolve, DISK_MemoryMapFile misses the zip map, falls through to CreateFileW on a path
+      // beginning with a backslash, and hands back an empty buffer - so no texture in the game ever loaded,
+      // every Bitmap control reported 0x0, and each dialog collapsed onto a single point because MAUI lays
+      // controls out relative to one another's size. Added in our engine implementation (in-game launcher):
+      // pictures the UI drew in memory (moho/ui/UiArt.h) under their own prefix, which no mounted folder
+      // has.
       if (filename != nullptr && uiart::IsMemoryPath(filename)) {
+        if (const auto pixels = uiart::FindPixels(filename); pixels != nullptr && pixels->width > 0) {
+          std::shared_ptr<SBatchTextureData> data(new SBatchTextureData());
+          data->mWidth = static_cast<std::uint32_t>(pixels->width);
+          data->mHeight = static_cast<std::uint32_t>(pixels->height);
+          data->mLayoutWidth = static_cast<std::uint32_t>(std::max(pixels->logicalWidth, 0));
+          data->mLayoutHeight = static_cast<std::uint32_t>(std::max(pixels->logicalHeight, 0));
+          data->mRgba.resize(pixels->rgba.size());
+          std::copy_n(pixels->rgba.data(), pixels->rgba.size(), data->mRgba.begin());
+          return data;
+        }
         const auto bytes = uiart::FindImage(filename);
         return bytes != nullptr && !bytes->empty()
           ? SBatchTextureDataFactory::FromImageBytes(
@@ -261,9 +253,9 @@ namespace moho
             )
           : nullptr;
       }
-      gpg::RType* resourceType = SBatchTextureData::sType;
+      scfa::RType* resourceType = SBatchTextureData::sType;
       if (resourceType == nullptr) {
-        resourceType = gpg::LookupRType(typeid(SBatchTextureData));
+        resourceType = scfa::LookupRType(typeid(SBatchTextureData));
         SBatchTextureData::sType = resourceType;
       }
 
@@ -274,9 +266,6 @@ namespace moho
   } // namespace
 
   /**
-   * Address: 0x00BC43A0 (FUN_00BC43A0, register_mTextureMap)
-   *
-   * What it does:
    * Static-init registration hook for the file-texture lookup map; the map's
    * sentinel storage is constructed by its own static initializer.
    */
@@ -286,9 +275,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BC43E0 (FUN_00BC43E0, register_sFileTextures)
-   *
-   * What it does:
    * Static-init registration hook for the deferred-delete retain queue; the
    * queue's storage is constructed by its own static initializer.
    */
@@ -297,9 +283,6 @@ namespace moho
     (void)sFileTextures;
   }
 
-  /**
-   * Address: 0x004483E0 (FUN_004483E0, Moho::CD3DFileBatchTexture::CD3DFileBatchTexture)
-   */
   CD3DFileBatchTexture::CD3DFileBatchTexture(
     const DataHandle& data,
     const std::uint32_t border,
@@ -312,50 +295,31 @@ namespace moho
     mFilename.assign_owned(filename.view());
   }
 
-  /**
-   * Address: 0x00448490 (FUN_00448490, Moho::CD3DFileBatchTexture::dtr)
-   * Address: 0x004484D0 (FUN_004484D0, non-deleting helper lane)
-   */
   CD3DFileBatchTexture::~CD3DFileBatchTexture()
   {
     mFilename.tidy(true, 0U);
   }
 
-  /**
-   * Address: 0x00448450 (FUN_00448450)
-   */
   bool CD3DFileBatchTexture::CanDelete() const
   {
     return mCanDelete;
   }
 
-  /**
-   * Address: 0x00448460 (FUN_00448460)
-   */
   void CD3DFileBatchTexture::MarkCanDelete()
   {
     mCanDelete = true;
   }
 
-  /**
-   * Address: 0x00448470 (FUN_00448470)
-   */
   void CD3DFileBatchTexture::ClearCanDelete()
   {
     mCanDelete = false;
   }
 
-  /**
-   * Address: 0x00448480 (FUN_00448480)
-   */
   const fa::string& CD3DFileBatchTexture::GetFilename() const
   {
     return mFilename;
   }
 
-  /**
-   * Address: 0x00448500 (FUN_00448500, Moho::CD3DFileBatchTexture::OnClose)
-   */
   void CD3DFileBatchTexture::OnClose(
     CD3DFileBatchTexture* const texture
   )
@@ -392,14 +356,8 @@ namespace moho
     );
   }
 
-  /**
-   * Address: 0x004486F0 (FUN_004486F0, Moho::CD3DBatchTexture::FromFile)
-   * Address: 0x0044DF30 (FUN_0044DF30, shared_ptr assignment helper lane)
-   * Address: 0x0044E050 (FUN_0044E050, shared_ptr raw-assign helper lane)
-   * Address: 0x0044EC00 (FUN_0044EC00, shared_count with OnClose deleter lane)
-   */
   std::shared_ptr<CD3DBatchTexture> CD3DBatchTexture::FromFile(
-    const gpg::StrArg filename,
+    const scfa::StrArg filename,
     const std::uint32_t border
   )
   {
@@ -424,11 +382,11 @@ namespace moho
     }
 
     const bool keepStats = batch_texture_stats::Enabled();
-    const std::int64_t loadStart = keepStats ? gpg::gal::RenderProfiler::NowTicks() : 0;
+    const std::int64_t loadStart = keepStats ? scfa::gal::RenderProfiler::NowTicks() : 0;
     std::shared_ptr<SBatchTextureData> textureData = GetD3DTextureData(normalizedPath);
-    const std::int64_t loadTicks = keepStats ? gpg::gal::RenderProfiler::NowTicks() - loadStart : 0;
+    const std::int64_t loadTicks = keepStats ? scfa::gal::RenderProfiler::NowTicks() - loadStart : 0;
     if (!textureData) {
-      gpg::Logf("Unable to load texture from file: %s", normalizedPath);
+      scfa::Logf("Could not load texture from file: %s", normalizedPath);
       return outTexture;
     }
 

@@ -25,14 +25,14 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-// Provide SCFA_LAYOUT_ASSERT / SCFA_ARCH_* for the included engine headers.
-#include "platform/LayoutAsserts.h"
+// Provide SCFA_ARCH_* for the included engine headers.
+#include "platform/PlatformDefines.h"
 #include "legacy/containers/Vector.h"
 #include "legacy/containers/String.h"
 #include "moho/misc/CountedObject.h"
 #include "platform/posix/win32/Windows.h"
 #include "legacy/containers/String.cpp"
-#include "gpg/gal/GpuDriven.h"
+#include "scfa/gal/GpuDriven.h"
 
 #ifndef _WIN32
 // Only the diagnostic environment lookup is platform-adapted. Tests require
@@ -55,7 +55,7 @@ inline int getenv_s(
   return 0;
 }
 #endif
-namespace gpg::gal
+namespace scfa::gal
 {
   struct VertexBufferContext
   {
@@ -150,7 +150,7 @@ namespace gpg::gal
     )
     {}
   };
-} // namespace gpg::gal
+} // namespace scfa::gal
 inline constexpr int kParticleBufferCapacity = 200;
 inline constexpr std::uint32_t kTrailSegmentCapacity = 100;
 namespace moho
@@ -231,12 +231,12 @@ namespace moho
   };
   using CountedPtr_CParticleTexture = CountedPtr<CParticleTexture>;
 } // namespace moho
-#include "Wm3Vector3.h"
-namespace gpg
+#include "moho/math/Vector3.h"
+namespace scfa
 {
   class ReadArchive;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 namespace moho
 {
 #include "ParticlePayload.inc"
@@ -249,13 +249,13 @@ namespace moho
       std::uint8_t data[0x5C];
     };
     int mMaxParticles = kParticleBufferCapacity;
-    std::shared_ptr<gpg::gal::VertexBuffer> mInstanceVertexBuffer;
+    std::shared_ptr<scfa::gal::VertexBuffer> mInstanceVertexBuffer;
     ParticleBuffer()
     {
-      gpg::gal::VertexBufferContext context{};
+      scfa::gal::VertexBufferContext context{};
       context.stride_ = sizeof(Instanced);
       context.vertexCount_ = mMaxParticles;
-      mInstanceVertexBuffer = gpg::gal::Device::GetInstance()->CreateVertexBuffer(&context);
+      mInstanceVertexBuffer = scfa::gal::Device::GetInstance()->CreateVertexBuffer(&context);
     }
     Instanced* Lock(
       int count
@@ -286,15 +286,15 @@ namespace moho
       int first
     )
     {
-      gpg::gal::Device::GetInstance()->RecordDraw(mInstanceVertexBuffer, count, first, true);
+      scfa::gal::Device::GetInstance()->RecordDraw(mInstanceVertexBuffer, count, first, true);
     }
     void RenderInstances(
-      const std::shared_ptr<gpg::gal::VertexBuffer>& source,
+      const std::shared_ptr<scfa::gal::VertexBuffer>& source,
       int count,
       int first
     )
     {
-      gpg::gal::Device::GetInstance()->RecordDraw(source, count, first, false);
+      scfa::gal::Device::GetInstance()->RecordDraw(source, count, first, false);
     }
   };
   struct SParticleRenderInterval
@@ -453,11 +453,11 @@ namespace moho
 namespace
 {
   using namespace moho;
-  using gpg::gal::Copy;
-  using gpg::gal::VertexBuffer;
+  using scfa::gal::Copy;
+  using scfa::gal::VertexBuffer;
   constexpr std::size_t kStride = sizeof(ParticleBuffer::Instanced);
   std::vector<int> DrawnIds(
-    const gpg::gal::Device& device
+    const scfa::gal::Device& device
   )
   {
     std::vector<int> ids;
@@ -481,7 +481,7 @@ namespace
     return ids;
   }
   void ExpectExactBytes(
-    const gpg::gal::Draw& draw,
+    const scfa::gal::Draw& draw,
     const ParticleBuffer& buffer,
     int first,
     int count
@@ -493,7 +493,7 @@ namespace
   class ParticleUpload : public testing::Test
   {
   protected:
-    gpg::gal::Device device;
+    scfa::gal::Device device;
     void SetUp() override
     {
       beforeLock = {};
@@ -504,7 +504,7 @@ namespace
       ASSERT_EQ(std::getenv(SCFA_ENV("PARTICLE_BATCH_DIAG")), nullptr) << "Unset diagnostics for ordinary batching";
       sParticleGather = {};
       sParticleMirror = {};
-      gpg::gal::Device::current = &device;
+      scfa::gal::Device::current = &device;
       const char* linear = std::getenv("PARTICLE_LINEAR_UPLOAD");
       const char* batch = std::getenv("PARTICLE_BATCH");
       ren_ParticleLinearUpload = linear != nullptr ? std::atoi(linear) : 0;
@@ -520,7 +520,7 @@ namespace
       failLock = false;
       sParticleGather = {};
       sParticleMirror = {};
-      gpg::gal::Device::current = nullptr;
+      scfa::gal::Device::current = nullptr;
     }
     void ClearTrace()
     {
@@ -540,10 +540,11 @@ namespace
     }
   };
 
-  static_assert(!std::is_trivially_copyable_v<SWorldParticle>);
-  static_assert(!std::is_nothrow_move_constructible_v<SWorldParticle>); // legacy Vector3 declaration
-  static_assert(!std::is_nothrow_move_assignable_v<SWorldParticle>);    // audited scalar-only Vector3 body
-  static_assert(!std::is_nothrow_swappable_v<SWorldParticle>);
+  static_assert(!std::is_trivially_copyable_v<SWorldParticle>); // owning texture and tag members
+  // The vector members are plain trivially copyable floats (moho/math/Vector3.h), so the
+  // particle's move assignment is as noexcept as its owning members' (production checks those).
+  static_assert(std::is_trivially_copyable_v<moho::math::Vector3<float>>);
+  static_assert(std::is_nothrow_move_assignable_v<SWorldParticle>);
   static_assert(std::is_nothrow_destructible_v<SWorldParticle>);
   void Seed(
     SParticleRenderBucket& bucket,

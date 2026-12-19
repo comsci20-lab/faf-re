@@ -99,6 +99,7 @@ function Get-InstallText([string]$a, [hashtable]$t) {
     '                            next to the exe (the engine mounts it at /scfa)',
     '  scfa-lua.nx2              fixes to FAF''s interface Lua that FAF hasn''t released yet; the engine',
     '                            uses each file only while FAF''s own file is the one it was made for',
+    '  scfa-ui.nx2               the engine''s interface textures (Updated UI visuals, the launcher''s logo)',
     '',
     'Install'
   )
@@ -184,7 +185,7 @@ foreach ($a in $archs) {
   $pdb = Join-Path $buildDir "$($t.Exe).pdb"
   if (-not (Test-Path $pdb)) { throw "$pdb not found." }
   Copy-Item $exe, $pdb $stage
-  foreach ($dll in 'dxcompiler.dll', 'dxil.dll', 'scfa-lua.nx2') {
+  foreach ($dll in 'dxcompiler.dll', 'dxil.dll', 'scfa-lua.nx2', 'scfa-ui.nx2') {
     $path = Join-Path $buildDir $dll
     if (-not (Test-Path $path)) { throw "$path not found; the build stages it next to the exe." }
     Copy-Item $path $stage

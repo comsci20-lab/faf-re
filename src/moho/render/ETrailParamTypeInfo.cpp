@@ -8,7 +8,7 @@
 
 #include "moho/render/ETrailParam.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
@@ -19,15 +19,10 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00770DD0 (FUN_00770DD0, static-init lane)
-   * Address: 0x00C02010 (FUN_00C02010, atexit destructor of the ETrailParamTypeInfo object; registered by 0x00BDCEA0)
-   *
-   * What it does:
-   * Constructs the static descriptor on first call; the constructor is what
-   * performs the `PreRegisterRType`, so one construction is the whole
-   * registration.
+   * Constructs the static descriptor on first call; the constructor is what performs the `PreRegisterRType`, so one
+   * construction is the whole registration.
    */
-  gpg::REnumType* preregister_ETrailParamTypeInfo()
+  scfa::REnumType* preregister_ETrailParamTypeInfo()
   {
     static moho::ETrailParamTypeInfo sInstance;
     return &sInstance;
@@ -35,25 +30,16 @@ namespace moho
 } // namespace moho
 
 /**
- * Address: 0x00770DD0 (FUN_00770DD0)
- *
- * What it does:
  * Preregisters the reflected `ETrailParam` enum metadata.
  */
 ETrailParamTypeInfo::ETrailParamTypeInfo()
 {
-  gpg::PreRegisterRType(typeid(ETrailParam), this);
+  scfa::PreRegisterRType(typeid(ETrailParam), this);
 }
 
-/**
- * Address: 0x00770E60 (FUN_00770E60, scalar deleting thunk)
- */
 ETrailParamTypeInfo::~ETrailParamTypeInfo() = default;
 
 /**
- * Address: 0x00770E50 (FUN_00770E50)
- *
- * What it does:
  * Returns the reflection type name literal for ETrailParam.
  */
 const char* ETrailParamTypeInfo::GetName() const
@@ -62,9 +48,6 @@ const char* ETrailParamTypeInfo::GetName() const
 }
 
 /**
- * Address: 0x00770E90 (FUN_00770E90)
- *
- * What it does:
  * Registers ETrailParam enum option names/values.
  */
 void ETrailParamTypeInfo::AddEnums()
@@ -81,24 +64,19 @@ void ETrailParamTypeInfo::AddEnums()
 }
 
 /**
- * Address: 0x00770E30 (FUN_00770E30)
- *
- * What it does:
  * Writes enum width, registers enum values, then finalizes metadata.
  */
 void ETrailParamTypeInfo::Init()
 {
   size_ = sizeof(ETrailParam);
-  gpg::RType::Init();
+  scfa::RType::Init();
   AddEnums();
   Finish();
 }
 
-// Phase-1 pre-registration: no recovered consumer resolves ETrailParam through
-// gpg::LookupRType yet. The binary builds it from the same registrar block as
-// the beam/emitter param enums (FUN_00BDCEA0), so it is pre-registered with
-// them rather than left absent from the type map. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// Phase-1 pre-registration: no consumer resolves ETrailParam through
+// scfa::LookupRType yet. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_ETrailParamTypeInfo_770dd0,
   moho::preregister_ETrailParamTypeInfo
 )

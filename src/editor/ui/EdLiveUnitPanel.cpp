@@ -46,7 +46,7 @@ namespace scfa::editor
       changed();
     };
 
-    // What it is: the build icon, its name, the game's id, army and blueprint.
+    // the build icon, its name, the game's id, army and blueprint.
     {
       std::string icon = info.blueprint;
       std::transform(icon.begin(), icon.end(), icon.begin(), [](const unsigned char c) {

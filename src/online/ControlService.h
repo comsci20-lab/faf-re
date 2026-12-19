@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP3): our control service (docs/CONTROL_SERVICE.md) as the launcher sees it:
-// the lobbies on our dedicated servers, live from GET /api/v1/events (Server-Sent Events), and a player's request for a
-// game they host (POST /api/v1/requests), signed in with the player's FAF access token (accept_access_tokens).
+// Added in our engine implementation (in-game launcher plan, WP3): our control service (docs/CONTROL_SERVICE.md) as the
+// launcher sees it: the lobbies on our dedicated servers, live from GET /api/v1/events (Server-Sent Events), and a
+// player's request for a game they host (POST /api/v1/requests), signed in with the player's FAF access token
+// (accept_access_tokens).
 
 #include <atomic>
 #include <expected>
@@ -54,8 +55,8 @@ namespace scfa::online
   };
 
   /**
-   * Engine addition: one of the service's game hosts, as a player sees it (`hosts` of the stream's snapshot, then each
-   * `host` event; docs/CONTROL_SERVICE.md, GET /api/v1/hosts).
+   * Added in our engine implementation: one of the service's game hosts, as a player sees it (`hosts` of the stream's
+   * snapshot, then each `host` event; docs/CONTROL_SERVICE.md, GET /api/v1/hosts).
    */
   struct ServerHost
   {
@@ -79,8 +80,9 @@ namespace scfa::online
   };
 
   /**
-   * Engine addition (docs/CLIENT_SERVER.md "The master server"): a server game a player's own game hosts, as the
-   * service lists it (GET /api/v1/games), and as the hosting game lists it (POST, PUT /api/v1/games).
+   * Added in our engine implementation (docs/CLIENT_SERVER.md "The master server"): a server game a player's own
+   * game hosts, as the service lists it (GET /api/v1/games), and as the hosting game lists it (POST, PUT
+   * /api/v1/games).
    */
   struct PlayerGame
   {
@@ -112,8 +114,8 @@ namespace scfa::online
       Live,
       Failed,
       /**
-       * Engine addition: a quiet service (SetQuietUntilLive) that hasn't answered yet: the player isn't shown it,
-       * and it is tried again every 60 s.
+       * Added in our engine implementation: a quiet service (SetQuietUntilLive) that hasn't answered yet: the
+       * player isn't shown it, and it is tried again every 60 s.
        */
       Unavailable,
     };
@@ -129,8 +131,8 @@ namespace scfa::online
     /** Where the player's FAF access token comes from, for the stream and for requests. */
     void SetTokens(TokenSource tokens);
     /**
-     * Engine addition: a service the build names itself, which a player may not reach (it may serve one network
-     * only): until its stream has opened once, a failure leaves it Unavailable instead of Failed. Before Start.
+     * Added in our engine implementation: a service the build names itself, which a player may not reach (it may serve
+     * one network only): until its stream has opened once, a failure leaves it Unavailable instead of Failed.
      */
     void SetQuietUntilLive(
       bool quiet
@@ -153,34 +155,49 @@ namespace scfa::online
     }
     [[nodiscard]] std::string Message() const;
     [[nodiscard]] std::vector<ServerRoom> Lobbies() const;
-    /** Engine addition: the service's game hosts by name, as its stream last told them; empty before it opened. */
+    /**
+     * Added in our engine implementation: the service's game hosts by name, as its stream last told them;
+     * empty before it opened.
+     */
     [[nodiscard]] std::vector<ServerHost> Hosts() const;
     /** Asks for a game the player hosts; the service's answer (`request`, `ref`, `placement`) or why not. */
     [[nodiscard]] std::expected<JsonNode, std::string> RequestGame(const ServerGameRequest& request);
     /**
-     * Engine addition: one of the player's requests as its host has it now (GET /api/v1/requests/<ref>, `ref` being
-     * <host>/<id>): the service's answer (`request` with `state`, `position`, `reason`, `lobby`) or why not.
+     * Added in our engine implementation: one of the player's requests as its host has it now (GET
+     * /api/v1/requests/<ref>, `ref` being <host>/<id>): the service's answer (`request` with `state`, `position`,.
      */
     [[nodiscard]] std::expected<JsonNode, std::string> FollowRequest(const std::string& ref);
-    /** Engine addition: the player's requests (GET /api/v1/requests): the service's answer (`requests`) or why not. */
+    /**
+     * Added in our engine implementation: the player's requests (GET /api/v1/requests): the service's answer
+     * (`requests`) or why not.
+     */
     [[nodiscard]] std::expected<JsonNode, std::string> PlayerRequests();
-    /** Engine addition: cancels one (DELETE /api/v1/requests/<ref>): out of the queue, or its lobby stopped. */
+    /**
+     * Added in our engine implementation: cancels one (DELETE /api/v1/requests/<ref>): out of the queue, or
+     * its lobby stopped.
+     */
     [[nodiscard]] std::expected<JsonNode, std::string> CancelRequest(const std::string& ref);
 
-    /** Engine addition: the player-hosted games, as the stream last told them; empty before it opened. */
+    /**
+     * Added in our engine implementation: the player-hosted games, as the stream last told them;
+     * empty before it opened.
+     */
     [[nodiscard]] std::vector<PlayerGame> PlayerGames() const;
     /**
-     * Engine addition: lists the game this player's game hosts (`game.id` empty: a new listing, else its heartbeat);
-     * the service's answer (`game` with its `id`, `claims`, `heartbeat_seconds`) or why not.
+     * Added in our engine implementation: lists the game this player's game hosts (`game.id` empty: a new listing,
+     * else its heartbeat); the service's answer (`game` with its `id`, `claims`, `heartbeat_seconds`) or why not.
      */
     [[nodiscard]] std::expected<JsonNode, std::string> ListPlayerGame(const PlayerGame& game);
-    /** Engine addition: takes the listing off (DELETE /api/v1/games/<id>). */
+    /** Added in our engine implementation: takes the listing off (DELETE /api/v1/games/<id>). */
     [[nodiscard]] std::expected<JsonNode, std::string> UnlistPlayerGame(const std::string& id);
-    /** Engine addition: one free seat of a listed game for this player: the answer's `join` line, or why not. */
+    /**
+     * Added in our engine implementation: one free seat of a listed game for this player: the answer's
+     * `join` line, or why not.
+     */
     [[nodiscard]] std::expected<std::string, std::string> ClaimSeat(const std::string& id, const std::string& code);
     /**
-     * Engine addition (#352): one open seat of a player's own lobby on our servers (`key` <host>/<id>) for this player
-     * (POST /api/v1/lobbies/<key>/claim): the answer's `join` line, or why not.
+     * Added in our engine implementation (#352): one open seat of a player's own lobby on our servers (`key`
+     * <host>/<id>) for this player (POST /api/v1/lobbies/<key>/claim): the answer's `join` line, or why not.
      */
     [[nodiscard]] std::expected<std::string, std::string> ClaimLobbySeat(const std::string& key);
 
@@ -212,8 +229,8 @@ namespace scfa::online
 
   /** One lobby object as the service sends it. */
   [[nodiscard]] ServerRoom ReadServerLobby(const JsonNode& node);
-  /** Engine addition: one host object as the service sends it. */
+  /** Added in our engine implementation: one host object as the service sends it. */
   [[nodiscard]] ServerHost ReadServerHost(const JsonNode& node);
-  /** Engine addition: one player-hosted game object as the service sends it. */
+  /** Added in our engine implementation: one player-hosted game object as the service sends it. */
   [[nodiscard]] PlayerGame ReadPlayerGame(const JsonNode& node);
 } // namespace scfa::online

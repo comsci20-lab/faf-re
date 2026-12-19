@@ -7,6 +7,7 @@ A desync is a multiplayer game whose players' sims stop agreeing: every 50 beats
 | Desync recorder | On by default in live multiplayer: keeps the state each beat hashes for the recent beats in memory, copied as bytes (`/nodesyncdump` turns it off). After a mismatch it writes `desync_<game id>_beat<N>_army<A>.zip` into the folder of the game's log file (`/log`; the working folder without it); the log names the folder at game start. `/desyncrecorder` records the full sync log instead, call trace included, at a sim-time cost | #216 | [Desync recorder](SWITCHES.md#desync-recorder) |
 | `tools/cmd/desync-diff` | Compares two players' dumps and prints the first value that differs: beat, entity, field; also the desync server's dump receiver | #217 | [README](../tools/cmd/desync-diff/README.md) |
 | Desync telemetry | Off unless the player agreed: `/telemetry` on the command line, which the FAF client passes (#337); `/notelemetry` turns it off and wins. With it, a live multiplayer game sends one small record per desync and one per game end to the scfa-re desync server's OpenTelemetry collector, and uploads the dump as `.tar.gz` to its dump receiver; the switches point both at a server of your own | #218 | [Desync telemetry](SWITCHES.md#desync-telemetry) |
+| Crash reports | A crash report the player chose to send (the crash window's "Send report"), or every one under `/telemetry`, goes to the same servers on the next start: the report's text to the dump receiver, one `faf.crash` record to the collector ([Crash reports](#crash-reports)) | | |
 
 This page is the setup side: what reaches the servers, how to run them, and how to check it works. Every field and switch is listed in [SWITCHES.md](SWITCHES.md#desync-telemetry). A ready server with both parts, for Docker Compose or Kubernetes, is [tools/desync-server](../tools/desync-server/README.md).
 
@@ -15,7 +16,7 @@ This page is the setup side: what reaches the servers, how to run them, and how 
 Two servers, both optional:
 
 - **OpenTelemetry collector** (records): OTLP/HTTP JSON log records, `POST <telemetry_Endpoint>/v1/logs`. No player names, FAF user ids, command line, file paths or dump contents.
-- **Dump receiver** (files): one `POST <telemetry_DumpEndpoint>` per dump, body a `.tar.gz` with the same files as the local zip, header `X-FAF-Dump: desync_<game id>_beat<N>_army<A>.tar.gz`. A dump holds player names, the sync log and the command line, with the token shown as `<token>` and the user's folder in `\Users\<name>\` and `/home/<name>/` paths as `<user>`.
+- **Dump receiver** (files): one `POST <telemetry_DumpEndpoint>` per dump, body a `.tar.gz` with the same files as the local zip, header `X-FAF-Dump: desync_<game id>_beat<N>_army<A>.tar.gz`. A dump holds player names, the sync log and the command line, with the tokens shown as `[redact]` and the user's folder in `\Users\<name>\` and `/home/<name>/` paths as `<user>`.
 
 Both get `Authorization: Bearer <telemetry_Token>` when a token is set. The token ships with the game, so it only keeps casual junk out.
 
@@ -107,12 +108,12 @@ desync-diff serve --host 0.0.0.0 --port 4319 --prefix /dumps --out /srv/faf-dump
 | `--host` | `127.0.0.1` | Address to listen on |
 | `--port` | `4319` | Port |
 | `--prefix` | `/dumps` | Path the dumps are read under; uploads are taken at any path |
-| `--out` | `received-dumps` | Storage folder; each dump goes to `<out>/<game id>/<name>.tar.gz` |
+| `--out` | `received-dumps` | Storage folder; each dump goes to `<out>/<game id>/<name>.tar.gz`, each crash report to `<out>/<game id>/<name>.txt.gz` |
 | `--token` | `FAF_UPLOAD_TOKEN` | Required `Authorization: Bearer` token for uploads; empty accepts any |
 | `--read-token` | `FAF_READ_TOKEN` | Required token for reads (`Authorization: Bearer` or `?token=`); empty lets anyone read |
 | `--max-mb` | 64 | Largest body accepted |
 
-Uploads: 201 to a stored dump (with its path), 401 to a wrong token, 400 to a name that isn't a dump name or a body that isn't a dump (`header.json` missing from the archive), 413 to an empty or oversized body. Once a game has dumps from two armies, it compares them and writes `<out>/<game id>/report.txt`: the report `desync-diff compare A B` prints for dumps on disk. Reads: `GET <prefix>/` lists the games, `<prefix>/<game id>/` a game's dumps and report, `<prefix>/<game id>/<file>` downloads one; the upload token never reads, since it ships with the game. `GET /healthz` answers `ok` without a token. It has no TLS: for a public server, run it behind a reverse proxy that terminates TLS ([tools/desync-server](../tools/desync-server/README.md)). The engine posts to the URL as given; with `--prefix` equal to that URL's path, `faf.dump.url` points at the stored file.
+Uploads: 201 to a stored dump or crash report (with its path), 401 to a wrong token, 400 to a name that is neither or a body that doesn't fit its name (`header.json` missing from a dump's archive; a crash report that isn't gzip'd text starting with the report's title or unpacks to more than 16 MB), 413 to an empty or oversized body. A crash report never starts a compare. Once a game has dumps from two armies, it compares them and writes `<out>/<game id>/report.txt`: the report `desync-diff compare A B` prints for dumps on disk. Reads: `GET <prefix>/` lists the games, `<prefix>/<game id>/` a game's dumps and report, `<prefix>/<game id>/<file>` downloads one; the upload token never reads, since it ships with the game. `GET /healthz` answers `ok` without a token. It has no TLS: for a public server, run it behind a reverse proxy that terminates TLS ([tools/desync-server](../tools/desync-server/README.md)). The engine posts to the URL as given; with `--prefix` equal to that URL's path, `faf.dump.url` points at the stored file.
 
 The client deletes its `.tar.gz` once the receiver answers 2xx, after six failed attempts (when queued, with the game-end record, then at up to four later starts), or at once on a 4xx other than 408 and 429. The zip stays on the player's disk either way.
 
@@ -125,7 +126,7 @@ Without `/telemetry` on its command line a game sends nothing: no records, no du
 /telemetrydumpendpoint https://dumps.example.org/dumps
 ```
 
-The token is this client's alone (#336): the launcher passes it, and no other player may see it. It never reaches the game log, the replay or the dump (whose copy of the command line shows `/telemetrytoken <token>`), and Lua never gets it: `GetCommandLineArg('/telemetrytoken', n)` answers `false`, and the values of an option given before it end before it.
+The token is this client's alone (#336): the launcher passes it, and no other player may see it. It never reaches the game log, the replay, a crash report or the dump (whose copy of the command line shows `/telemetrytoken [redact]`), and Lua never gets it: `GetCommandLineArg('/telemetrytoken', n)` answers `false`, and the values of an option given before it end before it. `/servertoken` and the launcher's nonce (the second value of `/scfahandoff`) are kept out the same way.
 
 The first line moves the records. The second moves the dump the recorder writes (an empty URL uploads none); the recorder is on by default in live multiplayer, and with `/nodesyncdump` there is no dump to upload. `/v1/logs` is appended to the collector URL unless it already ends with it. Records and dumps are only sent from live multiplayer games, never from replays.
 
@@ -140,7 +141,30 @@ Telemetry: dump desync_424242_beat300_army0.tar.gz (766498 bytes) posted, HTTP s
 Telemetry: 2 record(s) sent, 0 dropped, 0 kept for a retry (last HTTP status 201)
 ```
 
-What isn't sent yet waits in `scfa_telemetry_outbox_<pid>.txt` next to the game log and goes out with the next record or at the next start.
+What isn't sent yet waits in `scfa_telemetry_outbox_<pid>.txt` next to the game log and goes out with the next record or at the next start, with or without `/telemetry` then (it was agreed to when it was queued), but not with `/notelemetry`, nor in a start with `/nobugreport` and without `/telemetry`.
+
+## Desync reports to FAF
+
+FAF's API stores one desync report per player and game: `POST /game/{gameId}/desync/report` with the zip as the multipart part `file`, under the player's own sign-in with the OAuth scope `upload_desync_report`. It answers 204 when stored, 403 when the player wasn't in that game and 422 for an empty file or one over 10 MB; a second upload for the same game replaces the first (FAForever/faf-java-api#1210). The engine sends nothing there itself: it has no FAF sign-in, so the FAF client uploads, and only for a player who opted in (#708).
+
+What the client needs from the game:
+
+- **Where:** the recorder writes `desync_<game id>_beat<N>_army<A>.zip` into the folder of the `/log` file the client passes. `<game id>` is the FAF game id from the client's `/savereplay gpgnet://<host>:<port>/<game id>/<name>.SCFAreplay`, the same id the endpoint takes. A game writes at most one dump, so one zip per game.
+- **When:** after the game has ended. The zip is written about 30 beats after the mismatch, and a note found later (a player's orders that reached us altered) rewrites its `notes.txt`; the game log says `Desync recorder: wrote <path> (<bytes> bytes)` once it is on disk.
+- **Size:** at most 10 MB. A dump that would be larger leaves out beats until it fits: first those recorded after the mismatch, newest first, which only show the difference spreading, then the oldest; `notes.txt` and the game log say which went. A forced dump (`sim_DesyncDumpBeat`) keeps its newest beats and leaves out the oldest. Notes found after the zip is written stop at 32 KB, so the zip can't grow past the limit later. A dump still over 10 MB without any beats logs a warning, as FAF would refuse it.
+
+## Crash reports
+
+A game that crashes writes `scfa_crash_<YYYYMMDD_HHMMSS>.txt` beside the exe (`_assert` before `.txt` for a failed assertion's report, after which the game went on), and on Windows shows the crash window. Its "Send report" button leaves `<report>.send` beside the report: the player's consent for this one report. Nothing is sent from the crashing process.
+
+A FAF client passes `/nobugreport` on every start and `/telemetry` only for a player who opted in. Started with `/nobugreport` and without `/telemetry`, or with `/notelemetry`, the game sends nothing at all and the crash window has no "Send report"; with `/telemetry` the window asks nothing and marks the report itself ("Sent on next start").
+
+On the next start the game sends, newest first and at most five at a time, each report from the last 14 days that has `<report>.send`, or every unsent one when it runs with `/telemetry`; with `/notelemetry`, or `/nobugreport` without `/telemetry`, none. Linux and Android show no crash window (the report's path goes to stderr), so only `/telemetry` sends theirs. Headless and the game server send none. Each report goes through the same scrub as a dump (tokens `[redact]`, the user's folder `<user>`), then:
+
+- to the dump receiver as `crash_<game id>_<YYYYMMDD_HHMMSS>[_assert]_<8 hex>.txt.gz`, the report's text gzip'd; `<game id>` is the FAF game the crash happened in, from the report's Game section, or `local` outside an online game;
+- to the collector as one `faf.crash` record (severity 17, `ERROR`) with `faf.game.id`, `faf.crash.kind` (`crash` or `assert`), `faf.crash.reason` (the exception, or the engine's reason), `faf.crash.signature` (up to five function names from the top of the crashing thread's stack, joined by ` < `, for grouping the same crash), `faf.crash.map`, `faf.crash.stamp`, `faf.crash.file`, `faf.crash.url` and `faf.crash.bytes`.
+
+`<report>.sent`, holding the upload's name, marks it done once it is queued; an upload that fails (no network, a server error) waits in the outbox like a dump and goes out at a later start. The report stays on the player's disk. The game log says `Crash reports: scfa_crash_... queued as crash_...`, then the upload's HTTP status as for a dump.
 
 ## Checking a setup locally
 

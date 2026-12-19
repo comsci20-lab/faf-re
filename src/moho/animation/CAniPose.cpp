@@ -15,10 +15,10 @@
 
 #include "platform/SpinPause.h"
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/FastVector.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/SharedPtrUtils.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/FastVector.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
 #include "moho/animation/CAniSkel.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/console/CConCommand.h"
@@ -41,34 +41,16 @@ namespace
     &sim_PoseRestStart
   );
 
-  // Address: 0x00BC9960 (FUN_00BC9960, register_CAniPoseSerializer) -- MSVC's
-  // own compiler-generated dynamic initializer for this global runs the real
-  // `gpg::SerSaveLoadHelper<CAniPose>` ctor (self-links into `sNewHelpers`,
-  // binds `mLoadCallback`/`mSaveCallback` to the template's `Deserialize`/
-  // `Serialize`, which forward to `CAniPose::MemberDeserialize`/
-  // `MemberSerialize`, installs the vtable) and registers the real mangled
-  // destructor (`??1CAniPoseSerializer@Moho@@QAE@@Z`, 0x00BF4610) via
-  // `atexit`. There is no hand-written "register" function for this in the
-  // original source -- matches `gpg::PrimitiveSerHelper<T,IntType>`'s
-  // already-established modeling. See `gpg::SerSaveLoadHelper<T>`'s
-  // class-level comment in Reflection.h.
+  // See `scfa::SerSaveLoadHelper<T>`'s class-level comment in Reflection.h.
   moho::CAniPoseSerializer gCAniPoseSerializer;
 
-  // Address: 0x00BC99C0 (FUN_00BC99C0, register_CAniPoseBoneSerializer) --
   // same shape as gCAniPoseSerializer above, for
-  // `gpg::SerSaveLoadHelper<CAniPoseBone>`; real mangled destructor
-  // `??1CAniPoseBoneSerializer@Moho@@QAE@@Z` at 0x00BF46A0.
+  // `scfa::SerSaveLoadHelper<CAniPoseBone>`.
   moho::CAniPoseBoneSerializer gCAniPoseBoneSerializer;
 
   /**
-   * Address: 0x00BC9960 (FUN_00BC9960, register_CAniPoseSerializer)
-   *
-   * What it does:
-   * Forces this translation unit's global `CAniPoseSerializer` instance to
-   * link into the reflection bootstrap sequence. The ctor/vtable-install/
-   * atexit-dtor-registration sequence this address decompiles to is MSVC's
-   * own compiler-generated dynamic initializer for `gCAniPoseSerializer` (see
-   * the Doxygen comment on that global above), not hand-written source.
+   * Forces this translation unit's global `CAniPoseSerializer` instance to link
+   * into the reflection bootstrap sequence.
    */
   void register_CAniPoseSerializer()
   {
@@ -76,9 +58,6 @@ namespace
   }
 
   /**
-   * Address: 0x00BC99C0 (FUN_00BC99C0, register_CAniPoseBoneSerializer)
-   *
-   * What it does:
    * Same forcing role as `register_CAniPoseSerializer`, for
    * `gCAniPoseBoneSerializer`.
    */
@@ -111,31 +90,7 @@ namespace
     return transform;
   }
 
-  struct PoseDualTransformTailLane
-  {
-    float lane00;
-    float lane04;
-    float lane08;
-    float lane0C;
-    float lane10;
-    float lane14;
-    float lane18;
-    float lane1C;
-    float lane20;
-    float lane24;
-    float lane28;
-    float lane2C;
-    float lane30;
-    float lane34;
-    float lane38;
-    float lane3C;
-  };
-  SCFA_LAYOUT_ASSERT(sizeof(PoseDualTransformTailLane) == 0x40, "PoseDualTransformTailLane size must be 0x40");
-
   /**
-   * Address: 0x0054C210 (FUN_0054C210)
-   *
-   * What it does:
    * Initializes one pose-bone array runtime lane set to use its inline storage
    * block: begin/end/original point at inline, capacity points one element past.
    */
@@ -165,9 +120,7 @@ namespace
     return lhs.pos_ != rhs.pos_ || lhs.orient_ != rhs.orient_;
   }
 
-  // `CAniPoseBone::mCompositeDirty` states. The binary stores only 0 (valid) and 1 (dirty); the
-  // transient busy state is an engine addition that lives only while one thread recomputes the
-  // composite in `GetCompositeTransform`.
+  // `CAniPoseBone::mCompositeDirty` states.
   constexpr std::uint8_t kCompositeValid = 0u;
   constexpr std::uint8_t kCompositeDirty = 1u;
   constexpr std::uint8_t kCompositeBusy = 2u;
@@ -218,13 +171,10 @@ namespace moho
 
 namespace moho
 {
-  gpg::RType* CAniPoseBone::sType = nullptr;
-  gpg::RType* CAniPose::sType = nullptr;
+  scfa::RType* CAniPoseBone::sType = nullptr;
+  scfa::RType* CAniPose::sType = nullptr;
 
   /**
-   * Address: 0x0054C9C0 (FUN_0054C9C0, Moho::CAniPoseBone::CAniPoseBone)
-   *
-   * What it does:
    * Copy-constructs one pose-bone lane including transform payload, owning pose
    * link, parent link, and visibility flags.
    */
@@ -242,22 +192,11 @@ namespace moho
     mCompositeTransform = copy.mCompositeTransform;
     mVisible = copy.mVisible;
     mSkipNextInterp = copy.mSkipNextInterp;
-#if !SCFA_ARCH_64BIT
-    pad_1E_1F[0] = copy.pad_1E_1F[0];
-    pad_1E_1F[1] = copy.pad_1E_1F[1];
-    pad_4A_4B[0] = copy.pad_4A_4B[0];
-    pad_4A_4B[1] = copy.pad_4A_4B[1];
-#endif
   }
 
   /**
-   * Address: 0x0054EC50 (FUN_0054EC50, Moho::CAniPoseBone::operator=)
-   *
-   * What it does:
-   * Copy-assigns one pose-bone lane field-by-field (mirroring the copy-ctor,
-   * including the alignment pad bytes), emitting the FST/FLD per-field copy the
-   * release binary uses. Drives the per-element copy in
-   * CAniPoseBoneTypeInfo's range copy-assign helper.
+   * Copy-assigns one pose-bone lane field-by-field (mirroring the copy-ctor),
+   * emitting the FST/FLD per-field copy the release binary uses.
    */
   CAniPoseBone& CAniPoseBone::operator=(
     const CAniPoseBone& copy
@@ -267,46 +206,21 @@ namespace moho
     mCompositeDirty = LoadCopyableCompositeState(copy);
     mCompositeTransform = copy.mCompositeTransform;
     mCompositeIsLocal = copy.mCompositeIsLocal;
-#if !SCFA_ARCH_64BIT
-    pad_1E_1F[0] = copy.pad_1E_1F[0];
-    pad_1E_1F[1] = copy.pad_1E_1F[1];
-#endif
     mLocalTransform = copy.mLocalTransform;
     mIdx = copy.mIdx;
     mPose = copy.mPose;
     mParent = copy.mParent;
     mVisible = copy.mVisible;
     mSkipNextInterp = copy.mSkipNextInterp;
-#if !SCFA_ARCH_64BIT
-    pad_4A_4B[0] = copy.pad_4A_4B[0];
-    pad_4A_4B[1] = copy.pad_4A_4B[1];
-#endif
     return *this;
   }
 
   /**
-   * Address: 0x0054BC00 (FUN_0054BC00, Moho::CAniPoseBone::Rotate)
-   *
-   * What it does:
-   * Applies one local-space quaternion delta to this bone orientation and
-   * marks the owning pose lane dirty for composite rebuild.
-   *
-   * Decoded lane by lane from the disassembly, with `ecx` the `rotation`
-   * argument and the existing orientation at `[eax+20h..2Ch]`:
-   *
-   *   0x0054BC27..0x0054BC53  w = a0*b0 - a1*b1 - a2*b2 - a3*b3
-   *   0x0054BC57..0x0054BC79  x = a0*b1 + a3*b2 + a1*b0 - a2*b3
-   *   0x0054BC82..0x0054BCD8  y = a1*b3 + a0*b2 + a2*b0 - a3*b1
-   *   0x0054BCDC..0x0054BD03  z = a2*b1 + a0*b3 + a3*b0 - a1*b2
-   *
-   * The scalar term is positive in lane 0, so this is an ordinary scalar-first
-   * product, not the scalar-first one a prior revision assumed. And the cross
-   * terms carry the opposite sign to `rotation * orient_`: the binary composes
-   * `orient_ * rotation`, with the existing orientation as the LEFT operand.
-   * The previous body had both the convention and the operand order wrong.
+   * Applies one local-space quaternion delta to this bone orientation and marks the owning pose lane dirty for
+   * composite rebuild.
    */
   void CAniPoseBone::Rotate(
-    const Wm3::Quaternionf& rotation
+    const moho::math::Quaternionf& rotation
   )
   {
     mLocalTransform.orient_ = MultiplyQuat(mLocalTransform.orient_, rotation);
@@ -316,9 +230,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054BDD0 (FUN_0054BDD0)
-   *
-   * What it does:
    * Replaces this bone local transform and marks the owning pose lane dirty.
    */
   void CAniPoseBone::SetLocalTransform(
@@ -332,9 +243,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054BEC0 (FUN_0054BEC0, Moho::CAniPoseBone::GetCompositeTransform)
-   *
-   * What it does:
    * Returns this bone composite transform, lazily rebuilding from parent/local
    * lanes when the dirty flag is set.
    */
@@ -342,11 +250,9 @@ namespace moho
   {
     auto* const self = const_cast<CAniPoseBone*>(this);
 
-    // Engine addition: the binary tests and clears `mCompositeDirty` with plain byte moves, so two
-    // threads reading the same dirty bone would both write the cache. That happens when sim jobs aim
-    // at another unit's bone, or when the render thread reads a pose the sim still reads. The byte
-    // now doubles as a publication flag. Exactly one reader claims the recompute (dirty -> busy);
-    // the others wait for the published value. Single-threaded, this is the binary's behaviour.
+    // That happens when sim jobs aim at another unit's bone, or when the render thread reads a pose
+    // the sim still reads. The byte now doubles as a publication flag. Exactly one reader claims the
+    // recompute (dirty -> busy); the others wait for the published value.
     std::atomic_ref<std::uint8_t> state(self->mCompositeDirty);
     for (;;) {
       std::uint8_t observed = state.load(std::memory_order_acquire);
@@ -362,13 +268,6 @@ namespace moho
       }
     }
 
-    // Branch polarity is the binary's, at 0x0054BED1..0x0054BF0C: a NON-ZERO
-    // `mCompositeIsLocal` takes the local-only path (0x0054BED7 copies
-    // `mLocalTransform` at +0x20 straight into `mCompositeTransform` at +0x00),
-    // and a ZERO one falls through to `loc_54BF0C`, which composes against the
-    // parent bone (+0x44) or, with no parent, against the owning pose's root
-    // transform (`[esi+40h] + 0x0C` == `CAniPose::mLocalTransform`).
-    //
     // These two arms were swapped here. Skeleton bones carry the flag clear, so
     // every bone took the local-only arm, the pose root was never folded in,
     // and every skinned mesh was posed at the world origin - which is why units
@@ -390,9 +289,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063EE30 (FUN_0063EE30, sub_63EE30)
-   *
-   * What it does:
    * Resolves this pose-bone lane into the owning skeleton-bone lane and
    * returns null when the bone index is not valid for that skeleton.
    */
@@ -409,15 +305,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0063A660 (FUN_0063A660, sub_63A660)
-   *
-   * What it does:
-   * Returns the bone-name string for this pose-bone, resolved through the
-   * pose's skeleton's `mBones[mIdx].mBoneName` (bone-name slot at +0x00 of
-   * `SAniSkelBone`). The skeleton is held briefly via a ref-counted
-   * `shared_ptr<const CAniSkel>` so the bone-array pointers remain valid
-   * for the lookup; the shared-pointer drop on return matches the MSVC8
-   * out-of-line release that the binary emits at the function's tail.
+   * Returns the bone-name string for this pose-bone, resolved through the pose's skeleton's `mBones[mIdx].mBoneName`
+   * (bone-name slot of `SAniSkelBone`).
    */
   const char* CAniPoseBone::GetBoneName() const
   {
@@ -434,9 +323,6 @@ namespace moho
     return (targetBone != nullptr) ? targetBone->mBoneName : nullptr;
   }
 
-  /**
-   * Address: 0x0054BE30 (FUN_0054BE30, Moho::CAniPoseBone::SetVisibleRecur)
-   */
   std::uint32_t CAniPoseBone::SetVisibleRecur(
     const bool visible
   )
@@ -466,30 +352,24 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054F630 (FUN_0054F630, Moho::CAniPoseBone::MemberSerialize)
-   *
-   * What it does:
    * Writes one bone's local-space flag, local transform lane, visibility, and
    * skip-interpolation flag in archive order.
    */
   void CAniPoseBone::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     archive->WriteBool(mCompositeIsLocal);
 
-    const gpg::RRef nullOwner{};
-    archive->Write(gpg::RTypeOf<moho::VTransform>(), &mLocalTransform, nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Write(scfa::RTypeOf<moho::VTransform>(), &mLocalTransform, nullOwner);
 
     archive->WriteBool(mVisible);
     archive->WriteBool(mSkipNextInterp);
   }
 
-  /**
-   * Address: 0x0054F5C0 (FUN_0054F5C0, Moho::CAniPoseBone::MemberDeserialize)
-   */
   void CAniPoseBone::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     mCompositeDirty = 1u;
@@ -501,8 +381,8 @@ namespace moho
     archive->ReadBool(&compositeIsLocal);
     mCompositeIsLocal = compositeIsLocal ? 1u : 0u;
 
-    const gpg::RRef nullOwner{};
-    archive->Read(gpg::RTypeOf<moho::VTransform>(), &mLocalTransform, nullOwner);
+    const scfa::RRef nullOwner{};
+    archive->Read(scfa::RTypeOf<moho::VTransform>(), &mLocalTransform, nullOwner);
 
     bool visible = false;
     archive->ReadBool(&visible);
@@ -514,16 +394,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054AF00 (FUN_0054AF00, ??0CAniPose@Moho@@QAE@V?$shared_ptr@$$CBVCAniSkel@Moho@@@boost@@M@Z)
-   *
-   * What it does:
-   * Stores the pose's skeleton handle and source scale, then builds one pose
-   * bone per skeleton bone, seeded from the skeleton's rest pose: the rest
-   * offset scaled by `scale`, the rest orientation verbatim, the parent link
-   * resolved from the skeleton hierarchy, and the bone marked **visible**.
-   *
-   * A null skeleton falls back to `CAniSkel::GetDefaultSkeleton()`
-   * (0x0054AF4C..0x0054AFE9), so a pose always has a skeleton to size against.
+   * Stores the pose's skeleton handle and source scale, then builds one pose bone per skeleton bone, seeded from the
+   * skeleton's rest pose: the rest offset scaled by `scale`, the rest orientation verbatim.
    */
   CAniPose::CAniPose(
     const std::shared_ptr<const CAniSkel> skeleton,
@@ -533,11 +405,11 @@ namespace moho
     , mScale(scale)
     , mLocalTransform(MakeIdentityPoseTransform())
 #if SCFA_ARCH_64BIT
-    , mMaxOffset(gpg::nInf)
+    , mMaxOffset(scfa::nInf)
     , mBones()
 #else
     , mBones()
-    , mMaxOffset(gpg::nInf)
+    , mMaxOffset(scfa::nInf)
 #endif
   {
     InitializePoseBonesInlineStorage(*this);
@@ -546,8 +418,8 @@ namespace moho
       mSkeleton = CAniSkel::GetDefaultSkeleton();
     }
 
-    // Bone count comes straight off the skeleton's own array (0x0054AFEC:
-    // `mBones._Mylast - mBones._Myfirst`, zero when the array is unallocated).
+    // Bone count comes straight off the skeleton's own array (zero when the
+    // array is unallocated).
     const std::uint32_t boneCount = mSkeleton ? static_cast<std::uint32_t>(mSkeleton->mBones.size()) : 0u;
 
     CAniPoseBone fillBone{};
@@ -571,9 +443,6 @@ namespace moho
 #if SCFA_ARCH_64BIT
         mWrittenBones = kAllBonesWritten;
 #endif
-        // Ground truth dereferences the skeleton bone unconditionally here; the
-        // resize above sized this loop from the same array, so the lookup only
-        // fails if the skeleton mutates underneath us.
         continue;
       }
 
@@ -592,9 +461,9 @@ namespace moho
         ? &bonesBegin[static_cast<std::uint32_t>(parentIndex)]
         : nullptr;
 
-      // 0x0054B155..0x0054B17A: rest position from the skeleton bone at +0x18 scaled by
-      // `scale`, rest orientation at +0x08 verbatim -- the same +0x08 transform
-      // UpdateBones (0x0054B5F0) and MoveManipulator (0x0063FDD0) use.
+      // Rest position from the skeleton bone scaled by `scale`, rest
+      // orientation verbatim -- the same rest transform UpdateBones
+      // and MoveManipulator use.
       const VTransform& rest = skeletonBone->mLocalTransform;
       poseBone.mLocalTransform.pos_.x = rest.pos_.x * scale;
       poseBone.mLocalTransform.pos_.y = rest.pos_.y * scale;
@@ -607,9 +476,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054B290 (FUN_0054B290, ??0CAniPose@Moho@@QAE@ABV01@@Z)
-   *
-   * What it does:
    * Initializes one pose to default storage/layout lanes and then overwrites
    * that state from `copy`.
    */
@@ -632,25 +498,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054DBE0 (FUN_0054DBE0, Moho::CAniPose::~CAniPose)
-   *
-   * IDA signature:
-   * void *__usercall sub_54DBE0@<eax>(_DWORD *a1@<eax>);
-   *
-   * What it does:
-   * Releases `mBones`' heap storage when it has grown past its single
-   * inline bone slot (`mBegin != mOriginal`): frees the heap buffer,
-   * rebinds `begin`/`capacity` back to inline storage. `end` is then rebased to `begin` unconditionally. `mSkeleton`'s
-   * shared skeleton handle is released immediately afterward -- that is
-   * `boost::shared_ptr<const CAniSkel>`'s own destructor, which the
-   * compiler runs automatically right after this body and folds into the
-   * same out-of-line function (the trailing interlocked-decrement /
-   * `dispose()` / `weak_release()`-`destroy()` sequence the binary emits
-   * here). `~CAniPose() = default` previously left both steps to implicit
-   * member destruction, but `CAniPoseBoneArray` (`mBones`) has no
-   * destructor of its own, so the heap buffer leaked on every pose with
-   * more than one bone -- this body is that missing cleanup, not new
-   * behavior.
+   * Releases `mBones`' heap storage when it has grown past its single inline bone slot (`mBegin != mOriginal`): frees
+   * the heap buffer, rebinds `begin`/`capacity` back to inline storage.
    */
   CAniPose::~CAniPose()
   {
@@ -663,9 +512,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054B330 (FUN_0054B330, ?OverwritePose@CAniPose@Moho@@QAEXABV12@@Z)
-   *
-   * What it does:
    * Copies pose-level state and rebuilds destination per-bone parent pointers
    * from the destination skeleton bone hierarchy.
    */
@@ -673,7 +519,8 @@ namespace moho
     const CAniPose& copy
   )
   {
-    NoteVisibilityWritten(); // engine addition (sim_PoseVisibilityToken): the bones' visible flags are copied below
+    NoteVisibilityWritten(); // Added in our engine implementation (sim_PoseVisibilityToken): the bones' visible flags
+                             // are copied below
     mSkeleton = copy.mSkeleton;
     mScale = copy.mScale;
     mLocalTransform = copy.mLocalTransform;
@@ -758,9 +605,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054B5F0 (FUN_0054B5F0, ?UpdateBones@CAniPose@Moho@@QAEXXZ)
-   *
-   * What it does:
    * Seeds destination pose-bone local transforms from skeleton bind lanes and
    * resets per-bone composite invalidation flags.
    */
@@ -780,7 +624,7 @@ namespace moho
     const std::int32_t destinationBoneCount = static_cast<std::int32_t>(destinationEnd - destinationBegin);
     const float scale = mScale;
 #if SCFA_ARCH_64BIT
-    NoteEdited(); // engine addition (sim_PoseSteadySkip)
+    NoteEdited(); // Added in our engine implementation (sim_PoseSteadySkip)
 #endif
     if (destinationBoneCount <= static_cast<std::int32_t>(skeleton->mBones.size())) {
       mKnownState |= kBonesAtRest;
@@ -832,8 +676,8 @@ namespace moho
           continue;
         }
 
-        // 0x0054B64A..0x0054B679: the skeleton bone's rest transform at +0x08 is copied lane
-        // for lane -- orientation verbatim, position scaled.
+        // The skeleton bone's rest transform is copied lane for lane
+        // -- orientation verbatim, position scaled.
         const VTransform& rest = skeletonBone->mLocalTransform;
         CAniPoseBone& destinationBone = destinationBegin[index];
         destinationBone.mLocalTransform.pos_.x = rest.pos_.x * scale;
@@ -866,7 +710,7 @@ namespace moho
     }
 
 #if SCFA_ARCH_64BIT
-    NoteEdited(); // engine addition (sim_PoseSteadySkip)
+    NoteEdited(); // Added in our engine implementation (sim_PoseSteadySkip)
 #endif
     // What `SetWorldTransform` leaves after `OverwritePose` gave this pose the previous one's transform.
     const VTransform world =
@@ -874,8 +718,8 @@ namespace moho
 
     if ((mKnownState & previous.mKnownState & kAllBonesVisible) == 0u) {
 #if SCFA_ARCH_64BIT
-      // Engine addition (sim_PoseVisibilityToken): the same token means the same flags; the copy reads one line
-      // per bone of the previous pose, and the flags hardly ever change between steps.
+      // Added in our engine implementation (sim_PoseVisibilityToken): the same token means the same flags; the
+      // copy reads one line per bone of the previous pose, and the flags hardly ever change between steps.
       const bool sameFlags =
         sim_PoseVisibilityToken && mVisibilityToken != 0u && mVisibilityToken == previous.mVisibilityToken;
       if (!sameFlags) {
@@ -905,7 +749,8 @@ namespace moho
 
     if (!atRest) {
 #if SCFA_ARCH_64BIT
-      // Engine addition (sim_PoseDeltaRest): the bones not written since the last rest still hold it at this scale.
+      // Added in our engine implementation (sim_PoseDeltaRest): the bones not written since the last rest still
+      // hold it at this scale.
       if (!sameScale || !sim_PoseDeltaRest || !ResetWrittenBones(sameWorld)) {
         UpdateBones();
       }
@@ -980,10 +825,6 @@ namespace moho
 #endif
 
   /**
-   * Address: 0x0054B6D0 (FUN_0054B6D0, ?CopyPose@CAniPose@Moho@@QAEXPBV12@_N@Z)
-   * Mangled: ?CopyPose@CAniPose@Moho@@QAEXPBV12@_N@Z
-   *
-   * What it does:
    * Copies one source pose's local transform and bone-local lanes into this
    * pose and marks copied destination lanes composite-dirty.
    */
@@ -1043,10 +884,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054B550 (FUN_0054B550, ?SetWorldTransform@CAniPose@Moho@@QAEXABVVTransform@2@@Z)
-   * Mangled: ?SetWorldTransform@CAniPose@Moho@@QAEXABVVTransform@2@@Z
-   *
-   * What it does:
    * Applies one new pose-world transform and invalidates composite caches for
    * non-local bones whose parent lane is root or already dirty.
    */
@@ -1060,7 +897,7 @@ namespace moho
 
     mLocalTransform = transform;
 #if SCFA_ARCH_64BIT
-    NoteEdited(); // engine addition (sim_PoseSteadySkip)
+    NoteEdited(); // Added in our engine implementation (sim_PoseSteadySkip)
 #endif
 
     CAniPoseBone* const bonesBegin = mBones.begin();
@@ -1082,9 +919,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054B770 (FUN_0054B770, ?InterpolatePose@CAniPose@Moho@@QAEXMPBV12@0H@Z)
-   *
-   * What it does:
    * Interpolates pose transforms and bone lanes from two source poses using
    * the requested blend factor.
    */
@@ -1107,7 +941,7 @@ namespace moho
     mLocalTransform.pos_.y = sourcePosY + ((targetPosY - sourcePosY) * interp);
     mLocalTransform.pos_.z = sourcePosZ + ((targetPosZ - sourcePosZ) * interp);
 
-    Wm3::Quaternionf blendedOrientation{};
+    moho::math::Quaternionf blendedOrientation{};
     QuatLERP(&targetPose->mLocalTransform.orient_, &sourcePose->mLocalTransform.orient_, &blendedOrientation, interp);
     mLocalTransform.orient_ = blendedOrientation;
 
@@ -1177,23 +1011,18 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x005E3B10 (FUN_005E3B10, ?GetSkeleton@CAniPose@Moho@@QBE?AV?$shared_ptr@$$CBVCAniSkel@Moho@@@boost@@XZ)
-   * Address: 0x007DB020 (FUN_007DB020)
-   */
   std::shared_ptr<const CAniSkel> CAniPose::GetSkeleton() const
   {
     return mSkeleton;
   }
 
-  /**
-   * Address: 0x0054B990 (FUN_0054B990, ?MarkBoneDirty@CAniPose@Moho@@AAEXH@Z)
-   */
   void CAniPose::MarkBoneDirty(
     const int idx
   )
   {
-    NoteBoneWrittenAt(idx); // engine addition (sim_PoseRestStart, sim_PoseDeltaRest): every bone write comes here
+    NoteBoneWrittenAt(
+      idx
+    ); // Added in our engine implementation (sim_PoseRestStart, sim_PoseDeltaRest): every bone write comes here
 
     CAniPoseBone* const bonesBegin = mBones.begin();
     CAniPoseBone* const bonesEnd = mBones.end();
@@ -1212,8 +1041,8 @@ namespace moho
     }
 
 #if SCFA_ARCH_64BIT
-    // Engine addition (sim_PoseDeltaRest): the bones the walk below marks are the ones under `idx`, since a bone with
-    // a dirty parent is dirty itself; their mask spares reading every later bone.
+    // Added in our engine implementation (sim_PoseDeltaRest): the bones the walk below marks are the ones under
+    // `idx`, since a bone with a dirty parent is dirty itself; their mask spares reading every later bone.
     if (sim_PoseDeltaRest) {
       const CAniSkel* const skeleton = mSkeleton.get();
       if (
@@ -1238,25 +1067,22 @@ namespace moho
   }
 
   /**
-   * Address: 0x0054F380 (FUN_0054F380, Moho::CAniPose::MemberDeserialize)
-   *
-   * What it does:
    * Loads skeleton/shared-pointer state, scalar/local transform lanes, and the
    * pose-bone array, then rebuilds each bone's owning-pose/index/parent links.
    */
   void CAniPose::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (!archive) {
       return;
     }
 
-    const gpg::RRef nullOwner{};
+    const scfa::RRef nullOwner{};
     archive->ReadPointerShared(&mSkeleton, &nullOwner);
     archive->ReadFloat(&mScale);
-    archive->Read(gpg::RTypeOf<moho::VTransform>(), &mLocalTransform, nullOwner);
-    archive->Read(gpg::RTypeOf<gpg::fastvector<moho::CAniPoseBone>>(), &mBones, nullOwner);
+    archive->Read(scfa::RTypeOf<moho::VTransform>(), &mLocalTransform, nullOwner);
+    archive->Read(scfa::RTypeOf<scfa::fastvector<moho::CAniPoseBone>>(), &mBones, nullOwner);
 
     CAniPoseBone* const bonesBegin = mBones.begin();
     CAniPoseBone* const bonesEnd = mBones.end();
@@ -1287,7 +1113,8 @@ namespace moho
 #endif
     ForgetKnownState();
 
-    // Engine addition (replay keyframes): see SIM_NoteKeyframeBlock.
+    // Added in our engine implementation (replay keyframes): see
+    // SIM_NoteKeyframeBlock.
     if (gSimExactArchive.load(std::memory_order_relaxed)) {
       std::uint64_t saved = 0;
       archive->ReadUInt64(&saved);
@@ -1295,24 +1122,22 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x0054F4F0 (FUN_0054F4F0, Moho::CAniPose::MemberSerialize)
-   */
   void CAniPose::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    const gpg::RRef nullOwner{};
-    const gpg::RRef skeletonRef =
-      gpg::MakeDerivedRef(const_cast<CAniSkel*>(mSkeleton.get()), gpg::RTypeOf<moho::CAniSkel>());
-    gpg::WriteRawPointer(archive, skeletonRef, gpg::TrackedPointerState::Shared, nullOwner);
+    const scfa::RRef nullOwner{};
+    const scfa::RRef skeletonRef =
+      scfa::MakeDerivedRef(const_cast<CAniSkel*>(mSkeleton.get()), scfa::RTypeOf<moho::CAniSkel>());
+    scfa::WriteRawPointer(archive, skeletonRef, scfa::TrackedPointerState::Shared, nullOwner);
 
     archive->WriteFloat(mScale);
-    archive->Write(gpg::RTypeOf<moho::VTransform>(), &mLocalTransform, nullOwner);
-    archive->Write(gpg::RTypeOf<gpg::fastvector<moho::CAniPoseBone>>(), &mBones, nullOwner);
+    archive->Write(scfa::RTypeOf<moho::VTransform>(), &mLocalTransform, nullOwner);
+    archive->Write(scfa::RTypeOf<scfa::fastvector<moho::CAniPoseBone>>(), &mBones, nullOwner);
     archive->WriteFloat(mMaxOffset);
 
-    // Engine addition (replay keyframes): see SIM_NoteKeyframeBlock.
+    // Added in our engine implementation (replay keyframes): see
+    // SIM_NoteKeyframeBlock.
     if (gSimExactArchive.load(std::memory_order_relaxed)) {
       archive->WriteUInt64(reinterpret_cast<std::uintptr_t>(mBones.begin()));
     }

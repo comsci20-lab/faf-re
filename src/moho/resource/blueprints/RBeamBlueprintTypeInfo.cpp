@@ -10,7 +10,7 @@
 #include "moho/resource/blueprints/RBeamBlueprint.h"
 #include "moho/resource/blueprints/REffectBlueprint.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -22,22 +22,22 @@ namespace
     return sInstance;
   }
 
-  [[nodiscard]] gpg::RRef MakeBeamBlueprintRef(
+  [[nodiscard]] scfa::RRef MakeBeamBlueprintRef(
     moho::RBeamBlueprint* object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
-    out.mType = gpg::RTypeOf<moho::RBeamBlueprint>();
+    out.mType = scfa::RTypeOf<moho::RBeamBlueprint>();
     return out;
   }
 
-  [[nodiscard]] gpg::RRef NewBeamBlueprintRef()
+  [[nodiscard]] scfa::RRef NewBeamBlueprintRef()
   {
     return MakeBeamBlueprintRef(new moho::RBeamBlueprint());
   }
 
-  [[nodiscard]] gpg::RRef ConstructBeamBlueprintRef(
+  [[nodiscard]] scfa::RRef ConstructBeamBlueprintRef(
     void* objectMemory
   )
   {
@@ -68,9 +68,6 @@ namespace
   }
 
   /**
-   * Address: 0x00510530 (FUN_00510530)
-   *
-   * What it does:
    * Binds the callback lanes used by `RBeamBlueprintTypeInfo` for object
    * allocation, placement construction, deletion, and destruction.
    */
@@ -98,60 +95,42 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x0050FA30 (FUN_0050FA30, Moho::RBeamBlueprintTypeInfo::RBeamBlueprintTypeInfo)
-   */
   RBeamBlueprintTypeInfo::RBeamBlueprintTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(RBeamBlueprint), this);
+    scfa::PreRegisterRType(typeid(RBeamBlueprint), this);
   }
 
-  /**
-   * Address: 0x0050FAF0 (FUN_0050FAF0, Moho::RBeamBlueprintTypeInfo::dtr)
-   */
   RBeamBlueprintTypeInfo::~RBeamBlueprintTypeInfo() = default;
 
-  /**
-   * Address: 0x0050FAE0 (FUN_0050FAE0, Moho::RBeamBlueprintTypeInfo::GetName)
-   */
   const char* RBeamBlueprintTypeInfo::GetName() const
   {
     return "RBeamBlueprint";
   }
 
   /**
-   * Address: 0x00510F90 (FUN_00510F90, Moho::RBeamBlueprintTypeInfo::AddBase_REffectBlueprint)
-   *
-   * What it does:
    * Registers `REffectBlueprint` as this type's reflected base at offset 0 - single
    * inheritance, so the sub-object starts where the object does.
    */
   void RBeamBlueprintTypeInfo::AddBase_REffectBlueprint(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::REffectBlueprint>(typeInfo);
+    scfa::AddReflectedBase<moho::REffectBlueprint>(typeInfo);
   }
 
-  /**
-   * Address: 0x0050FA90 (FUN_0050FA90, Moho::RBeamBlueprintTypeInfo::Init)
-   */
   void RBeamBlueprintTypeInfo::Init()
   {
     size_ = sizeof(RBeamBlueprint);
     (void)BindBeamBlueprintTypeInfoHookLanes(this);
     AddBase_REffectBlueprint(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     AddFields(this);
     Finish();
   }
 
-  /**
-   * Address: 0x0050FB90 (FUN_0050FB90, Moho::RBeamBlueprintTypeInfo::AddFields)
-   */
   void RBeamBlueprintTypeInfo::AddFields(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
     typeInfo->AddField<float>("Length", offsetof(RBeamBlueprint, Length), 3, "Total length of beam");
@@ -159,11 +138,11 @@ namespace moho
     typeInfo->AddField<float>("Thickness", offsetof(RBeamBlueprint, Thickness), 3, "Thickness of the beam");
     typeInfo->AddField<float>("LODCutoff", offsetof(RBeamBlueprint, LODCutoff), 3, "cutoff distance");
     typeInfo->AddField<fa::string>("TextureName", offsetof(RBeamBlueprint, TextureName), 3, "Filename of texture");
-    gpg::RField* const startColorField =
+    scfa::RField* const startColorField =
       typeInfo->AddField<moho::Vector4f>("StartColor", offsetof(RBeamBlueprint, StartColor));
     startColorField->mFlags = 3;
     startColorField->mDesc = "RGBA start color of beam";
-    gpg::RField* const endColorField =
+    scfa::RField* const endColorField =
       typeInfo->AddField<moho::Vector4f>("EndColor", offsetof(RBeamBlueprint, EndColor));
     endColorField->mFlags = 3;
     endColorField->mDesc = "RGBA end color of beam";
@@ -175,9 +154,6 @@ namespace moho
     typeInfo->AddField<std::int32_t>("Blendmode", offsetof(RBeamBlueprint, BlendMode), 3, "blendmode of this beam");
   }
 
-  /**
-   * Address: 0x00BC80B0 (FUN_00BC80B0, register_RBeamBlueprintTypeInfo)
-   */
   void register_RBeamBlueprintTypeInfo()
   {
     (void)AcquireRBeamBlueprintTypeInfo();
@@ -185,8 +161,8 @@ namespace moho
 } // namespace moho
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_RBeamBlueprintTypeInfo_860a8a,
   moho::register_RBeamBlueprintTypeInfo
 )

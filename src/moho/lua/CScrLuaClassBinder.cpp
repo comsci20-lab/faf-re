@@ -8,9 +8,6 @@
 namespace moho
 {
   /**
-   * Address: 0x10015A10 (FUN_10015A10)
-   *
-   * What it does:
    * Initializes a class binder record and links it into the owning init set.
    */
   CScrLuaClassBinder::CScrLuaClassBinder(
@@ -25,9 +22,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x10015A50 (FUN_10015A50)
-   *
-   * What it does:
    * Copy-constructs class binder base metadata and class factory pointer.
    */
   CScrLuaClassBinder::CScrLuaClassBinder(
@@ -38,9 +32,6 @@ namespace moho
   {}
 
   /**
-   * Address: 0x004CD460 (FUN_004CD460, Moho::CScrLuaClassBinder::Run)
-   *
-   * What it does:
    * Ensures dotted path prefixes exist as tables under globals, then writes the class object at the tail symbol.
    */
   void CScrLuaClassBinder::Run(

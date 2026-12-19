@@ -81,9 +81,8 @@ namespace scfa::editor
   LobbyOption FindLobbyOption(const std::string& text, const std::string& key);
 
   /**
-   * The text with option `key` written for a table of `groups` groups (their resource counts in `groupSizes`): values
-   * 1 (none) to groups + 1 (all of them). An option already there is replaced where it is, keeping its default when it
-   * is still one of the values; else it is added at the end of `options`. An empty `text` gives a new file.
+   * The text with option `key` written for a table of `groups` groups (their resource counts in `groupSizes`): values 1
+   * (none) to groups + 1 (all of them).
    */
   std::string WithLobbyOption(
     const std::string& text,

@@ -10,10 +10,11 @@
 #include <string_view>
 #include <vector>
 
-// Engine addition, dedicated server (plan WPR.49): the lobby's script data as the relay reads it. FAF's lobby sends Lua
-// tables between participants in `LuaObject::ToByteStream`'s form: a tag, then 0 a number as a 32-bit float, 1 a
-// string up to its NUL, 2 nil, 3 a boolean byte, 4 a table's key/value pairs up to a 5. No Lua state: the relay runs on
-// the network thread, and reads no more than a message's `Type` and its game options, which it may write back.
+// Added in our engine implementation, dedicated server (plan WPR.49): the lobby's script data as the relay reads it.
+// FAF's lobby sends Lua tables between participants in `LuaObject::ToByteStream`'s form: a tag, then 0 a number as a
+// 32-bit float, 1 a string up to its NUL, 2 nil, 3 a boolean byte, 4 a table's key/value pairs up to a 5. No Lua state:
+// the relay runs on the network thread, and reads no more than a message's `Type` and its game options, which it may
+// write back.
 
 namespace scfa::server
 {
@@ -57,10 +58,7 @@ namespace scfa::server
 
   /**
    * Plan WPR.49: FAF's lobby script data (the payload of `LOBMSG_BroadcastScriptData` / `LOBMSG_DirectScriptData`) with
-   * the match's pinned options put back. A `{Type = 'GameOptions', Options = {...}}` message (lobby.lua
-   * `SetGameOptions`) gets the match's value for each pinned key it names; a `{Type = 'GameInfo', GameInfo = {...}}`
-   * one (`SendCompleteGameStateToPeer`) gets every pinned key in its `GameOptions`. True when `payload` was rewritten;
-   * anything else, unreadable bytes included, stays as it is.
+   * the match's pinned options put back.
    */
   [[nodiscard]] bool PinGameOptions(std::vector<std::uint8_t>& payload, const SPinnedOptions& pinned);
 
@@ -74,10 +72,7 @@ namespace scfa::server
 
   /**
    * Plan WP17.6: FAF's lobby script data from a player who isn't the lobby's host, in an organiser-run lobby, where the
-   * organiser set slots, teams and the rest. `MovePlayer`, `RequestColor`, `RequestConvertToObserver` and
-   * `RequestConvertToPlayer` (lobby.lua's requests to the host) are refused; `{Type = 'PlayerOptions', Options =
-   * {...}}`
-   * (`SetPlayerOptions`, the player's own slot) keeps only `Ready`. Anything else, unreadable bytes included, stays.
+   * organiser set slots, teams and the rest.
    */
   [[nodiscard]] EPlayerScript LimitPlayerScript(std::vector<std::uint8_t>& payload);
 

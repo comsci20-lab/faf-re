@@ -12,8 +12,8 @@
 #include <string>
 #include <string_view>
 
-#include "gpg/gal/RenderTarget.hpp"
-#include "gpg/gal/Texture.hpp"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/Texture.hpp"
 
 namespace scfa_gal_tests
 {
@@ -25,14 +25,14 @@ namespace scfa_gal_tests
   /** Number of non-overlapping occurrences of `needle` in `text`. */
   [[nodiscard]] std::size_t Count(std::string_view text, std::string_view needle);
 
-  class FakeTexture final : public gpg::gal::Texture
+  class FakeTexture final : public scfa::gal::Texture
   {
   public:
-    gpg::gal::TextureContext* GetContext() override
+    scfa::gal::TextureContext* GetContext() override
     {
       return nullptr;
     }
-    gpg::gal::TextureLockRect Lock(
+    scfa::gal::TextureLockRect Lock(
       int,
       const RECT&,
       int
@@ -41,7 +41,7 @@ namespace scfa_gal_tests
       return {};
     }
     int Unlock(
-      gpg::gal::TextureLockRect
+      scfa::gal::TextureLockRect
     ) override
     {
       return 0;
@@ -53,15 +53,15 @@ namespace scfa_gal_tests
       return 0;
     }
     void SaveToBuffer(
-      gpg::MemBuffer<char>*
+      scfa::MemBuffer<char>*
     ) override
     {}
   };
 
-  class FakeRenderTarget final : public gpg::gal::RenderTarget
+  class FakeRenderTarget final : public scfa::gal::RenderTarget
   {
   public:
-    gpg::gal::RenderTargetContext* GetContext() override
+    scfa::gal::RenderTargetContext* GetContext() override
     {
       return nullptr;
     }
@@ -80,9 +80,10 @@ namespace scfa_gal_tests
   extern const char* const kDrawEffect;
 
   /**
-   * Engine addition (tessellation): an effect whose pass names a hull function returning the edge and inside
-   * factors of a 3-point patch and a domain function placing each generated point, as terrain_tess.fx does: the
-   * vertex shader only hands its position on, the domain function takes a compile-time argument.
+   * Added in our engine implementation (tessellation): an effect whose pass names a hull function returning the
+   * edge and inside factors of a 3-point patch and a domain function placing each generated point, as
+   * terrain_tess.fx does: the vertex shader only hands its position on, the domain function takes a
+   * compile-time argument.
    */
   extern const char* const kTessellatedEffect;
 } // namespace scfa_gal_tests

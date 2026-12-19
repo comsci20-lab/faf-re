@@ -59,13 +59,7 @@ namespace moho::water
   }
 
   // `rawAt(x, z)` is the raw height of a sample (any callable returning a number). Land is ground above `level` (raw
-  // height units). The result is smoothed over thirteen samples in both directions (twice a box of 6.5 units: the
-  // contours of a distance field have cusps where the shores of a bay or two islands meet, and crests that follow them
-  // show V shapes) so that neither those nor the staircase of a one-unit coast show in the contours the waves follow;
-  // 1e4 where the map has no land.
-  //
-  // `levelAt(x, z)` is the level (raw height units) a sample is compared with: one number for a flat water (the
-  // overload below), the level of the sample's own place for a sloped one (a river).
+  // height units).
   template <class RawAt, class LevelAt>
   std::vector<float> ComputeShoreDistanceLevels(
     RawAt&& rawAt,
@@ -229,19 +223,8 @@ namespace moho::water
   // counts as land.
   constexpr float kDryLevelRaw = -1.0e30f;
 
-  // The shore field of a map with water bodies (docs/WATER_SIMULATION.md, "Water bodies"): the same two fields, but
-  // per water. `domainAt(x, z)` is the water (0 the sea, a body's number) that owns the height sample (x, z) and
-  // `levelRaw[domain]` its level in raw height units (kDryLevelRaw for none). For a domain a sample is land when it is
-  // higher than the level of that domain or belongs to another domain, so the distance and the fetch of a lake end at
-  // its own shore and never run into the sea or another lake. Each wet domain is worked out on the box of its own
-  // samples with a margin (a lake costs a small fraction of the map) and its samples are copied into the result: one
-  // number per sample, the layout of ComputeShoreDistance. A map that has one domain only calls ComputeShoreDistance
-  // itself, so the result is bit for bit the old one.
-  //
-  // A river is a sloped domain: its level is not one number. `sloped[d]` (empty: none is) marks such a domain and
-  // `sampleLevel(x, z)` gives the level of a height sample (raw units, the level of its block): the sample is land when
-  // it is higher than that. A flat domain is computed as ever (the same instructions), so a map without rivers gets
-  // the very fields it got.
+  // The shore field of a map with water bodies (docs/WATER_SIMULATION.md, "Water bodies"): the same two fields, but per
+  // water.
   template <class RawAt, class DomainAt, class SampleLevel>
   std::vector<float> ComputeShoreDistanceDomainsSloped(
     RawAt&& rawAt,

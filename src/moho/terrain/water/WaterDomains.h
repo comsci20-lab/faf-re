@@ -87,11 +87,7 @@ namespace moho::water
     return levels;
   }
 
-  // The water the middle of the view looks at, on a map with several levels. The old rule (the point where the ray
-  // meets the plane of the one sea level) has no answer here: the ray has to be followed down to the first surface
-  // of any water. Marches from `pos` along `dir` in steps of `step` up to `maxT`; the first point below the water
-  // surface of its place (levelAt(x, z, level) says where there is water) is the answer, refined by bisection. A ray
-  // that meets the ground first, never goes down or meets no water gives false (the caller keeps the last centre).
+  // The water the middle of the view looks at, on a map with several levels.
   template <class GroundAt, class LevelAt>
   bool WaterWindowCentre(
     const float px,

@@ -176,8 +176,7 @@ namespace scfa::editor
     }
 
     // FAF Studio's smooth value noise (EdBrush.h, terrain.lua): one hashed value in -1..1 per lattice point, blended
-    // with a smoothstep between them; a function of the sample and the seed only, so a group's first member gives
-    // every member the same change and the dabs of a stroke join into continuous bumps.
+    // with a smoothstep between them; a function of the sample and the seed only.
     [[nodiscard]] float LatticeNoise(
       const int x,
       const int z,
@@ -686,13 +685,7 @@ namespace scfa::editor
       return brush.shape != BrushShape::Round || brush.mode == HeightBrushMode::Stamp;
     }
 
-    /**
-     * A shaped brush's (or a stamp's) weight for a sample's group and the offset it was read at, in the frame of the
-     * cursor's copy (centre 0): copy k at a sample reads the cursor's dab at the sample taken back through copy k's
-     * symmetry, which is one of the group's members (mirrors and half or quarter turns), or, for N-way turns, the
-     * sample's offset from centre k turned back by k turns. The strongest wins, as for the round brush, so a stroke
-     * across a mirror line doesn't apply twice, and every copy is the mirror or turned image of the cursor's dab.
-     */
+    /** A shaped brush's (or a stamp's) weight for a sample's group and the offset it was read at. */
     [[nodiscard]] float CursorFrameWeight(
       const int sx,
       const int sz,
@@ -802,9 +795,8 @@ namespace scfa::editor
     constexpr float kDropletGravity = 4.0f;
 
     /**
-     * Water erode (HeightBrushMode::WaterErode) around the brush's first copy (`rect`, centred on cx, cz): droplets
-     * on a float copy of the area, in game units, then each changed sample written, rounded at random but evenly, to
-     * every member of its symmetry group.
+     * Water erode (HeightBrushMode::WaterErode) around the brush's first copy (`rect`, centred on cx, cz): droplets on
+     * a float copy of the area, in game units, then each changed sample written, rounded at random but evenly.
      */
     void ApplyWater(
       std::uint16_t* const heights,
@@ -1093,9 +1085,8 @@ namespace scfa::editor
   namespace
   {
     /**
-     * Rain and Deposit: one dab of the erosion session on the cursor's copy (centred on cx, cz), then
-     * every sample it changed written to every member of its symmetry group, and the session told what was written.
-     * A change the limits turn down is put back in the session too.
+     * Rain and Deposit: one dab of the erosion session on the cursor's copy (centred on cx, cz), then every sample it
+     * changed written to every member of its symmetry group, and the session told what was written.
      */
     void ApplyErosion(
       std::uint16_t* const heights,

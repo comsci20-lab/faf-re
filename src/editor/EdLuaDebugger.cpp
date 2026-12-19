@@ -6,7 +6,7 @@
 #include <cctype>
 #include <cstdio>
 
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaPrimitives.h"
 #include "lua/luaplus/include/lauxlib.h"
@@ -109,7 +109,7 @@ namespace scfa::editor
       static CDebuggerInitForm form(*set); // links itself into the set for the process's life
       mRegistered = true;
     } else {
-      gpg::Warnf("editor: debugger: the sim's Lua start-up set isn't there");
+      scfa::Warnf("editor: debugger: the sim's Lua start-up set isn't there");
     }
   }
 
@@ -220,7 +220,7 @@ namespace scfa::editor
     mHooked = mArmed;
     if (mArmed) {
       (void)lua_sethook(state, &Hook, LUA_MASKLINE, 0);
-      gpg::Logf("editor: debugger: on for this play (%zu breakpoints)", mBreakpoints.size());
+      scfa::Logf("editor: debugger: on for this play (%zu breakpoints)", mBreakpoints.size());
     }
   }
 
@@ -334,7 +334,7 @@ namespace scfa::editor
         pause.stack.emplace_back(line);
       }
     }
-    gpg::Logf(
+    scfa::Logf(
       "editor: debugger: paused at %s line %d (%zu locals)", pause.file.c_str(), pause.line, pause.locals.size()
     );
 

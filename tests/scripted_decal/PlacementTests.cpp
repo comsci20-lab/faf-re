@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition: ScriptedDecalCornerForCentre (moho/script/ScriptedDecalPlacement.h) against
-// CWldTerrainDecal::ComputeCorner's mapping (0x0089D9C0), written out here.
+// Added in our engine implementation: ScriptedDecalCornerForCentre
+// (moho/script/ScriptedDecalPlacement.h) against CWldTerrainDecal::ComputeCorner's mapping,
+// written out here.
 
 #include "moho/script/ScriptedDecalPlacement.h"
 
@@ -49,7 +50,6 @@ namespace
   }
 } // namespace
 
-// Heading 0 is the binary's centre - scale / 2 (0x0087ECE0), bit for bit.
 TEST(
   ScriptedDecalPlacement,
   HeadingZeroMatchesBinary

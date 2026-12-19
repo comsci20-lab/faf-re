@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition (dedicated-server plan WPL.4, WPL.5, WPR.11): the Windows
-// platform services the simulation uses - symbol-handler init, crash-report
-// attachment paths, call stacks and their formatting, the last Win32 error as
-// text, and the OK message box - moved unchanged out of moho/app/WinApp.cpp,
-// which keeps the window-library application shell, the crash dialog and the structured
-// exception filter. A POSIX build implements the same functions elsewhere.
+// Added in our engine implementation (dedicated-server plan WPL.4, WPL.5, WPR.11): the
+// Windows platform services the simulation uses - symbol-handler init, crash-report
+// attachment paths, call stacks and their formatting, the last Win32 error as text, and
+// the OK message box - moved unchanged out of moho/app/WinApp.cpp, which keeps the
+// window-library application shell, the crash dialog and the structured exception
+// filter. A POSIX build implements the same functions elsewhere.
 
 #include "moho/app/WinApp.h"
 #include "moho/misc/WideStringRange.h"
@@ -25,11 +25,12 @@
 #include <string>
 #include <vector>
 #include <mutex>
-#include "gpg/core/diagnostics/CrashReport.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Vector.h"
 
-// Engine addition: helpers shared with the file these functions came from.
+// Added in our engine implementation: helpers shared with the file these
+// functions came from.
 using moho::AppendWideRangePreservingOverlap;
 using moho::AppendWideSubstringRangeClamped;
 using moho::AssignWideStringFromNullTerminatedInput;
@@ -44,13 +45,6 @@ namespace
     std::uint32_t stackPointer = 0;
     std::uint32_t framePointer = 0;
   };
-  /**
-   * Address: 0x004A1EB0 (FUN_004A1EB0, sub_4A1EB0)
-   *
-   * What it does:
-   * Captures caller `EIP/ESP/EBP` seed registers for `StackWalk` when no
-   * external context record is supplied.
-   */
   [[maybe_unused]] void CaptureStackWalkSeedRegisters(
     StackWalkSeedRegisters* const outRegisters
   )
@@ -77,9 +71,6 @@ namespace
   constexpr wchar_t kPathSeparator = L'\\';
 
   /**
-   * Address: 0x004A1020 (FUN_004A1020, sub_4A1020)
-   *
-   * What it does:
    * Returns the process-global error-report output directory wide string.
    */
   std::wstring* GetLegacyErrorReportOutputDirStorage() noexcept
@@ -87,9 +78,6 @@ namespace
     return &sLegacyErrorReportOutputDir;
   }
   /**
-   * Address: 0x004A17B0 (FUN_004A17B0, sub_4A17B0)
-   *
-   * What it does:
    * Initializes one local wide string into empty SSO state, then assigns from
    * one zero-terminated wide source.
    */
@@ -105,9 +93,6 @@ namespace
     return AssignWideStringFromNullTerminatedInput(destination, source);
   }
   /**
-   * Address: 0x004A1870 (FUN_004A1870, sub_4A1870)
-   *
-   * What it does:
    * Returns whether the global error-report output directory is empty.
    */
   bool IsLegacyErrorReportOutputDirEmpty() noexcept
@@ -116,9 +101,6 @@ namespace
   }
 
   /**
-   * Address: 0x004A1820 (FUN_004A1820, sub_4A1820)
-   *
-   * What it does:
    * Appends one zero-terminated wide source to the destination string.
    */
   std::wstring* AppendWideStringFromNullTerminatedInputA(
@@ -130,9 +112,6 @@ namespace
     return AppendWideRangePreservingOverlap(destination, safeSource, std::wcslen(safeSource));
   }
   /**
-   * Address: 0x004A17F0 (FUN_004A17F0, sub_4A17F0)
-   *
-   * What it does:
    * Assigns the global error-report output directory from one zero-terminated
    * wide source.
    */
@@ -222,14 +201,8 @@ namespace
   std::recursive_mutex* sMutexSymHandler = nullptr;
 
   /**
-   * Address: 0x004A1E20 (FUN_004A1E20, Moho::InitSymHandlerMutex)
-   * Address: 0x00BF02B0 (FUN_00BF02B0, atexit destructor of InitSymHandlerMutex's static mutex)
-   *
-   * What it does:
    * Constructs the process-global symbol-handler mutex once and publishes it
-   * through `sMutexSymHandler`. Recursive, as the binary's CRITICAL_SECTION is:
-   * a fault inside a locked symbol call reaches the crash report's call stack
-   * on the same thread.
+   * through `sMutexSymHandler`.
    */
   void InitSymHandlerMutex()
   {
@@ -253,20 +226,16 @@ namespace
   bool sSymbolHandlerInitialized = false;
 } // namespace
 
-// Engine addition (dedicated-server plan WPL.4), declared in WinApp.h.
+// Added in our engine implementation (dedicated-server plan WPL.4), declared in
+// WinApp.h.
 moho::OkBoxPresenterHook moho::sOkBoxPresenter = nullptr;
 moho::AppExitMainLoopHook moho::sAppExitMainLoop = nullptr;
 moho::AppPumpEventsHook moho::sAppPumpEvents = nullptr;
 moho::AppPumpStepHook moho::sAppPumpStep = nullptr;
 
 /**
- * Address: 0x004A2150 (FUN_004A2150)
- *
- * What it does:
- * Initializes symbol-handler state and process-wide platform mutex.
- * Uses symbol options:
- * `SYMOPT_FAIL_CRITICAL_ERRORS | SYMOPT_LOAD_LINES |
- *  SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME` (`0x216`).
+ * Initializes symbol-handler state and process-wide platform mutex. Uses symbol options: `SYMOPT_FAIL_CRITICAL_ERRORS |
+ * SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME` (`0x216`).
  */
 void moho::PLAT_Init()
 {
@@ -287,9 +256,6 @@ void moho::PLAT_Init()
 }
 
 /**
- * Address: 0x004A2210 (FUN_004A2210)
- *
- * What it does:
  * Tears down symbol-handler state initialized by `PLAT_Init`.
  */
 void moho::PLAT_Exit()
@@ -309,9 +275,6 @@ void moho::PLAT_Exit()
 }
 
 /**
- * Address: 0x004A0FC0 (FUN_004A0FC0, ?PLAT_InitErrorReportOutputDir@Moho@@YAXPB_W@Z)
- *
- * What it does:
  * Sets the root path used by crash-report attachments and ensures the path
  * ends with one trailing `\\`.
  */
@@ -323,10 +286,6 @@ void moho::PLAT_InitErrorReportOutputDir(
 }
 
 /**
- * Address: 0x004A0ED0 (FUN_004A0ED0)
- * Mangled: ?PLAT_RegisterFileForErrorReport@Moho@@YAXPB_W@Z
- *
- * What it does:
  * Adds a crash-report attachment path if it is non-empty and not already
  * present in the report file list.
  */
@@ -338,10 +297,6 @@ void moho::PLAT_RegisterFileForErrorReport(
 }
 
 /**
- * Address: 0x004A22B0 (FUN_004A22B0)
- * Mangled: ?PLAT_GetCallStack@Moho@@YAIPAXIPAI@Z
- *
- * What it does:
  * Captures up to `maxFrames` return addresses from the supplied CPU context
  * (or current thread context when null).
  */
@@ -477,10 +432,6 @@ std::uint32_t moho::PLAT_GetCallStack(
 }
 
 /**
- * Address: 0x004A2440 (FUN_004A2440)
- * Mangled: ?PLAT_GetSymbolInfo@Moho@@YA_NIAAUSPlatSymbolInfo@1@@Z
- *
- * What it does:
  * Resolves one callstack address into symbol/file/line metadata when available.
  */
 bool moho::PLAT_GetSymbolInfo(
@@ -535,17 +486,12 @@ bool moho::PLAT_GetSymbolInfo(
 
 fa::string moho::SPlatSymbolInfo::FormatResolvedLine() const
 {
-  return gpg::STR_Printf(
+  return scfa::STR_Printf(
     "%s + %zu bytes (%s(%u) + %u bytes)", symbol.c_str(), symDis, filename.c_str(), lineNum, lineDis
   );
 }
 
 /**
- * Address: 0x004A26E0 (FUN_004A26E0)
- * Mangled:
- * ?PLAT_FormatCallstack@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@HHPBI@Z
- *
- * What it does:
  * Formats callstack entries from `[firstFrame, endFrame)` into text lines.
  */
 fa::string moho::PLAT_FormatCallstack(
@@ -572,7 +518,7 @@ fa::string moho::PLAT_FormatCallstack(
       assembled.append("\r\n");
     } else {
       const fa::string line =
-        gpg::STR_Printf("\tUnknown symbol (address %p)\r\n", reinterpret_cast<const void*>(frames[frameIndex]));
+        scfa::STR_Printf("\tUnknown symbol (address %p)\r\n", reinterpret_cast<const void*>(frames[frameIndex]));
       assembled.append(line.c_str());
     }
   }
@@ -582,11 +528,6 @@ fa::string moho::PLAT_FormatCallstack(
 }
 
 /**
- * Address: 0x004F2A00 (FUN_004F2A00)
- * Mangled:
- * ?WIN_GetLastError@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ
- *
- * What it does:
  * Converts current `GetLastError()` value into readable UTF-8 text.
  */
 fa::string moho::WIN_GetLastError()
@@ -605,30 +546,27 @@ fa::string moho::WIN_GetLastError()
   );
 
   if (formatResult == 0 || messageBuffer == nullptr) {
-    return gpg::STR_Printf("Unknown error 0x%08x", errorCode);
+    return scfa::STR_Printf("Unnamed error 0x%08x", errorCode);
   }
 
-  const fa::string message = gpg::STR_WideToUtf8(messageBuffer);
+  const fa::string message = scfa::STR_WideToUtf8(messageBuffer);
   (void)::LocalFree(messageBuffer);
   return message;
 }
 
 /**
- * Address: 0x004F2800 (FUN_004F2800, ?WIN_OkBox@Moho@@YAXVStrArg@gpg@@0@Z)
- *
- * What it does:
  * Displays a UTF-8 message box using the active engine main window as owner
  * when available.
  */
 void moho::WIN_OkBox(
-  const gpg::StrArg caption,
-  const gpg::StrArg text
+  const scfa::StrArg caption,
+  const scfa::StrArg text
 )
 {
-  // Engine addition (dedicated-server plan WPL.4, WPR.12): the box itself is the
-  // client's (sOkBoxPresenter, WinApp.cpp: the binary's MessageBoxW owned by the
-  // main window). Without the client there is no window: the text goes to stderr,
-  // as on Linux (moho/misc/posix/PlatformPosix.cpp).
+  // Added in our engine implementation (dedicated-server plan WPL.4, WPR.12): the
+  // box itself is the client's (sOkBoxPresenter). Without the client there is no
+  // window: the text goes to stderr, as on Linux
+  // (moho/misc/posix/PlatformPosix.cpp).
   if (sOkBoxPresenter != nullptr) {
     sOkBoxPresenter(caption, text);
     return;
@@ -638,7 +576,8 @@ void moho::WIN_OkBox(
 }
 
 /**
- * Engine addition (dedicated-server plan WPL.4), declared in WinApp.h.
+ * Added in our engine implementation (dedicated-server plan WPL.4), declared in
+ * WinApp.h.
  */
 std::wstring moho::PLAT_GetErrorReportOutputDir()
 {

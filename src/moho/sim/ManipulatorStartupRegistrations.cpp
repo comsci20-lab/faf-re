@@ -10,10 +10,10 @@
 #include <stdexcept>
 #include <vector>
 
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAimManipulator.h"
 #include "moho/ai/CAimManipulatorTypeInfo.h"
 #include "moho/ai/CBuilderArmManipulator.h"
@@ -35,7 +35,7 @@
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/script/CUnitScriptTask.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
 {
@@ -81,48 +81,33 @@ namespace
 
     moho::CScrLuaInitForm* const result = simSet->mForms;
     *PrevLane = result;
-    // Prepend suppressed: the binary's anchor is a statically initialised
-    // form object in .data with no constructor, so it patches the list by
-    // hand. Our equivalent is a real C++ object whose constructor already
-    // calls AddInit, and re-doing it here published the address of a
-    // CScrLuaInitForm* variable as the list head - a null vtable pointer
-    // that crashed RunLuaInitFormSetIfPresent. See CPrefetchSet.cpp.
-    // simSet->mForms = reinterpret_cast<moho::CScrLuaInitForm*>(AnchorLane);
+    // Our equivalent is a real C++ object whose constructor already calls
+    // AddInit, and re-doing it here published the address of a CScrLuaInitForm*
+    // variable as the list head - a null vtable pointer that crashed
+    // RunLuaInitFormSetIfPresent. See CPrefetchSet.cpp. simSet->mForms =
+    // reinterpret_cast<moho::CScrLuaInitForm*>(AnchorLane);
     return result;
   }
 
-  /**
-   * Address: 0x00BD2230 (FUN_00BD2230, dynamic initializer for `gTConVar_dbg_Ballistics`)
-   * Address: 0x00BFA8D0 (FUN_00BFA8D0, dynamic atexit destructor for `gTConVar_dbg_Ballistics`)
-   *
-   * The shipped exe's description bytes are blanked; the text is taken from
-   * the same command in MohoEngine.dll.
-   */
   moho::TConVar<bool> gTConVar_dbg_Ballistics("dbg_Ballistics", "Draw ballistic debug stuff.", &moho::dbg_Ballistics);
 
-  class RVectorTypeBool final : public gpg::RType, public gpg::RIndexed
+  class RVectorTypeBool final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x006425F0 (FUN_006425F0, gpg::RVectorType_bool::dtr)
-     */
     ~RVectorTypeBool() override;
 
     [[nodiscard]] const char* GetName() const override;
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
     void Init() override;
-    static void SerLoad(gpg::ReadArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
-    static void SerSave(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void SerLoad(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
+    static void SerSave(scfa::WriteArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
     /**
-     * Address: 0x00641DB0 (FUN_00641DB0, gpg::RVectorType_bool::SubscriptIndex)
-     *
-     * What it does:
      * Builds one reflected proxy reference to the indexed legacy
      * `vector<bool>::reference` bit lane.
      */
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
     size_t GetCount(void* obj) const override;
     void SetCount(void* obj, int count) const override;
   };
@@ -131,9 +116,6 @@ namespace
 
   thread_local fa::detail::vector_bool_word_cursor gRecoveredRVectorTypeBoolSubscriptCursorScratch{};
 
-  /**
-   * Address: 0x00BFB080 (FUN_00BFB080, atexit destructor of the RVectorTypeBool object)
-   */
   [[nodiscard]] RVectorTypeBool* AcquireRecoveredRVectorTypeBool()
   {
     static RVectorTypeBool sInstance;
@@ -141,49 +123,39 @@ namespace
   }
 
   /**
-   * Address: 0x00642580 (FUN_00642580, preregister_RVectorType_bool)
-   *
-   * What it does:
    * Constructs/preregisters startup reflection metadata for `std::vector<bool>`
    * using the packed bit-storage runtime view.
    */
-  [[nodiscard]] gpg::RType* preregister_RVectorType_bool()
+  [[nodiscard]] scfa::RType* preregister_RVectorType_bool()
   {
     RVectorTypeBool* const type = AcquireRecoveredRVectorTypeBool();
-    gpg::PreRegisterRType(typeid(std::vector<bool>), type);
+    scfa::PreRegisterRType(typeid(std::vector<bool>), type);
     return type;
   }
 
   RVectorTypeBool::~RVectorTypeBool() = default;
 
   /**
-   * Address: 0x00641C20 (FUN_00641C20, gpg::RVectorType_bool::GetName)
-   * Address: 0x00BFB050 (FUN_00BFB050, atexit destructor of GetName's cached name)
-   *
-   * What it does:
    * Builds `vector<bool>` once and returns it.
    */
   const char* RVectorTypeBool::GetName() const
   {
-    static const fa::string sName = gpg::STR_Printf("vector<%s>", gpg::RTypeOf<bool>()->GetName());
+    static const fa::string sName = scfa::STR_Printf("vector<%s>", scfa::RTypeOf<bool>()->GetName());
     return sName.c_str();
   }
 
   /**
-   * Address: 0x00641CE0 (FUN_00641CE0, gpg::RVectorType_bool::GetLexical)
-   *
-   * What it does:
    * Formats inherited lexical text and appends current vector<bool> size.
    */
   fa::string RVectorTypeBool::GetLexical(
-    const gpg::RRef& ref
+    const scfa::RRef& ref
   ) const
   {
-    const fa::string base = gpg::RType::GetLexical(ref);
-    return gpg::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
+    const fa::string base = scfa::RType::GetLexical(ref);
+    return scfa::STR_Printf("%s, size=%d", base.c_str(), static_cast<int>(GetCount(ref.mObj)));
   }
 
-  const gpg::RIndexed* RVectorTypeBool::IsIndexed() const
+  const scfa::RIndexed* RVectorTypeBool::IsIndexed() const
   {
     return this;
   }
@@ -206,38 +178,22 @@ namespace
    */
   struct VectorBoolBitCursor
   {
-    std::uint32_t* wordPtr;  // +0x00
-    std::uint32_t bitOffset; // +0x04 (0..31)
+    std::uint32_t* wordPtr;
+    std::uint32_t bitOffset; // 0..31
   };
 
   /**
-   * Address: 0x006421C0 (FUN_006421C0, gpg::RVectorType_bool::reserve_word_capacity)
-   *
-   * IDA signature:
-   * unsigned int __thiscall sub_6421C0(int storage, unsigned int wordCount);
-   *
-   * What it does:
-   * Ensures the packed-bit word array backing `VectorBoolStorage` has at least
-   * `wordCount` words of capacity. If the requested capacity exceeds the
-   * half-machine-word limit (`0x3FFFFFFF`), the legacy length-error throw
-   * helper `sub_444270` is invoked. When the current word capacity already
-   * satisfies the request, the call is a no-op and returns the current word
-   * count. Otherwise a fresh word array is allocated via `sub_445B80`
-   * (allocator stub), the current `[mWords, mWordsEnd)` run is move-copied via
-   * the engine's per-word helper (`sub_642F30`), the old storage is released,
-   * and the `mWords / mWordsEnd / mWordsCapacityEnd` triplet is re-seated.
-   * Returns the new capacity word count on success, or the prior element
-   * count if no reallocation was necessary.
+   * Ensures the packed-bit word array backing `VectorBoolStorage` has at least `wordCount` words of capacity. If the
+   * requested capacity exceeds the half-machine-word limit (`0x3FFFFFFF`).
    */
   std::uint32_t VectorBoolReserveWordCapacity(
     VectorBoolStorage& storage,
     const std::uint32_t wordCount
   )
   {
-    // Length-check: matches the legacy `sub_444270` overflow throw at 0x6421EE.
     if (wordCount > 0x3FFFFFFFu) {
       // Legacy binary calls `std::_Xlen_string()` / length-error emitter here;
-      // in recovered code the normal STL length_error path serves the same role.
+      // in code the normal STL length_error path serves the same role.
       throw std::length_error("VectorBoolReserveWordCapacity: wordCount overflows word-span limit");
     }
 
@@ -253,8 +209,8 @@ namespace
 
     auto* const grown = static_cast<std::uint32_t*>(::operator new(sizeof(std::uint32_t) * wordCount));
 
-    // Move current live words into the new backing (match `sub_642F30` shape):
-    // zero-fill the new slab so tail words beyond the live run are predictable.
+    // Move current live words into the new backing: zero-fill the new slab so
+    // tail words beyond the live run are predictable.
     std::uint32_t copyWords = 0u;
     if (oldWords != nullptr) {
       copyWords = static_cast<std::uint32_t>(oldWordsEnd - oldWords);
@@ -277,20 +233,8 @@ namespace
   }
 
   /**
-   * Address: 0x0057FB30 (FUN_0057FB30)
-   *
-   * IDA signature:
-   * _DWORD *__userpurge sub_57FB30@<eax>(int a1@<edi>, _DWORD *a2@<esi>,
-   *                                      char a3, int a4, int a5);
-   *
-   * What it does:
    * Inserts one boolean bit into the `vector<bool>`-style bit storage at the
    * iterator cursor `(baseWord, bitOffset)` and returns the post-insert cursor.
-   * The original binary grows backing storage via the
-   * `vector<bool>::_Insert_n(1, value, iter)` helper at `sub_443D90` and then
-   * translates the stale iterator by advancing it by
-   * `32 * ((newBase - oldBase) / 4)` bits so the returned cursor refers to the
-   * same logical position in the grown storage.
    */
   VectorBoolBitCursor VectorBoolInsertOneBit(
     VectorBoolStorage& storage,
@@ -328,10 +272,6 @@ namespace
     storage.mBitCount = oldBitCount + 1u;
     storage.mWordsEnd = storage.mWords + requiredWords;
 
-    // Translate the caller-supplied iterator cursor across the potential
-    // reallocation using the same dword-stride math as the binary:
-    //   new_word_ptr = iterBaseWord + (newBase - oldBase)
-    //   new_bit = iterBitOffset
     const std::intptr_t wordDelta =
       (oldWordsBase != nullptr) ? (storage.mWords - oldWordsBase) : (storage.mWords - iterBaseWord);
     std::uint32_t* const translatedWord = iterBaseWord + wordDelta;
@@ -350,24 +290,19 @@ namespace
   }
 
   /**
-   * Address: 0x00641F70 (FUN_00641F70, gpg::RVectorType_bool::SerLoad)
-   *
-   * What it does:
    * Reads packed boolean bit-count/value lanes from archive payload and
-   * replaces destination `SBitStorage32` storage in one transfer, driving the
-   * insert via the canonical per-bit `VectorBoolInsertOneBit` lane to match
-   * the original binary loop shape.
+   * replaces destination `SBitStorage32` storage in one transfer.
    */
   void RVectorTypeBool::SerLoad(
-    gpg::ReadArchive* const archive,
+    scfa::ReadArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     auto* const storage = static_cast<VectorBoolStorage*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(storage != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(storage != nullptr);
     if (!archive || !storage) {
       return;
     }
@@ -376,9 +311,6 @@ namespace
     archive->ReadUInt(&bitCount);
 
     VectorBoolStorage loaded{};
-    // Reserve final word capacity up-front via the engine's canonical helper
-    // at FUN_006421C0, matching the binary's `sub_6421C0((v8 + 31) >> 5)`
-    // prologue in FUN_00641F70.
     if (bitCount != 0u) {
       const std::uint32_t requiredWordCount = (bitCount + 31u) >> 5u;
       (void)VectorBoolReserveWordCapacity(loaded, requiredWordCount);
@@ -388,8 +320,7 @@ namespace
       bool value = false;
       archive->ReadBool(&value);
 
-      // Compute per-iteration cursor from current (baseWord, bitCount) pair,
-      // matching `v5 = v12 + 4*(v11>>5); v6 = v11 & 0x1F;` in FUN_00641F70.
+      // Compute per-iteration cursor from current (baseWord, bitCount) pair.
       std::uint32_t* const baseWord = loaded.mWords;
       const std::uint32_t liveBitCount = loaded.mBitCount;
       std::uint32_t* const cursorWord = (baseWord != nullptr) ? (baseWord + (liveBitCount >> 5u)) : nullptr;
@@ -409,22 +340,19 @@ namespace
   }
 
   /**
-   * Address: 0x006420A0 (FUN_006420A0, gpg::RVectorType_bool::SerSave)
-   *
-   * What it does:
    * Writes packed boolean bit-count/value lanes to archive payload in index
    * order from one `SBitStorage32` source.
    */
   void RVectorTypeBool::SerSave(
-    gpg::WriteArchive* const archive,
+    scfa::WriteArchive* const archive,
     void* const objectPtr,
     const int,
-    gpg::RRef* const
+    scfa::RRef* const
   )
   {
     const auto* const storage = static_cast<const VectorBoolStorage*>(objectPtr);
-    GPG_ASSERT(archive != nullptr);
-    GPG_ASSERT(storage != nullptr);
+    SCFA_ASSERT(archive != nullptr);
+    SCFA_ASSERT(storage != nullptr);
     if (!archive || !storage) {
       return;
     }
@@ -437,28 +365,25 @@ namespace
   }
 
   /**
-   * Address: 0x00641DB0 (FUN_00641DB0, gpg::RVectorType_bool::SubscriptIndex)
-   *
-   * What it does:
    * Builds one reflected proxy reference to the indexed legacy
    * `vector<bool>::reference` bit lane.
    */
-  gpg::RRef RVectorTypeBool::SubscriptIndex(
+  scfa::RRef RVectorTypeBool::SubscriptIndex(
     void* const obj,
     const int ind
   ) const
   {
     auto* const storage = static_cast<VectorBoolStorage*>(obj);
-    GPG_ASSERT(storage != nullptr);
+    SCFA_ASSERT(storage != nullptr);
 
     gRecoveredRVectorTypeBoolSubscriptCursorScratch.word = storage ? storage->mWords : nullptr;
     gRecoveredRVectorTypeBoolSubscriptCursorScratch.bit = 0;
     (void)fa::detail::AdvanceCursorBits(&gRecoveredRVectorTypeBoolSubscriptCursorScratch, ind);
 
-    gpg::RRef out{};
+    scfa::RRef out{};
     auto* const reference =
       reinterpret_cast<std::vector<bool>::reference*>(&gRecoveredRVectorTypeBoolSubscriptCursorScratch);
-    out = gpg::MakeRRef<std::vector<bool>::reference>(reference);
+    out = scfa::MakeRRef<std::vector<bool>::reference>(reference);
     return out;
   }
 
@@ -476,8 +401,8 @@ namespace
   ) const
   {
     auto* const storage = static_cast<VectorBoolStorage*>(obj);
-    GPG_ASSERT(storage != nullptr);
-    GPG_ASSERT(count >= 0);
+    SCFA_ASSERT(storage != nullptr);
+    SCFA_ASSERT(count >= 0);
     if (!storage || count < 0) {
       return;
     }
@@ -489,15 +414,7 @@ namespace
 namespace moho
 {
 
-  /**
-   * Address: 0x00BD1980 (FUN_00BD1980, register_sim_SimInits_mForms_offVariant1)
-   * Record at 0x00F59A08.
-   *
-   * What it does:
-   * Publishes `CUnitScriptTask`'s method table as `moho.ScriptTask_Methods`,
-   * so `globalInit.lua`'s `for name, cclass in moho do
-   * ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep reaches it.
-   */
+  /** Publishes `CUnitScriptTask`'s method table as `moho.ScriptTask_Methods`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant1()
   {
     static CScrLuaClassBinder binder(
@@ -510,16 +427,7 @@ namespace moho
     return &binder;
   }
 
-  /**
-   * Address: 0x00BD21F0 (FUN_00BD21F0, register_sim_SimInits_mForms_offVariant2)
-   * Record at 0x00F59A20.
-   *
-   * What it does:
-   * Publishes `CAimManipulator`'s method table as `moho.AimManipulator`, so
-   * `globalInit.lua`'s `for name, cclass in moho do
-   * ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep reaches it and
-   * flattens in the `moho.manipulator_methods` base (e.g. `SetPrecedence`).
-   */
+  /** Publishes `CAimManipulator`'s method table as `moho.AimManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant2()
   {
     static CScrLuaClassBinder binder(
@@ -533,12 +441,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2210 (FUN_00BD2210, sub_BD2210) -- record at 0x00F59A38
-   *
-   * What it does:
-   * Declares `CAimManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.AimManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CAimManipulator` as deriving from `IAniManipulator` for the Lua class system, so `moho.AimManipulator`
+   * carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CAimManipulatorLuaBaseClass()
   {
@@ -553,9 +457,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2350 (FUN_00BD2350, register_CScrLuaMetatableFactory_CAimManipulator_Index)
-   *
-   * What it does:
    * Allocates and stores the startup metatable-factory index for
    * `CAimManipulator`.
    */
@@ -565,9 +466,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2370 (FUN_00BD2370, register_CScrLuaMetatableFactory_IAniManipulator_Index)
-   *
-   * What it does:
    * Allocates and stores the startup metatable-factory index for
    * `IAniManipulator`.
    */
@@ -576,17 +474,7 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryIAniManipulatorIndex>();
   }
 
-  /**
-   * Address: 0x00BD2400 (FUN_00BD2400, register_sim_SimInits_mForms_offVariant4)
-   * Record at 0x00F59A64.
-   *
-   * What it does:
-   * Publishes `CBoneEntityManipulator`'s method table as
-   * `moho.BoneEntityManipulator`, so `globalInit.lua`'s `for name, cclass in
-   * moho do ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep
-   * reaches it and flattens in the `moho.manipulator_methods` base (e.g.
-   * `SetPrecedence`).
-   */
+  /** Publishes `CBoneEntityManipulator`'s method table as `moho.BoneEntityManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant4()
   {
     static CScrLuaClassBinder binder(
@@ -600,12 +488,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2420 (FUN_00BD2420, sub_BD2420) -- record at 0x00F59A7C
-   *
-   * What it does:
-   * Declares `CBoneEntityManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.BoneEntityManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CBoneEntityManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.BoneEntityManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CBoneEntityManipulatorLuaBaseClass()
   {
@@ -620,9 +504,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD24C0 (FUN_00BD24C0, register_CScrLuaMetatableFactory_CBoneEntityManipulator_Index)
-   *
-   * What it does:
    * Allocates and stores the startup metatable-factory index for
    * `CBoneEntityManipulator`.
    */
@@ -631,17 +512,7 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCBoneEntityManipulatorIndex>();
   }
 
-  /**
-   * Address: 0x00BD2550 (FUN_00BD2550, register_sim_SimInits_mForms_offVariant6)
-   * Record at 0x00F59A98.
-   *
-   * What it does:
-   * Publishes `CBuilderArmManipulator`'s method table as
-   * `moho.BuilderArmManipulator`, so `globalInit.lua`'s `for name, cclass in
-   * moho do ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep
-   * reaches it and flattens in the `moho.manipulator_methods` base (e.g.
-   * `SetPrecedence`).
-   */
+  /** Publishes `CBuilderArmManipulator`'s method table as `moho.BuilderArmManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant6()
   {
     static CScrLuaClassBinder binder(
@@ -655,12 +526,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2570 (FUN_00BD2570, sub_BD2570) -- record at 0x00F59AB0
-   *
-   * What it does:
-   * Declares `CBuilderArmManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.BuilderArmManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CBuilderArmManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.BuilderArmManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CBuilderArmManipulatorLuaBaseClass()
   {
@@ -675,9 +542,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2630 (FUN_00BD2630, register_CScrLuaMetatableFactory_CBuilderArmManipulator_Index)
-   *
-   * What it does:
    * Allocates and stores the startup metatable-factory index for
    * `CBuilderArmManipulator`.
    */
@@ -686,17 +550,7 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCBuilderArmManipulatorIndex>();
   }
 
-  /**
-   * Address: 0x00BD26C0 (FUN_00BD26C0, register_sim_SimInits_mForms_offVariant7)
-   * Record at 0x00F59ACC.
-   *
-   * What it does:
-   * Publishes `CCollisionManipulator`'s method table as
-   * `moho.CollisionManipulator`, so `globalInit.lua`'s `for name, cclass in
-   * moho do ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep
-   * reaches it and flattens in the `moho.manipulator_methods` base (e.g.
-   * `SetPrecedence`).
-   */
+  /** Publishes `CCollisionManipulator`'s method table as `moho.CollisionManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant7()
   {
     static CScrLuaClassBinder binder(
@@ -710,12 +564,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD26E0 (FUN_00BD26E0, sub_BD26E0) -- record at 0x00F59AE4
-   *
-   * What it does:
-   * Declares `CCollisionManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.CollisionManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CCollisionManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.CollisionManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CCollisionManipulatorLuaBaseClass()
   {
@@ -730,9 +580,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD27B0 (FUN_00BD27B0, register_CScrLuaMetatableFactory_CCollisionManipulator_Index)
-   *
-   * What it does:
    * Allocates and stores the startup metatable-factory index for
    * `CCollisionManipulator`.
    */
@@ -741,17 +588,7 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCCollisionManipulatorIndex>();
   }
 
-  /**
-   * Address: 0x00BD29C0 (FUN_00BD29C0, register_sim_SimInits_mForms_offVariant8)
-   * Record at 0x00F59B00.
-   *
-   * What it does:
-   * Publishes `CFootPlantManipulator`'s method table as
-   * `moho.FootPlantManipulator`, so `globalInit.lua`'s `for name, cclass in
-   * moho do ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep
-   * reaches it and flattens in the `moho.manipulator_methods` base (e.g.
-   * `SetPrecedence`).
-   */
+  /** Publishes `CFootPlantManipulator`'s method table as `moho.FootPlantManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant8()
   {
     static CScrLuaClassBinder binder(
@@ -765,12 +602,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD29E0 (FUN_00BD29E0, sub_BD29E0) -- record at 0x00F59B18
-   *
-   * What it does:
-   * Declares `CFootPlantManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.FootPlantManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CFootPlantManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.FootPlantManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CFootPlantManipulatorLuaBaseClass()
   {
@@ -785,9 +618,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2A70 (FUN_00BD2A70, register_CScrLuaMetatableFactory_CFootPlantManipulator_Index)
-   *
-   * What it does:
    * Allocates and stores the startup metatable-factory index for
    * `CFootPlantManipulator`.
    */
@@ -796,13 +626,6 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCFootPlantManipulatorIndex>();
   }
 
-  /**
-   * Address: 0x00BD2C00 (FUN_00BD2C00, register_sim_SimInits_mForms_offVariant9)
-   *
-   * What it does:
-   * Saves the current `sim` init-form head and relinks the list to
-   * `off_F59B34`.
-   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant9()
   {
     static CScrLuaClassBinder binder(
@@ -815,13 +638,6 @@ namespace moho
     return &binder;
   }
 
-  /**
-   * Address: 0x00BD2D50 (FUN_00BD2D50, register_sim_SimInits_mForms_off_F59B34_mFactory)
-   *
-   * What it does:
-   * Saves the current `sim` init-form head and relinks the list to the
-   * `off_F59B34.mFactory` lane.
-   */
   CScrLuaInitForm* register_sim_SimInits_mForms_off_F59B34_mFactory()
   {
     return RegisterRecoveredSimInitLinkerLane<
@@ -829,30 +645,6 @@ namespace moho
       &gRecoveredSimLuaInitFormAnchor_off_F59B34_mFactory>();
   }
 
-  /**
-   * Class-binder record at 0x00F59B50 (`.rdata`), the same table region as the
-   * other already-recovered class binders (e.g. `"moho.AimManipulator"` at
-   * 0x00F59A20). Its fields read:
-   *
-   *     name  0x00E22004 -> "moho.AnimationManipulator"
-   *     group 0x00E21FEC -> "CAnimationManipulator"
-   *     help  0x00E00779 -> ""
-   *
-   * What it does:
-   * Publishes `CScrLuaMetatableFactory<CAnimationManipulator>`'s method table
-   * as `moho.AnimationManipulator`, so `globalInit.lua`'s `for name, cclass in
-   * moho do ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep reaches
-   * it and flattens in the `moho.manipulator_methods` base (matching the
-   * already-recovered `register_CAnimationManipulatorLuaBaseClass` right
-   * below, which declares the same class as deriving from `IAniManipulator`
-   * for that same flattening pass).
-   *
-   * Without this, `moho.AnimationManipulator` never names that table and every
-   * `moho.AnimationManipulator.<Method>` lookup reads nil --
-   * `sim/units/cybran/CAirFactoryUnit.lua:35` captures `PlayAnim` into an
-   * upvalue at module load, matching the same failure shape as the
-   * `moho.IEffect` gap this session already found and fixed (`f36336a0`).
-   */
   CScrLuaInitForm* register_moho_AnimationManipulator_ClassBinder()
   {
     static CScrLuaClassBinder binder(
@@ -866,12 +658,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2D70 (FUN_00BD2D70, sub_BD2D70) -- record at 0x00F59B64
-   *
-   * What it does:
-   * Declares `CAnimationManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.AnimationManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CAnimationManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.AnimationManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CAnimationManipulatorLuaBaseClass()
   {
@@ -886,9 +674,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2F00 (FUN_00BD2F00, register_RVectorType_bool)
-   *
-   * What it does:
    * Registers startup reflection metadata for `std::vector<bool>` and installs
    * process-exit cleanup.
    */
@@ -898,10 +683,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2F20 (FUN_00BD2F20, sub_BD2F20)
-   *
-   * What it does:
-   * Allocates/stores the recovered startup Lua metatable-factory index lane for
+   * Allocates/stores the startup Lua metatable-factory index lane for
    * `CAnimationManipulator`.
    */
   int register_CScrLuaMetatableFactory_CAnimationManipulator_Index()
@@ -909,16 +691,7 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCAnimationManipulatorIndex>();
   }
 
-  /**
-   * Address: 0x00BD2FB0 (FUN_00BD2FB0, sub_BD2FB0)
-   * Record at 0x00F59B80.
-   *
-   * What it does:
-   * Publishes `CRotateManipulator`'s method table as `moho.RotateManipulator`,
-   * so `globalInit.lua`'s `for name, cclass in moho do
-   * ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep reaches it and
-   * flattens in the `moho.manipulator_methods` base (e.g. `SetPrecedence`).
-   */
+  /** Publishes `CRotateManipulator`'s method table as `moho.RotateManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant11()
   {
     static CScrLuaClassBinder binder(
@@ -932,12 +705,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD2FD0 (FUN_00BD2FD0, sub_BD2FD0) -- record at 0x00F59B98
-   *
-   * What it does:
-   * Declares `CRotateManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.RotateManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CRotateManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.RotateManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CRotateManipulatorLuaBaseClass()
   {
@@ -952,10 +721,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD3100 (FUN_00BD3100, sub_BD3100)
-   *
-   * What it does:
-   * Allocates/stores the recovered startup Lua metatable-factory index lane for
+   * Allocates/stores the startup Lua metatable-factory index lane for
    * `CRotateManipulator`.
    */
   int register_CScrLuaMetatableFactory_CRotateManipulator_Index()
@@ -963,16 +729,7 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCRotateManipulatorIndex>();
   }
 
-  /**
-   * Address: 0x00BD3190 (FUN_00BD3190, sub_BD3190)
-   * Record at 0x00F59BB4.
-   *
-   * What it does:
-   * Publishes `CSlaveManipulator`'s method table as `moho.SlaveManipulator`,
-   * so `globalInit.lua`'s `for name, cclass in moho do
-   * ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep reaches it and
-   * flattens in the `moho.manipulator_methods` base (e.g. `SetPrecedence`).
-   */
+  /** Publishes `CSlaveManipulator`'s method table as `moho.SlaveManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant13()
   {
     static CScrLuaClassBinder binder(
@@ -986,12 +743,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD31B0 (FUN_00BD31B0, sub_BD31B0) -- record at 0x00F59BCC
-   *
-   * What it does:
-   * Declares `CSlaveManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.SlaveManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CSlaveManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.SlaveManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CSlaveManipulatorLuaBaseClass()
   {
@@ -1006,10 +759,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD3250 (FUN_00BD3250, sub_BD3250)
-   *
-   * What it does:
-   * Allocates/stores the recovered startup Lua metatable-factory index lane for
+   * Allocates/stores the startup Lua metatable-factory index lane for
    * `CSlaveManipulator`.
    */
   int register_CScrLuaMetatableFactory_CSlaveManipulator_Index()
@@ -1017,16 +767,7 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCSlaveManipulatorIndex>();
   }
 
-  /**
-   * Address: 0x00BD3460 (FUN_00BD3460, sub_BD3460)
-   * Record at 0x00F59BE8.
-   *
-   * What it does:
-   * Publishes `CSlideManipulator`'s method table as `moho.SlideManipulator`,
-   * so `globalInit.lua`'s `for name, cclass in moho do
-   * ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep reaches it and
-   * flattens in the `moho.manipulator_methods` base (e.g. `SetPrecedence`).
-   */
+  /** Publishes `CSlideManipulator`'s method table as `moho.SlideManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant15()
   {
     static CScrLuaClassBinder binder(
@@ -1040,12 +781,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD3480 (FUN_00BD3480, sub_BD3480) -- record at 0x00F59C00
-   *
-   * What it does:
-   * Declares `CSlideManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.SlideManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CSlideManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.SlideManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CSlideManipulatorLuaBaseClass()
   {
@@ -1060,10 +797,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD3570 (FUN_00BD3570, sub_BD3570)
-   *
-   * What it does:
-   * Allocates/stores the recovered startup Lua metatable-factory index lane for
+   * Allocates/stores the startup Lua metatable-factory index lane for
    * `CSlideManipulator`.
    */
   int register_CScrLuaMetatableFactory_CSlideManipulator_Index()
@@ -1073,17 +807,7 @@ namespace moho
     return index;
   }
 
-  /**
-   * Address: 0x00BD3600 (FUN_00BD3600, sub_BD3600)
-   * Record at 0x00F59C1C.
-   *
-   * What it does:
-   * Publishes `CStorageManipulator`'s method table as
-   * `moho.StorageManipulator`, so `globalInit.lua`'s `for name, cclass in
-   * moho do ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep
-   * reaches it and flattens in the `moho.manipulator_methods` base (e.g.
-   * `SetPrecedence`).
-   */
+  /** Publishes `CStorageManipulator`'s method table as `moho.StorageManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant17()
   {
     static CScrLuaClassBinder binder(
@@ -1097,12 +821,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD3620 (FUN_00BD3620, sub_BD3620) -- record at 0x00F59C34
-   *
-   * What it does:
-   * Declares `CStorageManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.StorageManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CStorageManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.StorageManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CStorageManipulatorLuaBaseClass()
   {
@@ -1117,10 +837,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD36B0 (FUN_00BD36B0, sub_BD36B0)
-   *
-   * What it does:
-   * Allocates/stores the recovered startup Lua metatable-factory index lane for
+   * Allocates/stores the startup Lua metatable-factory index lane for
    * `CStorageManipulator`.
    */
   int register_CScrLuaMetatableFactory_CStorageManipulator_Index()
@@ -1128,16 +845,7 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCStorageManipulatorIndex>();
   }
 
-  /**
-   * Address: 0x00BD3740 (FUN_00BD3740, sub_BD3740)
-   * Record at 0x00F59C50.
-   *
-   * What it does:
-   * Publishes `CThrustManipulator`'s method table as `moho.ThrustManipulator`,
-   * so `globalInit.lua`'s `for name, cclass in moho do
-   * ConvertCClassToLuaSimplifiedClass(cclass, name) end` sweep reaches it and
-   * flattens in the `moho.manipulator_methods` base (e.g. `SetPrecedence`).
-   */
+  /** Publishes `CThrustManipulator`'s method table as `moho.ThrustManipulator`. */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant19()
   {
     static CScrLuaClassBinder binder(
@@ -1151,12 +859,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD3760 (FUN_00BD3760, sub_BD3760) -- record at 0x00F59C68
-   *
-   * What it does:
-   * Declares `CThrustManipulator` as deriving from `IAniManipulator` for the Lua
-   * class system, so `moho.ThrustManipulator` carries
-   * `moho.manipulator_methods` in its array part.
+   * Declares `CThrustManipulator` as deriving from `IAniManipulator` for the Lua class system, so
+   * `moho.ThrustManipulator` carries `moho.manipulator_methods` in its array part.
    */
   CScrLuaInitForm* register_CThrustManipulatorLuaBaseClass()
   {
@@ -1171,10 +875,7 @@ namespace moho
   }
 
   /**
-   * Address: 0x00BD3800 (FUN_00BD3800, sub_BD3800)
-   *
-   * What it does:
-   * Allocates/stores the recovered startup Lua metatable-factory index lane for
+   * Allocates/stores the startup Lua metatable-factory index lane for
    * `CThrustManipulator`.
    */
   int register_CScrLuaMetatableFactory_CThrustManipulator_Index()
@@ -1235,8 +936,8 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   preregister_RVectorType_bool_324744,
   preregister_RVectorType_bool
 )

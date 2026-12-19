@@ -23,9 +23,7 @@ namespace moho::water
    */
   [[nodiscard]] std::shared_ptr<CD3DDynamicTextureSheet> RiverFlowTexture(IWldTerrainRes* terrainRes);
 
-  /// Once per frame before the water is drawn, on every map (the effect outlives a map): binds the flow texture and the
-  /// parameters of the patched effect (everything off when the map has no rivers, the cvar is 0, or the effect carries
-  /// no patch).
+  /// Once per frame before the water is drawn.
   void BindRiverFlow(IWldTerrainRes* terrainRes);
 
   /// Around the draw of one water: `river` says that its mesh carries its own heights (a river's). Call

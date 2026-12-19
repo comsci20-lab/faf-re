@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, dedicated server: decides which sim speed news deserves a console line. A speed
-// that flickers between two steps says nothing, so a new speed counts only once it has held; a slow
-// sim warns once, and calls the danger over only once it has clearly passed.
+// Added in our engine implementation, dedicated server: decides which sim speed news deserves a
+// console line. A speed that flickers between two steps says nothing, so a new speed counts only
+// once it has held; a slow sim warns once, and calls the danger over only once it has clearly
+// passed.
 
 #include <algorithm>
 #include <cmath>

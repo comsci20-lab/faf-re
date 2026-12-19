@@ -11,8 +11,7 @@ namespace scfa::server
 {
   /**
    * The encoder takes floats (EffectOpEncoder.h): a curve becomes its bounds (min x, min y, max x, max y) and its keys
-   * (x, y, z each); a parameter beam its start, end, lifetime, width and texture scale, with its attachment, texture
-   * and blend mode. `floats` holds them; `args` points into it.
+   * (x, y, z each); a parameter beam its start, end, lifetime, width and texture scale, with its attachment.
    */
   void FlattenEffectOpArgs(moho::SEffectOpArgs& args, std::vector<float>& floats);
 

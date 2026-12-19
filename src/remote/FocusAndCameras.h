@@ -13,7 +13,7 @@
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 
-// Engine addition (plan WP11.1), not in the binary: two of a server-mode client's driver requests that go to the
+// Added in our engine implementation (plan WP11.1): two of a server-mode client's driver requests that go to the
 // server. `SetArmyIndex` (the UI's `SetFocusArmy`) is a request the server answers with the army it grants: a player
 // keeps their own; one defeated in a game whose defeated players observe may pick any, or -1 (the original client's
 // `SetFocusArmy(-1)` on defeat). `SetGeomCams` goes at most every `kCameraPeriodMs`: what each camera sees (its

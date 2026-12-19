@@ -3,7 +3,6 @@
 #pragma once
 
 #include "moho/core/TypePool.h"
-#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -14,13 +13,13 @@
 #include "moho/unit/Broadcaster.h"
 #include "moho/unit/ECommandEvent.h"
 
-namespace gpg
+namespace scfa
 {
   class ReadArchive;
   class RRef;
   class RType;
   class WriteArchive;
-} // namespace gpg
+} // namespace scfa
 
 namespace moho
 {
@@ -39,41 +38,29 @@ namespace moho
   public:
     SCFA_TYPE_POOLED(
       CUnitMoveTask
-    ) // engine addition (sim_TypePools): its own dense pool
+    ) // Added in our engine implementation (sim_TypePools): its own dense pool
 
-    static gpg::RType* sType;
+    static scfa::RType* sType;
 
     /**
-     * Address: 0x0061A750 (FUN_0061A750)
-     *
-     * What it does:
      * Deserializes move-task runtime state (base command-task lane, dispatch
      * command pointer, move goal, command weak-link lane, and state flags).
      */
-    void MemberDeserialize(gpg::ReadArchive* archive);
+    void MemberDeserialize(scfa::ReadArchive* archive);
 
     /**
-     * Address: 0x0061A880 (FUN_0061A880)
-     *
-     * What it does:
      * Serializes move-task runtime state (base command-task lane, dispatch
      * command pointer, move goal, command weak-link lane, and state flags).
      */
-    void MemberSerialize(gpg::WriteArchive* archive) const;
+    void MemberSerialize(scfa::WriteArchive* archive) const;
 
     /**
-     * Address: 0x00618030 (FUN_00618030, Moho::CUnitMoveTask::CUnitMoveTask)
-     *
-     * What it does:
      * Initializes one detached move-task with self-linked listener nodes and
      * empty dispatch/goal/command lanes.
      */
     CUnitMoveTask();
 
     /**
-     * Address: 0x006180E0 (FUN_006180E0, Moho::CUnitMoveTask::CUnitMoveTask)
-     *
-     * What it does:
      * Initializes move-task dispatch state, links navigator-listener lane, and
      * seeds one initial movement goal from command/target context.
      */
@@ -86,137 +73,60 @@ namespace moho
     );
 
     /**
-     * Address: 0x00618700 (FUN_00618700, Moho::CUnitMoveTask::~CUnitMoveTask)
-     * Mangled: ??1CUnitMoveTask@Moho@@QAE@XZ
-     *
-     * IDA signature:
-     * void __thiscall Moho::CUnitMoveTask::~CUnitMoveTask(Moho::CUnitMoveTask *this);
-     *
-     * What it does:
-     * Complete-object destructor. Detaches all three intrusive listener lanes
-     * (command-event, formation-status, navigator), splices the ferry-transport
-     * weak link and the command weak reference out of their owner chains, clears
-     * the owner unit's move-in-progress state bit, and re-derives the
-     * next-command instant flag before running base command-task teardown.
+     * Complete-object destructor. Detaches all three intrusive listener lanes (command-event, formation-status,
+     * navigator), splices the ferry-transport weak link and the command weak reference out of their owner chains.
      */
     ~CUnitMoveTask() override;
 
     /**
-     * Address: 0x00618A00 (FUN_00618A00, sub_618A00)
-     *
-     * What it does:
      * Returns true when the unit is in a single-command lane suitable for
      * dynamic target-position move-goal derivation.
      */
     [[nodiscard]] bool ShouldUseCurrentCommandTargetPosition() const;
 
     /**
-     * Address: 0x00618A70 (FUN_00618A70, Moho::CUnitMoveTask::OnEvent)
-     *
-     * What it does:
-     * Issues a follow-up call-transport task once for the owning unit when
-     * ferry-assigned transport context is valid, and unlinks the navigator
-     * listener lane before dispatching.
+     * Issues a follow-up call-transport task once for the owning unit when ferry-assigned transport context is valid,
+     * and unlinks the navigator listener lane before dispatching.
      */
     int Execute() override;
 
     /**
-     * Address: 0x00618BB0 (FUN_00618BB0, Moho::CUnitMoveTask::OnEvent)
-     * Primary vtable: `Listener<EAiNavigatorEvent>` secondary slot 0
-     * (`??_7CUnitMoveTask@Moho@@6B?$Listener@W4EAiNavigatorEvent@Moho@@@Moho@@@`).
-     *
-     * What it does:
      * Applies navigator-event result transitions, clears instant-command lane,
      * and resumes owner-thread execution immediately.
      */
     void OnEvent(EAiNavigatorEvent event) override;
 
     /**
-     * Address: 0x00618C30 (FUN_00618C30, nullsub_54)
-     * Primary vtable: `Listener<EFormationdStatus>` secondary slot 0
-     * (`??_7CUnitMoveTask@Moho@@6B?$Listener@W4EFormationdStatus@Moho@@@Moho@@@`).
-     *
-     * What it does:
      * Intentional no-op; `CUnitMoveTask` does not react to formation-status
      * events (unlike sibling command tasks such as `CUnitPatrolTask`).
      */
     void OnEvent(EFormationdStatus event) override;
 
     /**
-     * Address: 0x00618C40 (FUN_00618C40, Moho::CUnitMoveTask::OnEvent)
-     * Primary vtable: `Listener<ECommandEvent>` secondary slot 0
-     * (`??_7CUnitMoveTask@Moho@@6B?$Listener@W4ECommandEvent@Moho@@@Moho@@@`).
-     *
-     * What it does:
-     * Rebuilds `mMoveGoal` from the bound command whenever this task is not
-     * itself a ferry-transport move variant (`mMoveVariant == 0`), the unit
-     * still has a navigator, and the command weak reference still resolves.
-     * When the task has already prepared a dynamic (target-tracking) goal
-     * (`mHasPreparedDynamicGoal`), re-derives the goal from the command's live
-     * world position: coerces it through `Unit::PrepareMove` (honoring the
-     * owning army's whole-map override), re-samples the footprint-relative
-     * cell from the adjusted position, and - when this task still holds an
-     * O-grid occupancy reservation - re-reserves it at the new position.
-     * Otherwise takes the simpler static path: derives the goal directly from
-     * the command's cell position with no whole-map/occupancy handling. Both
-     * paths push the rebuilt goal to the unit's navigator. `mMoveGoal.mLayer`
-     * is preserved across the dynamic-path rebuild.
+     * Rebuilds `mMoveGoal` from the bound command whenever this task is not itself a ferry-transport move variant
+     * (`mMoveVariant == 0`), the unit still has a navigator, and the command weak reference still resolves.
      */
     void OnEvent(ECommandEvent event) override;
 
   public:
-    SCFA_PACKED_PLACE(WeakPtr<CUnitCommand> mCommandRef); // 0x88
-    CCommandTask* mDispatchTask;                  // 0x60
-    SNavGoal mMoveGoal;                           // 0x64
-    SCFA_RETAIL_PLACE(WeakPtr<CUnitCommand> mCommandRef); // 0x88
-    std::uint8_t mNextCmdIsInstant;               // 0x90
-    std::uint8_t mRequiresTransportCategoryCheck; // 0x91
-    std::uint8_t mIsOccupying;                    // 0x92
-    std::uint8_t mTransportDispatchIssued;        // 0x93
-    std::uint8_t mMoveVariant;                    // 0x94
-    std::uint8_t mHasPreparedDynamicGoal;         // 0x95
-    std::uint8_t mPad_0096_0098[2];               // 0x96
+    WeakPtr<CUnitCommand> mCommandRef;
+    CCommandTask* mDispatchTask;
+    SNavGoal mMoveGoal;
+    std::uint8_t mNextCmdIsInstant;
+    std::uint8_t mRequiresTransportCategoryCheck;
+    std::uint8_t mIsOccupying;
+    std::uint8_t mTransportDispatchIssued;
+    std::uint8_t mMoveVariant;
+    std::uint8_t mHasPreparedDynamicGoal;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(CUnitMoveTask) == 0x98, "CUnitMoveTask size must be 0x98");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitMoveTask, mDispatchTask) == 0x60,
-    "CUnitMoveTask::mDispatchTask offset must be 0x60"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(CUnitMoveTask, mMoveGoal) == 0x64, "CUnitMoveTask::mMoveGoal offset must be 0x64");
-  SCFA_LAYOUT_ASSERT(offsetof(CUnitMoveTask, mCommandRef) == 0x88, "CUnitMoveTask::mCommandRef offset must be 0x88");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitMoveTask, mNextCmdIsInstant) == 0x90,
-    "CUnitMoveTask::mNextCmdIsInstant offset must be 0x90"
-  );
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitMoveTask, mRequiresTransportCategoryCheck) == 0x91,
-    "CUnitMoveTask::mRequiresTransportCategoryCheck offset must be 0x91"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(CUnitMoveTask, mIsOccupying) == 0x92, "CUnitMoveTask::mIsOccupying offset must be 0x92");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitMoveTask, mTransportDispatchIssued) == 0x93,
-    "CUnitMoveTask::mTransportDispatchIssued offset must be 0x93"
-  );
-  SCFA_LAYOUT_ASSERT(offsetof(CUnitMoveTask, mMoveVariant) == 0x94, "CUnitMoveTask::mMoveVariant offset must be 0x94");
-  SCFA_LAYOUT_ASSERT(
-    offsetof(CUnitMoveTask, mHasPreparedDynamicGoal) == 0x95,
-    "CUnitMoveTask::mHasPreparedDynamicGoal offset must be 0x95"
-  );
-
   /**
-   * Address: 0x006189C0 (FUN_006189C0, Moho::CommandIsInstant)
-   *
-   * What it does:
    * Returns whether one unit command type is treated as an instant command lane
    * by move-task teardown/relink logic.
    */
   [[nodiscard]] bool CommandIsInstant(EUnitCommandType commandType) noexcept;
 
   /**
-   * Address: 0x006190A0 (FUN_006190A0, Moho::NewMoveTask)
-   *
-   * What it does:
    * Sets one navigator goal for `dispatchTask->mUnit`, then allocates and
    * constructs one `CUnitMoveTask` when navigator state is available.
    */
@@ -230,7 +140,7 @@ namespace moho
 
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
 
-} // namespace gpg
+} // namespace scfa

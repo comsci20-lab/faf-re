@@ -84,9 +84,7 @@ namespace net_test
   }
 
   /// Ends two connectors joined by `ab` (a's) and `ba` (b's); true when both are gone. Both streams are closed and
-  /// acknowledged first: a connection says goodbye once what it sent is acknowledged, its goodbye acknowledges
-  /// nothing, and it sends it before an acknowledgement it still owes. Otherwise the side left can wait for an answer
-  /// from the one gone until it gives up, 10 s, sending all the while.
+  /// acknowledged first: a connection says goodbye once what it sent is acknowledged, its goodbye acknowledges nothing.
   inline bool EndConnected(
     moho::CNetUDPConnector* const a,
     moho::INetConnection* const ab,

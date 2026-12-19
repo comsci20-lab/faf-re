@@ -11,19 +11,19 @@
 #include <memory>
 #include <optional>
 
-#include "gpg/core/utils/Logging.h"
-#include "gpg/gal/DepthStencilTarget.hpp"
-#include "gpg/gal/DepthStencilTargetContext.hpp"
-#include "gpg/gal/Device.hpp"
-#include "gpg/gal/DeviceContext.hpp"
-#include "gpg/gal/Effect.hpp"
-#include "gpg/gal/EffectVariable.hpp"
-#include "gpg/gal/Error.hpp"
-#include "gpg/gal/OutputContext.hpp"
-#include "gpg/gal/RenderTarget.hpp"
-#include "gpg/gal/RenderProfiler.h"
-#include "gpg/gal/RenderTargetContext.hpp"
-#include "gpg/gal/Head.hpp"
+#include "scfa/core/utils/Logging.h"
+#include "scfa/gal/DepthStencilTarget.hpp"
+#include "scfa/gal/DepthStencilTargetContext.hpp"
+#include "scfa/gal/Device.hpp"
+#include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/Effect.hpp"
+#include "scfa/gal/EffectVariable.hpp"
+#include "scfa/gal/Error.hpp"
+#include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/RenderTargetContext.hpp"
+#include "scfa/gal/Head.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/particles/ParticleEffectPatch.h"
@@ -241,18 +241,18 @@ namespace moho
 
     struct State
     {
-      gpg::gal::Device* device = nullptr;
-      std::shared_ptr<gpg::gal::RenderTarget> accum; // premultiplied colour, coverage in alpha
-      std::shared_ptr<gpg::gal::DepthStencilTarget>
+      scfa::gal::Device* device = nullptr;
+      std::shared_ptr<scfa::gal::RenderTarget> accum; // premultiplied colour, coverage in alpha
+      std::shared_ptr<scfa::gal::DepthStencilTarget>
         depth; // the downsampled scene depth (also the depth buffer of the accumulation passes)
-      std::shared_ptr<gpg::gal::DepthStencilTarget>
+      std::shared_ptr<scfa::gal::DepthStencilTarget>
         sceneCopy; // a sampled copy of the scene depth, made once per RenderEffects call
       std::uint32_t sceneCopyWidth = 0U;
       std::uint32_t sceneCopyHeight = 0U;
       std::uint32_t sceneCopyFormat = 0U;
       bool copyFailed = false;
       bool sceneCopyFresh = false;                   // sceneCopy holds the scene depth of this RenderEffects call
-      std::weak_ptr<gpg::gal::Effect> checkedEffect; // the effect whose techniques were looked up last
+      std::weak_ptr<scfa::gal::Effect> checkedEffect; // the effect whose techniques were looked up last
       bool checkedOk = false;                        // and whether it has the passes of the patch
       std::uint32_t lowWidth = 0U;
       std::uint32_t lowHeight = 0U;
@@ -276,13 +276,13 @@ namespace moho
       bool depthReady = false;
       bool depthOk = false;
       int currentMode = 0; // LRParams.x as last set
-      gpg::gal::OutputContext saved;
+      scfa::gal::OutputContext saved;
       D3DVIEWPORT9 savedViewport{};
       std::uint32_t sceneWidth = 0U;
       std::uint32_t sceneHeight = 0U;
       LargeQuadGate gate; // scale: projection scale times half the viewport: a quad of half size s at depth d is
                           // 2*s*scale/d pixels wide
-      std::optional<gpg::gal::RenderProfileScope> accumScope; // SCFA_GPU_PROFILE: the accumulation draws of a run
+      std::optional<scfa::gal::RenderProfileScope> accumScope; // SCFA_GPU_PROFILE: the accumulation draws of a run
       std::uint32_t runs = 0U;
       // SCFA_PARTICLE_LOWRES_DEBUG: what this call found and took (large quads' pixels by the estimate, composite
       // rectangles).
@@ -326,9 +326,7 @@ namespace moho
       return envSize > 0.0f ? envSize : ren_ParticleLowResSize;
     }
 
-    // Muzzle flashes (small, short-lived billboards) are pulled toward the camera by this fraction of their half size,
-    // so the barrel they sit in does not cut them in half and the soft-particle fade does not take them where they
-    // touch the unit. SCFA_FLASH_PULL overrides it (0: off).
+    // Muzzle flashes (small, short-lived billboards) are pulled toward the camera by this fraction of their half size.
     [[nodiscard]] float FlashPull()
     {
       static const float pull = [] {
@@ -391,12 +389,12 @@ namespace moho
       if (sViewportMeasured) {
         return sBeginCalls < sBigViewportUntil;
       }
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-      const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+      const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
       if (context == nullptr || context->GetHeadCount() <= 0) {
         return true;
       }
-      const gpg::gal::Head& head = context->GetHead(0U);
+      const scfa::gal::Head& head = context->GetHead(0U);
       if (head.mWidth == 0U || head.mHeight == 0U) {
         return true;
       }
@@ -416,8 +414,7 @@ namespace moho
     }
 
     // Called by every particle pass before it decides anything: with the low-resolution path on, remembers whether the
-    // viewport is one it could use, so the effect can be patched when it is (and only then, when the soft particles are
-    // off). The viewport is the one the world is drawn into (a render scale under 1 makes it smaller).
+    // viewport is one it could use.
     void NoteViewport(
       const int mode
     )
@@ -425,7 +422,7 @@ namespace moho
       if (mode <= 0) {
         return;
       }
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       if (device == nullptr) {
         return;
       }
@@ -447,13 +444,13 @@ namespace moho
       CD3DEffect& effect
     )
     {
-      const std::shared_ptr<gpg::gal::Effect> base = effect.GetBaseEffect();
+      const std::shared_ptr<scfa::gal::Effect> base = effect.GetBaseEffect();
       if (base == nullptr || base != state.checkedEffect.lock()) {
         state.checkedEffect = base;
         try {
           state.checkedOk = base != nullptr && base->GetTechnique("LRComposite") != nullptr &&
             base->GetTechnique("LRDownsample2") != nullptr && base->GetTechnique("LRDownsample4") != nullptr;
-        } catch (const gpg::gal::Error&) {
+        } catch (const scfa::gal::Error&) {
           state.checkedOk = false;
         }
       }
@@ -527,11 +524,11 @@ namespace moho
       ReleaseTargets(state);
       try {
         // Depth format 3: D24S8, sampled (the composite reads it).
-        state.accum = gpg::gal::RenderTarget::Create(gpg::gal::RenderTargetContext(width, height, accumFormat));
+        state.accum = scfa::gal::RenderTarget::Create(scfa::gal::RenderTargetContext(width, height, accumFormat));
         state.depth =
-          gpg::gal::DepthStencilTarget::Create(gpg::gal::DepthStencilTargetContext(width, height, 3U, true));
-      } catch (const gpg::gal::Error& error) {
-        gpg::Warnf("ParticleLowRes: cannot create the %ux%u targets: %s", width, height, error.what());
+          scfa::gal::DepthStencilTarget::Create(scfa::gal::DepthStencilTargetContext(width, height, 3U, true));
+      } catch (const scfa::gal::Error& error) {
+        scfa::Warnf("ParticleLowRes: cannot create the %ux%u targets: %s", width, height, error.what());
         ReleaseTargets(state);
         return false;
       }
@@ -540,7 +537,7 @@ namespace moho
       state.accumFormat = accumFormat;
       state.scale = scale;
       if (Debugging()) {
-        gpg::Logf("ParticleLowRes: low-resolution targets %ux%u (scale %u)", width, height, scale);
+        scfa::Logf("ParticleLowRes: low-resolution targets %ux%u (scale %u)", width, height, scale);
       }
       return state.accum != nullptr && state.depth != nullptr;
     }
@@ -587,13 +584,13 @@ namespace moho
       Variables& vars = GetVariables();
       if (vars.sceneDepth.Exists()) {
         vars.sceneDepth.mEffectVariable->SetDepthStencil(
-          bind || state.softBound ? state.sceneCopy : std::shared_ptr<gpg::gal::DepthStencilTarget>()
+          bind || state.softBound ? state.sceneCopy : std::shared_ptr<scfa::gal::DepthStencilTarget>()
         );
       }
     }
 
     // A sampled copy of the scene depth: the depth buffer itself stays a depth output (sampling it would move it
-    // between states for every run, and some GPUs decompress it each time).
+    // between states for every run).
     bool CopySceneDepth(
       State& state
     )
@@ -602,7 +599,7 @@ namespace moho
         return true; // the soft particles took it already in this call; the particle pass writes no depth
       }
       // A scene depth of another size or format gets a copy of its own, and a new try after one that failed.
-      gpg::gal::DepthStencilTargetContext* const source = state.saved.depthStencil->GetContext();
+      scfa::gal::DepthStencilTargetContext* const source = state.saved.depthStencil->GetContext();
       const bool other = state.sceneCopyWidth != source->width_ || state.sceneCopyHeight != source->height_ ||
         state.sceneCopyFormat != source->format_;
       if (!other && state.copyFailed) {
@@ -615,17 +612,17 @@ namespace moho
         state.sceneCopyHeight = source->height_;
         state.sceneCopyFormat = source->format_;
         try {
-          state.sceneCopy = gpg::gal::DepthStencilTarget::Create(
-            gpg::gal::DepthStencilTargetContext(source->width_, source->height_, source->format_, true)
+          state.sceneCopy = scfa::gal::DepthStencilTarget::Create(
+            scfa::gal::DepthStencilTargetContext(source->width_, source->height_, source->format_, true)
           );
-        } catch (const gpg::gal::Error& error) {
-          gpg::Warnf("ParticleLowRes: cannot create the scene depth copy: %s", error.what());
+        } catch (const scfa::gal::Error& error) {
+          scfa::Warnf("ParticleLowRes: cannot create the scene depth copy: %s", error.what());
           state.copyFailed = true;
           return false;
         }
       }
       if (state.sceneCopy == nullptr || !state.device->CopyDepthStencil(*state.sceneCopy, *state.saved.depthStencil)) {
-        gpg::Warnf("ParticleLowRes: the backend cannot copy the scene depth; the path stays off");
+        scfa::Warnf("ParticleLowRes: the backend cannot copy the scene depth; the path stays off");
         state.copyFailed = true;
         return false;
       }
@@ -635,7 +632,7 @@ namespace moho
 
     void BindTexture(
       ShaderVar& variable,
-      const std::shared_ptr<gpg::gal::RenderTarget>& target
+      const std::shared_ptr<scfa::gal::RenderTarget>& target
     )
     {
       if (variable.Exists()) {
@@ -645,7 +642,7 @@ namespace moho
 
     void BindDepthTexture(
       ShaderVar& variable,
-      const std::shared_ptr<gpg::gal::DepthStencilTarget>& target
+      const std::shared_ptr<scfa::gal::DepthStencilTarget>& target
     )
     {
       if (variable.Exists()) {
@@ -681,19 +678,19 @@ namespace moho
       }
       state.depthReady = true;
       state.depthOk = false;
-      const gpg::gal::RenderProfileScope profileDepth("LRDepth");
+      const scfa::gal::RenderProfileScope profileDepth("LRDepth");
       if (!CopySceneDepth(state)) {
         return false;
       }
       state.depthOk = true;
       CD3DDevice* const d3d = D3D_GetDevice();
-      gpg::gal::Device* const device = state.device;
+      scfa::gal::Device* const device = state.device;
 
       SetSceneUniforms(state, state.savedViewport);
       BindSceneDepth(state, true);
 
       // The pixel shader writes the depth; the colour target is the accumulation target, with every write masked.
-      const gpg::gal::OutputContext output(state.accum, state.depth);
+      const scfa::gal::OutputContext output(state.accum, state.depth);
       device->ClearTarget(&output);
       D3DVIEWPORT9 viewport{};
       viewport.Width = state.lowWidth;
@@ -730,14 +727,14 @@ namespace moho
 
   bool ParticleLowResSupported()
   {
-    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
-    const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    const scfa::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
     if (context == nullptr) {
       return false;
     }
-    const gpg::gal::DeviceApi api = context->mDeviceType;
-    return (api == gpg::gal::DeviceApi::Direct3D11 || api == gpg::gal::DeviceApi::Direct3D12 ||
-            api == gpg::gal::DeviceApi::Vulkan) &&
+    const scfa::gal::DeviceApi api = context->mDeviceType;
+    return (api == scfa::gal::DeviceApi::Direct3D11 || api == scfa::gal::DeviceApi::Direct3D12 ||
+            api == scfa::gal::DeviceApi::Vulkan) &&
       ParticleEffectPatched();
   }
 
@@ -776,17 +773,17 @@ namespace moho
       if (wanted == sBuiltWanted) {
         return false;
       }
-      gpg::gal::Device* const galDevice = gpg::gal::Device::GetInstance();
-      const gpg::gal::DeviceContext* const context = galDevice != nullptr ? galDevice->GetDeviceContext() : nullptr;
+      scfa::gal::Device* const galDevice = scfa::gal::Device::GetInstance();
+      const scfa::gal::DeviceContext* const context = galDevice != nullptr ? galDevice->GetDeviceContext() : nullptr;
       CD3DDevice* const d3dDevice = D3D_GetDevice();
       ID3DDeviceResources* const resources = d3dDevice != nullptr ? d3dDevice->GetResources() : nullptr;
-      if (context == nullptr || !gpg::gal::UsesD3D10EffectDialect(context->mDeviceType) || resources == nullptr) {
+      if (context == nullptr || !scfa::gal::UsesD3D10EffectDialect(context->mDeviceType) || resources == nullptr) {
         return false;
       }
       sBuiltWanted = wanted; // set first: a failed rebuild must not repeat every frame
       const auto started = std::chrono::steady_clock::now();
       const bool rebuilt = static_cast<CD3DDeviceResources*>(resources)->ReloadEffectNamed("particle");
-      gpg::Logf(
+      scfa::Logf(
         "ParticleLowRes: particle.fx rebuilt %s the patch in %.0f ms (%s)",
         wanted ? "with" : "without",
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(),
@@ -812,7 +809,7 @@ namespace moho
       if ((mode <= 0 && softDistance <= 0.0f) || ParticleAdditionsDisabled() || !ParticleLowResSupported()) {
         return false;
       }
-      gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       if (device != state.device) {
         state.device = device;
         ReleaseTargets(state); // all of it belonged to the old device
@@ -835,7 +832,7 @@ namespace moho
       // and a window resize froze the renderer.
       device->GetContext(&state.saved);
       if (state.saved.surface == nullptr || state.saved.depthStencil == nullptr) {
-        state.saved = gpg::gal::OutputContext();
+        state.saved = scfa::gal::OutputContext();
         return false;
       }
       device->GetViewport(&state.savedViewport);
@@ -861,7 +858,7 @@ namespace moho
         ReleaseParticleEstimates(); // the copies of an estimate that is no longer made
       }
       if (!state.lowActive && !state.softActive) {
-        state.saved = gpg::gal::OutputContext();
+        state.saved = scfa::gal::OutputContext();
         return false;
       }
       if (state.lowActive) {
@@ -906,7 +903,7 @@ namespace moho
       if (!state.softActive || state.softBound) {
         return;
       }
-      const gpg::gal::RenderProfileScope profileCopy("SoftDepth");
+      const scfa::gal::RenderProfileScope profileCopy("SoftDepth");
       if (!CopySceneDepth(state)) {
         state.softActive = false;
         return;
@@ -927,9 +924,7 @@ namespace moho
     }
 
     // Whether one bucket whose large quads are estimated as `stats` is worth the cost of its passes: it must hold
-    // `ren_ParticleLowResMinMpix` million pixels of large quads (the fill saved has to exceed the fixed cost of the
-    // passes) and cover its rectangle `ren_ParticleLowResMinOverdraw` times over (the composite costs by the area of
-    // the rectangle, the fill saved by the overdraw: a wide thin cover at a high resolution loses).
+    // `ren_ParticleLowResMinMpix` million pixels of large quads (the fill saved has to exceed the fixed cost of the.
     static bool WorthIt(
       const LargeQuadStats& stats
     )
@@ -994,13 +989,13 @@ namespace moho
         ++state.callBuckets;
       }
 
-      gpg::gal::Device* const device = state.device;
+      scfa::gal::Device* const device = state.device;
       SetSceneUniforms(state, state.savedViewport);
       Variables& vars = GetVariables();
-      BindDepthTexture(vars.depth, std::shared_ptr<gpg::gal::DepthStencilTarget>());
-      BindTexture(vars.accum, std::shared_ptr<gpg::gal::RenderTarget>());
+      BindDepthTexture(vars.depth, std::shared_ptr<scfa::gal::DepthStencilTarget>());
+      BindTexture(vars.accum, std::shared_ptr<scfa::gal::RenderTarget>());
 
-      const gpg::gal::OutputContext output(state.accum, state.depth);
+      const scfa::gal::OutputContext output(state.accum, state.depth);
       device->ClearTarget(&output);
       D3DVIEWPORT9 viewport{};
       viewport.Width = state.lowWidth;
@@ -1022,13 +1017,13 @@ namespace moho
     {
       State& state = GetState();
       state.accumScope.reset();
-      const gpg::gal::RenderProfileScope profileComposite("LRComposite");
-      gpg::gal::Device* const device = state.device;
+      const scfa::gal::RenderProfileScope profileComposite("LRComposite");
+      scfa::gal::Device* const device = state.device;
       CD3DDevice* const d3d = D3D_GetDevice();
       Variables& vars = GetVariables();
 
       // Output: the scene colour target, no depth (the scene depth is sampled).
-      const gpg::gal::OutputContext output(state.saved.surface, std::shared_ptr<gpg::gal::DepthStencilTarget>());
+      const scfa::gal::OutputContext output(state.saved.surface, std::shared_ptr<scfa::gal::DepthStencilTarget>());
       device->ClearTarget(&output);
       device->SetViewport(&state.savedViewport);
       device->SetColorWriteState(true, false);
@@ -1048,8 +1043,8 @@ namespace moho
       );
       SelectAndDraw(*d3d, state.sceneQuad, "LRComposite");
       BindSceneDepth(state, false);
-      BindTexture(vars.accum, std::shared_ptr<gpg::gal::RenderTarget>());
-      BindDepthTexture(vars.depth, std::shared_ptr<gpg::gal::DepthStencilTarget>());
+      BindTexture(vars.accum, std::shared_ptr<scfa::gal::RenderTarget>());
+      BindDepthTexture(vars.depth, std::shared_ptr<scfa::gal::DepthStencilTarget>());
 
       device->ClearTarget(&state.saved);
       device->SetViewport(&state.savedViewport);
@@ -1065,7 +1060,7 @@ namespace moho
       State& state = GetState();
       state.callLargePixels += stats.pixels;
       if (Debugging() && stats.count != 0U && (state.frames / 2U) % 120U == 0U) {
-        gpg::Logf(
+        scfa::Logf(
           "ParticleLowRes: bucket %s: %u large quads, about %.1f Mpix, rectangle (%.0f %.0f)-(%.0f %.0f)",
           bucket.tag.c_str(),
           stats.count,
@@ -1144,16 +1139,16 @@ namespace moho
       SetMode(state, 0);
       // The saved output holds the swap chain's back buffer: kept past the frame, ResizeBuffers fails with
       // DXGI_ERROR_INVALID_CALL when the window is resized and the game stops drawing.
-      state.saved = gpg::gal::OutputContext();
+      state.saved = scfa::gal::OutputContext();
       ++state.frames;
       state.totalRuns += state.runs;
       if (Debugging() && state.frames % 120U == 0U) {
-        gpg::Logf(
+        scfa::Logf(
           "ParticleLowRes: %u calls, %u runs so far (%u in the last one)", state.frames, state.totalRuns, state.runs
         );
       }
       if (Debugging() && state.frames % 30U == 0U && state.callLargePixels > 0.0f) {
-        gpg::Logf(
+        scfa::Logf(
           "ParticleLowRes: call: %.1f Mpix of large quads, %u buckets composited over %.2f Mpix, viewport %.2f Mpix, "
           "scale %u",
           state.callLargePixels * 1.0e-6f,

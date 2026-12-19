@@ -5,9 +5,6 @@
 #include "moho/lua/CLuaVectorMetatableFactory.h"
 
 /**
- * Address: 0x004D0350 (FUN_004D0350, Moho::SCR_ToLua<Moho::SPointVector>)
- *
- * What it does:
  * Builds a 6-key Lua hash table (`px`,`py`,`pz`,`vx`,`vy`,`vz`) from one
  * `SPointVector` payload.
  */
@@ -29,15 +26,12 @@ LuaPlus::LuaObject moho::SCR_ToLua<moho::SPointVector>(
 }
 
 /**
- * Address: 0x004D08E0 (FUN_004D08E0, Moho::SCR_ToLua<gpg::Rect2<float>>)
- *
- * What it does:
  * Builds a 4-key Lua hash table (`x0`,`y0`,`x1`,`y1`) from one `Rect2f`.
  */
 template <>
-LuaPlus::LuaObject moho::SCR_ToLua<gpg::Rect2<float>>(
+LuaPlus::LuaObject moho::SCR_ToLua<scfa::Rect2<float>>(
   LuaPlus::LuaState* const state,
-  const gpg::Rect2<float>& value
+  const scfa::Rect2<float>& value
 )
 {
   LuaPlus::LuaObject result;
@@ -50,15 +44,12 @@ LuaPlus::LuaObject moho::SCR_ToLua<gpg::Rect2<float>>(
 }
 
 /**
- * Address: 0x004D0990 (FUN_004D0990, Moho::SCR_ToLua<gpg::Rect2<int>>)
- *
- * What it does:
  * Builds a 4-key Lua hash table (`x0`,`y0`,`x1`,`y1`) from one `Rect2i`.
  */
 template <>
-LuaPlus::LuaObject moho::SCR_ToLua<gpg::Rect2<int>>(
+LuaPlus::LuaObject moho::SCR_ToLua<scfa::Rect2<int>>(
   LuaPlus::LuaState* const state,
-  const gpg::Rect2<int>& value
+  const scfa::Rect2<int>& value
 )
 {
   LuaPlus::LuaObject result;
@@ -71,16 +62,13 @@ LuaPlus::LuaObject moho::SCR_ToLua<gpg::Rect2<int>>(
 }
 
 /**
- * Address: 0x004CFB00 (FUN_004CFB00, Moho::SCR_ToLua<Wm3::Quaternion<float>>)
- *
- * What it does:
  * Builds a 4-slot Lua table in quaternion field order `x,y,z,w`
  * and attaches the shared vector metatable.
  */
 template <>
-LuaPlus::LuaObject moho::SCR_ToLua<Wm3::Quaternion<float>>(
+LuaPlus::LuaObject moho::SCR_ToLua<moho::math::Quaternion<float>>(
   LuaPlus::LuaState* const state,
-  const Wm3::Quaternion<float>& value
+  const moho::math::Quaternion<float>& value
 )
 {
   LuaPlus::LuaObject result;
@@ -96,16 +84,13 @@ LuaPlus::LuaObject moho::SCR_ToLua<Wm3::Quaternion<float>>(
 }
 
 /**
- * Address: 0x004CFCC0 (FUN_004CFCC0, Moho::SCR_ToLua<Wm3::Vector2<float>>)
- *
- * What it does:
  * Builds a 2-slot Lua table in `x,y` order and attaches
  * the shared vector metatable.
  */
 template <>
-LuaPlus::LuaObject moho::SCR_ToLua<Wm3::Vector2<float>>(
+LuaPlus::LuaObject moho::SCR_ToLua<moho::math::Vector2<float>>(
   LuaPlus::LuaState* const state,
-  const Wm3::Vector2<float>& value
+  const moho::math::Vector2<float>& value
 )
 {
   LuaPlus::LuaObject result;
@@ -119,16 +104,13 @@ LuaPlus::LuaObject moho::SCR_ToLua<Wm3::Vector2<float>>(
 }
 
 /**
- * Address: 0x004CFFC0 (FUN_004CFFC0, Moho::SCR_ToLua<Wm3::Vector3<float>>)
- *
- * What it does:
  * Builds a 3-slot Lua table in `x,y,z` order and attaches
  * the shared vector metatable.
  */
 template <>
-LuaPlus::LuaObject moho::SCR_ToLua<Wm3::Vector3<float>>(
+LuaPlus::LuaObject moho::SCR_ToLua<moho::math::Vector3<float>>(
   LuaPlus::LuaState* const state,
-  const Wm3::Vector3<float>& value
+  const moho::math::Vector3<float>& value
 )
 {
   LuaPlus::LuaObject result;

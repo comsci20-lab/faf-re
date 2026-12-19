@@ -17,9 +17,9 @@
 #include <string>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/reflection/SerializationError.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/SerializationError.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/animation/CAniActor.h"
@@ -44,7 +44,7 @@
 #include "moho/sim/STIMap.h"
 #include "moho/unit/core/Unit.h"
 
-#include "gpg/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
 
@@ -146,7 +146,7 @@ namespace
     return static_cast<EntId>(sim->mEntityDB->DoReserveId(requestBits));
   }
 
-  [[nodiscard]] Wm3::Vec3f ComputeJamOffset(
+  [[nodiscard]] moho::math::Vector3f ComputeJamOffset(
     Unit* const sourceUnit,
     Sim* const sim
   )
@@ -163,88 +163,71 @@ namespace
     auto& rng = *sim->mRngState;
     const std::uint32_t minRadius = blueprint->Intel.JamRadius.min;
     const std::uint32_t maxRadius = blueprint->Intel.JamRadius.max;
-    // 0x005BEA1A: `sub edi,min` with no clamp -- the span wraps when max < min.
     const std::uint32_t range = maxRadius - minRadius;
     const std::uint32_t radiusWord = rng.twister.NextUInt32();
     const std::uint32_t radiusStep =
       static_cast<std::uint32_t>((static_cast<std::uint64_t>(range) * radiusWord) >> 32u);
-    // 0x005BEA2B: `cvtsi2ss` -- the sum converts as a signed int.
     const float radius = static_cast<float>(static_cast<std::int32_t>(minRadius + radiusStep));
 
-    // 0x005BEA35..0x005BEA54: the first gaussian draw lands in z ([esp+24h]),
-    // the second in x ([esp+1Ch]) -- MSVC evaluated the original
+    // The first gaussian draw lands in z, the second in x -- MSVC evaluated the
     // `Vector3f(FRandGaussian(), 0, FRandGaussian())` arguments right to left.
     const float zGaussian = rng.FRandGaussian();
     const float xGaussian = rng.FRandGaussian();
-    const Wm3::Vec3f spread{xGaussian, 0.0f, zGaussian};
+    const moho::math::Vector3f spread{xGaussian, 0.0f, zGaussian};
 
     const float randomScale = CMersenneTwister::ToUnitFloat(rng.twister.NextUInt32()) * radius;
 
-    // 0x005BEA95: `NormalizeVectorInto` (0x0044F7E0) -- zero only at length 0,
-    // not WildMagic's 1e-6 tolerance.
-    Wm3::Vec3f direction{};
+    // `NormalizeVectorInto` -- zero only at length 0, not the 1e-6 tolerance of
+    // `moho::math::Vector3f::Normalize`.
+    moho::math::Vector3f direction{};
     (void)NormalizeVectorInto(&direction, spread);
     return {direction.x * randomScale, direction.y * randomScale, direction.z * randomScale};
   }
 
 } // namespace
 
-gpg::RType* SPerArmyReconInfo::sType = nullptr;
-gpg::RType* ReconBlip::sType = nullptr;
-gpg::RType* ReconBlip::sPointerType = nullptr;
+scfa::RType* SPerArmyReconInfo::sType = nullptr;
+scfa::RType* ReconBlip::sType = nullptr;
+scfa::RType* ReconBlip::sPointerType = nullptr;
 
 namespace
 {
   /**
-   * Address: 0x005C8170 (FUN_005C8170)
-   * Address: 0x00BF7BD0 (FUN_00BF7BD0, atexit destructor of the RPointerType<ReconBlip> object)
-   *
-   * What it does:
-   * Constructs the `RPointerType<ReconBlip>` descriptor (the binary's
-   * `ReconBlip::PRType`) once and preregisters it under the `ReconBlip*`
-   * type-info key. The binary holds the descriptor as a function-local static
-   * of `GetPointerType`; it lives here because the preregister phase has to
-   * construct it before any consumer looks up `ReconBlip*`.
+   * Constructs the `RPointerType<ReconBlip>` descriptor once and preregisters
+   * it under the `ReconBlip*` type-info key.
    */
-  gpg::RType* PreregisterReconBlipPointerType()
+  scfa::RType* PreregisterReconBlipPointerType()
   {
-    static gpg::RPointerType<moho::ReconBlip> sDescriptor;
-    gpg::PreRegisterRType(typeid(moho::ReconBlip*), &sDescriptor);
+    static scfa::RPointerType<moho::ReconBlip> sDescriptor;
+    scfa::PreRegisterRType(typeid(moho::ReconBlip*), &sDescriptor);
     return &sDescriptor;
   }
 } // namespace
 
-gpg::RType* ReconBlip::StaticGetClass()
+scfa::RType* ReconBlip::StaticGetClass()
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(ReconBlip));
+    sType = scfa::LookupRType(typeid(ReconBlip));
   }
   return sType;
 }
 
 /**
- * Address: 0x005C6470 (FUN_005C6470, Moho::ReconBlip::GetPointerType)
- *
- * What it does:
- * On first call, pre-registers the static `RPointerType<ReconBlip>`
- * descriptor. After that, lazily caches the `LookupRType(typeid(ReconBlip*))`
- * result in `sPointerType` and returns it.
+ * On first call, pre-registers the static `RPointerType<ReconBlip>` descriptor. After that, lazily caches the
+ * `LookupRType(typeid(ReconBlip*))` result in `sPointerType` and returns it.
  */
-gpg::RType* ReconBlip::GetPointerType()
+scfa::RType* ReconBlip::GetPointerType()
 {
   static const bool sOnceInit = (PreregisterReconBlipPointerType(), true);
   (void)sOnceInit;
 
   if (!sPointerType) {
-    sPointerType = gpg::LookupRType(typeid(ReconBlip*));
+    sPointerType = scfa::LookupRType(typeid(ReconBlip*));
   }
   return sPointerType;
 }
 
 /**
- * Address: 0x005C29D0 (FUN_005C29D0, cfunc_ReconBlipGetBlueprint)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ReconBlipGetBlueprintL`.
  */
 int moho::cfunc_ReconBlipGetBlueprint(
@@ -255,9 +238,6 @@ int moho::cfunc_ReconBlipGetBlueprint(
 }
 
 /**
- * Address: 0x005C2A50 (FUN_005C2A50, cfunc_ReconBlipGetBlueprintL)
- *
- * What it does:
  * Reads one blip object and pushes its blueprint Lua object.
  */
 int moho::cfunc_ReconBlipGetBlueprintL(
@@ -274,9 +254,6 @@ int moho::cfunc_ReconBlipGetBlueprintL(
 }
 
 /**
- * Address: 0x005C2B30 (FUN_005C2B30, cfunc_ReconBlipGetSource)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ReconBlipGetSourceL`.
  */
 int moho::cfunc_ReconBlipGetSource(
@@ -287,9 +264,6 @@ int moho::cfunc_ReconBlipGetSource(
 }
 
 /**
- * Address: 0x005C2BB0 (jump target from FUN_005C2B30, cfunc_ReconBlipGetSourceL)
- *
- * What it does:
  * Reads one blip object and pushes its source unit, or `nil` when detached.
  */
 int moho::cfunc_ReconBlipGetSourceL(
@@ -311,9 +285,6 @@ int moho::cfunc_ReconBlipGetSourceL(
 }
 
 /**
- * Address: 0x005C2C90 (FUN_005C2C90, cfunc_ReconBlipIsSeenEver)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ReconBlipIsSeenEverL`.
  */
 int moho::cfunc_ReconBlipIsSeenEver(
@@ -324,9 +295,6 @@ int moho::cfunc_ReconBlipIsSeenEver(
 }
 
 /**
- * Address: 0x005C2D10 (jump target from FUN_005C2C90, cfunc_ReconBlipIsSeenEverL)
- *
- * What it does:
  * Returns `RECON_LOSEver` flag state for `(blip, army)` pair.
  */
 int moho::cfunc_ReconBlipIsSeenEverL(
@@ -337,9 +305,6 @@ int moho::cfunc_ReconBlipIsSeenEverL(
 }
 
 /**
- * Address: 0x005C2E00 (cfunc_ReconBlipIsSeenNow)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ReconBlipIsSeenNowL`.
  */
 int moho::cfunc_ReconBlipIsSeenNow(
@@ -350,9 +315,6 @@ int moho::cfunc_ReconBlipIsSeenNow(
 }
 
 /**
- * Address: 0x005C2E80 (jump target from 0x005C2E00, cfunc_ReconBlipIsSeenNowL)
- *
- * What it does:
  * Returns `RECON_LOSNow` flag state for `(blip, army)` pair.
  */
 int moho::cfunc_ReconBlipIsSeenNowL(
@@ -363,9 +325,6 @@ int moho::cfunc_ReconBlipIsSeenNowL(
 }
 
 /**
- * Address: 0x005C2F70 (FUN_005C2F70, cfunc_ReconBlipIsMaybeDead)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ReconBlipIsMaybeDeadL`.
  */
 int moho::cfunc_ReconBlipIsMaybeDead(
@@ -376,9 +335,6 @@ int moho::cfunc_ReconBlipIsMaybeDead(
 }
 
 /**
- * Address: 0x005C2FF0 (jump target from FUN_005C2F70, cfunc_ReconBlipIsMaybeDeadL)
- *
- * What it does:
  * Returns `RECON_MaybeDead` flag state for `(blip, army)` pair.
  */
 int moho::cfunc_ReconBlipIsMaybeDeadL(
@@ -389,9 +345,6 @@ int moho::cfunc_ReconBlipIsMaybeDeadL(
 }
 
 /**
- * Address: 0x005C30E0 (FUN_005C30E0, cfunc_ReconBlipIsOnOmni)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ReconBlipIsOnOmniL`.
  */
 int moho::cfunc_ReconBlipIsOnOmni(
@@ -402,9 +355,6 @@ int moho::cfunc_ReconBlipIsOnOmni(
 }
 
 /**
- * Address: 0x005C3160 (cfunc_ReconBlipIsOnOmniL)
- *
- * What it does:
  * Returns `RECON_Omni` flag state for `(blip, army)` pair.
  */
 int moho::cfunc_ReconBlipIsOnOmniL(
@@ -415,9 +365,6 @@ int moho::cfunc_ReconBlipIsOnOmniL(
 }
 
 /**
- * Address: 0x005C3250 (FUN_005C3250, cfunc_ReconBlipIsOnSonar)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ReconBlipIsOnSonarL`.
  */
 int moho::cfunc_ReconBlipIsOnSonar(
@@ -428,9 +375,6 @@ int moho::cfunc_ReconBlipIsOnSonar(
 }
 
 /**
- * Address: 0x005C32D0 (cfunc_ReconBlipIsOnSonarL)
- *
- * What it does:
  * Returns `RECON_Sonar` flag state for `(blip, army)` pair.
  */
 int moho::cfunc_ReconBlipIsOnSonarL(
@@ -441,9 +385,6 @@ int moho::cfunc_ReconBlipIsOnSonarL(
 }
 
 /**
- * Address: 0x005C33C0 (FUN_005C33C0, cfunc_ReconBlipIsOnRadar)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ReconBlipIsOnRadarL`.
  */
 int moho::cfunc_ReconBlipIsOnRadar(
@@ -454,9 +395,6 @@ int moho::cfunc_ReconBlipIsOnRadar(
 }
 
 /**
- * Address: 0x005C3440 (cfunc_ReconBlipIsOnRadarL)
- *
- * What it does:
  * Returns `RECON_Radar` flag state for `(blip, army)` pair.
  */
 int moho::cfunc_ReconBlipIsOnRadarL(
@@ -467,9 +405,6 @@ int moho::cfunc_ReconBlipIsOnRadarL(
 }
 
 /**
- * Address: 0x005C3530 (FUN_005C3530, cfunc_ReconBlipIsKnownFake)
- *
- * What it does:
  * Unwraps Lua callback context and forwards to `cfunc_ReconBlipIsKnownFakeL`.
  */
 int moho::cfunc_ReconBlipIsKnownFake(
@@ -480,9 +415,6 @@ int moho::cfunc_ReconBlipIsKnownFake(
 }
 
 /**
- * Address: 0x005C35B0 (FUN_005C35B0, cfunc_ReconBlipIsKnownFakeL)
- *
- * What it does:
  * Returns `RECON_KnownFake` flag state for `(blip, army)` pair.
  */
 int moho::cfunc_ReconBlipIsKnownFakeL(
@@ -493,9 +425,6 @@ int moho::cfunc_ReconBlipIsKnownFakeL(
 }
 
 /**
- * Address: 0x005C29F0 (FUN_005C29F0, func_ReconBlipGetBlueprint_LuaFuncDef)
- *
- * What it does:
  * Publishes `ReconBlip:GetBlueprint()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_ReconBlipGetBlueprint_LuaFuncDef()
@@ -512,9 +441,6 @@ CScrLuaInitForm* moho::func_ReconBlipGetBlueprint_LuaFuncDef()
 }
 
 /**
- * Address: 0x005C2B50 (FUN_005C2B50, func_ReconBlipGetSource_LuaFuncDef)
- *
- * What it does:
  * Publishes `ReconBlip:GetSource()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_ReconBlipGetSource_LuaFuncDef()
@@ -531,9 +457,6 @@ CScrLuaInitForm* moho::func_ReconBlipGetSource_LuaFuncDef()
 }
 
 /**
- * Address: 0x005C2CB0 (FUN_005C2CB0, func_ReconBlipIsSeenEver_LuaFuncDef)
- *
- * What it does:
  * Publishes `ReconBlip:IsSeenEver()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_ReconBlipIsSeenEver_LuaFuncDef()
@@ -550,9 +473,6 @@ CScrLuaInitForm* moho::func_ReconBlipIsSeenEver_LuaFuncDef()
 }
 
 /**
- * Address: 0x005C2E20 (FUN_005C2E20, func_ReconBlipIsSeenNow_LuaFuncDef)
- *
- * What it does:
  * Publishes `ReconBlip:IsSeenNow()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_ReconBlipIsSeenNow_LuaFuncDef()
@@ -569,9 +489,6 @@ CScrLuaInitForm* moho::func_ReconBlipIsSeenNow_LuaFuncDef()
 }
 
 /**
- * Address: 0x005C2F90 (FUN_005C2F90, func_ReconBlipIsMaybeDead_LuaFuncDef)
- *
- * What it does:
  * Publishes `ReconBlip:IsMaybeDead()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_ReconBlipIsMaybeDead_LuaFuncDef()
@@ -588,9 +505,6 @@ CScrLuaInitForm* moho::func_ReconBlipIsMaybeDead_LuaFuncDef()
 }
 
 /**
- * Address: 0x005C3100 (FUN_005C3100, func_ReconBlipIsOnOmni_LuaFuncDef)
- *
- * What it does:
  * Publishes `ReconBlip:IsOnOmni()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_ReconBlipIsOnOmni_LuaFuncDef()
@@ -607,9 +521,6 @@ CScrLuaInitForm* moho::func_ReconBlipIsOnOmni_LuaFuncDef()
 }
 
 /**
- * Address: 0x005C3270 (FUN_005C3270, func_ReconBlipIsOnSonar_LuaFuncDef)
- *
- * What it does:
  * Publishes `ReconBlip:IsOnSonar()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_ReconBlipIsOnSonar_LuaFuncDef()
@@ -626,9 +537,6 @@ CScrLuaInitForm* moho::func_ReconBlipIsOnSonar_LuaFuncDef()
 }
 
 /**
- * Address: 0x005C33E0 (FUN_005C33E0, func_ReconBlipIsOnRadar_LuaFuncDef)
- *
- * What it does:
  * Publishes `ReconBlip:IsOnRadar()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_ReconBlipIsOnRadar_LuaFuncDef()
@@ -645,9 +553,6 @@ CScrLuaInitForm* moho::func_ReconBlipIsOnRadar_LuaFuncDef()
 }
 
 /**
- * Address: 0x005C3550 (FUN_005C3550, func_ReconBlipIsKnownFake_LuaFuncDef)
- *
- * What it does:
  * Publishes `ReconBlip:IsKnownFake()` into the sim Lua init set.
  */
 CScrLuaInitForm* moho::func_ReconBlipIsKnownFake_LuaFuncDef()
@@ -664,29 +569,18 @@ CScrLuaInitForm* moho::func_ReconBlipIsKnownFake_LuaFuncDef()
 }
 
 /**
- * Address: 0x005BED70 (FUN_005BED70, Moho::ReconBlip::ReconBlip)
- *
- * Sim *
- *
- * IDA signature:
- * Moho::ReconBlip *__stdcall Moho::ReconBlip::ReconBlip(Moho::ReconBlip *this, Moho::Sim *sim);
- *
- * What it does:
  * Constructs serializer-load baseline state for `ReconBlip`.
  */
-// The list keeps the binary's member order; 64-bit builds declare some members earlier (platform/FieldOrder.h).
 // Every initialiser is empty, zero or reads the source unit, so the order changes nothing.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wreorder-ctor"
 ReconBlip::ReconBlip(
   Sim* const sim
 )
-  : // 0x005BED98: `call 0x6779E0`, the serializer's `Entity(Sim*, int)`: the id comes from the
-    // archive, so nothing registers in the entity DB here.
+  : // archive, so nothing registers in the entity DB here.
   Entity(sim, kUnitCollisionBucketFlags)
   , mCreator{}
   , mDeleteWhenStale(0u)
-  , mPad279{0, 0, 0}
   , mJamOffset{}
   , mUnitConstDat{}
   , mUnitVarDat{}
@@ -694,16 +588,13 @@ ReconBlip::ReconBlip(
 {}
 #pragma clang diagnostic pop
 
-/**
- * Address: 0x005C8DE0 (FUN_005C8DE0, Moho::SPerArmyReconInfo::MemberDeserialize)
- */
 void SPerArmyReconInfo::MemberDeserialize(
-  gpg::ReadArchive* const archive,
+  scfa::ReadArchive* const archive,
   const int version
 )
 {
   if (version < 1) {
-    throw gpg::SerializationError("unsupported version.");
+    throw scfa::SerializationError("unrecognized version");
   }
 
   archive->ReadUInt(&mReconFlags);
@@ -712,21 +603,20 @@ void SPerArmyReconInfo::MemberDeserialize(
     archive->ReadBool(&value);
     mNeedsFlush = static_cast<decltype(mNeedsFlush)>(value);
   }
-  // Retail stops here for a record with nothing to publish (0x005C8F19 on the write side). Its mesh, health and
-  // fraction still hold what the blip last published, and the blip keeps showing them until its unit is seen again:
-  // an exact archive keeps them, so a restored game shows the same blips (see MemberSerialize).
+  // Its mesh, health and fraction still hold what the blip last published, and the blip keeps showing them until
+  // its unit is seen again: an exact archive keeps them, so a restored game shows the same blips (see
+  // MemberSerialize).
   if (mNeedsFlush == 0u && !gSimExactArchive.load(std::memory_order_relaxed)) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
+  const scfa::RRef ownerRef{};
   archive->ReadPointer(&mStiMesh, &ownerRef);
   archive->ReadPointerShared(&mMesh, &ownerRef);
   archive->ReadPointerShared(&mPriorPose, &ownerRef);
   archive->ReadPointerShared(&mPose, &ownerRef);
-  // 0x005C8E8E..0x005C8EA0: retail reads both floats into mHealth (+0x24), so a loaded blip shows a max health of 0
-  // until its unit is seen again. An exact archive (multiplayer saves, replay keyframes) keeps mMaxHealth in the second
-  // slot, so a restored game shows what the saved one showed.
+  // An exact archive (multiplayer saves, replay keyframes) keeps mMaxHealth in the second slot, so a restored game
+  // shows what the saved one showed.
   archive->ReadFloat(&mHealth);
   archive->ReadFloat(gSimExactArchive.load(std::memory_order_relaxed) ? &mMaxHealth : &mHealth);
   archive->ReadFloat(&mFractionComplete);
@@ -737,31 +627,26 @@ void SPerArmyReconInfo::MemberDeserialize(
   }
 }
 
-/**
- * Address: 0x005C8ED0 (FUN_005C8ED0, Moho::SPerArmyReconInfo::MemberSerialize)
- */
 void SPerArmyReconInfo::MemberSerialize(
-  gpg::WriteArchive* const archive,
+  scfa::WriteArchive* const archive,
   const int version
 )
 {
   if (version < 1) {
-    throw gpg::SerializationError("unsupported version.");
+    throw scfa::SerializationError("unrecognized version");
   }
 
   archive->WriteUInt(mReconFlags);
   archive->WriteBool(mNeedsFlush != 0u);
-  // 0x005C8F19: retail writes nothing more for a record with nothing to publish; an exact archive writes it whole.
   if (mNeedsFlush == 0u && !gSimExactArchive.load(std::memory_order_relaxed)) {
     return;
   }
 
-  const gpg::RRef ownerRef{};
-  archive->WritePointer(mStiMesh, gpg::TrackedPointerState::Unowned, ownerRef);
-  archive->WritePointer(mMesh.get(), gpg::TrackedPointerState::Shared, ownerRef);
-  archive->WritePointer(mPriorPose.get(), gpg::TrackedPointerState::Shared, ownerRef);
-  archive->WritePointer(mPose.get(), gpg::TrackedPointerState::Shared, ownerRef);
-  // 0x005C8FC5..0x005C8FD5: retail writes mHealth (+0x24) twice; see MemberDeserialize.
+  const scfa::RRef ownerRef{};
+  archive->WritePointer(mStiMesh, scfa::TrackedPointerState::Unowned, ownerRef);
+  archive->WritePointer(mMesh.get(), scfa::TrackedPointerState::Shared, ownerRef);
+  archive->WritePointer(mPriorPose.get(), scfa::TrackedPointerState::Shared, ownerRef);
+  archive->WritePointer(mPose.get(), scfa::TrackedPointerState::Shared, ownerRef);
   archive->WriteFloat(mHealth);
   archive->WriteFloat(gSimExactArchive.load(std::memory_order_relaxed) ? mMaxHealth : mHealth);
   archive->WriteFloat(mFractionComplete);
@@ -769,15 +654,6 @@ void SPerArmyReconInfo::MemberSerialize(
 }
 
 /**
- * Address: 0x005BE6E0 (FUN_005BE6E0)
- *
- * Unit *,Sim *,bool
- *
- * IDA signature:
- * Moho::ReconBlip *__userpurge Moho::ReconBlip::ReconBlip@<eax>(
- *   Moho::Unit *unit@<ebx>, Moho::ReconBlip *this, Moho::Sim *sim, char fake);
- *
- * What it does:
  * Constructs a recon blip from `unit`, allocates a 0x3xx-family entity id,
  * initializes per-army recon state storage, and performs an initial refresh.
  */
@@ -788,19 +664,12 @@ ReconBlip::ReconBlip(
   Sim* const sim,
   const bool fake
 )
-  : // 0x005BE737: `push 100h` / `push id` / `push sim` / `call 0x678160` -- the
-    // blueprint-less `Entity(Sim*, EntId, int)`, NOT the blueprint overload. A blip
-    // therefore reaches StandardInit's RevertCollisionShape with no blueprint and
-    // gets no collision primitive, and it never becomes a script object of the
-    // unit's class. Building it through the blueprint overload gave every blip the
-    // unit's collision box AND the unit's Lua class: projectiles collided with
-    // their own army's blips of enemy units (Unit.lua's OnCollisionCheck answers
-    // true for a self with no Army), and direct-fire damage landed on the blip
-    // instead of the unit.
+  : // blueprint-less `Entity(Sim*, EntId, int)`, NOT the blueprint overload. A blip
+    // therefore reaches StandardInit's RevertCollisionShape with no blueprint and gets no collision primitive, and it
+    // never becomes a script object of the unit's class.
   Entity(sim, ReserveReconBlipId(sim, sourceUnit), kUnitCollisionBucketFlags)
   , mCreator{}
   , mDeleteWhenStale(static_cast<std::uint8_t>((sourceUnit && sourceUnit->IsMobile()) ? 1u : 0u))
-  , mPad279{0, 0, 0}
   , mJamOffset{}
   , mUnitConstDat{}
   , mUnitVarDat{}
@@ -809,10 +678,8 @@ ReconBlip::ReconBlip(
 
   mCreator.ResetFromObject(sourceUnit);
 
-  // 0x005BE7D3..0x005BE85B: three empty LuaObjects, then
-  // `CreateLuaObject(SCR_Import(sim->mLuaState, "/lua/sim/Blip.lua").Blip, ...)`
-  // (0x004D3250, 0x0090A160 GetByName, 0x004C70D0). A blip's script object is a
-  // `Blip`, whatever unit it stands for.
+  // `CreateLuaObject(SCR_Import(sim->mLuaState, "/lua/sim/Blip.lua").Blip, ...)`.
+  // A blip's script object is a `Blip`, whatever unit it stands for.
   {
     const LuaPlus::LuaObject arg1{};
     const LuaPlus::LuaObject arg2{};
@@ -824,9 +691,8 @@ ReconBlip::ReconBlip(
 
   mQueueRelinkBlocked = 1u;
 
-  // 0x005BE8BE..0x005BE9D8: when the source unit has an animation actor, the
-  // blip shares its poses -- prior pose first (0x005BDD70), then the current
-  // pose (0x005BDD50) -- for both real and jammer blips.
+  // When the source unit has an animation actor, the blip shares its poses --
+  // prior pose first, then the current pose -- for both real and jammer blips.
   if (sourceUnit && sourceUnit->AniActor && POSE_HoldClientHandles(*sourceUnit->AniActor)) {
     mUnitVarDat.mPriorSharedPose = sourceUnit->AniActor->GetPriorPoseShared();
     mUnitVarDat.mSharedPose = sourceUnit->AniActor->GetPoseShared();
@@ -837,8 +703,6 @@ ReconBlip::ReconBlip(
   } else {
     mJamOffset = {};
     if (sourceUnit) {
-      // Address: 0x005BDDB0 (FUN_005BDDB0 -- a `boost::shared_ptr<RScmResource>` copy of the source entity's mesh,
-      // retaining its count; formerly `CopyEntityMeshSharedRetained` here, which had no callers.)
 #if SCFA_ARCH_64BIT
       NoteEntityColdChanged(); // sim_SyncEntityDelta
 #endif
@@ -860,39 +724,22 @@ ReconBlip::ReconBlip(
     ? static_cast<std::size_t>(sim->mArmiesList.end() - sim->mArmiesList.begin())
     : 0u;
   const SPerArmyReconInfo defaultReconInfo{};
-  // `resize(n, val)` grows through `insert(end(), n, val)` -> `_Insert_n`
-  // (FUN_005C6F90, cited in Vector.h), not through `reserve()` -- its own
-  // uninit-copy pair (FUN_005CDAE0/FUN_005C9EC0) is the one this call site
-  // reaches, not FUN_005CE020 (that address is `reserve()`'s own separate
-  // compiled `uninit_copy_n`, reached from `LoadVectorSPerArmyReconInfo`'s
-  // `loaded.reserve(count)` in ArchiveSerialization.cpp -- see Vector.h's
-  // `reserve`/`uninit_copy_n` members. DB-integrity fix: this line
-  // previously mis-attributed FUN_005CE020 to this call site.)
+  // `resize(n, val)` grows through `insert(end(), n, val)` -> `_Insert_n`, not through `reserve()` -- its own
+  // uninit-copy pair is the one this call site reaches.
   mReconDat.resize(armyCount, defaultReconInfo);
   Refresh();
 }
 #pragma clang diagnostic pop
 
 /**
- * Address: 0x005BEC90 (FUN_005BEC90, Moho::ReconBlip::~ReconBlip)
- * Address: 0x005BEC70 (FUN_005BEC70, vtable-slot-2 scalar deleting
- * destructor: tail-calls the body below then conditionally frees the object
- * -- ordinary C++ `delete` semantics, not modeled as a separate function
- * here)
- *
- * What it does:
- * Destroys recon-blip-owned per-army state lanes, tears down unit variable/
- * constant payload ownership and unlinks creator weak-reference storage
- * before base destruction (`InstanceCounter<ReconBlip>`'s -1 among it).
+ * Destroys recon-blip-owned per-army state lanes, tears down unit variable/ constant payload ownership and unlinks
+ * creator weak-reference storage before base destruction (`InstanceCounter<ReconBlip>`'s -1 among it).
  */
 ReconBlip::~ReconBlip()
 {
   // `mReconDat` is the last-declared member, so MSVC emits its
-  // `fa::vector<SPerArmyReconInfo>::~vector()` (FUN_005C5580, called at
-  // 0x005BECBB) as the first teardown step of this epilogue. Nothing to write.
-  // FUN_005BEC90 destroys the payload in place and re-inits it before the
-  // rest of the epilogue runs; `mUnitVarDat`'s own destructor then sees an
-  // already-empty payload.
+  // `fa::vector<SPerArmyReconInfo>::~vector()` as the first teardown step of
+  // this epilogue. Nothing to write.
   mUnitVarDat.~SSTIUnitVariableData();
   ::new (&mUnitVarDat) SSTIUnitVariableData{};
 
@@ -901,67 +748,50 @@ ReconBlip::~ReconBlip()
 }
 
 /**
- * Address: 0x005BFBE0 (FUN_005BFBE0, Moho::ReconBlip::MemberConstruct)
- *
- * gpg::ReadArchive &,int,gpg::RRef const &,gpg::SerConstructResult &
- *
- * What it does:
  * Reads serializer construct args (`Sim*`), allocates one `ReconBlip`, and
  * returns it as an unowned construct result.
  */
 void ReconBlip::MemberConstruct(
-  gpg::ReadArchive& archive,
+  scfa::ReadArchive& archive,
   const int,
-  const gpg::RRef&,
-  gpg::SerConstructResult& result
+  const scfa::RRef&,
+  scfa::SerConstructResult& result
 )
 {
   Sim* sim = nullptr;
-  const gpg::RRef owner{};
+  const scfa::RRef owner{};
   archive.ReadPointer(&sim, &owner);
-  result.SetUnowned(gpg::MakeRRef(new ReconBlip(sim)), 0u);
+  result.SetUnowned(scfa::MakeRRef(new ReconBlip(sim)), 0u);
 }
 
 /**
- * Address: 0x005BDE70 (FUN_005BDE70, Moho::ReconBlip::GetDerivedObjectRef)
- *
- * What it does:
  * Returns one typed reflection reference for this recon blip instance.
  */
-gpg::RRef ReconBlip::GetDerivedObjectRef()
+scfa::RRef ReconBlip::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }
 
-/**
- * Address: 0x005BDE90 (FUN_005BDE90)
- */
 ReconBlip* ReconBlip::IsReconBlip()
 {
   return this;
 }
 
-/**
- * Address: 0x005BEE80 (FUN_005BEE80)
- */
 const RUnitBlueprint* ReconBlip::GetBlueprint() const
 {
   return static_cast<const RUnitBlueprint*>(BluePrint);
 }
 
 /**
- * Address: 0x005BF5F0 (FUN_005BF5F0, Moho::ReconBlip::GetTargetPoint)
- *
- * What it does:
  * Resolves one blip target point: source-unit target point plus jam offset
  * when linked, otherwise root-bone position with blueprint collision-y offset.
  */
-Wm3::Vec3f ReconBlip::GetTargetPoint(
+moho::math::Vector3f ReconBlip::GetTargetPoint(
   const std::int32_t targetPoint
 )
 {
   if (Unit* const sourceUnit = mCreator.GetObjectPtr(); sourceUnit != nullptr) {
-    const Wm3::Vec3f sourceTargetPoint = sourceUnit->GetTargetPoint(targetPoint);
+    const moho::math::Vector3f sourceTargetPoint = sourceUnit->GetTargetPoint(targetPoint);
     return {
       sourceTargetPoint.x + mJamOffset.x,
       sourceTargetPoint.y + mJamOffset.y,
@@ -980,9 +810,6 @@ Wm3::Vec3f ReconBlip::GetTargetPoint(
 }
 
 /**
- * Address: 0x005BF4F0 (FUN_005BF4F0, Moho::ReconBlip::PickTargetPointAboveWater)
- *
- * What it does:
  * Selects one above-water target-point lane by delegating to source unit
  * when linked, otherwise by comparing blip elevation against water level.
  */
@@ -996,15 +823,13 @@ bool ReconBlip::PickTargetPointAboveWater(
 
   outTargetPoint = -1;
   const STIMap* const mapData = SimulationRef->mMapData;
-  const Wm3::Vec3f position = GetPositionWm3();
-  const float waterElevation = mapData->GetWaterElevationAt(position.x, position.z); // engine addition: per position
+  const moho::math::Vector3f position = GetCurrentPosition();
+  const float waterElevation =
+    mapData->GetWaterElevationAt(position.x, position.z); // Added in our engine implementation: per position
   return position.y > waterElevation;
 }
 
 /**
- * Address: 0x005BF570 (FUN_005BF570, Moho::ReconBlip::PickTargetPointBelowWater)
- *
- * What it does:
  * Selects one below-water target-point lane by delegating to source unit
  * when linked, otherwise by comparing blip elevation against water level.
  */
@@ -1018,17 +843,15 @@ bool ReconBlip::PickTargetPointBelowWater(
 
   outTargetPoint = -1;
   const STIMap* const mapData = SimulationRef->mMapData;
-  const Wm3::Vec3f position = GetPositionWm3();
-  const float waterElevation = mapData->GetWaterElevationAt(position.x, position.z); // engine addition: per position
-  // 0x005BF5D6: `comiss y,water` / `jbe` -> true, so an unordered (NaN) height
-  // reads as below water.
+  const moho::math::Vector3f position = GetCurrentPosition();
+  const float waterElevation =
+    mapData->GetWaterElevationAt(position.x, position.z); // Added in our engine implementation: per position
+  // `comiss y,water` / `jbe` -> true, so an unordered (NaN) height reads as
+  // below water.
   return !(position.y > waterElevation);
 }
 
 /**
- * Address: 0x005BF810 (FUN_005BF810)
- *
- * What it does:
  * Refreshes cached transform/visual words from the linked source unit.
  */
 void ReconBlip::Refresh()
@@ -1042,8 +865,6 @@ void ReconBlip::Refresh()
   pending.pos_.x += mJamOffset.x;
   pending.pos_.y += mJamOffset.y;
   pending.pos_.z += mJamOffset.z;
-  // 0x005BF8D6 calls Entity::SetPendingTransform (0x00678E90), which also
-  // requeues the blip at the tail of the sim's dirty-entity list.
   SetPendingTransform(pending, sourceUnit->mPendingVelocityScale);
 
   const VTransform& sourceTransform = sourceUnit->GetTransform();
@@ -1054,10 +875,7 @@ void ReconBlip::Refresh()
   mVarDat.mCurImpactValue = sourceUnit->mVarDat.mCurImpactValue;
   SetCurrentLayer(sourceUnit->mVarDat.mLayerMask);
 
-  // Copy the source unit's strategic-underlay icon onto the blip. The binary
-  // reads the unit's underlay (Entity::GetStrategicUnderlay) and installs it on
-  // the blip (Entity::SetStrategicUnderlay) at 0x005BF89A-0x005BF8B4; the prior
-  // recovery omitted this, so blips never picked up the unit's strategic icon.
+  // Copy the source unit's strategic-underlay icon onto the blip.
   SetStrategicUnderlay(sourceUnit->GetStrategicUnderlay());
 #if SCFA_SERVER_MODE
   // sim_BlipHotFlags: the copy does nothing without paths; asked first, the two ids (a line each) are not read.
@@ -1071,8 +889,8 @@ void ReconBlip::Refresh()
   }
 #endif
 
-  // The blip mirrors the source unit's sync payload: +0x0A is `mIsBusy`
-  // (which the UI reads back as "attached and hidden"), and +0x208/+0x209 are
+  // The blip mirrors the source unit's sync payload: `mIsBusy`
+  // (which the UI reads back as "attached and hidden"), and
   // `mAttributes.mReclaimable` / `mAttributes.mCapturable`.
 #if SCFA_ARCH_64BIT
   // sim_BlipBusyHint: the attachment (a line of its own) is read only when the unit's hint byte, in a line this
@@ -1241,17 +1059,13 @@ void ReconBlip::RebuildKnownByArmies() noexcept
 }
 
 /**
- * Address: 0x005BF6F0 (FUN_005BF6F0)
- *
- * What it does:
  * Destroys this blip once no army still tracks it and source retention rules
  * are no longer satisfied.
  */
 void ReconBlip::DestroyIfUnused()
 {
   Unit* const sourceUnit = GetSourceUnit();
-  // 0x005BF716..0x005BF71B: IUnit slot +0x28 (vftable 0x00E2A574 -> 0x006A49F0),
-  // i.e. `IsDead()`, not the `DestroyQueued()` (+0x2C) that `Refresh` asks.
+  // `IsDead()`, not the `DestroyQueued()` that `Refresh` asks.
   if (sourceUnit && !sourceUnit->IsDead() && !IsFake()) {
     return;
   }
@@ -1281,9 +1095,6 @@ Unit* ReconBlip::GetSourceUnit() const noexcept
 }
 
 /**
- * Address: 0x00579670 (FUN_00579670, Moho::ReconBlip::GetCreator)
- *
- * What it does:
  * Returns the linked source-unit pointer from `mCreator` or null when this
  * blip is detached.
  */
@@ -1293,9 +1104,6 @@ Unit* ReconBlip::GetCreator() const noexcept
 }
 
 /**
- * Address: 0x005BDF00 (FUN_005BDF00, Moho::ReconBlip::GetFlags)
- *
- * What it does:
  * Returns one army-local recon bitmask by direct army-index lane lookup.
  */
 EReconFlags ReconBlip::GetFlags(
@@ -1306,9 +1114,6 @@ EReconFlags ReconBlip::GetFlags(
 }
 
 /**
- * Address: 0x005BDF10 (FUN_005BDF10, Moho::ReconBlip::GetFlags)
- *
- * What it does:
  * Returns one army-local recon bitmask by owning army object.
  */
 EReconFlags ReconBlip::GetFlags(
@@ -1345,10 +1150,6 @@ void ReconBlip::PrefetchRefreshSource() const noexcept
 }
 
 /**
- * Address: 0x005BEE90 (FUN_005BEE90)
- * Mangled: ?CreateInterface@ReconBlip@Moho@@MAEXPAUSSyncData@2@@Z
- *
- * What it does:
  * Packs `mUnitConstDat` + entity identity fields into a `SCreateUnitParams`
  * and appends it to `syncData->mNewUnits`, then marks `mInterfaceCreated = 1`.
  */
@@ -1371,23 +1172,8 @@ void ReconBlip::CreateInterface(
 }
 
 /**
- * Address: 0x005BEFB0 (FUN_005BEFB0, ?SyncInterface@ReconBlip@Moho@@MAEXPAUSSyncData@2@@Z)
- *
- * IDA signature:
- * void __thiscall Moho::ReconBlip::SyncInterface(Moho::ReconBlip* this, Moho::SSyncData* syncData);
- *
- * What it does:
- * Publishes this recon blip's variable state into the sync packet:
- *   1. When the creator unit is alive, copies its Vision range into this blip's
- *      intel attributes (Entity subobject +0x128).
- *   2. Queues a `{ id_, mUnitVarDat }` record onto `SSyncData::mUnitUpdates`
- *      (+0x158), then overrides the record's shared-pose lanes (and stun-ticks,
- *      when the creator is alive) from the focused-army recon snapshot, and sets
- *      the record's recon-flag word from that snapshot.
- *   3. Chains into `Entity::SyncInterface`, which queues the entity-update
- *      record.
- *   4. Overrides that entity-update record's mesh / scm-resource / health lanes
- *      from the same recon snapshot.
+ * Publishes this recon blip's variable state into the sync packet: 1. When the creator unit is alive, copies its Vision
+ * range into this blip's 2. Queues a `{ id_, mUnitVarDat }` record onto `SSyncData::mUnitUpdates` 3.
  */
 void ReconBlip::SyncInterface(
   SSyncData* const syncData
@@ -1398,9 +1184,6 @@ void ReconBlip::SyncInterface(
 
   Unit* const creator = mCreator.GetObjectPtr();
   if (creator != nullptr) {
-    // `lea eax, [creator+130h]` (after the -4 weak decode lands on the
-    // creator's Entity subobject +0x128) and `lea eax, [this+128h]` at
-    // 0x005BF01F are both Entity::IntelAttributes.
     const std::uint32_t creatorVisionRange =
       static_cast<Entity*>(creator)->mVarDat.mIntelAttributes.GetRange(ENTATTR_Vision);
 #if SCFA_ARCH_64BIT
@@ -1482,8 +1265,8 @@ void ReconBlip::SyncInterfaceTail(
     OverrideEntityUpdateScroll(syncData, creator->mVarDat);
   }
 
-  // 0x005BF168..0x005BF1C4: the record `Entity::SyncInterface` just queued (sim_ParallelEntitySync:
-  // the same lanes are written after the deferred copy instead).
+  // The record `Entity::SyncInterface` just queued (sim_ParallelEntitySync: the
+  // same lanes are written after the deferred copy instead).
   if (OverrideDeferredEntityUpdateFromRecon(syncData, &reconInfo)) {
     return;
   }
@@ -1513,9 +1296,6 @@ void ReconBlip::PrepareSyncWalk(
 }
 
 /**
- * Address: 0x005BEE40 (FUN_005BEE40, Moho::ReconBlip::UpdateVisibility)
- *
- * What it does:
  * Recomputes base entity visibility lanes, then applies focused-army recon
  * flush gating to the blip visibility state.
  */
@@ -1528,8 +1308,8 @@ void ReconBlip::UpdateVisibility()
 }
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   PreregisterReconBlipPointerType_a752bd,
   PreregisterReconBlipPointerType
 )
@@ -1539,14 +1319,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.
@@ -1572,56 +1346,27 @@ namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerConstructHelper<ReconBlip>`, vtable 0x00E1DA54.
-   *
-   * Address: 0x00BCDCA0 (FUN_00BCDCA0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF7900 (FUN_00BF7900 -- the global's destructor.)
-   * Address: 0x005C4330 (FUN_005C4330 -- `Init`.)
-   * Address: 0x005BFBC0 (FUN_005BFBC0 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x005C9070 (FUN_005C9070 -- `Delete`.)
-   */
-  struct ReconBlipConstruct : gpg::SerConstructHelper<ReconBlip>
+  struct ReconBlipConstruct : scfa::SerConstructHelper<ReconBlip>
   {};
 
-  /**
-   * `gpg::SerSaveConstructHelper<ReconBlip>`, vtable 0x00E1DA44.
-   *
-   * Address: 0x00BCDC70 (FUN_00BCDC70 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF78D0 (FUN_00BF78D0 -- the global's destructor.)
-   * Address: 0x005C42B0 (FUN_005C42B0 -- `Init`.)
-   * Address: 0x005BFA30 (FUN_005BFA30 -- `SaveConstructArgs`, `MemberSaveConstructArgs` inlined.)
-   */
-  struct ReconBlipSaveConstruct : gpg::SerSaveConstructHelper<ReconBlip>
+  struct ReconBlipSaveConstruct : scfa::SerSaveConstructHelper<ReconBlip>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AF7FC -- process-global `ReconBlipConstruct` singleton.
   moho::ReconBlipConstruct gReconBlipConstruct;
 
-  // Address: 0x010AFB44 -- process-global `ReconBlipSaveConstruct` singleton.
   moho::ReconBlipSaveConstruct gReconBlipSaveConstruct;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<SPerArmyReconInfo>`, vtable 0x00E1D99C.
-   *
-   * Address: 0x00BCDBD0 (FUN_00BCDBD0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF7840 (FUN_00BF7840 -- the global's destructor.)
-   * Address: 0x005C3DE0 (FUN_005C3DE0 -- `Init`.)
-   * Address: 0x005BE4C0 (FUN_005BE4C0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x005BE4E0 (FUN_005BE4E0 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct SPerArmyReconInfoSerializer : gpg::SerSaveLoadHelper<SPerArmyReconInfo>
+  struct SPerArmyReconInfoSerializer : scfa::SerSaveLoadHelper<SPerArmyReconInfo>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010AFB54 -- process-global `SPerArmyReconInfoSerializer` singleton.
   moho::SPerArmyReconInfoSerializer gSPerArmyReconInfoSerializer;
 } // namespace

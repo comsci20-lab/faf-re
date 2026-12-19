@@ -61,9 +61,9 @@ namespace
   constexpr const char* kPlatoonCategoryCountAroundPositionHelpText =
     "Count how many units fit the specified category around a position";
   constexpr const char* kPlatoonCategoryCountHelpText = "Count how many units fit the specified category";
-  constexpr const char* kExpectedGameObjectError = "Expected a game object. (Did you call with '.' instead of ':'?)";
+  constexpr const char* kExpectedGameObjectError = "A game object is required. (Did you use '.' where ':' belongs?)";
   constexpr const char* kIncorrectGameObjectTypeError =
-    "Incorrect type of game object.  (Did you call with '.' instead of ':'?)";
+    "Wrong type of game object.  (Did you call it using '.' instead of ':'?)";
 
   enum class PlatoonThreatType : std::int32_t
   {
@@ -110,12 +110,8 @@ namespace
   }
 
   /**
-   * Adds one blueprint's threat to the running platoon total.
-   *
-   * The "all threat types" lane folds each level into the running total in
-   * turn -- `(((air + total) + surface) + sub) + economy` -- rather than
-   * summing the four levels first (0x007327DD-0x007327FB in
-   * CalculatePlatoonThreat, 0x00732D3A-0x00732D58 in ...AroundPosition).
+   * Adds one blueprint's threat to the running platoon total. The "all threat types" lane folds each level into the
+   * running total in turn -- `(((air + total) + surface) + sub) + economy`.
    */
   [[nodiscard]] float AddBlueprintThreat(
     const float totalThreat,
@@ -161,15 +157,12 @@ namespace
     return radius * radius;
   }
 
-  [[nodiscard]] gpg::RType* CachedCUnitCommandType()
+  [[nodiscard]] scfa::RType* CachedCUnitCommandType()
   {
     return moho::CUnitCommand::StaticGetClass();
   }
 
   /**
-   * Address: 0x006F8D80 (FUN_006F8D80, func_GetCUnitCommandOpt)
-   *
-   * What it does:
    * Resolves one Lua game-object handle to an optional `CUnitCommand*`,
    * raising Lua type errors on invalid/non-command userdata.
    */
@@ -189,8 +182,8 @@ namespace
       return nullptr;
     }
 
-    const gpg::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
-    const gpg::RRef upcast = gpg::REF_UpcastPtr(sourceRef, CachedCUnitCommandType());
+    const scfa::RRef sourceRef = moho::SCR_MakeScriptObjectRef(scriptObject);
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(sourceRef, CachedCUnitCommandType());
     if (!upcast.mObj) {
       luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
       return nullptr;
@@ -204,9 +197,6 @@ namespace moho
 {
 
   /**
-   * Address: 0x0072AC30 (FUN_0072AC30)
-   *
-   * What it does:
    * Returns cached `CPlatoon` metatable object from Lua object-factory
    * storage.
    */
@@ -219,20 +209,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00725060 (FUN_00725060, func_LoadPlatoon)
-   *
-   * IDA signature:
-   * LuaPlus::LuaObject* __thiscall func_LoadPlatoon(
-   *     LuaPlus::LuaState* state, LuaPlus::LuaObject* outObject);
-   *
-   * What it does:
-   * Imports `/lua/platoon.lua` and stores its `Platoon` field into the
-   * caller-provided `outObject`. When the module/class is missing, logs the
-   * fallback diagnostic and writes the `CPlatoon` metatable factory into
-   * `outObject` so `CPlatoon` can still bind into Lua.
-   *
-   * Callsite evidence (per CLAUDE.md callsite verification rule):
-   *  - code xref from Moho::CPlatoon::CPlatoon ctor (FUN_00724CC0) at 0x00724D24
+   * Imports `/lua/platoon.lua` and stores its `Platoon` field into the caller-provided `outObject`. When the
+   * module/class is missing.
    */
   LuaPlus::LuaObject* func_LoadPlatoon(
     LuaPlus::LuaState* const state,
@@ -248,7 +226,7 @@ namespace moho
     }
 
     if (outObject->IsNil()) {
-      gpg::Logf(" can't find Platoon, using CPlatoon directly");
+      scfa::Logf(" Platoon is missing, using CPlatoon directly");
       LuaPlus::LuaObject fallbackFactory;
       (void)func_GetCPlatoonFactory(&fallbackFactory, state);
       *outObject = fallbackFactory;
@@ -258,9 +236,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072B810 (FUN_0072B810, cfunc_CPlatoonIsOpponentAIRunning)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_CPlatoonIsOpponentAIRunningL`.
    */
@@ -272,9 +247,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072B830 (FUN_0072B830, func_CPlatoonIsOpponentAIRunning_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:IsOpponentAIRunning()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonIsOpponentAIRunning_LuaFuncDef()
@@ -291,9 +263,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072B970 (FUN_0072B970, cfunc_CPlatoonGetPersonality)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonGetPersonalityL`.
    */
   int cfunc_CPlatoonGetPersonality(
@@ -304,9 +273,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072B9F0 (FUN_0072B9F0, cfunc_CPlatoonGetPersonalityL)
-   *
-   * What it does:
    * Resolves one platoon and pushes the owning brain personality object, or
    * `nil` when no personality exists.
    */
@@ -331,9 +297,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072B990 (FUN_0072B990, func_CPlatoonGetPersonality_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetPersonality()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetPersonality_LuaFuncDef()
@@ -350,9 +313,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BAD0 (FUN_0072BAD0, cfunc_CPlatoonGetBrain)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonGetBrainL`.
    */
   int cfunc_CPlatoonGetBrain(
@@ -363,9 +323,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BB50 (FUN_0072BB50, cfunc_CPlatoonGetBrainL)
-   *
-   * What it does:
    * Resolves one platoon and pushes the owning army-brain Lua object.
    */
   int cfunc_CPlatoonGetBrainL(
@@ -381,9 +338,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BAF0 (FUN_0072BAF0, func_CPlatoonGetBrain_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetBrain()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetBrain_LuaFuncDef()
@@ -400,9 +354,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BC10 (FUN_0072BC10, cfunc_CPlatoonGetFactionIndex)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonGetFactionIndexL`.
    */
   int cfunc_CPlatoonGetFactionIndex(
@@ -413,9 +364,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BC90 (FUN_0072BC90, cfunc_CPlatoonGetFactionIndexL)
-   *
-   * What it does:
    * Resolves one platoon and returns one-based faction index from the owning
    * army brain.
    */
@@ -435,9 +383,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BC30 (FUN_0072BC30, func_CPlatoonGetFactionIndex_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetFactionIndex()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetFactionIndex_LuaFuncDef()
@@ -454,9 +399,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BD60 (FUN_0072BD60, cfunc_CPlatoonUniquelyNamePlatoon)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_CPlatoonUniquelyNamePlatoonL`.
    */
@@ -468,9 +410,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BD80 (FUN_0072BD80, func_CPlatoonUniquelyNamePlatoon_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:UniquelyNamePlatoon()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonUniquelyNamePlatoon_LuaFuncDef()
@@ -487,9 +426,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BDE0 (FUN_0072BDE0, cfunc_CPlatoonUniquelyNamePlatoonL)
-   *
-   * What it does:
    * Resolves `(platoon, uniqueName)` and stores the provided platoon unique
    * name when argument #2 is a string.
    */
@@ -511,9 +447,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BEF0 (FUN_0072BEF0, cfunc_CPlatoonGetPlatoonUniqueName)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_CPlatoonGetPlatoonUniqueNameL`.
    */
@@ -525,9 +458,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BF10 (FUN_0072BF10, func_CPlatoonGetPlatoonUniqueName_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetPlatoonUniqueName()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetPlatoonUniqueName_LuaFuncDef()
@@ -544,9 +474,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072BF70 (FUN_0072BF70, cfunc_CPlatoonGetPlatoonUniqueNameL)
-   *
-   * What it does:
    * Resolves one platoon and pushes its unique-name string.
    */
   int cfunc_CPlatoonGetPlatoonUniqueNameL(
@@ -564,9 +491,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C040 (FUN_0072C040, cfunc_CPlatoonGetAIPlan)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonGetAIPlanL`.
    */
   int cfunc_CPlatoonGetAIPlan(
@@ -577,9 +501,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C060 (FUN_0072C060, func_CPlatoonGetAIPlan_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetAIPlan()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetAIPlan_LuaFuncDef()
@@ -596,9 +517,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C0C0 (FUN_0072C0C0, cfunc_CPlatoonGetAIPlanL)
-   *
-   * What it does:
    * Resolves one platoon and pushes the owning army-brain AI-plan string.
    */
   int cfunc_CPlatoonGetAIPlanL(
@@ -617,9 +535,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C190 (FUN_0072C190, cfunc_CPlatoonSwitchAIPlan)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_CPlatoonSwitchAIPlanL`.
    */
@@ -631,9 +546,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C1B0 (FUN_0072C1B0, func_CPlatoonSwitchAIPlan_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:SwitchAIPlan()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonSwitchAIPlan_LuaFuncDef()
@@ -650,9 +562,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C210 (FUN_0072C210, cfunc_CPlatoonSwitchAIPlanL)
-   *
-   * What it does:
    * Resolves `(platoon, planName)` and switches AI plan when argument #2 is
    * a string.
    */
@@ -674,9 +583,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C300 (FUN_0072C300, cfunc_CPlatoonGetPlatoonPosition)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_CPlatoonGetPlatoonPositionL`.
    */
@@ -688,9 +594,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C380 (FUN_0072C380, cfunc_CPlatoonGetPlatoonPositionL)
-   *
-   * What it does:
    * Returns the mean position of the platoon's units, or nil when it has
    * none.
    */
@@ -711,22 +614,19 @@ namespace moho
     }
 
     // Every entry is summed, and the divide is `Vector3f::operator/=`, which
-    // gives FLT_MAX components for a zero divisor (0x0072C4C3..0x0072C526).
-    Wm3::Vector3f center = Wm3::Vector3f::ZERO;
+    // gives FLT_MAX components for a zero divisor.
+    moho::math::Vector3f center = moho::math::Vector3f::ZERO;
     for (Entity* const entity : units.mVec) {
       center += static_cast<Unit*>(entity)->GetPosition();
     }
     center /= static_cast<float>(units.Size());
 
-    LuaPlus::LuaObject centerObject = SCR_ToLua<Wm3::Vector3<float>>(state, center);
+    LuaPlus::LuaObject centerObject = SCR_ToLua<moho::math::Vector3<float>>(state, center);
     centerObject.PushStack(state);
     return 1;
   }
 
   /**
-   * Address: 0x0072C320 (FUN_0072C320, func_CPlatoonGetPlatoonPosition_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetPlatoonPosition()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetPlatoonPosition_LuaFuncDef()
@@ -743,9 +643,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C5C0 (FUN_0072C5C0, cfunc_CPlatoonGetSquadPosition)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_CPlatoonGetSquadPositionL`.
    */
@@ -757,9 +654,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C640 (FUN_0072C640, cfunc_CPlatoonGetSquadPositionL)
-   *
-   * What it does:
    * Resolves `(platoon, squadClass)` and returns the average world position
    * of units currently present in the selected squad.
    */
@@ -773,8 +667,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef enumRef{};
-    enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef enumRef{};
+    enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
     const char* squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
@@ -790,21 +684,17 @@ namespace moho
       return 1;
     }
 
-    // The binary makes this call and drops the result (0x0072C775..0x0072C77D).
     (void)platoon->mArmy->GetArmyBrain();
 
-    Wm3::Vector3f squadCenter{};
+    moho::math::Vector3f squadCenter{};
     (void)squad->GetCenter(&squadCenter);
 
-    LuaPlus::LuaObject centerObject = SCR_ToLua<Wm3::Vector3<float>>(state, squadCenter);
+    LuaPlus::LuaObject centerObject = SCR_ToLua<moho::math::Vector3<float>>(state, squadCenter);
     centerObject.PushStack(state);
     return 1;
   }
 
   /**
-   * Address: 0x0072C5E0 (FUN_0072C5E0, func_CPlatoonGetSquadPosition_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetSquadPosition()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetSquadPosition_LuaFuncDef()
@@ -821,9 +711,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C7D0 (FUN_0072C7D0, cfunc_CPlatoonGetSquadUnits)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonGetSquadUnitsL`.
    */
   int cfunc_CPlatoonGetSquadUnits(
@@ -834,9 +721,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C850 (FUN_0072C850, cfunc_CPlatoonGetSquadUnitsL)
-   *
-   * What it does:
    * Resolves `(platoon, squadClass)` and returns a Lua array of unit objects
    * for members currently present in the selected squad.
    */
@@ -850,8 +734,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef enumRef{};
-    enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef enumRef{};
+    enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
     const char* squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
@@ -875,9 +759,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C7F0 (FUN_0072C7F0, func_CPlatoonGetSquadUnits_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetSquadUnits()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetSquadUnits_LuaFuncDef()
@@ -894,9 +775,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072B890 (FUN_0072B890, cfunc_CPlatoonIsOpponentAIRunningL)
-   *
-   * What it does:
    * Resolves one platoon and returns the `AI_RunOpponentAI` sim-convar state.
    */
   int cfunc_CPlatoonIsOpponentAIRunningL(
@@ -919,9 +797,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072CC00 (FUN_0072CC00, cfunc_CPlatoonCanConsiderFormingPlatoon)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonCanConsiderFormingPlatoonL`.
    */
   int cfunc_CPlatoonCanConsiderFormingPlatoon(
@@ -932,9 +807,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072CC80 (FUN_0072CC80, cfunc_CPlatoonCanConsiderFormingPlatoonL)
-   *
-   * What it does:
    * Validates one `CPlatoon` method call and returns whether arg#3 matches
    * the first element of arg#2 case-insensitively.
    */
@@ -969,9 +841,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731690 (FUN_00731690, cfunc_CPlatoonDisbandOnIdle)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonDisbandOnIdleL`.
    */
   int cfunc_CPlatoonDisbandOnIdle(
@@ -982,9 +851,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731710 (FUN_00731710, cfunc_CPlatoonDisbandOnIdleL)
-   *
-   * What it does:
    * Resolves one `CPlatoon` object from Lua and sets its disband-on-idle flag.
    */
   int cfunc_CPlatoonDisbandOnIdleL(
@@ -1000,9 +866,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007316B0 (FUN_007316B0, func_CPlatoonDisbandOnIdle_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:DisbandOnIdle()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonDisbandOnIdle_LuaFuncDef()
@@ -1019,9 +882,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731F00 (FUN_00731F00, cfunc_CPlatoonIsCommandsActive)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonIsCommandsActiveL`.
    */
   int cfunc_CPlatoonIsCommandsActive(
@@ -1032,9 +892,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731F80 (FUN_00731F80, cfunc_CPlatoonIsCommandsActiveL)
-   *
-   * What it does:
    * Resolves `(platoon, commandsTable)` and returns true when any listed
    * command object is currently live.
    */
@@ -1064,9 +921,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731F20 (FUN_00731F20, func_CPlatoonIsCommandsActive_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:IsCommandsActive()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonIsCommandsActive_LuaFuncDef()
@@ -1083,9 +937,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E240 (FUN_0072E240, cfunc_CPlatoonIsAttacking)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonIsAttackingL`.
    */
   int cfunc_CPlatoonIsAttacking(
@@ -1096,9 +947,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E260 (FUN_0072E260, func_CPlatoonIsAttacking_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:IsAttacking()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonIsAttacking_LuaFuncDef()
@@ -1115,9 +963,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E2C0 (FUN_0072E2C0, cfunc_CPlatoonIsAttackingL)
-   *
-   * What it does:
    * Resolves `(platoon, squadClass)` and returns whether any unit in that
    * squad currently has `UNITSTATE_Attacking`.
    */
@@ -1131,8 +976,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef enumRef{};
-    enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef enumRef{};
+    enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
     const char* squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
@@ -1148,9 +993,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E3E0 (FUN_0072E3E0, cfunc_CPlatoonIsMoving)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonIsMovingL`.
    */
   int cfunc_CPlatoonIsMoving(
@@ -1161,9 +1003,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E400 (FUN_0072E400, func_CPlatoonIsMoving_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:IsMoving()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonIsMoving_LuaFuncDef()
@@ -1180,9 +1019,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E460 (FUN_0072E460, cfunc_CPlatoonIsMovingL)
-   *
-   * What it does:
    * Resolves `(platoon, squadClass)` and returns whether any unit in that
    * squad currently has `UNITSTATE_Moving`.
    */
@@ -1196,8 +1032,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef enumRef{};
-    enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef enumRef{};
+    enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
     const char* squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
@@ -1213,9 +1049,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E580 (FUN_0072E580, cfunc_CPlatoonIsPatrolling)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonIsPatrollingL`.
    */
   int cfunc_CPlatoonIsPatrolling(
@@ -1226,9 +1059,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E5A0 (FUN_0072E5A0, func_CPlatoonIsPatrolling_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:IsPatrolling()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonIsPatrolling_LuaFuncDef()
@@ -1245,9 +1075,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E600 (FUN_0072E600, cfunc_CPlatoonIsPatrollingL)
-   *
-   * What it does:
    * Resolves `(platoon, squadClass)` and returns whether any unit in that
    * squad currently has `UNITSTATE_Patrolling`.
    */
@@ -1261,8 +1088,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef enumRef{};
-    enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef enumRef{};
+    enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
     const char* squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
@@ -1278,9 +1105,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E720 (FUN_0072E720, cfunc_CPlatoonIsFerrying)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonIsFerryingL`.
    */
   int cfunc_CPlatoonIsFerrying(
@@ -1291,9 +1115,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E740 (FUN_0072E740, func_CPlatoonIsFerrying_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:IsFerrying()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonIsFerrying_LuaFuncDef()
@@ -1310,9 +1131,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E7A0 (FUN_0072E7A0, cfunc_CPlatoonIsFerryingL)
-   *
-   * What it does:
    * Resolves `(platoon, squadClass)` and returns whether any unit in that
    * squad currently has `UNITSTATE_Ferrying`.
    */
@@ -1326,8 +1144,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef enumRef{};
-    enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef enumRef{};
+    enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
     const char* squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
@@ -1343,9 +1161,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C9B0 (FUN_0072C9B0, cfunc_CPlatoonGetPlatoonUnits)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonGetPlatoonUnitsL`.
    */
   int cfunc_CPlatoonGetPlatoonUnits(
@@ -1356,9 +1171,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072C9D0 (FUN_0072C9D0, func_CPlatoonGetPlatoonUnits_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetPlatoonUnits()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetPlatoonUnits_LuaFuncDef()
@@ -1375,9 +1187,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072CA30 (FUN_0072CA30, cfunc_CPlatoonGetPlatoonUnitsL)
-   *
-   * What it does:
    * Resolves one platoon and returns a cached Lua table containing all
    * currently tracked platoon units.
    */
@@ -1420,9 +1229,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072CC20 (FUN_0072CC20, func_CPlatoonCanConsiderFormingPlatoon_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:CanConsiderFormingPlatoon()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonCanConsiderFormingPlatoon_LuaFuncDef()
@@ -1439,22 +1245,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072CEF0 (FUN_0072CEF0, cfunc_CPlatoonCanFormPlatoonL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_CPlatoonCanFormPlatoonL(LuaPlus::LuaState *state)
-   *
-   * What it does:
-   * Implements `CPlatoon:CanFormPlatoon(template, sizeMultiplier[, center, radius])`.
-   * A platoon template is `{name, aiPlan, {unitFilter, perSquadCount}, ...}`; the
-   * leading name/plan strings are extracted (as the binary does) but do not feed
-   * the feasibility test. For each squad spec the required count is
-   * `floor(sizeMultiplier * perSquadCount)`. With <=4 args the check counts every
-   * unassigned unit matching the filter (blueprint id or category); with 5 args it
-   * counts only unassigned, live units within `radius` of `center`. If any squad
-   * spec has fewer available units than required the platoon cannot be formed and
-   * the callback returns `false`; otherwise it returns `true` when at least one
-   * unit was counted across all specs.
+   * Implements `CPlatoon:CanFormPlatoon(template, sizeMultiplier[, center, radius])`. A platoon template is
+   * `{name, aiPlan, {unitFilter, perSquadCount}, ...}`.
    */
   int cfunc_CPlatoonCanFormPlatoonL(
     LuaPlus::LuaState* const state
@@ -1463,7 +1255,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 3 || argumentCount > 5) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kCanFormPlatoonHelpText, 3, 5, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kCanFormPlatoonHelpText, 3, 5, argumentCount
       );
     }
 
@@ -1473,9 +1265,8 @@ namespace moho
     const LuaPlus::LuaObject templatesObject(LuaPlus::LuaStackObject(state, 2));
     const LuaPlus::LuaObject sizeObject(LuaPlus::LuaStackObject(state, 3));
 
-    // The binary reads the template's leading name (index 1) and AI-plan (index 2)
-    // strings before scanning the squad specs. They are not consumed by the
-    // feasibility test, but the extraction is a preserved side effect.
+    // They are not consumed by the feasibility test, but the extraction is a
+    // preserved side effect.
     const LuaPlus::LuaObject nameObject = templatesObject[1];
     const fa::string platoonName(nameObject.GetString());
     const LuaPlus::LuaObject planObject = templatesObject[2];
@@ -1484,7 +1275,7 @@ namespace moho
     (void)platoonPlan;
 
     if (!templatesObject.IsTable()) {
-      LuaPlus::LuaState::Error(state, "Attempted to pass in a non table as a platoon template");
+      LuaPlus::LuaState::Error(state, "A non-table value was passed in as a platoon template.");
       lua_pushboolean(state->m_state, 0);
       (void)lua_gettop(state->m_state);
       return 1;
@@ -1500,12 +1291,9 @@ namespace moho
 
       const LuaPlus::LuaObject unitFilter = squadSpec[1];
       const LuaPlus::LuaObject countObject = squadSpec[2];
-      // The binary reads the size multiplier as a float and multiplies in float
-      // (x87 float*float), so narrow before the multiply to avoid a double-rounding
-      // that could shift the floor result by one at boundary values.
       const float scaledSize =
         static_cast<float>(sizeObject.GetNumber()) * static_cast<float>(countObject.GetInteger());
-      const int requiredSize = fa::FloorToIntX87(scaledSize); // 0x0072D220..0x0072D236
+      const int requiredSize = fa::FloorToIntX87(scaledSize);
 
       if (argumentCount <= 4) {
         int available;
@@ -1531,7 +1319,7 @@ namespace moho
         }
 
         const LuaPlus::LuaObject centerObject(LuaPlus::LuaStackObject(state, 4));
-        const Wm3::Vector3f center = SCR_FromLuaCopy<Wm3::Vector3<float>>(centerObject);
+        const moho::math::Vector3f center = SCR_FromLuaCopy<moho::math::Vector3<float>>(centerObject);
 
         LuaPlus::LuaStackObject radiusArg(state, 5);
         if (lua_type(state->m_state, 5) != 3 /* LUA_TNUMBER */) {
@@ -1545,8 +1333,7 @@ namespace moho
           if (entity == nullptr) {
             continue;
           }
-          // Entries are unassigned units; Entity is the +8 base subobject of Unit,
-          // so the static downcast performs the -8 adjustment the binary emits.
+          // Entries are unassigned units; Entity is the +8 base subobject of Unit.
           Unit* const unit = static_cast<Unit*>(entity);
           if (unit == nullptr) {
             continue;
@@ -1554,7 +1341,7 @@ namespace moho
           if (unit->IsDead() || unit->DestroyQueued() || unit->IsBeingBuilt()) {
             continue;
           }
-          const Wm3::Vec3f& unitPosition = unit->GetPosition();
+          const moho::math::Vector3f& unitPosition = unit->GetPosition();
           const float deltaX = unitPosition.x - center.x;
           const float deltaZ = unitPosition.z - center.z;
           if (radius > std::sqrt(deltaX * deltaX + deltaZ * deltaZ)) {
@@ -1576,19 +1363,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072D8F0 (FUN_0072D8F0, cfunc_CPlatoonFormPlatoonL)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_CPlatoonFormPlatoonL(LuaPlus::LuaState *state)
-   *
-   * What it does:
-   * Implements `CPlatoon:FormPlatoon(template, sizeMultiplier[, center, radius])`.
-   * Creates a fresh platoon on the owning army, then for each squad spec
-   * `{filter, min, max, squadClass, formation}` gathers up to
-   * `floor(sizeMultiplier * max)` of this platoon's unassigned units matching the
-   * filter (optionally distance-filtered nearest-first to a center/radius), pulls
-   * them out of any prior platoon, and assigns them into the matching squad
-   * (created if absent). Returns the new platoon's Lua object.
+   * Implements `CPlatoon:FormPlatoon(template, sizeMultiplier[, center, radius])`. Creates a fresh platoon on the
+   * owning army.
    */
   int cfunc_CPlatoonFormPlatoonL(
     LuaPlus::LuaState* const state
@@ -1597,7 +1373,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 3 || argumentCount > 5) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kFormPlatoonHelpText, 3, 5, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kFormPlatoonHelpText, 3, 5, argumentCount
       );
     }
 
@@ -1625,24 +1401,24 @@ namespace moho
       const LuaPlus::LuaObject baseCountObject = squadSpec[3];
       const int baseCount = baseCountObject.GetInteger();
 
-      // 0x0072DBDC-0x0072DC28: the row's [5] (formation name) is fetched here but
-      // only read as the new squad's name below; the multiplier is the call's
-      // arg 3 (`sizeObject`, 0x0072DC01 GetNumber on [esp+160h]), fimul'd by the
-      // row's [3] count and floored, exactly as CanFormPlatoon scales row [2].
+      // The row's [5] (formation name) is fetched here but only read as the new
+      // squad's name below; the multiplier is the call's arg 3 (`sizeObject`),
+      // fimul'd by the row's [3] count and floored, exactly as CanFormPlatoon
+      // scales row [2].
       const LuaPlus::LuaObject formationObject = squadSpec[5];
       const float scaledSize = static_cast<float>(sizeObject.GetNumber()) * static_cast<float>(baseCount);
-      const int requiredSize = fa::FloorToIntX87(scaledSize); // 0x0072DC15..0x0072DC28
+      const int requiredSize = fa::FloorToIntX87(scaledSize);
 
       ESquadClass squadClass = static_cast<ESquadClass>(0);
-      gpg::RRef enumRef{};
-      enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+      scfa::RRef enumRef{};
+      enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
       const LuaPlus::LuaObject squadClassNameObject = squadSpec[4];
       const char* const squadClassName = squadClassNameObject.GetString();
       SCR_GetEnum(state, squadClassName, enumRef);
 
-      // 0x0072DD5B / 0x0072DD8D / 0x0072E015 / 0x0072E044: units are drawn from
-      // the Unassigned squad of the platoon the method was called on (arg 1,
-      // the army pool), never from the freshly made, squadless `newPlatoon`.
+      // Units are drawn from the Unassigned squad of the platoon the method was
+      // called on (arg 1, the army pool), never from the freshly made,
+      // squadless `newPlatoon`.
       EntitySetTemplate<Unit> ref{};
       if (argumentCount <= 4) {
         if (unitFilter.IsString()) {
@@ -1661,7 +1437,7 @@ namespace moho
         }
 
         const LuaPlus::LuaObject centerObject(LuaPlus::LuaStackObject(state, 4));
-        const Wm3::Vector3f center = SCR_FromLuaCopy<Wm3::Vector3<float>>(centerObject);
+        const moho::math::Vector3f center = SCR_FromLuaCopy<moho::math::Vector3<float>>(centerObject);
 
         LuaPlus::LuaStackObject radiusArg(state, 5);
         if (lua_type(state->m_state, 5) != kLuaNumberTypeTag) {
@@ -1680,7 +1456,7 @@ namespace moho
           if (unit->IsDead() || unit->DestroyQueued() || unit->IsBeingBuilt()) {
             continue;
           }
-          const Wm3::Vec3f& unitPosition = unit->GetPosition();
+          const moho::math::Vector3f& unitPosition = unit->GetPosition();
           const float deltaX = unitPosition.x - center.x;
           const float deltaZ = unitPosition.z - center.z;
           const float distanceSquared = deltaX * deltaX + deltaZ * deltaZ;
@@ -1715,8 +1491,8 @@ namespace moho
 
       newPlatoon->mArmy->RemoveUnitsFromPlatoons(&ref);
 
-      // 0x0072E08C-0x0072E0A0: a missing squad is created named after the row's
-      // [5] formation string, not the [4] squad-class string.
+      // A missing squad is created named after the row's [5] formation string,
+      // not the [4] squad-class string.
       CSquad* squad = newPlatoon->GetSquad(squadClass);
       if (squad == nullptr) {
         squad = CSquad::AllocateOnPlatoon(newPlatoon, squadClass, formationObject.GetString());
@@ -1724,16 +1500,13 @@ namespace moho
       newPlatoon->AppendUnitsToSquad(squad, ref);
     }
 
-    // 0x0072E17C-0x0072E18C: returns the new platoon's own script object
-    // (`CScriptObject::mLuaObj`, +0x20), not its cached unit list.
+    // Returns the new platoon's own script object (`CScriptObject::mLuaObj`),
+    // not its cached unit list.
     newPlatoon->mLuaObj.PushStack(state);
     return 1;
   }
 
   /**
-   * Address: 0x0072CE70 (FUN_0072CE70, cfunc_CPlatoonCanFormPlatoon)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonCanFormPlatoonL`.
    */
   int cfunc_CPlatoonCanFormPlatoon(
@@ -1744,9 +1517,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072CE90 (FUN_0072CE90, func_CPlatoonCanFormPlatoon_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:CanFormPlatoon()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonCanFormPlatoon_LuaFuncDef()
@@ -1763,9 +1533,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072D870 (FUN_0072D870, cfunc_CPlatoonFormPlatoon)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonFormPlatoonL`.
    */
   int cfunc_CPlatoonFormPlatoon(
@@ -1776,9 +1543,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072D890 (FUN_0072D890, func_CPlatoonFormPlatoon_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:FormPlatoon()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonFormPlatoon_LuaFuncDef()
@@ -1795,12 +1559,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E940 (FUN_0072E940, cfunc_CPlatoonSetPrioritizedTargetListL)
-   *
-   * What it does:
-   * Resolves `(platoon, squadClass, categoryTable)` from Lua, copies category
-   * entries into a temporary prioritized-category vector, then replaces the
-   * matching squad's prioritized target list.
+   * Resolves `(platoon, squadClass, categoryTable)` from Lua, copies category entries into a temporary
+   * prioritized-category vector, then replaces the matching squad's prioritized target list.
    */
   int cfunc_CPlatoonSetPrioritizedTargetListL(
     LuaPlus::LuaState* const state
@@ -1812,8 +1572,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef enumRef{};
-    enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef enumRef{};
+    enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
     const char* const squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
@@ -1831,9 +1591,6 @@ namespace moho
         if (
           EntityCategorySet* const categorySet = func_GetCObj_EntityCategory(categoryObject); categorySet != nullptr
         ) {
-          // Route per-T push_back through the canonical helper (FUN_006DB010)
-          // so the MSVC8 vector<EntityCategorySet>::push_back template
-          // emission symbol shape is preserved.
           moho::PushBackEntityCategorySetVector(prioritizedCategories, *categorySet);
         }
       }
@@ -1845,9 +1602,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E8C0 (FUN_0072E8C0, cfunc_CPlatoonSetPrioritizedTargetList)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_CPlatoonSetPrioritizedTargetListL`.
    */
@@ -1859,9 +1613,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072E8E0 (FUN_0072E8E0, func_CPlatoonSetPrioritizedTargetList_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:SetPrioritizedTargetList()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonSetPrioritizedTargetList_LuaFuncDef()
@@ -1878,9 +1629,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072EB30 (FUN_0072EB30, cfunc_CPlatoonFindPrioritizedUnit)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonFindPrioritizedUnitL`.
    */
   int cfunc_CPlatoonFindPrioritizedUnit(
@@ -1891,9 +1639,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072EB50 (FUN_0072EB50, func_CPlatoonFindPrioritizedUnit_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:FindPrioritizedUnit()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonFindPrioritizedUnit_LuaFuncDef()
@@ -1910,15 +1655,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072EBB0 (FUN_0072EBB0, cfunc_CPlatoonFindPrioritizedUnitL)
-   *
-   * IDA signature:
-   * int __usercall cfunc_CPlatoonFindPrioritizedUnitL@<eax>(LuaPlus::LuaState *state@<ebx>);
-   *
-   * What it does:
-   * Parses `(platoon, squadClassName, allianceName, canAttack, center, radius)`
-   * from Lua, calls `CPlatoon::FindPrioritizedUnit`, and pushes the found unit's
-   * Lua object (or nil).
+   * Parses `(platoon, squadClassName, allianceName, canAttack, center, radius)` from Lua, calls
+   * `CPlatoon::FindPrioritizedUnit`, and pushes the found unit's Lua object (or nil).
    */
   int cfunc_CPlatoonFindPrioritizedUnitL(
     LuaPlus::LuaState* const state
@@ -1930,8 +1668,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef squadClassRef{};
-    squadClassRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef squadClassRef{};
+    squadClassRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
     const char* const squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 2);
@@ -1940,8 +1678,8 @@ namespace moho
     SCR_GetEnum(state, squadClassName, squadClassRef);
 
     EAlliance alliance = static_cast<EAlliance>(0);
-    gpg::RRef allianceRef{};
-    allianceRef = gpg::MakeRRef<moho::EAlliance>(&alliance);
+    scfa::RRef allianceRef{};
+    allianceRef = scfa::MakeRRef<moho::EAlliance>(&alliance);
     const char* const allianceName = lua_tostring(state->m_state, 3);
     if (allianceName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 3);
@@ -1953,7 +1691,7 @@ namespace moho
     const bool canAttack = canAttackArg.GetBoolean();
 
     const LuaPlus::LuaObject centerObject(LuaPlus::LuaStackObject(state, 5));
-    const Wm3::Vector3f center = SCR_FromLuaCopy<Wm3::Vector3<float>>(centerObject);
+    const moho::math::Vector3f center = SCR_FromLuaCopy<moho::math::Vector3<float>>(centerObject);
 
     LuaPlus::LuaStackObject radiusArg(state, 6);
     if (lua_type(state->m_state, 6) != 3 /* LUA_TNUMBER */) {
@@ -1972,9 +1710,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072EE60 (FUN_0072EE60, cfunc_CPlatoonFindClosestUnitL)
-   *
-   * What it does:
    * Resolves `(platoon, squadClass, alliance, canAttack, category)` from Lua and
    * returns the nearest matching unit to the requested squad center.
    */
@@ -1988,8 +1723,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef squadClassRef{};
-    squadClassRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef squadClassRef{};
+    squadClassRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
     const char* const squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 2);
@@ -1998,8 +1733,8 @@ namespace moho
     SCR_GetEnum(state, squadClassName, squadClassRef);
 
     EAlliance alliance = static_cast<EAlliance>(0);
-    gpg::RRef allianceRef{};
-    allianceRef = gpg::MakeRRef<moho::EAlliance>(&alliance);
+    scfa::RRef allianceRef{};
+    allianceRef = scfa::MakeRRef<moho::EAlliance>(&alliance);
     const char* const allianceName = lua_tostring(state->m_state, 3);
     if (allianceName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 3);
@@ -2024,9 +1759,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F310 (FUN_0072F310, cfunc_CPlatoonFindFurthestUnitL)
-   *
-   * What it does:
    * Twin of `cfunc_CPlatoonFindClosestUnitL` selecting the furthest matching
    * unit from the requested squad center (COMPARE_Furthest).
    */
@@ -2040,8 +1772,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef squadClassRef{};
-    squadClassRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef squadClassRef{};
+    squadClassRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
     const char* const squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 2);
@@ -2050,8 +1782,8 @@ namespace moho
     SCR_GetEnum(state, squadClassName, squadClassRef);
 
     EAlliance alliance = static_cast<EAlliance>(0);
-    gpg::RRef allianceRef{};
-    allianceRef = gpg::MakeRRef<moho::EAlliance>(&alliance);
+    scfa::RRef allianceRef{};
+    allianceRef = scfa::MakeRRef<moho::EAlliance>(&alliance);
     const char* const allianceName = lua_tostring(state->m_state, 3);
     if (allianceName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 3);
@@ -2076,9 +1808,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F550 (FUN_0072F550, cfunc_CPlatoonFindHighestValueUnitL)
-   *
-   * What it does:
    * Twin of `cfunc_CPlatoonFindClosestUnitL` selecting the highest build-value
    * matching unit (COMPARE_HighestValue).
    */
@@ -2092,8 +1821,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef squadClassRef{};
-    squadClassRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef squadClassRef{};
+    squadClassRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
     const char* const squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 2);
@@ -2102,8 +1831,8 @@ namespace moho
     SCR_GetEnum(state, squadClassName, squadClassRef);
 
     EAlliance alliance = static_cast<EAlliance>(0);
-    gpg::RRef allianceRef{};
-    allianceRef = gpg::MakeRRef<moho::EAlliance>(&alliance);
+    scfa::RRef allianceRef{};
+    allianceRef = scfa::MakeRRef<moho::EAlliance>(&alliance);
     const char* const allianceName = lua_tostring(state->m_state, 3);
     if (allianceName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 3);
@@ -2128,12 +1857,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F0A0 (FUN_0072F0A0, cfunc_CPlatoonFindClosestUnitToBaseL)
-   *
-   * What it does:
-   * Like `cfunc_CPlatoonFindClosestUnitL` but references the army's base center
-   * (`CAiBrain::CenterOfArmy`) instead of a squad center, calling the leaf query
-   * directly with COMPARE_Closest.
+   * Like `cfunc_CPlatoonFindClosestUnitL` but references the army's base center (`CAiBrain::CenterOfArmy`) instead of a
+   * squad center, calling the leaf query directly with COMPARE_Closest.
    */
   int cfunc_CPlatoonFindClosestUnitToBaseL(
     LuaPlus::LuaState* const state
@@ -2145,8 +1870,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef squadClassRef{};
-    squadClassRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef squadClassRef{};
+    squadClassRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
     const char* const squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 2);
@@ -2155,8 +1880,8 @@ namespace moho
     SCR_GetEnum(state, squadClassName, squadClassRef);
 
     EAlliance alliance = static_cast<EAlliance>(0);
-    gpg::RRef allianceRef{};
-    allianceRef = gpg::MakeRRef<moho::EAlliance>(&alliance);
+    scfa::RRef allianceRef{};
+    allianceRef = scfa::MakeRRef<moho::EAlliance>(&alliance);
     const char* const allianceName = lua_tostring(state->m_state, 3);
     if (allianceName == nullptr) {
       LuaPlus::LuaStackObject typeErrorArg(state, 3);
@@ -2170,7 +1895,7 @@ namespace moho
     const LuaPlus::LuaObject categoryObject(LuaPlus::LuaStackObject(state, 5));
     EntityCategorySet* const category = func_GetCObj_EntityCategory(categoryObject);
 
-    Wm3::Vector3f baseCenter;
+    moho::math::Vector3f baseCenter;
     platoon->mArmy->GetArmyBrain()->CenterOfArmy(&baseCenter);
 
     Unit* const foundUnit =
@@ -2185,9 +1910,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072EDE0 (FUN_0072EDE0, cfunc_CPlatoonFindClosestUnit)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonFindClosestUnitL`.
    */
   int cfunc_CPlatoonFindClosestUnit(
@@ -2198,9 +1920,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072EE00 (FUN_0072EE00, func_CPlatoonFindClosestUnit_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:FindClosestUnit()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonFindClosestUnit_LuaFuncDef()
@@ -2217,9 +1936,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F020 (FUN_0072F020, cfunc_CPlatoonFindClosestUnitToBase)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonFindClosestUnitToBaseL`.
    */
   int cfunc_CPlatoonFindClosestUnitToBase(
@@ -2230,9 +1946,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F040 (FUN_0072F040, func_CPlatoonFindClosestUnitToBase_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:FindClosestUnitToBase()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonFindClosestUnitToBase_LuaFuncDef()
@@ -2249,9 +1962,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F290 (FUN_0072F290, cfunc_CPlatoonFindFurthestUnit)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonFindFurthestUnitL`.
    */
   int cfunc_CPlatoonFindFurthestUnit(
@@ -2262,9 +1972,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F2B0 (FUN_0072F2B0, func_CPlatoonFindFurthestUnit_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:FindFurthestUnit()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonFindFurthestUnit_LuaFuncDef()
@@ -2281,9 +1988,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F4D0 (FUN_0072F4D0, cfunc_CPlatoonFindHighestValueUnit)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonFindHighestValueUnitL`.
    */
   int cfunc_CPlatoonFindHighestValueUnit(
@@ -2294,9 +1998,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F4F0 (FUN_0072F4F0, func_CPlatoonFindHighestValueUnit_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:FindHighestValueUnit()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonFindHighestValueUnit_LuaFuncDef()
@@ -2313,15 +2014,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F790 (FUN_0072F790, cfunc_CPlatoonCanAttackTargetL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_CPlatoonCanAttackTargetL(LuaPlus::LuaState *state)
-   *
-   * What it does:
-   * Resolves `(platoon, squadClass, targetUnit)`, finds the first squad in
-   * the requested class, and forwards the target to `CSquad::CanAttackTarget`.
-   * When the class is absent the Lua callback returns no values.
+   * Resolves `(platoon, squadClass, targetUnit)`, finds the first squad in the requested class, and forwards the target
+   * to `CSquad::CanAttackTarget`. When the class is absent the Lua callback returns no values.
    */
   int cfunc_CPlatoonCanAttackTargetL(
     LuaPlus::LuaState* const state
@@ -2333,8 +2027,8 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     ESquadClass squadClass = static_cast<ESquadClass>(0);
-    gpg::RRef enumRef{};
-    enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+    scfa::RRef enumRef{};
+    enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
     const char* const squadClassName = lua_tostring(state->m_state, 2);
     if (squadClassName == nullptr) {
@@ -2358,9 +2052,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F710 (FUN_0072F710, cfunc_CPlatoonCanAttackTarget)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonCanAttackTargetL`.
    */
   int cfunc_CPlatoonCanAttackTarget(
@@ -2371,9 +2062,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F730 (FUN_0072F730, func_CPlatoonCanAttackTarget_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:CanAttackTarget()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonCanAttackTarget_LuaFuncDef()
@@ -2390,9 +2078,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F940 (FUN_0072F940, cfunc_CPlatoonStop)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonStopL`.
    */
   int cfunc_CPlatoonStop(
@@ -2403,9 +2088,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F9C0 (FUN_0072F9C0, cfunc_CPlatoonStopL)
-   *
-   * What it does:
    * Resolves `(platoon [, squadClass])` and dispatches `CPlatoon::Stop` with
    * default squad class `6` (all squads) when arg#2 is omitted.
    */
@@ -2416,7 +2098,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 1 || argumentCount > 2) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kStopHelpText, 1, 2, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kStopHelpText, 1, 2, argumentCount
       );
     }
 
@@ -2425,8 +2107,8 @@ namespace moho
 
     ESquadClass squadClass = kAllSquadClasses;
     if (argumentCount > 1) {
-      gpg::RRef enumRef{};
-      enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+      scfa::RRef enumRef{};
+      enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
       const char* squadClassName = lua_tostring(state->m_state, 2);
       if (squadClassName == nullptr) {
@@ -2442,9 +2124,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072F960 (FUN_0072F960, func_CPlatoonStop_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:Stop()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonStop_LuaFuncDef()
@@ -2461,15 +2140,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072FB60 (FUN_0072FB60, cfunc_CPlatoonAttackTargetL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_CPlatoonAttackTargetL(LuaPlus::LuaState *state)
-   *
-   * What it does:
-   * Resolves `(platoon, targetEntity[, squadClass])` and issues the attack via
-   * `CPlatoon::AttackTarget`, returning the issued commands as a Lua array. The
-   * squad class defaults to the all-classes sentinel; arg 3 overrides it.
+   * Resolves `(platoon, targetEntity[, squadClass])` and issues the attack via `CPlatoon::AttackTarget`, returning the
+   * issued commands as a Lua array. The squad class defaults to the all-classes sentinel; arg 3 overrides it.
    */
   int cfunc_CPlatoonAttackTargetL(
     LuaPlus::LuaState* const state
@@ -2478,7 +2150,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 2 || argumentCount > 3) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kAttackTargetHelpText, 2, 3, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kAttackTargetHelpText, 2, 3, argumentCount
       );
     }
 
@@ -2490,8 +2162,8 @@ namespace moho
 
     ESquadClass squadClass = kAllSquadClasses;
     if (lua_gettop(state->m_state) > 2) {
-      gpg::RRef enumRef{};
-      enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+      scfa::RRef enumRef{};
+      enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
       const char* const squadClassName = lua_tostring(state->m_state, 3);
       if (squadClassName == nullptr) {
@@ -2506,9 +2178,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -2525,9 +2196,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072FAE0 (FUN_0072FAE0, cfunc_CPlatoonAttackTarget)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonAttackTargetL`.
    */
   int cfunc_CPlatoonAttackTarget(
@@ -2538,9 +2206,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072FB00 (FUN_0072FB00, func_CPlatoonAttackTarget_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:AttackTarget()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonAttackTarget_LuaFuncDef()
@@ -2557,15 +2222,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072FE30 (FUN_0072FE30, cfunc_CPlatoonMoveToTargetL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_CPlatoonMoveToTargetL(LuaPlus::LuaState *state)
-   *
-   * What it does:
-   * Resolves `(platoon, targetEntity, useTransports[, squadClass])` and issues the
-   * move via `CPlatoon::MoveToTarget`, returning the issued commands as a Lua
-   * array. The squad class defaults to the all-classes sentinel; arg 4 overrides.
+   * Resolves `(platoon, targetEntity, useTransports[, squadClass])` and issues the move via `CPlatoon::MoveToTarget`,
+   * returning the issued commands as a Lua array.
    */
   int cfunc_CPlatoonMoveToTargetL(
     LuaPlus::LuaState* const state
@@ -2574,7 +2232,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 2 || argumentCount > 4) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kMoveToTargetHelpText, 2, 4, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kMoveToTargetHelpText, 2, 4, argumentCount
       );
     }
 
@@ -2589,8 +2247,8 @@ namespace moho
 
     ESquadClass squadClass = kAllSquadClasses;
     if (lua_gettop(state->m_state) > 3) {
-      gpg::RRef enumRef{};
-      enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+      scfa::RRef enumRef{};
+      enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
       const char* const squadClassName = lua_tostring(state->m_state, 4);
       if (squadClassName == nullptr) {
@@ -2605,9 +2263,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -2624,9 +2281,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072FDB0 (FUN_0072FDB0, cfunc_CPlatoonMoveToTarget)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonMoveToTargetL`.
    */
   int cfunc_CPlatoonMoveToTarget(
@@ -2637,9 +2291,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0072FDD0 (FUN_0072FDD0, func_CPlatoonMoveToTarget_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:MoveToTarget()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonMoveToTarget_LuaFuncDef()
@@ -2656,15 +2307,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730120 (FUN_00730120, cfunc_CPlatoonMoveToLocationL)
-   *
-   * IDA signature:
-   * int __usercall cfunc_CPlatoonMoveToLocationL@<eax>(LuaPlus::LuaState *state)
-   *
-   * What it does:
-   * Resolves `(platoon, point, useTransports[, squadClass])`, validates the point,
-   * and issues the move via `CPlatoon::MoveToLocation`, returning the issued
-   * commands as a Lua array. The squad class defaults to the all-classes sentinel.
+   * Resolves `(platoon, point, useTransports[, squadClass])`, validates the point, and issues the move via
+   * `CPlatoon::MoveToLocation`, returning the issued commands as a Lua array.
    */
   int cfunc_CPlatoonMoveToLocationL(
     LuaPlus::LuaState* const state
@@ -2673,7 +2317,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 2 || argumentCount > 4) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kMoveToLocationHelpText, 2, 4, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kMoveToLocationHelpText, 2, 4, argumentCount
       );
     }
 
@@ -2681,21 +2325,19 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     const LuaPlus::LuaObject locationObject(LuaPlus::LuaStackObject(state, 2));
-    Wm3::Vector3f targetPoint = SCR_FromLuaCopy<Wm3::Vector3<float>>(locationObject);
+    moho::math::Vector3f targetPoint = SCR_FromLuaCopy<moho::math::Vector3<float>>(locationObject);
 
     LuaPlus::LuaStackObject useTransportsArg(state, 3);
     const bool useTransports = useTransportsArg.GetBoolean();
 
     if (!IsValidVector3f(targetPoint)) {
-      // NB: the binary's literal reads "Platoon:MoveToTarget" here -- an original-source
-      // copy-paste artifact in the MoveToLocation worker; preserved verbatim for 1:1.
-      LuaPlus::LuaState::Error(state, "Platoon:MoveToTarget Passed in an invalid target point");
+      LuaPlus::LuaState::Error(state, "Platoon:MoveToTarget The given target point is invalid");
     }
 
     ESquadClass squadClass = kAllSquadClasses;
     if (lua_gettop(state->m_state) > 3) {
-      gpg::RRef enumRef{};
-      enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+      scfa::RRef enumRef{};
+      enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
       const char* const squadClassName = lua_tostring(state->m_state, 4);
       if (squadClassName == nullptr) {
@@ -2710,9 +2352,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -2729,9 +2370,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007300A0 (FUN_007300A0, cfunc_CPlatoonMoveToLocation)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonMoveToLocationL`.
    */
   int cfunc_CPlatoonMoveToLocation(
@@ -2742,9 +2380,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007300C0 (FUN_007300C0, func_CPlatoonMoveToLocation_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:MoveToLocation()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonMoveToLocation_LuaFuncDef()
@@ -2761,12 +2396,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730420 (FUN_00730420, cfunc_CPlatoonAggressiveMoveToLocationL)
-   *
-   * What it does:
-   * Parses `(platoon, location[, squadClass])`, validates the point, issues the
-   * aggressive-move orders via `CPlatoon::AggressiveMoveToLocation`, returns the
-   * issued commands as a Lua array, then releases the weak command links.
+   * Parses `(platoon, location[, squadClass])`, validates the point, issues the aggressive-move orders via
+   * `CPlatoon::AggressiveMoveToLocation`, returns the issued commands as a Lua array.
    */
   int cfunc_CPlatoonAggressiveMoveToLocationL(
     LuaPlus::LuaState* const state
@@ -2776,7 +2407,7 @@ namespace moho
     if (argumentCount < 2 || argumentCount > 3) {
       LuaPlus::LuaState::Error(
         state,
-        "%s\n  expected between %d and %d args, but got %d",
+        "%s\n  accepts %d to %d arguments, but received %d",
         kAggressiveMoveToLocationHelpText,
         2,
         3,
@@ -2788,15 +2419,15 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     const LuaPlus::LuaObject locationObject(LuaPlus::LuaStackObject(state, 2));
-    Wm3::Vector3f targetPoint = SCR_FromLuaCopy<Wm3::Vector3<float>>(locationObject);
+    moho::math::Vector3f targetPoint = SCR_FromLuaCopy<moho::math::Vector3<float>>(locationObject);
     if (!IsValidVector3f(targetPoint)) {
-      LuaPlus::LuaState::Error(state, "Platoon:AggressiveMoveToLocation Passed in an invalid target point");
+      LuaPlus::LuaState::Error(state, "Platoon:AggressiveMoveToLocation The given target point is invalid");
     }
 
     ESquadClass squadClass = kAllSquadClasses;
     if (lua_gettop(state->m_state) > 2) {
-      gpg::RRef enumRef{};
-      enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+      scfa::RRef enumRef{};
+      enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
       const char* const squadClassName = lua_tostring(state->m_state, 3);
       if (squadClassName == nullptr) {
@@ -2811,9 +2442,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -2830,9 +2460,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007303A0 (FUN_007303A0, cfunc_CPlatoonAggressiveMoveToLocation)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonAggressiveMoveToLocationL`.
    */
   int cfunc_CPlatoonAggressiveMoveToLocation(
@@ -2843,9 +2470,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007303C0 (FUN_007303C0, func_CPlatoonAggressiveMoveToLocation_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:AggressiveMoveToLocation()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonAggressiveMoveToLocation_LuaFuncDef()
@@ -2862,12 +2486,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730700 (FUN_00730700, cfunc_CPlatoonFerryToLocationL)
-   *
-   * What it does:
-   * Parses `(platoon, location)`, validates the point, issues the ferry orders
-   * via `CPlatoon::FerryToLocation`, returns the issued commands as a Lua array,
-   * then releases the weak command links.
+   * Parses `(platoon, location)`, validates the point, issues the ferry orders via `CPlatoon::FerryToLocation`, returns
+   * the issued commands as a Lua array, then releases the weak command links.
    */
   int cfunc_CPlatoonFerryToLocationL(
     LuaPlus::LuaState* const state
@@ -2879,9 +2499,9 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     const LuaPlus::LuaObject locationObject(LuaPlus::LuaStackObject(state, 2));
-    Wm3::Vector3f targetPos = SCR_FromLuaCopy<Wm3::Vec3f>(locationObject);
+    moho::math::Vector3f targetPos = SCR_FromLuaCopy<moho::math::Vector3f>(locationObject);
     if (!IsValidVector3f(targetPos)) {
-      LuaPlus::LuaState::Error(state, "Platoon:FerryToLocation Passed in an invalid target point");
+      LuaPlus::LuaState::Error(state, "Platoon:FerryToLocation The given target point is invalid");
     }
 
     fa::vector<WeakPtr<CUnitCommand>> issuedCommands = platoon->FerryToLocation(targetPos);
@@ -2889,9 +2509,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -2908,9 +2527,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730680 (FUN_00730680, cfunc_CPlatoonFerryToLocation)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonFerryToLocationL`.
    */
   int cfunc_CPlatoonFerryToLocation(
@@ -2921,9 +2537,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007306A0 (FUN_007306A0, func_CPlatoonFerryToLocation_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:FerryToLocation()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonFerryToLocation_LuaFuncDef()
@@ -2940,9 +2553,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007308F0 (FUN_007308F0, cfunc_CPlatoonLoadUnits)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonLoadUnitsL`.
    */
   int cfunc_CPlatoonLoadUnits(
@@ -2953,9 +2563,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730910 (FUN_00730910, func_CPlatoonLoadUnits_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:LoadUnits()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonLoadUnits_LuaFuncDef()
@@ -2972,15 +2579,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730970 (FUN_00730970, cfunc_CPlatoonLoadUnitsL)
-   *
-   * IDA signature:
-   * int __thiscall cfunc_CPlatoonLoadUnitsL(LuaPlus::LuaState *state)
-   *
-   * What it does:
-   * Resolves `(platoon, category)`, issues platoon transport-load commands,
-   * builds a Lua array of resulting command objects, and unlinks temporary
-   * weak command links before returning.
+   * Resolves `(platoon, category)`, issues platoon transport-load commands, builds a Lua array of resulting command
+   * objects, and unlinks temporary weak command links before returning.
    */
   int cfunc_CPlatoonLoadUnitsL(
     LuaPlus::LuaState* const state
@@ -2999,9 +2599,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -3018,13 +2617,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730B90 (FUN_00730B90, cfunc_CPlatoonUnloadUnitsAtLocationL)
-   *
-   * What it does:
-   * Parses `(platoon, category, location)`, resolves the reflected
-   * `EntityCategorySet`, validates the point, issues the unload orders via
-   * `CPlatoon::UnloadUnitsAtLocation`, returns the issued commands as a Lua array,
-   * then releases the weak command links.
+   * Parses `(platoon, category, location)`, resolves the reflected `EntityCategorySet`, validates the point, issues the
+   * unload orders via `CPlatoon::UnloadUnitsAtLocation`, returns the issued commands as a Lua array.
    */
   int cfunc_CPlatoonUnloadUnitsAtLocationL(
     LuaPlus::LuaState* const state
@@ -3039,9 +2633,9 @@ namespace moho
     const EntityCategorySet* const category = func_GetCObj_EntityCategory(categoryObject);
 
     const LuaPlus::LuaObject locationObject(LuaPlus::LuaStackObject(state, 3));
-    Wm3::Vector3f targetPos = SCR_FromLuaCopy<Wm3::Vec3f>(locationObject);
+    moho::math::Vector3f targetPos = SCR_FromLuaCopy<moho::math::Vector3f>(locationObject);
     if (!IsValidVector3f(targetPos)) {
-      LuaPlus::LuaState::Error(state, "Platoon:UnloadUnitsAtLocation Passed in an invalid target point");
+      LuaPlus::LuaState::Error(state, "Platoon:UnloadUnitsAtLocation The given target point is invalid");
     }
 
     fa::vector<WeakPtr<CUnitCommand>> issuedCommands = platoon->UnloadUnitsAtLocation(category, targetPos);
@@ -3049,9 +2643,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -3068,9 +2661,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730B10 (FUN_00730B10, cfunc_CPlatoonUnloadUnitsAtLocation)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonUnloadUnitsAtLocationL`.
    */
   int cfunc_CPlatoonUnloadUnitsAtLocation(
@@ -3081,9 +2671,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730B30 (FUN_00730B30, func_CPlatoonUnloadUnitsAtLocation_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:UnloadUnitsAtLocation()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonUnloadUnitsAtLocation_LuaFuncDef()
@@ -3100,12 +2687,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730E30 (FUN_00730E30, cfunc_CPlatoonUnloadAllAtLocationL)
-   *
-   * What it does:
-   * Parses `(platoon, location)`, validates the point, issues the unload orders
-   * via `CPlatoon::UnloadAllAtLocation`, returns the issued commands as a Lua
-   * array, then releases the weak command links.
+   * Parses `(platoon, location)`, validates the point, issues the unload orders via `CPlatoon::UnloadAllAtLocation`,
+   * returns the issued commands as a Lua array, then releases the weak command links.
    */
   int cfunc_CPlatoonUnloadAllAtLocationL(
     LuaPlus::LuaState* const state
@@ -3117,9 +2700,9 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     const LuaPlus::LuaObject locationObject(LuaPlus::LuaStackObject(state, 2));
-    const Wm3::Vector3f targetPos = SCR_FromLuaCopy<Wm3::Vec3f>(locationObject);
+    const moho::math::Vector3f targetPos = SCR_FromLuaCopy<moho::math::Vector3f>(locationObject);
     if (!IsValidVector3f(targetPos)) {
-      LuaPlus::LuaState::Error(state, "Platoon:UnloadAllAtLocation Passed in an invalid target point");
+      LuaPlus::LuaState::Error(state, "Platoon:UnloadAllAtLocation The given target point is invalid");
     }
 
     fa::vector<WeakPtr<CUnitCommand>> issuedCommands = platoon->UnloadAllAtLocation(targetPos);
@@ -3127,9 +2710,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -3146,9 +2728,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730DB0 (FUN_00730DB0, cfunc_CPlatoonUnloadAllAtLocation)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonUnloadAllAtLocationL`.
    */
   int cfunc_CPlatoonUnloadAllAtLocation(
@@ -3159,9 +2738,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00730DD0 (FUN_00730DD0, func_CPlatoonUnloadAllAtLocation_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:UnloadAllAtLocation()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonUnloadAllAtLocation_LuaFuncDef()
@@ -3178,15 +2754,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731370 (FUN_00731370, cfunc_CPlatoonPatrolL)
-   *
-   * IDA signature:
-   * int __usercall cfunc_CPlatoonPatrolL@<eax>(LuaPlus::LuaState *state@<ebx>)
-   *
-   * What it does:
-   * Resolves `(platoon, targetPoint[, squadClass])`, validates the point, and
-   * issues the patrol via `CPlatoon::Patrol`. The squad class defaults to the
-   * all-classes sentinel and is only read from arg 3 when supplied.
+   * Resolves `(platoon, targetPoint[, squadClass])`, validates the point, and issues the patrol via `CPlatoon::Patrol`.
+   * The squad class defaults to the all-classes sentinel and is only read from arg 3 when supplied.
    */
   int cfunc_CPlatoonPatrolL(
     LuaPlus::LuaState* const state
@@ -3195,7 +2764,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 2 || argumentCount > 3) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kPatrolHelpText, 2, 3, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kPatrolHelpText, 2, 3, argumentCount
       );
     }
 
@@ -3203,15 +2772,15 @@ namespace moho
     CPlatoon* const platoon = SCR_FromLua_CPlatoon(platoonObject, state);
 
     const LuaPlus::LuaObject targetObject(LuaPlus::LuaStackObject(state, 2));
-    Wm3::Vector3f targetPoint = SCR_FromLuaCopy<Wm3::Vector3<float>>(targetObject);
+    moho::math::Vector3f targetPoint = SCR_FromLuaCopy<moho::math::Vector3<float>>(targetObject);
     if (!IsValidVector3f(targetPoint)) {
-      LuaPlus::LuaState::Error(state, "Platoon:Patrol Passed in an invalid target point");
+      LuaPlus::LuaState::Error(state, "Platoon:Patrol The given target point is invalid");
     }
 
     ESquadClass squadClass = kAllSquadClasses;
     if (lua_gettop(state->m_state) > 2) {
-      gpg::RRef enumRef{};
-      enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+      scfa::RRef enumRef{};
+      enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
       const char* const squadClassName = lua_tostring(state->m_state, 3);
       if (squadClassName == nullptr) {
@@ -3226,9 +2795,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007312F0 (FUN_007312F0, cfunc_CPlatoonPatrol)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonPatrolL`.
    */
   int cfunc_CPlatoonPatrol(
@@ -3239,9 +2805,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731310 (FUN_00731310, func_CPlatoonPatrol_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:Patrol()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonPatrol_LuaFuncDef()
@@ -3258,12 +2821,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007310A0 (FUN_007310A0, cfunc_CPlatoonGuardTargetL)
-   *
-   * What it does:
-   * Parses `(platoon, targetUnit, [squadClass])`, issues guard orders on the
-   * platoon via `CPlatoon::GuardTarget`, returns the issued commands as a
-   * Lua array, then releases the weak command links.
+   * Parses `(platoon, targetUnit, [squadClass])`, issues guard orders on the platoon via `CPlatoon::GuardTarget`,
+   * returns the issued commands as a Lua array, then releases the weak command links.
    */
   int cfunc_CPlatoonGuardTargetL(
     LuaPlus::LuaState* const state
@@ -3272,7 +2831,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 2 || argumentCount > 3) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kGuardTargetHelpText, 2, 3, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kGuardTargetHelpText, 2, 3, argumentCount
       );
     }
 
@@ -3284,8 +2843,8 @@ namespace moho
 
     ESquadClass squadClass = kAllSquadClasses;
     if (lua_gettop(state->m_state) > 2) {
-      gpg::RRef enumRef{};
-      enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+      scfa::RRef enumRef{};
+      enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
       const char* const squadClassName = lua_tostring(state->m_state, 3);
       if (squadClassName == nullptr) {
@@ -3301,9 +2860,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -3320,9 +2878,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731020 (FUN_00731020, cfunc_CPlatoonGuardTarget)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonGuardTargetL`.
    */
   int cfunc_CPlatoonGuardTarget(
@@ -3333,9 +2888,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731040 (FUN_00731040, func_CPlatoonGuardTarget_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GuardTarget()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGuardTarget_LuaFuncDef()
@@ -3352,9 +2904,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731570 (FUN_00731570, cfunc_CPlatoonDestroyL)
-   *
-   * What it does:
    * Parses `(platoon, [squadClass])`, and when the platoon is still alive,
    * destroys the selected squads via `CPlatoon::DestroySquads`.
    */
@@ -3365,7 +2914,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 1 || argumentCount > 2) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kDestroyHelpText, 1, 2, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kDestroyHelpText, 1, 2, argumentCount
       );
     }
 
@@ -3374,8 +2923,8 @@ namespace moho
     if (platoon != nullptr) {
       ESquadClass squadClass = kAllSquadClasses;
       if (lua_gettop(state->m_state) > 1) {
-        gpg::RRef enumRef{};
-        enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+        scfa::RRef enumRef{};
+        enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
         const char* const squadClassName = lua_tostring(state->m_state, 2);
         if (squadClassName == nullptr) {
@@ -3393,9 +2942,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007314F0 (FUN_007314F0, cfunc_CPlatoonDestroy)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonDestroyL`.
    */
   int cfunc_CPlatoonDestroy(
@@ -3406,9 +2952,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731510 (FUN_00731510, func_CPlatoonDestroy_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:Destroy()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonDestroy_LuaFuncDef()
@@ -3425,9 +2968,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731840 (FUN_00731840, cfunc_CPlatoonGetFerryBeaconsL)
-   *
-   * What it does:
    * Parses `(platoon)`, gathers the platoon's ferry beacons via
    * `CPlatoon::GetFerryBeacons`, and returns them as a Lua array of unit objects.
    */
@@ -3462,9 +3002,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007317C0 (FUN_007317C0, cfunc_CPlatoonGetFerryBeacons)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonGetFerryBeaconsL`.
    */
   int cfunc_CPlatoonGetFerryBeacons(
@@ -3475,9 +3012,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007317E0 (FUN_007317E0, func_CPlatoonGetFerryBeacons_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetFerryBeacons()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetFerryBeacons_LuaFuncDef()
@@ -3494,12 +3028,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731A30 (FUN_00731A30, cfunc_CPlatoonUseFerryBeaconL)
-   *
-   * What it does:
-   * Parses `(platoon, category, beacon)`, resolves the reflected `EntityCategorySet`
-   * and the beacon unit, issues the load orders via `CPlatoon::UseFerryBeacon`,
-   * returns the issued commands as a Lua array, then releases the weak command links.
+   * Parses `(platoon, category, beacon)`, resolves the reflected `EntityCategorySet` and the beacon unit, issues the
+   * load orders via `CPlatoon::UseFerryBeacon`, returns the issued commands as a Lua array.
    */
   int cfunc_CPlatoonUseFerryBeaconL(
     LuaPlus::LuaState* const state
@@ -3521,9 +3051,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -3540,9 +3069,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007319B0 (FUN_007319B0, cfunc_CPlatoonUseFerryBeacon)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonUseFerryBeaconL`.
    */
   int cfunc_CPlatoonUseFerryBeacon(
@@ -3553,9 +3079,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007319D0 (FUN_007319D0, func_CPlatoonUseFerryBeacon_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:UseFerryBeacon()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonUseFerryBeacon_LuaFuncDef()
@@ -3572,12 +3095,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731CB0 (FUN_00731CB0, cfunc_CPlatoonUseTeleporterL)
-   *
-   * What it does:
-   * Parses `(platoon, teleporterUnit, [squadClass])`, issues the teleporter-load
-   * orders via `CPlatoon::UseTeleporter`, returns the issued commands as a Lua
-   * array, then releases the weak command links.
+   * Parses `(platoon, teleporterUnit, [squadClass])`, issues the teleporter-load orders via `CPlatoon::UseTeleporter`,
+   * returns the issued commands as a Lua array, then releases the weak command links.
    */
   int cfunc_CPlatoonUseTeleporterL(
     LuaPlus::LuaState* const state
@@ -3586,7 +3105,7 @@ namespace moho
     const int argumentCount = lua_gettop(state->m_state);
     if (argumentCount < 2 || argumentCount > 3) {
       LuaPlus::LuaState::Error(
-        state, "%s\n  expected between %d and %d args, but got %d", kUseTeleporterHelpText, 2, 3, argumentCount
+        state, "%s\n  accepts %d to %d arguments, but received %d", kUseTeleporterHelpText, 2, 3, argumentCount
       );
     }
 
@@ -3598,8 +3117,8 @@ namespace moho
 
     ESquadClass squadClass = kAllSquadClasses;
     if (lua_gettop(state->m_state) > 2) {
-      gpg::RRef enumRef{};
-      enumRef = gpg::MakeRRef<moho::ESquadClass>(&squadClass);
+      scfa::RRef enumRef{};
+      enumRef = scfa::MakeRRef<moho::ESquadClass>(&squadClass);
 
       const char* const squadClassName = lua_tostring(state->m_state, 3);
       if (squadClassName == nullptr) {
@@ -3615,9 +3134,8 @@ namespace moho
     LuaPlus::LuaObject commandTable{};
     commandTable.AssignNewTable(state, static_cast<int>(issuedCommands.size()), 0);
 
-    // Appends each command's own script object (`Insert(obj)` 0x00909AF0 on
-    // `command + 0x20`, `CScriptObject::mLuaObj`), as every platoon order
-    // binding does in 0x0072FB60-0x00731E6B; `mArgs` is unbound for
+    // Appends each command's own script object (`Insert(obj)` on
+    // `CScriptObject::mLuaObj`); `mArgs` is unbound for
     // platoon-issued commands and tripped `m_state == obj.m_state`.
     for (const WeakPtr<CUnitCommand>& commandLink : issuedCommands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -3634,9 +3152,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731C30 (FUN_00731C30, cfunc_CPlatoonUseTeleporter)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonUseTeleporterL`.
    */
   int cfunc_CPlatoonUseTeleporter(
@@ -3647,9 +3162,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00731C50 (FUN_00731C50, func_CPlatoonUseTeleporter_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:UseTeleporter()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonUseTeleporter_LuaFuncDef()
@@ -3666,9 +3178,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00732140 (FUN_00732140, cfunc_CPlatoonSetPlatoonFormationOverrideL)
-   *
-   * What it does:
    * Resolves `(platoon, formationName)` from Lua, maps `"None"` to empty text,
    * and stores the formation override.
    */
@@ -3698,9 +3207,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007320C0 (FUN_007320C0, cfunc_CPlatoonSetPlatoonFormationOverride)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonSetPlatoonFormationOverrideL`.
    */
   int cfunc_CPlatoonSetPlatoonFormationOverride(
@@ -3711,9 +3217,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007320E0 (FUN_007320E0, func_CPlatoonSetPlatoonFormationOverride_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:SetPlatoonFormationOverride()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonSetPlatoonFormationOverride_LuaFuncDef()
@@ -3730,9 +3233,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007322D0 (FUN_007322D0, cfunc_CPlatoonGetPlatoonLifetimeStats)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonGetPlatoonLifetimeStatsL`.
    */
   int cfunc_CPlatoonGetPlatoonLifetimeStats(
@@ -3743,9 +3243,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00732350 (FUN_00732350, cfunc_CPlatoonGetPlatoonLifetimeStatsL)
-   *
-   * What it does:
    * Resolves one platoon and pushes its four lifetime stats (kills, losses, damage dealt, damage received), or
    * `nil` when the platoon object is absent.
    */
@@ -3775,9 +3272,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007322F0 (FUN_007322F0, func_CPlatoonGetPlatoonLifetimeStats_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:GetPlatoonLifetimeStats()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonGetPlatoonLifetimeStats_LuaFuncDef()
@@ -3794,9 +3288,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007324A0 (FUN_007324A0, cfunc_CPlatoonCalculatePlatoonThreat)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonCalculatePlatoonThreatL`.
    */
   int cfunc_CPlatoonCalculatePlatoonThreat(
@@ -3807,9 +3298,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00732520 (FUN_00732520, cfunc_CPlatoonCalculatePlatoonThreatL)
-   *
-   * What it does:
    * Resolves `(platoon, threatType, category)` and returns total threat across
    * live platoon units matching the requested category.
    */
@@ -3858,9 +3346,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007324C0 (FUN_007324C0, func_CPlatoonCalculatePlatoonThreat_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:CalculatePlatoonThreat()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonCalculatePlatoonThreat_LuaFuncDef()
@@ -3877,9 +3362,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007328E0 (FUN_007328E0, cfunc_CPlatoonCalculatePlatoonThreatAroundPosition)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_CPlatoonCalculatePlatoonThreatAroundPositionL`.
    */
@@ -3891,9 +3373,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00732960 (FUN_00732960, cfunc_CPlatoonCalculatePlatoonThreatAroundPositionL)
-   *
-   * What it does:
    * Resolves `(platoon, threatType, category, position, radius)` and returns
    * category-filtered threat from live platoon units within 2D radius.
    */
@@ -3920,7 +3399,7 @@ namespace moho
     const EntityCategorySet* const categorySet = func_GetCObj_EntityCategory(categoryObject);
 
     LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 4));
-    const Wm3::Vector3f position = SCR_FromLuaCopy<Wm3::Vector3<float>>(positionObject);
+    const moho::math::Vector3f position = SCR_FromLuaCopy<moho::math::Vector3<float>>(positionObject);
     const float radiusSq = ReadSquaredRadiusArg(state, 5);
     const PlatoonThreatType threatType = ParsePlatoonThreatType(threatTypeName);
 
@@ -3933,7 +3412,7 @@ namespace moho
         continue;
       }
 
-      const Wm3::Vector3f& unitPosition = unit->GetPosition();
+      const moho::math::Vector3f& unitPosition = unit->GetPosition();
       const float dx = position.x - unitPosition.x;
       const float dz = position.z - unitPosition.z;
       if ((dx * dx + dz * dz) > radiusSq) {
@@ -3953,9 +3432,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00732900 (FUN_00732900, func_CPlatoonCalculatePlatoonThreatAroundPosition_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:CalculatePlatoonThreatAroundPosition()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonCalculatePlatoonThreatAroundPosition_LuaFuncDef()
@@ -3972,9 +3448,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00732E40 (FUN_00732E40, cfunc_CPlatoonPlatoonCategoryCountAroundPosition)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to
    * `cfunc_CPlatoonPlatoonCategoryCountAroundPositionL`.
    */
@@ -3986,9 +3459,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00732EC0 (FUN_00732EC0, cfunc_CPlatoonPlatoonCategoryCountAroundPositionL)
-   *
-   * What it does:
    * Resolves `(platoon, category, position, radius)` and counts live platoon
    * units matching the category within 2D radius.
    */
@@ -4008,7 +3478,7 @@ namespace moho
     LuaPlus::LuaObject categoryObject(LuaPlus::LuaStackObject(state, 2));
     const EntityCategorySet* const categorySet = func_GetCObj_EntityCategory(categoryObject);
     LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 3));
-    const Wm3::Vector3f position = SCR_FromLuaCopy<Wm3::Vector3<float>>(positionObject);
+    const moho::math::Vector3f position = SCR_FromLuaCopy<moho::math::Vector3<float>>(positionObject);
     const float radiusSq = ReadSquaredRadiusArg(state, 4);
 
     EntitySetTemplate<Unit> platoonUnits = platoon->GetPlatoonUnits();
@@ -4020,7 +3490,7 @@ namespace moho
         continue;
       }
 
-      const Wm3::Vector3f& unitPosition = unit->GetPosition();
+      const moho::math::Vector3f& unitPosition = unit->GetPosition();
       const float dx = position.x - unitPosition.x;
       const float dz = position.z - unitPosition.z;
       if ((dx * dx + dz * dz) > radiusSq) {
@@ -4038,9 +3508,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00732E60 (FUN_00732E60, func_CPlatoonPlatoonCategoryCountAroundPosition_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:PlatoonCategoryCountAroundPosition()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonPlatoonCategoryCountAroundPosition_LuaFuncDef()
@@ -4057,9 +3524,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007331C0 (FUN_007331C0, cfunc_CPlatoonPlatoonCategoryCount)
-   *
-   * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_CPlatoonPlatoonCategoryCountL`.
    */
   int cfunc_CPlatoonPlatoonCategoryCount(
@@ -4070,9 +3534,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00733240 (FUN_00733240, cfunc_CPlatoonPlatoonCategoryCountL)
-   *
-   * What it does:
    * Resolves `(platoon, category)` and counts live platoon units matching
    * that category.
    */
@@ -4112,9 +3573,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007331E0 (FUN_007331E0, func_CPlatoonPlatoonCategoryCount_LuaFuncDef)
-   *
-   * What it does:
    * Publishes the `CPlatoon:PlatoonCategoryCount()` Lua binder form.
    */
   CScrLuaInitForm* func_CPlatoonPlatoonCategoryCount_LuaFuncDef()

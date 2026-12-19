@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/gal/DeviceContext.hpp"
+#include "scfa/gal/DeviceContext.hpp"
 
 // Engine side of the filtered shadows (docs/SHADOW_FILTERING.md): the quality level, the shadow map size that goes with
 // it, the shader parameters of the patched lookup (ShadowEffectPatch) and the render features registry entry
@@ -31,20 +31,18 @@ namespace moho::shadowfilter
   inline constexpr int kAtlasTileLimit = 2048;
 
   // Whether the effects can be patched on this API (the Direct3D 10 effect dialect: Direct3D 11, 12 and Vulkan).
-  bool Supported(gpg::gal::DeviceApi api);
+  bool Supported(scfa::gal::DeviceApi api);
 
   // Whether the effect patch is to be applied to mesh.fx and terrain.fx as they are built: the filter is on (render
-  // features registry or ren_ShadowFilter) on an API that supports it. Read live; the answer of the last call is what
-  // the effects in use were built with.
-  bool EffectPatchWanted(gpg::gal::DeviceApi api);
+  // features registry or ren_ShadowFilter) on an API that supports it.
+  bool EffectPatchWanted(scfa::gal::DeviceApi api);
 
   // The tile helpers (tex2Dtile ...) of the effect layer exist on this API: the patched text reads the cascade atlas in
   // the texels of the tile that holds each lookup (Direct3D 12 and Vulkan; Direct3D 11 has no cascades).
-  bool TileAware(gpg::gal::DeviceApi api);
+  bool TileAware(scfa::gal::DeviceApi api);
 
   // CD3DEffect::InitEffectFromFile reports the effects it patched, so that the engine never selects the filtered path
-  // for an effect that does not have it. Not for the background compile of a live switch (lights::OnWarmupThread),
-  // which builds throw-away effects.
+  // for an effect that does not have it.
   void NoteEffectPatched(bool terrain, bool patched);
 
   // The filter was switched on after the effects were built without the patch: mesh.fx and terrain.fx have to be built
@@ -57,8 +55,7 @@ namespace moho::shadowfilter
   bool Active();
 
   // The shadow map edge the shadow renderer should have: the larger of the level's and the user's ren_ShadowSize, or
-  // just the user's while the filter is off. `atlas`: the map is a cascade atlas, whose tiles are at most
-  // kAtlasTileLimit across unless the user asks for more.
+  // just the user's while the filter is off.
   int WantedMapSize(int userSize, bool atlas);
 
   // The reach of the kernel in texels of a cascade tile, 0 while the filter is off. A cascade tile keeps lookups this
@@ -66,13 +63,10 @@ namespace moho::shadowfilter
   float FootprintTexels();
 
   // Called by the shadow renderer when it derives the light camera: the world size of the light volume (width of the
-  // map in world units, depth range in world units).
-  void SetLightVolume(float width, float depthRange);
+  // map in world units, depth range in world units), and the part of the depth range the constant bias is meant for:
+  // all but what the box reaches further towards the sun for hills outside the view (ren_ShadowGround).
+  void SetLightVolume(float width, float depthRange, float biasRange);
 
-  // Writes the shader parameters of the current level (every frame, before the shadow lookups are drawn). `textureSize`
-  // is the edge of the shadow texture in use (the terrain effect's ShadowSize; the blur passes that set it otherwise do
-  // not run with the filter on). `cameraValid` is whether the frame has a light camera: without one the terrain keeps
-  // the shipped lookup (its depth comparison would run against a stale light matrix; the light field forces the
-  // terrain's shadow path on for the sun term while the camera is invalid).
+  // Writes the shader parameters of the current level (every frame, before the shadow lookups are drawn).
   void UpdateShaderVars(int textureSize, bool cameraValid);
 } // namespace moho::shadowfilter

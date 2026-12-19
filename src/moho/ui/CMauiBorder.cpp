@@ -11,12 +11,9 @@ namespace
   constexpr const char* kCMauiBorderSetSolidColorHelpText = "SetSolidColor(color)";
 } // namespace
 
-gpg::RType* moho::CMauiBorder::sType = nullptr;
+scfa::RType* moho::CMauiBorder::sType = nullptr;
 
 /**
- * Address: 0x00785960 (FUN_00785960, cfunc_CMauiBorderSetNewTextures)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiBorderSetNewTexturesL`.
  */
@@ -28,9 +25,6 @@ int moho::cfunc_CMauiBorderSetNewTextures(
 }
 
 /**
- * Address: 0x00785980 (FUN_00785980, func_CMauiBorderSetNewTextures_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiBorder:SetNewTextures(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiBorderSetNewTextures_LuaFuncDef()
@@ -47,9 +41,6 @@ moho::CScrLuaInitForm* moho::func_CMauiBorderSetNewTextures_LuaFuncDef()
 }
 
 /**
- * Address: 0x007859E0 (FUN_007859E0, cfunc_CMauiBorderSetNewTexturesL)
- *
- * What it does:
  * Reads one `CMauiBorder` plus six optional texture-path lanes and forwards
  * resolved texture handles to `CMauiBorder::SetTextures`.
  */
@@ -102,9 +93,6 @@ int moho::cfunc_CMauiBorderSetNewTexturesL(
 }
 
 /**
- * Address: 0x00785FA0 (FUN_00785FA0, cfunc_CMauiBorderSetSolidColor)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_CMauiBorderSetSolidColorL`.
  */
@@ -116,9 +104,6 @@ int moho::cfunc_CMauiBorderSetSolidColor(
 }
 
 /**
- * Address: 0x00785FC0 (FUN_00785FC0, func_CMauiBorderSetSolidColor_LuaFuncDef)
- *
- * What it does:
  * Publishes the `CMauiBorder:SetSolidColor(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_CMauiBorderSetSolidColor_LuaFuncDef()
@@ -135,9 +120,6 @@ moho::CScrLuaInitForm* moho::func_CMauiBorderSetSolidColor_LuaFuncDef()
 }
 
 /**
- * Address: 0x00786020 (FUN_00786020, cfunc_CMauiBorderSetSolidColorL)
- *
- * What it does:
  * Reads one `CMauiBorder` plus one color lane and assigns one shared
  * solid-color texture to all six border texture slots.
  */
@@ -160,9 +142,6 @@ int moho::cfunc_CMauiBorderSetSolidColorL(
 }
 
 /**
- * Address: 0x007857B0 (FUN_007857B0, cfunc_InternalCreateBorder)
- *
- * What it does:
  * Unwraps raw Lua callback context and forwards to
  * `cfunc_InternalCreateBorderL`.
  */
@@ -174,9 +153,6 @@ int moho::cfunc_InternalCreateBorder(
 }
 
 /**
- * Address: 0x007857D0 (FUN_007857D0, func_InternalCreateBorder_LuaFuncDef)
- *
- * What it does:
  * Publishes the global `InternalCreateBorder(...)` Lua binder.
  */
 moho::CScrLuaInitForm* moho::func_InternalCreateBorder_LuaFuncDef()
@@ -193,9 +169,6 @@ moho::CScrLuaInitForm* moho::func_InternalCreateBorder_LuaFuncDef()
 }
 
 /**
- * Address: 0x00785830 (FUN_00785830, cfunc_InternalCreateBorderL)
- *
- * What it does:
  * Reads `(luaobj,parent)`, constructs one `CMauiBorder`, dispatches `OnInit`,
  * and pushes the created control object.
  */
@@ -209,7 +182,6 @@ int moho::cfunc_InternalCreateBorderL(
   CMauiControl* const parentControl = SCR_FromLua_CMauiControl(parentObject, state);
 
   LuaPlus::LuaObject luaObject(LuaPlus::LuaStackObject(state, 1));
-  // Binary: `operator new(0x174)`.
   auto* const border = AllocateZeroedUiObject<CMauiBorder>(0x174u);
   new (border) CMauiBorder(&luaObject, parentControl);
   border->DoInit();
@@ -218,9 +190,6 @@ int moho::cfunc_InternalCreateBorderL(
 }
 
 /**
- * Address: 0x00784A10 (FUN_00784A10, Moho::CMauiBorder::CMauiBorder)
- *
- * What it does:
  * Constructs one border control from Lua object + parent lanes and initializes
  * border texture/lazy-var runtime fields.
  */
@@ -238,45 +207,33 @@ moho::CMauiBorder::CMauiBorder(
 }
 
 /**
- * Address: 0x00784840 (FUN_00784840, Moho::CMauiBorder::StaticGetClass)
- *
- * What it does:
  * Returns cached reflection descriptor for `CMauiBorder`.
  */
-gpg::RType* moho::CMauiBorder::StaticGetClass()
+scfa::RType* moho::CMauiBorder::StaticGetClass()
 {
   if (!sType) {
-    sType = gpg::LookupRType(typeid(CMauiBorder));
+    sType = scfa::LookupRType(typeid(CMauiBorder));
   }
   return sType;
 }
 
 /**
- * Address: 0x00784860 (FUN_00784860, Moho::CMauiBorder::GetClass)
- *
- * What it does:
  * Returns cached reflection descriptor for this `CMauiBorder` instance.
  */
-gpg::RType* moho::CMauiBorder::GetClass() const
+scfa::RType* moho::CMauiBorder::GetClass() const
 {
   return StaticGetClass();
 }
 
 /**
- * Address: 0x00784880 (FUN_00784880, Moho::CMauiBorder::GetDerivedObjectRef)
- *
- * What it does:
  * Packs `{this, GetClass()}` as a reflection reference handle.
  */
-gpg::RRef moho::CMauiBorder::GetDerivedObjectRef()
+scfa::RRef moho::CMauiBorder::GetDerivedObjectRef()
 {
-  return gpg::MakeSelfRef(this);
+  return scfa::MakeSelfRef(this);
 }
 
 /**
- * Address: 0x00784D60 (FUN_00784D60, Moho::CMauiBorder::SetTextures)
- *
- * What it does:
  * Replaces any non-null border texture lanes and updates border width/height
  * lazy-vars from the vertical and horizontal texture dimensions.
  */
@@ -317,25 +274,19 @@ void moho::CMauiBorder::SetTextures(
 }
 
 /**
- * Address: 0x00784D00 (FUN_00784D00, Moho::CMauiBorder::Dump)
- *
- * What it does:
  * Logs this border label and current border width/height lazy-var values.
  */
 void moho::CMauiBorder::Dump()
 {
   CMauiControl::Dump();
-  gpg::Logf("CMauiBorder");
+  scfa::Logf("CMauiBorder");
 
   const double borderHeight = static_cast<double>(CScriptLazyVar_float::GetValue(&mBorderHeightLV));
   const double borderWidth = static_cast<double>(CScriptLazyVar_float::GetValue(&mBorderWidthLV));
-  gpg::Logf("BorderWidth = %.3f BorderHeight = %.3f", borderWidth, borderHeight);
+  scfa::Logf("Border W = %.3f Border H = %.3f", borderWidth, borderHeight);
 }
 
 /**
- * Address: 0x00784F50 (FUN_00784F50, Moho::CMauiBorder::Draw)
- *
- * What it does:
  * Draws border corner quads, then optional horizontal and vertical body strips
  * using border lazy-var geometry and retained border textures.
  */

@@ -1,11 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// MapImager recovered implementation.
+// MapImager implementation.
 
 #include "moho/render/MapImager.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 
-#include "gpg/core/containers/String.h"
+#include "scfa/core/containers/String.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaRuntimeTypes.h"
 #include "moho/app/AppRuntimeTypes.h"
@@ -49,27 +49,14 @@ namespace
 namespace moho
 {
 
-  /**
-   * Address: 0x007D9BB0 (FUN_007D9BB0, Moho::MapImager::~MapImager)
-   */
   MapImager::~MapImager()
   {
     ClearBorder();
   }
 
   /**
-   * Address: 0x007D9B90 (FUN_007D9B90, MapImager scalar deleting destructor)
-   *
-   * IDA signature:
-   * Moho::MapImager *__thiscall Moho::MapImager::`scalar deleting dtor'(
-   *   Moho::MapImager *this, char flags);
-   *
-   * What it does:
    * Vtable slot 0. Runs the MapImager teardown (border-mesh clear + retained
-   * vector-storage release). The binary thunk additionally performs
-   * `operator delete(this)` when the low bit of its deleting-flag argument is
-   * set; MapImager is only ever destroyed as an embedded member (deleting flag
-   * clear), so that lane is inert in the recovered model.
+   * vector-storage release).
    */
   void MapImager::VirtualDtor()
   {
@@ -77,15 +64,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D9F00 (FUN_007D9F00)
-   *
-   * IDA signature:
-   * void __usercall Moho::MapImager::ClearBorder(Moho::MapImager *a1@<edi>);
-   *
-   * What it does:
-   * Obtains the MeshRenderer singleton, deletes every MeshInstance in the
-   * border mesh list through its virtual destructor, then truncates the vector
-   * (sets _Mylast back to _Myfirst, effectively clearing it).
+   * Obtains the MeshRenderer singleton, deletes every MeshInstance in the border mesh list through its virtual
+   * destructor, then truncates the vector (sets _Mylast back to _Myfirst, effectively clearing it).
    */
   void MapImager::ClearBorder()
   {
@@ -99,15 +79,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x007D9C10 (FUN_007D9C10, Moho::MapImager::AddBorder)
-   *
-   * IDA signature:
-   * void __stdcall Moho::MapImager::AddBorder(Moho::MapImager *arg0, std::string *arg4);
-   *
-   * What it does:
-   * Resolves the active terrain blueprint, builds one border mesh instance from
-   * the requested mesh blueprint name, and appends it to the border instance
-   * vector when creation succeeds.
+   * Resolves the active terrain blueprint, builds one border mesh instance from the requested mesh blueprint name, and
+   * appends it to the border instance vector when creation succeeds.
    */
   void MapImager::AddBorder(
     const fa::string& meshBlueprintPath
@@ -131,19 +104,19 @@ namespace moho
       return;
     }
 
-    const Wm3::AxisAlignedBox3f terrainBounds = terrainMap->mHeightField->GetBounds3D();
+    const moho::math::AxisAlignedBox3f terrainBounds = terrainMap->mHeightField->GetBounds3D();
     const float elevationOffset = 0.0f;
 
-    const Wm3::Vec3f borderPosition{
+    const moho::math::Vector3f borderPosition{
       (terrainBounds.Min.x + terrainBounds.Max.x) * 0.5f,
       ((terrainBounds.Min.y + terrainBounds.Max.y) * 0.5f) + elevationOffset,
       (terrainBounds.Min.z + terrainBounds.Max.z) * 0.5f,
     };
-    const Wm3::Quaternionf borderOrientation = Wm3::Quaternionf::Identity();
+    const moho::math::Quaternionf borderOrientation = moho::math::Quaternionf::Identity();
     const VTransform borderTransform(borderPosition, borderOrientation);
 
     fa::string normalizedBlueprintPath{};
-    gpg::STR_CopyFilename(&normalizedBlueprintPath, &meshBlueprintPath);
+    scfa::STR_CopyFilename(&normalizedBlueprintPath, &meshBlueprintPath);
 
     RResId meshBlueprintId{};
     meshBlueprintId.name = normalizedBlueprintPath;
@@ -154,7 +127,7 @@ namespace moho
     }
 
     const float borderScale = (terrainBounds.Max.x - terrainBounds.Min.x) * meshBlueprint->mUniformScale;
-    const Wm3::Vec3f borderScaleVec{borderScale, borderScale, borderScale};
+    const moho::math::Vector3f borderScaleVec{borderScale, borderScale, borderScale};
 
     MeshInstance* const instance =
       meshRenderer->CreateMeshInstance(0, -1, meshBlueprint, borderScaleVec, false, std::shared_ptr<MeshMaterial>{});
@@ -166,22 +139,7 @@ namespace moho
     mMeshInstances.push_back(instance);
   }
 
-  /**
-   * Address: 0x007D9DD0 (FUN_007D9DD0, ?UpdateMeshStances@MapImager@Moho@@QAEXXZ)
-   * Mangled: ?UpdateMeshStances@MapImager@Moho@@QAEXXZ
-   *
-   * IDA signature:
-   * void __stdcall Moho::MapImager::UpdateMeshStances(Moho::MapImager *this);
-   *
-   * What it does:
-   * Each frame, rebuilds the border mesh ground-plane transform from the active
-   * terrain's tier-0 bounds:
-   *   xMid = (Min.x + Max.x)/2
-   *   zMid = (Min.z + Max.z)/2
-   *   yMid = (Min.y + Max.y)/2 + CWldTerrainRes::GetImagerElevationOffset()
-   * then applies `{pos = (xMid, yMid, zMid), orient = identity}` as both the
-   * start and end stance for every tracked MeshInstance.
-   */
+  /** Each frame. */
   void MapImager::UpdateMeshStances()
   {
     const CWldSession* const session = WLD_GetActiveSession();
@@ -208,10 +166,10 @@ namespace moho
     const std::int32_t tierCount =
       firstTier != nullptr ? static_cast<std::int32_t>(heightField->mGrids.end() - firstTier) : 0;
 
-    const Wm3::AxisAlignedBox3f terrainBounds = heightField->GetTierBox(0, 0, tierCount);
+    const moho::math::AxisAlignedBox3f terrainBounds = heightField->GetTierBox(0, 0, tierCount);
     const float elevationOffset = terrainRes->GetImagerElevationOffset();
 
-    const Wm3::Vec3f groundPlaneCenter{
+    const moho::math::Vector3f groundPlaneCenter{
       (terrainBounds.Min.x + terrainBounds.Max.x) * 0.5f,
       ((terrainBounds.Min.y + terrainBounds.Max.y) * 0.5f) + elevationOffset,
       (terrainBounds.Min.z + terrainBounds.Max.z) * 0.5f,
@@ -219,7 +177,7 @@ namespace moho
 
     VTransform groundStance{};
     groundStance.pos_ = groundPlaneCenter;
-    groundStance.orient_ = Wm3::Quatf::Identity();
+    groundStance.orient_ = moho::math::Quaternionf::Identity();
 
     for (MeshInstance* const instance : mMeshInstances) {
       instance->SetStance(groundStance, groundStance);
@@ -227,9 +185,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007F6560 (FUN_007F6560, Moho::REN_MapBorderAdd)
-   *
-   * What it does:
    * Console callback that expects exactly two tokens and adds the requested
    * border mesh blueprint to the active viewport's MapImager.
    */
@@ -249,9 +204,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x007F65B0 (FUN_007F65B0, Moho::REN_MapBorderClear)
-   *
-   * What it does:
    * Console callback that clears the active viewport's MapImager border
    * decoration meshes when a viewport is present.
    */
@@ -264,9 +216,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00848260 (FUN_00848260, cfunc_MapBorderAdd)
-   *
-   * What it does:
    * Unwraps raw Lua callback context and forwards to `cfunc_MapBorderAddL`.
    */
   int cfunc_MapBorderAdd(
@@ -277,9 +226,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00848280 (FUN_00848280, func_MapBorderAdd_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global `MapBorderAdd(blueprintid)` Lua binder metadata into the
    * user init set.
    */
@@ -297,9 +243,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008482E0 (FUN_008482E0, cfunc_MapBorderAddL)
-   *
-   * What it does:
    * Validates one string argument and asks the active viewport map-imager to
    * add the requested border mesh blueprint.
    */
@@ -323,12 +266,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x008483D0 (FUN_008483D0)
-   *
-   * IDA signature:
-   * int __cdecl cfunc_MapBorderClear(LuaPlus::LuaState *a1);
-   *
-   * What it does:
    * Lua C function bound as global "MapBorderClear()". Takes zero arguments.
    * If the global render viewport exists, clears its MapImager border meshes.
    */
@@ -347,9 +284,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x00848420 (FUN_00848420, func_MapBorderClear_LuaFuncDef)
-   *
-   * What it does:
    * Publishes global Lua binder metadata for `MapBorderClear()` into the user
    * init set.
    */
@@ -373,14 +307,8 @@ namespace
   /**
    * Drives this file's Lua binder definitions.
    *
-   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and
-   * links it into its init-form set. In the shipped binary they are reached
-   * through compiler-generated dynamic initializers that the CRT's static-init
-   * array runs before `main`; nothing here reproduces that array, so a
-   * definition no source line names is never run - the binder is never
-   * constructed, the form never joins its set, and the Lua global or method it
-   * publishes is simply absent, with no diagnostic beyond FAF's own "access to
-   * nonexistent global variable".
+   * Each `func_*_LuaFuncDef` builds a function-local `CScrLuaBinder` and links
+   * it into its init-form set.
    *
    * This object is that call, and the source-level invocation that keeps these
    * definitions off the linker's dead-strip list.

@@ -10,13 +10,14 @@
 
 namespace
 {
-  [[nodiscard]] gpg::RRef MakeTypedRef(
+  [[nodiscard]] scfa::RRef MakeTypedRef(
     moho::RDebugNavPath* const object
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
-    out.mType = moho::RDebugNavPath::sType ? moho::RDebugNavPath::sType : gpg::LookupRType(typeid(moho::RDebugNavPath));
+    out.mType =
+      moho::RDebugNavPath::sType ? moho::RDebugNavPath::sType : scfa::LookupRType(typeid(moho::RDebugNavPath));
     if (moho::RDebugNavPath::sType == nullptr) {
       moho::RDebugNavPath::sType = out.mType;
     }
@@ -24,9 +25,6 @@ namespace
   }
 
   /**
-   * Address: 0x00650680 (FUN_00650680)
-   *
-   * What it does:
    * Registers one debug-overlay descriptor pair for navigator-path rendering.
    */
   void RegisterRDebugNavPathOverlayClass(
@@ -39,29 +37,17 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x00650650 (FUN_00650650, scalar deleting destructor thunk)
-   */
   RDebugNavPathTypeInfo::~RDebugNavPathTypeInfo() = default;
 
-  /**
-   * Address: 0x00650640 (FUN_00650640, Moho::RDebugNavPathTypeInfo::GetName)
-   */
   const char* RDebugNavPathTypeInfo::GetName() const
   {
     return "RDebugNavPath";
   }
 
-  /**
-   * Address: 0x006505F0 (FUN_006505F0, Moho::RDebugNavPathTypeInfo::Init)
-   *
-   * IDA signature:
-   * void __thiscall Moho::RDebugNavPathTypeInfo::Register(gpg::RDbgOverlayType *this);
-   */
   void RDebugNavPathTypeInfo::Init()
   {
     size_ = sizeof(RDebugNavPath);
-    (void)gpg::BindRTypeLifecycleCallbacks(
+    (void)scfa::BindRTypeLifecycleCallbacks(
       this,
       &RDebugNavPathTypeInfo::NewRef,
       &RDebugNavPathTypeInfo::CtrRef,
@@ -69,34 +55,25 @@ namespace moho
       &RDebugNavPathTypeInfo::Destruct
     );
     AddBase_RDebugOverlay(this);
-    gpg::RType::Init();
+    scfa::RType::Init();
     RegisterRDebugNavPathOverlayClass(this);
     Finish();
   }
 
-  /**
-   * Address: 0x00650C90 (FUN_00650C90, Moho::RDebugNavPathTypeInfo::NewRef)
-   */
-  gpg::RRef RDebugNavPathTypeInfo::NewRef()
+  scfa::RRef RDebugNavPathTypeInfo::NewRef()
   {
     RDebugNavPath* const object = new (std::nothrow) RDebugNavPath();
     return MakeTypedRef(object);
   }
 
-  /**
-   * Address: 0x00650D00 (FUN_00650D00, Moho::RDebugNavPathTypeInfo::CtrRef)
-   */
-  gpg::RRef RDebugNavPathTypeInfo::CtrRef(
+  scfa::RRef RDebugNavPathTypeInfo::CtrRef(
     void* const objectStorage
   )
   {
-    auto* const object = gpg::ConstructInStorage<RDebugNavPath>(objectStorage);
+    auto* const object = scfa::ConstructInStorage<RDebugNavPath>(objectStorage);
     return MakeTypedRef(object);
   }
 
-  /**
-   * Address: 0x00650CE0 (FUN_00650CE0, Moho::RDebugNavPathTypeInfo::Delete)
-   */
   void RDebugNavPathTypeInfo::Delete(
     void* const objectStorage
   )
@@ -105,23 +82,17 @@ namespace moho
     delete object;
   }
 
-  /**
-   * Address: 0x00650D40 (FUN_00650D40, Moho::RDebugNavPathTypeInfo::Destruct)
-   */
   void RDebugNavPathTypeInfo::Destruct(
     void* const objectStorage
   )
   {
-    gpg::DestructInStorage<RDebugNavPath>(objectStorage);
+    scfa::DestructInStorage<RDebugNavPath>(objectStorage);
   }
 
-  /**
-   * Address: 0x00651050 (FUN_00651050, Moho::RDebugNavPathTypeInfo::AddBase_RDebugOverlay)
-   */
   void RDebugNavPathTypeInfo::AddBase_RDebugOverlay(
-    gpg::RType* const typeInfo
+    scfa::RType* const typeInfo
   )
   {
-    gpg::AddReflectedBase<moho::RDebugOverlay>(typeInfo);
+    scfa::AddReflectedBase<moho::RDebugOverlay>(typeInfo);
   }
 } // namespace moho

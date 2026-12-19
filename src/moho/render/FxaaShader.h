@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-// Engine addition, not in the shipped binary.
+// Added in our engine implementation.
 //
 // HLSL for `ren_Fxaa` (FxaaRenderer): fast approximate anti-aliasing (after
 // Lottes' FXAA 3.11, the search of quality preset 29 and its "high quality" edge thresholds, with a third of its

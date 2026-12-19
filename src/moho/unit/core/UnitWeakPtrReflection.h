@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/Reflection.h"
 #include "moho/misc/WeakPtr.h"
 
 namespace moho
@@ -12,79 +12,44 @@ namespace moho
   struct WeakPtr_Unit
   {
     /**
-     * Address: 0x006AF1E0 (FUN_006AF1E0, Moho::RWeakPtrType_Unit::SerLoad)
-     *
-     * What it does:
      * Deserializes one `WeakPtr<Unit>` payload from a tracked pointer lane.
      */
-    static void Deserialize(gpg::ReadArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void Deserialize(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
     /**
-     * Address: 0x006AF210 (FUN_006AF210, Moho::RWeakPtrType_Unit::SerSave)
-     *
-     * What it does:
      * Serializes one `WeakPtr<Unit>` payload as an unowned tracked pointer.
      */
-    static void Serialize(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
+    static void Serialize(scfa::WriteArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
   };
 
   template <class T>
   class RWeakPtrType;
 
   template <>
-  class RWeakPtrType<Unit> final : public gpg::RType, public gpg::RIndexed
+  class RWeakPtrType<Unit> final : public scfa::RType, public scfa::RIndexed
   {
   public:
-    /**
-     * Address: 0x006ADF90 (FUN_006ADF90, Moho::RWeakPtrType_Unit::GetName)
-     */
     [[nodiscard]] const char* GetName() const override;
 
-    /**
-     * Address: 0x006AE050 (FUN_006AE050, Moho::RWeakPtrType_Unit::GetLexical)
-     */
-    [[nodiscard]] fa::string GetLexical(const gpg::RRef& ref) const override;
+    [[nodiscard]] fa::string GetLexical(const scfa::RRef& ref) const override;
 
-    /**
-     * Address: 0x006AE1E0 (FUN_006AE1E0, Moho::RWeakPtrType_Unit::IsIndexed)
-     */
-    [[nodiscard]] const gpg::RIndexed* IsIndexed() const override;
+    [[nodiscard]] const scfa::RIndexed* IsIndexed() const override;
 
-    /**
-     * Address: 0x006AE1F0 (FUN_006AE1F0, Moho::RWeakPtrType_Unit::IsPointer)
-     */
-    [[nodiscard]] const gpg::RIndexed* IsPointer() const override;
+    [[nodiscard]] const scfa::RIndexed* IsPointer() const override;
 
-    /**
-     * Address: 0x006AE030 (FUN_006AE030, Moho::RWeakPtrType_Unit::Init)
-     */
     void Init() override;
 
-    /**
-     * Address: 0x006AE230 (FUN_006AE230, Moho::RWeakPtrType_Unit::SubscriptIndex)
-     */
-    gpg::RRef SubscriptIndex(void* obj, int ind) const override;
+    scfa::RRef SubscriptIndex(void* obj, int ind) const override;
 
-    /**
-     * Address: 0x006AE200 (FUN_006AE200, Moho::RWeakPtrType_Unit::GetCount)
-     */
     size_t GetCount(void* obj) const override;
   };
 
-  SCFA_LAYOUT_ASSERT(sizeof(RWeakPtrType<Unit>) == 0x68, "RWeakPtrType<Unit> size must be 0x68");
-
   /**
-   * Address: 0x006B1640 (FUN_006B1640, register_WeakPtr_Unit_Type_00)
-   *
-   * What it does:
    * Constructs/preregisters RTTI for `WeakPtr<Unit>`.
    */
-  [[nodiscard]] gpg::RType* register_WeakPtr_Unit_Type_00();
+  [[nodiscard]] scfa::RType* register_WeakPtr_Unit_Type_00();
 
   /**
-   * Address: 0x00BD6BA0 (FUN_00BD6BA0, register_WeakPtr_Unit_Type)
-   *
-   * What it does:
    * Registers `WeakPtr<Unit>` reflection.
    */
   void register_WeakPtr_Unit_Type();

@@ -1,0 +1,120 @@
+
+-- Updated UI visuals (Options > Interface): the hover tooltips in the design's glass. FAF builds and sizes the tooltip
+-- as before; with the option on its black body and grey frame turn clear and a glass plate with rounded corners and a
+-- dim faction rim takes exactly the place they covered, so no tooltip grows. The pieces are four fixed corners and
+-- solid strips, so the pictures stay four however many tooltip sizes a game shows.
+do
+    local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
+    local kRadius = 3
+    local kBody = 'f0060b0e'
+
+    local function Palette()
+        local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
+        return import('/scfa/modules/lua/ui/remaster/vector.lua').Palette(skin)
+    end
+
+    local function Wanted()
+        return rawget(_G, 'ScfaUi_Corner') ~= nil and import('/scfa/modules/lua/ui/remaster/remaster.lua').Enabled()
+    end
+
+    local function Piece(tooltip, color, texture)
+        local b = Bitmap(tooltip)
+        if texture then
+            b:SetTexture(texture)
+        else
+            b:SetSolidColor(color)
+        end
+        b:DisableHitTest()
+        b.Depth:Set(function() return tooltip.Depth() - 1 end)
+        return b
+    end
+
+    local function Span(b, left, top, right, bottom)
+        b.Left:Set(left)
+        b.Top:Set(top)
+        b.Width:Set(function() return math.max(0, right() - left()) end)
+        b.Height:Set(function() return math.max(0, bottom() - top()) end)
+    end
+
+    -- The glass plate over the rectangle `left`, `top`, `right`, `bottom` (functions, screen pixels).
+    local function Plate(tooltip, T, left, top, right, bottom)
+        local r = math.max(2, math.floor(LayoutHelpers.ScaleNumber(kRadius) + 0.5))
+        local rim = 'c0' .. T.dim
+        local corner = ScfaUi_Corner
+        local function Plus(f, n) return function() return f() + n end end
+        local pieces = {}
+        local function Add(color, texture, l, t, rr, bb)
+            local b = Piece(tooltip, color, texture)
+            Span(b, l, t, rr, bb)
+            table.insert(pieces, b)
+        end
+        -- corners: 0 top left, then clockwise
+        Add(nil, corner(0, r, kBody, rim, 1), left, top, Plus(left, r), Plus(top, r))
+        Add(nil, corner(1, r, kBody, rim, 1), Plus(right, -r), top, right, Plus(top, r))
+        Add(nil, corner(2, r, kBody, rim, 1), Plus(right, -r), Plus(bottom, -r), right, bottom)
+        Add(nil, corner(3, r, kBody, rim, 1), left, Plus(bottom, -r), Plus(left, r), bottom)
+        -- rim between the corners
+        Add(rim, nil, Plus(left, r), top, Plus(right, -r), Plus(top, 1))
+        Add(rim, nil, Plus(left, r), Plus(bottom, -1), Plus(right, -r), bottom)
+        Add(rim, nil, left, Plus(top, r), Plus(left, 1), Plus(bottom, -r))
+        Add(rim, nil, Plus(right, -1), Plus(top, r), right, Plus(bottom, -r))
+        -- the body inside the rim
+        Add(kBody, nil, Plus(left, r), Plus(top, 1), Plus(right, -r), Plus(bottom, -1))
+        Add(kBody, nil, Plus(left, 1), Plus(top, r), Plus(left, r), Plus(bottom, -r))
+        Add(kBody, nil, Plus(right, -r), Plus(top, r), Plus(right, -1), Plus(bottom, -r))
+        return pieces
+    end
+
+    local fafCreateToolTip = CreateToolTip
+    function CreateToolTip(parent, text)
+        local tooltip = fafCreateToolTip(parent, text)
+        if tooltip and Wanted() then
+            local ok, why = pcall(function()
+                local T = Palette()
+                local bg = tooltip.bg
+                -- FAF shows its title fill two pixels wider than the text and its frame a pixel above and below
+                Plate(tooltip, T, bg.Left, function() return tooltip.Top() - 1 end, bg.Right,
+                    function() return tooltip.Bottom() + 1 end)
+                bg:SetSolidColor('00000000')
+                tooltip.border:SetSolidColor('00000000')
+                tooltip:SetColor('ff' .. T.core)
+            end)
+            if not ok then
+                WARN('scfa-re tooltip: ' .. tostring(why))
+            end
+        end
+        return tooltip
+    end
+
+    local fafCreateExtendedToolTip = CreateExtendedToolTip
+    function CreateExtendedToolTip(parent, text, desc, width, padding, descFontSize, textFontSize)
+        local tooltip = fafCreateExtendedToolTip(parent, text, desc, width, padding, descFontSize, textFontSize)
+        if tooltip and Wanted() then
+            local ok, why = pcall(function()
+                local T = Palette()
+                -- FAF's frame is a pixel outside the tooltip on every side
+                Plate(tooltip, T, function() return tooltip.Left() - 1 end, function() return tooltip.Top() - 1 end,
+                    function() return tooltip.Right() + 1 end, function() return tooltip.Bottom() + 1 end)
+                tooltip:SetSolidColor('00000000')
+                tooltip.extborder:SetSolidColor('00000000')
+                if tooltip.bg then
+                    tooltip.bg:SetSolidColor('24' .. T.glow)
+                    local hair = Piece(tooltip, '80' .. T.dim)
+                    hair.Depth:Set(function() return tooltip.bg.Depth() end)
+                    Span(hair, tooltip.bg.Left, function() return tooltip.bg.Bottom() - 1 end, tooltip.bg.Right,
+                        tooltip.bg.Bottom)
+                end
+                if tooltip.title then
+                    tooltip.title:SetColor('ff' .. T.core)
+                end
+                for _, line in tooltip.desc or {} do
+                    line:SetColor('ff' .. T.soft)
+                end
+            end)
+            if not ok then
+                WARN('scfa-re tooltip: ' .. tostring(why))
+            end
+        end
+        return tooltip
+    end
+end

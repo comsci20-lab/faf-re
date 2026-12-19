@@ -4,9 +4,9 @@
 
 #include "../../PlatformDefines.h"
 
-// Engine addition (dedicated-server plan WPL.5): the MSVC CRT <io.h> directory search the
-// shared code uses (the VFS's mount-point and directory walks, Lua's io.dir), for the Linux
-// build. Implemented in platform/posix/Win32Shim.cpp.
+// Added in our engine implementation (dedicated-server plan WPL.5): the MSVC CRT <io.h>
+// directory search the shared code uses (the VFS's mount-point and directory walks, Lua's
+// io.dir), for the Linux build. Implemented in platform/posix/Win32Shim.cpp.
 
 #if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/io.h is for builds without the Windows SDK"
@@ -34,11 +34,8 @@ struct __finddata64_t
 };
 
 /**
- * Matches the last component of `spec` against the directory named by the rest, as the CRT
- * does on NTFS: case-insensitively, `*.*` matching every name, "." and ".." included, in
- * NTFS's order (names compared by their upper-case form). Directory components themselves
- * are taken as the file system spells them. Returns -1 with errno ENOENT when nothing
- * matches.
+ * Matches the last component of `spec` against the directory named by the rest, as the CRT does on NTFS:
+ * case-insensitively, `*.*` matching every name, "." and ".." included.
  */
 std::intptr_t _findfirst64(const char* spec, __finddata64_t* data);
 int _findnext64(std::intptr_t handle, __finddata64_t* data);

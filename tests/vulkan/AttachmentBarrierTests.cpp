@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// FAF addition: synchronization scopes for dynamic-rendering attachment reuse.
-#include "gpg/gal/backends/vulkan/VulkanAttachmentBarrier.h"
+// Added in our engine implementation: synchronization scopes for
+// dynamic-rendering attachment reuse.
+#include "scfa/gal/backends/vulkan/VulkanAttachmentBarrier.h"
 
 #include <cstdint>
 
@@ -36,7 +37,7 @@ namespace
   )
   {
     const auto& c = GetParam();
-    const auto barrier = gpg::gal::vulkan::AttachmentWriteBarrier(TestImage(), c.layout, c.aspect);
+    const auto barrier = scfa::gal::vulkan::AttachmentWriteBarrier(TestImage(), c.layout, c.aspect);
     EXPECT_EQ(barrier.srcStageMask, c.stages);
     EXPECT_EQ(barrier.dstStageMask, c.stages);
     EXPECT_EQ(barrier.srcAccessMask, c.write);
@@ -50,7 +51,7 @@ namespace
   {
     const auto& c = GetParam();
     const auto image = TestImage();
-    const auto barrier = gpg::gal::vulkan::AttachmentWriteBarrier(image, c.layout, c.aspect);
+    const auto barrier = scfa::gal::vulkan::AttachmentWriteBarrier(image, c.layout, c.aspect);
     EXPECT_EQ(barrier.sType, VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2);
     EXPECT_EQ(barrier.pNext, nullptr);
     EXPECT_EQ(barrier.oldLayout, c.layout);

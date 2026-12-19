@@ -10,10 +10,11 @@
 
 #include "remote/wire/BitStream.h"
 
-// Engine addition, server mode (plan WP7.2): names the sim makes up at run time and the client
-// resolves itself, such as strategic underlay texture paths. Like the sound table: the server
-// interns each name on first use and sends the new entry on the reliable stream before anything
-// that names it; the client adds entries strictly in id order. Ids are per session.
+// Added in our engine implementation, server mode (plan WP7.2): names the sim makes up at run
+// time and the client resolves itself, such as strategic underlay texture paths. Like the sound
+// table: the server interns each name on first use and sends the new entry on the reliable
+// stream before anything that names it; the client adds entries strictly in id order. Ids are
+// per session.
 
 namespace scfa::remote::wire
 {

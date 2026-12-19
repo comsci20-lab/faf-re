@@ -15,10 +15,10 @@
 #include <string_view>
 #include <vector>
 
-#include "gpg/core/containers/String.h"
-#include "gpg/core/streams/BinaryReader.h"
-#include "gpg/core/streams/FileStream.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/streams/BinaryReader.h"
+#include "scfa/core/streams/FileStream.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
 
@@ -35,7 +35,7 @@ namespace
   constexpr std::uint16_t kZipDataDescriptorFlag = 0x0008u;
 
   [[nodiscard]] bool ReadWholeZipDirectory(
-    gpg::Stream& stream,
+    scfa::Stream& stream,
     std::uint32_t directoryOffset,
     std::uint32_t directorySize,
     std::uint32_t entryCount,
@@ -78,11 +78,11 @@ namespace
 #pragma pack(pop)
 
   /**
-   * Engine addition: reads the whole central directory and checks that `entryCount` records fit it
+   * Added in our engine implementation: reads the whole central directory and checks that `entryCount` records fit it
    * exactly as the entry-by-entry parse would walk them. On false the stream is back at its start.
    */
   bool ReadWholeZipDirectory(
-    gpg::Stream& stream,
+    scfa::Stream& stream,
     const std::uint32_t directoryOffset,
     const std::uint32_t directorySize,
     const std::uint32_t entryCount,
@@ -109,20 +109,14 @@ namespace
     if (!walks) {
       outBytes.clear();
       (void)stream.VirtSeek(
-        gpg::Stream::ModeReceive, gpg::Stream::OriginBegin, static_cast<std::int64_t>(directoryOffset)
+        scfa::Stream::ModeReceive, scfa::Stream::OriginBegin, static_cast<std::int64_t>(directoryOffset)
       );
     }
     return walks;
   }
 
-  SCFA_LAYOUT_ASSERT(
-    sizeof(SZipCentralDirectoryFileHeader) == 0x2E,
-    "SZipCentralDirectoryFileHeader size must be 0x2E"
-  );
-  SCFA_LAYOUT_ASSERT(
-    sizeof(SZipEndOfCentralDirectoryRecord) == 0x16,
-    "SZipEndOfCentralDirectoryRecord size must be 0x16"
-  );
+  static_assert(sizeof(SZipCentralDirectoryFileHeader) == 0x2E, "SZipCentralDirectoryFileHeader size must be 0x2E");
+  static_assert(sizeof(SZipEndOfCentralDirectoryRecord) == 0x16, "SZipEndOfCentralDirectoryRecord size must be 0x16");
 
   struct ZipFileEntrySharedDeleter
   {
@@ -139,9 +133,6 @@ namespace
 
   [[nodiscard]] [[nodiscard]] [[nodiscard]] [[nodiscard]] [[nodiscard]]
   /**
-   * Address: 0x0046D960 (FUN_0046D960, std::map_string_uint::find)
-   *
-   * What it does:
    * Finds one canonical zip-entry name in the name-index map and returns the
    * map head sentinel when no exact match exists.
    */
@@ -175,7 +166,7 @@ namespace
   }
 
   [[nodiscard]]
-  gpg::MemBuffer<const char> MakeConstMemBuffer(
+  scfa::MemBuffer<const char> MakeConstMemBuffer(
     const std::shared_ptr<const char>& sharedData,
     const std::size_t byteCount
   )
@@ -184,19 +175,17 @@ namespace
       return {};
     }
 
-    return gpg::MemBuffer<const char>(sharedData, byteCount);
+    return scfa::MemBuffer<const char>(sharedData, byteCount);
   }
 
   [[nodiscard]]
-  std::unique_ptr<gpg::Stream> OpenZipBackingStream(
+  std::unique_ptr<scfa::Stream> OpenZipBackingStream(
     const fa::string& zipPath
   )
   {
     try {
-      // 0x0B as retail, plus FILE_SHARE_DELETE (engine addition): a mounted archive can be renamed aside and replaced
-      // while it is open, and MountZipFile mounts the new file in its place (the launcher's live game-file update).
-      return std::make_unique<gpg::FileStream>(
-        zipPath.c_str(), gpg::Stream::ModeReceive, 0x0Bu | gpg::FileStream::kShareDeleteAttribute, 0x1000
+      return std::make_unique<scfa::FileStream>(
+        zipPath.c_str(), scfa::Stream::ModeReceive, 0x0Bu | scfa::FileStream::kShareDeleteAttribute, 0x1000
       );
     } catch (...) {
       return {};
@@ -204,17 +193,12 @@ namespace
   }
 
   /**
-   * Address: 0x0046C960 (FUN_0046C960, func_ReadZipDirectory)
-   *
-   * gpg::Stream &,Moho::CZipFileEntry &
-   *
-   * What it does:
    * Resolves and seeks one local-entry data payload offset for a central-directory
    * entry, caching the payload offset for later reads.
    */
   [[nodiscard]]
   bool ReadZipDirectory(
-    gpg::Stream& stream,
+    scfa::Stream& stream,
     moho::CZipFileEntry& entry
   )
   {
@@ -224,12 +208,12 @@ namespace
 
     if (entry.mCachedDataOffset != -1) {
       (void)stream.Seek(
-        gpg::Stream::OriginBegin, static_cast<std::int64_t>(static_cast<std::uint32_t>(entry.mCachedDataOffset))
+        scfa::Stream::OriginBegin, static_cast<std::int64_t>(static_cast<std::uint32_t>(entry.mCachedDataOffset))
       );
       return true;
     }
 
-    (void)stream.Seek(gpg::Stream::OriginBegin, static_cast<std::int64_t>(entry.mLocalHeaderOffset));
+    (void)stream.Seek(scfa::Stream::OriginBegin, static_cast<std::int64_t>(entry.mLocalHeaderOffset));
 
     moho::SZipLocalFileHeader localHeader{};
     const std::size_t signatureRead = stream.Read(&localHeader.mSignature, sizeof(localHeader.mSignature));
@@ -247,7 +231,7 @@ namespace
 
     const std::uint64_t skipSize = static_cast<std::uint64_t>(localHeader.mFileNameLength) +
       static_cast<std::uint64_t>(localHeader.mExtraFieldLength);
-    const std::uint64_t dataOffset = stream.Seek(gpg::Stream::OriginCurr, static_cast<std::int64_t>(skipSize));
+    const std::uint64_t dataOffset = stream.Seek(scfa::Stream::OriginCurr, static_cast<std::int64_t>(skipSize));
     // The cached lane stores the original 32-bit offset bits; -1 is reserved
     // for an uncached value. Values outside that range stay uncached.
     if (dataOffset < static_cast<std::uint64_t>(std::numeric_limits<std::uint32_t>::max())) {
@@ -257,8 +241,8 @@ namespace
     return true;
   }
 
-  // Engine addition: the lock ReadEntry holds for one entry, one of a fixed set chosen by the
-  // entry's address (the archive object keeps the binary's layout, with no room for one per entry).
+  // Added in our engine implementation: the lock ReadEntry holds for one entry, one of a
+  // fixed set chosen by the entry's address (with no room for one per entry).
   [[nodiscard]] std::mutex& EntryLock(
     const void* const entry
   )
@@ -271,32 +255,27 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x0046BEF0 (FUN_0046BEF0, Moho::CZipFile::CZipFile)
-   *
-   * gpg::StrArg
-   *
-   * What it does:
    * Opens one zip archive path, parses central-directory metadata, and builds
    * entry-index lookup state used by the runtime read APIs.
    */
   CZipFile::CZipFile(
-    const gpg::StrArg sourcePath
+    const scfa::StrArg sourcePath
   )
   {
     const char* const archivePath = sourcePath != nullptr ? sourcePath : "";
     mPath.assign_owned(archivePath);
 
-    std::unique_ptr<gpg::Stream> zipStream = OpenZipBackingStream(mPath);
+    std::unique_ptr<scfa::Stream> zipStream = OpenZipBackingStream(mPath);
     if (zipStream == nullptr) {
       return;
     }
 
-    const std::uint64_t fileSize = zipStream->VirtSeek(gpg::Stream::ModeReceive, gpg::Stream::OriginEnd, 0);
+    const std::uint64_t fileSize = zipStream->VirtSeek(scfa::Stream::ModeReceive, scfa::Stream::OriginEnd, 0);
     const std::size_t tailBytesToRead =
       static_cast<std::size_t>(std::min<std::uint64_t>(fileSize, kZipDirectoryScanTailLimit));
     const std::uint64_t tailStartOffset = fileSize - tailBytesToRead;
     (void)zipStream->VirtSeek(
-      gpg::Stream::ModeReceive, gpg::Stream::OriginBegin, static_cast<std::int64_t>(tailStartOffset)
+      scfa::Stream::ModeReceive, scfa::Stream::OriginBegin, static_cast<std::int64_t>(tailStartOffset)
     );
 
     std::vector<char> tailBytes(tailBytesToRead);
@@ -306,42 +285,44 @@ namespace moho
 
     std::size_t endOfCentralDirectoryOffsetInTail = 0;
     if (!FindEndOfCentralDirectoryOffset(tailBytes, &endOfCentralDirectoryOffsetInTail)) {
-      gpg::Warnf("Couldn't locate zip directory for '%s'", archivePath);
+      scfa::Warnf("Unable to locate zip directory of '%s'", archivePath);
       return;
     }
 
     const std::uint64_t endOfCentralDirectoryAbsoluteOffset = tailStartOffset + endOfCentralDirectoryOffsetInTail;
     (void)zipStream->VirtSeek(
-      gpg::Stream::ModeReceive, gpg::Stream::OriginBegin, static_cast<std::int64_t>(endOfCentralDirectoryAbsoluteOffset)
+      scfa::Stream::ModeReceive,
+      scfa::Stream::OriginBegin,
+      static_cast<std::int64_t>(endOfCentralDirectoryAbsoluteOffset)
     );
 
-    gpg::BinaryReader reader(zipStream.get());
+    scfa::BinaryReader reader(zipStream.get());
     SZipEndOfCentralDirectoryRecord endOfCentralDirectory{};
     reader.ReadExact(endOfCentralDirectory);
     if (endOfCentralDirectory.mSignature != kZipEndOfCentralDirectoryMagic) {
-      gpg::Warnf("Couldn't locate zip directory for '%s'", archivePath);
+      scfa::Warnf("Unable to locate zip directory of '%s'", archivePath);
       return;
     }
 
     if (endOfCentralDirectory.mDiskNumber != 0 || endOfCentralDirectory.mDiskWithCentralDirectory != 0) {
-      gpg::Warnf("(%s): Disk spanning not supported.", archivePath);
+      scfa::Warnf("(%s): Multi-part zips unsupported.", archivePath);
       return;
     }
 
     if (endOfCentralDirectory.mEntriesOnThisDisk != endOfCentralDirectory.mTotalEntries) {
-      gpg::Warnf("Error reading zip directory for '%s'", archivePath);
+      scfa::Warnf("Fault reading zip directory for '%s'", archivePath);
       return;
     }
 
     (void)zipStream->VirtSeek(
-      gpg::Stream::ModeReceive,
-      gpg::Stream::OriginBegin,
+      scfa::Stream::ModeReceive,
+      scfa::Stream::OriginBegin,
       static_cast<std::int64_t>(endOfCentralDirectory.mCentralDirectoryOffset)
     );
 
-    // Engine addition: the directory in one read. Seeking past an entry's extra field drops the
-    // stream's buffer, which made two system calls per entry. Anything that doesn't walk cleanly
-    // goes the original way, entry by entry (also with /nozipbulk).
+    // Added in our engine implementation: the directory in one read. Seeking past an entry's
+    // extra field drops the stream's buffer, which made two system calls per entry. Anything
+    // that doesn't walk cleanly goes the original way, entry by entry (also with /nozipbulk).
     std::vector<char> directoryBytes;
     const bool directoryRead = ReadWholeZipDirectory(
       *zipStream,
@@ -362,7 +343,7 @@ namespace moho
         reader.ReadExact(directoryHeader);
       }
       if (directoryHeader.mSignature != kZipCentralDirectoryFileHeaderMagic) {
-        gpg::Warnf("Error reading zip directory entry for '%s'", archivePath);
+        scfa::Warnf("Fault reading zip directory entry for '%s'", archivePath);
         break;
       }
 
@@ -395,13 +376,13 @@ namespace moho
         directoryCursor += trailingSkipSize;
       } else if (trailingSkipSize != 0) {
         (void)zipStream->VirtSeek(
-          gpg::Stream::ModeReceive, gpg::Stream::OriginCurr, static_cast<std::int64_t>(trailingSkipSize)
+          scfa::Stream::ModeReceive, scfa::Stream::OriginCurr, static_cast<std::int64_t>(trailingSkipSize)
         );
       }
 
       if ((parsedEntry->mGeneralPurposeFlags & kZipDataDescriptorFlag) != 0) {
-        gpg::Logf(
-          "%s: local file header for %s uses a data descriptor -- feature unsupported, skipping rest of file.",
+        scfa::Logf(
+          "%s: local file header of %s has a data descriptor -- feature not supported, ignoring rest of file.",
           archivePath,
           parsedEntry->mName.c_str()
         );
@@ -412,24 +393,13 @@ namespace moho
       SZipFileCachedEntry cachedEntry{};
       cachedEntry.mEntry = parsedEntry;
       mEntries.push_back(cachedEntry);
-
-#if SCFA_RETAIL_LAYOUT
-      if (!mEntryByCanonicalPath.insert({parsedEntry->mName, newEntryIndex}).second) {
-        gpg::Logf("%s: duplicate entries for %s.", archivePath, parsedEntry->mName.c_str());
-      }
-#endif
     }
 
-#if !SCFA_RETAIL_LAYOUT
     BuildEntryIndex(archivePath);
-#endif
   }
 
-#if !SCFA_RETAIL_LAYOUT
   /**
-   * What it does:
-   * Sorts the entries' indices by name. As with the binary's map, the first entry of a name wins and
-   * the others are logged.
+   * Sorts the entries' indices by name.
    */
   void CZipFile::BuildEntryIndex(
     const char* const archivePath
@@ -448,18 +418,14 @@ namespace moho
     for (const std::uint32_t entryIndex : sorted) {
       const fa::string& name = mEntries[entryIndex].mEntry->mName;
       if (!mEntryByCanonicalPath.empty() && !less(mEntries[mEntryByCanonicalPath.back()].mEntry->mName, name)) {
-        gpg::Logf("%s: duplicate entries for %s.", archivePath, name.c_str());
+        scfa::Logf("%s: repeating entries for %s.", archivePath, name.c_str());
         continue;
       }
       mEntryByCanonicalPath.push_back(entryIndex);
     }
   }
-#endif
 
   /**
-   * Address: 0x0046C6E0 (FUN_0046C6E0, Moho::CZipFile::~CZipFile)
-   *
-   * What it does:
    * Releases map/vector-owned zip metadata and resets the owned path string.
    */
   CZipFile::~CZipFile()
@@ -498,19 +464,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046D2F0 (FUN_0046D2F0, Moho::CZipFile::FindFile)
-   *
-   * What it does:
    * Resolves one canonical zip entry name to entry index, or returns `0xFFFFFFFF`.
    */
   std::uint32_t CZipFile::FindFile(
     const fa::string& canonicalPath
   ) const
   {
-#if SCFA_RETAIL_LAYOUT
-    const SZipFileNameIndexMap::const_iterator matched = mEntryByCanonicalPath.find(canonicalPath);
-    return matched == mEntryByCanonicalPath.end() ? kInvalidEntryIndex : matched->second;
-#else
     const ZipEntryNameLess less{};
     const auto matched = std::lower_bound(
       mEntryByCanonicalPath.begin(),
@@ -524,34 +483,27 @@ namespace moho
       return kInvalidEntryIndex;
     }
     return *matched;
-#endif
   }
 
   /**
-   * Address: 0x0046D380 (FUN_0046D380, Moho::CZipFile::OpenFile)
-   *
-   * What it does:
    * Opens one zip entry by canonical path as a memory-backed read stream.
    */
-  fa::auto_ptr<gpg::Stream> CZipFile::OpenFile(
+  fa::auto_ptr<scfa::Stream> CZipFile::OpenFile(
     const fa::string& canonicalPath
   ) const
   {
     const std::uint32_t entryIndex = FindFile(canonicalPath);
     if (entryIndex == kInvalidEntryIndex) {
-      return fa::auto_ptr<gpg::Stream>();
+      return fa::auto_ptr<scfa::Stream>();
     }
 
     return OpenEntry(entryIndex);
   }
 
   /**
-   * Address: 0x0046D420 (FUN_0046D420, Moho::CZipFile::ReadFile)
-   *
-   * What it does:
    * Reads one zip entry by canonical path into immutable shared-memory bytes.
    */
-  gpg::MemBuffer<const char> CZipFile::ReadFile(
+  scfa::MemBuffer<const char> CZipFile::ReadFile(
     const fa::string& canonicalPath
   ) const
   {
@@ -564,12 +516,9 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046D460 (FUN_0046D460, Moho::CZipFile::CopyFile)
-   *
-   * What it does:
    * Reads one zip entry by canonical path and returns a mutable byte copy.
    */
-  gpg::MemBuffer<char> CZipFile::CopyFile(
+  scfa::MemBuffer<char> CZipFile::CopyFile(
     const fa::string& canonicalPath
   ) const
   {
@@ -582,72 +531,57 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046C770 (FUN_0046C770, Moho::CZipFile::GetEntryName)
-   *
-   * What it does:
    * Returns the canonical zip-entry name for one validated entry index.
    */
   const fa::string& CZipFile::GetEntryName(
     const std::uint32_t entryIndex
   ) const
   {
-    return GetEntryOrThrow(entryIndex, "Out of bound access in CZipFile::GetEntryName()").mName;
+    return GetEntryOrThrow(entryIndex, "Index outside range in CZipFile::GetEntryName()").mName;
   }
 
   /**
-   * Address: 0x0046C810 (FUN_0046C810, Moho::CZipFile::GetEntrySize)
-   *
-   * What it does:
    * Returns uncompressed byte size for one validated zip entry.
    */
   std::uint32_t CZipFile::GetEntrySize(
     const std::uint32_t entryIndex
   ) const
   {
-    return GetEntryOrThrow(entryIndex, "Out of bound access in CZipFile::GetEntrySize()").mUncompressedSize;
+    return GetEntryOrThrow(entryIndex, "Index outside range in CZipFile::GetEntrySize()").mUncompressedSize;
   }
 
   /**
-   * Address: 0x0046C8B0 (FUN_0046C8B0, Moho::CZipFile::GetEntryLastModTime)
-   *
-   * What it does:
    * Converts the entry DOS date/time pair into Win32 FILETIME.
    */
   FILETIME CZipFile::GetEntryLastModTime(
     const std::uint32_t entryIndex
   ) const
   {
-    const CZipFileEntry& entry = GetEntryOrThrow(entryIndex, "Out of bounds access in CZipFile::GetEntryName()");
+    const CZipFileEntry& entry = GetEntryOrThrow(entryIndex, "Access outside range in CZipFile::GetEntryName()");
     FILETIME fileTime{};
     (void)::DosDateTimeToFileTime(entry.mDosDate, entry.mDosTime, &fileTime);
     return fileTime;
   }
 
   /**
-   * Address: 0x0046CA80 (FUN_0046CA80, Moho::CZipFile::OpenEntry)
-   *
-   * What it does:
    * Opens one zip entry by index as a memory-backed read stream.
    */
-  fa::auto_ptr<gpg::Stream> CZipFile::OpenEntry(
+  fa::auto_ptr<scfa::Stream> CZipFile::OpenEntry(
     const std::uint32_t entryIndex
   ) const
   {
-    (void)GetEntryOrThrow(entryIndex, "Out of bound access in CZipFile::OpenEntry()");
+    (void)GetEntryOrThrow(entryIndex, "Index outside range in CZipFile::OpenEntry()");
 
-    const gpg::MemBuffer<const char> entryBytes = ReadEntry(entryIndex);
+    const scfa::MemBuffer<const char> entryBytes = ReadEntry(entryIndex);
     if (entryBytes.data() == nullptr) {
-      return fa::auto_ptr<gpg::Stream>();
+      return fa::auto_ptr<scfa::Stream>();
     }
 
-    return fa::auto_ptr<gpg::Stream>(new gpg::MemBufferStream(entryBytes, static_cast<unsigned int>(-1)));
+    return fa::auto_ptr<scfa::Stream>(new scfa::MemBufferStream(entryBytes, static_cast<unsigned int>(-1)));
   }
 
   namespace
   {
-    // Engine addition: the binary keeps every file it decompressed for the whole session, so a texture's
-    // bytes stay after its upload and a mesh file's after its geometry is built. On x64 a second read
-    // decompresses again; x86 keeps the original behaviour.
 #if SCFA_ARCH_X86
     bool gKeepEntryData = true;
 #else
@@ -671,13 +605,13 @@ namespace moho
     struct KeptArchive
     {
       std::string path;
-      std::unique_ptr<gpg::Stream> stream;
+      std::unique_ptr<scfa::Stream> stream;
     };
 
     thread_local std::vector<KeptArchive>* tKeptArchives = nullptr;
 
     /** This thread's open stream for `zipPath`, opened on first use; null outside a read scope. */
-    [[nodiscard]] gpg::Stream* KeptArchiveStream(
+    [[nodiscard]] scfa::Stream* KeptArchiveStream(
       const fa::string& zipPath
     )
     {
@@ -690,7 +624,7 @@ namespace moho
           return kept.stream.get();
         }
       }
-      std::unique_ptr<gpg::Stream> stream = OpenZipBackingStream(zipPath);
+      std::unique_ptr<scfa::Stream> stream = OpenZipBackingStream(zipPath);
       if (stream == nullptr) {
         return nullptr;
       }
@@ -724,33 +658,29 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046CB80 (FUN_0046CB80, Moho::CZipFile::ReadEntry)
-   *
-   * What it does:
    * Reads one zip entry by index, inflating method-8 entries when needed, and
    * caches immutable bytes for later reads.
    */
-  gpg::MemBuffer<const char> CZipFile::ReadEntry(
+  scfa::MemBuffer<const char> CZipFile::ReadEntry(
     const std::uint32_t entryIndex
   ) const
   {
     SZipFileCachedEntry& cachedEntry =
-      GetCachedEntryOrThrow(entryIndex, "Out of bound access in CZipFile::ReadEntry()");
+      GetCachedEntryOrThrow(entryIndex, "Index outside range in CZipFile::ReadEntry()");
     if (!cachedEntry.mEntry) {
-      throw std::range_error("Out of bound access in CZipFile::ReadEntry()");
+      throw std::range_error("Index outside range in CZipFile::ReadEntry()");
     }
 
     CZipFileEntry& entry = *cachedEntry.mEntry.get();
-    // Engine addition: an entry is read and cached by one thread at a time; a second reader waits
-    // and takes the cached bytes. The binary filled the cache unguarded, which two threads reading
-    // one entry (the session loader and the main thread) would race on.
+    // Added in our engine implementation: an entry is read and cached by one thread at a time; a
+    // second reader waits and takes the cached bytes.
     const std::lock_guard<std::mutex> entryGuard(EntryLock(&cachedEntry));
     if (cachedEntry.mData) {
       return MakeConstMemBuffer(cachedEntry.mData, static_cast<std::size_t>(entry.mUncompressedSize));
     }
 
-    std::unique_ptr<gpg::Stream> openedStream;
-    gpg::Stream* zipStream = KeptArchiveStream(mPath);
+    std::unique_ptr<scfa::Stream> openedStream;
+    scfa::Stream* zipStream = KeptArchiveStream(mPath);
     if (zipStream == nullptr) {
       openedStream = OpenZipBackingStream(mPath);
       zipStream = openedStream.get();
@@ -764,7 +694,7 @@ namespace moho
     }
 
     if (entry.mCompressionMethod == kZipCompressionStored) {
-      gpg::MemBuffer<char> uncompressedBytes = gpg::AllocMemBuffer(static_cast<std::size_t>(entry.mUncompressedSize));
+      scfa::MemBuffer<char> uncompressedBytes = scfa::AllocMemBuffer(static_cast<std::size_t>(entry.mUncompressedSize));
       if (entry.mUncompressedSize != 0 && uncompressedBytes.data() == nullptr) {
         return {};
       }
@@ -789,8 +719,8 @@ namespace moho
       // end-of-stream marker and never reads it, so it costs nothing.
       constexpr std::size_t kInflateLookaheadSlack = 1u;
 
-      gpg::MemBuffer<char> compressedBytes =
-        gpg::AllocMemBuffer(static_cast<std::size_t>(entry.mCompressedSize) + kInflateLookaheadSlack);
+      scfa::MemBuffer<char> compressedBytes =
+        scfa::AllocMemBuffer(static_cast<std::size_t>(entry.mCompressedSize) + kInflateLookaheadSlack);
       if (compressedBytes.data() == nullptr) {
         return {};
       }
@@ -800,7 +730,7 @@ namespace moho
       }
       compressedBytes.data()[entry.mCompressedSize] = '\0';
 
-      gpg::MemBuffer<char> uncompressedBytes = gpg::AllocMemBuffer(static_cast<std::size_t>(entry.mUncompressedSize));
+      scfa::MemBuffer<char> uncompressedBytes = scfa::AllocMemBuffer(static_cast<std::size_t>(entry.mUncompressedSize));
       if (entry.mUncompressedSize != 0 && uncompressedBytes.data() == nullptr) {
         return {};
       }
@@ -812,13 +742,13 @@ namespace moho
       inflateState.avail_out = static_cast<uInt>(entry.mUncompressedSize);
 
       if (inflateInit2_(&inflateState, -15, "1.2.3", sizeof(z_stream)) != Z_OK) {
-        gpg::Logf("%s(%s): inflateInit2 failed", mPath.c_str(), entry.mName.c_str());
+        scfa::Logf("%s(%s): inflateInit2 errors", mPath.c_str(), entry.mName.c_str());
         return {};
       }
 
       const int inflateResult = inflate(&inflateState, Z_FINISH);
       if (inflateResult != Z_STREAM_END) {
-        gpg::Logf("%s(%s): inflate failed (err=%d)", mPath.c_str(), entry.mName.c_str(), inflateResult);
+        scfa::Logf("%s(%s): inflate errors (err=%d)", mPath.c_str(), entry.mName.c_str(), inflateResult);
         (void)inflateEnd(&inflateState);
         return {};
       }
@@ -831,8 +761,8 @@ namespace moho
       return MakeConstMemBuffer(cachedEntry.mData, static_cast<std::size_t>(entry.mUncompressedSize));
     }
 
-    gpg::Logf(
-      "%s(%s): unsupported compression method %d",
+    scfa::Logf(
+      "%s(%s): unavailable compression method %d",
       mPath.c_str(),
       entry.mName.c_str(),
       static_cast<int>(entry.mCompressionMethod)
@@ -841,22 +771,19 @@ namespace moho
   }
 
   /**
-   * Address: 0x0046D250 (FUN_0046D250, Moho::CZipFile::CopyEntry)
-   *
-   * What it does:
    * Reads one zip entry by index and returns a mutable byte copy.
    */
-  gpg::MemBuffer<char> CZipFile::CopyEntry(
+  scfa::MemBuffer<char> CZipFile::CopyEntry(
     const std::uint32_t entryIndex
   ) const
   {
-    const gpg::MemBuffer<const char> sourceBytes = ReadEntry(entryIndex);
+    const scfa::MemBuffer<const char> sourceBytes = ReadEntry(entryIndex);
     const std::size_t sourceSize = sourceBytes.Size();
     if (sourceBytes.data() == nullptr) {
       return {};
     }
 
-    gpg::MemBuffer<char> copiedBytes = gpg::AllocMemBuffer(sourceSize);
+    scfa::MemBuffer<char> copiedBytes = scfa::AllocMemBuffer(sourceSize);
     if (sourceSize != 0 && copiedBytes.data() == nullptr) {
       return {};
     }

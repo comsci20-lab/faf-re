@@ -12,19 +12,20 @@
 #include <typeinfo>
 #include <vector>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "legacy/math/X87Math.h"
 #include "moho/math/GridPos.h"
 #include "moho/sim/STIMap.h"
 #include "moho/sim/STIMapReflection.h"
-#include "gpg/core/reflection/StaticInitPhase.h"
-#include "gpg/core/reflection/Reflection.h"
+#include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/reflection/Reflection.h"
 
 namespace moho
 {
-  /// Engine addition: CIntelGrid::Raster's row-major pass (same grid); off runs the binary's column loop. Live.
+  /// Added in our engine implementation: CIntelGrid::Raster's row-major pass
+  /// (same grid). Live.
   bool sim_IntelRasterRows = true;
   TConVar<bool> gTConVar_sim_IntelRasterRows(
     "sim_IntelRasterRows",
@@ -32,8 +33,9 @@ namespace moho
     &sim_IntelRasterRows
   );
 
-  /// Engine addition: a same-radius intel move across cells writes only the cells the old and new circles do not
-  /// share (CIntelGrid::MoveCircle), instead of the whole old circle and the whole new one. Same grid. Live.
+  /// Added in our engine implementation: a same-radius intel move across cells writes only the cells the old
+  /// and new circles do not share (CIntelGrid::MoveCircle), instead of the whole old circle and the whole new
+  /// one. Same grid. Live.
   bool sim_IntelMoveDiff = true;
   TConVar<bool> gTConVar_sim_IntelMoveDiff(
     "sim_IntelMoveDiff",
@@ -59,9 +61,6 @@ namespace moho
 
 namespace
 {
-  /**
-   * Address: 0x00BF1D90 (FUN_00BF1D90, atexit destructor of the CIntelGridTypeInfo object)
-   */
   [[nodiscard]] moho::CIntelGridTypeInfo* AcquireCIntelGridTypeInfo()
   {
     static moho::CIntelGridTypeInfo sInstance;
@@ -73,14 +72,11 @@ namespace
     TTypeInfo& typeInfo
   ) noexcept
   {
-    typeInfo.fields_ = fa::vector<gpg::RField>{};
-    typeInfo.bases_ = fa::vector<gpg::RField>{};
+    typeInfo.fields_ = fa::vector<scfa::RField>{};
+    typeInfo.bases_ = fa::vector<scfa::RField>{};
   }
 
-  // 0x005BE081..0x005BE0A7: the binary forms `1.0f / gridSize` once (divss)
-  // and multiplies every coordinate by that reciprocal (mulss); it never
-  // divides the coordinate itself, so the scaled value rounds like `v * (1/g)`.
-  // Then the inlined floor (0x005BE0AA, 0x005BE0D6) or ceil (0x005BE103, 0x005BE130).
+  // Then the inlined floor or ceil.
   [[nodiscard]] std::int32_t FloorScaledToGridCell(
     const std::int32_t value,
     const float reciprocal
@@ -98,27 +94,16 @@ namespace
   }
 
   /**
-   * Address: 0x005BE080 (FUN_005BE080, func_RectToGrid)
-   *
-   * gpg::Rect2<int> const &, int
-   *
-   * IDA signature:
-   * gpg::Rect2i *__usercall func_RectToGrid@<eax>(
-   *   gpg::Rect2i *out@<ecx>,
-   *   gpg::Rect2i *rect@<esi>,
-   *   int gridSize)
-   *
-   * What it does:
    * Converts world-space rect bounds into grid-space bounds using floor for
    * min coordinates and ceil for max coordinates.
    */
-  [[nodiscard]] gpg::Rect2i RectToGridCellBounds(
-    const gpg::Rect2<int>& rect,
+  [[nodiscard]] scfa::Rect2i RectToGridCellBounds(
+    const scfa::Rect2<int>& rect,
     const std::int32_t gridSize
   ) noexcept
   {
     const float reciprocal = 1.0f / static_cast<float>(gridSize);
-    gpg::Rect2i out{};
+    scfa::Rect2i out{};
     out.x0 = FloorScaledToGridCell(rect.x0, reciprocal);
     out.z0 = FloorScaledToGridCell(rect.z0, reciprocal);
     out.x1 = CeilScaledToGridCell(rect.x1, reciprocal);
@@ -126,21 +111,21 @@ namespace
     return out;
   }
 
-  [[nodiscard]] gpg::RRef MakeCIntelGridRef(
+  [[nodiscard]] scfa::RRef MakeCIntelGridRef(
     moho::CIntelGrid* const object
   ) noexcept
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = object;
-    out.mType = gpg::RTypeOf<moho::CIntelGrid>();
+    out.mType = scfa::RTypeOf<moho::CIntelGrid>();
     return out;
   }
 
   template <class TObject, class TBuildRef>
-  [[nodiscard]] gpg::WriteArchive* WriteUnownedPointerSlot_UsingRRefBuilder(
+  [[nodiscard]] scfa::WriteArchive* WriteUnownedPointerSlot_UsingRRefBuilder(
     TObject* const* const objectSlot,
-    gpg::WriteArchive* const archive,
-    const gpg::RRef& ownerRef,
+    scfa::WriteArchive* const archive,
+    const scfa::RRef& ownerRef,
     TBuildRef&& buildRef
   )
   {
@@ -148,48 +133,42 @@ namespace
       return archive;
     }
 
-    gpg::RRef pointerRef{};
+    scfa::RRef pointerRef{};
     buildRef(&pointerRef, *objectSlot);
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
     return archive;
   }
 
   [[nodiscard]] moho::STIMap* ReadUnownedSTIMapPointer(
-    gpg::ReadArchive* const archive,
-    const gpg::RRef& ownerRef
+    scfa::ReadArchive* const archive,
+    const scfa::RRef& ownerRef
   )
   {
     if (!archive) {
       return nullptr;
     }
-    return gpg::ReadPointerSTIMap(archive, ownerRef);
+    return scfa::ReadPointerSTIMap(archive, ownerRef);
   }
 
-  /**
-   * Address: 0x005089C0 (FUN_005089C0, STIMap unowned pointer write helper)
-   */
-  [[nodiscard]] gpg::WriteArchive* WriteUnownedSTIMapPointerVariant1(
+  [[nodiscard]] scfa::WriteArchive* WriteUnownedSTIMapPointerVariant1(
     moho::STIMap* const* const mapSlot,
-    gpg::WriteArchive* const archive,
-    const gpg::RRef& ownerRef
+    scfa::WriteArchive* const archive,
+    const scfa::RRef& ownerRef
   )
   {
     return WriteUnownedPointerSlot_UsingRRefBuilder(
-      mapSlot, archive, ownerRef, [](gpg::RRef* const outRef, moho::STIMap* const value) {
+      mapSlot, archive, ownerRef, [](scfa::RRef* const outRef, moho::STIMap* const value) {
       if (!outRef) {
         return;
       }
-      (void)gpg::RRef_STIMap(outRef, value);
+      (void)scfa::RRef_STIMap(outRef, value);
     }
     );
   }
 
-  /**
-   * Address: 0x00508A40 (FUN_00508A40, STIMap unowned pointer read helper)
-   */
-  [[nodiscard]] gpg::ReadArchive* ReadUnownedSTIMapPointerVariant1(
-    const gpg::RRef& ownerRef,
-    gpg::ReadArchive* const archive,
+  [[nodiscard]] scfa::ReadArchive* ReadUnownedSTIMapPointerVariant1(
+    const scfa::RRef& ownerRef,
+    scfa::ReadArchive* const archive,
     moho::STIMap** const mapSlot
   )
   {
@@ -199,15 +178,12 @@ namespace
     return archive;
   }
 
-  /**
-   * Address: 0x00508A50 (FUN_00508A50, CIntelGrid RRef fill helper)
-   */
-  [[nodiscard]] gpg::RRef* FillCIntelGridRef(
+  [[nodiscard]] scfa::RRef* FillCIntelGridRef(
     moho::CIntelGrid* const value,
-    gpg::RRef* const outRef
+    scfa::RRef* const outRef
   )
   {
-    return gpg::RRef_CIntelGrid(outRef, value);
+    return scfa::RRef_CIntelGrid(outRef, value);
   }
 
 } // namespace
@@ -215,16 +191,8 @@ namespace
 namespace moho
 {
   /**
-   * Address: 0x00507720 (FUN_00507720, ??0CIntelGrid@Moho@@QAE@PBVSTIMap@1@H@Z)
-   *
-   * What it does:
    * Binds map source, allocates byte coverage grid, and sets delayed-update
    * storage to empty.
-   * Address: 0x00507890 (FUN_00507890 -- a linker-retained copy of this constructor's grid allocation (`width * height`
-   * bytes, zero-filled) writing a `{data, width, height}` triple; zero callers, unreachable. Formerly
-   * `AllocateByteRasterZeroed` in SDelayedSubVizInfoReflection.cpp, removed 2026-09-10.) Address: 0x00507F00
-   * (FUN_00507F00 -- the same allocation without the zero fill; zero callers, unreachable. Formerly
-   * `AllocateByteRasterUninitialized`, removed.)
    */
   CIntelGrid::CIntelGrid(
     const STIMap* const map,
@@ -233,7 +201,7 @@ namespace moho
   {
     mMapData = const_cast<STIMap*>(map);
     const CHeightField* const heightField = mMapData ? mMapData->mHeightField.get() : nullptr;
-    GPG_ASSERT(heightField != nullptr);
+    SCFA_ASSERT(heightField != nullptr);
 
     const std::int32_t cellSize = static_cast<std::int32_t>(size);
     const std::int32_t width = (heightField->width - 1) / cellSize;
@@ -243,7 +211,8 @@ namespace moho
     mHeight = static_cast<std::uint32_t>(height);
 
     const std::size_t cellCount = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    // Engine addition: the change flags after the cells (`ChangedChunks`), all set.
+    // Added in our engine implementation: the change flags after the cells
+    // (`ChangedChunks`), all set.
     const std::size_t chunks = (cellCount + kChangeChunkCells - 1u) / kChangeChunkCells;
     mGrid.reset(new std::int8_t[cellCount + chunks]);
     std::memset(mGrid.get(), 0, cellCount);
@@ -285,43 +254,37 @@ namespace moho
   }
 #endif
 
-  /**
-   * Address: 0x00508D80 (FUN_00508D80, CIntelGrid storage-release lane)
-   */
   CIntelGrid::~CIntelGrid() = default;
 
   /**
-   * Inlined into `SerConstructHelper<CIntelGrid>::Construct` 0x005073C0.
+   * Inlined into `SerConstructHelper<CIntelGrid>::Construct`.
    */
   void CIntelGrid::MemberConstruct(
-    gpg::ReadArchive& archive,
+    scfa::ReadArchive& archive,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    const gpg::RRef owner{};
+    const scfa::RRef owner{};
     STIMap* map = nullptr;
     (void)ReadUnownedSTIMapPointerVariant1(owner, &archive, &map);
 
     unsigned int gridSize = 0u;
     archive.ReadUInt(&gridSize);
 
-    gpg::RRef gridRef{};
+    scfa::RRef gridRef{};
     (void)FillCIntelGridRef(new CIntelGrid(map, gridSize), &gridRef);
     result.SetUnowned(gridRef, 0u);
   }
 
-  // `IsVisible(int, int)` (0x005BE150) is defined inline in CIntelGrid.h.
+  // `IsVisible(int, int)` is defined inline in CIntelGrid.h.
 
   /**
-   * Address: 0x005BE180 (FUN_005BE180, ?IsVisible@CIntelGrid@Moho@@QBE_NABV?$Vector2@H@Wm3@@@Z)
-   *
-   * What it does:
    * Checks one integer grid cell directly against bounds and visibility storage.
    */
   bool CIntelGrid::IsVisible(
-    const Wm3::Vector2i& gridCell
+    const moho::math::Vector2i& gridCell
   ) const
   {
     const std::uint32_t x = static_cast<std::uint32_t>(gridCell.x);
@@ -335,41 +298,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x005BE1C0 (FUN_005BE1C0, ?IsVisible@CIntelGrid@Moho@@QBE_NABV?$Vector3@M@Wm3@@@Z)
-   *
-   * Wm3::Vector3<float> const &
-   *
-   * IDA signature:
-   * bool __usercall Moho::CIntelGrid::IsVisible@<al>(
-   *   Moho::CIntelGrid *this@<edi>,
-   *   Wm3::Vector3f *position@<esi>)
-   *
-   * What it does:
    * Converts world-space position into one grid cell and forwards to the
    * integer-grid visibility lane.
    */
   bool CIntelGrid::IsVisible(
-    const Wm3::Vec3f& position
+    const moho::math::Vector3f& position
   ) const
   {
-    const GridPos gridPosition(const_cast<Wm3::Vec3f*>(&position), static_cast<int>(mGridSize));
+    const GridPos gridPosition(const_cast<moho::math::Vector3f*>(&position), static_cast<int>(mGridSize));
     return IsVisible(gridPosition.x, gridPosition.z);
   }
 
   /**
-   * Address: 0x005BE210 (FUN_005BE210, ?IsVisible@CIntelGrid@Moho@@QBE_NABV?$Rect2@H@gpg@@_N@Z)
-   *
-   * gpg::Rect2<int> const &, bool
-   *
-   * IDA signature:
-   * bool __usercall Moho::CIntelGrid::IsVisible@<al>(Moho::CIntelGrid *this@<eax>, gpg::Rect2i *rect@<ecx>)
-   *
-   * What it does:
    * Converts world-space rectangle to grid-cell bounds and returns true when any
    * covered cell in the intel grid is non-zero.
    */
   bool CIntelGrid::IsVisible(
-    const gpg::Rect2<int>& rect,
+    const scfa::Rect2<int>& rect,
     const bool /*unused*/
   ) const
   {
@@ -377,7 +322,7 @@ namespace moho
       return false;
     }
 
-    const gpg::Rect2i gridRect = RectToGridCellBounds(rect, static_cast<std::int32_t>(mGridSize));
+    const scfa::Rect2i gridRect = RectToGridCellBounds(rect, static_cast<std::int32_t>(mGridSize));
 
     const std::int32_t minX = std::max<std::int32_t>(0, gridRect.x0);
     const std::int32_t minZ = std::max<std::int32_t>(0, gridRect.z0);
@@ -394,8 +339,7 @@ namespace moho
         // STRICTLY positive, and the asymmetry with the point overloads above
         // is deliberate in the original. This scan is
         // `while (*(char *)(...) <= 0) ++x;` -- a SIGNED compare that keeps
-        // walking on a negative cell -- while the point overloads at
-        // 0x005BE150 and 0x005BE1C0 genuinely use `test al,al` / `setne`.
+        // walking on a negative cell.
         //
         // It matters because `mGrid` is `std::int8_t` and `Raster` applies
         // `cell += ±1`, so an unbalanced SubViz can drive a cell below zero.
@@ -410,32 +354,61 @@ namespace moho
     return false;
   }
 
-  /**
-   * Address: 0x00507670 (FUN_00507670, ?AddCircle@CIntelGrid@Moho@@QAEXABV?$Vector3@M@Wm3@@I@Z)
-   */
+  namespace
+  {
+    // Added in our engine implementation (sim_ParallelIntel): this thread's held writes, when it defers them.
+    thread_local std::vector<CIntelGrid::SDeferredWrite>* tDeferredWrites = nullptr;
+  } // namespace
+
+  void CIntelGrid::DeferWrites(
+    std::vector<SDeferredWrite>* const writes
+  ) noexcept
+  {
+    tDeferredWrites = writes;
+  }
+
+  void CIntelGrid::ApplyDeferred(
+    const SDeferredWrite& write
+  )
+  {
+    CIntelGrid& grid = *write.mGrid;
+    switch (write.mKind) {
+    case 0u:
+      grid.SubtractCircle(write.mFrom, write.mRadius);
+      break;
+    case 1u:
+      grid.AddCircle(write.mFrom, write.mRadius);
+      break;
+    default:
+      grid.MoveCircle(write.mFrom, write.mTo, write.mRadius);
+      break;
+    }
+  }
+
   void CIntelGrid::AddCircle(
-    const Wm3::Vec3f& position,
+    const moho::math::Vector3f& position,
     const std::uint32_t radius
   )
   {
-
+    if (std::vector<SDeferredWrite>* const deferred = tDeferredWrites; deferred != nullptr) [[unlikely]] {
+      deferred->push_back(SDeferredWrite{this, position, position, radius, 1u});
+      return;
+    }
     Raster(position, radius / mGridSize, true);
   }
 
-  /**
-   * Address: 0x00507690 (FUN_00507690, ?SubtractCircle@CIntelGrid@Moho@@QAEXABV?$Vector3@M@Wm3@@I@Z)
-   */
   void CIntelGrid::SubtractCircle(
-    const Wm3::Vec3f& position,
+    const moho::math::Vector3f& position,
     const std::uint32_t radius
   )
   {
+    if (std::vector<SDeferredWrite>* const deferred = tDeferredWrites; deferred != nullptr) [[unlikely]] {
+      deferred->push_back(SDeferredWrite{this, position, position, radius, 0u});
+      return;
+    }
     Raster(position, radius / mGridSize, false);
   }
 
-  /**
-   * Address: 0x005077B0 (FUN_005077B0, ?Tick@CIntelGrid@Moho@@QAEXH@Z)
-   */
   void CIntelGrid::Tick(
     const std::int32_t dTicks
   )
@@ -454,30 +427,23 @@ namespace moho
       const auto radiusInCells = static_cast<std::uint32_t>(update->mRadius / static_cast<float>(mGridSize));
       Raster(update->mLastPos, radiusInCells, false);
 
-      // `erase(pos)` (0x00507A50, cited on Vector.h): shift the tail down, drop the end.
+      // `erase(pos)`: shift the tail down, drop the end.
       update = mUpdateList.erase(update);
     }
   }
 
-  /**
-   * Address: 0x00507880 (FUN_00507880, ?UpdateChecksum@CIntelGrid@Moho@@QAEXAAVMD5Context@gpg@@@Z)
-   */
   void CIntelGrid::UpdateChecksum(
-    gpg::MD5Context& /*context*/
+    scfa::MD5Context& /*context*/
   )
   {
     // Binary implementation is an explicit no-op (`retn`).
   }
 
-  /**
-   * Address: 0x005072D0 (FUN_005072D0,
-   * ?MemberSaveConstructArgs@CIntelGrid@Moho@@AAEXAAVWriteArchive@gpg@@HABVRRef@4@AAVSerSaveConstructArgsResult@4@@Z)
-   */
   void CIntelGrid::MemberSaveConstructArgs(
-    gpg::WriteArchive& archive,
+    scfa::WriteArchive& archive,
     int /*version*/,
-    const gpg::RRef& ownerRef,
-    gpg::SerSaveConstructArgsResult& result
+    const scfa::RRef& ownerRef,
+    scfa::SerSaveConstructArgsResult& result
   )
   {
     (void)WriteUnownedSTIMapPointerVariant1(&mMapData, &archive, ownerRef);
@@ -488,14 +454,13 @@ namespace moho
   namespace
   {
     // Limits of the row-major traversal: inputs where `gridPos.z +/- leg` cannot overflow and the per-column and
-    // per-row buffers fit. Anything else runs the binary's column loop.
+    // per-row buffers fit.
     constexpr std::int32_t kRowMajorMaxColumns = 1024;
     constexpr std::int32_t kRowMajorMaxRows = 1024;
     constexpr std::int32_t kRowMajorMaxRadius = 1 << 15;
     constexpr std::int32_t kRowMajorMaxCenter = 1 << 24;
 
-    /// One circle as `Raster` places it: its grid cell, its cell radius and the columns [x, xMax) it covers, with the
-    /// binary's clamps. `x >= xMax` means the binary returns before touching anything.
+    /// One circle as `Raster` places it: its grid cell, its cell radius and the columns [x, xMax) it covers.
     struct CircleFrame
     {
       GridPos gridPos{};
@@ -510,14 +475,14 @@ namespace moho
     };
 
     [[nodiscard]] CircleFrame FrameCircle(
-      const Wm3::Vec3f& position,
+      const moho::math::Vector3f& position,
       const std::uint32_t radiusInCells,
       const std::uint32_t gridSize,
       const std::int32_t width
     ) noexcept
     {
       CircleFrame frame;
-      Wm3::Vec3f mutablePos = position;
+      moho::math::Vector3f mutablePos = position;
       frame.gridPos = GridPos(&mutablePos, static_cast<std::int32_t>(gridSize));
       frame.radius = static_cast<std::int32_t>(radiusInCells);
 
@@ -539,8 +504,8 @@ namespace moho
       return frame;
     }
 
-    /// Engine addition (`ChangedChunks`): every chunk the circle's rows can touch (each column's rows lie within
-    /// `gridPos.z +- radius`). Only a server's view code reads them.
+    /// Added in our engine implementation (`ChangedChunks`): every chunk the circle's rows can touch (each
+    /// column's rows lie within `gridPos.z +- radius`). Only a server's view code reads them.
     void MarkCircleChunks(
       const CircleFrame& frame,
       const std::int32_t width,
@@ -562,8 +527,7 @@ namespace moho
       }
     }
 
-    /// One column's covered rows `[zBegin, zEnd)`: the binary's per-column computation verbatim. Every traversal
-    /// goes through it.
+    /// Every traversal goes through it.
     void ColumnSpan(
       const CircleFrame& frame,
       const std::int32_t height,
@@ -604,21 +568,8 @@ namespace moho
     };
 
     /**
-     * The binary walks a circle column by column (outer x, inner z; the fallback loop in `Raster`), so every
-     * write strides `width` bytes -- a new cache line per cell on the 1024-wide grids of a large map. This turns
-     * the same covered set into row spans. Returns false where the row-major limits do not hold.
-     *
-     * Why the row spans are the identical set:
-     *  - every column's span comes from `ColumnSpan` over the same `xDistance` sequence (one `sqrt` per column
-     *    on the same operand, as the binary);
-     *  - a row's covered columns are found by binary search, which needs the predicate `zBegin[c] <= z < zEnd[c]`
-     *    to be monotone on each side of the widest column: `leg` is non-increasing in `|xDistance|` (int->float,
-     *    IEEE sqrt and truncation are all monotone) and the clamps are monotone, so the spans are nested
-     *    intervals widening towards the centre column.
-     * Each covered cell receives exactly one change per raster, and int8 addition modulo 256 commutes, so the
-     * order of the writes does not matter. Nothing on the sim thread reads the grid mid-call (the render
-     * thread's fog queries can see a half-applied circle in either order; the grids are not checksummed --
-     * `UpdateChecksum` is a no-op).
+     * This turns the same covered set into row spans. Returns false where the row-major limits do not hold. Why the row
+     * spans are the identical set:.
      */
     [[nodiscard]] bool RowsOf(
       const CircleFrame& frame,
@@ -687,11 +638,8 @@ namespace moho
     }
   } // namespace
 
-  /**
-   * Address: 0x00507540 (FUN_00507540, ?Raster@CIntelGrid@Moho@@AAEXABV?$Vector3@M@Wm3@@I_N@Z)
-   */
   void CIntelGrid::Raster(
-    const Wm3::Vec3f& position,
+    const moho::math::Vector3f& position,
     const std::uint32_t radiusInCells,
     const bool doAdd
   )
@@ -703,7 +651,8 @@ namespace moho
       return;
     }
 
-    // Engine addition: the chunks this circle can touch, before the writes below.
+    // Added in our engine implementation: the chunks this circle can touch,
+    // before the writes below.
     MarkCircleChunks(frame, width, height, ChangedChunks());
 
     const std::int8_t cellDelta = static_cast<std::int8_t>(doAdd ? 1 : -1);
@@ -748,11 +697,15 @@ namespace moho
   }
 
   void CIntelGrid::MoveCircle(
-    const Wm3::Vec3f& from,
-    const Wm3::Vec3f& to,
+    const moho::math::Vector3f& from,
+    const moho::math::Vector3f& to,
     const std::uint32_t radius
   )
   {
+    if (std::vector<SDeferredWrite>* const deferred = tDeferredWrites; deferred != nullptr) [[unlikely]] {
+      deferred->push_back(SDeferredWrite{this, from, to, radius, 2u});
+      return;
+    }
     if (!sim_IntelMoveDiffCheck) {
       MoveCircleDiff(from, to, radius);
       return;
@@ -784,7 +737,7 @@ namespace moho
     const bool bitsSame = true;
 #endif
     if (!cellsSame || !bitsSame) {
-      gpg::Logf(
+      scfa::Logf(
         "INTELMOVE mismatch: grid %ux%u cell size %u radius %u from (%.3f, %.3f) to (%.3f, %.3f) cells %s bits %s",
         mWidth,
         mHeight,
@@ -801,8 +754,8 @@ namespace moho
   }
 
   void CIntelGrid::MoveCircleDiff(
-    const Wm3::Vec3f& from,
-    const Wm3::Vec3f& to,
+    const moho::math::Vector3f& from,
+    const moho::math::Vector3f& to,
     const std::uint32_t radius
   )
   {
@@ -883,54 +836,36 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x005070D0 (FUN_005070D0, Moho::CIntelGridTypeInfo::CIntelGridTypeInfo)
-   */
   CIntelGridTypeInfo::CIntelGridTypeInfo()
-    : gpg::RType()
+    : scfa::RType()
   {
-    gpg::PreRegisterRType(typeid(CIntelGrid), this);
+    scfa::PreRegisterRType(typeid(CIntelGrid), this);
   }
 
-  /**
-   * Address: 0x00507160 (FUN_00507160, gpg::RType::~RType thunk)
-   */
   CIntelGridTypeInfo::~CIntelGridTypeInfo() = default;
 
-  /**
-   * Address: 0x00507150 (FUN_00507150, Moho::CIntelGridTypeInfo::GetName)
-   */
   const char* CIntelGridTypeInfo::GetName() const
   {
     return "CIntelGrid";
   }
 
-  /**
-   * Address: 0x00507130 (FUN_00507130, Moho::CIntelGridTypeInfo::Init)
-   */
   void CIntelGridTypeInfo::Init()
   {
     size_ = sizeof(CIntelGrid);
-    gpg::RType::Init();
+    scfa::RType::Init();
     Finish();
   }
 
-  /**
-   * Address: 0x00BC7920 (FUN_00BC7920, register_CIntelGridTypeInfo)
-   */
   void register_CIntelGridTypeInfo()
   {
     (void)AcquireCIntelGridTypeInfo();
   }
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
-  /**
-   * Address: 0x00509200 (FUN_00509200, gpg::RRef_CIntelGrid)
-   */
-  gpg::RRef* RRef_CIntelGrid(
-    gpg::RRef* const outRef,
+  scfa::RRef* RRef_CIntelGrid(
+    scfa::RRef* const outRef,
     moho::CIntelGrid* const value
   )
   {
@@ -941,7 +876,7 @@ namespace gpg
     *outRef = MakeCIntelGridRef(value);
     return outRef;
   }
-} // namespace gpg
+} // namespace scfa
 
 namespace
 {
@@ -957,67 +892,35 @@ namespace
 } // namespace
 
 // Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls gpg::LookupRType. See StaticInitPhase.h.
-GPG_PREREGISTER_INIT(
+// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+SCFA_PREREGISTER_INIT(
   register_CIntelGridTypeInfo_d0037a,
   moho::register_CIntelGridTypeInfo
 )
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveConstructHelper<CIntelGrid>`, vtable 0x00E0D7B4.
-   *
-   * Address: 0x00BC7940 (FUN_00BC7940 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1DF0 (FUN_00BF1DF0 -- the global's destructor.)
-   * Address: 0x00507210 (FUN_00507210 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x00507D60 (FUN_00507D60 -- `Init`.)
-   * Address: 0x00507240 (FUN_00507240 -- `SaveConstructArgs`, a forward to `MemberSaveConstructArgs`.)
-   */
-  struct CIntelGridSaveConstruct : gpg::SerSaveConstructHelper<CIntelGrid>
+  struct CIntelGridSaveConstruct : scfa::SerSaveConstructHelper<CIntelGrid>
   {};
 
-  /**
-   * `gpg::SerConstructHelper<CIntelGrid>`, vtable 0x00E0D7C4.
-   *
-   * Address: 0x00BC7970 (FUN_00BC7970 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1E20 (FUN_00BF1E20 -- the global's destructor.)
-   * Address: 0x00507330 (FUN_00507330 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x00507DE0 (FUN_00507DE0 -- `Init`.)
-   * Address: 0x005073C0 (FUN_005073C0 -- `Construct`, `MemberConstruct` inlined.)
-   * Address: 0x005089F0 (FUN_005089F0 -- `Delete`.)
-   */
-  struct CIntelGridConstruct : gpg::SerConstructHelper<CIntelGrid>
+  struct CIntelGridConstruct : scfa::SerConstructHelper<CIntelGrid>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A9F44 -- process-global `CIntelGridSaveConstruct` singleton.
   moho::CIntelGridSaveConstruct gCIntelGridSaveConstruct;
 
-  // Address: 0x010A9EC8 -- process-global `CIntelGridConstruct` singleton.
   moho::CIntelGridConstruct gCIntelGridConstruct;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CIntelGrid>`, vtable 0x00E0D7D4.
-   *
-   * Address: 0x00BC79B0 (FUN_00BC79B0 -- constructs the global and registers its destructor.)
-   * Address: 0x00BF1E50 (FUN_00BF1E50 -- the global's destructor.)
-   * Address: 0x005074B0 (FUN_005074B0 -- an unreferenced out-of-line copy of the constructor.)
-   * Address: 0x00507E60 (FUN_00507E60 -- `Init`.)
-   * Address: 0x00507490 (FUN_00507490 -- `Deserialize`, `MemberDeserialize` inlined.)
-   * Address: 0x005074A0 (FUN_005074A0 -- `Serialize`, `MemberSerialize` inlined.)
-   */
-  struct CIntelGridSerializer : gpg::SerSaveLoadHelper<CIntelGrid>
+  struct CIntelGridSerializer : scfa::SerSaveLoadHelper<CIntelGrid>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010A9EB4 -- process-global `CIntelGridSerializer` singleton.
   moho::CIntelGridSerializer gCIntelGridSerializer;
 } // namespace

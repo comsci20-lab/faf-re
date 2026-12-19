@@ -8,11 +8,12 @@
 #include "remote/FrameWindow.h"
 #include "remote/wire/EntityFrame.h"
 
-// Engine addition, server mode (plan WP11; research/WP11-network-client-map.md step 3): a server's `View` carries
-// two frames, each encoded against its own last one (net/GameLinks.h): the player's own (their army's real units)
-// and their team's (plain entities, props and blips, worked out once for the team, ViewPackets.h). The client holds
-// both and shows them as one, less the team's blips of the player's own units, which the blip id's army byte tells
-// (ViewFrames.cpp, `DumpViews`). An empty team frame means none: a player cut from their team drops what they held.
+// Added in our engine implementation, server mode (plan WP11; research/WP11-network-client-map.md step 3): a
+// server's `View` carries two frames, each encoded against its own last one (net/GameLinks.h): the player's own
+// (their army's real units) and their team's (plain entities, props and blips, worked out once for the team,
+// ViewPackets.h). The client holds both and shows them as one, less the team's blips of the player's own units,
+// which the blip id's army byte tells (ViewFrames.cpp, `DumpViews`). An empty team frame means none: a player cut
+// from their team drops what they held.
 
 namespace scfa::remote::client
 {

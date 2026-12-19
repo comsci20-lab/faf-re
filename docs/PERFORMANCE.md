@@ -1,11 +1,70 @@
 # Performance
 
-The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit, and simulates a 12-player game **2.16 times as fast** with 4 sim worker threads (1.65 times on one thread), measured 11/12/2026.
+The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit. On six vault replays it simulates a median **1.77 times as fast** as retail on one sim thread and **2.01 times** with 4 sim worker threads, measured 17/12/2026 (2.33 times on the 12-player game among them). On 11/12/2026 a different 12-player game ran 1.65 times as fast on one thread and 2.16 times with 4 workers.
 
 > [!IMPORTANT]
 > Run the engine with FAF's game files, which setup installs, to get the speeds on this page. Every figure here was measured with FAF's game files, retail's runs included. A test that runs the engine on other game files, or compares it with retail running Forged Alliance's original files, measures something else, and its numbers can't be set against these.
 
-*Snapshots: 12/12/2026, master 9c26db394 (8,000 units section); 11/12/2026, master ba0281496 (chart and first table); 10/12/2026, master bc37e42dd (second table); 09/12/2026, master 4de373f22 (third table); 07/12/2026, master b054765fa (memory traffic section); 06/12/2026, master d3df22526 (fourth table); 05/12/2026, master 7dd1131fc (fourth table); 10/11/2026, master f0e20932b (the rest).*
+*Snapshots: 17/12/2026, master 0f954b867 (first section, against retail); 17/12/2026, master 81aafa4f1 (headless section, GitHub runners); 12/12/2026, master 9c26db394 (8,000 units section); 11/12/2026, master ba0281496 (chart and first table); 10/12/2026, master bc37e42dd (second table); 09/12/2026, master 4de373f22 (third table); 07/12/2026, master b054765fa (memory traffic section); 06/12/2026, master d3df22526 (fourth table); 05/12/2026, master 7dd1131fc (fourth table); 10/11/2026, master f0e20932b (the rest).*
+
+## Against retail, 17/12/2026
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/speed-vs-retail-2026-12-17-dark.svg">
+  <img alt="Our x64 against retail on six vault replays, 17/12/2026: speed and slowest 1 % of beats as multiples of retail's, one sim thread and 4 sim worker threads." src="images/speed-vs-retail-2026-12-17-light.svg">
+</picture>
+
+Six vault replays played flat out in the game client, one game at a time on the same Windows PC: retail `ForgedAlliance.exe` (3835) once, and our x64 at master 0f954b867 once each on one sim thread (`/simworkers 0`), 2 and 4 sim worker threads, all switches at their defaults. The order of the four runs rotates from replay to replay so that a drift over the evening favours none of them. Time is from the first beat to the last; every run matched every recorded checksum.
+
+| Replay | Players, length | Retail | x64, one sim thread | x64, 2 sim worker threads | x64, 4 sim worker threads |
+|---|---|---|---|---|---|
+| 26919967 | 12, 46 min | 1530 s | 847 s (1.81×) | 726 s (2.11×) | 668 s (2.29×) |
+| 26935800 | 12, 41 min | 1431 s | 708 s (2.02×) | 599 s (2.39×) | 614 s (2.33×) |
+| 26928802 | 8, 39 min | 1142 s | 679 s (1.68×) | 576 s (1.98×) | 571 s (2.00×) |
+| 26997072 | 10, 23 min | 168 s | 97 s (1.73×) | 90 s (1.86×) | 83 s (2.03×) |
+| 26943656 | 6 with M28AI, 15 min | 262 s | 175 s (1.49×) | 156 s (1.67×) | 145 s (1.80×) |
+| 26923388 | 2, 45 min | 177 s | 91 s (1.95×) | 74 s (2.39×) | 120 s (1.47×) |
+| All six | | 4709 s | 2597 s (1.81×) | 2222 s (2.12×) | 2201 s (2.14×) |
+
+Median speed against retail: 1.77× on one thread, 2.05× with 2 workers, 2.01× with 4. The 2-player game ran slower with 4 workers than with 2 (120 s against 74 s); it was measured once, so whether that is the game or the PC at that moment is not known.
+
+The slowest 1 % of beats (p99 beat time, ms):
+
+| Replay | Retail | x64, one sim thread | x64, 2 workers | x64, 4 workers |
+|---|---|---|---|---|
+| 26919967 | 136.9 | 85.2 | 68.7 | 64.2 |
+| 26935800 | 154.6 | 83.8 | 67.9 | 66.6 |
+| 26928802 | 143.0 | 84.3 | 72.3 | 69.5 |
+| 26997072 | 52.8 | 26.7 | 28.8 | 18.4 |
+| 26943656 | 182.4 | 100.1 | 85.8 | 67.2 |
+| 26923388 | 49.1 | 29.8 | 16.8 | 28.3 |
+
+On one thread our p99 is a median 1.76 times shorter than retail's, and 2.23 times with 4 workers. A seventh replay from the same run, 26885749 (12 players, 54 min, the game of the 11/12 section), is left out: no run of it closed by itself at the end, and our run with 4 workers stopped at 47 min when the game ran out of memory, which is being looked into.
+
+## Headless, 68 vault replays on GitHub, 17/12/2026
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/gh-speed-vs-baseline-dark.svg">
+  <img alt="Per replay: master's speed as a multiple of the 10/12 build's (median 1.12x, 46 of 68 faster), and the 10/12 build's p99 beat time divided by master's (median 1.63x, 67 of 68 shorter)." src="images/gh-speed-vs-baseline-light.svg">
+</picture>
+
+The simulation alone: the headless exe, no game window or rendering, one sim thread (`/simworkers 0`), on GitHub's Linux runners, one replay per runner at a time. Both runs played the same seeded sample of 100 game version 3840 replays from the FAF vault; 68 play in CI (the other 32 need something CI doesn't have, such as a sim mod) and every one of them matched every recorded checksum on both builds.
+
+- Master 81aafa4f1: [run 49996616498](https://github.com/Draiget/scfa-re/actions/runs/49996616498).
+- The build of 10/12: 868ed0a54, which is 0c8265bf8 (the 10/12 master these comparisons start from) plus the `--tick-times` option the timing needs: [run 50011370202](https://github.com/Draiget/scfa-re/actions/runs/50011370202).
+
+| Median of the 68 replays | 10/12 build | Master 17/12 |
+|---|---|---|
+| Speed (game seconds per second of sim time) | 31.52 | 35.14 |
+| Median beat | 2.64 ms | 2.66 ms |
+| Slowest 1 % of beats (p99) | 29.37 ms | 19.49 ms |
+| p99 of the beats without a Lua collection | 6.93 ms | 6.13 ms |
+| One Lua collection (every 70 beats) | 31.11 ms | 19.35 ms |
+| Peak memory | 257 MB | 306 MB |
+
+Per replay, master's speed is a median 1.12 times the 10/12 build's, and all 68 together took 6,303 s of sim time instead of 6,828 s (-7.7 %). The slowest beats gained most: the p99 beat is a median 1.63 times shorter, shorter on 67 of 68 replays, and a Lua collection takes a median 1.64 times less time. Peak memory is higher on master; that is not broken down yet.
+
+GitHub's runners don't all have the same CPU, and these two runs didn't record which one each replay got, so a single replay's ratio mixes the change with the hardware: they spread from 0.72 to 1.79 times. Read the medians. Runs since record the runner's CPU model. To repeat: the Replay parity workflow with `perf` on (`set=sample`, `sample=100`, `seed=1`, `game_version=3840`, `job_minutes=60`); its report artifact has `perf.md`, `perf.csv` and `perf.html`.
 
 ## 8,000 units spawned at once, 12/12/2026
 

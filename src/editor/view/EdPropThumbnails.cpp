@@ -9,9 +9,9 @@
 #include <cmath>
 #include <cstring>
 
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/containers/String.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/containers/String.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/mesh/MeshThumbnailRenderer.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -28,7 +28,7 @@ namespace scfa::editor
 {
   namespace
   {
-    /** The sheet's side in pixels, and its format as the game's model controls make theirs (CMauiMesh, `push 2`). */
+    /** The sheet's side in pixels, and its format as the game's model controls make theirs (CMauiMesh). */
     constexpr int kSide = 128;
     constexpr int kSheetFormat = 2;
   } // namespace
@@ -173,7 +173,7 @@ namespace scfa::editor
       // The blueprint as a prop's entity finds it, then its mesh.
       moho::RResId id{};
       const fa::string full(path.c_str());
-      gpg::STR_CopyFilename(&id.name, &full);
+      scfa::STR_CopyFilename(&id.name, &full);
       const moho::RPropBlueprint* const blueprint = rules->GetPropBlueprint(id);
       const moho::RMeshBlueprint* const mesh =
         blueprint != nullptr ? rules->GetMeshBlueprint(blueprint->Display.MeshBlueprint) : nullptr;
@@ -196,9 +196,9 @@ namespace scfa::editor
       }
       // A three-quarter view: turned 35 degrees about the vertical (w, x, y, z).
       const float half = 0.5f * 35.0f * 3.14159265f / 180.0f;
-      const Wm3::Quatf turn(std::cos(half), 0.0f, std::sin(half), 0.0f);
+      const moho::math::Quaternionf turn(std::cos(half), 0.0f, std::sin(half), 0.0f);
       (void)moho::REN_RequestThumbnail(
-        mesh, turn, 0xFFFFFFFFu, Wm3::Vec3f{1.0f, 1.0f, 1.0f}, sheet, gpg::Rect2f{0.0f, 0.0f, 1.0f, 1.0f}
+        mesh, turn, 0xFFFFFFFFu, moho::math::Vector3f{1.0f, 1.0f, 1.0f}, sheet, scfa::Rect2f{0.0f, 0.0f, 1.0f, 1.0f}
       );
       entry.sheet = std::move(sheet);
     }

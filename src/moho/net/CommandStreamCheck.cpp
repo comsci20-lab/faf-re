@@ -61,7 +61,7 @@ namespace moho
     }
 
     Stream& stream = mStreams[static_cast<std::size_t>(sender)];
-    const gpg::SHA256::Digest full = stream.hash.Snapshot();
+    const scfa::SHA256::Digest full = stream.hash.Snapshot();
     std::memcpy(digest.data(), full.data(), digest.size());
 
     stream.boundaries.push_back({queuedBeat, digest});

@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
-// Engine addition, dedicated server: a player's seat (remote/ServerClient.h) with a real client
-// manager: it keeps up with the server's beats whatever its player does, takes only what a player
-// may send, and ends as a lockstep ejection ends.
+// Added in our engine implementation, dedicated server: a player's seat (remote/ServerClient.h)
+// with a real client manager: it keeps up with the server's beats whatever its player does, takes
+// only what a player may send, and ends as a lockstep ejection ends.
 //
 // Build: cmake --build --preset linux-clang-x64-release-plain --target scfa_seat_tests
 // Run:   build/linux-clang-x64-release-plain/scfa_seat_tests   (exit code = failures)
@@ -21,7 +21,7 @@
 
 #include <gtest/gtest.h>
 
-#include "gpg/core/streams/BinaryReader.h"
+#include "scfa/core/streams/BinaryReader.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/CMessage.h"
@@ -82,7 +82,7 @@ namespace
       SEntry entry{message->GetType().raw(), -1};
       if (entry.type == static_cast<std::uint8_t>(ECmdStreamOp::CMDST_SetCommandSource)) {
         moho::CMessageStream stream(*message, moho::CMessageStream::Access::kReadOnly);
-        gpg::BinaryReader reader(&stream);
+        scfa::BinaryReader reader(&stream);
         std::uint8_t source = 0xFFu;
         reader.ReadExact(source);
         entry.source = source;

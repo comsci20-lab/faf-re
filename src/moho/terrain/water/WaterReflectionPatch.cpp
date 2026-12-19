@@ -47,7 +47,7 @@ float ScfaWaterSceneZ(float2 uv)
 float4 waterAbsorbParams; // w: how far the Fresnel and the sky tint are moved from the shipped look (0..1); x: 0 = the baked depth map, 1 = the real depth, 2 = the real depth and colour extinction, y: the depth in world units of 63 percent tint
 
 // The sun shadow map (the one the terrain and the meshes read), on the water plane. 1 = lit. The texture is named ShadowTexture on purpose:
-// that is the name by which the effect layer knows a lighting shadow lookup (gpg/gal/effects/ShadowCascades.h), so with ren_ShadowCascades
+// that is the name by which the effect layer knows a lighting shadow lookup (scfa/gal/effects/ShadowCascades.h), so with ren_ShadowCascades
 // on the lookup below goes through the cascade atlas like the terrain's and the meshes' do, and outside the tiles it reads "lit".
 float4x4 waterShadowMatrix;
 texture ShadowTexture;

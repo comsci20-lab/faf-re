@@ -3,12 +3,13 @@
 #pragma once
 
 /**
- * Engine addition (issue #560): the parts of the Steam client's interfaces that online::SteamLink calls, laid out as
- * Valve's public headers declare them (ValveSoftware/source-sdk-2013, src/public/steam: isteamclient.h for
- * "SteamClient020", isteamapps.h for "STEAMAPPS_INTERFACE_VERSION008"; CallbackMsg_t from the Steamworks SDK's
- * steam_api_internal.h). Only the order of the virtual functions matters: each is a slot in the table the Steam client
- * fills, so every function before the last one called is declared, with Valve's signature. The steamclient library's
- * exports are plain C (CreateInterface, Steam_BGetCallback, Steam_FreeLastCallback), cdecl on 32-bit Windows.
+ * Added in our engine implementation (issue #560): the parts of the Steam client's interfaces that online::SteamLink
+ * calls, laid out as Valve's public headers declare them (ValveSoftware/source-sdk-2013, src/public/steam:
+ * isteamclient.h for "SteamClient020", isteamapps.h for "STEAMAPPS_INTERFACE_VERSION008"; CallbackMsg_t from the
+ * Steamworks SDK's steam_api_internal.h). Only the order of the virtual functions matters: each is a slot in the table
+ * the Steam client fills, so every function before the last one called is declared, with Valve's signature. The
+ * steamclient library's exports are plain C (CreateInterface, Steam_BGetCallback, Steam_FreeLastCallback), cdecl on
+ * 32-bit Windows.
  *
  * Shared with the stand-in steamclient of the tests (tests/online/FakeSteamClient.cpp).
  */

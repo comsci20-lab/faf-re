@@ -11,18 +11,14 @@
 #include "EClientMsg.h"
 #include "ECmdStreamOp.h"
 #include "MatchLobbyMsg.h"
-#include "gpg/core/time/Timer.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/Logging.h"
 #include "INetConnection.h"
 #include "moho/misc/DiagnosticBudget.h"
 #include "NetConVars.h"
 
 using namespace moho;
 
-/**
- * Address: 0x0053BB60 (FUN_0053BB60)
- * Address: 0x10129420 (sub_10129420)
- */
 CNetClient::CNetClient(
   const int32_t index,
   CClientManagerImpl* manager,
@@ -43,40 +39,23 @@ CNetClient::CNetClient(
 }
 
 /**
- * Address: 0x0053BC20 (FUN_0053BC20, scalar deleting destructor)
- * Address: 0x0053BC70 (FUN_0053BC70, the same base teardown without the delete)
- * Address: 0x101294E0 (sub_101294E0)
- *
- * What it does:
- * Nothing of its own: `~IMessageReceiver` on the +0xD8 base, then
+ * Nothing of its own: `~IMessageReceiver` on its base, then
  * `~CClientBase`.
  */
 CNetClient::~CNetClient() = default;
 
-/**
- * Address: 0x0053DC30 (FUN_0053DC30)
- * Address: 0x1012AFF0 (sub_1012AFF0)
- */
 float CNetClient::GetStatusMetricA()
 {
   std::scoped_lock lock(mManager->mLock);
   return mConnection ? mConnection->GetPing() : 0.0f;
 }
 
-/**
- * Address: 0x0053DCC0 (FUN_0053DCC0)
- * Address: 0x1012B080 (sub_1012B080)
- */
 float CNetClient::GetStatusMetricB()
 {
   std::scoped_lock lock(mManager->mLock);
   return mConnection ? mConnection->GetTime() : -1.0f;
 }
 
-/**
- * Address: 0x0053DD60 (FUN_0053DD60)
- * Address: 0x1012B120 (sub_1012B120)
- */
 void CNetClient::Process(
   CMessage& msg
 )
@@ -86,19 +65,20 @@ void CNetClient::Process(
     return;
   }
 
-  // Engine addition (issue #275): the backlog this client is about to get holds this.
+  // Added in our engine implementation (issue #275): the backlog this client is about
+  // to get holds this.
   if (msg.GetType().raw() < std::to_underlying(EClientMsg::CLIMSG_Ack) && REJOIN_BacklogPending(*this)) {
     return;
   }
 
   const auto bytes = static_cast<int>(msg.mBuff.Size());
-  const auto elapsedUs = gpg::time::CyclesToMicroseconds(mManager->mTimer3.ElapsedCycles());
+  const auto elapsedUs = scfa::time::CyclesToMicroseconds(mManager->mTimer3.ElapsedCycles());
   mManager->mStampBuffer.Push(0, elapsedUs, bytes);
 
-  // Engine addition, test only (net_DebugAlterOrdersTo, off by default): the
-  // checksum reports this client sends to one player differ from the ones
-  // everyone else gets, which is what a player sending different orders to
-  // different players looks like to CommandStreamCheck.
+  // Added in our engine implementation, test only (net_DebugAlterOrdersTo, off
+  // by default): the checksum reports this client sends to one player differ
+  // from the ones everyone else gets, which is what a player sending different
+  // orders to different players looks like to CommandStreamCheck.
   if (
     net_DebugAlterOrdersTo == mIndex && msg.GetType().raw() == std::to_underlying(ECmdStreamOp::CMDST_VerifyChecksum) &&
     msg.GetMessageSize() > 0
@@ -120,14 +100,11 @@ void CNetClient::Process(
   mConnection->Write(&span);
 }
 
-/**
- * Address: 0x0053DE20 (FUN_0053DE20)
- * Address: 0x1012B1D0 (sub_1012B1D0)
- */
 void CNetClient::Open()
 {
   if (mConnection != nullptr) {
-    // Engine addition (issue #275): set only when `CClientBase::Eject` is what closes the link.
+    // Added in our engine implementation (issue #275): set only when `CClientBase::Eject` is
+    // what closes the link.
     if (mEjectPending) {
       REJOIN_NoteSeatEjected(*mManager, *this);
     }
@@ -136,20 +113,12 @@ void CNetClient::Open()
   }
 }
 
-/**
- * Address: 0x0053DE50 (FUN_0053DE50)
- * Address: 0x1012B200 (sub_1012B200)
- */
 void CNetClient::Debug()
 {
-  gpg::Logf("    CNetClient %p:", static_cast<const void*>(this));
+  scfa::Logf("    CNetClient %p:", static_cast<const void*>(this));
   CClientBase::Debug();
 }
 
-/**
- * Address: 0x0053DE70 (FUN_0053DE70)
- * Address: 0x1012B220 (sub_1012B220)
- */
 void CNetClient::ReceiveMessage(
   CMessage* message,
   CMessageDispatcher* dispatcher
@@ -159,44 +128,45 @@ void CNetClient::ReceiveMessage(
 
   std::scoped_lock lock(mManager->mLock);
   const auto bytes = static_cast<int>(message->mBuff.Size());
-  const auto elapsedUs = gpg::time::CyclesToMicroseconds(mManager->mTimer3.ElapsedCycles());
+  const auto elapsedUs = scfa::time::CyclesToMicroseconds(mManager->mTimer3.ElapsedCycles());
   mManager->mStampBuffer.Push(1, elapsedUs, bytes);
 
-  // Engine addition, not in the binary: `CMDST_EndGame` is never sent to a
-  // peer -- `CClientManagerImpl::Disconnect` closes every remote connection
-  // before it broadcasts it, so it only ever reaches the local stream. Taken
-  // from the wire it went through `UpdateState` into every sim, where
-  // `Sim::EndGame` froze the game for all players and `CDecoder` closed the
-  // replay recording. It is dropped here, on every receiver alike.
+  // Added in our engine implementation: `CMDST_EndGame` is never sent to a peer
+  // -- `CClientManagerImpl::Disconnect` closes every remote connection before
+  // it broadcasts it, so it only ever reaches the local stream. Taken from the
+  // wire it went through `UpdateState` into every sim, where `Sim::EndGame`
+  // froze the game for all players and `CDecoder` closed the replay recording.
+  // It is dropped here, on every receiver alike.
   if (message->GetType().raw() == std::to_underlying(ECmdStreamOp::CMDST_EndGame)) {
     static DiagnosticBudget sEndGameWarnings;
     if (sEndGameWarnings.Take(20)) {
-      gpg::Warnf("Ignoring end-game command from client %d:%s.", mIndex, mNickname.c_str());
+      scfa::Warnf("Ignoring end-game command from client %d:%s.", mIndex, mNickname.c_str());
     }
     return;
   }
 
-  // Engine addition (issue #275): while catching up, what this peer says waits
-  // its turn behind the recorded stream.
+  // Added in our engine implementation (issue #275): while catching up, what
+  // this peer says waits its turn behind the recorded stream.
   if (mManager->mRejoinFeed != nullptr && mManager->mRejoinFeed->TakeIncoming(*this, *message)) {
     return;
   }
 
-  // Engine addition (issue #285).
+  // Added in our engine implementation (issue #285).
   if (message->GetType().raw() == std::to_underlying(EClientMsg::CLIMSG_PeerFeatures)) {
     mManager->mPeerFeatures->Receive(*mManager, *this, *message);
     return;
   }
 
-  // Engine addition (issue #275): when every client can rejoin, the seat stays
-  // held. A restart of the peer replaces this link, and the Connectivity dialog
-  // can still eject it. With a retail client in the game, nothing changes.
+  // Added in our engine implementation (issue #275): when every client can
+  // rejoin, the seat stays held. A restart of the peer replaces this link, and
+  // the Connectivity dialog can still eject it. With a retail client in the
+  // game, nothing changes.
   if (mManager->mPeerFeatures->EveryoneSupports(*mManager, EPeerFeature::Rejoin)) {
     // A player who quits says goodbye, and that link ends cleanly (`LOBMSG_ConnLostEof`): they
     // left, as in any game. Only a link that was lost keeps the seat for them.
     if (message->GetType().raw() == std::to_underlying(EMatchLobbyMsg::LOBMSG_ConnLostErrored)) {
       mManager->mPeerFeatures->NoteRejoinLost(mIndex);
-      gpg::Logf("REJOIN: link to client %d:%s lost, seat held", mIndex, mNickname.c_str());
+      scfa::Logf("REJOIN: link to client %d:%s lost, seat held", mIndex, mNickname.c_str());
       return;
     }
   }
@@ -205,7 +175,7 @@ void CNetClient::ReceiveMessage(
 }
 
 /**
- * Engine addition, not in the binary: see the declaration.
+ * Added in our engine implementation: see the declaration.
  */
 void CNetClient::ReplaceConnection(
   INetConnection* const connection

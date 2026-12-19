@@ -9,9 +9,9 @@
 
 #include <Windows.h>
 
-#include "gpg/core/utils/SharedPtrUtils.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/CVirtualFileSystem.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -24,18 +24,19 @@
 
 namespace moho
 {
-  bool res_EnablePrefetching = true;   // 0x00F58027
-  int res_PrefetcherActivityDelay = 3; // 0x00F58DA4, seconds
-  int res_AfterPrefetchDelay = 250;    // 0x00F58DA8, milliseconds
-  bool res_SpewLoadSpam = false;       // 0x010A6394
-  // Engine addition. A 32-bit process has too little address space to keep files nobody uses.
+  bool res_EnablePrefetching = true;
+  int res_PrefetcherActivityDelay = 3; // seconds
+  int res_AfterPrefetchDelay = 250;    // milliseconds
+  bool res_SpewLoadSpam = false;
+  // Added in our engine implementation. A 32-bit process has too little address space to keep
+  // files nobody uses.
   int res_KeepSeconds = sizeof(void*) == 8 ? 120 : 0;
 } // namespace moho
 
 namespace
 {
-  moho::ResourceManager* sResourceManager = nullptr;       // 0x010A6398
-  std::once_flag sResourceManagerOnce;                     // 0x010A639C
+  moho::ResourceManager* sResourceManager = nullptr;
+  std::once_flag sResourceManagerOnce;
 
   moho::TConVar<int> gTConVar_res_KeepSeconds(
     "res_KeepSeconds",
@@ -45,7 +46,10 @@ namespace
     &moho::res_KeepSeconds
   );
 
-  /** Engine addition (res_KeepSeconds): every resource loaded since the first RES_TrimKept, until it goes unused. */
+  /**
+   * Added in our engine implementation (res_KeepSeconds): every resource loaded since the first RES_TrimKept,
+   * until it goes unused.
+   */
   struct KeptResource
   {
     std::shared_ptr<void> resource;
@@ -78,40 +82,24 @@ namespace
     }
   }
 
-  /**
-   * Address: 0x00BC5AC0 (FUN_00BC5AC0, dynamic initializer for `gTConVar_res_SpewLoadSpam`)
-   * Address: 0x00BF04F0 (FUN_00BF04F0, dynamic atexit destructor for `gTConVar_res_SpewLoadSpam`)
-   */
   moho::TConVar<bool> gTConVar_res_SpewLoadSpam(
     "res_SpewLoadSpam",
     "If true, spew spam with each resource load.",
     &moho::res_SpewLoadSpam
   );
 
-  /**
-   * Address: 0x00BC5B00 (FUN_00BC5B00, dynamic initializer for `gTConVar_res_EnablePrefetching`)
-   * Address: 0x00BF0520 (FUN_00BF0520, dynamic atexit destructor for `gTConVar_res_EnablePrefetching`)
-   */
   moho::TConVar<bool> gTConVar_res_EnablePrefetching(
     "res_EnablePrefetching",
     "If true, enable prefetching.",
     &moho::res_EnablePrefetching
   );
 
-  /**
-   * Address: 0x00BC5B40 (FUN_00BC5B40, dynamic initializer for `gTConVar_res_PrefetcherActivityDelay`)
-   * Address: 0x00BF0550 (FUN_00BF0550, dynamic atexit destructor for `gTConVar_res_PrefetcherActivityDelay`)
-   */
   moho::TConVar<int> gTConVar_res_PrefetcherActivityDelay(
     "res_PrefetcherActivityDelay",
     "Number of seconds to delay prefetching after there is foreground disk activity.",
     &moho::res_PrefetcherActivityDelay
   );
 
-  /**
-   * Address: 0x00BC5B80 (FUN_00BC5B80, dynamic initializer for `gTConVar_res_AfterPrefetchDelay`)
-   * Address: 0x00BF0580 (FUN_00BF0580, dynamic atexit destructor for `gTConVar_res_AfterPrefetchDelay`)
-   */
   moho::TConVar<int> gTConVar_res_AfterPrefetchDelay(
     "res_AfterPrefetchDelay",
     "Number of milliseconds to nap after prefetching something.  So the prefetcher thread doesn't bog us down too "
@@ -120,10 +108,8 @@ namespace
   );
 
   /**
-   * MSVC8's `std::set<T>::iterator` was mutable -- the const-element rule came
-   * with C++11 -- and the shipped code updates a record in place through it.
-   * `fa::set` follows the modern rule, so those writes go through this one
-   * accessor; the two ordering fields are never touched.
+   * MSVC8's `std::set<T>::iterator` was mutable -- the const-element rule came with C++11. `fa::set` follows the modern
+   * rule, so those writes go through this one accessor; the two ordering fields are never touched.
    */
   [[nodiscard]] moho::ResourceRecord& Record(
     const moho::ResourceRecordSet::iterator it
@@ -133,9 +119,8 @@ namespace
   }
 
   /**
-   * `/dir/file` names a file in the mounted file system; anything else not
-   * starting with a single `/` (a relative name, or `//host/...`) is used as
-   * given.
+   * `/dir/file` names a file in the mounted file system; anything else not starting with a single `/` (a relative name,
+   * or `//host/...`) is used as given.
    */
   [[nodiscard]] bool IsLiteralName(
     const char* const path
@@ -172,11 +157,8 @@ namespace
 
 namespace moho
 {
-  /**
-   * Address: 0x004A99C0 (FUN_004A99C0)
-   */
   ResourceWatch::ResourceWatch(
-    const gpg::StrArg path,
+    const scfa::StrArg path,
     CResourceWatcher* const watcher
   )
     : mPath(path)
@@ -184,12 +166,9 @@ namespace moho
     , mNotifying(false)
   {}
 
-  /**
-   * Address: 0x004A9A40 (FUN_004A9A40)
-   */
   ResourceRecord::ResourceRecord(
-    const gpg::StrArg name,
-    const gpg::RType* const type
+    const scfa::StrArg name,
+    const scfa::RType* const type
   )
     : mId{fa::string(name)}
     , mType(type)
@@ -198,9 +177,6 @@ namespace moho
     , mLoadFailed(false)
   {}
 
-  /**
-   * Address: 0x004A9AA0 (FUN_004A9AA0)
-   */
   ResourceRecord::ResourceRecord(
     const ResourceRecord& other
   )
@@ -211,9 +187,6 @@ namespace moho
     , mLoadFailed(false)
   {}
 
-  /**
-   * Address: 0x004A9DD0 (FUN_004A9DD0, ??0ResourceManager@Moho@@QAE@@Z)
-   */
   ResourceManager::ResourceManager()
     : CDiskWatchListener(nullptr)
     , mRunning(false)
@@ -223,15 +196,9 @@ namespace moho
     DISK_AddWatchListener(this);
   }
 
-  /**
-   * Address: 0x004A9C00 (FUN_004A9C00)
-   */
   ResourceManager::~ResourceManager() = default;
 
   /**
-   * Address: 0x004A9B90 (FUN_004A9B90)
-   *
-   * What it does:
    * Takes every event: the records decide what a path means.
    */
   bool ResourceManager::FilterEvent(
@@ -242,14 +209,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x004AB780 (FUN_004AB780, ?OnDiskWatchEvent@ResourceManager@Moho@@UAEXABUSDiskWatchEvent@2@@Z)
-   *
-   * What it does:
-   * Every record for the path, of any type, forgets its resource, its load
-   * failure and its prefetched data; a load in progress is told to run again.
-   * The watchers are gathered first and told afterwards, still under the lock.
-   * A watch whose watcher died during its own callback is freed here, since
-   * `DetachWatcher` left it for this loop.
+   * Every record for the path, of any type, forgets its resource, its load failure and its prefetched data; a load in
+   * progress is told to run again. The watchers are gathered first and told afterwards, still under the lock.
    */
   void ResourceManager::OnDiskWatchEvent(
     const SDiskWatchEvent& event
@@ -259,13 +220,13 @@ namespace moho
 
     const ResourceRecordSet::iterator first = mRecords.lower_bound(ResourceRecord(event.mPath.c_str(), nullptr));
     const ResourceRecordSet::iterator last = mRecords.upper_bound(
-      ResourceRecord(event.mPath.c_str(), reinterpret_cast<const gpg::RType*>(~std::uintptr_t{0}))
+      ResourceRecord(event.mPath.c_str(), reinterpret_cast<const scfa::RType*>(~std::uintptr_t{0}))
     );
     if (first == last) {
       return;
     }
 
-    gpg::fastvector_n<ResourceWatch*, 8> changed;
+    scfa::fastvector_n<ResourceWatch*, 8> changed;
     for (ResourceRecordSet::iterator it = first; it != last; ++it) {
       ResourceRecord& record = Record(it);
       if (record.mLoading) {
@@ -296,9 +257,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x004AA090 (FUN_004AA090)
-   */
   void ResourceManager::ActivatePendingFactories()
   {
     fa::recursive_mutex::scoped_lock lock(mLock);
@@ -311,9 +269,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x004A9F30 (FUN_004A9F30, Moho::ResourceManager::AttachFactory)
-   *
-   * What it does:
    * Before the manager starts, a factory waits in the pending list; after, it
    * registers under its resource type straight away.
    */
@@ -329,9 +284,6 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x004A9FC0 (FUN_004A9FC0)
-   */
   void ResourceManager::DetachFactory(
     ResourceFactoryBase* const factory
   )
@@ -349,19 +301,13 @@ namespace moho
     }
   }
 
-  /**
-   * Address: 0x004AB600 (FUN_004AB600)
-   */
   ResourceFactoryBase* ResourceManager::FindFactory(
-    const gpg::RType* const type
+    const scfa::RType* const type
   )
   {
     return mFactories.find(type)->second;
   }
 
-  /**
-   * Address: 0x004AB620 (FUN_004AB620, func_ManageWatchedResources)
-   */
   void ResourceManager::DetachWatcher(
     CResourceWatcher* const watcher
   )
@@ -377,9 +323,6 @@ namespace moho
     watcher->mWatches.ResetStorageToInline();
   }
 
-  /**
-   * Address: 0x004AA160 (FUN_004AA160)
-   */
   void ResourceManager::ShutdownBackgroundThread()
   {
     fa::recursive_mutex::scoped_lock lock(mLock);
@@ -394,20 +337,12 @@ namespace moho
   }
 
   /**
-   * Address: 0x004AB180 (FUN_004AB180, func_PrefetchThread)
-   *
-   * What it does:
-   * Runs at idle priority. Waits while prefetching is switched off (checking
-   * every ten seconds), while the queue is empty, while a foreground load is
-   * running, and for `res_PrefetcherActivityDelay` seconds after the last
-   * one. Then it takes the front prefetch and, unless the resource is already
-   * loaded, loading, or known to fail, preloads it with the manager unlocked.
-   * A file change during the preload puts it back at the front of the queue.
-   * After each preload it naps `res_AfterPrefetchDelay` milliseconds.
+   * Runs at idle priority. Waits while prefetching is switched off (checking every ten seconds), while the queue is
+   * empty, while a foreground load is running, and for `res_PrefetcherActivityDelay` seconds after the last one.
    */
   void ResourceManager::PrefetchThread()
   {
-    gpg::SetThreadName(0xFFFFFFFFu, "Prefetcher thread.");
+    scfa::SetThreadName(0xFFFFFFFFu, "Prefetcher thread.");
     (void)::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_IDLE);
 
     fa::recursive_mutex::scoped_lock lock(mLock);
@@ -453,11 +388,12 @@ namespace moho
       record->mLoading = true;
       lock.unlock();
       if (res_SpewLoadSpam) {
-        gpg::Debugf("Prefetching %s resource from %s", record->mType->GetName(), record->mId.name.c_str());
+        scfa::Debugf("Pre-loading %s resource from %s", record->mType->GetName(), record->mId.name.c_str());
       }
       std::shared_ptr<void> preloaded = factory->Preload(record->mId.name.c_str(), factory->mPrefetchType);
       lock.lock();
-      prefetch->mPrefetchData = std::move(preloaded); // engine change: under the lock, IsPrefetched reads it
+      prefetch->mPrefetchData =
+        std::move(preloaded); // Changed in our engine implementation: under the lock, IsPrefetched reads it
 
       if (record->mReloadPending) {
         record->mReloadPending = false;
@@ -472,7 +408,10 @@ namespace moho
 
   namespace
   {
-    /** Engine addition: the queue of PrefetchResourceSoon. Never freed: its worker may outlive the statics. */
+    /**
+     * Added in our engine implementation: the queue of PrefetchResourceSoon. Never freed: its worker may
+     * outlive the statics.
+     */
     struct SoonQueue
     {
       fa::deque<std::weak_ptr<PrefetchData>> queue;
@@ -516,7 +455,7 @@ namespace moho
 
   void ResourceManager::PrefetchSoonThread()
   {
-    gpg::SetThreadName(0xFFFFFFFFu, "Prefetch soon thread.");
+    scfa::SetThreadName(0xFFFFFFFFu, "Prefetch soon thread.");
     (void)::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     SoonQueue& soon = Soon();
     fa::recursive_mutex::scoped_lock lock(mLock);
@@ -534,8 +473,8 @@ namespace moho
   }
 
   PrefetchHandleBase ResourceManager::PrefetchResourceSoon(
-    const gpg::StrArg path,
-    const gpg::RType* const type
+    const scfa::StrArg path,
+    const scfa::RType* const type
   )
   {
     fa::recursive_mutex::scoped_lock lock(mLock);
@@ -576,12 +515,9 @@ namespace moho
     return handle.mPtr->mPrefetchData != nullptr || record.mLoadFailed || !record.mResource.expired();
   }
 
-  /**
-   * Address: 0x004AAC20 (FUN_004AAC20, func_CreatePrefetchData)
-   */
   PrefetchHandleBase ResourceManager::PrefetchResource(
-    const gpg::StrArg path,
-    const gpg::RType* const type
+    const scfa::StrArg path,
+    const scfa::RType* const type
   )
   {
     fa::recursive_mutex::scoped_lock lock(mLock);
@@ -615,18 +551,13 @@ namespace moho
   }
 
   /**
-   * Address: 0x004AA220 (FUN_004AA220, Moho::ResourceManager::GetResource)
-   *
-   * What it does:
-   * A name that is neither literal nor a VFS path (empty, or `/:`...) is
-   * rejected with a warning; a VFS path the mounted file system has no file
-   * for loads as nothing. A watcher is registered once per record, under the
-   * path the caller gave.
+   * A name that is neither literal nor a VFS path (empty, or `/:`...) is rejected with a warning; a VFS path the
+   * mounted file system has no file for loads as nothing.
    */
   std::shared_ptr<void> ResourceManager::GetResource(
-    const gpg::StrArg path,
+    const scfa::StrArg path,
     CResourceWatcher* const watcher,
-    const gpg::RType* const type
+    const scfa::RType* const type
   )
   {
     fa::recursive_mutex::scoped_lock lock(mLock);
@@ -640,7 +571,7 @@ namespace moho
         return std::shared_ptr<void>();
       }
     } else {
-      gpg::Warnf("GetResource: Invalid name \"%s\"", path);
+      scfa::Warnf("GetResource: Illegal name \"%s\"", path);
       return std::shared_ptr<void>();
     }
 
@@ -664,9 +595,6 @@ namespace moho
     return LoadRecord(record, lock);
   }
 
-  /**
-   * Address: 0x004AA690 (FUN_004AA690)
-   */
   std::shared_ptr<void> ResourceManager::LoadRecord(
     ResourceRecord& record,
     fa::recursive_mutex::scoped_lock& lock
@@ -689,14 +617,14 @@ namespace moho
       lock.unlock();
       if (prefetch && prefetch->mPrefetchData) {
         if (res_SpewLoadSpam) {
-          gpg::Debugf("Finishing %s resource prefetched from %s", record.mType->GetName(), record.mId.name.c_str());
+          scfa::Debugf("Completed %s resource prefetched from %s", record.mType->GetName(), record.mId.name.c_str());
         }
         resource =
           factory->LoadFrom(record.mId.name.c_str(), record.mType, prefetch->mPrefetchData, factory->mPrefetchType);
         prefetch->mPrefetchData.reset();
       } else {
         if (res_SpewLoadSpam) {
-          gpg::Debugf("Loading %s resource from %s", record.mType->GetName(), record.mId.name.c_str());
+          scfa::Debugf("Pulling %s resource from %s", record.mType->GetName(), record.mId.name.c_str());
         }
         resource = factory->Load(record.mId.name.c_str(), record.mType);
       }
@@ -724,13 +652,9 @@ namespace moho
     return resource;
   }
 
-  /**
-   * Address: 0x004A9BA0 (FUN_004A9BA0, func_EnsureResourceManager)
-   * Address: 0x00BF05B0 (FUN_00BF05B0, ??1ResourceManager@Moho@@QAE@@Z)
-   */
   void RES_EnsureResourceManager()
   {
-    static ResourceManager sInstance; // 0x01104160
+    static ResourceManager sInstance;
     sResourceManager = &sInstance;
   }
 
@@ -776,30 +700,20 @@ namespace moho
     kept.active = false;
   }
 
-  /**
-   * Address: 0x004ABEE0 (FUN_004ABEE0,
-   * ?RES_GetResource@Moho@@YA?AV?$shared_ptr@X@boost@@VStrArg@gpg@@PAVCResourceWatcher@1@PBVRType@5@@Z)
-   */
   std::shared_ptr<void> RES_GetResource(
-    const gpg::StrArg path,
+    const scfa::StrArg path,
     CResourceWatcher* const resourceWatcher,
-    const gpg::RType* const resourceType
+    const scfa::RType* const resourceType
   )
   {
     return RES_GetResourceManager()->GetResource(path, resourceWatcher, resourceType);
   }
 
-  /**
-   * Address: 0x004ABE80 (FUN_004ABE80)
-   */
   void RES_ActivatePendingFactories()
   {
     RES_GetResourceManager()->ActivatePendingFactories();
   }
 
-  /**
-   * Address: 0x004ABEB0 (FUN_004ABEB0, ?RES_Exit@Moho@@YAXXZ)
-   */
   void RES_Exit()
   {
     RES_GetResourceManager()->ShutdownBackgroundThread();

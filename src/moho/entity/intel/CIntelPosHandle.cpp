@@ -7,18 +7,19 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/reflection/Reflection.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiReconDBImpl.h"
 #include "moho/math/GridPos.h"
 #include "moho/sim/CIntelGrid.h"
 
 namespace moho
 {
-  /// Engine addition: a same-radius move within the same raster cell only stores the position. Live.
+  /// Added in our engine implementation: a same-radius move within the same raster cell only stores
+  /// the position. Live.
   bool sim_IntelSameCellMove = true;
   TConVar<bool> gTConVar_sim_IntelSameCellMove(
     "sim_IntelSameCellMove",
@@ -33,26 +34,23 @@ namespace
 {
 
   [[nodiscard]]
-  gpg::RRef MakeSharedIntelGridRef(
+  scfa::RRef MakeSharedIntelGridRef(
     moho::CIntelGrid* const intelGrid
   )
   {
-    gpg::RRef out{};
+    scfa::RRef out{};
     out.mObj = intelGrid;
-    out.mType = gpg::RTypeOf<moho::CIntelGrid>();
+    out.mType = scfa::RTypeOf<moho::CIntelGrid>();
     return out;
   }
 
   /**
-   * Whether `CIntelGrid::Raster` covers the same cells for `movedPos` as for
-   * `lastPos` on a grid of `gridSize`. Raster's footprint is a function of
-   * `GridPos(pos, gridSize)`, the cell radius and the grid's dimensions only
-   * (the sub-cell position never enters it), so equal cells mean an equal
-   * footprint. Built with the same `GridPos` constructor Raster uses.
+   * Whether `CIntelGrid::Raster` covers the same cells for `movedPos` as for `lastPos` on a grid of `gridSize`.
+   * Raster's footprint is a function of `GridPos(pos, gridSize)`.
    */
   [[nodiscard]] bool RasterCellUnchanged(
-    Wm3::Vec3f lastPos,
-    Wm3::Vec3f movedPos,
+    moho::math::Vector3f lastPos,
+    moho::math::Vector3f movedPos,
     const std::uint32_t gridSize
   ) noexcept
   {
@@ -62,20 +60,12 @@ namespace
   }
 
   /**
-   * Whether `SubViz` at `mLastPos` followed by `AddViz` at `newPos`, at an
-   * unchanged radius, leaves every grid exactly as it was.
-   *
-   * Each raster adds -1 then +1 (int8, modulo 256) to the same cells when the
-   * footprints match, which restores every byte; nothing reads the grids in
-   * between. The grids a handle rasters into: a plain `CIntelPosHandle` only
-   * its own `mGrid`; a `CIntelCounterHandle` (whose `mGrid` is always empty)
-   * the other armies' counter-intel grids, which are all
-   * `CAiReconDBImpl::kIntelGridCellSize` cells. Both sizes are checked
-   * whenever they differ, so the test holds for either kind.
+   * Whether `SubViz` at `mLastPos` followed by `AddViz` at `newPos`, at an unchanged radius, leaves every grid exactly
+   * as it was.
    */
   [[nodiscard]] bool MoveKeepsRasterFootprint(
     const moho::CIntelPosHandle& handle,
-    const Wm3::Vec3f& newPos
+    const moho::math::Vector3f& newPos
   ) noexcept
   {
     constexpr std::uint32_t kCounterIntelCellSize = moho::CAiReconDBImpl::kIntelGridCellSize;
@@ -91,24 +81,12 @@ namespace
   }
 
   /**
-   * Address: 0x0076D8D0 (FUN_0076D8D0)
-   *
-   * What it does:
-   * Rebuilds one position-watch entry's coverage when the requested position
-   * or radius differs from the stored state by calling `SubViz`, updating the
-   * cached fields, then calling `AddViz`.
-   *
-   * A move at the same radius that stays in the same grid cell(s) skips the
-   * two rasters -- they would cancel exactly (`MoveKeepsRasterFootprint`) --
-   * and stores the new position, the only field the full path changes.
-   * Slow and hovering units mostly re-raster onto the cells they left. A
-   * skip keeps `mLastPos` in the cell(s) last rastered, so every later
-   * subtraction at `mLastPos` (the next move, a disable, the destructor)
-   * still removes exactly the cells that were added.
+   * Rebuilds one position-watch entry's coverage when the requested position or radius differs from the stored state by
+   * calling `SubViz`, updating the cached fields, then calling `AddViz`.
    */
   void RebuildEntityPositionWatchCoverage(
     moho::CIntelPosHandle* const entry,
-    const Wm3::Vec3f& newPos,
+    const moho::math::Vector3f& newPos,
     const std::uint32_t requestedRadius
   )
   {
@@ -120,10 +98,10 @@ namespace
         return;
       }
 
-      // Engine addition (sim_IntelMoveDiff): a plain handle's SubViz and AddViz at an unchanged radius are one
-      // grid's SubtractCircle(mLastPos) and AddCircle(newPos) when it is enabled with a radius and a grid (their
-      // own conditions); MoveCircle writes the same cells in one pass. A counter-intel handle rasters into other
-      // armies' grids and keeps the two calls.
+      // Added in our engine implementation (sim_IntelMoveDiff): a plain handle's SubViz and AddViz at an
+      // unchanged radius are one grid's SubtractCircle(mLastPos) and AddCircle(newPos) when it is enabled with a
+      // radius and a grid (their own conditions); MoveCircle writes the same cells in one pass. A counter-intel
+      // handle rasters into other armies' grids and keeps the two calls.
       if (
         moho::sim_IntelMoveDiff && requestedRadius == entry->mRadius && entry->mEnabled != 0u && entry->mRadius != 0u &&
         typeid(*entry) == typeid(moho::CIntelPosHandle)
@@ -146,20 +124,17 @@ namespace
 
 namespace moho
 {
-  gpg::RType* CIntelPosHandle::sType = nullptr;
+  scfa::RType* CIntelPosHandle::sType = nullptr;
 
-  gpg::RType* CIntelPosHandle::StaticGetClass()
+  scfa::RType* CIntelPosHandle::StaticGetClass()
   {
     if (!sType) {
-      sType = gpg::LookupRType(typeid(CIntelPosHandle));
+      sType = scfa::LookupRType(typeid(CIntelPosHandle));
     }
     return sType;
   }
 
   /**
-   * Address: 0x0076D810 (FUN_0076D810, Moho::CIntelPosHandle::CIntelPosHandle)
-   *
-   * What it does:
    * Initializes intel-position handle state and retains one shared reference
    * to the bound intel-grid owner.
    */
@@ -177,9 +152,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0076D860 (FUN_0076D860, Moho::CIntelPosHandle::~CIntelPosHandle)
-   *
-   * What it does:
    * Removes active circle coverage from the bound grid and releases the
    * retained grid shared-pointer reference.
    */
@@ -192,29 +164,23 @@ namespace moho
   }
 
   /**
-   * Address: 0x0076EFC0 (FUN_0076EFC0, Moho::CIntelPosHandle::Update)
-   *
-   * What it does:
    * Rebuilds grid coverage at a new world position when the value differs
    * from the cached position.
    */
   void CIntelPosHandle::Update(
-    const Wm3::Vec3f& pos
+    const moho::math::Vector3f& pos
   )
   {
     RebuildEntityPositionWatchCoverage(this, pos, mRadius);
   }
 
   /**
-   * Address: 0x0076F1E0 (FUN_0076F1E0, Moho::CIntelPosHandle::UpdatePos)
-   *
-   * What it does:
    * Updates stored world position and refreshes grid coverage when movement
    * exceeds threshold or periodic refresh timeout is reached.
    */
   std::int32_t CIntelPosHandle::UpdatePos(
     const std::int32_t curTick,
-    const Wm3::Vec3f& newPos
+    const moho::math::Vector3f& newPos
   )
   {
     if (mEnabled != 0u) {
@@ -233,7 +199,8 @@ namespace moho
       return curTick;
     }
 
-    // Engine change (64-bit): a disabled handle of an entity that did not move keeps its line clean (bit-equal value).
+    // Changed in our engine implementation (64-bit): a disabled handle of an entity that did not move keeps its line
+    // clean (bit-equal value).
 #if SCFA_ARCH_64BIT
     if (std::memcmp(&mLastPos, &newPos, sizeof(newPos)) != 0) {
       mLastPos = newPos;
@@ -245,9 +212,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0076D980 (FUN_0076D980, Moho::CIntelPosHandle::ChangeRadius)
-   *
-   * What it does:
    * Rebuilds active grid coverage when the requested radius differs from the
    * current one, preserving the existing world position.
    */
@@ -259,29 +223,20 @@ namespace moho
   }
 
   /**
-   * Address: 0x00770000 (FUN_00770000, Moho::CIntelPosHandle::MemberDeserialize)
-   *
-   * gpg::ReadArchive *
-   *
-   * IDA signature:
-   * void __usercall Moho::CIntelPosHandle::MemberDeserialize(
-   *   Moho::CIntelPosHandle *this@<eax>, gpg::ReadArchive *archive@<esi>);
-   *
-   * What it does:
    * Deserializes base position-watch fields (`mLastPos`, `mRadius`,
    * `mEnabled`, `mGrid`, `mLastTickUpdated`) from archive payload.
    */
   void CIntelPosHandle::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Read(gpg::RTypeOf<Wm3::Vec3f>(), &mLastPos, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &mLastPos, ownerRef);
     archive->ReadUInt(&mRadius);
 
     bool enabled = false;
@@ -294,41 +249,29 @@ namespace moho
   }
 
   /**
-   * Address: 0x00770090 (FUN_00770090, Moho::CIntelPosHandle::MemberSerialize)
-   *
-   * gpg::WriteArchive *
-   *
-   * IDA signature:
-   * void __usercall Moho::CIntelPosHandle::MemberSerialize(
-   *   Moho::CIntelPosHandle *this@<edi>, gpg::WriteArchive *archive@<esi>);
-   *
-   * What it does:
    * Serializes base position-watch fields (`mLastPos`, `mRadius`, `mEnabled`,
    * `mGrid`, `mLastTickUpdated`) into archive payload.
    */
   void CIntelPosHandle::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
-    GPG_ASSERT(archive != nullptr);
+    SCFA_ASSERT(archive != nullptr);
     if (!archive) {
       return;
     }
 
-    const gpg::RRef ownerRef{};
-    archive->Write(gpg::RTypeOf<Wm3::Vec3f>(), &mLastPos, ownerRef);
+    const scfa::RRef ownerRef{};
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &mLastPos, ownerRef);
     archive->WriteUInt(mRadius);
     archive->WriteBool(mEnabled != 0u);
 
-    const gpg::RRef gridRef = MakeSharedIntelGridRef(mGrid.get());
-    gpg::WriteRawPointer(archive, gridRef, gpg::TrackedPointerState::Shared, ownerRef);
+    const scfa::RRef gridRef = MakeSharedIntelGridRef(mGrid.get());
+    scfa::WriteRawPointer(archive, gridRef, scfa::TrackedPointerState::Shared, ownerRef);
     archive->WriteInt(mLastTickUpdated);
   }
 
   /**
-   * Address: 0x0076F180 (FUN_0076F180)
-   *
-   * What it does:
    * Adds this handle's circular coverage into the bound intel grid.
    */
   void CIntelPosHandle::AddViz()
@@ -342,9 +285,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0076F1B0 (FUN_0076F1B0)
-   *
-   * What it does:
    * Removes this handle's circular coverage from the bound intel grid
    * immediately.
    */
@@ -358,9 +298,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x0076D9D0 (FUN_0076D9D0, Moho::CIntelPosHandle::dtr)
-   *
-   * What it does:
    * Runs non-virtual destructor body and conditionally frees the object
    * allocation when `shouldDelete & 1` is set.
    */
@@ -370,62 +307,39 @@ namespace moho
   {
     this->CIntelPosHandle::~CIntelPosHandle();
     if ((shouldDelete & 1) != 0) {
-      SCFA_PART_SLAB_FREE(this); // engine addition, sim_UnitParts: the class's own allocation
+      SCFA_PART_SLAB_FREE(this); // Added in our engine implementation, sim_UnitParts: the class's own allocation
     }
   }
 } // namespace moho
 
 namespace moho
 {
-  /**
-   * Address: 0x0076F350 (FUN_0076F350)
-   */
   void CIntelPosHandle::MemberConstruct(
-    gpg::ReadArchive&,
+    scfa::ReadArchive&,
     const int,
-    const gpg::RRef&,
-    gpg::SerConstructResult& result
+    const scfa::RRef&,
+    scfa::SerConstructResult& result
   )
   {
-    result.SetUnowned(gpg::MakeRRef(new CIntelPosHandle(0u, std::shared_ptr<CIntelGrid>{})), 0u);
+    result.SetUnowned(scfa::MakeRRef(new CIntelPosHandle(0u, std::shared_ptr<CIntelGrid>{})), 0u);
   }
 
-  /**
-   * `gpg::SerConstructHelper<CIntelPosHandle>`, vtable 0x00E3630C.
-   *
-   * Address: 0x00BDCCB0 (FUN_00BDCCB0 -- constructs the global and registers its destructor.)
-   * Address: 0x00C01EA0 (FUN_00C01EA0 -- the global's destructor.)
-   * Address: 0x0076FA80 (FUN_0076FA80 -- `Init`.)
-   * Address: 0x0076F340 (FUN_0076F340 -- `Construct`, a forward to `MemberConstruct`.)
-   * Address: 0x0076FCB0 (FUN_0076FCB0 -- `Delete`.)
-   */
-  struct CIntelPosHandleConstruct : gpg::SerConstructHelper<CIntelPosHandle>
+  struct CIntelPosHandleConstruct : scfa::SerConstructHelper<CIntelPosHandle>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010BB3EC -- process-global `CIntelPosHandleConstruct` singleton.
   moho::CIntelPosHandleConstruct gCIntelPosHandleConstruct;
 } // namespace
 
 namespace moho
 {
-  /**
-   * `gpg::SerSaveLoadHelper<CIntelPosHandle>`, vtable 0x00E3631C.
-   *
-   * Address: 0x00BDCCF0 (FUN_00BDCCF0 -- constructs the global and registers its destructor.)
-   * Address: 0x00C01ED0 (FUN_00C01ED0 -- the global's destructor.)
-   * Address: 0x0076FB00 (FUN_0076FB00 -- `Init`.)
-   * Address: 0x0076F3D0 (FUN_0076F3D0 -- `Deserialize`, a forward to `MemberDeserialize`.)
-   * Address: 0x0076F3E0 (FUN_0076F3E0 -- `Serialize`, a forward to `MemberSerialize`.)
-   */
-  struct CIntelPosHandleSerializer : gpg::SerSaveLoadHelper<CIntelPosHandle>
+  struct CIntelPosHandleSerializer : scfa::SerSaveLoadHelper<CIntelPosHandle>
   {};
 } // namespace moho
 
 namespace
 {
-  // Address: 0x010BB414 -- process-global `CIntelPosHandleSerializer` singleton.
   moho::CIntelPosHandleSerializer gCIntelPosHandleSerializer;
 } // namespace

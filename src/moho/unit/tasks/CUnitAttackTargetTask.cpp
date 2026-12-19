@@ -11,12 +11,12 @@
 #include <new>
 #include <typeinfo>
 
-#include "gpg/core/containers/ArchiveSerialization.h"
-#include "gpg/core/containers/ReadArchive.h"
-#include "gpg/core/containers/Rect2.h"
-#include "gpg/core/containers/WriteArchive.h"
-#include "gpg/core/utils/Global.h"
-#include "gpg/core/utils/Logging.h"
+#include "scfa/core/containers/ArchiveSerialization.h"
+#include "scfa/core/containers/ReadArchive.h"
+#include "scfa/core/containers/Rect2.h"
+#include "scfa/core/containers/WriteArchive.h"
+#include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiAttackerImpl.h"
 #include "moho/ai/CAiFormationInstance.h"
 #include "moho/ai/CAiTarget.h"
@@ -42,11 +42,13 @@
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/core/UnitWeapon.h"
 #include "moho/unit/tasks/CUnitMeleeAttackTargetTask.h"
+#include "moho/sim/SimSharedField.h"
 
 namespace moho
 {
   [[nodiscard]]
-  bool PrepareMove(int moveFlags, Unit* unit, Wm3::Vector3f* inOutPos, gpg::Rect2f* outSkirtRect, bool useWholeMap);
+  bool
+  PrepareMove(int moveFlags, Unit* unit, moho::math::Vector3f* inOutPos, scfa::Rect2f* outSkirtRect, bool useWholeMap);
 
 } // namespace moho
 
@@ -54,58 +56,28 @@ namespace
 {
 
   /**
-   * Address: 0x005F45F0 (FUN_005F45F0)
-   *
-   * What it does:
    * Resolves and caches the reflected runtime type for
    * `CUnitAttackTargetTask`.
    */
-  [[nodiscard, maybe_unused]] gpg::RType* CachedCUnitAttackTargetTaskType()
+  [[nodiscard, maybe_unused]] scfa::RType* CachedCUnitAttackTargetTaskType()
   {
-    gpg::RType* type = moho::CUnitAttackTargetTask::sType;
+    scfa::RType* type = moho::CUnitAttackTargetTask::sType;
     if (type == nullptr) {
-      type = gpg::LookupRType(typeid(moho::CUnitAttackTargetTask));
+      type = scfa::LookupRType(typeid(moho::CUnitAttackTargetTask));
       moho::CUnitAttackTargetTask::sType = type;
     }
     return type;
   }
 
-  /**
-   * VFTABLE: 0x00E1F6A8
-   *
-   * Demangled: gpg::SerSaveLoadHelper<class Moho::CUnitAttackTargetTask>
-   *
-   * Per-instantiation addresses (one compiler-emitted body per `T`; see the
-   * template's class-level comment in Reflection.h for the general shape):
-   *  - ctor / compiler dynamic-initializer
-   *    (`register_CUnitAttackTargetTaskSerializer`): 0x00BCF4C0
-   *    (__xc_a-reachable; dead zero-xref COMDAT duplicate: 0x005F44C0)
-   *  - dtor: 0x00BF90A0 (`??1CUnitAttackTargetTaskSerializer@Moho@@QAE@@Z`)
-   *  - Init(): 0x005F44F0
-   *  - Deserialize(): 0x005F2690
-   *  - Serialize(): 0x005F26A0
-   */
-  struct CUnitAttackTargetTaskSerializer : gpg::SerSaveLoadHelper<moho::CUnitAttackTargetTask>
+  struct CUnitAttackTargetTaskSerializer : scfa::SerSaveLoadHelper<moho::CUnitAttackTargetTask>
   {};
 
-  // Address: 0x00BCF4C0 (FUN_00BCF4C0, register_CUnitAttackTargetTaskSerializer)
   // -- MSVC's own compiler-generated dynamic initializer for this global runs
-  // the real `gpg::SerSaveLoadHelper<CUnitAttackTargetTask>` ctor (self-links
-  // into `sNewHelpers`, binds `mLoadCallback`/`mSaveCallback` to the
-  // template's `Deserialize`/`Serialize`, installs the vtable) and registers
-  // the real mangled destructor
-  // (`??1CUnitAttackTargetTaskSerializer@Moho@@QAE@@Z`, 0x00BF90A0) via
-  // `atexit`. Dead zero-xref COMDAT duplicate ctor: 0x005F44C0.
   CUnitAttackTargetTaskSerializer gCUnitAttackTargetTaskSerializer;
 
   /**
-   * Address: 0x00BCF4C0 (FUN_00BCF4C0, register_CUnitAttackTargetTaskSerializer)
-   *
-   * What it does:
-   * Forces this translation unit's global `CUnitAttackTargetTaskSerializer`
-   * instance to link into the reflection bootstrap sequence. See the
-   * Doxygen comment on `gCUnitAttackTargetTaskSerializer` above for why this
-   * function's body has no field-setting logic of its own.
+   * Forces this translation unit's global `CUnitAttackTargetTaskSerializer` instance to link into the reflection
+   * bootstrap sequence.
    */
   void register_CUnitAttackTargetTaskSerializer()
   {
@@ -138,19 +110,16 @@ namespace
       entity.mVarDat.mCurTransform.pos_.z != entity.mVarDat.mLastTransform.pos_.z;
   }
 
-  constexpr const char* kAttackTaskAssertText = "Reached the supposably unreachable.";
+  constexpr const char* kAttackTaskAssertText = "Entered the supposedly unreachable.";
   constexpr const int kAttackTaskAssertLine = 683;
-  constexpr const char* kAttackTaskSourcePath = "c:\\work\\rts\\main\\code\\src\\sim\\AiUnitAttack.cpp";
+  constexpr const char* kAttackTaskSourcePath = __FILE__;
 } // namespace
 
 namespace moho
 {
-  gpg::RType* CUnitAttackTargetTask::sType = nullptr;
+  scfa::RType* CUnitAttackTargetTask::sType = nullptr;
 
   /**
-   * Address: 0x005F27D0 (FUN_005F27D0, Moho::CAttackTargetTask::operator new)
-   *
-   * What it does:
    * Chooses melee-vs-ranged attack task allocation from dispatch unit state,
    * then forwards into the corresponding dispatch-bound constructor lane.
    */
@@ -178,14 +147,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F2750 (FUN_005F2750, Moho::CAttackTargetTask::operator new `_0` overload)
-   * Mangled: ??2CAttackTargetTask@Moho@@QAE@@Z_0
-   *
-   * What it does:
-   * Formation-respecting dispatch: melee units go through
-   * `CUnitMeleeAttackTargetTask::CreateRespectFormation`; ranged units get a
-   * `CUnitAttackTargetTask` with `ignoreFormation=false` and the caller's
-   * overcharge-weapon toggle.
+   * Formation-respecting dispatch: melee units go through `CUnitMeleeAttackTargetTask::CreateRespectFormation`; ranged
+   * units get a `CUnitAttackTargetTask` with `ignoreFormation=false` and the caller's overcharge-weapon toggle.
    */
   CAttackTargetTask* CAttackTargetTask::CreateRespectFormation(
     CCommandTask* const dispatchTask,
@@ -212,9 +175,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F2850 (FUN_005F2850, Moho::CUnitAttackTargetTask::CUnitAttackTargetTask)
-   *
-   * What it does:
    * Initializes one detached ranged attack-target task with self-linked
    * listener nodes and default target/cache lanes.
    */
@@ -233,17 +193,13 @@ namespace moho
     mTarget.targetIsMobile = false;
     mTarget.PickTargetPoint();
 
-    mTargetPosition = Wm3::Vector3f::Zero();
+    mTargetPosition = moho::math::Vector3f::Zero();
     mHasMobileTarget = 0u;
     mIgnoreFormationUpdates = 0u;
     mIsGrounded = 1u;
-    mPad008F = 0u;
   }
 
   /**
-   * Address: 0x005F2980 (FUN_005F2980, Moho::CUnitAttackTargetTask::CUnitAttackTargetTask)
-   *
-   * What it does:
    * Initializes one ranged attack-target task from dispatch context, target
    * payload, formation lane, and overcharge toggle state.
    */
@@ -264,18 +220,17 @@ namespace moho
 
     mTarget.targetType = EAiTargetType::AITARGET_None;
     mTarget.targetEntity.ClearLinkState();
-    mTarget.position = Wm3::Vector3f::Zero();
+    mTarget.position = moho::math::Vector3f::Zero();
     mTarget.targetPoint = -1;
     mTarget.targetIsMobile = false;
     if (target != nullptr) {
       mTarget = *target;
     }
 
-    mTargetPosition = Wm3::Vector3f::Zero();
+    mTargetPosition = moho::math::Vector3f::Zero();
     mHasMobileTarget = 0u;
     mIgnoreFormationUpdates = ignoreFormation ? 1u : 0u;
     mIsGrounded = 1u;
-    mPad008F = 0u;
 
     CCommandTask* const commandTask = static_cast<CCommandTask*>(this);
     Unit* const unit = commandTask->mUnit;
@@ -284,7 +239,7 @@ namespace moho
       return;
     }
 
-    unit->mUnitVarDat.mUnitStates |= (1ull << UNITSTATE_Attacking);
+    SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | (1ull << UNITSTATE_Attacking));
 
     if (mIgnoreFormationUpdates == 0u) {
       if (IAiNavigator* const navigator = unit->AiNavigator; navigator != nullptr) {
@@ -296,30 +251,9 @@ namespace moho
       mCommand = commandQueue->GetCurrentCommand();
     }
     if (mCommand != nullptr) {
-      // 0x005F2AE7 `mov byte ptr [eax+0x154], 1` -- the command's
-      // coordination-ready flag (`mUnknownFlag154`), not the factory-command
-      // flag at +0x142. `CUnitCommand::IsDone` (0x006E90A0) reads exactly
-      // +0x154, on this command and on every resolved peer in
-      // `mCoordinatingOrders`, and `TaskTick`'s TASKSTATE_Preparing arm parks
-      // the task on `return 10` while `IsCoordinating() && !IsDone()`. Setting
-      // the wrong byte left +0x154 clear forever, so a ranged attack task whose
-      // command carries coordination links never left Preparing: it returned the
-      // wait status every tick and the unit neither moved nor fired.
-      // `mCoordinatingOrders` is filled by `CUnitCommand::CoordinateWith`, whose
-      // two producers are the `CoordinateAttacks` Lua binding (0x006F3980, which
-      // links every pair in the table it is handed) and the UI's "Coordinated
-      // Attack!" drag gesture, so those are the orders that hung.
-      // `CUnitMeleeAttackTargetTask`'s identical constructor lane (0x0061580B)
-      // already wrote +0x154; only the ranged task was wrong.
-      //
-      // The stray +0x142 write was wrong in the other direction too. That byte
-      // is the factory-issued-command marker - the factory order path and the
-      // Lua factory binding are its only real writers, and
-      // `CUnitMoveTask::ShouldUseCurrentCommandTargetPosition` (0x00618A00,
-      // `cmp byte ptr [eax+0x142], 0`) is what reads it - so every command a
-      // ranged attack task started on was left mislabelled as factory-issued
-      // for any move task constructed under it afterwards.
-      mCommand->mUnknownFlag154 = true;
+      // Ready to coordinate: `CUnitCommand::IsDone` waits for this on the command and on every peer in
+      // `mCoordinatingOrders` before a coordinated attack leaves Preparing.
+      mCommand->mCoordinationReady = true;
       mCommand->AddListener(this);
     }
 
@@ -368,13 +302,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F4160 (FUN_005F4160, Moho::CUnitAttackTargetTask::~CUnitAttackTargetTask)
-   * Address: 0x005F2940 (FUN_005F2940, vtable-slot-2 scalar deleting
-   * destructor: tail-calls the body below then conditionally frees the
-   * object -- ordinary C++ `delete` semantics, not modeled as a separate
-   * function here)
-   *
-   * What it does:
    * Clears attack-task unit/listener lanes, disables temporary weapon state,
    * and tears down the embedded command-task base slice.
    */
@@ -384,7 +311,7 @@ namespace moho
     Unit* const unit = commandTask->mUnit;
 
     if (unit != nullptr) {
-      unit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_Attacking);
+      SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_Attacking));
     }
 
     Listener<ECommandEvent>::ListUnlink();
@@ -417,19 +344,15 @@ namespace moho
     // compiler chains its destructor. Calling it here as well would run it
     // twice -- and `~CCommandTask` is virtual, so the call would dispatch back
     // into this destructor and recurse. The two listener bases unlink in their
-    // own `~TDatListItem` the same way (0x005F4279, 0x005F4299).
+    // own `~TDatListItem` the same way.
   }
 
   /**
-   * Address: 0x005F2CE0 (FUN_005F2CE0, Moho::CUnitAttackTargetTask::SetWeaponGoal)
-   *
-   * What it does:
-   * Builds one rectangular navigator goal centered on target position and
-   * half-weapon-radius extents, then dispatches it through the owner
-   * `IAiNavigator`.
+   * Builds one rectangular navigator goal centered on target position and half-weapon-radius extents, then dispatches
+   * it through the owner `IAiNavigator`.
    */
   void CUnitAttackTargetTask::SetWeaponGoal(
-    const Wm3::Vector3f& targetPosition,
+    const moho::math::Vector3f& targetPosition,
     UnitWeapon* const weapon
   )
   {
@@ -449,15 +372,12 @@ namespace moho
     goal.mPos1.z0 = minZ;
     goal.mPos1.x1 = minX + maxRadius;
     goal.mPos1.z1 = minZ + maxRadius;
-    goal.mPos2 = gpg::Rect2i{};
+    goal.mPos2 = scfa::Rect2i{};
     goal.mLayer = static_cast<ELayer>(0);
     navigator->SetGoal(goal);
   }
 
   /**
-   * Address: 0x005F2D90 (FUN_005F2D90, Moho::CUnitAttackTargetTask::SetPosGoal)
-   *
-   * What it does:
    * Builds one single-cell navigator goal around the provided map cell and
    * dispatches it through the owner unit navigator.
    */
@@ -475,15 +395,12 @@ namespace moho
     goal.mPos1.z0 = static_cast<int>(targetCell.z);
     goal.mPos1.x1 = goal.mPos1.x0 + 1;
     goal.mPos1.z1 = goal.mPos1.z0 + 1;
-    goal.mPos2 = gpg::Rect2i{};
+    goal.mPos2 = scfa::Rect2i{};
     goal.mLayer = static_cast<ELayer>(0);
     navigator->SetGoal(goal);
   }
 
   /**
-   * Address: 0x005F2E90 (FUN_005F2E90, Moho::CUnitAttackTargetTask::UpdatePos)
-   *
-   * What it does:
    * Refreshes cached attack-target world position from current `mTarget`,
    * then falls back to owner-unit position when the cached vector is invalid.
    */
@@ -499,14 +416,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F2DF0 (FUN_005F2DF0, CUnitAttackTargetTask::SetPosGoalFromWorldPosition helper)
-   *
-   * What it does:
    * Converts one world-space position to owner-footprint cell origin and
    * routes it through `SetPosGoal`.
    */
   void CUnitAttackTargetTask::SetPosGoalFromWorldPosition(
-    const Wm3::Vector3f& position
+    const moho::math::Vector3f& position
   )
   {
     const SFootprint& footprint = static_cast<moho::CCommandTask*>(this)->mUnit->GetFootprint();
@@ -518,9 +432,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F2F00 (FUN_005F2F00, CUnitAttackTargetTask::IsWithinHorizontalDistance helper)
-   *
-   * What it does:
    * Returns true when horizontal distance from owner to target cache is
    * below `distance`.
    */
@@ -528,12 +439,12 @@ namespace moho
     const float distance
   ) const
   {
-    const Wm3::Vector3f unitPos = static_cast<const moho::CCommandTask*>(this)->mUnit->GetPosition();
+    const moho::math::Vector3f unitPos = static_cast<const moho::CCommandTask*>(this)->mUnit->GetPosition();
 
     float deltaX = 0.0f;
     float deltaZ = 0.0f;
     if (mTarget.HasTarget()) {
-      const Wm3::Vector3f targetPos = const_cast<moho::CAiTarget&>(mTarget).GetTargetPosGun(false);
+      const moho::math::Vector3f targetPos = const_cast<moho::CAiTarget&>(mTarget).GetTargetPosGun(false);
       deltaX = unitPos.x - targetPos.x;
       deltaZ = unitPos.z - targetPos.z;
     } else {
@@ -546,9 +457,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F2FB0 (FUN_005F2FB0, CUnitAttackTargetTask::HasFormationLeadDesiredTarget helper)
-   *
-   * What it does:
    * Returns true when formation-lead attacker already has one desired target
    * while this task is still honoring formation updates.
    */
@@ -578,9 +486,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F3370 (FUN_005F3370, CUnitAttackTargetTask::RefreshNavigationGoal helper)
-   *
-   * What it does:
    * Refreshes the navigation destination: the formation-adjusted target cell
    * when the task has a formation, otherwise the target entity itself.
    */
@@ -592,7 +497,7 @@ namespace moho
 
     if (mFormation != nullptr) {
       SCoordsVec2 targetCoords{};
-      const Wm3::Vector3f targetPosition = mTarget.GetTargetPosGun(false);
+      const moho::math::Vector3f targetPosition = mTarget.GetTargetPosGun(false);
       targetCoords.x = targetPosition.x;
       targetCoords.z = targetPosition.z;
       mFormation->SetCoords(targetCoords);
@@ -605,9 +510,9 @@ namespace moho
       return;
     }
 
-    // 0x005F33E0..0x005F340D: with no formation, an entity target becomes the
-    // navigator's destination unit. The raw weak link is read, so a recon blip
-    // is handed over as itself.
+    // With no formation, an entity target becomes the navigator's destination
+    // unit. The raw weak link is read, so a recon blip is handed over as
+    // itself.
     if (Entity* const targetEntity = mTarget.targetEntity.GetObjectPtr(); targetEntity != nullptr) {
       if (
         IAiNavigator* const navigator = static_cast<moho::CCommandTask*>(this)->mUnit->AiNavigator; navigator != nullptr
@@ -618,9 +523,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F3420 (FUN_005F3420, CUnitAttackTargetTask::AbortNavigation helper)
-   *
-   * What it does:
    * Re-enables formation influence on navigator and aborts current move.
    */
   void CUnitAttackTargetTask::AbortNavigation()
@@ -635,9 +537,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F3020 (FUN_005F3020, Moho::CUnitAttackTargetTask::Update)
-   *
-   * What it does:
    * Refreshes formation/target-driven navigation goals, updates current
    * attack position cache, and applies per-layer targeting movement.
    */
@@ -663,15 +562,15 @@ namespace moho
       if (mHasMobileTarget != 0u) {
         UpdatePos();
 
-        const Wm3::Vector3f targetPosition = mTargetPosition;
+        const moho::math::Vector3f targetPosition = mTargetPosition;
         SCoordsVec2 formationCenter{};
         formationCenter.x = targetPosition.x;
         formationCenter.z = targetPosition.z;
         mFormation->SetCoords(formationCenter);
       } else {
         if (!mFormation->Contains(unit, true)) {
-          gpg::Warnf(" formation does not contain attackin unit! ");
-          gpg::Warnf(" -- Unit id = (%d) -- ", unit->id_);
+          scfa::Warnf(" formation doesn't contain attacking unit! ");
+          scfa::Warnf(" -- Unit id = (%d) -- ", unit->id_);
         }
 
         SOCellPos adjustedPosition{};
@@ -693,15 +592,14 @@ namespace moho
 
       if (mIsGrounded != 0u) {
         if (attacker != nullptr) {
-          // 0x005F31F6 tests GetTargetWeapon and 0x005F323A asks again for the
-          // weapon it hands SetWeaponGoal. Each call reaches CanAttackTarget,
-          // whose PickTargetPointAboveWater draws from the sim random stream, so
-          // the second call is one more draw (replay 26876279 tick 3653).
+          // Each call reaches CanAttackTarget, whose PickTargetPointAboveWater
+          // draws from the sim random stream, so the second call is one more
+          // draw (replay 26876279 tick 3653).
           if (attacker->GetTargetWeapon(&mTarget) != nullptr) {
             SCoordsVec2 formationPosition{};
             mFormation->GetFormationPosition(&formationPosition, unit, nullptr);
 
-            const Wm3::Vector3f weaponGoalPosition{formationPosition.x, 0.0f, formationPosition.z};
+            const moho::math::Vector3f weaponGoalPosition{formationPosition.x, 0.0f, formationPosition.z};
             SetWeaponGoal(weaponGoalPosition, attacker->GetTargetWeapon(&mTarget));
           } else {
             SOCellPos adjustedPosition{};
@@ -714,52 +612,38 @@ namespace moho
           SetPosGoal(adjustedPosition);
         }
       } else {
-        const Wm3::Vector3f targetPosition = mTarget.HasTarget() ? mTarget.GetTargetPosGun(false) : mTargetPosition;
+        const moho::math::Vector3f targetPosition =
+          mTarget.HasTarget() ? mTarget.GetTargetPosGun(false) : mTargetPosition;
         SetPosGoalFromWorldPosition(targetPosition);
       }
     } else {
       UpdatePos();
 
-      // 0x005F32B6 tests GetTargetWeapon, 0x005F32C4 takes the target position
-      // and 0x005F32D5 asks for the weapon again for SetWeaponGoal (one more
-      // CanAttackTarget random draw, as in the formation branch).
       if (mIsGrounded != 0u && attacker != nullptr && attacker->GetTargetWeapon(&mTarget) != nullptr) {
-        const Wm3::Vector3f targetPosition = mTarget.GetTargetPosGun(false);
+        const moho::math::Vector3f targetPosition = mTarget.GetTargetPosGun(false);
         SetWeaponGoal(targetPosition, attacker->GetTargetWeapon(&mTarget));
         mIsGrounded = 0u;
         return;
       }
 
       if (mHasMobileTarget == 0u) {
-        const Wm3::Vector3f targetPosition = mTarget.HasTarget() ? mTarget.GetTargetPosGun(false) : mTargetPosition;
+        const moho::math::Vector3f targetPosition =
+          mTarget.HasTarget() ? mTarget.GetTargetPosGun(false) : mTargetPosition;
         SetPosGoalFromWorldPosition(targetPosition);
       } else {
-        // 0x005F32EF tests `CAiTarget::HasTarget` *before* looking at the entity
-        // link, and only the entity-link arm reaches `SetDestUnit`:
-        //
-        //   0x005F32EF  call HasTarget
-        //   0x005F32F6  je   0x5F3343   ; no live target -> position goal
-        //   0x005F32FD  je   0x5F3343   ; link slot null -> position goal
-        //   0x005F3302  je   0x5F3343   ; link slot sentinel -> position goal
-        //   0x005F3325  call [navigator+0x0C]   ; SetDestUnit(entity)
-        //
         // Dropping the HasTarget test kept chasing a target the moment it died:
         // `HasTarget` is what reports a dead unit or a retired recon blip, while
         // the weak link stays resolvable for as long as the object lives, so the
         // navigator was re-pointed at a corpse instead of falling back to the
         // last known position.
         //
-        // The call also passes the resolved entity straight through. 0x005F3304
-        // decodes the link slot and pushes it unchanged - there is no IsUnit()
-        // narrowing and no downcast - because `IAiNavigator::SetDestUnit` takes
-        // an `Entity`: both navigators keep it in a `WeakPtr<Entity>` and read
-        // `Entity::Position` (+0xAC) off it. Casting it to `Unit*` here shifted
-        // the pointer back by the 8 bytes `Unit`'s `Entity` base sits at, so
-        // attacking anything that is not a `Unit` - a recon blip, i.e. anything
-        // seen only on radar - linked the weak node into the 4 bytes in front
-        // of the blip and then dispatched through whatever those bytes held.
-        // That is the T1-bomber-versus-engineer crash: `0x38343031`, the ASCII
-        // text "1048", reached as a vtable.
+        // The call also passes the resolved entity straight through. Casting it
+        // to `Unit*` here shifted the pointer back by the 8 bytes `Unit`'s
+        // `Entity` base sits at, so attacking anything that is not a `Unit` - a
+        // recon blip, i.e. anything seen only on radar - linked the weak node
+        // into the 4 bytes in front of the blip and then dispatched through
+        // whatever those bytes held. That is the T1-bomber-versus-engineer
+        // crash: `0x38343031`, the ASCII text "1048", reached as a vtable.
         if (!mTarget.HasTarget()) {
           SetPosGoalFromWorldPosition(mTargetPosition);
         } else if (
@@ -778,12 +662,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F3EE0 (FUN_005F3EE0, Moho::Listener_AiAttackerEvent_CUnitAttackTargetTask::Receive)
-   *
-   * What it does:
-   * Handles attacker-event state transitions for ranged attack-target tasks,
-   * updates dispatch-result output lanes where required, and wakes the owner
-   * task thread for immediate state-machine execution.
+   * Handles attacker-event state transitions for ranged attack-target tasks, updates dispatch-result output lanes where
+   * required, and wakes the owner task thread for immediate state-machine execution.
    */
   void CUnitAttackTargetTask::HandleAiAttackerEvent(
     const EAiAttackerEvent event
@@ -853,12 +733,8 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F4000 (FUN_005F4000, Moho::Listener_CommandEvent_CUnitAttackTargetTask::Receive)
-   *
-   * What it does:
-   * Synchronizes task target payload from current command lane, refreshes
-   * attacker desired-target state for valid command/sim combinations, and
-   * wakes owner-thread flow.
+   * Synchronizes task target payload from current command lane, refreshes attacker desired-target state for valid
+   * command/sim combinations, and wakes owner-thread flow.
    */
   void CUnitAttackTargetTask::HandleCommandEvent(
     const ECommandEvent
@@ -871,15 +747,7 @@ namespace moho
       return;
     }
 
-    // Both gates read a target-entity link slot, not `mSim`. `ebp` is the
-    // `Listener<ECommandEvent>` sub-object at task+0x44, so:
-    //
-    //   0x005F4024 `ecx = [ebp+0x10]`    -> mCommand      (task+0x54)
-    //   0x005F4027 `eax = [ecx+0x120]`   -> the COMMAND's mTarget.targetEntity
-    //                                       (its CAiTarget is at +0x11C, copied
-    //                                        from `lea esi, [ecx+0x11C]`)
-    //   0x005F403A `eax = [ebp+0x20]`    -> task+0x64, THIS TASK's own
-    //                                       mTarget.targetEntity (mTarget +0x60)
+    // Both gates read a target-entity link slot, not `mSim`.
     //
     // so the task retires only when the command no longer names a live entity
     // AND the task is still holding one - the "my target died" case. Reading
@@ -901,9 +769,6 @@ namespace moho
 
     mTarget = mCommand->mTarget;
 
-    // 0x005F4062 re-reads the same task+0x64 slot, now holding the freshly
-    // copied command target: a live entity refreshes the attacker's goal, a
-    // ground/cleared one halts fire and drops the desired target.
     const bool newTargetHasLiveEntity = hasLiveEntity(mTarget);
 
     Unit* const unit = commandTask->mUnit;
@@ -931,9 +796,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F3450 (FUN_005F3450, Moho::CUnitAttackTargetTask::UpdateAttacker)
-   *
-   * What it does:
    * Updates owner attacker desired-target payload and relinks this task into
    * the attacker event-list lane when the entity target changed.
    */
@@ -946,14 +808,14 @@ namespace moho
       return false;
     }
 
-    // 0x005F34C0's caller lane calls CAiTarget::HasSameTargetEntity (0x005E2D40)
-    // here, and that predicate is false unless BOTH sides resolve a live entity
-    // and it is the same one. Open-coding it as a raw pointer comparison made
-    // two entity-less targets -- which is exactly what an attack-ground order
-    // is -- compare equal, so the task reported "nothing changed" and never
-    // handed the target to the attacker. The attacker's desired target stayed
-    // AITARGET_None, no CAcquireTargetTask ever assigned the weapon a target,
-    // and attack-ground silently did nothing.
+    // 's caller lane calls CAiTarget::HasSameTargetEntity here, and that
+    // predicate is false unless BOTH sides resolve a live entity and it is the
+    // same one. Open-coding it as a raw pointer comparison made two entity-less
+    // targets -- which is exactly what an attack-ground order is -- compare
+    // equal, so the task reported "nothing changed" and never handed the target
+    // to the attacker. The attacker's desired target stayed AITARGET_None, no
+    // CAcquireTargetTask ever assigned the weapon a target, and attack-ground
+    // silently did nothing.
     CAiTarget* const currentDesiredTarget = attacker->GetDesiredTarget();
     if (
       desiredTarget != nullptr && currentDesiredTarget != nullptr &&
@@ -969,14 +831,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F4DC0 (FUN_005F4DC0, Moho::CUnitAttackTargetTask::MemberDeserialize)
-   *
-   * What it does:
    * Deserializes base command-task state, attack-task pointer lanes, target
    * payload, and boolean state flags.
    */
   void CUnitAttackTargetTask::MemberDeserialize(
-    gpg::ReadArchive* const archive
+    scfa::ReadArchive* const archive
   )
   {
     if (archive == nullptr) {
@@ -984,9 +843,9 @@ namespace moho
     }
 
     CCommandTask* const commandTask = static_cast<CCommandTask*>(this);
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    archive->Read(gpg::RTypeOf<moho::CCommandTask>(), commandTask, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::CCommandTask>(), commandTask, ownerRef);
     archive->ReadPointer(&mDispatchTask, &ownerRef);
     archive->ReadPointer(&mCommand, &ownerRef);
 
@@ -995,8 +854,8 @@ namespace moho
     mFormation = static_cast<CAiFormationInstance*>(formationBase);
 
     archive->ReadPointer(&mWeapon, &ownerRef);
-    archive->Read(gpg::RTypeOf<moho::CAiTarget>(), &mTarget, ownerRef);
-    archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &mTargetPosition, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::CAiTarget>(), &mTarget, ownerRef);
+    archive->Read(scfa::RTypeOf<moho::math::Vector3f>(), &mTargetPosition, ownerRef);
 
     bool hasMobileTarget = (mHasMobileTarget != 0u);
     archive->ReadBool(&hasMobileTarget);
@@ -1012,14 +871,11 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F4F00 (FUN_005F4F00, Moho::CUnitAttackTargetTask::MemberSerialize)
-   *
-   * What it does:
    * Serializes base command-task state, attack-task pointer lanes, target
    * payload, and boolean state flags.
    */
   void CUnitAttackTargetTask::MemberSerialize(
-    gpg::WriteArchive* const archive
+    scfa::WriteArchive* const archive
   ) const
   {
     if (archive == nullptr) {
@@ -1032,36 +888,32 @@ namespace moho
     // technical debt) CUnitAttackTargetTask/As
     // machinery just to add a const overload.
     CCommandTask* const commandTask = const_cast<CCommandTask*>(static_cast<const CCommandTask*>(this));
-    const gpg::RRef ownerRef{};
+    const scfa::RRef ownerRef{};
 
-    archive->Write(gpg::RTypeOf<moho::CCommandTask>(), commandTask, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::CCommandTask>(), commandTask, ownerRef);
 
-    gpg::RRef pointerRef{};
-    (void)gpg::RRef_CCommandTask(&pointerRef, mDispatchTask);
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    scfa::RRef pointerRef{};
+    (void)scfa::RRef_CCommandTask(&pointerRef, mDispatchTask);
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    pointerRef = gpg::MakeRRef<moho::CUnitCommand>(mCommand);
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    pointerRef = scfa::MakeRRef<moho::CUnitCommand>(mCommand);
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    (void)gpg::RRef_IFormationInstance(&pointerRef, static_cast<IFormationInstance*>(mFormation));
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    (void)scfa::RRef_IFormationInstance(&pointerRef, static_cast<IFormationInstance*>(mFormation));
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    pointerRef = gpg::MakeRRef<moho::UnitWeapon>(mWeapon);
-    gpg::WriteRawPointer(archive, pointerRef, gpg::TrackedPointerState::Unowned, ownerRef);
+    pointerRef = scfa::MakeRRef<moho::UnitWeapon>(mWeapon);
+    scfa::WriteRawPointer(archive, pointerRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
-    archive->Write(gpg::RTypeOf<moho::CAiTarget>(), &mTarget, ownerRef);
-    archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &mTargetPosition, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::CAiTarget>(), &mTarget, ownerRef);
+    archive->Write(scfa::RTypeOf<moho::math::Vector3f>(), &mTargetPosition, ownerRef);
     archive->WriteBool(mHasMobileTarget != 0u);
     archive->WriteBool(mIgnoreFormationUpdates != 0u);
     archive->WriteBool(mIsGrounded != 0u);
   }
 
   /**
-   * VFTable SLOT: 1 (CTask::Execute)
-   *
-   * What it does:
-   * Runs one attack-target tick for the task thread. The binary's vtable slot
-   * holds `TaskTick` itself; forwarding keeps the named entry point intact.
+   * Runs one attack-target tick for the task thread.
    */
   int CUnitAttackTargetTask::Execute()
   {
@@ -1069,9 +921,6 @@ namespace moho
   }
 
   /**
-   * Address: 0x005F34C0 (FUN_005F34C0, Moho::CUnitAttackTargetTask::TaskTick)
-   *
-   * What it does:
    * Advances one ranged attack-target task tick through preparation,
    * movement/range management, attack handoff, and final fire gating.
    */
@@ -1163,14 +1012,14 @@ namespace moho
       }
 
       {
-        const Wm3::Vector3f targetPosition = mTarget.GetTargetPosGun(false);
-        Wm3::Vector3f moveOffset = unit->GetPosition() - targetPosition;
+        const moho::math::Vector3f targetPosition = mTarget.GetTargetPosGun(false);
+        moho::math::Vector3f moveOffset = unit->GetPosition() - targetPosition;
         if (blueprint != nullptr) {
           (void)VecSetLength(&moveOffset, blueprint->AI.GuardScanRadius);
         }
 
-        Wm3::Vector3f movePosition = mTarget.GetTargetPosGun(false) + moveOffset;
-        gpg::Rect2f moveSkirt{};
+        moho::math::Vector3f movePosition = mTarget.GetTargetPosGun(false) + moveOffset;
+        scfa::Rect2f moveSkirt{};
         const bool useWholeMap = (unit->ArmyRef != nullptr) ? unit->ArmyRef->UseWholeMap() : false;
         (void)PrepareMove(0, unit, &movePosition, &moveSkirt, useWholeMap);
 
@@ -1236,16 +1085,15 @@ namespace moho
         }
 
         if (mHasMobileTarget != 0u) {
-          const Wm3::Vector3f targetPosition = mTarget.GetTargetPosGun(false);
+          const moho::math::Vector3f targetPosition = mTarget.GetTargetPosGun(false);
           const float deltaX = mTargetPosition.x - targetPosition.x;
           const float deltaY = mTargetPosition.y - targetPosition.y;
           const float deltaZ = mTargetPosition.z - targetPosition.z;
-          // 0x005F3B14: sums (dz*dz + dy*dy) + dx*dx.
           const float distance = std::sqrt(((deltaZ * deltaZ) + (deltaY * deltaY)) + (deltaX * deltaX));
           const float threshold = (blueprint != nullptr && blueprint->Air.CanFly != 0u) ? 2.0f : 10.0f;
 
           if (distance > threshold) {
-            const Wm3::Vector3f candidatePosition = mTarget.GetTargetPosGun(false);
+            const moho::math::Vector3f candidatePosition = mTarget.GetTargetPosGun(false);
             if (!UnitWontFitAt(candidatePosition, unit)) {
               RefreshNavigationGoal();
               UpdatePos();
@@ -1298,26 +1146,25 @@ namespace moho
         const float forwardX =
           ((transform.orient_.w * transform.orient_.y) + (transform.orient_.z * transform.orient_.x)) * 2.0f;
         // Forward-axis z is `1 - (y*y + x*x) * 2` (same column as
-        // Entity:GetHeading, 0x0068F968); z*z + y*y is the X axis' x.
+        // Entity:GetHeading); z*z + y*y is the X axis' x.
         const float forwardZ =
           1.0f - (((transform.orient_.y * transform.orient_.y) + (transform.orient_.x * transform.orient_.x)) * 2.0f);
 
-        // 0x005F3CD4: `NormalizeVectorInto` (0x0044F7E0) -- zero only when the
-        // length is not positive, where `Vector3f::Normalize` zeroes at 1e-6.
-        Wm3::Vector3f toTarget{};
+        // `NormalizeVectorInto` -- zero only when the length is not positive,
+        // where `Vector3f::Normalize` zeroes at 1e-6.
+        moho::math::Vector3f toTarget{};
         (void)NormalizeVectorInto(&toTarget, mTarget.GetTargetPosGun(false) - unit->GetPosition());
 
         float rollRadians = blueprint->AI.AttackAngle * 0.017453292f;
-        // 0x005F3CFD `comiss` + `jbe`: NaN takes the negative roll.
         if (!(((toTarget.z * forwardX) - (forwardZ * toTarget.x)) > 0.0f)) {
           rollRadians = -rollRadians;
         }
 
-        const Wm3::Vector3f rollAxis{0.0f, 1.0f, 0.0f};
-        Wm3::Quaternionf rollRotation{};
+        const moho::math::Vector3f rollAxis{0.0f, 1.0f, 0.0f};
+        moho::math::Quaternionf rollRotation{};
         (void)EulerRollToQuat(&rollAxis, &rollRotation, rollRadians);
 
-        Wm3::Vector3f facing{};
+        moho::math::Vector3f facing{};
         (void)MultQuadVec(&facing, &toTarget, &rollRotation);
         if (unit->UnitMotion != nullptr) {
           unit->UnitMotion->SetFacing(facing);
@@ -1333,8 +1180,7 @@ namespace moho
         return 10;
       }
 
-      // 0x005F3E09: `cmp byte ptr [weapon+0x174],0` -- the aim-reachable flag (SetAimReachable), not mCanFire.
-      if (HasEntityMoved(*unit) && unit->IsMobile() && mWeapon->mUnknown174 == 0u) {
+      if (HasEntityMoved(*unit) && unit->IsMobile() && mWeapon->mAimReachable == 0u) {
         Update();
         commandTask->mTaskState = TASKSTATE_Processing;
         return 1;
@@ -1353,12 +1199,12 @@ namespace moho
       return -1;
 
     default:
-      gpg::HandleAssertFailure(kAttackTaskAssertText, kAttackTaskAssertLine, kAttackTaskSourcePath);
+      scfa::HandleAssertFailure(kAttackTaskAssertText, kAttackTaskAssertLine, kAttackTaskSourcePath);
       return -1;
     }
   }
 } // namespace moho
 
-namespace gpg
+namespace scfa
 {
-} // namespace gpg
+} // namespace scfa

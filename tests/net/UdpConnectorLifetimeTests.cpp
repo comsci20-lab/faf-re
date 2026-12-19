@@ -1,11 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The end of a UDP connector (moho/net/CNetUDPConnector.cpp). Destroy hands it to its own thread, which says goodbye
-// on every connection; the thread then lets go of the connector's last owner, which deletes it, as the binary's
-// does (Entry; FAF hot-patch: 0x00489F90 jumps to 0x0128C620 in .exxt, which releases the owner at 0x0128C88C), and
-// the destructor closes its socket and its event. Real connectors in this process, on 127.0.0.1; a port that can be
-// bound again shows a connector that is gone, and a connector made on it then is what the next lobby on that port
-// makes.
+// on every connection; the thread then lets go of the connector's last owner, which deletes it, and the destructor
+// closes its socket and its event. Real connectors in this process, on 127.0.0.1; a port that can be bound again
+// shows a connector that is gone, and a connector made on it then is what the next lobby on that port makes.
 
 #include "NetTestSupport.h"
 
@@ -110,6 +108,39 @@ TEST(
   connector->Destroy();
   EXPECT_TRUE(PortFree(port, kConnectorGoneWithin)) << "port " << port << " is still bound after Destroy";
   ExpectANewConnectorOn(port);
+}
+
+// A phone keeps a game with others going while a connector is open (moho/app/BackgroundRule.h): the count ends with
+// the connector, which its own thread deletes a moment after Destroy.
+TEST(
+  UdpConnector,
+  CountsAsOpenUntilItIsGone
+)
+{
+  ASSERT_TRUE(NET_Init());
+  INetConnector* const connector = NET_MakeUDPConnector(0, {});
+  ASSERT_NE(connector, nullptr);
+  EXPECT_TRUE(NET_UDPConnectorOpen());
+  connector->Destroy();
+  const Clock::time_point until = Clock::now() + kConnectorGoneWithin;
+  while (NET_UDPConnectorOpen() && Clock::now() < until) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  EXPECT_FALSE(NET_UDPConnectorOpen()) << "a destroyed connector still counts as open";
+}
+
+// The same for a TCP lobby's connector, which Destroy deletes at once.
+TEST(
+  TcpConnector,
+  CountsAsOpenUntilDestroyed
+)
+{
+  ASSERT_TRUE(NET_Init());
+  INetConnector* const connector = NET_MakeTCPConnector(0);
+  ASSERT_NE(connector, nullptr);
+  EXPECT_TRUE(NET_TCPConnectorOpen());
+  connector->Destroy();
+  EXPECT_FALSE(NET_TCPConnectorOpen());
 }
 
 // A lobby that is left: its connection says goodbye, which ends the connection on the other side, and then the

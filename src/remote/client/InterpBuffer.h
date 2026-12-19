@@ -7,13 +7,13 @@
 #include <deque>
 #include <optional>
 
-// Engine addition, server mode (plan WP10.9, WPR.14; plan §7.1 "Client timeline"): the server-mode client's
-// interpolation buffer. The session shows a beat when its own clock reaches it (`CWldSession::SessionFrame` takes one
-// packet per tick of `WLD_GetSimRate`'s clock), so a view that comes late either stalls the picture (the session finds
-// no packet and holds its last tick) or, once it and the next ones come, makes the clock run ahead to catch up. The
-// buffer keeps the display a few beats behind the newest view: how many is its target depth, sized from how late the
-// views have been coming. The driver's `GetSimSpeed` steers the session's clock towards that depth (`Skew`), slowly,
-// so the picture never jumps for it.
+// Added in our engine implementation, server mode (plan WP10.9, WPR.14; plan §7.1 "Client timeline"): the server-mode
+// client's interpolation buffer. The session shows a beat when its own clock reaches it (`CWldSession::SessionFrame`
+// takes one packet per tick of `WLD_GetSimRate`'s clock), so a view that comes late either stalls the picture (the
+// session finds no packet and holds its last tick) or, once it and the next ones come, makes the clock run ahead to
+// catch up. The buffer keeps the display a few beats behind the newest view: how many is its target depth, sized from
+// how late the views have been coming. The driver's `GetSimSpeed` steers the session's clock towards that depth
+// (`Skew`), slowly, so the picture never jumps for it.
 //
 // When the display wants a beat and none has come, the buffer lets the driver make one up from what the client holds,
 // for at most `synthBeats` beats past the last real view (BeatSynthesis.h: entity transforms carried on by the last
