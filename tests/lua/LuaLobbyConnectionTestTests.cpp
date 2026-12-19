@@ -121,7 +121,8 @@ namespace
       env.Attach(node.comm)
       if uid == host then node.comm.Hosting(node.comm)
       else node.comm.ConnectionToHostEstablished(node.comm, uid, names[uid], host) end
-      env.Show(Control())
+      local opener = env.Show(Control())
+      assert(opener == node.buttons[1])
       node.buttons[1].OnClick() -- the results: buttons[2] is the popup's Lag Test, buttons[3] its Close
       nodes[uid] = node
       return node

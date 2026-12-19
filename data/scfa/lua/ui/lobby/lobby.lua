@@ -1114,6 +1114,58 @@ do
     end
 end
 
+--- Engine addition: the host's connection test (connectiontest.lua, docs/CONNECTION_TEST.md). Each lobby connection
+--- takes the test's messages, and the classic multiplayer screen gets a Lag Test button beside its Settings button
+--- (GUI.LobbyOptions), where FAF's layout leaves room at every window size; FAF's own controls don't move. Players
+--- whose engine has the test announce it (EPeerFeature::LobbyConnectionTest); the script reads that from
+--- CLobby.GetPeers. A connectiontest.lua that fails leaves the lobby as it was.
+--- Create the classic button before the room view so the latter can reuse its action and hide it in the new layout.
+do
+    local function ConnectionTest()
+        local ok, module = pcall(import, '/scfa/lua/ui/lobby/connectiontest.lua')
+        if not ok then
+            WARN('scfa-re lobby connection test not loaded: ' .. tostring(module))
+            return nil
+        end
+        if type(module) == 'table' and type(module.Attach) == 'function' and type(module.Show) == 'function' then
+            return module
+        end
+        return nil
+    end
+
+    local setup = InitLobbyComm
+    if type(setup) == 'function' then
+        InitLobbyComm = function(...)
+            setup(unpack(arg))
+            local test = lobbyComm and ConnectionTest()
+            if test then
+                local ok, problem = pcall(test.Attach, lobbyComm)
+                if not ok then
+                    WARN('scfa-re lobby connection test not attached: ' .. tostring(problem))
+                end
+            end
+        end
+    end
+
+    local create = CreateUI
+    CreateUI = function(maxPlayers)
+        create(maxPlayers)
+        if singlePlayer or not lobbyComm then
+            return
+        end
+        local test = ConnectionTest()
+        if not test then
+            return
+        end
+        local ok, problem = pcall(function()
+            GUI.scfaLagTest = test.Show(GUI, GUI.LobbyOptions)
+        end)
+        if not ok then
+            WARN('scfa-re lobby Lag Test button not shown: ' .. tostring(problem))
+        end
+    end
+end
+
 --- Engine addition (in-game launcher, WP5b): scfa-re's lobby screen (/scfa/modules/lua/ui/room/roomview.lua)
 --- draws over this lobby. ScfaLobbyApi is all it touches: reads of this file's state and the calls FAF's own
 --- controls make, so the lobby's logic, network and host rules stay FAF's. Built after CreateUI; any error leaves
@@ -1794,57 +1846,6 @@ do
         check.OnCheck = function(self, enabled)
             SetPreference(key, enabled)
             ApplyChecksums(enabled)
-        end
-    end
-end
-
---- Engine addition: the host's connection test (connectiontest.lua, docs/CONNECTION_TEST.md). Each lobby connection
---- takes the test's messages, and the classic multiplayer screen gets a Lag Test button beside its Settings button
---- (GUI.LobbyOptions), where FAF's layout leaves room at every window size; FAF's own controls don't move. Players
---- whose engine has the test announce it (EPeerFeature::LobbyConnectionTest); the script reads that from
---- CLobby.GetPeers. A connectiontest.lua that fails leaves the lobby as it was.
-do
-    local function ConnectionTest()
-        local ok, module = pcall(import, '/scfa/lua/ui/lobby/connectiontest.lua')
-        if not ok then
-            WARN('scfa-re lobby connection test not loaded: ' .. tostring(module))
-            return nil
-        end
-        if type(module) == 'table' and type(module.Attach) == 'function' and type(module.Show) == 'function' then
-            return module
-        end
-        return nil
-    end
-
-    local setup = InitLobbyComm
-    if type(setup) == 'function' then
-        InitLobbyComm = function(...)
-            setup(unpack(arg))
-            local test = lobbyComm and ConnectionTest()
-            if test then
-                local ok, problem = pcall(test.Attach, lobbyComm)
-                if not ok then
-                    WARN('scfa-re lobby connection test not attached: ' .. tostring(problem))
-                end
-            end
-        end
-    end
-
-    local create = CreateUI
-    CreateUI = function(maxPlayers)
-        create(maxPlayers)
-        if singlePlayer or not lobbyComm then
-            return
-        end
-        local test = ConnectionTest()
-        if not test then
-            return
-        end
-        local ok, problem = pcall(function()
-            test.Show(GUI, GUI.LobbyOptions)
-        end)
-        if not ok then
-            WARN('scfa-re lobby Lag Test button not shown: ' .. tostring(problem))
         end
     end
 end

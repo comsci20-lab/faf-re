@@ -1,6 +1,7 @@
 # Lobby connection test
 
-Open **Classic view** in the multiplayer lobby and select **Lag Test**, beside **Settings**.
+In the multiplayer lobby, select **Lag Test** beside the connection status above the players.
+In **Classic view**, it is beside **Settings**.
 The host presses **Lag Test** in the results panel to start. Each row shows
 a player's lowest score and the peer on that connection.
 

@@ -162,6 +162,7 @@ function Show(parent, anchor)
         if not current then roster = Peers() end
         Refresh()
     end
+    return button
 end
 
 function Attach(connection)

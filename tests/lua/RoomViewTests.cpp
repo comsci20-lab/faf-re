@@ -59,6 +59,44 @@ namespace
 
 TEST_F(
   RoomView,
+  LagTestSharesTheNetworkHeadingAndSwitchesWithClassicView
+)
+{
+  Run(R"(
+    local ui = import('')
+    local function edge()
+        return setmetatable({Set = function(self, fn) self.get = fn end}, {__call = function(self) return self.get() end})
+    end
+    local column = {Right = function() return 800 end}
+    local caption = {Right = function() return 100 end}
+    local width = 200
+    local note = {Left = edge(), Right = edge(), TextAdvance = function() return width end}
+    local classic = {OnClick = function() opened = true end}
+    local button
+    function ui.Button(parent, label, click)
+        assert(parent == column and label == 'Lag Test')
+        button = {Right = edge(), Left = function() return button.Right() - 150 end, click = click}
+        return button
+    end
+    function ui.SetVisible(control, visible) control.visible = visible end
+    view.root, view.backButton, view.networkNote, view.Refresh = {}, {}, note, function() end
+    view:PlaceNetworkNote(column, caption, nil)
+    assert(not button and note.Right() == 800)
+    view:PlaceNetworkNote(column, caption, classic)
+    assert(button.Right() == 800 and note.Right() == 626 and note.Left() == 425)
+    width = 700
+    assert(note.Left() == 172)
+    view:SetClassic(false)
+    assert(view.root.visible and not classic.visible)
+    button.click()
+    assert(opened)
+    view:SetClassic(true)
+    assert(not view.root.visible and classic.visible)
+  )");
+}
+
+TEST_F(
+  RoomView,
   OnlyReconnectsTheSelectedPeer
 )
 {

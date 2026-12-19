@@ -1412,6 +1412,25 @@ end
 -- ---------------------------------------------------------------------------------------------------------------
 -- Building and refreshing.
 
+--- The classic lobby owns the test dialog. Only its opener changes with the view.
+function LobbyView:PlaceNetworkNote(leftCol, playersCaption, classicLagTest)
+    local note = self.networkNote
+    self.classicLagTest = classicLagTest
+    if classicLagTest then
+        local lagTest = Theme.Button(leftCol, 'Lag Test', classicLagTest.OnClick, 'secondary',
+            { size = 11, height = self.low and 18 or 22 })
+        lagTest.Right:Set(leftCol.Right)
+        LayoutHelpers.AtVerticalCenterIn(lagTest, note)
+        note.Right:Set(function() return lagTest.Left() - Scale(12) end)
+    else
+        note.Right:Set(leftCol.Right)
+    end
+    -- Leave room for the activity icon even when every type of link is present in a narrow window.
+    note.Left:Set(function()
+        return math.max(playersCaption.Right() + Scale(36), note.Right() - math.ceil(note.TextAdvance()) - 1)
+    end)
+end
+
 -- Where the screen's parts are, in units. A low window has margins as wide as a phone's camera hole, and its header in
 -- one line; its foot leaves the engine's build line (DrawLobbyBuildLabel) free.
 local kRoomy = { sides = 28, titleSize = 22, title = 16, subtitle = 46, tags = 22, buttons = 16, line = 70, columns = 14,
@@ -1595,8 +1614,8 @@ function LobbyView:Build()
     LayoutHelpers.AtLeftTopIn(playersCaption, leftCol, 0, 0)
     -- On the heading's line: the teams' figures, and at its end the network the game runs on.
     self.networkIcon = Theme.Icon(leftCol, 'activity', 14, C.muted, 2)
-    self.networkNote = Theme.Text(leftCol, '', 11, C.muted)
-    self.networkNote.Right:Set(leftCol.Right)
+    self.networkNote = Theme.Cell(leftCol, 11, C.muted)
+    self:PlaceNetworkNote(leftCol, playersCaption, fafGui.scfaLagTest)
     LayoutHelpers.AtTopIn(self.networkNote, leftCol, 0)
     self.networkIcon.Right:Set(function() return view.networkNote.Left() - Scale(6) end)
     self.networkIcon.Top:Set(function() return view.networkNote.Top() - Scale(1) end)
@@ -1619,7 +1638,7 @@ function LobbyView:Build()
     end)
     self.teamsNote = Theme.Cell(leftCol, 11, C.muted)
     self.teamsNote.Left:Set(function() return playersCaption.Right() + Scale(16) end)
-    self.teamsNote.Right:Set(function() return view.networkIcon.Left() - Scale(16) end)
+    self.teamsNote.Right:Set(function() return math.max(view.teamsNote.Left(), view.networkIcon.Left() - Scale(16)) end)
     LayoutHelpers.AtTopIn(self.teamsNote, leftCol, 0)
     -- The table's columns by the width it has (kLayouts).
     self.layout = LayoutFor(LayoutHelpers.InvScaleNumber(leftCol.Width()))
@@ -2042,6 +2061,9 @@ function LobbyView:SetClassic(classic)
     Prefs.SetToCurrentProfile('scfa_lobby_classic', classic)
     Theme.SetVisible(self.root, not classic)
     Theme.SetVisible(self.backButton, classic)
+    if self.classicLagTest then
+        Theme.SetVisible(self.classicLagTest, classic)
+    end
     if not classic then
         Theme.RepaintAll()
         self:Refresh()
