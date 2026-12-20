@@ -33,10 +33,20 @@ function Open(launcher, subject)
     text.Left:Set(title.Left)
     text.Right:Set(function() return panel.Right() - Scale(x) end)
     text.Top:Set(function() return title.Bottom() + Scale(14) end)
-    text:SetText((subject.kind == 'map' and 'The map ' or 'The mod ') .. tostring(subject.name or subject.folder) ..
-        ' (folder ' .. tostring(subject.folder) .. ') goes up under your FAF name' ..
-        (status.login and status.login ~= '' and (', ' .. status.login) or '') ..
-        ', for every FAF player to download. FAF checks it first and may refuse it, saying why.', C.muted)
+    local function Describe(account)
+        local login = account.login and account.login ~= '' and account.login or 'your FAF account'
+        if subject.kind == 'mod' then
+            text:SetText(tostring(subject.name or subject.folder) ..
+                (subject.version and ('  -  Version ' .. tostring(subject.version)) or '') ..
+                '\nFolder: ' .. subject.folder .. '\n\nFAF will publish this mod under ' .. login ..
+                ' if accepted. Check that the folder contains only files you want to share with everyone.', C.muted)
+        else
+            text:SetText('The map ' .. tostring(subject.name or subject.folder) .. ' (folder ' .. tostring(subject.folder) ..
+                ') goes up under your FAF name' .. (account.login and account.login ~= '' and (', ' .. account.login) or '') ..
+                ', for every FAF player to download. FAF checks it first and may refuse it, saying why.', C.muted)
+        end
+    end
+    Describe(status)
     if subject.kind == 'map' then
         view.ranked = Theme.Checkbox(panel, 'Ranked: games on it count for the ratings', function() end)
         view.ranked.Left:Set(title.Left)
@@ -55,6 +65,7 @@ function Open(launcher, subject)
     view.close.Top:Set(view.upload.Top)
 
     function view:Upload()
+        if self.job or self.done or (launcher.lastStatus or {}).lobby ~= 'signedin' then return end
         if not rawget(_G, 'FafLibrary_Upload') then
             self.statusText = 'This build can\'t upload.'
         else
@@ -73,6 +84,11 @@ function Open(launcher, subject)
 
     function view:Poll()
         if not self.job then
+            local account = launcher.lastStatus or {}
+            if account.lobby ~= self.lobby or account.login ~= self.login then
+                Describe(account)
+                self:Paint()
+            end
             return
         end
         local state = FafLibrary_Job(self.job)
@@ -91,7 +107,9 @@ function Open(launcher, subject)
     end
 
     function view:Paint()
-        local signedIn = (launcher.lastStatus or {}).lobby == 'signedin'
+        local account = launcher.lastStatus or {}
+        self.lobby, self.login = account.lobby, account.login
+        local signedIn = self.lobby == 'signedin'
         Theme.SetText(self.status, self.statusText or (signedIn and '' or 'Connect to FAF to upload.'))
         Theme.SetColor(self.status, (self.statusText and string.find(self.statusText, '^Not ')) and C.bad or
             (self.done and C.good or C.subtle))

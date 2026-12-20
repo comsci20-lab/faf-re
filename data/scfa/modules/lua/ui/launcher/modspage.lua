@@ -49,7 +49,98 @@ end
 --- The folder of an installed mod under /mods/, or nil.
 local function FolderOf(mod)
     local _, _, folder = string.find(mod.location or '', '^/mods/([^/]+)/?$')
-    return folder
+    if folder and folder ~= '.' and folder ~= '..' and not string.find(folder, '[\\:]') then
+        return folder
+    end
+end
+
+--- A first submission comes from the local Mods folder, independent of vault results and active mods.
+function SubmissionList(installed, search)
+    local filter = string.lower(search or '')
+    local rows = {}
+    for uid, mod in installed do
+        local folder = FolderOf(mod)
+        if folder and (filter == '' or Contains(mod.name, filter) or Contains(mod.author, filter) or
+            Contains(folder, filter)) then
+            table.insert(rows, { key = uid, folder = folder, name = mod.name or folder, mod = mod })
+        end
+    end
+    table.sort(rows, function(a, b) return string.lower(a.name) < string.lower(b.name) end)
+    return rows
+end
+
+function ChooseMod(launcher, installed)
+    local cover = Widgets.Modal(launcher.root, 760, 490)
+    local panel = cover.panel
+    local title = Theme.Title(panel, 'Submit mod', 18)
+    LayoutHelpers.AtLeftTopIn(title, panel, 20, 16)
+    local help = Theme.Paragraph(panel, 13, C.muted)
+    help.Left:Set(title.Left)
+    help.Right:Set(function() return panel.Right() - Scale(20) end)
+    help.Top:Set(function() return title.Bottom() + Scale(8) end)
+    help:SetText('Choose a local mod. To add one, put its unzipped folder here with mod_info.lua at the top ' ..
+        'level, then restart the client.')
+    local path = FafLibrary_ModsFolder()
+    local copy = Theme.Button(panel, 'Copy path', function(button)
+        button:SetLabel(CopyToClipboard(path) and 'Copied' or 'Copy failed')
+    end, 'ghost', { icon = 'copy', width = 130, height = 28 })
+    copy.Right:Set(help.Right)
+    copy.Top:Set(function() return help.Bottom() + Scale(4) end)
+    local location = Theme.Cell(panel, 12, C.accent)
+    location.Left:Set(title.Left)
+    location.Right:Set(function() return copy.Left() - Scale(8) end)
+    LayoutHelpers.AtVerticalCenterIn(location, copy)
+    Theme.SetText(location, path)
+    local search = Theme.TextField(panel, 320, 'Search name, author or folder', 'search', 80)
+    search.Left:Set(title.Left)
+    search.Top:Set(function() return copy.Bottom() + Scale(10) end)
+
+    local function Close() cover:Destroy() end
+    cover.Close = Close
+    local list
+    local function Review()
+        local item = list:Selected()
+        if not item then return end
+        Close()
+        import('/scfa/modules/lua/ui/launcher/upload.lua').Open(launcher, {
+            kind = 'mod', name = item.name, folder = item.folder, version = item.mod.version,
+            icon = Widgets.ModIcon(item.mod),
+        })
+    end
+    local review = Theme.Button(panel, 'Review', Review, 'primary', { width = 140 })
+    review.Right:Set(help.Right)
+    LayoutHelpers.AtBottomIn(review, panel, 16)
+    local cancel = Theme.Button(panel, 'Cancel', Close, 'secondary', { width = 110 })
+    cancel.Right:Set(function() return review.Left() - Scale(10) end)
+    cancel.Top:Set(review.Top)
+    list = Widgets.VirtualList(panel, {
+        { 'Mod', 0.36, function(item) return item.name end,
+            thumbnail = function(item) return Widgets.ModIcon(item.mod) end },
+        { 'Version', 0.13, function(item) return tostring(item.mod.version or '') end, C.muted },
+        { 'Author', 0.21, function(item) return item.mod.author or '' end, C.muted },
+        { 'Folder', 0.30, function(item) return item.folder end, C.subtle },
+    }, function(item, double)
+        review:SetEnabled(true)
+        if double then Review() end
+    end, { sort = false })
+    list.Left:Set(title.Left)
+    list.Right:Set(help.Right)
+    list.Top:Set(function() return search.Bottom() + Scale(10) end)
+    list.Bottom:Set(function() return review.Top() - Scale(12) end)
+    Theme.SizeFromEdges(list)
+    local empty = Theme.Text(panel, '', 13, C.muted)
+    LayoutHelpers.AtCenterIn(empty, list)
+    local function Filter(text)
+        local items = SubmissionList(installed, text)
+        list.selectedKey = false
+        review:SetEnabled(false)
+        if list.ResetScroll then list:ResetScroll() else list.top = 1 end
+        list:SetItems(items)
+        Theme.SetText(empty, table.getn(items) == 0 and
+            (text == '' and 'No local mod folders found.' or 'No mods match your search.') or '')
+    end
+    search:OnChange(Filter)
+    Filter('')
 end
 
 -- Only create labels for complete lines above the fixed action area. Metadata scrolls too,
@@ -211,6 +302,14 @@ function Build(launcher, page)
     end, 'secondary', { icon = 'search', width = 120 })
     view.searchButton.Left:Set(function() return view.recommended.Right() + Scale(18) end)
     view.searchButton.Top:Set(view.search.Top)
+    if rawget(_G, 'FafLibrary_Upload') and rawget(_G, 'FafLibrary_ModsFolder') then
+        view.submit = Theme.Button(page, 'Submit mod', function()
+            pcall(Mods().ClearCache)
+            ChooseMod(launcher, view:Installed())
+        end, 'secondary', { icon = 'upload', height = low and 30 or 34 })
+        view.submit.Right:Set(page.Right)
+        LayoutHelpers.AtVerticalCenterIn(view.submit, view.tabs)
+    end
 
     -- The list on the left, the details on the right.
     local listArea, details = Widgets.ListAndDetails(page, top, view.search, low and 340 or 400,
@@ -349,7 +448,7 @@ function Build(launcher, page)
         local folder = installed and FolderOf(installed)
         if folder then
             import('/scfa/modules/lua/ui/launcher/upload.lua').Open(launcher, { kind = 'mod', folder = folder,
-                name = item.name, icon = view.picture.path })
+                name = installed.name, version = installed.version, icon = view.picture.path })
         end
     end, 'ghost', { icon = 'upload', height = 30 })
     view.uploadButton.Left:Set(textLeft)
