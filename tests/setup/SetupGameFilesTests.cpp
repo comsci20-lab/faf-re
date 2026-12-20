@@ -106,8 +106,12 @@ namespace
       std::lock_guard<std::mutex> guard(lock);
       const scfa::online::FafEndpoints game = scfa::update::GameEndpoints(scfa::update::FafServers()[0]);
       if (r.path == "/oauth2/device/auth") {
-        if (FormValue(r.body, "client_id") != game.clientId || FormValue(r.body, "scope") != game.scopes) {
+        const auto scopes = FormValue(r.body, "scope");
+        if (FormValue(r.body, "client_id") != game.clientId || scopes != game.scopes) {
           return Json(400, R"({"error": "invalid_client"})");
+        }
+        if (!(" " + scopes + " ").contains(" upload_mod ")) {
+          return Json(400, R"({"error": "invalid_scope"})");
         }
         return Json(
           200,

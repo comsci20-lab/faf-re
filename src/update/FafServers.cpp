@@ -119,7 +119,7 @@ namespace scfa::update
     if (const std::string api = Setting(SCFA_ENV("ONLINE_API")); !api.empty()) {
       endpoints.apiUrl = api;
     }
-    endpoints.scopes = "openid offline public_profile lobby";
+    endpoints.scopes = "openid offline public_profile lobby upload_mod";
     endpoints.tokenDescription = "scfa-re game login";
     endpoints.approveWho = "the game";
     return endpoints;

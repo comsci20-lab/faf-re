@@ -113,7 +113,12 @@ namespace
       calls = 0
       function FafLibrary_ModsFolder() return 'Mods' end
       function FafLibrary_Upload(request) calls = calls + 1 sent = request return 3 end
-      function FafLibrary_Job(id) return { state = 'done' } end
+      function FafLibrary_Job(id)
+        if calls == 1 then
+          return { state = 'failed', message = 'HTTP 403. Sign out of FAF and sign back in to allow mod uploads.' }
+        end
+        return { state = 'done' }
+      end
       launcher = { lastStatus = {} }
       ChooseMod(launcher, { uid = { name = 'New mod', version = 1, location = '/mods/MyFolder' } })
       list:Select()
@@ -124,8 +129,13 @@ namespace
     EXPECT_TRUE(Bool("return calls == 0 and not buttons.Upload.enabled and dialog.subject.version == 1"));
     Run("launcher.lastStatus = { lobby = 'signedin', login = 'Author' } dialog:Poll()");
     EXPECT_TRUE(Bool("return calls == 0 and buttons.Upload.enabled"));
+    Run("buttons.Upload.click() dialog:Upload() dialog:Poll() dialog:Poll()");
+    EXPECT_TRUE(Bool("return calls == 1 and not dialog.done and buttons.Upload.enabled"));
+    EXPECT_EQ(
+      Str("return dialog.statusText"), "Not uploaded: HTTP 403. Sign out of FAF and sign back in to allow mod uploads."
+    );
     Run("buttons.Upload.click() dialog:Upload() dialog:Poll() dialog:Upload()");
-    EXPECT_TRUE(Bool("return calls == 1 and dialog.done and not buttons.Upload.enabled"));
+    EXPECT_TRUE(Bool("return calls == 2 and dialog.done and not buttons.Upload.enabled"));
     EXPECT_EQ(Str("return sent.kind .. '/' .. sent.folder"), "mod/MyFolder");
   }
 

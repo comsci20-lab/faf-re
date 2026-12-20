@@ -2276,14 +2276,21 @@ namespace
         }
       } else {
         const auto start = ApiCall("GET", api + "/mods/upload/start", "", "");
-        const auto address =
-          start ? ParseJson(*start) : std::expected<JsonNode, std::string>(std::unexpected(start.error()));
+        if (!start) {
+          // A saved sign-in can predate upload_mod. Keep specific refusals from FAF intact.
+          const auto& why = start.error();
+          if (why == "HTTP 403" || why == "HTTP 403: Access Denied") {
+            job.Fail("HTTP 403. Sign out of FAF and sign back in to allow mod uploads.");
+          } else {
+            job.Fail(why);
+          }
+          return;
+        }
+        const auto address = ParseJson(*start);
         const std::string url = address ? address->String("uploadUrl") : "";
         const std::string requestId = address ? address->String("requestId") : "";
         if (url.rfind("https://", 0) != 0 && url.rfind("http://", 0) != 0) {
-          job.Fail(
-            "FAF's vault gave no upload address: " + (start ? std::string("its answer has none") : start.error())
-          );
+          job.Fail("FAF's vault gave no upload address.");
           return;
         }
         if (const auto put = ApiCall("PUT", url, "application/zip", *zip, false); !put) {
