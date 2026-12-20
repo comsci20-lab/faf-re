@@ -1068,6 +1068,7 @@ local function RefreshOnline(launcher)
     end
 
     if not signedIn then
+        launcher.openGames = nil
         local haveCode = waiting and status.code ~= ''
         Theme.SetVisible(view.openPage, haveCode)
         Theme.SetVisible(view.copyLink, haveCode)
@@ -1116,9 +1117,12 @@ local function RefreshOnline(launcher)
     local hideModded = view.filters.hideModded.on
     local showStarted = view.filters.showStarted.on
 
-    local all = FafOnline_Games()
-    for _, game in all do
+    if showStarted then launcher.openGames = nil end
+    local listed = showStarted and FafOnline_Games() or GameCards.OpenGames(launcher)
+    local all = {}
+    for _, game in listed do
         game.source = 'faf'
+        table.insert(all, game)
     end
     if rawget(_G, 'FafOnline_ServerGames') then
         for _, lobby in FafOnline_ServerGames() do
@@ -3690,6 +3694,7 @@ function Launcher:ShowPage(name)
         self.lanView:Stop()
     end
     local previous = self.page
+    if name ~= 'online' and name ~= 'coop' then self.openGames = nil end
     self.page, self.activeView = name, view
     if not self.hosted then
         lastShownPage = name

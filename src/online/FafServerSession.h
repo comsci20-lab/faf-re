@@ -134,7 +134,14 @@ namespace scfa::online
     [[nodiscard]] std::string Login() const;
     [[nodiscard]] std::string PlayerId() const;
     /** The games the lobby announced and hasn't closed, in no particular order. */
-    [[nodiscard]] std::vector<FafGame> Games(bool liveOnly = false) const;
+    enum class GameList
+    {
+      All,
+      Open,
+      Live
+    };
+    [[nodiscard]] std::vector<FafGame> Games(GameList list = GameList::All) const;
+    [[nodiscard]] std::uint64_t OpenGamesRevision() const;
     /** Changes when the public live replay list could have changed, including on reconnect. */
     [[nodiscard]] std::uint64_t LiveGamesRevision() const;
     /**
@@ -174,6 +181,7 @@ namespace scfa::online
     std::string mLogin;
     std::string mPlayerId;
     std::map<std::string, FafGame> mGames;
+    std::uint64_t mOpenGamesRevision = 0;
     std::uint64_t mLiveGamesRevision = 0;
     std::vector<JsonNode> mMessages;
     std::map<std::string, int> mCounts;

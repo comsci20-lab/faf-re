@@ -1539,7 +1539,11 @@ TEST(
       return {};
     }
     if (command == "game_host") {
-      return {R"({"command":"game_launch","uid":103,"mod":"faf","args":["/numgames",5]})"
+      return {R"({"command":"game_info","uid":104,"state":"playing","visibility":"friends"})"
+              "\n"
+              R"({"command":"game_info","uid":105,"state":"closed"})"
+              "\n"
+              R"({"command":"game_launch","uid":103,"mod":"faf","args":["/numgames",5]})"
               "\n"};
     }
     return {};
@@ -1563,7 +1567,15 @@ TEST(
     return ponged.load() && lobby.Games().size() == 5u;
   }));
   const auto revision = lobby.LiveGamesRevision();
-  const auto live = lobby.Games(true);
+  using GameList = scfa::online::FafServerSession::GameList;
+  const auto openRevision = lobby.OpenGamesRevision();
+  const auto openGames = lobby.Games(GameList::Open);
+  ASSERT_EQ(openGames.size(), 3u);
+  EXPECT_EQ(openGames.front().uid, "104");
+  EXPECT_EQ(openGames.back().uid, "106");
+  EXPECT_GT(openRevision, 0u);
+  EXPECT_EQ(openRevision, lobby.OpenGamesRevision());
+  const auto live = lobby.Games(GameList::Live);
   ASSERT_EQ(live.size(), 1u);
   EXPECT_EQ(live[0].uid, "107");
   EXPECT_GT(revision, 0u);
@@ -1602,6 +1614,11 @@ TEST(
   }));
   EXPECT_EQ(messages.front().String("command"), "welcome");
   EXPECT_EQ(messages.back().Get("uid")->text, "103");
+  EXPECT_GT(lobby.OpenGamesRevision(), openRevision);
+  EXPECT_EQ(lobby.LiveGamesRevision(), revision);
+  const auto remaining = lobby.Games(GameList::Open);
+  ASSERT_EQ(remaining.size(), 1u);
+  EXPECT_EQ(remaining.front().uid, "106");
   EXPECT_TRUE(lobby.Message().contains("hello")) << lobby.Message();
   lobby.Disconnect();
 

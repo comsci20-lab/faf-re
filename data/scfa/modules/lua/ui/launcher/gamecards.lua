@@ -24,6 +24,27 @@ FeaturedMods = {
 -- Featured mods with their own page, not picked in Create game.
 local kOtherMods = { coop = 'Co-op', tutorials = 'Tutorials' }
 
+-- Reuse only the server snapshot. The list's order, selection, joinability and non-FAF
+-- lobbies are local to each refresh. Older engines always return a fresh list.
+function OpenGames(launcher)
+    local cache = launcher.openGames
+    local games, revision = FafOnline_Games('open', cache and cache.revision)
+    local now = GetSystemTimeSeconds()
+    if games then
+        launcher.openGames = revision and { games = games, revision = revision, at = now }
+        return games
+    end
+    if not cache then return {} end
+    local elapsed = math.max(0, math.floor(now - cache.at))
+    if elapsed > 0 then
+        cache.at = cache.at + elapsed
+        for _, game in cache.games do
+            if game.openSeconds then game.openSeconds = game.openSeconds + elapsed end
+        end
+    end
+    return cache.games
+end
+
 function ModName(id)
     for _, mod in FeaturedMods do
         if mod.id == id then

@@ -604,7 +604,7 @@ function Build(launcher, page)
         local status = launcher.lastStatus or {}
         local games, players = {}, 0
         self.game = nil
-        for _, game in (rawget(_G, 'FafOnline_Games') and FafOnline_Games() or {}) do
+        for _, game in (rawget(_G, 'FafOnline_Games') and GameCards.OpenGames(launcher) or {}) do
             if game.featuredMod == 'coop' and game.state == 'open' then
                 game.source = 'faf'
                 game.key = 'faf:' .. game.uid

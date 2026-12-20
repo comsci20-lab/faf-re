@@ -1286,4 +1286,38 @@ namespace
       assert(failed == 1 and destroyed == 1 and not menu.pages.mods and not menu.modsView)
     )");
   }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    OpenGamesReusesOnlyTheCurrentSnapshotAndAdvancesItsClock
+  )
+  {
+    const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/gamecards.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    Run(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
+    Run(R"(
+      local launcher, now, revision, copies = {}, 5, '1/0', 0
+      function GetSystemTimeSeconds() return now end
+      function FafOnline_Games(mode, known)
+          assert(mode == 'open')
+          if known == revision then return nil, revision end
+          copies = copies + 1
+          return {{uid = '1', openSeconds = 10}, {uid = '2'}}, revision
+      end
+      local games = OpenGames(launcher)
+      now = 5.8
+      assert(OpenGames(launcher) == games and games[1].openSeconds == 10)
+      now = 7.3
+      assert(OpenGames(launcher) == games and games[1].openSeconds == 12 and not games[2].openSeconds)
+      now = 8.1
+      assert(OpenGames(launcher)[1].openSeconds == 13 and copies == 1)
+      revision = '1/1'
+      assert(OpenGames(launcher) ~= games and copies == 2)
+      revision = '2/1'
+      assert(OpenGames(launcher)[1].openSeconds == 10 and copies == 3)
+      function FafOnline_Games() return {} end
+      assert(OpenGames(launcher) ~= OpenGames(launcher) and not launcher.openGames)
+    )");
+  }
 } // namespace
